@@ -47,6 +47,8 @@ TOP_RANK = "最高位"
 RANK_EFFECT = "賃金 ×{pay}"
 RANK_EFFECT_DISCOUNT = "賃金 ×{pay}・買値 {discount}%引き"
 PLACEHOLDER_ANYONE = ("誰でも", "")
+#: 雇い主の顔の絵が見つからない札。まだ話していない人で、別の機械で作った世界では絵のパスが向こうのまま（GAME.md の `image_src` の節）。
+PLACEHOLDER_UNMET = ("未対面", "")
 PLACEHOLDER_RELIEF = ("臨時", "街の出来事")
 PLACEHOLDER_RISK = "{risk}%"
 PLACEHOLDER_RISK_NOTE = "1回ごとの危険"
@@ -163,7 +165,8 @@ def office_card(offer, total_of, money, discount=True):
     """役場の募集1件の札。"""
     period = rules.days_in_words(offer["term_days"])
     card = {"title": offer["name"], "kind": FACILITY_KIND_NAMES.get(offer.get("job"), ""), "badge": None,
-            "face": offer.get("face"), "placeholder": None, "per": PER_TEXT.format(period=period,
+            "face": offer.get("face"), "placeholder": None if offer.get("face") else PLACEHOLDER_UNMET,
+            "per": PER_TEXT.format(period=period,
                                                                                   pay=money(offer["pay"])),
             "rows": [], "tenure": None, "buttons": contract_buttons(offer, total_of, money), "grey": False,
             "note": None, "keep": title_keep(offer["name"], offer.get("place"))}
@@ -204,7 +207,7 @@ def office_card(offer, total_of, money, discount=True):
 def barred_card(row, discount=True):
     """途中でやめて、まだ雇ってもらえない雇い主の札（押せない）。"""
     return {"title": row["name"], "kind": FACILITY_KIND_NAMES.get(row.get("job"), ""), "badge": None,
-            "face": row.get("face"), "placeholder": None, "per": "",
+            "face": row.get("face"), "placeholder": None if row.get("face") else PLACEHOLDER_UNMET, "per": "",
             "rows": [(OWNER_ROW_PLAIN[0], OWNER_ROW_PLAIN[1].format(owner=row.get("owner_name"))),
                      (ABILITY_ROW_PLAIN[0], ABILITY_ROW_PLAIN[1].format(
                          words=rules.ability_words(row.get("abilities"))))],

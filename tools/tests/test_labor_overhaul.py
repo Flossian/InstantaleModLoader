@@ -1449,6 +1449,9 @@ check("施設の札: 契約のボタンは短い・長いの2つ", [b[:2] for b 
     ("短い契約（12ヵ月）", "満了で 568G"), ("長い契約（24ヵ月）", "満了で 1,136G")] and card["buttons"][1][2] == [8, True], card["buttons"])
 check("重鎮なら金の印", card["badge"] == ("重鎮", view.GOLD), card["badge"])
 check("前回の仕事の印が先", view.office_card(dict(smith, again=True), total, yen)["badge"] == ("前回の仕事", view.ACCENT))
+check("雇い主の顔が無い札は顔の代わりに「未対面」", card["placeholder"] == ("未対面", ""), card["placeholder"])
+check("雇い主の顔がある札は代わりの字を出さない",
+      view.office_card(dict(smith, face="face_image.png"), total, yen)["placeholder"] is None)
 porter = view.office_card({"kind": "office", "job": "porter", "name": "日雇いの人足", "term_days": 90, "pay": 100,
                            "terms": [[4, False], [8, True]]}, total, yen)
 check("人足の札は顔の代わりに「誰でも」", porter["placeholder"] == ("誰でも", "") and porter["tenure"] is None)
@@ -1466,6 +1469,7 @@ gone = view.barred_card({"name": "渡り鳥の宿の客室係", "job": "inn", "o
                          "tenure": 100, "days_left": 92})
 check("雇ってもらえない札は押せず、残りの日数が出る", gone["grey"] and not gone["buttons"]
       and gone["note"] == "途中でやめたため、あと 92日は雇われない", gone)
+check("雇ってもらえない札も顔が無ければ「未対面」", gone["placeholder"] == ("未対面", ""), gone["placeholder"])
 dark = view.illegal_card({"kind": "illegal", "job": "breakin", "name": "侵入の手引き", "term_days": 90,
                           "pay": 400, "danger": 3, "risk": 21.04, "abilities": ["dexterity", "wisdom"],
                           "scores": {"dexterity": 14}, "terms": [[3, False]]}, total, yen)
