@@ -2455,6 +2455,43 @@ ItemPopupMenu.on_consume_item          右クリックの「消費」
   人ごとに違い、日を追って上がる）。主人公だけ防具の防御力が渡る。`resolve_allies` の中で仲間ごとに
   `get_npc_defense` が呼ばれる（`222_` の記録、仲間の被弾 160 件）。仲間の攻撃は `get_base_damage_value` を通らない
 
+#### 2.13.4 装備の強化（鍛冶屋。`249_probe_reinforcement` で実測）
+
+2026-11-28、世界Fの鍛冶屋で武器3つ（rare 2・mythic 1）と防具1つ（common）を強化し、回復アイテム1つを置いた（[§3.142](verification/3.142.md)）。
+
+流れ:
+
+| 段 | 中身 |
+| --- | --- |
+| 入口 | 施設の選択肢「装備の強化」は主との会話を始めるだけ。会話の選択肢「装備の強化を」が `EquipmentReinforcementStart` で、強化のウィンドウを開く（開いた段で保存が1回） |
+| ウィンドウ | 左が所持品（主人公の持ち物の辞書だけ）、右が「強化」の 4×4 の欄、下が値段のボタン。部品は `hud.reinforcement_inventory_layout` / `reinforcement_inventory`（所持品の側のグリッド）/ `reinforcement_inventory_button` |
+| 値段 | 欄に置く・外すたびに `try_place_item` が `InstantaleApp.get_upgrade_equipment_price` を呼ぶ。戻り値は None で、額は `app.equipment_upgrade_price` に書かれ、ボタンの文字になる |
+| 強化 | ボタンが `InstantaleApp.reinforce_equipment` → `EquipmentReinforcementManager.execute` → `method_1`（別スレッド）。所持金を引き、品を書き換え、値段を計算し直し、保存する。日数は進まない |
+
+1段の中身（全件で同じ形）:
+
+- `upgrade_level` が1、`value` が1上がる
+- `攻撃力`（武器）・`防御力`（防具）は `get_weapon_spec(新しい value)` × レア度の倍率で**引き直す**。前の値に足すのではない
+- 倍率は exe の定数の並び（`common` … `mythic` の後に `1.05 / 1.1 / 1.2 / 1.33 / 1.44`）で、実測は common 1.0・rare 1.05・mythic 1.44（5段ずつ全段で一致）。magical 1.1・epic 1.2・legendary 1.33 は並びからの推定
+- `get_weapon_spec` は同じ値でも1割ほど散るので（§2.13.2）、強化で弱くなる段がある。5段まで上げた3本は、どれも一度は下がった（rare の拳銃は4段目で 164 → 151、mythic の剣は5段目で 520 → 455、common の鎧は1段目で 240 → 212 と4段目で 240 → 228）
+- 攻撃力の欄の無い投擲武器にも `攻撃力` が付く（rare の火炎瓶に 145）
+- `attributes` の `売価` / `買価` は消える。売買の画面で付け直されるかは見ていない
+- 上限は5段。6回目は「これ以上の強化はできない。」で、所持金も品も動かない
+- `value` は 76 を越える（mythic の 76 が 81 まで上がった。値段の関数も KeyError にならなかった）
+- 名前・レア度・スキル・能力の補正（`器用: +4` など）は変わらない
+
+値段:
+
+- `get_equipment_price(今の value)` × 0.9。レア度・種別・段数は効かない（強化の後に出る次の額で、rare・mythic・common の 15 段とも比が 0.900）
+- 欄に品が2つ以上あると、値段はその合計になる（rare 5段の拳銃 1053 と mythic の剣 4182 で 5235）。強化されるのは先に入っている1つだけで、それが5段なら何も起きない
+- 5段に達した品にも値段は出たままになる
+
+強化できないもの:
+
+- 回復アイテムを置くと値段は 0G で、押しても何も起きない（「これは強化できない。」も出なかった。この文言がどこで出るかは未確認）
+- 所持品の側に出るのは主人公の持ち物だけで、仲間の品は置けない。装備中の品も出ない（`333_` を入れていれば装備欄の品は別に持つので、強化するときは一度外す。`333_` の DOC.md「既知の癖」）
+- `EquipmentReinforcementManager.calculate_modification(item_type, item_price)` は強化では呼ばれなかった（クラフトの同名の関数は §2.14.2）。`DisplayWeaponEnchantmentChoice` も出なかった
+
 ### 2.14 アイテム詳細ボックス
 
 ホバーで出る `ItemDetailBox`（window=2560x1387 のときの実測）:

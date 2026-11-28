@@ -2514,6 +2514,7 @@ NPC や第三者が起こした犯罪を、ゲームが主人公の犯罪とし�
 | `246_probe_charamake_traits` | キャラ作成画面が特質をどこに持ち、特質のウィンドウが何でできているかを録る。特質を作る・消す・ランダム作成・プリセットの読み込みの前後の `StoryApp.character_vm` の特質の欄、`TraitPopup` が受け取る名前・説明・消費の文と部品のツリー、`TraitButton` の番号、`TraitVM.to_dict`、`create_trait` の引数と戻りを残す。`346_player_trait_effects` の効果を作成画面の特質のウィンドウに出すための下調べ。出力は `out\charamake_traits.log` |
 | `247_probe_labor` | 役場の労働と裏の事務所の闇労働の流れを録る。賃金の出どころ、満了の割増が入る時点、途中でやめたときの扱い、各段階の暦と所持金の動き、労働の生成関数が呼ばれるか、労働中のセーブが対象。出力は `out\labor.log` / `out\labor.jsonl` |
 | `248_probe_medical` | 医療施設の治療で何が起きるかを録る。怪我が部位ごとにいくつ戻るか、体力・その上限・疲労の印・戦闘の HP が戻るか、暦と所持金の動き、料金が決まる時点、人生の記録に足される文、治療中のセーブが対象。出力は `out\medical.log` / `out\medical.jsonl` |
+| `249_probe_reinforcement` | 鍛冶屋の装備の強化で何が起きるかを録る。1段ごとの攻撃力・防御力・価値・レア度の伸び、段数の上限、値段が何で変わるか、強化できる品の種類、仲間の品を強化できるか、`calculate_modification` の戻り値、日数送りとセーブの有無が対象。出力は `out\reinforcement.log` / `out\reinforcement.jsonl` |
 
 ---
 

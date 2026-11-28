@@ -1,0 +1,16 @@
+{
+  "entry": "probe_reinforcement.py",
+  "api": 1,
+  "kind": "probe",
+  "name": {
+    "en": "Probe: equipment reinforcement at the blacksmith",
+    "ja": "計測: 鍛冶屋の装備の強化"
+  },
+  "description": {
+    "en": "Records what equipment reinforcement at a blacksmith does: how much attack, defense, value and rarity change per level, the level cap, what the price depends on, which items can be reinforced, whether party members' items can be, the return value of calculate_modification, and whether days pass or the game saves meanwhile. Read-only",
+    "ja": "鍛冶屋の装備の強化で何が起きるかを録る。1段ごとの攻撃力・防御力・価値・レア度の伸び、段数の上限、値段が何で変わるか、強化できる品の種類、仲間の品を強化できるか、calculate_modification の戻り値、日数送りとセーブの有無が対象。読み取りだけでゲームは変えない"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "debug": true
+}
