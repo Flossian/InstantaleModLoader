@@ -1,0 +1,16 @@
+{
+  "entry": "probe_craft.py",
+  "api": 1,
+  "kind": "probe",
+  "name": {
+    "en": "Probe: crafting",
+    "ja": "計測: クラフト"
+  },
+  "description": {
+    "en": "Records what crafting does: the materials and the text passed to the LLM, the whole reply (rarity, performance, category, byproducts), the arguments and return value of calculate_modification, how price turns into value, the rarity and value of the finished item and byproducts, which items disappear, and whether days pass, money changes or the game saves meanwhile. Read-only",
+    "ja": "クラフトで何が起きるかを録る。LLM に渡った素材と入力文、返事の全体（レア度・出来・種別・副産物）、calculate_modification の引数と戻り値、値段から価値への換算、できた品と副産物のレア度と価値、消えた品、日数送り・所持金・セーブの有無が対象。読み取りだけでゲームは変えない"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "debug": true
+}

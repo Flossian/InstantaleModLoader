@@ -1,0 +1,37 @@
+{
+  "entry": "craft_overhaul.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Crafting at a workbench: see the ideas and the expected result before you craft",
+    "ja": "クラフトを、作る前に案と出来の見込みが見える作業台にする"
+  },
+  "description": {
+    "en": "Replaces the crafting screen with a workbench. Drag a base item (its name and kind carry over), up to four materials (used up) and a tool (kept) onto it, write what you want, and get two or three ideas: steady, standard and bold. Materials alone can be combined too. Each idea shows the item's picture, kind, rarity, the expected range of its strength and what is left over, and you craft the one you pick. The strength comes from the game's own crafting formula; the idea decides where in the range it lands. In development",
+    "ja": "クラフトの画面を「作業台」にする。土台（名前と種類を引き継ぐ品）・素材（4つまで。作るとなくなる）・道具（なくならない）をドラッグして置き、作りたいものを書くと、堅実・標準・大胆の案が2〜3つ出る。土台を置かずに素材どうしを合わせることもできる。案ごとに品の絵・種類・レア度・強さの見込みの幅・残る物が出て、選んだ1つを作る。強さはゲームのクラフトの式から出し、案の方向で幅のどこに落ちるかが決まる。開発中"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "settings": {
+    "ENABLED": {
+      "type": "bool",
+      "default": true,
+      "label": {"ja": "クラフトのアイコンで作業台を開く", "en": "Open the workbench from the crafting icon"},
+      "note": {"ja": "切ると、ゲームのクラフトの画面が開く", "en": "Off opens the game's crafting screen"}
+    },
+    "TOOL_MAX": {
+      "type": "int", "default": 30, "min": 0, "max": 100,
+      "label": {"ja": "道具が見込みの下限を押し上げる割合の上限（幅に対する %）", "en": "Most a tool lifts the bottom of the range (% of the range)"}
+    },
+    "BOLD_RARITY": {
+      "type": "int", "default": 1, "min": 0, "max": 5,
+      "label": {"ja": "大胆の案で上がるレア度の段", "en": "Rarity steps a bold idea gains"},
+      "note": {"ja": "置いた品の最高のレア度から数える", "en": "Counted from the highest rarity placed"}
+    },
+    "TWO_CARDS_BELOW": {
+      "type": "int", "default": 12, "min": 0, "max": 99,
+      "label": {"ja": "案が2つになる器用と知力の平均", "en": "Average of dexterity and intelligence below which only two ideas come"},
+      "note": {"ja": "平均がこの数より低いと、大胆の案が出ない", "en": "Below this average the bold idea is not offered"}
+    }
+  }
+}

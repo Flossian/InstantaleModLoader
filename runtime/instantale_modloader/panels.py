@@ -321,10 +321,12 @@ def flow_split(heights, room, spacing):
 
 
 def open_window(app, title, build, *, subtitle="", on_dismiss=None, size_hint=SIZE_HINT, sound=True,
-                log_exc=None):
+                log_exc=None, subtitle_inline=False):
     """見出し・閉じるボタン・本文の窓を開いて返す。本文は `build(kit)` が返すウィジェット。
 
     `subtitle` は文字列か、`[(文, 色 or None)]` の並び（色の無い片は薄い字）。
+    `subtitle_inline` を真にすると、`subtitle` を見出しの下の行ではなく、見出しの右に続けて同じ行に出す
+    （下の行が無くなる分、本文が縦に広がる）。
     """
     from kivy.uix.boxlayout import BoxLayout
     from kivy.uix.button import Button
@@ -341,17 +343,26 @@ def open_window(app, title, build, *, subtitle="", on_dismiss=None, size_hint=SI
     root = kit.framed(BoxLayout(orientation="vertical", padding=kit.px(20), spacing=kit.px(10)), fill=BG)
     head = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * TITLE * 1.5)
     head.add_widget(kit.label(title, TITLE, wrap=False))
-    head.add_widget(Widget())
+    if isinstance(subtitle, (list, tuple)):
+        pieces = [(text, color if color is not None else DIM) for text, color in subtitle]
+        sub_text, sub_markup = (markup(pieces) if pieces else ""), True
+    else:
+        sub_text, sub_markup = subtitle or "", False
+    if subtitle_inline and sub_text:
+        # 見出しと下端をそろえる（字の大きさが違うので、下に寄せて置く）
+        from kivy.uix.anchorlayout import AnchorLayout
+        side = AnchorLayout(anchor_x="left", anchor_y="bottom", padding=(kit.px(16), 0, 0, kit.base * TITLE * 0.22))
+        side.add_widget(kit.label(sub_text, META, DIM, wrap=False, use_markup=sub_markup))
+        head.add_widget(side)
+    else:
+        head.add_widget(Widget())
     close = kit._font(Button(text="×", size_hint=(None, None), size=(kit.px(36), kit.px(36)),
                              background_color=(0, 0, 0, 0), font_size=kit.base * TITLE))
     close.bind(on_release=lambda *_a: view.dismiss())
     head.add_widget(close)
     root.add_widget(head)
-    if isinstance(subtitle, (list, tuple)) and subtitle:
-        pieces = [(text, color if color is not None else DIM) for text, color in subtitle]
-        root.add_widget(kit.label(markup(pieces), META, DIM, use_markup=True))
-    elif subtitle:
-        root.add_widget(kit.label(subtitle, META, DIM))
+    if sub_text and not subtitle_inline:
+        root.add_widget(kit.label(sub_text, META, DIM, use_markup=sub_markup))
     root.add_widget(build(kit))
     view.add_widget(root)
     if on_dismiss is not None:

@@ -2587,11 +2587,32 @@ float の倍率を返す。成果物の値段は素材の合計値段にそれ�
   （`30.75 × 9.5122 = 292.5 → 58.5 → value 14` /
   `1.25 × 24.375 = 30.46875 → 6.09375 → value 2`）
 - 倍率は種別と値段の両方で変わる（`weapon@30.75` は 24.375、
-  `material@30.75` は 9.5122）。式の形は実測2点では出ない
+  `material@30.75` は 9.5122）
 
 素材が高いほど成果物が良い。
 店の品揃えは土地の依頼の難易度で決まる（§2.13.1.1）ので、
 土地が育てばクラフトの成果物も追随する。
+
+##### 倍率は主人公の攻撃力で決まる（`250_probe_craft` で実測。VERIFICATION.md §3.143）
+
+2026-11-29 に世界Fで測った（主人公の攻撃力の素点 492）。
+
+| 段 | 中身 |
+| --- | --- |
+| 入口 | 「作成」のボタンは `craft_generate_item` → `start_item_craft('特になし')`。入力欄の Enter は `on_text_input_craft` → `start_item_craft(入力文)`。入力文は Enter で始めたときだけ渡る |
+| 生成 | `ItemCraftManager.execute` → `method_1`（別スレッド）→ `item_craft_generator(material_list, prompt)`。返事は `product` と `byproducts`（最大2つ）で、どちらも `item_name`・`description`・`item_appearance`・`item_category`（`type` / `sub_type`）・`performance`・`rarity` |
+| 素材の合計 | いちばん高い素材の値段 ＋ ほかの素材の値段の合計 × 0.25。値段は素材ごとに種別の表（装備は `get_equipment_price`、ほかは `get_other_item_price`）を価値で引く |
+| 倍率 | `calculate_modification` ＝ 主人公の攻撃力（素点）× 0.9 ÷ `get_weapon_spec(素材の合計のレベル)`。レベルは、できる品が装備なら `get_equipment_level_from_price`、ほかは `get_other_item_level_from_price` |
+| 成果物 | 合計 × 倍率 を値段からレベルへ換算した数が `generate_item_from_item_data` の `value`。副産物は 合計 × 倍率 ÷ 5 |
+| 後始末 | `remove_craft_materials` と `place_crafted_item`。保存は `execute` の終わりに1回。日数と所持金は動かない |
+
+- 合計のレベルの武器の強さが 攻撃力 × 0.9 より低ければ引き上げられ、届くと倍率は1倍になる。攻撃力 492 では、装備は合計 7,000 あたり、ほかの種別は 2,000 あたりで1倍になった。安い素材ほど大きく伸びる（合計 401 の装備で 5.0〜6.2倍）
+- 攻撃力の低い主人公では伸びない（別の世界の記録で、合計 17.75 の防具が 0.933倍）
+- 同じ素材でも倍率は1割ほど散る（`get_weapon_spec` の散り。§2.13.2）
+- 成果物の価値は 76 で止まらない（消耗品で 88・90 ができた）
+- 返事の出来（`performance`）を weak・strong に書き換えても倍率は変わらなかった
+- 成果物のレア度は返事と違う値で作られる回がある（11-01 からの 15回中 9回）。素材の最高のレア度とも合わない回があり、決まり方は分かっていない。副産物のレア度は返事のまま
+- `item_craft_generator` の代わりに同じ属性を持つ入れ物を返しても、ゲームは品を作る。LLM を呼ばずに成果物を決められる
 
 グリッドは名前ではなく、アイテムを置く能力で見分ける
 （`place_new_item` / `try_place_item` / `occupy_slots` / `find_placement_position` ほか）。
