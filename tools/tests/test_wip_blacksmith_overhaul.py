@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""927_blacksmith_forging（開発中）の規則（`rules.py`）をゲーム抜きで通す。
+"""927_blacksmith_overhaul（開発中）の規則（`rules.py`）をゲーム抜きで通す。
 
-    python tools/tests/test_wip_blacksmith_forging.py
+    python tools/tests/test_wip_blacksmith_overhaul.py
 
-  幅       … レア度の倍率・段の割増・得意の上端。丁寧は上の半分、丁寧とふつうは今の値より下にしない、攻めは広げ、下限は必ず今の値より下
+  幅       … レア度の倍率・段の割増・得意の上端。丁寧は上の半分、丁寧とふつうは今の値より下にしない、攻めは広げ、
+             下限は今の値より下（0 まで。攻めても今の値を超えない品は下げない）
+  説明     … 鍛え方の札の説明の替え方、払っても意味の無い鍛え方（ふつうと同じ丁寧・伸びない攻め）
   素材     … 幅の中で下限を押し上げる。品の価値と同じで上限（丁寧に打つ幅も潰れない）
   値段     … 素の値段（get_equipment_price × 0.9）、丁寧は 1.5 倍、好感度で値引き
   主       … Lv から★、★から打てる段、次の値引き
@@ -27,7 +29,7 @@ def check(name, cond, detail=""):
 
 
 def load_rules():
-    folder = next(name for name in os.listdir(MODS_DIR) if name.endswith("_blacksmith_forging"))
+    folder = next(name for name in os.listdir(MODS_DIR) if name.endswith("_blacksmith_overhaul"))
     path = os.path.join(MODS_DIR, folder, "rules.py")
     spec = importlib.util.spec_from_file_location("forge_rules", path)
     module = importlib.util.module_from_spec(spec)
@@ -58,6 +60,27 @@ lo, hi = rules.way_range((100.0, 140.0), 130, rules.BOLD, cfg)
 check("攻めは上下に 25% 広げ、下がりうる", (lo, hi) == (90, 150) and lo < 130, (lo, hi))
 lo, hi = rules.way_range((132.0, 171.0), 120, rules.BOLD, cfg)
 check("今の値が幅より下でも、攻めると今より下がりうる", lo < 120 and hi > 171, (lo, hi))
+lo, hi = rules.way_range((20.0, 40.0), 3, rules.BOLD, cfg)
+check("攻めても 0 より下にしない", lo == 0 and hi == 45, (lo, hi))
+lo, hi = rules.way_range((100.0, 140.0), 200, rules.BOLD, cfg)
+check("攻めても今の値を超えない品は、攻めても下げない", (lo, hi) == (200, 200), (lo, hi))
+lo, hi = rules.way_range((100.0, 140.0), 145, rules.BOLD, cfg)
+check("攻めれば今の値を超えうる品は、下がりもする", lo < 145 < hi, (lo, hi))
+lo, hi = rules.way_range((100.0, 100.0), 90, rules.BOLD, cfg)
+check("見本が散らず今の値より上なら、攻めても下がらない", (lo, hi) == (90, 100), (lo, hi))
+
+print("説明と押せない鍛え方")
+check("下がりうる攻めは素の説明", rules.way_note(rules.BOLD, 90, 150, 130) == rules.WAY_NOTES[rules.BOLD])
+check("下がらない攻めは説明を替える", rules.way_note(rules.BOLD, 90, 100, 90) == rules.NOTE_BOLD_SAFE)
+check("今の値に張り付く幅は「伸びしろが無い」", rules.way_note(rules.CAREFUL, 150, 150, 150) == rules.NOTE_FLAT)
+check("ふつうの説明はそのまま", rules.way_note(rules.NORMAL, 100, 140, 90) == rules.WAY_NOTES[rules.NORMAL])
+flat = {w: rules.way_range((100.0, 140.0), 200, w, cfg) for w in rules.WAYS}
+check("伸びない品はふつうだけ押せる",
+      [rules.pointless(w, flat, 200) for w in rules.WAYS] == [rules.SAME_AS_NORMAL, None, rules.FLAT], flat)
+same = {w: rules.way_range((100.0, 140.0), 130, w, cfg) for w in rules.WAYS}
+check("丁寧の幅がふつうと同じなら押せない", rules.pointless(rules.CAREFUL, same, 130) == rules.SAME_AS_NORMAL, same)
+usual = {w: rules.way_range((100.0, 140.0), 90, w, cfg) for w in rules.WAYS}
+check("ふだんは3つとも押せる", [rules.pointless(w, usual, 90) for w in rules.WAYS] == [None, None, None], usual)
 
 print("素材")
 check("品の価値と同じ素材で上限 30%", rules.material_percent(77, 77, cfg) == 30)
@@ -82,6 +105,8 @@ check("Lv が読めなければ★1", rules.stars_of(None) == 1)
 check("★3 までは5段、★4 は6段、★5 は7段", [rules.cap_of(s) for s in (1, 3, 4, 5)] == [5, 5, 6, 7])
 check("好感度 13 の次の値引きは 30 で 5%", rules.next_discount(13) == (30, 5))
 check("好感度 100 なら次は無い", rules.next_discount(120) is None)
+check("好感度は 100 まで上げる", rules.affinity_after(99, 2) == 100 and rules.affinity_after(40, 2) == 42)
+check("100 より上に居る相手は下げない", rules.affinity_after(130, 2) == 130)
 
 print("打ち込み")
 check("中央は会心", rules.zone_of(0.5) == ("会心", 1.0))

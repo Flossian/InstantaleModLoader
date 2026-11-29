@@ -16,7 +16,7 @@
 - 品の `attributes` の攻撃力・防御力と、`value`・`upgrade_level` を書く（素の強化と同じ欄。セーブに残る）。
   値段の欄（`売価` / `買価`）は素の強化と同じく外す
 - 主の好感度はローダの `npcs.set_affinity`、所持金は `ui.add_gold`、暦は進めない
-- 鍛えた記録は `state\\blacksmith_forging_play\\<世界>×<主人公>.json`、主の得意は `state\\blacksmith_forging_world\\<世界>.json`
+- 鍛えた記録は `state\\blacksmith_overhaul_play\\<世界>×<主人公>.json`、主の得意は `state\\blacksmith_overhaul_world\\<世界>.json`
 """
 
 import random
@@ -50,6 +50,8 @@ REASON_PICK = "品を選ぶ"
 REASON_CAP = "これ以上は鍛えられない"
 REASON_MATERIAL = "炉に素材が要る"
 REASON_GOLD = "所持金が足りない"
+REASON_POINTLESS = {rules.SAME_AS_NORMAL: "ふつうと同じ幅", rules.FLAT: "伸びしろが無い"}
+BACK_LABEL = "鍛え方を選び直す"
 FURNACE_EMPTY = ("炉に足す素材（任意）", "所持品の素材を押すと入る。{level}段目からは要る")
 FURNACE_LINE1 = "炉に足す素材　[color={text}]{name}　価値 {value}[/color]"
 FURNACE_LINE2 = "下限を幅の{percent}%上げる。使うとなくなる"
@@ -66,6 +68,8 @@ MATERIAL_USED = "炉に{name}を足した。"
 AFFINITY_UP = "{name}の好感度が上がった（{before} → {after}）。"
 NO_GOLD = "代金が足りない。"
 GONE = "鍛える品が持ち物に見当たらない。"
+STALE = "{item}の様子が打ち始めと変わっていたので、打つのをやめた。"
+MATERIAL_GONE = "炉に足す素材が持ち物に見当たらない。"
 FINISH_FALLBACK = {"up": "いい仕上がりだ。大事に使え", "same": "これ以上は鉄が応えなかった。悪く思うな",
                    "down": "……攻めすぎたな。次はもっと合わせろ"}
 RECORD_MARK = "〈鍛冶の記録〉"
@@ -86,12 +90,12 @@ FINISH_LINE_MAX = 80
 LLM_TIMEOUT = 60
 
 # ---- コード側の決まり
-OWNER = "927_blacksmith_forging"
-LOG_BASENAME = "blacksmith_forging.log"
-PLAY_DIRNAME = "blacksmith_forging_play"
-WORLD_DIRNAME = "blacksmith_forging_world"
-STORE_ATTR = "_instantale_blacksmith_forging"
-MARK = "mod_blacksmith_forging"
+OWNER = "927_blacksmith_overhaul"
+LOG_BASENAME = "blacksmith_overhaul.log"
+PLAY_DIRNAME = "blacksmith_overhaul_play"
+WORLD_DIRNAME = "blacksmith_overhaul_world"
+STORE_ATTR = "_instantale_blacksmith_overhaul"
+MARK = "mod_blacksmith_overhaul"
 BLACKSMITH_TYPE = "blacksmith"
 GAME_CLS = "EquipmentReinforcementStart"
 STRIKE_SCREEN = "strike"
@@ -228,14 +232,17 @@ def apply(ctx):
             return None
         owner_id, owner = ui.facility_owner(app, facility)
         level = getattr(owner, "experience_level", None) if owner is not None else None
-        stars = rules.stars_of(level)
+        # 主の人物が引けない（ロード直後は名簿がほぼ空。npcs.affinity_of の註）なら腕前は分からない。
+        # 打てる段は素の上限のまま、画面には「不明」と出す
+        stars = rules.stars_of(level) if frames.is_number(level) else None
         try:
             affinity = npcs.affinity_of(app, owner_id) if owner_id else None
         except Exception:
             affinity = None
         favorite = favorite_of(app, owner_id, owner, facility)
         return {"id": owner_id, "name": ui.character_name(app, owner_id, fallback=SMITH_FALLBACK) if owner_id
-                else SMITH_FALLBACK, "level": level, "stars": stars, "cap": rules.cap_of(stars),
+                else SMITH_FALLBACK, "level": level, "stars": stars,
+                "cap": rules.cap_of(stars) if stars else rules.BASE_CAP,
                 "affinity": int(affinity) if frames.is_number(affinity) else 0,
                 "face": image_of(owner, "face"), "fullbody": image_of(owner, "fullbody"), "favorite": favorite,
                 "facility": facility_key(app),
@@ -243,7 +250,11 @@ def apply(ctx):
 
     # ------------------------------------------------------------ 主の得意
     def favorite_of(app, owner_id, owner, facility):
-        """得意（品の細分）。控えに無ければ別スレッドで LLM に頼み、その間は店の棚から決めた仮の答え。"""
+        """得意（品の細分）。控えに無ければ別スレッドで LLM に頼み、その間は店の棚から決めた仮の答え。
+
+        主の人物が引けないとき（ロード直後）と LLM が答えなかったときの仮の答えは控えに書かない
+        （書くと以後ずっと仮の答えのままになる）。次に開いたときに決め直す。
+        """
         key = loader_state.world_key(app)
         with worlds.lock:
             found = (worlds.load(key).get("favorites") or {}).get(str(owner_id))
@@ -252,7 +263,10 @@ def apply(ctx):
         stock = [((getattr(item, "attributes", None) or {}).get("item_detail"))
                  for item in (items.inventory_of(owner) or {}).values()] if owner is not None else []
         fallback = rules.fallback_favorite(owner_id, stock)
-        if not FAVORITE_LLM or owner is None or not owner_id:
+        if owner is None or not owner_id:
+            write("favorite: {} -> {} (not saved: the owner is not loaded)".format(owner_id, fallback))
+            return fallback
+        if not FAVORITE_LLM:
             remember_favorite(key, owner_id, fallback, "stock")
             return fallback
         ask_favorite(app, key, owner_id, owner, facility, fallback)
@@ -291,7 +305,10 @@ def apply(ctx):
                 ctx.log_exc("forge: favorite request failed")
             finally:
                 store["pending"].discard(token)
-            remember_favorite(key, owner_id, detail or fallback, "llm" if detail else "fallback")
+            if detail:
+                remember_favorite(key, owner_id, detail, "llm")
+            else:
+                write("favorite: {} -> {} (not saved: the LLM gave no answer)".format(owner_id, fallback))
             if view.get("smith") and view["smith"].get("id") == owner_id:
                 view["smith"]["favorite"] = detail or fallback
                 later(refresh_window)
@@ -320,12 +337,26 @@ def apply(ctx):
         price_base = equipment_price(value)
         if price_base is None:
             price_base = value * 30
+        ranges = {way: rules.way_range(base, now, way, cfg, material=pct) for way in rules.WAYS}
         out = []
         for way in rules.WAYS:
-            lo, hi = rules.way_range(base, now, way, cfg, material=pct)
+            lo, hi = ranges[way]
             out.append({"way": way, "lo": lo, "hi": hi, "now": now, "material": pct,
+                        "note": rules.way_note(way, lo, hi, now), "pointless": rules.pointless(way, ranges, now),
                         "price": rules.price_of(price_base, way, smith.get("affinity"), cfg.careful_rate)})
         return out
+
+    def blocked(row, level, cap, has_material, gold):
+        """その鍛え方を押せない理由。押せるなら None（画面のボタンと、押された後の確かめの両方で使う）。"""
+        if level >= cap:
+            return REASON_CAP
+        if level + 1 >= MATERIAL_FROM and not has_material:
+            return REASON_MATERIAL
+        if row.get("pointless"):
+            return REASON_POINTLESS[row["pointless"]]
+        if gold is not None and gold < row["price"]:
+            return REASON_GOLD
+        return None
 
     def placed_items(inv, in_slots):
         """所持品のグリッドの並び `[(鍵, 品, 辞書, x, y, 幅, 高さ)]`（y は下から）。
@@ -422,15 +453,9 @@ def apply(ctx):
             scale = [r["lo"] for r in rows] + [r["hi"] for r in rows] + [now]
             span = max(1, max(scale) - min(scale))
             for row in rows:
-                reason = None
-                if level >= cap:
-                    reason = REASON_CAP
-                elif level + 1 >= MATERIAL_FROM and not furnace_info:
-                    reason = REASON_MATERIAL
-                elif gold is not None and gold < row["price"]:
-                    reason = REASON_GOLD
+                reason = blocked(row, level, cap, bool(furnace_info), gold)
                 ways.append({"way": row["way"], "name": rules.WAY_NAMES[row["way"]],
-                             "note": rules.WAY_NOTES[row["way"]], "lo": row["lo"], "hi": row["hi"],
+                             "note": row["note"], "lo": row["lo"], "hi": row["hi"],
                              "now": row["now"], "scale_lo": min(scale) - span * 0.08,
                              "scale_hi": max(scale) + span * 0.08,
                              "price_text": coins("{}G".format(money(row["price"]))),
@@ -466,11 +491,12 @@ def apply(ctx):
         return {"text": AUTO_LABEL, "enabled": bool(normal and normal.get("enabled"))}
 
     def smith_model(app, smith):
-        stars = int(smith.get("stars") or 1)
+        stars = int(smith["stars"]) if smith.get("stars") else None
         affinity = smith.get("affinity") or 0
         discount = rules.discount_percent(affinity)
         rows = [("得意", "{}　上端 +{}%".format(rules.DETAIL_NAMES.get(smith.get("favorite"), "—"), FAVORITE_BONUS)),
-                ("打てる段", "{}段まで（腕前 ★{}）".format(smith.get("cap") or rules.BASE_CAP, stars)),
+                ("打てる段", "{}段まで（腕前 {}）".format(smith.get("cap") or rules.BASE_CAP,
+                                                     "★{}".format(stars) if stars else "不明")),
                 ("好感度", "{}　{}".format(affinity, "値引き {}%".format(discount) if discount else "値引きなし"))]
         nxt = rules.next_discount(affinity)
         if nxt is not None:
@@ -484,7 +510,8 @@ def apply(ctx):
             history.append((record.get("name") or "", "+{}".format(record.get("level") or 0),
                             "{} {} → {}".format(record.get("stat") or "", record.get("first"), record.get("now"))))
         level = smith.get("level")
-        return {"name": smith.get("name"), "face": smith.get("face"), "fullbody": smith.get("fullbody"), "stars_text": "★" * stars + "☆" * (5 - stars),
+        return {"name": smith.get("name"), "face": smith.get("face"), "fullbody": smith.get("fullbody"),
+                "stars_text": "★" * stars + "☆" * (5 - stars) if stars else "腕前 不明",
                 "level_text": "Lv {}".format(int(level)) if frames.is_number(level) else "",
                 "rows": rows, "history": history}
 
@@ -542,6 +569,10 @@ def apply(ctx):
         key = view.get("select")
         if app is None or smith is None or key is None:
             return
+        if store.get("finishing"):
+            # 仕上げの最中の2度目の押下（お任せの連打など）。払いと鍛えが2回になる
+            write("forge: ignored a press while finishing")
+            return
         info = info_of(inventory(app).get(key))
         if info is None or not rules.forgeable(info):
             return
@@ -552,6 +583,10 @@ def apply(ctx):
             return
         stat = rules.stat_key(info.get("item_type"))
         level = rules.level_of(info)
+        reason = blocked(row, level, smith.get("cap") or rules.BASE_CAP, bool(furnace_info), ui.gold_of(app))
+        if reason is not None:
+            write("forge: {} refused ({})".format(way, reason))
+            return
         data = {"item": key, "name": info.get("name") or "", "way": way, "lo": row["lo"], "hi": row["hi"],
                 "now": row["now"], "price": row["price"], "level": level, "stat": stat,
                 "value": int(rules.number(info.get("value"), 1)),
@@ -568,10 +603,18 @@ def apply(ctx):
             # 打ち込みを飛ばして、3回ともお任せ（幅の真ん中）で仕上げる
             data["strikes"] = [["お任せ", rules.AUTO_QUALITY]] * rules.STRIKES
             screen.say(app, STRIKE_TEXT["お任せ"])
-            store["finishing"] = True
-            screen.run_phase(app, AUTO_LABEL, finish, data, label="finish")
+            start_finish(app, AUTO_LABEL, data)
             return
         choices.open_screen(app, state["owner"], STRIKE_SCREEN, data)
+
+    def start_finish(app, label, data):
+        """仕上げのフェーズを始める。`finishing` は押下の側の連打よけで、`finish` の終わりに下ろす。"""
+        store["finishing"] = True
+        try:
+            screen.run_phase(app, label, finish, data, label="finish")
+        except Exception:
+            store["finishing"] = False
+            ctx.log_exc("forge: cannot start the finish")
 
     def show_portrait(app, smith):
         """会話の外（施設の画面の「装備の強化」）から鍛えるときも、会話から鍛えるときと同じく主の立ち絵を出す
@@ -597,12 +640,51 @@ def apply(ctx):
     def strike_screen(app, _view, data):
         if not isinstance(data, dict) or smith_here(app) is None:
             return None
-        return [choices.Choice(STRIKE_LABEL, on_press=lambda a: press_strike(a, False)),
-                choices.Choice(AUTO_LABEL, on_press=lambda a: press_strike(a, True))]
+        out = [choices.Choice(STRIKE_LABEL, on_press=lambda a: press_strike(a, False)),
+               choices.Choice(AUTO_LABEL, on_press=lambda a: press_strike(a, True))]
+        if not data.get("strikes"):
+            # まだ1回も打っていなければ鍛冶場へ戻れる（代金は仕上げで払うので、戻っても何も減らない）
+            out.append(choices.Choice(BACK_LABEL, on_press=go_back))
+        return out
+
+    def strike_data(app):
+        """開いている打ち込みの画面の data（写し）。この MOD の打ち込みの画面でなければ None。"""
+        opened = choices.opened(app)
+        if not (isinstance(opened, dict) and opened.get("owner") == state["owner"]
+                and opened.get("name") == STRIKE_SCREEN and isinstance(opened.get("data"), dict)):
+            return None
+        return dict(opened["data"])
+
+    def go_back(app):
+        """打ち込みの画面を閉じて、同じ品・同じ素材を選んだまま鍛冶場を開き直す。"""
+        data = strike_data(app)
+        if data is None or data.get("strikes") or store.get("finishing"):
+            return None
+        later(band.hide)
+        store["band_model"] = None
+        hide_portrait(app)
+        choices.close_screen(app, state["owner"])
+        write("back: {} {}".format(data.get("name"), data.get("way")))
+
+        def reopen():
+            smith = smith_here(app)
+            if smith is None:
+                return
+            inv = inventory(app)
+            material = data.get("material")
+            # 幅の見本（view["spec"]）は引き継ぐ。取り直すと、戻っただけで幅が動いて見える（2026-11-29 の実機）
+            view.update({"smith": smith, "select": data.get("item") if data.get("item") in inv else None,
+                         "furnace": material if material and material in inv else None})
+            store["forge_window"] = None
+            shown.open(app, remember_window)
+        later(reopen)
+        return None
 
     def press_strike(app, auto):
-        opened = choices.opened(app)
-        data = dict((opened or {}).get("data") or {})
+        if store.get("finishing"):
+            # 3打目の後、帯が下がるまでの押下（全画面で押下を受けている）。仕上げが2回走る
+            return None
+        data = strike_data(app)
         if not data:
             return None
         strikes = [list(s) for s in data.get("strikes") or []]
@@ -628,8 +710,7 @@ def apply(ctx):
         if len(strikes) >= rules.STRIKES:
             later(band.hide)
             store["band_model"] = None
-            store["finishing"] = True
-            screen.run_phase(app, STRIKE_LABEL, finish, data, label="finish")
+            start_finish(app, STRIKE_LABEL, data)
             return None
         choices.open_screen(app, state["owner"], STRIKE_SCREEN, data)
         return None
@@ -656,24 +737,46 @@ def apply(ctx):
                     and opened.get("name") == FINISH_SCREEN):
                 hide_portrait(app)
 
+    def stop_forge(app, text):
+        """払う前にやめる。訳を出し、打ち込みの帯と画面を片付ける。"""
+        screen.say(app, text)
+        later(band.hide)
+        store["band_model"] = None
+        choices.close_screen(app, state["owner"])
+
     def finish_forge(app, data):
         """代金を払い、品を書き換え、仕上がりの場面にする。"""
         inv = inventory(app)
         item = inv.get(data["item"])
         info = info_of(item)
         if info is None:
-            screen.say(app, GONE)
-            choices.close_screen(app, state["owner"])
+            stop_forge(app, GONE)
+            return
+        # 打ち込みの画面は控えに残るので、ロードし直しや再起動の後に古い data のまま仕上げに来ることがある。
+        # 払う前に、品の段と素材が打ち始めのままかを確かめる
+        material = data.get("material")
+        smith = data.get("smith") or {}
+        if rules.level_of(info) != int(data["level"]) or int(data["level"]) >= int(smith.get("cap") or rules.BASE_CAP):
+            write("WARN finish: {!r} level {} (started at {})".format(data["name"], rules.level_of(info),
+                                                                     data["level"]))
+            stop_forge(app, STALE.format(item=data["name"]))
+            return
+        if (material and material not in inv) or (int(data["level"]) + 1 >= MATERIAL_FROM and not material):
+            # 要る素材が無い・足した素材が無くなっている（素材で上げた下限のまま鍛えない）
+            stop_forge(app, MATERIAL_GONE)
+            return
+        attributes = item.attributes if isinstance(getattr(item, "attributes", None), dict) else None
+        if attributes is None:
+            write("WARN finish: {!r} has no attributes".format(data["name"]))
+            stop_forge(app, GONE)
             return
         price = int(data["price"])
         gold = ui.gold_of(app)
         if gold is not None and gold < price:
-            screen.say(app, NO_GOLD)
-            choices.close_screen(app, state["owner"])
+            stop_forge(app, NO_GOLD)
             return
         if price > 0 and ui.add_gold(app, -price, refresh=True) is None:
-            screen.say(app, NO_GOLD)
-            choices.close_screen(app, state["owner"])
+            stop_forge(app, NO_GOLD)
             return
         quality = rules.quality_of([s[1] for s in data["strikes"]])
         jitter = (store["rng"].random() - 0.5) * 0.1
@@ -681,10 +784,6 @@ def apply(ctx):
         if data["way"] in (rules.CAREFUL, rules.NORMAL):
             result = max(result, int(data["now"]))
         stat, before = data["stat"], int(data["now"])
-        attributes = item.attributes if isinstance(getattr(item, "attributes", None), dict) else None
-        if attributes is None:
-            write("WARN finish: {!r} has no attributes".format(data["name"]))
-            return
         attributes[stat] = result
         for price_key in rules.PRICE_KEYS:
             attributes.pop(price_key, None)
@@ -695,7 +794,6 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("forge: cannot write value / upgrade_level")
         lines = [coins(PAID.format(fee=money(price)))]
-        material = data.get("material")
         if material and material in inv:
             try:
                 del inv[material]
@@ -705,7 +803,6 @@ def apply(ctx):
         tone = "up" if result > before else ("same" if result == before else "down")
         template = {"up": DONE_UP, "same": DONE_SAME, "down": DONE_DOWN}[tone]
         lines.append(template.format(item=data["name"], stat=stat, before=before, after=result))
-        smith = data.get("smith") or {}
         affinity_line = raise_affinity(app, smith)
         if affinity_line:
             lines.append(affinity_line)
@@ -738,7 +835,9 @@ def apply(ctx):
             current = npcs.affinity_of(app, owner_id)
             if not frames.is_number(current):
                 return None
-            target = int(current) + int(AFFINITY_GAIN)
+            target = rules.affinity_after(current, AFFINITY_GAIN)
+            if target == int(current):
+                return None
             npcs.set_affinity(app, owner_id, target)
             return AFFINITY_UP.format(name=smith.get("name") or SMITH_FALLBACK, before=int(current), after=target)
         except Exception:
@@ -893,5 +992,5 @@ def apply(ctx):
     state["owner"] = choices.provide(ctx, screen, offer=offer, after=refreshed,
                                      screens={STRIKE_SCREEN: strike_screen, FINISH_SCREEN: finish_screen})
 
-    ctx.log("blacksmith forging: strike={} level +{}% favorite +{}% careful {}% bold {}% material {}% from {}"
+    ctx.log("blacksmith overhaul: strike={} level +{}% favorite +{}% careful {}% bold {}% material {}% from {}"
             .format(STRIKE, LEVEL_BONUS, FAVORITE_BONUS, CAREFUL_RATE, BOLD_SPREAD, MATERIAL_MAX, MATERIAL_FROM))

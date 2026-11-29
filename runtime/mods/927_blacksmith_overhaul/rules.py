@@ -38,6 +38,14 @@ WAYS = (CAREFUL, NORMAL, BOLD)
 WAY_NAMES = {CAREFUL: "丁寧に打つ", NORMAL: "ふつうに打つ", BOLD: "攻めて打つ"}
 WAY_NOTES = {CAREFUL: "幅の上の半分だけ。弱くならない", NORMAL: "素の鍛え方。弱くならない",
              BOLD: "上を狙う。今より下がることがある"}
+#: 幅が今の値より下へ伸びない攻めて打つ（見本が散らない値など）と、どの鍛え方でも伸びない品の説明。
+NOTE_BOLD_SAFE = "上を狙う。この品は下がらない"
+NOTE_FLAT = "伸びしろが無い。数は変わらない"
+#: 押せない鍛え方の理由の鍵（文は入口の MOD が持つ）。
+SAME_AS_NORMAL, FLAT = "same", "flat"
+
+#: 鍛えて上がる主の好感度の上限（`349_` の AFFINITY_MAX と同じ。上限より上に居る相手は下げない）。
+AFFINITY_MAX = 100
 
 #: 打ち込みの帯の区切り（中央からの距離。帯の幅を 1 として）と、その出来の値。
 ZONES = (("会心", 0.05, 1.0), ("良", 0.14, 0.75), ("並", 0.32, 0.45), ("鈍", 0.5, 0.15))
@@ -123,6 +131,12 @@ def discount_percent(affinity):
     return 0
 
 
+def affinity_after(current, gain):
+    """鍛えた後の好感度。`AFFINITY_MAX` までしか上げず、上限より上に居る相手は下げない。"""
+    current = int(number(current, 0))
+    return max(current, min(AFFINITY_MAX, current + int(gain)))
+
+
 def next_discount(affinity):
     """次の値引き `(好感度, %)`。もう上が無ければ None。"""
     value = number(affinity, 0)
@@ -202,7 +216,7 @@ def material_percent(material_value, item_value, cfg):
 
 
 def way_range(base, current, way, cfg, material=0):
-    """鍛え方の幅 `(下, 上)`（整数）。丁寧とふつうは今の値より下にしない。"""
+    """鍛え方の幅 `(下, 上)`（整数）。丁寧とふつうは今の値より下にしない。攻めて打つも 0 より下にしない。"""
     lo, hi = base
     cur = number(current, 0)
     if way == BOLD:
@@ -210,7 +224,11 @@ def way_range(base, current, way, cfg, material=0):
         # 広げるだけだと下限が今の値より上に残り、「下がることがある」が嘘になった。2026-11-28 の実機）
         span = hi - lo
         spread = span * cfg.bold_spread / 100.0
-        lo, hi = min(lo - spread, cur - spread), hi + spread
+        if hi + spread <= cur:
+            # 攻めても今の値を超えない品は、どの鍛え方でも伸びない。伸びないのに下がるだけになるので下げない
+            lo, hi = cur, cur
+        else:
+            lo, hi = max(0.0, min(lo - spread, cur - spread)), hi + spread
     elif way == CAREFUL:
         lo = (lo + hi) / 2.0
     if material:
@@ -219,6 +237,31 @@ def way_range(base, current, way, cfg, material=0):
         lo = max(lo, cur)
         hi = max(hi, lo)
     return int(round(lo)), int(round(hi))
+
+
+def way_note(way, lo, hi, now):
+    """鍛え方の札の説明。幅が今の値に張り付く鍛え方と、下がらない攻めて打つは説明を替える。"""
+    if lo == hi == int(round(number(now, 0))):
+        return NOTE_FLAT
+    if way == BOLD and lo >= int(round(number(now, 0))):
+        return NOTE_BOLD_SAFE
+    return WAY_NOTES[way]
+
+
+def pointless(way, ranges, now):
+    """払っても意味の無い鍛え方の理由（`SAME_AS_NORMAL` / `FLAT`）。押せるなら None。
+
+    `ranges` は鍛え方ごとの `(下, 上)`。丁寧に打つの幅がふつうと同じなら高いだけ、
+    攻めて打つの幅が今の値に張り付いているなら打つ意味が無い。ふつうに打つは段と価値が上がるので止めない。
+    """
+    lo_hi = ranges.get(way)
+    if lo_hi is None or way == NORMAL:
+        return None
+    if way == CAREFUL and lo_hi == ranges.get(NORMAL):
+        return SAME_AS_NORMAL
+    if way == BOLD and lo_hi[0] == lo_hi[1] == int(round(number(now, 0))):
+        return FLAT
+    return None
 
 
 # ---------------------------------------------------------------- 打ち込み

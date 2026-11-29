@@ -1,5 +1,5 @@
 {
-  "entry": "blacksmith_forging.py",
+  "entry": "blacksmith_overhaul.py",
   "api": 1,
   "kind": "feature",
   "name": {
@@ -13,8 +13,8 @@
   "version": "1",
   "author": "R01/Flossian",
   "state": [
-    "blacksmith_forging_play",
-    "blacksmith_forging_world"
+    "blacksmith_overhaul_play",
+    "blacksmith_overhaul_world"
   ],
   "settings": {
     "STRIKE": {

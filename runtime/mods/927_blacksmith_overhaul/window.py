@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""鍛冶場の画面と、打ち込み・仕上がりの帯を描く。中身（辞書）は入口（`blacksmith_forging.py`）が組む。
+"""鍛冶場の画面と、打ち込み・仕上がりの帯を描く。中身（辞書）は入口（`blacksmith_overhaul.py`）が組む。
 
     win = window.ForgeWindow(app, model, on_item=fn, on_forge=fn, on_clear=fn, on_dismiss=fn)
     win.render(model)                  # 選び直したときに描き直す
@@ -547,7 +547,8 @@ class RangeBar(object):
             layout.add_widget(widget)
             return widget
         lo_label = label(str(int(lo)), panels.TEXT)
-        hi_label = label(str(int(hi)), panels.TEXT)
+        # 下と上が同じ幅（伸びしろの無い品）は値を1つだけ出す
+        hi_label = label(str(int(hi)) if int(hi) != int(lo) else "", panels.TEXT)
         now_label = label("今 {}".format(int(now)), panels.DIM)
 
         def place(*_args):
