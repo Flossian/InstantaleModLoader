@@ -8,6 +8,7 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、両者はここ�
 
     値段を変える側      prices.declare(prices.INN_ROOM, fn, owner="315_…")
     値段を知りたい側    price = prices.inn_room(app, quality)   # int か None
+    呼び名を知りたい側  name = prices.inn_room_name(app, quality)   # str か None
 
 **既定はゲーム自身の値**で、変える MOD が入っていなければそれが答えになる。
 置く側は「答えを返す関数」を置く（値ではない。設定で変わるうえ、
@@ -51,6 +52,9 @@ INN_ROOM = "inn_room"
 #: GAME.md §2.17）。**観測できたものだけ置く**。
 GAME_ROOM_PRICES = {"kennel": 0, "bunk": 10, "private_room": 100,
                     "luxury_suite": 1000}
+#: 素のゲームの部屋の呼び名（`quality` の実値 → 名前。部屋選びのボタン。GAME.md §2.17）。
+GAME_ROOM_NAMES = {"kennel": "犬小屋", "bunk": "簡易寝台", "private_room": "個室",
+                   "luxury_suite": "高級個室"}
 
 
 def declare(kind, fn, owner="", write=None):
@@ -84,6 +88,20 @@ def inn_room_base(app, quality, write=None):
                   "using the game's own value".format(source_of(INN_ROOM), price))
         return _game_price_of(quality)
     return max(0, int(price))
+
+
+def inn_room_name(app, quality, write=None):
+    """宿屋の部屋の呼び名。**分からなければ None**。
+
+    `declare(INN_ROOM, …)` の答えの `"name"`（`315_vacation_custom` で変えた名前）か、無ければゲームの名前。
+    部屋の名前を文に書く MOD が、名前を変える MOD と食い違わないように読む口。
+    """
+    answer = durations.ask(INN_ROOM, app, write=write, quality=quality)
+    name = answer.get("name") if isinstance(answer, dict) else None
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    canon = canonical_quality(quality)
+    return GAME_ROOM_NAMES.get(canon) if canon is not None else None
 
 
 def inn_room(app, quality, write=None):

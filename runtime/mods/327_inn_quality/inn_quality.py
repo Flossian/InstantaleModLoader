@@ -62,7 +62,7 @@
 
 import random
 
-from instantale_modloader import choices, durations, frames, loads, modnpc, npcs, saving, stays, ui
+from instantale_modloader import choices, durations, frames, loads, modnpc, npcs, prices, saving, stays, ui
 from instantale_modloader.state import WorldStore, process_store
 
 LOG_BASENAME = "inn_quality.log"
@@ -117,6 +117,8 @@ RNG = random.Random()
 # `quality` の実値 → 設定名の接尾（実機で観測した4つ。GAME.md §2.17）。
 SLOT_OF_QUALITY = {"kennel": "KENNEL", "bunk": "BUNK",
                    "private_room": "PRIVATE", "luxury_suite": "LUXURY"}
+#: 部屋の呼び名が読めないときの名前（素のゲームの名前）。ふだんはローダの `prices.inn_room_name` から読む
+#: （`315_vacation_custom` で名前を変えると、宿の主に渡す行もその名前になる）。
 ROOM_NAMES = {"kennel": "犬小屋", "bunk": "簡易寝台",
               "private_room": "個室", "luxury_suite": "高級個室"}
 
@@ -167,12 +169,21 @@ def inn_owner(app):
     return owner, facility
 
 
-def rooms_text(by_quality):
+def room_name(app, quality):
+    """部屋の呼び名。ローダの窓口（名前を変える MOD の答え）から読み、読めなければ素の名前。"""
+    try:
+        name = prices.inn_room_name(app, quality)
+    except Exception:
+        name = None
+    return name or ROOM_NAMES[quality]
+
+
+def rooms_text(by_quality, app=None):
     parts = []
     for quality in SLOT_OF_QUALITY:
         count = by_quality.get(quality)
         if count:
-            parts.append("{}{}回".format(ROOM_NAMES[quality], count))
+            parts.append("{}{}回".format(room_name(app, quality), count))
     return "・".join(parts) or "内訳なし"
 
 
@@ -182,7 +193,7 @@ def regular_line(record, app):
     ago = (day - last) if isinstance(day, int) and isinstance(last, int) else "不明"
     return str(REGULAR_LINE).format(
         name=record.get("name") or "宿の主", stays=record.get("stays", 0),
-        rooms=rooms_text(record.get("by_quality") or {}), ago=ago)
+        rooms=rooms_text(record.get("by_quality") or {}, app), ago=ago)
 
 
 def area_npc_ids(app):

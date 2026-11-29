@@ -22,8 +22,8 @@ MOD が選択肢にボタンを足すとき、守ることが多い（どれか1
                                   押されたボタンそのものは `choices.pressed()`
         intercept(app, entry, button_index)
                                   どのボタンが押されても、印の振り分けの前に呼ぶ（ゲーム自身のボタンを
-                                  spec で見て断る・手前で何かする MOD のため）。True を返すと押下を握る
-                                  （ゲームへ流さない）
+                                  spec で見て断る・手前で何かする MOD のため）。True を返すと押下を握り
+                                  （ゲームへ流さない）、窓口がゲーム自身の保存を呼ぶ
 
 呼ぶ順は、MOD が自分で包みを重ねていたときと同じにする（乗せ替えても並びが変わらないように）。
 包みは後から読み込んだ MOD ほど外側に重なるので、
@@ -1000,10 +1000,15 @@ def _call_press(app, entry, button_index):
 def _dispatch_press(app, entry, button_index):
     for key, provider, fn in _each("intercept", reverse=True):
         try:
-            if fn(app, entry, button_index) is True:
-                return True
+            held = fn(app, entry, button_index) is True
         except Exception:
             _oops(provider, "{} could not look at the press".format(key))
+            continue
+        if held:
+            # 握った押下はゲームへ流れず、ゲーム自身の保存も走らない。MOD が手前で払った・控えを進めた分が
+            # 保存されないまま残らないよう、`presses` の handler が True を返したときと同じく保存を呼ぶ
+            provider["save_soon"](app, "{} intercept".format(key))
+            return True
     if ours(entry):
         return _press_ours(app, entry)
     store = _store()

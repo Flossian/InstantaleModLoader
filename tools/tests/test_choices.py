@@ -266,11 +266,21 @@ flowed.clear()
 press(lambda self, i: flowed.append(i), app, 0)
 check("intercept はどのボタンでも先に見る（後から登録した MOD が先）。握らなければ素通し",
       seen == [("b", "出る"), ("a", "出る")] and flowed == [0], (seen, flowed))
+FakeClock.tick()
+saves = app.saves
 app.refuse = True
 flowed.clear()
 press(lambda self, i: flowed.append(i), app, 0)
 check("intercept が True なら握る（ゲームへ流さない）", flowed == [], flowed)
+FakeClock.tick()
+check("intercept が握ったらゲーム自身の保存を呼ぶ", app.saves == saves + 1, (app.saves, saves))
 app.refuse = False
+saves = app.saves
+flowed.clear()
+press(lambda self, i: flowed.append(i), app, 0)
+FakeClock.tick()
+check("握らなかった押下では保存を呼ばない（ゲームが自分で保存する）", app.saves == saves and flowed == [0],
+      (app.saves, saves, flowed))
 
 print("[印の持ち越し]")
 save = ctx_a.hooks[choices.SAVE_TARGET]

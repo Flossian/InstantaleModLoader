@@ -297,6 +297,11 @@ class InstantaleApp:
         self.refreshes = 0
         #: 支度で切り替わる背景。`training_start()` が置く（実機ではここが空のままだった）。
         self.background = None
+        #: ゲーム自身の保存を呼んだ回数（連携 API `choices` が、押下を握った後に呼ぶ）。
+        self.saves = 0
+
+    def save_game(self, *args, **kwargs):
+        self.saves += 1
 
     def add_text(self, context):
         self.texts.append(context)

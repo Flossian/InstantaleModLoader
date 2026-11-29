@@ -1456,6 +1456,9 @@ prices.install_inn(ctx, write)
 # 値段を先に知りたい側（`330_real_estate` / `331_facility_investment`）
 price = prices.inn_room(app, quality, write=write)   # 補正まで通した額。int か None
 base = prices.inn_room_base(app, quality)            # 補正を掛ける前の額（v1.15.0 までの inn_room）
+
+# 部屋の呼び名を文に書く側（`327_inn_quality`）
+name = prices.inn_room_name(app, quality)            # 答えの "name"、無ければゲームの名前。str か None
 ```
 
 | 種類 | 答え | MOD なしの値（実測） | 置いている MOD |
@@ -1829,7 +1832,8 @@ choices.provide(ctx, screen, refresh=fn, after=fn2, presses={"マークの先頭
 #                          True を返すと、連携 APIがゲーム自身の保存を呼ぶ（払った・保存データを変えた）
 #   intercept(app, entry, button_index)
 #                          どのボタンが押されても、マークの振り分けの前に呼ぶ（ゲーム自身のボタンを spec で見て拒否する・
-#                          手前で何かする MOD のため）。True を返すと押下を止める（ゲームへ流さない）
+#                          手前で何かする MOD のため）。True を返すと押下を止め（ゲームへ流さない）、
+#                          連携 APIがゲーム自身の保存を呼ぶ（握った押下ではゲームが保存しないため。v1.23.0 まで呼んでいなかった）
 choices.pressed()          # いま押下を配っているボタン（handler / intercept の中で読む）
 choices.refreshing()       # いま配っている組み直しの (args, kwargs)（refresh / after の中で読む。`reset_page` など）
 choices.from_save()        # ロードで戻った選択肢の組み直しか（refresh の中で読む）。世界が入れ替わってから、人物が揃った後の最初の組み直しまで真。

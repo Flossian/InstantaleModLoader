@@ -70,8 +70,22 @@ def main():
                    owner="minus")
     ok &= check("負の額は 0 に均す", prices.inn_room(app, "private_room") == 0)
 
-    print("[片付け]")
+    print("[部屋の呼び名]")
     durations.forget("minus")
+    ok &= check("誰も置いていなければゲームの名前", prices.inn_room_name(app, "private_room") == "個室"
+                and prices.inn_room_name(app, "bunk") == "簡易寝台")
+    ok &= check("知らない部屋の名前は None", prices.inn_room_name(app, "tent") is None)
+    prices.declare(prices.INN_ROOM, lambda app, quality=None: {"price": 50, "name": "上等な部屋"}
+                   if quality == "private_room" else None, owner="renamed")
+    ok &= check("置いた名前が返る", prices.inn_room_name(app, "private_room") == "上等な部屋")
+    ok &= check("名前を返さない部屋はゲームの名前", prices.inn_room_name(app, "luxury_suite") == "高級個室")
+    prices.declare(prices.INN_ROOM, lambda app, quality=None: {"price": 50, "name": "  "}, owner="renamed")
+    ok &= check("空の名前はゲームの名前", prices.inn_room_name(app, "private_room") == "個室")
+    prices.declare(prices.INN_ROOM, lambda app, quality=None: 1 / 0, owner="renamed")
+    ok &= check("例外を投げてもゲームの名前", prices.inn_room_name(app, "private_room") == "個室")
+    durations.forget("renamed")
+
+    print("[片付け]")
     ok &= check("外せばゲームの値に戻る",
                 prices.inn_room(app, "private_room") == 100
                 and prices.source_of(prices.INN_ROOM) == "")
