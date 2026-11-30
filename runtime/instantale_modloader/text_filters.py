@@ -24,7 +24,7 @@ MOD ごとに写されていた。包むのはローダの1枚にし、MOD は1�
 import sys
 import threading
 
-from . import alive, frames, gates, log, log_exc, state, window_put
+from . import alive, frames, gates, graced_last, log, log_exc, state, window_put
 
 TARGET = "__main__:InstantaleApp.add_text"
 #: `fn` がこれを返したら、その行を出さない。
@@ -59,7 +59,7 @@ def off(owner):
 def _entries():
     with _LOCK:
         rows = sorted(_store()["filters"].items(), key=lambda row: row[1]["seq"])
-    return [(owner, entry) for owner, entry in rows if alive(entry["ctx"])]
+    return graced_last([(owner, entry) for owner, entry in rows if alive(entry["ctx"])])
 
 
 def owners():

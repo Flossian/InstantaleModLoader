@@ -30,7 +30,7 @@
 import sys
 import threading
 
-from . import alive, frames, gates, log, log_exc, state, window_put
+from . import alive, frames, gates, graced, log, log_exc, state, window_put
 
 TARGET = "scripts.hud.new_hud:InstanTaleHUD.update_status_texts"
 #: 欄のラベル（`InstanTaleHUD.status_label`）。
@@ -73,7 +73,8 @@ def _entries():
     with _LOCK:
         rows = list(_store()["entries"].items())
     rows = [(owner, entry) for owner, entry in rows if alive(entry["ctx"])]
-    rows.sort(key=lambda row: (row[1]["order"], -row[1]["seq"]))
+    # 当て直しの間に引き継いでいる登録は、登録し直せば一番新しくなる。同じ `order` の中で先に置く
+    rows.sort(key=lambda row: (row[1]["order"], not graced(row[1]["ctx"]), -row[1]["seq"]))
     return rows
 
 

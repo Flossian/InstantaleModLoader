@@ -852,9 +852,10 @@ def _register_watch(ctx, label, rearm):
 
 
 def _superseded(ctx):
-    # 生死の判定はローダ本体の alive に1つにまとめた（窓口と同じく、例外なら生きているとみなす）。
-    from . import alive
-    return not alive(ctx)
+    # 判定はローダ本体に1つにまとめた（窓口と同じく、例外なら今の世代とみなす）。
+    # 見張りは包みを立て直す側なので、当て直しの間の引き継ぎ（`graced`）は見ない。
+    from . import current
+    return not current(ctx)
 
 
 def rearm_watches(ctx):
@@ -1458,10 +1459,10 @@ def off_request(owner):
 
 
 def _request_entries():
-    from . import alive
+    from . import alive, graced_last
     with _REQUESTS_LOCK:
         rows = sorted(_requests_store()["hooks"].items(), key=lambda row: row[1]["seq"])
-    return [(owner, entry) for owner, entry in rows if alive(entry["ctx"])]
+    return graced_last([(owner, entry) for owner, entry in rows if alive(entry["ctx"])])
 
 
 def request_owners():
@@ -1564,10 +1565,11 @@ def install_requests(ctx, write=None):
     （`gates.defer_outermost`。TECH.md §3.3.21）。送り口は後から生え、ゲームが作り直すので、
     当て方は `watch_aliases` に任せる（作り直しの後は登録の順に包み直すので、後に立てたこの包みが外側のまま）。
     """
-    from . import alive, gates
+    from . import current, gates
     gates.track_install_attr(REQUESTS_ATTR)
     # 用済みの ctx（前の世代）からは立てない。立てると今の世代の包みの印を前の世代で上書きし、次の登録で二重に立つ
-    if gates.deferring() or not alive(ctx):
+    # （当て直しの間に登録を引き継いでいる世代も、包みは立てない）
+    if gates.deferring() or not current(ctx):
         return False
     generation = getattr(ctx, "generation", None)
     with _REQUESTS_LOCK:

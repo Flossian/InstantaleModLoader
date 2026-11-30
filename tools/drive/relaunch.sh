@@ -1,12 +1,23 @@
 #!/bin/sh
 # ゲームを閉じて起動し直し、世界を読み込んで遊べる画面まで進める。決め打ちの待ちはせず、段ごとに状態を見る。
-# 使い方: sh tools/drive/relaunch.sh [restore|title]
+# 使い方: sh tools/drive/relaunch.sh [restore] [title]（両方付けてよい。順は問わない）
 #   要るもの: IML_GAME_DIR・IML_DRIVE_WORLD（restore なら IML_DRIVE_BACKUP も）
 #   restore を付けると、起動の前にセーブ・世界の骨格・state\ を控え（backup.sh が作ったもの）へ戻す。
 #   控えの後にできた立ち絵のフォルダと state\ のファイルは消さず、out/backup/test_leftovers/ へ移す。
 #   title を付けると、題の画面が出たところで止め、世界は選ばない（キャラのまだ居ない世界へ自分で進むとき）。
 . "$(dirname "$0")/common.sh"
 need IML_GAME_DIR IML_DRIVE_WORLD || exit 1
+# 引数はゲームを閉じる前に全部読む。知らない引数で黙って世界まで進めない。
+RESTORE=0
+TITLE=0
+for a in "$@"; do
+  case "$a" in
+    restore) RESTORE=1 ;;
+    title) TITLE=1 ;;
+    *) echo "relaunch.sh: unknown argument: $a (restore / title)" >&2; exit 2 ;;
+  esac
+done
+if [ "$RESTORE" = 1 ]; then need IML_DRIVE_BACKUP || exit 1; fi
 GAME=$(cygpath -u "$IML_GAME_DIR" 2>/dev/null || echo "$IML_GAME_DIR")
 t0=$(date +%s)
 stamp() { echo "[$(( $(date +%s) - t0 ))s] $*"; }
@@ -15,8 +26,7 @@ taskkill //F //IM instantale.exe >/dev/null 2>&1
 while tasklist //FI "IMAGENAME eq instantale.exe" 2>/dev/null | grep -qi instantale.exe; do sleep 0.5; done
 stamp "stopped"
 
-if [ "$1" = "restore" ]; then
-  need IML_DRIVE_BACKUP || exit 1
+if [ "$RESTORE" = 1 ]; then
   B=$(cygpath -u "$IML_DRIVE_BACKUP" 2>/dev/null || echo "$IML_DRIVE_BACKUP")
   S="$DATA/saves/$IML_DRIVE_WORLD"
   W="$DATA/worlds/$IML_DRIVE_WORLD"
@@ -61,7 +71,7 @@ done
 stamp "injected"
 
 wait_stage title 90 >/dev/null || exit 1
-[ "$1" = "title" ] && { stamp "title"; exit 0; }
+[ "$TITLE" = 1 ] && { stamp "title"; exit 0; }
 wait_boot_settled 60 || stamp "boot not settled; going on"
 drive clicktext.py --wait 30 --args "$(jarg texts '["開始する"]')" >/dev/null
 stamp "title -> 開始する"

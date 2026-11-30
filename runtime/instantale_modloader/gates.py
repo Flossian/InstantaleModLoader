@@ -21,6 +21,7 @@ VERIFICATION.md §3.113）。ゲームの更新で名前や引数が変わると
 |---|---|
 | 登録は持ち主ごとに1つ。同じ持ち主は差し替える | 注入し直すたびに `apply()` が走る |
 | 登録した ctx が用済み（`ctx.superseded()`）なら呼ばない | 切った MOD・前の世代の登録が残っても効かない |
+| 当て直しの間は、1つ前の世代の登録も呼ぶ（`graced`）。並びは今の世代の登録の後ろ | 登録し直すまでの数秒に来た読み込みや日数送りが、その MOD を素通りしない |
 | `before` の戻り値は、同じ持ち主の `after` に `call.memo` で渡る | 前と後で控えを受け渡す形（暦の前後の差など）が多い |
 | `after` は `orig` が返ったときだけ。`always=True` なら投げたときも呼ぶ（`call.error` に例外） | `try/finally` で包んでいた形（ロード中の印・移動中の窓） |
 | `enter` / `leave` は `orig` のすぐ前と後。`enter` は全部の `before` の後に登録の古い順、`leave` は `orig` が返っても投げても、どの `after` より先に新しい順で呼ぶ（`call.memo` は同じ持ち主の `enter` の戻り値） | `orig` の間だけゲームの値を変えておき、ほかの MOD の前後の処理には元の値を見せる形（`336_` の、裏の事務所に入る移動の間だけ手配度を平常に見せる） |
@@ -31,7 +32,7 @@ VERIFICATION.md §3.113）。ゲームの更新で名前や引数が変わると
 """
 import sys
 
-from . import alive, log_exc, state
+from . import alive, graced, log_exc, state
 
 #: 作った関所の全部と、窓口が自分で持つ包みの印（`durations` の日数の関所・`arrivals` の番号の包み）。
 #: `reset_all` が忘れる先。
@@ -148,7 +149,8 @@ class Gate(object):
         """生きている登録を `(持ち主, 登録)` で、登録の古い順に。"""
         hooks = self._store()["hooks"]
         rows = [(owner, entry) for owner, entry in list(hooks.items()) if alive(entry.get("ctx"))]
-        rows.sort(key=lambda row: row[1].get("seq", 0))
+        # 当て直しの間に引き継いでいる前の世代の登録は、適用順でまだ番の来ていない MOD のもの。後ろに並べる
+        rows.sort(key=lambda row: (graced(row[1].get("ctx")), row[1].get("seq", 0)))
         return rows
 
     def owners(self):

@@ -41,7 +41,7 @@ import sys
 import threading
 import time
 
-from . import alive, frames, gates, log, log_exc, state, window_put
+from . import alive, frames, gates, graced_last, log, log_exc, state, window_put
 
 TARGET = "scripts.llm.llm_manager_world_generate:random_quest_generator"
 #: `random_quest_generator` の引数の並び（recon の signatures.json）。
@@ -165,7 +165,7 @@ def owners():
     """`on` で登録している生きた持ち主（登録の古い順）。ログと検査用。"""
     with _LOCK:
         rows = sorted(_store()["rewriters"].items(), key=lambda row: row[1]["seq"])
-    return [owner for owner, entry in rows if alive(entry["ctx"])]
+    return [owner for owner, _entry in graced_last([row for row in rows if alive(row[1]["ctx"])])]
 
 
 def reset():
@@ -203,7 +203,7 @@ def generate(orig, args, kwargs):
         rewriters = sorted(store["rewriters"].items(), key=lambda row: row[1]["seq"])
         taken = sorted(store["offers"].items(), key=lambda row: row[1]["seq"])
         store["offers"] = {}
-    rewriters = [(owner, entry) for owner, entry in rewriters if alive(entry["ctx"])]
+    rewriters = graced_last([(owner, entry) for owner, entry in rewriters if alive(entry["ctx"])])
     now = time.monotonic()
     offers = []
     for owner, entry in taken:

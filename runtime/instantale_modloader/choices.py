@@ -80,7 +80,7 @@ import sys
 import threading
 import weakref
 
-from . import alive, ui
+from . import alive, graced, ui
 from . import state as loader_state
 
 STORE_ATTR = "_instantale_choices"
@@ -242,8 +242,12 @@ def withdraw(owner):
 def providers():
     """いま生きている登録の持ち主（登録した順）。"""
     store = _store()
-    return [key for key in store["order"]
+    keys = [key for key in store["order"]
             if key in store["providers"] and alive(store["providers"][key]["ctx"])]
+    # 当て直しの間に引き継いでいる前の世代の登録は、適用順でまだ番の来ていない MOD のもの。登録し直せば
+    # 末尾へ回るので、今の世代の登録の後ろに並べておく（ローダの部品は頭のまま）。
+    keys.sort(key=lambda key: not key.startswith(LOADER_OWNER_PREFIX) and graced(store["providers"][key]["ctx"]))
+    return keys
 
 
 def refreshing():

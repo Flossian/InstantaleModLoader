@@ -347,6 +347,10 @@ _state: dict = {
     "generations": [],
     # この boot で置き換えた「同じ注入の前の boot の層」の数（`note_replaced`）。
     "replaced_own": 0,
+    # MOD の適用まで済んだ最後の世代（`_end_grace`）。次の boot が引き継ぎの元にする。
+    "settled_generation": None,
+    # 当て直しの間だけ、登録を引き継ぐ前の世代（`graced`）。それ以外は None。
+    "grace": None,
 }
 
 # `ctx.logger(span="injection")` の覚え（(MOD, ファイル名, span_key) -> 打ち切りの数・書いた本文）。
@@ -513,12 +517,10 @@ def log_exc(msg: str) -> None:
     log(msg + "\n" + traceback.format_exc(), level="ERROR")
 
 
-def alive(ctx) -> bool:
-    """登録した ctx がまだ用済みでないか（`ModContext.superseded` の裏返し）。
+def current(ctx) -> bool:
+    """登録した ctx が今の世代のものか（`ModContext.superseded` の裏返し）。当て直しの間の引き継ぎは見ない。
 
-    窓口は MOD の登録を `ctx` と組で持ち、呼ぶ前にこれで確かめる。
-    注入し直した後、前の世代の登録が効き続けないようにするため。
-    `superseded` を持たない ctx（検査の偽物）と、`superseded` が例外を出した ctx は生きているとみなす。
+    `superseded` を持たない ctx（検査の偽物）と、`superseded` が例外を出した ctx は今の世代とみなす。
     """
     superseded = getattr(ctx, "superseded", None)
     if not callable(superseded):
@@ -527,6 +529,56 @@ def alive(ctx) -> bool:
         return not superseded()
     except Exception:
         return True
+
+
+def graced(ctx) -> bool:
+    """当て直しの間だけ引き継いでいる、1つ前の世代の ctx か。
+
+    当て直しは全部の MOD の `apply()` を順に走らせ直すので、数秒かかる。その間、まだ登録し直していない MOD の
+    登録は前の世代のものしか無い。それを用済みとして呼ばないと、当て直しの最中に来た読み込みや組み直しが
+    その MOD を素通りする（TECH.md §3.6.1）。そこで MOD の適用が済むまでは、1つ前の世代の登録を呼び続ける。
+    同じ持ち主が登録し直せばその場で差し替わり、登録し直さなかった持ち主（切った MOD）は適用の終わりに外れる。
+
+    引き継ぐのは、MOD の適用まで済んだ1つ前の世代だけ（途中で止まった世代と、その前の世代は引き継がない）。
+    手で注入し直してローダごと読み直したときは、世代の控えが別なので引き継がない。
+    """
+    grace = _state.get("grace")
+    return grace is not None and getattr(ctx, "generation", None) == grace
+
+
+def alive(ctx) -> bool:
+    """登録した ctx をまだ呼んでよいか。今の世代のもの（`current`）か、当て直しの間に引き継いでいるもの（`graced`）。
+
+    窓口は MOD の登録を `ctx` と組で持ち、呼ぶ前にこれで確かめる。
+    注入し直した後、前の世代の登録が効き続けないようにするため。
+    並びで答えが決まる窓口は、引き継いでいる登録を、適用順でまだ番の来ていない側に並べる
+    （`window_entries`・`graced_last`・`gates.Gate.entries`）。
+    見張りや包みを立てるかの判断には使わない（`current` か `ctx.superseded()` で見る）。
+    """
+    return current(ctx) or graced(ctx)
+
+
+def graced_last(rows: list) -> list:
+    """`(持ち主, 登録)` の並び（登録の古い順。登録は `"ctx"` を持つ辞書）で、引き継いでいる登録を後ろへ回す。
+
+    引き継いでいる前の世代の登録は、適用順でまだ番の来ていない MOD のもの。登録し直せば一番新しくなるので、
+    先に後ろへ置いておけば、当て直しの途中でも並びが適用順のままになる。当て直しの間でなければそのまま返す。
+    """
+    if _state.get("grace") is None:
+        return rows
+    return sorted(rows, key=lambda row: graced(row[1].get("ctx")))
+
+
+def _begin_grace(previous) -> None:
+    """当て直しの始まり。1つ前の世代が MOD の適用まで済んでいれば、その登録を引き継ぐ。"""
+    _state["grace"] = previous if previous is not None and _state.get("settled_generation") == previous else None
+
+
+def _end_grace(generation=None) -> None:
+    """引き継ぎを終える。`generation` を渡すのは MOD の適用が済んだとき（次の boot が引き継ぎの元にする）。"""
+    _state["grace"] = None
+    if generation is not None:
+        _state["settled_generation"] = generation
 
 
 # 小さな窓口（quest_bands / quest_claims / quest_clients / shop_lineup / talk_affinity / town_events /
@@ -557,7 +609,12 @@ def window_entries(table: dict, *, newest_first: bool = False) -> list:
     items = list(table.items())
     if newest_first:
         items.reverse()
-    return [(owner, entry) for owner, entry in items if alive(entry[0])]
+    rows = [(owner, entry) for owner, entry in items if alive(entry[0])]
+    if _state.get("grace") is not None:
+        # 引き継いでいる前の世代の登録は、適用順でまだ番の来ていない MOD のもの。登録し直せば末尾へ回るので、
+        # 今の世代の登録より新しい側に並べておく（当て直しの途中でも、並びが適用順のままになる）。
+        rows.sort(key=lambda row: graced(row[1][0]) != newest_first)
+    return rows
 
 
 def window_call(store: dict, label, fn, *args):
@@ -2447,7 +2504,11 @@ def _boot_lock():
 def boot(out_dir: str) -> dict:
     """注入されたブートストラップから呼ばれる入口。"""
     with _boot_lock():
-        return _boot(out_dir)
+        try:
+            return _boot(out_dir)
+        finally:
+            # 途中で抜けても、前の世代の登録を引き継いだままにしない
+            _end_grace()
 
 
 def _window_owners() -> set:
@@ -2612,6 +2673,8 @@ def _boot(out_dir: str) -> dict:
     # ID を見て「前回の注入が残したラッパ」と「今回自分が付けたラッパ」を区別する。
     # これが無いと、注入のたびにラッパが入れ子で積み上がってしまう。
     generation = uuid.uuid4().hex[:12]
+    # MOD が登録し直すまで、1つ前の世代の登録を引き継ぐ（`graced`）。世代を切り替える前に決める。
+    _begin_grace(_state.get("generation"))
     _state["generation"] = generation
     _state.setdefault("generations", []).append(generation)
     from . import patch as _patch
@@ -2853,6 +2916,9 @@ def _boot(out_dir: str) -> dict:
             _registry.end_mod()
     except BaseException:
         log_exc("cannot install the ability bonuses")
+    # 全部の MOD とローダの部品が登録し直した。前の世代の登録の引き継ぎをここで終える
+    # （登録し直さなかった持ち主は、ここから呼ばれない）。
+    _end_grace(generation)
     try:
         _patch.drop_stale_layers()
     except BaseException:
