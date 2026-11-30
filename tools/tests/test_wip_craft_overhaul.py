@@ -3,10 +3,12 @@
 
     python tools/tests/test_wip_craft_overhaul.py
 
-  合計     … いちばん高い値段 ＋ ほかの 1/4（素のクラフトの実測の値と突き合わせる）
-  効き方   … 品ごとに合計へ効く分と、品を足したときに増える分
+  素材     … 素材のレベルは、いちばん高い価値 ＋ ほかの 5%。品ごとに効く分と、品を足したときに増える分
   案の数   … 器用と知力の平均で2つか3つ
-  幅       … 堅実は幅の中、標準は幅そのまま、大胆は幅の外まで。道具は下限を押し上げる
+  到達点   … 腕（器用と知力の平均 ＋ 熟練）× レベル係数 を、武器の強さの表でレベルに直す
+  相性     … 活きる順から ◎○△ を付ける。割合はいちばん価値の高い品が重い
+  幅       … 伸び × 方向の倍率。大胆だけ素材のレベルを割る。到達点を超えた素材は伸びない。道具は下限を押し上げる
+  熟練     … 伸びが出た回は進み、出ない回は3回に1回。★に上がる回数
   レア度   … 堅実は土台、標準は最高、大胆は最高より上
   返事     … 使えない案を落とす。堅実・標準は土台の種類に戻す。残る物の読み
   絵       … 生成の細分を絵のフォルダ名に直す。絵のパスの組み方。案の品の大きさ。案を使い回す鍵
@@ -44,24 +46,19 @@ TYPES = {"weapon": ("small", "medium", "large", "long", "throwable"),
          "healing_item": ("potion", "medicine"),
          "material": ("metal", "scrap", "other_material")}
 
-print("合計")
-check("2つ: 350 と 204 で 401（実測）", rules.total_price([204, 350]) == 401.0, rules.total_price([204, 350]))
-check("3つ: 169・60・36 で 193（実測）", rules.total_price([169, 60, 36]) == 193.0)
-check("1つはそのまま", rules.total_price([305]) == 305.0)
-check("空は 0", rules.total_price([]) == 0.0)
-check("読めない値段は数えない", rules.total_price([100, None, "x"]) == 100.0)
-check("記号の付いた値段は読んだ数で数える", rules.total_price([100, "5%"]) == 101.25
-      and sum(rules.shares([100, "5%"])) == rules.total_price([100, "5%"]))
-
-print("効き方")
-check("いちばん高い1つがそのまま、ほかは 1/4", rules.shares([204, 350, 60]) == [51.0, 350.0, 15.0])
-check("足すと合計と同じ", sum(rules.shares([169, 60, 36])) == rules.total_price([169, 60, 36]))
-check("同じ値段なら先の品がそのまま", rules.shares([848, 848]) == [848.0, 212.0])
-check("読めない値段は 0", rules.shares([100, None]) == [100.0, 0.0])
+print("素材")
+check("2つ: 45 と 33 で 46.65", abs(rules.material_level([33, 45]) - 46.65) < 1e-9, rules.material_level([33, 45]))
+check("1つはそのまま", rules.material_level([63]) == 63.0)
+check("空は 0", rules.material_level([]) == 0.0)
+check("読めない価値は数えない", rules.material_level([40, None, "x"]) == 40.0)
+check("いちばん高い1つがそのまま、ほかは 5%", rules.shares([20, 40, 60]) == [1.0, 2.0, 60.0])
+check("足すと素材のレベルと同じ", abs(sum(rules.shares([35, 8, 12])) - rules.material_level([35, 8, 12])) < 1e-9)
+check("同じ価値なら先の品がそのまま", rules.shares([40, 40]) == [40.0, 2.0])
+check("読めない価値は 0", rules.shares([40, None]) == [40.0, 0.0])
 check("空は空", rules.shares([]) == [])
-check("安い品を足すと 1/4 だけ増える", rules.added_by([350], 204) == 51.0)
-check("いちばん高い品を足すと、前の品が 1/4 に下がる", rules.added_by([204], 350) == 350 + 51 - 204)
-check("読めない値段は増やさない", rules.added_by([350], None) == 0.0)
+check("低い品を足すと 5% だけ増える", abs(rules.added_by([40], 20) - 1.0) < 1e-9)
+check("いちばん高い品を足すと、前の品が 5% に下がる", abs(rules.added_by([20], 40) - (40 + 1 - 20)) < 1e-9)
+check("読めない価値は増やさない", rules.added_by([40], None) == 0.0)
 
 print("案の数")
 check("平均 12 未満は2つ", rules.card_count(10, 13, cfg) == 2)
@@ -69,24 +66,89 @@ check("平均 12 以上は3つ", rules.card_count(12, 12, cfg) == 3)
 check("2つなら堅実と標準", rules.slants_for(2) == (rules.SAFE, rules.KEEN))
 check("3つなら大胆まで", rules.slants_for(3) == rules.SLANTS)
 
+print("到達点")
+TABLE = {level: level * 4.3 for level in range(1, 77)}          # 武器の強さはレベル1あたり 4.3 前後（GAME.md §2.13.2）
+check("腕は平均 × レベル係数", rules.arm(27, 16, 0, 16.4) == 21.5 * 16.4)
+check("熟練の★ひとつは能力値 2 つ分", rules.arm(11, 11, 5, 1.0) == 21.0)
+check("Lv77・平均 11 は 37", rules.reach(rules.arm(11, 11, 0, 16.4), TABLE) == 37, rules.reach(rules.arm(11, 11, 0, 16.4), TABLE))
+check("同じ主人公が★5 で 72", rules.reach(rules.arm(11, 11, 5, 16.4), TABLE) == 72, rules.reach(rules.arm(11, 11, 5, 16.4), TABLE))
+check("Lv77・平均 30 は 76 で止まる", rules.reach(rules.arm(30, 30, 5, 16.4), TABLE) == 76)
+check("腕が足りなくても 1 より下がらない", rules.reach(0.5, TABLE) == 1)
+NOISY = {level: level * 4.3 * (1.1 if level % 2 else 0.9) for level in range(1, 77)}
+smooth = rules.smooth_table(NOISY)
+check("散った見本を直線に均す", all(smooth[level] < smooth[level + 1] for level in range(1, 76))
+      and abs(smooth[40] - 40 * 4.3) < 4, smooth[40])
+check("均した表なら、散りで到達点がほとんど動かない",
+      abs(rules.reach(310, smooth) - rules.reach(310, TABLE)) <= 1, rules.reach(310, smooth))
+check("見本が1つなら均さない", rules.smooth_table({5: 20}) == {5: 20})
+
+print("相性")
+check("1位が ◎、最下位が △、間が ○", rules.marks_of([2, 3, 1], 3) == ["△", "◎", "○"])
+check("品が1つなら ○", rules.marks_of([1], 1) == ["○"])
+check("2つなら ◎ と △", rules.marks_of([2, 1], 2) == ["△", "◎"])
+check("並びに無い品は後ろへ付ける", rules.marks_of([3], 3) == ["○", "△", "◎"])
+check("読めない並びは番号の順", rules.marks_of(None, 3) == ["◎", "○", "△"]
+      and rules.marks_of(["x", 9, 0], 2) == ["◎", "△"])
+check("同じ番号は1回だけ数える", rules.marks_of([2, 2, 1, 3], 3) == ["○", "◎", "△"])
+check("品が無ければ空", rules.marks_of([1], 0) == [])
+check("非数・無限大の番号は読み飛ばす", rules.marks_of(["nan", float("inf"), "-inf", 2], 2) == ["△", "◎"]
+      and rules.whole("NaN") is None and rules.whole("3") == 3)
+check("いちばん価値の高い品が ◎ なら割合が高い",
+      abs(rules.rate_of(["◎", "△"], [35, 8]) - 0.52) < 1e-9 and abs(rules.rate_of(["△", "◎"], [35, 8]) - 0.28) < 1e-9)
+check("1つだけなら ○ の割合", rules.rate_of(["○"], [35]) == 0.4)
+check("案を出す前は、付き方の下から上まで", [round(v, 2) for v in rules.rate_bounds([35, 8])] == [0.28, 0.52])
+check("品が1つなら幅が無い", rules.rate_bounds([35]) == (0.4, 0.4))
+
 print("幅")
-check("標準は幅そのまま", rules.slant_range(50, 60, rules.KEEN) == (50, 60))
-safe = rules.slant_range(50, 60, rules.SAFE)
-check("堅実は幅の中", 50 < safe[0] <= safe[1] < 60, safe)
-bold = rules.slant_range(50, 60, rules.BOLD)
-check("大胆は幅の外まで", bold[0] < 50 and bold[1] > 60, bold)
-check("大胆は幅が 0 でも上下に広がる", rules.slant_range(40, 40, rules.BOLD) == (39, 41))
-check("幅は 1 より下がらない", rules.slant_range(1, 2, rules.BOLD)[0] >= 1)
-check("逆さに渡しても同じ", rules.slant_range(60, 50, rules.KEEN) == (50, 60))
-check("道具は下限を押し上げる", rules.slant_range(50, 60, rules.KEEN, lift=30) == (53, 60))
-check("道具は上限を動かさない", rules.slant_range(50, 60, rules.BOLD, lift=30)[1] == bold[1])
-check("道具の価値が合計のレベル以上で上限", rules.tool_lift(80, 60, cfg) == 30)
+# 素材のレベル 35・到達点 83 → 伸びの余地 48
+keen = rules.gain_range(35, 83, 0.5, 0.5, rules.KEEN)
+check("標準は伸びの 0.8〜1.2 倍", keen == (54, 64), keen)
+safe = rules.gain_range(35, 83, 0.5, 0.5, rules.SAFE)
+check("堅実は標準の幅の中", keen[0] < safe[0] <= safe[1] < keen[1], safe)
+bold = rules.gain_range(35, 83, 0.5, 0.5, rules.BOLD)
+check("大胆は素材のレベルを割り、標準より上まで届く", bold[0] < 35 and bold[1] > keen[1], bold)
+check("堅実と標準は素材のレベルを割らない", safe[0] >= 35 and keen[0] >= 35)
+wide = rules.gain_range(35, 83, 0.28, 0.52, rules.BOLD)
+check("割合に幅があるとき、大胆の下は高い割合で出す", wide[0] == int(round(35 + 48 * 0.52 * -0.2)), wide)
+check("到達点を超えた素材は伸びない", rules.gain_range(80, 76, 0.6, 0.6, rules.KEEN) == (80, 80)
+      and rules.gain_range(80, 76, 0.6, 0.6, rules.SAFE) == (80, 80))
+check("そのとき大胆だけ上下に振れる", rules.gain_range(80, 76, 0.6, 0.6, rules.BOLD) == (78, 82))
+check("ほかの品の分は到達点までしか足さない", rules.material_level([72, 70], 73) == 73.0
+      and rules.material_level([45, 33], 73) == rules.material_level([45, 33]))
+check("到達点より上の品は、品を足しても上がらない", rules.material_level([80, 11], 76) == 80.0
+      and rules.material_level([80, 76, 76, 76, 76], 76) == 80.0
+      and rules.gain_range(rules.material_level([80, 11], 76), 76, 0.6, 0.6, rules.KEEN) == (80, 80))
+check("到達点に届いた品に品を足して作り直しても、到達点のまま",
+      rules.gain_range(rules.material_level([76, 76, 76], 76), 76, 0.6, 0.6, rules.SAFE) == (76, 76))
+check("止まった分は、足したときに増える分にも出る", rules.added_by([72], 70, 73) == 1.0 and rules.added_by([80], 70, 76) == 0.0)
+check("幅は 1 より下がらない", rules.gain_range(1, 40, 0.6, 0.6, rules.BOLD)[0] >= 1)
+check("道具は下限を押し上げる", rules.gain_range(35, 83, 0.5, 0.5, rules.KEEN, lift=30) == (57, 64))
+check("道具は上限を動かさない", rules.gain_range(35, 83, 0.5, 0.5, rules.BOLD, lift=30)[1] == bold[1])
+check("作り直すと到達点に近づいて止まる",
+      [rules.gain_range(v, 60, 0.6, 0.6, rules.KEEN)[1] <= 60 + 6 for v in (10, 40, 52, 57, 59)] == [True] * 5
+      and rules.gain_range(60, 60, 0.6, 0.6, rules.KEEN) == (60, 60))
+check("道具の価値が素材のレベル以上で上限", rules.tool_lift(80, 60, cfg) == 30)
 check("道具の価値が半分なら半分", rules.tool_lift(30, 60, cfg) == 15)
 check("道具が無ければ 0", rules.tool_lift(0, 60, cfg) == 0)
 check("幅の下端・上端・まん中", (rules.pick_value(50, 60, 0), rules.pick_value(50, 60, 1),
                           rules.pick_value(50, 60, 0.5)) == (50, 60, 55))
 check("装備の見込みはレア度の倍率が掛かる", rules.stat_range([100, 110], [120, 130], "mythic") == (144, 187))
 check("見本が無ければ見込みを出さない", rules.stat_range([], [120], "common") is None)
+
+print("熟練")
+check("★に上がる回数は 3・8・15・25・40",
+      [rules.stars_of(n) for n in (0, 2, 3, 7, 8, 15, 25, 39, 40, 99)] == [0, 0, 1, 1, 2, 3, 4, 4, 5, 5])
+check("次の★までの回数", rules.to_next(0) == 3 and rules.to_next(3) == 5 and rules.to_next(40) is None)
+record = rules.new_skill()
+rules.skill_after(record, True)
+check("伸びが出た回は1つ進む", record == {"count": 1, "idle": 0}, record)
+rules.skill_after(record, False)
+rules.skill_after(record, False)
+check("伸びが出ない回は進まない", record == {"count": 1, "idle": 2}, record)
+rules.skill_after(record, False)
+check("3回目で1つ進む", record == {"count": 2, "idle": 0}, record)
+check("壊れた記録は 0 から数える", rules.skill_after({"count": "x"}, True) == {"count": 1, "idle": 0}
+      and rules.skill_count(None) == 0)
 
 print("レア度")
 check("堅実は土台", rules.card_rarity(rules.SAFE, "rare", ["legendary"], cfg) == "rare")
@@ -122,6 +184,11 @@ check("同じ方向の2つ目は捨てる", cards[rules.BOLD]["name"] == "霧の
 check("残る物を読む", cards[rules.SAFE]["byproduct"] == {"name": "削り屑", "description": "屑", "appearance": "Dust.",
                                                  "sub_type": "metal"})
 check("残る物の知らない細分は other_material", cards[rules.BOLD]["byproduct"]["sub_type"] == "other_material")
+check("活きる順が無ければ空の並び", cards[rules.SAFE]["order"] == [])
+ordered = rules.tidy_candidates({"candidates": [dict(raw["candidates"][0], use_order=[2, "x", 1])]}, rules.SLANTS, TYPES)
+check("活きる順は読める番号だけ残す", ordered[rules.SAFE]["order"] == [2, 1], ordered[rules.SAFE]["order"])
+odd = rules.tidy_candidates({"candidates": [dict(raw["candidates"][0], use_order=["NaN", "inf", 1.0])]}, rules.SLANTS, TYPES)
+check("活きる順の非数・無限大は落とす", odd[rules.SAFE]["order"] == [1], odd[rules.SAFE]["order"])
 check("読めない返事は空", rules.tidy_candidates(None, rules.SLANTS, TYPES) == {}
       and rules.tidy_candidates({"candidates": "x"}, rules.SLANTS, TYPES) == {})
 no_base = rules.tidy_candidates(raw, rules.SLANTS, TYPES)
@@ -158,6 +225,8 @@ sword = {"name": "剣", "item_type": "weapon", "value": 30, "rarity": "rare", "d
 check("品の印は、同じ鍵でも中身が違えば別", rules.item_sign("item_10", sword)
       != rules.item_sign("item_10", dict(sword, name="盾")))
 check("品の印は、同じ鍵と同じ中身なら同じ", rules.item_sign("item_10", sword) == rules.item_sign("item_10", dict(sword)))
+check("相性の鍵は入力文と道具によらない", rules.items_key("a", ["c", "b"]) == rules.items_key("a", ["b", "c"])
+      and rules.items_key(None, ["b"]) != rules.items_key("b", []))
 check("組み合わせの鍵は素材の順によらない", rules.combo_key("a", ["c", "b"], None, " x  y ")
       == rules.combo_key("a", ["b", "c"], "", "x y"))
 

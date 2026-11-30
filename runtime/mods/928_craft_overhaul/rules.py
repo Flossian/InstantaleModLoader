@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """作業台の規則（表と式）。Kivy もゲームも読まない（`tools/tests` から直に試す）。
 
-素のクラフトの実測は GAME.md §2.14.2。素は
+素のクラフトの実測は GAME.md §2.14.2（強さは主人公の攻撃力だけで決まる）。この MOD は式を替える。
 
-    素材の合計 = いちばん高い素材の値段 ＋ ほかの素材の値段の合計 × 0.25
-    成果物の値段 = 素材の合計 × calculate_modification(種別, 素材の合計)
-    成果物の価値 = 値段からレベルへの換算
+    腕           = (器用と知力の平均 ＋ 熟練の★ × 2) × (Lv + 5) ÷ 5
+    到達点       = 武器の強さが 腕 × 0.9 に当たるレベル（76 まで）
+    素材のレベル = いちばん高い品の価値 ＋ ほかの品の価値の合計 × 0.05
+    伸び         = (到達点 − 素材のレベル) × 相性の割合
+    できる品の価値 = 素材のレベル ＋ 伸び × 案の方向の倍率
 
-で価値を決める。この MOD は同じ関数を何度か呼んで価値の幅を出し、案の方向で幅のどこに落ちるかを決める。
+相性は、LLM が案ごとに答えた「品の持ち味が活きる順」から付ける（1位 ◎・最下位 △・間 ○）。
+熟練は、作った回数で上がる★（0〜5）。
 """
 
 # ---------------------------------------------------------------- 表
@@ -26,9 +29,21 @@ UTILITY = "utility"
 TYPE_NAMES = {"weapon": "武器", "wearable": "防具", "healing_item": "回復", "consumable": "消耗品",
               "utility": "道具", "material": "素材"}
 
-#: ほかの素材が合計に効く割合（素のクラフトと同じ）。
-REST_SHARE = 0.25
-#: 副産物の値段は、成果物と同じ式の値段をこの数で割る（素のクラフトと同じ）。
+#: ほかの品の価値が素材のレベルに効く割合。
+REST_SHARE = 0.05
+#: 相性の割合を平均するときの、いちばん価値の高い品のほかの重み。
+REST_WEIGHT = 0.25
+#: 相性の印と、伸びに掛ける割合。
+BEST, GOOD, POOR = "◎", "○", "△"
+MARK_RATES = {BEST: 0.6, GOOD: 0.4, POOR: 0.2}
+#: 到達点の上限（武器の強さは 76 より上で伸びない。GAME.md §2.13.2）と、腕に掛ける割合（素のクラフトと同じ）。
+REACH_CAP = 76
+ARM_RATE = 0.9
+#: 熟練の★に上がる回数、★ひとつが能力値いくつ分か、伸びの出ない回が何回に1回数えられるか。
+SKILL_STEPS = (3, 8, 15, 25, 40)
+SKILL_ABILITY = 2
+IDLE_EVERY = 3
+#: 副産物の値段は、できた品の値段をこの数で割る（素のクラフトと同じ）。
 BYPRODUCT_DIVISOR = 5.0
 
 #: 置ける数。
@@ -40,8 +55,10 @@ ZONES = {"base": (2, 4), "material": (4, 4), "tool": (1, 2)}
 SAFE, KEEN, BOLD = "safe", "keen", "bold"
 SLANTS = (SAFE, KEEN, BOLD)
 SLANT_NAMES = {SAFE: "堅実", KEEN: "標準", BOLD: "大胆"}
-#: 案の方向ごとの、幅の中で落ちる範囲（0 が幅の下端、1 が上端）。大胆は幅の外まで広げる。
-SLANT_SPAN = {SAFE: (0.35, 0.75), KEEN: (0.0, 1.0), BOLD: (-0.5, 1.3)}
+#: 案の方向ごとの、伸びに掛ける倍率の下と上。大胆は下が負（素材のレベルを割る）。
+SLANT_GAIN = {SAFE: (0.94, 1.10), KEEN: (0.8, 1.2), BOLD: (-0.2, 1.4)}
+#: 素材のレベルが到達点以上のとき、大胆が上下に振れる幅。
+BOLD_SWING = 2
 #: LLM に渡す、案の方向の説明。
 SLANT_BRIEFS = {
     SAFE: "土台の形と使い道を変えず、素材で確実に良くする。土台が無ければ、素材から無理なく作れる物。"
@@ -89,33 +106,44 @@ def stat_label(item_type):
     return STAT_KEYS.get(item_type, VALUE_LABEL)
 
 
-# ---------------------------------------------------------------- 素材の合計
-def total_price(prices):
-    """素材の合計。いちばん高い値段に、ほかの値段の合計の 1/4 を足す。"""
-    found = sorted((float(v) for v in (number(p, None) for p in prices) if v is not None), reverse=True)
+# ---------------------------------------------------------------- 素材のレベル
+def material_level(values, top=None):
+    """素材のレベル。いちばん高い価値に、ほかの価値の合計の 5% を足す。
+
+    `top`（到達点）を渡すと、ほかの品の分は到達点までしか足さない（いちばん高い価値が到達点より上なら、その価値のまま）。
+    止めないと、到達点を超えた品に安い品を足して作り直すたびに、価値が上がり続ける。
+    """
+    found = sorted((float(v) for v in (number(p, None) for p in values) if v is not None), reverse=True)
     if not found:
         return 0.0
-    return found[0] + sum(found[1:]) * REST_SHARE
+    level = found[0] + sum(found[1:]) * REST_SHARE
+    if number(top, None) is not None and level > float(top):
+        level = max(found[0], float(top))
+    return level
 
 
-def shares(prices):
-    """品ごとに、値段のうち合計へ効く分（渡した順）。いちばん高い1つ（同じ値段なら先の品）がそのまま、ほかは 1/4。
+def _top_index(found):
+    known = [v for v in found if v is not None]
+    return found.index(max(known)) if known else None
 
-    読めない値段は 0。足すと `total_price` と同じ数になる。
+
+def shares(values):
+    """品ごとに、価値のうち素材のレベルへ効く分（渡した順）。いちばん高い1つ（同じ価値なら先の品）がそのまま、ほかは 5%。
+
+    読めない価値は 0。足すと、到達点で止める前の `material_level` と同じ数になる。
     """
-    found = [number(p, None) for p in prices]
-    known = [p for p in found if p is not None]
-    if not known:
+    found = [number(p, None) for p in values]
+    top = _top_index(found)
+    if top is None:
         return [0.0 for _ in found]
-    top = found.index(max(known))
     return [0.0 if p is None else (float(p) if i == top else float(p) * REST_SHARE) for i, p in enumerate(found)]
 
 
-def added_by(prices, price):
-    """`price` の品を足したときに合計が増える分。"""
-    if number(price, None) is None:
+def added_by(values, value, top=None):
+    """`value` の品を足したときに素材のレベルが増える分。"""
+    if number(value, None) is None:
         return 0.0
-    return total_price(list(prices) + [price]) - total_price(prices)
+    return material_level(list(values) + [value], top) - material_level(values, top)
 
 
 def card_count(dexterity, intelligence, cfg):
@@ -128,9 +156,112 @@ def slants_for(count):
     return SLANTS[:max(1, min(len(SLANTS), int(count)))]
 
 
+# ---------------------------------------------------------------- 到達点
+def arm(dexterity, intelligence, stars, level_rate):
+    """腕。器用と知力の平均に熟練の★の分を足し、レベル係数（(Lv + 5) ÷ 5）を掛ける。"""
+    average = (number(dexterity, 10) + number(intelligence, 10)) / 2.0
+    return (average + max(0, int(stars)) * SKILL_ABILITY) * max(0.0, float(number(level_rate, 1.0)))
+
+
+def smooth_table(table):
+    """レベルごとの武器の強さの見本 `{レベル: 強さ}` を、直線に均した表にして返す。
+
+    ゲームの関数は同じレベルでも1割ほど散るので、見本のままだと到達点が起動のたびに数レベル動く。
+    強さはレベルにほぼ比例して伸びる（GAME.md §2.13.2）ので、最小二乗の直線で均す。見本が2つ未満ならそのまま返す。
+    """
+    points = [(float(level), float(value)) for level, value in table.items()]
+    if len(points) < 2:
+        return dict(table)
+    mean_x = sum(x for x, _y in points) / len(points)
+    mean_y = sum(y for _x, y in points) / len(points)
+    spread = sum((x - mean_x) ** 2 for x, _y in points)
+    if spread <= 0:
+        return dict(table)
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in points) / spread
+    if slope <= 0:
+        return dict(table)
+    return {level: mean_y + slope * (float(level) - mean_x) for level in table}
+
+
+def reach(arm_value, table):
+    """到達点。武器の強さが 腕 × 0.9 以下に収まる、いちばん高いレベル（1〜`REACH_CAP`）。
+
+    `table` は `{レベル: 武器の強さ}`（レベルが上がると下がらない並び）。
+    """
+    limit = float(arm_value) * ARM_RATE
+    found = 1
+    for level in sorted(table):
+        if level > REACH_CAP or table[level] > limit:
+            break
+        found = max(found, int(level))
+    return found
+
+
+# ---------------------------------------------------------------- 相性
+def whole(value):
+    """整数に読む。読めない値・無限大・非数は None。"""
+    found = number(value, None)
+    if found is None or found != found or found in (float("inf"), float("-inf")):
+        return None
+    return int(found)
+
+
+def marks_of(order, count):
+    """品ごとの相性の印（渡した品の順）。`order` は、持ち味が活きる順に並べた品の番号（1 始まり）。
+
+    1位が ◎、最下位が △、間が ○。品が1つなら ○。`order` に無い品は、番号の順に後ろへ付ける。
+    """
+    count = int(count)
+    if count <= 0:
+        return []
+    if count == 1:
+        return [GOOD]
+    seen = []
+    for entry in order if isinstance(order, (list, tuple)) else ():
+        n = whole(entry)
+        if n is None:
+            continue
+        index = n - 1
+        if 0 <= index < count and index not in seen:
+            seen.append(index)
+    seen += [index for index in range(count) if index not in seen]
+    marks = [GOOD] * count
+    marks[seen[0]] = BEST
+    marks[seen[-1]] = POOR
+    return marks
+
+
+def rate_of(marks, values):
+    """相性の割合（0〜1）。品ごとの印の割合を、いちばん価値の高い品を 1・ほかを 0.25 の重みで平均する。"""
+    found = [number(v, None) for v in values]
+    top = _top_index(found)
+    total, weight_sum = 0.0, 0.0
+    for index, mark in enumerate(marks):
+        weight = 1.0 if index == top or top is None else REST_WEIGHT
+        total += MARK_RATES.get(mark, MARK_RATES[GOOD]) * weight
+        weight_sum += weight
+    return total / weight_sum if weight_sum else MARK_RATES[GOOD]
+
+
+def rate_bounds(values):
+    """案を出す前の、相性の割合の下と上。印の付き方（◎ と △ が1つずつ）をみな試す。"""
+    count = len(values)
+    if count <= 1:
+        return MARK_RATES[GOOD], MARK_RATES[GOOD]
+    found = []
+    for best in range(count):
+        for poor in range(count):
+            if best == poor:
+                continue
+            marks = [GOOD] * count
+            marks[best], marks[poor] = BEST, POOR
+            found.append(rate_of(marks, values))
+    return min(found), max(found)
+
+
 # ---------------------------------------------------------------- 価値の幅
 def tool_lift(tool_value, level, cfg):
-    """道具が下限を押し上げる割合（幅に対する %）。道具の価値が素材の合計のレベル以上で上限。"""
+    """道具が下限を押し上げる割合（幅に対する %）。道具の価値が素材のレベル以上で上限。"""
     tool_value = number(tool_value, 0)
     if tool_value <= 0 or cfg.tool_max <= 0:
         return 0
@@ -138,18 +269,21 @@ def tool_lift(tool_value, level, cfg):
     return int(round(cfg.tool_max * ratio))
 
 
-def slant_range(lo, hi, slant, lift=0):
-    """案の方向ごとの価値の幅 `(下, 上)`。`lo`・`hi` は素の式の幅、`lift` は道具の押し上げ（%）。
+def gain_range(level, top, rate_lo, rate_hi, slant, lift=0):
+    """案の方向ごとの価値の幅 `(下, 上)`。`level` は到達点で止めた素材のレベル（`material_level(values, top)`）。
 
-    幅が 0（見本がどれも同じ価値）でも、大胆だけは上下に1ずつ広げる。
+    伸びは (到達点 − 素材のレベル) × 相性の割合。方向ごとの倍率（`SLANT_GAIN`）を掛けて素材のレベルに足す。
+    大胆だけは下の倍率が負で、素材のレベルを割る。素材のレベルが到達点以上なら伸びず、大胆だけ上下に振れる。
+    `lift` は道具の押し上げ（幅に対する %）。
     """
-    lo, hi = int(round(min(lo, hi))), int(round(max(lo, hi)))
-    width = hi - lo
-    a, b = SLANT_SPAN.get(slant, SLANT_SPAN[KEEN])
-    low = lo + a * width
-    high = lo + b * width
-    if slant == BOLD and width == 0:
-        low, high = lo - 1, hi + 1
+    base = int(round(float(level)))
+    room = max(0.0, float(top) - float(level))
+    a, b = SLANT_GAIN.get(slant, SLANT_GAIN[KEEN])
+    if room <= 0:
+        low, high = (base - BOLD_SWING, base + BOLD_SWING) if slant == BOLD else (base, base)
+    else:
+        low = float(level) + room * (rate_hi if a < 0 else rate_lo) * a
+        high = float(level) + room * rate_hi * b
     if lift:
         low = low + (high - low) * min(100, max(0, lift)) / 100.0
     low, high = int(round(low)), int(round(high))
@@ -169,6 +303,45 @@ def stat_range(spec_lo, spec_hi, rarity):
         return None
     mult = RARITY_MULT[rarity_of(rarity)]
     return int(round(min(spec_lo) * mult)), int(round(max(spec_hi) * mult))
+
+
+# ---------------------------------------------------------------- 熟練
+def new_skill():
+    return {"count": 0, "idle": 0}
+
+
+def skill_count(record):
+    return max(0, int(number((record or {}).get("count"), 0)))
+
+
+def stars_of(count):
+    """熟練の★（0〜5）。数えた回数が `SKILL_STEPS` の段に届いた数。"""
+    return sum(1 for step in SKILL_STEPS if int(count) >= step)
+
+
+def to_next(count):
+    """次の★までの回数。★がいちばん上なら None。"""
+    for step in SKILL_STEPS:
+        if int(count) < step:
+            return step - int(count)
+    return None
+
+
+def skill_after(record, grew):
+    """1回作った後の熟練の記録（`record` を書き換えて返す）。
+
+    伸びが出た回（`grew`）は1つ進む。伸びが出ない回は `IDLE_EVERY` 回に1回だけ進む。
+    """
+    record["count"] = skill_count(record)
+    record["idle"] = max(0, int(number(record.get("idle"), 0)))
+    if grew:
+        record["count"] += 1
+    else:
+        record["idle"] += 1
+        if record["idle"] >= IDLE_EVERY:
+            record["idle"] = 0
+            record["count"] += 1
+    return record
 
 
 # ---------------------------------------------------------------- レア度
@@ -205,7 +378,8 @@ def tidy_candidates(raw, slants, item_types, base=None, materials_only=False):
     """LLM の返事から案の並びを作る。`{slant: 案}`。使えない案は落とす。
 
     `raw` は `{"candidates": [{slant, item_name, description, item_appearance, item_type, sub_type, method,
-    byproduct_name, byproduct_description, byproduct_appearance, byproduct_sub_type}]}`。
+    byproduct_name, byproduct_description, byproduct_appearance, byproduct_sub_type, use_order}]}`。
+    `use_order`（品の番号の並び）は案の `order` にそのまま入れる（印に直すのは `marks_of`）。
     `base` は土台の `{item_type, sub_type}`。堅実・標準は土台の種類に戻す。
     `materials_only`（土台が無く、置いた品が素材だけ）なら、堅実の案は素材にする。
     """
@@ -241,7 +415,9 @@ def tidy_candidates(raw, slants, item_types, base=None, materials_only=False):
             sub_type = item_types[item_type][0]
         card = {"slant": slant, "name": name, "description": _text(row.get("description"), 200),
                 "appearance": appearance, "item_type": item_type, "sub_type": sub_type,
-                "method": _text(row.get("method"), 60), "byproduct": None}
+                "method": _text(row.get("method"), 60), "byproduct": None,
+                "order": [whole(n) for n in row.get("use_order") if whole(n) is not None]
+                if isinstance(row.get("use_order"), (list, tuple)) else []}
         by_name = _text(row.get("byproduct_name"), 40)
         by_look = _text(row.get("byproduct_appearance"), 240)
         if by_name and by_look and by_name != name:
@@ -332,3 +508,8 @@ def item_sign(key, info):
 def combo_key(base, materials, tool, text):
     """案を使い回す鍵。置いた品の印（`item_sign`）と入力文。"""
     return (str(base or ""), tuple(sorted(str(m) for m in materials)), str(tool or ""), " ".join((text or "").split()))
+
+
+def items_key(base, materials):
+    """相性を使い回す鍵。土台と素材の印だけ（入力文と道具は入れない。文を変えても相性は変わらない）。"""
+    return (str(base or ""), tuple(sorted(str(m) for m in materials)))

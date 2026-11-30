@@ -7,14 +7,16 @@
     「案を出す」→ LLM 1回で案を2〜3つ（堅実・標準・大胆）
     「これを作る」→ 品ができて、右の欄にできた品が出る
 
-素のクラフトの実測と、この MOD の数の決まりは GAME.md §2.14.2・`rules.py`。画面は `window.py`。
+素のクラフトの実測は GAME.md §2.14.2。この MOD の強さの式（到達点・相性・熟練）は `rules.py`。画面は `window.py`。
 
 ##### ゲームのどこに触るか
 
 - クラフトのアイコン（`InstantaleApp.toggle_craft_inventory_window`）を包み、素の画面の代わりに作業台を開く。
   素の画面が開いているとき・ほかの画面が開いているとき・クラフトの最中は、素の処理へ渡す
-- ゲームのクラフトのクラスの `execute` は呼ばない。価値はゲームの `calculate_modification` と値段・レベルの関数から作り、
+- ゲームのクラフトのクラスは呼ばない。価値は `rules.py` の式で決め（武器の強さの表だけゲームの `get_weapon_spec` を呼んで作る）、
   品はゲームの `generate_item_from_item_data` で作る（ほかの MOD の品への手入れもそこで働く）
+- 器用・知力は、ローダの `abilities.scores`（ほかの MOD の補正を足した値）で読む
+- 熟練（作った回数）は `state/craft_overhaul/` に、世界と主人公の組ごとに置く
 - 素材にした品は持ち物の辞書から外す。道具は外さない
 - 案の絵は、ゲームが品の絵を選ぶ関数（`get_similar_embedding_id`）を同じ外見文で先に呼んで出す
 - マウスを乗せた品の詳細は、ゲームの所持品の画面と同じ箱（`ItemDetailBox`）を作って出す
@@ -25,7 +27,7 @@ import sys
 import threading
 import typing
 
-from instantale_modloader import equipment, frames, ids, items, llm, panels, state as loader_state, ui
+from instantale_modloader import abilities, equipment, frames, ids, items, llm, panels, state as loader_state, ui
 
 from . import rules, window
 
@@ -37,13 +39,17 @@ TWO_CARDS_BELOW = 12           # 器用と知力の平均がこの数より低�
 
 # ---- 文（ゲーム画面の文は常体）
 TITLE = "作業台"
-SUBTITLE = "攻撃力 {attack}・器用 {dex}・知力 {int}"
+SUBTITLE = "器用 {dex}・知力 {int}・熟練 "
+STARS = "★{stars}"
 TEXT_HINT = "作りたいもの"
 ASK_LABEL = "案を出す"
 ASK_WAIT = "案を考えている…"
 MAKE_WAIT = "作っている…"
 RANGE_TEXT = "{lo}〜{hi}"
-PRICE_PART = "値段 {price}"
+VALUE_PART = "価値 {value}"
+STAT_TEXT = "{label} {lo}〜{hi}"
+STAT_FROM = "{label} {now} → {lo}〜{hi}"
+SKILL_NEXT = "あと{count}回"
 CARDS_FAILED = "案が出なかった"
 MAKE_LABEL = "これを作る"
 AGAIN_LABEL = "続けて作る"
@@ -51,8 +57,6 @@ REASON_NO_RANGE = "強さを見積もれない"
 MADE = "{name}を作った。"
 MADE_WITH = "{name}を作った。{left}が残った。"
 FAILED = "品を作れなかった。"
-NOW_BASE = "土台"
-NOW_STAT = "今"
 
 IDEA_PROMPT = (
     "あなたはRPGのアイテムクラフトの案を出す係です。"
@@ -73,7 +77,9 @@ IDEA_PROMPT = (
     "- byproduct_name: 作った後に残る物（削り屑・取り換えた部品など）の日本語の名前。残らなければ空の文字列。\n"
     "- byproduct_description: 残る物の説明を日本語で1文。残らなければ空の文字列。\n"
     "- byproduct_appearance: 残る物の外見を英語で短い一文。残らなければ空の文字列。\n"
-    "- byproduct_sub_type: 残る物の種類。{material_types} から選ぶ。残らなければ空の文字列。\n")
+    "- byproduct_sub_type: 残る物の種類。{material_types} から選ぶ。残らなければ空の文字列。\n"
+    "- use_order: 置かれた土台と素材の番号（no）を、この案で持ち味がいちばん活きる品から順に、全部並べる。"
+    "道具は入れない。案ごとに考え、品の値打ちではなく、この案の品にどれだけ向いているかで並べる。\n")
 IDEA_REQUEST = "【置かれた品】\n{items}\n\n【プレイヤーの入力文】\n{text}"
 ROLE_NAMES = {"base": "土台", "material": "素材", "tool": "道具"}
 NO_TEXT = "特になし"
@@ -86,7 +92,14 @@ STORE_ATTR = "_instantale_craft_overhaul"
 IDEA_MANAGER = "mod_craft_overhaul_ideas"
 GRID_COLS, GRID_ROWS = 4, 6
 SAMPLES = 24
+#: 武器の強さの表を作るとき、レベルごとに呼ぶ回数（まん中の値を採る）。
+TABLE_SAMPLES = 9
+#: 表を作る間の乱数の種。
+TABLE_SEED = 928
 IDEA_CACHE = 20
+#: 案の use_order の件数の上限（土台1つと素材）。
+ORDER_LIMIT = 1 + rules.MATERIAL_SLOTS
+STATE_DIRNAME = "craft_overhaul"
 IMAGE_MODULES = ("Embedding.get_similar_id", "__main__")
 IMAGE_FN = "get_similar_embedding_id"
 DETAIL_BOX = ("scripts.hud.new_hud", "ItemDetailBox")
@@ -116,21 +129,49 @@ def _items_of(inv, tries=5):
     return []
 
 
+def _fix_random(seed):
+    """標準の `random` と、読み込まれていれば numpy の乱数の種を固定する。戻すための状態を返す。"""
+    saved = {"random": random.getstate(), "numpy": None}
+    random.seed(seed)
+    numpy_random = getattr(sys.modules.get("numpy"), "random", None)
+    try:
+        if numpy_random is not None:
+            saved["numpy"] = numpy_random.get_state()
+            numpy_random.seed(seed)
+    except Exception:
+        saved["numpy"] = None
+    return saved
+
+
+def _restore_random(saved):
+    random.setstate(saved["random"])
+    numpy_random = getattr(sys.modules.get("numpy"), "random", None)
+    try:
+        if numpy_random is not None and saved.get("numpy") is not None:
+            numpy_random.set_state(saved["numpy"])
+    except Exception:
+        pass
+
+
 def _store():
     """世代をまたぐ入れ物。プロセスに1つ。"""
     return loader_state.process_store(STORE_ATTR, {
-        "rng": random.Random(), "window": None, "bench_window": None, "ideas": {}})
+        "rng": random.Random(), "window": None, "bench_window": None, "ideas": {}, "marks": {},
+        "worlds": None, "spec_table": None})
 
 
 def apply(ctx):
     write = ctx.logger(LOG_BASENAME)
     store = _store()
+    if store["worlds"] is None:
+        store["worlds"] = loader_state.WorldStore(ctx, STATE_DIRNAME, default=rules.new_skill, write=write)
+    worlds = store["worlds"].rebind(ctx, write)
     screen = ui.Screen(ctx, write, tag="craft", mark="mod_craft_overhaul")
     save_soon = ui.saver(ctx, write, "craft")
     shown = panels.Toggle(store, key="window", log_exc=lambda text: ctx.log_exc("craft: " + text))
     #: 画面を開いている間の状態。
     view = {"base": None, "materials": [], "tool": None, "text": "", "cards": None, "asking": False,
-            "making": False, "failed": False, "result": None, "samples": {}, "spec": {}, "manager": None,
+            "making": False, "failed": False, "result": None, "spec": {},
             "chosen": None, "selected": None, "box_failed": False}
 
     def config():
@@ -161,7 +202,14 @@ def apply(ctx):
             return default
 
     def ability(app, which):
-        scores = getattr(player_of(app), "ability_scores", None)
+        player = player_of(app)
+        try:
+            scores = abilities.scores(app, player)
+        except Exception:
+            ctx.log_exc("craft: cannot read the ability scores through the loader")
+            scores = None
+        if not isinstance(scores, dict):
+            scores = getattr(player, "ability_scores", None)
         if isinstance(scores, dict):
             for key in ABILITY_KEYS[which]:
                 if key in scores:
@@ -192,52 +240,72 @@ def apply(ctx):
         data = items.to_dict(item)
         return data if isinstance(data, dict) else None
 
-    def price_of(info):
-        """品1つの値段（素のクラフトが合計に使う数）。装備は装備の表、ほかは品の表を価値で引く。"""
-        value = int(rules.number(info.get("value"), 1))
-        name = "get_equipment_price" if rules.is_equipment(info.get("item_type")) else "get_other_item_price"
-        return rules.number(call_game(name, value), None)
+    def value_of(info):
+        """品1つの価値（素材のレベルに使う数）。読めなければ None。"""
+        return rules.number(info.get("value"), None)
+
+    def price_of_value(item_type, value):
+        """価値から値段（ゲームの種別ごとの表）。副産物の価値を出すのに使う。"""
+        name = "get_equipment_price" if rules.is_equipment(item_type) else "get_other_item_price"
+        return rules.number(call_game(name, int(value)), None)
 
     def level_of_price(item_type, price):
         name = "get_equipment_level_from_price" if rules.is_equipment(item_type) \
             else "get_other_item_level_from_price"
         return rules.number(call_game(name, price), None)
 
-    def manager_of(app):
-        """ゲームのクラフトのマネージャ（倍率の関数を持つ）。開いている間は使い回す。"""
-        if view["manager"] is None:
-            cls = getattr(sys.modules.get("__main__"), "ItemCraftManager", None)
-            if cls is None:
+    def spec_table():
+        """レベルごとの武器の強さ `{レベル: 強さ}`（到達点の換算に使う）。ゲームの関数は同じレベルでも1割ほど散るので、
+        何度か呼んだまん中の値を採り、直線に均す（`rules.smooth_table`）。プロセスの間は使い回す。"""
+        if store.get("spec_table") is False:
+            return None                          # 作れなかった。画面を開き直すまで試し直さない（`reset_view`）
+        if store.get("spec_table") is None:
+            store["spec_table"] = False
+            fn = game_fn("get_weapon_spec")
+            if not callable(fn):
+                write("WARN reach: get_weapon_spec not found")
                 return None
+            table = {}
+            # 表を作る間だけ乱数の種を固定する（散りの出方を毎回同じにして、到達点が起動ごとに1つ2つ動くのを止める）。
+            # 済んだら元の状態へ戻すので、ゲームの乱数の並びは変わらない
+            saved = _fix_random(TABLE_SEED)
             try:
-                view["manager"] = cls(app)
+                for level in range(1, rules.REACH_CAP + 1):
+                    found = sorted(v for v in (fn(level) for _ in range(TABLE_SAMPLES)) if frames.is_number(v))
+                    if not found:
+                        write("WARN reach: get_weapon_spec({}) gave no number".format(level))
+                        return None
+                    table[level] = found[len(found) // 2]
             except Exception:
-                ctx.log_exc("craft: cannot make the ItemCraftManager")
+                ctx.log_exc("craft: cannot make the weapon spec table")
                 return None
-        return view["manager"]
+            finally:
+                _restore_random(saved)
+            table = rules.smooth_table(table)
+            store["spec_table"] = table
+            write("reach: spec table 1={:.1f} 20={:.1f} 40={:.1f} 60={:.1f} {}={:.1f}".format(
+                table[1], table[20], table[40], table[60], rules.REACH_CAP, table[rules.REACH_CAP]))
+        return store["spec_table"]
 
-    def value_samples(app, item_type, total):
-        """素の式で出る成果物の価値の見本（同じ素材でも1割ほど散る）。開いている間は使い回す。"""
-        key = (bool(rules.is_equipment(item_type)), item_type == rules.MATERIAL, round(float(total), 2))
-        if key in view["samples"]:
-            return view["samples"][key]
-        manager = manager_of(app)
-        found = []
-        if manager is not None and total > 0:
-            for _ in range(SAMPLES):
-                try:
-                    mult = manager.calculate_modification(item_type, total)
-                except Exception:
-                    ctx.log_exc("craft: calculate_modification({}, {}) failed".format(item_type, total))
-                    break
-                if not frames.is_number(mult):
-                    break
-                level = level_of_price(item_type, total * mult)
-                if level is None:
-                    break
-                found.append(int(level))
-        view["samples"][key] = found
-        return found
+    def skill_of(app):
+        """熟練の記録 `(鍵, {count, idle})`。世界と主人公の組ごと。
+        世界名が読めないときは、鍵が None で記録は空（ファイルを読み書きしない。どの周回とも共有になるため）。"""
+        key = loader_state.playthrough_key(app)
+        if not key or key == loader_state.UNKNOWN_WORLD:
+            return None, rules.new_skill()
+        return key, worlds.load(key)
+
+    def stars_of(app):
+        return rules.stars_of(rules.skill_count(skill_of(app)[1]))
+
+    def reach_of(app):
+        """到達点（レベル）。武器の強さの表が作れなければ None。"""
+        table = spec_table()
+        if table is None:
+            return None
+        rate = abilities.level_rate(player_of(app))
+        return rules.reach(rules.arm(ability(app, "dex"), ability(app, "int"), stars_of(app),
+                                     1.0 if rate is None else rate), table)
 
     def spec_samples(value):
         value = int(value)
@@ -277,14 +345,12 @@ def apply(ctx):
         return {"base": (view["base"], base) if base else None, "materials": kept,
                 "tool": (view["tool"], tool) if tool else None}
 
-    def totals(put):
-        """素材の合計と、それに使った品の値段。土台も素材も合計に入る。道具は入らない。"""
-        prices = []
-        for entry in ([put["base"]] if put["base"] else []) + list(put["materials"]):
-            price = price_of(entry[1])
-            if price is not None:
-                prices.append(price)
-        return rules.total_price(prices)
+    def entries_of(put):
+        """素材のレベルに入る品 `[(鍵, 辞書)]`。土台、素材の順。道具は入らない。"""
+        return ([put["base"]] if put["base"] else []) + list(put["materials"])
+
+    def values_of(put):
+        return [value_of(info) for _key, info in entries_of(put)]
 
     def size_of(info):
         return int(info.get("width_slots") or 1), int(info.get("height_slots") or 1)
@@ -316,30 +382,67 @@ def apply(ctx):
         return rules.combo_key(sign(put["base"]), [sign(entry) for entry in put["materials"]], sign(put["tool"]),
                                view["text"])
 
-    def ranges_for(app, put, total, item_type, slant, rarity):
-        """案1つの見込み `{v_lo, v_hi, lo, hi, label, now, now_label}`。出せなければ None。"""
-        samples = value_samples(app, item_type, total)
-        if not samples:
+    def signs_of(put):
+        return [rules.item_sign(key, info) for key, info in entries_of(put)]
+
+    def marks_key(put):
+        return rules.items_key(rules.item_sign(*put["base"]) if put["base"] else None,
+                               [rules.item_sign(key, info) for key, info in put["materials"]])
+
+    def marks_for(put, slant):
+        """案の相性の印（`entries_of` の順）。控えに無い品は ○。"""
+        saved = (store["marks"].get(marks_key(put)) or {}).get(slant) or {}
+        return [saved.get(sign, rules.GOOD) for sign in signs_of(put)]
+
+    def remember_marks(put, cards):
+        """案の `order` から相性の印を作って控える。同じ品の組に控えがあれば、そちらを残す
+        （入力文を変えて案を出し直しても、相性は変わらない）。"""
+        key = marks_key(put)
+        saved = store["marks"].setdefault(key, {})
+        signs = signs_of(put)
+        for slant, card in cards.items():
+            if slant not in saved:
+                saved[slant] = dict(zip(signs, rules.marks_of(card.get("order"), len(signs))))
+        # 案の控えに残っている品の組の印は捨てない（案だけ残って印が消えると、同じ案の相性が ○ に変わる）
+        live = {combo_key[:2] for combo_key in store["ideas"]} | {key}
+        for old in [k for k in store["marks"] if k not in live]:
+            if len(store["marks"]) <= IDEA_CACHE:
+                break
+            store["marks"].pop(old)
+
+    def ranges_for(app, put, item_type, slant, rarity, rates):
+        """案1つの見込み `{v_lo, v_hi, mat, top, lift, stat}`（`mat` は素材のレベル、`top` は到達点）。出せなければ None。
+
+        `rates` は相性の割合の `(下, 上)`（案を出す前は付き方の幅、出した後はその案の割合を2つ）。
+        `stat` は装備のときの `{label, lo, hi, now}`（攻撃力・防御力の見込みと、同じ種類の土台の今の値）。
+        """
+        values = values_of(put)
+        top = reach_of(app)
+        if top is None or not [v for v in values if v is not None]:
             return None
+        level = rules.material_level(values, top)
         tool = put["tool"][1] if put["tool"] else None
-        base_level = level_of_price(item_type, total) or 1
-        lift = rules.tool_lift((tool or {}).get("value"), base_level, config()) if tool else 0
-        v_lo, v_hi = rules.slant_range(min(samples), max(samples), slant, lift)
-        base = put["base"][1] if put["base"] else None
-        out = {"v_lo": v_lo, "v_hi": v_hi, "lift": lift}
+        lift = rules.tool_lift((tool or {}).get("value"), level, config()) if tool else 0
+        v_lo, v_hi = rules.gain_range(level, top, rates[0], rates[1], slant, lift)
+        # `mat` は丸めない（左の欄の数・帯の白い線・熟練の判定で同じ数を使う）
+        out = {"v_lo": v_lo, "v_hi": v_hi, "lift": lift, "mat": level, "top": top, "stat": None}
         if rules.is_equipment(item_type):
             stat = rules.stat_range(spec_samples(v_lo), spec_samples(v_hi), rarity)
             if stat is not None:
                 label = rules.stat_label(item_type)
+                base = put["base"][1] if put["base"] else None
                 now = None
                 if base and base.get("item_type") == item_type:
                     now = rules.number((base.get("attributes") or {}).get(label), None)
-                out.update({"lo": stat[0], "hi": stat[1], "label": label,
-                            "now": int(round(now)) if now is not None else None, "now_label": NOW_STAT})
-                return out
-        now = int(rules.number(base.get("value"), 0)) if base else None
-        out.update({"lo": v_lo, "hi": v_hi, "label": rules.VALUE_LABEL, "now": now or None, "now_label": NOW_BASE})
+                out["stat"] = {"label": label, "lo": stat[0], "hi": stat[1],
+                               "now": int(round(now)) if now is not None else None}
         return out
+
+    def scale_of(rows):
+        """帯の目盛りの下と上。素材のレベルと到達点と、帯の両端がみな入る。"""
+        marks = [n for row in rows for n in (row["lo"], row["hi"], row["mat"], row["top"])]
+        span = max(1, max(marks) - min(marks))
+        return min(marks) - span * 0.08, max(marks) + span * 0.08
 
     # ------------------------------------------------------------ 画面の中身
     def placed_items(inv, in_slots):
@@ -393,17 +496,21 @@ def apply(ctx):
     def kind_text(rarity, item_type):
         return "{}・{}".format(rules.rarity_of(rarity), rules.TYPE_NAMES.get(item_type, item_type or ""))
 
-    def card_models(app, put, total):
+    def card_models(app, put):
         cards = view["cards"] or {}
         base = put["base"][1] if put["base"] else None
         material_rarities = [info.get("rarity") for _k, info in put["materials"]]
+        values = values_of(put)
+        keys = [key for key, _info in entries_of(put)]
         rows = []
         for slant in rules.SLANTS:
             card = cards.get(slant)
             if card is None:
                 continue
             rarity = rules.card_rarity(slant, (base or {}).get("rarity"), material_rarities, config())
-            found = ranges_for(app, put, total, card["item_type"], slant, rarity)
+            marks = marks_for(put, slant)
+            rate = rules.rate_of(marks, values)
+            found = ranges_for(app, put, card["item_type"], slant, rarity, (rate, rate))
             kinds = {base.get("item_type")} if base else {info.get("item_type") for _k, info in put["materials"]}
             changed = card["item_type"] not in kinds
             extra = card.get("byproduct") or {}
@@ -413,45 +520,48 @@ def apply(ctx):
                    "left": extra.get("name") or "", "left_image": extra.get("image"),
                    "button": MAKE_LABEL, "enabled": found is not None and not view["making"],
                    "reason": MAKE_WAIT if view["making"] else REASON_NO_RANGE, "lo": None,
-                   "rarity": rarity, "ranges": found, "image": card.get("image"),
-                   "description": card.get("description") or "", "range_text": ""}
+                   "rarity": rarity, "image": card.get("image"), "marks": marks,
+                   "marks_by_key": dict(zip(keys, marks)),
+                   "description": card.get("description") or "", "range_text": "", "stat_text": ""}
             row["w"], row["h"] = rules.cells_of(card["item_type"], card["sub_type"])
             if found is not None:
-                row.update({"lo": found["lo"], "hi": found["hi"], "now": found["now"],
-                            "now_label": found["now_label"], "label": found["label"],
-                            "range_text": RANGE_TEXT.format(lo=found["lo"], hi=found["hi"])})
+                row.update({"lo": found["v_lo"], "hi": found["v_hi"], "mat": found["mat"], "top": found["top"],
+                            "label": rules.VALUE_LABEL,
+                            "range_text": RANGE_TEXT.format(lo=found["v_lo"], hi=found["v_hi"])})
+                stat = found["stat"]
+                if stat:
+                    row["range_text"] = RANGE_TEXT.format(lo=stat["lo"], hi=stat["hi"])
+                    row["stat_text"] = (STAT_FROM if stat["now"] is not None else STAT_TEXT).format(**stat)
             rows.append(row)
         if rows and view["chosen"] not in [row["key"] for row in rows]:
             view["chosen"] = rows[0]["key"]
         for row in rows:
             row["chosen"] = row["key"] == view["chosen"]
-        # 帯の目盛りは、同じ数の名前の案でそろえる
-        for label in {row.get("label") for row in rows if row.get("lo") is not None}:
-            same = [row for row in rows if row.get("label") == label and row.get("lo") is not None]
-            scale = [r["lo"] for r in same] + [r["hi"] for r in same] + [r["now"] for r in same if r.get("now")]
-            span = max(1, max(scale) - min(scale))
-            for row in same:
-                row["scale_lo"], row["scale_hi"] = min(scale) - span * 0.08, max(scale) + span * 0.08
+        ranged = [row for row in rows if row.get("lo") is not None]
+        if ranged:
+            scale = scale_of(ranged)
+            for row in ranged:
+                row["scale_lo"], row["scale_hi"] = scale
         return rows
 
-    def forecast_model(app, put, total):
-        """方向ごとの見込みの帯。土台があれば土台の種類、無ければ装備でない品として、素の式の幅から出す。"""
-        if total <= 0:
+    def forecast_model(app, put):
+        """案を出す前の、方向ごとの価値の見込みの帯。相性が分からないので、印の付き方の下から上までの幅で出す。"""
+        values = values_of(put)
+        if not [v for v in values if v is not None]:
             return None
         base = put["base"][1] if put["base"] else None
-        item_type = (base or {}).get("item_type") or rules.MATERIAL
         material_rarities = [info.get("rarity") for _k, info in put["materials"]]
-        rows, found = [], None
+        rates = rules.rate_bounds(values)
+        rows = []
         for slant in rules.slants_for(rules.card_count(ability(app, "dex"), ability(app, "int"), config())):
             rarity = rules.card_rarity(slant, (base or {}).get("rarity"), material_rarities, config())
-            found = ranges_for(app, put, total, item_type, slant, rarity)
+            found = ranges_for(app, put, rules.MATERIAL, slant, rarity, rates)
             if found is None:
                 return None
-            rows.append({"name": rules.SLANT_NAMES[slant], "rarity": rarity, "lo": found["lo"], "hi": found["hi"]})
-        scale = [r["lo"] for r in rows] + [r["hi"] for r in rows] + ([found["now"]] if found.get("now") else [])
-        span = max(1, max(scale) - min(scale))
-        return {"label": found["label"], "now": found["now"], "now_label": found["now_label"], "rows": rows,
-                "scale_lo": min(scale) - span * 0.08, "scale_hi": max(scale) + span * 0.08}
+            rows.append({"name": rules.SLANT_NAMES[slant], "rarity": rarity, "lo": found["v_lo"],
+                         "hi": found["v_hi"], "mat": found["mat"], "top": found["top"]})
+        scale = scale_of(rows)
+        return {"label": rules.VALUE_LABEL, "rows": rows, "scale_lo": scale[0], "scale_hi": scale[1]}
 
     def build_model(app):
         inv = inventory(app)
@@ -459,13 +569,17 @@ def apply(ctx):
         worn = worn_ids(app)
         put = placed(app)
         busy = view["asking"] or view["making"]
-        total = totals(put)
-        entries = ([put["base"]] if put["base"] else []) + list(put["materials"])
-        entry_prices = [price_of(info) for _key, info in entries]
-        used = rules.shares(entry_prices)
-        share_rows = [{"name": info.get("name") or "", "price": rules.number(price, 0), "used": amount,
+        entries = entries_of(put)
+        entry_values = values_of(put)
+        top = reach_of(app)
+        level = rules.material_level(entry_values, top)
+        used = rules.shares(entry_values)
+        share_rows = [{"name": info.get("name") or "", "price": rules.number(value, 0), "used": amount,
                        "top": bool(used) and amount == max(used)}
-                      for (_key, info), price, amount in zip(entries, entry_prices, used)]
+                      for (_key, info), value, amount in zip(entries, entry_values, used)]
+        cards = card_models(app, put) if view["cards"] else []
+        chosen = next((card for card in cards if card.get("chosen")), None)
+        badges = chosen["marks_by_key"] if chosen and not view["result"] else {}
         if view["selected"] not in inv:
             view["selected"] = None
         grid_items, detail, ghost = [], None, None
@@ -479,27 +593,27 @@ def apply(ctx):
                                "selected": key == view["selected"]})
             if key != view["selected"]:
                 continue
-            price = price_of(info)
+            value = value_of(info)
             stat = rules.stat_label(info.get("item_type"))
             now = (info.get("attributes") or {}).get(stat) if rules.is_equipment(info.get("item_type")) else None
             parts = [rules.TYPE_NAMES.get(info.get("item_type"), info.get("item_type") or "")]
             if now is not None:
                 parts.append("{} {}".format(stat, now))
-            if price is not None:
-                parts.append(PRICE_PART.format(price=int(round(price))))
+            if value is not None:
+                parts.append(VALUE_PART.format(value=int(round(value))))
             detail = {"name": info.get("name") or "", "rarity": info.get("rarity"), "kind": "・".join(parts),
                       "description": info.get("description") or ""}
-            if role is None and can_place and price is not None and ("base" in accepts or "material" in accepts):
-                # 置いていない品を押したら、置いたときに合計がどう増えるかを薄い行で出す
-                ghost = {"name": info.get("name") or "", "price": price,
-                         "used": rules.shares(entry_prices + [price])[-1],
-                         "add": int(round(rules.added_by(entry_prices, price)))}
+            if role is None and can_place and value is not None and ("base" in accepts or "material" in accepts):
+                # 置いていない品を押したら、置いたときに素材のレベルがどう増えるかを薄い行で出す
+                ghost = {"name": info.get("name") or "", "price": value,
+                         "used": rules.shares(entry_values + [value])[-1],
+                         "add": rules.added_by(entry_values, value, top)}
 
         def zone_item(key, info, spot):
             w, h = size_of(info)
             return {"key": key, "image": info.get("image_src"), "rarity": info.get("rarity"), "x": spot[0],
                     "y": spot[1], "w": w, "h": h, "accepts": [] if busy else accepts_of(put, key, info),
-                    "selected": key == view["selected"]}
+                    "selected": key == view["selected"], "badge": badges.get(key)}
 
         spots = rules.pack([size_of(info) for _k, info in put["materials"]], *rules.ZONES["material"]) or []
         zones = {
@@ -516,24 +630,24 @@ def apply(ctx):
             ask = {"text": ASK_LABEL, "enabled": False, "note": MAKE_WAIT}
         else:
             ask = {"text": ASK_LABEL, "enabled": any_placed}
-        attack = rules.number(getattr(player_of(app), "attack_power", None), None)
-        subtitle = SUBTITLE.format(attack="—" if attack is None else int(attack), dex=int(ability(app, "dex")),
-                                   int=int(ability(app, "int")))
-        cards = card_models(app, put, total) if view["cards"] else []
+        subtitle = [(SUBTITLE.format(dex=int(ability(app, "dex")), int=int(ability(app, "int"))), None),
+                    (STARS.format(stars=stars_of(app)), window.GOLD)]
         return {"subtitle": subtitle, "flow": (any_placed and not view["result"], bool(cards)),
                 "grid": {"cols": GRID_COLS, "rows": GRID_ROWS, "cell": window.cell_px(), "items": grid_items},
                 "zones": zones, "text": view["text"], "text_hint": TEXT_HINT, "editable": not busy,
-                "forecast": forecast_model(app, put, total),
+                "forecast": forecast_model(app, put),
                 "ask": ask, "cards": cards, "cards_note": CARDS_FAILED if view["failed"] else "",
                 "result": view["result"], "detail": detail,
-                "shares": {"rows": share_rows, "total": int(round(total)), "ghost": ghost}}
+                "shares": {"rows": share_rows, "total": level, "ghost": ghost}}
 
     # ------------------------------------------------------------ 画面の開け閉め
     def reset_view():
         """開くたびに置いた品と案を空にする。`asking`・`making` は残す（前に開いたときの案や生成の別スレッドが
         まだ走っていれば、終わったときにその処理が戻す。ここで戻すと、同じ素材でもう一度作れてしまう）。"""
+        if store.get("spec_table") is False:
+            store["spec_table"] = None           # 前に作れなかった武器の強さの表を、開き直したときに試し直す
         view.update({"base": None, "materials": [], "tool": None, "text": "", "cards": None,
-                     "failed": False, "result": None, "samples": {}, "spec": {}, "manager": None,
+                     "failed": False, "result": None, "spec": {},
                      "chosen": None, "selected": None})
 
     def remember_window(app, on_dismiss):
@@ -564,6 +678,8 @@ def apply(ctx):
         """置いた品が変わった後。同じ組み合わせの案が控えにあれば出し、無ければ案を消す。"""
         put = placed(app)
         found = store["ideas"].get(combo(put))
+        if found:
+            remember_marks(put, found)
         view["cards"] = dict(found) if found else None
         view["failed"] = False
         view["result"] = None
@@ -648,15 +764,28 @@ def apply(ctx):
         fields = {name: (str, ...) for name in (
             "slant", "item_name", "description", "item_appearance", "item_type", "sub_type", "method",
             "byproduct_name", "byproduct_description", "byproduct_appearance", "byproduct_sub_type")}
+        fields["use_order"] = (typing.List[int], ...)
+        # 上限の無い配列は、grammar で縛る経路（内蔵の llama.cpp と OpenAI 互換サーバー）でモデルが書き足し続けることがある
+        # （139・339 と同じ穴）。その経路でだけ、置ける品の数を件数の上限に付ける
+        field = getattr(sys.modules.get("pydantic"), "Field", None)
+        annotated = getattr(typing, "Annotated", None)
+        try:
+            grammar = llm.is_grammar_runtime()
+        except Exception:
+            ctx.log_exc("craft: cannot tell the LLM runtime")
+            grammar = False
+        if grammar and callable(field) and annotated is not None:
+            fields["use_order"] = (annotated[typing.List[int], field(max_length=ORDER_LIMIT)], ...)
         card = llm.create_structure(ctx, "CraftOverhaulIdea", fields, label="craft")
         if card is None:
             return None
         return llm.create_structure(ctx, "CraftOverhaulIdeas", {"candidates": (typing.List[card], ...)},
                                     label="craft")
 
-    def item_line(role, info):
-        return "- {{'role': '{}', 'name': '{}', 'item_type': '{}', 'description': '{}', 'rarity': '{}'}}".format(
-            ROLE_NAMES[role], info.get("name") or "", info.get("item_type") or "",
+    def item_line(role, info, no=None):
+        head = "'no': {}, ".format(no) if no is not None else ""
+        return "- {{{}'role': '{}', 'name': '{}', 'item_type': '{}', 'description': '{}', 'rarity': '{}'}}".format(
+            head, ROLE_NAMES[role], info.get("name") or "", info.get("item_type") or "",
             frames.short(str(info.get("description") or ""), 200), rules.rarity_of(info.get("rarity")))
 
     def ask_ideas():
@@ -670,6 +799,7 @@ def apply(ctx):
         key = combo(put)
         found = store["ideas"].get(key)
         if found:
+            remember_marks(put, found)
             view["cards"], view["failed"], view["result"] = dict(found), False, None
             refresh_window()
             return
@@ -681,8 +811,9 @@ def apply(ctx):
             return
         slants = rules.slants_for(rules.card_count(ability(app, "dex"), ability(app, "int"), config()))
         base = put["base"][1] if put["base"] else None
-        lines = ([item_line("base", base)] if base else []) + \
-            [item_line("material", info) for _k, info in put["materials"]] + \
+        # 番号は `entries_of` の順（土台、素材）。案の use_order はこの番号で返る
+        lines = [item_line("base" if base and index == 0 else "material", info, index + 1)
+                 for index, (_k, info) in enumerate(entries_of(put))] + \
             ([item_line("tool", put["tool"][1])] if put["tool"] else [])
         system = IDEA_PROMPT.format(
             slants="\n".join("- {}: {}".format(name, rules.SLANT_BRIEFS[name]) for name in slants),
@@ -726,11 +857,12 @@ def apply(ctx):
                     ideas[key] = cards
                     while len(ideas) > IDEA_CACHE:
                         ideas.pop(next(iter(ideas)))
+                    remember_marks(placed(app_now), cards)
                     view["cards"] = dict(cards)
                 else:
                     view["failed"] = True
-                write("ideas: {}".format(", ".join("{}={}({})".format(s, c["name"], c["item_type"])
-                                                   for s, c in cards.items()) or "none"))
+                write("ideas: {}".format(", ".join("{}={}({}) order {}".format(
+                    s, c["name"], c["item_type"], c.get("order")) for s, c in cards.items()) or "none"))
                 refresh_window()
             later(done)
 
@@ -778,11 +910,12 @@ def apply(ctx):
         put = placed(app)
         if card is None or not (put["base"] or put["materials"]):
             return
-        total = totals(put)
         base = put["base"][1] if put["base"] else None
         rarity = rules.card_rarity(slant, (base or {}).get("rarity"),
                                    [info.get("rarity") for _k, info in put["materials"]], config())
-        found = ranges_for(app, put, total, card["item_type"], slant, rarity)
+        marks = marks_for(put, slant)
+        rate = rules.rate_of(marks, values_of(put))
+        found = ranges_for(app, put, card["item_type"], slant, rarity, (rate, rate))
         maker = getattr(app, "generate_item_from_item_data", None)
         if found is None or not callable(maker):
             write("WARN make: no range or no maker for {!r}".format(card["name"]))
@@ -790,22 +923,21 @@ def apply(ctx):
         value = rules.pick_value(found["v_lo"], found["v_hi"], store["rng"].random())
         left_value = None
         if card.get("byproduct"):
-            manager = manager_of(app)
-            try:
-                mult = manager.calculate_modification(rules.MATERIAL, total) if manager is not None else None
-            except Exception:
-                mult = None
-            if frames.is_number(mult):
-                left_value = level_of_price(rules.MATERIAL, total * mult / rules.BYPRODUCT_DIVISOR)
+            # 残る物の価値は、できる品の値段の 1/5 をレベルに直した数（素のクラフトと同じ）
+            price = price_of_value(card["item_type"], value)
+            if price is not None:
+                left_value = level_of_price(rules.MATERIAL, price / rules.BYPRODUCT_DIVISOR)
         used = ([put["base"][0]] if put["base"] else []) + [key for key, _info in put["materials"]]
         inv_now = inventory(app)
         used_items = {key: inv_now.get(key) for key in used}
         plan = {"card": dict(card), "slant": slant, "rarity": rarity, "value": value, "left_value": left_value,
-                "used": used, "used_items": used_items, "range": (found["v_lo"], found["v_hi"]), "total": total}
+                "used": used, "used_items": used_items, "range": (found["v_lo"], found["v_hi"]),
+                "mat": found["mat"], "top": found["top"]}
         view["making"] = True
         refresh_window()
-        write("make: {!r} {} value {} ({}..{}) rarity {} total {:.2f}".format(
-            card["name"], slant, value, found["v_lo"], found["v_hi"], rarity, total))
+        write("make: {!r} {} value {} ({}..{}) rarity {} level {:.2f} reach {} marks {} rate {:.2f} lift {}".format(
+            card["name"], slant, value, found["v_lo"], found["v_hi"], rarity, found["mat"], found["top"],
+            "".join(marks), rate, found["lift"]))
 
         def run():
             made, left = None, None
@@ -850,6 +982,31 @@ def apply(ctx):
         inv[ids.claim(app, "item", write=write)] = made      # ゲームが入れない作りなら台帳の鍵で入れる
         return made
 
+    def advance_skill(app, plan):
+        """作った後の熟練。伸びが出た回は1つ進み、出ない回は何回かに1回だけ進む。右の欄に出す中身を返す。"""
+        try:
+            with worlds.lock:
+                key, record = skill_of(app)
+                if key is None:
+                    write("WARN skill: the world is unknown; not counted")
+                    return None
+                before = rules.stars_of(rules.skill_count(record))
+                rules.skill_after(record, plan["value"] > plan["mat"])
+                worlds.save(key)
+            count = rules.skill_count(record)
+            stars = rules.stars_of(count)
+            left = rules.to_next(count)
+            top = reach_of(app)
+            write("skill: count {} idle {} stars {} -> {} reach {} -> {}".format(
+                count, record.get("idle"), before, stars, plan["top"], top))
+            return {"stars": stars, "total": len(rules.SKILL_STEPS), "rose": stars > before,
+                    "note": STARS.format(stars=stars) if stars > before
+                    else (SKILL_NEXT.format(count=left) if left is not None else ""),
+                    "top": (plan["top"], top) if top is not None and top != plan["top"] else None}
+        except Exception:
+            ctx.log_exc("craft: cannot advance the skill")
+            return None
+
     def finish(app, plan, made, left):
         """品ができた後（メインスレッド）。素材を外し、記録して、できた品を右の欄に出す。"""
         view["making"] = False
@@ -877,6 +1034,7 @@ def apply(ctx):
                 rows.append((str(name), str(value)))
         rows.append((rules.VALUE_LABEL, str(info.get("value"))))
         made_key = next((key for key, value in inv.items() if value is made), None)
+        skill = advance_skill(app, plan)
         view.update({"base": None, "materials": [], "cards": None, "failed": False, "selected": made_key,
                      "result": {"name": info.get("name") or card["name"], "image": info.get("image_src"),
                                 "key": made_key, "left": (left_info or {}).get("name") or "",
@@ -885,7 +1043,7 @@ def apply(ctx):
                                 "h": int(info.get("height_slots") or 1),
                                 "kind": kind_text(info.get("rarity"), info.get("item_type")),
                                 "rows": rows, "description": info.get("description") or "",
-                                "again": AGAIN_LABEL}})
+                                "again": AGAIN_LABEL, "skill": skill}})
         if left_info:
             screen.say(app, MADE_WITH.format(name=info.get("name") or card["name"], left=left_info.get("name") or ""))
         else:

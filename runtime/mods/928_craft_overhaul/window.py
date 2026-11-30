@@ -7,7 +7,9 @@
 
 見た目はローダの `panels`（ゲームの画面と同じ黒地と白の枠）。品の絵はゲームの所持品と同じ1マス 64px
 （横縦の比が 1.6 未満のウィンドウでは 48px）、地はローダの `ui.paint_rarity`（ゲームの所持品と同じレア度の見せ方）。
-強調の色は金（押した品・選んだ案・置ける置き場・次へ進める矢印）と、見込みの幅の緑だけ。
+強調の色は金（押した品・選んだ案・置ける置き場・次へ進める矢印・到達点・熟練）と、見込みの幅の緑だけ。
+見込みの帯は価値の目盛りで、白い線が素材のレベル、金の線が到達点、赤は素材のレベルを割る部分。
+相性の印（◎○△）は、案の行の方向の名前の右と、選んだ案について置き場の品の右上に出す。
 品は持ち物と同じ大きさで置く（置き場は 土台 2×4・素材 4×4・道具 1×2 マス、案とできた品の絵は 2×4 マス）。
 
 品の扱い:
@@ -43,6 +45,9 @@ ROLES = ("base", "material", "tool")
 ROLE_TITLES = {"base": "土台", "material": "素材", "tool": "道具"}
 #: 引きずりはじめと見なす動き（upx）。
 DRAG_START = 6
+#: 相性の印の色（◎ 金・○ 緑・△ 薄い字）。
+MARK_COLORS = {"◎": GOLD, "○": GREEN}
+BADGE_FILL = (0.04, 0.04, 0.06, 0.92)
 
 _CLASSES = {}
 
@@ -220,6 +225,27 @@ def _pips(kit, filled, total):
     return widget
 
 
+def _num(value):
+    """数の字。端数が無ければ整数、あれば小数1桁。"""
+    value = float(value or 0)
+    return str(int(round(value))) if abs(value - round(value)) < 0.05 else "{:.1f}".format(value)
+
+
+def _mark_color(mark):
+    return MARK_COLORS.get(mark, panels.DIM)
+
+
+def _marks_markup(marks):
+    return " ".join("[color={}]{}[/color]".format(panels.hex_of(_mark_color(mark)), mark) for mark in marks or ())
+
+
+def _walk(widget):
+    yield widget
+    for child in list(getattr(widget, "children", ())):
+        for found in _walk(child):
+            yield found
+
+
 def _hit(widget, pos):
     """ウィンドウの座標 `pos` がウィジェットの上か。画面に付いていなければ偽。
 
@@ -268,6 +294,7 @@ class BenchWindow(object):
                 on_dismiss(*args)
         self.view = panels.open_window(app, title, self.build_root, subtitle=model.get("subtitle") or "",
                                        on_dismiss=closed, subtitle_inline=True)
+        self.sub_label = self.find_subtitle(model.get("subtitle"))
         self.watch()
         self.render(model)
 
@@ -277,6 +304,22 @@ class BenchWindow(object):
             self.view.dismiss()
         except Exception:
             pass
+
+    @staticmethod
+    def subtitle_text(subtitle):
+        if isinstance(subtitle, (list, tuple)):
+            return panels.markup([(text, color if color is not None else panels.DIM) for text, color in subtitle])
+        return subtitle or ""
+
+    def find_subtitle(self, subtitle):
+        """見出しの右の行の字。`panels.open_window` が作った字を、中身で探す。見つからなければ None。"""
+        text = self.subtitle_text(subtitle)
+        if not text:
+            return None
+        for widget in _walk(self.view):
+            if getattr(widget, "text", None) == text:
+                return widget
+        return None
 
     def warn(self, text):
         if callable(self.write):
@@ -416,6 +459,10 @@ class BenchWindow(object):
         if self.body is None:
             return
         self.hide_box()
+        if self.sub_label is not None:
+            text = self.subtitle_text(model.get("subtitle"))
+            if text and self.sub_label.text != text:
+                self.sub_label.text = text
         self.body.clear_widgets()
         self.hover["targets"] = []
         self.zones = {}
@@ -494,8 +541,29 @@ class BenchWindow(object):
             image.pos = widget.pos
             widget.bind(pos=lambda wid, v, p=image: setattr(p, "pos", v))
             widget.add_widget(image)
+        if info.get("badge"):
+            self.badge(widget, info["badge"])
         self.hover_target(widget, info["key"])
         return widget
+
+    def badge(self, widget, mark):
+        """品の右上の相性の印。暗い地に色つきの字。"""
+        from kivy.graphics import Color, Rectangle
+        from kivy.uix.label import Label
+        kit = self.kit
+        side = kit.px(22)
+        label = kit._font(Label(text=mark, color=_mark_color(mark), font_size=kit.base * panels.TICK,
+                                size_hint=(None, None), size=(side, side)))
+        with label.canvas.before:
+            Color(*BADGE_FILL)
+            rect = Rectangle(size=label.size)
+
+        def place(*_args):
+            label.pos = (widget.x + widget.width - side - 2, widget.y + widget.height - side - 2)
+            rect.pos = label.pos
+        widget.bind(pos=place, size=place)
+        place()
+        widget.add_widget(label)
 
     def cells(self, cols, rows, cell):
         """マス目の入れ物。"""
@@ -532,11 +600,11 @@ class BenchWindow(object):
         ghost = shares.get("ghost")
         total = ""
         if shares.get("rows") or ghost:
-            total = str(shares.get("total") or 0)
+            total = _num(shares.get("total"))
             if ghost:
                 total = "[size={}][color={}]+{} →[/color][/size]  {}".format(
-                    int(kit.base * panels.TICK), panels.hex_of(GOLD), ghost.get("add") or 0, total)
-        box.add_widget(self.head_row("合計", total, panels.TEXT, panels.BODY))
+                    int(kit.base * panels.TICK), panels.hex_of(GOLD), _num(ghost.get("add")), total)
+        box.add_widget(self.head_row("素材のレベル", total, panels.TEXT, panels.BODY))
         box.add_widget(self.share_block(shares))
         return box
 
@@ -562,7 +630,7 @@ class BenchWindow(object):
         return box
 
     def share_block(self, shares):
-        """置いた品ごとに、値段（暗い帯）のうち合計へ効く分（緑の帯）と数。押した品を置いたときの分は金の枠の行。"""
+        """置いた品ごとに、価値（暗い帯）のうち素材のレベルへ効く分（緑の帯）と数。押した品を置いたときの分は金の枠の行。"""
         from kivy.graphics import Color, Line, Rectangle
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.widget import Widget
@@ -602,7 +670,7 @@ class BenchWindow(object):
                         Rectangle(pos=(widget.x, y), size=(part, thick))
             bar.bind(pos=place, size=place)
             row.add_widget(bar)
-            amount = int(round(float(entry.get("add" if faint else "used") or 0)))
+            amount = _num(entry.get("add" if faint else "used"))
             side = _line(kit, ("+{}" if faint else "{}").format(amount), panels.TICK, GOLD if faint else panels.TEXT,
                          halign="right", height=height)
             side.size_hint_x = 0.35
@@ -700,27 +768,26 @@ class BenchWindow(object):
         return kit.framed(box, color=panels.LINE if editable else panels.FAINT)
 
     def forecast_block(self, info):
-        """数の名前と、方向ごとの帯（名前・幅・レア度の四角）。土台の今の値はいちばん下の帯に書く。"""
+        """数の名前と、方向ごとの帯（名前・幅・レア度の四角）。いちばん上の帯に、素材のレベルと到達点の数を書く。"""
         from kivy.uix.boxlayout import BoxLayout
         kit = self.kit
         block = kit.stack(spacing=2)
         block.add_widget(self.head_row(info.get("label") or ""))
-        rows = info.get("rows") or []
-        for index, entry in enumerate(rows):
-            data = dict(entry, now=info.get("now"), now_label=info.get("now_label"),
-                        scale_lo=info["scale_lo"], scale_hi=info["scale_hi"], now_text=index == len(rows) - 1)
+        for index, entry in enumerate(info.get("rows") or []):
+            data = dict(entry, scale_lo=info["scale_lo"], scale_hi=info["scale_hi"], head=index == 0)
             bar = RangeBar(kit, data)
             row = BoxLayout(orientation="horizontal", size_hint_y=None, height=bar.height, spacing=kit.px(8))
             name = _line(kit, entry.get("name") or "", panels.META, panels.TEXT, height=kit.base * panels.META * 1.5)
             name.size_hint = (None, None)
             name.width = kit.base * panels.META * 2.6
-            name.pos_hint = {"top": 0.78} if data["now_text"] and info.get("now") is not None else {"center_y": 0.4}
+            # 帯は下に寄っているので、名前とレア度の四角も帯の高さに合わせて下へ置く
+            name.pos_hint = {"y": 0}
             row.add_widget(name)
             row.add_widget(bar)
             chip = _chip(kit, entry.get("rarity"), 11)
             chip.size_hint_y = None
             chip.height = name.height
-            chip.pos_hint = dict(name.pos_hint)
+            chip.pos_hint = {"y": 0}
             row.add_widget(chip)
             block.add_widget(row)
         return block
@@ -788,7 +855,10 @@ class BenchWindow(object):
                                 spacing=kit.px(2), height=line_h + name_h + bar_h + kit.px(6) * 2 + kit.px(2) * 2)
         kit.framed(row, color=GOLD if on else panels.FAINT)
         head = BoxLayout(orientation="horizontal", size_hint_y=None, height=line_h)
-        head.add_widget(_line(kit, card.get("slant") or "", panels.TICK, GOLD if on else panels.DIM, height=line_h))
+        slant = "[color={}]{}[/color]".format(panels.hex_of(GOLD if on else panels.DIM), card.get("slant") or "")
+        if card.get("marks"):
+            slant += "  " + _marks_markup(card["marks"])
+        head.add_widget(_line(kit, slant, panels.TICK, panels.DIM, height=line_h))
         head.add_widget(_line(kit, card.get("type") or "", panels.TICK, GOLD if card.get("changed") else panels.DIM,
                               halign="right", height=line_h))
         row.add_widget(head)
@@ -805,7 +875,7 @@ class BenchWindow(object):
         return row
 
     def thin_bar(self, info, height):
-        """数を書かない細い帯（案の行）。目盛りは下の欄の帯と同じ。"""
+        """数を書かない細い帯（案の行）。目盛りは下の欄の帯と同じ。白い線が素材のレベル、金の線が到達点。"""
         from kivy.graphics import Color, Rectangle
         from kivy.uix.widget import Widget
         kit = self.kit
@@ -813,15 +883,19 @@ class BenchWindow(object):
         if info.get("lo") is None:
             return bar
         lo, hi = float(info["lo"]), float(info["hi"])
-        now = float(info["now"]) if info.get("now") is not None else None
+        mat, top = float(info["mat"]), float(info["top"])
         scale_lo, scale_hi = float(info["scale_lo"]), float(info["scale_hi"])
         with bar.canvas:
             Color(*TRACK)
             track = Rectangle()
+            Color(*DOWN)
+            down = Rectangle()
             Color(*GREEN)
             fill = Rectangle()
             Color(*panels.TEXT)
-            tick = Rectangle()
+            mat_tick = Rectangle()
+            Color(*GOLD)
+            top_tick = Rectangle()
 
         def place(*_args):
             thick = kit.px(4)
@@ -831,11 +905,14 @@ class BenchWindow(object):
                 return bar.x + (max(scale_lo, min(scale_hi, v)) - scale_lo) / span * bar.width
             y = bar.y + (bar.height - thick) / 2.0
             track.pos, track.size = (bar.x, y), (bar.width, thick)
-            fill.pos, fill.size = (px(lo), y), (max(kit.px(3), px(hi) - px(lo)), thick)
-            if now is not None:
-                tick.pos, tick.size = (px(now) - kit.px(1), bar.y), (kit.px(2), bar.height)
+            if lo < mat:
+                down.pos, down.size = (px(lo), y), (max(0, px(min(mat, hi)) - px(lo)), thick)
+                fill.pos, fill.size = (px(mat), y), (max(0, px(hi) - px(mat)), thick)
             else:
-                tick.size = (0, 0)
+                down.size = (0, 0)
+                fill.pos, fill.size = (px(lo), y), (max(kit.px(3), px(hi) - px(lo)), thick)
+            mat_tick.pos, mat_tick.size = (px(mat) - kit.px(1), bar.y), (kit.px(2), bar.height)
+            top_tick.pos, top_tick.size = (px(top) - kit.px(1), bar.y), (kit.px(2), bar.height)
         bar.bind(pos=place, size=place)
         return bar
 
@@ -849,6 +926,40 @@ class BenchWindow(object):
             row.add_widget(self.picture(image, None, side, side))
         row.add_widget(_line(kit, name, panels.TICK, panels.DIM, height=side))
         return row
+
+    def skill_rows(self, skill):
+        """作った後の熟練。★の数だけ埋まった四角（上がった★は金）と、次の★までの回数か上がった★。
+        到達点が動いたら、その下に前と後の数。"""
+        from kivy.graphics import Color, Rectangle
+        from kivy.uix.boxlayout import BoxLayout
+        from kivy.uix.widget import Widget
+        kit = self.kit
+        height = kit.base * panels.TICK * 1.6
+        stars, total, rose = int(skill.get("stars") or 0), int(skill.get("total") or 5), bool(skill.get("rose"))
+        row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=kit.px(10))
+        name = _line(kit, "熟練", panels.TICK, panels.DIM, height=height)
+        name.size_hint_x = None
+        name.width = kit.base * panels.TICK * 2.6
+        row.add_widget(name)
+        wide, gap, thick = kit.px(14), kit.px(3), kit.px(10)
+        pips = Widget(size_hint_x=None, width=total * (wide + gap))
+
+        def draw(*_args):
+            pips.canvas.clear()
+            y = pips.y + (pips.height - thick) / 2.0
+            with pips.canvas:
+                for index in range(total):
+                    Color(*(GOLD if rose and index == stars - 1 else (GREEN if index < stars else TRACK)))
+                    Rectangle(pos=(pips.x + index * (wide + gap), y), size=(wide, thick))
+        pips.bind(pos=draw, size=draw)
+        row.add_widget(pips)
+        row.add_widget(_line(kit, skill.get("note") or "", panels.TICK, GOLD if rose else panels.DIM, height=height))
+        rows = [row]
+        if skill.get("top"):
+            rows.append(kit.label(panels.markup([("到達点", panels.DIM),
+                                                 ("　{} → {}".format(*skill["top"]), GOLD)]),
+                                  panels.TICK, use_markup=True))
+        return rows
 
     def detail_block(self, info, made=False):
         """選んだ案か、できた品。左に絵の置き場（2×4 マスぶん。絵は等倍で上に寄せる）、右に字、下に説明。"""
@@ -881,11 +992,16 @@ class BenchWindow(object):
             if info.get("lo") is not None:
                 side.add_widget(_line(kit, info.get("label") or "", panels.TICK, panels.DIM))
                 side.add_widget(RangeBar(kit, info))
+                if info.get("stat_text"):
+                    side.add_widget(_line(kit, info["stat_text"], panels.TICK, panels.TEXT))
             method = kit.label(info.get("method") or "", panels.META, panels.TEXT)
             method.max_lines = 2
             side.add_widget(method)
         if info.get("left"):
             side.add_widget(self.left_row(info["left"], info.get("left_image")))
+        if made and info.get("skill"):
+            for row in self.skill_rows(info["skill"]):
+                side.add_widget(row)
         # 字が絵の置き場より長くなったら、下の説明を押し下げる
         side.bind(height=lambda _w, value: setattr(top, "height", max(well_h, value)))
         top.add_widget(side)
@@ -898,9 +1014,9 @@ class BenchWindow(object):
 
 
 class RangeBar(object):
-    """見込みの幅の帯。幅を緑、土台より下がる部分を暗い赤、土台の今の値に白い線。`now` が無ければ線を出さない。
+    """価値の見込みの幅の帯。幅を緑、素材のレベルを割る部分を暗い赤、素材のレベルに白い線、到達点に金の線。
 
-    `now_text` が偽なら、今の値の字を書かない（線だけ）。
+    `head` が真なら、帯の上に「素材 n」「到達点 n」の字を書く（見込みのいちばん上の帯だけ）。
     """
 
     def __new__(cls, kit, info):
@@ -908,11 +1024,11 @@ class RangeBar(object):
         from kivy.uix.label import Label
         from kivy.uix.relativelayout import RelativeLayout
         lo, hi = float(info["lo"]), float(info["hi"])
-        now = float(info["now"]) if info.get("now") is not None else None
-        with_text = now is not None and info.get("now_text", True)
+        mat, top = float(info["mat"]), float(info["top"])
+        head = bool(info.get("head"))
         line_h = kit.base * panels.TICK * 1.5
         bar_h = kit.px(12)
-        height = line_h + bar_h + (line_h if with_text else kit.px(5)) + kit.px(6)
+        height = (line_h if head else 0) + line_h + bar_h + kit.px(5) + kit.px(6)
         layout = RelativeLayout(size_hint_y=None, height=height)
         scale_lo, scale_hi = float(info["scale_lo"]), float(info["scale_hi"])
         with layout.canvas:
@@ -923,7 +1039,9 @@ class RangeBar(object):
             Color(*GREEN)
             fill = Rectangle()
             Color(*panels.TEXT)
-            tick = Rectangle()
+            mat_tick = Rectangle()
+            Color(*GOLD)
+            top_tick = Rectangle()
 
         def label(text, color):
             widget = kit._font(Label(text=text, color=color, font_size=kit.base * panels.TICK, size_hint=(None, None)))
@@ -932,8 +1050,9 @@ class RangeBar(object):
             layout.add_widget(widget)
             return widget
         lo_label = label(str(int(lo)), panels.TEXT)
-        hi_label = label(str(int(hi)), panels.TEXT)
-        now_label = label("{} {}".format(info.get("now_label") or "今", int(now)), panels.DIM) if with_text else None
+        hi_label = label(str(int(hi)) if int(hi) != int(lo) else "", panels.TEXT)
+        mat_label = label("素材 {}".format(_num(mat)), panels.TEXT) if head else None
+        top_label = label("到達点 {}".format(int(top)), GOLD) if head else None
 
         def place(*_args):
             w = layout.width
@@ -942,24 +1061,33 @@ class RangeBar(object):
 
             def px(v):
                 return pad + (max(scale_lo, min(scale_hi, v)) - scale_lo) / span * (w - pad * 2)
-            y = (now_label.height + kit.px(4)) if now_label is not None else kit.px(5)
+            y = kit.px(5)
             track.pos, track.size = (pad, y), (w - pad * 2, bar_h)
-            if now is not None and lo < now:
-                down.pos, down.size = (px(lo), y), (max(0, px(min(now, hi)) - px(lo)), bar_h)
-                fill.pos, fill.size = (px(now), y), (max(0, px(hi) - px(now)), bar_h)
+            if lo < mat:
+                down.pos, down.size = (px(lo), y), (max(0, px(min(mat, hi)) - px(lo)), bar_h)
+                fill.pos, fill.size = (px(mat), y), (max(0, px(hi) - px(mat)), bar_h)
             else:
                 down.size = (0, 0)
                 fill.pos, fill.size = (px(lo), y), (max(kit.px(3), px(hi) - px(lo)), bar_h)
-            if now is not None:
-                tick.pos, tick.size = (px(now) - kit.px(1.5), y - kit.px(5)), (kit.px(3), bar_h + kit.px(10))
-            else:
-                tick.size = (0, 0)
-            if now_label is not None:
-                now_label.pos = (min(max(0, px(now) - now_label.width / 2.0), w - now_label.width), 0)
+            reach_up = bar_h + kit.px(10) + (line_h if head else 0)
+            mat_tick.pos, mat_tick.size = (px(mat) - kit.px(1), y - kit.px(5)), (kit.px(2), reach_up)
+            top_tick.pos, top_tick.size = (px(top) - kit.px(1), y - kit.px(5)), (kit.px(2), reach_up)
             lo_label.pos = (px(lo) - lo_label.width / 2.0, y + bar_h + kit.px(2))
             hi_label.pos = (px(hi) - hi_label.width / 2.0, y + bar_h + kit.px(2))
-            if hi_label.x - lo_label.right < kit.px(4):            # 幅が狭くて重なるときは上の値を右へ寄せる
-                hi_label.x = lo_label.right + kit.px(4)
+            if hi_label.x - lo_label.right < kit.px(4):            # 幅が狭くて重なるときは、下の値を左へ、上の値を右へ寄せる
+                lo_label.x = max(0, px(lo) - lo_label.width - kit.px(2))
+                hi_label.x = min(max(px(hi) + kit.px(2), lo_label.right + kit.px(4)), w - hi_label.width)
+                if hi_label.x - lo_label.right < kit.px(4):        # 右の端でも重なるなら、下の値を左へ送る
+                    lo_label.x = max(0, hi_label.x - lo_label.width - kit.px(4))
+            if head:
+                top_y = y + bar_h + kit.px(2) + line_h
+                mat_label.pos = (min(max(0, px(mat) - mat_label.width / 2.0), w - mat_label.width), top_y)
+                top_label.pos = (min(max(0, px(top) - top_label.width / 2.0), w - top_label.width), top_y)
+                # 素材のレベルが到達点に近くて字が重なるときは、左の線の字を左へ、足りなければ右の線の字を右へ寄せる
+                first, second = (mat_label, top_label) if mat < top else (top_label, mat_label)
+                if second.x - first.right < kit.px(6):
+                    first.x = max(0, second.x - first.width - kit.px(6))
+                    second.x = min(max(second.x, first.right + kit.px(6)), max(0, w - second.width))
         layout.bind(size=place, pos=place)
         place()
         return layout
