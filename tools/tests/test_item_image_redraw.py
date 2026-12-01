@@ -377,6 +377,41 @@ for answer, want, label in (({"same_kind": [], "best": 0}, "2", "同じ種類の
     _ctx, pick = load(SIM_GAP=0.02, TAG_PENALTY=0.0, KIND_CHECK=True)
     got = pick("a leather belt")
     check(label, got == want and len(asked) == 1, (got, asked))
+# 同じ種類の絵が無ければ、LLM が答えた物の種類の名詞句だけで選び直す（1 の描き直しは 4 つ目の次元）
+check("名詞句は空白を詰め、句点と引用符を外す", pure.kind_noun({"noun": ' "iron  key." '}) == "iron key")
+check("読めない名詞句は None", pure.kind_noun({}) is None and pure.kind_noun({"noun": 3}) is None
+      and pure.kind_noun({"noun": " . "}) is None and pure.kind_noun({"noun": "x" * (pure.KIND_NOUN_LIMIT + 1)}) is None)
+check("名詞句を答えさせる", '"noun"' in pure.KIND_SYSTEM and '"noun"' in pure.kind_prompt("A belt.", ["A pouch."]))
+QUERIES["iron key"] = unit(0.0, 0.0, 0.0, 0.9)
+ANSWER["value"] = {"same_kind": [], "best": 0, "noun": "iron key"}
+del asked[:]
+_ctx, pick = load(SIM_GAP=0.02, TAG_PENALTY=0.0, KIND_CHECK=True)
+check("同じ種類の絵が無ければ名詞句で選び直す", pick("a leather belt") == "1" and len(asked) == 1, asked)
+log = io.open(os.path.join(OUT, "item_image.log"), encoding="utf-8").read().splitlines()
+check("名詞句で選び直したことを記録に残す", any("noun 'iron key': top1 1 " in l for l in log)
+      and any("chose 1 " in l and "by noun 'iron key'" in l for l in log))
+saved = json.load(io.open(os.path.join(STATE, "item_image", os.listdir(os.path.join(STATE, "item_image"))[0]), encoding="utf-8"))
+check("名詞句を対応表と一緒に書く", saved.get("nouns") == {"tool/a leather belt": "iron key"}, saved)
+_ctx, pick = load(keep_state=True, SIM_GAP=0.02, TAG_PENALTY=0.0, KIND_CHECK=True)
+check("読み直しても、名詞句で選んだ絵は聞き直さずに使い続ける", pick("a leather belt") == "1" and len(asked) == 1, asked)
+ANSWER["value"] = {"same_kind": [1], "best": 1, "noun": "belt"}
+_ctx, pick = load(keep_state=True, SIM_GAP=0.02, TAG_PENALTY=0.0, KIND_CHECK=False)
+check("確かめない設定に戻すと選び直し、名詞句を消す", pick("a leather belt") == "2" and len(asked) == 1)
+saved = json.load(io.open(os.path.join(STATE, "item_image", os.listdir(os.path.join(STATE, "item_image"))[0]), encoding="utf-8"))
+check("選び直した後の対応表に名詞句は残らない", "nouns" not in saved, saved)
+QUERIES["odd gadget"] = unit(0.0, 0.0, 0.0, pure.KIND_NOUN_MIN - 0.05)
+ANSWER["value"] = {"same_kind": [], "best": 0, "noun": "odd gadget"}
+del asked[:]
+_ctx, pick = load(SIM_GAP=0.02, TAG_PENALTY=0.0, KIND_CHECK=True)
+got = pick("a leather belt")
+log = io.open(os.path.join(OUT, "item_image.log"), encoding="utf-8").read().splitlines()
+check("名詞句でも近い絵が無ければ選び直さない", got == "2" and any("noun 'odd gadget'" in l and "too far" in l for l in log), got)
+for noun in ("", None):
+    ANSWER["value"] = {"same_kind": [], "best": 0, "noun": noun}
+    del asked[:]
+    _ctx, pick = load(SIM_GAP=0.02, TAG_PENALTY=0.0, KIND_CHECK=True)
+    got = pick("a leather belt")
+    check("名詞句が読めなければ今までどおり（{!r}）".format(noun), got == "2" and len(asked) == 1, (got, asked))
 # 1位がいちばん合う1枚のとき、候補から外すのは違う種類の絵だけ（幅の内の 3 が違う種類なら、2つ目の外見文も 2）
 QUERIES["a leather pouch"] = unit(0.0, 0.60, 0.57)
 QUERIES["another leather pouch"] = unit(0.0, 0.60, 0.57)

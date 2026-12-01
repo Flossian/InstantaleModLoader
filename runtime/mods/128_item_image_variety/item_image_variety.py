@@ -125,13 +125,19 @@ REDRAW_DIRNAME = "redraw"
 # 物の種類を LLM に確かめる。文の埋め込みは色・材質・付属物の一致を物の名前より重く見ることがあり、
 # 革のベルトに革の小袋、短い槍に長剣が付く。似た順の上位 KIND_TOP 枚のキャプションを LLM に見せて、外見文と同じ種類の物を
 # 写している絵と、その中でいちばん合う1枚を答えさせる。いちばん似た絵がその1枚なら、候補から違う種類の絵だけを外す
-# （使用数で散らすのは今までどおり）。別の絵なら、その1枚を付ける。LLM が答えない・同じ種類の絵が無い
+# （使用数で散らすのは今までどおり）。別の絵なら、その1枚を付ける。同じ種類の絵が無いときは、同じ答えで返させた
+# 物の種類の名詞句（色・材質・飾りを除いた短い英語）だけで似た順を出し直して選ぶ（飾りの語が物の名前より重く効いて、
+# 合う絵が上位の外に押し出された外見文を拾う。見せる枚数は増やさない）。名詞句で出し直しても自分の部位の
+# いちばん似た絵が KIND_NOUN_MIN 未満で、ほかの部位にも CROSS_SLOT_MIN 以上の絵が無いときは、合う絵が無い物として
+# 選び直さない（外見文の飾りに合う絵のほうが近い）。LLM が答えない・名詞句が読めない
 # ときは、確かめないときと同じ選び方。聞くのは初めての外見文だけ（同じ外見文は対応表から引く）。既定は切
 # （素のゲームに無い LLM へのリクエストが1品につき1回増える。測った値は VERIFICATION.md §3.26）
 KIND_CHECK = False
 KIND_TOP = 10
 KIND_TIMEOUT = 20
-KIND_MAX_TOKENS = 96
+KIND_MAX_TOKENS = 128
+KIND_NOUN_LIMIT = 60
+KIND_NOUN_MIN = 0.40
 KIND_MANAGER = "mod_item_image_kind"
 CAPTIONS_FILE = "captions.json"
 KIND_SYSTEM = ("You check which pictures show the same kind of object as a game item. "
@@ -140,14 +146,18 @@ KIND_SYSTEM = ("You check which pictures show the same kind of object as a game 
                "(a belt is not a pouch, a spear is not a sword, a pot of ointment is not a cup of tea, a tooth is not a paw). "
                "Ignore colour, material and small details: a red vial and a blue vial are the same kind.\n"
                "If no caption shows the same kind of object, answer with an empty list.\n"
-               "Then give in \"best\" the number of the one listed picture that fits the item best (0 if the list is empty).")
+               "Then give in \"best\" the number of the one listed picture that fits the item best (0 if the list is empty).\n"
+               "Finally give in \"noun\" the kind of object the item is, as a short English noun phrase "
+               "without colour, material or decoration (for example \"spear\" or \"pot of ointment\"). "
+               "If the bare noun can also name a different object, add the word that tells which one "
+               "(\"dragon scale\" or \"weighing scale\", not \"scale\").")
 
 
 def kind_prompt(text, captions):
     """物の種類を確かめるリクエストの本文。絵は似た順に 1 から番号を振る。"""
     lines = ["Item: " + text, "Pictures:"]
     lines += ["{}. {}".format(n, caption) for n, caption in enumerate(captions, 1)]
-    lines.append('Answer with JSON: {"same_kind": [<numbers of the pictures>], "best": <number>}')
+    lines.append('Answer with JSON: {"same_kind": [<numbers of the pictures>], "best": <number>, "noun": "<kind of object>"}')
     return "\n".join(lines)
 
 
@@ -182,6 +192,18 @@ def kind_best(data, numbers):
     except ValueError:
         return numbers[0]
     return best if best in numbers else numbers[0]
+
+
+def kind_noun(data):
+    """LLM が答えた物の種類の名詞句（空白を詰め、前後の句点と引用符を外したもの）。
+    無い・文字列でない・空・KIND_NOUN_LIMIT 字を超えるときは None。"""
+    noun = data.get("noun") if isinstance(data, dict) else None
+    if not isinstance(noun, str):
+        return None
+    noun = " ".join(noun.split()).strip(" .\"'")
+    if not noun or len(noun) > KIND_NOUN_LIMIT:
+        return None
+    return noun
 
 # 同梱の追加辞書（素の辞書に無かった305枚。`data/<品種>.json`）を使うか。
 # 切ると素の辞書だけで均しをかける（切り分け用）。足した絵の分類（下の IMAGE_SETS）は別の設定。
@@ -747,6 +769,7 @@ def apply(ctx):
         "world": None,   # images を読んだ世界（world_key）。替わったら読み直す
         "file": None,    # その世界の控え（state/item_image/<世界>.json）
         "images": {},    # (sub_type, 外見文) -> 絵。この表が仕様の本体
+        "nouns": {},     # (sub_type, 外見文) -> 物の種類の名詞句。その名詞句で選び直した絵だけ（KIND_CHECK）
         "legacy": {},    # (sub_type, 絵) -> 旧版が数えた累計。使用数の下駄
         "usage": {},     # (sub_type, 絵) -> 使用数（images の値 + legacy から導出）
         "pools": {},     # (sub_type, 分類の使い方の署名) -> (keys, 正規化済み行列, キー集合, 側) のキャッシュ
@@ -788,11 +811,12 @@ def apply(ctx):
             # 世界名が読めない窓（読み込み中・新規作成中）。実在の世界として
             # 扱うと通った全世界の対応が1ファイルに混ざるので、控えを持たずに
             # その場をしのぐ（`902_city_case` と同じ判断）。
-            state.update(world=world, file=None, images={}, legacy={}, usage={})
+            state.update(world=world, file=None, images={}, nouns={}, legacy={}, usage={})
             log("seed: the world name is unreadable; not keeping the table for now")
             return
         path = os.path.join(state_dir, world_filename(world, ".json"))
         images = {}
+        nouns = {}
         legacy = {}
         stored = ctx.read_json(path, default=None)
         if isinstance(stored, dict):
@@ -800,6 +824,10 @@ def apply(ctx):
                 folder, _, text = label.partition("/")
                 if folder and text and isinstance(key, str) and key:
                     images[(folder, text)] = key
+            for label, noun in (stored.get("nouns") or {}).items():
+                folder, _, text = label.partition("/")
+                if (folder, text) in images and isinstance(noun, str) and noun:
+                    nouns[(folder, text)] = noun
             # 旧版（〜版5）の counts は「過去に見せた累計」。捨てずに下駄として残す。
             for label, n in (stored.get("legacy_counts")
                              or stored.get("counts") or {}).items():
@@ -813,7 +841,7 @@ def apply(ctx):
             if key.startswith(CROSS_PREFIX):
                 # 写しが消えていたら置き直す（ロードしたセーブの品は選定を通らずに絵を引く）
                 place_cross(folder, key)
-        state.update(world=world, file=path, images=images,
+        state.update(world=world, file=path, images=images, nouns=nouns,
                      legacy=legacy, usage=usage)
         log("seed {!r}: {} texts mapped, legacy {} kinds".format(
             world, len(images), len(legacy)))
@@ -824,6 +852,9 @@ def apply(ctx):
             return
         data = {"images": {"{}/{}".format(folder, text): key
                            for (folder, text), key in sorted(state["images"].items())}}
+        if state["nouns"]:
+            data["nouns"] = {"{}/{}".format(folder, text): noun
+                             for (folder, text), noun in sorted(state["nouns"].items())}
         if state["legacy"]:
             data["legacy_counts"] = {"{}/{}".format(folder, key): n
                                      for (folder, key), n in sorted(state["legacy"].items())}
@@ -1004,7 +1035,7 @@ def apply(ctx):
         return table
 
     def kind_structure():
-        """LLM の返却型（同じ種類の絵の番号の並びと、いちばん合う1枚の番号）。作れなければ None。並びには件数の上限を付ける
+        """LLM の返却型（同じ種類の絵の番号の並び・いちばん合う1枚の番号・物の種類の名詞句）。作れなければ None。並びには件数の上限を付ける
         （ローカルの LLM は上限が無いと同じ番号を書き続けて出力を使い切る。VERIFICATION.md §3.26）。"""
         if "structure" not in state["kind"]:
             field = (typing.List[int], ...)
@@ -1014,14 +1045,39 @@ def apply(ctx):
                 field = (typing.List[int], pydantic.Field(..., **{limit: KIND_TOP}))
             except Exception:
                 pass
-            state["kind"]["structure"] = llm.create_structure(ctx, "ModItemImageKind", {"same_kind": field, "best": (int, ...)},
-                                                              label="item image kind")
+            state["kind"]["structure"] = llm.create_structure(
+                ctx, "ModItemImageKind", {"same_kind": field, "best": (int, ...), "noun": (str, ...)}, label="item image kind")
         return state["kind"]["structure"]
 
-    def same_kind(sub_type, pick, query_text):
+    def embed(text, dtype):
+        """文の埋め込み（長さ 1）。外見文と同じく、つないだ語を分けてから計算する。"""
+        query = emb_mod.text_to_embedding(split_compound(text))
+        query = query.detach().reshape(-1).to(dtype=dtype)
+        return query / query.norm().clamp_min(1e-12)
+
+    def rank_by_noun(pool, noun, query_tags):
+        """物の種類の名詞句だけで出し直した `rank` の結果。"""
+        return rank(pool, embed(noun, pool[1].dtype), query_tags)
+
+    def noun_fits(sub_type, pool, noun, by_noun, query_tags):
+        """名詞句で出し直した結果に、合う絵があるか。自分の部位のいちばん似た絵が KIND_NOUN_MIN 以上か、
+        部位をまたぐ探しで付く絵（名詞句で CROSS_SLOT_MIN 以上）がほかの部位にあれば真。
+        KIND_NOUN_MIN + CROSS_SLOT_MARGIN が CROSS_SLOT_MIN 以下なので、後者はフック本体の部位をまたぐ決まりと同じ判定になる。"""
+        if by_noun["top_sim"] <= 0:
+            return False
+        if float(by_noun["raw"][by_noun["top"]]) >= KIND_NOUN_MIN:
+            return True
+        if not CROSS_SLOT or sub_type not in CROSS_SLOTS:
+            return False
+        other = best_other_slot(sub_type, embed(noun, pool[1].dtype), query_tags)
+        return other is not None and float(other[1]["raw"][other[1]["top"]]) >= CROSS_SLOT_MIN
+
+    def same_kind(sub_type, pool, pick, query_text, query_tags):
         """上位の絵のうち、外見文と同じ種類の物を写している絵に候補を絞った `rank` の結果。
         いちばん似た絵が LLM の答えたいちばん合う1枚なら、候補から違う種類の絵だけを外す。別の絵なら、その1枚だけを候補にする。
-        確かめない・キャプションの分かる絵が2枚に満たない・LLM が答えない・同じ種類の絵が無いときは、渡された結果のまま。"""
+        同じ種類の絵が無ければ、LLM が答えた物の種類の名詞句だけで出し直した結果（`noun` に名詞句を持つ）。
+        確かめない・キャプションの分かる絵が2枚に満たない・LLM が答えない・同じ種類の絵が無く名詞句も読めないときは、
+        渡された結果のまま。"""
         if not KIND_CHECK or pick["top_sim"] <= 0:
             return pick
         captions = captions_of(sub_type)
@@ -1041,10 +1097,15 @@ def apply(ctx):
             log("{}: kind: no answer for {!r}".format(sub_type, query_text[:80]))
             return pick
         if not numbers:
-            # 合う絵が無い外見文。足す絵を決める材料になるので、いちばん似た絵と一緒に残す
-            log("{}: kind: no picture of the same kind among {} (top1 {} {:.3f}) for {!r}".format(
-                sub_type, len(shown), keys[pick["top"]], pick["top_sim"], query_text[:80]))
-            return pick
+            # 合う絵が上位に無い外見文。足す絵を決める材料になるので、いちばん似た絵と名詞句で選び直した絵を残す
+            noun = kind_noun(data)
+            by_noun = rank_by_noun(pool, noun, query_tags) if noun else None
+            fits = by_noun is not None and noun_fits(sub_type, pool, noun, by_noun, query_tags)
+            log("{}: kind: no picture of the same kind among {} (top1 {} {:.3f}) for {!r}; {}".format(
+                sub_type, len(shown), keys[pick["top"]], pick["top_sim"], query_text[:80],
+                "no noun" if by_noun is None else "noun {!r}: top1 {} {:.3f}{}".format(
+                    noun, keys[by_noun["top"]], float(by_noun["raw"][by_noun["top"]]), "" if fits else ", too far")))
+            return dict(by_noun, noun=noun) if fits else pick
         allowed = {shown[n - 1][0] for n in numbers}
         best = shown[kind_best(data, numbers) - 1][0]
         if best == pick["top"]:
@@ -1129,35 +1190,39 @@ def apply(ctx):
             # 片方が足した対応を、もう片方が読み直した表で上書きして失う。
             ensure_world(settings=False)
             stale = kept_image(item_sub_type, query_text, key_set)
+            stale_noun = state["nouns"].get((item_sub_type, query_text)) if stale is not None else None
             checked = (state["world"], pool[5], TOP_K, SIM_FLOOR, SIM_GAP, TAG_PENALTY, KIND_CHECK, query_text, stale)
             if stale is not None and checked in state["checked"]:
                 log("{}: kept {} for {!r}".format(item_sub_type, stale, query_text[:80]))
                 return stale
 
-        query = emb_mod.text_to_embedding(split_compound(query_text))
-        query = query.detach().reshape(-1).to(dtype=pool[1].dtype)
-        query = query / query.norm().clamp_min(1e-12)
+        query = embed(query_text, pool[1].dtype)
         # 描き直しを切っていると、語の組で判定できるのが足した絵だけになり、足した絵だけが下がる（VERIFICATION.md §3.26）
         query_tags = tags_of(query_text) if TAG_PENALTY > 0 and USE_REDRAW else None
         own = rank(pool, query, query_tags)
         # 覚えている絵は、今の辞書と設定でも候補に入っているときだけ使い続ける。辞書の説明が替わって
         # （描き直し・足した絵）候補から外れた絵は捨てて選び直す。確かめるのは外見文ごとに1回（VERIFICATION.md §3.26）
         # 物の種類を確かめて選んだ絵は似た順の候補の外にありうるので、確かめる設定の間は LLM に見せる範囲に
-        # 入っていれば使い続ける（外すと、同じ外見文が来るたびに LLM に聞き直し、同じ外見文に別の絵が付く）
+        # 入っていれば使い続ける（外すと、同じ外見文が来るたびに LLM に聞き直し、同じ外見文に別の絵が付く）。
+        # 名詞句で選び直した絵は、覚えている名詞句で出し直した候補に入っていれば使い続ける
         if stale is not None and (still_candidate(stale, own, query, query_tags) or (
-                KIND_CHECK and any(own["keys"][i] == stale for i in own["listed"][:KIND_TOP]))):
+                KIND_CHECK and any(own["keys"][i] == stale for i in own["listed"][:KIND_TOP])) or (
+                KIND_CHECK and stale_noun and still_candidate(stale, rank_by_noun(pool, stale_noun, query_tags),
+                                                              query, query_tags))):
             with lock:
                 state["checked"].add(checked)
             log("{}: kept {} for {!r}".format(item_sub_type, stale, query_text[:80]))
             return stale
         # 外見文と違う種類の物を写している絵を候補から外す（KIND_CHECK。錠の外で LLM に聞く）
-        own = same_kind(item_sub_type, own, query_text)
+        own = same_kind(item_sub_type, pool, own, query_text, query_tags)
         # 部位をまたぐ候補。比べる自分の値は実際に見せる絵（使用数で選ぶ）の値なので、候補の中に
-        # 0.55 未満の絵があれば先に探しておく（選んだ試算と同じ比べ方。VERIFICATION.md §3.26）
+        # 0.55 未満の絵があれば先に探しておく（選んだ試算と同じ比べ方。VERIFICATION.md §3.26）。
+        # 名詞句で選び直したときは、比べる値を揃えるためほかの部位も名詞句で探す
         other = None
         if CROSS_SLOT and item_sub_type in CROSS_SLOTS and own["top_sim"] > 0 and min(
                 float(own["raw"][i]) for i in own["qualified"]) < CROSS_SLOT_BELOW:
-            other = best_other_slot(item_sub_type, query, query_tags)
+            other = best_other_slot(item_sub_type, embed(own["noun"], pool[1].dtype) if own.get("noun") else query,
+                                    query_tags)
 
         # 選定と割り当ては1つの錠で。錠を分けると、同時に来た別の外見文が
         # 同じ最少の絵を取り、同じ外見文なら後の1本が先の対応を別の絵で上書きする。
@@ -1190,12 +1255,16 @@ def apply(ctx):
                 if slot == item_sub_type or place_cross(item_sub_type, key):
                     break
             state["images"][(item_sub_type, query_text)] = key
+            if pick.get("noun"):
+                state["nouns"][(item_sub_type, query_text)] = pick["noun"]
+            else:
+                state["nouns"].pop((item_sub_type, query_text), None)
             spot = (item_sub_type, key)
             state["usage"][spot] = state["usage"].get(spot, 0) + 1
             persist()
 
         raw, bonus, penalty, top_idx = pick["raw"], pick["bonus"], pick["penalty"], pick["top"]
-        log("{}: chose {} (rank {} of {} qualified, sim {:.3f}{}{}, top1 {} {:.3f}{}) "
+        log("{}: chose {} (rank {} of {} qualified, sim {:.3f}{}{}, top1 {} {:.3f}{}{}) "
             "for {!r}".format(
                 item_sub_type, key, pick["qualified"].index(chosen), len(pick["qualified"]),
                 float(raw[chosen]),
@@ -1203,6 +1272,7 @@ def apply(ctx):
                 "" if penalty is None or not float(penalty[chosen]) else " tag {:.2f}".format(float(penalty[chosen])),
                 keys[top_idx], pick["top_sim"],
                 "" if slot == item_sub_type else ", from {} over own {:.3f}".format(slot, own_sim),
+                ", by noun {!r}".format(pick["noun"]) if pick.get("noun") else "",
                 query_text[:80]))
         return key
 
