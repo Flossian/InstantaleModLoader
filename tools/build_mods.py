@@ -113,6 +113,7 @@ BANDS = (
         "147_fix_party_flee",
         "148_fix_enemy_panel_crash",
         "149_fix_injury_after_load",
+        "150_fix_companion_relationship",
         "108_fix_shop_inventory_overflow",
         "109_fix_item_detail_autosize",
         "110_fix_character_name_path",
