@@ -8,7 +8,8 @@ torch は検査を走らせる環境に無いので、本体が使う分だけ�
 見るのは、自分の部位の最良が低く、ほかの 32x32 の部位に決まりを満たす絵があるときだけ `xs.<部位>.<鍵>` を返して写しを置くこと・
 決まり（0.55 未満・0.65 以上・差 0.15 以上）の境目・装備品の部位はまたがないこと・
 一度付いた絵は写しが消えても置き直して同じ絵を返し、設定を切っても変わらないこと・
-元の絵が無ければ自分の部位に戻ること・世界を読み直すと写しを置き直すこと。
+元の絵が無ければ自分の部位に戻ること・世界を読み直すと写しを置き直すこと・
+名詞句で選んだほかの部位の絵は読み直しても LLM に聞き直さないこと。
 """
 import importlib.util
 import io
@@ -204,9 +205,10 @@ class FakeCtx:
         return decorator
 
 
-def load(cross=True):
+def load(cross=True, kind=False):
     """本体を読み直して当てる（注入し直しと同じ）。追加の絵の分類は全部切り、偽のゲームの辞書だけで選ぶ。
-    描き直し・候補の幅の上限・色と材質の補正も切る（同梱の描き直しの辞書を偽の鍵に当てない。決まりの境目だけを見る）。"""
+    描き直し・候補の幅の上限・色と材質の補正も切る（同梱の描き直しの辞書を偽の鍵に当てない。決まりの境目だけを見る）。
+    `kind` は物の種類を確かめる設定（KIND_CHECK）。キャプションは同梱の描き直しの分（道具の 1・2）を使う。"""
     spec = importlib.util.spec_from_file_location("iiv_cross_under_test", os.path.join(MOD_DIR, "item_image_variety.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -215,6 +217,7 @@ def load(cross=True):
     mod.SIM_GAP = 0.0
     mod.TAG_PENALTY = 0.0
     mod.CROSS_SLOT = cross
+    mod.KIND_CHECK = kind
     for _name, setting in mod.IMAGE_SETS:
         setattr(mod, setting, "off")
     ctx = FakeCtx()
@@ -274,6 +277,25 @@ pick("other", "tool")
 check("世界を読み直すと写しを置き直す", os.path.isfile(copy_of("tool", "xs.medicine.5")))
 table = json.load(io.open(os.path.join(STATE, "item_image", os.listdir(os.path.join(STATE, "item_image"))[0]), encoding="utf-8"))
 check("対応表に頼まれた部位で残る", table["images"].get("tool/bandage") == "xs.medicine.5", table)
+
+# 物の種類を確かめて同じ種類の絵が無く、名詞句で探したほかの部位の絵が付いた外見文は、読み直しても聞き直さない
+# 外見文: 道具 1 = 0.2・道具 2 = 0.44、薬 5 = 0.1・薬 6 = 0.44（外見文では薬 5 は候補に入らない）
+# 名詞句: 道具 1 = 0.1、薬 5 = 0.95・薬 6 = 0.64（名詞句では薬 5 だけが候補）
+asked = []
+llm.ask = lambda ctx, manager, message, **kw: asked.append(message) or {"same_kind": [], "best": 0, "noun": "bandage roll"}
+llm.create_structure = lambda ctx, name, fields, **kw: (name, fields)
+QUERIES["gizmo"] = [0.2, 0, 0.1, 0.6, 0.59 ** 0.5]
+QUERIES["bandage roll"] = [0.1, 0, 0.95, -0.2, 0.0475 ** 0.5]
+mod, pick = load(kind=True)
+key = pick("gizmo", "tool")
+check("名詞句でほかの部位の絵を選ぶ", key == "xs.medicine.5" and len(asked) == 1, (key, len(asked)))
+table = json.load(io.open(os.path.join(STATE, "item_image", os.listdir(os.path.join(STATE, "item_image"))[0]), encoding="utf-8"))
+check("ほかの部位の絵にも名詞句を残す", table.get("nouns", {}).get("tool/gizmo") == "bandage roll", table.get("nouns"))
+del asked[:]
+mod, pick = load(kind=True)
+key = pick("gizmo", "tool")
+check("読み直しても、名詞句で選んだほかの部位の絵を聞き直さずに使い続ける", key == "xs.medicine.5" and not asked,
+      (key, len(asked)))
 
 # 品の絵を描く所でも、外した鍵の絵を付け替える（読み込みが当て直しの最中に重なり、品は外した鍵のまま作られた形）
 retired_table = json.load(io.open(os.path.join(MOD_DIR, "data", "retired.json"), encoding="utf-8"))

@@ -518,6 +518,27 @@ def fits(role, sizes):
     return len(sizes) <= limit and pack(sizes, cols, rows) is not None
 
 
+def worn_ids(equipments, inventory):
+    """ゲームの装備の辞書（`equipments`）にある品の `id()`。
+
+    セーブから読んだ直後の値は品の id の文字列なので、持ち物（`inventory`）から引き当てる（ローダの `equipment.worn` と同じ）。
+    引けない値・真偽値・None は数えない。
+    """
+    found = set()
+    if not isinstance(equipments, dict):
+        return found
+    inventory = inventory if isinstance(inventory, dict) else {}
+    for value in equipments.values():
+        if value is None or isinstance(value, bool):
+            continue
+        if isinstance(value, (str, int)):
+            value = inventory.get(str(value))
+            if value is None:
+                continue
+        found.add(id(value))
+    return found
+
+
 # ---------------------------------------------------------------- 組み合わせ
 def item_sign(key, info):
     """案を使い回す鍵に入れる、置いた品1つの印。持ち物の辞書の鍵と品の中身。

@@ -205,12 +205,8 @@ def apply(ctx):
         return items.inventory_of(player_of(app)) or {}
 
     def equipped_ids(app):
-        found = set()
-        equipments = getattr(player_of(app), "equipments", None)
-        if isinstance(equipments, dict):
-            for value in equipments.values():
-                found.add(id(value))
-        return found
+        player = player_of(app)
+        return rules.worn_ids(getattr(player, "equipments", None), items.inventory_of(player))
 
     def slot_ids(app):
         """装備欄（`333_`）に入っている品。持ち物の辞書に残っていても、位置は装備欄の座標なので並べない。"""

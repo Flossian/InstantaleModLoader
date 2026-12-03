@@ -1174,6 +1174,12 @@ def apply(ctx):
             pick = rank(other_pool, query, query_tags)
         return any(pick["keys"][i] == kept for i in pick["qualified"])
 
+    def still_noun_candidate(kept, pool, noun, query_tags):
+        """名詞句で選び直した絵が、覚えている名詞句で出し直した候補に入っているか。
+        部位をまたいだ絵も、元の部位を名詞句で出し直した候補で見る（選んだときと同じ探し方）。"""
+        noun_query = embed(noun, pool[1].dtype)
+        return still_candidate(kept, rank(pool, noun_query, query_tags), noun_query, query_tags)
+
     @ctx.wrap("Embedding.get_similar_id:get_similar_embedding_id", safe=True)
     def get_similar_embedding_id(orig, query_text, item_sub_type, *args, **kwargs):
         # 世界とその個別設定を先に揃える（どの分類を候補に入れるかが決まってから辞書を組む）
@@ -1207,8 +1213,7 @@ def apply(ctx):
         # 名詞句で選び直した絵は、覚えている名詞句で出し直した候補に入っていれば使い続ける
         if stale is not None and (still_candidate(stale, own, query, query_tags) or (
                 KIND_CHECK and any(own["keys"][i] == stale for i in own["listed"][:KIND_TOP])) or (
-                KIND_CHECK and stale_noun and still_candidate(stale, rank_by_noun(pool, stale_noun, query_tags),
-                                                              query, query_tags))):
+                KIND_CHECK and stale_noun and still_noun_candidate(stale, pool, stale_noun, query_tags))):
             with lock:
                 state["checked"].add(checked)
             log("{}: kept {} for {!r}".format(item_sub_type, stale, query_text[:80]))
@@ -1217,12 +1222,15 @@ def apply(ctx):
         own = same_kind(item_sub_type, pool, own, query_text, query_tags)
         # 部位をまたぐ候補。比べる自分の値は実際に見せる絵（使用数で選ぶ）の値なので、候補の中に
         # 0.55 未満の絵があれば先に探しておく（選んだ試算と同じ比べ方。VERIFICATION.md §3.26）。
-        # 名詞句で選び直したときは、比べる値を揃えるためほかの部位も名詞句で探す
+        # 名詞句で選び直したときは、比べる値を揃えるためほかの部位も名詞句で探し、その候補にも名詞句を持たせる
+        # （覚えておかないと、次の起動の確かめ直しが外見文で探して、ほかの部位の絵を捨てる）
         other = None
         if CROSS_SLOT and item_sub_type in CROSS_SLOTS and own["top_sim"] > 0 and min(
                 float(own["raw"][i]) for i in own["qualified"]) < CROSS_SLOT_BELOW:
-            other = best_other_slot(item_sub_type, embed(own["noun"], pool[1].dtype) if own.get("noun") else query,
-                                    query_tags)
+            noun = own.get("noun")
+            other = best_other_slot(item_sub_type, embed(noun, pool[1].dtype) if noun else query, query_tags)
+            if other is not None and noun:
+                other = (other[0], dict(other[1], noun=noun))
 
         # 選定と割り当ては1つの錠で。錠を分けると、同時に来た別の外見文が
         # 同じ最少の絵を取り、同じ外見文なら後の1本が先の対応を別の絵で上書きする。

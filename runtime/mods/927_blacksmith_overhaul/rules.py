@@ -303,6 +303,27 @@ def result_of(way_lo, way_hi, quality, jitter=0.0):
     return int(round(way_lo + (way_hi - way_lo) * q))
 
 
+def worn_ids(equipments, inventory):
+    """ゲームの装備の辞書（`equipments`）にある品の `id()`。
+
+    セーブから読んだ直後の値は品の id の文字列なので、持ち物（`inventory`）から引き当てる（ローダの `equipment.worn` と同じ）。
+    引けない値・真偽値・None は数えない。
+    """
+    found = set()
+    if not isinstance(equipments, dict):
+        return found
+    inventory = inventory if isinstance(inventory, dict) else {}
+    for value in equipments.values():
+        if value is None or isinstance(value, bool):
+            continue
+        if isinstance(value, (str, int)):
+            value = inventory.get(str(value))
+            if value is None:
+                continue
+        found.add(id(value))
+    return found
+
+
 def strike_summary(names):
     """「会心2・良1」。"""
     order = [zone[0] for zone in ZONES] + ["お任せ"]

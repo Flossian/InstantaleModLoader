@@ -134,6 +134,10 @@ check("武器は攻撃力・防具は防御力", rules.stat_key("weapon") == "�
 check("回復薬は鍛えられない", not rules.forgeable({"item_type": "healing_item"}))
 check("補正の行に攻撃力と値段を出さない",
       rules.bonus_rows({"item_detail": "x", "攻撃力": 3, "売価": 9, "器用": "+4"}) == ["器用 +4"])
+sword, armor = object(), object()
+worn = rules.worn_ids({"weapon": "12", "wearable": armor, "a": True, "b": None, "c": "999"}, {"12": sword, "13": armor})
+check("装備中: ロード直後の id の文字列は持ち物から引き当てる", worn == {id(sword), id(armor)}, worn)
+check("装備中: 辞書でなければ空", rules.worn_ids(None, {"12": sword}) == set())
 
 print()
 if failures:

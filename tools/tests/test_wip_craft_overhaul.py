@@ -264,6 +264,10 @@ check("素材は 2×2 を4つまで", rules.fits("material", [(2, 2)] * 4))
 check("素材は長物4つも入る", rules.fits("material", [(1, 4)] * 4))
 check("道具は 1×2 まで", rules.fits("tool", [(1, 2)]) and not rules.fits("tool", [(2, 2)]))
 check("方向の名前", rules.SLANT_NAMES == {rules.SAFE: "堅実", rules.KEEN: "標準", rules.BOLD: "大胆"})
+sword, armor = object(), object()
+worn = rules.worn_ids({"weapon": "12", "wearable": armor, "a": True, "b": None, "c": "999"}, {"12": sword, "13": armor})
+check("身に着けている品: ロード直後の id の文字列は持ち物から引き当てる", worn == {id(sword), id(armor)}, worn)
+check("身に着けている品: 辞書でなければ空", rules.worn_ids(None, {"12": sword}) == set())
 
 print()
 if failures:
