@@ -25,7 +25,7 @@
     },
     "LEVEL_BONUS": {
       "type": "int", "default": 4, "min": 0, "max": 50,
-      "label": {"ja": "鍛えた段ごとの割増（%）", "en": "Bonus per forged level (%)"}
+      "label": {"ja": "強化段階ごとの割増（%）", "en": "Bonus per forged level (%)"}
     },
     "FAVORITE_BONUS": {
       "type": "int", "default": 5, "min": 0, "max": 50,
