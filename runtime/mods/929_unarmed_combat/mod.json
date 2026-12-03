@@ -1,0 +1,28 @@
+{
+  "entry": "unarmed_combat.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Fight bare-handed with damage that matches your strength",
+    "ja": "素手でも筋力に見合ったダメージで戦える"
+  },
+  "description": {
+    "en": "Without a weapon the game's damage barely depends on attack power. Bare hands now hit as hard as attack power, plus a martial arts skill (up to five stars) that rises with each bare-handed blow, plus part of the defense of the gauntlets you wear. A spell cast without a weapon uses magic power. The bare-hand value shows in the Atk bracket of the status panel, and the referee is told you fight bare-handed. In development",
+    "ja": "素のゲームでは、武器を持たない攻撃は攻撃力に関わらずダメージが出ない。素手の強さを攻撃力に揃え、素手で殴るほど上がる格闘の熟練（★5まで）と、着けている籠手の防御力の一部を足す。武器を持たない魔法は魔力で決まる。素手の値は能力欄の Atk の括弧に出て、審判には素手で戦っていることが伝わる。開発中"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "settings": {
+    "GAUNTLET_PERCENT": {
+      "type": "int", "default": 50, "min": 0, "max": 200,
+      "label": {"ja": "籠手の防御力を素手の攻撃に足す割合（%）", "en": "Share of the gauntlets' defense added to bare-handed attacks (%)"},
+      "note": {"ja": "防御はそのまま数える。武器を持っているときは足さない", "en": "Defense still counts in full. Not added while holding a weapon"}
+    },
+    "REFEREE_NOTE": {
+      "type": "bool",
+      "default": true,
+      "label": {"ja": "審判に素手で戦っていることを伝える", "en": "Tell the referee you fight bare-handed"},
+      "note": {"ja": "攻撃が拳や蹴りで描写される", "en": "Attacks are described as punches and kicks"}
+    }
+  }
+}
