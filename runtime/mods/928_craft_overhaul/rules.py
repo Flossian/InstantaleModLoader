@@ -43,7 +43,7 @@ ARM_RATE = 0.9
 SKILL_STEPS = (3, 8, 15, 25, 40)
 SKILL_ABILITY = 2
 IDLE_EVERY = 3
-#: 副産物の値段は、できた品の値段をこの数で割る（素のクラフトと同じ）。
+#: 副産物の値段は、できた品と同じ価値の素材の値段をこの数で割る（素のクラフトの「1/5」に合わせた）。
 BYPRODUCT_DIVISOR = 5.0
 
 #: 置ける数。
@@ -305,6 +305,19 @@ def stat_range(spec_lo, spec_hi, rarity):
     return int(round(min(spec_lo) * mult)), int(round(max(spec_hi) * mult))
 
 
+def byproduct_value(value, price_of, level_of):
+    """残る物の価値。できた品と同じ価値の素材の値段の 1/5 を、素材の表でレベルに直す。読めなければ None。
+
+    `price_of(種別, 価値)` と `level_of(種別, 値段)` はゲームの値段の表を引く関数。
+    値段はできた品の種別でなく、いつも素材の表で引く。装備の表はほかの種別のちょうど5倍なので、
+    装備の表で引いて 1/5 にし素材の表で直すと、5で割った分が打ち消されて、できた品と同じ価値になる。
+    """
+    price = price_of(MATERIAL, value)
+    if number(price, None) is None:
+        return None
+    return level_of(MATERIAL, float(price) / BYPRODUCT_DIVISOR)
+
+
 # ---------------------------------------------------------------- 熟練
 def new_skill():
     return {"count": 0, "idle": 0}
@@ -325,6 +338,17 @@ def to_next(count):
         if int(count) < step:
             return step - int(count)
     return None
+
+
+def skill_progress(count):
+    """次の★までの進み `(進んだ回数, その段に要る回数)`。★がいちばん上なら `(1, 1)`（満ちた帯）。"""
+    count = int(count)
+    low = 0
+    for step in SKILL_STEPS:
+        if count < step:
+            return count - low, step - low
+        low = step
+    return 1, 1
 
 
 def skill_after(record, grew):

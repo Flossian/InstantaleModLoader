@@ -636,6 +636,8 @@ def apply(ctx):
                 "grid": {"cols": GRID_COLS, "rows": GRID_ROWS, "cell": window.cell_px(), "items": grid_items},
                 "zones": zones, "text": view["text"], "text_hint": TEXT_HINT, "editable": not busy,
                 "forecast": forecast_model(app, put),
+                # 作った後、次の品を置くまで（置くと `result` が消えて見込みの帯に替わる）
+                "outcome": (view["result"] or {}).get("outcome"),
                 "ask": ask, "cards": cards, "cards_note": CARDS_FAILED if view["failed"] else "",
                 "result": view["result"], "detail": detail,
                 "shares": {"rows": share_rows, "total": level, "ghost": ghost}}
@@ -923,10 +925,8 @@ def apply(ctx):
         value = rules.pick_value(found["v_lo"], found["v_hi"], store["rng"].random())
         left_value = None
         if card.get("byproduct"):
-            # 残る物の価値は、できる品の値段の 1/5 をレベルに直した数（素のクラフトと同じ）
-            price = price_of_value(card["item_type"], value)
-            if price is not None:
-                left_value = level_of_price(rules.MATERIAL, price / rules.BYPRODUCT_DIVISOR)
+            # 残る物の価値は、できる品と同じ価値の素材の値段の 1/5（できる品の種別の表では引かない。`rules.byproduct_value`）
+            left_value = rules.byproduct_value(value, price_of_value, level_of_price)
         used = ([put["base"][0]] if put["base"] else []) + [key for key, _info in put["materials"]]
         inv_now = inventory(app)
         used_items = {key: inv_now.get(key) for key in used}
@@ -996,12 +996,15 @@ def apply(ctx):
             count = rules.skill_count(record)
             stars = rules.stars_of(count)
             left = rules.to_next(count)
+            done, need = rules.skill_progress(count)
+            rose = stars > before
             top = reach_of(app)
             write("skill: count {} idle {} stars {} -> {} reach {} -> {}".format(
                 count, record.get("idle"), before, stars, plan["top"], top))
-            return {"stars": stars, "total": len(rules.SKILL_STEPS), "rose": stars > before,
-                    "note": STARS.format(stars=stars) if stars > before
-                    else (SKILL_NEXT.format(count=left) if left is not None else ""),
+            # ★が上がった回は、上がった段の帯を満たして見せる（次の段の 0 回目の帯にしない）
+            return {"stars": STARS.format(stars=stars), "rose": rose,
+                    "done": 1 if rose else done, "need": 1 if rose else need,
+                    "note": "" if rose or left is None else SKILL_NEXT.format(count=left),
                     "top": (plan["top"], top) if top is not None and top != plan["top"] else None}
         except Exception:
             ctx.log_exc("craft: cannot advance the skill")
@@ -1035,6 +1038,13 @@ def apply(ctx):
         rows.append((rules.VALUE_LABEL, str(info.get("value"))))
         made_key = next((key for key, value in inv.items() if value is made), None)
         skill = advance_skill(app, plan)
+        # 中の列に残す、選んだ案の見込みの帯と、できた価値（幅のどこに落ちたか）
+        lo, hi = plan["range"]
+        made_value = rules.number(info.get("value"), plan["value"])
+        row = {"name": rules.SLANT_NAMES[plan["slant"]], "rarity": plan["rarity"], "lo": lo, "hi": hi,
+               "mat": plan["mat"], "top": plan["top"], "made": made_value}
+        scale = scale_of([row])
+        outcome = {"label": rules.VALUE_LABEL, "rows": [row], "scale_lo": scale[0], "scale_hi": scale[1]}
         view.update({"base": None, "materials": [], "cards": None, "failed": False, "selected": made_key,
                      "result": {"name": info.get("name") or card["name"], "image": info.get("image_src"),
                                 "key": made_key, "left": (left_info or {}).get("name") or "",
@@ -1043,7 +1053,7 @@ def apply(ctx):
                                 "h": int(info.get("height_slots") or 1),
                                 "kind": kind_text(info.get("rarity"), info.get("item_type")),
                                 "rows": rows, "description": info.get("description") or "",
-                                "again": AGAIN_LABEL, "skill": skill}})
+                                "again": AGAIN_LABEL, "skill": skill, "outcome": outcome}})
         if left_info:
             screen.say(app, MADE_WITH.format(name=info.get("name") or card["name"], left=left_info.get("name") or ""))
         else:

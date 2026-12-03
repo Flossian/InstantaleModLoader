@@ -135,10 +135,31 @@ check("幅の下端・上端・まん中", (rules.pick_value(50, 60, 0), rules.p
 check("装備の見込みはレア度の倍率が掛かる", rules.stat_range([100, 110], [120, 130], "mythic") == (144, 187))
 check("見本が無ければ見込みを出さない", rules.stat_range([], [120], "common") is None)
 
+print("残る物")
+# ゲームの表の形: 装備の値段はほかの種別のちょうど5倍、レベルへの換算はその逆（実機の値。価値 55 で 2238 と 447）
+OTHER = {20: 94.0, 30: 169.0, 45: 350.0, 55: 447.0, 57: 479.0, 76: 929.0, 4: 18.8, 9: 33.8, 15: 70.0, 19: 89.4, 32: 185.8}
+
+
+def price_of(item_type, value):
+    return OTHER[value] * (5 if rules.is_equipment(item_type) else 1)
+
+
+def level_of(item_type, price):
+    table = {v: p * (5 if rules.is_equipment(item_type) else 1) for v, p in OTHER.items()}
+    return max([v for v, p in table.items() if p <= price + 1e-9] or [1])
+
+
+check("値段はいつも素材の表で引く（装備の表で引くと、できた品と同じ価値に戻る）",
+      rules.byproduct_value(55, price_of, level_of) == 19 and level_of(rules.MATERIAL, price_of("weapon", 55) / 5) == 55)
+check("素材を作った回の数は前と同じ（価値 57 で 20）", rules.byproduct_value(57, price_of, level_of) == 20)
+check("値段が読めなければ None", rules.byproduct_value(55, lambda t, v: None, level_of) is None)
+
 print("熟練")
 check("★に上がる回数は 3・8・15・25・40",
       [rules.stars_of(n) for n in (0, 2, 3, 7, 8, 15, 25, 39, 40, 99)] == [0, 0, 1, 1, 2, 3, 4, 4, 5, 5])
 check("次の★までの回数", rules.to_next(0) == 3 and rules.to_next(3) == 5 and rules.to_next(40) is None)
+check("次の★までの進みは、その段の中で数える",
+      [rules.skill_progress(n) for n in (0, 1, 3, 7, 24, 40, 99)] == [(0, 3), (1, 3), (0, 5), (4, 5), (9, 10), (1, 1), (1, 1)])
 record = rules.new_skill()
 rules.skill_after(record, True)
 check("伸びが出た回は1つ進む", record == {"count": 1, "idle": 0}, record)
