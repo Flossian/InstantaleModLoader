@@ -1,99 +1,115 @@
 # -*- coding: utf-8 -*-
-"""事件そのもの: 犯人・手がかり・容疑者。ゲームのことを何も知らない。
+"""事件の控え: 供述・手持ちの話・崩した嘘・告発。ゲームのことを何も知らない。
 
-ここが持つのは「いま何が分かっているか」だけ。
-施設の引き当ても NPC の名前も扱わない（`world.py` の役目）し、
-文言も特徴の語彙も持たない（入口の役目）。
+ここが持つのは「いま何を聞き、何を崩したか」だけ。
+施設の引き当ても NPC の名前も扱わない（`world.py` の役目）。
+筋（誰がどの供述で嘘をつき、どの話がそれを崩すか）は `plot.py` が組み、
+入口（`city_case`）が NPC の id・施設・文を載せてここへ渡す。
 
-##### 手がかりは「行き先」ではなく「条件」
+##### 遊びの流れ
 
-最初の版は手がかりを一本道の鎖にしていた（`requires` で順番を固定し、
-揃うまで告発できない）。
-実機で遊ぶと推理が一切要らなかった。
-言われた場所へ行ってボタンを押すだけの作業になる。
+1. 容疑者と話すと供述3本が控えに入る（`hear`）
+2. 供述に出た施設の主や、品の出どころの店の主と話すと、話が手に入る（`offered_by` / `obtain`）
+3. 話を供述に突きつける（`present`）。食い違っていれば供述が崩れ、言い直しから次の話が出ることがある
+4. 3本崩れた者は自白する。2本崩した時点で告発もできる（`judge`）
 
-いまの形はこう。
+##### 画面に出さないもの
 
-- 手がかりは犯人についての事実（「両手で荷を抱えていた」）
-- 事実は容疑者を除外する（片腕の者は当てはまらない）
-- 順番は無い。
-  どこから調べてもよい
-- いつでも告発できる。
-  2つで絞れたなら3つ目は要らない
-
-除外の結果は控えに持つが、画面には出さない。
-事実と容疑者の特徴を並べて、突き合わせるのはプレイヤーの仕事。
-そこを肩代わりすると、また作業に戻る。
+供述が嘘かどうか（`lie`）と、どの話がどの供述を崩すか（`breaks`）は控えにだけ持つ。
+見比べて食い違いに気づくのは遊ぶ側で、ここを画面に出すと突きつける先を選ぶ意味が無くなる。
 
 ##### なぜ状態を自分で持つのか
 
-エンジンのフラグ（`flag_set`）は施設ローカルで、
-町を回る話には足りない（GAME.md §2.21.3）。
+エンジンのフラグ（`flag_set`）は施設ローカルで、町を回る話には足りない（GAME.md §2.21.3）。
 加えて施設の `config` に書かれてセーブに残る。
-だから状態は `state/` に持ち、**渡すプログラムをその都度組む**。
-
-出し入れはローダの `state.WorldStore` が持つ（`state/city_case/<世界>×<主人公>.json`）。
-読めなかったときに空へ倒すか記録を残すかの判断も、
-壊れないように書く手順もあちらに1つだけ在る。
+だから状態は `state/` に持つ。出し入れはローダの `state.WorldStore`（`state/city_case/<世界>×<主人公>.json`）。
 """
 
-#: 段階。
-#: 「揃った」段階は無い。
-#: いつでも告発できる。
+#: 控えの形の版。供述を崩す形になる前の控え（特徴の照合で絞る形）にはこの項目が無い。
+FORM = 2
+
 NONE = "none"
 INVESTIGATING = "investigating"
 CLOSED = "closed"
+
+SLOTS = ("place", "tie", "means")
+
+#: 告発の判定。
+SOLVED = "solved"       # 2本以上崩した相手を告発し、それが犯人だった
+MISTAKEN = "mistaken"   # 2本以上崩した相手を告発したが、犯人ではなかった
+THIN = "thin"           # 崩した供述が足りない。決着しない
+
+#: 決着のしかた。
+CONFESSED = "confessed"     # 3本崩して自白させた
+ACCUSED = "accused"         # ギルドで告発した
+ABANDONED = "abandoned"     # 調べを打ち切った
+
+#: 告発に要る、崩した供述の本数。
+ACCUSE_AT = 2
+#: 自白する本数。犯人だけが届く。
+CONFESS_AT = 3
+
+#: 警戒がここまで溜まると口を閉ざす。
+ALARM_LIMIT = 5
+#: 口を閉ざしている日数。
+SILENT_DAYS = 2
 
 
 def empty():
     return {"stage": NONE}
 
 
-def build(world_name, area_id, culprit, suspects, clues, reward, incident=None):
-    """事件を1件組む。答えは最初に決めきる（Shadow of Doubt 型）。
+def build(world_name, area_id, culprit, suspects, cards, reward, incident=None, item="", shop=None,
+          day=None, deadline_days=0):
+    """事件を1件組む。答えは最初に決めきる。
 
-    後から決めると、AI の出力次第で真相が変わってしまう。
-    真相を先に固定しておけば、AI は描写しかできない。
-
-    `suspects` は `{"id": ..., "tell": ...}` の並び。
-    `tell` は見て分かる特徴で、プレイヤーが手がかりと突き合わせる材料になる。
-    `incident` は題材（`patterns/incidents.json` の1件）。
+    `suspects` は `{"id", "tell", "statements": [{"slot", "text", "lie", "retort", "venue"}]}` の並び。
+    `cards` は `{"id", "kind", "text", "source", "owner", "venue", "breaks": [[npc_id, slot]], "giver"}` の並び。
+    `owner` はその話を語る施設の主の id（言い直しから出る話は None）、`giver` は言い直しの元の `[npc_id, slot]`。
     """
     return {
+        "form": FORM,
         "stage": INVESTIGATING,
         "world": world_name,
         "area": str(area_id),
         "culprit": str(culprit),
-        "suspects": [{"id": str(s["id"]), "tell": s.get("tell", ""),
-                      "claim": s.get("claim", ""), "heard": False}
+        "suspects": [{"id": str(s["id"]), "tell": s.get("tell", ""), "heard": False,
+                      "alarm": 0, "silent_until": None, "miss": s.get("miss", ""),
+                      "confession": s.get("confession", ""),
+                      "statements": [dict(st, broken=False) for st in s.get("statements", [])]}
                      for s in suspects],
-        "clues": [dict(clue, found=False) for clue in clues],
+        "cards": [dict(card, have=False) for card in cards],
         "reward": int(reward),
-        "accused": None,
-        "solved": None,
-        # 告発の控え。
-        # 進行中の古い事件にはこの3つが無いので、読む側は必ず既定値を持つこと
-        # （`thin_count` / `judge` / `close`）。
-        # 項目を足したときに既にある控えをどうするか決めないと、
-        # 「新しい事件は動くのに続きは永久に動かない」という壊れ方になる（DOC.md §3）。
-        "evidence": [],
-        "verdict": None,
-        "thin": 0,
-        # 題材。
-        # 引いた題材は `apply()` の中の `state` にしか無く、再起動や注入し直しで同梱の受け皿（盗み）に戻る。
-        # 開始時のあらましと会話の差し込みが食い違わないよう、控えに持つ。
-        # これを持たない古い控えは、読む側（`incident`）が受け皿で読む。
         "incident": dict(incident) if incident else None,
+        "item": item,
+        "shop": dict(shop) if shop else None,
+        "opened": day,
+        "deadline": (day + int(deadline_days)) if (day is not None and deadline_days) else None,
+        "strikes": 0,
+        "misses": 0,
+        "thin": 0,
+        "accused": None,
+        "verdict": None,
+        "ending": None,
+        "solved": None,
     }
 
 
+def is_active(case):
+    return bool(case) and case.get("stage") == INVESTIGATING and case.get("form") == FORM
+
+
+def is_stale(case):
+    """進行中だが、いまの形ではない控えか（前の版が組んだ事件）。"""
+    return bool(case) and case.get("stage") == INVESTIGATING and case.get("form") != FORM
+
+
 def belongs_to(case, world_name):
-    """この控えがいまの世界のものか。違うなら使わない。"""
     return bool(case) and case.get("world") == world_name
 
 
 def suspect_ids(case):
-    return [s["id"] for s in case.get("suspects", [])]
+    return [str(s.get("id")) for s in case.get("suspects", [])]
 
 
 def suspect_by_id(case, npc_id):
@@ -103,219 +119,158 @@ def suspect_by_id(case, npc_id):
     return None
 
 
-def heard_claims(case):
-    """聞いた言い分。覚えていられないので控える。"""
+def statement(case, npc_id, slot):
+    for entry in (suspect_by_id(case, npc_id) or {}).get("statements", []):
+        if entry.get("slot") == slot:
+            return entry
+    return None
+
+
+def card_by_id(case, card_id):
+    for card in case.get("cards", []):
+        if card.get("id") == card_id:
+            return card
+    return None
+
+
+def held(case):
+    """手持ちの話。手に入れた順。"""
+    return sorted((c for c in case.get("cards", []) if c.get("have")), key=lambda c: c.get("order", 0))
+
+
+def heard(case):
     return [s for s in case.get("suspects", []) if s.get("heard")]
 
 
-def clue_by_id(case, clue_id):
-    for clue in case.get("clues", []):
-        if clue.get("id") == clue_id:
-            return clue
-    return None
-
-
-def clue_by_label(case, label):
-    """シーンの飛び先ラベルから手がかりを引く。
-
-    判定の入口はここ。
-    プレイヤーが押した選択肢の飛び先が `resume` に入って戻ってくるので（GAME.md
-    §2.21.1）、それをそのまま鍵にする。
-    AI もエンジンも介さない。
-    """
-    for clue in case.get("clues", []):
-        if clue.get("label") == label:
-            return clue
-    return None
-
-
-def pending_at(case, facility_type):
-    """その施設でまだ拾っていない手がかり（無ければ None）。
-
-    前提は見ない。
-    どこから調べてもよい。
-    順番を強制すると、プレイヤーは道順をなぞるだけになる。
-    """
-    for clue in case.get("clues", []):
-        if not clue.get("found") and clue.get("at_type") == facility_type:
-            return clue
-    return None
-
-
-def found_clues(case):
-    return [c for c in case.get("clues", []) if c.get("found")]
-
-
-def found_count(case):
-    return len(found_clues(case))
-
-
-def total_count(case):
-    return len(case.get("clues", []))
-
-
-def mark_found(case, clue_id):
-    """手がかりを立てる。戻り値は変化の有無。"""
-    clue = clue_by_id(case, clue_id)
-    if clue is None or clue.get("found"):
+def hear(case, npc_id):
+    """容疑者の供述を聞いた。戻り値は変化の有無。"""
+    suspect = suspect_by_id(case, npc_id)
+    if suspect is None or suspect.get("heard"):
         return False
-    clue["found"] = True
+    suspect["heard"] = True
     return True
 
 
-def eliminated(case, skip=None):
-    """いま分かっている事実で除外された容疑者の id。
+def named_venues(case):
+    """聞いた供述に出てきた施設。裏を取りに行ける先。"""
+    return {entry.get("venue") for suspect in heard(case)
+            for entry in suspect.get("statements", []) if entry.get("venue")}
 
-    画面には出さない。
-    突き合わせるのはプレイヤーの仕事で、そこを肩代わりすると推理が消える。
-    ここは「解けるかどうか」を測るためと、ログのためにある。
 
-    `skip` にひとつ id を渡すと、その手がかりを無かったことにして数える（思い違いを見つけるのに使う。
-    `without_each`）。
+def offered_by(case, owner_id):
+    """その人物から、いま手に入る話。
 
-    犯人を除く細工はしない。
-    真の事実は犯人を消さない（事実は犯人についてのものなので当たり前）ので、
-    以前は保険で引いていた。
-    思い違いの証言はわざと犯人を消すので、引いてしまうとその食い違いが見えなくなる。
+    施設の様子の話は、その施設を挙げた供述を1本でも聞いてから。
+    聞く前に手に入ると、施設の主を端から回るだけで話が揃い、どの供述を追うかを選ぶ意味が無くなる。
+    品を渡した相手の話は、依頼を受けた時点で品が分かっているので、いつでも手に入る。
     """
-    out = set()
-    for clue in found_clues(case):
-        if skip is not None and clue.get("id") == skip:
-            continue
-        out.update(str(npc_id) for npc_id in clue.get("eliminates", []))
-    return out
-
-
-def remaining(case, skip=None):
-    """まだ除外されていない容疑者の id。1人になったら解ける。"""
-    gone = eliminated(case, skip=skip)
-    return [npc_id for npc_id in suspect_ids(case) if npc_id not in gone]
-
-
-def solvable(case):
-    """いま持っている事実だけで1人に絞れているか。"""
-    return len(remaining(case)) == 1
-
-
-def contradicted(case):
-    """集めた話を**すべて信じると誰も当てはまらない**か。
-
-    思い違いの証言が1つ混じっている合図。
-    **「解けない」ではなく「1つが間違っている」**という意味なので、詰みとは違う。
-    """
-    return bool(found_clues(case)) and not remaining(case)
-
-
-def without_each(case):
-    """手がかりを1本ずつ外したとき、残る人数。`{手がかりの id: 残り}`。
-
-    食い違ったときに「どれが思い違いか」を決めるための道具。
-    答えは画面に出さない。
-    外して数えるのはプレイヤーの仕事で、
-    ここは事件を組むときに「一意に決まるか」を検算するために使う。
-    """
-    return {clue["id"]: remaining(case, skip=clue["id"])
-            for clue in found_clues(case)}
-
-
-# ---------------------------------------------------------------- 告発の根拠
-#: 告発の判定。
-#: 3値にしてあるのは、**「犯人を当てた」と「追い詰めた」を分ける**ため。
-#: 犯人を選ぶだけの2値だと、外したときに世界へ残せるものが「間違えた」しか無い。
-SOLVED = "solved"       # 挙げた根拠だけで1人に絞れていて、それが犯人
-MISTAKEN = "mistaken"   # 挙げた根拠だけで1人に絞れているが、それは犯人ではない
-THIN = "thin"           # その根拠では1人に絞れていない。決着しない
-
-
-def evidence(case):
-    """根拠として挙げられる材料。集めた手がかりと、聞いた言い分。
-
-    **手がかりの本数は増やさない。**
-    根拠を複数選ばせるには材料が要るが、そのために手がかりを増やすと
-    潰した「拾う意味の無い手がかり」が戻る（DOC.md §3）。
-    言い分は既に人数ぶん集まっていて、いままで推理の材料として数えていなかっただけ。
-    """
+    named = named_venues(case)
     out = []
-    for clue in found_clues(case):
-        out.append({"id": str(clue.get("id")), "kind": "clue",
-                    "text": clue.get("fact", "")})
-    for suspect in heard_claims(case):
-        out.append({"id": "s" + str(suspect.get("id")), "kind": "claim",
-                    "npc": str(suspect.get("id")),
-                    "text": suspect.get("claim", "")})
+    for card in case.get("cards", []):
+        if card.get("have") or card.get("owner") is None or str(card.get("owner")) != str(owner_id):
+            continue
+        if card.get("kind") == "venue" and card.get("venue") not in named:
+            continue
+        out.append(card)
     return out
 
 
-def evidence_ids(case):
-    return [item["id"] for item in evidence(case)]
+def waiting_owners(case):
+    """まだ話を聞いていない施設の主の id。行き先の案内に使う（いま聞ける相手だけ）。"""
+    out = []
+    for card in case.get("cards", []):
+        owner = card.get("owner")
+        if owner is not None and not card.get("have") and card in offered_by(case, owner) \
+                and str(owner) not in out:
+            out.append(str(owner))
+    return out
 
 
-def drops_of(case, item):
-    """その材料1つが除外する容疑者の id。
+def obtain(case, card_id):
+    """話を手に入れる。戻り値は変化の有無。"""
+    card = card_by_id(case, card_id)
+    if card is None or card.get("have"):
+        return False
+    card["have"] = True
+    card["order"] = 1 + max([c.get("order", 0) for c in case.get("cards", [])] or [0])
+    return True
 
-    手がかりは控えに書いてある除外先をそのまま使う。
 
-    言い分は**裏が取れるなら語った本人が消える**。
-    犯人だけが誰にも裏の取れない場所を挙げる（`patterns/whereabouts.json` の
-    `alone`）ので、犯人の言い分では誰も消えない。
-    裏が取れるかどうかを控えに項目として足す必要は無い。
-    配るときに犯人だけ `alone` から引いているので、`id != culprit` がそのまま答えになる。
+def broken(case, npc_id):
+    """その人物の、崩れた供述。"""
+    return [entry for entry in (suspect_by_id(case, npc_id) or {}).get("statements", [])
+            if entry.get("broken")]
+
+
+def broken_count(case, npc_id):
+    return len(broken(case, npc_id))
+
+
+def is_silent(case, npc_id, day):
+    """警戒して口を閉ざしているか。日付が分からないときは閉ざしていない扱い。"""
+    until = (suspect_by_id(case, npc_id) or {}).get("silent_until")
+    return until is not None and day is not None and day < until
+
+
+def can_confront(case, npc_id, day=None):
+    suspect = suspect_by_id(case, npc_id)
+    return bool(suspect) and bool(suspect.get("heard")) and not is_silent(case, npc_id, day)
+
+
+def present(case, card_id, npc_id, slot, day=None):
+    """話を供述に突きつける。
+
+    戻り値は `{"result", "retort", "gained", "confessed", "silenced"}`。
+    `result` は `"broken"`（崩れた）・`"miss"`（食い違っていない）・`"void"`（突きつけられない）。
+    `gained` は言い直しから出た話（無ければ None）。
+
+    的外れは警戒を1つ上げる。`ALARM_LIMIT` まで溜まると `SILENT_DAYS` 日のあいだ口を閉ざす。
+    総当たりで札を当てて回ると、相手が黙って日数だけが進む。
     """
-    if item.get("kind") == "clue":
-        clue = clue_by_id(case, item["id"])
-        return {str(npc_id) for npc_id in (clue or {}).get("eliminates", [])}
-    npc_id = str(item.get("npc"))
-    return set() if npc_id == str(case.get("culprit")) else {npc_id}
+    out = {"result": "void", "retort": "", "gained": None, "confessed": False, "silenced": False}
+    suspect = suspect_by_id(case, npc_id)
+    entry = statement(case, npc_id, slot)
+    card = card_by_id(case, card_id)
+    if suspect is None or entry is None or card is None or not card.get("have") \
+            or not suspect.get("heard") or entry.get("broken") or is_silent(case, npc_id, day):
+        return out
+    if [str(npc_id), slot] not in [[str(who), kind] for who, kind in card.get("breaks", [])]:
+        out["result"] = "miss"
+        out["retort"] = suspect.get("miss", "")
+        case["misses"] = int(case.get("misses", 0) or 0) + 1
+        suspect["alarm"] = int(suspect.get("alarm", 0) or 0) + 1
+        if suspect["alarm"] >= ALARM_LIMIT:
+            suspect["alarm"] = 0
+            out["silenced"] = True
+            if day is not None:
+                suspect["silent_until"] = day + SILENT_DAYS
+        return out
+    entry["broken"] = True
+    entry["broken_by"] = card_id
+    out["result"] = "broken"
+    out["retort"] = entry.get("retort", "")
+    for other in case.get("cards", []):
+        if other.get("giver") == [str(npc_id), slot] and obtain(case, other["id"]):
+            out["gained"] = other
+    if broken_count(case, npc_id) >= CONFESS_AT:
+        out["confessed"] = True
+        out["retort"] = suspect.get("confession") or out["retort"]
+    return out
 
 
-def remaining_with(case, picks):
-    """挙げた根拠だけで残る容疑者。集めたもの全部ではない。
-
-    `remaining()` との違いは見る範囲だけ。
-    あちらは「いま何が分かっているか」で、こちらは**プレイヤーが根拠として挙げたもの**。
-    """
-    chosen = {str(pick) for pick in (picks or ())}
-    gone = set()
-    for item in evidence(case):
-        if item["id"] in chosen:
-            gone |= drops_of(case, item)
-    return [npc_id for npc_id in suspect_ids(case) if npc_id not in gone]
-
-
-def judge(case, accused, picks):
+def judge(case, accused):
     """告発の判定。`SOLVED` / `MISTAKEN` / `THIN` のどれか。
 
-    ##### 順番が肝心。根拠を先に見る
-
-    「相手は合っているが根拠が足りない」を独立した結果にすると、
-    **その結果が出たこと自体が「相手は合っている」と教えてしまう**。
-    総当たりで名前を1人ずつ試せば犯人が割れる。
-
-    だから先に根拠だけを見る。
-    1人に絞れていなければ、誰を名指ししていても `THIN`。
-    プレイヤーが自分で数えられることしか言っていないので、何も漏れない。
-
-    ##### 誤認は思い違いを信じたときにだけ起きる
-
-    真の事実は犯人を消さない（事実は犯人についてのものなので当たり前）。
-    言い分も犯人のものだけ裏が取れない。
-    だから真の材料だけで絞ると、残るのは必ず犯人になる。
-
-    無実の者へ辿り着けるのは、**思い違いの証言を根拠に挙げたときだけ**。
-    `MISTAKEN` は当てずっぽうの結果ではなく、筋の通った誤りになる。
+    見るのは、名指しした相手の崩れた供述の本数だけ。
+    2本に届かなければ、相手が誰でも `THIN`。本数は手帳に出ているので、この結果は何も教えない。
+    2本崩れるのは犯人と濃い容疑者だけなので、2本での告発は外れうる。3本崩せば必ず犯人。
     """
-    left = remaining_with(case, picks)
-    if left != [str(accused)]:
+    if broken_count(case, accused) < ACCUSE_AT:
         return THIN
     return SOLVED if str(accused) == str(case.get("culprit")) else MISTAKEN
 
 
 def note_thin(case):
-    """根拠が通らなかった回数を数える。
-
-    `THIN` では事件が終わらないので、何度でも出し直せる。
-    そのままだと根拠の総当たりができてしまうので、回数だけは控えに残す。
-    """
     case["thin"] = int(case.get("thin", 0) or 0) + 1
     return case["thin"]
 
@@ -324,24 +279,38 @@ def thin_count(case):
     return int(case.get("thin", 0) or 0)
 
 
-def close(case, accused, picks=(), verdict=None):
-    """告発の決着。一度きり。外したらそこで終わり。
-
-    `verdict` を渡さなかったときは犯人の照合だけで決める（古い呼び方）。
-    `solved` は**残す**。
-    決着した事件を読む側（後始末・ログ）が見ているのはこの2値で、
-    3値が要るのは告発の場面だけ。
-    """
-    if verdict is None:
-        verdict = (SOLVED if str(accused) == str(case.get("culprit"))
-                   else MISTAKEN)
-    case["accused"] = str(accused)
-    case["evidence"] = sorted(str(pick) for pick in (picks or ()))
+def close(case, accused, verdict, ending=ACCUSED):
+    """決着。一度きり。戻り値は当てたかどうか。"""
+    case["accused"] = None if accused is None else str(accused)
     case["verdict"] = verdict
+    case["ending"] = ending
     case["stage"] = CLOSED
     case["solved"] = verdict == SOLVED
     return case["solved"]
 
 
-def is_active(case):
-    return case.get("stage") == INVESTIGATING
+def days_left(case, day):
+    """次の事件までの日数。期限が無い・日付が分からないときは None。"""
+    if case.get("deadline") is None or day is None:
+        return None
+    return case["deadline"] - day
+
+
+def strike_due(case, day):
+    return is_active(case) and case.get("deadline") is not None and day is not None \
+        and day >= case["deadline"]
+
+
+def strike(case, day, deadline_days):
+    """犯人がもう一度動いた。回数を数えて次の期限を置く。戻り値は通算の回数。"""
+    case["strikes"] = int(case.get("strikes", 0) or 0) + 1
+    case["deadline"] = day + int(deadline_days) if deadline_days else None
+    return case["strikes"]
+
+
+def progress(case):
+    """進み具合の数。`{"heard", "suspects", "held", "broken", "lies"}`。`lies` は画面に出さない。"""
+    statements = [entry for s in case.get("suspects", []) for entry in s.get("statements", [])]
+    return {"heard": len(heard(case)), "suspects": len(case.get("suspects", [])),
+            "held": len(held(case)), "broken": sum(1 for e in statements if e.get("broken")),
+            "lies": sum(1 for e in statements if e.get("lie"))}

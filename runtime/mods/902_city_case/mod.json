@@ -7,12 +7,14 @@
     "ja": "街の事件の捜査と告発"
   },
   "description": {
-    "en": "A case to investigate around town: gather clues at facilities, then name the culprit",
-    "ja": "街を回って調べる事件。施設で聞き込み、手がかりが揃ったら犯人を告発する"
+    "en": "A case to investigate around town: hear the suspects' statements, break the lies with what facility owners tell you, then get a confession or accuse at the guild",
+    "ja": "街を回って調べる事件。容疑者の供述の嘘を、施設の主から聞いた話で崩し、自白させるかギルドで告発する"
   },
   "version": "5",
   "author": "R01/Flossian",
-  "state": ["city_case"],
+  "state": [
+    "city_case"
+  ],
   "settings": {
     "START_FACILITY_TYPE": {
       "type": "str",
@@ -34,6 +36,10 @@
       "label": {
         "ja": "解決したときの報酬",
         "en": "Reward for solving the case"
+      },
+      "note": {
+        "ja": "ギルドの信用の段で増え、期限を過ぎるたびに減る",
+        "en": "Grows with the guild's trust and shrinks each time the deadline passes"
       }
     },
     "ARREST_CULPRIT": {
@@ -52,28 +58,28 @@
       "type": "int",
       "default": 4,
       "min": 3,
-      "max": 8,
+      "max": 6,
       "label": {
         "ja": "容疑者の人数",
         "en": "Number of suspects"
       },
       "note": {
-        "ja": "犯人を含む。多いほど手がかりが増え、聞き込みも長くなる",
-        "en": "Includes the culprit; more suspects means more clues to collect"
+        "ja": "犯人を含む。多いほど聞く供述と回る先が増える",
+        "en": "Includes the culprit; more suspects means more statements to hear"
       }
     },
-    "MISTAKE_PERCENT": {
+    "DEADLINE_DAYS": {
       "type": "int",
-      "default": 50,
+      "default": 10,
       "min": 0,
-      "max": 100,
+      "max": 60,
       "label": {
-        "ja": "思い違いの証言が混じる割合（％）",
-        "en": "Chance of a mistaken testimony (%)"
+        "ja": "犯人がもう一度動くまでの日数",
+        "en": "Days until the culprit strikes again"
       },
       "note": {
-        "ja": "混じると、聞いた話を全部信じたときに誰も当てはまらなくなる。0 なら手がかりは全部が真",
-        "en": "With one wrong clue, believing every clue leaves nobody; 0 keeps all clues true"
+        "ja": "過ぎるたびに報酬と信用の上がり幅が減る。0 なら期限を置かない",
+        "en": "Each time it passes, the reward and the trust gain shrink; 0 sets no deadline"
       }
     },
     "USE_LLM": {
@@ -84,8 +90,8 @@
         "en": "Let the LLM write the case"
       },
       "note": {
-        "ja": "切ると同梱の8人から選び、文章も定型になる。謎の作りは変わらない",
-        "en": "Off uses the built-in cast and fixed wording; the puzzle is the same"
+        "ja": "切ると同梱の8人から選び、文章も定型になる。事件の筋は変わらない",
+        "en": "Off uses the built-in cast and fixed wording; the plot is the same"
       }
     },
     "LLM_TIMEOUT": {
@@ -98,8 +104,8 @@
         "en": "Seconds to wait for the LLM"
       },
       "note": {
-        "ja": "超えたら定型で事件を始める",
-        "en": "Past this the case starts with the built-in wording"
+        "ja": "リクエスト1本ごと。超えたぶんは定型の文になる",
+        "en": "Per request; anything past this keeps the built-in wording"
       }
     },
     "WATCH_CONVERSATION": {

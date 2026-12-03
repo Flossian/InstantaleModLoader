@@ -15,13 +15,14 @@
 ファイルを足せば事件の幅が増える。
 コードは触らなくてよい。
 
-##### 3つの束
+##### 束
 
 | ファイル | 何の候補か |
 |---|---|
 | `incidents.json` | 何が起きたか（盗み・付け火・毒盛り…）。文言と、AI に渡す説明 |
 | `traits.json` | 目撃される特徴の軸（髪・体格・服の色…）。1件ごとに何本か引いて使う |
-| `whereabouts.json` | その晩どこに居たか（裏の取れる場所／取れない場所） |
+| `venues.json` | その晩の施設の様子と、容疑者の言う過ごし方。合うか食い違うかの表 |
+| `talk.json` | 供述・それを崩す話・言い直しの定型文 |
 | `cast.json` | 下地の人物（AI を切ったときに使う顔ぶれ） |
 
 ##### 壊れていても止まらない
@@ -31,7 +32,7 @@ JSON は人が書き換える前提なので、壊れている前提で読む。
 始まらないくらいなら、定型の事件でも始めたほうがよい（`writer` と同じ方針）。
 
 検算はここではなく組む側が持つ。
-この束が何を返しても、必要性・解けること・重複の無さは `build_cast` が確かめる。
+この束が何を返しても、筋が条件を満たすかは `plot.check` が確かめる。
 だから語彙を足しても謎は壊れない。
 """
 
@@ -127,6 +128,8 @@ def read_incidents(data, write=None):
             or "「この町で{}が続いている。誰がやっているのか、調べてほしい」".format(noun),
             "brief": _text(row.get("brief"), 200) or "町で続いている{}".format(noun),
             "targets": _texts(row.get("targets"), 40),
+            "victim": _text(row.get("victim"), 24) or "被害に遭った者",
+            "means": _texts(row.get("means"), 24) or ["その道具"],
         })
     if not out and write:
         write("patterns: no usable incident in incidents.json")
@@ -177,29 +180,6 @@ def read_axes(data, write=None):
     return out
 
 
-def read_whereabouts(data, write=None):
-    """その晩どこに居たか。裏の取れる場所と、取れない場所。
-
-    取れない場所は犯人だけが言う。
-    両方が要るので、片方でも空なら使わない。
-
-    ファイルの形（`{"public": ...}`）でも束の形（`{"whereabouts": {...}}`）でも読む。
-    既定値もこの関数を通すため（`normalise`）。
-    """
-    data = data or {}
-    if isinstance(data.get("whereabouts"), dict):
-        data = data["whereabouts"]
-    public = _texts(data.get("public"), 80)
-    alone = _texts(data.get("alone"), 80)
-    if not public or not alone:
-        if write and (public or alone):
-            write("patterns: whereabouts.json needs both 'public' and 'alone'")
-        return None
-    return {"public": public, "alone": alone,
-            "alibi_fact": _text(data.get("alibi_fact"), 120)
-            or "{names}は、あの晩ずっと人前に居たことが裏付けられた"}
-
-
 def read_cast(data, write=None):
     """下地の人物（AI を切ったときの顔ぶれ）。
 
@@ -227,13 +207,88 @@ def read_cast(data, write=None):
     return out
 
 
+def _rows(data, key):
+    rows = (data or {}).get(key)
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+def read_nights(data, write=None):
+    """その晩の施設の様子。施設の主が語る。"""
+    out = []
+    for row in _rows(data, "nights"):
+        night, fact = _text(row.get("id"), 40), _text(row.get("fact"), 120)
+        if not night or not fact or "{place}" not in fact:
+            continue
+        out.append({"id": night, "word": _text(row.get("word"), 12) or night, "fact": fact,
+                    "hints": _texts(row.get("hints"), 24)})
+    if not out and write and _rows(data, "nights"):
+        write("patterns: no usable night in venues.json")
+    return out
+
+
+def read_stays(data, write=None):
+    """容疑者の言う過ごし方。`fits` に在る様子とは話が合い、無い様子とは食い違う。"""
+    out = []
+    for row in _rows(data, "stays"):
+        stay, claim = _text(row.get("id"), 40), _text(row.get("claim"), 120)
+        if not stay or not claim or "{place}" not in claim:
+            continue
+        out.append({"id": stay, "claim": claim, "fits": _texts(row.get("fits"), 40),
+                    "hints": _texts(row.get("hints"), 24)})
+    if not out and write and _rows(data, "stays"):
+        write("patterns: no usable stay in venues.json")
+    return out
+
+
+#: `talk.json` の文の並び。`(束の名前, 文に要る差し込み)`。差し込みの欠けた文は使わない。
+TALK_LINES = (("deny_tie", ("{victim}",)), ("deny_means", ("{item}",)), ("seen", ("{name}", "{item}")),
+              ("sale", ("{item}", "{trait}")), ("lead", ("{fact}",)), ("confess", ()), ("miss", ()),
+              ("silent", ()))
+#: 供述の種類ごとに持つ束。
+TALK_BY_SLOT = ("place", "tie", "means")
+
+
+def read_talk(data, write=None):
+    """供述・それを崩す話・言い直しの定型文。束が1つでも空なら使わない（同梱の既定値に戻る）。"""
+    data = data or {}
+    if isinstance(data.get("talk"), dict):
+        data = data["talk"]
+    out = {}
+    for key, wanted in TALK_LINES:
+        out[key] = [line for line in _texts(data.get(key), 120) if all(w in line for w in wanted)]
+    out["ties"] = []
+    for row in _rows(data, "ties"):
+        tie, fact = _text(row.get("id"), 40), _text(row.get("fact"), 120)
+        if tie and fact and "{name}" in fact and "{victim}" in fact:
+            out["ties"].append({"id": tie, "fact": fact, "hints": _texts(row.get("hints"), 24)})
+    secrets = data.get("secrets") if isinstance(data.get("secrets"), dict) else {}
+    evasions = data.get("evasions") if isinstance(data.get("evasions"), dict) else {}
+    out["secrets"], out["evasions"] = {}, {}
+    for slot in TALK_BY_SLOT:
+        out["secrets"][slot] = [
+            {"id": _text(row.get("id"), 40), "retort": _text(row.get("retort"), 120)}
+            for row in (secrets.get(slot) or []) if isinstance(row, dict)
+            and _text(row.get("id"), 40) and _text(row.get("retort"), 120)]
+        out["evasions"][slot] = _texts(evasions.get(slot), 120)
+    empty = [key for key, value in out.items() if not value] + [
+        "{}.{}".format(key, slot) for key in ("secrets", "evasions") for slot in TALK_BY_SLOT
+        if not out[key].get(slot)]
+    if empty:
+        if write and any(data.get(key) for key in out):
+            write("patterns: talk.json is missing {}".format(empty))
+        return None
+    return out
+
+
 #: 読み方の一覧。
 #: `(ファイル名, 読む関数, 束の名前)`。
 SHEETS = (
     ("incidents.json", read_incidents, "incidents"),
     ("traits.json", read_axes, "axes"),
-    ("whereabouts.json", read_whereabouts, "whereabouts"),
     ("cast.json", read_cast, "cast"),
+    ("venues.json", read_nights, "nights"),
+    ("venues.json", read_stays, "stays"),
+    ("talk.json", read_talk, "talk"),
 )
 
 

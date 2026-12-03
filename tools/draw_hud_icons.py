@@ -220,6 +220,37 @@ def augment():
     return g
 
 
+def notebook():
+    """`902_city_case` の行の絵（書き付けの紙と虫眼鏡）。"""
+    g = Grid()
+    paper = (214, 200, 164)
+    ink = (128, 108, 92)
+    for y in range(4, 27):                        # 紙（左上から光）
+        for x in range(5, 21):
+            g.put(x, y, paper, 1.12 - 0.012 * (x - 5) - 0.008 * (y - 4))
+    g.drop(20, 4)                                 # 右上の折れ
+    g.drop(19, 4)
+    g.drop(20, 5)
+    for y in (8, 12, 16):                         # 書き付けの行
+        for x in range(8, 18 if y != 16 else 13):
+            g.put(x, y, ink, 0.9)
+    glass = (120, 168, 198)
+    wood = (150, 112, 74)
+    cx, cy = 19.5, 19.5
+    for y in range(11, 28):                       # 虫眼鏡の枠とレンズ
+        for x in range(11, 28):
+            d = math.hypot(x + 0.5 - cx - 0.5, y + 0.5 - cy - 0.5)
+            if d <= 4.6:
+                g.put(x, y, glass, 1.2 if (x - cx) + (y - cy) < -2 else 0.98)
+            elif d <= 6.6:
+                g.put(x, y, GOLD, 1.15 if (x - cx) + (y - cy) < 0 else 0.82)
+    for i in range(5):                            # 柄（右下へ）
+        g.put(24 + i, 24 + i, wood, 1.1)
+        g.put(25 + i, 24 + i, wood, 0.9)
+        g.put(24 + i, 25 + i, wood, 0.8)
+    return g
+
+
 def badge_gear(g, cx, cy, outer, inner, hole):
     """右下に添える小さな銀の歯車（歯は8枚）。重なる所は周りを1ドット空ける（MOD のボタンのプラスと同じ）。"""
     teeth = {}
@@ -244,6 +275,7 @@ ICONS = (
     (os.path.join(ROOT, "runtime", "instantale_modloader", "assets", "holdings"), house, 13),
     (os.path.join(ROOT, "runtime", "mods", "317_reputation", "icon_laurel"), laurel, 17),
     (os.path.join(ROOT, "runtime", "mods", "350_body_augmentation", "icon_augment"), augment, 19),
+    (os.path.join(ROOT, "runtime", "mods", "902_city_case", "icon_notebook"), notebook, 23),
 )
 
 

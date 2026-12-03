@@ -1,308 +1,179 @@
 # -*- coding: utf-8 -*-
-"""事件の描写を LLM に書かせる。ゲームのことも事件の論理も知らない。
+"""事件の文を LLM に書かせる。ゲームのことも事件の論理も知らない。
 
-ここが持つのは「どう頼んで、返ってきたものをどう検算するか」だけ。
-誰が犯人か・どの手がかりが誰を消すかは一切知らないし、知る必要もない。
+ここが持つのは「どう頼んで、返ってきたものをどう検査するか」だけ。
+誰が犯人か・どの供述が嘘か・どの話がどの供述を崩すかは一切知らないし、知る必要もない。
 
 ##### 何を任せて、何を任せないか
 
-この MOD は「AI は描写しかしない」で成立してきた（VERIFICATION_LOG.md §2.31)。
-`903_`（旧 `305_`）が AI に判定させて4周外した記録もある。
-だから境界をここに引く:
-
 | | |
 |---|---|
-| コードが決める | 犯人・容疑者の特徴（性別/髪/体格）・どの事実が誰を消すか・手がかりの必要性と解けること・言い分の裏が取れるかどうか |
-| LLM が書く | 事件のあらまし、容疑者4人の人となり（名前・職・来歴・人柄・立ち絵の語）、手がかりの言い回し |
+| コードが決める | 犯人・嘘をつく供述・施設の様子と過ごし方の組・どの話がどの供述を崩すか・容疑者の特徴 |
+| LLM が書く | 事件のあらまし、容疑者の人となり（名前・職・来歴・人柄・立ち絵の語）、供述と言い直しの言い回し、施設の主の話の言い回し |
 
 論理を1つも渡していないので、LLM が何を返しても事件は壊れない。
 最悪でも「文章が下手な事件」になるだけで、解けない事件や矛盾した事件にはならない。
 
-##### 言い分（アリバイ）を書かせない理由
+##### リクエストは分ける
 
-「その晩どこに居たか」は論理の一部（犯人だけ裏が取れない）。
-文章として書かせると、
-AI が犯人の人となりを無意識に怪しく書いてタダで割れる恐れがある。
-人となりと言い分を同じ応答で書かせる限りこの危険は消えないので、
-言い分は入口の表（`WHEREABOUTS` / `LONE_WHEREABOUTS`）から配る。
+1回に書かせる項目が多いと、小さいモデルやローカルの LLM では後ろの項目ほど雑になり、
+人数が欠け、別の人物の内容が混ざる。そこで次の単位に分ける。
 
-##### 手がかりの言い回しは検算してから使う
+| 回 | 書かせるもの | 関数 |
+|---|---|---|
+| 1 | あらましと容疑者の人となり | `build_people_prompt` / `read_people` |
+| 人数ぶん | 容疑者1人の供述3本・言い直し3本・一言2つ | `build_voice_prompt` / `read_voice` |
+| 1 | 施設の主と店の主の話 | `build_facts_prompt` / `read_facts` |
 
-「髪が黒い」を書かせたのに「黒髪の大柄な男を見た」と返ってくると、**渡していない特徴まで漏れて**推理が壊れる。
-だから2つとも確かめる:
+1人ぶんのリクエストにはその人物の指定しか載らないので、別の人物の内容が混ざらない。
+指定は嘘をつく者も正直な者も同じ形にしてある（`lines.orders_for`）。
 
-  1. 頼んだ特徴の語が入っている
-  2. 他の軸の語が入っていない
-
-どちらか外れたら、その1本だけ定型文に戻す（`fallbacks`）。
-全部捨てないのは、1本の失敗で他の出来まで巻き添えにしないため。
-
-##### 届かなかったときは黙って元に戻る
+##### 届かなかったときは定型文のまま
 
 LLM は遅いし、落ちるし、変なものを返す。
-呼べなければ、返事が壊れていれば、検算に落ちれば、
-いつでも下地（`CAST_POOL`）に戻る。
-始まらないくらいなら、定型の事件でも始めたほうがよい。
+呼べなければ、返事が壊れていれば、検査に落ちれば、その1本は定型文（`patterns/talk.json` ほか）のまま残る。
 """
 
 from instantale_modloader import llm
 
-#: `send_request` に渡す名前。
-#: ゲームのマネージャ名と被らせない。
-#: この名前で `output_data/<世界>/<主人公>/<名前>/` にログが残るので、
-#: 何を頼んで何が返ったかは後から確認できる。
+from . import lines
+
+#: `send_request` に渡す名前。ゲームのマネージャ名と被らせない。
+#: この名前で `output_data/<世界>/<主人公>/<名前>/` にログが残るので、何を頼んで何が返ったかは後から確認できる。
 MANAGER_NAME = "mod_city_case_writer"
 
-#: LLM が返す文字列の上限。
-#: 必ず切る。
-#: 長文を返されると選択肢や一覧の表示が崩れる。
+#: LLM が返す文字列の上限。必ず切る。
 LIMITS = {"premise": 120, "name": 24, "job": 24, "profile": 120,
-          "personality": 120, "look": 200, "fact": 60}
+          "personality": 120, "look": 200, "say": 80, "back": 110, "line": 50, "fact": 80}
 
 #: 名前に使えない文字（`110_fix_character_name_path` の対象）。
-#: これが入ると**立ち絵だけが無言で作られなくなる**ので、入口で弾く。
+#: これが入ると立ち絵だけが無言で作られなくなるので、入口で弾く。
 BAD_NAME_CHARS = set('"<>:|?*/\\')
+
+SLOT_LABELS = {"place": "その晩どこに居たか", "tie": "被害に遭った者との関わり", "means": "手口に使われた品"}
 
 
 def available():
     """この版で構造化の依頼を出せるか。出せないなら黙って使わない。
 
-    **送信モジュールを名指ししない**（`llm.resolve_send`）。
-    `llm_manager` の別名を先に見て、まだ生えていなければ
-    読み込まれている送信モジュール側を走査する（GAME.md §2.12）。
-    以前はここが `scripts.llm.llm_manager` 1本を `sys.modules` から引くだけで、
-    別名が後から生えるクラウドのプロバイダでは
-    実際には呼べるのに定型の事件へ降りていた
-    （`119_` が同じ形の穴を持っていて、v2 で塞いでいる）。
+    送信モジュールを名指ししない（`llm.resolve_send`）。
+    `llm_manager` の別名を先に見て、まだ生えていなければ読み込まれている送信モジュール側を走査する（GAME.md §2.12）。
     """
     send, _where = llm.resolve_send("send_request")
     return send is not None and llm.manager() is not None
 
 
-def build_structure(ctx, count):
-    """構造化出力の型を組む。組めなければ None。`Literal` は使わない。
-
-    空の `Literal[]` は
-    pydantic が拒否してゲームごと落ちる（`203_probe_create_model` が押さえた実際の落ち方）。
-    選択肢を型で縛りたくなる場面だが、ここは全部ただの `str` にして、
-    縛りは検算側で持つ。
-
-    組み立て自体はローダ（`llm.create_structure`）。
-    `create_model` を直に呼ぶと、失敗したときにどの MOD が何を組もうとしたのかが
-    ログに残らない。
-    """
+# ---------------------------------------------------------------- 型
+def people_structure(ctx):
+    """回1の型。`Literal` は使わない（空の `Literal[]` は pydantic が拒否してゲームごと落ちる）。"""
     import typing
 
     person = llm.create_structure(ctx, "CityCasePerson", {
         "name": (str, ...), "job": (str, ...), "profile": (str, ...),
-        "personality": (str, ...), "look": (str, ...)},
-        label="city case")
+        "personality": (str, ...), "look": (str, ...)}, label="city case")
     if person is None:
         return None
-    return llm.create_structure(ctx, "CityCaseMaterial", {
-        "premise": (str, ...),
-        "people": (typing.List[person], ...),
-        "facts": (typing.List[str], ...)},
-        label="city case")
+    return llm.create_structure(ctx, "CityCasePeople", {
+        "premise": (str, ...), "people": (typing.List[person], ...)}, label="city case")
 
 
-def wanted_facts(facts):
-    """書かせてよい目撃情報だけ。`skip` が立っているものは外す。
-
-    ##### 裏取り（アリバイ）は書かせない
-
-    裏取りの文は特定の容疑者の名を挙げてその人物を除外する。
-    ところが名前はこの同じ応答で作らせているので、頼む時点ではまだ無い。
-    「誰の裏が取れたのか」を書きようがなく、
-    返ってくるのは「あの晩は人前に居たのを覚えている」のような誰も指していない文になる。
-    それを手がかりとして出すと、拾っても誰も消せない。
-
-    名前が出来てから入口の側で組む（`ALIBI_FACT`）ほうが確実なので、
-    ここでは頼まない。
-    検算で弾くのではなく最初から頼まないのが要点で、
-    頼んでから捨てると LLM の手間と待ち時間が丸ごと無駄になる。
-    """
-    return [fact for fact in facts if not fact.get("skip")]
+def voice_structure(ctx):
+    """容疑者1人ぶんの型。項目は全員同じ。"""
+    fields = {}
+    for slot in lines.SLOTS:
+        fields[slot] = (str, ...)
+        fields[slot + "_back"] = (str, ...)
+    fields["miss"] = (str, ...)
+    fields["confession"] = (str, ...)
+    return llm.create_structure(ctx, "CityCaseVoice", fields, label="city case")
 
 
-def build_prompt(world, area, people, facts, count, incident=None,
-                 place=None):
-    """頼み文を組む。特徴は指定して渡す（人物像に合わせさせるため）。
+def facts_structure(ctx):
+    import typing
 
-    `people` は `[{"words": "黒髪の大柄な女",
-                   "detail": [("髪", "黒髪の"), ("体格", "大柄な")]}]`。
-    `facts` は `[{"word": "黒髪", "accept": [...], "avoid": [...]}]`。
+    return llm.create_structure(ctx, "CityCaseFacts", {"facts": (typing.List[str], ...)},
+                                label="city case")
 
-    **どの特徴を指定するかは事件ごとに変わる**ので、軸の名前を決め打たない。
 
-    `place` はその町の実データ（`world_notes` / `area_notes` / `facilities` /
-    `residents`）。
-    渡せるものだけ渡す。
-    世界によっては説明が空のこともあるので、無い項目はその行ごと出さない。
-
-    犯人が誰か・どの事実が誰を消すかは1文字も渡していない。
-    """
+# ---------------------------------------------------------------- 回1: 人となり
+def _place_lines(world, area, place):
     place = place or {}
-    lines = [
-        "あなたはテーブルトークRPGの進行役です。",
-        "ある町で起きた事件について、登場人物と目撃情報の文章だけを作ってください。",
-        "",
-        "【世界】{}".format(world or "名も無き世界"),
-    ]
-    # 実在の町を渡す。
-    # 架空の宿屋を書かれるより、
-    # いま歩いている町の宿屋の名前が出るほうが「その町の事件」になる。
-    # 渡せるものだけ渡す。
+    out = ["【世界】{}".format(world or "名も無き世界")]
     if place.get("world_notes"):
-        lines.append("　{}".format(place["world_notes"]))
-    lines.append("【町】{}".format(area or "名も無き町"))
+        out.append("　{}".format(place["world_notes"]))
+    out.append("【町】{}".format(area or "名も無き町"))
     if place.get("area_notes"):
-        lines.append("　{}".format(place["area_notes"]))
+        out.append("　{}".format(place["area_notes"]))
     if place.get("facilities"):
-        lines.append("【この町に実在する場所】")
+        out.append("【この町に実在する場所】")
         for name, kind, owner in place["facilities"]:
-            lines.append("　・{}{}{}".format(
-                name,
-                "（{}）".format(kind) if kind else "",
-                "　主: {}".format(owner) if owner else ""))
-        lines.append("　**話に出す場所は、この中から選ぶこと。**新しい場所を"
-                     "作らないでください。")
+            out.append("　・{}{}{}".format(name, "（{}）".format(kind) if kind else "",
+                                           "　主: {}".format(owner) if owner else ""))
+        out.append("　**話に出す場所は、この中から選ぶこと。**新しい場所を作らないでください。")
     if place.get("residents"):
-        lines.append("【この町に既に居る人物】{}".format(
-            "、".join(place["residents"])))
-        lines.append("　**この人たちと同じ名前を付けないでください。**")
-    lines += [
-        "",
-        "■ 事件のあらまし（premise）",
-        "【何が起きているか】{}".format(
-            (incident or {}).get("brief") or "町で盗みが続いている"),
-        "これを1文（{}文字以内）で書いてください。".format(LIMITS["premise"]),
-        "何が狙われたかを具体的に。**犯人が誰かは書かないこと。**",
-        "",
-        "■ 容疑者 {}人（people）".format(count),
-        "この町に居そうな人物を{}人。**指定した見た目に必ず合わせること。**".format(count),
-        "全員が「怪しい」わけではなく、ただその晩その辺りに居ただけの町の人です。",
-        "**誰が犯人かは決めないでください。**特定の1人を怪しく書かないこと。",
-    ]
+        out.append("【この町に既に居る人物】{}".format("、".join(place["residents"])))
+        out.append("　**この人たちと同じ名前を付けないでください。**")
+    return out
+
+
+def build_people_prompt(world, area, people, incident=None, place=None):
+    """回1のプロンプト。見た目の指定だけを渡す。
+
+    `people` は `[{"words": "黒髪・大柄・女", "detail": [("髪", "黒髪の"), ("体格", "大柄な")]}]`。
+    誰が犯人かも、供述の中身も渡さない。
+    """
+    count = len(people)
+    out = ["あなたはテーブルトークRPGの進行役です。",
+           "ある町で起きた事件について、あらましと登場人物だけを作ってください。", ""]
+    out += _place_lines(world, area, place)
+    out += ["",
+            "■ 事件のあらまし（premise）",
+            "【何が起きているか】{}".format((incident or {}).get("brief") or "町で盗みが続いている"),
+            "これを1文（{}文字以内）で書いてください。".format(LIMITS["premise"]),
+            "何が狙われたかを具体的に。**犯人が誰かは書かないこと。**"]
     targets = [t for t in ((incident or {}).get("targets") or []) if t]
     if targets:
-        lines.append("狙われたものの例（そのまま使わなくてよい）: {}".format(
-            "、".join(targets)))
-    lines.append("")
-    # **どの特徴を指定するかは事件ごとに変わる**（`patterns/traits.json` から引いた軸）。
-    # ここで軸の名前を決め打たない。
+        out.append("狙われたものの例（そのまま使わなくてよい）: {}".format("、".join(targets)))
+    out += ["",
+            "■ 容疑者 {}人（people）".format(count),
+            "この町に居そうな人物を{}人。**指定した見た目に必ず合わせること。**".format(count),
+            "全員が「怪しい」わけではなく、その晩その辺りに居ただけの町の人です。",
+            "**誰が犯人かは決めないでください。**特定の1人を怪しく書かないこと。",
+            "**事件のあった晩にどこに居たか・何をしていたかは書かないこと**（別に決めてあります）。ふだんの暮らしぶりだけを書く。", ""]
     for index, person in enumerate(people, 1):
-        detail = "／".join("{}は{}".format(label, word)
-                          for label, word in person.get("detail") or [])
-        lines.append("  {}人目: {}{}".format(
-            index, person.get("words", ""),
-            "（{}）".format(detail) if detail else ""))
-    lines += [
-        "",
-        "各人について次を書いてください:",
-        "  name … 日本語の名前。{}文字以内。**記号を入れない**"
-        "（\" < > : | ? * / \\ は使用禁止）".format(LIMITS["name"]),
-        "  job … 生業を短く（{}文字以内）".format(LIMITS["job"]),
-        "  profile … どういう人物か（{}文字以内）".format(LIMITS["profile"]),
-        "  personality … 人柄と喋り方（{}文字以内）".format(LIMITS["personality"]),
-        "  look … 立ち絵生成用の英語のタグ列（{}文字以内）。"
-        "上で指定した見た目を必ず含めること".format(LIMITS["look"]),
-        "",
-        # 件数は並べる分だけ。
-        # 裏取り（skip）まで数えると件数と並びが食い違い、
-        # 件数に合わせて作られた返事で `read_facts` の位置合わせがずれる。
-        "■ 目撃情報 {}件（facts）".format(len(wanted_facts(facts))),
-        "町の人が語った目撃情報として、次の内容を1文ずつ（各{}文字以内）"
-        "書いてください。".format(LIMITS["fact"]),
-    ]
-    for index, fact in enumerate(wanted_facts(facts), 1):
-        lines.append("  {}件目: 「{}」ということだけを伝える文。".format(
-            index, fact.get("word", "")))
-        # 語をそのまま渡す。
-        # 言い換えは認めるが、
-        # 認める語を先に見せておくほうが通りやすい（検算と同じ表を見せている）。
-        accept = [w for w in (fact.get("accept") or ()) if w]
-        if accept:
-            lines.append("        次のどれかの語を必ず入れること: {}".format(
-                "／".join(accept)))
-        avoid = fact.get("avoid", [])
-        if avoid:
-            lines.append("        **次の語には触れないこと: {}**".format(
-                "／".join(avoid)))
-    lines += [
-        "",
-        "指定した以外の特徴を足さないでください。"
-        "目撃情報に犯人の名前や職業を書かないでください。",
-    ]
-    return "\n".join(lines)
+        detail = "／".join("{}は{}".format(label, word) for label, word in person.get("detail") or [])
+        out.append("  {}人目: {}{}".format(index, person.get("words", ""),
+                                           "（{}）".format(detail) if detail else ""))
+    out += ["",
+            "各人について次を書いてください:",
+            "  name … 日本語の名前。{}文字以内。**記号を入れない**（\" < > : | ? * / \\ は使用禁止）".format(
+                LIMITS["name"]),
+            "  job … 生業を短く（{}文字以内）".format(LIMITS["job"]),
+            "  profile … どういう人物か（{}文字以内）".format(LIMITS["profile"]),
+            "  personality … 人柄と喋り方（{}文字以内）".format(LIMITS["personality"]),
+            "  look … 立ち絵生成用の英語のタグ列（{}文字以内）。上で指定した見た目を必ず含めること".format(
+                LIMITS["look"])]
+    return "\n".join(out)
 
 
-def as_messages(message):
-    """頼み文を `send_request` が受け取れる形にする。リストで渡す。
-
-    実機で踏んだ。
-    素の文字列を渡すとゲームの中でこうなる:
-
-        TypeError: can only concatenate list (not "str") to list
-          request_llm_inference_llama_cpp_completion.py:187
-            in send_request_on_id
-
-    ゲーム側は `自前のリスト + messages` をしているので、**リストでなければならない**（引数名も `messages` で、
-    そもそも複数形だった）。
-
-    タチが悪いのは死に方のほうで、
-    この例外は**ゲームが内部で立てた別スレッド**（`Thread-86 (send_request_on_id)`）で起きる。
-    呼んだ側には戻らず、例外も飛んでこない。
-    `send_request` が永久に返らないという形で現れる。
-    見つけられたのは `001_crash_recorder` がスレッドの例外を拾っていたから。
-    """
-    if isinstance(message, (list, tuple)):
-        return list(message)
-    return [{"role": "user", "content": message}]
-
-
-def ask(ctx, message, structure, timeout=None, write=None):
-    """LLM を呼ぶ。落ちても呼び出し側には None しか返さない。
-
-    呼び方（プロバイダを名指ししない・`timeout` を必ず渡す・返却を辞書に均す）はローダに集約してある（`llm.ask`。
-    `311_` / `313_` と共有。TECH.md §5.3）。
-    ここが持つのは何を聞くか（`build_prompt`）と、
-    返事をどう検算するか（`read_people` / `read_facts`）だけ。
-
-    `timeout` を渡しても返ってこない場合は面倒を見ない。
-    呼び出し側はその備え（`city_case.py` の `BUSY_GRACE`）を別に持つこと。
-    """
-    payload = llm.ask(ctx, MANAGER_NAME, as_messages(message),
-                      timeout=timeout, structure=structure,
-                      label="city case", write=write)
-    if payload is None and write:
-        write("    writer: no readable payload came back")
-    return payload
+def _text(value, limit):
+    if not isinstance(value, str):
+        return None
+    got = " ".join(value.split())
+    return got[:limit] if got else None
 
 
 def as_dict(raw, write=None):
-    """返ってきたものを辞書にする。形を決めつけない（`llm.as_dict`）。"""
     got = llm.as_dict(raw)
     if got is None and write:
         write("    writer: cannot read a {}".format(type(raw).__name__))
     return got
 
 
-def _text(value, limit):
-    """文字列として受け取れる形に整える。受け取れなければ None。"""
-    if not isinstance(value, str):
-        return None
-    got = " ".join(value.split())
-    if not got:
-        return None
-    return got[:limit]
-
-
 def read_people(payload, count, write=None):
-    """人物の並びを取り出して検算する。1人でも欠けたら全部捨てる。
+    """人物の並びを取り出して検査する。1人でも欠けたら全部捨てる。
 
-    人数が足りない事件は組めないし、
-    一部だけ下地で埋めると「この人だけ文体が違う」という分かりやすい綻びになる。
+    人数が足りない事件は組めないし、一部だけ下地で埋めると「この人だけ文体が違う」という綻びになる。
     """
     if not isinstance(payload, dict):
         return None
@@ -324,11 +195,9 @@ def read_people(payload, count, write=None):
                 return None
             person[key] = got
         if set(person["name"]) & BAD_NAME_CHARS:
-            # `110_` の対象。
-            # 立ち絵だけが無言で作られなくなるので通さない。
             if write:
-                write("    writer: name {!r} has characters that break the "
-                      "portrait path".format(person["name"]))
+                write("    writer: name {!r} has characters that break the portrait path".format(
+                    person["name"]))
             return None
         if person["name"] in seen:
             if write:
@@ -345,53 +214,127 @@ def read_premise(payload):
     return _text(payload.get("premise"), LIMITS["premise"])
 
 
-def read_facts(payload, facts, write=None):
-    """目撃情報の言い回しを取り出す。1本ずつ検算する。
+# ---------------------------------------------------------------- 人数ぶん: 供述と言い直し
+def _rule_lines(order, indent="      "):
+    out = []
+    if order.get("must"):
+        out.append("{}次の語を必ずそのまま入れること: {}".format(indent, "／".join(order["must"])))
+    if order.get("any"):
+        out.append("{}次のどれかの語を必ず入れること: {}".format(indent, "／".join(order["any"])))
+    if order.get("avoid"):
+        out.append("{}**次の語には触れないこと: {}**".format(indent, "／".join(order["avoid"])))
+    return out
 
-    戻り値は `facts` と同じ長さの並びで、**検算に落ちた要素は None**。
-    呼び出し側はそこだけ定型文に戻せばよい。
-    1本の失敗で他まで捨てない。
 
-    確かめるのは2つ:
+def build_voice_prompt(person, orders, crime="", victim="", item=""):
+    """容疑者1人ぶんのプロンプト。その人物の指定だけを載せる。
 
-      1. 頼んだ特徴の語が入っている（入っていなければ別のことを言っている）
-      2. 他の軸の語が入っていない（渡していない特徴まで漏らすと、
-         その1文で犯人が決まってしまい推理が消える）
+    `person` は `{"name", "job", "profile", "personality"}`、`orders` は `lines.orders_for` の戻り値。
     """
+    out = ["あなたはテーブルトークRPGの進行役です。",
+           "町で起きた{}について、ある人物が問われて答える台詞を書いてください。".format(crime or "事件"),
+           "",
+           "【人物】{}（{}）".format(person.get("name", ""), person.get("job", "")),
+           "　{}".format(person.get("profile", "")),
+           "　人柄と喋り方: {}".format(person.get("personality", "")),
+           "【被害に遭った者】{}".format(victim),
+           "【手口に使われた品】{}".format(item),
+           "",
+           "この人物の口調で、次の8つを1つずつ書いてください。",
+           "**中身は指定のとおりにし、事実を足したり変えたりしないこと。**言い回しだけをこの人物らしくする。",
+           "8つとも同じ人物が喋る。言い直しと一言も、答える台詞と同じ一人称・同じ語尾にそろえる（中身の文の語尾をそのまま写さない）。",
+           "台詞だけを書き、かぎ括弧や名前は付けない。", ""]
+    for slot in lines.SLOTS:
+        order = orders[slot]
+        out.append("■ {} … 「{}」について答える台詞（{}文字以内）".format(
+            slot, SLOT_LABELS[slot], LIMITS["say"]))
+        out.append("      中身: {}".format(order["say"]["mean"]))
+        out += _rule_lines(order["say"])
+        out.append("■ {}_back … 上の答えが食い違っていると突きつけられたときの言い直し（{}文字以内）".format(
+            slot, LIMITS["back"]))
+        out.append("      中身: {}".format(order["back"]["mean"]))
+        out += _rule_lines(order["back"])
+    out += ["■ miss … 的外れなことを突きつけられたときの一言（{}文字以内）".format(LIMITS["line"]),
+            "■ confession … もし自分の仕業だと認めるとしたら言う一言（{}文字以内）".format(LIMITS["line"]),
+            "", "ここに無い人物の名前は出さないでください。"]
+    return "\n".join(out)
+
+
+def read_voice(payload, orders, write=None, who=""):
+    """容疑者1人ぶんの返事を検査する。戻り値は `{項目: 文}` で、落ちた項目は入らない。"""
+    if not isinstance(payload, dict):
+        return {}
+    out = {}
+    for slot in lines.SLOTS:
+        for key, part, limit in ((slot, "say", LIMITS["say"]), (slot + "_back", "back", LIMITS["back"])):
+            got = _text(payload.get(key), limit)
+            why = lines.accept(got, orders[slot][part])
+            if why is None:
+                out[key] = got
+            elif write:
+                write("    writer: {} {} dropped ({}): {!r}".format(who, key, why, got))
+    for key in ("miss", "confession"):
+        got = _text(payload.get(key), LIMITS["line"])
+        why = lines.accept(got, {"avoid": orders[lines.SLOTS[0]]["say"].get("avoid")})
+        if why is None:
+            out[key] = got
+        elif write:
+            write("    writer: {} {} dropped ({}): {!r}".format(who, key, why, got))
+    return out
+
+
+# ---------------------------------------------------------------- 施設の主と店の主の話
+def build_facts_prompt(orders, crime=""):
+    """施設の主と店の主の話のプロンプト。`orders` は `lines.fact_orders` の戻り値。"""
+    out = ["あなたはテーブルトークRPGの進行役です。",
+           "町で起きた{}のあった頃について、町の人が問われて答える台詞を書いてください。".format(crime or "事件"),
+           "",
+           "次の{}件を、並びの順に1つずつ（各{}文字以内）書いてください（facts）。".format(
+               len(orders), LIMITS["fact"]),
+           "**中身は指定のとおりにし、事実を足したり変えたりしないこと。**",
+           "誰が怪しいかは言わせない。人の名前は出さない。台詞だけを書き、かぎ括弧は付けない。", ""]
+    for index, order in enumerate(orders, 1):
+        out.append("  {}件目: {}が語る。中身: {}".format(index, order.get("speaker") or "町の人", order["mean"]))
+        out += _rule_lines(order, indent="        ")
+    return "\n".join(out)
+
+
+def read_facts(payload, orders, write=None):
+    """話の言い回しを取り出す。戻り値は `{話の id: 文}` で、落ちたものは入らない。"""
     rows = payload.get("facts") if isinstance(payload, dict) else None
     if not isinstance(rows, list):
-        return [None] * len(facts)
-    out, asked = [], -1
-    for fact in facts:
-        if fact.get("skip"):
-            # 頼んでいないので、返事の並びも1つ進めない。
-            # 定型のまま。
-            out.append(None)
-            continue
-        asked += 1
-        got = _text(rows[asked], LIMITS["fact"]) if asked < len(rows) else None
-        if got is None:
-            out.append(None)
-            continue
-        # 言い換えを認める。
-        # 「大柄な」を頼んで『大きな影』と返るのは正しい仕事なので、
-        # 語の完全一致で捨てない（実機で3本とも落ちた）。
-        # 認める語は入口が `accept` で渡す。
-        accept = [w for w in (fact.get("accept") or ()) if w]
-        if not accept and fact.get("word"):
-            accept = [fact["word"]]
-        if accept and not any(word in got for word in accept):
-            if write:
-                write("    writer: fact {} says none of {}: {!r}"
-                      .format(asked + 1, accept, got))
-            out.append(None)
-            continue
-        leaked = [other for other in fact.get("avoid", []) if other in got]
-        if leaked:
-            if write:
-                write("    writer: fact {} leaks {}: {!r}".format(
-                    asked + 1, leaked, got))
-            out.append(None)
-            continue
-        out.append(got)
+        return {}
+    out = {}
+    for index, order in enumerate(orders):
+        got = _text(rows[index], LIMITS["fact"]) if index < len(rows) else None
+        why = lines.accept(got, order)
+        if why is None:
+            out[order["id"]] = got
+        elif write:
+            write("    writer: fact {} dropped ({}): {!r}".format(order["id"], why, got))
     return out
+
+
+# ---------------------------------------------------------------- 送る
+def as_messages(message):
+    """プロンプトを `send_request` が受け取れる形にする。リストで渡す。
+
+    ゲーム側は `自前のリスト + messages` をしているので、文字列を渡すとゲームが内部で立てた別スレッドで
+    `TypeError` になり、呼んだ側には戻らない（`send_request` が永久に返らない形で現れる）。
+    """
+    if isinstance(message, (list, tuple)):
+        return list(message)
+    return [{"role": "user", "content": message}]
+
+
+def ask(ctx, message, structure, timeout=None, write=None):
+    """LLM を呼ぶ。落ちても呼び出し側には None しか返さない。
+
+    呼び方（プロバイダを名指ししない・`timeout` を必ず渡す・返却を辞書に均す）はローダ（`llm.ask`）。
+    `timeout` を渡しても返ってこない場合は面倒を見ない。呼び出し側がその備えを別に持つこと。
+    """
+    payload = llm.ask(ctx, MANAGER_NAME, as_messages(message), timeout=timeout,
+                      structure=structure, label="city case", write=write)
+    if payload is None and write:
+        write("    writer: no readable payload came back")
+    return payload
