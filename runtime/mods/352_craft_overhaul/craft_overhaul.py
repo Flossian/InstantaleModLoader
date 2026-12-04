@@ -172,7 +172,7 @@ def apply(ctx):
     #: 画面を開いている間の状態。
     view = {"base": None, "materials": [], "tool": None, "text": "", "cards": None, "asking": False,
             "making": False, "failed": False, "result": None, "spec": {},
-            "chosen": None, "selected": None, "box_failed": False}
+            "chosen": None, "selected": None, "box_failed": False, "spots": {}}
 
     def config():
         return rules.Config(tool_max=TOOL_MAX, bold_rarity=BOLD_RARITY, two_cards_below=TWO_CARDS_BELOW)
@@ -338,6 +338,9 @@ def apply(ctx):
         tool = get(view["tool"])
         if view["tool"] is not None and tool is None:
             view["tool"] = None
+        keys = {view["base"], view["tool"]} | set(view["materials"])
+        for key in [key for key in view["spots"] if key not in keys]:
+            del view["spots"][key]
         return {"base": (view["base"], base) if base else None, "materials": kept,
                 "tool": (view["tool"], tool) if tool else None}
 
@@ -360,13 +363,34 @@ def apply(ctx):
             return "tool"
         return "material" if key in view["materials"] else None
 
+    def zone_spots(role, pairs):
+        """置き場 `role` の品 `[(鍵, 辞書)]` の位置 (x, 上からの y)。離した場所（`view["spots"]`）を守り、
+        位置の無い品と重なった品は上の段の左から空きに置く（`rules.arrange`）。入らなければ左上に重ねる。"""
+        cols, rows = rules.ZONES[role]
+        got = rules.arrange([(size_of(info), view["spots"].get(key)) for key, info in pairs], cols, rows)
+        return got if got is not None else [(0, 0)] * len(pairs)
+
+    def spot_for(role, others, info, cell):
+        """品 `info` を置き場 `role` に置く位置。`others` はそのまま残る品 `[(鍵, 辞書)]`。
+
+        `cell`（離したマス）があれば、そこへ置けるときだけその位置（はみ出す分は寄せる）。先の品と重なれば None。
+        `cell` が無ければ、上の段の左から空きを探す。空きが無ければ None。
+        """
+        cols, rows = rules.ZONES[role]
+        entries = list(zip([size_of(i) for _k, i in others], zone_spots(role, others)))
+        want = rules.clamp_spot(cell, size_of(info), cols, rows) if cell is not None else None
+        got = rules.arrange(entries + [(size_of(info), want)], cols, rows)
+        if got is None or (want is not None and got[-1] != want):
+            return None
+        return got[-1]
+
     def accepts_of(put, key, info):
         """品を置ける置き場の名前の並び。土台はどの品でも1つ、素材は4つまでで置き場に収まる限り、道具は道具だけ。"""
         found = []
         if rules.fits("base", [size_of(info)]):
             found.append("base")
-        others = [size_of(i) for k, i in put["materials"] if k != key]
-        if rules.fits("material", others + [size_of(info)]):
+        others = [(k, i) for k, i in put["materials"] if k != key]
+        if len(others) < rules.MATERIAL_SLOTS and spot_for("material", others, info, None) is not None:
             found.append("material")
         if info.get("item_type") == rules.UTILITY and rules.fits("tool", [size_of(info)]):
             found.append("tool")
@@ -611,14 +635,14 @@ def apply(ctx):
                     "y": spot[1], "w": w, "h": h, "accepts": [] if busy else accepts_of(put, key, info),
                     "selected": key == view["selected"], "badge": badges.get(key)}
 
-        spots = rules.pack([size_of(info) for _k, info in put["materials"]], *rules.ZONES["material"]) or []
+        def zone_items(role, pairs):
+            return [zone_item(key, info, spot) for (key, info), spot in zip(pairs, zone_spots(role, pairs))]
+
         zones = {
-            "base": {"cells": rules.ZONES["base"],
-                     "items": [zone_item(put["base"][0], put["base"][1], (0, 0))] if put["base"] else []},
+            "base": {"cells": rules.ZONES["base"], "items": zone_items("base", [put["base"]] if put["base"] else [])},
             "material": {"cells": rules.ZONES["material"], "slots": rules.MATERIAL_SLOTS,
-                         "items": [zone_item(key, info, spot) for (key, info), spot in zip(put["materials"], spots)]},
-            "tool": {"cells": rules.ZONES["tool"],
-                     "items": [zone_item(put["tool"][0], put["tool"][1], (0, 0))] if put["tool"] else []}}
+                         "items": zone_items("material", put["materials"])},
+            "tool": {"cells": rules.ZONES["tool"], "items": zone_items("tool", [put["tool"]] if put["tool"] else [])}}
         any_placed = bool(put["base"] or put["materials"])
         if view["asking"]:
             ask = {"text": ASK_LABEL, "enabled": False, "note": ASK_WAIT}
@@ -646,7 +670,7 @@ def apply(ctx):
             store["spec_table"] = None           # 前に作れなかった武器の強さの表を、開き直したときに試し直す
         view.update({"base": None, "materials": [], "tool": None, "text": "", "cards": None,
                      "failed": False, "result": None, "spec": {},
-                     "chosen": None, "selected": None})
+                     "chosen": None, "selected": None, "spots": {}})
 
     def remember_window(app, on_dismiss):
         win = window.BenchWindow(app, build_model(app), on_select=select, on_drop=drop, on_text=set_text,
@@ -689,37 +713,56 @@ def apply(ctx):
         view["selected"] = key
         refresh_window()
 
-    def drop(key, role):
+    def drop(key, role, cell=None):
         """品を置き場へ置いた（`role` は `base`・`material`・`tool`）。None なら置き場から戻した。
 
-        土台と道具に先の品があれば入れ替わる（先の品は所持品へ戻る）。置けない置き場なら何もしない。
+        `cell` は離したマス (列, 上からの段)。品はそのマスに置く（はみ出す分は寄せる）。素材の置き場で先の品と
+        重なるなら置かない（ゲームの所持品と同じく元へ戻る）。`cell` が無ければ上の段の左から空きに置く。
+        同じ置き場の中で運んだら、位置だけ替える。土台と道具に先の品があれば入れ替わる（先の品は所持品へ戻る）。
+        置けない置き場なら何もしない。
         """
         app = ui.find_app()
         if app is None or view["asking"] or view["making"]:
             return
         was = role_of(key)
-        if was == role:
+        if role is None and was is None:
             return
+        spot = None
         if role is not None:
             put = placed(app)
             item = inventory(app).get(key)
             info = info_of(item) if item is not None else None
             if info is None or id(item) in (worn_ids(app) | slot_ids(app)) or role not in accepts_of(put, key, info):
                 return
-        if was == "base":
-            view["base"] = None
-        elif was == "tool":
-            view["tool"] = None
-        elif was == "material":
-            view["materials"].remove(key)
-        if role == "base":
-            view["base"] = key
-        elif role == "tool":
-            view["tool"] = key
-        elif role == "material":
-            view["materials"].append(key)
-        write("drop: {} {} -> {}".format(key, was, role))
-        lookup_cards(app)
+            # 土台と道具は1つだけなので、先の品と入れ替わる（重なりを見ない）
+            others = [(k, i) for k, i in put["materials"] if k != key] if role == "material" else []
+            spot = spot_for(role, others, info, cell)
+            if spot is None:
+                write("drop: {} no room at {} in {}".format(key, cell, role))
+                return
+            if was == role and view["spots"].get(key) == spot:
+                return
+        moved = was != role
+        if moved:
+            if was == "base":
+                view["base"] = None
+            elif was == "tool":
+                view["tool"] = None
+            elif was == "material":
+                view["materials"].remove(key)
+            if role == "base":
+                view["base"] = key
+            elif role == "tool":
+                view["tool"] = key
+            elif role == "material":
+                view["materials"].append(key)
+        if spot is None:
+            view["spots"].pop(key, None)
+        else:
+            view["spots"][key] = spot
+        write("drop: {} {} -> {} at {}".format(key, was, role, spot))
+        if moved:
+            lookup_cards(app)
         refresh_window()
 
     def hover_box(key):

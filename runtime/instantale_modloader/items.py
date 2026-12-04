@@ -21,7 +21,7 @@ r"""持ち物（`Character.inventory`）の読み書き。
 import sys
 import threading
 
-from . import frames, gates, log_exc, state
+from . import _kinds, frames, gates, log_exc, state
 
 #: セーブの1件が持つ項目（`330_` の保管庫が実機で往復させた12項目）。
 ITEM_FIELDS = ("name", "item_type", "attributes", "description", "value", "rarity",
@@ -73,6 +73,76 @@ def unwrap(item):
     """
     inner = frames.attr(item, "item_instance", None)
     return item if inner is None or isinstance(inner, str) else inner
+
+
+# -- 品の絵を見せるパス（TECH.md §3.3.21 の items の節） ----------------------------
+#
+# 品の `image_src`（セーブに残るパス）と、画面に見せる絵が違うことがある。128 は描き直した絵を、
+# ゲームの所持品の部品（`InventoryItem.__init__`）に渡すパスだけで差し替える。自前の画面で品の絵を
+# 描く MOD（350 / 351 / 352）は、`image_src` をそのまま描くと素の絵になる。描く前に `shown_image` を通す。
+#
+#     見せる絵を変える側   items.declare_shown_image(owner, fn)   # fn(src) -> パスか None（そのまま）
+#     絵を描く側           path = items.shown_image(src)
+#
+# 置き場は `sys` の属性で注入し直しをまたぐ。切った MOD のぶんは `durations.forget` の片付けで外れる。
+_shown_images = _kinds.OwnerRegistry("_instantale_items_shown_image", "shown_image")
+
+
+def declare_shown_image(owner, fn, write=None):
+    """品の絵を見せるときのパスを答える関数を置く。`apply()` の中で呼ぶ。持ち主ごとに1つで、置き直すと差し替わる。
+
+    `fn(src)` は品の `image_src` を受け、見せる絵のパスか、変えないなら None を返す。
+    何人も置いていれば、置いた順に前の答えを次へ渡す。
+    """
+    if not callable(fn):
+        raise TypeError("declare_shown_image() needs a callable, got {!r}".format(type(fn)))
+    _hook_forget()
+    _shown_images.put(owner, fn)
+    if write:
+        write("items: {!r} answers the shown item images".format(owner))
+
+
+def shown_image(src, write=None):
+    """品の `image_src` から、画面に見せる絵のパス。誰も置いていない・答えが None・壊れているときは渡されたまま。
+
+    ゲームの所持品の部品で描かない画面（MOD の自前の画面）が、所持品と同じ絵を出すために呼ぶ。
+    """
+    if not isinstance(src, str) or not src:
+        return src
+    for owner, fn in list(_shown_images.table().items()):
+        try:
+            answer = fn(src)
+        except Exception as exc:
+            log_exc("items.shown_image: the answer of {} failed".format(owner))
+            if callable(write):
+                try:
+                    write("WARN items.shown_image: {} raised {}: {}".format(owner, type(exc).__name__, exc))
+                except Exception:
+                    pass
+            continue
+        if isinstance(answer, str) and answer:
+            src = answer
+    return src
+
+
+def forget_shown_image(owner, write=None):
+    """その持ち主の `declare_shown_image` を外す。外した種類を返す（`durations.forget` の片付け）。"""
+    gone = _shown_images.drop(owner)
+    if gone and write:
+        write("items: {!r} no longer answers the shown item images".format(owner))
+    return gone
+
+
+def shown_image_owners():
+    """`declare_shown_image` を置いている持ち主（置いた順）。ローダの `boot()` が切った MOD のぶんを外すのに使う。"""
+    _hook_forget()
+    return _shown_images.owners()
+
+
+def _hook_forget():
+    # 片付けをこの世代の durations に繋ぐ（durations は注入のたびに読み直される。同じ関数は1回だけ載る）
+    from . import durations
+    durations.on_forget(forget_shown_image)
 
 
 def character_class():
@@ -658,8 +728,9 @@ def reset():
     """全部忘れる（検査用）。`on_sight` が載る `twin_windows` の登録は `twin_windows.reset()` で。"""
     for gate in GATES.values():
         gate.reset()
-    if hasattr(sys, _STORE_ATTR):
-        delattr(sys, _STORE_ATTR)
+    for attr in (_STORE_ATTR, _shown_images.attr):
+        if hasattr(sys, attr):
+            delattr(sys, attr)
 
 
 # -- 包み -------------------------------------------------------------------

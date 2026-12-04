@@ -16,8 +16,9 @@
 品の扱い:
 
 - 押す … `on_select(鍵)`。左の下の「品の詳細」に出る
-- 引きずって置き場で離す … `on_drop(鍵, 置き場の名前)`。置いた品を置き場の外で離すと `on_drop(鍵, None)`
-  （押す・引きずる・置き場を光らせるのはローダの `panels.DragDrop`）
+- 引きずって置き場で離す … `on_drop(鍵, 置き場の名前, マス)`。マスは離した位置の (列, 上からの段)。
+  置いた品を置き場の外で離すと `on_drop(鍵, None, None)`
+  （押す・引きずる・置き場を光らせる・離したマスを出すのはローダの `panels.DragDrop`）
 - マウスを乗せる … `on_hover(鍵)` が返す箱（ゲームの詳細の箱）を品の右に出す
 
 マウスの見張りと、ウィンドウに直に載せた箱・引きずっている絵は、画面を閉じるときに外す。
@@ -25,7 +26,7 @@ Kivy は関数の中でだけ読む。
 """
 import os
 
-from instantale_modloader import panels, ui
+from instantale_modloader import items, panels, ui
 
 GOLD = (0.87, 0.75, 0.35, 1)
 GREEN = (0.40, 0.73, 0.42, 1)
@@ -93,8 +94,10 @@ WIDTHS = {"base": 2, "material": 4, "tool": 1}
 
 
 def _image(source, size=None):
-    """絵（ドット絵が滲まないよう拡大は最近傍）。`size` を渡すとその大きさの箱。"""
+    """絵（ドット絵が滲まないよう拡大は最近傍）。`size` を渡すとその大きさの箱。
+    品の絵は所持品と同じ見せる絵に直してから読む（ローダの `items.shown_image`。品の絵でなければそのまま）。"""
     from kivy.uix.image import Image
+    source = items.shown_image(source)
     kwargs = {"size_hint": (None, None), "size": size} if size else {}
     try:
         image = Image(source=source, fit_mode="contain", **kwargs)
@@ -113,7 +116,12 @@ def _image(source, size=None):
 
 
 def _exists(path):
-    """絵が引けるか。ゲームの外の絵は Kivy の探し先（`resource_add_path`）で見る。"""
+    """絵が引けるか。ゲームの外の絵は Kivy の探し先（`resource_add_path`）で見る。
+    品の絵は `_image` と同じく見せる絵（ローダの `items.shown_image`）に直してから見る。
+    外した絵の鍵のままの品も、直した先が在れば描ける。"""
+    if not isinstance(path, str) or not path:
+        return False
+    path = items.shown_image(path)
     if not isinstance(path, str) or not path:
         return False
     if os.path.isfile(path):
@@ -384,8 +392,8 @@ class BenchWindow(object):
         self.hide_box()
         self.on_select(info["key"])
 
-    def dropped(self, info, _source, role):
-        self.on_drop(info["key"], role)
+    def dropped(self, info, _source, role, cell):
+        self.on_drop(info["key"], role, cell)
 
     def ghost(self, info):
         """引きずっている間に指の下に出す品の絵。"""
@@ -396,7 +404,7 @@ class BenchWindow(object):
     def build_root(self, kit):
         from kivy.uix.boxlayout import BoxLayout
         self.kit = kit
-        self.mover = panels.DragDrop(kit, ghost=self.ghost, on_press=self.pressed, on_drop=self.dropped,
+        self.mover = panels.DragDrop(kit, ghost=self.ghost, on_press=self.pressed, on_drop_at=self.dropped,
                                      home=("grid",), lit=GOLD)
         self.body = BoxLayout(orientation="horizontal")
         return self.body
@@ -665,7 +673,7 @@ class BenchWindow(object):
         return box
 
     def zone(self, role, zone, cell, head_h):
-        """置き場1つ。名前（素材は置いた数の四角）と、マス目。品は持ち物と同じ大きさで、上の段の左から並ぶ。"""
+        """置き場1つ。名前（素材は置いた数の四角）と、マス目。品は持ち物と同じ大きさで、入口が決めたマス（離した場所）に並ぶ。"""
         from kivy.graphics import Color, Line
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.widget import Widget
@@ -693,7 +701,7 @@ class BenchWindow(object):
             color = Color(*CLEAR)
             Line(rectangle=(1, 1, cols * cell - 2, rows * cell - 2), width=kit.px(1.2))
         layout.add_widget(frame)
-        self.mover.zone(role, layout, color)
+        self.mover.zone(role, layout, color, cells=(cols, rows, cell))
         block.add_widget(layout)
         return block
 

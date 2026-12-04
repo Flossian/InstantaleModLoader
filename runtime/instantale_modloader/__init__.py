@@ -2512,7 +2512,7 @@ def boot(out_dir: str) -> dict:
 
 
 def _window_owners() -> set:
-    """期間・値段・戦闘・装備・能力値・戦闘効果の窓口に登録している持ち主の和。
+    """期間・値段・戦闘・装備・能力値・戦闘効果・品の見せる絵の窓口に登録している持ち主の和。
 
     `_forget_unapplied` と `_unload` が同じ集め方をするので1か所にまとめた（窓口を足したらここだけ直す）。
     import は呼んだ時の世代のモジュールを読む（`on_forget` の片付けをこの世代の durations に繋ぐため）。
@@ -2523,11 +2523,12 @@ def _window_owners() -> set:
     from . import equipment as _equipment
     from . import abilities as _abilities
     from . import battle_effects as _battle_effects
+    from . import items as _items
     base, layers = _prices.item_price_sources()
     _inn_answer, inn_layers = _prices.inn_price_sources()
     return (set(_durations.owners()) | {base} | set(layers) | set(inn_layers)
             | set(_combat.owners()) | set(_equipment.owners()) | set(_abilities.owners())
-            | set(_battle_effects.owners()))
+            | set(_battle_effects.owners()) | set(_items.shown_image_owners()))
 
 
 def _forget_unapplied(results: dict, manifests: dict) -> list[str]:

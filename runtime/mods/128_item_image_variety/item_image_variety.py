@@ -682,13 +682,20 @@ def apply(ctx):
         marker = IMAGE_REL.replace(os.sep, "/") + "/"
         return "{}{}/{}.png".format(norm[:norm.find(marker) + len(marker)], sk[0], new)
 
-    def remapped(src, where):
-        """足した絵のパスが見つからなければ、付け替え先のパス。付け替えないなら None。"""
+    def remapped(src, where, once=False):
+        """足した絵のパスが見つからなければ、付け替え先のパス。付け替えないなら None。
+
+        `once` を真にすると、付け替えの行は `where` とパスの組ごとに1回だけ書く（品の `image_src` を直せない呼び先。
+        直さないので、同じ品を描くたびに同じパスで来る）。
+        """
         if not (isinstance(src, str) and IMAGE_REL.replace(os.sep, "/") in src.replace("\\", "/")) or visible(src):
             return None
         new = replacement(src)
         if new is not None and visible(new):
-            retire_log("retired: {} -> {}{}".format(src, new, where))
+            if not once or seen.get(("retired", where, src)) is None:
+                if once:
+                    seen[("retired", where, src)] = True
+                retire_log("retired: {} -> {}{}".format(src, new, where))
             return new
         if seen.get(("missing", src)) is None:
             seen[("missing", src)] = True
@@ -723,6 +730,14 @@ def apply(ctx):
             if redraw_found[src]:
                 retire_log("redraw: shown {} -> {}/{}".format(src, sk[0], sk[1]))
         return redraw_found[src]
+
+    def shown_image(src):
+        """所持品の部品に渡すのと同じ、見せる絵のパス（外した絵の付け替えと描き直し）。変えないなら None。
+        自前の画面で品の絵を描く MOD が、ローダの窓口 `items.shown_image` を通して引く（TECH.md §3.3.21）。"""
+        new = remapped(src, " (shown)", once=True)
+        return redrawn(new or src) or new
+
+    items.declare_shown_image(owner, shown_image, write=retire_log)
 
     @ctx.wrap("scripts.hud.new_hud:InventoryItem.__init__", required=False, safe=True)
     def inventory_item_init(orig, self, *args, **kwargs):

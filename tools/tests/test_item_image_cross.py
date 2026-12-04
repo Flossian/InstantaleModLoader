@@ -330,6 +330,14 @@ try:
     kept = types.SimpleNamespace(image_src=new_src)
     shown(lambda self, *a, **k: drawn.append(a[2]), object(), 1, 1, new_src, "common", "品", "item_2", kept, None)
     check("見つかる絵は変えない", drawn[-1] == new_src and kept.image_src == new_src, drawn)
+    # 自前の画面（351・352 の作業台など）はローダの窓口から引く。品の image_src は直せないので、描くたびに同じパスで来る
+    def shown_lines():
+        return [line for line in io.open(os.path.join(OUT, "item_image.log"), encoding="utf-8").read().splitlines()
+                if "retired: {} -> {} (shown)".format(gone_src, new_src) in line]
+    before = len(shown_lines())
+    answers = [items_window.shown_image(gone_src) for _ in range(3)]
+    check("窓口でも外した鍵の絵を付け替える", answers == [new_src] * 3, answers)
+    check("窓口から引いた付け替えの行はパスごとに1回だけ", len(shown_lines()) - before == 1, len(shown_lines()) - before)
 finally:
     os.chdir(here)
     shutil.rmtree(game_dir, ignore_errors=True)

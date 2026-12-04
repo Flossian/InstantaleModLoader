@@ -21,7 +21,7 @@ Kivy は関数の中でだけ読む。
 import os
 import time
 
-from instantale_modloader import panels, ui
+from instantale_modloader import items, panels, ui
 
 GOLD = (0.87, 0.75, 0.35, 1)
 GREEN = (0.40, 0.73, 0.42, 1)
@@ -146,8 +146,10 @@ def cell_px():
 
 
 def _image(source, size=None):
-    """絵（ドット絵が滲まないよう拡大は最近傍）。`size` を渡すとその大きさの箱。"""
+    """絵（ドット絵が滲まないよう拡大は最近傍）。`size` を渡すとその大きさの箱。
+    品の絵は所持品と同じ見せる絵に直してから読む（ローダの `items.shown_image`。品の絵でなければそのまま）。"""
     from kivy.uix.image import Image
+    source = items.shown_image(source)
     kwargs = {"size_hint": (None, None), "size": size} if size else {}
     try:
         image = Image(source=source, fit_mode="contain", **kwargs)
@@ -166,7 +168,12 @@ def _image(source, size=None):
 
 
 def _exists(path):
-    """絵が引けるか。ゲームの外の絵（`128_` の同梱の絵など）は Kivy の探し先（`resource_add_path`）で見る。"""
+    """絵が引けるか。ゲームの外の絵（`128_` の同梱の絵など）は Kivy の探し先（`resource_add_path`）で見る。
+    品の絵は `_image` と同じく見せる絵（ローダの `items.shown_image`）に直してから見る。
+    外した絵の鍵のままの品も、直した先が在れば描ける。"""
+    if not isinstance(path, str) or not path:
+        return False
+    path = items.shown_image(path)
     if not isinstance(path, str) or not path:
         return False
     if os.path.isfile(path):

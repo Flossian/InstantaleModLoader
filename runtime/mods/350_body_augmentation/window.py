@@ -12,7 +12,7 @@ Kivy はゲームの中でだけ読む（関数の中で import する）。
 """
 import math
 
-from instantale_modloader import panels, ui
+from instantale_modloader import items, panels, ui
 
 from . import rules
 
@@ -457,6 +457,8 @@ class AugmentWindow(object):
         from kivy.uix.anchorlayout import AnchorLayout
         from kivy.uix.image import Image
         frame = ui.paint_rarity(AnchorLayout(size_hint=(None, None), size=(size, size)), rarity, mark)
+        # 品の絵は所持品と同じ見せる絵に直してから読む（ローダの `items.shown_image`）
+        source = items.shown_image(source)
         if isinstance(source, str) and source:
             try:
                 image = Image(source=source, fit_mode="contain")

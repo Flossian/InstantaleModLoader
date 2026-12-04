@@ -10,6 +10,8 @@
 
 Kivy はゲームの中でだけ読む（関数の中で import する）。
 """
+import math
+
 from . import frames, ui
 
 BG = (0.06, 0.06, 0.08, 1)                # 不透明（0.96 では下の白い字が 4% 透けて読めた。2026-10-13 の実機）
@@ -512,6 +514,22 @@ def drop_choice(hits, accepts, source, home=()):
     return None
 
 
+def drop_cell(zone_top_left, grid, cell, pos, size):
+    """置き場のマス目の上で離したとき、品を置くマス (列, 上からの段)。
+
+    `zone_top_left` は置き場の左上（ウィンドウの座標）、`grid` は (列の数, 段の数)、`cell` は1マスの px、
+    `pos` は離した位置（ウィンドウの座標）、`size` は品の (幅, 高さ)（マス）。品の真ん中が `pos` に来る置き方で
+    いちばん近いマスに合わせ、置き場からはみ出さないように寄せる。マスの境目ちょうどは、どの列・段でも
+    右・下のマスへ寄せる（`round` は偶数へ丸めるので、0.5 は 0・1.5 は 2 と向きが列ごとに変わる）。
+    """
+    cols, rows = int(grid[0]), int(grid[1])
+    w, h = max(1, int(size[0])), max(1, int(size[1]))
+    cell = float(cell) if cell else 1.0
+    col = int(math.floor((pos[0] - w * cell / 2.0 - zone_top_left[0]) / cell + 0.5))
+    row = int(math.floor((zone_top_left[1] - (pos[1] + h * cell / 2.0)) / cell + 0.5))
+    return max(0, min(col, cols - w)), max(0, min(row, rows - h))
+
+
 def touch_pos(touch):
     """タッチの位置（ウィンドウの座標）。掴んだタッチの x・y は親の座標に直されているので、割合から出す。"""
     from kivy.core.window import Window
@@ -587,18 +605,28 @@ class DragDrop(object):
 
     押した瞬間に画面を描き直してよい。Kivy は掴んだタッチの宛先を弱い参照で持つので、離すまで押した品を
     ここで持っておく（持たないと、動かす・離すが届かない）。
+
+    置き場をマス目で登録すると（`zone(..., cells=(列の数, 段の数, 1マスの px))`）、離した位置のマスも分かる。
+    受け取るには `on_drop` の代わりに `on_drop_at(info, source, 置き場の名前 or None, マス or None)` を渡す。
+    マスは (列, 上からの段) で、品の真ん中が離した位置に来る置き方でいちばん近いマス（`drop_cell`。品の大きさは
+    `info` の `w`・`h`、無ければ 1）。マス目で登録していない置き場と、外したとき（None）はマスも None。
+    `on_drop_at` を渡したときは `on_drop` を呼ばない。
     """
 
-    def __init__(self, kit, *, ghost, on_press=None, on_drop=None, home=(), lit=DRAG_LIT, start=DRAG_START):
+    def __init__(self, kit, *, ghost, on_press=None, on_drop=None, home=(), lit=DRAG_LIT, start=DRAG_START,
+                 on_drop_at=None):
         self.kit = kit
         self.ghost = ghost
         self.on_press = on_press
         self.on_drop = on_drop
+        self.on_drop_at = on_drop_at
         self.home = tuple(home or ())
         self.lit = lit
         self.start = start
         #: 置き場 {名前: (ウィジェット, 枠の Color の命令 or None, 光らせる色)}。
         self.zones = {}
+        #: マス目で登録した置き場 {名前: (列の数, 段の数, 1マスの px)}。
+        self.grids = {}
         #: 運んでいる品 {info, source, start, moved, ghost, widget}。押していなければ None。
         self.state = None
 
@@ -614,13 +642,22 @@ class DragDrop(object):
         widget.mover, widget.info, widget.source = self, info, source
         return widget
 
-    def zone(self, name, widget, color=None, lit=None):
-        """置き場を登録する。描き直すたびに登録し直す（前の登録は `clear` で消す）。"""
+    def zone(self, name, widget, color=None, lit=None, cells=None):
+        """置き場を登録する。描き直すたびに登録し直す（前の登録は `clear` で消す）。
+
+        `cells` は (列の数, 段の数, 1マスの px)。渡すと、離した位置のマスを `on_drop_at` に渡す。
+        マス目は `widget` の左上から並んでいるものとして数える。
+        """
         self.zones[name] = (widget, color, lit or self.lit)
+        if cells:
+            self.grids[name] = tuple(cells)
+        else:
+            self.grids.pop(name, None)
         self.light()
 
     def clear(self):
         self.zones = {}
+        self.grids = {}
 
     def close(self):
         self.drop_ghost()
@@ -661,8 +698,26 @@ class DragDrop(object):
             return
         hits = [name for name, (widget, _color, _lit) in self.zones.items() if hit(widget, pos)]
         choice = drop_choice(hits, (state["info"] or {}).get("accepts"), state["source"], self.home)
-        if choice is not False and callable(self.on_drop):
+        if choice is False:
+            return
+        if callable(self.on_drop_at):
+            self.on_drop_at(state["info"], state["source"], choice, self.cell_at(choice, state["info"], pos))
+        elif callable(self.on_drop):
             self.on_drop(state["info"], state["source"], choice)
+
+    def cell_at(self, name, info, pos):
+        """マス目で登録した置き場 `name` の上で離したときのマス (列, 上からの段)。マス目でなければ None。"""
+        grid = self.grids.get(name) if name is not None else None
+        entry = self.zones.get(name) if name is not None else None
+        if not grid or entry is None:
+            return None
+        widget = entry[0]
+        cols, rows, cell = grid
+        parent = widget.parent
+        x0, y0 = parent.to_window(*widget.pos) if parent is not None else tuple(widget.pos)
+        info = info or {}
+        size = (int(info.get("w") or 1), int(info.get("h") or 1))
+        return drop_cell((x0, y0 + rows * cell), (cols, rows), cell, pos, size)
 
     def drop_ghost(self, state=None):
         state = state or self.state

@@ -496,7 +496,7 @@ def cells_of(item_type, sub_type):
 
 # ---------------------------------------------------------------- 置き場
 def pack(sizes, cols, rows):
-    """品を置き場に詰める。`sizes` は (幅, 高さ) の並び。置いた順に、上の段の左から空きを探す。
+    """品を置き場に詰める。`sizes` は (幅, 高さ) の並び。置いた順に、上の段の左から空きを探す（位置の無い品を並べるとき）。
 
     返すのは品ごとの (x, y)（y は上から）。どれかが入らなければ None。
     """
@@ -512,6 +512,50 @@ def pack(sizes, cols, rows):
             for j in range(spot[1], spot[1] + h):
                 used[i][j] = True
         out.append(spot)
+    return out
+
+
+def clamp_spot(cell, size, cols, rows):
+    """離したマス `cell`（x, y。y は上から）を、品 `size`（幅, 高さ）が置き場からはみ出さない位置に寄せる。"""
+    w, h = max(1, int(size[0])), max(1, int(size[1]))
+    x = max(0, min(int(cell[0]), cols - w))
+    y = max(0, min(int(cell[1]), rows - h))
+    return x, y
+
+
+def arrange(entries, cols, rows):
+    """品を置き場に並べる。`entries` は ((幅, 高さ), 置きたい位置 or None) の並び（位置の y は上から）。
+
+    置きたい位置が置き場に収まり、先の品と重ならなければそこに置く。位置の無い品と置けなかった品は、
+    後から `pack` と同じく上の段の左から空きを探す。返すのは品ごとの (x, y)。どれかが入らなければ None。
+    """
+    used = [[False] * rows for _ in range(cols)]
+    out = [None] * len(entries)
+
+    def free(x, y, w, h):
+        if x < 0 or y < 0 or x + w > cols or y + h > rows:
+            return False
+        return all(not used[i][j] for i in range(x, x + w) for j in range(y, y + h))
+
+    def take(x, y, w, h):
+        for i in range(x, x + w):
+            for j in range(y, y + h):
+                used[i][j] = True
+
+    later = []
+    for index, (size, spot) in enumerate(entries):
+        w, h = max(1, int(size[0])), max(1, int(size[1]))
+        if isinstance(spot, (list, tuple)) and len(spot) >= 2 and free(int(spot[0]), int(spot[1]), w, h):
+            take(int(spot[0]), int(spot[1]), w, h)
+            out[index] = (int(spot[0]), int(spot[1]))
+        else:
+            later.append((index, w, h))
+    for index, w, h in later:
+        spot = next(((x, y) for y in range(rows - h + 1) for x in range(cols - w + 1) if free(x, y, w, h)), None)
+        if spot is None:
+            return None
+        take(spot[0], spot[1], w, h)
+        out[index] = spot
     return out
 
 

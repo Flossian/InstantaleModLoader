@@ -433,6 +433,61 @@ try:
     finally:
         gates.defer_outermost(False)
     check("外側の立て方で8つ包む", len(items.install(ctx)) == len(items.KINDS) and len(ctx.hooks) == len(items.KINDS))
+
+    print("[見せる絵]")
+    items.reset()
+    from instantale_modloader import durations
+    src = "Assets/images/item_candidates_dark/shield/55.png"
+    check("誰も置いていなければそのまま", items.shown_image(src) == src)
+    items.declare_shown_image("128_x", lambda s: "/mod/redraw/shield/55.png" if s == src else None)
+    check("答えのパスを返す", items.shown_image(src) == "/mod/redraw/shield/55.png")
+    check("答えが None ならそのまま", items.shown_image("Assets/other.png") == "Assets/other.png")
+    check("文字列でなければそのまま", items.shown_image(None) is None and items.shown_image("") == "")
+    items.declare_shown_image("zz_y", lambda s: s + "?2")
+    check("置いた順に前の答えを次へ渡す", items.shown_image(src) == "/mod/redraw/shield/55.png?2")
+    items.declare_shown_image("128_x", lambda s: None)
+    check("置き直すと差し替わり、並びは元のまま",
+          items.shown_image(src) == src + "?2" and items.shown_image_owners() == ["128_x", "zz_y"])
+
+    def broken(_s):
+        raise ValueError("x")
+    warned = []
+    items.declare_shown_image("128_x", broken)
+    check("答えが壊れていても次の答えへ進む", items.shown_image(src, write=warned.append) == src + "?2"
+          and warned and warned[0].startswith("WARN"), warned)
+    check("durations.forget で外れる",
+          "shown_image" in durations.forget("128_x") and items.shown_image_owners() == ["zz_y"])
+    items.reset()
+    check("reset で全部外れる", items.shown_image_owners() == [] and items.shown_image(src) == src)
+    try:
+        items.declare_shown_image("a", "not callable")
+        check("関数でなければ TypeError", False)
+    except TypeError:
+        check("関数でなければ TypeError", True)
+
+    # 自前の画面（351・352）は、絵が在るかも見せる絵に直してから見る（外した鍵のままの品でも、直した先が在れば描く）
+    import importlib.util
+    import shutil
+    import tempfile
+    mods_dir = os.path.join(HERE, os.pardir, os.pardir, "runtime", "mods")
+    folder = tempfile.mkdtemp()
+    try:
+        there = os.path.join(folder, "55.png")
+        open(there, "wb").write(b"png")
+        gone = "Assets/images/item_candidates_dark/shield/gone_55.png"
+        for name in ("351_blacksmith_overhaul", "352_craft_overhaul"):
+            spec = importlib.util.spec_from_file_location("window_c7_" + name, os.path.join(mods_dir, name, "window.py"))
+            window = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(window)
+            items.reset()
+            check("{}: 付け替えが無ければ、無い絵は無い".format(name), not window._exists(gone))
+            items.declare_shown_image("128_x", lambda s: there if s == gone else None)
+            check("{}: 見せる絵の先が在れば在る".format(name), window._exists(gone))
+            check("{}: 品の絵でないパスはそのまま見る".format(name), window._exists(there)
+                  and not window._exists(os.path.join(folder, "none.png")))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+        items.reset()
 finally:
     ui.find_app = real_find_app
     gates.defer_outermost(False)

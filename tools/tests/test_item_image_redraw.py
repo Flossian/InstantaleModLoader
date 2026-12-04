@@ -443,6 +443,11 @@ for flag in (True, False):
     else:
         check("切れば素の絵を描く", drawn == [src, src, other, cross], drawn)
     check("品の image_src は素の絵のまま（{}）".format("描き直しあり" if flag else "切った"), item.image_src == src, item.image_src)
+    # 自前の画面で品の絵を描く MOD が引くローダの窓口も、所持品の部品と同じ絵を返す
+    from instantale_modloader import items as loader_items
+    answered = [loader_items.shown_image(path) for path in (src, src, other, cross)]
+    check("窓口の見せる絵は所持品の部品と同じ（{}）".format("描き直しあり" if flag else "切った"), answered == drawn,
+          (answered, drawn))
 
 os.chdir(HERE)
 for folder in (GAME, FAKE_MOD, STATE, OUT):
