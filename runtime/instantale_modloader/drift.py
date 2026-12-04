@@ -224,15 +224,27 @@ def check_signatures(out_dir: str) -> list:
             continue
         entry = {"target": target, "kind": item["kind"], "before": item.get("before"),
                  "now": item.get("now"), "mods": by_target.get(target, []),
+                 "gates": _gate_users(target),
                  "since": changes.get("since"), "until": report_until(changes)}
         st["signatures"].append(entry)
         reported.add(target)
         found.append(entry)
-        log("drift: {} {} since {}: {} -> {} (wrapped by {})".format(
+        log("drift: {} {} since {}: {} -> {} (wrapped by {}{})".format(
             target, "changed its arguments" if item["kind"] == "changed" else "is gone",
-            entry["since"], entry["before"], entry["now"], ", ".join(entry["mods"]) or "?"),
+            entry["since"], entry["before"], entry["now"], ", ".join(entry["mods"]) or "?",
+            "".join("; {} <- {}".format(name, ", ".join(owners))
+                    for name, owners in sorted(entry["gates"].items()))),
             level="WARN")
     return found
+
+
+def _gate_users(target) -> dict:
+    """その対象の関所に前後の処理を預けている MOD（`{関所の名前: [MOD, ...]}`）。読めなければ空。"""
+    try:
+        from . import gates
+        return dict(gates.subscribers().get(target) or {})
+    except Exception:
+        return {}
 
 
 # --------------------------------------------------------------------------
@@ -373,6 +385,7 @@ def report() -> dict:
         by_target = patch_registry.by_target()
         for item in st["signatures"]:
             item["mods"] = by_target.get(item["target"], item.get("mods") or [])
+            item["gates"] = _gate_users(item["target"]) or item.get("gates") or {}
     except Exception:
         pass
     return {"build": st.get("build"),

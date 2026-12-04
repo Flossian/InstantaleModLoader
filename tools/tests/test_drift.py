@@ -171,7 +171,22 @@ def test_signatures(tmp):
     detected = datetime.datetime.now().isoformat(timespec="seconds")
     plant(detected)
     hook()
-    found = drift.check_signatures(out_dir)
+    from instantale_modloader import gates
+
+    class GateCtx:
+        def superseded(self):
+            return False
+
+    gate = gates.Gate("t.send", "fakedrift:send", "_instantale_test_drift_gate")
+    gate.reset()
+    gate.on("300_user", GateCtx(), after=lambda call: None)
+    try:
+        found = drift.check_signatures(out_dir)
+        check("関所に前後の処理を預けた MOD も載る",
+              [item.get("gates") for item in found] == [{"t.send": ["300_user"]}], found)
+    finally:
+        gate.reset()
+        gates._GATES.remove(gate)
     check("包んだ対象の変化だけを、包んだ MOD と一緒に出す",
           [(item["target"], item["mods"]) for item in found] == [("fakedrift:send", ["999_test"])], found)
     check("同じ変化は1プロセスに1回", drift.check_signatures(out_dir) == [])

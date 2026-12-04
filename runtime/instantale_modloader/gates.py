@@ -77,6 +77,24 @@ def reset_all():
             delattr(sys, attr)
 
 
+def subscribers():
+    """対象 -> `{関所の名前: [持ち主, ...]}`。生きている登録が1つも無い関所は載せない。
+
+    台帳（`patch_registry`）に載るのは包みを立てた1件だけで、関所に前後の処理を預けた MOD は載らない。
+    対象が変わったときに影響する MOD を引けるよう、`status.json` と `drift` がこれを足す（TECH.md §3.7.2）。
+    持ち主の並びは登録の古い順（`Gate.owners`）。読めなかった関所は飛ばす。
+    """
+    table = {}
+    for gate in list(_GATES):
+        try:
+            owners = gate.owners()
+        except Exception:
+            continue
+        if owners:
+            table.setdefault(str(gate.target), {})[gate.name] = owners
+    return table
+
+
 class Call(object):
     """1回の呼び出し。前後の処理に1つだけ渡る。
 

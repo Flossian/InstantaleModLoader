@@ -2653,8 +2653,14 @@ class App(ttk.Frame):
                                    key=lambda kv: (order.index(kv[0]) if kv[0] in decls
                                                    else len(order), kv[0])))))
         # 前回の注入で当てた対象。どこを触る mod なのかは、これが一番確か。
-        by_mod = ((self.status.get("patches") or {}).get("by_mod") or {})
-        targets = by_mod.get(mod["dir"]) or []
+        patches = self.status.get("patches") or {}
+        targets = list((patches.get("by_mod") or {}).get(mod["dir"]) or [])
+        # 関所に前後の処理を預けた対象は台帳に載らないので、関所の名前を添えて後ろに足す。
+        # 持ち主の名前は `<フォルダ名>` か `<フォルダ名>:<用途>`（TECH.md §3.7.2）
+        for target, gates in sorted((patches.get("gates") or {}).items()):
+            for name, owners in sorted(gates.items()):
+                if any(str(owner).split(":", 1)[0] == mod["dir"] for owner in owners):
+                    targets.append("{} ({})".format(target, name))
         if targets and self.debug_mode:
             blocks.append(("label", "前回適用した対象"))
             shown = "、".join(targets[:4])

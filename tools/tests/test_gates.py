@@ -313,7 +313,32 @@ def arrival_gates():
     check("off で下がる", arrivals.owners(arrivals.FACILITY) == [], arrivals.owners(arrivals.FACILITY))
 
 
+def gate_subscribers():
+    print("登録者の一覧")
+    first = gates.Gate("t.first", "m:shared", "_instantale_test_subscribers_first")
+    second = gates.Gate("t.second", "m:shared", "_instantale_test_subscribers_second")
+    empty = gates.Gate("t.empty", "m:empty", "_instantale_test_subscribers_empty")
+    for gate in (first, second, empty):
+        gate.reset()
+    ctx, gone = Ctx(), Ctx()
+    first.on("100_a", ctx, after=lambda call: None)
+    first.on("300_b", ctx, before=lambda call: None)
+    second.on("300_b", ctx, after=lambda call: None)
+    second.on("900_c", gone, after=lambda call: None)
+    gone.dead = True
+    table = gates.subscribers()
+    check("対象ごとに、関所の名前と持ち主が登録の古い順に並ぶ",
+          table.get("m:shared") == {"t.first": ["100_a", "300_b"], "t.second": ["300_b"]},
+          table.get("m:shared"))
+    check("登録の無い関所の対象は載らない", "m:empty" not in table, sorted(table))
+    for gate in (first, second, empty):
+        gate.reset()
+        gates._GATES.remove(gate)
+    check("登録を忘れた後は載らない", "m:shared" not in gates.subscribers())
+
+
 def main():
+    gate_subscribers()
     gate_order()
     inner_hooks()
     loads_gate()

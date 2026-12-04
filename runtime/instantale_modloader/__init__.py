@@ -3250,7 +3250,8 @@ def status() -> dict:
         ["manifests"]  フォルダ名 -> 名乗り（name/description は {"en","ja"}）
         ["settings"]   フォルダ名 -> その mod に実際に効いている設定値
         ["problems"]   宣言と実体のずれ（順序・依存・非互換）。人が読む行
-        ["patches"]    台帳（by_target / by_mod / conflicts / unresolved / counts）
+        ["patches"]    台帳（by_target / by_mod / conflicts / unresolved / counts）と、
+                       関所に前後の処理を預けた MOD（gates。対象 -> {関所: [MOD, ...]}）
         ["api"]        このローダの API 番号
 
     `_state` を浅く写してから台帳を足している。
@@ -3267,6 +3268,12 @@ def status() -> dict:
         snapshot.pop(key, None)
     snapshot["ready_pending"] = len(_state.get("ready") or [])
     snapshot["patches"] = _registry.summary()
+    # 関所に前後の処理を預けた MOD は台帳に載らないので、対象ごとに足す（TECH.md §3.7.2）
+    try:
+        from . import gates as _gates
+        snapshot["patches"]["gates"] = _gates.subscribers()
+    except Exception:
+        snapshot["patches"]["gates"] = {}
     try:
         from . import drift as _drift
         snapshot["drift"] = _drift.report()

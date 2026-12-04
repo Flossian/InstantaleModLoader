@@ -3589,7 +3589,27 @@ instantale_modloader.status()       # 下記すべてを1回で
 `status()` のキーは
 `["mods"]`（`ok` / `no-entry` / `load-error` / `apply-error` / `no-apply` / `api-too-new` / `api-too-old`）/
 `["manifests"]` / `["settings"]` / `["problems"]` /
-`["patches"]`（`by_target` / `by_mod` / `conflicts` / `deferred` / `unresolved` / `counts`）/ `["api"]`。
+`["patches"]`（`by_target` / `by_mod` / `conflicts` / `deferred` / `unresolved` / `counts` / `gates`）/ `["api"]`。
+
+`by_target` と `by_mod` に載るのは、自分で `ctx.wrap` した MOD だけ。
+連携 API の共通フック（§3.3.21）に前後の処理を預けた MOD は、フックを立てた1件の陰に隠れる。
+そちらは `["patches"]["gates"]` に、対象ごと・共通フックの名前ごとに載る（登録の古い順）。
+
+```python
+status()["patches"]["gates"]
+# {"__main__:InstantaleApp.elapse_days": {"durations.days": ["316_...", "317_...", ...]}, ...}
+```
+
+並ぶ名前は、MOD が登録のときに渡した持ち主の名前そのまま。
+MOD のフォルダ名か、1本の MOD が用途ごとに登録を分けたときの `<フォルダ名>:<用途>`（`336_crime_overhaul:hunter` など）。
+ローダの部品が自分で登録したものは、フォルダ名でない名前（`(durations)` など）で並ぶ。
+MOD ごとに数えるときは `:` の前で切る。
+
+ゲームの更新で対象が変わったときに影響する MOD は、`by_target` とこの `gates` の両方を引く。
+`drift` の `signatures`（§5.13）は両方を載せる。
+載るのは `gates.Gate` を使う連携 API だけ
+（`loads` / `durations.on_days` / `arrivals.on` / `quest_ends` / `saving` / `battles` / `shopping` / `stays` / `talks` / `hud` / `twin_windows` / `items`）。
+自分の登録簿を持つ連携 API（`choices` / `prices` / `abilities` / `llm.on_request` など）の登録者は載らない。
 
 `format_report()` は人が読む行を返し、`status()["patches"]` はデータのまま返す
 （並び順や言い回しは受け取った側で決められるよう、ここでは整形しない）。
@@ -5849,7 +5869,7 @@ MOD が呼ぶ API は無い。
 |---|---|---|---|
 | 更新されたこと | 起動のたび | recon が書いた前の版からの変化（`changes.json`）があるか。版の見分けには exe のハッシュも入る（GAME.md §1.1） | 出すだけ。引数の変化が0件でも出す（中身だけの更新は下の3つのどれにも当たらないことが多い）。`REPORT_DAYS`（7日）の間 |
 | ラッパーの外れ | `AUDIT_SECONDS`（5秒）ごと | この世代で適用したラッパー（`patch.placements()`）が、対象の今の値のチェーンに残っているか。ゲームのラッパーは `__wrapped__` とクロージャのセルもたどる（中に残っていれば効いている） | 2回続けて同じ値で外れていたら、記録した適用方法で付け直す（`patch.reapply`。対象ごとに `HEAL_LIMIT` 回まで）。1回目は記録するだけ（差し替えの途中をフックしないため） |
-| 引数の変化・対象の消失 | 起動のたび | recon が書いた前の版からの関数の変化（`recon_history/current/changes.json`。GAME.md §1.1）のうち、MOD がフックした対象 | 出すだけ。recon が版の変化を見つけてから `REPORT_DAYS`（7日）の間 |
+| 引数の変化・対象の消失 | 起動のたび | recon が書いた前の版からの関数の変化（`recon_history/current/changes.json`。GAME.md §1.1）のうち、MOD がフックした対象 | 出すだけ。recon が版の変化を見つけてから `REPORT_DAYS`（7日）の間。自分でフックした MOD（`mods`）と、連携 API の共通フックに前後の処理を預けた MOD（`gates`。§3.7.2）の両方を載せる |
 | 書き換えの空振り | リクエストのたび数え、`FLUSH_SECONDS`（60秒）ごとに比べる | `llm.wrap_outgoing` の書き換えが当たった数を、MOD とリクエストの種類（クラウドは `manager_name`、ローカルは `*`）ごと・版ごとに `recon_history/drift/rewrites.json` へ | 前の版で3回以上当たり、前の版の割合で5回以上当たる見込みなのに、今の版で1回も当たらなければ出す |
 
 - 出す先は `modloader.log` の `drift:` の行と `status.json` の `drift`（`update` / `lost` / `signatures` / `rewrites`）。GUI は、デバッグモードのときだけ、警告の欄に更新されたこと（前の版と見つけた日）と件数を出す（作る側が確かめるためのもので、普段の遊びでは出さない）
