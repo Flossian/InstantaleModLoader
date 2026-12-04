@@ -29,7 +29,7 @@ import threading
 import typing
 
 from instantale_modloader import (abilities, battle_effects, choices, durations, equipment, frames, hudicons, ids,
-                                  items, llm, loads, panels, quest_ends, shop_lineup, state as loader_state, ui)
+                                  items, llm, loads, modnpc, panels, quest_ends, shop_lineup, state as loader_state, ui)
 
 from . import prompts, rules, window
 
@@ -100,6 +100,8 @@ MEDICAL_TYPE = "medical_facility"
 UNDERWORLD_TYPE = "underworld_office"
 EXIT_CLS = "MovePhaseManager"
 TREATMENT_TARGET = "__main__:MedicalTreatmentManager.medical_treatment"
+#: 施設の主に返事の決まりを足す会話の頼み（`301_` の `REPORT_SITES` と同じ2つ）。
+OWNER_RULE_SITES = frozenset(("conversation_facilitator", "conversation_facilitator_after_retrieval"))
 LLM_TIMEOUT = 60
 HISTORY_LIMIT = 50
 
@@ -960,7 +962,7 @@ def apply(ctx):
         if mode is None:
             return None
         _theme, words = theme_of(app)
-        text = words["title"] if mode == "legal" else rules.underworld_label(words)
+        text = rules.button_label(mode, words)
 
         def on_press(app_):
             write("pressed {!r}".format(text))
@@ -1138,13 +1140,80 @@ def apply(ctx):
 
     shop_lineup.add_note(OWNER, ctx, shop_note)
 
+    # ------------------------------------------------------------ 施設の主
+    def owned_service(app, npc_id):
+        """その人物がいまの土地で営む治療院か裏の事務所。`(mode, 施設の名前)`。主でなければ None。"""
+        want = str(npc_id or "")
+        if not want or app is None:
+            return None
+        # 会話のプロンプトは LLM を呼ぶ別スレッドで組まれるので、ゲームの辞書は写してから回す
+        for node in list(ui.nodes_of(ui.current_area(app))):
+            for facility in list(ui.facilities_of(node).values()):
+                kind = ui.facility_type_of(facility)
+                if kind not in (MEDICAL_TYPE, UNDERWORLD_TYPE):
+                    continue
+                owner_id, _owner = ui.facility_owner(app, facility)
+                if owner_id == want:
+                    return ("legal" if kind == MEDICAL_TYPE else "illegal",
+                            ui.facility_name(app, facility, limit=None) or PLACE_FALLBACK)
+        return None
+
+    def note_owner(npc_id, mode, what):
+        # 会話の頼みのたびに呼ばれるので、相手と施設が替わったときだけ残す（素性と決まりは1回の頼みで両方走るので鍵を分ける）
+        noted = store.setdefault("owner_noted", {})
+        if noted.get(what) != (npc_id, mode):
+            noted[what] = (npc_id, mode)
+            write("owner {}: {} ({})".format(what, npc_id, mode))
+
+    def owner_notes(info):
+        """治療院・裏の事務所の主の素性に、施術を請け負っていることを足す（ローダの `modnpc` の `notes`）。"""
+        app = info.get("app") or ui.find_app()
+        found = owned_service(app, info.get("npc_id"))
+        if found is None:
+            return None
+        mode, place = found
+        _theme, words = theme_of(app)
+        note_owner(str(info.get("npc_id")), mode, "note")
+        return rules.owner_note(mode, words, place, reports=int(setting(app, "DISCOVERY_LAW")) > 0)
+
+    def owner_prompt(info):
+        """主と話しているときの返事の決まりを足す（ローダの `modnpc` の `prompt`。引数の写しなので履歴に残らない）。"""
+        args = info.get("args")
+        if info.get("site") not in OWNER_RULE_SITES or not isinstance(args, dict):
+            return
+        text = args.get("response_prompt_instruction")
+        if not isinstance(text, str):
+            return
+        app = info.get("app") or ui.find_app()
+        found = owned_service(app, info.get("npc_id"))
+        if found is None:
+            return
+        _theme, words = theme_of(app)
+        rule = rules.owner_rule(found[0], words, ui.player_name(app, PLAYER_FALLBACK), found[1])
+        if rule:
+            args["response_prompt_instruction"] = text.rstrip() + "\n" + rule
+            note_owner(str(info.get("npc_id")), found[0], "rule")
+
+    modnpc.install(ctx, write=write)
+    modnpc.register(OWNER, modnpc.ANY, notes=owner_notes, prompt=owner_prompt, write=write)
+
     # ------------------------------------------------------------ 治療で見つかる
     @ctx.wrap(TREATMENT_TARGET, required=False, safe=True)
     def treatment(orig, self, *args, **kwargs):
+        app = ui.find_app()
+        before = ui.game_day(app) if app is not None else None
         result = orig(self, *args, **kwargs)
         try:
-            app = ui.find_app()
             if app is not None:
+                # 所持金が足りないと、ゲームはこの関数の中で「金が足りない...」を出して戻る（暦は進まない）。
+                # 断られた回は届け出ない。暦が読めないときは通ったものとして扱う（VERIFICATION 3.134）
+                after = ui.game_day(app)
+                done = rules.treatment_done(before, after)
+                if done is None:
+                    write("WARN treatment: cannot read the day ({!r} -> {!r}); treated as done".format(before, after))
+                elif not done:
+                    write("treatment refused (day {} unchanged): no discovery".format(before))
+                    return result
                 with play.lock:
                     _key, bucket = ledger(app)
                     flagged = rules.has_illegal(bucket)

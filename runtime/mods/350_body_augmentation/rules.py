@@ -213,6 +213,23 @@ SHOP_NOTES = {
     MAGIC: "体に組み込むための素材（施術に使う魔術の素材・生き物の部位など）も、武器や防具ではなく素材か道具として少し並べる。",
     NEUTRAL: "体に組み込むための素材や部品も、武器や防具ではなく素材か道具として少し並べる。",
 }
+#: 治療院（`legal`）・裏の事務所（`illegal`）の主の素性に足す文（ローダの `modnpc` の `notes`）。
+#: 主が施術を請け負っていることを、会話の相手として知っているようにする。料金の額は書かない（設定と品で変わる）。
+OWNER_NOTES = {
+    "legal": ("【{title}の請け負い】あなたの営む{place}では、ふつうの治療に加えて{title}を請け負っている。"
+              "持ち込まれた品が体に合うかを見立て、合えば入院させて施術で組み込み、組み込んだ物の取り外しも引き受ける。"
+              "料金と入院の日数は品ごとに決まる。"
+              "{illegal_label}は扱わない。"),
+    "illegal": ("【{title}の請け負い】あなたの営む{place}では、表の治療院が扱わない{illegal_label}を、奥の部屋で請け負わせている。"
+                "表と同じ施術も、表に出せない品の組み込みも、取り外しも引き受け、役人には届けない。"
+                "料金と日数は品ごとに決まる。"),
+}
+#: 治療院の主の素性に足す届け出の一文。手配度が下がる設定（`DISCOVERY_LAW` が 1 以上）のときだけ。
+OWNER_REPORT_NOTE = "治療や施術の折に{illegal_label}を見つければ、役人へ届け出る。"
+#: 主と話しているときの返事の決まり（`response_prompt_instruction` に足す。決まりは素性より返事に効く）。
+#: 主とは施設の外でも話せる（仲間に入れたときなど）ので、案内する先は施設の名前で書く。
+OWNER_RULE = ("  - {player}が{title}や取り外しを頼んできた場合: 会話の中では施術せず、"
+              "{place}の「{button}」で申し込むよう伝える。料金や日数の額は約束しない。")
 #: 題と違法の呼び方の上限。頼む字数（8字・4字）より余らせる。
 #: LLM は少し超えて返すことがあり、頼む字数で切ると語の途中で切れた（「非正規改造」→「非正規改」。VERIFICATION 3.134）。
 TITLE_LIMIT = 10
@@ -588,6 +605,45 @@ def underworld_label(words):
     if augment and augment in illegal:
         return illegal
     return "{}の{}".format(illegal, augment)
+
+
+def treatment_done(before, after):
+    """素の治療が通ったか。前後の暦（日）で見る。通れば True、断られれば False、読めなければ None。
+
+    治療は暦を90日進める。所持金が足りずに断られた回は、暦も所持金も動かない（VERIFICATION 3.134）。
+    """
+    if not (_number(before) and _number(after)):
+        return None
+    return after > before
+
+
+def button_label(mode, words):
+    """施設の中の画面を開くボタンの名前。治療院は題、裏の事務所は違法の呼び方。"""
+    return (words.get("title") or "") if mode == "legal" else underworld_label(words)
+
+
+def owner_note(mode, words, place, reports=True):
+    """施設の主の素性に足す文。`mode` が治療院・裏の事務所でなければ None。
+
+    `reports` は治療院で見つかると手配度が下がるか（設定の `DISCOVERY_LAW` が 1 以上）。
+    下がらない設定なら、治療院の主の届け出の一文を外す（素性と実際の振る舞いを揃える）。
+    """
+    template = OWNER_NOTES.get(mode)
+    if not template:
+        return None
+    label = underworld_label(words)
+    text = template.format(title=words.get("title") or "", illegal_label=label, place=place)
+    if mode == "legal" and reports:
+        text += OWNER_REPORT_NOTE.format(illegal_label=label)
+    return text
+
+
+def owner_rule(mode, words, player, place):
+    """施設の主と話しているときの返事の決まりの1行。`mode` が治療院・裏の事務所でなければ None。"""
+    if mode not in OWNER_NOTES:
+        return None
+    return OWNER_RULE.format(player=player, title=words.get("title") or "", place=place,
+                             button=button_label(mode, words))
 
 
 def words_for(theme, detected=None, title="", illegal=""):

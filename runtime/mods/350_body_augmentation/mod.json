@@ -10,7 +10,7 @@
     "en": "At a medical facility, build items from your inventory that suit the body into it (the doctor's appraisal decides which suit; one LLM call per ten items). Augmentations change abilities and battle, and carry costs. One per body part (the same six parts as injuries). The underworld office also performs augmentations past the safe limit, and takes restricted items a medical facility refuses (military parts, products of forbidden arts and the like). Both are illegal: stronger, but they cost more and fail more often. Having one found at a medical facility lowers your standing there. The MOD button at the bottom left opens a screen with every part and the total effect",
     "ja": "治療院で、持ち物のうち体に適合するアイテムを体に組み込む（適合は医師の鑑定で決まる。10個ごとに LLM へ1回）。改造は能力値と戦闘に効き、代償が付く。枠は怪我と同じ6部位に1つずつ。裏の事務所では、安全の上限を外した限界施術と、治療院が扱えない禁制のアイテム（軍用の部品・禁じられた術の産物など）の施術も受けられる。どちらも違法の改造で、効果が大きいが、代償が重く失敗しやすい。違法の改造が治療院で見つかると手配度が下がる。画面左下の MOD 用ボタンから、部位ごとの改造と合計の効果を見られる"
   },
-  "version": "1",
+  "version": "2",
   "author": "R01/Flossian",
   "after": [
     "344_quest_return_days"

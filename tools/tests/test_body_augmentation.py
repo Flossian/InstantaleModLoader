@@ -12,6 +12,7 @@
   合計   … 能力値と戦闘の効果の足し方。同調・痛覚遮断
   サイクル … 侵食・傷が開く・自己修復のサイクル（日数と依頼の終わり）、上限
   世界観 … 判定の検算と、設定の語の優先
+  施設の主 … 治療院・裏の事務所の主の素性に足す文と返事の決まり、ボタンの名前
   設定   … mod.json の既定値と入口の定数が一致する
 """
 import ast
@@ -527,6 +528,36 @@ def test_labels():
     check(kinds == [rules.PLUS] * 4 + [rules.MINUS] * 2, "plus first: {}".format(kinds))
     costs = [text for text, _kind in rules.effect_pieces(record, costs=True)]
     check(costs == ["器用 −1", "暴走（敵を倒すたびに腕の怪我 +1）"], "costs {}".format(costs))
+
+
+def test_treatment_done():
+    check(rules.treatment_done(608, 698) is True, "treated: 90 days")
+    check(rules.treatment_done(571, 571) is False, "refused: day unchanged")
+    check(rules.treatment_done(None, 698) is None and rules.treatment_done(571, None) is None, "unreadable")
+    check(rules.treatment_done(True, 2) is None, "bool is not a day")
+
+
+def test_owner_notes():
+    words = rules.words_for(rules.MAGIC)
+    check(rules.button_label("legal", words) == "魔導施術", "clinic button")
+    check(rules.button_label("illegal", words) == "禁術の施術", "underworld button")
+    legal = rules.owner_note("legal", words, "白百合の診療所")
+    check(legal.startswith("【魔導施術の請け負い】あなたの営む白百合の診療所では"), "clinic note {}".format(legal))
+    check("禁術の施術は扱わない。" in legal and "禁術の施術を見つければ、役人へ届け出る" in legal,
+          "clinic reports {}".format(legal))
+    quiet = rules.owner_note("legal", words, "白百合の診療所", reports=False)
+    check("扱わない。" in quiet and "届け出" not in quiet, "no report when the law does not drop {}".format(quiet))
+    illegal = rules.owner_note("illegal", words, "黒錆の取次所")
+    check("表の治療院が扱わない禁術の施術を" in illegal and "役人には届けない" in illegal,
+          "underworld note {}".format(illegal))
+    check(illegal == rules.owner_note("illegal", words, "黒錆の取次所", reports=False), "underworld ignores reports")
+    check(rules.owner_note(None, words, "x") is None and rules.owner_rule(None, words, "x", "y") is None,
+          "not an owner")
+    rule = rules.owner_rule("illegal", words, "アリス", "黒錆の取次所")
+    check(rule.startswith("  - アリスが魔導施術や取り外しを頼んできた場合")
+          and "黒錆の取次所の「禁術の施術」で申し込む" in rule and "この施設" not in rule, "rule {}".format(rule))
+    for text in (legal, quiet, illegal, rule):
+        check("{" not in text and "}" not in text, "no placeholder left {}".format(text))
 
 
 def test_batch():
