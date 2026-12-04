@@ -124,6 +124,13 @@ check("止まった分は、足したときに増える分にも出る", rules.a
 check("幅は 1 より下がらない", rules.gain_range(1, 40, 0.6, 0.6, rules.BOLD)[0] >= 1)
 check("道具は下限を押し上げる", rules.gain_range(35, 83, 0.5, 0.5, rules.KEEN, lift=30) == (57, 64))
 check("道具は上限を動かさない", rules.gain_range(35, 83, 0.5, 0.5, rules.BOLD, lift=30)[1] == bold[1])
+# 案を出す前の見込みは、割合の幅の中のどの案の札より下限が高くならず、上限が低くならない
+for slant in (rules.SAFE, rules.KEEN, rules.BOLD):
+    for lift in (0, 10, 30):
+        span = rules.gain_range(34, 76, 0.28, 0.52, slant, lift=lift)
+        cards = [rules.gain_range(34, 76, r / 100.0, r / 100.0, slant, lift=lift) for r in range(28, 53)]
+        check("道具ありの見込みの下限は案の札の下限以下（{} 押し上げ {}）".format(slant, lift),
+              span[0] <= min(c[0] for c in cards) and span[1] >= max(c[1] for c in cards), (span, cards[0], cards[-1]))
 check("作り直すと到達点に近づいて止まる",
       [rules.gain_range(v, 60, 0.6, 0.6, rules.KEEN)[1] <= 60 + 6 for v in (10, 40, 52, 57, 59)] == [True] * 5
       and rules.gain_range(60, 60, 0.6, 0.6, rules.KEEN) == (60, 60))

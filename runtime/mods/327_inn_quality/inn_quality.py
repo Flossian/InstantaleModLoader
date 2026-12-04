@@ -27,6 +27,14 @@
    （schema の `const` も名前→id の対応も、この3つから組まれる）。
    `life_log_dict` はゲーム自身の `context_manager.get_life_log_text` で作る（読めなければ空）。
    相手の優先は部屋を問わず 同行者 → エリア内の好感度の高い NPC → エリア内の生成済み NPC からランダム。
+   場面の場所（【イベントの場所】）も、ゲームは元の相手の施設で決めている。
+   相手だけを差し替えると、同行者が店やギルドで客のように話し、元の主が場面を取ることがあった
+   （VERIFICATION.md §3.147）。
+   場所は `vacation_scene_generator` / `vacation_scene_resolver` の `location` と
+   `VacationSocializeResolveManager.__init__` の `location_name` の3か所で、
+   同行者なら泊まっている宿、ほかの相手ならその人の居る施設にそろえる。
+   相手が同行者のときは、場面のプロンプトの選択肢の行（10文字程度の応答文の例）を
+   「主人公が返す短い一言の例」に言い替え、同行者であることを1行足す（送り口はローダの `llm.on_request`）。
 
 活動の数の作り:
 
@@ -62,7 +70,7 @@
 
 import random
 
-from instantale_modloader import choices, durations, frames, loads, modnpc, npcs, prices, saving, stays, ui
+from instantale_modloader import choices, durations, frames, llm, loads, modnpc, npcs, prices, saving, stays, ui
 from instantale_modloader.state import WorldStore, process_store
 
 LOG_BASENAME = "inn_quality.log"
@@ -111,6 +119,21 @@ FRIEND_AFFINITY = 10
 
 # ---------------------------------------------------------------- コード側の設定
 SOCIALIZE_CLASS = "VacationSocializeManager"
+#: 社交の場面と締めの頼みの名前（`output_data` のフォルダ名。場面も締めも同じ名前で送られる）。
+SCENE_MANAGER = "vacation_scene_generator"
+#: 場面のプロンプトの選択肢の行と、相手が同行者のときの言い替え・足す1行（`{name}` は相手）。
+#: 言語ごとに、ゲームが送る文（日本語は訳の表の行、英語は exe の定数）。
+SCENE_OPTIONS = (
+    ("それに対する10文字程度の簡潔な応答文の例を1-3つ生成する。",
+     "それに対して主人公が返す短い一言の例を1-3つ生成する。",
+     "【同行者との交流】\n{name}は主人公と旅を共にしている同行者で、同じ宿に泊まっている。"),
+    ("generate 1–3 example replies to it, each being a simple answer of about four words.",
+     "generate 1–3 examples of a short line the protagonist could say back.",
+     "【Socializing with a companion】\n{name} travels with the protagonist as a companion "
+     "and is staying at the same inn."),
+)
+#: 場面の頼みにだけある見出し（締めの頼みには無い）。選択肢の行が見つからないときの WARN に使う。
+SCENE_MARKS = ("【指定された参加予定NPC】", "【Designated NPCs scheduled to participate】")
 #: MOD 専用の乱数（ゲーム自身の乱数列をずらさない。TECH.md §6.1）。
 RNG = random.Random()
 
@@ -231,6 +254,36 @@ def pick_partner(app, rng=RNG):
     return None, "no candidate"
 
 
+def facility_of_npc(app, npc_id):
+    """いまのエリアで、その人物が主の施設。無ければ名簿に載っている施設。どちらも無ければ None。
+
+    主の施設を先に見る。ほかの施設の名簿にも載っている主を、施設の並び順でその店でない所に置かないため。
+    """
+    key = str(npc_id)
+
+    def same(value):
+        return value is not None and not isinstance(value, (dict, list)) and str(value) == key
+
+    facilities = [facility for node in ui.nodes_of(ui.current_area(app))
+                  for facility in ui.facilities_of(node).values()]
+    for facility in facilities:
+        if same(getattr(facility, "owner", None)):
+            return facility
+    for facility in facilities:
+        members = getattr(facility, "characters", None)
+        if isinstance(members, (list, tuple)) and any(same(value) for value in members):
+            return facility
+    return None
+
+
+def partner_location(app, npc_id, tier):
+    """社交の場面の場所の名前。同行者なら泊まっている宿、ほかの相手ならその人の居る施設。引けなければ None。"""
+    facility = ui.current_facility(app) if tier == "party" else facility_of_npc(app, npc_id)
+    if facility is None:
+        return None
+    return ui.facility_name(app, facility, limit=None) or None
+
+
 def life_log_dict(app, character):
     """ゲーム自身の作り方で人生ログの辞書を組む。読めなければ空（ローダの `npcs.life_log`）。"""
     return npcs.life_log(app, character)
@@ -319,7 +372,10 @@ def apply(ctx):
 
     @ctx.wrap("__main__:VacationSocializeManager.execute", required=False)
     def socialize_execute(orig, self, *args, **kwargs):
-        """数えるのは他の活動と同じ。加えて、この社交の相手を決めて控える（差し替えは下の3か所）。"""
+        """数えるのは他の活動と同じ。加えて、この社交の相手と場所を決めて控える（差し替えは下の3か所）。
+
+        控えは `(id, 名前, 段, 場所の名前)`。場所が引けなければ None で、場所は元のまま送る。
+        """
         stay = state["stay"]
         if stay is not None:
             stay["left"] -= 1
@@ -329,8 +385,9 @@ def apply(ctx):
         try:
             partner, tier = pick_partner(app)
             if partner is not None:
-                state["partner"] = (partner, ui.character_name(app, partner))
-                write("social: -> {} ({}) by {}".format(state["partner"][1], partner, tier))
+                where = partner_location(app, partner, tier)
+                state["partner"] = (partner, ui.character_name(app, partner, limit=None), tier, where)
+                write("social: -> {} ({}) by {} at {}".format(ui.character_name(app, partner), partner, tier, where))
             else:
                 write("social: untouched ({})".format(tier))
         except Exception:
@@ -360,25 +417,72 @@ def apply(ctx):
             site, before, partner[1], "" if done else " (argument not reached)"))
         return args, kwargs
 
+    def swap_location(site, name, index, args, kwargs):
+        """場面の場所を、控えた相手の場所の名前にする。控えが無い・同じ名前なら触らない。"""
+        partner = state.get("partner")
+        where = partner[3] if partner is not None and len(partner) > 3 else None
+        if not where:
+            return args, kwargs
+        before = frames.arg(args, kwargs, name, index)
+        if not isinstance(before, str):
+            write("social: {} {} not replaced ({})".format(site, name, type(before).__name__))
+            return args, kwargs
+        if before == where:
+            return args, kwargs
+        args, kwargs, done = frames.replace_arg(args, kwargs, name, index, where)
+        write("social: {} {} {} -> {}{}".format(
+            site, name, before, where, "" if done else " (argument not reached)"))
+        return args, kwargs
+
     @ctx.wrap("scripts.llm.llm_manager:vacation_scene_generator", required=False)
     def scene_generator(orig, *args, **kwargs):
+        """(player, life_log, area_data, introduction, choice_text, location, npc_list)"""
         try:
             args, kwargs = swap_npc_list("scene", 6, args, kwargs)
+            args, kwargs = swap_location("scene", "location", 5, args, kwargs)
         except Exception:
-            ctx.log_exc("inn quality: cannot replace npc_list (scene)")
+            ctx.log_exc("inn quality: cannot replace the partner (scene)")
         return orig(*args, **kwargs)
 
     @ctx.wrap("scripts.llm.llm_manager:vacation_scene_resolver", required=False)
     def scene_resolver(orig, *args, **kwargs):
+        """(player, life_log, area_data, introduction, choice_text, event_scene_depiction,
+        answer_text, location, npc_list)"""
         try:
             args, kwargs = swap_npc_list("resolve", 8, args, kwargs)
+            args, kwargs = swap_location("resolve", "location", 7, args, kwargs)
         except Exception:
-            ctx.log_exc("inn quality: cannot replace npc_list (resolve)")
+            ctx.log_exc("inn quality: cannot replace the partner (resolve)")
         return orig(*args, **kwargs)
+
+    warned_scene = []
+
+    def companion_scene(req):
+        """相手が同行者の場面の頼み。選択肢の行を言い替え、同行者であることを1行足す。"""
+        partner = state.get("partner")
+        if partner is None or len(partner) < 3 or partner[2] != "party":
+            return None
+        for old, new, line in SCENE_OPTIONS:
+            def edit(text, old=old, new=new, line=line):
+                if old not in text:
+                    return None
+                return text.replace(old, new, 1).rstrip() + "\n\n" + line.format(name=partner[1])
+            message = llm.edit_turn(req.message, edit, role="user", last=True)
+            if message is not None:
+                write("social: scene prompt for the companion {}".format(partner[1]))
+                return message
+        texts = [llm.content_of(turn) or "" for turn in (req.message or [])]
+        if not warned_scene and any(mark in text for text in texts for mark in SCENE_MARKS):
+            warned_scene.append(True)
+            write("WARN social: the options line of the scene prompt was not found (game text changed?)")
+        return None
+
+    llm.on_request(mod_owner + ":scene", ctx, companion_scene, managers=(SCENE_MANAGER,),
+                   targets=llm.send_targets("llm_manager", ns=False), write=write)
 
     @ctx.wrap("__main__:VacationSocializeResolveManager.__init__", required=False)
     def resolve_init(orig, self, *args, **kwargs):
-        """感情の反映は `npc_id_list` から引かれるので、ここも同じ1人にする。
+        """感情の反映は `npc_id_list` から引かれるので、ここも同じ1人にする。場所も締めへ渡るのでそろえる。
 
         引数は (app, months, quality, life_overview_narration, event_choice_text,
         event_scene_depiction, location_name, npc_id_list)。受け取った形のまま渡す。
@@ -390,6 +494,7 @@ def apply(ctx):
                 args, kwargs, done = frames.replace_arg(args, kwargs, "npc_id_list", 7, [partner[0]])
                 write("social: npc_id_list {} -> [{}]{}".format(
                     before, partner[0], "" if done else " (argument not reached)"))
+                args, kwargs = swap_location("manager", "location_name", 6, args, kwargs)
         except Exception:
             ctx.log_exc("inn quality: cannot replace npc_id_list")
         return orig(self, *args, **kwargs)

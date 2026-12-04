@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """作業台の規則（表と式）。Kivy もゲームも読まない（`tools/tests` から直に試す）。
 
-素のクラフトの実測は GAME.md §2.14.2（強さは主人公の攻撃力だけで決まる）。この MOD は式を替える。
+素のクラフトの実測は GAME.md §2.14.2（強さは主人公の器用とレベルだけで決まる）。この MOD は式を替える。
 
     腕           = (器用と知力の平均 ＋ 熟練の★ × 2) × (Lv + 5) ÷ 5
     到達点       = 武器の強さが 腕 × 0.9 に当たるレベル（76 まで）
@@ -274,18 +274,22 @@ def gain_range(level, top, rate_lo, rate_hi, slant, lift=0):
 
     伸びは (到達点 − 素材のレベル) × 相性の割合。方向ごとの倍率（`SLANT_GAIN`）を掛けて素材のレベルに足す。
     大胆だけは下の倍率が負で、素材のレベルを割る。素材のレベルが到達点以上なら伸びず、大胆だけ上下に振れる。
-    `lift` は道具の押し上げ（幅に対する %）。
+    `lift` は道具の押し上げ（その割合での幅に対する %）。
+    割合に幅があるとき（案を出す前の見込み）、下は両端の割合それぞれで押し上げた下限の小さい方。
+    下と上の割合をまたいだ幅に押し上げを掛けると、案の札に出る下限より高く出る。
     """
     base = int(round(float(level)))
     room = max(0.0, float(top) - float(level))
     a, b = SLANT_GAIN.get(slant, SLANT_GAIN[KEEN])
+    share = min(100, max(0, lift or 0)) / 100.0
     if room <= 0:
         low, high = (base - BOLD_SWING, base + BOLD_SWING) if slant == BOLD else (base, base)
+        low = low + (high - low) * share
     else:
-        low = float(level) + room * (rate_hi if a < 0 else rate_lo) * a
+        # 押し上げた下限は 素材のレベル ＋ 伸びしろ × 割合 × (a ＋ (b − a) × 押し上げ)。割合に対して一次なので両端を見る
+        coef = a + (b - a) * share
+        low = float(level) + room * min(rate_lo * coef, rate_hi * coef)
         high = float(level) + room * rate_hi * b
-    if lift:
-        low = low + (high - low) * min(100, max(0, lift)) / 100.0
     low, high = int(round(low)), int(round(high))
     return max(1, min(low, high)), max(1, high)
 

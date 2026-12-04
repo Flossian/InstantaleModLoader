@@ -144,6 +144,45 @@ def _line(kit, text, scale, color, halign="left", height=None):
     return label
 
 
+def clip_lines(label, text, width, max_lines):
+    """`text` を幅 `width` で折り返して `max_lines` 行に収まらなければ、収まる所まで詰めて末尾を「…」にした文。
+
+    行はローダの `ui.text_lines`（ラベルの書式を写した別の組版。テクスチャは作らない）で数える。
+    `max_lines` だけだと、超えた行が印なしで消える。測れないときは `text` をそのまま返す（幅の変化の中で落とさない）。
+    マークアップは数えないので、マークアップを切ったラベルに使う。
+    """
+    if not text or not width or width <= 1 or max_lines <= 0:
+        return text
+
+    def fits(candidate):
+        measured = ui.text_lines(label, candidate, width)
+        if measured is None:
+            raise LookupError("cannot measure")
+        return measured[0] <= max_lines
+
+    try:
+        if fits(text):
+            return text
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if fits(text[:mid].rstrip() + "…"):
+                lo = mid
+            else:
+                hi = mid - 1
+        return text[:lo].rstrip() + "…"
+    except Exception:
+        return text
+
+
+def _clipped(kit, text, scale, color, max_lines):
+    """折り返す字で、`max_lines` 行を超える分は「…」で切る（`clip_lines`）。"""
+    label = kit.label(text, scale, color)
+    label.max_lines = max_lines
+    label.bind(width=lambda w, value: setattr(w, "text", clip_lines(w, text, value, max_lines)))
+    return label
+
+
 def _divider(kit):
     from kivy.uix.widget import Widget
     return _fill(Widget(size_hint_y=None, height=max(1, int(round(kit.px(1))))), panels.FAINT)
@@ -526,11 +565,13 @@ class BenchWindow(object):
         row.add_widget(_line(kit, info.get("name") or "", panels.BODY, panels.TEXT, height=height))
         box.add_widget(row)
         box.add_widget(_line(kit, info.get("kind") or "", panels.TICK, panels.DIM))
-        text = _line(kit, info.get("description") or "", panels.TICK, panels.DIM,
-                     height=kit.base * panels.TICK * 1.5 * 2)
+        description = info.get("description") or ""
+        text = _line(kit, description, panels.TICK, panels.DIM, height=kit.base * panels.TICK * 1.5 * 2)
         text.shorten = False
+        text.markup = False
         text.valign = "top"
         text.max_lines = 2
+        text.bind(width=lambda w, value: setattr(w, "text", clip_lines(w, description, value, 2)))
         box.add_widget(text)
         return box
 
@@ -917,9 +958,7 @@ class BenchWindow(object):
                 side.add_widget(RangeBar(kit, info))
                 if info.get("stat_text"):
                     side.add_widget(_line(kit, info["stat_text"], panels.TICK, panels.TEXT))
-            method = kit.label(info.get("method") or "", panels.META, panels.TEXT)
-            method.max_lines = 2
-            side.add_widget(method)
+            side.add_widget(_clipped(kit, info.get("method") or "", panels.META, panels.TEXT, 2))
         if info.get("left"):
             side.add_widget(self.left_row(info["left"], info.get("left_image")))
         if made and info.get("skill"):
@@ -930,9 +969,7 @@ class BenchWindow(object):
         top.add_widget(side)
         block.add_widget(top)
         if info.get("description"):
-            text = kit.label(info["description"], panels.TICK, panels.DIM)
-            text.max_lines = 3
-            block.add_widget(text)
+            block.add_widget(_clipped(kit, info["description"], panels.TICK, panels.DIM, 3))
         return block
 
 
