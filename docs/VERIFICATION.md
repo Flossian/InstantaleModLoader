@@ -148,7 +148,7 @@
 
 | mod | 状態 |
 | --- | --- |
-| `401_battle_character_context` | 成立（版8 で主人公 3 部位・仲間 2 部位、追記 1101 字）。版10 も成立（[§3.77](verification/3.77.md) / [§3.88](verification/3.88.md)） |
+| `401_battle_character_context` | 成立（版8 で主人公 3 部位・仲間 2 部位、追記 1101 字）。版10 も成立（[§3.77](verification/3.77.md) / [§3.88](verification/3.88.md)）。版13 の仲間の手番の決まりは、記録したリクエストの送り直しで取り違え 26/96 回が 0 回。実機は未（[§3.149](verification/3.149.md)） |
 | `402_party_inventory_transfer` | 版19 の右クリックの装備と連携 API 経由・ドラッグは成立（[§3.70](verification/3.70.md)）。版25 も成立（[§3.88](verification/3.88.md)）。版21 の会話の選択肢へ戻るのは未（[§3.72](verification/3.72.md)）。版26 の宣言型の API への乗せ替えは実機で成立（並び・ウィンドウの開け閉め・保存と読み直し）（[§3.109](verification/3.109.md)） |
 | `403_npc_social_memory` | オフラインのみ（33件）。実機は `404_` の回の `changed: false` と、`323_` が書いた関係の読み返しまで（[§2.78](verification/2.78.md) / [§3.44](verification/3.44.md)）。前後の処理をローダの連携 API へ移した。実機は未（[§3.113](verification/3.113.md)）。版10 で LLM に渡す材料の字数切りを外した。オフラインまで（[§3.128](verification/3.128.md)） |
 | `404_party_talk` | 実機6回で決着（[§2.78](verification/2.78.md)）。レビューで直した9点は未（[§3.41](verification/3.41.md)）。版10 のロードの戻りは成立（[§3.88](verification/3.88.md)）。版11 の宣言型の API への乗せ替えは実機で成立（パーティー会話・閉じた後の戻り・保存と読み直し）（[§3.109](verification/3.109.md)）。版12 で LLM に渡す材料の字数切りを外した。オフラインまで（[§3.128](verification/3.128.md)）。版13 の話し手ごとの表情は実機で成立（仲間2人・3ラウンド）（[§3.132](verification/3.132.md)） |
@@ -398,6 +398,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.146 好感度50以上の同行者は宿で交流すると仲間になる（`150_fix_companion_relationship`）: 実機で #1 が成立](verification/3.146.md)
 - [3.147 同行者との社交の場所と選択肢（`327_` 版9・`315_` 版12）: 実機で #1〜#4・#6〜#8 が成立、起動し直すと残りの活動が消える不具合が見つかった](verification/3.147.md)
 - [3.148 鍛冶屋の鍛え直し・クラフトの作業台・素手の攻撃（`351_blacksmith_overhaul`・`352_craft_overhaul`・`353_unarmed_combat`）: 鍛え方3つ・打ち込み・ドラッグ&ドロップ・案と熟練・素手の値と籠手・審判への一言・読み込み直後の装備中の扱いは実機で成立、6段目以上の素材・防具の鍛え直し・値引き・道具の置き場・魔法の素手・英語表示は未](verification/3.148.md)
+- [3.149 仲間の手番の描写が主人公の攻撃にすり替わる件（`401_battle_character_context` 版13）: 記録した審判のリクエストの送り直しで、決まりを足すと 96 回中 26 回の取り違えが 0 回になった。実機は未](verification/3.149.md)
 <!-- verification-index: end -->
 
 ---

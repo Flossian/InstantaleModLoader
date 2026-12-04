@@ -9,6 +9,7 @@
   追記   … 最後の user message の末尾へ足し、呼び出し元の list / dict は壊さない
   上限   … 1項目ずつの上限と、同行者全員ぶんの合計上限が効く
   控え   … runtime に無い項目だけ `World.generate_character` の保存辞書から補う
+  手番   … 仲間の手番（`referee_npc`）だけ、手番の人物の決まりを塊の末尾に足す
 
 ゲームが起動していなくても走るので、mod を編集したらまずこれを通すこと。
 """
@@ -346,6 +347,48 @@ check("例外を残さない", ctx.errors == [] and ctx3.errors == [] and ctx4.e
       ctx.errors + ctx3.errors + ctx4.errors)
 for folder in (out_dir, out_dir3, out_dir4):
     shutil.rmtree(folder, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- 仲間の手番の行動者
+# referee_npc(player, combat_log, actor_name, actor, side, party, current_enemy_dict) の中で送り口が呼ばれる
+print("仲間の手番の行動者")
+NPC_TURN = "scripts.llm.llm_manager_battle:referee_npc"
+app = party_of(1, profile="短剣使い。")
+app.player = app.world.characters["player"]
+app.in_battle = True
+ally = app.world.characters["80"]
+wolf = Character(None, "狼")
+ctx, send, sent, out_dir = build(app)
+referee = ctx.hooks.get(NPC_TURN)
+check("referee_npc を包む", referee is not None, sorted(ctx.hooks))
+
+
+def turn(actor_name, actor, manager="referee_npc"):
+    def orig(player, combat_log, actor_name, actor, side, party, enemies):
+        send(manager, user_message())
+        return {"narration": "…"}
+    return referee(orig, app.player, "戦闘開始！", actor_name, actor, "味方陣営", app.party, {"狼1": wolf})
+
+
+turn("同行者0", ally)
+block = appended_block(sent)
+rule = MOD.TURN_RULE.format(actor="同行者0", player="主人公")
+check("仲間の手番は決まりを足す", rule in block, block[-200:])
+check("決まりは塊の末尾", block.endswith(rule), block[-120:])
+check("ログに手番の人物を残す", any("turn of 同行者0" in n for n in ctx.notes), ctx.notes[-1:])
+
+turn("主人公", app.player)
+check("主人公の手には足さない", "【この手番の行動者】" not in appended_block(sent), appended_block(sent)[-120:])
+turn("狼1", wolf)
+check("敵の手には足さない", "【この手番の行動者】" not in appended_block(sent), appended_block(sent)[-120:])
+turn("同行者0", ally, manager="referee_npc_rewrite")
+check("referee_npc の外の審判には足さない", "【この手番の行動者】" not in appended_block(sent),
+      appended_block(sent)[-120:])
+send("referee_npc", user_message())
+check("審判が終われば控えを残さない", "【この手番の行動者】" not in appended_block(sent),
+      appended_block(sent)[-120:])
+check("例外を残さない（手番）", ctx.errors == [], ctx.errors)
+shutil.rmtree(out_dir, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- 他の戦闘フラグ

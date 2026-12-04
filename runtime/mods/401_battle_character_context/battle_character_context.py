@@ -38,6 +38,14 @@ referee は1手ごとに呼ばれるので、項目ごとの上限（`FIELD_CHAR
 合計は人数で割って1人ぶんの予算にし、溢れた分は末尾の項目から落とす。
 効きは追記時のログの文字数で数える。
 
+## 仲間の手番の行動者
+
+仲間の手番の審判（`referee_npc`）では、描写の主語が主人公にすり替わることがあった
+（主人公の装備が目立つ世界で約1割。VERIFICATION.md §3.149）。
+`referee_npc` を包んで手番の人物を控え、仲間の手番だけ塊の末尾に
+「今回行動するのは'<名前>'だけ」の決まりを足す。主人公の手と敵の手には足さない。
+敵かどうかは引数の `current_enemy_dict`、主人公かどうかは引数の `player` で見る（陣営の文字列は読まない）。
+
 ## 保存辞書の控え
 
 NPC の runtime の Character には口調などが載らないことがある。
@@ -46,6 +54,8 @@ NPC の runtime の Character には口調などが載らないことがある�
 装備・持ち物の有無では絞らない。
 タイトルへ戻るときに控えを捨て、別ワールド・別セーブへの持ち越しを防ぐ。
 """
+
+import threading
 
 from instantale_modloader import equipment, frames, items, llm, loads, ui
 from instantale_modloader.state import process_store
@@ -90,6 +100,15 @@ BLOCK_TOTAL_CHARS = 6000
 #: 何人居ても1人ぶんはこれだけ確保する（名前とHPだけになるのを避ける）。
 MEMBER_MIN_CHARS = 900
 
+#: 仲間・敵の手番の審判。引数は (player, combat_log, actor_name, actor, side, party, current_enemy_dict)。
+NPC_TURN_TARGET = "scripts.llm.llm_manager_battle:referee_npc"
+#: 仲間の手番の決まりを足す manager_name。
+NPC_TURN_MANAGER = "referee_npc"
+#: 仲間の手番に塊の末尾へ足す決まり（VERIFICATION.md §3.149 で比べた文のまま）。
+TURN_RULE = ("【この手番の行動者】\n"
+             "今回行動するのは'{actor}'だけ。narration は'{actor}'の行動を主語にして描く。"
+             "player（{player}）や他のメンバーの攻撃・行動は描かない（場にいる描写に留める）。")
+
 # 現行リコンで確認された battle referee の manager_name。
 # この名前の推論にだけ補足する。他のLLM処理には触らない。
 BATTLE_MANAGERS = {
@@ -115,6 +134,9 @@ def apply(ctx):
     state = process_store(STATE_ATTR, {
         "saved_character": {},   # character_id -> ロード時の保存辞書の写し（runtime に欠ける項目の拠り所）
     })
+    # 審判の間だけの、仲間の手番の控え。スレッドの id -> (手番の人物の名前, 主人公の名前)。
+    # `referee_npc` の中で送り口が呼ばれるので、同じスレッドで引く。
+    turns = {}
 
     # ------------------------------------------------------------ 安全な読み取り
 
@@ -510,6 +532,41 @@ def apply(ctx):
     # タイトルへ戻る前はローダの窓口 `loads` の TITLE（TECH.md §3.3.21）。
     loads.on(owner, ctx, (loads.TITLE,), before=clear_saved_character_cache, write=write)
 
+    def party_turn_of(args, kwargs):
+        """`referee_npc` の引数から、仲間の手番なら (手番の人物の名前, 主人公の名前) を返す。
+
+        主人公の手（`actor` が `player`）と敵の手（`actor` が `current_enemy_dict` に居る）は None。
+        """
+        player = frames.arg(args, kwargs, "player", 0)
+        actor_name = frames.arg(args, kwargs, "actor_name", 2)
+        actor = frames.arg(args, kwargs, "actor", 3)
+        enemies = frames.arg(args, kwargs, "current_enemy_dict", 6)
+        if actor is None or not isinstance(actor_name, str) or not actor_name.strip():
+            return None
+        if actor is player:
+            return None
+        if isinstance(enemies, dict) and any(holder is actor for holder in enemies.values()):
+            return None
+        player_name = text_of(player, "name") or "player"
+        return actor_name.strip(), player_name
+
+    @ctx.wrap(NPC_TURN_TARGET, required=False, safe=True)
+    def referee_npc(orig, *args, **kwargs):
+        """手番の人物を控えてから審判を呼ぶ。送り口（`battle_request`）がこの控えで決まりを足す。"""
+        key = threading.get_ident()
+        try:
+            turn = party_turn_of(args, kwargs)
+        except Exception:
+            turn = None
+            ctx.log_exc("battle character context: cannot read the turn of referee_npc")
+        if turn is None:
+            return orig(*args, **kwargs)
+        turns[key] = turn
+        try:
+            return orig(*args, **kwargs)
+        finally:
+            turns.pop(key, None)
+
     def battle_request(req):
         """戦闘の審判の頼みに仲間の塊を足す（窓口 `llm.on_request` の書き換え）。
 
@@ -542,11 +599,16 @@ def apply(ctx):
                 write("WARN {}: no party-member context built".format(manager_name))
                 return None
 
+            turn = turns.get(threading.get_ident()) if manager_name == NPC_TURN_MANAGER else None
+            if turn is not None:
+                block += "\n\n" + TURN_RULE.format(actor=turn[0], player=turn[1])
+
             replaced = append_block(message, block)
             if replaced is message:
                 return None
-            write("{}: appended {} character(s), {} chars".format(
-                manager_name, count, len(block)))
+            write("{}: appended {} character(s), {} chars{}".format(
+                manager_name, count, len(block),
+                "; turn of {}".format(turn[0]) if turn is not None else ""))
             return replaced
         except Exception:
             ctx.log_exc("battle character context: cannot build/append context")
