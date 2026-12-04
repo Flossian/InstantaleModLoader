@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""クラフトの画面を、作る前に案と出来の見込みが見える「作業台」にする（開発中）。
+"""クラフトの画面を、作る前に案と出来の見込みが見える「作業台」にする。
 
     [クラフトのアイコン]  素のクラフトの画面の代わりに「作業台」の画面
                           （左: 所持品のグリッド・品の詳細・合計 / 中: 土台・素材・道具の置き場と見込み / 右: 案）
@@ -86,7 +86,7 @@ NO_TEXT = "特になし"
 LLM_TIMEOUT = 90
 
 # ---- コード側の決まり
-OWNER = "928_craft_overhaul"
+OWNER = "352_craft_overhaul"
 LOG_BASENAME = "craft_overhaul.log"
 STORE_ATTR = "_instantale_craft_overhaul"
 IDEA_MANAGER = "mod_craft_overhaul_ideas"

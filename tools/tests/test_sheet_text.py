@@ -55,11 +55,11 @@ def main():
                 "detail": {"name": "格闘の熟練 ★1", "effects": ["素手の攻撃 +33", {"text": "次", "condition": "battle"}],
                            "text": "説明"}}
 
-    sheet_text.on("929_unarmed_combat", fists, fist_entry)
+    sheet_text.on("353_unarmed_combat", fists, fist_entry)
     rows = sheet_text.entries(app, hero)
     check("関数に app と人物を渡す", seen[-1] == (app, hero), seen)
     check("項目に持ち主と行を足して返す",
-          [(r["owner"], r["line"]) for r in rows] == [("929_unarmed_combat", "格闘 ★1(21/60)")], rows)
+          [(r["owner"], r["line"]) for r in rows] == [("353_unarmed_combat", "格闘 ★1(21/60)")], rows)
     check("効果の文字列は {text} にそろえ、辞書の効果はほかの鍵ごと残す",
           rows[0]["detail"]["effects"] == [{"text": "素手の攻撃 +33"}, {"text": "次", "condition": "battle"}], rows)
     check("説明の名前と文", rows[0]["detail"]["name"] == "格闘の熟練 ★1" and rows[0]["detail"]["text"] == "説明", rows)
@@ -74,9 +74,9 @@ def main():
           [r["line"] for r in sheet_text.entries(app, hero)])
     check("説明を持たない項目の detail は None",
           [r["detail"] for r in sheet_text.entries(app, hero) if r["line"] == "剣 ★2"] == [None])
-    sheet_text.on("929_unarmed_combat", fists, fist_entry)
+    sheet_text.on("353_unarmed_combat", fists, fist_entry)
     check("同じ持ち主の登録し直しは差し替えて後ろへ回る",
-          sheet_text.owners() == ["900_early", "410_weapon_skill_chance", "929_unarmed_combat"], sheet_text.owners())
+          sheet_text.owners() == ["900_early", "410_weapon_skill_chance", "353_unarmed_combat"], sheet_text.owners())
 
     print("形")
     shape = Ctx()

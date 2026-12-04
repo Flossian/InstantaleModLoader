@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""素手でも筋力に見合ったダメージで戦えるようにする（開発中）。
+"""素手でも筋力に見合ったダメージで戦えるようにする。
 
 素のゲームは、主人公が武器を持っていないとき、素点 `get_base_damage_value(能力, 武器の攻撃力)`
 （2 × √(能力 × 武器の攻撃力)）に武器の攻撃力として 1 を渡す。素点は 2√攻撃力 になり、攻撃力 420 でも 41、
@@ -37,7 +37,7 @@ REFEREE_NOTE = True            # 審判のプロンプトに、素手で戦っ�
 
 LOG_BASENAME = "unarmed_combat.log"
 STATE_DIRNAME = "unarmed_combat"
-OWNER = "929_unarmed_combat"
+OWNER = "353_unarmed_combat"
 STORE_ATTR = "_instantale_unarmed_combat"
 
 #: 窓口 `status_text` で書き換える順。333 の装備の合算（20）の後、130 の通貨（30）の前。

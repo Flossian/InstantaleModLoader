@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""928_craft_overhaul（開発中）の規則（`rules.py`）をゲーム抜きで通す。
+"""352_craft_overhaul の規則（`rules.py`）をゲーム抜きで通す。
 
-    python tools/tests/test_wip_craft_overhaul.py
+    python tools/tests/test_craft_overhaul.py
 
   素材     … 素材のレベルは、いちばん高い価値 ＋ ほかの 5%。品ごとに効く分と、品を足したときに増える分
   案の数   … 器用と知力の平均で2つか3つ

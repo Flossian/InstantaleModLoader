@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""鍛冶屋の装備の強化を、主の腕前と打ち込みで仕上がりが決まる鍛え直しにする（開発中）。
+"""鍛冶屋の装備の強化を、主の腕前と打ち込みで仕上がりが決まる鍛え直しにする。
 
     [鍛冶屋の主との会話]  「装備の強化を」→ 素の強化の画面の代わりに「鍛冶場」の画面
                           （左: 所持品のグリッドと品の詳細 / 中: 品を載せた台・素材の受け皿・強化段階と鍛え方3つ
@@ -97,7 +97,7 @@ FINISH_LINE_MAX = 80
 LLM_TIMEOUT = 60
 
 # ---- コード側の決まり
-OWNER = "927_blacksmith_overhaul"
+OWNER = "351_blacksmith_overhaul"
 LOG_BASENAME = "blacksmith_overhaul.log"
 PLAY_DIRNAME = "blacksmith_overhaul_play"
 WORLD_DIRNAME = "blacksmith_overhaul_world"

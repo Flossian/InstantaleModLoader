@@ -572,7 +572,7 @@ def run():
         return {"line": "格闘 ★1(21/60)",
                 "detail": {"name": "格闘の熟練 ★1", "effects": ["素手の攻撃 +33"], "text": "説明"}}
 
-    sheet_text.on("929_unarmed_combat", WindowCtx(), fist_entry)
+    sheet_text.on("353_unarmed_combat", WindowCtx(), fist_entry)
     hud.visible_character_sheet_data = {"name": "エリス"}
     toggle()
     toggle()
@@ -587,7 +587,7 @@ def run():
     check("項目を返さない相手の箱は元のまま", skills6 == "スキル:\n影抜き", skills6)
     nobody = FakeCharacter("ノーラ")
     app.world.characters["72"] = nobody
-    sheet_text.on("929_unarmed_combat", WindowCtx(), lambda a, c: {"line": "格闘 ★0(0/20)"})
+    sheet_text.on("353_unarmed_combat", WindowCtx(), lambda a, c: {"line": "格闘 ★0(0/20)"})
     hud.visible_character_sheet_data = {"name": "ノーラ"}
     toggle()
     toggle()
@@ -597,7 +597,7 @@ def run():
     def broken(a, c):
         raise RuntimeError("壊れた")
 
-    sheet_text.on("929_unarmed_combat", WindowCtx(), broken)
+    sheet_text.on("353_unarmed_combat", WindowCtx(), broken)
     toggle()
     toggle()
     skills8 = "".join(box.text for box in layout.children if box.text.startswith("スキル"))

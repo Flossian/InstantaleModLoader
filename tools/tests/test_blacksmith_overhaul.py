@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""927_blacksmith_overhaul（開発中）の規則（`rules.py`）をゲーム抜きで通す。
+"""351_blacksmith_overhaul の規則（`rules.py`）をゲーム抜きで通す。
 
-    python tools/tests/test_wip_blacksmith_overhaul.py
+    python tools/tests/test_blacksmith_overhaul.py
 
   幅       … レア度の倍率・段の割増・得意の上端。丁寧は上の半分、丁寧とふつうは今の値より下にしない、攻めは広げ、
              下限は今の値より下（0 まで。攻めても今の値を超えない品は下げない）

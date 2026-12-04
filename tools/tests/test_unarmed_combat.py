@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""929_unarmed_combat（開発中）をゲーム抜きで通す。
+"""353_unarmed_combat をゲーム抜きで通す。
 
-    python tools/tests/test_wip_unarmed_combat.py
+    python tools/tests/test_unarmed_combat.py
 
   規則     … 素手の値（攻撃力・★・籠手、魔法は魔力）、★の段、籠手の選び方、物理か魔法か、能力欄の書き換え、審判への一言
   素点     … 1手の中で素手の主人公の武器の攻撃力 1 だけを差し替える。武器を持つ・1手の外・1 でない値は触らない
@@ -62,11 +62,11 @@ def load(name, folder, path):
 
 
 folder, entry_path = find_mod("_unarmed_combat")
-pkg = types.ModuleType("mod929")
+pkg = types.ModuleType("mod353")
 pkg.__path__ = [folder]
-sys.modules["mod929"] = pkg
-rules = load("mod929.rules", folder, os.path.join(folder, "rules.py"))
-mod = load("mod929.unarmed_combat", folder, entry_path)
+sys.modules["mod353"] = pkg
+rules = load("mod353.rules", folder, os.path.join(folder, "rules.py"))
+mod = load("mod353.unarmed_combat", folder, entry_path)
 
 # ---------------------------------------------------------------- 規則
 print("規則")
@@ -114,7 +114,7 @@ check("審判への一言は目印のある送信の末尾へ1度だけ",
 
 # ---------------------------------------------------------------- フック
 class FakeCtx(object):
-    _mod = "929_unarmed_combat"
+    _mod = "353_unarmed_combat"
     mod_name = _mod
 
     def __init__(self):

@@ -7,8 +7,8 @@
     "ja": "鍛冶屋の強化を、主の腕前と打ち込みで仕上がりが決まる鍛え直しにする"
   },
   "description": {
-    "en": "Replaces the blacksmith's equipment reinforcement with a forge screen: drag an item from your inventory onto the stand, see the range of the result for each way of forging, and strike three times by stopping a moving mark. The game's reinforcement re-rolls attack and defense and can make an item weaker; careful and normal forging never do. The smith's skill (from their level) decides how many levels they can forge, and their speciality raises the top of the range. Adding a material raises the bottom, and is required from level 6. Affinity with the smith gives discounts. In development",
-    "ja": "鍛冶屋の装備の強化を「鍛冶場」の画面にする。所持品から品を台へ運ぶと鍛え方ごとの仕上がりの幅が出て、動く印を3回止めて打ち込む。素の強化は攻撃力・防御力を引き直すだけで弱くなることがあるが、丁寧に打つ・ふつうに打つは弱くならない。主の腕前（Lv から）で鍛えられる段が決まり、得意な品は幅の上端が上がる。素材を足すと下限が上がり、6段目からは素材が要る。主の好感度で値引きがある。開発中"
+    "en": "Replaces the blacksmith's equipment reinforcement with a forge screen: drag an item from your inventory onto the stand, see the range of the result for each way of forging, and strike three times by stopping a moving mark. The game's reinforcement re-rolls attack and defense and can make an item weaker; careful and normal forging never do. The smith's skill (from their level) decides how many levels they can forge, and their speciality raises the top of the range. Adding a material raises the bottom, and is required from level 6. Affinity with the smith gives discounts.",
+    "ja": "鍛冶屋の装備の強化を「鍛冶場」の画面にする。所持品から品を台へ運ぶと鍛え方ごとの仕上がりの幅が出て、動く印を3回止めて打ち込む。素の強化は攻撃力・防御力を引き直すだけで弱くなることがあるが、丁寧に打つ・ふつうに打つは弱くならない。主の腕前（Lv から）で鍛えられる段が決まり、得意な品は幅の上端が上がる。素材を足すと下限が上がり、6段目からは素材が要る。主の好感度で値引きがある。"
   },
   "version": "1",
   "author": "R01/Flossian",
