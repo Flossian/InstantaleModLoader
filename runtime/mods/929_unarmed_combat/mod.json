@@ -7,8 +7,8 @@
     "ja": "素手でも筋力に見合ったダメージで戦える"
   },
   "description": {
-    "en": "Without a weapon the game's damage barely depends on attack power. Bare hands now hit as hard as attack power, plus a martial arts skill (up to five stars) that rises with each bare-handed blow, plus part of the defense of the gauntlets you wear. A spell cast without a weapon uses magic power. The bare-hand value shows in the Atk bracket of the status panel, and the referee is told you fight bare-handed. In development",
-    "ja": "素のゲームでは、武器を持たない攻撃は攻撃力に関わらずダメージが出ない。素手の強さを攻撃力に揃え、素手で殴るほど上がる格闘の熟練（★5まで）と、着けている籠手の防御力の一部を足す。武器を持たない魔法は魔力で決まる。素手の値は能力欄の Atk の括弧に出て、審判には素手で戦っていることが伝わる。開発中"
+    "en": "Without a weapon the game's damage barely depends on attack power. Bare hands now hit as hard as attack power, plus a martial arts skill (up to five stars) that rises with each bare-handed blow, plus part of the defense of the gauntlets you wear. A spell cast without a weapon uses magic power. The bare-hand value shows in the Atk bracket of the status panel, the skill on the character sheet, and the referee is told you fight bare-handed. In development",
+    "ja": "素のゲームでは、武器を持たない攻撃は攻撃力に関わらずダメージが出ない。素手の強さを攻撃力に揃え、素手で殴るほど上がる格闘の熟練（★5まで）と、着けている籠手の防御力の一部を足す。武器を持たない魔法は魔力で決まる。素手の値は能力欄の Atk の括弧に、熟練は人物欄に出て、審判には素手で戦っていることが伝わる。開発中"
   },
   "version": "1",
   "author": "R01/Flossian",

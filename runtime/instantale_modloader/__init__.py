@@ -581,7 +581,7 @@ def _end_grace(generation=None) -> None:
         _state["settled_generation"] = generation
 
 
-# 小さな窓口（quest_bands / quest_claims / quest_clients / shop_lineup / talk_affinity / town_events /
+# 小さな窓口（quest_bands / quest_claims / quest_clients / sheet_text / shop_lineup / talk_affinity / town_events /
 # value_limits / wanted）は「sys の属性に {持ち主: (ctx, fn, ...)} → alive で絞る → fn →
 # 例外は errors の末尾 20 件」を同じ形で持つ。写すと刈り方や差し替えの並びがずれていったので、
 # その3つの手だけをここに置く。何を返すか・どう束ねるかは各窓口が決める。

@@ -57,6 +57,29 @@ def to_next(count):
     return None
 
 
+def next_step(count):
+    """次の★に要る回数（段の値）。★がいちばん上なら None。"""
+    for step in SKILL_STEPS:
+        if int(count) < step:
+            return step
+    return None
+
+
+def star_bonus(level, stars):
+    """熟練の★が素手の値に足す量（★ × 2 × レベル係数）。"""
+    return max(0, int(number(stars, 0))) * STAR_ABILITY * level_factor(level)
+
+
+def gauntlet_bonus(gauntlet, gauntlet_percent):
+    """籠手が素手の値に足す量（防御力 × 割合）。"""
+    return max(0.0, number(gauntlet, 0.0)) * max(0.0, number(gauntlet_percent, 0.0)) / 100.0
+
+
+def shown(value):
+    """画面に出す整数（能力欄の括弧と同じ丸め）。"""
+    return int(round(value))
+
+
 def unarmed_value(power, level, stars, gauntlet=0, gauntlet_percent=0, physical=True):
     """素手の値。`power` は素点に渡る能力の値（物理は攻撃力、魔法は魔力）。読めなければ None。"""
     power = number(power)
@@ -64,10 +87,7 @@ def unarmed_value(power, level, stars, gauntlet=0, gauntlet_percent=0, physical=
         return None
     if not physical:
         return power
-    stars = max(0, int(number(stars, 0)))
-    gauntlet = max(0.0, number(gauntlet, 0.0))
-    percent = max(0.0, number(gauntlet_percent, 0.0))
-    return power + stars * STAR_ABILITY * level_factor(level) + gauntlet * percent / 100.0
+    return power + star_bonus(level, stars) + gauntlet_bonus(gauntlet, gauntlet_percent)
 
 
 def detail_of(item):
@@ -128,7 +148,7 @@ def restate_attack(text, value):
     """
     if not isinstance(text, str) or value is None:
         return text
-    return re.sub(r"^(Atk:[0-9.]+)\(\+0\)", lambda m: "{}(+{})".format(m.group(1), int(round(value))),
+    return re.sub(r"^(Atk:[0-9.]+)\(\+0\)", lambda m: "{}(+{})".format(m.group(1), shown(value)),
                   text, count=1, flags=re.M)
 
 

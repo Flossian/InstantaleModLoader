@@ -9,6 +9,7 @@
   籠手     … 装備欄の MOD が無いとき、本体の防具の枠の籠手を数える
   熟練     … 素手の物理の手ごとに1回。★が上がった手の後に1行。記録は世界と主人公の組ごと。本体が投げた手は数えない
   能力欄   … 素手なら Atk の括弧の 0 を素手の値に。武器を持てば触らない
+  人物欄   … 素手の主人公の人物欄にだけ、スキルの箱の1行と説明の1件（窓口 sheet_text）。★5 は回数を出さない
   審判     … 主人公の手番の送信にだけ一言を足す。戦闘の外と設定オフでは足さない
 """
 import importlib.util
@@ -29,7 +30,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
-from instantale_modloader import battles, combat, gates, llm, status_text, ui  # noqa: E402
+from instantale_modloader import battles, combat, gates, llm, sheet_text, status_text, ui  # noqa: E402
 
 failures = []
 
@@ -79,6 +80,10 @@ check("読めない能力・0 以下は None",
 check("★の段は 20・60・120・200・300",
       [rules.stars_of(n) for n in (0, 19, 20, 59, 60, 120, 199, 200, 300, 999)] == [0, 0, 1, 1, 2, 3, 3, 4, 5, 5])
 check("次の★までの回数", rules.to_next(0) == 20 and rules.to_next(65) == 55 and rules.to_next(300) is None)
+check("次の★の段", rules.next_step(0) == 20 and rules.next_step(20) == 60 and rules.next_step(299) == 300
+      and rules.next_step(300) is None)
+check("★と籠手の上乗せ", abs(rules.star_bonus(77, 1) - 32.8) < 1e-9 and rules.gauntlet_bonus(300, 50) == 150.0
+      and rules.shown(658.8) == 659)
 check("記録の回数は読めなければ 0", rules.skill_count({"count": "x"}) == 0 and rules.skill_count(None) == 0)
 
 
@@ -165,6 +170,7 @@ def fresh():
     os.makedirs(OUT_DIR)
     gates.reset_all()
     status_text.reset()
+    sheet_text.reset()
     combat.forget("333_equipment_slots")
     mod._store()["worlds"] = None
     ctx = FakeCtx()
@@ -287,6 +293,45 @@ try:
           status_text.restate(text, app))
     player.equipments["weapon"] = SWORD
     check("武器を持てば触らない", status_text.restate("Atk:208(+255)", app) == "Atk:208(+255)")
+    check("何も握り潰していない", not ctx.errors, ctx.errors)
+
+    print("人物欄")
+    ctx = fresh()
+    player = hero(equipments={"wearable": IRON_GLOVES})
+    app, said = app_with(player)
+    ui.find_app = lambda: app
+    check("窓口 sheet_text のスキルの箱に登録する", sheet_text.owners() == [mod.OWNER], sheet_text.owners())
+    rows = sheet_text.entries(app, player)
+    check("素手・★0 は「★0(回数/次の段)」", [r["line"] for r in rows] == ["格闘 ★0(0/20)"], rows)
+    check("★0 の説明は籠手と次の★まで（★の上乗せは出さない）",
+          rows and rows[0]["detail"]["effects"] == [{"text": "鉄の籠手: 素手の攻撃 +128"},
+                                                    {"text": "次の★まで素手で 20 回"}], rows)
+    for _ in range(21):
+        strike(ctx, app, 208)
+    rows = sheet_text.entries(app, player)
+    check("★1・21回は「★1(21/60)」", [r["line"] for r in rows] == ["格闘 ★1(21/60)"], rows)
+    check("説明は名前・★の上乗せ・籠手・次の★まで・説明の文",
+          rows and rows[0]["detail"] == {"name": "格闘の熟練 ★1",
+                                         "effects": [{"text": "素手の攻撃 +26"}, {"text": "鉄の籠手: 素手の攻撃 +128"},
+                                                     {"text": "次の★まで素手で 39 回"}],
+                                         "text": mod.SHEET_TEXT}, rows)
+    mod.GAUNTLET_PERCENT = 0
+    rows = sheet_text.entries(app, player)
+    check("籠手の割合 0 なら籠手の行を出さない",
+          rows and [e["text"] for e in rows[0]["detail"]["effects"]] == ["素手の攻撃 +26", "次の★まで素手で 39 回"],
+          rows)
+    mod.GAUNTLET_PERCENT = 50
+    from instantale_modloader import state as loader_state
+    record = mod._store()["worlds"].load(loader_state.playthrough_key(app))
+    record["count"] = 300
+    rows = sheet_text.entries(app, player)
+    check("★5 は回数を出さず、次の★までも出さない",
+          [r["line"] for r in rows] == ["格闘 ★5"]
+          and [e["text"] for e in rows[0]["detail"]["effects"]] == ["素手の攻撃 +130", "鉄の籠手: 素手の攻撃 +128"],
+          rows)
+    check("ほかの人物の人物欄には出さない", sheet_text.entries(app, hero()) == [])
+    player.equipments["weapon"] = SWORD
+    check("武器を持てば出さない", sheet_text.entries(app, player) == [])
     check("何も握り潰していない", not ctx.errors, ctx.errors)
 
     print("審判")

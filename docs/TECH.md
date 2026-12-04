@@ -152,6 +152,7 @@ runtime/instantale_modloader/
     talks.py      会話の1手の後・「会話を終了する」・終了処理の前後の処理の連携 API。相手は `orig` の前に読んで渡す（§3.3.36）
     hud.py        HUD の本文・選択肢を塗り直した後と、人物欄を開け閉めした後の処理の連携 API。本文の高さの決め直しの予約（§3.3.37）
     status_text.py  画面左の能力値の欄の文字列を、MOD が順に書き換える連携 API（§3.3.38）
+    sheet_text.py  人物欄のスキルの箱に MOD の項目（1行とマウスを乗せたときの説明）を足す連携 API。出す MOD が登録し、人物欄を描く MOD が読む（§3.3.43）
     twin_windows.py  持ち物を2列で並べる画面を開く・品を動かす・閉じる前後の処理の連携 API（§3.3.39）
     talk_affinity.py  会話で上げられる好感度の上限の連携 API。相手を持つ MOD が狭め、会話で好感度を動かす MOD が聞く（§3.3.8）
     talk_summary.py  会話を閉じるときのゲームの要約のリクエストに、MOD の判定の項目を一緒に載せる連携 API。ラッパーはここ1組（§3.3.16）
@@ -3236,6 +3237,40 @@ child = llm.extend_structure(structure, {"expression": (str, Field(..., descript
 `orig` を2回呼ぶ（足した形が失敗したら元のリクエストで送り直す）・答えそのものを差し替える形（`talk_summary` と `336_` の盗みの判定）と、別のリクエストの名前・型で送り直す形（`921_`、開発中）がこれに当たる。
 載っている MOD は 136 / 334 / 336 / 339 / 342 / 347 / 401。
 検査は `test_window_c9.py`。
+
+#### 3.3.43 人物欄の箱に MOD の項目を足すのも連携 API で（`sheet_text`）
+
+人物欄のスキルの箱は `121_ui_character_sheet` が足した箱で、素のゲームの人物欄には無い。
+ほかの MOD がその箱に行を出すとき、`121_` を import すると MOD どうしの依存になる（§3.2.3）。
+`instantale_modloader/sheet_text.py` は登録簿だけを持ち、何もフックしない。
+項目を出す MOD が登録し、人物欄を描く MOD（`121_`）が人物欄を塗るたびに読む。
+
+```python
+sheet_text.on(owner, ctx, fn, section=sheet_text.SKILLS, order=0, write=write)    # apply() の中で
+fn(app, character) -> None             # 出さない
+                   -> 項目 / [項目, …]
+# 項目 = {"line": "格闘 ★1(21/60)",
+#         "detail": {"name": "格闘の熟練 ★1", "effects": ["素手の攻撃 +33", …], "text": "説明の文"}}
+rows = sheet_text.entries(app, character, sheet_text.SKILLS)    # 描く側。[{"owner", "line", "detail"}, …]
+sheet_text.off(owner)
+```
+
+| 項目の欄 | 中身 |
+|---|---|
+| `line` | 箱に足す1行。スキル名の後ろに並ぶ。空なら項目ごと数えない |
+| `detail` | マウスを乗せたときの説明の1件（省いてよい）。`121_` の `skill_details` と同じ形 `{"name", "effects", "text"}` |
+| `detail["effects"]` | 効果の行。文字列は `{"text": 文字列}` にそろえ、辞書はほかの鍵（`condition` / `tone` / `bullet`）ごと渡す。`text` の無い効果は落とす |
+
+| 決まり | 理由 |
+|---|---|
+| `character` は人物欄に出ている人物（主人公とは限らない）。出さない相手には `fn` が None を返す | 人物欄は仲間の欄も同じ箱で描く。誰の欄に出すかは項目を出す MOD が決める |
+| 並びは `order` の小さい順、同じなら登録の古い順。同じ持ち主の登録し直しは差し替えて後ろへ回る（`window_put`） | |
+| `fn` の例外は握って `errors` に残し、その MOD は何も出さなかったものとみなす。WARN は持ち主ごとに1回（`write` があればそこへ） | 1本の不具合で人物欄が塗られなくならない。人物欄は開くたびに塗るので、同じ失敗を毎回書かない |
+| 箱は今は `SKILLS` だけ。知らない箱・関数でない `fn`・数でない `order` は登録で弾く | 箱を増やすときは描く側と一緒に足す |
+
+描く MOD が入っていなければ項目はどこにも出ない（素の人物欄にはスキルの箱が無い）。
+載っている MOD は 929（開発中）、描くのは 121。
+検査は `test_sheet_text.py`（窓口）・`test_ui_character_sheet.py`（描く側）。
 
 ### 3.4 まだ現れていない対象を狙う（保留と再適用）
 

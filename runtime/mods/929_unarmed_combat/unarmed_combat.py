@@ -20,11 +20,14 @@
 - 熟練は、素手の物理の素点を使った1手ごとに1回数え、`state/unarmed_combat/` に世界と主人公の組ごとに置く。
   ★が上がった手の後に、物語欄へ1行出す
 - 画面左の能力欄の `Atk:N(+0)` の括弧に素手の値を出す（ローダの窓口 `status_text`）
+- 素手のとき、人物欄のスキルの箱に熟練の★と回数の1行、マウスを乗せたときの説明に効いている量を出す
+  （ローダの窓口 `sheet_text`。描くのは `121_ui_character_sheet`）
 - 審判への送信のうち主人公の手番のもの（目印「今、プレイヤーである<名前>は」）に、素手で戦っていることを1行足す
   （`llm.wrap_outgoing`。設定 `REFEREE_NOTE`）
 """
 
-from instantale_modloader import battles, combat, equipment, frames, llm, state as loader_state, status_text, ui
+from instantale_modloader import (battles, combat, equipment, frames, llm, sheet_text, state as loader_state,
+                                  status_text, ui)
 
 from . import rules
 
@@ -47,6 +50,15 @@ PLAYER_TURN_MARKER = "今、プレイヤーである{}は"
 RANK_UP = "格闘の熟練が★{stars}になった。"
 NOTE = "【素手】{name}は武器を持たず、素手で戦っている（格闘の熟練 ★{stars}/5）。攻撃は拳や蹴りなどの格闘として描写する。"
 NOTE_GAUNTLET = "【素手】{name}は武器を持たず、{gauntlet}を着けた素手で戦っている（格闘の熟練 ★{stars}/5）。攻撃は拳や蹴りなどの格闘として描写する。"
+#: 人物欄のスキルの箱の1行（`121_ui_character_sheet` が窓口 `sheet_text` から読んで描く）。
+SHEET_LINE = "格闘 ★{stars}({count}/{step})"
+SHEET_LINE_TOP = "格闘 ★{stars}"
+#: 人物欄のスキルの箱にマウスを乗せたときの説明の1件。
+SHEET_NAME = "格闘の熟練 ★{stars}"
+SHEET_STARS = "素手の攻撃 +{value}"
+SHEET_GAUNTLET = "{gauntlet}: 素手の攻撃 +{value}"
+SHEET_NEXT = "次の★まで素手で {left} 回"
+SHEET_TEXT = "素手で攻撃した手ごとに上がり、★5 まで。武器を持っている間は効かない。"
 
 
 def _store():
@@ -211,6 +223,35 @@ def apply(ctx):
         return None if restated == text else restated
 
     status_text.on(OWNER, ctx, status_line, order=STATUS_ORDER, write=write)
+
+    # ------------------------------------------------------------ 人物欄
+    def sheet_entry(app, character):
+        """人物欄のスキルの箱に出す格闘の熟練（ローダの窓口 `sheet_text`）。主人公が素手のときだけ。"""
+        player = player_of(app)
+        if player is None or character is not player:
+            return None
+        now = unarmed_now(app)
+        if now is None:
+            return None
+        count = rules.skill_count(skill_of(app)[1])
+        stars = rules.stars_of(count)
+        step = rules.next_step(count)
+        line = (SHEET_LINE_TOP.format(stars=stars) if step is None
+                else SHEET_LINE.format(stars=stars, count=count, step=step))
+        effects = []
+        if stars:
+            effects.append(SHEET_STARS.format(value=rules.shown(
+                rules.star_bonus(frames.attr(player, "experience_level", None), stars))))
+        gauntlet = rules.gauntlet_bonus(now["gauntlet_value"], GAUNTLET_PERCENT)
+        if now["gauntlet"] is not None and rules.shown(gauntlet) > 0:
+            effects.append(SHEET_GAUNTLET.format(gauntlet=frames.attr(now["gauntlet"], "name", None) or "",
+                                                 value=rules.shown(gauntlet)))
+        if step is not None:
+            effects.append(SHEET_NEXT.format(left=step - count))
+        return {"line": line,
+                "detail": {"name": SHEET_NAME.format(stars=stars), "effects": effects, "text": SHEET_TEXT}}
+
+    sheet_text.on(OWNER, ctx, sheet_entry, section=sheet_text.SKILLS, write=write)
 
     # ------------------------------------------------------------ 審判への一言
     def rewrite_outgoing(texts, site):

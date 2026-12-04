@@ -25,6 +25,7 @@
   スキル    … 辞書・配列・オブジェクトのどれでも名前が出る
   特性      … ゲームが空のまま置いている箱に入る（元は中央寄せ・広い余白）
   別人      … 人物欄に出ている名前が別人なら、その相手の値を出す
+  窓口      … ローダの窓口 sheet_text の項目をスキル名の後ろに並べ、説明の窓にも件を足す
 
 ゲーム側の作り（`212_probe_character_sheet` で採寸。
 窓 1920x1000）: 枠 810x497 `pos_hint {center_x:0.37, center_y:0.68}`、
@@ -552,6 +553,68 @@ def run():
     skills4 = "".join(box.text for box in layout.children if box.text.startswith("スキル"))
     check("名前が引けない相手の欄にプレイヤーのスキルを描かない（地響きの断罪はプレイヤーのもの）",
           "地響きの断罪" not in skills4, skills4)
+    hud.visible_character_sheet_data = {"name": "カイル"}
+
+    print("\n[窓口] ほかの MOD がスキルの箱に足す項目（sheet_text）")
+    from instantale_modloader import sheet_text
+
+    class WindowCtx(object):
+        def superseded(self):
+            return False
+
+    sheet_text.reset()
+    asked = []
+
+    def fist_entry(a, character):
+        asked.append(character)
+        if character is not player:
+            return None
+        return {"line": "格闘 ★1(21/60)",
+                "detail": {"name": "格闘の熟練 ★1", "effects": ["素手の攻撃 +33"], "text": "説明"}}
+
+    sheet_text.on("929_unarmed_combat", WindowCtx(), fist_entry)
+    hud.visible_character_sheet_data = {"name": "エリス"}
+    toggle()
+    toggle()
+    skills5 = "".join(box.text for box in layout.children if box.text.startswith("スキル"))
+    check("項目の行はスキル名の後ろに並ぶ",
+          skills5.splitlines() == ["スキル:", "地響きの断罪", "格闘 ★1(21/60)"], skills5)
+    check("窓口には人物欄に出ている人物を渡す", asked and asked[-1] is player, asked)
+    hud.visible_character_sheet_data = {"name": "カイル"}
+    toggle()
+    toggle()
+    skills6 = "".join(box.text for box in layout.children if box.text.startswith("スキル"))
+    check("項目を返さない相手の箱は元のまま", skills6 == "スキル:\n影抜き", skills6)
+    nobody = FakeCharacter("ノーラ")
+    app.world.characters["72"] = nobody
+    sheet_text.on("929_unarmed_combat", WindowCtx(), lambda a, c: {"line": "格闘 ★0(0/20)"})
+    hud.visible_character_sheet_data = {"name": "ノーラ"}
+    toggle()
+    toggle()
+    skills7 = "".join(box.text for box in layout.children if box.text.startswith("スキル"))
+    check("スキルが無くても項目があれば見出しと行を出す", skills7 == "スキル:\n格闘 ★0(0/20)", skills7)
+
+    def broken(a, c):
+        raise RuntimeError("壊れた")
+
+    sheet_text.on("929_unarmed_combat", WindowCtx(), broken)
+    toggle()
+    toggle()
+    skills8 = "".join(box.text for box in layout.children if box.text.startswith("スキル"))
+    check("項目の関数が投げてもスキルの箱は塗る（空のまま）", skills8 == "" and not ctx.errors,
+          (skills8, ctx.errors[:2]))
+    rows = [{"owner": "a", "line": "格闘 ★1(21/60)",
+             "detail": {"name": "格闘の熟練 ★1", "effects": [{"text": "素手の攻撃 +33"}], "text": "説明"}},
+            {"owner": "b", "line": "剣 ★2", "detail": None}, {"owner": "c", "line": ""}]
+    check("window_lines は行のある項目の行", sheet.window_lines(rows) == ["格闘 ★1(21/60)", "剣 ★2"])
+    check("window_details は説明のある項目だけを skill_details と同じ形で",
+          sheet.window_details(rows) == [{"name": "格闘の熟練 ★1", "effects": [{"text": "素手の攻撃 +33"}],
+                                          "text": "説明"}])
+    check("説明の窓の文は名前・効果（点つき）・文の順",
+          sheet.detail_pieces(sheet.window_details(rows), {"always"})
+          == [("格闘の熟練 ★1", "name"), ("\n・素手の攻撃 +33", "effect"), ("\n説明", "text")],
+          sheet.detail_pieces(sheet.window_details(rows), {"always"}))
+    sheet_text.reset()
     hud.visible_character_sheet_data = {"name": "カイル"}
 
     print("\n[二つ名] 評判 MOD の控えがあればレベル行に続けて出す")

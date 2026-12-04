@@ -16,6 +16,8 @@
    特性はゲームが作って一度も使っていない箱（`character_sheet_empty`）を借り、
    手配度とスキルは Label を2枚足す。
    何を出すかは `sheet.py`。
+   スキルの箱には、ほかの MOD がローダの窓口 `sheet_text`（TECH.md §3.3.43）に置いた項目も
+   スキル名の後ろに並べ、説明の窓にも件を足す。
 3. 健康状態の欄を書き直す。
    ゲームが英語のまま並べた部位と段階を日本語の行にし、
    下がっている能力値は欄にマウスを乗せたときの説明の窓に出す（GAME.md §2.19.1）。
@@ -58,7 +60,7 @@ TECH.md §3.10 の「完全に元通りにはならないもの」に当たる�
 import os
 import sys
 
-from instantale_modloader import abilities, frames, ui
+from instantale_modloader import abilities, frames, sheet_text, ui
 from instantale_modloader import hud as hud_window   # 中の hud という名前の変数に隠れないよう別名で
 from instantale_modloader.state import playthrough_key, world_filename
 
@@ -456,7 +458,14 @@ def apply(ctx):
                 place_reroll(hud, reroll)
         skills = frames.attr(character, "skills")
         traits = frames.attr(character, "traits")
-        boxes["skills"].text = sheet.list_text(sheet.SKILLS_HEADING, sheet.names_of(skills))
+        # ほかの MOD がスキルの箱に足す項目（ローダの窓口 `sheet_text`。TECH.md §3.3.43）
+        try:
+            extra = sheet_text.entries(app, character, sheet_text.SKILLS)
+        except Exception:
+            ctx.log_exc("character sheet: cannot read the sheet_text entries")
+            extra = []
+        boxes["skills"].text = sheet.list_text(sheet.SKILLS_HEADING,
+                                               sheet.names_of(skills) + sheet.window_lines(extra))
         # 既定を None にして「無い」も「None が入っている」も1つの判定で弾く
         # （ゲームが箱を作る前は `character_sheet_empty` が None）。
         # 踏むと `safe=True` で落ちはしないが、そこで降りるためこの後の塗りが全部飛ぶ。
@@ -467,7 +476,7 @@ def apply(ctx):
         state["character"] = character
         state["details"] = {
             "traits": sheet.trait_details(traits, trait_effects(app, character)),
-            "skills": sheet.skill_details(skills),
+            "skills": sheet.skill_details(skills) + sheet.window_details(extra),
             "health": health_details(character),
             "background": sheet.background_details(
                 frames.text_of(frames.attr(hud, sheet.BACKGROUND_BOX, None), "text")),

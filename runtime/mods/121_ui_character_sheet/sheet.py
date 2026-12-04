@@ -672,3 +672,28 @@ def list_text(heading, names):
     if not names:
         return ""
     return "\n".join([heading] + list(names))
+
+
+# ---------------------------------------------------------------- ほかの MOD の項目
+# ローダの窓口 `sheet_text`（TECH.md §3.3.43）が返す項目 `[{"owner", "line", "detail"}]`。
+# 行はスキル名の後ろに並べ、説明の件はスキルの説明の後ろに並べる。
+def window_lines(rows):
+    """窓口の項目の、箱に足す行。"""
+    return [row["line"] for row in rows or ()
+            if isinstance(row, dict) and isinstance(row.get("line"), str) and row["line"].strip()]
+
+
+def window_details(rows):
+    """窓口の項目の、説明の件（`skill_details` と同じ形 `{"name", "effects", "text"}`）。説明の無い項目は落とす。"""
+    out = []
+    for row in rows or ():
+        detail = row.get("detail") if isinstance(row, dict) else None
+        if not isinstance(detail, dict):
+            continue
+        effects = [dict(effect) for effect in detail.get("effects") or ()
+                   if isinstance(effect, dict) and isinstance(effect.get("text"), str)]
+        name = detail.get("name") if isinstance(detail.get("name"), str) else ""
+        text = detail.get("text") if isinstance(detail.get("text"), str) else ""
+        if name or effects or text:
+            out.append({"name": name, "effects": effects, "text": text})
+    return out
