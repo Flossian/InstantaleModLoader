@@ -902,6 +902,38 @@ press(app, "休養をとる")
 check("2週間の宿泊", "2週間の宿泊" in app.sent[-1][1]["content"],
       app.sent[-1][1]["content"])
 
+print("[描写] 社交の締めの「数ヵ月の休暇」も直す")
+#: 社交の締めのプロンプト（output_data の記録。VERIFICATION.md §3.147）。
+CLOSING_PROMPT = "今プレイヤーキャラはこのエリアで数ヵ月の休暇におけるある一日の行動として、'他者と交流'を入力した。"
+module, ctx, app, choice_cls, start_cls = setup(configure=week1)
+REST_CLS.extra_prompts = (CLOSING_PROMPT,)
+press(app, "宿泊する(1週間)")
+press(app, "個室(100G)")
+press(app, "休養をとる")
+check("「数ヵ月の休暇」が「1週間の休暇」になる",
+      app.sent[-1][1]["content"] == CLOSING_PROMPT.replace("数ヵ月", "1週間"), app.sent[-1][1]["content"])
+REST_CLS.extra_prompts = ()
+
+print("[描写] 宿泊の途中のセーブを読み込んだ回（宿泊の開始を通らない）も、文だけ直す")
+if hasattr(sys, module.STATE_STORE_ATTR):
+    delattr(sys, module.STATE_STORE_ATTR)     # 起動し直しで控えが消えた形
+module, ctx, app, choice_cls, start_cls = setup(configure=week1)
+app.process_choice(REST_CLS(app, 1, "private_room"))
+sent = app.sent[-1][1]["content"]
+check("「数ヵ月の宿泊」が「1週間の宿泊」になる", "1週間の宿泊" in sent and "数ヵ月" not in sent, sent)
+check("日数には触らない（予算を積まない）", app.elapsed == [] and getattr(sys, module.STATE_STORE_ATTR)["block"] is None,
+      app.elapsed)
+check("文だけ当てたことがログに残る", "the wording only uses 1週間" in read_log())
+check("活動の窓を閉じれば素通しに戻る", app.send_prompt(REST_PROMPT) == REST_PROMPT)
+app.process_choice(REST_CLS(app, 3, "private_room"))
+check("月数が設定と違う宿泊には当てない", app.sent[-1][1]["content"] == REST_PROMPT, app.sent[-1][1]["content"])
+check("エラーなし", not ctx.errors, ctx.errors)
+if hasattr(sys, module.STATE_STORE_ATTR):
+    delattr(sys, module.STATE_STORE_ATTR)
+module, ctx, app, choice_cls, start_cls = setup(configure=month6)
+app.process_choice(REST_CLS(app, 6, "private_room"))
+check("月単位の設定なら読み込んだ回も触らない", app.sent[-1][1]["content"] == REST_PROMPT, app.sent[-1][1]["content"])
+
 print("[描写] 月単位の宿泊では触らない（ゲームの「数ヵ月」で正しい）")
 module, ctx, app, choice_cls, start_cls = setup(configure=month6)
 press(app, "宿泊する(6ヵ月)")

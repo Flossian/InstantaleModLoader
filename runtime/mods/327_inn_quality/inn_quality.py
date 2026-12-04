@@ -34,7 +34,9 @@
    `VacationSocializeResolveManager.__init__` の `location_name` の3か所で、
    同行者なら泊まっている宿、ほかの相手ならその人の居る施設にそろえる。
    相手が同行者のときは、場面のプロンプトの選択肢の行（10文字程度の応答文の例）を
-   「主人公が返す短い一言の例」に言い替え、同行者であることを1行足す（送り口はローダの `llm.on_request`）。
+   「主人公が返す短い一言の例（主人公の性別・人柄・これまでの話し方に合う口調）」に言い替え、
+   同行者であることを1行足す（送り口はローダの `llm.on_request`）。
+   主人公の口調の決め手はゲームのプロンプトに無く（口調の指示は NPC の側だけ）、選択肢が主人公を問わず荒い口調になった
 
 活動の数の作り:
 
@@ -125,10 +127,11 @@ SCENE_MANAGER = "vacation_scene_generator"
 #: 言語ごとに、ゲームが送る文（日本語は訳の表の行、英語は exe の定数）。
 SCENE_OPTIONS = (
     ("それに対する10文字程度の簡潔な応答文の例を1-3つ生成する。",
-     "それに対して主人公が返す短い一言の例を1-3つ生成する。",
+     "それに対して主人公が返す短い一言の例を1-3つ、主人公の性別・人柄・これまでの話し方に合う口調で生成する。",
      "【同行者との交流】\n{name}は主人公と旅を共にしている同行者で、同じ宿に泊まっている。"),
     ("generate 1–3 example replies to it, each being a simple answer of about four words.",
-     "generate 1–3 examples of a short line the protagonist could say back.",
+     "generate 1–3 examples of a short line the protagonist could say back, in a voice that fits "
+     "the protagonist's gender, personality and past way of speaking.",
      "【Socializing with a companion】\n{name} travels with the protagonist as a companion "
      "and is staying at the same inn."),
 )

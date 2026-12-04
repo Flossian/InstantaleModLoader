@@ -722,12 +722,13 @@ def socialize_open(party):
 got = socialize_open(("player", "9"))
 sent, kept = got["ja"]
 check("prompt: companion scene asks for the hero's short line",
-      "それに対して主人公が返す短い一言の例を1-3つ生成する。" in sent and "10文字程度" not in sent, sent)
+      "それに対して主人公が返す短い一言の例を1-3つ、主人公の性別・人柄・これまでの話し方に合う口調で生成する。" in sent
+      and "10文字程度" not in sent, sent)
 check("prompt: companion scene says who the companion is",
       sent.endswith("【同行者との交流】\n仲間は主人公と旅を共にしている同行者で、同じ宿に泊まっている。"), sent[-80:])
 check("prompt: the game's message list is not rewritten", kept == SCENE_JA)
 check("prompt: English scene too",
-      "generate 1\u20133 examples of a short line the protagonist could say back." in got["en"][0]
+      "generate 1\u20133 examples of a short line the protagonist could say back, in a voice that fits" in got["en"][0]
       and got["en"][0].endswith("仲間 travels with the protagonist as a companion and is staying at the same inn."),
       ascii(got["en"][0]))
 check("prompt: the closing request is untouched", got["resolve"][0] == RESOLVE_JA, got["resolve"][0])

@@ -42,9 +42,12 @@
   選んだ期間にも加算を掛けられる（`AGE_BONUS`。既定 ON）。
   `app.player.age` が数字として読めなければ加算なしに倒してログに残す
 - 週単位のときは LLM の描写の月数も直す。
-  錨は後ろの語（`の宿泊` / `の滞在`）に打つので、
+  錨は後ろの語（`の宿泊` / `の滞在` / `の休暇`）に打つので、
   人生ログや会話の記憶に混じった「数ヵ月」には当たらない。
+  `の休暇` は社交の締めの「このエリアで数ヵ月の休暇におけるある一日の行動として」（VERIFICATION.md §3.147）。
   月単位のときは触らない。
+  宿泊の途中のセーブを読み込んだ回は、宿泊の開始（日数の予算を積む所）を通らない。
+  そのときは活動の窓の間だけ、設定の期間を文の書き替えにだけ使う（日数は宿泊の開始で進み終わっている）
   仕掛け口はローダの `llm.wrap_outgoing`（TECH.md §5.3）。
   ローカルもクラウドも同じ1か所で、
   `LlamaCppClient.chat` だけに仕掛けるとクラウド実行で丸ごと落ちる（`119_` が踏んだ）。
@@ -175,11 +178,12 @@ STAY_TEXT_MARK = "泊まることにした"
 
 # LLM へ出ていく本文の中の月数。
 # 後ろの語で錨を打つので、人生ログや会話の記憶に混じった「数ヵ月」には当たらない（実測の文言は
-# `今プレイヤーキャラの…はこのエリアで数ヵ月の宿泊をし、疲労を回復した。`）。
+# `今プレイヤーキャラの…はこのエリアで数ヵ月の宿泊をし、疲労を回復した。` と、社交の締めの
+# `今プレイヤーキャラはこのエリアで数ヵ月の休暇におけるある一日の行動として`）。
 # 数字入りの `1ヵ月の宿泊` も拾う。
 # 週単位ではゲームに 1 を渡しているため。
 PROMPT_MONTHS_RE = re.compile(
-    r"(?:数|[0-9０-９]+)[ヵヶカか]月(?=の(?:宿泊|滞在))")
+    r"(?:数|[0-9０-９]+)[ヵヶカか]月(?=の(?:宿泊|滞在|休暇))")
 
 # 宿泊の話に見えるのに手掛かりへ当たらなかった本文の印。
 # 活動ごとのプロンプトの実文言は、
@@ -316,8 +320,12 @@ def apply(ctx):
             # 1バイトも触らない）。
             "depth": 0,
             "age_warned": False,
+            # 日数の予算が無いまま始まった活動の窓（宿泊の途中のセーブを読み込んだ回）で、
+            # 文の書き替えにだけ使う期間（"1週間" など）。窓を全部閉じたら None。
+            "wording": None,
         }
         setattr(sys, STATE_STORE_ATTR, state)
+    state.setdefault("wording", None)   # 前の版の控えが `sys` に残っていても落ちない
 
     def slot_of_quality(quality):
         """部屋を見分ける。当たらなければ None（＝答えない）。
@@ -561,14 +569,39 @@ def apply(ctx):
     stays.on(owner, ctx, (stays.START,), before=start_before, after=start_after, always=True, write=write)
 
     # ------------------------------------------------ 週単位の予算が効く窓
-    def window_open(app):
+    def wording_for(app, months):
+        """日数の予算が無い活動の窓で、文の書き替えに使う期間。週単位でなければ None。
+
+        宿泊の途中のセーブを読み込むと、宿泊の開始を通らずに活動を選べる。
+        そのときゲームのプロンプトは「数ヵ月」のままなので、設定の期間を文にだけ当てる。
+        活動に渡った月数が読めて、設定の月数（週単位は 1）と違う宿泊には当てない（予算と同じ条件）。
+        """
+        stay = stay_for(app)
+        if stay is None or stay["days"] is None:
+            return None
+        if months is not None and months != stay["months"]:
+            return None
+        return stay["length"]
+
+    def window_open(app, months=None):
         """宿泊の各段の間だけ窓を開ける。日数の予算はこの窓の中だけ。主人公の記録の控えを返す。"""
         memory = player_memory_mark(app)
+        if state["block"] is None and state["depth"] <= 0:
+            try:
+                state["wording"] = wording_for(app, months)
+            except Exception:
+                ctx.log_exc("vacation custom: cannot decide the wording of a stay under way")
+                state["wording"] = None
+            if state["wording"]:
+                write("stay: no day budget (a stay under way at loading?); "
+                      "the wording only uses {}".format(state["wording"]))
         state["depth"] += 1
         return memory
 
     def window_close(app, memory, ended):
         state["depth"] -= 1
+        if state["depth"] <= 0:
+            state["wording"] = None
         correct_player_memory(app, memory)
         if ended:
             block = state["block"]
@@ -580,7 +613,7 @@ def apply(ctx):
                       "218_probe_vacation".format(block["length"]))
 
     # 休養と終わりはローダの窓口 `stays`（`REST` / `END`）。元の処理が投げても窓を閉じる（always）。
-    stays.on(owner, ctx, (stays.REST, stays.END), before=lambda call: window_open(call.app),
+    stays.on(owner, ctx, (stays.REST, stays.END), before=lambda call: window_open(call.app, call.months),
              after=lambda call: window_close(call.app, call.memo, call.kind == stays.END),
              always=True, write=write)
 
@@ -589,7 +622,7 @@ def apply(ctx):
         @ctx.wrap("__main__:{}.execute".format(cls_name), required=False)
         def stay_window(orig, self, *args, **kwargs):
             app = getattr(self, "app", None) or ui.find_app()
-            memory = window_open(app)
+            memory = window_open(app, stays.terms_of(self)[0])
             try:
                 return orig(self, *args, **kwargs)
             finally:
@@ -623,6 +656,13 @@ def apply(ctx):
     durations.claim_days(owner, days_wish, note=days_note, write=write)
     durations.install(ctx, write)
 
+    def stay_length():
+        """いまの窓で文に当てる期間。日数の予算があればその期間、無ければ読み込んだ宿泊の期間。窓の外は None。"""
+        if state["depth"] <= 0:
+            return None
+        block = state["block"]
+        return block["length"] if block is not None else state.get("wording")
+
     def stay_text(context, app):
         """週単位のときだけ「1ヵ月泊まることにした。」を実際の期間に直す（ローダの窓口 `text_filters`）。
 
@@ -630,12 +670,12 @@ def apply(ctx):
         テンプレートが空ならゲームのまま。
         月単位はゲームが正しい月数を言うので触らない。
         """
-        block = state["block"]
-        if block is None or state["depth"] <= 0:
+        length = stay_length()
+        if not length:
             return None
         template = str(STAY_TEXT)
         if isinstance(context, str) and STAY_TEXT_MARK in context and template:
-            replaced = fmt(template, length=block["length"])
+            replaced = fmt(template, length=length)
             if replaced != context:
                 write("text: {!r} -> {!r}".format(context, replaced))
                 return replaced
@@ -660,15 +700,15 @@ def apply(ctx):
         書き換えに失敗しても本文はそのまま送られる（ローダが握る）。
         描写の月数がずれるだけで、遊びは止めないほうがよい。
         """
-        block = state["block"]
-        if block is None or state["depth"] <= 0:
+        length = stay_length()
+        if not length:
             return None
         result, changed = [], False
         for content in texts:
-            new = PROMPT_MONTHS_RE.sub(block["length"], content)
+            new = PROMPT_MONTHS_RE.sub(length, content)
             if new != content:
                 changed = True
-                write("prompt at {}: months -> {}".format(site, block["length"]))
+                write("prompt at {}: months -> {}".format(site, length))
             elif any(mark in content for mark in PROMPT_MISS_MARKS):
                 # 活動ごとの実文言はまだ全部読めていない。
                 # 当たらなかった側を実機から拾えるよう、
