@@ -2,7 +2,7 @@
 """鍛冶屋の装備の強化を、主の腕前と打ち込みで仕上がりが決まる鍛え直しにする（開発中）。
 
     [鍛冶屋の主との会話]  「装備の強化を」→ 素の強化の画面の代わりに「鍛冶場」の画面
-                          （左: 所持品のグリッドと選んだ品 / 中: 品を載せた台・炉に足す素材・強化段階と鍛え方3つ
+                          （左: 所持品のグリッドと品の詳細 / 中: 品を載せた台・素材の受け皿・強化段階と鍛え方3つ
                           / 右: 主と仕上がりの見込み）
     「強化する」→ 打ち込みの帯（動く印を「打つ」で3回止める。「お任せで打つ」もある）
               → 仕上がりの帯と主の一言（LLM 1回）→「受け取る」
@@ -34,8 +34,8 @@ LEVEL_BONUS = 4                # 強化段階ごとの割増（%）
 FAVORITE_BONUS = 5             # 主の得意な品の、幅の上端の割増（%）
 CAREFUL_RATE = 150             # 丁寧に打つ値段（素の値段に対する %）
 BOLD_SPREAD = 25               # 攻めて打つときに、幅を上下へ広げる割合（%）
-MATERIAL_MAX = 30              # 炉に足す素材で下限を押し上げる割合の上限（幅に対する %）
-MATERIAL_FROM = 6              # この段からは炉に素材が要る
+MATERIAL_MAX = 30              # 素材で下限を押し上げる割合の上限（幅に対する %）
+MATERIAL_FROM = 6              # この段からは素材が要る
 AFFINITY_GAIN = 2              # 鍛えるたびに上がる主の好感度
 FAVORITE_LLM = True            # 主の得意を LLM に選ばせる（切ると店の棚から決める）
 FINISH_LINE = True             # 仕上がりの主の一言を LLM に書かせる（切ると決まった一言）
@@ -45,11 +45,11 @@ BUTTON_TEXT = "装備の強化を"
 STRIKE_LABEL = "打つ"
 AUTO_LABEL = "お任せで打つ"
 RECEIVE_LABEL = "受け取る"
-GRID_HINT = "+n は強化段階・炉は素材"
-EMPTY_NOTE = "所持品の武器か防具を押すと、鍛え方ごとの仕上がりの幅が出る"
+GRID_HINT = "+n は強化段階"
+EMPTY_NOTE = "武器か防具を台へ運ぶと、鍛え方ごとの仕上がりの幅が出る"
 REASON_PICK = "品を選ぶ"
 REASON_CAP = "これ以上は鍛えられない"
-REASON_MATERIAL = "炉に素材が要る"
+REASON_MATERIAL = "素材が要る"
 REASON_GOLD = "所持金が足りない"
 REASON_POINTLESS = {rules.SAME_AS_NORMAL: "ふつうと同じ幅", rules.FLAT: "伸びしろが無い"}
 BACK_LABEL = "鍛え方を選び直す"
@@ -60,7 +60,7 @@ HEAD_GOLD = "所持金 {gold}"
 HEAD_AFFINITY = "好感度 {affinity}　{discount}"
 HEAD_DISCOUNT = "値引き {percent}%"
 HEAD_NO_DISCOUNT = "値引きなし"
-FURNACE_EMPTY = ("所持品の素材を押すと入る", "{level}段目からは要る")
+FURNACE_EMPTY = ("素材をここへ運ぶ", "{level}段目からは要る")
 FURNACE_FILLED = ("{name}", "下限を幅の{percent}%上げる", "使うとなくなる")
 STRIKE_TEXT = {"会心": "カン！会心の一打。", "良": "カン、良い一打。", "並": "コン、並の一打。",
                "鈍": "ゴツ、鈍い一打。", "お任せ": "主に任せて打たせた。"}
@@ -71,12 +71,12 @@ DONE_UP = "{item}を鍛え直した。{stat}は{before}から{after}になった
 DONE_SAME = "{item}を鍛え直した。{stat}は{before}のまま変わらなかった。"
 DONE_DOWN = "{item}を鍛え直した。{stat}は{before}から{after}に下がった。"
 PAID = "代金{fee}Gを支払った。"
-MATERIAL_USED = "炉に{name}を足した。"
+MATERIAL_USED = "{name}を素材に使った。"
 AFFINITY_UP = "{name}の好感度が上がった（{before} → {after}）。"
 NO_GOLD = "代金が足りない。"
 GONE = "鍛える品が持ち物に見当たらない。"
 STALE = "{item}の様子が打ち始めと変わっていたので、打つのをやめた。"
-MATERIAL_GONE = "炉に足す素材が持ち物に見当たらない。"
+MATERIAL_GONE = "素材が持ち物に見当たらない。"
 FINISH_FALLBACK = {"up": "いい仕上がりだ。大事に使え", "same": "これ以上は鉄が応えなかった。悪く思うな",
                    "down": "……攻めすぎたな。次はもっと合わせろ"}
 RECORD_MARK = "〈鍛冶の記録〉"
@@ -146,8 +146,8 @@ def apply(ctx):
     band = window.Band(store, write=write)
     standing = window.Standing(store)
     state = {"owner": None}
-    #: 画面を開いている間の状態（選んだ品・炉の素材・主・幅の見本）。
-    view = {"smith": None, "select": None, "furnace": None, "spec": {}}
+    #: 画面を開いている間の状態（台に載せた品・受け皿の素材・左の下に詳細を出す品・主・幅の見本）。
+    view = {"smith": None, "select": None, "furnace": None, "detail": None, "spec": {}}
 
     def config():
         return rules.Config(level_bonus=LEVEL_BONUS, favorite_bonus=FAVORITE_BONUS, bold_spread=BOLD_SPREAD,
@@ -411,6 +411,30 @@ def apply(ctx):
             out.append((key, item, info, spot[0], spot[1], w, h))
         return out
 
+    def detail_model(info, worn):
+        """台に載せていない品の詳細（左の下）。鍛えた後の数は出さず、今の数と説明だけ。"""
+        attributes = info.get("attributes") or {}
+        sub = []
+        kind = rules.DETAIL_NAMES.get(attributes.get("item_detail"))
+        if kind:
+            sub.append((kind + "　", "dim"))
+        if info.get("item_type") == "material":
+            sub.append(("素材　", "dim"))
+        sub.append((rules.rarity_of(info.get("rarity")), "dim"))
+        if worn:
+            sub.append(("　装備中", "dim"))
+        rows = []
+        if rules.forgeable(info):
+            stat = rules.stat_key(info.get("item_type"))
+            rows.append((stat, [(str(int(round(rules.number(attributes.get(stat), 0)))), "text")]))
+        rows.append(("価値", [(str(int(rules.number(info.get("value"), 0))), "text")]))
+        bonus = rules.bonus_rows(attributes)
+        if bonus:
+            rows.append(("補正", [("・".join(bonus), "text")]))
+        description = info.get("description")
+        return {"name": info.get("name") or "", "sub": sub, "rows": rows,
+                "desc": description.strip() if isinstance(description, str) else ""}
+
     def build_model(app):
         smith = view["smith"] or {}
         inv = inventory(app)
@@ -420,14 +444,21 @@ def apply(ctx):
         grid_items = []
         selected_info = None
         selected_item = None
+        detail_key = view.get("detail")
+        detail = None
         for key, item, info, x, y, w, h in placed_items(inv, in_slots):
             material = info.get("item_type") == "material"
+            forgeable = rules.forgeable(info)
+            accepts = ["stage"] if forgeable else (["furnace"] if material else [])
+            frame = "gold" if key == selected_key else ("material" if key == furnace_key else None)
             grid_items.append({"key": key, "image": info.get("image_src"), "rarity": info.get("rarity"),
                                "x": x, "y": y, "w": w, "h": h, "plus": rules.level_of(info) or None,
-                               "selected": key == selected_key, "furnace": key == furnace_key,
-                               "material": material, "pressable": rules.forgeable(info) or material})
+                               "frame": frame, "material": material, "accepts": accepts,
+                               "dim": not (forgeable or material)})
             if key == selected_key:
                 selected_info, selected_item = info, item
+            if key == detail_key and key != selected_key:
+                detail = detail_model(info, id(item) in equipped)
         furnace_info = info_of(inv.get(furnace_key)) if furnace_key in inv else None
         if furnace_key and furnace_info is None:
             view["furnace"] = None
@@ -458,7 +489,8 @@ def apply(ctx):
                                  ("価値", [("{} → ".format(value), "text"), (str(value + 1), "plus")]),
                                  ("補正", [("・".join(bonus) + "（変わらない）", "text")] if bonus else [("なし", "dim")])],
                         "desc": description.strip() if isinstance(description, str) else ""}
-            stage.update({"image": selected_info.get("image_src"), "rarity": selected_info.get("rarity"),
+            stage.update({"key": selected_key, "image": selected_info.get("image_src"),
+                          "rarity": selected_info.get("rarity"),
                           "w": int(selected_info.get("width_slots") or 1),
                           "h": int(selected_info.get("height_slots") or 1), "level": level})
             rows = preview(app, selected_info, smith, material_value)
@@ -482,7 +514,7 @@ def apply(ctx):
                                          config())
             notes = [(FURNACE_FILLED[0].format(name=furnace_info.get("name") or ""), "text"),
                      (FURNACE_FILLED[1].format(percent=pct), "plus"), (FURNACE_FILLED[2], "dim")]
-            furnace = {"image": furnace_info.get("image_src"), "rarity": furnace_info.get("rarity"),
+            furnace = {"key": furnace_key, "image": furnace_info.get("image_src"), "rarity": furnace_info.get("rarity"),
                        "name": furnace_info.get("name"), "notes": notes}
         else:
             furnace = {"notes": [(FURNACE_EMPTY[0], "dim"), (FURNACE_EMPTY[1].format(level=MATERIAL_FROM), "dim")]}
@@ -498,7 +530,8 @@ def apply(ctx):
         return {"title": TITLE, "head": head, "grid_hint": GRID_HINT, "empty_note": EMPTY_NOTE,
                 "auto": auto_model(ways) if STRIKE else None,
                 "grid": {"cols": GRID_COLS, "rows": GRID_ROWS, "cell": window.cell_px(), "items": grid_items},
-                "selected": selected, "stage": stage, "furnace": furnace, "ways": ways, "stat_label": stat_label,
+                "selected": detail or selected, "stage": stage, "furnace": furnace, "ways": ways,
+                "stat_label": stat_label,
                 "outlook_way": rules.NORMAL, "smith": smith_view}
 
     def auto_model(ways):
@@ -539,14 +572,14 @@ def apply(ctx):
         if smith is None:
             write("open: not at a blacksmith")
             return
-        view.update({"smith": smith, "select": None, "furnace": None, "spec": {}})
+        view.update({"smith": smith, "select": None, "furnace": None, "detail": None, "spec": {}})
         store["forge_window"] = None
         opened = shown.open(app, remember_window)
         write("open: {} (★{} cap {} favorite {}) -> {}".format(smith["name"], smith["stars"], smith["cap"],
                                                                smith["favorite"], bool(opened)))
 
     def remember_window(app, on_dismiss):
-        win = window.ForgeWindow(app, build_model(app), on_item=pick, on_forge=forge, on_clear=clear_furnace,
+        win = window.ForgeWindow(app, build_model(app), on_press=press, on_drop=drop, on_forge=forge,
                                  on_dismiss=on_dismiss, on_auto=forge_auto, write=write)
         store["forge_window"] = win
         return win.view
@@ -558,21 +591,31 @@ def apply(ctx):
             return
         win.render(build_model(app))
 
-    def pick(key):
+    def press(key):
+        """品を押した。左の下にその品の詳細を出す（台にも受け皿にも入れない）。"""
+        if view.get("detail") == key:
+            return
+        view["detail"] = key
+        refresh_window()
+
+    def drop(key, source, zone):
+        """品を運んで離した。`zone` は台（`stage`）・受け皿（`furnace`）、外へ運んで外したなら None。"""
         app = ui.find_app()
         if app is None:
             return
         info = info_of(inventory(app).get(key))
-        if info is None:
-            return
-        if info.get("item_type") == "material":
-            view["furnace"] = None if view.get("furnace") == key else key
-        elif rules.forgeable(info):
+        if zone == "stage" and info is not None and rules.forgeable(info):
             view["select"] = key
-        refresh_window()
-
-    def clear_furnace():
-        view["furnace"] = None
+            view["detail"] = key
+        elif zone == "furnace" and info is not None and info.get("item_type") == "material":
+            view["furnace"] = key
+        elif zone is None and source == "stage" and view.get("select") == key:
+            view["select"] = None
+        elif zone is None and source == "furnace" and view.get("furnace") == key:
+            view["furnace"] = None
+        else:
+            return
+        write("drop: {} {} -> {}".format(key, source, zone))
         refresh_window()
 
     def forge_auto():

@@ -1,14 +1,21 @@
 # -*- coding: utf-8 -*-
 """鍛冶場の画面と、打ち込み・仕上がりの帯を描く。中身（辞書）は入口（`blacksmith_overhaul.py`）が組む。
 
-    win = window.ForgeWindow(app, model, on_item=fn, on_forge=fn, on_clear=fn, on_dismiss=fn)
+    win = window.ForgeWindow(app, model, on_press=fn, on_drop=fn, on_forge=fn, on_dismiss=fn)
     win.render(model)                  # 選び直したときに描き直す
     band = window.Band(store); band.show(app, model); band.fraction(); band.hide()
 
 見た目はローダの `panels`（ゲームの画面と同じ黒地と白の枠）に、`350_` の画面の作り（見出しの右の2段・
 欄の見出しの濃い帯・項目名の枠・中央の図と凡例・大きい字の合計）を重ねる。品の絵はゲームの所持品と同じ
 1マス 64px（横縦の比が 1.6 未満の窓では 48px）で拡縮しない。地はローダの `ui.paint_rarity`。
-強調の色は金（選んだ品・強化した段・+n）と、仕上がりの幅の緑。字の色は増える数を緑、下がる数を赤にする。
+強調の色は金（台に載せた品・強化した段・+n）と、仕上がりの幅の緑、入れた素材の水色。字の色は増える数を緑、下がる数を赤にする。
+
+品の扱い（押す・運ぶ・置き場を光らせるのはローダの `panels.DragDrop`）:
+
+- 押す … `on_press(鍵)`。左の下に品の詳細が出る
+- 所持品から台・素材の受け皿へ運んで離す … `on_drop(鍵, 元の場所, "stage" or "furnace")`。
+  台・受け皿の品を外へ運んで離すと `on_drop(鍵, 元の場所, None)`
+
 Kivy は関数の中でだけ読む。
 """
 import os
@@ -24,6 +31,9 @@ TRACK = (0.22, 0.22, 0.22, 1)
 CELL_FILL = (0.015, 0.012, 0.012, 1)
 CELL_LINE = (0.18, 0.18, 0.17, 1)
 DIMMED = 0.35
+#: 入れた素材の枠（所持品の側と受け皿）と、素材を運んでいる間の受け皿の枠。金（台の品）・緑（幅）と分ける。
+MATERIAL_FRAME = (0.45, 0.74, 0.93, 1)
+CLEAR = (0, 0, 0, 0)
 #: 画面の大きさ（ゲームの窓に対する割合）。`350_` と同じ幅で、ほかの MOD の画面（0.8×0.86）より横に広い。
 WINDOW_SIZE_HINT = (0.94, 0.86)
 #: 3列の幅の比（中の列に台と鍛え方の札を置くので広く取る）。
@@ -57,7 +67,9 @@ FORGE_BUTTON_W = 214
 OUTLOOK_SCALE = 1.25
 LEVEL_WORD = "強化段階"
 LEGEND = ("強化した段", "強化できる段", "腕前が足りない")
-FURNACE_TITLE = "炉に足す素材"
+FURNACE_TITLE = "素材"
+#: 所持品の素材の左上の札。
+MATERIAL_TAG = "素材"
 FORGE_LABEL = "強化する"
 OUTLOOK_TITLE = "仕上がりの見込み"
 OUTLOOK_EMPTY = "品を選ぶと出る"
@@ -76,9 +88,6 @@ def _classes():
         from kivy.uix.behaviors import ButtonBehavior
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.floatlayout import FloatLayout
-
-        class ForgePress(ButtonBehavior, FloatLayout):
-            pass
 
         class ForgePressBox(ButtonBehavior, BoxLayout):
             pass
@@ -121,7 +130,7 @@ def _classes():
             def on_touch_up(self, touch):
                 return False
 
-        found = _CLASSES["press"] = {"press": ForgePress, "box": ForgePressBox, "band": ForgeBand,
+        found = _CLASSES["press"] = {"box": ForgePressBox, "band": ForgeBand,
                                      "strike": ForgeStrike}
     return found
 
@@ -288,20 +297,23 @@ class ForgeWindow(object):
     """鍛冶場の画面を1枚持つ。`render` で中身を描き直す。
 
     見出しは `350_` と同じく左に題、右に2段の情報。本文は3列で、中の列の上に品を載せる台
-    （左に炉に足す素材、右に強化段階）、下に鍛え方の札3枚。右の列の「仕上がりの見込み」は、
+    （左に素材の受け皿、右に強化段階）、下に鍛え方の札3枚。右の列の「仕上がりの見込み」は、
     マウスを乗せた札の鍛え方の数に変わる（乗せていなければふつうに打つ）。
     """
 
-    def __init__(self, app, model, *, on_item, on_forge, on_clear, on_dismiss, on_auto=None, write=None):
+    def __init__(self, app, model, *, on_press, on_drop, on_forge, on_dismiss, on_auto=None, write=None):
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.modalview import ModalView
         self.app = app
-        self.on_item = on_item
+        self.on_press = on_press
+        self.on_drop = on_drop
         self.on_forge = on_forge
-        self.on_clear = on_clear
         self.on_auto = on_auto or (lambda: None)
         self.write = write
         self.kit = panels.Kit(app)
+        self.mover = panels.DragDrop(self.kit, ghost=self.ghost, on_press=lambda info, _src: self.on_press(info["key"]),
+                                     on_drop=lambda info, src, zone: self.on_drop(info["key"], src, zone),
+                                     home=("grid",), lit=GOLD)
         self.model = {}
         self.cards = []
         self.outlook = None
@@ -351,6 +363,7 @@ class ForgeWindow(object):
             Window.unbind(mouse_pos=self.hover)
         except Exception:
             pass
+        self.mover.close()
 
     def hover(self, _window, pos):
         target = None
@@ -377,6 +390,7 @@ class ForgeWindow(object):
         kit = self.kit
         self.model = model
         self.cards = []
+        self.mover.clear()
         self.root.clear_widgets()
         self.root.add_widget(self.header(model))
         body = BoxLayout(orientation="horizontal", spacing=kit.px(20))
@@ -478,13 +492,35 @@ class ForgeWindow(object):
             layout.add_widget(self.grid_item(item, cell))
         return layout
 
+    @staticmethod
+    def drag_info(item):
+        """`panels.DragDrop` に渡す品の辞書（鍵・置ける場所・運んでいる間の絵）。"""
+        return {"key": item.get("key"), "accepts": list(item.get("accepts") or ()), "image": item.get("image"),
+                "rarity": item.get("rarity"), "w": int(item.get("w") or 1), "h": int(item.get("h") or 1)}
+
+    def picture(self, source, rarity, width, height, mark=None):
+        """レア度の地に品の絵を置いた箱（運んでいる間の絵）。"""
+        from kivy.uix.floatlayout import FloatLayout
+        holder = FloatLayout(size_hint=(None, None), size=(width, height))
+        ui.paint_rarity(holder, rarity, mark)
+        if _exists(source):
+            picture = _image(source, holder.size)
+            picture.pos = holder.pos
+            holder.bind(pos=lambda w, v, p=picture: setattr(p, "pos", v))
+            holder.add_widget(picture)
+        return holder
+
+    def ghost(self, info):
+        cell = cell_px()
+        return self.picture(info.get("image"), info.get("rarity"), info["w"] * cell, info["h"] * cell)
+
     def grid_item(self, item, cell):
         from kivy.uix.label import Label
         kit = self.kit
-        cls = _classes()["press"]
-        widget = cls(size_hint=(None, None), size=(item["w"] * cell, item["h"] * cell),
-                     pos=(item["x"] * cell, item["y"] * cell))
-        ui.paint_rarity(widget, item.get("rarity"), GOLD if item.get("selected") else None)
+        widget = self.mover.item(self.drag_info(item), "grid", size=(item["w"] * cell, item["h"] * cell),
+                                 pos=(item["x"] * cell, item["y"] * cell))
+        frame = {"gold": GOLD, "material": MATERIAL_FRAME}.get(item.get("frame"))
+        ui.paint_rarity(widget, item.get("rarity"), frame)
         if _exists(item.get("image")):
             picture = _image(item["image"], widget.size)
             picture.pos = widget.pos
@@ -502,8 +538,8 @@ class ForgeWindow(object):
             corner(widget, None)
             widget.add_widget(_fill(mark, (0.04, 0.04, 0.04, 0.85)))
         if item.get("material"):
-            # 炉に足せる素材の印（左上）。金は選んだ品と +n に使うので、暗い地に白い字
-            tag = kit._font(Label(text="炉", color=panels.TEXT, font_size=kit.base * panels.TICK,
+            # 素材の札（左上）。金は台の品と +n、水色は入れた素材の枠に使うので、暗い地に白い字
+            tag = kit._font(Label(text=MATERIAL_TAG, color=panels.TEXT, font_size=kit.base * panels.TICK,
                                   size_hint=(None, None), bold=True))
             tag.texture_update()
             tag.size = (tag.texture_size[0] + 8, tag.texture_size[1] + 2)
@@ -513,11 +549,9 @@ class ForgeWindow(object):
             widget.bind(pos=top_left, size=top_left)
             top_left(widget, None)
             widget.add_widget(kit.framed(_fill(tag, (0.04, 0.04, 0.04, 0.85)), color=panels.DIM, width=1))
-        if item.get("furnace") or not item.get("pressable"):
-            # 炉に入れた素材と、鍛えられず素材にもならない品（回復薬など）は暗くする
+        if item.get("dim"):
+            # 鍛えられず素材にもならない品（回復薬など）は暗くする。押すと詳細は出る
             widget.opacity = DIMMED
-        if item.get("pressable"):
-            widget.bind(on_release=lambda *_a, key=item["key"]: self.on_item(key))
         return widget
 
     def selected(self, info, empty_note):
@@ -560,7 +594,7 @@ class ForgeWindow(object):
         return box
 
     def bench(self, stage, furnace):
-        """台の段: 左に炉に足す素材、中に品を載せた台、右に強化段階。下に段の数と凡例。"""
+        """台の段: 左に素材の受け皿、中に品を載せた台、右に強化段階。下に段の数と凡例。"""
         from kivy.uix.anchorlayout import AnchorLayout
         from kivy.uix.boxlayout import BoxLayout
         kit = self.kit
@@ -616,9 +650,10 @@ class ForgeWindow(object):
                                                    (x1, y0, -1, 1))):
                 hook.points = (x + dx * arm, y, x, y, x, y + dy * arm)
         plate.bind(pos=place, size=place)
+        self.zone_frame("stage", plate, GOLD)
         if stage.get("image") is not None or stage.get("rarity"):
             w, h = int(stage.get("w") or 1) * cell, int(stage.get("h") or 1) * cell
-            item = _classes()["band"](size_hint=(None, None), size=(w, h))
+            item = self.mover.item(self.drag_info(dict(stage, accepts=["stage"])), "stage", size=(w, h))
             ui.paint_rarity(item, stage.get("rarity"), GOLD)
             if _exists(stage.get("image")):
                 picture = _image(stage["image"], (w, h))
@@ -631,26 +666,43 @@ class ForgeWindow(object):
             plate.add_widget(item)
         return plate
 
+    def zone_frame(self, name, widget, lit, hit=None):
+        """置き場の枠（運んでいる間だけ光る）を `widget` の上に引き、`panels.DragDrop` に登録する。
+
+        当たりは `hit`（無ければ `widget`）で見る。受け皿は1マスと小さいので、見出しと添え書きまで含めて当てる。
+        """
+        from kivy.graphics import Color, Line
+        with widget.canvas.after:
+            color = Color(*CLEAR)
+            line = Line(width=self.kit.px(1.6))
+
+        def place(w, _v):
+            line.rectangle = (w.x - 2, w.y - 2, w.width + 4, w.height + 4)
+        widget.bind(pos=place, size=place)
+        place(widget, None)
+        self.mover.zone(name, hit or widget, color, lit=lit)
+
     def furnace(self, info, height):
-        """炉に足す素材の受け皿（台の左）。入れた素材は押すと外れる。"""
+        """素材の受け皿（台の左）。所持品の素材を運んで入れ、入れた素材は外へ運ぶと外れる。"""
         from kivy.uix.anchorlayout import AnchorLayout
         from kivy.uix.boxlayout import BoxLayout
+        from kivy.uix.widget import Widget
         kit = self.kit
         cell = cell_px()
         box = BoxLayout(orientation="vertical", spacing=kit.px(6), padding=(kit.px(6), 0))
         box.add_widget(_line(kit, FURNACE_TITLE, panels.META, panels.TEXT, halign="center"))
         holder = AnchorLayout(size_hint_y=None, height=cell)
-        cls = _classes()["press"]
-        slot = cls(size_hint=(None, None), size=(cell, cell))
         if info.get("image") or info.get("name"):
-            ui.paint_rarity(slot, info.get("rarity"), GOLD)
+            slot = self.mover.item(self.drag_info({"key": info.get("key"), "accepts": ["furnace"],
+                                                   "image": info.get("image"), "rarity": info.get("rarity")}),
+                                   "furnace", size=(cell, cell))
+            ui.paint_rarity(slot, info.get("rarity"), MATERIAL_FRAME)
             if _exists(info.get("image")):
                 picture = _image(info["image"], slot.size)
                 slot.bind(pos=lambda w, v, p=picture: setattr(p, "pos", v))
                 slot.add_widget(picture)
-            slot.bind(on_release=lambda *_a: self.on_clear())
         else:
-            kit.framed(slot, color=panels.FAINT, fill=CELL_FILL)
+            slot = kit.framed(Widget(size_hint=(None, None), size=(cell, cell)), color=panels.FAINT, fill=CELL_FILL)
         holder.add_widget(slot)
         box.add_widget(holder)
         for text, tone in info.get("notes") or []:
@@ -660,6 +712,7 @@ class ForgeWindow(object):
         box.size_hint_y = None
         box.bind(minimum_height=box.setter("height"))
         outer.add_widget(box)
+        self.zone_frame("furnace", slot, MATERIAL_FRAME, hit=box)
         return outer
 
     def ladder(self, stage, height):

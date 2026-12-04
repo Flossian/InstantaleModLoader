@@ -1089,6 +1089,22 @@ def test_tip_pos():
     check("画面より大きくても画面の中に置く", panels.tip_pos((10, 10), (2000, 1200), (1920, 1080), 16) == (0.0, 0.0))
 
 
+def test_drag_drop():
+    print("panels.drag_started / drop_choice（品を運んで置く）")
+    from instantale_modloader import panels
+    check("縦横の動きの和が閾値に届かなければ押しただけ", not panels.drag_started((100, 100), (103, 102), 6))
+    check("閾値に届けば運びはじめ", panels.drag_started((100, 100), (103, 103), 6))
+    check("置ける置き場の上なら置く", panels.drop_choice(["stage"], ["stage"], "grid", ("grid",)) == "stage")
+    check("重なった置き場は置けるほうに置く",
+          panels.drop_choice(["stage", "furnace"], ["furnace"], "grid", ("grid",)) == "furnace")
+    check("置けない置き場の上では何もしない", panels.drop_choice(["stage"], ["furnace"], "grid", ("grid",)) is False)
+    check("元の場所から運んで外で離したら何もしない", panels.drop_choice([], ["stage"], "grid", ("grid",)) is False)
+    check("置き場から運んで外で離したら外す", panels.drop_choice([], ["stage"], "stage", ("grid",)) is None)
+    check("置き場から別の置けない置き場へは何もしない",
+          panels.drop_choice(["furnace"], ["stage"], "stage", ("grid",)) is False)
+    check("元の場所を渡さなければ、外で離すといつも外す", panels.drop_choice([], ["stage"], "grid") is None)
+
+
 def test_window_parts():
     print("窓口の共通の手（window_put / window_entries / window_call）と llm の生死の判定")
     live = types.SimpleNamespace(superseded=lambda: False)
@@ -1381,6 +1397,7 @@ def main():
         test_watch_aliases_superseded()
         test_rarity_colors()
         test_tip_pos()
+        test_drag_drop()
         test_window_parts()
         test_rebuild_hook()
         test_npc_fields()

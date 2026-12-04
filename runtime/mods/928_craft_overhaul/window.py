@@ -17,6 +17,7 @@
 
 - 押す … `on_select(鍵)`。左の下の「品の詳細」に出る
 - 引きずって置き場で離す … `on_drop(鍵, 置き場の名前)`。置いた品を置き場の外で離すと `on_drop(鍵, None)`
+  （押す・引きずる・置き場を光らせるのはローダの `panels.DragDrop`）
 - マウスを乗せる … `on_hover(鍵)` が返す箱（ゲームの詳細の箱）を品の右に出す
 
 マウスの見張りと、ウィンドウに直に載せた箱・引きずっている絵は、画面を閉じるときに外す。
@@ -44,8 +45,6 @@ WELL = (2, 4)
 #: 置き場の並び。
 ROLES = ("base", "material", "tool")
 ROLE_TITLES = {"base": "土台", "material": "素材", "tool": "道具"}
-#: 引きずりはじめと見なす動き（upx）。
-DRAG_START = 6
 #: 相性の印の色（◎ 金・○ 緑・△ 薄い字）。
 MARK_COLORS = {"◎": GOLD, "○": GREEN}
 BADGE_FILL = (0.04, 0.04, 0.06, 0.92)
@@ -58,51 +57,12 @@ def _classes():
     if found is None:
         from kivy.uix.behaviors import ButtonBehavior
         from kivy.uix.boxlayout import BoxLayout
-        from kivy.uix.floatlayout import FloatLayout
 
         class BenchPressBox(ButtonBehavior, BoxLayout):
             pass
 
-        class BenchItem(FloatLayout):
-            """品1つ。押す・引きずるを持ち主（`BenchWindow`）へ伝える。"""
-            owner = None
-            info = None
-            source = None
-
-            def on_touch_down(self, touch):
-                if self.owner is None or not self.collide_point(*touch.pos):
-                    return False
-                if getattr(touch, "is_mouse_scrolling", False) or getattr(touch, "button", "left") != "left":
-                    return False
-                touch.grab(self)
-                self.owner.press(self, _touch_pos(touch))
-                return True
-
-            def on_touch_move(self, touch):
-                if touch.grab_current is not self:
-                    return False
-                self.owner.drag(_touch_pos(touch))
-                return True
-
-            def on_touch_up(self, touch):
-                if touch.grab_current is not self:
-                    return False
-                touch.ungrab(self)
-                self.owner.release(_touch_pos(touch))
-                return True
-
-        found = _CLASSES["press"] = {"box": BenchPressBox, "item": BenchItem}
+        found = _CLASSES["press"] = {"box": BenchPressBox}
     return found
-
-
-def _touch_pos(touch):
-    """タッチの位置（ウィンドウの座標）。掴んだタッチの x・y は親の座標に直されているので、割合から出す。"""
-    from kivy.core.window import Window
-    try:
-        w, h = Window._get_effective_size()
-    except Exception:
-        w, h = Window.size
-    return touch.sx * w, touch.sy * h
 
 
 def cell_px():
@@ -247,17 +207,6 @@ def _walk(widget):
             yield found
 
 
-def _hit(widget, pos):
-    """ウィンドウの座標 `pos` がウィジェットの上か。画面に付いていなければ偽。
-
-    `collide_point` は親の座標で見るので、親で直す（マス目の入れ物は、自分の `to_widget` だと中の座標に直る）。
-    """
-    if widget.get_root_window() is None:
-        return False
-    parent = widget.parent
-    return widget.collide_point(*(parent.to_widget(*pos) if parent is not None else pos))
-
-
 def _to_window(widget):
     """ウィジェットの左下と右上（ウィンドウの座標）。"""
     x0, y0 = widget.to_window(widget.x, widget.y)
@@ -284,10 +233,8 @@ class BenchWindow(object):
         self.kit = None
         #: マウスを乗せた品。`targets` は (ウィジェット, 持ち物の鍵)、`at` は今乗っているウィジェット、`box` は出している箱。
         self.hover = {"targets": [], "at": None, "box": None}
-        #: 置き場 {名前: (ウィジェット, 枠の色)}。
-        self.zones = {}
-        #: 引きずっている品 {info, source, start, moved, ghost, widget}。
-        self.dragging = None
+        #: 品の引きずり（置き場の登録も持つ）。`build_root` で作る。
+        self.mover = None
 
         def closed(*args):
             self.unwatch()
@@ -341,17 +288,17 @@ class BenchWindow(object):
         except Exception:
             pass
         self.hide_box()
-        self.drop_ghost()
-        self.dragging = None
+        if self.mover is not None:
+            self.mover.close()
 
     def on_mouse(self, _window, pos):
         """マウスが品の上に来たら、品の右に詳細の箱を出す。品の外へ出たら消す。引きずっている間は出さない。"""
         try:
-            if self.dragging is not None and self.dragging["moved"]:
+            if self.mover is not None and self.mover.moving:
                 self.hide_box()
                 return
             for widget, key in self.hover["targets"]:
-                if _hit(widget, pos):
+                if panels.hit(widget, pos):
                     if widget is not self.hover["at"]:
                         self.show_box(widget, key)
                     return
@@ -392,67 +339,26 @@ class BenchWindow(object):
         if box is not None and box.parent is not None:
             box.parent.remove_widget(box)
 
-    # ------------------------------------------------------------ 押す・引きずる
-    def press(self, widget, pos):
-        """品を押した。詳細に出し、置ける品なら引きずりを待つ。`pos` はウィンドウの座標。
-
-        詳細を出すと画面を描き直すので、押した品のウィジェットは画面から外れる。Kivy は掴んだタッチの宛先を
-        弱い参照で持つので、離すまでここで持っておく（持たないと、動かす・離すが届かない）。
-        """
+    # ------------------------------------------------------------ 押す・引きずる（ローダの `panels.DragDrop`）
+    def pressed(self, info, _source):
+        """品を押した。詳細に出す（画面を描き直す）。置ける品なら、そのまま引きずれる。"""
         self.hide_box()
-        self.dragging = {"info": widget.info, "source": widget.source, "start": tuple(pos), "moved": False,
-                         "ghost": None, "widget": widget}
-        self.on_select(widget.info["key"])
+        self.on_select(info["key"])
 
-    def drag(self, pos):
-        from kivy.core.window import Window
-        state = self.dragging
-        if state is None or not state["info"].get("accepts"):
-            return
-        if not state["moved"]:
-            if abs(pos[0] - state["start"][0]) + abs(pos[1] - state["start"][1]) < self.kit.px(DRAG_START):
-                return
-            state["moved"] = True
-            info = state["info"]
-            cell = cell_px()
-            ghost = self.picture(info.get("image"), info.get("rarity"), info["w"] * cell, info["h"] * cell)
-            ghost.opacity = 0.8
-            Window.add_widget(ghost)
-            state["ghost"] = ghost
-            self.light_zones()
-        state["ghost"].center = pos
+    def dropped(self, info, _source, role):
+        self.on_drop(info["key"], role)
 
-    def release(self, pos):
-        state = self.dragging
-        self.dragging = None
-        self.drop_ghost(state)
-        self.light_zones()
-        if state is None or not state["moved"]:
-            return
-        for role, (widget, _color) in self.zones.items():
-            if _hit(widget, pos):
-                self.on_drop(state["info"]["key"], role)
-                return
-        if state["source"] != "grid":
-            self.on_drop(state["info"]["key"], None)
-
-    def drop_ghost(self, state=None):
-        state = state or self.dragging
-        ghost = state.get("ghost") if state else None
-        if ghost is not None and ghost.parent is not None:
-            ghost.parent.remove_widget(ghost)
-
-    def light_zones(self):
-        """引きずっている品を置ける置き場に金の枠を付ける。"""
-        state = self.dragging
-        accepts = state["info"].get("accepts") or () if state and state["moved"] else ()
-        for role, (_widget, color) in self.zones.items():
-            color.rgba = GOLD if role in accepts else CLEAR
+    def ghost(self, info):
+        """引きずっている間に指の下に出す品の絵。"""
+        cell = cell_px()
+        return self.picture(info.get("image"), info.get("rarity"), info["w"] * cell, info["h"] * cell)
 
     # ------------------------------------------------------------ 組み立て
     def build_root(self, kit):
         from kivy.uix.boxlayout import BoxLayout
         self.kit = kit
+        self.mover = panels.DragDrop(kit, ghost=self.ghost, on_press=self.pressed, on_drop=self.dropped,
+                                     home=("grid",), lit=GOLD)
         self.body = BoxLayout(orientation="horizontal")
         return self.body
 
@@ -466,7 +372,7 @@ class BenchWindow(object):
                 self.sub_label.text = text
         self.body.clear_widgets()
         self.hover["targets"] = []
-        self.zones = {}
+        self.mover.clear()
         for role, zone in (model.get("zones") or {}).items():
             WIDTHS[role] = int((zone.get("cells") or (WIDTHS.get(role, 1), 1))[0])
         flow = model.get("flow") or (False, False)
@@ -478,7 +384,6 @@ class BenchWindow(object):
             self.body.add_widget(column)
             if index < len(columns) - 1:
                 self.body.add_widget(self.arrow(bool(flow[index]), top=index == 0))
-        self.light_zones()
         try:
             from kivy.clock import Clock
             from kivy.core.window import Window
@@ -534,8 +439,7 @@ class BenchWindow(object):
 
     def item(self, info, source, cell, mark=None):
         """押せて引きずれる品。`info` は {key, image, rarity, w, h, accepts}。"""
-        widget = _classes()["item"](size_hint=(None, None), size=(info["w"] * cell, info["h"] * cell))
-        widget.owner, widget.info, widget.source = self, info, source
+        widget = self.mover.item(info, source, size=(info["w"] * cell, info["h"] * cell))
         ui.paint_rarity(widget, info.get("rarity"), mark)
         if _exists(info.get("image")):
             image = _image(info["image"], widget.size)
@@ -748,7 +652,7 @@ class BenchWindow(object):
             color = Color(*CLEAR)
             Line(rectangle=(1, 1, cols * cell - 2, rows * cell - 2), width=kit.px(1.2))
         layout.add_widget(frame)
-        self.zones[role] = (layout, color)
+        self.mover.zone(role, layout, color)
         block.add_widget(layout)
         return block
 

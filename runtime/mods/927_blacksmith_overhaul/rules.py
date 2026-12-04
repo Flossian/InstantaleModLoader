@@ -205,7 +205,7 @@ def base_range(spec_samples, rarity, new_level, favorite, cfg):
 
 
 def material_percent(material_value, item_value, cfg):
-    """炉に足す素材で下限を押し上げる割合（幅に対する %）。素材の価値が品の価値と同じで上限。
+    """素材で下限を押し上げる割合（幅に対する %）。素材の価値が品の価値と同じで上限。
 
     下限そのものを % で上げると、幅（同じ値でも1割ほど）より大きく動いて、丁寧に打つ幅が潰れた（2026-11-28 の実機）。
     """

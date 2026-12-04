@@ -479,6 +479,205 @@ class Toggle(object):
         return press
 
 
+# ------------------------------------------------------------ 品を掴んで置き場へ運ぶ（ドラッグ&ドロップ）
+#: 掴んでから運びはじめと見なす動き（upx。縦横の動きの和）。これより小さい動きは押しただけ。
+DRAG_START = 6.0
+#: 運んでいる品の絵の不透明度。
+GHOST_OPACITY = 0.8
+#: 運んでいる間に置ける置き場の枠を塗る既定の色（金）。
+DRAG_LIT = (0.87, 0.75, 0.35, 1)
+
+_DRAG_CLASSES = {}
+
+
+def drag_started(start, pos, threshold):
+    """押した位置 `start` から `pos` までの縦横の動きの和が `threshold` 以上か（運びはじめたか）。"""
+    return abs(pos[0] - start[0]) + abs(pos[1] - start[1]) >= threshold
+
+
+def drop_choice(hits, accepts, source, home=()):
+    """離した位置で、運んだ品をどうするか。置く置き場の名前、外すなら None、何もしないなら False。
+
+    `hits` は離した位置の下にある置き場の名前、`accepts` は品を置ける置き場の名前。
+    置けない置き場の上で離したときと、`home`（所持品のグリッドなど品の元の場所）から運んで置き場の外で
+    離したときは何もしない。置き場から運んで置き場の外で離したら外す。
+    """
+    accepts = tuple(accepts or ())
+    hits = tuple(hits or ())
+    for name in hits:
+        if name in accepts:
+            return name
+    if hits or source in tuple(home or ()):
+        return False
+    return None
+
+
+def touch_pos(touch):
+    """タッチの位置（ウィンドウの座標）。掴んだタッチの x・y は親の座標に直されているので、割合から出す。"""
+    from kivy.core.window import Window
+    try:
+        w, h = Window._get_effective_size()
+    except Exception:
+        w, h = Window.size
+    return touch.sx * w, touch.sy * h
+
+
+def hit(widget, pos):
+    """ウィンドウの座標 `pos` がウィジェットの上か。画面に付いていなければ偽。
+
+    `collide_point` は親の座標で見るので、親で直す（マス目の入れ物は、自分の `to_widget` だと中の座標に直る）。
+    """
+    if widget is None or widget.get_root_window() is None:
+        return False
+    parent = widget.parent
+    return widget.collide_point(*(parent.to_widget(*pos) if parent is not None else pos))
+
+
+def _drag_item_class():
+    found = _DRAG_CLASSES.get("item")
+    if found is None:
+        from kivy.uix.floatlayout import FloatLayout
+
+        class DragItem(FloatLayout):
+            """押せて運べる品1つ。押す・動かす・離すを持ち主（`DragDrop`）へ伝える。"""
+            mover = None
+            info = None
+            source = None
+
+            def on_touch_down(self, touch):
+                if self.mover is None or not self.collide_point(*touch.pos):
+                    return False
+                if getattr(touch, "is_mouse_scrolling", False) or getattr(touch, "button", "left") != "left":
+                    return False
+                touch.grab(self)
+                self.mover.press(self, touch_pos(touch))
+                return True
+
+            def on_touch_move(self, touch):
+                if touch.grab_current is not self:
+                    return False
+                self.mover.drag(touch_pos(touch))
+                return True
+
+            def on_touch_up(self, touch):
+                if touch.grab_current is not self:
+                    return False
+                touch.ungrab(self)
+                self.mover.release(touch_pos(touch))
+                return True
+
+        found = _DRAG_CLASSES["item"] = DragItem
+    return found
+
+
+class DragDrop(object):
+    """品を掴んで置き場へ運ぶ（ドラッグ&ドロップ）。画面1枚に1つ持つ。
+
+        mover = panels.DragDrop(kit, ghost=make_ghost, on_press=press, on_drop=drop, home=("grid",))
+        widget = mover.item(info, "grid", size=(w, h))    # 押せて運べる品（FloatLayout。絵は呼び側が載せる）
+        mover.zone("base", widget, color=枠の Color)        # 置き場。運んでいる間、置ける置き場の枠を光らせる
+        mover.clear()                                     # 描き直す前に置き場の登録を消す
+        mover.close()                                     # 画面を閉じるとき（運んでいる絵を外す）
+
+    `info` は呼び側の辞書で、ここが読むのは `accepts`（品を置ける置き場の名前の並び）だけ。空なら押せるが運べない。
+    `on_press(info, source)` は押した瞬間に呼ぶ。`on_drop(info, source, 置き場の名前 or None)` は離したときに
+    呼ぶ（置き場から運んで外で離したら None。置き方は `drop_choice`）。押しただけで動かさなければ `on_drop` は呼ばない。
+    `ghost(info)` は運んでいる間に指の下に出す絵（ウィジェット）を返す。
+    置き場の `color` は Kivy の `Color` の命令で、運んでいる間だけ置ける置き場を `lit`（既定は金）で、ほかは透明に塗る。
+
+    押した瞬間に画面を描き直してよい。Kivy は掴んだタッチの宛先を弱い参照で持つので、離すまで押した品を
+    ここで持っておく（持たないと、動かす・離すが届かない）。
+    """
+
+    def __init__(self, kit, *, ghost, on_press=None, on_drop=None, home=(), lit=DRAG_LIT, start=DRAG_START):
+        self.kit = kit
+        self.ghost = ghost
+        self.on_press = on_press
+        self.on_drop = on_drop
+        self.home = tuple(home or ())
+        self.lit = lit
+        self.start = start
+        #: 置き場 {名前: (ウィジェット, 枠の Color の命令 or None, 光らせる色)}。
+        self.zones = {}
+        #: 運んでいる品 {info, source, start, moved, ghost, widget}。押していなければ None。
+        self.state = None
+
+    @property
+    def moving(self):
+        """品を運んでいる最中か（押しただけで動かしていない間は偽）。"""
+        return self.state is not None and self.state["moved"]
+
+    def item(self, info, source, **kwargs):
+        """押せて運べる品の入れ物（`FloatLayout`）。大きさなどは `kwargs` で渡す。"""
+        kwargs.setdefault("size_hint", (None, None))
+        widget = _drag_item_class()(**kwargs)
+        widget.mover, widget.info, widget.source = self, info, source
+        return widget
+
+    def zone(self, name, widget, color=None, lit=None):
+        """置き場を登録する。描き直すたびに登録し直す（前の登録は `clear` で消す）。"""
+        self.zones[name] = (widget, color, lit or self.lit)
+        self.light()
+
+    def clear(self):
+        self.zones = {}
+
+    def close(self):
+        self.drop_ghost()
+        self.state = None
+
+    def press(self, widget, pos):
+        """品を押した。`pos` はウィンドウの座標。"""
+        self.drop_ghost()
+        self.state = {"info": widget.info, "source": widget.source, "start": tuple(pos), "moved": False,
+                      "ghost": None, "widget": widget}
+        if callable(self.on_press):
+            self.on_press(widget.info, widget.source)
+
+    def drag(self, pos):
+        from kivy.core.window import Window
+        state = self.state
+        if state is None or not (state["info"] or {}).get("accepts"):
+            return
+        if not state["moved"]:
+            if not drag_started(state["start"], pos, self.kit.px(self.start)):
+                return
+            state["moved"] = True
+            ghost = self.ghost(state["info"]) if callable(self.ghost) else None
+            if ghost is not None:
+                ghost.opacity = GHOST_OPACITY
+                Window.add_widget(ghost)
+            state["ghost"] = ghost
+            self.light()
+        if state["ghost"] is not None:
+            state["ghost"].center = pos
+
+    def release(self, pos):
+        state = self.state
+        self.state = None
+        self.drop_ghost(state)
+        self.light()
+        if state is None or not state["moved"]:
+            return
+        hits = [name for name, (widget, _color, _lit) in self.zones.items() if hit(widget, pos)]
+        choice = drop_choice(hits, (state["info"] or {}).get("accepts"), state["source"], self.home)
+        if choice is not False and callable(self.on_drop):
+            self.on_drop(state["info"], state["source"], choice)
+
+    def drop_ghost(self, state=None):
+        state = state or self.state
+        ghost = state.get("ghost") if state else None
+        if ghost is not None and ghost.parent is not None:
+            ghost.parent.remove_widget(ghost)
+
+    def light(self):
+        """運んでいる品を置ける置き場の枠を光らせ、ほかの置き場の枠は消す。"""
+        accepts = tuple((self.state["info"] or {}).get("accepts") or ()) if self.moving else ()
+        for name, (_widget, color, lit) in self.zones.items():
+            if color is not None:
+                color.rgba = lit if name in accepts else (0, 0, 0, 0)
+
+
 # ------------------------------------------------------------ マウスを乗せたときの説明の窓
 #: 説明の窓の幅の上限（画面の幅の割合）と、マウスからの間（upx）。`121_` の人物欄の説明の窓と同じ値。
 TIP_WIDTH = 0.32
