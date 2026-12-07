@@ -2415,6 +2415,8 @@ notes = shop_lineup.notes_of(facility)             # 足す文を繋いだもの
 quest_clients.declare(owner, ctx, fn)       # 置く側。apply() の中。fn(app) -> [{"quest", "npc_id", "npc_name"}]
 rows = quest_clients.clients(app)           # 読む側。行に持ち主（owner）を足して返す
 row = quest_clients.client_of(app, quest_id)   # その依頼の行か None
+quest_clients.decline(owner, ctx, fn)       # 依頼人にならない人物を出す側。fn(app, npc_id) -> 理由の文字列 / None
+why, by = quest_clients.declined(app, npc_id)  # 読む側。誰も断っていなければ (None, None)
 ```
 
 | 決まり | 理由 |
@@ -2424,6 +2426,10 @@ row = quest_clients.client_of(app, quest_id)   # その依頼の行か None
 | 依頼の状況（未了・済み）は行に持たせない。読む側がセーブから読む | コピーするとゲームの状況とずれる |
 | 置く関数は保存データのロックを待たない。待たずに取れたときだけ保存データを読み、コピーを残す | 読む側は会話の組み立ての最中に聞きに来る。`quest_claims`（§3.3.18）と同じ |
 | 登録は持ち主ごとに1つ。登録した ctx が用済みなら数えない。`fn` が例外を送出したら何も置かなかったものとみなす（`errors` に残す） | `board`（§3.3.12）・`quest_claims` と同じ |
+
+`decline` は、依頼を出しても後で居なくなる人物（`902_city_case` の容疑者）を、出した MOD が断るための口。
+`301_` は会話の相手が断られていれば「この話から依頼を作る」「依頼を受ける」を出さない。
+登録の決まり（持ち主ごとに1つ・用済みの ctx・例外）は `declare` と同じ。
 
 誰が行ったかを隠す依頼かは、この連携 API ではなく `board` の「掲示板に出さない依頼」で見る（掲示板に出ない依頼は表に知られていない）。
 置き場は `sys` の属性（`_instantale_quest_clients`）。検査は `tools\tests\test_quest_clients.py`。

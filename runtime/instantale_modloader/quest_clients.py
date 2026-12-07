@@ -13,6 +13,13 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
     読む側                   quest_clients.client_of(app, quest_id)   # その依頼の行か None
                              quest_clients.clients(app)               # 行の並び（`owner` を足して返す）
 
+依頼人にならない人物（事件のあいだだけ居る人物など、依頼を出しても後で居なくなる相手）も、ここで分け合う。
+分かっているのはその人物を出した MOD だけで、会話から依頼を作る MOD（`301_`）はそれを聞いて選択肢を出さない。
+
+    置く側（apply() の中）   quest_clients.decline(owner, ctx, fn)
+                             fn(app, npc_id) -> 理由の文字列（依頼人にならない）/ None
+    読む側                   why, by = quest_clients.declined(app, npc_id)   # 誰も断っていなければ (None, None)
+
 依頼の id と人物の id は文字列にそろえて返す。
 登録は持ち主ごとに1つ（同じ持ち主の登録は差し替える）。
 登録した ctx が用済み（`ctx.superseded()`）になった登録は数えない（`board` / `quest_claims` と同じ）。
@@ -29,7 +36,7 @@ STORE_ATTR = "_instantale_quest_clients"
 
 
 def _store():
-    return state.process_store(STORE_ATTR, {"clients": {}, "errors": []})
+    return state.process_store(STORE_ATTR, {"clients": {}, "decliners": {}, "errors": []})
 
 
 def declare(owner, ctx, fn):
@@ -73,6 +80,28 @@ def client_of(app, quest_id):
     return None
 
 
+def decline(owner, ctx, fn):
+    """`owner` が、その人物は依頼人にならないかを返す関数を登録する。同じ持ち主の登録は差し替える。"""
+    window_put(_store()["decliners"], owner, (ctx, fn))
+
+
+def withdraw_decline(owner):
+    """`decline` の登録を下げる。"""
+    _store()["decliners"].pop(str(owner), None)
+
+
+def declined(app, npc_id):
+    """`(理由, 断っている持ち主)`。誰も断っていなければ `(None, None)`。人物の id は文字列で渡す。"""
+    if npc_id in (None, ""):
+        return None, None
+    store = _store()
+    for owner, (_ctx, fn) in window_entries(store["decliners"]):
+        ok, got = window_call(store, owner, fn, app, str(npc_id))
+        if ok and isinstance(got, str) and got:
+            return got, owner
+    return None, None
+
+
 def owners():
     """いま数えている登録の持ち主。ログ用。"""
     return [owner for owner, _entry in window_entries(_store()["clients"])]
@@ -80,4 +109,4 @@ def owners():
 
 def reset():
     """全部忘れる（検査用）。"""
-    setattr(sys, STORE_ATTR, {"clients": {}, "errors": []})
+    setattr(sys, STORE_ATTR, {"clients": {}, "decliners": {}, "errors": []})

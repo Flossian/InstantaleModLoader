@@ -21,7 +21,7 @@
 |---|---|
 | `incidents.json` | 何が起きたか（盗み・付け火・毒盛り…）。文言と、AI に渡す説明 |
 | `traits.json` | 目撃される特徴の軸（髪・体格・服の色…）。1件ごとに何本か引いて使う |
-| `venues.json` | その晩の施設の様子と、容疑者の言う過ごし方。合うか食い違うかの表 |
+| `venues.json` | あの晩の刻の呼び方と、居場所の供述・施設の主の話（刻ごとの客の数）の定型文 |
 | `talk.json` | 供述・それを崩す話・言い直しの定型文 |
 | `cast.json` | 下地の人物（AI を切ったときに使う顔ぶれ） |
 
@@ -212,36 +212,48 @@ def _rows(data, key):
     return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
 
-def read_nights(data, write=None):
-    """その晩の施設の様子。施設の主が語る。"""
-    out = []
-    for row in _rows(data, "nights"):
-        night, fact = _text(row.get("id"), 40), _text(row.get("fact"), 120)
-        if not night or not fact or "{place}" not in fact:
-            continue
-        out.append({"id": night, "word": _text(row.get("word"), 12) or night, "fact": fact,
-                    "hints": _texts(row.get("hints"), 24)})
-    if not out and write and _rows(data, "nights"):
-        write("patterns: no usable night in venues.json")
-    return out
+#: あの晩の刻の数。筋（`plot.BANDS`）と同じ。
+BANDS = 3
+#: `venues.json` の文の並び。`(束の名前, 文に要る差し込み)`。差し込みの欠けた文は使わない。
+NIGHT_LINES = (("only", ("{band}", "{place}")), ("range", ("{first}", "{last}", "{place}")),
+               ("saw", ("{trait}",)), ("saw_none", ()),
+               ("counts", ("{place}", "{b0}", "{b1}", "{b2}", "{n0}", "{n1}", "{n2}")),
+               ("counts_none", ("{place}",)))
+NIGHT_HINTS = ("saw_none_hints", "counts_none_hints")
 
 
-def read_stays(data, write=None):
-    """容疑者の言う過ごし方。`fits` に在る様子とは話が合い、無い様子とは食い違う。"""
-    out = []
-    for row in _rows(data, "stays"):
-        stay, claim = _text(row.get("id"), 40), _text(row.get("claim"), 120)
-        if not stay or not claim or "{place}" not in claim:
-            continue
-        out.append({"id": stay, "claim": claim, "fits": _texts(row.get("fits"), 40),
-                    "hints": _texts(row.get("hints"), 24)})
-    if not out and write and _rows(data, "stays"):
-        write("patterns: no usable stay in venues.json")
+def read_night(data, write=None):
+    """あの晩の刻の呼び方と、居場所の供述・施設の主の話の定型文。束が1つでも欠けたら使わない（既定値に戻る）。"""
+    data = (data or {}).get("night")
+    if not isinstance(data, dict):
+        return None
+    bands = []
+    for row in data.get("bands") or []:
+        word = _text(row.get("word"), 12) if isinstance(row, dict) else None
+        if word:
+            bands.append({"word": word, "hints": _texts(row.get("hints"), 24) or [word]})
+    numbers = [_texts(row, 12) for row in data.get("numbers") or []]
+    out = {"bands": bands, "numbers": numbers, "crime": data.get("crime")}
+    for key, wanted in NIGHT_LINES:
+        out[key] = [line for line in _texts(data.get(key), 120) if all(w in line for w in wanted)]
+    for key in NIGHT_HINTS:
+        out[key] = _texts(data.get(key), 24)
+    if not isinstance(out["crime"], int) or isinstance(out["crime"], bool) or not 0 <= out["crime"] < BANDS:
+        out["crime"] = None
+    # 刻の語が別の刻の語を含むと、文の中でどの刻かを見分けられない
+    words = [band["word"] for band in bands]
+    tangled = any(a != b and a in b for a in words for b in words)
+    empty = [key for key, _wanted in NIGHT_LINES if not out[key]] + [key for key in NIGHT_HINTS if not out[key]]
+    if len(bands) != BANDS or tangled or len(numbers) < 2 or not all(numbers) or empty:
+        if write:
+            write("patterns: venues.json night is unusable (bands={}, tangled={}, numbers={}, missing={})".format(
+                len(bands), tangled, len(numbers), empty))
+        return None
     return out
 
 
 #: `talk.json` の文の並び。`(束の名前, 文に要る差し込み)`。差し込みの欠けた文は使わない。
-TALK_LINES = (("deny_tie", ("{victim}",)), ("deny_means", ("{item}",)), ("seen", ("{name}", "{item}")),
+TALK_LINES = (("deny_means", ("{item}",)), ("seen", ("{trait}", "{item}")),
               ("sale", ("{item}", "{trait}")), ("lead", ("{fact}",)), ("confess", ()), ("miss", ()),
               ("silent", ()))
 #: 供述の種類ごとに持つ束。
@@ -258,9 +270,12 @@ def read_talk(data, write=None):
         out[key] = [line for line in _texts(data.get(key), 120) if all(w in line for w in wanted)]
     out["ties"] = []
     for row in _rows(data, "ties"):
-        tie, fact = _text(row.get("id"), 40), _text(row.get("fact"), 120)
-        if tie and fact and "{name}" in fact and "{victim}" in fact:
-            out["ties"].append({"id": tie, "fact": fact, "hints": _texts(row.get("hints"), 24)})
+        tie, fact, deny = _text(row.get("id"), 40), _text(row.get("fact"), 120), _text(row.get("deny"), 120)
+        hints = _texts(row.get("hints"), 24)
+        # 話は名前を言わない。否定の供述には、種類を見分ける語が入っていること
+        if tie and fact and deny and "{victim}" in fact and "{victim}" in deny and "{name}" not in fact \
+                and any(hint in deny for hint in hints):
+            out["ties"].append({"id": tie, "fact": fact, "deny": deny, "hints": hints})
     secrets = data.get("secrets") if isinstance(data.get("secrets"), dict) else {}
     evasions = data.get("evasions") if isinstance(data.get("evasions"), dict) else {}
     out["secrets"], out["evasions"] = {}, {}
@@ -286,8 +301,7 @@ SHEETS = (
     ("incidents.json", read_incidents, "incidents"),
     ("traits.json", read_axes, "axes"),
     ("cast.json", read_cast, "cast"),
-    ("venues.json", read_nights, "nights"),
-    ("venues.json", read_stays, "stays"),
+    ("venues.json", read_night, "night"),
     ("talk.json", read_talk, "talk"),
 )
 

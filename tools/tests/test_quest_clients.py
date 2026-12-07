@@ -84,6 +84,32 @@ def main():
           [r["quest"] for r in quest_clients.clients(app) if r["owner"] == "odd"] == ["5"])
     quest_clients.reset()
 
+    print("依頼人にならない人物")
+    check("誰も断っていなければ (None, None)", quest_clients.declined(app, "7") == (None, None))
+    asked = []
+    case = Ctx()
+    quest_clients.decline("902_city_case", case,
+                          lambda a, npc_id: asked.append(npc_id) or ("suspect" if npc_id == "7" else None))
+    check("断られた人物は理由と持ち主が返る", quest_clients.declined(app, 7) == ("suspect", "902_city_case"))
+    check("人物の id は文字列で渡る", asked == ["7"], asked)
+    check("断られていない人物は (None, None)", quest_clients.declined(app, "8") == (None, None))
+    check("id が無ければ聞かない", quest_clients.declined(app, None) == (None, None) and asked == ["7", "8"], asked)
+    check("依頼人の登録とは別に数える", quest_clients.owners() == [] and quest_clients.clients(app) == [])
+
+    def broken_decline(a, npc_id):
+        raise KeyError("case")
+
+    quest_clients.decline("broken", Ctx(), broken_decline)
+    check("投げた登録は断っていないものとみなし、理由を残す",
+          quest_clients.declined(app, "8") == (None, None)
+          and any("broken: KeyError" in row for row in quest_clients._store()["errors"]))
+    case.old = True
+    check("用済みの世代の登録は数えない", quest_clients.declined(app, "7") == (None, None))
+    quest_clients.decline("902_city_case", Ctx(), lambda a, npc_id: "suspect")
+    quest_clients.withdraw_decline("902_city_case")
+    check("withdraw_decline で下げる", quest_clients.declined(app, "7") == (None, None))
+    quest_clients.reset()
+
     print()
     if failures:
         print("FAILED: {}".format(failures))

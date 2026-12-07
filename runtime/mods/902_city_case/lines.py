@@ -18,12 +18,48 @@ SLOTS = plot_mod.SLOTS
 DENIALS = ("無い", "ない", "知らん", "ません", "ねえ", "ぬ")
 
 #: 居場所の供述で、その施設の中に居なかったことになる語。
-#: 「近くを通った」に言い換えられると、施設の主の話（閉めていた・貸し切りだった）と食い違わなくなる。
+#: 「近くを通った」に言い換えられると、施設の主の話（刻ごとの客の数）と食い違わなくなる。
 OUTSIDE = ("の近く", "のそば", "の外", "の前を", "の裏", "の帰り", "通りかか", "向かいの")
 
 
 def _by_id(rows):
     return {row["id"]: row for row in rows or []}
+
+
+def band_words(night):
+    return [band["word"] for band in night["bands"]]
+
+
+def number_word(night, count):
+    """人数の言い方（定型文に使う語）。表に無い人数は数字で言う。"""
+    numbers = night["numbers"]
+    return numbers[count][0] if 0 <= count < len(numbers) else "{}人".format(count)
+
+
+def counts_text(night, rng, place, counts):
+    """施設の主の話。刻ごとの客の数を言う。名前は言わない。"""
+    if not any(counts):
+        return rng.choice(night["counts_none"]).format(place=place)
+    words = band_words(night)
+    return rng.choice(night["counts"]).format(
+        place=place, b0=words[0], b1=words[1], b2=words[2],
+        n0=number_word(night, counts[0]), n1=number_word(night, counts[1]), n2=number_word(night, counts[2]))
+
+
+def place_text(night, rng, place, entry, trait_words):
+    """居場所の供述。戻り値は `(文, 居合わせた相手を言う一言)`。"""
+    words = band_words(night)
+    first, last = entry["span"]
+    if first == last:
+        text = rng.choice(night["only"]).format(band=words[first], place=place)
+    else:
+        text = rng.choice(night["range"]).format(first=words[first], last=words[last], place=place)
+    saw = entry.get("saw")
+    if saw:
+        sight = rng.choice(night["saw"]).format(trait=trait_words.get((saw["axis"], saw["value"]), ""))
+    else:
+        sight = rng.choice(night["saw_none"])
+    return "{}。{}".format(text, sight), sight
 
 
 def tell_of(traits, axes, shorts, sex_word=""):
@@ -39,34 +75,38 @@ def compose(plot, book, rng, names, venue_names, victim, item, trait_words):
     `names` は人物の番号順の名前、`venue_names` は施設の番号から呼び方への表、
     `trait_words` は `(軸, 値)` から連体形の語（「黒髪の」）への表。
 
-    戻り値は `{"statements": 人物ごとの {種類: {"text", "retort"}}, "cards": {話の id: 文},
+    戻り値は `{"statements": 人物ごとの {種類: {"text", "retort"}}（居場所には `saw` も）, "cards": {話の id: 文},
     "miss": 人物ごとの一言, "confession": 人物ごとの一言}`。
     """
     talk = book["talk"]
-    nights, stays, ties = _by_id(book["nights"]), _by_id(book["stays"]), _by_id(talk["ties"])
+    night, ties = book["night"], _by_id(talk["ties"])
     cards = {}
     for card in plot["cards"]:
         if card["kind"] == plot_mod.VENUE:
-            cards[card["id"]] = nights[card["night"]]["fact"].format(place=venue_names[card["venue"]])
+            cards[card["id"]] = counts_text(night, rng, venue_names[card["venue"]], card["counts"])
         elif card["kind"] == plot_mod.SALE:
             cards[card["id"]] = rng.choice(talk["sale"]).format(
                 item=item, trait=trait_words.get((card["axis"], card["value"]), ""))
         elif card.get("tie"):
-            cards[card["id"]] = ties[card["tie"]]["fact"].format(name=names[card["about"]], victim=victim)
+            cards[card["id"]] = ties[card["tie"]]["fact"].format(victim=victim)
         else:
-            cards[card["id"]] = rng.choice(talk["seen"]).format(name=names[card["about"]], item=item)
+            cards[card["id"]] = rng.choice(talk["seen"]).format(
+                item=item, trait=trait_words.get((card["axis"], card["value"]), ""))
     statements = []
     for who, row in enumerate(plot["statements"]):
         out = {}
         for slot in SLOTS:
             entry = row[slot]
+            sight = None
             if slot == "place":
-                text = stays[entry["stay"]]["claim"].format(place=venue_names[entry["venue"]])
+                text, sight = place_text(night, rng, venue_names[entry["venue"]], entry, trait_words)
             elif slot == "tie":
-                text = rng.choice(talk["deny_tie"]).format(victim=victim)
+                text = ties[entry["tie"]]["deny"].format(victim=victim)
             else:
                 text = rng.choice(talk["deny_means"]).format(item=item)
             out[slot] = {"text": text, "retort": retort_of(plot, book, rng, who, slot, cards)}
+            if sight is not None:
+                out[slot]["saw"] = sight
         statements.append(out)
     return {"statements": statements, "cards": cards,
             "miss": [rng.choice(talk["miss"]) for _who in names],
@@ -85,13 +125,17 @@ def retort_of(plot, book, rng, who, slot, card_texts):
     return line
 
 
-def orders_for(plot, book, who, names, venue_names, victim, item, composed):
+def orders_for(plot, book, who, names, venue_names, victim, item, composed, trait_hints=None,
+               sex_words=()):
     """容疑者1人ぶんの、AI への指定。供述3本と言い直し3本。嘘かどうかは載せない。
 
-    `mean` は書いてほしい中身（定型文）、`must` は入っていなければならない語、`any` はどれか1つ入っていれば
-    よい語、`avoid` は入っていてはならない語。検査（`accept`）も同じ表を見る。
+    `mean` は書いてほしい中身（定型文）、`must` は入っていなければならない語、`any` と `also` はそれぞれ
+    どれか1つ入っていればよい語、`avoid` は入っていてはならない語。検査（`accept`）も同じ表を見る。
+    `trait_hints` は `(軸, 値)` から認める語の並びへの表（言い直しの中で特徴を言う話に使う）。
     """
-    stays = _by_id(book["stays"])
+    night, ties = book["night"], _by_id(book["talk"]["ties"])
+    words = band_words(night)
+    trait_hints = trait_hints or {}
     others = [name for index, name in enumerate(names) if index != who]
     row = plot["statements"][who]
     orders = {}
@@ -100,23 +144,49 @@ def orders_for(plot, book, who, names, venue_names, victim, item, composed):
         mine = composed["statements"][who][slot]
         say = {"mean": mine["text"], "must": [], "any": [], "avoid": list(others)}
         if slot == "place":
-            stay = stays[entry["stay"]]
-            say["must"] = [venue_names[entry["venue"]]]
-            say["any"] = list(stay.get("hints") or [])
-            # 別の過ごし方の語が混ざると、施設の様子との合い方が変わる。自分の定型文に在る語は除く
-            say["avoid"] += [hint for other in book["stays"] if other["id"] != stay["id"]
-                             for hint in other.get("hints") or []
-                             if hint not in stay["claim"] and hint not in say["any"]]
+            first, last = entry["span"]
+            say["must"] = [venue_names[entry["venue"]]] + sorted({words[first], words[last]}, key=words.index)
+            # 言っていない刻の語が混ざると、主の言う人数との合い方が変わる
+            say["avoid"] += [word for index, word in enumerate(words) if not first <= index <= last]
             say["avoid"] += [word for word in OUTSIDE if word not in mine["text"]]
+            saw = entry.get("saw")
+            if saw:
+                # 居合わせた相手は特徴1つで言う。ほかの軸の特徴や性別まで語られると、読みが変わる
+                key = (saw["axis"], saw["value"])
+                say["also"] = [word for word in trait_hints.get(key, ())
+                               if not any(sex in word for sex in sex_words)]
+                say["avoid"] += list(sex_words) + [hint for other, hints in sorted(trait_hints.items())
+                                                   if other[0] != key[0] for hint in hints
+                                                   if hint not in mine["text"]]
+            else:
+                say["also"] = list(night["saw_none_hints"])
+                say["avoid"] += [hint for _key, hints in sorted(trait_hints.items()) for hint in hints
+                                 if hint not in mine["text"]]
         else:
             say["any"] = list(DENIALS)
             if slot == "means":
                 say["must"] = [item]
+            else:
+                # 何を否定しているかが変わると、種類で相手を言う話と合わなくなる
+                own = ties[entry["tie"]]
+                say["also"] = list(own.get("hints") or [])
+                say["avoid"] += [hint for other in book["talk"]["ties"] if other["id"] != own["id"]
+                                 for hint in other.get("hints") or []
+                                 if hint not in mine["text"] and hint not in say["also"]]
+        # 言い直しから出る話は名前を言わない。関わりは種類の語、品は特徴の語で相手を言う
         back = {"mean": mine["retort"], "must": [], "any": [], "avoid": list(others)}
         if entry.get("yields"):
-            about = plot_mod.card_by_id(plot, entry["yields"])["about"]
-            back["must"] = [names[about]]
-            back["avoid"] = [name for name in others if name != names[about]]
+            card = plot_mod.card_by_id(plot, entry["yields"])
+            if card.get("tie"):
+                back["any"] = list(ties[card["tie"]].get("hints") or [])
+            else:
+                key = (card["axis"], card["value"])
+                back["must"] = [item]
+                back["any"] = [word for word in trait_hints.get(key, ())
+                               if not any(sex in word for sex in sex_words)]
+                back["avoid"] += list(sex_words) + [hint for other, hints in sorted(trait_hints.items())
+                                                    if other[0] != key[0] for hint in hints
+                                                    if hint not in mine["retort"]]
         orders[slot] = {"say": say, "back": back}
     return orders
 
@@ -128,21 +198,48 @@ def accept(text, order):
     missing = [word for word in order.get("must") or [] if word and word not in text]
     if missing:
         return "{} が入っていない".format(missing)
-    wanted = [word for word in order.get("any") or [] if word]
-    if wanted and not any(word in text for word in wanted):
-        return "{} のどれも入っていない".format(wanted)
+    for group in ("any", "also"):
+        wanted = [word for word in order.get(group) or [] if word]
+        if wanted and not any(word in text for word in wanted):
+            return "{} のどれも入っていない".format(wanted)
     leaked = [word for word in order.get("avoid") or [] if word and word in text]
     if leaked:
         return "{} に触れている".format(leaked)
+    if order.get("counts"):
+        return counts_wrong(text, order["counts"])
+    return None
+
+
+def counts_wrong(text, spec):
+    """刻ごとの人数が指定どおりに言えているか。落ちた理由を返す（通れば None）。
+
+    `spec` は `{"bands": 刻の語3つ, "want": 刻ごとの認める語の並び, "others": 刻ごとの、言ってはならない人数の語}`。
+    刻の語が早い順に出てくること、それぞれの刻の語から次の刻の語までの間に、その刻の人数だけが言われていることを見る。
+    """
+    marks, start = [], 0
+    for word in spec["bands"]:
+        at = text.find(word, start)
+        if at < 0:
+            return "刻の語 {} が順に入っていない".format(word)
+        marks.append((at, at + len(word)))
+        start = at + len(word)
+    for index, (_at, after) in enumerate(marks):
+        until = marks[index + 1][0] if index + 1 < len(marks) else len(text)
+        part = text[after:until]
+        if not any(word in part for word in spec["want"][index]):
+            return "{} の人数が {} のどれでもない".format(spec["bands"][index], spec["want"][index])
+        wrong = [word for word in spec["others"][index] if word in part]
+        if wrong:
+            return "{} に別の人数 {} が入っている".format(spec["bands"][index], wrong)
     return None
 
 
 def fact_orders(plot, book, names, venue_names, owners, item, composed, trait_hints, sex_words):
-    """施設の主と店の主の話の、AI への指定。言い直しから出る話は頼まない（名指しの文で、定型文のまま使う）。
+    """施設の主と店の主の話の、AI への指定。言い直しから出る話は頼まない（言い直しの台詞の中で語られる）。
 
     `owners` は話の id から語り手の名前への表、`trait_hints` は `(軸, 値)` から認める語の並びへの表。
     """
-    nights = _by_id(book["nights"])
+    night = book["night"]
     orders = []
     for card in plot["cards"]:
         if card["kind"] == plot_mod.WORD:
@@ -150,9 +247,20 @@ def fact_orders(plot, book, names, venue_names, owners, item, composed, trait_hi
         order = {"id": card["id"], "speaker": owners.get(card["id"], ""),
                  "mean": composed["cards"][card["id"]], "must": [], "any": [], "avoid": list(names)}
         if card["kind"] == plot_mod.VENUE:
-            order["any"] = list(nights[card["night"]].get("hints") or [])
-            order["avoid"] += [hint for other in book["nights"] if other["id"] != card["night"]
-                               for hint in other.get("hints") or [] if hint not in order["any"]]
+            numbers = night["numbers"]
+            counts = card["counts"]
+            if not any(counts):
+                # 誰も居なかった、の1文。人数の語（一人・二人…）が出たら別の話になる。「一人も」は認める
+                order["any"] = list(night["counts_none_hints"])
+                order["avoid"] += [word for row in numbers[2:] for word in row]
+            else:
+                def said(count):
+                    return list(numbers[count]) if 0 <= count < len(numbers) else ["{}人".format(count)]
+                order["counts"] = {
+                    "bands": band_words(night), "want": [said(count) for count in counts],
+                    # 0人を言う語（居ない・誰も）は言い回しの中に紛れやすいので、取り違えは1人以上の語だけで見る
+                    "others": [[word for index, row in enumerate(numbers) if index and index != count
+                                for word in row] for count in counts]}
         else:
             order["must"] = [item]
             key = (card["axis"], card["value"])

@@ -23,7 +23,7 @@
 1. 判定は AI に任せない。食い違うかどうかは事件を組んだ時点で決まっていて、突きつけたときに表を引くだけ。
 2. 真相は最初に決めきり、`state/city_case/<世界>×<主人公>.json` に持つ。
 3. AI に渡すのは言い回しの指定だけで、誰が嘘をついているかは渡さない（`lines.orders_for`）。
-4. セーブを汚さない。容疑者は事件のために作り、決着で消す。施設の `config` にも書かない。
+4. セーブを汚さない。容疑者はローダの `modnpc` の人物で、セーブの `npcs` には書かれない。施設の `config` にも書かない。
 
 容疑者は事件のために生成する。既存の NPC を犯人に仕立てると、愛着のある相手が犯人にされうる。
 作れなければ事件を始めない。遊び方と検証の記録は DOC.md。
@@ -37,7 +37,8 @@ import random
 import threading
 import time
 
-from instantale_modloader import choices, frames, hudicons, panels, talks, ui
+from instantale_modloader import (choices, frames, hudicons, jobs, loads, modnpc, panels, quest_clients, talks,
+                                  ui)
 from instantale_modloader import state as loader_state
 
 from . import case as case_mod
@@ -59,8 +60,8 @@ LOG_BASENAME = "city_case.log"
 #: 控えの置き場（`state/` 直下）。中身は周回（世界×主人公）ごとに3ファイル。
 #: 進行中の事件が `<世界>×<主人公>.json`、作った NPC の台帳が `.cast.json`、事件簿が `.record.json`。
 STATE_DIRNAME = "city_case"
-#: この MOD が作った NPC の台帳。NPC 自身に印を持たせられない（項目を足すと並びが壊れる。GAME.md §2.23）
-#: ので、掃除の手がかりはここにしか無い。消すと片付けられなくなる。
+#: この MOD が出した人物の台帳。立てる途中で落ちた人物と、前の形（セーブに書いた NPC）の置き去りを
+#: 次の掃除で片付ける手がかり。町に残すと決めた者（`ARREST_CULPRIT` を切った回の犯人）もここに控える。
 CAST_SUFFIX = ".cast.json"
 RECORD_SUFFIX = ".record.json"
 
@@ -88,14 +89,12 @@ ARREST_CULPRIT = True
 #: 容疑者の人数（犯人を含む）。3人から。
 SUSPECT_COUNT = 4
 #: 犯人がもう一度動くまでの日数。0 なら期限を置かない。
-DEADLINE_DAYS = 10
+DEADLINE_DAYS = 3
 #: 事件の文を LLM に書かせるか。切ると `patterns/cast.json` の顔ぶれと定型文になる。
 #: 筋は入れても切っても同じ（コードが決めている）。
 USE_LLM = True
 #: LLM の返事を待つ秒数（1リクエストごと）。超えたら、その1本は定型文のまま。
 LLM_TIMEOUT = 120
-#: 聞き込み中に走る会話の経路を計測するか（届かないときの切り分け用）。
-WATCH_CONVERSATION = False
 
 # ---------------------------------------------------------------- 事件の型
 #: 容疑者が「その晩に居た」と挙げる施設の種類。並び順は優先順位で、町に在って主の居るものを上から使う。
@@ -105,12 +104,16 @@ VENUE_POOL = ("inn", "underworld_office", "guild", "administrative_office",
 SHOP_POOL = ("general_store", "specialty_shop", "blacksmith", "medical_facility")
 #: 挙げる施設の数の上限。多いと回る先が増えるだけになる。
 VENUE_LIMIT = 3
+#: 容疑者を立たせない施設の種類（町の入口と出口）。
+PASSAGE_TYPES = ("entrance", "exit")
 #: 筋を組み直す回数。試算では 3〜4人・施設1〜3 のどの組でも足りる（DOC.md）。
 PLOT_ATTEMPTS = 300
 #: 待機表示を強制的に解くまでの上乗せ（秒）。押せない画面のまま放置しないための最後の網。
 BUSY_GRACE = 15
 #: 聞き込みの印が古くなったら使わない。
 ASK_TTL = 300.0
+#: 裏で書かせるリクエストの待ち行列の上限（容疑者の人数ぶんと、施設の主の話の1本）。
+WRITER_QUEUE = 16
 
 # ---------------------------------------------------------------- 画面に出す文言
 START_LABEL = "気になる噂を聞く"
@@ -157,6 +160,7 @@ REWARD_TEXT = "報酬として{gold}ゴールドを受け取った。"
 RANK_UP_TEXT = "ギルドの信用が上がった（{rank}）。"
 RANK_DOWN_TEXT = "ギルドの信用が下がった（{rank}）。"
 NO_CASE_TEXT = "（いまは調べていることは無い）"
+DAY_PASSED_TEXT = "聞いて回るうちに、日が替わった。"
 STRIKE_TEXT = "町で{crime}がまた起きた。下手人はまだ捕まっていない。"
 #: 決着したあと、容疑者が町を去る文。黙って消すと「居たはずの人が消えた」という不具合に見える。
 DEPARTED_TEXT = "騒ぎが収まると、事件で名の挙がった者たちは町を離れていった。"
@@ -193,15 +197,10 @@ KNOWS_TEXT = ("【この人物が必ず話すこと】この人物は、この�
               "自分が見た・聞いたこととして具体的に語ること。**この内容は変えないこと。**"
               "誰の仕業かは知らないので、名指しはしない。")
 
-#: 計測する会話まわりの LLM 入口（リコンの署名より）。知識を差し込む2つは別に扱う。
-CONVERSATION_ENTRIES = (
-    "conversation_resolver",
-    "conversation_facilitator_in_quest",
-    "conversation_join_message",
-    "conversation_become_family_response",
-    "master_ai_facilitator_from_conversation",
-    "conversation_summarizer_in_conversation",
-)
+#: 会話の頼み文のうち、第一声を組むもの（匂わせだけを足す）。
+STARTER_SITES = ("conversation_starter",)
+#: 受け答えを組むもの（語らせる中身を `retrieved_knowledge` に足す）。
+KNOWLEDGE_SITES = ("conversation_facilitator", "conversation_facilitator_after_retrieval")
 
 ACCUSE_PREFIX = "accuse_"
 CONFRONT_MARK_PREFIX = "confront_"
@@ -227,7 +226,7 @@ def _stores():
     中で作ると注入し直すたびにキャッシュと錠が別物になる。
     """
     return loader_state.process_store(STORE_ATTR, {"cases": None, "casts": None, "records": None,
-                                                   "view": None})
+                                                   "view": None, "worker": None})
 
 
 def apply(ctx):
@@ -240,6 +239,7 @@ def apply(ctx):
     shelf = _stores()
     shelf.setdefault("records", None)
     shelf.setdefault("view", None)
+    shelf.setdefault("worker", None)
     if shelf["cases"] is None:
         shelf["cases"] = loader_state.WorldStore(
             ctx, STATE_DIRNAME, default=case_mod.empty, write=write)
@@ -260,7 +260,13 @@ def apply(ctx):
     # `bg` は残りの文を裏で書かせているか。どれも画面と進行の状態で、控え（`state/`）には持たない。
     state = {"accusing": False, "asking": None, "app": None, "swept": None,
              "deadline": None, "patterns": None, "declined": None, "ignored": None,
-             "incident": None, "writing": False, "bg": False}
+             "incident": None, "writing": False}
+    # 容疑者はローダの `modnpc` の人物。保存の関所はローダが1つだけ立てる
+    modnpc.install(ctx, write=write)
+    #: この世代で層を積んだ容疑者の id。注入し直すと空に戻り、次の点検で積み直す
+    registered = set()
+    #: 裏で書かせている最中のリクエスト（周回の鍵・種類・相手）。返った文を控えに載せたら外す
+    sent = set()
 
     def stamp():
         return datetime.datetime.now().isoformat(timespec="milliseconds")
@@ -297,7 +303,7 @@ def apply(ctx):
         """まだ聞いていない話の持ち主の施設が、この町に残っているか。"""
         if found.get("area") != game.area_id(app):
             return True             # 別の町に居るだけ。判断はその町へ戻ってから
-        available = game.facility_types_in(app, found.get("area"))
+        available = game.facility_types_in(app, found.get("area"), node=found.get("node") or "")
         return all(card.get("venue") in available for card in found.get("cards", [])
                    if card.get("owner") is not None and not card.get("have"))
 
@@ -335,23 +341,28 @@ def apply(ctx):
         if ledger.add(book(app), npc_id, name):
             book_store(app)
 
-    def retire(app, npc_ids, why, made_now=False):
-        """役目を終えた NPC を世界から消して、台帳からも外す。
+    def retire(app, npc_ids, why):
+        """役目を終えた人物を世界から降ろして、台帳からも外す。
 
-        `set_dead` で印を立てるだけだと、繰り返し遊ぶぶんセーブに溜まり続ける（1件4体・1体あたり 1.4〜8KB）。
-        消せる根拠は `world.remove_npc` の冒頭。
+        容疑者はローダの `modnpc` の人物で、降ろすとローダの控え（`state/modnpc/`）からも消える。
+        整数の id は前の形（セーブに書いた NPC）の置き去りで、こちらはセーブから消す（`world.remove_npc`）。
 
-        もう本人を指していない id は消さずに台帳から外す（`same_person`）。
+        前の形の id は、もう本人を指していなければ消さずに台帳から外す（`same_person`）。
         `remove_npc` は名前を照合しないので、ここで見ないと別人を消す。
-        `made_now` は同じ呼び出しの中で作ったばかりの者を片付けるときに立て、照合しない。
-        作ったばかりなので id が別人に振られる隙は無い。
-        採番が進まず上書きされた者は名前が台帳とずれるので、照合すると消し損ねる（`cast_for`）。
         """
         rows = book(app)
-        npcs = game.save_npcs(app)
+        npcs = None
         done, kept, lost = [], [], []
         for npc_id in list(npc_ids):
-            if not made_now and not same_person(npcs, rows, npc_id):
+            if game.is_suspect_id(npc_id):
+                game.drop_suspect(app, npc_id, write=write)
+                registered.discard(str(npc_id))
+                ledger.drop(rows, npc_id)
+                done.append(str(npc_id))
+                continue
+            if npcs is None:
+                npcs = game.save_npcs(app)
+            if not same_person(npcs, rows, npc_id):
                 ledger.drop(rows, npc_id)
                 lost.append(str(npc_id))
             elif game.remove_npc(app, npc_id, write=write):
@@ -369,7 +380,7 @@ def apply(ctx):
         return done
 
     def same_person(npcs, rows, npc_id):
-        """台帳の id が、いまも控えた本人を指しているか。
+        """台帳の整数の id（前の形の NPC）が、いまも控えた本人を指しているか。
 
         id は使い回される。
         作った直後に台帳は書くが、セーブはゲームが次の行動で書く（GAME.md §2.16）。
@@ -457,12 +468,11 @@ def apply(ctx):
 
     def world_names(app):
         """世界に居る人物の名前（人名は世界で1つ。立ち絵は名前のフォルダで使い回される）。"""
-        return {data.get("name") for data in (game.save_npcs(app) or {}).values()
-                if isinstance(data, dict) and data.get("name")}
+        return game.names_in_use(app)
 
-    def venues_in(app, area):
+    def venues_in(app, area, node=""):
         """`(容疑者が挙げる施設の種類の並び, 品の出どころの店の種類 か None)`。主の居る施設だけ。"""
-        here = game.facility_types_in(app, area)
+        here = game.facility_types_in(app, area, node=node)
         shop = next((kind for kind in SHOP_POOL if kind in here), None)
         venues = [kind for kind in VENUE_POOL if kind in here and kind != shop][:VENUE_LIMIT]
         if not venues and shop:
@@ -475,8 +485,8 @@ def apply(ctx):
         ここで決めるのは筋（`plot`）・題材・顔ぶれまで。NPC はまだ作らない。
         LLM に人となりを書かせるなら、書かせたのと同じ顔ぶれで始める（組み直すと別物になる）。
         """
-        area = game.area_id(app)
-        venues, shop = venues_in(app, area)
+        area, node = game.area_id(app), game.node_id(app)
+        venues, shop = venues_in(app, area, node)
         if not venues:
             write("[{}] no facility with an owner to name in area {}".format(stamp(), area))
             return None, NO_PLACE_TEXT
@@ -486,7 +496,7 @@ def apply(ctx):
         state["incident"] = found
         count = max(plot_mod.LEAST_SUSPECTS, SUSPECT_COUNT)
         axes = patterns.draw_axes(book, _RNG, patterns.axes_wanted(count))
-        rules = {"nights": book.get("nights") or [], "stays": book.get("stays") or [],
+        rules = {"night": book.get("night") or {},
                  "ties": talk.get("ties") or [], "secrets": talk.get("secrets") or {},
                  "axes": axes, "talk": talk}
         drawn, reasons = plot_mod.draw(_RNG, count, len(venues), bool(shop), rules,
@@ -504,7 +514,7 @@ def apply(ctx):
             return None, NO_CAST_TEXT
         members = [dict(base, traits=dict(drawn["traits"][index], sex=base["sex"]))
                    for index, base in enumerate(_RNG.sample(pool, count))]
-        return {"area": area, "venues": venues, "shop": shop, "incident": found,
+        return {"area": area, "node": node, "venues": venues, "shop": shop, "incident": found,
                 "item": _RNG.choice(found.get("means") or ["その道具"]), "axes": axes,
                 "rules": rules, "plot": drawn, "members": members}, None
 
@@ -529,7 +539,7 @@ def apply(ctx):
                                    "wisdom": 10, "charisma": 10},
                 "experience_level": 9, "age": 20}
 
-    def place_notes(app, area):
+    def place_notes(app, area, node=""):
         """頼み文に添えるその町の実データ。
 
         架空の宿屋を書かれるより、
@@ -541,7 +551,7 @@ def apply(ctx):
             return {
                 "world_notes": game.world_notes(app),
                 "area_notes": game.area_notes(app, area),
-                "facilities": game.facility_notes(app, area),
+                "facilities": game.facility_notes(app, area, node=node),
                 "residents": game.resident_names(app, area),
             }
         except Exception:
@@ -574,7 +584,7 @@ def apply(ctx):
         area = planned["area"]
         message = writer.build_people_prompt(
             game.world_name(app), game.area_name(app, area), people,
-            incident=planned["incident"], place=place_notes(app, area))
+            incident=planned["incident"], place=place_notes(app, area, planned.get("node") or ""))
         write("[{}] asking {} for the premise and {} people".format(
             stamp(), writer.MANAGER_NAME, len(people)))
         payload = writer.ask(ctx, message, structure, timeout=LLM_TIMEOUT, write=write)
@@ -607,14 +617,15 @@ def apply(ctx):
     def open_case(app, planned, material=None):
         """組んだ事件を町に出す: 容疑者を作り、筋に名前と文を載せて控えに入れる。"""
         area, venues, shop = planned["area"], planned["venues"], planned["shop"]
+        node = planned.get("node") or ""
         axes, rules, drawn = planned["axes"], planned["rules"], planned["plot"]
         found_incident, item = planned["incident"], planned["item"]
         members = dress(planned["members"], material)
-        made = cast_for(app, area, [spec_of(m, axes) for m in members])
-        if not made:
+        stood = cast_for(app, area, [spec_of(m, axes) for m in members], node)
+        if not stood:
             screen.say(app, NO_CAST_TEXT)
             return
-        made = [str(npc_id) for npc_id in made]
+        made = [row["id"] for row in stood]
         # 文に載せる名前は、ゲームに入った後のものにする。
         # 渡した名前が世界の誰かと重なると、作った瞬間に別の名前へ付け替えられることがある。
         members = [dict(m) for m in members]
@@ -626,8 +637,8 @@ def apply(ctx):
                 member["name"] = actual
         names = [m["name"] for m in members]
         words, _facts, hints, _looks, shorts = patterns.tables_for(axes)
-        venue_names = {index: game.place_name(app, area, kind) or kind for index, kind in enumerate(venues)}
-        shop_name = (game.place_name(app, area, shop) or shop) if shop else ""
+        venue_names = {index: game.place_name(app, area, kind, node=node) or kind for index, kind in enumerate(venues)}
+        shop_name = (game.place_name(app, area, shop, node=node) or shop) if shop else ""
         composed = lines.compose(drawn, rules, _RNG, names, venue_names,
                                  found_incident.get("victim", ""), item, words)
 
@@ -636,11 +647,18 @@ def apply(ctx):
             statements = []
             for slot in lines.SLOTS:
                 entry, text = drawn["statements"][who][slot], composed["statements"][who][slot]
-                statements.append({"slot": slot, "text": text["text"], "lie": bool(entry["lie"]),
-                                   "retort": text["retort"],
-                                   "venue": venues[entry["venue"]] if slot == "place" else None})
+                said = {"slot": slot, "text": text["text"], "lie": bool(entry["lie"]),
+                        "retort": text["retort"],
+                        "venue": venues[entry["venue"]] if slot == "place" else None}
+                if slot == "place":
+                    # 「あの晩」の表に置くもの: 施設の呼び方・刻の範囲・居合わせた相手を言う一言
+                    said.update({"at": venue_names[entry["venue"]], "span": list(entry["span"]),
+                                 "saw": text.get("saw", "")})
+                statements.append(said)
             traits = members[who]["traits"]
-            suspects.append({"id": npc_id, "miss": composed["miss"][who],
+            # 置いた施設と人物の初期値は、世界を読み直した後に立て直すために控える（`ensure_cast`）
+            suspects.append({"id": npc_id, "spot": stood[who]["spot"], "fields": stood[who]["fields"],
+                             "miss": composed["miss"][who],
                              "tell": lines.tell_of(traits, axes, shorts, SEX_WORDS.get(traits.get("sex"), "")),
                              "confession": composed["confession"][who], "statements": statements})
         cards, speakers = [], {}
@@ -654,7 +672,9 @@ def apply(ctx):
             else:
                 kind = shop if card["kind"] == plot_mod.SALE else venues[card["venue"]]
                 place = shop_name if card["kind"] == plot_mod.SALE else venue_names[card["venue"]]
-                owner = game.owner_in(app, area, kind)
+                owner = game.owner_in(app, area, kind, node=node)
+                if card["kind"] == plot_mod.VENUE:
+                    row.update({"place": place, "counts": list(card["counts"])})
                 row.update({"owner": str(owner), "venue": kind,
                             "source": "{}　{}".format(place, game.name_of(app, owner) or "").strip()})
                 speakers[card["id"]] = "{}の主".format(place)
@@ -665,6 +685,9 @@ def apply(ctx):
             incident=found_incident, item=item,
             shop={"type": shop, "name": shop_name} if shop else None,
             day=ui.game_day(app), deadline_days=DEADLINE_DAYS)
+        found["node"] = node
+        found["bands"] = lines.band_words(rules["night"])
+        found["crime_band"] = rules["night"].get("crime")
         found["premise"] = ((material or {}).get("premise") or found_incident.get("premise")
                             or OPENED_TEXT)
         if material is not None:
@@ -675,7 +698,8 @@ def apply(ctx):
                     "person": {key: members[who].get(key, "") for key in
                                ("name", "job", "profile", "personality")},
                     "orders": lines.orders_for(drawn, rules, who, names, venue_names,
-                                               found_incident.get("victim", ""), item, composed)}
+                                               found_incident.get("victim", ""), item, composed,
+                                               hints, tuple(SEX_WORDS.values()))}
                     for who in range(len(made))},
                 "facts": lines.fact_orders(drawn, rules, names, venue_names, speakers, item, composed,
                                            hints, tuple(SEX_WORDS.values()))}
@@ -711,56 +735,72 @@ def apply(ctx):
         screen.say(app, NOTED_TEXT)
         hudicons.notify(ICON_KEY, playthrough=key_of(app))
 
-    def cast_for(app, area, specs):
-        """事件のキャストを作る。必ず生成する。
+    def cast_for(app, area, specs, node=""):
+        """事件のキャストを出す。戻り値は `{"id", "spot", "fields"}` の並び。出せなければ空。
 
-        既存の NPC を犯人に仕立てるのは、機能としては動くが受け入れられない。
-        プレイヤーが愛着を持っている相手が犯人にされうるからで、**その1点だけでこの遊びは成立しなくなる**。
+        必ず新しい人物を出す。
+        既存の NPC を犯人に仕立てると、プレイヤーが愛着を持っている相手が犯人にされうる。
+        出せなければ事件を始めない。
 
-        推理の面でも既存 NPC は使えない。
-        手がかりは「犯人はこういう者だった」という特徴の突き合わせで、
-        そのためには容疑者の特徴が分かっていなければならない。
-        世界に元から居る NPC にその情報は無い。
-
-        作れなければ事件を始めない。
-        既存 NPC に落とすと両方の問題が戻ってくる。
-        始まらないほうがましだと判断している。
+        人物はローダの `modnpc` の人物にする。事件のあいだだけ居る人物なので、セーブには書かない。
         """
-        spots = [fid for fid, _kind in game.facilities_in(app, area)]
+        # 置くのは主人公がいま居る区画の中（外の区画へは歩いて行けない）。
+        # 町の入口と出口には立たせない。並びは事件ごとに混ぜる（施設の id の順のままだと、毎回同じ施設に立つ）
+        found = game.facilities_in(app, area, node=node)
+        spots = [fid for fid, kind in found if kind not in PASSAGE_TYPES] or [fid for fid, _kind in found]
+        _RNG.shuffle(spots)
         if not spots:
             write("[{}] no facility to place the cast in area {}".format(
                 stamp(), area))
             return []
-        made = []
+        # id は事件ごとの印を持つ（同じ周回の前の事件の控えと重ならないように）
+        token = "{:08x}".format(_RNG.getrandbits(32))
+        stood, tried = [], []
         for index, spec in enumerate(specs):
             # 全員を同じ場所に立たせない（その施設だけ不自然に人が増える）。
             spot = spots[index % len(spots)]
-            npc_id = game.make_npc(app, spec, area, spot, write=write)
-            if not npc_id:
-                continue
-            if npc_id in made:
-                # 同じ id が返った＝前の人物を上書きしている。
-                # 実機で3人とも 47 になり、容疑者が全員同じ人物になった。
-                # `generate_npc` の採番は連続で呼ぶと進まないことがある。
-                # 気付かずに進めると「選択肢が全部同じ」になるので、ここで止める。
-                write("[{}] make_npc returned {} again; the previous cast "
-                      "member was overwritten. stopping.".format(
-                          stamp(), npc_id))
+            npc_id = game.suspect_id(token, index)
+            fields = game.suspect_fields(spec)
+            # 立てる前に台帳へ控える。
+            # 事件の控えに書く前に落ちても、次の掃除でローダの控えごと消せるようにするため。
+            enroll(app, npc_id, spec.get("name"))
+            tried.append(npc_id)
+            game.register_suspect(npc_id, fields, write=write)
+            registered.add(npc_id)
+            if not game.stand_suspect(app, npc_id, area, spot, write=write):
+                write("[{}] could not put {} in facility {}".format(stamp(), npc_id, spot))
                 break
-            # 作った直後に台帳へ控える。
-            # 事件の控えに書く前に落ちても、次の起動で掃除できるようにするため。
-            # 名前はゲームに入った後のものを読む（名前の重なりを直す MOD が、作った瞬間に付け替えることがある）
-            enroll(app, npc_id, game.name_of(app, npc_id) or spec.get("name"))
-            made.append(npc_id)
-        if len(made) < len(specs):
+            stood.append({"id": npc_id, "spot": str(spot), "fields": fields})
+        if len(stood) < len(specs):
             write("[{}] only made {} of {} cast member(s); not starting a case"
-                  .format(stamp(), len(made), len(specs)))
-            # 作れた分は世界に残る。
-            # 消して片付ける。
+                  .format(stamp(), len(stood), len(specs)))
             # 中途半端な登場人物を町に置きっぱなしにしない。
-            retire(app, made, "the cast could not be completed", made_now=True)
+            retire(app, tried, "the cast could not be completed")
             return []
-        return made
+        return stood
+
+    def ensure_cast(app, found=None, world=None):
+        """進行中の事件の容疑者を、いまの世界に立たせる（世界を読み直した後・注入し直した後）。
+
+        層はこの世代で1度だけ積む。居なければ控えの写しから組まれ（ローダ）、置いた施設に立つ。
+        読み直しの最中は `app.world` がまだ前の世界なので、`world` を渡す。
+        """
+        if found is None:
+            found = current(app)
+        if not case_mod.is_active(found):
+            return
+        area = found.get("area")
+        for suspect in found.get("suspects", []):
+            npc_id, spot = str(suspect.get("id")), suspect.get("spot")
+            if not game.is_suspect_id(npc_id) or not spot:
+                continue
+            if npc_id not in registered:
+                game.register_suspect(npc_id, suspect.get("fields") or {}, write=write)
+                registered.add(npc_id)
+            if not game.stand_suspect(app, npc_id, area, spot, world=world, write=write) \
+                    and state.get("lost") != npc_id:
+                state["lost"] = npc_id
+                write("[{}] WARN could not put {} back in facility {}".format(stamp(), npc_id, spot))
 
     # ------------------------------------------------------------ 残りの文を裏で書かせる
     def pending(found):
@@ -774,61 +814,68 @@ def apply(ctx):
         返ったものは検査し、通った文だけを控えに載せる（`apply_written`）。
         送ったものは、返事が使えなくても指定から外す（その1本は定型文のまま）。
         注入し直しや終了で途切れたぶんは指定が残るので、次の世代がここから続ける。
+
+        直列にこなす背景のスレッドはローダの `jobs.Worker`。
         """
-        if state["bg"] or state["writing"] or not USE_LLM:
+        if state["writing"] or not USE_LLM:
             return
         found = current(app)
         if not case_mod.is_active(found) or not pending(found) or not writer.available():
             return
         orders = json.loads(json.dumps(found["orders"]))
-        jobs = [("voice", npc_id, job) for npc_id, job in sorted((orders.get("voices") or {}).items())]
-        if orders.get("facts"):
-            jobs.append(("facts", None, orders["facts"]))
         key = key_of(app)
+        todo = [("voice", str(npc_id), job) for npc_id, job in sorted((orders.get("voices") or {}).items())]
+        if orders.get("facts"):
+            todo.append(("facts", "", orders["facts"]))
+        todo = [row for row in todo if (key, row[0], row[1]) not in sent]
+        if not todo:
+            return
         noun, victim, item = crime(found), incident(found).get("victim", ""), found.get("item", "")
-        state["bg"] = True
-        write("[{}] writing the rest in the background: {} request(s)".format(stamp(), len(jobs)))
+        write("[{}] writing the rest in the background: {} request(s)".format(stamp(), len(todo)))
+        for kind, npc_id, job in todo:
+            task = {"app": app, "key": key, "kind": kind, "npc": npc_id, "job": job,
+                    "crime": noun, "victim": victim, "item": item}
+            sent.add((key, kind, npc_id))
+            if not has_clock():
+                write_one(task)             # 別スレッドから戻る先が無い（オフライン検証）。その場で書く
+            elif not worker.enqueue(task):
+                sent.discard((key, kind, npc_id))
 
-        def deliver(fn):
-            if has_clock():
-                screen.schedule(fn)
+    def write_one(task):
+        """リクエスト1本（背景のスレッド）。返った文は、メインスレッドで控えに載せる。"""
+        if ctx.superseded():
+            return
+        kind, job, got = task["kind"], task["job"], None
+        try:
+            shape = writer.voice_structure(ctx) if kind == "voice" else writer.facts_structure(ctx, len(job))
+            if shape is None:
+                write("[{}] could not build the response structure ({})".format(stamp(), kind))
+            elif kind == "voice":
+                answer = writer.ask(ctx, writer.build_voice_prompt(
+                    job["person"], job["orders"], crime=task["crime"], victim=task["victim"],
+                    item=task["item"]), shape, timeout=LLM_TIMEOUT, write=write)
+                got = writer.read_voice(answer, job["orders"], write=write,
+                                        who=job["person"].get("name", ""))
             else:
-                fn()
+                answer = writer.ask(ctx, writer.build_facts_prompt(job, crime=task["crime"]),
+                                    shape, timeout=LLM_TIMEOUT, write=write)
+                got = writer.read_facts(answer, job, write=write)
+        except Exception:
+            ctx.log_exc("city case: writing a {} request failed".format(kind))
+        if ctx.superseded():
+            return
 
-        def run():
-            try:
-                shapes = {"voice": writer.voice_structure(ctx), "facts": writer.facts_structure(ctx)}
-                for kind, npc_id, job in jobs:
-                    if ctx.superseded():
-                        return
-                    got = None
-                    try:
-                        if shapes[kind] is None:
-                            write("[{}] could not build the response structure ({})".format(stamp(), kind))
-                        elif kind == "voice":
-                            raw = writer.ask(ctx, writer.build_voice_prompt(
-                                job["person"], job["orders"], crime=noun, victim=victim, item=item),
-                                shapes[kind], timeout=LLM_TIMEOUT, write=write)
-                            got = writer.read_voice(raw, job["orders"], write=write,
-                                                    who=job["person"].get("name", ""))
-                        else:
-                            raw = writer.ask(ctx, writer.build_facts_prompt(job, crime=noun),
-                                             shapes[kind], timeout=LLM_TIMEOUT, write=write)
-                            got = writer.read_facts(raw, job, write=write)
-                    except Exception:
-                        ctx.log_exc("city case: writing a {} request failed".format(kind))
-                    if ctx.superseded():
-                        return
-                    deliver(lambda kind=kind, npc_id=npc_id, got=got:
-                            apply_written(app, key, kind, npc_id, got))
-            finally:
-                # 届けた文が控えに載ってから旗を下ろす（先に下ろすと、載る前の指定でもう一度送り始める）
-                deliver(lambda: state.__setitem__("bg", False))
-
+        def land():
+            apply_written(task["app"], task["key"], kind, task["npc"], got)
         if has_clock():
-            threading.Thread(target=run, name="city_case_writer", daemon=True).start()
+            screen.schedule(land)
         else:
-            run()
+            land()
+
+    worker = shelf["worker"] = jobs.rebind(
+        shelf["worker"] or jobs.Worker(ctx, write_one, name="city_case_writer", label="city case",
+                                       write=write, max_pending=WRITER_QUEUE),
+        ctx, write_one, write)
 
     def apply_written(app, key, kind, npc_id, got):
         """書かせた文を控えに載せる（メインスレッド）。もう見せた文は差し替えない。
@@ -836,6 +883,7 @@ def apply(ctx):
         聞いた供述・崩れた供述の言い直し・手に入れた話は、画面に出た文のまま固定する。
         会話に差し込んでいる最中の相手の供述も動かさない（差し込んだ文と控える文がずれる）。
         """
+        sent.discard((key, kind, str(npc_id or "")))
         if key_of(app) != key:
             return                      # 別の周回を読み込んでいた
         found = current(app)
@@ -896,7 +944,7 @@ def apply(ctx):
             found, notebook(app), names=names_of(app, found),
             places={i: game.facility_of(app, area, i) for i in ids},
             faces={i: face_of(app, i) for i in ids}, leads=leads, day=day,
-            accuse_at=game.place_name(app, area, START_FACILITY_TYPE) or "",
+            accuse_at=game.place_name(app, area, START_FACILITY_TYPE, node=found.get("node") or "") or "",
             confront=confront, flash=flash, pending=pending(found))
 
     def open_book(app, confront=None):
@@ -918,6 +966,10 @@ def apply(ctx):
         name = game.name_of(app, npc_id) or ""
         card = case_mod.card_by_id(found, card_id) or {}
         out = case_mod.present(found, card_id, npc_id, slot, day=ui.game_day(app))
+        day_passed = out["result"] != "void" and not out["confessed"] and bool(case_mod.spend(found))
+        if day_passed:
+            # 日送りは施設の画面の塗り直しの中（`settle_state`）。画面を開いたままでも、うしろで暦が進む
+            repaint(app, "a day is due")
         store(app)
         write("[{}] presented {} to {} ({}) {} -> {}{}{}".format(
             stamp(), card_id, npc_id, name, slot, out["result"],
@@ -939,7 +991,7 @@ def apply(ctx):
             if out["silenced"]:
                 screen.say(app, SILENCED_TEXT.format(name=name))
                 repaint(app, "suspect silenced")
-        flash = dict(out, name=name, gained_text=(out["gained"] or {}).get("text", ""))
+        flash = dict(out, name=name, gained_text=(out["gained"] or {}).get("text", ""), day_passed=day_passed)
         return model_of(app, confront=npc_id, flash=flash)
 
     def here_ids(app):
@@ -1059,13 +1111,7 @@ def apply(ctx):
             screen.refresh(app)
 
     def close_cast(app, found):
-        """決着したらキャストを世界から消す。当てても外しても同じ。
-
-        以前は犯人に `is_dead` を立て、無実の者は町に残していた。
-        町に住人が増えていく味はあったが、**繰り返し遊ぶとセーブが太り続ける**。
-        1件4体、1体あたり 1.4〜8KB で、`npcs` はセーブの約2割。
-        害はバイト数より、
-        町が見知らぬ人で埋まって土地の人物一覧やゲームの組む文脈に効いてくることのほう。
+        """決着したらキャストを世界から降ろす。当てても外しても同じ。
 
         `ARREST_CULPRIT` を切っている場合は、犯人だけ町に残す。
         「真相が分かるだけで犯人は町に残る」という設定の意味を保つため。
@@ -1078,15 +1124,20 @@ def apply(ctx):
                 leaving.append(npc_id)
             else:
                 staying.append(npc_id)
-        # 残すと決めた者は台帳に「残す」と書く。
-        # 台帳から外すだけでは、
-        # 次の起動で「台帳より前に作られた者」として名前で拾われて消える。
+        # 残すと決めた者は、本物の住人に作り替えてセーブに書く（事件の人物のままだと、この MOD を外すと消える）。
+        # 台帳には「残す」と控える（前の形の置き去りの掃除が、名前で拾って消さないように）。
         for npc_id in staying:
-            ledger.keep(book(app), npc_id)
+            name = game.name_of(app, npc_id) or ""
+            suspect = case_mod.suspect_by_id(found, npc_id) or {}
+            settled = game.settle_down(app, npc_id, found.get("area"), suspect.get("spot"), write=write)
+            registered.discard(str(npc_id))
+            ledger.drop(book(app), npc_id)
+            if settled:
+                ledger.add(book(app), settled, game.name_of(app, settled) or name)
+                ledger.keep(book(app), settled)
+            write("[{}] {} stays in town as {} (ARREST_CULPRIT is off)".format(stamp(), npc_id, settled))
         if staying:
             book_store(app)
-            write("[{}] keeping {} in town (ARREST_CULPRIT is off)".format(
-                stamp(), staying))
         gone = retire(app, leaving, "the case is closed")
         if gone:
             screen.say(app, DEPARTED_TEXT)
@@ -1171,6 +1222,11 @@ def apply(ctx):
             sweep(app)                  # 置き去りの掃除は周回ごとに1回だけ（`sweep` が番をしている）
         except Exception:
             ctx.log_exc("city case: cannot sweep leftover cast")
+        try:
+            if choices.ready(app):      # 読み直しの途中（人物が揃う前）は、読み込みの後の処理に任せる
+                ensure_cast(app)
+        except Exception:
+            ctx.log_exc("city case: cannot put the cast back")
         if state.get("writing") and overdue():
             # `Clock` の予約だけに頼ると、それが飛ばなかったときにロックが残る。ここは塗り直すたびに必ず通る
             give_up(app)
@@ -1189,6 +1245,7 @@ def apply(ctx):
         # 施設を移ったら告発は畳む。別の場所で告発の途中が生き残ると、戻ったときに何をしていたか分からない
         if state.get("accusing") and not accusing_here(app, found, game.facility_type(app)):
             state["accusing"] = False
+        pass_days(app, found)
         day = ui.game_day(app)
         if case_mod.strike_due(found, day):
             count = case_mod.strike(found, day, DEADLINE_DAYS)
@@ -1313,6 +1370,22 @@ def apply(ctx):
 
         threading.Thread(target=compose, name="city_case_people", daemon=True).start()
 
+    def pass_days(app, found):
+        """刻を使い切った分だけ暦を進める（ゲームの `elapse_days`。家賃や町の出来事の日数の処理もそのまま走る）。"""
+        if not case_mod.is_active(found) or not found.get("days_due"):
+            return
+        due = case_mod.take_days_due(found)
+        store(app)
+        before = ui.game_day(app)
+        screen.say(app, DAY_PASSED_TEXT)
+        try:
+            app.elapse_days(due)
+        except Exception:
+            ctx.log_exc("city case: cannot pass the day")
+        write("[{}] {} day(s) passed while asking around: day {} -> {}".format(
+            stamp(), due, before, ui.game_day(app)))
+        save_soon(app, "a day passed")
+
     def overdue():
         """待ちが期限を過ぎたか。"""
         deadline = state.get("deadline")
@@ -1396,10 +1469,6 @@ def apply(ctx):
                  images=tuple(os.path.join(icon_dir, name) for name in ICON_FILES))
 
     # ------------------------------------------------------------ 会話
-    def npc_id_of(character):
-        return (ui.element_id(frames.attr(character, "id"))
-                if character is not None else "")
-
     #: 会話の相手が入っている属性の心当たり。
     #: `ConversationEndManager.__init__(self, app, in_conversation_id, ...)` なので1つ目が本命（`ui.conversation_partner` の記述より、
     #: 実セーブで確認）。
@@ -1422,7 +1491,7 @@ def apply(ctx):
                 return found
         return ""
 
-    def conversation_note(app, character):
+    def conversation_note(app, npc_id):
         """会話に差し込む一文と、会話を閉じたときに控えへ入れるもの。
 
         戻り値は `(差し込む文, 控えるもの)`。控えるものは `{"npc", "hear", "cards"}` で、
@@ -1432,10 +1501,7 @@ def apply(ctx):
         - 施設の主・店の主 … いま聞ける話を語る（`case.offered_by`）。閉じると話が手に入る
         """
         found = current(app)
-        if not case_mod.is_active(found):
-            return None, None
-        npc_id = npc_id_of(character)
-        if not npc_id:
+        if not case_mod.is_active(found) or not npc_id:
             return None, None
         suspect = case_mod.suspect_by_id(found, npc_id)
         if suspect is not None:
@@ -1453,62 +1519,6 @@ def apply(ctx):
                 {"npc": str(npc_id), "hear": False, "cards": [card["id"] for card in offered]}
         return None, None
 
-    @ctx.wrap("scripts.llm.llm_manager:conversation_starter", required=False)
-    def conversation_starter(orig, *args, **kwargs):
-        """容疑者と話の持ち主との会話の第一声に、匂わせだけを差し込む。
-
-        渡す messages のコピーだけを書き換える（GAME.md §2.5）。中身は言わせない。
-        控えに入れるのは実際に何か尋ねたとき（`brief`）だけにして、会話に入って即抜けるだけで
-        話が手に入るのを止める。画面に出たことと控えに入ることが一致する。
-        """
-        messages = frames.arg(args, kwargs, "messages", 0)
-        if not isinstance(messages, list) or not messages:
-            return orig(*args, **kwargs)
-        app = state.get("app") or ui.find_app()
-        character = frames.arg(args, kwargs, "character_instance", 3)
-        line, note = (conversation_note(app, character) if app is not None else (None, None))
-        if line is None:
-            return orig(*args, **kwargs)
-        try:
-            last = messages[-1]
-            if not isinstance(last, dict) or "content" not in last:
-                return orig(*args, **kwargs)
-            found = current(app)
-            if note is None:
-                tease = line                                    # 口を閉ざしている
-            else:
-                tease = (SUSPECT_TEASE_TEXT if note.get("hear") else TEASE_TEXT).format(crime=crime(found))
-            replacement = dict(last)
-            replacement["content"] = "{}\n{}".format(last["content"], tease)
-            args, kwargs, _ = frames.replace_arg(args, kwargs, "messages", 0,
-                                                 list(messages[:-1]) + [replacement])
-        except Exception:
-            ctx.log_exc("city case: cannot brief the conversation")
-        return orig(*args, **kwargs)
-
-    def brief(args, kwargs, index, name, where="", character_at=3):
-        """`retrieved_knowledge` に、この人物が語ることを足す（ゲーム自身が持つ差し込み口）。
-
-        受け答えを組むときに読まれるので、プレイヤーが直接尋ねたときに効く。
-        位置引数の番号は版で動きうるので、キーワードを先に見る（`frames.arg` / `frames.replace_arg`）。
-        """
-        app = state.get("app") or ui.find_app()
-        character = frames.arg(args, kwargs, "character_instance", character_at)
-        line, note = (conversation_note(app, character) if app is not None else (None, None))
-        if line is None:
-            return args, kwargs
-        if note is not None:
-            # 話し始めた時点で覚えておく。会話が閉じたときに控えへ入れる（判定は「聞きに行った」行動）
-            state["asking"] = dict(note, at=time.monotonic())
-        args, kwargs, wrote = frames.replace_arg(
-            args, kwargs, name, index, _with_line(frames.arg(args, kwargs, name, index), line))
-        if wrote:
-            write("    briefed {} for {} via {}".format(
-                where, npc_id_of(character), "keyword " + name if name in kwargs else "arg[{}]".format(index)))
-        else:
-            write("    WARN could not brief {}: {} args, kwargs={}".format(where, len(args), sorted(kwargs)))
-        return args, kwargs
-
     def _with_line(value, line):
         """知識の入れ物に1行足す。文字列でも配列でも受ける。"""
         if isinstance(value, (list, tuple)):
@@ -1517,64 +1527,61 @@ def apply(ctx):
             return (value + "\n" + line) if value.strip() else line
         return line
 
-    #: `retrieved_knowledge` の位置（リコンの署名。0 起点）。
-    KNOWLEDGE_AT = {
-        "conversation_facilitator": 11,
-        "conversation_facilitator_after_retrieval": 10,
-    }
+    def talk_prompt(info):
+        """会話の頼み文を組む直前（ローダの `modnpc` の窓口。包むのはローダの1枚）。
 
-    @ctx.wrap("scripts.llm.llm_manager:conversation_facilitator",
-              required=False)
-    def conversation_facilitator(orig, *args, **kwargs):
-        try:
-            args, kwargs = brief(args, kwargs,
-                                 KNOWLEDGE_AT["conversation_facilitator"],
-                                 "retrieved_knowledge", "facilitator")
-        except Exception:
-            ctx.log_exc("city case: cannot brief the witness (facilitator)")
-        return orig(*args, **kwargs)
+        第一声には匂わせだけを足す（会話に入って即抜けるだけで話が手に入るのを止める）。
+        受け答えには、この人物が語ることを `retrieved_knowledge`（ゲーム自身が持つ差し込み口）に足す。
+        プレイヤーが何か尋ねたときに効くので、控えに入れる印（`asking`）もそこで立てる。
+        画面に出たことと控えに入ることが一致する。
+        足すのは渡す引数だけで、相手の実体には書かない（GAME.md §2.5）。
+        """
+        site, args = info.get("site"), info.get("args")
+        if site not in STARTER_SITES + KNOWLEDGE_SITES or not isinstance(args, dict):
+            return
+        app = info.get("app") or state.get("app")
+        npc_id = str(info.get("npc_id") or "")
+        if app is None or not npc_id:
+            return
+        line, note = conversation_note(app, npc_id)
+        if line is None:
+            return
+        if site in STARTER_SITES:
+            messages = args.get("messages")
+            if not isinstance(messages, list) or not messages:
+                return
+            last = messages[-1]
+            if not isinstance(last, dict) or "content" not in last:
+                return
+            if note is None:
+                tease = line                                    # 口を閉ざしている
+            else:
+                tease = (SUSPECT_TEASE_TEXT if note.get("hear") else TEASE_TEXT).format(
+                    crime=crime(current(app)))
+            args["messages"] = list(messages[:-1]) + [dict(last, content="{}\n{}".format(last["content"], tease))]
+            return
+        if "retrieved_knowledge" not in args:
+            if state.get("unbriefed") != site:
+                state["unbriefed"] = site
+                write("    WARN could not brief {}: no retrieved_knowledge among {}".format(site, sorted(args)))
+            return
+        if note is not None:
+            # 話し始めた時点で覚えておく。会話が閉じたときに控えへ入れる（判定は「聞きに行った」行動）
+            state["asking"] = dict(note, at=time.monotonic())
+        args["retrieved_knowledge"] = _with_line(args.get("retrieved_knowledge"), line)
+        write("    briefed {} for {}".format(site, npc_id))
 
-    @ctx.wrap("scripts.llm.llm_manager:conversation_facilitator_after_retrieval",
-              required=False)
-    def conversation_facilitator_after_retrieval(orig, *args, **kwargs):
-        try:
-            args, kwargs = brief(
-                args, kwargs,
-                KNOWLEDGE_AT["conversation_facilitator_after_retrieval"],
-                "retrieved_knowledge", "after_retrieval")
-        except Exception:
-            ctx.log_exc("city case: cannot brief the witness (retrieval)")
-        return orig(*args, **kwargs)
+    # 相手は容疑者（`modnpc` の人物）にも施設の主（ゲームの NPC）にもなるので、誰にでも効く層で受ける
+    modnpc.register(game.OWNER, modnpc.ANY, prompt=talk_prompt, write=write)
 
-    # ------------------------------------------------------------------
-    # 聞き込み中にどの経路が実際に走るのかを計測する自由入力で尋ねても知識が届かなかった（実機）。
-    # フックは全部解決しているので、
-    # 「呼ばれていない」か「引数の並びが違う」のどちらか。
-    # 推測で当てにいかず、1回で確定させる。
-    # 候補は会話まわりの LLM 入口すべて（リコンの署名より）。
-    # 聞き込みの最中だけ、呼ばれた名前と引数の形を残す。
-    # ------------------------------------------------------------------
-    def watch(name):
-        @ctx.wrap("scripts.llm.llm_manager:" + name, required=False)
-        def watcher(orig, *args, **kwargs):
-            try:
-                app = state.get("app") or ui.find_app()
-                if app is not None and case_mod.is_active(current(app)):
-                    write("    [conv] {}({} args{})".format(
-                        name, len(args),
-                        ", kwargs=" + str(sorted(kwargs)) if kwargs else ""))
-                    for index, value in enumerate(args):
-                        if isinstance(value, str) and len(value) > 12:
-                            write("        arg[{}] str: {}".format(
-                                index, frames.repr_value(value)))
-            except Exception:
-                ctx.log_exc("city case: conversation watch failed")
-            return orig(*args, **kwargs)
-        return watcher
+    def not_a_client(app, npc_id):
+        """容疑者は依頼人にならない（ローダの窓口 `quest_clients`）。
 
-    if WATCH_CONVERSATION:
-        for _name in CONVERSATION_ENTRIES:
-            watch(_name)
+        事件が終われば世界から消えるので、会話から依頼を作ると依頼人の居ない依頼が残る。
+        """
+        return "a suspect of a city case" if game.is_suspect_id(npc_id) else None
+
+    quest_clients.decline(game.OWNER, ctx, not_a_client)
 
     def finish_asking(app, partner=None):
         """会話が閉じた後に、聞いた供述と手に入れた話を控えに入れて画面に出す。
@@ -1613,6 +1620,7 @@ def apply(ctx):
                 write("[{}] obtained {} from {}".format(stamp(), card_id, npc_id))
                 screen.say(app, GAINED_TEXT.format(source=card.get("source", ""), text=card.get("text", "")))
         if changed:
+            case_mod.spend(found)        # 話を1回聞くごとに1刻。日送りは塗り直しの中（`settle_state`）
             store(app)
             noted(app)
             repaint(app, "notebook changed")
@@ -1645,6 +1653,28 @@ def apply(ctx):
             ctx.log_exc("city case: cannot close the interview")
 
     talks.on(ctx.mod_name or "902_city_case", ctx, (talks.END,), after=conversation_end, write=write)
+
+    def world_loaded(call):
+        """セーブを読んだ直後。進行中の事件の容疑者を、組み上がった世界に立たせる。
+
+        読み込んだ直後は選択肢が組み直されない（焼かれたボタンを戻すだけ）ので、点検（`settle_state`）を待つと、
+        容疑者の居る施設で読み込んだときに「会話する」の一覧に出ない。
+        この時点の `app.world` はまだ前の周回なので、周回の鍵は引数のセーブから引き、世界は `call.obj` を渡す。
+        """
+        try:
+            app = call.app
+            key = loader_state.playthrough_key_of_dict(call.save_data, None) \
+                or loader_state.playthrough_key(app)
+            if app is None or not key or key == loader_state.UNKNOWN_WORLD:
+                return
+            found = cases.load(key)
+            if case_mod.is_active(found) and not case_mod.is_stale(found):
+                with modnpc.keyed(key):
+                    ensure_cast(app, found=found, world=call.obj)
+        except Exception:
+            ctx.log_exc("city case: cannot put the cast back on load")
+
+    loads.on(game.OWNER, ctx, (loads.WORLD,), after=world_loaded, write=write)
 
     ctx.log("city case: start at {} reward={} arrest={} suspects={} deadline={} log={}"
             .format(START_FACILITY_TYPE, REWARD_GOLD, ARREST_CULPRIT,
@@ -1739,33 +1769,36 @@ BUILT_IN = {
             ]
         }
     ],
-    "nights": [
-        {"id": "early", "word": "早じまい",
-         "fact": "あの日は日暮れ前に{place}を閉めた。夜は誰も入れていない",
-         "hints": ["日暮れ前に", "早じまい", "早く閉め", "夜は誰も"]},
-        {"id": "brawl", "word": "騒ぎ",
-         "fact": "あの晩は遅くに{place}で大きな騒ぎがあった。居合わせた者なら忘れるはずがない",
-         "hints": ["騒ぎ", "騒動", "揉め事"]}
-    ],
-    "stays": [
-        {"id": "dusk", "claim": "その晩は日暮れ前に{place}へ寄って、すぐに帰った",
-         "fits": ["early", "brawl"], "hints": ["日暮れ前", "すぐに帰", "すぐ帰"]},
-        {"id": "quiet", "claim": "その晩は夜更けまで{place}に居た。静かな晩で、変わったことは何も無かった",
-         "fits": [], "hints": ["静かな晩", "何も無かった", "変わったことは"]},
-        {"id": "saw", "claim": "その晩は{place}に居て、あの騒ぎを間近で見た",
-         "fits": ["brawl"], "hints": ["騒ぎを", "騒動を", "間近で見"]}
-    ],
+    "night": {
+        "bands": [{"word": "宵", "hints": ["宵"]}, {"word": "夜半", "hints": ["夜半"]},
+                  {"word": "明け方", "hints": ["明け方"]}],
+        "crime": 1,
+        "only": ["その晩は{band}のあいだだけ{place}に居た"],
+        "range": ["その晩は{first}から{last}まで{place}に居た"],
+        "saw": ["{trait}者も居た"],
+        "saw_none": ["ほかに見知った顔は無かった"],
+        "saw_none_hints": ["見知った顔", "知った顔", "誰も見", "誰にも会"],
+        "numbers": [["無し", "なし", "誰も", "居な", "いな"], ["一人", "ひとり", "1人"], ["二人", "ふたり", "2人"],
+                    ["三人", "3人"], ["四人", "4人"], ["五人", "5人"], ["六人", "6人"]],
+        "counts": ["あの晩、{place}に居た客は、{b0}が{n0}、{b1}が{n1}、{b2}が{n2}だ"],
+        "counts_none": ["あの晩、{place}に客は一人も居なかった"],
+        "counts_none_hints": ["一人も", "誰も"]
+    },
     "talk": {
-        "deny_tie": ["{victim}とは口をきいたことも無い"],
         "deny_means": ["{item}なんて持っていない。ここ何年も手にしていない"],
         "ties": [
-            {"id": "debt", "fact": "{name}は{victim}に金を借りていて、返すよう迫られていた",
-             "hints": ["借り", "返す"]},
-            {"id": "quarrel", "fact": "{name}は少し前に、{victim}と激しく言い争っていた",
-             "hints": ["言い争", "口論"]},
-            {"id": "grudge", "fact": "{name}は身内のことで{victim}を恨んでいた", "hints": ["恨", "身内"]}
+            {"id": "debt", "deny": "{victim}から金を借りたことは無い",
+             "fact": "{victim}に金を借りて、返すよう迫られていた者が居る", "hints": ["借り", "借金"]},
+            {"id": "quarrel", "deny": "{victim}と言い争ったことなど無い",
+             "fact": "少し前に、{victim}と激しく言い争っていた者が居る", "hints": ["言い争", "口論"]},
+            {"id": "dismissed", "deny": "{victim}に仕事を打ち切られた覚えは無い",
+             "fact": "{victim}に仕事を打ち切られた者が居る", "hints": ["打ち切"]},
+            {"id": "rival", "deny": "{victim}に得意先を横取りされたことは無い",
+             "fact": "{victim}に得意先を横取りされた者が居る", "hints": ["横取り"]},
+            {"id": "grudge", "deny": "{victim}を恨む理由は無い",
+             "fact": "身内のことで{victim}を恨んでいる者が居る", "hints": ["恨"]}
         ],
-        "seen": ["{name}が{item}を抱えて歩いているのを見た"],
+        "seen": ["{trait}者が{item}を抱えて歩いているのを見た"],
         "sale": ["{item}は少し前に一つ出たきりだ。受け取っていったのは{trait}者だった"],
         "secrets": {
             "place": [{"id": "hide", "retort": "……取り立てから隠れていた。居場所を知られたくなかった"}],
@@ -1774,7 +1807,7 @@ BUILT_IN = {
         },
         "evasions": {
             "place": ["……ひとりで歩いていただけだ。誰にも会っていない"],
-            "tie": ["……恨みはあった。だが、それとこれとは別の話だ"],
+            "tie": ["……確かにあった話だ。だが、それとこれとは別だ"],
             "means": ["……手に入れはした。だが使ってはいない"]
         },
         "lead": ["それより、調べるべき相手は別に居る。{fact}"],

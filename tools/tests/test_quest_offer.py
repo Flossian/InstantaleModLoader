@@ -1394,6 +1394,29 @@ app.refresh_choice_buttons()
 check("閉じ込めが解ければ今までどおり出す", index_of(app, "offer") >= 0,
       [b.get("text") for b in app.buttons])
 
+# 依頼人にならない相手（事件のあいだだけ居る人物など。ローダの窓口 `quest_clients` の `decline`）には出さない。
+# 依頼を作っても、相手が居なくなれば依頼人の居ない依頼が残る。
+from instantale_modloader import quest_clients as _quest_clients   # noqa: E402
+_asked = []
+_quest_clients.decline("9xx_test", None, lambda app, npc_id: _asked.append(npc_id) or "事件の人物")
+try:
+    mod, ctx, app = setup(history=history, party=["63"])
+    app.refresh_choice_buttons()
+    check("依頼人にならない相手には「この話から依頼を作る」を出さない",
+          index_of(app, "generate") < 0, [b.get("text") for b in app.buttons])
+    check("依頼人にならない相手には「依頼を受ける」も出さない", index_of(app, "offer") < 0,
+          [b.get("text") for b in app.buttons])
+    check("聞くのは会話の相手の id（文字列）", bool(_asked) and set(_asked) == {"62"}, _asked)
+    check("会話を終了するは残る",
+          any(mlui.spec_cls_name(b) == "ConversationEndManager" for b in app.buttons),
+          [b.get("text") for b in app.buttons])
+finally:
+    _quest_clients.withdraw_decline("9xx_test")
+mod, ctx, app = setup(history=history, party=["63"])
+app.refresh_choice_buttons()
+check("断る登録が下がれば今までどおり出す", index_of(app, "generate") >= 0 and index_of(app, "offer") >= 0,
+      [b.get("text") for b in app.buttons])
+
 # 会話を閉じても書き起こしを控えない（施設側から拾えないようにする）。
 mod, ctx, app = setup(history=history, party=["62"])
 app.refresh_choice_buttons()

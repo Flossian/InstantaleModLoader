@@ -88,10 +88,18 @@ def voice_structure(ctx):
     return llm.create_structure(ctx, "CityCaseVoice", fields, label="city case")
 
 
-def facts_structure(ctx):
-    import typing
+def fact_key(index):
+    """主の話の `index` 件目（0 始まり）の項目名。"""
+    return "fact_{}".format(index + 1)
 
-    return llm.create_structure(ctx, "CityCaseFacts", {"facts": (typing.List[str], ...)},
+
+def facts_structure(ctx, count):
+    """施設の主と店の主の話の型。1件に1項目（`fact_1` から）。
+
+    文字列の並びで受けると、件数が指定と違って返ることがあり、何件目がどの話かが分からなくなる。
+    """
+    return llm.create_structure(ctx, "CityCaseFacts{}".format(count),
+                                {fact_key(index): (str, ...) for index in range(count)},
                                 label="city case")
 
 
@@ -221,6 +229,12 @@ def _rule_lines(order, indent="      "):
         out.append("{}次の語を必ずそのまま入れること: {}".format(indent, "／".join(order["must"])))
     if order.get("any"):
         out.append("{}次のどれかの語を必ず入れること: {}".format(indent, "／".join(order["any"])))
+    if order.get("also"):
+        out.append("{}次のどれかの語も必ず入れること: {}".format(indent, "／".join(order["also"])))
+    if order.get("counts"):
+        # 刻ごとの人数は、検査（`lines.counts_wrong`）が刻の語の順と、その間の人数の語を見る
+        out.append("{}次の語をこの順に必ず入れ、それぞれの人数を変えないこと: {}".format(
+            indent, "／".join(order["counts"]["bands"])))
     if order.get("avoid"):
         out.append("{}**次の語には触れないこと: {}**".format(indent, "／".join(order["avoid"])))
     return out
@@ -243,6 +257,7 @@ def build_voice_prompt(person, orders, crime="", victim="", item=""):
            "この人物の口調で、次の8つを1つずつ書いてください。",
            "**中身は指定のとおりにし、事実を足したり変えたりしないこと。**言い回しだけをこの人物らしくする。",
            "8つとも同じ人物が喋る。言い直しと一言も、答える台詞と同じ一人称・同じ語尾にそろえる（中身の文の語尾をそのまま写さない）。",
+           "口癖や決まった言い出しは、8つのうち1つにだけ使う。人柄の説明に在る語を、台詞ごとに繰り返さない。",
            "台詞だけを書き、かぎ括弧や名前は付けない。", ""]
     for slot in lines.SLOTS:
         order = orders[slot]
@@ -289,24 +304,24 @@ def build_facts_prompt(orders, crime=""):
     out = ["あなたはテーブルトークRPGの進行役です。",
            "町で起きた{}のあった頃について、町の人が問われて答える台詞を書いてください。".format(crime or "事件"),
            "",
-           "次の{}件を、並びの順に1つずつ（各{}文字以内）書いてください（facts）。".format(
+           "次の{}件を、1つずつ（各{}文字以内）書いてください。".format(
                len(orders), LIMITS["fact"]),
            "**中身は指定のとおりにし、事実を足したり変えたりしないこと。**",
            "誰が怪しいかは言わせない。人の名前は出さない。台詞だけを書き、かぎ括弧は付けない。", ""]
     for index, order in enumerate(orders, 1):
-        out.append("  {}件目: {}が語る。中身: {}".format(index, order.get("speaker") or "町の人", order["mean"]))
+        out.append("■ {} … {}が語る。中身: {}".format(fact_key(index - 1), order.get("speaker") or "町の人",
+                                                  order["mean"]))
         out += _rule_lines(order, indent="        ")
     return "\n".join(out)
 
 
 def read_facts(payload, orders, write=None):
     """話の言い回しを取り出す。戻り値は `{話の id: 文}` で、落ちたものは入らない。"""
-    rows = payload.get("facts") if isinstance(payload, dict) else None
-    if not isinstance(rows, list):
+    if not isinstance(payload, dict):
         return {}
     out = {}
     for index, order in enumerate(orders):
-        got = _text(rows[index], LIMITS["fact"]) if index < len(rows) else None
+        got = _text(payload.get(fact_key(index)), LIMITS["fact"])
         why = lines.accept(got, order)
         if why is None:
             out[order["id"]] = got

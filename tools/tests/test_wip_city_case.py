@@ -152,15 +152,23 @@ class Area:
 
 
 class Character:
-    def __init__(self, character_id, name, category="middle-aged man",
-                 profile="素性のある人物。", personality="無口。"):
-        self.id = character_id
+    """ゲームの `scripts.characters.Character` の代役。
+
+    ローダの `modnpc` はセーブの項目名の引数で直に組む（`modnpc.build`）ので、知らない引数も属性として受ける。
+    """
+
+    def __init__(self, id=None, name="", category="middle-aged man",
+                 profile="素性のある人物。", personality="無口。", config=None, **rest):
+        self.id = id
         self.name = name
         self.category = category
         self.profile = profile
         self.personality = personality
-        self.config = {"level_of_detail": 2, "is_player": False,
-                       "is_dead": False, "difficulty_level": 4}
+        self.config = dict(config) if isinstance(config, dict) else {
+            "level_of_detail": 2, "is_player": False, "is_dead": False, "difficulty_level": 4}
+        self.location = None
+        for key, value in rest.items():
+            setattr(self, key, value)
 
 
 def crowd(character_id, name="混乱する村人たち"):
@@ -234,6 +242,11 @@ class Player:
 
 
 class InstantaleApp:
+    def elapse_days(self, days):
+        """ゲームの日送り。暦は世界に1つ（`world.days_elapsed`）。"""
+        self.elapsed.append(days)
+        self.world.days_elapsed = (getattr(self.world, "days_elapsed", 0) or 0) + days
+
     def __init__(self, world, player):
         self.world = world
         self.player = player
@@ -254,6 +267,7 @@ class InstantaleApp:
         self.is_button_enabled = True
         self.is_adding_text = False
         self.saves = 0              # MOD のボタンの後に呼ばれた保存（事件の開始・決着・打ち切り）
+        self.elapsed = []           # `elapse_days` に渡った日数
         self.is_popup_window_opened = False
         for flag in ("in_battle", "in_boss_battle", "in_colosseum_battle",
                      "in_conversation", "in_free_input",
@@ -369,7 +383,58 @@ def load_mod(name="city_case_mod"):
 
 
 mod = load_mod()
+from instantale_modloader import modnpc
 from instantale_modloader import state as loader_state
+
+# 容疑者はローダの `modnpc` の人物。偽の環境で動くように、人物のクラスと保存の関所を据える
+# （関所はゲームの `save_game` に当てるもので、偽の環境では立たない）。
+sys.modules["scripts.characters"] = types.SimpleNamespace(Character=Character)
+modnpc.gate_is_live = lambda: True
+modnpc.registry().clear()
+for _attr in (modnpc.INSTALLED_ATTR, modnpc.STORE_ATTR):
+    if hasattr(sys, _attr):
+        delattr(sys, _attr)
+_modnpc_state = os.path.join(STATE_DIR, modnpc.STATE_DIRNAME)
+if os.path.isdir(_modnpc_state):
+    for _name in os.listdir(_modnpc_state):
+        os.remove(os.path.join(_modnpc_state, _name))
+
+
+def conversation_functions(module):
+    """会話の頼み文の関数（引数の並びはリコンの署名）。ローダの `modnpc` は引数を名前で束ねる。"""
+    def conversation_starter(messages, character_life_log, player, character_instance,
+                             character_relationship, worldview, world_story, area_residency,
+                             area_achievements):
+        return None
+
+    def conversation_facilitator(messages, character_life_log, player, character_instance, worldview,
+                                 world_story, area_residency, area_achievements, response_list,
+                                 negotiate_response_list, response_prompt_instruction, retrieved_knowledge,
+                                 job_knowledge="", reply_only=False):
+        return None
+
+    def conversation_facilitator_after_retrieval(messages, character_life_log, player, character_instance,
+                                                 worldview, world_story, area_residency, area_achievements,
+                                                 response_list, response_prompt_instruction,
+                                                 retrieved_knowledge):
+        return None
+
+    module.conversation_starter = conversation_starter
+    module.conversation_facilitator = conversation_facilitator
+    module.conversation_facilitator_after_retrieval = conversation_facilitator_after_retrieval
+    return module
+
+
+def install_conversation_module():
+    module = conversation_functions(types.ModuleType("scripts.llm.llm_manager"))
+    parent = sys.modules.setdefault("scripts", types.ModuleType("scripts"))
+    llm_parent = sys.modules.setdefault("scripts.llm", types.ModuleType("scripts.llm"))
+    llm_parent.llm_manager = module
+    parent.llm = llm_parent
+    sys.modules["scripts.llm.llm_manager"] = module
+
+
+install_conversation_module()
 
 #: ログは追記なので、この回に書かれた分だけを見るための起点。
 _log_file = os.path.join(OUT_DIR, mod.LOG_BASENAME)
@@ -706,7 +771,7 @@ def book_of_playthrough(ctx):
 
 def rules_for(axes):
     talk = BOOK["talk"]
-    return {"nights": BOOK["nights"], "stays": BOOK["stays"], "ties": talk["ties"],
+    return {"night": BOOK["night"], "ties": talk["ties"],
             "secrets": talk["secrets"], "axes": axes, "talk": talk}
 
 
@@ -739,6 +804,29 @@ for count, venues, shop in ((4, 3, True), (4, 2, False), (3, 2, True), (3, 1, Fa
     check("{}: 犯人は3本、濃い容疑者は2本まで崩せる".format(label), unreachable == 0, unreachable)
 check("2人では組まない", plot_mod.lay(rng, 2, 2, True, rules_for(BOOK["axes"][:1]))[0] is None)
 
+print("\n[筋] 言い直しで別の事情を語るか濁すかは、役で変わらない")
+told = {True: [0, 0], False: [0, 0]}
+kinds_ok, named = True, 0
+for _round in range(600):
+    axes = patterns_mod.draw_axes(BOOK, rng, patterns_mod.axes_wanted(4))
+    drawn, _why = plot_mod.draw(rng, 4, 3, True, rules_for(axes))
+    for who, slot in plot_mod.lies_of(drawn):
+        row = told[who == drawn["culprit"]]
+        row[0] += 1
+        row[1] += 1 if drawn["statements"][who][slot].get("secret") else 0
+    kinds = [row["tie"]["tie"] for row in drawn["statements"]]
+    kinds_ok = kinds_ok and len(set(kinds)) == 4
+    for card in drawn["cards"]:
+        if card["kind"] == plot_mod.WORD and not card.get("tie") and not card.get("axis"):
+            named += 1
+rates = {key: row[1] / float(row[0]) for key, row in told.items()}
+check("犯人の嘘にも別の事情が付く", told[True][1] > 0, told)
+check("別の事情が付く割合は、犯人と無実の者で同じ（差 0.05 未満）",
+      abs(rates[True] - rates[False]) < 0.05, rates)
+check("濁す言い直しも両方に出る", 0.2 < 1 - rates[True] < 0.5 and 0.2 < 1 - rates[False] < 0.5, rates)
+check("関わりの供述は、人物ごとに別の種類を否定する", kinds_ok)
+check("言い直しから出る話は、関わりの種類か特徴1つで相手を言う", named == 0, named)
+
 # ================================================================== 文
 print("\n[文] 定型文は自分の検査を通り、AI への指定は嘘かどうかを載せない")
 axes = patterns_mod.draw_axes(BOOK, rng, 3)
@@ -750,7 +838,8 @@ words, _facts, hints, _looks, shorts = patterns_mod.tables_for(axes)
 composed = lines_mod.compose(drawn, rules, rng, NAMES, VENUES, "焼けた小屋の持ち主", "灯り用の油", words)
 dropped, shapes = [], set()
 for who in range(4):
-    orders = lines_mod.orders_for(drawn, rules, who, NAMES, VENUES, "焼けた小屋の持ち主", "灯り用の油", composed)
+    orders = lines_mod.orders_for(drawn, rules, who, NAMES, VENUES, "焼けた小屋の持ち主", "灯り用の油", composed,
+                                  hints, ("男", "女"))
     shapes.add(json.dumps({slot: {part: sorted(orders[slot][part]) for part in orders[slot]}
                            for slot in orders}, sort_keys=True))
     for slot in lines_mod.SLOTS:
@@ -768,13 +857,21 @@ check("施設の主と店の主の話の定型文が検査を通る",
       [(o["id"], lines_mod.accept(o["mean"], o)) for o in fact_orders])
 check("言い直しから出る話は AI に頼まない",
       {o["id"] for o in fact_orders} == {c["id"] for c in drawn["cards"] if c["kind"] != plot_mod.WORD})
-check("施設の主の話は容疑者を名指ししない",
-      all(not any(name in composed["cards"][o["id"]] for name in NAMES) for o in fact_orders))
+check("どの話も容疑者を名指ししない",
+      all(not any(name in text for name in NAMES) for text in composed["cards"].values()),
+      composed["cards"])
+check("言い直しの指定は、どの容疑者の名前も入れさせない",
+      all(not any(name in orders_x[slot]["back"]["must"] for name in NAMES)
+          and all(name in orders_x[slot]["back"]["avoid"] for i, name in enumerate(NAMES) if i != who_x)
+          for who_x in range(4)
+          for orders_x in [lines_mod.orders_for(drawn, rules, who_x, NAMES, VENUES, "v", "灯り用の油", composed,
+                                                hints, ("男", "女"))]
+          for slot in lines_mod.SLOTS))
 voice = writer_mod.build_voice_prompt({"name": NAMES[0], "job": "魚売り", "profile": "p", "personality": "q"},
                                       lines_mod.orders_for(drawn, rules, 0, NAMES, VENUES, "v", "灯り用の油", composed))
 check("1人ぶんのプロンプトに別の容疑者の供述が載らない",
       all(composed["statements"][other][slot]["text"] not in voice or
-          composed["statements"][other][slot]["text"] == composed["statements"][0][slot]["text"]
+          composed["statements"][other][slot]["text"] in composed["statements"][0][slot]["text"]
           for other in (1, 2, 3) for slot in ("place",)), voice[:200])
 good_voice = {}
 for slot in lines_mod.SLOTS:
@@ -790,6 +887,22 @@ outside = dict(good_voice, place=good_voice["place"] + " 正しくはその建�
 got = writer_mod.read_voice(outside, orders0)
 check("居場所を施設の外へ言い換えた1本は落とす（主の話と食い違わなくなる）",
       "place" not in got and len(got) == 7, sorted(got))
+tie_ids = {tie["id"]: tie for tie in BOOK["talk"]["ties"]}
+own_tie = drawn["statements"][0]["tie"]["tie"]
+other_tie = next(tie for tie in BOOK["talk"]["ties"] if tie["id"] != own_tie)
+swapped = dict(good_voice, tie=other_tie["deny"].format(victim="焼けた小屋の持ち主"))
+got = writer_mod.read_voice(swapped, orders0)
+check("関わりの供述が別の種類の否定に変わった1本は落とす", "tie" not in got and len(got) == 7, sorted(got))
+vague = dict(good_voice, tie="焼けた小屋の持ち主とは関わりが無い")
+got = writer_mod.read_voice(vague, orders0)
+check("関わりの供述から種類の語が消えた1本は落とす", "tie" not in got and len(got) == 7, sorted(got))
+all_words, _f, all_hints, _l, _s = patterns_mod.tables_for(BOOK["axes"])
+check("特徴の語は、認める語のどれかを含む（定型文が自分の検査に落ちない）",
+      all(any(hint in all_words[key] for hint in all_hints.get(key, ())) for key in all_words),
+      [key for key in all_words if not any(hint in all_words[key] for hint in all_hints.get(key, ()))])
+check("関わりの種類は否定の文に見分ける語を持つ",
+      all(any(hint in tie["deny"] for hint in tie["hints"]) and "{name}" not in tie["fact"]
+          for tie in tie_ids.values()), tie_ids)
 
 # ================================================================== 控え
 print("\n[控え] 聞く・手に入れる・突きつける・告発する")
@@ -1060,6 +1173,55 @@ try:
     row_with(shown, "宿の様子").fire()
     row_with(shown, "「t」").fire()
     check("入口が None を返したら（決着）画面を閉じる", shown.opened is False and len(calls) == 3, calls)
+    nc = mini_case()
+    nc["bands"], nc["crime_band"] = ["宵", "夜半", "明け方"], 1
+    NC_SPANS = {"a": [0, 1], "b": [1, 1], "c": [1, 2]}
+    for suspect in nc["suspects"]:
+        said = suspect["statements"][0]
+        said.update({"at": "宿屋" if said["venue"] == "inn" else "酒場", "span": NC_SPANS[suspect["id"]],
+                     "saw": "見た" + suspect["id"]})
+    nc["cards"][0].update({"place": "宿屋", "counts": [0, 0, 0]})
+    table = view_mod.night_of(nc, SC_NAMES, {})
+    check("供述を聞く前は、言い分も施設も表に出ない",
+          all(row["span"] is None for row in table["people"]) and table["venues"] == [])
+    for npc in ("a", "b", "c"):
+        case_mod.hear(nc, npc)
+    table = view_mod.night_of(nc, SC_NAMES, {})
+    check("聞いた言い分が、施設と刻の範囲つきで並ぶ",
+          [row["span"] for row in table["people"]] == [[0, 1], [1, 1], [1, 2]]
+          and [row["name"] for row in table["venues"]] == ["宿屋", "酒場"], table)
+    check("主の話を聞く前は、人数も食い違いも出ない", not table["venues"][0]["have"] and table["clashes"] == [])
+    case_mod.obtain(nc, "k1")
+    table = view_mod.night_of(nc, SC_NAMES, {})
+    check("言い分の人数が主の言う人数より多い枠が、食い違いに出る",
+          [(c["band"], c["claimed"], c["said"]) for c in table["clashes"]] == [("宵", 1, 0), ("夜半", 2, 0)],
+          table["clashes"])
+    check("表の中身に、嘘かどうかと崩す話は載らない", "lie" not in json.dumps(table) and "breaks" not in json.dumps(table))
+    case_mod.present(nc, "k1", "a", "place", day=1)
+    table = view_mod.night_of(nc, SC_NAMES, {})
+    check("崩れた供述は言い分の人数に数えない",
+          [(c["band"], c["claimed"], c["said"]) for c in table["clashes"]] == [("夜半", 1, 0)], table["clashes"])
+    nc["cards"][0]["source"] = "宿屋　主人"
+    check("施設の行の出どころは主の名前だけ（施設の名前を重ねない）",
+          view_mod.night_of(nc, SC_NAMES, {})["venues"][0]["source"] == "主人")
+    rolled = view_mod.build(nc, rb, names=SC_NAMES, day=2, confront="b",
+                            flash={"result": "miss", "name": "乙", "retort": "r", "day_passed": True})
+    shown = window_mod.open_window(fake_app, rolled)
+    check("突きつけて日が替わったら、結果の帯にそう出る", window_mod.DAY_PASSED_NOTE in texts_in(shown))
+    shown.dismiss()
+    still = view_mod.build(nc, rb, names=SC_NAMES, day=2, confront="b",
+                           flash={"result": "miss", "name": "乙", "retort": "r"})
+    shown = window_mod.open_window(fake_app, still)
+    check("日が替わっていなければ出ない", window_mod.DAY_PASSED_NOTE not in texts_in(shown))
+    shown.dismiss()
+    shown = window_mod.open_window(fake_app, view_mod.build(nc, rb, names=SC_NAMES, day=2, accuse_at="ギルド"))
+    check("刻の在る事件では「あの晩」のタブが足される", len(press_rows(shown)) == 3)
+    row_with(shown, "あの晩").fire()
+    seen = texts_in(shown)
+    check("「あの晩」の表に、言い分・居合わせた相手の一言・主の言う人数・食い違いが出る",
+          "宿屋" in seen and "見たb" in seen and window_mod.NIGHT_CRIME in seen and "言い分は 1人" in seen
+          and "夜半の宿屋" in seen and window_mod.NIGHT_NOT_ASKED in seen and "rp" not in seen, seen[:400])
+    shown.dismiss()
     idle = window_mod.open_window(fake_app, view_mod.build(case_mod.empty(), record_mod.empty()))
     check("事件も記録も無いときは、その旨だけを出す", window_mod.NO_CASE in texts_in(idle))
 finally:
@@ -1233,8 +1395,15 @@ check("事件簿に解決（自白）として残る",
       len(book["cases"]) == 1 and book["cases"][0]["verdict"] == case_mod.SOLVED
       and book["cases"][0]["ending"] == case_mod.CONFESSED, book["cases"])
 check("記録には名前で残る", all(s["name"] for s in book["cases"][0]["suspects"]), book["cases"][0]["suspects"])
-check("報酬を受け取る", app.player.gold == gold_before + mod.REWARD_GOLD, app.player.gold)
-check("信用が上がる", book["trust"] == record_mod.GAIN_CONFESSED, book["trust"])
+# 自白までに刻を使って期限を過ぎることがある。過ぎた回数は事件簿に残るので、そこから数える
+late = book["cases"][0].get("strikes", 0)
+check("報酬を受け取る（期限を過ぎた回数ぶん減る）",
+      app.player.gold == gold_before + record_mod.reward_for(mod.REWARD_GOLD, record_mod.empty(), late),
+      (app.player.gold, late))
+check("信用が上がる", book["trust"] == record_mod.trust_change(case_mod.SOLVED, case_mod.CONFESSED, late) > 0,
+      (book["trust"], late))
+check("調べた刻のぶんだけ暦が進む", sum(app.elapsed) == app.world.days_elapsed - 3 and sum(app.elapsed) >= 1,
+      (app.elapsed, app.world.days_elapsed))
 check("容疑者は全員、世界から消える", set(app.world.characters) == before_npcs,
       set(app.world.characters) - before_npcs)
 check("台帳も空に戻る", cast_of(ctx) == [], cast_of(ctx))
@@ -1288,10 +1457,10 @@ for _try in range(40):
     visit(ctx, app, places["guild"])
     press(ctx, app, mod.START_LABEL)
 check("濃い容疑者は2本まで崩せる", case_mod.broken_count(case_of(ctx), heavy) == 2)
-strikes_then = case_of(ctx)["strikes"]
 trust_then = book_of_playthrough(ctx)["trust"]
 gold_before = app.player.gold
 visit(ctx, app, places["guild"])
+strikes_then = case_of(ctx)["strikes"]     # ギルドへ戻った時点で日が替わり、期限を過ぎることがある
 press(ctx, app, mod.ACCUSE_LABEL)
 refresh_for(ctx, app)
 press_mark(ctx, app, mod.ACCUSE_PREFIX + heavy)
@@ -1387,45 +1556,113 @@ check("下地が33項目を漏らさず持っている", set(world_mod.NEW_NPC_T
       (sorted(set(SAVE_NPC_FIELDS) - set(world_mod.NEW_NPC_TEMPLATE)),
        sorted(set(world_mod.NEW_NPC_TEMPLATE) - set(SAVE_NPC_FIELDS))))
 check("下地の並びがゲームのセーブと1つずつ一致する", tuple(world_mod.NEW_NPC_TEMPLATE) == SAVE_NPC_FIELDS)
-check("作った NPC もその並びで書かれている",
-      len(GENERATED) >= mod.SUSPECT_COUNT and all(tuple(data) == SAVE_NPC_FIELDS for data in GENERATED),
-      len(GENERATED))
-check("knowledge はリスト（辞書ではない）", all(isinstance(data.get("knowledge"), list) for data in GENERATED))
+
+print("\n[人物] 容疑者はローダの modnpc の人物で、セーブには書かれない")
+ctxm, appm, placesm = boot()
+npcs_before_m, roster_before_m = dict(appm.world_dict["npcs"]), set(appm.world.characters)
+press(ctxm, appm, mod.START_LABEL)
+casem = case_of(ctxm)
+ids_m = case_mod.suspect_ids(casem)
+check("容疑者の id は `mod:902_city_case:…` で、事件ごとの印と番号を持つ",
+      len(ids_m) == mod.SUSPECT_COUNT and len(set(ids_m)) == len(ids_m)
+      and all(modnpc.is_mod_npc(i) and modnpc.owner_of_id(i) == world_mod.OWNER for i in ids_m), ids_m)
+check("実行時の名簿には載る", set(appm.world.characters) - roster_before_m == set(ids_m))
+# 素データの辞書には、ゲームの詳細生成の書き込み先としてローダが写しを置く。保存の間はローダが隠す。
+added_m = sorted(set(appm.world_dict["npcs"]) - set(npcs_before_m))
+check("素データの辞書に増えるのはローダが置く写しだけで、採番される id（整数）は増えない",
+      set(added_m) <= set(ids_m) and not [i for i in added_m if str(i).isdigit()], added_m)
+check("全員がこの町の施設に立っていて、控えの置き場所と同じ",
+      all(world_mod.stands_at(appm, s["id"], casem["area"], s["spot"]) for s in casem["suspects"])
+      and all(where_is(placesm, s["id"]) is not None and where_is(placesm, s["id"]).id == s["spot"]
+              for s in casem["suspects"]), [(s["id"], s.get("spot")) for s in casem["suspects"]])
+check("立て直しに使う初期値を控えている（推理用の項目は混ぜない）",
+      all(s["fields"].get("name") and "traits" not in s["fields"] and "tell" not in s["fields"]
+          for s in casem["suspects"]))
+check("ローダの控えに居る", all(modnpc._persisted_entry(appm, world_mod.OWNER, i) is not None for i in ids_m))
+check("台帳にも控える（立てる途中で落ちたときの掃除用）", sorted(ledger_mod.ids(cast_of(ctxm))) == sorted(ids_m))
+from instantale_modloader import quest_clients  # noqa: E402
+check("容疑者は依頼人にならないと窓口に伝える（会話から依頼を作る MOD が選択肢を出さない）",
+      all(quest_clients.declined(appm, i)[1] == world_mod.OWNER for i in ids_m))
+check("町の住人とほかの MOD の人物は断らない",
+      all(quest_clients.declined(appm, i) == (None, None) for i in roster_before_m)
+      and quest_clients.declined(appm, modnpc.make_id("331_facility_investment", "keeper-2-1")) == (None, None))
+
+# 世界を読み直す: 施設も名簿も別のオブジェクトになる。注入し直しも同時に模す（新しい ctx）
+ctxm2 = FakeCtx()
+mod.apply(ctxm2)
+appm2, placesm2 = fresh_world()
+modnpc.forget()
+visit(ctxm2, appm2, placesm2["guild"])
+casem2 = case_of(ctxm2)
+check("読み直した世界にも、同じ id の容疑者が同じ施設に立つ",
+      case_mod.suspect_ids(casem2) == ids_m and all(i in appm2.world.characters for i in ids_m)
+      and all(where_is(placesm2, s["id"]) is not None and where_is(placesm2, s["id"]).id == s["spot"]
+              for s in casem2["suspects"]),
+      [(s["id"], getattr(where_is(placesm2, s["id"]), "id", None), s["spot"]) for s in casem2["suspects"]])
+check("名前は控えのまま", [appm2.world.characters[i].name for i in ids_m]
+      == [appm.world.characters[i].name for i in ids_m])
+first_m = casem2["suspects"][0]
+check("読み直した後も話を聞ける", bool(ask(ctxm2, appm2, first_m["id"])) and case_of(ctxm2)["suspects"][0]["heard"])
+play_to(ctxm2, appm2, placesm2)
+check("決着すると名簿からもローダの控えからも消える",
+      not [i for i in ids_m if i in appm2.world.characters]
+      and not [i for i in ids_m if modnpc._persisted_entry(appm2, world_mod.OWNER, i) is not None]
+      and cast_of(ctxm2) == [])
 
 print("\n[人物] 作れなければ事件を始めない")
-COLLIDING_IDS["on"] = True
-ctxc, appc, _pc = boot()
-press(ctxc, appc, mod.START_LABEL)
-casec = case_of(ctxc)
-check("採番が進まない実装でも、同じ人物を並べない（始めない）",
-      casec["stage"] == case_mod.NONE or len(set(case_mod.suspect_ids(casec))) == len(casec["suspects"]),
-      case_mod.suspect_ids(casec))
-COLLIDING_IDS["on"] = False
-GENERATE_FAILS["on"] = True
-ctxb, appb, _pb = boot()
-before_b = set(appb.world.characters)
-press(ctxb, appb, mod.START_LABEL)
-check("生成に失敗したら事件を始めない", case_of(ctxb)["stage"] == case_mod.NONE, case_of(ctxb)["stage"])
-check("作りかけの人物を残さない", set(appb.world.characters) == before_b and cast_of(ctxb) == [])
-GENERATE_FAILS["on"] = False
+real_stand = world_mod.stand_suspect
+stand_calls = []
+
+
+def failing_stand(app, npc_id, area, facility, world=None, write=None):
+    stand_calls.append(npc_id)
+    if len(stand_calls) >= 3:
+        return False
+    return real_stand(app, npc_id, area, facility, world=world, write=write)
+
+
+world_mod.stand_suspect = failing_stand
+try:
+    ctxb, appb, _pb = boot()
+    before_b = set(appb.world.characters)
+    press(ctxb, appb, mod.START_LABEL)
+finally:
+    world_mod.stand_suspect = real_stand
+check("3人目を立てられなければ事件を始めない", case_of(ctxb)["stage"] == case_mod.NONE and len(stand_calls) == 3,
+      (case_of(ctxb)["stage"], stand_calls))
+check("作りかけの人物を残さない（名簿・台帳・ローダの控え）",
+      set(appb.world.characters) == before_b and cast_of(ctxb) == []
+      and not [i for i in stand_calls if modnpc._persisted_entry(appb, world_mod.OWNER, i) is not None],
+      (sorted(set(appb.world.characters) - before_b), cast_of(ctxb)))
 
 print("\n[人物] 作った瞬間に名前を付け替えられても、文と台帳はゲーム上の名前に揃う")
-RENAMING["on"] = True
-ctxr, appr, _pr = boot()
-press(ctxr, appr, mod.START_LABEL)
-RENAMING["on"] = False
+
+
+def renaming_stand(app, npc_id, area, facility, world=None, write=None):
+    stood = real_stand(app, npc_id, area, facility, world=world, write=write)
+    # 名前の重なりを直す MOD の再現: 立った瞬間に別の名前へ付け替える
+    app.world.characters[npc_id].name = "付け替え{}".format(npc_id.rsplit("-", 1)[-1])
+    return stood
+
+
+world_mod.stand_suspect = renaming_stand
+try:
+    ctxr, appr, _pr = boot()
+    press(ctxr, appr, mod.START_LABEL)
+finally:
+    world_mod.stand_suspect = real_stand
 caser = case_of(ctxr)
 actual_r = {sid: appr.world.characters[sid].name for sid in case_mod.suspect_ids(caser)}
 check("事件が始まり、全員が付け替え後の名前で居る",
       caser["stage"] != case_mod.NONE and len(actual_r) == mod.SUSPECT_COUNT
       and all(name.startswith("付け替え") for name in actual_r.values()), actual_r)
 word_cards_r = [card for card in caser["cards"] if card.get("giver")]
-check("言い直しから出る話の出どころと文は、付け替え後の名前で書かれている",
+check("言い直しから出る話の出どころは付け替え後の名前で、言い直しの文は誰の名前も言わない",
       bool(word_cards_r) and all(card["source"] == actual_r[card["giver"][0]] for card in word_cards_r)
-      and all(any(name in card["text"] for name in actual_r.values()) for card in word_cards_r),
+      and all(any(name in entry["retort"] for name in actual_r.values()) is False
+              for suspect in caser["suspects"] for entry in suspect["statements"]),
       [(card["source"], card["text"]) for card in word_cards_r])
-check("台帳の名前も付け替え後のもの（後始末で本人と認められる）",
-      sorted(entry["name"] for entry in cast_of(ctxr)) == sorted(actual_r.values()), cast_of(ctxr))
+play_to(ctxr, appr, _pr)
 
 print("\n[設置] 主の居る施設が無い町では始めない")
 ctxn = FakeCtx()
@@ -1520,17 +1757,25 @@ clean_record(ctxp2)
 
 print("\n[後始末] 繰り返してもセーブが太らず、置き去りは掃除する")
 ctxr, appr, placesr = boot()
-baseline = len(appr.world_dict["npcs"])
-counts = []
+baseline, roster_base = len(appr.world_dict["npcs"]), len(appr.world.characters)
+counts, rosters, seen_ids = [], [], []
 for _round in range(5):
     visit(ctxr, appr, placesr["guild"])
     press(ctxr, appr, mod.START_LABEL)
-    during = len(appr.world_dict["npcs"])
+    during = len([i for i in appr.world_dict["npcs"] if not modnpc.is_mod_npc(i)])
+    standing = len(appr.world.characters)
+    seen_ids += case_mod.suspect_ids(case_of(ctxr))
     play_to(ctxr, appr, placesr)
     counts.append((during, len(appr.world_dict["npcs"])))
-check("事件中は容疑者のぶんだけ増える",
-      all(during == baseline + mod.SUSPECT_COUNT for during, _after in counts), (baseline, counts))
-check("決着すれば必ず元の人数に戻る", all(after == baseline for _during, after in counts), (baseline, counts))
+    rosters.append((standing, len(appr.world.characters)))
+check("事件中も採番される NPC は増えず、決着すればローダの写しも素データの辞書から消える",
+      all(during == baseline and after == baseline for during, after in counts), (baseline, counts))
+check("名簿は事件中だけ容疑者のぶん増え、決着すれば元の人数に戻る",
+      all(standing == roster_base + mod.SUSPECT_COUNT and after == roster_base for standing, after in rosters),
+      (roster_base, rosters))
+check("事件ごとに別の id になる", len(set(seen_ids)) == 5 * mod.SUSPECT_COUNT, len(set(seen_ids)))
+check("ローダの控えにも残らない",
+      not [i for i in seen_ids if modnpc._persisted_entry(appr, world_mod.OWNER, i) is not None])
 check("台帳も溜まらない", not ledger_mod.ids(cast_of(ctxr)), cast_of(ctxr))
 check("事件簿には5件ぶん残る", len(book_of_playthrough(ctxr)["cases"]) == 5)
 
@@ -1553,7 +1798,28 @@ press(ctxk, appk, mod.START_LABEL)
 alive = list(case_mod.suspect_ids(case_of(ctxk)))
 mod.apply(ctxk)                  # 読み直しを模して掃除をもう一度走らせる
 visit(ctxk, appk, placesk["guild"])
-check("進行中の事件の人物は掃除されない", all(i in appk.world_dict["npcs"] for i in alive))
+check("進行中の事件の人物は掃除されない", all(i in appk.world.characters for i in alive)
+      and sorted(ledger_mod.ids(cast_of(ctxk))) == sorted(alive))
+play_to(ctxk, appk, placesk)
+
+# 立てる途中で落ちた人物: 事件の控えには無く、台帳とローダの控えにだけ残っている
+ctxo, appo, placeso = boot()
+orphan = world_mod.suspect_id("deadbeef", 0)
+world_mod.register_suspect(orphan, {"name": "置き去りの人", "experience_level": 9,
+                                    "ability_scores": {key: 10 for key in (
+                                        "strength", "dexterity", "constitution", "intelligence", "wisdom",
+                                        "charisma")}})
+world_mod.stand_suspect(appo, orphan, "0", "2")
+io.open(record_path("テスト世界", mod.CAST_SUFFIX), "w", encoding="utf-8").write(
+    json.dumps([{"id": orphan, "name": "置き去りの人"}], ensure_ascii=False))
+if hasattr(sys, mod.STORE_ATTR):        # ゲームを起動し直した形: 棚のキャッシュが無く、台帳はファイルから読む
+    delattr(sys, mod.STORE_ATTR)
+ctxo2 = FakeCtx()
+mod.apply(ctxo2)
+visit(ctxo2, appo, placeso["guild"])
+check("事件に載っていない台帳の人物は、名簿・ローダの控え・台帳から片付く",
+      orphan not in appo.world.characters and modnpc._persisted_entry(appo, world_mod.OWNER, orphan) is None
+      and cast_of(ctxo2) == [], (orphan in appo.world.characters, cast_of(ctxo2)))
 
 ctxw = FakeCtx()
 clean_record(ctxw)
@@ -1574,15 +1840,35 @@ check("同じ id を振られた別人は掃除されない",
       reused in appw.world_dict["npcs"] and reused in appw.world.characters)
 check("もう居ない者と別人になった者は台帳から外れる", not ledger_mod.ids(cast_of(ctxw)), cast_of(ctxw))
 
-ctxp, appp, placesp = boot()
-press(ctxp, appp, mod.START_LABEL)
-casep = case_of(ctxp)
-guarded = next(i for i in case_mod.suspect_ids(casep) if i != casep["culprit"])
-appp.party = [guarded, "player"]
-play_to(ctxp, appp, placesp)
-check("パーティーに居る容疑者は残る", guarded in appp.world_dict["npcs"])
-check("それ以外の人物は消える",
-      not [i for i in case_mod.suspect_ids(casep) if i != guarded and i in appp.world_dict["npcs"]])
+# 犯人を町に残す設定: 事件の人物のままにせず、本物の住人に作り替えてセーブに書く
+mod.ARREST_CULPRIT = False
+try:
+    ctxp, appp, placesp = boot()
+    npcs_before_p = set(appp.world_dict["npcs"])
+    press(ctxp, appp, mod.START_LABEL)
+    casep = case_of(ctxp)
+    culprit_p = casep["culprit"]
+    culprit_name_p = appp.world.characters[culprit_p].name
+    culprit_spot_p = case_mod.suspect_by_id(casep, culprit_p)["spot"]
+    play_to(ctxp, appp, placesp)
+finally:
+    mod.ARREST_CULPRIT = True
+settled_p = sorted(set(appp.world_dict["npcs"]) - npcs_before_p)
+check("残す設定では、犯人だけが本物の住人としてセーブに書かれる",
+      len(settled_p) == 1 and appp.world_dict["npcs"][settled_p[0]].get("name") == culprit_name_p,
+      [(i, appp.world_dict["npcs"][i].get("name")) for i in settled_p])
+check("事件の人物としての id は消え、容疑者は全員ローダの控えから消える",
+      not [i for i in case_mod.suspect_ids(casep) if i in appp.world.characters
+           or modnpc._persisted_entry(appp, world_mod.OWNER, i) is not None])
+check("残った住人は元の施設に居て、台帳には「残す」と控える",
+      bool(settled_p) and where_is(placesp, settled_p[0]) is not None
+      and where_is(placesp, settled_p[0]).id == culprit_spot_p
+      and ledger_mod.ids(cast_of(ctxp), kept=True) == settled_p and not ledger_mod.ids(cast_of(ctxp), kept=False),
+      cast_of(ctxp))
+ctxp3 = FakeCtx()
+mod.apply(ctxp3)
+visit(ctxp3, appp, placesp["guild"])
+check("次の掃除でも、残した住人は消えない", bool(settled_p) and settled_p[0] in appp.world_dict["npcs"])
 
 print("\n[安全] ゲームのものに触らず、残骸を増やさない")
 
@@ -1654,13 +1940,190 @@ check("案内先も同じ宿", world_mod.place_name(app_s, "0", INN) == "主の�
 check("主の居ない種類は挙げる施設にしない",
       MARKET not in world_mod.facility_types_in(app_s, "0") and INN in world_mod.facility_types_in(app_s, "0"))
 
+print("\n[あの晩] 居場所の嘘は、刻ごとの人数と居合わせた相手の言い分から読み切れる")
+rng_s = random.Random(11)
+seen_s = {True: [0, 0], False: [0, 0]}
+bad_s, shared_s, empty_s = [], 0, 0
+for _round in range(300):
+    axes_s = patterns_mod.draw_axes(BOOK, rng_s, patterns_mod.axes_wanted(4))
+    drawn_s, _why = plot_mod.draw(rng_s, 4, 3, True, rules_for(axes_s))
+    places_s = {who: (row["place"]["venue"], tuple(row["place"]["span"]))
+                for who, row in enumerate(drawn_s["statements"])}
+    liars_s = {who for who, row in enumerate(drawn_s["statements"]) if row["place"]["lie"]}
+    sights_s = {who: (row["place"]["saw"] or {}).get("who") for who, row in enumerate(drawn_s["statements"])}
+    counts_s = {card["venue"]: card["counts"] for card in drawn_s["cards"] if card["kind"] == plot_mod.VENUE}
+    if plot_mod.readings(places_s, counts_s, sights_s) != [liars_s]:
+        bad_s.append("reading")
+    for who, row in enumerate(drawn_s["statements"]):
+        tally = seen_s[row["place"]["lie"]]
+        tally[0] += 1
+        tally[1] += 1 if row["place"]["saw"] else 0
+        if not row["place"]["lie"] and sights_s[who] is not None and (
+                sights_s[who] in liars_s or not plot_mod.meets(places_s[who], places_s[sights_s[who]])):
+            bad_s.append("honest sight")
+    shared_s += any(counts_s[places_s[who][0]][band] for who in liars_s for band in range(plot_mod.BANDS)
+                    if plot_mod.covers(places_s[who][1], band))
+    empty_s += sum(1 for card in drawn_s["cards"] if card["kind"] == plot_mod.VENUE and not card["breaks"])
+check("300件とも、嘘をついている者の組が1通りに読める", "reading" not in bad_s, bad_s[:3])
+check("正直な者が見たと言う相手は、本当に居合わせた正直な者", "honest sight" not in bad_s)
+check("300件とも、嘘をつく者と正直な者が同じ刻に重なる枠が在る（人数を見比べるだけでは済まない）", shared_s == 300, shared_s)
+check("正直な者しか挙げていない施設にも主の話が在る", empty_s > 0, empty_s)
+rate_s = {key: tally[1] / float(tally[0]) for key, tally in seen_s.items()}
+check("誰かを見たと言う割合は、嘘をつく者と正直な者で近い（差 0.15 未満）",
+      abs(rate_s[True] - rate_s[False]) < 0.15, rate_s)
+check("読みは人数だけでは割れることがあり、見たと言う相手で決まる",
+      len(plot_mod.readings({0: (0, (1, 1)), 1: (0, (1, 1)), 2: (0, (1, 1))}, {0: [0, 2, 0]},
+                            {0: None, 1: None, 2: None})) == 0
+      and plot_mod.readings({0: (0, (1, 1)), 1: (0, (1, 1)), 2: (0, (1, 1))}, {0: [0, 2, 0]},
+                            {0: 1, 1: 0, 2: None}) == [{2}])
+swapped_s = json.loads(json.dumps(drawn_s))
+venue_card_s = next(card for card in swapped_s["cards"] if card["kind"] == plot_mod.VENUE)
+venue_card_s["counts"][1] += 1
+check("人数の合わない筋は検算に落ちる",
+      any("人数" in why for why in plot_mod.check(swapped_s, rules_for(axes_s))),
+      plot_mod.check(swapped_s, rules_for(axes_s)))
+night_s = BOOK["night"]
+check("刻は3つで、互いの語を含まない",
+      len(night_s["bands"]) == 3 and lines_mod.band_words(night_s) == ["宵", "夜半", "明け方"])
+check("主の話は刻ごとの人数を言う",
+      lines_mod.counts_text(night_s, rng_s, "宿", [1, 2, 0]) == "あの晩、宿に居た客は、宵が一人、夜半が二人、明け方が無しだ")
+check("3つの刻とも居なければ、誰も居なかったと言う",
+      lines_mod.counts_text(night_s, rng_s, "宿", [0, 0, 0]) == "あの晩、宿に客は一人も居なかった")
+spec_s = {"bands": ["宵", "夜半", "明け方"], "want": [["一人", "ひとり"], ["二人"], ["無し", "誰も"]],
+          "others": [["二人", "三人"], ["一人", "ひとり", "三人"], ["一人", "ひとり", "二人", "三人"]]}
+check("人数の言い換えは通る",
+      lines_mod.counts_wrong("宵はひとりだけ、夜半になると二人に増えて、明け方には誰も残っていなかったよ", spec_s) is None)
+check("人数を取り違えた文は落ちる",
+      lines_mod.counts_wrong("宵は二人、夜半は一人、明け方は誰も居なかった", spec_s) is not None)
+check("刻の順が入れ替わった文は落ちる",
+      lines_mod.counts_wrong("夜半は二人、宵は一人、明け方は誰も居なかった", spec_s) is not None)
+check("刻が抜けた文は落ちる", lines_mod.counts_wrong("宵は一人、夜半は二人だった", spec_s) is not None)
+
+print("\n[主の話] 1件に1項目で受け、件数のずれで話が入れ替わらない")
+orders_f = [{"id": "k1", "speaker": "宿の主", "mean": "あの日は早じまいだった", "must": ["宿"], "any": ["早じまい"]},
+            {"id": "k2", "speaker": "店の主", "mean": "品は一つ出た", "must": ["品"]}]
+prompt_f = writer_mod.build_facts_prompt(orders_f, crime="盗み")
+counted_f = [{"id": "k9", "speaker": "宿の主", "mean": "宵が一人、夜半が二人、明け方が無しだ",
+              "counts": {"bands": ["宵", "夜半", "明け方"], "want": [["一人"], ["二人"], ["無し"]],
+                         "others": [["二人"], ["一人"], ["一人", "二人"]]}}]
+check("人数の話のプロンプトは、刻の語の順を守るよう言う",
+      "次の語をこの順に必ず入れ、それぞれの人数を変えないこと: 宵／夜半／明け方" in writer_mod.build_facts_prompt(counted_f))
+check("人数を取り違えて返った話は落とす",
+      writer_mod.read_facts({"fact_1": "宵が二人、夜半が二人、明け方が無しだ"}, counted_f) == {}
+      and writer_mod.read_facts({"fact_1": "宵は一人で、夜半には二人、明け方は無しだったよ"}, counted_f)
+      == {"k9": "宵は一人で、夜半には二人、明け方は無しだったよ"})
+check("プロンプトは項目名で1件ずつ頼む", "■ fact_1 … 宿の主が語る" in prompt_f and "■ fact_2 … 店の主が語る" in prompt_f)
+check("項目名で読む", writer_mod.read_facts({"fact_1": "宿は早じまいだったよ", "fact_2": "品は一つ出たね"}, orders_f)
+      == {"k1": "宿は早じまいだったよ", "k2": "品は一つ出たね"})
+check("余計な項目は読まない、欠けた項目は落とす",
+      writer_mod.read_facts({"fact_1": "宿は早じまいだったよ", "fact_3": "品は一つ出たね", "facts": ["品"]}, orders_f)
+      == {"k1": "宿は早じまいだったよ"})
+check("容疑者のプロンプトは口癖を1つまでと言う",
+      "口癖や決まった言い出しは、8つのうち1つにだけ使う" in voice)
+
+print("\n[刻] 話を聞く・問い詰めるたびに1刻過ぎ、使い切ると日が替わる")
+c_t = mini_case()
+c_t["deadline"] = 5
+check("始めは今日の刻が全部残っている", case_mod.ticks_left(c_t) == case_mod.TICKS_PER_DAY)
+for _n in range(case_mod.TICKS_PER_DAY - 1):
+    due_t = case_mod.spend(c_t)
+check("使い切る手前では日は替わらない", due_t == 0 and case_mod.ticks_left(c_t) == 1, (due_t, c_t.get("ticks")))
+check("使い切ると1日ぶんが積まれ、刻は戻る",
+      case_mod.spend(c_t) == 1 and case_mod.ticks_left(c_t) == case_mod.TICKS_PER_DAY)
+check("まだ送っていない日数は、期限までの日数から引いて見せる", case_mod.days_left(c_t, 2) == 2)
+check("取り出すと 0 に戻る", case_mod.take_days_due(c_t) == 1 and case_mod.days_left(c_t, 2) == 3)
+saved_llm_t, mod.USE_LLM = mod.USE_LLM, False
+ctx_t, app_t, places_t = boot()
+app_t.world.days_elapsed = 3
+press(ctx_t, app_t, mod.START_LABEL)
+case_t = case_of(ctx_t)
+first_t = case_t["suspects"][0]["id"]
+ask(ctx_t, app_t, first_t)
+check("供述を1人ぶん聞くと1刻過ぎる", case_of(ctx_t).get("ticks") == 1, case_of(ctx_t).get("ticks"))
+ask(ctx_t, app_t, first_t)
+check("同じ相手にもう一度話しても刻は過ぎない", case_of(ctx_t).get("ticks") == 1, case_of(ctx_t).get("ticks"))
+for suspect_t in case_t["suspects"][1:]:
+    ask(ctx_t, app_t, suspect_t["id"])
+visit(ctx_t, app_t, places_t["guild"])
+check("4人ぶん聞くと日が替わる（ゲームの日送りを1日ぶん呼ぶ）",
+      app_t.elapsed == [1] and app_t.world.days_elapsed == 4 and not case_of(ctx_t).get("days_due"),
+      (app_t.elapsed, app_t.world.days_elapsed, case_of(ctx_t).get("days_due")))
+check("日が替わったことを本文に出す", any(mod.DAY_PASSED_TEXT in str(t) for t in app_t.texts))
+for owner_t in case_mod.waiting_owners(case_of(ctx_t)):
+    ask(ctx_t, app_t, owner_t)
+case_t = case_of(ctx_t)
+before_t = case_t.get("ticks", 0)
+card_t = case_mod.held(case_t)[0]
+honest_t = next(s["id"] for s in case_t["suspects"]
+                if [s["id"], "tie"] not in [list(b) for b in card_t["breaks"]])
+shown_t = confront(ctx_t, app_t, places_t, case_t, card_t["id"], honest_t, "tie")
+check("的外れでも1刻過ぎる",
+      (case_of(ctx_t).get("ticks", 0) + 4 * len(app_t.elapsed) + 4 * (case_of(ctx_t).get("days_due") or 0))
+      == before_t + 4 + 1, (case_of(ctx_t).get("ticks"), app_t.elapsed, before_t))
+check("画面の中身に今日の残りの刻が載る",
+      shown_t["ticks_per_day"] == case_mod.TICKS_PER_DAY
+      and shown_t["ticks_left"] == case_mod.ticks_left(case_of(ctx_t)), shown_t.get("ticks_left"))
+check("フックの中で例外が出ていない（刻）", not ctx_t.errors, ctx_t.errors)
+mod.USE_LLM = saved_llm_t
+
+print("\n[区画] 区画が何組も在る町では、主人公の居る区画の中だけで組む")
+far_inn = Facility("20", "遠い宿", INN, owner="12", characters=["12"])
+far_gate = Facility("21", "遠い入口", "entrance")
+near_gate = Facility("30", "入口", "entrance")
+near_guild = Facility("31", "近いギルド", GUILD, owner="10", characters=["10"])
+near_inn = Facility("32", "近い宿", INN, owner="11", characters=["11"])
+near_store = Facility("33", "近い店", "general_store", owner="13", characters=["13"])
+near_home = Facility("mod:330_real_estate:2", "自分の家", "location")
+area_n = Area("0", "町", [])
+far_node, near_node = Node([far_gate, far_inn]), Node([near_gate, near_guild, near_inn, near_store, near_home])
+far_node.id, near_node.id = "8", "20"
+far_node.entrance_facility, near_node.entrance_facility = "21", "30"
+area_n.nodes = {"8": far_node, "20": near_node}
+app_n = InstantaleApp(World({"0": area_n}, {cid: Character(cid, "NPC" + cid) for cid in ("10", "11", "12", "13")}),
+                      Player(area_n, near_guild))
+check("主人公の居る区画が引ける", world_mod.node_id(app_n) == "20", world_mod.node_id(app_n))
+check("区画を言わなければ土地の最初の宿（前からの動き）", world_mod.owner_in(app_n, "0", INN) == "12")
+check("区画を言えば、その中の宿の主", world_mod.owner_in(app_n, "0", INN, node="20") == "11")
+check("案内先も同じ区画の宿", world_mod.place_name(app_n, "0", INN, node="20") == "近い宿")
+check("置き場所の候補は同じ区画の施設だけ（MOD が足した施設は入れない）",
+      [fid for fid, _kind in world_mod.facilities_in(app_n, "0", node="20")] == ["30", "31", "32", "33"])
+check("無い区画を言われたら土地の全部を見る", len(world_mod.facilities_in(app_n, "0", node="99")) == 6)
+ctxq = FakeCtx()
+clean_record(ctxq)
+mod.apply(ctxq)
+saved_llm_q, mod.USE_LLM = mod.USE_LLM, False
+seen_spots = set()
+for _round in range(6):
+    visit(ctxq, app_n, near_guild)
+    press(ctxq, app_n, mod.START_LABEL)
+    case_q = case_of(ctxq)
+    spots_q = [fid for s in case_q.get("suspects", [])
+               for fid, f in list(far_node.facilities.items()) + list(near_node.facilities.items())
+               if s["id"] in [str(m) for m in f.characters]]
+    seen_spots.add(tuple(spots_q))
+    if _round == 0:
+        check("事件の控えに区画が残る", case_q.get("node") == "20", case_q.get("node"))
+        check("容疑者は全員、主人公の居る区画に立つ",
+              len(spots_q) == mod.SUSPECT_COUNT and all(fid in near_node.facilities for fid in spots_q), spots_q)
+        check("町の入口には立たせない", "30" not in spots_q, spots_q)
+        check("話の持ち主は同じ区画の主",
+              all(card["owner"] in ("10", "11", "13") for card in case_q["cards"] if card.get("owner")),
+              [card.get("owner") for card in case_q.get("cards", [])])
+    visit(ctxq, app_n, near_guild)
+    press(ctxq, app_n, mod.ACCUSE_LABEL)
+    refresh_for(ctxq, app_n)
+    press(ctxq, app_n, mod.GIVE_UP_LABEL)
+mod.USE_LLM = saved_llm_q
+check("立つ場所の並びは事件ごとに変わる", len(seen_spots) > 1, seen_spots)
+check("フックの中で例外が出ていない（区画）", not ctxq.errors, ctxq.errors)
+
 print("\n[ログ] 何が起きたか残る")
 with io.open(ctx.out_path(mod.LOG_BASENAME), "rb") as fh:
     fh.seek(LOG_START)
     log_now = fh.read().decode("utf-8", "replace")
 check("事件を組んだ記録と決着の記録が残る", "case opened" in log_now and "case closed" in log_now)
 check("フックの中で例外が出ていない",
-      not any(c.errors for c in (ctx, ctxc, ctxb, ctxn, ctx1, ctxr, ctxl, ctxk, ctxw, ctxp, ctx3)))
+      not any(c.errors for c in (ctx, ctxm, ctxm2, ctxb, ctxn, ctx1, ctxr, ctxl, ctxk, ctxo, ctxo2, ctxw, ctxp, ctxp3, ctx3)))
 
 mod.USE_LLM = saved_llm
 
@@ -1688,7 +2151,7 @@ def fake_reply(message):
         out["tie"] = "世話になっている"              # 否定になっていないので検査に落ちる
         out.update(miss="何の話か分からん", confession="……そうだ、やった")
         return out
-    return {"facts": [mean + TAIL for mean in means]}
+    return {writer_mod.fact_key(index): mean + TAIL for index, mean in enumerate(means)}
 
 
 class FakeClock:
@@ -1712,7 +2175,7 @@ class FakeClock:
 
 
 def install_fake_llm(reply):
-    module = types.ModuleType("scripts.llm.llm_manager")
+    module = conversation_functions(types.ModuleType("scripts.llm.llm_manager"))
     module.create_model = lambda model_name, **fields: {"__model__": model_name, "fields": sorted(fields)}
     module.send_request = lambda manager_name, message, structure, **kwargs: reply(message)
     parent = sys.modules.setdefault("scripts", types.ModuleType("scripts"))
@@ -1769,7 +2232,7 @@ try:
     check("容疑者1人につき1リクエスト", len(voices) == mod.SUSPECT_COUNT, len(voices))
     check("1リクエストに載る人物は1人",
           all(sum(1 for p in PEOPLE if "【人物】" + p["name"] in text) == 1 for text in voices))
-    check("施設の主の話は1リクエスト", sum(1 for text in SENT if "件目:" in text) == 1)
+    check("施設の主の話は1リクエスト", sum(1 for text in SENT if "■ fact_1 " in text) == 1)
     check("リクエストに嘘かどうかを書かない", not any("嘘" in text for text in SENT))
     check("検査を通った供述は書かせた文になる",
           all(entry["text"].endswith(TAIL) for s in case["suspects"] for e in [0]

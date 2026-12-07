@@ -26,7 +26,7 @@
 """
 
 #: 控えの形の版。供述を崩す形になる前の控え（特徴の照合で絞る形）にはこの項目が無い。
-FORM = 2
+FORM = 4
 
 NONE = "none"
 INVESTIGATING = "investigating"
@@ -53,6 +53,8 @@ CONFESS_AT = 3
 ALARM_LIMIT = 5
 #: 口を閉ざしている日数。
 SILENT_DAYS = 2
+#: 1日の刻の数。話を聞く・問い詰めるたびに1刻過ぎ、使い切ると日が替わる。
+TICKS_PER_DAY = 4
 
 
 def empty():
@@ -63,7 +65,8 @@ def build(world_name, area_id, culprit, suspects, cards, reward, incident=None, 
           day=None, deadline_days=0):
     """事件を1件組む。答えは最初に決めきる。
 
-    `suspects` は `{"id", "tell", "statements": [{"slot", "text", "lie", "retort", "venue"}]}` の並び。
+    `suspects` は `{"id", "spot", "fields", "tell", "statements": [{"slot", "text", "lie", "retort", "venue"}]}` の並び。
+    `spot` は置いた施設の id、`fields` は人物の初期値。世界を読み直した後に同じ施設へ立て直すために控える。
     `cards` は `{"id", "kind", "text", "source", "owner", "venue", "breaks": [[npc_id, slot]], "giver"}` の並び。
     `owner` はその話を語る施設の主の id（言い直しから出る話は None）、`giver` は言い直しの元の `[npc_id, slot]`。
     """
@@ -73,7 +76,8 @@ def build(world_name, area_id, culprit, suspects, cards, reward, incident=None, 
         "world": world_name,
         "area": str(area_id),
         "culprit": str(culprit),
-        "suspects": [{"id": str(s["id"]), "tell": s.get("tell", ""), "heard": False,
+        "suspects": [{"id": str(s["id"]), "spot": str(s.get("spot") or ""),
+                      "fields": dict(s.get("fields") or {}), "tell": s.get("tell", ""), "heard": False,
                       "alarm": 0, "silent_until": None, "miss": s.get("miss", ""),
                       "confession": s.get("confession", ""),
                       "statements": [dict(st, broken=False) for st in s.get("statements", [])]}
@@ -289,11 +293,34 @@ def close(case, accused, verdict, ending=ACCUSED):
     return case["solved"]
 
 
+def spend(case, ticks=1):
+    """調べに刻を使う。使い切った分は、まだ送っていない日数（`days_due`）に積む。戻り値はその日数。
+
+    暦を進めるのは入口（施設の画面の塗り直しの中で進める）。
+    """
+    used = int(case.get("ticks", 0) or 0) + int(ticks)
+    case["days_due"] = int(case.get("days_due", 0) or 0) + used // TICKS_PER_DAY
+    case["ticks"] = used % TICKS_PER_DAY
+    return case["days_due"]
+
+
+def ticks_left(case):
+    """今日の残りの刻。"""
+    return TICKS_PER_DAY - int(case.get("ticks", 0) or 0)
+
+
+def take_days_due(case):
+    """まだ送っていない日数を取り出して 0 に戻す。"""
+    due = int(case.get("days_due", 0) or 0)
+    case["days_due"] = 0
+    return due
+
+
 def days_left(case, day):
-    """次の事件までの日数。期限が無い・日付が分からないときは None。"""
+    """次の事件までの日数。期限が無い・日付が分からないときは None。まだ送っていない日数は引いておく。"""
     if case.get("deadline") is None or day is None:
         return None
-    return case["deadline"] - day
+    return case["deadline"] - day - int(case.get("days_due", 0) or 0)
 
 
 def strike_due(case, day):

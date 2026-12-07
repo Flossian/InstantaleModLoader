@@ -1551,6 +1551,14 @@ def apply(ctx):
                 ui.character_name(app, view.partner), view.partner))
             return None
         if where == "conversation":
+            refused, by = quest_clients.declined(app, view.partner)
+            if refused:
+                # 依頼人にならない相手（事件のあいだだけ居る人物など。ローダの窓口 `quest_clients`）。
+                # 依頼を作っても、相手が居なくなれば依頼人の居ない依頼が残る。
+                note_skip("{!r} ({}) is not a client, says {} ({})".format(
+                    ui.character_name(app, view.partner), view.partner, by, refused))
+                return None
+        if where == "conversation":
             place = choices.before("ConversationEndManager")     # 会話終了は最後に置きたい
             label = CONVERSATION_OFFER_LABEL
         else:

@@ -9,6 +9,7 @@ from . import case as case_mod
 from . import record as record_mod
 
 NOTEBOOK = "notebook"
+NIGHT = "night"
 CASEBOOK = "casebook"
 
 SLOT_LABELS = {"place": "あの晩の居場所", "tie": "被害に遭った者との関わり", "means": "手口の品"}
@@ -42,6 +43,58 @@ def suspect_rows(case, names, places, faces, day):
                      "silent": silent,
                      "silent_days": (until - day) if silent else 0})
     return rows
+
+
+def night_of(case, names, faces):
+    """「あの晩」の表の中身。刻の呼び方を持たない控え（検査用の小さな事件など）では None。
+
+    `people` は容疑者ごとの言い分（聞いた分だけ。施設・刻の範囲・居合わせた相手を言う一言）、
+    `venues` は聞いた供述に出てきた施設ごとの、主の言う刻ごとの人数（聞いた分だけ）と、言い分の人数。
+    `clashes` は、言い分の人数が主の言う人数より多い枠。誰が嘘かは出さない（読むのは遊ぶ側）。
+    崩れた供述は言い分の人数に数えない。
+    """
+    bands = list(case.get("bands") or [])
+    if not bands:
+        return None
+    people, claimed, order, shown = [], {}, [], {}
+    for suspect in case.get("suspects", []):
+        npc_id = str(suspect.get("id"))
+        row = {"id": npc_id, "name": names.get(npc_id, ""), "tell": suspect.get("tell", ""),
+               "face": faces.get(npc_id), "heard": bool(suspect.get("heard")), "venue": None,
+               "place": "", "span": None, "saw": "", "broken": False}
+        entry = case_mod.statement(case, npc_id, "place") or {}
+        if row["heard"] and entry.get("span"):
+            first, last = entry["span"]
+            row.update({"venue": entry.get("venue"), "place": entry.get("at", ""), "span": [first, last],
+                        "saw": entry.get("saw", ""), "broken": bool(entry.get("broken"))})
+            if entry.get("venue") not in order:
+                order.append(entry.get("venue"))
+                shown[entry.get("venue")] = entry.get("at", "")
+            if not row["broken"]:
+                for band in range(first, last + 1):
+                    claimed[(entry.get("venue"), band)] = claimed.get((entry.get("venue"), band), 0) + 1
+        people.append(row)
+    for row in people:
+        row["color"] = order.index(row["venue"]) if row["venue"] in order else None
+    venues, clashes = [], []
+    for index, kind in enumerate(order):
+        card = next((c for c in case.get("cards", []) if c.get("kind") == "venue" and c.get("venue") == kind), {})
+        have = bool(card.get("have")) and card.get("counts") is not None
+        said = list(card.get("counts") or []) if have else None
+        mine = [claimed.get((kind, band), 0) for band in range(len(bands))]
+        name = shown.get(kind, "")
+        # 出どころは「施設の名前　主の名前」。表では施設の名前を別に出すので、主の名前だけにする
+        source = card.get("source", "")
+        if name and source.startswith(name):
+            source = source[len(name):].strip("　 ")
+        venues.append({"name": name, "source": source, "color": index,
+                       "have": have, "counts": said, "claimed": mine})
+        for band in range(len(bands)) if have else ():
+            if mine[band] > said[band]:
+                clashes.append({"band": bands[band], "place": shown.get(kind, ""),
+                                "claimed": mine[band], "said": said[band]})
+    return {"bands": bands, "crime": case.get("crime_band"), "people": people, "venues": venues,
+            "clashes": clashes}
 
 
 def card_rows(case):
@@ -97,7 +150,9 @@ def build(case, book, *, names=None, places=None, faces=None, leads=None, day=No
         "premise": case.get("premise") or (case.get("incident") or {}).get("premise", ""),
         "victim": (case.get("incident") or {}).get("victim", ""), "item": case.get("item", ""),
         "days_left": left, "strikes": int(case.get("strikes", 0) or 0),
+        "ticks_left": case_mod.ticks_left(case), "ticks_per_day": case_mod.TICKS_PER_DAY,
         "suspects": suspect_rows(case, names, places, faces, day), "cards": card_rows(case),
+        "night": night_of(case, names, faces),
         "leads": list(leads or []), "accuse_at": accuse_at,
         "accuse_need": case_mod.ACCUSE_AT, "confess_need": case_mod.CONFESS_AT,
         "pending": int(pending or 0)})
@@ -106,5 +161,6 @@ def build(case, book, *, names=None, places=None, faces=None, leads=None, day=No
     if flash:
         model["flash"] = {"result": flash.get("result"), "head": FLASH_HEADS.get(flash.get("result"), ""),
                           "name": flash.get("name", ""), "retort": flash.get("retort", ""),
-                          "gained": flash.get("gained_text", ""), "silenced": bool(flash.get("silenced"))}
+                          "gained": flash.get("gained_text", ""), "silenced": bool(flash.get("silenced")),
+                          "day_passed": bool(flash.get("day_passed"))}
     return model

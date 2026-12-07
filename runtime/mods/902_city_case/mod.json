@@ -70,7 +70,7 @@
     },
     "DEADLINE_DAYS": {
       "type": "int",
-      "default": 10,
+      "default": 3,
       "min": 0,
       "max": 60,
       "label": {
@@ -106,18 +106,6 @@
       "note": {
         "ja": "リクエスト1本ごと。超えたぶんは定型の文になる",
         "en": "Per request; anything past this keeps the built-in wording"
-      }
-    },
-    "WATCH_CONVERSATION": {
-      "type": "bool",
-      "default": false,
-      "label": {
-        "ja": "会話の経路を計測する",
-        "en": "Trace conversation calls"
-      },
-      "note": {
-        "ja": "既定 OFF。届かないときだけ入れる（会話のたびにログが伸びる）",
-        "en": "Off by default; turn on only when the knowledge does not arrive"
       }
     }
   }
