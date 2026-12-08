@@ -23,7 +23,7 @@ def main(say):
         say("STAGE gameover")
     elif in_game and loc is not None and getattr(a, "world", None) is not None and idle():
         say("STAGE playing {}".format(choices()))
-    elif "開始する" in texts:
+    elif "開始する" in texts or "Start" in texts:
         say("STAGE title")
     elif world and any(isinstance(t, str) and world in t for t in texts):
         say("STAGE worlds")

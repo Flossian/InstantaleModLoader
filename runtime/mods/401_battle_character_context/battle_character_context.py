@@ -36,6 +36,7 @@ weapon / wearable の代わりに部位ごと（`right_hand` / `head` / `accesso
 referee は1手ごとに呼ばれるので、項目ごとの上限（`FIELD_CHARS`）と
 同行者全員ぶんの合計（`BLOCK_TOTAL_CHARS`）を置く。
 合計は人数で割って1人ぶんの予算にし、溢れた分は末尾の項目から落とす。
+字数は日本語の値で、英語の送信では 2.5 倍にする（`CHARS_SCALE_BY_LANGUAGE`）。
 効きは追記時のログの文字数で数える。
 
 ## 仲間の手番の行動者
@@ -45,6 +46,13 @@ referee は1手ごとに呼ばれるので、項目ごとの上限（`FIELD_CHAR
 `referee_npc` を包んで手番の人物を控え、仲間の手番だけ塊の末尾に
 「今回行動するのは'<名前>'だけ」の決まりを足す。主人公の手と敵の手には足さない。
 敵かどうかは引数の `current_enemy_dict`、主人公かどうかは引数の `player` で見る（陣営の文字列は読まない）。
+
+## 英語の世界
+
+塊はゲームの英語の審判のプロンプトの途中に入るので、見出しと地の文は送信の言語（`Request.lang`）の文を
+`llm.for_language` で引き、その言語の行が無ければ日本語の原文で書く（TECH.md §5.3）。
+見出しの形は英語の審判のプロンプトの見出し（【Party Member Information】など）に揃えた。
+`referee_npc` の包みはローダの `llm.wrap_prompt` で言語別のモジュールの同じ関数にも当てる。
 
 ## 保存辞書の控え
 
@@ -66,6 +74,21 @@ STATE_ATTR = "_instantale_battle_character_context"
 
 #: 追記する塊の見出し。同じ message に2度足さないための印でもある（`append_block`）。
 MARKER = "【パーティーメンバー戦闘情報】"
+#: 見出しの言語ごとの文（`MARKER` は日本語の行）。印として見るのはこの全部。
+MARKERS = {"ja": MARKER, "en": "【Party Member Combat Information】"}
+#: 主人公の装備欄の枠の前置き（改行まで含む）。
+PLAYER_GEAR_NOTES = {
+    "ja": "player は主人公。装備欄に身に着けている品を部位ごとに載せる（本体の weapon / wearable はこの中の一部）。\n",
+    "en": "player is the protagonist. The items worn in the equipment slots are listed by slot"
+          " (the weapon / wearable listed elsewhere are among them).\n",
+}
+#: 仲間が居ないときの1行。
+NO_MEMBERS_TEXTS = {"ja": "パーティーメンバーなし", "en": "No party members"}
+#: 仲間の枠の前置き（改行まで含む）。
+MEMBERS_INTROS = {
+    "ja": "パーティーメンバーについては、以下の人物・装備情報を優先して参照してください。\n",
+    "en": "For party members, refer to the following character and equipment information first.\n",
+}
 #: `out\` に置くこの MOD のログ。何人ぶん・何文字を足したかが1手ごとに1行残る。
 LOG_BASENAME = "battle_character_context.log"
 
@@ -99,6 +122,10 @@ ITEM_FALLBACK_CHARS = 400
 BLOCK_TOTAL_CHARS = 6000
 #: 何人居ても1人ぶんはこれだけ確保する（名前とHPだけになるのを避ける）。
 MEMBER_MIN_CHARS = 900
+#: 上の字数（日本語の値）に掛ける送信の言語ごとの倍率。英語は日本語の1字がおよそ2.5字に当たる見積もり。
+#: 表に無い言語は日本語の値のまま。内部属性（`ITEM_ATTRIBUTES_CHARS`）は言語によらない値なので掛けない。
+#: 英語の値が無く、英語の経歴や装備の説明が日本語の字数で欠けていたため。
+CHARS_SCALE_BY_LANGUAGE = {"ja": 1, "en": 2.5}
 
 #: 仲間・敵の手番の審判。引数は (player, combat_log, actor_name, actor, side, party, current_enemy_dict)。
 NPC_TURN_TARGET = "scripts.llm.llm_manager_battle:referee_npc"
@@ -108,6 +135,25 @@ NPC_TURN_MANAGER = "referee_npc"
 TURN_RULE = ("【この手番の行動者】\n"
              "今回行動するのは'{actor}'だけ。narration は'{actor}'の行動を主語にして描く。"
              "player（{player}）や他のメンバーの攻撃・行動は描かない（場にいる描写に留める）。")
+#: 手番の決まりの言語ごとの文（`TURN_RULE` は日本語の行）。
+TURN_RULES = {
+    "ja": TURN_RULE,
+    "en": ("【Actor This Turn】\n"
+           "Only '{actor}' acts this turn. Write the narration about the action of '{actor}', with '{actor}' as the subject. "
+           "Do not describe attacks or actions by the player ({player}) or other members "
+           "(at most, mention that they are present)."),
+}
+
+
+def text_for(table, lang=None):
+    """送信の言語 `lang` の文。その言語の行が無ければ日本語の原文（`llm.for_language` の `fallback`。TECH.md §5.3）。"""
+    return llm.for_language(table, lang, fallback="ja")
+
+
+def chars_for(limit, lang=None):
+    """日本語の字数 `limit` を送信の言語 `lang`（省けば今のプロンプトの言語）の字数にする（`CHARS_SCALE_BY_LANGUAGE`）。"""
+    scale = llm.for_language(CHARS_SCALE_BY_LANGUAGE, lang)
+    return limit if scale is None else int(limit * scale)
 
 # 現行リコンで確認された battle referee の manager_name。
 # この名前の推論にだけ補足する。他のLLM処理には触らない。
@@ -186,7 +232,7 @@ def apply(ctx):
 
     # ------------------------------------------------------------ 装備
 
-    def item_summary(item):
+    def item_summary(item, lang=None):
         """アイテム1つを (本文, 属性) の2本に分ける。
 
         本文は本体がプレイヤーの装備を書くときの `名前(説明)` の形に寄せる
@@ -194,6 +240,7 @@ def apply(ctx):
         本文に混ぜず `weapon_attributes` として別行にする。名前も説明も無い品は
         オブジェクトの文字列表現をそのまま短く載せる（何も出さないよりは材料になる）。
         `item` は runtime の Item でも保存辞書でもよい（`text_of` / `value_of` が吸収）。
+        字数は送信の言語 `lang` の値（`chars_for`）。
         """
         if item is None:
             return None, None
@@ -203,19 +250,19 @@ def apply(ctx):
         attributes = value_of(item, "attributes")
 
         if name and description:
-            main = "{}({})".format(frames.short(name, ITEM_NAME_CHARS),
-                                   frames.short(description, ITEM_DESCRIPTION_CHARS))
+            main = "{}({})".format(frames.short(name, chars_for(ITEM_NAME_CHARS, lang)),
+                                   frames.short(description, chars_for(ITEM_DESCRIPTION_CHARS, lang)))
         elif name:
-            main = frames.short(name, ITEM_NAME_CHARS)
+            main = frames.short(name, chars_for(ITEM_NAME_CHARS, lang))
         elif description:
-            main = frames.short(description, ITEM_DESCRIPTION_CHARS)
+            main = frames.short(description, chars_for(ITEM_DESCRIPTION_CHARS, lang))
         else:
-            main = frames.short(item, ITEM_FALLBACK_CHARS)
+            main = frames.short(item, chars_for(ITEM_FALLBACK_CHARS, lang))
 
         attrs = frames.short(attributes, ITEM_ATTRIBUTES_CHARS) if present(attributes) else None
         return main, attrs
 
-    def equipment_summary(character, slot):
+    def equipment_summary(character, slot, lang=None):
         """`slot`（"weapon" / "wearable"）に装備している品を (本文, 属性) で返す。無ければ (None, None)。
 
         `equipments[slot]` の値は場面で形が違う:
@@ -235,10 +282,10 @@ def apply(ctx):
 
         # 参照が実体（辞書 or 名前を持つオブジェクト）ならそのまま要約できる。
         if isinstance(ref, dict):
-            return item_summary(ref)
+            return item_summary(ref, lang)
         if not isinstance(ref, (str, bytes, int, float, bool)):
             if text_of(ref, "name") or text_of(ref, "item_name"):
-                return item_summary(ref)
+                return item_summary(ref, lang)
 
         # ここへ来るのは参照が id（文字列など）のとき。持ち物から実体を探す。
         inventories = []
@@ -257,7 +304,7 @@ def apply(ctx):
                     write("equipment fallback: character={!r} slot={} ref={} via {}+{}".format(
                         text_of(character, "name") or value_of(character, "id"),
                         slot, frames.short(ref, 120), "runtime", inv_source))
-                return item_summary(item)
+                return item_summary(item, lang)
 
         return "item_id=" + frames.short(ref, 200), None
 
@@ -297,22 +344,23 @@ def apply(ctx):
                 return value
         return None
 
-    def worn_lines(worn):
+    def worn_lines(worn, lang=None):
         """装備欄の答え `[(部位, 品), ...]` を `(項目名, 本文)` の並びにする。属性は本文の直後。"""
         rows = []
         for region, item in worn:
-            main, attrs = item_summary(item)
+            main, attrs = item_summary(item, lang)
             rows.append((region, main))
             rows.append((region + "_attributes", attrs))
         return rows
 
-    def character_block(character, role, budget=BLOCK_TOTAL_CHARS, worn=None, gear_only=False):
+    def character_block(character, role, budget=BLOCK_TOTAL_CHARS, worn=None, gear_only=False, lang=None):
         """1人ぶんを `budget` 文字までで組む。溢れた分は末尾の項目から落とす。
 
         並びがそのまま優先順位。名前とHPは必ず載せ、
         次に戦闘の材料である装備、その後に人物・口調の順で埋める。
         `worn` は装備欄の答え（`equipment.gear`）。あれば weapon / wearable の代わりに部位ごとに書く。
         `gear_only` は主人公の枠（名前と装備だけ。HP や人物は本体が渡している）。
+        項目ごとの字数は送信の言語 `lang` の値（`chars_for`）。`budget` は呼び側がその言語の値で渡す。
         """
         name = text_of(character, "name")
         if not name:
@@ -347,10 +395,10 @@ def apply(ctx):
 
         # 装備は戦闘の材料なので人物より先。属性は本文の直後に置く。
         if worn is not None:
-            rows = worn_lines(worn)
+            rows = worn_lines(worn, lang)
         else:
-            weapon, weapon_attributes = equipment_summary(character, "weapon")
-            wearable, wearable_attributes = equipment_summary(character, "wearable")
+            weapon, weapon_attributes = equipment_summary(character, "weapon", lang)
+            wearable, wearable_attributes = equipment_summary(character, "wearable", lang)
             rows = [("weapon", weapon), ("weapon_attributes", weapon_attributes),
                     ("wearable", wearable), ("wearable_attributes", wearable_attributes)]
         for label, text in rows:
@@ -366,7 +414,7 @@ def apply(ctx):
             value = field_with_saved_fallback(character, attr)
             if not present(value):
                 continue
-            if not add(attr, frames.short(value, limit)):
+            if not add(attr, frames.short(value, chars_for(limit, lang))):
                 break
 
         return "\n".join(lines)
@@ -398,10 +446,11 @@ def apply(ctx):
 
         return result
 
-    def build_block(app):
+    def build_block(app, lang=None):
         """追記する本文と、載せた人数（主人公の装備の枠は数えない）を返す。
 
         人数はログ用。ここで返さないと、同行者の解決が1手につき2回走る。
+        見出しと地の文は送信の言語 `lang` の文（`text_for`）、字数はその言語の値（`chars_for`）。
         """
         members = current_party(app)
         # 主人公は装備欄を使っているときだけ、装備の行だけの枠を足す（`equipment.gear`）
@@ -411,33 +460,33 @@ def apply(ctx):
         # MEMBER_MIN_CHARS を切るときは下限を優先する（合計は上限を超えるが、
         # 名前と HP だけの仲間を作るよりよい）。
         count = len(members) + (1 if player_worn else 0)
+        total = chars_for(BLOCK_TOTAL_CHARS, lang)
         budget = (
-            max(MEMBER_MIN_CHARS, BLOCK_TOTAL_CHARS // count)
-            if count else BLOCK_TOTAL_CHARS
+            max(chars_for(MEMBER_MIN_CHARS, lang), total // count)
+            if count else total
         )
 
-        player_block = (character_block(player, "player", budget, worn=player_worn, gear_only=True)
+        player_block = (character_block(player, "player", budget, worn=player_worn, gear_only=True, lang=lang)
                         if player_worn else None)
         blocks = []
         for role, character in members:
-            rendered = character_block(character, role, budget, worn=equipment.gear(app, character))
+            rendered = character_block(character, role, budget, worn=equipment.gear(app, character), lang=lang)
             if rendered:
                 blocks.append(rendered)
 
-        head = "\n\n" + MARKER + "\n"
+        head = "\n\n" + text_for(MARKERS, lang) + "\n"
         mine = ""
         if player_block:
-            mine = ("player は主人公。装備欄に身に着けている品を部位ごとに載せる"
-                    "（本体の weapon / wearable はこの中の一部）。\n" + player_block + "\n")
+            mine = text_for(PLAYER_GEAR_NOTES, lang) + player_block + "\n"
 
         # 仲間が居なくても見出しだけは足す。「情報が無い」と「MOD が動かなかった」を
         # プロンプトの側で区別できるようにするため。
         if not blocks:
-            return head + mine + "パーティーメンバーなし", 0
+            return head + mine + text_for(NO_MEMBERS_TEXTS, lang), 0
 
         return (
             head + mine
-            + "パーティーメンバーについては、以下の人物・装備情報を優先して参照してください。\n"
+            + text_for(MEMBERS_INTROS, lang)
             + "\n".join(blocks)
         ), len(blocks)
 
@@ -455,13 +504,13 @@ def apply(ctx):
         if not block:
             return message
 
-        # 既に MARKER が入っていれば2度足さない。同じ message が
+        # 既に見出し（どの言語のものでも）が入っていれば2度足さない。同じ message が
         # 再送（リトライ）で通る場合や、2つの送り口が同じ list を回す場合の保険。
         for item in message:
             if not isinstance(item, dict):
                 continue
             content = item.get("content")
-            if isinstance(content, str) and MARKER in content:
+            if isinstance(content, str) and any(mark in content for mark in MARKERS.values()):
                 return message
 
         rewritten = list(message)
@@ -550,7 +599,8 @@ def apply(ctx):
         player_name = text_of(player, "name") or "player"
         return actor_name.strip(), player_name
 
-    @ctx.wrap(NPC_TURN_TARGET, required=False, safe=True)
+    # 言語別のモジュールの同じ関数にも当てる（英語の世界は scripts.llm.english の側が呼ばれる。TECH.md §5.3）
+    @llm.wrap_prompt(ctx, NPC_TURN_TARGET, required=False, safe=True)
     def referee_npc(orig, *args, **kwargs):
         """手番の人物を控えてから審判を呼ぶ。送り口（`battle_request`）がこの控えで決まりを足す。"""
         key = threading.get_ident()
@@ -594,14 +644,15 @@ def apply(ctx):
             return None
 
         try:
-            block, count = build_block(app)
+            lang = req.lang
+            block, count = build_block(app, lang)
             if not block:
                 write("WARN {}: no party-member context built".format(manager_name))
                 return None
 
             turn = turns.get(threading.get_ident()) if manager_name == NPC_TURN_MANAGER else None
             if turn is not None:
-                block += "\n\n" + TURN_RULE.format(actor=turn[0], player=turn[1])
+                block += "\n\n" + text_for(TURN_RULES, lang).format(actor=turn[0], player=turn[1])
 
             replaced = append_block(message, block)
             if replaced is message:
@@ -619,5 +670,5 @@ def apply(ctx):
     llm.on_request(owner, ctx, battle_request, managers=BATTLE_MANAGERS,
                    targets=llm.send_targets(BATTLE_SEND_MODULE), write=write)
 
-    ctx.log("battle character context: installed (total {} chars, {} per member at least); log -> {}".format(
-        BLOCK_TOTAL_CHARS, MEMBER_MIN_CHARS, ctx.out_path(LOG_BASENAME)))
+    ctx.log("battle character context: installed (total {} chars, {} per member at least, en x{}); log -> {}".format(
+        BLOCK_TOTAL_CHARS, MEMBER_MIN_CHARS, CHARS_SCALE_BY_LANGUAGE["en"], ctx.out_path(LOG_BASENAME)))

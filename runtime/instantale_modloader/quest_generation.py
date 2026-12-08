@@ -190,9 +190,14 @@ def install(ctx, write=None):
     def random_quest_generator(orig, *args, **kwargs):
         return generate(orig, args, kwargs)
 
-    ctx.wrap(TARGET, required=False)(random_quest_generator)
+    # 言語別のモジュールの同じ関数にも立てる（引数の並びは同じ。GAME.md §2.12.3）。
+    # 窓口は引数を名前で読み書きするだけで、文の中身には頼らない（`brief` の文は MOD が用意する）
+    from . import llm
+    targets = [TARGET] + list(llm.language_targets(TARGET))
+    for target in targets:
+        ctx.wrap(target, required=False)(random_quest_generator)
     if write:
-        write("quest_generation: the window was declared on {}".format(TARGET))
+        write("quest_generation: the window was declared on {}".format(", ".join(targets)))
     return True
 
 

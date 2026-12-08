@@ -5,7 +5,7 @@
 
 偽の app / World / Area / Facility / Character を差し込み、次を確認する。
 
-  出発     … 友好度が閾値以上で、残す人数を割らない範囲で出る。
+  出発     … 好感度が閾値以上で、残す人数を割らない範囲で出る。
              ゲームの move_npc_to_facility を通り、元のギルドの一覧から外れる
   残す     … 一覧が2人なら誰も出ない。同行中・死亡は数えない
   別の街   … 施設が生成済みの街のギルドか宿だけ。ダンジョンと未生成の街は選ばれない。
@@ -45,7 +45,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
-from instantale_modloader import choices, gates, modnpc  # noqa: E402
+from instantale_modloader import choices, gates, i18n, modnpc  # noqa: E402
 
 
 def find_mod(suffix):
@@ -64,6 +64,8 @@ def find_mod(suffix):
 
 MOD_DIR, MOD = find_mod("_npc_travel")
 MOD_NAME = "npc_travel_mod"
+#: 英語表示のゲームが呼ぶ会話関数の置き場（GAME.md §2.12.3）。
+EN_MANAGER = "scripts.llm.english.llm_manager"
 
 failures = []
 
@@ -372,7 +374,7 @@ def scene_depart():
     elapse(ctx, app, 30)
     trips = read_ledger()
     check("1人だけ出る（3人中、残す2人）", len(trips) == 1, trips)
-    check("出たのは友好度20以上の者", set(trips) <= {"11", "12"}, trips)
+    check("出たのは好感度20以上の者", set(trips) <= {"11", "12"}, trips)
     npc_id = next(iter(trips))
     check("move_npc_to_facility を通った", app.moved and app.moved[0][0] == npc_id, app.moved)
     check("元のギルドの一覧から外れた（実行時）",
@@ -422,8 +424,8 @@ def scene_keep():
     use(app)
     elapse(ctx, app, 30)
     trips = read_ledger()
-    check("5人居れば友好度の足りる4人から最大3人出る", 1 <= len(trips) <= 3, trips)
-    check("友好度5の者は出ない", "14" not in trips)
+    check("5人居れば好感度の足りる4人から最大3人出る", 1 <= len(trips) <= 3, trips)
+    check("好感度5の者は出ない", "14" not in trips)
     left = [cid for cid in app.world.areas["0"].adventurer_npcs]
     check("残りは2人以上", len(left) >= 2, left)
 
@@ -933,13 +935,6 @@ def scene_capacity():
 
 def scene_context():
     print("[文脈]")
-    module, ctx = fresh_mod(DEPART_CHANCE_PERCENT=100, LOCAL_CHANCE_PERCENT=0)
-    app, fac = make_world(affinities=(30, 30, 30))
-    use(app)
-    elapse(ctx, app, 30)
-    npc_id, trip = next(iter(read_ledger().items()))
-    npc = app.world.characters[npc_id]
-    other = app.world.characters[[cid for cid in ("10", "11", "12") if cid != npc_id][0]]
     seen = {}
 
     def orig(a, b, c, character_instance=None):
@@ -947,11 +942,25 @@ def scene_context():
         return "ok"
 
     # 足すのはローダの `modnpc` の関所（この MOD は notes の層を積むだけ）。
-    # 関所は差し込まれている素の関数の署名で引数を名前に直すので、会話関数の置き場に代役を置く
+    # 関所は差し込まれている素の関数の署名で引数を名前に直すので、会話関数の置き場に代役を置く。
+    # 英語のモジュールにも置く（足す文の言語はリクエストの言語。ローダは英語の会話関数にも包みを立てる）
     llm_manager = types.ModuleType("scripts.llm.llm_manager")
     llm_manager.conversation_facilitator = orig
     llm_manager.conversation_starter = orig
     sys.modules["scripts.llm.llm_manager"] = llm_manager
+    english_manager = types.ModuleType(EN_MANAGER)
+
+    def english_facilitator(a, b, c, character_instance=None):
+        return orig(a, b, c, character_instance=character_instance)
+    english_manager.conversation_facilitator = english_facilitator
+    sys.modules[EN_MANAGER] = english_manager
+    module, ctx = fresh_mod(DEPART_CHANCE_PERCENT=100, LOCAL_CHANCE_PERCENT=0)
+    app, fac = make_world(affinities=(30, 30, 30))
+    use(app)
+    elapse(ctx, app, 30)
+    npc_id, trip = next(iter(read_ledger().items()))
+    npc = app.world.characters[npc_id]
+    other = app.world.characters[[cid for cid in ("10", "11", "12") if cid != npc_id][0]]
     check("modnpc に notes の層を積む",
           any(layer.get("owner") == "326_npc_travel" and callable(layer.get("notes"))
               for layer in modnpc.layers_for(npc_id)), modnpc.layers_for(npc_id))
@@ -963,6 +972,30 @@ def scene_context():
     check("土地の名前が入る", "始まりの泥濘" in given.profile and "灰の交易都市" in given.profile,
           given.profile)
     check("本体の profile は変えない", "旅をして来て" not in npc.profile)
+    check("日本語の世界の1文は設定の文型のまま（居場所は「〈土地〉の〈施設〉」）",
+          "{}は始まりの泥濘から旅をして来て、いまは灰の交易都市の".format(trip["name"]) in given.profile
+          and given.profile.endswith("日ほど）。"), given.profile)
+    en_hook = ctx.hooks.get(EN_MANAGER + ":conversation_facilitator")
+    check("英語の会話関数にも包みが立つ", callable(en_hook), sorted(ctx.hooks))
+    with i18n.override("en"):
+        en_hook(orig, "m", "h", "x", npc)
+        english = seen["npc"].profile
+        check("英語の世界では英語の1文（設定が既定のとき。居場所は「〈施設〉 in 〈土地〉」）",
+              "has traveled here from 始まりの泥濘" in english and " in 灰の交易都市 (for about " in english
+              and "旅をして来て" not in english, english)
+        hook(orig, "m", "h", "x", npc)
+        check("画面が英語でも日本語のプロンプト（日本語用の会話関数）には日本語の1文",
+              "旅をして来て" in seen["npc"].profile and "has traveled" not in seen["npc"].profile,
+              seen["npc"].profile)
+    en_hook(orig, "m", "h", "x", npc)
+    check("画面が日本語でも英語のプロンプト（英語の会話関数）には英語の1文",
+          "has traveled here from 始まりの泥濘" in seen["npc"].profile, seen["npc"].profile)
+    sys.modules.pop(EN_MANAGER, None)
+    check("文型の訳: 手で書いた文型は書いたまま・日本語は設定のまま・英語は訳の表の文",
+          module.context_template("自分の{name}", "en") == "自分の{name}"
+          and module.context_template(module.AWAY_CONTEXT, "ja") == module.AWAY_CONTEXT
+          and module.context_template(module.LOCAL_CONTEXT, "en")
+          == "{name} has left their usual guild and is now at {where} (for about {days} more days).")
     hook(orig, "m", "h", "x", other)
     check("旅に出ていない相手はそのまま", seen["npc"] is other)
     hook(orig, "m", "h", "x", character_instance=npc)
@@ -1147,6 +1180,17 @@ def scene_pure():
     check("空の文型は空", travel.format_context("", name="x") == "")
 
 
+def scene_english():
+    print("--- 英語表示 ---")
+    from instantale_modloader import i18n
+    mod = load_mod()
+    with i18n.override("en"):
+        check("英語: 居場所の形", mod.t(mod.WHERE_TEXT, town="T", facility="Inn") == "Inn in T")
+        check("英語: 添え字", mod.t(mod.DEFAULT_LIST_SUFFIX_TEXT) == "({where})")
+        check("英語: 土地の予備", mod.t(mod.AREA_FALLBACK_TEXT, id="5") == "Area 5")
+    check("日本語は原文のまま", mod.t(mod.WHERE_TEXT, town="T", facility="宿") == "Tの宿")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     scene_pure()
@@ -1169,6 +1213,7 @@ def main():
     scene_load()
     scene_store()
     scene_playthrough()
+    scene_english()
     print()
     if failures:
         print("FAILED: {}".format(failures))

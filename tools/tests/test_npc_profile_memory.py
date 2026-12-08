@@ -409,6 +409,7 @@ MOD = load_mod()
 TURN = "__main__:ConversationPhaseManager.conversation_continued"
 FACILITATOR = "scripts.llm.llm_manager:conversation_facilitator"
 STARTER = "scripts.llm.llm_manager:conversation_starter"
+EN_MANAGER = "scripts.llm.english.llm_manager"
 
 # 筋書きごとに `apply` をやり直すので、**掛ける前に必ず素の実装へ戻す**。
 # 戻さないと前の筋書きのフック（既に消えた一時フォルダを指す控えを掴んでいる）が内側に残り、
@@ -868,6 +869,17 @@ def test_no_finished_quests_means_no_block():
     return run
 
 
+def test_finished_quest_titles_are_not_cut():
+    """片付いた依頼の題は抽出のプロンプトの材料なので切らない（英語の題が 60 字で欠けていた）"""
+    title = "Escort the salt caravan through the flooded marsh road before the toll bridge closes at dusk"
+    run = _with_quests(Run(answers=FOUND), [("5", title, "completed")])
+    run.turn()
+    prompt = Llm.last_prompt(MOD.MANAGER_EXTRACT)
+    check(len(title) > 60 and "- " + title + "\n" in prompt + "\n",
+          "60 字を超える題が切れた: {}".format(prompt[:600]))
+    return run
+
+
 def test_extractor_does_not_record_report_procedures():
     """依頼の報告や手続きのその場の話を事実にしない指示がある。ほかの決まりを書かせない指示にはしない"""
     run = Run(answers=FOUND)
@@ -991,6 +1003,81 @@ def test_elapsed_note_avoids_a_reunion():
     check("再会のようにも" in note, "久しぶり抑制が無い: {}".format(note))
     check(MOD.elapsed_note(None, "エリス") == "", "日数が無いのに書いた")
     check(MOD.elapsed_note(0, "エリス") == "", "0日で書いた")
+
+
+def test_elapsed_note_in_english():
+    """英語の会話のプロンプトには英語の但し書き（表に無い言語は日本語のまま）"""
+    note = MOD.elapsed_note(90, "Eris", "en")
+    check(note.startswith(MOD.ELAPSED_HEADINGS["en"].format(player="Eris")),
+          "英語の見出しでない: {}".format(note))
+    check("A few months ago." in note, "英語の経過の言い方が無い: {}".format(note))
+    check("90" not in note, "生の日数が漏れた: {}".format(note))
+    check(MOD.elapsed_span(5000, "en") == "Years ago", "英語の最後の段にならない")
+    check(MOD.elapsed_note(90, "エリス", "ru") == MOD.elapsed_note(90, "エリス"),
+          "表に無い言語が日本語にならない")
+
+
+def test_english_world_gets_english_notes():
+    """英語の世界では、足す控えの見出しと但し書きが英語で、抽出は英語で書かせ上限も英語の長さ
+
+    英語の世界のゲームは英語のモジュールの会話関数を呼ぶ。足す文の言語はローダが渡すリクエストの言語
+    （`info["lang"]`。包んだ関数のモジュールの言語）で決まるので、英語のモジュールを置いてそちらを呼ぶ。
+    """
+    english = types.ModuleType(EN_MANAGER)
+    english.conversation_facilitator = _conversation_facilitator
+    english.conversation_starter = _conversation_starter
+    sys.modules[EN_MANAGER] = english
+    try:
+        with ml.i18n.override("en"):
+            run = Run(answers=FOUND)
+            bind_function(run.ctx, EN_MANAGER + ":conversation_facilitator", english, "conversation_facilitator")
+            run.turn()
+            prompt = Llm.last_prompt(MOD.MANAGER_EXTRACT)
+            run.app.world.days_elapsed = 190
+            english.conversation_facilitator(
+                run.app.current_conversation_history, "人生ログの本文", run.app.player, run.npc,
+                "", "", "", "", [], [], "", None)
+        injected = Facilitator.calls[-1]["npc"].profile
+        run.facilitate()
+        check(MOD.PROFILE_HEADING in Facilitator.calls[-1]["npc"].profile,
+              "日本語用のモジュールの会話は日本語の見出し: {!r}".format(Facilitator.calls[-1]["npc"].profile))
+    finally:
+        sys.modules.pop(EN_MANAGER, None)
+    check(MOD.PROFILE_HEADINGS["en"] in injected, "英語の見出しが無い: {!r}".format(injected))
+    check(MOD.PROFILE_HEADING not in injected, "日本語の見出しが残った: {!r}".format(injected))
+    check("A few months ago." in injected, "英語の経過が無い: {!r}".format(injected))
+    chars = MOD.inject_chars("en")
+    check(chars == 3000, "英語の上限が 3000 字でない: {}".format(chars))
+    check("{}文字以内".format(chars) in prompt, "英語の上限が無い: {}".format(prompt[:400]))
+    check("{}文字以内".format(chars // MOD.ABOUT_PLAYER_RATIO) in prompt,
+          "英語のプレイヤーの記録の上限が無い: {}".format(prompt[:400]))
+    check(MOD.RECORD_LANGUAGE_RULE.format(language="英語") in prompt,
+          "記録の言語の決まりが無い: {}".format(prompt[:400]))
+    check(ml.llm.LANGUAGE_RULE.format(language="英語") in prompt,
+          "出力の言語の指示が無い: {}".format(prompt[-200:]))
+    return run
+
+
+def test_japanese_world_prompt_is_unchanged():
+    """日本語の世界の抽出のプロンプトには言語の指示を足さない"""
+    run = Run(answers=FOUND)
+    run.turn()
+    prompt = Llm.last_prompt(MOD.MANAGER_EXTRACT)
+    check("{}文字以内".format(MOD.INJECT_CHARS) in prompt, "上限が変わった: {}".format(prompt[:400]))
+    check(MOD.RECORD_LANGUAGE_RULE.split("{")[0] not in prompt, "日本語なのに記録の言語の決まりを足した")
+    check(ml.llm.LANGUAGE_RULE.split("{")[0] not in prompt, "日本語なのに出力の言語の指示を足した")
+    return run
+
+
+def test_english_empty_answers_change_nothing():
+    """英語の「新しいことは無い」は変更なし。長い人物像の中の言い回しでは捨てない"""
+    for answer in ("None", "No new information.", "Nothing new!", "There is no new information about Garo."):
+        check(MOD.parse_result(answer) == {}, "英語の空の答えで書いた: {!r}".format(answer))
+    long_profile = ("A quiet mercenary from the northern village who prefers old swords. " * 4
+                    + "He said there was nothing new at the guild.")
+    check(MOD.parse_result(long_profile) == {MOD.KEY_PROFILE: long_profile},
+          "長い人物像を捨てた: {!r}".format(MOD.parse_result(long_profile)))
+    check(MOD.parse_result("なし") == {}, "日本語の空の答えの判定が変わった")
 
 
 def test_the_day_is_recorded_and_injected_next_time():
@@ -1656,6 +1743,7 @@ def test_turn_survives_a_failing_extraction():
 def main():
     for test in (test_extractor_is_told_the_finished_quests,
                  test_no_finished_quests_means_no_block,
+                 test_finished_quest_titles_are_not_cut,
                  test_extractor_does_not_record_report_procedures,
                  test_turn_updates_profile,
                  test_extraction_runs_after_the_reply,
@@ -1675,6 +1763,10 @@ def main():
                  test_v1_record_still_works,
                  test_elapsed_days_reads_the_world_day,
                  test_elapsed_note_avoids_a_reunion,
+                 test_elapsed_note_in_english,
+                 test_english_world_gets_english_notes,
+                 test_japanese_world_prompt_is_unchanged,
+                 test_english_empty_answers_change_nothing,
                  test_the_day_is_recorded_and_injected_next_time,
                  test_elapsed_days_can_be_turned_off,
                  test_the_extractor_is_told_the_gap,

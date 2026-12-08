@@ -1,0 +1,8 @@
+{
+  "{name}は{origin}から旅をして来て、いまは{where}に滞在している（あと{days}日ほど）。": "{name} has traveled here from {origin} and is now staying at {where} (for about {days} more days).",
+  "{name}はいつものギルドを離れ、いまは{where}に来ている（あと{days}日ほど）。": "{name} has left their usual guild and is now at {where} (for about {days} more days).",
+  "（{where}）": "({where})",
+  "{name}{suffix}": "{name} {suffix}",
+  "{town}の{facility}": "{facility} in {town}",
+  "土地{id}": "Area {id}"
+}

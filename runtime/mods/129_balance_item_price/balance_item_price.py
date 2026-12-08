@@ -80,7 +80,7 @@
 覚えは注入の間だけ持ち（`ctx.logger` の `span="injection"`）、注入し直したら設定も `skip` も新しいログに書き直す（VERIFICATION.md §3.19.2）。
 """
 
-from instantale_modloader import frames, prices, state, ui
+from instantale_modloader import frames, items, prices, state, ui
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -183,6 +183,8 @@ VALUE_EXP = 1.3
 
 # 種別ごとに「どの能力値を値段の軸にするか」。
 # ここに無い種別は value 軸。
+# 鍵は原文で持ち、品からはローダの `items.attr_get` で読む
+# （英語の世界の品の `Attack` / `Defense` / `Heal` / `Skill` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
 STAT_KEY_BY_TYPE = {
     "weapon": ("攻撃力", STAT_EXP_EQUIP),
     "wearable": ("防御力", STAT_EXP_EQUIP),
@@ -277,7 +279,7 @@ def apply(ctx):
         stat_rate, value_rate = RATES.get(detail, DEFAULT_RATE)
 
         stat_key, stat_exp = STAT_KEY_BY_TYPE.get(item_type, (None, 0.0))
-        stat = _num(attributes.get(stat_key)) if stat_key else None
+        stat = _num(items.attr_get(attributes, stat_key)) if stat_key else None
         if stat is not None and stat > 0:
             price = stat_rate * (stat ** stat_exp)
             axis = "{}={:g}".format(stat_key, stat)
@@ -291,7 +293,7 @@ def apply(ctx):
         price *= rarity_mult.get(field("rarity"), 1.0)
         price *= type_mult.get(item_type, 1.0)
 
-        if attributes.get(SKILL_KEY) or field("skill"):
+        if items.attr_get(attributes, SKILL_KEY) or field("skill"):
             price *= float(SKILL_MULT)
 
         upgrade = _num(field("upgrade_level")) or 0.0
@@ -343,7 +345,8 @@ def apply(ctx):
         `None` になり、検算が黙って降りる。
         """
         _field, attributes = read_item(item)
-        return _num(attributes.get(key))
+        # `key` は原文（`買価` / `売価`）。英語の世界の品の `Buy Price` / `Sell Price` も読む
+        return _num(items.attr_get(attributes, key))
 
     def settle(app, item, key, sign, label, before, expected=None):
         """`orig` の前後で所持金を測り、表示との差を直す。

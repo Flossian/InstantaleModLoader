@@ -27,18 +27,32 @@ r"""建物の主に据える人。管理人（大家）を1人作り、据えら
 
 import hashlib
 
-from instantale_modloader import ui
+from instantale_modloader import i18n, llm, ui
 
 #: 契約の相手（役場）の `facility_type`。その主が逃げ道の大家になる。
 OFFICE_FACILITY_TYPE = "administrative_office"
 
 # ---------------------------------------------------------------- 立場
 #: 契約の種類ごとの呼び名。買った家に大家は居ない（雇った管理人が留守を預かる）。
-ROLE_LABELS = {"rent": "大家", "owned": "管理人"}
-ROLE_FALLBACK = "管理人"
+#: 控え・素データ・プロンプトには原文のまま入り、画面（契約の直後の一文）でだけ訳を引く。
+ROLE_LABELS = {"rent": i18n.mark("大家"), "owned": i18n.mark("管理人")}
+ROLE_FALLBACK = i18n.mark("管理人")
 
 #: 相手から見たプレイヤー（`relationship["player"]["relationship"]` に入れる語）。
 PLAYER_ROLE = {"rent": "店子", "owned": "雇い主"}
+
+# ---------------------------------------------------------------- 言語ごとの形
+# 管理人の素データ（職・素性・関係）はゲームのプロンプトにそのまま載るので、契約を結んだときの世界の言語で書く。
+# 表は言語コード → 形。表に無い言語は日本語の形（`form_of`）。日本語の形は上と下の定数のまま。
+#: 職（素データの `job`）。日本語は立場の呼び名の原文（`ROLE_LABELS`）。英語は画面の訳（lang/en.json）と同じ語。
+JOB_NAMES = {"en": {"rent": "landlord", "owned": "caretaker"}}
+#: 相手から見たプレイヤーの呼び名（`PLAYER_ROLE`）。
+PLAYER_ROLES = {"ja": PLAYER_ROLE, "en": {"rent": "tenant", "owned": "employer"}}
+
+
+def form_of(table, lang="ja"):
+    """言語ごとの形の表から、言語 `lang` の形。表に無い言語は日本語の形（`llm.for_language` の `fallback`）。"""
+    return llm.for_language(table, lang or "ja", fallback="ja")
 
 
 def role_of(kind):
@@ -46,9 +60,18 @@ def role_of(kind):
     return ROLE_LABELS.get(str(kind), ROLE_FALLBACK)
 
 
-def player_role_of(kind):
-    """その管理人から見たプレイヤーの呼び名。"""
-    return PLAYER_ROLE.get(str(kind), "雇い主")
+def job_of(kind, lang="ja"):
+    """素データの職。日本語（と表に無い言語）は立場の呼び名の原文（`role_of`）、英語はその訳（`JOB_NAMES`）。"""
+    names = JOB_NAMES.get(lang) if lang else None
+    if not names:
+        return role_of(kind)
+    return names.get(str(kind), names["owned"])
+
+
+def player_role_of(kind, lang="ja"):
+    """その管理人から見たプレイヤーの呼び名。`lang` は世界の言語（省けば日本語）。"""
+    roles = form_of(PLAYER_ROLES, lang)
+    return roles.get(str(kind), roles["owned"])
 
 
 # ---------------------------------------------------------------- 表
@@ -71,6 +94,24 @@ KEEPER_POOL = (
     ("アガタ", "old woman", "たとえ話が多い", "この土地の古い決まりに通じている"),
 )
 
+#: 英語の世界で選ぶ12人（`KEEPER_POOL` と同じ並び・同じ人の英語の形）。
+KEEPER_POOL_EN = (
+    ("Jonas", "middle-aged man", "Mumbles in a low voice", "Fussy about locked doors and leaky roofs"),
+    ("Lucia", "young woman", "Cheerful and talks fast", "Knows all the neighborhood gossip"),
+    ("Albel", "old man", "Speaks slowly, with long pauses", "Has watched over the buildings in this quarter for many years"),
+    ("Mireille", "middle-aged woman", "Polite but brooks no argument", "Shows no mercy when collecting the rent"),
+    ("Gustav", "old man", "Speaks in short, flat statements", "Was once a stonemason and fixes whatever he can himself"),
+    ("Lovisa", "young woman", "Speaks softly, choosing her words", "Shy with strangers, but never fails at a job she is given"),
+    ("Teodor", "young man", "Friendly and smooth-talking", "Has a strong head for business and is always trying to sell something"),
+    ("Karin", "middle-aged woman", "Brisk and brief", "Always keeps the cleaning and the ledgers in perfect order"),
+    ("Boris", "middle-aged man", "Loud, with a thick accent", "Never shirks heavy work and keeps a close eye on who comes and goes"),
+    ("Ilse", "old woman", "Laces her words with sarcasm", "Has lived on the same street since she was young"),
+    ("Lennart", "young man", "Polite to the point of stiffness", "Carries out every task he is given meticulously"),
+    ("Agata", "old woman", "Speaks in parables", "Well versed in the old customs of this land"),
+)
+#: 言語ごとの表（言語コード → 表）。
+KEEPER_POOLS = {"ja": KEEPER_POOL, "en": KEEPER_POOL_EN}
+
 #: 管理人のレベル。詳細生成が掛け算に使うので None にしない（`keeper_fields`）。
 #: 戦う相手ではないので低め。
 KEEPER_LEVEL = 3
@@ -89,6 +130,21 @@ OWNED_PROFILE = (
     "{area}の{house}を預かっている管理人。"
     "家を買った{player}が雇い主で、留守のあいだの手入れと戸締まりを任されている。{note}。"
 )
+#: 素性の文の言語ごとの形（言語コード → (賃貸, 建売)）。
+PROFILES = {
+    "ja": (RENT_PROFILE, OWNED_PROFILE),
+    "en": ("The landlord who rents {house} in {area} to {player}. "
+           "Collects the rent and looks after the building and its keys while {player} is away. {note}.",
+           "The caretaker of {house} in {area}. "
+           "Employed by {player}, who bought the house, to look after it and keep it locked up while {player} "
+           "is away. {note}."),
+}
+#: 素性の文と立場の一文の穴が埋まらないときの語（言語コード → {area, house, player}）。
+#: 日本語は前からの語のまま。生成 AI へのプロンプト（日本語のまま）の中では日本語の語を使う。
+FALLBACK_WORDS = {
+    "ja": {"area": "この街", "house": "家", "player": "住人"},
+    "en": {"area": "this town", "house": "the house", "player": "the resident"},
+}
 
 #: 会話の頼み文に足す一文（`modnpc` の `notes`）。相手が誰なのかを毎回伝える。
 #: 老若男女の語。答えがこれ以外なら表の値へ落とす。
@@ -140,38 +196,45 @@ def _index(seed, count):
     return int(digest[:8], 16) % count
 
 
-def keeper_choice(seed, taken=()):
+def keeper_choice(seed, taken=(), lang="ja"):
     """表から1人。`taken` に在る名前は飛ばす（同じ世界で名前を重ねない）。
 
     鍵から始めて並びを順に送るだけなので、**同じ鍵と同じ `taken` からは同じ人**になる。
     全部使われていたら鍵の人をそのまま返す（重なるのは仕方ない）。
+    `lang` は世界の言語（省けば日本語）。その言語の表（`KEEPER_POOLS`）から選ぶ。
     """
+    pool = form_of(KEEPER_POOLS, lang)
     used = set(str(name) for name in (taken or ()) if name)
-    start = _index(seed, len(KEEPER_POOL))
-    for step in range(len(KEEPER_POOL)):
-        candidate = KEEPER_POOL[(start + step) % len(KEEPER_POOL)]
+    start = _index(seed, len(pool))
+    for step in range(len(pool)):
+        candidate = pool[(start + step) % len(pool)]
         if candidate[0] not in used:
             return candidate
-    return KEEPER_POOL[start]
+    return pool[start]
 
 
 def keeper_by_name(name):
-    """名前から表の候補を引く。無ければ None。"""
-    for candidate in KEEPER_POOL:
-        if candidate[0] == str(name):
-            return candidate
+    """名前から表の候補を引く。無ければ None。日本語の表から見て、無ければほかの言語の表も見る。"""
+    for pool in (KEEPER_POOL,) + tuple(pool for lang, pool in KEEPER_POOLS.items() if lang != "ja"):
+        for candidate in pool:
+            if candidate[0] == str(name):
+                return candidate
     return None
 
 
-def keeper_relationship(kind):
+#: 好感度の初期値の段の文（言語コード → 文）。英語はゲームの英語の表示の同じ段の文（exe の定数）。
+AFFINITY_TEXTS = {"ja": "多少の好意がある", "en": "Feels some affection"}
+
+
+def keeper_relationship(kind, lang="ja"):
     """プレイヤーに持つ関係の初期値（実セーブの `relationship["player"]` と同じ4鍵）。
 
     `affinity_text` は会話のたびにゲームが `affinity` から組み直す（GAME.md §2.25.1）ので、
-    ここに書く文は最初の会話までのつなぎ。
+    ここに書く文は最初の会話までのつなぎ。`lang` は世界の言語（省けば日本語）。
     """
     return {"player": {"affinity": KEEPER_AFFINITY,
-                       "affinity_text": "多少の好意がある",
-                       "relationship": [player_role_of(kind)],
+                       "affinity_text": form_of(AFFINITY_TEXTS, lang),
+                       "relationship": [player_role_of(kind, lang)],
                        "conversation_count": 0}}
 
 
@@ -179,12 +242,22 @@ def keeper_relationship(kind):
 STANDING_MARK = "この家"
 RENT_STANDING = "この家を借りているのは{player}で、あなたはその大家にあたる。"
 OWNED_STANDING = "この家を買ったのは{player}で、あなたにとっては雇い主にあたる。"
+#: 立場の一文と、それが入っているかを見る語の言語ごとの形（言語コード → (見る語, 賃貸, 建売)）。
+#: 英語の見る語は小文字で、素性の文も小文字にして比べる（`keeper_fields_from`）。
+STANDINGS = {
+    "ja": (STANDING_MARK, RENT_STANDING, OWNED_STANDING),
+    "en": ("this house",
+           "The one renting this house is {player}, and you are their landlord.",
+           "The one who bought this house is {player}, and to you they are your employer."),
+}
 
 
-def standing_line(kind, player=None, house=None):
-    """住人との立場を言う一文。"""
-    template = RENT_STANDING if str(kind) == "rent" else OWNED_STANDING
-    return template.format(player=player or "住人", house=house or "家")
+def standing_line(kind, player=None, house=None, lang="ja"):
+    """住人との立場を言う一文。`lang` は世界の言語（省けば日本語）。"""
+    _mark, rent, owned = form_of(STANDINGS, lang)
+    words = form_of(FALLBACK_WORDS, lang)
+    template = rent if str(kind) == "rent" else owned
+    return template.format(player=player or words["player"], house=house or words["house"])
 
 
 def keeper_prompt(kind, area_name, house, world_overview, player, taken=()):
@@ -204,61 +277,76 @@ def keeper_prompt(kind, area_name, house, world_overview, player, taken=()):
     return system, user
 
 
-def keeper_fields_from(answer, kind, area_name, house, seed, player=None, taken=()):
+#: 生成 AI の答えの項目ごとの上限（字。言語コード → {項目: 字数}）。日本語は全角の字数で決めた値のまま。
+#: 英語は文の項目を 2.5 倍（ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その間）、
+#: 名前は姓を付けない短い名でも英字で長くなるので 40字。表に無い言語は日本語の値。
+ANSWER_LIMITS = {
+    "ja": {"name": 24, "category": 32, "speech_style": 120, "personality": 400, "profile": 600},
+    "en": {"name": 40, "category": 32, "speech_style": 300, "personality": 1000, "profile": 1500},
+}
+
+
+def keeper_fields_from(answer, kind, area_name, house, seed, player=None, taken=(), lang="ja"):
     """生成 AI の答えを素データに均す。読めない項目は表の人で埋める。
 
     名前が空・既に使われている、のどちらかなら `None`（呼ぶ側が表へ降りる）。
     `category` が語彙の外なら**その項目だけ**落とす。
+    `lang` は世界の言語（省けば日本語）。項目の上限・表の人・立場の一文をその言語で引く。
     """
     if not isinstance(answer, dict):
         return None
-    fallback = keeper_fields(kind, area_name, house, seed, player=player, taken=taken)
+    fallback = keeper_fields(kind, area_name, house, seed, player=player, taken=taken, lang=lang)
     used = set(str(name) for name in (taken or ()) if name)
+    limits = form_of(ANSWER_LIMITS, lang)
 
-    def text(key, limit):
+    def text(key):
         value = answer.get(key)
         value = value.strip() if isinstance(value, str) else ""
-        return value[:limit] if value else ""
+        return value[:limits[key]] if value else ""
 
-    name = text("name", 24)
+    name = text("name")
     if not name or name in used:
         return None                 # 名前が使えないなら表の人に任せる
     fields = dict(fallback)
     fields["name"] = name
-    category = text("category", 32)
+    category = text("category")
     if category in KEEPER_CATEGORIES:
         fields["category"] = category
-    for key, limit in (("speech_style", 120), ("personality", 400), ("profile", 600)):
-        value = text(key, limit)
+    for key in ("speech_style", "personality", "profile"):
+        value = text(key)
         if value:
             fields[key] = value
     # **立場は必ず素性の文に入れる。** 生成 AI が書いた素性には、
     # 相手が店子なのか雇い主なのかが入らないことがある（実測）。
     # 滞在の描写を書くのはこの文を読む側なので、こちらで1文添える。
-    if STANDING_MARK not in fields.get("profile", ""):
+    mark = form_of(STANDINGS, lang)[0]
+    if mark not in fields.get("profile", "").lower():
         fields["profile"] = "{} {}".format(
-            fields.get("profile", ""), standing_line(kind, player, house)).strip()
+            fields.get("profile", ""), standing_line(kind, player, house, lang)).strip()
     return fields
 
 
-def keeper_fields(kind, area_name, house, seed, player=None, taken=(), name=None):
+def keeper_fields(kind, area_name, house, seed, player=None, taken=(), name=None, lang="ja"):
     """管理人の素データ（`modnpc.register` の `fields`）。
 
     `player` は住人（プレイヤー）の名。
     `name` を渡すとその人で組む（控えに持った管理人。建て直しで名前が変わらない）。
     渡さなければ鍵から選び、`taken` に在る名前は飛ばす。
+    `lang` は世界の言語（省けば日本語）。表の人・職・素性の文・関係をその言語で組む。
     """
     chosen = keeper_by_name(name) if name else None
-    name, category, speech, note = chosen or keeper_choice(seed, taken)
-    template = RENT_PROFILE if str(kind) == "rent" else OWNED_PROFILE
+    name, category, speech, note = chosen or keeper_choice(seed, taken, lang)
+    rent, owned = form_of(PROFILES, lang)
+    words = form_of(FALLBACK_WORDS, lang)
+    template = rent if str(kind) == "rent" else owned
     return {
         "name": name,
         "category": category,
-        "job": role_of(kind),
-        "profile": template.format(area=area_name or "この街",
-                                   house=house or "家",
-                                   player=player or "住人", note=note),
-        "relationship": keeper_relationship(kind),
+        "job": job_of(kind, lang),
+        "profile": template.format(area=area_name or words["area"],
+                                   house=house or words["house"],
+                                   player=player or words["player"], note=note),
+        "relationship": keeper_relationship(kind, lang),
         "personality": note,
         "speech_style": speech,
         "look_description": None,

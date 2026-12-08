@@ -11,6 +11,7 @@
   LLM        … 特質が載った頼みにだけ効果の一覧を足す。二重に足さない。変換の頼みには足さない
   読めない   … 返事が読めなければ何も控えない
   作成画面   … 特質ができたら頼む。表示の文。再生成は前の効果を添える。物語を始めた後は引き継いで頼み直さない
+  英語       … 表示の文は渡した言語の表で引き、ja で読む頼み文と記録は原文のまま
 """
 import importlib.util
 import json
@@ -223,6 +224,13 @@ off = rules.build_messages("試験太郎", "経歴", fields, "off")[1]["content"
 check("目安として渡すと severity が載る", "severity: -3" in guide and "重さ" in guide)
 check("渡さないと載らない", "severity" not in off)
 check("変換の目印が付く", rules.CONVERTER_MARK in guide)
+# 経歴はプロンプトの材料なので切らない（英語の経歴が 400 字で欠けていた）。
+long_profile = ("Raised in the deep mining tunnels beneath the northern ridge, " * 10).strip()
+whole = rules.build_messages("Test Taro", long_profile, fields, "guide", lang="en")[1]["content"]
+check("経歴: 400 字を超えても全文が載る", len(long_profile) > 400 and long_profile in whole
+      and long_profile + "…" not in whole, len(long_profile))
+cut = rules.build_messages("Test Taro", long_profile, fields, "guide", profile_chars=50, lang="en")[1]["content"]
+check("経歴: 字数を渡したときだけ切る", long_profile[:50] + "…" in cut and long_profile not in cut)
 
 print("表示")
 records = [rules.normalize(REPLY, fields)[name] for name in ("坑夫の勘", "煤の肺", "値切りの目")]
@@ -358,6 +366,12 @@ out = rewrite(prompt, "test")
 check("特質が載った文の後ろに足す", out is not None and out[1].startswith(prompt[1]) and rules.NOTE_HEAD in out[1],
       out)
 check("二重に足さない", rewrite(out, "test") is None)
+with ml.i18n.override("en"):
+    out_en = rewrite(prompt, "test")
+check("英語の世界では英語の見出しと効果の文で足す",
+      out_en is not None and rules.NOTE_HEADS["en"] in out_en[1] and rules.NOTE_HEAD not in out_en[1]
+      and "- 坑夫の勘: WIS+2" in out_en[1], out_en)
+check("英語の見出しでも二重に足さない", rewrite(out_en, "test") is None)
 check("特質が載っていなければ足さない", rewrite(["system", "ただの会話"], "test") is None)
 check("変換の頼みには足さない", rewrite([rules.CONVERTER_MARK + " 坑夫の勘 地下で罠や崩落の気配"], "test") is None)
 mod.NOTES_TO_AI = False
@@ -425,6 +439,41 @@ check("表示: 名前と値、戦闘の効果は戦闘中（ボス戦の特効�
                          {"text": "特効 ボス戦 +20%", "condition": "boss"}], row)
 prompt = rules.build_messages("x", "", [("a", "b", 3)])[1]["content"]
 check("頼み文に戦闘の効果の一覧と重さが載る", "3. battle" in prompt and "reduce: 軽減" in prompt and "endure 25" in prompt)
+
+print("英語の表示")
+from instantale_modloader import i18n  # noqa: E402
+shown_fx = {"effects": [{"kind": "ability", "stat": "wisdom", "amount": 2, "condition": "always"},
+                        {"kind": "ability", "stat": "constitution", "amount": -2, "condition": "battle"},
+                        {"kind": "price", "side": "buy", "percent": -5}]}
+with i18n.override("en"):
+    en_summary = rules.summary(shown_fx, "en")
+    ja_summary = rules.summary(shown_fx, "ja")
+check("英語: 能力値・条件・値段・区切りを表で引く", en_summary == "WIS+2, In battle: CON-2, Buy-5%", en_summary)
+check("英語の画面でも ja で読む文（頼み文と記録）は原文のまま", ja_summary == "判断+2・戦闘中耐久-2・買値-5%", ja_summary)
+check("英語: 人物欄の行も渡した言語で組む",
+      rules.display_row("x", shown_fx, "en")["effects"][1] == {"text": "In battle: CON-2", "condition": "battle"})
+check("日本語は原文のまま", rules.summary(shown_fx) == "判断+2・戦闘中耐久-2・買値-5%")
+en_block = rules.note_block([("Mine Sense", shown_fx), ("Soot Lungs", {"effects": [], "note": "Coughs in closed rooms."})],
+                            "en")
+check("英語: LLM へ足す文は英語の見出し・説明・効果の文",
+      en_block == "\n".join([rules.NOTE_HEADS["en"], rules.NOTE_GUIDES["en"],
+                             "- Mine Sense: WIS+2, In battle: CON-2, Buy-5%",
+                             "- Soot Lungs: Coughs in closed rooms."]), en_block)
+check("表に無い言語の LLM へ足す文は日本語の形",
+      rules.note_block([("癖", shown_fx)], "ru") == rules.note_block([("癖", shown_fx)]))
+ja_convert = rules.build_messages("x", "", [("a", "b", 3)])
+en_convert = rules.build_messages("x", "", [("a", "b", 3)], lang="en")
+check("日本語の変換のプロンプトは前のまま（note は 80字、言語の決まりなし）",
+      "（80字まで）" in ja_convert[1]["content"]
+      and rules.NOTE_LANGUAGE_RULE.split("{")[0] not in ja_convert[1]["content"]
+      and ml.llm.LANGUAGE_RULE.split("{")[0] not in ja_convert[0]["content"])
+check("英語の変換のプロンプトは note を英語・200字で書かせ、出力の言語の指示を足す",
+      "（200字まで）" in en_convert[1]["content"]
+      and rules.NOTE_LANGUAGE_RULE.format(language="英語") in en_convert[1]["content"]
+      and en_convert[0]["content"].endswith(ml.llm.LANGUAGE_RULE.format(language="英語")), en_convert)
+check("英語の性質の文の上限は 200字",
+      len(rules.normalize({"traits": [{"name": "a", "effects": [], "note": "x" * 300}]},
+                          [("a", "b", 3)], "en")["a"]["note"]) <= 201)
 
 print("戦闘の代償")
 check("代償は4種類", set(rules.BATTLE_COSTS) == {"fragile", "falter", "unmend", "backlash"}, rules.BATTLE_COSTS)
@@ -521,6 +570,13 @@ check("待つ間・効果なし・読めなかったときの表示",
       charamake.box_text("waiting", None, "ja") == "効果を確かめています…"
       and charamake.box_text("done", {"effects": []}, "ja") == "数値になる効果は無い"
       and "再生成" in charamake.box_text("failed", None, "ja") and charamake.box_text(None, None, "ja") == "")
+with i18n.override("en"):
+    check("英語: 作成画面の文",
+          charamake.box_text("waiting", None, "en") == "Checking the effects…"
+          and charamake.box_text("done", {"effects": []}, "en") == "No numeric effects"
+          and charamake.popup_lines("done", record, "en")[0] == ("・On quests: CON+2", False)
+          and charamake._texts("en")["regen"] == "Regenerate" and charamake._texts("en")["head"] == "Effects",
+          charamake.popup_lines("done", record, "en"))
 check("済んだ特質は頼み直さない", not creation.request(story) and len(asked) == before_asked + 1)
 settle()                         # done になるのは仕事の途中。終わるまでは同じ特質の頼みを積まない
 replies.append(json.dumps({"traits": [{"name": "鉄の胃袋", "effects": [

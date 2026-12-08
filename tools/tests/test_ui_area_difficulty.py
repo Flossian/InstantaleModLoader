@@ -574,6 +574,20 @@ check("走査の落とし所は真偽値を拾わない",
                                         "3": quest("3", "6", 30)}), "5") == [12])
 check("apply() は ERROR を書かない", not any(level == "ERROR" for level, _msg in ctx.logs), ctx.logs)
 
+# 英語表示（設定が既定の形のときだけ訳す。手で書いた形は書いたまま）
+from instantale_modloader import i18n                  # noqa: E402
+
+M = load_mod()
+with i18n.override("en"):
+    check("英語: 最小〜最大", M.band_text(M.band_values([20, 29, 25], 1)) == "21–30")
+    check("英語: 不明", M.band_text(M.band_values([], 1)) == "Unknown")
+    check("英語: 見積もり", M.band_text(M.estimate_from_band((10, 20), 1)) == "Est. 11–21")
+    check("英語: ボタンの題", M.frames.safe_format(
+        M.localized(M.LABEL, M.DEFAULT_LABEL_TEXT), name="Fort", band="1–2") == "Fort (Lv 1–2)")
+    M.LABEL = "{name}!"
+    check("英語でも手で書いた形は書いたまま", M.localized(M.LABEL, M.DEFAULT_LABEL_TEXT) == "{name}!")
+check("日本語は原文のまま", M.band_text(M.band_values([], 1)) == "不明")
+
 # ================================================================
 print()
 if failures:

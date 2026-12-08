@@ -30,6 +30,24 @@
         "魔術",
         "中立"
       ],
+      "value_labels": {
+        "自動": {
+          "ja": "自動",
+          "en": "Automatic"
+        },
+        "機械": {
+          "ja": "機械",
+          "en": "Machine"
+        },
+        "魔術": {
+          "ja": "魔術",
+          "en": "Magic"
+        },
+        "中立": {
+          "ja": "中立",
+          "en": "Neutral"
+        }
+      },
       "label": {
         "ja": "見た目の種類",
         "en": "Look"

@@ -9,7 +9,13 @@
 
 量・料金・日数・失敗の見込みはコード（`rules.py`）が決める。LLM には選ぶことだけを任せる。
 型に `Literal` は使わない（候補の縛りは受け取った側で検算する。TECH.md の LLM の節）。
+
+どちらも MOD が丸ごと送る自前のプロンプトなので、本文は日本語のまま、答えの文の言語だけを
+プロンプトの言語（`llm.prompt_language()`）にする（言語の名前と `llm.add_language_rule`）。
+頼む字数は言語ごとに持つ（`ASK_LIMITS`）。
 """
+
+from instantale_modloader import llm
 
 from . import rules
 
@@ -23,7 +29,20 @@ APPRAISE_FIELDS = ("index", "usable", "part", "name", "description", "boost", "c
 APPRAISE_LIST = "items"
 THEME_FIELDS = ("theme", "title", "illegal")
 
-OVERVIEW_LIMIT = 1200
+#: 世界の概要は材料なので切らない（TECH.md §5.3 の「材料は全文」）。
+#: 頼む字数（言語コード → 項目 → 字数）。表に無い言語は日本語の値。
+#: 英語は日本語の1字に2.5字ほどを当てた値（名前 12→30、説明 40→100、理由 20→50、題 8→20、違法の呼び方 4→12）。
+#: 受け取った側は題と違法の呼び方だけを切る（`rules.TEXT_LIMITS`。頼む字数より余らせてある）。
+#: 名前は人生の記録に書くときだけ切り、説明と理由は切らない。
+ASK_LIMITS = {
+    "ja": {"name": 12, "description": 40, "reason": 20, "title": 8, "illegal": 4},
+    "en": {"name": 30, "description": 100, "reason": 50, "title": 20, "illegal": 12},
+}
+
+
+def ask_limit(field, lang=None):
+    """頼む字数。`lang` を省けば今のプロンプトの言語。"""
+    return llm.for_language(ASK_LIMITS, lang, fallback="ja")[field]
 
 
 def _ability_lines():
@@ -57,17 +76,19 @@ def _item_line(number, info):
         info.get("detail") or "", info.get("rarity") or "")
 
 
-def appraise_message(infos, overview, illegal):
+def appraise_message(infos, overview, illegal, lang=None):
     """見立ての頼み（`[{"role", "content"}]`）。品は `rules.BATCH_SIZE` 件まで、番号は 1 起点。
 
     見立ては品ごとに控え、どの施設で開いても使い回すので、頼む文は施設で変えない（`illegal` は使わない）。
+    `lang` は答えの文の言語（省けば今のプロンプトの言語）。日本語なら前の版と同じ文。
     """
+    language = llm.language_name(lang)
     lines = [
         "あなたはこの世界の医師として、持ち込まれた品のうち、人の体に適合する品を見分けて見立てる。",
         "世界観に合う形で答える（機械の世界なら義肢や埋め込み、魔術の世界なら刻印や移植など）。",
         "",
         "【世界の概要】",
-        (overview or "（不明）")[:OVERVIEW_LIMIT],
+        overview or "（不明）",
         "",
         "【品】",
     ] + [_item_line(number, info) for number, info in enumerate(infos, 1)] + [
@@ -84,13 +105,14 @@ def appraise_message(infos, overview, illegal):
         "items に、品ごとに1つずつ返す。",
         "index: 品の番号。",
         "usable: 体に適合する品なら true、適合しない品は false。",
-        "reason: usable が false のときだけ、理由を20字以内で。",
+        "reason: usable が false のときだけ、理由を{}字以内で。".format(ask_limit("reason", lang)),
         "以下は usable が true のときだけ答える（false なら空の文字列）。",
         "part: 組み込む部位を1つ、英語の鍵で。品の性質にいちばん合う部位を選ぶ。"
         "硬い・重いというだけで腕にしない。",
     ] + _part_hint_lines() + [
-        "name: 組み込んだ後の改造の名前（12字以内の日本語。品の名前をそのまま使わない）。",
-        "description: どう組み込むかを1文（40字以内の日本語）。",
+        "name: 組み込んだ後の改造の名前（{}字以内の{}。品の名前をそのまま使わない）。".format(
+            ask_limit("name", lang), language),
+        "description: どう組み込むかを1文（{}字以内の{}）。".format(ask_limit("description", lang), language),
         "boost: 伸びる能力値を2つ、主・副の順にカンマ区切りの英語の鍵で（同じものを2回選ばない）。{}".format(
             _ability_lines()),
         "  部位から決めつけず、品の名前と説明から読み取る。同じ部位でも、軍用品・市販品・闇の改造品・"
@@ -108,22 +130,27 @@ def appraise_message(infos, overview, illegal):
         "part=体に組み込むために作られた部品。",
         "数値は答えない（量は別に決まる）。",
     ]
-    return [{"role": "user", "content": "\n".join(lines)}]
+    return llm.add_language_rule([{"role": "user", "content": "\n".join(lines)}], lang)
 
 
-def theme_message(overview):
-    """世界観の判定の頼み。世界に1回なので、世界の概要だけを渡す（いまいる土地は渡さない。開いた場所で結果が変わるため）。"""
+def theme_message(overview, lang=None):
+    """世界観の判定の頼み。世界に1回なので、世界の概要だけを渡す（いまいる土地は渡さない。開いた場所で結果が変わるため）。
+
+    `lang` は答えの文の言語（省けば今のプロンプトの言語）。日本語なら前の版と同じ文。
+    """
+    language = llm.language_name(lang)
     lines = [
         "次の世界で、人の体に手を加える技術がどう呼ばれるかを決める。",
         "",
         "【世界の概要】",
-        (overview or "（不明）")[:OVERVIEW_LIMIT],
+        overview or "（不明）",
         "",
         "【答え方】",
         "theme: machine（機械・科学で体を作り替える世界）、magic（魔術・呪術・錬金で体を作り替える世界）、"
         "neutral（どちらとも言えない、または混ざっている世界）のどれか1つ。",
-        "title: その技術の総称（8字以内の日本語）。世界に合い、誰にでも通じる一般的な語にする。"
-        "ふだん使われない漢語や造語は避ける。",
-        "illegal: 表で扱えない危険な施術の呼び方（4字以内の日本語）。title と同じく一般的な語にする。",
+        "title: その技術の総称（{}字以内の{}）。世界に合い、誰にでも通じる一般的な語にする。"
+        "ふだん使われない漢語や造語は避ける。".format(ask_limit("title", lang), language),
+        "illegal: 表で扱えない危険な施術の呼び方（{}字以内の{}）。title と同じく一般的な語にする。".format(
+            ask_limit("illegal", lang), language),
     ]
-    return [{"role": "user", "content": "\n".join(lines)}]
+    return llm.add_language_rule([{"role": "user", "content": "\n".join(lines)}], lang)

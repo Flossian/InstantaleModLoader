@@ -1,0 +1,7 @@
+{
+  "{name}はレベル{level}になった。": "{name} reached level {level}.",
+  "{names}も同じ月日を鍛錬に充て、経験を積んだ。": "{names} spent the same time training and gained experience.",
+  "、": ", ",
+  "{first}、{second}": "{first} and {second}",
+  "{head}、{last}": "{head} and {last}"
+}

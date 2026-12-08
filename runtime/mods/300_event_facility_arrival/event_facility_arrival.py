@@ -102,6 +102,13 @@ narration モードのセリフは `move_phase` の内側（入れ子の narrato
 
 第一声の読み替えはローダの窓口 `arrivals.opening` に予約し、会話の1手と終わりは窓口 `talks` に預ける
 （TECH.md §3.3.21）。相手の確かめは、会話を始めるときに渡した NPC の id で行う。
+
+## 英語表示
+
+ゲームは英語表示では `scripts.llm.english` のプロンプトの関数を使う（GAME.md §2.12.3）。
+narrator の包みは `llm.wrap_prompt` で英語の関数にも当てる。
+第一声の読み替えは英語の文（`OPENING_TEXT_EN`）を入れる。
+narration のプロンプトは MOD 自身のものなので日本語のまま、出力の言語と括弧と字数だけを言語で替える（TECH.md §5.3）。
 """
 
 import random
@@ -181,7 +188,40 @@ LINE_TIMEOUT = 30.0
 # 買い物窓が開いている状態は
 # `is_popup_window_opened`（待っている間と会話を始める直前に見る。`gone`）で弾ける。
 
+#: 版9まで narration のプロンプトの言語の名前を引いていた表（`app.language` の値 → 名前）。
+#: 今はローダの `llm.language_name()`（TECH.md §5.3）で引く。公開の名前なので残す。
 LANGUAGE_NAMES = {"japanese": "日本語", "english": "英語"}
+
+# ---- 言語ごとの表（`llm.for_language` で引く。行の無い言語は日本語の値）----
+#: narration のセリフを括る括弧（`clean_line` が付ける。英語は二重引用符）。
+QUOTES = {"ja": ("「", "」"), "en": ('"', '"')}
+#: narration のプロンプトの括弧の決まり（MOD 自身のプロンプトなので日本語の文のまま、括弧だけ替える）。
+QUOTE_RULES = {"ja": "鉤括弧「」で括ること", "en": "二重引用符 \"\" で括ること"}
+#: narration のセリフの字数の上限（プロンプトに書く値）。
+#: 英語は同じ1〜2文の一言が日本語のおよそ2.5倍の字数になる見積もりで 150。
+LINE_CHAR_LIMITS = {"ja": 60, "en": 150}
+#: 答えから採る1行の上限（`MAX_CHARS` の英語の値。上と同じ見積もり）。
+MAX_CHARS_EN = 750
+
+#: 第一声の読み替え（conversation モード）。ゲームの会話の第一声のプロンプトの最後の1件の1行目に入る。
+OPENING_TEXT = ("<状況: {facility}に入ってきた{player}に、あなたの方から声をかけた。"
+                "呼び止める第一声を述べよ>")
+#: `OPENING_TEXT` の英語の文。ゲームが英語の会話ログに書く記法（`<Action: Talk>`）と同じ山括弧の形にする。
+OPENING_TEXT_EN = ("<Situation: {player} has just come into {facility}, and you called out to them first. "
+                   "Say the first line that stops them>")
+OPENING_TEXTS = {"ja": OPENING_TEXT, "en": OPENING_TEXT_EN}
+#: 第一声に入れる施設と主人公の呼び名の予備（名前が引けないとき）。
+OPENING_PLACE_FALLBACKS = {"ja": "この場所", "en": "this place"}
+OPENING_PLAYER_FALLBACKS = {"ja": "旅人", "en": "the traveler"}
+
+
+def for_language(table, default, lang=None):
+    """言語ごとの表から言語 `lang`（省けば今のプロンプトの言語）の値（`llm.for_language`）。その言語の行が無ければ `default`。
+
+    ゲームのプロンプトに足す文（第一声）では、`lang` にリクエストの言語（`arrivals` の `call.lang`）を渡す。
+    """
+    found = llm.for_language(table, lang)
+    return default if found is None else found
 
 # 応答されなかった回数の上限。
 # この回数に達した NPC からは、もう話しかけない。
@@ -522,8 +562,8 @@ def apply(ctx):
         player = getattr(app, "player", None)
         area = getattr(player, "current_area", None)
         world = getattr(app, "world", None)
-        language = LANGUAGE_NAMES.get(
-            str(getattr(app, "language", "")).lower(), "日本語")
+        # 出力の言語の名前はローダが今のプロンプトの言語から引く（日本語表示では「日本語」。TECH.md §5.3）。
+        language = llm.language_name()
 
         area_overview = ""
         descriptions = getattr(area, "descriptions", None)
@@ -542,15 +582,16 @@ def apply(ctx):
             "プレイヤーキャラ'{player_name}'が'{facility_name}'に入ってきました。\n"
             "その場にいる'{npc_name}'が、プレイヤーに短く声をかけます。\n"
             "【出力の決まり】\n"
-            "- {language}で、セリフだけを1文か2文。全体で60文字以内。\n"
-            "- 鉤括弧「」で括ること。地の文・情景描写・説明・発話者名は書かないこと。\n"
+            "- {language}で、セリフだけを1文か2文。全体で{limit}文字以内。\n"
+            "- {quote_rule}。地の文・情景描写・説明・発話者名は書かないこと。\n"
             "- その場の役割（宿の主人なら宿の主人）として自然な、日常的な一言にすること。\n"
             "- 物語を勝手に進めないこと。依頼・事件・重大な報せを持ち出さないこと。\n"
             "- personality と speech_style の記述には強く従うこと。"
         ).format(player_name=ui.player_name(app, fallback="冒険者", limit=60),
                  facility_name=frames.short(getattr(facility, "name", ""), 80),
                  npc_name=frames.short(getattr(npc, "name", ""), 60),
-                 language=language)
+                 language=language, limit=for_language(LINE_CHAR_LIMITS, 60),
+                 quote_rule=for_language(QUOTE_RULES, QUOTE_RULES["ja"]))
 
         # 材料は字数で切らない（窓に収まる根拠は VERIFICATION.md §3.95）。名前と種別の切りは壊れた値への用心。
         context = (
@@ -578,8 +619,9 @@ def apply(ctx):
                  player_profile=frames.short(getattr(player, "profile", ""), None),
                  recent=recent)
 
-        return [{"role": "user", "content": instruction + "\n\n" + context},
-                {"role": "user", "content": "<状況: プレイヤーが入店・到着した>"}]
+        # 日本語表示では何も足さない（`llm.add_language_rule`。ほかの言語では出力の言語の指示を1行足す）。
+        return llm.add_language_rule([{"role": "user", "content": instruction + "\n\n" + context},
+                                      {"role": "user", "content": "<状況: プレイヤーが入店・到着した>"}])
 
     def _relationship_of(npc, player):
         """NPC 側が持っているプレイヤーとの関係。初対面なら空でよい。"""
@@ -614,15 +656,21 @@ def apply(ctx):
         `send_request_with_no_structure` は str を返す（実機で確認済み）。
         それでも型を決め打ちしないのは、モデルが地の文を足してくることがあるため。
         最初の非空行だけを採り、鉤括弧が無ければ付ける。
+        英語表示では二重引用符で括る（`QUOTES`。答えに付いてきた鉤括弧と引用符は剥がしてから括る）。
         """
         if not isinstance(result, str):
             result = "" if result is None else str(result)
+        opening, closing = for_language(QUOTES, QUOTES["ja"])
+        limit = for_language({"en": MAX_CHARS_EN}, MAX_CHARS)
         for raw in result.splitlines():
             line = raw.strip()
             if not line:
                 continue
-            if len(line) > MAX_CHARS:
-                line = line[:MAX_CHARS]
+            if len(line) > limit:
+                line = line[:limit]
+            if opening != "「":
+                line = '{}{}{}'.format(opening, line.strip("「」\"“”").strip(), closing)
+                return line
             if not line.startswith("「"):
                 line = "「" + line.lstrip("「")
             if not line.endswith("」"):
@@ -672,7 +720,8 @@ def apply(ctx):
 
     arrivals.on(ARRIVAL_OWNER, ctx, (arrivals.FACILITY,), before=before_move, after=after_move, write=write)
 
-    @ctx.wrap("scripts.llm.llm_manager:narrator", required=False)
+    # 英語表示の narrator（`scripts.llm.english.llm_manager:narrator`）にも当てる（`llm.wrap_prompt`。TECH.md §5.3）。
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:narrator", required=False)
     def narrator(orig, *args, **kwargs):
         result = orig(*args, **kwargs)
         if EVENT_MODE != "narration":
@@ -707,11 +756,13 @@ def apply(ctx):
 
     def reserve_opening(app, npc_id, facility_name):
         def text(call):
-            return (
-                "<状況: {facility}に入ってきた{player}に、あなたの方から声をかけた。"
-                "呼び止める第一声を述べよ>"
-            ).format(facility=facility_name or "この場所",
-                     player=ui.player_name(call.app, fallback="旅人", limit=40))
+            # 英語の第一声のプロンプトには英語の文を入れる（`OPENING_TEXTS`）。言語は窓口が渡すリクエストの言語
+            # （`call.lang`。包んだ第一声の関数のモジュールの言語）。前の版のローダには無いので今のプロンプトの言語
+            lang = getattr(call, "lang", None)
+            return for_language(OPENING_TEXTS, OPENING_TEXT, lang).format(
+                facility=facility_name or for_language(OPENING_PLACE_FALLBACKS, "この場所", lang),
+                player=ui.player_name(call.app, fallback=for_language(OPENING_PLAYER_FALLBACKS, "旅人", lang),
+                                      limit=40))
 
         def dropped(call):
             # こちらが起こした会話が始まらないまま別の相手との会話が来たら、見届けも捨てる

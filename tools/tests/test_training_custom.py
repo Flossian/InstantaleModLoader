@@ -953,6 +953,12 @@ check("会話の勧誘の説明も直る",
 record = module.reprompt(PROMPT_SAMPLES[3], "learn_new_skill", phase=True)
 check("訓練の記録は段の長さで直る（段の中だけ）",
       record and "新たな技の会得に3ヵ月を費やした" in record, record)
+record = module.reprompt(PROMPT_SAMPLES[3], "simple", phase=True)
+check("新たな技の記録は、別の段で卒業しても新たな技の段の長さで直る",
+      record and "新たな技の会得に3ヵ月を費やした" in record, record)
+check("頭の無い「N年を費やした」は今の段の長さのまま",
+      module.reprompt("3年を費やした", "simple", phase=True) == "1ヵ月を費やした",
+      module.reprompt("3年を費やした", "simple", phase=True))
 check("段の外では訓練の記録に触らない",
       module.reprompt(PROMPT_SAMPLES[3]) is None,
       module.reprompt(PROMPT_SAMPLES[3]))
@@ -1031,6 +1037,293 @@ check("1段の日数も窓口から引ける（4倍 × 30日）",
       durations.training_days(app, "learn_new_skill") == 120,
       durations.training_days(app, "learn_new_skill"))
 check("エラーなし", not ctx.errors, ctx.errors)
+
+# ================================================================ 英語
+print("[英語] 既定の形のボタンと断りの一言は lang/en.json で引き、手で書いた形は書いたまま（TECH.md §5.17）")
+from instantale_modloader import i18n  # noqa: E402
+
+with i18n.override("en"):
+    module, ctx, app, choice_cls = setup(
+        configure=lambda m: setattr(m, "BASE_PERIOD", "1ヵ月"))
+    press(app, START_TEXT)
+    check("長さは英語（1 と 2 以上で語形を分ける）",
+          texts_of(app) == ["ただ鍛える (1 month)", "基礎を積む (2 months)", "技を磨く (2 months)",
+                            "新たな技を学ぶ (3 months)"], texts_of(app))
+    # 日本語のプロンプトの長さは画面の言語に引かれない（プロンプトの言語で選ぶ。英語のプロンプトは下の節）。
+    reworded = module.reprompt(PROMPT_SAMPLES[0], lang="ja")
+    check("日本語のプロンプトの書き換えは原文の長さのまま（画面の言語に引かれない）",
+          reworded is not None and "残り訓練期間: 3ヵ月" in reworded, reworded)
+    module, ctx, app, choice_cls = setup(
+        configure=lambda m: (setattr(m, "BASE_PERIOD", "1ヵ月"), setattr(m, "PHASE_BUTTON", "{name}【{length}】")))
+    press(app, START_TEXT)
+    check("手で書いた形は長さも原文のまま", texts_of(app)[0] == "ただ鍛える【1ヵ月】", texts_of(app))
+    module, ctx, app, choice_cls = setup(
+        configure=lambda m: setattr(m, "TRAINING_PRICE", 5000), gold=1000)
+    press(app, "訓練を受ける(5000G)")
+    check("断りの一言も英語", "(Not enough for the 5000G training fee: you have 1000G)" in app.texts, app.texts)
+
+    # 英語のゲームが組む段のボタン（ゲームの訳の表の字）。素の設定では書き換えない。
+    ENGLISH_PHASES = {"simple": "Train only (1 year)", "fundamental": "Build basics (2 years)",
+                      "train_skill": "Hone skills (2 years)", "learn_new_skill": "Learn new skills (3 years)"}
+    plain_phase_buttons = phase_buttons
+
+    def english_phase_buttons(remaining, log):
+        entries = plain_phase_buttons(remaining, log)
+        for entry in entries:
+            if entry["spec"].cls_name == "TrainingPhaseManager":
+                entry["text"] = ENGLISH_PHASES.get(entry["spec"].args[0], entry["text"])
+        return entries
+
+    phase_buttons = english_phase_buttons
+    try:
+        module, ctx, app, choice_cls = setup()
+        press(app, START_TEXT)
+        check("素の設定では英語のゲームの字のまま",
+              texts_of(app) == list(ENGLISH_PHASES.values()), texts_of(app))
+        module, ctx, app, choice_cls = setup(
+            configure=lambda m: setattr(m, "BASE_PERIOD", "3ヵ月"))
+        press(app, START_TEXT)
+        check("期間を変えれば英語の字で長さが替わる",
+              texts_of(app)[:2] == ["Train only (3 months)", "Build basics (6 months)"], texts_of(app))
+    finally:
+        phase_buttons = plain_phase_buttons
+
+print("[英語] 英語のゲームの訓練のボタン（括弧の無い `Receive training for 300G`）は額の所だけ替える（i18n.game_patterns）")
+import re as _re  # noqa: E402
+import types as _types  # noqa: E402
+
+BS = chr(92)
+#: ゲームの訳の表の行（英語の置き換えは out/language_probe/pattern_dict.json と同じ文）。
+EN_START_ROWS = [(_re.compile(r"訓練を受ける\((\d+)G\)"),
+                  {"ja": "訓練を受ける(" + BS + "1G)", "en": "Receive training for " + BS + "1G"})]
+languages = _types.ModuleType("scripts.languages")
+languages.language = "en"
+languages.translate_dict = {}
+languages.pattern_dict = EN_START_ROWS
+languages.tr = lambda text: EN_START_ROWS[0][0].sub(EN_START_ROWS[0][1]["en"], text, count=1)
+sys.modules["scripts.languages"] = languages
+plain_start_text = START_TEXT
+START_TEXT = "Receive training for 300G"
+try:
+    module, ctx, app, choice_cls = setup(configure=lambda m: setattr(m, "TRAINING_PRICE", 500))
+    check("額だけ替わる（括弧を足さない）", texts_of(app)[0] == "Receive training for 500G", texts_of(app))
+    gold_before = app.player.gold
+    press(app, "Receive training for 500G")
+    check("代金は設定額", gold_before - app.player.gold == 500, app.player.gold)
+    module, ctx, app, choice_cls = setup()
+    check("素の代金なら英語のゲームの字のまま", texts_of(app)[0] == "Receive training for 300G", texts_of(app))
+    module, ctx, app, choice_cls = setup(
+        configure=lambda m: (setattr(m, "TRAINING_PRICE", 500), setattr(m, "START_BUTTON", "{name}【{price}G】")))
+    check("手で書いた形はその形で（前と同じ埋め方）",
+          texts_of(app)[0] == module.fmt("{name}【{price}G】", name="Receive training for 300G", price=500),
+          texts_of(app))
+    check("表の形に合わない字は None", module.translated_start_label("Train", 500) is None)
+    check("エラーなし", not ctx.errors, ctx.errors)
+finally:
+    START_TEXT = plain_start_text
+    sys.modules.pop("scripts.languages", None)
+check("日本語のゲームでは表の訳の形を使わない（日本語のボタンは前の埋め方）",
+      module.translated_start_label("訓練を受ける(300G)", 500) is None
+      and module.translated_start_label("Receive training for 300G", 500) is None)
+
+module, ctx, app, choice_cls = setup(
+    configure=lambda m: setattr(m, "TRAINING_PRICE", 5000), gold=1000)
+press(app, "訓練を受ける(5000G)")
+check("日本語の断りは原文のまま", "（訓練の代金5000Gに足りない ― 手持ち1000G）" in app.texts, app.texts)
+
+# ================================================================ 英語の本文とプロンプト
+print("[英語] 英語のゲームの本文の1行（訳した後の文）とゲームの英語のプロンプトも実際の期間に")
+#: ゲームの訳の表の行（英語は out/language_probe/translate_dict.json・pattern_dict.json と同じ文）。
+EN_TEXTS = {
+    "あと3年間。どうする？": "Three years remain. What will you do?",
+    "一年間、ひたすら鍛錬した。": "You trained relentlessly for a year.",
+    "二年を基礎能力の向上に費やした。": "You spent two years improving your basic abilities.",
+    "二年間、技を磨くことに費やした。": "You spent two years honing your techniques.",
+    "訓練を開始した。": "You began training.",
+    "訓練を終えた。卒業だ...": "Your training is over. You've graduated...",
+}
+EN_LEFT_ROW = (_re.compile(r"残り(\d+)年間。何をする？"),
+               {"ja": "残り" + BS + "1年間。何をする？",
+                "en": "You have " + BS + "1 years remaining. What will you do?"})
+#: 偽ゲームは段の後の1行を「どうする？」で書く（実物は「何をする？」）ので、偽の tr は両方を訳す。
+EN_LEFT_FAKE = _re.compile(r"残り(\d+)年間。(?:何をする|どうする)？")
+
+
+def english_tr(text):
+    """偽の `tr`。表の文で始まる行はその所を訳す（偽ゲームは段の結果の後ろに続けて書くため）。"""
+    for source, english in EN_TEXTS.items():
+        if text.startswith(source):
+            return english + text[len(source):]
+    match = EN_LEFT_FAKE.match(text)
+    if match is not None:
+        return "You have {} years remaining. What will you do?".format(match.group(1)) + text[match.end():]
+    return EN_START_ROWS[0][0].sub(EN_START_ROWS[0][1]["en"], text, count=1)
+
+
+def english_setup(configure=None, **kwargs):
+    """英語のゲーム。本文の1行は訳してから `add_text` に渡る（実機の英語の訓練の記録と同じ順）。"""
+    result = setup(configure=configure, **kwargs)
+    app_cls = type(result[2])
+    hooked = app_cls.add_text
+    app_cls.add_text = lambda self, context, _hooked=hooked: _hooked(self, english_tr(context))
+    return result
+
+
+def starts(app, head):
+    return any(isinstance(text, str) and text.startswith(head) for text in app.texts)
+
+
+languages = _types.ModuleType("scripts.languages")
+languages.language = "en"
+languages.translate_dict = dict((source, {"ja": source, "en": english}) for source, english in EN_TEXTS.items())
+languages.pattern_dict = EN_START_ROWS + [EN_LEFT_ROW]
+languages.tr = english_tr
+sys.modules["scripts.languages"] = languages
+plain_start_text, plain_phase_buttons = START_TEXT, phase_buttons
+START_TEXT, phase_buttons = "Receive training for 300G", english_phase_buttons
+try:
+    print("  [本文] ベース1ヵ月")
+    module, ctx, app, choice_cls = english_setup(configure=lambda m: setattr(m, "BASE_PERIOD", "1ヵ月"))
+    press(app, START_TEXT)
+    check("開始の1行が期間で出る（単数と複数は lang/en.json の長さ）",
+          "You have 3 months remaining. What will you do?" in app.texts, app.texts)
+    check("ゲームの英語の1行は消える", "Three years remain. What will you do?" not in app.texts, app.texts)
+    check("AI の描写は素のまま",
+          "これからの三年間、私が責任を持ってあなたの研鑽をお手伝いいたしましょう。" in app.texts, app.texts)
+    check("ボタンも英語の期間", texts_of(app)[0] == "Train only (1 month)", texts_of(app))
+    press(app, "Train only (1 month)")
+    check("1段の結果も期間で出る（1 は単数）", starts(app, "You trained relentlessly for 1 month."), app.texts)
+    check("次の残りも期間で出る", "You have 2 months remaining. What will you do?" in app.texts, app.texts)
+    press(app, "Build basics (2 months)")
+    check("基礎を積む段の結果も直る", starts(app, "You spent 2 months improving your basic abilities."), app.texts)
+    check("卒業の1行は素のまま", "Your training is over. You've graduated..." in app.texts, app.texts)
+    check("書き換えがログに残る",
+          "text: 'Three years remain. What will you do?' -> 'You have 3 months remaining." in read_log(),
+          read_log()[-600:])
+    check("エラーなし", not ctx.errors, ctx.errors)
+
+    print("  [本文] ベース3ヵ月の技を磨く段")
+    module, ctx, app, choice_cls = english_setup(configure=lambda m: setattr(m, "BASE_PERIOD", "3ヵ月"))
+    press(app, START_TEXT)
+    press(app, "Hone skills (6 months)")
+    check("技を磨く段の結果も直る", starts(app, "You spent 6 months honing your techniques."), app.texts)
+    check("残り1は単数", "You have 3 months remaining. What will you do?" in app.texts, app.texts)
+
+    print("  [本文] 倍率が素の比と違うときは幅で出す")
+    module, ctx, app, choice_cls = english_setup(
+        configure=lambda m: (setattr(m, "BASE_PERIOD", "1ヵ月"), setattr(m, "SIMPLE_FACTOR", 6)))
+    press(app, START_TEXT)
+    check("最短と最長が出る", "You have 3 months to 18 months remaining. What will you do?" in app.texts, app.texts)
+
+    print("  [本文] 開始の1行が素の回数のままでも、設定した回数で読み替える")
+    module, ctx, app, choice_cls = english_setup(configure=lambda m: setattr(m, "COURSE_YEARS", 6))
+    app.stale_start_years = 3
+    press(app, START_TEXT)
+    check("素の長さのまま数だけ直る", "You have 6 years remaining. What will you do?" in app.texts, app.texts)
+    check("読み替えたことがログに残る", "the start line still said 3 year(s)" in read_log(), read_log()[-400:])
+
+    print("  [本文] 素の設定・切った設定・窓の外では触らない")
+    module, ctx, app, choice_cls = english_setup()
+    press(app, START_TEXT)
+    press(app, "Train only (1 year)")
+    check("素の設定ではゲームの英語のまま",
+          "Three years remain. What will you do?" in app.texts
+          and starts(app, "You trained relentlessly for a year.")
+          and "You have 2 years remaining. What will you do?" in app.texts, app.texts)
+    module, ctx, app, choice_cls = english_setup(
+        configure=lambda m: (setattr(m, "BASE_PERIOD", "1ヵ月"), setattr(m, "PERIOD_WORDING", False)))
+    press(app, START_TEXT)
+    check("切ればゲームの英語のまま", "Three years remain. What will you do?" in app.texts, app.texts)
+    module, ctx, app, choice_cls = english_setup(configure=lambda m: setattr(m, "BASE_PERIOD", "1ヵ月"))
+    app.add_text("あと3年間。どうする？")
+    check("窓の外は素通し", app.texts[-1] == "Three years remain. What will you do?", app.texts[-1])
+    check("AI の英語の描写には当たらない",
+          module.reword_translated("Three years of posts and rope have made you stand straighter.",
+                                   "simple", phase=True) is None)
+    check("段の結果は段の外では直さない",
+          module.reword_translated("You trained relentlessly for a year.", "simple") is None)
+    check("英語のボタンの年数も読む（種類が読めないときの予備）",
+          (module.phase_years("Train only (1 year)"), module.phase_years("Learn new skills (3 years)"))
+          == (1, 3))
+
+    print("  [プロンプト] ゲームの英語のプロンプトの年数（英語の錨と英語の長さ）")
+    EN_PROMPTS = (
+        "[Training Facility Info]\n- Name: Ashen Hearth Training Hall\n- Remaining training period: 3 years\n",
+        "This is a system where, in exchange for paying a fee and spending three years, "
+        "they can gain experience, improve their basic stats, and learn skills.",
+        "  - For requests to enter or enroll in a training facility: Explain, as casual_response, "
+        "that it is a 3-year system to gain experience, improve basic abilities, and learn skills.",
+        "  - For requests to enter the training facility or school: this is a three-year program "
+        "for gaining experience, basic stats, and skills.",
+    )
+    EN_RECORD = ("[Training Log]\nYou trained relentlessly for a year.You gained 20 experience points."
+                 "You spent two years improving your basic abilities.You spent two years honing your techniques."
+                 "You spent three years mastering new techniques...")
+    EN_KEEP = ("Three years of posts and rope have made you stand straighter.",
+               "Life log: {'90 days ago': 'She spent three years in the archives.'}",
+               "- Ties to this land: has lived here for a total of 2 years.")
+    module, ctx, app, choice_cls = english_setup(configure=lambda m: setattr(m, "BASE_PERIOD", "1ヵ月"))
+    check("プロンプトの言語は英語", module.llm.prompt_language() == "en", module.llm.prompt_language())
+    said = [module.reprompt(text) for text in EN_PROMPTS]
+    check("残りの訓練期間が期間になる",
+          said[0] == EN_PROMPTS[0].replace("period: 3 years", "period: 3 months"), said[0])
+    check("システムの説明の three years も直る",
+          said[1] is not None and "paying a fee and spending 3 months, they can" in said[1], said[1])
+    check("会話の勧誘の説明も直る",
+          said[2] is not None and "that it is a system lasting 3 months to gain experience" in said[2], said[2])
+    check("卒業した後の断りの説明も直る",
+          said[3] is not None and "this is a program lasting 3 months for gaining experience" in said[3], said[3])
+    record = module.reprompt(EN_RECORD, "simple", phase=True)
+    check("訓練の記録は段ごとの長さで直る（段の中だけ）",
+          record == ("[Training Log]\nYou trained relentlessly for 1 month.You gained 20 experience points."
+                     "You spent 2 months improving your basic abilities.You spent 2 months honing your techniques."
+                     "You spent 3 months mastering new techniques..."), record)
+    check("段の外では訓練の記録に触らない", module.reprompt(EN_RECORD) is None, module.reprompt(EN_RECORD))
+    for text in EN_KEEP:
+        check("過去の記録と AI の文は触らない: {}...".format(text[:20]),
+              module.reprompt(text, "simple", phase=True) is None, module.reprompt(text, "simple", phase=True))
+    check("残りの量は設定した回数で読み替える",
+          module.reprompt("- Remaining training period: 3 years", budget=6)
+          == "- Remaining training period: 6 months",
+          module.reprompt("- Remaining training period: 3 years", budget=6))
+    check("日本語の錨は英語のプロンプトに当てない", module.reprompt(PROMPT_SAMPLES[0]) is None,
+          module.reprompt(PROMPT_SAMPLES[0]))
+    check("言語を渡せば日本語のプロンプトは前のまま",
+          module.reprompt(PROMPT_SAMPLES[0], lang="ja")
+          == "【訓練所の情報】\n- 残り訓練期間: 3ヵ月\n- プロフィール: 剣の師範。",
+          module.reprompt(PROMPT_SAMPLES[0], lang="ja"))
+    module, ctx, app, choice_cls = english_setup(
+        configure=lambda m: (setattr(m, "BASE_PERIOD", "1ヵ月"), setattr(m, "SIMPLE_FACTOR", 6)))
+    check("幅は to でつなぐ",
+          module.reprompt(EN_PROMPTS[0]) == EN_PROMPTS[0].replace("period: 3 years", "period: 3 months to 18 months"),
+          module.reprompt(EN_PROMPTS[0]))
+    module, ctx, app, choice_cls = english_setup(configure=lambda m: setattr(m, "COURSE_YEARS", 6))
+    check("ベース期間が素のままなら数だけ直る",
+          module.reprompt(EN_PROMPTS[0], budget=6) == EN_PROMPTS[0].replace("3 years", "6 years"),
+          module.reprompt(EN_PROMPTS[0], budget=6))
+    module, ctx, app, choice_cls = english_setup()
+    check("素の設定では触らない",
+          all(module.reprompt(text) is None for text in EN_PROMPTS + (EN_RECORD,))
+          and module.reprompt(EN_RECORD, "simple", phase=True) is None)
+    module, ctx, app, choice_cls = english_setup(
+        configure=lambda m: (setattr(m, "BASE_PERIOD", "1ヵ月"), setattr(m, "LLM_PERIOD_WORDING", False)))
+    check("切れば何もしない", module.reprompt(EN_PROMPTS[0]) is None, module.reprompt(EN_PROMPTS[0]))
+    check("エラーなし", not ctx.errors, ctx.errors)
+finally:
+    START_TEXT, phase_buttons = plain_start_text, plain_phase_buttons
+    sys.modules.pop("scripts.languages", None)
+
+print("[英語] 日本語のゲームでは英語の書き換えを使わない")
+module, ctx, app, choice_cls = setup(configure=lambda m: setattr(m, "BASE_PERIOD", "1ヵ月"))
+check("訳した文の書き換えは何もしない",
+      all(module.reword_translated(text, "simple", phase=True) is None
+          for text in ("Three years remain. What will you do?", "You trained relentlessly for a year.",
+                       "You have 2 years remaining. What will you do?")))
+check("プロンプトは日本語の錨だけ（英語のプロンプトには当てない）",
+      module.reprompt("- Remaining training period: 3 years") is None
+      and module.reprompt(PROMPT_SAMPLES[0]) == "【訓練所の情報】\n- 残り訓練期間: 3ヵ月\n- プロフィール: 剣の師範。")
+press(app, START_TEXT)
+check("日本語の本文は前のまま", "あと3ヵ月。どうする？" in app.texts, app.texts)
 
 # ================================================================ まとめ
 print()

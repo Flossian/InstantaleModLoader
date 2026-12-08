@@ -10,7 +10,7 @@
     "en": "Shows the damage in numbers: what you and your party deal to the enemies, and what the enemies deal to you and your party",
     "ja": "戦闘で自分や味方が敵に与えたダメージ、敵が自分や味方に与えたダメージを数字で表示する"
   },
-  "version": "6",
+  "version": "7",
   "author": "R01/Flossian",
   "after": [
     "319_battle_tactics"
@@ -77,12 +77,18 @@
       },
       "note": {
         "ja": "「ゴブリンの斥候 に 筋力低下(与えるダメージが減少) が付いた」のように、名前(効果) で出る",
-        "en": "Lines like \"X gained 筋力低下(...)\" with the effect text in parentheses"
+        "en": "Lines like \"X gained Weakness(...)\" with the effect text in parentheses"
       }
     },
     "LINE_PREFIX": {
       "type": "choice",
       "default": "なし",
+      "value_labels": {
+        "なし": {
+          "ja": "なし",
+          "en": "None"
+        }
+      },
       "values": [
         "なし",
         "-",
@@ -102,7 +108,7 @@
       },
       "note": {
         "ja": "既定は「なし」。選ぶと記号＋半角空白が各行の頭に付く（例: 「● ゴブリンの斥候 に 23 のダメージ」）",
-        "en": "Default \"なし\" = none. The symbol and a space are put in front of every line"
+        "en": "Default \"None\". The symbol and a space are put in front of every line"
       }
     },
     "MIN_AMOUNT": {

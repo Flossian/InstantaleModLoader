@@ -27,7 +27,9 @@
 平常値は 10）。
 """
 
-from instantale_modloader import frames
+from instantale_modloader import frames, i18n
+
+t = i18n.translator(__file__)
 
 # ---------------------------------------------------------------- 箱の置き場所
 # 値は**広げた後のレイアウトに対する割合**。
@@ -158,13 +160,16 @@ def trait_effect_texts(data):
 #: 健康状態の箱（ゲーム自身のウィジェット）。
 HEALTH_BOX = "character_sheet_health_condition"
 
+#: 健康状態の欄の見出し。ゲーム自身の語なので、画面にはゲームの訳の表（`i18n.game`）で引いて出す。
 HEALTH_HEADING = "健康状態:"
 
 #: 怪我が無いときのゲーム自身の文。こちらが書いた行が残ったまま怪我が治ったときに戻す先。
+#: 見出しと同じくゲームの訳の表で引く。
 HEALTH_FINE = "特に問題はない。"
 
 #: 部位の名前。並びはゲームが能力値へ倍率を掛ける順（`body_parts` の並び）。
-PART_NAMES = {"head": "頭", "body": "胴体", "arms": "腕", "legs": "脚", "organs": "内臓", "sanity": "精神"}
+PART_NAMES = {"head": i18n.mark("頭"), "body": i18n.mark("胴体"), "arms": i18n.mark("腕"),
+              "legs": i18n.mark("脚"), "organs": i18n.mark("内臓"), "sanity": i18n.mark("精神")}
 
 #: 段階の言葉は部位の性質で3組に分ける。
 #: ゲームの `lost` は倍率がいちばん重いだけの段階で、欠損にも死亡にもならない。
@@ -172,15 +177,19 @@ PART_NAMES = {"head": "頭", "body": "胴体", "arms": "腕", "legs": "脚", "or
 PART_GROUPS = {"arms": "limb", "legs": "limb", "head": "vital", "body": "vital", "organs": "vital",
                "sanity": "mind"}
 STAGE_NAMES = {
-    "limb": {"hurt": "軽傷", "damaged": "重傷", "disabled": "麻痺", "lost": "使用不能"},
-    "vital": {"hurt": "軽傷", "damaged": "重傷", "disabled": "重体", "lost": "危篤"},
-    "mind": {"hurt": "軽い不調", "damaged": "重い不調", "disabled": "衰弱", "lost": "錯乱"},
+    "limb": {"hurt": i18n.mark("軽傷"), "damaged": i18n.mark("重傷"), "disabled": i18n.mark("麻痺"),
+             "lost": i18n.mark("使用不能")},
+    "vital": {"hurt": i18n.mark("軽傷"), "damaged": i18n.mark("重傷"), "disabled": i18n.mark("重体"),
+              "lost": i18n.mark("危篤")},
+    "mind": {"hurt": i18n.mark("軽い不調"), "damaged": i18n.mark("重い不調"), "disabled": i18n.mark("衰弱"),
+             "lost": i18n.mark("錯乱")},
 }
 
 #: 段階の並びと、その段階になる怪我の重さ（`injury`）。
 STAGES = ("hurt", "damaged", "disabled", "lost")
 STAGE_AT = {"hurt": 10, "damaged": 30, "disabled": 60, "lost": 100}
 
+#: 能力値の名前。ゲーム自身の語なので MOD の表に入れず、画面にはゲームの訳の表で引いて出す（`ability_name`）。
 ABILITY_NAMES = {"strength": "筋力", "dexterity": "器用", "constitution": "耐久",
                  "intelligence": "知力", "wisdom": "判断", "charisma": "魅力"}
 
@@ -208,7 +217,7 @@ PART_EFFECTS = {
 
 #: 段階ごとに、ゲームが体力（スタミナ）の上限へ掛ける倍率。部位によらない。
 STAMINA_RATES = {"hurt": 0.97, "damaged": 0.95, "disabled": 0.9, "lost": 0.85}
-STAMINA_NAME = "体力の上限"
+STAMINA_NAME = i18n.mark("体力の上限")
 
 #: 効果の行の条件。能力値に出ていない倍率は、説明の窓でいまの場面に無い効果と同じ色にする。
 HEALTH_APPLIED = "always"
@@ -244,19 +253,33 @@ def injured_parts(body_parts):
 
 
 def part_name(part):
-    """部位の表示名。表に無い部位はゲームの値のまま。"""
-    return PART_NAMES.get(part, part)
+    """部位の表示名（今の言語）。表に無い部位はゲームの値のまま。"""
+    name = PART_NAMES.get(part)
+    return t(name) if name is not None else part
 
 
 def stage_name(part, stage):
-    """段階の表示名。表に無い部位・段階はゲームの値のまま。"""
-    return STAGE_NAMES.get(PART_GROUPS.get(part), {}).get(stage, stage)
+    """段階の表示名（今の言語）。表に無い部位・段階はゲームの値のまま。"""
+    name = STAGE_NAMES.get(PART_GROUPS.get(part), {}).get(stage)
+    return t(name) if name is not None else stage
+
+
+def ability_name(ability):
+    """能力値の表示名（ゲームの訳の表で引く）。表に無い能力値はゲームの値のまま。"""
+    name = ABILITY_NAMES.get(ability)
+    return i18n.game(name) if name is not None else ability
 
 
 #: 健康状態の欄に、見出しの下で入る行数。3行目は欄の下で落ちる（VERIFICATION.md §3.131）。
 HEALTH_LINES = 2
 #: 1行に複数の部位を並べるときの区切り。
-HEALTH_GAP = "　"
+HEALTH_GAP = i18n.mark("　")
+
+#: 健康状態の説明の行の文。
+INJURY_TEXT = i18n.mark("怪我の重さ {injury}")
+INJURY_NEXT_TEXT = i18n.mark("怪我の重さ {injury}（{at} で{stage}）")
+APPLIED_TEXT = i18n.mark("{stat} {before} → {after}（{rate}）")
+PART_STAGE_TEXT = i18n.mark("{part}　{stage}")
 
 
 def health_text(body_parts):
@@ -269,23 +292,24 @@ def health_text(body_parts):
         return None
     cells = ["{}: {}".format(part_name(part), stage_name(part, stage)) for part, stage, _injury in parts]
     per_line = -(-len(cells) // HEALTH_LINES)
-    lines = [HEALTH_GAP.join(cells[start:start + per_line]) for start in range(0, len(cells), per_line)]
-    return "\n".join([HEALTH_HEADING] + lines)
+    gap = t(HEALTH_GAP)
+    lines = [gap.join(cells[start:start + per_line]) for start in range(0, len(cells), per_line)]
+    return "\n".join([i18n.game(HEALTH_HEADING)] + lines)
 
 
 def health_fine_text():
-    return HEALTH_HEADING + "\n" + HEALTH_FINE
+    return i18n.game(HEALTH_HEADING) + "\n" + i18n.game(HEALTH_FINE)
 
 
 def _injury_line(part, stage, injury):
     """`怪我の重さ 12（30 で重傷）`。次の段階が無ければ数だけ、数が読めなければ空。"""
     if injury is None:
         return ""
-    line = "怪我の重さ {}".format(injury)
     if stage in STAGES and stage != STAGES[-1]:
         following = STAGES[STAGES.index(stage) + 1]
-        line += "（{} で{}）".format(STAGE_AT[following], stage_name(part, following))
-    return line
+        return t(INJURY_NEXT_TEXT, injury=injury, at=STAGE_AT[following],
+                 stage=stage_name(part, following))
+    return t(INJURY_TEXT, injury=injury)
 
 
 def health_details(body_parts, original, current):
@@ -324,16 +348,16 @@ def health_details(body_parts, original, current):
     for part, stage, injury in parts:
         effects = []
         for ability, rate, before, after in steps[part]:
-            name = ABILITY_NAMES.get(ability, ability)
+            name = ability_name(ability)
             if applied:
-                text = "{} {} → {}（{}）".format(name, before, after, _rate_text(rate))
+                text = t(APPLIED_TEXT, stat=name, before=before, after=after, rate=_rate_text(rate))
             else:
                 text = "{} {}".format(name, _rate_text(rate))
             effects.append({"text": text, "condition": HEALTH_IDLE if idle else HEALTH_APPLIED})
         if stage in STAMINA_RATES:
-            effects.append({"text": "{} {}".format(STAMINA_NAME, _rate_text(STAMINA_RATES[stage])),
+            effects.append({"text": "{} {}".format(t(STAMINA_NAME), _rate_text(STAMINA_RATES[stage])),
                             "condition": HEALTH_APPLIED})
-        found.append({"name": "{}　{}".format(part_name(part), stage_name(part, stage)),
+        found.append({"name": t(PART_STAGE_TEXT, part=part_name(part), stage=stage_name(part, stage)),
                       "effects": effects, "text": _injury_line(part, stage, injury)})
     return found
 
@@ -391,9 +415,31 @@ def trait_details(value, effect_texts=None):
 
 
 #: スキルの属性の英語の鍵（ゲームのデータに英語のまま入っていることがある。実機で `physical`）。
-ELEMENT_NAMES = {"physical": "物理", "magical": "魔法", "magic": "魔法", "fire": "火", "water": "水",
-                 "ice": "氷", "lightning": "雷", "thunder": "雷", "wind": "風", "earth": "土",
-                 "dark": "闇", "darkness": "闇", "light": "光", "holy": "聖", "poison": "毒"}
+#: `物理` と `魔法` はゲーム自身の語なので印を付けず、画面にはゲームの訳の表で引いて出す（`element_name`）。
+ELEMENT_NAMES = {"physical": "物理", "magical": "魔法", "magic": "魔法", "fire": i18n.mark("火"),
+                 "water": i18n.mark("水"), "ice": i18n.mark("氷"), "lightning": i18n.mark("雷"),
+                 "thunder": i18n.mark("雷"), "wind": i18n.mark("風"), "earth": i18n.mark("土"),
+                 "dark": i18n.mark("闇"), "darkness": i18n.mark("闇"), "light": i18n.mark("光"),
+                 "holy": i18n.mark("聖"), "poison": i18n.mark("毒")}
+
+#: スキルの説明の項目名。どちらもゲーム自身の語なので、画面にはゲームの訳の表で引いて出す。
+USES_WORD = "使用回数"
+ELEMENT_WORD = "属性"
+
+#: 並べた項目の区切り。
+LIST_SEP = i18n.mark("・")
+
+
+def element_name(element):
+    """属性の表示名。英語の鍵なら今の言語の名前（ゲームの訳を先に引き、ゲームに無い語は MOD の表）。
+
+    鍵でない値（ゲームのデータに日本語で入っている属性など）は、そのまま返す。
+    """
+    name = ELEMENT_NAMES.get(element.lower())
+    if name is None:
+        return element
+    shown = i18n.game(name)
+    return shown if shown != name else t(name)
 
 
 def skill_details(value):
@@ -407,11 +453,11 @@ def skill_details(value):
         parts = []
         left, top = _number(item, "current_uses"), _number(item, "max_uses")
         if top is not None:
-            parts.append("使用回数 {}/{}".format(left if left is not None else top, top))
+            parts.append("{} {}/{}".format(i18n.game(USES_WORD), left if left is not None else top, top))
         element = _text_of(item, "element")
         if element:
-            parts.append("属性 " + ELEMENT_NAMES.get(element.lower(), element))
-        effects = [{"text": "・".join(parts), "condition": "always", "bullet": False}] if parts else []
+            parts.append("{} {}".format(i18n.game(ELEMENT_WORD), element_name(element)))
+        effects = [{"text": t(LIST_SEP).join(parts), "condition": "always", "bullet": False}] if parts else []
         found.append({"name": name, "effects": effects, "text": _text_of(item, "description")})
     return found
 
@@ -438,9 +484,13 @@ def wanted_details(entries):
     """
     if not entries:
         return []
-    effects = [{"text": "{}：{}".format(name, value), "condition": "always", "bullet": False,
+    effects = [{"text": t(WANTED_ROW, area=name, value=value), "condition": "always", "bullet": False,
                 "tone": "alert" if value < 0 else "plain"} for name, value in entries]
-    return [{"name": WANTED_HEADING, "effects": effects, "text": ""}]
+    return [{"name": t(WANTED_HEADING), "effects": effects, "text": ""}]
+
+
+#: 説明の窓の効果の行頭の印。並びの区切り（`LIST_SEP`）と同じ字だが訳が違うので、文脈つきのキーにする。
+BULLET = i18n.mark("・", _ctx="行頭")
 
 
 def detail_pieces(entries, active=None):
@@ -461,7 +511,7 @@ def detail_pieces(entries, active=None):
             lead = "\n"
         for effect in entry.get("effects") or ():
             on = active is None or effect.get("condition", "always") in active
-            head = "" if effect.get("bullet") is False else "・"
+            head = "" if effect.get("bullet") is False else t(BULLET, _ctx="行頭")
             pieces.append((lead + head + effect["text"],
                            (effect.get("tone") or "effect") if on else "inactive"))
             lead = "\n"
@@ -533,16 +583,23 @@ def epithet_text(epithet):
     （「二つ名:」と書くと欄が1つ増えたように見える）。
     """
     epithet = epithet.strip() if isinstance(epithet, str) else ""
-    return "「{}」".format(epithet) if epithet else ""
+    return t(EPITHET_TEXT, epithet=epithet) if epithet else ""
 
+
+#: 二つ名を囲む形。
+EPITHET_TEXT = i18n.mark("「{epithet}」")
 
 # ---------------------------------------------------------------- 見出し
 # 見出しはゲーム自身の書き方（`出自:` / `健康状態:`）に合わせる。
 # 空行は挟まない。
 # 見出しの下に1行空けると、スキルのように行数の要る欄が1件で埋まる。
-WANTED_HEADING = "手配度: (0未満で犯罪者)"
+# スキルの見出しはゲーム自身の語なので、画面にはゲームの訳の表で引いて出す（入口の `paint`）。
+WANTED_HEADING = i18n.mark("手配度: (0未満で犯罪者)")
 SKILLS_HEADING = "スキル:"
-TRAITS_HEADING = "特性:"
+TRAITS_HEADING = i18n.mark("特性:")
+
+#: 手配度の土地ごとの1行。
+WANTED_ROW = i18n.mark("{area}：{value}")
 
 #: エリアの規模。
 #: この値のエリアは手配度に出さない。
@@ -664,8 +721,8 @@ def _name_of(item):
 def wanted_text(entries):
     if not entries:
         return ""
-    return "\n".join([WANTED_HEADING]
-                     + ["{}：{}".format(name, value) for name, value in entries])
+    return "\n".join([t(WANTED_HEADING)]
+                     + [t(WANTED_ROW, area=name, value=value) for name, value in entries])
 
 
 def list_text(heading, names):

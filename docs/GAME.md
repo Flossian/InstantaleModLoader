@@ -860,8 +860,11 @@ MOD からの書き方はこうなる。
   探した後は掲示板の一覧に戻り、新しい依頼が並ぶ（`206_` の 2026-08-26 の記録）
 - 一覧はゲームに組ませるのが安全。
   `DisplayQuestChoice` を `process_choice` で開けば、組み立ても受け渡しもゲームがやる ＝ 引数の値を知らなくてよい
-- 受注できる依頼の絞り込みは `neighboring_settlement_id == 現在エリアの id` かつ
-  `config['status'] == 'incomplete'`。
+- 掲示板に並ぶのは、いまいる土地の `quests`（依頼の id の並び）にある依頼のうち
+  `config['status'] == 'incomplete'` のもの。
+  依頼の `neighboring_settlement_id`（帰り先）では選んでいない
+  （2026-12-08、同梱の英語の世界 Astergrave の実機で、土地 1 の掲示板に帰り先が土地 4 の依頼が並んだ。VERIFICATION.md §3.150）。
+  ふつうの世界では2つが一致する（同梱と手元の世界で、食い違っていたのは Astergrave だけ）。
   ゲーム自身の `get_quest_difficulties(area, world)` と突き合わせられる
   （2026-10-06 の観察: この条件を満たす依頼が1件あるのに、掲示板の一覧に出ず「クエストを探す / やめる」だけだった。
   その依頼を受けている途中だったからかどうかは確かめていない。「クエストを探す」を出すかの数にはその依頼も入っていた）
@@ -972,6 +975,9 @@ DisplayQuestChoice
 
 `QuestEndManager.execute` の中で帰還・報酬・才能まで済み、
 抜けた先はエリアの入口（`facility_type='entrance'`）。
+帰る土地は依頼の `neighboring_settlement_id` で、受けた土地ではない。
+このとき主人公の区画（`current_node`）は直さない。
+受けた土地と帰る土地が違うと、セーブの土地と区画が食い違い、読み込み直すと前の区画の同じ id の施設に居ることになる（VERIFICATION.md §3.150）。
 入口の選択肢は隣の施設への `MovePhaseManager` だけで、
 `DisplayTalkChoice` と `DisplayAreaMoveChoice` は無い。
 「町に戻ったか」を後者2つで判定すると、プレイヤーが歩き出すまで検出できない（`307_` で起きた）。
@@ -1787,6 +1793,7 @@ main_026 からは、部品ごとに `scripts.llm.output_language.localized_requ
 `llm_manager:send_request` だけをラップして同じ関数の別名を差し替える形では、戦闘・世界の生成・キャラの作成のリクエストに届かない。
 ローダの `llm.MANAGER_SEND_TARGETS` は部品ごとにラップする（VERIFICATION.md §3.100）。
 ローカル（llama.cpp）のリクエストは、どの部品から送っても `LlamaCppClient` を通る。
+言語別のモジュール（`scripts.llm.english` など）にも同じ組の送信関数があり、使われるのは画面の言語の側だけ（§2.12.3）。
 
 送信関数は `AIManager.set_ai_models` のたびに作り直される（2026-10-15 にゲームの中で前後の id を比べた）。
 
@@ -1999,6 +2006,63 @@ DEDUP / COMPACT / EVENTLOG は二重に適用しても結果が変わらない�
 統合に戻すにはフラグが1つも無い状態にする必要がある。
 確保量への影響は VERIFICATION_LOG.md §2.48。
 
+#### 2.12.3 プロンプトのモジュールは言語ごとに別（実測。2026-12-07、英語表示・Claude）
+
+ゲームは画面の言語ごとに、プロンプトを作る関数と送信関数を別のモジュールに持つ。
+
+| 言語 | パッケージ | 部品 |
+| --- | --- | --- |
+| 日本語 | `scripts.llm` | `llm_manager` / `llm_manager_battle` / `llm_manager_world_generate` / `llm_manager_character_create` / `llm_manager_free_facility` |
+| 英語 | `scripts.llm.english` | `llm_manager` / `llm_manager_battle` / `llm_manager_world_generate` / `llm_manager_character_create` |
+| 繁体字 | `scripts.llm.traditional_chinese` | 中身は未測定 |
+
+- 英語表示では、英語の4つの部品の関数が使われる。
+  日本語用の `scripts.llm.llm_manager` などは読み込まれているが、`send_request` / `send_request_with_no_structure` は None のままで使われない
+- 英語の送信関数は日本語用と同じ名前・同じ組（`llm_manager`・`llm_manager_battle`・`llm_manager_world_generate` に2つずつ、`llm_manager_character_create` に `send_request` だけ）。
+  中身は、プロバイダの `send_request`（測ったのは `scripts.llm.request_llm_inference_claude`）を `__wrapped__` に持つ言語のラッパー（`scripts.llm.output_language.localized_request`）
+- 英語のプロンプトは日本語版の訳ではなく、英語で書き直した別の文
+- `llm_manager_free_facility` には言語別のモジュールが無い
+- 英語の部品は日本語表示でも読み込まれている（2026-12-04 の日本語表示のログで、`create_model` の別名に `scripts.llm.english.*` が並んだ）。
+  繁体字のパッケージは、英語表示でも日本語表示でも `sys.modules` に載っていなかった
+
+プロンプトを作る関数の数（`out/recon/targets.txt` の関数。`create_model` などの import を除く）:
+
+| 部品 | 日本語 | 英語 | 英語に無い関数 |
+| --- | --- | --- | --- |
+| `llm_manager` | 85 | 79 | `beginners_hall_facilitator` / `colosseum_battle_summarizer` / `colosseum_enemy_generator` / `quest_referee` / `quest_referee敵対モデルの出力あり` / `russian_roulette_dealer` |
+| `llm_manager_battle` | 9 | 6 | `referee_enemy_new` / `referee_member_new_new` / `referee_player_any_input_new` |
+| `llm_manager_world_generate` | 9 | 9 | |
+| `llm_manager_character_create` | 5 | 5 | |
+
+同じ名前の関数の引数は、読んだ範囲（`conversation_starter` / `conversation_resolver` / `guard_npc_generator` / `master_ai_item_generate` / `random_quest_generator` / `send_request*`）で日本語用と同じだった。
+
+英語に無い関数のうち、ゲームが英語表示でも呼ぶのは `llm_manager` の3つ（2026-12-08、英語表示で実測）。
+
+| 関数 | 呼ぶ場面 | 英語表示で起きること |
+| --- | --- | --- |
+| `colosseum_enemy_generator` | 闘技場の「試合に出る」→「申し込む」 | `AttributeError` で止まり、試合が始まらない |
+| `colosseum_battle_summarizer` | 闘技場の試合に勝った後の締め | 同じく止まる |
+| `russian_roulette_dealer` | ロシアンルーレットの主の台詞 | 同じく止まる（施設の種別 `gambling_hall` の選択肢。Astergrave には無く、実機では未測定） |
+
+- 3つとも実機の `scripts.llm.english.llm_manager` に無かった（`hasattr` が偽）。繁体字のモジュールは読み込まれておらず測れていない
+- 呼ぶ側は画面の言語のモジュールを引いて呼ぶ。exe の定数では、関数の名前が呼ぶ側の処理の定数の間に並ぶ（`colosseum_enemy_generator` は闘技場の受付の文の手前、`colosseum_battle_summarizer` は `BattleEndManager.end_phase` の近く）
+- `beginners_hall_facilitator` / `quest_referee` と `llm_manager_battle` の3つは、英語表示で呼ばれる場面を見つけていない
+- `colosseum_battle_summarizer` は、リクエストを関数の名前ではなく `guard_battle_summarizer` の名前で送る（窓口 `on_request` の `req.manager_name`）。
+  プロンプトは日本語の文で、`あなたはダークファンタジーTRPGのゲームマスターである。` で始まる
+
+ゲームの施設の種別と選択肢の表（exe の定数）には、`gambling_hall` の選択肢として `スロット` / `ハイ&ロー` / `ブラックジャック` / `ロシアンルーレット` が並ぶ。
+`gambling_hall` の施設は、手元の世界では見ていない。
+
+言語のコードは `scripts.languages.language`（`ja` / `en` / `zh-Hant` / `ru`。§2.29）。
+英語表示では `app.language` と世界の `language` も `en` だった。
+世界は言語ごとに分かれ、英語表示では英語の世界しか一覧に出ない。
+`ru` のように言語別のパッケージが無い言語で、どのモジュールのプロンプトが使われるかは未測定。
+英語表示で `set_ai_models`（§2.12 の送信関数の節）が英語の送信関数を置き直すかの前後の比較も未測定。
+
+日本語用の送信関数（`llm.MANAGER_SEND_TARGETS`）だけをラップしていた版のローダでは、英語表示で窓口 `llm.on_request` に
+リクエストが1件も届かなかった（`the window was declared on 7 sender(s)` の後に、包み直しの行 `the game rebuilt the senders; wrapped N again` が出ない）。
+ローダは言語別の送信関数（`llm.LANGUAGE_SEND_TARGETS`）も同じようにラップする（TECH.md §5.3）。
+
 ### 2.13 インベントリのグリッド
 
 所持品・売買画面（twin inventory）は `scripts.hud.new_hud:InventoryGrid`。
@@ -2158,6 +2222,7 @@ generate_item_in_shopping(item_data, shop_owner_instance, item_stock_tier=2)
   `buy_item`（`new_hud.py:1017`。`InstantaleApp.buy_item` ではない）→ `Item.buy`（所持金が減る）→ `change_inventory`。
   売りは `sell_item`（`new_hud.py:1055`）→ `Item.sell` → `change_inventory`。どちらもボタンの `on_touch_down` から呼ばれる。
   店の品を右クリックしても本体は `ItemPopupMenu`（ボタンは「捨てる」だけ）を作るが親を付けず、画面には出ない（§2.13.3）
+- テンプレートは買っても減らず、`stock_update_date` も動かない
 - 確認のウィンドウは品をドロップした瞬間（`InventoryItem.on_touch_up`）に、品と同じ親（ウィンドウの `FloatLayout`）へ出る。
   中身は `Label`「品名:額G」と `Button`「売る」（買うときは買う側の文言）・「キャンセル」（2回目の実機。売り1回）。
   売買まわりの名前（`227_` 版4 の一覧。中身は読めない）:
@@ -2184,7 +2249,6 @@ generate_item_in_shopping(item_data, shop_owner_instance, item_stock_tier=2)
   ウィンドウを開いている間でも、売るとゲームは選択肢を描き直す。開く前に右の欄（§2.2）が開いていると、描き直しで右の欄だけがウィンドウの上に戻る（左の欄は隠れたまま）。
   画面へ描く一覧（`to_display_buttons`）は `refresh_choice_buttons` を通すまで組み直されず、`app.buttons` だけを減らすと、描き直しは前の一覧の位置のまま描いた
 - 戦闘のボタンの形: `攻撃` = `PhaseSpec('BattlePhaseManager', ('攻撃',))`、`スキル・防御` = `SkillChoicePhaseManager()`、`発言する` = `UtteranceChoiceInBattleManager()`、`逃げる` = `BattlePhaseManager('逃げる')`（`206_` の記録と、上の取り違えから戻したときの実機）
-  テンプレートは買っても減らず、`stock_update_date` も動かない
 - 装備は作り直されない。実測7品:
 
 | `item_type` / `item_detail` | 作り直し |
@@ -2915,7 +2979,7 @@ process_choice(AreaMoveManager,       '馬車(1000G)' / '徒歩(3ヵ月)')
 - 拒否のあと本体は `current_log` に2つ書く（exe の定数表。`AreaMoveManager.method_1` の並び）:
   NPC 側 `<会話: 雇い主の〈PC〉が遠い'〈エリア〉'エリアへの移動を試みたので、それには付き合えないことを伝えた。>`、
   PC 側 `<会話: 遠い'〈エリア〉'エリアへの移動を試みたところ、雇用している〈NPC〉にその同行を拒否された。>`
-- 分岐が読むのは同行者の `relationship["player"]["relationship"]` の配列だけ（`228_` の実機記録。VERIFICATION.md §3.56）。友好度も `state` も読まない。雇用 NPC は `['同行中']`
+- 分岐が読むのは同行者の `relationship["player"]["relationship"]` の配列だけ（`228_` の実機記録。VERIFICATION.md §3.56）。好感度も `state` も読まない。雇用 NPC は `['同行中']`
 - 家族: 会話の「家族になろう」（`conversation_become_family_response`）で `二人は家族になった。` と書き、以後は「雇いたい」の代わりに「パーティに入れる」（`FamilyPartyJoinManager`、雇用の値段なし）が並ぶ。家族かどうかは `relationship.player.relationship` に `家族` が入っているかで分かる（定数表の並びと、`329_` 版3の実機で確認）。`Character.state` は雇用 NPC で `""` か `None` で、分岐は読まない（`329_` 版2で外れ）
 - 定数表で `area_move_rejector` の近くに並ぶ属性名は `target_area` / `target_area_dict` / `mode` / `show_loading_finished` だけで、`relationship` や `party` はまとめられていて位置から辿れない。読む側にマークを付けて記録する（`228_`）ほうが早い
 - 保存は Character の値を `save_data_dict["npcs"]` へコピーしてから書く。拒否の途中でも保存が走る（`329_` 版1で 999 が残った）
@@ -4144,17 +4208,20 @@ KeyError: '229'
 scripts.languages:tr(text)          日本語の文 → 今の言語の文
 scripts.languages:translate_dict    完全一致の表（{日本語: {'ja':…, 'en':…, 'zh-Hant':…}}）
 scripts.languages:pattern_dict      正規表現の表（[(compiled, {'ja':…, 'en':…, 'zh-Hant':…})]）
-scripts.languages:language          今の言語（実測 `'ja'`）
+scripts.languages:language          今の言語（実測 `'ja'` と `'en'`）
 ```
 
-対応言語は `ja` / `en` / `zh-Hant` の3つ。
+表の言語は `ja` / `en` / `zh-Hant` / `ru`（2026-12-07 に実測）。
 
 `tr` は画面だけの関数ではない。
-ゲームが LLM へ送る指示文も同じ表に入っている
+ゲームが LLM へ送る指示文の一部も同じ表に入っている
 （`recruitment_responseとして返答を記述。…前払いで(\d+)ゴールドの雇用費を提示する。`
 に `en` と `zh-Hant` が並んでいる）。
 画面へ出る文とプロンプトへ入る文が同じ関数を通るので、
 戻り値を書き換えると両方が同時に変わる。
+ただし表は画面の短い文が中心で（完全一致 602・正規表現 126、100 字を超える指示文は 7 件）、
+英語表示のプロンプトの大半は `tr` ではなく、英語で書き直した別のモジュールから来る（§2.12.3。2026-12-07 に英語表示で実測）。
+日本語のプロンプトの文を照合する MOD のフックは、英語表示では言語別のモジュールの文に合わせたパターンが要る。
 
 `tr` は `from scripts.languages import tr` で 25 のモジュールにコピーされている
 （`__main__` と `scripts.*`）。
@@ -4254,6 +4321,34 @@ Atk:<n>(+<n>)\nDef:<n>(+<n>)\nExp:<n>/<n>\nGold:<n>\nAge:<n>\nSta:…\nLocation:
 - 実際のウィンドウは設定の倍で開くことがある。設定 → 実際: 400×300 → 800×600、1024×768 → 1536×1152、1152×864 → 1728×1296、1280×720 → 1920×1080、1600×900 → 2400×1350、1600×1200・1920×1080・2560×1440 は等倍。倍率は 1・1.5・2 だけを見た。選び方は読めていない（`scripts.functions:apply_window_size`）
 - UI は起動時のウィンドウの大きさで組まれる。`status_label` の字は実際のウィンドウの高さで決まり、高さ 600 で 11、720 で 13、864 で 16、1080 で 20、1200 で 22、1440 で 27（おおむね高さ ÷ 54）。起動後にウィンドウを変えても字とアイコンの大きさは変わらない。大きさで見た目を確かめるときは、そのサイズで起動し直す
 - `status_label` の幅は 16:9 でウィンドウの幅の 0.188、4:3 でも同じ比率なので、4:3 は字に対して幅が狭く、折り返しが増える
+
+#### 2.29.1 英語の表の抜けと、前の行に隠れる行（実測。2026-12-08、英語表示）
+
+表の各行は `ja` / `en` / `zh-Hant` / `ru` の4言語を持つ（完全一致 602 行・正規表現 126 行の全部）。
+それでも英語表示で日本語のまま出る文がある。原因は3つ。
+
+1. 表に行が無い。
+   ゲームのロシア語版は `scripts.russian_text` の `EXTRA_TRANSLATIONS`（77）と `EXTRA_PATTERNS`（32）で表の抜けを補っている。
+   英語の補いは無く、完全一致の 77 は全部、正規表現は 31 が表に無い。
+   闘技場の受付の文と `申し込む`、賭け事の画面、宿の部屋の名前（`個室` など）、記録の見出し（`労働の記録` など）がこれに当たる
+2. 前の行に隠れる。
+   `tr` は正規表現の表を先頭から引き、文の一部に当たった最初の行で、当たった部分だけを置き換える（`re.sub` と同じ結果）。
+   前の行が後の行の文にも当たると、後の行は使われない
+3. 部分の置き換えで文が崩れる。2 と同じ仕組みで、関係の無い文の一部に当たる
+
+隠れる行と崩れる文（実機の表で、行の正規表現に合う見本の文を引いて確かめた）:
+
+| 文 | 当たる前の行 | 英語表示の結果 |
+| --- | --- | --- |
+| `14日前-7日前`（行 114 `(.+)日前-(.+)日前`） | 行 113 `(.+)日前` | `14日前-7 days ago` |
+| `行動: プレイヤーは雇用費を支払い、〈名前〉はパーティに加入した。`（行 23） | 行 20 `行動: (.+)はパーティに加入した。` | `Action: プレイヤーは雇用費を支払い、〈名前〉 joined the party.` |
+| `〈名前〉はいまや仲間と呼べる。`（行 90） | 行 27（同じ正規表現。英語の訳が `。` で終わる） | `… can now truly be called a companion。` |
+| `<行動: 〈品〉を購入した。>`（行 13） | 行 12 `(.+)を購入した。` | `Purchased <行動: 〈品〉.>` |
+| `プレイヤーは〈場所〉から〈場所〉に移動した。` | 行 29 `(.+)は(.+)から(.+)に移動した。` | `プレイヤー moved from … to ….` |
+| `必ず日本語で、以下のjsonスキーマに準拠した構造で出力すること`（プロンプトの1行） | 行 115 `(.+)日` | `必ず days本語で、以下のjsonスキーマに準拠した構造で出力すること` |
+
+行 36 と 48、19 と 119、9 と 118 も同じ正規表現か同じ文に当たる組だが、英語の訳は同じか言い回しが違うだけなので害は無い。
+手当ては `151_fix_language_gaps`。
 
 ### 2.30 NPC の画像の作られ方（`131_` で実測）
 

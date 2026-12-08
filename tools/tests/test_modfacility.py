@@ -407,6 +407,31 @@ def main():
                          choices=[{"key": "stay", "label": "滞在する",
                                    "on": lambda info: pressed.append(info)}],
                          exit_label="外に出る")
+
+    print("出口: 既定の文言はゲームの訳の表で引く")
+    import types as _types
+    modfacility.register("915_invest", facility_id=fid,
+                         choices=[{"key": "stay", "label": "滞在する",
+                                   "on": lambda info: pressed.append(info)}])
+    real_languages = sys.modules.get("scripts.languages")
+    sys.modules["scripts.languages"] = _types.SimpleNamespace(
+        language="en", tr=lambda text: {"出る": "Leave"}.get(text, text))
+    try:
+        exits = [c["label"] for c in modfacility.choices_of(app2, fid) if c["key"] == modfacility.PRESS_EXIT]
+        ok &= check("英語では Leave", exits == ["Leave"])
+        found = modfacility.our_labels(app2)
+        ok &= check("掃除の文言は原文と訳の両方", "出る" in found and "Leave" in found)
+    finally:
+        if real_languages is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = real_languages
+    exits = [c["label"] for c in modfacility.choices_of(app2, fid) if c["key"] == modfacility.PRESS_EXIT]
+    ok &= check("ゲームの表が無ければ原文", exits == [modfacility.DEFAULT_EXIT_LABEL])
+    modfacility.register("915_invest", facility_id=fid,
+                         choices=[{"key": "stay", "label": "滞在する",
+                                   "on": lambda info: pressed.append(info)}],
+                         exit_label="外に出る")
     app2.player.location = rebuilt
     app2.buttons = []
     modfacility.maintain_buttons(app2)
@@ -418,6 +443,33 @@ def main():
                  len(app2.buttons))[1] == len(labels))
     ok &= check("spec は無害な既存クラス",
                 all(ui.spec_cls_name(e) == ui.SAFE_CLS for e in app2.buttons))
+
+    print("出口: 文言を返す関数も受ける（出すたびに引き直す）")
+    wording = {"text": "外に出る"}
+    modfacility.register("915_invest", facility_id=fid,
+                         choices=[{"key": "stay", "label": "滞在する",
+                                   "on": lambda info: pressed.append(info)}],
+                         exit_label=lambda: wording["text"])
+    wording["text"] = "Go outside"
+    exits = [c["label"] for c in modfacility.choices_of(app2, fid) if c["key"] == modfacility.PRESS_EXIT]
+    ok &= check("今の文言で出口を組む", exits == ["Go outside"])
+    ok &= check("残骸の掃除の文言にも今の文言", "Go outside" in modfacility.our_labels(app2))
+
+    def broken():
+        raise RuntimeError("boom")
+
+    real_log_exc = modfacility.log_exc
+    modfacility.log_exc = lambda *a, **k: None
+    try:
+        ok &= check("投げたら既定の文言", modfacility.exit_label_of({"exit_label": broken}) is None
+                    and modfacility.exit_label_of({"exit_label": lambda: 3}) is None
+                    and modfacility.exit_label_of({"exit_label": "外に出る"}) == "外に出る")
+    finally:
+        modfacility.log_exc = real_log_exc
+    modfacility.register("915_invest", facility_id=fid,
+                         choices=[{"key": "stay", "label": "滞在する",
+                                   "on": lambda info: pressed.append(info)}],
+                         exit_label="外に出る")
     from instantale_modloader import choices as choices_mod
     painted = []
     saved_paint = (modfacility.repaint_when_idle, choices_mod.repaint)

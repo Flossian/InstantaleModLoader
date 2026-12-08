@@ -1,0 +1,332 @@
+# -*- coding: utf-8 -*-
+"""英語版の docs が日本語の原文と同じ作りかを見る（TECH.md §2.7）。
+
+    python tools/check_docs_en.py               全部の組を見る（リリースの前に make_dist が呼ぶ）
+    python tools/check_docs_en.py JA EN         1組だけ見る
+    python tools/check_docs_en.py --stamp EN    作りが揃っていれば、原文の節ごとの印を EN の末尾に書く
+    python tools/check_docs_en.py --stamp-from JA EN
+                                                訳したときの原文の写し JA で印を書く（訳している間に原文が直されたとき）
+
+組は `docs/README.md`・`TECH.md`・`GAME.md` と `docs/en/` の同じ名前、各 MOD の `DOC.md` と `DOC.en.md`。
+`docs/en/MODS.md`・`MODLIST.md` は `build_mods.py`・`list_mods.py` が組む生成物なのでここでは見ない。
+
+見ること:
+- 見出しの数・深さ・番号（`5.17` など）。`DOC.md` の1行目はフォルダ名
+- コードの塊の数と行数。日本語を含まない行は1字も変えない（コメントの和文だけ訳してよい）
+- 英数字だけのインラインコード（識別子・パス）は英語版にも残す
+- リンク先と § の参照の集合。英語版は `docs/en/` から見たリンクで書く（`DOC.en.md` も `docs/en/MODS.md` に綴じられる）。
+  原文のリンクは、英語版を持つ docs はそのまま、`en/` の付いたものは `en/` を外し、ほかは `../` を付けて読み替える
+- 表の行数
+- 英語版の地の文に日本語が残っていない（残すならインラインコードに入れる）
+- 末尾の印（`--stamp`）と今の原文の食い違い。原文を直した後に訳し直していない節を挙げる
+
+日本語版の挙動と配布物の中身は変えない。英語版は原文の後を追う控えで、
+直す時期はリリースごと（CI では止めない。make_dist だけが止める）。
+"""
+from __future__ import annotations
+
+import json
+import hashlib
+import io
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DOCS_DIR = os.path.join(ROOT, "docs")
+#: 英語版の docs の置き場（原文と同じ名前で置く）。
+EN_DIR = os.path.join(DOCS_DIR, "en")
+MODS_DIR = os.path.join(ROOT, "runtime", "mods")
+
+#: 英語版を持つ docs。MODS・MODLIST は生成物、VERIFICATION・CONTRIBUTING は日本語だけ。
+DOC_PAIRS = ("README", "TECH", "GAME")
+#: 英語版を持つ docs（英語版の中では同じフォルダの英語版を指す）。
+EN_TARGETS = ("README.md", "TECH.md", "GAME.md", "MODS.md", "MODLIST.md")
+
+STAMP = re.compile(r"^<!-- ja-source: (.*) -->\s*$")
+JP = re.compile(r"[　-ヿ㐀-鿿＀-￯]")
+HEAD = re.compile(r"^(#{1,6})\s+(.*)$")
+NUMBER = re.compile(r"^(\d+(?:\.\d+)*)\.?(?:\s|$)")
+FOLDER = re.compile(r"^`([^`]+)`")
+INLINE = re.compile(r"`[^`\n]+`")
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+SECTION_REF = re.compile(r"§\s?(\d+(?:\.\d+)*)")
+#: 日英の版を行き来するリンクの行（`English: [en/README.md]…` / `日本語: [README.md](../README.md)`）。
+#: 互いに相手を指すので、リンク先と地の文の日本語の検査から外す。
+LANG_LINK = re.compile(r"^(English|日本語): \[")
+
+
+def read(path: str) -> str:
+    return io.open(path, encoding="utf-8").read()
+
+
+def body_of(text: str) -> str:
+    """末尾の印の行を除いた本文。"""
+    lines = text.rstrip("\n").split("\n")
+    while lines and (STAMP.match(lines[-1]) or lines[-1] == ""):
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+def stamp_of(text: str) -> dict:
+    for line in reversed(text.rstrip("\n").split("\n")[-3:]):
+        m = STAMP.match(line)
+        if m:
+            return dict(item.split("=", 1) for item in m.group(1).split() if "=" in item)
+    return {}
+
+
+def walk(text: str):
+    """(行, コードの塊の中か) を順に返す。フェンスの行は塊の中に数える。"""
+    fence = False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            yield line, True
+            fence = not fence
+            continue
+        yield line, fence
+
+
+def headings(text: str) -> list:
+    out = []
+    for line, code in walk(text):
+        m = None if code else HEAD.match(line)
+        if m:
+            title = m.group(2).strip()
+            num = NUMBER.match(title)
+            folder = FOLDER.match(title)
+            out.append((len(m.group(1)), num.group(1) if num else "",
+                        folder.group(1) if folder and len(out) == 0 else ""))
+    return out
+
+
+def code_blocks(text: str) -> list:
+    blocks, cur, fence = [], None, False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            if fence:
+                blocks.append(cur)
+                cur = None
+            else:
+                cur = []
+            fence = not fence
+            continue
+        if fence:
+            cur.append(line.rstrip())
+    return blocks
+
+
+def prose(text: str) -> list:
+    """コードの塊の外の行。"""
+    return [line for line, code in walk(text) if not code]
+
+
+def inline_ascii(text: str) -> set:
+    found = set()
+    for line in prose(text):
+        for span in INLINE.findall(line):
+            if not JP.search(span):
+                found.add(span)
+    return found
+
+
+def links(text: str, english: bool) -> set:
+    out = set()
+    for line in prose(text):
+        if LANG_LINK.match(line):
+            continue
+        for target in LINK.findall(line):
+            path = target.split("#", 1)[0]
+            if not path or path.startswith(("http://", "https://", "mailto:")):
+                continue
+            if not english:
+                if path.startswith("en/"):
+                    path = path[len("en/"):]
+                elif path.split("/", 1)[0] not in EN_TARGETS:
+                    path = "../" + path
+            out.add(path)
+    return out
+
+
+def section_refs(text: str) -> set:
+    return set(SECTION_REF.findall("\n".join(prose(text))))
+
+
+def table_rows(text: str) -> int:
+    return sum(1 for line in prose(text) if line.lstrip().startswith("|"))
+
+
+def sections(text: str) -> list:
+    """見出しで切った (鍵, 本文の印)。鍵は見出しの通し番号と番号（在れば）。"""
+    parts, cur, key, n = [], [], "0", 0
+    for line, code in walk(text):
+        m = None if code else HEAD.match(line)
+        if m:
+            parts.append((key, cur))
+            n += 1
+            num = NUMBER.match(m.group(2).strip())
+            key = "%d:%s" % (n, num.group(1)) if num else str(n)
+            cur = []
+        cur.append(line)
+    parts.append((key, cur))
+    return [(k, hashlib.sha1("\n".join(lines).encode("utf-8")).hexdigest()[:10])
+            for k, lines in parts]
+
+
+def has_title(text: str) -> bool:
+    """`DOC.md` の1行目が「# `フォルダ名`：題」か（計測の DOC は題を持たない）。"""
+    first = text.split("\n", 1)[0]
+    return bool(re.match(r"^#\s+`[^`]+`\s*[:：]\s*\S", first))
+
+
+def compare(ja_path: str, en_path: str) -> list:
+    """食い違いの文の一覧。空なら揃っている。"""
+    if not os.path.isfile(en_path):
+        return ["英語版が無い"]
+    ja, en_text = read(ja_path), read(en_path)
+    en = body_of(en_text)
+    problems = []
+
+    hj, he = headings(ja), headings(en)
+    if len(hj) != len(he):
+        problems.append("見出しの数が違う（日本語 %d / 英語 %d）" % (len(hj), len(he)))
+    for i, (a, b) in enumerate(zip(hj, he)):
+        if a != b:
+            problems.append("見出し %d 個目の深さ・番号が違う（%r / %r）" % (i + 1, a, b))
+            break
+
+    cj, ce = code_blocks(ja), code_blocks(en)
+    if len(cj) != len(ce):
+        problems.append("コードの塊の数が違う（%d / %d）" % (len(cj), len(ce)))
+    for i, (a, b) in enumerate(zip(cj, ce)):
+        if len(a) != len(b):
+            problems.append("コードの塊 %d 個目の行数が違う（%d / %d）" % (i + 1, len(a), len(b)))
+            continue
+        for la, lb in zip(a, b):
+            if not JP.search(la) and la != lb:
+                problems.append("コードの塊 %d 個目の日本語の無い行が変わった: %r" % (i + 1, la[:80]))
+                break
+
+    lost = sorted(inline_ascii(ja) - inline_ascii(en))
+    if lost:
+        problems.append("インラインコードが消えた: %s" % " ".join(lost[:8])
+                        + (" ほか %d 件" % (len(lost) - 8) if len(lost) > 8 else ""))
+
+    lj, le = links(ja, False), links(en, True)
+    if lj != le:
+        problems.append("リンク先が違う（日本語だけ: %s / 英語だけ: %s）"
+                        % (sorted(lj - le), sorted(le - lj)))
+
+    sj, se = section_refs(ja), section_refs(en)
+    if sj != se:
+        problems.append("§ の参照が違う（日本語だけ: %s / 英語だけ: %s）"
+                        % (sorted(sj - se), sorted(se - sj)))
+
+    tj, te = table_rows(ja), table_rows(en)
+    if tj != te:
+        problems.append("表の行数が違う（%d / %d）" % (tj, te))
+
+    left = []
+    for line in prose(en):
+        if LANG_LINK.match(line):
+            continue
+        bare = INLINE.sub("", line)
+        if JP.search(bare):
+            left.append(line.strip()[:60])
+    if left:
+        problems.append("地の文に日本語が残っている（%d 行。残すならインラインコードに）: %s"
+                        % (len(left), " / ".join(left[:3])))
+
+    if os.path.basename(ja_path) == "DOC.md" and not has_title(ja):
+        # 計測（2xx）の DOC は見出しに説明が続かず、本文の1行が MODS.md の表の1セルになる
+        body_en = [line for line in en.split("\n")[1:] if line.strip()]
+        if len(body_en) != 1:
+            problems.append("計測の DOC は説明を1行で書く（今 %d 行）" % len(body_en))
+        if en.split("\n", 1)[0] != ja.split("\n", 1)[0]:
+            problems.append("計測の DOC の1行目はフォルダ名だけ（原文と同じ）")
+    elif os.path.basename(ja_path) == "DOC.md" and not has_title(en):
+        problems.append("1行目が「# `フォルダ名`: 英語の題」になっていない")
+
+    stamp = stamp_of(en_text)
+    if not problems and stamp:
+        now = dict(sections(ja))
+        if set(now) != set(stamp):
+            problems.append("原文の節の並びが訳したときと違う（訳し直す）")
+        else:
+            stale = [k for k in now if now[k] != stamp[k]]
+            if stale:
+                problems.append("訳した後に原文が変わった節: %s" % " ".join(stale[:12])
+                                + (" ほか %d 節" % (len(stale) - 12) if len(stale) > 12 else ""))
+    elif not problems and not stamp:
+        problems.append("末尾の印が無い（作りを確かめてから --stamp で書く）")
+    return problems
+
+
+def stamp(en_path: str, ja_path: str = "") -> int:
+    """印を書く。`ja_path` を渡すと、その原文（訳したときの写し）で書く。
+
+    訳している間に原文が直されたとき、訳した時点の写しで印を書けば、
+    その後に直された節を次の検査が挙げる（今の原文で書くと、訳していない直しまで済んだことになる）。
+    """
+    ja_path = ja_path or ja_of(en_path)
+    problems = [p for p in compare(ja_path, en_path) if not p.startswith("末尾の印が無い")
+                and not p.startswith("訳した後に") and not p.startswith("原文の節の並び")]
+    if problems:
+        for p in problems:
+            print("  %s" % p)
+        print("作りが揃っていないので印は書かない: %s" % en_path)
+        return 1
+    body = body_of(read(en_path))
+    mark = " ".join("%s=%s" % kv for kv in sections(read(ja_path)))
+    io.open(en_path, "w", encoding="utf-8", newline="\n").write(
+        body + "\n<!-- ja-source: %s -->\n" % mark)
+    print("印を書いた: %s" % en_path)
+    return 0
+
+
+def ja_of(en_path: str) -> str:
+    """英語版のパスから原文のパス（`docs/en/X.md` → `docs/X.md`、`DOC.en.md` → `DOC.md`）。"""
+    full = os.path.abspath(en_path)
+    if os.path.normcase(os.path.dirname(full)) == os.path.normcase(EN_DIR):
+        return os.path.join(DOCS_DIR, os.path.basename(full))
+    if en_path.endswith(".en.md"):
+        return en_path[: -len(".en.md")] + ".md"
+    raise SystemExit("英語版は docs/en/ の中か *.en.md: %s" % en_path)
+
+
+def pairs() -> list:
+    out = [(os.path.join(DOCS_DIR, n + ".md"), os.path.join(EN_DIR, n + ".md"))
+           for n in DOC_PAIRS]
+    # 配布する MOD だけ（`load_order.json` に在るもの。`build_mods.py` が綴じるのと同じ範囲）
+    with io.open(os.path.join(MODS_DIR, "load_order.json"), encoding="utf-8") as fh:
+        order = json.load(fh).get("order") or []
+    for folder in sorted(order):
+        ja = os.path.join(MODS_DIR, folder, "DOC.md")
+        if os.path.isfile(ja):
+            out.append((ja, ja[: -len(".md")] + ".en.md"))
+    return out
+
+
+def main(argv) -> int:
+    if argv[:1] == ["--stamp"]:
+        return max([stamp(p) for p in argv[1:]] or [0])
+    if argv[:1] == ["--stamp-from"] and len(argv) == 3:
+        return stamp(argv[2], argv[1])
+    if len(argv) == 2:
+        todo = [(argv[0], argv[1])]
+    else:
+        todo = pairs()
+    bad = 0
+    for ja, en in todo:
+        problems = compare(ja, en)
+        if problems:
+            bad += 1
+            print(os.path.relpath(en, ROOT))
+            for p in problems:
+                print("  %s" % p)
+    print("checked %d pair(s); problems: %d" % (len(todo), bad))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

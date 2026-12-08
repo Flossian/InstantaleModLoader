@@ -1,0 +1,9 @@
+{
+  "{name}を消費した。": "Consumed {name}.",
+  "スタミナが{n}回復した。": "Stamina +{n}.",
+  "スタミナが{n}減った。": "Stamina -{n}.",
+  "HPが{n}回復した。": "HP +{n}.",
+  "HPが{n}減った。": "HP -{n}.",
+  "状態異常が消えた。": "Ailments cured.",
+  "何も起きなかった。": "Nothing happened."
+}

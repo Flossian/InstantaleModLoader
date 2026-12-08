@@ -200,6 +200,10 @@ def main():
         print("一覧の登録")
         check("登録が無ければ基本表情の5つ", expressions.names() == expressions.NAMES
               and expressions.guide() == expressions.GUIDE)
+        check("説明の言語: 表に無い言語は日本語（MOD の表の落とし先と同じ）、英語は英語",
+              expressions.guide("ru") == expressions.GUIDE and expressions.guide("zh-Hant") == expressions.GUIDE
+              and expressions.guide("ja") == expressions.GUIDE
+              and "smile=smiling, in a good mood" in expressions.guide("en"), expressions.guide("ru"))
         owner = Ctx()
         rows = [{"name": "smile"}, {"name": "shy", "meaning": "照れる\n恥ずかしがる"}, {"name": "shy"},
                 {"name": "Bad Name"}, {"name": "neutral"}, "x"]

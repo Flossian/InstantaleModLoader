@@ -17,11 +17,16 @@
   台・受け皿の品を外へ運んで離すと `on_drop(鍵, 元の場所, None)`
 
 Kivy は関数の中でだけ読む。
+
+画面の字は、入口が引いて辞書に入れた文と、この中の原文（`i18n.mark` の定数と `t("…")`）を画面の言語で出す
+（`lang/<言語>.json`。TECH.md §5.17）。項目名の枠の幅を測る字（`_text_width` に渡す原文）は訳さない。
 """
 import os
 import time
 
-from instantale_modloader import items, panels, ui
+from instantale_modloader import i18n, items, panels, ui
+
+t = i18n.translator(__file__)
 
 GOLD = (0.87, 0.75, 0.35, 1)
 GREEN = (0.40, 0.73, 0.42, 1)
@@ -50,7 +55,9 @@ BLOCK_LINE = (0.24, 0.24, 0.26, 1)
 #: 見出しの帯の左右の余白・項目名の枠の字の両脇の余白の合計・枠と値の間（upx）。
 BAND_PAD, CHIP_PAD, CHIP_GAP = 8, 24, 12
 #: 見出しの項目の区切り。
-HEAD_SEP = "　｜　"
+HEAD_SEP = i18n.mark("　｜　")
+#: 字の部品の間の空き。
+GAP = i18n.mark("　")
 #: 品を載せる台。4マス四方（1x4・2x2 も収まる）で、品がそれより大きければ品に合わせる。
 STAGE_CELLS = 4
 STAGE_FILL = (0.043, 0.043, 0.051, 1)
@@ -65,17 +72,20 @@ LOCKED_FILL = (0.12, 0.12, 0.13, 1)
 FORGE_BUTTON_W = 214
 #: 仕上がりの見込みの大きい字（`panels.NAME` に対する倍率）。
 OUTLOOK_SCALE = 1.25
-LEVEL_WORD = "強化段階"
-LEGEND = ("強化した段", "強化できる段", "腕前が足りない")
-FURNACE_TITLE = "素材"
-#: 所持品の素材の左上の札。
-MATERIAL_TAG = "素材"
-FORGE_LABEL = "強化する"
-OUTLOOK_TITLE = "仕上がりの見込み"
-OUTLOOK_EMPTY = "品を選ぶと出る"
-GAUGE_ZONES = (("鈍", 0.18, (0.27, 0.20, 0.20, 1)), ("並", 0.36, (0.35, 0.35, 0.35, 1)),
-               ("良", 0.45, GREEN), ("会心", 0.55, GOLD), ("良", 0.64, GREEN), ("並", 0.82, (0.35, 0.35, 0.35, 1)),
-               ("鈍", 1.0, (0.27, 0.20, 0.20, 1)))
+LEVEL_WORD = i18n.mark("強化段階")
+LEGEND = (i18n.mark("強化した段"), i18n.mark("強化できる段"), i18n.mark("腕前が足りない"))
+FURNACE_TITLE = i18n.mark("素材")
+#: 所持品の素材の左上の札（受け皿の見出し・強化段階の添え字と同じ原文なので、訳も同じになる）。
+MATERIAL_TAG = i18n.mark("素材")
+FORGE_LABEL = i18n.mark("強化する")
+OUTLOOK_TITLE = i18n.mark("仕上がりの見込み")
+OUTLOOK_EMPTY = i18n.mark("品を選ぶと出る")
+#: 帯の区切りの名前は `rules.ZONES` の名前と同じ原文。
+GAUGE_ZONES = ((i18n.mark("鈍"), 0.18, (0.27, 0.20, 0.20, 1)), (i18n.mark("並"), 0.36, (0.35, 0.35, 0.35, 1)),
+               (i18n.mark("良"), 0.45, GREEN), (i18n.mark("会心"), 0.55, GOLD), (i18n.mark("良"), 0.64, GREEN),
+               (i18n.mark("並"), 0.82, (0.35, 0.35, 0.35, 1)), (i18n.mark("鈍"), 1.0, (0.27, 0.20, 0.20, 1)))
+#: 幅の両端の間の記号。
+RANGE_SIGN = i18n.mark("〜")
 TONES = {"up": GREEN, "same": panels.DIM, "down": (0.80, 0.45, 0.40, 1), "gold": GOLD,
          "text": panels.TEXT, "dim": panels.DIM, "faint": panels.FAINT, "plus": PLUS, "minus": MINUS}
 
@@ -425,7 +435,7 @@ class ForgeWindow(object):
         line = self.line_height(panels.META)
         height = max(kit.base * panels.TITLE * 1.5, line * 2 + kit.px(2))
         head = BoxLayout(orientation="horizontal", spacing=kit.px(16), size_hint_y=None, height=height)
-        title = kit.label(model.get("title") or "鍛冶場", panels.TITLE, wrap=False)
+        title = kit.label(model.get("title") or t("鍛冶場"), panels.TITLE, wrap=False)
         title.pos_hint = {"center_y": 0.5}
         head.add_widget(title)
         info = BoxLayout(orientation="vertical", spacing=kit.px(2), size_hint_y=None, height=line * 2 + kit.px(2),
@@ -434,7 +444,7 @@ class ForgeWindow(object):
             parts = []
             for index, piece in enumerate(_pieces(row)):
                 if index:
-                    parts.append((HEAD_SEP, panels.FAINT))
+                    parts.append((t(HEAD_SEP), panels.FAINT))
                 parts.append(piece)
             label = kit.label(panels.markup(parts), panels.META, use_markup=True, wrap=False)
             label.pos_hint = {"right": 1}
@@ -472,7 +482,7 @@ class ForgeWindow(object):
         box = self.column_box()
         hint = _line(kit, model.get("grid_hint") or "", panels.TICK, panels.DIM, halign="right",
                      height=kit.base * panels.NAME * 1.4)
-        box.add_widget(_band(kit, "所持品", right=hint))
+        box.add_widget(_band(kit, t("所持品"), right=hint))
         grid = self.grid(model.get("grid") or {})
         holder = AnchorLayout(size_hint_y=None, height=grid.height)
         holder.add_widget(grid)
@@ -546,7 +556,7 @@ class ForgeWindow(object):
             widget.add_widget(_fill(mark, (0.04, 0.04, 0.04, 0.85)))
         if item.get("material"):
             # 素材の札（左上）。金は台の品と +n、水色は入れた素材の枠に使うので、暗い地に白い字
-            tag = kit._font(Label(text=MATERIAL_TAG, color=panels.TEXT, font_size=kit.base * panels.TICK,
+            tag = kit._font(Label(text=t(MATERIAL_TAG), color=panels.TEXT, font_size=kit.base * panels.TICK,
                                   size_hint=(None, None), bold=True))
             tag.texture_update()
             tag.size = (tag.texture_size[0] + 8, tag.texture_size[1] + 2)
@@ -590,7 +600,7 @@ class ForgeWindow(object):
         box.add_widget(holder)
         auto = self.auto_button(model["auto"], kit.base * panels.NAME * 1.4 - kit.px(6)) \
             if model.get("auto") is not None else None
-        box.add_widget(_band(kit, "鍛え方", right=auto))
+        box.add_widget(_band(kit, t("鍛え方"), right=auto))
         cards = BoxLayout(orientation="vertical", spacing=kit.px(10), size_hint_y=None)
         cards.bind(minimum_height=cards.setter("height"))
         for way in model.get("ways") or []:
@@ -624,7 +634,7 @@ class ForgeWindow(object):
         row.add_widget(self.ladder(stage, row_h))
         box.add_widget(row)
         level, cap = int(stage.get("level") or 0), int(stage.get("cap") or 5)
-        box.add_widget(_line(kit, "{}　{} / {}".format(LEVEL_WORD, level, cap), panels.NAME, panels.TEXT,
+        box.add_widget(_line(kit, t("強化段階　{level} / {cap}", level=level, cap=cap), panels.NAME, panels.TEXT,
                              halign="center", height=count_h))
         box.add_widget(self.legend(legend_h))
         return box
@@ -697,7 +707,7 @@ class ForgeWindow(object):
         kit = self.kit
         cell = cell_px()
         box = BoxLayout(orientation="vertical", spacing=kit.px(6), padding=(kit.px(6), 0))
-        box.add_widget(_line(kit, FURNACE_TITLE, panels.META, panels.TEXT, halign="center"))
+        box.add_widget(_line(kit, t(FURNACE_TITLE), panels.META, panels.TEXT, halign="center"))
         holder = AnchorLayout(size_hint_y=None, height=cell)
         if info.get("image") or info.get("name"):
             slot = self.mover.item(self.drag_info({"key": info.get("key"), "accepts": ["furnace"],
@@ -754,15 +764,15 @@ class ForgeWindow(object):
             color = GOLD if index < cap else panels.FAINT
             text = "+{}".format(index + 1)
             if need and index + 1 >= need:
-                text += "  [size={}][color={}]素材[/color][/size]".format(int(kit.base * panels.TICK * 0.85),
-                                                                        panels.hex_of(panels.FAINT))
+                text += "  [size={}][color={}]{}[/color][/size]".format(int(kit.base * panels.TICK * 0.85),
+                                                                      panels.hex_of(panels.FAINT), t(MATERIAL_TAG))
             label = kit._font(Label(text=text, color=color, font_size=kit.base * panels.TICK, markup=True,
                                     size_hint=(None, None)))
             label.texture_update()
             label.size = label.texture_size
             layout.add_widget(label)
             labels.append(label)
-        title = kit._font(Label(text=LEVEL_WORD, color=panels.TEXT, font_size=kit.base * panels.META, bold=True,
+        title = kit._font(Label(text=t(LEVEL_WORD), color=panels.TEXT, font_size=kit.base * panels.META, bold=True,
                                 size_hint=(None, None)))
         title.texture_update()
         title.size = title.texture_size
@@ -809,7 +819,7 @@ class ForgeWindow(object):
                 ln.rectangle = (w.x, w.y, w.width, w.height)
             chip.bind(pos=place)
             row.add_widget(chip)
-            label = kit.label(text, panels.TICK, panels.DIM, wrap=False)
+            label = kit.label(t(text), panels.TICK, panels.DIM, wrap=False)
             label.pos_hint = {"center_y": 0.5}
             row.add_widget(label)
             row.add_widget(Widget(size_hint_x=None, width=kit.px(14)))
@@ -820,7 +830,7 @@ class ForgeWindow(object):
         """帯の右の「お任せで打つ」（押すと打ち込みを飛ばして、そのまま強化する）。`auto` は {text, enabled}。"""
         from kivy.uix.anchorlayout import AnchorLayout
         kit = self.kit
-        text = auto.get("text") or "お任せで打つ"
+        text = auto.get("text") or t("お任せで打つ")
         enabled = bool(auto.get("enabled"))
         cls = _classes()["box"]
         width = _text_width(kit, text, panels.META) + kit.px(14) * 2 + kit.px(4)
@@ -871,7 +881,7 @@ class ForgeWindow(object):
         width = kit.px(FORGE_BUTTON_W)
         button = cls(orientation="horizontal", size_hint=(None, None), size=(width, height), padding=(kit.px(14), 0))
         kit.framed(button, color=panels.LINE if enabled else panels.FAINT)
-        left = way.get("button") or FORGE_LABEL
+        left = way.get("button") or t(FORGE_LABEL)
         right = way.get("price_text") or ""
         if not enabled and way.get("reason"):
             left, right = way["reason"], ""
@@ -893,7 +903,7 @@ class ForgeWindow(object):
         kit = self.kit
         smith = model.get("smith") or {}
         box = self.column_box()
-        box.add_widget(_band(kit, "鍛冶屋の主"))
+        box.add_widget(_band(kit, t("鍛冶屋の主")))
         side_px = kit.px(FACE) * cell_px() / 64.0       # 4:3 の窓では所持品のマスと同じく 3/4
         top = BoxLayout(orientation="horizontal", size_hint_y=None, height=side_px, spacing=kit.px(16))
         face = kit.framed(BoxLayout(size_hint=(None, None), size=(side_px, side_px)))
@@ -908,7 +918,7 @@ class ForgeWindow(object):
         # 4:3 の窓では欄が狭く、名前の字を一回り小さくする（最後の1字だけが次の行へ落ちた）
         side.add_widget(kit.label(smith.get("name") or "", panels.NAME if cell_px() >= 64 else panels.BODY,
                                   wrap=True))
-        side.add_widget(kit.label(panels.markup([("腕前　", panels.DIM), (smith.get("stars_text") or "", GOLD)]),
+        side.add_widget(kit.label(panels.markup([(t("腕前") + t(GAP), panels.DIM), (smith.get("stars_text") or "", GOLD)]),
                                   panels.BODY, use_markup=True))
         if smith.get("level_text"):
             side.add_widget(kit.label(smith["level_text"], panels.META, panels.FAINT))
@@ -924,7 +934,7 @@ class ForgeWindow(object):
         self.outlook_way = False
         box.add_widget(self.outlook)
         box.add_widget(self.divider())
-        box.add_widget(_line(kit, "この店で鍛えた品", panels.BODY, panels.TEXT))
+        box.add_widget(_line(kit, t("この店で鍛えた品"), panels.BODY, panels.TEXT))
         history = kit.column(spacing=6)
         for name, plus, note in smith.get("history") or []:
             line = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * panels.BODY * 1.5)
@@ -935,7 +945,7 @@ class ForgeWindow(object):
             history.add_widget(line)
             history.add_widget(_line(kit, note, panels.TICK, panels.DIM))
         if not smith.get("history"):
-            history.add_widget(kit.label("まだ無い", panels.META, panels.FAINT))
+            history.add_widget(kit.label(t("まだ無い"), panels.META, panels.FAINT))
         box.add_widget(kit.scroller(history))
         box.add_widget(Widget(size_hint_y=None, height=0))
         return box
@@ -949,31 +959,33 @@ class ForgeWindow(object):
         kit = self.kit
         box.clear_widgets()
         stat = self.model.get("stat_label") or ""
-        title = [(OUTLOOK_TITLE, panels.TEXT)]
+        title = [(t(OUTLOOK_TITLE), panels.TEXT)]
         if way is not None and way.get("lo") is not None:
-            title.append(("　" + way.get("name", ""), panels.DIM))
+            title.append((t(GAP) + way.get("name", ""), panels.DIM))
         box.add_widget(kit.label(panels.markup(title), panels.BODY, use_markup=True))
         if way is None or way.get("lo") is None:
-            box.add_widget(kit.label(OUTLOOK_EMPTY, panels.META, panels.FAINT))
+            box.add_widget(kit.label(t(OUTLOOK_EMPTY), panels.META, panels.FAINT))
             return
         lo, hi, now = int(way["lo"]), int(way["hi"]), int(way["now"])
         big = panels.NAME * OUTLOOK_SCALE
+        # 色の違う部品を並べる行なので、語順は部品の並びのまま（訳はこの並びで読める形にしてある）
+        since = t("今の {now} から ", now=now)
         if lo == hi:
             main = [(stat + " ", panels.TEXT), (str(lo), _tone(lo - now))]
-            sub = [("今の {} から ".format(now), panels.DIM), (_signed(lo - now), _tone(lo - now))]
+            sub = [(since, panels.DIM), (_signed(lo - now), _tone(lo - now))]
         else:
-            main = [(stat + " ", panels.TEXT), (str(lo), _tone(lo - now)), ("〜", panels.DIM),
+            main = [(stat + " ", panels.TEXT), (str(lo), _tone(lo - now)), (t(RANGE_SIGN), panels.DIM),
                     (str(hi), _tone(hi - now))]
-            sub = [("今の {} から ".format(now), panels.DIM), (_signed(lo - now), _tone(lo - now)), ("〜", panels.DIM),
+            sub = [(since, panels.DIM), (_signed(lo - now), _tone(lo - now)), (t(RANGE_SIGN), panels.DIM),
                    (_signed(hi - now), _tone(hi - now))]
         box.add_widget(_line(kit, panels.markup(main), big, panels.TEXT, height=kit.base * big * 1.4))
         box.add_widget(_line(kit, panels.markup(sub), panels.META, panels.DIM))
         foot = []
         value = way.get("value")
         if value:
-            foot += [("価値 ", panels.TEXT), (str(value[1]), _tone(value[1] - value[0]))]
+            foot += [(t("価値") + " ", panels.TEXT), (str(value[1]), _tone(value[1] - value[0]))]
         if way.get("price_text"):
-            foot += [("　代金 " if foot else "代金 ", panels.TEXT), (way["price_text"], panels.TEXT)]
+            foot += [((t(GAP) if foot else "") + t("代金") + " ", panels.TEXT), (way["price_text"], panels.TEXT)]
         if foot:
             box.add_widget(_line(kit, panels.markup(foot), panels.BODY, panels.TEXT))
         if not way.get("enabled") and way.get("reason"):
@@ -1011,7 +1023,7 @@ class RangeBar(object):
         lo_label = label(str(int(lo)), panels.TEXT)
         # 下と上が同じ幅（伸びしろの無い品）は値を1つだけ出す
         hi_label = label(str(int(hi)) if int(hi) != int(lo) else "", panels.TEXT)
-        now_label = label("今 {}".format(int(now)), panels.DIM)
+        now_label = label(t("今 {now}", now=int(now)), panels.DIM)
 
         def place(*_args):
             w = layout.width
@@ -1198,7 +1210,7 @@ class Band(object):
             pointer = Triangle()
         names = []
         for name, _end, _color in GAUGE_ZONES:
-            label = _line(kit, name, panels.TICK, panels.DIM, halign="center", height=label_h)
+            label = _line(kit, t(name), panels.TICK, panels.DIM, halign="center", height=label_h)
             label.size_hint_x = None
             bar.add_widget(label)
             names.append(label)

@@ -494,6 +494,17 @@ def scene_wrap():
         del sent[:]
         other_hook(nested, "quest_referee_event_resolve", event, AREA)
         check("包みが重なっても1回だけ当てる", len(sent) == 1 and "'no_effect'" in sent[0][1][0]["content"])
+
+        # 英語表示で日本語用の関数を英語の送信関数で走らせる経路（151_）でも表を当てる
+        english_hook = ctx.hooks.get("scripts.llm.english.llm_manager:send_request")
+        english_world = ctx.hooks.get("scripts.llm.english.llm_manager_world_generate:send_request")
+        check("言語別の送信関数も包む", english_hook is not None and english_world is not None, sorted(ctx.hooks))
+        del sent[:]
+        english_hook(game_send, "quest_referee_event_resolve", event, AREA)
+        check("言語別の送信関数でも表を当てる", len(sent) == 1 and "'no_effect'" in sent[0][1][0]["content"])
+        del sent[:]
+        english_world(game_send, "create_settlement_detail", MESSAGE, AREA)
+        check("言語別の街の生成は書き直さず頼み直さない", len(sent) == 1 and sent[0][1] is MESSAGE)
         lines = read_log()
         check("記録は組み合わせごとに初回", sum("fixed quest_referee_event_resolve [effect] x1" in line
                                               for line in lines) == 1, lines)

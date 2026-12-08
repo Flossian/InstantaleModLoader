@@ -387,6 +387,26 @@ check("鍛冶屋の主との会話の先頭に 売買する", app4.buttons[0]["t
       [e["text"] for e in app4.buttons])
 check("例外を出していない（鍛冶屋）", not ctx.errors, ctx.errors)
 
+print("英語の画面（差し込むボタンの字はゲームの訳の表で引く）")
+_languages = types.ModuleType("scripts.languages")
+_languages.language = "en"
+_languages.tr = lambda text: {"売買する": "Trade"}.get(text, text)
+_saved_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = _languages
+try:
+    app4.buttons = [{"text": "Equipment Upgrade", "spec": Spec("EquipmentReinforcementStart")},
+                    {"text": "Leave", "spec": Spec("MovePhaseManager")},
+                    {"text": "Talk", "spec": Spec("DisplayTalkChoice")}]
+    refresh4(lambda self, *a, **k: "drawn", app4)
+    check("英語: 鍛冶屋の画面の先頭に Trade", [e["text"] for e in app4.buttons][0] == "Trade",
+          [e["text"] for e in app4.buttons])
+    check("英語: 施設の choices の鍵は原文のまま", "売買する" in smith4.choices, list(smith4.choices))
+finally:
+    if _saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = _saved_languages
+
 print("主との会話の LLM（返答の種類に売買を足す）")
 TALK = "scripts.llm.llm_manager:conversation_facilitator"
 TALK_AFTER = "scripts.llm.llm_manager:conversation_facilitator_after_retrieval"
@@ -708,6 +728,25 @@ try:
     fill_shop("medical_facility")
     check("足す: 混ぜる設定なら足さない", asked_fill == [] and built == [], (asked_fill, built))
     module.MIXED_GEAR = False
+    fill_shop("medical_facility")
+    check("足す: 日本語の頼みは「日本語で」のまま・言語の指示なし",
+          asked_fill and "- item_name: 日本語で。" in asked_fill[0] and "- description: 日本語で1〜2文。" in asked_fill[0]
+          and llm.language_rule("en") not in asked_fill[0], asked_fill)
+    from instantale_modloader import i18n  # noqa: E402
+    with i18n.override("en"):
+        fill_shop("medical_facility")
+        check("英語: 足す頼みは名前と説明を英語で書かせる", asked_fill and "- item_name: 英語で。" in asked_fill[0]
+              and "- description: 英語で1〜2文。" in asked_fill[0], asked_fill)
+        check("英語: 足す頼みの末尾に出力の言語の指示", asked_fill and asked_fill[0].endswith(llm.language_rule("en")), asked_fill)
+        tidy_name = "A" * 70
+        saved_fake = fake_ask
+        llm.ask = lambda *a, **k: (asked_fill.append(a[2][0]["content"]), {"items": [
+            {"item_name": tidy_name, "description": "", "item_type": "healing_item", "item_sub_type": "medicine",
+             "value": 20, "item_appearance": "a jar", "rarity": "common"}]})[1]
+        fill_shop("medical_facility")
+        names = [item.name for item in keeper.inventory.inventory.values()]
+        check("英語: 品の名前は 80 字まで残す（日本語の 40 字で切らない）", tidy_name in names, names)
+        llm.ask = saved_fake
 finally:
     llm.ask, llm.create_structure, module.random.randint = saved_ask, saved_structure, saved_randint
 gear_shop("medical_facility")
@@ -757,6 +796,56 @@ shop_lineup.withdraw_note("926_test")
 check("足す文: 下げたら足さない", shop_lineup.notes_of(medic) == "")
 check("例外を出していない（最後）", not ctx.errors, ctx.errors)
 shop_lineup.reset()
+
+print("英語の世界（店の鍵は Trade、主の説明の文は英語）")
+EN_OTHER = "  - For any other request or deal: write the reply in casual_response.\n"
+EN_TABLE = {
+    "売買する": {"ja": "売買する", "en": "Trade"},
+    "出る": {"ja": "出る", "en": "Leave"},
+    module.OTHER_LINES[0]: {"ja": module.OTHER_LINES[0], "en": EN_OTHER},
+}
+_en_languages = types.SimpleNamespace(
+    language="en", tr=lambda text: EN_TABLE.get(text, {}).get("en", text),
+    translate_dict=EN_TABLE, pattern_dict=[])
+_saved_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = _en_languages
+i18n.reset()
+try:
+    module, ctx = setup()
+    en_shop = make_facility(ctx, "3", "general_store", "1", hooked=False)
+    en_shop.choices = {"Trade": SHOP_SPEC, "Leave": MOVE_SPEC}
+    ctx.hooks[FACILITY_INIT](lambda self, *a, **k: None, en_shop, None, None, {})
+    en_inn = make_facility(ctx, "7", "inn", "4", hooked=False)
+    en_inn.choices = {"Leave": MOVE_SPEC}
+    ctx.hooks[FACILITY_INIT](lambda self, *a, **k: None, en_inn, None, None, {})
+    check("英語: 宿屋の先頭に店と同じ鍵 Trade", list(en_inn.choices) == ["Trade", "Leave"], en_inn.choices)
+    check("英語: 値は店の写し", en_inn.choices.get("Trade") == SHOP_SPEC, en_inn.choices)
+    check("英語: 写した鍵の記録", "entry: copied 'Trade'" in log_text(), log_text())
+    check("英語: 店は触らない", list(en_shop.choices) == ["Trade", "Leave"], en_shop.choices)
+    en_smith = make_facility(ctx, "12", "blacksmith", "7", hooked=False)
+    en_smith.choices = {"Trade": SHOP_SPEC, "Leave": MOVE_SPEC}
+    ctx.hooks[FACILITY_INIT](lambda self, *a, **k: None, en_smith, None, None, {})
+    check("英語: 既に Trade のある施設には二重に足さない", list(en_smith.choices) == ["Trade", "Leave"], en_smith.choices)
+    with i18n.override("en"):
+        en_text = ("  - For small talk or questions: write the reply in casual_response.\n"
+                   "  - For upgrade requests: write the reply in upgrade_response.\n" + EN_OTHER)
+        kinds, text, changed = module.add_selling(["casual_response"], en_text, "blacksmith", llm.prompt_language())
+        check("英語: 返答の種類に selling_response", changed and kinds == ["casual_response", "selling_response"], kinds)
+        check("英語: 英語の1行を「For any other request」の行の前に入れる",
+              text == en_text.replace(EN_OTHER, module.SELLING_LINES["en"]
+                                      + module.SELLS_BY_LANGUAGE["en"]["blacksmith"] + "\n" + EN_OTHER), text)
+        check("英語: 英語の説明の文に日本語の行を入れない", module.SELLING_LINE not in text, text)
+    check("日本語のプロンプトには日本語の行（言語の引数が ja）",
+          module.add_selling(["casual_response"], SMITH_TEXT, "blacksmith", "ja")[1]
+          == SMITH_TEXT.replace("  - それ以外", module.SELLING_LINE + module.SELLS["blacksmith"] + "\n  - それ以外"))
+    check("例外を出していない（英語の世界）", not ctx.errors, ctx.errors)
+finally:
+    if _saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = _saved_languages
+    i18n.reset()
+    shop_lineup.reset()
 
 if failures:
     print("FAILED: " + ", ".join(failures))

@@ -14,7 +14,7 @@
 """
 import random
 
-from instantale_modloader import quest_generation
+from instantale_modloader import i18n, llm, quest_generation
 
 # ---------------------------------------------------------------- 設定（mod.json と同じ既定値）
 
@@ -23,6 +23,20 @@ CHANCE_PERCENT = 30
 
 #: 街の3欄の代わりに渡す文。
 NOTE_WORLD_ONLY = "（この街の描写は意図的に伏せてある。世界の概要だけを手掛かりに、この街の特徴に依らない依頼を作ること。依頼人はこの街に居る人物とし、舞台は街の外の別の場所でもよい）"
+#: 上の文の既定（mod.json の default と同じ文）。設定がこの文のままのときだけ、プロンプトの言語の訳
+#: （`lang/<言語>.json`）を渡す（手で書いた文は書いたまま）。設定画面も同じ表で既定値を画面の言語に引く。
+DEFAULT_NOTE_WORLD_ONLY = i18n.mark(
+    "（この街の描写は意図的に伏せてある。世界の概要だけを手掛かりに、この街の特徴に依らない依頼を作ること。"
+    "依頼人はこの街に居る人物とし、舞台は街の外の別の場所でもよい）")
+t = i18n.translator(__file__)
+
+
+def note_world_only(lang=None):
+    """街の3欄の代わりに渡す文。`lang` を省けば今のプロンプトの言語（`llm.prompt_language()`）。"""
+    if NOTE_WORLD_ONLY == DEFAULT_NOTE_WORLD_ONLY:
+        return t.lookup(NOTE_WORLD_ONLY, lang or llm.prompt_language())
+    return NOTE_WORLD_ONLY
+
 
 LOG_BASENAME = "quest_from_world.log"
 
@@ -46,8 +60,9 @@ def apply(ctx):
         quest_difficulty = request.get("quest_difficulty")
         if roll(CHANCE_PERCENT):
             write("world-only: settlement={!r} difficulty={!r}".format(settlement_name, quest_difficulty))
+            note = note_world_only()
             for name in ("settlement_overview", "settlement_structure_description", "area_description"):
-                request.set(name, NOTE_WORLD_ONLY)
+                request.set(name, note)
         else:
             write("as-is: settlement={!r} difficulty={!r}".format(settlement_name, quest_difficulty))
 

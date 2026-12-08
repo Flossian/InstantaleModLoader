@@ -167,8 +167,16 @@ def extract_material(save_data_dict):
     return "\n".join(lines)
 
 
+#: 抽出のプロンプトの根拠の長さ（`EXTRACT_SYSTEM` の中の言い方）。英語の材料では日本語の1字がおよそ2.5字に当たる見積もりで
+#: 長さだけを替える（プロンプトの文は日本語のまま。TECH.md §5.3）。
+EVIDENCE_LENGTH = "10〜60字"
+EVIDENCE_LENGTHS = {"ja": EVIDENCE_LENGTH, "en": "25〜150字"}
+
+
 def extract_messages(material):
-    return [{"role": "system", "content": EXTRACT_SYSTEM},
+    length = rules.for_language(EVIDENCE_LENGTHS, EVIDENCE_LENGTH)
+    system = EXTRACT_SYSTEM if length == EVIDENCE_LENGTH else EXTRACT_SYSTEM.replace(EVIDENCE_LENGTH, length)
+    return [{"role": "system", "content": system},
             {"role": "user", "content": material}]
 
 
@@ -370,7 +378,8 @@ def trend_material(save_data_dict, ledger, *, incidents, standings):
     world = world_data_of(save_data_dict)
     lines = ["【世界の設定】", _cut(world.get("overview"), OVERVIEW_LIMIT), "",
              factions_block(ledger, towns)]
-    recent = [event.get("rumor") for event in (ledger.get("events") or [])[-RECENT_EVENTS:]
+    # 噂は台帳に全文で書いてある。頼みに入れるときだけ切る（`rules.rumor_for_prompt`）
+    recent = [rules.rumor_for_prompt(event.get("rumor")) for event in (ledger.get("events") or [])[-RECENT_EVENTS:]
               if event.get("rumor")]
     lines += ["", "【これまでの情勢（古い順）】"] + (["- " + r for r in recent] or ["なし"])
     lines += ["", "【前回からの街の出来事】"] + (incidents or ["なし"])

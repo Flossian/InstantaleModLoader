@@ -24,6 +24,11 @@ if MOD_DIR not in sys.path:
 import date_rules as rules  # noqa: E402
 import modtool  # noqa: E402
 
+modtool.add_loader_path(modtool.locate(MOD_DIR)[0], MOD_DIR)   # ローダを sys.path に載せる（言語は main() で決める）
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 
 def small_int(text):
     """欄の数。読めなければ None。"""
@@ -55,10 +60,10 @@ class MonthsEditor(object):
         head.pack(fill="x", pady=(0, 6))
         self.year_var = tk.StringVar()
         self.count_var = tk.StringVar()
-        ttk.Label(head, text="1年の日数").pack(side="left", padx=(0, 6))
+        ttk.Label(head, text=t("1年の日数")).pack(side="left", padx=(0, 6))
         year_box = ttk.Entry(head, textvariable=self.year_var, width=8)
         year_box.pack(side="left", padx=(0, 16))
-        ttk.Label(head, text="月数").pack(side="left", padx=(0, 6))
+        ttk.Label(head, text=t("月数")).pack(side="left", padx=(0, 6))
         count_box = ttk.Spinbox(head, textvariable=self.count_var, width=6, from_=1,
                                 to=rules.MAX_MONTHS)
         count_box.pack(side="left", padx=(0, 16))
@@ -67,9 +72,9 @@ class MonthsEditor(object):
         self.table = ttk.Frame(self.frame)
         self.table.pack(fill="x")
         self.table.columnconfigure(1, weight=1)
-        ttk.Label(self.table, text="月", style="Faint.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 10))
-        ttk.Label(self.table, text="名前（無くてよい）", style="Faint.TLabel").grid(row=0, column=1, sticky="w")
-        ttk.Label(self.table, text="日数", style="Faint.TLabel").grid(row=0, column=2, sticky="w", padx=(10, 0))
+        ttk.Label(self.table, text=t("月"), style="Faint.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 10))
+        ttk.Label(self.table, text=t("名前（無くてよい）"), style="Faint.TLabel").grid(row=0, column=1, sticky="w")
+        ttk.Label(self.table, text=t("日数"), style="Faint.TLabel").grid(row=0, column=2, sticky="w", padx=(10, 0))
 
         self.year_var.trace_add("write", lambda *_args: self.on_year())
         self.count_var.trace_add("write", lambda *_args: self.on_count())
@@ -101,7 +106,7 @@ class MonthsEditor(object):
             index = len(self.rows)
             name_var = tk.StringVar(value=self.names[index] if index < len(self.names) else "")
             days_var = tk.StringVar()
-            mark = ttk.Label(self.table, text="{}月".format(index + 1))
+            mark = ttk.Label(self.table, text=t("{n}月", n=index + 1))
             mark.grid(row=index + 1, column=0, sticky="w", padx=(0, 10), pady=1)
             name_box = ttk.Entry(self.table, textvariable=name_var)
             name_box.grid(row=index + 1, column=1, sticky="ew", pady=1)
@@ -118,7 +123,7 @@ class MonthsEditor(object):
     def write_back(self):
         """表を文字列へ。読めない日数があれば書かない（直前の正しい値が残る）。"""
         months = self.months()
-        self.warning.configure(text="" if months else "日数は1以上の数で入れてください")
+        self.warning.configure(text="" if months else t("日数は1以上の数で入れてください"))
         if months:
             self.var.set(rules.format_months(months))
             self.show_totals(months)
@@ -168,10 +173,10 @@ class MonthsEditor(object):
     def redistribute(self, total, count):
         """`total` 日を `count` か月へ均等に割り振る。入らない組み合わせは表を動かさない。"""
         if total is None or count is None or not 1 <= count <= rules.MAX_MONTHS:
-            self.warning.configure(text="月数は1から{}までの数で入れてください".format(rules.MAX_MONTHS))
+            self.warning.configure(text=t("月数は1から{max}までの数で入れてください", max=rules.MAX_MONTHS))
             return
         if total < count or total > count * rules.MAX_DAYS_IN_MONTH:
-            self.warning.configure(text="1年の日数は月数より少なくできません")
+            self.warning.configure(text=t("1年の日数は月数より少なくできません"))
             return
         current = self.months()
         if current and len(current) == count and sum(days for _name, days in current) == total:
@@ -205,6 +210,7 @@ def build_window(mod_dir=MOD_DIR):
 
 
 def main():
+    modtool.use_game_language(MOD_DIR)
     build_window().mainloop()
 
 

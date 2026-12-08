@@ -26,11 +26,13 @@ import random
 import re
 import threading
 
-from instantale_modloader import (arrivals, choices, durations, frames, hudicons, jobs, llm, loads, modnpc,
+from instantale_modloader import (arrivals, choices, durations, frames, hudicons, i18n, jobs, llm, loads, modnpc,
                                   panels, prices, quest_claims, quest_ends, quest_generation, shopping,
                                   state as loader_state, town_events, ui)
 
 from . import incidents, window
+
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -53,26 +55,38 @@ WINDOW_DAYS = "日数"           # 窓の日付の出し方（日数／あいま
 WINDOW_EFFECTS = "数字"        # 窓に出す値段の影響（数字／言葉／出さない）
 
 # ---- 文（ゲーム画面の文は常体）--------------------------------------------
-BOARD_TEXT = "掲示板に、{name}にまつわる依頼が新しく貼り出されている。"
+BOARD_TEXT = i18n.mark("掲示板に、{name}にまつわる依頼が新しく貼り出されている。")
 #: 掲示板で出来事の依頼のボタンの題の後ろに付ける印（写しの文言だけ。セーブには素の題が残る）。
 #: 題は同じになることがあるので、どれを片付ければ出来事が終わるかはこの印で見分ける（VERIFICATION.md §3.97）。
-QUEST_MARK = "（街の出来事）"
+QUEST_MARK = i18n.mark("（街の出来事）")
 #: 掲示板の依頼のボタンが呼ぶクラス（`QuestChoiceManager(app, quest_type, quest_id)`。GAME.md §2.9）。
 QUEST_CHOICE_CLS = "QuestChoiceManager"
-SOLVED_TEXT = "{town}の{name}は、これで収まるだろう。"
+SOLVED_TEXT = i18n.mark("{town}の{name}は、これで収まるだろう。")
 #: 街での行動（窓口 `town_events` の nudge）で困り事の段が動いたとき。知らせは頼んだ MOD でなくここが出す。
 #: 良い出来事の段の動きには文を出さない。
-EASED_TEXT = "{town}の{name}は、収まる方へ向かった。"
-WORSENED_TEXT = "{town}の{name}は、悪い方へ進んだ。"
-RIVAL_SOLVED_TEXT = "{town}の{name}は、冒険者の{rival}が片付けたらしい。"
+EASED_TEXT = i18n.mark("{town}の{name}は、収まる方へ向かった。")
+WORSENED_TEXT = i18n.mark("{town}の{name}は、悪い方へ進んだ。")
+RIVAL_SOLVED_TEXT = i18n.mark("{town}の{name}は、冒険者の{rival}が片付けたらしい。")
+#: 片付けた冒険者の名前が無いとき（`RIVAL_SOLVED_TEXT` の `{rival}`）。
+SOMEONE_TEXT = i18n.mark("誰か")
 OUTBREAK_TEXT = "{line}"
-GUIDE_TEXT = "{guild}に行けば、この件で人手を求める依頼が出ているかもしれない。"
-GUILD_FALLBACK = "ギルド"
+GUIDE_TEXT = i18n.mark("{guild}に行けば、この件で人手を求める依頼が出ているかもしれない。")
+GUILD_FALLBACK = i18n.mark("ギルド")
 LOCAL_NOTE = "いまこの土地では「{name}」が起きている（{stage}）。{line}"
 RUMOR_NOTE = "噂: {line}"
 PROFILE_NOTE = "【この土地の情勢】{name}（{stage}）。{line}"
 BRIEF = ("\n\n【この街でいま起きている出来事】{name}（{stage}）: {what}。\n"
          "今回の依頼は、次の内容にすること: {quest}。")
+#: 日本語でない世界の会話の文脈・語りの素材・依頼の生成の頼みと、文の終わりの句点（`llm.for_language` で引く。
+#: 表に無い言語は原文）。どれもゲームのその言語のプロンプトに入る。見出しはゲームの英語のプロンプトの角括弧の形。
+NOTES_BY_LANGUAGE = {"en": {
+    "local": "Right now, \"{name}\" is happening in this land ({stage}). {line}",
+    "rumor": "Rumor: {line}",
+    "profile": "[Situation in This Land] {name} ({stage}). {line}",
+    "brief": ("\n\n[What Is Happening in This Town Now] {name} ({stage}): {what}.\n"
+              "Make this quest about the following: {quest}."),
+    "period": ".",
+}}
 
 # ---- コード側の決まり -------------------------------------------------------
 OWNER = "338_town_incidents"
@@ -85,6 +99,16 @@ MANAGER_TEXT = "mod_town_incidents_text"
 TEXT_TIMEOUT = 90
 NAME_CHARS = 20
 LINE_CHARS = 90
+#: 書かせる文の長さ（頼みの「12字まで」「60字まで」）と、会話・語り・依頼の生成のプロンプトに入れるときの上限
+#: （`NAME_CHARS` / `LINE_CHARS`。`prompt_name` / `prompt_line`）の言語ごとの値。控えとウィンドウ・物語欄の文は全文。
+#: 英語は日本語の1字がおよそ2〜3字に当たる見込みで、頼む長さ 12→30・60→150、入れるときの上限 20→48・90→220。
+NAME_CHARS_BY_LANGUAGE = {"ja": NAME_CHARS, "en": 48}
+LINE_CHARS_BY_LANGUAGE = {"ja": LINE_CHARS, "en": 220}
+#: 控えに書くときの上限は、入れるときの上限のこの倍（`keep_line`）。
+#: 暴走した答え（同じ句の繰り返しなど）で控えとウィンドウが膨らまないようにするためだけの上限で、ふつうの答えは切らない。
+KEEP_TIMES = 4
+#: 頼み（`TEXT_PROMPT`）の中の長さの句と、日本語でない世界で差し替える句。
+PROMPT_LENGTHS = {"ja": ("呼び名。12字まで", "常体、60字まで"), "en": ("呼び名。30字まで", "常体、150字まで")}
 FIT_TRIES = 2                  # 世界に合わないと言われたときに引き直す回数
 RUMOR_LIMIT = 2
 RUMOR_STAGE = 2                # よその街で噂になる段
@@ -100,7 +124,7 @@ ICON_FILES = ("icon_caution.png", "icon_caution_hover.png", "icon_caution_click.
 #: 左下の一覧での並び（`339_` の勢力と情勢より前）。
 ICON_ORDER = 10
 #: 窓を開くときの音。キャラ情報と同じ（ゲームは開くときだけ鳴らし、閉じるときは鳴らさない）。
-VIEW_TITLE = "各地の出来事"
+VIEW_TITLE = i18n.mark("各地の出来事")
 
 #: 起こさない出来事の英名（カンマ区切り）。設定画面の「出来事の種類」タブが書く。
 DISABLED_KINDS = ""
@@ -286,7 +310,7 @@ def apply(ctx):
             return ""
         area = (ui.world_areas(app) or {}).get(str(event.get("area")))
         name = ui.facility_name(app, guild_of(area)) if area is not None else ""
-        return GUIDE_TEXT.format(guild=name or GUILD_FALLBACK)
+        return t(GUIDE_TEXT, guild=name or t(GUILD_FALLBACK))
 
     def towns(app):
         """起きる候補の街 `[(id, 名前, 規模)]`。訪れたことがあり（施設が作られている）、ギルドのある街。"""
@@ -308,11 +332,32 @@ def apply(ctx):
         text = descriptions.get("overview") if isinstance(descriptions, dict) else None
         return text.strip() if isinstance(text, str) and text.strip() else "（不明）"
 
-    def stage_name(event):
-        return incidents.stage_name(event)
+    def lang():
+        """表の文と、ゲームのプロンプトへ足す文の言語（ローダの `llm.prompt_language`。日本語は原文の表）。"""
+        return llm.prompt_language()
 
-    def name_of(event):
-        return incidents.text_of(event, "name")
+    def stage_name(event, code=None):
+        """いまの段の名前の、言語 `code`（省けば今の言語）の形（控えに書く名前は `incidents.stage_name` の原文のまま）。"""
+        return incidents.stage_label(event, code or lang())
+
+    def name_of(event, code=None):
+        return incidents.text_of(event, "name", code or lang())
+
+    def name_limit(code=None):
+        """呼び名をプロンプトに入れるときの上限（言語 `code`。省けば今のプロンプトの言語。表に無い言語は日本語の値）。"""
+        return llm.for_language(NAME_CHARS_BY_LANGUAGE, code) or NAME_CHARS
+
+    def line_limit(code=None):
+        """文をプロンプトに入れるときの上限（`name_limit` と同じ引き方）。"""
+        return llm.for_language(LINE_CHARS_BY_LANGUAGE, code) or LINE_CHARS
+
+    def prompt_name(event, code=None):
+        """プロンプトに入れる呼び名。控えと画面は全文のまま、入れるときだけ上限で切る。"""
+        return frames.short(name_of(event, code), name_limit(code))
+
+    def prompt_line(text, code=None):
+        """プロンプトに入れる文（情景・噂・依頼の中身）。入れるときだけ上限で切る。"""
+        return frames.short(text, line_limit(code))
 
     def claims_by_quest(app):
         """ほかの冒険者が狙っている・片付けた依頼 `{依頼 id: {"state", "by"}}`（窓口 `quest_claims`）。"""
@@ -350,11 +395,20 @@ def apply(ctx):
             summary_rule=summary_rule(kind),
             arrive_rule=arrive_rule(kind),
             quest_rule=QUEST_GOOD if incidents.is_good(kind) else QUEST_TROUBLE)
-        return [{"role": "user", "content": prompt}]
+        # 指示は日本語のまま、書かせる言語と長さだけ世界の言語に合わせる（TECH.md §5.3）
+        lengths = llm.for_language(PROMPT_LENGTHS)
+        if lengths and lengths != PROMPT_LENGTHS["ja"]:
+            for old, new in zip(PROMPT_LENGTHS["ja"], lengths):
+                prompt = prompt.replace(old, new)
+        return llm.add_language_rule([{"role": "user", "content": prompt}])
 
-    def clean_line(value, limit):
-        text = str(value or "").strip().replace("\n", "")
-        return text if 0 < len(text) <= limit else ""
+    def keep_line(value, limit):
+        """LLM の答えの1欄を控えに書く形にする（空白・改行を畳む）。空なら空文字。
+
+        上限を超えた欄も捨てずに残す（英語の答えが上限を超えて捨てられ、表の文に替わっていたため）。
+        `limit` は暴走よけの上限で、超えた分だけ切る（`KEEP_TIMES`）。
+        """
+        return frames.short(value if isinstance(value, str) else str(value or ""), limit, collapse=True)
 
     def write_text(job):
         """背景で文を書かせ、出来事を始める。合わないと言われたら別の種類で書かせ直す。"""
@@ -383,6 +437,8 @@ def apply(ctx):
             if answer is None:
                 break                       # LLM が使えない。表の文で始める
             raw_fits = str(answer.get("fits") or "").strip().rstrip("。")
+            if llm.prompt_language() == "en":
+                raw_fits = raw_fits.rstrip(".!").strip()      # 英語の答え（"No."）も読む
             fits = llm.truthy(raw_fits) if raw_fits else True      # 空は「合う」（迷ったら はい の頼み方）
             if fits or not FIT_CHECK:
                 break
@@ -425,8 +481,8 @@ def apply(ctx):
             text = {}
             if isinstance(answer, dict):
                 for name in incidents.TEXT_KEYS:
-                    limit = NAME_CHARS if name == "name" else LINE_CHARS
-                    line = clean_line(answer.get(name), limit)
+                    limit = (name_limit() if name == "name" else line_limit()) * KEEP_TIMES
+                    line = keep_line(answer.get(name), limit)
                     if line:
                         text[name] = line
             event["text"] = text
@@ -437,10 +493,12 @@ def apply(ctx):
                 event.get("area"), event.get("started"), "llm" if text else "table"))
             hudicons.notify(ICON_KEY, playthrough=key)  # 左下の MOD 用のボタンと一覧の行に印（一覧の行を押すと消える）
             here = same_world(app, key) and here_id(app) == event.get("area")
-            line = incidents.arrive_text(event) if here else ""
+            line = incidents.arrive_text(event, lang()) if here else ""
             guide = guide_line(app, event) if here else ""
         prices.refresh("town incidents start")
         if line and ARRIVAL_NOTICE:
+            # 移動で日を送った先で始まると、着いたときの知らせ（area_arrival）がこの後に同じ様子の1行を出していた
+            store["start_told"] = (key, event_id, event.get("started"))
             say_when_idle(app, [OUTBREAK_TEXT.format(line=line), guide], "start")
 
     worker = store["worker"] = jobs.rebind(
@@ -566,8 +624,8 @@ def apply(ctx):
             for event, by in check_rival(app, bucket, day):
                 refresh = True
                 if here_id(app) == event.get("area"):
-                    lines.append(RIVAL_SOLVED_TEXT.format(
-                        town=event.get("area_name"), name=name_of(event), rival=by or "誰か"))
+                    lines.append(t(RIVAL_SOLVED_TEXT, town=event.get("area_name"), name=name_of(event),
+                                   rival=by or t(SOMEONE_TEXT)))
             for event, what, stage in incidents.advance(
                     bucket, day, stage_days=STAGE_DAYS, settle_days=SETTLE_DAYS,
                     steps_per_elapse=STEPS_PER_ELAPSE, rest_days=REST_DAYS):
@@ -583,7 +641,7 @@ def apply(ctx):
                         # その街に居るならその場で知らせる（着いたときの知らせは土地を移るまで出ない）
                         event.setdefault("told", {})["settled"] = True
                         if ARRIVAL_NOTICE:
-                            lines.append(incidents.text_of(event, "settled"))
+                            lines.append(incidents.text_of(event, "settled", lang()))
                     if event.get("quest") and quest_status(app, event["quest"]) != COMPLETED:
                         bucket.setdefault("cleanup", []).append(str(event["quest"]))
             clean_up(app, bucket)
@@ -646,17 +704,25 @@ def apply(ctx):
                       if str(event.get("area")) != here
                       and (event.get("stage") or 1) >= RUMOR_STAGE][:RUMOR_LIMIT]
         lines = []
+        # 会話の文脈はゲームのプロンプトの言語の文（表に無い言語は原文）。
+        # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。無ければ今のプロンプトの言語。
+        # LLM が書いた文は控えに全文があり、ここで言語ごとの上限で切る（`prompt_name` / `prompt_line`）
+        code = info.get("lang") or lang()
+        words = llm.for_language(NOTES_BY_LANGUAGE, code) or {}
         if local is not None:
-            lines.append(LOCAL_NOTE.format(name=name_of(local), stage=stage_name(local),
-                                           line=incidents.arrive_text(local)))
+            lines.append(words.get("local", LOCAL_NOTE).format(
+                name=prompt_name(local, code), stage=stage_name(local, code),
+                line=prompt_line(incidents.arrive_text(local, code), code)))
         for event in rumors:
-            lines.append(RUMOR_NOTE.format(line=incidents.text_of(event, "rumor")))
+            lines.append(words.get("rumor", RUMOR_NOTE).format(
+                line=prompt_line(incidents.text_of(event, "rumor", code), code)))
         return "\n".join(lines) or None
 
     modnpc.install(ctx, write=write)
     modnpc.register(OWNER, modnpc.ANY, notes=notes, write=write)
 
-    @ctx.wrap("scripts.llm.llm_manager:narrator", required=False)
+    # 言語別のモジュールの同じ関数にも当てる（`llm.wrap_prompt`。TECH.md §5.3）
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:narrator", required=False)
     def narrator(orig, *args, **kwargs):
         """`player_profile`（第3引数）にこの土地の情勢を素材として足す（`317_` と同じ形）。"""
         # 組み直すのは引数だけ。orig は try の外で1回だけ呼ぶ（orig 自身の例外で推論を二度走らせない）。
@@ -664,8 +730,9 @@ def apply(ctx):
         try:
             event = live_here(ui.find_app())
             if event is not None:
-                addition = PROFILE_NOTE.format(name=name_of(event), stage=stage_name(event),
-                                               line=incidents.arrive_text(event))
+                profile_note = (llm.for_language(NOTES_BY_LANGUAGE) or {}).get("profile", PROFILE_NOTE)
+                addition = profile_note.format(name=prompt_name(event), stage=stage_name(event),
+                                               line=prompt_line(incidents.arrive_text(event, lang())))
                 # 位置でもキーワードでも来うる（来た側に合わせて差し替える。frames.arg / replace_arg）
                 profile = frames.arg(args, kwargs, "player_profile", 2)
                 if isinstance(profile, str):
@@ -702,8 +769,17 @@ def apply(ctx):
             kind = incidents.KIND_BY_KEY.get(event.get("kind"))
             if kind is None:
                 return None                 # 表から消した出来事（次の日数送りで片付く）
-            brief = BRIEF.format(name=name_of(event), stage=stage_name(event), what=kind["what"],
-                                 quest=incidents.text_of(event, "quest").rstrip("。"))
+            # 依頼の生成の頼みはゲームのプロンプトの言語の文（表に無い言語は原文。文の終わりの句点はその言語のもの）。
+            # 呼び名と依頼の中身は入れるときだけ上限で切る（句点を外してから切る）
+            words = llm.for_language(NOTES_BY_LANGUAGE)
+            if words:
+                brief = words["brief"].format(
+                    name=prompt_name(event), stage=stage_name(event),
+                    what=incidents.localized(kind, lang())["what"],
+                    quest=prompt_line(incidents.text_of(event, "quest", lang()).rstrip("。").rstrip(words["period"])))
+            else:
+                brief = BRIEF.format(name=prompt_name(event), stage=stage_name(event), what=kind["what"],
+                                     quest=prompt_line(incidents.text_of(event, "quest").rstrip("。")))
         # 待機の表示と押下の止め方は呼ぶ側（`board`）。掲示板の `execute` ではゲームは旗を下ろさない（VERIFICATION.md §3.97）
         # 生成に出来事の説明を足す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
         quest_generation.offer(OWNER, ctx, brief=brief, tag="quest", write=write)
@@ -764,7 +840,7 @@ def apply(ctx):
                         # 選択肢は塗らずに解く（開き直した掲示板が塗る。塗ると一瞬だけ前の画面が見える）
                         screen.busy_off(app, restore=False)
                         busy = False
-                        screen.say(app, BOARD_TEXT.format(name=name))
+                        screen.say(app, t(BOARD_TEXT, name=name))
                         reopen = getattr(self, "__class__", None)
                         choice = frames.arg(args, kwargs, "choice_text", 0, "")
                         screen.when_idle(app, lambda: app.process_choice(reopen(app), choice),
@@ -795,8 +871,7 @@ def apply(ctx):
                     incidents.end(bucket, event, day, incidents.END_PLAYER, REST_DAYS)
                     write("end: #{} {} at {} was solved by the player (quest {})".format(
                         event.get("id"), name_of(event), event.get("area_name"), quest_id))
-                    lines.append(SOLVED_TEXT.format(town=event.get("area_name"),
-                                                    name=name_of(event)))
+                    lines.append(t(SOLVED_TEXT, town=event.get("area_name"), name=name_of(event)))
             bucket["cleanup"] = [qid for qid in bucket.get("cleanup") or []
                                  if str(qid) != str(quest_id)]
             save(key, bucket)
@@ -843,14 +918,14 @@ def apply(ctx):
                 before, event.get("stage"), day))
             if what == "ended":
                 event.setdefault("told", {})["settled"] = True
-                lines.append(SOLVED_TEXT.format(town=event.get("area_name"), name=name_of(event)))
+                lines.append(t(SOLVED_TEXT, town=event.get("area_name"), name=name_of(event)))
                 if event.get("quest") and quest_status(app, event["quest"]) != COMPLETED:
                     bucket.setdefault("cleanup", []).append(str(event["quest"]))
                 clean_up(app, bucket)
             elif what == "stage" and not incidents.is_good(event):
                 # 文は困り事の向き（収まる・悪くなる）で書いてある。良い出来事の段の動きは知らせない
-                lines.append((EASED_TEXT if steps < 0 else WORSENED_TEXT).format(
-                    town=event.get("area_name"), name=name_of(event)))
+                template = EASED_TEXT if steps < 0 else WORSENED_TEXT
+                lines.append(t(template, town=event.get("area_name"), name=name_of(event)))
             if what != "held":
                 hudicons.notify(ICON_KEY, playthrough=key)
             save(key, bucket)
@@ -875,15 +950,20 @@ def apply(ctx):
         with worlds.lock:
             key, bucket = ledger(app)
             event = incidents.live_in(bucket, here)
-            if event is not None and ARRIVAL_NOTICE:
-                lines.append(incidents.arrive_text(event))
+            told, store["start_told"] = store.get("start_told"), None
+            if event is not None and told == (key, event.get("id"), ui.game_day(app)) \
+                    and event.get("started") == told[2]:
+                # 着いた日に始まった出来事は、始まったときにもう同じ1行を出した（write_text）
+                write("arrival: #{} was told when it started today".format(event.get("id")))
+            elif event is not None and ARRIVAL_NOTICE:
+                lines.append(incidents.arrive_text(event, lang()))
                 lines.append(guide_line(app, event))
             for ended in incidents.events_of(bucket, incidents.ENDED):
                 if str(ended.get("area")) == here and ended.get("end_by") == incidents.END_NATURAL \
                         and not (ended.get("told") or {}).get("settled"):
                     ended.setdefault("told", {})["settled"] = True
                     if ARRIVAL_NOTICE:
-                        lines.append(incidents.text_of(ended, "settled"))
+                        lines.append(incidents.text_of(ended, "settled", lang()))
             save(key, bucket)
         say_when_idle(app, lines, "arrival")
 
@@ -898,7 +978,7 @@ def apply(ctx):
         event = live_here(app)
         if SHOP_NOTICE and event is not None:
             # いまの段で値段が動いていなければ出さない（強さ 0% のときも）。向きが変わる出来事は段の向きで選ぶ
-            line = incidents.shop_text(event, PRICE_STRENGTH_PERCENT)
+            line = incidents.shop_text(event, PRICE_STRENGTH_PERCENT, lang())
             if line:
                 screen.schedule(lambda: screen.say(app, line))
 
@@ -926,7 +1006,8 @@ def apply(ctx):
                                      effects=WINDOW_EFFECTS, strength_percent=PRICE_STRENGTH_PERCENT,
                                      here=here,
                                      quest_title=lambda qid: ui.quest_value(ui.quest_of(app, str(qid)),
-                                                                            "quest_title", None))
+                                                                            "quest_title", None),
+                                     words=window.view_words(), term=window.table_word, lang=lang())
         area = areas.get(str(here)) if here is not None else None
         model["here_name"] = str(getattr(area, "name", "") or "") if area is not None else ""
         return model
@@ -939,7 +1020,7 @@ def apply(ctx):
 
     # 絵のパスは apply() の間に組む（`ctx.mod_dir` はフックの中では読めない）。
     icon_dir = getattr(ctx, "mod_dir", None) or os.path.dirname(os.path.abspath(__file__))
-    hudicons.add(ctx, ICON_KEY, view.on_press(open_view), order=ICON_ORDER, label=VIEW_TITLE,
+    hudicons.add(ctx, ICON_KEY, view.on_press(open_view), order=ICON_ORDER, label=lambda: t(VIEW_TITLE),
                  images=tuple(os.path.join(icon_dir, name) for name in ICON_FILES), write=write)
 
     # ------------------------------------------------------------ ロードの突き合わせ
@@ -987,11 +1068,13 @@ def apply(ctx):
             ours = {str(event.get("quest")) for event in incidents.events_of(bucket)
                     if event.get("quest") and not incidents.is_good(event)}
         out = []
+        mark = t(QUEST_MARK)
         for entry, args in rows:
             quest_id = str(args[1]) if isinstance(args, (list, tuple)) and len(args) >= 2 else None
             text = entry.get("text") or ""
-            if quest_id in ours and not text.endswith(QUEST_MARK):
-                out.append(choices.Choice(text + QUEST_MARK, base=entry, replace=True))
+            # 付いているかは原文と今の言語の印の両方で見る（言語を替える前に付けた印にも重ねない）
+            if quest_id in ours and not text.endswith((QUEST_MARK, mark)):
+                out.append(choices.Choice(text + mark, base=entry, replace=True))
         return out or None
 
     choices.provide(ctx, screen, offer=offer)

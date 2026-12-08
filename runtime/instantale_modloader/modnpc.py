@@ -97,7 +97,7 @@ import copy
 import inspect
 import sys
 
-from . import _layered, frames, items, log, log_exc, log_unrepeated, npcs, patch, state, ui
+from . import _layered, frames, i18n, items, log, log_exc, log_unrepeated, npcs, patch, state, ui
 
 
 #: MOD の NPC の id の接頭辞。
@@ -204,9 +204,25 @@ FIELD_TO_ATTR = {"ability_scores": "original_ability_scores",
 #: ひな型（`npcs.NEW_NPC_TEMPLATE`）は None だが、実セーブでは詳細生成前の個体を含む
 #: 87/87 がこの形だった。`make_npc` の側はゲームが埋めるが、
 #: ここは素データを通らないので自分で持つ。
+#: 値は日本語の原文のまま（公開の定数）。組む人物に書くのは `default_relationship()` の、ゲームの言語の写し。
 DEFAULT_RELATIONSHIP = {"player": {"affinity": 0, "affinity_text": "警戒心がある",
                                    "relationship": ["初対面"],
                                    "conversation_count": 0}}
+
+
+def default_relationship():
+    """`DEFAULT_RELATIONSHIP` の写しの、感情と関係の語をゲームの訳（`i18n.game`）にしたもの。
+
+    英語の世界のセーブの関係は英語で書かれている（`Wary` / `Stranger`。TECH.md §5.7）。
+    日本語表示では `DEFAULT_RELATIONSHIP` と同じ中身。
+    """
+    data = copy.deepcopy(DEFAULT_RELATIONSHIP)
+    for record in data.values():
+        if isinstance(record.get("affinity_text"), str):
+            record["affinity_text"] = i18n.game(record["affinity_text"])
+        if isinstance(record.get("relationship"), list):
+            record["relationship"] = [i18n.game(word) for word in record["relationship"]]
+    return data
 
 #: 組んだ直後の `config`。`npcs.DEFAULT_CONFIG` と違って `level_of_detail` は **1**。
 #: 2（詳細生成済みの値）で組むと、ゲームは「もう埋まっている」とみなして
@@ -456,6 +472,7 @@ def register(owner, npc_id=None, *, key=None, fields=None, prompt=None,
     | `fields` | MOD の NPC を組むときの初期値（セーブの項目名。`npcs.NEW_NPC_TEMPLATE` の33項目）。控えの写しが在ればそちらが勝つ |
     | `prompt` | 頼み文を組む直前に呼ぶ関数。`fn(info)`。引数一式（`info["args"]`）を直に触る口 |
     | `notes` | 相手の素性に足す文章を返す関数。`fn(info) -> str / None`。差し込みの手順は関所が持つ（`compose_notes`） |
+    | （`info`） | `prompt` と `notes` に渡る辞書。`site` / `app` / `npc_id` / `character` / `args` / `owner` と、プロンプトの言語 `lang`（包んだ関数のモジュールの言語。`llm.Request.lang` と同じ決め方） |
     | `sites` | `notes` を足す頼み文の名前の集合。省くと `NOTES_SITES`（会話の5関数） |
     | `priority` | `notes` を繋ぐ順。小さいほど先。同じなら id 指定 → `ANY`、それぞれ積んだ順 |
     | `on` | 場面ごとのフック（`CONVERSATION_SITES` ではなく `fire` の site 名） |
@@ -560,7 +577,7 @@ def plain_data(fields, npc_id=None):
     保存の間は反復から隠す（`hide`）ので、ディスクには出ない。
     """
     data = copy.deepcopy(npcs.NEW_NPC_TEMPLATE)
-    data["relationship"] = copy.deepcopy(DEFAULT_RELATIONSHIP)
+    data["relationship"] = default_relationship()
     data.update({key: value for key, value in dict(fields or {}).items()
                  if key != "config"})
     if npc_id is not None:
@@ -1670,15 +1687,26 @@ def install(ctx, write=None):
     done = installed()
     if done is not None and done.get("generation") == generation:
         return done.get("targets", [])
-    targets = _install(ctx, write)
+    language = []
+    targets = _install(ctx, write, language)
     setattr(sys, INSTALLED_ATTR, {"generation": generation,
                                   "owner": getattr(ctx, "_mod", None),
-                                  "targets": targets})
+                                  "targets": targets,
+                                  "language_targets": language})
     log_unrepeated("modnpc: the gate was declared on {} target(s)".format(len(targets)))
     # 対象は boot ごとに同じなので、変わったときだけ書く（遅れて当て直す boot で繰り返していた）。
     if write and _changed("gate", tuple(targets)):
         write("modnpc: the gate was declared on {}".format(", ".join(targets)))
     return targets
+
+
+def wrapped_language_targets():
+    """今の世代の関所が、言語別のプロンプトのモジュールで包んだ会話の関数の名前（GAME.md §2.12.3）。
+
+    `install` の戻り値は日本語用の対象だけなので、言語別の対象はここで引く。関所が立っていなければ空。
+    """
+    done = installed()
+    return list(done.get("language_targets") or []) if isinstance(done, dict) else []
 
 
 def _read_lift_roster(ctx, write):
@@ -1701,8 +1729,11 @@ def _read_lift_roster(ctx, write):
             write("modnpc: {} is off".format(LIFT_ROSTER_FLAG))
 
 
-def _install(ctx, write):
+def _install(ctx, write, language=None):
     """関所の中身。宣言した対象の名前を集めて返す。
+
+    言語別のプロンプトのモジュールの会話の関数（GAME.md §2.12.3）も包み、その名前は戻り値に入れずに
+    `language`（list）へ積む。
 
     実際に当たったかはここでは分からない。
     対象のモジュールがまだ読み込まれていなければ保留になり、
@@ -1874,10 +1905,19 @@ def _install(ctx, write):
         return orig(self, character_id, *args, **kwargs)
     targets.append(IMAGE_TARGET)
 
+    # 言語別のモジュールの同じ関数にも当てる（GAME.md §2.12.3）。包みは引数を名前で読み、
+    # 層の `prompt` / `notes` に渡すだけで文の中身には頼らない（足す文は層の MOD が用意する）。
+    # `site` は言語によらず関数の名前のまま（層の `sites` の名前と同じ）。
+    # 戻り値は日本語用の対象だけ（前と同じ中身）。言語別の対象は `language` に集める（`wrapped_language_targets`）。
+    from . import llm
     for name in CONVERSATION_SITES:
         target = "scripts.llm.llm_manager:{}".format(name)
         _wrap_prompt(ctx, target, name, write)
         targets.append(target)
+        for each in llm.language_targets(target):
+            _wrap_prompt(ctx, each, name, write)
+            if language is not None:
+                language.append(each)
     return targets
 
 
@@ -1888,7 +1928,10 @@ def _wrap_prompt(ctx, target, site, write):
     `character_instance` から相手の id を引き、層の `prompt` に
     引数一式を渡す。
     層が `info["args"]` を書き換えたものがそのまま本体へ渡る。
+    `info["lang"]` は包んだ関数のモジュールの言語（`llm.Request.lang` と同じ決め方。日本語用は `"ja"`）。
     """
+    from . import llm
+    lang = llm.target_language(target) or llm.BASE_PROMPT_LANGUAGE
 
     @ctx.wrap(target, required=False, safe=True)
     def prompt_site(orig, *args, **kwargs):
@@ -1907,7 +1950,7 @@ def _wrap_prompt(ctx, target, site, write):
         if not npc_id or not has_layers(npc_id):
             return orig(*args, **kwargs)
         info = {"site": site, "app": app, "npc_id": npc_id,
-                "character": character, "args": bound.arguments}
+                "character": character, "args": bound.arguments, "lang": lang}
         stack = layers_for(npc_id)
         for layer in stack:
             fn = layer.get("prompt")

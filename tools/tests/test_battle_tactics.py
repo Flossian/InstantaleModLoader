@@ -18,6 +18,8 @@ VERIFICATION.md の 3xx の表）。フック越しに通すのは、後始末�
   対象     … 味方側の手の効果の対象を target_type に合う側へ揃える。敵向けで敵が居なければ
              地の文に名前が出た敵か先頭の敵（全体なら敵全員）、味方向けの敵は落として手番の者か味方全員。
              表に無いスキル・敵の手番は触らない
+  英語     … 審判の包みが英語のモジュールにも当たり、英語の目印で英語の文（回避の判定・通常攻撃の頼み）を足す。
+             状態異常の名前・防御の文・防御とみなす言葉は英語の行。日本語の世界の文は前の版と同じ
 """
 import importlib.util
 import io
@@ -634,6 +636,54 @@ check("evasion: the line comes after the turn", _said == ["（エリスは攻撃
 check("evasion: logged", "EVADED" in _log() and "evasion: told the referee" in _log(), _log())
 check("evasion: nothing was swallowed", not _ctx.errors, _ctx.errors)
 
+# 英語の画面では地の文の後ろの行も英語（lang/en.json。TECH.md §5.17）。
+# 英語の審判のプロンプトには英語の目印で当て、英語の文を足す（英語の referee_npc の実物の文面）。
+from instantale_modloader import i18n as _i18n                # noqa: E402
+
+
+def _enemy_referee_en(player, combat_log, actor_name, actor, side, party, enemies):
+    _chat(lambda self, model, messages, *a, **k: _sent.setdefault("messages", messages),
+          None, "model", [{"role": "system", "content": "【Instructions】It is now the action turn of 'ゴブリン', "
+                                                        "who belongs to the player's 敵側.Referring to the combat log"},
+                          {"role": "user", "content": "body"}])
+    return {"skill": "Normal Attack"}
+
+
+_ctx = _fresh()
+_chat = _ctx.hooks[_ml.llm.CHAT_TARGET]                       # 新しい世代の送信口で受ける
+_said[:] = []
+_sent.clear()
+mod._RNG = _Rolls([0.1, 0.9])
+_ui.find_app = lambda: _app
+try:
+    with _i18n.override("en"):
+        _ctx.hooks["scripts.llm.llm_manager_battle:referee_npc"](
+            _enemy_referee_en, None, "log", "ゴブリン", _goblin, "敵側", {}, {})
+        _ctx.hooks["__main__:BattlePhaseManager.handle_battle_situation"](
+            _enemy_turn, _phase, "ゴブリン1", "敵側", None)
+finally:
+    mod._RNG, _ui.find_app = _saved_rng, _saved_find_app
+_last = _sent.get("messages", [{}])[-1].get("content", "")
+check("evasion in English: the line after the turn is English", _said == ["(エリス dodged the attack)"], _said)
+check("evasion in English: the referee is told in English",
+      _last == "body\n\n" + mod.EVASION_HEADERS["en"]
+      + "\n- エリス: attacks against them this turn " + mod.EVASION_WORDS_BY_LANG["en"]["evade"], _last)
+check("evasion in English: logged with the English marker",
+      "evasion: told the referee (It is now the action turn of 'ゴブリン'," in _log(), _log())
+_said[:] = []
+_sent.clear()
+mod._RNG = _Rolls([0.1, 0.9])
+_ui.find_app = lambda: _app
+try:
+    with _i18n.override("en"):
+        _ctx.hooks["scripts.llm.llm_manager_battle:referee_npc"](
+            _enemy_referee, None, "log", "ゴブリン", _goblin, "敵側", {}, {})
+finally:
+    mod._RNG, _ui.find_app = _saved_rng, _saved_find_app
+check("evasion in English: a Japanese prompt gets nothing (the English marker is not there)",
+      _sent.get("messages", [{}])[-1].get("content") == "本文", _sent)
+_said[:] = []
+
 # 回避した手では画面を揺らさない。1手の中でも、閉じた直後でも。当たった手は揺らす。
 _SHAKE = "scripts.hud.new_hud:InstanTaleHUD.shake_window"
 
@@ -737,6 +787,9 @@ old = [{"text": mod.GUARD_BUTTON_LABEL, "spec": types.SimpleNamespace(cls_name=_
 _guard_app.buttons = old
 _provider["refresh"](_guard_app, old)
 check("guard: a guard button with the older mark is dropped", _guard_app.buttons == [_cancel], _guard_app.buttons)
+with _i18n.override("en"):
+    check("guard in English: the button reads Guard", _guard_screen() == ["Guard", "やめる"], _guard_app.buttons)
+check("guard: the remnant label stays the original words", mod.GUARD_BUTTON_LABEL == "防御")
 
 # 防御ボタンの手番は、審判が出したダメージを入れない（敵の攻撃を描いて主人公の手の結果にすることがある。実機）。
 _ctx = _fresh()
@@ -945,6 +998,120 @@ _ctx.hooks["scripts.llm.llm_manager_battle:referee_npc"](
 check("target hook: keyword arguments are read too",
       _kw_reply["skill_effects"][0]["targets"] == ["ゴブリン1"], repr(_kw_reply))
 check("target hook: nothing was swallowed", not _ctx.errors, _ctx.errors)
+
+# ---------------------------------------------------------------- 英語の世界
+# 英語表示ではゲームが scripts.llm.english の審判を使う（GAME.md §2.12.3）。
+# 英語のモジュールとゲームの訳の表を差し込む（test_llm_languages.py・test_i18n_game_match.py と同じ形）。
+print("[English world]")
+check("japanese stays: the defaults give the same words as before",
+      mod.attribute_recipe("reduction", "str", "strong")[:2] == ("筋力低下", "与えるダメージが減少")
+      and mod.per_turn_description([("instant_damage", "weak"), ("instant_heal", "strong")])
+      == "毎ターン小ダメージ・毎ターン大回復"
+      and mod.for_prompt(mod.GUARD_COMMANDS, "ja") == mod.GUARD_COMMAND
+      and mod.for_prompt(mod.GUARD_COMMANDS, "zh-Hant") == mod.GUARD_COMMAND)
+check("english: status names and descriptions",
+      mod.attribute_recipe("reduction", "str", "strong", "en")[:2] == ("Strength Down", "Deals less damage")
+      and mod.attribute_recipe("enhancement", "con", "weak", "en")[:2] == ("Constitution Up", "Takes less damage")
+      and mod.per_turn_description([("instant_damage", "weak"), ("instant_heal", "strong")], "en")
+      == "Minor damage each turn, Heavy healing each turn")
+check("english: the guard command holds an English guard word",
+      mod.is_guard_input(mod.GUARD_COMMANDS["en"], "en"))
+check("english: guard words match at the start of a word",
+      mod.is_guard_input("I raise my Shield", "en") and mod.is_guard_input("a defensive stance", "en")
+      and mod.is_guard_input("Brace for it!", "en"))
+check("english: a guard word inside another word is not a guard",
+      not mod.is_guard_input("I embrace her", "en") and not mod.is_guard_input("keep my distance", "en")
+      and not mod.is_guard_input("for instance", "en"))
+check("japanese stays: guard words still match anywhere in the input",
+      mod.is_guard_input("大きく盾を掲げる", "ja") and mod.is_guard_input(mod.GUARD_COMMAND, "ja")
+      and not mod.is_guard_input("斬りかかる", "ja"))
+_en_attack = ("【Generation Items】\n- modifications: If, based on the flow of battle up to now, there is any plausible "
+              "adjustment to the effect this time, record it here.\n" + mod.BASIC_ATTACK_LINES["en"]
+              + "\n- vfx: Select the VFX to display on screen.")
+_en_npc = ("- additional_effects: If, based on the situation and flow of the battle, you judge that additional effects "
+           "separate from the skill details occur, record their content here. If there are no additional effects, "
+           "return an empty list.")
+_asked = mod.steady_basic_attack(_en_attack)
+check("english basic attack: the English rule follows the English line",
+      mod.BASIC_ATTACK_LINES["en"] + mod.BASIC_ATTACK_RULES["en"] + "\n- vfx" in _asked
+      and mod.BASIC_ATTACK_RULE not in _asked, _asked)
+check("english basic attack: once only, and the npc referee's line is untouched",
+      mod.steady_basic_attack(_asked) == _asked and mod.steady_basic_attack(_en_npc) == _en_npc)
+
+_JA_BATTLE, _EN_BATTLE = "scripts.llm.llm_manager_battle", "scripts.llm.english.llm_manager_battle"
+_REFEREES = ("referee_npc", "referee_player_attack_new_new", "referee_player_skill_new_new",
+             "referee_player_any_input_new_new", "referee_player_any_input_new_new_with_skill")
+_fake_names = (_JA_BATTLE, _EN_BATTLE, "scripts.languages")
+_saved_modules = {name: sys.modules.get(name) for name in _fake_names}
+for _name in (_JA_BATTLE, _EN_BATTLE):
+    _module = types.ModuleType(_name)
+    for _referee in _REFEREES:
+        setattr(_module, _referee, (lambda *a, **k: None))
+    sys.modules[_name] = _module
+_texts = {"通常攻撃": {"ja": "通常攻撃", "en": "Normal Attack"}}
+_languages = types.SimpleNamespace(language="en", translate_dict=_texts, pattern_dict=[],
+                                   tr=lambda text: (_texts.get(text) or {}).get(_languages.language) or text)
+sys.modules["scripts.languages"] = _languages
+_i18n.reset()
+try:
+    _ctx = _fresh()
+    check("english: every referee is wrapped in the English module too",
+          all(_EN_BATTLE + ":" + name in _ctx.hooks and _JA_BATTLE + ":" + name in _ctx.hooks for name in _REFEREES),
+          sorted(h for h in _ctx.hooks if "referee" in h))
+    _hero = types.SimpleNamespace(name="Veyra", max_hp=300, current_hp=300, experience_level=20, status={})
+    _mei = types.SimpleNamespace(name="Mira", max_hp=300, current_hp=300, experience_level=20, status={})
+    _hound = types.SimpleNamespace(name="Gravehound", max_hp=200, current_hp=200, experience_level=20, status={})
+    _en_enemies = {"Gravehound1": _hound}
+    _en_reply = {"narration": "Mira lunges at the Gravehound", "skill": "Normal Attack",
+                 "skill_effects": [{"effect_id": 1, "targets": ["Veyra"], "modifications": []}]}
+    _ctx.hooks[_EN_BATTLE + ":referee_npc"](
+        lambda *a, **k: _en_reply, _hero, "log", "Mira", _mei, "味方陣営", {}, _en_enemies)
+    check("english: an ally's Normal Attack on the hero moves to the enemy (no skills table needed)",
+          _en_reply["skill_effects"][0]["targets"] == ["Gravehound1"], repr(_en_reply))
+    _en_app = types.SimpleNamespace(current_enemy_dict=_en_enemies, player=_hero, add_text=lambda text: None)
+    _ui.find_app = lambda: _en_app
+    try:
+        with _i18n.override("en"):
+            _ctx.hooks[_EN_BATTLE + ":referee_player_any_input_new_new"](
+                lambda *a, **k: {}, "log", _hero, "I raise my shield and hold the line", {}, {})
+    finally:
+        _ui.find_app = _saved_find_app
+    check("english: a defensive free input starts the guard, with the English status",
+          "guard begins: Veyra (free input)" in _log()
+          and _hero.status.get("Guard Stance", {}).get("description") == mod.GUARD_STATUS_DESCRIPTIONS["en"],
+          (_log(), _hero.status))
+    _ctx = _fresh()
+    _ui.find_app = lambda: _en_app
+    try:
+        with _i18n.override("en"):
+            _ctx.hooks[_EN_BATTLE + ":referee_player_any_input_new_new"](
+                lambda *a, **k: {}, "log", _hero, mod.GUARD_COMMANDS["en"], {}, {})
+            _ctx.hooks["__main__:BattlePhaseManager.handle_battle_situation"](
+                lambda *a, **k: None, types.SimpleNamespace(app=_en_app), "Veyra", "味方陣営", None)
+    finally:
+        _ui.find_app = _saved_find_app
+    check("english: the guard button's English command is a guard turn",
+          "guard armed: Veyra" in _log(), _log())
+    _ctx = _fresh()
+    _hero.status = {}
+    _ui.find_app = lambda: _en_app
+    _languages.language = "ja"
+    try:
+        _ctx.hooks[_JA_BATTLE + ":referee_player_any_input_new_new"](
+            lambda *a, **k: {}, "log", _hero, "I raise my shield and hold the line", {}, {})
+    finally:
+        _ui.find_app = _saved_find_app
+        _languages.language = "en"
+    check("japanese stays: English guard words do nothing in a Japanese world",
+          "guard begins" not in _log() and not _hero.status, (_log(), _hero.status))
+    check("english: nothing was swallowed", not _ctx.errors, _ctx.errors)
+finally:
+    for _name, _module in _saved_modules.items():
+        if _module is None:
+            sys.modules.pop(_name, None)
+        else:
+            sys.modules[_name] = _module
+    _i18n.reset()
 
 print()
 if failures:

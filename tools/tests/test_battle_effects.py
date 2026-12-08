@@ -120,6 +120,21 @@ check("値の表記", battle_effects.text_of("fragile", 10, None, "ja") == "受�
       and battle_effects.text_of("falter", 5, None, "ja") == "攻撃が空を切る 5%"
       and battle_effects.text_of("unmend", 30, None, "ja") == "受ける回復 -30%"
       and battle_effects.text_of("backlash", 10, None, "ja") == "戦闘の後 最大体力の 10% を失う")
+check("英語の名前はローダの表から引いた値", battle_effects.LABELS["en"]["critical"] == "Critical"
+      and battle_effects.LABELS["en"]["desperate"] == "Last Stand"
+      and battle_effects.TARGET_LABELS["en"]["boss"] == "boss fights" and battle_effects.ON_HIT["en"] == "on hit ")
+check("英語の値の表記", battle_effects.text_of("desperate", 20, None, "en") == "-20% damage taken (at 30% HP or less)"
+      and battle_effects.text_of("slayer", 30, "boss", "en") == "boss fights +30%"
+      and battle_effects.text_of("venom", 30, None, "en") == "on hit 30%"
+      and battle_effects.text_of("curse", 10, None, "en") == "+10%, costs 3% HP per attack")
+check("ja と en 以外の lang は今までどおり日本語", battle_effects.text_of("evade", 5, None, "zh-Hant") == "一撃をかわす 5%")
+from instantale_modloader import i18n as _i18n  # noqa: E402
+
+check("今の言語で引く口（日本語）", battle_effects.label_text("evade") == "軽業"
+      and battle_effects.value_text("evade", 5) == "一撃をかわす 5%" and battle_effects.label_text("odd") == "odd")
+with _i18n.override("zh-Hant"):
+    check("今の言語で引く口（表に無い言語は英語）", battle_effects.label_text("evade") == "Nimble"
+          and battle_effects.value_text("slayer", 30, "boss") == "boss fights +30%")
 check("代償の種類", set(battle_effects.COST_KINDS) == {"fragile", "falter", "unmend", "backlash"}
       and all(kind in battle_effects.KINDS for kind in battle_effects.COST_KINDS))
 check("隙・反動は 50、回復阻害は 90 で止まる",
@@ -148,7 +163,15 @@ check("敵の体力は減らない", foe.current_hp == 500, foe.current_hp)
 battle_effects.RNG = FixedRng(0.99)
 said.clear()
 check("引かなければ普段どおり", strike() == [300] and not any("空を切った" in text for text in said))
+from instantale_modloader import i18n  # noqa: E402
+
 battle_effects.RNG = FixedRng(0.0)
+for lang in ("en", "zh-Hant"):
+    said.clear()
+    with i18n.override(lang):
+        strike()
+    check("行は今の言語で出す（{}。表に無い言語は英語）".format(lang),
+          any("試験太郎's attack goes wide" in text for text in said), said)
 give(falter=10, critical=100)
 said.clear()
 

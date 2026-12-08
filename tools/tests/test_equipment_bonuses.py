@@ -442,7 +442,16 @@ blade.attributes["成長"] = "+5% / 10体（討伐 9）"
 foe.current_hp = 100
 said.clear()
 strike("主人公")
-check("成長: 節目で本文に出る", any("討伐 10" in text for text in said), said)
+check("成長: 節目で本文に出る", any("（育つ剣が手に馴染んできた: 討伐 10）" in text for text in said), said)
+blade.attributes["成長"] = "+5% / 10体（討伐 19）"
+foe.current_hp = 100
+said.clear()
+with ml.i18n.override("en"):
+    strike("主人公")
+check("成長: 英語の画面では英語の行（lang/en.json。TECH.md §5.17）",
+      any("(育つ剣 grows stronger: 20 kills)" in text for text in said), said)
+check("成長: 品の説明欄の名前は書いたときの言語のまま", "成長" in blade.attributes, blade.attributes)
+blade.attributes["成長"] = "+5% / 10体（討伐 10）"
 foe.current_hp = 1000
 check("成長: 10体で +5%", strike("主人公") == 315, seen)
 blade.attributes["成長"] = "+5% / 10体（討伐 900）"
@@ -642,6 +651,22 @@ for kind in effects.KINDS:
     check("書いて読む: " + kind, effects.read(check_item) == [(kind, 7, "boss" if kind == "slayer" else None)]
           and effects.read(english_item) == effects.read(check_item), (check_item.attributes, english_item.attributes))
 check("例外が出ていない（新しい効果）", not ctx.errors, ctx.errors)
+
+print("英語の世界の品")
+en_sword = Item("Sword", "weapon", "mythic", {"Attack": 120, "Buy Price": 3000})
+bonus.write(en_sword, {"strength": 3}, "en")
+check("能力値補正は Buy Price の手前に入る", list(en_sword.attributes) == ["Attack", "STR", "Buy Price"],
+      en_sword.attributes)
+effects.write(en_sword, [("pierce", 50, None)], "en")
+check("効果の行も Buy Price の手前に入る",
+      list(en_sword.attributes)[0:2] == ["Attack", "STR"] and list(en_sword.attributes)[-1] == "Buy Price"
+      and len(en_sword.attributes) == 4, en_sword.attributes)
+odd_mail = Item("Mail", "wearable", "mythic", {"Defense": 30, "Sell price": 100})
+bonus.write(odd_mail, {"wisdom": 2}, "en")
+check("小文字の p の値段の鍵も値段と読む", list(odd_mail.attributes) == ["Defense", "WIS", "Sell price"],
+      odd_mail.attributes)
+check("値段の鍵の見分け", bonus.is_price_key("Buy Price") and bonus.is_price_key("売価")
+      and not bonus.is_price_key("Attack") and not bonus.is_price_key("STR"))
 
 if failures:
     print("{} failed: {}".format(len(failures), failures))

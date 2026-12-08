@@ -10,7 +10,7 @@
     "en": "Change the training fee, how much training one course buys, how long one session takes (a base period times a per-activity multiplier), and whether you may train again where you graduated; the wording follows the real length. Defaults are the game's own values, so nothing changes until you edit them",
     "ja": "訓練所の代金・1回の修行の量・1段の期間（ベース期間×修行内容ごとの倍率）を変えられる。卒業した施設での再訓練も選べる。文言もAIの描写も実際の期間に揃う。既定は素のゲームの値のままで、変えた項目だけが効く"
   },
-  "version": "17",
+  "version": "18",
   "author": "R01/Flossian",
   "state": ["training_custom"],
   "after": [
@@ -66,13 +66,35 @@
         "1年"
       ],
       "default": "1年",
+      "value_labels": {
+        "1ヵ月": {
+          "ja": "1ヵ月",
+          "en": "1 month"
+        },
+        "2ヵ月": {
+          "ja": "2ヵ月",
+          "en": "2 months"
+        },
+        "3ヵ月": {
+          "ja": "3ヵ月",
+          "en": "3 months"
+        },
+        "6ヵ月": {
+          "ja": "6ヵ月",
+          "en": "6 months"
+        },
+        "1年": {
+          "ja": "1年",
+          "en": "1 year"
+        }
+      },
       "label": {
         "ja": "1段のベース期間",
         "en": "Base period of one session"
       },
       "note": {
         "ja": "いちばん短い修行（ただ鍛える）1回で進む暦。他の修行はこれの倍率で決まる。素のゲームは「1年」（365日）で、3年の修行は1095日ぶん暦が飛ぶ。「1ヵ月」（30日）にすると ただ鍛える=1ヵ月・新たな技を学ぶ=3ヵ月 になる。ボタンにはこの期間が出るので表示と実態はずれない",
-        "en": "How much calendar one 'ただ鍛える' session costs; every other activity is a multiple of it. The game's own value is 1年 (365 days), which makes a three-year activity jump 1095 days. At 1ヵ月 (30 days) the four activities take 1/2/2/3 months. The buttons show the real length"
+        "en": "How much calendar one 'Train only' session costs; every other activity is a multiple of it. The game's own value is 1 year (365 days), which makes a three-year activity jump 1095 days. At 1 month (30 days) the four activities take 1/2/2/3 months. The buttons show the real length"
       }
     },
     "SIMPLE_FACTOR": {
@@ -82,7 +104,7 @@
       "max": 60,
       "label": {
         "ja": "「ただ鍛える」の倍率",
-        "en": "Multiplier: ただ鍛える"
+        "en": "Multiplier: Train only"
       },
       "note": {
         "ja": "ベース期間の何倍か。素のゲームは1年の修行なので1倍。ゲームが数える年数（1年）は変わらないので、卒業までの段数は倍率を変えても変わらない",
@@ -96,7 +118,7 @@
       "max": 60,
       "label": {
         "ja": "「基礎を積む」の倍率",
-        "en": "Multiplier: 基礎を積む"
+        "en": "Multiplier: Build basics"
       },
       "note": {
         "ja": "ベース期間の何倍か。素のゲームは2年の修行なので2倍",
@@ -110,7 +132,7 @@
       "max": 60,
       "label": {
         "ja": "「技を磨く」の倍率",
-        "en": "Multiplier: 技を磨く"
+        "en": "Multiplier: Hone skills"
       },
       "note": {
         "ja": "ベース期間の何倍か。素のゲームは2年の修行なので2倍",
@@ -124,7 +146,7 @@
       "max": 60,
       "label": {
         "ja": "「新たな技を学ぶ」の倍率",
-        "en": "Multiplier: 新たな技を学ぶ"
+        "en": "Multiplier: Learn new skills"
       },
       "note": {
         "ja": "ベース期間の何倍か。素のゲームは3年の修行なので3倍",
@@ -152,7 +174,7 @@
       },
       "note": {
         "ja": "使える変数: {name} {length}（実際に進む期間。「3ヵ月」「2年」）{days}（日数）{factor}（倍率）{base}（ベース期間）。ベース期間が「1年」ならゲームの表示と同じ文字列になるので、既定のままなら1文字も変わらない",
-        "en": "Variables: {name}, {length} (the real length, e.g. 3ヵ月), {days}, {factor} and {base}. With the 1年 base this reproduces the game's own labels exactly"
+        "en": "Variables: {name}, {length} (the real length, e.g. 3 months), {days}, {factor} and {base}. With the 1 year base this reproduces the game's own labels exactly"
       }
     },
     "ALLOW_RETRAIN": {
@@ -176,7 +198,7 @@
       },
       "note": {
         "ja": "ON だと、訓練中に出る「あと3年間。どうする？」「一年間、ひたすら鍛錬した。」の年数を実際の期間に直す（「あと3ヵ月。」「1ヵ月、ひたすら鍛錬した。」）。素の設定では直す先が同じ文字列なので1文字も変わらない。切るとゲームの言い方のまま残り、暦と文言が食い違う。AIが書く描写（「これからの三年間…」）はどちらでも触らない",
-        "en": "Rewrites the years the game states during training (あと3年間 / 一年間、…) into the real length. With the game's own settings the result is the same string, so nothing changes. Off keeps the game's wording, which then disagrees with the calendar. The AI's own narration is never touched"
+        "en": "Rewrites the years the game states during training (\"Three years remain.\" / \"You trained relentlessly for a year.\") into the real length. With the game's own settings the result is the same string, so nothing changes. Off keeps the game's wording, which then disagrees with the calendar. The AI's own narration is never touched"
       }
     },
     "LLM_PERIOD_WORDING": {
@@ -188,7 +210,7 @@
       },
       "note": {
         "ja": "ゲームはプロンプトにも年数を焼き込む（「残り訓練年数: 3年」「費用と3年の時間を費やす」など）ので、切っていると画面は3ヵ月なのに師範のセリフだけが「三年間」と言う。ON だと訓練のプロンプトの年数だけを実際の期間に直す。人生ログ（「3年間の過酷な基礎訓練を終え」）や土地との縁（「合計2年暮らしている」）は過去の記録なので触らない",
-        "en": "The game bakes the years into its prompts (残り訓練年数: 3年 and so on), so with this off the trainer's own lines still say three years even when the screen says three months. On, only the training prompt's years are rewritten; the life log and the years someone has lived in a town are records of the past and are never touched"
+        "en": "The game bakes the years into its prompts (\"Remaining training period: 3 years\" and so on), so with this off the trainer's own lines still say three years even when the screen says three months. On, only the training prompt's years are rewritten; the life log and the years someone has lived in a town are records of the past and are never touched"
       }
     },
     "REFUSE_TEXT": {

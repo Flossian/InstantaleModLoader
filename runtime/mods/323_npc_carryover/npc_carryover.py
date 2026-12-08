@@ -79,10 +79,14 @@ import os
 import random
 
 import instantale_modloader as loader
-from instantale_modloader import choices, frames, loads, npcs, saving, state as loader_state, ui
+from instantale_modloader import choices, frames, i18n, loads, npcs, saving, state as loader_state, ui
 from instantale_modloader.npcs import make_npc
 
 from . import carryover
+
+#: ゲーム内の知らせの訳（`lang/<言語>.json`。TECH.md §5.17）。
+#: 予約に残す見送りの理由（`reason`）と関係の印はデータなので訳さない。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -111,24 +115,45 @@ FRESH_RELATIONSHIP = {"player": {"affinity": 0,
                                  "relationship": ["初対面"],
                                  "conversation_count": 0}}
 
+
+def fresh_relationship():
+    """`FRESH_RELATIONSHIP` の深い写しの、感情と関係の語をゲームの訳（`i18n.game`）にしたもの。
+
+    英語の世界のセーブの関係は英語で書かれる（`Wary` / `Stranger`。TECH.md §5.17）。
+    日本語の世界では `FRESH_RELATIONSHIP` と同じ中身。
+    """
+    data = json.loads(json.dumps(FRESH_RELATIONSHIP))
+    for record in data.values():
+        for key in ("affinity_text", "relationship"):
+            if isinstance(record.get(key), list):
+                record[key] = [i18n.game(word) for word in record[key]]
+    return data
+
 #: `carryover.MEMORY_STORES` のうち、相手の id を鍵に持つほう（付け替えが要る）。
 SOCIAL_KEY = "social"
 
 #: ゲームの保存。ここを通ったら、置いた NPC はファイルにも残る。
 SAVE_TARGET = saving.TARGET   # ローダの窓口 `saving` が1枚だけ包む
 
-ARRIVED = "{name}が旅の末に{where}へ流れて来たらしい。"
-SKIPPED = "{name}はこの世界に同名の人物が居るため現れなかった。"
-DEAD = "{name}は元の世界で既に亡くなっているため現れなかった。"
+ARRIVED = i18n.mark("{name}が旅の末に{where}へ流れて来たらしい。")
+SKIPPED = i18n.mark("{name}はこの世界に同名の人物が居るため現れなかった。")
+DEAD = i18n.mark("{name}は元の世界で既に亡くなっているため現れなかった。")
+#: 知らせの `{name}` に入れる名前の括り。
+QUOTED_NAME = i18n.mark("「{name}」")
+#: 知らせの `{where}`。「〈エリア名〉の〈施設名〉」。
+PLACE = i18n.mark("{area}の{spot}")
+#: エリアの名前が読めなかったときの `{area}`。
+SOMEWHERE = i18n.mark("どこかの町")
 
 #: 仲間の印（`relationship.player.relationship`。GAME.md §2.18）。持ち込むときに外す。
+#: 外すときはゲームの訳の表の形の全部（`i18n.game_forms`）と比べる。英語の世界の語は測っていない（表に行が無い）。
 PARTY_MARK = "同行中"
 
 #: 施設の名前が読めなかったときに `{where}` の後ろへ入れる語。
 #: 鍵は `carryover.PLACEABLE_TYPES`。
 #: 名前が在るならそちらを出す（「灰の交易都市の灯り亭」であって
 #: 「灰の交易都市の宿」ではない）。
-KIND_WORDS = {"guild": "ギルド", "inn": "宿"}
+KIND_WORDS = {"guild": i18n.mark("ギルド"), "inn": i18n.mark("宿")}
 
 #: 世代をまたいで持つものの置き場（TECH.md §3.5）。
 #:
@@ -202,11 +227,11 @@ def apply(ctx):
         その町にギルドが1つでも「どこの」が伝わらないため。
         名前を持たない施設も居るので、読めなければ種別の語で埋める。
         """
-        where = frames.attr(area, "name", "") or "どこかの町"
+        where = frames.attr(area, "name", "") or t(SOMEWHERE)
         spot = frames.attr(facility, "name", "")
         if not isinstance(spot, str) or not spot.strip():
-            spot = KIND_WORDS.get(kind, "宿")
-        return "{}の{}".format(where, spot)
+            spot = t(KIND_WORDS.get(kind, KIND_WORDS["inn"]))
+        return t(PLACE, area=where, spot=spot)
 
     # ================================================== 項目を整える
     def drop_belongings(fields):
@@ -288,10 +313,11 @@ def apply(ctx):
         """
         player = npcs.player_row(fields)
         marks = player.get("relationship") if player is not None else None
-        if not isinstance(marks, list) or PARTY_MARK not in marks:
+        party_marks = i18n.game_forms(PARTY_MARK)
+        if not isinstance(marks, list) or not any(mark in party_marks for mark in marks):
             return
-        kept = [mark for mark in marks if mark != PARTY_MARK]
-        player["relationship"] = kept or list(FRESH_RELATIONSHIP["player"]["relationship"])
+        kept = [mark for mark in marks if mark not in party_marks]
+        player["relationship"] = kept or list(fresh_relationship()["player"]["relationship"])
         write("    relationship: dropped {!r}".format(PARTY_MARK))
 
     def prepare(app, package, inherit, world):
@@ -312,7 +338,7 @@ def apply(ctx):
         fields.pop("initial_location", None)
         fields["display_position_in_battle"] = None
         if not inherit.get("relationship", INHERIT_RELATIONSHIP):
-            fields["relationship"] = json.loads(json.dumps(FRESH_RELATIONSHIP))
+            fields["relationship"] = fresh_relationship()
         drop_party_mark(fields)
         if not inherit.get("life_log", INHERIT_LIFE_LOG):
             fields["life_log"] = []
@@ -472,12 +498,12 @@ def apply(ctx):
             row["status"] = carryover.SKIPPED
             row["reason"] = "死亡"
             write("  {}: skipped; they are dead in the original world".format(name))
-            return False, DEAD.format(name="「{}」".format(name))
+            return False, t(DEAD, name=t(QUOTED_NAME, name=name))
         if name in names_in_world(app):
             row["status"] = carryover.SKIPPED
             row["reason"] = "同名の人物が居る"
             write("  {}: skipped; the world already has that name".format(name))
-            return False, SKIPPED.format(name="「{}」".format(name))
+            return False, t(SKIPPED, name=t(QUOTED_NAME, name=name))
 
         spot = pick_spot(app)
         if spot is None:
@@ -525,8 +551,8 @@ def apply(ctx):
         row["placed_facility"] = facility_id
         write("  {}: placed as {} at area {} / facility {} ({})".format(
             name, npc_id, area_id, facility_id, kind))
-        return True, ARRIVED.format(name="「{}」".format(name),
-                                    where=where_text(area, facility, kind))
+        return True, t(ARRIVED, name=t(QUOTED_NAME, name=name),
+                       where=where_text(area, facility, kind))
 
     def unsaved(app, rows, world):
         """置いたが保存されずに終わった予約。`pending` に戻した数を返す。

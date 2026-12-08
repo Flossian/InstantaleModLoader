@@ -1,0 +1,21 @@
+{
+  "効果": "Effects",
+  "効果を確かめています…": "Checking the effects…",
+  "効果を確かめられなかった（効果を再生成で頼み直せる）": "Could not read the effects (Regenerate to retry)",
+  "数値になる効果は無い": "No numeric effects",
+  "効果を再生成": "Regenerate",
+  "筋力": "STR",
+  "器用": "DEX",
+  "耐久": "CON",
+  "知力": "INT",
+  "判断": "WIS",
+  "魅力": "CHA",
+  "依頼中{stat}{amount}": "On quests: {stat}{amount}",
+  "戦闘中{stat}{amount}": "In battle: {stat}{amount}",
+  "ボス戦で{stat}{amount}": "In boss fights: {stat}{amount}",
+  "体力半分以下で{stat}{amount}": "Below half HP: {stat}{amount}",
+  "{stat}{amount}": "{stat}{amount}",
+  "買値{percent}%": "Buy{percent}%",
+  "売値{percent}%": "Sell{percent}%",
+  "・": ", "
+}

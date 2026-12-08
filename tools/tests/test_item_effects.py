@@ -188,7 +188,12 @@ def load_mod(name="item_effects_mod"):
     return module
 
 
-def fresh_mod(app, lang="ja"):
+#: ゲームの訳の表の、品の属性の鍵の分（英語。test_item_attr_keys.py と同じ綴り）。
+GAME_EN = {"攻撃力": "Attack", "防御力": "Defense", "買価": "Buy Price", "売価": "Sell Price",
+           "回復": "Heal", "疲労負荷": "Fatigue", "スキル": "Skill"}
+
+
+def fresh_mod(app, lang="ja", table=None):
     if hasattr(sys, "_instantale_item_effects_store"):
         delattr(sys, "_instantale_item_effects_store")
     # 窓口の登録と包みの印を素へ戻す（生成の入口・画面・説明欄はローダの窓口 `items` / `twin_windows` の包みを通して確かめる）
@@ -196,7 +201,12 @@ def fresh_mod(app, lang="ja"):
     gates.reset_all()
     items.reset()
     twin_windows.reset()
-    sys.modules["scripts.languages"] = types.SimpleNamespace(language=lang)
+    if table is None:
+        sys.modules["scripts.languages"] = types.SimpleNamespace(language=lang)
+    else:
+        # 偽のゲームの訳（`i18n.game` が引く `tr`）
+        sys.modules["scripts.languages"] = types.SimpleNamespace(
+            language=lang, tr=lambda text: table.get(text, text))
     module = load_mod()
     module.ui = FakeUI(app)
     ctx = FakeCtx(OUT_DIR)
@@ -595,10 +605,108 @@ check("english text",
 check("japanese-made item read under english",
       module_en.effect_of(food, player) == (0, food.attributes["スタミナ回復"], False),
       module_en.effect_of(food, player))
-med_en = Item("Salve", "medicine", value=3, heal=None, burden=None, obtainer=player_en)
+from instantale_modloader import i18n
+with i18n.override("en"):
+    check("english compose joins the translated parts with spaces",
+          module_en.compose("Herb", {"stamina": -2, "hp": 7, "clear": 1}, True)
+          == "Consumed Herb. Stamina -2. HP +7. Ailments cured.",
+          module_en.compose("Herb", {"stamina": -2, "hp": 7, "clear": 1}, True))
+    check("english nothing-happened text",
+          module_en.compose("Herb", {"stamina": 0, "hp": 0, "clear": 0}, False)
+          == "Consumed Herb. Nothing happened.",
+          module_en.compose("Herb", {"stamina": 0, "hp": 0, "clear": 0}, False))
+with i18n.override("ja"):
+    check("japanese compose stays the source text",
+          module_en.compose("薬草", {"stamina": 0, "hp": -3, "clear": 0}, False)
+          == "薬草を消費した。HPが3減った。",
+          module_en.compose("薬草", {"stamina": 0, "hp": -3, "clear": 0}, False))
+med_en = Item("Salve", "medicine", value=3, heal=None, burden=None, obtainer=player_en,
+              price=("Buy Price", 50))
 module_en.rework(med_en, "t", rng=random.Random(1))
 check("english medicine gets a percent under the english key",
-      pct_of(med_en.attributes.get("recovery")) is not None, med_en.attributes)
+      pct_of(med_en.attributes.get("Heal")) is not None, med_en.attributes)
+
+# ---------------------------------------------------------------- 英語の世界の品の鍵（ゲームの訳 Heal / Fatigue）
+print("[英語の世界の品の鍵]")
+player_w = Character("Eris")
+app_w = App(player_w)
+module_w, ctx_w = fresh_mod(app_w, lang="en", table=GAME_EN)
+
+
+def en_item(name, detail, **attrs):
+    """英語の世界でゲームが作る形の品（鍵はゲームの訳）。"""
+    item = Item(name, detail, heal=None, burden=None, obtainer=player_w, price=None)
+    item.attributes.update(attrs)
+    return item
+
+
+med_w = en_item("Salve", "medicine", **{"Heal": 9, "Fatigue": 10, "Buy Price": 50})
+module_w.rework(med_w, "t", rng=random.Random(1))
+check("english world medicine keeps the game's Heal key",
+      list(med_w.attributes) == ["item_detail", "Heal", "Fatigue", "Buy Price"], list(med_w.attributes))
+check("english world medicine writes a percent and zero fatigue",
+      pct_of(med_w.attributes["Heal"]) is not None and med_w.attributes["Fatigue"] == 0, med_w.attributes)
+check("english world medicine is reworked", module_w.is_reworked(med_w.attributes))
+check("english world medicine heals by percent",
+      module_w.effect_of(med_w, player_w)[0]
+      == int(round(player_w.max_hp * pct_of(med_w.attributes["Heal"]) / 100.0)),
+      module_w.effect_of(med_w, player_w))
+food_w = en_item("Bread", "food", **{"Heal": 9, "Fatigue": 10, "Buy Price": 20})
+module_w.rework(food_w, "t", rng=random.Random(1))
+check("english world food drops Heal and keeps Fatigue",
+      list(food_w.attributes) == ["item_detail", "stamina", "Fatigue", "Buy Price"], list(food_w.attributes))
+bare_w = en_item("Tonic", "medicine", **{"Buy Price": 30})
+module_w.rework(bare_w, "t", rng=random.Random(1))
+check("english world item without heal key gets the game's spellings",
+      list(bare_w.attributes) == ["item_detail", "Heal", "Fatigue", "Buy Price"], list(bare_w.attributes))
+
+# 前の版が残した形（recovery を足し Heal も残した）を片付ける
+old_med = en_item("Salve", "medicine", **{"recovery": "25%", "Fatigue": 0, "Heal": 9, "Buy Price": 50})
+check("tidy moves the written percent onto Heal", module_w.healing.tidy(old_med), old_med.attributes)
+check("tidy keeps the order with one heal key",
+      list(old_med.attributes.items()) == [("item_detail", "medicine"), ("Heal", "25%"), ("Fatigue", 0),
+                                           ("Buy Price", 50)], list(old_med.attributes.items()))
+check("tidied medicine reads the percent",
+      module_w.effect_of(old_med, player_w)[0] == int(round(player_w.max_hp * 0.25)),
+      module_w.effect_of(old_med, player_w))
+old_food = en_item("Bread", "food", **{"stamina": 4, "Fatigue": 0, "Heal": 9, "Buy Price": 20})
+check("tidy drops the stale Heal of a stamina item", module_w.healing.tidy(old_food), old_food.attributes)
+check("tidied food has no heal key", list(old_food.attributes) == ["item_detail", "stamina", "Fatigue", "Buy Price"],
+      list(old_food.attributes))
+check("tidy is idempotent", not module_w.healing.tidy(old_med) and not module_w.healing.tidy(old_food))
+fresh_w = en_item("Salve", "medicine", **{"Heal": 9, "Fatigue": 10, "Buy Price": 50})
+check("tidy leaves a game item alone", not module_w.healing.tidy(fresh_w)
+      and fresh_w.attributes == {"item_detail": "medicine", "Heal": 9, "Fatigue": 10, "Buy Price": 50})
+ja_item = Item("傷薬", "medicine", heal="25%", burden=0, obtainer=player_w)
+ja_before = list(ja_item.attributes.items())
+check("tidy leaves a japanese item alone",
+      not module_w.healing.tidy(ja_item) and list(ja_item.attributes.items()) == ja_before)
+
+# 使う: 本体には Heal を 0 で見せ、抜けたら戻す
+manager_w = Manager(app_w)
+use_w = en_item("Salve", "medicine", **{"Heal": 9, "Fatigue": 10, "Buy Price": 50})
+player_w.inventory = {"x": use_w, "y": object()}
+seen_w = []
+
+
+def fake_w(self, item_instance, usable_flag):
+    seen_w.append((item_instance.attributes.get("Heal"), "recovery" in item_instance.attributes))
+    item_instance.obtainer.inventory.pop("x")
+    self.app.add_text("Consumed Salve. Recovered 0 HP.")
+
+
+ctx_w.hooks["__main__:ItemConsumeManager.consume_item"](fake_w, manager_w, use_w, True)
+check("english world consume shows Heal 0 to the game", seen_w == [(0, False)], seen_w)
+check("english world consume restores the percent",
+      pct_of(use_w.attributes.get("Heal")) is not None and "recovery" not in use_w.attributes, use_w.attributes)
+old_use = en_item("Salve", "medicine", **{"recovery": "25%", "Fatigue": 0, "Heal": 9, "Buy Price": 50})
+player_w.inventory = {"x": old_use, "y": object()}
+seen_w[:] = []
+player_w.current_hp = 10
+ctx_w.hooks["__main__:ItemConsumeManager.consume_item"](fake_w, manager_w, old_use, True)
+check("consume tidies an item from the previous version first", seen_w == [(0, False)], seen_w)
+check("consume heals by the written percent, not the stale number",
+      player_w.current_hp == 10 + int(round(player_w.max_hp * 0.25)), player_w.current_hp)
 
 # ---------------------------------------------------------------- 結果
 print()

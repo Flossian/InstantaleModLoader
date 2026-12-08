@@ -18,6 +18,10 @@
 ゲームの関数を包む場面（戦闘の組み立てと終わり・会話の第一声・世界の生成の頼み・ロード・日数）は、
 ローダの窓口（`battles` / `arrivals.opening` / `llm.on_request` / `loads` / `durations`）に前後の処理を預ける（TECH.md §3.3.21）。
 世界の書き出し（`write_world`）だけは、`orig` の前にファイルがあったかを見て新しい世界を見分けるので自分で包む。
+
+英語表示（TECH.md §5.3）では、会話のプロンプトと要約に足す文（構え・噂・判定・刺客）を英語の文にする。
+台帳を作る・情勢を進めるプロンプトは MOD 自身のものなので日本語のまま、出力の言語の指示だけを足す（`llm.add_language_rule`）。
+答えの読み（一般の呼び名・段の名前・文の区切り・根拠の長さ）は英語の答えも読む（rules.py）。
 """
 
 import json
@@ -26,11 +30,14 @@ import random
 import sys
 import types
 
-from instantale_modloader import choices, durations, frames, hudicons, jobs, llm, loads, modnpc, panels, talk_summary, ui
+from instantale_modloader import choices, durations, frames, hudicons, i18n, jobs, llm, loads, modnpc, panels, talk_summary, ui
 from instantale_modloader import state as loader_state
 from instantale_modloader.state import UNKNOWN_WORLD, WorldStore
 
 from . import hunter, material, rules, view, window
+
+#: 画面の文の翻訳関数（TECH.md §5.17）。プロンプト（`RUMOR_NOTE`・`TALK_INSTRUCTION` など）は通さない。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -95,7 +102,6 @@ TIMEOUT = 300
 CHANGE_FIELD = "faction_change"
 REASON_FIELD = "faction_reason"
 RECONCILE_FIELD = "faction_reconcile"
-REASON_CHARS = 80
 #: 画面左下の MOD 用のボタンの一覧に出す行（ローダの `hudicons`）。並びは 338 の「各地の出来事」の後。
 ICON_KEY = "town_factions"
 ICON_FILES = ("icon_flag.png", "icon_flag_hover.png", "icon_flag_click.png")
@@ -126,6 +132,33 @@ RECONCILE_INSTRUCTION = """
 この会話で{player}が、{faction}がその敵意を改めるに足る理由（誤解を解く確かな証し・償い・{faction}のためになした行い・筋の通った説得など）を示し、
 {name}が{faction}の者として本当に納得したと言えるときだけ、faction_reconcile を "true" にすること。
 謝罪や言い訳だけ、口先の約束、媚び、脅しでは "false" にすること。迷ったら "false"。"""
+
+# ---- 英語表示の文（TECH.md §5.3。`rules.for_language` で引き、行の無い言語は上の日本語の文）----
+# 噂は会話の相手の profile に、判定は会話の要約（`conversation_resolver`）に入る。
+# 見出しは英語の会話の要約のプロンプトと同じ【…】の形にする。
+RUMOR_NOTE_EN = "【Rumors from around the land】{rumor}\nThis is a rumor that has spread around the land, and you have heard it too."
+TALK_INSTRUCTION_EN = """【Additional judgment: faction】
+{name} belongs to {faction}. About {faction}: {kind}{note}
+Separately from the summary, judge how {player}'s words and actions in this conversation changed the impression the people of {faction} have of {player},
+and answer faction_change with an integer from -2 to +2.
+- 0: No change. Business-only exchanges and ordinary small talk are 0
+- +1 / +2: Words or actions in line with {faction}'s views or interests, or showing respect or cooperation toward {faction}
+- -1 / -2: Words or actions against {faction}'s views or interests, or showing hostility or insult toward {faction}
+Judge by the impression as one of {faction}, not by {name}'s personal likes and dislikes. Do not raise it for mere flattery.
+In faction_reason, write the reason for the judgment in one sentence.
+Set faction_reconcile to "false" unless instructed below.
+Do not mention this judgment in summary."""
+RECONCILE_INSTRUCTION_EN = """
+The people of {faction} regard {player} as an unforgivable enemy.
+Set faction_reconcile to "true" only when, in this conversation, {player} showed reasons enough for {faction} to reconsider that hostility (solid proof that clears up a misunderstanding, atonement, deeds done for {faction}, reasoned persuasion, and so on), and {name} can truly be said to be convinced as one of {faction}.
+Set it to "false" for mere apologies or excuses, empty promises, flattery, or threats. If in doubt, "false"."""
+#: 判定の文に入れる勢力の種類の予備と、説明の前に付ける区切り（英語は文の間の空白）。
+KIND_FALLBACKS = {"ja": "勢力", "en": "faction"}
+NOTE_JOINERS = {"ja": "。", "en": ". "}
+#: 片付けた街の出来事の呼び名（来歴の `incident`。画面の「{incident}を解決したことで、」に入る）と、その予備。
+INCIDENT_NAMES = {"ja": "{area}の{name}", "en": "{name} in {area}"}
+INCIDENT_AREA_FALLBACKS = {"ja": "街", "en": "town"}
+INCIDENT_NAME_FALLBACKS = {"ja": "出来事", "en": "incident"}
 
 
 def json_copy(value):
@@ -239,7 +272,8 @@ def apply(ctx):
         if shape is None:
             write("{}: no structure (the LLM is not ready)".format(kind))
             return None
-        answer = llm.ask(ctx, manager_name, messages, timeout=TIMEOUT, structure=shape,
+        # プロンプトは日本語のまま、出力の言語の指示だけを足す（日本語表示では何も足さない。TECH.md §5.3）
+        answer = llm.ask(ctx, manager_name, llm.add_language_rule(messages), timeout=TIMEOUT, structure=shape,
                          label="town factions", write=write)
         return answer if isinstance(answer, dict) else None
 
@@ -311,7 +345,8 @@ def apply(ctx):
                 return
             ledger = rules.build_designed_ledger(
                 designed, [t[0] for t in towns], day=day,
-                peaceful=llm.truthy(extracted.get("peaceful"), unknown=False))
+                peaceful=llm.truthy(extracted.get("peaceful"), unknown=False),
+                town_names={t[0]: t[1] for t in towns})
             ledger["organize_asked"] = True
             write("build: {} designed {} organization(s)".format(key, len(ledger["factions"])))
         if ledger["status"] == rules.READY:
@@ -471,11 +506,13 @@ def apply(ctx):
                 write("trend: day {} no relation between {} and {}".format(day, a, b))
                 return
             rules.apply_trend(ledger, a, b, plan, day=day)
-            rumor = str(answer.get("rumor") or "").strip()[:200]
+            # 噂は台帳と画面には全文。プロンプトに入れるときだけ切る（`rules.rumor_for_prompt`）。
+            # 理由は台帳だけに残る（画面にもプロンプトにも出さない）
+            rumor = str(answer.get("rumor") or "").strip()
             rules.add_event(ledger, {"day": day, "a": a, "b": b, "direction": direction,
                                      "before": plan["before"], "after": plan["after"],
                                      "rumor": rumor,
-                                     "reason": str(answer.get("reason") or "").strip()[:200]})
+                                     "reason": str(answer.get("reason") or "").strip()})
             worlds.save(key)
         if rumor:
             hudicons.notify(ICON_KEY, playthrough=key)
@@ -591,14 +628,17 @@ def apply(ctx):
         if not ledger or ledger.get("status") != rules.READY:
             return None
         npc_id = str(info.get("npc_id") or "")
+        # 足す文の言語はローダが渡すリクエストの言語（包んだ会話の関数のモジュールの言語）。
+        # 前の版のローダには無いので今のプロンプトの言語
+        lang = info.get("lang")
         player = talk_summary.player_name(app)
         lines = []
         faction_id, role = faction_for(app, ledger, npc_id)
-        mission = hunter_note(app, ledger, npc_id, player)
+        mission = hunter_note(app, ledger, npc_id, player, lang)
         if mission:
             lines.append(mission)
         if faction_id:
-            stance = rules.stance_text(ledger, faction_id, player, role)
+            stance = rules.stance_text(ledger, faction_id, player, role, lang)
             if stance:
                 lines.append(stance)
                 quiet("stance: {} ({}) {} {} -> {}".format(
@@ -607,7 +647,8 @@ def apply(ctx):
         latest = (ledger.get("events") or [])[-1:]
         if latest and latest[0].get("rumor") and day is not None \
                 and 0 <= day - (latest[0].get("day") or 0) <= RUMOR_DAYS:
-            lines.append(RUMOR_NOTE.format(rumor=latest[0]["rumor"]))
+            lines.append(rules.for_language({"en": RUMOR_NOTE_EN}, RUMOR_NOTE, lang).format(
+                rumor=rules.rumor_for_prompt(latest[0]["rumor"], lang)))
         return "\n\n".join(lines) or None
 
     modnpc.install(ctx, write=write)
@@ -635,13 +676,18 @@ def apply(ctx):
         if faction is None:
             return None
         talk["faction"] = faction_id
-        text = TALK_INSTRUCTION.format(
+        # 英語の要約のプロンプトでは英語の文（`TALK_INSTRUCTION_EN`）。説明の前の区切りは、英語では文の間の空白。
+        # 言語はローダが渡す要約のプロンプトの言語（`talk["lang"]`）。無ければ今のプロンプトの言語
+        lang = talk.get("lang")
+        joiner = rules.for_language(NOTE_JOINERS, "。", lang)
+        text = rules.for_language({"en": TALK_INSTRUCTION_EN}, TALK_INSTRUCTION, lang).format(
             name=talk["name"], player=talk["player"], faction=faction["name"],
-            kind=faction.get("kind") or "勢力", note="。" + faction["note"] if faction.get("note") else "。")
+            kind=faction.get("kind") or rules.for_language(KIND_FALLBACKS, "勢力", lang),
+            note=joiner + faction["note"] if faction.get("note") else joiner.strip() or joiner)
         talk["locked"] = rules.is_locked(ledger, faction_id)
         if talk["locked"]:
-            text += RECONCILE_INSTRUCTION.format(name=talk["name"], player=talk["player"],
-                                                 faction=faction["name"])
+            text += rules.for_language({"en": RECONCILE_INSTRUCTION_EN}, RECONCILE_INSTRUCTION, lang).format(
+                name=talk["name"], player=talk["player"], faction=faction["name"])
         return text
 
     def settle(talk, answer):
@@ -653,7 +699,8 @@ def apply(ctx):
                                                           talk["status"]))
             return
         step = rules.to_int(answer.get(CHANGE_FIELD), -2, 2)
-        reason = str(answer.get(REASON_FIELD) or "").strip()[:REASON_CHARS]
+        # 理由の行き先は勢力の画面の来歴の「理由」の行だけ（行は中身に合わせて伸びる）なので切らない
+        reason = str(answer.get(REASON_FIELD) or "").strip()
         if step is None:
             write("judge: {} ({}) unreadable change {!r}".format(
                 talk["name"], talk["npc_id"], answer.get(CHANGE_FIELD)))
@@ -719,10 +766,11 @@ def apply(ctx):
             moves = rules.plan_gain(ledger, faction_id, INCIDENT_GAIN, "incident",
                                     ceiling=rules.gain_ceiling(ledger, faction_id, laws))
             rules.apply_moves(ledger, moves)
-            name = str((event.get("text") or {}).get("name") or "出来事")
+            name = str((event.get("text") or {}).get("name") or rules.for_language(INCIDENT_NAME_FALLBACKS, "出来事"))
             _written, changed = rules.record_moves(
                 ledger, moves, day=ui.game_day(app), kind=rules.INCIDENT,
-                incident="{}の{}".format(event.get("area_name") or "街", name))
+                incident=rules.for_language(INCIDENT_NAMES, "{area}の{name}").format(
+                    area=event.get("area_name") or rules.for_language(INCIDENT_AREA_FALLBACKS, "街"), name=name))
             if changed:
                 hudicons.notify(ICON_KEY, playthrough=key)
             write("incident: {} in {} solved by the player: {}".format(
@@ -809,7 +857,8 @@ def apply(ctx):
             store["listed"] = known
         return known[1]
 
-    hudicons.add(ctx, ICON_KEY, toggle_view, images=icon_images, order=ICON_ORDER, label=window.TITLE,
+    # 行の名前は関数で渡し、一覧を開くたびに今の言語で引き直させる
+    hudicons.add(ctx, ICON_KEY, toggle_view, images=icon_images, order=ICON_ORDER, label=lambda: t(window.TITLE),
                  write=write, visible=listed)
 
     # ------------------------------------------------------------ ロード

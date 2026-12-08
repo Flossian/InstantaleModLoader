@@ -10,7 +10,7 @@
     "en": "A case to investigate around town: hear the suspects' statements, break the lies with what facility owners tell you, then get a confession or accuse at the guild",
     "ja": "街を回って調べる事件。容疑者の供述の嘘を、施設の主から聞いた話で崩し、自白させるかギルドで告発する"
   },
-  "version": "5",
+  "version": "6",
   "author": "R01/Flossian",
   "state": [
     "city_case"

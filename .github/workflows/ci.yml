@@ -222,8 +222,9 @@ jobs:
           # 足した文書が並びから漏れても誰も気付かなかった（VERIFICATION_LOG.md）。
           $docs = @(Get-ChildItem docs/*.md | Sort-Object Name | ForEach-Object { "docs/$($_.Name)" }) +
                   @(Get-ChildItem docs/verification/*.md | Sort-Object Name |
-                    ForEach-Object { "docs/verification/$($_.Name)" })
-          $loader = @('LICENSE', 'NOTICE', 'InstantaleModLoader.bat', 'tools/gui.py',
+                    ForEach-Object { "docs/verification/$($_.Name)" }) +
+                  @(Get-ChildItem docs/en/*.md | Sort-Object Name | ForEach-Object { "docs/en/$($_.Name)" })
+          $loader = @('LICENSE', 'NOTICE', 'InstantaleModLoader.bat', 'tools/gui.py', 'tools/lang/en.json',
                       'runtime/instantale_modloader/__init__.py',
                       'runtime/mods/_template/mod.json') + $docs
           $assetDirs = @('runtime/mods/128_item_image_variety/images/', 'runtime/mods/128_item_image_variety/data/')

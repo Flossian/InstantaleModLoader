@@ -25,6 +25,7 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、包みはここ�
 |---|---|
 | `app` / `character` / `messages` | ゲームの app・相手の人物・会話の全文（要約の関数の引数） |
 | `npc_id` / `name` / `player` | 相手の id（文字列）・相手の名前・主人公の名前 |
+| `lang` | プロンプトの言語（包んだ要約の関数のモジュールの言語。`llm.Request.lang` と同じ決め方） |
 | `status` | `"answered"` / `"not_sent"`（要約が送信を通らなかった） / `"no_structure"` / `"no_system"` / `"cannot_extend"` / `"retried"`（足した形が失敗し、元の頼みで送り直した） / `"unreadable"`（答えを辞書に読めなかった） |
 | `detail` | `status` の補足（失敗の例外など）。無ければ空 |
 
@@ -38,6 +39,10 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、包みはここ�
 | 登録は持ち主ごとに1つ。登録した ctx が用済み（`ctx.superseded()`）なら数えない。`begin` / `settle` が投げたら、その MOD だけ降りる | `talk_affinity`（§3.3.8）と同じ |
 
 包みは1つの世代につき1組（`arrivals.install` と同じ形）。乗る MOD は必ず `install` も呼ぶこと。
+言語別のプロンプトのモジュール（英語表示の `scripts.llm.english`）の要約の関数と送信関数にも同じ包みを立てる
+（GAME.md §2.12.3）。乗る MOD の決まりの文は MOD が用意するので、言語は `talk["lang"]` で見る
+（前の版の `talk` には無いので、無ければ `llm.prompt_language()`）。
+`player_engaged` は日本語の行動の印（`<行動: …>`）と、開け閉めの記法のゲームの訳（英語の `<Action: Talk>` など）を読む。
 置き場は `sys` の属性（`_instantale_talk_summary`）。注入し直しをまたいで残る。
 """
 import json
@@ -45,7 +50,7 @@ import re
 import sys
 import threading
 
-from . import WINDOW_ERRORS_KEEP, alive, llm, state, ui, window_put
+from . import WINDOW_ERRORS_KEEP, alive, i18n, llm, state, ui, window_put
 
 RESOLVER_TARGET = "scripts.llm.llm_manager:conversation_resolver"
 SEND_TARGET = "scripts.llm.llm_manager:send_request"
@@ -54,6 +59,9 @@ MOD_NPC_PREFIX = "mod:"
 ACTION_PATTERN = re.compile(r"^[<＜]\s*行動\s*[:：]\s*(.*?)\s*[>＞]?\s*$", re.S)
 #: 会話の開け閉めだけの行動（実際の要約の記録の user の行に出た印）。
 TRIVIAL_ACTIONS = ("話しかける", "会話を終了する", "取引を終了する")
+#: 開け閉めだけの行動の記法の原文。ゲームは訳の表に通してから会話ログに書く（英語は `<Action: Talk>`。
+#: ボタンの字の `Finish Conversation` と記法の中の `End Conversation` は別の訳なので、記法は記法の原文で引く）。
+TRIVIAL_LINES = tuple("<行動: {}>".format(action) for action in TRIVIAL_ACTIONS)
 
 STORE_ATTR = "_instantale_talk_summary"
 _GATE_ATTR = "_instantale_talk_summary_gate"
@@ -101,8 +109,21 @@ def action_of(text):
     return found.group(1).strip() if found else None
 
 
+def trivial_lines():
+    """開け閉めだけの行動の記法の、ゲームの全言語の形（`i18n.squash` で空白を落とした集合）。"""
+    found = set()
+    for line in TRIVIAL_LINES:
+        found.update(i18n.squash(form) for form in i18n.game_forms(line))
+    return found
+
+
 def player_engaged(messages):
-    """プレイヤーが何か言ったか、開け閉め以外の行動（贈り物・売り買い・別れなど）をしたか。"""
+    """プレイヤーが何か言ったか、開け閉め以外の行動（贈り物・売り買い・別れなど）をしたか。
+
+    開け閉めの行は、日本語の記法（`action_of` が `TRIVIAL_ACTIONS` を返す行）と、
+    `TRIVIAL_LINES` のゲームの訳（英語の `<Action: Talk>` など。`i18n.game_forms`）の両方で見分ける。
+    """
+    trivial = None
     for turn in messages or []:
         if not isinstance(turn, dict) or turn.get("role") != "user":
             continue
@@ -110,8 +131,13 @@ def player_engaged(messages):
         if not text:
             continue
         action = action_of(text)
-        if action is None or action not in TRIVIAL_ACTIONS:
-            return True
+        if action is not None and action in TRIVIAL_ACTIONS:
+            continue
+        if trivial is None:
+            trivial = trivial_lines()
+        if i18n.squash(text) in trivial:
+            continue
+        return True
     return False
 
 
@@ -271,7 +297,10 @@ def install(ctx, write=None):
                 talk["status"], talk["detail"] = "unreadable", repr(exc)
                 return raw
 
-    llm.watch_aliases(ctx, [SEND_TARGET], install_send, label="talk summary")
+    # 言語別のモジュールの送信関数にも当てる（GAME.md §2.12.3）。英語の送信関数は日本語用と別の関数で、
+    # 要約の関数も言語別のものが同じスレッドでそれを呼ぶ。包みは頼みの名前と型と system の有無だけを見る
+    sends = [SEND_TARGET] + [llm.language_target(SEND_TARGET, lang) for lang in llm.PROMPT_PACKAGES]
+    llm.watch_aliases(ctx, sends, install_send, label="talk summary")
 
     def gather(talk):
         """この要約に乗る MOD。`(job, ...)` を作る。誰も乗らなければ None。"""
@@ -307,33 +336,50 @@ def install(ctx, write=None):
             except Exception:
                 rider["ctx"].log_exc("talk summary: {} could not settle".format(owner))
 
-    def conversation_resolver(orig, *args, **kwargs):
-        """要約に乗る MOD の項目を相乗りさせる。引数は受け取ったまま `orig` へ渡し、戻り値もそのまま返す。"""
-        job = None
-        try:
-            messages = kwargs.get("messages", args[1] if len(args) > 1 else None)
-            character = kwargs.get("character_instance", args[3] if len(args) > 3 else None)
-            app = ui.find_app()
-            if app is not None and character is not None and isinstance(messages, list):
-                npc_id = npc_id_of(app, character)
-                talk = {"app": app, "character": character, "messages": messages,
-                        "npc_id": npc_id, "name": getattr(character, "name", None) or npc_id,
-                        "player": player_name(app), "status": "not_sent", "detail": ""}
-                job = gather(talk)
-        except Exception:
-            ctx.log_exc("talk summary: cannot prepare the riders")
-        previous = getattr(pending, "job", None)
-        pending.job = job
-        try:
-            result = orig(*args, **kwargs)
-        finally:
-            pending.job = previous
-        if job is not None:
-            settle(job)
-        return result
+    def resolver_for(lang):
+        """要約の関数の包み。`lang` は包む関数のモジュールの言語（`talk["lang"]` に入れる）。"""
+        def conversation_resolver(orig, *args, **kwargs):
+            """要約に乗る MOD の項目を相乗りさせる。引数は受け取ったまま `orig` へ渡し、戻り値もそのまま返す。"""
+            job = None
+            try:
+                messages = kwargs.get("messages", args[1] if len(args) > 1 else None)
+                character = kwargs.get("character_instance", args[3] if len(args) > 3 else None)
+                app = ui.find_app()
+                if app is not None and character is not None and isinstance(messages, list):
+                    npc_id = npc_id_of(app, character)
+                    talk = {"app": app, "character": character, "messages": messages,
+                            "npc_id": npc_id, "name": getattr(character, "name", None) or npc_id,
+                            "player": player_name(app), "status": "not_sent", "detail": "", "lang": lang}
+                    job = gather(talk)
+            except Exception:
+                ctx.log_exc("talk summary: cannot prepare the riders")
+            previous = getattr(pending, "job", None)
+            pending.job = job
+            try:
+                result = orig(*args, **kwargs)
+            finally:
+                pending.job = previous
+            if job is not None:
+                settle(job)
+            return result
+        return conversation_resolver
 
-    ctx.wrap(RESOLVER_TARGET, required=False, safe=True)(conversation_resolver)
-    setattr(sys, _GATE_ATTR, {"generation": generation, "ctx": ctx,
-                              "targets": [RESOLVER_TARGET, SEND_TARGET]})
-    say("talk summary: riding on {} and {}".format(RESOLVER_TARGET, SEND_TARGET))
-    return [RESOLVER_TARGET, SEND_TARGET]
+    resolvers = [RESOLVER_TARGET] + list(llm.language_targets(RESOLVER_TARGET))
+    for target in resolvers:
+        ctx.wrap(target, required=False, safe=True)(
+            resolver_for(llm.target_language(target) or llm.BASE_PROMPT_LANGUAGE))
+    # 戻り値と `targets` の記録は前と同じ中身。言語別の対象は `wrapped_language_targets` で引く
+    targets = [RESOLVER_TARGET, SEND_TARGET]
+    setattr(sys, _GATE_ATTR, {"generation": generation, "ctx": ctx, "targets": targets,
+                              "language_targets": resolvers[1:] + sends[1:]})
+    say("talk summary: riding on {} and {}".format(", ".join(resolvers), ", ".join(sends)))
+    return targets
+
+
+def wrapped_language_targets():
+    """今の世代の包みが、言語別のプロンプトのモジュールで立てた対象の名前（GAME.md §2.12.3）。
+
+    要約の関数（その言語のモジュールに在るものだけ）と送信関数（見張りに渡した名前。使われていない言語は当たらずに待つ）。
+    """
+    done = installed()
+    return list(done.get("language_targets") or []) if done is not None else []

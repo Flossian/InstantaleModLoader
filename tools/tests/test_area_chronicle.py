@@ -36,6 +36,7 @@ if RUNTIME_DIR not in sys.path:
 
 import instantale_modloader as ml                                   # noqa: E402
 from instantale_modloader import gates                              # noqa: E402
+from instantale_modloader import i18n                               # noqa: E402
 from instantale_modloader import llm as llm_module                  # noqa: E402
 from instantale_modloader import modnpc                             # noqa: E402
 from instantale_modloader import ui as ui_module                    # noqa: E402
@@ -341,6 +342,22 @@ def run():
           OVERVIEW0 in body and "霧を恐れて長居しない" in body
           and "- 霧の主を討った" in body)
     check("頼み文が長さの上限を言う", "字以内" in body)
+    check("日本語の世界では出力の言語の指示を足さない（前と同じ1通）",
+          len(messages) == 1 and "英語" not in body and body.endswith('"facilities": "書き直した土地の様子"}'))
+    with i18n.override("en"):
+        english = module.build_messages({"area_name": "Fallow Rest", "overview": "short",
+                                         "facilities": "short", "deeds": ["cleared the graveyard"]})
+        text = english[0]["content"]
+        check("英語の世界では頼み文は日本語のまま、出力の言語の指示を1行足す",
+              text.endswith(llm_module.language_rule("en")) and "あなたは「Fallow Rest」" in text, text[-80:])
+        check("英語の世界の長さの底は英語の値（概要 250・土地の様子 750）",
+              "概要は250字以内、土地の様子は750字以内" in text, text)
+        check("第一声の1行は既定のままなら英語（【Region information】を指す）",
+              module.mention_text(module.MENTION_TEXT).startswith("Recent changes in this land")
+              and "【Region information】" in module.mention_text(module.MENTION_TEXT))
+        check("手で書いた1行は書いたまま", module.mention_text("自分の文") == "自分の文")
+    check("日本語の世界の第一声の1行は設定のまま", module.mention_text(module.MENTION_TEXT) == module.MENTION_TEXT)
+    check("底の表に無い言語は日本語の値", module.floor_of(module.OVERVIEW_FLOORS, "ru") == module.OVERVIEW_FLOOR)
 
     print("クリアで編纂が走る")
     clear_cache(module)

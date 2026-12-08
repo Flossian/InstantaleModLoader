@@ -176,7 +176,7 @@ def apply(ctx):
         job = {"world": key, "player": name,
                "profile": str(frames.attr(player, "profile", "") or ""),
                "traits": missing, "all": fields, "mode": severity_mode(), "why": why,
-               "day": ui.game_day(app)}
+               "day": ui.game_day(app), "lang": llm.prompt_language()}
         if worker.enqueue(job):
             write("変換を予約: {}（{} 件、契機 {}）".format(
                 key, len(missing), why))
@@ -184,12 +184,14 @@ def apply(ctx):
     def ask_effects(job):
         """LLM に頼んで返答を検算する（背景のスレッド）。読めなければ None。"""
         traits = job["traits"]
+        # 世界の言語は頼みを積んだときに採ってある（`check` / `creation_job`）。無い頼みは日本語の世界と同じ
+        lang = job.get("lang") or llm.BASE_PROMPT_LANGUAGE
         messages = rules.build_messages(job["player"], job["profile"], traits, job["mode"],
-                                        previous=job.get("previous"))
+                                        previous=job.get("previous"), lang=lang)
         raw = llm.ask(ctx, rules.MANAGER, messages, timeout=CONVERT_TIMEOUT,
                       label="trait effects", write=write)
         # 文章なら囲みを剥がして読み、物（辞書・モデル）ならそのまま均す（どちらも `llm.parse_json`）
-        parsed = rules.normalize(llm.parse_json(raw), traits)
+        parsed = rules.normalize(llm.parse_json(raw), traits, lang)
         if parsed is None:
             write("変換: 読めなかったので控えない（{}）: {!r}".format(
                 "作成画面の効果を再生成で頼み直せる" if job.get("creation") else "次の読み込みで頼み直す",
@@ -262,7 +264,7 @@ def apply(ctx):
     def creation_job(name, profile, fields, previous=None):
         return {"creation": "creation:" + rules.fingerprint(fields), "world": "", "player": name,
                 "profile": profile, "traits": [fields], "all": [fields], "mode": severity_mode(),
-                "why": "作成画面", "day": None,
+                "why": "作成画面", "day": None, "lang": llm.prompt_language(),
                 "previous": {fields[0]: previous} if isinstance(previous, dict) else None}
 
     creation = charamake.install(ctx, store, write, worker, creation_job, language, enabled=SHOW_ON_CREATION)
@@ -350,7 +352,7 @@ def apply(ctx):
         if not NOTES_TO_AI or not isinstance(texts, (list, tuple)):
             return None
         blob = "\n".join(text for text in texts if isinstance(text, str))
-        if rules.NOTE_HEAD in blob or rules.CONVERTER_MARK in blob:
+        if rules.has_note(blob):
             return None
         app = ui.find_app()
         player = player_of(app)
@@ -372,7 +374,8 @@ def apply(ctx):
                 break
         if index is None:
             return None
-        block = rules.note_block(records_for(app, player))
+        # 足す文はゲームのプロンプトの言語の形（見出し・説明・効果の文）
+        block = rules.note_block(records_for(app, player), llm.prompt_language())
         if not block:
             return None
         new_texts = list(texts)

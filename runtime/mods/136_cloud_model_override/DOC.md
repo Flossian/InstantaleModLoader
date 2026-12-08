@@ -59,7 +59,6 @@ Claude の送信が1度も走らないため。
 
 | 設定 | 既定 | 意味 |
 | --- | --- | --- |
-| Gemini・Claude で返事の無いリクエストを直す | オン | 店の品揃え・エピローグ・自由施設の要約へ user role を1件足す。「Gemini・Claude で店の品揃えやエピローグの返事が無いのを直す」の節 |
 | 差し替えをログに出す回数 | 3 | `out\modloader.log`。効いているかの確認用。応答の入力・キャッシュの書き込み・読み出しの数も同じ回数だけ出す（Claude はキャッシュを使うときだけ） |
 | タイトル画面に使うモデルを出す | オン | タイトル画面の右上に「LLM: Claude Haiku 5.5 / effort: medium」のように、実際に送っているモデルと推論量（Gemini は思考の段階）を1行出す。推論量の設定が `keep` のときは、ゲームが組む値を差し替え先が受ける値に寄せて出す（OpenAI の gpt-5.5 などなら none、Claude の Sonnet 5.5・Opus 5.5・Fable 5.1・Fable 5 なら low、Gemini を Gemini 4 へ差し替えるなら low）。ゲームが推論量を付けない Claude のモデル（Sonnet 5 など）では、API の既定を「high（既定）」のように出す。推論量を送らないモデル（Claude Haiku 4.5 など）では付かない。ゲームが API キーでクラウドを使っていて、そのプロバイダをこの MOD で差し替えているときだけ出る（ローカルの LLM や、差し替え先が `off` のときは出ない）。ローダの版の行の下に並ぶ |
 | 差し替えていないときも出す | オフ | 上の欄がオンのときだけ効く。ゲームが API キーで OpenAI / Claude / Gemini を使っていれば、差し替えていなくても、ゲームで選んだモデル（モデル ID）とゲームが送る推論量を同じ形で出す。推論量の設定は差し替えるときだけ効くので、ここではゲームの値を出す |
@@ -176,7 +175,7 @@ Claude を使うと、API が system を別の欄へ移すので送る会話（m
 system role の本文には触れない。
 GPT 系は system role だけでも返答できるので何も足さず、ローカル（llama.cpp）でも何も足さない。
 差し替え先を `off` にしていても効く。
-設定の「Gemini・Claude で返事の無いリクエストを直す」をオフにすると足さない。
+遊び方を変えない不具合の直しなので、切る設定は無い。
 ログには `cloud model override: inserted user role for <リクエスト>` の行が出る。
 
 | リクエスト（manager） | 足す user の本文 |
@@ -185,6 +184,14 @@ GPT 系は system role だけでも返答できるので何も足さず、ロー
 | `epilogue_pre_evaluator` | `＜エピローグを評価する＞` |
 | `epilogue_generator` | `＜エピローグを生成する＞` |
 | `free_facility_summary` | `＜行動記録を要約する＞` |
+
+会話の「家族になろう」への返事（`conversation_become_family_response`）は、MOD なしのゲームでは末尾が NPC の直前の発言（assistant）のまま送られる。
+Gemini は NPC の発言で終わるリクエストを `400 Requests ending with a model turn are not supported` で拒否し、Claude も `400 This model does not support assistant message prefill` で拒否して、返事が出ないまま止まる。
+「雇いたい」への返事は末尾にボタンの文言が user として付くので、この MOD は同じように末尾へ user の `家族になろう`（英語表示では `Let's be family.`）を1件足す。
+末尾がもう user なら足さない。
+こちらは Gemini・Claude に限らず、GPT 系とローカルでも足す（末尾が NPC の発言のままだと、返事でなく前の発言の続きとして書かれうるため）。
+こちらも切る設定は無い。
+ログには `cloud model override: appended user turn for conversation_become_family_response` の行が出る。
 
 この直しは、元は `406_user_role_fix`（MoririnJP 様の提供を共同で仕上げた MOD）だった。
 406 は取り込み済みとして無効にしてあり、デバッグモードのときだけ読み込まれる。
@@ -258,8 +265,10 @@ Gemini 4 は Google が同じ部分を自動でキャッシュする（暗黙の
 | 差し替わっていない | ログに `cloud model override: [...]` の行が出ているか。出ていなければ、ゲーム側のプロバイダとこの MOD で設定した側が合っていない（「ゲーム側で選ぶもの」）か、ゲームがローカル LLM で動いている |
 | API がモデル名を知らないと返す | 一覧に無いモデルの欄の綴り。API キーの側でそのモデルが使えるかも見る |
 | Claude で「リクエストを再実行」が出たまま依頼が作られない | ログに `grammar too large; sent with` の行が出ているか。`grammar still too large` が出ていれば、置き換えても文法が大きすぎた。そのプロンプトの種類（ログの `random_quest_generator` など）を添えて報告する |
-| Gemini・Claude で店の品揃え・エピローグ・自由施設の要約が返ってこない | ログに `inserted user role` の行が出ているか。出ていなければ、設定の「Gemini・Claude で返事の無いリクエストを直す」がオフか、送信モジュール名に `gemini` も `claude` も含まれていない。上の4件以外のリクエストは対象外（ゲームの `output_data` の記録で user role が無いのはこの4件だけだった。85 種を確認） |
-| 前の版で `406_user_role_fix` を使っていた | この MOD に取り込んだ。406 は取り込み済みとして無効になり、406 を切っていたら上の設定もオフで引き継ぐ。この MOD を切って 406 だけ使っていたなら、この MOD を有効にする |
+| Gemini・Claude で店の品揃え・エピローグ・自由施設の要約が返ってこない | ログに `inserted user role` の行が出ているか。出ていなければ、送信モジュール名に `gemini` も `claude` も含まれていない。上の4件以外のリクエストは対象外（ゲームの `output_data` の記録で user role が無いのはこの4件だけだった。85 種を確認） |
+| 家族になろうへの返事が出ず `Requests ending with a model turn` か `assistant message prefill` の 400 が出る | ログに `appended user turn` の行が出ているか。出ていなければ、この MOD が無効 |
+| 前の版で `406_user_role_fix` を使っていた | この MOD に取り込んだ。406 は取り込み済みとして無効になる。この MOD を切って 406 だけ使っていたなら、この MOD を有効にする |
+| 前の版で設定「Gemini・Claude で返事の無いリクエストを直す」をオフにしていた | この設定は外し、補いはいつも効くようにした。406 を切っていた環境では、この設定がオフで引き継がれていた。残っていた値はローダの設定画面を開いたときに消える |
 | 400 で引数を断られる | ログの `fixed:` に何が載っているか。ゲームが新しい引数を送り始めた可能性がある。エラー文にある引数名を添えて報告する |
 | 応答が遅い | 推論量を下げる（OpenAI は `none`、Claude は `low`、Gemini は `low` か `minimal`）。GPT-6 Astra と GPT-6.1 Sol は `none` にできないので、速さが要るならゲームの設定画面で GPT-6 Luna / GPT-6 Sol を選ぶか、GPT-6.1 Terra へ差し替える。Gemini 4 は `minimal` にできないので、速さが要るなら Gemini 3.6 Flash / 3.5 Flash-Lite へ差し替える |
 | 版6 に上げたら差し替わらなくなった | 一覧から外したモデル（ゲームの一覧に入ったもの）を選んでいた。ゲームの設定画面でそのモデルを選ぶ。ログの `settings:` の行に、使えなくなった値が出ている |

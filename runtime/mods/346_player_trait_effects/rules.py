@@ -16,17 +16,16 @@ import hashlib
 import json
 import math
 
-from instantale_modloader import battle_effects, frames
+from instantale_modloader import battle_effects, frames, i18n, llm
+
+t = i18n.translator(__file__)
 
 #: 能力値の鍵（`ability_scores` の綴り。窓口 `abilities` と同じ）。
 STATS = ("strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma")
 
-STAT_LABELS = {
-    "ja": {"strength": "筋力", "dexterity": "器用", "constitution": "耐久",
-           "intelligence": "知力", "wisdom": "判断", "charisma": "魅力"},
-    "en": {"strength": "STR", "dexterity": "DEX", "constitution": "CON",
-           "intelligence": "INT", "wisdom": "WIS", "charisma": "CHA"},
-}
+#: 能力値の名前。頼み文はこの原文のまま使い、表示は `lang` の言語で引く（英語は lang/en.json）。
+STAT_LABELS = {"strength": i18n.mark("筋力"), "dexterity": i18n.mark("器用"), "constitution": i18n.mark("耐久"),
+               "intelligence": i18n.mark("知力"), "wisdom": i18n.mark("判断"), "charisma": i18n.mark("魅力")}
 
 #: 能力値の補正が効く条件。並びは頼み文と表示の順。名前は窓口の場面（`abilities.SITUATIONS`）と同じ。
 CONDITIONS = ("always", "quest", "battle", "boss", "low_hp")
@@ -40,12 +39,10 @@ LEGACY_CONDITIONS = {"dungeon": "quest"}
 #: （0.5 / 0.75 だった版は、AI が量を大きくして特質1つが mythic の装備並みになった。見本の変換の実測）。
 CONDITION_WEIGHT = {"always": 1.0, "quest": 0.8, "battle": 0.8, "boss": 0.4, "low_hp": 0.6}
 
-#: 表示の頭（条件つきの補正だけ）。
-CONDITION_PREFIX = {
-    "ja": {"quest": "依頼中", "battle": "戦闘中", "boss": "ボス戦で", "low_hp": "体力半分以下で"},
-    "en": {"quest": "On quests: ", "battle": "In battle: ", "boss": "In boss fights: ",
-           "low_hp": "Below half HP: "},
-}
+#: 条件つきの補正の表示。`{stat}` は能力値の名前、`{amount}` は符号つきの量。常に効く補正は `ABILITY_FORMAT`。
+CONDITION_FORMATS = {"quest": i18n.mark("依頼中{stat}{amount}"), "battle": i18n.mark("戦闘中{stat}{amount}"),
+                     "boss": i18n.mark("ボス戦で{stat}{amount}"), "low_hp": i18n.mark("体力半分以下で{stat}{amount}")}
+ABILITY_FORMAT = i18n.mark("{stat}{amount}")
 
 #: 頼み文での条件の説明。
 CONDITION_TEXT = {
@@ -63,8 +60,10 @@ def condition_of(effect):
     return LEGACY_CONDITIONS.get(raw, raw) if raw else "always"
 
 PRICE_SIDES = ("buy", "sell")
-PRICE_LABELS = {"ja": {"buy": "買値", "sell": "売値"},
-                "en": {"buy": "Buy", "sell": "Sell"}}
+#: 値段の効果の表示。`{percent}` は符号つきの割合。
+PRICE_FORMATS = {"buy": i18n.mark("買値{percent}%"), "sell": i18n.mark("売値{percent}%")}
+#: 効果をつなぐ区切り（人物欄の1行・作成画面の箱の下・頼み文の効果の一覧）。
+LIST_SEP = i18n.mark("・")
 
 #: 1つの補正の量の上限（絶対値）。411 の装備の補正（1品で epic +1〜2・legendary +2〜3・mythic +3〜4）に揃える。
 AMOUNT_MAX = 3
@@ -140,8 +139,42 @@ MANAGER = "mod_trait_effects"
 
 #: この MOD が LLM へ足す文の見出し。二重に足さない目印にも使う。
 NOTE_HEAD = "【主人公の特質の効果】"
+#: 見出しの下の説明の1文。
+NOTE_GUIDE = ("特質はゲームの数値に次のとおり反映されている（能力値はゲームが計算に足す）。"
+              "描写と判定はこれと食い違わないようにし、文の性質は関わる場面で判定と描写に反映する。")
+#: 効果の文と性質の文の区切り。
+NOTE_SEP = "／"
 #: 変換の頼み文の目印（自分の頼みに効果の文を足さないため）。
 CONVERTER_MARK = "【特質を効果に置き換える】"
+
+#: LLM へ足す文の、言語ごとの形（言語コード → 文。`NOTE_HEAD` / `NOTE_GUIDE` / `NOTE_SEP`）。
+#: ゲームのプロンプトの途中に入るので、そのプロンプトの言語の文を持つ。表に無い言語は日本語の形。
+#: 英語の見出しはゲームの英語のプロンプトの【…】の形に揃える。どの言語の見出しも二重に足さない目印にする（`NOTE_HEADS`）。
+NOTE_HEADS = {"ja": NOTE_HEAD, "en": "【Effects of the protagonist's traits】"}
+NOTE_GUIDES = {"ja": NOTE_GUIDE,
+               "en": ("The traits are reflected in the game's numbers as follows (the game adds the ability "
+                      "modifiers to its calculations). Keep descriptions and judgments consistent with this, and "
+                      "reflect the written qualities in judgments and descriptions when they come into play.")}
+NOTE_SEPS = {"ja": NOTE_SEP, "en": " / "}
+
+#: `NOTE_CHARS` は全角の字数。ほかの言語で同じ中身が収まる長さにする倍率（言語コード → 倍率。表に無い言語は 1）。
+#: ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その間の 2.5 倍（80字で英語 200字）。
+NOTE_SCALE = {"ja": 1, "en": 2.5}
+
+#: 変換のプロンプト（日本語のまま）に、日本語でない世界でだけ足す決まり。
+#: 特質の名前を訳さず写させる決まりは、ローダの出力の言語の指示（`llm.LANGUAGE_RULE`）が持つ（TECH.md §5.3）。
+NOTE_LANGUAGE_RULE = "- note は{language}で書く。\n"
+
+
+def form_of(table, lang="ja"):
+    """言語ごとの形の表から、言語 `lang` の形。表に無い言語は日本語の形（`llm.for_language` の `fallback`）。"""
+    return llm.for_language(table, lang or "ja", fallback="ja")
+
+
+def note_chars(lang="ja"):
+    """性質の文の上限。`NOTE_CHARS` を言語 `lang` の長さにしたもの（`NOTE_SCALE`）。"""
+    scale = (llm.for_language(NOTE_SCALE, lang) if lang else None) or 1
+    return NOTE_CHARS if scale == 1 else int(round(NOTE_CHARS * scale))
 
 #: severity の扱い。
 SEVERITY_MODES = ("guide", "fit", "off")
@@ -184,13 +217,19 @@ def fingerprint(fields):
 
 
 # ================================================================== 頼み文
-def build_messages(player_name, profile, traits, severity_mode="guide", profile_chars=400, previous=None):
+def build_messages(player_name, profile, traits, severity_mode="guide", profile_chars=None, previous=None,
+                   lang="ja"):
     """変換の頼み文。`traits` は `[(名前, 説明, severity)]`。
+
+    `profile_chars` は主人公の経歴を切る字数。既定の None は切らない（経歴はプロンプトの材料。英語の経歴が
+    400 字で欠けていた）。
 
     `previous` は `{名前: 前の控え}`。作成画面の「効果を再生成」で渡し、前と違う置き換えを頼む
     （同じ頼み文では同じ答えが返った。実機）。
+    `lang` は世界の言語（省けば日本語）。プロンプトは日本語のまま、日本語でない世界では note の言語と字数を
+    その言語にし、出力の言語の指示を足す（`llm.add_language_rule`）。
     """
-    stat_lines = "\n".join("  - {}（{}）".format(key, STAT_LABELS["ja"][key]) for key in STATS)
+    stat_lines = "\n".join("  - {}（{}）".format(key, STAT_LABELS[key]) for key in STATS)
     condition_lines = "\n".join("  - {}: {}".format(key, CONDITION_TEXT[key]) for key in CONDITIONS)
     trait_lines = []
     for name, description, severity in traits:
@@ -203,7 +242,7 @@ def build_messages(player_name, profile, traits, severity_mode="guide", profile_
                 summary(before, "ja") or "効果なし")
         trait_lines.append(line)
     profile = (profile or "").strip()
-    if len(profile) > profile_chars:
+    if profile_chars is not None and len(profile) > profile_chars:
         profile = profile[:profile_chars] + "…"
     severity_rules = ""
     if severity_mode != "off":
@@ -222,6 +261,8 @@ def build_messages(player_name, profile, traits, severity_mode="guide", profile_
         ).format(per=PERCENT_PER_WEIGHT, costs="・".join(BATTLE_COSTS),
                  battle_units="、".join("{} {:g}".format(key, unit) for key, (_m, unit) in BATTLE_EFFECTS.items()),
                  boss_factor=SLAYER_FACTOR["boss"], other_factor=SLAYER_FACTOR["higher"], **CONDITION_WEIGHT)
+    if llm.language_rule(lang):
+        severity_rules += NOTE_LANGUAGE_RULE.format(language=llm.language_name(lang))
     battle_lines = "\n".join("  - {}: {}（1〜{}）".format(key, BATTLE_TEXT[key], top)
                               for key, (top, _unit) in BATTLE_EFFECTS.items() if key not in BATTLE_COSTS)
     cost_lines = "\n".join("  - {}: {}（1〜{}）".format(key, BATTLE_TEXT[key], BATTLE_EFFECTS[key][0])
@@ -274,10 +315,10 @@ def build_messages(player_name, profile, traits, severity_mode="guide", profile_
     ).format(name=player_name or "（不明）", profile=profile or "（なし）",
              traits="\n".join(trait_lines), stats=stat_lines, conditions=condition_lines, battle=battle_lines,
              costs=cost_lines,
-             amax=AMOUNT_MAX, pmax=PERCENT_MAX, per=EFFECTS_PER_TRAIT, note=NOTE_CHARS,
+             amax=AMOUNT_MAX, pmax=PERCENT_MAX, per=EFFECTS_PER_TRAIT, note=note_chars(lang),
              severity=severity_rules)
     system = "あなたはTRPGのルールの設計者。文で書かれた性質を、ゲームの決まった効果の組み合わせに置き換える。"
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    return llm.add_language_rule([{"role": "system", "content": system}, {"role": "user", "content": user}], lang)
 
 
 # ================================================================== 返答の検算
@@ -377,18 +418,19 @@ def _one_per_stat(effects):
             if effect.get("kind") != "ability" or index in keep]
 
 
-def clean_note(value):
-    """性質の文を1行に畳み、`NOTE_CHARS` 字を超えたら切って「…」を付ける（ローダの `frames.short`）。"""
+def clean_note(value, lang="ja"):
+    """性質の文を1行に畳み、上限（言語 `lang` の長さ。`note_chars`）を超えたら切って「…」を付ける（ローダの `frames.short`）。"""
     if not isinstance(value, str):
         return ""
-    return frames.short(value, NOTE_CHARS, collapse=True)
+    return frames.short(value, note_chars(lang), collapse=True)
 
 
-def normalize(data, traits):
+def normalize(data, traits, lang="ja"):
     """返答を `{名前: {"effects": [...], "note": str}}` にする。読めなければ None。
 
     `traits` は頼んだ特質（`[(名前, 説明, severity)]`）。名前が合わない返答は捨てる。
     名前の揺れ（前後の空白・括弧書き）は、頼んだ名前が1つに決まるときだけ拾う。
+    `lang` は頼んだときの世界の言語（性質の文の上限。省けば日本語）。
     """
     if not isinstance(data, dict):
         return None
@@ -410,7 +452,7 @@ def normalize(data, traits):
         effects = [clean_effect(raw) for raw in (entry.get("effects") or [])
                    if isinstance(entry.get("effects"), list)]
         effects = _one_per_stat(_merge([effect for effect in effects if effect is not None]))[:EFFECTS_PER_TRAIT]
-        found[name] = {"effects": effects, "note": clean_note(entry.get("note"))}
+        found[name] = {"effects": effects, "note": clean_note(entry.get("note"), lang)}
     return found
 
 
@@ -516,16 +558,20 @@ def priced(price, percent):
 
 # ================================================================== 表示
 def effect_text(effect, lang="ja"):
-    labels = STAT_LABELS.get(lang) or STAT_LABELS["ja"]
+    """効果1つの表示の文。`lang` は `ja` か `en`。
+
+    `ja` は表を引かず原文のまま（頼み文・記録も `ja` で読む）。ほかの言語は lang/<言語>.json で引く
+    （今の言語ではなく渡した `lang` で引く。`t.lookup`）。
+    """
     if effect.get("kind") == "ability":
-        prefix = "" if condition_of(effect) == "always" else \
-            (CONDITION_PREFIX.get(lang) or CONDITION_PREFIX["ja"]).get(condition_of(effect), "")
-        return "{}{}{:+d}".format(prefix, labels[effect["stat"]], effect["amount"])
+        template = CONDITION_FORMATS.get(condition_of(effect), ABILITY_FORMAT)
+        return frames.safe_format(t.lookup(template, lang), stat=t.lookup(STAT_LABELS[effect["stat"]], lang),
+                                  amount="{:+d}".format(effect["amount"]))
     if effect.get("kind") == "price":
-        names = PRICE_LABELS.get(lang) or PRICE_LABELS["ja"]
-        return "{}{:+d}%".format(names[effect["side"]], effect["percent"])
+        return frames.safe_format(t.lookup(PRICE_FORMATS[effect["side"]], lang),
+                                  percent="{:+d}".format(effect["percent"]))
     if effect.get("kind") == "battle" and effect.get("effect") in BATTLE_EFFECTS:
-        lang = lang if lang in battle_effects.LABELS else "ja"
+        lang = "ja" if lang == "ja" else "en"
         return "{} {}".format(battle_effects.LABELS[lang][effect["effect"]],
                               battle_effects.text_of(effect["effect"], effect["percent"], effect.get("target"), lang))
     return ""
@@ -543,29 +589,35 @@ def display_condition(effect):
 def summary(record, lang="ja"):
     """特質1つの効果の短い文（人物欄に出す）。効果が無ければ空。"""
     texts = [effect_text(effect, lang) for effect in record.get("effects") or ()]
-    return ("・" if lang == "ja" else ", ").join(text for text in texts if text)
+    return t.lookup(LIST_SEP, lang).join(text for text in texts if text)
 
 
-def note_block(entries):
-    """LLM へ足す文。`entries` は `[(名前, 控え)]`。効果も性質の文も無ければ空。"""
+def note_block(entries, lang="ja"):
+    """LLM へ足す文。`entries` は `[(名前, 控え)]`。効果も性質の文も無ければ空。
+
+    `lang` は足す先のプロンプトの言語（省けば日本語）。見出し・説明・効果の文をその言語で書く
+    （効果の文は `summary` が lang/<言語>.json で引く。表に無い言語は日本語の形）。
+    """
+    lang = lang if llm.for_language(NOTE_HEADS, lang) is not None else "ja"
     lines = []
     for name, record in entries:
         parts = []
-        text = summary(record, "ja")
+        text = summary(record, lang)
         if text:
             parts.append(text)
         note = record.get("note")
         if note:
             parts.append(note)
         if parts:
-            lines.append("- {}: {}".format(name, "／".join(parts)))
+            lines.append("- {}: {}".format(name, form_of(NOTE_SEPS, lang).join(parts)))
     if not lines:
         return ""
-    return "\n".join([
-        NOTE_HEAD,
-        "特質はゲームの数値に次のとおり反映されている（能力値はゲームが計算に足す）。"
-        "描写と判定はこれと食い違わないようにし、文の性質は関わる場面で判定と描写に反映する。",
-    ] + lines)
+    return "\n".join([form_of(NOTE_HEADS, lang), form_of(NOTE_GUIDES, lang)] + lines)
+
+
+def has_note(text):
+    """`text` にこの MOD が足した文（どの言語の見出しでも）か、変換の頼みの目印が在るか。"""
+    return CONVERTER_MARK in text or any(head in text for head in NOTE_HEADS.values())
 
 
 def display_row(name, record, lang="ja"):

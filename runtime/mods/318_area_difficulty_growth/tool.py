@@ -37,6 +37,11 @@ if MOD_DIR not in sys.path:
 import modtool  # noqa: E402
 import bands  # noqa: E402  範囲の表と式（素の Python）
 
+modtool.add_loader_path(modtool.locate(MOD_DIR)[0], MOD_DIR)   # ローダを sys.path に載せる（言語は main() で決める）
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 #: 街ごとの範囲の控えの置き場（`town_bands.STATE_DIRNAME` と同じ）。
 #: フォルダ名から作る `modtool.world_store_path` は使わない（この MOD のフォルダ名とは別の名前のため）。
 STATE_DIRNAME = "town_quest_difficulty"
@@ -45,7 +50,11 @@ STATE_DIRNAME = "town_quest_difficulty"
 LEVEL_OFFSET = 1
 
 #: 街の規模の表示。ほかの値はそのまま出す。
-SIZE_NAMES = {"village": "村", "town": "町", "city": "都市"}
+SIZE_NAMES = {"village": i18n.mark("村"), "town": i18n.mark("町"), "city": i18n.mark("都市")}
+
+#: 範囲の「下〜上」と、名前の並びの区切り。
+SPAN = i18n.mark("{low}〜{high}")
+LIST_SEP = i18n.mark("、")
 
 
 # ----------------------------------------------------------------- 読む
@@ -131,10 +140,10 @@ def build_record(towns, rows, smooth, limit=bands.GAME_MAX):
 
 def quests_text(values):
     if not values:
-        return "まだ無い"
+        return t("まだ無い")
     low, high = min(values), max(values)
-    span = str(low) if low == high else "{}〜{}".format(low, high)
-    return "{}（{}件）".format(span, len(values))
+    span = str(low) if low == high else t(SPAN, low=low, high=high)
+    return t("{span}（{count}件）", span=span, count=len(values))
 
 
 def fit_quests(values, limit):
@@ -145,7 +154,7 @@ def fit_quests(values, limit):
 
 
 def band_text(band):
-    return "{}〜{}".format(band[0], band[1])
+    return t(SPAN, low=band[0], high=band[1])
 
 
 def beyond_enabled(root):
@@ -181,7 +190,7 @@ def build_window(mod_dir=MOD_DIR, base=""):
     from tkinter import messagebox, ttk
 
     win = modtool.SettingsWindow(mod_dir, geometry="1180x720", minsize=(980, 560),
-                                 subtitle="「設定」は依頼の難易度の育ちと上限、「街ごとの範囲」は新しく作られる依頼の難易度の範囲",
+                                 subtitle=t("「設定」は依頼の難易度の育ちと上限、「街ごとの範囲」は新しく作られる依頼の難易度の範囲"),
                                  subtitle_wrap=1120)
     root, root_dir, state_dir = win.root, win.root_dir, win.state_dir
     worlds = world_folders(base)
@@ -192,7 +201,7 @@ def build_window(mod_dir=MOD_DIR, base=""):
 
     # ---- 設定
     settings_page = ttk.Frame(tabs, padding=(0, 8, 0, 0))
-    tabs.add(settings_page, text="設定")
+    tabs.add(settings_page, text=t("設定"))
     settings_body = modtool.scrollable(settings_page)
     form = win.form(settings_body, list(win.found))
 
@@ -204,13 +213,13 @@ def build_window(mod_dir=MOD_DIR, base=""):
 
     # ---- 街ごとの範囲
     towns_page = ttk.Frame(tabs, padding=(0, 8, 0, 0))
-    tabs.add(towns_page, text="街ごとの範囲")
+    tabs.add(towns_page, text=t("街ごとの範囲"))
     limit_label = ttk.Label(towns_page, style="Faint.TLabel", wraplength=1120, justify="left")
     limit_label.pack(anchor="w", pady=(0, 6))
 
     top = ttk.Frame(towns_page)
     top.pack(fill="x")
-    ttk.Label(top, text="世界").pack(side="left")
+    ttk.Label(top, text=t("世界")).pack(side="left")
     world_var = tk.StringVar()
     picker = ttk.Combobox(top, textvariable=world_var, state="readonly", width=32,
                           values=[name for name, _folder in worlds])
@@ -221,24 +230,24 @@ def build_window(mod_dir=MOD_DIR, base=""):
     smooth_box = ttk.Frame(towns_page, padding=(0, 8, 0, 4))
     smooth_box.pack(fill="x")
     smooth_vars = {key: tk.StringVar() for key in ("start_lo", "start_hi", "end_lo", "end_hi", "width")}
-    for text, keys in (("開始の街", ("start_lo", "start_hi")), ("最も遠い街", ("end_lo", "end_hi"))):
+    for text, keys in ((t("開始の街"), ("start_lo", "start_hi")), (t("最も遠い街"), ("end_lo", "end_hi"))):
         ttk.Label(smooth_box, text=text).pack(side="left")
         ttk.Entry(smooth_box, textvariable=smooth_vars[keys[0]], width=4, justify="right").pack(side="left", padx=(4, 0))
-        ttk.Label(smooth_box, text="〜").pack(side="left")
+        ttk.Label(smooth_box, text=t("〜")).pack(side="left")
         ttk.Entry(smooth_box, textvariable=smooth_vars[keys[1]], width=4, justify="right").pack(side="left", padx=(0, 14))
-    ttk.Label(smooth_box, text="幅").pack(side="left")
+    ttk.Label(smooth_box, text=t("幅")).pack(side="left")
     ttk.Entry(smooth_box, textvariable=smooth_vars["width"], width=4, justify="right").pack(side="left", padx=(4, 14))
-    smooth_button = ttk.Button(smooth_box, text="なだらかにする")
+    smooth_button = ttk.Button(smooth_box, text=t("なだらかにする"))
     smooth_button.pack(side="left")
-    game_button = ttk.Button(smooth_box, text="ゲームの範囲に戻す")
+    game_button = ttk.Button(smooth_box, text=t("ゲームの範囲に戻す"))
     game_button.pack(side="left", padx=(6, 0))
-    fit_button = ttk.Button(smooth_box, text="今の依頼に合わせる")
+    fit_button = ttk.Button(smooth_box, text=t("今の依頼に合わせる"))
     fit_button.pack(side="left", padx=(6, 0))
     ttk.Label(towns_page, style="Faint.TLabel", wraplength=1120, justify="left",
-              text="なだらかにする: 固定した街と、開始の街・開始から最も遠い街を基準にして、"
-                   "ほかの街の範囲を道でつながる街の平均に寄せる。\n"
-                   "今の依頼に合わせる: 依頼のある街を、今の依頼の最小〜最大にする。\n"
-                   "どのボタンも、固定した街は変えない"
+              text=t("なだらかにする: 固定した街と、開始の街・開始から最も遠い街を基準にして、"
+                     "ほかの街の範囲を道でつながる街の平均に寄せる。\n"
+                     "今の依頼に合わせる: 依頼のある街を、今の依頼の最小〜最大にする。\n"
+                     "どのボタンも、固定した街は変えない")
               ).pack(anchor="w")
 
     over_label = ttk.Label(towns_page, style="Faint.TLabel", foreground="#c0392b")
@@ -247,9 +256,10 @@ def build_window(mod_dir=MOD_DIR, base=""):
     body = modtool.scrollable(towns_page)
     table = ttk.Frame(body, padding=(0, 6, 0, 0))
     table.grid(row=0, column=0, sticky="ew")
-    headings = ("番号", "名前", "規模", "つながる街", "ゲームの範囲", "今の依頼", "下限", "上限", "固定", "適正Lv")
+    headings = (i18n.mark("番号"), i18n.mark("名前"), i18n.mark("規模"), i18n.mark("つながる街"), i18n.mark("ゲームの範囲"),
+                i18n.mark("今の依頼"), i18n.mark("下限"), i18n.mark("上限"), i18n.mark("固定"), i18n.mark("適正Lv"))
     for column, heading in enumerate(headings):
-        ttk.Label(table, text=heading).grid(row=0, column=column, sticky="w", padx=(0, 10))
+        ttk.Label(table, text=t(heading)).grid(row=0, column=column, sticky="w", padx=(0, 10))
     table.columnconfigure(3, weight=1)
 
     current = {"world": None, "folder": None, "data": None, "rows": {}, "saved": None}
@@ -298,23 +308,23 @@ def build_window(mod_dir=MOD_DIR, base=""):
 
     def refresh(*_args):
         top_limit = limit()
-        limit_label.configure(text="これから作られる依頼に効く。すでにある依頼は変わらない。"
-                                   "範囲を決めていない街はゲームのまま。上限は {}（「設定」の「難易度の上限」）"
-                                   .format(top_limit))
+        limit_label.configure(text=t("これから作られる依頼に効く。すでにある依頼は変わらない。"
+                                     "範囲を決めていない街はゲームのまま。上限は {limit}（「設定」の「難易度の上限」）",
+                                     limit=top_limit))
         over = False
         for widgets in current["rows"].values():
             band = bands.normalize(widgets["lo"].get(), widgets["hi"].get(), top_limit)
             if band is None:
-                widgets["level"].configure(text="（数を入れてください）")
+                widgets["level"].configure(text=t("（数を入れてください）"))
                 continue
-            widgets["level"].configure(text="{}〜{}".format(band[0] + LEVEL_OFFSET, band[1] + LEVEL_OFFSET))
+            widgets["level"].configure(text=t(SPAN, low=band[0] + LEVEL_OFFSET, high=band[1] + LEVEL_OFFSET))
             over = over or band[1] > bands.GAME_MAX
         if not over:
             over_label.configure(text="")
         elif beyond:
-            over_label.configure(text="76 を超えた範囲があります。報酬と品も 76 を超えて伸びます。")
+            over_label.configure(text=t("76 を超えた範囲があります。報酬と品も 76 を超えて伸びます。"))
         else:
-            over_label.configure(text="76 を超えた分は敵だけが強くなります（923 を入れると報酬と品も伸びます）。")
+            over_label.configure(text=t("76 を超えた分は敵だけが強くなります（923 を入れると報酬と品も伸びます）。"))
 
     def set_band(area_id, band):
         widgets = current["rows"][area_id]
@@ -327,13 +337,13 @@ def build_window(mod_dir=MOD_DIR, base=""):
         clear_rows()
         current.update(world=name, folder=folder, data=data)
         if data is None:
-            source_label.configure(text="世界の骨格が読めません。")
+            source_label.configure(text=t("世界の骨格が読めません。"))
             current["saved"] = None
             return
         top_limit = limit()
         record, smooth = load_record(store_path(root_dir, state_dir, data["name"]))
-        source_label.configure(text="街 {} か所。依頼は{}から".format(
-            len(data["towns"]), "セーブ" if data["has_save"] else "世界の骨格（セーブがありません）"))
+        source_label.configure(text=t("街 {count} か所。依頼はセーブから", count=len(data["towns"])) if data["has_save"]
+                               else t("街 {count} か所。依頼は世界の骨格（セーブがありません）から", count=len(data["towns"])))
         names = dict((area_id, town["name"]) for area_id, town in data["towns"].items())
         for row, area_id in enumerate(sorted(data["towns"], key=bands.id_sort_key), start=1):
             town = data["towns"][area_id]
@@ -342,9 +352,11 @@ def build_window(mod_dir=MOD_DIR, base=""):
             band = band or bands.normalize(*bands.game_band(area_id), limit=top_limit)
             widgets = {"lo": tk.StringVar(value=str(band[0])), "hi": tk.StringVar(value=str(band[1])),
                        "pin": tk.BooleanVar(value=bool(entry.get("pinned")))}
-            cells = (area_id, town["name"], SIZE_NAMES.get(town["size"], town["size"]),
-                     "、".join(names.get(other, other) for other in town["connections"]) or "（道なし）",
-                     band_text(bands.game_band(area_id)) + ("" if area_id in bands.SLOT_BANDS else "（全域）"),
+            size = town["size"]
+            cells = (area_id, town["name"], t(SIZE_NAMES[size]) if size in SIZE_NAMES else size,
+                     t(LIST_SEP).join(names.get(other, other) for other in town["connections"]) or t("（道なし）"),
+                     band_text(bands.game_band(area_id)) if area_id in bands.SLOT_BANDS
+                     else t("{band}（全域）", band=band_text(bands.game_band(area_id))),
                      quests_text(data["quests"].get(area_id)))
             for column, text in enumerate(cells):
                 ttk.Label(table, text=text, wraplength=360 if column == 3 else 0).grid(
@@ -368,7 +380,7 @@ def build_window(mod_dir=MOD_DIR, base=""):
             smooth_vars[key].set(str(value))
         refresh()
         current["saved"] = snapshot()
-        footer_status("読み込みました {}".format(time.strftime("%H:%M:%S")))
+        footer_status(t("読み込みました {time}", time=time.strftime("%H:%M:%S")))
 
     def footer_status(text):
         if win.footer is not None:
@@ -378,7 +390,7 @@ def build_window(mod_dir=MOD_DIR, base=""):
         name = world_var.get()
         if name == current["world"]:
             return
-        if not modtool.confirm_unsaved(root, towns_dirty, win.footer.save, "変更を保存してから続けますか？"):
+        if not modtool.confirm_unsaved(root, towns_dirty, win.footer.save, t("変更を保存してから続けますか？")):
             world_var.set(current["world"] or "")
             return
         load(name)
@@ -399,14 +411,15 @@ def build_window(mod_dir=MOD_DIR, base=""):
             if area_id in current["rows"]:
                 set_band(area_id, band)
         missing = len(data["towns"]) - len(reached)
-        footer_status("なだらかにしました（固定 {} か所{}）。保存すると次の生成から効きます".format(
-            len(pinned), "、道でたどり着けない街 {} か所はそのまま".format(missing) if missing else ""))
+        footer_status(t("なだらかにしました（固定 {pinned} か所、道でたどり着けない街 {missing} か所はそのまま）。"
+                        "保存すると次の生成から効きます", pinned=len(pinned), missing=missing) if missing
+                      else t("なだらかにしました（固定 {pinned} か所）。保存すると次の生成から効きます", pinned=len(pinned)))
 
     def do_game():
         for area_id, widgets in current["rows"].items():
             if not widgets["pin"].get():
                 set_band(area_id, bands.game_band(area_id))
-        footer_status("固定していない街をゲームの範囲に戻しました。保存すると次の生成から効きます")
+        footer_status(t("固定していない街をゲームの範囲に戻しました。保存すると次の生成から効きます"))
 
     def do_fit():
         data = current["data"]
@@ -418,7 +431,7 @@ def build_window(mod_dir=MOD_DIR, base=""):
             if band is not None and not widgets["pin"].get():
                 set_band(area_id, band)
                 fitted += 1
-        footer_status("{} か所を今の依頼に合わせました。保存すると次の生成から効きます".format(fitted))
+        footer_status(t("{count} か所を今の依頼に合わせました。保存すると次の生成から効きます", count=fitted))
 
     def save_towns(values):
         """下の「保存」で、設定より先に呼ばれる。範囲に変更が無ければ書かない。False で保存をやめる。"""
@@ -430,14 +443,14 @@ def build_window(mod_dir=MOD_DIR, base=""):
                if bands.normalize(widgets["lo"].get(), widgets["hi"].get(), top_limit) is None]
         if bad:
             tabs.select(towns_page)
-            messagebox.showerror("範囲を確かめてください",
-                                 "数でない範囲があります: 番号 " + "、".join(bad), parent=root)
+            messagebox.showerror(t("範囲を確かめてください"),
+                                 t("数でない範囲があります: 番号 {ids}", ids=t(LIST_SEP).join(bad)), parent=root)
             return False
         rows = row_values(top_limit)
         path = store_path(root_dir, state_dir, data["name"])
         if not modtool.write_json(root_dir, path, build_record(data["towns"], rows, smooth_values(top_limit),
                                                                top_limit)):
-            messagebox.showerror("保存に失敗しました", path, parent=root)
+            messagebox.showerror(t("保存に失敗しました"), path, parent=root)
             return False
         for area_id, (band, _pin) in rows.items():
             set_band(area_id, band)        # 入力を収めた形（上限・幅）に揃えて見せる
@@ -464,13 +477,14 @@ def build_window(mod_dir=MOD_DIR, base=""):
         load(worlds[0][0])
     else:
         refresh()
-        footer_status("世界が見つかりません。街ごとの範囲は、ゲームで世界を作ってから決められます")
+        footer_status(t("世界が見つかりません。街ごとの範囲は、ゲームで世界を作ってから決められます"))
     root._town_quest_difficulty = current       # 検査が中を読む
     root._area_difficulty_tabs = tabs
     return root
 
 
 def main():
+    modtool.use_game_language(MOD_DIR)
     build_window().mainloop()
 
 

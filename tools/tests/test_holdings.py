@@ -126,6 +126,21 @@ only_houses = {holdings.HOUSES: houses(None)}
 text = "".join(piece for piece, _color in holdings.subtitle(only_houses, ""))
 check("家だけで現在地が読めなければ軒数だけ", text == "家 1軒", text)
 
+print("[英語]")
+from instantale_modloader import i18n  # noqa: E402
+
+with i18n.override("en"):
+    text = "".join(piece for piece, _color in holdings.subtitle(model, "陽光の砦"))
+    check("上の欄を英語で組む（街と建物の名前はそのまま）",
+          text == "Current location  陽光の砦 (借りている家, 灯火亭)    Houses: 1, Facilities: 2"
+                  "  Total sales to collect: 9,000G", text)
+    entry = hudicons._store()["icons"][holdings.ICON_KEY]
+    check("一覧の行と窓の名前は今の言語で引き直す",
+          holdings.title() == "Houses and Facilities" and hudicons.label_text(entry) == "Houses and Facilities")
+check("日本語へ戻すと名前も戻る", hudicons.label_text(hudicons._store()["icons"][holdings.ICON_KEY]) == holdings.TITLE)
+check("前からの SIDE_TEXT の形は残る", holdings.SIDE_TEXT[holdings.HOUSES]
+      == {"title": "家", "order": "期限の近い順", "count": "家 {}軒", "empty": "持っている家は無い。"})
+
 print("[並べ方]")
 check("全部入れば全部左", panels.flow_split([100, 100, 100], 400, 10) == 3)
 check("入らない札から右へ", panels.flow_split([200, 150, 100, 50], 400, 10) == 2)

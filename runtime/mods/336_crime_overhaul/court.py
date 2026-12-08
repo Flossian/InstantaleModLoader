@@ -19,11 +19,13 @@
 メモリだけだと、払った後や裁判が始まった後にロードすると効き目が消え、ボタンがまた出た。
 介入を押した後と判決を直した後は、ゲーム自身の保存を呼ぶ（払った額・効き目・直した判決を同じ保存に入れる）。
 """
-from instantale_modloader import choices, llm, ui, wanted
+from instantale_modloader import choices, i18n, llm, ui, wanted
 
 from . import common, trial
 
-HINT_TEXT = "入力欄に書いて送った言葉が、そのまま判事への釈明になる。\nボタンを押せば、その文言が釈明になる。"
+t = i18n.translator(__file__)
+
+HINT_TEXT = i18n.mark("入力欄に書いて送った言葉が、そのまま判事への釈明になる。\nボタンを押せば、その文言が釈明になる。")
 #: 裁判の頼みが通る送り口（ローダの窓口 `llm.on_request` が1か所で包む）。
 SEND_TARGETS = llm.send_targets("llm_manager", ns=False)
 SEND_TARGET = SEND_TARGETS[0]
@@ -112,13 +114,13 @@ def install(env):
             cost = fee_of(app, cfg.TRIAL_LAWYER_PCT)
             if can_pay(app, cost):
                 texts.append(("lawyer", ui.rewrite_coins(
-                    trial.LAWYER_LABEL.format(cost=ui.money(cost)))))
+                    t(trial.LAWYER_LABEL, cost=ui.money(cost)))))
         if cfg.TRIAL_PLEA_ENABLED and not effects.get("plea") and plea_open(app):
-            texts.append(("plea", trial.PLEA_LABEL))
+            texts.append(("plea", t(trial.PLEA_LABEL)))
         if cfg.TRIAL_BRIBE_ENABLED and effects.get("bribe") is None:
             cost = fee_of(app, cfg.TRIAL_BRIBE_PCT)
             if can_pay(app, cost):
-                texts.append(("bribe", ui.rewrite_coins(trial.BRIBE_LABEL.format(
+                texts.append(("bribe", ui.rewrite_coins(t(trial.BRIBE_LABEL,
                     cost=ui.money(cost), chance=bribe_odds(app)))))
         return [choices.Choice(text, on_press=lambda app, key=key: press(app, key)) for key, text in texts]
 
@@ -139,7 +141,7 @@ def install(env):
             write("court: told how to plead ({})".format(
                 (args[0] or {}).get("sentencing_request") if args and isinstance(args[0], dict)
                 else None))
-            screen.schedule(lambda: screen.say(app, HINT_TEXT))
+            screen.schedule(lambda: screen.say(app, t(HINT_TEXT)))
 
     # ---------------------------------------------------- 判決の画面
     def on_verdict_screen(app, buttons, verdict):
@@ -175,7 +177,7 @@ def install(env):
                 if spec is None:
                     write("WARN court: cannot build the prison verdict; leaving the game's")
                     return
-                entries.append({"text": text, "spec": spec})
+                entries.append({"text": i18n.game(text), "spec": spec})     # ゲームの判決のボタンと同じ字
             buttons[:] = entries
         line = trial.verdict_line(kind, years, new_kind, new_years, reasons,
                                   cfg.TRIAL_BRIBE_PENALTY_YEARS)
@@ -208,7 +210,7 @@ def install(env):
         start_ban = getattr(env, "start_ban", None)
         if callable(start_ban):
             start_ban(app)
-        screen.say(app, trial.ACQUIT_TEXT.format(area=env.area_label(app, area_id), before=before, after=after))
+        screen.say(app, t(trial.ACQUIT_TEXT, area=env.area_label(app, area_id), before=before, after=after))
         redraw = getattr(app, "change_background_image_to_current_location", None)
         normal = getattr(app, "set_buttons_to_normal", None)
         for step, name in ((redraw, "background"), (normal, "buttons")):
@@ -242,7 +244,7 @@ def install(env):
         load_court(app)
         if court["acquit"] != "done":
             return None
-        return [choices.Choice(trial.ACQUIT_LABEL, on_press=lambda app: press(app, "acquit"))]
+        return [choices.Choice(t(trial.ACQUIT_LABEL), on_press=lambda app: press(app, "acquit"))]
 
     # ---------------------------------------------------- 介入を押した
     def press(app, key):
@@ -256,7 +258,7 @@ def install(env):
             cost = fee_of(app, cfg.TRIAL_LAWYER_PCT)
             if can_pay(app, cost) and ui.add_gold(app, -cost) is not None:
                 effects["lawyer"] = True
-                line = trial.LAWYER_TEXT.format(cost=ui.money(cost))
+                line = t(trial.LAWYER_TEXT, cost=ui.money(cost))
         elif key == "plea" and not effects.get("plea") and plea_open(app):
             effects["plea"] = True
             # 締め出しは牢を出てから数える（刑期は年単位なので、売った日から数えると服役の間に明ける）。
@@ -266,15 +268,15 @@ def install(env):
                 bucket = worlds.load(playthrough)
                 bucket["underworld_ban_after"] = max(0, int(cfg.TRIAL_PLEA_BAN_DAYS))
                 worlds.save(playthrough)
-            line = trial.PLEA_TEXT
+            line = t(trial.PLEA_TEXT)
         elif key == "bribe" and effects.get("bribe") is None:
             cost = fee_of(app, cfg.TRIAL_BRIBE_PCT)
             if can_pay(app, cost) and ui.add_gold(app, -cost) is not None:
                 chance = bribe_odds(app)
                 ok = cfg._RNG.random() * 100 < chance
                 effects["bribe"] = "ok" if ok else "caught"
-                line = (trial.BRIBE_OK_TEXT if ok else trial.BRIBE_CAUGHT_TEXT).format(
-                    cost=ui.money(cost))
+                template = trial.BRIBE_OK_TEXT if ok else trial.BRIBE_CAUGHT_TEXT    # どちらも印つき
+                line = t(template, cost=ui.money(cost))
                 write("court: bribe {} (chance {}%)".format(effects["bribe"], chance))
         write("court: pressed {} -> effects {}".format(key, effects))
         if line:
@@ -287,8 +289,11 @@ def install(env):
         return None
 
     # ---------------------------------------------------- 検察と判事の頼み
-    def rewrite_message(message, app, judge):
-        """頼みの写しに情状と介入を足し、人生の記録を直す。触らなければ None。"""
+    def rewrite_message(message, app, judge, lang=None):
+        """頼みの写しに情状と介入を足し、人生の記録を直す。触らなければ None。
+
+        `lang` はその頼みのプロンプトの言語（`Request.lang`）。目印と足す文はその言語のもの（`trial` の表）。
+        """
         if not isinstance(message, list):
             return None
         player = getattr(app, "player", None) if app is not None else None
@@ -300,7 +305,7 @@ def install(env):
                 continue
             content = turn["content"]
             if cfg.TRIAL_CONTEXT:
-                fixed, did = trial.fix_life_log(content, life_log_text(app, player))
+                fixed, did = trial.fix_life_log(content, life_log_text(app, player), lang)
                 if did:
                     content, changed = fixed, True
                     write("court: fixed the life log in the {} request".format(
@@ -311,19 +316,19 @@ def install(env):
                 here = wanted.weight_of(values.get(str(area_id)))
                 content = content.rstrip() + "\n\n" + trial.circumstances(
                     here, wanted.total_of(values),
-                    record.get("achievements") if isinstance(record, dict) else None)
+                    record.get("achievements") if isinstance(record, dict) else None, lang=lang)
                 changed = True
             if judge:
                 if app is not None:
                     load_court(app)         # 別の周回の介入を判事に渡さない
-                notes = trial.judge_notes(court["effects"])
+                notes = trial.judge_notes(court["effects"], lang)
                 if cfg.TRIAL_ACQUITTAL_ENABLED and app is not None:
                     sought = (court["args"] or [None])[0]
-                    is_open, why = trial.acquittal_open(trial.plea_of(content), sought, court["effects"],
-                                                        cfg.TRIAL_ACQUITTAL_MIN_CHARS)
+                    is_open, why = trial.acquittal_open(trial.plea_of(content, lang), sought, court["effects"],
+                                                        cfg.TRIAL_ACQUITTAL_MIN_CHARS, lang)
                     write("court: acquittal {} ({})".format("open" if is_open else "closed", why))
                     if is_open:
-                        notes = "\n".join(note for note in (notes, trial.NOTE_ACQUIT) if note)
+                        notes = "\n".join(note for note in (notes, trial.acquit_note(lang)) if note)
                         court["acquit"] = "open"
                         store_court(app)
                     elif court["acquit"] == "open":
@@ -338,14 +343,18 @@ def install(env):
         return copied if changed else None
 
     def trial_request(req):
-        """検察と判事の頼みに文を足す（ローダの窓口 `llm.on_request`。頼みの名前ではなく本文の印で見分ける）。"""
+        """検察と判事の頼みに文を足す（ローダの窓口 `llm.on_request`。頼みの名前ではなく本文の印で見分ける）。
+
+        印はその頼みのプロンプトの言語（`req.lang`）のもの。本文をつないで探す（`trial.request_text`）。
+        """
         message = req.message
-        blob = str(message) if isinstance(message, list) else ""
-        judge = trial.JUDGE_MARK in blob
-        if not judge and trial.PROSECUTOR_MARK not in blob:
+        lang = req.lang
+        blob = trial.request_text(message)
+        judge = trial.judge_mark(lang) in blob
+        if not judge and trial.prosecutor_mark(lang) not in blob:
             return None
         try:
-            return rewrite_message(message, ui.find_app(), judge)
+            return rewrite_message(message, ui.find_app(), judge, lang)
         except Exception:
             ctx.log_exc("crime incentive: cannot add to the trial request")
             return None

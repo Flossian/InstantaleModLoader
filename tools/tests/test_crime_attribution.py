@@ -144,9 +144,11 @@ class FakeManager(object):
 class FakeCtx(object):
     """`apply(ctx)` が使うぶんだけの ctx。"""
 
-    def __init__(self, client, manager, out_dir):
+    def __init__(self, client, manager, out_dir, en_manager=None):
         self.client = client
         self.manager = manager
+        # 英語のプロンプトのモジュール（`scripts.llm.english.llm_manager`）の偽物。無ければ日本語用と同じものを指す。
+        self.en_manager = en_manager
         self.out_dir = out_dir
         self.mod_dir = os.path.join(out_dir, "mod")
         self.lines = []
@@ -177,12 +179,19 @@ class FakeCtx(object):
         import instantale_modloader as _ml
         return _ml.ModContext.once(self, write, *args, **kw)
 
+    def manager_for(self, target):
+        if self.en_manager is not None and target.startswith("scripts.llm.english."):
+            return self.en_manager
+        return self.manager
+
     def wrap(self, target, required=True):
         name = target.partition(":")[2].rsplit(".", 1)[-1]
+        self.wrapped = getattr(self, "wrapped", [])
+        self.wrapped.append(target)
 
         # llm_manager 側はモジュール関数なので self を差し込まない。
         if "llm_manager" in target:
-            manager = self.manager
+            manager = self.manager_for(target)
 
             def decorate_manager(fn):
                 original = getattr(manager, name, None)
@@ -213,19 +222,20 @@ class FakeCtx(object):
     def resolve(self, target):
         name = target.partition(":")[2].rsplit(".", 1)[-1]
         if "llm_manager" in target:
-            return self.manager, name, getattr(self.manager, name, None)
+            manager = self.manager_for(target)
+            return manager, name, getattr(manager, name, None)
         return type(self.client), name, getattr(type(self.client), name, None)
 
     def superseded(self):
         return False
 
 
-def arm(out_dir, manager=None):
+def arm(out_dir, manager=None, en_manager=None):
     """素の偽物に `apply()` を当てて `(client, manager, ctx)` を返す。"""
     revert_client()
     client = FakeClient()
     manager = manager or FakeManager()
-    ctx = FakeCtx(client, manager, out_dir)
+    ctx = FakeCtx(client, manager, out_dir, en_manager=en_manager)
     M.apply(ctx)
     check(not ctx.errors, "apply must not raise: {}".format(ctx.errors))
     check(any("installed" in line for line in ctx.lines),
@@ -286,6 +296,112 @@ def test_prompt_rewrite():
     many, kind, _reason = M.rewrite_texts(["前置き", M.LAW_ANCHOR, "後書き"])
     check(kind == "summarizer" and many[0] == "前置き" and many[2] == "後書き",
           "only the anchored text must change")
+
+
+# 英語の自由行動の facilitator / summarizer の system 文の抜き書き（英語表示の実機で送られた形）。
+EN_FACILITATOR = (
+    "You are the game master of a TRPG. Your task is to evaluate the player's actions and"
+    " translate them into actual in-game processing.\n"
+    "【Authority】\n"
+    "- start_battle: Start a battle between the player and NPCs.\n"
+    "- arrest_player: Guards appear and attempt to arrest the player.\n"
+    "- generate_npc: Generate a new NPC on the spot.\n"
+    "\n【Output elements】\n- think: In natural language, think through what you as the master should do.\n"
+)
+EN_SUMMARIZER = (
+    "You are responsible for summarizing TRPG events.\n"
+    "【Output elements】\n- summary: The summary text.\n"
+    "- lawfulness_loss: If the player's actions amounted to a crime or were severely immoral,"
+    " and this was noticed by outsiders, decide the amount of reputation loss in the area on a 1–10 scale."
+    " 1 is a minor offense, 10 is a heinous crime."
+    " If the wrongdoing was successfully concealed, or the action was not illegal at all, specify 0.\n"
+    "\n【Notes】\n- Do not mention meta elements.\n"
+)
+
+
+def has_japanese(text):
+    """仮名・漢字を含むか（【】のような記号は数えない）。"""
+    return any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in text)
+
+
+def test_japanese_unchanged():
+    """日本語の目印・置き換える本文・書き換えの結果が前の版と1字も変わらないこと。
+
+    前の版の文の sha1 と突き合わせる。日本語の目印を言語を省いて当てた結果と、`ja` を指定した結果も同じ。
+    """
+    import hashlib
+    pinned = {
+        "FACILITATOR_REPLACEMENT": "6277a021d0f9a73230fc08e6c03e07c14ab69ea0",
+        "FACILITATOR_REPLACEMENT_OLD": "9687740c547f2bde3be2d631bf1afe25ec6ea49e",
+        "SUMMARIZER_REPLACEMENT": "ce021b7d19544520b3bc3496370df16e7495faca",
+        "INJECT_MARKER": "34eed5880d2055544fbeafb1a4929edf9ef7be9b",
+        "ARREST_ANCHOR": "b0b2f87fca3140d0cecf0bada9430734e391fb6a",
+        "ARREST_ANCHOR_OLD": "5cd8743621ea914958f85497cbe44fbbdf9648c0",
+        "LAW_ANCHOR": "8f9e13a8177e4a2278efc13bd058222222fe7cdf",
+    }
+    for name, digest in pinned.items():
+        got = hashlib.sha1(getattr(M, name).encode("utf-8")).hexdigest()
+        check(got == digest, "{} must not change: {}".format(name, got))
+    for anchor, expected in ((M.LAW_ANCHOR, M.SUMMARIZER_REPLACEMENT),
+                             (M.ARREST_ANCHOR, M.FACILITATOR_REPLACEMENT),
+                             (M.ARREST_ANCHOR_OLD, M.FACILITATOR_REPLACEMENT_OLD)):
+        default = M.rewrite_texts([anchor])
+        japanese = M.rewrite_texts([anchor], "ja")
+        check(default[0] == [expected] and japanese[0] == [expected] and default[1:] == japanese[1:],
+              "japanese rewrite must stay the same: {!r}".format(default[1:]))
+
+
+def test_prompt_rewrite_en():
+    """英語の目印を英語の組で見分けて、英語の本文に置き換えること。"""
+    rewritten, kind, reason = M.rewrite_texts([EN_FACILITATOR], "en")
+    check(kind == "facilitator" and reason == "rewritten", "en facilitator: {!r}".format(reason))
+    check(M.INJECT_MARKER_EN in rewritten[0] and M.ARREST_ANCHOR_EN not in rewritten[0],
+          "en facilitator anchor must be replaced")
+    check(M.MARK_PLAYER in rewritten[0] and M.MARK_OTHER in rewritten[0], "en marker rule")
+    check("Guards appear and attempt to arrest the player." in rewritten[0],
+          "en arrest effect must survive")
+    check(rewritten[0].startswith(EN_FACILITATOR.split("- arrest_player:")[0])
+          and rewritten[0].endswith(EN_FACILITATOR.split("arrest the player.\n", 1)[1]),
+          "only the arrest line must change")
+    check(not has_japanese(rewritten[0]), "no japanese in the english prompt:\n" + rewritten[0])
+    check(M.rewrite_texts(rewritten, "en")[2] == "already_injected", "en idempotency")
+
+    rewritten, kind, reason = M.rewrite_texts([EN_SUMMARIZER], "en")
+    check(kind == "summarizer" and reason == "rewritten", "en summarizer: {!r}".format(reason))
+    check(M.INJECT_MARKER_EN in rewritten[0] and M.LAW_ANCHORS_EN[0] not in rewritten[0],
+          "en summarizer anchor must be replaced")
+    check(not has_japanese(rewritten[0]), "no japanese in the english summarizer")
+
+    # 旧い逮捕の文面と、評判低下の言い回しの違う文面も当たる。
+    for anchor, expected in [(M.ARREST_ANCHOR_OLD_EN, "facilitator")] + [
+            (law, "summarizer") for law in M.LAW_ANCHORS_EN]:
+        result, kind, reason = M.rewrite_texts(["head", anchor, "tail"], "en")
+        check(kind == expected and reason == "rewritten" and anchor not in result[1]
+              and result[0] == "head" and result[2] == "tail",
+              "en anchor {!r}: {!r}".format(anchor[:40], reason))
+    old, _kind, _reason = M.rewrite_texts([M.ARREST_ANCHOR_OLD_EN], "en")
+    check("They will receive a prison sentence." in old[0], "old en arrest effect must survive")
+
+    # 数え方は日本語と同じ。
+    _r, kind, reason = M.rewrite_texts([M.ARREST_ANCHOR_EN, M.LAW_ANCHORS_EN[1]], "en")
+    check(kind is None and reason == "ambiguous_anchor", "en ambiguous")
+    _r, kind, reason = M.rewrite_texts(["- arrest_player: Something else."], "en")
+    check(kind is None and reason == "anchor_drift", "en drift: {!r}".format(reason))
+
+    # 言語の取り違え: 英語の組で日本語の目印を探さない・日本語の組で英語の目印を探さない。
+    _r, kind, reason = M.rewrite_texts([M.LAW_ANCHOR], "en")
+    check(kind is None and reason == "not_target", "ja anchor in en: {!r}".format(reason))
+    _r, kind, reason = M.rewrite_texts([EN_SUMMARIZER], "ja")
+    check(kind is None and reason == "not_target", "en anchor in ja: {!r}".format(reason))
+    # どちらの言語の印があっても二度目は書き換えない。
+    _r, _kind, reason = M.rewrite_texts([M.INJECT_MARKER_EN + M.LAW_ANCHOR], "ja")
+    check(reason == "already_injected", "any marker blocks")
+
+    # 組の無い言語は書き換えず、逮捕の説明があれば理由を残す。
+    _r, kind, reason = M.rewrite_texts(["- arrest_player: 衛兵出現，著手逮捕玩家。"], "zh-Hant")
+    check(kind is None and reason == "no_anchors_for_language", "zh: {!r}".format(reason))
+    _r, kind, reason = M.rewrite_texts(["unrelated"], "zh-Hant")
+    check(kind is None and reason == "not_target", "zh unrelated: {!r}".format(reason))
 
 
 # --------------------------------------------------------------------------
@@ -431,6 +547,51 @@ def test_cloud_round_trip(tmp):
     check(not ctx.errors, ctx.errors)
 
 
+def test_english_route(tmp):
+    """英語表示: 英語のモジュールの送信関数で英語の目印が書き換わり、英語の summarizer の戻り値も直ること。
+
+    英語表示ではゲームが `scripts.llm.english.llm_manager` の関数を使う（GAME.md §2.12.3）。
+    日本語用だけを名指しで包むと、英語の summarizer の戻り値は直らなかった。
+    """
+    en_name = "scripts.llm.english.llm_manager"
+    en = FakeManager(summarizer_result={
+        "summary": M.MARK_OTHER + " A father harmed Marta.",
+        "lawfulness_loss": 10,
+    })
+    for name in M.FACILITATOR_TARGETS + M.SUMMARIZER_TARGETS:
+        if not hasattr(en, name):
+            setattr(en, name, lambda *args, **kwargs: None)
+    language = types.ModuleType("scripts.languages")
+    language.language = "en"
+    saved = {name: sys.modules.get(name) for name in (en_name, "scripts.languages")}
+    sys.modules[en_name] = en
+    sys.modules["scripts.languages"] = language
+    try:
+        _client, manager, ctx = arm(os.path.join(tmp, "english"), en_manager=en)
+        for name in M.FACILITATOR_TARGETS + M.SUMMARIZER_TARGETS:
+            check("{}:{}".format(en_name, name) in ctx.wrapped,
+                  "english {} must be wrapped: {}".format(name, ctx.wrapped))
+        result = en.master_ai_process_summarizer(
+            "m", [{"role": "system", "content": EN_SUMMARIZER}])
+        check(len(en.sent) == 1 and M.INJECT_MARKER_EN in en.sent[0][0],
+              "english prompt must be rewritten: {}".format(en.sent))
+        check(not has_japanese(en.sent[0][0]), "no japanese in the english prompt")
+        check(result["lawfulness_loss"] == 0, "third-party crime must not cost reputation")
+        check(result["summary"] == "A father harmed Marta.", "marker must be stripped")
+        check(manager.sent == [], "the japanese sender must stay unused: {}".format(manager.sent))
+
+        # 英語表示で日本語の目印が来ても書き換えない（英語の組だけを探す）。
+        en.send_request("m", [{"role": "system", "content": M.LAW_ANCHOR}], object())
+        check(en.sent[-1] == [M.LAW_ANCHOR], "japanese anchor must pass in english: {}".format(en.sent[-1]))
+        check(not ctx.errors, ctx.errors)
+    finally:
+        for name, module in saved.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+
 def test_untouched_prompt(tmp):
     """対象でない文章はそのまま送ること（何も足さない）。"""
     client, manager, ctx = arm(os.path.join(tmp, "plain"))
@@ -446,6 +607,8 @@ def main():
     try:
         tests = (
             test_prompt_rewrite,
+            test_japanese_unchanged,
+            test_prompt_rewrite_en,
             test_summarizer_dict,
             test_facilitator_dict,
             test_object_shape,
@@ -459,6 +622,7 @@ def main():
             test_cloud_path,
             test_cloud_skipped_when_local,
             test_cloud_round_trip,
+            test_english_route,
             test_untouched_prompt,
         )
         for test in route_tests:

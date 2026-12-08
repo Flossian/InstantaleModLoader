@@ -38,10 +38,14 @@
 
 import weakref
 
-from instantale_modloader import (abilities, battle_effects, equipment, frames, items, prices, shopping,
+from instantale_modloader import (abilities, battle_effects, equipment, frames, i18n, items, prices, shopping,
                                   state, ui)
 
 from . import bonus, effects
+
+#: 本文に出す行の訳（`lang/<言語>.json`。TECH.md §5.17）。
+#: 品の `attributes` に書く名前（`bonus.LABELS` / `effects.LABELS`）はセーブに残るデータなので、ここでは引かない。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。TECH.md §3.8）----
 EPIC_COUNT_MIN = 1          # epic: 補正の数
@@ -100,6 +104,9 @@ LOG_LIMIT = 300
 FREE_PREFIX = equipment.FREE_PREFIX
 
 STORE_ATTR = "_instantale_equipment_bonuses_store"
+
+#: 成長の品が節目を越えたときに本文へ出す行。
+GROWTH_LINE_TEXT = i18n.mark("（{name}が手に馴染んできた: 討伐 {kills}）")
 
 
 def process_store():
@@ -303,8 +310,7 @@ def apply(ctx):
                 frames.attr(defender, "name", "?"), frames.attr(item, "name", "?"), kills,
                 frames.attr(actor, "name", "?")))
             if kills % effects.GROWTH_STEP == 0:
-                lines.append(("（{}が手に馴染んできた: 討伐 {}）" if language() == "ja"
-                              else "({} grows stronger: {} kills)").format(frames.attr(item, "name", "?"), kills))
+                lines.append(t(GROWTH_LINE_TEXT, name=frames.attr(item, "name", "?"), kills=kills))
         return lines
 
     battle_effects.declare(owner, battle_answer, on_kill=on_kill, write=write)

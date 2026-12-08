@@ -29,6 +29,20 @@ DLL 版を使っていた手元の調整を、こちらの設定と規則へ写�
 """
 import io
 
+
+def mark(text):
+    """何もせずに `text` を返す。画面に出す原文の印（`tools/i18n_extract.py` が拾う。TECH.md §5.17）。
+
+    このファイルはローダを読まないので、訳は道具画面が `say` に渡す翻訳関数で引く。
+    """
+    return text
+
+
+def _plain(text, **values):
+    """`say` の既定。原文に値を埋めるだけ（道具画面は翻訳関数 `t` を渡す）。"""
+    return text.format(**values) if values else text
+
+
 #: 元の種類 → こちらの種類。
 KIND_OF = {"portrait": "portrait", "landscape": "background",
            "square": "enemy", "any": "any"}
@@ -82,27 +96,27 @@ def get(section, key, fallback=None):
     return fallback
 
 
-def read(path):
-    """ini を読んで `(settings, rules, notes)` を返す。"""
+def read(path, say=_plain):
+    """ini を読んで `(settings, rules, notes)` を返す。`say` は `notes` の文を引く関数（省けば原文）。"""
     try:
         with io.open(path, encoding="utf-8-sig", errors="replace") as fh:
             text = fh.read()
     except Exception as exc:
-        return {}, _empty_rules(), ["読めませんでした: {}".format(exc)]
-    return convert(parse(text))
+        return {}, _empty_rules(), [say(mark("読めませんでした: {error}"), error=exc)]
+    return convert(parse(text), say)
 
 
-def convert(ini):
-    """読み込んだ ini を、こちらの設定と規則へ写す。"""
+def convert(ini, say=_plain):
+    """読み込んだ ini を、こちらの設定と規則へ写す。`say` は `notes` の文を引く関数（省けば原文）。"""
     settings = {}
     rules = _empty_rules()
     notes = []
 
     up = ini.get("upscale", {})
     if up:
-        _sizes(up, settings, notes)
+        _sizes(up, settings, notes, say)
         _skips(up, rules)
-    _sampler(ini.get("sampler", {}), settings, notes)
+    _sampler(ini.get("sampler", {}), settings, notes, say)
 
     for game_name, target in (("lora_map", None),
                               ("lora_add", "prompt"), ("negative_add", "negative"),
@@ -110,7 +124,7 @@ def convert(ini):
                               ("prompt_replace", "prompt"),
                               ("negative_replace", "negative")):
         _rows(ini.get(game_name, {}), game_name, target, rules)
-    _conditional(ini.get("lora_add_if", {}), rules, notes)
+    _conditional(ini.get("lora_add_if", {}), rules, notes, say)
     return settings, rules, notes
 
 
@@ -132,13 +146,13 @@ def _float(value, fallback=0.0):
         return fallback
 
 
-def _sizes(up, settings, notes):
+def _sizes(up, settings, notes, say=_plain):
     """`[upscale]` を種類別の短辺・長辺へ。切ってある種類はゲームの値のまま。"""
     if _int(get(up, "enabled", 1), 1) == 0:
-        notes.append("[upscale] enabled=0 なので寸法は写していません（全部ゲームのまま）")
+        notes.append(say(mark("[upscale] enabled=0 なので寸法は写していません（全部ゲームのまま）")))
         return
     if _int(get(up, "round", 64), 64) != 64:
-        notes.append("round={} は写せません（こちらは 64 の固定）".format(get(up, "round")))
+        notes.append(say(mark("round={value} は写せません（こちらは 64 の固定）"), value=get(up, "round")))
 
     short = _int(get(up, "goal_short"), GAME_SHORT["portrait"])
     long_ = _int(get(up, "max_long"), GAME_LONG["portrait"])
@@ -151,7 +165,7 @@ def _sizes(up, settings, notes):
         flag = {"portrait": "enabled_portrait", "enemy": "enabled_square",
                 "background": "enabled_landscape"}[kind]
         if _int(get(up, flag, 1), 1) == 0:
-            notes.append("{}=0 なので {} は写していません".format(flag, kind))
+            notes.append(say(mark("{flag}=0 なので {kind} は写していません"), flag=flag, kind=kind))
             continue
         settings[PREFIX[kind] + "_SHORT"] = values[0]
         settings[PREFIX[kind] + "_MAX_LONG"] = values[1]
@@ -167,7 +181,7 @@ def _skips(up, rules):
             rules["skip_upscale"].append({"enabled": True, "kind": kind, "when": value})
 
 
-def _sampler(sampler, settings, notes):
+def _sampler(sampler, settings, notes, say=_plain):
     """種類別のサンプラーを段別へ。`portrait_*` は1段目と2段目の両方に効く。"""
     if not sampler:
         return
@@ -194,13 +208,13 @@ def _sampler(sampler, settings, notes):
             for suffix, value in got.items():
                 name = "{}_{}".format(head, suffix)
                 if name in settings and settings[name] != value:
-                    notes.append("{} が {} と食い違うので先に読んだほうを残しました".format(
-                        cls, name))
+                    notes.append(say(mark("{cls} が {name} と食い違うので先に読んだほうを残しました"),
+                                     cls=cls, name=name))
                     continue
                 settings[name] = value
         if cls == "portrait":
-            notes.append("portrait のサンプラーを1段目と2段目の両方へ写しました"
-                         "（元 MOD は段を分けていません）")
+            notes.append(say(mark("portrait のサンプラーを1段目と2段目の両方へ写しました"
+                                  "（元 MOD は段を分けていません）")))
 
 
 def _rows(section, name, target, rules):
@@ -221,34 +235,34 @@ def _rows(section, name, target, rules):
                               "text": value})
 
 
-def _conditional(section, rules, notes):
+def _conditional(section, rules, notes, say=_plain):
     """`[lora_add_if]` の `名前 = クラス | 条件 | 追加内容` を条件つきの行へ。"""
     for name, value in sorted(section.items()):
         parts = [part.strip() for part in str(value or "").split("|")]
         if len(parts) < 3:
-            notes.append("[lora_add_if] {} は「クラス | 条件 | 追加内容」の形ではありません".format(name))
+            notes.append(say(mark("[lora_add_if] {name} は「クラス | 条件 | 追加内容」の形ではありません"), name=name))
             continue
         cls, condition, text = parts[0], parts[1], "|".join(parts[2:])
         kind = KIND_OF.get(cls.lower())
         if kind is None:
-            notes.append("[lora_add_if] {} のクラス {} が読めません".format(name, cls))
+            notes.append(say(mark("[lora_add_if] {name} のクラス {cls} が読めません"), name=name, cls=cls))
             continue
         rules["add"].append({"enabled": True, "kind": kind, "target": "prompt",
                              "when": condition, "text": text, "name": name})
 
 
-def summarize(settings, rules, notes):
-    """取り込みの結果を人が読む形で。画面にそのまま出す。"""
+def summarize(settings, rules, notes, say=_plain):
+    """取り込みの結果を人が読む形で。画面にそのまま出す。`say` は文を引く関数（省けば原文）。"""
     lines = []
     if settings:
-        lines.append("設定 {} 項目: {}".format(
-            len(settings), ", ".join(sorted(settings))))
+        lines.append(say(mark("設定 {count} 項目: {names}"),
+                         count=len(settings), names=", ".join(sorted(settings))))
     counts = [(name, len(rows)) for name, rows in sorted(rules.items()) if rows]
     if counts:
-        lines.append("規則 {} 行: {}".format(
-            sum(count for _name, count in counts),
-            ", ".join("{} {}".format(name, count) for name, count in counts)))
+        lines.append(say(mark("規則 {count} 行: {names}"),
+                         count=sum(count for _name, count in counts),
+                         names=", ".join("{} {}".format(name, count) for name, count in counts)))
     if not lines:
-        lines.append("写すものがありませんでした（ini が空か、全部コメントアウトされています）")
+        lines.append(say(mark("写すものがありませんでした（ini が空か、全部コメントアウトされています）")))
     lines.extend("※ " + note for note in notes)
     return "\n".join(lines)

@@ -611,6 +611,20 @@ check("戦闘のマネージャは包まない",
 check("設定を切っても記録用の execute は包む（見えない支給を見つけるため）",
       "__main__:VacationRestManager.execute" in targets, targets)
 
+print("=== 英語表示 ===")
+from instantale_modloader import i18n                  # noqa: E402
+
+with i18n.override("en"):
+    check("英語: レベルアップ", mod.t(mod.LEVELUP_TEXT, name="Ann", level=3) == "Ann reached level 3.")
+    check("英語: 区切り", mod.t(mod.NAME_SEPARATOR) == ", ")
+    check("英語: 2人は and でつなぐ", mod.join_names(["Ann", "Bo"]) == "Ann and Bo", mod.join_names(["Ann", "Bo"]))
+    check("英語: 3人は最後だけ and", mod.join_names(["Ann", "Bo", "Cy"]) == "Ann, Bo and Cy",
+          mod.join_names(["Ann", "Bo", "Cy"]))
+check("日本語は原文のまま", mod.t(mod.LEVELUP_TEXT, name="A", level=3) == "Aはレベル3になった。")
+check("日本語の並べ方は前と同じ（どれも「、」）",
+      mod.join_names(["A"]) == "A" and mod.join_names(["A", "B"]) == "A、B"
+      and mod.join_names(["A", "B", "C"]) == "A、B、C", mod.join_names(["A", "B", "C"]))
+
 print()
 if failures:
     print("失敗 {} 件: {}".format(len(failures), failures))

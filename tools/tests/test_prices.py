@@ -75,9 +75,19 @@ def main():
     ok &= check("誰も置いていなければゲームの名前", prices.inn_room_name(app, "private_room") == "個室"
                 and prices.inn_room_name(app, "bunk") == "簡易寝台")
     ok &= check("知らない部屋の名前は None", prices.inn_room_name(app, "tent") is None)
+    ok &= check("言語を渡すとゲームの名前をその言語の形（部屋のボタンと同じ綴り）",
+                prices.inn_room_name(app, "private_room", lang="en") == "Private Room"
+                and prices.inn_room_name(app, "kennel", lang="en") == "Doghouse"
+                and prices.inn_room_name(app, "bunk", lang="en") == "Simple Bed"
+                and prices.inn_room_name(app, "luxury_suite", lang="en") == "Luxury Room")
+    ok &= check("日本語・表に無い言語は原文（英語へ落とさない）",
+                prices.inn_room_name(app, "bunk", lang="ja") == "簡易寝台"
+                and prices.inn_room_name(app, "bunk", lang="ru") == "簡易寝台")
+    ok &= check("言語を渡しても知らない部屋は None", prices.inn_room_name(app, "tent", lang="en") is None)
     prices.declare(prices.INN_ROOM, lambda app, quality=None: {"price": 50, "name": "上等な部屋"}
                    if quality == "private_room" else None, owner="renamed")
     ok &= check("置いた名前が返る", prices.inn_room_name(app, "private_room") == "上等な部屋")
+    ok &= check("置いた名前はどの言語でもそのまま", prices.inn_room_name(app, "private_room", lang="en") == "上等な部屋")
     ok &= check("名前を返さない部屋はゲームの名前", prices.inn_room_name(app, "luxury_suite") == "高級個室")
     prices.declare(prices.INN_ROOM, lambda app, quality=None: {"price": 50, "name": "  "}, owner="renamed")
     ok &= check("空の名前はゲームの名前", prices.inn_room_name(app, "private_room") == "個室")
@@ -100,14 +110,88 @@ def main():
                 prices.source_of(prices.INN_ROOM) == ""
                 and durations.source_of(durations.INN_STAY) == "")
 
+    ok &= room_label_main()
     ok &= gate_main()
     ok &= haggle_main()
     ok &= trade_main()
     ok &= made_main()
+    ok &= language_main()
 
     print("all ok" if ok else "FAILED")
     return 0 if ok else 1
 
+
+
+class RoomSpec:
+    def __init__(self, cls_name, args):
+        self.cls_name = cls_name
+        self.args = list(args)
+
+    def to_dict(self):
+        return {"cls_name": self.cls_name, "args": list(self.args)}
+
+
+def room_label_main():
+    """部屋のボタンの文言（`_relabel_room`）と断りの一言を、日本語と英語で見る。"""
+    from instantale_modloader import i18n, ui
+    ok = True
+    app = types.SimpleNamespace(player=types.SimpleNamespace(gold=5, age=25))
+
+    def entry(text, quality):
+        return {"text": text, "spec": RoomSpec(prices.INN_START, [1, quality])}
+
+    print("[部屋のボタンの文言]")
+    store = prices._inn_store()
+    store["ours"].clear()
+    store["observed"].clear()
+    prices.declare(prices.INN_ROOM, lambda app, quality=None: {"price": 25} if quality == "bunk" else None,
+                   owner="label_test")
+    bunk = entry("簡易寝台(10G)", "bunk")
+    prices._relabel_room(ui, app, bunk, None)
+    ok &= check("額を変えた部屋は日本語では原文の形", bunk["text"] == "簡易寝台(25G)", bunk)
+    with i18n.override("en"):
+        bunk = entry("簡易寝台(10G)", "bunk")
+        prices._relabel_room(ui, app, bunk, None)
+        ok &= check("英語ではゲームの英語の部屋の名前と形", bunk["text"] == "Simple Bed (25G)", bunk)
+        again = entry(bunk["text"], "bunk")
+        prices._relabel_room(ui, app, again, None)
+        ok &= check("自分が書いた英語の文言は書き直さない", again["text"] == "Simple Bed (25G)", again)
+        plain = entry("個室(100G)", "private_room")
+        prices._relabel_room(ui, app, plain, None)
+        ok &= check("素の額のままの部屋はゲームの文言のまま（ゲームが訳す）", plain["text"] == "個室(100G)", plain)
+        refuse = ui.fill_template(prices.t(prices.INN_REFUSE_TEXT), name=prices._shown_room_name("簡易寝台"),
+                                  price=25, gold=5)
+        ok &= check("断りの一言も英語", refuse == "(Not enough for the Simple Bed at 25G: you have 5G)", refuse)
+        ok &= check("MOD が付けた呼び名は訳さない", prices._shown_room_name("上等な部屋") == "上等な部屋")
+    ok &= check("名前のデータは原文のまま", prices.GAME_ROOM_NAMES["bunk"] == "簡易寝台"
+                and prices.ROOM_LABEL == "{name}({price}G)")
+    durations.forget("label_test")
+    # 段や設定が素の値に戻ったときは、ゲームが自分で書くのと同じ字（今の言語）へ戻す
+    back = entry("簡易寝台(25G)", "bunk")
+    prices._relabel_room(ui, app, back, None)
+    ok &= check("素に戻った部屋は日本語ではゲームの原文", back["text"] == "簡易寝台(10G)", back)
+    shown = {"簡易寝台(10G)": "Simple Bed (10G)"}
+    fake = types.ModuleType("scripts.languages")
+    fake.language = "en"
+    fake.tr = lambda text: shown.get(text, text)
+    fake.translate_dict = {key: {"ja": key, "en": value} for key, value in shown.items()}
+    fake.pattern_dict = []
+    saved = sys.modules.get("scripts.languages")
+    sys.modules["scripts.languages"] = fake
+    try:
+        with i18n.override("en"):
+            back = entry("Simple Bed (25G)", "bunk")
+            prices._relabel_room(ui, app, back, None)
+            ok &= check("素に戻った部屋は英語ではゲームの英語の字（原文を書かない）",
+                        back["text"] == "Simple Bed (10G)", back)
+    finally:
+        if saved is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved
+    store["ours"].clear()
+    store["observed"].clear()
+    return ok
 
 
 # ---------------------------------------------------------------------------
@@ -879,6 +963,119 @@ def made_main():
     ok &= check("持ち物に無い鍵は None",
                 items.made_item("generate_item_from_dict", None, ({}, "nope", Holder("99")), {})
                 is None)
+    return ok
+
+
+# ---------------------------------------------------------------------------
+# 品の言語の鍵（英語の世界の `Buy Price` / `Sell Price`。TECH.md §5.9）
+# ---------------------------------------------------------------------------
+
+#: ゲームの訳の表の値段の鍵（GAME.md §2.29 の `translate_dict` と同じ綴り）。
+GAME_EN = {"買価": "Buy Price", "売価": "Sell Price", "攻撃力": "Attack"}
+
+
+def use_game(lang=None, table=None):
+    """偽のゲームの言語を差し込む（`test_i18n.py` と同じ形）。`lang` が None なら外す。"""
+    if lang is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = types.SimpleNamespace(
+            language=lang, tr=lambda text: (table or {}).get(text, text))
+
+
+def priced_run(buy, sell):
+    """値段の関所の一巡りを、品の鍵 `buy` / `sell` で通して見えたものを並べる。
+
+    式と一時の段・画面・保存・値切りの固定・売買での鍵の付け替え・ゲームの額が軸の品。
+    """
+    for attr in (prices._ITEM_ATTR, prices._ITEM_GATE_ATTR, prices._HAGGLE_STORE_ATTR):
+        if hasattr(sys, attr):
+            delattr(sys, attr)
+    loads.reset()
+    ctx = GateCtx()
+    prices.install(ctx)
+    keys, notes = set(), []
+    prices.declare_base("129", lambda it: {prices.BUY: 800, prices.SELL: 320}, write=notes.append)
+
+    def layer(it, key, price):
+        keys.add(key)
+        return price * 1.5
+
+    prices.adjust("405", layer, temporary=True)
+    seen = []
+    knife = shop_item("item_e1", {buy: 100, "item_detail": "small_weapon"})
+    owner = Holder("99", knife)
+    player = Holder(None)
+    app = types.SimpleNamespace(player=player)
+    call(ctx, prices.SIGHT_TARGETS[0][0], app, owner, player, None, "shop")
+    seen.append(("窓", knife.attributes.get(buy)))
+    during = {}
+    ctx.hooks[prices.SAVE_TARGETS[0]](
+        lambda *a, **k: during.setdefault("buy", knife.attributes.get(buy)), None)
+    seen.append(("保存の最中", during.get("buy")))
+    seen.append(("保存の後", knife.attributes.get(buy)))
+    manager = types.SimpleNamespace(app=app, snapshot=lambda: {"buy": knife.attributes.get(buy)})
+    saved = haggle(ctx, manager, lambda: knife.attributes.__setitem__(buy, 1000))
+    seen.append(("値切りの中の保存", saved))
+    seen.append(("固定", prices.haggled(knife)))
+    prices.refresh("test")
+    seen.append(("refresh の後", knife.attributes.get(buy)))
+
+    def bought(self, *args, **kwargs):            # 店から買った。ゲームは主人公の売価を付ける
+        knife.attributes.pop(buy)
+        owner.inventory.pop(knife.id)
+        player.take(knife)
+        knife.attributes[sell] = 30
+
+    ctx.hooks["__main__:InstantaleApp.buy_item"](bought, None, knife)
+    seen.append(("買った後の売価", knife.attributes.get(sell)))
+    seen.append(("固定が外れる", prices.haggled(knife)))
+    seen.append(("鍵を足さない", sorted(knife.attributes) == sorted([sell, "item_detail"])))
+
+    prices.declare_base("129", lambda it: None)
+    cup = shop_item("item_e2", {sell: 40, "item_detail": "tool"})
+    call(ctx, "__main__:InstantaleApp.set_shop_price_for_player", None, cup)
+    seen.append(("ゲームの額が軸", cup.attributes.get(sell)))
+    bare = shop_item("item_e3", {"item_detail": "plant"})
+    price_owner(ctx, bare)
+    seen.append(("値段の鍵が無い品", bare.attributes))
+    loads.reset()
+    return seen, keys, notes
+
+
+def language_main():
+    ok = True
+    saved = sys.modules.get("scripts.languages")
+    try:
+        print("[英語の鍵の品にも関所が同じ額を書く]")
+        use_game(None)
+        ja, ja_keys, _notes = priced_run(prices.BUY, prices.SELL)
+        expected = [("窓", 1200), ("保存の最中", 800), ("保存の後", 1200),
+                    ("値切りの中の保存", {"buy": 1000}), ("固定", {prices.BUY: 1000}),
+                    ("refresh の後", 1000), ("買った後の売価", 480), ("固定が外れる", {}),
+                    ("鍵を足さない", True), ("ゲームの額が軸", 60),
+                    ("値段の鍵が無い品", {"item_detail": "plant"})]
+        ok &= check("日本語の鍵の品（今までの答え）", ja == expected, ja)
+        ok &= check("段には原文の鍵が渡る", ja_keys == {prices.BUY, prices.SELL}, ja_keys)
+
+        use_game("en", GAME_EN)
+        en, en_keys, en_notes = priced_run("Buy Price", "Sell Price")
+        ok &= check("英語の画面・英語の鍵の品で同じ答え", en == ja, en)
+        ok &= check("英語の品でも段には原文の鍵が渡る", en_keys == {prices.BUY, prices.SELL}, en_keys)
+        ok &= check("記録には品の鍵を出す", any(" Buy Price " in line for line in en_notes), en_notes)
+        jp_in_en, _keys, _notes = priced_run(prices.BUY, prices.SELL)
+        ok &= check("英語の画面でも日本語の鍵の品は同じ答え", jp_in_en == ja, jp_in_en)
+        odd, _keys, _notes = priced_run("Buy price", "sell price")
+        ok &= check("大文字小文字の違う鍵も同じ答え", odd == ja, odd)
+
+        use_game(None)
+        outside, _keys, _notes = priced_run("Buy Price", "Sell Price")
+        ok &= check("ゲームの外でも英語の鍵の品は同じ答え", outside == ja, outside)
+    finally:
+        if saved is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved
     return ok
 
 

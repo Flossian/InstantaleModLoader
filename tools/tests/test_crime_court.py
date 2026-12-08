@@ -6,6 +6,7 @@
   取引と無罪 … 司法取引を持ちかけて無罪放免になったら、締め出しは放免の日から数える
                （ボタンは窓口 `choices` の宣言型の口。介入は `offer`、無罪放免の判決の画面は `claim`）
   無罪の道   … 前の送りで開いた道は、閉じた送りで控えから外す。判決の後に裁判の画面へ戻ったら判決を読み直す
+  英語の裁判 … 英語の送信関数の求刑と判決の頼みを英語の目印で見分け、足す文は英語にする
   脱獄       … 決行の戦闘の最中に注入し直してメモリの控えを失っても、戦闘の終わりに牢を出た後の始末をする
 """
 import importlib
@@ -21,7 +22,7 @@ MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import choices, llm, ui  # noqa: E402
+from instantale_modloader import choices, i18n, llm, ui  # noqa: E402
 
 matches = sorted(name for name in os.listdir(MODS_DIR) if name.endswith("_crime_overhaul"))
 if len(matches) != 1:
@@ -301,6 +302,105 @@ buttons = refresh(env, verdict_screen(0))
 check("判事がまた0年を返せば、もう一度無罪放免にする", [b.get("text") for b in buttons] == [trial.ACQUIT_LABEL],
       [b.get("text") for b in buttons])
 check("例外が無い（裁判）", not env.ctx.errors, env.ctx.errors)
+
+print("[無罪の道] 日本語の判事の頼みに ' と \" が両方入っても見分ける")
+APP.player.name = "三人目の二"
+env = make_env()
+court.install(env)
+key = env.worlds.playthrough(APP)
+refresh(env, trial_screen())
+content = judge(env, "その夜は\"宿\"で寝ていて、店の主人も私を見ていないと証言している")
+check("本文で探すので、表記の \\' に替わっても判事の頼みと分かる",
+      trial.NOTE_ACQUIT in content and "【情状】" in content, content)
+
+# ================================================================ 英語の裁判
+print("[英語の裁判] 英語のプロンプトの目印で求刑と判決の頼みを見分ける")
+APP.player.name = "Test Hero"
+APP.player.records["0"]["lawfulness"] = -60
+env = make_env()
+court.install(env)
+key = env.worlds.playthrough(APP)
+env.worlds.load(key)["underworld_done"] = 1
+EN_TARGET = llm.language_target(court.SEND_TARGET, "en")
+check("英語の送信関数にも包みが立つ", EN_TARGET in env.ctx.hooks, sorted(env.ctx.hooks))
+# 英語の世界（ゲームの訳の表を偽のモジュールで置く。裁判の画面のボタンの字は実機の英語の表の訳）
+EN_TEXTS = {"わかりました": {"ja": "わかりました", "en": "All right."},
+            "濡れ衣だ": {"ja": "濡れ衣だ", "en": "It's a false accusation."}}
+saved_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = types.SimpleNamespace(
+    language="en", tr=lambda text: (EN_TEXTS.get(text) or {}).get("en") or text,
+    translate_dict=EN_TEXTS, pattern_dict=[])
+i18n.reset()
+saved_life_log = court.life_log_text
+court.life_log_text = lambda app, character: "Arrived by carriage; took two quests."
+
+
+def send_en(system, user):
+    """英語の送信関数で頼みを送り、送られた本文（user）を返す。"""
+    sent = []
+    hook = env.ctx.hooks[EN_TARGET][-1]
+    message = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    hook(lambda *a, **k: sent.append(a), "x", message)
+    return sent[-1][1][1]["content"] if sent else ""
+
+
+EN_PROSECUTOR = ("You are the game master of a TRPG.【Instructions】\n"
+                 "The player character 'Test Hero' has been arrested and is now on trial.\n"
+                 "Using the information below, judge the crime harshly and decide the content of the prosecutor's "
+                 "sentencing request. The line of dialogue must be in a frank, straightforward tone.")
+EN_JUDGE = ("You are the game master of a TRPG.【Instructions】\n"
+            "The player character 'Test Hero' has been arrested and is now on trial.\n"
+            "Using the information below, judge the crime harshly and decide both the judge's line and the final "
+            "sentence.")
+EN_FACTS = ("【Criminal act】\n- Name: Theft\n- Details: You stole from a shop.\n\n"
+            "【Information about Test Hero】\n- Profile: A wandering sell-sword.\n"
+            "- Overview of life log: <scripts.characters.Character object at 0x000001ABCDEF0123>\n\n"
+            "【Area information】\n- Area name: Testford")
+
+
+def en_judge_user(plea):
+    return ("The prosecutor's sentencing request is '{'prosecutor_statement': \"Test Hero robbed Testford's "
+            "market; the law must answer.\", 'sentencing_request': {'type': 'imprisonment', 'years': 5}}'.\n"
+            "'Test Hero's explanation is '" + plea + "'.\n" + EN_FACTS)
+
+
+refresh(env, trial_screen())
+user = send_en(EN_PROSECUTOR, EN_FACTS)
+check("英語の求刑の頼み: 人生の記録を直す", "- Overview of life log: Arrived by carriage" in user
+      and "Character object" not in user, user)
+check("英語の求刑の頼み: 情状は英語", "【Circumstances】\n- Wanted severity: " in user and "【情状】" not in user, user)
+check("英語の求刑の頼みを直したと記録する",
+      "court: fixed the life log in the prosecutor's request" in env.lines, env.lines)
+buttons = refresh(env, trial_screen())
+lawyer_text = trial.t(trial.LAWYER_LABEL, cost="100")      # 依頼の報酬 100 × 100%
+check("裁判の画面に介入のボタン（英語の世界でも spec で見分ける。字は英語）",
+      lawyer_text != trial.LAWYER_LABEL.format(cost="100")
+      and any(b["text"] == lawyer_text and "choice" in b for b in buttons), [b.get("text") for b in buttons])
+press(buttons, lawyer_text)
+message = [{"role": "user", "content": en_judge_user("All right.")}]
+check("この形は str(message) では目印が外れる（' が \\' に替わる）", trial.judge_mark("en") not in str(message))
+user = send_en(EN_JUDGE, en_judge_user("All right."))
+check("英語の判事の頼み: 弁護人の一文は英語", "【Defense counsel】" in user and "【弁護人】" not in user, user)
+check("英語の判事の頼み: 素のボタンの訳の文言では無罪の道を開かない",
+      "court: acquittal closed (no written plea)" in env.lines and "【Acquittal】" not in user, env.lines)
+check("英語の判事の頼みを直したと記録する", "court: fixed the life log in the judge's request" in env.lines)
+user = send_en(EN_JUDGE, en_judge_user("I was at the inn all night, and the innkeeper will swear to it."))
+check("英語の判事の頼み: 書いた釈明で無罪の道が開き、一文は英語",
+      "【Acquittal】" in user and trial.NOTE_ACQUIT not in user
+      and env.worlds.load(key)["court"]["acquit"] == "open", user)
+user = send_en(EN_JUDGE, en_judge_user("I am innocent."))
+check("英語の判事の頼み: 短い釈明（英語の字数の下限より短い）では開かない",
+      "court: acquittal closed (plea shorter than {})".format(int(env.cfg.TRIAL_ACQUITTAL_MIN_CHARS) * 3)
+      in env.lines and env.worlds.load(key)["court"]["acquit"] is None, env.lines[-3:])
+check("英語の送信関数でも日本語の頼みの形は触らない（目印はその言語のもの）",
+      send_en("判決を下してください", "被告'Test Hero'の釈明は'無実だ'です") == "被告'Test Hero'の釈明は'無実だ'です")
+court.life_log_text = saved_life_log
+if saved_languages is None:
+    sys.modules.pop("scripts.languages", None)
+else:
+    sys.modules["scripts.languages"] = saved_languages
+i18n.reset()
+check("例外が無い（英語の裁判）", not env.ctx.errors, env.ctx.errors)
 
 # ================================================================ 脱獄
 print("[脱獄] 決行の戦闘の最中に注入し直してメモリの控えを失った")

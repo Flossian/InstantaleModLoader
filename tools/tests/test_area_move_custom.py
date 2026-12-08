@@ -124,6 +124,14 @@ class PhaseSpec:
         return {"cls_name": self.cls_name, "args": list(self.args)}
 
 
+#: 偽のゲームが移動中の文を訳して出すときの表（原文 → 出す文）。空ならゲームは原文のまま出す。英語の世界の検査で埋める。
+GAME_TR = {}
+
+
+def game_says(text):
+    return GAME_TR.get(text, text)
+
+
 class AreaMoveManager:
     """土地から土地への移動。**運賃の徴収は仮定**（モジュール docstring 参照）。"""
 
@@ -152,9 +160,9 @@ class AreaMoveManager:
             # mod が料金をいくらに直しても 1000 のまま**という実挙動を真似る。
             if getattr(self.app, "keyword_text", False):
                 # キーワード引数で出すビルド（314 版7 は受け取った形のまま文言を差し替える）。
-                self.app.add_text(context="{}ゴールドを支払った。快適な旅だ...".format(GAME_FARE))
+                self.app.add_text(context=game_says("{}ゴールドを支払った。快適な旅だ...".format(GAME_FARE)))
             else:
-                self.app.add_text("{}ゴールドを支払った。快適な旅だ...".format(GAME_FARE))
+                self.app.add_text(game_says("{}ゴールドを支払った。快適な旅だ...".format(GAME_FARE)))
             # 支払い直後にゲームが所持金の表示を描き直す瞬間の値。
             # **ここが既に差し引き後の正しい値**でないと、
             # 「文言は500なのに画面は
@@ -163,11 +171,11 @@ class AreaMoveManager:
             # 手掛かり（DEPART/ARRIVE_MARKS）のどれにも当たらない文言。
             self.app.add_text("並んで座る客たちの話を聞いた。")
         else:
-            self.app.add_text("徒歩で目指す。長旅だ...")
+            self.app.add_text(game_says("徒歩で目指す。長旅だ..."))
         self.app.add_text(".")
         self.app.add_text("..")
         self.app.elapse_days(MOVE_DAYS.get(self.mode, 90))
-        self.app.add_text("辿り着いた。")
+        self.app.add_text(game_says("辿り着いた。"))
         self.app.player.current_area = self.app.world.areas[str(self.target_area_id)]
         return None
 
@@ -956,6 +964,116 @@ check("自分の書いた文言からは素の運賃を読まない",
       restored((module2, ctx2, app2), [WALK_TEXT, "馬車(50G・7日)"])[1] == "馬車(1200G・14日)",
       texts_of(app2))
 check("エラーなし", not ctx.errors, ctx.errors)
+
+# ================================================================ 英語
+print("[英語] 既定の文言は lang/en.json で引き、手で書いた文言は書いたまま（TECH.md §5.17）")
+from instantale_modloader import i18n  # noqa: E402
+
+with i18n.override("en"):
+    module, ctx, app, confirm_cls, move_cls = setup()
+    check("馬車のボタンは英語", texts_of(app)[1] == "Carriage (1000G, 14 days)", texts_of(app))
+    module, ctx, app, confirm_cls, move_cls = setup(configure=full)
+    check("日数を変えた徒歩も英語", texts_of(app)[0] == "On foot (30 days)", texts_of(app))
+    check("書き換えた呼び名はそのまま", texts_of(app)[1] == "竜車 (500G, 7 days)", texts_of(app))
+    module, ctx, app, confirm_cls, move_cls = setup(configure=fare_only)
+    press(app, "Carriage (300G, 14 days)")
+    check("料金を変えた馬車の文言も英語", "You paid 300 gold. It's a comfortable journey..." in app.texts,
+          app.texts)
+    module, ctx, app, confirm_cls, move_cls = setup(configure=fare_only)
+    app.player.gold = 200
+    press(app, "Carriage (300G, 14 days)")
+    check("断りの一言も英語", "(Not enough for the Carriage fare of 300G: you have 200G)" in app.texts,
+          app.texts)
+    module, ctx, app, confirm_cls, move_cls = setup(configure=wording)
+    press(app, "船 (10 days)")       # ボタンの形は既定のまま（英語）で、呼び名は書いたまま
+    check("手で書いたテンプレートは書いたまま", "船で陽光の砦へ向かう。10日の旅だ。" in app.texts, app.texts)
+
+    # ゲームが英語で組んだボタン（ゲームの訳の表を通した字）。素の徒歩を原文に戻して出さない。
+    fake_languages = types.ModuleType("scripts.languages")
+    fake_languages.language = "en"
+    fake_languages.tr = {WALK_TEXT: "On foot (3 months)", CARRIAGE_TEXT: "Carriage (1000G)"}.get
+    sys.modules["scripts.languages"] = fake_languages
+    try:
+        module, ctx, app, confirm_cls, move_cls = setup()
+        check("英語のゲームの徒歩は英語のまま",
+              restored((module, ctx, app), ["On foot (3 months)", "Carriage (1000G)"])[:2]
+              == ["On foot (3 months)", "Carriage (1000G, 14 days)"], texts_of(app))
+    finally:
+        sys.modules.pop("scripts.languages", None)
+
+print("[英語の世界] ゲームが訳の表の英語の文で出すボタンと移動中の文")
+#: ゲームの訳の表の行（実物の英語の形）。
+EN_TABLE = {
+    WALK_TEXT: "On foot (3 months)",
+    CARRIAGE_TEXT: "Carriage (1000G)",
+    "徒歩で目指す。長旅だ...": "You set out on foot. It's going to be a long journey...",
+    "1000ゴールドを支払った。快適な旅だ...": "You paid 1000 gold. It's a comfortable journey...",
+    "辿り着いた。": "You arrived.",
+}
+EN_BUTTONS = [EN_TABLE[WALK_TEXT], EN_TABLE[CARRIAGE_TEXT]]
+saved_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = types.SimpleNamespace(
+    language="en", tr=lambda text: EN_TABLE.get(text, text),
+    translate_dict={key: {"ja": key, "en": value} for key, value in EN_TABLE.items()}, pattern_dict=[])
+i18n.reset()
+GAME_TR.update(EN_TABLE)
+try:
+    with i18n.override("en"):
+        module, ctx, app, confirm_cls, move_cls = setup()
+        shown = restored((module, ctx, app), EN_BUTTONS)
+        check("英語の世界: 既定の徒歩はゲームの英語のまま、馬車には日数",
+              shown[:2] == ["On foot (3 months)", "Carriage (1000G, 14 days)"], shown)
+        press(app, "On foot (3 months)")
+        check("英語の世界: 既定の徒歩の出発・到着はゲームの文のまま",
+              EN_TABLE["徒歩で目指す。長旅だ..."] in app.texts and "You arrived." in app.texts, app.texts)
+        check("英語の世界: 移動の文は素通りのログに出ない", "text passing through" not in read_log(), read_log())
+
+        module, ctx, app, confirm_cls, move_cls = setup()
+        restored((module, ctx, app), EN_BUTTONS)
+        press(app, "Carriage (1000G, 14 days)")
+        check("英語の世界: 既定の馬車の文はゲームの文のまま",
+              EN_TABLE["1000ゴールドを支払った。快適な旅だ..."] in app.texts and app.player.gold == 4000,
+              (app.texts, app.player.gold))
+
+        module, ctx, app, confirm_cls, move_cls = setup(configure=fare_only)
+        restored((module, ctx, app), EN_BUTTONS)
+        press(app, "Carriage (300G, 14 days)")
+        check("英語の世界: 料金を変えた馬車の文はゲームの英語の文から英語の訳へ",
+              "You paid 300 gold. It's a comfortable journey..." in app.texts
+              and EN_TABLE["1000ゴールドを支払った。快適な旅だ..."] not in app.texts, app.texts)
+
+        module, ctx, app, confirm_cls, move_cls = setup(configure=wording)
+        restored((module, ctx, app), EN_BUTTONS)
+        press(app, "船 (10 days)")
+        check("英語の世界: 手で書いた出発・到着の文に置き換わる",
+              "船で陽光の砦へ向かう。10日の旅だ。" in app.texts and "陽光の砦に着いた。" in app.texts
+              and EN_TABLE["徒歩で目指す。長旅だ..."] not in app.texts and "You arrived." not in app.texts,
+              app.texts)
+
+        module, ctx, app, confirm_cls, move_cls = setup(configure=rename_only)
+        shown = restored((module, ctx, app), EN_BUTTONS)
+        check("英語の世界: 呼び名だけ変えた徒歩は日数のテンプレートで出す（素の 90 日）",
+              shown[0] == "踏破行 (90 days)", shown)
+        check("エラーなし", not ctx.errors, ctx.errors)
+finally:
+    GAME_TR.clear()
+    if saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_languages
+    i18n.reset()
+check("日本語の世界: ボタンの形の照合は前の版と同じ（原文の形だけ）",
+      module.game_label_form("walk", WALK_TEXT) and module.game_label_form("coach", CARRIAGE_TEXT)
+      and not module.game_label_form("walk", "On foot (3 months)"))
+check("日本語の世界: 出発・到着の見分けは前の手掛かりのまま",
+      module.is_depart_text("徒歩で目指す。長旅だ...") and module.is_arrive_text("辿り着いた。")
+      and not module.is_depart_text("You set out on foot. It's going to be a long journey...")
+      and not module.is_depart_text("並んで座る客たちの話を聞いた。"))
+
+module, ctx, app, confirm_cls, move_cls = setup(configure=fare_only)
+app.player.gold = 200
+press(app, CARRIAGE_300)
+check("日本語の断りは原文のまま", "（馬車代300Gに足りない ― 手持ち200G）" in app.texts, app.texts)
 
 # ================================================================ まとめ
 print()

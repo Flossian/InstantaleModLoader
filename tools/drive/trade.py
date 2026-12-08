@@ -8,6 +8,7 @@
     shop    店の棚の品の買価（店で買うときの額）を、同じく段ごとに並べる
 """
 KEEP_OPEN = True
+from instantale_modloader import items as _items
 from instantale_modloader import prices as _prices
 
 
@@ -29,7 +30,7 @@ def axis_price(say, reg, item, key):
     if isinstance(known, dict) and key in (known.get("game") or {}):
         return _prices._price_number(known["game"][key]), "game"
     _field, attributes = _prices.read_item(item)
-    return _prices._price_number(attributes.get(key)), "game"
+    return _prices._price_number(_items.attr_get(attributes, key)), "game"
 
 
 def sell_prices(say, shop=False):
@@ -64,7 +65,7 @@ def sell_prices(say, shop=False):
 def main(say):
     do = ARGS.get("do", "status")
     if do == "open":
-        say("open {}".format(press_choice("売買する")))
+        say("open {}".format(press_choice("売買する") or press_choice("Trade")))
         say("<done>")
     elif do == "close":
         close_trade_window()

@@ -182,6 +182,18 @@ def main():
     check("何の%かが表示に書いてある",
           all("価格" in mod._score_percent(s) for s in (1, 2, 4, 5)),
           mod._score_percent(5))
+    # 英語の画面では割合と特産品の印も英語。色の見分け（符号と %）はそのまま効く（lang/en.json。TECH.md §5.17）。
+    from instantale_modloader import i18n
+    with i18n.override("en"):
+        check("英語: 割合の印", mod._score_percent(5) == "(Price +50%)"
+              and mod._score_percent(1) == "(Price -33%)", mod._score_percent(5))
+        check("英語: 割合の印でも値上がりと値下がりを見分ける",
+              mod.GAIN_MARK_COLOR in mod.colored_mark(mod._score_percent(5))
+              and mod.LOSS_MARK_COLOR in mod.colored_mark(mod._score_percent(1)))
+        check("英語: 既定の特産品の印",
+              mod.t(mod.DEFAULT_SPECIALTY_MARK_TEXT) == "(Specialty)")
+    check("特産品の印の原文は設定の既定と同じ",
+          mod.DEFAULT_SPECIALTY_MARK_TEXT == mod.SPECIALTY_MARK == mod.SPECIALTY_MARK_CHOICES[0])
 
     print("[割合と矢印を切り替える]")
     check("既定は割合", mod.MARK_STYLE == mod.MARK_STYLE_PERCENT, mod.MARK_STYLE)
@@ -268,6 +280,52 @@ def main():
     check("内部の鍵は渡さない", "item_key" not in body and "item_id" not in body,
           body[:120])
     check("商品には連番が振られる", '"n": 1' in body and '"n": 3' in body)
+
+    print("[英語の世界のプロンプト]")
+    # 指示は日本語のまま、書かせる言語だけ世界の言語にする（TECH.md §5.3）。日本語の世界は1字も変えない。
+    from instantale_modloader import llm
+    rule_en = llm.language_rule("en")
+    ja_profile = mod._build_messages(snap)[0]["content"]
+    ja_specialty = mod._specialty_messages(snap, econ, "魔導鋼", 10)[0]["content"]
+    check("日本語: プロフィールは日本語で 200 字程度・物品名も日本語",
+          "概要として日本語で200文字程度記述" in ja_profile
+          and "物品名は必ず日本語で書く" in ja_profile and '"要約"' in ja_profile
+          and '"特産品1"' in ja_profile and rule_en not in ja_profile, ja_profile[:200])
+    check("日本語: 検品の理由は日本語・言語の指示なし",
+          "reason:判断理由を日本語で短く記載" in head and rule_en not in head)
+    check("日本語: 特産品は一字一句同じ日本語", "一字一句同じ日本語にする" in ja_specialty
+          and rule_en not in ja_specialty)
+    long_summary = "あ" * 600
+    profile_data = {"regional_economy_summary": long_summary,
+                    "major_industries": ["採掘", "精錬"], "major_products": ["魔導鋼", "銅鍋"],
+                    "surplus_goods": ["鉄鉱石", "石炭"], "shortage_goods": ["小麦", "塩"]}
+    saved_count = mod.REGIONAL_ECONOMY_ITEM_COUNT
+    mod.REGIONAL_ECONOMY_ITEM_COUNT = 2
+    try:
+        ja_cut = mod._normalize_profile(profile_data)["regional_economy_summary"]
+        check("日本語: 要約は設定の 200 字で切る",
+              ja_cut == mod.frames.short(long_summary, mod.REGIONAL_ECONOMY_SUMMARY_CHARS), len(ja_cut))
+        with i18n.override("en"):
+            en_profile = mod._build_messages(snap)
+            en_classify = mod._build_classification_messages(snap, econ, goods)
+            en_specialty = mod._specialty_messages(snap, econ, "starsteel", 10)
+            en_text = en_profile[0]["content"]
+            check("英語: プロフィールは英語で 500 字程度（設定 200 × 2.5）",
+                  "概要として英語で500文字程度記述" in en_text and "物品名は必ず英語で書く" in en_text, en_text[:300])
+            check("英語: 見本の仮の値も英語", '"summary"' in en_text and '"product 1"' in en_text
+                  and "特産品1" not in en_text, en_text[-300:])
+            check("英語: プロフィールの頼みの末尾に出力の言語の指示", en_text.endswith(rule_en), en_text[-80:])
+            check("英語: 検品の理由は英語・末尾に言語の指示",
+                  "reason:判断理由を英語で短く記載" in en_classify[0]["content"]
+                  and en_classify[0]["content"].endswith(rule_en))
+            check("英語: 特産品は一字一句同じ英語・末尾に言語の指示",
+                  "一字一句同じ英語にする" in en_specialty[0]["content"]
+                  and en_specialty[0]["content"].endswith(rule_en))
+            en_cut = mod._normalize_profile(profile_data)["regional_economy_summary"]
+            check("英語: 要約は 500 字まで残す", en_cut == mod.frames.short(long_summary, 500), len(en_cut))
+        check("英語の後も日本語の頼みは元のまま", mod._build_messages(snap)[0]["content"] == ja_profile)
+    finally:
+        mod.REGIONAL_ECONOMY_ITEM_COUNT = saved_count
 
     print("[応答の突き合わせ]")
 

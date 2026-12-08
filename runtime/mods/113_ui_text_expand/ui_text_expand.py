@@ -182,9 +182,11 @@ HP）」の4つが並んでいるので、キャラの欄は**枠の右端より
 
 import weakref
 
-from instantale_modloader import frames, ui
+from instantale_modloader import frames, i18n, ui
 # hud という名前の引数（upkeep(hud) など）が多いので、窓口のモジュールは別名で持つ
 from instantale_modloader import hud as hud_window
+
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "text_expand.log"
 
@@ -219,6 +221,9 @@ BUTTON_SIZE = 32
 # 押すと入れ替わる。
 LABEL_EXPAND = "拡張"
 LABEL_RESTORE = "戻す"
+# 上の2つの既定の文字。設定がこの値のままのときだけ訳す（手で書いた文字は書いたまま出す）。
+DEFAULT_LABEL_EXPAND = i18n.mark("拡張")
+DEFAULT_LABEL_RESTORE = i18n.mark("戻す")
 
 # 起動した直後から広げておくか。
 START_EXPANDED = False
@@ -830,7 +835,9 @@ def apply(ctx):
     def button_text():
         if ICON != AS_TEXT:
             return ""         # アイコンで示すので文字は出さない
-        return LABEL_RESTORE if state["expanded"] else LABEL_EXPAND
+        if state["expanded"]:
+            return t(DEFAULT_LABEL_RESTORE) if LABEL_RESTORE == DEFAULT_LABEL_RESTORE else LABEL_RESTORE
+        return t(DEFAULT_LABEL_EXPAND) if LABEL_EXPAND == DEFAULT_LABEL_EXPAND else LABEL_EXPAND
 
     def toggle(hud):
         state["expanded"] = not state["expanded"]

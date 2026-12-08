@@ -579,6 +579,33 @@ check("line: innkeeper opening (the last message)",
       app.opening("7") == "<行動: 話しかける>\n" + line, app.opening("7"))
 check("line: the innkeeper himself is untouched", not hasattr(app.world.characters["7"], "profile"))
 check("line: other npc", "泊まっている" not in app.talk("9"), app.talk("9"))
+from instantale_modloader import i18n as _i18n   # noqa: E402
+from instantale_modloader import modnpc as _modnpc   # noqa: E402
+# 英語の世界のゲームは英語のモジュールの会話関数を呼ぶ。足す行の言語はローダが渡すリクエストの言語
+# （`info["lang"]`。包んだ関数のモジュールの言語）なので、英語のモジュールの関数を関所で包んで呼ぶ
+EN_CONVERSATION_TARGET = "scripts.llm.english.llm_manager:conversation_facilitator"
+_english_manager = types.ModuleType("scripts.llm.english.llm_manager")
+_english_manager.conversation_facilitator = sys.modules["scripts.llm.llm_manager"].conversation_facilitator
+sys.modules["scripts.llm.english.llm_manager"] = _english_manager
+_modnpc._wrap_prompt(ctx, EN_CONVERSATION_TARGET, "conversation_facilitator", None)
+_japanese_hook, app.conversation_hook = app.conversation_hook, ctx.hooks[EN_CONVERSATION_TARGET]
+with _i18n.override("en"):
+    english_line = app.talk("7")
+app.conversation_hook = _japanese_hook
+sys.modules.pop("scripts.llm.english.llm_manager", None)
+check("line: English world gets the English line (game room names, no Japanese)",
+      english_line == "【As a guest of the inn】The player has stayed at エリン's inn 7 times so far "
+                      "(Simple Bed x1, Luxury Room x6). The last stay was 42 days ago.", english_line)
+check("line: Japanese fallbacks unchanged, unknown language falls back to Japanese",
+      module.regular_line({"stays": 1, "by_quality": {}}, None, "ru")
+      == module.REGULAR_LINE.format(name="宿の主", stays=1, rooms="内訳なし", ago="不明"),
+      module.regular_line({"stays": 1, "by_quality": {}}, None, "ru"))
+_saved_line = module.REGULAR_LINE
+module.REGULAR_LINE = "{name}/{rooms}/{ago}"
+check("line: a hand-written line stays as written (filled words follow the language)",
+      module.regular_line({"stays": 1, "by_quality": {"bunk": 2}}, None, "en")
+      == "the innkeeper/Simple Bed x2/unknown", module.regular_line({"stays": 1, "by_quality": {"bunk": 2}}, None, "en"))
+module.REGULAR_LINE = _saved_line
 # 宿の主と話している間に出る、会話でない頼み（311_ の抽出・301_ の依頼の生成など）には入らない
 app.in_conversation = "7"
 sent = app.send_prompt("この会話から依頼を作る")

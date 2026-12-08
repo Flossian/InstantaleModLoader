@@ -1,0 +1,94 @@
+# `132_npc_variety`: Pass seeds for the looks, personality and background of NPCs
+
+NPCs made by the LLM are written with no hair, eyes or skin, and the stereotype of each occupation (an innkeeper has wrinkles and a gray robe, a blacksmith is muscular with an apron, a clerk has glasses and ink stains) repeats across towns,
+and the same content goes into the image prompt too, so even the portraits get the same face.
+The cause is that the prompt has nothing to tell people apart.
+`没個性を避けよ` (avoid being generic) (the default rule of `111_`) does not work.
+Even if you add element names such as `髪色を必ず書け` (always write the hair color), the values come out the same (the innkeeper's eyes were "sharp gray" all 10 times. VERIFICATION_LOG.md §2.82).
+
+This MOD draws values from a table for each person and passes them.
+
+- 9 axes of looks (hair color, hair length, hairstyle, eyes, skin, build, apparent age, distinctive feature, clothing),
+  6 axes of personality (talkativeness, distance from people, what they value, weakness, habit, mood tendency),
+  and 9 axes of background (origin, a past incident, why they are here, a secret, family, former occupation, current worry, debts of gratitude and grudges, reputation in town)
+- The order of the axes is shuffled, and 3 each are passed for personality and background (if all are passed, the opening comes to lean toward the words in the table)
+- The distinctive feature (a scar across the face, an eyepatch, a tattoo, a missing arm) is given to only 25% of people. Details such as a chipped front tooth or short fingers cannot be drawn differently by the LLM or the image generation, so they are not in the table
+- It is passed as sentences joined with full stops, with a note that says not to write headings or `=` (if passed in key=value form, `髪=…` (hair=...) appears in the text as it is)
+- Town generation names and passes the 5 owners of the required facilities, 4 residents and 3 adventurers by number. Any surplus is discarded
+
+```text
+【この人物について決まっていること】
+赤茶の髪を短く刈っている。鳶色の瞳。そばかすだらけ。小柄で丸い。左耳が欠けている。苔色の服。無口。金より義理。掘り出す仕事で成り立つ町の生まれ。火事で店を失った。
+これらを description・personality・look_description の文章に溶かして書くこと。見出しや「=」の形は書かない。
+```
+
+The effect was measured with a local LLM (Gemma4 26B) (`tools\npc_variety_probe.py`. VERIFICATION_LOG.md §2.82, VERIFICATION.md §3.47).
+The specifications appear in the text 94 to 99% of the time, the rate of mentioning hair color, eyes, skin and build rose from 18% / 3% / 3% / 9% to 97% / 96% / 96% / 97%, words of the occupation's stereotype fell from 59% to 15%, and "sharp gaze" from 17% to 3%.
+In this MOD's form too, words of the occupation's stereotype are 10% and "sharp gaze" 5%, the cases where the format came out as it is are 0, and the elderly and children have the same spread as without the MOD (25 of 108 people had a distinctive feature).
+
+It applies to single generation (`master_ai_npc_generater`) and town generation (`create_settlement_detail`).
+Guards and colosseum enemies are not touched even though they have the same `【生成するNPC】` (NPC to generate) form (they are told apart by the one that lacks `- 名前:` (name) and `- 概要:` (overview) and has the words `衛兵NPC` (guard NPC) and `闘技場で戦う` (fights in the colosseum)).
+The recruiting of `320_` uses its own prompt, so it is out of scope.
+It affects only newly born NPCs.
+
+Even for single generation, if the name or the overview refers to a being that is not a person (a doll, golem, machine, monster, beast, dragon, slime, spirit, demon, ghost, skeleton, undead and so on), no seed is attached (version 2).
+The seeds in the table are human hair, skin and backgrounds, so attaching them would turn a doll into a person.
+The game's category has only 10 human kinds, so the portrait is also drawn in human form, and enemies that cannot be told apart from companions appear.
+It is judged by words, so people such as a `人形師` (puppeteer) or a `竜騎士` (dragon knight) may get none (that character is the same as in the game without MODs).
+Cases where none was attached leave `[SKIP]` in `out\npc_variety.log`.
+
+The protagonist created randomly on the character creation screen also gets seeds from the same table (version 3).
+Looks, personality and background are accompanied by a note to blend them into the backstory and the appearance text.
+The apparent age, and "why they are here", "current worry" and "reputation in town" meant for people living in a place are not attached (age is decided by talent points, and the protagonist does not live in any place yet).
+It is `143_fix_random_character` that passes the world setting, and this MOD only adds the seeds.
+In version 3, things of the setting (creatures, terrain, weather, kinds of buildings and facilities, job titles, social ranks and systems, technology) were removed from the phrases in the bundled table.
+The phrases keep only relationships between people, events and differences in rank, and what to write them with is left to the generating AI to choose from the world (`領主に一族を潰された` (the lord destroyed their family) becomes "the one who governs the land destroyed their family", and `元は写字生` (formerly a scribe) becomes "formerly a job copying records").
+If you pass a phrase that contains a thing of the setting (such as `牧場で羊を追って育った` (grew up herding sheep on a ranch)) in a near-future world, even when the note stops it, once in three the sheep remain, with a reconciliation such as "a ranch that sank from sea-level rise".
+The rewritten table was tried in SF, post-apocalyptic and near-future worlds, and nothing that does not exist in the world came out.
+Adventurers, guilds and mercenaries are kept because they are assumed to exist in every world.
+Both the protagonist and NPCs get this note: `句のうち、この世界の概要と雰囲気から自然に連想できない生き物・職業・場所・道具は、連想できるものに置き換えて書く。こじつけて残さない。置き換えられない句は使わない。句の言い回しはそのまま写さず、この世界で使われる具体的な呼び名・物・場所に直して書く` (replace any creature, occupation, place or tool in a phrase that cannot be naturally associated with this world's overview and atmosphere with one that can; do not force it to stay; do not use a phrase that cannot be replaced; do not copy the phrasing of a phrase as it is, but rewrite it into the concrete names, things and places used in this world).
+Without the last sentence, even in a fantasy world `雇われの戦い手` (hired fighter) and `信仰の組織` (an organization of faith) appear in the text as they are. After it is added, they are written with that world's names, such as "a mercenary company" and "a temple's touring priest".
+For the protagonist, `スキルと特質も、置き換えた後の内容に合わせる` (match the skills and traits to the content after replacement) is also added.
+
+The table is `runtime\mods\132_npc_variety\seeds.default.json`.
+To replace it, copy it to `seeds.json` in the same folder and edit that (it takes priority and is not lost when the MOD is updated. If you edited the default file, an update through the GUI renames it to `seeds.json` and keeps it. It takes effect from the next generation).
+The format is `{"look": {"axis": ["phrase", ...]}, "personality": {...}, "description": {...}}`. Axis names are free.
+
+- `{"chance": 25, "rows": ["phrase", ...]}`: that axis is attached to only 25% of people (the bundled "distinctive feature")
+- `{"rows": [...], "drops": {"phrase": ["axis name"]}}`: if that phrase is drawn, the axes after it are omitted. It can cross sections
+  (the bundled table omits "hairstyle" for `髪は短く刈っている` (hair cropped short), and "family", "former occupation" and "current worry" of the background for `まだ子どもと言ってよい年頃` (an age you could still call a child))
+- `{"rows": [...], "not_for": {"owner": ["phrase"]}}`: that role is not given that phrase.
+  The roles are `owner` (owner of a required facility) / `resident` / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
+  (the bundled table does not show children's ages for facility owners, and does not attach the age axis to single generation, because it would conflict with an overview such as "middle-aged man").
+  If you have copied a table from version 2 or earlier into `seeds.json` and are editing it, it has no `player` line, so the protagonist also gets age and reputation in town
+
+Phrases appear in the world as they are, so make them sentences that can stand as reading material.
+If you make a table to use in every world, do not write things of the setting (the way the bundled table is written). If you play only in a medieval world, writing it as `元は羊飼い` (formerly a shepherd) makes the background more concrete.
+Gender is not decided at the point of drawing seeds, so do not put in words that decide gender, such as wife, husband and daughter (the bundled table uses `連れ合い` (spouse) and `遠くに嫁いだ妹` (a younger sister married far away)).
+The seeds attached are recorded in `out\npc_variety.log` and can be compared with the save's look_description.
+
+With the English display, it adds English headings and notes to the English prompt, together with seeds from the English table `seeds.default.en.json`.
+To replace the English table, copy it to `seeds.en.json` in the same folder and edit that (with the English display this takes top priority. If there is no English table, the Japanese table is used).
+The English table is written with the same axes and the same rules as the Japanese table, and axes whose names contain `hair` are placed next to each other.
+
+| Setting | Meaning |
+| --- | --- |
+| Chance of seeding a character (%) | Default 100. Drawn per person. With 0, same as the game without MODs |
+| Number of look axes | Default 9 (all). The distinctive feature is 25% on the table side |
+| Number of personality axes | Default 3. 6 is all |
+| Number of background seeds | Default 3. 9 is all |
+| Residents seeded per town | Default 4 |
+| Adventurers seeded per town | Default 3 (the number the game without MODs makes) |
+| Log the seeds | Default ON. `[SEED]` in `out\npc_variety.log` |
+
+| Symptom | What to do |
+| --- | --- |
+| Nothing changes | Does `[SEED]` appear in `out\npc_variety.log`? If not, check in the `[TABLE]` line whether the table can be read, and in `armed on` in `modloader.log` whether the hook is applied |
+| A format such as `髪=` (hair=) appears in the text as it is | Check that no `=` or heading words are in the table's phrases. It does not happen with the bundled table |
+| Only old people or children come out | Thin out the "apparent age" axis in `seeds.json` (reduce the phrases, or thin them with `chance`) |
+| A child official appears | It does not with the bundled table (`not_for`). A teenage shopkeeper does. If you do not want it for adventurers and residents either, add that role to `not_for` |
+| Too many or too few people with scars or eyepatches | Change the `chance` of "distinctive feature" (default 25) |
+| A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
+| Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
+
+<!-- ja-source: 0=da39a3ee5e 1=77e6a922b4 -->

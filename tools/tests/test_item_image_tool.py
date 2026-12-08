@@ -11,7 +11,8 @@
 - ジャンル: `genres.json` のジャンルは本体の `GENRE_SETTINGS` と同じ並びで、全分類に重みの表（0〜1）がある。
   変えた値のファイルは既定に重なり、範囲の外の値は 0〜1 に収め、知らないジャンルは捨てる。道具は既定と違う値だけを書く
 - イベントの判定の頼みに外見文を英語で頼む一文を足す書き換え（`event_item_note`）は、目印の行の後ろに1回だけ足し、
-  目印の無い本文と、もう足してある本文は変えない（None）
+  目印の無い本文と、もう足してある本文は変えない（None）。
+  目印と指示はプロンプトの言語の行を引き、英語表示では英語の効果の行の後ろに英語の指示を足す。表に無い言語は足さない
 """
 import ast
 import importlib.util
@@ -81,6 +82,23 @@ assert got == ["system", prompt.replace(mark, mark + note)], got
 assert body_mod.event_item_note(got) is None, "二重に足している"
 assert body_mod.event_item_note(["目印の無い本文"]) is None
 assert "英語" in note and "item_appearance" in note
+# 英語表示: 英語の field_event_evaluator / quest_referee_event_resolve の効果の行（prompts_en_run3.jsonl の実物の形）
+from instantale_modloader import i18n  # noqa: E402
+en_mark, en_note = body_mod.EVENT_ITEM_MARKS["en"], body_mod.EVENT_ITEM_NOTES["en"]
+en_field = ("    - heal: Restore the player's HP.\n    - get_item: The player obtains some kind of item.\n"
+            "    - text_status_effect: Apply some kind of status to the player.")
+en_quest = ("- heal: Restore the player's HP.\n- get_item: The player obtains some kind of item.\n"
+            "- text_status_effect: Apply some kind of status to the player.")
+with i18n.override("en"):
+    for en_prompt in (en_field, en_quest):
+        got = body_mod.event_item_note(["system", en_prompt])
+        assert got == ["system", en_prompt.replace(en_mark, en_mark + en_note)], got
+        assert body_mod.event_item_note(got) is None, "英語でも二重に足している"
+    assert body_mod.event_item_note(["system", prompt]) is None, "英語表示で日本語の目印を探している"
+assert body_mod.event_item_note(["system", en_quest]) is None, "日本語表示で英語の目印を探している"
+assert body_mod.event_item_note(["system", en_quest], None, "en") is not None, "lang で言語を選べない"
+assert body_mod.event_item_note(["system", prompt], None, "zh-Hant") is None, "表に無い言語で日本語へ落ちている"
+assert "item_appearance" in en_note and "English sentence" in en_note and en_note.startswith(" ")
 
 
 import tempfile

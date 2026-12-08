@@ -84,8 +84,12 @@ def make_app(*members):
     return app
 
 
-def run(members, gold_ok=True, family_passes=True, save_in_branch=False, errors=None):
-    """偽の本体。戻り値は (辿り着いたか, 判定時に見えた配列の一覧, 拒否回数, セーブ側)。"""
+def run(members, gold_ok=True, family_passes=True, save_in_branch=False, errors=None, family_word="家族",
+        rejector="scripts.llm.llm_manager:area_move_rejector"):
+    """偽の本体。戻り値は (辿り着いたか, 判定時に見えた配列の一覧, 拒否回数, セーブ側)。
+
+    `family_word` は本体の分岐が家族と読む語（英語の世界の形を確かめるとき `Family`）、`rejector` は拒否の一言を作る関数の名前。
+    """
     ctx = FakeCtx(tempfile.mkdtemp())
     gates.reset_all()   # 窓口の包みは1つの世代に1枚。偽の ctx を作り直すたびに忘れさせる
     MOD.apply(ctx)
@@ -114,8 +118,8 @@ def run(members, gold_ok=True, family_passes=True, save_in_branch=False, errors=
             character = ui.character_of(app, member_id)
             tags = character.relationship["player"]["relationship"]
             seen["tags"].append(list(tags))
-            if not (family_passes and "家族" in tags):
-                ctx.hooks["scripts.llm.llm_manager:area_move_rejector"](
+            if not (family_passes and family_word in tags):
+                ctx.hooks[rejector](
                     orig_rejector, [], app.player, character, "")
                 return
         if not gold_ok:
@@ -186,5 +190,35 @@ finally:
 assert any("cannot lift" in e for e in errors), errors
 assert tags_of(first) == ["同行中"] and tags_of(second) == ["同行中"], (tags_of(first), tags_of(second))
 assert saved == {"6": ["同行中"], "7": ["同行中"]}, saved
+
+# 英語の世界: 判定の間に置くのはゲームの訳（Family）。拒否の一言の包みは英語のモジュールにも当たる
+from instantale_modloader import i18n  # noqa: E402
+EN_REJECTOR = "scripts.llm.english.llm_manager:area_move_rejector"
+saved_modules = {name: sys.modules.get(name) for name in ("scripts.languages", "scripts.llm.english.llm_manager")}
+sys.modules["scripts.languages"] = types.SimpleNamespace(
+    language="en", tr=lambda text: {"家族": "Family"}.get(text, text),
+    translate_dict={"家族": {"ja": "家族", "en": "Family"}}, pattern_dict=[])
+sys.modules["scripts.llm.english.llm_manager"] = types.SimpleNamespace(area_move_rejector=lambda *a, **k: "no")
+i18n.reset()
+try:
+    assert MOD.family_marker() == ["Family"], MOD.family_marker()
+    hired = Character("H", ["Companion"])
+    arrived, tags, rejected, saved = run([("8", hired)], family_word="Family", rejector=EN_REJECTOR)
+    assert arrived and rejected == 0, (arrived, rejected, tags)
+    assert tags == [["Family"], ["Companion"]], tags
+    assert tags_of(hired) == ["Companion"] and saved == {"8": ["Companion"]}, (tags_of(hired), saved)
+    # 拒否されたら英語の包みでも WARN の元（rejected）が立ち、配列は戻る
+    other = Character("I", ["Companion"])
+    arrived, _, rejected, saved = run([("9", other)], family_passes=False, save_in_branch=True,
+                                      family_word="Family", rejector=EN_REJECTOR)
+    assert not arrived and rejected == 1 and tags_of(other) == ["Companion"] and saved == {"9": ["Companion"]}
+finally:
+    for name, module in saved_modules.items():
+        if module is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = module
+    i18n.reset()
+assert MOD.family_marker() == ["家族"]
 
 print("ok")

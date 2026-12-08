@@ -8,7 +8,7 @@
   直す       … consumable の飲食物・薬（6つの細分）を healing_item にする。巻物・ほかの種別は触らない
   鍵を足す   … 回復も疲労負荷も無い品に本体の関数の値を足す。並びは item_detail → 回復 → 疲労負荷 → 残り
   足さない   … 134_ が作り直した品（疲労負荷 0 が在る）・本体の関数が引けないとき
-  英語       … 表示言語が en なら recovery / fatigue の綴りで足す
+  英語       … 足す鍵の綴りは品のほかの鍵に合わせる（英語の世界の品は Heal / Fatigue。items.attr_set の決め方）
   入口       … 生成3本・クラフトの置き場・窓2種（持ち主でも入れ物でも）・説明欄。引数は素通し。
                どれもローダの窓口（`items.on_made` / `items.on_sight`）の包みを通して確かめる
   134_ と    … 足した品を 134_ が作り直すと、134_ の効き目だけが残る
@@ -124,8 +124,20 @@ def heal_burden(value):
     return 10
 
 
-def install_game(lang="ja", functions=True):
-    sys.modules["scripts.languages"] = types.SimpleNamespace(language=lang)
+#: ゲームの訳の表の、品の属性の鍵の分（test_item_attr_keys.py と同じ綴り）。
+GAME_EN = {"攻撃力": "Attack", "防御力": "Defense", "買価": "Buy Price", "売価": "Sell Price",
+           "回復": "Heal", "疲労負荷": "Fatigue", "スキル": "Skill"}
+GAME_ZH = {"攻撃力": "攻擊力", "防御力": "防禦力", "買価": "買入價", "売価": "賣出價",
+           "回復": "回復", "疲労負荷": "疲勞負荷", "スキル": "技能"}
+
+
+def install_game(lang="ja", functions=True, table=None):
+    if table is None:
+        sys.modules["scripts.languages"] = types.SimpleNamespace(language=lang)
+    else:
+        # 偽のゲームの訳（`i18n.game` が引く `tr`）
+        sys.modules["scripts.languages"] = types.SimpleNamespace(
+            language=lang, tr=lambda text: table.get(text, text))
     if functions:
         sys.modules["scripts.functions"] = types.SimpleNamespace(
             get_heal_spec=heal_spec, get_heal_physical_integrity_barden=heal_burden)
@@ -214,11 +226,35 @@ try:
     check("value が数でなければ足さない", mod.fix(odd) is False)
 
     print("英語")
-    install_game(lang="en")
+    install_game(lang="en", table=GAME_EN)
+    item = food(**{"Sell Price": 12})
+    item.attributes.pop("売価")
+    mod.fix(item)
+    check("英語の世界の品はゲームの訳 Heal / Fatigue で足す",
+          list(item.attributes.items())
+          == [("item_detail", "food"), ("Heal", 21), ("Fatigue", 10), ("Sell Price", 12)], item.attributes)
+    held_en = Item("Ration", "consumable", {"item_detail": "food", "Heal": 5, "Buy Price": 9}, value=7)
+    check("英語の世界の品の Heal が在れば足さない",
+          mod.fix(held_en) is False and list(held_en.attributes) == ["item_detail", "Heal", "Buy Price"],
+          held_en.attributes)
+    reworked_en = Item("Ration", "consumable", {"item_detail": "food", "stamina": 4, "Fatigue": 0}, value=7)
+    check("134_ が英語の品を作り直した後は足さない",
+          mod.fix(reworked_en) is False and "Heal" not in reworked_en.attributes, reworked_en.attributes)
+    bare_en = Item("Ration", "consumable", {"item_detail": "food"}, value=7)
+    mod.fix(bare_en)
+    check("ほかの鍵が無い品はゲームの訳で足す",
+          list(bare_en.attributes) == ["item_detail", "Heal", "Fatigue"], bare_en.attributes)
+    install_game(lang="zh-Hant", table=GAME_ZH)
+    item = food(**{"賣出價": 12})
+    item.attributes.pop("売価")
+    mod.fix(item)
+    check("繁体字の世界の品はゲームの訳で足す（訳が原文と同じ 回復 もそのまま）",
+          list(item.attributes)[:3] == ["item_detail", "回復", "疲勞負荷"], item.attributes)
+    install_game(lang="en", table=GAME_EN)
     item = food()
     mod.fix(item)
-    check("recovery / fatigue で足す",
-          list(item.attributes)[:3] == ["item_detail", "recovery", "fatigue"], item.attributes)
+    check("原文の鍵の品は画面が英語でも原文で足す",
+          list(item.attributes)[:3] == ["item_detail", "回復", "疲労負荷"], item.attributes)
     install_game()
 
     print("入口")

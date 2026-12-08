@@ -18,15 +18,16 @@
 "dead"（決行の戦闘で倒れた。ゲームは倒れた仲間を死なせる（`config['is_dead']`。GAME.md §2.22）。実機）。
 """
 
-from instantale_modloader import choices, confinement, frames, llm, modnpc, npcs, ui
+from instantale_modloader import choices, confinement, frames, i18n, llm, modnpc, npcs, ui
 
 from . import jailbreak
 
-TALK_LABEL = "{name}と話す"
+t = i18n.translator(__file__)
+
+TALK_LABEL = i18n.mark("{name}と話す")
 MANAGER_NAME = "mod_crime_cellmate"
 COMPOSE_TIMEOUT = 90.0
 COMPOSE_MAX_TOKENS = 900
-NAME_MAX = npcs.NAME_MAX
 TAKEN_NAMES_MAX = 15
 DIFFICULTY_MAX = 76                 # get_npc_employ_price の定義域（`320_` と同じ）
 CONVERSATION_SPEC = "ConversationStartManager"
@@ -34,23 +35,60 @@ CONVERSATION_SPEC = "ConversationStartManager"
 RELATION_TAG = "同房の囚人"
 CATEGORIES = npcs.LOOK_CATEGORIES   # 立ち絵の見た目の種類（ローダの npcs が持つ）
 
-ARRIVE_TEXT = "同じ房に、もう一人の囚人がいた。{name}。{crime}で捕まったという。"
-YEAR_TEXT = "{name}と同じ房で一年を過ごした。（好感度 {before} → {after}）"
-NO_ACTION_TEXT = "（牢の中では、話すことしかできない）"
+ARRIVE_TEXT = i18n.mark("同じ房に、もう一人の囚人がいた。{name}。{crime}で捕まったという。")
+YEAR_TEXT = i18n.mark("{name}と同じ房で一年を過ごした。（好感度 {before} → {after}）")
+NO_ACTION_TEXT = i18n.mark("（牢の中では、話すことしかできない）")
 #: 牢の中の会話から外すゲームの選択肢（雇う）。spec は `ConversationPhaseManager(app, '雇いたい')`。
+#: ボタンの字は原文とゲームの訳の表で引いた字（`i18n.game`）の両方を受ける。
 HIRE_TEXT = "雇いたい"
 CONFINED_TEXT = "牢の中で同房の囚人と話している"
 JAIL_SCREEN_TEXT = "牢の中で脱獄の備えを選んでいる"
 CUSTODY_TEXT = "牢に入っている"
-ASSIST_TEXT = "{name}が隣で身を起こした。置いていくなと言わんばかりに、拳を固めている。"
-ASSIST_FREE_TEXT = "{name}も共に牢を抜け出した。"
-ASSIST_DEAD_TEXT = "{name}は看守たちの刃に倒れ、もう起き上がらなかった。"
-RELEASE_TEXT = "{name}も、ほどなく牢を出たらしい。{town}のギルドで顔を見かけるかもしれない。"
+ASSIST_TEXT = i18n.mark("{name}が隣で身を起こした。置いていくなと言わんばかりに、拳を固めている。")
+ASSIST_FREE_TEXT = i18n.mark("{name}も共に牢を抜け出した。")
+ASSIST_DEAD_TEXT = i18n.mark("{name}は看守たちの刃に倒れ、もう起き上がらなかった。")
+RELEASE_TEXT = i18n.mark("{name}も、ほどなく牢を出たらしい。{town}のギルドで顔を見かけるかもしれない。")
+#: 土地の名前が引けないときの呼び名（画面に出す文用。会話の文脈に入れる分は原文のまま）。
+TOWN_FALLBACK = i18n.mark("この街")
 NOTE_JAILED = ("【同房】あなたは今、{town}の牢に入っている囚人で、{player}と同じ房にいる。"
                "罪状は{crime}。{player}とはこれまでに{years}年を同じ房で過ごした。"
                "看守の目を盗んで小声で話している。牢の外へは出られない。")
 NOTE_FREE = ("【かつての同房】あなたは{town}の牢で{player}と同じ房にいた元囚人（罪状は{crime}）。"
              "{player}とは{years}年を共に過ごし、今は牢を出ている。")
+#: 言語ごとの関係の印と会話の文脈（ゲームのその言語のプロンプトに入る。`llm.for_language` で引き、表に無い言語は原文）。
+#: 英語の見出しはゲームの英語のプロンプトの角括弧の形。
+RELATION_TAGS = {"ja": RELATION_TAG, "en": "Cellmate"}
+NOTES_BY_LANGUAGE = {
+    "ja": {"jailed": NOTE_JAILED, "free": NOTE_FREE, "town": "この街", "player": "主人公", "crime": "不明"},
+    "en": {
+        "jailed": ("[Cellmate] You are a prisoner in the jail of {town}, sharing a cell with {player}. "
+                   "You were convicted of {crime}. You and {player} have spent {years} year(s) in the same cell. "
+                   "You talk in whispers when the guards are not looking. You cannot leave the jail."),
+        "free": ("[Former cellmate] You once shared a cell with {player} in the jail of {town} "
+                 "(you were convicted of {crime}). You spent {years} year(s) together, and you are out of jail now."),
+        "town": "this town", "player": "the protagonist", "crime": "unknown"},
+}
+#: 罪状と口調の長さの上限（字）。英語は日本語の1字がおよそ2〜3字に当たる見込みで広げる。
+#: 罪状は控えと物語欄には全文で書き、会話の文脈（`NOTES_BY_LANGUAGE`）に入れるときだけこの字数で切る。
+CRIME_LIMITS = {"ja": 60, "en": 150}
+SPEECH_LIMITS = {"ja": 120, "en": 300}
+#: 答えの名前と人物の欄を切る字数（言語コード → 欄 → 字数）。日本語の値は前の版の値（ローダの `npcs` の既定）。
+#: 英語の値は `320_` の `TEXT_LIMITS` と同じ（英語の答えが日本語の字数で切れて欠けていたため）。
+#: 名前は立ち絵のフォルダ名になるので上限を残す。表に無い言語は英語の値（日本語より短い字数で切らないため）。
+TEXT_LIMITS = {
+    "ja": {"name": 24, "profile": 400, "personality": 400, "look_description": 400},
+    "en": {"name": 40, "profile": 900, "personality": 500, "look_description": 600},
+}
+
+
+def text_limit(field, lang=None):
+    """答えの欄 `field` を切る字数。`lang` を省けば今のプロンプトの言語。"""
+    return llm.for_language(TEXT_LIMITS, lang, fallback="en")[field]
+
+
+def crime_for_note(crime, lang=None):
+    """会話の文脈に入れる罪状（言語 `lang` の `CRIME_LIMITS` の字数で切る。表に無い言語は日本語の値）。"""
+    return str(crime or "")[:llm.for_language(CRIME_LIMITS, lang, fallback="ja")]
 
 PROMPT = (
     "あなたはRPGの世界で、牢に入っている囚人NPCを1人考える係です。\n"
@@ -61,12 +99,12 @@ PROMPT = (
     "既にいる人物（名前をかぶらせない）: {taken}\n"
     "\n"
     "次の項目を考えてください。\n"
-    "- name: 日本語。通り名と名前を合わせた短い呼び名（例の形式:「鉄拳のグレン」）\n"
-    "- crime: 日本語。捕まった罪状。短い句（例:「関所破り」「貴族の屋敷への押し込み」）\n"
-    "- profile: 日本語。経歴と捕まった経緯。2〜3文。腕に覚えがあり、牢を出たら冒険者として身を立てるつもりでいる\n"
-    "- personality: 日本語。性格。1〜2文\n"
-    "- speech_style: 日本語。口調の特徴。1文\n"
-    "- look_description: 日本語。見た目。1〜2文\n"
+    "- name: {language}。通り名と名前を合わせた短い呼び名（例の形式:「鉄拳のグレン」）\n"
+    "- crime: {language}。捕まった罪状。短い句（例:「関所破り」「貴族の屋敷への押し込み」）\n"
+    "- profile: {language}。経歴と捕まった経緯。2〜3文。腕に覚えがあり、牢を出たら冒険者として身を立てるつもりでいる\n"
+    "- personality: {language}。性格。1〜2文\n"
+    "- speech_style: {language}。口調の特徴。1文\n"
+    "- look_description: {language}。見た目。1〜2文\n"
     "- category: 英語。次のどれか1つ: {categories}\n"
     "- look: 英語。外見を表す短い句を5つ、カンマ区切り。"
     "1つ目は category と同じ語にする（例: middle-aged man, shaved head, prison rags, scarred knuckles, wary eyes）\n"
@@ -175,24 +213,28 @@ def install(env):
              "personality": (str, ...), "speech_style": (str, ...),
              "look_description": (str, ...), "category": (str, ...), "look": (str, ...)},
             label="cellmate")
-        prompt = PROMPT.format(area=ui.area_name(app, area, limit=None), notes=clean_text(area_notes(area), 600),
+        # 土地の様子は材料なので切らない（空白を畳むだけ）
+        prompt = PROMPT.format(area=ui.area_name(app, area, limit=None), notes=clean_text(area_notes(area), None),
                                difficulty=difficulty, taken="、".join(taken_names(app)) or "なし",
-                               categories=", ".join(CATEGORIES))
-        data = llm.ask(ctx, MANAGER_NAME, [{"role": "user", "content": prompt}],
+                               categories=", ".join(CATEGORIES),
+                               # 項目は世界の言語で書かせる（日本語の世界は「日本語」のまま。TECH.md §5.3）
+                               language=llm.language_name())
+        data = llm.ask(ctx, MANAGER_NAME, llm.add_language_rule([{"role": "user", "content": prompt}]),
                        timeout=COMPOSE_TIMEOUT, structure=structure, max_tokens=COMPOSE_MAX_TOKENS,
                        label="cellmate", write=write)
         if not isinstance(data, dict):
             return None, None
-        name = clean_name(data.get("name"))
-        crime = clean_text(data.get("crime"), 60)
+        name = clean_name(data.get("name"), text_limit("name"))
+        crime = clean_text(data.get("crime"), None)     # 控えには全文（会話の文脈に入れるときに切る）
         if not name or not crime:
             return None, None
         category = clean_category(data.get("category"))
         fields = {"name": name,
-                  "profile": clean_text(data.get("profile")),
-                  "personality": clean_text(data.get("personality")),
-                  "speech_style": clean_text(data.get("speech_style"), 120),
-                  "look_description": clean_text(data.get("look_description")),
+                  "profile": clean_text(data.get("profile"), text_limit("profile")),
+                  "personality": clean_text(data.get("personality"), text_limit("personality")),
+                  "speech_style": clean_text(data.get("speech_style"),
+                                             llm.for_language(SPEECH_LIMITS, fallback="ja")),
+                  "look_description": clean_text(data.get("look_description"), text_limit("look_description")),
                   "category": category,
                   "look": clean_look(data.get("look"), category),
                   "job": "adventure",
@@ -200,9 +242,10 @@ def install(env):
                   "experience_level": exp_level_for(difficulty),
                   # 関係の印は「初対面」ではなく「同房の囚人」（`320_` の「初対面」のままにすると、出所後の会話で
                   # 文脈に「同じ房にいた」と渡しても、相手が初対面の名乗りをした。実機）。
+                  # 好感度の言葉はゲームの訳の表で、関係の印は言語の表で引く（英語の世界はゲームの英語のプロンプトに入る）。
                   "relationship": {"player": {
-                      "affinity": 0, "affinity_text": "警戒心がある",
-                      "relationship": [RELATION_TAG], "conversation_count": 0}}}
+                      "affinity": 0, "affinity_text": i18n.game("警戒心がある"),
+                      "relationship": [llm.for_language(RELATION_TAGS) or RELATION_TAG], "conversation_count": 0}}}
         return fields, crime
 
     def make_cellmate(app):
@@ -258,7 +301,7 @@ def install(env):
             ctx.log_exc("crime incentive: cannot make the cellmate")
         result = orig(self, *args, **kwargs)
         if made is not None:
-            screen.say(app, ARRIVE_TEXT.format(name=made[1]["name"], crime=made[1]["crime"]))
+            screen.say(app, t(ARRIVE_TEXT, name=made[1]["name"], crime=made[1]["crime"]))
         return result
 
     # ---------------------------------------------------- 年ごとに親しくなる
@@ -276,8 +319,8 @@ def install(env):
                 set_mate(app, npc_id, years=int(mate.get("years") or 0) + 1)
                 write("cellmate: a year with {} ({}); affinity {} -> {}".format(
                     npc_id, mate.get("name"), before, after))
-                screen.say(app, YEAR_TEXT.format(name=mate.get("name"), before=before if before is not None else 0,
-                                                 after=after))
+                screen.say(app, t(YEAR_TEXT, name=mate.get("name"), before=before if before is not None else 0,
+                                  after=after))
         except Exception:
             ctx.log_exc("crime incentive: the cellmate's year failed")
         return result
@@ -314,8 +357,9 @@ def install(env):
     def on_refresh(app, buttons):
         """牢の中の会話からはゲームの「雇いたい」を外す（ゲームの一覧の間引き）。"""
         if talking_in_cell(app):
+            hire = (HIRE_TEXT, i18n.game(HIRE_TEXT))
             kept = [entry for entry in buttons
-                    if not (isinstance(entry, dict) and entry.get("text") == HIRE_TEXT)]
+                    if not (isinstance(entry, dict) and entry.get("text") in hire)]
             if len(kept) != len(buttons):
                 buttons[:] = kept
                 write("cellmate: removed {!r} from the conversation in the cell".format(HIRE_TEXT))
@@ -329,7 +373,7 @@ def install(env):
         if found is None:
             return None
         _npc_id, mate = found
-        return [choices.Choice(TALK_LABEL.format(name=mate.get("name")), on_press=press)]
+        return [choices.Choice(t(TALK_LABEL, name=mate.get("name")), on_press=press)]
 
     def labels(app):
         """前の版が焼いた「〈名前〉と話す」（名前は同房の囚人の控えから）。"""
@@ -359,7 +403,7 @@ def install(env):
         """牢の中の会話では「行動」（襲う・盗む・仲間に誘う など）を開かせない。"""
         if talking_in_cell(self):
             write("cellmate: blocked the action menu in the cell")
-            screen.say(self, NO_ACTION_TEXT)
+            screen.say(self, t(NO_ACTION_TEXT))
             return None
         return orig(self, *args, **kwargs)
 
@@ -374,10 +418,14 @@ def install(env):
             mate = dict(found.get(npc_id) or {})
         if not mate or not same_person(app, npc_id, mate):
             return None
-        town = ui.area_name(app, str(mate.get("area")), fallback="この街", limit=None)
-        player = ui.player_name(app, "主人公")
-        text = NOTE_JAILED if mate.get("status") in ("jailed", "breaking") else NOTE_FREE
-        return text.format(town=town, player=player, crime=mate.get("crime") or "不明",
+        # 文脈はゲームのプロンプトの言語の文（表に無い言語は日本語の原文）。
+        # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。無ければ今のプロンプトの言語
+        words = llm.for_language(NOTES_BY_LANGUAGE, info.get("lang"), fallback="ja")
+        town = ui.area_name(app, str(mate.get("area")), fallback=words["town"], limit=None)
+        player = ui.player_name(app, words["player"])
+        text = words["jailed"] if mate.get("status") in ("jailed", "breaking") else words["free"]
+        return text.format(town=town, player=player,
+                           crime=crime_for_note(mate.get("crime"), info.get("lang")) or words["crime"],
                            years=int(mate.get("years") or 0))
 
     modnpc.install(ctx, write=write)
@@ -427,7 +475,7 @@ def install(env):
         screen.paint_party(app)
         set_mate(app, npc_id, status="breaking")
         write("cellmate: {} joins the break out (affinity {})".format(npc_id, affinity))
-        screen.say(app, ASSIST_TEXT.format(name=mate.get("name")))
+        screen.say(app, t(ASSIST_TEXT, name=mate.get("name")))
 
     def unenroll(app, npc_id, mate):
         """冒険者の一覧（`adventurer_npcs`）から外す。`enroll` の逆（実行時の Area と素データの両方）。"""
@@ -472,25 +520,25 @@ def install(env):
         if found is None:
             return
         npc_id, mate = found
-        town = ui.area_name(app, str(mate.get("area")), fallback="この街", limit=None)
+        town = ui.area_name(app, str(mate.get("area")), fallback=t(TOWN_FALLBACK), limit=None)
         in_party = npc_id in [str(member) for member in ui.party_member_ids(app)]
         if is_dead(app, npc_id):
             # 決行の戦闘で倒れた（主人公は勝つか逃げて外へ出た）。ゲームが退場させている。
             set_mate(app, npc_id, status="dead")
             write("cellmate: player left the prison ({}); {} fell in the break out".format(how, npc_id))
-            screen.when_idle(app, lambda: screen.say(app, ASSIST_DEAD_TEXT.format(name=mate.get("name"))),
+            screen.when_idle(app, lambda: screen.say(app, t(ASSIST_DEAD_TEXT, name=mate.get("name"))),
                              proceed_on_timeout=True, tag="cellmate exit")
             return
         if mate.get("status") == "breaking" and in_party:
             set_mate(app, npc_id, status="party")
-            line = ASSIST_FREE_TEXT.format(name=mate.get("name"))
+            line = t(ASSIST_FREE_TEXT, name=mate.get("name"))
         else:
             if mate.get("status") == "breaking":
                 place_at_guild(app, npc_id, mate)     # 戦闘で倒れて仲間から外れた（どこにも居なくなるのを防ぐ）
             else:
                 enroll(app, npc_id, mate)
             set_mate(app, npc_id, status="free")
-            line = RELEASE_TEXT.format(name=mate.get("name"), town=town)
+            line = t(RELEASE_TEXT, name=mate.get("name"), town=town)
         write("cellmate: player left the prison ({}); {} is now {}".format(
             how, npc_id, "in the party" if mate.get("status") == "breaking" and in_party else "at the guild"))
         screen.when_idle(app, lambda: screen.say(app, line), proceed_on_timeout=True, tag="cellmate exit")

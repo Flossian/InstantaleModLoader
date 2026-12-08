@@ -1,0 +1,16 @@
+{
+  "依頼を受ける": "Take a quest",
+  "依頼を受ける（話を切り上げる）": "Take a quest (ends the talk)",
+  "この話から依頼を作る": "Make a quest from this talk",
+  "この話から依頼を作る（{name}）": "Make a quest from this talk ({name})",
+  "依頼": "Untitled quest",
+  "（今は依頼の話を切り出せない）": "(You can't bring up a quest right now)",
+  "（依頼の一覧を開けなかった）": "(Couldn't open the quest list)",
+  "……いま話をまとめているところだ。": "...Still putting the talk together.",
+  "（依頼を作れなかった）": "(Couldn't make a quest)",
+  "（まだ話が足りない）": "(You haven't talked enough yet)",
+  "（依頼にはならなかった）": "(It didn't turn into a quest)",
+  "「{title}」の話がまとまった。（依頼として受けられる）": "The talk about \"{title}\" came together. (You can take it as a quest)",
+  "「{title}」の話がまとまった。": "The talk about \"{title}\" came together.",
+  "――話を整理して、依頼として書き起こしている……": "Sorting out the talk and writing it up as a quest..."
+}

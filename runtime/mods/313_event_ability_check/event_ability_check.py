@@ -125,6 +125,7 @@ VERIFICATION_LOG.md §2.37。
 """
 
 import math
+import re
 
 from instantale_modloader import abilities, frames, llm, ui
 
@@ -210,6 +211,46 @@ INFER_KEYWORDS = {
         "懐柔", "取引", "口車", "威圧"),
 }
 
+#: 英語の世界の語句の表（行動文・think・narration が英語で来る）。
+#: 英字の語は小文字にした文の語の頭で数える（`lift` は `lifts` `lifting` にも当たり、`uplift` には当たらない）。
+#: 日本語の表と同じ6つの行動の種類を、英語の行動文の言い方で並べた。
+#: 語の頭がほかの語と重なるもの（drag と dragon、beg と began、heave と heaven、hide と hideous、pain と paint）は、
+#: 重ならない形（dragging・beg for・heaving・hiding）にした。品や気持ちの語と重なるもの（charm・wary・danger）は入れない。
+INFER_KEYWORDS_EN = {
+    "strength": (
+        "lift", "heaving", "hoist", "shove", "bash", "batter", "smash", "shatter",
+        "break down", "break through", "force open", "by force", "pry", "dragging",
+        "haul", "carry", "hurl", "wrestle", "grapple", "pin down", "tear off",
+        "brute", "muscle", "heavy"),
+    "constitution": (
+        "endure", "withstand", "hold out against", "tough it out", "persevere", "poison",
+        "cold", "freezing", "scorching", "drinking contest", "all night",
+        "swim", "long march", "stamina", "resist", "push through"),
+    "dexterity": (
+        "dodge", "evade", "sidestep", "sneak", "hiding", "hide in", "hide behind",
+        "infiltrate", "steal", "pickpocket", "slip past", "nimble", "dash", "sprint",
+        "leap", "jump", "climb", "lockpick", "pick the lock", "unlock", "disarm",
+        "trap", "throw", "aim", "deft", "quietly", "stealth", "footstep"),
+    "intelligence": (
+        "analyze", "analyse", "decipher", "decode", "knowledge", "deduce",
+        "spell", "arcane", "magic circle", "calculate", "appraise", "mechanism",
+        "theory", "brew", "alchemy", "blueprint", "translate", "lore", "research",
+        "study"),
+    "wisdom": (
+        "detect", "sense", "notice", "perceive", "see through", "observe",
+        "intuition", "listen", "smell", "scent", "keep watch", "scout",
+        "search", "track", "trace", "look around", "careful", "discern",
+        "investigate", "examine", "inspect"),
+    "charisma": (
+        "persuade", "convince", "negotiate", "haggle", "bargain", "lie to", "bluff",
+        "deceive", "threaten", "intimidate", "seduce", "flirt", "pretend",
+        "soothe", "taunt", "provoke", "plead", "beg for", "interrogate", "flatter",
+        "win over", "sweet-talk"),
+}
+
+#: 言語ごとの語句の表（`llm.for_language` で引き、その言語の行が無ければ日本語の表）。
+INFER_KEYWORDS_BY_LANG = {"ja": INFER_KEYWORDS, "en": INFER_KEYWORDS_EN}
+
 # 推定の答えが日本語で返ってきたときの読み替え。
 INFER_ALIASES = {
     "腕力": "strength", "筋力": "strength", "力": "strength",
@@ -219,6 +260,19 @@ INFER_ALIASES = {
     "判断力": "wisdom", "感知": "wisdom", "賢さ": "wisdom", "知覚": "wisdom",
     "魅力": "charisma", "話術": "charisma",
 }
+
+#: 英語の世界で、識別子でない英語の語で返ってきたときの読み替え（小文字で比べる）。
+INFER_ALIASES_EN = {
+    "might": "strength", "power": "strength",
+    "endurance": "constitution", "toughness": "constitution", "vitality": "constitution",
+    "agility": "dexterity", "dex": "dexterity",
+    "intellect": "intelligence", "knowledge": "intelligence",
+    "perception": "wisdom", "insight": "wisdom", "awareness": "wisdom",
+    "persuasion": "charisma", "presence": "charisma",
+}
+
+#: 言語ごとの読み替え（`llm.for_language` で引き、その言語の行が無ければ日本語の表）。
+INFER_ALIASES_BY_LANG = {"ja": INFER_ALIASES, "en": INFER_ALIASES_EN}
 
 # スキーマ（field_event_evaluator の RollRequired.credibility）の範囲。
 # ここを外れた値を返すとゲーム側の検証に落ちる可能性がある。
@@ -356,26 +410,40 @@ def normalize_attribute(value):
     for name in ABILITIES:
         if name in text:
             return name
-    for word, name in INFER_ALIASES.items():
-        if word in value:
+    # 読み替えの表はプロンプトの言語で選ぶ（行の無い言語は日本語の表。英字の語は小文字で比べる）。
+    aliases = llm.for_language(INFER_ALIASES_BY_LANG, fallback="ja") or INFER_ALIASES
+    for word, name in aliases.items():
+        if word in (text if word.isascii() else value):
             return name
     return None
 
 
-def infer_by_keywords(text):
+def count_word(text, word, lowered=None):
+    """`text` の中の `word` の数。英字の語は小文字にした文の語の頭で数え、ほかは字のまま数える。"""
+    if word.isascii():
+        lowered = text.lower() if lowered is None else lowered
+        return len(re.findall(r"\b" + re.escape(word.lower()), lowered))
+    return text.count(word)
+
+
+def infer_by_keywords(text, keywords=None):
     """語句の表で能力値を1つ選ぶ。決め手が無ければ None。
 
+    `keywords` を省けば、プロンプトの言語の表（`INFER_KEYWORDS_BY_LANG`。行の無い言語は日本語の表）。
     同点は「決まらなかった」として扱う。
     無理に片方へ倒すと、当たっているように見えて中身は coin flip になる。
     補正しないほうが正直。
     """
     if not isinstance(text, str) or not text:
         return None
+    if keywords is None:
+        keywords = llm.for_language(INFER_KEYWORDS_BY_LANG, fallback="ja") or INFER_KEYWORDS
+    lowered = text.lower()
     hits = {}
-    for ability, words in INFER_KEYWORDS.items():
+    for ability, words in keywords.items():
         count = 0
         for word in words:
-            count += text.count(word)
+            count += count_word(text, word, lowered)
         if count:
             hits[ability] = count
     if not hits:
@@ -449,8 +517,9 @@ def apply(ctx):
                 write("推定を頼む部品が無い（send_request / create_model）。"
                       "語句の表で決める")
             return None
-        message = [{"role": "user",
-                    "content": INFER_PROMPT.format(text=text[:INFER_TEXT_MAX])}]
+        # 自前のプロンプトは日本語のまま、日本語以外の世界では出力の言語の指示を1行足す（TECH.md §5.3）。
+        message = llm.add_language_rule(
+            [{"role": "user", "content": INFER_PROMPT.format(text=text[:INFER_TEXT_MAX])}])
         data = llm.ask(ctx, MANAGER_INFER, message, timeout=INFER_TIMEOUT,
                        structure=structure, max_tokens=32,
                        label="ability check", write=write) or {}
@@ -519,9 +588,11 @@ def apply(ctx):
                       site, attribute or "推定できず", score, bonus, FLAT_BONUS,
                       before, after))
 
+    # 名指しの包みは言語別のプロンプトのモジュールの同じ関数にも当てる（`llm.wrap_prompt`。TECH.md §5.3）。
+    # 戻り値の形（`process` の `roll_the_dice`、`result_type` の `credibility`）は言語によらない。
     def make_free_action(name, names):
-        @ctx.wrap("scripts.llm.llm_manager:{}".format(name),
-                  required=False, safe=True)
+        @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:{}".format(name),
+                         required=False, safe=True)
         def facilitate(orig, *args, **kwargs):
             result = orig(*args, **kwargs)
             try:
@@ -545,8 +616,8 @@ def apply(ctx):
     for target, arg_names in FREE_ACTION_TARGETS.items():
         make_free_action(target, arg_names)
 
-    @ctx.wrap("scripts.llm.llm_manager:quest_referee_event_evaluate_new",
-              required=False, safe=True)
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:quest_referee_event_evaluate_new",
+                     required=False, safe=True)
     def evaluate(orig, *args, **kwargs):
         result = orig(*args, **kwargs)
         try:

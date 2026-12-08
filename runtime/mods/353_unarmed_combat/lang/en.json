@@ -1,0 +1,10 @@
+{
+  "格闘の熟練が★{stars}になった。": "Your unarmed mastery rose to ★{stars}.",
+  "格闘 ★{stars}({count}/{step})": "Unarmed ★{stars}({count}/{step})",
+  "格闘 ★{stars}": "Unarmed ★{stars}",
+  "格闘の熟練 ★{stars}": "Unarmed mastery ★{stars}",
+  "素手の攻撃 +{value}": "Unarmed attack +{value}",
+  "{gauntlet}: 素手の攻撃 +{value}": "{gauntlet}: Unarmed attack +{value}",
+  "次の★まで素手で {left} 回": "Unarmed hits to next ★: {left}",
+  "素手で攻撃した手ごとに上がり、★5 まで。武器を持っている間は効かない。": "Rises with each unarmed attack, up to ★5. No effect while you hold a weapon."
+}

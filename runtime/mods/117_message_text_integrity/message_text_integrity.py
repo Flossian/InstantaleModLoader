@@ -4,14 +4,16 @@
 ゲームが溜める本文（`hud.display_text`）は切られずに伸び続け、数十万文字になる。
 表示ラベルは長すぎると何も描かれなくなる（下の `DISPLAY_CHARS`）。
 保持している本文（display_text / 履歴 / セーブ）は触らない。
-画面の `hud.text_display` だけを、省略通知付きで末尾 DISPLAY_CHARS 文字へ載せ直す。
+画面の `hud.text_display` だけを、省略通知付きで末尾 DISPLAY_CHARS 文字（英語表示はその倍）へ載せ直す。
 """
 
 import weakref
 
-from instantale_modloader import frames
+from instantale_modloader import frames, i18n
 # `hud` は下で HUD の引数名に使っているので別名で読む。
 from instantale_modloader import hud as hud_window
+
+t = i18n.translator(__file__)
 
 # 表示ラベルに載せる末尾の文字数。
 # 上げすぎると何も描かれなくなる。
@@ -22,8 +24,20 @@ from instantale_modloader import hud as hud_window
 # `mod.json` の上限（10000）まで上げたうえに高解像度で書体が大きいと、
 # 理屈のうえでは届きうる。
 # 本文が丸ごと消えたらまずここを下げること。
+# 設定（`mod.json` の DISPLAY_CHARS）は日本語の字数で数え、ほかの言語は下の倍率を掛ける。
 DISPLAY_CHARS = 1000
-TRUNCATED_NOTICE = "［表示負荷を抑えるため、前の本文は省略］\n"
+# 画面の言語ごとの倍率。上限はテクスチャの px で決まるので、字の幅が狭い言語ほど多く載せられる。
+# 英語の英数字は全角の約半分の幅なので倍（既定で 2000 字）。
+# 表に無い言語は日本語と同じ字数（漢字の言語は全角なので、ほかの言語も狭い側には倒さない）。
+DISPLAY_SCALE_BY_LANGUAGE = {"ja": 1, "en": 2}
+TRUNCATED_NOTICE = i18n.mark("［表示負荷を抑えるため、前の本文は省略］\n")
+
+
+def display_chars(lang=None):
+    """画面の言語 `lang`（省けば今の画面の言語）で表示ラベルに載せる末尾の字数（DISPLAY_CHARS × 言語の倍率）。"""
+    scale = DISPLAY_SCALE_BY_LANGUAGE.get(lang or i18n.locale(), 1)
+    return DISPLAY_CHARS * scale
+
 
 def apply(ctx):
     # HUD ごとの控え。
@@ -60,7 +74,7 @@ def apply(ctx):
         return label
 
     def limit_display(hud, value):
-        """ラベルを「前置き + 省略通知 + 末尾 DISPLAY_CHARS 文字」へ載せ替える。
+        """ラベルを「前置き + 省略通知 + 末尾 display_chars() 文字」へ載せ替える。
 
         前置き（`state["prefix"]`）を控える理由と、それが貼り付いたままになる
         未検証の穴は VERIFICATION.md §3.29 にまとめてある。
@@ -82,10 +96,11 @@ def apply(ctx):
             return
         if shown.endswith(value):
             state["prefix"] = shown[:-len(value)]
-        if len(value) <= DISPLAY_CHARS:
+        limit = display_chars()
+        if len(value) <= limit:
             bounded = state["prefix"] + value
         else:
-            bounded = state["prefix"] + TRUNCATED_NOTICE + value[-DISPLAY_CHARS:]
+            bounded = state["prefix"] + t(TRUNCATED_NOTICE) + value[-limit:]
         if bounded == shown:
             return
         label.text = bounded
@@ -107,5 +122,5 @@ def apply(ctx):
     hud_window.on(ctx.mod_name or "117_message_text_integrity", ctx, (hud_window.TEXT,),
                   after=repainted)
 
-    ctx.log("message text integrity installed (DISPLAY_CHARS={})".format(
-        DISPLAY_CHARS))
+    ctx.log("message text integrity installed (DISPLAY_CHARS={}, en={})".format(
+        DISPLAY_CHARS, display_chars("en")))

@@ -73,7 +73,7 @@ import copy
 import os
 import sys
 
-from . import _layered, log_exc, patch, state, ui
+from . import _layered, i18n, log_exc, patch, state, ui
 
 
 # 保存の間だけ成り代わる辞書。名簿と同じく、反復では隠し id では引ける（`veil_plain`）。
@@ -228,7 +228,7 @@ def register(owner, facility_id=None, *, key=None, fields=None, choices=None,
     | `key` | MOD の中で建物を見分ける鍵 |
     | `fields` | 素データの初期値（`FACILITY_FIELDS` の項目名）。控えの写しが在ればそちらが勝つ |
     | `choices` | 建物の中の選択肢。`[{"key", "label", "on", "replaces"}, ...]` か、`fn(info)` がそれを返す |
-    | `exit_label` | 出口の文言。省くと `DEFAULT_EXIT_LABEL` |
+    | `exit_label` | 出口の文言。省くと `DEFAULT_EXIT_LABEL`。引数なしで文字列を返す関数も渡せる（出すたびに呼ぶ。今の言語の訳を出す口） |
     | `keep_inside` | 中に立ったまま保存してよいか。`True` か `fn(info) -> bool`。既定は入口へ移す |
     | `hub` | 繋ぎ先の種類。`"entrance"`（既定。街に着いてすぐの場所）か `"ward"`（入口の下の区画の1つ） |
     | `plain` | 真なら、中に立っている間だけ素データの写しを `world_dict` / `save_data_dict` に置く（`install_plain`）。ゲームが施設 id で素データを引く種類（闘技場）に |
@@ -1839,6 +1839,7 @@ def restore(app, hidden, *, write=None):
 MARK = "mod_facility"
 
 #: 出口の既定の文言。層が `exit_label` で変えられる。
+#: ゲームの選択肢と同じ字なので、ボタンに書くときはゲームの訳の表で引く（`i18n.game`）。値は原文のまま。
 DEFAULT_EXIT_LABEL = "出る"
 
 SCREEN_ATTR = "_instantale_modfacility_screen"
@@ -1874,6 +1875,23 @@ def _screen(screen=None):
     return screen if screen is not None else screen_of()
 
 
+def exit_label_of(layer):
+    """層の出口の文言。関数なら呼んで引き直す。無い・空・投げた・文字列以外なら None。
+
+    文字列を渡した層は今までどおりその文字列（真でない値は無いものとして扱う）。
+    """
+    label = layer.get("exit_label")
+    if callable(label):
+        try:
+            label = label()
+        except Exception:
+            log_exc("modfacility: the exit_label of {} failed".format(layer.get("owner")))
+            return None
+        if not isinstance(label, str):
+            return None
+    return label or None
+
+
 def choices_of(app, facility_id, screen=None, write=None):
     """その建物の中の選択肢。`[{"key", "label", "on", "owner"}, ...]`。
 
@@ -1881,10 +1899,9 @@ def choices_of(app, facility_id, screen=None, write=None):
     宣言が関数なら、その時点の状態で組ませる（`fn(info)`）。
     """
     out = []
-    exit_label = DEFAULT_EXIT_LABEL
+    exit_label = i18n.game(DEFAULT_EXIT_LABEL)
     for layer in layers_for(facility_id):
-        if layer.get("exit_label"):
-            exit_label = layer["exit_label"]
+        exit_label = exit_label_of(layer) or exit_label
         declared = layer.get("choices")
         if callable(declared):
             info = {"site": "choices", "app": app,
@@ -1929,8 +1946,9 @@ def our_labels(app):
         if isinstance(name, str) and name:
             labels.add(name)
         for layer in layers_for(facility_id):
-            if layer.get("exit_label"):
-                labels.add(layer["exit_label"])
+            label = exit_label_of(layer)
+            if label:
+                labels.add(label)
         # 宣言が関数でも、いま組めばその文言が出る。
         # 文言に額のような動く部分（`売上を受け取る(1,848G)`）があると、
         # 焼かれたときの文言と今の文言が違って前方一致でも拾えないので、
@@ -1946,7 +1964,9 @@ def our_labels(app):
                         labels.add(head)
         except Exception:
             log_exc("modfacility: cannot list the labels of {}".format(facility_id))
+    # 原文と今の言語の訳の両方（別の言語で焼かれた出口も掃除できるように）
     labels.add(DEFAULT_EXIT_LABEL)
+    labels.add(i18n.game(DEFAULT_EXIT_LABEL))
     return sorted(labels)
 
 
@@ -2267,10 +2287,9 @@ def declared_offer(app, view):
     here = inside(app)
     if not here and stranded(app):
         facility_id = player_facility_id(app)
-        label = DEFAULT_EXIT_LABEL
+        label = i18n.game(DEFAULT_EXIT_LABEL)
         for layer in layers_for(facility_id):
-            if layer.get("exit_label"):
-                label = layer["exit_label"]
+            label = exit_label_of(layer) or label
         return [choices.Choice(label, place=choices.at(max(len(buttons) - 1, 0)),
                                on_press=_on_press(PRESS_EXIT, facility_id, ""))]
     if not can_add_here(app, buttons):

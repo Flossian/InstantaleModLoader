@@ -1617,6 +1617,69 @@ lines = module.FINISH_PROMPT.format(owner="ガルド", job="鍛冶師", personal
                                     profile="元兵士", situation="状況", events="・出来事", tenure="一人前",
                                     player="主")
 check("一言の頼みは人物の欄と状況を渡す", "性格: 寡黙" in lines and "働いた間の出来事:\n・出来事" in lines, lines)
+check("一言の頼みに、言語で差し替える書き方の行がある", module.FINISH_RULE_LINE in lines, lines)
+
+# 英語のプロンプト（llm.prompt_language を英語にする）: 書き方の行を英語の行に替え、末尾に言語の指示を足す
+finish_asked = []
+
+
+def finish_ask(ctx_, manager, messages, **kwargs):
+    finish_asked.append(messages)
+    return "“You pulled your weight out there. Come back anytime.”"
+
+
+module, ctx, app = setup(scene)
+module.FINISH_LINE = True
+app.world.characters["5"].personality = "寡黙"
+saved_finish = (module.llm.ask, module.llm.prompt_language)
+module.llm.ask, module.llm.prompt_language = finish_ask, (lambda: "en")
+try:
+    app.press(LABOR_TEXT)
+    app.press("鉄の工房の")
+    app.press("12ヵ月")
+    for _ in range(4):
+        app.press("働く")
+finally:
+    module.llm.ask, module.llm.prompt_language = saved_finish
+finish_text = finish_asked[0][0]["content"] if finish_asked else ""
+check("英語: 一言の頼みは英語で 150 字まで（日本語の行は残さない）",
+      module.FINISH_RULE_LINES["en"] in finish_text and module.FINISH_RULE_LINE not in finish_text, finish_text)
+check("英語: 一言の頼みの末尾に出力の言語の指示", finish_text.endswith(module.llm.language_rule("en")), finish_text[-80:])
+check("英語: 英語の引用符と末尾のピリオドを外して出す",
+      "ガルド:「You pulled your weight out there. Come back anytime」" in app.texts, app.texts[-4:])
+
+# 人物の欄は材料なので切らずに渡し、一言は物語欄にだけ出るので切らずに出す
+LONG_JOB = "鍛冶師" * 30
+LONG_PROFILE = "北の戦で盾を並べた元兵士。" * 40
+LONG_SPEECH = "ぶっきらぼうだが面倒見がいい。" * 20
+LONG_LINE = "よく働いてくれた" * 20
+long_asked = []
+
+
+def long_finish_ask(ctx_, manager, messages, **kwargs):
+    long_asked.append(messages)
+    return LONG_LINE
+
+
+module, ctx, app = setup(scene)
+module.FINISH_LINE = True
+garde = app.world.characters["5"]
+garde.job, garde.profile, garde.speech_style, garde.personality = LONG_JOB, LONG_PROFILE, LONG_SPEECH, "寡黙"
+saved_long = module.llm.ask
+module.llm.ask = long_finish_ask
+try:
+    app.press(LABOR_TEXT)
+    app.press("鉄の工房の")
+    app.press("12ヵ月")
+    for _ in range(4):
+        app.press("働く")
+finally:
+    module.llm.ask = saved_long
+long_text = long_asked[0][0]["content"] if long_asked else ""
+check("一言の頼みに人物の欄を切らずに渡す（職業・話し方・経歴）",
+      LONG_JOB in long_text and LONG_SPEECH in long_text and LONG_PROFILE in long_text, long_text[:200])
+check("一言の頼みの書き方の行（頼む長さ）は残す", module.FINISH_RULE_LINE in long_text, long_text[-200:])
+check("長い一言も切らずに物語欄に出す", "ガルド:「{}」".format(LONG_LINE) in app.texts, app.texts[-3:])
 
 print("\n[品] 手伝いの礼に品を1つ作って受け取る")
 
@@ -1668,6 +1731,36 @@ check("その期の賃金はそのまま", app.player.gold == gold + 100, app.pl
 entry = bucket_of(module, app)["contract"]["log"][0]
 check("帯の印は「品をもらった」", view.tag_of(entry, yen) == ("品をもらった", view.GOOD), entry)
 
+# 値札の鍵がゲームの訳の綴り（英語の世界の雛形）でも、買値で選び、渡す品から外す（ローダの items.attr_get / attr_key）
+from instantale_modloader import i18n as _i18n  # noqa: E402
+_price_languages = types.ModuleType("scripts.languages")
+_price_languages.language = "ja"            # 画面は日本語のまま、ゲームの訳の表だけ値札の鍵を英語にする
+_price_languages.tr = lambda text: {"買価": "Purchase Price"}.get(text, text)
+_saved_price_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = _price_languages
+_i18n.reset()
+try:
+    module, ctx, app = setup(gift, rng=Scripted(0.0, 0.99, 0.0, 0.5))
+    en_cheap = dict(template_cheap, attributes={"item_detail": "small_weapon", "Purchase Price": 120, "攻撃力": 3})
+    en_dear = dict(template_cheap, name="高い大剣", attributes={"Purchase Price": 99999})
+    app.world.areas["0"].nodes["0"].facilities["2"].config = {"goods": [en_dear, en_cheap]}
+    give_inventory(app)
+    del made[:]
+    app.generate_item_from_dict = generate_item_from_dict
+    app.press(LABOR_TEXT)
+    app.press("鉄の工房の")
+    app.press("12ヵ月")
+    app.press("働く")
+    app.press("使い込んで確かめる")
+finally:
+    if _saved_price_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = _saved_price_languages
+    _i18n.reset()
+check("訳の綴りの値札: 買値で安い品を選び、値札を外す", len(made) == 1 and made[0][1]["name"] == "安い短剣"
+      and made[0][1]["attributes"] == {"item_detail": "small_weapon", "攻撃力": 3}, made)
+
 # 雛形を持たない施設: LLM に書かせてゲームの generate_item_from_item_data で作る
 # 宿屋の出来事は共通 12 件 + 宿屋 4 件。inn_supply は最後
 written = []
@@ -1682,6 +1775,10 @@ def fake_ask(ctx_, manager, messages, **kwargs):
 
 module, ctx, app = setup(gift, rng=Scripted(0.0, 0.99, 0.0))
 give_inventory(app)
+LONG_INN = "街道の分かれ道に建つ古い宿で、旅の商人がよく泊まる。" * 20
+app.world.areas["0"].nodes["0"].facilities["3"].description = LONG_INN
+LONG_AREA = "検査の街" + "（川沿いの古い宿場町）" * 10
+app.world.areas["0"].name = LONG_AREA
 calls = []
 
 
@@ -1708,10 +1805,48 @@ finally:
     module.llm.create_structure = real_structure
 check("雛形が無ければ LLM に品を1つ書かせる", len(written) == 1 and written[0][0] == "mod_labor_gift_item"
       and "渡り鳥の宿" in written[0][1][0]["content"] and "ミーナ" in written[0][1][0]["content"], written)
+check("品の頼みに施設の説明と土地の名前を切らずに渡す", written and LONG_INN in written[0][1][0]["content"]
+      and "土地: " + LONG_AREA + "\n" in written[0][1][0]["content"], written[0][1][0]["content"][:300] if written else "")
 check("語彙から外れた細分とレア度は寄せてゲームの入口に渡す", calls and calls[0][:7] == (
     "宿の古い鍵束", "使われなくなった客室の鍵。", "utility", "tool", 10, "A ring of old iron keys.", "common"), calls)
 check("作った品が持ち物に入り、本文に出る", "item_77" in app.player.inventory
       and "ミーナから「宿の古い鍵束」を受け取った。" in app.texts, app.texts[-3:])
+check("日本語: 品の頼みは名前と説明を日本語で・言語の指示なし", "- item_name: 日本語で。" in written[0][1][0]["content"]
+      and "- description: 日本語で1〜2文。" in written[0][1][0]["content"]
+      and module.llm.language_rule("en") not in written[0][1][0]["content"], written[0][1][0]["content"])
+
+# 英語のプロンプト（llm.prompt_language を英語にする）: 名前と説明を英語で頼み、名前は 80 字まで残す
+EN_GIFT_NAME = "Ring of tarnished brass keys from the old east wing"
+
+
+def fake_ask_en(ctx_, manager, messages, **kwargs):
+    written.append((manager, messages))
+    return {"item_name": EN_GIFT_NAME, "description": "Keys to rooms nobody rents anymore.", "item_type": "utility",
+            "item_sub_type": "tool", "item_appearance": "A ring of old brass keys.", "rarity": "common"}
+
+
+del written[:]
+del calls[:]
+module, ctx, app = setup(gift, rng=Scripted(0.0, 0.99, 0.0))
+give_inventory(app)
+app.generate_item_from_item_data = generate_item_from_item_data
+saved_en = (module.llm.ask, module.llm.create_structure, module.llm.prompt_language)
+module.llm.ask, module.llm.prompt_language = fake_ask_en, (lambda: "en")
+module.llm.create_structure = lambda *args, **kwargs: object()
+try:
+    app.press(LABOR_TEXT)
+    app.press("渡り鳥の宿の")
+    app.press("12ヵ月")
+    app.press("働く")
+    app.press("質の良い物を選び抜く")
+finally:
+    module.llm.ask, module.llm.create_structure, module.llm.prompt_language = saved_en
+gift_text = written[0][1][0]["content"] if written else ""
+check("英語: 品の頼みは名前と説明を英語で", "- item_name: 英語で。" in gift_text
+      and "- description: 英語で1〜2文。" in gift_text, gift_text)
+check("英語: 品の頼みの末尾に出力の言語の指示", gift_text.endswith(module.llm.language_rule("en")), gift_text[-80:])
+check("英語: 41 字を超える英語の名前も切らない（上限 80 字）", len(EN_GIFT_NAME) > 40 and calls
+      and calls[0][0] == EN_GIFT_NAME, calls[:1])
 
 module, ctx, app = setup(gift, rng=Scripted(0.0, 0.99, 0.0))
 give_inventory(app)
@@ -1727,6 +1862,9 @@ check("LLM の返事の整え方", rules.tidy_item({"item_name": "  札  ", "ite
                                              "rarity": "rare"}, 7, {"weapon": ("small", "long"), "utility": ("tool",)},
                                             ("common", "rare")) == ("札", "", "weapon", "long", 7, "札", "rare")
       and rules.tidy_item({"item_name": ""}, 1, {"utility": ("tool",)}, ("common",)) is None)
+check("名前の上限は既定 40 字、呼び側が渡せば広げる",
+      rules.tidy_item({"item_name": "x" * 90}, 1, {"utility": ("tool",)}, ("common",))[0] == "x" * 40
+      and rules.tidy_item({"item_name": "x" * 90}, 1, {"utility": ("tool",)}, ("common",), name_limit=80)[0] == "x" * 80)
 
 print("\n[場面] 雇ってもらえない雇い主")
 module, ctx, app = setup(no_events)
@@ -1761,6 +1899,179 @@ seniority = {"employers": {"2:7": {"days": 1440, "owner": "5", "barred_until": N
 check("同じ主なら勤続を読む", rules.tenure_days(seniority, "2:7", "5") == 1440)
 check("主が替わっていれば 0", rules.tenure_days(seniority, "2:7", "77") == 0)
 check("主を渡さなければ今までどおり", rules.tenure_days(seniority, "2:7") == 1440)
+
+print("\n[選択肢の改行] 1行の字数は画面の言語と窓の横縦の比で引く")
+from instantale_modloader import i18n  # noqa: E402
+saved_size = fresh.ui.window_size
+try:
+    fresh.ui.window_size = lambda: (1920.0, 1080.0)
+    check("日本語 16:9 は今までと同じ 18 字", fresh.wrap_chars() == 18)
+    check("日本語: 18 字までは1行のまま", fresh.wrapped("あ" * 12 + "(100G)") == "あ" * 12 + "(100G)")
+    check("日本語: 18 字を超えると括弧の前で改行", fresh.wrapped("あ" * 13 + "(100G)") == "あ" * 13 + "\n(100G)")
+    check("日本語: 一覧は括弧の前だけで 18 字を超えると括弧を外す",
+          fresh.wrapped("あ" * 18 + "(100G)", drop=True) == "あ" * 18 + "\n(100G)"
+          and fresh.wrapped("あ" * 19 + "(100G)", drop=True) == "あ" * 19)
+    fresh.ui.window_size = lambda: (1024.0, 768.0)
+    check("日本語 4:3 は今までと同じ 12 字", fresh.wrap_chars() == 12
+          and fresh.wrapped("あ" * 7 + "(100G)") == "あ" * 7 + "\n(100G)"
+          and fresh.wrapped("あ" * 13 + "(100G)", drop=True) == "あ" * 13)
+    with i18n.override("en"):
+        check("英語 4:3 は 20 字", fresh.wrap_chars() == 20)
+        fresh.ui.window_size = lambda: (1920.0, 1080.0)
+        check("英語 16:9 は 30 字", fresh.wrap_chars() == 30)
+        # 実機で括弧ごと外れていた名前（2026-12-08。賃金を付けても2行に収まる）
+        board = "Board keeper at Fallow Rest Adventurers' Guildhall"
+        check("英語: 2行に収まる一覧の行は改行を差し込まず賃金を残す（折り返しはゲームに任せる）",
+              fresh.wrapped(board + " (30G)", drop=True) == board + " (30G)",
+              fresh.wrapped(board + " (30G)", drop=True))
+        name_70 = "Apprentice smith and bellows keeper at the Rusted Anvil Forge of Ironvale"
+        check("英語: 2行を超える一覧の行だけ括弧を外す（空白は行末に残さない）",
+              fresh.wrapped(name_70 + " (1,200G)", drop=True) == name_70,
+              fresh.wrapped(name_70 + " (1,200G)", drop=True))
+        check("英語: 短い選択肢は1行のまま", fresh.wrapped("Day laborer (100G)", drop=True) == "Day laborer (100G)")
+        check("英語: 括弧の前が1行に収まる選択肢は括弧の前で改行",
+              fresh.wrapped("Haul the coffins uphill (Str 45%)") == "Haul the coffins uphill\n(Str 45%)",
+              fresh.wrapped("Haul the coffins uphill (Str 45%)"))
+        long_option = "Carry the coffins up the chapel hill before dusk"
+        check("英語: 括弧の前だけで1行を超える選択肢は改行を差し込まない（括弧が3行目に回らない）",
+              fresh.wrapped(long_option + " (Str 45%)") == long_option + " (Str 45%)",
+              fresh.wrapped(long_option + " (Str 45%)"))
+    with i18n.override("ru"):
+        check("表に無い言語は英語の値（画面の文は en の訳）", fresh.wrap_chars() == 30)
+finally:
+    fresh.ui.window_size = saved_size
+
+print("\n[英語] 画面の文は訳し、控え・人生の記録・プロンプトに渡る文は原文のまま")
+#: ゲームの訳の表の代わり（i18n.game が引く。override は効かないので偽のモジュールを置く）
+GAME_WORDS = {"能力": "Abilities", "筋力": "Str", "器用": "Dex", "耐久": "Con", "知力": "Int", "魅力": "Cha",
+              "やめる": "Cancel", "やった": "You did it!"}
+languages = types.ModuleType("scripts.languages")
+languages.language = "en"
+languages.tr = lambda text: GAME_WORDS.get(text, text)
+saved_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = languages
+i18n.reset()
+try:
+    with i18n.override("en"):
+        module, ctx, app = setup(no_events)
+        app.press(LABOR_TEXT)
+        check("英語: 一覧を開いた文（地名はそのまま）", "You looked over the job listings in 検査の街." in app.texts,
+              app.texts[-4:])
+        check("英語: 一覧の行", "- Day laborer (3 months 100G)" in app.texts, app.texts)
+        smith_tail = " at 鉄の工房 (Str, Con / 3 months 100G / Tenure: Apprentice)"
+        smith_roles = [module.t(role) for role in role_names("blacksmith", 0)]
+        check("英語: 施設の仕事は役名を訳して組み直す（施設名はそのまま）", any(
+            text.startswith("- ") and text.endswith(smith_tail) and text[2:-len(smith_tail)] in smith_roles
+            for text in app.texts), app.texts)
+        check("英語: 人足のボタンと、ゲームの訳の「やめる」", app.find("Day laborer (100G)") is not None
+              and "Cancel" in app.labels(), app.labels())
+        smith_buttons = [label for label in app.labels() if " at 鉄の工房" in label]
+        check("英語: 施設の仕事のボタンも賃金を残す（英語の字数で測る）",
+              smith_buttons and all(label.endswith("G)") for label in smith_buttons), app.labels())
+        app.press("Day laborer")
+        check("英語: 契約の長さのボタン", app.find("12 months (450G)") is not None, app.labels())
+        app.press("12 months")
+        check("英語: 働く画面のボタン", app.find("Work (4 left)") and app.find("Quit early"), app.labels())
+        check("英語: 始めた文", "You started work: Day laborer." in app.texts, app.texts[-3:])
+        check("英語: 控えの仕事の名前は原文のまま", bucket_of(module, app)["contract"]["name"] == "日雇いの人足",
+              bucket_of(module, app)["contract"])
+        app.press("Work")
+        check("英語: 働いた文", "You spent 3 months working and earned 100G." in app.texts, app.texts[-3:])
+        for _ in range(3):
+            app.press("Work")
+        check("英語: 務め終えた文", "Contract complete: Day laborer. Total earnings: 450G." in app.texts, app.texts[-4:])
+        # 日本語の文はゲームの訳の表に当たらず日本語のまま残るので、英語の文で書く（印はゲームの訳の表と同じ〈Work log〉）
+        check("英語: 人生の記録は英語の文（画面に出す形の名前と期間）", app.player.life_log[-1]["content"]
+              == "〈Work log〉検査の主人公 served out 12 months of work (Day laborer) in 検査の街 and earned wages.\n",
+              app.player.life_log)
+
+        dark_en = view.illegal_card({"kind": "illegal", "job": "breakin", "name": "Break-in guide", "term_days": 90,
+                                     "pay": 400, "danger": 3, "risk": 21.04, "abilities": ["dexterity", "wisdom"],
+                                     "scores": {"dexterity": 14}, "terms": [[3, False]]}, total, yen)
+        check("英語: 裏の仕事の札（能力値はゲームの訳、賢さは MOD の表）",
+              dark_en["rows"][1:] == [("Abilities", "Dex(14), Wis"), ("Risks", "Crackdown, Retaliation")]
+              and dark_en["placeholder"] == ("21%", "Risk per term")
+              and dark_en["buttons"][0][:2] == ("Accept (9 months)", "Total 1,200G"), dark_en)
+        model_en = view.strip_model(contract, yen, tenure=720)
+        check("英語: 帯の見出しと残り", model_en["line"] == "Employer: ガルド  Tenure: Journeyman (720 days to promotion)"
+              and model_en["right2"] == "4 left  1,000G at full term (incl. bonus)"
+              and model_en["cells"][1]["tag"] == "Event +30G", model_en)
+        check("英語: プロンプトと人生の記録に使う規則の言い方は原文のまま",
+              rules.risk_words(rules.ILLEGAL_JOB_BY_KEY["breakin"]) == "取り締まり・仕返し"
+              and rules.days_in_words(120) == "4ヵ月")
+finally:
+    if saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_languages
+    i18n.reset()
+check("日本語に戻ると原文", view.tenure_view(720)["name"] == "一人前" and view.period_words(120) == "4ヵ月")
+
+print("\n[英語] ゲームの言語が日本語で画面だけ英語のときも、能力値はゲームの表の英語")
+# i18n.game は画面の言語の上書きを見ず原文を返すので、ゲームの訳の表（translate_dict）を画面の言語で直に引く
+ABILITY_ROWS = {"器用": "Dex", "耐久": "Con", "筋力": "Str", "魅力": "Cha", "知力": "Int"}
+languages = types.ModuleType("scripts.languages")
+languages.language = "ja"
+languages.tr = lambda text: text
+languages.translate_dict = {ja: {"ja": ja, "en": en} for ja, en in ABILITY_ROWS.items()}
+languages.pattern_dict = []
+saved_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = languages
+i18n.reset()
+try:
+    with i18n.override("en"):
+        shown = {ja: view.game_or_own(ja) for ja in ABILITY_ROWS}
+        check("英語: 上書きの間も能力値はゲームの表の英語", shown == ABILITY_ROWS, shown)
+        check("英語: ゲームの表に無い語は MOD の表", view.game_or_own("賢さ") == "Wis", view.game_or_own("賢さ"))
+    shown = {ja: view.game_or_own(ja) for ja in ABILITY_ROWS}
+    check("日本語: 上書きが無ければ原文", shown == {ja: ja for ja in ABILITY_ROWS}, shown)
+finally:
+    if saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_languages
+    i18n.reset()
+
+print("\n[英語] 募集の札の仕事の説明は、16:9 の値の欄に字を縮めず収まる長さ")
+#: 値の欄に収まると測った英語の字数の上限（16:10 では題と同じく字を縮める下限で収まる）
+DUTY_LIMIT = 42
+with io.open(os.path.join(MOD_DIR, "lang", "en.json"), encoding="utf-8") as fh:
+    en_table = json.load(fh)
+duties = [row[2] for row in rules.OFFICE_JOBS]
+for tiers in rules.OFFICE_ROLES.values():
+    for roles in tiers:
+        duties += [work for _name, work in roles]
+duties += [job["detail"] for job in rules.ILLEGAL_JOBS] + [module.PORTER_WORK, module.RELIEF_WORK]
+missing = sorted({text for text in duties if text not in en_table})
+check("英語: 仕事の説明は全部 MOD の表に在る", not missing, missing)
+too_long = sorted({(len(en_table[text]), en_table[text]) for text in duties
+                   if text in en_table and len(en_table[text]) > DUTY_LIMIT})
+check("英語: 仕事の説明は {} 字まで".format(DUTY_LIMIT), not too_long, too_long)
+check("日本語: 仕事の説明は原文のまま", view.t(rules.OFFICE_JOBS[0][2]) == rules.OFFICE_JOBS[0][2])
+
+print("\n[英語] 札の題と行の値は、欄に収まらなければ下限まで字を縮める（日本語は縮めない）")
+window = load_mod().window
+panels_mod = window.panels
+saved_width = window._text_width
+#: 字の幅の代わり（1字 10px に字の大きさの倍率を掛ける。Kivy 抜きで縮め方だけを見る）
+window._text_width = lambda kit, text, scale, **_kw: len(text or "") * 10.0 * scale
+try:
+    check("日本語: 縮める下限は無い", window._shrink_floor(0) is None and window._shrink_floor(1) is None)
+    check("日本語: 収まらなくても字の大きさはそのまま",
+          window._fitting_scale(None, "x" * 50, panels_mod.NAME, 300, window._shrink_floor(0)) == panels_mod.NAME)
+    with i18n.override("en"):
+        title_floor, value_floor = window._shrink_floor(0), window._shrink_floor(1)
+        check("英語: 縮める下限は題が META・行の値が TICK",
+              (title_floor, value_floor) == (panels_mod.META, panels_mod.TICK), (title_floor, value_floor))
+        check("英語: 収まる文は縮めない",
+              window._fitting_scale(None, "x" * 20, panels_mod.NAME, 300, title_floor) == panels_mod.NAME)
+        fitted = window._fitting_scale(None, "x" * 30, panels_mod.NAME, 300, title_floor)
+        check("英語: 少しはみ出す文は欄に収まる大きさへ縮める",
+              title_floor < fitted < panels_mod.NAME and 30 * 10.0 * fitted <= 300, fitted)
+        check("英語: 大きくはみ出す文は下限で止める（残りは「…」で詰める）",
+              window._fitting_scale(None, "x" * 80, panels_mod.META, 300, value_floor) == value_floor)
+finally:
+    window._text_width = saved_width
 
 print("\n失敗 {} 件".format(len(failures)))
 if failures:

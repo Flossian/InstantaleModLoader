@@ -55,7 +55,8 @@ _LOANS_ATTR = "_instantale_equipment_loans"
 _GATE_ATTR = "_instantale_equipment_gate"
 
 #: 本体が読む装備の2つと、その能力値の名前（GAME.md §2.13.3）。
-GAME_KEYS = (("weapon", "攻撃力"), ("wearable", "防御力"))
+#: 能力値の名前は原文。品の鍵として読むときは `items.attr_get` に渡す（品の言語の綴りを引く）。
+GAME_KEYS =(("weapon", "攻撃力"), ("wearable", "防御力"))
 #: 貸した品を `gear` で答えるときの部位（装備欄の MOD の部位の名前）。
 LOAN_REGIONS = {"weapon": "right_hand", "wearable": "body"}
 
@@ -313,9 +314,11 @@ def loan_value(app, holder, key):
     item = lent.get(key) if lent else None
     if item is None:
         return None
+    from . import items
     attrs = getattr(item, "attributes", None)
     try:
-        return float((attrs if isinstance(attrs, dict) else {}).get(dict(GAME_KEYS)[key], 0) or 0)
+        # 能力値の名前は原文。品に在る綴り（英語の世界の `Attack` など）は `items.attr_get` が引く（TECH.md §3.3.40）
+        return float(items.attr_get(attrs, dict(GAME_KEYS)[key], 0) or 0)
     except (TypeError, ValueError):
         return 0.0
 

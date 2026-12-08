@@ -482,6 +482,14 @@ def main():
     check("改名は入れ物を作り直さずに鍵を付け替える",
           renamed == 2 and sorted(sample) == ["賞金稼ぎ1", "賞金稼ぎ2"] and sample is held,
           (renamed, sorted(sample)))
+    from instantale_modloader import i18n as _i18n
+    check("既定の追手の名前は日本語では原文のまま", module.hunter_name("賞金稼ぎ") == "賞金稼ぎ",
+          module.hunter_name("賞金稼ぎ"))
+    with _i18n.override("en"):
+        check("既定の追手の名前は英語では訳す", module.hunter_name(" 賞金稼ぎ ") == "Bounty Hunter",
+              module.hunter_name(" 賞金稼ぎ "))
+        check("手で書いた追手の名前は英語でも書いたまま", module.hunter_name("黒狼団") == "黒狼団")
+    check("空の名前は空（ゲームのまま）", module.hunter_name("") == "" and module.hunter_name(None) == "")
     check("注入で ERROR を出さない",
           not [level for level, _ in ctx.logs if level == "ERROR"], ctx.logs)
     check("手配された土地だけに重さが付く",

@@ -148,12 +148,28 @@ def one_action(mod, ctx, app, effect):
     ctx.hooks[battles.TARGETS[battles.ACTION]](handle, manager)
 
 
-def end_battle(mod, ctx, app, label, give_back):
-    """戦闘の終わり方。`give_back` ならゲームが預かりを全員戻す（逃走の終わり方）。"""
+def hired(name, marks):
+    """主人公との関係の印を持つ仲間。"""
+    member = Character(name)
+    member.relationship = {"player": {"relationship": list(marks)}}
+    return member
+
+
+def marks_of(member):
+    return member.relationship["player"]["relationship"]
+
+
+def end_battle(mod, ctx, app, label, give_back, add_mark=None):
+    """戦闘の終わり方。`give_back` ならゲームが預かりを全員戻す（逃走の終わり方）。
+
+    `add_mark` を渡すと、戻すときに印を1つ足す（ゲームの `add_party_member` は在っても足す。3.151.md）。
+    """
     def end_phase(self):
         if give_back:
             for member_id, value in list(app.escaped_member_in_battle.items()):
                 app.party[member_id] = value
+                if add_mark and hasattr(value, "relationship"):
+                    marks_of(value).append(add_mark)
             app.escaped_member_in_battle.clear()
     target = dict((battles.LABELS[kind], battles.TARGETS[kind]) for kind in battles.ENDS)[label]
     ctx.hooks[target](end_phase, Manager(app))
@@ -176,6 +192,33 @@ check("1手・終わり方は窓口 battles に登録する（自分で包まな
           for kind in (battles.EFFECT, battles.ACTION, battles.END))
       and mod.CHECK_TARGET in ctx.hooks,
       [(kind, battles.owners(kind)) for kind in (battles.EFFECT, battles.ACTION, battles.END)])
+shutil.rmtree(work, ignore_errors=True)
+
+print("戻ったときに足された印")
+ryu = hired("リュウ", ["同行中"])
+gene = hired("ジーン", ["同行中", "仲間"])
+mod, ctx, app, work = setup({"95": ryu, "104": gene})
+one_action(mod, ctx, app, game_flee)
+end_battle(mod, ctx, app, "BattleEndManager.end_phase", give_back=True, add_mark="同行中")
+check("ゲームが戻すときに足した「同行中」は外す（移す前の数に戻す）",
+      marks_of(ryu) == ["同行中"] and marks_of(gene) == ["同行中", "仲間"], (marks_of(ryu), marks_of(gene)))
+with io.open(os.path.join(work, "party_flee.log"), encoding="utf-8") as fh:
+    check("外したことを記録に残す", "extra '同行中' mark(s)" in fh.read())
+shutil.rmtree(work, ignore_errors=True)
+
+may = hired("メイ", ["Stranger", "同行中"])
+mod, ctx, app, work = setup({"7": may})
+one_action(mod, ctx, app, game_flee)
+end_battle(mod, ctx, app, "BattleEndManager.end_phase", give_back=True)
+check("足されなかった回は印に触らない", marks_of(may) == ["Stranger", "同行中"], marks_of(may))
+shutil.rmtree(work, ignore_errors=True)
+
+plain = Character("ナナ")
+mod, ctx, app, work = setup({"8": plain})
+one_action(mod, ctx, app, game_flee)
+end_battle(mod, ctx, app, "BattleEndManager.end_phase", give_back=True, add_mark="同行中")
+check("印を持たない人物でも止まらない", ctx.errors == [] and not hook_errors(work) and "8" in app.party,
+      (ctx.errors, hook_errors(work)))
 shutil.rmtree(work, ignore_errors=True)
 
 print("動かない")
@@ -222,6 +265,17 @@ shutil.rmtree(work, ignore_errors=True)
 print("名前のつなぎ")
 check("1人", mod.join_names(["リュウ"]) == "リュウ")
 check("2人", mod.join_names(["リュウ", "ジーン"]) == "リュウとジーン")
+check("3人", mod.join_names(["リュウ", "ジーン", "ミナ"]) == "リュウ、ジーン、ミナ")
+
+print("英語の文")
+from instantale_modloader import i18n                  # noqa: E402
+
+with i18n.override("en"):
+    check("英語の1人", mod.join_names(["Ryu"]) == "Ryu")
+    check("英語の2人", mod.join_names(["Ryu", "Gene"]) == "Ryu and Gene")
+    check("英語の3人", mod.join_names(["Ryu", "Gene", "Mina"]) == "Ryu, Gene and Mina")
+    check("英語の本文", i18n.translator(mod.__file__)(mod.FOLLOW_TEXT, names="Ryu")
+          == "Ryu followed and left the battle too.")
 
 print()
 if failures:

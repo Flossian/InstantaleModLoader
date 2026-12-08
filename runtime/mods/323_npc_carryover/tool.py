@@ -71,6 +71,12 @@ for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
 
 import modtool  # noqa: E402
 
+# 画面の文は MOD の表（`lang/<言語>.json`）で引く。言語は `main()` が決める（TECH.md §5.17）。
+modtool.add_loader_path(_IML_ROOT, MOD_DIR)
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 MOD_NAME = modtool.mod_name(MOD_DIR)
 
 #: 設定の名前と既定値は `mod.json` の "settings" が唯一の出所（写しを持たない）。
@@ -78,12 +84,22 @@ SETTING_DEFAULTS = modtool.defaults(MOD_DIR)
 
 #: 引き継ぎの選択（予約に書く鍵 → 画面の文言 → 設定の名前）。
 INHERIT_ROWS = (
-    ("memory", "記憶（人物像・あなたについての記録・社会関係）", "INHERIT_MEMORY"),
-    ("relationship", "好感度・関係", "INHERIT_RELATIONSHIP"),
-    ("life_log", "経歴", "INHERIT_LIFE_LOG"),
+    ("memory", i18n.mark("記憶（人物像・あなたについての記録・社会関係）"), "INHERIT_MEMORY"),
+    ("relationship", i18n.mark("好感度・関係"), "INHERIT_RELATIONSHIP"),
+    ("life_log", i18n.mark("経歴"), "INHERIT_LIFE_LOG"),
 )
 
-ANY = "すべて"
+#: 予約の一覧の「引き継ぎ」の列に出す短い言い方（`INHERIT_ROWS` の文言の括弧より前）。
+INHERIT_SHORT = {"memory": i18n.mark("記憶"), "relationship": i18n.mark("好感度・関係"),
+                 "life_log": i18n.mark("経歴")}
+
+#: 絞り込みの「すべて」。欄の字は画面の言語の訳なので、比べるときは原文と訳の両方を受ける（`same`）。
+ANY = i18n.mark("すべて")
+
+#: 予約の控え（`pending.json`）に `carryover.py` と本体が書く見送り・終了の理由。
+#: 控えには原文のまま残り、画面に出すときだけこの中のものを訳す（知らない理由は書かれたまま出す）。
+REASONS = (i18n.mark("zip を読めない"), i18n.mark("死亡"), i18n.mark("同名の人物が居る"),
+           i18n.mark("新しい主人公で始めたので持ち越さない"))
 
 #: プレビューに出す顔画像の一辺（px）。
 #: 実物の `face_image.png` が 165×165 なので、そのまま収まる大きさにしてある
@@ -92,7 +108,22 @@ ANY = "すべて"
 FACE_BOX = 165
 
 #: 顔画像が無い NPC の枠に出す文字。
-FACE_EMPTY = "顔画像なし"
+FACE_EMPTY = i18n.mark("顔画像なし")
+
+#: 2つのタブで共通の欄の名前（絞り込みの見出しと一覧の列の見出し）。
+EXPORT = i18n.mark("エクスポート")
+SOURCE_WORLD = i18n.mark("元の世界")
+NAME = i18n.mark("名前")
+JOB = i18n.mark("職")
+CATEGORY = i18n.mark("分類")
+AREA = i18n.mark("エリア")
+FACILITY = i18n.mark("施設")
+LEVEL = i18n.mark("レベル")
+LEVEL_FLOOR = i18n.mark("レベル ≧")
+AFFINITY = i18n.mark("親密度")
+NO_RECORD = i18n.mark("（記録なし）")
+NOTHING = i18n.mark("（無し）")
+DROP_FROM_LIST = i18n.mark("一覧から消す")
 
 
 def locate():
@@ -198,7 +229,7 @@ class Model(object):
         for npc_id in npc_ids:
             npc = npcs.get(str(npc_id))
             if not isinstance(npc, dict):
-                failed.append("{}: セーブに居ません".format(npc_id))
+                failed.append(t("{npc}: セーブに居ません", npc=npc_id))
                 continue
             try:
                 dest = self.C.free_path(folder, npc.get("name") or npc_id)
@@ -391,7 +422,12 @@ def sort_value(text):
 
 
 def same(value, chosen):
-    return chosen in (ANY, "", None) or value == chosen
+    return chosen in (ANY, t(ANY), "", None) or value == chosen
+
+
+def reason_text(reason):
+    """控えの見送り・終了の理由の画面の文。知っている理由（`REASONS`）だけ訳す。"""
+    return t(reason) if reason in REASONS else reason
 
 
 def affinity_label(affinity, text):
@@ -401,6 +437,16 @@ def affinity_label(affinity, text):
     return "{} {}".format("" if affinity is None else affinity, text).strip()
 
 
+def meta_text(world, area, facility, job, category, level, difficulty, affinity):
+    """NPC の欄の情報の5行（エクスポートとインポートで同じ並び）。"""
+    return t("元の世界: {world}\n滞在: {stay}\n職: {job} ・ 分類: {category}\n"
+             "レベル: {level} ・ 難易度: {difficulty}\n親密度: {affinity}",
+             world=world,
+             stay=" / ".join(x for x in (area, facility) if x) or t(NO_RECORD),
+             job=job or "", category=category or "", level=level,
+             difficulty=difficulty, affinity=affinity or t(NO_RECORD))
+
+
 # ---- 画面 -----------------------------------------------------------------
 
 def build_window(model):
@@ -408,7 +454,7 @@ def build_window(model):
     from tkinter import messagebox, ttk
 
     window = tk.Tk()
-    window.title("NPCのエクスポート / インポート")
+    window.title(t("NPCのエクスポート / インポート"))
     window.minsize(940, 640)
     remembered = modtool.load_window(model.root, MOD_DIR)
     window.geometry(remembered.get("geometry") or "1180x760")
@@ -445,18 +491,17 @@ def build_window(model):
 
     # ================================================== エクスポート
     export_tab = ttk.Frame(tabs, padding=10)
-    tabs.add(export_tab, text="エクスポート")
+    tabs.add(export_tab, text=t(EXPORT))
 
     top = ttk.Frame(export_tab)
     top.pack(fill="x")
-    ttk.Label(top, text="元の世界").pack(side="left")
+    ttk.Label(top, text=t(SOURCE_WORLD)).pack(side="left")
     world_var = tk.StringVar(value=model.worlds[0] if model.worlds else "")
     world_box = ttk.Combobox(top, textvariable=world_var, values=model.worlds,
                              state="readonly", width=28)
     world_box.pack(side="left", padx=(6, 10))
     ttk.Label(top, style="Sub.TLabel",
-              text="{} の世界。セーブは読むだけで書き換えない".format(
-                  model.C.saves_dir())).pack(side="left")
+              text=t("{path} の世界。セーブは読むだけで書き換えない", path=model.C.saves_dir())).pack(side="left")
 
     # フィルターの欄は列と1対1で7つ。1段に並べると窓を広げないと隠れるので
     # 2段に分ける。上が「誰か」、下が「どこに居るか・どれくらいの相手か」。
@@ -466,18 +511,18 @@ def build_window(model):
     bar2.pack(fill="x", pady=(2, 4))
     filters = {}
     for row, key, label, width in (
-            (bar, "name", "名前", 14), (bar, "job", "職", 14),
-            (bar, "category", "分類", 14),
-            (bar2, "area", "エリア", 14), (bar2, "facility", "施設", 16),
-            (bar2, "level", "レベル ≧", 5), (bar2, "affinity", "親密度", 14)):
-        ttk.Label(row, text=label, style="Group.TLabel").pack(side="left")
-        var = tk.StringVar(value="" if key in ("name", "level") else ANY)
+            (bar, "name", NAME, 14), (bar, "job", JOB, 14),
+            (bar, "category", CATEGORY, 14),
+            (bar2, "area", AREA, 14), (bar2, "facility", FACILITY, 16),
+            (bar2, "level", LEVEL_FLOOR, 5), (bar2, "affinity", AFFINITY, 14)):
+        ttk.Label(row, text=t(label), style="Group.TLabel").pack(side="left")
+        var = tk.StringVar(value="" if key in ("name", "level") else t(ANY))
         if key == "name":
             widget = ttk.Entry(row, textvariable=var, width=width)
         elif key == "level":
             widget = ttk.Spinbox(row, from_=0, to=200, width=width, textvariable=var)
         else:
-            widget = ttk.Combobox(row, textvariable=var, values=[ANY],
+            widget = ttk.Combobox(row, textvariable=var, values=[t(ANY)],
                                   state="readonly", width=width)
         widget.pack(side="left", padx=(4, 10))
         filters[key] = {"var": var, "widget": widget}
@@ -533,14 +578,14 @@ def build_window(model):
     tree.heading("#0", text="")
     tree.column("#0", width=34, minwidth=34, stretch=False, anchor="center")
     for col, head, width, anchor, stretch in (
-            ("name", "名前", 170, "w", True),
-            ("area", "エリア", 130, "w", False),
-            ("facility", "施設", 150, "w", False),
-            ("job", "職", 110, "w", False),
-            ("category", "分類", 130, "w", False),
-            ("level", "レベル", 62, "e", False),
-            ("affinity", "親密度", 150, "w", False)):
-        tree.heading(col, text=head)
+            ("name", NAME, 170, "w", True),
+            ("area", AREA, 130, "w", False),
+            ("facility", FACILITY, 150, "w", False),
+            ("job", JOB, 110, "w", False),
+            ("category", CATEGORY, 130, "w", False),
+            ("level", LEVEL, 62, "e", False),
+            ("affinity", AFFINITY, 150, "w", False)):
+        tree.heading(col, text=t(head))
         tree.column(col, width=width, anchor=anchor, stretch=stretch)
     resort_list = sortable(tree, columns)
     scroll = ttk.Scrollbar(body, orient="vertical", command=tree.yview)
@@ -569,7 +614,7 @@ def build_window(model):
         blank = tk.PhotoImage(width=FACE_BOX, height=FACE_BOX)
         face = tk.Label(parent, borderwidth=1, relief="solid", anchor="center",
                         compound="center", foreground="#646b76",
-                        image=blank, text=FACE_EMPTY)
+                        image=blank, text=t(FACE_EMPTY))
         face.pack(pady=(0, 8))
         face.blank = blank
         face.image = None
@@ -592,7 +637,7 @@ def build_window(model):
     bottom.pack(fill="x", pady=(8, 0))
     dest_label = ttk.Label(bottom, style="Faint.TLabel", anchor="w")
     dest_label.pack(side="left", fill="x", expand=True)
-    export_button = ttk.Button(bottom, text="エクスポート", style="Accent.TButton")
+    export_button = ttk.Button(bottom, text=t(EXPORT), style="Accent.TButton")
     export_button.pack(side="right")
 
     checked = set()             # チェックの入っている npc id
@@ -634,39 +679,33 @@ def build_window(model):
                                 affinity_label(value, text)),
                         **check_cell(npc_id in checked))
         resort_list()
-        total = len(model.C.npcs_of(model.save))
-        shown.configure(text="{}/{}人を表示・{}人にチェック".format(
-            len(visible), total, len(checked)))
-        export_button.configure(
-            text="チェックした{}人をエクスポート".format(len(checked))
-            if checked else "エクスポート",
-            state="normal" if checked else "disabled")
-        dest_label.configure(text="保存先: {}".format(model.export_dir()))
+        refresh_counts()
+        dest_label.configure(text=t("保存先: {path}", path=model.export_dir()))
 
     def refill_filters():
         areas, facilities = model.places()
         filters["job"]["widget"].configure(
-            values=[ANY] + model.C.jobs_of(model.save))
+            values=[t(ANY)] + model.C.jobs_of(model.save))
         filters["category"]["widget"].configure(
-            values=[ANY] + model.C.categories_of(model.save))
+            values=[t(ANY)] + model.C.categories_of(model.save))
         filters["affinity"]["widget"].configure(
-            values=[ANY] + model.affinity_texts())
-        filters["area"]["widget"].configure(values=[ANY] + areas)
-        filters["facility"]["widget"].configure(values=[ANY] + facilities)
+            values=[t(ANY)] + model.affinity_texts())
+        filters["area"]["widget"].configure(values=[t(ANY)] + areas)
+        filters["facility"]["widget"].configure(values=[t(ANY)] + facilities)
         for key in ("job", "category", "affinity", "area", "facility"):
             if filters[key]["var"].get() not in filters[key]["widget"].cget("values"):
-                filters[key]["var"].set(ANY)
+                filters[key]["var"].set(t(ANY))
 
     def choose_world(*_args):
         world = world_var.get()
         if not model.open_world(world):
-            say("{} のセーブを読めませんでした".format(world))
+            say(t("{world} のセーブを読めませんでした", world=world))
             refill_filters()
             refresh_list(keep=False)
             return
         refill_filters()
         refresh_list(keep=False)
-        say("{}: NPC {}人".format(world, len(model.C.npcs_of(model.save))))
+        say(t("{world}: NPC {count}人", world=world, count=len(model.C.npcs_of(model.save))))
 
     def fit_face(photo):
         """顔画像を枠に合わせる。大きければ縮め、小さければ伸ばす。
@@ -719,7 +758,7 @@ def build_window(model):
         """顔の枠に絵を入れる。無ければ枠だけ残して文字にする。"""
         box.image = photo               # 参照を握っていないと捨てられる
         box.configure(image=photo if photo is not None else box.blank,
-                      text="" if photo is not None else FACE_EMPTY)
+                      text="" if photo is not None else t(FACE_EMPTY))
 
     def show_face(npc):
         """その NPC の `face_image.png` を出す。無ければ枠だけ残して空にする。"""
@@ -746,24 +785,18 @@ def build_window(model):
         config = npc.get("config") if isinstance(npc.get("config"), dict) else {}
         preview_name.configure(text=npc.get("name") or "")
         area, facility = model.C.location_of(model.save, npc)
-        preview_meta.configure(text="元の世界: {}\n滞在: {}\n職: {} ・ 分類: {}\n"
-                                    "レベル: {} ・ 難易度: {}\n親密度: {}".format(
-                                        model.world,
-                                        " / ".join(x for x in (area, facility) if x)
-                                        or "（記録なし）",
-                                        npc.get("job") or "",
-                                        npc.get("category") or "",
-                                        model.C.level_of(npc),
-                                        config.get("difficulty_level"),
-                                        affinity_label(affinity, text) or "（記録なし）"))
+        preview_meta.configure(text=meta_text(
+            model.world, area, facility, npc.get("job"), npc.get("category"),
+            model.C.level_of(npc), config.get("difficulty_level"),
+            affinity_label(affinity, text)))
         preview_text.insert("1.0", npc.get("profile") or "")
         preview_text.configure(state="disabled")
         images = model.C.image_files(model.folder, npc)
         memories = model.memories_of(npc_id)
         preview_bundle.configure(
-            text="エクスポートに含まれるもの\n画像 {}枚\n記憶: {}".format(
-                len(images),
-                "、".join(sorted(memories)) if memories else "（無し）"))
+            text=t("エクスポートに含まれるもの\n画像 {count}枚\n記憶: {memories}",
+                   count=len(images),
+                   memories=t("、").join(sorted(memories)) if memories else t(NOTHING)))
 
     def toggle(npc_id):
         if npc_id in checked:
@@ -775,11 +808,11 @@ def build_window(model):
 
     def refresh_counts():
         total = len(model.C.npcs_of(model.save))
-        shown.configure(text="{}/{}人を表示・{}人にチェック".format(
-            len(visible), total, len(checked)))
+        shown.configure(text=t("{shown}/{total}人を表示・{checked}人にチェック",
+                               shown=len(visible), total=total, checked=len(checked)))
         export_button.configure(
-            text="チェックした{}人をエクスポート".format(len(checked))
-            if checked else "エクスポート",
+            text=t("チェックした{count}人をエクスポート", count=len(checked))
+            if checked else t(EXPORT),
             state="normal" if checked else "disabled")
 
     def on_click(event):
@@ -812,9 +845,9 @@ def build_window(model):
         reload_import()
         if failed:
             messagebox.showwarning(
-                "書き出せなかったものがあります",
-                "{}人を書き出しました。\n\n".format(done) + "\n".join(failed[:10]))
-        say("{}人をエクスポートしました（{}）".format(done, model.export_dir()))
+                t("書き出せなかったものがあります"),
+                t("{count}人を書き出しました。\n\n", count=done) + "\n".join(failed[:10]))
+        say(t("{count}人をエクスポートしました（{path}）", count=done, path=model.export_dir()))
 
     tree.heading("#0", text="", command=toggle_all)
     tree.bind("<Button-1>", on_click)
@@ -827,29 +860,29 @@ def build_window(model):
 
     # ================================================== インポート
     import_tab = ttk.Frame(tabs, padding=10)
-    tabs.add(import_tab, text="インポート")
+    tabs.add(import_tab, text=t("インポート"))
 
     pane = ttk.Frame(import_tab)
     pane.pack(fill="both", expand=True)
 
     left = ttk.Frame(pane)
     left.pack(side="left", fill="both", expand=True)
-    ttk.Label(left, text="エクスポート済みのNPC", style="Group.TLabel").pack(anchor="w")
+    ttk.Label(left, text=t("エクスポート済みのNPC"), style="Group.TLabel").pack(anchor="w")
 
     pbar = ttk.Frame(left)
     pbar.pack(fill="x", pady=(4, 4))
     pfilters = {}
-    for key, label, width in (("name", "名前", 12), ("world", "元の世界", 14),
-                              ("job", "職", 12), ("level", "レベル ≧", 5),
-                              ("affinity", "親密度", 14)):
-        ttk.Label(pbar, text=label, style="Group.TLabel").pack(side="left")
-        var = tk.StringVar(value="" if key in ("name", "level") else ANY)
+    for key, label, width in (("name", NAME, 12), ("world", SOURCE_WORLD, 14),
+                              ("job", JOB, 12), ("level", LEVEL_FLOOR, 5),
+                              ("affinity", AFFINITY, 14)):
+        ttk.Label(pbar, text=t(label), style="Group.TLabel").pack(side="left")
+        var = tk.StringVar(value="" if key in ("name", "level") else t(ANY))
         if key == "name":
             widget = ttk.Entry(pbar, textvariable=var, width=width)
         elif key == "level":
             widget = ttk.Spinbox(pbar, from_=0, to=200, width=width, textvariable=var)
         else:
-            widget = ttk.Combobox(pbar, textvariable=var, values=[ANY],
+            widget = ttk.Combobox(pbar, textvariable=var, values=[t(ANY)],
                                   state="readonly", width=width)
         widget.pack(side="left", padx=(4, 8))
         pfilters[key] = {"var": var, "widget": widget}
@@ -861,10 +894,10 @@ def build_window(model):
     pcolumns = ("name", "world", "job", "level", "affinity")
     ptree = ttk.Treeview(plist, columns=pcolumns, show="headings", selectmode="browse")
     for col, head, width, anchor, stretch in (
-            ("name", "名前", 170, "w", True), ("world", "元の世界", 130, "w", False),
-            ("job", "職", 100, "w", False), ("level", "レベル", 60, "e", False),
-            ("affinity", "親密度", 150, "w", False)):
-        ptree.heading(col, text=head)
+            ("name", NAME, 170, "w", True), ("world", SOURCE_WORLD, 130, "w", False),
+            ("job", JOB, 100, "w", False), ("level", LEVEL, 60, "e", False),
+            ("affinity", AFFINITY, 150, "w", False)):
+        ptree.heading(col, text=t(head))
         ptree.column(col, width=width, anchor=anchor, stretch=stretch)
     resort_packages = sortable(ptree, pcolumns)
     pscroll = ttk.Scrollbar(plist, orient="vertical", command=ptree.yview)
@@ -875,7 +908,7 @@ def build_window(model):
     # 予約の一覧は左の列の下。右の列（NPC の欄と予約の操作）を全高にするため、
     # 横幅いっぱいには広げない。
     ttk.Separator(left).pack(fill="x", pady=8)
-    ttk.Label(left, text="予約の一覧（世界をロードしたときに配置される）",
+    ttk.Label(left, text=t("予約の一覧（世界をロードしたときに配置される）"),
               style="Group.TLabel").pack(anchor="w")
     plan = ttk.Frame(left)
     plan.pack(fill="x")          # 高さは rtree の行数ぶん。余りは上の一覧へ
@@ -883,10 +916,11 @@ def build_window(model):
     rtree = ttk.Treeview(plan, columns=rcolumns, show="headings", height=6,
                          selectmode="browse")
     for col, head, width, stretch in (
-            ("name", "NPC", 150, False), ("source", "元の世界", 120, False),
-            ("target", "置き先", 130, False), ("inherit", "引き継ぎ", 190, True),
-            ("status", "状態", 160, False)):
-        rtree.heading(col, text=head)
+            ("name", i18n.mark("NPC"), 150, False), ("source", SOURCE_WORLD, 120, False),
+            ("target", i18n.mark("置き先"), 130, False),
+            ("inherit", i18n.mark("引き継ぎ"), 190, True),
+            ("status", i18n.mark("状態"), 160, False)):
+        rtree.heading(col, text=t(head))
         rtree.column(col, width=width, stretch=stretch)
     resort_plan = sortable(rtree, rcolumns)
     rscroll = ttk.Scrollbar(plan, orient="vertical", command=rtree.yview)
@@ -898,9 +932,9 @@ def build_window(model):
 
     plan_bar = ttk.Frame(left)
     plan_bar.pack(fill="x", pady=(6, 0))
-    drop_button = ttk.Button(plan_bar, text="一覧から消す")
+    drop_button = ttk.Button(plan_bar, text=t(DROP_FROM_LIST))
     drop_button.pack(side="left")
-    recheck_button = ttk.Button(plan_bar, text="全予約を検査し直す")
+    recheck_button = ttk.Button(plan_bar, text=t("全予約を検査し直す"))
     recheck_button.pack(side="left", padx=(6, 0))
     plan_note = ttk.Label(plan_bar, style="Warn.TLabel", anchor="e")
     plan_note.pack(side="right", fill="x", expand=True)
@@ -914,11 +948,11 @@ def build_window(model):
     reserve = ttk.Frame(right)
     reserve.pack(side="bottom", fill="x")
     ttk.Separator(reserve).pack(fill="x", pady=4)
-    ttk.Label(reserve, text="予約の内容", style="Group.TLabel").pack(anchor="w")
+    ttk.Label(reserve, text=t("予約の内容"), style="Group.TLabel").pack(anchor="w")
 
     target_row = ttk.Frame(reserve)
     target_row.pack(fill="x", pady=(4, 4))
-    ttk.Label(target_row, text="置き先の世界").pack(side="left")
+    ttk.Label(target_row, text=t("置き先の世界")).pack(side="left")
     target_var = tk.StringVar(value=model.worlds[0] if model.worlds else "")
     target_box = ttk.Combobox(target_row, textvariable=target_var,
                               values=model.worlds, state="readonly", width=20)
@@ -927,19 +961,19 @@ def build_window(model):
     verdict = ttk.Label(reserve, anchor="w", justify="left", style="Sub.TLabel")
     verdict.pack(fill="x", pady=(0, 4))
 
-    ttk.Label(reserve, text="引き継ぐもの", style="Group.TLabel").pack(anchor="w")
+    ttk.Label(reserve, text=t("引き継ぐもの"), style="Group.TLabel").pack(anchor="w")
     inherit_vars = {}
     for key, label, setting in INHERIT_ROWS:
         var = tk.BooleanVar(value=bool(model.settings.get(setting, True)))
-        ttk.Checkbutton(reserve, text=label, variable=var).pack(anchor="w")
+        ttk.Checkbutton(reserve, text=t(label), variable=var).pack(anchor="w")
         inherit_vars[key] = var
 
-    reserve_button = ttk.Button(reserve, text="インポートを予約する",
+    reserve_button = ttk.Button(reserve, text=t("インポートを予約する"),
                                 style="Accent.TButton")
     reserve_button.pack(anchor="e", pady=(6, 0))
 
     # 選んだ NPC の中身。エクスポート側と同じ部品で、zip から出す。
-    ttk.Label(right, text="選んでいるNPC", style="Group.TLabel").pack(anchor="w", pady=(0, 4))
+    ttk.Label(right, text=t("選んでいるNPC"), style="Group.TLabel").pack(anchor="w", pady=(0, 4))
     pkg_face, pkg_name, pkg_meta, pkg_text, pkg_bundle = info_panel(right)
 
     pvisible = []       # いま出ている zip の場所（行の iid）
@@ -952,12 +986,12 @@ def build_window(model):
         worlds = sorted({p.source_world for p in model.packages if p.source_world})
         jobs = sorted({p.job for p in model.packages if p.job})
         texts = sorted({p.affinity[1] for p in model.packages if p.affinity[1]})
-        pfilters["world"]["widget"].configure(values=[ANY] + worlds)
-        pfilters["job"]["widget"].configure(values=[ANY] + jobs)
-        pfilters["affinity"]["widget"].configure(values=[ANY] + texts)
+        pfilters["world"]["widget"].configure(values=[t(ANY)] + worlds)
+        pfilters["job"]["widget"].configure(values=[t(ANY)] + jobs)
+        pfilters["affinity"]["widget"].configure(values=[t(ANY)] + texts)
         for key in ("world", "job", "affinity"):
             if pfilters[key]["var"].get() not in pfilters[key]["widget"].cget("values"):
-                pfilters[key]["var"].set(ANY)
+                pfilters[key]["var"].set(t(ANY))
         refresh_packages()
         refresh_plan()
 
@@ -981,14 +1015,15 @@ def build_window(model):
                                  "" if package.level is None else package.level,
                                  affinity_label(affinity, text)))
         resort_packages()
-        pshown.configure(text="{}/{}件を表示".format(len(pvisible), len(model.packages)))
+        pshown.configure(text=t("{shown}/{total}件を表示",
+                                shown=len(pvisible), total=len(model.packages)))
         check_collision()
 
     def inherit_label(row):
         chosen = row.get("inherit") or {}
-        names = [label.split("（")[0] for key, label, _s in INHERIT_ROWS
+        names = [t(INHERIT_SHORT[key]) for key, _label, _s in INHERIT_ROWS
                  if chosen.get(key)]
-        return "・".join(names) if names else "（無し）"
+        return t("・").join(names) if names else t(NOTHING)
 
     def refresh_plan():
         rtree.delete(*rtree.get_children())
@@ -996,23 +1031,24 @@ def build_window(model):
         for index, row in enumerate(model.pending):
             status = row.get("status")
             tag = ""
-            text = {model.C.PENDING: "待機", model.C.PLACED: "配置済み",
-                    model.C.SKIPPED: "見送り"}.get(status, str(status))
+            text = {model.C.PENDING: t("待機"), model.C.PLACED: t("配置済み"),
+                    model.C.SKIPPED: t("見送り")}.get(status, str(status))
             if status == model.C.PLACED:
                 tag = "done"
                 if not row.get("saved"):
                     # 置いた後、ゲームがまだ保存していない（本体は保存が通ったときに `saved` を書く）
-                    text = "配置済み（未保存）"
+                    text = t("配置済み（未保存）")
                 elif row.get("placed_at"):
-                    text = "配置済み（{}）".format(row["placed_at"])
+                    text = t("配置済み（{when}）", when=row["placed_at"])
             elif status == model.C.SKIPPED:
                 tag = "warn"
-                text = "見送り: {}".format(row.get("reason") or "")
+                text = t("見送り: {reason}", reason=reason_text(row.get("reason") or ""))
             elif status == model.C.ENDED:
-                text = "終了: {}".format(row.get("reason") or model.C.ENDED_REASON)
+                text = t("終了: {reason}",
+                         reason=reason_text(row.get("reason") or model.C.ENDED_REASON))
             elif model.collides(row.get("name") or "", row.get("target_world") or "", exclude=row):
                 tag = "warn"
-                text = "同名の人物が居る"
+                text = t("同名の人物が居る")
                 warned += 1
             rtree.insert("", "end", iid=str(index),
                          values=(row.get("name") or "", row.get("source_world") or "",
@@ -1020,8 +1056,8 @@ def build_window(model):
                          tags=(tag,) if tag else ())
         resort_plan()
         plan_note.configure(
-            text="{}件が同名で見送りになります。先住側をセーブエディタで改名するか、"
-                 "置き先を変えると予約できます".format(warned) if warned else "")
+            text=t("{count}件が同名で見送りになります。先住側をセーブエディタで改名するか、"
+                   "置き先を変えると予約できます", count=warned) if warned else "")
 
     def show_package(package):
         """選んだ zip の中身を右に出す。未選択なら空にする。"""
@@ -1040,23 +1076,17 @@ def build_window(model):
         config = package.npc.get("config")
         config = config if isinstance(config, dict) else {}
         pkg_name.configure(text=package.name)
-        pkg_meta.configure(text="元の世界: {}\n滞在: {}\n職: {} ・ 分類: {}\n"
-                                "レベル: {} ・ 難易度: {}\n親密度: {}".format(
-                                    package.source_world or "（不明）",
-                                    " / ".join(x for x in (area, facility) if x)
-                                    or "（記録なし）",
-                                    package.job or "",
-                                    package.npc.get("category") or "",
-                                    package.level,
-                                    config.get("difficulty_level"),
-                                    affinity_label(affinity, text) or "（記録なし）"))
+        pkg_meta.configure(text=meta_text(
+            package.source_world or t("（不明）"), area, facility, package.job,
+            package.npc.get("category"), package.level, config.get("difficulty_level"),
+            affinity_label(affinity, text)))
         pkg_text.insert("1.0", package.npc.get("profile") or "")
         pkg_text.configure(state="disabled")
         memories = [key for key in ("profile", "social") if package.extra.get(key)]
         pkg_bundle.configure(
-            text="この zip に入っているもの\n画像 {}枚\n記憶: {}".format(
-                len(package.images),
-                "、".join(memories) if memories else "（無し）"))
+            text=t("この zip に入っているもの\n画像 {count}枚\n記憶: {memories}",
+                   count=len(package.images),
+                   memories=t("、").join(memories) if memories else t(NOTHING)))
 
     def check_collision(*_args):
         key = ptree.focus()
@@ -1069,17 +1099,18 @@ def build_window(model):
             return
         hit = model.collides(package.name, world)
         if hit is None:
-            verdict.configure(text="{} のセーブを読めません。検査できません".format(world),
+            verdict.configure(text=t("{world} のセーブを読めません。検査できません", world=world),
                               style="Warn.TLabel")
             reserve_button.configure(state="disabled")
         elif hit:
             verdict.configure(
-                text="{} には同名の「{}」が既に居ます。\nこのままでは予約できません"
-                     "（先住側を改名するか、置き先を変えてください）".format(world, package.name),
+                text=t("{world} には同名の「{name}」が既に居ます。\nこのままでは予約できません"
+                       "（先住側を改名するか、置き先を変えてください）",
+                       world=world, name=package.name),
                 style="Warn.TLabel")
             reserve_button.configure(state="disabled")
         else:
-            verdict.configure(text="同名の人物は居ません（いま検査しました）",
+            verdict.configure(text=t("同名の人物は居ません（いま検査しました）"),
                               style="Sub.TLabel")
             reserve_button.configure(state="normal")
 
@@ -1098,7 +1129,7 @@ def build_window(model):
             unreadable(exc)
             return
         refresh_plan()
-        say("「{}」を {} へ予約しました".format(package.name, world))
+        say(t("「{name}」を {world} へ予約しました", name=package.name, world=world))
 
     def drop_label(row):
         """その行を消すことが何を意味するか。
@@ -1108,10 +1139,10 @@ def build_window(model):
         同じ言葉で両方を指すと、置いた NPC を消すボタンに見える。
         """
         if row is None:
-            return "一覧から消す"
+            return t(DROP_FROM_LIST)
         if row.get("status") == model.C.PENDING:
-            return "予約を取り消す"
-        return "記録を消す"
+            return t("予約を取り消す")
+        return t("記録を消す")
 
     def selected_row():
         item = rtree.focus()
@@ -1140,19 +1171,20 @@ def build_window(model):
         refresh_plan()
         on_plan_select()
         if row.get("status") == model.C.ENDED:
-            say("「{}」の記録を消しました".format(row.get("name") or ""))
+            say(t("「{name}」の記録を消しました", name=row.get("name") or ""))
         elif placed:
-            say("「{}」の記録を消しました（世界に居る NPC はそのままです。"
-                "消すならセーブエディタで）".format(row.get("name") or ""))
+            say(t("「{name}」の記録を消しました（世界に居る NPC はそのままです。"
+                  "消すならセーブエディタで）", name=row.get("name") or ""))
         else:
-            say("「{}」の予約を取り消しました（zip は消しません）".format(
-                row.get("name") or ""))
+            say(t("「{name}」の予約を取り消しました（zip は消しません）",
+                  name=row.get("name") or ""))
 
     def unreadable(exc):
         messagebox.showwarning(
-            "予約の記録が読めません",
-            "予約の記録（pending.json）を読めなかったので、書き換えませんでした。\n"
-            "ゲームや別のツールが開いていないかを確かめて、もう一度試してください。\n\n{}".format(exc))
+            t("予約の記録が読めません"),
+            t("予約の記録（pending.json）を読めなかったので、書き換えませんでした。\n"
+              "ゲームや別のツールが開いていないかを確かめて、もう一度試してください。\n\n{error}",
+              error=exc))
 
     def do_recheck():
         try:
@@ -1162,7 +1194,7 @@ def build_window(model):
             return
         refresh_plan()
         check_collision()
-        say("予約を検査し直しました（{}件）".format(len(model.pending)))
+        say(t("予約を検査し直しました（{count}件）", count=len(model.pending)))
 
     ptree.bind("<<TreeviewSelect>>", check_collision)
     rtree.bind("<<TreeviewSelect>>", on_plan_select)
@@ -1189,7 +1221,7 @@ def build_window(model):
     if model.worlds:
         choose_world()
     else:
-        say("{} に世界がありません".format(model.C.saves_dir()))
+        say(t("{path} に世界がありません", path=model.C.saves_dir()))
     reload_import()
     return window
 
@@ -1232,6 +1264,7 @@ def main(argv):
         except UnicodeEncodeError:
             print(text.encode("utf-8", "replace").decode("utf-8", "replace"))
         return 0
+    modtool.use_game_language(MOD_DIR)
     build_window(model).mainloop()
     return 0
 

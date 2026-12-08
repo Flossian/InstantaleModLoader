@@ -78,8 +78,11 @@ r"""闘技場の相手の強さと懸賞金を設定で決める。
 import sys
 import time
 
-from instantale_modloader import battles, choices, defeat, frames, llm, loads, text_filters, ui
+from instantale_modloader import battles, choices, defeat, frames, i18n, llm, loads, text_filters, ui
 from instantale_modloader.state import process_store
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "colosseum_custom.log"
 MARK = "_mod_colosseum_custom"
@@ -96,10 +99,13 @@ ARENA_TYPE = "colosseum"
 RANK_BASE, RANK_GAIN, RANK_DIV = 9, 4, 18
 
 #: 懸賞金の文の目印と、格を告げる文。文体はゲーム画面なので常体。
+#: 目印はゲームの文との照合なので原文のまま。画面の文は出す所で `t()` に通す。
 REWARD_MARK = "報酬として"
-ANNOUNCE_TEXT = "受付: 次の相手は{word}。腕試しにはちょうどいいだろう。"
-ANNOUNCE_RISK_TEXT = "受付: 次の相手は{word}。あんたの腕では命がいくつあっても足りんぞ。"
-DEFEAT_TEXT = "膝をついた。これ以上は続けられない。門番に肩を借り、闘技場の外へ退いた。"
+#: 懸賞金の文の原文（ゲームが `tr` に通す日本語。`{}` は額）。日本語表示のほかの形はここから作る（`is_prize_text`）。
+REWARD_SOURCE = "報酬として{}Gを貰った。"
+ANNOUNCE_TEXT = i18n.mark("受付: 次の相手は{word}。腕試しにはちょうどいいだろう。")
+ANNOUNCE_RISK_TEXT = i18n.mark("受付: 次の相手は{word}。あんたの腕では命がいくつあっても足りんぞ。")
+DEFEAT_TEXT = i18n.mark("膝をついた。これ以上は続けられない。門番に肩を借り、闘技場の外へ退いた。")
 
 #: 倒れた仲間を預かりへ入れるときに残す体力。
 SURVIVE_HP = 1
@@ -117,9 +123,10 @@ LAWFUL_WATCH_SIGNALS = 10
 
 #: 格の言い換え。ゲーム自身の頼み文の説明（ランク1が凡人や雑魚動物、
 #: ランク70が伝説の勇者や魔王、半神の怪物）に合わせてある。
-RANK_WORDS = ((10, "駆け出しの闘士"), (25, "腕に覚えのある程度の相手"),
-              (45, "一角の闘士"), (70, "歴戦の猛者"),
-              (100, "伝説に並ぶ強者"), (None, "神話の域の化け物"))
+#: 語は原文で持ち（ログにも書く）、画面に出す所で `t()` に通す。
+RANK_WORDS = ((10, i18n.mark("駆け出しの闘士")), (25, i18n.mark("腕に覚えのある程度の相手")),
+              (45, i18n.mark("一角の闘士")), (70, i18n.mark("歴戦の猛者")),
+              (100, i18n.mark("伝説に並ぶ強者")), (None, i18n.mark("神話の域の化け物")))
 
 #: 敵の数値を作る関数（`scripts.functions`。GAME.md §2.20）。
 #: 闘技場の相手の**実際の強さ**はここで決まる。依頼の敵も同じ関数を通るので、
@@ -235,6 +242,16 @@ def name_key(name):
     if not isinstance(name, str):
         return ""
     return "".join(ch for ch in name if not ch.isspace() and ch not in "・･.").casefold()
+
+
+def is_prize_text(text):
+    """懸賞金の文か。日本語の目印か、ゲームの今の言語の文の形（ローダの `i18n.game_shapes`）に当たれば真。
+
+    日本語の目印だけを見ていた間は、英語表示で懸賞金の設定が効かなかった（VERIFICATION.md §3.151）。
+    """
+    if REWARD_MARK in text:
+        return True
+    return any(regex.search(text) for regex in i18n.game_shapes(REWARD_SOURCE))
 
 
 def replace_amount(text, base, want):
@@ -591,7 +608,7 @@ def apply(ctx):
                 if rank:
                     risky = rank > level_of(app) * RISK_RATIO
                     text = ANNOUNCE_RISK_TEXT if risky else ANNOUNCE_TEXT
-                    screen.say(app, text.format(word=rank_word(rank)))
+                    screen.say(app, t(text, word=t(rank_word(rank))))
                     write("announce: rank {} ({}) vs level {}".format(
                         rank, rank_word(rank), level_of(app)))
         except Exception:
@@ -629,7 +646,7 @@ def apply(ctx):
             return None
         state["survived"] = True
         write("surrender: ending the match as an escape")
-        return {"text": DEFEAT_TEXT, "then": lambda app: restore_lawfulness(app, "surrendered")}
+        return {"text": t(DEFEAT_TEXT), "then":lambda app: restore_lawfulness(app, "surrendered")}
 
     defeat.declare(OWNER, ctx, spare)
 
@@ -835,7 +852,7 @@ def apply(ctx):
         書き換えられた回だけ、後で所持金の差額を足す（食い違わせないため）。
         """
         pending = state.get("reward")
-        if not pending or not isinstance(context, str) or REWARD_MARK not in context:
+        if not pending or not isinstance(context, str) or not is_prize_text(context):
             return None
         base = ui.parse_coin(context)
         if base is None or base <= 0:

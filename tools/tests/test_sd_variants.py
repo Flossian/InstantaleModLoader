@@ -34,6 +34,7 @@ if RUNTIME_DIR not in sys.path:
 
 import instantale_modloader as ml            # noqa: E402
 from instantale_modloader import expressions  # noqa: E402
+from instantale_modloader import i18n  # noqa: E402
 
 MOD_DIR = os.path.join(MODS_DIR, "343_stable_diffusion")
 with io.open(os.path.join(MOD_DIR, "mod.json"), encoding="utf-8") as fh:
@@ -55,6 +56,30 @@ def check(name, cond, detail=""):
     if not cond:
         failures.append(name)
 
+
+# ---------------------------------------------------------------- 画面の文
+print("画面の文")
+check("一括生成の画面の言い方の本体の写しは variants.py の字と同じ",
+      sorted(MOD.PROGRESS_TEXTS.items())
+      == sorted((text, text) for text in (V.PROGRESS_VARIANTS, V.PROGRESS_FACE, V.PROGRESS_PREPARING)))
+# variants.py は i18n を読まない素の Python なので、訳の印は素の `mark`。抽出の道具が variants.py の印として拾うこと。
+sys.path.insert(0, os.path.dirname(HERE))
+import i18n_extract  # noqa: E402
+variants_path = os.path.normcase(os.path.abspath(os.path.join(MOD_DIR, "variants.py")))
+marked_in_variants = {key for key, path, _line in i18n_extract.extract(MOD_DIR)["keys"]
+                      if os.path.normcase(path) == variants_path}
+check("一括生成の画面の言い方には variants.py に印がある",
+      {V.PROGRESS_VARIANTS, V.PROGRESS_FACE, V.PROGRESS_PREPARING} <= marked_in_variants, sorted(marked_in_variants))
+check("日本語では、名前の欄は前と同じ「名前（何を）」の字",
+      MOD.progress_label(V.PROGRESS_PREPARING, V.PROGRESS_VARIANTS) == "画像生成を用意しています（表情差分）"
+      and V.progress_state(0, 1, 0, "Ana", V.PROGRESS_FACE,
+                           label=MOD.progress_label("Ana", V.PROGRESS_FACE))["label"]
+      == V.progress_state(0, 1, 0, "Ana", V.PROGRESS_FACE)["label"] == "Ana（顔の描き直し）")
+with i18n.override("en"):
+    en_labels = [MOD.progress_label(V.PROGRESS_PREPARING, V.PROGRESS_VARIANTS),
+                 MOD.progress_label("Ana", V.PROGRESS_FACE)]
+check("英語では、用意している間の言い方と何を描いているかを訳し、人物の名前は訳さない",
+      en_labels == ["Preparing image generation (Expression variants)", "Ana (Face redraw)"], en_labels)
 
 # ---------------------------------------------------------------- 設定
 print("設定")
@@ -244,6 +269,14 @@ check("描くはずの表情と窓口に登録する一覧",
       and V.wanted_rows(got)[0] == {"name": "smile", "tags": V.DEFAULT_TAGS["smile"]}
       and V.entry_rows(got) == [{"name": "smile"}, {"name": "angry"}, {"name": "surprised"},
                                 {"name": "shy", "meaning": "照れる"}], V.entry_rows(got))
+sample = V.derive({}, V.load_added(os.path.join(tempfile.gettempdir(), "sd_no_such_dir", "x.json")))
+check("見本の意味のままなら、英語の世界では英語の意味を渡す（日本語の世界と言語を省いたときは前のまま）",
+      V.entry_rows(sample, "en")[-1] == {"name": "shy", "meaning": "shy, embarrassed"}
+      and V.entry_rows(sample, "ja")[-1] == {"name": "shy", "meaning": "照れる・恥ずかしがる"}
+      and V.entry_rows(sample) == V.entry_rows(sample, "ja"), V.entry_rows(sample, "en"))
+check("書き換えた意味と表に無い言語は書いたまま",
+      V.entry_rows(got, "en")[-1] == {"name": "shy", "meaning": "照れる"}
+      and V.entry_rows(sample, "ru")[-1]["meaning"] == "照れる・恥ずかしがる", V.entry_rows(got, "en"))
 errors = V.check_added([{"name": "ok_1", "meaning": "m", "tags": "t"}, {"name": "2x", "tags": ""},
                         {"name": "sad"}, {"name": "ok_1", "meaning": "m"}, {"name": "nomean", "tags": "t"}])
 check("保存の前の検査（名前の形・基本表情と重なる・行どうしで重なる・タグのある行の意味が空）",

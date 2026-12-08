@@ -1,0 +1,19 @@
+{
+  "危険な道を行く": "Take the dangerous road",
+  "この道を行くには、今は体力が無い。": "You don't have the stamina for this road right now.",
+  "（体力 {value}/{limit} ― 休むか、医者にかかるかだ）": "(Stamina {value}/{limit}: rest or see a doctor)",
+  "――{target}へ抜ける道の話を聞いている……": "You ask around about the road through to {target}...",
+  "「{title}」――{target}へ抜ける道は、そう呼ばれている。": "\"{title}\": that is what they call the road through to {target}.",
+  "（この道のりの危険度: {difficulty} ／ かかる日数: {days}日）": "(Danger of this road: {difficulty} / Travel days: {days})",
+  "――道は抜けた。{target}が見えてくる。": "You made it through the road. Ahead lies {target}.",
+  "危険な道を引き返した。{origin}に留まっている。": "You turned back from the dangerous road. You stay in {origin}.",
+  "（その道は今は見つからない）": "(That road can't be found right now)",
+  "（道の話はまとまらなかった）": "(No one could tell you about the road)",
+  "……いま道の話を聞いているところだ。": "...You are still asking about the road.",
+  "（道の先で行き方を見失った）": "(You lost your way at the end of the road)",
+  "名も無い道": "Nameless Road",
+  "その土地": "that land",
+  "この土地": "this land",
+  "目的地": "your destination",
+  "元の土地": "the land you set out from"
+}

@@ -1,0 +1,5 @@
+# `227_probe_shop_stock`
+
+Records where an item you bought returns to the shop shelf. It is settled: the items on the shelf were different physical items that the game rebuilds from the template `config['goods']` every time the shop is opened (GAME.md §2.13.1.3. The countermeasure is `312_shop_restock`). It leaves the id, owner and caller of items born in the shop scene, and the change in inventory and money at each boundary of the shop path (only the diff). The birth of items outside shops is recorded only when `ITEM_SAMPLES` is set. From version 4, it also records when and where money moves on a purchase (for the purchase and theft inside the trade screen in `336_`). What it records is the caller of `buy_item` / `sell_item`, the text that appeared and disappeared on the screen after dropping an item and after a right-click while the trade screen is open (`画面 …: 出た=… 消えた=…`), the press of a newly appeared button and the money before and after (`押された: …`), and the item side and the parent of the game's popup on a right-click (`右クリック(…): popup=… 親=…`). The output is `out\shop_stock.log` / `out\shop_stock.jsonl`
+
+<!-- ja-source: 0=da39a3ee5e 1=43b4de4978 -->

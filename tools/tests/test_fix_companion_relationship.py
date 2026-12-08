@@ -223,6 +223,39 @@ finally:
         sys.modules["scripts.languages"] = saved_module
 check("表が無ければ日本語のまま", mod.translate("甲はいまや仲間と呼べる。") == "甲はいまや仲間と呼べる。")
 
+print("[英語の世界] 印は英語で読み書きする")
+EN_WORDS = {"仲間": "Companion", "初対面": "Stranger"}
+
+
+def en_tr(text):
+    if text in EN_WORDS:
+        return EN_WORDS[text]
+    return text.replace("はいまや仲間と呼べる。", " can now truly be called a companion.")
+
+
+saved_module = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = types.SimpleNamespace(
+    language="en", tr=en_tr,
+    translate_dict={key: {"ja": key, "en": value} for key, value in EN_WORDS.items()}, pattern_dict=[])
+from instantale_modloader import i18n  # noqa: E402
+i18n.reset()
+try:
+    mod, ctx, Resolve = setup()
+    app = FakeApp({"31": Person("Ko", 70, ["Stranger", "同行中"]), "32": Person("Otsu", 80, ["Companion"])},
+                  ["31", "32"])
+    socialize(Resolve, app, ["31", "32"])
+    check("英語の Stranger を外して Companion を足す", labels(app, "31") == ["同行中", "Companion"], labels(app, "31"))
+    check("素データも英語", labels(app, "31", "save") == ["同行中", "Companion"], labels(app, "31", "save"))
+    check("英語の Companion がもう在れば足さない", labels(app, "32") == ["Companion"], labels(app, "32"))
+    check("一言は1人分（英語）", app.texts == ["Ko can now truly be called a companion."], app.texts)
+    check("日本語の印も外す（どの言語の形でも）", mod.add_companion(["初対面"]) is True)
+finally:
+    if saved_module is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_module
+    i18n.reset()
+
 print("[引数] npc_id_list を名前で受け、id が数")
 mod, ctx, Resolve = setup()
 app = FakeApp({"12": Person("壬", 75, ["同行中"])}, ["12"])

@@ -53,9 +53,9 @@ def anchor(heading: str) -> str:
     return s.strip().replace(" ", "-")
 
 
-def mods_md() -> tuple:
-    """MODS.md から「フォルダ -> (1行, 見出しの id)」と、計測の表を読む。"""
-    path = os.path.join(DOCS_DIR, "MODS.md")
+def mods_md(name: str = "MODS.md") -> tuple:
+    """MODS.md から「フォルダ -> (1行, 見出しの id)」と、計測の表を読む（英語版は `en/MODS.md`）。"""
+    path = os.path.join(DOCS_DIR, name)
     lines = io.open(path, encoding="utf-8").read().split("\n")
     head, table = {}, {}
     for line in lines:
@@ -243,19 +243,186 @@ def render(mods: list) -> str:
     return "\n".join(L)
 
 
+# --------------------------------------------------------------------------
+# 英語版（`docs/en/MODLIST.md`）
+# --------------------------------------------------------------------------
+# 名前と説明は `mod.json` の英語、「何をするか」は `MODS.md` の見出し（`build_mods.py` が組む）。
+OUT_NAME_EN = "en/MODLIST.md"
+
+GROUPS_EN = {
+    "core": ("Core", "Does not change the game. Captures the original state before other MODs touch it."),
+    "fix": ("Fixes", "Fixes the game's bugs and inconveniences."),
+    "feature": ("Features", "Adds gameplay the game did not have."),
+    "probe": ("Probes", "Does not change the game. Only leaves logs in `out\\`. "
+                        "Loaded only in debug mode."),
+}
+
+
+def text_en(value) -> str:
+    """`text` の英語版。英語が無ければ日本語に落ちる。"""
+    if isinstance(value, dict):
+        return value.get("en") or value.get("ja") or ""
+    return value or ""
+
+
+def first_sentence_en(s: str) -> str:
+    s = s.strip()
+    i = s.find(". ")
+    return s[:i] if i > 0 else s.rstrip(".")
+
+
+def collect_en() -> list:
+    """`collect` の英語版。並び・数・提供者は同じで、字だけ英語の側を読む。"""
+    head, table = mods_md("en/MODS.md")
+    out = []
+    for m in collect():
+        data = json.load(io.open(os.path.join(MODS_DIR, m["folder"], "mod.json"),
+                                 encoding="utf-8"))
+        tail, link = head.get(m["folder"], ("", ""))
+        what = tail or first_sentence_en(
+            table.get(m["folder"]) or text_en(data.get("description")))
+        out.append(dict(m, name=text_en(data.get("name")) or m["folder"],
+                        what=what, link=link))
+    return out
+
+
+def render_en(mods: list) -> str:
+    counts = {}
+    for m in mods:
+        counts[m["kind"]] = counts.get(m["kind"], 0) + 1
+    tally = " / ".join("%s %d" % (GROUPS_EN[key][0], counts.get(key, 0))
+                       for key, _label, _ in GROUPS)
+
+    L = []
+    add = L.append
+    add("# MOD List")
+    add("")
+    add("A quick reference of the bundled MODs.")
+    add("For each MOD's description, settings, and troubleshooting, see [MODS.md](MODS.md);")
+    add("for how to use the loader and its window, see [README.md](README.md).")
+    add("")
+    add("**This table is assembled by `tools/list_mods.py` from `mod.json`.**")
+    add("Edits made here by hand are lost the next time it is generated.")
+    add("Edit each MOD's `mod.json` or the heading of its `DOC.en.md` instead.")
+    add("The Japanese original is [MODLIST.md](../MODLIST.md).")
+    add("")
+    add("%d bundled MODs (%s)." % (len(mods), tally))
+    given = [m for m in mods if m["credit"] in (mods_meta.GIVEN, mods_meta.SHARED)]
+    proposed = [m for m in mods if m["credit"] == mods_meta.PROPOSED]
+    if given:
+        add("%d of them were contributed by outside MOD authors "
+            "(see \"MODs received from other authors\" below)." % len(given))
+    if proposed:
+        add("%d more are our own but took in proposals from outside "
+            "(see \"MODs with accepted proposals\" below)." % len(proposed))
+    add("")
+    add("They are listed in folder name order.")
+    add("The order they are applied in is separate, and is held by the `#` column of the MOD list window (`load_order.json`).")
+    add("")
+    add("\"Name in the window\" is the text shown in the MOD list window (the name in `mod.json`),")
+    add("and \"What it does\" is the heading in MODS.md.")
+    add("For some MODs the two are the same.")
+    add("")
+    add("\"Settings\" is the number of settings you can change from the `Settings` column of the window.")
+    add("A blank \"State\" means the MOD simply works once enabled.")
+    add("`Merged` means the game itself took in the same fix in that version, so the MOD was retired;")
+    add("it is loaded only in debug mode (TECH.md §3.2.5).")
+    add("")
+
+    for key, _label, _note in GROUPS:
+        label, note = GROUPS_EN[key]
+        group = sorted((m for m in mods if m["kind"] == key),
+                       key=lambda m: m["folder"])
+        if not group:
+            continue
+        add("---")
+        add("")
+        add("## %s (%d)" % (label, len(group)))
+        add("")
+        add(note)
+        add("")
+        if key == "probe":
+            add("| Folder | What it measures |")
+            add("|---|---|")
+            for m in group:
+                add("| `%s` | %s |" % (m["folder"], cell(m["what"])))
+        else:
+            add("| Folder | Name in the window | What it does | Settings | State |")
+            add("|---|---|---|---|---|")
+            for m in group:
+                folder = ("[`%s`](MODS.md#%s)" % (m["folder"], m["link"])
+                          if m["link"] else "`%s`" % m["folder"])
+                state = "Merged in %s" % m["superseded"] if m["superseded"] else ""
+                add("| %s | %s | %s | %s | %s |" % (
+                    folder, cell(m["name"]), cell(m["what"]),
+                    m["settings"] or "-", state))
+        add("")
+
+    if given:
+        add("---")
+        add("")
+        add("## MODs received from other authors")
+        add("")
+        add("The %d MODs bundled here that were contributed by outside MOD authors." % len(given))
+        add("")
+        add("They cannot be counted by number band.")
+        add("Contributions now go into the band for their origin (`4xx`),")
+        add("but those taken in before that band existed sit in the band for their kind,")
+        add(r"and renumbering them would lose players' `state\` data and settings,"
+            r" so they have not been moved.")
+        add("What is counted is `author` in `mod.json`, and this table is built from it too.")
+        add("")
+        add("Who holds the rights is in [NOTICE](../../NOTICE).")
+        add("If a contributor is listed here but not in NOTICE, `tools/check_mods.py` stops.")
+        add("")
+        add("| Folder | Contributed by | How it was taken in |")
+        add("|---|---|---|")
+        for m in sorted(given, key=lambda m: m["folder"]):
+            folder = ("[`%s`](MODS.md#%s)" % (m["folder"], m["link"])
+                      if m["link"] else "`%s`" % m["folder"])
+            note = ("Finished jointly with the contributor" if m["credit"] == mods_meta.SHARED
+                    else "Taken in as is")
+            add("| %s | %s | %s |" % (folder, cell(", ".join(m["contributors"])), note))
+        add("")
+
+    if proposed:
+        add("---")
+        add("")
+        add("## MODs with accepted proposals")
+        add("")
+        add("The %d MODs that are our own work but took in part of their features "
+            "from an outside proposal (PR)." % len(proposed))
+        add("They are kept apart from \"MODs received from other authors\" above (their origin differs).")
+        add("")
+        add("Who holds the rights is in [NOTICE](../../NOTICE).")
+        add("")
+        add("| Folder | Proposed by |")
+        add("|---|---|")
+        for m in sorted(proposed, key=lambda m: m["folder"]):
+            folder = ("[`%s`](MODS.md#%s)" % (m["folder"], m["link"])
+                      if m["link"] else "`%s`" % m["folder"])
+            add("| %s | %s |" % (folder, cell(", ".join(m["contributors"]))))
+        add("")
+    return "\n".join(L)
+
+
 def main(argv) -> int:
-    path = os.path.join(DOCS_DIR, OUT_NAME)
-    body = render(collect())
-    if "--check" in argv:
-        old = io.open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
-        if old != body:
-            print("%s が古い。`python tools/list_mods.py` で作り直すこと。" % OUT_NAME)
-            return 1
-        print("%s は最新。" % OUT_NAME)
-        return 0
-    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
-    print("%s を書き出した。" % path)
-    return 0
+    stale = 0
+    for name, build in ((OUT_NAME, lambda: render(collect())),
+                        (OUT_NAME_EN, lambda: render_en(collect_en()))):
+        path = os.path.join(DOCS_DIR, name)
+        body = build()
+        if "--check" in argv:
+            old = io.open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+            if old != body:
+                print("%s が古い。`python tools/list_mods.py` で作り直すこと。" % name)
+                stale = 1
+            else:
+                print("%s は最新。" % name)
+            continue
+        io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+        print("%s を書き出した。" % path)
+    return stale
 
 
 if __name__ == "__main__":

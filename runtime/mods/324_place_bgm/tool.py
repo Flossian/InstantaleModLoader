@@ -78,6 +78,11 @@ for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
 
 import modtool  # noqa: E402
 
+modtool.add_loader_path(modtool.locate(MOD_DIR)[0], MOD_DIR)   # ローダを sys.path に載せる（言語は main() で決める）
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 MOD_NAME = modtool.mod_name(MOD_DIR)
 
 #: ディスクのセーブの読み方（置き場・復号・世界の一覧）。ローダが1つだけ持つ。
@@ -106,46 +111,49 @@ PLAYLIST_HELP = [
 
 # 左の一覧。群 → (鍵, 表示名, 説明)。鍵は playlist.json の項目名。
 GROUPS = (
-    ("facility", "施設", (
-        ("inn", "宿屋", "宿泊・休息。入っている間だけ鳴る"),
-        ("guild", "ギルド", "依頼・仲間の募集"),
-        ("general_store", "雑貨店", ""),
-        ("specialty_shop", "専門店", ""),
-        ("blacksmith", "鍛冶屋", ""),
-        ("medical_facility", "医療施設", ""),
-        ("administrative_office", "役場", ""),
-        ("underworld_office", "裏の事務所", ""),
-        ("colosseum", "闘技場", "受付の間。試合そのものは戦闘曲（322_）"),
-        ("slave_market", "奴隷市場", ""),
-        ("training_facility", "訓練施設", ""),
-        ("location", "名所", "主のいない場所（location）"),
-        ("free", "自由生成施設", "ゲームが作る施設（GAME.md §2.21）"),
+    ("facility", i18n.mark("施設"), (
+        ("inn", i18n.mark("宿屋"), i18n.mark("宿泊・休息。入っている間だけ鳴る")),
+        ("guild", i18n.mark("ギルド"), i18n.mark("依頼・仲間の募集")),
+        ("general_store", i18n.mark("雑貨店"), ""),
+        ("specialty_shop", i18n.mark("専門店"), ""),
+        ("blacksmith", i18n.mark("鍛冶屋"), ""),
+        ("medical_facility", i18n.mark("医療施設"), ""),
+        ("administrative_office", i18n.mark("役場"), ""),
+        ("underworld_office", i18n.mark("裏の事務所"), ""),
+        ("colosseum", i18n.mark("闘技場"), i18n.mark("受付の間。試合そのものは戦闘曲（322_）")),
+        ("slave_market", i18n.mark("奴隷市場"), ""),
+        ("training_facility", i18n.mark("訓練施設"), ""),
+        ("location", i18n.mark("名所"), i18n.mark("主のいない場所（location）")),
+        ("free", i18n.mark("自由生成施設"), i18n.mark("ゲームが作る施設（GAME.md §2.21）")),
     )),
-    ("area", "土地", (
-        ("area:town", "町", "施設の段に候補が無いときに鳴る。土地ごとに覚える"),
-        ("area:village", "村", "同上"),
-        ("area:city", "都市", "同上"),
-        ("area:dungeon", "ダンジョン", "依頼で入る土地。1回きりなので覚えない"),
+    ("area", i18n.mark("土地"), (
+        ("area:town", i18n.mark("町"), i18n.mark("施設の段に候補が無いときに鳴る。土地ごとに覚える")),
+        ("area:village", i18n.mark("村"), i18n.mark("同上")),
+        ("area:city", i18n.mark("都市"), i18n.mark("同上")),
+        ("area:dungeon", i18n.mark("ダンジョン"), i18n.mark("依頼で入る土地。1回きりなので覚えない")),
     )),
 )
 CATEGORY_KEYS = tuple(key for _g, _label, rows in GROUPS for key, _n, _d in rows)
 CATEGORY_LABEL = dict((key, name) for _g, _label, rows in GROUPS for key, name, _d in rows)
 CATEGORY_NOTE = dict((key, note) for _g, _label, rows in GROUPS for key, _n, note in rows)
-SIZE_LABEL = {"town": "町", "village": "村", "city": "都市", "dungeon": "ダンジョン"}
+SIZE_LABEL = {"town": i18n.mark("町"), "village": i18n.mark("村"), "city": i18n.mark("都市"),
+              "dungeon": i18n.mark("ダンジョン")}
 
-WHERE_LABEL = {"assets": "ゲーム (Assets)", "state": "state"}
+WHERE_LABEL = {"assets": i18n.mark("ゲーム (Assets)"), "state": "state"}
 LEFT_WIDTH = 330            # 左（場所の一覧）の初めの幅（px）。仕切りは動かせる
-ANY = "全て"
-ROOT_FOLDER = "（直下）"
+ANY = i18n.mark("全て")
+ROOT_FOLDER = i18n.mark("（直下）")
+#: 窓の題（ウィンドウの題と見出し）。
+TITLE = i18n.mark("街・施設BGMの選曲")
 
 #: 設定の名前と既定値は `mod.json` の "settings" が唯一の出所（写しを持たない）。
 SETTING_DEFAULTS = modtool.defaults(MOD_DIR)
 #: 宣言が読めなかったときの最後の受け（`place_bgm.py` と同じ値）。
 DEFAULT_WEIGHT = SETTING_DEFAULTS.get("DEFAULT_WEIGHT", 100)
 BOOL_SETTINGS = (
-    ("AVOID_REPEAT", "前回と同じ曲を続けて選ばない"),
-    ("AREA_STICKY", "土地の曲は一度決めたら覚える"),
-    ("FACILITY_STICKY", "施設の曲は一度決めたら覚える"),
+    ("AVOID_REPEAT", i18n.mark("前回と同じ曲を続けて選ばない")),
+    ("AREA_STICKY", i18n.mark("土地の曲は一度決めたら覚える")),
+    ("FACILITY_STICKY", i18n.mark("施設の曲は一度決めたら覚える")),
 )
 
 
@@ -237,6 +245,34 @@ def id_sort_key(value):
 
 def place_sort_key(key):
     return tuple(id_sort_key(part) for part in str(key).split("/"))
+
+
+def shown_text(text, table):
+    """`table`（原文の並び）にある語なら画面の言語で、ほかは書いたまま（曲のフォルダ名・ゲームの種類の名前）。"""
+    return t(text) if text in table else text
+
+
+def shown_folder(folder):
+    """フォルダの欄の表示（直下だけ訳す）。"""
+    return shown_text(folder, (ROOT_FOLDER,))
+
+
+def shown_where(where):
+    """置き場の表示（`WHERE_LABEL` の語を画面の言語で）。"""
+    return shown_text(WHERE_LABEL.get(where, where), tuple(WHERE_LABEL.values()))
+
+
+def shown_category(kind):
+    """施設の種類の表示名（知らない種類は種類のまま、空なら ?）。"""
+    return t(CATEGORY_LABEL[kind]) if kind in CATEGORY_LABEL else (kind or "?")
+
+
+def filter_value(text, originals):
+    """絞り込みの欄の表示を、`matches` が読む原文へ戻す（訳した `全て` などを原文にする）。"""
+    for original in originals:
+        if text == t(original):
+            return original
+    return text
 
 
 # ----------------------------------------------------------------- セーブを読む
@@ -526,11 +562,29 @@ class Model(object):
 
 # ----------------------------------------------------------------- 画面
 def build_window(model):
+    import math
     import tkinter as tk
-    from tkinter import messagebox, ttk
+    from tkinter import font as tkfont, messagebox, ttk
+
+    def button_width(text, source_width):
+        """ボタンの幅（平均の字幅の数）。日本語は `source_width` のまま、ほかの言語は字の幅から（gui.py と同じ）。"""
+        if modtool.label_lang() == modtool.SOURCE_LANG:
+            return source_width
+        font = tkfont.nametofont("TkDefaultFont")
+        return max(source_width, math.ceil(font.measure(text) / (font.measure("0") or 1)) + 1)
+
+    def column_width(text, source_width):
+        """列の幅（ピクセル）。日本語は `source_width` のまま、ほかの言語は見出しの字が入る幅まで広げる。"""
+        if modtool.label_lang() == modtool.SOURCE_LANG:
+            return source_width
+        return max(source_width, tkfont.nametofont("TkHeadingFont").measure(text) + 16)
+
+    def folder_choices():
+        """フォルダの絞り込みの選択肢（全て + フォルダ。直下は画面の言語で）。"""
+        return [t(ANY)] + [shown_folder(folder) for folder in model.folders()]
 
     root = tk.Tk()
-    root.title("街・施設BGMの選曲")
+    root.title(t(TITLE))
     root.minsize(1000, 640)
     remembered = modtool.load_window(model.root, MOD_DIR)
     root.geometry(remembered.get("geometry") or "1380x860")
@@ -547,10 +601,10 @@ def build_window(model):
     outer.pack(fill="both", expand=True)
 
     # --- 見出しと置き場
-    ttk.Label(outer, text="街・施設BGMの選曲", style="Title.TLabel").pack(anchor="w")
+    ttk.Label(outer, text=t(TITLE), style="Title.TLabel").pack(anchor="w")
     ttk.Label(outer, style="Sub.TLabel",
-              text="施設の種類と土地の種類ごとに、鳴らす曲と重みを決める。重みが大きい曲ほどよく鳴る。"
-                   "施設に曲が無ければ土地の曲、土地にも無ければゲームの曲").pack(anchor="w", pady=(0, 6))
+              text=t("施設の種類と土地の種類ごとに、鳴らす曲と重みを決める。重みが大きい曲ほどよく鳴る。"
+                     "施設に曲が無ければ土地の曲、土地にも無ければゲームの曲")).pack(anchor="w", pady=(0, 6))
 
     places = ttk.Frame(outer)
     places.pack(fill="x")
@@ -561,9 +615,9 @@ def build_window(model):
         row.pack(fill="x", pady=0)
         ttk.Label(row, text=label, width=14, style="Group.TLabel").pack(side="left")
         # 「開く」を先に詰める。後に詰めるとパスの長さに押し出されて、窓が狭いとき見えなくなる。
-        link = ttk.Label(row, text="開く", style="Sub.TLabel", cursor="hand2")
+        link = ttk.Label(row, text=t("開く"), style="Sub.TLabel", cursor="hand2")
         link.pack(side="right", padx=(8, 0))
-        ttk.Label(row, text=path or "（未設定）",
+        ttk.Label(row, text=path or t("（未設定）"),
                   style="TLabel" if ok else "Warn.TLabel").pack(side="left", fill="x", expand=True)
 
         def open_folder(_event=None):
@@ -572,15 +626,15 @@ def build_window(model):
                 os.startfile(target)
         link.bind("<Button-1>", open_folder)
 
-    place_row("ゲームの曲", model.asset_dir, os.path.isdir(model.asset_dir))
-    place_row("足した曲", model.state_dir, os.path.isdir(model.state_dir))
-    place_row("設定ファイル", model.playlist_path, os.path.isfile(model.playlist_path))
+    place_row(t("ゲームの曲"), model.asset_dir, os.path.isdir(model.asset_dir))
+    place_row(t("足した曲"), model.state_dir, os.path.isdir(model.state_dir))
+    place_row(t("設定ファイル"), model.playlist_path, os.path.isfile(model.playlist_path))
 
     # --- MOD の設定（mod.json の "settings"）。
     ttk.Separator(outer).pack(fill="x", pady=6)
     opts = ttk.Frame(outer)
     opts.pack(fill="x")
-    ttk.Label(opts, text="「使う」に入れたときの重み", style="Group.TLabel").pack(side="left")
+    ttk.Label(opts, text=t("「使う」に入れたときの重み"), style="Group.TLabel").pack(side="left")
     default_var = tk.StringVar(value=str(model.default_weight))
     ttk.Spinbox(opts, from_=0, to=1000, width=6, textvariable=default_var).pack(
         side="left", padx=(6, 18))
@@ -588,7 +642,7 @@ def build_window(model):
     for key, label in BOOL_SETTINGS:
         var = tk.BooleanVar(value=bool(model.settings.get(key, SETTING_DEFAULTS.get(key))))
         bool_vars[key] = var
-        ttk.Checkbutton(opts, text=label, variable=var).pack(side="left", padx=(0, 14))
+        ttk.Checkbutton(opts, text=t(label), variable=var).pack(side="left", padx=(0, 14))
 
     def on_default(*_a):
         try:
@@ -615,7 +669,7 @@ def build_window(model):
     ttk.Separator(outer).pack(side="bottom", fill="x", pady=8)
 
     def update_title():
-        root.title("街・施設BGMの選曲" + ("（未保存）" if model.dirty() else ""))
+        root.title(t("{title}（未保存）", title=t(TITLE)) if model.dirty() else t(TITLE))
 
     # --- 左: タブ（一括設定 / ワールド個別設定）、右: 選んだ場所の選曲
     main = ttk.PanedWindow(outer, orient="horizontal")
@@ -626,38 +680,38 @@ def build_window(model):
 
     # ---- 一括設定
     bulk = ttk.Frame(tabs, padding=(6, 8, 6, 6))
-    tabs.add(bulk, text="  一括設定  ")
-    ttk.Label(bulk, text="場所の種類ごと。どの世界でも効く", style="Sub.TLabel").pack(anchor="w", pady=(0, 4))
+    tabs.add(bulk, text="  " + t("一括設定") + "  ")
+    ttk.Label(bulk, text=t("場所の種類ごと。どの世界でも効く"), style="Sub.TLabel").pack(anchor="w", pady=(0, 4))
     kinds = ttk.Treeview(bulk, columns=("count",), show="tree headings", selectmode="browse")
-    kinds.heading("#0", text="種類")
-    kinds.heading("count", text="使う曲")
+    kinds.heading("#0", text=t("種類"))
+    kinds.heading("count", text=t("使う曲"))
     kinds.column("#0", width=150, stretch=True)
-    kinds.column("count", width=48, anchor="e", stretch=False)
+    kinds.column("count", width=column_width(t("使う曲"), 48), anchor="e", stretch=False)
     kinds.pack(fill="both", expand=True)
     for group, label, rows in GROUPS:
-        kinds.insert("", "end", iid="group:" + group, text=label, open=True, values=("",))
+        kinds.insert("", "end", iid="group:" + group, text=t(label), open=True, values=("",))
         for key, name, _note in rows:
-            kinds.insert("group:" + group, "end", iid=key, text=name, values=("",))
+            kinds.insert("group:" + group, "end", iid=key, text=t(name), values=("",))
 
     # ---- ワールド個別設定
     per_world = ttk.Frame(tabs, padding=(6, 8, 6, 6))
-    tabs.add(per_world, text="  ワールド個別設定  ")
-    ttk.Label(per_world, text="その土地・その施設だけの曲。一括設定より先に使われる", style="Sub.TLabel").pack(
+    tabs.add(per_world, text="  " + t("ワールド個別設定") + "  ")
+    ttk.Label(per_world, text=t("その土地・その施設だけの曲。一括設定より先に使われる"), style="Sub.TLabel").pack(
         anchor="w", pady=(0, 4))
     world_bottom = ttk.Frame(per_world)
     world_bottom.pack(side="bottom", fill="x", pady=(6, 0))
     world_tree = ttk.Treeview(per_world, columns=("count",), show="tree headings", selectmode="browse")
-    world_tree.heading("#0", text="世界 / 土地 / 施設")
-    world_tree.heading("count", text="使う曲")
+    world_tree.heading("#0", text=t("世界 / 土地 / 施設"))
+    world_tree.heading("count", text=t("使う曲"))
     world_tree.column("#0", width=200, stretch=True)
-    world_tree.column("count", width=48, anchor="e", stretch=False)
+    world_tree.column("count", width=column_width(t("使う曲"), 48), anchor="e", stretch=False)
     world_scroll = ttk.Scrollbar(per_world, orient="vertical", command=world_tree.yview)
     world_tree.configure(yscrollcommand=world_scroll.set)
     world_scroll.pack(side="right", fill="y")
     world_tree.pack(fill="both", expand=True)
     world_status = ttk.Label(world_bottom, style="Faint.TLabel")
     world_status.pack(side="left", fill="x", expand=True)
-    forget_button = ttk.Button(world_bottom, text="覚えた曲を消す", state="disabled")
+    forget_button = ttk.Button(world_bottom, text=t("覚えた曲を消す"), state="disabled")
     forget_button.pack(side="right")
 
     #: 世界の木の行の id。"w:<フォルダ>" / "a:<フォルダ>|<土地id>" / "f:<フォルダ>|<土地id>/<施設id>" / "d:<フォルダ>"
@@ -669,8 +723,9 @@ def build_window(model):
             iid = "w:" + folder
             world_tree.insert("", "end", iid=iid, text=folder, values=("",))
             world_tree.insert(iid, "end", iid=iid + "|" + LOADING, text=LOADING)
-        world_status.configure(text="{} 世界（{}）".format(len(model.worlds), saves.saves_dir(model.data_root))
-                               if model.worlds else "世界が見つかりません: " + saves.saves_dir(model.data_root))
+        world_status.configure(text=t("{count} 世界（{path}）", count=len(model.worlds),
+                                      path=saves.saves_dir(model.data_root))
+                               if model.worlds else t("世界が見つかりません: {path}", path=saves.saves_dir(model.data_root)))
 
     def world_target_of(iid):
         """行の id から (フォルダ, 群, 場所)。世界の行やダンジョンの束は None。"""
@@ -690,7 +745,7 @@ def build_window(model):
             world_tree.delete(child)
         places = model.open_world(folder)
         if places is None:
-            world_tree.insert(iid, "end", iid=iid + "|" + "読めない", text="（セーブを読めません）")
+            world_tree.insert(iid, "end", iid=iid + "|" + "読めない", text=t("（セーブを読めません）"))
             return
         key = model.world_keys[folder]
         dungeons = [a for a in places["areas"] if a["size"] == "dungeon"]
@@ -700,21 +755,22 @@ def build_window(model):
             insert_area(iid, folder, area)
         if dungeons:
             bundle = "d:" + folder
-            world_tree.insert(iid, "end", iid=bundle, text="ダンジョン（{}）".format(len(dungeons)), values=("",))
+            world_tree.insert(iid, "end", iid=bundle, text=t("ダンジョン（{count}）", count=len(dungeons)), values=("",))
             for area in dungeons:
                 insert_area(bundle, folder, area)
         if key != folder:
-            world_tree.item(iid, text="{}（{}）".format(folder, key))
+            world_tree.item(iid, text=t("{folder}（{name}）", folder=folder, name=key))
         refresh_world_rows()
 
     def insert_area(parent, folder, area):
         aid = "a:" + folder + "|" + area["id"]
-        text = "{}（{}）".format(area["name"] or "土地 " + area["id"], SIZE_LABEL.get(area["size"], area["size"] or "?"))
+        size = t(SIZE_LABEL[area["size"]]) if area["size"] in SIZE_LABEL else (area["size"] or "?")
+        text = t("{name}（{size}）", name=area["name"] or t("土地 {id}", id=area["id"]), size=size)
         world_tree.insert(parent, "end", iid=aid, text=text, values=("",), open=area["size"] != "dungeon")
         for facility in area["facilities"]:
             fid = "f:" + folder + "|" + area["id"] + "/" + facility["id"]
-            label = CATEGORY_LABEL.get(facility["type"], facility["type"] or "?")
-            world_tree.insert(aid, "end", iid=fid, text="{}「{}」".format(label, facility["name"]), values=("",))
+            world_tree.insert(aid, "end", iid=fid, text=t("{kind}「{name}」", kind=shown_category(facility["type"]),
+                                                          name=facility["name"]), values=("",))
 
     def refresh_world_rows():
         for (key, group, place), weights in model.world_playlists.items():
@@ -739,7 +795,7 @@ def build_window(model):
     editor = ttk.Frame(main, padding=(8, 0, 0, 0))
     main.add(editor, weight=4)
 
-    head = ttk.Label(editor, text="左で場所を選んでください", style="Sub.TLabel")
+    head = ttk.Label(editor, text=t("左で場所を選んでください"), style="Sub.TLabel")
     head.pack(anchor="w", pady=(0, 6))
 
     bottom = ttk.Frame(editor)
@@ -750,30 +806,30 @@ def build_window(model):
 
     #: いま編集している場所。None / ("category", 鍵) / ("world", 世界の鍵, 群, 場所, 見出し)
     current = {"target": None, "quiet": False, "remember": {}}
-    where_choices = [ANY] + [WHERE_LABEL[k] for k in ("assets", "state")]
+    where_choices = [t(ANY)] + [shown_where(k) for k in ("assets", "state")]
 
     def make_list(parent, columns, headings, widths, with_weight):
         box = ttk.Frame(parent)
         # 絞り込みの欄は2行。1行に並べると右の欄が狭いときに置き場と重みが切れる。
         bar = ttk.Frame(box)
         bar.pack(fill="x", pady=(0, 2))
-        ttk.Label(bar, text="曲名", style="Group.TLabel").pack(side="left")
+        ttk.Label(bar, text=t("曲名"), style="Group.TLabel").pack(side="left")
         name_var = tk.StringVar()
         ttk.Entry(bar, textvariable=name_var, width=14).pack(side="left", padx=(4, 8))
-        ttk.Label(bar, text="フォルダ", style="Group.TLabel").pack(side="left")
-        folder_var = tk.StringVar(value=ANY)
-        folder_box = ttk.Combobox(bar, textvariable=folder_var, values=[ANY] + model.folders(),
+        ttk.Label(bar, text=t("フォルダ"), style="Group.TLabel").pack(side="left")
+        folder_var = tk.StringVar(value=t(ANY))
+        folder_box = ttk.Combobox(bar, textvariable=folder_var, values=folder_choices(),
                                   state="readonly", width=14)
         folder_box.pack(side="left", padx=(4, 0))
         bar2 = ttk.Frame(box)
         bar2.pack(fill="x", pady=(0, 4))
-        ttk.Label(bar2, text="置き場", style="Group.TLabel").pack(side="left")
-        where_var = tk.StringVar(value=ANY)
+        ttk.Label(bar2, text=t("置き場"), style="Group.TLabel").pack(side="left")
+        where_var = tk.StringVar(value=t(ANY))
         ttk.Combobox(bar2, textvariable=where_var, values=where_choices,
                      state="readonly", width=13).pack(side="left", padx=(4, 8))
         min_var = tk.StringVar()
         if with_weight:
-            ttk.Label(bar2, text="重み ≧", style="Group.TLabel").pack(side="left")
+            ttk.Label(bar2, text=t("重み ≧"), style="Group.TLabel").pack(side="left")
             ttk.Spinbox(bar2, from_=0, to=1000, width=5, textvariable=min_var).pack(
                 side="left", padx=(4, 8))
         shown = ttk.Label(bar2, style="Faint.TLabel")
@@ -781,8 +837,8 @@ def build_window(model):
 
         tree = ttk.Treeview(box, columns=columns, show="headings", selectmode="browse")
         for col, heading, (width, anchor, stretch) in zip(columns, headings, widths):
-            tree.heading(col, text=heading)
-            tree.column(col, width=width, anchor=anchor, stretch=stretch)
+            tree.heading(col, text=t(heading))
+            tree.column(col, width=column_width(t(heading), width), anchor=anchor, stretch=stretch)
         scroll = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=scroll.set, height=8)
         scroll.pack(side="right", fill="y")
@@ -793,25 +849,25 @@ def build_window(model):
                      "where": where_var, "min": min_var, "shown": shown}
 
     pool_box, pool = make_list(
-        panes, ("name", "folder", "where"), ("曲名", "フォルダ", "置き場"),
+        panes, ("name", "folder", "where"), (i18n.mark("曲名"), i18n.mark("フォルダ"), i18n.mark("置き場")),
         ((220, "w", True), (130, "w", False), (110, "w", False)), False)
     used_box, used = make_list(
         panes, ("name", "folder", "where", "weight", "share"),
-        ("曲名", "フォルダ", "置き場", "重み", "確率"),
+        (i18n.mark("曲名"), i18n.mark("フォルダ"), i18n.mark("置き場"), i18n.mark("重み"), i18n.mark("確率")),
         ((200, "w", True), (120, "w", False), (110, "w", False), (56, "e", False), (56, "e", False)), True)
     panes.add(pool_box, weight=1)
     panes.add(used_box, weight=1)
 
-    ttk.Button(bottom, text="全て使う", command=lambda: set_all(None)).pack(side="left")
-    ttk.Button(bottom, text="使う >>", width=8,
+    ttk.Button(bottom, text=t("全て使う"), command=lambda: set_all(None)).pack(side="left")
+    ttk.Button(bottom, text=t("使う >>"), width=button_width(t("使う >>"), 8),
                command=lambda: move(pool["tree"].focus(), True)).pack(side="left", padx=(6, 12))
-    ttk.Button(bottom, text="全て外す", command=lambda: set_all(0)).pack(side="right")
-    ttk.Button(bottom, text="<< 外す", width=8,
+    ttk.Button(bottom, text=t("全て外す"), command=lambda: set_all(0)).pack(side="right")
+    ttk.Button(bottom, text=t("<< 外す"), width=button_width(t("<< 外す"), 8),
                command=lambda: move(used["tree"].focus(), False)).pack(side="right", padx=(6, 6))
     weight_var = tk.StringVar()
     spin = ttk.Spinbox(bottom, from_=0, to=1000, width=6, textvariable=weight_var)
     spin.pack(side="right", padx=(6, 12))
-    ttk.Label(bottom, text="選んだ曲の重み").pack(side="right")
+    ttk.Label(bottom, text=t("選んだ曲の重み")).pack(side="right")
     # 使う曲の数はボタンの段の上の行に分ける。同じ段に置くと、枠が狭いときに右の部品の下へ潜って切れる。
     summary = ttk.Label(editor, style="Faint.TLabel")
     summary.pack(side="bottom", fill="x", pady=(6, 0), after=bottom)
@@ -834,19 +890,20 @@ def build_window(model):
 
     def weights():
         """いま編集している場所の {鍵: 重み}。場所が無ければ空。"""
-        t = target()
-        if not t:
+        place = target()
+        if not place:
             return {}
-        if t[0] == "category":
-            return model.playlists[t[1]]
-        return model.world_weights(t[1], t[2], t[3])
+        if place[0] == "category":
+            return model.playlists[place[1]]
+        return model.world_weights(place[1], place[2], place[3])
 
     def filter_of(part):
         try:
             min_weight = int(float(part["min"].get() or 0))
         except ValueError:
             min_weight = 0
-        return part["name"].get().strip(), part["folder"].get(), part["where"].get(), min_weight
+        return (part["name"].get().strip(), filter_value(part["folder"].get(), (ANY, ROOT_FOLDER)),
+                filter_value(part["where"].get(), (ANY,) + tuple(WHERE_LABEL.values())), min_weight)
 
     def visible(part):
         """その一覧の絞り込みに掛かる鍵。"""
@@ -890,27 +947,29 @@ def build_window(model):
             kinds.set(key, "count", str(len(model.used(key))) if model.used(key) else "")
 
     def refresh(keep=None):
-        t = target()
+        place = target()
         pool["tree"].delete(*pool["tree"].get_children())
         used["tree"].delete(*used["tree"].get_children())
         refresh_kinds()
         refresh_world_rows()
-        if not t:
-            head.configure(text="左で場所を選んでください")
+        if not place:
+            head.configure(text=t("左で場所を選んでください"))
             summary.configure(text="")
             pool["shown"].configure(text="")
             used["shown"].configure(text="")
             forget_button.configure(state="disabled")
             update_title()
             return
-        if t[0] == "category":
-            note = CATEGORY_NOTE.get(t[1]) or ""
-            head.configure(text="{}{}".format(CATEGORY_LABEL.get(t[1], t[1]), "　" + note if note else ""))
+        if place[0] == "category":
+            note = CATEGORY_NOTE.get(place[1]) or ""
+            label = shown_category(place[1])
+            head.configure(text=t("{label}　{note}", label=label, note=t(note)) if note else label)
             forget_button.configure(state="disabled")
         else:
-            chosen = model.chosen_of(t[1], t[2], t[3])
-            head.configure(text="{}　この場所だけの曲。使う曲が無ければ一括設定の曲を鳴らす{}".format(
-                t[4], "。覚えた曲: " + name_of(chosen) if chosen else ""))
+            chosen = model.chosen_of(place[1], place[2], place[3])
+            head.configure(text=t("{place}　この場所だけの曲。使う曲が無ければ一括設定の曲を鳴らす。覚えた曲: {track}",
+                                  place=place[4], track=name_of(chosen)) if chosen
+                           else t("{place}　この場所だけの曲。使う曲が無ければ一括設定の曲を鳴らす", place=place[4]))
             forget_button.configure(state="normal" if chosen else "disabled")
         current_weights = weights()
         shares = model.shares(current_weights)
@@ -919,28 +978,30 @@ def build_window(model):
         used_keys = [k for k in visible(used) if current_weights.get(k, 0) > 0]
         for key in pool_keys:
             pool["tree"].insert("", "end", iid=key, values=(
-                name_of(key), folder_of(key), WHERE_LABEL.get(model.pool[key], model.pool[key])),
+                name_of(key), shown_folder(folder_of(key)), shown_where(model.pool[key])),
                 tags=("on" if current_weights.get(key, 0) > 0 else "off",))
         for key in used_keys:
             used["tree"].insert("", "end", iid=key, values=(
-                name_of(key), folder_of(key), WHERE_LABEL.get(model.pool[key], model.pool[key]),
+                name_of(key), shown_folder(folder_of(key)), shown_where(model.pool[key]),
                 current_weights[key], "{:.0f}%".format(shares[key])))
         # 右に入っている曲は左では薄く出す（同じ曲が2度見えても迷わないように）。
         pool["tree"].tag_configure("on", foreground="#646b76")
-        pool["shown"].configure(text="{} / {} 曲".format(len(pool_keys), len(model.pool)))
-        used["shown"].configure(text="{} / {} 曲".format(len(used_keys), len(used_all)))
+        pool["shown"].configure(text=t("{shown} / {total} 曲", shown=len(pool_keys), total=len(model.pool)))
+        used["shown"].configure(text=t("{shown} / {total} 曲", shown=len(used_keys), total=len(used_all)))
         total = sum(current_weights.values())
         if not model.pool:
-            text = "曲が見つかりません。上の2つのフォルダに .mp3 / .ogg / .wav を置いてください"
+            text = t("曲が見つかりません。上の2つのフォルダに .mp3 / .ogg / .wav を置いてください")
         elif not used_all:
-            if t[0] == "world":
-                text = "使う曲がありません。一括設定の段（{}）が使われます".format("土地の種類" if t[2] == "areas" else "施設の種類")
-            elif t[1].startswith("area:"):
-                text = "使う曲がありません。この種類の土地では土地に焼き付いた曲が鳴ります"
+            if place[0] == "world":
+                text = (t("使う曲がありません。一括設定の段（土地の種類）が使われます") if place[2] == "areas"
+                        else t("使う曲がありません。一括設定の段（施設の種類）が使われます"))
+            elif place[1].startswith("area:"):
+                text = t("使う曲がありません。この種類の土地では土地に焼き付いた曲が鳴ります")
             else:
-                text = "使う曲がありません。この種類の施設では土地の曲がそのまま続きます"
+                text = t("使う曲がありません。この種類の施設では土地の曲がそのまま続きます")
         else:
-            text = "{} 曲中 {} 曲を使います。重みの合計 {}".format(len(model.pool), len(used_all), total)
+            text = t("{all} 曲中 {used} 曲を使います。重みの合計 {total}", all=len(model.pool), used=len(used_all),
+                     total=total)
         summary.configure(text=text)
         if keep and used["tree"].exists(keep):
             used["tree"].selection_set(keep)
@@ -977,8 +1038,8 @@ def build_window(model):
             on_world_select()
 
     def forget():
-        t = target()
-        if t and t[0] == "world" and model.clear_chosen(t[1], t[2], t[3]):
+        place = target()
+        if place and place[0] == "world" and model.clear_chosen(place[1], place[2], place[3]):
             refresh()
 
     forget_button.configure(command=forget)
@@ -1021,44 +1082,43 @@ def build_window(model):
     spin.bind("<Return>", on_weight)
 
     status = ttk.Label(footer, style="Faint.TLabel",
-                       text="保存すると次の移動から効く")
+                       text=t("保存すると次の移動から効く"))
     status.pack(side="left")
 
     def rescan():
         if model.dirty() and not messagebox.askyesno(
-                "読み直す", "未保存の変更があります。破棄して読み直しますか？", parent=root):
+                t("読み直す"), t("未保存の変更があります。破棄して読み直しますか？"), parent=root):
             return
         model.reload()
         default_var.set(str(model.default_weight))
         for key, var in bool_vars.items():
             var.set(bool(model.settings.get(key, SETTING_DEFAULTS.get(key))))
         for part in (pool, used):
-            part["folder_box"].configure(values=[ANY] + model.folders())
+            part["folder_box"].configure(values=folder_choices())
         fill_worlds()
         current["target"] = None
         on_tab()
-        status.configure(text="読み直しました（{} 曲）".format(len(model.pool)))
+        status.configure(text=t("読み直しました（{count} 曲）", count=len(model.pool)))
 
     def save():
         if model.save():
             refresh()
             # 書いた先だけを並べる（`model.written`）。
             # 何も動いていない回に名前を出すと、その先を書いたように読める。
-            status.configure(text="保存しました {}  {}".format(
-                time.strftime("%H:%M:%S"),
-                " / ".join(model.written) if model.written else "（変更はありません）"))
+            status.configure(text=t("保存しました {time}  {path}", time=time.strftime("%H:%M:%S"),
+                                    path=" / ".join(model.written) if model.written else t("（変更はありません）")))
         else:
-            messagebox.showerror("保存に失敗しました",
-                                 "{} か worlds\\ に書けませんでした。\n"
-                                 "ファイルが読めない間は上書きしません。".format(model.playlist_path),
+            messagebox.showerror(t("保存に失敗しました"),
+                                 t("{path} か worlds\\ に書けませんでした。\n"
+                                   "ファイルが読めない間は上書きしません。", path=model.playlist_path),
                                  parent=root)
 
     def close():
         modtool.close_window(root, model.root, MOD_DIR, model.dirty, model.save)
 
-    ttk.Button(footer, text="閉じる", command=close).pack(side="right")
-    ttk.Button(footer, text="保存", style="Accent.TButton", command=save).pack(side="right", padx=(0, 6))
-    ttk.Button(footer, text="読み直す", command=rescan).pack(side="right", padx=(0, 6))
+    ttk.Button(footer, text=t("閉じる"), command=close).pack(side="right")
+    ttk.Button(footer, text=t("保存"), style="Accent.TButton", command=save).pack(side="right", padx=(0, 6))
+    ttk.Button(footer, text=t("読み直す"), command=rescan).pack(side="right", padx=(0, 6))
     root.protocol("WM_DELETE_WINDOW", close)
 
     # 最初は宿屋を出しておく（いちばん使われる種類）。
@@ -1086,9 +1146,9 @@ def build_window(model):
     sash["id"] = main.bind("<Configure>", place_sash, add="+")
 
     if not model.pool:
-        messagebox.showinfo("街・施設BGMの選曲",
-                            "曲が1つも見つかりません。\n\n{}\n{}\n\nに .mp3 / .ogg / .wav を置いて「読み直す」".format(
-                                model.asset_dir or "（ゲームの場所が未設定）", model.state_dir),
+        messagebox.showinfo(t(TITLE),
+                            t("曲が1つも見つかりません。\n\n{assets}\n{state}\n\nに .mp3 / .ogg / .wav を置いて「読み直す」",
+                              assets=model.asset_dir or t("（ゲームの場所が未設定）"), state=model.state_dir),
                             parent=root)
     return root
 
@@ -1137,6 +1197,7 @@ def main(argv):
     if "--dump" in argv:
         dump(model)
         return 0
+    modtool.use_game_language(MOD_DIR)
     build_window(model).mainloop()
     return 0
 

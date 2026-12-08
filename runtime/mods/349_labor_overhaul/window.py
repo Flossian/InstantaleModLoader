@@ -10,9 +10,11 @@
 """
 import os
 
-from instantale_modloader import panels, ui
+from instantale_modloader import i18n, panels, ui
 
 from . import view as words
+
+t = i18n.translator(__file__)
 
 #: 色（`view.py` の色の鍵から引く）。
 COLORS = {
@@ -45,7 +47,7 @@ BUTTON_HOVER = (1, 1, 1, 0.15)
 BUTTON_DOWN = (1, 1, 1, 0.22)
 #: マウスの見張りの置き場（`Window` の属性）。注入し直しても見張りが1つだけ残るように、前の世代を外して結び直す。
 HOVER_ATTR = "_instantale_labor_overhaul_hover"
-TENURE_LABEL = "勤続"
+TENURE_LABEL = i18n.mark("勤続")
 #: 札の題の帯と、項目名の枠の塗り。項目名の枠の幅はウィンドウの中で一番長い項目名に合わせ、値の書き出しを全札でそろえる。
 BAND_FILL = (0.12, 0.12, 0.14, 1)
 CHIP_FILL = (0.16, 0.16, 0.18, 1)
@@ -58,8 +60,16 @@ TAG_PAD = 16
 GAUGE_BAR = 10
 GAUGE_GAP = 4
 GAUGE_TRACK = (0.20, 0.20, 0.22, 1)
-#: 見出しの項目の区切り。
-SUBTITLE_SEP = "　｜　"
+#: 見出しの項目の区切りと、項目名と値・帯の題と添え書きの間の空き。
+SUBTITLE_SEP = i18n.mark("　｜　")
+GAP = i18n.mark("　")
+#: 札の題と行の値が欄に収まらないときに、字を縮めてよい下限（画面の言語 → (題, 行の値) の字の大きさの倍率）。
+#: 英語の施設名は日本語より長く、題が「…」で切れた。縮めても入らない分だけ今までどおり「…」で詰める。
+#: 表に無い言語（日本語）は縮めない（見た目を変えない）。
+SHRINK_FLOORS = {"en": (panels.META, panels.TICK)}
+#: 縮めた字の幅の測り直しの回数と、1回ごとに掛ける倍率（字の幅は大きさにほぼ比例するが、丸めで少しはみ出す）。
+SHRINK_RETRIES = 3
+SHRINK_STEP = 0.97
 
 
 def color_of(key, default=panels.TEXT):
@@ -111,13 +121,48 @@ def _fit_keep(kit, text, keep, scale, room):
     return head[:low] + "…" + keep if low else text
 
 
+def _shrink_floor(which):
+    """画面の言語で字を縮めてよい下限（`SHRINK_FLOORS` の `which` 番目。0 が題、1 が行の値）。縮めない言語は None。"""
+    floors = SHRINK_FLOORS.get(t.lang())
+    return floors[which] if floors else None
+
+
+def _fitting_scale(kit, text, scale, room, floor):
+    """`text` を幅 `room` の1行に収める字の大きさの倍率。
+
+    `scale` で収まればそのまま。収まらなければ縮めるが `floor` より小さくしない。`floor` が None なら縮めない。
+    """
+    if floor is None or floor >= scale or room <= 0 or not text:
+        return scale
+    natural = _text_width(kit, text, scale)
+    if natural <= room:
+        return scale
+    fitted = max(floor, scale * room / natural)
+    for _ in range(SHRINK_RETRIES):
+        if fitted <= floor or _text_width(kit, text, fitted) <= room:
+            break
+        fitted = max(floor, fitted * SHRINK_STEP)
+    return fitted
+
+
+def _shrink_to_fit(kit, label, text, scale, floor):
+    """1行の字 `label` を、欄の幅が決まるたびに収まる大きさへ縮める（`floor` が None なら何もしない）。"""
+    if floor is None:
+        return label
+
+    def follow(w, _value):
+        w.font_size = kit.base * _fitting_scale(kit, text, scale, w.width - 2, floor)
+    label.bind(width=follow)
+    return label
+
+
 def _label_names(cards):
     """札に出る項目名（行の名前と、勤続の欄があれば「勤続」）。"""
     names = []
     for card in cards:
         names += [label for label, _value in card.get("rows") or []]
         if card.get("tenure") is not None:
-            names.append(TENURE_LABEL)
+            names.append(t(TENURE_LABEL))
     return names
 
 
@@ -300,8 +345,8 @@ class LaborWindow(object):
             pieces = []
             for number, (label, value) in enumerate(model["subtitle"]):
                 if number:
-                    pieces.append((SUBTITLE_SEP, panels.FAINT))
-                pieces += [(label + "　", panels.DIM), (value, panels.TEXT)]
+                    pieces.append((t(SUBTITLE_SEP), panels.FAINT))
+                pieces += [(label + t(GAP), panels.DIM), (value, panels.TEXT)]
             root.add_widget(kit.label(panels.markup(pieces), panels.META, use_markup=True))
         for text, key in model.get("notes") or []:
             root.add_widget(kit.label(text, panels.META, color_of(key, panels.DIM)))
@@ -462,23 +507,36 @@ class LaborWindow(object):
             head.add_widget(kit.framed(mark, color=color, fill=panels.BG))
             fixed.append(mark)
 
+        title_floor = _shrink_floor(0)
+
         def fit_title(*_a):
             others = sum(widget.width for widget in fixed) + head.spacing * (len(head.children) - 1) \
                 + head.padding[0] + head.padding[2]
-            title.width = max(0, min(natural + 2, head.width - others))
-            title.text = _fit_keep(kit, card["title"], card.get("keep"), panels.NAME, title.width - 2)
+            room = head.width - others
+            # 英語では収まらない題の字を縮める（`SHRINK_FLOORS`）。日本語は縮めず、大きさも幅も前と同じ
+            scale = _fitting_scale(kit, card["title"], panels.NAME, room - 2, title_floor)
+            width = natural if scale == panels.NAME else _text_width(kit, card["title"], scale)
+            title.font_size = kit.base * scale
+            title.width = max(0, min(width + 2, room))
+            title.text = _fit_keep(kit, card["title"], card.get("keep"), scale, title.width - 2)
         head.bind(width=fit_title)
         for widget in fixed:
             widget.bind(width=fit_title)
         fit_title()
         right.add_widget(head)
         label_color = panels.FAINT if grey else panels.DIM
+        value_floor = _shrink_floor(1)
+
+        def value_line(text, color, halign="left"):
+            """行の値の1行。英語では欄に収まらない字を縮める（`SHRINK_FLOORS`）。"""
+            return _shrink_to_fit(kit, _line(kit, text, panels.META, color, halign=halign), text, panels.META,
+                                  value_floor)
 
         def labeled(label, value, color):
             row = BoxLayout(orientation="horizontal", size_hint_y=None, height=self.row_height(),
                             spacing=kit.px(CHIP_GAP))
             row.add_widget(_chip(kit, label, self.chip_width, self.row_height(), label_color))
-            row.add_widget(_line(kit, value, panels.META, color))
+            row.add_widget(value_line(value, color))
             return row
         for label, value in card["rows"]:
             right.add_widget(labeled(label, value, main))
@@ -486,11 +544,16 @@ class LaborWindow(object):
         if tenure is not None:
             top = len(words.rules.RANKS) - 1
             color = panels.FAINT if grey else color_of(words.GOLD if tenure["stage"] == top else words.GOOD)
-            row = labeled(TENURE_LABEL, tenure["name"], color)
+            row = labeled(t(TENURE_LABEL), tenure["name"], color)
             if not grey:
-                row.add_widget(_line(kit, tenure["next"], panels.META, panels.DIM, halign="right"))
+                # 段の名前は字の幅どおりにし、残りの幅を昇格までの日数に回す（半分ずつでは英語の日数の文が「…」で切れた）。
+                # 段の名前は左寄せ・日数は右寄せなので、どちらも切れていなければ字の位置は前と同じ
+                rank = row.children[0]
+                rank.size_hint_x = None
+                rank.width = _text_width(kit, tenure["name"], panels.META) + 2
+                row.add_widget(value_line(tenure["next"], panels.DIM, halign="right"))
             right.add_widget(row)
-            names = [rank[0] for rank in words.rules.RANKS]
+            names = words.rank_names()
             right.add_widget(_gauge(kit, names, tenure["stage"], color))
         right.add_widget(Widget())
         if card.get("buttons"):
@@ -644,7 +707,7 @@ class Strip(object):
         room = width - px(STRIP_PAD) * 2 - px(10) - ((head_h + px(10)) if _exists(model.get("face")) else 0)
         title_text = model.get("title") or ""
         title_need = (_text_width(kit, title_text, panels.BODY)
-                      + _text_width(kit, "　" + (model.get("sub") or ""), panels.TICK))
+                      + _text_width(kit, t(GAP) + (model.get("sub") or ""), panels.TICK))
 
         def side_need(text):
             return max(_text_width(kit, right, panels.BODY), _text_width(kit, text, panels.TICK)) + 2
@@ -654,7 +717,7 @@ class Strip(object):
         # 題だけで欄を超えるときは、役名を残して施設名を詰め、添え書きは出さない（1行の後ろから詰めると役名が消える）
         fitted = _fit_keep(kit, title_text, model.get("keep"), panels.BODY, room - side_w - 2)
         sub = "" if fitted != title_text else "[size={}]{}[/size]".format(
-            int(kit.base * panels.TICK), panels.markup([("　" + (model.get("sub") or ""), panels.DIM)]))
+            int(kit.base * panels.TICK), panels.markup([(t(GAP) + (model.get("sub") or ""), panels.DIM)]))
         middle.add_widget(_line(kit, panels.markup([(fitted, panels.TEXT)]) + sub, panels.BODY, use_markup=True))
         middle.add_widget(_line(kit, model.get("line") or "", panels.TICK, panels.DIM))
         head.add_widget(middle)

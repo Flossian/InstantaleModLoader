@@ -20,6 +20,11 @@
   経路       偽の LlamaCppClient の chat に流すと user 本文だけが伸び、system は変わらず、
              送られた本文に種があり、[SEED] がログに残る
   小さな表   注入時の自己検証だった確かめ（単体・衛兵・人でない・町・主人公・割合0）を固定の入力で通す
+  英語表示   英語のプロンプトの印（【NPC to generate】・[NPC Generation Elements]・one player character）で見分け、
+             英語の見出し・添え書き・呼び方・句の繋ぎで足す。人でない語は語の境目で見る。
+             日本語の頼みは英語表示で、英語の頼みは日本語表示で触らない。表に無い言語は何もしない。
+             同梱の英語の表は日本語の表と同じ形（軸・句の数・割合・drops・not_for）で、性別の語が無い。
+             表は seeds.en.json → seeds.default.en.json → 日本語の表の順。1句の上限は言語ごと
 """
 
 import importlib.util
@@ -39,6 +44,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
+from instantale_modloader import i18n                  # noqa: E402
 
 
 def find_mod(suffix):
@@ -105,6 +111,42 @@ PLAYER = ["あなたは大人向けの無骨で無慈悲なダークファンタ
 # さいころの後に来る立ち絵の要素の頼み（create_look）。種は付けない。
 PLAYER_LOOK = ["あなたはダークファンタジーRPGの管理者です。物語の主人公の外見のカテゴリと立ち絵の英語の画像生成プロンプトを設定してください。",
                "【設定】- 主人公の名前: 見本\n- 外見: 見本の外見\n"]
+
+# 英語表示の頼み。ゲームの英語のプロンプトの書き出しと印の行の形。
+EN_SINGLE = ["Output in the following JSON format: {'properties': {'category': ..., 'look_description': ...}}",
+             "You are a character generation AI for a dark fantasy RPG.\nBased on the given character name, overview, "
+             "and the following specifications, define the character details.",
+             "【NPC to generate】\n- Name: Innkeeper\n- Overview: Runs an old roadside inn alone.\n- Strength rank: 8\n"]
+EN_GUARD = ["type", "You are a character generation AI for a dark fantasy RPG.\nDesign a guard NPC who appears to "
+            "arrest or fight the player when a crime is committed.\n- look_description: Describe the character's appearance",
+            "【World information】\n- Worldview: Sample\n【NPC to generate】\n- Strength rank: 20\n"]
+EN_GUARD_NAMED = ["type", "Design a guard NPC who appears to arrest or fight the player",
+                  "【NPC to generate】\n- Name: Gatekeeper\n- Overview: Guards the gate\n- Strength rank: 20\n"]
+EN_TOWN = ["Output in the following JSON format: {'$defs': {'NPC': {'look_description': ...}}}",
+           "You are a world map generator for a dark fantasy RPG. Following the given world overview and instructions, "
+           "generate detailed information for a single area.",
+           "Please generate detailed information for an area.\n[NPC Generation Elements]\n- Name: Write the NPC's name.\n"
+           "[World Data]\n- World overview: Sample\n\n[Target Area Data]\n- settlement_name: Windvale\n"
+           "- settlement_size: village\n"]
+EN_QUEST = ["type", "instructions", "[Target Area Data]\n- settlement_name: Windvale\nCreate a quest"]
+EN_PLAYER = ["You are the character generation AI for the mature, rugged, and merciless dark fantasy RPG 'Instantale'.\n",
+             "Based on the specifications below, please generate **one player character** **at random**.\n"
+             "【Instructions】\n- Character creation is done by spending 'talent points'.\n"
+             "- Talent points available this time: **30**\n"]
+EN_PLAYER_LOOK = ["You are the overseer of a dark fantasy RPG. Set the appearance category and an English image "
+                  "generation prompt for the protagonist's standing portrait.",
+                  "【Settings】- Protagonist's name: Sample\n- Appearance: Sample appearance\n"]
+EN_DOLL = EN_SINGLE[:2] + ["【NPC to generate】\n- Name: Stone Warden\n- Overview: An ancient Golem guarding the ruins.\n"
+                           "- Strength rank: 30\n"]
+EN_DOLL_BY_NAME = EN_SINGLE[:2] + ["【NPC to generate】\n- Name: Training Puppets\n- Overview: Sparring partners.\n"
+                                   "- Strength rank: 30\n"]
+EN_SPIRITED = EN_SINGLE[:2] + ["【NPC to generate】\n- Name: Lute Player\n- Overview: A free-spirited machinist who "
+                               "plays in taverns.\n- Strength rank: 5\n"]
+EN_TABLES = {
+    "look": [("hair", ["Short reddish-brown hair"], 100), ("eyes", ["Russet-brown eyes"], 100), ("skin", ["Fair skin"], 100)],
+    "personality": [("talk", ["Taciturn"], 100)],
+    "description": [("origin", ["A drifter"], 100)],
+}
 
 TABLES = {
     "look": [("髪", ["赤茶の髪を短く刈っている"], 100), ("瞳", ["鳶色の瞳"], 100), ("肌", ["色白"], 100)],
@@ -501,6 +543,153 @@ def main():
     check("割合0なら何も足さない",
           mod.inject(sample_town, sample_tables, rng, chance=0)[0] is None)
 
+    # -- 英語表示 ----------------------------------------------------------------
+    print("\n[英語表示]")
+    english = (EN_SINGLE, EN_GUARD, EN_TOWN, EN_PLAYER, EN_DOLL)
+    check("日本語表示では英語の頼みを触らない",
+          all(mod.classify(t) is None for t in english)
+          and all(mod.inject(t, EN_TABLES, random.Random(1)) == (None, []) for t in english))
+    with i18n.override("en"):
+        check("英語: 単体", mod.classify(EN_SINGLE) == ("single", 2), mod.classify(EN_SINGLE))
+        check("英語: 町", mod.classify(EN_TOWN) == ("town", 2), mod.classify(EN_TOWN))
+        check("英語: ランダム作成の主人公", mod.classify(EN_PLAYER) == ("player", 1), mod.classify(EN_PLAYER))
+        check("英語: 衛兵・衛兵の語のある単体・依頼生成・立ち絵の要素は触らない",
+              all(mod.classify(t) is None for t in (EN_GUARD, EN_GUARD_NAMED, EN_QUEST, EN_PLAYER_LOOK)))
+        check("英語: 名前だけで概要が無ければ触らない",
+              mod.classify(["type", "instructions", "【NPC to generate】\n- Name: x\n- Strength rank: 8\n"]) is None)
+        check("英語表示では日本語の頼みを触らない",
+              all(mod.classify(t) is None for t in (SINGLE, TOWN, PLAYER, GUARD)))
+        got, made = mod.inject(EN_SINGLE, EN_TABLES, random.Random(1), chance=100)
+        head_single, head_town = mod.HEADS["en"]
+        foot_single, foot_player, foot_town = mod.FOOTS["en"]
+        check("英語の単体: user 本文だけ伸び、英語の見出しと添え書き。句は「. 」で繋ぎ「.」で終わる",
+              got is not None and got[:2] == EN_SINGLE[:2] and got[2].startswith(EN_SINGLE[2])
+              and "\n" + head_single + "\n" in got[2] and got[2].endswith(foot_single + "\n")
+              and "Short reddish-brown hair. " in made[0][1] and made[0][1].endswith("A drifter.")
+              and not any("　" <= ch <= "鿿" for ch in made[0][1]),
+              got)
+        check("英語の単体: 2度目は触らない", mod.classify(got) is None)
+        check("英語の単体: 添え書きは置き換えの決まりまで英語",
+              "replace it with something that can. Do not force it to fit. Do not use phrases that cannot be "
+              "replaced." in got[2] and "置き換え" not in got[2])
+        got, made = mod.inject(EN_PLAYER, EN_TABLES, random.Random(1), chance=100)
+        check("英語の主人公: 種と添え書きが user 本文に付き、system は変わらない",
+              got is not None and got[0] == EN_PLAYER[0] and made[0][0] == "主人公"
+              and foot_player in got[1] and "\n" + head_single + "\n" in got[1]
+              and "Make the skills and traits match the content after any replacement." in got[1], got)
+        got, made = mod.inject(EN_TOWN, EN_TABLES, random.Random(2), chance=100, residents=2, adventurers=1)
+        labels = [label for label, _line in made]
+        check("英語の町: 主5人＋住民2＋冒険者1を英語で名指し",
+              labels == ["owner of the inn", "owner of the guild", "owner of the administrative_office",
+                         "owner of the medical_facility", "owner of the general_store",
+                         "person 1 in residents", "person 2 in residents", "person 1 in adventurers"], labels)
+        check("英語の町: [ … ] の見出し・添え書き・1人1行。日本語の言語の指示は足さない",
+              got[2].startswith(EN_TOWN[2]) and "\n" + head_town + "\n" + foot_town + "\n- owner of the inn: " in got[2]
+              and all("- {}: {}".format(l, t) in got[2] for l, t in made)
+              and mod.FOOT_TOWN_LANG not in got[2] and "image_generation_prompt" not in foot_town, got[2][-400:])
+        check("英語の町: 2度目は触らない", mod.classify(got) is None)
+        check("英語: 概要・名前が人でない存在なら触らない（大文字・複数形も）",
+              mod.inject(EN_DOLL, EN_TABLES, random.Random(1)) == (None, [])
+              and mod.inject(EN_DOLL_BY_NAME, EN_TABLES, random.Random(1)) == (None, [])
+              and mod.non_human_word(EN_DOLL[2]) == "Golem" and mod.non_human_word(EN_DOLL_BY_NAME[2]) == "Puppets"
+              and mod.skipped_word(EN_DOLL) == "Golem", mod.non_human_word(EN_DOLL[2]))
+        check("英語: 語の一部（free-spirited・machinist）には当てない",
+              mod.non_human_word(EN_SPIRITED[2]) is None and mod.inject(EN_SPIRITED, EN_TABLES, random.Random(1))[0] is not None)
+        check("英語: 名前と概要の行の外は見ない",
+              mod.non_human_word("A village haunted by ghosts\n【NPC to generate】\n- Name: Innkeeper\n"
+                                 "- Overview: Runs an inn\n- Strength rank: 8\nStrong enough to slay a dragon") is None)
+        check("英語: lang を省くと表示の言語、渡せばその言語",
+              mod.classify(EN_SINGLE, "ja") is None and mod.classify(SINGLE, "ja") == ("single", 2))
+    check("表に無い言語は何もしない（日本語の印で探さない）",
+          mod.classify(SINGLE, "zh-Hant") is None and mod.inject(TOWN, TABLES, random.Random(1), lang="zh-Hant") == (None, [])
+          and mod.non_human_word(DOLL[2], "zh-Hant") is None)
+    check("lang を渡せば表示の言語によらず英語の印", mod.classify(EN_TOWN, "en") == ("town", 2))
+
+    # 同梱の英語の表
+    en_path = mod.seeds_path(MOD_DIR, "en")
+    check("英語の表は seeds.default.en.json", en_path and os.path.basename(en_path) == "seeds.default.en.json", en_path)
+    bundled_en = mod.read_seeds(en_path, "en")
+    bundled_ja = mod.read_seeds(os.path.join(MOD_DIR, mod.DEFAULT_SEEDS_FILE_NAME), "ja")
+    check("英語の表も外見9軸・性格6軸・来歴9軸で、軸ごとの句の数と割合が日本語の表と同じ",
+          all([(len(rows), c) for _a, rows, c in bundled_en[s]] == [(len(rows), c) for _a, rows, c in bundled_ja[s]]
+              for s in mod.SECTIONS), [(len(bundled_en[s]), len(bundled_ja[s])) for s in mod.SECTIONS])
+    en_names = {s: [a for a, _r, _c in bundled_en[s]] for s in mod.SECTIONS}
+    ja_names = {s: [a for a, _r, _c in bundled_ja[s]] for s in mod.SECTIONS}
+    rename = {ja: en for s in mod.SECTIONS for ja, en in zip(ja_names[s], en_names[s])}
+    check("英語の表の not_for は日本語の表と同じ軸・同じ役",
+          all({rename[a]: set(r) for a, r in bundled_ja["_not_for"][s].items()}
+              == {a: set(r) for a, r in bundled_en["_not_for"][s].items()} for s in mod.SECTIONS)
+          and bundled_en["_roles"] == bundled_ja["_roles"], bundled_en["_not_for"])
+    check("英語の表の drops は日本語の表と同じ数で、宛先は英語の軸の名前",
+          all(len(bundled_en["_drops"][s]) == len(bundled_ja["_drops"][s]) for s in mod.SECTIONS)
+          and bundled_en["_drops"]["look"].get(("hair length", "Hair cropped short")) == ["hairstyle"]
+          and all(t in en_names["description"] + en_names["look"] for s in mod.SECTIONS
+                  for targets in bundled_en["_drops"][s].values() for t in targets), bundled_en["_drops"])
+    en_rows = [p for s in mod.SECTIONS for _a, rows, _c in bundled_en[s] for p in rows]
+    check("英語の表の句は日本語の字も句点も無く、末尾に . を付けない（繋ぐときに付ける）",
+          not any(any("　" <= ch <= "鿿" for ch in p) or p.endswith(".") for p in en_rows),
+          [p for p in en_rows if p.endswith(".")][:3])
+    check("英語の表の句は上限 150 字に収まり、同梱の最長は 80 字以下",
+          all(mod.usable(p, mod.PHRASE_LIMITS["en"]) for p in en_rows) and max(len(p) for p in en_rows) <= 80,
+          max(en_rows, key=len))
+    import re as _re
+    gendered_en = [p for p in en_rows if _re.search(
+        r"\b(?:he|she|his|her|him|man|woman|men|women|boy|girl|wife|husband|son|daughter|mother|father|"
+        r"sister|brother|beard|bride|groom)\b", p, _re.I)]
+    check("英語の表に性別を決める語が無い", not gendered_en, gendered_en)
+    en_lines = [mod.compose_person(bundled_en, random.Random(i), lang="en") for i in range(300)]
+    hair_rows = {p: a for a, rows, _c in bundled_en["look"] if "hair" in a for p in rows}
+    def hair_adjacent(line):
+        flags = [p in hair_rows for p in line.rstrip(".").split(". ")]
+        first = flags.index(True) if True in flags else 0
+        return all(flags[first:first + sum(flags)])
+    check("英語の表: hair の軸は隣り合う", all(hair_adjacent(l) for l in en_lines), en_lines[:2])
+    en_owners = [mod.compose_person(bundled_en, random.Random(i), role="owner", lang="en") for i in range(300)]
+    en_players = [mod.compose_person(bundled_en, random.Random(i), role="player", lang="en") for i in range(300)]
+    place_en = {p for a, rows, _c in bundled_en["description"]
+                if a in ("reason for being here", "current worry", "reputation in town") for p in rows}
+    age_en = {p for a, rows, _c in bundled_en["look"] if a == "apparent age" for p in rows}
+    check("英語の表: 施設の主に子どもが出ない（十代は出る）",
+          not any("still be called a child" in l for l in en_owners) and any("mid-teens" in l for l in en_owners))
+    check("英語の表: 主人公には年齢と土地に住む人の軸が付かない",
+          not any(p in l.rstrip(".").split(". ") for l in en_players for p in place_en | age_en)
+          and any("eyes" in l for l in en_players), [l for l in en_players if any(p in l for p in age_en)][:2])
+    check("英語の表: 子どもの年齢と前の生業が同じ人物に出ない",
+          not any(("mid-teens" in l or "still be called a child" in l) and "Once " in l for l in en_lines))
+
+    # 表のファイルの選び方（120_ の名簿と同じ決まり）
+    tmp = tempfile.mkdtemp(prefix="npc_variety_en_")
+    try:
+        def put(name, data):
+            with io.open(os.path.join(tmp, name), "w", encoding="utf-8") as fh:
+                json.dump(data, fh, ensure_ascii=False)
+        put("seeds.default.json", {"look": {"髪": ["黒い髪", "x" * 61]}})
+        check("英語の表が無ければ日本語の表へ落ちる", os.path.basename(mod.seeds_path(tmp, "en")) == "seeds.default.json")
+        check("1句の上限は言語ごと（日本語 60・英語 150）",
+              mod.read_seeds(mod.seeds_path(tmp), "ja")["look"] == [("髪", ["黒い髪"], 100)]
+              and mod.read_seeds(mod.seeds_path(tmp), "en")["look"] == [("髪", ["黒い髪", "x" * 61], 100)])
+        put("seeds.json", {"look": {"髪": ["手元の髪"]}})
+        put("seeds.default.en.json", {"look": {"hair": ["Black hair"]}})
+        check("英語では同梱の英語の表が日本語の手元の表より先",
+              os.path.basename(mod.seeds_path(tmp, "en")) == "seeds.default.en.json"
+              and os.path.basename(mod.seeds_path(tmp)) == "seeds.json"
+              and os.path.basename(mod.seeds_path(tmp, "ja")) == "seeds.json")
+        put("seeds.en.json", {"look": {"hair": ["My hair"]}})
+        check("英語の手元の表 seeds.en.json が最優先", os.path.basename(mod.seeds_path(tmp, "en")) == "seeds.en.json")
+        check("同梱の表の対応（手元 → 同じ言語の同梱）",
+              os.path.basename(mod.bundled_path_of(tmp, os.path.join(tmp, "seeds.en.json"))) == "seeds.default.en.json"
+              and os.path.basename(mod.bundled_path_of(tmp, os.path.join(tmp, "seeds.json"))) == "seeds.default.json"
+              and mod.bundled_path_of(tmp, os.path.join(tmp, "other.json")) is None)
+        reports = []
+        seed_file = mod.SeedFile(tmp, reports.append)
+        got_en = seed_file.current("en")
+        got_ja = seed_file.current("ja")
+        check("SeedFile: 言語が替われば読むファイルも替わる",
+              got_en["look"] == [("hair", ["My hair"], 100)] and got_ja["look"] == [("髪", ["手元の髪"], 100)]
+              and "seeds.en.json" in reports[0] and "seeds.json" in reports[-1], reports)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
     # -- 経路 --------------------------------------------------------------------
     print("\n[経路]")
     out_dir = tempfile.mkdtemp(prefix="npc_variety_out_")
@@ -540,6 +729,40 @@ def main():
         check("[SKIP] が残る（人でない単体1）", log.count("[SKIP]") == 1 and "ゴーレム" in log, log[-400:])
         check("[SEED] に種の文","宿屋(inn)の owner:" in log and "この人物:" in log, log[-400:])
         check("例外を握り潰していない", not ctx.errors, ctx.errors)
+    finally:
+        for name, fn in _PRISTINE.items():
+            setattr(FakeClient, name, fn)
+        shutil.rmtree(out_dir, ignore_errors=True)
+
+    print("\n[経路（英語表示）]")
+    out_dir = tempfile.mkdtemp(prefix="npc_variety_out_en_")
+    try:
+        with i18n.override("en"):
+            client = FakeClient()
+            ctx = FakeCtx(client, out_dir, MOD_DIR)
+            mod.RNG = random.Random(7)
+            mod.apply(ctx)
+            check("英語: 仕掛かった記録は英語の表", any("armed on" in l and "句 from seeds.default.en.json" in l
+                                                  for l in ctx.lines), ctx.lines)
+            head_single, head_town = mod.HEADS["en"]
+            client.chat("m", [{"role": "system", "content": EN_SINGLE[0]}, {"role": "system", "content": EN_SINGLE[1]},
+                              {"role": "user", "content": EN_SINGLE[2]}])
+            sent = client.sent[-1]
+            check("英語の chat: user 本文に英語の種が載り、system は変わらない",
+                  head_single in sent[2]["content"] and sent[1]["content"] == EN_SINGLE[1]
+                  and not any("぀" <= ch <= "鿿" for ch in sent[2]["content"]), sent[2]["content"][-300:])
+            client.chat("m", [{"role": "system", "content": EN_TOWN[1]}, {"role": "user", "content": EN_TOWN[2]}])
+            check("英語の chat: 町は12人ぶん", client.sent[-1][1]["content"].count("\n- ") >= 12 + 2
+                  and head_town in client.sent[-1][1]["content"], client.sent[-1][1]["content"][-300:])
+            client.chat("m", [{"role": "system", "content": EN_DOLL[1]}, {"role": "user", "content": EN_DOLL[2]}])
+            check("英語の chat: 人でない単体はそのまま", client.sent[-1][1]["content"] == EN_DOLL[2])
+            client.chat("m", [{"role": "system", "content": SINGLE[1]}, {"role": "user", "content": SINGLE[2]}])
+            check("英語の chat: 日本語の頼みはそのまま", client.sent[-1][1]["content"] == SINGLE[2])
+        with io.open(os.path.join(out_dir, mod.LOG_BASENAME), encoding="utf-8") as fh:
+            log = fh.read()
+        check("英語: [SEED] 2つと [SKIP] 1つ", log.count("[SEED]") == 2 and log.count("[SKIP]") == 1
+              and "Golem" in log and "owner of the inn:" in log, log[-400:])
+        check("英語: 例外を握り潰していない", not ctx.errors, ctx.errors)
     finally:
         for name, fn in _PRISTINE.items():
             setattr(FakeClient, name, fn)

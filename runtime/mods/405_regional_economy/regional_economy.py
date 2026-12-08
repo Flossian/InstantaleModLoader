@@ -102,9 +102,13 @@ import sys
 import threading
 import typing
 
-from instantale_modloader import arrivals, frames, items, llm, prices, shopping, twin_windows, ui
+from instantale_modloader import arrivals, frames, i18n, items, llm, prices, shopping, twin_windows, ui
 from instantale_modloader.state import (world_filename, world_key,
                                         world_key_of_dict)
+
+#: 品名の後ろに付ける印の訳（`lang/<言語>.json`。TECH.md §5.17）。
+#: LLM へ送るプロンプトと、設定の値（表示の形・特産品の印の選択肢）は訳さない。
+t = i18n.translator(__file__)
 
 
 # ---- 設定（mod.json の default と一致させる。tools/check_mods.py が検査する）
@@ -145,6 +149,15 @@ WORLD_OVERVIEW_CHARS = None
 AREA_OVERVIEW_CHARS = None
 LIST_ITEM_CHARS = 240
 ITEM_DESCRIPTION_CHARS = None
+#: 要約の字数（設定 `REGIONAL_ECONOMY_SUMMARY_CHARS` は日本語の字数）に掛ける言語ごとの倍率。
+#: 英語は日本語の1字がおよそ2〜3字に当たる見込みで 2.5（既定の 200 字なら 500 字）。表に無い言語は設定の値のまま。
+SUMMARY_CHAR_RATIOS = {"ja": 1, "en": 2.5}
+#: プロフィールの JSON 形式の見本に入れる仮の値（要約・主要産業・特産品・供給過多品・不足品）。
+#: 見本の言語に答えが引きずられないよう、英語の世界には英語の仮の値を見せる。
+JSON_LABELS = {
+    "ja": ("要約", "主要産業{}", "特産品{}", "供給過多品{}", "不足品{}"),
+    "en": ("summary", "industry {}", "product {}", "surplus good {}", "shortage good {}"),
+}
 # 売買の窓だけに掛ける。所持品は None、402の受け渡しは "party_transfer"
 # （GAME.md §2.13）。地域の需給は交易の値段の話なので、
 # 売り買いをしない窓では触らない。
@@ -165,8 +178,8 @@ SETTLEMENT_SIZES = ("village", "town", "city")
 GAIN_MARK_COLOR = "#7fdf7f"
 LOSS_MARK_COLOR = "#ff8c8c"
 
-#: 変動の書き方。`{:+d}` に割合が入る。何の割合かを書いておく。
-PERCENT_FORMAT = "（価格{:+d}%）"
+#: 変動の書き方。`{percent:+d}` に割合が入る。何の割合かを書いておく。
+PERCENT_FORMAT = i18n.mark("（価格{percent:+d}%）")
 
 #: 表示の形。**`mod.json` の選択肢と同じ綴りにすること**（`check_mods` が見る）。
 #: 選ぶ画面で形が分かるよう、綴りそのものに例を入れてある。
@@ -178,6 +191,8 @@ MARK_STYLE_ARROW = "矢印（↑↑ ↓↓）"
 #: （向きと色で別々のことを言うと、読み方が2通りに割れる）。
 ARROW_MARKS = {1: "↓↓", 2: "↓", 4: "↑", 5: "↑↑"}
 SPECIALTY_MARK_CHOICES = ("（特産品）", "※", "★", "なし")
+#: 訳を引く原文（`SPECIALTY_MARK` の既定と同じ文字列）。設定の値がこの形のときだけ引く。
+DEFAULT_SPECIALTY_MARK_TEXT = i18n.mark("（特産品）")
 VALID_RARITIES = {
     "common", "rare", "magical", "epic", "legendary", "mythic",
 }
@@ -509,7 +524,7 @@ def _normalize_profile(data):
     profile = {
         "regional_economy_summary": frames.short(
             data.get("regional_economy_summary"),
-            REGIONAL_ECONOMY_SUMMARY_CHARS),
+            _summary_chars()),
         "major_industries": _list_value(data.get("major_industries")),
         "major_products": _list_value(data.get("major_products")),
         "surplus_goods": _list_value(data.get("surplus_goods")),
@@ -707,24 +722,36 @@ def _normalize_classification(data, item, record):
     }
 
 
+def _summary_chars(lang=None):
+    """要約の字数の目安と上限。設定の値は日本語の字数で、英語は `SUMMARY_CHAR_RATIOS` の倍率を掛ける。"""
+    ratio = llm.for_language(SUMMARY_CHAR_RATIOS, lang)
+    if ratio is None:
+        return REGIONAL_ECONOMY_SUMMARY_CHARS
+    return int(round(REGIONAL_ECONOMY_SUMMARY_CHARS * ratio))
+
+
 def _build_messages(snapshot):
-    """systemへ指示、userへ現在エリアの最小資料を分けて渡す。"""
+    """systemへ指示、userへ現在エリアの最小資料を分けて渡す。
+
+    指示は日本語のまま、書かせる言語だけ世界の言語にする（`llm.language_name` と `llm.add_language_rule`。TECH.md §5.3）。
+    """
+    labels = llm.for_language(JSON_LABELS, fallback="ja")
     json_format = json.dumps({
-        "regional_economy_summary": "要約",
+        "regional_economy_summary": labels[0],
         "major_industries": [
-            "主要産業{}".format(number)
+            labels[1].format(number)
             for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)
         ],
         "major_products": [
-            "特産品{}".format(number)
+            labels[2].format(number)
             for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)
         ],
         "surplus_goods": [
-            "供給過多品{}".format(number)
+            labels[3].format(number)
             for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)
         ],
         "shortage_goods": [
-            "不足品{}".format(number)
+            labels[4].format(number)
             for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)
         ],
     }, ensure_ascii=False)
@@ -737,12 +764,12 @@ def _build_messages(snapshot):
         "・各エリアでは交易が行われています。\n"
         "・制作するのは1つのエリアであり、世界全体ではありません。必ず得手不得手が存在します。\n\n"
         "【地域経済の制作】\n"
-        "- regional_economy_summary:このエリアだけで行われている経済活動を概要として日本語で{}文字程度記述。\n"
-        "- major_industries:このエリアだけでの主要産業を{}つ日本語で記述。\n"
-        "- major_products:このエリアでの特産品を{}つ日本語で記述。\n"
-        "- surplus_goods:このエリアで供給過多になりやすい物品を{}つ日本語で記述。"
+        "- regional_economy_summary:このエリアだけで行われている経済活動を概要として{lang}で{}文字程度記述。\n"
+        "- major_industries:このエリアだけでの主要産業を{}つ{lang}で記述。\n"
+        "- major_products:このエリアでの特産品を{}つ{lang}で記述。\n"
+        "- surplus_goods:このエリアで供給過多になりやすい物品を{}つ{lang}で記述。"
         "（注意：特産品と同じでも構わないが、供給過多になりやすいのに何故特産品であるのかは妥当性を考えること）\n"
-        "- shortage_goods:このエリアで不足・輸入依存である物品を{}つ日本語で記述\n\n"
+        "- shortage_goods:このエリアで不足・輸入依存である物品を{}つ{lang}で記述\n\n"
         "【規則】\n"
         "・『金属』『食料』のように一般化させてはならない。"
         "（例：現実世界でいえば（金属→銅鉱石、食料→トウモロコシ）のように、細分化すること。"
@@ -751,25 +778,26 @@ def _build_messages(snapshot):
         "（例：現実世界でいえば（石油→ガソリンは2段階、銅鉱石→銅のインゴット→銅の鍋は3段階、"
         "羊→羊毛→羊毛布→羊毛布団は4段階）といった具合で考える。世界観に従い、"
         "謎の産出物は{}段階を経て、製品になると考える）\n"
-        "・major_products、surplus_goods、shortage_goodsの物品名は必ず日本語で書く。\n"
+        "・major_products、surplus_goods、shortage_goodsの物品名は必ず{lang}で書く。\n"
         "・上記3欄の物品名へ『高級な』『上質な』などの品質・価値を飾る語を絶対に付けない。"
         "物品そのものを指す、短く具体的な普通名詞にする。\n"
         "・上記3欄では『魔物の』『竜の』『○○由来の』など、所有・出所を前置きする接続語を原則使わない。"
         "世界観上どうしても物品を識別できない場合だけ使い、同じ接続語は3欄を通して1度までとする。\n"
         "・surplus_goodsとshortage_goodsに同じ物品は記述してはならない。\n\n"
     ).format(
-        REGIONAL_ECONOMY_SUMMARY_CHARS,
+        _summary_chars(),
         REGIONAL_ECONOMY_ITEM_COUNT,
         REGIONAL_ECONOMY_ITEM_COUNT,
         REGIONAL_ECONOMY_ITEM_COUNT,
         REGIONAL_ECONOMY_ITEM_COUNT,
         REGIONAL_ECONOMY_PROCESSING_STAGES,
+        lang=llm.language_name(),
     ) + "【JSON形式】\n" + json_format
     user_content = json.dumps(snapshot, ensure_ascii=False, indent=2)
-    return [
+    return llm.add_language_rule([
         {"role": "system", "content": system_content},
         {"role": "user", "content": user_content},
-    ]
+    ])
 
 
 def _ask_profile(ctx, write, snapshot):
@@ -791,7 +819,7 @@ def _ask_profile(ctx, write, snapshot):
         _build_messages(snapshot),
         timeout=LLM_TIMEOUT,
         structure=structure,
-        max_tokens=((REGIONAL_ECONOMY_SUMMARY_CHARS +
+        max_tokens=((_summary_chars() +
                      REGIONAL_ECONOMY_ITEM_COUNT * LIST_ITEM_CHARS) * 4),
         label="regional economy profile",
         write=write,
@@ -834,9 +862,9 @@ def _build_classification_messages(snapshot, record, items):
         "major_productの場合も地域との関連の強さを1〜5で示す。\n"
         "- matched_goods は地域経済欄から照合に使った物品名を記載する。該当しなければ空配列。\n"
         "- relation:direct、derived、none のいずれか。\n"
-        "- reason:判断理由を日本語で短く記載。推論を行った場合はA→B→C...といった、推論の経由も記載。\n"
+        "- reason:判断理由を{lang}で短く記載。推論を行った場合はA→B→C...といった、推論の経由も記載。\n"
         "- n:入力の商品に振られた番号をそのまま返す。\n"
-    ).format(rounds, rounds)
+    ).format(rounds, rounds, lang=llm.language_name())
     location = json.dumps({
         "world_key": snapshot.get("world_key", ""),
         "area_id": snapshot.get("area_id", ""),
@@ -864,10 +892,10 @@ def _build_classification_messages(snapshot, record, items):
         "\n\n【売買画面の全商品】\n" +
         json.dumps(item_data, ensure_ascii=False, indent=2)
     )
-    return [
+    return llm.add_language_rule([
         {"role": "system", "content": instruction.rstrip() + "\n"},
         {"role": "user", "content": user_content},
-    ]
+    ])
 
 
 def _normalize_batch(data, items, record):
@@ -1064,14 +1092,14 @@ def _specialty_messages(snapshot, record, product, value):
         "あなたはRPGの店へ地域の特産品を1個だけ追加する担当です。"
         "JSONオブジェクト1個だけを返してください。配列や前後の説明は返しません。\n\n"
         "【必須規則】\n"
-        "・item_nameは指定された特産品名と一字一句同じ日本語にする。"
+        "・item_nameは指定された特産品名と一字一句同じ{lang}にする。"
         "高級な、上質な、希少な等の装飾語を足さない。\n"
         "・1個の普通の商品として説明し、別の都市や世界の設定を混ぜない。\n"
         "・item_category.typeとsub_typeは次の許可された組合せだけを使う。\n{}\n"
         "・rarityは common、rare、magical、epic、legendary、mythic のどれか。\n"
         "・item_appearanceは画像生成用の短い英語1文にする。\n"
         "・valueは指定値をそのまま返す。金額や能力値は考えない。"
-    ).format("\n".join(category_lines))
+    ).format("\n".join(category_lines), lang=llm.language_name())
     payload = {
         "world_key": snapshot.get("world_key", ""),
         "area_id": snapshot.get("area_id", ""),
@@ -1081,11 +1109,11 @@ def _specialty_messages(snapshot, record, product, value):
         "major_product": product,
         "value": value,
     }
-    return [
+    return llm.add_language_rule([
         {"role": "system", "content": system_text},
         {"role": "user", "content": json.dumps(
             payload, ensure_ascii=False, indent=2)},
-    ]
+    ])
 
 
 def _normalize_specialty(raw, product, value):
@@ -1339,7 +1367,7 @@ def _score_percent(score):
     # 値段の話なのか能力値の話なのか読み取れない。
     # 説明欄に値段だけのラベルは無く（`109_` の実測で name / attributes / desc の
     # 3枚）、値段は `attributes` の文へ混ざるので、数字の隣には置けない。
-    return PERCENT_FORMAT.format(percent) if percent else ""
+    return t(PERCENT_FORMAT, percent=percent) if percent else ""
 
 
 def configured_score_mark(score):
@@ -1692,6 +1720,8 @@ def apply(ctx):
         if (specialty_choice not in SPECIALTY_MARK_CHOICES or
                 specialty_choice == "なし"):
             specialty_choice = ""
+        if specialty_choice == DEFAULT_SPECIALTY_MARK_TEXT:
+            specialty_choice = t(DEFAULT_SPECIALTY_MARK_TEXT)
         specialty_text = specialty_choice if is_specialty else ""
         suffix_parts = [text for text in (score_text, specialty_text) if text]
         suffix = (" " + " ".join(suffix_parts)) if suffix_parts else ""

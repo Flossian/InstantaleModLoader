@@ -11,7 +11,10 @@
 
 根拠が無いときの答えは、手配中は 0（怯える。手配を数える MOD の素の動きと同じ）、平時は 1（普段どおり）。
 """
-from instantale_modloader import frames, llm
+from instantale_modloader import frames, i18n, llm
+
+#: 物語欄に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。LLM へ送る文は訳さない。
+t = i18n.translator(__file__)
 
 WANTED, USUAL = "wanted", "usual"
 FAVOR, NEUTRAL, AGAINST = 0, 1, 2
@@ -22,22 +25,27 @@ NAMES = {
 #: 根拠が無いときの答え（頼みの文と、判定が無いときの決め方の両方で使う）。
 DEFAULT = {WANTED: FAVOR, USUAL: NEUTRAL}
 
-#: 店主の反応の1文の上限（字）。
-LINE_LIMIT = 120
+#: 店主の反応の1文（`line`）は切らない。物語欄に出るだけでプロンプトには入らず、暴走は答えのトークンの上限
+#: （`ASK_MAX_TOKENS`）で止まる。字数で切ると1文の途中で欠けていたため。
 #: 判定の理由をログに残す上限（字）。
 REASON_LIMIT = 80
+#: 言語ごとの上限（`llm.for_language` で引く。表に無い言語は上の日本語の値）。
+#: 英語は日本語の1字が2〜3字に当たる見込みで、同じ中身の理由が収まる長さにした。
+REASON_LIMITS = {"ja": REASON_LIMIT, "en": 200}
 
 NOTICES = {
-    WANTED: {FAVOR: "手配書の顔に気づいた店主は、怯えたように値を改めた。",
-             NEUTRAL: "{name}は手配書の顔に気づいたが、いつもどおりの値で応じてくれた。",
-             AGAINST: "手配書の顔に気づいた店主は、足元を見るように値を吊り上げた。"},
-    USUAL: {FAVOR: "{name}は少し値を負けてくれた。",
+    WANTED: {FAVOR: i18n.mark("手配書の顔に気づいた店主は、怯えたように値を改めた。"),
+             NEUTRAL: i18n.mark("{name}は手配書の顔に気づいたが、いつもどおりの値で応じてくれた。"),
+             AGAINST: i18n.mark("手配書の顔に気づいた店主は、足元を見るように値を吊り上げた。")},
+    USUAL: {FAVOR: i18n.mark("{name}は少し値を負けてくれた。"),
             NEUTRAL: "",
-            AGAINST: "{name}は値をふっかけてきた。"},
+            AGAINST: i18n.mark("{name}は値をふっかけてきた。")},
 }
 #: 値段の動きの括弧書き。0 は買値が下がり売値が上がる。2 は逆。
-RATE_TEXT = {FAVOR: ("（買値 -{pct}%{sell}）", "・売値 +{pct}%"),
-             AGAINST: ("（買値 +{pct}%{sell}）", "・売値 -{pct}%")}
+RATE_TEXT = {FAVOR: (i18n.mark("（買値 -{pct}%{sell}）"), i18n.mark("・売値 +{pct}%")),
+             AGAINST: (i18n.mark("（買値 +{pct}%{sell}）"), i18n.mark("・売値 -{pct}%"))}
+#: 物語欄の1行で店主の名前が引けないときの呼び名（画面に出す所でだけ引く）。
+KEEPER_FALLBACK = i18n.mark("店主")
 
 PLAYER_BLOCK = """【プレイヤー】
 - 名前: {player}
@@ -104,14 +112,18 @@ def clean(text, limit):
     return frames.short(text or "", limit, collapse=True)
 
 
-def parse(data):
-    """LLM の答え（辞書）を `(応じ方, 理由, 1文)` に。読めなければ None。"""
+def parse(data, lang="ja"):
+    """LLM の答え（辞書）を `(応じ方, 理由, 1文)` に。読めなければ None。
+
+    `lang` は頼んだ言語（理由の字数の上限を言語ごとの表から引く）。1文は空白を畳むだけで切らない。
+    """
     if not isinstance(data, dict):
         return None
     value = clamp_stance(data.get("stance"))
     if value is None:
         return None
-    return value, clean(data.get("reason"), REASON_LIMIT), clean(data.get("line"), LINE_LIMIT)
+    reason_limit = llm.for_language(REASON_LIMITS, lang) or REASON_LIMIT
+    return value, clean(data.get("reason"), reason_limit), clean(data.get("line"), None)
 
 
 def fallback(mode, affinity, threshold):
@@ -159,7 +171,7 @@ def rate_text(stance, pct, sell_too):
     if stance not in RATE_TEXT:
         return ""
     head, sell = RATE_TEXT[stance]
-    return head.format(pct=pct, sell=sell.format(pct=pct) if sell_too else "")
+    return t(head, pct=pct, sell=t(sell, pct=pct) if sell_too else "")
 
 
 def notice(mode, stance, pct, sell_too, name, line=""):
@@ -167,7 +179,9 @@ def notice(mode, stance, pct, sell_too, name, line=""):
 
     平時の普段どおりで1文も無ければ空（何も出さない）。
     """
-    head = line or NOTICES[mode][stance].format(name=name or "店主")
+    template = NOTICES[mode][stance]
+    shown = t(KEEPER_FALLBACK) if not name or name == KEEPER_FALLBACK else name
+    head = line or (t(template, name=shown) if template else "")
     if not head:
         return ""
     return head + rate_text(stance, pct, sell_too)

@@ -12,13 +12,16 @@
 
 import re
 
+from instantale_modloader import items as _items
+
 #: ★に上がる、素手で殴った回数。
 SKILL_STEPS = (20, 60, 120, 200, 300)
 #: ★ひとつが能力値いくつ分か。
 STAR_ABILITY = 2
 #: 籠手の品の `attributes['item_detail']`。
 GAUNTLETS = "gauntlets"
-#: 防具の能力値の名前。
+#: 防具の能力値の名前（原文）。品からは `stat_of` がローダの `items.attr_get` で読む
+#: （英語の世界の品の `Defense` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
 DEFENSE = "防御力"
 
 
@@ -100,7 +103,7 @@ def stat_of(item, name):
     attrs = getattr(item, "attributes", None)
     if not isinstance(attrs, dict):
         return 0.0
-    return max(0.0, number(attrs.get(name), 0.0))
+    return max(0.0, number(_items.attr_get(attrs, name), 0.0))
 
 
 def is_weapon(item):

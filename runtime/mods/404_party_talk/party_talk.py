@@ -48,6 +48,10 @@ MOD 専用プロンプトで LLM を1回だけ呼ぶ。返答のうちアンカ�
 - 表情を見せる MOD（`347_`）がローダの窓口 `expressions` に宣言していれば、LLM に返させる各要素に
   表情（`expression`）を足し、RULES に説明を1行足す。喋った仲間の枠をその表情の差分に替え、
   喋らなかった仲間はふだんの顔に戻す。差分の無い人物・印の合わない差分はゲームの立ち絵のまま（窓口の `image`）。
+- 英語表示（TECH.md §5.3）では、英語の facilitator も `llm.wrap_prompt` で横取りする。
+  プロンプト（RULES）は日本語のまま、出力の言語の指示だけを足す（`llm.add_language_rule`）。
+  RULES の中の行動描写の例だけは英語の文にした（`RULE_EXAMPLES`。例に引かれて（）の中が日本語で返ったため）。
+  アンカーが黙っていたときの行動描写は英語の文（`SILENT_ANCHORS`）。
   ゲームが相手枠を出し直したときに備え、並べ直すたびに控えた表情を当て直す。
 
 もとは MoririnJP 氏の `404_party_talk` v6（提供元の README.txt は work フォルダ）。
@@ -57,8 +61,11 @@ import random
 import sys
 import typing
 
-from instantale_modloader import choices, expressions, frames, llm, loads, talks, ui
+from instantale_modloader import choices, expressions, frames, i18n, llm, loads, talks, ui
 from instantale_modloader.state import WorldStore, world_key
+
+#: 選択肢の文言の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -67,7 +74,7 @@ START_LABEL = "パーティーメンバーと話す"
 
 # パーティー会話の間だけ「会話を終了する」をこう描く
 END_LABEL = "話し合いを終了する"
-#: ゲーム自身の「会話を終了する」の文言（パーティー会話でないときに戻す先）。
+#: ゲーム自身の「会話を終了する」の文言（パーティー会話でないときに戻す先）。画面にはゲームの表の訳で戻す（`i18n.game`）。
 GAME_END_LABEL = "会話を終了する"
 
 # 名簿の先頭から数えて何人まで載せるか
@@ -87,6 +94,9 @@ PORTRAIT_LEFT = 0.32
 PORTRAIT_RIGHT = 0.68
 
 # ---- 設定にしない定数 ----------------------------------------------------
+#: 訳を引く原文（`START_LABEL` / `END_LABEL` の既定と同じ文字列）。設定の値がこの形のときだけ引く。
+DEFAULT_START_LABEL_TEXT = i18n.mark("パーティーメンバーと話す")
+DEFAULT_END_LABEL_TEXT = i18n.mark("話し合いを終了する")
 # 仲間がこの人数未満なら選択肢を出さない（1人なら普通の会話で足りる）。
 MIN_MEMBERS = 2
 # 選択肢の dict に付ける印のキー。値は START_MARK / TALK_MARK。
@@ -95,9 +105,9 @@ MARK_KEY = "mod_party_talk_action"
 START_MARK = "start"
 # NPC 不在で本体の「会話する」が無いときに足す、自前の「会話する」の印。
 TALK_MARK = "talk"
-# 自前の「会話する」の文言（本体と同じ）。
+# 自前の「会話する」の文言（本体と同じ）。画面にはゲームの表の訳で出す（`i18n.game`）。
 TALK_LABEL = "会話する"
-# 自前の一覧の戻る選択肢（本体と同じ文言）。
+# 自前の一覧の戻る選択肢（本体と同じ文言）。画面にはゲームの表の訳で出す（`i18n.game`）。
 BACK_LABEL = "やめる"
 # この MOD（と旧版）が作った選択肢の文言。前の版がセーブに焼いた残骸を窓口が文言で見分けて外す（`labels`）。
 OUR_LABELS = (START_LABEL, "＜パーティーメンバーと話す＞", TALK_LABEL)
@@ -124,6 +134,21 @@ STORE = "__instantale_party_talk__"
 # 同梱の llama-server の窓（16,384）に出力と会話の余りを残す（VERIFICATION.md §3.128）。
 # 人物1人ぶん・対話ログ・属性1項目・世界観には上限を置かない（長さは参加人数と HISTORY_TURNS で決まる。VERIFICATION.md §3.95）。
 PROMPT_CHARS = 20000
+# 言語ごとの上限（表に無い言語は PROMPT_CHARS）。英語は1トークンおよそ4字の目安で、同じ約 10,500 トークンは
+# 約 42,000 字に当たる。RULES などの日本語の部分は 1.9 字で1トークンのまま残るので、少し下げて 40000 字。
+# 英語の値が無く、英語の人物の塊が日本語の字数で削られていたため。
+PROMPT_CHARS_BY_LANGUAGE = {"en": 40000}
+#: アンカーが黙っていたときに補う行動描写（本体の会話履歴に入り、ゲームの会話のプロンプトにも載る）。
+#: 英語表示では英語の文（`llm.for_language` で引く。行の無い言語は日本語の文。TECH.md §5.3）。
+SILENT_ANCHOR = "（黙って話を聞いている）"
+SILENT_ANCHORS = {"ja": SILENT_ANCHOR, "en": "(listens in silence)"}
+#: RULES の中の例の文を、日本語以外の表示でその言語の文に差し替える組（`(日本語の原文, その言語の文)`）。
+#: 英語表示で、行動描写の例（`（小さく頷く）`・`返答文または（行動描写）`）に引かれて
+#: 台詞は英語・（）の中だけ日本語の答えが続いたため（docs/verification/3.151.md）。行の無い言語は差し替えない。
+RULE_EXAMPLES = {
+    "en": (("返答文または（行動描写）", "reply or (action)"),
+           ("（小さく頷く）", "(nods slightly)")),
+}
 
 # プロンプトへ載せる人物の属性。実行時オブジェクトから読む（順は表示順）。
 RAW_FIELDS = ("name", "category", "description", "personality", "profile",
@@ -174,6 +199,19 @@ EXPRESSION_EXAMPLE = ('"statement":"返答文または（行動描写）"}',
                       '"statement":"返答文または（行動描写）","expression":"neutral"}')
 
 
+def rule_examples(rules, lang=None):
+    """RULES の例の文を言語 `lang`（省けば今のプロンプトの言語）の文にする（`RULE_EXAMPLES`）。行の無い言語はそのまま。"""
+    for old, new in llm.for_language(RULE_EXAMPLES, lang) or ():
+        rules = rules.replace(old, new)
+    return rules
+
+
+def prompt_chars(lang=None):
+    """言語 `lang`（省けば今のプロンプトの言語）のプロンプト全体の上限（`PROMPT_CHARS_BY_LANGUAGE`、無ければ `PROMPT_CHARS`）。"""
+    found = llm.for_language(PROMPT_CHARS_BY_LANGUAGE, lang)
+    return PROMPT_CHARS if found is None else found
+
+
 def expression_guide():
     """表情の説明の1行（今の表情の一覧から組む。`343_` の追加の表情で変わる）。"""
     return EXPRESSION_GUIDE_HEAD + expressions.guide()
@@ -203,6 +241,20 @@ def parse_unstructured(raw):
     囲みを剥がして JSON を1つ取り出すところはローダの語彙（`llm.parse_json`）。
     """
     return llm.parse_json(raw)
+
+
+def start_label():
+    """「パーティーメンバーと話す」の画面の字。既定のままなら画面の言語で引き、手で書いた字は書いたまま。"""
+    if START_LABEL == DEFAULT_START_LABEL_TEXT:
+        return t(DEFAULT_START_LABEL_TEXT)
+    return START_LABEL
+
+
+def end_label():
+    """パーティー会話の間の「会話を終了する」の画面の字。既定のままなら画面の言語で引く。"""
+    if END_LABEL == DEFAULT_END_LABEL_TEXT:
+        return t(DEFAULT_END_LABEL_TEXT)
+    return END_LABEL
 
 
 def apply(ctx):
@@ -416,13 +468,14 @@ def apply(ctx):
         # 本体の facilitator と同じ見出しで載せる（【基本情報】- 世界観:）。
         world = "" if worldview is None else "\n\n【基本情報】\n- 世界観: " + frames.short(worldview, None)
         anchor = "\n\n【アンカーNPC】\n- id={} / 名前={}".format(anchor_id, anchor_name) if anchor_id else ""
-        head = ((with_expressions(RULES) if expressions.wanted() else RULES) + world
+        rules = with_expressions(RULES) if expressions.wanted() else RULES
+        head = (rule_examples(rules) + world
                 + "\n\n【プレイヤーキャラ】\n- 名前: " + player_name(app)
                 + "\n\n【参加NPC】\n" + index + anchor + "\n\n")
         tail = "\n\n【直近の対話ログ】\n" + (history(app) or "（会話開始直後）")
         people = "\n\n".join(blocks)
         # 上限を超えたら人物ブロックから削る。末尾から切ると直近の対話ログが先に消える。
-        budget = PROMPT_CHARS - len(head) - len(tail)
+        budget = prompt_chars() - len(head) - len(tail)
         if len(people) > budget:
             people = people[:max(0, budget)]
             write("prompt trimmed: people {} -> {} chars".format(len("\n\n".join(blocks)), len(people)))
@@ -449,7 +502,8 @@ def apply(ctx):
         name_to_id = {names[i]: i for i in ids}
         write("round {} LLM participants={} anchor={!r} prompt={} chars".format(
             int(st.get("round", 0)) + 1, sorted(allowed), anchor_name, len(text)))
-        messages = [{"role": "user", "content": text}]
+        # プロンプトは日本語のまま、出力の言語の指示だけを足す（日本語表示では何も足さない。TECH.md §5.3）
+        messages = llm.add_language_rule([{"role": "user", "content": text}])
 
         data = None
         response_cls = llm_response_structure()
@@ -527,7 +581,8 @@ def apply(ctx):
                                 "speaker": speaker, "statement": statement,
                                 "expression": expression})
         if not anchor_statement:
-            anchor_statement = "（黙って話を聞いている）"
+            found = llm.for_language(SILENT_ANCHORS)
+            anchor_statement = SILENT_ANCHOR if found is None else found
             dropped.append("anchor-missing:fallback-silent")
         st["pending"] = pending
         st["round"] = int(st.get("round", 0)) + 1
@@ -1000,8 +1055,9 @@ def apply(ctx):
         """自前の一覧のボタン。平時でなくなった・仲間が減ったら閉じる（None）。"""
         if not safe_normal(app) or not enough_members(app):
             return None
-        return [choices.Choice(START_LABEL, marks={MARK_KEY: START_MARK}, on_press=press_start),
-                choices.Choice(BACK_LABEL, on_press=lambda app: choices.close_screen(app, owner["key"]))]
+        return [choices.Choice(start_label(), marks={MARK_KEY: START_MARK}, on_press=press_start),
+                choices.Choice(i18n.game(BACK_LABEL),
+                               on_press=lambda app: choices.close_screen(app, owner["key"]))]
 
     def open_talk(app):
         """「パーティーメンバーと話す」を押した後。アンカーを選び、本体の会話に入る。
@@ -1029,7 +1085,7 @@ def apply(ctx):
             ui.character_name(app, anchor, fallback=anchor),
             [ui.character_name(app, i, fallback=i) for i in ids]))
         try:
-            screen.start_phase(app, cls(app, anchor), START_LABEL)
+            screen.start_phase(app, cls(app, anchor), start_label())
         except Exception:
             clear("start failed")
             ctx.log_exc("party talk: ConversationStartManager start_phase failed")
@@ -1060,7 +1116,7 @@ def apply(ctx):
                     schedule_layout(self)
                 return
             if isinstance(end_entry, dict) and end_entry.get("text") == END_LABEL:
-                end_entry["text"] = GAME_END_LABEL
+                end_entry["text"] = i18n.game(GAME_END_LABEL)
                 write("restored {!r} to {!r} (not a party talk)".format(END_LABEL, GAME_END_LABEL))
             old = [entry for entry in buttons
                    if isinstance(entry, dict) and MARK_KEY in entry and not choices.ours(entry)]
@@ -1076,11 +1132,11 @@ def apply(ctx):
             return None
         at = talk_list_slot(view)
         if at is not None:
-            return [choices.Choice(START_LABEL, place=choices.at(at), marks={MARK_KEY: START_MARK},
+            return [choices.Choice(start_label(), place=choices.at(at), marks={MARK_KEY: START_MARK},
                                    on_press=press_start)]
         if wants_own_talk_choice(app, view.buttons):
             # 本体も「会話する」は末尾に足す（GAME.md §2.21）
-            return [choices.Choice(TALK_LABEL, marks={MARK_KEY: TALK_MARK}, on_press=press_talk)]
+            return [choices.Choice(i18n.game(TALK_LABEL), marks={MARK_KEY: TALK_MARK}, on_press=press_talk)]
         return None
 
     def claim(app, view):
@@ -1096,7 +1152,7 @@ def apply(ctx):
         for entry in view.buttons:
             if not isinstance(entry, dict) or ui.Screen.marked_by_a_mod(entry):
                 continue                    # 今の口の MOD のボタン（印つき）は出さない
-            text = END_LABEL if entry is view.end_entry else str(entry.get("text") or "")
+            text = end_label() if entry is view.end_entry else str(entry.get("text") or "")
             out.append(choices.Choice(text, base=entry))
         return out
 
@@ -1123,11 +1179,12 @@ def apply(ctx):
                                    priority=CLAIM_PRIORITY, screens={TALK_LIST_SCREEN: talk_list_screen},
                                    labels=OUR_LABELS)
 
-    @ctx.wrap("scripts.llm.llm_manager:conversation_facilitator", required=False)
+    # 英語表示の facilitator（`scripts.llm.english.llm_manager`）にも当てる（`llm.wrap_prompt`。TECH.md §5.3）
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:conversation_facilitator", required=False)
     def facilitator(orig, *args, **kwargs):
         return intercept(orig, "facilitator", args, kwargs)
 
-    @ctx.wrap("scripts.llm.llm_manager:conversation_facilitator_after_retrieval", required=False)
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:conversation_facilitator_after_retrieval", required=False)
     def facilitator_after_retrieval(orig, *args, **kwargs):
         return intercept(orig, "retrieval facilitator", args, kwargs)
 

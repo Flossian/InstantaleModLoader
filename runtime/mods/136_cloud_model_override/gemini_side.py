@@ -37,9 +37,11 @@ Gemini 4 は暗黙のキャッシュだけで、印を付ける指定は無い�
 import re
 from urllib.parse import urlsplit
 
-from instantale_modloader import frames
+from instantale_modloader import frames, i18n
 
 from .claude_side import DEFAULT_MARK, DEFAULT_TEXT
+
+t = i18n.translator(__file__)
 
 #: SDK で、生成の要求が最後に通る2点（ストリームと一括）。
 STREAMED = "google.genai._api_client:BaseApiClient.request_streamed"
@@ -196,8 +198,8 @@ def sent_effort(target, setting, game_model=None):
         return fit_level(target, value) if uses_levels(target) else value
     for prefix, found in TRAITS:
         if target == prefix or target.startswith(prefix + "-"):
-            return found[1] + DEFAULT_MARK
-    return DEFAULT_TEXT
+            return found[1] + t(DEFAULT_MARK)
+    return t(DEFAULT_TEXT)
 
 
 def _host(client):

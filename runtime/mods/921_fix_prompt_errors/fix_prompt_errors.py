@@ -7,7 +7,8 @@
 （「6種」と書いて5種・「/70」とゲームの上限 76）、決め打ちの文（「想定段階: ゲーム序盤」）、誤字など。
 読み違えたモデル（Claude Haiku 5.5・思考なしなど）は、型に禁じられた値の代わりに別の値へ流れる。
 
-この MOD はゲームの送り口（`llm.MANAGER_SEND_TARGETS` の4つの部品の `send_request*`）で、
+この MOD はゲームの送り口（`llm.all_send_targets` の、日本語用と言語別の4つの部品の `send_request*`。
+街の生成は日本語用だけ）で、
 
   頼みの直し  頼みの名前ごとの表（`RULES`）で、食い違う文を型に合わせて書き直す（C）
   街の生成    `create_settlement_detail` は【構造の生成要素】と【生成ルール】を1つに書き直し（A）、
@@ -589,15 +590,18 @@ def apply(ctx):
                 if hits:
                     note_fixed(manager_name, hits)
                     args, kwargs, _done = frames.replace_arg(args, kwargs, "message", 1, new_message, insert=True)
-                if manager_name == MANAGER_NAME and not ns:
+                if manager_name == MANAGER_NAME and not ns and target in japanese_targets:
                     structure = frames.arg(args, kwargs, "structure", 2)
                     return settle(orig, args, kwargs, structure, new_message)
                 return orig(*args, **kwargs)
             finally:
                 pass_local.active = False
 
-    ns_of = dict(llm.MANAGER_SEND_TARGETS)
-    llm.watch_aliases(ctx, [target for target, _ns in llm.MANAGER_SEND_TARGETS],
+    # 言語別の送信関数も包んだ（日本語用の関数を英語の送信関数で走らせる `151_` の経路。DOC.md §2）。
+    # 街の生成の書き直しと頼み直しは日本語の文を足すので、日本語用の送信関数だけで行った。
+    japanese_targets = {target for target, _ns in llm.MANAGER_SEND_TARGETS}
+    ns_of = dict(llm.all_send_targets())
+    llm.watch_aliases(ctx, [target for target, _ns in llm.all_send_targets()],
                       lambda target: install_send(target, ns_of[target]), label="prompt errors")
 
     # 頼みの書き直しの確かめは固定の入力なので tools/tests/test_wip_prompt_errors.py に置く（TECH.md §6.1）

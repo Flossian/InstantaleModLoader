@@ -1061,6 +1061,166 @@ def test_real_prompts():
           still_compacts == schema_messages, (still_compacts, schema_messages))
 
 
+# --------------------------------------------------------------------------
+# 言語ごとのルール
+# --------------------------------------------------------------------------
+# 英語表示のゲームが送ったプロンプトの抜き書き（英語の既定のルールが狙う所。鍵は manager）。
+EN_PROMPT_EXCERPTS = {
+    "conversation_starter": (
+        "You are the manager of conversation events in an RPG.Right now, the player character 'A' has chosen"
+        " 'Talk' to 'B', who is **NPC**.Referring to the life log and current log, assume this conversation"
+        " begins immediately after the current log, and write the brief line that B would say."
+        " (Example: '...Who are you?')This is small talk with no system-level effect, so do not make them say"
+        " anything that would lead to a concrete action.Follow the descriptions of personality, relationships,"
+        " and feelings very closely.\n- Speech style: None\n"),
+    "conversation_facilitator": (
+        "[Overall Instructions]You are reproducing behavior as an NPC in an RPG conversation event."
+        "Follow the descriptions of personality and emotions quite strongly. If the character dislikes the"
+        " player, they may even resent speaking to them.They will not become unnaturally friendly, nor take"
+        " an interest in the player character or ask questions. Regardless of your personality as an AI"
+        " assistant, simply behave as the character in roleplay.\nQuotation marks and speaker names are"
+        " unnecessary.\n- Instruction: If you intend to answer the question but need additional knowledge,"
+        " choose retrieve and select the relevant knowledge as targets.[Elements of a Reply]\n"
+        "- Temporary Status: {}- Story Achievements: []\n- Speech Style: None\n"),
+    "conversation_resolver": (
+        "You are the GM of an RPG.Now, the conversation between the player character 'A' and the NPC 'B' has"
+        " ended.Continuing from the 'today's current log', summarize the content of the conversation (the"
+        " history written by user and assistant) concisely without losing any information.Describe"
+        " objectively who talked with whom, where, and about what.Do not add any content that does not"
+        " actually exist, whether imagined or merely plausible.【Basic information】\n"),
+    "quest_referee_with_free_action": (
+        "- Use a third-person, intense tone, but at the same time, your position is only to objectively"
+        " describe the situation and observations of the player characters. You must never ask questions"
+        " with intent, nor express opinions or suggestions.- Use a third-person, intense tone, but at the"
+        " same time, your position is only to objectively describe the situation and observations of the"
+        " player characters. You must never ask questions with intent, nor express opinions or suggestions."
+        " Also, do not make meta statements such as 'player' or 'event'.- Example sentences: ['Yet there is"
+        " nothing there...]\n"
+        "2. If this involves movement, write that destination into 'move_to'.2. Choose the type of"
+        " processing that matches the description.\n"
+        "- If the player attempts to move, execute move_and_battle rather than battle, and move_and_event"
+        " rather than field_event. However, if you clearly want to block movement, you do not need to"
+        " follow this.\n"),
+    "referee_npc": "  - uses_left: 16  - effects:\nIt is now the action turn.【Instructions】\n",
+    "quest_summarizer": "Describe the area.- Facilities: a shrine.- Geography: hills.\n",
+}
+
+
+def test_language_paths(tmp):
+    r"""言語ごとのルールの置き場。英語は `.en` の付いた名前、日本語と表に無い言語は前の版と同じ。"""
+    home = os.path.join(tmp, "language_paths")
+    mod_dir = os.path.join(home, "mod")
+    state_dir = os.path.join(home, "state")
+    os.makedirs(mod_dir, exist_ok=True)
+    state_en = os.path.join(state_dir, mod.STATE_DIRNAME, "llm_replacements.en.txt")
+    legacy_en = os.path.join(mod_dir, "llm_replacements.en.txt")
+    default_en = os.path.join(mod_dir, "llm_replacements.default.en.txt")
+
+    japanese = mod.rules_candidates(mod_dir, state_dir)
+    check("言語: 省いたときと ja と表に無い言語は日本語の候補（前の版と同じ）",
+          japanese == mod.rules_candidates(mod_dir, state_dir, lang="ja")
+          == mod.rules_candidates(mod_dir, state_dir, lang="zh-Hant")
+          == [os.path.join(state_dir, mod.STATE_DIRNAME, "llm_replacements.txt"),
+              os.path.join(mod_dir, "llm_replacements.txt"),
+              os.path.join(mod_dir, "llm_replacements.default.txt")], japanese)
+    check("言語: 英語の候補は .en の付いた名前",
+          mod.rules_candidates(mod_dir, state_dir, lang="en") == [state_en, legacy_en, default_en],
+          mod.rules_candidates(mod_dir, state_dir, lang="en"))
+    check("言語: 英語の書く先は state\\ の英語の手元の名前",
+          mod.rules_target(mod_dir, state_dir, lang="en") == state_en,
+          mod.rules_target(mod_dir, state_dir, lang="en"))
+    check("言語: 英語のファイルが無ければ英語の同梱の既定の場所（日本語へ落ちない）",
+          mod.rules_path(mod_dir, state_dir, lang="en") == default_en,
+          mod.rules_path(mod_dir, state_dir, lang="en"))
+
+    # 指定（`RULES_PATH`）: ファイルは拡張子の前に .en、フォルダは中の英語の手元の名前。
+    elsewhere = os.path.join(home, "別の場所", "別名.txt")
+    check("言語: 指定のファイルは 別名.en.txt",
+          mod.rules_target(mod_dir, state_dir, elsewhere, lang="en")
+          == os.path.join(home, "別の場所", "別名.en.txt"),
+          mod.rules_target(mod_dir, state_dir, elsewhere, lang="en"))
+    check("言語: 日本語の指定はそのまま",
+          mod.rules_target(mod_dir, state_dir, elsewhere) == elsewhere,
+          mod.rules_target(mod_dir, state_dir, elsewhere))
+    folder = os.path.dirname(elsewhere)
+    os.makedirs(folder, exist_ok=True)
+    check("言語: 指定のフォルダは中の llm_replacements.en.txt",
+          mod.rules_target(mod_dir, state_dir, folder, lang="en")
+          == os.path.join(folder, "llm_replacements.en.txt"),
+          mod.rules_target(mod_dir, state_dir, folder, lang="en"))
+
+
+def test_language_route(tmp):
+    """英語表示では英語のルール、日本語表示では日本語のルールを当てる（リクエストのたびに言語を見る）。"""
+    out_dir = os.path.join(tmp, "language_route")
+    mod_dir = os.path.join(out_dir, "mod")
+    os.makedirs(mod_dir, exist_ok=True)
+    with io.open(os.path.join(mod_dir, "llm_replacements.default.en.txt"), "w", encoding="utf-8") as fh:
+        fh.write("#tab:t\nold wording=>new wording\n")
+    import types
+    saved = sys.modules.get("scripts.languages")
+    language = types.ModuleType("scripts.languages")
+    language.language = "en"
+    sys.modules["scripts.languages"] = language
+    try:
+        client, ctx, _path = arm("#tab:t\n古い言い方=>新しい言い方\n", out_dir, roll=lambda d: 0)
+        client.chat("model", [{"role": "user", "content": "old wording / 古い言い方"}])
+        check("言語: 英語表示は英語のルールだけを当てる",
+              client.sent[-1] == "new wording / 古い言い方", client.sent)
+        check("言語: 起動の記録に英語のルールの置き場が出る",
+              any("llm_replacements.default.en.txt" in line for line in ctx.lines), ctx.lines)
+        language.language = "ja"
+        client.chat("model", [{"role": "user", "content": "old wording / 古い言い方"}])
+        check("言語: 日本語表示に戻すと日本語のルールを当てる",
+              client.sent[-1] == "old wording / 新しい言い方", client.sent)
+        log = read_log(out_dir)
+        check("言語: 読んだルールのファイルを言語ごとに [RULES] に残す",
+              "llm_replacements.default.en.txt" in log and "llm_replacements.default.txt" in log, log)
+        check("言語: 例外を握り潰していない", not ctx.errors, ctx.errors)
+    finally:
+        if saved is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved
+
+
+def test_bundled_rules_en():
+    """同梱の英語の既定が警告なしで読め、全部のルールが英語のゲームのプロンプトの抜き書きに当たること。
+
+    抜き書きに当たらないルールがあれば、ゲームの英語の文面とルールの写し間違い。
+    日本語の既定は英語の抜き書きに当たらない（言語ごとに分けた理由）。
+    """
+    path = os.path.join(MOD_DIR, "llm_replacements.default.en.txt")
+    check("英語の同梱: ファイルが在る", os.path.isfile(path), path)
+    if not os.path.isfile(path):
+        return
+    with io.open(path, encoding="utf-8") as fh:
+        rules, warnings = mod.parse_rules(fh.read().splitlines())
+    check("英語の同梱: 警告なしで読める（{}行）".format(len(rules)), rules and not warnings, warnings)
+    groups = mod.group_rules(rules)
+    fired = set()
+    for text in EN_PROMPT_EXCERPTS.values():
+        chosen, _skipped = mod.decide(groups, text, roll=lambda d: 0)
+        replaced, hits = mod.apply_chosen(text, chosen)
+        fired.update(rule.disp_from for rule, _count, _denom in hits)
+        check("英語の同梱: 置き換えた後に日本語が混ざらない",
+              not any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in replaced),
+              replaced)
+    missing = [rule.disp_from[:60] for rule in rules if rule.disp_from not in fired]
+    check("英語の同梱: 全部のルールが英語のプロンプトに当たる", not missing, missing)
+
+    with io.open(os.path.join(MOD_DIR, "llm_replacements.default.txt"), encoding="utf-8-sig") as fh:
+        ja_rules, _warnings = mod.parse_rules(fh.read().splitlines())
+    ja_groups = mod.group_rules(ja_rules)
+    ja_fired = []
+    for text in EN_PROMPT_EXCERPTS.values():
+        chosen, _skipped = mod.decide(ja_groups, text, roll=lambda d: 0)
+        ja_fired += [rule.disp_from for rule, _c, _d in mod.apply_chosen(text, chosen)[1]
+                     if not rule.disp_from.startswith("(uses_left")]
+    check("英語の同梱: 日本語の既定は英語のプロンプトに当たらない（言語によらない uses_left を除く）",
+          not ja_fired, ja_fired)
+
+
 def test_reload(tmp):
     out_dir = os.path.join(tmp, "reload")
     os.makedirs(out_dir, exist_ok=True)
@@ -1316,6 +1476,9 @@ def main():
         test_self_contained(tmp)
         test_not_shipped()
         test_bundled_rules()
+        test_language_paths(tmp)
+        test_language_route(tmp)
+        test_bundled_rules_en()
         test_real_prompts()
         test_reload(tmp)
         test_harmless(tmp)

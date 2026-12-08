@@ -22,17 +22,21 @@
 """
 import threading
 
-from instantale_modloader import arrivals, durations, npcs, prices, shopping, ui, wanted
+from instantale_modloader import arrivals, durations, i18n, npcs, prices, shopping, ui, wanted
 
 from . import rules
+
+t = i18n.translator(__file__)
 
 SHOP_TARGET = shopping.TARGETS[shopping.ENTER]   # ローダの窓口 `shopping` が1枚だけ包む
 #: ゲームの1ヵ月（`elapse_days(months * 30)`。GAME.md §2.17。ローダの `durations.DAYS_PER_MONTH`）。
 DAYS_PER_MONTH = durations.DAYS_PER_MONTH
-SHOP_NOTICE_TEXT = "手配書の顔に気づいた店主は、怯えたように値を改めた。（買値 -{pct}%{sell}）"
-SHOP_NOTICE_SELL = "・売値 +{pct}%"
-SHOP_FRIEND_TEXT = "{name}は手配書の顔に気づいたが、いつもどおりの値で応じてくれた。"
-STATUTE_TEXT = "{area}では、騒ぎのほとぼりが冷めつつある。（手配度 {before} → {after}）"
+SHOP_NOTICE_TEXT = i18n.mark("手配書の顔に気づいた店主は、怯えたように値を改めた。（買値 -{pct}%{sell}）")
+SHOP_NOTICE_SELL = i18n.mark("・売値 +{pct}%")
+SHOP_FRIEND_TEXT = i18n.mark("{name}は手配書の顔に気づいたが、いつもどおりの値で応じてくれた。")
+STATUTE_TEXT = i18n.mark("{area}では、騒ぎのほとぼりが冷めつつある。（手配度 {before} → {after}）")
+#: 店の主の名前が引けないときの呼び名（画面に出すときだけ訳す。ログは原文）。
+KEEPER_FALLBACK = i18n.mark("店主")
 
 
 def install(env):
@@ -106,20 +110,20 @@ def install(env):
                         lawfulness, int(round(rate * 100)), taker))
                 elif friend is not None:
                     keeper, affinity = friend
-                    name = getattr(keeper, "name", None) or "店主"
+                    name = getattr(keeper, "name", None) or KEEPER_FALLBACK
                     write("shop: lawfulness {} but {} has affinity {} -> no fear".format(
                         lawfulness, name, affinity))
                     if cfg.INTIMIDATION_NOTICE:
-                        text = SHOP_FRIEND_TEXT.format(name=name)
+                        text = t(SHOP_FRIEND_TEXT, name=t(KEEPER_FALLBACK) if name == KEEPER_FALLBACK else name)
                         screen.schedule(lambda: screen.say(app, text))
                 elif rate > 0:
                     pct = int(round(rate * 100))
                     write("shop: lawfulness {} -> buy -{}%{}".format(
                         lawfulness, pct, " sell +{}%".format(pct) if cfg.INTIMIDATION_SELL else ""))
                     if cfg.INTIMIDATION_NOTICE:
-                        text = SHOP_NOTICE_TEXT.format(
-                            pct=pct, sell=SHOP_NOTICE_SELL.format(pct=pct)
-                            if cfg.INTIMIDATION_SELL else "")
+                        text = t(SHOP_NOTICE_TEXT,
+                                 pct=pct, sell=t(SHOP_NOTICE_SELL, pct=pct)
+                                 if cfg.INTIMIDATION_SELL else "")
                         screen.schedule(lambda: screen.say(app, text))
         except Exception:
             ctx.log_exc("crime incentive: cannot read the shop's fear")
@@ -197,7 +201,7 @@ def install(env):
             write("statute: area {} ({}) {} -> {} after {} day(s){}".format(
                 area_id, area_label(app, area_id), old, new, days, " [moving]" if in_move else ""))
         if changes and cfg.STATUTE_NOTICE:
-            lines = [STATUTE_TEXT.format(area=area_label(app, area_id), before=old, after=new)
+            lines = [t(STATUTE_TEXT, area=area_label(app, area_id), before=old, after=new)
                      for area_id, old, new in changes]
             def show():
                 for line in lines:

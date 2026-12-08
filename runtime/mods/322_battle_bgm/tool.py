@@ -59,6 +59,15 @@ for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
 
 import modtool  # noqa: E402
 
+# 画面の文は MOD の表（`lang/<言語>.json`）で引く。言語は `main()` が決める（TECH.md §5.17）。
+modtool.add_loader_path(_IML_ROOT, MOD_DIR)
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
+#: 窓の題（画面の見出しとメッセージボックスの題も同じ文）。
+TITLE = i18n.mark("戦闘BGMの選曲")
+
 # battle_bgm.py と同じ値。
 STATE_SUBDIR = ("musics", "battle")
 ASSET_SUBDIR = ("Assets", "sounds", "musics", "battle")
@@ -74,12 +83,13 @@ PLAYLIST_HELP = [
 
 # タブの並び。鍵は playlist.json の項目名。
 CATEGORIES = (
-    ("normal", "通常戦闘", "依頼中の遭遇・会話からの戦闘・衛兵"),
-    ("boss", "ボス戦闘", "依頼のラスボス戦"),
-    ("colosseum", "闘技場戦闘", "闘技場の試合"),
+    ("normal", i18n.mark("通常戦闘"), i18n.mark("依頼中の遭遇・会話からの戦闘・衛兵")),
+    ("boss", i18n.mark("ボス戦闘"), i18n.mark("依頼のラスボス戦")),
+    ("colosseum", i18n.mark("闘技場戦闘"), i18n.mark("闘技場の試合")),
 )
-WHERE_LABEL = {"assets": "ゲーム (Assets)", "state": "state"}
-WHERE_ANY = "全て"
+#: 置き場の表示名と、絞り込みの「全て」。値は原文のまま持ち、画面に出す所で `t()` を通す。
+WHERE_LABEL = {"assets": i18n.mark("ゲーム (Assets)"), "state": "state"}
+WHERE_ANY = i18n.mark("全て")
 
 #: 設定の名前と既定値は `mod.json` の "settings" が唯一の出所（写しを持たない）。
 MOD_NAME = modtool.mod_name(MOD_DIR)
@@ -134,11 +144,21 @@ def weight_of(entry, category):
     return int(value) if value.is_integer() else value
 
 
+def where_text(where):
+    """置き場の画面の表示名。日本語の表示名（`WHERE_LABEL` の印の付いた値）だけ表で引く。"""
+    label = WHERE_LABEL.get(where, where)
+    return t(label) if label != where else label
+
+
 def matches(name, where, weight, name_filter, where_filter, min_weight):
-    """絞り込み。曲名は部分一致（大文字小文字を見ない）、置き場は一致、重みは下限。"""
+    """絞り込み。曲名は部分一致（大文字小文字を見ない）、置き場は一致、重みは下限。
+
+    置き場の欄の字は画面の言語の表示名なので、原文と訳のどちらでも受ける。
+    """
     if name_filter and name_filter.lower() not in name.lower():
         return False
-    if where_filter and where_filter != WHERE_ANY and WHERE_LABEL.get(where, where) != where_filter:
+    if where_filter and where_filter not in (WHERE_ANY, t(WHERE_ANY)) \
+            and where_filter not in (WHERE_LABEL.get(where, where), where_text(where)):
         return False
     if min_weight and weight < min_weight:
         return False
@@ -240,7 +260,7 @@ def build_window(model):
     from tkinter import messagebox, ttk
 
     root = tk.Tk()
-    root.title("戦闘BGMの選曲")
+    root.title(t(TITLE))
     # 大きさと位置は前回のものを使う（`settings/gui.json` の `tool_window`。
     # ローダの設定画面が自分の窓を覚えるのと同じ場所）。無ければ既定。
     root.minsize(900, 620)
@@ -259,9 +279,9 @@ def build_window(model):
     outer.pack(fill="both", expand=True)
 
     # --- 見出しと置き場
-    ttk.Label(outer, text="戦闘BGMの選曲", style="Title.TLabel").pack(anchor="w")
+    ttk.Label(outer, text=t(TITLE), style="Title.TLabel").pack(anchor="w")
     ttk.Label(outer, style="Sub.TLabel",
-              text="戦闘の種類ごとに、鳴らす曲と重みを決める。重みが大きい曲ほどよく鳴る"
+              text=t("戦闘の種類ごとに、鳴らす曲と重みを決める。重みが大きい曲ほどよく鳴る")
               ).pack(anchor="w", pady=(0, 8))
 
     places = ttk.Frame(outer)
@@ -273,9 +293,9 @@ def build_window(model):
         row = ttk.Frame(places)
         row.pack(fill="x", pady=0)
         ttk.Label(row, text=label, width=14, style="Group.TLabel").pack(side="left")
-        link = ttk.Label(row, text="開く", style="Sub.TLabel", cursor="hand2")
+        link = ttk.Label(row, text=t("開く"), style="Sub.TLabel", cursor="hand2")
         link.pack(side="right", padx=(8, 0))
-        ttk.Label(row, text=path or "（未設定）",
+        ttk.Label(row, text=path or t("（未設定）"),
                   style="TLabel" if ok else "Warn.TLabel").pack(side="left", fill="x", expand=True)
 
         def open_folder(_event=None):
@@ -284,23 +304,23 @@ def build_window(model):
                 os.startfile(target)
         link.bind("<Button-1>", open_folder)
 
-    place_row("ゲームの曲", model.asset_dir, os.path.isdir(model.asset_dir))
-    place_row("足した曲", model.state_dir, os.path.isdir(model.state_dir))
-    place_row("設定ファイル", model.playlist_path, os.path.isfile(model.playlist_path))
+    place_row(t("ゲームの曲"), model.asset_dir, os.path.isdir(model.asset_dir))
+    place_row(t("足した曲"), model.state_dir, os.path.isdir(model.state_dir))
+    place_row(t("設定ファイル"), model.playlist_path, os.path.isfile(model.playlist_path))
 
     # --- MOD の設定（mod.json の "settings"）。
     # ローダの設定画面の「設定…」はこの MOD ではこの窓を開くので、ここで引き受ける。
     ttk.Separator(outer).pack(fill="x", pady=8)
     opts = ttk.Frame(outer)
     opts.pack(fill="x")
-    ttk.Label(opts, text="「使う」に入れたときの重み", style="Group.TLabel").pack(side="left")
+    ttk.Label(opts, text=t("「使う」に入れたときの重み"), style="Group.TLabel").pack(side="left")
     default_var = tk.StringVar(value=str(model.default_weight))
     ttk.Spinbox(opts, from_=0, to=1000, width=6, textvariable=default_var).pack(
         side="left", padx=(6, 4))
-    ttk.Label(opts, text="右へ入れた曲だけ鳴る",
+    ttk.Label(opts, text=t("右へ入れた曲だけ鳴る"),
               style="Faint.TLabel").pack(side="left", padx=(0, 18))
     avoid_var = tk.BooleanVar(value=bool(model.settings.get("AVOID_REPEAT", True)))
-    ttk.Checkbutton(opts, text="前回と同じ曲を続けて選ばない", variable=avoid_var).pack(side="left")
+    ttk.Checkbutton(opts, text=t("前回と同じ曲を続けて選ばない"), variable=avoid_var).pack(side="left")
 
     def on_default(*_a):
         try:
@@ -344,15 +364,15 @@ def build_window(model):
     notebook.pack(fill="both", expand=True)
 
     tabs = {}
-    where_choices = [WHERE_ANY] + [WHERE_LABEL[k] for k in ("assets", "state")]
+    where_choices = [t(WHERE_ANY)] + [where_text(k) for k in ("assets", "state")]
 
     def update_title():
-        root.title("戦闘BGMの選曲" + ("（未保存）" if model.dirty() else ""))
+        root.title(t(TITLE) + (t("（未保存）") if model.dirty() else ""))
 
     def make_tab(category, label, note):
         frame = ttk.Frame(notebook, padding=(8, 8))
-        notebook.add(frame, text="  {}  ".format(label))
-        ttk.Label(frame, text=note, style="Sub.TLabel").pack(anchor="w", pady=(0, 6))
+        notebook.add(frame, text="  {}  ".format(t(label)))
+        ttk.Label(frame, text=t(note), style="Sub.TLabel").pack(anchor="w", pady=(0, 6))
 
         # 下段: 選んだ曲の重み・入り切り・まとめて入り切り。
         # 一覧より先に詰めておく（後だと窓が低いときに一覧に押し出される）。
@@ -369,18 +389,18 @@ def build_window(model):
             # 右の欄（置き場・重み）が切れるため。
             bar = ttk.Frame(box)
             bar.pack(fill="x", pady=(0, 2))
-            ttk.Label(bar, text="曲名", style="Group.TLabel").pack(side="left")
+            ttk.Label(bar, text=t("曲名"), style="Group.TLabel").pack(side="left")
             name_var = tk.StringVar()
             ttk.Entry(bar, textvariable=name_var, width=18).pack(side="left", padx=(4, 0))
             bar2 = ttk.Frame(box)
             bar2.pack(fill="x", pady=(0, 4))
-            ttk.Label(bar2, text="置き場", style="Group.TLabel").pack(side="left")
-            where_var = tk.StringVar(value=WHERE_ANY)
+            ttk.Label(bar2, text=t("置き場"), style="Group.TLabel").pack(side="left")
+            where_var = tk.StringVar(value=t(WHERE_ANY))
             ttk.Combobox(bar2, textvariable=where_var, values=where_choices,
                          state="readonly", width=13).pack(side="left", padx=(4, 10))
             min_var = tk.StringVar()
             if with_weight:
-                ttk.Label(bar2, text="重み ≧", style="Group.TLabel").pack(side="left")
+                ttk.Label(bar2, text=t("重み ≧"), style="Group.TLabel").pack(side="left")
                 ttk.Spinbox(bar2, from_=0, to=1000, width=5, textvariable=min_var).pack(
                     side="left", padx=(4, 10))
             shown = ttk.Label(bar2, style="Faint.TLabel")
@@ -400,28 +420,28 @@ def build_window(model):
                          "min": min_var, "shown": shown}
 
         pool_box, pool = make_list(
-            panes, ("name", "where"), ("曲名", "置き場"),
+            panes, ("name", "where"), (t("曲名"), t("置き場")),
             ((240, "w", True), (130, "w", False)), False)
         used_box, used = make_list(
-            panes, ("name", "where", "weight", "share"), ("曲名", "置き場", "重み", "確率"),
+            panes, ("name", "where", "weight", "share"), (t("曲名"), t("置き場"), t("重み"), t("確率")),
             ((220, "w", True), (130, "w", False), (64, "e", False), (64, "e", False)), True)
         panes.add(pool_box, weight=1)
         panes.add(used_box, weight=1)
 
         # 左の一覧の操作は左に、右の一覧の操作は右に寄せる。
-        ttk.Button(bottom, text="全て使う",
+        ttk.Button(bottom, text=t("全て使う"),
                    command=lambda: set_all(category, None)).pack(side="left")
-        ttk.Button(bottom, text="使う >>", width=8,
+        ttk.Button(bottom, text=t("使う >>"), width=8,
                    command=lambda: move(category, pool["tree"].focus(), True)).pack(
                        side="left", padx=(6, 12))
-        ttk.Button(bottom, text="全て外す", command=lambda: set_all(category, 0)).pack(side="right")
-        ttk.Button(bottom, text="<< 外す", width=8,
+        ttk.Button(bottom, text=t("全て外す"), command=lambda: set_all(category, 0)).pack(side="right")
+        ttk.Button(bottom, text=t("<< 外す"), width=8,
                    command=lambda: move(category, used["tree"].focus(), False)).pack(
                        side="right", padx=(6, 6))
         weight_var = tk.StringVar()
         spin = ttk.Spinbox(bottom, from_=0, to=1000, width=6, textvariable=weight_var)
         spin.pack(side="right", padx=(6, 12))
-        ttk.Label(bottom, text="選んだ曲の重み").pack(side="right")
+        ttk.Label(bottom, text=t("選んだ曲の重み")).pack(side="right")
         summary = ttk.Label(bottom, style="Faint.TLabel")
         summary.pack(side="left", fill="x", expand=True)
 
@@ -519,24 +539,25 @@ def build_window(model):
         for name in pool_names:
             row = model.rows[name]
             pool["tree"].insert("", "end", iid=name,
-                                values=(name, WHERE_LABEL.get(row["where"], row["where"])),
+                                values=(name, where_text(row["where"])),
                                 tags=("on" if row[category] > 0 else "off",))
         for name in used_names:
             row = model.rows[name]
             used["tree"].insert("", "end", iid=name, values=(
-                name, WHERE_LABEL.get(row["where"], row["where"]),
+                name, where_text(row["where"]),
                 row[category], "{:.0f}%".format(shares[name])))
         # 右に入っている曲は左では薄く出す（同じ曲が2度見えても迷わないように）。
         pool["tree"].tag_configure("on", foreground="#646b76")
-        pool["shown"].configure(text="{} / {} 曲".format(len(pool_names), len(model.rows)))
-        used["shown"].configure(text="{} / {} 曲".format(len(used_names), len(used_all)))
+        pool["shown"].configure(text=t("{shown} / {total} 曲", shown=len(pool_names), total=len(model.rows)))
+        used["shown"].configure(text=t("{shown} / {total} 曲", shown=len(used_names), total=len(used_all)))
         total = sum(r[category] for r in model.rows.values())
         if not model.rows:
-            text = "曲が見つかりません。上の2つのフォルダに .mp3 / .ogg / .wav を置いてください"
+            text = t("曲が見つかりません。上の2つのフォルダに .mp3 / .ogg / .wav を置いてください")
         elif not used_all:
-            text = "使う曲がありません。この種類の戦闘では素の曲が鳴ります"
+            text = t("使う曲がありません。この種類の戦闘では素の曲が鳴ります")
         else:
-            text = "{} 曲中 {} 曲を使います。重みの合計 {}".format(len(model.rows), len(used_all), total)
+            text = t("{all} 曲中 {used} 曲を使います。重みの合計 {total}",
+                     all=len(model.rows), used=len(used_all), total=total)
         tab["summary"].configure(text=text)
         if keep and used["tree"].exists(keep):
             used["tree"].selection_set(keep)
@@ -552,45 +573,45 @@ def build_window(model):
         refresh(key)
 
     status = ttk.Label(footer, style="Faint.TLabel",
-                       text="保存すると次の戦闘から効く")
+                       text=t("保存すると次の戦闘から効く"))
     status.pack(side="left")
 
     def rescan():
         if model.dirty() and not messagebox.askyesno(
-                "読み直す", "未保存の変更があります。破棄して読み直しますか？", parent=root):
+                t("読み直す"), t("未保存の変更があります。破棄して読み直しますか？"), parent=root):
             return
         model.reload()
         default_var.set(str(model.default_weight))
         avoid_var.set(bool(model.settings.get("AVOID_REPEAT", True)))
         for key, _l, _n in CATEGORIES:
             refresh(key)
-        status.configure(text="読み直しました（{} 曲）".format(len(model.rows)))
+        status.configure(text=t("読み直しました（{count} 曲）", count=len(model.rows)))
 
     def save():
         if model.save():
             for key, _l, _n in CATEGORIES:
                 refresh(key)
-            status.configure(text="保存しました {}  {}".format(
-                time.strftime("%H:%M:%S"), model.playlist_path))
+            status.configure(text=t("保存しました {time}  {path}",
+                                    time=time.strftime("%H:%M:%S"), path=model.playlist_path))
         else:
-            messagebox.showerror("保存に失敗しました",
-                                 "{} に書けませんでした。\n"
-                                 "ファイルが読めない間は上書きしません。".format(model.playlist_path),
+            messagebox.showerror(t("保存に失敗しました"),
+                                 t("{path} に書けませんでした。\n"
+                                   "ファイルが読めない間は上書きしません。", path=model.playlist_path),
                                  parent=root)
 
     def close():
         modtool.close_window(root, model.root, MOD_DIR, model.dirty, model.save)
 
-    ttk.Button(footer, text="閉じる", command=close).pack(side="right")
-    ttk.Button(footer, text="保存", style="Accent.TButton",
+    ttk.Button(footer, text=t("閉じる"), command=close).pack(side="right")
+    ttk.Button(footer, text=t("保存"), style="Accent.TButton",
                command=save).pack(side="right", padx=(0, 6))
-    ttk.Button(footer, text="読み直す", command=rescan).pack(side="right", padx=(0, 6))
+    ttk.Button(footer, text=t("読み直す"), command=rescan).pack(side="right", padx=(0, 6))
     root.protocol("WM_DELETE_WINDOW", close)
 
     if not model.rows:
-        messagebox.showinfo("戦闘BGMの選曲",
-                            "曲が1つも見つかりません。\n\n{}\n{}\n\nに .mp3 / .ogg / .wav を置いて「読み直す」".format(
-                                model.asset_dir or "（ゲームの場所が未設定）", model.state_dir),
+        messagebox.showinfo(t(TITLE),
+                            t("曲が1つも見つかりません。\n\n{assets}\n{state}\n\nに .mp3 / .ogg / .wav を置いて「読み直す」",
+                              assets=model.asset_dir or t("（ゲームの場所が未設定）"), state=model.state_dir),
                             parent=root)
     return root
 
@@ -619,6 +640,7 @@ def main(argv):
     if "--dump" in argv:
         dump(model)
         return 0
+    modtool.use_game_language(MOD_DIR)
     build_window(model).mainloop()
     return 0
 

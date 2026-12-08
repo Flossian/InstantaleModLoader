@@ -1,0 +1,11 @@
+{
+  "受付: 次の相手は{word}。腕試しにはちょうどいいだろう。": "Receptionist: \"Your next opponent is {word}. Just right for testing your skill.\"",
+  "受付: 次の相手は{word}。あんたの腕では命がいくつあっても足りんぞ。": "Receptionist: \"Your next opponent is {word}. At your level, no number of lives would be enough.\"",
+  "膝をついた。これ以上は続けられない。門番に肩を借り、闘技場の外へ退いた。": "You fell to your knees, unable to go on. Leaning on a gatekeeper's shoulder, you withdrew from the arena.",
+  "駆け出しの闘士": "a novice fighter",
+  "腕に覚えのある程度の相手": "a fighter of modest skill",
+  "一角の闘士": "a fighter of some renown",
+  "歴戦の猛者": "a battle-hardened veteran",
+  "伝説に並ぶ強者": "a champion to rival the legends",
+  "神話の域の化け物": "a monster out of myth"
+}

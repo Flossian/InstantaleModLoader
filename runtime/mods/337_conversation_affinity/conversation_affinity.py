@@ -23,6 +23,7 @@ LLM を別に呼ばない。
   スキーマ文は `send_request` の中で型から作られるので（入口で4件、記録では5件）、足した項目もそこに出る
 - 返ってきたら判定の2項目を抜き、元の型に戻してゲームへ返す（要約の記録とセーブに判定を混ぜない）
 - 足した形で送って失敗したら、元の頼みのまま送り直す（要約を落とさないのが先）
+- 英語表示では英語の要約のプロンプトに英語の決まりの文（`INSTRUCTION_EN`）を足す（`llm.for_language`。TECH.md §5.3）
 
 感情の文（`affinity_text`）はゲームが会話の始まりと終わり、依頼のクリアで好感度から作り直すので
 （GAME.md §2.25.1）、この MOD は好感度の数だけを書く。
@@ -77,6 +78,23 @@ affinity_change に -3〜+3 の整数で答えること。
 affinity_reason には判定の理由を{name}の立場から1文で書くこと。
 summary にはこの判定のことを書かないこと。"""
 
+#: `INSTRUCTION` の英語の文（英語の要約のプロンプトに足す。見出しの形はゲームの英語のプロンプトの【…】に揃える）。
+INSTRUCTION_EN = """【Additional judgment】
+Separately from the summary, judge how {name}'s fondness for {player} changed in this conversation,
+and answer affinity_change with an integer from -3 to +3.
+- 0: No change. Business-only exchanges and ordinary small talk are almost always 0
+- +1: Grew a little fonder / +2: Clearly grew fonder / +3: Was deeply moved
+- -1: Was a little displeased / -2: Was clearly displeased / -3: Felt strong anger or humiliation
+Judge from {name}'s personality and position, and from their current feelings toward {player}. Do not raise it just because {player} flattered or fawned on them.
+In affinity_reason, write the reason for the judgment in one sentence from {name}'s point of view.
+Do not mention this judgment in summary."""
+
+#: 決まりの文の言語ごとの表（`llm.for_language` で引く。行の無い言語は日本語の原文）。
+INSTRUCTIONS = {"ja": INSTRUCTION, "en": INSTRUCTION_EN}
+
+#: ログに残す理由の字数の上限の言語ごとの表（英語は同じ1文が日本語のおよそ2.5倍の字数になる見積もり）。
+REASON_LIMITS = {"ja": REASON_CHARS, "en": 200}
+
 #: 窓口の `talk["status"]` を、ログの理由へ。
 STATUS_REASONS = {
     "not_sent": "the summary did not pass send_request",
@@ -121,6 +139,18 @@ def plan_change(before, step, *, gain_per_step, loss_per_step, ceiling, gained_t
     return max(min(before, AFFINITY_FLOOR), before + step * max(0, int(loss_per_step))), "loss"
 
 
+def instruction(lang=None):
+    """プロンプトの言語 `lang`（省けば今のプロンプトの言語）の決まりの文（埋める前の形）。その言語の行が無ければ日本語の原文。"""
+    found = llm.for_language(INSTRUCTIONS, lang)
+    return INSTRUCTION if found is None else found
+
+
+def reason_limit(lang=None):
+    """ログに残す理由の字数の上限（プロンプトの言語 `lang` の値。省けば今のプロンプトの言語。行の無い言語は日本語の値）。"""
+    found = llm.for_language(REASON_LIMITS, lang)
+    return REASON_CHARS if found is None else found
+
+
 action_of = talk_summary.action_of
 player_engaged = talk_summary.player_engaged
 with_instruction = talk_summary.with_instruction
@@ -150,7 +180,8 @@ def apply(ctx):
         if not player_engaged(talk["messages"]):
             write("skip: {} ({}) the player only opened and closed the talk".format(name, npc_id))
             return None
-        return INSTRUCTION.format(name=name, player=talk["player"])
+        # 言語はローダが渡す要約のプロンプトの言語（`talk["lang"]`）。無ければ今のプロンプトの言語
+        return instruction(talk.get("lang")).format(name=name, player=talk["player"])
 
     def settle(talk, answer):
         """要約が返った後。判定を読んで好感度を書く。"""
@@ -162,7 +193,7 @@ def apply(ctx):
                 " ({})".format(talk["detail"]) if talk.get("detail") else ""))
             return
         step = clamp_step(answer.get(CHANGE_FIELD))
-        reason = frames.short(str(answer.get(REASON_FIELD) or "").strip(), REASON_CHARS)
+        reason = frames.short(str(answer.get(REASON_FIELD) or "").strip(), reason_limit(talk.get("lang")))
         if step is None:
             write("skip: {} ({}) unreadable change {!r}".format(
                 name, npc_id, answer.get(CHANGE_FIELD)))

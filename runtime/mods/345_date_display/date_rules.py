@@ -8,6 +8,8 @@ import math
 #: 素の暦。ゲームの訓練の1年（`elapse_days(365)`。GAME.md §2.17）に合わせた 365 日。
 DEFAULT_MONTHS = "31,28,31,30,31,30,31,31,30,31,30,31"
 DEFAULT_FORMAT = "Date:{year}年{month}{day}日"
+#: 名前の無い月の呼び名の形（`{n}` は月の番号）。画面の言語の形は入口が `t()` で引いて渡す。
+UNNAMED_MONTH = "{n}月"
 
 MAX_MONTHS = 100
 MAX_DAYS_IN_MONTH = 99999
@@ -68,9 +70,9 @@ def distribute(total, count):
     return [base + (1 if index < extra else 0) for index in range(int(count))]
 
 
-def month_label(index, name):
-    """月の呼び名。名前が無ければ番号（`3月`）。`index` は 0 から。"""
-    return name or "{}月".format(int(index) + 1)
+def month_label(index, name, unnamed=UNNAMED_MONTH):
+    """月の呼び名。名前が無ければ `unnamed` の `{n}` に番号を入れた形（`3月`）。`index` は 0 から。"""
+    return name or str(unnamed).replace("{n}", str(int(index) + 1))
 
 
 def date_of(elapsed, months, start_year):
@@ -86,11 +88,11 @@ def date_of(elapsed, months, start_year):
     raise AssertionError("the remainder is smaller than the year")
 
 
-def format_date(template, elapsed, months, start_year):
-    """画面の1行を組む。`template` が壊れていれば既定の書式で組む。"""
+def format_date(template, elapsed, months, start_year, unnamed=UNNAMED_MONTH):
+    """画面の1行を組む。`template` が壊れていれば既定の書式で組む。`unnamed` は名前の無い月の呼び名の形。"""
     found = date_of(elapsed, months, start_year)
     values = _SafeDict(
-        year=found["year"], month=month_label(found["month_index"], found["month_name"]),
+        year=found["year"], month=month_label(found["month_index"], found["month_name"], unnamed),
         month_number=found["month_index"] + 1, day=found["day"],
         day_of_year=found["day_of_year"], elapsed=max(0, int(elapsed)))
     try:

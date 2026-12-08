@@ -78,9 +78,21 @@ env = types.SimpleNamespace(ctx=ctx, owner="336_crime_overhaul",
 saved = (ui.find_app, ui.gold_of, llm.watch_aliases)
 ui.find_app = lambda: app
 ui.gold_of = lambda a: a.gold
-llm.watch_aliases = lambda *a, **k: []
+watched = []
+llm.watch_aliases = lambda ctx_, targets, install, **k: watched.append(list(targets)) or []
 try:
     loot.install(env)
+    print("言語別のモジュール")
+    EN_SEND = "scripts.llm.english.llm_manager:send_request"
+    check("送信関数は日本語用と英語のモジュールの両方を見張る",
+          watched and loot.SEND_TARGET in watched[0] and EN_SEND in watched[0], watched)
+    check("日本語用の送信関数には日本語の判定の文", loot.instruction_for(loot.SEND_TARGET) == loot.INSTRUCTION)
+    check("英語のモジュールの送信関数には英語の判定の文（項目名は同じ）",
+          loot.instruction_for(EN_SEND) == loot.INSTRUCTIONS["en"]
+          and loot.INSTRUCTIONS["en"].startswith("[Additional Judgment]")
+          and all(word in loot.INSTRUCTIONS["en"] for word in ("loot_reason", "loot_scale", "summary")))
+    check("表に無い言語のモジュールは日本語の原文",
+          loot.instruction_for("scripts.llm.traditional_chinese.llm_manager:send_request") == loot.INSTRUCTION)
     facilitator = next(fn for target, fn in ctx.hooks.items()
                        if target.endswith(loot.FACILITATOR_TARGETS[0]))
     shop = ctx.hooks["__main__:ShoppingStartManagerRemake.execute"]

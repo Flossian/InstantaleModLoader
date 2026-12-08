@@ -5,6 +5,8 @@
 画面に出さないもの（供述が嘘かどうか・どの話がどの供述を崩すか）は、ここで落とす。
 """
 
+from instantale_modloader import i18n
+
 from . import case as case_mod
 from . import record as record_mod
 
@@ -12,13 +14,18 @@ NOTEBOOK = "notebook"
 NIGHT = "night"
 CASEBOOK = "casebook"
 
-SLOT_LABELS = {"place": "あの晩の居場所", "tie": "被害に遭った者との関わり", "means": "手口の品"}
+# 下の呼び方は中身には原文のまま入れ、描く側（`window`）が `t()` で引く（TECH.md §5.17）。
+#: 供述の種類の呼び方。会話に差し込む文（LLM へ渡る）にも原文のまま使う。
+SLOT_LABELS = {"place": i18n.mark("あの晩の居場所"), "tie": i18n.mark("被害に遭った者との関わり"),
+               "means": i18n.mark("手口の品")}
 
 #: 突きつけた結果の見出し。
-FLASH_HEADS = {"broken": "供述が崩れた", "miss": "食い違っていない", "void": "いまは突きつけられない"}
+FLASH_HEADS = {"broken": i18n.mark("供述が崩れた"), "miss": i18n.mark("食い違っていない"),
+               "void": i18n.mark("いまは突きつけられない")}
 
-VERDICT_WORDS = {case_mod.SOLVED: "解決", case_mod.MISTAKEN: "誤認"}
-ENDING_WORDS = {case_mod.CONFESSED: "自白", case_mod.ACCUSED: "告発", case_mod.ABANDONED: "打ち切り"}
+VERDICT_WORDS = {case_mod.SOLVED: i18n.mark("解決"), case_mod.MISTAKEN: i18n.mark("誤認")}
+ENDING_WORDS = {case_mod.CONFESSED: i18n.mark("自白"), case_mod.ACCUSED: i18n.mark("告発"),
+                case_mod.ABANDONED: i18n.mark("打ち切り")}
 
 
 def suspect_rows(case, names, places, faces, day):

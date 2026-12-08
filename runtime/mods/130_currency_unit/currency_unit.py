@@ -111,7 +111,7 @@ NPC はその表記で値段を言い、こちらの入力もその表記の世�
 
 import re
 
-from instantale_modloader import frames, llm, state as state_api, status_text, ui
+from instantale_modloader import frames, i18n, llm, state as state_api, status_text, ui
 
 
 LOG_BASENAME = "currency_unit.log"
@@ -158,6 +158,11 @@ UNIT_LONG = "ゴールド"            # 文中で使う形
 UNIT_SHORT = "G"                 # 数のすぐ後ろに付く形
 HUD_GOLD_FORMAT = "Gold:{amount}"  # 画面上部の所持金の欄
 REWRITE_PROMPTS = True           # LLM へ出ていく本文にも同じ置換を当てる
+
+# 印（`i18n.mark`）は、設定画面が `UNIT_LONG` の既定値を画面の言語で見せるための訳のキー
+# （TECH.md §5.17。英語の画面ではゲームの英語の言い方 `gold` と出る）。本体は訳さなかった。
+# 既定値は「素の言い方のまま」の印で、そのときは何も仕掛けず、英語表示ではゲーム自身が ` gold` と書くため。
+DEFAULT_UNIT_LONG = i18n.mark("ゴールド")
 
 # ワールドごとの設定を置く場所。設定画面(tool.py)だけが書き、ゲーム中は読む。
 STATE_DIRNAME = "currency_unit"

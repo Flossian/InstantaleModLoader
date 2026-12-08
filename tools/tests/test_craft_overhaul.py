@@ -13,13 +13,23 @@
   返事     … 使えない案を落とす。堅実・標準は土台の種類に戻す。残る物の読み
   絵       … 生成の細分を絵のフォルダ名に直す。絵のパスの組み方。案の品の大きさ。案を使い回す鍵
   置き場   … 品を持ち物と同じ大きさで詰める。素材は4つまでで、置き場に収まる限り
+  言語     … 日本語では原文のまま、英語では lang/en.json の訳（埋め込み・種類の行・見込みの行）。
+             品の属性の鍵はゲームの表で引く。LLM へ渡す呼び名は英語でも原文
 """
+import importlib
 import importlib.util
 import os
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODS_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime", "mods"))
+RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
+MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
+# rules.py は画面の原文に印を付けるためにローダの i18n を読む
+if RUNTIME_DIR not in sys.path:
+    sys.path.insert(0, RUNTIME_DIR)
+
+from instantale_modloader import i18n  # noqa: E402
 
 failures = []
 
@@ -235,6 +245,18 @@ with_base = rules.tidy_candidates(raw, rules.SLANTS, TYPES, {"item_type": "weapo
 check("土台があれば土台の種類が先", with_base[rules.SAFE]["item_type"] == "weapon")
 by_order = rules.tidy_candidates({"candidates": [dict(raw["candidates"][0], slant="堅実")]}, rules.SLANTS, TYPES)
 check("方向の名前が読めなければ並び順で決める", rules.SAFE in by_order)
+long_card = dict(raw["candidates"][0], item_name="N" * 90, description="D" * 600, method="M" * 200,
+                 byproduct_name="B" * 90, byproduct_description="E" * 600)
+ja_cut = rules.tidy_candidates({"candidates": [long_card]}, rules.SLANTS, TYPES)[rules.SAFE]
+check("日本語の字数で切る（今までと同じ 40・200）",
+      (len(ja_cut["name"]), len(ja_cut["description"]),
+       len(ja_cut["byproduct"]["name"]), len(ja_cut["byproduct"]["description"])) == (40, 200, 40, 200), ja_cut)
+check("作り方は切らない（画面の札が幅で詰める）", ja_cut["method"] == "M" * 200, ja_cut["method"])
+en_cut = rules.tidy_candidates({"candidates": [long_card]}, rules.SLANTS, TYPES, cuts=rules.IDEA_CUTS["en"])[rules.SAFE]
+check("英語の字数で切る（80・500）",
+      (len(en_cut["name"]), len(en_cut["description"]),
+       len(en_cut["byproduct"]["name"]), len(en_cut["byproduct"]["description"])) == (80, 500, 80, 500), en_cut)
+check("英語でも作り方は切らない", en_cut["method"] == "M" * 200, en_cut["method"])
 
 print("絵と組み合わせ")
 check("武器の細分は _weapon を付ける", rules.image_folder("weapon", "small") == "small_weapon")
@@ -286,6 +308,79 @@ sword, armor = object(), object()
 worn = rules.worn_ids({"weapon": "12", "wearable": armor, "a": True, "b": None, "c": "999"}, {"12": sword, "13": armor})
 check("身に着けている品: ロード直後の id の文字列は持ち物から引き当てる", worn == {id(sword), id(armor)}, worn)
 check("身に着けている品: 辞書でなければ空", rules.worn_ids(None, {"12": sword}) == set())
+
+print("言語")
+# 入口は相対 import で同居のファイルを読むので、パッケージの名前を付け直して読む（ゲームは要らない）
+FOLDER = os.path.join(MODS_DIR, next(name for name in os.listdir(MODS_DIR) if name.endswith("_craft_overhaul")))
+package = types.ModuleType("craft_pkg")
+package.__path__ = [FOLDER]
+sys.modules["craft_pkg"] = package
+mod = importlib.import_module("craft_pkg.craft_overhaul")
+win = importlib.import_module("craft_pkg.window")
+t = mod.t
+STAT = {"label": "攻撃力", "lo": 40, "hi": 52, "now": None}
+check("日本語: 種類の行は原文の形", mod.kind_text("rare", "weapon") == "rare・武器" and mod.kind_text(None, "odd") == "common・odd")
+check("日本語: 見込みの行は原文の形", mod.stat_text(STAT) == "攻撃力 40〜52"
+      and mod.stat_text(dict(STAT, now=38)) == "攻撃力 38 → 40〜52")
+check("日本語: 埋めた文は原文の形", t(mod.MADE_WITH, name="霧の剣", left="削り屑") == "霧の剣を作った。削り屑が残った。"
+      and t(mod.SUBTITLE, dex=12, int=14) == "器用 12・知力 14・熟練 ")
+check("日本語: 画面の見出しと札は原文", (t(win.TOP_CHANGE, before=40, after=42), t(win.ROLE_TITLES["base"]))
+      == ("　40 → 42", "土台"))
+check("日本語: 入力文の上限は今までと同じ 200 字", mod.request_text_limit() == 200
+      and mod.request_text_limit("zh-Hant") == 200, mod.request_text_limit())
+ja_idea = mod.idea_prompt("S", "safe", "T", "M")
+check("日本語: 案のプロンプトの言語と字数の行は今までと同じ",
+      "- item_name: 日本語の品の名前。12字以内。置かれた品と同じ名前にしない。\n" in ja_idea
+      and "- description: 品の説明を日本語で1〜2文。\n" in ja_idea
+      and "- method: どう作るかを日本語で1文、20字以内。\n" in ja_idea
+      and "- byproduct_name: 作った後に残る物（削り屑・取り換えた部品など）の日本語の名前。残らなければ空の文字列。\n" in ja_idea
+      and "- byproduct_description: 残る物の説明を日本語で1文。残らなければ空の文字列。\n" in ja_idea
+      and "{" not in ja_idea, ja_idea)
+check("日本語: 値段の鍵と細分は行に出さない",
+      mod.is_hidden_attribute("売価") and mod.is_hidden_attribute("item_detail") and not mod.is_hidden_attribute("攻撃力"))
+check("英語の世界の値段の鍵も行に出さない",
+      mod.is_hidden_attribute("Sell Price") and mod.is_hidden_attribute("Buy price") and not mod.is_hidden_attribute("Attack"))
+languages = types.ModuleType("scripts.languages")
+languages.language = "ja"
+languages.tr = lambda text: {"攻撃力": "Attack"}.get(text, text) if languages.language == "en" else text
+sys.modules["scripts.languages"] = languages
+i18n.reset()
+try:
+    with i18n.override("en"):
+        languages.language = "en"
+        check("英語: 種類の行", mod.kind_text("rare", "weapon") == "rare, Weapon", mod.kind_text("rare", "weapon"))
+        check("英語: 表に無い種別は種別の名前のまま", mod.type_name("odd") == "odd" and mod.type_name(None) == "")
+        check("英語: 見込みの行（数の名前はゲームの表）", mod.stat_text(dict(STAT, now=38)) == "Attack 38 → 40–52",
+              mod.stat_text(dict(STAT, now=38)))
+        check("英語: 作った文", t(mod.MADE_WITH, name="Mist Blade", left="Shavings")
+              == "You crafted Mist Blade. Shavings was left over.")
+        check("英語: 見出しの行", t(mod.SUBTITLE, dex=12, int=14) == "Dex 12, Int 14, Skill ")
+        check("英語: 案の方向と値の名前", (t(rules.SLANT_NAMES[rules.BOLD]), t(rules.VALUE_LABEL)) == ("Bold", "Value"))
+        check("英語: 画面の札", (t(win.ROLE_TITLES["tool"]), t(win.TOP_TICK, top=60), t(win.TOP_CHANGE, before=40, after=42))
+              == ("Tool", "Ceiling 60", "  40 → 42"))
+        check("英語: LLM へ渡す呼び名は原文のまま", mod.ROLE_NAMES["material"] == "素材" and mod.NO_TEXT == "特になし")
+        en_idea = mod.idea_prompt("S", "safe", "T", "M")
+        check("英語: 案のプロンプトは英語で書かせ、英語の字数の上限",
+              "- item_name: 英語の品の名前。28字以内。" in en_idea and "- method: どう作るかを英語で1文、50字以内。" in en_idea
+              and "日本語" not in en_idea, en_idea)
+        check("英語: 案の文を切る字数は英語の値", mod.llm.for_language(rules.IDEA_CUTS) == rules.IDEA_CUTS["en"])
+        check("英語: 入力文の上限は英語の値", mod.request_text_limit() == 500, mod.request_text_limit())
+finally:
+    sys.modules.pop("scripts.languages", None)
+    i18n.reset()
+
+print("プロンプトの材料")
+# 置いた品の説明はプロンプトの材料なので切らない（`item_line` の `frames.short(x, None)`）
+import ast  # noqa: E402
+
+with open(os.path.join(FOLDER, "craft_overhaul.py"), encoding="utf-8") as fh:
+    source_tree = ast.parse(fh.read())
+item_lines = [node for node in ast.walk(source_tree) if isinstance(node, ast.FunctionDef) and node.name == "item_line"]
+shorts = [node for fn in item_lines for node in ast.walk(fn)
+          if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "short"]
+check("置いた品の説明を切らない", shorts and all(
+    len(call.args) == 2 and isinstance(call.args[1], ast.Constant) and call.args[1].value is None for call in shorts),
+    len(shorts))
 
 print()
 if failures:

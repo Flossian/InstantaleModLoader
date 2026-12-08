@@ -56,15 +56,31 @@ GUIDE_LINE_HEAD = "- 表情: あわせて、返答文を言うときのあなた
 GUIDE = GUIDE_HEAD + expressions.GUIDE
 GUIDE_LINE = GUIDE_LINE_HEAD + expressions.GUIDE
 
+#: 言語ごとの頭（言語コード → 文）。ゲームの英語の返事のプロンプトの【返答の要素】は
+#: `- content_violation: …` の形の行が並ぶので、その形に揃える。表に無い言語は日本語の頭と日本語の説明。
+GUIDE_HEADS = {"ja": GUIDE_HEAD,
+               "en": "The speaker's facial expression while saying this reply. "}
+GUIDE_LINE_HEADS = {"ja": GUIDE_LINE_HEAD,
+                    "en": "- expression: Also output your facial expression (expression) "
+                          "while saying the reply. "}
 
-def guide():
-    """型の description（今の表情の一覧から組む）。"""
-    return GUIDE_HEAD + expressions.guide()
+
+def guide_language(lang=None):
+    """説明の言語。`lang`（省けば今のプロンプトの言語）の頭が表に無ければ日本語。"""
+    code = lang or llm.prompt_language()
+    return code if code in GUIDE_LINE_HEADS else "ja"
 
 
-def guide_line():
-    """【返答の要素】に足す1行（今の表情の一覧から組む）。"""
-    return GUIDE_LINE_HEAD + expressions.guide()
+def guide(lang=None):
+    """型の description（今の表情の一覧から組む）。`lang` は説明の言語（省けば今のプロンプトの言語）。"""
+    code = guide_language(lang)
+    return GUIDE_HEADS[code] + expressions.guide(code)
+
+
+def guide_line(lang=None):
+    """【返答の要素】に足す1行（今の表情の一覧から組む）。`lang` は `guide` と同じ。"""
+    code = guide_language(lang)
+    return GUIDE_LINE_HEADS[code] + expressions.guide(code)
 
 #: いま見せている表情（`sys` の属性。注入し直しても続きが分かる）。
 SHOWN_ATTR = "_mod347_shown_expression"
@@ -160,7 +176,8 @@ def apply(ctx):
             return
         text = args.get("response_prompt_instruction")
         if isinstance(text, str):
-            args["response_prompt_instruction"] = text.rstrip() + "\n" + guide_line()
+            # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。無ければ今のプロンプトの言語
+            args["response_prompt_instruction"] = text.rstrip() + "\n" + guide_line(info.get("lang"))
         _LOCAL.pending = (site, npc_id)
 
     def forget(_info=None):
@@ -187,7 +204,8 @@ def apply(ctx):
         structure = req.structure
         if structure is None:
             return None                  # 返却型を渡さない呼び方は替えない
-        widened = widen(structure) if isinstance(structure, type) else None
+        # 欄の説明はその送信の言語で組む（英語表示では英語のモジュールの送り口を通る）
+        widened = widen(structure, guide(req.lang)) if isinstance(structure, type) else None
         if widened is None:
             write("WARN {}: the response type was not widened ({!r})".format(req.manager_name, structure))
             return None

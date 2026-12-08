@@ -7,8 +7,13 @@
     仕上がりの幅 = get_weapon_spec(新しい value) の散らばり × レア度の倍率 × 鍛えの段の割増（× 得意なら上端）
 
 を鍛え方で絞り、打ち込みの出来で幅のどこに落ちるかを決める。
+
+画面に出る呼び名は `i18n.mark` で印を付けた日本語の原文のまま持つ（品の鍵・控えの値・LLM への候補にも使うので訳さない）。
+画面の言語に引くのは使う所（入口と `window.py`）の `t()`（TECH.md §5.17）。
 """
 import hashlib
+
+from instantale_modloader import i18n, items
 
 # ---------------------------------------------------------------- 表
 #: レア度の倍率。exe の定数の並び（common の後に 1.05 / 1.1 / 1.2 / 1.33 / 1.44）。
@@ -16,31 +21,33 @@ import hashlib
 RARITY_MULT = {"common": 1.0, "rare": 1.05, "magical": 1.1, "epic": 1.2, "legendary": 1.33, "mythic": 1.44}
 RARITIES = ("common", "rare", "magical", "epic", "legendary", "mythic")
 
-#: 鍛えられる品の種類と、書き換える数の名前。
-STAT_KEYS = {"weapon": "攻撃力", "wearable": "防御力"}
+#: 鍛えられる品の種類と、書き換える数の名前（品の `attributes` の鍵。画面に出すときだけ `t()` で引く）。
+STAT_KEYS = {"weapon": i18n.mark("攻撃力"), "wearable": i18n.mark("防御力")}
 #: 品の値段の欄（素の強化と同じく、鍛えたら外す。次に売買の画面を開くとゲームと値段の MOD が付け直す）。
 PRICE_KEYS = ("売価", "買価")
 #: 補正の行に出さない属性。
 NOT_BONUS = ("item_detail",) + PRICE_KEYS
 
-#: 品の細分の呼び名（得意の表示と、LLM に選ばせる候補）。
+#: 品の細分の呼び名（得意の表示と、LLM に選ばせる候補。LLM の答えとの照合にも使うので値は原文のまま）。
 DETAIL_NAMES = {
-    "small_weapon": "片手の武器", "medium_weapon": "中くらいの武器", "large_weapon": "大きな武器",
-    "long_weapon": "長物", "throwable_weapon": "投げ物",
-    "headgear": "頭の防具", "body_armor": "胴の防具", "legwear": "脚の防具", "gauntlets": "籠手",
-    "shield": "盾", "accessory": "装飾品", "clothing": "衣服",
+    "small_weapon": i18n.mark("片手の武器"), "medium_weapon": i18n.mark("中くらいの武器"),
+    "large_weapon": i18n.mark("大きな武器"), "long_weapon": i18n.mark("長物"),
+    "throwable_weapon": i18n.mark("投げ物"),
+    "headgear": i18n.mark("頭の防具"), "body_armor": i18n.mark("胴の防具"), "legwear": i18n.mark("脚の防具"),
+    "gauntlets": i18n.mark("籠手"), "shield": i18n.mark("盾"), "accessory": i18n.mark("装飾品"),
+    "clothing": i18n.mark("衣服"),
 }
 DETAILS = tuple(DETAIL_NAMES)
 
 #: 鍛え方。値段の倍率（%）と幅の扱い。
 CAREFUL, NORMAL, BOLD = "careful", "normal", "bold"
 WAYS = (CAREFUL, NORMAL, BOLD)
-WAY_NAMES = {CAREFUL: "丁寧に打つ", NORMAL: "ふつうに打つ", BOLD: "攻めて打つ"}
-WAY_NOTES = {CAREFUL: "幅の上の半分だけ。弱くならない", NORMAL: "素の鍛え方。弱くならない",
-             BOLD: "上を狙う。今より下がることがある"}
+WAY_NAMES = {CAREFUL: i18n.mark("丁寧に打つ"), NORMAL: i18n.mark("ふつうに打つ"), BOLD: i18n.mark("攻めて打つ")}
+WAY_NOTES = {CAREFUL: i18n.mark("幅の上の半分だけ。弱くならない"), NORMAL: i18n.mark("素の鍛え方。弱くならない"),
+             BOLD: i18n.mark("上を狙う。今より下がることがある")}
 #: 幅が今の値より下へ伸びない攻めて打つ（見本が散らない値など）と、どの鍛え方でも伸びない品の説明。
-NOTE_BOLD_SAFE = "上を狙う。この品は下がらない"
-NOTE_FLAT = "伸びしろが無い。数は変わらない"
+NOTE_BOLD_SAFE = i18n.mark("上を狙う。この品は下がらない")
+NOTE_FLAT = i18n.mark("伸びしろが無い。数は変わらない")
 #: 押せない鍛え方の理由の鍵（文は入口の MOD が持つ）。
 SAME_AS_NORMAL, FLAT = "same", "flat"
 
@@ -48,7 +55,11 @@ SAME_AS_NORMAL, FLAT = "same", "flat"
 AFFINITY_MAX = 100
 
 #: 打ち込みの帯の区切り（中央からの距離。帯の幅を 1 として）と、その出来の値。
-ZONES = (("会心", 0.05, 1.0), ("良", 0.14, 0.75), ("並", 0.32, 0.45), ("鈍", 0.5, 0.15))
+#: 名前は打ち込みの画面の控え（data["strikes"]）と LLM への状況にも入るので原文のまま持つ。
+ZONES = ((i18n.mark("会心"), 0.05, 1.0), (i18n.mark("良"), 0.14, 0.75), (i18n.mark("並"), 0.32, 0.45),
+         (i18n.mark("鈍"), 0.5, 0.15))
+#: お任せで打った1回の名前（ZONES の名前と同じく控えに入る）。
+AUTO_NAME = i18n.mark("お任せ")
 STRIKES = 3
 #: お任せで打つときの1回の出来（幅の真ん中に落ちる）。
 AUTO_QUALITY = 0.5
@@ -103,13 +114,66 @@ def level_of(info):
 
 
 def bonus_rows(attributes):
-    """補正の行（「器用 +4」）。数の名前・値段・細分は除く。"""
+    """補正の行（「器用 +4」）。数の名前・値段・細分は除く（英語の世界の `Attack` / `Sell Price` も除く）。"""
     out = []
     for key, value in (attributes or {}).items():
-        if key in NOT_BONUS or key in STAT_KEYS.values():
+        if key in NOT_BONUS or key in STAT_KEYS.values() or is_named_key(key, PRICE_KEYS + tuple(STAT_KEYS.values())):
             continue
         out.append("{} {}".format(key, value))
     return out
+
+
+# ---------------------------------------------------------------- 品の鍵（TECH.md §3.3.40 の「品の属性の鍵」）
+# 鍵の名前は原文（`STAT_KEYS` / `PRICE_KEYS`）で持ち、品に在る綴りはローダの `items.attr_key` で引く。
+# 英語の世界の品は `Attack` / `Defense` / `Buy Price` / `Sell Price` で書かれている。
+def is_named_key(key, names):
+    """品の `attributes` の鍵 `key` が、原文の鍵 `names` のどれかの綴りか。"""
+    return any(items.attr_is(key, name) for name in names)
+
+
+def stat_value(attributes, stat):
+    """品の数 `stat`（原文の鍵）を、品に在る綴りから読む。無ければ None。"""
+    return items.attr_get(attributes, stat)
+
+
+def tidy_stat(attributes, stat):
+    """原文の鍵と別の綴りを両方持った品を1つの鍵にまとめる。まとめたら True。
+
+    前の版は英語の世界の品にも原文の鍵（`攻撃力`）を書き足していた（ゲームが読むのは `Attack`）。
+    書き足した原文の鍵の値（鍛えた後の数）を、ゲームの綴りの鍵の位置へ移して原文の鍵を外す。
+    原文の鍵しか持たない品（日本語の世界）には何もしない。
+    """
+    if not isinstance(attributes, dict) or stat not in attributes:
+        return False
+    others = [key for key in attributes if key != stat and items.attr_is(key, stat)]
+    if not others:
+        return False
+    value = attributes[stat]
+    rebuilt = []
+    for key, old in attributes.items():
+        if key == others[0]:
+            rebuilt.append((key, value))
+        elif key != stat and key not in others:
+            rebuilt.append((key, old))
+    attributes.clear()
+    attributes.update(rebuilt)
+    return True
+
+
+def write_stat(attributes, stat, value):
+    """品の数 `stat` に `value` を書き、書いた綴りを返す。
+
+    品に在る綴りへ書く。無ければ品のほかの鍵の書き方に合わせる（英語の世界の品はゲームの訳）。
+    原文と別の綴りを両方持った品は、先に `tidy_stat` で1つにまとめてから書く。
+    """
+    tidy_stat(attributes, stat)
+    return items.attr_set(attributes, stat, value)
+
+
+def drop_prices(attributes):
+    """値段の欄を綴りによらず外す（素の強化と同じ。次に売買の画面を開くとゲームと値段の MOD が付け直す）。"""
+    for key in [key for key in attributes if key in PRICE_KEYS or is_named_key(key, PRICE_KEYS)]:
+        attributes.pop(key, None)
 
 
 # ---------------------------------------------------------------- 主
@@ -280,7 +344,7 @@ def sweep_seconds(dexterity):
 
 
 def sweep_words(seconds):
-    return "遅い" if seconds >= 2.1 else ("速い" if seconds < 1.5 else "ふつう")
+    return i18n.mark("遅い") if seconds >= 2.1 else (i18n.mark("速い") if seconds < 1.5 else i18n.mark("ふつう"))
 
 
 def marker_at(elapsed, seconds):
@@ -324,10 +388,15 @@ def worn_ids(equipments, inventory):
     return found
 
 
-def strike_summary(names):
-    """「会心2・良1」。"""
-    order = [zone[0] for zone in ZONES] + ["お任せ"]
+def strike_counts(names):
+    """出来ごとの回数 `[(名前, 回数)]`。並びは会心 → 鈍 → お任せで、0 回の出来は入れない。"""
+    order = [zone[0] for zone in ZONES] + [AUTO_NAME]
     counts = {}
     for name in names or ():
         counts[name] = counts.get(name, 0) + 1
-    return "・".join("{}{}".format(name, counts[name]) for name in order if counts.get(name))
+    return [(name, counts[name]) for name in order if counts.get(name)]
+
+
+def strike_summary(names):
+    """「会心2・良1」（LLM への状況に入れる原文。画面の形は入口が `strike_counts` から組む）。"""
+    return "・".join("{}{}".format(name, count) for name, count in strike_counts(names))

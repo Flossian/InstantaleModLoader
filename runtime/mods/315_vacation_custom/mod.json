@@ -26,13 +26,47 @@
         "6ヵ月"
       ],
       "default": "デフォルト",
+      "value_labels": {
+        "デフォルト": {
+          "ja": "デフォルト",
+          "en": "Game default"
+        },
+        "1週間": {
+          "ja": "1週間",
+          "en": "1 week"
+        },
+        "2週間": {
+          "ja": "2週間",
+          "en": "2 weeks"
+        },
+        "1ヵ月": {
+          "ja": "1ヵ月",
+          "en": "1 month"
+        },
+        "2ヵ月": {
+          "ja": "2ヵ月",
+          "en": "2 months"
+        },
+        "3ヵ月": {
+          "ja": "3ヵ月",
+          "en": "3 months"
+        },
+        "4ヵ月": {
+          "ja": "4ヵ月",
+          "en": "4 months"
+        },
+        "6ヵ月": {
+          "ja": "6ヵ月",
+          "en": "6 months"
+        }
+      },
       "label": {
         "ja": "宿泊期間",
         "en": "Stay length"
       },
       "note": {
         "ja": "「デフォルト」でゲームのまま（素のゲームは年齢で3ヵ月から長くなる変動式。測った中では49歳で7ヵ月）。週単位は部屋代1回ぶんの短期滞在になる。年齢による加算がONだと、選んだ期間に30代+1・40代+2・50代以上+3（週/月）が足される",
-        "en": "デフォルト keeps the game's own period (the game lengthens it with age from 3 months; 7 months at age 49 in testing). Week-length stays cost one room fee. With the age bonus on, the chosen length grows by +1/+2/+3 (weeks or months) in your 30s/40s/50s+"
+        "en": "\"Game default\" keeps the game's own period (the game lengthens it with age from 3 months; 7 months at age 49 in testing). Week-length stays cost one room fee. With the age bonus on, the chosen length grows by +1/+2/+3 (weeks or months) in your 30s/40s/50s+"
       }
     },
     "AGE_SCALING": {
@@ -44,7 +78,7 @@
       },
       "note": {
         "ja": "ONだと、選んだ期間に年齢の加算が乗る（20代まで無し・30代+1・40代+2・50代以上+3。上限は4週間/6ヵ月）。ゲーム自身も年齢で宿泊期間を変えるのに合わせてある。宿泊期間が「デフォルト」のときは効かない",
-        "en": "Adds +1/+2/+3 weeks or months in your 30s/40s/50s+ (capped at 4 weeks / 6 months), mirroring how the game itself lengthens stays with age. Ignored when the stay length is デフォルト"
+        "en": "Adds +1/+2/+3 weeks or months in your 30s/40s/50s+ (capped at 4 weeks / 6 months), mirroring how the game itself lengthens stays with age. Ignored when the stay length is \"Game default\""
       }
     },
     "KENNEL_NAME": {
@@ -56,7 +90,7 @@
       },
       "note": {
         "ja": "素のゲームは「犬小屋」。宿の主が話に出す部屋で、宿代は 0G",
-        "en": "The game's own name is 犬小屋, the 0G room the innkeeper mentions"
+        "en": "The game's own name is Doghouse, the 0G room the innkeeper mentions"
       }
     },
     "KENNEL_PRICE": {
@@ -82,7 +116,7 @@
       },
       "note": {
         "ja": "素のゲームは「簡易寝台」。名前を変えても部屋の中身（休まり方・背景）は元のまま",
-        "en": "The game's own name is 簡易寝台. Renaming does not change what the room does"
+        "en": "The game's own name is Simple Bed. Renaming does not change what the room does"
       }
     },
     "SIMPLE_PRICE": {
@@ -108,7 +142,7 @@
       },
       "note": {
         "ja": "素のゲームは「個室」",
-        "en": "The game's own name is 個室"
+        "en": "The game's own name is Private Room"
       }
     },
     "PRIVATE_PRICE": {
@@ -134,7 +168,7 @@
       },
       "note": {
         "ja": "素のゲームは「高級個室」",
-        "en": "The game's own name is 高級個室"
+        "en": "The game's own name is Luxury Room"
       }
     },
     "LUXURY_PRICE": {
@@ -172,7 +206,7 @@
       },
       "note": {
         "ja": "使える変数: {length}（加算後の期間。「2週間」「4ヵ月」）{months}。宿泊期間がデフォルト以外のときだけこの形で表示し直す",
-        "en": "Variables: {length} (the effective length, e.g. 2週間) and {months}. Used only when the stay length is overridden"
+        "en": "Variables: {length} (the effective length, e.g. 2 weeks) and {months}. Used only when the stay length is overridden"
       }
     },
     "STAY_TEXT": {
@@ -184,7 +218,7 @@
       },
       "note": {
         "ja": "週単位のとき、ゲームの「1ヵ月泊まることにした。」をこの形に置き換える。空でゲームのまま（文言と実際の日数が食い違う）。月単位はゲームが正しい月数を言うので触らない",
-        "en": "For week-length stays, replaces the game's 1ヵ月 line. Empty keeps the game's line (which would disagree with the real days). Month stays already show the right number"
+        "en": "For week-length stays, replaces the game's one-month line. Empty keeps the game's line (which would disagree with the real days). Month stays already show the right number"
       }
     },
     "LLM_STAY_WORDING": {

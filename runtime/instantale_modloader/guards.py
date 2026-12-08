@@ -158,13 +158,24 @@ def install(ctx):
                 args = args[:index] + (difficulty,) + args[index + 1:]
         return orig(self, enemy_dict, *args, **kwargs)
 
+    from . import llm
+    # 難易度の数だけを差し替えるので、言語別のモジュールの同じ関数にも当てる（GAME.md §2.12.3）
+    language = list(llm.language_targets(DESCRIPTION_TARGET))
     ctx.wrap(START_TARGET, required=False, safe=True)(start_battle)
-    ctx.wrap(DESCRIPTION_TARGET, required=False, safe=True)(guard_npc_generator)
+    for target in [DESCRIPTION_TARGET] + language:
+        ctx.wrap(target, required=False, safe=True)(guard_npc_generator)
     ctx.wrap(ENEMY_TARGET, required=False, safe=True)(enemy_instance)
+    # 戻り値と `targets` の記録は前と同じ中身。言語別の対象は `wrapped_language_targets` で引く
     targets = [START_TARGET, DESCRIPTION_TARGET, ENEMY_TARGET]
-    setattr(sys, _GATE_ATTR, {"generation": generation, "targets": targets})
-    _write("guards: wrapped {}".format(", ".join(targets)))
+    setattr(sys, _GATE_ATTR, {"generation": generation, "targets": targets, "language_targets": language})
+    _write("guards: wrapped {}".format(", ".join(targets + language)))
     return targets
+
+
+def wrapped_language_targets():
+    """今の世代で、言語別のプロンプトのモジュールで包んだ `guard_npc_generator` の名前（GAME.md §2.12.3）。"""
+    done = gate()
+    return list(done.get("language_targets") or []) if isinstance(done, dict) else []
 
 
 def reset():

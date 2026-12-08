@@ -221,6 +221,46 @@ try:
           len(model.doc.render().split("\n")) == len(SAMPLE.split("\n")))
     check("保存: .tmp を残さない", not os.path.isfile(state_file + ".tmp"))
 
+    # 英語表示では英語のルール（本体が英語のプロンプトに当てるファイル）を読み書きする。
+    with tool.i18n.override("en"):
+        model.repath()
+        en_state = os.path.join(fake_state, tool.STATE_DIRNAME, "llm_replacements.en.txt")
+        check("英語: 保存先は state\\ の英語のルール", model.target_path == en_state, model.target_path)
+        check("英語: 候補は英語のルール → 旧い置き場の英語 → 同梱の英語の既定",
+              model.candidates == [en_state, os.path.join(fake_mod, "llm_replacements.en.txt"),
+                                   os.path.join(fake_mod, "llm_replacements.default.en.txt")],
+              model.candidates)
+        check("英語: 日本語のルールは読まない（英語のファイルが無ければ missing）",
+              model.kind() == "missing" and model.source_path != state_file, (model.kind(), model.source_path))
+    model.repath()
+    check("日本語に戻すと日本語のルールを読む", model.kind() == "state" and model.source_path == state_file,
+          model.source_path)
+
+    # 起動: 画面の言語は Model() が最初のルールを読む前に決まっている（--dump も同じ）。
+    seen = []
+    saved_env = os.environ.get("IML_LANG")
+    saved_parts = (tool.Model, tool.modtool.use_game_language, tool.dump)
+
+    class _Recorder(object):
+        def __init__(self):
+            seen.append(tool.i18n.locale())
+
+    def _use_en(mod_dir="", root=""):
+        os.environ["IML_LANG"] = "en"
+        return "en"
+
+    try:
+        os.environ.pop("IML_LANG", None)
+        tool.Model, tool.modtool.use_game_language, tool.dump = _Recorder, _use_en, lambda model: None
+        tool.main(["--dump"])
+    finally:
+        tool.Model, tool.modtool.use_game_language, tool.dump = saved_parts
+        if saved_env is None:
+            os.environ.pop("IML_LANG", None)
+        else:
+            os.environ["IML_LANG"] = saved_env
+    check("起動: 言語を決めてからルールを読む", seen == ["en"], seen)
+
     # ------------------------------------------------------------ 置き場の指定
     elsewhere = os.path.join(tmp, "別の場所", "別名.txt")
     tool.write_text(elsewhere, SAMPLE, bom=True, newline="\r\n")

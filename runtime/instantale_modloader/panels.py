@@ -12,9 +12,15 @@ Kivy はゲームの中でだけ読む（関数の中で import する）。
 """
 import math
 
-from . import frames, ui
+from . import frames, i18n, ui
 
-BG = (0.06, 0.06, 0.08, 1)                # 不透明（0.96 では下の白い字が 4% 透けて読めた。2026-10-13 の実機）
+#: 画面の文の訳（ローダの表 `lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
+
+#: 見出しと中身の1行（`Kit.labeled`）の間の空き。
+HEAD_GAP = i18n.mark("　")
+
+BG =(0.06, 0.06, 0.08, 1)                # 不透明（0.96 では下の白い字が 4% 透けて読めた。2026-10-13 の実機）
 #: 枠の色と太さ。ゲームの画面の枠（能力値の欄・本文の欄）は 2px の灰白（測ると 199,199,199）。
 #: Kivy の `Line` は太さの指定と画面の px がずれた（1.2 で 1px、1.5 で 3px。2026-10-13 の実機）ので、
 #: 枠は4辺を塗りの四角で引く。
@@ -169,28 +175,43 @@ class Kit:
             row.add_widget(cell)
         return row
 
-    def head(self, title, *, sub="", sub_scale=BODY, badge=None, caption=""):
-        """札の上段。名前・添え（小さく）・右に見出しつきの段階の札。`badge` は (文字, 色)。"""
+    def head(self, title, *, sub="", sub_scale=BODY, badge=None, caption="", wrap_sub=False):
+        """札の上段。名前・添え（小さく）・右に見出しつきの段階の札。`badge` は (文字, 色)。
+
+        `wrap_sub` が真なら、添えは名前と右の札の間の幅で折り返し、上段の高さは中身に合わせて伸びる
+        （1行に収まる間は偽のときと同じ見た目。右の札の高さは1行のときのまま、上下の中ほどに置く）。
+        偽（既定）なら添えは1行のまま伸び、長いと右の札に重なる。
+        """
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.label import Label
         from kivy.uix.widget import Widget
-        row = BoxLayout(orientation="horizontal", size_hint_y=None, height=self.base * NAME * 1.6,
-                        spacing=self.px(12))
+        height = self.base * NAME * 1.6
+        row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=self.px(12))
         parts = [self.label(title, NAME, wrap=False)]
+        wrapped = None
         if sub:
-            parts.append(self.label(sub, sub_scale, TEXT if sub_scale >= BODY else DIM, wrap=False))
+            wrapped = self.label(sub, sub_scale, TEXT if sub_scale >= BODY else DIM, wrap=wrap_sub)
+            parts.append(wrapped)
         for widget in parts:
             widget.pos_hint = {"center_y": 0.5}
             row.add_widget(widget)
-        row.add_widget(Widget())
+        if wrap_sub and wrapped is not None:
+            # 添えが残りの幅を取る（空きの Widget を置くと幅を半分ずつ分け合う）。行の高さは添えの高さに合わせる
+            wrapped.bind(height=lambda _w, value: setattr(row, "height", max(height, value)))
+        else:
+            row.add_widget(Widget())
         if badge is not None:
             if caption:
                 note = self.label(caption, TICK, DIM, wrap=False)
                 note.pos_hint = {"center_y": 0.5}
                 row.add_widget(note)
             text, color = badge
-            mark = self._font(Label(text=text, color=color, font_size=self.base, size_hint=(None, 1),
-                                    width=self.px(92)))
+            if wrap_sub:
+                mark = self._font(Label(text=text, color=color, font_size=self.base, size_hint=(None, None),
+                                        width=self.px(92), height=height, pos_hint={"center_y": 0.5}))
+            else:
+                mark = self._font(Label(text=text, color=color, font_size=self.base, size_hint=(None, 1),
+                                        width=self.px(92)))
             row.add_widget(self.framed(mark, color=color))
         return row
 
@@ -224,7 +245,7 @@ class Kit:
 
     def labeled(self, head, text, color=TEXT):
         """見出し（薄い字）と中身の1行。中身が長ければ折り返す。"""
-        return self.label(markup([(head, DIM), ("　" + text, color)]), use_markup=True)
+        return self.label(markup([(head, DIM), (t(HEAD_GAP) + text, color)]), use_markup=True)
 
     def meter(self, ratio, color, left="", right=""):
         """割合の棒（0〜1）と、その下の左右の添え書き。期限や保管している売上のように段の無い量を出す。"""

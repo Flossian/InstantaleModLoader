@@ -94,13 +94,22 @@ r"""計測: 闘技場の試合（相手の強さと報酬）。ゲームは変�
   * 窓が閉じた後の見張り（`WATCH_SECONDS`）の間は、まだ闘技場に立っているときだけ
     報酬の文・敵の数値・所持金の動きを録る（`ours`）。版5までは見張りの間なら場所を見ず、
     闘技場を出て受けた依頼の報酬と戦闘も録っていた
+
+## 版7
+
+  * 報酬の文の目印が日本語の字（`REWARD_MARKS`）だけで、英語表示では報酬の文を1件も録れなかった
+    （2試合とも `rewards=[]`。VERIFICATION.md §3.151）。
+    報酬の文の原文（`REWARD_SOURCES`）に見本の額を入れてゲームの `tr`（`i18n.game`）に通し、
+    答えの見本の額を額に合う形に替えた正規表現でも照らす。
+    `tr` を包む MOD（`130_` の通貨の表記・`151_` の訳）の書き換えも入るので、画面に出る形と同じになる。
+    正規表現を作る処理は、`334_` も同じものを使うのでローダの `i18n.game_shapes` に置いた（TECH.md §5.17）
 """
 
 import datetime
 import sys
 import time
 
-from instantale_modloader import frames, ui
+from instantale_modloader import frames, i18n, ui
 
 LOG_BASENAME = "colosseum.log"
 RECORD_BASENAME = "colosseum.jsonl"
@@ -113,6 +122,27 @@ WATCH_SECONDS = 180
 
 #: 報酬の文の目印。額は `ui.parse_coin` で読む。
 REWARD_MARKS = ("報酬として", "おめでとう")
+
+#: 報酬の文の原文（ゲームが `tr` に通す日本語。`{}` は額）。画面の言語の形は `reward_patterns` が作る（版7）。
+REWARD_SOURCES = ("報酬として{}Gを貰った。", "受付: おめでとう！")
+#: 原文に入れる見本の額。`tr` の答えの中のこの数を、額に合う形（`AMOUNT_PATTERN`）に替える。
+REWARD_SAMPLE = 4096
+AMOUNT_PATTERN = r"\d[\d,]*"
+
+
+def reward_patterns():
+    """報酬の文の、今の言語と通貨の表記での正規表現（ローダの `i18n.game_shapes`）。日本語表示では空。"""
+    found = []
+    for source in REWARD_SOURCES:
+        found.extend(i18n.game_shapes(source, REWARD_SAMPLE, AMOUNT_PATTERN))
+    return tuple(found)
+
+
+def is_reward_text(context):
+    """`context` が闘技場の報酬の文か。日本語の目印か、今の言語の報酬の文の形に当たれば真。"""
+    if any(mark in context for mark in REWARD_MARKS):
+        return True
+    return any(pattern.search(context) for pattern in reward_patterns())
 
 #: 闘技場の `facility_type`。
 ARENA_TYPE = "colosseum"
@@ -887,8 +917,8 @@ def apply(ctx):
             if isinstance(context, str) and context.strip():
                 # 版4の続き: 報酬の文は窓の中と見張りの間だけ（依頼の報酬の文は録らない）。
                 # 版6: 見張りの間は闘技場に立っているときだけ（`ours`）。目印を先に見る。
-                reward = (watching() and any(mark in context for mark in REWARD_MARKS)
-                          and ours(self))
+                # 版7: 目印は画面の言語の報酬の文の形でも照らす（`is_reward_text`）。
+                reward = watching() and is_reward_text(context) and ours(self)
                 match = state["match"]
                 if reward:
                     amount = ui.parse_coin(context)

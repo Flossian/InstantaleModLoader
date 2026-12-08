@@ -17,9 +17,18 @@ import io
 import os
 import re
 
+
+def mark(text):
+    """何もせずに `text` を返す。画面に出す原文の印（`tools/i18n_extract.py` が拾う。TECH.md §5.17）。
+
+    このファイルはローダを読まないので、訳は道具画面の翻訳関数で引く。
+    """
+    return text
+
+
 URL = ("https://raw.githubusercontent.com/DominikDoom/a1111-sd-webui-tagcomplete/"
        "main/tags/danbooru.csv")
-LICENSE = "MIT（DominikDoom/a1111-sd-webui-tagcomplete）"
+LICENSE = mark("MIT（DominikDoom/a1111-sd-webui-tagcomplete）")
 DIRNAME = "stable_diffusion"
 FILENAME = "danbooru.csv"
 

@@ -72,7 +72,7 @@
 
 import random
 
-from instantale_modloader import choices, durations, frames, llm, loads, modnpc, npcs, prices, saving, stays, ui
+from instantale_modloader import choices, durations, frames, i18n, llm, loads, modnpc, npcs, prices, saving, stays, ui
 from instantale_modloader.state import WorldStore, process_store
 
 LOG_BASENAME = "inn_quality.log"
@@ -105,6 +105,19 @@ AFFINITY_CAP = 20
 # {name} 宿の主 / {stays} 宿泊回数 / {rooms} 部屋ごとの内訳 / {ago} 最後の宿泊からの日数（読めなければ「不明」）
 REGULAR_LINE = ("【宿の客として】プレイヤーは{name}の宿にこれまで{stays}回泊まっている"
                 "（{rooms}）。最後の宿泊は{ago}日前。")
+
+#: 上の1行の既定（mod.json の default と同じ文）。設定がこの文のままのときだけ、プロンプトの言語の訳
+#: （`lang/<言語>.json`）を引く（手で書いた1行は書いたまま）。設定画面も同じ表で既定値を画面の言語に引く。
+DEFAULT_REGULAR_LINE = i18n.mark("【宿の客として】プレイヤーは{name}の宿にこれまで{stays}回泊まっている"
+                                 "（{rooms}）。最後の宿泊は{ago}日前。")
+t = i18n.translator(__file__)
+#: 中に埋める語の言語ごとの形（言語コード → 語）。表に無い言語は日本語。
+#: 宿の主の名前が読めないとき・日数が読めないとき・内訳が無いときの語、部屋ごとの回数の形と区切り。
+REGULAR_WORDS = {
+    "ja": {"keeper": "宿の主", "unknown": "不明", "none": "内訳なし", "count": "{room}{count}回", "sep": "・"},
+    "en": {"keeper": "the innkeeper", "unknown": "unknown", "none": "no breakdown",
+           "count": "{room} x{count}", "sep": ", "},
+}
 
 # 1行を置く会話の関数（ローダの `modnpc` の prompt の口の site）。
 # 第一声は `messages` の最後、返事は `response_prompt_instruction` に足す（置き場所が効く。モジュールの説明）
@@ -195,31 +208,50 @@ def inn_owner(app):
     return owner, facility
 
 
-def room_name(app, quality):
-    """部屋の呼び名。ローダの窓口（名前を変える MOD の答え）から読み、読めなければ素の名前。"""
+def prompt_lang(lang=None):
+    """宿の主に渡す1行の言語。`lang`（省けば今のプロンプトの言語）の形が表に無ければ日本語。"""
+    code = lang or llm.prompt_language()
+    return code if code in REGULAR_WORDS else "ja"
+
+
+def room_name(app, quality, lang=None):
+    """部屋の呼び名。ローダの窓口（名前を変える MOD の答え）から読み、読めなければ素の名前。
+
+    `lang` を渡すと、素の名前をその言語の形にする（ローダの `prices.inn_room_name` の `lang`。部屋のボタンと同じ綴り）。
+    部屋の名前を変える MOD の名前は、その MOD の答えのまま使う。省けば前と同じ。
+    """
     try:
-        name = prices.inn_room_name(app, quality)
+        name = prices.inn_room_name(app, quality, lang=lang)
     except Exception:
         name = None
     return name or ROOM_NAMES[quality]
 
 
-def rooms_text(by_quality, app=None):
+def rooms_text(by_quality, app=None, lang=None):
+    """部屋ごとの泊まった回数の並び。`lang` は宿の主に渡す1行の言語（省けば日本語。前と同じ）。"""
+    code = prompt_lang(lang) if lang else "ja"
+    words = REGULAR_WORDS[code]
     parts = []
     for quality in SLOT_OF_QUALITY:
         count = by_quality.get(quality)
         if count:
-            parts.append("{}{}回".format(room_name(app, quality), count))
-    return "・".join(parts) or "内訳なし"
+            parts.append(words["count"].format(room=room_name(app, quality, code), count=count))
+    return words["sep"].join(parts) or words["none"]
 
 
-def regular_line(record, app):
+def regular_line(record, app, lang=None):
+    """宿の主に渡す1行。設定が既定のままなら今のプロンプトの言語の訳（`DEFAULT_REGULAR_LINE`）。"""
+    code = prompt_lang(lang)
+    words = REGULAR_WORDS[code]
+    template = str(REGULAR_LINE)
+    if template == DEFAULT_REGULAR_LINE:
+        template = t.lookup(template, code)
     day = ui.game_day(app)
     last = record.get("last_day")
-    ago = (day - last) if isinstance(day, int) and isinstance(last, int) else "不明"
-    return str(REGULAR_LINE).format(
-        name=record.get("name") or "宿の主", stays=record.get("stays", 0),
-        rooms=rooms_text(record.get("by_quality") or {}, app), ago=ago)
+    ago = (day - last) if isinstance(day, int) and isinstance(last, int) else words["unknown"]
+    return template.format(
+        name=record.get("name") or words["keeper"], stays=record.get("stays", 0),
+        rooms=rooms_text(record.get("by_quality") or {}, app, code), ago=ago)
 
 
 def area_npc_ids(app):
@@ -437,7 +469,9 @@ def apply(ctx):
             site, name, before, where, "" if done else " (argument not reached)"))
         return args, kwargs
 
-    @ctx.wrap("scripts.llm.llm_manager:vacation_scene_generator", required=False)
+    # 場面と締めの関数は言語別のモジュールにも在る（英語表示では英語のモジュールの関数が呼ばれる）。
+    # 包みは `llm.wrap_prompt` で全言語へ当てる（TECH.md §5.3）。差し替えるのは引数だけで、文は足さない。
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:vacation_scene_generator", required=False)
     def scene_generator(orig, *args, **kwargs):
         """(player, life_log, area_data, introduction, choice_text, location, npc_list)"""
         try:
@@ -447,7 +481,7 @@ def apply(ctx):
             ctx.log_exc("inn quality: cannot replace the partner (scene)")
         return orig(*args, **kwargs)
 
-    @ctx.wrap("scripts.llm.llm_manager:vacation_scene_resolver", required=False)
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:vacation_scene_resolver", required=False)
     def scene_resolver(orig, *args, **kwargs):
         """(player, life_log, area_data, introduction, choice_text, event_scene_depiction,
         answer_text, location, npc_list)"""
@@ -639,7 +673,8 @@ def apply(ctx):
         record = worlds.load(worlds.playthrough(app)).get(str(npc))
         if not isinstance(record, dict) or not record.get("stays"):
             return
-        line = regular_line(record, app)
+        # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。前の版のローダには無いので今のプロンプトの言語
+        line = regular_line(record, app, info.get("lang"))
         if site in OPENING_SITES:
             messages = args.get("messages")
             if (isinstance(messages, list) and messages and isinstance(messages[-1], dict)

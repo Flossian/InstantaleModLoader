@@ -23,10 +23,13 @@
 
 マウスの見張りと、ウィンドウに直に載せた箱・引きずっている絵は、画面を閉じるときに外す。
 Kivy は関数の中でだけ読む。
+入口が組む中身の文は入口で訳してある。ここで訳すのは、この画面が自分で書く見出しと札だけ（TECH.md §5.17）。
 """
 import os
 
-from instantale_modloader import items, panels, ui
+from instantale_modloader import i18n, items, panels, ui
+
+t = i18n.translator(__file__)
 
 GOLD = (0.87, 0.75, 0.35, 1)
 GREEN = (0.40, 0.73, 0.42, 1)
@@ -45,7 +48,15 @@ GAP = 22
 WELL = (2, 4)
 #: 置き場の並び。
 ROLES = ("base", "material", "tool")
-ROLE_TITLES = {"base": "土台", "material": "素材", "tool": "道具"}
+ROLE_TITLES = {"base": i18n.mark("土台"), "material": i18n.mark("素材"), "tool": i18n.mark("道具")}
+#: この画面が自分で書く見出しと札。
+TITLE = i18n.mark("作業台")
+MAKE_LABEL = i18n.mark("これを作る")
+AGAIN_LABEL = i18n.mark("続けて作る")
+#: 到達点が動いたときの、前と後の数（見出し「到達点」の後ろに金の字で続ける）。
+TOP_CHANGE = i18n.mark("　{before} → {after}")
+MAT_TICK = i18n.mark("素材 {mat}")
+TOP_TICK = i18n.mark("到達点 {top}")
 #: 相性の印の色（◎ 金・○ 緑・△ 薄い字）。
 MARK_COLORS = {"◎": GOLD, "○": GREEN}
 BADGE_FILL = (0.04, 0.04, 0.06, 0.92)
@@ -150,6 +161,20 @@ def _line(kit, text, scale, color, halign="left", height=None):
                             shorten_from="right", markup=True))
     label.bind(size=lambda w, value: setattr(w, "text_size", value))
     return label
+
+
+def _name_width(kit, names, scale, least):
+    """名前の欄の幅。いちばん長い名前が切れずに入る幅で、`least` より狭くはしない。
+
+    英語の名前（Standard など）は日本語の2字より長い。
+    """
+    from kivy.uix.label import Label
+    widest = 0
+    for text in names:
+        probe = kit._font(Label(text=text or "", font_size=kit.base * scale, markup=True))
+        probe.texture_update()
+        widest = max(widest, probe.texture_size[0])
+    return max(least, widest + kit.px(2))
 
 
 def clip_lines(label, text, width, max_lines):
@@ -265,7 +290,7 @@ class BenchWindow(object):
     """作業台の画面を1枚持つ。`render` で中身を描き直す。"""
 
     def __init__(self, app, model, *, on_select, on_drop, on_text, on_ask, on_make, on_again, on_choose,
-                 on_hover, on_dismiss, title="作業台", write=None):
+                 on_hover, on_dismiss, title=None, write=None):
         self.app = app
         self.on_select = on_select
         self.on_drop = on_drop
@@ -287,6 +312,8 @@ class BenchWindow(object):
             self.unwatch()
             if callable(on_dismiss):
                 on_dismiss(*args)
+        if title is None:
+            title = t(TITLE)
         self.view = panels.open_window(app, title, self.build_root, subtitle=model.get("subtitle") or "",
                                        on_dismiss=closed, subtitle_inline=True)
         self.sub_label = self.find_subtitle(model.get("subtitle"))
@@ -538,13 +565,13 @@ class BenchWindow(object):
         kit = self.kit
         # 6段のグリッドの下に2つの欄を置くので、間を詰める
         box = self.column_box(spacing=4)
-        box.add_widget(self.head_row("所持品"))
+        box.add_widget(self.head_row(i18n.game("所持品")))          # ゲームの所持品の見出しと同じ訳
         grid = self.grid(model.get("grid") or {})
         holder = AnchorLayout(size_hint_y=None, height=grid.height)
         holder.add_widget(grid)
         box.add_widget(holder)
         box.add_widget(_divider(kit))
-        box.add_widget(self.head_row("品の詳細"))
+        box.add_widget(self.head_row(t("品の詳細")))
         box.add_widget(self.detail_lines(model.get("detail")))
         box.add_widget(Widget())
         box.add_widget(_divider(kit))
@@ -556,7 +583,7 @@ class BenchWindow(object):
             if ghost:
                 total = "[size={}][color={}]+{} →[/color][/size]  {}".format(
                     int(kit.base * panels.TICK), panels.hex_of(GOLD), _num(ghost.get("add")), total)
-        box.add_widget(self.head_row("素材のレベル", total, panels.TEXT, panels.BODY))
+        box.add_widget(self.head_row(t("素材のレベル"), total, panels.TEXT, panels.BODY))
         box.add_widget(self.share_block(shares))
         return box
 
@@ -683,7 +710,7 @@ class BenchWindow(object):
         block.pos_hint = {"top": 1}
         block.height = head_h + kit.px(4) + rows * cell
         head = BoxLayout(orientation="horizontal", size_hint_y=None, height=head_h, spacing=kit.px(8))
-        title = kit.label(ROLE_TITLES.get(role, role), panels.META, panels.DIM, wrap=False)
+        title = kit.label(t(ROLE_TITLES[role]) if role in ROLE_TITLES else role, panels.META, panels.DIM, wrap=False)
         title.pos_hint = {"center_y": 0.5}
         head.add_widget(title)
         if zone.get("slots"):
@@ -727,13 +754,15 @@ class BenchWindow(object):
         kit = self.kit
         block = kit.stack(spacing=2)
         block.add_widget(self.head_row(info.get("label") or ""))
+        name_width = _name_width(kit, [entry.get("name") for entry in info.get("rows") or []], panels.META,
+                                 kit.base * panels.META * 2.6)
         for index, entry in enumerate(info.get("rows") or []):
             data = dict(entry, scale_lo=info["scale_lo"], scale_hi=info["scale_hi"], head=index == 0)
             bar = RangeBar(kit, data)
             row = BoxLayout(orientation="horizontal", size_hint_y=None, height=bar.height, spacing=kit.px(8))
             name = _line(kit, entry.get("name") or "", panels.META, panels.TEXT, height=kit.base * panels.META * 1.5)
             name.size_hint = (None, None)
-            name.width = kit.base * panels.META * 2.6
+            name.width = name_width
             # 帯は下に寄っているので、名前とレア度の四角も帯の高さに合わせて下へ置く
             # （作った後の帯は、下にできた価値の数があるぶん上がる）
             lift = {"y": getattr(bar, "bar_lift", 0) / float(max(1.0, bar.height))}
@@ -775,13 +804,13 @@ class BenchWindow(object):
         box = self.column_box(spacing=6)
         result = model.get("result")
         if result:
-            box.add_widget(self.head_row("できた品"))
+            box.add_widget(self.head_row(t("できた品")))
             box.add_widget(self.detail_block(result, made=True))
             box.add_widget(Widget())
-            box.add_widget(self.wide_button({"text": result.get("again") or "続けて作る", "enabled": True},
+            box.add_widget(self.wide_button({"text": result.get("again") or t(AGAIN_LABEL), "enabled": True},
                                             self.on_again))
             return box
-        box.add_widget(self.head_row("案"))
+        box.add_widget(self.head_row(t("案")))
         cards = model.get("cards") or []
         if not cards:
             if model.get("cards_note"):
@@ -794,7 +823,7 @@ class BenchWindow(object):
         chosen = next((card for card in cards if card.get("chosen")), cards[0])
         box.add_widget(self.detail_block(chosen))
         box.add_widget(Widget())
-        box.add_widget(self.wide_button({"text": chosen.get("button") or "これを作る",
+        box.add_widget(self.wide_button({"text": chosen.get("button") or t(MAKE_LABEL),
                                          "enabled": chosen.get("enabled"), "note": chosen.get("reason")},
                                         self.on_make, key=chosen.get("key")))
         return box
@@ -899,9 +928,9 @@ class BenchWindow(object):
         need = max(1, int(skill.get("need") or 1))
         done = max(0, min(need, int(skill.get("done") or 0)))
         row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=kit.px(10))
-        name = _line(kit, "熟練", panels.TICK, panels.DIM, height=height)
+        name = _line(kit, t("熟練"), panels.TICK, panels.DIM, height=height)
         name.size_hint_x = None
-        name.width = kit.base * panels.TICK * 2.6
+        name.width = _name_width(kit, [name.text], panels.TICK, kit.base * panels.TICK * 2.6)
         row.add_widget(name)
         thick = kit.px(10)
         bar = Widget()
@@ -928,8 +957,9 @@ class BenchWindow(object):
         row.add_widget(note)
         rows = [row]
         if skill.get("top"):
-            rows.append(kit.label(panels.markup([("到達点", panels.DIM),
-                                                 ("　{} → {}".format(*skill["top"]), GOLD)]),
+            before, after = skill["top"]
+            rows.append(kit.label(panels.markup([(t("到達点"), panels.DIM),
+                                                 (t(TOP_CHANGE, before=before, after=after), GOLD)]),
                                   panels.TICK, use_markup=True))
         return rows
 
@@ -1028,8 +1058,8 @@ class RangeBar(object):
             return widget
         lo_label = label(str(int(lo)), panels.TEXT)
         hi_label = label(str(int(hi)) if int(hi) != int(lo) else "", panels.TEXT)
-        mat_label = label("素材 {}".format(_num(mat)), panels.TEXT) if head else None
-        top_label = label("到達点 {}".format(int(top)), GOLD) if head else None
+        mat_label = label(t(MAT_TICK, mat=_num(mat)), panels.TEXT) if head else None
+        top_label = label(t(TOP_TICK, top=int(top)), GOLD) if head else None
         made_label = label(_num(made), panels.TEXT, panels.BODY) if made is not None else None
 
         def place(*_args):

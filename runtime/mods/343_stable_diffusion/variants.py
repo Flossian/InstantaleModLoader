@@ -37,6 +37,18 @@ except ImportError:          # 道具画面（tool.py）は隣のファイルを
     import img2img
     import rules
 
+
+def mark(text):
+    """訳の原文の印（何もせず返す）。このファイルは設定画面と共有する素の Python で i18n を読まないので、
+    `i18n.mark` の代わりにこれを使う（TECH.md §5.17「書き方」）。"""
+    return text
+
+
+def _plain(text, **values):
+    """`say` の既定。原文に値を埋めるだけ（道具画面は翻訳関数 `t` を渡す）。"""
+    return text.format(**values) if values else text
+
+
 #: 設定の名前（mod.json）。`live.py` が生成のたびに読み直す。
 STRENGTH = "EXPRESSION_STRENGTH"
 STRENGTH_SD15 = "EXPRESSION_STRENGTH_SD15"
@@ -57,6 +69,11 @@ ADDED_NAME = "expressions.json"
 #: 置き場が無いときの追加の表情（見本を兼ねる。道具画面で消して保存すれば、空の一覧が置き場に残って戻らない）。
 SAMPLE_ADDED = ({"id": "x1", "name": "shy", "meaning": "照れる・恥ずかしがる", "tags": "blush, embarrassed"},)
 
+#: 見本の表情の意味の、言語ごとの文（名前 → {言語コード: 意味}）。意味は LLM に渡す説明になる。
+#: 行の意味が見本の日本語の文のままなら、ほかの言語の世界ではその言語の文を渡す（`entry_rows`）。
+#: 道具画面で書き換えた意味は書いたまま渡す。
+SAMPLE_MEANINGS = {"shy": {"ja": "照れる・恥ずかしがる", "en": "shy, embarrassed"}}
+
 #: 追加の表情の名前に使える形（ローダの窓口の `expressions.NAME_PATTERN` と同じ）。
 ADDED_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
@@ -72,10 +89,10 @@ DEFAULT_SD15 = 0.5
 #: モデルごとに変える強さの既定（空。SD1.5・SDXL の欄より先に見る）。
 DEFAULT_BY_MODEL = ""
 
-#: 強さがどの欄で決まったかの言い方（道具画面とログ）。
-LABEL_SD15 = "SD1.5 のモデル"
-LABEL_OTHER = "SDXL・その他のモデル"
-LABEL_BY_NAME = "モデルごとに変える"
+#: 強さがどの欄で決まったかの言い方（道具画面とログ。ログは原文、道具画面は印から訳す）。
+LABEL_SD15 = mark("SD1.5 のモデル")
+LABEL_OTHER = mark("SDXL・その他のモデル")
+LABEL_BY_NAME = mark("モデルごとに変える")
 
 #: 表情のタグの既定（mod.json と同じ値）。
 DEFAULT_TAGS = {"smile": "light smile, closed mouth",
@@ -292,24 +309,26 @@ def clean_text(value):
     return " ".join(str(value or "").split())
 
 
-def check_added(rows):
+def check_added(rows, say=_plain):
     """追加の表情の行の誤り（行の番号は1から）。無ければ空。
 
     名前は英小文字で始まる英小文字・数字・`_`（32字まで）で、基本表情と、ほかの行と重ならない。
     タグのある行は意味が要る（LLM に渡す説明になる）。
+    `say` は誤りの文を引く関数（`say(原文, **値)`。省けば原文。道具画面が出す）。
     """
     errors, seen = [], set()
     for index, row in enumerate(rows, 1):
         name = clean_text(row.get("name"))
         if not ADDED_PATTERN.match(name):
-            errors.append("{} 行目: 名前は英小文字で始まる英小文字・数字・_ にする（32字まで）: {!r}".format(index, name))
+            errors.append(say(mark("{line} 行目: 名前は英小文字で始まる英小文字・数字・_ にする（32字まで）: {name}"),
+                              line=index, name=repr(name)))
         elif name in BUILTIN:
-            errors.append("{} 行目: 名前 {} は基本表情と重なる".format(index, name))
+            errors.append(say(mark("{line} 行目: 名前 {name} は基本表情と重なる"), line=index, name=name))
         elif name in seen:
-            errors.append("{} 行目: 名前 {} はほかの行と重なる".format(index, name))
+            errors.append(say(mark("{line} 行目: 名前 {name} はほかの行と重なる"), line=index, name=name))
         seen.add(name)
         if clean_text(row.get("tags")) and not clean_text(row.get("meaning")):
-            errors.append("{} 行目: 意味が空（LLM に渡す説明になる）".format(index))
+            errors.append(say(mark("{line} 行目: 意味が空（LLM に渡す説明になる）"), line=index))
     return errors
 
 
@@ -358,23 +377,43 @@ def wanted_rows(conf):
             for name, tags in conf["tags"].items()]
 
 
-def entry_rows(conf):
-    """ローダの窓口に登録する表情の一覧（`expressions.define`）。基本表情の意味は窓口のものを使う。"""
-    return [dict({"name": name}, **({"meaning": conf["meanings"][name]} if conf["meanings"].get(name) else {}))
+def meaning_for(name, meaning, lang=None):
+    """追加の表情の意味を、LLM に渡す言語の文にする。
+
+    `lang`（言語コード。このファイルは i18n を読まないので本体が渡す）が日本語でなく、意味が見本の
+    日本語の文のまま（`SAMPLE_MEANINGS`）なら、その言語の文。表に無い言語・書き換えた意味はそのまま。
+    """
+    sample = SAMPLE_MEANINGS.get(name)
+    if not lang or lang == "ja" or not sample or meaning != sample.get("ja"):
+        return meaning
+    return sample.get(lang) or meaning
+
+
+def entry_rows(conf, lang=None):
+    """ローダの窓口に登録する表情の一覧（`expressions.define`）。基本表情の意味は窓口のものを使う。
+
+    `lang` は LLM に渡す説明の言語コード。省けば前と同じ（意味は書いたまま）。
+    """
+    return [dict({"name": name}, **({"meaning": meaning_for(name, conf["meanings"][name], lang)}
+                                    if conf["meanings"].get(name) else {}))
             for name in conf["tags"]]
 
 
-#: 一括生成の画面に出す、何を描いているかの言い方。
-PROGRESS_VARIANTS = "表情差分"
-PROGRESS_FACE = "顔の描き直し"
+#: 一括生成の画面に出す、何を描いているかの言い方。訳すのは本体（`stable_diffusion.progress_label`）。
+PROGRESS_VARIANTS = mark("表情差分")
+PROGRESS_FACE = mark("顔の描き直し")
 #: 描く前にゲームの画像生成を用意している間の、一括生成の画面の名前の欄（モデルの読み込みで数十秒かかる）。
-PROGRESS_PREPARING = "画像生成を用意しています"
+PROGRESS_PREPARING = mark("画像生成を用意しています")
 
 
-def progress_state(completed, remaining, failed, name, what=PROGRESS_VARIANTS):
-    """一括生成の画面へ渡す件数（`WorldBulkScreen.update_progress` が読む形。ゲームの仕事と同じ鍵）。"""
+def progress_state(completed, remaining, failed, name, what=PROGRESS_VARIANTS, label=None):
+    """一括生成の画面へ渡す件数（`WorldBulkScreen.update_progress` が読む形。ゲームの仕事と同じ鍵）。
+
+    `label` は名前の欄に出す字。このファイルは設定画面と共有するので訳さず、本体が訳した字を渡す
+    （`stable_diffusion.progress_label`）。省けば `名前（何を描いているか）` の原文。
+    """
     return {"status": "running", "completed": completed, "remaining": remaining, "failed": failed,
-            "kind": "portrait", "label": "{}（{}）".format(name, what)}
+            "kind": "portrait", "label": "{}（{}）".format(name, what) if label is None else label}
 
 
 def strength_of(value, default=DEFAULT_STRENGTH):

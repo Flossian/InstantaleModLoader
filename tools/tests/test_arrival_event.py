@@ -1011,6 +1011,94 @@ check("別名経由でセリフが足される", "「いらっしゃい」" in o
 check("別名が呼ばれ、送信モジュールは呼ばれない", len(manager_calls) == 1, manager_calls)
 sys.modules.pop(manager_name_mod, None)
 
+# ============================================================== 英語表示
+print()
+print("=== 英語表示（TECH.md §5.3） ===")
+from instantale_modloader import i18n  # noqa: E402
+
+# 17・18 で載せた送信モジュールを外し、setup() の偽の llama_cpp だけにする
+for stale in list(sys.modules):
+    if stale.startswith("scripts.llm.request_llm_inference_"):
+        sys.modules.pop(stale, None)
+
+print("20. 日本語表示の narration のプロンプトは前と同じ文")
+clock = install_fake_kivy()
+mod, ctx, calls, hooks = setup(mode="narration")
+do_move(hooks)
+prompt20 = calls[0][1][0]["content"]
+check("言語の名前・字数・括弧の行が前と同じ",
+      "- 日本語で、セリフだけを1文か2文。全体で60文字以内。\n"
+      "- 鉤括弧「」で括ること。地の文・情景描写・説明・発話者名は書かないこと。\n" in prompt20, prompt20[:300])
+check("出力の言語の指示は足さない", "新しく作る名前は英語で書く" not in prompt20 and len(calls[0][1]) == 2)
+
+print("21. 英語表示の narration は英語で頼み、二重引用符で括る")
+with i18n.override("en"):
+    clock = install_fake_kivy()
+    mod, ctx, calls, hooks = setup(mode="narration", reply="Welcome in, traveler. Mind the step.")
+    out21 = do_move(hooks)
+    prompt21 = calls[0][1][0]["content"]
+    check("言語の名前は英語・字数は英語の値・括弧は二重引用符",
+          "- 英語で、セリフだけを1文か2文。全体で150文字以内。" in prompt21
+          and "二重引用符 \"\" で括ること" in prompt21, prompt21[:300])
+    check("出力の言語の指示を足す", "新しく作る名前は英語で書く" in prompt21, prompt21[-120:])
+    check("セリフは二重引用符で括る", out21.endswith('\n"Welcome in, traveler. Mind the step."'), out21)
+    clock = install_fake_kivy()
+    mod, ctx, calls, hooks = setup(mode="narration", reply="「Welcome.」")
+    out21b = do_move(hooks)
+    check("鉤括弧で返っても二重引用符に直す", out21b.endswith('\n"Welcome."'), out21b)
+
+print("22. 英語のプロンプトの第一声の読み替えは英語の文（言語はリクエストの言語 call.lang）")
+# 英語の世界のゲームは英語のモジュールの第一声の関数を呼ぶ。窓口はそちらにも包みを立て、`call.lang` に "en" を渡す
+english_starter_name = "scripts.llm.english.llm_manager"
+english_starter = types.ModuleType(english_starter_name)
+english_starter.conversation_starter = lambda messages, *a, **k: "en"
+sys.modules[english_starter_name] = english_starter
+try:
+    with i18n.override("en"):
+        clock = install_fake_kivy()
+        mod, ctx, calls, hooks = setup()
+        app.player.location = inn
+        app.process_choice_calls = []
+        do_move(hooks)
+        clock.tick()
+        clock.run_onces()
+        seen22 = {}
+        reserved22 = mod.arrivals._openings()[mod.ARRIVAL_OWNER]["text"]
+        ctx.hooks[english_starter_name + ":conversation_starter"](
+            lambda messages, *a, **k: seen22.setdefault("messages", messages),
+            [{"role": "user", "content": "<Action: Talk>\n<Situation: back from a request>"}],
+            "life_log", "player", app.world.characters["64"])
+        content22 = seen22["messages"][-1]["content"]
+        check("英語の文に差し替わる",
+              content22.startswith("<Situation: テストプレイヤー has just come into テスト宿屋, "
+                                   "and you called out to them first."), content22)
+        check("ゲームの合図は消え、ほかの MOD が足した行は残る",
+              "<Action: Talk>" not in content22 and content22.endswith("\n<Situation: back from a request>"), content22)
+        check("日本語の文は入らない", "声をかけた" not in content22, content22)
+        # 画面が英語でも、日本語用の第一声の関数（日本語のプロンプト。`call.lang` が "ja"）には日本語の文
+        content22b = reserved22(types.SimpleNamespace(app=app, lang="ja"))
+        check("画面が英語でも日本語のプロンプトには日本語の文",
+              "あなたの方から声をかけた" in content22b and "<Situation:" not in content22b, content22b)
+    # 画面が日本語でも、英語のプロンプト（`call.lang` が "en"）には英語の文
+    content22c = reserved22(types.SimpleNamespace(app=app, lang="en"))
+    check("画面が日本語でも英語のプロンプトには英語の文", content22c.startswith("<Situation: "), content22c)
+finally:
+    sys.modules.pop(english_starter_name, None)
+
+print("23. narrator の包みは英語のプロンプトの関数にも当てる（llm.wrap_prompt）")
+english_name = "scripts.llm.english.llm_manager"
+english_module = types.ModuleType(english_name)
+english_module.narrator = lambda *a, **k: "en"
+sys.modules[english_name] = english_module
+try:
+    clock = install_fake_kivy()
+    mod, ctx, calls, hooks = setup(mode="narration")
+    check("英語の narrator も包む", english_name + ":narrator" in ctx.hooks
+          and ctx.hooks[english_name + ":narrator"] is ctx.hooks["scripts.llm.llm_manager:narrator"],
+          sorted(ctx.hooks))
+finally:
+    sys.modules.pop(english_name, None)
+
 print()
 if failures:
     print("FAILED: {}".format(failures))

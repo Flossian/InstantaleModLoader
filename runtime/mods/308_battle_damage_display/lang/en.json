@@ -1,0 +1,15 @@
+{
+  "{name} に {amount} のダメージ": "{amount} damage to {name}",
+  "{name} は {amount} のダメージを受けた": "{name} took {amount} damage",
+  "{name} は {amount} 回復した": "{name} recovered {amount} HP",
+  "{name} に {cause} で {amount} のダメージ": "{amount} damage to {name} from {cause}",
+  "{name} は {cause} で {amount} のダメージを受けた": "{name} took {amount} damage from {cause}",
+  "{name} は {cause} で {amount} 回復した": "{name} recovered {amount} HP from {cause}",
+  "{name} に {status} が付いた": "{name} gained {status}",
+  "{name} の {status} が切れた": "{name}'s {status} wore off",
+  "{name} の負傷が {amount} 深くなった": "{name}'s injuries worsened by {amount}",
+  "{name} の負傷が {amount} 癒えた": "{name}'s injuries healed by {amount}",
+  "（残り HP {hp}/{max}）": " (HP {hp}/{max})",
+  "（残り HP {hp}）": " (HP {hp})",
+  "（撃破）": " (defeated)"
+}

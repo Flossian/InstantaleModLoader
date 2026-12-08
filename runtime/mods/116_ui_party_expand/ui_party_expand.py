@@ -239,12 +239,14 @@ MOD 側の変数に持つと、注入し直したときに「広げた後の寸�
 
 import weakref
 
-from instantale_modloader import frames, ui
+from instantale_modloader import frames, i18n, ui
 # `hud` は MOD の中で HUD の部品を指す名前に使っているので、窓口は hud_window の名で引く。
 from instantale_modloader import hud as hud_window
 
 from . import button as toggle_button
 from . import panel as party_panel
+
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "party_expand.log"
 
@@ -289,6 +291,9 @@ BUTTON_SIZE = 32
 # 押すと入れ替わる。
 LABEL_EXPAND = "仲間"
 LABEL_RESTORE = "戻す"
+# 上の2つの既定の原文。設定が既定のままのときだけ今の言語の訳で出す（手で書いた文字は書いたまま）。
+DEFAULT_LABEL_EXPAND_TEXT = i18n.mark("仲間")
+DEFAULT_LABEL_RESTORE_TEXT = i18n.mark("戻す")
 
 # 仲間が枠に収まっているときもボタンを出すか。
 # 既定は出さない（押しても何も起きないボタンを常設しない）。
@@ -1139,7 +1144,9 @@ def apply(ctx):
     def button_text():
         if ICON != toggle_button.AS_TEXT:
             return ""         # アイコンで示すので文字は出さない
-        return LABEL_RESTORE if state["expanded"] else LABEL_EXPAND
+        if state["expanded"]:
+            return t(DEFAULT_LABEL_RESTORE_TEXT) if LABEL_RESTORE == DEFAULT_LABEL_RESTORE_TEXT else LABEL_RESTORE
+        return t(DEFAULT_LABEL_EXPAND_TEXT) if LABEL_EXPAND == DEFAULT_LABEL_EXPAND_TEXT else LABEL_EXPAND
 
     def toggle(hud):
         state["expanded"] = not state["expanded"]

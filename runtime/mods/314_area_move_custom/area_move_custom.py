@@ -70,8 +70,11 @@
 import re
 import time
 
-from instantale_modloader import arrivals, choices, durations, text_filters, ui
+from instantale_modloader import arrivals, choices, durations, i18n, text_filters, ui
 from instantale_modloader.state import WorldSettings, WorldStore, playthrough_key, process_store
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "area_move_custom.log"
 
@@ -129,6 +132,16 @@ WALK_DEPART_TEXT = "{name}で目指す。長旅だ..."
 COACH_DEPART_TEXT = "{price}ゴールドを支払った。快適な旅だ..."
 ARRIVE_TEXT = ""
 
+# 上の設定の既定の原文（呼び名・ボタン・移動中の文言）。
+# 値が既定と同じときだけ画面の言語で引き、手で書き換えた値は書いたまま出す
+# （設定の定数そのものには印を付けない。TECH.md §5.17）。
+DEFAULT_WALK_NAME = i18n.mark("徒歩")
+DEFAULT_COACH_NAME = i18n.mark("馬車")
+DEFAULT_WALK_BUTTON = i18n.mark("{name}({days}日)")
+DEFAULT_COACH_BUTTON = i18n.mark("{name}({price}G・{days}日)")
+DEFAULT_WALK_DEPART_TEXT = i18n.mark("{name}で目指す。長旅だ...")
+DEFAULT_COACH_DEPART_TEXT = i18n.mark("{price}ゴールドを支払った。快適な旅だ...")
+
 # 離れた街への距離補正。**`325_road_opening` が開いた道だけ**に効く。
 # ゲームは開いた道も隣の街と同じ扱い（徒歩90日・馬車1000G）にしてしまうので、
 # 「間に挟む街の数」（道を開いた時点の値。`325_` が控えに記録している）に応じて
@@ -180,6 +193,40 @@ GAME_COACH_DAYS = 14
 GAME_COACH_PRICE = 1000
 #: ゲームが確認画面に書く徒歩の文言の書式（実測: `徒歩(3ヵ月)`）。前の版がセーブに焼いた自分の文言と見分ける。
 GAME_WALK_TEXT = re.compile(r"^徒歩\(\d+ヵ月\)$")
+# 移動の文言のうち、ゲームの訳の表に行がある文（原文）。
+# 英語などの世界では、ボタンと移動中の文がこの行の訳の形で来ることがあるので、
+# 日本語の手掛かりに当たらなくても、どれかの言語の形と同じならゲームの文と見なす（`i18n.game_forms`）。
+# 表の行は運賃 1000 の形だけなので、運賃が違う形の訳は探さない。
+GAME_WALK_LABEL = "徒歩(3ヵ月)"
+GAME_COACH_LABEL = "馬車(1000G)"
+GAME_DEPART_TEXTS = ("徒歩で目指す。長旅だ...", "1000ゴールドを支払った。快適な旅だ...")
+GAME_ARRIVE_TEXTS = ("辿り着いた。",)
+
+
+def game_form_of(originals, text):
+    """`text` が表の行（`originals`）のどれかの言語の形を含めば True。"""
+    if not isinstance(text, str) or not text:
+        return False
+    return any(form and form in text for original in originals for form in i18n.game_forms(original))
+
+
+def is_depart_text(text):
+    """出発の文か。日本語の手掛かり（`DEPART_MARKS`）か、表の出発の文のどれかの言語の形を含めば True。"""
+    return any(mark in text for mark in DEPART_MARKS) or game_form_of(GAME_DEPART_TEXTS, text)
+
+
+def is_arrive_text(text):
+    """到着の文か。日本語の手掛かり（`ARRIVE_MARKS`）か、表の到着の文のどれかの言語の形を含めば True。"""
+    return any(mark in text for mark in ARRIVE_MARKS) or game_form_of(GAME_ARRIVE_TEXTS, text)
+
+
+def game_label_form(kind, text):
+    """`text` が表のボタンの文（`徒歩(3ヵ月)` / `馬車(1000G)`）のどれかの言語の形そのものか。"""
+    original = GAME_WALK_LABEL if kind == "walk" else GAME_COACH_LABEL
+    forms = [form for form in i18n.game_forms(original) if form]
+    if kind == "coach":
+        forms += [ui.rewrite_coins(form) for form in forms]
+    return text in forms
 
 # ラベルから料金を読むのはローダの語彙（`ui.parse_coin`。`315_` と共有）。
 # `馬車(1000G)` → 1000。桁区切りが入っても読める。
@@ -203,12 +250,38 @@ SETTING_NAMES = (
 )
 
 # 手持ちが設定した運賃に足りないときの一言。
-REFUSE_TEXT = "（{name}代{price}Gに足りない ― 手持ち{gold}G）"
+REFUSE_TEXT = i18n.mark("（{name}代{price}Gに足りない ― 手持ち{gold}G）")
+
+# 行き先・出発地の名前が引けないときの呼び名（テンプレートの {target} / {origin}）。
+TARGET_FALLBACK = i18n.mark("目的地")
+ORIGIN_FALLBACK = i18n.mark("出発地")
 
 
 #: 設定のテンプレートを埋める（知らない変数名は残し、通貨の表記を今の表記へ直す）。
 #: ローダの語彙（`314_` / `315_` / `332_` で共有）。
 fmt = ui.fill_template
+
+
+def shown_name(name):
+    """手段の呼び名を画面の言語で。既定の呼び名のときだけ訳し、書き換えた呼び名はそのまま。"""
+    if name == DEFAULT_WALK_NAME:
+        return t(DEFAULT_WALK_NAME)
+    if name == DEFAULT_COACH_NAME:
+        return t(DEFAULT_COACH_NAME)
+    return name
+
+
+def fill_setting(template, default, **values):
+    """設定のテンプレートを埋める。既定の原文のままなら画面の言語の訳で埋め、{name} の呼び名も訳す。
+
+    手で書き換えたテンプレートは、呼び名も含めて書いたまま埋める（1行の中で言語を混ぜない。TECH.md §5.17）。
+    日本語の画面では `fmt(template, **values)` と同じ文字列になる。
+    """
+    if template != default:
+        return fmt(template, **values)
+    if "name" in values:
+        values["name"] = shown_name(values["name"])
+    return fmt(t(template), **values)
 
 
 def kind_of_mode(mode):
@@ -393,8 +466,8 @@ def apply(ctx):
             (state["game_price"] or GAME_COACH_PRICE)
         return {
             "name": name_of(kind),
-            "target": window.get("target_name") or "目的地",
-            "origin": window.get("origin_name") or "出発地",
+            "target": window.get("target_name") or t(TARGET_FALLBACK),
+            "origin": window.get("origin_name") or t(ORIGIN_FALLBACK),
             "days": limit,
             "price": price,
             "hops": hops,
@@ -420,9 +493,12 @@ def apply(ctx):
         if kind == "walk":
             days = days_limit("walk", hops)
             if days is not None:
-                return fmt(WALK_BUTTON, name=WALK_NAME, days=days)
+                return fill_setting(WALK_BUTTON, DEFAULT_WALK_BUTTON, name=WALK_NAME, days=days)
             if WALK_NAME != "徒歩" and "徒歩" in old:
                 return old.replace("徒歩", WALK_NAME)
+            if WALK_NAME != "徒歩" and game_label_form("walk", old):
+                # ほかの言語の形（`On foot (3 months)` など）は呼び名の位置が分からないので、日数のテンプレートで出す
+                return fill_setting(WALK_BUTTON, DEFAULT_WALK_BUTTON, name=WALK_NAME, days=GAME_WALK_DAYS)
             return None
         if kind == "coach":
             days = days_limit("coach", hops)
@@ -432,8 +508,8 @@ def apply(ctx):
             parsed = ui.parse_coin(old)
             shown_price = fare if fare != GAME_COACH_PRICE else \
                 (parsed if parsed is not None else GAME_COACH_PRICE)
-            new = fmt(COACH_BUTTON, name=COACH_NAME, price=shown_price,
-                      days=days)
+            new = fill_setting(COACH_BUTTON, DEFAULT_COACH_BUTTON, name=COACH_NAME,
+                               price=shown_price, days=days)
             # 同じ文字列なら None。
             # ラベルを組み直さないビルドで自分の書いたラベルにもう一度来ても、
             # 塗り直しを繰り返さない。
@@ -464,7 +540,7 @@ def apply(ctx):
                         if gold is not None and gold < fare:
                             write("refused: fare {} (hops={}) > gold {}".format(
                                 fare, hops, gold))
-                            screen.say(self, fmt(REFUSE_TEXT, name=COACH_NAME,
+                            screen.say(self, fmt(t(REFUSE_TEXT), name=shown_name(COACH_NAME),
                                                  price=fare, gold=gold))
                             return True
         except Exception:
@@ -480,9 +556,11 @@ def apply(ctx):
     def game_text(kind, text):
         """ゲームの書式の文言か（`徒歩(3ヵ月)` / `馬車(1000G)`）。前の版がセーブに焼いた自分の文言なら偽。"""
         if kind == "walk":
-            return GAME_WALK_TEXT.match(text) is not None
+            return GAME_WALK_TEXT.match(text) is not None or game_label_form(kind, text)
         price = ui.parse_coin(text)
-        return price is not None and text == ui.rewrite_coins("馬車({}G)".format(price))
+        if price is not None and text == ui.rewrite_coins("馬車({}G)".format(price)):
+            return True
+        return game_label_form(kind, text)
 
     def offer(app, view):
         """確認画面の徒歩・馬車を今の設定の文言で出す（窓口 `choices` の `offer`。組み直しのたびに呼ばれる）。
@@ -511,7 +589,8 @@ def apply(ctx):
             if kind == "coach" and is_game:
                 state["game_price"] = ui.parse_coin(old)
             base = old if is_game else game_label(kind)
-            new = relabel(kind, base, hops) or base
+            # 付け直したゲームの文言をそのまま出す回は、ゲームの訳の表で引く（英語の画面に原文を出さない）。
+            new = relabel(kind, base, hops) or (base if is_game else i18n.game(base))
             if new != old:
                 out.append(choices.Choice(new, base=entry, replace=True))
                 notes.append("label: {!r} -> {!r} ({})".format(old, new, kind))
@@ -689,13 +768,17 @@ def apply(ctx):
         if not text.strip() or not text.strip(".。 　"):
             return None                      # 待機表示の点
         kind = window.get("kind")
-        if any(mark in text for mark in DEPART_MARKS):
-            template = WALK_DEPART_TEXT if kind == "walk" else \
-                COACH_DEPART_TEXT if kind == "coach" else ""
+        if is_depart_text(text):
+            template, default = (WALK_DEPART_TEXT, DEFAULT_WALK_DEPART_TEXT) if kind == "walk" else \
+                (COACH_DEPART_TEXT, DEFAULT_COACH_DEPART_TEXT) if kind == "coach" else ("", None)
             if template:
-                return fmt(template, **values_for(window))
+                values = values_for(window)
+                plain = fmt(template, **values)
+                if plain == text or text in i18n.game_forms(plain):
+                    return text              # ゲームの文と同じ（呼ぶ側が触らない。訳はゲームに任せる）
+                return fill_setting(template, default, **values)
             return None
-        if any(mark in text for mark in ARRIVE_MARKS):
+        if is_arrive_text(text):
             if ARRIVE_TEXT:
                 return fmt(ARRIVE_TEXT, **values_for(window))
             return None

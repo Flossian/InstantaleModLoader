@@ -42,8 +42,13 @@ KIND_BY_DETAIL = {
 }
 
 # 本体が書く鍵。日本語は実測、英語は本体同梱の `ready_made_items_english` の綴り。
+# 品の鍵の読み書きはローダの `items.attr_key` に原文（`HEAL` / `BURDEN`）を渡して行う
+# （英語の世界の品の `Heal` / `Fatigue` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+# 2つの組は名前を引く側のために残す。
 HEAL_KEYS = ("回復", "recovery", "Recovery")
 BURDEN_KEYS = ("疲労負荷", "fatigue", "Fatigue", "fatigue burden")
+HEAL = "回復"
+BURDEN = "疲労負荷"
 
 # こちらが書く鍵。言語ごとに1行。
 LABELS = {
@@ -108,6 +113,30 @@ def find_key(attributes, candidates):
     return None
 
 
+def heal_key(attributes):
+    """品に在る回復量の鍵（`回復` / `Heal` / `recovery` …）。無ければ None。"""
+    return items.attr_key(attributes, HEAL)
+
+
+def burden_key(attributes):
+    """品に在る疲労負荷の鍵（`疲労負荷` / `Fatigue` / `fatigue burden` …）。無ければ None。"""
+    return items.attr_key(attributes, BURDEN)
+
+
+def new_key(attributes, name):
+    """品に鍵 `name`（原文）が無いときに足す綴り。品のほかの鍵の書き方に合わせる（`items.attr_spelling`）。
+
+    日本語の世界の品は原文、英語の世界の品はゲームの訳（`Heal` / `Fatigue`）になる。
+    `attributes` は書き換えない（並びを組み直す前に綴りだけを決めるため）。
+    """
+    return items.attr_spelling(attributes, name)
+
+
+def is_game_key(key):
+    """本体が書く回復量・疲労負荷の鍵か（綴りと言語によらない）。"""
+    return any(items.attr_is(key, name) for name in (HEAL, BURDEN))
+
+
 def own_key(attributes, name):
     """こちらが書いた鍵。言語を跨いで探す（別の言語で作られた品もある）。"""
     for table in LABELS.values():
@@ -126,13 +155,52 @@ def kind_of(item):
 
 def is_reworked(attributes):
     """作り直し済みか。`疲労負荷` を 0 で書き残すのが印（本体は 9〜11 を書く）。"""
-    burden_key = find_key(attributes, BURDEN_KEYS)
-    if burden_key is None or num(attributes.get(burden_key)) != 0.0:
+    burden = burden_key(attributes)
+    if burden is None or num(attributes.get(burden)) != 0.0:
         return False
-    if find_key(attributes, HEAL_KEYS) is not None:
+    if heal_key(attributes) is not None:
         return True
     return any(own_key(attributes, name) is not None
                for name in ("stamina", "hp_delta", "stamina_delta"))
+
+
+def tidy(item):
+    """前の版が英語の世界の品に残した、本体の回復量の鍵を片付ける。片付けたら True。
+
+    前の版は回復量の鍵を `HEAL_KEYS` の綴りでしか探さなかった。英語の世界の品の `Heal` を知らず、
+    作り直すと `recovery` を足して `Heal`（本体の数）も残した。今の版は `Heal` を先に読むので、
+    残った古い数を効き目として読まないよう、作り直し済みの品（`疲労負荷` が 0）だけを直す。
+
+    - `HEAL_KEYS` の綴りの鍵（前の版が書いた値）が在れば、その値をその位置のまま品の綴り（`Heal`）へ移す
+    - 無ければ（食料・薬草。前の版は回復量を書かない）、残った鍵を外す
+
+    `HEAL_KEYS` に無い綴りの回復量の鍵を持つ品だけが対象なので、日本語の世界の品には何もしない。
+    """
+    _field, attributes = read_item(item)
+    burden = burden_key(attributes)
+    if burden is None or num(attributes.get(burden)) != 0.0:
+        return False
+    found = [key for key in attributes if items.attr_is(key, HEAL)]
+    stale = [key for key in found if key not in HEAL_KEYS]
+    written = [key for key in found if key in HEAL_KEYS]
+    if not stale:
+        return False
+    if written:
+        target = stale[0]
+        value = attributes[written[0]]
+        rebuilt = []
+        for key, val in attributes.items():
+            if key == written[0]:
+                rebuilt.append((target, value))
+            elif key not in found:
+                rebuilt.append((key, val))
+    elif any(own_key(attributes, name) is not None for name in ("stamina", "hp_delta", "stamina_delta")):
+        rebuilt = [(key, val) for key, val in attributes.items() if key not in stale]
+    else:
+        return False
+    attributes.clear()
+    attributes.update(rebuilt)
+    return True
 
 
 def rarity_mult(rarity, rules):
@@ -194,18 +262,20 @@ def rework(item, rules, lang, rng=None):
     detail = attributes.get("item_detail")
     value = num(field("value")) or 1.0
     rarity = field("rarity")
-    heal_key = find_key(attributes, HEAL_KEYS) or lang["heal"]
-    burden_key = find_key(attributes, BURDEN_KEYS) or lang["burden"]
+    # 本体の鍵は品に在る綴りへ書く（英語の世界の品の `Heal` を残したまま別の綴りを足さない）。
+    # 無ければ品のほかの鍵の書き方に合わせる（`new_key`）
+    heal = heal_key(attributes) or new_key(attributes, HEAL)
+    burden = burden_key(attributes) or new_key(attributes, BURDEN)
     no_spread = dict(rules, hp_variance=0.0, stamina_variance=0.0)
 
     effects = {}
     if kind == "stamina":
         effects[lang["stamina"]] = stamina_amount(value, rarity, detail, rules, rng)
     elif kind == "hp":
-        effects[heal_key] = format_percent(hp_percent(value, rarity, rules, rng))
+        effects[heal] = format_percent(hp_percent(value, rarity, rules, rng))
     elif kind == "potion":
         # 医薬品より少なく戻す。同量だと医薬品を選ぶ理由が無くなる。
-        effects[heal_key] = format_percent(
+        effects[heal] = format_percent(
             hp_percent(value, rarity, rules, rng, rules["potion_hp_rate"]))
         if rules["potion_clears_status"]:
             effects[lang["ailment"]] = lang["clear"]
@@ -219,14 +289,15 @@ def rework(item, rules, lang, rng=None):
     drop = set(HEAL_KEYS) | set(BURDEN_KEYS) | set(effects)
     for table in LABELS.values():
         drop.update(table[name] for name in OWN_KEY_NAMES)
+    # 本体の回復量・疲労負荷の鍵は綴りによらず外す（`Heal` と `recovery` を両方持った品も1つにまとめる）
     rest = [(key, val) for key, val in attributes.items()
-            if key != "item_detail" and key not in drop]
+            if key != "item_detail" and key not in drop and not is_game_key(key)]
 
     rebuilt = []
     if "item_detail" in attributes:
         rebuilt.append(("item_detail", attributes["item_detail"]))
     rebuilt.extend(effects.items())
-    rebuilt.append((burden_key, 0))
+    rebuilt.append((burden, 0))
     rebuilt.extend(rest)
     attributes.clear()
     attributes.update(rebuilt)
@@ -271,7 +342,7 @@ def effect_of(item, owner=None):
     key = own_key(attributes, "hp_delta")
     if key is not None:
         hp += add_hp(attributes.get(key))
-    key = find_key(attributes, HEAL_KEYS)
+    key = heal_key(attributes)
     if key is not None:
         hp += add_hp(attributes.get(key))
     clear = own_key(attributes, "ailment") is not None
@@ -349,10 +420,10 @@ class Silenced(object):
 
     def __init__(self, attributes, lang):
         self.attributes = attributes
-        self.key = find_key(attributes, HEAL_KEYS)
+        self.key = heal_key(attributes)
         self.had = self.key is not None
         if not self.had:
-            self.key = lang["heal"]
+            self.key = new_key(attributes, HEAL)
         self.old = attributes.get(self.key)
 
     def __enter__(self):
@@ -386,7 +457,7 @@ class Hidden(object):
         self.attributes = attributes
         self.saved = None
         if attributes and is_reworked(attributes):
-            key = find_key(attributes, BURDEN_KEYS)
+            key = burden_key(attributes)
             if key is not None:
                 self.saved = list(attributes.items())
                 self.key = key

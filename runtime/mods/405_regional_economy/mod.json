@@ -2,7 +2,7 @@
   "entry": "regional_economy.py",
   "api": 1,
   "kind": "feature",
-  "version": "9",
+  "version": "10",
   "author": "MoririnJP, R01/Flossian",
   "state": ["regional_economy"],
   "name": {
@@ -102,6 +102,16 @@
     "MARK_STYLE": {
       "type": "choice",
       "default": "割合（価格+20%）",
+      "value_labels": {
+        "割合（価格+20%）": {
+          "ja": "割合（価格+20%）",
+          "en": "Percentage (price +20%)"
+        },
+        "矢印（↑↑ ↓↓）": {
+          "ja": "矢印（↑↑ ↓↓）",
+          "en": "Arrows (↑↑ ↓↓)"
+        }
+      },
       "values": [
         "割合（価格+20%）",
         "矢印（↑↑ ↓↓）"
@@ -154,6 +164,16 @@
     "SPECIALTY_MARK": {
       "type": "choice",
       "default": "（特産品）",
+      "value_labels": {
+        "（特産品）": {
+          "ja": "（特産品）",
+          "en": "(Specialty)"
+        },
+        "なし": {
+          "ja": "なし",
+          "en": "None"
+        }
+      },
       "values": [
         "（特産品）",
         "※",
@@ -166,7 +186,7 @@
       },
       "note": {
         "ja": "特産品由来の商品名末尾へ、需給マークのさらに後ろに表示する記号または「（特産品）」。",
-        "en": "Symbol or '（特産品）' appended after the score marker for specialty-derived goods."
+        "en": "Symbol or '(Specialty)' appended after the score marker for specialty-derived goods."
       }
     }
   }

@@ -14,8 +14,10 @@
   世界観 … 判定の検算と、設定の語の優先
   施設の主 … 治療院・裏の事務所の主の素性に足す文と返事の決まり、ボタンの名前
   設定   … mod.json の既定値と入口の定数が一致する
+  英語   … 画面の片と言葉が英語の表で引ける。既定でない語と LLM へ送る文は原文のまま
 """
 import ast
+import contextlib
 import importlib.util
 import json
 import os
@@ -75,8 +77,19 @@ def test_appraisal():
            "boost": "strength, 器用, nonsense", "cost": "charisma", "special": "teleport", "finish": "weird"}
     got = rules.normalize_appraisal(raw)
     check(got and got["part"] == "arms", "part kept")
-    check(len(got["name"]) == rules.NAME_LIMIT, "name cut")
-    check(len(got["description"]) == rules.DESCRIPTION_LIMIT, "description cut")
+    check(got["name"] == "強化義腕ほげほげほげほげほげ", "name kept whole (cut only for the life log)")
+    check(got["description"] == "x" * 100, "description kept whole (screen only)")
+    long_reason = "紙は体に入らない" * 20
+    check(rules.normalize_appraisal({"usable": "false", "reason": long_reason})["reason"] == long_reason,
+          "reason kept whole (ledger only)")
+    long_name = "強化義腕ほげほげほげほげほげほげほげほげ"
+    check(rules.life_name(long_name, "ja") == long_name[:rules.NAME_LIMIT] + "…",
+          "life log name cut at NAME_LIMIT with an ellipsis")
+    check(rules.life_name("強化義腕ほげほげほげほげ", "ja") == "強化義腕ほげほげほげほげ",
+          "a name a little over the asked 12 is not cut in the life log")
+    check(rules.NAME_LIMIT > prompts.ask_limit("name", "ja"), "life log limit leaves room over the asked length")
+    check(rules.life_name("短い名", "ja") == "短い名", "short life log name untouched")
+    check(rules.life_name("x" * 60, "en") == "x" * 40 + "…", "english life log name cut at the english limit")
     check(got["boost"] == ["strength", "dexterity"], "boost from keys and names: {}".format(got["boost"]))
     check(got["cost"] == "charisma", "cost from the answer: {}".format(got["cost"]))
     check(got["special"] == "pierce", "unknown special -> the part's first")
@@ -628,6 +641,118 @@ def test_prompts():
     check(prompts.appraise_message([INFO], "", True) == prompts.appraise_message([INFO], "", False),
           "the appraisal does not depend on the facility")
     check("machine" in prompts.theme_message("")[0]["content"], "theme message")
+    long_overview = "鋼と蒸気の都が空に浮かぶ世界。" * 150 + "末尾の一文。"
+    check(long_overview in prompts.appraise_message([INFO], long_overview, False)[0]["content"]
+          and long_overview in prompts.theme_message(long_overview)[0]["content"],
+          "the world overview is passed whole (materials are not cut)")
+
+
+@contextlib.contextmanager
+def english():
+    """英語の表で引く間。能力値の名前はゲームの表（`i18n.game`）で引くので、ゲームの訳の口の偽物も置く。"""
+    from instantale_modloader import i18n
+    names = {"筋力": "Str", "器用": "Dex", "耐久": "Con", "知力": "Int", "判断": "Wis", "魅力": "Cha"}
+    fake = types.ModuleType("scripts.languages")
+    fake.language = "en"
+    fake.tr = lambda text: names.get(text, text)
+    package = types.ModuleType("scripts")
+    package.languages = fake
+    saved = {name: sys.modules.get(name) for name in ("scripts", "scripts.languages")}
+    sys.modules["scripts"], sys.modules["scripts.languages"] = package, fake
+    try:
+        with i18n.override("en"):
+            yield
+    finally:
+        for name, module in saved.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+
+def test_english():
+    entry = load("body_augmentation")
+    record = rules.make_record(dict(appraisal("organs", special="selfrepair", boost=("constitution",)),
+                                    drawback="unmend"), dict(INFO, rarity="epic"), None, True, 0, 1, "")
+    item = dict(appraisal(boost=("dexterity", "constitution")), restricted=False)
+    with english():
+        check(rules.battle_text("reduce", 8) == "Ward (damage taken −8%)", rules.battle_text("reduce", 8))
+        check(rules.battle_text("venom", 20).endswith("Poison takes {}% of max HP each turn)".format(
+            rules.battle_effects.VENOM_RATE)), rules.battle_text("venom", 20))
+        check(rules.battle_text("fragile", 10, compact=True) == "Fragile 10%", "compact in english")
+        check(rules.special_text("erosion", 1, "organs")
+              == ("Erosion (Organs injury +1 every 10 days; +5 per quest)", rules.MINUS), "erosion in english")
+        check(("Con +4", rules.PLUS) in rules.effect_pieces(record), "ability names from the game's table")
+        check(rules.fail_note("arms") == "On failure, the injury to your Arms lowers Str and Dex and the item is lost",
+              rules.fail_note("arms"))
+        check(rules.cost_piece(appraisal(), "rare", False) == ("Str 0 to −1", rules.MINUS), "cost range in english")
+        plan = rules.install_plan(item, INFO, rules.new_bucket(), "illegal", rules.OVERLIMIT, rules.Config(), {}, 10 ** 6)
+        check([text for text, _kind in plan["costs"] if text.startswith("Str ")] == ["Str −1 to −3"],
+              "the estimate replaces the ability cost in english too {}".format(plan["costs"]))
+        check(rules.wear_marks([record])["organs"][0][0] == "Next Erosion in 10 days (injury +1; +5 per quest)",
+              "wear mark in english")
+        check(rules.candidate_note({"pending": 2, "refused": 5}, True) == "Appraising 2, Unsuitable 5",
+              rules.candidate_note({"pending": 2, "refused": 5}, True))
+        check(rules.days_words(7) == "7 days" and rules.days_words(60) == "2 months", "days in english")
+        shown = entry.shown_words(rules.MACHINE, rules.words_for(rules.MACHINE))
+        check(shown["title"] == "Body Augmentation" and shown["label"] == "Illegal Augmentation"
+              and entry.shown_button("illegal", shown) == "Illegal Augmentation", "default words {}".format(shown))
+        detected = rules.words_for(rules.MAGIC, {"theme": "magic", "title": "刻印術", "illegal": "外法"})
+        kept = entry.shown_words(rules.MAGIC, detected)
+        check(kept["title"] == "刻印術" and kept["label"] == "外法の施術" and kept["install"] == "Undergo procedure",
+              "detected words stay as written {}".format(kept))
+        # 英語の会話のプロンプトに入る主の素性と決まりは英語の文で、言葉は画面の形
+        legal = rules.owner_note("legal", shown, "Whitelily Clinic")
+        check(legal.startswith("【Body Augmentation Services】At Whitelily Clinic, which you run,")
+              and "You do not handle Illegal Augmentation." in legal
+              and "you report it to the authorities." in legal, "owner note in english {}".format(legal))
+        quiet = rules.owner_note("legal", shown, "Whitelily Clinic", reports=False)
+        check("authorities" not in quiet, "no report sentence in english when the law does not drop")
+        underworld = rules.owner_note("illegal", shown, "Rust Office")
+        check("you have Illegal Augmentation, which the legitimate clinics do not handle" in underworld,
+              "underworld note in english {}".format(underworld))
+        rule = rules.owner_rule("illegal", shown, "Alice", "Rust Office")
+        check(rule == ("  - If Alice asks for Body Augmentation or a removal: do not perform the procedure within the "
+                       "conversation; tell them to apply with \"Illegal Augmentation\" at Rust Office. Do not promise "
+                       "any fee or number of days."), "owner rule in english {}".format(rule))
+        for text in (legal, quiet, underworld, rule):
+            check("{" not in text and "}" not in text and not entry._has_japanese(text),
+                  "english owner text has no placeholder or japanese {}".format(text))
+        # 英語で答えた呼び方は英語の組み方でつなぐ
+        english_words = rules.words_for(rules.MAGIC, {"theme": "magic", "title": "Hex Grafting", "illegal": "Outlaw"})
+        check(entry.shown_words(rules.MAGIC, english_words)["label"] == "Outlaw Procedure",
+              entry.shown_words(rules.MAGIC, english_words))
+        # 自前のプロンプトは本文が日本語のまま、答えの言語と字数だけが英語の値
+        text = prompts.appraise_message([INFO], "", False)[0]["content"]
+        check("arms（腕）" in text and "（30字以内の英語。" in text and "（100字以内の英語）" in text
+              and "理由を50字以内で" in text and text.endswith("新しく作る名前は英語で書く。"), "appraisal prompt in english")
+        theme_text = prompts.theme_message("")[0]["content"]
+        check("（20字以内の英語）" in theme_text and "（12字以内の英語）" in theme_text
+              and theme_text.endswith("新しく作る名前は英語で書く。"), "theme prompt in english")
+        check(rules.normalize_appraisal({"usable": "true", "part": "腕", "name": "x"})["part"] == "arms",
+              "japanese part names still match")
+        long_name = "Reinforced Myofiber Bundle of the Old Guard"
+        got = rules.normalize_appraisal({"usable": "true", "part": "arms", "name": long_name, "description": "d" * 200})
+        check(got["name"] == long_name and got["description"] == "d" * 200,
+              "english name and description kept whole {}".format(got))
+        check(rules.life_name(long_name) == long_name[:40] + "…", "english life log name cut at 40")
+        theme = rules.normalize_theme({"theme": "magic", "title": "Arcane Body Reconstruction Art",
+                                       "illegal": "Forbidden Grafting"})
+        check(theme["title"] == "Arcane Body Reconstruction Art" and theme["illegal"] == "Forbidden Grafting",
+              "english theme words are not cut at the japanese length {}".format(theme))
+        check(rules.text_limit("name", "ja") == rules.NAME_LIMIT, "japanese limits by code")
+    check(rules.battle_text("reduce", 8) == "軽減（受けるダメージ −8%）", "back to japanese")
+    check(entry.shown_words(rules.MAGIC, rules.words_for(rules.MAGIC))["label"] == "禁術の施術", "japanese words")
+    check(rules.owner_note("legal", rules.words_for(rules.MACHINE), "P").startswith("【人体改造の請け負い】"),
+          "owner note back to japanese")
+    check(rules.underworld_label({"illegal": "Outlaw", "augment": "Procedure"}, lang="en") == "Outlaw Procedure"
+          and rules.underworld_label({"illegal": "違法", "augment": "改造"}, lang="ja") == "違法の改造",
+          "label format by language")
+    check(rules.normalize_theme({"theme": "magic", "title": "Arcane Body Reconstruction Art"})["title"]
+          == "Arcane Bod", "japanese world keeps the japanese limit")
+    for key in ("install", "fail", "remove"):
+        line = entry.RECORD_TEXTS["en"][key].format(player="P", area="A", part="arms", name="N")
+        check("{" not in line and not entry._has_japanese(line), "english life log line {}".format(line))
 
 
 def test_settings_match():
@@ -645,6 +770,15 @@ def test_settings_match():
     world = values.get("WORLD_SETTINGS") or ()
     check(set(world) == set(manifest["settings"]), "every setting can be set per world")
     check(manifest["settings"]["SPECIAL_MIN_RARITY"]["values"] == list(rules.RARITIES), "rarity choices")
+
+
+def test_life_log_cuts_the_name():
+    """人生の記録を書く関数（`record_life`）だけが施術の名前を切る（`rules.life_name`）。"""
+    tree = ast.parse(open(os.path.join(MOD_DIR, "body_augmentation.py"), encoding="utf-8").read())
+    found = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "record_life"]
+    calls = [node.func.attr for fn in found for node in ast.walk(fn)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
+    check(len(found) == 1 and "life_name" in calls, "record_life cuts the name with rules.life_name")
 
 
 def main():

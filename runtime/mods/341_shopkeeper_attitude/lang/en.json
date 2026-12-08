@@ -1,0 +1,12 @@
+{
+  "手配書の顔に気づいた店主は、怯えたように値を改めた。": "The shopkeeper recognized your face from a wanted poster and, frightened, changed the prices in your favor.",
+  "{name}は手配書の顔に気づいたが、いつもどおりの値で応じてくれた。": "{name} recognized your face from a wanted poster, but offered the usual prices.",
+  "手配書の顔に気づいた店主は、足元を見るように値を吊り上げた。": "The shopkeeper recognized your face from a wanted poster and raised the prices, knowing you had nowhere else to go.",
+  "{name}は少し値を負けてくれた。": "{name} gave you a small discount.",
+  "{name}は値をふっかけてきた。": "{name} overcharged you.",
+  "（買値 -{pct}%{sell}）": " (Buy price -{pct}%{sell})",
+  "・売値 +{pct}%": ", Sell price +{pct}%",
+  "（買値 +{pct}%{sell}）": " (Buy price +{pct}%{sell})",
+  "・売値 -{pct}%": ", Sell price -{pct}%",
+  "店主": "The shopkeeper"
+}

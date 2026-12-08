@@ -15,7 +15,7 @@
 | 代金 | `TrainingStartManager.__init__` に渡る `training_price` を差し替える |
 | 1回の修行の年数 | 同じ `__init__` の `training_years` を差し替える |
 | 1段の期間（ベース期間 × 倍率） | 段の実行中だけ、ローダの日数送りの関所へ「この段は何日か」を出す |
-| 年で言う文言 | 画面の文言（`あと3年間`）と、AI へ渡る頼み文の年数（`残り訓練年数: 3年`）を実際の期間へ |
+| 年で言う文言 | 画面の文言（`あと3年間`）と、AI へ渡る頼み文の年数（`残り訓練年数: 3年`）を実際の期間へ。英語のゲームは訳した後の文（`Three years remain.`）と英語のプロンプトを英語で直す |
 | 卒業した施設での再訓練 | 施設に立つ訓練済みの印（`config["trained"]`）をたたむ。あとはゲームがいつもどおり進める |
 
 留意点:
@@ -58,8 +58,11 @@ import re
 import sys
 import time
 
-from instantale_modloader import choices, durations, frames, llm, text_filters, ui
+from instantale_modloader import choices, durations, frames, i18n, llm, text_filters, ui
 from instantale_modloader.state import WorldSettings
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "training_custom.log"
 
@@ -146,6 +149,20 @@ LLM_PERIOD_WORDING = True
 # 手持ちが設定した代金に足りないときの一言（`314_` / `315_` と同じ形）。
 REFUSE_TEXT = "（訓練の代金{price}Gに足りない ― 手持ち{gold}G）"
 
+# 上の設定の既定の原文（修行内容のボタンと断りの一言）。
+# 値が既定と同じときだけ画面の言語で引き、手で書き換えた値は書いたまま出す
+# （設定の定数そのものには印を付けない。TECH.md §5.17）。
+DEFAULT_PHASE_BUTTON = i18n.mark("{name}({length})")
+DEFAULT_REFUSE_TEXT = i18n.mark("（訓練の代金{price}Gに足りない ― 手持ち{gold}G）")
+
+#: 画面に出す長さ（修行内容のボタンの {length}）。1 と 2 以上で語形が変わる言語のために分けて持つ。
+#: LLM へ渡る頼み文とゲームの文の書き換えは `length_text`（原文）のまま。
+SHOWN_LENGTHS = {
+    "year": (i18n.mark("1年"), i18n.mark("{count}年")),
+    "month": (i18n.mark("1ヵ月"), i18n.mark("{count}ヵ月")),
+    "day": (i18n.mark("1日"), i18n.mark("{count}日")),
+}
+
 # ---------------------------------------------------------------- コード側の設定
 #: 訓練所のマネージャ（`targets.txt` の実在クラス。GAME.md §2.17 の表）。
 #:   TrainingStartManager(app, training_years, training_price)
@@ -201,9 +218,18 @@ TRAINED_KEY = "trained"
 # 修行内容のボタンの年数（`ただ鍛える(1年)` の 1）。
 # 種類が実測の4つに当たらないビルドで、**ゲームが出している数**を倍率の代わりに使う。
 YEARS_RE = re.compile(r"[（(]\s*(\d+)\s*年\s*[)）]\s*$")
+#: 同じ年数の、英語のゲームのボタンの形（`Train only (1 year)`。ゲームの訳の表の字）。
+YEARS_EN_RE = re.compile(r"\(\s*(\d+)\s*years?\s*\)\s*$")
 
 # ラベル末尾の括弧（`(300G)` `(1年)`）。呼び名だけを取り出すのに使う。
 TAIL_RE = re.compile(r"\s*[（(][^（()）]*[)）]\s*$")
+
+#: 訓練を受けるボタンの表示テンプレートの既定（`START_BUTTON` の既定値と同じ文字列）。
+DEFAULT_START_BUTTON = "{name}({price}G)"
+#: 訓練を受けるボタンのゲームの訳の表の原文（`pattern_dict`）。
+#: 英語のボタン（`Receive training for 300G`）には括弧が無く、括弧を足す形で書き直すと `…300G(500G)` になる。
+#: テンプレートが既定のときは、表の今の言語の形で読み、額の所だけを替える（`i18n.game_patterns`。TECH.md §5.17）。
+START_BUTTON_PATTERN = r"訓練を受ける\((\d+)G\)"
 
 # 訓練中の文言の「N年間」（実測は GAME.md §2.17 と `out\training.jsonl`）。
 #
@@ -258,12 +284,93 @@ PROMPT_RULES = (
      lambda m, length: "費用と" + length + "の時間"),
     (re.compile(r"(?P<head>入学の希望を受けた場合[:：]?\s*)(?P<y>\d+)\s*年間"), "budget",
      lambda m, length: m.group("head") + length),
-    (re.compile(r"(?P<y>\d+)\s*年を費やした"), "phase",
-     lambda m, length: length + "を費やした"),
+    (re.compile(r"(?P<head>新たな技の会得に)?(?P<y>\d+)\s*年を費やした"), "phase",
+     lambda m, length: (m.group("head") or "") + length + "を費やした"),
 )
+#: phase の規則の頭の語 → その記録の段の種類（`PHASE_TAILS` と同じく、倍率は記録の文から引く）。
+#: 前は今の段の種類で引いていて、新たな技を学ぶ段の後に別の段で卒業すると、記録の長さが別の段の倍率になった。
+#: 頭の無い当たりは今の段の種類のまま。
+PROMPT_PHASE_HEADS = {"新たな技の会得に": "learn_new_skill"}
 
 # 頼み文が訓練のものだと分かる手掛かり（当たらなかったときのログ用）。
 PROMPT_MARKS = ("残り訓練年数", "訓練施設", "訓練の記録", "入学の希望")
+
+# ---------------------------------------------------------------- 英語のゲーム
+# 英語のゲームでは、本文の1行（`text_filters`）に**訳した後の文**が届く
+# （実機の英語の訓練で、窓が開いていても日本語の錨に1行も当たらなかった）。
+# プロンプトもゲームの英語のモジュールが組むので、英語の文で書かれている。
+# どちらも日本語の書き換え（上の `COUNT_YEARS_RE` / `PROMPT_RULES`）には当たらないので、別に持つ。
+# 日本語のゲームではここは使わない（`reword_translated` は日本語表示で何もせず、
+# `reprompt` はプロンプトの言語が日本語なら `PROMPT_RULES` だけを使う）。
+
+#: 本文の1行の、ゲームの日本語の原文（訳の表 `translate_dict` の鍵）と、その1行を書き直す形。
+#: 照合はゲームの訳（`i18n.game(原文)`）で行い、書き直した文は画面の言語で引く（`lang/en.json`）。
+#: 日本語の形は日本語のゲームで `reword` が出す字と同じにしてある。
+#: 開始の1行。訳の表に在るのは3の形だけで、ゲームは差し替える前の回数（3）で書く（`fresh_budget`）。
+GAME_START_LINE = "あと3年間。どうする？"
+GAME_START_YEARS = 3
+SHOWN_START_LINE = i18n.mark("あと{length}。どうする？")
+#: 段の後の残りの量（訳の表 `pattern_dict` の原文。英語は `You have \1 years remaining. What will you do?`）。
+GAME_LEFT_PATTERN = r"残り(\d+)年間。何をする？"
+SHOWN_LEFT_LINE = i18n.mark("残り{length}。何をする？")
+#: 残りの量が幅になるとき（`budget_text` の `〜`）。
+SHOWN_RANGE = i18n.mark("{shortest}〜{longest}")
+#: 1段の結果（原文, 修行内容の種類, ゲームの年数, 書き直す形）。新たな技を学ぶ段は画面で年を言わない。
+GAME_PHASE_LINES = (
+    ("一年間、ひたすら鍛錬した。", "simple", 1, i18n.mark("{length}、ひたすら鍛錬した。")),
+    ("二年を基礎能力の向上に費やした。", "fundamental", 2, i18n.mark("{length}を基礎能力の向上に費やした。")),
+    ("二年間、技を磨くことに費やした。", "train_skill", 2, i18n.mark("{length}、技を磨くことに費やした。")),
+)
+
+#: 英語のプロンプトの年数の数詞（ゲームの英語の文は `three years` `a year` のように語で書く）。
+EN_COUNTS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+             "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_EN_COUNT = r"(?P<y>\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten)"
+
+# ゲームの英語のプロンプトの中の年数（日本語の `PROMPT_RULES` の4つに当たる文）。
+#
+#   Remaining training period: 3 years                      訓練所の頼み文（開始・完了の両方。実物）
+#   in exchange for paying a fee and spending three years   同上（システム側の説明。実物）
+#   Explain, as casual_response, that it is a 3-year system 会話の頼み文（訓練の勧誘の説明。訳の表）
+#   this is a three-year program for gaining experience     同上（卒業した後の断り。訳の表）
+#
+# 錨は日本語と同じく、訓練の頼み文にしか無い言い回しに打つ（人生ログ・土地との縁には当てない）。
+# 種類はどれも残りの量（`budget`）。
+PROMPT_RULES_EN = (
+    (re.compile(r"Remaining training period(?P<sep>:\s*)(?P<y>\d+)\s*years?\b"), "budget",
+     lambda m, length: "Remaining training period" + m.group("sep") + length),
+    (re.compile(r"(?P<head>paying a fee and spending )" + _EN_COUNT + r" years?\b"), "budget",
+     lambda m, length: m.group("head") + length),
+    (re.compile(r"(?P<head>it is a )" + _EN_COUNT + r"-year system\b"), "budget",
+     lambda m, length: m.group("head") + "system lasting " + length),
+    (re.compile(r"(?P<head>this is a )" + _EN_COUNT + r"-year program\b"), "budget",
+     lambda m, length: m.group("head") + "program lasting " + length),
+)
+#: 英語の【訓練の記録】（`[Training Log]`）の段の結果。種類は文から引く（日本語の `PHASE_TAILS` と同じ）。
+#: 1つ目は実物、残りはゲームの訳の表の英語の文。段の中だけ当てる。
+PROMPT_RECORDS_EN = (
+    (re.compile(r"(?P<head>You trained relentlessly for )" + _EN_COUNT + r" years?(?=\.)"), "simple"),
+    (re.compile(r"(?P<head>You spent )" + _EN_COUNT + r" years?(?= improving your basic abilities)"),
+     "fundamental"),
+    (re.compile(r"(?P<head>You spent )" + _EN_COUNT + r" years?(?= honing your techniques)"), "train_skill"),
+    (re.compile(r"(?P<head>You spent )" + _EN_COUNT + r" years?(?= mastering new techniques)"),
+     "learn_new_skill"),
+)
+#: 言語ごとの錨（`llm.for_language(..., fallback="ja")` で引く。行の無い言語は日本語の錨）。
+PROMPT_RULES_BY_LANG = {"ja": PROMPT_RULES, "en": PROMPT_RULES_EN}
+#: 言語ごとの記録の錨（日本語は `RECORD_YEARS_RE` と `PROMPT_RULES` の phase の規則で扱う）。
+PROMPT_RECORDS_BY_LANG = {"en": PROMPT_RECORDS_EN}
+#: 言語ごとの手掛かり（当たらなかったときのログ用）。
+PROMPT_MARKS_BY_LANG = {"ja": PROMPT_MARKS,
+                        "en": ("Remaining training period", "[Training Log]",
+                               "enroll in a training facility", "enter the training facility")}
+#: プロンプトに入れる長さの呼び名。単位 → (1 のとき, 2 以上のとき)。行の無い言語は `length_text` の原文。
+PROMPT_LENGTH_FORMS = {
+    "en": {"year": ("1 year", "{count} years"), "month": ("1 month", "{count} months"),
+           "day": ("1 day", "{count} days")},
+}
+#: 残りの量が幅になるときの形（行の無い言語は `budget_text` と同じ `〜`）。
+PROMPT_RANGE_FORMS = {"en": "{shortest} to {longest}"}
 
 # ワールド個別の設定の控え。
 # 書くのは同梱の tool.py だけ。ゲーム中はこの MOD が読む。
@@ -281,8 +388,8 @@ fmt = ui.fill_template
 
 
 def phase_years(label):
-    """修行内容のボタンから年数を読む。読めなければ None。"""
-    match = YEARS_RE.search(str(label or ""))
+    """修行内容のボタンから年数を読む。読めなければ None。英語のゲームのボタン（`(1 year)`）も読む。"""
+    match = YEARS_RE.search(str(label or "")) or YEARS_EN_RE.search(str(label or ""))
     if match is None:
         return None
     try:
@@ -294,6 +401,19 @@ def phase_years(label):
 def plain_name(label):
     """ラベルから末尾の括弧を落とした呼び名。落とすものが無ければそのまま。"""
     return TAIL_RE.sub("", str(label or "")) or str(label or "")
+
+
+def translated_start_label(label, price):
+    """ゲームが訳した訓練を受けるボタン（`Receive training for 300G`）の額だけを `price` に替えた字。
+
+    ゲームの訳の表の今の言語の形に全体が合わなければ None（日本語のボタンと、表に無い形）。
+    """
+    label = str(label or "")
+    for regex in i18n.game_patterns(START_BUTTON_PATTERN)[1:]:
+        match = regex.fullmatch(label)
+        if match is not None and "g1" in match.groupdict():
+            return label[:match.start("g1")] + str(int(price)) + label[match.end("g1"):]
+    return None
 
 
 def base_days(period=None):
@@ -379,12 +499,29 @@ def length_text(days):
     素の設定（ベース「1年」×1/2/2/3）ではゲームの表示（`1年` `2年` `3年`）と
     同じ文字列になるので、既定のままならボタンは1文字も変わらない。
     """
+    unit, count = length_parts(days)
+    if unit == "year":
+        return "{}年".format(count)
+    if unit == "month":
+        return "{}ヵ月".format(count)
+    return "{}日".format(count)
+
+
+def length_parts(days):
+    """日数を `(単位, 数)` に（`year` / `month` / `day`）。年で割り切れれば年、月で割り切れれば月。"""
     days = int(days)
     if days and days % GAME_DAYS_PER_YEAR == 0:
-        return "{}年".format(days // GAME_DAYS_PER_YEAR)
+        return "year", days // GAME_DAYS_PER_YEAR
     if days and days % durations.DAYS_PER_MONTH == 0:
-        return "{}ヵ月".format(days // durations.DAYS_PER_MONTH)
-    return "{}日".format(days)
+        return "month", days // durations.DAYS_PER_MONTH
+    return "day", days
+
+
+def shown_length(days):
+    """画面に出す長さ。日本語の画面では `length_text` と同じ文字列。"""
+    unit, count = length_parts(days)
+    one, many = SHOWN_LENGTHS[unit]
+    return t(one) if count == 1 else t(many, count=count)
 
 
 def budget_text(years):
@@ -414,7 +551,121 @@ def budget_said(years, budget=None):
     return said
 
 
-def reprompt(text, activity=None, phase=False, budget=None):
+def _budget_lengths(years, budget, one, between):
+    """`budget_said` と同じ判断で、長さを `one(日数)` で言い、幅を `between(最短, 最長)` でつなぐ。触らないなら None。"""
+    if budget_said(years, budget) is None:
+        return None
+    shortest, longest = budget_days(years)
+    if shortest is None:
+        return one(int(years) * GAME_DAYS_PER_YEAR)
+    if shortest == longest:
+        return one(shortest)
+    return between(one(shortest), one(longest))
+
+
+def shown_budget(years, budget=None):
+    """残りの量の、画面の言語の言い方（ゲームが訳した文を書き直すとき）。触らないなら None。
+
+    日本語の画面では `budget_said` と同じ字（素の長さで数だけ直す回の `間` は付けない）。
+    """
+    return _budget_lengths(years, budget, shown_length,
+                           lambda shortest, longest: t(SHOWN_RANGE, shortest=shortest, longest=longest))
+
+
+def prompt_length(days, lang=None):
+    """日数を、プロンプトの言語 `lang`（省けば `llm.prompt_language()`）の長さの呼び名に。
+
+    `PROMPT_LENGTH_FORMS` に行の無い言語（日本語）は `length_text` の原文。
+    """
+    forms = llm.for_language(PROMPT_LENGTH_FORMS, lang)
+    if not forms:
+        return length_text(days)
+    unit, count = length_parts(days)
+    one, many = forms[unit]
+    return one if count == 1 else many.format(count=count)
+
+
+def prompt_budget(years, budget=None, lang=None):
+    """残りの量の、プロンプトの言語の言い方。触らないなら None。"""
+    between = llm.for_language(PROMPT_RANGE_FORMS, lang) or "{shortest}〜{longest}"
+    return _budget_lengths(years, budget, lambda days: prompt_length(days, lang),
+                           lambda shortest, longest: between.format(shortest=shortest, longest=longest))
+
+
+def en_count(word):
+    """英語の数（`3` / `three` / `a`）を数に。読めなければ None。"""
+    word = str(word or "").strip().lower()
+    if word.isdigit():
+        return int(word)
+    return EN_COUNTS.get(word)
+
+
+def reword_translated(text, activity=None, phase=False, budget=None):
+    """ゲームが訳した本文の1行（英語など）の年数を実際の期間へ。触らないなら None。
+
+    日本語の `reword` と同じ判断で、照合はゲームの訳（`i18n.game` / `i18n.game_patterns`）、
+    書き直した文は画面の言語の表（`lang/en.json`）で引く。
+    日本語の表示では何もしない（日本語の文は `reword` が直す）。
+    行頭の決まった文だけを見るので、AI の描写（`Three years of posts and rope ...`）には当たらない。
+    """
+    if not PERIOD_WORDING or not isinstance(text, str) or not text or i18n.locale() == "ja":
+        return None
+    start = i18n.game(GAME_START_LINE)
+    if start != GAME_START_LINE and text.startswith(start):
+        years = budget if budget is not None else GAME_START_YEARS
+        said = shown_budget(years, budget)
+        return t(SHOWN_START_LINE, length=said) + text[len(start):] if said else None
+    for regex in i18n.game_patterns(GAME_LEFT_PATTERN)[1:]:
+        match = regex.match(text)
+        if match is None or "g1" not in match.groupdict():
+            continue
+        years = budget if budget is not None else int(match.group("g1"))
+        said = shown_budget(years, budget)
+        return t(SHOWN_LEFT_LINE, length=said) + text[match.end():] if said else None
+    if not phase:
+        return None
+    for source, kind, years, template in GAME_PHASE_LINES:
+        said = i18n.game(source)
+        if said == source or not text.startswith(said):
+            continue
+        days, _factor = phase_days(kind, years=years)
+        if days == years * GAME_DAYS_PER_YEAR:
+            return None
+        return t(template, length=shown_length(days)) + text[len(said):]
+    return None
+
+
+def _reprompt_translated(text, rules, activity, phase, budget, lang):
+    """`reprompt` の、日本語でないプロンプトの分（`PROMPT_RULES_BY_LANG` / `PROMPT_RECORDS_BY_LANG`）。"""
+    new = text
+    for pattern, kind, build in rules:
+        if kind == "phase" and not phase:
+            continue
+
+        def one(match, build=build):
+            years = budget if budget is not None else en_count(match.group("y"))
+            if years is None:
+                return match.group(0)
+            said = prompt_budget(years, budget, lang)
+            return build(match, said) if said else match.group(0)
+
+        new = pattern.sub(one, new)
+    if phase:
+        for pattern, kind in llm.for_language(PROMPT_RECORDS_BY_LANG, lang) or ():
+            def record(match, kind=kind):
+                years = en_count(match.group("y"))
+                if not years:
+                    return match.group(0)
+                days, _factor = phase_days(kind, years=years)
+                if days == years * GAME_DAYS_PER_YEAR:
+                    return match.group(0)
+                return match.group("head") + prompt_length(days, lang)
+
+            new = pattern.sub(record, new)
+    return new if new != text else None
+
+
+def reprompt(text, activity=None, phase=False, budget=None, lang=None):
     """AI へ渡る頼み文の年数を実際の期間へ。触らないなら None。
 
     書き換えるのは `PROMPT_RULES` の錨に当たった所だけ。
@@ -423,9 +674,17 @@ def reprompt(text, activity=None, phase=False, budget=None):
 
     `budget` を渡すと、残りの量を言う錨（`残り訓練年数: 3年` など）を
     その回数で読み替える（`fresh_budget`。画面の1行と同じ理由）。
+
+    錨と長さの呼び名はプロンプトの言語 `lang`（省けば `llm.prompt_language()`）で選ぶ。
+    英語のプロンプトは英語の錨（`PROMPT_RULES_EN`）で英語の長さ（`3 months`）に直す。
+    行の無い言語は日本語の錨（`llm.for_language(..., fallback="ja")`）。
     """
     if not LLM_PERIOD_WORDING or not isinstance(text, str) or not text:
         return None
+    lang = lang or llm.prompt_language()
+    rules = llm.for_language(PROMPT_RULES_BY_LANG, lang, fallback="ja")
+    if rules is not PROMPT_RULES:
+        return _reprompt_translated(text, rules, activity, phase, budget, lang)
     new = text
     for pattern, kind, build in PROMPT_RULES:
         if kind == "phase" and not phase:
@@ -436,7 +695,8 @@ def reprompt(text, activity=None, phase=False, budget=None):
             if kind != "phase" and budget is not None:
                 years = budget
             if kind == "phase":
-                days, _factor = phase_days(activity, years=int(years))
+                head = match.groupdict().get("head")
+                days, _factor = phase_days(PROMPT_PHASE_HEADS.get(head, activity), years=int(years))
                 said = length_text(days) \
                     if days != int(years) * GAME_DAYS_PER_YEAR else None
             else:
@@ -571,6 +831,11 @@ def apply(ctx):
         """
         if int(TRAINING_PRICE) == GAME_PRICE:
             return None
+        if START_BUTTON == DEFAULT_START_BUTTON:
+            # ゲームが訳したボタン（括弧の無い英語の字）は、その字のまま額だけ替える。
+            translated = translated_start_label(old, int(TRAINING_PRICE))
+            if translated is not None:
+                return translated if translated != old else None
         new = fmt(START_BUTTON, name=plain_name(old), price=int(TRAINING_PRICE),
                   years=int(COURSE_YEARS))
         return new if new != old else None
@@ -593,7 +858,13 @@ def apply(ctx):
                       "it alone (the game may have changed its wording)".format(old))
             return None
         days, factor = phase_days(activity, years=years)
-        new = fmt(PHASE_BUTTON, name=plain_name(old), length=length_text(days),
+        # 既定の形なら形も長さも画面の言語で（英語のゲームのボタン `Train only (1 year)` と同じ字になる）。
+        # 手で書き換えた形は、長さも原文のまま埋める（1行の中で言語を混ぜない。TECH.md §5.17）。
+        if PHASE_BUTTON == DEFAULT_PHASE_BUTTON:
+            template, length = t(DEFAULT_PHASE_BUTTON), shown_length(days)
+        else:
+            template, length = PHASE_BUTTON, length_text(days)
+        new = fmt(template, name=plain_name(old), length=length,
                   days=days, factor=factor, base=str(BASE_PERIOD))
         return new if new != old else None
 
@@ -908,10 +1179,21 @@ def apply(ctx):
                 write("text: the start line still said {} year(s); using the "
                       "{} we set".format(said.group(1), budget))
         replaced = reword(context, activity, phase=window is not None, budget=budget)
+        if replaced is None:
+            # 英語などのゲームでは訳した後の文が届く（日本語の表示では何もしない）。
+            start = i18n.game(GAME_START_LINE) if budget is not None and i18n.locale() != "ja" else None
+            if start and start != GAME_START_LINE and context.startswith(start) \
+                    and budget != GAME_START_YEARS:
+                write("text: the start line still said {} year(s); using the "
+                      "{} we set".format(GAME_START_YEARS, budget))
+            replaced = reword_translated(context, activity, phase=window is not None, budget=budget)
         if replaced is not None and replaced != context:
             write("text: {!r} -> {!r}".format(context, replaced))
             return replaced
         if PERIOD_WORDING and "年" in context and len(context) < 40:
+            write("text passing through (no year mark matched): {!r}".format(context))
+        elif PERIOD_WORDING and i18n.locale() != "ja" and "year" in context.lower() \
+                and len(context) < 80:
             write("text passing through (no year mark matched): {!r}".format(context))
         return None
 
@@ -934,17 +1216,20 @@ def apply(ctx):
         描写の年数がずれるだけで、遊びは止めないほうがよい。
         """
         window = state["phase"]
+        # 錨と長さの呼び名はプロンプトの言語で選ぶ（この口にはリクエストの言語が渡らない。TECH.md §5.3）。
+        lang = llm.prompt_language()
+        marks = llm.for_language(PROMPT_MARKS_BY_LANG, lang, fallback="ja")
         result, changed = [], False
         for content in texts:
             new = reprompt(content, window.get("activity") if window else None,
-                           phase=window is not None, budget=fresh_budget())
+                           phase=window is not None, budget=fresh_budget(), lang=lang)
             if new is not None:
                 changed = True
                 write("prompt at {}: the years became the real period".format(site))
-            elif any(mark in content for mark in PROMPT_MARKS):
+            elif any(mark in content for mark in marks):
                 # 訓練の頼み文なのに1つも当たらなかった。
                 # ゲームの言い回しが実測から変わったときのために、その一節だけ残す。
-                for mark in PROMPT_MARKS:
+                for mark in marks:
                     at = content.find(mark)
                     if at >= 0:
                         write("prompt at {} kept as is: ...{}...".format(
@@ -975,8 +1260,8 @@ def apply(ctx):
                     if gold is not None and gold < int(TRAINING_PRICE):
                         write("refused: price {} > gold {}".format(
                             int(TRAINING_PRICE), gold))
-                        screen.say(self, fmt(REFUSE_TEXT,
-                                             price=int(TRAINING_PRICE), gold=gold))
+                        template = t(DEFAULT_REFUSE_TEXT) if REFUSE_TEXT == DEFAULT_REFUSE_TEXT else REFUSE_TEXT
+                        screen.say(self, fmt(template, price=int(TRAINING_PRICE), gold=gold))
                         return True
         except Exception:
             ctx.log_exc("training custom: the price check failed")

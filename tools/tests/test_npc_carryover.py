@@ -983,6 +983,35 @@ try:
                or "灰の交易都市の宿へ" in text) for text in plain_said),
           plain_said)
 
+    print("-- 英語の画面")
+    # 知らせは画面の言語で出す（lang/en.json。TECH.md §5.17）。人名と地名は書いたまま。
+    from instantale_modloader import i18n
+    model.pending = carryover.load_pending(state_dir)
+    model.forget_names()
+    model.reserve(lilia, "アルカディア", {"memory": False})
+    english = build_app({"0": npc_record("先住のバルガス", 0)},
+                        index={"npc": 1, "item": 5})
+    english.world_dict["world_data"] = {"world_name": "アルカディア"}
+    english.save_data_dict["world_data"] = {"world_name": "アルカディア"}
+    for area in english.world.areas.values():
+        for node in area.nodes.values():
+            for facility in node.facilities.values():
+                facility.__dict__.pop("name", None)
+    with i18n.override("en"):
+        ctx.hooks[loads.TARGETS[loads.NEW_GAME]](lambda _self, *a, **k: None, english)
+    ctx.hooks["__main__:InstantaleApp.refresh_choice_buttons"](
+        lambda _self, *a, **k: None, english)
+    english_said = [text for text in english.said if "drifted into" in (text or "")]
+    check("英語の画面では知らせも英語（名前は引用符、場所は「施設 in エリア」）",
+          any(text.startswith('"') and " seems to have drifted into the " in text
+              and (" in 始まりの泥濘 " in text or " in 灰の交易都市 " in text)
+              for text in english_said),
+          english.said)
+    with i18n.override("en"):
+        check("英語の名前の括りと見送りの文",
+              mod.t(mod.SKIPPED, name=mod.t(mod.QUOTED_NAME, name="リリア"))
+              == '"リリア" did not appear because someone with the same name already lives in this world.')
+
     print("-- 画面を開いたままゲームが書いたとき")
     # 本体は同じ pending.json に placed / saved を書く。
     # 画面が開いたときの控えで丸ごと書き戻すと、その印が消える。
@@ -1042,6 +1071,31 @@ try:
     check("新規開始の前に、置いた予約を終了にして書き戻す（待機はそのまま）",
           [row["status"] for row in after] == [carryover.ENDED, carryover.PENDING], after)
     carryover.save_pending(state_dir, kept_rows)
+
+    print("-- 英語の世界の関係の語")
+    # 初対面に戻すときの語はゲームの訳（英語の世界のセーブは Wary / Stranger）。定数の値は日本語のまま
+    import types
+    from instantale_modloader import i18n as _i18n
+    en_words = {"警戒心がある": "Wary", "初対面": "Stranger"}
+    saved_languages = sys.modules.get("scripts.languages")
+    sys.modules["scripts.languages"] = types.SimpleNamespace(
+        language="en", tr=lambda text: en_words.get(text, text),
+        translate_dict={key: {"ja": key, "en": value} for key, value in en_words.items()}, pattern_dict=[])
+    _i18n.reset()
+    try:
+        fresh = mod.fresh_relationship()
+        check("英語の世界では Wary / Stranger", fresh["player"]["affinity_text"] == ["Wary"]
+              and fresh["player"]["relationship"] == ["Stranger"], fresh)
+        check("定数は日本語のまま", mod.FRESH_RELATIONSHIP["player"]["relationship"] == ["初対面"],
+              mod.FRESH_RELATIONSHIP)
+    finally:
+        if saved_languages is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved_languages
+        _i18n.reset()
+    check("日本語の世界では定数と同じ中身", mod.fresh_relationship() == mod.FRESH_RELATIONSHIP,
+          mod.fresh_relationship())
 
     check("記録に例外が残っていない", not ctx.errors, ctx.errors)
 finally:

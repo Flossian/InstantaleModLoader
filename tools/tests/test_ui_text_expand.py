@@ -989,6 +989,13 @@ def run():
     check("no hook raised inside the hud window", "WARN hud" not in added,
           [line for line in added.splitlines() if "WARN hud" in line][:1])
 
+    from instantale_modloader import i18n
+    mod = load_mod()
+    check("日本語では既定の文字が原文のまま", mod.t(mod.DEFAULT_LABEL_EXPAND) == "拡張")
+    with i18n.override("en"):
+        check("英語の既定の文字", mod.t(mod.DEFAULT_LABEL_EXPAND) == "Expand"
+              and mod.t(mod.DEFAULT_LABEL_RESTORE) == "Restore", mod.t(mod.DEFAULT_LABEL_EXPAND))
+
     print()
     if failures:
         print("FAILED: {}".format(", ".join(failures)))

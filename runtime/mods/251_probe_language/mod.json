@@ -1,0 +1,60 @@
+{
+  "entry": "probe_language.py",
+  "api": 1,
+  "kind": "probe",
+  "name": {
+    "en": "Probe: display language",
+    "ja": "計測: 表示言語"
+  },
+  "description": {
+    "en": "Records which language reaches the mods' hooks: the display language and app.language at start-up, on a language change and after opening a world; the game's translation tables (translate_dict / pattern_dict) once; each new input and output of scripts.languages:tr; every LLM request in full with the share of Japanese characters per message, before and after other mods rewrite it; and the choice buttons after each refresh. Read-only",
+    "ja": "MOD のフックに何語の文が届くかを録る。起動時・言語を変えたとき・世界を開いた後の表示言語と app.language、ゲームの訳の表（translate_dict / pattern_dict）を1回、scripts.languages:tr の初めての入力と出力、LLM への送信の全文とメッセージごとの日本語の字の割合（ほかの MOD が書き換える前と後）、組み直した後の選択肢の文言が対象。読み取りだけでゲームは変えない"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "debug": true,
+  "settings": {
+    "TR_LIMIT": {
+      "type": "int",
+      "default": 5000,
+      "min": 0,
+      "max": 100000,
+      "label": {
+        "ja": "tr の入力と出力を録る組の上限",
+        "en": "Most tr input and output pairs to record"
+      },
+      "note": {
+        "ja": "1回の起動で。超えた後は数だけ数える",
+        "en": "Per game session. Past this, only the count goes on"
+      }
+    },
+    "PROMPT_LIMIT": {
+      "type": "int",
+      "default": 2000,
+      "min": 0,
+      "max": 100000,
+      "label": {
+        "ja": "LLM への送信を全文で録る回数の上限",
+        "en": "Most LLM requests to record in full"
+      },
+      "note": {
+        "ja": "1回の起動で。超えた後は数だけ数える",
+        "en": "Per game session. Past this, only the count goes on"
+      }
+    },
+    "CHOICE_LIMIT": {
+      "type": "int",
+      "default": 2000,
+      "min": 0,
+      "max": 100000,
+      "label": {
+        "ja": "選択肢の並びを録る画面の数の上限",
+        "en": "Most choice screens to record"
+      },
+      "note": {
+        "ja": "1回の起動で。同じ言語で同じ文言の並びは1回だけ録る",
+        "en": "Per game session. The same buttons in the same language are recorded once"
+      }
+    }
+  }
+}

@@ -78,6 +78,17 @@ check("1行: LLM の1文に値段の動き",
 check("1行: 決まった文", attitude.notice(U, 2, 10, False, "ガルド") == "ガルドは値をふっかけてきた。（買値 +10%）"
       and attitude.notice(W, 1, 10, True, "ガルド") == "ガルドは手配書の顔に気づいたが、いつもどおりの値で応じてくれた。")
 check("1行: 平時の普段どおりは空", attitude.notice(U, 1, 10, True, "ガルド") == "")
+check("1行: 名前が無ければ既定の呼び名", attitude.notice(U, 0, 10, False, None) == "店主は少し値を負けてくれた。（買値 -10%）")
+from instantale_modloader import i18n  # noqa: E402
+with i18n.override("en"):
+    check("英語: 決まった文と値段の動き",
+          attitude.notice(U, 2, 10, True, "ガルド") == "ガルド overcharged you. (Buy price +10%, Sell price -10%)",
+          attitude.notice(U, 2, 10, True, "ガルド"))
+    check("英語: 既定の呼び名も訳す",
+          attitude.notice(U, 0, 10, False, attitude.KEEPER_FALLBACK) == "The shopkeeper gave you a small discount. (Buy price -10%)",
+          attitude.notice(U, 0, 10, False, attitude.KEEPER_FALLBACK))
+    check("英語: 頼みの文は原文のまま", "根拠が無ければ 1" in attitude.prompt(
+        U, "町A", "ヨルグ", "流れ者", 10, 0, "ガルド", "雑貨屋", "強欲", "べらんめえ", ["初対面"], "警戒心がある", 0, 2, ""))
 usual_prompt = attitude.prompt(U, "町A", "ヨルグ", "流れ者", 10, 0, "ガルド", "雑貨屋", "強欲", "べらんめえ",
                                ["初対面"], "警戒心がある", 0, 2, "")
 check("平時の頼みに手配の行は無い", "手配度" not in usual_prompt and "根拠が無ければ 1" in usual_prompt)
@@ -339,6 +350,49 @@ try:
     check("日数が読めない間に答えが返っても、ほかの店主の控えを消さない",
           len(asked) == before_asks + 1 and "99" in worlds.data["W/P"] and "7" in worlds.data["W/P"],
           (len(asked) - before_asks, sorted(worlds.data["W/P"])))
+    check("日本語の頼みには出力の言語の指示を足さない", all("英語" not in item[1] for item in asked), asked[-1][1])
+
+    print("英語の世界")
+    # 英語の世界の施設は choices の鍵をゲームの訳で持つ（`Trade`）。ゲームの訳の表の偽物を置く
+    saved_languages = sys.modules.get("scripts.languages")
+    table = {"売買する": {"ja": "売買する", "en": "Trade"}}
+    sys.modules["scripts.languages"] = types.SimpleNamespace(
+        language="en", tr=lambda text: (table.get(text) or {}).get("en") or text,
+        translate_dict=table, pattern_dict=[])
+    i18n.reset()
+    try:
+        with i18n.override("en"):
+            here["pressure"] = None
+            here["lawfulness"] = 10
+            here["day"] = 200
+            english_shop = Facility("7")
+            english_shop.choices = {"Trade": None, "Leave": None}
+            long_line = ("Gard leans on the counter and names his price with a slow grin, the kind that says he "
+                         "knows full well you have nowhere else in this town to buy from.")
+            answers.append({"reason": "He sees an outsider to fleece", "stance": 2, "line": long_line})
+            before_asks = len(asked)
+            come(english_shop)
+            check("英語の店（choices の鍵が Trade）も店と見分けて頼む", len(asked) == before_asks + 1, len(asked))
+            check("頼みは日本語のまま、出力の言語の指示を1行足す",
+                  asked[-1][1].endswith(llm.language_rule("en")) and "どんな値で応じるか" in asked[-1][1], asked[-1][1])
+            check("英語の1文は日本語の上限（120 字）で切らない",
+                  worlds.data["W/P"]["7"]["line"] == long_line, worlds.data["W/P"]["7"]["line"])
+            come(Facility("7", shop=False))
+            check("英語の世界でも店でない施設では頼まない", len(asked) == before_asks + 1)
+        # 1文は物語欄に出るだけなので、どの言語でも切らない（空白は畳む）。
+        check("答えの読み方: 1文は切らない", attitude.parse({"stance": 0, "line": "x" * 500}, "en")[2] == "x" * 500
+              and attitude.parse({"stance": 0, "line": "あ" * 500})[2] == "あ" * 500
+              and attitude.parse({"stance": 0, "line": " あ\n い "})[2] == "あ い")
+        check("答えの読み方: 理由は言語ごとの上限で切る",
+              attitude.parse({"stance": 0, "reason": "あ" * 200, "line": "x"})[1]
+              == attitude.clean("あ" * 200, attitude.REASON_LIMIT)
+              and attitude.parse({"stance": 0, "reason": "x" * 150, "line": "x"}, "en")[1] == "x" * 150)
+    finally:
+        if saved_languages is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved_languages
+        i18n.reset()
 finally:
     (prices.install, prices.adjust, ui.find_app, ui.game_day, ui.current_area, ui.find_facility,
      ui.area_id_of, ui.area_record, ui.lawfulness_of, ui.Screen, llm.ask, llm.create_structure,

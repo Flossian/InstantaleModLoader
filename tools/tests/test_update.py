@@ -17,6 +17,7 @@
              展開は指紋を最後に書く。
              make_dist.bat の大きいアセットの一覧はリポジトリに在り、ci.yml と同じ。ローダだけ・MOD だけの zip は作らない
 """
+import glob
 import json
 import os
 import subprocess
@@ -335,7 +336,19 @@ ROOT = os.path.join(HERE, os.pardir, os.pardir)
 def git(*args):
     return subprocess.run(["git"] + list(args), cwd=ROOT, capture_output=True).stdout
 defaults = git("ls-files", "runtime/mods/*.default.*").decode().split()
-assert len(defaults) == len(gui.SHIPPED_DEFAULTS), (defaults, list(gui.SHIPPED_DEFAULTS))
+# まだコミットしていない新しい default も数える（足した直後とコミットの後のどちらでも同じ答えにする）。
+# 未追跡のものは、いまの中身の指紋が SHIPPED_DEFAULTS に在るかを見る（コミットの後は git の履歴で見る）。
+tracked = set(defaults)
+untracked = sorted(rel for rel in (os.path.relpath(path, ROOT).replace(os.sep, "/") for path in
+                                   glob.glob(os.path.join(ROOT, "runtime", "mods", "*", "*.default.*")))
+                   if rel not in tracked)
+names = sorted(os.path.basename(rel) for rel in defaults + untracked)
+assert names == sorted(gui.SHIPPED_DEFAULTS), (names, sorted(gui.SHIPPED_DEFAULTS))
+for rel in untracked:
+    with open(os.path.join(ROOT, rel), "rb") as f:
+        h = gui.default_hash(f.read())
+    assert h in gui.SHIPPED_DEFAULTS[os.path.basename(rel)], \
+        "未追跡の default の中身が SHIPPED_DEFAULTS に無い: {} {}".format(rel, h)
 for rel in defaults:
     name = os.path.basename(rel)
     for rev in git("log", "--format=%H", "--", rel).decode().split():
@@ -344,7 +357,11 @@ for rel in defaults:
             "配った版が SHIPPED_DEFAULTS に無い: {} {} {}".format(name, rev[:7], h)
 
 assert gui.user_name("npc.default.json") == "npc.json"
+assert gui.user_name("npc.default.en.json") == "npc.en.json"
+assert gui.user_name("incidents.default.en.json") == "incidents.en.json"
+assert gui.user_name("seeds.default.en.json") == "seeds.en.json"
 assert gui.user_name("llm_replacements.default.txt") == "llm_replacements.txt"
+assert gui.user_name("llm_replacements.default.en.txt") == "llm_replacements.en.txt"
 assert gui.user_name("mod.json") is None
 
 RULES = "runtime/mods/111_llm_prompt_replace/llm_replacements.default.txt"
@@ -425,6 +442,9 @@ for name in sorted(shipped):
                       if os.path.isfile(os.path.join(TOOLS, m + ".py"))}
     missing = needed - shipped
     assert not missing, "{} が読むのに配らない: {}".format(name, sorted(missing))
+# 道具の画面の英語の表（tools\lang\en.json）は一覧の外で写す。落とすと英語表示でも日本語のまま出る。
+assert os.path.isfile(os.path.join(TOOLS, "lang", "en.json"))
+assert 'copy /y "tools\\lang\\en.json"' in script, "make_dist.bat が tools\\lang\\en.json を配らない"
 with open(os.path.join(ROOT, "InstantaleModLoader.bat"), encoding="utf-8") as f:
     assert "tools\\gui.py" in f.read()
 

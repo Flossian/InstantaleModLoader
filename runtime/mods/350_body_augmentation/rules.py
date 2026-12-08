@@ -4,18 +4,25 @@
 部位と枠・効果の量・料金と入院の日数・失敗の見込み・見立ての検算・控えの形・画面に出す行を持つ。
 設定は読まない（必要な値は `Config` で受け取る。TECH.md §3.1.1.1）。
 遊び方は DOC.md。
+
+画面に出す片の文は日本語の原文を `i18n.mark` で持ち、組み立てる所で `t()` に通す（`lang/<言語>.json`。TECH.md §5.17）。
+LLM へ送る文・LLM の答えの照合に使う語（部位・能力値・代償の名前の逆引き）は原文のまま使う。
 """
 
 import hashlib
 
-from instantale_modloader import battle_effects, frames, items
+from instantale_modloader import battle_effects, frames, i18n, items, llm
+
+t = i18n.translator(__file__)
 
 # ---------------------------------------------------------------- 部位
 #: 部位はゲームの怪我（`body_parts`）と同じ6つ。並びは画面の左の列・右の列。
 PARTS = ("head", "arms", "legs", "sanity", "body", "organs")
 LEFT_PARTS = ("head", "arms", "legs")
 RIGHT_PARTS = ("sanity", "body", "organs")
-PART_NAMES = {"head": "頭", "arms": "腕", "legs": "脚", "body": "胴", "organs": "内臓", "sanity": "精神"}
+#: 部位の名前。LLM への見立ての頼みと答えの逆引き、人生の記録には原文のまま使い、画面では `shown_part` で引く。
+PART_NAMES = {"head": i18n.mark("頭"), "arms": i18n.mark("腕"), "legs": i18n.mark("脚"), "body": i18n.mark("胴"),
+              "organs": i18n.mark("内臓"), "sanity": i18n.mark("精神")}
 #: 1部位の枠。0 は普通の枠、1 は違法の施術でだけ埋まる2つめ（過積載）。
 SLOTS = 2
 
@@ -47,7 +54,7 @@ GRID_COLS, GRID_ROWS = 4, 6
 #: 品の仕立ての具合（見立てが決める）。未加工の素材は量が1段下がり、失敗しやすい。
 RAW, PROCESSED, PART = "raw", "processed", "part"
 FINISHES = (RAW, PROCESSED, PART)
-FINISH_NAMES = {RAW: "未加工", PROCESSED: "加工品", PART: "施術用の部品"}
+FINISH_NAMES = {RAW: i18n.mark("未加工"), PROCESSED: i18n.mark("加工品"), PART: i18n.mark("施術用の部品")}
 
 # ---------------------------------------------------------------- 効果の量
 #: 能力値の量 `(主, 副)`。段はレア度の並び（0〜5）に、未加工は -1（合法だけ）、限界施術は +2、
@@ -61,8 +68,8 @@ FORBIDDEN_TIER_STEP = 3
 #: （画面ではボタンが2つ並ぶ）。禁制のアイテムは方法を選べず、裏の事務所でだけ受けられる。
 #: 違法の改造になるのは限界施術と禁制のアイテム。
 NORMAL, OVERLIMIT = "normal", "overlimit"
-METHOD_NAMES = {NORMAL: "通常施術", OVERLIMIT: "限界施術"}
-FORBIDDEN_WORD = "禁制"
+METHOD_NAMES = {NORMAL: i18n.mark("通常施術"), OVERLIMIT: i18n.mark("限界施術")}
+FORBIDDEN_WORD = i18n.mark("禁制")
 
 #: 戦闘の効果（ローダの `battle_effects` の種類）。値は強さの3段（`411_` の表と同じ値）。
 BATTLE_STRENGTH = {
@@ -79,9 +86,10 @@ BATTLE_STRENGTH = {
     "reduce": (5, 8, 12),
 }
 #: 戦闘の効果の画面の名前。
-BATTLE_NAMES = {"critical": "会心", "lifesteal": "吸収", "pierce": "貫通", "venom": "毒",
-                "endure": "不屈", "thorns": "棘", "regen": "再生", "evade": "軽業", "resist": "耐性",
-                "desperate": "火事場", "reduce": "軽減"}
+BATTLE_NAMES = {"critical": i18n.mark("会心"), "lifesteal": i18n.mark("吸収"), "pierce": i18n.mark("貫通"),
+                "venom": i18n.mark("毒"), "endure": i18n.mark("不屈"), "thorns": i18n.mark("棘"),
+                "regen": i18n.mark("再生"), "evade": i18n.mark("軽業"), "resist": i18n.mark("耐性"),
+                "desperate": i18n.mark("火事場"), "reduce": i18n.mark("軽減")}
 
 #: この MOD だけの特殊効果。値は強さの3段。
 #:   painblock  … 痛覚遮断。怪我で下がった能力値を、この割合（%）だけ戻す（怪我は残る）。
@@ -112,8 +120,9 @@ OLD_WEAR_AMOUNTS = {EROSION: {3: 1, 4: 1, 6: 2}, SELFREPAIR: {2: 1, 4: 1, 6: 2}}
 #: 治療で治らない怪我（`lost`。GAME.md §2.19.1）。合法の施術が通ると、その部位の怪我を 0 に戻す。
 LOST_FROM = 100
 
-SPECIAL_NAMES = dict(BATTLE_NAMES, **{PAINBLOCK: "痛覚遮断", SYNC: "同調", SELFREPAIR: "自己修復",
-                                      RAMPAGE: "暴走", EROSION: "侵食"})
+SPECIAL_NAMES = dict(BATTLE_NAMES, **{PAINBLOCK: i18n.mark("痛覚遮断"), SYNC: i18n.mark("同調"),
+                                      SELFREPAIR: i18n.mark("自己修復"), RAMPAGE: i18n.mark("暴走"),
+                                      EROSION: i18n.mark("侵食")})
 #: 部位ごとの特殊効果の候補（見立てがこの中から1つ選ぶ。先頭が既定）。
 PART_SPECIALS = {
     "head": ("critical", "resist", PAINBLOCK, SYNC),
@@ -145,7 +154,8 @@ COST_HIGH_FROM = 3      # epic
 #: 戦闘の代償（ローダの `battle_effects` の `COST_KINDS`）。見立てが品に合うものを1つ選ぶ。
 #: 合法の施術は能力値の代償か戦闘の代償の片方（見立てごとに決まる。`cost_side`）、違法の施術は両方が付く。
 DRAWBACKS = ("fragile", "falter", "unmend", "backlash")
-DRAWBACK_NAMES = {"fragile": "脆さ", "falter": "隙", "unmend": "回復阻害", "backlash": "反動"}
+DRAWBACK_NAMES = {"fragile": i18n.mark("脆さ"), "falter": i18n.mark("隙"), "unmend": i18n.mark("回復阻害"),
+                  "backlash": i18n.mark("反動")}
 #: 見立てに渡す戦闘の代償の説明。
 DRAWBACK_HINTS = {"fragile": "受ける傷が深くなる", "falter": "体が思うように動かず、攻撃が空を切ることがある",
                   "unmend": "傷を癒やす力が効きにくくなる", "backlash": "戦いの後に体が消耗する"}
@@ -202,10 +212,14 @@ THEMES = (MACHINE, MAGIC, NEUTRAL)
 AUTO = "自動"
 THEME_CHOICES = {"機械": MACHINE, "魔術": MAGIC, "中立": NEUTRAL}
 #: 種類ごとの既定の言葉。題と違法の呼び方は、LLM の判定か設定で置き換わる。
+#: 施設の主の素性（LLM へ送る文）にも原文のまま入る。画面では既定の語のときだけ訳す（入口の `shown_words`）。
 THEME_WORDS = {
-    MACHINE: {"title": "人体改造", "illegal": "違法", "augment": "改造", "install": "施術を受ける"},
-    MAGIC: {"title": "魔導施術", "illegal": "禁術", "augment": "施術", "install": "施術を受ける"},
-    NEUTRAL: {"title": "人体改造", "illegal": "違法", "augment": "改造", "install": "施術を受ける"},
+    MACHINE: {"title": i18n.mark("人体改造"), "illegal": i18n.mark("違法"), "augment": i18n.mark("改造"),
+              "install": i18n.mark("施術を受ける")},
+    MAGIC: {"title": i18n.mark("魔導施術"), "illegal": i18n.mark("禁術"), "augment": i18n.mark("施術"),
+            "install": i18n.mark("施術を受ける")},
+    NEUTRAL: {"title": i18n.mark("人体改造"), "illegal": i18n.mark("違法"), "augment": i18n.mark("改造"),
+              "install": i18n.mark("施術を受ける")},
 }
 #: 治療院の品揃えの頼みに足す一文（見た目の種類ごと。舞台の物の名前は書かない）。
 SHOP_NOTES = {
@@ -230,13 +244,52 @@ OWNER_REPORT_NOTE = "治療や施術の折に{illegal_label}を見つければ�
 #: 主とは施設の外でも話せる（仲間に入れたときなど）ので、案内する先は施設の名前で書く。
 OWNER_RULE = ("  - {player}が{title}や取り外しを頼んできた場合: 会話の中では施術せず、"
               "{place}の「{button}」で申し込むよう伝える。料金や日数の額は約束しない。")
+#: 言語別のプロンプトのモジュールの会話に足す、上の3つの文（言語コード → 鍵 → 文）。表に無い言語は日本語の文。
+#: 主の素性はゲームの英語の会話のプロンプトの【…】の欄に、決まりは response_prompt_instruction の字下げの行に入る。
+#: 埋める言葉は画面の形（既定の語は訳す。入口の `shown_words`）で、裏の事務所の呼び方は `label` の鍵で受け取る。
+OWNER_TEXTS = {
+    "en": {
+        "legal": ("【{title} Services】At {place}, which you run, you take on {title} in addition to ordinary "
+                  "treatment. You examine whether an item brought in suits the body; if it does, you admit the patient "
+                  "and build it in through a procedure, and you also take care of removing what has been built in. "
+                  "The fee and the number of days in care depend on the item. "
+                  "You do not handle {illegal_label}."),
+        "illegal": ("【{title} Services】At {place}, which you run, you have {illegal_label}, which the legitimate "
+                    "clinics do not handle, carried out in a back room. You take on the same procedures as the "
+                    "legitimate clinics, the building-in of items that cannot be shown openly, and removals, and you "
+                    "do not report them to the authorities. The fee and the number of days depend on the item."),
+        "report": " If you find {illegal_label} during a treatment or procedure, you report it to the authorities.",
+        "rule": ("  - If {player} asks for {title} or a removal: do not perform the procedure within the "
+                 "conversation; tell them to apply with \"{button}\" at {place}. Do not promise any fee or number "
+                 "of days."),
+    },
+}
+#: 裏の事務所のボタンの名前の組み方（言語コード → 書式）。表に無い言語は日本語の「{illegal}の{augment}」。
+UNDERWORLD_LABELS = {"en": "{illegal} {augment}"}
 #: 題と違法の呼び方の上限。頼む字数（8字・4字）より余らせる。
 #: LLM は少し超えて返すことがあり、頼む字数で切ると語の途中で切れた（「非正規改造」→「非正規改」。VERIFICATION 3.134）。
 TITLE_LIMIT = 10
 ILLEGAL_WORD_LIMIT = 6
-NAME_LIMIT = 12
-DESCRIPTION_LIMIT = 60
-REASON_LIMIT = 40
+#: 施術の名前を主人公の人生の記録（`life_log`）に書くときの上限（`life_name`）。見立て・改造の控えと画面は全文。
+#: 日本語は頼む字数（12字）と同じ値で切ると余裕が無かったので、少し余らせる。
+NAME_LIMIT = 16
+#: 上の3つの言語ごとの値（言語コード → 項目 → 字数）。表に無い言語は上の日本語の値。
+#: 英語は頼む字数（`prompts.ASK_LIMITS`）を日本語より大きく余らせる（語の途中で切ると読めなくなるため）。
+#: 施術の説明と、適合しない理由は切らない（説明は画面だけで折り返して出し、理由は見立ての控えにだけ残す）。
+TEXT_LIMITS = {
+    "en": {"title": 30, "illegal": 20, "name": 40},
+}
+_JA_TEXT_LIMITS = {"title": TITLE_LIMIT, "illegal": ILLEGAL_WORD_LIMIT, "name": NAME_LIMIT}
+
+
+def text_limit(field, lang=None):
+    """受け取った文を切る字数。`lang` を省けば今のプロンプトの言語（`llm.prompt_language()`）。"""
+    return (llm.for_language(TEXT_LIMITS, lang) or _JA_TEXT_LIMITS)[field]
+
+
+def life_name(name, lang=None):
+    """施術の名前を人生の記録に書く形（`text_limit("name")` 字で切り、切ったら「…」）。"""
+    return frames.short(name, text_limit("name", lang), collapse=True)
 
 
 class Config(object):
@@ -295,9 +348,10 @@ def item_info(data):
 
 
 # ---------------------------------------------------------------- 見立て
-def _short(text, limit):
+def _short(text, limit=None):
+    """空白を1つに畳み、`limit` 字で切る（「…」は付けない）。`limit` が None なら切らない。"""
     text = " ".join(str(text or "").split())
-    return text if len(text) <= limit else text[:limit]
+    return text if limit is None or len(text) <= limit else text[:limit]
 
 
 def _ability_list(value):
@@ -324,7 +378,7 @@ def _truthy(value):
     return str(value).strip().lower() in ("true", "yes", "1", "はい", "可")
 
 
-def normalize_appraisal(raw):
+def normalize_appraisal(raw, lang=None):
     """LLM の見立てを検算して均す。読めなければ None。
 
     返す形 `{"usable", "part", "name", "description", "boost", "cost", "drawback", "special", "finish",
@@ -332,11 +386,13 @@ def normalize_appraisal(raw):
     伸ばす能力値は主と副の2つ。答えが1つなら、部位の既定（重なれば表の並びの先頭）を副にする。
     体に適合しない品は `usable` が False で、`reason` に短い理由。
     部位・能力値・特殊効果は表に無い値を表の既定へ落とす（LLM には論理を任せない）。
+    名前・説明・理由は切らない（空白を畳むだけ）。名前は人生の記録に書くときだけ切る（`life_name`）。
+    `lang` は答えの言語（引数の形を保つため受け取る。今は使わない）。
     """
     if not isinstance(raw, dict):
         return None
     usable = _truthy(raw.get("usable"))
-    reason = _short(raw.get("reason"), REASON_LIMIT)
+    reason = _short(raw.get("reason"))
     if not usable:
         return {"usable": False, "reason": reason or "体に適合するアイテムではない", "rule": APPRAISAL_RULE}
     part = str(raw.get("part") or "").strip().lower()
@@ -345,7 +401,7 @@ def normalize_appraisal(raw):
         part = reverse.get(str(raw.get("part") or "").strip())
     if part not in PARTS:
         return None
-    name = _short(raw.get("name"), NAME_LIMIT)
+    name = _short(raw.get("name"))
     if not name:
         return None
     boost = _ability_list(raw.get("boost"))[:2] or [PART_BOOST[part]]
@@ -359,7 +415,7 @@ def normalize_appraisal(raw):
         reverse = {label: key for key, label in DRAWBACK_NAMES.items()}
         drawback = reverse.get(str(raw.get("drawback") or "").strip(), PART_DRAWBACK[part])
     return {"usable": True, "part": part, "name": name,
-            "description": _short(raw.get("description"), DESCRIPTION_LIMIT),
+            "description": _short(raw.get("description")),
             "boost": boost, "cost": cost_for(part, boost, wanted[0] if wanted else None), "drawback": drawback,
             "special": special if special in PART_SPECIALS[part] else PART_SPECIALS[part][0],
             "finish": finish if finish in FINISHES else PROCESSED, "restricted": _truthy(raw.get("restricted")),
@@ -371,10 +427,11 @@ def current_appraisal(found):
     return found if isinstance(found, dict) and found.get("rule") == APPRAISAL_RULE else None
 
 
-def normalize_batch(raw, count):
+def normalize_batch(raw, count, lang=None):
     """まとめて頼んだ見立ての答え `{"items": [{"index", ...}]}` を `{品の番号（0 起点）: 見立て}` にする。
 
     番号は 1 起点で頼む。範囲外・重複・読めない答えは落とす（落ちた品は見立てに失敗した扱い）。
+    `lang` は答えの言語（`normalize_appraisal`）。
     """
     rows = raw.get("items") if isinstance(raw, dict) else None
     found = {}
@@ -389,34 +446,51 @@ def normalize_batch(raw, count):
             continue
         if not 0 <= index < count or index in found:
             continue
-        appraisal = normalize_appraisal(row)
+        appraisal = normalize_appraisal(row, lang)
         if appraisal is not None:
             found[index] = appraisal
     return found
+
+
+#: 画面の並びの区切り（候補の数の並び・部位の名前の並び）と、能力値の名前の並びのつなぎ。
+LIST_SEP = i18n.mark("・")
+AND_SEP = i18n.mark("と")
+#: 候補の欄の下の一行の片（`candidate_note`）。
+CANDIDATE_PENDING = i18n.mark("鑑定中 {count}個")
+CANDIDATE_REFUSED = i18n.mark("適合しない {count}個")
+CANDIDATE_FAILED = i18n.mark("鑑定に失敗 {count}個（開き直すと頼み直す）")
+CANDIDATE_UNKNOWN = i18n.mark("未鑑定 {count}個")
+CANDIDATE_UNKNOWN_HINT = i18n.mark("未鑑定 {count}個（施設で開くと鑑定する）")
+#: 適合する品が1つも無いときの文（`candidate_empty`）。
+EMPTY_PENDING = i18n.mark("鑑定している……")
+EMPTY_NONE = i18n.mark("体に適合するアイテムが無い。素材はクラフトで部品に作ってから持ち込む。")
+EMPTY_VIEW = i18n.mark("治療院（または裏の事務所）で開くと、アイテムの鑑定を行う。")
 
 
 def candidate_note(tally, at_facility, hint=True):
     """候補の欄の下の一行。`tally` は候補に出していない品の数 `{"pending", "refused", "failed", "unknown"}`。"""
     pieces = []
     if tally.get("pending"):
-        pieces.append("鑑定中 {}個".format(tally["pending"]))
+        pieces.append(t(CANDIDATE_PENDING, count=tally["pending"]))
     if tally.get("refused"):
-        pieces.append("適合しない {}個".format(tally["refused"]))
+        pieces.append(t(CANDIDATE_REFUSED, count=tally["refused"]))
     if tally.get("failed"):
-        pieces.append("鑑定に失敗 {}個（開き直すと頼み直す）".format(tally["failed"]))
+        pieces.append(t(CANDIDATE_FAILED, count=tally["failed"]))
     if tally.get("unknown"):
-        pieces.append("未鑑定 {}個{}".format(tally["unknown"],
-                                         "" if at_facility or not hint else "（施設で開くと鑑定する）"))
-    return "・".join(pieces)
+        if at_facility or not hint:
+            pieces.append(t(CANDIDATE_UNKNOWN, count=tally["unknown"]))
+        else:
+            pieces.append(t(CANDIDATE_UNKNOWN_HINT, count=tally["unknown"]))
+    return t(LIST_SEP).join(pieces)
 
 
 def candidate_empty(tally, at_facility):
     """適合する品が1つも無いときの文。見立ての途中なら待つ文。"""
     if tally.get("pending"):
-        return "鑑定している……"
+        return t(EMPTY_PENDING)
     if at_facility or tally.get("refused"):
-        return "体に適合するアイテムが無い。素材はクラフトで部品に作ってから持ち込む。"
-    return "治療院（または裏の事務所）で開くと、アイテムの鑑定を行う。"
+        return t(EMPTY_NONE)
+    return t(EMPTY_VIEW)
 
 
 def item_size(data):
@@ -548,7 +622,8 @@ def install_plan(appraisal, info, bucket, mode, method, config, scores=None, gol
     illegal = proc["illegal"]
     preview = make_record(appraisal, info, None, illegal, 0, None, None, config.special_min,
                           forbidden=proc["forbidden"])
-    named_cost = ABILITY_NAMES.get(appraisal.get("cost"), "\0") + " "
+    # 見積もりの能力値の代償は幅の片に差し替える（`effect_pieces` と同じ画面の名前で見分ける）
+    named_cost = (shown_ability(appraisal.get("cost")) if appraisal.get("cost") in ABILITY_NAMES else "\0") + " "
     estimate = [piece for piece in effect_pieces(preview, costs=True) if not piece[0].startswith(named_cost)]
     piece = cost_piece(appraisal, info.get("rarity"), illegal)
     slot = free_slot(bucket, appraisal["part"], illegal)
@@ -566,17 +641,22 @@ def fail_injury(illegal):
     return ILLEGAL_FAIL_INJURY if illegal else FAIL_INJURY
 
 
+INJURY_UP = i18n.mark("怪我 +{amount}")
+INJURY_UP_LOST = i18n.mark("怪我 +{amount}・治療不可")
+FAIL_NOTE = i18n.mark("失敗すると{part}の怪我で{abilities}が下がり、アイテムを失う")
+
+
 def fail_injury_words(amount, current=0):
     """失敗したときの怪我（`怪我 +30`）。今の怪我と合わせて治療で治らない重さに届くなら `・治療不可` を足す。"""
     if (current or 0) + amount >= LOST_FROM:
-        return "怪我 +{}・治療不可".format(amount)
-    return "怪我 +{}".format(amount)
+        return t(INJURY_UP_LOST, amount=amount)
+    return t(INJURY_UP, amount=amount)
 
 
 def fail_note(part):
     """失敗したときのことの1行（`失敗すると腕の怪我で筋力と器用が下がり、アイテムを失う`）。"""
-    names = "と".join(ABILITY_NAMES[key] for key in INJURY_ABILITIES.get(part, ()))
-    return "失敗すると{}の怪我で{}が下がり、アイテムを失う".format(PART_NAMES.get(part, part), names)
+    names = t(AND_SEP).join(shown_ability(key) for key in INJURY_ABILITIES.get(part, ()))
+    return t(FAIL_NOTE, part=shown_part(part), abilities=names)
 
 
 def cost_kinds(appraisal, illegal):
@@ -586,8 +666,11 @@ def cost_kinds(appraisal, illegal):
     return (cost_side(appraisal),)
 
 
-def normalize_theme(raw):
-    """LLM の世界観の判定を均す。`{"theme", "title", "illegal"}`。読めなければ None。"""
+def normalize_theme(raw, lang=None):
+    """LLM の世界観の判定を均す。`{"theme", "title", "illegal"}`。読めなければ None。
+
+    題と違法の呼び方を切る字数は答えの言語 `lang`（省けば今のプロンプトの言語）の値（`text_limit`）。
+    """
     if not isinstance(raw, dict):
         return None
     theme = str(raw.get("theme") or "").strip().lower()
@@ -595,15 +678,22 @@ def normalize_theme(raw):
         theme = THEME_CHOICES.get(str(raw.get("theme") or "").strip())
     if theme not in THEMES:
         return None
-    return {"theme": theme, "title": _short(raw.get("title"), TITLE_LIMIT),
-            "illegal": _short(raw.get("illegal"), ILLEGAL_WORD_LIMIT)}
+    return {"theme": theme, "title": _short(raw.get("title"), text_limit("title", lang)),
+            "illegal": _short(raw.get("illegal"), text_limit("illegal", lang))}
 
 
-def underworld_label(words):
-    """裏の事務所のボタンの名前。違法の呼び方に改造の語がもう入っていれば（「禁術改造」）その語だけ。"""
+def underworld_label(words, lang=None):
+    """裏の事務所のボタンの名前。違法の呼び方に改造の語がもう入っていれば（「禁術改造」）その語だけ。
+
+    組み方は `lang`（省けば今のプロンプトの言語）の書式（`UNDERWORLD_LABELS`）。表に無い言語は「{illegal}の{augment}」。
+    英語の書式には画面の形の言葉（入口の `shown_words`）を渡す。
+    """
     illegal, augment = words.get("illegal") or "", words.get("augment") or ""
     if augment and augment in illegal:
         return illegal
+    template = llm.for_language(UNDERWORLD_LABELS, lang)
+    if template is not None:
+        return template.format(illegal=illegal, augment=augment)
     return "{}の{}".format(illegal, augment)
 
 
@@ -618,43 +708,57 @@ def treatment_done(before, after):
 
 
 def button_label(mode, words):
-    """施設の中の画面を開くボタンの名前。治療院は題、裏の事務所は違法の呼び方。"""
-    return (words.get("title") or "") if mode == "legal" else underworld_label(words)
+    """施設の中の画面を開くボタンの名前。治療院は題、裏の事務所は違法の呼び方。
+
+    `words` に `label`（裏の事務所の呼び方の画面の形。入口の `shown_words`）があればそれを使う。
+    """
+    if mode == "legal":
+        return words.get("title") or ""
+    return words.get("label") or underworld_label(words)
 
 
-def owner_note(mode, words, place, reports=True):
+def owner_note(mode, words, place, reports=True, lang=None):
     """施設の主の素性に足す文。`mode` が治療院・裏の事務所でなければ None。
 
     `reports` は治療院で見つかると手配度が下がるか（設定の `DISCOVERY_LAW` が 1 以上）。
     下がらない設定なら、治療院の主の届け出の一文を外す（素性と実際の振る舞いを揃える）。
+    `lang`（省けば今のプロンプトの言語）が `OWNER_TEXTS` に在ればその言語の文。`words` は画面の形を渡す。
     """
-    template = OWNER_NOTES.get(mode)
-    if not template:
+    texts = llm.for_language(OWNER_TEXTS, lang)
+    if mode not in OWNER_NOTES:
         return None
-    label = underworld_label(words)
+    template = texts[mode] if texts else OWNER_NOTES[mode]
+    label = words.get("label") or underworld_label(words)
     text = template.format(title=words.get("title") or "", illegal_label=label, place=place)
     if mode == "legal" and reports:
-        text += OWNER_REPORT_NOTE.format(illegal_label=label)
+        text += (texts["report"] if texts else OWNER_REPORT_NOTE).format(illegal_label=label)
     return text
 
 
-def owner_rule(mode, words, player, place):
-    """施設の主と話しているときの返事の決まりの1行。`mode` が治療院・裏の事務所でなければ None。"""
+def owner_rule(mode, words, player, place, lang=None):
+    """施設の主と話しているときの返事の決まりの1行。`mode` が治療院・裏の事務所でなければ None。
+
+    `lang` の扱いは `owner_note` と同じ。
+    """
     if mode not in OWNER_NOTES:
         return None
-    return OWNER_RULE.format(player=player, title=words.get("title") or "", place=place,
-                             button=button_label(mode, words))
+    texts = llm.for_language(OWNER_TEXTS, lang)
+    return (texts["rule"] if texts else OWNER_RULE).format(player=player, title=words.get("title") or "",
+                                                           place=place, button=button_label(mode, words))
 
 
-def words_for(theme, detected=None, title="", illegal=""):
-    """画面の言葉。設定の文字 → 判定の文字 → 種類の既定 の順に採る。"""
+def words_for(theme, detected=None, title="", illegal="", lang=None):
+    """画面の言葉。設定の文字 → 判定の文字 → 種類の既定 の順に採る。
+
+    設定の文字を切る字数は `lang`（省けば今のプロンプトの言語）の値（`text_limit`）。
+    """
     words = dict(THEME_WORDS.get(theme) or THEME_WORDS[NEUTRAL])
     detected = detected if isinstance(detected, dict) else {}
     if detected.get("theme") == theme:
         words["title"] = detected.get("title") or words["title"]
         words["illegal"] = detected.get("illegal") or words["illegal"]
-    words["title"] = _short(title, TITLE_LIMIT) or words["title"]
-    words["illegal"] = _short(illegal, ILLEGAL_WORD_LIMIT) or words["illegal"]
+    words["title"] = _short(title, text_limit("title", lang)) or words["title"]
+    words["illegal"] = _short(illegal, text_limit("illegal", lang)) or words["illegal"]
     return words
 
 
@@ -1019,10 +1123,12 @@ def apply_wear(injuries, records, events):
 #: 部位の札の見出しの文（{left} は次のサイクルまでの日数、{amount} は1サイクルの量、{quest} は依頼1回の量）。
 #: 自己修復だけが効果の色で、ほかは代償の色。
 WEAR_MARK_TEXTS = {
-    EROSION: "次の侵食まで {left}日（怪我 +{amount}。依頼で +{quest}）",
-    PAINBLOCK: "次の悪化まで {left}日（負傷の部位 +{amount}。依頼で +{quest}）",
-    SELFREPAIR: "次の自己修復まで {left}日（全部位の怪我 −{amount}。依頼で −{quest}）",
+    EROSION: i18n.mark("次の侵食まで {left}日（怪我 +{amount}。依頼で +{quest}）"),
+    PAINBLOCK: i18n.mark("次の悪化まで {left}日（負傷の部位 +{amount}。依頼で +{quest}）"),
+    SELFREPAIR: i18n.mark("次の自己修復まで {left}日（全部位の怪我 −{amount}。依頼で −{quest}）"),
 }
+#: 暴走の入っている部位の札の見出しの文。
+RAMPAGE_MARK = i18n.mark("敵を倒すたびに怪我 +{amount}")
 
 
 def wear_marks(records):
@@ -1047,13 +1153,14 @@ def wear_marks(records):
     marks = {}
     for part in PARTS:
         if part in rampage:
-            marks.setdefault(part, []).append(("敵を倒すたびに怪我 +{}".format(int(rampage[part])), MINUS))
+            marks.setdefault(part, []).append((t(RAMPAGE_MARK, amount=int(rampage[part])), MINUS))
         for kind in WEAR_KINDS:
-            text, side = WEAR_MARK_TEXTS[kind], PLUS if kind == SELFREPAIR else MINUS
+            side = PLUS if kind == SELFREPAIR else MINUS
             for (where, which, left), amount in sorted(timed.items(), key=lambda item: item[0][2]):
                 if where == part and which == kind:
                     marks.setdefault(part, []).append(
-                        (text.format(left=left, amount=int(amount), quest=int(amount) * QUEST_CYCLES), side))
+                        (t(WEAR_MARK_TEXTS[kind], left=left, amount=int(amount), quest=int(amount) * QUEST_CYCLES),
+                         side))
     return marks
 
 
@@ -1071,22 +1178,50 @@ def signed(value):
     return "+{}".format(value) if value > 0 else "−{}".format(abs(value))
 
 
+def shown_part(part):
+    """部位の画面の名前（今の言語）。表に無い部位は渡した値のまま。"""
+    name = PART_NAMES.get(part)
+    return t(name) if name else part
+
+
+def shown_ability(key):
+    """能力値の画面の名前。ゲームが自分の表で訳す語なので、ゲームの表で引く（`i18n.game`）。"""
+    return i18n.game(ABILITY_NAMES[key])
+
+
+def shown_finish(finish):
+    """仕立ての具合の画面の名前。知らない値は空。"""
+    name = FINISH_NAMES.get(finish)
+    return t(name) if name else ""
+
+
+def _shown_name(name, kind):
+    """効果の名前の表の値を画面の名前にする。表に無い種類は鍵のまま。"""
+    return t(name) if name else kind
+
+
 #: 戦闘の効果の中身の文（長い形の括弧の中）。ローダの `battle_effects.text_of` は値の表記だけ（`15%`・`75% 戦闘に1回`）
 #: なので、何が起きるかをここで書く。中身はローダの窓口の決まりのとおり（TECH.md の `battle_effects` の節）。
-#: 括弧の中にさらに括弧を入れない。
+#: 括弧の中にさらに括弧を入れない。`{value}` は効果の値、`{rate}` は毒の割合、`{at}` は火事場の体力の境。
 OWN_BATTLE_TEXTS = {
-    "critical": "{}%で一撃の強さが1段上がる",
-    "lifesteal": "与えたダメージの{}%を回復",
-    "pierce": "敵の防御を{}%減らす",
-    "venom": "{}%で当てた敵を毒にする。毒は毎ターン最大体力の" + str(battle_effects.VENOM_RATE) + "%を削る",
-    "endure": "{}%で倒れる一撃を体力1で耐える。戦闘に1回",
-    "thorns": "受けたダメージの{}%を相手に返す",
-    "regen": "毎ターン最大体力の{}%を回復",
-    "evade": "{}%で敵の一撃をかわす",
-    "resist": "{}%で状態異常を防ぐ",
-    "desperate": "体力" + str(battle_effects.DESPERATE_AT) + "%以下のとき、受けるダメージ −{}%",
-    "reduce": "受けるダメージ −{}%",
+    "critical": i18n.mark("{value}%で一撃の強さが1段上がる"),
+    "lifesteal": i18n.mark("与えたダメージの{value}%を回復"),
+    "pierce": i18n.mark("敵の防御を{value}%減らす"),
+    "venom": i18n.mark("{value}%で当てた敵を毒にする。毒は毎ターン最大体力の{rate}%を削る"),
+    "endure": i18n.mark("{value}%で倒れる一撃を体力1で耐える。戦闘に1回"),
+    "thorns": i18n.mark("受けたダメージの{value}%を相手に返す"),
+    "regen": i18n.mark("毎ターン最大体力の{value}%を回復"),
+    "evade": i18n.mark("{value}%で敵の一撃をかわす"),
+    "resist": i18n.mark("{value}%で状態異常を防ぐ"),
+    "desperate": i18n.mark("体力{at}%以下のとき、受けるダメージ −{value}%"),
+    "reduce": i18n.mark("受けるダメージ −{value}%"),
 }
+#: 戦闘の代償の長い形と、名前に中身を括弧で添える形。
+FRAGILE_TEXT = i18n.mark("{name}（受けるダメージ +{value}%）")
+FALTER_TEXT = i18n.mark("{name}（{value}%で攻撃が空を切る）")
+UNMEND_TEXT = i18n.mark("{name}（受ける回復 −{value}%）")
+BACKLASH_TEXT = i18n.mark("{name}（戦闘の後に最大体力の{value}%を失う）")
+NAMED_TEXT = i18n.mark("{name}（{effect}）")
 
 
 def battle_text(kind, value, compact=False):
@@ -1094,57 +1229,73 @@ def battle_text(kind, value, compact=False):
 
     長い形は名前の後ろに中身を括弧で添える（`隙（15%で攻撃が空を切る）`）。
     """
-    name = BATTLE_NAMES.get(kind) or DRAWBACK_NAMES.get(kind, kind)
+    name = _shown_name(BATTLE_NAMES.get(kind) or DRAWBACK_NAMES.get(kind), kind)
     if compact:
         return "{} {}%".format(name, value)
     if kind == "fragile":
-        return "{}（受けるダメージ +{}%）".format(name, value)
+        return t(FRAGILE_TEXT, name=name, value=value)
     if kind == "falter":
-        return "{}（{}%で攻撃が空を切る）".format(name, value)
+        return t(FALTER_TEXT, name=name, value=value)
     if kind == "unmend":
-        return "{}（受ける回復 −{}%）".format(name, value)
+        return t(UNMEND_TEXT, name=name, value=value)
     if kind == "backlash":
-        return "{}（戦闘の後に最大体力の{}%を失う）".format(name, value)
+        return t(BACKLASH_TEXT, name=name, value=value)
     if kind in OWN_BATTLE_TEXTS:
-        return "{}（{}）".format(name, OWN_BATTLE_TEXTS[kind].format(value))
+        text = t(OWN_BATTLE_TEXTS[kind], value=value, rate=battle_effects.VENOM_RATE, at=battle_effects.DESPERATE_AT)
+        return t(NAMED_TEXT, name=name, effect=text)
     # 表に無い種類はローダの窓口の値の表記。負の符号はこの MOD の表記（−）に揃える
-    text = battle_effects.text_of(kind, value, None, "ja").replace(" -", " −")
-    return "{}（{}）".format(name, text)
+    text = battle_effects.text_of(kind, value, None, "ja" if t.lang() == "ja" else "en").replace(" -", " −")
+    return t(NAMED_TEXT, name=name, effect=text)
+
+
+#: この MOD だけの特殊効果の長い形（`special_text`）。`{days}` はサイクルの日数、`{quest}` は依頼1回の量。
+PAINBLOCK_LONG = i18n.mark("{name}（怪我で下がった能力値を{value}%戻す）")
+SYNC_LONG = i18n.mark("{name}（改造のある部位1つにつき軽減 {value}%。6部位で全能力 +{bonus}）")
+SELFREPAIR_LONG = i18n.mark("{name}（{days}日ごとに全部位の怪我 −{value}。依頼で −{quest}）")
+RAMPAGE_LONG = i18n.mark("{name}（敵を倒すたびに{part}の怪我 +{value}）")
+EROSION_LONG = i18n.mark("{name}（{days}日ごとに{part}の怪我 +{value}。依頼で +{quest}）")
+#: 部位の分からない改造の、部位の呼び名。
+SOME_PART = i18n.mark("その部位")
 
 
 def special_text(kind, value, part=None, compact=False):
     """この MOD だけの特殊効果の文と、効果か負担か。`(文, PLUS / MINUS)`。長い形は中身を括弧で添える。"""
-    name = SPECIAL_NAMES.get(kind, kind)
-    where = PART_NAMES.get(part, "その部位")
+    name = _shown_name(SPECIAL_NAMES.get(kind), kind)
+    where = shown_part(part) if part in PART_NAMES else t(SOME_PART)
     if kind == PAINBLOCK:
         return ("{} {}%".format(name, value) if compact
-                else "{}（怪我で下がった能力値を{}%戻す）".format(name, value)), PLUS
+                else t(PAINBLOCK_LONG, name=name, value=value)), PLUS
     if kind == SYNC:
         return ("{} {}%".format(name, value) if compact
-                else "{}（改造のある部位1つにつき軽減 {}%。6部位で全能力 +{}）".format(name, value, SYNC_FULL_BONUS)), PLUS
+                else t(SYNC_LONG, name=name, value=value, bonus=SYNC_FULL_BONUS)), PLUS
     if kind == SELFREPAIR:
         return ("{} {}".format(name, value) if compact
-                else "{}（{}日ごとに全部位の怪我 −{}。依頼で −{}）".format(
-                    name, WEAR_CYCLE_DAYS, value, value * QUEST_CYCLES)), PLUS
+                else t(SELFREPAIR_LONG, name=name, days=WEAR_CYCLE_DAYS, value=value,
+                       quest=value * QUEST_CYCLES)), PLUS
     if kind == RAMPAGE:
-        return (name if compact else "{}（敵を倒すたびに{}の怪我 +{}）".format(name, where, value)), MINUS
+        return (name if compact else t(RAMPAGE_LONG, name=name, part=where, value=value)), MINUS
     if kind == EROSION:
         return ("{} {}".format(name, value) if compact
-                else "{}（{}日ごとに{}の怪我 +{}。依頼で +{}）".format(
-                    name, WEAR_CYCLE_DAYS, where, value, value * QUEST_CYCLES)), MINUS
+                else t(EROSION_LONG, name=name, days=WEAR_CYCLE_DAYS, part=where, value=value,
+                       quest=value * QUEST_CYCLES)), MINUS
     return "{} {}".format(name, value), PLUS
 
 
 #: 痛覚遮断に付く負担の名前（痛みを感じないので傷が開く）。
-WORSEN_NAME = "傷が開く"
+WORSEN_NAME = i18n.mark("傷が開く")
+WORSEN_TEXT = i18n.mark("{name}（{days}日ごとに負傷の部位の怪我 +{value}。依頼で +{quest}）")
 
 
 def worsen_text(compact=False):
     """痛覚遮断に付く負担の文。`(文, MINUS)`。"""
     if compact:
-        return WORSEN_NAME, MINUS
-    return "{}（{}日ごとに負傷の部位の怪我 +{}。依頼で +{}）".format(
-        WORSEN_NAME, WEAR_CYCLE_DAYS, PAINBLOCK_WORSEN, PAINBLOCK_WORSEN * QUEST_CYCLES), MINUS
+        return t(WORSEN_NAME), MINUS
+    return t(WORSEN_TEXT, name=t(WORSEN_NAME), days=WEAR_CYCLE_DAYS, value=PAINBLOCK_WORSEN,
+             quest=PAINBLOCK_WORSEN * QUEST_CYCLES), MINUS
+
+
+#: 能力値の代償の幅（`cost_piece`）。`{low}` は `0` か `−1` の形。
+COST_RANGE_TEXT = i18n.mark("{low}〜−{high}")
 
 
 def cost_piece(appraisal, rarity, illegal):
@@ -1153,9 +1304,9 @@ def cost_piece(appraisal, rarity, illegal):
     low, high = cost_range(rarity, illegal)
     if key not in ABILITIES or high <= 0 or COST_ABILITY not in cost_kinds(appraisal, illegal):
         return None
-    amount = "−{}".format(high) if low == high else "{}〜−{}".format(
-        "0" if low == 0 else "−{}".format(low), high)
-    return "{} {}".format(ABILITY_NAMES[key], amount), MINUS
+    amount = "−{}".format(high) if low == high else t(
+        COST_RANGE_TEXT, low="0" if low == 0 else "−{}".format(low), high=high)
+    return "{} {}".format(shown_ability(key), amount), MINUS
 
 
 def effect_pieces(record, costs=None, compact=False):
@@ -1170,7 +1321,7 @@ def effect_pieces(record, costs=None, compact=False):
             continue
         kind = PLUS if value > 0 else MINUS
         if costs is None or costs == (kind == MINUS):
-            out.append(("{} {}".format(ABILITY_NAMES[key], signed(int(value))), kind))
+            out.append(("{} {}".format(shown_ability(key), signed(int(value))), kind))
     for kind, value in (record.get("battle") or {}).items():
         if not costs:
             out.append((battle_text(kind, value, compact), PLUS))
@@ -1209,7 +1360,7 @@ def _total_lines(records):
 def total_pieces(records, losses=None):
     """合計の効果の片。能力値は `(名前, 符号つきの量, 色)`、ほかは `(文, 色)`。"""
     totals = ability_totals(records, losses)
-    stats = [(ABILITY_NAMES[key], signed(value), PLUS if value > 0 else MINUS)
+    stats = [(shown_ability(key), signed(value), PLUS if value > 0 else MINUS)
              for key, value in totals.items()]
     return stats, [(text, kind) for text, kind, _long in _total_lines(records)]
 
@@ -1219,12 +1370,16 @@ def total_hints(records):
     return [long for _text, _kind, long in _total_lines(records)]
 
 
+DAYS_MONTHS = i18n.mark("{n}ヵ月")
+DAYS_TEXT = i18n.mark("{n}日")
+
+
 def days_words(days):
     """ゲームの書き方の日数（30日の倍数は「Nヵ月」）。"""
     days = int(days)
     if days >= 30 and days % 30 == 0:
-        return "{}ヵ月".format(days // 30)
-    return "{}日".format(days)
+        return t(DAYS_MONTHS, n=days // 30)
+    return t(DAYS_TEXT, n=days)
 
 
 def success_percent(fail):

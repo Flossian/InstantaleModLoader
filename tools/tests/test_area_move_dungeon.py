@@ -830,6 +830,19 @@ check("道中のクエストが1件できる", len(app.world.quests) == 2, app.w
 check("受注画面へ渡す", app.accepted == [("settlement_quest", "40")], app.accepted)
 check("例外も出ない", not ctx.errors, ctx.errors)
 
+print("=== 長い依頼名も切らない ===")
+# 依頼名は物語欄の文と受注画面へ渡す文にだけ使う（ゲーム自身も依頼名を切らずに渡す）。
+mod, ctx, app, classes = setup()
+long_road = "Through the Drowned Marches along the Old Salt Road beyond the Toll Bridge"
+sys.modules["__main__"].DisplayQuestChoice.next_title = long_road
+show_confirmation(app, classes[0])
+press(app, "危険な道を行く")
+check("40 字を超える依頼名も物語欄に全文で出す",
+      len(long_road) > 40 and any(long_road in text for text in app.texts), app.texts[-3:])
+check("受注画面へ渡す文も全文",
+      ("QuestChoiceManager", long_road) in app.process_choice_calls, app.process_choice_calls)
+check("例外も出ない（長い依頼名）", not ctx.errors, ctx.errors)
+
 print("=== 待機表示の後に投げても後始末は通る ===")
 mod, ctx, app, classes = setup()
 show_confirmation(app, classes[0])
@@ -867,6 +880,22 @@ check("断る文言を出す",
       any("今は体力が無い" in text for text in app.texts), app.texts)
 check("  → 体力の数字も出す",
       any("体力 32/100" in text for text in app.texts), app.texts)
+
+print("=== 英語の画面（lang/en.json）===")
+from instantale_modloader import i18n as _i18n  # noqa: E402
+with _i18n.override("en"):
+    mod, ctx, app, classes = setup()
+    app.player.physical_integrity = 32
+    show_confirmation(app, classes[0])
+    en_texts = [entry.get("text") for entry in app.buttons]
+    check("ボタンが英語になる", "Take the dangerous road" in en_texts, en_texts)
+    press(app, "Take the dangerous road")
+    check("  → 断る文言も英語", any("don't have the stamina" in text for text in app.texts), app.texts)
+    check("  → 体力の数字を埋める", any("Stamina 32/100" in text for text in app.texts), app.texts)
+    check("既定の呼び名だけ訳す", mod.shown_place(mod.TARGET_FALLBACK) == "that land"
+          and mod.shown_place("陽光の砦") == "陽光の砦", mod.shown_place(mod.TARGET_FALLBACK))
+    check("控えと掃除の文言は原文のまま", mod.OUR_LABELS == ("危険な道を行く",), mod.OUR_LABELS)
+check("日本語では原文のまま", mod.shown_place(mod.TARGET_FALLBACK) == "その土地", mod.TARGET_FALLBACK)
 check("**ダンジョンを生成しない**", len(app.world.quests) == 1, app.world.quests)
 check("  → LLM も呼ばない", app.generated == [], app.generated)
 check("  → 受注画面も開かない", app.accepted == [], app.accepted)
@@ -1123,6 +1152,46 @@ check("道中が舞台だと指示する", "道のり" in description or "道中
 check("印は1回で使い切る（掲示板の生成は素通し）",
       classes[1](app).generate_random_quest() is not None
       and "風鳴りの村" not in app.generated[-1][0], app.generated[-1][0][-200:])
+
+print("=== 英語の世界（プロンプトの断片・依頼概要の一文・伏せる文）===")
+ja_brief = mod.road_brief("風鳴りの村", "陽光の砦", 12)
+check("日本語の指示は前の版と同じ（言語を明示しても同じ）",
+      ja_brief == mod.road_brief("風鳴りの村", "陽光の砦", 12, lang="ja") and "【この依頼の性質" in ja_brief
+      and "「風鳴りの村」から「陽光の砦」へ抜ける" in ja_brief, ja_brief[:120])
+en_brief = mod.road_brief("Windcall", "Sunfort", 12, lang="en")
+check("英語の指示は英語の文で、地名と危険度が入る",
+      "【Nature of This Quest" in en_brief and "\"Windcall\" to \"Sunfort\"" in en_brief
+      and "danger level of this journey is 12" in en_brief
+      and not any("぀" <= ch <= "ヿ" for ch in en_brief), en_brief[:160])
+with _i18n.override("en"):
+    fallback_brief = mod.road_brief(None, mod.TARGET_FALLBACK, 3)
+check("英語の指示の名前の予備は英語（既定の呼び名は訳す）",
+      "\"the starting point\"" in fallback_brief and mod.TARGET_FALLBACK not in fallback_brief, fallback_brief[:200])
+check("依頼概要の一文: 日本語は前の版のまま", mod.arrival_note("ja") == (mod.ARRIVAL_NOTE, mod.ARRIVAL_NOTE_MARK)
+      and mod.arrival_note("ru") == (mod.ARRIVAL_NOTE, mod.ARRIVAL_NOTE_MARK))
+en_note, en_mark = mod.arrival_note("en")
+check("依頼概要の一文: 英語は英語の一文と目印", en_note.format(target="Sunfort").strip().startswith(en_mark)
+      and "\"Sunfort\"" in en_note.format(target="Sunfort"), en_note)
+check("外すときは両方の目印を探す", set(mod.arrival_note_marks()) == {mod.ARRIVAL_NOTE_MARK, en_mark})
+saved_languages = sys.modules.get("scripts.languages")
+walk_en = "You set out on foot. It's going to be a long journey..."
+sys.modules["scripts.languages"] = types.SimpleNamespace(
+    language="en", tr=lambda text: walk_en if text == "徒歩で目指す。長旅だ..." else text,
+    translate_dict={"徒歩で目指す。長旅だ...": {"ja": "徒歩で目指す。長旅だ...", "en": walk_en}}, pattern_dict=[])
+_i18n.reset()
+try:
+    check("英語の世界: ゲームの英語の徒歩の文を伏せる対象にする", mod.is_muted_move_text(walk_en))
+    check("英語の世界: 日本語の文も伏せる（届く文が訳の前でも）", mod.is_muted_move_text("徒歩で目指す。長旅だ..."))
+    check("英語の世界: 到着の合図などは伏せない", not mod.is_muted_move_text("You arrived."))
+finally:
+    if saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_languages
+    _i18n.reset()
+check("日本語の世界: 前の版と同じ手掛かりで伏せる",
+      mod.is_muted_move_text("徒歩で目指す。長旅だ...") and mod.is_muted_move_text("馬車で目指す")
+      and not mod.is_muted_move_text("辿り着いた。") and not mod.is_muted_move_text(None))
 
 print("=== 踏破したら着く ===")
 mod, ctx, app, classes = setup()

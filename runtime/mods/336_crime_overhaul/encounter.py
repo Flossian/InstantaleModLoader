@@ -18,15 +18,20 @@
 突き返されたことは世界×主人公の控え（`encounter`）にも持つ。ロードしても控えを見て金を握らせるを出さず、
 「大人しく捕まる」を差し替えたまま出す。衛兵の画面を離れたら控えから消す。
 """
-from instantale_modloader import choices, frames, ui, wanted
+from instantale_modloader import choices, frames, i18n, ui, wanted
 
 from . import rules
 
-LABEL = "金を握らせる（{cost}G・成功率 {chance}%）"
+t = i18n.translator(__file__)
+
+LABEL = i18n.mark("金を握らせる（{cost}G・成功率 {chance}%）")
+#: 前の版がセーブに焼いたボタンを見分ける頭（窓口 `choices` の `labels`。前方一致。焼かれたのは原文だけ）。
 LABEL_HEAD = "金を握らせる（"
-OK_TEXT = "衛兵の手に{cost}ゴールドを握らせた。\n「……今日のところは、何も見なかった」"
-FAIL_TEXT = "{cost}ゴールドは突き返された。\n「役人を買おうとは、いい度胸だ。来い」"
+OK_TEXT = i18n.mark("衛兵の手に{cost}ゴールドを握らせた。\n「……今日のところは、何も見なかった」")
+FAIL_TEXT = i18n.mark("{cost}ゴールドは突き返された。\n「役人を買おうとは、いい度胸だ。来い」")
 SURRENDER_SPEC = "TrialStartManager"
+#: ゲームの「大人しく捕まる」の字（ボタンに字が無いときの予備。ゲームの訳の表で引く）。
+SURRENDER_TEXT = "大人しく捕まる"
 
 
 def chance(score, base_pct, per_point_pct, weight, per_weight_pct):
@@ -95,13 +100,13 @@ def install(env):
             surrender = surrender_entry(view.buttons)
             if surrender is None:
                 return None
-            return [choices.Choice(surrender.get("text") or "大人しく捕まる", base=surrender, replace=True,
+            return [choices.Choice(surrender.get("text") or i18n.game(SURRENDER_TEXT), base=surrender, replace=True,
                                    on_press=lambda app: press_surrender(app, surrender))]
         cost = cost_of(app)
         gold = ui.gold_of(app)
         if cost <= 0 or not isinstance(gold, int) or gold < cost:
             return None             # 払えない回は出さない
-        return [choices.Choice(ui.rewrite_coins(LABEL.format(cost=ui.money(cost), chance=odds(app))),
+        return [choices.Choice(ui.rewrite_coins(t(LABEL, cost=ui.money(cost), chance=odds(app))),
                                on_press=press)]
 
     def press(app):
@@ -122,13 +127,13 @@ def install(env):
             cost, rate, roll, "ok" if ok else "refused"))
         env.refresh_gold(app)
         if ok:
-            screen.say(app, ui.rewrite_coins(OK_TEXT.format(cost=ui.money(cost))))
+            screen.say(app, ui.rewrite_coins(t(OK_TEXT, cost=ui.money(cost))))
             normal = getattr(app, "set_buttons_to_normal", None)
             if callable(normal):
                 normal()
             save_soon(app, "bribe accepted")
             return None
-        screen.say(app, ui.rewrite_coins(FAIL_TEXT.format(cost=ui.money(cost))))
+        screen.say(app, ui.rewrite_coins(t(FAIL_TEXT, cost=ui.money(cost))))
         if ui.guard_encounter(buttons) is None:
             write("WARN encounter: cannot rebuild the encounter choices; arresting")
             arrest(app, surrender)
@@ -142,7 +147,7 @@ def install(env):
         """贈賄を裁判へ持ち越して連行する（突き返された袖の下と同じく刑が延び、裁判の袖の下は出ない）。"""
         env.carry(app, "bribe", "caught")
         phase = screen.instantiate_spec(app, surrender)
-        if phase is None or not screen.start_phase(app, phase, surrender.get("text") or "大人しく捕まる"):
+        if phase is None or not screen.start_phase(app, phase, surrender.get("text") or i18n.game(SURRENDER_TEXT)):
             env.carry(app, "bribe", None)
             write("WARN encounter: cannot start the arrest; leaving the encounter screen")
             choices.repaint(app)

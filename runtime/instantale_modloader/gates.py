@@ -127,13 +127,28 @@ class Call(object):
 class Gate(object):
     """1つの対象の関所。窓口がモジュール変数に1つ持つ。"""
 
-    def __init__(self, name, target, attr, outermost=False):
+    def __init__(self, name, target, attr, outermost=False, also=None):
         self.name = name
         self.target = target
         self.attr = attr
         #: True なら MOD の適用の間は包まず、`boot()` が全 MOD の後に外側へ立てる（`defer_outermost`）。
         self.outermost = bool(outermost)
+        #: 同じ包みで一緒に包む対象を返す関数（`install` のたびに呼ぶ）。言語別のプロンプトのモジュールの
+        #: 同じ関数（`llm.language_targets`。GAME.md §2.12.3）のように、読み込まれ方で決まるものに使う。
+        self.also = also
         _GATES.append(self)
+
+    def targets(self):
+        """包む対象の全部（`target` が先、続いて `also` が返したもの）。`also` が投げたら `target` だけ。"""
+        found = [self.target]
+        if self.also is not None:
+            try:
+                extra = list(self.also() or ())
+            except Exception:
+                log_exc("{}: cannot list the extra targets".format(self.name))
+                extra = []
+            found.extend(target for target in extra if isinstance(target, str) and target not in found)
+        return found
 
     # -- 登録 -----------------------------------------------------------------
     def _store(self):
@@ -186,18 +201,29 @@ class Gate(object):
         return done if isinstance(done, dict) else None
 
     def install(self, ctx, wrapper, write=None):
-        """対象を `wrapper` で1枚だけ包む。1つの世代につき1回。包んだ対象の名前を返す。"""
+        """対象を `wrapper` で1枚だけ包む。1つの世代につき1回。包んだ対象の名前（`[target]`）を返す。
+
+        `also` が返す対象も同じ `wrapper` で包むが、戻り値には入れない（`wrapped_also`）。
+        """
         generation = getattr(ctx, "generation", None)
         done = self.installed()
         if done is not None and done.get("generation") == generation:
             return list(done.get("targets") or [])
         if self.outermost and deferring():
             return []
-        ctx.wrap(self.target, required=False)(wrapper)
-        self._store()["gate"] = {"generation": generation, "targets": [self.target]}
+        targets = self.targets()
+        for target in targets:
+            ctx.wrap(target, required=False)(wrapper)
+        # 戻り値と `targets` の記録は前と同じ中身（`target` だけ）。`also` の分は `wrapped_also()` で引く
+        self._store()["gate"] = {"generation": generation, "targets": [self.target], "also": targets[1:]}
         if write:
-            write("{}: the gate was declared on {}".format(self.name, self.target))
+            write("{}: the gate was declared on {}".format(self.name, ", ".join(targets)))
         return [self.target]
+
+    def wrapped_also(self):
+        """今の世代の包みが `also` の分として一緒に包んだ対象の名前。包みが無ければ空。"""
+        done = self.installed()
+        return list(done.get("also") or []) if done is not None else []
 
     def _call(self, owner, entry, side, call):
         fn = entry.get(side)

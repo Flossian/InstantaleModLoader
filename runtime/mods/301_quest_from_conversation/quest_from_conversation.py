@@ -104,6 +104,11 @@ mod を import はしない。
 依頼人と戻って最初に話すときは「自分から切り出す必要は無い」を付けない。
 プロフィールの文だけでは第一声と返事に効かないので、第一声は `messages`、
 返事の決まりは `response_prompt_instruction` にも足す（`modnpc` の `prompt` の口）。
+
+## 英語表示
+
+どの文もゲームのプロンプトの途中に入るので、英語表示では英語の文（`*_EN`）を入れる（TECH.md §5.3）。
+会話を切り上げるときの `end_text`、プロフィールに足す節、第一声の状況、返事の決まり、依頼の生成の自由記述欄が対象。
 """
 
 import os
@@ -111,11 +116,13 @@ import sys
 import threading
 import time
 
-from instantale_modloader import (arrivals, board, choices, confinement, frames, loads, modnpc, quest_claims,
-                                  quest_clients, quest_ends, quest_generation, talks, ui)
+from instantale_modloader import (arrivals, board, choices, confinement, frames, i18n, llm, loads, modnpc,
+                                  quest_claims, quest_clients, quest_ends, quest_generation, talks, ui)
 from instantale_modloader.state import (PLAYTHROUGH_SEP, UNKNOWN_WORLD, WorldStore, key_in_world,
                                         other_playthroughs, playthrough_key, retire_entries,
                                         world_filename, world_key)
+
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "quest_offer.log"
 
@@ -139,17 +146,23 @@ FILTER_BY_NPC = True
 # 掲示板のゲームの「クエストを探す」の spec。依頼が0件でも掲示板にはこれがあるので、掲示板かどうかの見分けに使う。
 SEARCH_CLS = "QuestSearchManager"
 
-# ボタンの文字列。
-OFFER_LABEL = "依頼を受ける"
+# ボタンの文字列（原文。画面に出す所で `t()` に通す）。
+OFFER_LABEL = i18n.mark("依頼を受ける")
 # 会話中はこちら。
 # 押すと会話が終わるので、それが分かる文言にしておく（黙って会話を切ると、
 # プレイヤーからは不具合に見える）。
-CONVERSATION_OFFER_LABEL = "依頼を受ける（話を切り上げる）"
-GENERATE_LABEL = "この話から依頼を作る"
+CONVERSATION_OFFER_LABEL = i18n.mark("依頼を受ける（話を切り上げる）")
+GENERATE_LABEL = i18n.mark("この話から依頼を作る")
+# 相手の名前が引けたときの生成ボタン（`GENERATE_LABEL` の後ろに名前を括弧で付けた形）。
+GENERATE_NAMED_LABEL = i18n.mark("この話から依頼を作る（{name}）")
+# ゲーム自身の「やめる」と同じ字。ゲームの訳の表で引く（`i18n.game`）。
 CANCEL_LABEL = "やめる"
+# 題の引けない依頼の呼び名。データは原文のまま持ち、画面に出す所でだけ引く。
+UNTITLED_QUEST = i18n.mark("依頼")
 
 # 版6までがセーブに焼いたボタンの文言（ローダの窓口 `choices` が、無害な spec で印の無いものを外す）。
 # 生成ボタンは「この話から依頼を作る（NPC名）」と後ろが変わるので前方一致で照合する。
+# 焼いたのは日本語の原文だけなので訳は足さない（今のボタンは保存の間は窓口が外し、セーブに残らない）。
 OUR_LABELS = (OFFER_LABEL, CONVERSATION_OFFER_LABEL, GENERATE_LABEL)
 
 # 会話を終わらせてから掲示板を開くまでの待ち。
@@ -162,6 +175,9 @@ END_TIMEOUT = 120.0
 # 事情を書いておけば **会話の要約とライフログに「依頼の話のために切り上げた」がそのまま残る**。
 # 引数の意味を推測せずに済み、記録も正しくなる。
 END_TEXT = "<行動: 依頼の話を切り出すため、会話を切り上げた>"
+#: `END_TEXT` の英語の文。ゲームが英語の会話ログに書く記法（`<Action: End Conversation>`）と同じ形にする。
+END_TEXT_EN = "<Action: Cut the conversation short to bring up a quest>"
+END_TEXTS = {"ja": END_TEXT, "en": END_TEXT_EN}
 
 # 「依頼を受ける」をどこに出すか。両方入れておいてよい（重複しないよう
 # 相互に確認する）。
@@ -232,6 +248,8 @@ NPC_MEMORY_DIRNAME = "npc_profiles"
 # 向こうの `RECORD_KEYS` のうち本文を持つ2つ。
 # 増えたら**ここに足すのはこちらの判断**（知らない欄を勝手に載せない）。
 NPC_MEMORY_FIELDS = (("profile", "人物像"), ("about_player", "冒険者への態度"))
+#: 上の見出しの英語（英語表示のゲームの依頼の生成のプロンプトに入る。鍵は `NPC_MEMORY_FIELDS` の欄の名前）。
+NPC_MEMORY_LABELS_EN = {"profile": "Profile", "about_player": "Attitude toward the adventurer"}
 
 # 添える人物像は切らない。長さは `311_` が書かせるときの目安で決まる。
 
@@ -333,6 +351,90 @@ SECRET_HEADING = "【この街で最近あったらしい出来事（誰の仕�
 SECRET_BODY = (
     "この人物はこれらが起きたらしいと噂で聞いているだけで、誰がやったかは知らず、{player}の仕業だとは思っていない。"
     "ただし、この話題を自分から切り出す必要は無い。")
+
+# ---- 英語表示の文（TECH.md §5.3。`llm.for_language` で引き、行の無い言語は上の日本語の文）----
+# どれもゲームの英語のプロンプトの途中（会話の相手の profile・第一声・【返答の要素】・依頼の生成の自由記述欄）に入る。
+# 見出しは英語の会話のプロンプト（conversation_starter・conversation_resolver）と同じ【…】の形にする。
+# 依頼は英語のゲームの呼び方（`Quest`。画面の訳と同じ）で書く。
+# 英語の文は文の間に空白が要るので、後ろに付ける `COMPLETED_QUIET_EN` は頭に空白を持つ。
+COMPLETED_HEADING_EN = "【Quests this person gave that have already been settled】"
+COMPLETED_ITEM_EN = "- {title}"
+COMPLETED_BODY_EN = (
+    "All of these are complete, and {player} has finished what was asked. "
+    "The reward has already been received, and no further report or paperwork is needed. "
+    "If {player} says they finished it, accept that as it is. "
+    "Even if your memory of past exchanges contradicts this, "
+    "speak treating the fact that it is settled as the correct one.")
+COMPLETED_QUIET_EN = " However, there is no need to bring this topic up yourself."
+TOWN_HEADING_EN = "【Quests {player} is rumored to have settled in this town】"
+TOWN_ITEM_EN = "- {title}: {summary}"
+TOWN_BODY_EN = (
+    "This person has heard of these only as town rumors. They are not the client, so they do not speak as the one who asked. "
+    "The reward has already been received, and no further report or paperwork is needed. "
+    "If {player} says they finished it, accept that as it is. "
+    "However, there is no need to bring this topic up yourself.")
+ABSENCE_HEADING_EN = "【What happened after the earlier conversations】"
+ABSENCE_BODY_EN = (
+    "After last speaking with this person, {player} left this place for a while to take care of some business, and has come back. "
+    "The earlier conversations took place before leaving; even if the date is the same, do not treat them as a continuation of just now. "
+    "This person knows nothing of what {player} was doing beyond what is written here.")
+OPENING_RETURNED_EN = (
+    "<Situation: After last speaking with you, {player} left this place for a while to take care of some business, "
+    "and has just come back. The earlier talk was not just now. "
+    "Without saying \"a moment ago\" or \"back again?\", say your first line to someone who has returned>")
+OPENING_REPORTED_EN = (
+    "<Situation: {player} has settled your quest \"{title}\", received the reward, and come back. "
+    "As the client, say a first line that reflects that it has been settled. Do not say it was quick>")
+REPORT_RULE_EN = (
+    "  - If {player} says they have finished a quest: write the reply in casual_response. "
+    "If the profile says that quest has been settled, it is already settled, "
+    "and the reward reached {player} when the quest was finished. "
+    "Do not ask for a report or a reward procedure, do not send them to the reception or any other desk, "
+    "and do not bring up the reward. "
+    "Even if the date is the same, treat it as having been settled over a fitting amount of time, and do not say it was quick.")
+SECRET_HEADING_EN = "【Events that apparently happened in this town recently (no one knows who did them)】"
+SECRET_BODY_EN = (
+    "This person has only heard rumors that these happened; they do not know who did them "
+    "and do not think it was {player}'s doing. "
+    "However, there is no need to bring this topic up yourself.")
+#: 依頼の生成の `area_description` に足す文（`conversation_brief`。日本語の文は関数の中）。
+BRIEF_EN = (
+    "\n\n【Origin of this quest (reflect this with top priority)】\n"
+    "Below is the record of a conversation in which the client \"{npc}\" brought a matter to the adventurer.\n"
+    "Make the trouble or favor raised in this conversation the content of the quest as it is.\n"
+    "Do not create a separate matter that does not appear in the conversation.\n"
+    "- client_name must be \"{npc}\".\n"
+    "- request_summary must be what was asked in this conversation, written as a quest request.\n"
+    "- client_statement must be the client's inner thoughts and circumstances as read from this conversation.\n"
+    "- Design the area that serves as the stage along the places mentioned in the conversation.\n"
+    "--- Conversation record ---\n{transcript}\n--- End of record ---")
+BRIEF_PERSONA_EN = (
+    "\n\n【What is known about the client \"{npc}\" from past conversations】\n"
+    "Match the tone and motives of client_statement to this profile.\n"
+    "However, do not make anything written here the content of the quest "
+    "(decide the content of the quest only from the conversation record above).\n"
+    "--- Profile ---\n{persona}\n--- End of profile ---")
+
+#: プロンプトに入る呼び名の予備（題の無い依頼・名前の引けない依頼人・書き起こしの話者）。
+QUEST_TITLE_FALLBACKS = {"ja": "依頼", "en": "Untitled quest"}
+CLIENT_FALLBACKS = {"ja": "依頼人", "en": "the client"}
+PLAYER_FALLBACKS = {"ja": "プレイヤー", "en": "Player"}
+#: 街の噂の1行で、要約が空のときに落とす区切り（`TOWN_ITEM` の後ろ）。
+ITEM_SEPARATORS = {"ja": "：", "en": ": "}
+
+
+def for_language(table, default, lang=None):
+    """言語ごとの表から言語 `lang` の値（`llm.for_language`）。その言語の行が無ければ `default`。
+
+    `lang` はリクエストの言語（`modnpc` の `info["lang"]`）。省けば今のプロンプトの言語。
+    """
+    found = llm.for_language(table, lang)
+    return default if found is None else found
+
+
+def prompt_text(japanese, english, lang=None):
+    """日本語の文と英語の文から、言語 `lang`（省けば今のプロンプトの言語）の文を選ぶ（英語以外の言語は日本語の文）。"""
+    return for_language({"en": english}, japanese, lang)
 
 # 自前ボタンに持たせる無害な spec は `ui.SAFE_CLS`（`JustSetButtonToNormalPhase`）。
 # mod 無しで押されても選択肢が戻るだけ。
@@ -456,7 +558,7 @@ def apply(ctx):
             except Exception as exc:
                 write("conversation_history_to_text failed: {}: {}".format(
                     type(exc).__name__, exc))
-        player_name = frames.short(getattr(player, "name", "プレイヤー"), 40)
+        player_name = frames.short(getattr(player, "name", for_language(PLAYER_FALLBACKS, "プレイヤー")), 40)
         npc_name = frames.short(getattr(npc, "name", "NPC"), 40)
         lines = []
         for message in recent:
@@ -595,6 +697,7 @@ def apply(ctx):
             return ""
         lines = []
         for key, label in NPC_MEMORY_FIELDS:
+            label = prompt_text(label, NPC_MEMORY_LABELS_EN.get(key, label))
             value = record.get(key)
             if isinstance(value, str) and value.strip():
                 lines.append("{}: {}".format(label, value.strip()))
@@ -799,12 +902,12 @@ def apply(ctx):
             # 送信ボタンも `is_button_enabled` も落ちたまま戻らない。
             # 再起動以外に抜ける手が無くなる。
             clear_busy(app)
-            say(app, "（今は依頼の話を切り出せない）")
+            say(app, t("（今は依頼の話を切り出せない）"))
             return
         screen.end_conversation(
-            app, entry, follow_up, end_text=END_TEXT,
+            app, entry, follow_up, end_text=for_language(END_TEXTS, END_TEXT),
             on_abort=lambda _reason: (clear_busy(app),
-                                      say(app, "（今は依頼の話を切り出せない）")),
+                                      say(app, t("（今は依頼の話を切り出せない）"))),
             poll=END_POLL, timeout=END_TIMEOUT)
 
     def open_quest_board(app, choice_text=OFFER_LABEL, client=None):
@@ -840,7 +943,7 @@ def apply(ctx):
         display_cls = cls_of("DisplayQuestChoice")
         if display_cls is None:
             write("open board: DisplayQuestChoice not found")
-            say(app, "（依頼の一覧を開けなかった）")
+            say(app, t("（依頼の一覧を開けなかった）"))
             return
         # これは「会話から開いた掲示板」なので、その相手の依頼だけに絞る。
         # 印を立てるのはここだけ。
@@ -868,7 +971,7 @@ def apply(ctx):
             app.process_choice(display_cls(app), choice_text)
         except Exception:
             ctx.log_exc("quest offer: opening the quest board failed")
-            say(app, "（依頼の一覧を開けなかった）")
+            say(app, t("（依頼の一覧を開けなかった）"))
 
     # ======================================================= 会話から生成する
     # 待機表示になっているかを見るための一行。生成の前後で記録する。
@@ -902,18 +1005,18 @@ def apply(ctx):
         ゲームの行動の寿命に合わせるだけ。
         """
         if state["generating"]:
-            say(app, "……いま話をまとめているところだ。")
+            say(app, t("……いま話をまとめているところだ。"))
             return
         display_cls = cls_of("DisplayQuestChoice")
         if display_cls is None:
             write("generate: DisplayQuestChoice not found")
-            say(app, "（依頼を作れなかった）")
+            say(app, t("（依頼を作れなかった）"))
             return
 
         transcript, npc_id_at_start, npc_name = current_talk(app)
         if not transcript:
             write("generate: empty conversation transcript")
-            say(app, "（まだ話が足りない）")
+            say(app, t("（まだ話が足りない）"))
             return
 
         # 会話中に押されたのか（＝生成が終わっても会話に戻る）を控える。
@@ -934,10 +1037,11 @@ def apply(ctx):
             write("generate: finished -> {}".format(wait_state(app)))
             if quest_id is None:
                 clear_busy(app)
-                schedule(app, lambda: say(app, "（依頼にはならなかった）"))
+                schedule(app, lambda: say(app, t("（依頼にはならなかった）")))
                 return
             quest = quest_of(app, quest_id)
-            title = quest_value(quest, "quest_title", "依頼")
+            title = quest_value(quest, "quest_title", UNTITLED_QUEST)
+            shown_title = t(UNTITLED_QUEST) if title == UNTITLED_QUEST else title
             # 依頼人はこの会話の相手にする。
             # 生成側は client_name を自由に決めてしまうので、
             # ここで会話の相手に上書きする（両方の格納先に）。
@@ -958,18 +1062,18 @@ def apply(ctx):
                 # 依頼は世界に登録済みなので、受注は「依頼を受ける」から後でできる。
                 clear_busy(app)
                 schedule(app, lambda: say(
-                    app, "「{}」の話がまとまった。（依頼として受けられる）".format(title)))
+                    app, t("「{title}」の話がまとまった。（依頼として受けられる）", title=shown_title)))
                 return
             # 会話の外から作った場合は、ゲーム自身の掲示板を開き直す。
             # 作ったばかりの依頼もゲームが正しい spec で並べてくれる。
             clear_busy(app, restore=False)
-            schedule(app, lambda: (say(app, "「{}」の話がまとまった。".format(title)),
-                                   open_quest_board(app, OFFER_LABEL)))
+            schedule(app, lambda: (say(app, t("「{title}」の話がまとまった。", title=shown_title)),
+                                   open_quest_board(app, t(OFFER_LABEL))))
 
         settled = False
         try:
             show_busy(app)
-            say(app, "――話を整理して、依頼として書き起こしている……")
+            say(app, t("――話を整理して、依頼として書き起こしている……"))
             write("=" * 78)
             write("generate: npc={!r} transcript={} chars in_conversation={!r}".format(
                 npc_name, len(transcript), in_conversation))
@@ -1089,7 +1193,7 @@ def apply(ctx):
             dropped.append(entry.get("text") if isinstance(entry, dict) else entry)
 
         if back is None:
-            back = button(CANCEL_LABEL)    # 印は付けない＝ゲームと同じ挙動
+            back = button(i18n.game(CANCEL_LABEL))    # 印は付けない＝ゲームと同じ挙動
         wanted = quests + ([back] if back is not None else [])
         if [id(b) for b in buttons] == [id(b) for b in wanted]:
             return False
@@ -1218,8 +1322,8 @@ def apply(ctx):
             return in_conversation
         return state["npc_id"] or ""
 
-    def completed_quests_of(app, npc_id, npc_name):
-        """この NPC が出した依頼のうち、片付いているもののタイトル。
+    def completed_quests_of(app, npc_id, npc_name, lang=None):
+        """この NPC が出した依頼のうち、片付いているもののタイトル（題の無い依頼の呼び名は言語 `lang` の語）。
 
         判定は `config['status'] == 'completed'` の1点だけ。
         観測できているのは `'incomplete'` と `'completed'` の2値だけなので
@@ -1247,7 +1351,8 @@ def apply(ctx):
             if not quest_belongs_to(app, quest_id, npc_id, npc_name, others):
                 continue
             found.append((quest_id,
-                          frames.short(quest_value(quest, "quest_title", "依頼"), 60)))
+                          frames.short(quest_value(quest, "quest_title",
+                                                   for_language(QUEST_TITLE_FALLBACKS, "依頼", lang)), 60)))
         # 新しいものから数える。
         # id は採番順なので、大きいものほど後に作られた依頼。
         # 並べ直すのは、`quest_ids` が返す順が2つの格納先の合併で決まるため
@@ -1255,7 +1360,7 @@ def apply(ctx):
         found.sort(key=lambda pair: ui.id_sort_key(pair[0]))
         return [title for _qid, title in found[-MAX_COMPLETED_TOLD:]]
 
-    def town_quests_of(app, npc_id, npc_name):
+    def town_quests_of(app, npc_id, npc_name, lang=None):
         """いまいる街で片付いた依頼のうち、この NPC のものでない分を `(表に出る分, 伏せる分)` で返す。
 
         どちらも新しいものから `MAX_TOWN_TOLD` 件まで、`(題, 要約)` の並び。
@@ -1284,7 +1389,9 @@ def apply(ctx):
 
         def newest(rows):
             rows.sort(key=lambda pair: ui.id_sort_key(pair[0]))
-            return [(frames.short(quest_value(quest, "quest_title", "依頼"), 60), summary_of(quest))
+            untitled = for_language(QUEST_TITLE_FALLBACKS, "依頼", lang)
+            # 依頼名は会話のプロンプトの材料なので切らない（英語の名前が 60 字で欠けていた）。
+            return [(frames.short(quest_value(quest, "quest_title", untitled), None), summary_of(quest))
                     for _qid, quest in rows[-MAX_TOWN_TOLD:]]
         return newest(public), newest(secret)
 
@@ -1342,14 +1449,15 @@ def apply(ctx):
             ctx.log_exc("quest offer: cannot read the party roster")
             return False
 
-    def awaits_first_report(app, npc_id, npc_name):
+    def awaits_first_report(app, npc_id, npc_name, lang=None):
         """この相手が依頼人で、片付いたばかりの依頼があれば、その題（戻って最初の会話か）。無ければ None。"""
         others = other_clients(app)
         for quest_id in returns.load(returns.playthrough(app)).get("fresh") or ():
             quest = quest_of(app, quest_id)
             if ui.quest_status(quest) == ui.QUEST_COMPLETED \
                     and quest_belongs_to(app, quest_id, npc_id, npc_name, others):
-                return frames.short(quest_value(quest, "quest_title", "依頼"), 60)
+                return frames.short(quest_value(quest, "quest_title",
+                                                for_language(QUEST_TITLE_FALLBACKS, "依頼", lang)), 60)
         return None
 
     def forget_return_for(app, npc_id):
@@ -1369,29 +1477,39 @@ def apply(ctx):
                 bucket.update(waiting=waiting, fresh=fresh)
                 returns.save(key)
 
-    def completed_block(app, npc_id, npc_name):
-        """プロフィール欄に足す本文。言うことが無ければ空文字。"""
+    def completed_block(app, npc_id, npc_name, lang=None):
+        """プロフィール欄に足す本文。言うことが無ければ空文字。
+
+        `lang` は足す先のリクエストの言語（`modnpc` の `info["lang"]`。省けば今のプロンプトの言語）。
+        """
         player = player_name_of(app)
         parts = []
         if spoke_before_leaving(app, npc_id):
-            parts.append("{}\n{}".format(ABSENCE_HEADING, ABSENCE_BODY.format(player=player)))
-        titles = completed_quests_of(app, npc_id, npc_name)
+            parts.append("{}\n{}".format(prompt_text(ABSENCE_HEADING, ABSENCE_HEADING_EN, lang),
+                                         prompt_text(ABSENCE_BODY, ABSENCE_BODY_EN, lang).format(player=player)))
+        titles = completed_quests_of(app, npc_id, npc_name, lang)
         if titles:
-            body = COMPLETED_BODY.format(player=player)
-            if awaits_first_report(app, npc_id, npc_name) is None:
-                body += COMPLETED_QUIET
+            body = prompt_text(COMPLETED_BODY, COMPLETED_BODY_EN, lang).format(player=player)
+            if awaits_first_report(app, npc_id, npc_name, lang) is None:
+                body += prompt_text(COMPLETED_QUIET, COMPLETED_QUIET_EN, lang)
+            item = prompt_text(COMPLETED_ITEM, COMPLETED_ITEM_EN, lang)
             parts.append("{}\n{}\n{}".format(
-                COMPLETED_HEADING,
-                "\n".join(COMPLETED_ITEM.format(title=title) for title in titles),
+                prompt_text(COMPLETED_HEADING, COMPLETED_HEADING_EN, lang),
+                "\n".join(item.format(title=title) for title in titles),
                 body))
         # 同行している相手は噂で聞く側ではない（その場に居たことがある）。
         if not is_party_member(app, npc_id):
-            public, secret = town_quests_of(app, npc_id, npc_name)
-            for rows, heading, body in ((public, TOWN_HEADING, TOWN_BODY), (secret, SECRET_HEADING, SECRET_BODY)):
+            public, secret = town_quests_of(app, npc_id, npc_name, lang)
+            item = prompt_text(TOWN_ITEM, TOWN_ITEM_EN, lang)
+            separator = for_language(ITEM_SEPARATORS, "：", lang)
+            for rows, heading, body in ((public, prompt_text(TOWN_HEADING, TOWN_HEADING_EN, lang),
+                                         prompt_text(TOWN_BODY, TOWN_BODY_EN, lang)),
+                                        (secret, prompt_text(SECRET_HEADING, SECRET_HEADING_EN, lang),
+                                         prompt_text(SECRET_BODY, SECRET_BODY_EN, lang))):
                 if rows:
                     parts.append("{}\n{}\n{}".format(
                         heading.format(player=player),
-                        "\n".join(TOWN_ITEM.format(title=title, summary=summary).rstrip("：")
+                        "\n".join(item.format(title=title, summary=summary).rstrip(separator)
                                   for title, summary in rows),
                         body.format(player=player)))
         return "\n\n".join(parts)
@@ -1428,7 +1546,8 @@ def apply(ctx):
             note_inject("{}: cannot name the character ({})".format(
                 label, type(npc).__name__))
             return None
-        addition = completed_block(app, npc_id, npc_name)
+        # 言語はローダが渡すリクエストの言語（包んだ会話の関数のモジュールの言語）。前の版のローダには無いので今のプロンプトの言語
+        addition = completed_block(app, npc_id, npc_name, info.get("lang"))
         if not addition:
             note_inject("{}: no completed quest for {!r} ({})".format(
                 label, npc_name, npc_id))
@@ -1437,14 +1556,14 @@ def apply(ctx):
             label, npc_name, npc_id, len(addition)))
         return addition
 
-    def opening_situation(app, npc_id, npc_name):
-        """第一声に足す状況。足すことが無ければ None。依頼の題は依頼人にだけ渡す。"""
+    def opening_situation(app, npc_id, npc_name, lang=None):
+        """第一声に足す状況（言語 `lang` の文）。足すことが無ければ None。依頼の題は依頼人にだけ渡す。"""
         player = player_name_of(app)
-        title = awaits_first_report(app, npc_id, npc_name) if TELL_COMPLETED_QUESTS else None
+        title = awaits_first_report(app, npc_id, npc_name, lang) if TELL_COMPLETED_QUESTS else None
         if title is not None:
-            return OPENING_REPORTED.format(player=player, title=title)
+            return prompt_text(OPENING_REPORTED, OPENING_REPORTED_EN, lang).format(player=player, title=title)
         if spoke_before_leaving(app, npc_id):
-            return OPENING_RETURNED.format(player=player)
+            return prompt_text(OPENING_RETURNED, OPENING_RETURNED_EN, lang).format(player=player)
         return None
 
     def knows_finished_quests(app, npc_id, npc_name):
@@ -1463,13 +1582,15 @@ def apply(ctx):
         if app is None or not isinstance(args, dict):
             return
         npc_id = str(info.get("npc_id") or "")
+        # 足す文の言語はリクエストの言語（`quest_notes` と同じ）
+        lang = info.get("lang")
         # 名前は切らない（`quest_notes` と同じ。照合に使う）。
         npc_name = ui.character_name(app, npc_id, limit=None, fallback="") if npc_id else ""
         if site == "conversation_starter":
             messages = args.get("messages")
             if isinstance(messages, list) and messages and isinstance(messages[-1], dict) \
                     and isinstance(messages[-1].get("content"), str):
-                situation = opening_situation(app, npc_id, npc_name)
+                situation = opening_situation(app, npc_id, npc_name, lang)
                 if situation:
                     last = dict(messages[-1], content=messages[-1]["content"] + "\n" + situation)
                     args["messages"] = messages[:-1] + [last]
@@ -1478,7 +1599,8 @@ def apply(ctx):
             text = args.get("response_prompt_instruction")
             if isinstance(text, str) and knows_finished_quests(app, npc_id, npc_name):
                 args["response_prompt_instruction"] = (
-                    text.rstrip() + "\n" + REPORT_RULE.format(player=player_name_of(app)))
+                    text.rstrip() + "\n"
+                    + prompt_text(REPORT_RULE, REPORT_RULE_EN, lang).format(player=player_name_of(app)))
                 note_inject("{}: report rule for {!r} ({})".format(site, npc_name, npc_id))
 
     # ================================================================ フック
@@ -1560,17 +1682,17 @@ def apply(ctx):
                 return None
         if where == "conversation":
             place = choices.before("ConversationEndManager")     # 会話終了は最後に置きたい
-            label = CONVERSATION_OFFER_LABEL
+            label = t(CONVERSATION_OFFER_LABEL)
         else:
             place = choices.after("DisplayTalkChoice")           # 「会話する」の隣
-            label = OFFER_LABEL
+            label = t(OFFER_LABEL)
         out = []
         if where == "conversation" and ENABLE_GENERATION:
             # 会話画面には「この話から依頼を作る」も置く。
             # 掲示板を経由しないので会話を閉じずに生成できる。依頼は世界に登録されるので、受注は後から掲示板でできる。
             transcript, _id, npc_name = current_talk(app)
             if transcript:
-                generate = "{}（{}）".format(GENERATE_LABEL, npc_name) if npc_name else GENERATE_LABEL
+                generate = t(GENERATE_NAMED_LABEL, name=npc_name) if npc_name else t(GENERATE_LABEL)
                 out.append(choices.Choice(generate, place=place,
                                           on_press=lambda app: press(app, "generate", generate)))
         if where == "conversation" and FILTER_BY_NPC and not quests_of_partner(app, view.partner):
@@ -1705,6 +1827,13 @@ def apply(ctx):
         出力スキーマ（QuestStructure）にも呼び出し側にも一切影響しない。
         """
         persona = persona or ""
+        client = npc_name or for_language(CLIENT_FALLBACKS, "依頼人")
+        if llm.for_language({"en": True}):
+            # 英語表示のゲームの生成のプロンプトには英語の文を足す（日本語の文は下のまま）。
+            addition = BRIEF_EN.format(npc=client, transcript=transcript)
+            if persona:
+                addition += BRIEF_PERSONA_EN.format(npc=client, persona=persona)
+            return addition
         addition = (
             "\n\n【この依頼の発端 ― 最優先で反映すること】\n"
             "以下は依頼人「{npc}」が冒険者に持ちかけた会話の記録である。\n"

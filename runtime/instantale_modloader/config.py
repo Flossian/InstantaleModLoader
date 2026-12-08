@@ -62,7 +62,10 @@ import json
 import math
 import os
 
-from . import log, log_exc, log_unrepeated, read_json, write_json
+from . import i18n, log, log_exc, log_unrepeated, read_json, write_json
+
+# 画面に出す文（`coerce(shown=True)` の理由）の訳。表は `runtime/instantale_modloader/lang/`（TECH.md §5.17）
+t = i18n.translator(__file__)
 
 # 選んだ値の置き場所。
 # 配布フォルダ直下の settings/（runtime/ の1つ上）。
@@ -206,17 +209,24 @@ def normalize_decls(raw) -> dict:
 # --------------------------------------------------------------------------
 # 値の検査
 # --------------------------------------------------------------------------
-def coerce(decl: dict, value):
+def _reason(shown: bool, text: str, **values) -> str:
+    """`coerce` の理由の文。`shown` なら画面の言語で引いてから埋め、そうでなければ原文に埋める（ログ用）。"""
+    return t(text, **values) if shown else text.format(**values)
+
+
+def coerce(decl: dict, value, shown: bool = False):
     """宣言に照らして値を整える。`(ok, 整えた値, 理由)` を返す。
 
     文字列から拾えるようにしてあるのは、`mod_settings.json` を手で書いた場合と、
     GUI の入力欄（tkinter は常に文字列を返す）の両方を同じ経路で通すため。
+    `shown=True` なら理由の文を画面の言語で返す（設定画面がダイアログに出す口）。
+    既定の `False` は原文のまま（`resolve` がログに書く）。
     """
     kind = decl["type"]
     if value is None:
         if decl["allow_null"]:
             return True, None, ""
-        return False, None, "null は許されていません"
+        return False, None, _reason(shown, i18n.mark("null は許されていません"))
 
     try:
         if kind == "bool":
@@ -229,14 +239,16 @@ def coerce(decl: dict, value):
                 elif text in ("false", "0", "no", "off"):
                     out = False
                 else:
-                    return False, None, "真偽値として読めません: {!r}".format(value)
+                    return False, None, _reason(shown, i18n.mark("真偽値として読めません: {value}"),
+                                                value=repr(value))
         elif kind == "int":
             out = int(str(value).strip()) if not isinstance(value, bool) else int(value)
         elif kind == "float":
             out = float(str(value).strip()) if not isinstance(value, bool) else float(value)
             # `nan` は大小の比較を全部すり抜けるので、下の上限・下限では弾けない（GUI の入力欄に打てば届く）。
             if not math.isfinite(out):
-                return False, None, "有限の数ではありません: {!r}".format(value)
+                return False, None, _reason(shown, i18n.mark("有限の数ではありません: {value}"),
+                                            value=repr(value))
         elif kind == "str":
             out = str(value)
         elif kind == "choice":
@@ -246,18 +258,20 @@ def coerce(decl: dict, value):
             else:
                 out = next((v for v in decl["values"] if str(v) == str(value)), str(value))
             if out not in decl["values"]:
-                return False, None, "選択肢にありません: {!r}（{}）".format(
-                    value, " / ".join(repr(v) for v in decl["values"]))
+                return False, None, _reason(shown, i18n.mark("選択肢にありません: {value}（{values}）"),
+                                            value=repr(value),
+                                            values=" / ".join(repr(v) for v in decl["values"]))
         else:
-            return False, None, "type が不明です: {!r}".format(kind)
+            return False, None, _reason(shown, i18n.mark("type が不明です: {kind}"), kind=repr(kind))
     except (TypeError, ValueError):
-        return False, None, "{} として読めません: {!r}".format(kind, value)
+        return False, None, _reason(shown, i18n.mark("{kind} として読めません: {value}"),
+                                    kind=kind, value=repr(value))
 
-    for bound, cmp, word in (("min", lambda a, b: a < b, "下限"),
-                             ("max", lambda a, b: a > b, "上限")):
+    for bound, cmp, template in (("min", lambda a, b: a < b, i18n.mark("下限を外れています（{bound} {limit}）")),
+                                 ("max", lambda a, b: a > b, i18n.mark("上限を外れています（{bound} {limit}）"))):
         limit = decl.get(bound)
         if limit is not None and isinstance(out, (int, float)) and cmp(out, limit):
-            return False, None, "{}を外れています（{} {}）".format(word, bound, limit)
+            return False, None, _reason(shown, template, bound=bound, limit=limit)
     return True, out, ""
 
 

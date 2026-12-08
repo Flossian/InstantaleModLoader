@@ -32,6 +32,7 @@ import json
 import os
 import shutil
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
@@ -43,7 +44,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
-from instantale_modloader import gates, modnpc, state, talk_affinity, ui  # noqa: E402
+from instantale_modloader import gates, i18n, modnpc, state, talk_affinity, ui  # noqa: E402
 from instantale_modloader import board as quest_board  # noqa: E402
 
 
@@ -555,6 +556,36 @@ def scene_intro():
         check("理由が本人に渡る",
               note and "理由は、噂ばかり先行する新顔に格の違いを見せつけたいから。" in note, note)
 
+        # 語りは物語欄と控えだけなので長くても捨てない。理由は全文を控え、会話に入れるときだけ切る。
+        long_intro = "掲示板の前で、冒険者11が鼻で笑った。" + "古びた外套の裾を払い、値踏みするように眺めた。" * 15
+        long_reason = "噂ばかり先行する新顔に、" + "この街で長く積み上げてきた" * 16 +"格の違いを見せつけたい"
+        module.llm.ask = lambda *a, **k: {"narration": long_intro, "reason": long_reason + "から"}
+        module, ctx = fresh_mod(INTRO_USE_LLM=True)
+        app = make_world()
+        use(app)
+        appear(ctx, module, app)
+        rival = bucket_of(module, app)["rival"]
+        check("300 字を超える語りも捨てずに出す",
+              len(long_intro) > 300 and rival.get("intro") == long_intro and long_intro in app.texts, len(long_intro))
+        check("80 字を超える理由も全文を控える",
+              len(long_reason) > 80 and rival.get("reason") == long_reason, rival.get("reason"))
+        note = notes_for(app, "11") or ""
+        check("会話に入れる理由は上限（80 字）で切る",
+              long_reason[:module.REASON_CHARS] + "…" in note and long_reason not in note, note)
+        with i18n.override("en"):
+            note = notes_for(app, "11") or ""
+            check("英語の会話では英語の上限（200 字）で切る",
+                  len(long_reason) > module.REASON_CHARS_BY_LANGUAGE["en"]
+                  and long_reason[:module.REASON_CHARS_BY_LANGUAGE["en"]] + "…" in note
+                  and long_reason not in note, note)
+        module.llm.ask = lambda *a, **k: {"narration": "x" * (module.INTRO_RUNAWAY_CHARS + 1), "reason": "r"}
+        module, ctx = fresh_mod(INTRO_USE_LLM=True)
+        app = make_world()
+        use(app)
+        appear(ctx, module, app)
+        check("暴走した語りだけは文型に降りる", "値踏み" in bucket_of(module, app)["rival"].get("intro", ""),
+              bucket_of(module, app)["rival"].get("intro", "")[:80])
+
         module.llm.ask = lambda *a, **k: None
         module, ctx = fresh_mod(INTRO_USE_LLM=True)
         app = make_world()
@@ -584,6 +615,80 @@ def scene_aim():
     before = len(app.texts)
     open_board(ctx, app)
     check("知らせる文は1度だけ", len(app.texts) == before, app.texts[before:])
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_english():
+    print("[英語の画面]")
+    with i18n.override("en"):
+        module, ctx, app = ready()
+        check("文型の語りが英語で出る",
+              any("is sizing up" in t and "rumors of 検査の主人公's exploits" in t for t in app.texts), app.texts)
+        reason = bucket_of(module, app)["rival"].get("reason") or ""
+        # 理由はライバル本人の会話（ゲームの英語のプロンプト）に渡るので、英語表示では英語の文（TECH.md §5.3）
+        check("本人に渡す理由は英語の文", reason == "you heard rumors of 検査の主人公's exploits and want to show who is better",
+              reason)
+        open_board(ctx, app)
+        texts = board_texts(app)
+        check("添え字が英語で付く（題名との間に空白）",
+              texts[0].startswith("古城（北）の亡霊 (冒険者11 is after it, "), texts)
+        redraw(ctx, app)
+        check("描き直しても英語の添え字は1つ", board_texts(app)[0].count("is after it") == 1, board_texts(app))
+        check("狙いを知らせる文が英語で出る",
+              any(t.startswith("The adventurer 冒険者11 seems to have set eyes on") for t in app.texts), app.texts)
+    redraw(ctx, app)
+    texts = board_texts(app)
+    check("日本語に戻すと英語の添え字を剥がして原文の添え字を付ける",
+          texts[0].startswith("古城（北）の亡霊（冒険者11が狙っている") and "is after it" not in texts[0], texts)
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_english_prompts():
+    print("[英語のプロンプト（ゲームの英語の会話のプロンプトに入る文。TECH.md §5.3）]")
+    from instantale_modloader import arrivals
+    arrivals.reset()
+    guild = Facility("g0", "guild", "始まりの会館")
+    # 英語の世界のゲームは英語のモジュールの第一声の関数を呼ぶ。窓口はそちらにも包みを立て、`call.lang` に "en" を渡す
+    english_name = "scripts.llm.english.llm_manager"
+    english_module = types.ModuleType(english_name)
+    english_module.conversation_starter = lambda messages, *a, **k: "en"
+    sys.modules[english_name] = english_module
+    with i18n.override("en"):
+        try:
+            module, ctx, app = ready()
+        finally:
+            sys.modules.pop(english_name, None)
+        check("訳を引く印の原文が設定の既定値と同じ",
+              all(module.PROMPT_SETTING_DEFAULTS[name] == getattr(module, name) for name in module.PROMPT_SETTING_DEFAULTS))
+        chosen = arrive(ctx, app, guild)
+        line = opening(ctx, app, target=english_name + ":conversation_starter") if chosen else ""
+        check("英語: 第一声の状況と用件", line == (
+            "<Situation: You spotted 検査の主人公, who had just come into 始まりの会館, and called out to them first. "
+            "Your business: to introduce yourself to 検査の主人公 for the first time, as their rival. "
+            "Say the first line that stops them>"), line)
+        open_board(ctx, app)
+        note = notes_for(app, "11") or ""
+        check("英語: 本人に理由・勝敗・態度・狙いを英語の文で（空白でつなぐ）", note.startswith(
+            "As a fellow adventurer, you see 検査の主人公 as a rival. "
+            "Your reason: you heard rumors of 検査の主人公's exploits and want to show who is better. "
+            "In the race for quests so far, you have finished first 0 time(s), and 検査の主人公 0 time(s). "
+            "You look down on 検査の主人公 as beneath you")
+            and " You are currently after \"古城（北）の亡霊\" and intend to finish it within about " in note, note)
+        check("英語: 日本語の文は入らない", "あなた" not in note and "。" not in note, note)
+        elapse(ctx, app, 45)
+        note = notes_for(app, "11") or ""
+        check("英語: 最近の取り合い", "Recent races for quests: you finished \"古城（北）の亡霊\" first." in note, note)
+        rumor = notes_for(app, "10") or ""
+        check("英語: 住人の噂", rumor.startswith(
+            "In this land, there is a rumor that the adventurer 冒険者11 finished \"古城（北）の亡霊\" ("), rumor)
+        saved = module.RIVAL_NOTE
+        module.RIVAL_NOTE = "手で書いた{player}の文。"
+        try:
+            check("英語: 手で書いた設定の文は書いたまま", (notes_for(app, "11") or "").startswith("手で書いた検査の主人公の文。"))
+        finally:
+            module.RIVAL_NOTE = saved
+    note = notes_for(app, "11") or ""
+    check("日本語に戻すと日本語の文", note.startswith("あなたは同じ冒険者として検査の主人公を張り合う相手と見ている。"), note)
     check("例外が無い", not ctx.errors, ctx.errors)
 
 
@@ -986,10 +1091,10 @@ def arrive(ctx, app, facility, area="0", other=None):
     return app.chosen
 
 
-def opening(ctx, app, npc_id="11"):
+def opening(ctx, app, npc_id="11", target="scripts.llm.llm_manager:conversation_starter"):
     """第一声の頼み文に渡る最後の1件。"""
     seen = {}
-    ctx.hook("scripts.llm.llm_manager:conversation_starter")(
+    ctx.hook(target)(
         lambda messages, *a, **k: seen.setdefault("messages", messages),
         [{"role": "user", "content": "<行動: 話しかける>"}], {}, app.player,
         app.world.characters[npc_id])
@@ -1008,6 +1113,17 @@ def scene_approach():
     chosen = arrive(ctx, app, guild)
     check("ギルドに入ると声をかける", len(chosen) == 1 and chosen[0][0].character_id == "11"
           and chosen[0][1] == "冒険者11", chosen)
+    # 第一声の文の言語は窓口が渡すリクエストの言語（`call.lang`）で選ぶ（画面の言語ではない）。話題の文も同じ言語
+    reserved = arrivals._openings()[module.OWNER]["text"]
+    english_line = reserved(types.SimpleNamespace(app=app, lang="en"))
+    check("英語のプロンプトの第一声は英語の文と英語の話題（画面が日本語でも）",
+          english_line.startswith("<Situation: You spotted ")
+          and "Your business: to introduce yourself to " in english_line and "名乗り" not in english_line,
+          english_line)
+    with i18n.override("en"):
+        japanese_line = reserved(types.SimpleNamespace(app=app, lang="ja"))
+    check("日本語のプロンプトの第一声は日本語（画面が英語でも）",
+          "あなたの方から声をかけた" in japanese_line and "名乗りを上げに来た" in japanese_line, japanese_line)
     line = opening(ctx, app)
     check("第一声はライバルの方から", "あなたの方から声をかけた" in line and "名乗りを上げに来た" in line,
           line)
@@ -1174,6 +1290,8 @@ def main():
     scene_draw()
     scene_intro()
     scene_aim()
+    scene_english()
+    scene_english_prompts()
     scene_urgent()
     scene_skip_conversation_quest()
     scene_kept_off()

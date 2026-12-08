@@ -256,6 +256,71 @@ def material(value, rarity="common", detail="magical_material", key="買価"):
     return Item("素材", "material", {"item_detail": detail, key: 0}, value, rarity)
 
 
+#: ゲームの訳の表の、品の属性の鍵の分（英語。test_item_attr_keys.py と同じ綴り）。
+GAME_EN = {"攻撃力": "Attack", "防御力": "Defense", "買価": "Buy Price", "売価": "Sell Price",
+           "回復": "Heal", "疲労負荷": "Fatigue", "スキル": "Skill"}
+
+
+def english_main():
+    """英語の世界の品（鍵はゲームの訳）でも、同じ能力値・スキル・決済の読み方になる。"""
+    import types
+    print("[英語の世界の品]")
+    saved = sys.modules.get("scripts.languages")
+    sys.modules["scripts.languages"] = types.SimpleNamespace(
+        language="en", tr=lambda text: GAME_EN.get(text, text))
+    try:
+        module, ctx = fresh_mod()
+        ja_price = buy_price(ctx, weapon(96, "rare"))
+        en_sword = Item("Sword", "weapon",
+                        {"item_detail": "small_weapon", "Attack": 96, "Buy Price": 0}, 20, "rare")
+        buy_price(ctx, en_sword)
+        check("英語: Attack を値段の軸に読む（日本語の品と同じ額）",
+              en_sword.attributes.get("Buy Price") == ja_price and "買価" not in en_sword.attributes,
+              (en_sword.attributes, ja_price))
+        ja_armour = buy_price(ctx, armour(40))
+        en_armour = Item("Mail", "wearable",
+                         {"item_detail": "body_armor", "Defense": 40, "Buy Price": 0}, 20, "common")
+        buy_price(ctx, en_armour)
+        check("英語: Defense を値段の軸に読む", en_armour.attributes.get("Buy Price") == ja_armour,
+              (en_armour.attributes, ja_armour))
+        ja_herb = buy_price(ctx, herb(30))
+        en_herb = Item("Herb", "healing_item",
+                       {"item_detail": "plant", "Heal": 30, "Fatigue": 10, "Buy Price": 0}, 3, "common")
+        buy_price(ctx, en_herb)
+        check("英語: Heal を値段の軸に読む", en_herb.attributes.get("Buy Price") == ja_herb,
+              (en_herb.attributes, ja_herb))
+        ja_skilled = Item("剣", "weapon",
+                          {"item_detail": "small_weapon", "攻撃力": 96, "スキル": "火球", "買価": 0}, 20, "common")
+        en_skilled = Item("Sword", "weapon",
+                          {"item_detail": "small_weapon", "Attack": 96, "Skill": "Fireball", "Buy Price": 0},
+                          20, "common")
+        buy_price(ctx, ja_skilled)
+        buy_price(ctx, en_skilled)
+        check("英語: Skill を持つ品にスキル倍率が掛かる",
+              en_skilled.attributes.get("Buy Price") == ja_skilled.attributes.get("買価")
+              > buy_price(ctx, weapon(96)), (en_skilled.attributes, ja_skilled.attributes))
+
+        buy_hook = ctx.hooks["__main__:InstantaleApp.buy_item"]
+        shown = Item("Sword", "weapon",
+                     {"item_detail": "small_weapon", "Attack": 96, "Buy Price": 0}, 20, "common")
+        buy_price(ctx, shown)
+        app = InstantaleApp(Character("Hero", gold=100000))
+
+        def orig(_self, _item, *a, **k):
+            app.player.gold -= 468
+            return "bought"
+
+        buy_hook(orig, app, shown)
+        check("英語: 決済の突き合わせが Buy Price を読む",
+              app.player.gold == 100000 - shown.attributes["Buy Price"],
+              (app.player.gold, shown.attributes))
+    finally:
+        if saved is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved
+
+
 def main():
     print("== 314_balance_item_price ==")
 
@@ -593,6 +658,8 @@ def main():
           sum(1 for line in lines if "以降は件数だけ数える" in line) == 1, lines)
     check("上限: 数は打ち切りの後も数える", getattr(sys, module.STORE_ATTR)["skipped"] == 4,
           getattr(sys, module.STORE_ATTR)["skipped"])
+
+    english_main()
 
     module, ctx = fresh_mod()
     check("例外を握り潰していない", not ctx.errors, ctx.errors)

@@ -10,12 +10,22 @@
     "en": "The party panel only has three slots, so the 4th member onwards is never drawn. Adds a button that grows the panel and copies extra slots for them",
     "ja": "パーティ欄の枠は3つしか作られず、4人目以降が出ない。ボタンを足し、押すと帯が上へ伸びて足りないぶんの枠が現れる。入り切らない仲間はページを送って出す。もう一度押すと元に戻る"
   },
-  "version": "6",
+  "version": "7",
   "author": "R01/Flossian",
   "settings": {
     "ROWS_LIMIT": {
       "type": "choice",
       "default": "人数で決める",
+      "value_labels": {
+        "人数で決める": {
+          "ja": "人数で決める",
+          "en": "By member count"
+        },
+        "窓の高さで決める": {
+          "ja": "窓の高さで決める",
+          "en": "By window height"
+        }
+      },
       "values": ["人数で決める", "窓の高さで決める"],
       "label": {
         "ja": "広げる行数の決め方",
@@ -23,7 +33,7 @@
       },
       "note": {
         "ja": "「人数で決める」は下の行数まで。「窓の高さで決める」は窓の大きさに合わせて、帯の上端が下の割合を越えない行数まで。どちらでも入り切らない仲間は ◀ ▶ でページを送って出す",
-        "en": "\"人数で決める\" uses the row count below; \"窓の高さで決める\" follows the window size using the share below. Members that do not fit are paged with the arrow buttons"
+        "en": "\"By member count\" uses the row count below; \"By window height\" follows the window size using the share below. Members that do not fit are paged with the arrow buttons"
       }
     },
     "MAX_ROWS": {
@@ -37,7 +47,7 @@
       },
       "note": {
         "ja": "「人数で決める」のとき使う。1人ぶんの高さは変わらない。窓に入る行数のほうが少なければそちらで頭打ちになる",
-        "en": "Used with \"人数で決める\". Each row keeps its original height; capped further by what fits in the window"
+        "en": "Used with \"By member count\". Each row keeps its original height; capped further by what fits in the window"
       }
     },
     "MAX_HEIGHT": {
@@ -51,7 +61,7 @@
       },
       "note": {
         "ja": "「窓の高さで決める」のとき使う。窓の下端から測る。0.6 なら帯の上端が窓の下から6割の所を越えない。元の3行より狭くはならない",
-        "en": "Used with \"窓の高さで決める\". Measured from the bottom of the window; never fewer than the original three rows"
+        "en": "Used with \"By window height\". Measured from the bottom of the window; never fewer than the original three rows"
       }
     },
     "HIDE_COVERED": {
@@ -69,6 +79,16 @@
     "PORTRAIT_FIT": {
       "type": "choice",
       "default": "枠に収める",
+      "value_labels": {
+        "枠に収める": {
+          "ja": "枠に収める",
+          "en": "Fit in slot"
+        },
+        "枠いっぱい": {
+          "ja": "枠いっぱい",
+          "en": "Fill slot"
+        }
+      },
       "values": ["枠に収める", "枠いっぱい"],
       "label": {
         "ja": "足した枠の立ち絵の入れ方",
@@ -76,12 +96,38 @@
       },
       "note": {
         "ja": "「枠に収める」は縦横比のまま枠の中へ収める。ゲームの元の枠は絵を切り取って埋めているので、そちらに近づけたいときは「枠いっぱい」",
-        "en": "\"枠に収める\" keeps the aspect ratio inside the slot; \"枠いっぱい\" fills the slot like the game's own cropped look"
+        "en": "\"Fit in slot\" keeps the aspect ratio inside the slot; \"Fill slot\" fills the slot like the game's own cropped look"
       }
     },
     "BUTTON_CORNER": {
       "type": "choice",
       "default": "帯の上",
+      "value_labels": {
+        "帯の上": {
+          "ja": "帯の上",
+          "en": "Above the panel"
+        },
+        "帯の右上": {
+          "ja": "帯の右上",
+          "en": "Panel top-right"
+        },
+        "右上": {
+          "ja": "右上",
+          "en": "Top right"
+        },
+        "左上": {
+          "ja": "左上",
+          "en": "Top left"
+        },
+        "右下": {
+          "ja": "右下",
+          "en": "Bottom right"
+        },
+        "左下": {
+          "ja": "左下",
+          "en": "Bottom left"
+        }
+      },
       "values": ["帯の上", "帯の右上", "右上", "左上", "右下", "左下"],
       "label": {
         "ja": "ボタンの置き場所",
@@ -89,12 +135,38 @@
       },
       "note": {
         "ja": "既定はパーティ欄のすぐ上・右寄せ（本文の表示域を広げるボタンは同じ場所の左寄せなので重ならない）。「帯の右上」は欄の内側",
-        "en": "Default sits just above the party panel, right-aligned. \"帯の右上\" puts it inside the panel's top-right corner"
+        "en": "Default sits just above the party panel, right-aligned. \"Panel top-right\" puts it inside the panel's top-right corner"
       }
     },
     "ICON": {
       "type": "choice",
       "default": "二重山形",
+      "value_labels": {
+        "二重山形": {
+          "ja": "二重山形",
+          "en": "Double chevron"
+        },
+        "山形": {
+          "ja": "山形",
+          "en": "Chevron"
+        },
+        "矢印": {
+          "ja": "矢印",
+          "en": "Arrow"
+        },
+        "人": {
+          "ja": "人",
+          "en": "Person"
+        },
+        "枠": {
+          "ja": "枠",
+          "en": "Frame"
+        },
+        "文字": {
+          "ja": "文字",
+          "en": "Text"
+        }
+      },
       "values": ["二重山形", "山形", "矢印", "人", "枠", "文字"],
       "label": {
         "ja": "ボタンの絵柄",
@@ -102,7 +174,7 @@
       },
       "note": {
         "ja": "背景なしの白い線で描く。押すと向きが入れ替わる（広げる＝上向き／戻す＝下向き）。「文字」を選ぶと下の文字設定を使ったボタンになる",
-        "en": "Drawn as white lines on a transparent background; flips direction when pressed. \"文字\" falls back to a text button"
+        "en": "Drawn as white lines on a transparent background; flips direction when pressed. \"Text\" falls back to a text button"
       }
     },
     "ICON_WIDTH": {
@@ -152,7 +224,7 @@
       },
       "note": {
         "ja": "絵柄に「文字」を選んだときだけ使う",
-        "en": "Only used when the icon is set to \"文字\""
+        "en": "Only used when the icon is set to \"Text\""
       }
     },
     "LABEL_RESTORE": {

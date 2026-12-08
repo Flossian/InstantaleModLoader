@@ -29,12 +29,15 @@
 import re
 import sys
 
-from instantale_modloader import (battles, choices, combat, equipment, frames, loads, state,
+from instantale_modloader import (battles, choices, combat, equipment, frames, i18n, loads, state,
                                   status_text, twin_windows, ui)
 # 関数の中で品の辞書を `items` と呼んでいるので、ローダの部品は別名で読む。
 from instantale_modloader import items as item_api
 
 from . import slots as rules
+
+#: 画面に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "equipment_slots.log"
 STORE_ATTR = "_instantale_equipment_slots_store"
@@ -730,7 +733,7 @@ def apply(ctx):
         font_name = frames.text_of(label, "font_name") if label is not frames.MISSING else None
         labels = {}
         for name, (rx, ry, rw, rh) in rules.REGIONS.items():
-            text = Label(text=rules.LABELS[name], size_hint=(None, None),
+            text = Label(text=t(rules.LABELS[name]), size_hint=(None, None),
                          size=(rw * cell - gap, rh * cell - gap), font_size=cell * 0.4,
                          color=(1, 1, 1, 0.8))
             if font_name:

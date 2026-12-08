@@ -605,6 +605,18 @@ check("1回の報告は MAX_LINES 行まで",
       len(mod_lines(app)[0].split("\n")) == mod.MAX_LINES, mod_lines(app))
 check("  → 省いた本数を記録に残す", "not shown" in read_log(), read_log()[-300:])
 
+print("=== 同じ名前の敵（鍵は連番付き。GAME.md §2.10）===")
+# ゲームは同じ名前の敵を `<名前>2` の鍵で並べ、敵の欄と本文もその形で出す。持ち主の name は連番なし
+app, ctx, mod = setup(enemies=[("ネズミ犬", "ネズミ犬", 30), ("ネズミ犬2", "ネズミ犬", 30)])
+strike(app, (enemy(app, "ネズミ犬2"), 12))
+check("2体目の行は鍵の名前（連番付き）", any(t.startswith("ネズミ犬2 ") for t in mod_lines(app)),
+      mod_lines(app))
+check("  → 1体目の名前では出さない",
+      not any(line.startswith("ネズミ犬 ") for t in mod_lines(app) for line in t.split("\n")), mod_lines(app))
+check("鍵が名前で始まらない形（数字の鍵など）は name のまま",
+      mod.enemy_label("0", "ゴブリンの斥候") == "ゴブリンの斥候"
+      and mod.enemy_label("Rat-Dog2", "Rat-Dog") == "Rat-Dog2")
+
 print("=== 行の頭に付ける記号（LINE_PREFIX）===")
 app, ctx, mod = setup()
 strike(app, (enemy(app), 11))
@@ -698,6 +710,33 @@ app, ctx, mod = setup(configure=lambda m: setattr(m, "SHOW_STATUS", False))
 strike(app, status_plan=[(enemy(app), "筋力低下", weak)])
 check("設定 OFF なら出ない", not mod_lines(app), app.texts)
 check("設定が mod.json にある", "SHOW_STATUS" in (manifest().get("settings") or {}))
+
+print("=== 英語の画面（lang/en.json。TECH.md §5.17）===")
+from instantale_modloader import i18n as _i18n  # noqa: E402
+app, ctx, mod = setup()
+
+
+def shown_lines(app):
+    """mod が出した行を1行ずつ（1回の報告は改行でつないで出る）。"""
+    return [line for text in mod_lines(app) for line in text.split("\n")]
+
+
+with _i18n.override("en"):
+    strike(app, (enemy(app), 11), (app.player, 52),
+           status_plan=[(enemy(app), "筋力低下", weak)])
+check("敵へのダメージが英語で出る（名前と残りの HP が入る）",
+      "23 damage to ゴブリンの斥候 (HP 11/34)" in shown_lines(app), app.texts)
+check("受けたダメージも英語",
+      "テストプレイヤー took 8 damage (HP 52/60)" in shown_lines(app), app.texts)
+check("状態異常の名前と効果はゲームの文のまま埋める",
+      "ゴブリンの斥候 gained 筋力低下(与えるダメージが減少)" in shown_lines(app), app.texts)
+with _i18n.override("en"):
+    strike(app, status_plan=[(enemy(app), "筋力低下", None)])
+check("解除も英語", "ゴブリンの斥候's 筋力低下 wore off" in shown_lines(app), app.texts)
+app, ctx, mod = setup()
+strike(app, (enemy(app), 11))
+check("日本語では原文のまま", "ゴブリンの斥候 に 23 のダメージ（残り HP 11/34）" in shown_lines(app),
+      app.texts)
 
 print("=== 当てた対象 ===")
 app, ctx, mod = setup()

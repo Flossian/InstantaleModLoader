@@ -1647,6 +1647,49 @@ def main():
     check(reverted == 3 and victim.legacy is legacy_target,
           "剥がした後の revert_all も失敗せず全部戻す: {}".format(reverted))
 
+    print("=== 無い名前だけを新設する（patch(create=True)）===")
+    P.set_generation("gen_create")
+    R.begin_mod("151_create.py")
+    try:
+        @P.patch("fakegame:filled", create=True)
+        def filled():
+            return "first"
+
+        game_func = victim.present = lambda: "game"
+
+        @P.patch("fakegame:present", create=True)
+        def present():
+            return "ours"
+    finally:
+        R.end_mod()
+    check(victim.filled() == "first" and victim.filled.__original__ is None, "無い名前は新設する")
+    check(victim.present is game_func, "ゲームが持つ名前は差し替えない")
+    applied = [e for e in R.entries(R.APPLIED) if e[1] == "fakegame:filled"]
+    check(applied and applied[-1][3] == "patch create" and applied[-1][2] == "151_create.py",
+          "台帳に patch create として MOD の名前で載る: {}".format(applied))
+    check(not [e for e in R.unresolved() if e[1] in ("fakegame:filled", "fakegame:present")],
+          "新設も見送りも UNRESOLVED にしない")
+    check(not [e for e in R.entries(R.APPLIED) if e[1] == "fakegame:present"],
+          "見送った名前は当てたことにしない")
+    placed = [p for p in P.placements() if p["target"] == "fakegame:filled"]
+    check(placed and placed[-1]["create"] is True, "控えに create が残る（付け直しも新設の形で当てる）")
+
+    P.set_generation("gen_create2")                # 次の boot が同じ MOD を当て直す
+
+    @P.patch("fakegame:filled", create=True)
+    def filled_again():
+        return "second"
+    check(victim.filled() == "second" and victim.filled.__original__ is None,
+          "前の世代が新設した層だけなら、無い名前として新設し直す（前の層を包まない）")
+    del victim.present
+
+    P.set_generation("gen_create3")                # 次の boot は MOD を切った
+    dropped = P.drop_stale_layers()
+    check(not hasattr(victim, "filled") and "fakegame:filled" in dropped,
+          "切った MOD が新設した名前は消す: {}".format(dropped))
+    P.revert_all()
+    check(not hasattr(victim, "filled"), "revert_all の後も名前は残らない")
+
     print("=== 印を写し取ったゲームの包みはこちらの層と見なさない（is_ours）===")
     # main_026 の言語の包み（`localized_request`）は `functools.wraps` で、包んだ関数の `__dict__` を写す。
     # こちらの包みを包むと、印も `__original__` も写る（VERIFICATION.md §3.100）。

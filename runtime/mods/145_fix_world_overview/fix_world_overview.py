@@ -77,12 +77,19 @@ LLM が書いたものをそのまま使う。
 
 `write_obfuscated_json_file` は遊んでいる間の保存でも通る。
 照合するのは**差し替えた直後の `world_data.json` 1回だけ**で、以後は素通しする。
+
+##### 表示の言語
+
+ゲームは画面の言語ごとに別のプロンプトのモジュールを使う（英語は
+`scripts.llm.english.llm_manager_world_generate`。GAME.md §2.12.3）。
+世界の生成の2つの包みはローダの `llm.wrap_prompt` で、言語別のモジュールの同じ関数にも当てる（TECH.md §5.3）。
+中身は `World.overview` の読み書きだけで、プロンプトの文には触らないので、言語で分ける所は無い。
 """
 
 import os
 import sys
 
-from instantale_modloader import frames
+from instantale_modloader import frames, llm
 from instantale_modloader.state import world_key_of_dict
 
 LOG_BASENAME = "world_overview.log"
@@ -182,7 +189,8 @@ def apply(ctx):
 
     ctx.log("world overview: keep_generated={!r}".format(bool(KEEP_GENERATED)))
 
-    @ctx.wrap(PLOT_TARGET, safe=True)
+    # 言語別のモジュール（英語表示）の同じ関数にも当てる（docstring の「表示の言語」）
+    @llm.wrap_prompt(ctx, PLOT_TARGET, safe=True)
     def create_world_overview_from_plot(orig, *args, **kwargs):
         plot = frames.arg(args, kwargs, PLOT_ARG, 1)
         # 前の世界の控えを持ち越さない。差し替えられた場合だけ入れ直す。
@@ -231,7 +239,7 @@ def apply(ctx):
         return response
 
     # -- 概要を入れずに生成した経路（記録だけ。応答には触らない） -------------
-    @ctx.wrap(NO_PLOT_TARGET, required=False, safe=True)
+    @llm.wrap_prompt(ctx, NO_PLOT_TARGET, required=False, safe=True)
     def create_world_overview(orig, *args, **kwargs):
         state["forced"] = None
         write("nothing was replaced for this world; no world overview was typed "

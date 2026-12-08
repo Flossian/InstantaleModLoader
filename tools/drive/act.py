@@ -13,10 +13,12 @@ def main(say):
     def send():
         state["gold"] = app().player.gold
         state["law"] = lawfulness()
-        boxes = [n for n in find("TextInput") if "入力" in (getattr(n, "hint_text", "") or "")]
+        # 入力欄と送信ボタンは表示の言語で字が変わる（日本語 `ここに入力…`・`send`、英語 `Enter text...`・`Send`）
+        boxes = [n for n in find("TextInput")
+                 if any(word in (getattr(n, "hint_text", "") or "") for word in ("入力", "Enter text"))]
         say("input boxes {}".format(len(boxes)))
         boxes[0].text = ARGS["text"]
-        button = find("Button", "send")
+        button = find("Button", "send") or find("Button", "Send")
         say("send buttons {}".format(len(button)))
         click(button[0])
         return 5.0

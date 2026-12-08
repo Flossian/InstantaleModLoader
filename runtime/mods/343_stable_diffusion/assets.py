@@ -26,6 +26,20 @@ try:                      # MOD 本体からはパッケージの隣、道具と
 except ImportError:
     import sizes  # noqa: E402  自分の隣（チェックポイントの系統）
 
+
+def mark(text):
+    """何もせずに `text` を返す。画面に出す原文の印（`tools/i18n_extract.py` が拾う。TECH.md §5.17）。
+
+    このファイルはローダを読まないので、訳は道具画面が `say` に渡す翻訳関数で引く。
+    """
+    return text
+
+
+def _plain(text, **values):
+    """`say` の既定。原文に値を埋めるだけ（道具画面は翻訳関数 `t` を渡す）。"""
+    return text.format(**values) if values else text
+
+
 #: `state\` の下の根。
 ROOT = os.path.join("stable_diffusion", "models")
 
@@ -46,20 +60,20 @@ SUFFIXES = (".safetensors", ".ckpt", ".gguf", ".pt")
 #: URL は元 MOD の SDXL 手順書が案内しているものと同じ。
 DOWNLOADS = {
     ("sdxl", "taesd"): {
-        "label": "TAESDXL（SDXL 用のデコーダ）",
+        "label": mark("TAESDXL（SDXL 用のデコーダ）"),
         "url": "https://huggingface.co/madebyollin/taesdxl/resolve/main/"
                "diffusion_pytorch_model.safetensors",
         "name": "diffusion_pytorch_model.safetensors",
-        "license": "MIT（madebyollin/taesdxl）",
-        "about": "SDXL のチェックポイントを使うときに要ります。系統が違うと絵が崩れます",
+        "license": mark("MIT（madebyollin/taesdxl）"),
+        "about": mark("SDXL のチェックポイントを使うときに要ります。系統が違うと絵が崩れます"),
     },
     ("sd15", "taesd"): {
-        "label": "TAESD（SD1.5 用のデコーダ）",
+        "label": mark("TAESD（SD1.5 用のデコーダ）"),
         "url": "https://huggingface.co/madebyollin/taesd/resolve/main/"
                "diffusion_pytorch_model.safetensors",
         "name": "diffusion_pytorch_model.safetensors",
-        "license": "MIT（madebyollin/taesd）",
-        "about": "ゲームに同梱されているものと同じです。ゲームのフォルダを読ませたくないときだけ使います",
+        "license": mark("MIT（madebyollin/taesd）"),
+        "about": mark("ゲームに同梱されているものと同じです。ゲームのフォルダを読ませたくないときだけ使います"),
     },
 }
 
@@ -180,27 +194,28 @@ def newest(state_dir, family, kind):
     return os.path.join(path, found[0][1])
 
 
-def describe(state_dir):
-    """置き場に何が在るかを行の並びで。画面にそのまま出す。"""
+def describe(state_dir, say=_plain):
+    """置き場に何が在るかを行の並びで。画面にそのまま出す。`say` は文を引く関数（省けば原文）。"""
     lines = []
     for family in FAMILIES:
         parts = []
         for kind in KINDS:
             names = files_in(state_dir, family, kind)
-            parts.append("{} {}".format(kind, len(names) if names else "なし"))
+            parts.append("{} {}".format(kind, len(names) if names else say(mark("なし"))))
         lines.append("{}: {}".format(family, " / ".join(parts)))
         for name in foreign(state_dir, family):
-            lines.append("  ※ {} は {} のチェックポイントとして読めない（プリセットでは選ばない）".format(
-                name, family.upper().replace("SD15", "SD1.5")))
+            lines.append(say(mark("  ※ {name} は {family} のチェックポイントとして読めない（プリセットでは選ばない）"),
+                             name=name, family=family.upper().replace("SD15", "SD1.5")))
     return lines
 
 
-def download(url, dest, timeout=120, opener=None):
+def download(url, dest, timeout=120, opener=None, say=_plain):
     """1つダウンロードして `dest` へ置く。`(できたか, 伝える文)` を返す。
 
     書き途中のファイルを残さないよう、`.part` に書いてから置き換える。
     小さすぎる応答（HTML のエラー頁など）は失敗として扱う。
     `opener` は検査用の差し替え口（既定は `urllib.request.urlopen`）。
+    `say` は伝える文を引く関数（`say(原文, **値)`。省けば原文）。
     """
     if opener is None:
         from urllib.request import Request, urlopen
@@ -221,19 +236,20 @@ def download(url, dest, timeout=120, opener=None):
                     fh.write(chunk)
     except Exception as exc:
         _drop(part)
-        return False, "ダウンロードできませんでした: {}".format(exc)
+        return False, say(mark("ダウンロードできませんでした: {error}"), error=exc)
 
     size = os.path.getsize(part) if os.path.isfile(part) else 0
     if size < MIN_BYTES:
         _drop(part)
-        return False, ("応答が小さすぎます（{} バイト）。"
-                       "URL をブラウザで開いて確かめてください".format(size))
+        return False, say(mark("応答が小さすぎます（{size} バイト）。"
+                               "URL をブラウザで開いて確かめてください"), size=size)
     try:
         os.replace(part, dest)
     except Exception as exc:
         _drop(part)
-        return False, "置き換えられませんでした: {}".format(exc)
-    return True, "{} に置きました（{:.1f}MB）".format(dest, size / float(1024 * 1024))
+        return False, say(mark("置き換えられませんでした: {error}"), error=exc)
+    return True, say(mark("{path} に置きました（{size}MB）"), path=dest,
+                     size="{:.1f}".format(size / float(1024 * 1024)))
 
 
 def _drop(path):
@@ -243,11 +259,11 @@ def _drop(path):
         pass
 
 
-def manual_steps(entry, dest_dir):
-    """ダウンロードが使えないときの案内。URL と置き場と名前を出す。"""
+def manual_steps(entry, dest_dir, say=_plain):
+    """ダウンロードが使えないときの案内。URL と置き場と名前を出す。`say` は文を引く関数（省けば原文）。"""
     return "\n".join([
-        "{}（{}）".format(entry["label"], entry["license"]),
-        "  1. {} をブラウザで開いて保存してください".format(entry["url"]),
-        "  2. {} へ置いてください".format(dest_dir),
-        "  3. 名前は {} のままで構いません".format(entry["name"]),
+        say(mark("{label}（{license}）"), label=say(entry["label"]), license=say(entry["license"])),
+        say(mark("  1. {url} をブラウザで開いて保存してください"), url=entry["url"]),
+        say(mark("  2. {folder} へ置いてください"), folder=dest_dir),
+        say(mark("  3. 名前は {name} のままで構いません"), name=entry["name"]),
     ])

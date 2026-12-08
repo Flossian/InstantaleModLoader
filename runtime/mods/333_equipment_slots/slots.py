@@ -6,6 +6,8 @@
 ゲーム抜きで確かめられるようにしてある（`tools\\tests\\test_equipment_slots.py`）。
 """
 
+from instantale_modloader import i18n, items
+
 COLS, ROWS = 6, 10
 
 #: 部位 -> (x, y, 幅, 高さ)。y は上から。手と胴は縦4マス（武器は最大 1×4）。
@@ -41,10 +43,12 @@ def _unused_cells():
 #: 部位の外のマス。
 UNUSED_CELLS = _unused_cells()
 
+#: 部位の札の原文。画面に出す所で `t()` に通す（英語は lang/en.json）。
 LABELS = {
-    "head": "頭", "left_hand": "左手", "right_hand": "右手", "body": "胴",
-    "arms": "腕", "legs": "脚", "accessory1": "装飾", "accessory2": "装飾",
-    "free1": "自由", "free2": "自由",
+    "head": i18n.mark("頭"), "left_hand": i18n.mark("左手"), "right_hand": i18n.mark("右手"),
+    "body": i18n.mark("胴"), "arms": i18n.mark("腕"), "legs": i18n.mark("脚"),
+    "accessory1": i18n.mark("装飾"), "accessory2": i18n.mark("装飾"),
+    "free1": i18n.mark("自由"), "free2": i18n.mark("自由"),
 }
 
 #: 部位 -> 入る種類。`FREE` の部位は手（武器・盾）以外の防具なら何でも入る。
@@ -81,6 +85,8 @@ WEARABLE_KIND = {
 }
 
 #: 本体が読む鍵と、そのとき比べる能力値。
+#: 能力値の名前は原文。品からは `stat_of` がローダの `items.attr_get` で読む
+#: （英語の世界の品の `Attack` / `Defense` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
 GAME_KEYS = (("weapon", "攻撃力"), ("wearable", "防御力"))
 
 
@@ -105,11 +111,12 @@ def kind_of(item):
 
 
 def stat_of(item, name):
+    """品の能力値 `name`（原文の鍵）。読めなければ 0.0。品に在る綴り（英語の世界の `Attack` など）から読む。"""
     attrs = getattr(item, "attributes", None)
     if not isinstance(attrs, dict):
         return 0.0
     try:
-        return float(attrs.get(name, 0) or 0)
+        return float(items.attr_get(attrs, name, 0) or 0)
     except (TypeError, ValueError):
         return 0.0
 

@@ -60,6 +60,12 @@ ITEM_TYPES = {
 EQUIP_TYPES = ("weapon", "wearable")
 FALLBACK_SUBTYPE = {"weapon": "medium", "wearable": "body_armor"}
 TYPE_LABELS = {"weapon": "武器", "wearable": "防具"}
+#: 品名と説明を切る字数（言語コード → 欄 → 字数）。日本語の値は前の版の値（返答の上限）。
+#: 英語の値は、1〜2文の英語が日本語のおよそ2〜3倍の字数になる見積もりで置いた。表に無い言語は英語の値。
+TEXT_LIMITS = {
+    "ja": {"item_name": 80, "description": 300},
+    "en": {"item_name": 120, "description": 600},
+}
 
 
 def _text(value, limit=None):
@@ -168,8 +174,12 @@ def _structure(ctx):
     )
 
 
-def _messages(snapshot, types):
-    """頼み文はsystemへ置き、user側には人物6項目だけを渡す。"""
+def _messages(snapshot, types, lang=None):
+    """頼み文はsystemへ置き、user側には人物6項目だけを渡す。
+
+    プロンプトは日本語のまま、品名と説明を書かせる言語だけを今のプロンプトの言語にする（`lang` を省けば
+    `llm.prompt_language()`）。日本語でなければ出力の言語の指示を1行足す（TECH.md §5.3）。
+    """
     wanted = "と".join(TYPE_LABELS[t] for t in types)
     subtypes = "\n".join(
         "  - {}: {}".format(t, " / ".join(ITEM_TYPES[t])) for t in types)
@@ -181,8 +191,8 @@ def _messages(snapshot, types):
         "品は人物の職業、プロフィール、性格、外見に見合うものにする。\n"
         "【出力要素】（items の各要素）\n"
         "- item_type: {types}。\n"
-        "- item_name: 日本語の品名。\n"
-        "- description: 日本語で1〜2文の説明。由来や使い込まれ方など、"
+        "- item_name: {language}の品名。\n"
+        "- description: {language}で1〜2文の説明。由来や使い込まれ方など、"
         "持ち主らしさが分かるように書く。\n"
         "- item_sub_type: item_type ごとに次から1つ選ぶ。\n{subtypes}\n"
         "- rarity: {rarities} のどれか。レアリティ兼魔法的性質の度合で、"
@@ -191,7 +201,7 @@ def _messages(snapshot, types):
         "- item_appearance: 英語で短い一文。見た目を画像の手掛かりとして書く。"
         "(例: 'A rusted longsword with a chipped blade and worn leather grip.')"
     ).format(wanted=wanted, types=" / ".join(types), subtypes=subtypes,
-             rarities=" / ".join(RARITIES))
+             rarities=" / ".join(RARITIES), language=llm.language_name(lang))
     source = {
         key: snapshot.get(key, "")
         for key in ("name", "category", "job", "profile",
@@ -201,17 +211,26 @@ def _messages(snapshot, types):
         "以下のNPCの初期装備になる{}を1つずつ作成してください。\n".format(wanted) +
         json.dumps(source, ensure_ascii=False, indent=2)
     )
-    return [
+    return llm.add_language_rule([
         {"role": "system", "content": system},
         {"role": "user", "content": user},
-    ]
+    ], lang)
 
 
-def _normalise(raw, snapshot, types):
+def text_limits(lang=None):
+    """品名と説明を切る字数 `{"item_name": …, "description": …}`。`lang` を省けば今のプロンプトの言語。"""
+    found = llm.for_language(TEXT_LIMITS, lang)
+    if found is None:
+        found = TEXT_LIMITS["ja"] if (lang or llm.prompt_language()) == "ja" else TEXT_LIMITS["en"]
+    return found
+
+
+def _normalise(raw, snapshot, types, lang=None):
     """LLMの返答を、頼んだ種類ごとに1件ずつゲームの生成入口へ渡せる形へ絞る。"""
     rows = raw.get("items") if isinstance(raw, dict) else None
     if not isinstance(rows, (list, tuple)):
         return []
+    limits = text_limits(lang)
     value = _level_value(snapshot)
     found = {}
     for row in rows:
@@ -222,13 +241,13 @@ def _normalise(raw, snapshot, types):
         item_type = _text(row.get("item_type"), 40).casefold()
         if item_type not in types or item_type in found:
             continue
-        name = _text(row.get("item_name"), 80)
+        name = _text(row.get("item_name"), limits["item_name"])
         if not name:
             continue
         rarity = _text(row.get("rarity"), 30).casefold()
         found[item_type] = {
             "name": name,
-            "description": _text(row.get("description"), 300) or name,
+            "description": _text(row.get("description"), limits["description"]) or name,
             "item_type": item_type,
             "item_sub_type": (_subtype(item_type, row.get("item_sub_type"))
                               or FALLBACK_SUBTYPE[item_type]),

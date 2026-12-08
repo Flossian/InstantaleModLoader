@@ -30,7 +30,8 @@ LOG_BASENAME = "shopkeeper_attitude.log"
 STATE_DIRNAME = "shopkeeper_attitude"
 STORE_ATTR = "_instantale_shopkeeper_attitude"
 MARK = "mod_shopkeeper_attitude"
-#: 店の選択肢の印（`340_shop_lineup` が宿屋と鍛冶屋に足すのも同じ）。
+#: 店の選択肢の印（`340_shop_lineup` が宿屋と鍛冶屋に足すのも同じ）。原文。英語の世界の施設は鍵を
+#: ゲームの訳（`Trade`）で持つので、探すのはローダの `ui.choice_key`（TECH.md §5.17）。
 SHOP_CHOICE = "売買する"
 #: 品の値段の鍵（ローダの関所が渡す。`買価` は店の品、`売価` は売りに出した品）。
 BUY_KEY = "買価"
@@ -76,7 +77,7 @@ def apply(ctx):
     def judgeable_shop(app):
         """判定を頼む店なら `(主の id, 主)`。店でない・主が MOD の人物なら None。"""
         choices = getattr(ui.current_facility(app), "choices", None)
-        if not isinstance(choices, dict) or SHOP_CHOICE not in choices:
+        if not isinstance(choices, dict) or ui.choice_key(choices, SHOP_CHOICE) is None:
             return None
         keeper_id, keeper = keeper_of(app)
         if keeper is None or modnpc.is_mod_npc(keeper_id):
@@ -144,10 +145,11 @@ def apply(ctx):
             count=row.get("conversation_count"), life_log=life_log_text(app, keeper, LIFE_LOG_LIMIT))
         structure = llm.create_structure(ctx, "ModShopkeeperAttitude", dict(attitude.FIELDS),
                                          label="shopkeeper attitude")
-        data = llm.ask(ctx, MANAGER_NAME, [{"role": "user", "content": text}],
+        # 頼みは日本語のまま、日本語表示でないときだけ出力の言語の指示を足す（TECH.md §5.3）
+        data = llm.ask(ctx, MANAGER_NAME, llm.add_language_rule([{"role": "user", "content": text}]),
                        timeout=ASK_TIMEOUT, structure=structure, max_tokens=ASK_MAX_TOKENS,
                        label="shopkeeper attitude", write=write)
-        parsed = attitude.parse(data)
+        parsed = attitude.parse(data, llm.prompt_language())
         if parsed is None:
             write("no usable answer for {} ({!r})".format(keeper_id, data))
             return None
@@ -263,7 +265,7 @@ def apply(ctx):
         if entry is None:
             how = "fallback"
         keeper_id, keeper = keeper_of(app)
-        name = getattr(keeper, "name", None) or "店主"
+        name = getattr(keeper, "name", None) or attitude.KEEPER_FALLBACK
         pct = int(round(rate * 100))
         write("shop [{}] lawfulness {} keeper {} ({}) {} [{}] affinity {} -> {}".format(
             mode, lawfulness_here(app), name, keeper_id, attitude.NAMES[mode][value], how,

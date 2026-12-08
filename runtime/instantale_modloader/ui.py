@@ -69,7 +69,10 @@ import sys
 import threading
 import time
 
-from . import frames
+from . import frames, i18n
+
+#: 画面の文の訳（ローダの表 `lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # HUD は属性名で探さず、この型で見分ける（属性名は決めつけない）。
 HUD_MODULE = "scripts.hud.new_hud"
@@ -160,10 +163,33 @@ def language():
     """ゲームの表示言語（`scripts.languages.language`）。`"en"` か `"ja"`。読めなければ `"ja"`。
 
     `134_` / `346_` / `409_` / `410_` / `411_` とローダの `battle_effects` に同じ本体が写されていた。
+    言語コードをそのまま読むのは `i18n.locale()`、文の訳は `i18n.translator()`（TECH.md §5.17）。
     """
     module = sys.modules.get("scripts.languages")
     lang = getattr(module, "language", None) if module is not None else None
     return "en" if lang == "en" else "ja"
+
+
+def choice_key(choices, text):
+    """施設の `choices` の辞書（またはボタンの字の並び）に在る、`text`（ゲームの日本語の原文）の鍵。無ければ None。
+
+        key = ui.choice_key(facility.choices, "売買する")     # 日本語の世界は "売買する"、英語の世界は "Trade"
+        if key is not None:
+            spec = facility.choices[key]
+
+    原文 → ゲームの言語の訳 → 表のほかの言語の訳（`i18n.game_forms`）の順に探し、最初に在ったものを返す。
+    英語の世界の施設は `choices` の鍵を英語で持つので、原文だけで探すと外れる（TECH.md §5.1.3）。
+    `choices` が `in` で探せない・`text` が文字列でないときは None。
+    """
+    if choices is None or not isinstance(text, str):
+        return None
+    try:
+        for form in i18n.game_forms(text):
+            if form in choices:
+                return form
+    except TypeError:
+        return None
+    return None
 
 
 def spec_of(entry):
@@ -3568,7 +3594,7 @@ class Screen(object):
             abort("could not build ConversationEndManager")
             return False
 
-        text = (end_entry or {}).get("text") or "会話を終了する"
+        text = (end_entry or {}).get("text") or i18n.game("会話を終了する")
         self.write("{}: process_choice(ConversationEndManager, {!r})".format(tag, text))
         try:
             app.process_choice(manager, text)
@@ -3642,6 +3668,9 @@ _DAMAGE_NOTE_CAP = 32
 
 _damage_notes = []
 
+#: 出どころの名前を繋ぐ区切り（`take_damage_notes`。画面の行に添える）。
+DAMAGE_NOTE_SEP = i18n.mark("・")
+
 
 def note_damage(name, amount, label):
     """HP をこれから動かす側が、増減の出どころを控える。
@@ -3680,5 +3709,5 @@ def take_damage_notes(name, amount):
             _damage_notes.remove(note)
             if note[3] not in labels:
                 labels.append(note[3])
-        return "・".join(labels)
+        return t(DAMAGE_NOTE_SEP).join(labels)
     return None

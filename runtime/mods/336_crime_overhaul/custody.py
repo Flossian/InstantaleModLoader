@@ -10,10 +10,14 @@
   （`prison_event("exit")`）は、ローダの窓口 `confinement` に閉じ込めていると返す（返すのは `cellmate` の登録）。
   ロードをまたいでも続くよう、世界×主人公の控え（`custody`）に持つ
 """
-from instantale_modloader import modnpc, ui
+from instantale_modloader import i18n, modnpc, ui
+
+t = i18n.translator(__file__)
 
 TRIAL_TARGET = "__main__:TrialStartManager.execute"
-PARTED_TEXT = "{names}とは引き離され、パーティは解散した。"
+PARTED_TEXT = i18n.mark("{names}とは引き離され、パーティは解散した。")
+#: 名前を並べる区切り。
+NAME_SEP = i18n.mark("・")
 
 
 def install(env):
@@ -89,7 +93,7 @@ def install(env):
             if app is not None and cfg.CUSTODY_DISBAND:
                 names = disband(app)
                 if names:
-                    screen.say(app, PARTED_TEXT.format(names="・".join(names)))
+                    screen.say(app, t(PARTED_TEXT, names=t(NAME_SEP).join(names)))
         except Exception:
             ctx.log_exc("crime incentive: cannot part from the party")
         return orig(self, *args, **kwargs)

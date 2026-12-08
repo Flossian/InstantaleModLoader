@@ -944,6 +944,65 @@ def run():
     check("オブジェクト", sheet.names_of([Named()]) == ["オブジェクト"])
     check("空", sheet.names_of(None) == [] and sheet.names_of({}) == [])
 
+    print("\n[英語] 画面の文は英語の表で引き、ゲームの語はゲームの訳の表で引く")
+    from instantale_modloader import i18n
+    # `i18n.game()` は `override()` を見ずにゲームの `scripts.languages.tr` を引くので、偽の表を置いて必ず戻す。
+    game_en = {"健康状態:": "Health:", "特に問題はない。": "No particular problem.", "筋力": "Str",
+               "器用": "Dex", "耐久": "Con", "スキル:": "Skill:", "使用回数": "Number of uses",
+               "属性": "Element", "物理": "Physical"}
+    saved_languages = sys.modules.get("scripts.languages")
+    fake_languages = types.ModuleType("scripts.languages")
+    fake_languages.language = "en"
+    fake_languages.tr = lambda text: game_en.get(text, text)
+    sys.modules["scripts.languages"] = fake_languages
+    try:
+        with i18n.override("en"):
+            check("英語: 健康状態の欄", sheet.health_text(body_of(body=(12, "hurt"), arms=(35, "damaged")))
+                  == "Health:\nBody: Minor wound\nArms: Severe wound",
+                  sheet.health_text(body_of(body=(12, "hurt"), arms=(35, "damaged"))))
+            check("英語: 治った後の文はゲームの訳", sheet.health_fine_text() == "Health:\nNo particular problem.",
+                  sheet.health_fine_text())
+            en_one = sheet.health_details(body_of(body=(12, "hurt")), base, dict(base, constitution=28))
+            check("英語: 健康状態の説明（能力値はゲームの訳）",
+                  lines_of(en_one) == [("Body: Minor wound", [("Con 30 → 28 (×0.95)", "always"),
+                                                              ("Max stamina ×0.97", "always")],
+                                        "Injury 12 (Severe wound at 30)")], lines_of(en_one))
+            en_skill = sheet.skill_details({"x": {"name": "x", "max_uses": 4, "current_uses": 2,
+                                                  "element": "physical"},
+                                            "y": {"name": "y", "element": "fire"}})
+            check("英語: スキルの説明（ゲームの語とこちらの語）",
+                  en_skill[0]["effects"][0]["text"] == "Number of uses 2/4, Element Physical"
+                  and en_skill[1]["effects"][0]["text"] == "Element Fire",
+                  [row["effects"] for row in en_skill])
+            check("英語: 手配度の箱の文",
+                  sheet.wanted_text([("Ash", 10), ("Fort", -3)])
+                  == "Lawfulness: (criminal below 0)\nAsh: 10\nFort: -3",
+                  sheet.wanted_text([("Ash", 10), ("Fort", -3)]))
+            check("英語: 説明の窓の行頭の印と二つ名の囲み",
+                  sheet.detail_pieces([{"name": "n", "effects": [{"text": "素手の攻撃 +33"}], "text": ""}],
+                                      {"always"})[1] == ("\n- 素手の攻撃 +33", "effect")
+                  and sheet.epithet_text("竜追い") == "\"竜追い\"")
+            toggle()
+            toggle()
+            en_texts = [box.text for box in layout.children if not isinstance(box, FakeButton)]
+            check("英語: 人物欄の見出し（スキルはゲームの訳、特性と手配度はこちらの表）",
+                  any(text.startswith("Skill:\n") for text in en_texts)
+                  and any(text.startswith("Lawfulness: (criminal below 0)\n") for text in en_texts)
+                  and hud.character_sheet_empty.text.startswith("Traits:\n"),
+                  (en_texts, hud.character_sheet_empty.text))
+    finally:
+        if saved_languages is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved_languages
+    toggle()
+    toggle()
+    check("日本語に戻すと原文のまま",
+          hud.character_sheet_empty.text.startswith("特性:\n")
+          and sheet.health_fine_text() == "健康状態:\n特に問題はない。"
+          and sheet.wanted_text([("灰の街", 10)]) == "手配度: (0未満で犯罪者)\n灰の街：10",
+          hud.character_sheet_empty.text)
+
     check("握り潰した例外が無い（通し）", not ctx.errors and not ctx2.errors,
           "\n".join((ctx.errors + ctx2.errors)[:2]))
 

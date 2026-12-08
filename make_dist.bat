@@ -35,7 +35,8 @@ rem  does and does not cover (game-derived strings, GAME.md, the EULA question).
 rem
 rem  Never shipped: out\, state\ and settings\ (all three made at
 rem  runtime), __pycache__ / *.pyc, tools\tests\test_*.py and the one-off save fixers, and
-rem  llm_replacements.txt / npc.json / seeds.json / incidents.json -- those are the
+rem  llm_replacements.txt / llm_replacements.en.txt / npc.json / npc.en.json /
+rem  seeds.json / seeds.en.json / incidents.json / incidents.en.json -- those are the
 rem  player's own copy of a mod's data file, so only the shipped *.default.*
 rem  versions go in. The names are the *.default.* ones with ".default"
 rem  dropped (SHIPPED_DEFAULTS and user_name() in tools\gui.py);
@@ -170,20 +171,29 @@ rem  out and the "Settings..." button opens nothing -- in the packaged build
 rem  only, so the repo stays green (the packaging job in CI imports every
 rem  shipped tool from the unpacked zip to catch it). This list is a whitelist: a new
 rem  tools\ file that is not named here is dropped without a word, and so is
-rem  a tools\ module one of these imports -- check_mods.py needs mods_meta.py.
+rem  a tools\ module one of these imports -- check_mods.py needs mods_meta.py
+rem  and i18n_extract.py.
 rem  tools\tests\test_update.py checks that every import is named here.
 rem  tools\tests\ and the one-off save fixers are development harnesses and
 rem  stay out.
 echo   [loader] tools ...
 md "%FULL%\tools" 2>nul
 for %%f in (gui.py injector.py watcher.py logrotate.py watch.bat check_mods.py
-           mods_meta.py modtool.py llm_ctx_probe.py llm_ctx_probe.bat) do (
+           mods_meta.py i18n_extract.py modtool.py llm_ctx_probe.py llm_ctx_probe.bat) do (
   if not exist "tools\%%f" (
     echo   ERROR: tools\%%f is missing.
     goto :fail
   )
   copy /y "tools\%%f" "%FULL%\tools\" >nul || goto :copyfail
 )
+rem  The English table for gui.py and modtool.py (TECH.md 5.17). Without it
+rem  the screens fall back to Japanese even when the game is set to English.
+if not exist "tools\lang\en.json" (
+  echo   ERROR: tools\lang\en.json is missing.
+  goto :fail
+)
+md "%FULL%\tools\lang" 2>nul
+copy /y "tools\lang\en.json" "%FULL%\tools\lang\" >nul || goto :copyfail
 
 rem  Every .md under docs\ ships. Naming them one by one is how
 rem  VERIFICATION_LOG.md was silently left out of 1.6.0 after the split: the
@@ -202,12 +212,16 @@ rem  The verification records are one file per section under docs\verification\
 rem  (VERIFICATION.md and VERIFICATION_LOG.md only hold their index).
 md "%FULL%\docs\verification" 2>nul
 copy /y "docs\verification\*.md" "%FULL%\docs\verification\" >nul || goto :copyfail
+rem  The English versions sit under docs\en\ with the same names as the originals
+rem  (TECH.md 2.7).
+md "%FULL%\docs\en" 2>nul
+copy /y "docs\en\*.md" "%FULL%\docs\en\" >nul || goto :copyfail
 
 rem ===========================================================================
 rem  full: mods
 rem ===========================================================================
 echo   [mods] copying ...
-robocopy "runtime\mods" "%MODS%" /E /XD "__pycache__" "_template" "%CD%\runtime\mods\338_town_incidents\kinds" /XF "*.pyc" "llm_replacements.txt" "npc.json" "seeds.json" "incidents.json" "load_order.json" "load_order.local.json" /NFL /NDL /NJH /NJS /NP >nul
+robocopy "runtime\mods" "%MODS%" /E /XD "__pycache__" "_template" "%CD%\runtime\mods\338_town_incidents\kinds" /XF "*.pyc" "llm_replacements.txt" "llm_replacements.en.txt" "npc.json" "npc.en.json" "seeds.json" "seeds.en.json" "incidents.json" "incidents.en.json" "load_order.json" "load_order.local.json" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 (
   echo   ERROR: robocopy failed on runtime\mods ^(code %ERRORLEVEL%^).
   goto :fail
@@ -348,6 +362,20 @@ if defined PYEXE (
   )
   rem compileall just created the caches we refuse to ship -- drop them again.
   for /d /r "%STAGE%" %%d in ("__pycache__") do if exist "%%d" rd /s /q "%%d"
+
+  rem  The English docs (README/TECH/GAME under docs\en\ and each mod's DOC.en.md)
+  rem  follow the Japanese originals and are brought up to date once per
+  rem  release, not on every commit, so CI does not run this. A release is
+  rem  where it stops: a missing translation, a broken structure, or a section
+  rem  whose Japanese changed after it was translated (TECH.md 2.7).
+  echo   english docs check ...
+  "%PYEXE%" %PYARGS% tools\check_docs_en.py >nul
+  if errorlevel 1 (
+    echo.
+    echo   ERROR: the English docs are behind the Japanese. Nothing was zipped.
+    "%PYEXE%" %PYARGS% tools\check_docs_en.py
+    goto :fail
+  )
 ) else (
   echo   syntax check : skipped ^(no Python found^)
 )

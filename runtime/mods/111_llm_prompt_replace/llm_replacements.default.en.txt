@@ -1,0 +1,60 @@
+# ============================================================
+# LLM request replacement rules (bundled default of 111_llm_prompt_replace,
+# used while the game shows English)
+#
+# * To add your own rules, create
+#   state\llm_prompt_replace\llm_replacements.en.txt and write them there.
+#   That file wins over this one and survives mod updates
+#   (this file ships with the mod and is overwritten on update).
+#   The rules for the Japanese game are in llm_replacements.default.txt.
+# ------------------------------------------------------------
+# - One rule per line:  before=>after=>probability
+# - Probability is an integer from 0 to 100. Omitted means 100 (always replace)
+# - Several rules with the same "before" form a group; one of them is picked
+#   by probability (if the total exceeds 100, one is always picked by value/total)
+# - A #tab:name line starts a tab that runs until the next tab line
+# - #offtab:name is a disabled tab (every rule inside is ignored)
+# - Write line breaks as \n (\t is a tab, \uXXXX a character code, a real \ is \\)
+# - Lines starting with # are comments / save as UTF-8
+# - A line starting with #off: is a disabled rule
+# - A line starting with regex: is a regular expression rule
+#   Python regex. In "after", $1 ${name} $& refer to captures ($ itself is $$)
+#   To match a line break in the prompt, write \n in the pattern
+#   There is no time limit, so avoid patterns that can run away
+#   (a rule that takes a second or more to match is dropped and noted in [RULES])
+# - #memo:note lines are notes and are skipped (they do not affect replacement)
+# - Saved changes apply from the next LLM request (no game restart needed)
+# ------------------------------------------------------------
+# - The file read is the first one that exists, in this order
+#     the file or folder in the "Rules file location" setting
+#       (a file name gets .en before its extension: rules.txt -> rules.en.txt)
+#     state\llm_prompt_replace\llm_replacements.en.txt  your own rules
+#     llm_replacements.en.txt in the mod folder         (read only)
+#     llm_replacements.default.en.txt                   this file
+# - Check out\prompt_bloat.log for [REPLACE] to see whether a rule fired
+#   ([SKIP] is a rule skipped by probability, [RULES] is loading and syntax errors)
+# ============================================================
+
+#tab:Standard
+
+#tab:NPC improvements
+(Example: '...Who are you?')This is small talk with no system-level effect, so do not make them say anything that would lead to a concrete action.=>(Example: '...Who are you?')If this character seems to have witnessed the same things as the player character and shared the same moment, refer closely to the most recent log and follow the situation strictly. In particular, never open the conversation with an out-of-place line that ignores the mood. (Example: after the player shielded them from a trap or in a battle, an oblivious line such as 'Is something the matter?')
+simply behave as the character in roleplay.=>simply behave as the character in roleplay. Do not parrot back the player's lines. Do not start the character's lines with an ellipsis ("...") too often.
+
+#tab:Prompt cleanup
+- Speech Style: None=>- Speech Style: Not specified (infer it naturally from the personality)
+- Speech style: None=>- Speech style: Not specified (infer it naturally from the personality)
+- Use a third-person, intense tone, but at the same time, your position is only to objectively describe the situation and observations of the player characters. You must never ask questions with intent, nor express opinions or suggestions.- Use a third-person, intense tone, but at the same time, your position is only to objectively describe the situation and observations of the player characters. You must never ask questions with intent, nor express opinions or suggestions.=>- Use a third-person, intense tone, but at the same time, your position is only to objectively describe the situation and observations of the player characters. You must never ask questions with intent, nor express opinions or suggestions.
+2. If this involves movement, write that destination into 'move_to'.2. Choose the type of processing that matches the description.=>2. If this involves movement, write that destination into 'move_to'.\n3. Choose the type of processing (turn_resolution) that matches the description.
+If the player attempts to move, execute move_and_battle rather than battle, and move_and_event rather than field_event.=>If the player attempts to move, write the destination into 'move_to' and then execute battle or field_event.
+Yet there is nothing there...]=>Yet there is nothing there...']
+select the relevant knowledge as targets.[Elements of a Reply]=>select the relevant knowledge as targets.\n\n[Elements of a Reply]
+Temporary Status: {}-=>Temporary Status: {}\n-
+regex:(uses_left: -?\d+)  - effects:=>$1\n  - effects:
+regex:\.(}?)(- [A-Za-z_]+:)=>.$1\n$2
+regex:\.(【[A-Z][^】\n]*】)=>.\n$1
+
+#tab:Generation tweaks
+Regardless of your personality as an AI assistant, simply behave as the character in roleplay.=>Regardless of your personality as an AI assistant, simply behave as the character in roleplay. Avoid polished, model-student or modern phrasing and needless consideration. Skip summaries and preambles, and answer in living words, as if the character truly lives there, for example by adding a brief gesture or a sense of the surroundings.
+Follow the descriptions of personality and emotions quite strongly.=>Follow the descriptions of personality and emotions quite strongly. Do not say or do anything that contradicts the life log, the current log, the relationship and feelings toward the player, or the ties to this land, and do not invent events that appear in none of them.
+summarize the content of the conversation (the history written by user and assistant) concisely without losing any information.Describe objectively who talked with whom, where, and about what.=>summarize the content of the conversation (the history written by user and assistant), with not losing any information as the top priority. You may cut redundant description and sentiment, but keep proper names, numbers, amounts of money, promises, trade terms, and request details settled in the conversation exactly as they are, without rephrasing. Describe objectively who talked with whom, where, and about what.

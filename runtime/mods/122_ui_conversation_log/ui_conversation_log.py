@@ -95,9 +95,12 @@ import sys
 import weakref
 
 # `hud` は MOD の中で HUD の部品を指す名前に使っているので、窓口は hud_window の名で引く。
-from instantale_modloader import frames, loads, panels, ui
+from instantale_modloader import frames, i18n, loads, panels, ui
 from instantale_modloader import hud as hud_window
 from instantale_modloader.state import world_filename, world_key
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # ---------------------------------------------------------------- 設定
 # ここの定数は `mod.json` の "settings" と対で持つ（既定値が2箇所にある。
@@ -145,6 +148,9 @@ FONT_SCALE = 1.0
 # ボタンの文字（絵柄に「文字」を選んだときだけ使う）。
 LABEL_OPEN = "記録"
 
+#: 訳を引く原文（`LABEL_OPEN` の既定と同じ文字列）。設定の値がこの形のときだけ引く。
+DEFAULT_LABEL_OPEN_TEXT = i18n.mark("記録")
+
 # ---------------------------------------------------------------- 実装
 # `out/conversation_log.log` に出す診断。
 # 本文そのものは `state/` の側に残るので、
@@ -187,7 +193,7 @@ MAX_UP = 6
 RESETTLE_DELAY = 0.35
 
 # 読む窓の見た目。
-VIEW_TITLE = "会話ログ"
+VIEW_TITLE = i18n.mark("会話ログ")
 VIEW_SIZE_HINT = (0.86, 0.86)
 VIEW_PAD = 12
 VIEW_BG = (0.06, 0.06, 0.08, 0.96)
@@ -199,7 +205,7 @@ VIEW_LINE_HEIGHT = 1.5
 VIEW_BORDER_WIDTH = 1.5
 VIEW_BORDER_ALPHA = 0.8
 VIEW_CLOSE = "×"
-VIEW_EMPTY = "まだ記録がありません。"
+VIEW_EMPTY = i18n.mark("まだ記録がありません。")
 
 # Label 1枚に入れる文字数の上限と、その間隔（px）。
 # 1枚に全部入れない（`view_blocks` の説明。
@@ -281,7 +287,14 @@ def view_blocks(entries):
             current = block if not current else current + "\n\n" + block
     if current:
         chunks.append(current)
-    return chunks or [VIEW_EMPTY]
+    return chunks or [t(VIEW_EMPTY)]
+
+
+def open_label():
+    """文字のボタンに出す字。既定のままなら画面の言語で引き、手で書いた字は書いたまま出す。"""
+    if LABEL_OPEN == DEFAULT_LABEL_OPEN_TEXT:
+        return t(DEFAULT_LABEL_OPEN_TEXT)
+    return LABEL_OPEN
 
 
 def apply(ctx):
@@ -526,7 +539,7 @@ def apply(ctx):
     def make_button(hud, label):
         """ボタンを1枚作る（背景消し・フォント写し・大きさはローダの作法）。"""
         button = ui.make_icon_button(
-            text="" if ICON != AS_TEXT else LABEL_OPEN,
+            text="" if ICON != AS_TEXT else open_label(),
             size=BUTTON_SIZE, square=(ICON != AS_TEXT),
             font_name=frames.text_of(label, "font_name"),
             pos_hint=(dict(CORNERS.get(BUTTON_CORNER, {}))
@@ -793,7 +806,7 @@ def apply(ctx):
         head_height = upx(BUTTON_SIZE)
         header = BoxLayout(orientation="horizontal", size_hint_y=None,
                            height=head_height, spacing=upx(VIEW_PAD))
-        title = Label(text=VIEW_TITLE, halign="left", valign="middle")
+        title = Label(text=t(VIEW_TITLE), halign="left", valign="middle")
         close = Button(text=VIEW_CLOSE, size_hint=(None, None),
                        size=(head_height, head_height))
         for widget in (title, close):

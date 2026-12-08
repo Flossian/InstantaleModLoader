@@ -510,6 +510,7 @@ def setup(history=None, partner="62", in_conversation=True,
 def index_of(app, action):
     """窓口が組んだこの MOD のボタンの位置（offer=依頼を受ける / generate=この話から依頼を作る）。"""
     label = {"offer": LABELS.OFFER_LABEL, "generate": LABELS.GENERATE_LABEL}[action]
+    label = LABELS.t(label)       # 英語の画面の場面では訳の文言（日本語では原文のまま）
     for i, entry in enumerate(app.buttons):
         if choices.ours(entry) and str(entry.get("text") or "").startswith(label):
             return i
@@ -1680,6 +1681,13 @@ try:
     body = profile_seen(talk_once(ctx, app, app.world.characters["63"]))
     town = section(body, town_heading)
     check("件数の上限まで、新しいものから載せる", "橋の補修" in town and "灯台の修理" not in town, town)
+    # 依頼名はプロンプトの材料なので切らない（英語の長い名前が 60 字で欠けていた）。
+    long_title = "Escort the salt caravan through the flooded marsh road before the toll bridge closes at dusk"
+    add_quest(app, 76, long_title, "completed")
+    body = profile_seen(talk_once(ctx, app, app.world.characters["63"]))
+    town = section(body, town_heading)
+    check("60 字を超える依頼名も噂の節に全文で載せる",
+          len(long_title) > 60 and long_title in town and "…" not in town, town)
 finally:
     mod.MAX_TOWN_TOLD = 3
 mod.TELL_TOWN_QUESTS = False
@@ -1732,11 +1740,11 @@ def finish_talk(ctx_obj, app_obj, npc_id):
     app_obj.in_conversation = False
 
 
-def body_of(ctx_obj, app_obj, npc_id):
-    return profile_seen(talk_once(ctx_obj, app_obj, app_obj.world.characters[str(npc_id)]))
+def body_of(ctx_obj, app_obj, npc_id, target=CONV_TARGETS[0]):
+    return profile_seen(talk_once(ctx_obj, app_obj, app_obj.world.characters[str(npc_id)], target=target))
 
 
-def opening_of(ctx_obj, app_obj, npc_id):
+def opening_of(ctx_obj, app_obj, npc_id, target=CONV_TARGETS[3]):
     """第一声のリクエストの `messages` の最後の文。"""
     seen = []
     given = [{"role": "user", "content": "<行動: 話しかける>"}]
@@ -1744,7 +1752,7 @@ def opening_of(ctx_obj, app_obj, npc_id):
     def orig(messages, *args, **kwargs):
         seen.append(messages)
         return "返答"
-    ctx_obj.hooks[CONV_TARGETS[3]](orig, given, [], app_obj.player, app_obj.world.characters[str(npc_id)])
+    ctx_obj.hooks[target](orig, given, [], app_obj.player, app_obj.world.characters[str(npc_id)])
     check("渡された messages そのものは書き換えない", given[0]["content"] == "<行動: 話しかける>", given)
     return seen[0][-1]["content"]
 
@@ -1752,7 +1760,7 @@ def opening_of(ctx_obj, app_obj, npc_id):
 def rule_of(ctx_obj, app_obj, npc_id, target=CONV_TARGETS[0]):
     """返事のリクエストの `response_prompt_instruction`。"""
     seen = []
-    at = 10 if target == CONV_TARGETS[0] else 9
+    at = 10 if target.endswith(":conversation_facilitator") else 9
 
     def orig(*args, **kwargs):
         seen.append(kwargs["response_prompt_instruction"] if "response_prompt_instruction" in kwargs else args[at])
@@ -1866,6 +1874,130 @@ try:
     check("知らせていない相手には決まりを足さない", rule_of(ctx, app, "63") == "元の決まり", rule_of(ctx, app, "63"))
 finally:
     clear_clients(ctx)
+
+# ============================================================ 英語の画面
+print("=== 英語の画面（ボタンの文言は lang/en.json で引く） ===")
+from instantale_modloader import i18n    # noqa: E402
+
+talk = [{"role": "user", "content": "この辺りで妙な噂を聞いたが"},
+        {"role": "assistant", "content": "……霧の夜に人が消えるのです"}]
+clock = install_fake_kivy()
+mod, ctx, app = setup(history=talk)
+with i18n.override("en"):
+    app.refresh_choice_buttons()
+    texts = [b["text"] for b in app.buttons if choices.ours(b)]
+check("英語では受注のボタンが訳になる", "Take a quest (ends the talk)" in texts, texts)
+check("英語では生成のボタンに名前を埋めた訳が出る",
+      "Make a quest from this talk (テストNPC D)" in texts, texts)
+app.refresh_choice_buttons()
+texts = [b["text"] for b in app.buttons if choices.ours(b)]
+check("日本語では原文のまま", "依頼を受ける（話を切り上げる）" in texts
+      and "この話から依頼を作る（テストNPC D）" in texts, texts)
+with i18n.override("en"):
+    check("題の引けない依頼の呼び名も引ける", mod.t(mod.UNTITLED_QUEST) == "Untitled quest")
+
+# ============================================================ 英語のプロンプト
+print("=== 英語のプロンプト（ゲームの英語のプロンプトに入る文は英語。TECH.md §5.3） ===")
+JA_FRAGMENTS = ("【この人物", "【この街で", "【これまでの会話", "<状況:", "casual_responseとして", "【この依頼の発端")
+
+# -- 日本語表示の文は前と同じ（定数の値を写して比べる）。
+check("日本語の end_text は原文のまま",
+      mod.for_language(mod.END_TEXTS, mod.END_TEXT) == "<行動: 依頼の話を切り出すため、会話を切り上げた>")
+check("日本語の見出しは原文のまま",
+      mod.prompt_text(mod.COMPLETED_HEADING, mod.COMPLETED_HEADING_EN)
+      == "【この人物が出した依頼のうち、既に片付いているもの】")
+
+# 足す文の言語はリクエストの言語（ローダの `modnpc` が渡す `info["lang"]`。包んだ会話の関数のモジュールの言語）で決まる。
+# 英語の世界のゲームは英語のモジュールの会話関数を呼ぶので、英語のモジュールを置いてそちらの包みを呼ぶ。
+EN_MANAGER = "scripts.llm.english.llm_manager"
+EN_CONV_TARGETS = tuple(target.replace("scripts.llm.llm_manager:", EN_MANAGER + ":") for target in CONV_TARGETS)
+
+
+def install_fake_english_llm_manager():
+    """日本語用と同じ署名の会話5関数を、別の関数として英語のモジュールに置く（ローダが英語の対象にも包みを立てる）。"""
+    japanese = sys.modules["scripts.llm.llm_manager"]
+    english = types.ModuleType(EN_MANAGER)
+    for target in CONV_TARGETS:
+        attr = target.split(":", 1)[1]
+        source = getattr(japanese, attr)
+        setattr(english, attr, types.FunctionType(source.__code__, source.__globals__, attr,
+                                                  source.__defaults__, source.__closure__))
+    sys.modules[EN_MANAGER] = english
+
+
+install_fake_english_llm_manager()
+mod, ctx, app = returning()
+add_quest(app, "71", "水門の点検", "completed")
+add_quest(app, "76", "街の用事", "completed")
+app.world.quests["76"].request_summary = ""
+seed_client(ctx, app, "71", "62", "テストNPC D")
+try:
+    check("英語のモジュールの会話関数にも包みが立つ", all(target in ctx.hooks for target in EN_CONV_TARGETS),
+          [target for target in EN_CONV_TARGETS if target not in ctx.hooks])
+    with i18n.override("en"):
+        check("英語の end_text", mod.for_language(mod.END_TEXTS, mod.END_TEXT)
+              == "<Action: Cut the conversation short to bring up a quest>")
+        end_quest(ctx, app, "71")
+        body = body_of(ctx, app, "62", EN_CONV_TARGETS[0])
+        check("英語の離れていた節", mod.ABSENCE_HEADING_EN in body
+              and "テストプレイヤー left this place for a while" in body, body)
+        client_en = body[body.index(mod.COMPLETED_HEADING_EN):].split("\n\n")[0] \
+            if mod.COMPLETED_HEADING_EN in body else ""
+        check("英語の依頼人の節（戻って最初は切り出さなくてよいを外す）",
+              client_en.startswith(mod.COMPLETED_HEADING_EN + "\n- 水門の点検\n")
+              and client_en.endswith("as the correct one."), body)
+        check("日本語の文は入らない", not any(word in body for word in JA_FRAGMENTS), body)
+        opening = opening_of(ctx, app, "62", EN_CONV_TARGETS[3])
+        check("英語の第一声の状況", opening.endswith(
+            "\n<Situation: テストプレイヤー has settled your quest \"水門の点検\", received the reward, and come back. "
+            "As the client, say a first line that reflects that it has been settled. Do not say it was quick>"), opening)
+        rule = rule_of(ctx, app, "62", EN_CONV_TARGETS[0])
+        check("英語の返事の決まり", rule == "元の決まり\n" + mod.REPORT_RULE_EN.format(player="テストプレイヤー"), rule)
+        town = body_of(ctx, app, "63", EN_CONV_TARGETS[0])
+        check("英語の噂の節（要約が空なら区切りを落とす）",
+              "【Quests テストプレイヤー is rumored to have settled in this town】\n" in town
+              and "\n- 街の用事\n" in town, town)
+        check("噂の節の日本語は入らない", not any(word in town for word in JA_FRAGMENTS), town)
+        # 画面の言語が英語でも、日本語用のモジュールの会話（日本語のプロンプト）には日本語の文を足す
+        ja_town = body_of(ctx, app, "63")
+        check("画面が英語でも日本語のプロンプトには日本語の噂の節",
+              mod.TOWN_HEADING.format(player="テストプレイヤー") in ja_town
+              and "【Quests" not in ja_town, ja_town)
+        finish_talk(ctx, app, "62")
+        part = body_of(ctx, app, "62", EN_CONV_TARGETS[0])
+        check("話し終えたら英語の切り出さなくてよいが付く",
+              "as the correct one." + mod.COMPLETED_QUIET_EN + "\n\n" in part, part)
+    # 画面の言語が日本語でも、英語のモジュールの会話（英語のプロンプト）には英語の文を足す
+    en_town = body_of(ctx, app, "63", EN_CONV_TARGETS[0])
+    check("画面が日本語でも英語のプロンプトには英語の噂の節",
+          "【Quests テストプレイヤー is rumored to have settled in this town】\n" in en_town
+          and not any(word in en_town for word in JA_FRAGMENTS), en_town)
+    end_quest(ctx, app, "71")
+    body = body_of(ctx, app, "62")
+    check("日本語表示に戻すと日本語の節", mod.ABSENCE_HEADING in body and mod.ABSENCE_HEADING_EN not in body, body)
+finally:
+    clear_clients(ctx)
+    sys.modules.pop(EN_MANAGER, None)
+
+# -- 依頼の生成の自由記述欄。
+clock = install_fake_kivy()
+mod, ctx, app = setup(history=history)
+persona_path = seed_persona(ctx.state_dir, {
+    "name": "テストNPC D", "profile": "Careful clerk.", "about_player": "Respects their skill."})
+try:
+    with i18n.override("en"):
+        area = press_generate(ctx, app)
+    check("英語の生成の欄に英語の節", "【Origin of this quest (reflect this with top priority)】" in area
+          and "- client_name must be \"テストNPC D\"." in area, area[-600:])
+    check("英語の人物像の見出し", "Profile: Careful clerk.\nAttitude toward the adventurer: Respects their skill." in area,
+          area[-400:])
+    check("生成の欄に日本語の節は入らない", "会話の記録" not in area and "人物像:" not in area, area[-600:])
+finally:
+    os.remove(persona_path)
+clock = install_fake_kivy()
+mod, ctx, app = setup(history=history)
+area = press_generate(ctx, app)
+check("日本語表示の生成の欄は前と同じ見出し", "\n\n【この依頼の発端 ― 最優先で反映すること】\n" in area, area[-300:])
 
 print()
 if failures:

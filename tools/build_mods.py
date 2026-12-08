@@ -114,6 +114,7 @@ BANDS = (
         "148_fix_enemy_panel_crash",
         "149_fix_injury_after_load",
         "150_fix_companion_relationship",
+        "151_fix_language_gaps",
         "108_fix_shop_inventory_overflow",
         "109_fix_item_detail_autosize",
         "110_fix_character_name_path",
@@ -227,6 +228,195 @@ BANDS = (
 def cell(s: str) -> str:
     """表の中で `|` が列の区切りに化けないようにする。"""
     return s.replace("|", r"\|")
+
+
+# --------------------------------------------------------------------------
+# 英語版（`docs/en/MODS.md`）
+# --------------------------------------------------------------------------
+# 各 MOD の `DOC.en.md` を同じ並びで綴じる。`DOC.en.md` が無い MOD は
+# `mod.json` の英語の名前と説明で節を埋める（`tools/check_docs_en.py` がリリースの前に無いものを挙げる）。
+# 末尾の印（`<!-- ja-source: … -->`）は綴じるときに落とす。
+OUT_NAME_EN = "en/MODS.md"
+DOC_NAME_EN = "DOC.en.md"
+STAMP_PREFIX = "<!-- ja-source:"
+
+PREAMBLE_EN = r"""# MODS: The Bundled MODs
+
+What each MOD fixes or adds, and how far.
+For a one-line overview of each, see [MODLIST.md](MODLIST.md).
+For how to use the loader and its window, see [README.md](README.md).
+
+**This document is assembled by `tools/build_mods.py` from each MOD's `DOC.en.md`.**
+Edits made here by hand are lost the next time it is generated.
+Edit the `DOC.en.md` in that MOD's folder instead.
+The English versions follow the Japanese `DOC.md` and are updated at each release.
+The Japanese original is [MODS.md](../MODS.md).
+
+The number at the start of a folder name shows its kind and the order it is applied in.
+
+| Number band | Kind | Contents |
+| --- | --- | --- |
+| `000`-`0xx` | Recon and logging | Does not change the game. Dumps the game's structure and records crashes |
+| `100`-`1xx` | Fixes | Fixes bugs and inconveniences in the game |
+| `200`-`2xx` | Probes | Does not change the game. Tools for measuring causes. Run only in debug mode |
+| `300`-`3xx` | Features | Adds gameplay the game did not have |
+| `400`-`4xx` | Contributed | MODs received from other authors and taken in. Only this band shows where a MOD came from rather than what it does |
+
+Contributed MODs are not only in `4xx`.
+Those taken in before this band existed sit in the band for their kind
+(renumbering them would lose players' `state\` data and settings, so they have not been moved).
+Every section names its contributors at its start, if it has any.
+The list is in [MODLIST.md, "MODs received from other authors"](MODLIST.md#mods-received-from-other-authors),
+and who holds the rights is in [NOTICE](../../NOTICE).
+
+**Contributions and proposals are kept apart.** MODs received as a whole are the "Contributed" above;
+MODs of ours that took in a feature proposal (PR) from outside are in
+[MODLIST.md, "MODs with accepted proposals"](MODLIST.md#mods-with-accepted-proposals).
+The credit at the start of a section is worded differently for each.
+
+"Settings" in each entry are the ones you can change from the `Settings` column of the MOD list window.
+How to change them is in [README.md, "Changing settings"](README.md#33-changing-settings)."""
+
+#: 帯の見出しの英語。並びと中身は `BANDS` のまま、見出しの字だけ替える。
+BAND_HEADS_EN = {
+    "## 調査・記録（0xx）": "## Recon and logging (0xx)",
+    "## 修正（1xx）": "## Fixes (1xx)",
+    "## 計測（2xx）": "## Probes (2xx)",
+    "## 追加（3xx）": "## Features (3xx)",
+    CONTRIB_HEAD: "## Contributed (4xx)",
+}
+
+CONTRIB_INTRO_EN = r"""MODs received from outside MOD authors and taken in.
+The `4xx` number shows where a MOD came from; what kind of MOD it is,
+as in the other bands, is given by `"kind"` in `mod.json` (a contributed probe goes into 2xx; `223_` is one).
+Each was adjusted to fit this environment when it was taken in; the details are in each MOD's description."""
+
+PROBE_INTRO_EN = r"""None of these change the game.
+They are tools that measure causes and leave logs in `out\`.
+
+They are not needed just to play, so they do not run by default.
+Their `mod.json` says `"debug": true`,
+and they appear in the list and are loaded only while debug mode (the `Run` menu) is on.
+While it is off they are bundled but do nothing."""
+
+
+def band_credit_en(folders) -> str:
+    """`band_credit` の英語版。数え方と文の分け方は同じ。"""
+    folders = list(folders)
+    rows = mods_meta.contributed(folders)
+    if not rows:
+        return ""
+    groups = []
+    for folder, names, kind in rows:
+        key = (tuple(names), kind == mods_meta.PROPOSED)
+        for got in groups:
+            if got[0] == key:
+                got[1].append((folder, kind))
+                break
+        else:
+            groups.append((key, [(folder, kind)]))
+
+    lines = []
+    for (names, proposed), items in groups:
+        who_names = ", ".join(names)
+        if len(items) == len(folders):
+            who = ("The %d MODs in this section" % len(items) if len(items) > 1
+                   else "The MOD in this section")
+        else:
+            who = "In this section, " + ", ".join("`%s`" % f for f, _k in items)
+        if proposed:
+            lines.append("%s %s ours, and took in a proposal (PR) from %s." % (
+                who, "are" if len(items) > 1 else "is", who_names))
+            continue
+        shared = [f for f, kind in items if kind == mods_meta.SHARED]
+        verb = "were" if len(items) > 1 else "was"
+        if shared and len(shared) == len(items):
+            line = "%s %s contributed by %s (finished jointly with us)." % (who, verb, who_names)
+        else:
+            line = "%s %s contributed by %s." % (who, verb, who_names)
+            if shared:
+                line += " Of these, %s %s finished jointly with us." % (
+                    ", ".join("`%s`" % f for f in shared),
+                    "were" if len(shared) > 1 else "was")
+        lines.append(line)
+    return " ".join(lines)
+
+
+def mod_text_en(data: dict, key: str) -> str:
+    value = data.get(key)
+    if isinstance(value, dict):
+        return value.get("en") or value.get("ja") or ""
+    return value or ""
+
+
+def doc_en(folder: str):
+    """その MOD の `DOC.en.md`（末尾の印を除く）。無ければ None。"""
+    path = os.path.join(MODS_DIR, folder, DOC_NAME_EN)
+    if not os.path.isfile(path):
+        return None
+    lines = io.open(path, encoding="utf-8").read().split("\n")
+    lines = [line for line in lines if not line.startswith(STAMP_PREFIX)]
+    while lines and lines[-1] == "":
+        lines.pop()
+    m = HEADING.match(lines[0]) if lines else None
+    if not m:
+        raise SystemExit("%s の1行目が「# `フォルダ名`」で始まっていない。" % path)
+    if m.group(1) != folder:
+        raise SystemExit("%s の見出しが %s を名乗っている。" % (path, m.group(1)))
+    return lines
+
+
+def missing_en(folder: str) -> str:
+    return ("_No English description yet. See this MOD in the Japanese [MODS.md](MODS.md)._")
+
+
+def section_en(folder: str) -> list:
+    lines = doc_en(folder)
+    if lines is None:
+        data = mod_json(folder)
+        lines = ["# `%s`: %s" % (folder, mod_text_en(data, "name") or folder), "",
+                 mod_text_en(data, "description"), "", missing_en(folder)]
+    elif not HEADING.match(lines[0]).group(2):
+        raise SystemExit("%s は見出しに説明が続いていない（計測の帯だけの書き方）。"
+                         % os.path.join(MODS_DIR, folder, DOC_NAME_EN))
+    return promote(lines)
+
+
+def probe_rows_en() -> list:
+    rows = ["| Folder | What it measures |", "| --- | --- |"]
+    for f in probe_folders():
+        lines = doc_en(f)
+        if lines is None:
+            body = [mod_text_en(mod_json(f), "description")]
+        else:
+            body = [line for line in lines[1:] if line != ""]
+        if len(body) != 1:
+            raise SystemExit("%s は表の1セルになるので説明は1行で書く（今 %d行）。"
+                             % (os.path.join(MODS_DIR, f, DOC_NAME_EN), len(body)))
+        rows.append("| `%s` | %s |" % (f, cell(body[0])))
+    return rows
+
+
+def render_en() -> str:
+    check_order()
+    out = PREAMBLE_EN.split("\n")
+    for n, (key, head, folders) in enumerate(BANDS):
+        if n:
+            out += ["", "---"]
+        out += ["", BAND_HEADS_EN[head]]
+        if head == CONTRIB_HEAD:
+            out += [""] + CONTRIB_INTRO_EN.split("\n")
+        elif key == "probe":
+            out += [""] + PROBE_INTRO_EN.split("\n")
+        credit = band_credit_en(probe_folders() if key == "probe" else folders)
+        if credit:
+            out += ["", credit]
+        if key == "probe":
+            out += [""] + probe_rows_en()
+            continue
+        for f in folders:
+            out += [""] + section_en(f)
+    return "\n".join(out) + "\n"
 
 
 def band_credit(folders) -> str:
@@ -411,18 +601,20 @@ def render() -> str:
 
 
 def main(argv) -> int:
-    path = os.path.join(DOCS_DIR, OUT_NAME)
-    body = render()
-    if "--check" in argv:
-        old = io.open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
-        if old != body:
-            print("%s が古い。`python tools/build_mods.py` で作り直すこと。" % OUT_NAME)
-            return 1
-        print("%s は最新。" % OUT_NAME)
-        return 0
-    io.open(path, "w", encoding="utf-8", newline="\n").write(body)
-    print("%s を書き出した。" % path)
-    return 0
+    stale = 0
+    for name, body in ((OUT_NAME, render()), (OUT_NAME_EN, render_en())):
+        path = os.path.join(DOCS_DIR, name)
+        if "--check" in argv:
+            old = io.open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+            if old != body:
+                print("%s が古い。`python tools/build_mods.py` で作り直すこと。" % name)
+                stale = 1
+            else:
+                print("%s は最新。" % name)
+            continue
+        io.open(path, "w", encoding="utf-8", newline="\n").write(body)
+        print("%s を書き出した。" % path)
+    return stale
 
 
 if __name__ == "__main__":

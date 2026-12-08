@@ -1,0 +1,7 @@
+{
+  "{name}（適正Lv {band}）": "{name} (Lv {band})",
+  "{lv_min}〜{lv_max}": "{lv_min}–{lv_max}",
+  "不明": "Unknown",
+  "推定 {lv_min}〜{lv_max}": "Est. {lv_min}–{lv_max}",
+  "（{name}の適正Lv: {band}）": "({name} recommended Lv: {band})"
+}

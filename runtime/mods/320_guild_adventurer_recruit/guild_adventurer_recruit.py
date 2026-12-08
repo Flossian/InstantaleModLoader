@@ -71,11 +71,12 @@ MODを外しても消えない（DOC.md に明記）。
 一覧が RECRUIT_MIN 人以下のときしか募集できない。
 """
 
-import copy
 import sys
 
-from instantale_modloader import choices, frames, llm, modnpc, npcs, state as state_api, ui
+from instantale_modloader import choices, frames, i18n, llm, modnpc, npcs, state as state_api, ui
 from instantale_modloader.npcs import make_npc
+
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -83,8 +84,12 @@ RECRUIT_MIN = 1     # 一覧がこの人数以下なら募集ボタンを出す
 RECRUIT_COUNT = 1   # 1回の募集で作る人数（1人ごとにLLM生成1回）
 
 # ---- 設定にしない定数 ----------------------------------------------------
-RECRUIT_LABEL = "冒険者を募集する"
-LIST_TEXT = "冒険者達と話す"        # 開き直しの choice_text。判定には使わない
+NONE_CAME = i18n.mark("募集をかけたが、応じる者は現れなかった。")
+CAME_TO_GUILD = i18n.mark("{names}がギルドにやって来た。")
+NAME_QUOTED = i18n.mark("「{name}」")
+NAME_SEP = i18n.mark("、")
+RECRUIT_LABEL = i18n.mark("冒険者を募集する")
+LIST_TEXT = "冒険者達と話す"        # 開き直しの choice_text。判定には使わない。渡すときはゲームの訳で引く
 MARK = "mod_recruit_action"         # 版4までの募集ボタンの印。前の版の印のボタンを落とすためだけに残す
 MANAGER_NAME = "mod_adventurer_recruit"   # LLM記録の分かれ目（output_data/）
 RECRUIT_TIMEOUT = 90.0              # LLM 1問の待ち。無期限にしない（GAME.md §2.12）
@@ -101,7 +106,9 @@ STATE_STORE_ATTR = "_instantale_adventurer_recruit_store"
 #: これ以外を返されたら先頭の候補へ倒す。
 CATEGORIES = npcs.LOOK_CATEGORIES   # 立ち絵の見た目の種類（ローダの npcs が持つ）
 
-PROMPT = (
+#: 冒険者を1人考えさせるプロンプト。`{language}` は名前・経歴などを書かせる言語の名前（`llm.language_name()`）、
+#: `{name_example}` は呼び名の例（`NAME_EXAMPLES`）。プロンプトは日本語のまま、出力の言語だけを替える（TECH.md §5.3）。
+PROMPT_TEMPLATE = (
     "あなたはRPGの世界に新しく登場する冒険者NPCを1人考える係です。\n"
     "舞台となる土地: {area}\n"
     "土地の様子: {notes}\n"
@@ -110,16 +117,44 @@ PROMPT = (
     "使えない名前（既にいる人物と重なる）: {rejected}\n"
     "\n"
     "次の項目を考えてください。\n"
-    "- name: 日本語。通り名と名前を合わせた短い呼び名（例の形式:「鉄拳のグレン」）\n"
-    "- profile: 日本語。経歴と今ギルドに居る理由。2〜3文\n"
-    "- personality: 日本語。性格。1〜2文\n"
-    "- speech_style: 日本語。口調の特徴。1文\n"
-    "- look_description: 日本語。見た目。1〜2文\n"
+    "- name: {language}。通り名と名前を合わせた短い呼び名（例の形式:{name_example}）\n"
+    "- profile: {language}。経歴と今ギルドに居る理由。2〜3文\n"
+    "- personality: {language}。性格。1〜2文\n"
+    "- speech_style: {language}。口調の特徴。1文\n"
+    "- look_description: {language}。見た目。1〜2文\n"
     "- category: 英語。次のどれか1つ: {categories}\n"
     "- look: 英語。外見を表す短い句を5つ、カンマ区切り。"
     "1つ目は category と同じ語にする（例: young man, scarred face, "
     "heavy armor, huge axe, battle-worn）\n"
 )
+#: 呼び名の例（言語コード → 例）。表に無い言語は日本語の例。
+NAME_EXAMPLES = {"ja": "「鉄拳のグレン」", "en": "\"Glen the Iron Fist\""}
+#: 日本語の世界のプロンプト（前の版の `PROMPT` と同じ字。`{area}` などは埋める前）。
+PROMPT = PROMPT_TEMPLATE.replace("{language}", "日本語").replace("{name_example}", NAME_EXAMPLES["ja"])
+
+#: 答えの欄を切る字数（言語コード → 欄 → 字数）。日本語の値は前の版の値。
+#: 英語の値は、同じ文の数の英語が日本語のおよそ2〜3倍の字数になる見積もりで置いた（名前は英語の通り名つきで収まる長さ）。
+#: 表に無い言語は英語の値を使う（日本語より短い字数で切らないため）。
+TEXT_LIMITS = {
+    "ja": {"name": 24, "profile": 400, "personality": 400, "speech_style": 120, "look_description": 400},
+    "en": {"name": 40, "profile": 900, "personality": 500, "speech_style": 240, "look_description": 600},
+}
+
+
+def text_limit(field, lang=None):
+    """答えの欄 `field` を切る字数。`lang` を省けば今のプロンプトの言語。"""
+    table = llm.for_language(TEXT_LIMITS, lang) or (TEXT_LIMITS["ja"] if (lang or llm.prompt_language()) == "ja"
+                                                    else TEXT_LIMITS["en"])
+    return table[field]
+
+
+def build_message(area, notes, difficulty, taken, rejected, lang=None):
+    """`llm.ask` に渡す messages。日本語の世界では前の版と同じ1件の user。ほかの言語は出力の言語の指示を1行足す。"""
+    prompt = PROMPT_TEMPLATE.format(
+        area=area, notes=notes, difficulty=difficulty, taken=taken, rejected=rejected,
+        categories=" / ".join(CATEGORIES), language=llm.language_name(lang),
+        name_example=llm.for_language(NAME_EXAMPLES, lang, fallback="ja"))
+    return llm.add_language_rule([{"role": "user", "content": prompt}], lang)
 
 
 def apply(ctx):
@@ -152,7 +187,7 @@ def apply(ctx):
         if state.get("offered") != count:
             state["offered"] = count
             write("offered {!r} (adventurers listed: {})".format(RECRUIT_LABEL, count))
-        return [choices.Choice(RECRUIT_LABEL, place=choices.at(at), on_press=on_button_press)]
+        return [choices.Choice(t(RECRUIT_LABEL), place=choices.at(at), on_press=on_button_press)]
 
     def refresh_choice_buttons(self, _buttons):
         """組み直しの前（窓口の `refresh`）。冒険者の一覧でない画面に来たら出した人数の控えを捨てる。"""
@@ -179,11 +214,15 @@ def apply(ctx):
         if state["recruiting"]:
             return None                 # 連打。生成中は無反応でよい
         write("pressed {!r}".format(RECRUIT_LABEL))
-        screen.run_phase(self, RECRUIT_LABEL, recruit)
+        screen.run_phase(self, t(RECRUIT_LABEL), recruit)
         return None
 
+    def our_labels(app=None):
+        """前の版が焼いた募集ボタンの文言。今の言語と英語の訳も含める（英語で焼かれたボタンも外す）。"""
+        return (RECRUIT_LABEL, t(RECRUIT_LABEL), t.lookup(RECRUIT_LABEL, "en"))
+
     # 選択肢と押下はローダの窓口 `choices`（TECH.md §3.3.14 の宣言型の口）に預ける。
-    choices.provide(ctx, screen, refresh=refresh_choice_buttons, offer=offer, labels=(RECRUIT_LABEL,))
+    choices.provide(ctx, screen, refresh=refresh_choice_buttons, offer=offer, labels=our_labels)
 
     # ================================================== 土地の水準を読む
     def difficulty_for(app, area):
@@ -258,30 +297,31 @@ def apply(ctx):
             return None
         taken = taken_names(app, area, made)
         rejected = rejected_names(key)
-        prompt = PROMPT.format(
-            area=npcs.clean_text(getattr(area, "name", None), 60) or "名も無い土地",
-            notes=npcs.clean_text(npcs.area_notes(area), 240) or "（記録なし）",
+        lang = llm.prompt_language()
+        # 土地名と土地の説明は募集のプロンプトの材料なので切らない（空白を畳むだけ。英語の説明が 240 字で欠けていた）。
+        message = build_message(
+            area=npcs.clean_text(getattr(area, "name", None), None) or "名も無い土地",
+            notes=npcs.clean_text(npcs.area_notes(area), None) or "（記録なし）",
             difficulty=difficulty,
             taken="、".join(taken) if taken else "（いない）",
-            rejected="、".join(rejected) if rejected else "（なし）",
-            categories=" / ".join(CATEGORIES))
-        data = llm.ask(ctx, MANAGER_NAME,
-                       [{"role": "user", "content": prompt}],
+            rejected="、".join(rejected) if rejected else "（なし）", lang=lang)
+        data = llm.ask(ctx, MANAGER_NAME, message,
                        timeout=RECRUIT_TIMEOUT, structure=structure,
                        max_tokens=RECRUIT_MAX_TOKENS,
                        label="adventurer recruit", write=write)
         if not isinstance(data, dict):
             return None
-        name = npcs.clean_name(data.get("name"))
+        name = npcs.clean_name(data.get("name"), text_limit("name", lang))
         if not name:
             write("compose: no usable name in {!r}".format(data))
             return None
         category = npcs.clean_category(data.get("category"))
         return {"name": name,
-                "profile": npcs.clean_text(data.get("profile")),
-                "personality": npcs.clean_text(data.get("personality")),
-                "speech_style": npcs.clean_text(data.get("speech_style"), 120),
-                "look_description": npcs.clean_text(data.get("look_description")),
+                "profile": npcs.clean_text(data.get("profile"), text_limit("profile", lang)),
+                "personality": npcs.clean_text(data.get("personality"), text_limit("personality", lang)),
+                "speech_style": npcs.clean_text(data.get("speech_style"), text_limit("speech_style", lang)),
+                "look_description": npcs.clean_text(data.get("look_description"),
+                                                    text_limit("look_description", lang)),
                 "category": category,
                 "look": npcs.clean_look(data.get("look"), category),
                 "job": "adventure",
@@ -289,7 +329,8 @@ def apply(ctx):
                 # age は全NPCが 20 の定数。関係値は「初対面」の初期値（ローダの modnpc が持つ）。
                 "age": 20,
                 "experience_level": npcs.exp_level(difficulty),
-                "relationship": copy.deepcopy(modnpc.DEFAULT_RELATIONSHIP)}
+                # 英語の世界のセーブの関係は英語の語（`Wary` / `Stranger`）。ローダの `modnpc.default_relationship`
+                "relationship": modnpc.default_relationship()}
 
     # ================================================== 名簿へ入れる
     def enroll(app, area, area_id, npc_id):
@@ -359,7 +400,7 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("adventurer recruit: cannot rebuild the list")
             return
-        screen.start_phase(app, manager, LIST_TEXT)
+        screen.start_phase(app, manager, i18n.game(LIST_TEXT))
 
     def settle(app, then):
         """LLMを待った後の後始末をメインスレッドで。手が空くのを待つ。"""
@@ -370,14 +411,14 @@ def apply(ctx):
         if not made:
             screen.busy_off(app)
             settle(app, lambda: screen.say(
-                app, "募集をかけたが、応じる者は現れなかった。"))
+                app, t(NONE_CAME)))
             return
-        names = "、".join("「{}」".format(name) for _npc_id, name in made)
+        names = t(NAME_SEP).join(t(NAME_QUOTED, name=name) for _npc_id, name in made)
         write("recruited: {}".format(made))
         screen.busy_off(app, restore=False)
 
         def announce():
-            screen.say(app, "{}がギルドにやって来た。".format(names))
+            screen.say(app, t(CAME_TO_GUILD, names=names))
             reopen_list(app)
 
         settle(app, announce)

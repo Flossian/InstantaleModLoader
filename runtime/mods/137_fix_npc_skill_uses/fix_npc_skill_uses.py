@@ -31,15 +31,27 @@
   敵は戦闘ごとに作られるので戻さない
 
 MOD を外せば元どおり（使い切ったスキルも選ばれる）。セーブに独自の鍵は増やさない。
+
+##### 英語の世界
+
+審判の関数は言語ごとに別のモジュールにある（GAME.md §2.12.3）。包みはローダの `llm.wrap_prompt` で
+言語別のモジュールの同じ関数にも当てる（TECH.md §5.3）。
+英語の世界のスキル表の通常攻撃は、ゲームの訳の名前（`Normal Attack`）で入っているので、
+見分けは `i18n.game_forms(BASIC_ATTACK)` の形の全部と比べる（TECH.md §5.17）。
 """
 
-from instantale_modloader import battles, frames, saving, stays, ui
+from instantale_modloader import battles, frames, i18n, llm, saving, stays, ui
 
 LOG_BASENAME = "npc_skill_uses.log"
 LOG_TAG = "npc skill uses"
 
-#: 通常攻撃のスキル名。残り回数に関わらず審判に見せる。
+#: 通常攻撃のスキル名（原文）。残り回数に関わらず審判に見せる。
+#: 英語の世界のスキル表ではゲームの訳の名前になるので、比べるのは `is_basic_attack`。
 BASIC_ATTACK = "通常攻撃"
+
+#: 包む審判の関数（日本語用のモジュールの名前。言語別のモジュールにも `llm.wrap_prompt` で当てる）。
+REFEREE_NPC_TARGET = "scripts.llm.llm_manager_battle:referee_npc"
+REFEREE_NPC_REWRITE_TARGET = "scripts.llm.llm_manager_battle:referee_npc_rewrite"
 
 #: 強化・弱体の効果の種類。スキルの効果がこれだけなら、効果の続く間は選ばせない。
 LINGERING_TYPES = ("buff", "debuff")
@@ -53,9 +65,14 @@ def _uses(skill, key):
     return value if frames.is_number(value) else None
 
 
+def is_basic_attack(name):
+    """スキル名が通常攻撃か。原文とゲームの訳（英語の世界は `Normal Attack`）の全部と比べる。"""
+    return isinstance(name, str) and name in i18n.game_forms(BASIC_ATTACK)
+
+
 def usable(name, skill):
     """残り回数の上で審判に見せるスキルか。通常攻撃・上限の無いもの・残りの読めないものは見せる。"""
-    if name == BASIC_ATTACK:
+    if is_basic_attack(name):
         return True
     current, limit = _uses(skill, "current_uses"), _uses(skill, "max_uses")
     if current is None or limit is None or limit <= 0:
@@ -88,7 +105,7 @@ def usable_skills(skills, resting=()):
     if not isinstance(skills, dict):
         return None
     kept = {name: skill for name, skill in skills.items()
-            if usable(name, skill) and (name == BASIC_ATTACK or name not in resting)}
+            if usable(name, skill) and (is_basic_attack(name) or name not in resting)}
     return kept if len(kept) != len(skills) else None
 
 
@@ -190,11 +207,12 @@ def apply(ctx):
                         + (" of the rewrite" if rewrite else ""))
         return response
 
-    @ctx.wrap("scripts.llm.llm_manager_battle:referee_npc", required=False, safe=True)
+    # 言語別のモジュールの同じ関数にも当てる（英語の世界は scripts.llm.english の側が呼ばれる。TECH.md §5.3）
+    @llm.wrap_prompt(ctx, REFEREE_NPC_TARGET, required=False, safe=True)
     def referee_npc(orig, *args, **kwargs):
         return narrowed_call(orig, args, kwargs, rest_for_turn, rewrite=False)
 
-    @ctx.wrap("scripts.llm.llm_manager_battle:referee_npc_rewrite", required=False, safe=True)
+    @llm.wrap_prompt(ctx, REFEREE_NPC_REWRITE_TARGET, required=False, safe=True)
     def referee_npc_rewrite(orig, *args, **kwargs):
         """NPC の手の書き直し（`referee_npc` と同じく NPC の手を扱う。GAME.md §2.10）。
 

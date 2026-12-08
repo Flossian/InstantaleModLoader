@@ -811,4 +811,32 @@ assert store.load("廃都") == {"npc:5": {"k9": [4, 2]}}, store.load("廃都")
 assert any("left the companions in the world file '廃都'" in l and "廃都×死んだ人" in l for l in ctx.lines)
 MOD.ui.find_app = lambda: app
 
+# ---------------------------------------------------------------- 部位の札の訳
+from instantale_modloader import i18n
+with i18n.override("en"):
+    assert MOD.t(rules.LABELS["right_hand"]) == "R. Hand", MOD.t(rules.LABELS["right_hand"])
+    assert MOD.t(rules.LABELS["accessory2"]) == "Acc.", MOD.t(rules.LABELS["accessory2"])
+with i18n.override("ja"):
+    assert MOD.t(rules.LABELS["head"]) == "頭", MOD.t(rules.LABELS["head"])
+assert set(rules.LABELS) == set(rules.REGIONS), rules.LABELS
+
+# ---------------------------------------------------------------- 英語の世界の品（鍵はゲームの訳 Attack / Defense）
+en_sword = Item("en_sword", "weapon", "medium_weapon")
+en_sword.attributes = {"item_detail": "medium_weapon", "Attack": 88, "Buy Price": 500}
+en_knife = Item("en_knife", "weapon", "small_weapon")
+en_knife.attributes = {"item_detail": "small_weapon", "Attack": 20, "Buy Price": 50}
+en_helm = Item("en_helm", "wearable", "headgear")
+en_helm.attributes = {"item_detail": "headgear", "Defense": 40, "Sell Price": 30}
+en_mail = Item("en_mail", "wearable", "body_armor")
+en_mail.attributes = {"item_detail": "body_armor", "Defense": 120, "Sell Price": 90}
+assert rules.stat_of(en_sword, "攻撃力") == 88.0, rules.stat_of(en_sword, "攻撃力")
+assert rules.stat_of(en_mail, "防御力") == 120.0, rules.stat_of(en_mail, "防御力")
+assert rules.stat_of(en_mail, "攻撃力") == 0.0
+en_items = {it.id: it for it in (en_sword, en_knife, en_helm, en_mail)}
+en_slots = {"right_hand": "en_knife", "left_hand": "en_sword", "head": "en_helm", "body": "en_mail"}
+assert rules.best(en_slots, en_items, "weapon") is en_sword
+assert rules.best(en_slots, en_items, "wearable") is en_mail
+chosen_en, total_en = rules.combined(en_slots, en_items, "wearable", 50)
+assert chosen_en is en_mail and total_en == 120.0 + 40 * 0.5, (chosen_en, total_en)
+
 print("ok")

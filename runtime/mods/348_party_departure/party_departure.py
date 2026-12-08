@@ -35,10 +35,13 @@
 
 import time
 
-from instantale_modloader import frames, text_filters, ui
+from instantale_modloader import frames, i18n, text_filters, ui
 
 from . import farewell
 from .places import character_key, home_of, reshape
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 OWNER = "348_party_departure"
 
@@ -59,6 +62,9 @@ ALSO_ON_QUEST_RETIRE = False
 ANNOUNCE_DESTINATION = True
 # 解散を止めたときに「…はパーティから離脱した。」の代わりに出す文。
 KEEP_TEXT = "{name}はパーティに残り、引き続き行動を共にすることになった。"
+# `KEEP_TEXT` の既定の原文。値がこれと同じときだけ画面の言語で引き、手で書き換えた文は書いたまま出す
+# （設定の定数そのものには印を付けない。TECH.md §5.17）。
+DEFAULT_KEEP_TEXT = i18n.mark("{name}はパーティに残り、引き続き行動を共にすることになった。")
 
 # ---------------------------------------------------------------- コード側の設定
 DISBAND_MANAGERS = ("QuestEndManager",)
@@ -72,7 +78,7 @@ HOLD_SECONDS = 30.0
 
 # 離脱を告げる文の手掛かり。相手の名前が入っていることも併せて見る。
 LEAVE_TEXT_HINTS = ("パーティから離脱", "left the party")
-STAY_TEXT = "{name}は{place}に留まることになった。"
+STAY_TEXT = i18n.mark("{name}は{place}に留まることになった。")
 
 # `InstantaleApp.move_npc_to_facility` の引数の並び（`self` を除く。recon の signatures.json）。
 MOVE_ARGS = ("character_id", "character_instance", "target_facility", "target_node",
@@ -169,7 +175,10 @@ def apply(ctx):
         for key in list(shared.held):
             entry = fresh(shared.held, key)
             if entry is not None and entry["name"] and entry["name"] in context:
-                replaced = ui.fill_template(cfg.KEEP_TEXT, name=entry["name"])
+                template = cfg.KEEP_TEXT
+                if template == DEFAULT_KEEP_TEXT:
+                    template = t(template)
+                replaced = ui.fill_template(template, name=entry["name"])
                 write("quest end: text {!r} -> {!r}".format(frames.short(context, 60), frames.short(replaced, 60)))
                 return replaced
         return None
@@ -209,7 +218,7 @@ def apply(ctx):
         place = ui.facility_name(app, entry["facility"])
         if not place:
             return
-        text = ui.fill_template(STAY_TEXT, name=entry["name"], place=place)
+        text = ui.fill_template(t(STAY_TEXT), name=entry["name"], place=place)
         # 依頼の終わりは報酬・才能・要約と本文が続くので、流し終わるのを待つ。
         # 既に決まった出来事なので、待ちきれなくても出す。
         screen.when_idle(app, lambda: screen.say(app, text),

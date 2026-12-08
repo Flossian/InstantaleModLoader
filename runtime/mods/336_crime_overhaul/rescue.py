@@ -18,27 +18,34 @@
     → 撤退（`QuestRetireManager`）: 処刑（`ExecutionPhaseManager`）
 控えは `state\\crime_overhaul\\<世界×主人公>.json` の `rescue`（依頼の id・土地・手引きした人）。終われば消す。
 """
-from instantale_modloader import choices, frames, modnpc, npcs, quest_ends, quest_generation, ui, value_limits
+from instantale_modloader import (choices, frames, i18n, llm, modnpc, npcs, quest_ends, quest_generation, ui,
+                                  value_limits)
 
 from . import common, underworld
+
+t = i18n.translator(__file__)
 
 DEATH_SPEC = "ExecutionPhaseManager"
 #: MOD の人物（`modnpc.is_mod_npc`）はパーティに入れられないので手引き役に選ばない。
 #: ゲームの依頼の難易度の上限（`scripts.functions.QUEST_DIFFICULTY_VALUE_MAX`）が引けないときの値（`318_` と同じ。
 #: ローダの `value_limits.GAME_MAX`）。
 DIFFICULTY_MAX = value_limits.GAME_MAX
-JOIN_TEXT = "{name}が駆け付け、行動を共にする。"
+JOIN_TEXT = i18n.mark("{name}が駆け付け、行動を共にする。")
 QUEST_START_SPEC = "QuestStartManager"
 QUEST_TYPE = "settlement_quest"
-LABEL = "{name}の手引きに賭ける"
+LABEL = i18n.mark("{name}の手引きに賭ける")
+#: 前の版がセーブに焼いたボタンを見分ける末尾（焼かれたのは原文だけ）。押したときに `process_choice` へ渡す字も兼ねる。
 LABEL_HEAD = "の手引きに賭ける"
-OFFER_TEXT = "処刑の前夜、{name}が牢番を眠らせ、鍵を差し入れてきた。\n「今しかない。処刑場を抜ければ外だ」"
-LOOKING_TEXT = "{name}が手引きの段取りを囁いている……"
-FAILED_TEXT = "手引きは間に合わなかった。"
-FREE_TEXT = "{name}の手引きで処刑場の囲みを破り、外へ逃れた。"
-LAW_TEXT = "{town}の官憲が、逃亡した死刑囚を追い始めた。（手配度 {before} → {after}）"
-RETIRE_TEXT = "追い詰められ、再び捕らえられた。"
-NO_REWARD_TEXT = "（逃亡者に報酬を払う者はいない）"
+OFFER_TEXT = i18n.mark("処刑の前夜、{name}が牢番を眠らせ、鍵を差し入れてきた。\n「今しかない。処刑場を抜ければ外だ」")
+LOOKING_TEXT = i18n.mark("{name}が手引きの段取りを囁いている……")
+FAILED_TEXT = i18n.mark("手引きは間に合わなかった。")
+FREE_TEXT = i18n.mark("{name}の手引きで処刑場の囲みを破り、外へ逃れた。")
+LAW_TEXT = i18n.mark("{town}の官憲が、逃亡した死刑囚を追い始めた。（手配度 {before} → {after}）")
+RETIRE_TEXT = i18n.mark("追い詰められ、再び捕らえられた。")
+NO_REWARD_TEXT = i18n.mark("（逃亡者に報酬を払う者はいない）")
+#: 名前が引けないときの呼び名（画面に出す文にだけ入る。生成のプロンプトに入る街の名前は原文のまま）。
+SOMEONE = i18n.mark("誰か")
+TOWN_FALLBACK = i18n.mark("この街")
 
 BRIEF_TEXT = (
     "\n\n【処刑場からの脱出】この依頼は、死刑を言い渡されたプレイヤーが処刑の前夜に牢を抜け出し、"
@@ -47,6 +54,28 @@ BRIEF_TEXT = (
     "舞台は{town}の監獄と処刑場。enemies には看守・処刑場の兵・追手の衛兵などを、boss には処刑人か典獄長を立てること。"
     "quest_title は脱出行らしい名前にすること。報酬の話はしないこと。"
 )
+#: 日本語でない世界の生成の頼み文（その言語のプロンプトに入る。`llm.for_language` で引き、表に無い言語は原文）と、
+#: 土地の名前が引けないときの呼び名。見出しはゲームの英語のプロンプトの角括弧の形。
+BRIEF_TEXTS = {"en": {
+    "town": "this town",
+    "brief": (
+        "\n\n[Escape from the Execution Ground] Create this quest as an escape: the player, sentenced to death, "
+        "slips out of the cell on the eve of the execution and breaks through the execution ground "
+        "and the surrounding prison to get out. "
+        "The one who arranged it is {name}. Set the client (client_name) to {name}, "
+        "and make the client's words a short whisper urging the player to flee. "
+        "The setting is the prison and execution ground of {town}. Use jailers, execution ground soldiers, "
+        "pursuing guards and the like for enemies, and the executioner or the prison warden for boss. "
+        "Give quest_title a name that suits an escape. Do not talk about a reward."),
+}}
+
+
+def brief_text(name, town, lang=None):
+    """生成の頼み文。`lang` はプロンプトの言語（省けば今の言語）。日本語と表に無い言語は `BRIEF_TEXT`。"""
+    words = llm.for_language(BRIEF_TEXTS, lang)
+    if words is None:
+        return BRIEF_TEXT.format(name=name, town=town)
+    return words["brief"].format(name=name, town=words["town"] if town in (None, "", TOWN_FALLBACK) else town)
 
 
 affinity_of = npcs.affinity_value
@@ -143,7 +172,7 @@ def install(env):
             write("WARN rescue: ExecutionPhaseManager is not available")
             return
         save_rescue(app, None)
-        screen.say(app, RETIRE_TEXT)
+        screen.say(app, t(RETIRE_TEXT))
         screen.start_phase(app, cls(app), "嫌だ！")
 
     def schedule_execution(app):
@@ -180,7 +209,7 @@ def install(env):
         found = rescuer_of(app, cfg.RESCUE_AFFINITY)
         if found is None:
             return None
-        return [choices.Choice(LABEL.format(name=found[1]), on_press=press)]
+        return [choices.Choice(t(LABEL, name=found[1]), on_press=press)]
 
     def make_rescue(app):
         found = rescuer_of(app, cfg.RESCUE_AFFINITY)
@@ -194,12 +223,12 @@ def install(env):
         npc_id, name, affinity = found
         area = ui.current_area(app)
         area_id = ui.area_id_of(area)
-        town = ui.area_name(app, area, fallback="この街", limit=None)
+        town = ui.area_name(app, area, fallback=TOWN_FALLBACK, limit=None)    # 生成のプロンプトに入るので原文
         screen.busy_on(app)
-        screen.say(app, OFFER_TEXT.format(name=name))
+        screen.say(app, t(OFFER_TEXT, name=name))
         joined = join(app, npc_id, area_id)
         if joined:
-            screen.say(app, JOIN_TEXT.format(name=name))
+            screen.say(app, t(JOIN_TEXT, name=name))
         was_in_custody = env.in_custody(app)
         env.set_custody(app, True, "rescue")        # 外へ逃れるまで牢の中（`custody`）
 
@@ -213,9 +242,9 @@ def install(env):
         difficulty = rescue_difficulty(env.area_difficulty(app), party_level(app),
                                        cfg.RESCUE_DIFFICULTY_PLUS, difficulty_max())
         # 生成に脱出の指示と難易度を渡す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
-        quest_generation.offer(env.owner, env.ctx, brief=BRIEF_TEXT.format(name=name, town=town),
+        quest_generation.offer(env.owner, env.ctx, brief=brief_text(name, town),
                                difficulty=difficulty, tag="rescue", write=env.write)
-        screen.say(app, LOOKING_TEXT.format(name=name))
+        screen.say(app, t(LOOKING_TEXT, name=name))
         before = set(ui.quest_ids(app))
         try:
             display_cls(app).generate_random_quest()
@@ -228,7 +257,7 @@ def install(env):
         if not added:
             write("rescue: no quest was generated")
             undo("rescue not generated")
-            screen.say(app, FAILED_TEXT)
+            screen.say(app, t(FAILED_TEXT))
             choices.repaint(app)
             return
         quest_id = added[-1]
@@ -332,14 +361,14 @@ def install(env):
             common.remember_past(worlds.load(playthrough), rescue.get("quest"), rescue.get("title"),
                                  client=rescue.get("client"), name=rescue.get("name"))
             worlds.save(playthrough)
-        lines = [FREE_TEXT.format(name=rescue.get("name") or "誰か"), NO_REWARD_TEXT]
+        lines = [t(FREE_TEXT, name=rescue.get("name") or t(SOMEONE)), t(NO_REWARD_TEXT)]
         area_id = str(rescue.get("area") or "")
         entry = ui.area_record(getattr(app, "player", None), area_id)
         before = ui.lawfulness_of(entry)
         loss = max(0, int(cfg.RESCUE_LOSS))
         if before is not None and loss and ui.set_lawfulness(entry, before - loss):
-            town = ui.area_name(app, area_id, fallback="この街", limit=None)
-            lines.append(LAW_TEXT.format(town=town, before=before, after=before - loss))
+            town = ui.area_name(app, area_id, fallback=t(TOWN_FALLBACK), limit=None)
+            lines.append(t(LAW_TEXT, town=town, before=before, after=before - loss))
         write("rescue: escaped (quest {}); gold {} -> {} kept {}".format(
             rescue.get("quest"), before_gold, after_gold, before_gold))
 

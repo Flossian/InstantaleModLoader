@@ -20,7 +20,7 @@ MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import prices, ui, wanted  # noqa: E402
+from instantale_modloader import i18n, prices, ui, wanted  # noqa: E402
 
 
 def load_parts():
@@ -135,6 +135,14 @@ try:
     check("怯える1行", screen.said == [law.SHOP_NOTICE_TEXT.format(
         pct=10, sell=law.SHOP_NOTICE_SELL.format(pct=10))], screen.said)
     check("ログは率", any(line.startswith("shop: lawfulness -20 -> buy -10%") for line in lines), lines)
+    with i18n.override("en"):
+        enter()
+    check("英語では訳した1行（売値の部品も訳す）",
+          screen.said == ["The shopkeeper recognized your face from a wanted poster and, frightened, "
+                          "changed the prices in your favor. (Buy price -10%, Sell price +10%)"], screen.said)
+    enter()
+    check("日本語に戻せば原文の1行", screen.said == [law.SHOP_NOTICE_TEXT.format(
+        pct=10, sell=law.SHOP_NOTICE_SELL.format(pct=10))], screen.said)
 
     print("委縮しない")
     keeper.relationship = {"player": {"affinity": 40}}

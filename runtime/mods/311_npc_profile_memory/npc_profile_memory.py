@@ -172,8 +172,23 @@ LEGACY_SLOTS = ("好み", "嫌悪", "経歴", "人間関係", "目標", "秘密"
 NO_CHANGE = "変更なし"
 EMPTY_WORDS = ("なし", "特になし", "不明", "無し", "該当なし", "none", NO_CHANGE)
 
+#: 英語の答えの空の語（小文字。末尾の「.」「!」は落として比べる）。日本語の世界の判定には効かない形にする。
+EMPTY_WORDS_EN = ("none", "nothing", "n/a", "no change", "no changes", "unchanged", "nothing new",
+                  "no new information", "nothing to add", "nothing to record")
+#: 英語の答えで「新しく分かったことは無い」と言っている印（小文字の部分一致。`_parse_plain`）。
+NO_NEWS_MARKS_EN = ("no new information", "nothing new", "no new facts", "no new details",
+                    "nothing to add", "nothing to record")
+#: 上の印を見る答えの長さの上限（字）。
+NO_NEWS_MAX_CHARS_EN = 200
+
 PROFILE_HEADING = "【会話から形成された追加プロフィール】"
 ABOUT_PLAYER_HEADING = "【この人物から見た{player}】"
+
+#: 会話の相手の `profile` に足す控えの見出しと但し書きの、言語ごとの形（言語コード → 文）。
+#: ゲームのプロンプトの途中に入るので、その言語の文を持つ。表に無い言語は日本語の形。
+#: 英語の見出しはゲームの英語の第一声・語りのプロンプトの【…】の形に揃える。
+PROFILE_HEADINGS = {"ja": PROFILE_HEADING, "en": "【Additional profile formed through conversations】"}
+ABOUT_PLAYER_HEADINGS = {"ja": ABOUT_PLAYER_HEADING, "en": "【{player} as seen by this person】"}
 
 # 控えの鍵と、ファイルに書くときの並び。
 # 順番を保つ（増えた鍵を後ろに足すだけにすると、
@@ -212,6 +227,35 @@ ELAPSED_SPANS = (
     (1000, "1年以上前"),
 )
 ELAPSED_SPAN_LONGEST = "何年も前"
+
+#: 経過日数の但し書きの、言語ごとの形（`ELAPSED_HEADING` / `ELAPSED_BODY` / `ELAPSED_SPANS` / `ELAPSED_SPAN_LONGEST`）。
+#: 会話のプロンプトに入る形だけ。抽出のプロンプト（日本語のまま）は日本語の言い方を使う。
+ELAPSED_HEADINGS = {"ja": ELAPSED_HEADING, "en": "【Time since you last talked with {player}】"}
+ELAPSED_BODIES = {
+    "ja": ELAPSED_BODY,
+    "en": ("{span}. The last conversation took place that long ago, so do not talk as if you were picking it up "
+           "right where it left off. However, as long as you both stay in the same land, you would have been "
+           "seeing each other day to day, so do not treat this as a reunion after a long separation either. "
+           "People do not count the days, so do not say the exact number of days."),
+}
+ELAPSED_SPANS_BY_LANGUAGE = {
+    "ja": (ELAPSED_SPANS, ELAPSED_SPAN_LONGEST),
+    "en": (((1, "The day before"), (6, "A few days ago"), (12, "About a week ago"), (24, "About half a month ago"),
+            (45, "About a month ago"), (150, "A few months ago"), (270, "About half a year ago"),
+            (450, "About a year ago"), (1000, "Over a year ago")), "Years ago"),
+}
+
+#: 名前が引けないときの言い方（会話のプロンプトに入る形）。
+NPC_FALLBACKS = {"ja": "その相手", "en": "that person"}
+PLAYER_FALLBACKS = {"ja": "冒険者", "en": "the adventurer"}
+
+#: `INJECT_CHARS` は全角の字数で決めた目安。抽出のプロンプトに書く上限は、英語では同じ中身が収まる長さにする
+#: （言語コード → 倍率。ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その間の 2.5 倍）。
+#: 表に無い言語は日本語の字数のまま。
+INJECT_SCALE = {"ja": 1, "en": 2.5}
+
+#: 抽出のプロンプト（日本語のまま）に、日本語でない世界でだけ足す決まり。記録は会話のプロンプトに入るので、その言語で書かせる。
+RECORD_LANGUAGE_RULE = "- profile・about_player・new_facts はすべて{language}で書く"
 
 # 抽出LLMに書かせる JSON の鍵。
 KEY_CHANGED = "changed"
@@ -292,20 +336,32 @@ def elapsed_days(record, today):
     return days if days > 0 else None
 
 
-def elapsed_span(days):
-    """経過日数を `ELAPSED_SPANS` の大まかな言い方にする。"""
-    for limit, span in ELAPSED_SPANS:
+def form_of(table, lang="ja"):
+    """言語ごとの形の表から、言語 `lang` の形。表に無い言語は日本語の形（`llm.for_language` の `fallback`）。"""
+    return llm.for_language(table, lang or "ja", fallback="ja")
+
+
+def elapsed_span(days, lang="ja"):
+    """経過日数を `ELAPSED_SPANS` の大まかな言い方にする。`lang` を渡すとその言語の言い方（表に無ければ日本語）。"""
+    spans, longest = form_of(ELAPSED_SPANS_BY_LANGUAGE, lang)
+    for limit, span in spans:
         if days <= limit:
             return span
-    return ELAPSED_SPAN_LONGEST
+    return longest
 
 
-def elapsed_note(days, player_name):
-    """経過日数の但し書き。日数が無ければ空文字。"""
+def elapsed_note(days, player_name, lang="ja"):
+    """経過日数の但し書き。日数が無ければ空文字。`lang` は会話のプロンプトの言語（省けば日本語）。"""
     if not days:
         return ""
-    return "{}\n{}".format(ELAPSED_HEADING.format(player=player_name),
-                           ELAPSED_BODY.format(span=elapsed_span(days)))
+    return "{}\n{}".format(form_of(ELAPSED_HEADINGS, lang).format(player=player_name),
+                           form_of(ELAPSED_BODIES, lang).format(span=elapsed_span(days, lang)))
+
+
+def inject_chars(lang=None):
+    """抽出のプロンプトに書く人物像の上限。`INJECT_CHARS` に言語 `lang`（省けば今のプロンプトの言語）の倍率を掛ける。"""
+    scale = llm.for_language(INJECT_SCALE, lang) or 1
+    return int(round(INJECT_CHARS * scale))
 
 
 def recent_facts(record):
@@ -417,6 +473,11 @@ def _parse_plain(body):
             and any(word in body for word in ("無い", "ない", "ありません",
                                               "存在しません", "見当たりません"))):
         return {}
+    # 英語の答え（英語の世界）の同じ2つの判定。日本語の語には当たらない形にしてある
+    # （印は短い答えだけで見る。長い人物像の文の中の言い回しで本文ごと捨てない）
+    if plain.rstrip(".! ") in EMPTY_WORDS_EN or (
+            len(plain) <= NO_NEWS_MAX_CHARS_EN and any(mark in plain for mark in NO_NEWS_MARKS_EN)):
+        return {}
     return {KEY_PROFILE: body}
 
 
@@ -457,9 +518,9 @@ def apply(ctx):
 
     character_of = ui.character_of
 
-    def name_of(app, npc_id):
-        # 文言に混ぜるので、引けないときは id ではなく「その相手」。
-        return ui.character_name(app, npc_id, fallback="その相手")
+    def name_of(app, npc_id, lang=None):
+        # 文言に混ぜるので、引けないときは id ではなく「その相手」（プロンプトの言語の言い方。`NPC_FALLBACKS`）。
+        return ui.character_name(app, npc_id, fallback=form_of(NPC_FALLBACKS, lang or llm.prompt_language()))
 
     def npc_id_of(app, character_instance):
         """相手の id。`world.characters` の鍵から引く。`.id` には頼らない。
@@ -653,9 +714,9 @@ def apply(ctx):
                           len(_field(record, "about_player")),
                           len(update.get(KEY_NEW_FACTS) or ())))
 
-    def player_name_of(app):
+    def player_name_of(app, lang=None):
         # 読み方はローダの `ui.player_name`。代わりの語は頼みの文に入るので、この MOD の語を渡す。
-        return ui.player_name(app, "冒険者", limit=40)
+        return ui.player_name(app, form_of(PLAYER_FALLBACKS, lang or llm.prompt_language()), limit=40)
 
     def game_day(app):
         """いまのゲーム内日数。読めなければ `None`（そのときは何も言わない）。
@@ -689,25 +750,26 @@ def apply(ctx):
             record[DAY_KEY] = day
             save_bucket(key, bucket)
 
-    def memory_block(record, player_name, today=None):
+    def memory_block(record, player_name, today=None, lang="ja"):
         """控えを、プロフィール欄に足す本文にする。空なら空文字。
 
         人物像とプレイヤーへの認識を見出しで分ける。
         1つに繋げると、会話の LLM が「この人物の設定」と「相手についての記憶」を混同して、プレイヤーの経歴を
         NPC 自身の経歴として話し始める。
+        見出しと但し書きは会話のプロンプトの言語 `lang` の形（省けば日本語。`PROFILE_HEADINGS` ほか）。
         """
         blocks = []
         profile = _field(record, "profile")
         if profile:
-            blocks.append(PROFILE_HEADING + "\n" + profile)
+            blocks.append(form_of(PROFILE_HEADINGS, lang) + "\n" + profile)
         about = _field(record, "about_player") if RECORD_PLAYER_MEMORY else ""
         if about:
-            blocks.append(ABOUT_PLAYER_HEADING.format(player=player_name)
+            blocks.append(form_of(ABOUT_PLAYER_HEADINGS, lang).format(player=player_name)
                           + "\n" + about)
         # 経過日数はいちばん後ろに置く。
         # 人物像より後に読ませたいのは、
         # これが人物の設定ではなく「いつの話か」の但し書きだから。
-        note = elapsed_note(elapsed_days(record, today), player_name)
+        note = elapsed_note(elapsed_days(record, today), player_name, lang)
         if note:
             blocks.append(note)
         return "\n\n".join(blocks)
@@ -729,8 +791,10 @@ def apply(ctx):
             note_inject("{}: cannot name the character ({})".format(
                 label, type(info.get("character")).__name__))
             return None
-        addition = memory_block(record_of(app, npc_id), player_name_of(app),
-                                game_day(app))
+        # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。前の版のローダには無いので今のプロンプトの言語
+        lang = info.get("lang") or llm.prompt_language()
+        addition = memory_block(record_of(app, npc_id), player_name_of(app, lang),
+                                game_day(app), lang)
         if not addition:
             note_inject("{}: nothing recorded for {!r} ({})".format(
                 label, name_of(app, npc_id), npc_id))
@@ -828,7 +892,8 @@ def apply(ctx):
                 status = ui.quest_status(quest) if quest is not None else None
                 if status == ui.QUEST_COMPLETED \
                         and str(quest_id) not in hidden and str(quest_id) not in others:
-                    done.append((quest_id, frames.short(ui.quest_value(quest, "quest_title", "依頼"), 60)))
+                    # 題は抽出のプロンプトの材料なので切らない（英語の題が 60 字で欠けていた）。
+                    done.append((quest_id, frames.short(ui.quest_value(quest, "quest_title", "依頼"), None)))
             done.sort(key=lambda pair: ui.id_sort_key(pair[0]))
             return [title for _qid, title in done[-FINISHED_QUESTS_TOLD:]]
         except Exception:
@@ -869,6 +934,8 @@ def apply(ctx):
             # ワーカーは `app` を触らないので、
             # 日を跨ぐ処理に必要な値は全部この写しに乗せておく。
             "day": game_day(app),
+            # プロンプトの言語もここで採る（記録を書かせる言語と字数の上限。`build_messages`）。
+            "lang": llm.prompt_language(),
         }
 
     def build_messages(snapshot, record):
@@ -891,12 +958,16 @@ def apply(ctx):
         """
         npc_name = snapshot["npc_name"]
         player_name = snapshot["player_name"]
-        about_chars = max(1, INJECT_CHARS // ABOUT_PLAYER_RATIO)
+        # 日本語でない世界では、記録は会話のプロンプトに入るのでその言語で書かせ、上限の字数もその言語の長さにする。
+        # 写しに言語が無ければ（古い形の写し）日本語の世界と同じ。
+        lang = snapshot.get("lang") or llm.BASE_PROMPT_LANGUAGE
+        limit_chars = inject_chars(lang)
+        about_chars = max(1, limit_chars // ABOUT_PLAYER_RATIO)
         fields = [
             '"{}": 記録に加えるものが有れば "true"、何も無ければ "false"'.format(
                 KEY_CHANGED),
             '"{}": 更新後の{}自身の人物像の全文（{}文字以内）'.format(
-                KEY_PROFILE, npc_name, INJECT_CHARS),
+                KEY_PROFILE, npc_name, limit_chars),
         ]
         if RECORD_PLAYER_MEMORY:
             fields.append(
@@ -931,6 +1002,8 @@ def apply(ctx):
             "- 書き足すのではなく要約して統合し、各項目を指定の文字数以内に収める"
         ).format(fields="\n- ".join(fields), changed=KEY_CHANGED,
                  about=KEY_ABOUT_PLAYER, facts=FACTS_HEADING)
+        if llm.language_rule(lang):
+            instruction += "\n" + RECORD_LANGUAGE_RULE.format(language=llm.language_name(lang))
         blocks = [
             "【{}の素性（ゲームの記録）】\n- プロフィール: {}\n- 人格: {}\n- 役割: {}"
             .format(npc_name, snapshot["game_profile"], snapshot["personality"],
@@ -962,11 +1035,11 @@ def apply(ctx):
                 FINISHED_QUESTS_HEADING, "\n".join("- " + title for title in finished),
                 FINISHED_QUESTS_BODY.format(player=player_name)))
         blocks.append("【新しい会話】\n{}".format(snapshot["transcript"]))
-        return [
+        return llm.add_language_rule([
             {"role": "user", "content": instruction + "\n\n" + "\n\n".join(blocks)},
             {"role": "user", "content": "<行動: 記録を更新する。依頼の報告の仕方、報酬の受け取り方、"
                                         "依頼の後の手続きの話は、人物像にも事実にも入れない>"},
-        ]
+        ], lang)
 
     def extract(snapshot):
         record = record_for(snapshot["world"], snapshot["npc_id"],

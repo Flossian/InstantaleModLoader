@@ -6,7 +6,7 @@
 
 import random
 
-from instantale_modloader import frames
+from instantale_modloader import frames, items
 
 #: 能力値の鍵（`ability_scores` の綴り。GAME.md の NPC ひな型と `313_` の `ABILITIES`）。
 ABILITIES = ("strength", "dexterity", "constitution",
@@ -25,7 +25,16 @@ _KEY_OF = {label: key for table in LABELS.values() for key, label in table.items
 EQUIPMENT_TYPES = ("weapon", "wearable")
 
 #: 値段の鍵（`129_`）。補正の行はこの手前に入れる（`801_` のスキル名と同じ置き方）。
+#: 品の鍵が値段の鍵かは `is_price_key` で見る（この組は名前を引く側のために残す）。
 PRICE_KEYS = ("買価", "売価", "buy price", "sell price", "Buy price", "Sell price")
+#: 値段の鍵の原文。品に在る綴りはローダの `items.attr_key` が引く
+#: （英語の世界の品の `Buy Price` / `Sell Price` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+PRICE_NAMES = ("買価", "売価")
+
+
+def is_price_key(key):
+    """品の `attributes` の鍵 `key` が値段の鍵か（綴りと言語によらない）。"""
+    return any(items.attr_is(key, name) for name in PRICE_NAMES)
 
 #: MOD 専用の乱数（ゲームの乱数の並びを動かさない）。
 RNG = random.Random()
@@ -89,7 +98,7 @@ def write(item, bonus, lang):
         return False
     labels = LABELS.get(lang) or LABELS["ja"]
     rows = [(k, v) for k, v in attributes.items() if k not in _KEY_OF]
-    at = next((i for i, (k, _) in enumerate(rows) if k in PRICE_KEYS), len(rows))
+    at = next((i for i, (k, _) in enumerate(rows) if is_price_key(k)), len(rows))
     added = [(labels[key], "+{}".format(bonus[key])) for key in ABILITIES if bonus.get(key)]
     attributes.clear()
     attributes.update(rows[:at] + added + rows[at:])

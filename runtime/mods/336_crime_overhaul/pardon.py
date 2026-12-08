@@ -60,7 +60,9 @@
 片方だけが残ることはない。
 """
 
-from instantale_modloader import choices, ui, wanted
+from instantale_modloader import choices, i18n, ui, wanted
+
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "office_pardon.log"
 
@@ -75,19 +77,21 @@ MARK = "mod_pardon_action"
 CONFIRM_SCREEN = "pardon_confirm"
 
 # ---------------------------------------------------------------- 画面に出す文言
-BUTTON_LABEL = "罰金を納めて手配を解く({price}G)"
-BUTTON_LABEL_FREE = "手配を解いてもらう"
-ANNOUNCE_TEXT = "窓口の帳面に、{area}で手配された者として名が載っている。"
-CONFIRM_TEXT = ("{area}での手配について、役場の窓口に問う。"
-                "「{price}ゴールド。それで帳消しです」")
-CONFIRM_DETAIL = "（手配度 {wanted} ／ 手持ち {gold}ゴールド）"
-PAY_LABEL = "{price}ゴールドを納める"
-CANCEL_LABEL = "やめておく"
-CANCEL_TEXT = "窓口を離れた。"
-PAID_TEXT = "役場に{price}ゴールドを納めた。"
-CLEARED_TEXT = "{area}での手配は取り消された。"
-BROKE_TEXT = "「その額を持たない者に、書き換える帳面はありません」"
-BROKE_DETAIL = "（罰金 {price}ゴールド ／ 手持ち {gold}ゴールド）"
+BUTTON_LABEL = i18n.mark("罰金を納めて手配を解く({price}G)")
+BUTTON_LABEL_FREE = i18n.mark("手配を解いてもらう")
+ANNOUNCE_TEXT = i18n.mark("窓口の帳面に、{area}で手配された者として名が載っている。")
+CONFIRM_TEXT = i18n.mark("{area}での手配について、役場の窓口に問う。"
+                         "「{price}ゴールド。それで帳消しです」")
+CONFIRM_DETAIL = i18n.mark("（手配度 {wanted} ／ 手持ち {gold}ゴールド）")
+PAY_LABEL = i18n.mark("{price}ゴールドを納める")
+CANCEL_LABEL = i18n.mark("やめておく")
+CANCEL_TEXT = i18n.mark("窓口を離れた。")
+PAID_TEXT = i18n.mark("役場に{price}ゴールドを納めた。")
+CLEARED_TEXT = i18n.mark("{area}での手配は取り消された。")
+BROKE_TEXT = i18n.mark("「その額を持たない者に、書き換える帳面はありません」")
+BROKE_DETAIL = i18n.mark("（罰金 {price}ゴールド ／ 手持ち {gold}ゴールド）")
+#: 土地の名前が引けないときの呼び名（画面に出す文にだけ入る）。
+HERE_FALLBACK = i18n.mark("この土地")
 
 # 309 の版3までがセーブに焼いた自前のボタンの文言（窓口 `choices` の `labels`。無害な spec で印の無いものを外す）。
 # 版3までは自前のボタンを一覧に物として置いていたので、セーブに文言と spec が残った。
@@ -95,8 +99,8 @@ BROKE_DETAIL = "（罰金 {price}ゴールド ／ 手持ち {gold}ゴールド�
 # `PAY_LABEL` / `CANCEL_LABEL` は入れない。
 # 「やめておく」は `302_` も出す文言で、こちらのものだと言い切れない。
 OUR_LABELS = (BUTTON_LABEL.split("(")[0], BUTTON_LABEL_FREE)
-GONE_TEXT = "（手配はもう残っていない）"
-FAILED_TEXT = "（帳面は書き換えられなかった）"
+GONE_TEXT = i18n.mark("（手配はもう残っていない）")
+FAILED_TEXT = i18n.mark("（帳面は書き換えられなかった）")
 
 #: ここが真の間はボタンを出さない。
 #: 戦闘中・会話中など。
@@ -162,7 +166,7 @@ def install(env):
         weight = wanted.weight_of(lawfulness)
         if weight <= 0:
             return None
-        return (ui.area_name(app, area, fallback="この土地", limit=None),
+        return (ui.area_name(app, area, fallback=t(HERE_FALLBACK), limit=None),
                 entry, weight, price_for(weight, cfg.PARDON_PRICE_PER_POINT))
 
     def at_office(app):
@@ -199,15 +203,15 @@ def install(env):
         if found is None:
             return None
         area_name, _entry, weight, price = found
-        label = (coins(BUTTON_LABEL.format(price=money(price))) if price > 0
-                 else BUTTON_LABEL_FREE)
+        label = (coins(t(BUTTON_LABEL, price=money(price))) if price > 0
+                 else t(BUTTON_LABEL_FREE))
         if cfg.PARDON_ANNOUNCE_ON_ARRIVAL:
             key = facility_key(app)
             if state["announced"] != key:
                 state["announced"] = key
                 write("offer: {!r} wanted={} price={} label={!r}".format(
                     area_name, weight, price, label))
-                screen.say(app, ANNOUNCE_TEXT.format(area=area_name))
+                screen.say(app, t(ANNOUNCE_TEXT, area=area_name))
         # 移動（出口）の手前に置く。
         # 役場でできることを先に、その場を離れる選択肢を後に、
         # という並びはゲーム自身の施設の選択肢と同じ。
@@ -221,15 +225,15 @@ def install(env):
         if found is None:
             # 押すまでの間に手配が消えている（別経路で戻された等）。
             write("confirm: nothing is pending any more")
-            screen.say(app, GONE_TEXT)
+            screen.say(app, t(GONE_TEXT))
             restore(app, "not wanted")
             return
         area_name, _entry, weight, price = found
         gold = ui.gold_of(app)
-        screen.say(app, coins(CONFIRM_TEXT.format(
-            area=area_name, price=money(price))))
-        screen.say(app, coins(CONFIRM_DETAIL.format(
-            wanted=weight, gold=money(gold) if gold is not None else "?")))
+        screen.say(app, coins(t(CONFIRM_TEXT,
+                                area=area_name, price=money(price))))
+        screen.say(app, coins(t(CONFIRM_DETAIL,
+                                wanted=weight, gold=money(gold) if gold is not None else "?")))
         write("confirm: {!r} wanted={} price={} gold={}".format(
             area_name, weight, price, gold))
         env.open_screen(app, CONFIRM_SCREEN)
@@ -239,9 +243,10 @@ def install(env):
         found = wanted_here(app) if at_office(app) else None
         if found is None:
             return None
-        pay_label = coins(PAY_LABEL.format(price=money(found[3])))
+        pay_label = coins(t(PAY_LABEL, price=money(found[3])))
+        cancel_label = t(CANCEL_LABEL)
         return [choices.Choice(pay_label, on_press=_press("pay", pay_label)),
-                choices.Choice(CANCEL_LABEL, on_press=_press("cancel", CANCEL_LABEL))]
+                choices.Choice(cancel_label, on_press=_press("cancel", cancel_label))]
 
     def restore(app, why):
         """確認の画面を閉じて役場の選択肢に戻す（下の選択肢は窓口が書き換えずに残している）。
@@ -259,7 +264,7 @@ def install(env):
         found = wanted_here(app)
         if found is None:
             write("pay: nothing is pending any more")
-            screen.say(app, GONE_TEXT)
+            screen.say(app, t(GONE_TEXT))
             restore(app, "not wanted")
             return
         area_name, entry, weight, price = found
@@ -270,14 +275,14 @@ def install(env):
             # 手配だけ消して金を取らない（あるいはその逆）にならないよう、
             # ここで降りる。
             write("WARN pay: cannot read player.gold; refusing")
-            screen.say(app, FAILED_TEXT)
+            screen.say(app, t(FAILED_TEXT))
             restore(app, "no gold field")
             return
         if gold < price:
             write("pay: refused; price={} gold={}".format(price, gold))
-            screen.say(app, BROKE_TEXT)
-            screen.say(app, coins(BROKE_DETAIL.format(price=money(price),
-                                                      gold=money(gold))))
+            screen.say(app, t(BROKE_TEXT))
+            screen.say(app, coins(t(BROKE_DETAIL, price=money(price),
+                                    gold=money(gold))))
             restore(app, "not enough gold")
             return
 
@@ -287,7 +292,7 @@ def install(env):
         after = max(before, int(cfg.PARDON_RESTORE_TO), wanted.WANTED_BELOW)
         if not ui.set_lawfulness(entry, after):
             write("WARN pay: cannot write lawfulness; nothing was charged")
-            screen.say(app, FAILED_TEXT)
+            screen.say(app, t(FAILED_TEXT))
             restore(app, "cannot write lawfulness")
             return
         if price > 0 and ui.set_gold(app, gold - price, refresh=True) is None:
@@ -295,7 +300,7 @@ def install(env):
             # 片方だけ通さない。
             ui.set_lawfulness(entry, before)
             write("WARN pay: cannot write gold; lawfulness rolled back")
-            screen.say(app, FAILED_TEXT)
+            screen.say(app, t(FAILED_TEXT))
             restore(app, "cannot write gold")
             return
 
@@ -303,13 +308,13 @@ def install(env):
         write("paid: {!r} price={} gold {} -> {} lawfulness {} -> {} (wanted {})"
               .format(area_name, price, gold, gold - price, before, after, weight))
         if price > 0:
-            screen.say(app, coins(PAID_TEXT.format(price=money(price))))
-        screen.say(app, CLEARED_TEXT.format(area=area_name))
+            screen.say(app, coins(t(PAID_TEXT, price=money(price))))
+        screen.say(app, t(CLEARED_TEXT, area=area_name))
         restore(app, "paid")
 
     def cancel(app):
         write("cancelled")
-        screen.say(app, CANCEL_TEXT)
+        screen.say(app, t(CANCEL_TEXT))
         restore(app, "cancelled")
 
     ACTIONS = {"open": open_confirm, "pay": pay, "cancel": cancel}

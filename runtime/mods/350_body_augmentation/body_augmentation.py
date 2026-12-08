@@ -21,6 +21,9 @@
   世界ごとの設定は `state\\body_augmentation\\<世界>.json`（同梱の `tool.py` が書く）
 - 違法の改造を持ったまま治療院で治療・施術・取り外しを受けると、その土地の手配度が下がる
 - 施術・失敗・取り外しのたびに、主人公の `life_log` へ1行足す（改造そのものはセーブに書かない）
+
+画面に出る文は日本語の原文を `i18n.mark` で持ち、出す所で `t()` に通す（`lang/<言語>.json`。TECH.md §5.17）。
+人生の記録・LLM へ送る文・控えに書く値は原文のまま。題と違法の呼び方は、既定の語のときだけ訳す（`shown_words`）。
 """
 
 import os
@@ -28,10 +31,13 @@ import random
 import threading
 import typing
 
-from instantale_modloader import (abilities, battle_effects, choices, durations, equipment, frames, hudicons, ids,
-                                  items, llm, loads, modnpc, panels, quest_ends, shop_lineup, state as loader_state, ui)
+from instantale_modloader import (abilities, battle_effects, choices, durations, equipment, frames, hudicons, i18n,
+                                  ids, items, llm, loads, modnpc, panels, quest_ends, shop_lineup,
+                                  state as loader_state, ui)
 
 from . import prompts, rules, window
+
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。`tools/check_mods.py` が AST で突き合わせる）
 THEME = "自動"                 # 見た目の種類。自動 / 機械 / 魔術 / 中立
@@ -57,31 +63,75 @@ WORLD_SETTINGS = ("THEME", "TITLE", "ILLEGAL_WORD", "RETURN_ITEM", "FEE_BASE", "
                   "FAIL_PERCENT", "ILLEGAL_FAIL", "OVERLOAD_FAIL", "DISCOVERY_LAW", "SHOP_NOTE", "SPECIAL_MIN_RARITY")
 
 # ---- 文（ゲーム画面の文は常体）
-INSTALL_TEXT = "{place}で{days}の入院をして施術を受けた。{part}に「{name}」を組み込んだ。"
-INSTALL_ILLEGAL_TEXT = "{place}の奥の部屋で{days}を過ごし、{part}に「{name}」を組み込ませた。"
-TRY_TEXT = "{place}で{days}の入院をして施術を受けた。"
-TRY_ILLEGAL_TEXT = "{place}の奥の部屋で{days}を過ごした。"
-FAIL_TEXT = "施術はうまくいかなかった。{part}に怪我を負い（怪我 +{amount}）、{item}は使い物にならなくなった。"
-FAIL_OVERLOAD_TEXT = "先に入れていた「{name}」も巻き込まれて壊れた。"
-REMOVE_TEXT = "{place}で{days}の入院をして、{part}の「{name}」を取り外した。"
-RESTORE_TEXT = "失っていた{part}の働きを、「{name}」が取り戻した。"
-RAMPAGE_TEXT = "暴走の負荷で{part}が傷んだ。"
-RETURN_TEXT = "{item}は手元に戻った。"
-NO_RETURN_TEXT = "取り外した{item}は、もう使えない。"
-CANNOT_RETURN_TEXT = "{item}を持ち物に戻せないため、取り外しをやめた。代金は返された。"
-PAID_TEXT = "代金{fee}Gを支払った。"
-DISCOVERED_TEXT = "医師は{illegal}に気付き、役人へ届け出た。この土地での立場が悪くなった。"
-NO_GOLD_TEXT = "代金が足りない。"
-NO_ROOM_TEXT = "所持品に空きが無い。"
-GONE_TEXT = "選んだアイテムが持ち物に見当たらない。"
-EQUIPPED_TEXT = "身に着けているアイテムは組み込めない。"
+INSTALL_TEXT = i18n.mark("{place}で{days}の入院をして施術を受けた。{part}に「{name}」を組み込んだ。")
+INSTALL_ILLEGAL_TEXT = i18n.mark("{place}の奥の部屋で{days}を過ごし、{part}に「{name}」を組み込ませた。")
+TRY_TEXT = i18n.mark("{place}で{days}の入院をして施術を受けた。")
+TRY_ILLEGAL_TEXT = i18n.mark("{place}の奥の部屋で{days}を過ごした。")
+FAIL_TEXT = i18n.mark("施術はうまくいかなかった。{part}に怪我を負い（怪我 +{amount}）、{item}は使い物にならなくなった。")
+FAIL_OVERLOAD_TEXT = i18n.mark("先に入れていた「{name}」も巻き込まれて壊れた。")
+REMOVE_TEXT = i18n.mark("{place}で{days}の入院をして、{part}の「{name}」を取り外した。")
+RESTORE_TEXT = i18n.mark("失っていた{part}の働きを、「{name}」が取り戻した。")
+RAMPAGE_TEXT = i18n.mark("暴走の負荷で{part}が傷んだ。")
+RETURN_TEXT = i18n.mark("{item}は手元に戻った。")
+NO_RETURN_TEXT = i18n.mark("取り外した{item}は、もう使えない。")
+CANNOT_RETURN_TEXT = i18n.mark("{item}を持ち物に戻せないため、取り外しをやめた。代金は返された。")
+PAID_TEXT = i18n.mark("代金{fee}Gを支払った。")
+DISCOVERED_TEXT = i18n.mark("医師は{illegal}に気付き、役人へ届け出た。この土地での立場が悪くなった。")
+NO_GOLD_TEXT = i18n.mark("代金が足りない。")
+NO_ROOM_TEXT = i18n.mark("所持品に空きが無い。")
+GONE_TEXT = i18n.mark("選んだアイテムが持ち物に見当たらない。")
+EQUIPPED_TEXT = i18n.mark("身に着けているアイテムは組み込めない。")
+#: 人生の記録（`life_log`）の文。ゲームが LLM へ渡すので原文のまま書く（`t()` に通さない）。
 RECORD_MARK = "〈施術の記録〉"
 RECORD_INSTALL = "{player}は{area}で{part}に{name}を組み込んだ。"
 RECORD_FAIL = "{player}は{area}で{part}への施術に失敗し、傷を負った。"
 RECORD_REMOVE = "{player}は{area}で{part}の{name}を取り外した。"
 AREA_FALLBACK = "この土地"
-PLACE_FALLBACK = "施設"
+#: 施設の名前が読めないときの呼び名。控えと施設の主の素性には原文、画面では `shown_place` で引く。
+PLACE_FALLBACK = i18n.mark("施設")
 PLAYER_FALLBACK = "主人公"
+#: 言語別のプロンプトのモジュールが読む世界での、人生の記録の文と予備の呼び名（言語コード → 鍵 → 文）。
+#: 表に無い言語は上の日本語の文。部位の名前は画面の形（`rules.shown_part`）で埋める。
+RECORD_TEXTS = {"en": {
+    "mark": "〈Procedure record〉",
+    "install": "{player} had {name} built into their {part} in {area}.",
+    "fail": "{player}'s procedure on their {part} failed in {area}, leaving them injured.",
+    "remove": "{player} had {name} removed from their {part} in {area}.",
+    "area": "this land",
+    "player": "the protagonist",
+}}
+#: 画面の文（ボタン・帯・詳しい欄・説明の窓）。
+INSTALL_LABEL = i18n.mark("施術を受ける")
+REMOVE_LABEL = i18n.mark("取り外す")
+ROW_EFFECTS = i18n.mark("効果")
+ROW_COSTS = i18n.mark("代償")
+STATE_HURT = i18n.mark("負傷 {amount}")
+STATE_OK = i18n.mark("正常")
+ITEM_TIP = i18n.mark("元のアイテム {name}（{rarity}）")
+COUNT_ILLEGAL = i18n.mark("うち{illegal} {count}")
+GOLD_TEXT = i18n.mark("所持金 {gold}G")
+HERE_TEXT = i18n.mark("現在地 {place}")
+VIEW_NOTE = i18n.mark("付け外しは治療院（{illegal}の施術は裏の事務所）で行える")
+REMOVE_CAUGHT = i18n.mark("取り外すと咎められ、この土地の手配度が {amount} 下がる")
+ITEM_BACK = i18n.mark("アイテムは手元に戻る")
+ITEM_LOST = i18n.mark("アイテムは戻らない")
+FEE_DAYS = i18n.mark("{fee}G／{days}")
+SUB_TEXT = i18n.mark("{finish}（{rarity}）")
+BUTTON_ODDS = i18n.mark("成功率{percent}／{fee}G／{days}")
+FAIL_LINE = i18n.mark("失敗時 {injury}")
+RESTORE_METHOD = i18n.mark("{method}で、失った{part}の働きを取り戻す")
+RESTORE_NOTE = i18n.mark("失った{part}の働きを取り戻す")
+FORBIDDEN_HERE = i18n.mark("{forbidden}のアイテムは治療院では扱えない（裏の事務所で受けられる）")
+BREAKS_METHOD = i18n.mark("（{method}は先に入れた改造も壊れる）")
+BREAKS = i18n.mark("（先に入れた改造も壊れる）")
+SLOTS_FULL = i18n.mark("{part}の枠は2つとも埋まっている")
+SLOT_FULL = i18n.mark("{part}の枠が埋まっている。先に取り外す")
+SLOT_FULL_METHOD = i18n.mark("{part}の枠が埋まっている。{method}は先に取り外す")
+STACK_METHOD = i18n.mark("{method}は2つめの枠に重ねて入れる")
+STACK = i18n.mark("2つめの枠に重ねて入れる")
+WILL_BE_FOUND = i18n.mark("施術を受けると、{illegal}が見つかる")
+#: 裏の事務所のボタンの名前のうち、既定の語だけでできたもの（`rules.underworld_label`）。画面ではこれだけ訳す。
+DEFAULT_LABELS = (i18n.mark("違法の改造"), i18n.mark("禁術の施術"))
 
 # ---- コード側の決まり
 OWNER = "350_body_augmentation"
@@ -107,6 +157,41 @@ HISTORY_LIMIT = 50
 
 money = ui.money
 coins = ui.rewrite_coins
+
+
+def shown_words(theme, words):
+    """画面に出す言葉（`words` の写し）。見た目の種類の既定の語のときだけ訳し、設定や判定の語は書いたまま出す。
+
+    `label` に裏の事務所のボタンの名前を足す（既定の語だけでできた名前のときだけ訳す）。
+    `words` は施設の主の素性（LLM へ送る文）にも使うので、こちらは書き換えない。
+    """
+    defaults = rules.THEME_WORDS.get(theme) or rules.THEME_WORDS[rules.NEUTRAL]
+    found = {key: t(value) if value and value == defaults.get(key) else value for key, value in words.items()}
+    label = rules.underworld_label(words, lang="ja")
+    if label in DEFAULT_LABELS:
+        found["label"] = t(label)
+    elif _has_japanese(words.get("illegal")):
+        # 日本語で書かれた呼び方は日本語の組み方のまま（1行の中で言語を混ぜない。TECH.md §5.17）
+        found["label"] = label
+    else:
+        # ほかの言語の呼び方は、画面の形の言葉をその言語の組み方でつなぐ（日本語の画面では前の版と同じ字）
+        found["label"] = rules.underworld_label(found)
+    return found
+
+
+def _has_japanese(text):
+    """かなか漢字を含むか。"""
+    return isinstance(text, str) and any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in text)
+
+
+def shown_button(mode, found):
+    """施設の中の画面を開くボタンの画面の名前（`rules.button_label` の画面の形。`found` は `shown_words` の戻り）。"""
+    return (found.get("title") or "") if mode == "legal" else found["label"]
+
+
+def shown_place(place):
+    """施設の名前の画面の形。読めなかったときの呼び名だけ訳す（ゲームの施設の名前は書いたまま）。"""
+    return t(PLACE_FALLBACK) if place == PLACE_FALLBACK else place
 
 
 def _store():
@@ -327,6 +412,7 @@ def apply(ctx):
         if key in store["theme_pending"] or not needs_theme(app):
             return
         overview = ui.world_overview(app)
+        lang = llm.prompt_language()
         structure = llm.create_structure(ctx, "BodyAugmentTheme",
                                          {name: (str, ...) for name in prompts.THEME_FIELDS}, label="augment")
         # 印はスレッドを起こす直前に立てる（準備で送出すると、下ろす finally に届かず頼み直せなくなる）
@@ -335,9 +421,9 @@ def apply(ctx):
         def run():
             result = None
             try:
-                raw = llm.ask(ctx, prompts.THEME_MANAGER, prompts.theme_message(overview),
+                raw = llm.ask(ctx, prompts.THEME_MANAGER, prompts.theme_message(overview, lang),
                               timeout=LLM_TIMEOUT, structure=structure, label="augment", write=write)
-                result = rules.normalize_theme(llm.as_dict(raw) if raw is not None else None)
+                result = rules.normalize_theme(llm.as_dict(raw) if raw is not None else None, lang)
             except Exception:
                 ctx.log_exc("augment: theme request failed")
             finally:
@@ -386,6 +472,7 @@ def apply(ctx):
         key = loader_state.world_key(app)
         overview = ui.world_overview(app)
         illegal = view.get("mode") == "illegal"
+        lang = llm.prompt_language()
         structure = appraisal_structure()
         batches = rules.chunks(list(todo.items()))
         # 印はスレッドを起こす直前に立てる（detect_theme と同じ）
@@ -396,10 +483,10 @@ def apply(ctx):
             for batch in batches:
                 found = {}
                 try:
-                    message = prompts.appraise_message([info for _p, info in batch], overview, illegal)
+                    message = prompts.appraise_message([info for _p, info in batch], overview, illegal, lang)
                     raw = llm.ask(ctx, prompts.APPRAISE_MANAGER, message, timeout=LLM_TIMEOUT,
                                   structure=structure, label="augment", write=write)
-                    found = rules.normalize_batch(llm.as_dict(raw) if raw is not None else None, len(batch))
+                    found = rules.normalize_batch(llm.as_dict(raw) if raw is not None else None, len(batch), lang)
                 except Exception:
                     ctx.log_exc("augment: appraisal failed")
                 with worlds.lock:
@@ -472,8 +559,9 @@ def apply(ctx):
         refresh_window()
 
     def build_model(app):
-        """画面に渡す形（`window.py` が描く）。"""
+        """画面に渡す形（`window.py` が描く）。言葉は画面の形（`shown_words`）で渡す。"""
         theme, words = theme_of(app)
+        words = shown_words(theme, words)
         with play.lock:
             _key, bucket = ledger(app)
             records = rules.records_of(bucket)
@@ -510,12 +598,11 @@ def apply(ctx):
                               "pieces": rules.effect_pieces(record, compact=True),
                               "selected": selected == ("slot", [part, slot]) or selected == ("slot", (part, slot)),
                               # マウスを乗せたときの説明の窓（効果と、改造と元のアイテムの説明）
-                              "tip": {"tag": (rules.FORBIDDEN_WORD if record.get("forbidden") else
+                              "tip": {"tag": (t(rules.FORBIDDEN_WORD) if record.get("forbidden") else
                                               words["illegal"] if record.get("illegal") else ""),
-                                      "sub": [rules.PART_NAMES[part],
-                                              rules.FINISH_NAMES.get(record.get("finish"), "")],
-                                      "item": "元のアイテム {}（{}）".format(info.get("name") or "",
-                                                                         info.get("rarity") or ""),
+                                      "sub": [rules.shown_part(part), rules.shown_finish(record.get("finish"))],
+                                      "item": t(ITEM_TIP, name=info.get("name") or "",
+                                                rarity=info.get("rarity") or ""),
                                       "effects": rules.effect_pieces(record, costs=False),
                                       "costs": rules.effect_pieces(record, costs=True),
                                       "description": record.get("description") or "",
@@ -523,8 +610,9 @@ def apply(ctx):
             injury, _stage = hurt.get(part, (0, ""))
             # 段階（stage）は `check_body_damage` が走るまで古いまま残る（怪我 9 で hurt の主人公がいる）ので、
             # ゲームと同じしきい値（10。GAME.md §2.19.1）で怪我の値から見る
-            state_text = ("負傷 {}".format(int(injury)), "hurt") if injury >= rules.HURT_FROM else ("正常", None)
-            parts[part] = {"name": rules.PART_NAMES[part], "slots": slots, "state": state_text,
+            state_text = ((t(STATE_HURT, amount=int(injury)), "hurt") if injury >= rules.HURT_FROM
+                          else (t(STATE_OK), None))
+            parts[part] = {"name": rules.shown_part(part), "slots": slots, "state": state_text,
                            "wear": wear.get(part, []),
                            "target": bool(target) and target[0] == part,
                            "target_slot": target[1] if target and target[0] == part else None,
@@ -548,21 +636,21 @@ def apply(ctx):
                 continue
             forbidden = bool(appraisal.get("restricted"))
             cands.append({"key": key, "image": image, "name": appraisal["name"], "rarity": info.get("rarity"),
-                          "label": rules.PART_NAMES[appraisal["part"]] + (
-                              "・" + rules.FORBIDDEN_WORD if forbidden else ""),
+                          "label": rules.shown_part(appraisal["part"]) + (
+                              t(rules.LIST_SEP) + t(rules.FORBIDDEN_WORD) if forbidden else ""),
                           "kind": "forbidden" if forbidden else "ok", "forbidden": forbidden,
                           "selected": selected == ("item", key),
                           "tip": candidate_tip(appraisal, info, bucket, words, mode, cfg, player_scores, gold)})
         count_illegal = sum(1 for _p, _s, r in records if r.get("illegal"))
         counts = [("{} {}".format(words["augment"], len(records)), None)]
         if count_illegal:
-            counts.append(("うち{} {}".format(words["illegal"], count_illegal), "illegal"))
+            counts.append((t(COUNT_ILLEGAL, illegal=words["illegal"], count=count_illegal), "illegal"))
         # 画面が HUD の所持金の欄を覆うので、施術の料金と見比べられるよう見出しに所持金を出す（現在地の行の左）
-        gold_text = coins("所持金 {}G".format(money(gold))) if gold is not None else ""
+        gold_text = coins(t(GOLD_TEXT, gold=money(gold))) if gold is not None else ""
         if mode is not None:
-            note = "現在地 {}".format(place_name(app))
+            note = t(HERE_TEXT, place=shown_place(place_name(app)))
         else:
-            note = "付け外しは治療院（{}の施術は裏の事務所）で行える".format(words["illegal"])
+            note = t(VIEW_NOTE, illegal=words["illegal"])
         stats, battle = rules.total_pieces([r for _p, _s, r in records], losses(app))
         hints = rules.total_hints([r for _p, _s, r in records])
         return {"theme": theme, "words": words, "player": ui.player_name(app),
@@ -576,21 +664,21 @@ def apply(ctx):
         plans = [rules.install_plan(appraisal, info, bucket, mode, method, cfg, player_scores, gold)
                  for method in rules.methods_for(appraisal, mode)]
         if len(plans) > 1:
-            rows = [(rules.METHOD_NAMES[p["method"]], p["effects"] + p["costs"]) for p in plans]
+            rows = [(t(rules.METHOD_NAMES[p["method"]]), p["effects"] + p["costs"]) for p in plans]
         else:
-            rows = [("効果", plans[0]["effects"]), ("代償", plans[0]["costs"])]
-        return {"tag": rules.FORBIDDEN_WORD if appraisal.get("restricted") else "",
-                "sub": [rules.PART_NAMES[appraisal["part"]], rules.FINISH_NAMES.get(appraisal.get("finish"), "")],
-                "item": "元のアイテム {}（{}）".format(info.get("name") or "", info.get("rarity") or ""),
+            rows = [(t(ROW_EFFECTS), plans[0]["effects"]), (t(ROW_COSTS), plans[0]["costs"])]
+        return {"tag": t(rules.FORBIDDEN_WORD) if appraisal.get("restricted") else "",
+                "sub": [rules.shown_part(appraisal["part"]), rules.shown_finish(appraisal.get("finish"))],
+                "item": t(ITEM_TIP, name=info.get("name") or "", rarity=info.get("rarity") or ""),
                 "rows": rows, "description": appraisal.get("description") or "",
                 "item_description": info.get("description") or ""}
 
     def record_detail(app, record, bucket, words, mode, cfg):
         part = record["part"]
         # 題の横は部位と仕上げだけ（元のアイテムは札にマウスを乗せたときの説明に出る）
-        sub = [rules.PART_NAMES[part], rules.FINISH_NAMES.get(record.get("finish"), "")]
-        rows = [("効果", rules.effect_pieces(record, costs=False)),
-                ("代償", rules.effect_pieces(record, costs=True))]
+        sub = [rules.shown_part(part), rules.shown_finish(record.get("finish"))]
+        rows = [(t(ROW_EFFECTS), rules.effect_pieces(record, costs=False)),
+                (t(ROW_COSTS), rules.effect_pieces(record, costs=True))]
         button = None
         notes = []
         if mode is not None:
@@ -599,22 +687,21 @@ def apply(ctx):
             days = rules.remove_days(record, cfg, at_underworld=underworld)
             # 取り外す改造が合法でも、別の部位に違法の改造があれば見つかる（remove の had_illegal と同じ条件）
             if bucket and rules.has_illegal(bucket) and not underworld:
-                notes.append(("取り外すと咎められ、この土地の手配度が {} 下がる".format(setting(app, "DISCOVERY_LAW")),
-                              rules.MINUS))
-            notes.append(("アイテムは手元に戻る" if setting(app, "RETURN_ITEM") else "アイテムは戻らない", rules.PLAIN))
+                notes.append((t(REMOVE_CAUGHT, amount=setting(app, "DISCOVERY_LAW")), rules.MINUS))
+            notes.append((t(ITEM_BACK) if setting(app, "RETURN_ITEM") else t(ITEM_LOST), rules.PLAIN))
             gold = ui.gold_of(app)
             enough = gold is None or gold >= fee
             room = return_spot(app, record) is not None
-            button = {"text": "取り外す", "enabled": enough and room, "action": "remove",
+            button = {"text": t(REMOVE_LABEL), "enabled": enough and room, "action": "remove",
                       "payload": [part, record["slot"]],
-                      "lines": [coins("{}G／{}".format(money(fee), rules.days_words(days)))]}
+                      "lines": [coins(t(FEE_DAYS, fee=money(fee), days=rules.days_words(days)))]}
             if not room:
-                notes.insert(0, (NO_ROOM_TEXT, rules.MINUS))
+                notes.insert(0, (t(NO_ROOM_TEXT), rules.MINUS))
             if not enough:
-                notes.insert(0, (NO_GOLD_TEXT, rules.MINUS))
+                notes.insert(0, (t(NO_GOLD_TEXT), rules.MINUS))
         return {"image": (record.get("item") or {}).get("image_src"), "name": record.get("name") or "",
                 "rarity": (record.get("item_info") or {}).get("rarity"), "forbidden": bool(record.get("forbidden")),
-                "tag": rules.FORBIDDEN_WORD if record.get("forbidden") else "",
+                "tag": t(rules.FORBIDDEN_WORD) if record.get("forbidden") else "",
                 "illegal": bool(record.get("illegal")), "sub": sub,
                 "description": record.get("description") or "", "rows": rows, "buttons": [button] if button else [],
                 "notes": notes}
@@ -623,8 +710,8 @@ def apply(ctx):
         """持ち物の品の詳細と、光らせる部位。"""
         key, _data, info, image = row
         appraisal = appraisal_of(app, info)
-        sub = ["{}（{}）".format(rules.FINISH_NAMES.get(appraisal.get("finish"), "")
-                                if appraisal and appraisal.get("usable") else info["item_type"], info["rarity"])]
+        sub = [t(SUB_TEXT, finish=rules.shown_finish(appraisal.get("finish"))
+                 if appraisal and appraisal.get("usable") else info["item_type"], rarity=info["rarity"])]
         base = {"image": image, "name": info["name"], "rarity": info.get("rarity"), "illegal": False, "sub": sub,
                 "description": info.get("description") or "", "rows": [], "button": None, "notes": []}
         if appraisal is None or not appraisal.get("usable"):       # 候補には適合したアイテムしか並ばない
@@ -633,9 +720,10 @@ def apply(ctx):
         forbidden = bool(appraisal.get("restricted"))
         # 禁制のアイテムは、名前の横の札を「禁制」にして示す（副題に足すと折り返して題が枠からはみ出す）
         base.update({"name": appraisal["name"], "illegal": forbidden, "forbidden": forbidden,
-                     "tag": rules.FORBIDDEN_WORD if forbidden else "",
+                     "tag": t(rules.FORBIDDEN_WORD) if forbidden else "",
                      "description": appraisal.get("description") or info.get("description") or ""})
-        base["sub"] = [rules.PART_NAMES[part], rules.FINISH_NAMES.get(appraisal.get("finish"), "")]
+        part_word = rules.shown_part(part)
+        base["sub"] = [part_word, rules.shown_finish(appraisal.get("finish"))]
         gold = ui.gold_of(app)
         player_scores = scores(app)
         # 裏の事務所の正規のアイテムは、通常施術と限界施術の2つを並べる。ほかは1つ
@@ -647,52 +735,53 @@ def apply(ctx):
 
         def button_lines(p):
             """施術のボタンの小さい行（`成功率70%／2,700G／4日`、`失敗時 怪我 +60`）。"""
-            return [coins("成功率{}／{}G／{}".format(rules.percent_words(rules.success_percent(p["fail"])),
-                                                   money(p["fee"]), rules.days_words(p["days"]))),
-                    "失敗時 " + rules.fail_injury_words(rules.fail_injury(p["illegal"]), current)]
+            return [coins(t(BUTTON_ODDS, percent=rules.percent_words(rules.success_percent(p["fail"])),
+                            fee=money(p["fee"]), days=rules.days_words(p["days"]))),
+                    t(FAIL_LINE, injury=rules.fail_injury_words(rules.fail_injury(p["illegal"]), current))]
+
+        def method_word(method):
+            return t(rules.METHOD_NAMES[method])
 
         if not two:
-            base["rows"] = [("効果", first["effects"]), ("代償", first["costs"])]
+            base["rows"] = [(t(ROW_EFFECTS), first["effects"]), (t(ROW_COSTS), first["costs"])]
         else:
             # 方法ごとに1行（効果と代償。料金・期間・成功率・失敗の怪我はボタンの中）
             for p in plans:
-                base["rows"].append((rules.METHOD_NAMES[p["method"]], p["effects"] + p["costs"]))
+                base["rows"].append((method_word(p["method"]), p["effects"] + p["costs"]))
         if not first["illegal"] and injuries(app).get(part, (0, ""))[0] >= rules.LOST_FROM:
-            base["notes"].append(("{}で、失った{}の働きを取り戻す".format(rules.METHOD_NAMES[rules.NORMAL], rules.PART_NAMES[part])
-                                  if two else "失った{}の働きを取り戻す".format(rules.PART_NAMES[part]), rules.PLUS))
+            base["notes"].append((t(RESTORE_METHOD, method=method_word(rules.NORMAL), part=part_word)
+                                  if two else t(RESTORE_NOTE, part=part_word), rules.PLUS))
         if mode is None:
             return base, (part, first["slot"])
         if not first["proc"]["allowed"]:
-            base["notes"].append(("{}のアイテムは治療院では扱えない（裏の事務所で受けられる）".format(
-                rules.FORBIDDEN_WORD), rules.MINUS))
+            base["notes"].append((t(FORBIDDEN_HERE, forbidden=t(rules.FORBIDDEN_WORD)), rules.MINUS))
             base["buttons"] = [{"text": words["install"], "enabled": False, "action": "install",
                                 "payload": [key, rules.NORMAL]}]
             return base, (part, first["slot"])
         # 失敗したときのこと（怪我の量はボタンの中に出すので、ここは1行）
         stacked = [p for p in plans if p["slot"] == 1]
-        base["notes"].append((rules.fail_note(part) + ("（{}は先に入れた改造も壊れる）".format(
-            rules.METHOD_NAMES[stacked[0]["method"]]) if stacked and two else
-            "（先に入れた改造も壊れる）" if stacked else ""), rules.PLAIN))
+        base["notes"].append((rules.fail_note(part) + (t(BREAKS_METHOD, method=method_word(stacked[0]["method"]))
+                                                       if stacked and two else t(BREAKS) if stacked else ""),
+                              rules.PLAIN))
         last = plans[-1]
         if last["slot"] is None:
-            base["notes"].append((("{}の枠は2つとも埋まっている" if last["illegal"]
-                                   else "{}の枠が埋まっている。先に取り外す").format(rules.PART_NAMES[part]), rules.MINUS))
+            base["notes"].append((t(SLOTS_FULL, part=part_word) if last["illegal"]
+                                  else t(SLOT_FULL, part=part_word), rules.MINUS))
         elif first["slot"] is None:
-            base["notes"].append(("{}の枠が埋まっている。{}は先に取り外す".format(
-                rules.PART_NAMES[part], rules.METHOD_NAMES[rules.NORMAL]), rules.MINUS))
+            base["notes"].append((t(SLOT_FULL_METHOD, part=part_word, method=method_word(rules.NORMAL)), rules.MINUS))
         if plans[-1]["illegal"] and plans[-1]["slot"] == 1:
-            base["notes"].append(("{}は2つめの枠に重ねて入れる".format(rules.METHOD_NAMES[rules.OVERLIMIT])
-                                  if two else "2つめの枠に重ねて入れる", rules.MINUS))
+            base["notes"].append((t(STACK_METHOD, method=method_word(rules.OVERLIMIT)) if two else t(STACK),
+                                  rules.MINUS))
         if not all(p["enough"] for p in plans):
-            base["notes"].append((NO_GOLD_TEXT, rules.MINUS))
+            base["notes"].append((t(NO_GOLD_TEXT), rules.MINUS))
         if bucket and rules.has_illegal(bucket) and mode == "legal":
-            base["notes"].append(("施術を受けると、{}が見つかる".format(
-                rules.underworld_label(words)), rules.MINUS))
-        base["buttons"] = [{"text": rules.METHOD_NAMES[p["method"]] if two else words["install"],
+            base["notes"].append((t(WILL_BE_FOUND, illegal=words["label"]), rules.MINUS))
+        base["buttons"] = [{"text": method_word(p["method"]) if two else words["install"],
                             "enabled": p["slot"] is not None and p["enough"], "action": "install",
                             "payload": [key, p["method"]], "danger": p["illegal"], "lines": button_lines(p)}
                            for p in plans]
-        base["danger_rows"] = [rules.METHOD_NAMES[p["method"]] for p in plans if two and p["illegal"]]
+        # 画面の詳しい欄が項目名（訳した方法の名前）で見分けるので、同じ形で渡す
+        base["danger_rows"] = [method_word(p["method"]) for p in plans if two and p["illegal"]]
         return base, (part, first["slot"])
 
     # ------------------------------------------------------------ 施術と取り外し
@@ -703,7 +792,7 @@ def apply(ctx):
             return
         mode = view["mode"]
         close_view()
-        label = "施術を受ける" if action == "install" else "取り外す"
+        label = t(INSTALL_LABEL) if action == "install" else t(REMOVE_LABEL)
         write("pressed {} {!r} ({})".format(action, payload, mode))
         # 使い捨てのフェーズはローダの `Screen.run_phase` が作る（`PhaseSpec` に載せない。セーブに残さない）。
         # 投げたら記録して施設のボタンを組み直す
@@ -732,8 +821,8 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("augment: cannot change the lawfulness")
             return
-        _theme, words = theme_of(app)
-        screen.say(app, DISCOVERED_TEXT.format(illegal=rules.underworld_label(words)))
+        theme, words = theme_of(app)
+        screen.say(app, t(DISCOVERED_TEXT, illegal=shown_words(theme, words)["label"]))
 
     def hurt_part(app, part, amount):
         """部位に怪我を足し、ゲームの段階の決め直しを呼ぶ。"""
@@ -760,10 +849,23 @@ def apply(ctx):
             day = ui.game_day(app)
             if not isinstance(logs, list) or day is None:
                 return
-            text = template.format(player=ui.player_name(app, PLAYER_FALLBACK),
-                                   area=area_name(app), part=rules.PART_NAMES.get(part, part), name=name)
+            # 施術の名前は控えと画面では全文、ゲームが LLM へ渡す記録に書くときだけ切る
+            name = rules.life_name(name)
+            texts = llm.for_language(RECORD_TEXTS)
+            if texts:
+                # 日本語でない世界: その言語の文に、画面の形の部位の名前を埋める（文の途中なので小文字）
+                key = {RECORD_INSTALL: "install", RECORD_FAIL: "fail", RECORD_REMOVE: "remove"}[template]
+                text = texts[key].format(
+                    player=ui.player_name(app, texts["player"]),
+                    area=ui.area_name(app, ui.current_area(app), texts["area"], limit=None),
+                    part=str(rules.shown_part(part)).lower(), name=name)
+                mark = texts["mark"]
+            else:
+                text = template.format(player=ui.player_name(app, PLAYER_FALLBACK),
+                                       area=area_name(app), part=rules.PART_NAMES.get(part, part), name=name)
+                mark = RECORD_MARK
             logs.append({"day_start": day, "day_end": day, "summarized_count": 0,
-                         "content": RECORD_MARK + text + "\n"})
+                         "content": mark + text + "\n"})
         except Exception:
             ctx.log_exc("augment: cannot write the life log")
 
@@ -784,11 +886,11 @@ def apply(ctx):
         data = items.to_dict(item) if item is not None else None
         info = rules.item_info(data)
         if info is None:
-            screen.say(app, GONE_TEXT)
+            screen.say(app, t(GONE_TEXT))
             return
         if is_equipped(app, key, item):
             # 装備欄に参照を残したまま持ち物から消さない
-            screen.say(app, EQUIPPED_TEXT)
+            screen.say(app, t(EQUIPPED_TEXT))
             write("install: {!r} is equipped".format(info["name"]))
             return
         appraisal = appraisal_of(app, info)
@@ -812,7 +914,7 @@ def apply(ctx):
         days = rules.install_days(info, illegal, cfg)
         fail = rules.fail_percent(info, appraisal.get("finish"), illegal, slot == 1, scores(app), cfg)
         if not pay(app, fee):
-            screen.say(app, NO_GOLD_TEXT)
+            screen.say(app, t(NO_GOLD_TEXT))
             return
         try:
             del inv[key]
@@ -826,7 +928,7 @@ def apply(ctx):
             had_illegal = rules.has_illegal(bucket)
         app.elapse_days(days)
         _theme, words = theme_of(app)
-        lines = [coins(PAID_TEXT.format(fee=money(fee)))]
+        lines = [coins(t(PAID_TEXT, fee=money(fee)))]
         failed = store["rng"].random() * 100.0 < fail
         day = ui.game_day(app)
         with play.lock:
@@ -845,22 +947,29 @@ def apply(ctx):
                 remember(bucket, {"day": day, "event": "installed", "part": part, "name": record["name"],
                                   "illegal": illegal, "forbidden": forbidden})
             play.save(pkey)
-        part_name = rules.PART_NAMES[part]
+        part_name = rules.shown_part(part)
+        place_word = shown_place(place)
         if failed:
             hurt_part(app, part, rules.fail_injury(illegal))
-            lines.append((TRY_ILLEGAL_TEXT if underworld else TRY_TEXT).format(
-                place=place, days=rules.days_words(days)))
-            lines.append(FAIL_TEXT.format(part=part_name, amount=rules.fail_injury(illegal), item=info["name"]))
+            if underworld:
+                lines.append(t(TRY_ILLEGAL_TEXT, place=place_word, days=rules.days_words(days)))
+            else:
+                lines.append(t(TRY_TEXT, place=place_word, days=rules.days_words(days)))
+            lines.append(t(FAIL_TEXT, part=part_name, amount=rules.fail_injury(illegal), item=info["name"]))
             if slot == 1 and broken:
-                lines.append(FAIL_OVERLOAD_TEXT.format(name=broken.get("name") or ""))
+                lines.append(t(FAIL_OVERLOAD_TEXT, name=broken.get("name") or ""))
             record_life(app, RECORD_FAIL, part, appraisal["name"])
         else:
-            lines.append((INSTALL_ILLEGAL_TEXT if underworld else INSTALL_TEXT).format(
-                place=place, days=rules.days_words(days), part=part_name, name=appraisal["name"]))
+            if underworld:
+                lines.append(t(INSTALL_ILLEGAL_TEXT, place=place_word, days=rules.days_words(days), part=part_name,
+                               name=appraisal["name"]))
+            else:
+                lines.append(t(INSTALL_TEXT, place=place_word, days=rules.days_words(days), part=part_name,
+                               name=appraisal["name"]))
             if not illegal and injuries(app).get(part, (0, ""))[0] >= rules.LOST_FROM:
                 # 治療で治らない部位は、合法の施術が通ると取り戻す
                 set_injuries(app, {part: 0})
-                lines.append(RESTORE_TEXT.format(part=part_name, name=appraisal["name"]))
+                lines.append(t(RESTORE_TEXT, part=part_name, name=appraisal["name"]))
                 write("install: restored the lost {}".format(part))
             record_life(app, RECORD_INSTALL, part, appraisal["name"])
         write("install: {} {} {} slot {} {!r} fee {} days {} fail {}% -> {}".format(
@@ -892,11 +1001,11 @@ def apply(ctx):
         spot = return_spot(app, record)
         if spot is None:
             # 戻した品が所持品の欄からあふれると、ゲームが次に欄を組むときに落とす（VERIFICATION 3.134）
-            screen.say(app, NO_ROOM_TEXT)
+            screen.say(app, t(NO_ROOM_TEXT))
             write("remove: no room in the inventory for {!r}".format((record.get("item_info") or {}).get("name")))
             return
         if not pay(app, fee):
-            screen.say(app, NO_GOLD_TEXT)
+            screen.say(app, t(NO_GOLD_TEXT))
             return
         item_name = (record.get("item_info") or {}).get("name") or ""
         returning = bool(setting(app, "RETURN_ITEM")) and isinstance(record.get("item"), dict)
@@ -911,7 +1020,7 @@ def apply(ctx):
             if not made:
                 if fee > 0:
                     ui.add_gold(app, int(fee), refresh=True)
-                screen.say(app, CANNOT_RETURN_TEXT.format(item=item_name))
+                screen.say(app, t(CANNOT_RETURN_TEXT, item=item_name))
                 return
         with play.lock:
             pkey, bucket = ledger(app)
@@ -927,10 +1036,10 @@ def apply(ctx):
             play.save(pkey)
         place = place_name(app)
         app.elapse_days(days)
-        lines = [coins(PAID_TEXT.format(fee=money(fee))),
-                 REMOVE_TEXT.format(place=place, days=rules.days_words(days),
-                                    part=rules.PART_NAMES[part], name=record.get("name") or "")]
-        lines.append((RETURN_TEXT if returning else NO_RETURN_TEXT).format(item=item_name))
+        lines = [coins(t(PAID_TEXT, fee=money(fee))),
+                 t(REMOVE_TEXT, place=shown_place(place), days=rules.days_words(days),
+                   part=rules.shown_part(part), name=record.get("name") or "")]
+        lines.append(t(RETURN_TEXT, item=item_name) if returning else t(NO_RETURN_TEXT, item=item_name))
         record_life(app, RECORD_REMOVE, part, record.get("name") or "")
         write("remove: {} {} slot {} {!r} fee {} days {}".format(mode, part, slot, record.get("name"), fee, days))
         for line in lines:
@@ -961,8 +1070,8 @@ def apply(ctx):
         mode = mode_here(app)
         if mode is None:
             return None
-        _theme, words = theme_of(app)
-        text = rules.button_label(mode, words)
+        theme, words = theme_of(app)
+        text = shown_button(mode, shown_words(theme, words))
 
         def on_press(app_):
             write("pressed {!r}".format(text))
@@ -983,7 +1092,7 @@ def apply(ctx):
     _theme0 = rules.THEME_WORDS[rules.NEUTRAL]
     # 絵のパスは apply() の間に組む（`ctx.mod_dir` はフックの中では読めない）。
     icon_dir = getattr(ctx, "mod_dir", None) or os.path.dirname(os.path.abspath(__file__))
-    hudicons.add(ctx, ICON_KEY, toggle_view, order=ICON_ORDER, label=_theme0["title"], write=write, visible=listed,
+    hudicons.add(ctx, ICON_KEY, toggle_view, order=ICON_ORDER, label=lambda: t(_theme0["title"]), write=write, visible=listed,
                  images=tuple(os.path.join(icon_dir, name) for name in ICON_FILES))
 
     # ------------------------------------------------------------ 効果
@@ -1033,7 +1142,7 @@ def apply(ctx):
                 bucket["recheck"] = True
                 play.save(pkey)
         write("rampage: {}".format(changes))
-        return [RAMPAGE_TEXT.format(part="・".join(rules.PART_NAMES[part] for part in changes))]
+        return [t(RAMPAGE_TEXT, part=t(rules.LIST_SEP).join(rules.shown_part(part) for part in changes))]
 
     abilities.declare(OWNER, ability_answer, write=write)
     battle_effects.declare(OWNER, battle_answer, on_kill=on_kill, write=write)
@@ -1172,9 +1281,23 @@ def apply(ctx):
         if found is None:
             return None
         mode, place = found
-        _theme, words = theme_of(app)
+        # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。無ければ今のプロンプトの言語
+        lang = info.get("lang")
+        theme, words = theme_of(app)
+        words, place = prompt_words(theme, words, place, lang)
         note_owner(str(info.get("npc_id")), mode, "note")
-        return rules.owner_note(mode, words, place, reports=int(setting(app, "DISCOVERY_LAW")) > 0)
+        return rules.owner_note(mode, words, place, reports=int(setting(app, "DISCOVERY_LAW")) > 0, lang=lang)
+
+    def prompt_words(theme, words, place, lang=None):
+        """主の素性と返事の決まりに入れる言葉と施設の名前 `(言葉, 名前)`。
+
+        日本語の文（`rules.OWNER_TEXTS` に無い言語）では前の版と同じく原文のまま。
+        英語などの文では画面の形（既定の語と施設の呼び名は訳す。`shown_words` / `shown_place`）にする。
+        `lang` はプロンプトの言語（省けば今のプロンプトの言語）。
+        """
+        if llm.for_language(rules.OWNER_TEXTS, lang) is None:
+            return words, place
+        return shown_words(theme, words), shown_place(place)
 
     def owner_prompt(info):
         """主と話しているときの返事の決まりを足す（ローダの `modnpc` の `prompt`。引数の写しなので履歴に残らない）。"""
@@ -1188,8 +1311,11 @@ def apply(ctx):
         found = owned_service(app, info.get("npc_id"))
         if found is None:
             return
-        _theme, words = theme_of(app)
-        rule = rules.owner_rule(found[0], words, ui.player_name(app, PLAYER_FALLBACK), found[1])
+        lang = info.get("lang")
+        theme, words = theme_of(app)
+        words, place = prompt_words(theme, words, found[1], lang)
+        player_fallback = (llm.for_language(RECORD_TEXTS, lang) or {}).get("player") or PLAYER_FALLBACK
+        rule = rules.owner_rule(found[0], words, ui.player_name(app, player_fallback), place, lang=lang)
         if rule:
             args["response_prompt_instruction"] = text.rstrip() + "\n" + rule
             note_owner(str(info.get("npc_id")), found[0], "rule")

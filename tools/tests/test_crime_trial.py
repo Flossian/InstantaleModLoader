@@ -377,6 +377,120 @@ def scene_cellmate_abort():
     check("ギルドに置く", moved and moved[0][0] == "77" and moved[0][1] is guild, moved)
 
 
+def scene_cellmate_limits():
+    """作るときの欄の字数（言語ごとの表）と、罪状は控えに全文・会話の文脈でだけ切ること。"""
+    print("== 同房の囚人の欄の字数と罪状（cellmate）")
+    import threading
+    from instantale_modloader import i18n
+    bucket = {"cellmates": {}}
+    people = {}
+    made, said, asked, registered = [], [], [], {}
+    wrapped = {}
+
+    class App:
+        pass
+
+    app = App()
+    area = types.SimpleNamespace(name="石の町")
+    long_notes = "霧の深い港町。" * 100       # 700 字（前の版は 600 字で切っていた）
+    answer = {}
+
+    def make_npc(a, fields, area_id, guild_id, config=None, write=None):
+        made.append(fields)
+        people["88"] = types.SimpleNamespace(name=fields["name"])
+        return "88"
+
+    def ask(ctx, manager, messages, **kwargs):
+        asked.append(messages)
+        return dict(answer)
+
+    env = types.SimpleNamespace(
+        ctx=types.SimpleNamespace(wrap=lambda target, **k: (lambda fn: wrapped.setdefault(target, fn)),
+                                  log_exc=lambda *a: None),
+        write=lambda line: None,
+        screen=types.SimpleNamespace(paint_party=lambda a: None, say=lambda a, text: said.append(text),
+                                     when_idle=lambda *a, **k: None),
+        worlds=types.SimpleNamespace(playthrough=lambda a: "w", load=lambda key: bucket,
+                                     save=lambda key: None, lock=threading.RLock()),
+        cfg=types.SimpleNamespace(CELLMATE_ENABLED=True, CELLMATE_PCT=100,
+                                  _RNG=types.SimpleNamespace(random=lambda: 0.0)),
+        owner="336", area_difficulty=lambda a: 20,
+        on_refresh=lambda h: None, on_offer=lambda h: None, on_labels=lambda h: None,
+        on_prison=lambda kind, h: None)
+    ui, npcs, modnpc, llm = cellmate.ui, cellmate.npcs, cellmate.modnpc, cellmate.llm
+    patches = [
+        (ui, "character_of", lambda a, npc_id: people.get(str(npc_id))),
+        (ui, "current_area", lambda a: area), (ui, "area_id_of", lambda x: "3"),
+        (ui, "guild_of", lambda x: ("g3", object())),
+        (ui, "area_name", lambda a, x, fallback=None, limit=None: "石の町"),
+        (ui, "character_name", lambda a, npc_id, fallback=None: fallback),
+        (ui, "player_name", lambda a, fallback=None: "主人公"),
+        (npcs, "area_notes", lambda x: long_notes), (npcs, "make_npc", make_npc),
+        (modnpc, "names_in_use", lambda a: []), (modnpc, "install", lambda *a, **k: None),
+        (modnpc, "register", lambda owner, kind, notes=None, write=None: registered.setdefault("notes", notes)),
+        (llm, "create_structure", lambda *a, **k: None), (llm, "ask", ask),
+        (cellmate.confinement, "declare", lambda *a, **k: None),
+    ]
+    real = [(holder, name, getattr(holder, name)) for holder, name, _fn in patches]
+    for holder, name, fn in patches:
+        setattr(holder, name, fn)
+
+    def imprison():
+        bucket["cellmates"].clear()
+        del made[:], said[:], asked[:]
+        manager = types.SimpleNamespace(app=app)
+        wrapped["__main__:ImprisonmentStartManager.execute"](lambda self: None, manager)
+        return bucket["cellmates"].get("88") or {}
+
+    try:
+        cellmate.install(env)
+        notes = registered.get("notes")
+        check("会話の文脈の口がある", callable(notes))
+        # -- 日本語の世界: 欄の字数は前の版の値のまま
+        ja_crime = "関所破り" + "と密輸" * 30                           # 94 字（上限 60 を超える）
+        answer.update(name="鉄拳のグレン" + "ン" * 30, crime=ja_crime, profile="あ" * 450,
+                      personality="い" * 450, speech_style="う" * 200, look_description="え" * 450,
+                      category="middle-aged man", look="middle-aged man, scar")
+        mate = imprison()
+        fields = made[0] if made else {}
+        check("日本語: 名前は 24 字・欄は 400 字・口調は 120 字（前の版のまま）",
+              len(fields.get("name", "")) == 24 and len(fields.get("profile", "")) == 400
+              and len(fields.get("personality", "")) == 400 and len(fields.get("look_description", "")) == 400
+              and len(fields.get("speech_style", "")) == 120, {k: len(str(v)) for k, v in fields.items()})
+        check("土地の様子は切らずにプロンプトへ入れる", asked and long_notes in asked[0][0]["content"])
+        check("日本語: 罪状は控えに全文", mate.get("crime") == ja_crime, mate)
+        check("日本語: 物語欄の文に罪状の全文", said and ja_crime in said[0], said)
+        note = notes({"app": app, "npc_id": "88", "lang": "ja"}) or ""
+        check("日本語: 会話の文脈の罪状は 60 字で切る", "罪状は{}。".format(ja_crime[:60]) in note
+              and ja_crime[:61] not in note, note)
+        answer["crime"] = ""
+        check("罪状が空なら囚人を作らない", imprison() == {} and not made)
+        # -- 英語の世界: 英語の値で切る
+        en_name = "Glen the Iron Fist of Northmarch"                    # 32 字（日本語の上限 24 を超える）
+        en_crime = "Breaking through the border checkpoint and smuggling relics " * 4   # 240 字
+        answer.update(name=en_name, crime=en_crime, profile="p" * 1000, personality="q" * 600,
+                      look_description="r" * 700, speech_style="s" * 400)
+        with i18n.override("en"):
+            mate = imprison()
+            fields = made[0] if made else {}
+            check("英語: 名前は 40 字まで残す（立ち絵のフォルダ名なので上限はある）",
+                  fields.get("name") == en_name and cellmate.text_limit("name") == 40, fields.get("name"))
+            check("英語: profile 900・personality 500・look_description 600・口調 300",
+                  len(fields.get("profile", "")) == 900 and len(fields.get("personality", "")) == 500
+                  and len(fields.get("look_description", "")) == 600 and len(fields.get("speech_style", "")) == 300,
+                  {k: len(str(v)) for k, v in fields.items()})
+            check("英語: 罪状は控えに全文", mate.get("crime") == en_crime.strip(), mate.get("crime"))
+            note = notes({"app": app, "npc_id": "88", "lang": "en"}) or ""
+            check("英語: 会話の文脈の罪状は 150 字で切る", "convicted of {}.".format(en_crime[:150]) in note
+                  and en_crime[:151] not in note, note)
+        check("表に無い言語の欄は英語の値", cellmate.text_limit("name", "ru") == 40
+              and cellmate.text_limit("profile", "ja") == 400)
+        check("表に無い言語の罪状は日本語の値で切る", cellmate.crime_for_note("x" * 100, "ru") == "x" * 60)
+    finally:
+        for holder, name, fn in real:
+            setattr(holder, name, fn)
+
+
 def scene_acquittal():
     print("無罪")
     judge = "【裁判】\n'主人公'の釈明は'あの夜は宿に居た。宿の主人が証人だ'です。\n判決を下してください。"
@@ -402,6 +516,166 @@ def scene_acquittal():
     check("判事への一文は弁護人を無罪の根拠にしない", "弁護人" in trial.NOTE_ACQUIT and "根拠にならない" in trial.NOTE_ACQUIT)
 
 
+def scene_english():
+    print("== 英語の表示（lang/en.json）。ログは原文、プロンプトに足す文はプロンプトの言語の文")
+    from instantale_modloader import i18n
+    underworld = importlib.import_module("crime_overhaul_trial_parts.underworld")
+    smuggling = underworld.KIND_BY_KEY["smuggling"]
+    with i18n.override("en"):
+        check("改めた判決の1文",
+              trial.verdict_line("death", None, "imprisonment", 11, [trial.REASON_LAWYER], 5)
+              == "(Because the lawyer's objection was upheld, the verdict was changed from "
+                 "the death penalty to 11 years in prison)",
+              trial.verdict_line("death", None, "imprisonment", 11, [trial.REASON_LAWYER], 5))
+        line = trial.verdict_line("imprisonment", 12, "imprisonment", 14,
+                                  [trial.REASON_LAWYER, trial.REASON_PLEA, trial.REASON_CAUGHT], 5)
+        check("理由を並べ、贈賄の分を分けて知らせる",
+              "upheld, the plea deal was taken into account, the verdict" in line
+              and "to 9 years in prison." in line and "grew to 14 years in prison)" in line, line)
+        check("台詞の割合: 7割は 70%", fence.rate_label(70) == "70%", fence.rate_label(70))
+        check("台詞の割合: 半端は % のまま", fence.rate_label(65) == "65%")
+        check("ボタン（埋め込みつき）", encounter.t(encounter.LABEL, cost="1,000", chance=40)
+              == "Bribe (1,000G, 40% chance)")
+        check("裏の仕事の種類の呼び名（同じ MOD の表）", trial.t(smuggling["name"]) == "smuggling")
+        check("ログの刑の言い方は原文", trial.sentence_text("imprisonment", 3) == "懲役3年")
+        check("判事への一文はプロンプトの言語（英語）の文",
+              trial.judge_notes({"lawyer": True}) == trial.TEXTS_BY_LANGUAGE["en"]["lawyer"])
+        check("言語を渡せばその言語の文（日本語は原文）", trial.judge_notes({"lawyer": True}, "ja") == trial.NOTE_LAWYER)
+    check("日本語の表示では判事への一文は原文", trial.judge_notes({"lawyer": True}) == trial.NOTE_LAWYER)
+    check("日本語では原文のまま", fence.rate_label(70) == "7割"
+          and trial.verdict_line("death", None, "imprisonment", 11, [trial.REASON_LAWYER], 5)
+          == "（弁護人の異議が通り、判決は死刑から懲役11年に改められた）")
+    check("日本語: 生成のプロンプトに入る種類の名前は原文", "「密輸」" in underworld.brief(smuggling, "町", "主"))
+
+
+def scene_english_world():
+    """英語の世界（ゲームの訳の表を偽のモジュールで置く）。プロンプトとゲームのデータに入る文は英語にする。"""
+    print("== 英語の世界（偽のゲームの訳の表）。プロンプト・品・関係の語・照合")
+    import re
+    from instantale_modloader import i18n, items, llm
+    underworld = importlib.import_module("crime_overhaul_trial_parts.underworld")
+    jailbreak = importlib.import_module("crime_overhaul_trial_parts.jailbreak")
+    smuggling = underworld.KIND_BY_KEY["smuggling"]
+    bs = chr(92)
+    texts = {"わかりました": {"ja": "わかりました", "en": "Understood"},
+             "濡れ衣だ": {"ja": "濡れ衣だ", "en": "I've been framed"},
+             "警戒心がある": {"ja": "警戒心がある", "en": "Wary"},
+             "攻撃力": {"ja": "攻撃力", "en": "Attack"},
+             "買価": {"ja": "買価", "en": "Buy Price"},
+             "防御力": {"ja": "防御力", "en": "Defense"}}
+    patterns = [(re.compile(underworld.REWARD_PATTERN),
+                 {"ja": bs + "1ゴールドの報酬を受け取った。", "en": "You received a reward of " + bs + "1 gold."})]
+
+    def tr(text):
+        row = texts.get(text)
+        return (row.get("en") or text) if row else text
+
+    ja_brief = underworld.brief(smuggling, "この街", None)
+    ja_note = underworld.note(smuggling, "町", 5, 10, 30)
+    ja_circumstances = trial.circumstances(20, 35, ["霧を晴らした", "", "盗賊を退けた"])
+    check("日本語: 情状の段は今までの文", ja_circumstances == (
+        "【情状】\n- 手配の重さ: この土地 20・全ての土地の合計 35（重いほど罪が重い）\n"
+        "- この土地での活躍: 霧を晴らした / 盗賊を退けた"), ja_circumstances)
+    check("日本語: 目印は原文", trial.judge_mark() == trial.JUDGE_MARK
+          and trial.prosecutor_mark() == trial.PROSECUTOR_MARK)
+    check("日本語: 判事・無罪の一文は原文", trial.acquit_note() == trial.NOTE_ACQUIT
+          and trial.judge_notes({"plea": True, "bribe": "caught"}) == trial.NOTE_PLEA + "\n" + trial.NOTE_CAUGHT)
+    check("日本語: 釈明の字数は設定の値のまま", trial.plea_min_chars(10) == 10
+          and trial.acquittal_open("無実だ", 5, effects(), 10) == (False, "plea shorter than 10"))
+    ja_broken = "- 人生ログの全体象: <scripts.characters.Character object at 0x00ABCDEF>\n"
+    check("日本語: 人生の記録の直し", trial.fix_life_log(ja_broken, "記録") == ("- 人生ログの全体象: 記録\n", True))
+    ja_data = jailbreak.improvised_data(jailbreak.IMPROVISED[0], 7)
+    check("日本語: 品の鍵と名前は原文", ja_data["attributes"] == {"item_detail": "small_weapon", "攻撃力": 7}
+          and ja_data["name"] == "研いだ鉄片", ja_data)
+    check("日本語: 報酬の文の額", underworld.reward_amount("1,200ゴールドの報酬を受け取った。") == 1200)
+    saved = sys.modules.get("scripts.languages")
+    sys.modules["scripts.languages"] = types.SimpleNamespace(language="en", tr=tr, translate_dict=texts,
+                                                             pattern_dict=patterns)
+    i18n.reset()
+    try:
+        with i18n.override("en"):
+            brief = underworld.brief(smuggling, "この街", None)
+            check("英語: 裏の仕事の頼みは英語（既定の呼び名も英語）",
+                  brief.startswith("\n\n[Underworld Job]") and "\"Smuggling\"" in brief
+                  and "this town" in brief and "a figure who will not reveal" in brief
+                  and "「" not in brief, brief)
+            note = underworld.note(smuggling, "Rivertown", 5, 10, 30)
+            check("英語: 依頼の概要の1行は英語", note == (
+                "\n\n[Underworld job: Smuggling] The reward is 5x the going rate. Completing it will get you wanted "
+                "in Rivertown (lawfulness -10). It will be withdrawn 30 days after it was brought in."), note)
+            check("どの言語の1行も二重に足さない", underworld.has_note("..." + note)
+                  and underworld.has_note("..." + ja_note) and not underworld.has_note("..."))
+            check("英語: 報酬の文の額（ゲームの訳の形）",
+                  underworld.reward_amount("You received a reward of 450 gold.") == 450
+                  and underworld.reward_amount("You received 450 gold.") is None)
+            check("英語でも日本語の報酬の文は読む", underworld.reward_amount("1,200ゴールドの報酬を受け取った。") == 1200)
+            rescue_brief = rescue.brief_text("Mira", rescue.TOWN_FALLBACK)
+            check("英語: 処刑場からの脱出の頼みは英語", rescue_brief.startswith(
+                "\n\n[Escape from the Execution Ground]") and "this town" in rescue_brief
+                and "Mira" in rescue_brief, rescue_brief)
+            check("英語: 素のボタンの訳の文言だけでは無罪の道を開かない",
+                  trial.acquittal_open("I've been framed", 5, effects(), 1) == (False, "no written plea")
+                  and trial.is_button_plea("Understood") and not trial.is_button_plea("I was home all night"))
+            # 目印と形はゲームの英語の求刑（get_sentence_sought）・判決（sentence_generator）のプロンプトの実物
+            en_judge = ("The prosecutor's sentencing request is '{'prosecutor_statement': \"A thief's end.\", "
+                        "'sentencing_request': {'type': 'imprisonment', 'years': 20}}'.\n"
+                        "'Test Hero's explanation is 'I only arrived this week. I harmed no one.'.\n"
+                        "【Criminal act】\n- Name: Theft\n"
+                        "- Overview of life log: <scripts.characters.Character object at 0x000002B29C7920E0>\n")
+            check("英語: 判事の頼みの目印", trial.judge_mark() in en_judge and trial.judge_mark() != trial.JUDGE_MARK)
+            check("英語: 検察の頼みの目印", trial.prosecutor_mark() in (
+                "Using the information below, judge the crime harshly and decide the content of the prosecutor's "
+                "sentencing request.") and trial.prosecutor_mark() not in en_judge)
+            check("英語: 判事の頼みから釈明を取り出す（行末の '. まで）",
+                  trial.plea_of(en_judge) == "I only arrived this week. I harmed no one.", trial.plea_of(en_judge))
+            check("英語: 釈明の中の '. では切らない", trial.plea_of(
+                "'A's explanation is 'They said 'no'. I left.'.\n【Criminal act】") == "They said 'no'. I left.")
+            check("英語: 空の釈明は空", trial.plea_of("'A's explanation is ''.\n") == "")
+            check("英語: 素のボタンの訳の文言の釈明は開かない",
+                  trial.acquittal_open(trial.plea_of("'A's explanation is 'Understood'.\n"), 5, effects(), 1)
+                  == (False, "no written plea"))
+            fixed, did = trial.fix_life_log(en_judge, "Arrived by carriage.")
+            check("英語: 人生の記録の直し", did and "- Overview of life log: Arrived by carriage.\n" in fixed, fixed)
+            check("英語: 日本語の人生の記録の形は英語の頼みでは直さない", trial.fix_life_log(ja_broken, "x")[1] is False)
+            en_circumstances = trial.circumstances(20, 35, ["Cleared the fog", "", "Drove off bandits"])
+            check("英語: 情状の段は英語の見出しの形", en_circumstances == (
+                "【Circumstances】\n- Wanted severity: 20 in this area, 35 across all areas combined "
+                "(the higher it is, the graver the crime)\n"
+                "- Accomplishments in this area: Cleared the fog / Drove off bandits"), en_circumstances)
+            notes = trial.judge_notes({"lawyer": True, "plea": True, "bribe": "ok"}) + "\n" + trial.acquit_note()
+            check("英語: 判事への一文は英語（日本語の字が無い）",
+                  notes.count("【") == 4 and not re.search("[぀-ヿ一-鿿]", notes.replace("【", "")
+                                                           .replace("】", "")), notes)
+            check("英語: 釈明の字数は設定の3倍の字", trial.plea_min_chars(10) == 30
+                  and trial.acquittal_open("I am innocent.", 5, effects(), 10) == (False, "plea shorter than 30")
+                  and trial.acquittal_open("I was at the inn all night; ask the innkeeper.", 5, effects(), 10)[0])
+            check("英語: 設定 0 は英語でも 0", trial.plea_min_chars(0) == 0)
+            data = jailbreak.improvised_data(jailbreak.IMPROVISED[0], 7)
+            check("英語: 即席の品の鍵はゲームの訳、名前と説明は英語",
+                  data["attributes"] == {"item_detail": "small_weapon", "Attack": 7}
+                  and data["name"] == "Sharpened iron shard" and "cell wall" in data["description"], data)
+            check("英語: 品の鍵はゲームの訳でも能力値を読める", items.attr_get(data["attributes"], "攻撃力") == 7)
+            check("英語: 買値はゲームの訳の鍵でも読む", rules.buy_price({"attributes": {"Buy Price": 30}}) == 30,
+                  rules.buy_price({"attributes": {"Buy Price": 30}}))
+            check("英語: 同房の囚人の関係の語", llm.for_language(cellmate.RELATION_TAGS) == "Cellmate"
+                  and i18n.game("警戒心がある") == "Wary")
+            words = llm.for_language(cellmate.NOTES_BY_LANGUAGE)
+            check("英語: 同房の囚人の会話の文脈は英語", words["jailed"].startswith("[Cellmate] ")
+                  and "{town}" in words["jailed"] and "{player}" in words["free"], words)
+    finally:
+        if saved is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved
+        i18n.reset()
+    check("日本語: 頼みは英語の後も同じ", underworld.brief(smuggling, "この街", None) == ja_brief)
+    check("日本語: 情状の段は英語の後も同じ",
+          trial.circumstances(20, 35, ["霧を晴らした", "", "盗賊を退けた"]) == ja_circumstances)
+    check("日本語: 素のボタンの文言だけでは無罪の道を開かない",
+          trial.acquittal_open("濡れ衣だ", 5, effects(), 1) == (False, "no written plea"))
+    check("日本語: 同房の囚人の会話の文脈は原文", cellmate.NOTES_BY_LANGUAGE["ja"]["jailed"] == cellmate.NOTE_JAILED)
+
+
 def main():
     scene_verdict()
     scene_adjust()
@@ -411,6 +685,9 @@ def main():
     scene_stolen()
     scene_cellmate()
     scene_cellmate_abort()
+    scene_cellmate_limits()
+    scene_english()
+    scene_english_world()
     print()
     if failures:
         print("FAILED: {}".format(failures))

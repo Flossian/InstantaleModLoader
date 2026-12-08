@@ -1783,6 +1783,23 @@ check("ボタン5つを詰めて並べると 600（画面の高さの 0.68 を�
 check("ボタンの文字はゲームの「画像の再生成」に描き方を添えたもの",
       I2I.BUTTON_LABELS == {"txt2img": "画像の再生成(txt2img)", "img2img": "画像の再生成(img2img)",
                             "chain": "画像の再生成(txt2img→img2img)"})
+check("ゲームの訳が無い（日本語）なら、ボタンの字は BUTTON_LABELS のまま",
+      [MOD.regen_label(mode) for mode in ("txt2img", "img2img", "chain")]
+      == [I2I.BUTTON_LABELS[mode] for mode in ("txt2img", "img2img", "chain")])
+# i18n.game は override を見ずゲームの表を直に引くので、偽の scripts.languages を置いて英語を見る（終わったら戻す）
+_kept_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = types.SimpleNamespace(
+    language="en", tr=lambda text: {"画像の再生成": "Regenerate Image"}.get(text, text))
+try:
+    _regen_en = [MOD.regen_label(mode) for mode in ("txt2img", "img2img", "chain")]
+finally:
+    if _kept_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = _kept_languages
+check("英語では、ボタンの頭をゲームの訳で引き、描き方の添え字の前に空白を入れる",
+      _regen_en == ["Regenerate Image (txt2img)", "Regenerate Image (img2img)",
+                    "Regenerate Image (txt2img→img2img)"], _regen_en)
 
 try:
     from PIL import Image as _Image  # noqa: E402  ゲームには在る。CI のランナーと素の venv には無い

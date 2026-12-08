@@ -38,7 +38,10 @@
 
 import sys
 
-from instantale_modloader import frames, items, state, ui
+from instantale_modloader import frames, i18n, items, state, ui
+
+#: 足す鍵の綴りの訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # GUI から変えられる値（同じ名前と既定値が mod.json にもある。TECH.md §3.8）。
 FIX_ON_SIGHT = True         # 古いセーブの品も、画面に出た時点で直す
@@ -54,9 +57,16 @@ WRONG_TYPE = "consumable"
 RIGHT_TYPE = "healing_item"
 
 # 本体と `134_` が書く鍵（綴りは `134_` の `HEAL_KEYS` / `BURDEN_KEYS` / `LABELS` と同じ）。
+# 品の鍵を探す・足すのはローダの `items.attr_key` / `items.attr_set` に原文を渡して行う
+# （英語の世界の品の `Heal` / `Fatigue` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+# 2つの組と下の2つの印は、名前を引く側のために残す。
 HEAL_KEYS = ("回復", "recovery", "Recovery")
 BURDEN_KEYS = ("疲労負荷", "fatigue", "Fatigue", "fatigue burden")
-LABELS = {"ja": ("回復", "疲労負荷"), "en": ("recovery", "fatigue")}
+HEAL_LABEL = i18n.mark("回復")
+BURDEN_LABEL = i18n.mark("疲労負荷")
+#: こちらが足す鍵の原文。綴りは品のほかの鍵の書き方に合わせる（`items.attr_set` の決め方）。
+HEAL = "回復"
+BURDEN = "疲労負荷"
 
 # 直した数は再注入しても数え直さない（`134_` と同じ形）。
 STORE_ATTR = "_instantale_crafted_item_type_store"
@@ -101,12 +111,15 @@ def fill_heal_keys(item):
     attributes = field_of(item, "attributes")
     if not isinstance(attributes, dict):
         return None
-    if any(key in attributes for key in HEAL_KEYS + BURDEN_KEYS):
+    if any(items.attr_key(attributes, name) is not None for name in (HEAL, BURDEN)):
         return None
     values = game_heal_values(field_of(item, "value"))
     if values is None:
         return None
-    heal_key, burden_key = LABELS[language()]
+    # 日本語の世界の品は原文、英語の世界の品はゲームの訳（`Heal` / `Fatigue`）。
+    # 並びを組み直す前に綴りだけを決める（`items.attr_spelling` は辞書に書かない）
+    heal_key = items.attr_spelling(attributes, HEAL)
+    burden_key = items.attr_spelling(attributes, BURDEN)
     rebuilt = []
     if "item_detail" in attributes:
         rebuilt.append(("item_detail", attributes["item_detail"]))

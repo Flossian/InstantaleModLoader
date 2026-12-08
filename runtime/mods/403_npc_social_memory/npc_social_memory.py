@@ -96,6 +96,67 @@ STORE_ATTR = "__instantale_npc_social_memory_store__"
 
 #: 会話相手の profile の末尾へ足す塊の見出し。
 HEADING = "【現在この場に同行している人物】"
+#: 見出しの下の説明。
+SOCIAL_GUIDE = ("以下の人物は現在プレイヤーと同行し、この会話の場にいる。"
+                "あなたが演じるのは会話相手であるあなた自身だけで、"
+                "同行者の台詞を代行してはならない。"
+                "ただし存在・発言・既知の関係は認識してよい。")
+#: 同行者1人ぶんの行の頭と、記録が無いときの断り。
+SOCIAL_LABELS = {
+    "character": "  ゲーム側の基本情報: ",
+    "profile": "  311の人物像: ",
+    "about_player": "  {name}から見た{player}: ",
+    "relationship": "  403が記録した関係: ",
+    "no_record": ("（このMODにはまだ確定した記録がない。初対面か既知かを捏造せず、"
+                  "現在の会話・ゲーム側の記録から判断すること）"),
+}
+
+#: 会話相手の profile に足す塊の、言語ごとの形（言語コード → 文。`HEADING` / `SOCIAL_GUIDE` / `SOCIAL_LABELS`）。
+#: 会話のプロンプトの途中に入るので、そのプロンプトの言語の文を持つ。表に無い言語は日本語の形。
+#: 英語の見出しはゲームの英語の第一声のプロンプトの【…】の形に揃える。英語では MOD の番号を書かない。
+HEADINGS = {"ja": HEADING, "en": "【People currently accompanying the player here】"}
+SOCIAL_GUIDES = {
+    "ja": SOCIAL_GUIDE,
+    "en": ("The following people are currently traveling with the player and are present in this conversation. "
+           "You play only yourself, the conversation partner, and must not speak lines on behalf of the companions. "
+           "You may, however, be aware of their presence, what they say, and your known relationship with them."),
+}
+SOCIAL_LABELS_BY_LANGUAGE = {
+    "ja": SOCIAL_LABELS,
+    "en": {
+        "character": "  Basic information from the game: ",
+        "profile": "  Profile formed through past conversations: ",
+        "about_player": "  {player} as seen by {name}: ",
+        "relationship": "  Your relationship recorded so far: ",
+        "no_record": ("(No confirmed record yet. Do not invent whether you have met before; "
+                      "judge from the current conversation and the game's records.)"),
+    },
+}
+
+#: 名前が引けないときの言い方（言語コード → 語。会話と抽出のプロンプトに入る）。
+COMPANION_FALLBACKS = {"ja": "同行者", "en": "companion"}
+PERSON_FALLBACKS = {"ja": "その人物", "en": "that person"}
+PLAYER_FALLBACKS = {"ja": "プレイヤーキャラクター", "en": "the player character"}
+
+#: `RELATION_CHARS` は全角の字数で決めた目安。抽出のプロンプトに書く上限を、ほかの言語で同じ中身が収まる長さにする倍率
+#: （言語コード → 倍率。ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その間の 2.5 倍）。
+#: 表に無い言語は日本語の字数のまま。
+RELATION_SCALE = {"ja": 1, "en": 2.5}
+
+#: 抽出のプロンプト（日本語のまま）に、日本語でない世界でだけ足す決まり。記録は会話のプロンプトに入るので、その言語で書かせる。
+RECORD_LANGUAGE_RULE = "- relationship・new_facts はすべて{language}で書く。"
+
+
+def form_of(table, lang=None):
+    """言語ごとの形の表から、言語 `lang`（省けば今のプロンプトの言語）の形。表に無い言語は日本語の形。"""
+    return llm.for_language(table, lang, fallback="ja")
+
+
+def relation_chars(lang=None):
+    """抽出のプロンプトに書く関係の要約の上限。`RELATION_CHARS` を言語 `lang` の長さにしたもの。"""
+    scale = llm.for_language(RELATION_SCALE, lang) or 1
+    return RELATION_CHARS if scale == 1 else int(round(RELATION_CHARS * scale))
+
 
 def _field(record, key):
     """控えの1項目を、前後の空白を落とした文字列で返す。無ければ空文字。"""
@@ -333,7 +394,7 @@ def apply(ctx):
             memory = memory_311(key, npc_id)
             out.append({
                 "id": str(npc_id),
-                "name": ui.character_name(app, npc_id, fallback="その人物"),
+                "name": ui.character_name(app, npc_id, fallback=form_of(PERSON_FALLBACKS)),
                 "character": character_text(character),
                 "memory_profile": memory["profile"],
                 "about_player": memory["about_player"],
@@ -357,7 +418,7 @@ def apply(ctx):
             value = getattr(app, attr, None)
             if isinstance(value, str) and value.strip():
                 return value.strip()
-        return "プレイヤーキャラクター"
+        return form_of(PLAYER_FALLBACKS)
 
     # ------------------------------------------------------------ 関係の読み書き
 
@@ -455,14 +516,18 @@ def apply(ctx):
             store["last_skip"] = message
             write("extract skipped: " + message)
 
-    def social_block(app, observer_id):
+    def social_block(app, observer_id, lang=None):
         """会話相手（observer）の profile の末尾へ足す文。同行者が居なければ空文字。
 
         同行者1人につき: 名前と id、（設定が入なら）ゲーム側の基本情報と 311 の2欄、
         そして 403 が記録した「observer から見たその同行者」。記録が無い相手には
         「捏造せず現在の会話から判断せよ」と書いて、初対面か既知かを LLM に決めさせない。
+        見出しと行の頭は会話のプロンプトの言語 `lang`（省けば今のプロンプトの言語）の形
+        （`HEADINGS` / `SOCIAL_GUIDES` / `SOCIAL_LABELS_BY_LANGUAGE`）。
         """
         key = world_key(app)
+        lang = lang or llm.prompt_language()
+        labels = form_of(SOCIAL_LABELS_BY_LANGUAGE, lang)
         blocks = []
         for target_id in ui.party_member_ids(app):
             target_id = str(target_id)
@@ -472,35 +537,28 @@ def apply(ctx):
             if character is None:
                 continue
 
-            name = ui.character_name(app, target_id, fallback="同行者")
+            name = ui.character_name(app, target_id, fallback=form_of(COMPANION_FALLBACKS, lang))
             lines = ["- {} (id={})".format(name, target_id)]
             if INJECT_PARTY_PROFILE:
                 memory = memory_311(key, target_id)
                 raw = character_text(character)
                 if raw:
-                    lines.append("  ゲーム側の基本情報: " + raw)
+                    lines.append(labels["character"] + raw)
                 if memory["profile"]:
-                    lines.append("  311の人物像: " + memory["profile"])
+                    lines.append(labels["profile"] + memory["profile"])
                 if memory["about_player"]:
-                    lines.append("  {}から見た{}: {}".format(
-                        name, player_name_of(app),
-                        memory["about_player"]))
+                    lines.append(labels["about_player"].format(name=name, player=player_name_of(app))
+                                 + memory["about_player"])
 
             relationship = _field(relation_record(key, observer_id, target_id),
                                   "relationship")
-            lines.append("  403が記録した関係: " + (
-                frames.short(relationship, None) if relationship else
-                "（このMODにはまだ確定した記録がない。初対面か既知かを捏造せず、"
-                "現在の会話・ゲーム側の記録から判断すること）"))
+            lines.append(labels["relationship"] + (
+                frames.short(relationship, None) if relationship else labels["no_record"]))
             blocks.append("\n".join(lines))
 
         if not blocks:
             return ""
-        return (HEADING + "\n"
-                "以下の人物は現在プレイヤーと同行し、この会話の場にいる。"
-                "あなたが演じるのは会話相手であるあなた自身だけで、"
-                "同行者の台詞を代行してはならない。"
-                "ただし存在・発言・既知の関係は認識してよい。\n"
+        return (form_of(HEADINGS, lang) + "\n" + form_of(SOCIAL_GUIDES, lang) + "\n"
                 + "\n".join(blocks))
 
     def social_notes(info):
@@ -516,7 +574,8 @@ def apply(ctx):
         observer_id = str(info.get("npc_id") or "")
         if not observer_id:
             return None
-        block = social_block(app, observer_id)
+        # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。前の版のローダには無いので今のプロンプトの言語
+        block = social_block(app, observer_id, info.get("lang"))
         if not block:
             note_inject("{}: no party social context".format(info.get("site")))
             return None
@@ -585,17 +644,22 @@ def apply(ctx):
                     _field(record, "relationship"), recent_facts(record))
         return {"world": key, "people": people,
                 "transcript": transcript, "existing": existing,
-                "player_name": player_name_of(app)}
+                "player_name": player_name_of(app),
+                # 記録を書かせる言語と字数の上限（`build_messages`）
+                "lang": llm.prompt_language()}
 
     def build_messages(snap):
         """抽出 LLM へ渡す messages と、許す id の一覧を返す。
 
         1通目に指示・参加者一覧・人ごとの材料・新しい会話を全部載せ、
         2通目は本体の行動指定と同じ形の短い1行。
+        プロンプトは日本語のまま。日本語でない世界では記録をその言語で書かせ、上限もその言語の長さにする
+        （写しに言語が無ければ日本語の世界と同じ）。
         """
         people = snap["people"]
         ids = [person["id"] for person in people]
         player_name = snap["player_name"]
+        lang = snap.get("lang") or llm.BASE_PROMPT_LANGUAGE
 
         participant_index = "\n".join(
             "- id={} / 名前={}".format(person["id"], person["name"])
@@ -636,6 +700,8 @@ def apply(ctx):
         else:
             fact_rule = ("- new_factsは保存しない設定なので、常に空配列にする。"
                          "確定した事実はrelationshipの要約へ織り込む。")
+        if llm.language_rule(lang):
+            fact_rule += "\n" + RECORD_LANGUAGE_RULE.format(language=llm.language_name(lang))
 
         prompt = """あなたはNPC同士の社会的記憶の記録係だ。
 参加NPCの基本情報、311が形成した現在情報、そのNPCから見た{player_name}、
@@ -656,15 +722,16 @@ NPCが別のNPCをどう認識しているかを更新せよ。
 - JSONオブジェクト1つだけ返す。
 出力: {{"changed":"true または false","relations":[{{"observer_id":"id","target_id":"id","relationship":"更新後全文","new_facts":["新事実"]}}]}}
 changed=falseならrelations=[]。""".format(player_name=player_name,
-                                          chars=RELATION_CHARS,
+                                          chars=relation_chars(lang),
                                           fact_rule=fact_rule)
 
         content = (prompt
                    + "\n\n【参加NPC】\n" + participant_index
                    + "\n\n" + "\n\n".join(sections)
                    + "\n\n【新しい会話】\n" + snap["transcript"])
-        return [{"role": "user", "content": content},
-                {"role": "user", "content": "<行動: NPC同士の関係記録を更新する>"}], ids
+        return llm.add_language_rule([{"role": "user", "content": content},
+                                      {"role": "user", "content": "<行動: NPC同士の関係記録を更新する>"}],
+                                     lang), ids
 
     # ------------------------------------------------------------ 抽出
 

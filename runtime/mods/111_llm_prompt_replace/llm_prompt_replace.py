@@ -93,6 +93,22 @@ MOD は逆にこちらより外側へ置いて素の本文を見せる（その�
 
 変更はリクエストのたびに反映（更新時刻と大きさで読み直す。
 読めない間は前回のルールで続け、無ければ何もしない）。
+
+## ルールは言語ごと
+
+英語表示ではゲームが英語のプロンプトを送る（GAME.md §2.12.3）ので、日本語の断片を探すルールは当たらない。
+ルールのファイルを言語ごとに分け、リクエストのたびに今のプロンプトの言語（`llm.prompt_language()`）のファイルを読む。
+名前は TECH.md §3.1.1.1 の決まり（`.default.<言語>.<拡張子>`、手元は `.default` を抜いた名前）。
+
+    言語     手元のルール                 同梱の既定
+    日本語   llm_replacements.txt         llm_replacements.default.txt
+    英語     llm_replacements.en.txt      llm_replacements.default.en.txt
+
+読む先の順は日本語と同じ（指定 → `state\\` → MOD のフォルダ → 同梱の既定）。
+指定（`RULES_PATH`）は、ファイルなら拡張子の前に言語の印を挟んだ名前（`別名.txt` → `別名.en.txt`）、
+フォルダならその中の英語の手元の名前を読む。
+表（`RULES_FILE_NAMES`）に無い言語は日本語のファイルを読む（前の版と同じ）。
+設定画面（`tool.py`）が編むのは日本語のルールだけ。
 `out\\prompt_bloat.log` に
 `[RULES]`（読込）・`[REPLACE]`（置換）・`[SKIP]`（確率で見送り）が出る。
 `102_` / `103_` / `105_` と同じファイルなので、
@@ -132,7 +148,7 @@ import threading
 import time
 import uuid
 
-from instantale_modloader import read_json, state, ui, write_json
+from instantale_modloader import llm, read_json, state, ui, write_json
 from instantale_modloader.llm import wrap_outgoing
 
 # --------------------------------------------------------------------------
@@ -145,6 +161,9 @@ LOG_RULES = True             # [RULES]（読込）を残すか
 # 手元のルールは `state\` に置き、同梱の既定だけが MOD のフォルダに在る（`rules_path`）。
 RULES_FILE_NAME = "llm_replacements.txt"                  # 手元のルール（保存先）
 DEFAULT_RULES_FILE_NAME = "llm_replacements.default.txt"  # 同梱の既定
+#: 言語ごとのルールファイルの名前（言語コード → (手元, 同梱)）。
+#: 表に無い言語は上の日本語の名前（docstring の「ルールは言語ごと」）。
+RULES_FILE_NAMES = {"en": ("llm_replacements.en.txt", "llm_replacements.default.en.txt")}
 
 #: `state\` の下のフォルダ名。番号を落とした形（TECH.md §3.11）。
 #: 番号を振り直しても手元のルールが行方不明にならないよう、`111_` は付けない。
@@ -733,12 +752,33 @@ def flush_at_exit(*_args):
 # --------------------------------------------------------------------------
 # ルールファイル
 # --------------------------------------------------------------------------
-def resolve_path(custom, state_dir="", mod_dir=""):
+def rules_file_names(lang=None):
+    """`(手元のルールの名前, 同梱の既定の名前)`。
+
+    `lang` が `RULES_FILE_NAMES` に在ればその言語の名前、無ければ（省いたときも）日本語の名前。
+    """
+    return RULES_FILE_NAMES.get(lang) or (RULES_FILE_NAME, DEFAULT_RULES_FILE_NAME)
+
+
+def language_variant(path, lang=None):
+    """指定の置き場のファイル名に言語の印を挟む（`別名.txt` → `別名.en.txt`）。
+
+    `lang` が `RULES_FILE_NAMES` に無ければ（省いたときも）そのまま返す。
+    """
+    if lang not in RULES_FILE_NAMES:
+        return path
+    stem, ext = os.path.splitext(path)
+    return "{}.{}{}".format(stem, lang, ext)
+
+
+def resolve_path(custom, state_dir="", mod_dir="", lang=None):
     r"""設定（`RULES_PATH`）が指す1つのファイル。指定が無ければ空文字。
 
     絶対パスならそのまま。
     相対パスは `state\<この MOD>\` から辿る（手元のルールの置き場と同じ起点）。
     フォルダを指していたら、その中の `llm_replacements.txt`。
+    `lang` に言語別のファイルを持つ言語を渡すと、ファイルは拡張子の前に言語の印を挟んだ名前
+    （`language_variant`）、フォルダはその中のその言語の手元の名前（`rules_file_names`）。
 
     `~` と `%VAR%` は展開する（設定欄に貼られる形として普通なので、
     そのまま繋いで「そんなフォルダは無い」にしない）。
@@ -752,11 +792,13 @@ def resolve_path(custom, state_dir="", mod_dir=""):
         base = os.path.join(state_dir, STATE_DIRNAME) if state_dir else (mod_dir or "")
         path = os.path.join(base, path)
     if os.path.isdir(path):
-        path = os.path.join(path, RULES_FILE_NAME)
+        path = os.path.join(path, rules_file_names(lang)[0])
+    else:
+        path = language_variant(path, lang)
     return os.path.normpath(path)
 
 
-def rules_candidates(mod_dir, state_dir="", custom=""):
+def rules_candidates(mod_dir, state_dir="", custom="", lang=None):
     r"""読む先を優先順に並べる。**在るものの先頭**が使われる（`rules_path`）。
 
         <RULES_PATH>                      指定が在れば最優先
@@ -764,48 +806,54 @@ def rules_candidates(mod_dir, state_dir="", custom=""):
         <MOD>\<手元のルール>               旧い置き場。読むだけ（移行のため）
         <MOD>\<同梱の既定>                 配布物。MOD の更新で上書きされる
 
+    `lang` はルールの言語。省けば日本語のルール（前の版と同じ）。
+    言語別のファイルを持つ言語では、名前がその言語のもの（`rules_file_names`）に替わる。
     `mod_dir` も `state_dir` も `apply()` の外では引けないので、呼ぶ側が控えておくこと。
     """
+    user_name, default_name = rules_file_names(lang)
     paths = []
-    picked = resolve_path(custom, state_dir, mod_dir)
+    picked = resolve_path(custom, state_dir, mod_dir, lang)
     if picked:
         paths.append(picked)
     if state_dir:
-        paths.append(os.path.join(state_dir, STATE_DIRNAME, RULES_FILE_NAME))
+        paths.append(os.path.join(state_dir, STATE_DIRNAME, user_name))
     if mod_dir:
         # 旧い置き場。前の版で書いたルールを黙って無効にしないために読む
         # （書く側はもう `state\` だけ。設定画面で保存すると向こうへ移る）。
-        paths.append(os.path.join(mod_dir, RULES_FILE_NAME))
-        paths.append(os.path.join(mod_dir, DEFAULT_RULES_FILE_NAME))
+        # 更新が書き換えられた同梱の既定を改名して残す先もここ（tools/gui.py の keep_edited_default）。
+        paths.append(os.path.join(mod_dir, user_name))
+        paths.append(os.path.join(mod_dir, default_name))
     return paths
 
 
-def rules_path(mod_dir, state_dir="", custom=""):
+def rules_path(mod_dir, state_dir="", custom="", lang=None):
     """いま読むルールファイル。
 
     候補（`rules_candidates`）の先頭から、**在るもの**を返す。
     どれも無ければ最後の候補（同梱の既定）の場所を返す（呼ぶ側が「無い」を扱う）。
     候補そのものが無い（`apply()` の外で場所を控え忘れた）なら `None`。
+    `lang` は `rules_candidates` と同じ。
     """
-    paths = rules_candidates(mod_dir, state_dir, custom)
+    paths = rules_candidates(mod_dir, state_dir, custom, lang)
     for path in paths:
         if os.path.isfile(path):
             return path
     return paths[-1] if paths else None
 
 
-def rules_target(mod_dir="", state_dir="", custom=""):
+def rules_target(mod_dir="", state_dir="", custom="", lang=None):
     r"""書く先。指定が在ればそこ、無ければ `state\<この MOD>\<手元のルール>`。
 
     **同梱の既定（`*.default.txt`）は返さない。**
     あれは配布物で、書くと MOD の更新で消える。
     `state_dir` が引けなければ `None`（書く先が決められないことを呼ぶ側に伝える）。
+    `lang` は `rules_candidates` と同じ。
     """
-    picked = resolve_path(custom, state_dir, mod_dir)
+    picked = resolve_path(custom, state_dir, mod_dir, lang)
     if picked:
         return picked
     if state_dir:
-        return os.path.join(state_dir, STATE_DIRNAME, RULES_FILE_NAME)
+        return os.path.join(state_dir, STATE_DIRNAME, rules_file_names(lang)[0])
     return None
 
 
@@ -821,9 +869,10 @@ class RuleFile(object):
     後から置いた場合も、次のリクエストで拾われる。
     手元のファイルを置いた／消したときは、
     読む先もその場で切り替わる（`rules_path`）。
+    `lang` はルールの言語（`rules_candidates`）。言語ごとに1つ作る。
     """
 
-    def __init__(self, mod_dir, state_dir, report, fresh=None):
+    def __init__(self, mod_dir, state_dir, report, fresh=None, lang=None):
         self.mod_dir = mod_dir
         self.state_dir = state_dir
         self.report = report          # ログを出す関数（行, force）
@@ -831,7 +880,8 @@ class RuleFile(object):
         # apply ごとにこの器を作り直すので、無いと同じファイルでも `[RULES] 読込` が
         # apply のたびに出ていた（版7まで）。None なら毎回書く。
         self.fresh = fresh
-        self.path = rules_path(mod_dir, state_dir, RULES_PATH)
+        self.lang = lang
+        self.path = rules_path(mod_dir, state_dir, RULES_PATH, lang)
         self.stamp = None
         self.groups = []
         self.count = 0
@@ -851,7 +901,7 @@ class RuleFile(object):
             return
         # 手元のファイルが置かれた／消えたら、読む先を入れ替える。
         # 候補は4つまでなので、リクエストごとに確かめても軽い。
-        path = rules_path(self.mod_dir, self.state_dir, RULES_PATH)
+        path = rules_path(self.mod_dir, self.state_dir, RULES_PATH, self.lang)
         if path != self.path:
             self.report("[RULES] 読む先を切り替えた: {} -> {}".format(self.path, path),
                         force=True)
@@ -999,7 +1049,19 @@ def apply(ctx):
     # キーを世代で変えないので、boot をまたいで1回だけ走る（TECH.md §3.6）。
     ctx.on_ready(bind_on_stop, key="111_llm_prompt_replace:on_stop")
 
-    rules = RuleFile(mod_dir, state_dir, report, fresh=first_read)
+    # ルールのファイルは言語ごとに1つ（docstring の「ルールは言語ごと」）。
+    # 鍵は言語別のファイルを持つ言語のコード、それ以外（日本語と表に無い言語）は None。
+    rule_files = {}
+
+    def rules_for(lang):
+        key = lang if lang in RULES_FILE_NAMES else None
+        found = rule_files.get(key)
+        if found is None:
+            found = rule_files.setdefault(
+                key, RuleFile(mod_dir, state_dir, report, fresh=first_read, lang=key))
+        return found
+
+    rules = rules_for(llm.prompt_language())
 
     def run(texts, site):
         """文章の並びにルールを当てる。変わらなければ None。
@@ -1007,8 +1069,9 @@ def apply(ctx):
         ローダ（`instantale_modloader.llm`）から、
         1回の推論で出ていく本文の並びとして呼ばれる。
         引数の順はあちらの約束（`rewrite(texts, site)`）。
+        当てるのは今のプロンプトの言語のルール。
         """
-        groups = rules.current()
+        groups = rules_for(llm.prompt_language()).current()
         if not groups:
             return None
         fresh = [text for text in texts if text and text not in seen]

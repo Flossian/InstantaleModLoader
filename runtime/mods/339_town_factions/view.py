@@ -14,28 +14,62 @@
      "cards": [{"name", "kind", "stage", "title", "note", "towns", "relations": [(相手, 段)], "cautions"}],
      "rumors": [{"when", "text", "follow": [(文, 段 or None)]}],
      "history": [{"when", "pieces": [(文, 段 or None)], "reason"}]}
+
+画面の文は日本語の原文を `i18n.mark` で持ち、ここで `t()` に通して訳した形で返す（TECH.md §5.17）。
+勢力の名前・街の名前・噂・理由・来歴の出来事の名前（台帳に書いた値）は訳さない。
 """
-from instantale_modloader import frames
+from instantale_modloader import frames, i18n
 
 from . import rules
+
+t = i18n.translator(__file__)
 
 #: 窓に出す噂と来歴の期間（日）。
 SHOWN_DAYS = 365
 
 MESSAGES = {
-    None: "読み込み中、時間を置いて再度開き直してください。",
-    rules.NONE: "この世界の設定には、代表する勢力が見当たらない。",
-    rules.FAILED: "読み込み失敗。ゲームをロードし直した際に、もう一度生成予定。",
+    None: i18n.mark("読み込み中、時間を置いて再度開き直してください。"),
+    rules.NONE: i18n.mark("この世界の設定には、代表する勢力が見当たらない。"),
+    rules.FAILED: i18n.mark("読み込み失敗。ゲームをロードし直した際に、もう一度生成予定。"),
 }
-WANTED_TEXT = "手配が解除されるまで、これ以上関係性が改善する見込みはない。"
-LOCKED_TEXT = "並大抵の働きでは、この敵意が解ける見込みはない。"
+WANTED_TEXT = i18n.mark("手配が解除されるまで、これ以上関係性が改善する見込みはない。")
+LOCKED_TEXT = i18n.mark("並大抵の働きでは、この敵意が解ける見込みはない。")
+TODAY_TEXT = i18n.mark("今日")
+DAYS_AGO_TEXT = i18n.mark("{days}日前")
+HERE_TEXT = i18n.mark("{area}（{faction}の影響下）")
+#: 噂の下に添える一文（`follow_of`）。段が変わったときは3つの部品を並べ、真ん中を段の色で塗る。
+FOLLOW_CHANGED = (i18n.mark("これにより、{a}と{b}は"), i18n.mark("{relation}関係"), i18n.mark("となったようだ。"))
+FOLLOW_DEEPER = i18n.mark("これにより、{a}と{b}の溝は一層深まったようだ。")
+FOLLOW_WORSE = i18n.mark("これにより、{a}と{b}の関係には悪化の兆しが見えるようだ。")
+FOLLOW_STRONGER = i18n.mark("これにより、{a}と{b}の結束は一層強まったようだ。")
+FOLLOW_BETTER = i18n.mark("これにより、{a}と{b}の関係には改善の兆しが見えるようだ。")
+#: 来歴の一文（`pieces_of`）。頭の句（`LEAD_*`）に、段階が変わったか・変わらないかの文を続ける。
+RECONCILE_TEXT = i18n.mark("説得が実り、{name}の敵意に和らぐ余地が生まれたようだ。")
+LEAD_INCIDENT = i18n.mark("{incident}を解決したことで、")
+LEAD_ECHO = i18n.mark("{name}への働きが伝わり、")
+LEAD_HUNTER = i18n.mark("{incident}を討ったことで、")
+LEAD_TALK = i18n.mark("会話により、")
+#: 来歴に出来事の名前が無いときの予備（台帳にはふつう名前がある）。
+DEFAULT_INCIDENT = i18n.mark("街の出来事")
+DEFAULT_HUNTER = i18n.mark("刺客")
+CHANGED_HEAD = i18n.mark("{lead}{name}の態度は")
+CHANGED_FROM = i18n.mark("から")
+CHANGED_TAIL = i18n.mark("となった。")
+SAME_UP = i18n.mark("{lead}{name}の評価が上がった（")
+SAME_DOWN = i18n.mark("{lead}{name}の評価が下がった（")
+SAME_TAIL = i18n.mark("のまま）。")
+
+
+def stage_name(names, stage):
+    """段の名前（`rules.STANDING_NAMES` / `rules.RELATION_NAMES`）を画面の言葉で。知らない段は空。"""
+    return t(names[stage]) if stage in names else ""
 
 
 def when_text(day, then):
     if day is None or not isinstance(then, (int, float)):
         return ""
     ago = int(day - then)
-    return "今日" if ago <= 0 else "{}日前".format(ago)
+    return t(TODAY_TEXT) if ago <= 0 else t(DAYS_AGO_TEXT, days=ago)
 
 
 def _recent(day, then):
@@ -62,9 +96,9 @@ def cautions_of(ledger, faction_id, laws):
     if worst is not None and worst < 0:
         ceiling = rules.ENEMY_CEILING if worst <= rules.HEAVILY_WANTED_AT else rules.WANTED_CEILING
         if score >= ceiling:
-            out.append(WANTED_TEXT)
+            out.append(t(WANTED_TEXT))
     if row.get("locked"):
-        out.append(LOCKED_TEXT)
+        out.append(t(LOCKED_TEXT))
     return out
 
 
@@ -91,16 +125,17 @@ def follow_of(ledger, event):
     before, after = event.get("before"), event.get("after")
     direction = event.get("direction") or 0
     if isinstance(before, int) and isinstance(after, int) and before != after:
-        return [("これにより、{}と{}は".format(a, b), None),
-                ("{}関係".format(rules.RELATION_NAMES.get(after, "")), after), ("となったようだ。", None)]
+        head, middle, tail = FOLLOW_CHANGED
+        return [(t(head, a=a, b=b), None),
+                (t(middle, relation=stage_name(rules.RELATION_NAMES, after)), after), (t(tail), None)]
     floor = rules.PEACEFUL_FLOOR if ledger.get("peaceful") else rules.RELATION_MIN
     if direction < 0:
         at_limit = isinstance(after, int) and after <= floor
-        text = "の溝は一層深まったようだ。" if at_limit else "の関係には悪化の兆しが見えるようだ。"
+        template = FOLLOW_DEEPER if at_limit else FOLLOW_WORSE
     else:
         at_limit = isinstance(after, int) and after >= rules.RELATION_MAX
-        text = "の結束は一層強まったようだ。" if at_limit else "の関係には改善の兆しが見えるようだ。"
-    return [("これにより、{}と{}{}".format(a, b, text), None)]
+        template = FOLLOW_STRONGER if at_limit else FOLLOW_BETTER
+    return [(t(template, a=a, b=b), None)]
 
 
 def pieces_of(ledger, entry):
@@ -112,20 +147,22 @@ def pieces_of(ledger, entry):
     changed = was != stage
     kind = entry.get("kind")
     if kind == rules.RECONCILE:
-        return [("説得が実り、{}の敵意に和らぐ余地が生まれたようだ。".format(name), None)]
+        return [(t(RECONCILE_TEXT, name=name), None)]
     if kind == rules.INCIDENT:
-        lead = "{}を解決したことで、".format(entry.get("incident") or "街の出来事")
+        lead = t(LEAD_INCIDENT, incident=entry.get("incident") or t(DEFAULT_INCIDENT))
     elif kind == rules.ECHO:
-        lead = "{}への働きが伝わり、".format(_name(ledger, entry.get("by")))
+        lead = t(LEAD_ECHO, name=_name(ledger, entry.get("by")))
     elif kind == rules.HUNTER:
-        lead = "{}を討ったことで、".format(entry.get("incident") or "刺客")
+        lead = t(LEAD_HUNTER, incident=entry.get("incident") or t(DEFAULT_HUNTER))
     else:
-        lead = "会話により、"
+        lead = t(LEAD_TALK)
     if changed:
-        return [("{}{}の態度は".format(lead, name), None), (rules.STANDING_NAMES[was], was), ("から", None),
-                (rules.STANDING_NAMES[stage], stage), ("となった。", None)]
-    return [("{}{}の評価が{}（".format(lead, name, "上がった" if after > before else "下がった"), None),
-            (rules.STANDING_NAMES[stage], stage), ("のまま）。", None)]
+        return [(t(CHANGED_HEAD, lead=lead, name=name), None),
+                (t(rules.STANDING_NAMES[was]), was), (t(CHANGED_FROM), None),
+                (t(rules.STANDING_NAMES[stage]), stage), (t(CHANGED_TAIL), None)]
+    template = SAME_UP if after > before else SAME_DOWN
+    return [(t(template, lead=lead, name=name), None),
+            (t(rules.STANDING_NAMES[stage]), stage), (t(SAME_TAIL), None)]
 
 
 def build(ledger, *, day=None, here=None, area_names=None, laws=None):
@@ -134,14 +171,14 @@ def build(ledger, *, day=None, here=None, area_names=None, laws=None):
     area_names = area_names or {}
     status = ledger.get("status")
     if status != rules.READY:
-        return {"status": status or "building", "message": MESSAGES.get(status, MESSAGES[None]),
+        return {"status": status or "building", "message": t(MESSAGES.get(status, MESSAGES[None])),
                 "here": "", "cards": [], "rumors": [], "history": []}
     here_text = ""
     if here is not None:
         here_text = area_names.get(str(here), "")
         owner = rules.faction_of_town(ledger, str(here))
         if here_text and owner:
-            here_text += "（{}の影響下）".format(_name(ledger, owner))
+            here_text = t(HERE_TEXT, area=here_text, faction=_name(ledger, owner))
     cards = [card_of(ledger, faction, area_names, laws or {}) for faction in ledger.get("factions") or []]
     rumors = []
     for event in reversed(ledger.get("events") or []):

@@ -18,9 +18,11 @@ import sys
 import threading
 import weakref
 
-from instantale_modloader import frames, ui
+from instantale_modloader import frames, i18n, ui
 
 from . import rules
+
+t = i18n.translator(__file__)
 
 STORY_APP = "scripts.create_world:StoryApp"
 CHARAMAKE = "scripts.hud.hud_charamake"
@@ -37,20 +39,18 @@ DESCRIPTION_SHARE = 0.52
 #: 足した部品に付ける印（注入し直した後に、前の世代の部品を見つけて使い直す）。
 MARK = "_mod346_charamake"
 
-TEXTS = {
-    "ja": {"head": "効果", "waiting": "効果を確かめています…", "failed": "効果を確かめられなかった（効果を再生成で頼み直せる）",
-           "none": "数値になる効果は無い", "regen": "効果を再生成"},
-    "en": {"head": "Effects", "waiting": "Checking the effects…",
-           "failed": "Could not read the effects (Regenerate to retry)",
-           "none": "No numeric effects", "regen": "Regenerate"},
-}
+#: 作成画面に出す文。値は日本語の原文で、表示は `lang` の言語で引く（英語は lang/en.json）。
+TEXTS = {"head": i18n.mark("効果"), "waiting": i18n.mark("効果を確かめています…"),
+         "failed": i18n.mark("効果を確かめられなかった（効果を再生成で頼み直せる）"),
+         "none": i18n.mark("数値になる効果は無い"), "regen": i18n.mark("効果を再生成")}
 GREY = (0.6, 0.59, 0.57, 1)
 WHITE = (1, 1, 1, 1)
 LINE = (0.37, 0.36, 0.35, 1)
 
 
 def _texts(lang):
-    return TEXTS.get(lang) or TEXTS["ja"]
+    """`TEXTS` を `lang` の言語で引いた辞書（`ja` は原文のまま）。"""
+    return {key: t.lookup(text, lang) for key, text in TEXTS.items()}
 
 
 def trait_of(story):

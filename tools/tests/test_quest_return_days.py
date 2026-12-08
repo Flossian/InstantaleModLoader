@@ -126,6 +126,14 @@ check("文 → 日数 → 保存の順",
 check("進めた後の日付を保存する", ("save", 130) in app.calls, app.calls)
 check("日数を文に出す", ("text", "帰還までに30日経過した。") in app.calls, app.calls)
 
+print("英語の文")
+from instantale_modloader import i18n  # noqa: E402
+
+with i18n.override("en"):
+    app_en = FakeApp()
+    ctx.hooks[mod.QUEST_END_TARGET](lambda self: "done", types.SimpleNamespace(app=app_en))
+    check("英語で日数が入る", ("text", "30 days passed before you returned.") in app_en.calls, app_en.calls)
+
 print("宿泊期間を短くしているとき")
 durations.declare(durations.INN_STAY, lambda _app: {"months": 1, "days": 7, "length": "1週間"},
                   owner="stay")

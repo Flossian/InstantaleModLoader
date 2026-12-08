@@ -36,6 +36,12 @@ for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
 
 import modtool  # noqa: E402
 
+# 画面の文は MOD の表（`lang/<言語>.json`）で引く。言語は `main()` が決める（TECH.md §5.17）。
+modtool.add_loader_path(_IML_ROOT, MOD_DIR)
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 # 台帳の扱い（選び直し・並べ方）は本体と同じ `rivalry.py` を使う。道具は単独で起動されるので場所から読む。
 import importlib.util as _importlib_util  # noqa: E402
 _spec = _importlib_util.spec_from_file_location("rival_adventurer_rivalry", os.path.join(MOD_DIR, "rivalry.py"))
@@ -47,48 +53,55 @@ STATE_DIRNAME = "rival_adventurer"
 
 #: タブごとの数の項目（宣言の入力欄をそのまま使う）と文の項目。
 TABS = (
-    ("登場", ("RIVAL_AFTER_QUESTS", "RIVAL_CHANCE_PERCENT", "INTRO_USE_LLM"),
+    (i18n.mark("登場"), ("RIVAL_AFTER_QUESTS", "RIVAL_CHANCE_PERCENT", "INTRO_USE_LLM"),
      ("INTRO_FALLBACK", "REASON_FALLBACK"),
-     "依頼をいくつか片付けると、片付けるたびにライバルの抽選をする。\n"
-     "当たったら、登場の語りと張り合う理由をLLMに1回書かせる（下の文型はLLMを使わないとき）。"),
-    ("張り合い", ("FAILURE_ENABLED", "SUCCESS_BASE_PERCENT", "SUCCESS_SLOPE_PERCENT",
+     i18n.mark("依頼をいくつか片付けると、片付けるたびにライバルの抽選をする。\n"
+               "当たったら、登場の語りと張り合う理由をLLMに1回書かせる（下の文型はLLMを使わないとき）。")),
+    (i18n.mark("張り合い"), ("FAILURE_ENABLED", "SUCCESS_BASE_PERCENT", "SUCCESS_SLOPE_PERCENT",
                   "DUE_DAYS_MIN", "DUE_DAYS_MAX", "COOLDOWN_DAYS", "INJURY_DAYS",
                   "REACH_LEVELS", "URGENT_FIRST", "LEVEL_STEP", "LEVEL_MAX", "RUMOR_DAYS"), (),
-     "ライバルは掲示板の依頼に狙いを付け、期限が来たら挑む。\n"
-     "成功率はLvと難易度の差で決まり、10〜95%に収める。"),
-    ("態度", ("WINS_PER_STANCE", "CLEANUP_SOFTENS", "AFFINITY_PER_STANCE",
+     i18n.mark("ライバルは掲示板の依頼に狙いを付け、期限が来たら挑む。\n"
+               "成功率はLvと難易度の差で決まり、10〜95%に収める。")),
+    (i18n.mark("態度"), ("WINS_PER_STANCE", "CLEANUP_SOFTENS", "AFFINITY_PER_STANCE",
               "TALK_AFFINITY_CEILING"), (),
-     "態度は「見下す→一目置く→認める→慕う」の4段で、上がるだけで下がらない。\n"
-     "上がる機会は、狙われた依頼を先に片付けたとき・ライバルがしくじった依頼を片付けたとき・"
-     "ライバルの好感度が上がったとき（同行してのクリアなど）。"),
-    ("声かけ", ("APPROACH_CHANCE_PERCENT",),
+     i18n.mark("態度は「見下す→一目置く→認める→慕う」の4段で、上がるだけで下がらない。\n"
+               "上がる機会は、狙われた依頼を先に片付けたとき・ライバルがしくじった依頼を片付けたとき・"
+               "ライバルの好感度が上がったとき（同行してのクリアなど）。")),
+    (i18n.mark("声かけ"), ("APPROACH_CHANCE_PERCENT",),
      ("APPROACH_INTRO", "APPROACH_TAKEN", "APPROACH_LOST", "APPROACH_CLEANUP"),
-     "ライバルの居る街のギルドに入ったとき、話の種があればライバルの方から声をかけてくる。\n"
-     "話の種は、初対面・先を越した・先を越された・尻拭いされたの4つで、1つにつき1回使う。\n"
-     "下の文は、声をかけてきた用件として第一声のプロンプトに入る。"),
-    ("文面", (), ("TARGET_SUFFIX", "TARGET_ANNOUNCE", "TAKEN_ANNOUNCE", "FAILED_ANNOUNCE",
+     i18n.mark("ライバルの居る街のギルドに入ったとき、話の種があればライバルの方から声をかけてくる。\n"
+               "話の種は、初対面・先を越した・先を越された・尻拭いされたの4つで、1つにつき1回使う。\n"
+               "下の文は、声をかけてきた用件として第一声のプロンプトに入る。")),
+    (i18n.mark("文面"), (), ("TARGET_SUFFIX", "TARGET_ANNOUNCE", "TAKEN_ANNOUNCE", "FAILED_ANNOUNCE",
                   "WIN_ANNOUNCE", "CLEANUP_ANNOUNCE", "RIVAL_NOTE", "RIVAL_AIM_NOTE",
                   "RIVAL_AWAY_NOTE", "RUMOR_NOTE"),
-     "画面に出す文と、会話の文脈に足す文（画面には出ない）。\n"
-     "{}の中は差し込まれる値。"),
+     i18n.mark("画面に出す文と、会話の文脈に足す文（画面には出ない）。\n"
+               "{braces}の中は差し込まれる値。")),
 )
+#: タブの一言の `{braces}` に入れる字（中括弧そのものを見せる。位置の埋め所 `{}` は表で引けない）。
+BRACES = "{}"
 
 #: 態度の表。`(段の名前, 会話に渡す文の設定, 段が上がったときの一文の設定)`。
-STANCES = (("0 見下す", "STANCE_NOTE_0", None),
-           ("1 一目置く", "STANCE_NOTE_1", "STANCE_ANNOUNCE_1"),
-           ("2 認める", "STANCE_NOTE_2", "STANCE_ANNOUNCE_2"),
-           ("3 慕う", "STANCE_NOTE_3", "STANCE_ANNOUNCE_3"))
+STANCES = ((i18n.mark("0 見下す"), "STANCE_NOTE_0", None),
+           (i18n.mark("1 一目置く"), "STANCE_NOTE_1", "STANCE_ANNOUNCE_1"),
+           (i18n.mark("2 認める"), "STANCE_NOTE_2", "STANCE_ANNOUNCE_2"),
+           (i18n.mark("3 慕う"), "STANCE_NOTE_3", "STANCE_ANNOUNCE_3"))
 
 #: 見本に入れる仮の値。
 SAMPLE = {"name": "リオ", "player": "主人公", "title": "古城の亡霊", "days": 12,
           "known": "「秩序の剣」の二つ名", "reason": "噂ばかり先行する新顔に格の違いを見せつけたい",
           "rival_wins": 2, "player_wins": 1}
+#: 英語の画面の見本の値（`{known}` の形は本体の訳 `the epithet "…"` と同じ）。無い言語は `SAMPLE`
+SAMPLE_BY_LANG = {"en": {"name": "Rio", "player": "the hero", "title": "Ghost of the Old Castle", "days": 12,
+                         "known": "the epithet \"Sword of Order\"",
+                         "reason": "wanting to show a newcomer who rides on rumors what real skill looks like",
+                         "rival_wins": 2, "player_wins": 1}}
 
-STANCE_NAMES = ("見下す", "一目置く", "認める", "慕う")
-OUTCOME_WORDS = {"rival": "ライバルが先に片付けた", "player": "プレイヤーが先に片付けた",
-                 "failed": "ライバルがしくじった", "cleanup": "しくじった後をプレイヤーが片付けた"}
-TOPIC_WORDS = {"intro": "初対面", "taken": "先を越した", "lost": "先を越された",
-               "cleanup": "尻拭いされた"}
+STANCE_NAMES = (i18n.mark("見下す"), i18n.mark("一目置く"), i18n.mark("認める"), i18n.mark("慕う"))
+OUTCOME_WORDS = {"rival": i18n.mark("ライバルが先に片付けた"), "player": i18n.mark("プレイヤーが先に片付けた"),
+                 "failed": i18n.mark("ライバルがしくじった"), "cleanup": i18n.mark("しくじった後をプレイヤーが片付けた")}
+TOPIC_WORDS = {"intro": i18n.mark("初対面"), "taken": i18n.mark("先を越した"), "lost": i18n.mark("先を越された"),
+               "cleanup": i18n.mark("尻拭いされた")}
 
 
 def text_keys():
@@ -111,10 +124,10 @@ def sample_of(template):
         def __missing__(self, key):
             return "{" + key + "}"
     try:
-        return str(template).format_map(_Missing(SAMPLE))
+        return str(template).format_map(_Missing(SAMPLE_BY_LANG.get(i18n.locale(), SAMPLE)))
     except (ValueError, IndexError, KeyError, AttributeError, TypeError):
         # 属性・添字つきの書き方（`{title.x}`・`{title[x]}`）は AttributeError / TypeError になる
-        return "（{ } の対応が崩れています）"
+        return t("（{ } の対応が崩れています）")
 
 
 def one_line(text):
@@ -123,63 +136,78 @@ def one_line(text):
 
 
 # ---------------------------------------------------------------- 様子
+#: 様子の欄で、LLM がまだ書いていない文の代わり。
+NOT_WRITTEN = i18n.mark("（まだ書かれていない）")
+
+#: 様子のタブのボタンと、その確認の題。
+REDRAW_LABEL = i18n.mark("ライバルを選び直す")
+
+#: 記録を消す前の確認（`{name}` は `modtool.RecordsPage` が記録の表示名で埋める）。
+ERASE_QUESTION = i18n.mark("「{name}」の記録を消しますか？\nライバル・勝敗・隠している依頼がすべて最初に戻ります。\n"
+                           "ゲームは閉じていますか？")
+
+
+def word_of(table, key):
+    """控えの鍵（`outcome`・`kind`）の画面の言い方。知らない鍵はそのまま出す。"""
+    return t(table[key]) if key in table else key
+
+
 def describe(bucket):
     """控え1つを読む用の文にする。"""
     if not isinstance(bucket, dict):
-        return "（読めませんでした）"
+        return t("（読めませんでした）")
     rival = bucket.get("rival")
     declined = rivalry.declined_of(bucket)
-    tail = "\n選び直した人（二度と選ばない）: {}人".format(len(declined)) if declined else ""
+    tail = t("\n選び直した人（二度と選ばない）: {count}人", count=len(declined)) if declined else ""
     if not isinstance(rival, dict):
         if bucket.get("redraw"):
-            return "ライバルを選び直す。次にこの世界を読み込んだとき、別の冒険者を選ぶ。" + tail
-        return "ライバルはまだ現れていない。\n依頼を片付けるたびに抽選する（設定の「登場」）。" + tail
+            return t("ライバルを選び直す。次にこの世界を読み込んだとき、別の冒険者を選ぶ。") + tail
+        return t("ライバルはまだ現れていない。\n依頼を片付けるたびに抽選する（設定の「登場」）。") + tail
     lines = []
     stance = rival.get("stance") if isinstance(rival.get("stance"), int) else 0
     stance = max(0, min(len(STANCE_NAMES) - 1, stance))
-    lines.append("ライバル: {}（id {}）  {}日目に現れた".format(
-        rival.get("name"), rival.get("id"), rival.get("chosen_day")))
-    lines.append("態度: {} {}".format(stance, STANCE_NAMES[stance]))
-    lines.append("張り合う理由: {}".format(rival.get("reason") or "（まだ書かれていない）"))
-    lines.append("登場の語り: {}{}".format(
-        rival.get("intro") or "（まだ書かれていない）",
-        "" if rival.get("intro_told") else "  ※まだ画面に出していない"))
+    lines.append(t("ライバル: {name}（id {id}）  {day}日目に現れた",
+                   name=rival.get("name"), id=rival.get("id"), day=rival.get("chosen_day")))
+    lines.append(t("態度: {stance} {name}", stance=stance, name=t(STANCE_NAMES[stance])))
+    lines.append(t("張り合う理由: {reason}", reason=rival.get("reason") or t(NOT_WRITTEN)))
+    lines.append(t("登場の語り: {intro}{told}", intro=rival.get("intro") or t(NOT_WRITTEN),
+                   told="" if rival.get("intro_told") else t("  ※まだ画面に出していない")))
     score = bucket.get("score") or {}
-    lines.append("勝敗: ライバル {} / プレイヤー {} / しくじり {}".format(
-        score.get("rival", 0), score.get("player", 0), score.get("failed", 0)))
+    lines.append(t("勝敗: ライバル {rival} / プレイヤー {player} / しくじり {failed}",
+                   rival=score.get("rival", 0), player=score.get("player", 0), failed=score.get("failed", 0)))
     target = bucket.get("target")
     if isinstance(target, dict):
-        lines.append("いまの狙い: 「{}」（依頼 {}・土地 {}）{}日目に狙い、{}日目に挑む".format(
-            target.get("title"), target.get("quest"), target.get("area"),
-            target.get("set_day"), target.get("due_day")))
+        lines.append(t("いまの狙い: 「{title}」（依頼 {quest}・土地 {area}）{set_day}日目に狙い、{due_day}日目に挑む",
+                       title=target.get("title"), quest=target.get("quest"), area=target.get("area"),
+                       set_day=target.get("set_day"), due_day=target.get("due_day")))
     else:
-        lines.append("いまの狙い: なし（次に狙ってよい日: {}）".format(bucket.get("next_day")))
+        lines.append(t("いまの狙い: なし（次に狙ってよい日: {day}）", day=bucket.get("next_day")))
     if bucket.get("away_until") is not None:
-        lines.append("休み: {}日目まで".format(bucket.get("away_until")))
+        lines.append(t("休み: {day}日目まで", day=bucket.get("away_until")))
     failure = bucket.get("failure")
     if isinstance(failure, dict):
-        lines.append("最後のしくじり: 「{}」（{}日目）{}".format(
-            failure.get("title"), failure.get("day"),
-            "  尻拭い済み" if failure.get("cleaned") else ""))
+        lines.append(t("最後のしくじり: 「{title}」（{day}日目）{cleaned}",
+                       title=failure.get("title"), day=failure.get("day"),
+                       cleaned=t("  尻拭い済み") if failure.get("cleaned") else ""))
     history = bucket.get("history") or []
     lines.append("")
-    lines.append("最近の取り合い:")
-    lines.extend("  {}日目 「{}」 {}".format(row.get("day"), row.get("title"),
-                                            OUTCOME_WORDS.get(row.get("outcome"), row.get("outcome")))
+    lines.append(t("最近の取り合い:"))
+    lines.extend(t("  {day}日目 「{title}」 {outcome}", day=row.get("day"), title=row.get("title"),
+                   outcome=word_of(OUTCOME_WORDS, row.get("outcome")))
                  for row in history if isinstance(row, dict))
     if not history:
-        lines.append("  （まだ無い）")
+        lines.append(t("  （まだ無い）"))
     topics = [row for row in bucket.get("topics") or [] if isinstance(row, dict)]
     lines.append("")
-    lines.append("ギルドで声をかけるときの話の種: {}".format(
-        "、".join("{}{}".format(TOPIC_WORDS.get(row.get("kind"), row.get("kind")),
-                               "（「{}」）".format(row.get("title")) if row.get("title") else "")
-                 for row in topics) or "（無し）"))
+    lines.append(t("ギルドで声をかけるときの話の種: {topics}", topics=t("、").join(
+        t("{kind}（「{title}」）", kind=word_of(TOPIC_WORDS, row.get("kind")), title=row.get("title"))
+        if row.get("title") else word_of(TOPIC_WORDS, row.get("kind"))
+        for row in topics) or t("（無し）")))
     taken = bucket.get("taken") or {}
     lines.append("")
-    lines.append("ライバルが片付けて掲示板から隠している依頼: {}件".format(len(taken)))
-    lines.extend("  依頼 {} 「{}」（土地 {}・{}日目）".format(qid, row.get("title"), row.get("area"),
-                                                         row.get("day"))
+    lines.append(t("ライバルが片付けて掲示板から隠している依頼: {count}件", count=len(taken)))
+    lines.extend(t("  依頼 {quest} 「{title}」（土地 {area}・{day}日目）", quest=qid, title=row.get("title"),
+                   area=row.get("area"), day=row.get("day"))
                  for qid, row in taken.items() if isinstance(row, dict))
     return "\n".join(lines) + tail
 
@@ -204,29 +232,30 @@ def build_window(mod_dir=MOD_DIR):
     def text_field(parent, row, key, label=None, height=2):
         """複数行の欄1つと、変数の説明・見本の行。2行ぶん使う。"""
         decl = found.get(key)
-        ttk.Label(parent, text=label or (decl["label"]["ja"] if decl else key)).grid(
+        ttk.Label(parent, text=label or (decl["label"][modtool.label_lang()] if decl else key)).grid(
             row=row, column=0, sticky="nw", padx=(0, 12), pady=(8, 0))
         if decl is None:
-            ttk.Label(parent, text="（宣言がありません）", style="Faint.TLabel").grid(
+            ttk.Label(parent, text=t("（宣言がありません）"), style="Faint.TLabel").grid(
                 row=row, column=1, sticky="w", pady=(8, 0))
             return
         box = tk.Text(parent, height=height, wrap="char", undo=True, **text_style)
         box.grid(row=row, column=1, sticky="ew", pady=(8, 0))
         sample = ttk.Label(parent, style="Faint.TLabel", wraplength=700, justify="left")
         sample.grid(row=row + 1, column=1, sticky="w")
-        note = decl["note"]["ja"]
+        note = decl["note"][modtool.label_lang()]
 
         def refresh(_event=None):
             box.edit_modified(False)
-            sample.configure(text="{}\n見本: {}".format(note, sample_of(one_line(box.get("1.0", "end")))))
+            sample.configure(text=t("{note}\n見本: {sample}", note=note,
+                                    sample=sample_of(one_line(box.get("1.0", "end")))))
 
         box.bind("<<Modified>>", refresh)
         texts[key] = (box, refresh)
 
     for name, numbers, text_list, blurb in TABS:
         page = ttk.Frame(notebook, padding=(4, 8, 4, 4))
-        notebook.add(page, text=name)
-        ttk.Label(page, text=blurb, style="Sub.TLabel", wraplength=920, justify="left").pack(
+        notebook.add(page, text=t(name))
+        ttk.Label(page, text=t(blurb, braces=BRACES), style="Sub.TLabel", wraplength=920, justify="left").pack(
             anchor="w", pady=(0, 6))
         body = modtool.scrollable(page)
         body.columnconfigure(1, weight=1)
@@ -238,17 +267,17 @@ def build_window(mod_dir=MOD_DIR):
             forms.append(form)
             row += 2 * len(form.vars)
         if name == "態度":
-            ttk.Label(body, text="段ごとの文", style="Group.TLabel").grid(
+            ttk.Label(body, text=t("段ごとの文"), style="Group.TLabel").grid(
                 row=row, column=0, columnspan=2, sticky="w", pady=(12, 0))
             row += 1
             for label, note_key, announce_key in STANCES:
-                ttk.Label(body, text=label, style="Group.TLabel").grid(
+                ttk.Label(body, text=t(label), style="Group.TLabel").grid(
                     row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
                 row += 1
-                text_field(body, row, note_key, "会話に渡す文", height=2)
+                text_field(body, row, note_key, t("会話に渡す文"), height=2)
                 row += 2
                 if announce_key:
-                    text_field(body, row, announce_key, "上がったときの一文", height=1)
+                    text_field(body, row, announce_key, t("上がったときの一文"), height=1)
                     row += 2
         for key in text_list:
             text_field(body, row, key, height=3 if "NOTE" in key or "FALLBACK" in key else 2)
@@ -261,28 +290,28 @@ def build_window(mod_dir=MOD_DIR):
             return
         bucket = modtool.read_json(path)
         if not isinstance(bucket, dict) or not isinstance(bucket.get("rival"), dict):
-            messagebox.showinfo("ライバルを選び直す", "この記録には、まだライバルがいません。", parent=root)
+            messagebox.showinfo(t(REDRAW_LABEL), t("この記録には、まだライバルがいません。"), parent=root)
             return
-        name = bucket["rival"].get("name") or "今のライバル"
+        name = bucket["rival"].get("name") or t("今のライバル")
         if not messagebox.askyesno(
-                "ライバルを選び直す",
-                "「{}」をライバルから外し、次にこの世界を読み込んだときに別の冒険者を選びます。\n"
-                "{}は二度と選びません。勝敗・態度・取り合いの記録は最初に戻ります。\n"
-                "ゲームは閉じていますか？".format(name, name), parent=root):
+                t(REDRAW_LABEL),
+                t("「{name}」をライバルから外し、次にこの世界を読み込んだときに別の冒険者を選びます。\n"
+                  "{name}は二度と選びません。勝敗・態度・取り合いの記録は最初に戻ります。\n"
+                  "ゲームは閉じていますか？", name=name), parent=root):
             return
         rivalry.decline_rival(bucket)
         if not modtool.write_json(_IML_ROOT, path, rivalry.order_bucket(bucket)):
-            messagebox.showerror("書けませんでした", path, parent=root)
+            messagebox.showerror(t("書けませんでした"), path, parent=root)
         records.reload()
 
+    # `erase_question` の `{name}` は `RecordsPage` が埋める（ここでは訳だけ引く）。
     records = modtool.RecordsPage(
         notebook, root, win.state_dir, STATE_DIRNAME,
         lambda path: describe(modtool.read_json(path)),
-        title="様子", note="「ライバルを選び直す」「記録を消す」はゲームを閉じてから使う",
-        empty="記録がまだありません。",
-        erase_question="「{name}」の記録を消しますか？\nライバル・勝敗・隠している依頼がすべて最初に戻ります。\n"
-                       "ゲームは閉じていますか？",
-        extra_buttons=[("ライバルを選び直す", redraw_state)], style=text_style)
+        title=t("様子"), note=t("「ライバルを選び直す」「記録を消す」はゲームを閉じてから使う"),
+        empty=t("記録がまだありません。"),
+        erase_question=t(ERASE_QUESTION),
+        extra_buttons=[(t(REDRAW_LABEL), redraw_state)], style=text_style)
     records.reload()
 
     # ---- 値の出し入れ
@@ -291,7 +320,8 @@ def build_window(mod_dir=MOD_DIR):
         for form in forms:
             values.update(form.get())
         for key, (box, _refresh) in texts.items():
-            values[key] = one_line(box.get("1.0", "end"))
+            # 欄に出した既定値の訳は既定値（原文）に戻す（`modtool.shown_default`）
+            values[key] = modtool.stored_default(found[key], one_line(box.get("1.0", "end")), mod_dir)
         return values
 
     def set_values(values):
@@ -299,7 +329,7 @@ def build_window(mod_dir=MOD_DIR):
             form.set(dict((k, values[k]) for k in form.vars))
         for key, (box, refresh) in texts.items():
             box.delete("1.0", "end")
-            box.insert("1.0", str(values.get(key, "")))
+            box.insert("1.0", str(modtool.shown_default(found[key], values.get(key, ""), mod_dir)))
             refresh()
 
     win.finish(everything, set_values, missing=missing)
@@ -307,6 +337,7 @@ def build_window(mod_dir=MOD_DIR):
 
 
 def main():
+    modtool.use_game_language(MOD_DIR)
     build_window().mainloop()
 
 

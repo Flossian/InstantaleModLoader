@@ -9,12 +9,16 @@
 
 見た目の種類（機械・魔術・中立）で、強調の色と図の背景（方眼・魔法陣・無地）だけを替える。
 Kivy はゲームの中でだけ読む（関数の中で import する）。
+この画面が自分で持つ文は日本語の原文を `i18n.mark` で持ち、出す所で `t()` に通す（TECH.md §5.17）。
+`build_model` が組んだ文は訳した後のものを受け取る。
 """
 import math
 
-from instantale_modloader import items, panels, ui
+from instantale_modloader import i18n, items, panels, ui
 
 from . import rules
+
+t = i18n.translator(__file__)
 
 #: 見た目の種類ごとの色。`accent` は改造のある部位と強調、`fill` は図の塗り、`illegal` は違法、`hurt` は怪我。
 #: 違法の改造の名前は `illegal` の色。禁制のアイテムは、さらに絵に `illegal` の色の枠を重ねる。
@@ -65,8 +69,20 @@ CHIP_FILL = (0.16, 0.16, 0.18, 1)
 CHIP_PAD, CHIP_GAP, SUB_INDENT, BAND_PAD = 16, 10, 18, 6
 #: 人体の図の下の凡例の段の高さ（字の大きさに対する倍率）。字の下端を左右の札の下端に揃える高さ。
 LEGEND_ROW = 1.2
-#: 見出しの項目の区切り。
-HEAD_SEP = "　｜　"
+#: 見出しの項目の区切りと、名前と札・副題などの間の空き。
+HEAD_SEP = i18n.mark("　｜　")
+GAP = i18n.mark("　")
+#: 画面の文。
+LEGEND_HURT = i18n.mark("負傷")
+EMPTY_SLOT = i18n.mark("空き")
+EFFECTS_LABEL = i18n.mark("効果")
+COSTS_LABEL = i18n.mark("代償")
+CANDIDATES_TITLE = i18n.mark("持ち物の候補")
+FIT_COUNT = i18n.mark("適合 {count}")
+DETAIL_EMPTY = i18n.mark("改造かアイテムを選ぶと、ここに詳しく出る。")
+TOTALS_TITLE = i18n.mark("合計の効果")
+TOTALS_EMPTY = i18n.mark("まだ何も入っていない。")
+BATTLE_TITLE = i18n.mark("戦闘")
 #: 詳しい欄の方法ごとの塊の間の線と、スクロールする欄とボタンの段の間の線の色。
 BLOCK_LINE = (0.24, 0.24, 0.26, 1)
 #: 括弧の中の説明の字の大きさ（行の字に対する倍率）。「再生（毎ターン…）」の括弧の中を小さくして1行に収める。
@@ -307,7 +323,7 @@ class AugmentWindow(object):
             parts = []
             for index, (text, color) in enumerate(row):
                 if index:
-                    parts.append((HEAD_SEP, panels.FAINT))
+                    parts.append((t(HEAD_SEP), panels.FAINT))
                 parts.append((text, color))
             label = kit.label(panels.markup(parts), panels.META, use_markup=True, wrap=False)
             label.pos_hint = {"right": 1}
@@ -340,7 +356,7 @@ class AugmentWindow(object):
                         spacing=kit.px(6))
         row.add_widget(Widget())
         for color, text in ((self.palette["accent"], words["augment"]), (self.palette["illegal"], words["illegal"]),
-                            (self.palette["hurt"], "負傷")):
+                            (self.palette["hurt"], t(LEGEND_HURT))):
             chip = Widget(size_hint=(None, None), size=(kit.px(14), kit.px(14)), pos_hint={"center_y": 0.5})
             with chip.canvas:
                 Color(*color)
@@ -407,7 +423,7 @@ class AugmentWindow(object):
         marks = data.get("wear") or []
         if marks:
             colors = {rules.MINUS: MINUS, rules.PLUS: PLUS}
-            mark = kit.label(panels.markup([(text + ("　" if i < len(marks) - 1 else ""), colors.get(kind, panels.DIM))
+            mark = kit.label(panels.markup([(text + (t(GAP) if i < len(marks) - 1 else ""), colors.get(kind, panels.DIM))
                                             for i, (text, kind) in enumerate(marks)]),
                              panels.TICK, use_markup=True)
             mark.shorten = True
@@ -479,7 +495,7 @@ class AugmentWindow(object):
             empty.pos_hint = {"center_y": 0.5}
             cell.add_widget(empty)
             # 入れ先の枠は強調の色で分かるので、字は「空き」のまま
-            label = kit.label("空き", panels.META, self.palette["accent"] if target else panels.FAINT)
+            label = kit.label(t(EMPTY_SLOT), panels.META, self.palette["accent"] if target else panels.FAINT)
             label.pos_hint = {"center_y": 0.5}
             cell.add_widget(label)
             return cell
@@ -567,20 +583,21 @@ class AugmentWindow(object):
         color = self.name_color(record)
         head = "[size={}][color={}]{}[/color][/size]".format(
             int(self.kit.base * panels.NAME), _hex(color), escape_markup(record["name"]))
+        gap = t(GAP)
         if tip.get("tag"):
-            head += "　[color={}][{}][/color]".format(_hex(color), escape_markup(tip["tag"]))
+            head += gap + "[color={}][{}][/color]".format(_hex(color), escape_markup(tip["tag"]))
         # 部位と仕上げは、詳しい欄と同じく名前の後ろに小さく並べる
-        sub = "　".join(s for s in tip.get("sub") or [] if s)
+        sub = gap.join(s for s in tip.get("sub") or [] if s)
         if sub:
-            head += "　[color={}]{}[/color]".format(_hex(panels.DIM), escape_markup(sub))
+            head += gap + "[color={}]{}[/color]".format(_hex(panels.DIM), escape_markup(sub))
         lines = [head]
         if tip.get("description"):
             lines.append(escape_markup(tip["description"]))
         # 持ち物の候補は `rows`（方法が2つなら方法ごとの行）、部位の札は効果と代償
-        rows = tip.get("rows") or (("効果", tip.get("effects")), ("代償", tip.get("costs")))
+        rows = tip.get("rows") or ((t(EFFECTS_LABEL), tip.get("effects")), (t(COSTS_LABEL), tip.get("costs")))
         for label, pieces in rows:
             if pieces:
-                lines.append("[color={}]{}[/color]　{}".format(_hex(panels.DIM), label, _pieces_markup(pieces)))
+                lines.append("[color={}]{}[/color]{}{}".format(_hex(panels.DIM), label, gap, _pieces_markup(pieces)))
         lines.append("[color={}]{}[/color]".format(_hex(panels.DIM), escape_markup(tip["item"])))
         if tip.get("item_description"):
             lines.append("[color={}]{}[/color]".format(_hex(panels.DIM), escape_markup(tip["item_description"])))
@@ -596,9 +613,9 @@ class AugmentWindow(object):
                          )
         box.size_hint_x = 0.3
         head = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * panels.NAME * 1.3)
-        head.add_widget(kit.label("持ち物の候補", panels.NAME, wrap=False))
+        head.add_widget(kit.label(t(CANDIDATES_TITLE), panels.NAME, wrap=False))
         head.add_widget(Widget())
-        head.add_widget(kit.label("適合 {}".format(len(model["candidates"])), panels.META, panels.DIM,
+        head.add_widget(kit.label(t(FIT_COUNT, count=len(model["candidates"])), panels.META, panels.DIM,
                                   wrap=False))
         box.add_widget(head)
         # 列の数は欄の幅から決める（狭いウィンドウで絵どうしが重ならないように）
@@ -649,7 +666,7 @@ class AugmentWindow(object):
         box.size_hint_x = 0.44
         data = model.get("detail")
         if not data:
-            box.add_widget(kit.label("改造かアイテムを選ぶと、ここに詳しく出る。", panels.META, panels.DIM))
+            box.add_widget(kit.label(t(DETAIL_EMPTY), panels.META, panels.DIM))
             box.add_widget(Widget())
             return box
         # 上の段の高さは、絵と「名前＋説明文」の高いほうに合わせる（説明文が2行でも名前を押し出さない）
@@ -665,13 +682,14 @@ class AugmentWindow(object):
         name = data["name"]
         color = self.name_color(data)
         pieces = [(name, color)]
+        gap = t(GAP)
         if data.get("illegal"):
-            pieces.append(("　[{}]".format(data.get("tag") or model["words"]["illegal"]), color))
+            pieces.append((gap + "[{}]".format(data.get("tag") or model["words"]["illegal"]), color))
         title = panels.markup(pieces)
         # 部位と仕上げは、名前の後ろに小さく並べる（副題の行は作らない）
-        sub = "　".join(s for s in data.get("sub") or [] if s)
+        sub = gap.join(s for s in data.get("sub") or [] if s)
         if sub:
-            title += "　[size={}][color={}]{}[/color][/size]".format(
+            title += gap + "[size={}][color={}]{}[/color][/size]".format(
                 int(kit.base * panels.BODY), _hex(panels.DIM), escape_markup(sub))
         words.add_widget(kit.label(title, DETAIL_NAME, use_markup=True))
         words.add_widget(kit.label(data.get("description") or "", panels.BODY))
@@ -683,7 +701,8 @@ class AugmentWindow(object):
         # 親の行の下に字下げした行で「名前｜説明」と出す（1行に詰めると折り返して読みにくかった）
         # 方法ごとの行（通常施術・限界施術）は塊にし、塊の間に線を引く。塊の中は1行目が伸びる効果、2行目が代償
         # （折り返しに任せると、幅によって代償の落ちる位置が変わった）。`None` の項目名は枠を置かず字下げだけ
-        methods = set(rules.METHOD_NAMES.values())
+        # 行の項目名は訳した方法の名前で届くので、同じく訳して見分ける
+        methods = {t(name) for name in rules.METHOD_NAMES.values()}
         lines = []
         for label, row in data.get("rows") or []:
             if not row:
@@ -820,12 +839,12 @@ class AugmentWindow(object):
         kit = self.kit
         box = kit.framed(BoxLayout(orientation="vertical", padding=kit.px(12), spacing=kit.px(6)))
         box.size_hint_x = 0.26
-        box.add_widget(kit.label("合計の効果", panels.NAME))
+        box.add_widget(kit.label(t(TOTALS_TITLE), panels.NAME))
         content = kit.column(spacing=4)
         stats = model["totals"]["stats"]
         battle = model["totals"]["battle"]
         if not stats and not battle:
-            content.add_widget(kit.label("まだ何も入っていない。", panels.META, panels.DIM))
+            content.add_widget(kit.label(t(TOTALS_EMPTY), panels.META, panels.DIM))
         grid = GridLayout(cols=2, size_hint_y=None, spacing=kit.px(4))
         grid.bind(minimum_height=grid.setter("height"))
         for name, value, kind in stats:
@@ -837,7 +856,7 @@ class AugmentWindow(object):
                 content.add_widget(Widget(size_hint_y=None, height=kit.px(4)))
                 content.add_widget(_rule(kit))
                 content.add_widget(Widget(size_hint_y=None, height=kit.px(2)))
-            content.add_widget(kit.label("戦闘", panels.BODY, panels.DIM))
+            content.add_widget(kit.label(t(BATTLE_TITLE), panels.BODY, panels.DIM))
             lines = GridLayout(cols=2, size_hint_y=None, spacing=kit.px(4))
             lines.bind(minimum_height=lines.setter("height"))
             hints = model["totals"].get("hints") or []

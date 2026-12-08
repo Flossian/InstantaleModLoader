@@ -67,7 +67,7 @@ import datetime
 import sys
 import time
 
-from instantale_modloader import arrivals, durations, frames, jobs, llm, loads, modnpc, quest_ends, state as state_parts, ui
+from instantale_modloader import arrivals, durations, frames, i18n, jobs, llm, loads, modnpc, quest_ends, state as state_parts, ui
 from instantale_modloader.state import WorldStore
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
@@ -80,6 +80,14 @@ NOTES_PRIORITY = -6
 MENTION_TEXT = "この土地の近況は【土地情報】に書かれているとおりで、あなたも見聞きしている。会話の中で自然に触れてよい。"
 
 # ---- 以下は設定にしない値 -------------------------------------------------
+
+#: 第一声に足す1行の既定（mod.json の default と同じ文）。設定がこの文のままのときだけ、
+#: プロンプトの言語の訳（`lang/<言語>.json`）を引く（手で書いた文は書いたまま）。
+#: 設定画面も同じ表で既定値を画面の言語に引く（TECH.md §5.17）。
+#: 英語の第一声のプロンプトの見出しは【Region information】なので、英語の訳はその見出しを指す。
+DEFAULT_MENTION_TEXT = i18n.mark(
+    "この土地の近況は【土地情報】に書かれているとおりで、あなたも見聞きしている。会話の中で自然に触れてよい。")
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "area_chronicle.log"
 
@@ -117,6 +125,12 @@ FACILITIES_KEY = "facilities"
 #: プロンプトは毎回全文載る世界なので、膨張は 204_（プロンプト肥大）へ直結する。
 OVERVIEW_FLOOR = 100
 FACILITIES_FLOOR = 300
+
+#: 上の底の言語ごとの値（言語コード → 字数）。底は全角の字数で決めたので、英語は同じ中身が収まる長さにする
+#: （ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その 2.5 倍）。
+#: 表に無い言語は日本語の値。元の長さ（`len(old)`）は案内文と同じ言語で数えるので言語で分けない。
+OVERVIEW_FLOORS = {"ja": OVERVIEW_FLOOR, "en": 250}
+FACILITIES_FLOORS = {"ja": FACILITIES_FLOOR, "en": 750}
 
 #: 功績1件の文字列の上限。None は切らない（版6。1件は依頼ごとの1〜2文で、件数は `RECENT_DEEDS` で決まる。VERIFICATION.md §3.95）。
 ITEM_CHARS = None
@@ -168,6 +182,21 @@ def clean_text(text):
     return "\n".join(line for line in lines if line).strip()
 
 
+def floor_of(floors, lang=None):
+    """底の表（`OVERVIEW_FLOORS` / `FACILITIES_FLOORS`）から、言語 `lang`（省けば今のプロンプトの言語）の値。
+
+    表に無い言語は日本語の値。
+    """
+    return llm.for_language(floors, lang, fallback="ja")
+
+
+def mention_text(text, lang=None):
+    """第一声に足す1行。設定が既定の文のままなら言語 `lang`（省けば今のプロンプトの言語）の訳（無ければ設定のまま）。"""
+    if text == DEFAULT_MENTION_TEXT:
+        return t.lookup(text, lang or llm.prompt_language())
+    return text
+
+
 def acceptable(new, old, floor):
     """書き直しを受けるか。空と、元の2倍（底あり）を超える膨張は受けない。"""
     if not new:
@@ -213,18 +242,20 @@ def bullet_list(items, empty="（記録なし）"):
     return "\n".join("- " + item for item in items) if items else empty
 
 
-def build_messages(item):
+def build_messages(item, lang=None):
     """編纂の頼み文。**出来事を並べ直させない**（`317_` と同じ縛り）。
 
     achievements の素の文章は会話プロンプトに毎回載っている（GAME.md §2.24）。
     ここで出来事を書き足させると同じ事実が二重に載るので、
     頼むのは「変化を織り込んだ案内文の書き直し」の1点に絞る。
+    プロンプトは日本語のまま、日本語でない世界では出力の言語の指示を1行足す（`llm.add_language_rule`）。
+    `lang` は言語コード（省けば今のプロンプトの言語）。
     """
     area = item.get("area_name") or AREA_FALLBACK
     overview = item.get(OVERVIEW_KEY) or ""
     facilities = item.get(FACILITIES_KEY) or ""
-    over_limit = max(len(overview), OVERVIEW_FLOOR)
-    faci_limit = max(len(facilities), FACILITIES_FLOOR)
+    over_limit = max(len(overview), floor_of(OVERVIEW_FLOORS, lang))
+    faci_limit = max(len(facilities), floor_of(FACILITIES_FLOORS, lang))
     body = [
         "あなたは「{}」という土地の案内文を預かる書記である。".format(area),
         "以下は現在の案内文と、この土地で新しく起きた出来事の記録である。",
@@ -250,7 +281,7 @@ def build_messages(item):
         "返答は次の形の JSON オブジェクト1個だけとし、他には何も書かない。",
         '{"overview": "書き直した概要", "facilities": "書き直した土地の様子"}',
     ]
-    return [{"role": "user", "content": "\n".join(body)}]
+    return llm.add_language_rule([{"role": "user", "content": "\n".join(body)}], lang)
 
 
 # --------------------------------------------------------------------------
@@ -493,12 +524,12 @@ def apply(ctx):
             return
 
         new_overview = parsed[OVERVIEW_KEY]
-        if new_overview and not acceptable(new_overview, overview, OVERVIEW_FLOOR):
+        if new_overview and not acceptable(new_overview, overview, floor_of(OVERVIEW_FLOORS)):
             write("編纂: 概要が膨らみすぎたので捨てた（{}字）".format(len(new_overview)))
             new_overview = ""
         new_facilities = parsed[FACILITIES_KEY]
         if new_facilities and not acceptable(new_facilities, facilities,
-                                             FACILITIES_FLOOR):
+                                             floor_of(FACILITIES_FLOORS)):
             write("編纂: 土地の様子が膨らみすぎたので捨てた（{}字）".format(
                 len(new_facilities)))
             new_facilities = ""
@@ -546,7 +577,8 @@ def apply(ctx):
         """
         if not MENTION_IN_STARTER:
             return None
-        text = MENTION_TEXT.strip() if isinstance(MENTION_TEXT, str) else ""
+        # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。無ければ今のプロンプトの言語
+        text = mention_text(MENTION_TEXT, info.get("lang")).strip() if isinstance(MENTION_TEXT, str) else ""
         if not text:
             return None
         app = info.get("app") or ui.find_app()

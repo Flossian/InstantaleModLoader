@@ -171,10 +171,36 @@ def is_name(expression):
     return isinstance(expression, str) and expression in names()
 
 
-def guide_of(rows):
-    """`[(名前, 意味), ...]` から LLM に渡す表情の説明を組む。"""
-    return "{}。台詞に込めた感情に合うものを1つ選ぶ。はっきりしなければ {}".format(
-        "、".join("{}={}".format(name, meaning) if meaning else name for name, meaning in rows), NEUTRAL)
+#: 日本語以外の説明の文（言語コード → `(区切り, 文)`。文の `{rows}` に表情の並び、`{neutral}` にふだんの顔の名前）。
+#: 表に無い言語は日本語の文（MOD の言語ごとの表の `llm.for_language(..., fallback="ja")` と同じ落とし先）。
+#: 文面は仮の値（TECH.md §3.3.29）。
+GUIDE_FORMS = {"en": (", ", "{rows}. Choose the one that fits the emotion in the line. If unclear, {neutral}")}
+
+#: 基本表情の意味の日本語以外の言葉（言語コード → `MEANINGS` と同じ形）。`GUIDE_FORMS` に在ってここに無い言語は `en`。
+#: 描く側が登録した追加の表情の意味は、登録された文のまま使う。
+MEANINGS_BY_LANGUAGE = {"en": {"neutral": "usual face", "smile": "smiling, in a good mood",
+                               "angry": "angry, displeased", "sad": "sad, troubled", "surprised": "surprised"}}
+
+
+def guide_of(rows, lang=None):
+    """`[(名前, 意味), ...]` から LLM に渡す表情の説明を組む。
+
+    `lang` を省くか `"ja"` なら日本語の説明（前と同じ文）。`GUIDE_FORMS` に在る言語はその文で組み、
+    基本表情の意味が `MEANINGS` の日本語のままなら `MEANINGS_BY_LANGUAGE` の言葉に替える。
+    `GUIDE_FORMS` に無い言語は日本語の説明（MOD の言語ごとの表と同じ落とし先。TECH.md §3.3.29）。
+    """
+    if lang is None or lang == "ja" or lang not in GUIDE_FORMS:
+        return "{}。台詞に込めた感情に合うものを1つ選ぶ。はっきりしなければ {}".format(
+            "、".join("{}={}".format(name, meaning) if meaning else name for name, meaning in rows), NEUTRAL)
+    code = lang
+    separator, form = GUIDE_FORMS[code]
+    words = MEANINGS_BY_LANGUAGE.get(code) or MEANINGS_BY_LANGUAGE["en"]
+    parts = []
+    for name, meaning in rows:
+        if meaning and meaning == MEANINGS.get(name):
+            meaning = words.get(name, meaning)
+        parts.append("{}={}".format(name, meaning) if meaning else name)
+    return form.format(rows=separator.join(parts), neutral=NEUTRAL)
 
 
 #: 基本表情の5つの説明（登録が無いときの `guide()` と同じ）。
@@ -182,9 +208,12 @@ def guide_of(rows):
 GUIDE = guide_of([(name, MEANINGS[name]) for name in NAMES])
 
 
-def guide():
-    """LLM に渡す表情の説明（見せる MOD が、何を出力させるかの1文の後に続ける）。今の一覧から組む。"""
-    return guide_of(entries())
+def guide(lang=None):
+    """LLM に渡す表情の説明（見せる MOD が、何を出力させるかの1文の後に続ける）。今の一覧から組む。
+
+    `lang` は説明の言語（`llm.prompt_language()` や `req.lang` を渡す）。省けば日本語（前と同じ）。
+    """
+    return guide_of(entries(), lang)
 
 
 def name_of(value):

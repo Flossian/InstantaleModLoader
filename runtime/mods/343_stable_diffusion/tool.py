@@ -75,99 +75,111 @@ import variants  # noqa: E402  自分の隣（表情差分の設定名）
 import sizes    # noqa: E402  自分の隣（本体と共通の計算）
 import tagbook  # noqa: E402  自分の隣（Danbooru のタグ一覧）
 
+modtool.add_loader_path(modtool.locate(MOD_DIR)[0], MOD_DIR)   # ローダを sys.path に載せる（言語は main() で決める）
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 MOD_NAME = modtool.mod_name(MOD_DIR)
 
 #: 画面に出す種類（元 GUI の portrait / landscape / square に当たる）。
-KIND_LABELS = (("portrait", "立ち絵 (キャラ):"),
-               ("enemy", "敵・モンスター:"),
-               ("background", "背景:"))
+KIND_LABELS = (("portrait", i18n.mark("立ち絵 (キャラ):")),
+               ("enemy", i18n.mark("敵・モンスター:")),
+               ("background", i18n.mark("背景:")))
 
 #: 「拡大しない条件」は全体の行も持つ（元 GUI の skip_if と skip_if_<種類>）。
-SKIP_LABELS = (("any", "全種類に効く条件:"),) + KIND_LABELS
+SKIP_LABELS = (("any", i18n.mark("全種類に効く条件:")),) + KIND_LABELS
 
 #: 追加・除去・置き換えの固定行も全体の行を持つ。規則は `any` の行を全種類に当て、
 #: ini の取り込みも `any = …` をこの行に写す。欄が無いと画面に出ないまま
 #: `gather_rules` が組み直すときに落ち、保存で消える。
-RULE_LABELS = (("any", "全種類:"),) + KIND_LABELS
+RULE_LABELS = (("any", i18n.mark("全種類:")),) + KIND_LABELS
 
 #: 解像度のタブの GroupBox。
-SIZE_GROUPS = (("立ち絵 (キャラクタ)", ("PORTRAIT_SHORT", "PORTRAIT_MAX_LONG")),
-               ("敵・モンスター", ("ENEMY_SHORT", "ENEMY_MAX_LONG")),
-               ("背景", ("BACKGROUND_SHORT", "BACKGROUND_MAX_LONG")))
+SIZE_GROUPS = ((i18n.mark("立ち絵 (キャラクタ)"), ("PORTRAIT_SHORT", "PORTRAIT_MAX_LONG")),
+               (i18n.mark("敵・モンスター"), ("ENEMY_SHORT", "ENEMY_MAX_LONG")),
+               (i18n.mark("背景"), ("BACKGROUND_SHORT", "BACKGROUND_MAX_LONG")))
 
 #: サンプラーのタブの GroupBox（元 GUI の portrait / landscape / square に当たる段）。
 SAMPLER_GROUPS = (
-    ("1段目 (立ち絵と敵)", ("STAGE1_METHOD", "STAGE1_STEPS",
-                            "STAGE1_CFG", "STAGE1_SCHEDULER")),
-    ("2段目 (立ち絵と敵の描き直し)", ("STAGE2_METHOD", "STAGE2_STEPS",
-                                      "STAGE2_CFG", "STAGE2_SCHEDULER")),
-    ("LCM の段 (背景・敵。画質を下げると立ち絵も)", ("LCM_METHOD", "LCM_STEPS",
-                                                     "LCM_CFG", "LCM_SCHEDULER")),
+    (i18n.mark("1段目 (立ち絵と敵)"), ("STAGE1_METHOD", "STAGE1_STEPS",
+                                       "STAGE1_CFG", "STAGE1_SCHEDULER")),
+    (i18n.mark("2段目 (立ち絵と敵の描き直し)"), ("STAGE2_METHOD", "STAGE2_STEPS",
+                                                 "STAGE2_CFG", "STAGE2_SCHEDULER")),
+    (i18n.mark("LCM の段 (背景・敵。画質を下げると立ち絵も)"), ("LCM_METHOD", "LCM_STEPS",
+                                                                "LCM_CFG", "LCM_SCHEDULER")),
 )
 
 #: 状態 / モデルのタブの GroupBox。
 MODEL_GROUPS = (
-    ("モデルの差し替え (空 = ゲームのまま)", ("CHECKPOINT_PATH", "TAESD_PATH",
-                                              "VAE_PATH", "LORA_DIR")),
-    ("安全弁", ("MODEL_SAFETY", "STRIP_LORA")),
-    ("実験用", ("DISABLE_TAESD", "DISABLE_VAE", "DIFFUSERS_RESIZE")),
+    (i18n.mark("モデルの差し替え (空 = ゲームのまま)"), ("CHECKPOINT_PATH", "TAESD_PATH",
+                                                         "VAE_PATH", "LORA_DIR")),
+    (i18n.mark("安全弁"), ("MODEL_SAFETY", "STRIP_LORA")),
+    (i18n.mark("実験用"), ("DISABLE_TAESD", "DISABLE_VAE", "DIFFUSERS_RESIZE")),
 )
 
 #: 「参照」を出す項目と、選ばせる物。
-PICKERS = {"CHECKPOINT_PATH": ("チェックポイント", (("safetensors", "*.safetensors"),)),
-           "TAESD_PATH": ("TAESD デコーダ", (("safetensors", "*.safetensors"),)),
+PICKERS = {"CHECKPOINT_PATH": (i18n.mark("チェックポイント"), (("safetensors", "*.safetensors"),)),
+           "TAESD_PATH": (i18n.mark("TAESD デコーダ"), (("safetensors", "*.safetensors"),)),
            "VAE_PATH": ("VAE", (("safetensors", "*.safetensors"),)),
-           "LORA_DIR": ("LoRA の置き場", None)}
+           "LORA_DIR": (i18n.mark("LoRA の置き場"), None)}
 
-#: 各タブの上に出す説明（元 GUI の灰色の一文に当たる）。
+#: 各タブの上に出す説明（元 GUI の灰色の一文に当たる）。鍵はタブの名前の原文。
 BLURBS = {
-    "解像度": ("アスペクト比は保たれる。倍率 = min(短辺の目標 ÷ 元の短辺, 長辺の上限 ÷ 元の長辺) で、"
-               "1.0 未満にはならない。その後、両辺が 64 の倍数に丸められる。"
-               "ゲームの値のままなら何も書き込まない。"),
-    "LoRA 付替": ("ゲームが要求する LoRA の付け替え / 無効化。実ファイル名に拡張子 .safetensors は要らない。"
-                  "「:強度」で強さを指定できる（例: LCM_LoRA_SDXL:1.0）。「off」と書くとその LoRA を適用しない。"
-                  "SDXL のモデルを使う間は SD1.5 用 LoRA を必ず off にすること（クラッシュ防止）。"
-                  "「有効」のチェックを外した行は、内容を残したまま無効になる。"),
-    "プロンプト追加": ("画像の種類ごとに (ネガティブ) プロンプトの末尾へ追加する。"
-                       "<lora:ファイル名:強度> の LoRA タグも、普通のタグも書ける。空欄 = 追加しない。"
-                       "「有効」のチェックを外した行は、内容を残したまま無効になる。"),
-    "条件付き追加": ("ゲーム本来のプロンプトに特定の語を含む場合だけ末尾へ追記する（男女で LoRA 切替など）。"
-                     "種類は any / 立ち絵 / 敵 / 背景。条件は「/」区切りで、どれか 1 つ含まれれば成立する。"
-                     "!語 は「含まれない」ことが条件。例: 1boy/male/man → <lora:maleStyle:0.8>。"
-                     "判定は単語境界つき・大文字小文字を問わない。"),
-    "タグ除去": ("ゲームの (ネガティブ) プロンプトから、カンマ区切りで指定したタグを取り除く"
-                 "（ゲームが固定で埋め込む画風タグ外しに）。1区画単位・大文字小文字を問わない完全一致で、"
-                 "watercolor と書いても watercolor painting は消えない。"
-                 "重みの括弧の中でも当たる（(nsfw, worst quality:1.4) から nsfw と書けば nsfw だけ消える）。"),
-    "完全置き換え": ("記入した種類は (ネガティブ) プロンプトが丸ごとここの内容になる。"
-                     "{prompt} と書いた位置にゲーム本来のプロンプトが埋め込まれる。"
-                     "{prompt} 無しだと、その種類の画像は毎回ほぼ同じ絵になる。"),
-    "モデル別": ("モデルを指定した規則。ここの行は「モデル」に当たるチェックポイントで描くときだけ効く。"
-                 "sd15 / sdxl は中身から見分けた系統、ほかの語はチェックポイントのファイル名の一部（例: novaAnimeXL）。"
-                 "「/」でどれか 1 つ、!語 で除く。Illustrious と Pony はどちらも sdxl なのでファイル名で分ける。"
-                 "雛形のボタンは、いまのチェックポイントのファイル名を「モデル」にした行を入れる"
-                 "（同じ雛形を入れ直すと前の行を置き換える）。ほかのタブの行はどのモデルでも効く。"
-                 "下の2つの表は、ゲームの本文の語を Danbooru のタグへ寄せる。"
-                 "語の置き換えは読み違えられる言い方を直す（plate mail が皿と読まれた）。"
-                 "タグとの照合（alias）は別名を正しいタグへ直すが、試した範囲では絵の良し悪しの差は見えていない。"),
-    "サンプラー": ("段ごとにサンプラーを上書きする。ゲームの値のままなら書き込まない。"
-                   "lcm は LCM LoRA 専用（4〜8 steps・cfg 1〜2）で、LoRA を外したまま使うと破綻する。"),
-    "高度設定": ("描き方を足す設定。既定は切（ゲームのまま）で、sdcpp 系のときだけ効く。\n"
-                 "プリセットは「状態 / モデル」で保存したカスタムプリセットから選ぶ。\n"
-                 "「（ゲーム既定のモデル）」は、ゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）。"),
+    "解像度": i18n.mark("アスペクト比は保たれる。倍率 = min(短辺の目標 ÷ 元の短辺, 長辺の上限 ÷ 元の長辺) で、"
+                        "1.0 未満にはならない。その後、両辺が 64 の倍数に丸められる。"
+                        "ゲームの値のままなら何も書き込まない。"),
+    "LoRA 付替": i18n.mark("ゲームが要求する LoRA の付け替え / 無効化。実ファイル名に拡張子 .safetensors は要らない。"
+                           "「:強度」で強さを指定できる（例: LCM_LoRA_SDXL:1.0）。「off」と書くとその LoRA を適用しない。"
+                           "SDXL のモデルを使う間は SD1.5 用 LoRA を必ず off にすること（クラッシュ防止）。"
+                           "「有効」のチェックを外した行は、内容を残したまま無効になる。"),
+    "プロンプト追加": i18n.mark("画像の種類ごとに (ネガティブ) プロンプトの末尾へ追加する。"
+                                "<lora:ファイル名:強度> の LoRA タグも、普通のタグも書ける。空欄 = 追加しない。"
+                                "「有効」のチェックを外した行は、内容を残したまま無効になる。"),
+    "条件付き追加": i18n.mark("ゲーム本来のプロンプトに特定の語を含む場合だけ末尾へ追記する（男女で LoRA 切替など）。"
+                              "種類は any / 立ち絵 / 敵 / 背景。条件は「/」区切りで、どれか 1 つ含まれれば成立する。"
+                              "!語 は「含まれない」ことが条件。例: 1boy/male/man → <lora:maleStyle:0.8>。"
+                              "判定は単語境界つき・大文字小文字を問わない。"),
+    "タグ除去": i18n.mark("ゲームの (ネガティブ) プロンプトから、カンマ区切りで指定したタグを取り除く"
+                          "（ゲームが固定で埋め込む画風タグ外しに）。1区画単位・大文字小文字を問わない完全一致で、"
+                          "watercolor と書いても watercolor painting は消えない。"
+                          "重みの括弧の中でも当たる（(nsfw, worst quality:1.4) から nsfw と書けば nsfw だけ消える）。"),
+    "完全置き換え": i18n.mark("記入した種類は (ネガティブ) プロンプトが丸ごとここの内容になる。"
+                              "{prompt} と書いた位置にゲーム本来のプロンプトが埋め込まれる。"
+                              "{prompt} 無しだと、その種類の画像は毎回ほぼ同じ絵になる。"),
+    "モデル別": i18n.mark("モデルを指定した規則。ここの行は「モデル」に当たるチェックポイントで描くときだけ効く。"
+                          "sd15 / sdxl は中身から見分けた系統、ほかの語はチェックポイントのファイル名の一部（例: novaAnimeXL）。"
+                          "「/」でどれか 1 つ、!語 で除く。Illustrious と Pony はどちらも sdxl なのでファイル名で分ける。"
+                          "雛形のボタンは、いまのチェックポイントのファイル名を「モデル」にした行を入れる"
+                          "（同じ雛形を入れ直すと前の行を置き換える）。ほかのタブの行はどのモデルでも効く。"
+                          "下の2つの表は、ゲームの本文の語を Danbooru のタグへ寄せる。"
+                          "語の置き換えは読み違えられる言い方を直す（plate mail が皿と読まれた）。"
+                          "タグとの照合（alias）は別名を正しいタグへ直すが、試した範囲では絵の良し悪しの差は見えていない。"),
+    "サンプラー": i18n.mark("段ごとにサンプラーを上書きする。ゲームの値のままなら書き込まない。"
+                            "lcm は LCM LoRA 専用（4〜8 steps・cfg 1〜2）で、LoRA を外したまま使うと破綻する。"),
+    "高度設定": i18n.mark("描き方を足す設定。既定は切（ゲームのまま）で、sdcpp 系のときだけ効く。\n"
+                          "プリセットは「状態 / モデル」で保存したカスタムプリセットから選ぶ。\n"
+                          "「（ゲーム既定のモデル）」は、ゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）。"),
 }
 
 #: 高度設定のプリセットのプルダウンで、空の設定（ゲームで選んだモデルで描く）の見せ方。
-SAME_LABEL = "（ゲーム既定のモデル）"
+SAME_LABEL = i18n.mark("（ゲーム既定のモデル）")
+
+#: txt2img→img2img を入にするときに確かめる文（道具画面の通知なので丁寧語）。
+CHAIN_CONFIRM = i18n.mark("絵を2つのモデルで続けて描くため、ゲームのモデルとは別にモデルを読み込みます。\n\n"
+                          "VRAM が足りないと、絵の生成がとても遅くなったり、ゲームが落ちたりします。\n"
+                          "1枚にかかる時間も、およそ2倍になります。\n\n"
+                          "使いますか？")
 
 #: 顔の描き直しのプリセットのプルダウンで、空の設定（立ち絵を描いたプリセットで描く）の見せ方。
-FACE_SAME_LABEL = "（立ち絵を描いたプリセット）"
+FACE_SAME_LABEL = i18n.mark("（立ち絵を描いたプリセット）")
 
 #: 種類ごとのプリセットのプルダウンで、空の設定（プリセットを使わずに描く）の見せ方。
-KIND_SAME_LABEL = "（プリセットを使わない）"
+KIND_SAME_LABEL = i18n.mark("（プリセットを使わない）")
 
 #: 高度設定のタブの種類の並び。
-ADVANCED_KINDS = (("portrait", "立ち絵"), ("enemy", "敵・モンスター"), ("background", "背景"))
+ADVANCED_KINDS = (("portrait", i18n.mark("立ち絵")), ("enemy", i18n.mark("敵・モンスター")),
+                  ("background", i18n.mark("背景")))
 
 #: 本体のログ（`stable_diffusion.py` の `LOG_BASENAME`）。帯の「前に描いた絵」はここから読む。
 LOG_BASENAME = "stable_diffusion.log"
@@ -201,14 +213,14 @@ def describe_family(values, game_dir=""):
     """選んだチェックポイントの系統を1行で。読めなければその旨。"""
     path = str(values.get("CHECKPOINT_PATH") or "").strip()
     if not path:
-        return "チェックポイント: 差し替えなし（系統はゲーム内で選んだモデルで決まる）"
+        return t("チェックポイント: 差し替えなし（系統はゲーム内で選んだモデルで決まる）")
     full = path if os.path.isabs(path) else os.path.join(game_dir, path)
     family = sizes.family_of(full)
     if family is None:
-        return "チェックポイント: {}（系統が読めません。パスを確かめてください）".format(
-            os.path.basename(path))
-    return "チェックポイント: {}（中身から見て {}）".format(
-        os.path.basename(path), "SDXL" if family == "sdxl" else "SD1.5")
+        return t("チェックポイント: {name}（系統が読めません。パスを確かめてください）",
+                 name=os.path.basename(path))
+    return t("チェックポイント: {name}（中身から見て {family}）",
+             name=os.path.basename(path), family="SDXL" if family == "sdxl" else "SD1.5")
 
 
 def preview_lines(values):
@@ -223,19 +235,19 @@ def preview_lines(values):
             short = int(values.get(prefixes[kind] + "_SHORT"))
             long_ = int(values.get(prefixes[kind] + "_MAX_LONG"))
         except (TypeError, ValueError):
-            lines.append("{} 数字を入れてください".format(label))
+            lines.append(t("{label} 数字を入れてください", label=t(label)))
             continue
         scale = sizes.size_scale(kind, short, long_)
         parts = []
         for width, height in bases[kind]:
             new = sizes.scaled(width, height, scale)
             if new is None:
-                parts.append("{}x{} のまま".format(width, height))
+                parts.append(t("{width}x{height} のまま", width=width, height=height))
             else:
-                parts.append("{}x{} → {}x{} (画素 x{:.2f})".format(
-                    width, height, new[0], new[1],
-                    new[0] * new[1] / float(width * height)))
-        lines.append("{} {}".format(label, "、".join(parts)))
+                parts.append(t("{width}x{height} → {new_width}x{new_height} (画素 x{ratio})",
+                               width=width, height=height, new_width=new[0], new_height=new[1],
+                               ratio="{:.2f}".format(new[0] * new[1] / float(width * height))))
+        lines.append("{} {}".format(t(label), t("、").join(parts)))
     return lines
 
 
@@ -310,6 +322,19 @@ def unshown_rows(rules_in, fixed_keys):
     return out
 
 
+def _button_width(text, source_width):
+    """ボタンの幅（平均の字幅の数）。日本語の画面では `source_width` のまま、ほかの言語では字の幅に合わせて広げる。
+
+    日本語に合わせた幅のままだと、英語の「Add expression」が切れた（`tools/gui.py` の `_button_width` と同じ形）。
+    """
+    if modtool.label_lang() == modtool.SOURCE_LANG:
+        return source_width
+    from tkinter import font as tkfont
+    font = tkfont.nametofont("TkDefaultFont")
+    unit = font.measure("0") or 1
+    return max(source_width, -(-font.measure(text) // unit) + 2)
+
+
 class _FixedRows(object):
     """種類ごとに1行ずつの欄（元 GUI の GroupBox の中身と同じ形）。
 
@@ -326,13 +351,13 @@ class _FixedRows(object):
         field = "when" if section == "skip_upscale" else "text"
         for index, (kind, label) in enumerate(labels):
             found = find_row(rows, section, kind, target) or {}
-            ttk.Label(parent, text=label).grid(row=index, column=0, sticky="w",
-                                               padx=(0, 8), pady=2)
+            ttk.Label(parent, text=t(label)).grid(row=index, column=0, sticky="w",
+                                                  padx=(0, 8), pady=2)
             text = tk.StringVar(value=str(found.get(field) or ""))
             ttk.Entry(parent, textvariable=text, width=width).grid(
                 row=index, column=1, sticky="ew", pady=2)
             enabled = tk.BooleanVar(value=bool(found.get("enabled", True)))
-            ttk.Checkbutton(parent, text="有効", variable=enabled).grid(
+            ttk.Checkbutton(parent, text=t("有効"), variable=enabled).grid(
                 row=index, column=2, sticky="w", padx=(8, 0), pady=2)
             self.vars[kind] = (text, enabled)
         parent.columnconfigure(1, weight=1)
@@ -365,12 +390,12 @@ class _ListTable(object):
         self._tk, self._ttk = tk, ttk
         head = ttk.Frame(parent)
         head.pack(fill="x", pady=(4, 0))
-        ttk.Label(head, text="有効", width=5).pack(side="left")
+        ttk.Label(head, text=t("有効"), width=5).pack(side="left")
         for _key, label, width in columns:
-            ttk.Label(head, text=label, width=width).pack(side="left", padx=(4, 0))
+            ttk.Label(head, text=t(label), width=width).pack(side="left", padx=(4, 0))
         self.body = ttk.Frame(parent)
         self.body.pack(fill="x")
-        ttk.Button(parent, text="行を追加", width=12,
+        ttk.Button(parent, text=t("行を追加"), width=_button_width(t("行を追加"), 12),
                    command=lambda: self.add({})).pack(anchor="w", pady=(6, 0))
         for row in rows:
             self.add(row)
@@ -442,7 +467,8 @@ class _ListTable(object):
 class _ExpressionTable(object):
     """追加の表情の表（名前・意味・タグ）。行の id は画面に出さず、保存へ持ち回る（名前を変えても同じ表情と分かる）。"""
 
-    COLUMNS = (("name", "名前", 16), ("meaning", "意味（LLM に渡す説明）", 30), ("tags", "タグ", 40))
+    COLUMNS = (("name", i18n.mark("名前"), 16), ("meaning", i18n.mark("意味（LLM に渡す説明）"), 30),
+               ("tags", i18n.mark("タグ"), 40))
 
     def __init__(self, parent, rows):
         import tkinter as tk
@@ -457,10 +483,10 @@ class _ExpressionTable(object):
         head = ttk.Frame(frame)
         head.pack(fill="x")
         for _key, label, width in self.COLUMNS:
-            ttk.Label(head, text=label, width=width).pack(side="left", padx=(0, 4))
+            ttk.Label(head, text=t(label), width=width).pack(side="left", padx=(0, 4))
         self.body = ttk.Frame(frame)
         self.body.pack(fill="x")
-        ttk.Button(frame, text="表情を追加", width=12, command=lambda: self.add({})).pack(anchor="w", pady=(6, 0))
+        ttk.Button(frame, text=t("表情を追加"), width=_button_width(t("表情を追加"), 12), command=lambda: self.add({})).pack(anchor="w", pady=(6, 0))
         for row in rows:
             self.add(row, notify=False)
 
@@ -534,18 +560,18 @@ def build_window(rules_in=None, settings_in=None, note=""):
     rules_now = rules_in if rules_in is not None else rulebook.load(state_dir)
 
     window = tk.Tk()
-    window.title("Stable Diffusionの各種差し替え（ModLoader 版）")
+    window.title(t("Stable Diffusionの各種差し替え（ModLoader 版）"))
     theme = modtool.setup_theme(window, root_dir)
     # 表情差分の枠で、いま使っているモデルの行と強さの欄を青太字にする（青は設定画面の主操作の色）
     ttk.Style().configure("InUse.TLabel", foreground=(getattr(theme, "PALETTE", None) or {}).get("accent", "#2f6feb"))
     modtool.restore_window(root_dir, MOD_DIR, window, fallback="940x780")
 
     # タブの上の帯。どのタブで値を変えても、保存の前に次に描く絵の中身が変わる（`outlook.py`）。
-    band = ttk.LabelFrame(window, text="次に描く絵", padding=(10, 4))
+    band = ttk.LabelFrame(window, text=t("次に描く絵"), padding=(10, 4))
     band.pack(fill="x", padx=12, pady=(10, 0))
     band_cells = []
     # 寸法とサンプラーは txt2img（ふだんの生成）のもの。img2img と txt2img→img2img は再生成のボタンで描くモデル。
-    headings = ("", "txt2img", "寸法", "サンプラー", "img2img", "txt2img→img2img")
+    headings = ("", "txt2img", t("寸法"), t("サンプラー"), "img2img", "txt2img→img2img")
     for column, text in enumerate(headings):
         ttk.Label(band, text=text, style="Faint.TLabel").grid(row=0, column=column, sticky="w", padx=(0, 14))
     for row_index in range(len(outlook.KINDS)):
@@ -573,16 +599,17 @@ def build_window(rules_in=None, settings_in=None, note=""):
             band_log["stamp"], band_log["value"] = stamp, outlook.read_log(log_path)
         merged = dict(values)
         merged.update(raw)
-        got = outlook.build(merged, custom, game_config(), model, band_log["value"], game_dir)
+        got = outlook.build(merged, custom, game_config(), model, band_log["value"], game_dir, say=t)
         for cells, row in zip(band_cells, got["rows"]):
             for cell, text in zip(cells, row):
                 cell.configure(text=text)
-        band_game.configure(text="ゲーム既定 = ゲームで選んだモデル（{}）{}".format(
-            got["game"] or "読めない",
-            "／人間の敵（闘技場の相手など）は立ち絵の行のモデルで描く" if got["human"] else ""))
-        band_last.configure(text="前に描いた絵（ログ）: " + "／".join(
+        band_game.configure(text=t("ゲーム既定 = ゲームで選んだモデル（{model}）{human}",
+                                   model=got["game"] or t("読めない"),
+                                   human=t("／人間の敵（闘技場の相手など）は立ち絵の行のモデルで描く")
+                                   if got["human"] else ""))
+        band_last.configure(text=t("前に描いた絵（ログ）: ") + t("／").join(
             "{} {}".format(label, text) for label, text in got["last"]))
-        band_notes.configure(text="効いていない設定: " + "／".join(got["notes"]) if got["notes"] else "")
+        band_notes.configure(text=t("効いていない設定: ") + t("／").join(got["notes"]) if got["notes"] else "")
 
     book = ttk.Notebook(window)
     book.pack(fill="both", expand=True, padx=12, pady=(10, 0))
@@ -592,17 +619,18 @@ def build_window(rules_in=None, settings_in=None, note=""):
     widgets = {}
 
     def page(title):
+        """タブを足す。`title` はタブの名前の原文（`BLURBS` の鍵。画面には訳を出す）。"""
         frame = ttk.Frame(book)
-        book.add(frame, text=" {} ".format(title))
+        book.add(frame, text=" {} ".format(t(title)))
         inner = modtool.scrollable(frame)
         blurb = BLURBS.get(title)
         if blurb:
-            ttk.Label(inner, text=blurb, style="Faint.TLabel", wraplength=790,
+            ttk.Label(inner, text=t(blurb), style="Faint.TLabel", wraplength=790,
                       justify="left").pack(anchor="w", pady=(10, 6))
         return inner
 
     def group(parent, heading):
-        box = ttk.LabelFrame(parent, text=heading, padding=8)
+        box = ttk.LabelFrame(parent, text=t(heading), padding=8)
         box.pack(fill="x", pady=(0, 10))
         return box
 
@@ -610,7 +638,7 @@ def build_window(rules_in=None, settings_in=None, note=""):
         decl = decls.get(key)
         if decl is None:
             return row
-        ttk.Label(parent, text=decl["label"]["ja"]).grid(
+        ttk.Label(parent, text=decl["label"][modtool.label_lang()]).grid(
             row=row, column=0, sticky="nw", padx=(0, 10), pady=(4, 0))
         if decl["type"] == "bool":
             var = tk.BooleanVar(value=bool(values.get(key)))
@@ -631,17 +659,17 @@ def build_window(rules_in=None, settings_in=None, note=""):
 
             def pick(_key=key, _label=label, _patterns=patterns):
                 if _patterns is None:
-                    got = filedialog.askdirectory(title=_label + "を選ぶ")
+                    got = filedialog.askdirectory(title=t("{what}を選ぶ", what=t(_label)))
                 else:
                     got = filedialog.askopenfilename(
-                        title=_label + "を選ぶ",
-                        filetypes=list(_patterns) + [("すべて", "*.*")])
+                        title=t("{what}を選ぶ", what=t(_label)),
+                        filetypes=list(_patterns) + [(t("すべて"), "*.*")])
                 if got:
                     entries[_key].set(os.path.normpath(got))
 
-            ttk.Button(parent, text="参照", width=6, command=pick).grid(
+            ttk.Button(parent, text=t("参照"), width=6, command=pick).grid(
                 row=row, column=2, sticky="w", padx=(8, 0), pady=(4, 0))
-        note = decl["note"]["ja"]
+        note = decl["note"][modtool.label_lang()]
         if note:
             ttk.Label(parent, text=note, style="Faint.TLabel", wraplength=660,
                       justify="left").grid(row=row + 1, column=1, columnspan=2,
@@ -650,23 +678,23 @@ def build_window(rules_in=None, settings_in=None, note=""):
         return row + 2
 
     # ------------------------------------------------------- 状態 / モデル
-    tab = page("状態 / モデル")
+    tab = page(i18n.mark("状態 / モデル"))
     widgets["status"] = ttk.Label(tab, text="", justify="left")
     widgets["status"].pack(anchor="w", pady=(10, 8))
 
-    box = group(tab, "モデルの置き場（ゲームのフォルダは触らない）")
+    box = group(tab, i18n.mark("モデルの置き場（ゲームのフォルダは触らない）"))
     ttk.Label(box, style="Faint.TLabel", wraplength=740, justify="left",
-              text=("外に置いたモデルはここで指す。系統（SD1.5・SDXL）ごとにフォルダを分ける"
-                    r"（state\stable_diffusion\models\<系統>\checkpoints / taesd / vae / lora）。"
-                    "\n系統を混ぜるとゲームが落ちる。")
+              text=t("外に置いたモデルはここで指す。系統（SD1.5・SDXL）ごとにフォルダを分ける"
+                     r"（state\stable_diffusion\models\<系統>\checkpoints / taesd / vae / lora）。"
+                     "\n系統を混ぜるとゲームが落ちる。")
               ).pack(anchor="w")
     assets_note = ttk.Label(box, text="", justify="left")
     assets_note.pack(anchor="w", pady=(6, 0))
     widgets["assets_note"] = assets_note
 
     def refresh_assets():
-        lines = ["置き場: " + assets.root_dir(state_dir)]
-        lines.extend("  " + line for line in assets.describe(state_dir))
+        lines = [t("置き場: ") + assets.root_dir(state_dir)]
+        lines.extend("  " + line for line in assets.describe(state_dir, say=t))
         widgets["assets_note"].configure(text=chr(10).join(lines))
 
     def open_dir():
@@ -675,7 +703,7 @@ def build_window(rules_in=None, settings_in=None, note=""):
         try:
             os.startfile(path)                       # noqa: S606  Windows のみ
         except Exception:
-            messagebox.showinfo("置き場", "エクスプローラで開けませんでした。\n" + path)
+            messagebox.showinfo(t("置き場"), t("エクスプローラで開けませんでした。\n") + path)
         refresh_assets()
 
     # ダウンロード（約10MB、待ちは最大120秒）は別スレッドで回す。Tk のメインスレッドで
@@ -690,19 +718,18 @@ def build_window(rules_in=None, settings_in=None, note=""):
         dest_dir = assets.dir_of(state_dir, family, kind)
         dest = os.path.join(dest_dir, entry["name"])
         if not messagebox.askokcancel(
-                entry["label"],
-                "{}{sep}{}{sep}{} へダウンロードします。続けますか？".replace(
-                    "{sep}", chr(10) * 2).format(
-                    entry["about"], entry["url"], dest_dir)):
+                t(entry["label"]),
+                t("{about}\n\n{url}\n\n{folder} へダウンロードします。続けますか？",
+                  about=t(entry["about"]), url=entry["url"], folder=dest_dir)):
             return
         assets.ensure_dirs(state_dir)
         result = {}
 
         def work():
             try:
-                result["done"] = assets.download(entry["url"], dest)
+                result["done"] = assets.download(entry["url"], dest, say=t)
             except Exception as exc:              # スレッドで投げると誰も拾わない
-                result["done"] = (False, "ダウンロードできませんでした: {}".format(exc))
+                result["done"] = (False, t("ダウンロードできませんでした: {error}", error=exc))
 
         def finish():
             if "done" not in result:
@@ -714,42 +741,42 @@ def build_window(rules_in=None, settings_in=None, note=""):
             refresh_assets()
             if not ok:
                 messagebox.showerror(
-                    entry["label"],
-                    message + chr(10) * 2 + "手で入れる場合は次の手順です。" + chr(10)
-                    + assets.manual_steps(entry, dest_dir))
+                    t(entry["label"]),
+                    message + chr(10) * 2 + t("手で入れる場合は次の手順です。") + chr(10)
+                    + assets.manual_steps(entry, dest_dir, say=t))
                 return
             if kind == "taesd" and "TAESD_PATH" in entries:
                 entries["TAESD_PATH"].set(dest)          # 指す先も埋めておく
-            messagebox.showinfo(entry["label"], message)
+            messagebox.showinfo(t(entry["label"]), message)
 
         for button in fetch_buttons:
             button.state(["disabled"])
-        assets_note.configure(text="{} をダウンロードしています…".format(entry["label"]))
+        assets_note.configure(text=t("{name} をダウンロードしています…", name=t(entry["label"])))
         threading.Thread(target=work, name="343 download", daemon=True).start()
         assets_note.after(200, finish)
 
     row = ttk.Frame(box)
     row.pack(anchor="w", pady=(8, 0))
-    ttk.Button(row, text="置き場を開く", command=open_dir).pack(side="left")
+    ttk.Button(row, text=t("置き場を開く"), command=open_dir).pack(side="left")
     for family, kind in (("sdxl", "taesd"), ("sd15", "taesd")):
         entry = assets.DOWNLOADS[(family, kind)]
-        button = ttk.Button(row, text=entry["label"] + " をダウンロード",
+        button = ttk.Button(row, text=t("{name} をダウンロード", name=t(entry["label"])),
                             command=lambda f=family, k=kind: fetch(f, k))
         button.pack(side="left", padx=(8, 0))
         fetch_buttons.append(button)
 
     # カスタムプリセット（版26。`presets.py` の後半）。組み込みのプリセットと同じく、
     # 読み込むのは欄までで、反映するのは下の「保存」。
-    box = group(tab, "カスタムプリセット")
+    box = group(tab, i18n.mark("カスタムプリセット"))
     ttk.Label(box, style="Faint.TLabel", wraplength=740, justify="left",
-              text=("今の設定に名前を付けて保存し、あとで読み込める。\n"
-                    "読み込んだ後に下の「保存」を押すと反映される。\n"
-                    "プロンプトの規則は含まない。")).pack(anchor="w")
+              text=t("今の設定に名前を付けて保存し、あとで読み込める。\n"
+                     "読み込んだ後に下の「保存」を押すと反映される。\n"
+                     "プロンプトの規則は含まない。")).pack(anchor="w")
     custom_name = tk.StringVar()
     custom_new = tk.StringVar()
     line = ttk.Frame(box)
     line.pack(anchor="w", pady=(8, 0))
-    ttk.Label(line, text="プリセット").pack(side="left")
+    ttk.Label(line, text=t("プリセット")).pack(side="left")
     custom_box = ttk.Combobox(line, textvariable=custom_name, state="readonly", width=34)
     custom_box.pack(side="left", padx=(8, 8))
     custom_detail = ttk.Label(box, text="", justify="left")
@@ -758,21 +785,22 @@ def build_window(rules_in=None, settings_in=None, note=""):
     def show_custom(*_args):
         entry = presets.find_custom(state_dir, custom_name.get())
         if entry is None:
-            custom_detail.configure(text="保存したプリセットはまだない")
+            custom_detail.configure(text=t("保存したプリセットはまだない"))
             return
         got = entry["values"]
         custom_detail.configure(text=chr(10).join([
             describe_family(got, game_dir),
-            "TAESD デコーダ: {}".format(
-                os.path.basename(str(got.get("TAESD_PATH") or "")) or "差し替えなし"),
-            "立ち絵 {}/{}・敵 {}/{}・背景 {}/{}".format(
-                got.get("PORTRAIT_SHORT"), got.get("PORTRAIT_MAX_LONG"),
-                got.get("ENEMY_SHORT"), got.get("ENEMY_MAX_LONG"),
-                got.get("BACKGROUND_SHORT"), got.get("BACKGROUND_MAX_LONG")),
-            "LCM の段 {} / {} / {} / {}".format(
-                got.get("LCM_METHOD"), got.get("LCM_STEPS"), got.get("LCM_CFG"),
-                got.get("LCM_SCHEDULER")),
-            "保存日時: {}".format(str(entry.get("saved") or "不明").replace("T", " "))]))
+            t("TAESD デコーダ: {name}",
+              name=os.path.basename(str(got.get("TAESD_PATH") or "")) or t("差し替えなし")),
+            t("立ち絵 {portrait_short}/{portrait_long}・敵 {enemy_short}/{enemy_long}・"
+              "背景 {background_short}/{background_long}",
+              portrait_short=got.get("PORTRAIT_SHORT"), portrait_long=got.get("PORTRAIT_MAX_LONG"),
+              enemy_short=got.get("ENEMY_SHORT"), enemy_long=got.get("ENEMY_MAX_LONG"),
+              background_short=got.get("BACKGROUND_SHORT"), background_long=got.get("BACKGROUND_MAX_LONG")),
+            t("LCM の段 {method} / {steps} / {cfg} / {scheduler}",
+              method=got.get("LCM_METHOD"), steps=got.get("LCM_STEPS"), cfg=got.get("LCM_CFG"),
+              scheduler=got.get("LCM_SCHEDULER")),
+            t("保存日時: {when}", when=str(entry.get("saved") or t("不明")).replace("T", " "))]))
 
     def list_custom(select=None):
         names = [row["name"] for row in presets.load_custom(state_dir)]
@@ -792,89 +820,89 @@ def build_window(rules_in=None, settings_in=None, note=""):
         entry = presets.find_custom(state_dir, custom_name.get())
         if entry is None:
             return
-        got, notes = presets.custom_values(entry, list(entries))
+        got, notes = presets.custom_values(entry, list(entries), say=t)
         for name, value in got.items():
             var = entries[name]
             var.set(bool(value) if isinstance(var, tk.BooleanVar) else value)
         custom_note.configure(text=chr(10).join(
-            ["「{}」を読み込みました。内容を確認して「保存」を押してください。".format(entry["name"]),
-             "チェックポイント・TAESD・VAE・LoRA の置き場の変更は、ゲームを再起動すると反映されます。"]
+            [t("「{name}」を読み込みました。内容を確認して「保存」を押してください。", name=entry["name"]),
+             t("チェックポイント・TAESD・VAE・LoRA の置き場の変更は、ゲームを再起動すると反映されます。")]
             + ["※ " + note for note in notes]))
 
     def keep_custom():
         name = custom_new.get().strip() or custom_name.get().strip()
         if not name:
-            messagebox.showerror("プリセット名がありません", "プリセット名を入力してください。")
+            messagebox.showerror(t("プリセット名がありません"), t("プリセット名を入力してください。"))
             return
         got, bad = modtool.coerce_all(MOD_DIR, current(), root_dir)
         if bad:
-            messagebox.showerror("設定を確かめてください", bad)
+            messagebox.showerror(t("設定を確かめてください"), bad)
             return
         if presets.find_custom(state_dir, name) is not None and not messagebox.askyesno(
-                "上書きの確認", "「{}」は既にあります。現在の設定で上書きしますか？".format(name)):
+                t("上書きの確認"), t("「{name}」は既にあります。現在の設定で上書きしますか？", name=name)):
             return
         if not presets.save_custom(state_dir, name, got):
-            messagebox.showerror("保存できませんでした",
-                                 "{} に書き込めませんでした。".format(presets.custom_path(state_dir)))
+            messagebox.showerror(t("保存できませんでした"),
+                                 t("{path} に書き込めませんでした。", path=presets.custom_path(state_dir)))
             return
         custom_new.set("")
         list_custom(select=name)
-        custom_note.configure(text="現在の設定を「{}」として保存しました。".format(name))
+        custom_note.configure(text=t("現在の設定を「{name}」として保存しました。", name=name))
 
     def drop_custom():
         name = custom_name.get().strip()
-        if not name or not messagebox.askyesno("削除の確認", "「{}」を削除しますか？".format(name)):
+        if not name or not messagebox.askyesno(t("削除の確認"), t("「{name}」を削除しますか？", name=name)):
             return
         presets.delete_custom(state_dir, name)
         list_custom()
-        custom_note.configure(text="「{}」を削除しました。".format(name))
+        custom_note.configure(text=t("「{name}」を削除しました。", name=name))
 
-    ttk.Button(line, text="読み込む", command=use_custom).pack(side="left", padx=(0, 8))
-    ttk.Button(line, text="削除", command=drop_custom).pack(side="left")
+    ttk.Button(line, text=t("読み込む"), command=use_custom).pack(side="left", padx=(0, 8))
+    ttk.Button(line, text=t("削除"), command=drop_custom).pack(side="left")
     line = ttk.Frame(box)
     line.pack(anchor="w", pady=(6, 0))
-    ttk.Label(line, text="プリセット名").pack(side="left")
+    ttk.Label(line, text=t("プリセット名")).pack(side="left")
     ttk.Entry(line, textvariable=custom_new, width=36).pack(side="left", padx=(8, 8))
-    ttk.Button(line, text="プリセットとして保存", command=keep_custom).pack(side="left")
+    ttk.Button(line, text=t("プリセットとして保存"), command=keep_custom).pack(side="left")
     ttk.Label(box, style="Faint.TLabel", wraplength=740, justify="left",
-              text="名前が空なら、選択中のプリセットを上書きする").pack(anchor="w", pady=(2, 0))
+              text=t("名前が空なら、選択中のプリセットを上書きする")).pack(anchor="w", pady=(2, 0))
     custom_detail.pack(anchor="w", pady=(6, 0))
     custom_note.pack(anchor="w", pady=(6, 0))
     custom_name.trace_add("write", show_custom)
     list_custom()
 
-    box = group(tab, "プリセット（元 MOD のモード切替）")
+    box = group(tab, i18n.mark("プリセット（元 MOD のモード切替）"))
     ttk.Label(box, style="Faint.TLabel", wraplength=740, justify="left",
-              text=("モードを移るときに、寸法・サンプラー・LoRA タグの除去・チェックポイント・TAESD を"
-                    "まとめて入れ替える。\n入れ替えた後に下の「保存」を押すと反映される。")
+              text=t("モードを移るときに、寸法・サンプラー・LoRA タグの除去・チェックポイント・TAESD を"
+                     "まとめて入れ替える。\n入れ替えた後に下の「保存」を押すと反映される。")
               ).pack(anchor="w")
     preset_note = ttk.Label(box, text="", justify="left")
 
     def use_preset(key):
-        values, notes = presets.resolve(key, state_dir)
+        values, notes = presets.resolve(key, state_dir, say=t)
         for name, value in values.items():
             if name in entries:
                 entries[name].set(value)
         preset_note.configure(text=chr(10).join(
-            ["{} を読み込みました。「保存」を押すと反映されます。".format(
-                presets.by_key(key)["label"])] + ["※ " + note for note in notes]))
+            [t("{name} を読み込みました。「保存」を押すと反映されます。",
+               name=t(presets.by_key(key)["label"]))] + ["※ " + note for note in notes]))
 
     row = ttk.Frame(box)
     row.pack(anchor="w", pady=(8, 0))
     for preset in presets.PRESETS:
-        ttk.Button(row, text=preset["label"],
+        ttk.Button(row, text=t(preset["label"]),
                    command=lambda k=preset["key"]: use_preset(k)).pack(side="left",
                                                                        padx=(0, 8))
     for preset in presets.PRESETS:
         ttk.Label(box, style="Faint.TLabel", wraplength=740, justify="left",
-                  text="{}: {}".format(preset["label"], preset["about"])).pack(
+                  text="{}: {}".format(t(preset["label"]), t(preset["about"]))).pack(
             anchor="w", pady=(4, 0))
     preset_note.pack(anchor="w", pady=(6, 0))
 
     # 種類ごとのプリセット（版26。上級者向け）。既定は畳んで隠し、使うときは注意を確かめてから。
-    kind_rows = (("PORTRAIT_PRESET", "立ち絵"), ("ENEMY_PRESET", "敵・モンスター"),
-                 ("BACKGROUND_PRESET", "背景"))
-    kind_same = KIND_SAME_LABEL
+    kind_rows = (("PORTRAIT_PRESET", i18n.mark("立ち絵")), ("ENEMY_PRESET", i18n.mark("敵・モンスター")),
+                 ("BACKGROUND_PRESET", i18n.mark("背景")))
+    kind_same = t(KIND_SAME_LABEL)
     entries["KIND_PRESETS"] = tk.BooleanVar(value=bool(values.get("KIND_PRESETS")))
     for key, _label in kind_rows:
         entries[key] = tk.StringVar(value=str(values.get(key) or ""))
@@ -886,19 +914,19 @@ def build_window(rules_in=None, settings_in=None, note=""):
     kind_open = {"value": False}
     # 画面の説明は常体、確かめのダイアログは丁寧語（道具画面の通知の決まり）。
     ttk.Label(kind_body, wraplength=740, justify="left",
-              text="立ち絵・敵・背景を、それぞれ別のカスタムプリセットで描き分ける。").pack(anchor="w")
+              text=t("立ち絵・敵・背景を、それぞれ別のカスタムプリセットで描き分ける。")).pack(anchor="w")
     ttk.Label(kind_body, wraplength=740, justify="left", text="\n".join([
-        "注意",
-        "・モデルをもう1つ読み込むので VRAM を多く使う。足りないと生成がとても遅くなるか、ゲームが落ちる。",
-        "・プリセットのチェックポイントと TAESD は同じ系統（SD1.5 同士・SDXL 同士）にする。違うと絵が崩れる。",
+        t("注意"),
+        t("・モデルをもう1つ読み込むので VRAM を多く使う。足りないと生成がとても遅くなるか、ゲームが落ちる。"),
+        t("・プリセットのチェックポイントと TAESD は同じ系統（SD1.5 同士・SDXL 同士）にする。違うと絵が崩れる。"),
     ])).pack(anchor="w", pady=(6, 0))
     kind_confirm = "\n".join([
-        "モデルをもう1つ読み込むので VRAM を多く使います。",
-        "足りないと、絵の生成がとても遅くなるか、ゲームが落ちます。",
+        t("モデルをもう1つ読み込むので VRAM を多く使います。"),
+        t("足りないと、絵の生成がとても遅くなるか、ゲームが落ちます。"),
         "",
-        "使いますか？",
+        t("使いますか？"),
     ])
-    kind_check = ttk.Checkbutton(kind_body, text="種類ごとのプリセットを使う",
+    kind_check = ttk.Checkbutton(kind_body, text=t("種類ごとのプリセットを使う"),
                                  variable=entries["KIND_PRESETS"])
     kind_check.pack(anchor="w", pady=(8, 4))
     kind_grid = ttk.Frame(kind_body)
@@ -908,9 +936,9 @@ def build_window(rules_in=None, settings_in=None, note=""):
     kind_boxes = {}
 
     def kind_title():
-        state = "使用中" if entries["KIND_PRESETS"].get() else "未使用"
-        kind_head.configure(text="{} 種類ごとのプリセット（上級者向け・{}）".format(
-            "▼" if kind_open["value"] else "▶", state))
+        state = t("使用中") if entries["KIND_PRESETS"].get() else t("未使用")
+        kind_head.configure(text=t("{arrow} 種類ごとのプリセット（上級者向け・{state}）",
+                                   arrow="▼" if kind_open["value"] else "▶", state=state))
 
     def toggle_kind():
         kind_open["value"] = not kind_open["value"]
@@ -936,7 +964,7 @@ def build_window(rules_in=None, settings_in=None, note=""):
             box.configure(values=choices)
             shown.set(now or kind_same)
         kind_note.configure(text="".join(
-            "※ 割り当てたプリセット「{}」が見つかりません。プリセットを使わずに描きます。\n".format(name)
+            t("※ 割り当てたプリセット「{name}」が見つかりません。プリセットを使わずに描きます。", name=name) + "\n"
             for name in sorted(set(missing))).rstrip())
 
     def kind_states(*_args):
@@ -948,14 +976,14 @@ def build_window(rules_in=None, settings_in=None, note=""):
     def confirm_kind():
         """使うに切り替えるときは、注意を見せて確かめる。"""
         if entries["KIND_PRESETS"].get() and not messagebox.askokcancel(
-                "種類ごとのプリセットを使いますか？", kind_confirm):
+                t("種類ごとのプリセットを使いますか？"), kind_confirm):
             entries["KIND_PRESETS"].set(False)
         kind_states()
 
     kind_check.configure(command=confirm_kind)
     for row_index, (key, label) in enumerate(kind_rows):
-        ttk.Label(kind_grid, text=label).grid(row=row_index, column=0, sticky="w",
-                                              padx=(0, 10), pady=2)
+        ttk.Label(kind_grid, text=t(label)).grid(row=row_index, column=0, sticky="w",
+                                                 padx=(0, 10), pady=2)
         shown = tk.StringVar()
         box = ttk.Combobox(kind_grid, textvariable=shown, state="readonly", width=34)
         box.grid(row=row_index, column=1, sticky="w", pady=2)
@@ -980,27 +1008,27 @@ def build_window(rules_in=None, settings_in=None, note=""):
     if entries["KIND_PRESETS"].get():
         toggle_kind()                    # 使っている間は畳まずに見せる
 
-    box = group(tab, "元 MOD（DLL 版）の設定を取り込む")
+    box = group(tab, i18n.mark("元 MOD（DLL 版）の設定を取り込む"))
     ttk.Label(box, style="Faint.TLabel", wraplength=740, justify="left",
-              text=("DLL 版の sd_upscale.ini から、解像度・サンプラー・規則をこの画面へ読み込む。\n"
-                    "読み込んだ後に下の「保存」を押すと反映される。")
+              text=t("DLL 版の sd_upscale.ini から、解像度・サンプラー・規則をこの画面へ読み込む。\n"
+                     "読み込んだ後に下の「保存」を押すと反映される。")
               ).pack(anchor="w")
     import_note = ttk.Label(box, text="", justify="left")
     import_note.pack(anchor="w", pady=(6, 0))
 
     def import_ini():
         path = filedialog.askopenfilename(
-            title="sd_upscale.ini を選ぶ",
-            filetypes=[("ini", "*.ini"), ("すべて", "*.*")])
+            title=t("sd_upscale.ini を選ぶ"),
+            filetypes=[("ini", "*.ini"), (t("すべて"), "*.*")])
         if not path:
             return
-        settings, rules_in, notes = iniimport.read(path)
+        settings, rules_in, notes = iniimport.read(path, say=t)
         # 開き直した窓にも、まだ保存していない欄の値を持ち越す（取り込んだ値が上に乗る）。
         carried = dict(current(), **settings)
         window.destroy()
-        _reopen(rules_in, carried, iniimport.summarize(settings, rules_in, notes))
+        _reopen(rules_in, carried, iniimport.summarize(settings, rules_in, notes, say=t))
 
-    ttk.Button(box, text="sd_upscale.ini を読み込む", command=import_ini).pack(
+    ttk.Button(box, text=t("sd_upscale.ini を読み込む"), command=import_ini).pack(
         anchor="w", pady=(8, 0))
     widgets["import_note"] = import_note
     for heading, keys in MODEL_GROUPS:
@@ -1010,65 +1038,65 @@ def build_window(rules_in=None, settings_in=None, note=""):
             row = setting_row(box, key, row)
 
     # ------------------------------------------------------------- 解像度
-    tab = page("解像度")
+    tab = page(i18n.mark("解像度"))
     for heading, keys in SIZE_GROUPS:
         box = group(tab, heading)
         row = 0
         for key in keys:
             row = setting_row(box, key, row)
-    box = group(tab, "特定プロンプトのスキップ (一致した生成は拡大しない)")
+    box = group(tab, i18n.mark("特定プロンプトのスキップ (一致した生成は拡大しない)"))
     fixed.append(_FixedRows(box, SKIP_LABELS, "skip_upscale", None,
                             rules_now.get("skip_upscale") or []))
-    box = group(tab, "実際の出力")
+    box = group(tab, i18n.mark("実際の出力"))
     widgets["preview"] = ttk.Label(box, text="", justify="left")
     widgets["preview"].pack(anchor="w")
 
     # ----------------------------------------------------------- LoRA 付替
-    tab = page("LoRA 付替")
+    tab = page(i18n.mark("LoRA 付替"))
     tables["lora_map"] = _ListTable(
-        tab, (("from", "ゲーム内の名前", 28), ("to", "実ファイル名[:強度] / off", 30),
-              ("model", "モデル (空 = 全部)", 16)),
+        tab, (("from", i18n.mark("ゲーム内の名前"), 28), ("to", i18n.mark("実ファイル名[:強度] / off"), 30),
+              ("model", i18n.mark("モデル (空 = 全部)"), 16)),
         rules_now.get("lora_map") or [])
 
     # ----------------------------------------------------- プロンプト追加
-    tab = page("プロンプト追加")
-    box = group(tab, "プロンプトへ追加")
+    tab = page(i18n.mark("プロンプト追加"))
+    box = group(tab, i18n.mark("プロンプトへ追加"))
     fixed.append(_FixedRows(box, RULE_LABELS, "add", "prompt",
                             rules_now.get("add") or []))
-    box = group(tab, "ネガティブプロンプトへ追加")
+    box = group(tab, i18n.mark("ネガティブプロンプトへ追加"))
     fixed.append(_FixedRows(box, RULE_LABELS, "add", "negative",
                             rules_now.get("add") or []))
 
     # ------------------------------------------------------- 条件付き追加
-    tab = page("条件付き追加")
+    tab = page(i18n.mark("条件付き追加"))
     tables["add_if"] = _ListTable(
-        tab, (("name", "ルール名 (任意)", 14), ("kind", "種類", 11),
-              ("target", "対象", 9), ("when", "条件 (語1/語2/!語3)", 24),
-              ("text", "追加内容", 28)),
+        tab, (("name", i18n.mark("ルール名 (任意)"), 14), ("kind", i18n.mark("種類"), 11),
+              ("target", i18n.mark("対象"), 9), ("when", i18n.mark("条件 (語1/語2/!語3)"), 24),
+              ("text", i18n.mark("追加内容"), 28)),
         [row for row in (rules_now.get("add") or [])
          if str(row.get("when") or "").strip() and not by_model(row)])
 
     # ----------------------------------------------------------- タグ除去
-    tab = page("タグ除去")
-    box = group(tab, "プロンプトから除去")
+    tab = page(i18n.mark("タグ除去"))
+    box = group(tab, i18n.mark("プロンプトから除去"))
     fixed.append(_FixedRows(box, RULE_LABELS, "remove", "prompt",
                             rules_now.get("remove") or []))
-    box = group(tab, "ネガティブプロンプトから除去")
+    box = group(tab, i18n.mark("ネガティブプロンプトから除去"))
     fixed.append(_FixedRows(box, RULE_LABELS, "remove", "negative",
                             rules_now.get("remove") or []))
 
     # ------------------------------------------------------- 完全置き換え
-    tab = page("完全置き換え")
-    box = group(tab, "プロンプトの置き換え")
+    tab = page(i18n.mark("完全置き換え"))
+    box = group(tab, i18n.mark("プロンプトの置き換え"))
     fixed.append(_FixedRows(box, RULE_LABELS, "replace", "prompt",
                             rules_now.get("replace") or []))
-    box = group(tab, "ネガティブプロンプトの置き換え")
+    box = group(tab, i18n.mark("ネガティブプロンプトの置き換え"))
     fixed.append(_FixedRows(box, RULE_LABELS, "replace", "negative",
                             rules_now.get("replace") or []))
 
     # ----------------------------------------------------------- モデル別
-    tab = page("モデル別")
-    box = group(tab, "プロンプトの雛形（モデルの学習の書き方に合わせる）")
+    tab = page(i18n.mark("モデル別"))
+    box = group(tab, i18n.mark("プロンプトの雛形（モデルの学習の書き方に合わせる）"))
     profile_note = ttk.Label(box, text="", justify="left")
 
     def use_profile(key):
@@ -1080,35 +1108,35 @@ def build_window(rules_in=None, settings_in=None, note=""):
         tables["by_model"].replace_rows(model_rows(got))
         tables["words"].replace_rows(got["words"])
         tables["tags"].replace_rows(got["tags"])
-        profile_note.configure(text=(
-            "{} の行を「モデル = {}」で追加しました。内容を確認して「保存」を押してください。".format(
-                profiles.by_key(key)["label"], model)))
+        profile_note.configure(text=t(
+            "{name} の行を「モデル = {model}」で追加しました。内容を確認して「保存」を押してください。",
+            name=t(profiles.by_key(key)["label"]), model=model))
 
     row = ttk.Frame(box)
     row.pack(anchor="w", pady=(4, 0))
     for profile in profiles.PROFILES:
-        ttk.Button(row, text=profile["label"],
+        ttk.Button(row, text=t(profile["label"]),
                    command=lambda k=profile["key"]: use_profile(k)).pack(side="left",
                                                                          padx=(0, 8))
     for profile in profiles.PROFILES:
         ttk.Label(box, style="Faint.TLabel", wraplength=740, justify="left",
-                  text="{}: {}".format(profile["label"], profile["about"])).pack(
+                  text="{}: {}".format(t(profile["label"]), t(profile["about"]))).pack(
             anchor="w", pady=(4, 0))
     profile_note.pack(anchor="w", pady=(6, 0))
-    box = group(tab, "モデル別の規則")
+    box = group(tab, i18n.mark("モデル別の規則"))
     tables["by_model"] = _ListTable(
-        box, (("section", "節", 11), ("model", "モデル", 16), ("kind", "種類", 10),
-              ("target", "対象", 8), ("when", "条件", 14), ("text", "内容", 30)),
+        box, (("section", i18n.mark("節"), 11), ("model", i18n.mark("モデル"), 16), ("kind", i18n.mark("種類"), 10),
+              ("target", i18n.mark("対象"), 8), ("when", i18n.mark("条件"), 14), ("text", i18n.mark("内容"), 30)),
         model_rows(rules_now))
-    box = group(tab, "語の置き換え（ゲームの本文の語句。置換先が空なら消す。モデル空 = 全部）")
+    box = group(tab, i18n.mark("語の置き換え（ゲームの本文の語句。置換先が空なら消す。モデル空 = 全部）"))
     tables["words"] = _ListTable(
-        box, (("from", "語句", 22), ("to", "置換先", 22), ("model", "モデル", 16),
-              ("kind", "種類", 10), ("target", "対象", 8)),
+        box, (("from", i18n.mark("語句"), 22), ("to", i18n.mark("置換先"), 22), ("model", i18n.mark("モデル"), 16),
+              ("kind", i18n.mark("種類"), 10), ("target", i18n.mark("対象"), 8)),
         rules_now.get("words") or [])
-    box = group(tab, "Danbooru のタグとの照合（alias = 別名を正しいタグへ直す）")
+    box = group(tab, i18n.mark("Danbooru のタグとの照合（alias = 別名を正しいタグへ直す）"))
     tables["tags"] = _ListTable(
-        box, (("mode", "方法", 8), ("model", "モデル", 16), ("kind", "種類", 10),
-              ("target", "対象", 8)),
+        box, (("mode", i18n.mark("方法"), 8), ("model", i18n.mark("モデル"), 16), ("kind", i18n.mark("種類"), 10),
+              ("target", i18n.mark("対象"), 8)),
         rules_now.get("tags") or [])
     tag_note = ttk.Label(box, text="", justify="left")
     tag_note.pack(anchor="w", pady=(6, 0))
@@ -1116,27 +1144,27 @@ def build_window(rules_in=None, settings_in=None, note=""):
     def refresh_tags():
         book = tagbook.load(state_dir)
         tag_note.configure(text=(
-            "タグ一覧: {}（一般とメタのタグ {} 件・別名 {} 件）".format(
-                tagbook.path_of(state_dir), len(book.tags), len(book.alias))
+            t("タグ一覧: {path}（一般とメタのタグ {tags} 件・別名 {aliases} 件）",
+              path=tagbook.path_of(state_dir), tags=len(book.tags), aliases=len(book.alias))
             if book is not None else
-            "タグ一覧がまだ無い（{}）。照合の行は一覧が無いあいだ何もしない".format(
-                tagbook.path_of(state_dir))))
+            t("タグ一覧がまだ無い（{path}）。照合の行は一覧が無いあいだ何もしない",
+              path=tagbook.path_of(state_dir))))
 
     def fetch_tags():
-        tag_note.configure(text="ダウンロードしています…")
+        tag_note.configure(text=t("ダウンロードしています…"))
 
         def work():
-            done, message = assets.download(tagbook.URL, tagbook.path_of(state_dir))
+            done, message = assets.download(tagbook.URL, tagbook.path_of(state_dir), say=t)
             window.after(0, lambda: (refresh_tags(), messagebox.showinfo(
-                "タグ一覧", message) if not done else None))
+                t("タグ一覧"), message) if not done else None))
         threading.Thread(target=work, daemon=True).start()
 
-    ttk.Button(box, text="Danbooru のタグ一覧を取る（{}）".format(tagbook.LICENSE),
+    ttk.Button(box, text=t("Danbooru のタグ一覧を取る（{license}）", license=t(tagbook.LICENSE)),
                command=fetch_tags).pack(anchor="w", pady=(6, 0))
     refresh_tags()
 
     # --------------------------------------------------------- サンプラー
-    tab = page("サンプラー")
+    tab = page(i18n.mark("サンプラー"))
     for heading, keys in SAMPLER_GROUPS:
         box = group(tab, heading)
         row = 0
@@ -1145,7 +1173,7 @@ def build_window(rules_in=None, settings_in=None, note=""):
 
     # ---------------------------------------------------------- 高度設定
     # 描き方ごとに同じ形の枠を2つ並べる。枠の見出しが「使う」のチェックで、切のあいだは中を畳む。
-    tab = page("高度設定")
+    tab = page(i18n.mark("高度設定"))
     #: プリセットのプルダウン（設定の名前, 表示の変数, 部品, 空の設定の見せ方）。
     advanced_boxes = []
 
@@ -1158,7 +1186,8 @@ def build_window(rules_in=None, settings_in=None, note=""):
         return entries[key]
 
     def preset_box(parent, key, row, column, empty=SAME_LABEL):
-        """カスタムプリセットを選ぶプルダウン。空の設定は `empty` で見せる。"""
+        """カスタムプリセットを選ぶプルダウン。空の設定は `empty`（原文。画面には訳）で見せる。"""
+        empty = t(empty)
         shown = tk.StringVar()
         box = ttk.Combobox(parent, textvariable=shown, state="readonly", width=24)
         box.grid(row=row, column=column, sticky="w", padx=(0, 8), pady=2)
@@ -1191,22 +1220,23 @@ def build_window(rules_in=None, settings_in=None, note=""):
             box.configure(values=choices)
             shown.set(now or empty)
         advanced_note.configure(text="".join(
-            "※ 選んだプリセット「{}」が見つかりません。ゲーム既定のモデルで描きます。\n".format(name)
+            t("※ 選んだプリセット「{name}」が見つかりません。ゲーム既定のモデルで描きます。", name=name) + "\n"
             for name in sorted(set(missing))).rstrip())
 
     def method_frame(switch, title, lines, headings, confirm=None):
         """描き方の枠。見出しのチェックが入のあいだだけ、説明と種類ごとの表を見せる。表の枠を返す。"""
+        title = t(title)
         check = ttk.Checkbutton(tab, text=title, variable=var_for(switch))
         frame = ttk.LabelFrame(tab, labelwidget=check, padding=8)
         frame.pack(fill="x", pady=(0, 12))
         body = ttk.Frame(frame)
-        ttk.Label(body, wraplength=740, justify="left", text="\n".join(lines)).pack(anchor="w")
+        ttk.Label(body, wraplength=740, justify="left", text="\n".join(t(line) for line in lines)).pack(anchor="w")
         grid = ttk.Frame(body)
         grid.pack(anchor="w", pady=(8, 0))
         for column, text in enumerate(headings):
-            ttk.Label(grid, text=text, style="Faint.TLabel").grid(row=0, column=column, sticky="w",
-                                                                  padx=(0, 8))
-        closed = ttk.Label(frame, text="（切。ゲームのまま描く）", style="Faint.TLabel")
+            ttk.Label(grid, text=t(text), style="Faint.TLabel").grid(row=0, column=column, sticky="w",
+                                                                     padx=(0, 8))
+        closed = ttk.Label(frame, text=t("（切。ゲームのまま描く）"), style="Faint.TLabel")
 
         def shown(*_args):
             if entries[switch].get():
@@ -1218,7 +1248,7 @@ def build_window(rules_in=None, settings_in=None, note=""):
 
         def toggled():
             # 画面の説明は常体、確かめのダイアログは丁寧語（道具画面の通知の決まり）。
-            if confirm and entries[switch].get() and not messagebox.askokcancel(title, confirm):
+            if confirm and entries[switch].get() and not messagebox.askokcancel(title, t(confirm)):
                 entries[switch].set(False)
 
         check.configure(command=toggled)
@@ -1227,34 +1257,29 @@ def build_window(rules_in=None, settings_in=None, note=""):
         return grid
 
     grid = method_frame(
-        img2img.IMG2IMG_SWITCH, "img2img を使う（今の絵を下絵にして描き直す）",
-        ["入にすると、再生成のボタンに (img2img) が出る。",
-         "強さは、小さいほど今の絵が残る（既定 0.5）。"],
-        ("種類", "プリセット", "強さ"))
+        img2img.IMG2IMG_SWITCH, i18n.mark("img2img を使う（今の絵を下絵にして描き直す）"),
+        [i18n.mark("入にすると、再生成のボタンに (img2img) が出る。"),
+         i18n.mark("強さは、小さいほど今の絵が残る（既定 0.5）。")],
+        (i18n.mark("種類"), i18n.mark("プリセット"), i18n.mark("強さ")))
     for index, (kind, label) in enumerate(ADVANCED_KINDS, 1):
         preset, strength = img2img.redraw_names(kind)
-        ttk.Label(grid, text=label).grid(row=index, column=0, sticky="w", padx=(0, 10), pady=2)
+        ttk.Label(grid, text=t(label)).grid(row=index, column=0, sticky="w", padx=(0, 10), pady=2)
         var_for(preset)
         preset_box(grid, preset, index, 1)
         ttk.Entry(grid, textvariable=var_for(strength), width=8).grid(row=index, column=2, sticky="w")
 
     grid = method_frame(
-        img2img.CHAIN_SWITCH, "txt2img→img2img を使う（2つのモデルで続けて描く。上級者向け）",
-        ["入にすると、再生成のボタンに (txt2img→img2img) が出る。",
-         "1つ目のプリセットで描いた絵を、2つ目のプリセットで描き直す。",
-         "「通常の生成でも使う」は、新しい NPC・場所・敵にも使う。",
-         "モデルを2つ読み込むので VRAM を多く使い、時間もおよそ2倍になる。"],
-        ("種類", "1つ目（txt2img）", "2つ目（img2img）", "強さ", "通常の生成でも使う"),
-        confirm="\n".join([
-            "絵を2つのモデルで続けて描くため、ゲームのモデルとは別にモデルを読み込みます。",
-            "",
-            "VRAM が足りないと、絵の生成がとても遅くなったり、ゲームが落ちたりします。",
-            "1枚にかかる時間も、およそ2倍になります。",
-            "",
-            "使いますか？"]))
+        img2img.CHAIN_SWITCH, i18n.mark("txt2img→img2img を使う（2つのモデルで続けて描く。上級者向け）"),
+        [i18n.mark("入にすると、再生成のボタンに (txt2img→img2img) が出る。"),
+         i18n.mark("1つ目のプリセットで描いた絵を、2つ目のプリセットで描き直す。"),
+         i18n.mark("「通常の生成でも使う」は、新しい NPC・場所・敵にも使う。"),
+         i18n.mark("モデルを2つ読み込むので VRAM を多く使い、時間もおよそ2倍になる。")],
+        (i18n.mark("種類"), i18n.mark("1つ目（txt2img）"), i18n.mark("2つ目（img2img）"), i18n.mark("強さ"),
+         i18n.mark("通常の生成でも使う")),
+        confirm=CHAIN_CONFIRM)
     for index, (kind, label) in enumerate(ADVANCED_KINDS, 1):
         first, second, strength = img2img.chain_names(kind)
-        ttk.Label(grid, text=label).grid(row=index, column=0, sticky="w", padx=(0, 10), pady=2)
+        ttk.Label(grid, text=t(label)).grid(row=index, column=0, sticky="w", padx=(0, 10), pady=2)
         var_for(first)
         preset_box(grid, first, index, 1)
         var_for(second)
@@ -1264,57 +1289,57 @@ def build_window(rules_in=None, settings_in=None, note=""):
         ttk.Checkbutton(grid, variable=var_for(img2img.chain_auto_name(kind))).grid(
             row=index, column=4, sticky="w")
     grid = method_frame(
-        faces.SWITCH, "立ち絵の顔だけ描き直す",
-        ["入にすると、描き終えた立ち絵の顔を探し、顔の周りを切り出して大きく描き直し、元の絵へ貼り戻す。",
-         "左右の目の色や形がずれた顔が直る。顔の外は変わらない。",
-         "立ち絵だけに効く。1枚あたり、顔の周りを1回描くぶん時間が延びる（SDXL で約7秒）。",
-         "強さは、小さいほど元の顔が残る（既定 0.4）。",
-         "下の欄を入にすると、一括生成の最後に、既に在る立ち絵（主人公を除く）にもかける。済んだ人物には二度かけない。"],
-        ("プリセット", "強さ"))
+        faces.SWITCH, i18n.mark("立ち絵の顔だけ描き直す"),
+        [i18n.mark("入にすると、描き終えた立ち絵の顔を探し、顔の周りを切り出して大きく描き直し、元の絵へ貼り戻す。"),
+         i18n.mark("左右の目の色や形がずれた顔が直る。顔の外は変わらない。"),
+         i18n.mark("立ち絵だけに効く。1枚あたり、顔の周りを1回描くぶん時間が延びる（SDXL で約7秒）。"),
+         i18n.mark("強さは、小さいほど元の顔が残る（既定 0.4）。"),
+         i18n.mark("下の欄を入にすると、一括生成の最後に、既に在る立ち絵（主人公を除く）にもかける。済んだ人物には二度かけない。")],
+        (i18n.mark("プリセット"), i18n.mark("強さ")))
     var_for(faces.PRESET)
     preset_box(grid, faces.PRESET, 1, 0, FACE_SAME_LABEL)
     ttk.Entry(grid, textvariable=var_for(faces.STRENGTH), width=8).grid(row=1, column=1, sticky="w")
-    ttk.Checkbutton(grid, text="既存の立ち絵にもかける（一括生成の最後に）", variable=var_for(faces.EXISTING)).grid(
+    ttk.Checkbutton(grid, text=t("既存の立ち絵にもかける（一括生成の最後に）"), variable=var_for(faces.EXISTING)).grid(
         row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
     # 表情差分は入切の設定を持たない（描くかは、表情を見せる MOD が入っているかで決まる）
-    expression_frame = ttk.LabelFrame(tab, text="立ち絵の表情差分（会話の表情を見せる MOD があるときに描く）",
+    expression_frame = ttk.LabelFrame(tab, text=t("立ち絵の表情差分（会話の表情を見せる MOD があるときに描く）"),
                                       padding=8)
     expression_frame.pack(fill="x", pady=(0, 12))
     ttk.Label(expression_frame, wraplength=900, justify="left", text="\n".join([
-        "会話の表情を見せる MOD（347 など）が入っているときだけ、立ち絵の顔の周りを描き直して表情差分を作る。ここでは入切しない。"])).pack(
+        t("会話の表情を見せる MOD（347 など）が入っているときだけ、立ち絵の顔の周りを描き直して表情差分を作る。ここでは入切しない。")])).pack(
         anchor="w")
     bold = tkfont.nametofont("TkDefaultFont").copy()
     bold.configure(weight="bold")
     # 顔を描くモデルの決まり方（上から順に、最初に当てはまるもの）と、いま当てはまる行（`outlook.expression_models`）
     model_head = ttk.Frame(expression_frame)
     model_head.pack(anchor="w", fill="x", pady=(10, 2))
-    ttk.Label(model_head, text="顔を描くモデル（上から順に、最初に当てはまるもの）", font=bold).pack(side="left")
-    ttk.Label(model_head, text="青太字は使用中", font=bold, style="InUse.TLabel").pack(side="left", padx=(16, 0))
+    ttk.Label(model_head, text=t("顔を描くモデル（上から順に、最初に当てはまるもの）"), font=bold).pack(side="left")
+    ttk.Label(model_head, text=t("青太字は使用中"), font=bold, style="InUse.TLabel").pack(side="left", padx=(16, 0))
     model_grid = ttk.Frame(expression_frame)
     model_grid.pack(anchor="w", padx=(14, 0))
     expression_cells = []
     for index, (_key, label) in enumerate(outlook.EXPRESSION_STEPS):
-        cells = (ttk.Label(model_grid, text="{}.".format(index + 1)), ttk.Label(model_grid, text=label),
+        cells = (ttk.Label(model_grid, text="{}.".format(index + 1)), ttk.Label(model_grid, text=t(label)),
                  ttk.Label(model_grid, text=""))
         for column, cell in enumerate(cells):
             cell.grid(row=index, column=column, sticky="w", padx=(0, 12), pady=1)
         expression_cells.append(cells)
     ttk.Label(expression_frame, style="Faint.TLabel", wraplength=900, justify="left",
-              text="再生成のボタンの img2img・txt2img→img2img で描いた立ち絵は、1 が無ければそのボタンの描き方のモデルで描く。").pack(
+              text=t("再生成のボタンの img2img・txt2img→img2img で描いた立ち絵は、1 が無ければそのボタンの描き方のモデルで描く。")).pack(
         anchor="w", padx=(14, 0), pady=(2, 0))
     # 描き直しの強さ（モデルごとに変える行 → 系統の欄の順。variants.strength_for）
-    ttk.Label(expression_frame, text="描き直しの強さ（小さいほど元の顔が残り、大きいほど表情がはっきりする）",
+    ttk.Label(expression_frame, text=t("描き直しの強さ（小さいほど元の顔が残り、大きいほど表情がはっきりする）"),
               font=bold).pack(anchor="w", pady=(10, 2))
     strength_grid = ttk.Frame(expression_frame)
     strength_grid.pack(anchor="w", padx=(14, 0))
     strength_labels = {}                         # 欄の名前 → 名前の部品（いま効いている行を太字にする）
     # 注記の変数は note にしない（build_window の引数 note は取り込んだ内容の文で、後で「取り込みました」に出す）
     for index, (key, label, width, hint) in enumerate((
-            (variants.STRENGTH_SD15, variants.LABEL_SD15, 8, "既定 {}".format(variants.DEFAULT_SD15)),
-            (variants.STRENGTH, variants.LABEL_OTHER, 8, "既定 {}".format(variants.DEFAULT_STRENGTH)),
+            (variants.STRENGTH_SD15, variants.LABEL_SD15, 8, t("既定 {value}", value=variants.DEFAULT_SD15)),
+            (variants.STRENGTH, variants.LABEL_OTHER, 8, t("既定 {value}", value=variants.DEFAULT_STRENGTH)),
             (variants.BY_MODEL, variants.LABEL_BY_NAME, 40,
-             "チェックポイントのファイル名の一部=強さ（; で区切る。例: anime=0.3; real=0.45）。上の2つより優先"))):
-        strength_labels[label] = ttk.Label(strength_grid, text=label)
+             t("チェックポイントのファイル名の一部=強さ（; で区切る。例: anime=0.3; real=0.45）。上の2つより優先")))):
+        strength_labels[label] = ttk.Label(strength_grid, text=t(label))
         strength_labels[label].grid(row=index, column=0, sticky="w", padx=(0, 10), pady=2)
         cell = ttk.Frame(strength_grid)          # 注記は欄のすぐ右（長い欄に列の幅を引っ張られない）
         cell.grid(row=index, column=1, sticky="w")
@@ -1324,17 +1349,18 @@ def build_window(rules_in=None, settings_in=None, note=""):
             ttk.Label(strength_grid, text=hint, style="Faint.TLabel").grid(row=index + 1, column=1, sticky="w")
         else:
             ttk.Label(cell, text=hint, style="Faint.TLabel").pack(side="left", padx=(10, 0))
-    ttk.Label(expression_frame, text="基本表情のタグ（画像生成の英語のタグ。空にした表情は描かず、会話でも選ばせない）",
+    ttk.Label(expression_frame, text=t("基本表情のタグ（画像生成の英語のタグ。空にした表情は描かず、会話でも選ばせない）"),
               font=bold).pack(anchor="w", pady=(10, 2))
     tag_grid = ttk.Frame(expression_frame)
     tag_grid.pack(anchor="w", padx=(14, 0))
-    for index, ((_expression, key), label) in enumerate(zip(variants.TAGS, ("笑う", "怒る", "悲しむ", "驚く"))):
-        ttk.Label(tag_grid, text=label).grid(row=index, column=0, sticky="w", padx=(0, 10), pady=2)
+    for index, ((_expression, key), label) in enumerate(zip(variants.TAGS, (
+            i18n.mark("笑う"), i18n.mark("怒る"), i18n.mark("悲しむ"), i18n.mark("驚く")))):
+        ttk.Label(tag_grid, text=t(label)).grid(row=index, column=0, sticky="w", padx=(0, 10), pady=2)
         ttk.Entry(tag_grid, textvariable=var_for(key), width=40).grid(row=index, column=1, sticky="w")
-    ttk.Label(expression_frame, text="追加の表情", font=bold).pack(anchor="w", pady=(10, 2))
+    ttk.Label(expression_frame, text=t("追加の表情"), font=bold).pack(anchor="w", pady=(10, 2))
     ttk.Label(expression_frame, wraplength=900, justify="left", text="\n".join([
-        "名前は英小文字で始まる英小文字・数字・_（会話の LLM が返す値になる）。",
-        "意味は会話の LLM に渡す説明（例: 照れる・恥ずかしがる）。タグを空にした行は描かず、会話でも選ばせない。"])).pack(
+        t("名前は英小文字で始まる英小文字・数字・_（会話の LLM が返す値になる）。"),
+        t("意味は会話の LLM に渡す説明（例: 照れる・恥ずかしがる）。タグを空にした行は描かず、会話でも選ばせない。")])).pack(
         anchor="w", padx=(14, 0))
     added_table = _ExpressionTable(expression_frame, variants.load_added(variants.added_path(state_dir)))
     expression_cost = ttk.Label(expression_frame, text="", style="Faint.TLabel", wraplength=900, justify="left")
@@ -1346,9 +1372,9 @@ def build_window(rules_in=None, settings_in=None, note=""):
         count = sum(1 for _expression, key in variants.TAGS if str(entries[key].get() or "").strip())
         count += sum(1 for row in added_table.get() if row["tags"])
         expression_cost.configure(text="\n".join([
-            "表情 {} 個 → 新しい立ち絵1人あたり約 {} 秒（SDXL で1表情約 {} 秒）".format(
-                count, count * variants.SECONDS_PER_EXPRESSION, variants.SECONDS_PER_EXPRESSION),
-            "タグを変えた表情は、立ち絵の在る人物には次の一括生成で描き直す。名前と意味の変更では描き直さない。"]))
+            t("表情 {count} 個 → 新しい立ち絵1人あたり約 {seconds} 秒（SDXL で1表情約 {each} 秒）",
+              count=count, seconds=count * variants.SECONDS_PER_EXPRESSION, each=variants.SECONDS_PER_EXPRESSION),
+            t("タグを変えた表情は、立ち絵の在る人物には次の一括生成で描き直す。名前と意味の変更では描き直さない。")]))
 
     added_table.listeners.append(expression_cost_refresh)
     for _expression, key in variants.TAGS:
@@ -1359,7 +1385,8 @@ def build_window(rules_in=None, settings_in=None, note=""):
         """顔を描くモデルの決まり方の各行を書き直し、いま当てはまるモデルの行と強さの欄を太字にする（`band_refresh` の後に呼ぶ）。"""
         merged = dict(values)
         merged.update(raw)
-        rows = outlook.expression_models(merged, custom, outlook.game_of(model, band_log["value"]), game_dir)
+        rows = outlook.expression_models(merged, custom, outlook.game_of(model, band_log["value"]), game_dir,
+                                         say=t)
         conf = variants.derive(merged)
         in_use = None                            # 強さを決めた欄の名前
         for cells, row in zip(expression_cells, rows):
@@ -1367,10 +1394,10 @@ def build_window(rules_in=None, settings_in=None, note=""):
             for cell in cells[:2]:
                 cell.configure(font=bold if used else "", style="InUse.TLabel" if used else "TLabel")
             if row["model"] is None:
-                cells[2].configure(text="（使っていない）", style="Faint.TLabel", font="")
+                cells[2].configure(text=t("（使っていない）"), style="Faint.TLabel", font="")
                 continue
-            family = {"sd15": "SD1.5", "sdxl": "SDXL"}.get(row["family"], "系統を読めない")
-            cells[2].configure(text="{}（{}）".format(row["model"], family),
+            family = {"sd15": "SD1.5", "sdxl": "SDXL"}.get(row["family"]) or t("系統を読めない")
+            cells[2].configure(text=t("{model}（{family}）", model=row["model"], family=family),
                                style="InUse.TLabel" if used else "Faint.TLabel", font=bold if used else "")
             if used:
                 _strength, how = variants.strength_for(conf, (row["family"], row["path"]))
@@ -1379,15 +1406,15 @@ def build_window(rules_in=None, settings_in=None, note=""):
             widget.configure(font=bold if label == in_use else "",
                              style="InUse.TLabel" if label == in_use else "TLabel")
 
-    human_check = ttk.Checkbutton(tab, text="人間の敵（闘技場の相手など）を立ち絵の描き方で描く",
+    human_check = ttk.Checkbutton(tab, text=t("人間の敵（闘技場の相手など）を立ち絵の描き方で描く"),
                                   variable=var_for("HUMAN_ENEMY_AS_PORTRAIT"))
     human_frame = ttk.LabelFrame(tab, labelwidget=human_check, padding=8)
     human_frame.pack(fill="x", pady=(0, 12))
     ttk.Label(human_frame, wraplength=740, justify="left", text="\n".join([
-        "入にすると、種族が人間の敵だけ、立ち絵の行（種類ごとのプリセット・img2img・txt2img→img2img）で描く。",
-        "正方形でなく同じ高さの縦長で描き、左右を埋めて正方形に戻すので、頭や足が切れにくい。",
-        "異形向けのモデルで敵を描いていると、人間の相手まで骸骨や仮面の顔になるのを避けられる。",
-        "規則と寸法の目標は敵のまま。"])).pack(anchor="w")
+        t("入にすると、種族が人間の敵だけ、立ち絵の行（種類ごとのプリセット・img2img・txt2img→img2img）で描く。"),
+        t("正方形でなく同じ高さの縦長で描き、左右を埋めて正方形に戻すので、頭や足が切れにくい。"),
+        t("異形向けのモデルで敵を描いていると、人間の相手まで骸骨や仮面の顔になるのを避けられる。"),
+        t("規則と寸法の目標は敵のまま。")])).pack(anchor="w")
     advanced_note = ttk.Label(tab, text="", justify="left")
     advanced_note.pack(anchor="w")
     preset_listeners.append(advanced_lists)
@@ -1401,11 +1428,11 @@ def build_window(rules_in=None, settings_in=None, note=""):
         raw = current()
         backend = game_config()
         widgets["status"].configure(text="\n".join([
-            "バックエンド: {}（画質 {}）".format(
-                backend.get("name") or "不明",
-                backend.get("character_generation_quality") or "不明"),
+            t("バックエンド: {name}（画質 {quality}）",
+              name=backend.get("name") or t("不明"),
+              quality=backend.get("character_generation_quality") or t("不明")),
             describe_family(raw, game_dir),
-            r"書き換えた値は out\stable_diffusion.log に出る",
+            t(r"書き換えた値は out\stable_diffusion.log に出る"),
         ]))
         widgets["preview"].configure(text="\n".join(preview_lines(raw)))
         custom, model = presets.load_custom(state_dir), game_model()
@@ -1419,7 +1446,7 @@ def build_window(rules_in=None, settings_in=None, note=""):
     refresh_assets()
     if note:
         widgets["import_note"].configure(
-            text="取り込みました:" + chr(10) + note)
+            text=t("取り込みました:") + chr(10) + note)
 
     def gather_rules():
         """画面の中身を規則の形へ戻す。固定行と一覧を節ごとに束ねる。"""
@@ -1445,18 +1472,18 @@ def build_window(rules_in=None, settings_in=None, note=""):
                "added": added_table.get()}
 
     def save_rules(_values):
-        errors = variants.check_added(added_table.get())
+        errors = variants.check_added(added_table.get(), say=t)
         if errors:
-            messagebox.showerror("追加の表情を直してください", "\n".join(errors), parent=window)
+            messagebox.showerror(t("追加の表情を直してください"), "\n".join(errors), parent=window)
             return False
         if not rulebook.save(state_dir, gather_rules()):
-            messagebox.showerror("規則を保存できませんでした",
-                                 "{} に書けませんでした。".format(rulebook.rules_path(state_dir)), parent=window)
+            messagebox.showerror(t("規則を保存できませんでした"),
+                                 t("{path} に書けませんでした。", path=rulebook.rules_path(state_dir)), parent=window)
             return False
         if added_table.get() != pending["added"] \
                 and not variants.save_added(variants.added_path(state_dir), added_table.get()):
-            messagebox.showerror("追加の表情を保存できませんでした",
-                                 "{} に書けませんでした。".format(variants.added_path(state_dir)), parent=window)
+            messagebox.showerror(t("追加の表情を保存できませんでした"),
+                                 t("{path} に書けませんでした。", path=variants.added_path(state_dir)), parent=window)
             return False
         return True
 
@@ -1465,10 +1492,10 @@ def build_window(rules_in=None, settings_in=None, note=""):
         pending["imported"] = False
         pending["added"] = added_table.get()
         messagebox.showinfo(
-            "保存しました",
-            "次に生成される絵から効きます。\n"
-            "モデルの差し替え（チェックポイント・TAESD・VAE・LoRA の置き場）だけは、"
-            "ゲームを起動し直すと効きます。", parent=window)
+            t("保存しました"),
+            t("次に生成される絵から効きます。\n"
+              "モデルの差し替え（チェックポイント・TAESD・VAE・LoRA の置き場）だけは、"
+              "ゲームを起動し直すと効きます。"), parent=window)
 
     def set_values(values):
         for key, var in entries.items():
@@ -1481,14 +1508,15 @@ def build_window(rules_in=None, settings_in=None, note=""):
     # 欄は組み終えているので入れ直さない（`fill=False`）。並びと色はほかの設定画面と同じ。
     modtool.SettingsFooter(
         window, bar, MOD_DIR, root_dir, decls, values, current, set_values, fill=False,
-        note="次に生成される絵から効く。モデルの差し替えだけはゲームを起動し直すと効く",
-        reset_label="設定を既定に戻す", before_save=save_rules, after_save=saved,
+        note=t("次に生成される絵から効く。モデルの差し替えだけはゲームを起動し直すと効く"),
+        reset_label=t("設定を既定に戻す"), before_save=save_rules, after_save=saved,
         extra_dirty=lambda: (pending["imported"] or gather_rules() != pending["rules"]
                              or added_table.get() != pending["added"]))
     return window
 
 
 def main(argv):
+    modtool.use_game_language(MOD_DIR)      # 画面の言語はここで決める（組むだけの build_window では決めない）
     if "--dump" in argv:
         root_dir, state_dir, game_dir = modtool.locate(MOD_DIR)
         values = assets.relocate_values(modtool.load_settings(root_dir, MOD_DIR), state_dir)
@@ -1496,9 +1524,9 @@ def main(argv):
         for line in preview_lines(values):
             print(line)
         rules_now = rulebook.load(state_dir)
-        print("規則: " + (", ".join("{} {}".format(name, len(rows))
-                                    for name, rows in sorted(rules_now.items()) if rows)
-                          or "（無し）"))
+        print(t("規則: ") + (", ".join("{} {}".format(name, len(rows))
+                                       for name, rows in sorted(rules_now.items()) if rows)
+                             or t("（無し）")))
         return 0
     build_window().mainloop()
     return 0

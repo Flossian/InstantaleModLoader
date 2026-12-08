@@ -46,6 +46,11 @@ for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
 
 import modtool  # noqa: E402
 
+modtool.add_loader_path(modtool.locate(MOD_DIR)[0], MOD_DIR)   # ローダを sys.path に載せる（言語は main() で決める）
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 # ---------------------------------------------------------------- 置き方
 # カード = (鍵, 見出し, 入切の設定名か None, 一言, 中身の並び)
 # 中身 = ("line", [文字列 か 設定名, ...])          文の中に欄を挟んだ1行
@@ -55,80 +60,80 @@ import modtool  # noqa: E402
 FIXED = "="
 
 CARDS = (
-    ("contract", "役場の契約", None, "", (
-        ("line", ["90日の賃金の基準は、同じ難易度の依頼1件の報酬の", "QUEST_PAY_PERCENT", "%（素の賃金より低ければ素の賃金）"]),
-        ("line", ["「働く」1回は", "TERM_DAYS", "日（29歳まで）"]),
-        ("line", ["一覧には施設の仕事を", "LIST_JOBS", "件並べ、", "ROTATE_DAYS", "日ごとに入れ替える"]),
-        ("table", ["短い契約", "長い契約"], [
-            ("「働く」の回数", ["SHORT_TERMS", "LONG_TERMS"]),
-            ("満了の割増（%）", ["SHORT_BONUS_PERCENT", "LONG_BONUS_PERCENT"]),
-            ("満了で上がる好感度", ["SHORT_AFFINITY", "LONG_AFFINITY"]),
+    ("contract", i18n.mark("役場の契約"), None, "", (
+        ("line", [i18n.mark("90日の賃金の基準は、同じ難易度の依頼1件の報酬の"), "QUEST_PAY_PERCENT", i18n.mark("%（素の賃金より低ければ素の賃金）")]),
+        ("line", [i18n.mark("「働く」1回は"), "TERM_DAYS", i18n.mark("日（29歳まで）")]),
+        ("line", [i18n.mark("一覧には施設の仕事を"), "LIST_JOBS", i18n.mark("件並べ、"), "ROTATE_DAYS", i18n.mark("日ごとに入れ替える")]),
+        ("table", [i18n.mark("短い契約"), i18n.mark("長い契約")], [
+            (i18n.mark("「働く」の回数"), ["SHORT_TERMS", "LONG_TERMS"]),
+            (i18n.mark("満了の割増（%）"), ["SHORT_BONUS_PERCENT", "LONG_BONUS_PERCENT"]),
+            (i18n.mark("満了で上がる好感度"), ["SHORT_AFFINITY", "LONG_AFFINITY"]),
         ]),
     )),
-    ("pay", "能力値と出来事", None, "仕事ごとに決まった能力値2つの平均で、賃金と判定が変わる", (
-        ("line", ["能力値の平均が 30 のとき賃金は", "ABILITY_MAX_PERCENT", "%、低いときの下限は",
+    ("pay", i18n.mark("能力値と出来事"), None, i18n.mark("仕事ごとに決まった能力値2つの平均で、賃金と判定が変わる"), (
+        ("line", [i18n.mark("能力値の平均が 30 のとき賃金は"), "ABILITY_MAX_PERCENT", i18n.mark("%、低いときの下限は"),
                   "ABILITY_LOW_PERCENT", "%"]),
-        ("line", ["出来事は1回ごとに", "EVENT_PERCENT", "% で起きる（闇労働は危険が起きなかった回だけ）"]),
-        ("line", ["出来事の判定は、能力値1つにつき", "CHECK_PER_POINT", "% 上がる"]),
-        ("line", ["店の品揃えから作る品は、買値が1回の賃金の", "ITEM_VALUE_TERMS", "倍まで。作れなければ心付け",
+        ("line", [i18n.mark("出来事は1回ごとに"), "EVENT_PERCENT", i18n.mark("% で起きる（闇労働は危険が起きなかった回だけ）")]),
+        ("line", [i18n.mark("出来事の判定は、能力値1つにつき"), "CHECK_PER_POINT", i18n.mark("% 上がる")]),
+        ("line", [i18n.mark("店の品揃えから作る品は、買値が1回の賃金の"), "ITEM_VALUE_TERMS", i18n.mark("倍まで。作れなければ心付け"),
                   "ITEM_FALLBACK_PERCENT", "%"]),
     )),
-    ("age", "年齢", "AGE_RULES", "素のゲームと同じく、30歳から5歳ごとに1回が3分の1ずつ長くなり（賃金は増えない）、老いると断られる", (
-        ("line", ["役場は", "OFFICE_AGE_LIMIT", "歳から、裏の事務所は", "ILLEGAL_AGE_LIMIT", "歳から断られる"]),
+    ("age", i18n.mark("年齢"), "AGE_RULES", i18n.mark("素のゲームと同じく、30歳から5歳ごとに1回が3分の1ずつ長くなり（賃金は増えない）、老いると断られる"), (
+        ("line", [i18n.mark("役場は"), "OFFICE_AGE_LIMIT", i18n.mark("歳から、裏の事務所は"), "ILLEGAL_AGE_LIMIT", i18n.mark("歳から断られる")]),
     )),
-    ("growth", "街での実績", "TOWN_GROWTH", "契約を務め終えるたびに、その街の賃金の基準（難易度）が上がる", (
-        ("line", ["短い契約で", "GROWTH_SHORT", "、長い契約で", "GROWTH_LONG", "上がる"]),
-        ("line", ["1つの街での上限は", "GROWTH_MAX"]),
+    ("growth", i18n.mark("街での実績"), "TOWN_GROWTH", i18n.mark("契約を務め終えるたびに、その街の賃金の基準（難易度）が上がる"), (
+        ("line", [i18n.mark("短い契約で"), "GROWTH_SHORT", i18n.mark("、長い契約で"), "GROWTH_LONG", i18n.mark("上がる")]),
+        ("line", [i18n.mark("1つの街での上限は"), "GROWTH_MAX"]),
     )),
-    ("seniority", "勤続", "SENIORITY", "同じ雇い主で働いた日数で段階が上がる", (
-        ("table", ["見習い", "一人前", "古株", "重鎮"], [
-            ("届く日数", [FIXED + "0", "RANK2_DAYS", "RANK3_DAYS", "RANK4_DAYS"]),
-            ("賃金（%）", [FIXED + "100", "RANK2_PAY_PERCENT", "RANK3_PAY_PERCENT", "RANK4_PAY_PERCENT"]),
-            ("その店の値引き（%）", [FIXED + "0", "RANK2_DISCOUNT_PERCENT", "RANK3_DISCOUNT_PERCENT",
+    ("seniority", i18n.mark("勤続"), "SENIORITY", i18n.mark("同じ雇い主で働いた日数で段階が上がる"), (
+        ("table", [i18n.mark("見習い"), i18n.mark("一人前"), i18n.mark("古株"), i18n.mark("重鎮")], [
+            (i18n.mark("届く日数"), [FIXED + "0", "RANK2_DAYS", "RANK3_DAYS", "RANK4_DAYS"]),
+            (i18n.mark("賃金（%）"), [FIXED + "100", "RANK2_PAY_PERCENT", "RANK3_PAY_PERCENT", "RANK4_PAY_PERCENT"]),
+            (i18n.mark("その店の値引き（%）"), [FIXED + "0", "RANK2_DISCOUNT_PERCENT", "RANK3_DISCOUNT_PERCENT",
                                      "RANK4_DISCOUNT_PERCENT"]),
         ]),
         ("check", "SHOP_DISCOUNT"),
-        ("line", ["途中でやめると勤続が", "QUIT_TENURE_DAYS", "日ぶん減り、", "QUIT_BARRED_DAYS",
-                  "日のあいだ一覧に出ない"]),
+        ("line", [i18n.mark("途中でやめると勤続が"), "QUIT_TENURE_DAYS", i18n.mark("日ぶん減り、"), "QUIT_BARRED_DAYS",
+                  i18n.mark("日のあいだ一覧に出ない")]),
     )),
-    ("town", "街の出来事", "INCIDENT_LINK", "街の出来事の MOD が入っているときだけ効く", (
-        ("line", ["良い出来事は段階ごとに賃金", "GOOD_EVENT_STEP_PERCENT", "% 増し、上限", "GOOD_EVENT_MAX_PERCENT",
+    ("town", i18n.mark("街の出来事"), "INCIDENT_LINK", i18n.mark("街の出来事の MOD が入っているときだけ効く"), (
+        ("line", [i18n.mark("良い出来事は段階ごとに賃金"), "GOOD_EVENT_STEP_PERCENT", i18n.mark("% 増し、上限"), "GOOD_EVENT_MAX_PERCENT",
                   "%"]),
-        ("line", ["良い出来事が崩れた段階の賃金は", "BAD_STAGE_PERCENT", "%"]),
-        ("line", ["臨時の募集は賃金", "RELIEF_PAY_PERCENT", "% で、", "RELIEF_TERM_DAYS", "日 ×", "RELIEF_TERMS",
-                  "回"]),
-        ("line", ["臨時の募集を務め終えると、困り事が", "RELIEF_STEPS", "段階収まる"]),
+        ("line", [i18n.mark("良い出来事が崩れた段階の賃金は"), "BAD_STAGE_PERCENT", "%"]),
+        ("line", [i18n.mark("臨時の募集は賃金"), "RELIEF_PAY_PERCENT", i18n.mark("% で、"), "RELIEF_TERM_DAYS", i18n.mark("日 ×"), "RELIEF_TERMS",
+                  i18n.mark("回")]),
+        ("line", [i18n.mark("臨時の募集を務め終えると、困り事が"), "RELIEF_STEPS", i18n.mark("段階収まる")]),
     )),
-    ("illegal", "闇労働", None, "賃金は役場の同じ長さの賃金に対する割合。危険は能力値が 11 のときの確率", (
-        ("line", ["1回は", "ILLEGAL_TERM_DAYS", "日（29歳まで）で、", "ILLEGAL_TERMS", "回"]),
-        ("line", ["危険の起きやすさ", "RISK_STRENGTH_PERCENT", "%"]),
-        ("table", ["危険度 1", "危険度 2", "危険度 3"], [
-            ("賃金（%）", ["ILLEGAL_PAY_MIN_PERCENT", FIXED + "中間", "ILLEGAL_PAY_MAX_PERCENT"]),
-            ("危険の確率（%）", ["RISK_PERCENT_1", "RISK_PERCENT_2", "RISK_PERCENT_3"]),
-            ("避ける判定の基準（%）", ["AVOID_PERCENT_1", "AVOID_PERCENT_2", "AVOID_PERCENT_3"]),
+    ("illegal", i18n.mark("闇労働"), None, i18n.mark("賃金は役場の同じ長さの賃金に対する割合。危険は能力値が 11 のときの確率"), (
+        ("line", [i18n.mark("1回は"), "ILLEGAL_TERM_DAYS", i18n.mark("日（29歳まで）で、"), "ILLEGAL_TERMS", i18n.mark("回")]),
+        ("line", [i18n.mark("危険の起きやすさ"), "RISK_STRENGTH_PERCENT", "%"]),
+        ("table", [i18n.mark("危険度 1"), i18n.mark("危険度 2"), i18n.mark("危険度 3")], [
+            (i18n.mark("賃金（%）"), ["ILLEGAL_PAY_MIN_PERCENT", FIXED + i18n.mark("中間"), "ILLEGAL_PAY_MAX_PERCENT"]),
+            (i18n.mark("危険の確率（%）"), ["RISK_PERCENT_1", "RISK_PERCENT_2", "RISK_PERCENT_3"]),
+            (i18n.mark("避ける判定の基準（%）"), ["AVOID_PERCENT_1", "AVOID_PERCENT_2", "AVOID_PERCENT_3"]),
         ]),
-        ("line", ["街に困り事がある間は賃金", "ILLEGAL_TROUBLE_PERCENT", "%"]),
-        ("line", ["その間に務め終えると、困り事が", "ILLEGAL_STEPS", "段階悪くなる"]),
+        ("line", [i18n.mark("街に困り事がある間は賃金"), "ILLEGAL_TROUBLE_PERCENT", "%"]),
+        ("line", [i18n.mark("その間に務め終えると、困り事が"), "ILLEGAL_STEPS", i18n.mark("段階悪くなる")]),
     )),
-    ("screen", "画面", None, "数には効かない。見せ方だけ", (
+    ("screen", i18n.mark("画面"), None, i18n.mark("数には効かない。見せ方だけ"), (
         ("check", "LIST_WINDOW"),
         ("check", "PROGRESS_STRIP"),
         ("check", "FINISH_SCENE"),
         ("check", "FINISH_LINE"),
     )),
-    ("risk", "危険を避けられなかったとき", None, "どれも、その回の賃金は入らない", (
-        ("line", ["見張りに握らせる額は1回の賃金の", "BRIBE_PAY_PERCENT", "%"]),
-        ("line", ["取り締まり: 手配度が、危険度1つにつき", "CRACKDOWN_LAW", "下がる"]),
-        ("line", ["仕返し: 賃金", "RETALIATION_TERMS", "回ぶんを奪われる"]),
-        ("line", ["裏切り: その契約の稼ぎを失い、手配度が", "BETRAYAL_LAW", "下がる"]),
-        ("line", ["裏切り: 勤続が", "BETRAYAL_TENURE_DAYS", "日減る"]),
+    ("risk", i18n.mark("危険を避けられなかったとき"), None, i18n.mark("どれも、その回の賃金は入らない"), (
+        ("line", [i18n.mark("見張りに握らせる額は1回の賃金の"), "BRIBE_PAY_PERCENT", "%"]),
+        ("line", [i18n.mark("取り締まり: 手配度が、危険度1つにつき"), "CRACKDOWN_LAW", i18n.mark("下がる")]),
+        ("line", [i18n.mark("仕返し: 賃金"), "RETALIATION_TERMS", i18n.mark("回ぶんを奪われる")]),
+        ("line", [i18n.mark("裏切り: その契約の稼ぎを失い、手配度が"), "BETRAYAL_LAW", i18n.mark("下がる")]),
+        ("line", [i18n.mark("裏切り: 勤続が"), "BETRAYAL_TENURE_DAYS", i18n.mark("日減る")]),
     )),
 )
 
 #: 期間のひな形 `(ボタンの文言, {設定名: 値})`。
 PRESETS = (
-    ("素のゲームと同じ（3ヵ月 × 4回 / 8回）", {"TERM_DAYS": 90, "SHORT_TERMS": 4, "LONG_TERMS": 8}),
-    ("1ヵ月刻み（1ヵ月 × 3回 / 6回）", {"TERM_DAYS": 30, "SHORT_TERMS": 3, "LONG_TERMS": 6}),
+    (i18n.mark("素のゲームと同じ（3ヵ月 × 4回 / 8回）"), {"TERM_DAYS": 90, "SHORT_TERMS": 4, "LONG_TERMS": 8}),
+    (i18n.mark("1ヵ月刻み（1ヵ月 × 3回 / 6回）"), {"TERM_DAYS": 30, "SHORT_TERMS": 3, "LONG_TERMS": 6}),
 )
 
 #: 試算に使う、ゲームの賃金（1回ぶん）と依頼1件の報酬。難易度 0〜76 の順（ゲームの式を測った値）。
@@ -155,6 +160,8 @@ TENURE_MAX = 3600
 CURRENCY_MOD_SUFFIX = "_currency_unit"
 CURRENCY_KEY = "UNIT_SHORT"
 CURRENCY_FALLBACK = "G"
+#: 比べの棒の横の額（額・通貨・期間）。
+BAR_VALUE = i18n.mark("{money}{unit}（{period}）")
 
 
 def card_keys(card):
@@ -297,15 +304,35 @@ def percent_text(value):
     return "{:g}".format(round(float(value), 1))
 
 
+#: 説明の1行の区切り。
+HINT_SEP = i18n.mark("　／　")
+#: 1ヵ月ちょうどのときの言い方は文脈「1つ」のキーで引く（英語の単数形のため。日本語は「{n}ヵ月」のまま）。
+i18n.mark("{n}ヵ月", _ctx="1つ")
+
+
+def period(rules, days):
+    """日数の言い方（画面の言語。`rules.days_in_words` の訳した形）。"""
+    if days == rules.DAYS_PER_MONTH:
+        return rules.days_in_words(days, t(rules.MONTHS_WORDS, _ctx="1つ"), t(rules.DAYS_WORDS))
+    return rules.days_in_words(days, t(rules.MONTHS_WORDS), t(rules.DAYS_WORDS))
+
+
+def fixed_text(cell):
+    """表の固定の文字（`FIXED` の後ろ）。数はそのまま、語は画面の言語で。"""
+    text = cell[len(FIXED):]
+    return text if text.isdigit() else t(text)
+
+
 def hint_text(found, key):
     """欄に入ったときに下に出す1行。項目の名前・説明・既定。"""
     decl = found[key]
-    parts = [decl["label"]["ja"]]
-    note = (decl.get("note") or {}).get("ja") or ""
+    lang = modtool.label_lang()
+    parts = [decl["label"][lang]]
+    note = (decl.get("note") or {}).get(lang) or ""
     if note:
         parts.append(note)
-    parts.append("既定: " + modtool.shown(decl["default"], decl))
-    return "　／　".join(parts)
+    parts.append(t("既定: {value}", value=modtool.shown(decl["default"], decl)))
+    return t(HINT_SEP).join(parts)
 
 
 # ---------------------------------------------------------------- 画面
@@ -315,7 +342,7 @@ def build_window(mod_dir=MOD_DIR):
     from tkinter import ttk
 
     win = modtool.SettingsWindow(mod_dir, geometry="1200x820", minsize=(1040, 640),
-                                 subtitle="左で数を変えると、右の試算がその場で変わる", subtitle_wrap=1100)
+                                 subtitle=t("左で数を変えると、右の試算がその場で変わる"), subtitle_wrap=1100)
     found = win.found
     rules = load_rules(mod_dir)
     unit = currency(win.root_dir, mod_dir)
@@ -356,7 +383,7 @@ def build_window(mod_dir=MOD_DIR):
 
     # ---- 左の下: 欄の説明
     hint = ttk.Label(left, style="Faint.TLabel", justify="left", wraplength=640,
-                     text="欄に入ると、ここにその項目の説明と既定が出る")
+                     text=t("欄に入ると、ここにその項目の説明と既定が出る"))
     hint.pack(side="bottom", anchor="w", fill="x", pady=(6, 0))
     left.bind("<Configure>", lambda e: hint.configure(wraplength=max(240, e.width - 8)), add="+")
 
@@ -372,7 +399,7 @@ def build_window(mod_dir=MOD_DIR):
     # ---- 左の上: 期間のひな形
     presets = ttk.Frame(left)
     presets.pack(side="top", fill="x", pady=(0, 8))
-    ttk.Label(presets, text="期間のひな形", style="Group.TLabel").pack(side="left", padx=(0, 8))
+    ttk.Label(presets, text=t("期間のひな形"), style="Group.TLabel").pack(side="left", padx=(0, 8))
 
     def apply_preset(values):
         for key, value in values.items():
@@ -380,7 +407,7 @@ def build_window(mod_dir=MOD_DIR):
                 variables[key].set(modtool.as_shown({key: value})[key])
 
     for label, values in PRESETS:
-        ttk.Button(presets, text=label, command=lambda v=values: apply_preset(v)).pack(side="left", padx=(0, 6))
+        ttk.Button(presets, text=t(label), command=lambda v=values: apply_preset(v)).pack(side="left", padx=(0, 6))
 
     # ---- 左: カード
     cards = modtool.scrollable(left)
@@ -392,14 +419,19 @@ def build_window(mod_dir=MOD_DIR):
         inner.pack(fill="x")
         head = ttk.Frame(inner, style="Card.TFrame")
         head.pack(fill="x")
-        ttk.Label(head, text=title, style="CardHead.TLabel").pack(side="left")
+        ttk.Label(head, text=t(title), style="CardHead.TLabel").pack(side="left")
         if enable:
-            switch = ttk.Checkbutton(head, text=found[enable]["label"]["ja"], variable=variable(enable),
+            switch = ttk.Checkbutton(head, text=found[enable]["label"][modtool.label_lang()], variable=variable(enable),
                                      style="Card.TCheckbutton")
             switch.pack(side="right")
             watch(switch, enable)
         if note:
-            ttk.Label(inner, text=note, style="CardFaint.TLabel").pack(anchor="w", pady=(0, 4))
+            note_label = ttk.Label(inner, text=t(note), style="CardFaint.TLabel", justify="left")
+            note_label.pack(anchor="w", pady=(0, 4))
+            if modtool.label_lang() != modtool.SOURCE_LANG:
+                # 訳した一言は1行に収まらないことがあり、カードの幅で折り返す（日本語は今の1行のまま）
+                inner.bind("<Configure>", lambda e, label=note_label: label.configure(
+                    wraplength=max(240, e.width - 24)), add="+")
         for part in parts:
             if part[0] == "line":
                 line = ttk.Frame(inner, style="Card.TFrame")
@@ -408,25 +440,25 @@ def build_window(mod_dir=MOD_DIR):
                     if is_setting(token, found):
                         entry(line, token, width=6).pack(side="left", padx=3)
                     else:
-                        ttk.Label(line, text=token, style="Card.TLabel").pack(side="left")
+                        ttk.Label(line, text=t(token), style="Card.TLabel").pack(side="left")
             elif part[0] == "table":
                 grid = ttk.Frame(inner, style="Card.TFrame")
                 grid.pack(anchor="w", pady=2)
                 for column, text in enumerate(part[1]):
-                    ttk.Label(grid, text=text, style="CardCol.TLabel", anchor="center").grid(
+                    ttk.Label(grid, text=t(text), style="CardCol.TLabel", anchor="center").grid(
                         row=0, column=column + 1, padx=4, pady=(0, 2))
                 for r, (label, cells) in enumerate(part[2], start=1):
-                    ttk.Label(grid, text=label, style="Card.TLabel").grid(
+                    ttk.Label(grid, text=t(label), style="Card.TLabel").grid(
                         row=r, column=0, sticky="w", padx=(0, 10), pady=2)
                     for column, cell in enumerate(cells):
                         if cell.startswith(FIXED):
-                            widget = ttk.Label(grid, text=cell[len(FIXED):], style="CardFaint.TLabel",
+                            widget = ttk.Label(grid, text=fixed_text(cell), style="CardFaint.TLabel",
                                                width=7, anchor="center")
                         else:
                             widget = entry(grid, cell)
                         widget.grid(row=r, column=column + 1, padx=4, pady=2)
             elif part[0] == "check":
-                box = ttk.Checkbutton(inner, text=found[part[1]]["label"]["ja"], variable=variable(part[1]),
+                box = ttk.Checkbutton(inner, text=found[part[1]]["label"][modtool.label_lang()], variable=variable(part[1]),
                                       style="Card.TCheckbutton")
                 box.pack(anchor="w", pady=2)
                 watch(box, part[1])
@@ -438,15 +470,15 @@ def build_window(mod_dir=MOD_DIR):
         frame.grid(row=len(CARDS), column=0, sticky="ew", pady=(0, 10), padx=(0, 6))
         inner = ttk.Frame(frame, style="Card.TFrame", padding=(12, 8, 12, 10))
         inner.pack(fill="x")
-        ttk.Label(inner, text="その他", style="CardHead.TLabel").pack(anchor="w")
+        ttk.Label(inner, text=t("その他"), style="CardHead.TLabel").pack(anchor="w")
         for key in missing:
             line = ttk.Frame(inner, style="Card.TFrame")
             line.pack(anchor="w", pady=2)
             if found[key]["type"] == "bool":
-                ttk.Checkbutton(line, text=found[key]["label"]["ja"], variable=variable(key),
+                ttk.Checkbutton(line, text=found[key]["label"][modtool.label_lang()], variable=variable(key),
                                 style="Card.TCheckbutton").pack(side="left")
             else:
-                ttk.Label(line, text=found[key]["label"]["ja"], style="Card.TLabel").pack(side="left")
+                ttk.Label(line, text=found[key]["label"][modtool.label_lang()], style="Card.TLabel").pack(side="left")
                 entry(line, key, width=10).pack(side="left", padx=6)
 
     # ---- 右: 試算
@@ -454,31 +486,34 @@ def build_window(mod_dir=MOD_DIR):
     sim.pack(fill="both", expand=True)
     box = ttk.Frame(sim, style="Card.TFrame", padding=(14, 10, 14, 12))
     box.pack(fill="both", expand=True)
-    ttk.Label(box, text="この設定での試算", style="CardHead.TLabel").pack(anchor="w")
-    ttk.Label(box, text="主人公の条件を動かして、稼ぎと危険を確かめる", style="CardFaint.TLabel").pack(anchor="w")
+    ttk.Label(box, text=t("この設定での試算"), style="CardHead.TLabel").pack(anchor="w")
+    ttk.Label(box, text=t("主人公の条件を動かして、稼ぎと危険を確かめる"), style="CardFaint.TLabel").pack(anchor="w")
 
     cond = ttk.Frame(box, style="Card.TFrame")
     cond.pack(fill="x", pady=(8, 4))
     cond.columnconfigure(1, weight=1)
     sliders = {}
     readouts = {}
+    # 読み取りの欄の幅。日本語は今の 17 字。ほかの言語は勤続の行（いちばん長い）が入る字数
+    readout_width = 17 if modtool.label_lang() == modtool.SOURCE_LANG else max(
+        17, max(len(t("{days} 日（{rank}）", days=money(TENURE_MAX), rank=t(rank[0]))) for rank in rules.RANKS) + 1)
 
     def slider(row, label, name, low, high, value):
-        ttk.Label(cond, text=label, style="Card.TLabel").grid(row=row, column=0, sticky="w", pady=3)
+        ttk.Label(cond, text=t(label), style="Card.TLabel").grid(row=row, column=0, sticky="w", pady=3)
         sliders[name] = tk.DoubleVar(value=value)
         ttk.Scale(cond, from_=low, to=high, variable=sliders[name],
                   command=lambda _v: refresh()).grid(row=row, column=1, sticky="ew", padx=8)
-        readouts[name] = ttk.Label(cond, style="Card.TLabel", width=17, anchor="w")
+        readouts[name] = ttk.Label(cond, style="Card.TLabel", width=readout_width, anchor="w")
         readouts[name].grid(row=row, column=2, sticky="w")
 
-    slider(0, "依頼の最高難易度", "difficulty", 0, DIFFICULTY_MAX, START[0])
-    slider(1, "この街の実績", "growth", 0, GROWTH_SLIDER_MAX, START[1])
-    slider(2, "能力値の平均", "ability", ABILITY_RANGE[0], ABILITY_RANGE[1], START[2])
-    slider(3, "勤続", "tenure", 0, TENURE_MAX, START[3])
-    slider(4, "年齢", "age", AGE_RANGE[0], AGE_RANGE[1], START[4])
+    slider(0, i18n.mark("依頼の最高難易度"), "difficulty", 0, DIFFICULTY_MAX, START[0])
+    slider(1, i18n.mark("この街の実績"), "growth", 0, GROWTH_SLIDER_MAX, START[1])
+    slider(2, i18n.mark("能力値の平均"), "ability", ABILITY_RANGE[0], ABILITY_RANGE[1], START[2])
+    slider(3, i18n.mark("勤続"), "tenure", 0, TENURE_MAX, START[3])
+    slider(4, i18n.mark("年齢"), "age", AGE_RANGE[0], AGE_RANGE[1], START[4])
 
     ttk.Separator(box).pack(fill="x", pady=6)
-    ttk.Label(box, text="役場の施設の仕事", style="CardCol.TLabel").pack(anchor="w")
+    ttk.Label(box, text=t("役場の施設の仕事"), style="CardCol.TLabel").pack(anchor="w")
     pay_line = ttk.Frame(box, style="Card.TFrame")
     pay_line.pack(fill="x")
     pay_big = ttk.Label(pay_line, style="CardBig.TLabel")
@@ -490,11 +525,11 @@ def build_window(mod_dir=MOD_DIR):
     extra_text = ttk.Label(box, style="CardFaint.TLabel", justify="left")
     extra_text.pack(anchor="w", pady=(0, 6))
 
-    ttk.Label(box, text="長い契約1つの稼ぎを比べると", style="CardCol.TLabel").pack(anchor="w")
+    ttk.Label(box, text=t("長い契約1つの稼ぎを比べると"), style="CardCol.TLabel").pack(anchor="w")
     bars = tk.Canvas(box, height=108, background=surface, highlightthickness=0)
     bars.pack(fill="x", pady=(2, 6))
 
-    ttk.Label(box, text="闇労働（1回ごと）", style="CardCol.TLabel").pack(anchor="w")
+    ttk.Label(box, text=t("闇労働（1回ごと）"), style="CardCol.TLabel").pack(anchor="w")
     risk = tk.Canvas(box, height=122, background=surface, highlightthickness=0)
     risk.pack(fill="x", pady=(2, 0))
 
@@ -518,56 +553,62 @@ def build_window(mod_dir=MOD_DIR):
         except Exception:
             return                      # 打ちかけの値で式が落ちても、画面は止めない
         readouts["difficulty"].configure(text="{}".format(result["difficulty"]))
-        readouts["growth"].configure(text="+{}（基準 {}）".format(result["growth"], result["level"]))
+        readouts["growth"].configure(text=t("+{growth}（基準 {level}）", growth=result["growth"], level=result["level"]))
         readouts["ability"].configure(text="{}".format(ability))
-        readouts["tenure"].configure(text="{} 日（{}）".format(money(tenure), result["rank"])
-                                     if result["seniority"] else "数えない")
-        readouts["age"].configure(text="{} 歳".format(age))
-        period = rules.days_in_words(result["term_days"])
+        readouts["tenure"].configure(text=t("{days} 日（{rank}）", days=money(tenure), rank=t(result["rank"]))
+                                     if result["seniority"] else t("数えない"))
+        readouts["age"].configure(text=t("{age} 歳", age=age))
+        term_words = period(rules, result["term_days"])
         if result["office_refused"]:
-            pay_big.configure(text="この年齢では働けない")
+            pay_big.configure(text=t("この年齢では働けない"))
         else:
-            pay_big.configure(text="{}{} / {}".format(money(result["pay"]), unit, period))
-        pay_how.configure(text="基準の賃金 {}{}（難易度 {}）\n× 能力値 {:.2f} × 勤続 {:.2f}".format(
-            money(result["base"]), unit, result["level"], result["ability_percent"] / 100.0,
-            result["rank_percent"] / 100.0))
-        contract_text.configure(text="短い契約 {} で {}{}　／　長い契約 {} で {}{}（割増こみ）".format(
-            rules.days_in_words(result["short_days"]), money(result["short_total"]), unit,
-            rules.days_in_words(result["long_days"]), money(result["long_total"]), unit))
-        extra = "臨時の募集は {} ごとに {}{}".format(
-            rules.days_in_words(result["relief_days"]), money(result["relief_pay"]), unit)
+            pay_big.configure(text="{}{} / {}".format(money(result["pay"]), unit, term_words))
+        pay_how.configure(text=t("基準の賃金 {base}{unit}（難易度 {level}）\n× 能力値 {ability} × 勤続 {rank}",
+                                 base=money(result["base"]), unit=unit, level=result["level"],
+                                 ability="{:.2f}".format(result["ability_percent"] / 100.0),
+                                 rank="{:.2f}".format(result["rank_percent"] / 100.0)))
+        contract_text.configure(text=t("短い契約 {short_period} で {short_total}{unit}　／　長い契約 {long_period} で {long_total}{unit}（割増こみ）",
+                                       short_period=period(rules, result["short_days"]),
+                                       short_total=money(result["short_total"]), unit=unit,
+                                       long_period=period(rules, result["long_days"]),
+                                       long_total=money(result["long_total"])))
+        relief = dict(period=period(rules, result["relief_days"]), pay=money(result["relief_pay"]), unit=unit)
         if result["discount"]:
-            extra += "　／　その店の買値は {}% 引き".format(percent_text(result["discount"]))
+            extra = t("臨時の募集は {period} ごとに {pay}{unit}　／　その店の買値は {discount}% 引き",
+                      discount=percent_text(result["discount"]), **relief)
+        else:
+            extra = t("臨時の募集は {period} ごとに {pay}{unit}", **relief)
         extra_text.configure(text=extra)
 
         bars.delete("all")
         top = max(result["plain_long"], result["long_total"], result["quest"])
-        bar(4, "素の労働", result["plain_long"], top, border, "{}{}（{}）".format(
-            money(result["plain_long"]), unit, rules.days_in_words(result["plain_long_days"])))
-        bar(30, "この設定", result["long_total"], top, accent, "{}{}（{}）".format(
-            money(result["long_total"]), unit, rules.days_in_words(result["long_days"])))
-        bar(56, "依頼1件", result["quest"], top, quest_color, "{}{}".format(money(result["quest"]), unit))
+        bar(4, t("素の労働"), result["plain_long"], top, border, t(
+            BAR_VALUE, money=money(result["plain_long"]), unit=unit, period=period(rules, result["plain_long_days"])))
+        bar(30, t("この設定"), result["long_total"], top, accent, t(
+            BAR_VALUE, money=money(result["long_total"]), unit=unit, period=period(rules, result["long_days"])))
+        bar(56, t("依頼1件"), result["quest"], top, quest_color, "{}{}".format(money(result["quest"]), unit))
         bars.create_text(0, 96, anchor="w", fill=faint_color, font=("", 9),
-                         text="長い契約（{}）の稼ぎは、難易度 {} の依頼1件の報酬の {:.0f}%".format(
-                             rules.days_in_words(result["long_days"]), result["difficulty"], result["share"]))
+                         text=t("長い契約（{period}）の稼ぎは、難易度 {difficulty} の依頼1件の報酬の {share}%",
+                                period=period(rules, result["long_days"]), difficulty=result["difficulty"],
+                                share="{:.0f}".format(result["share"])))
 
         risk.delete("all")
         column = max(1, int(risk.winfo_width())) // 3
         for index, row in enumerate(result["illegal"]):
             x = index * column
-            risk.create_text(x, 8, anchor="w", text="危険度 {}".format(row["danger"]), fill=text_color,
+            risk.create_text(x, 8, anchor="w", text=t("危険度 {danger}", danger=row["danger"]), fill=text_color,
                              font=("", 9, "bold"))
             risk.create_text(x, 30, anchor="w", text="{}{}".format(money(row["pay"]), unit), fill=text_color,
                              font=("", 14, "bold"))
-            risk.create_text(x, 54, anchor="w", text="危険 {}%".format(percent_text(row["chance"])),
+            risk.create_text(x, 54, anchor="w", text=t("危険 {chance}%", chance=percent_text(row["chance"])),
                              fill=warn_color, font=("", 9))
             risk.create_rectangle(x, 66, x + column - 24, 76, fill=ground, outline="")
             risk.create_rectangle(x, 66, x + int((column - 24) * min(100.0, row["chance"]) / 100.0), 76,
                                   fill=warn_color, outline="")
         risk.create_text(0, 104, anchor="w", fill=faint_color, font=("", 9),
-                         text=("この年齢では裏の事務所でも断られる" if result["illegal_refused"] else
-                               "{} の1回ぶん。能力値と勤続が高いほど危険は起きにくい".format(
-                                   rules.days_in_words(result["illegal_days"]))))
+                         text=(t("この年齢では裏の事務所でも断られる") if result["illegal_refused"] else
+                               t("{period} の1回ぶん。能力値と勤続が高いほど危険は起きにくい",
+                                 period=period(rules, result["illegal_days"]))))
 
     for canvas in (bars, risk):
         canvas.bind("<Configure>", refresh, add="+")
@@ -580,12 +621,13 @@ def build_window(mod_dir=MOD_DIR):
             var.set(values[key] if isinstance(var, tk.BooleanVar) else shown[key])
         refresh()
 
-    win.finish(everything, set_values, reset_label="すべて既定に戻す")
+    win.finish(everything, set_values, reset_label=t("すべて既定に戻す"))
     win.root.after(50, refresh)
     return win.root
 
 
 def main():
+    modtool.use_game_language(MOD_DIR)
     build_window().mainloop()
 
 

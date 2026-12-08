@@ -188,6 +188,10 @@ MANAGER_NAME = "mod_shop_restock"
 NEW_STOCK_TIMEOUT = 120      # LLM を待つ秒数（`405_` と同じ。返らなければ雛形から作り直す）
 NEW_STOCK_MIN = 4            # 1回の入れ替えで作る品の数の下限・上限（雛形の件数に合わせる）
 NEW_STOCK_MAX = 12
+#: 品の名前の上限（字）。言語ごとの表は `llm.for_language` で引く（表に無い言語は日本語の値）。
+#: 英語は日本語の1字が2〜3字に当たる見込みで、同じ長さの名前が収まる値にした。
+NAME_LIMIT = 40
+NAME_LIMITS = {"ja": NAME_LIMIT, "en": 80}
 
 # `item_type` / `item_sub_type` の語彙（ローダの `items.ITEM_TYPES`。349 も同じ組で品を書かせる）。
 # LLM にはこの組から選ばせ、外れたら先頭の細分に寄せる。
@@ -626,8 +630,8 @@ def apply(ctx):
             "【場所】\n世界: {world}\n土地: {area}\n{area_desc}\n"
             "店: {shop}（{kind}）\n{shop_desc}\n\n"
             "【アイテムの生成要素】\n"
-            "- item_name: 日本語で。\n"
-            "- description: 日本語で1〜2文。\n"
+            "- item_name: {language}で。\n"
+            "- description: {language}で1〜2文。\n"
             "- item_type と item_sub_type: 次の組から選ぶ。{types}\n"
             "- value: アイテムの価値。次の値を順に1つずつ使う: {values}。"
             "この世界における最低が1で最高が{max}。高いほど強力であったり、特別であったりする。\n"
@@ -636,7 +640,8 @@ def apply(ctx):
             "- rarity: {rarities} のいずれか。value が低いほど common。\n"
             "- 前の品揃え（同じ名前を作らない）: {old}\n"
         ).format(
-            n=len(values), lineup=lineup,
+            # 品の名前と説明は世界の言語で書かせる（日本語の世界は「日本語」のまま。TECH.md §5.3）
+            language=llm.language_name(), n=len(values), lineup=lineup,
             world=frames.short(frames.attr(getattr(app, "world", None), "name", ""), 60),
             area=frames.short(frames.attr(area, "name", ""), 60),
             area_desc=frames.short(frames.attr(area, "description", "") or "", None),
@@ -646,8 +651,8 @@ def apply(ctx):
             types=types, values=values, rarities="/".join(RARITIES),
             max=value_limits.game_max(),
             old="、".join(old_names) or "無し")
-        return [{"role": "system", "content": text},
-                {"role": "user", "content": "＜入れ替え＞"}]
+        return llm.add_language_rule([{"role": "system", "content": text},
+                                      {"role": "user", "content": "＜入れ替え＞"}])
 
     def stock_values(pending):
         """作る品の数と価値。雛形の各品の `value`（世界を作ったときの価値段階）。"""
@@ -664,7 +669,8 @@ def apply(ctx):
         """LLM の1行をゲームの入口の引数へ。語彙から外れた値は寄せる。"""
         if not isinstance(row, dict):
             return None
-        name = frames.short(str(row.get("item_name") or "").strip(), 40)
+        limit = llm.for_language(NAME_LIMITS) or NAME_LIMIT
+        name = frames.short(str(row.get("item_name") or "").strip(), limit)
         if not name:
             return None
         item_type = str(row.get("item_type") or "")

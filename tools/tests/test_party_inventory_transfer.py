@@ -624,6 +624,13 @@ check("前の版の残骸（印の有無とも）は外して1つだけ組み直
 check("例外を残さない（窓口のボタン）", ctx.errors == [], ctx.errors)
 shutil.rmtree(out_dir, ignore_errors=True)
 
+from instantale_modloader import i18n  # noqa: E402
+check("英語表示では受け渡しの文言が英語になり、日本語では原文のまま",
+      MOD.t(MOD.LABEL) == "＜アイテムの受け渡し＞" and MOD.t("プレイヤー") == "プレイヤー")
+with i18n.override("en"):
+    check("英語の文言", MOD.t(MOD.LABEL) == "<Transfer Items>" and MOD.t("プレイヤー") == "Player",
+          MOD.t(MOD.LABEL))
+
 
 print()
 if failures:

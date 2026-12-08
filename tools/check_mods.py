@@ -29,6 +29,9 @@
     フォルダ名。**例外は出ず、片方の機能が黙って効かなくなる**）
   * 名前のとおりに動かないゲームの旗（`in_shopping`）を条件に読んでいる
     （**店に寄った後、機能が黙って出なくなる**）
+  * `lang/*.json` の訳の表がソースの原文とずれている（抜け・不要・空の訳・埋め所の違い）か、
+    翻訳関数に表で引けない形で渡している（印の無い定数・埋めた後やつないだ後の文・
+    キーワードと埋め所の食い違い。本体は `i18n_extract.check_folder`。TECH.md §5.17）
 
 探索と適用順の判定は**ローダ本体の `discover()` を呼ぶ**。
 以前はここに同じ規則を書き写していたので、片方だけ直すと検査と実際の適用順がずれた。
@@ -46,6 +49,7 @@ sys.path.insert(0, os.path.join(_ROOT, "runtime"))
 import instantale_modloader as ml            # noqa: E402
 from instantale_modloader import config as C  # noqa: E402
 
+import i18n_extract                           # noqa: E402
 import mods_meta                              # noqa: E402
 
 MODS_DIR = os.path.join(_ROOT, "runtime", "mods")
@@ -715,6 +719,18 @@ def check_notice(found):
     return problems, notes
 
 
+def check_lang(folder):
+    """MOD（かローダ）の `lang/*.json` をソースの原文と突き合わせる。表が無ければ何も見ない。
+
+    JSON として読める・平らな str → str・ソースに無いキーが無い・ソースのキーが抜けていない・
+    空の訳が無い・原文と訳で埋め所（`{name}`）の集合が同じ。
+    翻訳関数の呼び方（印の無い定数・埋めた後やつないだ後の文・キーワードと埋め所の食い違い・
+    位置で埋める `{}`・`_ctx` の食い違い）も、表のある MOD では同じく問題に数える。
+    本体は `tools/i18n_extract.py` の `check_folder`（抽出の道具と同じ判定。TECH.md §5.17）。
+    """
+    return i18n_extract.check_folder(folder)
+
+
 def _only(argv):
     """`--only <文字列>` / `--only=<文字列>`。フォルダ名の部分一致。
 
@@ -765,6 +781,7 @@ def main():
                 mod_notes += check_choice_ways(path)
                 # ローダの関所が包む対象を自分で包むのも同じ扱い
                 mod_notes += check_gate_targets(path)
+        mod_problems += check_lang(os.path.join(MODS_DIR, name))
         # 開発中の mod（9xx。TECH.md §2.6）は**見るが、赤にはしない**。
         # 配布物にも `load_order.json` にも入らないものなので、
         # 書きかけの一本で CI が止まると、リリースする側の検査が使えなくなる。
@@ -783,6 +800,8 @@ def main():
         for filename in sorted(os.listdir(loader_dir)):
             if filename.endswith(".py"):
                 problems += check_flag_reads(os.path.join(loader_dir, filename))
+        # ローダ自身の訳の表（`runtime/instantale_modloader/lang/`）
+        problems += check_lang(loader_dir)
         # ここから下は**全体を見る検査**。`--only` のときは走らせない
         # （1本だけ見ても答えが出ない。`_only` の説明を参照）。
         for check in (check_order, check_notice, check_namespaces):

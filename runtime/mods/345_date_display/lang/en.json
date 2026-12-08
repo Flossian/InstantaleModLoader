@@ -1,0 +1,12 @@
+{
+  "Date:{year}年{month}{day}日": "Date:Day {day}, {month}, Year {year}",
+  "{n}月": "Month {n}",
+  "1年の日数": "Days per year",
+  "月数": "Months",
+  "月": "Month",
+  "名前（無くてよい）": "Name (optional)",
+  "日数": "Days",
+  "日数は1以上の数で入れてください": "Enter a number of days of 1 or more",
+  "月数は1から{max}までの数で入れてください": "Enter a number of months from 1 to {max}",
+  "1年の日数は月数より少なくできません": "Days per year cannot be fewer than the number of months"
+}

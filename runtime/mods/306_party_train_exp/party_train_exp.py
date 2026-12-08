@@ -102,7 +102,10 @@
 
 import threading
 
-from instantale_modloader import frames, ui
+from instantale_modloader import frames, i18n, ui
+
+#: 画面に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "party_train_exp.log"
 LOG_TAG = "train exp"
@@ -153,9 +156,23 @@ ANNOUNCE_LEVELUP = True
 ANNOUNCE_GAIN = True
 
 # ---------------------------------------------------------------- 文言
-LEVELUP_TEXT = "{name}はレベル{level}になった。"
-GAIN_TEXT = "{names}も同じ月日を鍛錬に充て、経験を積んだ。"
-NAME_SEPARATOR = "、"
+LEVELUP_TEXT = i18n.mark("{name}はレベル{level}になった。")
+GAIN_TEXT = i18n.mark("{names}も同じ月日を鍛錬に充て、経験を積んだ。")
+NAME_SEPARATOR = i18n.mark("、")
+#: 2人のときと、3人以上の最後の区切り（`join_names`）。日本語はどちらも「、」で、前と同じ形。
+#: 英語は `A and B` / `A, B, and C`（区切りだけを訳すと `A, B` になっていたため）。
+PAIR_TEXT = i18n.mark("{first}、{second}")
+LAST_TEXT = i18n.mark("{head}、{last}")
+
+
+def join_names(names):
+    """「A」「A、B」「A、B、C」（言語ごとの並べ方は lang/<言語>.json）。"""
+    names = [name for name in names if name]
+    if len(names) <= 1:
+        return "".join(names)
+    if len(names) == 2:
+        return t(PAIR_TEXT, first=names[0], second=names[1])
+    return t(LAST_TEXT, head=t(NAME_SEPARATOR).join(names[:-1]), last=names[-1])
 
 # ---------------------------------------------------------------- 上限
 # 1回の支給で回すレベルアップの上限（`check_levelup` が下がらないビルドでの保険）。
@@ -327,10 +344,10 @@ def apply(ctx):
         """出す文言を溜める（この時点では画面に出さない）。"""
         messages = []
         if ANNOUNCE_GAIN and gained:
-            messages.append(GAIN_TEXT.format(names=NAME_SEPARATOR.join(gained)))
+            messages.append(t(GAIN_TEXT, names=join_names(gained)))
         if ANNOUNCE_LEVELUP:
             for name, level in leveled:
-                messages.append(LEVELUP_TEXT.format(name=name, level=level))
+                messages.append(t(LEVELUP_TEXT, name=name, level=level))
         if not messages:
             return
         pending = getattr(local, "pending", None)

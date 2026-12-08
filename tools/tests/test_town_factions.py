@@ -52,6 +52,8 @@ def find_mod(suffix):
 
 MOD_DIR, MOD = find_mod("_town_factions")
 MOD_NAME = "town_factions_mod"
+#: 英語の世界のゲームが呼ぶ要約の関数。要約の窓口はリクエストの言語（`talk["lang"]`）をこのモジュールの言語で渡す
+EN_RESOLVER_TARGET = "scripts.llm.english.llm_manager:conversation_resolver"
 failures = []
 
 
@@ -160,6 +162,14 @@ check("勢力と街を結ぶ文が無ければ、今までどおり捨てる",
 check("街の名前が渡されなければ救わない（今までの形）",
       rules.build_ledger(by_town, NAMED, ["2", "3", "5"], day=1)[0]["towns"] == {})
 check("1字の名前では文を探さない", rules.sentence_naming(NAMED, "灰の結社", "カ") is None)
+by_name = dict(by_town, towns=[dict(row, town_id=name) for row, name in
+                               zip(by_town["towns"], ("土地F2", "土地F3", "地図に無い街"))])
+named3, _d3 = rules.build_ledger(by_name, NAMED, ["2", "3", "5"], day=1,
+                                 town_names={"2": "土地F2", "3": "土地F3", "5": "土地F7"})
+check("街を名前で返しても id に引く（知らない名前は捨てる）",
+      sorted(named3["towns"]) == ["2", "3"], named3["towns"])
+check("id と名前のどちらでもない街は引かない",
+      rules.town_id_of("9", {"2"}, {"2": "土地F2"}) is None and rules.town_id_of("", {"2"}, {"2": ""}) is None)
 reworded = dict(EXTRACTED, towns=[
     {"town_id": "2", "faction": "灰の結社", "evidence": "土地F2は結社の支配下にある"},
     {"town_id": "5", "faction": "灰の結社", "evidence": "土地F7は結社の支配下にある"}])
@@ -642,7 +652,7 @@ SPOKE = [{"role": "user", "content": "<行動: 話しかける>"},
 SENT = []
 
 
-def close(ctx, character, answer):
+def close(ctx, character, answer, target=None):
     """会話を閉じる。要約の送信は足した項目に answer を入れて返す。"""
     def game_send(manager_name, message, structure, **kw):
         SENT.append((manager_name, message, structure))
@@ -658,7 +668,7 @@ def close(ctx, character, answer):
                             if getattr(fn, "__module__", "") == talk_summary.__name__)
         return summary_hook(game_send, "conversation_resolver", [dict(SYSTEM)] + SPOKE, Result)
 
-    return ctx.hook(talk_summary.RESOLVER_TARGET)(resolver, APP.player, SPOKE, {}, character, "", "")
+    return ctx.hook(target or talk_summary.RESOLVER_TARGET)(resolver, APP.player, SPOKE, {}, character, "", "")
 
 
 print("[窓] 中身を組む")
@@ -732,6 +742,36 @@ check("段階が変わらなければ評価が上がった・下がったと、�
 check("作っている途中・勢力が無い・作れなかったときは一文", [view.build({"status": st})["message"]
                                                      for st in (None, rules.NONE, rules.FAILED)]
       == [view.MESSAGES[None], view.MESSAGES[rules.NONE], view.MESSAGES[rules.FAILED]])
+
+print("[画面] 英語で引ける（lang/en.json）")
+from instantale_modloader import i18n  # noqa: E402
+hunter_mod = sys.modules[MOD_NAME + ".hunter"]
+window_mod = sys.modules[MOD_NAME + ".window"]
+with i18n.override("en"):
+    en_model = view.build(LEDGER, day=100, here="0", area_names={"0": "土地F3", "1": "土地F5", "2": "土地F7"},
+                          laws={"0": -5})
+    en_message = view.build({"status": None})["message"]
+    en_labels = (window_mod.t(window_mod.TITLE), hunter_mod.t(hunter_mod.FIGHT_LABEL),
+                 hunter_mod.t(hunter_mod.WIN_TEXT, faction="白の教団", title=hunter_mod.shown_title("刺客")),
+                 hunter_mod.shown_title("異端審問官"))
+en_cards = {c["name"]: c for c in en_model["cards"]}
+check("英語: 現在地と影響下の勢力（名前は訳さない）", en_model["here"] == "土地F3 (under 白翼騎士団)", en_model["here"])
+check("英語: 札の注意の行", en_cards["白翼騎士団"]["cautions"]
+      == ["Relations cannot improve any further until your wanted status is lifted."], en_cards["白翼騎士団"])
+check("英語: 噂の日付と添え書き（段の色の部品の並びは日本語と同じ）", en_model["rumors"][0]["when"] == "40d ago"
+      and en_model["rumors"][0]["follow"]
+      == [("As a result, 白翼騎士団 and 黄金商会 now appear to be ", None), ("Friendly", 1), (".", None)],
+      en_model["rumors"][0])
+check("英語: 来歴（段階の名前を前後に）", en_model["history"][1]["pieces"]
+      == [("After a conversation, 霧の船団's attitude went from ", None), ("Tense", -1), (" to ", None),
+          ("Hostile", -2), (".", None)], en_model["history"][1])
+check("英語: 作っている途中の一文", en_message == "Loading. Please wait a moment and open this again.", en_message)
+check("英語: ウィンドウの題・刺客のボタン・討った後の行。LLM が付けた肩書きは書いたまま",
+      en_labels == ("Factions & Affairs", "Accept the challenge",
+                    "News that you slew 白の教団's Assassin will soon spread through 白の教団.", "異端審問官"), en_labels)
+check("英語で引いた後も段の名前（プロンプトと照合に使う）は原文のまま、日本語の画面も原文のまま",
+      rules.STANDING_NAMES[2] == "盟友" and view.when_text(100, 60) == "40日前"
+      and hunter_mod.t(hunter_mod.FIGHT_LABEL) == "受けて立つ")
 
 print("[流れ] 有効にするまで何もしない")
 module, ctx, app = fresh(enable=False)
@@ -1435,6 +1475,16 @@ try:
     from instantale_modloader import arrivals  # noqa: E402
     check("呼び止めたら、その刺客との会話の第一声をローダの窓口に予約する",
           (module.OWNER + ":hunter", "95") in arrivals.openings(), arrivals.openings())
+    # 第一声の文の言語は窓口が渡すリクエストの言語（`call.lang`）で選ぶ（画面の言語ではない）
+    reserved = arrivals._openings()[module.OWNER + ":hunter"]["text"]
+    english_opening = reserved(types.SimpleNamespace(app=app, lang="en"))
+    with i18n.override("en"):
+        japanese_opening = reserved(types.SimpleNamespace(app=app, lang="ja"))
+    check("英語のプロンプトの第一声は英語（画面が日本語でも）",
+          english_opening.startswith("<Situation: While ") and "As 白の教団's 異端審問官" in english_opening
+          and "You have challenged" in english_opening and "以前にも" not in english_opening, english_opening)
+    check("日本語のプロンプトの第一声は日本語（画面が英語でも）",
+          japanese_opening.startswith("<状況: ") and "以前にも" in japanese_opening, japanese_opening)
     sent_opening = []
     ctx.hook(arrivals.OPENING_TARGET)(lambda *a, **k: sent_opening.append(k["messages"][-1]["content"]),
                                       messages=[{"role": "user", "content": "<行動: 話しかける>"}],
@@ -1535,6 +1585,13 @@ check("設計した組織で台帳を作る（街は先の組織が勝つ・知�
                             "7": {"faction": "f2", "evidence": ""}}, book["towns"])
 check("設計した関係は動きにくい", book["relations"]["f1|f2"] == dict(
     book["relations"]["f1|f2"], stage=-1, from_setting=True))
+by_name_design = rules.build_designed_ledger(
+    {"factions": [{"name": "Pale Mother Covenant", "towns": ["Wightwood", "Nowhere"]},
+                  {"name": "Crow Syndicate", "towns": ["7"]}]},
+    ["1", "7"], day=1, town_names={"1": "Wightwood", "7": "Crowspire"})
+check("設計の街を名前で返しても id に引く（英語のゲームの答え）",
+      by_name_design["towns"] == {"1": {"faction": "f1", "evidence": ""}, "7": {"faction": "f2", "evidence": ""}},
+      by_name_design["towns"])
 check("答えが無い調整は土台のまま（f2 は手配 -160 で -80）",
       book["standing"]["f2"]["score"] == -80 and book["standing"]["f1"]["score"] == 10, book["standing"])
 
@@ -1826,6 +1883,249 @@ if starter_hooks:
                       messages=[{"role": "user", "content": "<行動: 話しかける>"}], character_life_log="")
 check("刺客の会話の始まりのフック：キーワード引数の形のまま渡す",
       shapes == [(0, ["character_life_log", "messages"])], (len(starter_hooks), shapes))
+
+
+print("[英語] ゲームの英語のプロンプトに入る文は英語、自前の頼みには出力の言語の指示（TECH.md §5.3）")
+JA_WORDS = ("属する者", "この街を治める", "表向き", "【追加の判定", "【各地の噂】", "【刺客】")
+# -- 日本語の文は前と同じ
+check("日本語: 根拠の長さ・項目の言語・段の名前の照合は前と同じ",
+      material.extract_messages("材料")[0]["content"] == material.EXTRACT_SYSTEM
+      and "10〜60字" in material.EXTRACT_SYSTEM
+      and rules.title_of({"title": "Ally"}) == "Ally" and rules.title_of({"title": "盟友"}) == ""
+      and not rules.is_general_name("general") and rules.is_general_name("一般の呼び名"))
+check("日本語: 刺客の頼みの項目は「日本語。」", "- title: 日本語。" in hunter_mod.PROMPT.format(
+    faction="", kind="", note="", player="", title_line="", town="", notes="", difficulty=0, taken="",
+    categories="", language="日本語"))
+# 要約の窓口は、読み込まれている言語別のモジュールの要約の関数も包む（`llm.language_targets`）。英語の部品を先に置く
+_english_manager = types.ModuleType("scripts.llm.english.llm_manager")
+_english_manager.conversation_resolver = lambda *a, **k: None
+sys.modules[_english_manager.__name__] = _english_manager
+module, ctx, app = fresh()
+sys.modules.pop(_english_manager.__name__, None)
+with i18n.override("en"):
+    hunter_mod = sys.modules[MOD_NAME + ".hunter"]
+    check("英語: 根拠の長さだけ英語の値に替える", "25〜150字" in material.extract_messages("材料")[0]["content"]
+          and "10〜60字" not in material.extract_messages("材料")[0]["content"])
+    check("英語: 段の名前の英語は呼び名にしない・一般の呼び名の英語を読む・呼び名は台帳に全文、プロンプトでは 50",
+          rules.title_of({"title": "Ally"}) == "" and rules.title_of({"title": "Relic Thief"}) == "Relic Thief"
+          and len(rules.title_of({"title": "x" * 80})) == 80 and len(rules.title_for_prompt("x" * 80)) == 50
+          and rules.is_general_name("General term") and not rules.is_general_name("proper"))
+    english_material = ("The White Order purges relics as proof of sin. The Ash Society worships the ancients!"
+                        " Ash Society and White Order are sworn enemies.")
+    check("英語: 文の区切りは「.」「!」の後ろでも切り、根拠は10字から",
+          rules.sentence_naming(english_material, "Ash Society", "White Order")
+          == "Ash Society and White Order are sworn enemies."
+          and not rules.evidence_ok("Ash Socie", english_material)
+          and rules.evidence_ok("Ash Society", english_material))
+    check("英語: 主人公は冒険者に当たると書いた文の判定も文ごと", not rules.is_adventurer_stand_in(
+        "Ash Society", english_material))
+    for fn in ctx.ready:
+        fn()
+    extract_asked = [message for manager, message in ASKED if manager == module.MANAGER_EXTRACT]
+    check("英語: 自前の頼みに出力の言語の指示を足す", extract_asked
+          and extract_asked[0][0]["content"].startswith(material.EXTRACT_SYSTEM.split("10〜60字")[0])
+          and "英語" in extract_asked[0][0]["content"][len(material.EXTRACT_SYSTEM):], extract_asked[:1])
+    for fn in ctx.ready:
+        fn()
+    notes = notes_fn()
+    text = notes({"app": app, "npc_id": "37"}) or ""
+    check("英語: 一員の構えと呼び名", "As one who belongs to 白の教団, you regard 検査の主人公 as an enemy. " in text
+          and "Among the people of 白の教団, 検査の主人公 is called \"異端の拾い屋\"." in text, text)
+    check("英語: 日本語の文は入らない", not any(word in text for word in JA_WORDS), text)
+    app.player.current_area = "7"
+    text = notes({"app": app, "npc_id": "99"}) or ""
+    check("英語: 従う住人", text.startswith("The people of 白の教団, who rule this town, regard 検査の主人公 as an enemy. "
+                                       "You are not a member of 白の教団"), text)
+    text = notes({"app": app, "npc_id": "38"}) or ""
+    check("英語: 面従腹背は文の間を空白でつなぐ",
+          text == "On the surface you obey 白の教団, but inwardly you resent 白の教団. "
+                  "That the people of 白の教団 regard 検査の主人公 as an enemy is no reason for you to dislike 検査の主人公. "
+                  "You do not show your true feelings where others can see.", text)
+    worlds = module._store()["worlds"]
+    with worlds.lock:
+        book = worlds.load(worlds.playthrough(app))
+        book["events"].append({"day": ui.game_day(app), "rumor": "A skirmish broke out on the border."})
+        rules.hunters_of(book)["96"] = {"faction": "f1", "name": "ヴァルド", "title": hunter_mod.DEFAULT_TITLE,
+                                        "town": "7", "status": "met", "day": 100}
+        worlds.save(worlds.playthrough(app))
+    text = notes({"app": app, "npc_id": "30"}) or ""
+    check("英語: 噂の節", text.endswith("【Rumors from around the land】A skirmish broke out on the border.\n"
+                                      "This is a rumor that has spread around the land, and you have heard it too."), text)
+    app.world.characters["96"] = Character("96", "ヴァルド")
+    text = notes({"app": app, "npc_id": "96"}) or ""
+    check("英語: 刺客の使命（既定の肩書きは英語の語）", text.startswith(
+        "【Assassin】You are 白の教団's Assassin. On 白の教団's orders, you have come to strike down 検査の主人公"), text)
+    # 足す文の言語はローダが渡すリクエストの言語（`info["lang"]`）。画面が英語でも日本語のプロンプトには日本語
+    text = notes({"app": app, "npc_id": "96", "lang": "ja"}) or ""
+    check("英語の画面でも日本語のプロンプトには日本語の刺客の使命", text.startswith("【刺客】あなたは白の教団の刺客。"), text)
+    text = notes({"app": app, "npc_id": "38", "lang": "ja"}) or ""
+    check("英語の画面でも日本語のプロンプトには日本語の構え", text.startswith("あなたは表向き白の教団に従っているが")
+          and "On the surface" not in text, text)
+    text = notes({"app": app, "npc_id": "30", "lang": "ja"}) or ""
+    check("英語の画面でも日本語のプロンプトには日本語の噂の節", "【各地の噂】A skirmish broke out on the border." in text
+          and "Rumors from around the land" not in text, text)
+    check("英語: 刺客の会話を閉じる記法", hunter_mod.for_language({"en": hunter_mod.END_TEXT_EN}, hunter_mod.END_TEXT)
+          .format(name="ヴァルド") == "<Action: Accepted ヴァルド's challenge, and a fight began>")
+    del SENT[:]
+    app.world.days_elapsed += 1
+    long_reason = "They helped the society with its research " * 6          # 252 字（前の版の英語の上限 200 を超える）
+    close(ctx, Character("31", "東の村の番人"), {"faction_change": 1, "faction_reason": long_reason},
+          target=EN_RESOLVER_TARGET)
+    judged = SENT[0][1][0]["content"] if SENT else ""
+    check("英語: 要約に足す判定の文", "【Additional judgment: faction】\n東の村の番人 belongs to 灰の結社. "
+          "About 灰の結社: 結社. 古代を崇める\n" in judged and "【追加の判定" not in judged, judged)
+    talked = [row for row in ledger_of(app)["history"] if row["kind"] == "talk"][-1:]
+    check("英語: 理由は全文で書く（行き先は画面の来歴の行だけ）", talked and talked[0]["reason"] == long_reason.strip(),
+          talked)
+    app.world.days_elapsed -= 1
+check("英語の場面で例外が無い", not ctx.errors, ctx.errors)
+hunter_mod = sys.modules[MOD_NAME + ".hunter"]
+check("日本語に戻すと刺客の使命は日本語", (notes_fn()({"app": app, "npc_id": "96"}) or "").startswith(
+    "【刺客】あなたは白の教団の刺客。"))
+_text = notes_fn()({"app": app, "npc_id": "96", "lang": "en"}) or ""
+check("日本語の画面でも英語のプロンプトには英語の刺客の使命", _text.startswith("【Assassin】You are 白の教団's Assassin."), _text)
+_text = notes_fn()({"app": app, "npc_id": "38", "lang": "en"}) or ""
+check("日本語の画面でも英語のプロンプトには英語の構え", _text.startswith("On the surface you obey 白の教団"), _text)
+
+
+print("[字数] 画面と控えには全文、プロンプトに入れるときだけ切る")
+_rules = rules
+# -- 呼び名: 台帳と画面は全文（用心の上限 200 字）、会話の文脈と刺客のプロンプトでは言語ごとの字数
+long_title = "灰の遺跡から禁じられた遺物を拾い集める異端の拾い屋の頭目"          # 28 字（プロンプトの上限 20 を超える）
+check("呼び名は台帳に全文（段階の名前は捨てる判定は残す）", _rules.title_of({"title": long_title}) == long_title
+      and _rules.title_of({"title": "盟友"}) == "")
+check("呼び名の用心の上限は 200 字", len(_rules.title_of({"title": "あ" * 300})) == _rules.TITLE_KEEP_CHARS == 200)
+check("プロンプトの呼び名は日本語 20 字・英語 50 字（行の無い言語は日本語の値）",
+      _rules.title_for_prompt(long_title, "ja") == long_title[:20]
+      and len(_rules.title_for_prompt("x" * 80, "en")) == 50 and len(_rules.title_for_prompt("x" * 80, "ru")) == 20)
+_ledger = {"factions": [{"id": "f1", "name": "白の教団"}],
+           "standing": {"f1": {"score": -90, "title": long_title, "title_stage": _rules.standing_stage(-90)}}}
+_text = _rules.stance_text(_ledger, "f1", "検査の主人公", _rules.MEMBER, "ja")
+check("会話の文脈の呼び名は 20 字で切る", "「{}」".format(long_title[:20]) in _text and long_title not in _text, _text)
+_text = _rules.stance_text(dict(_ledger, standing={"f1": dict(_ledger["standing"]["f1"], title="R" * 70)}),
+                           "f1", "Hero", _rules.MEMBER, "en")
+check("英語の会話の文脈の呼び名は 50 字で切る", "\"{}\"".format("R" * 50) in _text and "R" * 51 not in _text, _text)
+_model = view.build(dict(LEDGER, standing=dict(LEDGER["standing"], f2={"score": 40, "title": long_title,
+                                                                      "title_stage": 1})),
+                    day=100, area_names={}, laws={})
+check("勢力の画面の呼び名は全文", [c["title"] for c in _model["cards"] if c["name"] == "黄金商会"] == [long_title],
+      [c["title"] for c in _model["cards"]])
+# -- 理由・出来事の呼び名: 行き先は画面と控えだけなので切らない
+long_reason = "白の教団の掟を公然と嘲り、" * 12                                 # 156 字（前の版の上限 80・200 を超える字も含む）
+_book = {"history": []}
+_rules.record_moves(_book, [("f2", 50, 62, "gain")], day=3, kind="talk", reason=long_reason * 2)
+_rules.record_moves(_book, [("f2", 62, 70, "gain")], day=4, kind="incident", incident="北の巡礼町の" + "疫病" * 40)
+check("来歴の理由と出来事の呼び名は全文", _book["history"][0]["reason"] == long_reason * 2
+      and _book["history"][1]["incident"] == "北の巡礼町の" + "疫病" * 40, _book["history"])
+_model = view.build(dict(LEDGER, history=list(LEDGER["history"]) + [
+    {"day": 99, "faction": "f3", "before": -45, "after": -85, "kind": "talk", "reason": long_reason}]),
+    day=100, area_names={}, laws={})
+check("勢力の画面の来歴の理由は全文", _model["history"][0]["reason"] == long_reason, _model["history"][0])
+_ledger = _rules.apply_initial_standing(
+    {"factions": [{"id": "f1", "name": "白の教団"}], "standing": {}},
+    {"standings": [{"faction": "白の教団", "stage": -1, "title": "", "reason": long_reason * 2}]})
+check("最初の判定の理由は控えに全文", _ledger["standing"]["f1"]["reason"] == long_reason * 2)
+_rows, _problems = _rules.read_people({"people": [{"id": "5", "role": "member", "reason": long_reason}]},
+                                      {"factions": [{"id": "f1", "name": "白の教団"}], "towns": {"7": {"faction": "f1"}}},
+                                      "7", ["5"])
+check("住人の立場の理由は控えに全文", _rows["5"]["reason"] == long_reason, _rows)
+# -- 噂: 台帳と画面は全文、会話の文脈と情勢の頼みの材料では言語ごとの字数
+long_rumor = "白の教団と灰の結社が遺跡の扱いをめぐって長い話し合いを続けているらしい。" * 8   # 296 字
+check("プロンプトの噂は日本語 200 字・英語 500 字", _rules.rumor_for_prompt(long_rumor, "ja") == long_rumor[:200]
+      and len(_rules.rumor_for_prompt("w" * 600, "en")) == 500)
+_text = material.trend_material({}, dict(LEDGER, events=list(LEDGER["events"]) + [
+    {"day": 99, "a": "f1", "b": "f2", "direction": 1, "before": 1, "after": 1, "rumor": long_rumor}]),
+    incidents=[], standings=[])
+check("情勢の頼みの材料の噂は 200 字で切る", "- " + long_rumor[:200] + "\n" in _text and long_rumor not in _text)
+_model = view.build(dict(LEDGER, events=list(LEDGER["events"]) + [
+    {"day": 99, "a": "f1", "b": "f2", "direction": 1, "before": 1, "after": 1, "rumor": long_rumor}]),
+    day=100, area_names={}, laws={})
+check("勢力の画面の噂は全文", _model["rumors"][0]["text"] == long_rumor, _model["rumors"][0])
+
+module, ctx, app = fresh()
+notes_fn()({"app": app, "npc_id": "30"})
+ANSWERS[module.MANAGER_TREND] = {"happened": "true", "a": "灰の結社", "b": "白の教団", "direction": "+1",
+                                 "rumor": long_rumor, "reason": long_reason * 2}
+ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 40)
+_event = (ledger_of(app)["events"] or [{}])[-1]
+check("情勢の噂と理由は台帳に全文", _event.get("rumor") == long_rumor and _event.get("reason") == long_reason * 2,
+      _event)
+_text = notes_fn()({"app": app, "npc_id": "30"}) or ""
+check("会話の文脈の噂は 200 字で切る", "【各地の噂】" + long_rumor[:200] + "\n" in _text and long_rumor not in _text, _text)
+close(ctx, Character("31", "東の村の番人"), {"faction_change": 2, "faction_reason": long_reason})
+_talked = [row for row in ledger_of(app)["history"] if row["kind"] == "talk"][-1:]
+check("会話の判定の理由は来歴に全文（前の版は 80 字で切っていた）", _talked and _talked[0]["reason"] == long_reason,
+      _talked)
+
+# -- 刺客の人物の欄: 名前と欄は言語ごとの字数、街の様子は切らない、呼び名はプロンプトの字数で切る
+from instantale_modloader import npcs as npcs_mod  # noqa: E402
+long_notes = "白い石畳の巡礼町。" * 80                                            # 720 字（前の版は 600 字で切っていた）
+made_fields = []
+saved_npcs = (npcs_mod.make_npc, npcs_mod.area_notes)
+saved_busy = (ui.Screen.busy_on, ui.Screen.busy_off)
+npcs_mod.make_npc = lambda app_, fields, *a, **k: made_fields.append(fields)     # None を返して作るのはやめる
+npcs_mod.area_notes = lambda area: long_notes                                   # 刺客の install が掴む前に置く
+ui.Screen.busy_on = lambda self, app_: None
+ui.Screen.busy_off = lambda self, app_, restore=True: None
+module, ctx, app = fresh()
+notes_fn()({"app": app, "npc_id": "30"})
+hunter_mod = sys.modules[MOD_NAME + ".hunter"]
+settings = getattr(sys, module.SETTINGS_STORE_ATTR)
+from instantale_modloader.state import world_key  # noqa: E402
+record = settings.load(world_key(app))
+record["HUNTER_HOSTILE_RATE"], record["HUNTER_WARY_RATE"], record["HUNTER_GAP_DAYS"] = 100, 100, 0
+record["HUNTER_GAP_SPREAD_DAYS"], record["HUNTER_GAP_MIN_DAYS"] = 0, 0
+settings.save(world_key(app))
+store = module._store()["worlds"]
+key = store.playthrough(app)
+with store.lock:
+    book = store.load(key)
+    book["towns"]["7"] = {"faction": "f1"}
+    book["standing"]["f1"].update(score=-100, title=long_title, title_stage=-2)
+    store.save(key)
+app.player.current_area = "7"
+app.player.location = types.SimpleNamespace(id="70")
+app.buttons = []
+move = ctx.hook("__main__:MovePhaseManager.move_phase")
+
+
+def make_hunter(answer):
+    del made_fields[:], ASKED[:]
+    ANSWERS[hunter_mod.MANAGER_NAME] = answer
+    move(lambda self, *a, **k: None, Phase(app))
+    asked = [message for manager, message in ASKED if manager == hunter_mod.MANAGER_NAME]
+    return (made_fields[0] if made_fields else {}), (asked[0][0]["content"] if asked else "")
+
+
+try:
+    fields, prompt = make_hunter({"title": "異端審問官", "name": "ヴァルド" + "ド" * 30, "profile": "経" * 450,
+                                  "personality": "性" * 450, "speech_style": "口" * 200, "look_description": "見" * 450,
+                                  "category": "middle-aged man", "look": "middle-aged man, scar"})
+    check("日本語: 刺客の名前は 24 字・欄は 400 字・口調は 120 字（前の版のまま）",
+          len(fields.get("name", "")) == 24 and fields.get("profile") == "白の教団の異端審問官。" + "経" * 400
+          and len(fields.get("personality", "")) == 400 and len(fields.get("look_description", "")) == 400
+          and len(fields.get("speech_style", "")) == 120, {k: len(str(v)) for k, v in fields.items()})
+    check("刺客の頼みに街の様子を切らずに入れる", long_notes in prompt, len(prompt))
+    check("刺客の頼みの呼び名は 20 字で切る", "「{}」と呼んでいる".format(long_title[:20]) in prompt
+          and long_title not in prompt, prompt[:400])
+    with i18n.override("en"):
+        en_name = "Valdric of the Ashen Tribunal"                                 # 29 字（日本語の上限 24 を超える）
+        fields, prompt = make_hunter({"title": "Inquisitor", "name": en_name, "profile": "p" * 1000,
+                                      "personality": "q" * 600, "speech_style": "s" * 400,
+                                      "look_description": "r" * 700, "category": "middle-aged man",
+                                      "look": "middle-aged man, scar"})
+        check("英語: 刺客の名前は 40 字まで残す", fields.get("name") == en_name and hunter_mod.text_limit("name") == 40,
+              fields.get("name"))
+        check("英語: profile 900（頭の勢力と肩書きは別）・personality 500・look_description 600・口調 300",
+              fields.get("profile") == "白の教団's Inquisitor. " + "p" * 900
+              and len(fields.get("personality", "")) == 500 and len(fields.get("look_description", "")) == 600
+              and len(fields.get("speech_style", "")) == 300, {k: len(str(v)) for k, v in fields.items()})
+    check("表に無い言語の欄は英語の値", hunter_mod.text_limit("name", "ru") == 40
+          and hunter_mod.text_limit("profile", "ja") == 400)
+finally:
+    npcs_mod.make_npc, npcs_mod.area_notes = saved_npcs
+    ui.Screen.busy_on, ui.Screen.busy_off = saved_busy
+check("例外が無い（字数の場面）", not ctx.errors, ctx.errors)
 
 
 print()

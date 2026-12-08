@@ -718,6 +718,23 @@ def main():
     check("改名: 同じ名前は重ねず末尾へ、上限を超えたら古いほうから落とす",
           saved == {"rejected": ["重名のアル", "重名のセタ"]}, saved)
 
+    # -- 土地名と土地の説明はプロンプトの材料なので切らない ------------------
+    module, ctx = fresh_mod()
+    app, area = make_world()
+    area.name = "The Drowned Marches of the Old Salt Road beyond the Toll Bridge"
+    long_notes = ("A ring of flooded farmland where the old salt road sinks into reed beds, "
+                  "watched over by a crumbling toll tower, a ferry run by smugglers, and a chapel "
+                  "whose bells still ring at dusk though no priest has lived there for a decade. "
+                  "Travelers speak of lights moving across the water at night.")
+    area.descriptions = {"overview": long_notes + "\n\n  "}
+    LLM["calls"] = []
+    recruit_once(module, ctx, app, "潮騒のノア")
+    prompt = last_prompt()
+    check("材料: 60 字を超える土地名を全文で渡す",
+          len(area.name) > 60 and area.name in prompt, prompt[:400])
+    check("材料: 240 字を超える土地の説明を全文で渡す（空白は畳む）",
+          len(long_notes) > 240 and long_notes in prompt, prompt[:800])
+
     # -- 安全 ------------------------------------------------------------
     module, ctx = fresh_mod()
     app, area = make_world(with_guild=False)
@@ -733,6 +750,32 @@ def main():
 
     check("例外を握り潰していない", not CURRENT["ctx"].errors,
           CURRENT["ctx"].errors)
+
+    from instantale_modloader import i18n
+    mod = load_mod()
+    check("日本語では募集の文言が原文のまま", mod.t(mod.RECRUIT_LABEL) == "冒険者を募集する")
+    with i18n.override("en"):
+        check("英語の文言", mod.t(mod.RECRUIT_LABEL) == "Recruit adventurers"
+              and mod.t(mod.CAME_TO_GUILD, names=mod.t(mod.NAME_QUOTED, name="A")) == "\"A\" came to the guild.",
+              mod.t(mod.CAME_TO_GUILD, names="A"))
+
+    # プロンプトは日本語のまま、出力の言語だけを替える。日本語の世界は前の版と同じ字
+    args = dict(area="灰の町", notes="（記録なし）", difficulty=12, taken="（いない）", rejected="（なし）")
+    ja = mod.build_message(lang="ja", **args)
+    old = mod.PROMPT.format(categories=" / ".join(mod.CATEGORIES), **args)
+    check("日本語: 前の版と同じ1件の user", ja == [{"role": "user", "content": old}], ja)
+    check("日本語: 名前は日本語・例は「鉄拳のグレン」",
+          "- name: 日本語。" in old and "「鉄拳のグレン」" in old and "- category: 英語。" in old, old)
+    en = mod.build_message(lang="en", **args)
+    body = en[0]["content"] if len(en) == 1 else ""
+    check("英語: 名前・経歴は英語で書かせ、例は英語の呼び名",
+          "- name: 英語。" in body and "- profile: 英語。" in body and "Glen the Iron Fist" in body
+          and "鉄拳" not in body, body)
+    check("英語: 出力の言語の指示を末尾に1行足す", body.rstrip().endswith(mod.llm.language_rule("en")), body[-80:])
+    check("字数: 日本語は前の版の値", mod.text_limit("speech_style", "ja") == 120
+          and mod.text_limit("name", "ja") == 24 and mod.text_limit("profile", "ja") == 400)
+    check("字数: 英語は長めの値・表に無い言語は英語の値",
+          mod.text_limit("speech_style", "en") == 240 and mod.text_limit("name", "zh-Hant") == 40)
 
     print("")
     if failures:

@@ -21,7 +21,7 @@ r"""持ち物（`Character.inventory`）の読み書き。
 import sys
 import threading
 
-from . import _kinds, frames, gates, log_exc, state
+from . import _kinds, frames, gates, i18n, log_exc, state
 
 #: セーブの1件が持つ項目（`330_` の保管庫が実機で往復させた12項目）。
 ITEM_FIELDS = ("name", "item_type", "attributes", "description", "value", "rarity",
@@ -73,6 +73,159 @@ def unwrap(item):
     """
     inner = frames.attr(item, "item_instance", None)
     return item if inner is None or isinstance(inner, str) else inner
+
+
+# -- 品の属性の鍵を言語によらず読み書きする（TECH.md §3.3.40 の「品の属性の鍵」） --------------
+#
+# ゲームは品の `attributes` の鍵を世界の言語で書く（英語の世界は `Attack` / `Buy Price` など）。
+# 綴りはゲームの訳の表（`scripts.languages:tr`）の原文の訳と同じなので、`i18n.game(原文)` で引ける。
+# MOD とローダは原文（`攻撃力` など）を渡し、品が持っている綴りで読み書きする。
+#
+#     key = items.attr_key(attributes, "買価")          # 品に在る綴り。無ければ None
+#     value = items.attr_get(attributes, "攻撃力", 0)
+#     written = items.attr_set(attributes, "攻撃力", 12)  # 書いた綴り
+#     spelling = items.attr_spelling(attributes, "回復")  # attr_set が書く綴り（書かない）
+#     items.attr_is("Heal", "回復")                      # その鍵が原文の鍵の綴りか
+
+#: 原文の鍵ごとの、ゲームの訳のほかに受ける綴り（先頭は英語の世界の綴り）。
+#: ゲームの訳は言語ごとに `i18n.game` で引くので、ここには言語に依らず受けたい綴りを置く
+#: （画面の言語と品の言語が食い違ったときの英語の綴り、同梱の英語の既製品の綴り、MOD が書いてきた綴り）。
+#: 大文字小文字と前後の空白の違いは `attr_key` が均すので、ここに並べなくても当たる。
+ATTR_SPELLINGS = {
+    "攻撃力": ("Attack",),
+    "防御力": ("Defense",),
+    "買価": ("Buy Price", "buy price", "Buy price"),
+    "売価": ("Sell Price", "sell price", "Sell price"),
+    "回復": ("Heal", "recovery", "Recovery"),
+    "疲労負荷": ("Fatigue", "fatigue", "fatigue burden"),
+    "スキル": ("Skill",),
+    # 134 が回復の品に書く鍵（134 の `LABELS["en"]`）
+    "スタミナ回復": ("stamina",),
+    "HP増減": ("HP change",),
+    "スタミナ増減": ("stamina change",),
+    "状態異常": ("ailments",),
+}
+
+
+def _fold(key):
+    """大文字小文字と前後の空白を均した鍵。文字列でなければ None。"""
+    return key.strip().casefold() if isinstance(key, str) else None
+
+
+def attr_names(name):
+    """原文の鍵 `name` の綴りの組 `(原文, ゲームの訳, ATTR_SPELLINGS の綴り…)`。同じ綴りは1つにする。
+
+    ゲームの訳は呼ぶたびに今の言語で引く（`i18n.game`。`i18n.override` は効かない）。
+    ゲームの外（`scripts.languages` が無い）では訳が原文のままなので、原文と表の綴りだけになる。
+    `name` が文字列でなければ `(name,)`。
+    """
+    if not isinstance(name, str):
+        return (name,)
+    found = [name]
+    for spelling in (i18n.game(name),) + ATTR_SPELLINGS.get(name, ()):
+        if isinstance(spelling, str) and spelling and spelling not in found:
+            found.append(spelling)
+    return tuple(found)
+
+
+def attr_key(attributes, name):
+    """品の `attributes` の辞書に在る、原文の鍵 `name` の綴り。無ければ None。
+
+    探す順は、原文 → `attr_names` の並び（完全一致）→ 大文字小文字と前後の空白を均した一致（辞書の並び順で最初の鍵）。
+    原文が在ればほかは見ないので、日本語の鍵の品では今までの `name in attributes` と同じ答えになる。
+    `attributes` が辞書でなければ None。
+    """
+    if not isinstance(attributes, dict):
+        return None
+    try:
+        if name in attributes:
+            return name
+    except TypeError:
+        return None
+    names = attr_names(name)
+    for spelling in names[1:]:
+        if spelling in attributes:
+            return spelling
+    folded = {_fold(spelling) for spelling in names} - {None}
+    if folded:
+        for key in attributes:
+            if _fold(key) in folded:
+                return key
+    return None
+
+
+def attr_get(attributes, name, default=None):
+    """原文の鍵 `name` の値を、品に在る綴りから読む。鍵が無い・辞書でなければ `default`。"""
+    key = attr_key(attributes, name)
+    return default if key is None else attributes[key]
+
+
+#: `_spelling_kind` の答え。品の鍵が原文・ゲームの訳・`ATTR_SPELLINGS` の綴りのどれで書かれているか。
+_SOURCE, _GAME, _TABLE = "source", "game", "table"
+
+
+def _spelling_kind(attributes):
+    """辞書に在る既知の鍵（`ATTR_SPELLINGS` の原文）から、品の鍵の書き方を決める。決まらなければ None。
+
+    原文とゲームの訳が同じ綴りの鍵（言語によっては訳が原文と同じ）は決め手にしない。
+    """
+    for original, extra in ATTR_SPELLINGS.items():
+        game = i18n.game(original)
+        if game != original:
+            if original in attributes:
+                return _SOURCE
+            if game in attributes:
+                return _GAME
+        folded = {_fold(spelling) for spelling in extra}
+        if any(_fold(key) in folded for key in attributes):
+            return _TABLE
+    return None
+
+
+def attr_spelling(attributes, name):
+    """原文の鍵 `name` を `attr_set` が書くときの綴りを、書かずに返す。`attributes` が辞書でなければ None。
+
+    品に在る綴り（`attr_key`）があればその綴り。無ければ `attr_set` と同じ決め方で選んだ綴り。
+    並びを組み直してから書く MOD が、綴りだけを先に知るための口（TECH.md §3.3.40 の「品の属性の鍵」）。
+    """
+    if not isinstance(attributes, dict):
+        return None
+    key = attr_key(attributes, name)
+    if key is not None:
+        return key
+    kind = _spelling_kind(attributes)
+    if kind == _SOURCE:
+        return name
+    if kind == _TABLE and ATTR_SPELLINGS.get(name):
+        return ATTR_SPELLINGS[name][0]
+    return i18n.game(name)
+
+
+def attr_is(key, name):
+    """鍵 `key`（品の辞書に在る1つの鍵）が、原文の鍵 `name` の綴りの1つか。
+
+    `attr_key({key: None}, name) is not None` と同じ答え（原文・`attr_names` の綴り・大文字小文字と前後の空白を均した一致）。
+    ハッシュできない値は偽。
+    """
+    try:
+        return attr_key({key: None}, name) is not None
+    except TypeError:
+        return False
+
+
+def attr_set(attributes, name, value):
+    """原文の鍵 `name` に `value` を書き、書いた綴りを返す。`attributes` が辞書でなければ書かずに None。
+
+    品に在る綴り（`attr_key`）があればそこへ書く（綴りは直さない）。
+    無ければ、辞書に在るほかの鍵の書き方に合わせる。原文で書かれていれば原文、ゲームの訳なら `i18n.game(name)`、
+    `ATTR_SPELLINGS` の綴りならその先頭（表に無い鍵は `i18n.game(name)`）。決まらなければ `i18n.game(name)`。
+    日本語の世界（原文の鍵の品・日本語の画面）では原文に書く。綴りの決め方は `attr_spelling`。
+    """
+    key = attr_spelling(attributes, name)
+    if key is None:
+        return None
+    attributes[key] = value
+    return key
 
 
 # -- 品の絵を見せるパス（TECH.md §3.3.21 の items の節） ----------------------------
@@ -427,8 +580,34 @@ ITEM_INIT_ARGS = ("name", "item_type", "attributes", "description", "value", "si
 #: マスターAIが名付けた品の名前を控える数。組まれずに終わった名前を溜めない（410/411 と同じ数）。
 PENDING_LIMIT = 20
 
-GATES = {kind: gates.Gate("items." + kind, TARGETS[kind], "_instantale_items_" + kind, outermost=True)
+def _language_targets(kind):
+    """言語別のプロンプトのモジュールの同じ関数（GAME.md §2.12.3）。マスターAIの品の生成だけ。
+
+    品の名前と種別を答えの欄で読むだけで文の中身に頼らないので、言語によらず同じ関所に載せる。
+    """
+    if kind != MASTER_ITEM:
+        return None
+
+    def also():
+        from . import llm
+        return llm.language_targets(TARGETS[kind])
+    return also
+
+
+GATES = {kind: gates.Gate("items." + kind, TARGETS[kind], "_instantale_items_" + kind, outermost=True,
+                          also=_language_targets(kind))
          for kind in KINDS}
+
+
+def wrapped_language_targets():
+    """今の世代の関所が、言語別のプロンプトのモジュールで包んだ対象の名前（GAME.md §2.12.3）。
+
+    `install` の戻り値は前と同じ中身（`TARGETS` の対象）なので、言語別の対象はここで引く。
+    """
+    found = []
+    for kind in KINDS:
+        found.extend(GATES[kind].wrapped_also())
+    return found
 
 _STORE_ATTR = "_instantale_items_window"
 _MADE_SUFFIX = ":made"

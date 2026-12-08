@@ -828,6 +828,129 @@ check("暦は動かない（ゲーム任せ）", app.elapsed == [], app.elapsed)
 check("WARN が残る", "no elapse_days call" in read_log())
 start_cls.elapses = True
 
+print("[英語] 既定の形のボタンと文言は画面の言語で引く（lang/en.json。TECH.md §5.17）")
+with ml.i18n.override("en"):
+    module, ctx, app, choice_cls, start_cls = setup(configure=week1, age=31)
+    check("ボタンが英語", texts_of(app)[0] == "Stay for 2 weeks", texts_of(app))
+    press(app, "Stay for 2 weeks")
+    press(app, "個室(100G)")
+    check("文言も英語（期間も英語の呼び名）", "You decided to stay for 2 weeks." in app.texts, app.texts)
+    check("日数は同じ 14日", app.elapsed == [14], app.elapsed)
+    check("期間の値（LLM へ渡る文と記録に入る）は原文のまま",
+          module.compute_stay("1週間", 31, True)["length"] == "2週間")
+    check("月単位の呼び名", module.shown_length("6ヵ月") == "6 months")
+    module.STAY_BUTTON = "{length}だけ泊まる"
+    check("手で書き換えた形は書いたまま（期間も原文）",
+          module.stay_button_text("2週間", 1) == "2週間だけ泊まる")
+check("日本語では原文のまま", module.shown_length("2週間") == "2週間"
+      and module.stay_text_for("2週間") == "2週間泊まることにした。")
+check("日本語では 1 のときも原文の形", module.shown_length("1週間") == "1週間"
+      and module.shown_length("1ヵ月") == "1ヵ月")
+with ml.i18n.override("en"):
+    check("英語の 1 のときは単数", module.shown_length("1週間") == "1 week"
+          and module.shown_length("1ヵ月") == "1 month", module.shown_length("1週間"))
+check("本文に入れる期間の呼び名（英語）", module.prompt_length("2週間", "en") == "2 weeks"
+      and module.prompt_length("1週間", "en") == "1 week" and module.prompt_length("1ヵ月", "en") == "1 month",
+      module.prompt_length("2週間", "en"))
+check("本文に入れる期間の呼び名（日本語は length のまま）", module.prompt_length("2週間") == "2週間"
+      and module.prompt_length("2週間", "ja") == "2週間")
+check("日本語のゲームでは英語の文を宿泊の文と見ない（表が無い）",
+      module.is_stay_text("1ヵ月泊まることにした。")
+      and not module.is_stay_text("You decided to stay for 1 months."))
+
+print("[英語] 英語のゲームが訳して出す「You decided to stay for 1 months.」も実際の期間に直す（i18n.game_patterns）")
+import re as _re  # noqa: E402
+
+BS = chr(92)
+#: ゲームの訳の表の行（`pattern_dict` の実物の形。英語の置き換えは out/language_probe/pattern_dict.json と同じ文）。
+EN_STAY_ROWS = [(_re.compile(r"(\d+)ヵ月泊まることにした。"),
+                 {"ja": BS + "1ヵ月泊まることにした。", "en": "You decided to stay for " + BS + "1 months."})]
+
+
+def fake_tr(text):
+    """ゲームの `tr` の偽物（正規表現の表の先頭から1回置き換える）。"""
+    for compiled, templates in EN_STAY_ROWS:
+        if compiled.search(text):
+            return compiled.sub(templates["en"], text, count=1)
+    return text
+
+
+def english_game():
+    """英語表示のゲームの `scripts.languages` を差し込む。外すときは `sys.modules` から消す。"""
+    languages = types.ModuleType("scripts.languages")
+    languages.language = "en"
+    languages.translate_dict = {}
+    languages.pattern_dict = EN_STAY_ROWS
+    languages.tr = fake_tr
+    sys.modules["scripts.languages"] = languages
+
+
+def english_add_text(app):
+    """本文の1行がゲームの `tr` を通ってから届く形（英語の実機の記録。add_text の窓口には訳した文が来る）。"""
+    hooked = app.add_text
+    app.add_text = lambda context: hooked(fake_tr(context))
+
+
+#: 英語のゲームのプロンプトの実物の形（活動の段の始まり・社交の場面の生成と、社交の締め）。
+EN_SETTER_PROMPT = ("【Overall instructions】\nThe player character 'Eris' has spent several months staying in this area. "
+                    "The way they spent this time has been specified as: Socialize.")
+EN_CLOSING_PROMPT = ("The player character has entered 'Socialize' as the action for one day during several months "
+                     "of vacation spent in this area.")
+#: 錨に当たらない英語の文（休養の描写の英語は未測定）。
+EN_UNKNOWN_PROMPT = "Eris rested at the inn for several months and recovered."
+
+english_game()
+try:
+    module, ctx, app, choice_cls, start_cls = setup(configure=week1)
+    english_add_text(app)
+    check("ボタンは英語の単数", texts_of(app)[0] == "Stay for 1 week", texts_of(app))
+    press(app, "Stay for 1 week")
+    press(app, "個室(100G)")
+    check("訳した文が実際の期間になる", "You decided to stay for 1 week." in app.texts, app.texts)
+    check("ゲームの 1 months は残らない", not any("1 months" in text for text in app.texts), app.texts)
+    check("書き換えがログに残る", "text: 'You decided to stay for 1 months.' -> 'You decided to stay for 1 week.'"
+          in read_log(), read_log()[-400:])
+    check("日数は 7日", app.elapsed == [7], app.elapsed)
+    check("エラーなし", not ctx.errors, ctx.errors)
+
+    print("[英語] 週単位の間だけ、英語のプロンプトの several months を実際の期間に直す")
+    module, ctx, app, choice_cls, start_cls = setup(configure=week1, age=31)
+    REST_CLS.extra_prompts = (EN_SETTER_PROMPT, EN_CLOSING_PROMPT, EN_UNKNOWN_PROMPT)
+    check("窓の外では素通し", app.send_prompt(EN_SETTER_PROMPT) == EN_SETTER_PROMPT)
+    press(app, "Stay for 2 weeks")
+    press(app, "個室(100G)")
+    press(app, "休養をとる")
+    sent = [msgs[1]["content"] for msgs in app.sent[-4:]]
+    check("日本語の錨は英語のプロンプトでは使わない（日本語の文はそのまま）", sent[0] == REST_PROMPT, sent[0])
+    check("活動の段の始まり: 2 weeks staying in this area",
+          sent[1] == EN_SETTER_PROMPT.replace("several months", "2 weeks"), sent[1])
+    check("社交の締め: 2 weeks of vacation",
+          sent[2] == EN_CLOSING_PROMPT.replace("several months", "2 weeks"), sent[2])
+    check("錨に当たらない英語の文はそのまま", sent[3] == EN_UNKNOWN_PROMPT, sent[3])
+    check("当たらなかった英語の文がログに残る", "kept as is: ...Eris rested at the inn for several months" in read_log(),
+          read_log()[-400:])
+    check("書き換えのログは英語の呼び名", "months -> 2 weeks" in read_log(), read_log()[-400:])
+    REST_CLS.extra_prompts = ()
+    press(app, "宿泊を終える")
+    check("宿泊が終われば素通しに戻る", app.send_prompt(EN_SETTER_PROMPT) == EN_SETTER_PROMPT)
+    check("エラーなし", not ctx.errors, ctx.errors)
+
+    print("[英語] 主人公の活動の記録は、英語の世界でも印が日本語のまま書かれる（英語の実機の記録の形）")
+    check("英語の本文の記録も印で見分ける",
+          module.is_life_memory("<生活の記憶>Eris spent a period of time in self-training...\n"))
+    check("印の無い記録は見ない", not module.is_life_memory("〈Quest Record〉Eris took the quest alone."))
+finally:
+    sys.modules.pop("scripts.languages", None)
+REST_CLS.extra_prompts = ()
+
+print("[英語] 日本語のゲームに戻せば前と同じ（日本語の錨と原文の期間）")
+module, ctx, app, choice_cls, start_cls = setup(configure=week1)
+press(app, "宿泊する(1週間)")
+press(app, "個室(100G)")
+press(app, "休養をとる")
+check("「1週間の宿泊」", "1週間の宿泊" in app.sent[-1][1]["content"], app.sent[-1][1]["content"])
+check("文言も原文", "1週間泊まることにした。" in app.texts, app.texts)
+
 # ================================================================ 年齢
 print("[年齢] 30代は 1週間 → 2週間")
 module, ctx, app, choice_cls, start_cls = setup(configure=week1, age=31)

@@ -98,6 +98,9 @@ IRON_GLOVES = Item("鉄の籠手", "wearable", {"防御力": 255, "item_detail":
 MAIL = Item("鎖帷子", "wearable", {"防御力": 300, "item_detail": "body_armor"})
 check("籠手はいちばん防御力の高い1つ", rules.gauntlet_of([GLOVES, MAIL, IRON_GLOVES]) == (IRON_GLOVES, 255.0))
 check("籠手が無ければ (None, 0)", rules.gauntlet_of([MAIL, SWORD]) == (None, 0.0))
+EN_GLOVES = Item("Hide Gloves", "wearable", {"item_detail": "gauntlets", "Defense": 90, "Sell Price": 40})
+check("英語の世界の籠手は Defense から読む", rules.gauntlet_of([MAIL, EN_GLOVES]) == (EN_GLOVES, 90.0)
+      and rules.stat_of(EN_GLOVES, rules.DEFENSE) == 90.0)
 check("物理か魔法か", rules.kind_of_power(420, 420, 300) == "physical"
       and rules.kind_of_power(300.0, 420, 300) == "magical"
       and rules.kind_of_power(999, 420, 300) == "unknown"
@@ -329,6 +332,18 @@ try:
           [r["line"] for r in rows] == ["格闘 ★5"]
           and [e["text"] for e in rows[0]["detail"]["effects"]] == ["素手の攻撃 +130", "鉄の籠手: 素手の攻撃 +128"],
           rows)
+    from instantale_modloader import i18n
+    record["count"] = 21
+    with i18n.override("en"):
+        rows = sheet_text.entries(app, player)
+        check("英語: スキルの箱の1行と説明",
+              [r["line"] for r in rows] == ["Unarmed ★1(21/60)"]
+              and rows[0]["detail"]["name"] == "Unarmed mastery ★1"
+              and [e["text"] for e in rows[0]["detail"]["effects"]]
+              == ["Unarmed attack +26", "鉄の籠手: Unarmed attack +128", "Unarmed hits to next ★: 39"]
+              and rows[0]["detail"]["text"].startswith("Rises with each unarmed attack"), rows)
+        check("英語: 審判へ送る一言は原文のまま", mod.NOTE.startswith("【素手】"))
+    record["count"] = 300
     check("ほかの人物の人物欄には出さない", sheet_text.entries(app, hero()) == [])
     player.equipments["weapon"] = SWORD
     check("武器を持てば出さない", sheet_text.entries(app, player) == [])
@@ -349,6 +364,18 @@ try:
     check("主人公の手番に一言を足す", sent.endswith(mod.NOTE_GAUNTLET.format(name="エリス", gauntlet="鉄の籠手", stars=0)),
           sent)
     check("ほかの送信は触らない", send("別の頼み") == "別の頼み")
+    with i18n.override("en"):
+        en_turn = "Right now, the player エリス has used the skill 'Normal Attack'.Referring to the combat log"
+        sent = send(en_turn)
+        check("英語: 英語の審判の主人公の手番に英語の一言を足す",
+              sent == en_turn + "\n\n" + mod.NOTES["en"][1].format(name="エリス", gauntlet="鉄の籠手", stars=0), sent)
+        check("英語: 一言は英語の文で、日本語の見出しを入れない",
+              "【Unarmed】エリス has no weapon" in sent and "【素手】" not in sent, sent)
+        check("英語: 会話の始まりの文（Right now, the player character）には足さない",
+              send("Right now, the player character 'エリス' has chosen 'Talk'")
+              == "Right now, the player character 'エリス' has chosen 'Talk'")
+    check("日本語: 目印と一言は原文のまま", mod.NOTES["ja"] == (mod.NOTE, mod.NOTE_GAUNTLET)
+          and mod.PLAYER_TURN_MARKERS["ja"] == mod.PLAYER_TURN_MARKER == "今、プレイヤーである{}は")
     app.in_battle = 0
     check("戦闘の外は足さない", send("今、プレイヤーであるエリスは") == "今、プレイヤーであるエリスは")
     app.in_battle = 1

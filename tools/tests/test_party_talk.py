@@ -448,6 +448,30 @@ facilitate(ctx, APP.world.characters["8"])
 check("上限を超えたら人物ブロックから削り、直近の対話ログは残る",
       len(asked[-1]) <= limit and asked[-1].endswith(log) and any("prompt trimmed" in n for n in ctx.notes),
       (len(asked[-1]), limit, asked[-1][-80:]))
+# 英語は1トークンおよそ4字なので、英語のプロンプトは英語の上限（40000 字）で数える。
+from instantale_modloader import i18n as loader_i18n  # noqa: E402
+check("上限: 日本語と表に無い言語は PROMPT_CHARS、英語は英語の値",
+      MOD.prompt_chars("ja") == MOD.PROMPT_CHARS and MOD.prompt_chars("zh-Hant") == MOD.PROMPT_CHARS
+      and MOD.prompt_chars("en") == 40000, (MOD.prompt_chars("ja"), MOD.prompt_chars("en")))
+trimmed_before = sum("prompt trimmed" in n for n in ctx.notes)
+with loader_i18n.override("en"):
+    answers.append({"content_violation": "false", "responses": [{"speaker": "アリス", "statement": "x"}]})
+    facilitate(ctx, APP.world.characters["8"])
+    check("英語のプロンプトは日本語の上限では削らない",
+          len(asked[-1]) > limit and sum("prompt trimmed" in n for n in ctx.notes) == trimmed_before,
+          (len(asked[-1]), limit))
+    en_limit = len(asked[-1]) - 100
+    saved_by_language = MOD.PROMPT_CHARS_BY_LANGUAGE
+    MOD.PROMPT_CHARS_BY_LANGUAGE = {"en": en_limit}
+    try:
+        answers.append({"content_violation": "false", "responses": [{"speaker": "アリス", "statement": "x"}]})
+        facilitate(ctx, APP.world.characters["8"])
+        # 呼ぶたびに対話ログが伸びるので、長さではなく人物の塊を削った記録で見る。
+        check("英語のプロンプトは英語の上限で削る",
+              sum("prompt trimmed" in n for n in ctx.notes) > trimmed_before,
+              (len(asked[-1]), en_limit))
+    finally:
+        MOD.PROMPT_CHARS_BY_LANGUAGE = saved_by_language
 MOD.PROMPT_CHARS = saved_chars
 
 ctx.hooks[END](lambda self: None, object())
@@ -776,6 +800,94 @@ FakeClock.run_all()
 ctx.hooks[REFRESH](lambda self, reset_page=False: None, APP)
 check("閉じた後、手が空いてから自前の一覧に戻る", (choices.opened(APP) or {}).get("name") == MOD.TALK_LIST_SCREEN
       and [e.get("text") for e in APP.buttons] == [MOD.START_LABEL, MOD.BACK_LABEL], [e.get("text") for e in APP.buttons])
+
+
+# ---------------------------------------------------------------- 英語の画面（lang/en.json。TECH.md §5.17）
+print("英語の画面")
+from instantale_modloader import i18n  # noqa: E402
+
+GAME_WORDS = {"会話する": "Talk", "やめる": "Cancel"}
+saved_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = types.SimpleNamespace(language="en", tr=lambda s: GAME_WORDS.get(s, s))
+try:
+    with i18n.override("en"):
+        ctx, at = own_talk(("MovePhaseManager", "MovePhaseManager"))
+        check("自前の「会話する」はゲームの表の訳", [e.get("text") for e in APP.buttons][-1] == "Talk",
+              [e.get("text") for e in APP.buttons])
+        APP.display_button_map = [0, 1, 2]
+        ctx.hooks[PRESS](lambda self, i: None, APP, 2)
+        FakeClock.run_all()
+        ctx.hooks[REFRESH](lambda self, reset_page=False: None, APP)
+        labels = [e.get("text") for e in APP.buttons]
+        check("自前の一覧は英語（既定の文言は lang/en.json、「やめる」はゲームの表）",
+              labels == ["Talk with the party", "Cancel"], labels)
+        ctx.hooks[PRESS](lambda self, i: None, APP, 1)
+        FakeClock.run_all()
+        check("終了の選択肢の既定の文言は英語", MOD.end_label() == "Finish Party Talk", MOD.end_label())
+        saved_start = MOD.START_LABEL
+        MOD.START_LABEL = "みんなで話す"
+        try:
+            check("手で書いた文言は書いたまま出す", MOD.start_label() == "みんなで話す", MOD.start_label())
+        finally:
+            MOD.START_LABEL = saved_start
+finally:
+    if saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_languages
+check("日本語では原文のまま", MOD.start_label() == "パーティーメンバーと話す" and MOD.end_label() == "話し合いを終了する",
+      (MOD.start_label(), MOD.end_label()))
+
+# ---------------------------------------------------------------- 英語のプロンプト（TECH.md §5.3）
+print("英語のプロンプト")
+ENGLISH_MANAGER = "scripts.llm.english.llm_manager"
+english_manager = types.ModuleType(ENGLISH_MANAGER)
+english_manager.conversation_facilitator = lambda *a, **k: "en"
+english_manager.conversation_facilitator_after_retrieval = lambda *a, **k: "en"
+sys.modules[ENGLISH_MANAGER] = english_manager
+try:
+    ctx = fresh()
+finally:
+    sys.modules.pop(ENGLISH_MANAGER, None)
+check("英語の facilitator も包む（llm.wrap_prompt）",
+      ctx.hooks.get(ENGLISH_MANAGER + ":conversation_facilitator") is ctx.hooks[FACILITATOR]
+      and ENGLISH_MANAGER + ":conversation_facilitator_after_retrieval" in ctx.hooks, sorted(ctx.hooks))
+store = getattr(sys, MOD.STORE)
+store.update({"active": True, "anchor": "8"})
+answers.append({"content_violation": "false", "responses": [{"speaker": "ハナ", "statement": "仲間の台詞"}]})
+result, _ = facilitate(ctx, APP.world.characters["8"])
+check("日本語: 黙っているアンカーの行動描写と頼みは前と同じ",
+      result.action.statement == "（黙って話を聞いている）" and "英語" not in asked[-1]
+      and asked[-1].startswith(MOD.RULES), asked[-1][-200:])
+check("日本語・表に無い言語: 例の文はそのまま",
+      MOD.rule_examples(MOD.RULES, "ja") == MOD.RULES and MOD.rule_examples(MOD.RULES, "ru") == MOD.RULES)
+check("差し替える例の原文はどれも RULES に在る（表情の説明を足した形にも）",
+      all(old in MOD.RULES and old in MOD.with_expressions(MOD.RULES) for old, _new in MOD.RULE_EXAMPLES["en"]))
+GAME_WORDS_END = {"会話を終了する": "End Conversation"}
+saved_languages = sys.modules.get("scripts.languages")
+sys.modules["scripts.languages"] = types.SimpleNamespace(language="en", tr=lambda s: GAME_WORDS_END.get(s, s))
+try:
+    with i18n.override("en"):
+        answers.append({"content_violation": "false", "responses": [{"speaker": "ハナ", "statement": "A word."}]})
+        result, _ = facilitate(ctx, APP.world.characters["8"])
+        check("英語: 黙っているアンカーは英語の行動描写", result.action.statement == "(listens in silence)",
+              result.action.statement)
+        english_rules = MOD.rule_examples(MOD.RULES, "en")
+        check("英語: 頼みは日本語のまま、出力の言語の指示を足す",
+              asked[-1].startswith(english_rules) and "英語" in asked[-1][len(english_rules):], asked[-1][-200:])
+        check("英語: 行動描写の例は英語の文（日本語の例は残さない）",
+              "（小さく頷く）" not in asked[-1] and "（行動描写）" not in asked[-1]
+              and "(nods slightly)" in asked[-1] and "reply or (action)" in asked[-1], asked[-1][:400])
+        store["active"] = False
+        APP.buttons = [{"text": MOD.END_LABEL, "spec": Spec("ConversationEndManager", ["8"])}]
+        ctx.hooks[REFRESH](lambda self, reset_page=False: None, APP)
+        check("英語: 前の版の「話し合いを終了する」はゲームの表の訳へ戻す",
+              [e["text"] for e in APP.buttons] == ["End Conversation"], [e["text"] for e in APP.buttons])
+finally:
+    if saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_languages
 
 
 # ---------------------------------------------------------------- 表情（版13）

@@ -70,12 +70,14 @@ r"""機能追加: 街に施設を建てる（出資する）。
 import datetime
 import sys
 
-from instantale_modloader import (choices, durations, frames, holdings, llm, loads, modfacility,
-                                  modnpc, npcs, prices, stays, ui)
+from instantale_modloader import (choices, durations, frames, holdings, i18n, llm, loads,
+                                  modfacility, modnpc, npcs, prices, stays, ui)
 from instantale_modloader.state import (UNKNOWN_WORLD, WorldStore, ordered, playthrough_key,
                                         playthrough_key_of_dict)
 
 from . import catalog
+
+t = i18n.translator(__file__)
 
 
 LOG_BASENAME = "facility_investment.log"
@@ -164,41 +166,82 @@ INCOME_COLOSSEUM = 300
 MIN_SIZE_COLOSSEUM = 'town'
 
 #: 主人を誰が作るか。`llm` はゲームと同じ生成 AI に1回だけ聞く（建てるときだけ。数秒）。
-#: `table` は `catalog.KEEPER_POOL` の12人から選ぶ（待ち時間ゼロ、名前は使い回し）。
+#: `table` は `catalog.KEEPER_POOLS` の世界の言語の12人から選ぶ（待ち時間ゼロ、名前は使い回し）。
 KEEPER_SOURCE = "llm"
 
 # ---------------------------------------------------------------- 文言
 #: 役場の窓口の名。「出資する」では何をして何を得るかが分からず、
 #: 「施設を建てて売上を得る」は説明文で選択肢の名ではなかった。役場の他の項目
 #: （市民権の発行）と同じ名詞の形にし、得られるものは本文で言う。
-DESK_LABEL = "施設の建設（出資）"
+DESK_LABEL = i18n.mark("施設の建設（出資）")
 #: 前の版の窓口の名。セーブに焼かれた古い選択肢を掃除するために残す（`OUR_LABEL_PREFIXES`）。
 OLD_DESK_LABELS = ("出資する", "施設を建てて売上を得る")
-BUILD_LABEL = "{}を建てる"
-TIER_LABEL = "{}({}G)"
-STATUS_LABEL = "持っている施設"
+BUILD_LABEL = i18n.mark("{kind}を建てる")
+TIER_LABEL = i18n.mark("{tier}({price}G)")
+STATUS_LABEL = i18n.mark("持っている施設")
+#: ゲームのボタンと同じ字。画面ではゲームの訳（`i18n.game`）で出す。
 CANCEL_LABEL = "やめる"
-COLLECT_LABEL = "売上を受け取る({}G)"
-COLLECT_EMPTY_LABEL = "売上を受け取る(まだ無い)"
+COLLECT_LABEL = i18n.mark("売上を受け取る({gold}G)")
+COLLECT_EMPTY_LABEL = i18n.mark("売上を受け取る(まだ無い)")
 #: 自分の宿屋の無料の宿泊。ゲームの `宿泊する` は自分の宿では伏せるので、泊まり方はこれだけ。
 #: 同じ `宿泊する` を押させて宿代を後から返す形は、払って戻るのが見えず分かりづらい。
-STAY_LABEL = "無料で泊まる"
+STAY_LABEL = i18n.mark("無料で泊まる")
+#: ゲームのボタンと同じ字。画面ではゲームの訳（`i18n.game`）で出す。
 LEAVE_LABEL = "出る"
+#: 「売上を受け取る」を押したときにフェーズへ渡す字。
+COLLECT_PRESS_TEXT = i18n.mark("売上")
 
-BUILT_TEXT = "{area}の{ward}に{name}が建った。{keeper}が{role}として店を開けている。"
-COLLECTED_TEXT = "{keeper}から{days}日ぶんの売上、{gold}Gを受け取った。"
-NOTHING_TEXT = "{keeper}は帳簿を開いたが、まだ渡せるものは無いという。"
-NO_GOLD_TEXT = "手持ちが足りない（{gold}G 必要だ）。"
-NO_ROOM_TEXT = "{area}にこれ以上建てる余地は無いようだ（合計{slots}軒まで）。"
-NO_SIZE_TEXT = "{area}の規模では{kind}は成り立たないと言われた。"
-NO_HUB_TEXT = "この土地には建てられる場所が無いようだ。"
-NO_CHARGE_TEXT = "手続きが済まなかった。"
-DESK_TEXT = ("建設費を払うと{area}（{size}）に主人つきの施設が建つ。"
-             "以後は建物を訪ねるたびに、溜まった売上（1日の額は種類と等級で決まる）を受け取れる。")
-DESK_FULL_TEXT = ("建設費を払うと{area}（{size}）に主人つきの施設が建ち、訪ねるたびに売上を受け取れる。"
-                  "ただし、いまここに建てられるものは無い。条件はこうだ。")
-DESK_NO_SIZE_TEXT = "{area}では施設の建設を受け付けていない（街でだけ建てられる）。"
-GAME_FAILED_TEXT = "{name}は今日はここまでのようだ。出直したほうがよさそうだ。"
+BUILT_TEXT = i18n.mark("{area}の{ward}に{name}が建った。{keeper}が{role}として店を開けている。")
+COLLECTED_TEXT = i18n.mark("{keeper}から{days}日ぶんの売上、{gold}Gを受け取った。")
+NOTHING_TEXT = i18n.mark("{keeper}は帳簿を開いたが、まだ渡せるものは無いという。")
+NO_GOLD_TEXT = i18n.mark("手持ちが足りない（{gold}G 必要だ）。")
+NO_ROOM_TEXT = i18n.mark("{area}にこれ以上建てる余地は無いようだ（合計{slots}軒まで）。")
+NO_SIZE_TEXT = i18n.mark("{area}の規模では{kind}は成り立たないと言われた。")
+NO_HUB_TEXT = i18n.mark("この土地には建てられる場所が無いようだ。")
+NO_CHARGE_TEXT = i18n.mark("手続きが済まなかった。")
+DESK_TEXT = i18n.mark("建設費を払うと{area}（{size}）に主人つきの施設が建つ。"
+                      "以後は建物を訪ねるたびに、溜まった売上（1日の額は種類と等級で決まる）を受け取れる。")
+DESK_FULL_TEXT = i18n.mark("建設費を払うと{area}（{size}）に主人つきの施設が建ち、訪ねるたびに売上を受け取れる。"
+                           "ただし、いまここに建てられるものは無い。条件はこうだ。")
+DESK_NO_SIZE_TEXT = i18n.mark("{area}では施設の建設を受け付けていない（街でだけ建てられる）。")
+GAME_FAILED_TEXT = i18n.mark("{name}は今日はここまでのようだ。出直したほうがよさそうだ。")
+TIERS_TEXT = i18n.mark("{kind}の等級を選ぶ。1日の売上は 並 {basic}G / 上等 {standard}G / 最上 {advanced}G の見込み。")
+STATUS_LINE_TEXT = i18n.mark("{name}（{area}・{ward}・{kind}・{tier}）: 売上 {gold}G（{days}日ぶん）")
+STATUS_EMPTY_TEXT = i18n.mark("持っている施設は無い。")
+
+#: 名前が読めないときの予備の呼び名（画面だけ。帳簿には書かない）。
+WARD_FALLBACK = i18n.mark("区画")
+KEEPER_FALLBACK = i18n.mark("主人")
+AREA_FALLBACK = i18n.mark("この土地")
+PLACE_FALLBACK = i18n.mark("ここ")
+
+#: 「家と施設」の窓の施設の札。
+CARD_CAPTION = i18n.mark("等級")
+CARD_WHERE = i18n.mark("{kind}・{area}")
+CARD_KEEPER = i18n.mark("主人")
+CARD_OWED = i18n.mark("溜まった売上")
+CARD_OWED_VALUE = i18n.mark("{gold}G（{days}日ぶん）")
+CARD_METER_LEFT = i18n.mark("前に受け取った日")
+CARD_METER_FULL = i18n.mark("保管上限 {days}日")
+CARD_METER_LEFT_DAYS = i18n.mark("保管上限まであと{days}日")
+CARD_NOTE = i18n.mark("1日の売上 {income}G　建設費 {price}G（{received}）")
+CARD_FULL_CAUTION = i18n.mark("売上が保管上限に届いている。受け取りに行くまで、これ以上売上は保管できない。")
+RECEIVED_NONE_TEXT = i18n.mark("まだ受け取っていない")
+RECEIVED_TEXT = i18n.mark("受け取り済み {gold}G")
+RECEIVED_PARTIAL_TEXT = i18n.mark("受け取り済み {gold}G 以上")
+RECEIVED_UNKNOWN_TEXT = i18n.mark("受け取った額の記録なし")
+
+#: `catalog.py` の画面に出る語と文型の原文。訳の印は catalog.py の素の `mark` に在り、ここは catalog の表から
+#: 組んだ写し（`catalog_text` が訳を引く字を限るため）。
+CATALOG_WORDS = frozenset(
+    tuple(catalog.SIZE_LABEL.values()) + tuple(catalog.TIER_LABEL.values())
+    + tuple(spec[key] for spec in catalog.KINDS.values() for key in ("label", "keeper_role"))
+    + (catalog.REQUIREMENT_MIN_SIZE, catalog.SLOTS_TEXT, catalog.SLOTS_FULL_TEXT))
+
+
+def catalog_text(text):
+    """`catalog.py` の語・文型を画面の言語で（`CATALOG_WORDS`）。それ以外（種類の鍵のままの値など）はそのまま。"""
+    return t(text) if isinstance(text, str) and text in CATALOG_WORDS else text
 
 #: 主人を作らせる頼み文の名前（`output_data\<世界>\<PC>\<この名>\N.json` に残る）。
 KEEPER_MANAGER = "mod_facility_keeper"
@@ -207,14 +250,51 @@ KEEPER_TIMEOUT = 90
 
 #: 印を失った残骸を文言で見分けて掃除するための前方一致（TECH.md §6.2）。
 OUR_LABEL_PREFIXES = ((DESK_LABEL, STATUS_LABEL) + OLD_DESK_LABELS
-                      + tuple(BUILD_LABEL.format(spec["label"])
+                      + tuple(BUILD_LABEL.format(kind=spec["label"])
                               for spec in catalog.KINDS.values())
                       + ("並(", "上等(", "最上("))
+
+
+def our_labels(app=None):
+    """窓口 `choices` に渡す掃除の前方一致。原文（`OUR_LABEL_PREFIXES`）に、今の言語と英語の訳を足す。
+
+    英語で遊んで焼かれたボタンも、印を失った残骸として外せるように。
+    等級のボタンは値札が動くので、額の前まで（`並(` / `Basic (`）を鍵にする。
+    """
+    out = list(OUR_LABEL_PREFIXES)
+    for lang in (None, "en"):
+        def tr(text, lang=lang):
+            return t.lookup(text, lang)
+        out.extend((tr(DESK_LABEL), tr(STATUS_LABEL)))
+        out.extend(_fmt(tr(BUILD_LABEL), kind=tr(spec["label"])) for spec in catalog.KINDS.values())
+        head = tr(TIER_LABEL).split("{price}", 1)[0]
+        out.extend(_fmt(head, tier=tr(label)) for label in catalog.TIER_LABEL.values())
+    found = []
+    for label in out:
+        if isinstance(label, str) and label and label not in found:
+            found.append(label)
+    return found
 
 
 def main_module():
     """ゲーム本体のモジュール（`instantale.py`）。"""
     return sys.modules.get("__main__")
+
+
+def keeper_pool():
+    """主人の候補の並び（`catalog.KEEPER_POOLS`）。世界の言語（今のプロンプトの言語）の名簿で、表に無い言語は日本語の名簿。
+
+    主人の素データは世界に書かれ、その世界の会話のプロンプトに入る（英語表示では英語の世界だけが開く。GAME.md §2.12.3）。
+    """
+    return llm.for_language(catalog.KEEPER_POOLS, fallback="ja")
+
+
+def world_language():
+    """主人の素データ（素性の文・関係の語）と主人を作らせる答えを書く言語。今のプロンプトの言語で、`keeper_pool` と同じ決め方。
+
+    `catalog` の言語ごとの表に無い言語は、`catalog.form_of` が日本語の形に落とす。
+    """
+    return llm.prompt_language()
 
 
 #: 設定の文型を埋める。書式に無い名前は `{名前}` のまま残し、壊れた書式は素の文字列で返す（ローダの `frames.safe_format`）。
@@ -465,7 +545,7 @@ def apply(ctx):
             return str(stored)
         handle = modnpc.get(app, record.get("keeper"))
         name = getattr(handle, "name", None) if handle is not None else None
-        return name or catalog.keeper_choice(record.get("keeper"))[0]
+        return name or catalog.keeper_choice(record.get("keeper"), pool=keeper_pool())[0]
 
     def generate_keeper(app, record, taken, places):
         """建物の名前・説明と主人をゲームと同じ生成 AI に作らせる。`(主人の素データ, 施設名, 説明)`。
@@ -490,17 +570,20 @@ def apply(ctx):
             record.get("kind"), record.get("tier"), record.get("area_name"),
             record.get("size"), ui.world_overview(app),
             record.get("investor"), taken, places)
+        # プロンプトは日本語のまま。日本語でない世界では出力の言語の指示を足す（TECH.md §5.3「出力の言語の指示」）。
+        lang = world_language()
         answer = llm.ask(ctx, KEEPER_MANAGER,
-                         [{"role": "system", "content": system},
-                          {"role": "user", "content": user}],
+                         llm.add_language_rule([{"role": "system", "content": system},
+                                                {"role": "user", "content": user}], lang),
                          timeout=KEEPER_TIMEOUT, structure=structure,
                          label="investment", write=write)
-        made_name = catalog.made_name_from(answer, places)
-        made_description = catalog.made_description_from(answer) if made_name else ""
+        made_name = catalog.made_name_from(answer, places, lang=lang)
+        made_description = catalog.made_description_from(answer, lang=lang) if made_name else ""
         fields = catalog.keeper_fields_from(
             answer, record.get("kind"), record.get("area_name"),
             made_name or record.get("name"),
-            record.get("keeper"), investor=record.get("investor"), taken=taken)
+            record.get("keeper"), investor=record.get("investor"), taken=taken, pool=keeper_pool(),
+            lang=lang)
         if fields is None:
             write("keeper: the answer was not usable; using the table")
             return None, made_name, made_description
@@ -547,23 +630,23 @@ def apply(ctx):
         # 自分の宿屋の泊まり方はこれだけ（ゲームの `宿泊する` は `HIDDEN_INN_CLASSES` で伏せる）。
         # 同じ入口を押させて後から返す形は、払って戻るのが見えず分かりづらい。
         if kind == "inn":
-            out.append({"key": "stay", "label": STAY_LABEL,
+            out.append({"key": "stay", "label": t(STAY_LABEL),
                         # 伏せたゲームの `宿泊する` と同じ並びで出す。
                         "replaces": ROOM_CLS,
                         "on": lambda info: act(info["app"], "stay", facility_id)})
         # 闘技場の `試合に出る` はゲーム自身が出す（`colosseum` 型。実機）。こちらは足さない。
         gold, _days = owed(app, record)
-        label = COLLECT_LABEL.format(ui.money(gold)) if gold > 0 else COLLECT_EMPTY_LABEL
+        label = t(COLLECT_LABEL, gold=ui.money(gold)) if gold > 0 else t(COLLECT_EMPTY_LABEL)
         out.append({"key": "collect", "label": ui.rewrite_coins(label),
                     "on": lambda info: act(info["app"], "collect", facility_id)})
         return out
 
     def description_of_record(record):
-        """建物の説明。帳簿の `description` → 種類と等級の表の文。"""
+        """建物の説明。帳簿の `description` → 種類と等級の表の文（世界の言語の表）。"""
         text = record.get("description")
         if isinstance(text, str) and text.strip():
             return text.strip()
-        return catalog.description_of(record.get("kind"), record.get("tier"))
+        return catalog.description_of(record.get("kind"), record.get("tier"), lang=world_language())
 
     def fill_descriptions(app):
         """`description` を持たない持ち株に表の文を書く。書いたら帳簿を保存する。
@@ -576,8 +659,9 @@ def apply(ctx):
         for record in holdings_of(app):
             if isinstance(record.get("description"), str):
                 continue
-            text = catalog.description_of(record.get("kind"), record.get("tier"))
-            items = [(k, v) for k, v in record.items() if k != "description"]
+            # 書くのは説明を持たない持ち株だけ（書いてある説明は言語によらず書き換えない）。
+            text = catalog.description_of(record.get("kind"), record.get("tier"), lang=world_language())
+            items =[(k, v) for k, v in record.items() if k != "description"]
             record.clear()
             for k, v in items:
                 record[k] = v
@@ -630,7 +714,8 @@ def apply(ctx):
                     "tier": record.get("tier"),
                     "owner": keeper_id},
             choices=lambda info: building_choices(info["app"], info["facility_id"]),
-            exit_label=LEAVE_LABEL,
+            # 登録は塗り直しのたびに走るので、言語を替えても次の塗り直しで出口の字が揃う。
+            exit_label=lambda: i18n.game(LEAVE_LABEL),
             # 持ち株の建物はロードで必ず建ち直る（手放す経路がまだ無い）。
             keep_inside=True,
             # 自分の宿ではゲームの `宿泊する`（宿代を取る）を出さない。
@@ -657,14 +742,17 @@ def apply(ctx):
                 catalog.keeper_fields(record.get("kind"), record.get("area_name"),
                                       record.get("name"), keeper_id,
                                       investor=record.get("investor"),
-                                      name=record.get("keeper_name"))
+                                      name=record.get("keeper_name"), pool=keeper_pool(),
+                                      lang=world_language())
             modnpc.register(
                 OWNER, npc_id=keeper_id,
                 fields=fields,
                 # 会話の頼み文に毎回足す。相手が出資者本人だと主人に分からせる
                 # （`profile` は控えの写しが勝つので、出資者の一文を持たずに生まれた主人にはここでしか届かない）。
+                # 文の言語は足す先のリクエストの言語（`info["lang"]`。無ければ今のプロンプトの言語）。
                 notes=lambda info: catalog.keeper_notes(
-                    investor_name(info.get("app"), record), record.get("name")),
+                    investor_name(info.get("app"), record), record.get("name"),
+                    lang=info.get("lang") or llm.prompt_language()),
                 write=write)
         return facility_id
 
@@ -708,17 +796,19 @@ def apply(ctx):
         if not isinstance(relationship, dict):
             relationship = {}
             handle.relationship = relationship
+        lang = world_language()
         player = npcs.player_row(handle)        # 欄の読み取りはローダの npcs（作るのはここ）
         if player is None:
-            relationship["player"] = dict(catalog.keeper_relationship()["player"])
+            relationship["player"] = dict(catalog.keeper_relationship(lang)["player"])
             return True
         affinity = npcs.affinity_value(handle)  # float の扱いをほかの MOD と揃える（読めなければ None）
         if affinity is not None and affinity >= catalog.KEEPER_AFFINITY:
             return False
         player["affinity"] = catalog.KEEPER_AFFINITY
         tags = player.get("relationship")
-        if isinstance(tags, list) and "出資者" not in tags:
-            tags.append("出資者")
+        # 関係の語は世界の言語で書く。既に入っているかは全部の言語の語で見る（前に書いた語を二重にしない）。
+        if isinstance(tags, list) and not any(word in tags for word in catalog.INVESTOR_LABELS.values()):
+            tags.append(catalog.form_of(catalog.INVESTOR_LABELS, lang))
         return True
 
     # ctx の値は apply() の間だけ（TECH.md §6.1）。フックから呼ぶ note_keeper のために控える。
@@ -858,9 +948,9 @@ def apply(ctx):
             handle = modnpc.get(app, keeper_id, world=world) if keeper_id else None
             if not name:
                 name = getattr(handle, "name", None) \
-                    or catalog.keeper_choice(keeper_id)[0]
+                    or catalog.keeper_choice(keeper_id, pool=keeper_pool())[0]
             if name in used:
-                was, name = name, catalog.keeper_choice(keeper_id, used)[0]
+                was, name = name, catalog.keeper_choice(keeper_id, used, pool=keeper_pool())[0]
                 if name in used:
                     warn_once(("keeper-name", keeper_id),
                               "WARN keeper: {!r} is already used in this world and the "
@@ -908,8 +998,8 @@ def apply(ctx):
         if not ok:
             write("build: {} refused in area {!r} ({})".format(kind, area_id, why))
             text = {"size": NO_SIZE_TEXT, "cap": NO_ROOM_TEXT}.get(why, NO_HUB_TEXT)
-            screen.say(app, _fmt(text, area=area_name, kind=spec["label"],
-                                 slots=catalog.slots(area_size(app, area_id))))
+            screen.say(app, t(text, area=area_name, kind=catalog_text(spec["label"]),
+                              slots=catalog.slots(area_size(app, area_id))))
             return False
         size = area_size(app, area_id)
         price = cost_of(kind, tier, size)
@@ -918,7 +1008,7 @@ def apply(ctx):
             write("WARN build: cannot read the gold or the price")
             return False
         if gold < price:
-            screen.say(app, ui.rewrite_coins(_fmt(NO_GOLD_TEXT, gold=ui.money(price))))
+            screen.say(app, ui.rewrite_coins(t(NO_GOLD_TEXT, gold=ui.money(price))))
             return False
         serial = next_serial(app, area_id)
         facility_id = facility_id_for(area_id, serial)
@@ -926,7 +1016,7 @@ def apply(ctx):
         places = place_names(app)
         # 表から選ぶときも、その世界で使っている建物の名前は飛ばす
         # （鍵だけで選ぶと、別の世界でも同じ土地の同じ番号なら同じ名前になる）。
-        name = catalog.facility_name(kind, tier, area_name, facility_id, taken=places)
+        name = catalog.facility_name(kind, tier, area_name, facility_id, taken=places, lang=world_language())
         day = ui.game_day(app)
         record = {
             "area": area_id,
@@ -941,7 +1031,7 @@ def apply(ctx):
             "tier": tier,
             "size": size,
             "name": name,
-            "description": catalog.description_of(kind, tier),
+            "description": catalog.description_of(kind, tier, lang=world_language()),
             "price": price,
             "built": day,
             "collected": day,
@@ -960,7 +1050,8 @@ def apply(ctx):
             record["description"] = made_description
         if made is None:
             made = catalog.keeper_fields(kind, area_name, name, keeper_id,
-                                         investor=record.get("investor"), taken=taken)
+                                         investor=record.get("investor"), taken=taken, pool=keeper_pool(),
+                                         lang=world_language())
         record["keeper_fields"] = made
         record["keeper_name"] = made.get("name")
         register_holding(record)
@@ -975,7 +1066,7 @@ def apply(ctx):
         facility = modfacility.spawn(app, facility_id, area_id, fresh=True, write=write)
         if facility is None:
             undo()
-            screen.say(app, NO_HUB_TEXT)
+            screen.say(app, t(NO_HUB_TEXT))
             return False
         if modnpc.spawn(app, keeper_id, write=write) is not None:
             modnpc.place(app, keeper_id, area_id, facility_id, owner=True, write=write)
@@ -989,7 +1080,7 @@ def apply(ctx):
                        on_error=lambda msg: write("WARN build: " + msg)) is None:
             undo()
             write("WARN build: cannot charge {}; {!r} was not built".format(price, name))
-            screen.say(app, NO_CHARGE_TEXT)
+            screen.say(app, t(NO_CHARGE_TEXT))
             return False
         bucket_of(current_key(app))["holdings"].append(record)
         save(app)
@@ -999,10 +1090,10 @@ def apply(ctx):
         spot = (modfacility.registry().get(facility_id) or {}).get("placed") or ()
         hub = modfacility.facility_of(app, spot[2]) if len(spot) > 2 else None
         hub = hub or (ui.find_facility(area, spot[2])[0] if len(spot) > 2 else None)
-        screen.say(app, _fmt(BUILT_TEXT, area=area_name, name=name,
-                             ward=getattr(hub, "name", None) or "区画",
-                             keeper=keeper_name(app, record),
-                             role=spec.get("keeper_role", "主人")))
+        screen.say(app, t(BUILT_TEXT, area=area_name, name=name,
+                          ward=getattr(hub, "name", None) or t(WARD_FALLBACK),
+                          keeper=keeper_name(app, record),
+                          role=catalog_text(spec.get("keeper_role")) or t(KEEPER_FALLBACK)))
         return True
 
     def add_received(record, gold, before):
@@ -1023,14 +1114,14 @@ def apply(ctx):
         gold, days = owed(app, record)
         who = keeper_name(app, record)
         if gold <= 0:
-            screen.say(app, _fmt(NOTHING_TEXT, keeper=who))
+            screen.say(app, t(NOTHING_TEXT, keeper=who))
             return 0
         # 渡せたときだけ受け取った日を進める（逆の順では、渡せなかった売上が消える）。
         if ui.add_gold(app, gold, refresh=True,
                        on_error=lambda msg: write("WARN collect: " + msg)) is None:
             write("WARN collect: cannot pay {}G at {!r}; the books stay as they are".format(
                 gold, record.get("name")))
-            screen.say(app, NO_CHARGE_TEXT)
+            screen.say(app, t(NO_CHARGE_TEXT))
             return 0
         today = ui.game_day(app)
         before = record.get("collected")
@@ -1039,8 +1130,8 @@ def apply(ctx):
         save(app)
         save_soon(app, "collect")
         write("collected: {}G for {} day(s) at {!r}".format(gold, days, record.get("name")))
-        screen.say(app, ui.rewrite_coins(_fmt(COLLECTED_TEXT, keeper=who, days=days,
-                                              gold=ui.money(gold))))
+        screen.say(app, ui.rewrite_coins(t(COLLECTED_TEXT, keeper=who, days=days,
+                                           gold=ui.money(gold))))
         return gold
 
     # ------------------------------------------------------------ 中でできること
@@ -1071,7 +1162,7 @@ def apply(ctx):
                              "quality": quality}
         write("stay: starting {} months={} quality={!r} at {!r}".format(
             STAY_CLS, months, quality, record.get("name")))
-        screen.start_phase(app, phase, STAY_LABEL)
+        screen.start_phase(app, phase, t(STAY_LABEL))
 
     def end_stay(app, why):
         if state.get("own_stay") is None:
@@ -1123,7 +1214,7 @@ def apply(ctx):
         ボタンは窓口 `choices` の MOD だけの画面（`desk_screen`）が組む。下の役場の選択肢は窓口が残す。
         """
         area = ui.current_area(app)
-        area_name = frames.short(getattr(area, "name", ""), 40) or "この土地"
+        area_name = frames.short(getattr(area, "name", ""), 40) or t(AREA_FALLBACK)
         lines = []
         buildable = 0
         no_hub = False
@@ -1135,19 +1226,21 @@ def apply(ctx):
                 buildable += 1
             # 本文に出すのは**建たない種類の条件だけ**。
             # 建つ種類の値札は選択肢を押した先（等級の画面）で出る。
-            line = catalog.requirement_text(kind, size, min_size_of(kind))
+            line = catalog.requirement_text(kind, size, min_size_of(kind), tr=catalog_text)
             if line:
                 lines.append(line)
         if size is None:
-            screen.say(app, _fmt(DESK_NO_SIZE_TEXT, area=area_name))
+            screen.say(app, t(DESK_NO_SIZE_TEXT, area=area_name))
         else:
-            head = _fmt(DESK_TEXT if buildable else DESK_FULL_TEXT,
-                        area=area_name, size=catalog.SIZE_LABEL.get(size, size))
+            template = DESK_TEXT if buildable else DESK_FULL_TEXT
+            head = t(template, area=area_name,
+                     size=catalog_text(catalog.SIZE_LABEL.get(size, size)))
             # 合計の軒数が先、種類ごとの「その規模には建たない」が後。
             lines.insert(0, catalog.slots_text(
-                size, built_here(app, ui.area_id_of(area)) if area is not None else 0))
+                size, built_here(app, ui.area_id_of(area)) if area is not None else 0,
+                tr=catalog_text))
             if no_hub:
-                lines.append(NO_HUB_TEXT)
+                lines.append(t(NO_HUB_TEXT))
             screen.say(app, "\n".join([head] + lines))
         write("desk: {} kind(s) offered in area {!r} ({})".format(
             buildable, ui.area_id_of(area) if area is not None else None, size))
@@ -1162,11 +1255,13 @@ def apply(ctx):
         for kind in catalog.enabled_kinds():
             ok, _why = room_for(app, area, kind) if area is not None else (False, "size")
             if ok:
-                text = BUILD_LABEL.format(catalog.kind_of(kind)["label"])
+                text = t(BUILD_LABEL, kind=catalog_text(catalog.kind_of(kind)["label"]))
                 out.append(choices.Choice(text, on_press=_press("kind", kind, None, text)))
         if holdings_of(app):
-            out.append(choices.Choice(STATUS_LABEL, on_press=_press("status", None, None, STATUS_LABEL)))
-        out.append(choices.Choice(CANCEL_LABEL, on_press=_press("cancel", None, None, CANCEL_LABEL)))
+            status = t(STATUS_LABEL)
+            out.append(choices.Choice(status, on_press=_press("status", None, None, status)))
+        cancel = i18n.game(CANCEL_LABEL)
+        out.append(choices.Choice(cancel, on_press=_press("cancel", None, None, cancel)))
         return out
 
     def show_tiers(app, kind):
@@ -1177,10 +1272,10 @@ def apply(ctx):
             back(app, "no area")
             return
         size = area_size(app, ui.area_id_of(area))
-        income = [income_of(kind, t, size) for t in catalog.TIERS]
-        screen.say(app, ui.rewrite_coins(
-            "{}の等級を選ぶ。1日の売上は 並 {}G / 上等 {}G / 最上 {}G の見込み。".format(
-                spec["label"], *[ui.money(v) for v in income])))
+        income = {tier: ui.money(income_of(kind, tier, size)) for tier in catalog.TIERS}
+        screen.say(app, ui.rewrite_coins(t(
+            TIERS_TEXT, kind=catalog_text(spec["label"]), basic=income["basic"],
+            standard=income["standard"], advanced=income["advanced"])))
         choices.open_screen(app, state["owner"], TIERS_SCREEN, {"kind": kind})
 
     def tiers_screen(app, view, data):
@@ -1195,9 +1290,11 @@ def apply(ctx):
             price = cost_of(kind, tier, size)
             if price is None:
                 continue
-            text = ui.rewrite_coins(TIER_LABEL.format(catalog.TIER_LABEL[tier], ui.money(price)))
+            text = ui.rewrite_coins(t(TIER_LABEL, tier=catalog_text(catalog.TIER_LABEL[tier]),
+                                      price=ui.money(price)))
             out.append(choices.Choice(text, on_press=_press("tier", kind, tier, text)))
-        out.append(choices.Choice(CANCEL_LABEL, on_press=_press("cancel", None, None, CANCEL_LABEL)))
+        cancel = i18n.game(CANCEL_LABEL)
+        out.append(choices.Choice(cancel, on_press=_press("cancel", None, None, cancel)))
         return out
 
     def show_status(app):
@@ -1207,15 +1304,14 @@ def apply(ctx):
             spot = (modfacility.registry().get(str(record.get("facility"))) or {}).get("placed")
             area = ui.world_areas(app).get(str(record.get("area")))
             hub = ui.find_facility(area, spot[2])[0] if (area is not None and spot) else None
-            where = "{}・{}".format(record.get("area_name"),
-                                    getattr(hub, "name", None) or "区画")
-            lines.append("{}（{}・{}・{}）: 売上 {}G（{}日ぶん）".format(
-                record.get("name"), where,
-                catalog.kind_of(record.get("kind"))["label"]
-                if catalog.kind_of(record.get("kind")) else record.get("kind"),
-                catalog.TIER_LABEL.get(record.get("tier"), record.get("tier")),
-                ui.money(gold), days))
-        screen.say(app, ui.rewrite_coins("\n".join(lines) if lines else "持っている施設は無い。"))
+            spec = catalog.kind_of(record.get("kind"))
+            lines.append(t(
+                STATUS_LINE_TEXT, name=record.get("name"), area=record.get("area_name"),
+                ward=getattr(hub, "name", None) or t(WARD_FALLBACK),
+                kind=catalog_text(spec["label"]) if spec else record.get("kind"),
+                tier=catalog_text(catalog.TIER_LABEL.get(record.get("tier"), record.get("tier"))),
+                gold=ui.money(gold), days=days))
+        screen.say(app, ui.rewrite_coins("\n".join(lines) if lines else t(STATUS_EMPTY_TEXT)))
         back(app, "status")
 
     def back(app, why="back"):
@@ -1257,7 +1353,7 @@ def apply(ctx):
         if state["acting"]:
             write("ignored {!r}: the previous press is still running".format(action))
             return
-        text = {"collect": "売上", "stay": STAY_LABEL}.get(action, action)
+        text = {"collect": t(COLLECT_PRESS_TEXT), "stay": t(STAY_LABEL)}.get(action, action)
         run_phase(app, text, action, facility_id=facility_id)
 
     # ------------------------------------------------------------ 役場のボタン
@@ -1272,8 +1368,9 @@ def apply(ctx):
             return None
         if not at_office(app):
             return None
-        return [choices.Choice(DESK_LABEL, place=choices.at(max(len(view.buttons) - 1, 0)),
-                               on_press=_press("desk", None, None, DESK_LABEL))]
+        label = t(DESK_LABEL)
+        return [choices.Choice(label, place=choices.at(max(len(view.buttons) - 1, 0)),
+                               on_press=_press("desk", None, None, label))]
 
     # ================================================================ フック
     def refresh_choices(self, _buttons):
@@ -1303,7 +1400,7 @@ def apply(ctx):
     # 役場の「出資する」は `offer`、出資の窓口と等級の画面は MOD だけの画面
     state["owner"] = choices.provide(ctx, screen, refresh=refresh_choices, offer=offer,
                                      screens={DESK_SCREEN: desk_screen, TIERS_SCREEN: tiers_screen},
-                                     labels=list(OUR_LABEL_PREFIXES))
+                                     labels=our_labels)
 
     def register_before_load(app, key):
         """読む周回の持ち株の層を、`World.__init__` の orig より前に積む。積んだ鍵を返す。
@@ -1506,7 +1603,7 @@ def apply(ctx):
                 record.get("name")))
             ctx.log_exc("investment: the game's {} failed at {!r}".format(
                 what, record.get("name")))
-            screen.say(app, _fmt(GAME_FAILED_TEXT, name=record.get("name") or "ここ"))
+            screen.say(app, t(GAME_FAILED_TEXT, name=record.get("name") or t(PLACE_FALLBACK)))
             recover(app, what)
             return None
 
@@ -1537,11 +1634,12 @@ def apply(ctx):
         got = record.get("received")
         if isinstance(got, int) and not isinstance(got, bool):
             if got <= 0 and not record.get("received_partial"):
-                return "まだ受け取っていない"
-            return "受け取り済み {}G{}".format(ui.money(got), " 以上" if record.get("received_partial") else "")
+                return t(RECEIVED_NONE_TEXT)
+            template = RECEIVED_PARTIAL_TEXT if record.get("received_partial") else RECEIVED_TEXT
+            return t(template, gold=ui.money(got))
         if record.get("collected") == record.get("built"):
-            return "まだ受け取っていない"
-        return "受け取った額の記録なし"
+            return t(RECEIVED_NONE_TEXT)
+        return t(RECEIVED_UNKNOWN_TEXT)
 
     def notice_full(app):
         """売上が保管上限に届いた建物があれば「家と施設」の行に赤い点を付ける（届くたびに1度）。"""
@@ -1571,19 +1669,23 @@ def apply(ctx):
             spec = catalog.kind_of(record.get("kind")) or {}
             tier = record.get("tier")
             full = hold > 0 and days >= hold
-            card = {"name": record.get("name") or "", "caption": "等級",
-                    "where": "{}・{}".format(spec.get("label") or record.get("kind") or "",
-                                            record.get("area_name") or ""),
-                    "badge": (catalog.TIER_LABEL.get(tier, tier or ""), TIER_TONES.get(tier, "plain")),
-                    "rows": [("主人", keeper_name(app, record)),
-                             ("溜まった売上", "{}G（{}日ぶん）".format(ui.money(gold), days))],
+            card = {"name": record.get("name") or "", "caption": t(CARD_CAPTION),
+                    "where": t(CARD_WHERE,
+                               kind=catalog_text(spec.get("label")) or record.get("kind") or "",
+                               area=record.get("area_name") or ""),
+                    "badge": (catalog_text(catalog.TIER_LABEL.get(tier, tier or "")),
+                              TIER_TONES.get(tier, "plain")),
+                    "rows": [(t(CARD_KEEPER), keeper_name(app, record)),
+                             (t(CARD_OWED), t(CARD_OWED_VALUE, gold=ui.money(gold), days=days))],
                     "meter_after": 2,
                     "meter": {"ratio": days / float(hold) if hold > 0 else 0, "tone": "bad" if full else "fair",
-                              "left": "前に受け取った日",
-                              "right": "保管上限 {}日".format(hold) if full else "保管上限まであと{}日".format(hold - days)},
-                    "notes": ["1日の売上 {}G　建設費 {}G（{}）".format(
-                        ui.money(per_day(record)), ui.money(record.get("price") or 0), received_text(record))],
-                    "cautions": [("売上が保管上限に届いている。受け取りに行くまで、これ以上売上は保管できない。", "bad")] if full else []}
+                              "left": t(CARD_METER_LEFT),
+                              "right": t(CARD_METER_FULL, days=hold) if full
+                              else t(CARD_METER_LEFT_DAYS, days=hold - days)},
+                    "notes": [t(CARD_NOTE, income=ui.money(per_day(record)),
+                                price=ui.money(record.get("price") or 0),
+                                received=received_text(record))],
+                    "cautions": [(t(CARD_FULL_CAUTION), "bad")] if full else []}
             cards.append(card)
             income += int(gold)
             if here and str(record.get("area")) == here:

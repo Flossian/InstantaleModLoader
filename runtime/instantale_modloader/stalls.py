@@ -41,8 +41,11 @@ import sys
 import threading
 import time
 
-from . import config, log, log_exc, ui
+from . import config, i18n, log, log_exc, ui
 from . import llm
+
+#: 画面の文の訳（ローダの表 `lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 #: `settings/loader.json` の切り替え。無いか真偽値でなければ入（True）。
 FLAG = "stall_guard"
@@ -82,7 +85,17 @@ WATCH_POLL = 2.0
 WATCH_SECONDS = 600.0
 
 #: 本文の欄に出す文の書き出し。ゲームの文と見分けるため。
-PREFIX = "［MOD ローダ］"
+PREFIX = i18n.mark("［MOD ローダ］")
+
+#: 本文の欄と世界作成の画面に出す文（`show` に渡す。行ごとに `PREFIX` が付く）。
+VIA_TEXT = i18n.mark("（{mod} を経由）")
+ABORTED_TEXT = i18n.mark("この行動は中断した。\n選択肢を戻した。")
+WAIT_DIED_TEXT = i18n.mark("処理が途中で止まった: {summary}{via}。\n選択肢を戻したが、状態が途中のままの可能性がある。")
+BACKGROUND_DIED_TEXT = i18n.mark("裏の処理が止まった: {summary}{via}。")
+WORLD_ABORTED_TEXT = i18n.mark("世界の生成を中断した（{manager}）: {summary}")
+WORLD_DIED_TEXT = i18n.mark("世界の生成が途中で止まった: {summary}{via}")
+WORLD_RETRY_TEXT = i18n.mark("\n「生成する」を押し直せる。")
+SEND_FAILED_TEXT = i18n.mark("LLM への依頼が失敗した（{manager}）: {summary}")
 
 #: `LLMRequestFailed` の印。注入し直すとクラスが別物になるので、isinstance ではなくこれで見る。
 FAILED_MARK = "_instantale_llm_request_failed"
@@ -398,7 +411,8 @@ def show(text, *, end_wait=False, world=False):
     `world` か、いま世界作成の画面が出ていれば、そちらの文の欄に出して画面の待機を終える。
     """
     # 一文一行で出すので、どの行もゲームの文と見分けられるよう行ごとに印を付ける。
-    text = "\n".join(PREFIX + line for line in text.split("\n"))
+    prefix = t(PREFIX)
+    text = "\n".join(prefix + line for line in text.split("\n"))
     fresh = _fresh(text)
 
     def run():
@@ -448,23 +462,22 @@ def on_thread_crash(exc_type, exc_value, exc_traceback):
         on_send_crash(thread, exc_value, tb)
         return
     via = mod_of(tb)
-    via_text = "（{} を経由）".format(via) if via else ""
+    via_text = t(VIA_TEXT, mod=via) if via else ""
     if target in WORLD_THREADS:
         on_world_crash(thread, exc_value, via, via_text)
         return
     if getattr(exc_value, FAILED_MARK, False):
         log("stall guard: {} stopped after the failed llm request {}".format(
             thread, getattr(exc_value, "manager_name", "?")))
-        show("この行動は中断した。\n選択肢を戻した。", end_wait=target in WAIT_THREADS)
+        show(t(ABORTED_TEXT), end_wait=target in WAIT_THREADS)
         return
     summary = summary_of(exc_value)
     log("stall guard: {} died: {}{}".format(thread, summary, " via " + via if via else ""),
         level="WARN")
     if target in WAIT_THREADS:
-        show("処理が途中で止まった: {}{}。\n選択肢を戻したが、状態が途中のままの可能性がある。".format(
-            summary, via_text), end_wait=True)
+        show(t(WAIT_DIED_TEXT, summary=summary, via=via_text), end_wait=True)
     else:
-        show("裏の処理が止まった: {}{}。".format(summary, via_text))
+        show(t(BACKGROUND_DIED_TEXT, summary=summary, via=via_text))
 
 
 def on_world_crash(thread, exc, via, via_text):
@@ -476,13 +489,13 @@ def on_world_crash(thread, exc, via, via_text):
         summary = getattr(exc, "summary", None) or "?"
         log("stall guard: {} stopped after the failed llm request {}".format(
             thread, getattr(exc, "manager_name", "?")))
-        text = "世界の生成を中断した（{}）: {}".format(getattr(exc, "manager_name", "?"), summary)
+        text = t(WORLD_ABORTED_TEXT, manager=getattr(exc, "manager_name", "?"), summary=summary)
     else:
         summary = summary_of(exc)
         log("stall guard: {} died: {}{}".format(thread, summary, " via " + via if via else ""),
             level="WARN")
-        text = "世界の生成が途中で止まった: {}{}".format(summary, via_text)
-    show(text + "\n「生成する」を押し直せる。", end_wait=True, world=True)
+        text = t(WORLD_DIED_TEXT, summary=summary, via=via_text)
+    show(text + t(WORLD_RETRY_TEXT), end_wait=True, world=True)
 
 
 def on_send_crash(thread, exc, tb):
@@ -490,7 +503,7 @@ def on_send_crash(thread, exc, tb):
     manager_name = values.get("manager_name") or "?"
     summary = summary_of(exc)
     log("stall guard: {} for {} died: {}".format(thread, manager_name, summary), level="WARN")
-    show("LLM への依頼が失敗した（{}）: {}".format(manager_name, summary))
+    show(t(SEND_FAILED_TEXT, manager=manager_name, summary=summary))
     request_id = values.get("request_id")
     current = values.get("current_request_id")
     if values.get("abandoned") or (current is not None and request_id is not None
@@ -626,7 +639,8 @@ def _install_send(ctx):
                 return None
             raise LLMRequestFailed(manager_name, getattr(result, "summary", "?"))
 
-    llm.watch_aliases(ctx, [target for target, _ns in llm.MANAGER_SEND_TARGETS], hook,
+    # 言語別のモジュールの送信関数も見る（英語表示では日本語用が使われない。GAME.md §2.12.3）
+    llm.watch_aliases(ctx, [target for target, _ns in llm.all_send_targets()], hook,
                       label="stall guard")
 
 

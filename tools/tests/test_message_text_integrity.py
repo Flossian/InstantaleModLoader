@@ -167,11 +167,45 @@ def run():
           hud.text_display.text == bounded, repr(hud.text_display.text))
     check("leaves the game's display text unchanged",
           hud.display_text == long_text, repr(hud.display_text))
+    from instantale_modloader import i18n
+    with i18n.override("en"):
+        check("the omitted-text notice is translated in English",
+              i18n.translator(MOD_PATH)(mod.TRUNCATED_NOTICE) == "[Earlier text omitted to reduce display load]\n")
     check("height recalculation is deferred", hud.height_updates == 0,
           hud.height_updates)
     CLOCK.tick()
     check("height recalculation follows display limiting", hud.height_updates == 1,
           hud.height_updates)
+
+    # 英語表示は英数字の幅が全角の約半分なので、設定の字数の倍を載せる。
+    check("the Japanese display keeps the setting's count",
+          mod.display_chars("ja") == mod.DISPLAY_CHARS, mod.display_chars("ja"))
+    check("the English display keeps twice the setting's count",
+          mod.display_chars("en") == mod.DISPLAY_CHARS * 2, mod.display_chars("en"))
+    check("a language without a row keeps the Japanese count",
+          mod.display_chars("zh-Hant") == mod.DISPLAY_CHARS, mod.display_chars("zh-Hant"))
+    english = "word " * (mod.DISPLAY_CHARS * 3 // 10)  # 1.5 倍の字数
+    with i18n.override("en"):
+        en_hud = FakeHUD()
+        en_hud.show("short")
+        en_hud.show(english)
+        check("English text up to twice the count is shown whole",
+              en_hud.text_display.text == PREFIX + english, len(en_hud.text_display.text))
+        longer = english * 2
+        en_hud.show(longer)
+        notice = i18n.translator(MOD_PATH)(mod.TRUNCATED_NOTICE)
+        check("longer English text keeps the latest twice-the-count characters",
+              en_hud.text_display.text == PREFIX + notice + longer[-mod.DISPLAY_CHARS * 2:],
+              len(en_hud.text_display.text))
+    CLOCK.tick()
+    ja_hud = FakeHUD()
+    ja_hud.show("短文")
+    ja_hud.show(english)
+    check("the same text is cut at the setting's count in Japanese",
+          ja_hud.text_display.text.endswith(english[-mod.DISPLAY_CHARS:])
+          and len(ja_hud.text_display.text) < len(PREFIX) + len(english),
+          len(ja_hud.text_display.text))
+    CLOCK.tick()
     # テクスチャの作り直しは
     # Kivy 自身が（テキストを変えた時点で）次のフレームに予約する。
     # ここで自分でも呼ぶと1文字ごとに二度手間になり、

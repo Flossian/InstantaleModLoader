@@ -65,7 +65,7 @@ import time
 import typing
 import weakref
 
-from instantale_modloader import (choices, frames, items, llm, modfacility, modnpc, save_lookup, shop_lineup,
+from instantale_modloader import (choices, frames, i18n, items, llm, modfacility, modnpc, save_lookup, shop_lineup,
                                   shopping, ui, value_limits)
 from instantale_modloader.state import process_store
 
@@ -80,7 +80,10 @@ LOG_BASENAME = "shop_lineup.log"
 #: 再注入しても1組だけ持つ（写した入口と、見回った世界）。
 STORE_ATTR = "_instantale_shop_lineup_store"
 
-#: 店の入口の文言。`Facility.choices` の鍵（GAME.md §2.2）。
+#: 店の入口の文言。`Facility.choices` の鍵（GAME.md §2.2）の原文。
+#: 英語の世界の施設は鍵をゲームの訳（`Trade`）で持つので、店の鍵はローダの `ui.choice_key` で探し、
+#: 宿屋と鍛冶屋には店で見つけた鍵のまま足す。いまの画面へ差し込むボタンの字はゲームの訳の表で引く
+#: （`i18n.game`。TECH.md §5.17）。
 SHOP_CHOICE = "売買する"
 SHOP_CLS = "ShoppingStartManagerRemake"
 #: ローダの窓口 `save_lookup` の場面の名前。直している MOD（`146_`）が居れば、素データに無い施設でも入口を出す。
@@ -95,6 +98,7 @@ ENTRY_TYPES = {
 }
 
 #: 主との会話の LLM と、返答の種類・説明の文の位置（recon の署名。0 起点）。
+#: 英語のモジュールの同じ名前の関数にも包みを当てる（`llm.wrap_prompt`。TECH.md §5.3）。
 TALK_TARGETS = {
     "scripts.llm.llm_manager:conversation_facilitator": (8, 10),
     "scripts.llm.llm_manager:conversation_facilitator_after_retrieval": (8, 9),
@@ -103,10 +107,27 @@ SELLING_TYPE = "selling_response"
 #: ゲームが店の主に添える説明の1行（exe の定数の写し）と、その後に続くゲームの行の頭。
 SELLING_LINE = "  - 売買の提案の場合: selling_responseとして返答を記述。"
 OTHER_LINE = "  - それ以外のあらゆる要求や取引"
+#: `OTHER_LINE` で始まるゲームの行の全文（ゲームの訳の表の原文。行末の改行まで含めて表に載っている）。
+#: 英語の説明の文では、この行の訳（`i18n.game_forms`）の前に入れる。
+OTHER_LINES = (
+    "  - それ以外のあらゆる要求や取引: casual_responseとして返答を記述する。\n",
+    "  - それ以外のあらゆる要求や取引: casual_responseとして拒否を記述\n",
+)
 #: 宿屋と鍛冶屋の主に添える、売り買いしている品の一文。
 SELLS = {
     "inn": "この宿では料理・飲み物・酒と少しの回復薬を売っていて、客の品の買い取りもする。",
     "blacksmith": "この鍛冶屋では武器と防具を売っていて、客の品の買い取りもする。",
+}
+#: 言語ごとの1行の頭と品の一文（`llm.for_language` で引く。表に無い言語は日本語の原文）。
+#: 英語の頭はゲームの訳の表の `SELLING_LINE` の訳と同じ文（英語の店の主の説明の文に入る行）。
+SELLING_LINES = {"ja": SELLING_LINE, "en": "  - For trade offers: write the reply in selling_response."}
+SELLS_BY_LANGUAGE = {
+    "ja": SELLS,
+    "en": {
+        "inn": " This inn sells food, drinks and liquor, along with a few healing potions, "
+               "and also buys items from customers.",
+        "blacksmith": " This smithy sells weapons and armor, and also buys items from customers.",
+    },
 }
 
 FACILITY_INIT = "__main__:Facility.__init__"
@@ -178,6 +199,10 @@ FILL_MAX = 6
 #: 足す品の頼み。記録の名前・待つ秒数。
 FILL_MANAGER = "mod_shop_lineup"
 FILL_TIMEOUT = 90
+#: 足す品の名前の上限（字）。言語ごとの表は `llm.for_language` で引く（表に無い言語は日本語の値）。
+#: 英語は日本語の1字が2〜3字に当たる見込みで、同じ長さの名前が収まる値にした（312 と同じ）。
+FILL_NAME_LIMIT = 40
+FILL_NAME_LIMITS = {"ja": FILL_NAME_LIMIT, "en": 80}
 #: 足す品の種類（`312_shop_restock` と同じ語彙。ゲームの生成入口 `generate_item_from_item_data` の細分）。
 #: 武器・防具は頼まない。
 FILL_TYPES = {
@@ -250,10 +275,30 @@ def rewrite_text(text, facility_type, mixed=None, notes=""):
     return text, hits
 
 
-def add_selling(response_list, instruction, facility_type):
+def selling_line(facility_type, lang="ja"):
+    """説明の文に入れる1行（行末の改行まで）。言語の行が無ければ日本語の原文。"""
+    head = llm.for_language(SELLING_LINES, lang) or SELLING_LINE
+    sells = llm.for_language(SELLS_BY_LANGUAGE, lang) or SELLS
+    return head + sells.get(facility_type, "") + "\n"
+
+
+def other_line_at(instruction):
+    """「それ以外のあらゆる要求や取引」の行の位置。無ければ -1。
+
+    日本語の行頭（`OTHER_LINE`）と、その行のゲームの訳（`i18n.game_forms`）のうち最初に現れる所。
+    """
+    marks = [OTHER_LINE]
+    for line in OTHER_LINES:
+        marks.extend(form.rstrip("\n") for form in i18n.game_forms(line)[1:])
+    found = [at for at in (instruction.find(mark) for mark in marks if mark) if at >= 0]
+    return min(found) if found else -1
+
+
+def add_selling(response_list, instruction, facility_type, lang="ja"):
     """返答の種類に `selling_response` を足し、説明の文に店と同じ1行を入れる。`(種類, 説明, 足したか)`。
 
     1行は「それ以外のあらゆる要求や取引」の行の前に入れる（無ければ末尾）。どちらも既にあれば触らない。
+    `lang` はプロンプトの言語（英語のプロンプトには英語の1行を入れる）。
     """
     if not isinstance(response_list, (list, tuple)) or not isinstance(instruction, str):
         return response_list, instruction, False
@@ -262,8 +307,8 @@ def add_selling(response_list, instruction, facility_type):
         response_list = list(response_list) + [SELLING_TYPE]
         changed = True
     if SELLING_TYPE not in instruction:
-        line = SELLING_LINE + SELLS.get(facility_type, "") + "\n"
-        at = instruction.find(OTHER_LINE)
+        line = selling_line(facility_type, lang)
+        at = other_line_at(instruction)
         if at < 0:
             instruction = instruction + ("" if not instruction or instruction.endswith("\n") else "\n") + line
         else:
@@ -276,6 +321,7 @@ def apply(ctx):
     # 置き方はローダの `state.process_store`（注入し直しをまたいで1組。足りない鍵だけ埋める）。
     store = process_store(STORE_ATTR, {
         "entry": None,          # 店の `choices["売買する"]` の写し
+        "entry_key": None,      # 写した鍵（日本語の世界は "売買する"、英語の世界は "Trade"）
         "pending": None,        # 入口がまだ写せていない間に生まれた施設
         "swept": None,          # 見回った世界（弱い参照。id は解放後の番地の使い回しで別の世界と一致する）
         "batch": None,          # 店で品揃えを作っている間の目印
@@ -313,25 +359,31 @@ def apply(ctx):
         return "{} {}".format(ui.facility_type_of(facility), facility_id(facility))
 
     # ------------------------------------------------------------ 入口を足す
+    def shop_key(found):
+        """`choices` の辞書に在る `売買する` の鍵（原文かゲームの訳）。無ければ None（ローダの `ui.choice_key`）。"""
+        return ui.choice_key(found, SHOP_CHOICE) if isinstance(found, dict) else None
+
     def learn_entry(facility):
         """店の施設から `売買する` の値を写す。写せたら真。"""
         if store["entry"] is not None:
             return True
         found = _get(facility, "choices")
-        if not isinstance(found, dict) or SHOP_CHOICE not in found:
+        key = shop_key(found)
+        if key is None:
             return False
         if modfacility.is_mod_facility(facility_id(facility)):
             return False
-        store["entry"] = found[SHOP_CHOICE]
+        store["entry"] = found[key]
+        store["entry_key"] = key
         write("entry: copied {!r} from {} ({}) -> {}".format(
-            SHOP_CHOICE, facility_id(facility), ui.facility_type_of(facility),
+            key, facility_id(facility), ui.facility_type_of(facility),
             type(store["entry"]).__name__))
         return True
 
     def add_entry(facility):
         """施設の `choices` の先頭に `売買する` を足す。足したら真。"""
         found = _get(facility, "choices")
-        if not isinstance(found, dict) or SHOP_CHOICE in found:
+        if not isinstance(found, dict) or shop_key(found) is not None:
             return False
         if store["entry"] is None:
             try:
@@ -344,7 +396,8 @@ def apply(ctx):
         except Exception:
             entry = store["entry"]
         # 施設ごとに新しい dict にする（同じ dict を他の施設と共有していても巻き込まない）。
-        merged = {SHOP_CHOICE: entry}
+        # 鍵は店で見つけた形のまま（英語の世界の店は "Trade"）。
+        merged = {store.get("entry_key") or SHOP_CHOICE: entry}
         merged.update(found)
         try:
             facility.choices = merged
@@ -385,6 +438,7 @@ def apply(ctx):
             return
         # 写しは世界ごとに取り直す（別のセーブを読んだ後に、前の世界の店から写した値を使わない）
         store["entry"] = None
+        store["entry_key"] = None
         for facility in facilities:
             if learn_entry(facility):
                 break
@@ -437,8 +491,9 @@ def apply(ctx):
     def withdraw_entry(app, facility, buttons):
         """入口を外す（施設の `choices` と、組み直す前のボタン）。"""
         found = _get(facility, "choices")
-        if isinstance(found, dict) and SHOP_CHOICE in found:
-            rest = {key: value for key, value in found.items() if key != SHOP_CHOICE}
+        entry_key = shop_key(found)
+        if entry_key is not None:
+            rest = {key: value for key, value in found.items() if key != entry_key}
             try:
                 facility.choices = rest
             except Exception:
@@ -465,10 +520,10 @@ def apply(ctx):
         if SHOP_CLS in names or MOVE_CLS not in names or mark not in names:
             return
         try:
-            spec = copy.copy(facility.choices[SHOP_CHOICE])
+            spec = copy.copy(facility.choices[shop_key(facility.choices)])
         except Exception:
             return
-        target.insert(0, {"text": SHOP_CHOICE, "spec": spec})
+        target.insert(0, {"text": i18n.game(SHOP_CHOICE), "spec": spec})
         write("offered {!r} on the current screen at {}".format(SHOP_CHOICE, where(facility)))
 
     def offer_in_conversation(app, facility, buttons):
@@ -490,10 +545,10 @@ def apply(ctx):
         if any(ui.spec_cls_name(entry) == SHOP_CLS for entry in target):
             return
         try:
-            spec = copy.copy(facility.choices[SHOP_CHOICE])
+            spec = copy.copy(facility.choices[shop_key(facility.choices)])
         except Exception:
             return
-        target.insert(0, {"text": SHOP_CHOICE, "spec": spec})
+        target.insert(0, {"text": i18n.game(SHOP_CHOICE), "spec": spec})
         write("offered {!r} in the conversation with owner {} at {}".format(
             SHOP_CHOICE, partner, where(facility)))
 
@@ -531,8 +586,7 @@ def apply(ctx):
         facility = ui.current_facility(app)
         if facility is None or not takes_entry(facility):
             return None
-        found = _get(facility, "choices")
-        if not isinstance(found, dict) or SHOP_CHOICE not in found:
+        if shop_key(_get(facility, "choices")) is None:
             return None     # 入口を外した施設（素データに無い）
         owner = _get(facility, "owner")
         if ui.character_of(app, owner) is not character \
@@ -543,14 +597,15 @@ def apply(ctx):
     def make_talk_hook(target, list_at, text_at):
         name = target.rsplit(":", 1)[1]
 
-        @ctx.wrap(target, required=False, safe=True)
+        # 英語表示では英語のモジュールの同じ関数が呼ばれる（GAME.md §2.12.3）ので、そちらにも当てる
+        @llm.wrap_prompt(ctx, target, required=False, safe=True)
         def talk(orig, *args, **kwargs):
             try:
                 kind = selling_owner(frames.arg(args, kwargs, "character_instance", 3))
                 if kind is not None:
                     found = frames.arg(args, kwargs, "response_list", list_at)
                     text = frames.arg(args, kwargs, "response_prompt_instruction", text_at)
-                    found, text, changed = add_selling(found, text, kind)
+                    found, text, changed = add_selling(found, text, kind, llm.prompt_language())
                     if changed:
                         args, kwargs, _ = frames.replace_arg(args, kwargs, "response_list", list_at, found)
                         args, kwargs, _ = frames.replace_arg(args, kwargs, "response_prompt_instruction", text_at, text)
@@ -668,8 +723,8 @@ def apply(ctx):
             "【場所】\n世界: {world}\n土地: {area}\n{area_desc}\n"
             "店: {shop}（{kind}）\n{shop_desc}\n\n"
             "【アイテムの生成要素】\n"
-            "- item_name: 日本語で。\n"
-            "- description: 日本語で1〜2文。\n"
+            "- item_name: {language}で。\n"
+            "- description: {language}で1〜2文。\n"
             "- item_type と item_sub_type: 次の組から選ぶ。{types}\n"
             "- value: アイテムの価値。次の値を順に1つずつ使う: {values}。"
             "この世界における最低が1で最高が{max}。高いほど強力であったり、特別であったりする。\n"
@@ -678,6 +733,8 @@ def apply(ctx):
             "- rarity: {rarities} のいずれか。value が低いほど common。\n"
             "- 棚にある品（同じ名前を作らない）: {present}\n"
         ).format(
+            # 品の名前と説明は世界の言語で書かせる（日本語の世界は「日本語」のまま。TECH.md §5.3）
+            language=llm.language_name(),
             n=len(values), tendency=(tendency_of(facility_type) or "") + shop_lineup.notes_of(facility),
             world=frames.short(frames.attr(getattr(app, "world", None), "name", ""), 60),
             area=frames.short(frames.attr(area, "name", ""), 60),
@@ -687,13 +744,13 @@ def apply(ctx):
             types=types, values=values, rarities="/".join(RARITIES),
             max=value_limits.game_max(),
             present="、".join(sorted(present)) or "無し")
-        return [{"role": "system", "content": text}, {"role": "user", "content": "＜品を足す＞"}]
+        return llm.add_language_rule([{"role": "system", "content": text}, {"role": "user", "content": "＜品を足す＞"}])
 
     def tidy(row, value):
         """LLM の1行をゲームの生成入口の引数へ。語彙から外れた値は寄せ、武器・防具は捨てる。"""
         if not isinstance(row, dict):
             return None
-        name = frames.short(str(row.get("item_name") or "").strip(), 40)
+        name = frames.short(str(row.get("item_name") or "").strip(), llm.for_language(FILL_NAME_LIMITS) or FILL_NAME_LIMIT)
         item_type = str(row.get("item_type") or "")
         if not name or item_type in GEAR_TYPES:
             return None

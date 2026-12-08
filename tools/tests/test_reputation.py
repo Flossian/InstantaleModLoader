@@ -53,6 +53,7 @@ from instantale_modloader import state as state_module              # noqa: E402
 from instantale_modloader import ui as ui_module                    # noqa: E402
 from instantale_modloader import gates, modnpc                      # noqa: E402
 from instantale_modloader import hudicons as hudicons_module        # noqa: E402
+from instantale_modloader import i18n                                # noqa: E402
 
 CONV = "scripts.llm.llm_manager:"
 CONVERSATION_TARGETS = (
@@ -573,11 +574,10 @@ def run():
     check("説明が無ければ空文字",
           module.parse_epithet('{"epithet": "影"}')
           == {"epithet": "影", "description": ""})
-    check("説明は上限で切り詰める（名と違って捨てない）",
-          len(module.parse_epithet(json.dumps(
+    check("説明は字数で切らない（画面に出すだけで、欄が伸びる）",
+          module.parse_epithet(json.dumps(
               {"epithet": "影", "description": "あ" * 300},
-              ensure_ascii=False))["description"])
-          <= module.EPITHET_DESC_CHARS + 1)
+              ensure_ascii=False))["description"] == "あ" * 300)
     check("鉤括弧付きの二つ名から括弧を外す",
           module.parse_epithet('{"epithet": "「影」"}')["epithet"] == "影")
     check("「なし」は名なし（消費）として読む",
@@ -1142,6 +1142,25 @@ def run():
           and module.view_model(bucket, {}, {})["epithet_description"] == "")
     check("控えが空でも画面は組める",
           module.view_model({}, {}, {})["rows"] == [])
+    # 画面の文の訳（表は lang/en.json）。二つ名や土地の名前は値として埋めるだけ
+    window_mod = sys.modules["reputation_mod.window"]
+    with i18n.override("en"):
+        english = (window_mod.t(window_mod.TITLE),
+                   window_mod.t(window_mod.NO_STANDING, count=2),
+                   window_mod.t(window_mod.QUOTED, name="Ash Shield"),
+                   window_mod.t(window_mod.NOTORIETY_PART),
+                   window_mod.t(window_mod.HERE_SUBTITLE, here="Ashen Town"))
+    check("英語では画面の見出し・埋め込みの文・部品を表から引く",
+          english == ("Reputation", "No reputation yet (forms at 2 deeds)", '"Ash Shield"',
+                      "  Notoriety ", "Current location  Ashen Town"), english)
+    check("日本語では画面の文は原文のまま（埋め込みと全角の空きも前と同じ）",
+          window_mod.t(window_mod.HERE_SUBTITLE, here="灰の街") == "現在地　灰の街"
+          and window_mod.t(window_mod.LANDS_COUNT, lands=1, min_lands=2) == "1／2"
+          and window_mod.t(window_mod.NO_EPITHET_SUB, threshold=500, lands=2)
+          == "名声と悪名の合計が500、評判の立つ土地が2つで付く")
+    check("一覧の行の名前は日本語では原文のまま",
+          hudicons_module._store()["icons"][module.ICON_KEY].get("label") == "評判",
+          hudicons_module._store()["icons"][module.ICON_KEY].get("label"))
 
     print("長さ")
     module, ctx = fresh_mod(app, INJECT_DETAIL="brief")
@@ -1157,6 +1176,19 @@ def run():
     check("句点が無い返答は字数で頭打ちにする",
           len(module.clean_reputation("あ" * 500)) <= module.char_limit() + 1,
           len(module.clean_reputation("あ" * 500)))
+    module, ctx = fresh_mod(app, INJECT_DETAIL="brief")
+    long_sentence = "あ" * (module.char_limit() + 80) + "。"
+    check("控えに書く形は字数で切らない（文の数だけ）",
+          module.parse_result(json.dumps({"reputation": long_sentence + "二つ目。"}, ensure_ascii=False))
+          == {"reputation": long_sentence}
+          and module.parse_result(long_sentence) == {"reputation": long_sentence})
+    full_model = module.view_model({"areas": {"3": {"area": "3", "reputation": long_sentence}}}, {"3": "灰の街"}, {})
+    check("画面には上限を超えた評判の文も全文を出す",
+          full_model["rows"][0]["reputation"] == long_sentence, full_model["rows"][0]["reputation"])
+    check("会話に入れる文だけ上限で切る",
+          module.reputation_block({"reputation": long_sentence}, "リン", "灰の街").splitlines()[1]
+          == module.clean_reputation(long_sentence)
+          and len(module.clean_reputation(long_sentence)) <= module.char_limit() + 1)
     module, ctx = fresh_mod(app, INJECT_DETAIL="brief")
     check("知らない長さの指定は brief に倒す",
           module.sentence_limit() == 1)
@@ -1433,6 +1465,56 @@ def run():
     ctx.hooks[AREA_MOVE](lambda *a, **k: calls.append(a), app_s, "移動する")
     ctx.hooks[MOVE_PHASE](lambda *a, **k: calls.append(a), app_s)
     check("到着の2経路とも本体を必ず呼ぶ", len(calls) == 2, calls)
+
+    print("英語")
+    from instantale_modloader import i18n as _i18n, llm as _llm
+    module = load_mod()
+    ja_record = {"reputation": "灰の街を守った盾として知られている。二つ目。"}
+    ja_block = module.reputation_block(ja_record, "リン", "灰の街", epithet="灰の盾", nickname="灰守")
+    check("日本語の注入文は前と同じ形",
+          ja_block == "\n".join([module.HEADING.format(area="灰の街", player="リン"),
+                                 "灰の街を守った盾として知られている。",
+                                 module.LAND_NAME_LINE.format(nickname="灰守"),
+                                 module.EPITHET_LINE.format(epithet="灰の盾"),
+                                 module.GUIDE.format(player="リン")]), ja_block)
+    check("表に無い言語は日本語の形と字数",
+          module.reputation_block(ja_record, "リン", "灰の街", "灰の盾", "灰守", lang="ru") == ja_block
+          and module.char_limit("ru") == module.char_limit())
+    ja_prompt = module.build_messages({"area_name": "灰の街", "achievements": ["盾"]}, "リン",
+                                      nickname=True)[0]["content"]
+    check("日本語の編纂のプロンプトは前と同じ言い方",
+          "- 日本語で1文以内、120字以内" in ja_prompt and "- 全角8字以内" in ja_prompt
+          and _llm.LANGUAGE_RULE.split("{")[0] not in ja_prompt, ja_prompt)
+    with _i18n.override("en"):
+        check("英語の上限は文 2.5 倍・名 3.5 倍",
+              module.char_limit() == 300 and module.epithet_chars() == 28,
+              (module.char_limit(), module.epithet_chars()))
+        en_block = module.reputation_block(
+            {"reputation": "Known as the shield who saved the ashen town. A second sentence."},
+            "Rin", "Ash Town", epithet="The Ashen Shield", nickname="Ash Guard")
+        check("英語の注入文は英語の見出しと文で、1文に切る",
+              en_block == "\n".join([
+                  "【Rin's reputation in Ash Town】",
+                  "Known as the shield who saved the ashen town.",
+                  "In this land, Rin is called \"Ash Guard\".",
+                  "Across every land, Rin is known by the epithet \"The Ashen Shield\".",
+                  module.GUIDES["en"].format(player="Rin")]), en_block)
+        check("英語の名は曲がった引用符を外し、空の語と上限超えを捨てる",
+              module.clean_epithet("“The Ashen Shield”") == "The Ashen Shield"
+              and module.clean_epithet("None.") == "" and module.clean_epithet("N/A") == ""
+              and module.clean_epithet("x" * 29) == "" and module.clean_epithet("x" * 28) == "x" * 28)
+        en_prompt = module.build_messages({"area_name": "Ash Town", "achievements": ["shield"]}, "Rin",
+                                          nickname=True)[0]["content"]
+        check("英語の世界の編纂は英語で書かせ、字数も英語の長さ",
+              "- 英語で1文以内、300字以内" in en_prompt and "- 半角28字以内" in en_prompt
+              and en_prompt.endswith(_llm.LANGUAGE_RULE.format(language="英語")), en_prompt)
+        epithet_prompt = module.build_epithet_messages("Rin", [("Ash Town", "A rumor.")], "",
+                                                       length=10)[0]["content"]
+        check("英語の二つ名の狙いと上限は半角の字数",
+              "- 長さは半角10字くらい。28字は超えない" in epithet_prompt
+              and epithet_prompt.endswith(_llm.LANGUAGE_RULE.format(language="英語")), epithet_prompt)
+        check("英語の狙いの長さは 10〜28 字",
+              all(10 <= module.pick_epithet_length() <= 28 for _ in range(50)))
 
     print("名乗り")
     with io.open(os.path.join(MOD_DIR, "mod.json"), encoding="utf-8") as fh:

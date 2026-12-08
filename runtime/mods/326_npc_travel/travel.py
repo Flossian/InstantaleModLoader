@@ -201,7 +201,7 @@ def chance_over_days(monthly_percent, days) -> float:
 def pick_departures(rng, candidates, present, stay_min, chance):
     """出発する人を決める。
 
-    `candidates` … 条件（友好度・生存・非同行・旅に出ていない）を満たした id の並び
+    `candidates` … 条件（好感度・生存・非同行・旅に出ていない）を満たした id の並び
     `present`    … いまその街のギルドに居る（＝会話の一覧に出る）人数
     `stay_min`   … 残す人数。`present - 出発 >= stay_min` を必ず守る
     `chance`     … 1人あたりの出発確率（0..1）

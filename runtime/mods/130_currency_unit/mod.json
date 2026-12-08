@@ -7,10 +7,10 @@
     "ja": "通貨の表記を変更する"
   },
   "description": {
-    "en": "Renames the game's currency (ゴールド / G) to anything you like (円, シルバー, ドル) and lets you restate the Gold: line at the top of the screen. The wording and what the game sends to the LLM change together",
+    "en": "Renames the game's currency (Gold / G) to anything you like (yen, silver, dollars) and lets you restate the Gold: line at the top of the screen. The wording and what the game sends to the LLM change together",
     "ja": "通貨の呼び名（ゴールド / G）を好きな表記に変える。画面上部の「Gold:」の欄も自分の書式にできる。文中の表記とゲームが LLM へ送る文章は同時に変わる"
   },
-  "version": "6",
+  "version": "7",
   "author": "R01/Flossian,MoririnJP",
   "state": ["currency_unit"],
   "settings": {
@@ -23,7 +23,7 @@
       },
       "note": {
         "ja": "文中で使われる形。「円」「シルバー」「ドル」など。素のゲームは「ゴールド」",
-        "en": "The form used inside sentences. The game's own is ゴールド"
+        "en": "The form used inside sentences. The game's own is gold"
       }
     },
     "UNIT_SHORT": {
@@ -35,7 +35,7 @@
       },
       "note": {
         "ja": "数のすぐ後ろに付く形（馬車(1000G) の G）。素のゲームは「G」。数の前に付ける記号（$1000）にはできない",
-        "en": "The form right after a number, as in 馬車(1000G). The game's own is G. A symbol placed before the number ($1000) is not supported"
+        "en": "The form right after a number, as in Carriage (1000G). The game's own is G. A symbol placed before the number ($1000) is not supported"
       }
     },
     "HUD_GOLD_FORMAT": {
@@ -59,7 +59,7 @@
       },
       "note": {
         "ja": "既定 ON。表記を変える前に貯まった人生ログや世界観の中の「ゴールド」も、送る直前に直す",
-        "en": "Default ON. Also fixes ゴールド left in life logs and worldview text written before the change"
+        "en": "Default ON. Also fixes gold left in life logs and worldview text written before the change"
       }
     }
   },

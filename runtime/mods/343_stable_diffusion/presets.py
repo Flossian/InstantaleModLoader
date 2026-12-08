@@ -41,6 +41,20 @@ except ImportError:
     import assets  # noqa: E402  自分の隣（モデルの置き場）
     import rules  # noqa: E402  在るのに読めないファイルの判定
 
+
+def mark(text):
+    """何もせずに `text` を返す。画面に出す原文の印（`tools/i18n_extract.py` が拾う。TECH.md §5.17）。
+
+    このファイルはローダを読まないので、訳は道具画面が `say` に渡す翻訳関数で引く。
+    """
+    return text
+
+
+def _plain(text, **values):
+    """`say` の既定。原文に値を埋めるだけ（道具画面は翻訳関数 `t` を渡す）。"""
+    return text.format(**values) if values else text
+
+
 #: 段のサンプラーの設定名。
 _STAGE = ("METHOD", "STEPS", "CFG", "SCHEDULER")
 
@@ -75,18 +89,18 @@ def _base(portrait, enemy, background, lcm, strip_lora):
 PRESETS = (
     {
         "key": "sd15",
-        "label": "SD1.5 プリセット",
-        "about": "元 MOD の sd_upscale.sd15.ini。立ち絵と敵 832 / 1216、euler_a / 24 / 5.0。"
-                 "チェックポイントと TAESD は空に戻す（ゲームのまま）",
+        "label": mark("SD1.5 プリセット"),
+        "about": mark("元 MOD の sd_upscale.sd15.ini。立ち絵と敵 832 / 1216、euler_a / 24 / 5.0。"
+                      "チェックポイントと TAESD は空に戻す（ゲームのまま）"),
         "values": _base((832, 1216), (832, 1216), (512, 1024), _GAME_LCM, False),
         "family": None,
     },
     {
         "key": "sdxl",
-        "label": "SDXL プリセット",
-        "about": "元 MOD の sd_upscale.sdxl.ini。立ち絵と敵 1024 / 2048、背景 704 / 1408、euler_a / 24 / 5.0。"
-                 "LoRA タグを外し、LCM の段も euler_a / 24 / 5.0 にする。"
-                 r"チェックポイントと TAESD は state\stable_diffusion\models\sdxl\ の一番新しいものを指す",
+        "label": mark("SDXL プリセット"),
+        "about": mark("元 MOD の sd_upscale.sdxl.ini。立ち絵と敵 1024 / 2048、背景 704 / 1408、euler_a / 24 / 5.0。"
+                      "LoRA タグを外し、LCM の段も euler_a / 24 / 5.0 にする。"
+                      r"チェックポイントと TAESD は state\stable_diffusion\models\sdxl\ の一番新しいものを指す"),
         "values": _base((1024, 2048), (1024, 2048), (704, 1408), _DLL_SAMPLER, True),
         "family": "sdxl",
     },
@@ -100,8 +114,16 @@ def by_key(key):
     raise KeyError(key)
 
 
-def resolve(key, state_dir):
-    """プリセットの値と、画面に出す注記。材料は置き場から引く（無ければ空のまま注記）。"""
+#: 注記に出す差し替えの部品の名前。
+CHECKPOINT_LABEL = mark("チェックポイント")
+TAESD_LABEL = mark("TAESD デコーダ")
+
+
+def resolve(key, state_dir, say=_plain):
+    """プリセットの値と、画面に出す注記。材料は置き場から引く（無ければ空のまま注記）。
+
+    `say` は注記の文を引く関数（`say(原文, **値)`。省けば原文）。
+    """
     preset = by_key(key)
     values = dict(preset["values"])
     notes = []
@@ -110,17 +132,17 @@ def resolve(key, state_dir):
         values["CHECKPOINT_PATH"] = ""
         values["TAESD_PATH"] = ""
         return values, notes
-    for kind, name, label in (("checkpoints", "CHECKPOINT_PATH", "チェックポイント"),
-                              ("taesd", "TAESD_PATH", "TAESD デコーダ")):
+    for kind, name, label in (("checkpoints", "CHECKPOINT_PATH", CHECKPOINT_LABEL),
+                              ("taesd", "TAESD_PATH", TAESD_LABEL)):
         found = assets.newest(state_dir, family, kind)
         values[name] = found
         if found:
-            notes.append("{}: {}".format(label, found))
+            notes.append("{}: {}".format(say(label), found))
         else:
-            notes.append("{}: {} に無いので空のまま。置くか「参照」で指す".format(
-                label, assets.dir_of(state_dir, family, kind)))
+            notes.append(say(mark("{label}: {folder} に無いので空のまま。置くか「参照」で指す"),
+                             label=say(label), folder=assets.dir_of(state_dir, family, kind)))
     for name in assets.foreign(state_dir, family):
-        notes.append("{} は SDXL のチェックポイントとして読めないので選ばなかった".format(name))
+        notes.append(say(mark("{name} は SDXL のチェックポイントとして読めないので選ばなかった"), name=name))
     return values, notes
 
 
@@ -202,28 +224,29 @@ def overlay(values, preset_values):
     return got
 
 
-def custom_values(entry, known):
+def custom_values(entry, known, say=_plain):
     """欄へ入れる値と、画面に出す注記。
 
     `known` はいまの設定の項目名。知らない項目（版が変わって無くなったもの）は落とし、
     プリセットに無い項目（後から足された設定）はいまの値のまま残す。
     差し替えるファイルが見当たらなければ注記する（入れることは止めない）。
+    `say` は注記の文を引く関数（`say(原文, **値)`。省けば原文）。
     """
     values = dict((key, value) for key, value in (entry.get("values") or {}).items()
                   if key in known)
     notes = []
     dropped = sorted(set(entry.get("values") or {}) - set(known))
     if dropped:
-        notes.append("現在の版にない項目は読み込みませんでした: {}".format(", ".join(dropped)))
+        notes.append(say(mark("現在の版にない項目は読み込みませんでした: {names}"), names=", ".join(dropped)))
     missing = sorted(set(known) - set(entry.get("values") or {}))
     if missing:
-        notes.append("プリセットにない項目は現在の値のままです: {}".format(", ".join(missing)))
-    for key, label in (("CHECKPOINT_PATH", "チェックポイント"), ("TAESD_PATH", "TAESD デコーダ"),
+        notes.append(say(mark("プリセットにない項目は現在の値のままです: {names}"), names=", ".join(missing)))
+    for key, label in (("CHECKPOINT_PATH", CHECKPOINT_LABEL), ("TAESD_PATH", TAESD_LABEL),
                        ("VAE_PATH", "VAE")):
         path = str(values.get(key) or "").strip()
         if path and os.path.isabs(path) and not os.path.isfile(path):
-            notes.append("{}が見つかりません: {}".format(label, path))
+            notes.append(say(mark("{label}が見つかりません: {path}"), label=say(label), path=path))
     path = str(values.get("LORA_DIR") or "").strip()
     if path and os.path.isabs(path) and not os.path.isdir(path):
-        notes.append("LoRA の置き場が見つかりません: {}".format(path))
+        notes.append(say(mark("LoRA の置き場が見つかりません: {path}"), path=path))
     return values, notes

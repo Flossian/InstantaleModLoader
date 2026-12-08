@@ -84,9 +84,12 @@ HP は**最大 HP に対する割合**で書く（`回復: 25%`）。
 
 import threading
 
-from instantale_modloader import frames, items, saving, state, text_filters, ui
+from instantale_modloader import frames, i18n, items, saving, state, text_filters, ui
 
 from . import healing
+
+#: 画面に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -113,15 +116,15 @@ LOG_BASENAME = "item_effects.log"
 LOG_LIMIT = 300
 
 # 画面に出す文言。分類ごとの語彙はそれぞれのファイルが持ち、文はここ。
+# 値は日本語の原文で、表示言語の文は `t()` で引く（英語は lang/en.json）。
 TEXTS = {
-    "ja": {"consumed": "{name}を消費した。",
-           "stamina_up": "スタミナが{n}回復した。", "stamina_down": "スタミナが{n}減った。",
-           "hp_up": "HPが{n}回復した。", "hp_down": "HPが{n}減った。",
-           "cleared": "状態異常が消えた。", "nothing": "何も起きなかった。"},
-    "en": {"consumed": "Consumed {name}.",
-           "stamina_up": "Stamina +{n}.", "stamina_down": "Stamina -{n}.",
-           "hp_up": "HP +{n}.", "hp_down": "HP -{n}.",
-           "cleared": "Ailments cured.", "nothing": "Nothing happened."},
+    "consumed": i18n.mark("{name}を消費した。"),
+    "stamina_up": i18n.mark("スタミナが{n}回復した。"),
+    "stamina_down": i18n.mark("スタミナが{n}減った。"),
+    "hp_up": i18n.mark("HPが{n}回復した。"),
+    "hp_down": i18n.mark("HPが{n}減った。"),
+    "cleared": i18n.mark("状態異常が消えた。"),
+    "nothing": i18n.mark("何も起きなかった。"),
 }
 
 # 再注入しても1組だけ持つ（件数）。
@@ -171,21 +174,21 @@ def rework(item, why="", rng=None):
 
 
 def compose(item_name, planned, clear):
-    texts = TEXTS[language()]
-    parts = [texts["consumed"].format(name=item_name)]
+    parts = [t(TEXTS["consumed"], name=item_name)]
     if planned["stamina"] > 0:
-        parts.append(texts["stamina_up"].format(n=planned["stamina"]))
+        parts.append(t(TEXTS["stamina_up"], n=planned["stamina"]))
     elif planned["stamina"] < 0:
-        parts.append(texts["stamina_down"].format(n=-planned["stamina"]))
+        parts.append(t(TEXTS["stamina_down"], n=-planned["stamina"]))
     if planned["hp"] > 0:
-        parts.append(texts["hp_up"].format(n=planned["hp"]))
+        parts.append(t(TEXTS["hp_up"], n=planned["hp"]))
     elif planned["hp"] < 0:
-        parts.append(texts["hp_down"].format(n=-planned["hp"]))
+        parts.append(t(TEXTS["hp_down"], n=-planned["hp"]))
     if clear and planned["clear"]:
-        parts.append(texts["cleared"])
+        parts.append(t(TEXTS["cleared"]))
     if len(parts) == 1:
-        parts.append(texts["nothing"])
-    return "".join(parts) if language() == "ja" else " ".join(parts)
+        parts.append(t(TEXTS["nothing"]))
+    # 日本語は句点で続け、ほかの言語（表が無ければ英語の訳）は空白で区切る
+    return "".join(parts) if t.lang() == "ja" else " ".join(parts)
 
 
 def apply(ctx):
@@ -230,6 +233,9 @@ def apply(ctx):
 
     # ---- 品を作り直す --------------------------------------------------
     def rework_one(item, why, rng=None):
+        # 前の版が英語の世界の品に残した回復量の鍵を先に片付ける（`healing.tidy`）
+        if kind_of(item) is not None and healing.tidy(item):
+            note("tidy {} {}".format(why, name_of(item)))
         effects = rework(item, why, rng)
         if effects:
             store["reworked"] += 1
@@ -280,8 +286,8 @@ def apply(ctx):
         if kind is None:
             return orig(self, *args, **kwargs)
         field, attributes = healing.read_item(item_instance)
-        if not is_reworked(attributes):
-            rework_one(item_instance, "consume")
+        # 作り直し済みの品は `rework_one` の中で何もしない（前の版の鍵の片付けだけが走る）
+        rework_one(item_instance, "consume")
 
         app = frames.attr(self, "app", None) or ui.find_app()
         owner = field("obtainer")

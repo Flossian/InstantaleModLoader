@@ -10,7 +10,7 @@
     "en": "Adds a corner button that widens the narration area so more text fits on screen, and puts it back when pressed again",
     "ja": "画面の隅にボタンを足し、押すと本文の表示域が広がってまとめて読める。もう一度押すと元に戻る"
   },
-  "version": "5",
+  "version": "6",
   "author": "R01/Flossian",
   "settings": {
     "WIDTH_SCALE": {
@@ -44,6 +44,36 @@
     "BUTTON_CORNER": {
       "type": "choice",
       "default": "枠の上",
+      "value_labels": {
+        "枠の上": {
+          "ja": "枠の上",
+          "en": "Above the frame"
+        },
+        "キャラの上": {
+          "ja": "キャラの上",
+          "en": "Above the character"
+        },
+        "枠の右上": {
+          "ja": "枠の右上",
+          "en": "Frame top-right"
+        },
+        "右上": {
+          "ja": "右上",
+          "en": "Top right"
+        },
+        "左上": {
+          "ja": "左上",
+          "en": "Top left"
+        },
+        "右下": {
+          "ja": "右下",
+          "en": "Bottom right"
+        },
+        "左下": {
+          "ja": "左下",
+          "en": "Bottom left"
+        }
+      },
       "values": ["枠の上", "キャラの上", "枠の右上", "右上", "左上", "右下", "左下"],
       "label": {
         "ja": "ボタンの置き場所",
@@ -51,12 +81,38 @@
       },
       "note": {
         "ja": "既定は本文の枠のすぐ上・右端揃えで、枠が伸びると一緒に上がる。「キャラの上」はキャラの欄（右下の立ち絵とHP）の上。「枠の右上」は本文の枠の内側の右上",
-        "en": "Default is just above the narration frame, flush with its right edge; it rides up as the frame grows. \"キャラの上\" puts it above the character panel, \"枠の右上\" inside the frame's top-right corner"
+        "en": "Default is just above the narration frame, flush with its right edge; it rides up as the frame grows. \"Above the character\" puts it above the character panel, \"Frame top-right\" inside the frame's top-right corner"
       }
     },
     "ICON": {
       "type": "choice",
       "default": "二重山形",
+      "value_labels": {
+        "二重山形": {
+          "ja": "二重山形",
+          "en": "Double chevron"
+        },
+        "山形": {
+          "ja": "山形",
+          "en": "Chevron"
+        },
+        "矢印": {
+          "ja": "矢印",
+          "en": "Arrow"
+        },
+        "伸縮": {
+          "ja": "伸縮",
+          "en": "Resize"
+        },
+        "枠": {
+          "ja": "枠",
+          "en": "Frame"
+        },
+        "文字": {
+          "ja": "文字",
+          "en": "Text"
+        }
+      },
       "values": ["二重山形", "山形", "矢印", "伸縮", "枠", "文字"],
       "label": {
         "ja": "ボタンの絵柄",
@@ -64,7 +120,7 @@
       },
       "note": {
         "ja": "背景なしの白い線で描く。押すと向きが入れ替わる（拡張＝上向き／戻す＝下向き）。「文字」を選ぶと下の文字設定を使ったボタンになる",
-        "en": "Drawn as white lines on a transparent background; flips direction when pressed. \"文字\" falls back to a text button"
+        "en": "Drawn as white lines on a transparent background; flips direction when pressed. \"Text\" falls back to a text button"
       }
     },
     "ICON_WIDTH": {
@@ -114,7 +170,7 @@
       },
       "note": {
         "ja": "絵柄に「文字」を選んだときだけ使う",
-        "en": "Only used when the icon is set to \"文字\""
+        "en": "Only used when the icon is set to \"Text\""
       }
     },
     "LABEL_RESTORE": {

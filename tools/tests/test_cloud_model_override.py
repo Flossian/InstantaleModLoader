@@ -837,17 +837,13 @@ MOD.GEMINI_MODEL = "off"
 
 
 # -- user role の補い（元の 406_user_role_fix） ------------------------------
-# 差し替えの設定と関わりなく、設定がオンなら仕掛ける
-assert MOD.USER_ROLE_FIX is True
+# 差し替えの設定と関わりなく、いつも仕掛ける（切る設定は無い。v1.24.0 で USER_ROLE_FIX を外した）
+assert not hasattr(MOD, "USER_ROLE_FIX")
+assert "USER_ROLE_FIX" not in manifest["settings"]
 del UR_CALLS[:]
 ctx = Ctx()
 MOD.apply(ctx)
 assert UR_CALLS == [ctx], UR_CALLS
-MOD.USER_ROLE_FIX = False
-del UR_CALLS[:]
-MOD.apply(Ctx())
-assert UR_CALLS == [], "オフなら仕掛けない"
-MOD.USER_ROLE_FIX = True
 UR.install = UR_INSTALL
 
 SYSTEM = {"role": "system", "content": "s"}
@@ -868,9 +864,37 @@ assert UR.rewrite("epilogue_pre_evaluator", []) is None
 assert UR.rewrite(None, [SYSTEM]) is None
 assert set(UR.USER_TEXTS) == {"shop_item_generator_ordinary", "epilogue_pre_evaluator",
                               "epilogue_generator", "free_facility_summary"}
+# リクエストの言語で札を選ぶ。英語は英語の札、日本語・省略・札の無い言語は日本語の札のまま
+assert UR.rewrite("shop_item_generator_ordinary", [SYSTEM], "en") == [
+    SYSTEM, {"role": "user", "content": "<Trade>"}]
+assert UR.rewrite("free_facility_summary", [SYSTEM], "en")[-1]["content"] == "<Summarize the action log>"
+for lang in ("ja", None, "ru"):
+    assert UR.rewrite("epilogue_pre_evaluator", [SYSTEM], lang)[-1]["content"] == "＜エピローグを評価する＞", lang
+assert set(UR.USER_TEXTS_BY_LANGUAGE["en"]) == set(UR.USER_TEXTS)
+assert UR.user_text_for("conversation_facilitator", "en") is None
+
+# 家族になろうの返事: 最後の発言が user でなければ末尾へボタンの文言を足す。元の message は書き換えない
+FAMILY = "conversation_become_family_response"
+family = [{"role": "user", "content": "指示"}, {"role": "user", "content": "<行動: 話しかける>"},
+          {"role": "assistant", "content": "発言"}]
+rewritten = UR.rewrite_tail(FAMILY, family)
+assert rewritten == family + [{"role": "user", "content": "家族になろう"}], rewritten
+assert len(family) == 3, "元の message は書き換えない"
+assert UR.rewrite_tail(FAMILY, family, "en")[-1] == {"role": "user", "content": "Let's be family."}
+for lang in ("ja", None, "ru"):
+    assert UR.rewrite_tail(FAMILY, family, lang)[-1]["content"] == "家族になろう", lang
+assert UR.rewrite_tail(FAMILY, [SYSTEM])[-1]["content"] == "家族になろう", "system で終わっても足す"
+# 末尾が user・対象外・空・list でないなら触らない
+assert UR.rewrite_tail(FAMILY, family + [{"role": "user", "content": "u"}]) is None
+assert UR.rewrite_tail("conversation_recruitment_response", family) is None
+assert UR.rewrite_tail(FAMILY, []) is None
+assert UR.rewrite_tail(FAMILY, None) is None
+assert UR.rewrite_tail(None, family) is None
+assert set(UR.TAIL_USER_TEXTS_BY_LANGUAGE["en"]) == set(UR.TAIL_USER_TEXTS)
+assert not set(UR.TAIL_USER_TEXTS) & set(UR.USER_TEXTS)
 
 # 送り口はローダの窓口 `llm.on_request` が包む。窓口の見張り（watch_aliases）は立てずに、
-# 包みの関数を直に取り出して呼ぶ。届くのは llm_manager の send_request だけ
+# 包みの関数を直に取り出して呼ぶ。届くのは llm_manager の send_request と send_request_with_no_structure
 # 補うのは Gemini・Claude の送信モジュールが在るときだけ。ローカル・GPT 系には足さない
 MANAGER_TARGET = "scripts.llm.llm_manager:send_request"
 watched = []
@@ -887,6 +911,7 @@ try:
     for target in targets:
         install(target)
     send = ctx.hooks[MANAGER_TARGET]
+    ns_send = ctx.hooks[MANAGER_TARGET + "_with_no_structure"]
     battle_send = ctx.hooks["scripts.llm.llm_manager_battle:send_request"]
     sent = []
 
@@ -920,9 +945,51 @@ try:
     battle_send(manager_orig, "epilogue_generator", [SYSTEM])
     send(manager_orig, "conversation_facilitator", [SYSTEM])
     assert [len(args[1]) for args, _kwargs in sent] == [1, 1], sent
+    # 英語のモジュールの送り口で来たリクエストには英語の札を足す（Request.lang）
+    english_send = ctx.hooks.get("scripts.llm.english.llm_manager:send_request")
+    assert english_send is not None, sorted(ctx.hooks)
+    del sent[:]
+    english_send(manager_orig, "epilogue_generator", [SYSTEM])
+    (args, _kwargs), = sent
+    assert args[1] == [SYSTEM, {"role": "user", "content": "<Generate the epilogue>"}], args
+    # user role の無い4件は send_request だけ。構造なしの送り口では足さない（前に包んでいた範囲のまま）
+    del sent[:]
+    ns_send(manager_orig, "epilogue_generator", [SYSTEM])
+    (args, _kwargs), = sent
+    assert args[1] == [SYSTEM], args
+    # 家族になろうの返事は構造なしの送り口で、プロバイダを問わず末尾へ足す（ローカル・GPT 系も）
+    for modules, local in ((["scripts.llm.llm_request_gemini"], False),
+                           (["scripts.llm.llm_request_openai"], False),
+                           (["scripts.llm.llm_request_claude"], True)):
+        del sent[:]
+        del ctx.lines[:]
+        UR_llm.request_modules = lambda modules=modules: list(modules)
+        UR_llm.is_local_runtime = lambda local=local: local
+        ns_send(manager_orig, FAMILY, family)
+        (args, _kwargs), = sent
+        assert args[1] == family + [{"role": "user", "content": "家族になろう"}], (modules, local, args)
+        assert ctx.lines == ["cloud model override: appended user turn for " + FAMILY], ctx.lines
+    english_ns = ctx.hooks.get("scripts.llm.english.llm_manager:send_request_with_no_structure")
+    assert english_ns is not None, sorted(ctx.hooks)
+    del sent[:]
+    english_ns(manager_orig, FAMILY, family)
+    (args, _kwargs), = sent
+    assert args[1][-1] == {"role": "user", "content": "Let's be family."}, args
+    # 末尾がもう user なら素通し。戦闘の送り口には当てない
+    del sent[:]
+    ns_send(manager_orig, FAMILY, family + [{"role": "user", "content": "u"}])
+    battle_send(manager_orig, FAMILY, family)
+    assert [len(args[1]) for args, _kwargs in sent] == [4, 3], sent
 finally:
     UR_llm.watch_aliases, UR_llm.request_modules, UR_llm.is_local_runtime = saved
     UR_llm.reset_requests()
 
+
+# 英語表示では「既定」の印が英語になる（日本語は原文のまま）
+from instantale_modloader import i18n  # noqa: E402
+assert CL.default_effort("claude-opus-5-5") == "medium（既定）" and CL.default_effort("my-claude") == "既定"
+with i18n.override("en"):
+    assert CL.default_effort("claude-opus-5-5") == "medium (default)", CL.default_effort("claude-opus-5-5")
+    assert CL.default_effort("my-claude") == "Default"
 
 print("ok")

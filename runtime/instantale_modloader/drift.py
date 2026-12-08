@@ -419,7 +419,7 @@ def start(ctx, out_dir: str) -> bool:
             if ctx.superseded() or _state().get("stopped"):
                 return
             changed = False
-            if not llm.rebuilding():
+            if not llm.rebuilding() and not llm.lending():
                 lock = _boot_lock()
                 if lock.acquire(blocking=False):
                     try:

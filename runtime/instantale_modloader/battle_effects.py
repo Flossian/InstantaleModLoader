@@ -67,7 +67,10 @@ import random
 import sys
 import threading
 
-from . import _kinds, durations, frames, log, log_exc, ui
+from . import _kinds, durations, frames, i18n, log, log_exc, ui
+
+#: 画面の文の訳（ローダの表 `lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # ---------------------------------------------------------------------------
 # 種類と決まり
@@ -91,31 +94,83 @@ KINDS = WEAPON_KINDS + ARMOR_KINDS + EXTRA_KINDS
 #:   unhurt    … 体力が満タンの敵
 SLAYER_TARGETS = ("boss", "higher", "wounded", "unhurt")
 
-LABELS = {
-    "ja": {"slayer": "特効", "critical": "会心", "lifesteal": "吸収",
-           "pierce": "貫通", "venom": "毒", "daunt": "怯み",
-           "curse": "呪い", "growth": "成長", "execute": "処刑", "teamwork": "連携",
-           "endure": "不屈", "thorns": "棘", "regen": "再生", "heavy": "重装", "guardian": "守護",
-           "resist": "耐性", "evade": "軽業", "desperate": "火事場", "binding": "呪縛", "presence": "威光",
-           "reduce": "軽減", "mend": "回復促進",
-           "fragile": "脆さ", "falter": "隙", "unmend": "回復阻害", "backlash": "反動"},
-    "en": {"slayer": "Slayer", "critical": "Critical", "lifesteal": "Lifesteal",
-           "pierce": "Pierce", "venom": "Venom", "daunt": "Daunt",
-           "curse": "Cursed", "growth": "Growth", "execute": "Execute", "teamwork": "Teamwork",
-           "endure": "Endure", "thorns": "Thorns", "regen": "Regen", "heavy": "Heavy", "guardian": "Guardian",
-           "resist": "Resist", "evade": "Nimble", "desperate": "Last Stand", "binding": "Binding",
-           "presence": "Presence", "reduce": "Ward", "mend": "Quick Mend",
-           "fragile": "Fragile", "falter": "Falter", "unmend": "Slow Mend", "backlash": "Backlash"},
+#: 効果の名前の原文。画面に出す所で `t()` で引く（訳はローダの表）。
+_LABEL_TEXTS = {
+    "slayer": i18n.mark("特効"), "critical": i18n.mark("会心"), "lifesteal": i18n.mark("吸収"),
+    "pierce": i18n.mark("貫通"), "venom": i18n.mark("毒"), "daunt": i18n.mark("怯み"),
+    "curse": i18n.mark("呪い"), "growth": i18n.mark("成長"), "execute": i18n.mark("処刑"),
+    "teamwork": i18n.mark("連携"), "endure": i18n.mark("不屈"), "thorns": i18n.mark("棘"),
+    "regen": i18n.mark("再生"), "heavy": i18n.mark("重装"), "guardian": i18n.mark("守護"),
+    "resist": i18n.mark("耐性"), "evade": i18n.mark("軽業"), "desperate": i18n.mark("火事場"),
+    "binding": i18n.mark("呪縛"), "presence": i18n.mark("威光"), "reduce": i18n.mark("軽減"),
+    "mend": i18n.mark("回復促進"), "fragile": i18n.mark("脆さ"), "falter": i18n.mark("隙"),
+    "unmend": i18n.mark("回復阻害"), "backlash": i18n.mark("反動"),
 }
 
-TARGET_LABELS = {
-    "ja": {"boss": "ボス戦", "higher": "格上", "wounded": "手負い", "unhurt": "無傷"},
-    "en": {"boss": "boss fights", "higher": "stronger foes",
-           "wounded": "wounded foes", "unhurt": "unhurt foes"},
+#: 特効の相手の原文。
+_TARGET_TEXTS = {"boss": i18n.mark("ボス戦"), "higher": i18n.mark("格上"),
+                 "wounded": i18n.mark("手負い"), "unhurt": i18n.mark("無傷")}
+
+#: 命中時に付く効果の値の前置きの原文。
+_ON_HIT_TEXT = i18n.mark("命中時 ")
+
+
+def _by_lang(texts):
+    """`{"ja": 原文, "en": 訳}` の形の写し（ほかから読まれる `LABELS` などの形を保つ）。en はローダの表から引く。"""
+    if isinstance(texts, dict):
+        return {"ja": dict(texts),
+                "en": {key: t.lookup(text, i18n.FALLBACK_LANG) for key, text in texts.items()}}
+    return {"ja": texts, "en": t.lookup(texts, i18n.FALLBACK_LANG)}
+
+
+#: 言語ごとの効果の名前（`LABELS[lang][kind]`。`346_` が読む）。
+#: 中では `_LABEL_TEXTS` を `t()` で引く。ここは ja と en だけを持つ形のまま残してある。
+LABELS = _by_lang(_LABEL_TEXTS)
+
+#: 言語ごとの特効の相手の呼び名（`LABELS` と同じ形）。
+TARGET_LABELS = _by_lang(_TARGET_TEXTS)
+
+#: 命中時に付く効果の値の前置き（`LABELS` と同じ形）。
+ON_HIT = _by_lang(_ON_HIT_TEXT)
+
+#: 効果の値の表記の原文（`text_of`。種類ごと。特効・毒刃・怯みと知らない種類は `text_of` の中で組む）。
+_VALUE_TEXTS = {
+    "curse": i18n.mark("+{amount}%・当てると体力 -{cost}%"),
+    "growth": i18n.mark("+{amount}% / {step}体（討伐 0）"),
+    "execute": i18n.mark("残り体力 {amount}% 以下"),
+    "teamwork": i18n.mark("味方の後 +{amount}%"),
+    "endure": i18n.mark("{amount}% 戦闘に1回"),
+    "thorns": i18n.mark("受けたダメージの {amount}%"),
+    "regen": i18n.mark("毎ターン 最大体力の {amount}%"),
+    "heavy": i18n.mark("受けるダメージ -{amount}%・器用 -{dex}"),
+    "guardian": i18n.mark("仲間をかばう {amount}%"),
+    "resist": i18n.mark("状態異常を防ぐ {amount}%"),
+    "evade": i18n.mark("一撃をかわす {amount}%"),
+    "desperate": i18n.mark("受けるダメージ -{amount}%（体力 {at}% 以下）"),
+    "binding": i18n.mark("受けるダメージ -{amount}%・与えるダメージ -{cost}%"),
+    "presence": i18n.mark("店の買値 -{amount}%"),
+    "reduce": i18n.mark("受けるダメージ -{amount}%"),
+    "mend": i18n.mark("受ける回復 +{amount}%"),
+    "fragile": i18n.mark("受けるダメージ +{amount}%"),
+    "falter": i18n.mark("攻撃が空を切る {amount}%"),
+    "unmend": i18n.mark("受ける回復 -{amount}%"),
+    "backlash": i18n.mark("戦闘の後 最大体力の {amount}% を失う"),
 }
 
-#: 命中時に付く効果の値の前置き。
-ON_HIT = {"ja": "命中時 ", "en": "on hit "}
+#: 1手の終わりと戦闘の終わりに本文の欄へ足す行。
+SLAYER_NOTE = i18n.mark("（特効: {targets}）")
+LIST_SEP = i18n.mark("・")
+TEAMWORK_NOTE = i18n.mark("（連携）")
+CRITICAL_NOTE = i18n.mark("（{name}の会心の一撃）")
+FALTER_NOTE = i18n.mark("（{name}の攻撃は空を切った）")
+EXECUTE_NOTE = i18n.mark("（{name}を処刑した）")
+EVADE_NOTE = i18n.mark("（{name}は身軽にかわした）")
+GUARD_NOTE = i18n.mark("（{guard}が{name}をかばった）")
+ENDURE_NOTE = i18n.mark("（{name}は不屈で踏みとどまった）")
+MEND_NOTE = i18n.mark("（{name}への回復が促進され、{amount} 増えた）")
+UNMEND_NOTE = i18n.mark("（{name}への回復が阻害され、{amount} 減った）")
+RESIST_NOTE = i18n.mark("（{name}は{status}を防いだ）")
+BACKLASH_NOTE = i18n.mark("（{name}は反動で体力を {amount} 失った）")
 
 #: 足した後の上限（%）。確率と割合は 100 を超えても意味が無い。軽減は 90 で止める（全部を消さない）。
 #: 代償は、隙と反動を 50 で止める（毎手空振り・1戦で体力が尽きる形にしない）。回復阻害は 90（回復を全部は消さない）。
@@ -143,6 +198,7 @@ DESPERATE_AT = 30
 BINDING_COST = 20
 
 #: 状態異常の名前と説明（ゲームの `Character.status` に同じ形で書く）。
+#: 名前は入れ物の鍵で、書いた後の照合（`_marked`）にも使うデータなので、ローダの表には移さず言語ごとの辞書のまま持つ。
 STATUS_NAMES = {"ja": {"venom": "毒刃", "daunt": "怯み"},
                 "en": {"venom": "Venom", "daunt": "Daunted"}}
 STATUS_TEXTS = {
@@ -185,56 +241,32 @@ language = ui.language
 
 
 def text_of(kind, amount, target, lang):
-    """効果の値の表記。`ボス戦 +30%`・`15%`・`命中時 30%`。名前（`LABELS`）は含まない。"""
+    """効果の値の表記。`ボス戦 +30%`・`15%`・`命中時 30%`。名前（`LABELS`）は含まない。
+
+    `lang` は `ja` か `en`（ほかは `ja` として扱う）。en の文はローダの表から引く。
+    """
     lang = lang if lang in LABELS else "ja"
-    ja = lang == "ja"
     if kind == "slayer":
         return "{} +{}%".format(TARGET_LABELS[lang].get(target, target), amount)
     if kind in ("venom", "daunt"):
         return "{}{}%".format(ON_HIT[lang], amount)
-    if kind == "curse":
-        return ("+{}%・当てると体力 -{}%" if ja else "+{}%, costs {}% HP per attack").format(amount, CURSE_COST)
-    if kind == "growth":
-        return ("+{}% / {}体（討伐 0）" if ja else "+{}% per {} kills (0 kills)").format(amount, GROWTH_STEP)
-    if kind == "execute":
-        return ("残り体力 {}% 以下" if ja else "below {}% HP").format(amount)
-    if kind == "teamwork":
-        return ("味方の後 +{}%" if ja else "+{}% after an ally").format(amount)
-    if kind == "endure":
-        return ("{}% 戦闘に1回" if ja else "{}% once per battle").format(amount)
-    if kind == "thorns":
-        return ("受けたダメージの {}%" if ja else "{}% of damage taken").format(amount)
-    if kind == "regen":
-        return ("毎ターン 最大体力の {}%" if ja else "{}% of max HP each turn").format(amount)
-    if kind == "heavy":
-        return ("受けるダメージ -{}%・器用 -{}" if ja else "-{}% damage taken, DEX -{}").format(amount, HEAVY_DEX)
-    if kind == "guardian":
-        return ("仲間をかばう {}%" if ja else "{}% to shield an ally").format(amount)
-    if kind == "resist":
-        return ("状態異常を防ぐ {}%" if ja else "{}% to block a status").format(amount)
-    if kind == "evade":
-        return ("一撃をかわす {}%" if ja else "{}% to dodge a blow").format(amount)
-    if kind == "desperate":
-        return ("受けるダメージ -{}%（体力 {}% 以下）" if ja else "-{}% damage taken (at {}% HP or less)").format(
-            amount, DESPERATE_AT)
-    if kind == "binding":
-        return ("受けるダメージ -{}%・与えるダメージ -{}%" if ja else "-{}% damage taken, -{}% damage dealt").format(
-            amount, BINDING_COST)
-    if kind == "presence":
-        return ("店の買値 -{}%" if ja else "-{}% shop prices").format(amount)
-    if kind == "reduce":
-        return ("受けるダメージ -{}%" if ja else "-{}% damage taken").format(amount)
-    if kind == "mend":
-        return ("受ける回復 +{}%" if ja else "+{}% healing received").format(amount)
-    if kind == "fragile":
-        return ("受けるダメージ +{}%" if ja else "+{}% damage taken").format(amount)
-    if kind == "falter":
-        return ("攻撃が空を切る {}%" if ja else "{}% to miss an attack").format(amount)
-    if kind == "unmend":
-        return ("受ける回復 -{}%" if ja else "-{}% healing received").format(amount)
-    if kind == "backlash":
-        return ("戦闘の後 最大体力の {}% を失う" if ja else "loses {}% of max HP after a battle").format(amount)
-    return "{}%".format(amount)
+    template = _VALUE_TEXTS.get(kind)
+    if template is None:
+        return "{}%".format(amount)
+    extra = {"curse": {"cost": CURSE_COST}, "growth": {"step": GROWTH_STEP}, "heavy": {"dex": HEAVY_DEX},
+             "desperate": {"at": DESPERATE_AT}, "binding": {"cost": BINDING_COST}}.get(kind, {})
+    return frames.safe_format(t.lookup(template, lang), amount=amount, **extra)
+
+
+def label_text(kind):
+    """効果の名前を今の言語で（`i18n.locale()`。表に無い言語は英語）。知らない種類はそのまま返す。"""
+    text = _LABEL_TEXTS.get(kind)
+    return t(text) if text else kind
+
+
+def value_text(kind, amount, target=None):
+    """効果の値の表記を今の言語で（`text_of` の言語を `i18n.locale()` から決める。日本語以外は英語）。"""
+    return text_of(kind, amount, target, "ja" if i18n.locale() == "ja" else "en")
 
 
 # ---------------------------------------------------------------------------
@@ -535,7 +567,7 @@ def _hp_of(holder):
 
 
 def _label(kind):
-    return LABELS[language()][kind]
+    return t(_LABEL_TEXTS[kind])
 
 
 def _lose_hp(holder, amount, kind):
@@ -626,7 +658,6 @@ def _close_action():
     _state["last_defense"] = None
     if action is None:
         return
-    lang = language()
     critical = action.get("critical")
     if critical:
         # 体力の読めない相手が居れば、当たったかは分からないので出す
@@ -638,11 +669,10 @@ def _close_action():
         else:
             _write("critical: {} dealt no damage; the line is not shown".format(action["name"]))
     if action["slayer"]:
-        labels = [TARGET_LABELS[lang][t] for t in action["slayer"]]
-        action["notes"].append(("（特効: {}）" if lang == "ja" else "(Slayer: {})")
-                               .format("・".join(labels) if lang == "ja" else ", ".join(labels)))
+        labels = [t(_TARGET_TEXTS[target]) for target in action["slayer"]]
+        action["notes"].append(t(SLAYER_NOTE, targets=t(LIST_SEP).join(labels)))
     if action["teamwork"]:
-        action["notes"].append("（連携）" if lang == "ja" else "(Teamwork)")
+        action["notes"].append(t(TEAMWORK_NOTE))
     if action["foes"]:
         _state["last_hit"] = (action["actor"], action["foes"])
     if action["notes"]:
@@ -730,8 +760,7 @@ def _calculate_battle_effect(orig, self, *args, **kwargs):
                 foes = [(holder, _hp_of(holder)[0]) for key, holder in _enemies_of(action["app"]).items()
                         if str(key) in hit or _name_of(holder, key) in hit]
                 action["critical"] = {"at": len(action["notes"]), "foes": foes,
-                                      "note": ("（{}の会心の一撃）" if language() == "ja"
-                                               else "({} lands a critical hit)").format(action["name"])}
+                                      "note": t(CRITICAL_NOTE, name=action["name"])}
                 _write("critical: {} ({}%) {}".format(action["name"], chance, "; ".join(raised)))
     except Exception:
         log_exc("battle effects: critical failed")
@@ -800,8 +829,7 @@ def _faltered(action):
     if action["faltered"] is None:
         action["faltered"] = RNG.random() * 100 < chance
         if action["faltered"]:
-            action["notes"].append(("（{}の攻撃は空を切った）" if language() == "ja"
-                                    else "({}'s attack goes wide)").format(action["name"]))
+            action["notes"].append(t(FALTER_NOTE, name=action["name"]))
             _write("falter: {} misses ({}%)".format(action["name"], chance))
     return action["faltered"]
 
@@ -842,8 +870,7 @@ def _ally_turn_hit(action, defender, defense, orig, args, kwargs):
         executed = _num(dealt) and dealt > 0 and should_execute(hp, dealt, top, found.get("execute"))
         if executed:
             dealt = hp
-            action["notes"].append(("（{}を処刑した）" if language() == "ja"
-                                    else "({} is executed)").format(_name_of(defender)))
+            action["notes"].append(t(EXECUTE_NOTE, name=_name_of(defender)))
         if _num(dealt) and dealt > 0:
             action["foes"].append(defender)
             action["dealt"] += min(dealt, hp) if hp is not None and hp > 0 else dealt
@@ -885,16 +912,14 @@ def _defend(action, ally, dealt):
     worn = effects_for(app, ally)
     chance = worn.get("evade")
     if chance and RNG.random() * 100 < chance:
-        action["notes"].append(("（{}は身軽にかわした）" if language() == "ja"
-                                else "({} dodges the blow)").format(_name_of(ally)))
+        action["notes"].append(t(EVADE_NOTE, name=_name_of(ally)))
         _write("evade: {} dodges {}".format(_name_of(ally), dealt))
         return 0 if isinstance(dealt, int) else 0.0
     guard = _guard_for(app, ally, dealt)
     if guard is not None:
         amount = _reduced(app, guard, dealt)
         lost = _lose_hp(guard, amount, "guardian")
-        action["notes"].append(("（{}が{}をかばった）" if language() == "ja"
-                                else "({} shields {})").format(_name_of(guard), _name_of(ally)))
+        action["notes"].append(t(GUARD_NOTE, guard=_name_of(guard), name=_name_of(ally)))
         _write("guardian: {} takes {} for {}".format(_name_of(guard), lost, _name_of(ally)))
         _give_thorns(action, effects_for(app, guard), amount)
         return 0 if isinstance(dealt, int) else 0.0
@@ -905,8 +930,7 @@ def _defend(action, ally, dealt):
             and RNG.random() * 100 < chance:
         _state["endured"].add(id(ally))
         amount = max(0, hp - 1)
-        action["notes"].append(("（{}は不屈で踏みとどまった）" if language() == "ja"
-                                else "({} endures the blow)").format(_name_of(ally)))
+        action["notes"].append(t(ENDURE_NOTE, name=_name_of(ally)))
         _write("endure: {} {} -> {} (hp {})".format(_name_of(ally), dealt, amount, hp))
     _give_thorns(action, worn, amount)
     return amount
@@ -974,7 +998,6 @@ def _adjust_heals(action, healers, own):
     増えた体力から窓口の吸収など（`own`）を引いた分をゲームの回復とみる。
     同じ手で減ってもいれば増えは小さく見え、その分は直さない。
     """
-    lang = language()
     for ally, rate, before in healers:
         after, top = _hp_of(ally)
         if after is None or after <= 0:
@@ -991,11 +1014,9 @@ def _adjust_heals(action, healers, own):
             continue
         ally.current_hp = new_hp
         if new_hp > after:
-            note = ("（{}への回復が促進され、{} 増えた）" if lang == "ja"
-                    else "({} heals quickly: +{})").format(_name_of(ally), new_hp - after)
+            note = t(MEND_NOTE, name=_name_of(ally), amount=new_hp - after)
         else:
-            note = ("（{}への回復が阻害され、{} 減った）" if lang == "ja"
-                    else "({} heals poorly: -{})").format(_name_of(ally), after - new_hp)
+            note = t(UNMEND_NOTE, name=_name_of(ally), amount=after - new_hp)
         action["notes"].append(note)
         _write("heal: {} +{} -> +{} ({:+}%)".format(_name_of(ally), gained, gained + new_hp - after, rate))
 
@@ -1034,8 +1055,7 @@ def _resolve_battle_effect(orig, self, *args, **kwargs):
             for name in [key for key in current if key not in before]:
                 if RNG.random() * 100 < chance:
                     del current[name]
-                    action["notes"].append(("（{}は{}を防いだ）" if language() == "ja"
-                                            else "({} resists {})").format(_name_of(ally), name))
+                    action["notes"].append(t(RESIST_NOTE, name=_name_of(ally), status=name))
                     _write("resist: {} blocks {}".format(_name_of(ally), name))
     except Exception:
         log_exc("battle effects: resist failed")
@@ -1101,8 +1121,7 @@ def _backlash(app):
             continue
         lost = _lose_hp(ally, share_of_max(_num(frames.attr(ally, "max_hp", None)), rate), "backlash")
         if lost:
-            lines.append(("（{}は反動で体力を {} 失った）" if language() == "ja"
-                          else "({} loses {} HP to backlash)").format(_name_of(ally), lost))
+            lines.append(t(BACKLASH_NOTE, name=_name_of(ally), amount=lost))
             _write("backlash: {} loses {} ({}%)".format(_name_of(ally), lost, rate))
     if lines:
         _say(app, "\n".join(lines))

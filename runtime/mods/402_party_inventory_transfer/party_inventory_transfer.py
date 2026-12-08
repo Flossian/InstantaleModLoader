@@ -57,11 +57,14 @@ popup と装備欄の中身まで写す観測は `223_probe_party_equipment` に
 """
 
 from instantale_modloader import choices, equipment, frames, items, loads, talks, twin_windows, ui
+from instantale_modloader import i18n
 from instantale_modloader.ids import claim
+
+t = i18n.translator(__file__)
 
 
 #: 会話に足す選択肢の文言。
-LABEL = "＜アイテムの受け渡し＞"
+LABEL = i18n.mark("＜アイテムの受け渡し＞")
 #: この MOD（と旧版）が作った選択肢の文言。前の版がセーブに焼いた残骸を窓口が文言で見分けて外す
 #: （窓口 `choices` の `labels`）。旧版の2つは今は作らないが、古いセーブに残り得る。
 OUR_LABELS = (LABEL, "アイテムを受け渡す", "装備を変更する")
@@ -560,7 +563,7 @@ def apply(ctx):
         equipped = equipment.equipped(app, npc, item_instance)        # 装備欄の MOD が居ればそちらの記録
         if equipped is None:
             equipped = is_equipped_by(npc, item_instance, getattr(widget, "item_id", None))
-        button = Button(text="外す" if equipped else "装備", **kwargs)
+        button = Button(text=i18n.game("外す") if equipped else i18n.game("装備"), **kwargs)
         try:
             from kivy.graphics import Color, Rectangle
             with button.canvas.before:
@@ -638,7 +641,7 @@ def apply(ctx):
             state["offered"] = state["npc_id"]
             write("offering {!r} to {!r}".format(
                 LABEL, frames.short(character_name(npc, str(state["npc_id"])), 60)))
-        return [choices.Choice(LABEL, place=choices.before("ConversationEndManager"),
+        return [choices.Choice(t(LABEL), place=choices.before("ConversationEndManager"),
                                marks={MARK: "transfer"}, on_press=on_press)]
 
     def drop_old_marks(app, buttons):
@@ -666,7 +669,7 @@ def apply(ctx):
 
         for widget in ui.walk_widgets(hud, oldest_first=True):
             text = getattr(widget, "text", None)
-            if isinstance(text, str) and text.strip() == "所持品":
+            if isinstance(text, str) and text.strip() in ("所持品", i18n.game("所持品")):
                 try:
                     widget.text = npc_name
                     write("right header -> {!r}".format(npc_name))
@@ -696,7 +699,7 @@ def apply(ctx):
         state["player"] = player
         state["npc"] = npc
 
-        player_name = character_name(player, "プレイヤー")
+        player_name = character_name(player, t("プレイヤー"))
         npc_name = character_name(npc, str(state["npc_id"]))
         keep_conversation_choices(app)
 
@@ -790,7 +793,11 @@ def apply(ctx):
         return None
 
     # 選択肢と押下はローダの窓口 `choices`（TECH.md §3.3.14 の宣言型の口）に預ける。
-    choices.provide(ctx, screen, refresh=drop_old_marks, offer=offer, labels=OUR_LABELS)
+    def our_labels(app=None):
+        """前の版が焼いた文言。今の言語と英語の訳も含める（英語で焼かれたボタンも外す）。"""
+        return OUR_LABELS + (t(LABEL), t.lookup(LABEL, "en"))
+
+    choices.provide(ctx, screen, refresh=drop_old_marks, offer=offer, labels=our_labels)
 
     def change_inventory(call):
         """ドラッグで品が別の側へ落ちた後（窓口 `twin_windows` の `MOVE` の after）。`call.widget` は画面のボタン（InventoryItem）。

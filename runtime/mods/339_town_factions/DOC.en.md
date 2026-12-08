@@ -1,0 +1,112 @@
+# `339_town_factions`: How the protagonist is regarded changes per faction, and shows in that faction's NPCs' attitudes
+
+For each faction written in the world setting (a nation, a cult, an organization, and so on), it keeps how the protagonist is regarded.
+NPCs in a town of that faction treat you with an attitude that matches how you are regarded.
+Even the same protagonist may be welcomed in the towns of one faction and treated warily in the towns of another.
+
+## Rules
+
+- It is enabled per world (the "Per World" tab of the settings). In a world where it is not enabled, it does nothing
+- If you leave "Create organizations in newly created worlds" ON, 2 to 4 organizations that fit the world setting are created when the world is created, and written into the geography description and the town guide text. In that world, factions are enabled from the start. If you want to decide the organizations yourself, write them in the overview when creating the world (if `145_fix_world_overview` is installed, it stays as you wrote it)
+- When a world with it enabled is loaded, factions are read from the world setting and the town guide text. Only the first time it takes a little while (two requests are made to the LLM in the background)
+- In a world where the setting does not describe two or more factions (a world ruled by a single nation, or a world with no talk of factions), no factions are created
+- Factions and relations that are not written in the setting are not created
+- People who correspond to adventurers (whatever the setting calls them), names of occupations or social statuses, and a single person or a post are not made into factions
+- Going along with someone in conversation with words alone does not raise how you are regarded
+- How you are regarded is -100 to 100 per faction, and the tiers are Hostile (-61 or below), Tense (-21 or below), Neutral, Friendly (20 or above), and Ally (60 or above). They use the same words as the relations between factions, except that the top one is "Ally" rather than "Allied"
+- The initial regard is decided just once after reading. For a newly started protagonist, it is decided only from their origin (background).
+  For a protagonist partway through play, a base is decided from the number of achievements in that faction's towns, the days stayed, and the bounty, and it moves up or down by up to one tier depending on the content of the achievements and the background.
+  For a faction that has you wanted, even with achievements it does not go above Tense, and at a lawfulness of -40 or below it is Hostile
+- If you turn ON "Create organizations in this world" in the per-world settings, organizations are also created in a world where the setting does not describe factions (only inside the faction mechanism; they do not appear in the game's quests or town guide text).
+  Even if you turn it ON after enabling factions, they are created the next time the world is loaded. If the LLM did not answer, it tries again the next time it is loaded
+- NPCs in a faction's towns talk with an attitude according to their relationship with that faction (their stance) and the tier of how you are regarded. The stance is decided by the LLM in the background, once per town, from the person's profile (as many as the residents that have increased)
+  - A member of the faction: treats you with an attitude according to the tier. If Neutral, nothing changes. Depending on the tier, they also know what you are called among that faction's people
+  - A resident who is not a member but follows it: knows how the faction regards the protagonist, and cares about the faction's eyes
+  - A resident who outwardly follows but inwardly resents: does not use the faction's glare as a reason to dislike the protagonist. Does not show their true feelings where others can see
+  - A resident with no interest in the faction: nothing is added (they talk in their own personality)
+  - A resident who openly lives in the town as a member of another faction (such as someone placed there by another faction): treats you as a member of that faction, by how that faction regards you
+  - A resident who is secretly in touch with another faction: treats you by how that faction regards you, but does not show it
+- Residents whose stance has not been decided yet, and people whose residence is unknown, are treated as "residents who follow"
+- NPCs who are your companions know the protagonist as an individual, so their attitude does not change
+- Each time you close a conversation, it judges how the protagonist's words and actions in that conversation looked to the other person's faction, and how you are regarded moves. Only conversations with a member of a faction are judged (for a resident on another faction's side, that faction). It rises at most once a day from the same faction, and the decrease takes effect every time
+- If a faction likes you, factions opposed to it dislike you a little
+- While you are wanted in that faction's towns, how you are regarded does not rise above Tense through conversations or incidents. At a lawfulness of -40 or below, it does not rise above Hostile
+- A faction whose regard of you once fell to -81 or below stays Hostile no matter how much it rises through conversations or incidents.
+  However, if in a conversation with one of that faction's people you give a reason enough to change their hostility (solid proof, atonement, a well-reasoned persuasion, and so on) and convince them, this restriction is lifted. An apology or words alone do not lift it
+- As days advance through stays and travel, the relations between factions also move from time to time. What happened is known to NPCs as rumors
+- Relations between factions that were originally written in the world setting do not move easily
+- In a peaceful world setting, relations between factions never worsen as far as Hostile
+
+## Faction assassins
+
+If you walk through a town governed by a faction that is Hostile toward you, that faction's assassin blocks your way and challenges you.
+
+- They appear when you move within that faction's town (arriving in town, entering a facility, leaving a facility). The probability is decided in the settings (default 10%). With a setting, they can also appear in a town of a Tense faction
+- The assassin is newly created as a person with a post that suits the faction's kind and description (an inquisitor for a cult, for example). A waiting indicator is shown while it is created
+- The assassin's strength is your level plus 1 for every 10 the lawfulness of that town drops (at a lawfulness of -40, the protagonist +4). It is never weaker than the strength decided by the land, and never exceeds the protagonist's level + 15. The part beyond the game's level cap (100) is made up for by raising ability scores, HP, and attack to the same strength
+- If you have companions, the assassin's HP increases only during that battle (75% per companion. 2.5 times with 2). The weight of a single blow does not change
+- If `319_battle_tactics` is installed, the assassin uses HP 125% and blow 20% in place of 319's "enemy HP" (default 250%) and "enemy blow strength" (default 12%) (they can be changed in the settings). 319's defaults are values matched to consecutive fights within a quest, and are too long and too light for a one-off duel. After the battle, the extended HP returns to normal
+- The conversation's only choice becomes `Accept the challenge` (`受けて立つ`). You can talk, but the only way to end the conversation is to fight
+- If you win, the assassin dies. How that faction regards you drops (default 10), and the lawfulness in that town also drops (default 10. What the game lowered is not stacked on top)
+- If you flee, the assassin survives. After that, like a new assassin, they appear with a probability after some days have passed. At that time no new one is created, and the same assassin who got away comes again. Fleeing does not change how you are regarded or the lawfulness
+- If you lose, it is game over (as in the game)
+- From when an assassin appears until the next one can appear, there is by default a gap of 60 to 120 days (the 90-day base shifted by up to 30 days either way, with a gap of at least 60 days. One night at an inn advances 30 days). The days are decided anew each time an assassin appears
+- They do not appear when a guard spots you at your destination, or during another conversation. Days that did not produce an appearance are not counted, and it is checked again at the next movement
+
+## Viewing factions and affairs
+
+When you press the MOD button (a gear) to the right of the icons at the lower left of the screen (Inventory, Settings, Character info, Crafting), the list of MOD features opens.
+In a world with factions enabled, a `Factions & Affairs` (`勢力と情勢`) row appears, and when you choose it, a window opens.
+The stance of each resident is not shown (you infer it from their attitude in conversation).
+
+- On the left are cards per faction. They show the attitude toward the protagonist (Hostile, Tense, Neutral, Friendly, Ally) with a color and a five-step gauge, and also the name used within the faction, the description, the towns under its influence, and its relations with other factions
+- When the attitude cannot rise because of a bounty, or because it once fell to -81 or below, the card says so
+- The upper right is recent rumors (the past year). Below each rumor, how the relations between factions changed because of it is attached
+- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, the reason for the judgment also appears
+- The card area, the rumors, and the history can each be scrolled
+
+When a new rumor appears and when the tier of an attitude changes, a red dot is attached to the upper right of the button and to the `Factions & Affairs` row (it disappears when you select the row).
+
+## Overlap with other MODs
+
+| MOD | What happens |
+|---|---|
+| `338_town_incidents` | When the protagonist resolves a town incident, how that town's faction regards you rises. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
+| `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
+| `321_area_chronicle` | Factions are read from the original guide text in the save, not from the guide text 321 rewrote |
+| `145_fix_world_overview` | If installed, factions can be read from the world overview exactly as you entered it. If not installed, they are read from the overview the game rewrote (factions written in detail may be missing) |
+
+## Settings
+
+The settings are changed on the bundled screen opened from `Settings…` on the loader's settings screen.
+There are tabs for settings common to all worlds and for per-world settings, and each item appears with its default and a description.
+
+- "Enable factions" and "Create organizations in this world" are turned ON in the per-world tab (default OFF)
+- "Create organizations in newly created worlds" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
+- You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the interval at which affairs move and its spread, and the number of days rumors can be heard
+- You can change the probability that an assassin appears (Hostile and Tense), the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
+- The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
+
+## Editing factions by hand
+
+In a world where factions could not be read well from the setting, you can edit the faction record file by hand to add or replace factions.
+The record file is `state\town_factions_ledger\<世界×主人公>.json` (UTF-8 JSON).
+Edit it after closing the game (if you edit it while the game is running, the game overwrites it).
+
+- Write the factions in `factions` (`id`, `name`, `kind`, `note`), the owners of towns in `towns` (`"town id": {"faction": "faction id"}`), the relations between factions in `relations` (`"f1|f2": {"stage": -2 to 2}`), and how the protagonist is regarded in `standing` (`{"score": -100 to 100}`)
+- If you add a faction or change a town's owner, set `people` to `{}`. At the next load, the residents' stances are decided again
+- Relations between factions and regard that you left unwritten are added as neutral when loading. Towns, relations, and residents' stances that point to an unknown faction are removed. What was fixed appears on the `repair:` line of the log
+- A town's id is listed in the prompt at `output_data\<世界>\<主人公>\mod_town_factions_extract\` in the form `town_id 3: 街の名前`
+
+## Troubleshooting
+
+| Symptom | Where to look |
+|---|---|
+| The attitude does not change | `out\town_factions.log`. The `build: … ready:` line shows the factions, towns, and regard that were read. If it is `no factions`, two or more factions could not be read from that world's setting |
+| The reading of factions is odd | The prompt and the reply remain as they are in `output_data\<世界>\<主人公>\mod_town_factions_extract\`. Items whose source text could not be found in the setting appear on the `build: dropped` line |
+| How the regard moved | The `judge:` (conversation), `incident:` (town incident), and `trend:` (affairs) lines in the same log |
+| A resident's attitude does not match their stance | The `people:` line in the same log shows the number of stances per town, and the `stance:` line shows the start of the sentence added in conversation and the stance. The stance and reason that were decided are in `people` in `state\town_factions_ledger\<世界×主人公>.json` |
+| The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
+| You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
+
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=8046f4558c 3=749daa158a 4=02dbc00c33 5=009e292cc8 6=eaaf961101 7=9cd8cbf7b6 8=1ed2023dfd -->

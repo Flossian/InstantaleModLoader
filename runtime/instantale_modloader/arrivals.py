@@ -52,6 +52,8 @@ MOD が起こした会話の第一声の予約（`opening`）もここに置く�
 - 差し替えは `messages` の写しの最後の1件の `content`。ゲームが持つ会話履歴には触らない
 - 包みはローダの一番外側に1枚（`gates.defer_outermost`）。`modnpc` の prompt の口や、
   ほかの MOD が同じ `messages[-1]` に足す文は、差し替えた後に足される（適用順に依らない）
+- 言語別のプロンプトのモジュール（英語表示の `scripts.llm.english`）の `conversation_starter` にも同じ包みを立てる。
+  差し替える文の言語は予約する MOD が決める。文を関数で渡せば、差し替えの時の `call.lang` にプロンプトの言語が入る
 
 申し出は移動の直後（`MovePhaseManager.move_phase` の復帰後）、会話を始めるのは手が空いてから
 （`ui.Screen.when_idle`）なので、始める直前に見るときには同じ到着の申し出がそろっている。
@@ -84,6 +86,8 @@ WINDOW_SECONDS = 20.0
 MOVE_TARGET = "__main__:MovePhaseManager.move_phase"
 AREA_TARGET = "__main__:AreaMoveManager.execute"
 AREA_SETUP_TARGET = "__main__:AreaMoveManager.__init__"
+#: 第一声の予約を当てる関数。言語別のモジュールの同じ関数にも同じ包みを立てる（`llm.language_targets`。TECH.md §5.3）。
+#: `keep_rest` は最後の1件の1行目をゲームの合図として替える。英語の合図の形は TECH.md §3.3.41。
 OPENING_TARGET = "scripts.llm.llm_manager:conversation_starter"
 STORE_ATTR = "_instantale_arrivals"
 _GATE_ATTR = "_instantale_arrivals_gate"
@@ -358,26 +362,41 @@ def install_opening(ctx, write=None):
     if gates.deferring():
         return []
 
-    def conversation_starter(orig, *args, **kwargs):
-        """予約があれば、相手を確かめて `messages` の写しの最後の1件を差し替えてから `orig` を呼ぶ。"""
-        if not getattr(sys, _OPENING_ATTR, None):
-            return orig(*args, **kwargs)
-        chosen = call = None
-        try:
-            args, kwargs, chosen, call = _use_openings(args, kwargs)
-        except Exception:
-            log_exc("arrivals: cannot apply the opening; passing through")
-        result = orig(*args, **kwargs)
-        if chosen is not None:
-            call.result = result
-            _callback(chosen, "done", call)
-        return result
+    def starter_for(lang):
+        """第一声の関数の包み。`lang` は包む関数のモジュールの言語（`call.lang` に入れる）。"""
+        def conversation_starter(orig, *args, **kwargs):
+            """予約があれば、相手を確かめて `messages` の写しの最後の1件を差し替えてから `orig` を呼ぶ。"""
+            if not getattr(sys, _OPENING_ATTR, None):
+                return orig(*args, **kwargs)
+            chosen = call = None
+            try:
+                args, kwargs, chosen, call = _use_openings(args, kwargs, lang)
+            except Exception:
+                log_exc("arrivals: cannot apply the opening; passing through")
+            result = orig(*args, **kwargs)
+            if chosen is not None:
+                call.result = result
+                _callback(chosen, "done", call)
+            return result
+        return conversation_starter
 
-    ctx.wrap(OPENING_TARGET, required=False)(conversation_starter)
-    setattr(sys, _OPENING_GATE_ATTR, {"generation": generation, "targets": [OPENING_TARGET]})
+    # 言語別のモジュールの同じ関数にも立てる（英語表示では英語の `conversation_starter` が呼ばれる。GAME.md §2.12.3）
+    from . import llm
+    targets = [OPENING_TARGET] + list(llm.language_targets(OPENING_TARGET))
+    for target in targets:
+        ctx.wrap(target, required=False)(starter_for(llm.target_language(target) or llm.BASE_PROMPT_LANGUAGE))
+    # 戻り値と `targets` の記録は前と同じ中身。言語別の対象は `opening_language_targets` で引く
+    setattr(sys, _OPENING_GATE_ATTR, {"generation": generation, "targets": [OPENING_TARGET],
+                                      "language_targets": targets[1:]})
     if write:
-        write("arrivals: the opening gate was declared on {}".format(OPENING_TARGET))
+        write("arrivals: the opening gate was declared on {}".format(", ".join(targets)))
     return [OPENING_TARGET]
+
+
+def opening_language_targets():
+    """今の世代の第一声の包みが、言語別のプロンプトのモジュールで立てた対象の名前（GAME.md §2.12.3）。"""
+    done = opening_installed()
+    return list(done.get("language_targets") or []) if done is not None else []
 
 
 def opening(app, owner, npc_id, text_or_fn, ttl=60.0, *, keep_rest=False, done=None, dropped=None,
@@ -387,7 +406,7 @@ def opening(app, owner, npc_id, text_or_fn, ttl=60.0, *, keep_rest=False, done=N
     | 引数 | |
     |---|---|
     | `npc_id` | 会話の相手の id。次の `conversation_starter` の `character_instance.id` と同じときだけ差し替える |
-    | `text_or_fn` | 差し替える文。関数なら差し替えの時に `fn(call)` を呼び、返した文を使う（None・空なら差し替えない）。`call.content` は元の文 |
+    | `text_or_fn` | 差し替える文。関数なら差し替えの時に `fn(call)` を呼び、返した文を使う（None・空なら差し替えない）。`call.content` は元の文、`call.lang` はプロンプトの言語（包んだ関数のモジュールの言語。`llm.Request.lang` と同じ決め方） |
     | `ttl` | 予約の寿命（秒）。過ぎた予約は捨てる |
     | `keep_rest` | True なら元の文の1行目だけを替え、2行目以降を残す（`300_` の形）。既定は文をまるごと替える |
     | `done` | 差し替えた会話の `orig` が返った後に `done(call)`（`call.result` に戻り値・`call.text` に差し替えた文） |
@@ -453,17 +472,21 @@ def _callback(row, side, call):
             side, type(exc).__name__, exc))
 
 
-def _drop(owner, row, reason, partner, args, kwargs, app, character):
+def _drop(owner, row, reason, partner, args, kwargs, app, character, lang=None):
     _say(row.get("write"), "arrivals: the opening of {} for {} was dropped ({}; the talk is with {!r})".format(
         owner, row["npc"], reason, partner))
     call = gates.Call(OPENING, None, args, kwargs, app=app or row.get("app"), owner=owner,
                       npc_id=row["npc"], character=character, partner=partner, reason=reason,
-                      content=None, text=None)
+                      content=None, text=None, lang=lang)
     _callback(row, "dropped", call)
 
 
-def _use_openings(args, kwargs):
-    """予約を全部片付け、相手が合う予約があれば差し替えた引数を返す。`(args, kwargs, 予約 | None, call | None)`。"""
+def _use_openings(args, kwargs, lang=None):
+    """予約を全部片付け、相手が合う予約があれば差し替えた引数を返す。`(args, kwargs, 予約 | None, call | None)`。
+
+    `lang` は包んだ `conversation_starter` のモジュールの言語（`call.lang`）。省けば日本語。
+    """
+    lang = lang or "ja"
     from . import frames
     store = _openings()
     taken = sorted(store.items(), key=_opening_order)
@@ -485,19 +508,19 @@ def _use_openings(args, kwargs):
                 losers.append(chosen + (DROP_REPLACED,))
             chosen = (owner, row)
     for owner, row, reason in losers:
-        _drop(owner, row, reason, partner, args, kwargs, app, character)
+        _drop(owner, row, reason, partner, args, kwargs, app, character, lang)
     if chosen is None:
         return args, kwargs, None, None
     owner, row = chosen
     messages = frames.arg(args, kwargs, "messages", 0)
     last = messages[-1] if isinstance(messages, list) and messages else None
     if not isinstance(last, dict):
-        _drop(owner, row, DROP_MESSAGES, partner, args, kwargs, app, character)
+        _drop(owner, row, DROP_MESSAGES, partner, args, kwargs, app, character, lang)
         return args, kwargs, None, None
     content = last.get("content")
     call = gates.Call(OPENING, None, args, kwargs, app=app or row.get("app"), owner=owner,
                       npc_id=row["npc"], character=character, partner=partner, reason=None,
-                      content=content, text=None)
+                      content=content, text=None, lang=lang)
     text = row["text"]
     if callable(text):
         try:

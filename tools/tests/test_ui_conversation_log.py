@@ -934,6 +934,24 @@ def run():
           [json.loads(line)["text"] for line in lines_of(other_path)] == ["新しい主人公の本文"],
           lines_of(other_path))
 
+    # -- 画面の文の訳（lang/en.json。TECH.md §5.17） ---------------------------
+    from instantale_modloader import i18n
+    check("the empty window says so in Japanese by default",
+          mod.view_blocks([]) == ["まだ記録がありません。"], mod.view_blocks([]))
+    check("the text button keeps the Japanese default", mod.open_label() == "記録", mod.open_label())
+    with i18n.override("en"):
+        check("the empty window is in English", mod.view_blocks([]) == ["Nothing recorded yet."],
+              mod.view_blocks([]))
+        check("the window title is in English", i18n.translator(MOD)(mod.VIEW_TITLE) == "Conversation Log")
+        check("the default text button is in English", mod.open_label() == "Log", mod.open_label())
+        saved_label = mod.LABEL_OPEN
+        mod.LABEL_OPEN = "読む"
+        try:
+            check("a hand-written button text is shown as written", mod.open_label() == "読む",
+                  mod.open_label())
+        finally:
+            mod.LABEL_OPEN = saved_label
+
     check("nothing was swallowed by an exception handler", not ctx.errors,
           "\n".join(ctx.errors))
 

@@ -47,7 +47,7 @@ sys.modules.setdefault("kivy", kivy)
 sys.modules["kivy.clock"] = clock
 
 import instantale_modloader as ml               # noqa: E402
-from instantale_modloader import expressions, llm, modnpc  # noqa: E402
+from instantale_modloader import expressions, i18n, llm, modnpc  # noqa: E402
 
 MOD_DIR = os.path.join(MODS_DIR, "347_conversation_expressions")
 with io.open(os.path.join(MOD_DIR, "mod.json"), encoding="utf-8") as fh:
@@ -219,6 +219,26 @@ try:
     args = {"response_prompt_instruction": "x", "messages": []}
     on_prompt({"site": "conversation_resolver", "npc_id": "8", "args": args})
     check("返事でないプロンプトには足さない", args["response_prompt_instruction"] == "x")
+    check("日本語の説明は前と同じ文（頭は GUIDE_LINE_HEAD、一覧は窓口の日本語）",
+          MOD.guide_line("ja") == MOD.GUIDE_LINE and MOD.guide("ja") == MOD.GUIDE
+          and MOD.guide_line() == MOD.GUIDE_LINE, MOD.guide_line())
+    with i18n.override("en"):
+        args = {"response_prompt_instruction": "[Elements of a Reply]\n- Instruction: ...\n"}
+        on_prompt({"site": "conversation_facilitator", "npc_id": "8", "args": args})
+        line = args["response_prompt_instruction"].splitlines()[-1]
+        check("英語の世界では英語の1行を足す（日本語を混ぜない）",
+              line.startswith("- expression: ") and "usual face" in line
+              and not any("぀" <= ch <= "鿿" for ch in line), line)
+    check("英語の型の説明は英語", MOD.guide("en").startswith("The speaker's facial expression")
+          and "smile=smiling" in MOD.guide("en"), MOD.guide("en"))
+    check("表に無い言語は日本語の頭と日本語の説明", MOD.guide_line("ru") == MOD.GUIDE_LINE, MOD.guide_line("ru"))
+    check("窓口の説明も表に無い言語は日本語（頭と説明の言語が揃う）",
+          expressions.guide("ru") == expressions.guide("ja"), expressions.guide("ru"))
+    args = {"response_prompt_instruction": "[Elements of a Reply]\n"}
+    on_prompt({"site": "conversation_facilitator", "npc_id": "8", "args": args, "lang": "en"})
+    check("info の言語（リクエストの言語）で説明を選ぶ（画面が日本語でも）",
+          args["response_prompt_instruction"].splitlines()[-1].startswith("- expression: "), args)
+    MOD._LOCAL.pending = None
 
     print("型")
     send = installed[MOD.SEND_TARGETS[0]]
@@ -252,6 +272,14 @@ try:
           and len(made) == 2 and passed[-1] is not widened
           and "shy=照れる" in made[-1][2]["expression"][1].description, (args, len(made)))
     expressions.undefine("343_stable_diffusion")
+    english_send = installed.get(llm.language_target(MOD.SEND_TARGETS[0], "en"))
+    check("英語のモジュールの送り口にも窓口が立つ", english_send is not None, sorted(installed))
+    if english_send is not None:
+        on_prompt({"site": "conversation_facilitator", "npc_id": "8", "args": {"response_prompt_instruction": ""}})
+        english_send(orig, "conversation_facilitator", [], Response)
+        check("英語の送り口では型の欄の説明も英語（送信の言語 req.lang で組む）",
+              made[-1][2]["expression"][1].description == MOD.guide("en"),
+              made[-1][2]["expression"][1].description)
     passed[:] = []
     send(orig, "conversation_facilitator", [], Response)
     check("控えは1回の送信で使い切る（プロンプトを組まなかった返事は型を替えず、前の相手の表情にしない）",

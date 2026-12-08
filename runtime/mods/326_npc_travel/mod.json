@@ -8,9 +8,9 @@
   },
   "description": {
     "en": "Guild adventurers you know leave on trips: to another town's guild or inn for 1-3 months, or to another facility in the same town for a week. Every town keeps at least two. They come back on their own",
-    "ja": "友好度の高いギルドの冒険者が旅に出る。別の街のギルドか宿に1〜3ヶ月、または同じ街の別の施設に7日。各街に必ず2人は残り、期限が来れば帰ってくる"
+    "ja": "好感度の高いギルドの冒険者が旅に出る。別の街のギルドか宿に1〜3ヶ月、または同じ街の別の施設に7日。各街に必ず2人は残り、期限が来れば帰ってくる"
   },
-  "version": "6",
+  "version": "7",
   "author": "R01/Flossian",
   "state": ["npc_travel"],
   "settings": {
@@ -46,7 +46,7 @@
       "default": 20,
       "min": -100,
       "max": 200,
-      "label": {"ja": "出発できる友好度", "en": "Affinity needed to travel"},
+      "label": {"ja": "出発できる好感度", "en": "Affinity needed to travel"},
       "note": {"ja": "会ったことのある冒険者だけが動く。出発の瞬間だけ見る",
                "en": "Only adventurers you have met move. Checked at departure"}
     },

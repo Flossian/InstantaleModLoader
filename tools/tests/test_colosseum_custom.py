@@ -469,6 +469,36 @@ _result, gained = win(app, ctx, text="ほうびとして{}Gを渡された。")
 check("目印の無い文は書き換えない（所持金も触らない）",
       gained == 359 and app.texts[-1] == "ほうびとして359Gを渡された。",
       (gained, app.texts[-1]))
+
+# 英語表示: ゲームは原文を `tr` に通した文を出す。形はローダの `i18n.game_shapes` で作る
+import re as _re                                        # noqa: E402
+import types as _types                                  # noqa: E402
+saved_languages = sys.modules.get("scripts.languages")
+languages = _types.ModuleType("scripts.languages")
+languages.language = "en"
+
+
+def fake_tr(text):
+    found = _re.fullmatch(r"報酬として(\d+)Gを貰った。", text)
+    return "You received {}G as a reward.".format(found.group(1)) if found else text
+
+
+languages.tr = fake_tr
+sys.modules["scripts.languages"] = languages
+try:
+    app.texts = []
+    _result, gained = win(app, ctx, text="You received {}G as a reward.")
+    check("英語の文の額も書き換え、所持金も揃う",
+          gained == 718 and app.texts[-1] == "You received 718G as a reward.", (gained, app.texts[-1]))
+    app.texts = []
+    _result, gained = win(app, ctx, text="You were handed {}G.")
+    check("英語でも形の違う文は書き換えない", gained == 359 and app.texts[-1] == "You were handed 359G.",
+          (gained, app.texts[-1]))
+finally:
+    if saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_languages
 module.REWARD_SCALE = 1.0
 
 module.REWARD_PER_LEVEL = 0.02       # レベル20 → 1 + 0.02*19 = 1.38
@@ -902,6 +932,14 @@ check("釣り合っていれば普通の口上",
       app.texts and "命がいくつあっても" not in app.texts[-1], app.texts)
 check("格の言い換えが入る（58 は歴戦の猛者）",
       app.texts and "歴戦の猛者" in app.texts[-1], app.texts)
+app.texts = []
+with ml.i18n.override("en"):
+    ctx.hooks["__main__:EntryColosseumMatchManager.method"](
+        lambda self: None, Manager(app))
+check("英語では口上も格の言い換えも英語（lang/en.json。TECH.md §5.17）",
+      app.texts == ["Receptionist: \"Your next opponent is a battle-hardened veteran. "
+                    "Just right for testing your skill.\""], app.texts)
+check("格の言い換えは原文で持つ（ログにも原文）", module.rank_word(58) == "歴戦の猛者")
 
 module.ANNOUNCE_RANK = False
 app.texts = []

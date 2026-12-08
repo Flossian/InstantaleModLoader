@@ -163,8 +163,9 @@ def rarity_rank(record):
 
 
 def buy_price(record):
+    """品の買値。鍵は原文かゲームの訳（ローダの `items.attr_get`）。"""
     attributes = record.get("attributes") if isinstance(record, dict) else None
-    return _amount(attributes.get(BUY)) if isinstance(attributes, dict) else None
+    return _amount(items.attr_get(attributes, BUY)) if isinstance(attributes, dict) else None
 
 
 def median(values):

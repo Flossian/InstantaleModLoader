@@ -103,11 +103,15 @@
 import random
 import time
 
-from instantale_modloader import arrivals, choices, durations, frames, loads, quest_ends, quest_generation, text_filters, ui
+from instantale_modloader import (arrivals, choices, durations, frames, i18n, llm, loads, quest_ends,
+                                  quest_generation, text_filters, ui)
 from instantale_modloader import state as state_api
 
 from . import world
 from .journey import Journey
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 
 LOG_BASENAME = "road_travel.log"
@@ -119,7 +123,8 @@ LOG_BASENAME = "road_travel.log"
 STATE_BASENAME = "road_travel.json"
 
 # 確認画面に足すボタンの文字列。
-ROAD_LABEL = "危険な道を行く"
+# 原文のまま控えと掃除の文言（`OUR_LABELS`）に使い、画面に出す所でだけ `t()` で引く。
+ROAD_LABEL = i18n.mark("危険な道を行く")
 
 # 版5までがセーブに焼いた自前のボタンの文言（ローダの窓口 `choices` の `labels`。無害な spec で印の無いものを外す）。
 # 版5までは自前のボタンを一覧に物として置いていたので、セーブに文言と spec が残りえた。
@@ -190,17 +195,47 @@ CARRIAGE_WORDS = ("馬車", "馬")
 # **伏せるのはこちらが起こした移動の最中だけ**で、
 # 普通の徒歩・馬車の移動や到着の合図（`辿り着いた。`）・待機表示の点には触らない。
 MUTED_MOVE_TEXTS = ("徒歩で目指す", "長旅だ", "馬車で目指す")
+# 伏せる文のうち、ゲームの訳の表に行がある文（原文）。英語の世界の文はこの行の訳の形で探す（`i18n.game_forms`）。
+# 表に無い文（馬車の側）は英語の形を測っていないので、日本語の手掛かりだけで探す。
+GAME_MUTED_MOVE_TEXTS = ("徒歩で目指す。長旅だ...",)
+
+
+def is_muted_move_text(text):
+    """到着の移動中に伏せる文か。日本語の手掛かり（`MUTED_MOVE_TEXTS`）か、表に行のある文のどれかの言語の形を含めば True。"""
+    if not isinstance(text, str):
+        return False
+    if any(word in text for word in MUTED_MOVE_TEXTS):
+        return True
+    return any(form and form in text for original in GAME_MUTED_MOVE_TEXTS for form in i18n.game_forms(original))
 
 # 画面に出す文言。
-REFUSE_TEXT = "この道を行くには、今は体力が無い。"
-REFUSE_DETAIL = "（体力 {value}/{limit} ― 休むか、医者にかかるかだ）"
-LOOKING_TEXT = "――{target}へ抜ける道の話を聞いている……"
-FOUND_TEXT = "「{title}」――{target}へ抜ける道は、そう呼ばれている。"
-DANGER_TEXT = "（この道のりの危険度: {difficulty} ／ かかる日数: {days}日）"
-ARRIVE_TEXT = "――道は抜けた。{target}が見えてくる。"
-RETIRE_TEXT = "危険な道を引き返した。{origin}に留まっている。"
-NO_ROAD_TEXT = "（その道は今は見つからない）"
-NO_QUEST_TEXT = "（道の話はまとまらなかった）"
+REFUSE_TEXT = i18n.mark("この道を行くには、今は体力が無い。")
+REFUSE_DETAIL = i18n.mark("（体力 {value}/{limit} ― 休むか、医者にかかるかだ）")
+LOOKING_TEXT = i18n.mark("――{target}へ抜ける道の話を聞いている……")
+FOUND_TEXT = i18n.mark("「{title}」――{target}へ抜ける道は、そう呼ばれている。")
+DANGER_TEXT = i18n.mark("（この道のりの危険度: {difficulty} ／ かかる日数: {days}日）")
+ARRIVE_TEXT = i18n.mark("――道は抜けた。{target}が見えてくる。")
+RETIRE_TEXT = i18n.mark("危険な道を引き返した。{origin}に留まっている。")
+NO_ROAD_TEXT = i18n.mark("（その道は今は見つからない）")
+NO_QUEST_TEXT = i18n.mark("（道の話はまとまらなかった）")
+BUSY_TEXT = i18n.mark("……いま道の話を聞いているところだ。")
+LOST_TEXT = i18n.mark("（道の先で行き方を見失った）")
+NAMELESS_ROAD = i18n.mark("名も無い道")
+# ゲームのボタンと同じ字。ゲームの訳の表で引く（`i18n.game`）。
+BOARD_LABEL = "クエスト掲示板"
+
+# 土地の名前が引けないときの呼び名。
+# 控えと生成のプロンプトには原文のまま入り、画面に出す所でだけ `shown_place()` で引く。
+TARGET_FALLBACK = i18n.mark("その土地")
+ORIGIN_FALLBACK = i18n.mark("この土地")
+DESTINATION_FALLBACK = i18n.mark("目的地")
+HOME_FALLBACK = i18n.mark("元の土地")
+PLACE_FALLBACKS = (TARGET_FALLBACK, ORIGIN_FALLBACK, DESTINATION_FALLBACK, HOME_FALLBACK)
+
+
+def shown_place(name):
+    """画面に出す土地の名前。既定の呼び名のときだけ訳す（本物の地名は `t()` に通さない）。"""
+    return t(name) if name in PLACE_FALLBACKS else name
 
 # 依頼概要に書き足す一文（`NOTE_IN_SUMMARY`）。
 # **LLM が書いた文の末尾に足す** だけで、生成された本文には手を入れない。
@@ -212,6 +247,21 @@ NO_QUEST_TEXT = "（道の話はまとまらなかった）"
 # もう移動しない依頼が「移動します」と言い続けないように。
 ARRIVAL_NOTE = "\n\n※このクエストをクリアすると「{target}」に移動します。"
 ARRIVAL_NOTE_MARK = "※このクエストをクリアすると"
+# 言語別のプロンプトのモジュールが書いた依頼に足す一文と目印（言語コード → (一文, 目印)）。
+# 依頼概要はその世界の言語で書かれ、後の依頼のプロンプトにも入るので、世界の言語で足す。表に無い言語は日本語の一文。
+ARRIVAL_NOTES = {
+    "en": ("\n\nNote: Clearing this quest will take you to \"{target}\".", "Note: Clearing this quest will take you"),
+}
+
+
+def arrival_note(lang=None):
+    """依頼概要に足す一文と目印 `(一文, 目印)`。`lang` を省けば今のプロンプトの言語（`llm.prompt_language()`）。"""
+    return llm.for_language(ARRIVAL_NOTES, lang) or (ARRIVAL_NOTE, ARRIVAL_NOTE_MARK)
+
+
+def arrival_note_marks():
+    """足した一文を外すときに探す目印の全部（日本語と表の言語）。"""
+    return (ARRIVAL_NOTE_MARK,) + tuple(mark for _note, mark in ARRIVAL_NOTES.values())
 
 # `QuestChoiceManager(app, quest_type, quest_id)` の `quest_type`。
 # **`world.quests` に対して通るのはこれだけ**（`206_` の総当たりで確定。
@@ -249,12 +299,42 @@ SETTLEMENT_MARKS = ("MovePhaseManager", "DisplayTalkChoice", "DisplayAreaMoveCho
 _RNG = random.Random()
 
 
-def road_brief(origin_name, target_name, difficulty):
+#: 言語別のプロンプトのモジュールで生成するときに足す文（言語コード → 書式）。ゲームの英語の依頼生成のプロンプトの途中に入る。
+#: 埋めるのは `{origin}` / `{target}` / `{difficulty}`。表に無い言語は日本語の文（`road_brief` の本体）。
+ROAD_BRIEFS = {
+    "en": (
+        "\n\n【Nature of This Quest: Reflect This With Top Priority】\n"
+        "This is not an errand taken up in town; it is **the dangerous road from \"{origin}\" to \"{target}\", "
+        "the journey itself**.\n"
+        "- Set it on the way between the two places (a highway, a mountain pass, an old underground passage, "
+        "a forest, a marsh, ruins, or the like). Do not set it inside a town.\n"
+        "- Design the area as a single path that advances along that way.\n"
+        "- Make the quest_title show that it is about taking the road from \"{origin}\" to \"{target}\".\n"
+        "- Write the request_summary with the goal of \"getting through the dangerous road and reaching "
+        "'{target}'\".\n"
+        "- Make the boss the presence blocking that road (its master, the leader of a pack, whatever brought "
+        "on a collapse). The story should be that driving it off makes the road passable.\n"
+        "- Make the client_statement the words of a local who urges (or warns against) the journey.\n"
+        "- The danger level of this journey is {difficulty}. Place opponents to match it."
+    ),
+}
+#: 書式の `{origin}` / `{target}` に入れる、名前が無いときの呼び名（言語コード → (出発地, 目的地)）。
+ROAD_BRIEF_FALLBACKS = {"en": ("the starting point", "the destination")}
+
+
+def road_brief(origin_name, target_name, difficulty, lang=None):
     """生成プロンプトの `area_description` に足す文。
 
     引数を足すのではなく既存の自由記述欄に載せるだけなので、
     出力スキーマ（`QuestStructure`）にも呼び出し側にも影響しない（`301_` と同じ手口）。
+    英語などのプロンプトの言語（`lang`。省けば `llm.prompt_language()`）では `ROAD_BRIEFS` の文で足す。
     """
+    template = llm.for_language(ROAD_BRIEFS, lang)
+    if template is not None:
+        fallback = llm.for_language(ROAD_BRIEF_FALLBACKS, lang) or ("", "")
+        return template.format(origin=shown_place(origin_name) if origin_name else fallback[0],
+                               target=shown_place(target_name) if target_name else fallback[1],
+                               difficulty=difficulty)
     origin = origin_name or "出発地"
     target = target_name or "目的地"
     return (
@@ -340,10 +420,9 @@ def apply(ctx):
         if record is None:
             return False
         if clear_note and app is not None and record.get("quest_id"):
-            removed = world.strip_quest_value(
-                app, str(record["quest_id"]), "request_summary",
-                ARRIVAL_NOTE_MARK,
-                on_error=lambda msg: write("WARN note: " + msg))
+            removed = sum(world.strip_quest_value(
+                app, str(record["quest_id"]), "request_summary", mark,
+                on_error=lambda msg: write("WARN note: " + msg)) for mark in arrival_note_marks())
             if removed:
                 write("note: removed the arrival line from quest {!r} "
                       "({} store(s))".format(record["quest_id"], removed))
@@ -374,20 +453,20 @@ def apply(ctx):
             getattr(getattr(app, "player", None), "exhausted", "<missing>")))
         if value * 100 >= limit * percent:
             return None
-        return REFUSE_DETAIL.format(value=int(value), limit=int(limit))
+        return t(REFUSE_DETAIL, value=int(value), limit=int(limit))
 
     # ============================================================ 出発する
     def start_road(app, choice_text):
         """「危険な道を行く」が押されたとき。道中のクエストを1件作って受注へ。"""
         if state["generating"]:
-            screen.say(app, "……いま道の話を聞いているところだ。")
+            screen.say(app, t(BUSY_TEXT))
             return
         # 体力が足りないならここで断る。
         # 生成（LLM で数十秒〜数分）にも世界のクエスト一覧にも一切触らない。
         refusal = stamina_refusal(app)
         if refusal is not None:
             write("refused: not enough stamina {}".format(refusal))
-            screen.say(app, REFUSE_TEXT)
+            screen.say(app, t(REFUSE_TEXT))
             screen.say(app, refusal)
             # 確認画面はそのまま残っている。
             # 組み直して塗り、徒歩・馬車を選べる状態に戻す。
@@ -398,7 +477,7 @@ def apply(ctx):
         state["options"] = None
         if not options:
             write("start: no AreaMoveManager button on this screen; aborting")
-            screen.say(app, NO_ROAD_TEXT)
+            screen.say(app, t(NO_ROAD_TEXT))
             return
         entry, args, how = world.pick_option(
             options,
@@ -410,8 +489,8 @@ def apply(ctx):
         target = world.area_of(app, target_id)
         origin = ui.current_area(app)
         origin_id = ui.area_id_of(origin)
-        target_name = ui.area_name(app, target, "その土地")
-        origin_name = ui.area_name(app, origin, "この土地")
+        target_name = ui.area_name(app, target, TARGET_FALLBACK)
+        origin_name = ui.area_name(app, origin, ORIGIN_FALLBACK)
 
         origin_level = world.area_level(app, origin, write,
                                         "origin {!r}".format(origin_name),
@@ -461,7 +540,8 @@ def apply(ctx):
                 "moving_at": 0.0,
             })
 
-            title = world.short(world.quest_value(quest, "quest_title", ""), 40)
+            # 依頼名は物語欄の文と受注画面へ渡す文（ゲーム自身も依頼名を切らずに渡す）にだけ使うので切らない。
+            title = world.short(world.quest_value(quest, "quest_title", ""), None)
             # `restore=False` ＝ この後すぐ受注画面を開くので、
             # 元の選択肢は塗り直さない（塗ると一瞬だけ古い画面が見える。
             # `301_` の教訓）。
@@ -487,7 +567,7 @@ def apply(ctx):
         display_cls = ui.cls_of("DisplayQuestChoice")
         if display_cls is None:
             write("start: DisplayQuestChoice not found")
-            screen.say(app, NO_ROAD_TEXT)
+            screen.say(app, t(NO_ROAD_TEXT))
             return None, None
 
         state["generating"] = True
@@ -495,7 +575,7 @@ def apply(ctx):
         quest_generation.offer(owner, ctx, brief=road_brief(origin_name, target_name, difficulty),
                                difficulty=difficulty, after=generated, tag="inject", write=write)
         screen.busy_on(app)
-        screen.say(app, LOOKING_TEXT.format(target=target_name))
+        screen.say(app, t(LOOKING_TEXT, target=shown_place(target_name)))
 
         started = time.monotonic()
         before = set(world.quest_ids(app))
@@ -506,7 +586,7 @@ def apply(ctx):
             state["generating"] = False
             quest_generation.cancel(owner)
             screen.busy_off(app)
-            settle(app, lambda: screen.say(app, NO_QUEST_TEXT))
+            settle(app, lambda: screen.say(app, t(NO_QUEST_TEXT)))
             return None, None
         added = sorted(set(world.quest_ids(app)) - before, key=world.id_sort)
         state["generating"] = False
@@ -516,7 +596,7 @@ def apply(ctx):
 
         if not added:
             screen.busy_off(app)
-            settle(app, lambda: screen.say(app, NO_QUEST_TEXT))
+            settle(app, lambda: screen.say(app, t(NO_QUEST_TEXT)))
             return None, None
 
         quest_id = added[-1]
@@ -534,9 +614,12 @@ def apply(ctx):
         """
         if not NOTE_IN_SUMMARY or not target_name:
             return 0
+        note, mark = arrival_note()
+        # 日本語の一文には控えの名前をそのまま入れる（前の版と同じ）。ほかの言語は既定の呼び名だけ訳す
+        target = target_name if mark == ARRIVAL_NOTE_MARK else shown_place(target_name)
         written = world.append_quest_value(
             app, str(quest_id), "request_summary",
-            ARRIVAL_NOTE.format(target=target_name), mark=ARRIVAL_NOTE_MARK,
+            note.format(target=target), mark=mark,
             on_error=lambda msg: write("WARN note: " + msg))
         if written:
             write("note: added the arrival line to request_summary "
@@ -574,11 +657,11 @@ def apply(ctx):
 
     def open_acceptance(app, quest_id, title, target_name, difficulty):
         """ゲーム本来の受注画面へ渡す。落ちたら掲示板へ下がる。"""
-        screen.say(app, FOUND_TEXT.format(title=title or "名も無い道",
-                                          target=target_name))
+        screen.say(app, t(FOUND_TEXT, title=title or t(NAMELESS_ROAD),
+                          target=shown_place(target_name)))
         if ANNOUNCE_DIFFICULTY:
-            screen.say(app, DANGER_TEXT.format(difficulty=difficulty,
-                                               days=max(0, int(TRAVEL_DAYS))))
+            screen.say(app, t(DANGER_TEXT, difficulty=difficulty,
+                              days=max(0, int(TRAVEL_DAYS))))
         choice_cls = ui.cls_of("QuestChoiceManager")
         if choice_cls is not None:
             try:
@@ -592,14 +675,14 @@ def apply(ctx):
             if manager is not None:
                 write("acceptance: process_choice(QuestChoiceManager, {!r})".format(
                     quest_id))
-                screen.start_phase(app, manager, title or ROAD_LABEL)
+                screen.start_phase(app, manager, title or t(ROAD_LABEL))
                 return
         display_cls = ui.cls_of("DisplayQuestChoice")
         if display_cls is None:
             write("acceptance: no way to open the quest; the road is still listed")
             return
         write("acceptance: falling back to the quest board")
-        screen.start_phase(app, display_cls(app), "クエスト掲示板")
+        screen.start_phase(app, display_cls(app), i18n.game(BOARD_LABEL))
 
     # ============================================================ 段階を進める
     def observe_quest(app):
@@ -659,8 +742,8 @@ def apply(ctx):
             drop_road(app, "incomplete args")
             return
         journey.advance("moving", moving_at=time.time())
-        screen.say(app, ARRIVE_TEXT.format(
-            target=record.get("target_area_name") or "目的地"))
+        screen.say(app, t(ARRIVE_TEXT, target=shown_place(
+            record.get("target_area_name") or DESTINATION_FALLBACK)))
         write("arrive: process_choice({}, {!r}) args={!r} days_spent={}".format(
             record.get("cls_name"), record.get("label"), args, journey.days_spent()))
         state["departing"] = True
@@ -670,10 +753,10 @@ def apply(ctx):
             ctx.log_exc("road travel: cannot build the area move")
             state["departing"] = False
             drop_road(app, "area move failed")
-            screen.say(app, "（道の先で行き方を見失った）")
+            screen.say(app, t(LOST_TEXT))
             return
         try:
-            screen.start_phase(app, manager, record.get("label") or ROAD_LABEL)
+            screen.start_phase(app, manager, record.get("label") or t(ROAD_LABEL))
         finally:
             state["departing"] = False
         # ここで控えを消さない。
@@ -698,14 +781,14 @@ def apply(ctx):
             state["offered"] = seen
             write("confirm: options {}".format(seen))
         state["options"] = options
-        return [choices.Choice(ROAD_LABEL, place=choices.before(ui.SAFE_CLS), marks={MARK: "road"},
+        return [choices.Choice(t(ROAD_LABEL), place=choices.before(ui.SAFE_CLS), marks={MARK: "road"},
                                on_press=on_press)]
 
     def on_press(app):
         """「危険な道を行く」が押された（窓口がボタンに持たせる処理）。"""
         write("pressed {!r}".format(ROAD_LABEL))
         # 使い捨てのフェーズはローダが作る（`PhaseSpec` に載せない注意も `ui.Screen.run_phase` の側）。
-        screen.run_phase(app, ROAD_LABEL, start_road, ROAD_LABEL)
+        screen.run_phase(app, t(ROAD_LABEL), start_road, ROAD_LABEL)
         return None
 
     def refresh_choice_buttons(self, _buttons):
@@ -824,11 +907,11 @@ def apply(ctx):
                   "leaving it alone".format(ended, record.get("quest_id")))
         elif record is not None and (ended is not None
                                      or record.get("stage") != "offered"):
-            origin = record.get("origin_area_name") or "元の土地"
+            origin = record.get("origin_area_name") or HOME_FALLBACK
             drop_road(app, "the quest was abandoned")
             if app is not None:
                 settle(app, lambda: screen.say(
-                    app, RETIRE_TEXT.format(origin=origin)))
+                    app, t(RETIRE_TEXT, origin=shown_place(origin))))
 
     def arrival_text(context, app):
         """到着の移動中だけ、ゲームの「徒歩で目指す。長旅だ...」を伏せる（ローダの窓口 `text_filters`。登録は `owner` の後）。
@@ -845,7 +928,7 @@ def apply(ctx):
         if HIDE_TRAVEL_TEXT and isinstance(context, str) \
                 and isinstance(record, dict) \
                 and record.get("stage") == "moving" \
-                and any(word in context for word in MUTED_MOVE_TEXTS):
+                and is_muted_move_text(context):
             write("muted while arriving: {!r}".format(context))
             return text_filters.DROP
         return None

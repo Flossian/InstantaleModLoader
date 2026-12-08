@@ -3,7 +3,7 @@
 
     python tools/tests/test_currency_unit.py
 
-見ているのは5つ。
+見ているのは6つ。
 
   語彙     … `ui.set_currency` / `ui.rewrite_coins` / `ui.parse_coin`。
              **何度通しても伸びない**こと（伸びる表記は受け取らず素へ据え置く）
@@ -16,6 +16,8 @@
              送る本文の中の通貨が直ること
   噛み合い … 差し替えた後のラベル（`馬車(1000円)`）から、
              `314_` / `315_` が使う `ui.parse_coin` が額を読めること
+  既定値   … 設定画面が `UNIT_LONG` の既定値を英語の画面で `gold` と見せ、
+             保存は原文（`ゴールド`）のままであること
 
 ゲームの文言は実機のビルドから読み出したもの（GAME.md §2.29）。
 """
@@ -529,6 +531,38 @@ def test_price_labels():
 
 
 # --------------------------------------------------------------------------
+# 設定画面の既定値（TECH.md §5.17）
+# --------------------------------------------------------------------------
+def test_settings_default():
+    """`UNIT_LONG` の既定値は英語の画面で `gold` と出て、保存は原文のまま。日本語の画面は原文。
+
+    既定値は「素の言い方のまま」の印（`ui.COIN_LONG`）なので、印の原文・宣言・語彙の3つが揃っていること。
+    """
+    tools_dir = os.path.join(ROOT, "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import modtool
+    from instantale_modloader import i18n
+
+    with io.open(os.path.join(MOD_DIR, "mod.json"), encoding="utf-8") as fh:
+        decl = json.load(fh)["settings"]["UNIT_LONG"]
+    check("既定値: 印・宣言・素の言い方が同じ",
+          M.DEFAULT_UNIT_LONG == decl["default"] == ui.COIN_LONG,
+          (M.DEFAULT_UNIT_LONG, decl["default"], ui.COIN_LONG))
+    with i18n.override("en"):
+        shown = modtool.shown_default(decl, decl["default"], MOD_DIR)
+        check("英語の画面: 既定値は gold", shown == "gold", shown)
+        check("英語の画面: 欄の gold は原文で保存",
+              modtool.stored_default(decl, "gold", MOD_DIR) == ui.COIN_LONG)
+        check("英語の画面: 書き換えた字はそのまま",
+              modtool.shown_default(decl, "silver", MOD_DIR) == "silver"
+              and modtool.stored_default(decl, "silver", MOD_DIR) == "silver")
+    with i18n.override("ja"):
+        check("日本語の画面: 既定値は原文",
+              modtool.shown_default(decl, decl["default"], MOD_DIR) == ui.COIN_LONG)
+
+
+# --------------------------------------------------------------------------
 # 画面上部の所持金の欄
 # --------------------------------------------------------------------------
 def test_hud_format():
@@ -701,6 +735,8 @@ def main():
         test_prompts_off(tmp)
         print("price labels")
         test_price_labels()
+        print("settings default")
+        test_settings_default()
         print("hud")
         test_hud_format()
         test_hud_value_build(tmp)

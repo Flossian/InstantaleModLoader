@@ -288,6 +288,69 @@ check("描いた後は戻し、効果の行を詰める",
       list(hero_item.attributes) == ["item_detail", "攻撃力", "スキル", "売価"]
       and "効果：敵単体" in box.attributes_label.text, (hero_item.attributes, box.attributes_label.text))
 
+# 英語の画面（lang/en.json。TECH.md §5.17）
+from instantale_modloader import i18n  # noqa: E402
+
+with i18n.override("en"):
+    with mod.ShownEffect(hero_item):
+        rows = list(hero_item.attributes)
+    check("英語では Effect / Uses の行", rows == ["item_detail", "攻撃力", "スキル", "Effect", "Uses", "売価"], rows)
+    shown = mod.ShownEffect(hero_item)
+    label = types.SimpleNamespace(text="Skill: X\nEffect: Deals damage.")
+    shown.tighten(label)
+    check("英語では効果の行を半角のコロンで詰める", label.text == "Skill: X\nEffect:Deals damage.", label.text)
+check("英語を抜けたら日本語の行の名前", mod.ShownEffect(hero_item).added_keys == ["効果", "使用回数"],
+      mod.ShownEffect(hero_item).added_keys)
+
+print("英語の世界")
+# 偽のゲームの訳（`i18n.game` が引く `tr`）と、英語のプロンプトのモジュール（TECH.md §5.3）
+GAME_EN = {"攻撃力": "Attack", "防御力": "Defense", "買価": "Buy Price", "売価": "Sell Price",
+           "回復": "Heal", "疲労負荷": "Fatigue", "スキル": "Skill"}
+ja_languages = sys.modules["scripts.languages"]
+english_for = []
+
+
+def english_skill_generator(item, usefulness):
+    english_for.append(getattr(item, "name", item))
+    return {"name": "Ember Cut", "element": "fire", "skill_type": "attack", "max_uses": 3,
+            "effects": [{"type": "instant_damage", "target_type": "single_enemy", "power": "normal"}]}
+
+
+sys.modules["scripts.languages"] = types.SimpleNamespace(
+    language="en", skill_effect_to_text=lambda e: "", tr=lambda text: GAME_EN.get(text, text))
+sys.modules["scripts.llm.english.llm_manager"] = types.SimpleNamespace(item_skill_generator=english_skill_generator)
+try:
+    en_item = Item("Rusty Sword")
+    en_item.attributes = {"item_detail": "small_weapon", "Attack": 100, "Sell Price": 900}
+    before_ja = len(generated_for)
+    skill = mod.generate_skill(en_item, "normal")
+    check("英語表示では英語のプロンプトのモジュールで作る",
+          skill is not None and skill["name"] == "Ember Cut" and english_for == ["Rusty Sword"]
+          and len(generated_for) == before_ja, (skill, english_for))
+    mod.attach(en_item, skill)
+    check("英語の世界の品には Skill を値段の手前に書く",
+          list(en_item.attributes) == ["item_detail", "Attack", "Skill", "Sell Price"], en_item.attributes)
+    mod.attach(en_item, dict(skill, name="Second Cut"))
+    check("書き直しても Skill は1つ", list(en_item.attributes) == ["item_detail", "Attack", "Skill", "Sell Price"]
+          and en_item.attributes["Skill"] == "Second Cut", en_item.attributes)
+    with i18n.override("en"):
+        with mod.ShownEffect(en_item):
+            rows = list(en_item.attributes)
+    check("英語の世界の品の説明欄は Skill の下に効果の行",
+          rows == ["item_detail", "Attack", "Skill", "Effect", "Uses", "Sell Price"], rows)
+    no_skill = Item("Plain Sword")
+    no_skill.attributes = {"item_detail": "small_weapon", "Attack": 50, "Buy price": 300}
+    mod.attach(no_skill, skill)
+    check("小文字の p の値段の鍵の手前にも書く",
+          list(no_skill.attributes) == ["item_detail", "Attack", "Skill", "Buy price"], no_skill.attributes)
+finally:
+    sys.modules["scripts.languages"] = ja_languages
+    sys.modules.pop("scripts.llm.english.llm_manager", None)
+ja_again = Item("日本の剣")
+mod.attach(ja_again, {"name": "斬り"})
+check("日本語の世界の品はスキルを原文の鍵で書く",
+      list(ja_again.attributes) == ["item_detail", "攻撃力", "スキル", "売価"], ja_again.attributes)
+
 print("仲間")
 worn = {id(ally): [("right_hand", hero_item), ("free1", crafted)]}
 equipment.gear = lambda _app, holder: worn.get(id(holder))

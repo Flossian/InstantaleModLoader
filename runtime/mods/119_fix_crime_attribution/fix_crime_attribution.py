@@ -30,10 +30,18 @@
 
 二度当たっても壊れない（`INJECT_MARKER` が本文にあれば
 `already_injected` で何もしない）ので、印が届かない別スレッド経路でも安全。
+
+## 言語ごとの目印
+
+英語表示ではゲームが英語のプロンプトのモジュールを使い、system 文も英語になる（GAME.md §2.12.3）。
+目印と置き換える本文は言語ごとに持ち（`LANGUAGE_ANCHORS`）、今のプロンプトの言語の組を
+`llm.for_language` で引く。組の無い言語は書き換えない（日本語の目印で英語の文を探さない）。
+戻り値を直す包みは `llm.wrap_prompt` で言語別のモジュールの同じ関数にも当てる。
+LLM に付けさせるマーカー（`MARK_PLAYER` / `MARK_OTHER`）は言語によらず同じなので、戻り値の直し方は1つ。
 """
 
 
-from instantale_modloader import frames
+from instantale_modloader import frames, llm
 from instantale_modloader.llm import wrap_outgoing
 
 
@@ -160,6 +168,108 @@ SUMMARIZER_REPLACEMENT = (
 )
 
 
+# ---------------------------------------------------------------- 英語のプロンプト
+# 英語の印。ゲームの英語のプロンプトの見出し（【Authority】など）と同じ形にした。
+INJECT_MARKER_EN = "【Crime attribution MOD】"
+
+# 英語の目印。ゲームの英語のモジュールの system 文から1字も違わず写したもの。
+# 逮捕の説明は日本語と同じく新旧の2つの文面がある（旧い文面は会話中・クエスト中の facilitator と見られる）。
+ARREST_ANCHOR_EN = "- arrest_player: Guards appear and attempt to arrest the player."
+
+ARREST_ANCHOR_OLD_EN = "- arrest_player: Arrest the player. They will receive a prison sentence."
+
+# 評判低下の説明は、日本語では3か所とも同じ文だが、英語では3つの言い回しに分かれている。
+# 先頭は自由行動の summarizer が送る文面。残りの2つはゲームが持つ同じ行の別の言い回し。
+LAW_ANCHORS_EN = (
+    "- lawfulness_loss: If the player's actions amounted to a crime or were severely immoral,"
+    " and this was noticed by outsiders, decide the amount of reputation loss in the area on a 1–10 scale."
+    " 1 is a minor offense, 10 is a heinous crime."
+    " If the wrongdoing was successfully concealed, or the action was not illegal at all, specify 0.",
+    "- lawfulness_loss: If the result of the player's actions constitutes a crime or is markedly immoral,"
+    " and this has been perceived by outsiders, determine the amount of reputation loss within the area"
+    " on a scale of 1–10. 1 is a minor offense, 10 is a heinous crime."
+    " If the wrongdoing was successfully concealed, or the action was not illegal at all, specify 0.",
+    "- lawfulness_loss: If the result of the player's actions constitutes a crime or is markedly immoral,"
+    " and this has been perceived by outsiders, determine the amount of reputation loss within the area"
+    " on a 1–10 scale. 1 is a minor offense, 10 is a heinous crime."
+    " If the wrongdoing was successfully concealed, or the action was not illegal at all, specify 0.",
+)
+
+# `ATTRIBUTION_RULES` の英語の文。
+ATTRIBUTION_RULES_EN = (
+    "\n{marker}\n"
+    "【Who committed the crime (top priority)】\n"
+    "- Even if a line in the conversation log begins with the player's name, do not take that alone"
+    " to mean the player carried out the act. Judge who actually performed the act in the story,"
+    " not who is speaking in the input field.\n"
+    "- Choose player only if the player personally committed, conspired in, incited, or coerced"
+    " the illegal act.\n"
+    "- Choose other_or_none if an NPC harmed the player or a third party, if the event was between"
+    " third parties, if the player was not present, or if the player only observed, narrated,"
+    " talked, or gave advice.\n"
+).format(marker=INJECT_MARKER_EN)
+
+
+def facilitator_replacement_en(effect):
+    """`facilitator_replacement` の英語の文。`effect` は元の文面が書いている逮捕の効果。"""
+    return (
+        "- arrest_player: Use only when the player personally committed, conspired in, incited,"
+        " or coerced an illegal act and an arrest is appropriate. " + effect
+        + " Do not use it for crimes by NPCs or third parties, or when the player is only a victim,"
+        " an observer, or a narrator."
+        + ATTRIBUTION_RULES_EN
+        + "- At the very start of think, always put exactly one of "
+        + MARK_PLAYER
+        + " or "
+        + MARK_OTHER
+        + " as the result of this judgment. It is a temporary marker for machine processing.\n"
+    )
+
+
+FACILITATOR_REPLACEMENT_EN = facilitator_replacement_en(
+    "Guards appear and attempt to arrest the player.")
+
+FACILITATOR_REPLACEMENT_OLD_EN = facilitator_replacement_en(
+    "Arrest the player. They will receive a prison sentence.")
+
+SUMMARIZER_REPLACEMENT_EN = (
+    "- lawfulness_loss: Specify 1–10 only if, in the story, the player personally committed,"
+    " conspired in, incited, or coerced an illegal act and outsiders noticed the result."
+    " Always specify 0 for crimes by NPCs or third parties, when the player is only a victim,"
+    " an observer, or a narrator, for events the player was not present for, for actions that are"
+    " not illegal, and for wrongdoing that was successfully concealed."
+    " 1 is a minor offense, 10 is a heinous crime."
+    + ATTRIBUTION_RULES_EN
+    + "- At the very start of summary, always put exactly one of "
+    + MARK_PLAYER
+    + " or "
+    + MARK_OTHER
+    + " as the result of this judgment. It is a temporary marker for machine processing,"
+    " not part of the story text.\n"
+)
+
+#: 言語コード → 目印の組（印・逮捕の目印と置き換え先・評判低下の目印と置き換え先）。
+#: 今のプロンプトの言語の組を `llm.for_language` で引く。組の無い言語は書き換えない（docstring の「言語ごとの目印」）。
+LANGUAGE_ANCHORS = {
+    "ja": {
+        "marker": INJECT_MARKER,
+        "facilitator": FACILITATOR_ANCHORS,
+        "summarizer": ((LAW_ANCHOR, SUMMARIZER_REPLACEMENT),),
+    },
+    "en": {
+        "marker": INJECT_MARKER_EN,
+        "facilitator": (
+            (ARREST_ANCHOR_EN, FACILITATOR_REPLACEMENT_EN),
+            (ARREST_ANCHOR_OLD_EN, FACILITATOR_REPLACEMENT_OLD_EN),
+        ),
+        "summarizer": tuple((anchor, SUMMARIZER_REPLACEMENT_EN) for anchor in LAW_ANCHORS_EN),
+    },
+}
+
+#: 書き換え済みの印の全部。どの言語の印があっても二度目は書き換えない。
+INJECT_MARKERS = tuple(entry["marker"] for entry in LANGUAGE_ANCHORS.values())
+
+
 # 戻り値から項目を1つ読むのは `frames.field`。
 # LLM 処理の戻り値が dict なのか属性を持つオブジェクトなのかは決めつけない。
 
@@ -273,7 +383,7 @@ def postprocess_summarizer(result):
     return result, "other_loss_zeroed", loss
 
 
-def rewrite_texts(texts):
+def rewrite_texts(texts, lang=None):
     """出ていく文章の並びのうち、対象 system 文だけを置換する。
 
     `(新しい並び, kind, reason)`。
@@ -281,26 +391,39 @@ def rewrite_texts(texts):
     messages の組み直しはローダ側（`instantale_modloader.llm`）の担当なので、
     ここは文字列の並びしか見ない。
 
+    `lang` は目印の言語。省けば今のプロンプトの言語（`llm.prompt_language()`）。
+    その言語の組（`LANGUAGE_ANCHORS`）が無ければ書き換えない。
+
     どちらの目印が何個あるかで facilitator / summarizer を見分ける。
     片方がちょうど1つ、もう片方が0のときだけ書き換える。
     逮捕の目印は新旧の文面を合わせて数える（両方が1つずつなら知らない形）。
+    評判低下の目印も、言い回しの違う文面を合わせて数える。
     数が合わないものは知らない形なので、素通しして理由を残す。
     """
     if not isinstance(texts, (list, tuple)):
         return texts, None, "not_list"
     contents = [text for text in texts if isinstance(text, str)]
     blob = "\n".join(contents)
-    if INJECT_MARKER in blob:
+    if any(marker in blob for marker in INJECT_MARKERS):
         return texts, None, "already_injected"
 
-    arrest_hits = [(anchor, replacement) for anchor, replacement in FACILITATOR_ANCHORS
+    anchors = llm.for_language(LANGUAGE_ANCHORS, lang)
+    if anchors is None:
+        # 目印を持たない言語。逮捕の説明があれば、効いていないことを記録へ出す。
+        if ARREST_HEAD in blob:
+            return texts, None, "no_anchors_for_language"
+        return texts, None, "not_target"
+
+    arrest_hits = [(anchor, replacement) for anchor, replacement in anchors["facilitator"]
                    for _ in range(blob.count(anchor))]
+    law_hits = [(anchor, replacement) for anchor, replacement in anchors["summarizer"]
+                for _ in range(blob.count(anchor))]
     arrest_count = len(arrest_hits)
-    law_count = blob.count(LAW_ANCHOR)
+    law_count = len(law_hits)
     if arrest_count == 1 and law_count == 0:
         (anchor, replacement), kind = arrest_hits[0], "facilitator"
     elif law_count == 1 and arrest_count == 0:
-        anchor, replacement, kind = LAW_ANCHOR, SUMMARIZER_REPLACEMENT, "summarizer"
+        (anchor, replacement), kind = law_hits[0], "summarizer"
     elif arrest_count == 0 and law_count == 0:
         # 逮捕の説明はあるのに目印が合わないのは、ゲームが文面を変えたとき。
         # `not_target` に混ぜるとログに出ず、効いていないことに気付けない。
@@ -329,21 +452,23 @@ def apply(ctx):
     # 目印を1つだけ置いた並びを自分で書き換えてみて、
     # 目印ごとに見分けた側で当たること、印が入ること、二度目が素通しになることを確かめる。
     # 逮捕の目印も新旧それぞれ試す（片方だけ当たらない、を起動時に見つけるため）。
+    # 目印は言語ごとの組（`LANGUAGE_ANCHORS`）の全部を、その言語を指定して試す。
     # 落ちたら MOD ごと止める。
     # プロンプトだけ書き換わってマーカーが出ない、という中途半端に効いた状態を作らないため。
     # ゲームが文面を変えたことはここでは分からない。そちらは `anchor_drift` で残す。
     check_kind, check_reason = None, None
     verified = True
-    for check_anchor, expected_kind in (
-            (LAW_ANCHOR, "summarizer"),
-            (ARREST_ANCHOR, "facilitator"),
-            (ARREST_ANCHOR_OLD, "facilitator")):
-        rewritten, check_kind, check_reason = rewrite_texts([check_anchor])
+    checks = [(check_lang, entry["marker"], check_anchor, expected_kind)
+              for check_lang, entry in LANGUAGE_ANCHORS.items()
+              for expected_kind in ("summarizer", "facilitator")
+              for check_anchor, _replacement in entry[expected_kind]]
+    for check_lang, check_marker, check_anchor, expected_kind in checks:
+        rewritten, check_kind, check_reason = rewrite_texts([check_anchor], check_lang)
         if not (check_kind == expected_kind
                 and check_reason == "rewritten"
-                and INJECT_MARKER in rewritten[0]
+                and check_marker in rewritten[0]
                 and check_anchor not in rewritten[0]
-                and rewrite_texts(rewritten)[2] == "already_injected"):
+                and rewrite_texts(rewritten, check_lang)[2] == "already_injected"):
             verified = False
             break
     state = {
@@ -383,8 +508,9 @@ def apply(ctx):
 
         素の処理はそのまま呼ぶ。
         直すのは戻ってきた後だけなので、マーカーが無ければ結果は素のままになる。
+        言語別のモジュールの同じ関数にも当てる（`llm.wrap_prompt`）。
         """
-        @ctx.wrap("scripts.llm.llm_manager:{}".format(name), required=False)
+        @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:{}".format(name), required=False)
         def facilitator(orig, *args, **kwargs):
             result = orig(*args, **kwargs)
             if not state["enabled"]:
@@ -402,8 +528,8 @@ def apply(ctx):
         return facilitator
 
     def wrap_summarizer(name):
-        """`name` の戻り値を後から直す包みを1つ掛ける（`lawfulness_loss` の側）。"""
-        @ctx.wrap("scripts.llm.llm_manager:{}".format(name), required=False)
+        """`name` の戻り値を後から直す包みを1つ掛ける（`lawfulness_loss` の側。言語別のモジュールにも）。"""
+        @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:{}".format(name), required=False)
         def summarizer(orig, *args, **kwargs):
             result = orig(*args, **kwargs)
             if not state["enabled"]:

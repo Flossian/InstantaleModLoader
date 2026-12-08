@@ -1,0 +1,5 @@
+# `251_probe_language`
+
+Records what language of text reaches MOD hooks. It covers the display language (`scripts.languages.language`, `app.language`, the world's `language`, `ui_setting.language` in config.json, and the font) at startup, when a language is chosen, when settings are saved, after a world is opened, and after returning to the title; the game's translation tables (`translate_dict` / `pattern_dict`) once after startup; the first input and output of `scripts.languages:tr`; the full text sent to the LLM and the share of Japanese characters per message (before and after other MODs rewrite it); and the wording and spec of choices after they are rebuilt. Output goes to `out\language_probe.log` / `out\language_tr.jsonl` / `out\language_prompts.jsonl` / `out\language_choices.jsonl`, plus the translation tables in `out\language_probe\` (`translate_dict.json` / `pattern_dict.json` / `other_tables.json`) and a summary of counts (`summary.json`)
+
+<!-- ja-source: 0=da39a3ee5e 1=900c3f95e5 -->

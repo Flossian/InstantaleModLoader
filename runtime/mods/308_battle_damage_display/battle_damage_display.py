@@ -116,7 +116,10 @@ HP の持ち主が `Character` インスタンスか辞書かは決めつけな�
 """
 
 
-from instantale_modloader import battles, frames, ui
+from instantale_modloader import battles, frames, i18n, ui
+
+#: 画面の行の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "battle_damage.log"
 LOG_TAG = "battle dmg"
@@ -187,29 +190,30 @@ NO_PREFIX = "なし"
 # JSON でも GUI の一覧でも見えず、消えたことに気付けないため。
 PREFIX_SEPARATOR = " "
 
-DAMAGE_TO_ENEMY_TEXT = "{name} に {amount} のダメージ"
-DAMAGE_TO_ALLY_TEXT = "{name} は {amount} のダメージを受けた"
-HEAL_TEXT = "{name} は {amount} 回復した"
+# 行の文は原文で持ち、出す所で `t()` に通して画面の言語で引く。
+DAMAGE_TO_ENEMY_TEXT = i18n.mark("{name} に {amount} のダメージ")
+DAMAGE_TO_ALLY_TEXT = i18n.mark("{name} は {amount} のダメージを受けた")
+HEAL_TEXT = i18n.mark("{name} は {amount} 回復した")
 
 # 出どころ付きの版。
 # `319_battle_tactics` が状態異常の毎ターンの増減を控えてくる
 # （`ui.take_damage_notes`）ので、合う増減にはこちらを使う。
 # 地の文と切り離れて出る数字に理由が付き、新しいバグに見えなくなる。
-DAMAGE_TO_ENEMY_WITH_CAUSE_TEXT = "{name} に {cause} で {amount} のダメージ"
-DAMAGE_TO_ALLY_WITH_CAUSE_TEXT = "{name} は {cause} で {amount} のダメージを受けた"
-HEAL_WITH_CAUSE_TEXT = "{name} は {cause} で {amount} 回復した"
+DAMAGE_TO_ENEMY_WITH_CAUSE_TEXT = i18n.mark("{name} に {cause} で {amount} のダメージ")
+DAMAGE_TO_ALLY_WITH_CAUSE_TEXT = i18n.mark("{name} は {cause} で {amount} のダメージを受けた")
+HEAL_WITH_CAUSE_TEXT = i18n.mark("{name} は {cause} で {amount} 回復した")
 # 状態異常の付与と解除。`{status}` は「名前(効果)」（効果が無ければ名前だけ）。
-STATUS_GAINED_TEXT = "{name} に {status} が付いた"
-STATUS_LOST_TEXT = "{name} の {status} が切れた"
+STATUS_GAINED_TEXT = i18n.mark("{name} に {status} が付いた")
+STATUS_LOST_TEXT = i18n.mark("{name} の {status} が切れた")
 STATUS_WITH_EFFECT_TEXT = "{status}({effect})"
-INTEGRITY_DAMAGE_TEXT = "{name} の負傷が {amount} 深くなった"
-INTEGRITY_HEAL_TEXT = "{name} の負傷が {amount} 癒えた"
-REMAINING_TEXT = "（残り HP {hp}/{max}）"
-REMAINING_TEXT_NO_MAX = "（残り HP {hp}）"
+INTEGRITY_DAMAGE_TEXT = i18n.mark("{name} の負傷が {amount} 深くなった")
+INTEGRITY_HEAL_TEXT = i18n.mark("{name} の負傷が {amount} 癒えた")
+REMAINING_TEXT = i18n.mark("（残り HP {hp}/{max}）")
+REMAINING_TEXT_NO_MAX = i18n.mark("（残り HP {hp}）")
 
 # とどめの一撃に添える。
 # 残量（0/804）を出しても読み手に何も足さないため。
-DEFEATED_TEXT = "（撃破）"
+DEFEATED_TEXT = i18n.mark("（撃破）")
 
 # 1回の報告で出す行数の上限。
 # 全体攻撃で敵が並んでも画面を埋めないため。
@@ -229,6 +233,16 @@ def line_prefix():
     if not LINE_PREFIX or LINE_PREFIX == NO_PREFIX:
         return ""
     return LINE_PREFIX + PREFIX_SEPARATOR
+
+
+def enemy_label(key, name):
+    """敵の行に出す名前。鍵が `name` で始まれば鍵（`<名前>2` の連番付き）、ほかは `name`。
+
+    同じ名前の敵が並ぶと、鍵は連番付きで、ゲームの敵の欄と本文もこの形になる。
+    持ち主の `name` は連番なしなので、2体目以降の行が1体目の名前で出ていた（GAME.md §2.10）。
+    """
+    key = str(key).strip()
+    return key if key and name and key.startswith(name) else name
 
 
 def apply(ctx):
@@ -274,6 +288,9 @@ def apply(ctx):
             return name.strip()
         return str(fallback)
 
+    def enemy_name(key, holder):
+        return enemy_label(key, name_of(holder, key))
+
     # ------------------------------------------------------------ 戦闘の面々
     def enemy_dict(app):
         found = getattr(app, "current_enemy_dict", None)
@@ -291,7 +308,7 @@ def apply(ctx):
         enemies = enemy_dict(app)
         if enemies:
             for key, holder in list(enemies.items()):
-                found.append((ENEMY_SIDE, str(key), name_of(holder, key), holder))
+                found.append((ENEMY_SIDE, str(key), enemy_name(key, holder), holder))
 
         player = getattr(app, "player", None)
         if player is not None:
@@ -387,7 +404,7 @@ def apply(ctx):
         """
         if gone:
             if side == ENEMY_SIDE and record["hp"] is not None and record["hp"] <= 0:
-                return DEFEATED_TEXT
+                return t(DEFEATED_TEXT)
             return ""
         if not SHOW_REMAINING_HP or record["hp"] is None:
             return ""
@@ -396,9 +413,9 @@ def apply(ctx):
                 state["no_max_said"] = True
                 write("note: no max HP attribute found (tried {}); showing the "
                       "current value only".format(MAX_HP_KEY))
-            return REMAINING_TEXT_NO_MAX.format(hp=amount_text(record["hp"]))
-        return REMAINING_TEXT.format(hp=amount_text(record["hp"]),
-                                     max=amount_text(record["max"]))
+            return t(REMAINING_TEXT_NO_MAX, hp=amount_text(record["hp"]))
+        return t(REMAINING_TEXT, hp=amount_text(record["hp"]),
+                 max=amount_text(record["max"]))
 
     def hp_line(side, name, delta, record, gone=False):
         # 出どころの控え（`319_` の状態異常など）が合えば行に添える。
@@ -418,8 +435,7 @@ def apply(ctx):
         else:
             template = HEAL_WITH_CAUSE_TEXT if cause else HEAL_TEXT
         return (line_prefix()
-                + template.format(name=name, amount=amount_text(abs(delta)),
-                                  cause=cause)
+                + t(template, name=name, amount=amount_text(abs(delta)), cause=cause)
                 + remaining_text(record, gone, side))
 
     def hp_change(side, name, before, record, gone=False):
@@ -444,8 +460,7 @@ def apply(ctx):
 
     def integrity_line(name, delta):
         template = INTEGRITY_DAMAGE_TEXT if delta > 0 else INTEGRITY_HEAL_TEXT
-        return line_prefix() + template.format(name=name,
-                                               amount=amount_text(abs(delta)))
+        return line_prefix() + t(template, name=name, amount=amount_text(abs(delta)))
 
     def status_lines(name, before, record):
         """状態異常の増えたぶんと消えたぶん。`(画面の行, 記録の行)` の列。"""
@@ -455,13 +470,13 @@ def apply(ctx):
                 continue
             label = (STATUS_WITH_EFFECT_TEXT.format(status=status, effect=effect)
                      if effect else status)
-            found.append((line_prefix() + STATUS_GAINED_TEXT.format(
-                name=name, status=label), "{} +status {!r}".format(name, status)))
+            found.append((line_prefix() + t(STATUS_GAINED_TEXT, name=name, status=label),
+                          "{} +status {!r}".format(name, status)))
         for status in before["status"]:
             if status in record["status"]:
                 continue
-            found.append((line_prefix() + STATUS_LOST_TEXT.format(
-                name=name, status=status), "{} -status {!r}".format(name, status)))
+            found.append((line_prefix() + t(STATUS_LOST_TEXT, name=name, status=status),
+                          "{} -status {!r}".format(name, status)))
         return found
 
     def diff_lines(app):

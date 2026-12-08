@@ -26,21 +26,33 @@
 
 審判の文は主人公の逃走しか書かないので、その手の地の文の後に1行足す（`FOLLOW_TEXT`）。
 
+ゲームは預かりの全員を `add_party_member` で一覧へ戻し、この関数は雇われている印（`同行中`）を
+在っても呼ぶたびに1つ足す。移した仲間は逃げるたびに印が増え、別れた後も1つ残っていた（docs/verification/3.151.md）。
+移す前の印の数を控え、戦闘の終わりの後に増えた分だけ外す（`trim_party_marks`）。
+
 1手（`resolve_battle_effect` / `handle_battle_situation`）と終わり方3つは、ローダの窓口 `battles` に
 前後の処理として預ける（TECH.md §3.3.21）。`check_battle_end` は窓口に無いので自分で包む。
 """
 
 import threading
 
-from instantale_modloader import battles, loads, ui
+from instantale_modloader import battles, i18n, loads, ui
+
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "party_flee.log"
 
 PLAYER_KEY = "player"
 #: 仲間が後に続いたときの本文。{names} は仲間の名前（「と」と「、」でつなぐ）。
-FOLLOW_TEXT = "{names}も後に続いて戦いを離れた。"
+FOLLOW_TEXT = i18n.mark("{names}も後に続いて戦いを離れた。")
+#: 名前のつなぎ。2人は「と」、3人以上は区切りでつなぎ、最後だけ別のつなぎ（語順が言語で変わるので別の原文にする）。
+PAIR_TEXT = i18n.mark("{first}と{second}")
+LIST_SEP = i18n.mark("、")
+LAST_TEXT = i18n.mark("{head}、{last}")
 
 CHECK_TARGET = "__main__:BattlePhaseManager.check_battle_end"
+#: 雇われている印（`relationship["player"]["relationship"]` の語。GAME.md §2.25.2）。
+PARTY_MARK = "同行中"
 
 
 def join_names(names):
@@ -49,8 +61,8 @@ def join_names(names):
     if len(names) <= 1:
         return "".join(names)
     if len(names) == 2:
-        return "{}と{}".format(*names)
-    return "、".join(names)
+        return t(PAIR_TEXT, first=names[0], second=names[1])
+    return t(LAST_TEXT, head=t(LIST_SEP).join(names[:-1]), last=names[-1])
 
 
 def follow(party, escaped):
@@ -67,12 +79,49 @@ def follow(party, escaped):
     return moved
 
 
+def party_marks(character):
+    """人物の主人公との関係の印のリスト（そのもの）。読めなければ None。"""
+    rows = getattr(character, "relationship", None)
+    row = rows.get(PLAYER_KEY) if isinstance(rows, dict) else None
+    marks = row.get("relationship") if isinstance(row, dict) else None
+    return marks if isinstance(marks, list) else None
+
+
+def count_party_marks(character):
+    """雇われている印の数（ゲームの訳の形も数える）。印が読めなければ None。"""
+    marks = party_marks(character)
+    if marks is None:
+        return None
+    forms = i18n.game_forms(PARTY_MARK)
+    return sum(1 for mark in marks if mark in forms)
+
+
+def trim_party_marks(character, keep):
+    """雇われている印を `keep` 個まで減らす（後ろから外す）。外した数を返す。
+
+    ゲームは逃走の終わりに預かりの全員を `add_party_member` で一覧へ戻し、
+    この関数は印が在っても呼ぶたびに1つ足す（実機。docs/verification/3.151.md）。
+    ここで預かりへ移した仲間は戻るたびに印が増え、別れた後も1つ残っていた。
+    """
+    marks = party_marks(character)
+    if marks is None or keep is None:
+        return 0
+    forms = i18n.game_forms(PARTY_MARK)
+    removed = 0
+    while sum(1 for mark in marks if mark in forms) > keep:
+        index = max(i for i, mark in enumerate(marks) if mark in forms)
+        del marks[index]
+        removed += 1
+    return removed
+
+
 def apply(ctx):
     write = ctx.logger(LOG_BASENAME, tag="party flee:")
     owner = ctx.mod_name or "147_fix_party_flee"
     lock = threading.Lock()
     # 移した仲間（戦闘の終わりまで）と、まだ出していない本文の1行。
-    state = {"moved": [], "line": None}
+    # 移した仲間の、移す前の雇われている印の数（戦闘の終わりに増えた分を外す。`trim_party_marks`）。
+    state = {"moved": [], "line": None, "marks": {}}
 
     def name_of(app, member_id, value):
         name = getattr(value, "name", None)
@@ -105,7 +154,9 @@ def apply(ctx):
             names = [name_of(app, member_id, value) for member_id, value in moved]
             with lock:
                 state["moved"].extend(moved)
-                state["line"] = FOLLOW_TEXT.format(names=join_names(names))
+                for member_id, value in moved:
+                    state["marks"].setdefault(member_id, count_party_marks(value))
+                state["line"] = t(FOLLOW_TEXT, names=join_names(names))
             write("the player fled; {} followed into escaped_member_in_battle".format(
                 ", ".join("{} ({})".format(member_id, name)
                           for (member_id, _value), name in zip(moved, names))))
@@ -119,6 +170,7 @@ def apply(ctx):
         with lock:
             dropped, state["moved"] = state["moved"], []
             state["line"] = None
+            state["marks"] = {}
         if dropped:
             write("load: forgot {} member(s) moved in the last battle".format(len(dropped)))
 
@@ -138,6 +190,7 @@ def apply(ctx):
         with lock:
             moved, state["moved"] = state["moved"], []
             state["line"] = None
+            marks, state["marks"] = state["marks"], {}
         if not moved or app is None:
             return
         party = getattr(app, "party", None)
@@ -151,6 +204,11 @@ def apply(ctx):
             write("{}: the game did not bring {} back; put back by hand".format(where, back))
         else:
             write("{}: the party is back ({})".format(where, [member_id for member_id, _v in moved]))
+        for member_id, value in moved:
+            removed = trim_party_marks(value, marks.get(member_id))
+            if removed:
+                write("{}: {} ({}) had {} extra {!r} mark(s) from coming back; removed".format(
+                    where, member_id, name_of(app, member_id, value), removed, PARTY_MARK))
 
     # 終わり方3つの後。orig が返った回だけ（投げた回は前と同じく何もしない）。
     battles.on(owner, ctx, (battles.END,), after=lambda call: ensure_back(call.app, call.label),

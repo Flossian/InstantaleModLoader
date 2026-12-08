@@ -314,6 +314,33 @@ hudicons.remove_all()
 check("ローダを外すと登録を空にしてボタンも外す", not hudicons._store()["icons"]
       and len(hud.icon_button_layout.children) == 4)
 
+print("[関数の名前]")
+reset()
+current = {"text": "各地の出来事"}
+hudicons.add(ctx, "338_town_incidents", lambda app: None, label=lambda: current["text"])
+entry = hudicons._store()["icons"]["338_town_incidents"]
+check("関数の label は登録の時に1回引いて控える", entry["label"] == "各地の出来事", entry)
+current["text"] = "Incidents"
+check("出すたびに引き直す", hudicons.label_text(entry) == "Incidents" and entry["label"] == "Incidents", entry)
+
+
+def broken():
+    raise RuntimeError("boom")
+
+
+entry["label_fn"] = broken
+check("投げたら最後に得られた文字列", hudicons.label_text(entry) == "Incidents")
+entry["label_fn"] = lambda: 42
+check("文字列以外なら最後に得られた文字列", hudicons.label_text(entry) == "Incidents")
+hudicons.add(ctx, "339_town_factions", lambda app: None, label=broken)
+entry = hudicons._store()["icons"]["339_town_factions"]
+check("一度も得られなければ空文字列", hudicons.label_text(entry) == "" and entry["label"] == "", entry)
+hudicons.add(ctx, "zz_plain", lambda app: None, label="勢力と情勢")
+check("文字列の label は今までどおり", hudicons.label_text(hudicons._store()["icons"]["zz_plain"]) == "勢力と情勢")
+hudicons.add(ctx, "zz_none", lambda app: None)
+check("label が無ければ key", hudicons.label_text(hudicons._store()["icons"]["zz_none"]) == "zz_none")
+reset()
+
 print("[枠]")
 width, height = hudicons.list_size(2, 40, 2, 8, 120.0, 28, 200, 60)
 check("枠の大きさ（行の高さと間・余白）", (width, height) == (224.0, 98), (width, height))

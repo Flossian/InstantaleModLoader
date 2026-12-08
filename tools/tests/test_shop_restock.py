@@ -729,6 +729,37 @@ def main():
     check("新規生成: 終わったら解く", "busy off" in log, log)
     check("新規生成: 解いた後は操作を受け付ける",
           getattr(app, "is_button_enabled", True) is True, app.__dict__)
+    from instantale_modloader import i18n, llm as loader_llm
+    check("新規生成: 日本語の頼みは名前を日本語で頼み、出力の言語の指示を足さない",
+          "- item_name: 日本語で。" in prompt and "- description: 日本語で1〜2文。" in prompt
+          and loader_llm.language_rule("en") not in prompt, prompt)
+
+    # 英語の世界: 頼みは日本語のまま、名前と説明を英語で頼み、出力の言語の指示を足す。名前は英語の上限で切る
+    reset_state()
+    module, ctx = fresh_mod(new_stock=True)
+    app, owner, facility = make_world(
+        days=100, goods=("剣", "薬"), stock={"item_1": {"name": "剣"}, "item_2": {"name": "薬"}})
+    for entry, value in zip(facility.config["goods"], (30, 31)):
+        entry["value"] = value
+    manager = ShoppingStartManagerRemake(app)
+    long_name = "Lamp Oil Pressed for the Old Salt Road Caravans"
+    saved_reply, LLM.reply = LLM.reply, {"items": [
+        {"item_name": long_name, "description": "A clay jar of oil.", "item_type": "utility",
+         "item_sub_type": "tool", "value": 30, "item_appearance": "A clay jar.", "rarity": "common"}]}
+    try:
+        with i18n.override("en"):
+            shop(ctx, manager)
+            LLM.asked.clear()
+            app.world.days_elapsed = 200
+            shop(ctx, manager)
+    finally:
+        LLM.reply = saved_reply
+    prompt = LLM.asked[0][1][0]["content"] if LLM.asked else ""
+    check("英語: 名前と説明を英語で頼み、出力の言語の指示を1行足す",
+          "- item_name: 英語で。" in prompt and "- description: 英語で1〜2文。" in prompt
+          and prompt.endswith(loader_llm.language_rule("en")), prompt)
+    names = sorted(v.get("name") for v in owner.inventory.values())
+    check("英語: 日本語の上限（40 字）で名前を切らない", len(long_name) > 40 and long_name in names, names)
 
     # LLM が返さなければ雛形から作り直す側に落ちる。
     reset_state()

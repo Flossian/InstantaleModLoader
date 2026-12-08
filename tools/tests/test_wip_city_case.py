@@ -1224,6 +1224,41 @@ try:
     shown.dismiss()
     idle = window_mod.open_window(fake_app, view_mod.build(case_mod.empty(), record_mod.empty()))
     check("事件も記録も無いときは、その旨だけを出す", window_mod.NO_CASE in texts_in(idle))
+
+    # 英語（lang/en.json）。中身の呼び方は原文のまま来て、描く所で引く
+    from instantale_modloader import i18n
+    with i18n.override("en"):
+        shown = window_mod.open_window(fake_app, view_mod.build(nc, rb, names=SC_NAMES, day=2, accuse_at="ギルド"))
+        seen = texts_in(shown)
+        check("英語では手帳の見出しとタブが英語になる",
+              "Evidence" in seen and "Where to ask" in seen and "That Night" in seen and "手に入れた話" not in seen,
+              seen[:400])
+        check("英語では供述の種類の呼び方と崩した供述の数が英語になる",
+              "Whereabouts that night" in seen and "Accusation" in seen and "from 2 broken statements" in seen,
+              seen[:400])
+        row_with(shown, "Casebook").fire()
+        seen = texts_in(shown)
+        check("英語では事件簿の信用の段と決着の語が英語になる",
+              "Guild Trust" in seen and "Outsider" in seen and "Solved" in seen and "Mistaken" in seen, seen[:400])
+        shown.dismiss()
+        rolled = view_mod.build(nc, rb, names=SC_NAMES, day=2, confront="b",
+                                flash={"result": "miss", "name": "乙", "retort": "r", "day_passed": True})
+        shown = window_mod.open_window(fake_app, rolled)
+        seen = texts_in(shown)
+        check("英語では突きつけた結果の見出しと台詞の形が英語になる",
+              "No contradiction" in seen and '乙: "r"' in seen and "The day changed" in seen, seen[:400])
+        shown.dismiss()
+        check("英語ではボタンの文言と接頭辞が揃う",
+              mod.t(mod.ACCUSE_ONE_LABEL, name="甲", count=2) == "Accuse: 甲 (broken statements: 2)"
+              and mod.t(mod.ACCUSE_ONE_LABEL, name="甲", count=2).startswith(mod.t(mod.ACCUSE_ONE_PREFIX))
+              and mod.t(mod.CONFRONT_LABEL, name="甲").startswith(mod.t(mod.CONFRONT_PREFIX)))
+        check("英語の世界でも、会話に差し込む供述の種類の呼び方は原文のまま",
+              view_mod.SLOT_LABELS["place"] == "あの晩の居場所")
+        check("掃除の文言に原文と英語の訳の両方が入る",
+              mod.START_LABEL in mod.our_labels() and "Hear an intriguing rumor" in mod.our_labels()
+              and "Accuse: " in mod.our_labels())
+    check("日本語では原文のまま", mod.t(mod.CONFRONT_LABEL, name="甲") == "問い詰める ― 甲"
+          and "Hear an intriguing rumor" in mod.our_labels())
 finally:
     for name in FAKE_KIVY:
         sys.modules.pop(name, None)
@@ -1332,6 +1367,14 @@ saved_llm, mod.USE_LLM = mod.USE_LLM, False
 ctx = FakeCtx()
 clean_record(ctx)
 mod.apply(ctx)
+from instantale_modloader import hudicons as _hudicons, i18n as _i18n  # noqa: E402
+_icon = _hudicons._store()["icons"].get(mod.ICON_KEY) or {}
+_ja_label = _hudicons.label_text(_icon) if _icon else None
+with _i18n.override("en"):
+    _en_label = _hudicons.label_text(_icon) if _icon else None
+check("アイコンの名前は出すたびに今の言語で引き直す",
+      callable(_icon.get("label_fn")) and _ja_label == mod.t(mod.window.TITLE) and _en_label != _ja_label,
+      (_ja_label, _en_label))
 app, places = fresh_world()
 app.world.days_elapsed = 3
 before_npcs = set(app.world.characters)

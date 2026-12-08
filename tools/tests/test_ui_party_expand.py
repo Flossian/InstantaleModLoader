@@ -1289,6 +1289,24 @@ def run():
     check("the text setting swaps the label on press",
           button.text == mod.LABEL_RESTORE, button.text)
 
+    # 既定の文字は英語の画面で訳が出る。手で書いた文字は書いたまま
+    from instantale_modloader import i18n
+    with i18n.override("en"):
+        install(mod, ctx)
+        hud = FakeHUD(members=4)
+        hud.show()
+        button = hud.toggle_button()
+        check("the default label is translated in English", button.text == "Party", button.text)
+        button.press()
+        check("the default restore label is translated in English", button.text == "Back", button.text)
+        mod.LABEL_EXPAND = "広げる"
+        install(mod, ctx)
+        hud = FakeHUD(members=4)
+        hud.show()
+        check("a hand-written label stays as written in English",
+              hud.toggle_button().text == "広げる", hud.toggle_button().text)
+        mod.LABEL_EXPAND = mod.DEFAULT_LABEL_EXPAND_TEXT
+
     for kind in ("山形", "矢印", "人", "枠"):
         mod.ICON = kind
         install(mod, ctx)

@@ -51,7 +51,9 @@ import time
 
 from instantale_modloader import expressions
 from instantale_modloader import frames
+from instantale_modloader import i18n
 from instantale_modloader import imagegen
+from instantale_modloader import llm
 from instantale_modloader import patch as loader_patch
 from instantale_modloader import saves
 from instantale_modloader import state as loader_state
@@ -67,6 +69,8 @@ from . import rules as rulebook
 from . import sizes
 from . import variants
 from . import tagbook
+
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "stable_diffusion.log"
 
@@ -155,6 +159,38 @@ PREPARE_WAIT = 5.0
 #: ゲームが一括生成の画面へ件数を1回も渡さずに終えた回に、差分だけ描いた後で渡す終わりの形
 #: （ゲームが終わりに渡す形と同じ鍵。GAME.md の一括生成）。
 BULK_FINAL = {"status": "complete", "completed": 0, "remaining": 0, "failed": 0}
+
+#: 一括生成の画面の名前の欄に出す言い方の原文（鍵も値も `variants.PROGRESS_*`）。
+#: 訳の印は variants.py の素の `mark` に在り、ここは `progress_label` が訳を引く字を限るための写し。
+PROGRESS_TEXTS = {variants.PROGRESS_VARIANTS: variants.PROGRESS_VARIANTS,
+                  variants.PROGRESS_FACE: variants.PROGRESS_FACE,
+                  variants.PROGRESS_PREPARING: variants.PROGRESS_PREPARING}
+
+#: 一括生成の画面の名前の欄の形（人物の名前か用意している間の言い方と、何を描いているか）。
+PROGRESS_LABEL = i18n.mark("{name}（{what}）")
+
+#: ゲームの再生成のボタンの字（`img2img.BUTTON_LABELS` の頭）。ゲームが自分の表で訳すので、MOD の表には入れない。
+REGEN_GAME_TEXT = "画像の再生成"
+
+
+def progress_label(name, what):
+    """一括生成の画面の名前の欄の字。人物の名前は訳さず、用意している間の言い方と何を描いているかだけ引く。"""
+    shown = t(PROGRESS_TEXTS[name]) if name == variants.PROGRESS_PREPARING else name
+    return t(PROGRESS_LABEL, name=shown, what=t(PROGRESS_TEXTS.get(what, what)))
+
+
+def regen_label(mode):
+    """設定の画面の再生成のボタンの字。頭のゲームの字はゲームの表で引き、描き方の添え字はそのまま。
+
+    訳が原文と違う言語では添え字の前に半角空白を入れる。日本語では `img2img.BUTTON_LABELS` の字のまま。
+    """
+    label = img2img.BUTTON_LABELS[mode]
+    if not label.startswith(REGEN_GAME_TEXT):
+        return label
+    shown = i18n.game(REGEN_GAME_TEXT)
+    if shown == REGEN_GAME_TEXT:
+        return label
+    return shown + " " + label[len(REGEN_GAME_TEXT):]
 
 #: 出口の候補。生きたパイプラインの型が自分の MRO の中に持つものだけ包む。
 EXIT_METHODS = ("generate_image", "__call__")
@@ -485,9 +521,10 @@ def apply(ctx):
         """会話の表情の一覧（基本表情と追加の表情のうちタグのあるもの。`variants.entry_rows`）。
 
         ローダの窓口が一覧を使うたびに呼ぶ。設定と追加の表情が変わっていれば読み直すので、次の会話から効く。
+        見本の表情の意味は、今のプロンプトの言語の文で渡す（`variants.meaning_for`）。
         """
         live.refresh()
-        return variants.entry_rows(live.variants)
+        return variants.entry_rows(live.variants, llm.prompt_language())
 
     expressions.define(owner, ctx, expression_rows)
     if not live.hot():
@@ -2045,7 +2082,8 @@ def apply(ctx):
         def report(done, remaining, failed, name, what):
             if callable(progress):
                 try:
-                    progress(variants.progress_state(done, remaining, failed, name, what))
+                    progress(variants.progress_state(done, remaining, failed, name, what,
+                                                     label=progress_label(name, what)))
                     return True
                 except Exception:
                     ctx.log_exc("image quality: reporting the expression progress failed")
@@ -2399,9 +2437,9 @@ def apply(ctx):
             return                           # 足すボタンが無い。ゲームのまま
         regen_ui["kept"] = [(widget, widget.text, dict(widget.pos_hint or {}), tuple(widget.pos),
                              tuple(widget.size)) for widget in game]
-        regen.text = img2img.BUTTON_LABELS["txt2img"]
+        regen.text = regen_label("txt2img")
         for mode in modes:
-            button = ui.popup_button(img2img.BUTTON_LABELS[mode], regen)
+            button = ui.popup_button(regen_label(mode), regen)
             button.bind(on_release=lambda _button, chosen=mode: press_regen(regen, chosen))
             layout.add_widget(button)
             regen_ui["buttons"].append(button)

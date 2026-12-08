@@ -9,7 +9,9 @@
 片付けると移動する依頼は、移動で日数が進むので重ねない（窓口 `durations.quest_travels`。TECH.md §3.3.3）。
 """
 
-from instantale_modloader import durations, quest_ends, ui
+from instantale_modloader import durations, i18n, quest_ends, ui
+
+t = i18n.translator(__file__)
 
 ENABLED = False
 MAX_DAYS = 30
@@ -17,7 +19,7 @@ MAX_DAYS = 30
 LOG_BASENAME = "quest_return_days.log"
 
 #: 日付が進んだことを知らせる本文。{days} は日数。
-RETURN_TEXT = "帰還までに{days}日経過した。"
+RETURN_TEXT = i18n.mark("帰還までに{days}日経過した。")
 
 QUEST_END_TARGET = quest_ends.TARGET   # ローダの窓口 `quest_ends` が1枚だけ包む
 QUEST_RETIRE_TARGET = quest_ends.RETIRE_TARGET   # 放棄もローダの窓口（`quest_ends.on_retire`）が1枚だけ包む
@@ -40,7 +42,7 @@ def apply(ctx):
         if days <= 0:
             return
         before = ui.game_day(app)
-        app.add_text(RETURN_TEXT.format(days=days))
+        app.add_text(t(RETURN_TEXT, days=days))
         app.elapse_days(days)
         # 帰還の保存はもう済んでいるので、進めた日付を保存し直す。
         app.save_game()

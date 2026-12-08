@@ -612,12 +612,28 @@ EMBEDDING_MODULE = "Embedding.get_similar_id"
 EVENT_ITEM_MARK = "- get_item: プレイヤーが何らかのアイテムを入手する。"
 EVENT_ITEM_NOTE = ("入手するアイテムの item_appearance は英語で短い一文、画像の選択に使う。"
                    "(例:['A rusted longsword with a chipped blade and worn leather grip.'])")
+# 言語ごとの目印と指示（言語コード → 文）。英語表示では英語のプロンプトのモジュールの文が来る（GAME.md §2.12.3）。
+# 英語の目印は英語の field_event_evaluator / quest_referee_event_resolve の効果の行。
+# 指示の言い回しは、英語のプロンプトが店の品の item_appearance に付けている説明に揃えた。
+# 表に無い言語は目印が無いので足さない（`llm.for_language` は日本語へ落とさない）。
+EVENT_ITEM_MARKS = {"ja": EVENT_ITEM_MARK,
+                    "en": "- get_item: The player obtains some kind of item."}
+EVENT_ITEM_NOTES = {"ja": EVENT_ITEM_NOTE,
+                    "en": (" The obtained item's item_appearance is a short English sentence used to choose its image."
+                           " (Example: ['A rusted longsword with a chipped blade and worn leather grip.'])")}
 
 
-def event_item_note(texts, _site=None):
-    """`wrap_outgoing` の書き換え。目印の行の後ろに指示を1回だけ足す。変えないなら None。"""
-    out = [t.replace(EVENT_ITEM_MARK, EVENT_ITEM_MARK + EVENT_ITEM_NOTE, 1)
-           if EVENT_ITEM_MARK in t and EVENT_ITEM_NOTE not in t else t for t in texts]
+def event_item_note(texts, _site=None, lang=None):
+    """`wrap_outgoing` の書き換え。目印の行の後ろに指示を1回だけ足す。変えないなら None。
+
+    目印と指示はプロンプトの言語（`lang`。省けば `llm.prompt_language()`）の行を引く。
+    """
+    mark = llm.for_language(EVENT_ITEM_MARKS, lang)
+    note = llm.for_language(EVENT_ITEM_NOTES, lang)
+    if not mark or not note:
+        return None
+    out = [t.replace(mark, mark + note, 1)
+           if mark in t and note not in t else t for t in texts]
     return out if out != list(texts) else None
 
 

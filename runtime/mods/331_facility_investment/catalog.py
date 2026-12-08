@@ -33,9 +33,20 @@ r"""建てられる施設の表。種類・等級・街の規模と、値段と�
 
 import hashlib
 
+
+def mark(text):
+    """訳の原文の印（何もせず返す）。このファイルは設定画面と共有する素の Python で i18n を読まないので、
+    `i18n.mark` の代わりにこれを使う（TECH.md §5.17「書き方」）。"""
+    return text
+
+
+# 画面に出る語（規模・等級・種類の `label`・`keeper_role`）と窓口の文型には `mark` で印を付ける。
+# 訳すのは本体の画面の側（`facility_investment.catalog_text`）。
+# 同じ語は主人を作らせるプロンプトにも入るので、ここの値は原文のまま持つ。
+
 # ---------------------------------------------------------------- 規模
 SIZES = ("village", "town", "city")
-SIZE_LABEL = {"village": "村", "town": "町", "city": "都市"}
+SIZE_LABEL = {"village": mark("村"), "town": mark("町"), "city": mark("都市")}
 #: 費用に掛ける。
 SIZE_COST = {"village": 0.6, "town": 1.0, "city": 1.8}
 #: 売上に掛ける。
@@ -45,7 +56,7 @@ SIZE_SLOTS = {"village": 1, "town": 2, "city": 3}
 
 # ---------------------------------------------------------------- 等級
 TIERS = ("basic", "standard", "advanced")
-TIER_LABEL = {"basic": "並", "standard": "上等", "advanced": "最上"}
+TIER_LABEL = {"basic": mark("並"), "standard": mark("上等"), "advanced": mark("最上")}
 TIER_COST = {"basic": 1.0, "standard": 1.8, "advanced": 3.2}
 TIER_INCOME = {"basic": 1.0, "standard": 1.5, "advanced": 2.2}
 
@@ -56,7 +67,7 @@ TIER_INCOME = {"basic": 1.0, "standard": 1.5, "advanced": 2.2}
 #: （売買・闘技場の試合）のため。宿屋は要らない（実体で足りた。VERIFICATION.md §3.63）。
 KINDS = {
     "inn": {
-        "label": "宿屋",
+        "label": mark("宿屋"),
         "enabled": True,
         "plain": False,
         "min_size": "village",
@@ -73,10 +84,10 @@ KINDS = {
             "advanced": "出資者の名で建った街いちばんの宿。貴人の逗留にも耐える造り。",
         },
         "keeper_job": "inn",
-        "keeper_role": "宿の主人",
+        "keeper_role": mark("宿の主人"),
     },
     "general_store": {
-        "label": "雑貨店",
+        "label": mark("雑貨店"),
         "enabled": True,
         # 売買（`shopping_start_method_1`）は施設 id で素データを引く（GAME.md §2.28）。
         "plain": True,
@@ -94,10 +105,10 @@ KINDS = {
             "advanced": "出資者の名で開いた大商会。遠国の品まで扱う、街いちばんの店。",
         },
         "keeper_job": "general_store",
-        "keeper_role": "店主",
+        "keeper_role": mark("店主"),
     },
     "specialty_shop": {
-        "label": "専門店",
+        "label": mark("専門店"),
         "enabled": True,
         "plain": True,
         "min_size": "village",
@@ -114,10 +125,10 @@ KINDS = {
             "advanced": "出資者の名で開いた名品店。値は張るが、ここにしか無い品がある。",
         },
         "keeper_job": "specialty_shop",
-        "keeper_role": "店主",
+        "keeper_role": mark("店主"),
     },
     "blacksmith": {
-        "label": "鍛冶屋",
+        "label": mark("鍛冶屋"),
         "enabled": True,
         "plain": True,
         "min_size": "village",
@@ -134,10 +145,10 @@ KINDS = {
             "advanced": "出資者の名で開いた名工房。名のある打ち手を招いてある。",
         },
         "keeper_job": "blacksmith",
-        "keeper_role": "鍛冶師",
+        "keeper_role": mark("鍛冶師"),
     },
     "training_facility": {
-        "label": "道場",
+        "label": mark("道場"),
         "enabled": True,
         # 訓練の入口はゲームが `facility_type` から出す（宿屋・闘技場と同じ）ので、
         # こちらが `DisplayTrainingChoice(app, training_type)` を組む場面は無い。
@@ -157,10 +168,10 @@ KINDS = {
             "advanced": "出資者の名で開いた武練院。名のある師範を招いてある。",
         },
         "keeper_job": "training_facility",
-        "keeper_role": "師範",
+        "keeper_role": mark("師範"),
     },
     "colosseum": {
-        "label": "闘技場",
+        "label": mark("闘技場"),
         "plain": True,
         # 試合（`ColosseumMatchStart.method`）は施設の `config`
         # （`current_phase` / `enemy_data`）を `world_dict` から施設 id で引く（実機）。
@@ -179,7 +190,7 @@ KINDS = {
             "advanced": "出資者の名で開いた大闘技場。近隣の街からも客が来る。",
         },
         "keeper_job": "colosseum",
-        "keeper_role": "興行主",
+        "keeper_role": mark("興行主"),
     },
 }
 
@@ -187,12 +198,102 @@ KINDS = {
 KIND_ORDER = ("inn", "general_store", "blacksmith", "specialty_shop",
               "training_facility", "colosseum")
 
+# ---------------------------------------------------------------- 施設の名前と説明の言語ごとの形
+# 生成 AI が使えないとき・`KEEPER_SOURCE` が `table` のときに選ぶ名前と説明。帳簿と建物に入り、説明は背景の絵の
+# プロンプトの元になる（DOC.md「建物の名前と説明」）ので、建てたときの世界の言語で書く。
+# 表は言語コード → {種類: {等級: 形}}。日本語の形は `KINDS` の `names` / `descriptions` のまま
+# （`KINDS` の形は設定画面 tool.py も読むので変えない）。表に無い言語・種類・等級は日本語の形（`_names_of` / `description_of`）。
+# 候補の数と並び（先頭が `{area}` を冠する形）、説明の文の数と見た目の情報は日本語の表と揃える。
+# 英語の語は舞台の物を書かない（世界観によらない）。
+FACILITY_NAMES = {
+    "en": {
+        "inn": {
+            "basic": ("{area} Lodging House", "The Traveler's Rest", "The Lamplight"),
+            "standard": ("The White Dove of {area}", "The Bronze Pillow", "Moonshadow Lodge"),
+            "advanced": ("{area} Guest Hall", "The Golden Ram", "The Hall of Stars"),
+        },
+        "general_store": {
+            "basic": ("{area} Street Stall", "The Corner Sundries", "Crescent Goods"),
+            "standard": ("{area} Trading Company", "North Star Outfitters", "The Hanging Bell"),
+            "advanced": ("{area} Grand Trading House", "The Golden Scales", "The House of All Things"),
+        },
+        "specialty_shop": {
+            "basic": ("{area} Remedy Shop", "Herbs and Powders", "The Little Vial"),
+            "standard": ("{area} Local Specialties", "Jade Indigo", "Silver Thread Works"),
+            "advanced": ("{area} Fine Goods", "The Amber House", "The Seven Treasures"),
+        },
+        "blacksmith": {
+            "basic": ("{area} Forge", "The Ringing Hammer", "The Anvil Shed"),
+            "standard": ("{area} Smithy", "The Red-Hot Furnace", "Steelsong Works"),
+            "advanced": ("{area} Master Works", "The White Edge Furnace", "Hardscale Forge"),
+        },
+        "training_facility": {
+            "basic": ("{area} Training Ground", "The Earthen Floor Hall"),
+            "standard": ("{area} Martial Hall", "Iron Heart Hall"),
+            "advanced": ("{area} Grand Martial Academy", "The White Edge Hall"),
+        },
+        "colosseum": {
+            "basic": ("{area} Fighting Ring", "The Dust Arena"),
+            "standard": ("{area} Amphitheater", "The Iron Ring Arena"),
+            "advanced": ("{area} Grand Arena", "The Golden Circle"),
+        },
+    },
+}
+FACILITY_DESCRIPTIONS = {
+    "en": {
+        "inn": {
+            "basic": "A small inn built in the investor's name. The beds are hard, but the roof keeps the rain out.",
+            "standard": ("A mid-sized inn built in the investor's name. "
+                         "It has private rooms, and traveling merchants often stay here."),
+            "advanced": ("The finest inn in the settlement, built in the investor's name. "
+                         "It is built well enough to host dignitaries."),
+        },
+        "general_store": {
+            "basic": "A small general store opened in the investor's name. It stocks everything a traveler needs.",
+            "standard": ("A store opened in the investor's name. "
+                         "Its shelves hold goods gathered from nearby settlements."),
+            "advanced": ("A great trading house opened in the investor's name. "
+                         "The finest store in the settlement, dealing even in goods from distant lands."),
+        },
+        "specialty_shop": {
+            "basic": "A specialty shop opened in the investor's name. Its range is narrow, but the quality is sound.",
+            "standard": ("A specialty shop opened in the investor's name. "
+                         "Customers come looking for the goods they want."),
+            "advanced": ("A fine goods shop opened in the investor's name. "
+                         "The prices are steep, but some goods here can be found nowhere else."),
+        },
+        "blacksmith": {
+            "basic": "A forge opened in the investor's name. It earns its daily keep from repairs and reworking.",
+            "standard": "A smithy opened in the investor's name. It also takes orders for weapons and armor.",
+            "advanced": ("A master workshop opened in the investor's name. "
+                         "Renowned smiths have been brought in to work here."),
+        },
+        "training_facility": {
+            "basic": ("A training ground opened in the investor's name. "
+                      "A hall with a bare floor and nothing but practice weapons."),
+            "standard": ("A martial hall opened in the investor's name. "
+                         "A master is always present, and students come to train."),
+            "advanced": ("A martial academy opened in the investor's name. "
+                         "Renowned masters have been invited to teach here."),
+        },
+        "colosseum": {
+            "basic": ("A small arena opened in the investor's name. "
+                      "A venue of nothing but a fence, sand, and seats for spectators."),
+            "standard": ("An amphitheater opened in the investor's name. "
+                         "It fills to capacity on the settlement's festival days."),
+            "advanced": "A grand arena opened in the investor's name. Spectators come even from nearby settlements.",
+        },
+    },
+}
+#: 候補を全部使っていたときに土地の名を冠する形（`facility_name`）。日本語は前の版の形。
+NAME_CLASH_FORMS = {"ja": "{area}の{name}", "en": "{name}, {area}"}
+
 #: 窓口に出す設置条件の一文。
 #: 建てられないときに「いま建てられるものは無い」だけだと、
 #: 規模が足りないのか軒数が埋まっているのかが分からない。
-REQUIREMENT_MIN_SIZE = "{label}: {min_size}から（{size}には建たない）"
-SLOTS_TEXT = "この街に建てられるのは合計{slots}軒まで（いま{count}軒）"
-SLOTS_FULL_TEXT = "この街に建てられるのは合計{slots}軒まで（いま{count}軒。空きが無い）"
+REQUIREMENT_MIN_SIZE = mark("{label}: {min_size}から（{size}には建たない）")
+SLOTS_TEXT = mark("この街に建てられるのは合計{slots}軒まで（いま{count}軒）")
+SLOTS_FULL_TEXT = mark("この街に建てられるのは合計{slots}軒まで（いま{count}軒。空きが無い）")
 
 
 # ---------------------------------------------------------------- 主人
@@ -213,6 +314,27 @@ KEEPER_POOL = (
     ("クヴィン", "young man", "早口で人懐こい", "新しい商売の話に目がない"),
     ("エルナ", "old woman", "ゆっくり、間を置いて話す", "この土地の古い決まりに通じている"),
 )
+#: 英語の世界の主人の候補（形は `KEEPER_POOL` と同じ。名前は日本語の名簿の写しではない別の人）。
+#: 主人の素データは世界に書かれ、英語の会話のプロンプトにそのまま入るので、英語の世界には英語の名簿から選ぶ。
+KEEPER_POOL_EN = (
+    ("Bram", "middle-aged man", "Speaks briefly in a low voice", "Says little, but reads customers well"),
+    ("Wenna", "middle-aged woman", "Talks fast and fusses over people",
+     "Treats customers like family and keeps strict books"),
+    ("Corin", "young man", "Polite and a little stiff",
+     "Feels indebted to the investor and runs the place earnestly"),
+    ("Lia", "young woman", "Bright and crisp", "Has a keen head for business and can tell what a customer can afford"),
+    ("Edmund", "old man", "Speaks slowly, as if giving advice", "Has done business in this town for many years"),
+    ("Hester", "old woman", "Short-spoken, with the odd bit of sarcasm", "Traveled widely as a peddler when young"),
+    ("Dorran", "middle-aged man", "Loud, with a heavy accent", "Got through his younger years on muscle"),
+    ("Sabine", "young woman", "Speaks quietly and calmly", "Careful with numbers and hates waste"),
+    ("Ansel", "old man", "Roundabout and fond of parables", "A retired trader who has seen business in many places"),
+    ("Noor", "middle-aged woman", "Brisk and to the point", "Good at managing people and knows everyone"),
+    ("Kit", "young man", "Talks fast and makes friends easily", "Can never resist talk of a new venture"),
+    ("Ilse", "old woman", "Slow, with long pauses", "Knows the old customs of this land well"),
+)
+#: 言語コード → 主人の候補。選ぶのは呼ぶ側（`facility_investment.py` が `llm.for_language` で引いて `pool` に渡す）。
+#: このファイルは設定画面とも共有する素の Python なので、言語を自分では読まない。
+KEEPER_POOLS = {"ja": KEEPER_POOL, "en": KEEPER_POOL_EN}
 
 #: 主人のレベル。詳細生成が掛け算に使うので None にしない（`keeper_fields`）。
 KEEPER_LEVEL = 5
@@ -230,6 +352,53 @@ KEEPER_NOTES = (
     "いま話している{investor}は、この{facility}を建てた出資者で、あなたにとっては雇い主にあたる。"
     "売上を預かって渡す相手であり、出資者として礼を尽くして接する。"
 )
+
+# ---------------------------------------------------------------- 主人の文の言語ごとの形
+# 素データ（素性・関係の語）は建てたときの世界の言語で書き、会話の notes は足す先のリクエストの言語で引く。
+# このファイルは言語を自分では読まないので、言語コードは呼ぶ側が `lang` で渡す（`facility_investment.py`）。
+# 表は言語コード → 形。表に無い言語と、`lang` を省いたときは日本語の形（上の定数のまま。`form_of`）。
+# 英語の文は舞台の物を書かず、出資と売上の受け渡しの関係だけを書く（世界観によらない）。
+#: 素性の文（`KEEPER_PROFILE`）。
+KEEPER_PROFILES = {
+    "ja": KEEPER_PROFILE,
+    "en": ("The {role} entrusted with {facility} in {area}, which was funded by {investor}. "
+           "The {role} keeps the takings and hands them over whenever {investor} visits. {note}."),
+}
+#: 会話の notes の文（`KEEPER_NOTES`）。ゲームの英語のプロンプトの途中に挟まるので、英語のリクエストには英語の文。
+KEEPER_NOTES_BY_LANGUAGE = {
+    "ja": KEEPER_NOTES,
+    "en": ("You are talking to {investor}, who funded {facility} and is, to you, your employer. "
+           "You keep the takings and hand them over to {investor}, "
+           "so treat {investor} with the courtesy due to the investor."),
+}
+#: 好感度の初期値の段の文（`relationship["player"]["affinity_text"]`）。英語はゲームの英語の表示の同じ段の文。
+AFFINITY_TEXTS = {"ja": "多少の好意がある", "en": "Feels some affection"}
+#: 主人から見たプレイヤーの関係の語（`relationship["player"]["relationship"]`）。
+#: 英語はゲームの英語の世界の関係の語（`Stranger` / `Companion`）と同じく頭を大文字にした名詞。
+INVESTOR_LABELS = {"ja": "出資者", "en": "Investor"}
+#: 素性の文と notes の穴が埋まらないときの語。日本語は前の版の語のまま
+#: （素性の文の施設と立場は、日本語では種類の表の `label` / `keeper_role` を使う。`keeper_fields`）。
+FALLBACK_WORDS = {
+    "ja": {"area": "この街", "investor": "出資者", "facility": "施設", "role": "主人"},
+    "en": {"area": "this settlement", "investor": "the investor", "facility": "this facility", "role": "keeper"},
+}
+#: 素性の文に入れる立場の呼び名の、日本語以外の形（日本語は種類の表の `keeper_role`）。
+#: 英語は画面の訳（lang/en.json の `keeper_role`）と同じ語。
+KEEPER_ROLE_FORMS = {
+    "en": {"inn": "innkeeper", "general_store": "shopkeeper", "specialty_shop": "shopkeeper",
+           "blacksmith": "smith", "training_facility": "master", "colosseum": "promoter"},
+}
+
+
+def form_of(table, lang=None):
+    """言語ごとの形の表から、言語 `lang` の形。表に無い言語と、`lang` を省いたときは日本語の形。
+
+    `llm.for_language(table, lang, fallback="ja")` と同じ落とし先（このファイルはローダを読まないので自分で引く）。
+    """
+    found = table.get(lang) if lang else None
+    return found if found is not None else table["ja"]
+
+
 #: 闘技場の相手を作る頼み文に足す一文。ゲームの頼み文は世界観・エリア・施設・ランクだけで、
 #: 前に出た相手を載せないため、同じ施設では毎回同じ人物に収束した（VERIFICATION.md §3.63）。
 ARENA_VARIETY_NOTE = (
@@ -339,17 +508,26 @@ def income_per_day(kind, tier, size, scale=100, base=None):
                      * (scale / 100.0)))
 
 
-def facility_name(kind, tier, area_name, seed, taken=()):
+def _localized(table, kind, tier, lang):
+    """言語ごとの表（`FACILITY_NAMES` / `FACILITY_DESCRIPTIONS`）からその種類と等級の形。無ければ None。"""
+    forms = table.get(lang) if lang else None
+    found = ((forms or {}).get(str(kind)) or {}).get(tier)
+    return found or None
+
+
+def facility_name(kind, tier, area_name, seed, taken=(), lang=None):
     """施設の名前を表から1つ。`taken` に在る名前は飛ばす。
 
     **同じ鍵と同じ `taken` からは同じ名前**（建て直しても変わらない）。
     鍵だけで選ぶと、別の世界でも同じ土地の同じ番号なら同じ名前になる。
     候補を全部使っていたら、鍵の名前に土地の名を冠して分ける。
+    `lang` は世界の言語で、その言語の候補（`FACILITY_NAMES`）から選ぶ。省けば・表に無ければ日本語の候補。
     """
     spec = kind_of(kind)
     if spec is None:
         return ""
-    options = spec["names"].get(tier) or ()
+    localized = _localized(FACILITY_NAMES, kind, tier, lang)
+    options = localized or spec["names"].get(tier) or ()
     if not options:
         return spec["label"]
     used = set(str(name) for name in (taken or ()) if name)
@@ -359,77 +537,98 @@ def facility_name(kind, tier, area_name, seed, taken=()):
         if candidate not in used:
             return candidate
     plain = options[start].format(area=area_name or "")
-    return "{}の{}".format(area_name, plain) if area_name else plain
+    clash = form_of(NAME_CLASH_FORMS, lang if localized else None)
+    return clash.format(area=area_name, name=plain) if area_name else plain
 
 
-def description_of(kind, tier):
+def description_of(kind, tier, lang=None):
+    """施設の説明を表から。`lang` は世界の言語（`FACILITY_DESCRIPTIONS`）。省けば・表に無ければ日本語の文。"""
     spec = kind_of(kind)
     if spec is None:
         return ""
-    return spec["descriptions"].get(tier) or ""
+    return _localized(FACILITY_DESCRIPTIONS, kind, tier, lang) or spec["descriptions"].get(tier) or ""
 
 
-def requirement_text(kind, size, min_size=None):
+def _same(text):
+    """訳さない（`tr` を省いたとき）。"""
+    return text
+
+
+def requirement_text(kind, size, min_size=None, tr=None):
     """その種類がその規模の街に建たないときの一文。建つなら空。
 
     軒数はもう種類ごとではないので（`slots_text`）、ここが言うのは最低の規模だけ。
+    `tr` は画面の言語へ引く関数で、文型と語（種類・規模）に通す。このファイルは設定画面とも
+    共有する素の Python なので、訳は呼ぶ側が渡す。省けば原文のまま。
     """
     spec = kind_of(kind)
     size = normalize_size(size)
     if spec is None or size is None or allowed(kind, size, min_size):
         return ""
+    tr = tr or _same
     floor = floor_size(kind, min_size)
-    return REQUIREMENT_MIN_SIZE.format(
-        label=spec["label"], size=SIZE_LABEL.get(size, size),
-        min_size=SIZE_LABEL.get(floor, floor))
+    return tr(REQUIREMENT_MIN_SIZE).format(
+        label=tr(spec["label"]), size=tr(SIZE_LABEL.get(size, size)),
+        min_size=tr(SIZE_LABEL.get(floor, floor)))
 
 
-def slots_text(size, count=0):
-    """その街の合計の軒数と、いま建っている数。街でなければ空。"""
+def slots_text(size, count=0, tr=None):
+    """その街の合計の軒数と、いま建っている数。街でなければ空。`tr` は `requirement_text` と同じ。"""
     size = normalize_size(size)
     if not size:
         return ""
+    tr = tr or _same
     limit = slots(size)
     count = count if isinstance(count, int) and count > 0 else 0
     template = SLOTS_FULL_TEXT if count >= limit else SLOTS_TEXT
-    return template.format(slots=limit, count=count)
+    return tr(template).format(slots=limit, count=count)
 
 
-def keeper_choice(seed, taken=()):
+def keeper_choice(seed, taken=(), pool=None):
     """主人の候補を1人。`taken` に在る名前は飛ばす（同じ世界で名前を重ねない）。
 
     鍵から始めて並びを順に送るだけなので、**同じ鍵と同じ `taken` からは同じ人**になる。
     全部使われていたら鍵の人をそのまま返す（重なるのは仕方ない）。
+    `pool` は候補の並び（`KEEPER_POOLS` のどれか）。省けば日本語の `KEEPER_POOL`。
     """
+    pool = pool or KEEPER_POOL
     taken = set(str(name) for name in (taken or ()) if name)
-    start = _index(seed, len(KEEPER_POOL))
-    for step in range(len(KEEPER_POOL)):
-        candidate = KEEPER_POOL[(start + step) % len(KEEPER_POOL)]
+    start = _index(seed, len(pool))
+    for step in range(len(pool)):
+        candidate = pool[(start + step) % len(pool)]
         if candidate[0] not in taken:
             return candidate
-    return KEEPER_POOL[start]
+    return pool[start]
 
 
 def keeper_by_name(name):
-    """名前から候補を引く。無ければ None。"""
-    for candidate in KEEPER_POOL:
-        if candidate[0] == str(name):
-            return candidate
+    """名前から候補を引く。無ければ None。
+
+    帳簿に控えた名前はその世界の言語の名簿の人なので、全部の言語の名簿を探す（日本語の名簿が先）。
+    """
+    for pool in (KEEPER_POOL,) + tuple(other for other in KEEPER_POOLS.values() if other is not KEEPER_POOL):
+        for candidate in pool:
+            if candidate[0] == str(name):
+                return candidate
     return None
 
 
-def keeper_relationship():
+def keeper_relationship(lang=None):
     """主人がプレイヤーに持つ関係の初期値（実セーブの `relationship["player"]` と同じ4鍵）。
 
     `affinity_text` は会話のたびにゲームが `affinity` から組み直す（GAME.md §2.25.1）ので、
     ここに書く文は最初の会話までのつなぎ。
+    `lang` は世界の言語で、文と関係の語をその言語で書く（`AFFINITY_TEXTS` / `INVESTOR_LABELS`）。省けば日本語。
     """
-    return {"player": {"affinity": KEEPER_AFFINITY, "affinity_text": "多少の好意がある",
-                       "relationship": ["出資者"], "conversation_count": 0}}
+    return {"player": {"affinity": KEEPER_AFFINITY, "affinity_text": form_of(AFFINITY_TEXTS, lang),
+                       "relationship": [form_of(INVESTOR_LABELS, lang)], "conversation_count": 0}}
 
 
-def keeper_notes(investor, facility_name_):
-    return KEEPER_NOTES.format(investor=investor or "出資者", facility=facility_name_ or "施設")
+def keeper_notes(investor, facility_name_, lang=None):
+    """会話の notes の文。`lang` は足す先のリクエストの言語（`modnpc` の `info["lang"]`）。省けば日本語。"""
+    words = form_of(FALLBACK_WORDS, lang)
+    return form_of(KEEPER_NOTES_BY_LANGUAGE, lang).format(
+        investor=investor or words["investor"], facility=facility_name_ or words["facility"])
 
 
 def arena_variety_note(names):
@@ -509,85 +708,117 @@ def keeper_prompt(kind, tier, area_name, size, world_overview,
     return system, user
 
 
-def made_name_from(answer, taken=()):
+#: 生成した施設の名前の長さの上限（字。言語コード → 字数）。日本語は前からの値。
+#: 英語は字数が日本語の2倍ほどになる（330 の `ANSWER_LIMITS` と同じ見積もり）ので倍にした。表に無い言語は日本語の値。
+NAME_LIMITS = {"ja": 40, "en": 80}
+
+
+def made_name_from(answer, taken=(), lang=None):
     """答えの中の施設の名前。使えなければ空（呼ぶ側が表から選ぶ）。
 
     既にこの世界で使っている名前は受けない（`taken` は施設の名前）。
+    `lang` は世界の言語で、長さの上限をその言語の値で引く（`NAME_LIMITS`）。省けば日本語。
     """
     if not isinstance(answer, dict):
         return ""
     name = answer.get("facility_name")
-    name = name.strip()[:40] if isinstance(name, str) else ""
+    name = name.strip()[:form_of(NAME_LIMITS, lang)] if isinstance(name, str) else ""
     used = set(str(other) for other in (taken or ()) if other)
     return "" if not name or name in used else name
 
 
 #: 生成した施設の概要の長さの上限（字）。
 DESCRIPTION_LIMIT = 300
+#: 言語ごとの上限（言語コード → 字数）。英語は 2.5 倍（330 の `ANSWER_LIMITS` と同じ見積もり）。表に無い言語は日本語の値。
+DESCRIPTION_LIMITS = {"ja": DESCRIPTION_LIMIT, "en": 750}
 
 
-def made_description_from(answer):
-    """答えの中の施設の概要。使えなければ空（呼ぶ側が表の文を使う）。"""
+def made_description_from(answer, lang=None):
+    """答えの中の施設の概要。使えなければ空（呼ぶ側が表の文を使う）。
+
+    `lang` は世界の言語で、長さの上限をその言語の値で引く（`DESCRIPTION_LIMITS`）。省けば日本語。
+    """
     if not isinstance(answer, dict):
         return ""
     text = answer.get("facility_description")
-    return text.strip()[:DESCRIPTION_LIMIT] if isinstance(text, str) else ""
+    return text.strip()[:form_of(DESCRIPTION_LIMITS, lang)] if isinstance(text, str) else ""
+
+
+#: 主人の答えの項目ごとの上限（字。言語コード → {項目: 字数}）。日本語は全角の字数で決めた前からの値。
+#: 英語は文の項目を 2.5 倍、名前は 40字（330 の `ANSWER_LIMITS` と同じ値）。表に無い言語は日本語の値。
+ANSWER_LIMITS = {
+    "ja": {"name": 24, "category": 32, "speech_style": 120, "personality": 400, "profile": 600},
+    "en": {"name": 40, "category": 32, "speech_style": 300, "personality": 1000, "profile": 1500},
+}
 
 
 def keeper_fields_from(answer, kind, area_name, facility_name_, seed,
-                      investor=None, taken=()):
-    """LLM の答えを主人の素データに均す。読めない項目は表の人で埋める。
+                      investor=None, taken=(), pool=None, lang=None):
+    """LLM の答えを主人の素データに均す。読めない項目は表の人（`pool` の名簿。省けば日本語）で埋める。
 
     名前が空・既に使われている・`category` が語彙の外、のどれかなら**その項目だけ**落とす。
     答え全体が読めなければ `None`（呼ぶ側が表へ降りる）。
+    `lang` は世界の言語。項目の上限（`ANSWER_LIMITS`）と、表で埋める項目（`keeper_fields`）をその言語で引く。
     """
     if not isinstance(answer, dict):
         return None
     fallback = keeper_fields(kind, area_name, facility_name_, seed,
-                             investor=investor, taken=taken)
+                             investor=investor, taken=taken, pool=pool, lang=lang)
     used = set(str(name) for name in (taken or ()) if name)
+    limits = form_of(ANSWER_LIMITS, lang)
 
-    def text(key, limit):
+    def text(key):
         value = answer.get(key)
         value = value.strip() if isinstance(value, str) else ""
-        return value[:limit] if value else ""
+        return value[:limits[key]] if value else ""
 
-    name = text("name", 24)
+    name = text("name")
     if not name or name in used:
         return None                 # 名前が使えないなら表の人に任せる
     fields = dict(fallback)
     fields["name"] = name
-    category = text("category", 32)
+    category = text("category")
     if category in KEEPER_CATEGORIES:
         fields["category"] = category
-    for key, limit in (("speech_style", 120), ("personality", 400), ("profile", 600)):
-        value = text(key, limit)
+    for key in ("speech_style", "personality", "profile"):
+        value = text(key)
         if value:
             fields[key] = value
     return fields
 
 
 def keeper_fields(kind, area_name, facility_name_, seed, investor=None,
-                  taken=(), name=None):
+                  taken=(), name=None, pool=None, lang=None):
     """主人の素データ（`modnpc.register` の `fields`）。
 
     `investor` は出資者（プレイヤー）の名。
     `name` を渡すとその人で組む（帳簿に控えた主人。建て直しで名前が変わらない）。
-    渡さなければ鍵から選び、`taken` に在る名前は飛ばす。
+    渡さなければ鍵から `pool`（省けば `lang` の名簿、それも無ければ日本語の名簿）の中で選び、`taken` に在る名前は飛ばす。
+    `lang` は世界の言語。素性の文と関係（`KEEPER_PROFILES` / `keeper_relationship`）をその言語で書く。省けば日本語。
     """
     spec = kind_of(kind) or {}
     chosen = keeper_by_name(name) if name else None
-    name, category, speech, note = chosen or keeper_choice(seed, taken)
+    pool = pool or (KEEPER_POOLS.get(lang) if lang else None)
+    name, category, speech, note = chosen or keeper_choice(seed, taken, pool)
+    words = form_of(FALLBACK_WORDS, lang)
+    roles = KEEPER_ROLE_FORMS.get(lang) if lang else None
+    if roles is None:
+        # 日本語（と表に無い言語）は前の版と同じ語（種類の表の呼び名）。
+        role = spec.get("keeper_role", words["role"])
+        facility = facility_name_ or spec.get("label", "")
+    else:
+        role = roles.get(str(kind)) or words["role"]
+        facility = facility_name_ or words["facility"]
     return {
         "name": name,
         "category": category,
         "job": spec.get("keeper_job") or str(kind),
-        "profile": KEEPER_PROFILE.format(area=area_name or "この街",
-                                         facility=facility_name_ or spec.get("label", ""),
-                                         role=spec.get("keeper_role", "主人"),
-                                         investor=investor or "出資者",
-                                         note=note),
-        "relationship": keeper_relationship(),
+        "profile": form_of(KEEPER_PROFILES, lang).format(area=area_name or words["area"],
+                                                         facility=facility,
+                                                         role=role,
+                                                         investor=investor or words["investor"],
+                                                         note=note),
+        "relationship": keeper_relationship(lang),
         "personality": note,
         "speech_style": speech,
         "look_description": None,

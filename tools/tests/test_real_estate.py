@@ -2756,6 +2756,118 @@ check("宿屋の活動の後は覆わない",
       and read_log().count("stay menu: covered") == covered_before
       and app.has("まだ宿泊する") and app.has("休養をとる"), app.labels())
 
+print("[英語] 画面の文は lang/en.json で引き、控えの名前は原文のまま、建物と管理人には建てた時の言語の呼び名（TECH.md §5.17）")
+from instantale_modloader import i18n  # noqa: E402
+
+with i18n.override("en"):
+    module, ctx, app, places, classes = setup()
+    check("役場の選択肢は英語", app.has("Rent or buy a house"), app.labels())
+    app.press("Rent or buy a house")
+    CLOCK.settle()
+    check("窓口を開いた一文も英語", any(str(text).startswith("Houses you can rent or buy in ") for text in app.texts),
+          app.texts[-3:])
+    label = app.label_like("Rent (")
+    check("借りるボタンは英語で、額と日数が入る",
+          label is not None and "{:,}G, ".format(module.RENT_PRICE) in label and label.endswith(" days)"),
+          app.labels())
+    check("建売のボタンも英語", app.has("Buy a house ("), app.labels())
+    check("やめるはゲームの表で引く（表の無い偽の環境では原文）", app.has(module.CANCEL_LABEL), app.labels())
+    app.press(label)
+    CLOCK.settle()
+    record = contract_of(module, app) or {}
+    check("控えの物件の名前は原文のまま", record.get("name") == module.RENT_NAME, record)
+    check("控えの立場は原文のまま", (record.get("keeper") or {}).get("role") == "大家", record.get("keeper"))
+    check("契約の一文は英語（既定の呼び名は訳す）",
+          any("You settled into Rented House in " in str(text) for text in app.texts), app.texts[-3:])
+    check("管理人の一文の立場も英語", any("holds the keys as the landlord." in str(text) for text in app.texts),
+          app.texts[-3:])
+    _fields = (record.get("keeper") or {}).get("fields") or {}
+    check("英語の世界の表の管理人は英語の表の人・職・素性・関係",
+          _fields.get("name") in [row[0] for row in module.landlord.KEEPER_POOL_EN]
+          and _fields.get("job") == "landlord"
+          and str(_fields.get("profile", "")).startswith("The landlord who rents ")
+          and _fields.get("relationship", {}).get("player", {}).get("relationship") == ["tenant"]
+          and _fields.get("relationship", {}).get("player", {}).get("affinity_text") == "Feels some affection",
+          _fields)
+    check("英語の世界の表の管理人の素性に入る呼び名も英語",
+          "Rented House" in str(_fields.get("profile", "")) and "借りている家" not in str(_fields.get("profile", "")),
+          _fields.get("profile"))
+    _built = modfacility.fields_of(record.get("facility") or "") or {}
+    check("英語の世界で建てた建物の名前は英語の呼び名（街のボタンに出る）",
+          _built.get("name") == "Rented House", _built)
+    check("英語の世界の建物の説明は英語", module._description_of("rent", "en") == module.DESCRIPTIONS["en"][0])
+    app.press("Rent or buy a house")
+    CLOCK.settle()
+    check("契約中の窓口も英語", app.has("Check the contract") and app.has("End the contract"), app.labels())
+    app.press("Check the contract")
+    CLOCK.settle()
+    check("契約の確認も英語", any(str(text).startswith("The lease on Rented House has ") for text in app.texts),
+          app.texts[-3:])
+    _card = ((holdings_window.collect(app).get(holdings_window.HOUSES) or {}).get("cards") or [{}])[0]
+    check("「家と施設」の札も英語",
+          _card.get("name") == "Rented House" and _card.get("badge") == ("Rented", "warn")
+          and _card.get("caption") == "Contract" and (_card.get("meter") or {}).get("left") == "Lease start"
+          and ("Storage", "Empty") in _card.get("rows", []), _card)
+    check("掃除の前方一致に英語の訳も入る",
+          "Rent (" in module.our_labels() and "Leave the house" in module.our_labels(), module.our_labels())
+check("日本語では原文のまま",
+      module.shown_house(module.RENT_NAME) == "借りている家"
+      and module.house_in(module.RENT_NAME, "ja") == "借りている家"
+      and module.house_in("手で付けた名前", "en") == "手で付けた名前"
+      and module.our_labels()[:len(module.OUR_LABEL_PREFIXES)] == module.OUR_LABEL_PREFIXES,
+      module.our_labels())
+_seen_locales = []
+_saved_shown_house = module.shown_house
+module.shown_house = lambda name: (_seen_locales.append(i18n.locale()), _saved_shown_house(name))[1]
+try:
+    check("日本語の画面のまま、英語の物件の名前を引ける（画面の言語は替えない）",
+          module.house_in(module.RENT_NAME, "en") == "Rented House"
+          and module.house_in(module.DEFAULT_OWNED_NAME_TEXT, "en") == "My House"
+          and i18n.locale() == "ja" and "en" not in _seen_locales,
+          (module.house_in(module.RENT_NAME, "en"), _seen_locales))
+finally:
+    module.shown_house = _saved_shown_house
+
+print("[英語] 生成 AI の管理人")
+_landlord = module.landlord
+check("日本語の表の管理人の素データは前と同じ形",
+      _landlord.keeper_fields("rent", "灰の街", "借りている家", "s", player="リン")["profile"]
+      == _landlord.RENT_PROFILE.format(area="灰の街", house="借りている家", player="リン",
+                                       note=_landlord.keeper_choice("s")[3])
+      and _landlord.keeper_fields("owned", None, None, "s")["job"] == "管理人"
+      and _landlord.keeper_relationship("rent")["player"]["affinity_text"] == "多少の好意がある"
+      and _landlord.keeper_fields("rent", None, None, "s", lang="ru") == _landlord.keeper_fields("rent", None, None, "s"))
+_en_answer = {"name": "Selma", "category": "old woman", "speech_style": "Short and blunt.",
+              "personality": "Has lived on this street for years.",
+              "profile": "Keeps the keys while the resident is away."}
+with i18n.override("en"):
+    FakeLLM.load([dict(_en_answer)])
+    try:
+        module, ctx, app, places, classes = setup()
+        app.press("Rent or buy a house")
+        CLOCK.settle()
+        app.press(app.label_like("Rent ("))
+        CLOCK.settle()
+        _keeper = (contract_of(module, app) or {}).get("keeper") or {}
+        _fields = _keeper.get("fields") or {}
+        check("英語の世界の生成 AI のプロンプトに出力の言語の指示を足す",
+              len(FakeLLM.calls) == 1
+              and FakeLLM.calls[0]["text"].count(loader_llm.LANGUAGE_RULE.format(language="英語")) == 1,
+              FakeLLM.calls and FakeLLM.calls[0]["text"][-300:])
+        check("英語の答えに英語の立場の一文を添え、職と関係も英語",
+              _keeper.get("name") == "Selma" and _keeper.get("source") == "llm"
+              and _fields.get("profile") == ("Keeps the keys while the resident is away. "
+                                             "The one renting this house is {}, and you are their landlord."
+                                             .format(PLAYER_NAME))
+              and _fields.get("job") == "landlord"
+              and _fields.get("relationship", {}).get("player", {}).get("relationship") == ["tenant"], _fields)
+    finally:
+        FakeLLM.unload()
+check("英語の答えが立場に触れていれば立場の一文を足さない",
+      _landlord.keeper_fields_from(dict(_en_answer, profile="Looks after This House for the tenant."),
+                                   "rent", None, None, "s", lang="en")["profile"]
+      == "Looks after This House for the tenant.")
+
 print("[例外]")
 check("ctx.log_exc に例外が出ていない", not ctx.errors, ctx.errors)
 check("ログに WARN が無い", "WARN" not in read_log(),

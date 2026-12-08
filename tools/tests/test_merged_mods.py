@@ -11,6 +11,7 @@
   1回だけ  … 済んだ名前を `loader.json` に残し、2回目は何もしない。後から古い MOD を切っても入切は動かない
   守り     … 取り込んだ MOD が無い・古いフォルダが取り込む前の版（`superseded` が違う）なら何もしない
   入口     … `drop_renamed` の中で移す（戻りには含めない。フォルダは消さない）
+  入切なし … 入切の設定名が None の行（406）は何も切らない。`DROPPED_SETTINGS` の値は `drop_renamed` が外す
   表       … ローダの表の新しい名前が、取り込んだ MOD の `mod.json` に宣言されている。外した設定（None）は捨てる
 """
 import io
@@ -221,13 +222,65 @@ def main():
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
+    print("[入切なし・外した設定]")
+    role_old, role_into = "406_user_role_fix", "136_cloud_model_override"
+
+    def role_root(store, declared=None):
+        root = tempfile.mkdtemp(prefix="iml_merged_")
+        mods = os.path.join(root, "runtime", "mods")
+        os.makedirs(os.path.join(mods, role_old))
+        os.makedirs(os.path.join(mods, role_into))
+        ml.write_json(os.path.join(mods, role_old, "mod.json"), {"entry": "x.py", "superseded": role_into})
+        ml.write_json(os.path.join(mods, role_into, "mod.json"), {"entry": "x.py", "settings": declared or {
+            "LOG_LIMIT": {"type": "int", "default": 3}}})
+        ml.write_json(os.path.join(mods, ml.ORDER_NAME), {"order": [role_old, role_into], "disabled": [role_old]})
+        os.makedirs(os.path.join(root, "settings"))
+        ml.write_json(os.path.join(root, "settings", "mod_settings.json"), store)
+        return root, mods
+
+    check("406 の行は入切を持たない", ml.MERGED_MODS[role_old][1] is None, ml.MERGED_MODS[role_old])
+    check("136 の USER_ROLE_FIX は外した設定", "USER_ROLE_FIX" in ml.DROPPED_SETTINGS.get(role_into, ()),
+          ml.DROPPED_SETTINGS)
+    root, mods = role_root({role_into: {"USER_ROLE_FIX": False, "LOG_LIMIT": 5}})
+    try:
+        ml.drop_renamed(mods)
+        store = read(root, "mod_settings.json")
+        check("406 を切っていても、入切の無い行は何も書かない・外した設定の値は消え、ほかの値は残る",
+              store.get(role_into) == {"LOG_LIMIT": 5}, store)
+        check("406 は移し終えた名前に残る", role_old in (read(root, "loader.json") or {}).get(ml.MERGED_FLAG, []),
+              read(root, "loader.json"))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    root, mods = role_root({role_into: {"USER_ROLE_FIX": False}})
+    try:
+        ml.drop_renamed(mods)
+        store = read(root, "mod_settings.json")
+        check("外した設定しか無ければ MOD の項ごと消える", role_into not in store, store)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    root, mods = role_root({role_into: {"USER_ROLE_FIX": False}},
+                           declared={"USER_ROLE_FIX": {"type": "bool", "default": True}})
+    try:
+        ml.drop_renamed(mods)
+        store = read(root, "mod_settings.json")
+        check("mod.json がまだ宣言していれば消さない（古い版の zip で戻したとき）",
+              store.get(role_into) == {"USER_ROLE_FIX": False}, store)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    for mod_name in ml.DROPPED_SETTINGS:
+        with io.open(os.path.join(MODS_DIR, mod_name, "mod.json"), encoding="utf-8") as fh:
+            declared = json.load(fh).get("settings", {})
+        still = [name for name in ml.DROPPED_SETTINGS[mod_name] if name in declared]
+        check("{} の外した設定は mod.json に無い".format(mod_name), not still, still)
+
     print("[表]")
     for old, (into, switch, renames) in ml.MERGED_MODS.items():
         with io.open(os.path.join(MODS_DIR, into, "mod.json"), encoding="utf-8") as fh:
             declared = json.load(fh).get("settings", {})
         with io.open(os.path.join(MODS_DIR, old, "mod.json"), encoding="utf-8") as fh:
             old_manifest = json.load(fh)
-        missing = [name for name in [new for new in renames.values() if new] + [switch] if name not in declared]
+        missing = [name for name in [new for new in renames.values() if new] + ([switch] if switch else [])
+                   if name not in declared]
         check("{} の新しい名前と入切が {} に宣言されている".format(old, into), not missing, missing)
         unknown = [name for name in renames if name not in old_manifest.get("settings", {})]
         check("{} の古い名前がどれも古い mod.json に在る".format(old), not unknown, unknown)

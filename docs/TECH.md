@@ -11,6 +11,7 @@ Instantale（Epic版 / Nuitka standalone / CPython 3.10）に外部から Python
 | TECH.md（本書） | このローダで MOD をどう書くか。事実とルール。他のゲームにも通じる話 |
 | [GAME.md](GAME.md) | Instantale が何をしているか。このゲーム限定の事実 |
 | [README.md](README.md) | 遊ぶだけの人向け。ローダと GUI の使い方 |
+| `en/` | 英語版。原文と同じ名前で置く（[en/README.md](en/README.md)・[en/TECH.md](en/TECH.md)・[en/GAME.md](en/GAME.md)・[en/MODS.md](en/MODS.md)・[en/MODLIST.md](en/MODLIST.md)）。節の番号を原文と揃えてあり、リリースごとに原文の後を追う（§2.7）。VERIFICATION・CONTRIBUTING は日本語だけ |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 作った MOD を同梱に入れてほしいとき。ライセンス・送るときに揃えるもの・取り込みで何が起きるか |
 | [MODS.md](MODS.md) | 同梱している MOD 一本ずつの説明・設定・困ったとき。`tools/build_mods.py` が各 MOD の `DOC.md` を結合して作る |
 | [MODLIST.md](MODLIST.md) | 同梱 MOD の早見表。`tools/list_mods.py` が `mod.json` から組む |
@@ -43,7 +44,7 @@ GAME.md と分けているのは、ゲームが更新されて食い違うのは
 | レジストリ／設定／API 番号／解除の方法／`out/` と `state/` | §3.7 〜 §3.11 |
 | MOD 同梱の設定画面（`"tool"`。設定ダイアログに収まらない設定） | §3.12 |
 | Nuitka で効くもの・効かないもの | §4 |
-| 画面・選択肢・会話・LLM・世界ごとの保存データ・背景ワーカー・MOD が持つ NPC と施設・アイテムの値段の既製部品／作業スレッドが死んだときの待機／ゲームの更新の監視／タイトル画面の版の1行／人物の状態の読み方／ディスクのセーブと世界の骨格の読み方 | §5 |
+| 画面・選択肢・会話・LLM・世界ごとの保存データ・背景ワーカー・MOD が持つ NPC と施設・アイテムの値段の既製部品／作業スレッドが死んだときの待機／ゲームの更新の監視／タイトル画面の版の1行／人物の状態の読み方／ディスクのセーブと世界の骨格の読み方／MOD の文の訳（多言語化） | §5 |
 | 注意点の一覧（守るべきルール） | §6 |
 | 近い手法の既存 MOD を探す | §7 |
 | このローダでできないこと | §8 |
@@ -97,7 +98,8 @@ tools/gui.py              MOD 一覧・適用順・有効/無効・設定・追�
 tools/watch.bat, watcher.py  ゲームの起動を監視して自動注入（GUI 無し）
 tools/injector.py         PE解析 → x64スタブ → CreateRemoteThread（--unload で解除する）
 tools/logrotate.py        out/*.log と *.jsonl の世代管理（注入 = 1世代の境目）
-tools/check_mods.py       静的検査（デコレータ・宣言と実体のずれ）
+tools/check_mods.py       静的検査（デコレータ・宣言と実体のずれ・訳の表とソースのずれ）
+tools/i18n_extract.py     訳の表（lang/<言語>.json）をソースの原文に揃える・照合する（§5.17）。check_mods が判定を共用
 tools/check_tool_screens.py  同梱の設定画面を実際に開いて撮る（§3.12）。配布物には入らない
 tools/modtool.py          MOD 同梱の設定画面が共有する土台（§3.12）。配布物に入る
 tools/build_mods.py       docs/MODS.md を各 MOD の DOC.md から結合する（--check で照合）
@@ -119,6 +121,8 @@ runtime/instantale_modloader/
     patch_registry.py  どの MOD がどこをフックしたかのレジストリ・重なり・未解決の報告
     config.py     MOD ごとの設定 / ローダ自身の切り替え（デバッグモード）
     frames.py     フレームローカル採取・値の要約・呼び出し元の特定
+    i18n.py       MOD とローダの文の訳（日本語の原文をキーに lang/<言語>.json を引く翻訳関数。§5.17）
+    lang/         ローダ自身の文の訳の表（i18n.py が引く。無くてよい）
     ui.py         選択肢 / 画面の再描画 / 会話の閉じ方 / idle待ち / 施設の特定 /
                   選択肢を描画する関数（`paint_choices`）。ロード後の組み直しは連携 API `choices`（§3.3.14）。
                   後方互換の `refresh_choices_after_load`（名簿の復元を待って組み直す古い関数。呼ぶと WARN で移行を促す）も残してある
@@ -185,6 +189,7 @@ runtime/instantale_modloader/
     recon.py      実行時リコン（モジュール構造ダンプ）
 runtime/mods/     MOD 本体（1バグ・1機能 = 1フォルダ。入口は mod.json が名指し）
     <フォルダ>/DOC.md      遊ぶ側から見た説明（§2.7）。docs/MODS.md へ結合される
+    <フォルダ>/lang/       その MOD の文の訳の表（<言語コード>.json。§5.17）。無くてよい
     load_order.json        適用順（"order"）と無効一覧（"disabled"）
     load_order.local.json  手元だけの適用順。在れば上に優先（git 管理外）
 settings/         変えたものだけ（無くてよい）
@@ -196,6 +201,7 @@ discontinued/     開発を終了した MOD（§2.6.1）。git には残るが�
 local/            配る予定の無い MOD（§2.6.2）。ローダだけが読む。git 管理外
 docs/             README.md / MODS.md / MODLIST.md / TECH.md / GAME.md
                   / VERIFICATION*.md / CONTRIBUTING.md
+docs/en/          英語版（README・MODS・MODLIST・TECH・GAME を原文と同じ名前で）
 docs/verification/  検証の記録の本文（§2 / §3）。1節1ファイル
 ```
 
@@ -366,6 +372,9 @@ MOD とローダ本体の両方を見る。
 ローダの連携 API が1つだけフックする関数（`GATE_TARGETS`。ロード・日数・到着・保存・戦闘・店・宿泊・会話・HUD・品など）を自分でフックする MOD も `note` に出す（`check_gate_targets`）。
 対象の一覧と、連携 API がフックしても検査に載せていない対象とその理由は §3.3.21。
 計測 MOD は同じく見ない。
+
+訳の表（`lang/*.json`）のある MOD とローダは、表とソースの原文の食い違い（抜け・不要なキー・空の訳・埋め所の違い・読めない表）を `MISMATCH` に出す（`check_lang`。判定は `tools/i18n_extract.py` と共用。§5.17）。
+表の無い MOD は見ない。
 
 | 出力 | 意味 |
 |---|---|
@@ -607,6 +616,35 @@ DOC.md は遊ぶ側に要ることだけを書く。
 MOD を足したら `load_order.json` と `BANDS` の両方に足す。
 片方だけだと `--check` が止める（`load_order.json` を universe として突き合わせる）。
 
+#### 英語版
+
+英語版の docs は `docs/en/` の `README.md`・`TECH.md`・`GAME.md`・`MODS.md`・`MODLIST.md`（原文と同じ名前）と、各 MOD の `DOC.en.md`。
+`docs/en/MODS.md` と `docs/en/MODLIST.md` は生成物で、`build_mods.py`・`list_mods.py` が日本語版と一緒に組む。
+英語版の文書の名前とリンクは `docs/en/` から見た形で書く。`GAME.md` は英語版の GAME を指し、日本語だけの文書は `../VERIFICATION.md` のように1段上を指す。
+`DOC.en.md` も `docs/en/MODS.md` に綴じられるので同じ形で書く。
+`DOC.en.md` が無い MOD は、`mod.json` の英語の名前と説明で節を埋める。
+VERIFICATION・CONTRIBUTING は日本語だけ。
+
+英語版は日本語の原文を後から追い、直すのはリリースごと（日本語を直すたびには直さない）。
+make_dist が `tools/check_docs_en.py` を走らせ、次のどれかがあれば配布物を作らずに止まる。CI では走らせない。
+- 英語版が無い
+- 見出し・コードの塊・英数字のインラインコード・リンク・§・表の行数が原文と揃っていない、または地の文に日本語が残っている
+- 訳した後に原文が変わった節がある
+
+訳し終えたら `--stamp` で、原文の節ごとの印を英語版の末尾に書く。
+検査は印と今の原文を比べ、変わった節を `5:1.2`（5個目の見出しの節、番号 1.2）の形で挙げる。
+その節だけ訳し直し、印を書き直す。
+
+```powershell
+python tools\check_docs_en.py                                   # 全部の組を見る
+python tools\check_docs_en.py docs\TECH.md docs\en\TECH.md      # 1組だけ
+python tools\check_docs_en.py --stamp docs\en\TECH.md           # 揃っていれば印を書く
+```
+
+訳し方は原文に揃える。
+節の番号と行の切り方（一文一行）は原文と同じにし、画面の名前は英語のゲームと `tools/lang/en.json` の英語を使う。
+残す日本語（コードが照合する文字列など）はインラインコードに入れる。
+
 ---
 
 ## 3. MOD の書き方
@@ -788,11 +826,17 @@ runtime/mods/
 > 前の版で書いたファイルが更新した途端に効かなくなることはない）。
 > MOD の更新は上書きマージなので、配布物が同じ名前で持たなければ更新で消えない。
 > `120_` の `npc.default.json` / `npc.json`、`132_` の `seeds.default.json` / `seeds.json` も同じ分け方。
+> 言語ごとの既定は `.default.<言語>.<拡張子>` の名前で置き、手元の名前は `.default` を抜いたもの
+> （`120_` の `npc.default.en.json` / `npc.en.json`、`338_` の `incidents.default.en.json` / `incidents.en.json`）。
 > default の方を書き換えて使っていた場合は、GUI の更新が上書きの前に
 > 手元の名前へ改名して残す（`tools/gui.py` の `keep_edited_default`。
 > `*.default.*` ごとに配った版の中身を空白抜きの sha1 で持ち、どれとも違えば書き換えられたと見る。
 > default を変えて配るときは `SHIPPED_DEFAULTS` に足す。忘れると `test_update.py` が落ちる）。
-> `make_dist.bat` は手元側の名前を `/XF` で除外している。
+> 新しく足す default は、足したときに次に配る版の中身を `SHIPPED_DEFAULTS` に載せる（版の印は次の版）。
+> `test_update.py` は未追跡の default もいまの中身で数えるので、コミットの前後で答えが変わらない。
+> リリースまでに中身を変えたら、その指紋も足す（コミットした版は全部 git の履歴で突き合わせる）。
+> `make_dist.bat` は手元側の名前を `/XF` で除外し、`.gitignore` も同じ名前を除外する
+> （`test_llm_prompt_replace.py` が `SHIPPED_DEFAULTS` から手元の名前を導いて両方を見る）。
 >
 > 配った MOD のフォルダの名前を変えたときは、ローダの `RENAMED_MODS`（古い名前 → 新しい名前）に足す。
 > 更新の zip も手での展開も古いフォルダを消さないので、残ると「順序ファイルに無い MOD」として両方が読み込まれる。
@@ -869,11 +913,20 @@ def apply(ctx):
 | `required=False` | 対象が見つからなくても例外にせず、何もしない（既定は例外） |
 | `safe=True` | フックの例外をゲームへ流さず、元の動作にフォールバックする（§3.1.5） |
 | `alias_scan="all"` | エイリアス張り替えを全モジュールに広げる（既定は関係する範囲だけ。§4.1） |
+| `create=True`（`@ctx.patch` だけ） | 名前が無いときだけ新設する。ゲームがその名前を持っていれば差し替えずに降りる |
 
 `@ctx.patch` は対象の名前が無ければ例外にする。
 `setattr` はエラーを出さずに新しい名前を作るので、
 対象名を打ち間違えた MOD が「適用できた」ことになってしまうため
 （名前を新設したいときだけ `required=False` を明示する）。
+
+ゲームの版や言語によって欠けている関数を補うときは `create=True` を使う（`151_` が英語のプロンプトのモジュールに欠けた3つの関数を足す。GAME.md §2.12.3）。
+
+- ゲームの関数が在れば `patch <対象> not created: the game has it` の1行を書いて降りる。ゲームが後の版で関数を持てば、そちらが使われる
+- 新設は台帳に `patch create` として載り、ログには `created <対象>` が出る。`UNRESOLVED` にも `WARN` にもしない
+- 前の世代がこの形で新設した層だけが載っているときは、名前が無いものとして新設し直す
+- 別名の張り替えはしない（無かった名前を写し持つモジュールは無い）
+- 持ち主のモジュールが無いときは `required` に従う。読み込みの途中なら保留にして、来てから当てる
 
 #### 3.1.5 `safe=True` のフォールバック
 
@@ -1431,6 +1484,16 @@ MOD は `durations.on_days(owner, ctx, before=fn, after=fn)` で渡し、`elapse
 共通フックを設置すると、街を移った後（連携 API `arrivals` の `AREA` の `after`）に `durations.correct_travel_records(app)` が走り、文を記録の日数の範囲に合わせる。
 移動の日数を変える MOD が自分で直す必要は無い（VERIFICATION.md §3.126）。
 
+日本語表示でないときは、その言語の記録の文も直す（`TRAVEL_RECORD_FORMS` に、ゲームの正規表現の訳の表の原文と、文の中の日数の言い方の原文を置く）。
+
+- 記録がその言語の形（英語なら `<Travel log>… taking 3 months to go from …`。`i18n.game_patterns` で見分ける。§5.17）なら、日数の言い方を書き替える
+- 記録が日本語の原文の形なら、先にゲームの訳の表でその言語の文にしてから書き替える（日数を書き替えた日本語の文はゲームの訳の表に当たらず、日本語のまま画面に出るため）
+- 日数の言い方は「Nヵ月」（30日の倍数）か「N日」の原文の訳（`i18n.game_translations`）。英語は `5 months` / `20 days`
+- 表に形が無い言語（訳の言い方の空白が記録の文と違う繁体字など）は書き替えない
+
+英語の世界のゲームが `life_log` に英語の文を書くのか、日本語の文を書いて画面で訳すのかは測っていない（どちらの形でも上の2つ目までで英語の文になる）。
+日本語表示での直し方は前と同じ。
+
 計測（200番台）は共通フックより後＝外側に適用されるので、
 MOD が差し替える前の生の日数を記録できる性質は変わらない（`217_` / `218_` / `231_`）。
 
@@ -1460,7 +1523,13 @@ base = prices.inn_room_base(app, quality)            # 補正を掛ける前の�
 
 # 部屋の呼び名を文に書く側（`327_inn_quality`）
 name = prices.inn_room_name(app, quality)            # 答えの "name"、無ければゲームの名前。str か None
+name = prices.inn_room_name(app, quality, lang="en") # ゲームの名前を英語の形で（MOD が付けた名前はそのまま）
 ```
+
+`inn_room_name` の `lang` を省けば、ゲームの名前は日本語の原文（前と同じ）。
+言語コードを渡すと、ゲームの名前をローダの表（`lang/<言語>.json`。部屋のボタンと同じ綴り）のその言語の形にする。
+その言語の表に無ければ日本語の原文に落とす（§5.3 の `for_language(..., fallback="ja")` と同じ落とし先）。
+部屋の名前をプロンプトに書く MOD（`327_`）は、プロンプトの言語を渡す。
 
 | 種類 | 答え | MOD なしの値（実測） | 置いている MOD |
 |---|---|---|---|
@@ -1509,7 +1578,7 @@ combat.declare(combat.ATTACK, lambda app, holder: ..., owner=owner, write=write)
 combat.declare(combat.DEFENSE, lambda app, holder: ..., owner=owner, write=write)
 
 # 聞く側（319）。誰も置いていなければ None ＝ ゲームのまま
-weapon = combat.attack(app, attacker)      # 仲間の錨 = 従来 + 2×√(能力 × weapon) × 率
+weapon = combat.attack(app, attacker)      # 仲間の攻撃 = 従来 + 2×√(能力 × weapon) × 率
 armor = combat.defense(app, defender)      # 仲間の防御 = 本体の値 + armor × 率
 
 ```
@@ -1943,7 +2012,7 @@ choices.repaint(app)                          # 次のフレームで組み直�
 | `339_` | 刺客の会話の「受けて立つ」（`claim`） |
 | `modfacility` | 建物の中の選択肢・出口・建物への道。自前の組み直しと押下のラッパーをやめた（§5.8） |
 | `330_` / `331_` | 役場の窓口のボタン（`offer`）と、その先の画面（`screens`。330 の窓口、331 の出資の窓口・等級の画面） |
-| `336_` | 8つの機能。衛兵の買収（突き返された後の「大人しく捕まる」は `replace`）・盗品買取商・裏の仕事（掲示板の枠は `replace`、一覧は `screens`）・脱獄（一覧は `screens`）・同房の囚人・処刑場からの脱出・裁判の介入（無罪放免は `claim`） |
+| `336_` | 7つの機能。衛兵の買収（突き返された後の「大人しく捕まる」は `replace`）・盗品買取商・裏の仕事（掲示板の枠は `replace`、一覧は `screens`）・脱獄（一覧は `screens`）・同房の囚人・処刑場からの脱出・裁判の介入（無罪放免は `claim`） |
 | `307_` | 確認画面の「危険な道を行く」（`offer`。確認画面の組み終わりのラッパーをやめた） |
 | `309_`（`336_` に取り込んだ） | 役場の「罰金を納めて手配を解く」（`offer`）と確認の画面（`screens`）。取り込んだ後は `336_` の宣言型の口に載る |
 | `314_` | 移動の確認画面の徒歩・馬車の文言（ゲームのボタンの `replace` のコピー。セーブには元の文言が残る。運賃が足りないときに断るのは `intercept`） |
@@ -2014,7 +2083,7 @@ MOD が新しく持つ情報の画面を開く入口は、この一覧の行だ�
 hudicons.add(ctx, key, on_press, strokes=None, images=None, order=0, write=None, label=None)
 #   on_press(app)   一覧の行を押されたとき
 #   images          (普段, ホバー時, 押した時) の画像のパス。1枚目を行の頭に小さく出す
-#   label           行の名前。無ければ key
+#   label           行の名前。無ければ key。引数なしで文字列を返す関数も渡せる（下）
 #   order           行の並び（小さいほど上）。同じなら key の順
 #   strokes         v1.15.1 の形の名残。行には出さない
 hudicons.notify(key, on=True, playthrough=None)   # 「見てほしいことがある」マーク。行を押すと消える。背景のスレッドから呼んでもよい
@@ -2023,7 +2092,12 @@ hudicons.settle()                # ローダが注入の終わりに呼ぶ（用
 hudicons.remove_all()            # ローダを外すときに呼ぶ
 hudicons.menu_entries()          # 一覧に並ぶ登録（生きているものだけ、並びの順）
 hudicons.positions(left, count, layout_width, icon_width)   # 並べる x の比率（検査用にも出してある）
+hudicons.label_text(entry)       # 行の名前（関数の label なら呼んで引き直す）
 ```
+
+`label` に文字列を渡すと、登録した時点の文字列で固定される（`apply()` の時点の言語の訳）。
+訳す名前は関数で渡す（`label=lambda: t(TITLE)`）と、一覧を開くたびに呼んで今の言語で引き直す（§5.17）。
+関数が投げた・文字列以外を返したときは、最後に得られた文字列（無ければ空文字列）を出す。
 
 `images` の3枚は、ゲームのアイコンと同じ調子で描く。
 ゲームの画像は 32×32 の色つきのドット絵で、くすんだ色・暗い縁・表面のむらがあり、普段・ホバー時（白い縁1ドット）・押した時（白い影絵）の3枚の組になっている（`Assets\images\icons\interface\`）。
@@ -2076,9 +2150,17 @@ talk_summary.ride(owner, ctx, begin, settle, fields)      # apply() の中
 ```
 
 `talk` は1回の要約につき1つの辞書で、載せた MOD の全部に同じものが渡る。
-キーは `app` / `character` / `messages`（要約の関数の引数）・`npc_id` / `name` / `player`・`status`・`detail`。
+キーは `app` / `character` / `messages`（要約の関数の引数）・`npc_id` / `name` / `player`・`status`・`detail`・`lang`。
+`lang` は包んだ要約の関数のモジュールの言語（`llm.Request.lang` と同じ決め方。日本語用は `ja`、英語表示の `scripts.llm.english` は `en`）で、乗る MOD は決まりの文の言語をこれで選ぶ。
 `status` は `"answered"` のほか、答えが無かった理由（`"not_sent"` / `"no_structure"` / `"no_system"` / `"cannot_extend"` / `"retried"` / `"unreadable"`）。
 会話の見分けに使う部品（`player_engaged`：プレイヤーが何か言ったか、開け閉め以外の行動をしたか）も連携 API に置いてある。
+
+`player_engaged` は開け閉めの行を2通りで見分ける。
+1つは日本語の記法（`action_of` が `TRIVIAL_ACTIONS` のどれかを返す行。全角の印も受ける）。
+もう1つは `TRIVIAL_LINES`（`<行動: 話しかける>` / `<行動: 会話を終了する>` / `<行動: 取引を終了する>`）のゲームの訳（`i18n.game_forms`。§5.17）で、空白を落として比べる。
+ゲームは記法を訳の表に通してから会話ログに書くので、英語の世界では `<Action: Talk>` / `<Action: End Conversation>` / `<Action: End Trade>` になる。
+ボタンの字の訳（`Finish Conversation`）と記法の中の訳（`End Conversation`）は別なので、記法は記法の原文で引く。
+`action_of` と `TRIVIAL_ACTIONS` の値は前のまま（`action_of("<Action: Talk>")` は None）。
 
 | 決まり | 理由 |
 |---|---|
@@ -2091,7 +2173,7 @@ talk_summary.ride(owner, ctx, begin, settle, fields)      # apply() の中
 | 登録は持ち主ごとに1つ。登録した ctx が用済みなら数えない。`begin` / `settle` が例外を送出したら、その MOD だけ外す | `talk_affinity`（§3.3.8）と同じ |
 
 置き場は `sys` の属性（`_instantale_talk_summary`）で、注入し直しをまたいで残る。
-検査は `tools\tests\test_talk_summary.py`。
+検査は `tools\tests\test_talk_summary.py`（英語の記法は `tools\tests\test_i18n_game_match.py`）。
 
 #### 3.3.17 MOD のウィンドウはゲームの画面と同じ作りの部品で（`panels`）
 
@@ -2104,6 +2186,7 @@ view = panels.open_window(app, "勢力と情勢", build, subtitle="現在地　�
 kit.label(文, 大きさ, 色, wrap=True, use_markup=False)   # 大きさは TITLE / NAME / BODY / META / TICK
 kit.card()                                   # 枠で囲んだカード（縦に積む）
 kit.head(名前, sub=添え, badge=(文字, 色), caption="主人公への態度")   # カードの上段
+                                             # wrap_sub=True なら長い添えを右の札の手前で折り返し、上段が伸びる（v1.24.0）
 kit.gauge(段階の名前の並び, 今の位置, 色, lit=薄く描く段階か)          # 目盛り
 kit.barred(字, 色)                           # 左に縦の帯（噂の引用・注意の行）
 kit.dated(日付, 中身)                         # 左に一定の幅の日付
@@ -2641,6 +2724,13 @@ expressions.name_of(answer.get("expression"))   # 返った値を表情の名前
 登録が無い・読み出しに失敗したときは基本表情の5つ。
 `NAMES` / `VARIANTS` / `GUIDE` は基本表情の値として残している（公開している I/F は消さない。§3.9「次の API（v2.0.0）で外すもの」）。
 
+`expressions.guide(lang)` は説明の言語を選べる（`lang` は `llm.prompt_language()` や `req.lang`）。
+省くか `"ja"` なら前と同じ日本語の文で、`GUIDE` も日本語のまま。
+`GUIDE_FORMS` に在る言語はその文で組み、基本表情の意味が `MEANINGS` の日本語のままなら `MEANINGS_BY_LANGUAGE` の言葉に替える。
+`GUIDE_FORMS` に無い言語は日本語の文にする（MOD の言語ごとの表の `llm.for_language(..., fallback="ja")` と同じ落とし先。§5.3）。
+描く側が登録した追加の表情の意味は、登録された文のまま入る。
+英語の文面は仮の値（英語の会話のプロンプトに足す断片の言語をどうするかが決まっていない）。
+
 | 決まり | 理由 |
 |---|---|
 | 差分の置き場は立ち絵のフォルダの `expressions\<表情>.png` | 名前で引く立ち絵の再利用（同じ名前の人物は同じフォルダ）と寿命を揃える |
@@ -2924,7 +3014,7 @@ talks.on(owner, ctx, (talks.FINISH,), before=fn, after=fn, always=True) # 終了
 
 #### 3.3.37 HUD を塗り直した後の処理も連携 API で（`hud`）
 
-本文（`update_display_text`）・選択肢（`update_button_texts`）を塗り直した後に自分の後始末を走らせるだけのラッパーが7本、人物欄の開け閉め（`toggle_character_sheet_visibility`）の後に飾りや照合を足すラッパーが4本、同じ形で写されていた。
+本文（`update_display_text`）・選択肢（`update_button_texts`）を塗り直した後に自分の後始末を走らせるだけのラッパーが10本、人物欄の開け閉め（`toggle_character_sheet_visibility`）の後に飾りや照合を足すラッパーが4本、同じ形で写されていた。
 `instantale_modloader/hud.py` が1つだけフックする。
 MOD は `hud` という名前の変数を多く使うので、`from instantale_modloader import hud as hud_window` のように別名で import するとよい。
 
@@ -3111,6 +3201,45 @@ items.off_made(owner) / items.off_sight(owner) / items.off(owner)
 載っている MOD は 124 / 128 / 134 / 405 / 409 / 410 / 411。
 検査は `test_window_c7.py`。
 
+##### 品の属性の鍵（`attr_names` / `attr_key` / `attr_get` / `attr_set` / `attr_spelling` / `attr_is`）
+
+ゲームは品の `attributes` の鍵を世界の言語で書く。
+英語の世界では `Attack` / `Defense` / `Buy Price` / `Sell Price` / `Heal` / `Fatigue` / `Skill` で、日本語の鍵は無い。
+綴りはゲームの訳の表（`scripts.languages:tr`。GAME.md §2.29）の原文の訳と同じなので、`i18n.game(原文)`（§5.17）で引ける。
+MOD とローダは原文（`攻撃力` など）を渡し、品が持っている綴りで読み書きする。
+
+```python
+items.attr_names("買価")                    # ("買価", "Buy Price", "buy price", "Buy price")（英語の画面）
+key = items.attr_key(attributes, "買価")      # 品に在る綴り。無ければ None
+value = items.attr_get(attributes, "攻撃力", 0)
+written = items.attr_set(attributes, "攻撃力", 12)   # 書いた綴り
+spelling = items.attr_spelling(attributes, "回復")  # attr_set が書く綴り（辞書には書かない）
+items.attr_is("Heal", "回復")                        # その鍵が原文の鍵の綴りか
+```
+
+| 口 | 引数 | 戻り値 |
+|---|---|---|
+| `items.attr_names(name)` | 原文の鍵 | 綴りの組 `(原文, ゲームの訳, items.ATTR_SPELLINGS の綴り…)`。同じ綴りは1つにする。文字列でなければ `(name,)` |
+| `items.attr_key(attributes, name)` | 品の `attributes` の辞書と原文の鍵 | 辞書に在る綴り。無い・辞書でなければ None |
+| `items.attr_get(attributes, name, default=None)` | 同上 | 値。鍵が無い・辞書でなければ `default` |
+| `items.attr_set(attributes, name, value)` | 同上と書く値 | 書いた綴り。辞書でなければ書かずに None |
+| `items.attr_spelling(attributes, name)` | 品の `attributes` の辞書と原文の鍵 | `attr_set` が書くときの綴り（在ればその綴り、無ければ下の決まりで選んだ綴り）。辞書には書かない。辞書でなければ None |
+| `items.attr_is(key, name)` | 品の辞書の鍵1つと原文の鍵 | その鍵が原文の鍵の綴りの1つなら真（`attr_key({key: None}, name) is not None` と同じ答え）。ハッシュできない値は偽 |
+
+| 決まり | 理由 |
+|---|---|
+| `attr_key` は原文 → `attr_names` の並び（完全一致）→ 大文字小文字と前後の空白を均した一致の順に探す。均した一致は辞書の並び順で最初の鍵 | 原文が在ればほかを見ないので、日本語の鍵の品では今までの `name in attributes` と同じ答えになる。MOD が書いてきた `Buy price` のような綴りを別の鍵として扱わない |
+| `attr_set` は在る綴りへ書き、綴りは直さない | 綴りを直すと、同じ鍵を読んでいるほかの MOD とゲームの読み方が変わる |
+| 鍵が無い品への `attr_set` は、辞書に在るほかの既知の鍵の書き方に合わせる。原文なら原文、ゲームの訳なら `i18n.game(name)`、`ATTR_SPELLINGS` の綴りならその先頭。決まらなければ `i18n.game(name)` | 英語の品に日本語の鍵を足すと、ゲームはその鍵を読まない。日本語の世界では原文に書く |
+| 並びを組み直してから書く MOD（134 / 409 / 410）は、綴りだけを `attr_spelling` で先に引く | 前は写しの辞書へ `attr_set` で書かせて綴りを得ていた |
+| 訳が原文と同じ綴りの鍵は書き方の決め手にしない | 繁体字の `回復` のように、言語によっては訳が原文と同じになる |
+| ゲームの訳は呼ぶたびに今の言語で引く（`i18n.override` は効かない） | 世界は言語ごとに分かれ、画面の言語の世界しか開けない（GAME.md §2.12.3） |
+| `ATTR_SPELLINGS` に、ゲームの訳のほかに受ける綴りを置く（英語の綴り、同梱の英語の既製品の `recovery` / `fatigue burden`、134 が書く `stamina` / `HP change` / `stamina change` / `ailments`） | 画面の言語と品の言語が食い違ったときと、ゲームの外（`scripts.languages` が無い）でも英語の鍵の品を読む |
+
+値段の共通フック（§5.9）と `equipment.loan_value`（§3.3.6 の貸し）はこの口で鍵を探す。
+公開の定数（`prices.BUY` / `prices.SELL` / `prices.ITEM_PRICE_KEYS`、`equipment.GAME_KEYS`）の値は原文のままで、品の鍵として読むときにこの口へ渡す。
+検査は `test_item_attr_keys.py` と `test_prices.py` の「品の言語の鍵」。
+
 #### 3.3.41 MOD が起こす会話の第一声も連携 API で（`arrivals.opening`）
 
 到着で話しかける MOD（300 / 339 / 911）は、会話を始める直前にフラグを置いて `conversation_starter` を各自でフックし、`messages` の最後の1件を「NPC の方から声をかけた」に差し替えていた。
@@ -3129,7 +3258,7 @@ arrivals.cancel_opening(owner)                # 会話を始められなかっ�
 | 引数 | 中身 |
 |---|---|
 | `npc_id` | 会話の相手の id。次の `conversation_starter` の `character_instance.id` と同じときだけ差し替える |
-| `text_or_fn` | 差し替える文。関数なら差し替えの時に `fn(call)` を呼び、返した文を使う（None・空なら差し替えない）。`call.content` は元の文 |
+| `text_or_fn` | 差し替える文。関数なら差し替えの時に `fn(call)` を呼び、返した文を使う（None・空なら差し替えない）。`call.content` は元の文、`call.lang` は包んだ `conversation_starter` のモジュールの言語（`llm.Request.lang` と同じ決め方） |
 | `ttl` | 予約の寿命（秒）。過ぎた予約は捨てる |
 | `keep_rest` | 真なら元の文の1行目だけを替え、2行目以降を残す（`300_` の形）。既定は文をまるごと替える |
 | `done` | 差し替えた会話の `orig` が返った後に `done(call)`（`call.result` に戻り値、`call.text` に差し替えた文） |
@@ -3144,9 +3273,15 @@ arrivals.cancel_opening(owner)                # 会話を始められなかっ�
 | 同じ持ち主の予約は差し替える。`cancel_opening` は `dropped` を呼ばない | 予約は持ち主ごとに1つ |
 | ラッパーは全 MOD の適用の後にローダが一番外側に1つ立てる | `modnpc` の prompt の口や、ほかの MOD が同じ `messages[-1]` に足す文は、差し替えた後に足される（適用順に依らない） |
 | ラッパーが立っていないときに予約すると WARN を出す（予約はする） | 予約する MOD は `apply()` の中で `install_opening` を呼んでおく |
+| ラッパーは言語別のプロンプトのモジュール（英語表示の `scripts.llm.english.llm_manager:conversation_starter`）にも同じものを立てる（`llm.language_targets`。§5.3）。`install_opening` の戻り値は前と同じ `[OPENING_TARGET]` で、言語別に立てた対象は `arrivals.opening_language_targets()` で引く | 英語表示では英語の `conversation_starter` が呼ばれ、日本語用のものは呼ばれない（GAME.md §2.12.3） |
+
+英語の `conversation_starter` の最後の1件（user）は `<Action: Talk>` の1行で、日本語の `<行動: 話しかける>` の1行と同じ形だった（2026-12-07 の英語表示の実機で採ったリクエスト1件）。
+`keep_rest` は最後の1件を改行で分けて1行目だけを替えるので、言語によらず同じに働く。
+差し替える文の言語は予約する MOD が決める（文を関数で渡せば `call.lang`、文字列で予約するなら `llm.prompt_language()`）。
+英語のラッパーを立てたので、日本語の文で予約する MOD は、英語表示で日本語の文を英語の会話に入れる。
 
 載っている MOD は 300 / 339 / 911。
-検査は `test_window_c5.py`。
+検査は `test_window_c5.py` と `test_llm_languages.py`（英語の `conversation_starter`）。
 
 #### 3.3.42 LLM へのリクエストの書き換えも連携 API で（`llm.on_request`）
 
@@ -3167,7 +3302,7 @@ llm.off_request(OWNER)
 |---|---|
 | `fn(req)` | 送る前。新しい messages の並びを返す（か `req.message` に入れる）と、それを送る。返却型は `req.structure` に入れる。None を返せばそのまま |
 | `managers` | 当てるリクエストの名前。None（全部）・名前1つ・名前の集まり・`fn(manager_name) -> bool` |
-| `targets` | 当てる送信関数（`send_targets(...)` で選ぶ）。None なら全部 |
+| `targets` | 当てる送信関数（`send_targets(...)` で選ぶ）。None なら全部。日本語用の名前は部品の名前として扱い、言語別のモジュールの同じ部品にも当たる。`LANGUAGE_SEND_TARGETS` の名前ならその言語だけ（§5.3「言語別のプロンプトのモジュール」） |
 | `after(req)` | `orig` が返った後（例外のときは来ない）。`req.result` が答え。戻り値は変えられない（答えの中身を読む・その場で直すまで） |
 | `write` | MOD のログ関数。`fn` / `after` が例外を送出したときの WARN を書く |
 
@@ -3177,11 +3312,13 @@ llm.off_request(OWNER)
 | `message` | 送る messages。前の MOD が書き換えた並びを次の MOD が見る |
 | `structure` | 返却型（`send_request` の3つ目の引数）。`ns` のリクエストでは None で、入れると WARN を出して戻す |
 | `ns` | `send_request_with_no_structure` か |
-| `target` | フックした送信関数（`MANAGER_SEND_TARGETS` の1つ） |
+| `target` | フックした送信関数（`MANAGER_SEND_TARGETS` か `LANGUAGE_SEND_TARGETS` の1つ） |
 | `provider` | 送信関数の持ち主から採ったプロバイダ名 |
 | `result` | `orig` の戻り値（`after` から読む） |
 | `memo` | 前と後で値を受け渡す辞書（鍵は持ち主の名前にする） |
 | `app` | 走っている app（読んだ時に引く） |
+| `lang` | この送信のプロンプトの言語コード（`target` のモジュールで決まる。日本語用は `ja`、`scripts.llm.english` は `en`） |
+| `part` | 部品の名前（`target` の日本語用の名前。`targets=` で選ぶときの名前） |
 
 | 決まり | 理由 |
 |---|---|
@@ -3193,6 +3330,7 @@ llm.off_request(OWNER)
 | 引数は来た側（位置かキーワード）に合わせて差し替える（`frames.replace_arg`） | 呼び手の渡し方を決め打ちしない |
 | 登録は持ち主ごとに1つ。登録した ctx が用済みなら呼ばない | §3.3.21 と同じ |
 | ローカル実行でも当てる。クラウドだけに当てる MOD は `fn` の中で `llm.is_local_runtime()` を見る | 前に自分でフックしていた MOD は、どれもローカルでも書き換えていた |
+| 言語別のモジュールの送信関数にも当てる。日本語の文を足す・探す MOD は `req.lang` を見て、その言語の文を用意する | 英語表示では日本語用の送信関数が使われない（GAME.md §2.12.3）。足す文と探す文の言語は MOD が決める |
 
 `llm.send_targets(*modules, ns=None)` は `MANAGER_SEND_TARGETS` のうち、部品と構造の有無で選んだ送信関数のタプルを返す。
 `modules` は部品のモジュール名の末尾（`llm_manager` / `llm_manager_battle` / `llm_manager_world_generate` / `llm_manager_character_create`）で、省けば全部。
@@ -4351,6 +4489,7 @@ ui.facility_owner(app, facility=None)   # 施設の主 (主の id の文字列, 
 ui.area_size(app, area_or_id)           # 土地の規模（village / town / city など）を小文字で。読めなければ None
 ui.area_name(app, area_or_id, fallback="", limit=40)   # 土地の名前。読めなければ fallback（facility_name と対）
 ui.is_facility_screen(buttons)  # 施設の選択肢の画面か（施設から出るボタン `ui.MOVE_PHASE_CLS` が1つでもある）
+ui.choice_key(choices, "売買する")   # 施設の choices の辞書（ボタンの字の並びも可）に在る、原文かゲームの訳の鍵（英語の世界は "Trade"）。無ければ None
 ui.choices_painted(app)   # いまの選択肢（`app.to_display_buttons`）を HUD が描画し終えたか。読めなければ True
 ui.battle_on_screen(app)  # いま並んでいるボタンが戦闘のものか（ロードの直後に戦闘の続きへ戻ったかの見分け。`107_` / `336_`）
 ui.put_back_party(app, [(id, 実体)]) / ui.return_escaped(app)   # 一覧に居ない者を預かりから戻す（主人公は先頭へ）。戻した id と引けなかった id を返す
@@ -4360,6 +4499,13 @@ ui.right_panel_left_open(app) / ui.fold_right_panel(app)   # 取り残された�
 
 場面の終わりの合図の直後に `process_choice` で次の場面を起こすと、ゲームが遅れて前の場面の選択肢を描画する（GAME.md §2.2）。
 ボタンを押さずに場面を起こす MOD は、`choices_painted` が True になるまでフレームごとに待ってから起こす（`336_` の追手は上限 60 フレーム）。
+
+`choice_key` は英語の世界の店を見分けるための口。
+英語の世界の施設は `choices` の鍵をゲームの訳で持つ（英語の鍛冶屋の選択肢は `Equipment Upgrade` / `Leave` / `Talk` だった）ので、鍵 `売買する` を原文で探すと外れる。
+探す順は `i18n.game_forms(text)` の並び（原文 → ゲームの言語の訳 → 表のほかの言語の訳。§5.17）で、最初に在った鍵を返す。
+英語の店の鍵が `Trade` そのものかは測っていない（ゲームの訳の表の `売買する` の英語が `Trade`）。
+
+`end_conversation` は、渡した `end_entry` にボタンの字が無いとき、`process_choice` に `i18n.game("会話を終了する")`（英語は `Finish Conversation`）を渡す（前は日本語の字のまま渡していた）。
 
 `facility_owner` の `facility` は施設のオブジェクト・dict・施設の id（文字列か整数）のどれでもよい。
 省くと `current_facility`、id ならいま居る土地から引き当てる。
@@ -4809,7 +4955,7 @@ hooks.armed()          # 今その名前がある対象（起動直後はクラ�
 | ローカル | `LlamaCppClient.chat` | `chat` |
 | ローカル | `LlamaCppClient._apply_chat_template` | `template` |
 | ローカル | `LlamaCppClient._post_with_model_loading_retry` | `payload` |
-| クラウド | `llm_manager` / `llm_manager_battle` / `llm_manager_world_generate` / `llm_manager_character_create` の `send_request` / `_with_no_structure`（`llm.MANAGER_SEND_TARGETS`） | プロバイダ名 / `+_ns` |
+| クラウド | `llm_manager` / `llm_manager_battle` / `llm_manager_world_generate` / `llm_manager_character_create` の `send_request` / `_with_no_structure`（`llm.MANAGER_SEND_TARGETS` と、言語別のモジュールの同じ組 `llm.LANGUAGE_SEND_TARGETS`） | プロバイダ名 / `+_ns` |
 
 ローダが引き受けていること。
 MOD ごとに書くとどれかが抜ける（`119_` は最初の1つしか扱わず、クラウドでは書き換えが効いていなかった）:
@@ -4855,6 +5001,163 @@ SDK のクライアント（`openai._base_client` / `anthropic._base_client` の
 結び直したときは `rebound N cloud SDK call(s) to the current hooks` が出る。
 これが無いと、注入し直しても前の世代のラッパーが使われ続け、
 `136_` の差し替えを OFF にしても前の宛先へ送り、設定の変更もゲームを閉じるまで効かない。
+
+#### 言語別のプロンプトのモジュール
+
+ゲームは画面の言語が英語のとき、プロンプトを作る関数と送信関数を `scripts.llm.english` の同じ名前の部品から使い、
+日本語用の部品の送信関数は None のままになる（GAME.md §2.12.3）。
+ローダの窓口は、日本語用の送信関数と同じように言語別の送信関数もフックする。
+
+| 名前 | 中身 |
+|---|---|
+| `PROMPT_PACKAGES` | 言語コード → パッケージ（`en` → `scripts.llm.english`、`zh-Hant` → `scripts.llm.traditional_chinese`）。言語を足すときはここに1行足す。日本語用は `BASE_PROMPT_PACKAGE`（`scripts.llm`）と `BASE_PROMPT_LANGUAGE`（`ja`） |
+| `LANGUAGE_PARTS` | 言語別のモジュールを持つ部品（`llm_manager` / `llm_manager_battle` / `llm_manager_world_generate` / `llm_manager_character_create`）。`llm_manager_free_facility` は含まない |
+| `LANGUAGE_SEND_TARGETS` | 言語別のモジュールの送信関数。`MANAGER_SEND_TARGETS` と同じ形で、言語ごとに同じ並び。`all_send_targets()` は日本語用を先にした両方 |
+| `target_language(target)` | 対象の言語コード（日本語用は `ja`）。言語別の部品の対象でなければ None |
+| `language_target(target, lang)` | 対象の、言語 `lang` のモジュールでの名前。関数が在るかは見ない |
+| `base_target(target)` | 対象の日本語用の名前（窓口が部品の名前として扱う名前） |
+| `language_targets(target, *, languages=None)` | 日本語用の対象に対応する言語別の対象のタプル（日本語用は含めない）。その言語のモジュールが読み込まれていて、同じ名前の関数が在るものだけ（英語版に無い関数と、読み込まれていない繁体字は含めない）。LLM の部品を読み込む前は空で、日本語用の対象の保留が解けた後の当て直しでそろう（英語の部品は日本語用と一緒に読み込まれる。GAME.md §2.12.3） |
+| `prompt_language()` | 今のプロンプトの言語。`i18n.locale()` が `PROMPT_PACKAGES` に在ればその言語、無ければ `ja`（`ru` で日本語用が使われるかは未測定） |
+| `prompt_module(part="llm_manager", lang=None)` | その言語の部品のモジュール（`manager()` の言語対応版）。未読み込みなら None。`manager()` は今までどおり日本語用を返す |
+| `Request.lang` / `Request.part` | `on_request` の1回の送信の言語と、部品の名前（§3.3.42） |
+
+言語別の対象の扱い。
+
+- `on_request` / `wrap_outgoing` / `install_rebuild_hook` の包み直し / 送信の詰まりの見張り（`stalls`）は、`all_send_targets()` の全部を `watch_aliases` に渡す。
+  使われていない言語の送信関数は、None のまま・モジュールが無いままなので、見張りが待つだけになる。
+  `ALIAS_WATCH_SECONDS` で諦めるとき、言語別の対象と、言語別の対象に当てた後の日本語用の対象は WARN にせず `not used in this display language` の1行だけを残す
+- `on_request(targets=send_targets(...))` に渡す日本語用の名前は部品の名前として扱い、言語別のモジュールの同じ部品にも当てる。日本語表示での当たり方と重なり順は変わらない（言語別の送信関数は日本語表示で None のままなので包まれない）
+- `wrap_outgoing` は言語別の送信関数の書き換えを、`drift` の集計で `manager@en` の鍵に分けて数える。日本語の文を探す書き換えが英語のリクエストで当たらないのを、ゲームの更新での空振りと読まないため
+- `resolve_send`（`ask`）は、今のプロンプトの言語が日本語でなければ、その言語の `llm_manager` の送信関数を先に引く。日本語表示での引き方は変わらない
+- ローカル（llama.cpp）の3点（`LlamaCppClient`）は言語によらず同じ関数を通るので、前から英語のリクエストにも届いている
+
+ローダのほかの部品の扱い。
+
+| 部品 | 対象 | 言語別のモジュール |
+|---|---|---|
+| `quest_generation` | `random_quest_generator` | 立てる（引数を名前で読み書きするだけ。`brief` の文は MOD が用意する） |
+| `guards` | `guard_npc_generator` | 立てる（難易度の数だけを差し替える） |
+| `items` | `master_ai_item_generate`（`MASTER_ITEM`） | 立てる（答えの欄の名前と種別を読むだけ。`gates.Gate` の `also`） |
+| `modnpc` | 会話の関数（`CONVERSATION_SITES`） | 立てる（引数を名前で読み、層の `prompt` / `notes` に渡すだけ。足す文は層の MOD が用意する） |
+| `talk_summary` | `conversation_resolver` と `llm_manager:send_request` | 立てる（頼みの名前・型・system の有無だけを見る。`player_engaged` は日本語の行動の印と、開け閉めの記法のゲームの訳を読む。§3.3.16） |
+| `arrivals.opening` | `conversation_starter` | 立てる（`keep_rest` が替える最後の1件の1行目は、英語でも合図の1行だった。§3.3.41） |
+
+各部品の `install` の戻り値（包んだ対象の名前）は前と同じ中身で、日本語用の対象だけを返す。
+言語別に包んだ対象は `items.wrapped_language_targets()` / `guards.wrapped_language_targets()` / `talk_summary.wrapped_language_targets()` /
+`modnpc.wrapped_language_targets()` / `arrivals.opening_language_targets()` で引く。
+関所（`gates.Gate`）は `also=` に渡した関数が返す対象も同じラッパーで包み、`Gate.targets()` が今包む対象の全部、
+`Gate.wrapped_also()` が今の世代で `also` の分として包んだ対象を返す（`install` の戻り値は `[target]` のまま）。
+
+窓口に載せた MOD が足す文と探す文の言語は MOD の側で決める（`req.lang` / `prompt_language()`）。
+MOD の関数に渡る辞書にも同じ決め方の言語を入れてある（`modnpc` の `prompt` / `notes` の `info["lang"]`・`talk_summary` の `talk["lang"]`・`arrivals.opening` の `call.lang`）。
+包む関数のモジュールで決まるので、画面の言語（`prompt_language()`）とずれる場面でも送るプロンプトの言語に合う。
+
+#### 名指しで包むプロンプトの関数を言語別のモジュールにも当てる（`llm.prompt_targets` / `llm.wrap_prompt`）
+
+MOD が `ctx.wrap("scripts.llm.llm_manager:narrator")` のように日本語用のモジュールの関数を名指しで包むと、英語表示では呼ばれない（英語表示では `scripts.llm.english.llm_manager:narrator` が使われる）。
+`ctx.wrap` の意味（名指しした1つだけを包む）は変えない。
+変えると、書き換えていないほかの人の MOD の包みが英語のプロンプトにも当たる（§3.9 の既定値の変更）。
+英語表示にも届かせたい包みは、次の口に替える。
+
+```python
+from instantale_modloader import llm
+
+# ctx.wrap(TARGET, safe=True)(narrator) と書いていた所
+@llm.wrap_prompt(ctx, "scripts.llm.llm_manager:narrator", safe=True)
+def narrator(orig, *args, **kwargs):
+    ...
+
+# 自分で並べるとき
+for name in llm.prompt_targets("scripts.llm.llm_manager:narrator"):
+    ctx.wrap(name, required=False)(narrator)
+```
+
+| 名前 | 中身 |
+|---|---|
+| `prompt_targets(target)` | 名指しの対象を、日本語用と読み込み済みの言語別のモジュールへ広げた名前のタプル（日本語用が先）。言語別の部品の対象でなければ `(target,)` |
+| `wrap_prompt(ctx, target, **kw)` | `ctx.wrap(target, **kw)` と同じ包みを、`prompt_targets(target)` のほかの名前にも `required=False` に替えて当てるデコレータ。`target` 自身は渡したとおりに包む。戻り値はデコレートした関数そのもの |
+
+`prompt_targets` が言語別の名前を含めるのは、その言語のモジュールが読み込まれていて、次のどちらかのとき。
+
+- 同じ名前の関数が在り、日本語用の関数そのものではない（同じ関数なら、日本語用を包めば別名の張り替えで届く）
+- モジュールが読み込みの途中（`ctx.wrap` が保留にし、読み込み終わりの当て直しで包む）
+
+読み込まれていない言語（繁体字）は含めない（`language_targets` と同じ）。
+英語の部品は日本語用と一緒に読み込まれるので、起動直後に日本語用の対象が保留になった回も、当て直しでそろう。
+読み込み終えたモジュールに同じ名前の関数が無い（英語版に無い関数。GAME.md §2.12.3 の表）ときは含めず、`modloader.log` に `llm: <名前> is not in the <言語> prompts; ...` の1行を注入の間に1回だけ書く。
+`ctx.wrap(required=False)` に任せると、`skip wrap` の WARN と台帳の `UNRESOLVED` が注入のたびに出て、ゲームの更新で消えた関数と見分けがつかないため。
+
+日本語表示でも英語のモジュールの関数を包む。
+日本語表示では英語のプロンプトの関数は呼ばれないので、働きは変わらない（送信関数の包み直しの数も変わらない）。
+包みを英語にも当てると、包みの中の日本語の照合と日本語の追記が英語のプロンプトにも当たる。
+包みの中身を英語に合わせる（`req.lang` や `prompt_language()` で分ける）のと同じ書き換えで替える。
+送信関数を見張る MOD は `prompt_targets` ではなく `all_send_targets()` を、日本語用のモジュールの関数を直に呼ぶ MOD は `prompt_module()` を使う。
+
+#### 言語別のモジュールに無い関数を日本語用の関数で走らせる（`llm.lend_senders` / `llm.lending`）
+
+英語のモジュールには、ゲームが呼ぶのに無い関数がある（GAME.md §2.12.3）。
+日本語用の同じ関数で代わりに走らせるとき、その関数は日本語用のモジュールの送信関数を引いて送るが、英語表示ではそれが None のまま。
+`lend_senders` は、囲みの間だけ日本語用の送信関数に言語別のモジュールの今の送信関数を貸す。
+
+```python
+from instantale_modloader import llm
+
+with llm.lend_senders("llm_manager", "en"):
+    result = llm.manager().colosseum_enemy_generator(*args)
+```
+
+| 名前 | 中身 |
+|---|---|
+| `lend_senders(part="llm_manager", lang=None)` | 囲み。`part` は `LANGUAGE_PARTS` の部品（知らない名前は `ValueError`）。`lang` を省けば `prompt_language()`。`with` の値は日本語用の部品のモジュール（無ければ None） |
+| `lending()` | どれかの `lend_senders` が貸している最中なら真 |
+
+決まり。
+
+| 決まり | 理由 |
+|---|---|
+| 貸している間、`watch_aliases` の見張りと `drift` の見回りは送信関数を包まない（`rebuilding()` の間と同じ `LATER`） | 見張りは日本語用の名前に値が現れたと見て MOD の包みを当てる。当てると、別名の張り替えで言語別の送信関数まで二重に包まれ、リクエストが日本語用の名前で振り分けられた（VERIFICATION.md §3.151） |
+| 抜けるときは、間に何が入っていても元の値へ戻す。投げても戻す | 英語表示のゲームは日本語用の送信関数を置かない。残すと次に貸すとき元の値を取り違える |
+| 貸し借りは錠で1つずつ。同じスレッドの入れ子は通す | 2本が重なると、先に抜けた側が後の側の貸した値を戻してしまう |
+| 日本語・部品が読み込まれていない・言語別のモジュールが無いときは何も貸さない | 貸す値が無い。日本語表示では日本語用の送信関数がそのまま使われる |
+
+リクエストは言語別の送信関数を通るので、窓口（`on_request` など）には `req.lang` がその言語のリクエストとして届く。
+日本語用のプロンプトを英語の送信関数で送ることになるので、出力の言語の指示（次の節の `add_language_rule`）は MOD が足す。
+`151_` は、足した関数を呼んでいるスレッドの間に出たリクエストだけに足す（`on_request` の `managers` に呼べるものを渡す）。
+ゲームの関数は、関数の名前と違う名前でリクエストを送ることがある（`colosseum_battle_summarizer` は `guard_battle_summarizer`）ので、名前では絞れない。
+
+#### 出力の言語の指示（`llm.language_name` ほか）
+
+MOD が自分で組むプロンプト（`llm.ask` に渡すもの）は日本語で書き、日本語表示でないときだけ出力の言語の指示を1行足す。
+
+```python
+message = llm.add_language_rule([{"role": "system", "content": PROMPT}, {"role": "user", "content": text}])
+limit = llm.for_language({"ja": 120, "en": 300}, fallback="ja")   # 字数の上限は MOD が言語ごとの値を持つ。無い言語は日本語の値
+mark = llm.for_language({"ja": "【土地情報】", "en": "【Region information】"})   # 無い言語は None
+```
+
+| 名前 | 中身 |
+|---|---|
+| `language_name(lang=None)` | プロンプトに埋める言語の名前（`日本語` / `英語` / `繁体字中国語` / `ロシア語`）。表に無い言語は `LANGUAGE_NAME_FALLBACK`（`英語`） |
+| `language_rule(lang=None)` | 日本語なら空文字列。ほかは `LANGUAGE_RULE` に言語の名前を埋めた1行 |
+| `add_language_rule(message, lang=None)` | messages の先頭の system（無ければ先頭の user）の末尾に、改行1つで `language_rule` を足した写し。ゲームが持つ list と dict は書き換えない（`edit_turn` と同じ写し方）。指示が空・足す先が無い・もう入っているときは `message` をそのまま返す |
+| `for_language(table, lang=None, *, fallback=None)` | `{"ja": …, "en": …}` からその言語の値。`fallback` を省けば、無ければ None（日本語へも英語へも落とさない。`i18n.translator().pick` との違い）。英語のリクエストを照合する目印に日本語の目印で代わりをしないため。`fallback` に言語コードを渡すと、その言語の行が無い（値が None）ときにその言語の行を引く |
+
+`lang` を省くと `prompt_language()`。
+
+MOD の言語ごとの表（プロンプトに足す文・字数の上限・名前の予備）に無い言語は、日本語の原文に落とす（`fallback="ja"`）。
+落とし先はローダの言語ごとの表（`expressions.guide`・`prices.inn_room_name` の `lang`）も同じ日本語に揃えてある。
+英語以外の言語のプロンプトのモジュールは測っていないので、どの表にも必ず在る原文に揃えた。
+照合の目印のように、ほかの言語の値で代わりをすると困る表は `fallback` を渡さない。
+
+| 決まり | 理由 |
+|---|---|
+| `LANGUAGE_RULE` は「入力に在る名前と id は訳さず、そのまま写す。新しく書く文（説明・台詞を含む）と、新しく作る名前は{language}で書く。」 | 前の文面（プレイヤーに見える文は名前を含めてすべて指定の言語で）では、名前や id を写させるプロンプト（346 の特質の名前、403 の id と名前）で名前を訳させる恐れがあった。写す決まりをこの1行に持たせ、MOD ごとに足していた同じ決まりは外した |
+`ru` のようにプロンプトのパッケージが無い言語は `prompt_language()` が `ja` なので、省くと指示は足されない（`ru` で使われるモジュールと答えの言語は未測定）。
+
+字数の上限は MOD が言語ごとの値を持ち、`llm.for_language` で引く（ローダに倍率の口は無い）。
+文面は仮の値で、測っていない。
+直すときは `llm.py` の定数 `LANGUAGE_NAMES` / `LANGUAGE_NAME_FALLBACK` / `LANGUAGE_RULE` の1か所を直す。
+指示の字数に対して実際に返る字数は測っていない（`321_` の 750 字以内の指示に、英語で 1025 字が返った1件がある）。
 
 #### MOD から LLM に1問だけ聞く（`llm.ask`）
 
@@ -5313,6 +5616,7 @@ MOD どうしは相手の名簿を知らないので（§3.2.3）、跨いだ集
 | id | `mod:<持ち主>:<鍵>` の文字列。整数の連番とは名前空間が分かれる |
 | `fields` | セーブの項目名（`npcs.NEW_NPC_TEMPLATE` の33項目）で受ける、組むときの初期値。記録にコピーが在ればそちらを優先する（ゲームの「新規作成時の値」と同じ扱い） |
 | 生データ | `spawn` が33項目のコピー（`plain_data`）を `save_data_dict['npcs']` / `world_dict['npcs']` に同じ辞書として置く。ゲームの詳細生成（`generate_npc_detail`）はそこへ書く |
+| 関係の初期値 | `plain_data` は `relationship` に `default_relationship()` を書く。`DEFAULT_RELATIONSHIP`（`警戒心がある` / `初対面`。公開の定数で値は日本語の原文のまま）の感情と関係の語をゲームの訳（`i18n.game`）にした写しで、英語の世界では `Wary` / `Stranger`（英語の世界のセーブの NPC の関係はこの語で書かれていた）。日本語表示では `DEFAULT_RELATIONSHIP` と同じ中身 |
 | 保存 | 共通フックが実体を記録へコピーし（`snapshot_all`）、施設と主から外し、名簿と生データの辞書を `_RosterView`（反復では隠し、id では引ける）に差し替え（`settings/loader.json` の `"modnpc_lift_roster": false` で差し替えない。計測用で、既定は差し替える）、id が載る他のコンテナ（選択肢・自由入力・パーティ・戦闘中の敵。`scrub_saved_refs`）からも除いて、保存の後に戻す |
 | ロード | 実体は捨てられ、レイヤーに `on["world"]` が来て、記録から組み直して置く（`restore_world`。その持ち主のレイヤーが登録されているものだけ） |
 | 記録 | ローダが `state\modnpc\<世界×主人公>.json` に持つ（周回のキー。§5.4）（持ち主ごとに `{id: {snapshot, spawned, place}}`）。MOD 固有の続き（出資の帳簿など）は `state.WorldStore`（§5.4） |
@@ -5377,6 +5681,7 @@ MOD の NPC は実体に直接書き、保存のたびにローダが実体を�
 | `fields` | MOD の NPC を組むときの初期値 |
 | `prompt` | `llm_manager:conversation_*` の引数。名前で開いて渡すので、`messages` も `retrieved_knowledge` も触れる（GAME.md §2.24） |
 | `notes` | 相手の素性に足す文章を返す関数（`fn(info) -> str / None`）。共通フックが1回だけ複製を作って `profile` の末尾に繋ぎ、引数を差し替える。本物には触らない |
+| （`info`） | `prompt` と `notes` に渡る辞書。`site` / `app` / `npc_id` / `character` / `args` / `owner` と `lang`（プロンプトの言語。包んだ会話の関数のモジュールの言語で、`llm.Request.lang` と同じ決め方）。足す文の言語は `info["lang"]` で選ぶ（§5.3） |
 | `on` | `world` / `conversation_start` / `conversation_end` / `detail` / `detail_done` / `image` / `save` |
 | `place` | 施設の名簿と主、実体の `.location` / `current_node` / `current_area`（外すと元へ戻す） |
 
@@ -5626,7 +5931,7 @@ MOD は自分の進行中のフラグ（宿泊中・滞在中）で画面を判�
 |---|---|
 | `fields` | 生データの初期値（`name` / `description` / `facility_type` / `tier` / `owner` / `config`） |
 | `choices` | 建物の中の選択肢。`[{"key", "label", "on", "replaces"}, ...]` か、その時点で組む `fn(info)`。`replaces` に spec のクラス名を書くと、`hide` で非表示にしたその選択肢が居た場所に出る |
-| `exit_label` | 出口の文言（省くと `出る`） |
+| `exit_label` | 出口の文言（省くと `出る`）。引数なしで文字列を返す関数も渡せ、出すたびに呼んで引き直す（訳す文言は関数で渡す。§5.17） |
 | `keep_inside` | 中に立ったまま保存してよいか。`True` か `fn(info) -> bool`（省くと入口へ移す） |
 | `hub` | 繋ぎ先。`"entrance"`（既定）か `"ward"`（入口の下の区画の1つ。どれかは建物の id で決まる） |
 | `plain` | 真なら、中に立っている間だけ生データのコピーを `save_data_dict` と `world_dict` の `areas[..].nodes[..].facilities[id]` に置く（`sync_plain`）。ゲームが施設 id で生データを引く経路（闘技場の `ColosseumMatchStart.method`、売買。GAME.md §2.28）のため |
@@ -5756,6 +6061,7 @@ def apply(ctx):
 | 補正は覚えず、毎回組み直す | 最終額はいつでも式から組める。「前回書いた額」を覚えないので二重掛けが起きない |
 | `temporary` の補正は保存の直前に外れる | その土地でだけ効く倍率をセーブへ書き込まない。外すのも組み直すだけ |
 | 既にあるキーだけを、変わったときだけ書く | キーを新設すると「店でもないのに売価が付いた品」ができ、セーブの形も変わる |
+| 品のキーは `items.attr_key`（§3.3.40 の「品の属性の鍵」）で探し、式・補正・値切りの固定には原文の `prices.BUY` / `prices.SELL` を渡す | 英語の世界の品のキーは `Buy Price` / `Sell Price`。補正を書く MOD は `key == prices.BUY` の比較のままで、どの言語の品にも効く |
 | 式が組めなかった品はゲームの額が軸 | そういう品にも補正は乗ってよい。軸は初めて見たときに記録する（まだ誰も書いていない） |
 | 壊れた式・壊れた補正は飛ばして残りを通す | 相手の不具合で値段の処理全体を止めない（`safe=True` と同じ考え方） |
 | 補正の答えが変わったら `prices.refresh()` | 共通フックはゲームが値段に触った地点でしか動かない。街が変わった・検品が済んだ側から呼ぶ |
@@ -5768,7 +6074,7 @@ def apply(ctx):
 - `ShoppingNegotiateManager.execute` の前に、売買の画面の相手・主人公・レジストリの品の額を記録する。中でゲームが書き換えた額（共通フックが最後に書いた額とも違うもの）を固定する。中の保存が組み直す前に固定するため、判定は `_apply_one` の先頭でも行う
 - 固定は、品がその額を持っている間だけ効く。額が動いたら（売買でキーが替わった・ゲームが付け直した）外す。MOD なしのゲームと同じく、効くのは持ち主が変わるまで
 - 固定した額は `state\prices\<世界×主人公>.json` の `haggled`（品の id → キー・額・持ち主・日）に保存する。世界を組み立てる前（`loads.WORLD` の before）に読み、ロードで作られる品にも適用する。売買の画面を開いたとき、その相手がもう持っていない品の分を捨てる（上限 200 件）
-- 読む関数は `prices.haggled(item)`（`{鍵: 額}` か空）
+- 読む関数は `prices.haggled(item)`（`{鍵: 額}` か空。鍵は原文の `prices.BUY` / `prices.SELL`）
 
 > 使っているのは `129_balance_item_price`（式）と `405_regional_economy`（補正）。
 > 経緯は §3.3.1 の引用と VERIFICATION.md §3.19.1。
@@ -5967,6 +6273,214 @@ MOD が `worlds` のパスを各自で組んで `saves.decode` していた形�
 骨格は読むだけにする（MOD は `world_data.json` を書かない。§6.4）。
 
 検査は `tools/tests/test_parts_misc.py`。
+
+### 5.17 `instantale_modloader.i18n`（MOD の文の訳）
+
+ゲームは日本語の文を原文として持ち、画面に出す所で `scripts.languages:tr` に通して訳す（GAME.md §2.29）。
+MOD も同じ形にする。
+ソースには日本語の原文を書き、出す所で翻訳関数 `t` に通す。
+訳は MOD のフォルダの `lang/<言語コード>.json` に置く。
+
+```python
+from instantale_modloader import i18n
+
+t = i18n.translator(__file__)        # モジュールの先頭で1回。副モジュールでも同じ書き方
+
+t("宿に泊まった。")                                  # 今の言語の訳
+t("{name}は{days}日働いた。", name=name, days=days)  # 埋める前の形で引いてから埋める
+t.pick({"ja": "回復", "en": "recovery"})             # 言語ごとの辞書を同じ順で引く
+t.lang()                                             # i18n.locale() と同じ
+i18n.locale()                                        # ゲームの言語コード（ja / en / zh-Hant / ru …）
+
+KINDS = {"food": i18n.mark("食べ物")}                # 定数に置く原文には mark で印を付け、
+label = t(KINDS["food"])                             # 使う所で t() に通す
+
+t("素材", _ctx="札")                                 # 同じ原文に場所で別の訳を付ける（文脈つきのキー）
+TAG = i18n.mark("素材", _ctx="札")                   # 印にも同じ文脈を付け、使う所でも t(TAG, _ctx="札")
+i18n.game("攻撃力")                                  # ゲームの訳の表（scripts.languages:tr）で引く
+i18n.game_forms("売買する")                          # 照合用。原文とゲームの訳の全部（下の「ゲームの字を照合する」）
+i18n.game_patterns(STAY_PATTERN)                     # ゲームの正規表現の、原文と今の言語の形
+
+with i18n.override("en"):                            # テストと道具用。その間だけ locale() が en
+    ...
+```
+
+`lang/en.json` は日本語の原文から訳への平らな辞書（UTF-8）。
+
+```json
+{
+  "宿に泊まった。": "Stayed at the inn.",
+  "{name}は{days}日働いた。": "{name} worked {days} days."
+}
+```
+
+| 決まり | 中身 |
+|---|---|
+| キー | 日本語の原文そのもの。ID は振らない。原文を書き換えたらキーも変わるので、訳を付け直す（抽出の道具が古いキーを知らせる） |
+| 文脈つきのキー | `t(原文, _ctx="札")` のキーは `原文 + "\n#" + 文脈`（JSON では `"素材\n#札"`）。組み立ては `i18n.context_key`。`_ctx` は予約のキーワードで、埋め込みの値にはしない。`mark(原文, _ctx=…)` も同じキーで拾われる |
+| 引く順 | 今の言語 → `en` → 日本語の原文。空文字列の訳は訳が無いものとして飛ばす。`ja` では表を引かない（文脈も見ない）。文脈つきの呼び出しは、今の言語の文脈つき → 文脈なし → `en` の文脈つき → 文脈なし → 原文 |
+| 埋め込み | `t(原文, 名前=値)` は訳を引いてから `frames.safe_format`（§5.2）で埋める。知らない名前は `{name}` のまま残り、壊れた書式でも投げない。値を渡さなければ書式に触らない。原文（`pick` は辞書）は位置専用の引数なので、埋め所の名前に `text`・`choices` を使ってよい。予約の名前は `_ctx` だけで、埋め所には使えない（抽出の道具が問題に数える） |
+| 文字列でない値 | そのまま返す（None や数を渡しても落ちない） |
+| 言語 | 呼ぶたびに読む（設定画面で途中から変わる）。決める順は `override` → `scripts.languages.language` → 環境変数 `IML_LANG`（`ja` / `en` / `zh-Hant` …。空なら無視）→ `ja`。`IML_LANG` を見るのは `scripts.languages` が無いとき（ゲームの外の道具）だけで、ゲームの中で言語が読めなければ `ja`。`ui.language()` は `en` 以外を `ja` に丸める関数で、戻り値はそのまま保ってある（`override` も `IML_LANG` も見ない） |
+| 表の読み込み | 言語ごとに初めて引いたときに1回だけ。同じ MOD のフォルダの翻訳関数は同じ表を使う。無い表・読めない表でも原文で動く。直した表は次の注入から読まれる |
+| MOD のフォルダ | 渡した `__file__` から上へたどって `mod.json` のあるフォルダ。ローダのパッケージの中から呼ぶとローダの `lang/`（`runtime/instantale_modloader/lang/`） |
+| `pick` | `{"ja": …, "en": …}` の辞書を今の言語 → `en` → `ja` の順で引く。None と空文字列は飛ばす。文字列でない値（組など）も返す。値を渡すと、引いた文字列に埋める |
+| `mark` | 何もせず引数を返す。モジュール定数の表に置いた原文を抽出の道具に拾わせるための印。訳すのは使う所の `t(定数)` |
+| `game` | `i18n.game(文)` はゲームの `scripts.languages:tr` に通した文を返す。品の属性の鍵などゲームが訳す語を、ゲームの画面と同じ訳で出す口。モジュールや関数が無い・投げた・文字列でない答えなら元の文。抜けは記録せず、抽出の道具も拾わない |
+| `override` | `with i18n.override("en"):` の間だけ `locale()` が `en` を返す（テストと道具用）。入れ子にでき、抜けると戻る。プロセス全体に効く。`None` なら替えない。表の控えは捨てない |
+
+`translator` が `ctx` でなく `__file__` を取るのは、`ctx.mod_dir` が `apply()` の間しか使えず（§3.1.3）、副モジュールのモジュール定数やフックの中から引けないため。
+ローダは MOD をファイルのパスから読む（`importlib.util.spec_from_file_location`）ので、入口にも、`from . import` で読む副モジュールにも `__file__` が入る。
+`tools/tests` の読み込み方も同じ。
+
+ローダ自身の画面の文（家と施設の画面・宿の部屋のボタンと断りの一言・戦闘の効果の行・止まった処理の知らせなど）も、モジュールごとに `t = i18n.translator(__file__)` を置いて `runtime/instantale_modloader/lang/en.json` を引く。
+`battle_effects` の `LABELS` / `TARGET_LABELS` / `ON_HIT`（`{"ja": …, "en": …}` の形で MOD が読む）は、原文とこの表から組んだ写しで、形と値は前のまま。
+今の言語で引くには `battle_effects.label_text(kind)` と `battle_effects.value_text(kind, amount, target=None)` を使う（表に無い言語は英語）。
+登録した時点の文字列で固定される口（`hudicons.add` の `label`、`modfacility.register` の `exit_label`）には、訳す文を関数で渡す（出すたびに引き直す）。
+
+訳の抜けは `out/i18n_missing.log` に書く（行の形は `ctx.logger` と同じ `[時刻] 本文`）。
+
+| 行 | いつ |
+|---|---|
+| `missing <MOD> <言語> "<原文>"` | その言語の表は在るのに、キーが無いか訳が空。(MOD, 言語, 原文) ごとに1回 |
+| `no-table <MOD> <言語>` | その言語の表が無い。MOD と言語ごとに1回。キーごとには書かない |
+| `unreadable-table (<理由>) <MOD> <言語>` | 表が JSON として読めない・辞書でない。MOD と言語ごとに1回 |
+
+今の言語の表に無くて `en` で引けたキーも、今の言語の `missing` として書く。
+文脈つきの呼び出しは、文脈なしのキーで引けたら書かず、どちらも無いときに文脈つきのキーで書く。
+記録の覚えは注入の間だけ持つ（ログの世代送りと同じ区切り。§1.5）。
+書けなくても翻訳は止めない。
+
+#### ゲームの字を照合する（`game_forms` / `game_translations` / `game_patterns`）
+
+ゲームが画面・会話ログ・セーブに書く字（ボタンの字・施設の `choices` の鍵・`<行動: …>` の記法・関係の語・人生の記録の文）は、ゲームの訳の表を通るので、英語の世界では英語で書かれる（`売買する` は `Trade`、`<行動: 話しかける>` は `<Action: Talk>`、`初対面` は `Stranger`）。
+日本語の原文だけで照合すると英語の世界で外れるので、照合はゲームの訳の表から引いた形の全部で行う。
+書くときは今までどおり `i18n.game(原文)`。
+
+```python
+i18n.game_translations("<行動: 話しかける>")
+# {"ja": "<行動: 話しかける>", "en": "<Action: Talk>", "zh-Hant": "<行動: 交談>", "ru": ...}
+i18n.game_forms("売買する")        # ("売買する", "Trade", "Торговать", "買賣")
+label in i18n.game_forms("会話を終了する")
+ui.choice_key(facility.choices, "売買する")      # 辞書に在る鍵（§5.1.3）
+
+for regex in i18n.game_patterns(r"(\d+)ヵ月泊まることにした。"):
+    found = regex.search(line)       # 日本語の文にも You decided to stay for 3 months. にも合う
+for regex in i18n.game_shapes("報酬として{}Gを貰った。"):
+    found = regex.search(line)       # 英語表示の You received 150G as a reward. に合う
+```
+
+| 名前 | 中身 |
+|---|---|
+| `game_translations(text)` | 言語コード → ゲームの文の辞書。原文は `ja` の鍵で必ず入る。完全一致の表（`translate_dict`）に原文が在ればその行の全部、無ければ正規表現の表（`pattern_dict`）で原文の全体に合う最初の行の置き換えを全言語ぶん埋めたもの。ゲームの言語の文は `game(text)`（`tr` の答え）が原文と違えばそれで上書きする（`tr` を包む MOD の書き換えも入る）。表に無い言語は入らない。文字列でなければ空の辞書 |
+| `game_forms(text)` | 原文 → ゲームの言語の文 → 表のほかの言語の文を重なりなく並べたタプル。文字列でなければ空のタプル |
+| `game_patterns(pattern)` | 正規表現の表の原文 `pattern` と同じ字を渡すと、原文の正規表現と、ゲームの言語の置き換えの文から作った正規表現のタプル。表に無い原文・日本語表示・その言語の置き換えが無い・作れないときは原文のもの1つ。表に無く正規表現として読めない原文は `re.error`。コンパイル済みの正規表現も受ける |
+| `game_shapes(template, sample="4096", fill=r"\d[\d,]*")` | 日本語の文型 `template` の `{}` に見本 `sample` を埋めて `game()` に通し、答えの中の見本を `fill` に替えた正規表現のタプル。ゲームが組み立てた文を `tr` で訳していて、表の正規表現の行が分からない文（闘技場の報酬の文。`233_`・`334_`）に使う。`tr` を包む MOD の書き換え（通貨の呼び名など）も入る。`{}` の無い文型はゲームの言語の文そのもの。日本語表示・訳されない・`{}` があるのに答えに見本が残らない・文字列でないときは空のタプルで、原文の形は呼ぶ側が照らす |
+| `squash(text)` | 空白を全部落とした文（記法の照合用。`<Action: Talk>` と `<Action:Talk>` を同じに見る） |
+
+`game_patterns` の訳の形の作り方。
+置き換えの文（`You decided to stay for \1 months.`）の地の字はそのまま合わせ、`\1` などの参照は原文のその組の中身（`\d+`）を名前つきの組 `(?P<g1>…)` にする。
+組の名前 `g1`・`g2` …は原文の番号に当たる。
+訳で組の順が入れ替わる行（被ダメージの文・仲間が倒れた文など。英語で `\2 … \1` の形が5行ある）は、番号で読むと原文と食い違うので名前で読む（`match.group("g1")`）。
+同じ組を2回参照する行の2回目は `(?P=g1)`、原文の入れ子の組は捕まえない組にして番号をずらさない。
+
+| 決まり | 理由 |
+|---|---|
+| 引く言語はゲームの言語（`scripts.languages.language`）。`override()` は効かない（`game` と同じ） | 照合する相手はゲームが書いた字 |
+| `game_translations` は表に無い言語を日本語や英語で埋めない | 埋めると、英語の世界の照合に日本語の形が混ざるのを見分けられない |
+| 正規表現の表は原文の全体に合う行だけを使う | ゲームの `tr` は先頭から部分一致で置き換えるので、短い行が長い文の一部に当たる（`<行動: Xを購入した。>` が `Purchased <行動: X.>` になる）。照合の口ではその崩れを再現しない |
+| 表から引いた分は控える（`reset()` で捨てる）。`tr` の答えは控えない（`game_shapes` は毎回 `tr` に通し、答えの文ごとに正規表現を控える） | `tr` を包む MOD の設定は途中で変わる |
+
+`text_filters`（§3.3.31）に届く訓練の文は、訳の後の英語だった（`332_` で測った）。
+ほかの文は測っていない（購入の行は訳の後の文がもう一度 `tr` に渡っていた）。
+照合を `text_filters` に置く MOD は、`game_forms` / `game_patterns` で両方の形を受けておく。
+
+#### 表を作る・揃える（`tools/i18n_extract.py`）
+
+ソースを ast で読み、翻訳関数の呼び出しの第1引数の文字列リテラルと `i18n.mark("…")` の引数（素のファイルの `mark("…")` も。下の「書き方」）を集める（MOD のコードは import しない）。
+拾うのは、`i18n.translator(...)` を代入した名前と、その名前を同じ MOD の別のモジュールから import した名前（`from .text import t`）、import したモジュール越しの呼び出し（`from . import text` → `text.t("…")`）。
+
+```powershell
+python tools/i18n_extract.py --init 409_fix_crafted_item_type   # 表の無い MOD に lang/en.json を作る
+python tools/i18n_extract.py                    # 表の在る MOD に、足りないキーを "" で足す
+python tools/i18n_extract.py --prune            # ソースから消えたキーを表から消す
+python tools/i18n_extract.py --check            # 書き換えずに食い違いを出す。あれば終了コード 1
+python tools/i18n_extract.py --lang zh-Hant 409_fix_crafted_item_type   # 別の言語の表・その MOD だけ
+```
+
+- 並びは原文の出現順（ファイルの相対パス順、その中は行順）。既存の訳は保ち、ソースに無いキーは `--prune` を付けるまで末尾に残して知らせる
+- 表を新しく作るのは `--init` のときだけ。翻訳関数の呼び出しが1つも無い MOD には作らない
+- 書き出しは UTF-8。改行は既存のファイルに合わせる。読めない表・平らでない表・同じキーが2回ある表は書き換えない
+- ローダ自身の文は MOD 名の代わりに `instantale_modloader` を渡す
+- 道具の画面（`tools` の直下の .py）の文は `tools` を渡す。表は `tools/lang/en.json`。`tests`・`drive` の下は見ない
+- `_ctx="…"` のある呼び出しと印は文脈つきのキーを足す。文脈なしのキーは、文脈なしの呼び出しがあるときだけ足す。文脈つきのキーの埋め所は原文の側で数える
+
+表で引けない呼び方は、ファイルと行と理由を出して問題に数える。
+
+| 問題 | 形 |
+|---|---|
+| 埋めた後・つないだ後の文 | 第1引数が f-string・`"…".format(...)`・`"…" % 値`・文字列リテラルを含む `+` の連結。原文を固定して値はキーワードで渡すか、部品ごとに `t()` に通してからつなぐ |
+| 印の無い定数 | 第1引数の名前（`X`）・同じ MOD のモジュール越しの属性（`rules.X`）・別のモジュールから import した名前が、モジュール直下の印の無い日本語の文字列リテラルに解決できる。辞書・組・リストの定数を引く形（`t(NAMES[key])`・`NAMES.get(key)`）は、中（辞書は値の側）の日本語の文字列が1つでも印なしなら |
+| 埋め所とキーワードの食い違い | 原文（リテラルか、印の付いた定数）の `{…}` の名前の集合と、呼び出しのキーワードの集合が違う。`**kw` を渡す呼び出しと、キーワードが1つも無い呼び出し（後で別に埋める形）は見ない |
+| 位置で埋める | 原文に `{}`・`{0}` がある。`{name}` の形にしてキーワードで渡す |
+| 文脈 | `_ctx` が文字列リテラルでない。印の文脈と使う所の `_ctx` が違う |
+| 予約の名前 | 原文の埋め所が `{_ctx}`（翻訳関数が文脈として取り去るので埋められない） |
+
+ローカル変数・引数・内包表記の変数・関数の戻り値・`self.X` のように、モジュール直下の代入に解決できない名前は見ない。
+
+`tools/check_mods.py`（§2.3）は `lang/*.json` のある MOD とローダについて同じ判定をする。
+JSON として読める・平らな str → str・ソースに無いキーが無い・ソースのキーが抜けていない・空の訳が無い・原文と訳で埋め所（`{name}`）の集合が同じ・上の表の呼び方が無い。
+空の訳も問題に数えるので、`i18n_extract.py` で足したキーは訳を書くまで赤になる。
+
+#### 道具の画面の言語（`tools/gui.py`・`tools/modtool.py`）
+
+道具の画面はゲームの外で動くので、`IML_LANG` で言語を受ける。
+決めるのは `modtool.use_game_language(mod_dir="", root="")` の1か所で、`gui.py` と `world_settings_main` が起動の最初に呼ぶ。
+決める順は「`IML_LANG` → ゲームの `config.json`（`saves.data_dir()` の下）の `ui_setting.language` → `ja`」。
+`config.json` は API 鍵も持つので、`ui_setting.language` のほかは読み出さず、出力にも記録にも書かない。
+決めた値は `IML_LANG` に入るので、`gui.py` から開いた MOD の設定画面（別プロセス）も同じ言語で開く。
+表の無い言語は、上の引く順のまま `en` の表へ落ちる。
+
+`gui.py` は、メニューの「言語 / Language」で選んだ言語をこの順の間に挟む（`gui.decide_language`）。
+順は「`IML_LANG` → `settings/gui.json` の `language` → ゲームの表示言語 → `ja`」。
+`language` は `game`（既定。ゲームに合わせる）・`ja`・`en` のどれかで、知らない値は `game` に読む。
+選び直すと `gui.json` に書き、`IML_LANG` を抜いた環境でウィンドウを開き直す（組んだ画面の字を後から差し替える口が無いため）。
+注入などの処理の途中は選び直しを受け付けない。
+メニューの見出しは訳さず、言語の名前もその言語の字で出す。読めない言語の画面になっても戻る口を見つけられるように。
+`gui.py` を通さずに開いた道具（`world_settings_main` ほか）は `gui.json` を見ず、ゲームの表示言語で出る。
+
+| 口 | 中身 |
+|---|---|
+| `modtool.t(原文, **値)` | 土台と `gui.py` の文を `tools/lang/<言語>.json` で引く。ローダが引けなければ原文を埋めて返す |
+| `modtool.text_of(辞書, fallback="")` | `mod.json` の `{"ja", "en"}`（名前・説明・道具の題）を画面の言語 → `en` → `ja` の順で引く |
+| `modtool.label_lang()` | 宣言の表示名を引く言語。日本語の画面なら `ja`、ほかは `en`。`config.full_label` などの `lang` に渡す |
+| `modtool.default_text(文, 既定)` | 引数の文が既定の原文と同じときだけ訳す。道具が渡した文は渡したまま出す |
+| `config.coerce(..., shown=True)` | 理由の文を画面の言語で返す。既定の `shown=False` は原文のまま（ログ用） |
+| `modtool.shown_default(宣言, 値, mod_dir)` | 文字列の設定の値が既定値と同じなら、既定値を MOD の表で画面の言語に引く。ほかは値のまま |
+| `modtool.stored_default(宣言, 欄の字, mod_dir)` | `shown_default` の逆。欄の字が既定値の訳と同じなら既定値（原文）を返す |
+
+文字列の設定の既定値は、欄と「既定:」に MOD の表の訳で出し、保存は原文のまま行う。
+MOD は既定値のままならゲームの言語の文を出すので、日本語の既定値を英語の画面に出すと、ゲームに出る文と食い違うため。
+`gui.SettingsDialog` と `modtool.Form`（`mod_dir` を渡したとき。`SettingsWindow.form` と `build_world_settings_window` は渡す）がこの形で、`Form` を使わずに文字列の欄を組む `tool.py` は上の2つを自分で呼ぶ。
+表に訳の無い既定値（プロンプトに入る文など）は原文のまま出る。
+
+MOD の `tool.py` で訳すときの書き方は `modtool.py` の docstring（「画面の言語」）。
+英語の画面では、日本語に合わせた決め打ちの幅（ボタンの字数・列の幅）が足りないことがあるので、字の幅から決める。
+
+#### 書き方
+
+- 設定の既定値の文は、値が既定の原文と同じときだけ `t()` で引く。設定の定数そのものを `i18n.mark(...)` にしない（リテラルでなくなり、既定値の検査から外れる）。原文は別の定数に `mark` で置く
+- データと画面を兼ねる値（セーブ・控え・品の属性の鍵に書く値）は、`mark` を付けて原文のまま持ち、画面に出す所でだけ `t()` で引く。保存する値を訳さない
+- LLM へ送る文、LLM の答えとの照合に使う文、人名・地名・品名・生成された文は `t()` に通さない
+- 語を含む行の全角記号や単位は、テンプレートの中へ入れる（`"代金{fee}Gを支払った。"`）。部品をつなぐだけの記号は、記号だけのキーにできる（`i18n.mark("・")`）
+- 幅を測るためだけの字は訳さない
+- ローダを読まない素の Python のファイル（設定画面と共有するもの）には i18n を読ませず、訳した文を引数で渡す
+- 素の Python のファイルに置く原文の印は、そのファイルの直下に `def mark(text): return text` を定義して `mark("…")` と書く。抽出の道具と `check_mods` は、名前が `mark` で本体が第1引数をそのまま返す1行だけ（説明の文字列は在ってよい）の関数を `i18n.mark` と同じ印として拾う。本体の写しに同じ字の印を二重に持たない
+- ゲームが訳す語（品の属性の鍵など）を画面に出すときは、自分の表に写さず `i18n.game()` で引く
+- ゲームが書いた字（ボタンの字・`choices` の鍵・記法・関係の語・人生の記録の文）と照合するときは、原文と比べずに `i18n.game_forms()` / `i18n.game_patterns()` の形の全部と比べる
+
+検査は `tools/tests/test_i18n.py` と `tools/tests/test_i18n_extract.py`（ゲームの字の照合は `tools/tests/test_i18n_game_match.py`、道具の画面は `tools/tests/test_tools_language.py`）。
+乗せ替えの見本は `409_fix_crafted_item_type`（足す鍵の綴り）、`345_date_display`（設定の既定値の文）、`351_blacksmith_overhaul`（画面の文と、品の鍵を兼ねる呼び名）。
 
 ---
 

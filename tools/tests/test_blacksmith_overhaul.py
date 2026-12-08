@@ -11,13 +11,23 @@
   主       … Lv から★、★から打てる段、次の値引き
   打ち込み … 帯の区切り、印の往復、出来の平均、仕上がりの値
   得意     … LLM の答えの読み、店の棚からの仮の答え
+  言語     … 日本語では原文のまま、英語では lang/en.json の訳（埋め込み・打ち込みのまとめ・既定の呼び名）。
+             LLM へ渡す打ち込みのまとめは英語でも原文
 """
+import importlib
 import importlib.util
 import os
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODS_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime", "mods"))
+RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
+MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
+# rules.py は画面の原文に印を付けるためにローダの i18n を読む
+if RUNTIME_DIR not in sys.path:
+    sys.path.insert(0, RUNTIME_DIR)
+
+from instantale_modloader import i18n  # noqa: E402
 
 failures = []
 
@@ -138,6 +148,126 @@ sword, armor = object(), object()
 worn = rules.worn_ids({"weapon": "12", "wearable": armor, "a": True, "b": None, "c": "999"}, {"12": sword, "13": armor})
 check("装備中: ロード直後の id の文字列は持ち物から引き当てる", worn == {id(sword), id(armor)}, worn)
 check("装備中: 辞書でなければ空", rules.worn_ids(None, {"12": sword}) == set())
+
+print("品の鍵（英語の世界）")
+ja_attrs = {"item_detail": "small_weapon", "攻撃力": 30, "売価": 90, "器用": "+2"}
+check("日本語: 今の値を原文の鍵で読む", rules.stat_value(ja_attrs, "攻撃力") == 30)
+check("日本語: 原文の鍵へ書く", rules.write_stat(ja_attrs, "攻撃力", 45) == "攻撃力"
+      and list(ja_attrs.items()) == [("item_detail", "small_weapon"), ("攻撃力", 45), ("売価", 90), ("器用", "+2")],
+      ja_attrs)
+rules.drop_prices(ja_attrs)
+check("日本語: 値段の欄を外す", list(ja_attrs) == ["item_detail", "攻撃力", "器用"], ja_attrs)
+en_attrs = {"item_detail": "small_weapon", "Attack": 30, "DEX": "+2", "Sell Price": 90}
+check("英語: 今の値を Attack から読む", rules.stat_value(en_attrs, "攻撃力") == 30)
+check("英語: Attack へ書き、原文の鍵を足さない", rules.write_stat(en_attrs, "攻撃力", 45) == "Attack"
+      and "攻撃力" not in en_attrs and en_attrs["Attack"] == 45, en_attrs)
+rules.drop_prices(en_attrs)
+check("英語: Sell Price も外す", list(en_attrs) == ["item_detail", "Attack", "DEX"], en_attrs)
+check("英語: 補正の行に Attack と値段を出さない",
+      rules.bonus_rows({"item_detail": "x", "Attack": 3, "Sell Price": 9, "Buy price": 4, "DEX": "+4"})
+      == ["DEX +4"])
+mail = {"item_detail": "body_armor", "Buy Price": 100}
+check("英語: 数の無い防具はゲームの綴りで書く（品のほかの鍵に合わせる）",
+      rules.write_stat(mail, "防御力", 12) == "Defense" and mail.get("Defense") == 12, mail)
+# 前の版が英語の品に原文の鍵を書き足した形
+both = {"item_detail": "small_weapon", "Attack": 30, "DEX": "+2", "攻撃力": 45}
+check("片付け: 原文の鍵の値（鍛えた後）を読む", rules.stat_value(both, "攻撃力") == 45)
+check("片付け: 原文の鍵の値を Attack の位置へ移す", rules.tidy_stat(both, "攻撃力")
+      and list(both.items()) == [("item_detail", "small_weapon"), ("Attack", 45), ("DEX", "+2")], both)
+check("片付け: 2度目は何もしない", not rules.tidy_stat(both, "攻撃力"))
+check("片付け: 日本語の品には何もしない", not rules.tidy_stat({"攻撃力": 3, "売価": 1}, "攻撃力"))
+check("片付け: 辞書でなければ何もしない", not rules.tidy_stat(None, "攻撃力"))
+both_again = {"item_detail": "small_weapon", "Attack": 30, "攻撃力": 45, "Sell Price": 90}
+check("書くときも先に片付ける", rules.write_stat(both_again, "攻撃力", 50) == "Attack"
+      and list(both_again.items()) == [("item_detail", "small_weapon"), ("Attack", 50), ("Sell Price", 90)],
+      both_again)
+
+print("言語")
+# 入口は相対 import で同居のファイルを読むので、パッケージの名前を付け直して読む（ゲームは要らない）
+FOLDER = os.path.join(MODS_DIR, next(name for name in os.listdir(MODS_DIR) if name.endswith("_blacksmith_overhaul")))
+package = types.ModuleType("forge_pkg")
+package.__path__ = [FOLDER]
+sys.modules["forge_pkg"] = package
+mod = importlib.import_module("forge_pkg.blacksmith_overhaul")
+t = mod.t
+check("打ち込みのまとめの数え方", rules.strike_counts(["良", "会心", rules.AUTO_NAME, "会心"])
+      == [("会心", 2), ("良", 1), (rules.AUTO_NAME, 1)])
+check("日本語: 打ち込みのまとめは原文の形", mod.strike_words(["会心", "良", "会心"]) == "会心2・良1")
+check("日本語: 埋めた文は原文の形",
+      t(mod.DONE_UP, item="剣", stat=t("攻撃力"), before=10, after=12) == "剣を鍛え直した。攻撃力は10から12になった。")
+check("日本語: 既定の呼び名は原文", mod.display_name(mod.SMITH_FALLBACK, mod.SMITH_FALLBACK) == "鍛冶屋の主")
+check("日本語: 主の一言のプロンプトに書く上限は 60 字", mod.finish_limit() == 60)
+ja_prompt = mod.FINISH_PROMPT.format(owner="a", job="b", personality="c", speech="d", profile="e", player="f",
+                                     item="g", strikes="h", stat="攻撃力", change="i", limit=mod.finish_limit())
+check("日本語: 主の一言のプロンプトの決まりの行は今までと同じ",
+      ja_prompt.endswith("決まり: 台詞だけを1〜2文、60字以内で書く。鍵括弧・名前・地の文・数字は書かない。"), ja_prompt)
+from instantale_modloader import llm  # noqa: E402
+ja_message = [{"role": "user", "content": ja_prompt}]
+check("日本語: 言語の指示を足さない", llm.add_language_rule(ja_message) == ja_message)
+check("日本語: 主の一言の括弧と句点を外す", mod.clean_finish_line("「いい仕上がりだ。」", "") == "いい仕上がりだ")
+check("日本語: 名前の前置きを外す", mod.clean_finish_line("ブラム：大事に使え。", "ブラム") == "大事に使え")
+ja_long = "よく打った" * 30
+check("日本語: 長い一言も切らない（物語欄にだけ出す）", mod.clean_finish_line(ja_long, "") == ja_long)
+languages = types.ModuleType("scripts.languages")
+languages.language = "en"
+sys.modules["scripts.languages"] = languages
+i18n.reset()
+try:
+    check("英語: 埋めた文", t(mod.DONE_UP, item="Sword", stat=t("攻撃力"), before=10, after=12)
+          == "You reforged Sword. Attack went from 10 to 12.", t(mod.DONE_UP))
+    check("英語: 鍛え方の名前と説明", (t(rules.WAY_NAMES[rules.CAREFUL]), t(rules.WAY_NOTES[rules.BOLD]))
+          == ("Careful", "Aims high. May end up lower"))
+    check("英語: 打ち込みのまとめ", mod.strike_words(["会心", "良", "会心"]) == "Perfect ×2, Good ×1",
+          mod.strike_words(["会心", "良", "会心"]))
+    check("英語: LLM へ渡すまとめは原文のまま", rules.strike_summary(["会心", "良", "会心"]) == "会心2・良1")
+    check("英語: 主の台詞の形", t(mod.SAY, name="Bram", line=t(mod.SMITH_CHEER["良"]))
+          == 'Bram: "Not bad. Keep going"')
+    check("英語: 既定の呼び名だけ訳し、人名はそのまま",
+          (mod.display_name(mod.SMITH_FALLBACK, mod.SMITH_FALLBACK), mod.display_name("Bram", mod.SMITH_FALLBACK))
+          == ("Blacksmith", "Bram"))
+    check("英語: 代金の文（G は訳の中）", t(mod.PAID, fee="764") == "You paid 764G.")
+    check("英語: 主の一言のプロンプトに書く上限は英語の値", mod.finish_limit() == 150, mod.finish_limit())
+    en_message = llm.add_language_rule([{"role": "user", "content": "x"}])
+    check("英語: 主の一言のプロンプトに言語の指示を足す",
+          en_message[0]["content"] == "x\n" + llm.language_rule("en"), en_message)
+    check("英語: 引用符を外し、文の句点は残す",
+          mod.clean_finish_line('"Fine work. Use it well."', "") == "Fine work. Use it well.")
+    check("英語: 曲がった引用符と名前の前置きも外す",
+          mod.clean_finish_line("Bram: “Not bad.”", "Bram") == "Not bad.")
+    long_line = mod.clean_finish_line("word " * 80, "")
+    check("英語: 長い一言も切らない（物語欄にだけ出す）", long_line == ("word " * 80).strip(), long_line)
+    languages.language = "zh-Hant"
+    check("表の無い言語は en の訳", t(rules.DETAIL_NAMES["shield"]) == "Shield")
+finally:
+    sys.modules.pop("scripts.languages", None)
+    i18n.reset()
+
+print("プロンプトの材料")
+# 得意と主の一言のプロンプトに入れる人物と店の欄は切らない（`frames.short(x, None)`・`ui.facility_name(..., limit=None)`）
+import ast  # noqa: E402
+
+with open(os.path.join(FOLDER, "blacksmith_overhaul.py"), encoding="utf-8") as fh:
+    source_tree = ast.parse(fh.read())
+
+
+def calls_in(function_name, owner, attr):
+    found = [node for node in ast.walk(source_tree) if isinstance(node, ast.FunctionDef) and node.name == function_name]
+    return [node for fn in found for node in ast.walk(fn)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == attr
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == owner]
+
+
+def is_none(node):
+    return isinstance(node, ast.Constant) and node.value is None
+
+
+for function_name in ("ask_favorite", "finish_line"):
+    shorts = calls_in(function_name, "frames", "short")
+    check("{}: 材料の欄を切らない".format(function_name),
+          shorts and all(len(call.args) == 2 and is_none(call.args[1]) for call in shorts), len(shorts))
+names = calls_in("ask_favorite", "ui", "facility_name")
+check("ask_favorite: 店の名前を切らない", names and all(
+    any(kw.arg == "limit" and is_none(kw.value) for kw in call.keywords) for call in names), len(names))
 
 print()
 if failures:

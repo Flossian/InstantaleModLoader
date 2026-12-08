@@ -47,7 +47,7 @@ if RUNTIME_DIR not in sys.path:
 
 import instantale_modloader as ml                              # noqa: E402
 from instantale_modloader import durations, gates, modfacility, modnpc  # noqa: E402
-from instantale_modloader import choices                # noqa: E402
+from instantale_modloader import choices, i18n          # noqa: E402
 from instantale_modloader import holdings as holdings_window, hudicons  # noqa: E402
 from instantale_modloader import state as loader_state          # noqa: E402
 
@@ -760,6 +760,40 @@ _used_up = cat.facility_name("specialty_shop", "advanced", "泥の村", "k",
                              taken=[n.format(area="泥の村")
                                     for n in cat.KINDS["specialty_shop"]["names"]["advanced"]])
 check("候補を使い切ったら土地の名を冠して分ける", _used_up.startswith("泥の村の"), _used_up)
+# 施設の名前と説明の英語の表（言語ごとに分ける。日本語は KINDS の表のまま）。
+_en_names = cat.FACILITY_NAMES["en"]
+_en_descs = cat.FACILITY_DESCRIPTIONS["en"]
+check("英語の名前の表は日本語の表と同じ種類・等級・候補の数",
+      all(len(_en_names[k][tier]) == len(spec["names"][tier])
+          for k, spec in cat.KINDS.items() for tier in cat.TIERS), _en_names)
+check("英語の名前も先頭の候補だけが土地の名を冠する（日本語の表と同じ並び）",
+      all(("{area}" in _en_names[k][tier][0]) == ("{area}" in spec["names"][tier][0])
+          and not any("{area}" in n for n in _en_names[k][tier][1:])
+          for k, spec in cat.KINDS.items() for tier in cat.TIERS))
+check("英語の説明は日本語の説明と同じ文の数",
+      all(_en_descs[k][tier].count(".") == spec["descriptions"][tier].count("。")
+          for k, spec in cat.KINDS.items() for tier in cat.TIERS),
+      [(k, tier) for k, spec in cat.KINDS.items() for tier in cat.TIERS
+       if _en_descs[k][tier].count(".") != spec["descriptions"][tier].count("。")])
+check("英語の名前と説明は ASCII だけで、同じ種類・等級の中で名前が重ならない",
+      all(all(ord(ch) < 128 for ch in "".join(_en_names[k][tier]) + _en_descs[k][tier])
+          and len(set(_en_names[k][tier])) == len(_en_names[k][tier])
+          for k in cat.KINDS for tier in cat.TIERS))
+check("lang を省いた・日本語・表に無い言語の名前と説明は前の日本語の表",
+      all(cat.facility_name(k, tier, "泥の村", "k", lang=lang) == cat.facility_name(k, tier, "泥の村", "k")
+          and cat.description_of(k, tier, lang=lang) == cat.description_of(k, tier) == spec["descriptions"][tier]
+          for k, spec in cat.KINDS.items() for tier in cat.TIERS for lang in (None, "ja", "ru")))
+_en_name = cat.facility_name("inn", "basic", "Mudholm", "k", lang="en")
+check("英語の世界の名前は英語の表から（同じ鍵なら同じ名前）",
+      _en_name in [n.format(area="Mudholm") for n in _en_names["inn"]["basic"]]
+      and _en_name == cat.facility_name("inn", "basic", "Mudholm", "k", lang="en"), _en_name)
+check("英語の世界の説明は英語の表から", cat.description_of("blacksmith", "advanced", lang="en")
+      == "A master workshop opened in the investor's name. Renowned smiths have been brought in to work here.")
+_en_used_up = cat.facility_name("specialty_shop", "advanced", "Mudholm", "k", lang="en",
+                                taken=[n.format(area="Mudholm") for n in _en_names["specialty_shop"]["advanced"]])
+check("英語の候補を使い切ったら「名前, 土地」で分ける", _en_used_up.endswith(", Mudholm")
+      and _en_used_up[:-len(", Mudholm")] in [n.format(area="Mudholm")
+                                              for n in _en_names["specialty_shop"]["advanced"]], _en_used_up)
 # 主人の名前は同じ世界で重ねない（実機。闘技場と道場がどちらもトビアスだった）。
 first = cat.keeper_choice("k")[0]
 check("同じ鍵からは同じ主人", cat.keeper_choice("k")[0] == first)
@@ -772,10 +806,108 @@ check("名前から候補を引ける", cat.keeper_by_name(first)[0] == first
 fields = cat.keeper_fields("inn", "泥の村", "灯火亭", "k", investor="テストプレイヤー")
 named = cat.keeper_fields("inn", "泥の村", "灯火亭", "k", name="ヘルガ")
 check("帳簿の名前で組み直せる（建て直しても同じ人）", named["name"] == "ヘルガ")
+# 英語の世界の名簿（言語ごとに分ける。選ぶのは呼ぶ側で、catalog は渡された名簿から選ぶ）。
+en_pool = cat.KEEPER_POOLS["en"]
+check("英語の名簿も12人で、日本語の名簿と同じ形（老若男女は語彙の中）",
+      len(en_pool) == 12 and all(len(row) == 4 and row[1] in cat.KEEPER_CATEGORIES for row in en_pool), en_pool)
+check("英語の名簿の名前は日本語の名簿と重ならず、字は ASCII だけ",
+      not ({row[0] for row in en_pool} & {row[0] for row in cat.KEEPER_POOL})
+      and all(all(ord(ch) < 128 for ch in "".join(row)) for row in en_pool), en_pool)
+check("名簿を省けば日本語の名簿（前と同じ人）", cat.keeper_choice("k", pool=None)[0] == first
+      and cat.KEEPER_POOLS["ja"] is cat.KEEPER_POOL)
+en_first = cat.keeper_choice("k", pool=en_pool)[0]
+check("英語の名簿から選べる・使われている名前は飛ばす",
+      en_first in {row[0] for row in en_pool} and cat.keeper_choice("k", [en_first], en_pool)[0] != en_first, en_first)
+check("帳簿の英語の名前からも候補を引ける", cat.keeper_by_name(en_first)[0] == en_first)
+en_fields = cat.keeper_fields("inn", "Mudholm", "Lamplight", "k", investor="Tester", pool=en_pool)
+check("英語の名簿で組んだ主人は英語の名前・話し方・人柄",
+      en_fields["name"] == en_first and en_fields["speech_style"] == cat.keeper_by_name(en_first)[2]
+      and en_fields["personality"] == cat.keeper_by_name(en_first)[3], en_fields)
+check("帳簿の名前で組むときは名簿を渡しても控えた人", cat.keeper_fields(
+    "inn", "泥の村", "灯火亭", "k", name="ヘルガ", pool=en_pool)["name"] == "ヘルガ")
 check("主人の profile に出資者の名が入る", "テストプレイヤー" in fields["profile"], fields["profile"])
 check("主人はプレイヤーに好意を持って生まれる",
       fields["relationship"]["player"]["affinity"] == cat.KEEPER_AFFINITY
       and "出資者" in fields["relationship"]["player"]["relationship"])
+# 主人の文の言語ごとの形。`lang` を省いた・日本語・表に無い言語は、前の版と1字も違わない日本語の文。
+_ja_note = cat.keeper_choice("k")[3]
+_ja_profile = ("泥の村の灯火亭を任されている宿の主人。"
+               "建てたのは出資者のテストプレイヤーで、売上を預かり、テストプレイヤーが訪ねてきたときに渡している。"
+               + _ja_note + "。")
+check("日本語の素性の文は前の版と同じ字", fields["profile"] == _ja_profile, fields["profile"])
+check("日本語の素性の文の予備の語も前の版と同じ（この街・種類の呼び名・出資者）",
+      cat.keeper_fields("inn", "", "", "k")["profile"]
+      == "この街の宿屋を任されている宿の主人。建てたのは出資者の出資者で、売上を預かり、出資者が訪ねてきたときに渡している。"
+      + _ja_note + "。", cat.keeper_fields("inn", "", "", "k")["profile"])
+check("日本語の関係は前の版と同じ中身",
+      cat.keeper_relationship() == {"player": {"affinity": 40, "affinity_text": "多少の好意がある",
+                                               "relationship": ["出資者"], "conversation_count": 0}},
+      cat.keeper_relationship())
+check("日本語の notes は前の版と同じ字",
+      cat.keeper_notes("テストプレイヤー", "灯火亭")
+      == "いま話しているテストプレイヤーは、この灯火亭を建てた出資者で、あなたにとっては雇い主にあたる。"
+         "売上を預かって渡す相手であり、出資者として礼を尽くして接する。"
+      and cat.keeper_notes("", "") == cat.KEEPER_NOTES.format(investor="出資者", facility="施設"),
+      cat.keeper_notes("テストプレイヤー", "灯火亭"))
+for _lang in ("ja", "ru"):
+    check("言語 {} の主人の文は lang を省いたときと同じ".format(_lang),
+          cat.keeper_fields("inn", "泥の村", "灯火亭", "k", investor="テストプレイヤー", lang=_lang) == fields
+          and cat.keeper_relationship(_lang) == cat.keeper_relationship()
+          and cat.keeper_notes("A", "B", lang=_lang) == cat.keeper_notes("A", "B"))
+# 英語の世界の主人（素性の文と関係の語は世界の言語で書く。名簿は lang だけでも英語の名簿）。
+en_lang_fields = cat.keeper_fields("inn", "Mudholm", "Lamplight", "k", investor="Tester", lang="en")
+check("lang だけ渡しても英語の名簿の人", en_lang_fields["name"] == en_first, en_lang_fields)
+check("英語の素性の文",
+      en_lang_fields["profile"]
+      == "The innkeeper entrusted with Lamplight in Mudholm, which was funded by Tester. "
+         "The innkeeper keeps the takings and hands them over whenever Tester visits. "
+      + cat.keeper_by_name(en_first)[3] + ".", en_lang_fields["profile"])
+check("英語の素性の文の予備の語（施設・土地・出資者）",
+      cat.keeper_fields("blacksmith", "", "", "k", lang="en")["profile"].startswith(
+          "The smith entrusted with this facility in this settlement, which was funded by the investor. "),
+      cat.keeper_fields("blacksmith", "", "", "k", lang="en")["profile"])
+check("英語の関係はゲームの英語の段の文と英語の関係の語",
+      en_lang_fields["relationship"] == {"player": {"affinity": 40, "affinity_text": "Feels some affection",
+                                                    "relationship": ["Investor"], "conversation_count": 0}},
+      en_lang_fields["relationship"])
+check("英語の世界の主人の素データに日本語が混ざらない（英語の入力のとき）",
+      all(ord(ch) < 128 for ch in json.dumps(en_lang_fields, ensure_ascii=False)), en_lang_fields)
+check("英語の notes",
+      cat.keeper_notes("Tester", "Lamplight", lang="en")
+      == "You are talking to Tester, who funded Lamplight and is, to you, your employer. "
+         "You keep the takings and hand them over to Tester, so treat Tester with the courtesy due to the investor.",
+      cat.keeper_notes("Tester", "Lamplight", lang="en"))
+check("英語の notes の予備の語",
+      cat.keeper_notes("", "", lang="en").startswith("You are talking to the investor, who funded this facility "),
+      cat.keeper_notes("", "", lang="en"))
+_en_table = json.load(io.open(os.path.join(os.path.dirname(MOD), "lang", "en.json"), encoding="utf-8"))
+check("英語の立場の呼び名は画面の訳（lang/en.json の keeper_role）と同じ語",
+      all(cat.KEEPER_ROLE_FORMS["en"][k] == _en_table.get(spec["keeper_role"]) for k, spec in cat.KINDS.items()),
+      cat.KEEPER_ROLE_FORMS["en"])
+check("言語ごとの表は日本語の行が前の定数そのもの",
+      cat.KEEPER_PROFILES["ja"] is cat.KEEPER_PROFILE and cat.KEEPER_NOTES_BY_LANGUAGE["ja"] is cat.KEEPER_NOTES
+      and cat.DESCRIPTION_LIMITS["ja"] == cat.DESCRIPTION_LIMIT == 300)
+# 答えの長さの上限は言語ごと（英語は字数が増える）。日本語は前の値のまま。
+_long = "x" * 2000
+check("日本語の答えの上限は前の値（施設名 40・概要 300・素性 600・話し方 120）",
+      len(cat.made_name_from({"facility_name": _long})) == 40
+      and len(cat.made_description_from({"facility_description": _long})) == 300
+      and len(cat.keeper_fields_from({"name": "サリ", "profile": _long, "speech_style": _long},
+                                     "inn", "泥の村", "灯火亭", "k")["profile"]) == 600
+      and len(cat.keeper_fields_from({"name": "サリ", "speech_style": _long},
+                                     "inn", "泥の村", "灯火亭", "k")["speech_style"]) == 120)
+check("英語の答えの上限は英語の値（施設名 80・概要 750・素性 1500・話し方 300）",
+      len(cat.made_name_from({"facility_name": _long}, lang="en")) == 80
+      and len(cat.made_description_from({"facility_description": _long}, lang="en")) == 750
+      and len(cat.keeper_fields_from({"name": "Sari", "profile": _long, "speech_style": _long},
+                                     "inn", "Mudholm", "Lamplight", "k", lang="en")["profile"]) == 1500
+      and len(cat.keeper_fields_from({"name": "Sari", "speech_style": _long},
+                                     "inn", "Mudholm", "Lamplight", "k", lang="en")["speech_style"]) == 300)
+_en_made = cat.keeper_fields_from({"name": "Sari", "category": "old woman"},
+                                  "inn", "Mudholm", "Lamplight", "k", investor="Tester", lang="en")
+check("英語の答えで埋まらない項目は英語の表の形（関係・素性の文）",
+      _en_made["relationship"]["player"]["relationship"] == ["Investor"]
+      and _en_made["profile"].startswith("The innkeeper entrusted with Lamplight"), _en_made)
 # 名前そのものに読点が入るので1人ずつ括る（実機）。
 check("設置条件の一文（規模で建たない）",
       cat.requirement_text("colosseum", "village") == "闘技場: 町から（村には建たない）",
@@ -852,7 +984,7 @@ app.elapse_days(10)
 app.go(world.areas["1"].nodes["10"].facilities["9"])
 app.go(building_of(world, record)[0])
 check("溜まる売上も設定から（村は0.5倍）", app.has(module.COLLECT_LABEL.format(
-    ml.ui.money(10 * cat.income_per_day("inn", "basic", "village", 100, base=5)))),
+    gold=ml.ui.money(10 * cat.income_per_day("inn", "basic", "village", 100, base=5)))),
     app.labels())
 
 # 読めない値は表の値に落ちる（設定の壊れたファイルでも建つ）。
@@ -972,7 +1104,7 @@ print("[上限]")
 # 上限は種類ごとではなく、その街に建てた合計。村は1軒。
 app.press(module.DESK_LABEL)
 check("村は1軒建てたら打ち止め",
-      not any(app.has(module.BUILD_LABEL.format(cat.KINDS[k]["label"]))
+      not any(app.has(module.BUILD_LABEL.format(kind=cat.KINDS[k]["label"]))
               for k in cat.enabled_kinds()), app.labels())
 check("建てられなくても条件が出る",
       "この街に建てられるのは合計1軒まで（いま1軒。空きが無い）" in app.texts[-1]
@@ -1006,6 +1138,9 @@ try:
           all(word in FakeLLM.calls[0]["text"]
               for word in ("世界観", "泥の村", "宿屋", app.player.name)),
           FakeLLM.calls[0]["text"][:200])
+    check("日本語の世界では出力の言語の指示を足さない（プロンプトは前の版と同じ）",
+          ml.llm.LANGUAGE_RULE.split("{", 1)[0] not in FakeLLM.calls[0]["text"],
+          FakeLLM.calls[0]["text"][-200:])
     check("待つ秒数は送り口へ渡さない（llm.ask の目安。VERIFICATION.md §3.101）", FakeLLM.calls[0]["timeout"] is None)
     check("答えの名前で建物が建つ（版37）", made.get("name") == "風待ちの宿"
           and getattr(building_of(world, made)[0], "name", None) == "風待ちの宿",
@@ -1142,7 +1277,7 @@ per_day = cat.income_per_day("inn", "standard", "village", module.INCOME_SCALE)
 app.elapse_days(30)
 app.go(building)
 check("溜まった額が値札に出る",
-      app.has(module.COLLECT_LABEL.format(ml.ui.money(30 * per_day))), app.labels())
+      app.has(module.COLLECT_LABEL.format(gold=ml.ui.money(30 * per_day))), app.labels())
 gold_before = app.player.gold
 collected_before = holdings()[0].get("collected")
 module.ui.add_gold = lambda *args, **kwargs: None
@@ -2011,6 +2146,156 @@ fell = holdings()[0]
 check("名前が表へ降りたら説明も表の文",
       fell.get("description") == cat.description_of(fell.get("kind"), fell.get("tier")),
       fell.get("description"))
+
+print("[英語]")
+# catalog は i18n を読まない素の Python なので、画面に出る語の原文には catalog.py の素の `mark` で印を付ける。
+# 抽出の道具（tools/i18n_extract.py）が catalog.py の印として拾うこと、本体の写し（CATALOG_WORDS）が同じ字であることを見る。
+sys.path.insert(0, os.path.dirname(HERE))
+import i18n_extract  # noqa: E402
+catalog_words = (set(cat.SIZE_LABEL.values()) | set(cat.TIER_LABEL.values())
+                 | {spec["label"] for spec in cat.KINDS.values()}
+                 | {spec["keeper_role"] for spec in cat.KINDS.values()}
+                 | {cat.REQUIREMENT_MIN_SIZE, cat.SLOTS_TEXT, cat.SLOTS_FULL_TEXT})
+catalog_path = os.path.normcase(os.path.abspath(os.path.join(os.path.dirname(MOD), "catalog.py")))
+marked_in_catalog = {key for key, path, _line in i18n_extract.extract(os.path.dirname(MOD))["keys"]
+                     if os.path.normcase(path) == catalog_path}
+check("catalog の画面の語と文型には catalog.py に印がある", catalog_words <= marked_in_catalog,
+      sorted(catalog_words - marked_in_catalog))
+check("本体の CATALOG_WORDS は catalog の画面の語と文型の写し", catalog_words == set(module.CATALOG_WORDS),
+      sorted(catalog_words ^ set(module.CATALOG_WORDS)))
+module, ctx, app, world, classes = setup()
+town_en = world.areas["2"]
+with i18n.override("en"):
+    app.go(town_en.nodes["10"].facilities["3"])
+    app.player.current_area = town_en
+    check("英語: 役場の窓口のボタン", app.has("Build a facility (invest)"), app.labels())
+    app.press("Build a facility (invest)")
+    check("英語: 窓口の本文と合計の一文",
+          "({})".format("Town") in app.texts[-1]
+          and "Up to 2 buildings in this settlement (now 0)" in app.texts[-1], app.texts[-1:])
+    check("英語: 種類のボタンとやめる（ゲームの訳が無い所では原文）",
+          app.has("Build Inn") and app.has("Build Arena") and app.has("やめる"), app.labels())
+    app.press("Build Inn")
+    check("英語: 等級の本文", app.texts[-1].startswith("Choose a grade for the Inn. Expected daily takings: Basic "),
+          app.texts[-1:])
+    price_en = cat.cost_of("inn", "basic", "town", module.COST_SCALE)
+    check("英語: 等級の値札", app.has("Basic ({}G)".format(ml.ui.money(price_en))), app.labels())
+    app.press_like("Basic (")
+    check("英語: 建った文", any(" now stands at " in x and "as the innkeeper." in x for x in app.texts),
+          app.texts[-1:])
+    built_en = [h for h in holdings() if h.get("kind") == "inn"][0]
+    check("英語で建てても帳簿は原文の鍵（種類・等級・規模）",
+          (built_en.get("kind"), built_en.get("tier"), built_en.get("size")) == ("inn", "basic", "town"),
+          built_en)
+    check("英語の世界で表から建てた主人は英語の名簿の人",
+          built_en.get("keeper_name") in {row[0] for row in cat.KEEPER_POOL_EN}
+          and (built_en.get("keeper_fields") or {}).get("speech_style")
+          == cat.keeper_by_name(built_en.get("keeper_name"))[2], built_en.get("keeper_fields"))
+    check("英語の世界で表から建てた建物の名前と説明は英語の表",
+          built_en.get("name") in [n.format(area=built_en.get("area_name"))
+                                   for n in cat.FACILITY_NAMES["en"]["inn"]["basic"]]
+          and built_en.get("description") == cat.FACILITY_DESCRIPTIONS["en"]["inn"]["basic"]
+          and getattr(building_of(world, built_en)[0], "name", None) == built_en.get("name")
+          and getattr(building_of(world, built_en)[0], "description", None) == built_en.get("description"),
+          built_en)
+    made_en = built_en.get("keeper_fields") or {}
+    check("英語の世界で表から建てた主人の素性の文と関係は英語",
+          made_en.get("profile", "").startswith("The innkeeper entrusted with ")
+          and app.player.name in made_en.get("profile", "")
+          and made_en.get("relationship") == cat.keeper_relationship("en"), made_en)
+    keeper_en = world.characters.get(built_en.get("keeper"))
+    check("英語の世界の主人の実体も英語の素性の文と関係の語",
+          getattr(keeper_en, "profile", "") == made_en.get("profile")
+          and "Investor" in keeper_en.relationship["player"]["relationship"]
+          and "出資者" not in keeper_en.relationship["player"]["relationship"],
+          (getattr(keeper_en, "profile", None), getattr(keeper_en, "relationship", None)))
+    # notes の言語は足す先のリクエストの言語（`info["lang"]`）。
+    info_en = {"site": "conversation_starter", "app": app, "npc_id": built_en.get("keeper"),
+               "character": keeper_en, "args": {}, "lang": "en"}
+    note_en, _owners = modnpc.compose_notes(info_en, modnpc.layers(built_en.get("keeper")))
+    check("英語のリクエストの notes は英語の文",
+          note_en == cat.keeper_notes(app.player.name, built_en.get("name"), lang="en")
+          and note_en.startswith("You are talking to " + app.player.name + ", who funded "), note_en)
+    info_ja = dict(info_en, lang="ja")
+    note_ja, _owners = modnpc.compose_notes(info_ja, modnpc.layers(built_en.get("keeper")))
+    check("日本語のリクエストの notes は日本語の文（画面の言語ではなくリクエストの言語で選ぶ）",
+          note_ja == cat.keeper_notes(app.player.name, built_en.get("name")), note_ja)
+    info_none = {k: v for k, v in info_en.items() if k != "lang"}
+    note_none, _owners = modnpc.compose_notes(info_none, modnpc.layers(built_en.get("keeper")))
+    check("リクエストの言語が無ければ今のプロンプトの言語（英語）", note_none == note_en, note_none)
+    # 好感度の引き上げ（古い主人）は関係の語を世界の言語で足し、既に入っている語はどの言語でも二重にしない。
+    keeper_en.relationship = {"player": {"affinity": 0, "affinity_text": "Wary",
+                                         "relationship": ["Stranger"], "conversation_count": 0}}
+    for holding in [h for buckets in getattr(sys, module.STATE_STORE_ATTR)["worlds"]._buckets.values()
+                    for h in buckets.get("holdings") or [] if h.get("facility") == built_en.get("facility")]:
+        holding.pop(module.WARMED_KEY, None)
+    app.refresh_choice_buttons(reset_page=True)
+    CLOCK.settle()
+    check("英語の世界の古い主人には Investor を足す",
+          keeper_en.relationship["player"]["relationship"] == ["Stranger", "Investor"]
+          and keeper_en.relationship["player"]["affinity"] == cat.KEEPER_AFFINITY, keeper_en.relationship)
+    keeper_en.relationship = {"player": {"affinity": 0, "affinity_text": "Wary",
+                                         "relationship": ["出資者"], "conversation_count": 0}}
+    for holding in [h for buckets in getattr(sys, module.STATE_STORE_ATTR)["worlds"]._buckets.values()
+                    for h in buckets.get("holdings") or [] if h.get("facility") == built_en.get("facility")]:
+        holding.pop(module.WARMED_KEY, None)
+    app.refresh_choice_buttons(reset_page=True)
+    CLOCK.settle()
+    check("日本語の関係の語が既に入っていれば英語の語を足さない",
+          keeper_en.relationship["player"]["relationship"] == ["出資者"]
+          and keeper_en.relationship["player"]["affinity"] == cat.KEEPER_AFFINITY, keeper_en.relationship)
+    app.go(building_of(world, built_en)[0])
+    check("英語: 建物の中のボタン", app.has("Stay for free") and app.has("Collect takings (none yet)"),
+          app.labels())
+    side_en = holdings_window.collect(app).get(holdings_window.FACILITIES) or {}
+    card_en = (side_en.get("cards") or [{}])[0]
+    check("英語: 「家と施設」の札",
+          card_en.get("caption") == "Grade" and card_en.get("badge", ("",))[0] == "Basic"
+          and card_en.get("where") == "Inn, " + built_en.get("area_name")
+          and [row[0] for row in card_en.get("rows") or []] == ["Keeper", "Takings held"]
+          and card_en.get("meter", {}).get("left") == "Last collected"
+          and "Daily takings " in (card_en.get("notes") or [""])[0]
+          and "(nothing collected yet)" in (card_en.get("notes") or [""])[0], card_en)
+    check("英語: 条件の一文（catalog に訳す関数を渡す）",
+          cat.requirement_text("colosseum", "village", tr=module.catalog_text)
+          == "Arena: Town or larger only (not in a Village)",
+          cat.requirement_text("colosseum", "village", tr=module.catalog_text))
+    labels_en = module.our_labels()
+    check("英語: 掃除の前方一致に原文と英語の両方",
+          {"Build Inn", "Basic (", "Your facilities", "宿屋を建てる", "並(", "出資する"} <= set(labels_en),
+          labels_en)
+    # 英語の世界で生成 AI に作らせる。プロンプトは日本語のまま、出力の言語の指示を足す。答えの上限は英語の値。
+    long_description_en = "A wide room under a low beamed ceiling, lit by lamps along the walls. " * 6
+    FakeLLM.load([{"name": "Sari", "category": "middle-aged woman",
+                   "speech_style": "Speaks in short, flat statements",
+                   "personality": "A blunt woman who keeps rowdy customers quiet",
+                   "profile": "She runs the store for the investor and hands over the takings.",
+                   "facility_name": "The Brass Scale",
+                   "facility_description": long_description_en}])
+    try:
+        app.go(town_en.nodes["10"].facilities["3"])
+        app.press("Build a facility (invest)")
+        app.press("Build General Store")
+        app.press_like("Basic (")
+        asked_en = FakeLLM.calls[0]["text"] if FakeLLM.calls else ""
+    finally:
+        FakeLLM.unload()
+    check("英語の世界の主人のプロンプトは日本語のまま、出力の言語の指示が1つ付く",
+          "【出資者】" in asked_en and asked_en.count(ml.llm.language_rule("en")) == 1, asked_en[-300:])
+    store_en = [h for h in holdings() if h.get("kind") == "general_store"]
+    store_en = store_en[0] if store_en else {}
+    made_store = store_en.get("keeper_fields") or {}
+    check("英語の答えで建つ（名前・主人・説明は英語の上限で切らない）",
+          store_en.get("name") == "The Brass Scale" and made_store.get("name") == "Sari"
+          and store_en.get("description") == long_description_en.strip()
+          and len(long_description_en.strip()) > cat.DESCRIPTION_LIMIT, store_en)
+    check("英語の答えの主人の関係は英語の語",
+          made_store.get("relationship") == cat.keeper_relationship("en"), made_store.get("relationship"))
+app.go(building_of(world, built_en)[0])
+check("日本語に戻すと原文のボタン", app.has("売上を受け取る(まだ無い)") and app.has("無料で泊まる"),
+      app.labels())
+check("日本語の掃除の前方一致は原文と英語", "宿屋を建てる" in module.our_labels()
+      and "Build Inn" in module.our_labels(), module.our_labels())
 
 print()
 if failures:

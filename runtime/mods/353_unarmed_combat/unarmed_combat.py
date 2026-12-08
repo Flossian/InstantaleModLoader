@@ -22,14 +22,18 @@
 - 画面左の能力欄の `Atk:N(+0)` の括弧に素手の値を出す（ローダの窓口 `status_text`）
 - 素手のとき、人物欄のスキルの箱に熟練の★と回数の1行、マウスを乗せたときの説明に効いている量を出す
   （ローダの窓口 `sheet_text`。描くのは `121_ui_character_sheet`）
-- 審判への送信のうち主人公の手番のもの（目印「今、プレイヤーである<名前>は」）に、素手で戦っていることを1行足す
-  （`llm.wrap_outgoing`。設定 `REFEREE_NOTE`）
+- 審判への送信のうち主人公の手番のもの（目印「今、プレイヤーである<名前>は」、英語のプロンプトは
+  「Right now, the player <名前> 」）に、素手で戦っていることを1行足す（`llm.wrap_outgoing`。設定 `REFEREE_NOTE`。
+  1行はプロンプトの言語ごとに持つ `NOTES`）
 """
 
-from instantale_modloader import (battles, combat, equipment, frames, llm, sheet_text, state as loader_state,
+from instantale_modloader import (battles, combat, equipment, frames, i18n, llm, sheet_text, state as loader_state,
                                   status_text, ui)
 
 from . import rules
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。審判へ送る文は訳さない。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。`tools/check_mods.py` が AST で突き合わせる）
 GAUNTLET_PERCENT = 50          # 素手のとき、籠手の防御力を攻撃に足す割合（%）
@@ -47,18 +51,32 @@ STATUS_ORDER = 25
 PLAYER_TURN_MARKER = "今、プレイヤーである{}は"
 
 # ---- 文（ゲーム画面の文は常体）
-RANK_UP = "格闘の熟練が★{stars}になった。"
-NOTE = "【素手】{name}は武器を持たず、素手で戦っている（格闘の熟練 ★{stars}/5）。武器で打つ攻撃は拳や蹴りに置き換え、魔法などほかの行動は入力のとおりに描写する。"
+RANK_UP = i18n.mark("格闘の熟練が★{stars}になった。")
+#: 審判のプロンプトに足す1行（LLM へ送る文なので訳さない）。
+NOTE ="【素手】{name}は武器を持たず、素手で戦っている（格闘の熟練 ★{stars}/5）。武器で打つ攻撃は拳や蹴りに置き換え、魔法などほかの行動は入力のとおりに描写する。"
 NOTE_GAUNTLET = "【素手】{name}は武器を持たず、{gauntlet}を着けた素手で戦っている（格闘の熟練 ★{stars}/5）。武器で打つ攻撃は拳や蹴りに置き換え、魔法などほかの行動は入力のとおりに描写する。"
+
+#: 審判の送信の目印と足す1行の、プロンプトの言語ごとの組（`llm.for_language` で引く。表に無い言語は日本語の原文）。
+#: ゲームは英語表示では英語の審判のプロンプトを送る（GAME.md §2.12.3）。英語の目印は英語の審判のプロンプトの実物
+#: （「Right now, the player <名前> has used the skill ...」）から写した。見出しの【】はゲームの英語のプロンプトと同じ形。
+PLAYER_TURN_MARKERS = {"ja": PLAYER_TURN_MARKER, "en": "Right now, the player {} "}
+NOTES = {
+    "ja": (NOTE, NOTE_GAUNTLET),
+    "en": ("【Unarmed】{name} has no weapon and is fighting bare-handed (unarmed mastery ★{stars}/5). "
+           "Turn any weapon attack into punches and kicks, and narrate magic and other actions as the input describes.",
+           "【Unarmed】{name} has no weapon and is fighting bare-handed while wearing {gauntlet} "
+           "(unarmed mastery ★{stars}/5). "
+           "Turn any weapon attack into punches and kicks, and narrate magic and other actions as the input describes."),
+}
 #: 人物欄のスキルの箱の1行（`121_ui_character_sheet` が窓口 `sheet_text` から読んで描く）。
-SHEET_LINE = "格闘 ★{stars}({count}/{step})"
-SHEET_LINE_TOP = "格闘 ★{stars}"
+SHEET_LINE = i18n.mark("格闘 ★{stars}({count}/{step})")
+SHEET_LINE_TOP = i18n.mark("格闘 ★{stars}")
 #: 人物欄のスキルの箱にマウスを乗せたときの説明の1件。
-SHEET_NAME = "格闘の熟練 ★{stars}"
-SHEET_STARS = "素手の攻撃 +{value}"
-SHEET_GAUNTLET = "{gauntlet}: 素手の攻撃 +{value}"
-SHEET_NEXT = "次の★まで素手で {left} 回"
-SHEET_TEXT = "素手で攻撃した手ごとに上がり、★5 まで。武器を持っている間は効かない。"
+SHEET_NAME = i18n.mark("格闘の熟練 ★{stars}")
+SHEET_STARS = i18n.mark("素手の攻撃 +{value}")
+SHEET_GAUNTLET = i18n.mark("{gauntlet}: 素手の攻撃 +{value}")
+SHEET_NEXT = i18n.mark("次の★まで素手で {left} 回")
+SHEET_TEXT = i18n.mark("素手で攻撃した手ごとに上がり、★5 まで。武器を持っている間は効かない。")
 
 
 def _store():
@@ -199,7 +217,7 @@ def apply(ctx):
         stars = rules.stars_of(count)
         write("blow: count {} stars {} -> {} (next in {})".format(count, before, stars, rules.to_next(count)))
         if stars > before:
-            say(app, RANK_UP.format(stars=stars))
+            say(app, t(RANK_UP, stars=stars))
             status_text.repaint(app)
 
     def say(app, text):
@@ -236,20 +254,20 @@ def apply(ctx):
         count = rules.skill_count(skill_of(app)[1])
         stars = rules.stars_of(count)
         step = rules.next_step(count)
-        line = (SHEET_LINE_TOP.format(stars=stars) if step is None
-                else SHEET_LINE.format(stars=stars, count=count, step=step))
+        line = (t(SHEET_LINE_TOP, stars=stars) if step is None
+                else t(SHEET_LINE, stars=stars, count=count, step=step))
         effects = []
         if stars:
-            effects.append(SHEET_STARS.format(value=rules.shown(
+            effects.append(t(SHEET_STARS, value=rules.shown(
                 rules.star_bonus(frames.attr(player, "experience_level", None), stars))))
         gauntlet = rules.gauntlet_bonus(now["gauntlet_value"], GAUNTLET_PERCENT)
         if now["gauntlet"] is not None and rules.shown(gauntlet) > 0:
-            effects.append(SHEET_GAUNTLET.format(gauntlet=frames.attr(now["gauntlet"], "name", None) or "",
-                                                 value=rules.shown(gauntlet)))
+            effects.append(t(SHEET_GAUNTLET, gauntlet=frames.attr(now["gauntlet"], "name", None) or "",
+                             value=rules.shown(gauntlet)))
         if step is not None:
-            effects.append(SHEET_NEXT.format(left=step - count))
+            effects.append(t(SHEET_NEXT, left=step - count))
         return {"line": line,
-                "detail": {"name": SHEET_NAME.format(stars=stars), "effects": effects, "text": SHEET_TEXT}}
+                "detail": {"name": t(SHEET_NAME, stars=stars), "effects": effects, "text": t(SHEET_TEXT)}}
 
     sheet_text.on(OWNER, ctx, sheet_entry, section=sheet_text.SKILLS, write=write)
 
@@ -265,9 +283,12 @@ def apply(ctx):
         if not name:
             return None
         gauntlet = frames.attr(now["gauntlet"], "name", None) if now["gauntlet"] is not None else None
-        note = (NOTE_GAUNTLET.format(name=name, gauntlet=gauntlet, stars=now["stars"]) if gauntlet
-                else NOTE.format(name=name, stars=now["stars"]))
-        result = rules.add_note(texts, PLAYER_TURN_MARKER.format(name), note)
+        # 目印と1行は今のプロンプトの言語の組（英語表示では英語の審判のプロンプトに英語の1行）
+        bare, gloved = llm.for_language(NOTES, fallback="ja")
+        marker = llm.for_language(PLAYER_TURN_MARKERS) or PLAYER_TURN_MARKER
+        note = (gloved.format(name=name, gauntlet=gauntlet, stars=now["stars"]) if gauntlet
+                else bare.format(name=name, stars=now["stars"]))
+        result = rules.add_note(texts, marker.format(name), note)
         if result is not None:
             write("referee: told it {} fights bare-handed ({})".format(name, site))
         return result

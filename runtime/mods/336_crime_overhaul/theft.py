@@ -11,30 +11,42 @@
 - 版1の途中までは施設の選択肢の「盗みを働く」だった（棚から無作為に1つ、同じ店は1日1回）。
   売買画面の右クリックへ移すので外した（セーブに焼かれた残骸を消すためラベルだけ残す。`office.OUR_LABELS`）
 """
-from instantale_modloader import frames, items, modnpc, ui
+from instantale_modloader import frames, i18n, items, modnpc, ui
 
 from . import rules
 
-#: 外した施設の選択肢。セーブに焼かれた残骸を窓口 `choices` の `labels` で消すためだけに残す（`office`）。
+t = i18n.translator(__file__)
+
+#: 外した施設の選択肢。セーブに焼かれた残骸を窓口 `choices` の `labels` で消すためだけに残す（`office`。焼かれたのは原文だけ）。
 THEFT_LABEL = "盗みを働く"
 #: 店だと見なす選択肢（`Facility.choices` の鍵。GAME.md §2.20 の役場の項）。
 #: MOD が持つ施設の主（`331_` の店など。`modnpc.is_mod_npc`）の店は、自分の店から盗む話にしないので外す。
 SHOP_CHOICE = "売買する"
-THEFT_SUCCESS_TEXT = "店主の目を盗み、{item}を懐に滑り込ませた。"
-THEFT_ABORT_TEXT = "店主の視線がこちらへ向いた。気取られる前に手を引っ込めた。"
-THEFT_CAUGHT_TEXT = "「泥棒だ！」店主の叫びを聞きつけ、衛兵が駆けつけてきた。"
-THEFT_NO_ROOM_TEXT = "めぼしい品はあるが、これ以上は持ちきれない。"
-THEFT_FAILED_TEXT = "（品を懐へ移せなかった）"
-#: 売買画面で店の品を右クリックしたときのボタン。
-BUY_LABEL = "購入"
+THEFT_SUCCESS_TEXT = i18n.mark("店主の目を盗み、{item}を懐に滑り込ませた。")
+THEFT_ABORT_TEXT = i18n.mark("店主の視線がこちらへ向いた。気取られる前に手を引っ込めた。")
+THEFT_CAUGHT_TEXT = i18n.mark("「泥棒だ！」店主の叫びを聞きつけ、衛兵が駆けつけてきた。")
+THEFT_NO_ROOM_TEXT = i18n.mark("めぼしい品はあるが、これ以上は持ちきれない。")
+THEFT_FAILED_TEXT = i18n.mark("（品を懐へ移せなかった）")
+#: 売買画面で店の品を右クリックしたときのボタン。「盗む」はゲームの行動と同じ字なのでゲームの訳の表で引く（`i18n.game`）。
+BUY_LABEL = i18n.mark("購入")
 STEAL_LABEL = "盗む"
-STEAL_CONFIRM_TEXT = "{item}を盗む\n成功率 {hand}%　被発見率 {caught}%"
+STEAL_CONFIRM_TEXT = i18n.mark("{item}を盗む\n成功率 {hand}%　被発見率 {caught}%")
+#: 確認のボタン。「はい」はゲームの訳の表で引く（`i18n.game`）。
 STEAL_YES = "はい"
-STEAL_NO = "いいえ"
+STEAL_NO = i18n.mark("いいえ")
 #: 盗んだ店に売ろうとしたとき。主人公が自分で気づいて取りやめる形（店主には言わせない）。
-REFUSE_TEXT = "……いや、{item}はこの店で盗んだ品だ。\nここで売れば、盗んだことがばれてしまう。"
+REFUSE_TEXT = i18n.mark("……いや、{item}はこの店で盗んだ品だ。\nここで売れば、盗んだことがばれてしまう。")
 #: 盗品買取商に盗品でない品を売ろうとしたとき。
-FENCE_REFUSE_TEXT = "{broker}は{item}を押し返した。\n「堅気の品なら表の店へ持っていきな」"
+FENCE_REFUSE_TEXT = i18n.mark("{broker}は{item}を押し返した。\n「堅気の品なら表の店へ持っていきな」")
+#: 品・主の名前が引けないときの呼び名。データ（盗品の控えの `name`）には原文のまま入れ、画面に出すときだけ訳す。
+ITEM_FALLBACK = i18n.mark("品")
+THAT_ITEM = i18n.mark("その品")
+FENCE_FALLBACK = i18n.mark("盗品買取商")
+
+
+def shown_name(name, fallback):
+    """画面に出す呼び名。既定の呼び名のときだけ訳す（品の名前そのものは訳さない）。"""
+    return t(fallback) if name == fallback else name
 #: 所持品のマスの単位（64px ＋ 隙間 1px。ゲームはこの固定の単位で置き、落とした座標も同じ単位で割る。GAME.md §2.13.3）。
 CELL_PX = 65
 #: 売買の窓の表示の状態を持つ HUD の辞書（`turnoff_window_visibility` の2つ目の引数）。
@@ -70,7 +82,8 @@ def install(env):
         """いま居る店の `(施設, 主の id, 主)`。店でなければ None。"""
         facility = current_facility(app)
         choices = getattr(facility, "choices", None)
-        if facility is None or not isinstance(choices, dict) or SHOP_CHOICE not in choices:
+        # 鍵は原文かゲームの訳（英語の世界の店は "Trade"。ローダの `ui.choice_key`）
+        if facility is None or not isinstance(choices, dict) or ui.choice_key(choices, SHOP_CHOICE) is None:
             return None
         owner_id, keeper = ui.facility_owner(app, facility)
         if owner_id is None or modnpc.is_mod_npc(owner_id):
@@ -139,7 +152,7 @@ def install(env):
         sense = rules.ability_chance(wis, cfg.THEFT_BASE_PCT, cfg.THEFT_PER_POINT, cfg.THEFT_MAX_PCT)
         return {"hand": hand, "sense": sense, "caught": rules.caught_chance(hand, sense),
                 "base": base, "penalties": penalties, "dex": dex, "wis": wis,
-                "name": record.get("name") or "品"}
+                "name": record.get("name") or ITEM_FALLBACK}
 
     # ---- 売買の窓の部品（ゲーム自身のウィジェットを使う）
     def player_grid_of(app, widget):
@@ -193,7 +206,7 @@ def install(env):
         width, height = slots_of(widget)
         if free_cell(grid, width, height) is None:
             return None, "no room"
-        name = getattr(item, "name", None) or "品"
+        name = getattr(item, "name", None) or ITEM_FALLBACK
         gold, keeper_gold = number(getattr(app_player, "gold", None)), number(getattr(keeper, "gold", None))
         # `Item.buy` は本文に「〈品〉を購入した。」も出す（実機）。盗みなので、その間の本文は止める。
         muted["buy"] = True
@@ -251,28 +264,28 @@ def install(env):
             name, why = take(app, widget, keeper)
             if why == "no room":
                 write(head + " -> no room; the attempt is not counted")
-                screen.say(app, THEFT_NO_ROOM_TEXT)
+                screen.say(app, t(THEFT_NO_ROOM_TEXT))
                 return "no room"
             count_attempt(app, key)
             if name is None:
                 write(head + " -> WARN {}".format(why))
-                screen.say(app, THEFT_FAILED_TEXT)
+                screen.say(app, t(THEFT_FAILED_TEXT))
                 return "failed"
             write(head + " -> stole")
             remember_stolen(app, item, key, name)
             save_soon(app, "stole")
-            screen.say(app, THEFT_SUCCESS_TEXT.format(item=name))
+            screen.say(app, t(THEFT_SUCCESS_TEXT, item=shown_name(name, ITEM_FALLBACK)))
             return "stole"
         count_attempt(app, key)
         roll2 = cfg._RNG.random() * 100
         if roll2 < chances["sense"]:
             write(head + " -> fumbled; wis {} -> {}% roll {:.0f} -> backed off".format(
                 chances["wis"], chances["sense"], roll2))
-            screen.say(app, THEFT_ABORT_TEXT)
+            screen.say(app, t(THEFT_ABORT_TEXT))
             return "backed off"
         write(head + " -> fumbled; wis {} -> {}% roll {:.0f} -> caught".format(
             chances["wis"], chances["sense"], roll2))
-        screen.say(app, THEFT_CAUGHT_TEXT)
+        screen.say(app, t(THEFT_CAUGHT_TEXT))
         return "caught"
 
     def close_trade_window(app):
@@ -391,7 +404,7 @@ def install(env):
             x, y = float(pos[0]), float(pos[1])
         except Exception:
             x, y = float(widget.x), float(widget.top)
-        for index, (label, action) in enumerate(((BUY_LABEL, "buy"), (STEAL_LABEL, "steal"))):
+        for index, (label, action) in enumerate(((t(BUY_LABEL), "buy"), (i18n.game(STEAL_LABEL), "steal"))):
             button = ui.popup_button(label, template)
             button.pos = (x, y - button.height * (index + 1))
             ui.clamp_into_window(button)
@@ -417,7 +430,7 @@ def install(env):
         grid = player_grid_of(app, widget)
         result = drop_into(app, widget, grid) if grid is not None else "no grid"
         if result == "no room":
-            screen.say(app, THEFT_NO_ROOM_TEXT)
+            screen.say(app, t(THEFT_NO_ROOM_TEXT))
         elif result != "shown":
             write("WARN buy: the game did not open its confirmation ({})".format(result))
 
@@ -443,7 +456,7 @@ def install(env):
         before = {id(node): node for node in screen_nodes()}
         result = drop_into(app, widget, grid) if grid is not None else "no grid"
         if result == "no room":
-            screen.say(app, THEFT_NO_ROOM_TEXT)
+            screen.say(app, t(THEFT_NO_ROOM_TEXT))
             return
         if result != "shown":
             write("WARN theft: the game did not open its confirmation ({})".format(result))
@@ -471,9 +484,9 @@ def install(env):
     def dress(app, widget, chances, panel):
         """借りた確認の窓の文言を差し替え、はい／いいえに処理を付ける。"""
         title, yes_button, no_button = panel
-        title.text = STEAL_CONFIRM_TEXT.format(item=chances["name"], hand=chances["hand"],
-                                               caught=int(round(chances["caught"])))
-        yes_button.text, no_button.text = STEAL_YES, STEAL_NO
+        title.text = t(STEAL_CONFIRM_TEXT, item=shown_name(chances["name"], ITEM_FALLBACK), hand=chances["hand"],
+                       caught=int(round(chances["caught"])))
+        yes_button.text, no_button.text = i18n.game(STEAL_YES), t(STEAL_NO)
         write("theft: asking {!r} hand {}% (base {} - {}) sense {}% caught {:.0f}%".format(
             chances["name"], chances["hand"], chances["base"], chances["penalties"],
             chances["sense"], chances["caught"]))
@@ -631,10 +644,10 @@ def install(env):
         except Exception:
             ctx.log_exc("crime incentive: cannot check the stolen goods")
             refuse = None
-        name = getattr(item, "name", None) or "その品"
+        name = getattr(item, "name", None) or THAT_ITEM
         if refuse is None:
             if env.fence.get("broker"):
-                write("fence: sold {!r} ({})".format(name, (getattr(item, "attributes", None) or {}).get(rules.SELL)))
+                write("fence: sold {!r} ({})".format(name, items.attr_get(getattr(item, "attributes", None) or {}, rules.SELL)))
             result = orig(self, *args, **kwargs)
             # 売れた品の控えはその場で捨てる（次の売り買いまで残さない）。
             try:
@@ -646,12 +659,12 @@ def install(env):
             return result
         cancel_sale(self)
         if refuse == "fence":
-            broker = getattr(ui.character_of(app, str(broker_id)), "name", None) or "盗品買取商"
+            broker = getattr(ui.character_of(app, str(broker_id)), "name", None) or t(FENCE_FALLBACK)
             write("fence: refused {!r} (not stolen)".format(name))
-            screen.say(app, FENCE_REFUSE_TEXT.format(broker=broker, item=name))
+            screen.say(app, t(FENCE_REFUSE_TEXT, broker=broker, item=shown_name(name, THAT_ITEM)))
             return None
         write("theft: refused to buy back {!r} at {}".format(entry.get("name"), entry.get("shop")))
-        screen.say(app, REFUSE_TEXT.format(item=name))
+        screen.say(app, t(REFUSE_TEXT, item=shown_name(name, THAT_ITEM)))
         return None
 
     env.stolen_entry = stolen_entry

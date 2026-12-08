@@ -11,23 +11,28 @@
 
 相性は、LLM が案ごとに答えた「品の持ち味が活きる順」から付ける（1位 ◎・最下位 △・間 ○）。
 熟練は、作った回数で上がる★（0〜5）。
+
+画面に出る呼び名は `i18n.mark` で印を付けた日本語の原文のまま持つ。
+画面の言語に引くのは使う所（入口と `window.py`）の `t()`（TECH.md §5.17）。
 """
+
+from instantale_modloader import i18n
 
 # ---------------------------------------------------------------- 表
 RARITIES = ("common", "rare", "magical", "epic", "legendary", "mythic")
 #: レア度の倍率（攻撃力・防御力の見込みに使う。GAME.md §2.13.4）。
 RARITY_MULT = {"common": 1.0, "rare": 1.05, "magical": 1.1, "epic": 1.2, "legendary": 1.33, "mythic": 1.44}
 
-#: 装備の種別と、見込みに出す数の名前。
+#: 装備の種別と、見込みに出す数の名前（品の `attributes` の鍵。画面ではゲームの表で引く `i18n.game`）。
 STAT_KEYS = {"weapon": "攻撃力", "wearable": "防御力"}
 EQUIPMENT = tuple(STAT_KEYS)
-VALUE_LABEL = "価値"
+VALUE_LABEL = i18n.mark("価値")
 MATERIAL = "material"
 UTILITY = "utility"
 
 #: 種別の呼び名（案の札の右上）。
-TYPE_NAMES = {"weapon": "武器", "wearable": "防具", "healing_item": "回復", "consumable": "消耗品",
-              "utility": "道具", "material": "素材"}
+TYPE_NAMES = {"weapon": i18n.mark("武器"), "wearable": i18n.mark("防具"), "healing_item": i18n.mark("回復"),
+              "consumable": i18n.mark("消耗品"), "utility": i18n.mark("道具"), "material": i18n.mark("素材")}
 
 #: ほかの品の価値が素材のレベルに効く割合。
 REST_SHARE = 0.05
@@ -54,7 +59,7 @@ ZONES = {"base": (2, 4), "material": (4, 4), "tool": (1, 2)}
 #: 案の方向。
 SAFE, KEEN, BOLD = "safe", "keen", "bold"
 SLANTS = (SAFE, KEEN, BOLD)
-SLANT_NAMES = {SAFE: "堅実", KEEN: "標準", BOLD: "大胆"}
+SLANT_NAMES = {SAFE: i18n.mark("堅実"), KEEN: i18n.mark("標準"), BOLD: i18n.mark("大胆")}
 #: 案の方向ごとの、伸びに掛ける倍率の下と上。大胆は下が負（素材のレベルを割る）。
 SLANT_GAIN = {SAFE: (0.94, 1.10), KEEN: (0.8, 1.2), BOLD: (-0.2, 1.4)}
 #: 素材のレベルが到達点以上のとき、大胆が上下に振れる幅。
@@ -395,14 +400,22 @@ def card_rarity(slant, base_rarity, material_rarities, cfg):
 
 
 # ---------------------------------------------------------------- LLM の返事
-def _text(value, limit):
+def _text(value, limit=None):
+    """空白を1つに畳み、`limit` 字で切る。`limit` が None なら切らない。"""
     if not isinstance(value, str):
         return ""
     value = " ".join(value.split())
-    return value[:limit]
+    return value if limit is None else value[:limit]
 
 
-def tidy_candidates(raw, slants, item_types, base=None, materials_only=False):
+#: 案の文を切る字数（LLM の答えの読み取り）。言語ごとに持ち、入口が `llm.for_language` で引いて `tidy_candidates` に渡す。
+#: 英語は、同じ内容が英語で収まる長さとして、全角1字を英字2.5字ほどと見積もった値。
+#: 作り方（`method`）は画面の札にだけ出し、札が幅に合わせて詰めるので切らない。
+IDEA_CUTS = {"ja": {"name": 40, "description": 200},
+             "en": {"name": 80, "description": 500}}
+
+
+def tidy_candidates(raw, slants, item_types, base=None, materials_only=False, cuts=None):
     """LLM の返事から案の並びを作る。`{slant: 案}`。使えない案は落とす。
 
     `raw` は `{"candidates": [{slant, item_name, description, item_appearance, item_type, sub_type, method,
@@ -410,7 +423,9 @@ def tidy_candidates(raw, slants, item_types, base=None, materials_only=False):
     `use_order`（品の番号の並び）は案の `order` にそのまま入れる（印に直すのは `marks_of`）。
     `base` は土台の `{item_type, sub_type}`。堅実・標準は土台の種類に戻す。
     `materials_only`（土台が無く、置いた品が素材だけ）なら、堅実の案は素材にする。
+    `cuts` は文を切る字数（`IDEA_CUTS` の1行）。省けば日本語の値。
     """
+    cut = dict(IDEA_CUTS["ja"], **(cuts or {}))
     rows = raw.get("candidates") if isinstance(raw, dict) else None
     if not isinstance(rows, (list, tuple)):
         return {}
@@ -423,7 +438,7 @@ def tidy_candidates(raw, slants, item_types, base=None, materials_only=False):
             slant = slants[index] if index < len(slants) else None
         if slant is None or slant in out:
             continue
-        name = _text(row.get("item_name"), 40)
+        name = _text(row.get("item_name"), cut["name"])
         appearance = _text(row.get("item_appearance"), 240)
         if not name or not appearance:
             continue
@@ -441,19 +456,20 @@ def tidy_candidates(raw, slants, item_types, base=None, materials_only=False):
             continue
         if sub_type not in item_types[item_type]:
             sub_type = item_types[item_type][0]
-        card = {"slant": slant, "name": name, "description": _text(row.get("description"), 200),
+        card = {"slant": slant, "name": name, "description": _text(row.get("description"), cut["description"]),
                 "appearance": appearance, "item_type": item_type, "sub_type": sub_type,
-                "method": _text(row.get("method"), 60), "byproduct": None,
+                "method": _text(row.get("method")), "byproduct": None,
                 "order": [whole(n) for n in row.get("use_order") if whole(n) is not None]
                 if isinstance(row.get("use_order"), (list, tuple)) else []}
-        by_name = _text(row.get("byproduct_name"), 40)
+        by_name = _text(row.get("byproduct_name"), cut["name"])
         by_look = _text(row.get("byproduct_appearance"), 240)
         if by_name and by_look and by_name != name:
             by_sub = row.get("byproduct_sub_type")
             if by_sub not in item_types.get(MATERIAL, ()):
                 by_sub = "other_material" if "other_material" in item_types.get(MATERIAL, ()) else None
             if by_sub:
-                card["byproduct"] = {"name": by_name, "description": _text(row.get("byproduct_description"), 200),
+                card["byproduct"] = {"name": by_name,
+                                     "description": _text(row.get("byproduct_description"), cut["description"]),
                                      "appearance": by_look, "sub_type": by_sub}
         out[slant] = card
     return out

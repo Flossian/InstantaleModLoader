@@ -1,0 +1,4 @@
+{
+  "<システム: プレイヤーは会話の中で次の行動をとった。台詞ではなく行動として処理すること: {action}>": "<System: The player took the following action during the conversation. Process it as an action, not as a line of dialogue: {action}>",
+  "<システム: プレイヤーの所持品。move_item の item_id にはこの名前をそのまま使うこと: {items}>": "<System: The player's inventory. Use these names exactly as the item_id of move_item: {items}>"
+}

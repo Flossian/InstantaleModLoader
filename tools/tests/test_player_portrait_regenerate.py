@@ -201,6 +201,15 @@ try:
     check("頼みは MOD 専用の名前と構造で送る",
           sent["manager"] == mod.LOOK_MANAGER and sent["structure"][1] == mod.LOOK_STRUCTURE
           and sent["message"][0]["role"] == "system" and "【外見】黒髪" in sent["message"][1]["content"], sent)
+    check("日本語の世界の system は前の版と同じ字（外見の説明（日本語））",
+          sent["message"][0]["content"] == mod.LOOK_SYSTEM and "人物の外見の説明（日本語）" in mod.LOOK_SYSTEM,
+          sent["message"][0]["content"][:80])
+    from instantale_modloader import i18n as _i18n
+    with _i18n.override("en"):
+        mod._ask_tags(None, write, "Short black hair.")
+    check("英語表示では外見文を英語の説明として渡す",
+          "人物の外見の説明（英語）" in sent["message"][0]["content"] and "（日本語）" not in sent["message"][0]["content"],
+          sent["message"][0]["content"][:80])
     mod.llm.ask = lambda *a, **k: None
     check("返事が無ければ空", mod._ask_tags(None, write, "x") == [])
     mod.llm.create_structure = lambda *a, **k: None
@@ -230,6 +239,22 @@ check("外見の頼みが LOOK_TIMEOUT 秒を過ぎても打ち切らず、返�
 check("  過ぎたときと返ったときにログに出す",
       any(line.startswith("slow:") for line in logs) and any("returned after" in line for line in logs), logs)
 check("外見の頼みは1回だけ呼ぶ", _flags == [True], _flags)
+
+# 英語表示では英語のモジュールの create_look を呼ぶ（日本語用の送り口は英語表示で None）
+EN_LOOK_MODULE = "scripts.llm.english.llm_manager_character_create"
+en_fake = types.ModuleType(EN_LOOK_MODULE)
+en_fake.create_look = lambda *a: {"image_generation_prompt": ["from english module"]}
+fake.create_look = lambda *a: {"image_generation_prompt": ["from japanese module"]}
+sys.modules[EN_LOOK_MODULE] = en_fake
+try:
+    from instantale_modloader import i18n as _i18n
+    with _i18n.override("en"):
+        got_en = mod._player_look(FakeStore(), write, None, dict(player, look_description="en"))
+    got_ja = mod._player_look(FakeStore(), write, None, dict(player, look_description="ja"))
+finally:
+    sys.modules.pop(EN_LOOK_MODULE, None)
+check("英語表示は英語のモジュールの create_look", got_en == ["from english module"], got_en)
+check("日本語表示は日本語用のモジュールの create_look", got_ja == ["from japanese module"], got_ja)
 
 del sys.modules[mod.CREATE_LOOK_MODULE]
 check("create_look が無ければ None",

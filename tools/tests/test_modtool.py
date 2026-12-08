@@ -15,11 +15,13 @@
   書込    … ローダの write_json（tmp → fsync → replace）。tmp を残さない
   無状態  … 1プロセスで2つの MOD を扱っても混ざらない
   試聴    … 無い曲は理由を返して鳴らさない。鳴っていないときの playing / stop は倒れない
+  言語    … IML_LANG を継いだときも、use_game_language の後にローダを import できる
 """
 import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -323,6 +325,24 @@ try:
     check("鳴っていなければ playing は False", preview.playing() is False)
     preview.stop()
     check("鳴っていなくても stop は倒れない", preview.path == "")
+
+    # ------------------------------------------------------------ 言語
+    # gui.py から開いた道具は IML_LANG を継ぐ。そのときも手本どおりの import が通ること。
+    # このプロセスは runtime\ を sys.path に載せているので、載っていない別のプロセスで確かめる。
+    probe = (
+        "import sys; sys.path.insert(0, sys.argv[1]); import modtool; "
+        "print(modtool.use_game_language(sys.argv[2])); "
+        "from instantale_modloader import i18n; print('imported')"
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("IML_") and k != "PYTHONPATH"}
+    env["IML_LANG"] = "en"
+    done = subprocess.run(
+        [sys.executable, "-c", probe, os.path.join(ROOT, "tools"),
+         os.path.join(ROOT, "runtime", "mods", "130_currency_unit")],
+        env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    check("言語: IML_LANG を継いでもローダを import できる",
+          done.returncode == 0 and done.stdout.split() == ["en", "imported"],
+          (done.returncode, done.stdout, done.stderr[-300:]))
 
 finally:
     for key in ("IML_ROOT", "IML_STATE_DIR", "IML_GAME_DIR"):

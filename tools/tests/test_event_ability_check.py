@@ -50,6 +50,9 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 TARGET = "scripts.llm.llm_manager:quest_referee_event_evaluate_new"
+#: 英語表示で使われるプロンプトのモジュール（GAME.md §2.12.3）。
+EN_MANAGER = "scripts.llm.english.llm_manager"
+EN_TARGET = EN_MANAGER + ":quest_referee_event_evaluate_new"
 
 
 def find_mod(suffix):
@@ -555,6 +558,78 @@ def main():
           result.process[0].chance_percent)
     check("会話ログを推定の材料にする",
           llm.asked and "金貨" in llm.asked[0][1][0]["content"], llm.asked)
+
+    print("英語 / 名指しの包みは英語のプロンプトのモジュールにも当たる（llm.wrap_prompt）")
+    from instantale_modloader import i18n as _i18n
+    from instantale_modloader import llm as _llm
+    english = type(sys)(EN_MANAGER)
+
+    def english_evaluate(*args, **kwargs):
+        return None
+    english.quest_referee_event_evaluate_new = english_evaluate
+    for name in module.FREE_ACTION_TARGETS:
+        setattr(english, name, english_evaluate)
+    sys.modules[EN_MANAGER] = english
+    try:
+        module, ctx = fresh_mod(FLAT_BONUS=0)
+        check("日本語用は前と同じ名前で包む", TARGET in ctx.hooks, sorted(ctx.hooks))
+        check("英語の判定にも包みが立つ", EN_TARGET in ctx.hooks, sorted(ctx.hooks))
+        check("英語のマスターAI の4本にも包みが立つ",
+              all(EN_MANAGER + ":" + name in ctx.hooks for name in module.FREE_ACTION_TARGETS), sorted(ctx.hooks))
+        result = Result(RollRequired(5))
+        hook = ctx.hooks[EN_TARGET]
+        hook(lambda *a, **k: result, None, None, None, None, Player({"dexterity": 28}))
+        check("英語の判定でも説得力が上がる（+20%）", result.result_type.credibility == 7,
+              result.result_type.credibility)
+        with _i18n.override("en"):
+            module, ctx = fresh_mod(FLAT_BONUS=0, FREE_ACTION_MODE="keywords")
+            roll = Roll(50)
+            ctx.hooks[EN_MANAGER + ":master_ai_facilitator"](
+                lambda *a, **k: Master([roll]), Player({"dexterity": 28}), None, None, None, None, None,
+                "I sneak quietly past the guard and slip past the gate.", None, None, None)
+            check("英語の行動文を英語の語句の表で読む（dexterity +20%）", roll.chance_percent == 70,
+                  roll.chance_percent)
+    finally:
+        sys.modules.pop(EN_MANAGER, None)
+
+    print("英語 / 語句の表")
+    with _i18n.override("en"):
+        for text, want in (("I heave the fallen beam aside and smash the door.", "strength"),
+                           ("Hiding in the shadows, I sneak quietly behind them.", "dexterity"),
+                           ("I decipher the old runes and analyze the mechanism.", "intelligence"),
+                           ("I search for tracks and inspect the strange marks.", "wisdom"),
+                           ("I try to persuade the merchant and haggle the price.", "charisma"),
+                           ("I endure the poison and push through the cold.", "constitution"),
+                           ("A dragon began to circle, hideous and painted in soot.", None),
+                           ("I just walk on.", None)):
+            got = module.infer_by_keywords(text)
+            check("{!r} -> {}".format(text, want), got == want, got)
+        check("大文字の行動文も読む", module.infer_by_keywords("SNEAK PAST the guards") == "dexterity")
+        check("英語の答えの読み替え", module.normalize_attribute("Agility") == "dexterity"
+              and module.normalize_attribute("Perception") == "wisdom"
+              and module.normalize_attribute("Charisma") == "charisma")
+    check("日本語の世界では日本語の表のまま（英語の文には当たらない）",
+          module.infer_by_keywords("I sneak quietly past the guard.") is None
+          and module.infer_by_keywords("物陰に隠れてこっそり忍び寄る") == "dexterity")
+    check("日本語の世界の読み替えは日本語の表のまま", module.normalize_attribute("Agility") is None
+          and module.normalize_attribute("敏捷") == "dexterity")
+    check("表を渡せばその表で数える",
+          module.infer_by_keywords("I sneak past.", module.INFER_KEYWORDS_EN) == "dexterity")
+
+    print("英語 / 自前のプロンプトに出力の言語の指示を足す")
+    llm = FakeLLM("dexterity")
+    module, ctx = fresh_mod(llm=llm, FLAT_BONUS=0, FREE_ACTION_MODE="llm")
+    free_call(ctx, Master([Roll(50)]), Player({"dexterity": 28}), "物陰に隠れる")
+    sent = llm.asked[0][1][0]["content"] if llm.asked else ""
+    # 問う中身は行動文・think・narration を改行でつないだもの（think と narration は空）。
+    check("日本語の世界ではプロンプトは前と同じ", sent == module.INFER_PROMPT.format(text="物陰に隠れる\n\n"), sent)
+    with _i18n.override("en"):
+        llm = FakeLLM("dexterity")
+        module, ctx = fresh_mod(llm=llm, FLAT_BONUS=0, FREE_ACTION_MODE="llm")
+        free_call(ctx, Master([Roll(50)]), Player({"dexterity": 28}), "I hide behind the crates.")
+        sent = llm.asked[0][1][0]["content"] if llm.asked else ""
+        check("英語の世界では出力の言語の指示が1行入る", _llm.language_rule("en") in sent
+              and sent.startswith(module.INFER_PROMPT.format(text="I hide behind the crates.").rstrip()), sent)
 
     print("安全")
     module, ctx = fresh_mod(FLAT_BONUS=10)

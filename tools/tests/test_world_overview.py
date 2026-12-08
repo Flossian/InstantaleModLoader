@@ -17,6 +17,9 @@
   ずれ      … 保存された文章が差し替えたものと違えば WARN が出る
   1回だけ   … 照合は生成の直後の1回だけ。以後の保存では走らない
   他の書出  … `world_data.json` 以外への書き出しは素通しする
+  英語表示  … 英語のモジュール（`scripts.llm.english.llm_manager_world_generate`）の同じ2つの関数にも
+              包みが当たり、英語の世界の生成でも入力した文章に差し替わる（`llm.wrap_prompt`。TECH.md §5.3）。
+              英語のモジュールが無ければ日本語用だけに当たる
   無事故    … どの経路でも ctx.log_exc が呼ばれない
 
 二段目は `save_world_json:write_obfuscated_json_file` に載る。
@@ -86,6 +89,11 @@ GENERATED = "神が去った後の世界。人々は遺物を巡って争って�
 
 SAVE_KEY = b"Instantale_Save_Key_2026"
 
+JA_MODULE = "scripts.llm.llm_manager_world_generate"
+EN_MODULE = "scripts.llm.english.llm_manager_world_generate"
+# 英語のモジュールが書き直して返してくる文章。
+GENERATED_EN = "A world the gods abandoned, where people fight over relics."
+
 
 def xor_with_key(payload):
     return bytes(b ^ SAVE_KEY[i % len(SAVE_KEY)] for i, b in enumerate(payload))
@@ -112,6 +120,8 @@ class FakeGame:
         self.root = root
         self.response = response
         self.calls = []
+        # 世界の生成が引くプロンプトのモジュール（英語表示では英語のモジュール。GAME.md §2.12.3）
+        self.module_name = JA_MODULE
 
     # -- scripts.llm.llm_manager_world_generate ---------------------------
     def create_world_overview_from_plot(self, world_name, world_overview):
@@ -131,7 +141,7 @@ class FakeGame:
     # -- save_world_json ---------------------------------------------------
     def generate_new_world(self, world_name="", world_overview="",
                            free_facility_enabled=False):
-        llm = sys.modules["scripts.llm.llm_manager_world_generate"]
+        llm = sys.modules[self.module_name]
         if world_overview:
             base = llm.create_world_overview_from_plot(world_name, world_overview)
         else:
@@ -186,14 +196,44 @@ def read_json_with_obfuscation_fallback(path):
         return json.loads(raw.decode("utf-8"))
 
 
-def install_fakes(game, with_codec=True):
+def english_module(game):
+    """英語のモジュール。日本語用とは別の関数を持つ（`llm.prompt_targets` は同じ関数なら飛ばす）。"""
+    module = types.ModuleType(EN_MODULE)
+
+    def create_world_overview_from_plot(world_name, world_overview):
+        game.calls.append(("en_from_plot", world_name, world_overview))
+        return World(world_name=world_name, overview=GENERATED_EN,
+                     structure_description="Three layers of nine areas.",
+                     structure={"connected_settlement_1": "Hazel"})
+
+    def create_world_overview():
+        game.calls.append(("en_no_plot",))
+        return World(world_name="Random World", overview=GENERATED_EN,
+                     structure_description="Three layers of nine areas.",
+                     structure={"connected_settlement_1": "Hazel"})
+
+    module.create_world_overview_from_plot = create_world_overview_from_plot
+    module.create_world_overview = create_world_overview
+    return module
+
+
+def install_fakes(game, with_codec=True, english=False):
     scripts = types.ModuleType("scripts")
     llm_pkg = types.ModuleType("scripts.llm")
-    llm = types.ModuleType("scripts.llm.llm_manager_world_generate")
+    llm = types.ModuleType(JA_MODULE)
     llm.create_world_overview_from_plot = game.create_world_overview_from_plot
     llm.create_world_overview = game.create_world_overview
     llm_pkg.llm_manager_world_generate = llm
     scripts.llm = llm_pkg
+    # 英語のモジュールは英語の回だけ置く（無い回は前の回の控えを残さない）
+    sys.modules.pop("scripts.llm.english", None)
+    sys.modules.pop(EN_MODULE, None)
+    if english:
+        en_pkg = types.ModuleType("scripts.llm.english")
+        en_pkg.llm_manager_world_generate = english_module(game)
+        llm_pkg.english = en_pkg
+        sys.modules["scripts.llm.english"] = en_pkg
+        sys.modules[EN_MODULE] = en_pkg.llm_manager_world_generate
 
     save_world = types.ModuleType("save_world_json")
     save_world.generate_new_world = game.generate_new_world
@@ -257,18 +297,17 @@ def load_mod():
     return module
 
 
-def install(hooks, llm, save_world):
+def install(hooks, llm, save_world, module_name=JA_MODULE):
     """フックを本番と同じ形（モジュールの属性の差し替え）で載せる。"""
     for target, owner, name in (
-            ("scripts.llm.llm_manager_world_generate:"
-             "create_world_overview_from_plot", llm,
+            (module_name + ":create_world_overview_from_plot", llm,
              "create_world_overview_from_plot"),
-            ("scripts.llm.llm_manager_world_generate:create_world_overview",
+            (module_name + ":create_world_overview",
              llm, "create_world_overview"),
             ("save_world_json:write_obfuscated_json_file", save_world,
              "write_obfuscated_json_file")):
         hook = hooks.get(target)
-        if hook is None:
+        if hook is None or owner is None:
             continue
         original = getattr(owner, name)
 
@@ -284,20 +323,27 @@ ROOT = os.path.join(OUT_DIR, "worlds_root")
 LOG_PATH = os.path.join(OUT_DIR, "world_overview.log")
 
 
-def setup(keep_generated=False, response=None, with_codec=True):
-    """mod を適用し、(mod, ctx, game, save_world) を返す。"""
+def setup(keep_generated=False, response=None, with_codec=True, english=False):
+    """mod を適用し、(mod, ctx, game, save_world) を返す。
+
+    `english` なら英語のモジュールも置き、英語の2つの関数にも包みを載せる（世界の生成は英語のモジュールを引く）。
+    """
     shutil.rmtree(ROOT, ignore_errors=True)
     os.makedirs(ROOT, exist_ok=True)
     if os.path.exists(LOG_PATH):
         os.remove(LOG_PATH)
 
     game = FakeGame(ROOT, response=response)
-    llm, save_world = install_fakes(game, with_codec=with_codec)
+    llm, save_world = install_fakes(game, with_codec=with_codec, english=english)
     mod = load_mod()
     mod.KEEP_GENERATED = keep_generated
     ctx = FakeCtx(OUT_DIR)
     mod.apply(ctx)
     install(ctx.hooks, llm, save_world)
+    if english:
+        # 書き出しの実体は言語によらず1つ（上で載せ済み）
+        install(ctx.hooks, sys.modules[EN_MODULE], None, EN_MODULE)
+        game.module_name = EN_MODULE
     return mod, ctx, game, save_world
 
 
@@ -447,6 +493,33 @@ check("読み返しの印は出さない",
       "OK the saved world_data['overview']" not in log_text(),
       log_text()[-400:])
 check("例外を握り潰していない", ctx.errors == [], ctx.errors)
+
+print("\n-- 英語表示（言語別のモジュール） --")
+mod, ctx, game, save_world = setup()
+check("英語のモジュールが無ければ日本語用の2つだけに載る",
+      not any(t.startswith(EN_MODULE) for t in ctx.hooks)
+      and JA_MODULE + ":create_world_overview_from_plot" in ctx.hooks, sorted(ctx.hooks))
+mod, ctx, game, save_world = setup(english=True)
+check("英語のモジュールの2つにも載る",
+      EN_MODULE + ":create_world_overview_from_plot" in ctx.hooks
+      and EN_MODULE + ":create_world_overview" in ctx.hooks
+      and JA_MODULE + ":create_world_overview_from_plot" in ctx.hooks, sorted(ctx.hooks))
+PLOT_EN = "# Setting\nA drowned archipelago ruled by tide-priests. Write nothing about part A."
+save_world.generate_new_world("World E", PLOT_EN, False)
+check("英語の世界の生成が英語のモジュールを通る", ("en_from_plot", "World E", PLOT_EN) in game.calls, game.calls)
+check("英語の世界でも保存された概要が入力した文章そのもの", saved_overview("World E") == PLOT_EN,
+      saved_overview("World E"))
+check("英語のモジュールが書いた文章は混ざらない", GENERATED_EN not in (saved_overview("World E") or ""))
+check("英語の世界でも読み返しが一致する", "OK the saved world_data['overview']" in log_text(),
+      log_text()[-400:])
+mod, ctx, game, save_world = setup(english=True)
+save_world.generate_new_world("Random World", "", False)
+check("英語で概要が空なら本体のまま（記録だけ）",
+      saved_overview("Random World") == GENERATED_EN and "nothing was replaced" in log_text(),
+      (saved_overview("Random World"), log_text()[-300:]))
+check("例外を握り潰していない", ctx.errors == [], ctx.errors)
+sys.modules.pop(EN_MODULE, None)
+sys.modules.pop("scripts.llm.english", None)
 
 shutil.rmtree(ROOT, ignore_errors=True)
 

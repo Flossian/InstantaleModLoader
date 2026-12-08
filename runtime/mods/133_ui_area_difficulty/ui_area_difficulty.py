@@ -45,7 +45,10 @@
 import sys
 import threading
 
-from instantale_modloader import frames, quest_bands, text_filters, ui
+from instantale_modloader import frames, i18n, quest_bands, text_filters, ui
+
+#: 画面に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "ui_area_difficulty.log"
 
@@ -94,6 +97,19 @@ BAND_ESTIMATE = "推定 {lv_min}〜{lv_max}"
 # 空でその1行を出さない。
 # 使える変数: {name} {band} {label}。
 CONFIRM_TEXT = "（{name}の適正Lv: {band}）"
+
+# 上の設定の既定の形（mod.json の既定値と同じ文字列）。
+# 設定の値がこの形のときだけ訳を引き、手で書き換えた形は書いたまま出す（`345_` と同じ）。
+DEFAULT_LABEL_TEXT = i18n.mark("{name}（適正Lv {band}）")
+DEFAULT_BAND_TEXT = i18n.mark("{lv_min}〜{lv_max}")
+DEFAULT_BAND_UNKNOWN_TEXT = i18n.mark("不明")
+DEFAULT_BAND_ESTIMATE_TEXT = i18n.mark("推定 {lv_min}〜{lv_max}")
+DEFAULT_CONFIRM_TEXT = i18n.mark("（{name}の適正Lv: {band}）")
+
+
+def localized(value, default):
+    """設定の値が既定の形と同じときだけ訳を引く。手で書いた形はそのまま。"""
+    return t(default) if value == default else value
 
 # ---------------------------------------------------------------- コード側の設定
 # 行き先一覧のボタンの spec のクラス名。
@@ -180,10 +196,12 @@ def estimate_from_band(band, offset):
 def band_text(values):
     """帯の文字列。引けないときは `BAND_UNKNOWN`（空なら None）。"""
     if values is None:
-        return BAND_UNKNOWN or None
+        return localized(BAND_UNKNOWN, DEFAULT_BAND_UNKNOWN_TEXT) or None
     if values.get("estimated"):
-        return frames.safe_format(BAND_ESTIMATE, **values)
-    template = BAND_SINGLE if values["min"] == values["max"] else BAND
+        return frames.safe_format(
+            localized(BAND_ESTIMATE, DEFAULT_BAND_ESTIMATE_TEXT), **values)
+    template = (BAND_SINGLE if values["min"] == values["max"]
+                else localized(BAND, DEFAULT_BAND_TEXT))
     return frames.safe_format(template, **values)
 
 
@@ -251,7 +269,7 @@ def apply(ctx):
         values, band = values_of(app, area)
         if band is None or not values["name"]:
             return None, values
-        label = frames.safe_format(LABEL, **values)
+        label = frames.safe_format(localized(LABEL, DEFAULT_LABEL_TEXT), **values)
         values["label"] = label
         return label, values
 
@@ -387,7 +405,8 @@ def apply(ctx):
             state["confirm"].pop(threading.get_ident(), None)
             if window is not None and CONFIRM_TEXT and not window["seen"]:
                 try:
-                    line = frames.safe_format(CONFIRM_TEXT, **window["values"])
+                    line = frames.safe_format(
+                        localized(CONFIRM_TEXT, DEFAULT_CONFIRM_TEXT), **window["values"])
                     write("confirm: no line carried {!r}; adding {!r}".format(
                         window["name"], line))
                     screen.say(app, line)

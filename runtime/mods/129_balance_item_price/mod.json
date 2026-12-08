@@ -10,7 +10,7 @@
     "en": "Reprices items from their own category, ability scores and rarity, instead of the flat scale the game uses",
     "ja": "アイテムの値段を、種別・能力値・レア度から付け直す。素のゲームがレア度をほぼ無視して一律に安いのを直す"
   },
-  "version": "4",
+  "version": "5",
   "author": "R01/Flossian",
   "settings": {
     "PRICE_SCALE": {
@@ -163,8 +163,8 @@
         "en": "Rarity multiplier: epic"
       },
       "note": {
-        "ja": "",
-        "en": ""
+        "ja": "レア度が epic のアイテムの値段に掛かる",
+        "en": "Applied to items of epic rarity"
       }
     },
     "RARITY_LEGENDARY": {
@@ -177,8 +177,8 @@
         "en": "Rarity multiplier: legendary"
       },
       "note": {
-        "ja": "",
-        "en": ""
+        "ja": "レア度が legendary のアイテムの値段に掛かる",
+        "en": "Applied to items of legendary rarity"
       }
     },
     "RARITY_MYTHIC": {
@@ -191,8 +191,8 @@
         "en": "Rarity multiplier: mythic"
       },
       "note": {
-        "ja": "",
-        "en": ""
+        "ja": "レア度が mythic のアイテムの値段に掛かる",
+        "en": "Applied to items of mythic rarity"
       }
     },
     "UPGRADE_STEP": {

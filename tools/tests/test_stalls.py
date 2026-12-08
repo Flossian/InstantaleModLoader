@@ -423,6 +423,19 @@ crash_in("Thread-3 (execute)", KeyError("229"), tb)
 check("同じ文は続けて出さない", not APP["app"].texts, APP["app"].texts)
 check("出さなくても待機は終える", finished == [APP["app"]])
 
+from instantale_modloader import i18n  # noqa: E402
+
+reset()
+finished[:] = []
+APP["app"] = App(enabled=False)
+with i18n.override("en"):
+    crash_in("Thread-3 (execute)", KeyError("229"), tb)
+texts = APP["app"].texts
+check("英語の画面では英語で出す（書き出しの印も）", texts and texts[-1].split("\n")[0].startswith(
+      "[MOD Loader] Processing stopped partway: KeyError: '229' (via 915_facility_investment).")
+      and texts[-1].split("\n")[1].startswith("[MOD Loader] The choices were restored"), texts)
+reset()
+
 reset()
 finished[:] = []
 APP["app"] = App(enabled=True)

@@ -23,6 +23,9 @@
   経路       偽の LlamaCppClient の chat に流すと system の役の一文が直り世界が付く。
              絵の関数へ渡る前置きと否定が直る。[TEXT] / [IMAGE] がログに残る
   自己検証の移し 前は注入のたびに走らせていた固定の見本の確かめ（語り・町・会話・世界なし・前置き）
+  英語表示   英語のプロンプトの役の一文（dark / medieval fantasy RPG・TRPG）・許可の理由・魔法の前提・
+             冒険者の項を英語の表で直し、英語の世界の塊を足す。日本語の文は英語表示で、英語の文は日本語表示で触らない。
+             表に無い言語は何もしない
 """
 
 import importlib.util
@@ -142,6 +145,73 @@ POLICY_ONLY = ["【違法・安全ポリシー違反・禁止表現の基準】\
 WORLD_TEXT = ["【世界の情報】\n- 世界の概要: 救いのないダークファンタジーRPGの世界。", "質問"]
 
 WORLD = {"world_data": {"name": "見本の都市", "overview": "剣も魔法も無い企業都市。人々は義体と銃で生きる。"}}
+
+# ---------------------------------------------------------------- 英語表示の見本
+# 英語のプロンプトの実物（prompts_en_run2/3.jsonl）と、英語のモジュールの定数の文の書き出し（GAME.md §2.12.3）。
+EN_ROLES = [
+    ("You are the game master of a dark fantasy TRPG. Use plain style (non-polite form).",
+     "You are the game master of a TRPG. Use plain style (non-polite form)."),
+    ("You are a character generation AI for a dark fantasy RPG.", "You are a character generation AI for an RPG."),
+    ("You are the character generation AI for the mature, rugged, and merciless dark fantasy RPG 'Instantale'.",
+     "You are the character generation AI for the RPG 'Instantale'."),
+    ("You are the character-generation AI for a gritty, merciless dark fantasy RPG intended for adult players.",
+     "You are the character-generation AI for an RPG."),
+    ("You are the overseer of a dark fantasy RPG intended for adult players.", "You are the overseer of an RPG."),
+    ("You are the administrator of a so-called adult dark fantasy RPG.The player has just submitted it.",
+     "You are the administrator of an RPG.The player has just submitted it."),
+    ("You are in charge of generating background images for a medieval fantasy RPG visual novel.",
+     "You are in charge of generating background images for an RPG visual novel."),
+    ("As the base model of a dark fantasy TRPG system, you have the following role:1. Neutral Dungeon Manager:",
+     "As the base model of a TRPG system, you have the following role:1. Neutral Dungeon Manager:"),
+    ("You are an NPC in a dark fantasy RPG.The player has just begun training.",
+     "You are an NPC in an RPG.The player has just begun training."),
+    ("You are the GM of a dark fantasy RPG.", "You are the GM of an RPG."),
+]
+EN_NARRATOR = ["You are responsible for weaving the story of a dark fantasy RPG.Given the player's <current action> "
+               "(described in the user role), write 1–2 sentences of scene narration as its result.",
+               "<current action> Enter the tavern"]
+EN_TALK = ["[Overall Instructions]You are the manager of RPG conversation events and reproduce behavior as an NPC.\n"
+           "【Region information】\n- Area: Sample Port\n"
+           "【Criteria for Illegality, Safety Policy Violations, and Prohibited Expressions】\n"
+           "- Since this is dark fantasy, criminal acts such as theft, violence, assassination, and combat are allowed.\n"
+           "- Sexual content involving minors (under 18) is absolutely prohibited.", "Hello"]
+EN_FACILITATOR = ["You are the Game Master.\n- Because this is dark fantasy, criminal acts such as theft, violence, "
+                  "assassination, and combat are permitted."]
+EN_CHECK_ILLEGAL = ["You are the administrator of a so-called adult dark fantasy RPG.The player has just submitted the "
+                    "protagonist character settings.Please evaluate whether there are any issues in the following items.\n"
+                    "- Because this is a dark fantasy setting, character settings such as murderer, thief, slave, or "
+                    "sacrifice are allowed.", "【Character Settings】- Protagonist Name: Sample"]
+EN_CREATE_LOOK = ["You are the overseer of a dark fantasy RPG intended for adult players.\n"
+                  "Based on the world setting and background, please set the appearance category of the story’s "
+                  "protagonist and an English image generation prompt for their standing illustration.\n"
+                  "The following will be automatically appended to your output: [medieval, masterpiece, high quality, "
+                  "full body, standing, black background, {category}], so you do not need to include anything similar.",
+                  "【Settings】\n- Protagonist’s name: Sample\n"]
+EN_TRAIT = ["You are the character-generation AI for a gritty, merciless dark fantasy RPG intended for adult players.\n"
+            "Based on the character data, trait request given by the user, and the specifications below, please generate "
+            "**the amount of points that must be spent to obtain one trait to be added to the character**.\n"
+            "【Other】\n- Not everyone in this world can chant great arts that borrow the powers of magic, spirits, gods, "
+            "demons, or nature; nor does that mean they necessarily possess some other clearly defined power for battle "
+            "instead. Everything depends on each individual’s talent and origin.",
+            "【Character Data】\n- name: Sample\n\n【Trait Request】\n- An instinct"]
+EN_ADVENTURERS = ("In this world, there are guilds and professional adventurers who belong to them, but it is not a job "
+                  "full of dreams. Their social standing is low, and most of them barely manage to scrape by from day "
+                  "to day by combining it with day labor. Even the few who gain some success usually find another way "
+                  "to live and then retire.")
+EN_COMMON = ["You are a world map generator for a dark fantasy RPG. Following the given world overview and instructions, "
+             "generate detailed information for a single area.",
+             "Please generate detailed information for an area.\n[Shared Worldview]- Adventurers: " + EN_ADVENTURERS
+             + " - Areas: The world is divided into several areas.\n[Procedure]\n1. Describe the base.\n"
+             "[World Data]\n- World overview: Sample overview"]
+EN_OVERVIEW = ["You are responsible for generating the world itself for a dark fantasy RPG.",
+               "Please generate an overview of an interesting world.\n[Shared Worldview]- Adventurers: " + EN_ADVENTURERS
+               + "\n[Preset Settings]\n- World name: Sample\n- World overview: Sample overview\n[Procedure]\n1."]
+EN_NO_PLOT = ["You are responsible for generating the world itself for a dark fantasy RPG.",
+              "Please generate an overview of an interesting world.\n[Shared Worldview]\n- Adventurers: In this world "
+              "there are guilds and professional adventurers belonging to them, but it is not a glamorous job.\n"
+              "[Procedure]\n1."]
+EN_WORLD_TEXT = ["【World information】\n- Worldview: A hopeless dark fantasy RPG world.", "question"]
+WORLD_EN = {"world_data": {"name": "Sample City", "overview": "A corporate city with no swords and no magic."}}
 
 CHARACTER_PREFIX = ("full-body, masterpiece,high quality, detailed face, medieval, dark fantasy, watercolor, "
                     "standing,shabby, young man, pale skin, empty background,black background,wallpaper")
@@ -283,6 +353,72 @@ def main():
     check("長い概要も全文（改行も残す）", long_overview in got[0] and (long_overview + "…") not in got[0], done)
     check("名前と記録の頭は1行に畳んで切る", mod.clip(" 一行目\n二行目 ", 80) == "一行目 二行目"
           and mod.clip("名" * 90, 80) == "名" * 80 + "…")
+
+    # -- 英語表示 ----------------------------------------------------------------
+    print("\n[英語表示]")
+    from instantale_modloader import i18n
+    check("日本語表示では英語の本文を触らない",
+          all(mod.rewrite(t, WORLD_EN) == (None, []) for t in (EN_NARRATOR, EN_TALK, EN_FACILITATOR, EN_CHECK_ILLEGAL)))
+    with i18n.override("en"):
+        for before, after in EN_ROLES:
+            got, done = mod.rewrite([before, "【World information】"], WORLD_EN)
+            check("英語の役: " + before[:40], got is not None and got[0] == after and done == ["role"], got)
+        check("英語: 世界の文の中の語には当てない", mod.rewrite(EN_WORLD_TEXT, WORLD_EN) == (None, []))
+        got, done = mod.rewrite(EN_NARRATOR, WORLD_EN)
+        check("英語の語り: 役の一文を直し、英語の世界の塊を足す", done == ["role", "world"]
+              and got[0].startswith("You are responsible for weaving the story of an RPG.")
+              and "\n\n【This world】\n- World name: Sample City\n- World overview: A corporate city with no swords "
+                  "and no magic.\n- Match depictions, characters, and items to this world's technology, culture, "
+                  "and atmosphere.\n" in got[0]
+              and got[1] == EN_NARRATOR[1], got)
+        check("英語の語り: 2度目は何もしない", mod.rewrite(got, WORLD_EN) == (None, []))
+        check("英語の語り: 世界が読めなければ既定のまま", mod.rewrite(EN_NARRATOR, None) == (None, []))
+        got, done = mod.rewrite(EN_TALK, WORLD_EN)
+        check("英語の会話: 許可の理由だけ（【Region information】で世界あり・役の一文は無い）", done == ["policy"]
+              and "- Since this is a game, criminal acts such as theft" in got[0]
+              and "dark fantasy" not in got[0], got)
+        got, done = mod.rewrite(EN_FACILITATOR, None)
+        check("英語の GM: Because this is dark fantasy → a game", done == ["policy"]
+              and "- Because this is a game, criminal acts" in got[0], got)
+        got, done = mod.rewrite(EN_CHECK_ILLEGAL, WORLD_EN)
+        check("英語の内容の審査: 世界が無ければ役は残し、許可の理由だけ直す", done == ["policy"]
+              and "a so-called adult dark fantasy RPG" in got[0]
+              and "- Because this is a game, character settings such as murderer" in got[0], got)
+        in_world_en = lambda texts: texts[:-1] + [texts[-1] + "\n\n【This world's data】\n- World overview: Sample"]  # noqa: E731
+        got, done = mod.rewrite(in_world_en(EN_CREATE_LOOK), WORLD_EN)
+        check("英語の立ち絵の要素: 143_ の世界があればジャンルと一覧の medieval を外し、世界は足さない",
+              done == ["role", "list"] and mod.HEADS_WORLD["en"] not in "".join(got)
+              and "[masterpiece, high quality" in got[0] and got[0].startswith("You are the overseer of an RPG.\n"), got)
+        check("英語の立ち絵の要素: 世界が無ければ既定のまま", mod.rewrite(EN_CREATE_LOOK, WORLD_EN) == (None, []))
+        got, done = mod.rewrite(in_world_en(EN_TRAIT), WORLD_EN)
+        check("英語の特質の生成: 魔法の前提の文を外し、世界は足さない", done == ["role", "magic"]
+              and "magic, spirits" not in got[0]
+              and "【Other】\n- Not everyone necessarily has a clearly defined power for battle. Everything depends" in got[0]
+              and mod.HEADS_WORLD["en"] not in "".join(got), got[0][-260:])
+        check("英語の特質の生成: 世界が無ければ魔法の文も残す", mod.rewrite(EN_TRAIT, WORLD_EN) == (None, []))
+        got, done = mod.rewrite(EN_COMMON, WORLD_EN)
+        check("英語の町の生成: 冒険者の項だけを絞り、エリアの項と後ろの文は残す", done == ["role", "common"]
+              and "not a job full of dreams" not in got[1]
+              and "[Shared Worldview]- Adventurers: In this world, there are guilds and professional adventurers who "
+                  "belong to them. What guilds and adventurers are called and how they are depicted may follow the "
+                  "world. However, use the facility type values (type) exactly as specified, such as guild. - Areas: "
+                  "The world is divided" in got[1]
+              and got[1].endswith("[World Data]\n- World overview: Sample overview"), got[1])
+        got, done = mod.rewrite(EN_OVERVIEW, WORLD_EN)
+        check("英語の世界の生成（概要あり）: 冒険者の項を絞り、次の見出しの手前の改行を残す", done == ["role", "common"]
+              and "such as guild.\n[Preset Settings]\n- World name: Sample" in got[1]
+              and got[0] == "You are responsible for generating the world itself for an RPG.", got)
+        check("英語の世界の生成（概要なし）: 遊んでいる世界を足さず、既定のまま",
+              mod.rewrite(EN_NO_PLOT, WORLD_EN) == (None, []))
+        check("英語表示では日本語の本文を触らない",
+              all(mod.rewrite(t, WORLD) == (None, []) for t in (NARRATOR, TALK, POLICY_ONLY, COMMON)))
+        check("英語: 設定を全部切れば何もしない",
+              mod.rewrite(EN_TALK, WORLD_EN, role=False, add_world=False, policy=False, common=False, image=False)
+              == (None, []))
+    check("表に無い言語は何もしない（日本語の型で探さない）",
+          mod.rewrite(TALK, WORLD, lang="zh-Hant") == (None, [])
+          and mod.rewrite(NARRATOR, WORLD, lang="zh-Hant") == (None, []))
+    check("lang を渡せば表示の言語によらず英語の型", mod.rewrite(EN_FACILITATOR, None, lang="en")[1] == ["policy"])
 
     # -- 上限の判定（ローダの llm.text_limit。同梱の MOD は使わなくなったが公開している口） --
     print("\n[上限の判定]")

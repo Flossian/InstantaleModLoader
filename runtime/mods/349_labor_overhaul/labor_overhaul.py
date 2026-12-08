@@ -36,10 +36,12 @@ import os
 import random
 import sys
 
-from instantale_modloader import (abilities, choices, durations, frames, ids, items, llm, modfacility, modnpc,
+from instantale_modloader import (abilities, choices, durations, frames, i18n, ids, items, llm, modfacility, modnpc,
                                   npcs, prices, state as loader_state, town_events, ui, value_limits)
 
 from . import rules, view, window
+
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。`tools/check_mods.py` が AST で突き合わせる）
 TERM_DAYS = 90                   # 役場の「働く」1回の長さ（日。29歳まで）。ゲームは 3ヵ月
@@ -111,72 +113,89 @@ ITEM_VALUE_TERMS = 2
 ITEM_FALLBACK_PERCENT = 20
 
 # ---- 文（ゲーム画面の文は常体）
-BACK_LABEL = "仕事に戻る"
-LIST_TEXT = "{area}の募集の一覧に目を通した。"
+# 画面の文には印（i18n.mark）を付け、出す所で t() を通す（訳は lang/en.json）。
+# 募集・契約の控え（state と選択肢の画面の控え）、プロンプト、人生の記録には原文のまま書き、画面に出す所でだけ訳す。
+BACK_LABEL = i18n.mark("仕事に戻る")
+LIST_TEXT = i18n.mark("{area}の募集の一覧に目を通した。")
 # 一覧の1件は句点を挟まない1行にする（本文は句点ごとに行が分かれるので、1件が何行にもなる）
-LIST_ROW = "・{name}（{details}）"
+LIST_ROW = i18n.mark("・{name}（{details}）")
 LIST_ABILITIES = "{abilities}"
 LIST_PAY = "{period} {pay}G"
-LIST_RANK = "勤続 {rank}"
-LIST_SEP = "／"
-LIST_EMPTY = "いま応じられる募集は無い。"
-OTHER_CONTRACT_TEXT = "{name}の契約がまだ残っている。終えるまで、ほかの仕事は引き受けられない。"
-GROWTH_TEXT = "この街での労働の実績は +{growth}（務め終えた契約 {done} 回）"
-GROWTH_UP_TEXT = "{area}での働きぶりが知られ、この街の賃金の水準が上がった（実績 +{growth}）。"
-JOB_LABEL = "{name}({pay}G)"
-EMPLOYER_NAME = "{place}の{role}"
-PORTER_NAME = "日雇いの人足"
-PORTER_WORK = "頼まれた力仕事をこなす。"
-RELIEF_NAME = "臨時の募集・{event}の対応"
-LIST_LAST = "前回の仕事"
-RELIEF_WORK = "街の困り事を片付ける。務め終えると事態が1段収まる。"
-INCIDENT_TEXT = "{event}の影響で、賃金は普段の{percent}%になっている。"
+LIST_RANK = i18n.mark("勤続 {rank}")
+LIST_SEP = i18n.mark("／")
+LIST_EMPTY = i18n.mark("いま応じられる募集は無い。")
+OTHER_CONTRACT_TEXT = i18n.mark("{name}の契約がまだ残っている。終えるまで、ほかの仕事は引き受けられない。")
+GROWTH_TEXT = i18n.mark("この街での労働の実績は +{growth}（務め終えた契約 {done} 回）")
+GROWTH_UP_TEXT = i18n.mark("{area}での働きぶりが知られ、この街の賃金の水準が上がった（実績 +{growth}）。")
+#: 日本語の文字は無いが、英語では括弧の前に空白を入れるので訳の表に載せる（OPTION_LABEL・TERM_LABEL も同じ）。
+JOB_LABEL = i18n.mark("{name}({pay}G)")
+#: 仕事の名前の形。控えとプロンプトには原文で組み、画面では `shown_name` が組み直す。
+EMPLOYER_NAME = i18n.mark("{place}の{role}")
+PORTER_NAME = i18n.mark("日雇いの人足")
+PORTER_WORK = i18n.mark("頼まれた力仕事をこなす。")
+RELIEF_NAME = i18n.mark("臨時の募集・{event}の対応")
+LIST_LAST = i18n.mark("前回の仕事")
+RELIEF_WORK = i18n.mark("街の困り事を片付ける。務め終えると事態が1段収まる。")
+INCIDENT_TEXT = i18n.mark("{event}の影響で、賃金は普段の{percent}%になっている。")
+#: 街の出来事の名前が無いときの呼び名（文の中に埋める形。札の種類の札の「街の出来事」とは訳を分ける）。
+INCIDENT_FALLBACK = i18n.mark("街の出来事", _ctx="文中")
+#: ゲームのボタンと同じ字。画面ではゲームの表で引く（i18n.game）。
 CANCEL_LABEL = "やめる"
-CANCEL_TEXT = "募集の一覧を閉じた。"
-TERM_TEXT = "{name}。{period}ごとに{pay}G。どれだけ働く？"
-TERM_LABEL = "{period}({total}G)"
-START_TEXT = "{name}で働き始めた。"
+CANCEL_TEXT = i18n.mark("募集の一覧を閉じた。")
+TERM_TEXT = i18n.mark("{name}。{period}ごとに{pay}G。どれだけ働く？")
+TERM_LABEL = i18n.mark("{period}({total}G)")
+START_TEXT = i18n.mark("{name}で働き始めた。")
 #: 施設の仕事（名前が「〈施設名〉の〈役名〉」）を始めたとき。
-START_ROLE_TEXT = "{name}として働き始めた。"
-WORK_LABEL = "働く(あと{left}回)"
-QUIT_LABEL = "途中でやめる"
-WORKED_TEXT = "{period}を働いて過ごし、{pay}Gを得た。"
-WORKED_NOTHING = "{period}を働いて過ごしたが、今回の賃金は残らなかった。"
-OPTION_LABEL = "{label}({ability} {percent}%)"
+START_ROLE_TEXT = i18n.mark("{name}として働き始めた。")
+WORK_LABEL = i18n.mark("働く(あと{left}回)")
+QUIT_LABEL = i18n.mark("途中でやめる")
+WORKED_TEXT = i18n.mark("{period}を働いて過ごし、{pay}Gを得た。")
+WORKED_NOTHING = i18n.mark("{period}を働いて過ごしたが、今回の賃金は残らなかった。")
+OPTION_LABEL = i18n.mark("{label}({ability} {percent}%)")
 #: 選択肢の文言と確率の括弧を合わせた字数がこれを超えたら、括弧の前で改行する（窓の横縦の比で分ける）。
 #: 選択肢の列は 4:3 の窓では細く、ゲームが語の途中で折り返した（「賢／さ」「1,542／円」）。
 WRAP_CHARS_NARROW = 12
 WRAP_CHARS_WIDE = 18
+#: 画面の言語ごとの1行の字数（狭い窓, 広い窓）。表に無い言語は英語の値（MOD の画面の文は en の訳で出る）。
+#: 英語は半角の字なので日本語の約2倍（日本語の値のままでは英語の仕事名がほぼ毎回超え、一覧から賃金が消えた）。
+#: 英語の広い窓の値は、1920×1080 の実機でボタンの1行に収まった字数（33字）より少し狭く取った。
+WRAP_CHARS = {"ja": (WRAP_CHARS_NARROW, WRAP_CHARS_WIDE), "en": (20, 30)}
+#: ゲームが語の切れ目で折り返す言語（言語コード → 真偽。表に無い言語は英語と同じ扱い）。
+#: 語の途中で切れないので、一覧の括弧は2行を超えるときだけ外し、括弧の前だけで1行を超える選択肢には改行を差し込まない
+#: （差し込むと括弧が3行目に回る）。
+WORD_WRAP = {"ja": False, "en": True}
 WRAP_NARROW_RATIO = 1.6
-RESULT_PAY = "今回の賃金は{pay}Gになった。"
-FIRED_TEXT = "{name}の仕事は、ここで打ち切りになった。"
-FINISH_TEXT = "{name}の契約を務め終えた。稼ぎは合わせて{total}G。"
-FINISH_BONUS = "満了の割増として{bonus}Gが上乗せされた。"
-RANK_UP_TEXT = "{where}で「{rank}」と認められた。"
-QUIT_TEXT = "{name}の仕事を途中でやめた。ここまでの稼ぎは{total}G。"
-QUIT_BARRED = "{owner}は当分、仕事を回してくれないだろう。"
-OWNER_FALLBACK = "雇い主"
-PLACE_FALLBACK = "持ち場"
-AREA_FALLBACK = "この土地"
+RESULT_PAY = i18n.mark("今回の賃金は{pay}Gになった。")
+FIRED_TEXT = i18n.mark("{name}の仕事は、ここで打ち切りになった。")
+FINISH_TEXT = i18n.mark("{name}の契約を務め終えた。稼ぎは合わせて{total}G。")
+FINISH_BONUS = i18n.mark("満了の割増として{bonus}Gが上乗せされた。")
+RANK_UP_TEXT = i18n.mark("{where}で「{rank}」と認められた。")
+QUIT_TEXT = i18n.mark("{name}の仕事を途中でやめた。ここまでの稼ぎは{total}G。")
+QUIT_BARRED = i18n.mark("{owner}は当分、仕事を回してくれないだろう。")
+#: 名前が引けないときの呼び名。控えとプロンプトには原文で書き、画面では `shown_owner` などが既定と同じときだけ訳す。
+OWNER_FALLBACK = i18n.mark("雇い主")
+PLACE_FALLBACK = i18n.mark("持ち場")
+AREA_FALLBACK = i18n.mark("この土地")
 
-ILLEGAL_LIST_TEXT = "表に出せない仕事の口が、いくつか回ってきている。"
-ILLEGAL_ROW = "・{name}（{period} {pay}G／危険 {risks} {percent}%）"
-ILLEGAL_TROUBLE_TEXT = "街が{event}で乱れているぶん、裏の仕事の払いは良い。"
-ILLEGAL_LOCKED_TEXT = "もっと割のいい口は、ここで仕事を重ねた者にしか回ってこない。"
-ILLEGAL_TERM_TEXT = "{name}。{period}ごとに{pay}G。受けたら最後まで降りられない。"
-ILLEGAL_START_TEXT = "{name}を引き受けた。"
-ILLEGAL_WORK_LABEL = "仕事に出る(あと{left}回)"
-ILLEGAL_WORKED_TEXT = "{period}を裏の仕事に費やし、{pay}Gを得た。"
-CRACKDOWN_TEXT = "取り締まりに踏み込まれた。逃げ切ったが顔を見られ、今回の稼ぎは置いてきた。"
-RETALIATION_TEXT = "仕事の相手方から仕返しを受けた。今回の稼ぎに加えて{loss}Gを奪われた。"
-BETRAYAL_TEXT = "組んでいた者に売られた。ここまでの稼ぎ{loss}Gは消え、役人に名前が伝わった。仕事は打ち切りになった。"
+ILLEGAL_LIST_TEXT = i18n.mark("表に出せない仕事の口が、いくつか回ってきている。")
+ILLEGAL_ROW = i18n.mark("・{name}（{period} {pay}G／危険 {risks} {percent}%）")
+ILLEGAL_TROUBLE_TEXT = i18n.mark("街が{event}で乱れているぶん、裏の仕事の払いは良い。")
+ILLEGAL_LOCKED_TEXT = i18n.mark("もっと割のいい口は、ここで仕事を重ねた者にしか回ってこない。")
+ILLEGAL_TERM_TEXT = i18n.mark("{name}。{period}ごとに{pay}G。受けたら最後まで降りられない。")
+ILLEGAL_START_TEXT = i18n.mark("{name}を引き受けた。")
+ILLEGAL_WORK_LABEL = i18n.mark("仕事に出る(あと{left}回)")
+ILLEGAL_WORKED_TEXT = i18n.mark("{period}を裏の仕事に費やし、{pay}Gを得た。")
+#: 危険の結果の3文は、物語欄（訳す）と雇い主の一言のプロンプトに渡す出来事の控え（原文）の両方に使う。
+CRACKDOWN_TEXT = i18n.mark("取り締まりに踏み込まれた。逃げ切ったが顔を見られ、今回の稼ぎは置いてきた。")
+RETALIATION_TEXT = i18n.mark("仕事の相手方から仕返しを受けた。今回の稼ぎに加えて{loss}Gを奪われた。")
+BETRAYAL_TEXT = i18n.mark("組んでいた者に売られた。ここまでの稼ぎ{loss}Gは消え、役人に名前が伝わった。仕事は打ち切りになった。")
 #: 失う稼ぎが無かったとき（この契約で、まだ稼ぎが残っていない）。
-BETRAYAL_TEXT_EMPTY = "組んでいた者に売られた。役人に名前が伝わり、仕事は打ち切りになった。"
-ILLEGAL_FINISH_TEXT = "{name}を務め終えた。稼ぎは合わせて{total}G。"
-BRIBE_LABEL = "{label}({cost}G・{ability} {percent}%)"
-BRIBE_PAID = "見張りに{cost}Gを握らせた。"
-ITEM_TEXT = "{owner}から「{item}」を受け取った。"
-ITEM_FALLBACK_TEXT = "{owner}から心付けとして{pay}Gを受け取った。"
+BETRAYAL_TEXT_EMPTY = i18n.mark("組んでいた者に売られた。役人に名前が伝わり、仕事は打ち切りになった。")
+ILLEGAL_FINISH_TEXT = i18n.mark("{name}を務め終えた。稼ぎは合わせて{total}G。")
+BRIBE_LABEL = i18n.mark("{label}({cost}G・{ability} {percent}%)")
+BRIBE_PAID = i18n.mark("見張りに{cost}Gを握らせた。")
+ITEM_TEXT = i18n.mark("{owner}から「{item}」を受け取った。")
+ITEM_FALLBACK_TEXT = i18n.mark("{owner}から心付けとして{pay}Gを受け取った。")
 #: 品揃えの雛形を持たない施設で、雇い主が渡す品を LLM に書かせる頼み（`312_` の新しい品揃えと同じ項目）。
 ITEM_PROMPT = (
     "あなたはRPGのアイテムの作り手だ。\n【指示】\n"
@@ -184,31 +203,35 @@ ITEM_PROMPT = (
     "{place}の仕事や{owner}の職業にちなむ物にする。\n\n"
     "【場所】\n土地: {area}\n施設: {place}（{kind}）\n{description}\n\n"
     "【アイテムの生成要素】\n"
-    "- item_name: 日本語で。\n"
-    "- description: 日本語で1〜2文。\n"
+    "- item_name: {language}で。\n"
+    "- description: {language}で1〜2文。\n"
     "- item_type と item_sub_type: 次の組から選ぶ。{types}\n"
     "- item_appearance: 英語で短い一文、画像の選択に使う。"
     "(例:['A worn leather pouch tied with a frayed cord.'])\n"
     "- rarity: {rarities} のいずれか。礼の品なので common か rare。\n")
+#: 礼の品の名前の上限（字）。英語は日本語の1字がおよそ2〜3字に当たる見込みで 80。
+ITEM_NAME_LIMIT = 40
+ITEM_NAME_LIMITS = {"ja": ITEM_NAME_LIMIT, "en": 80}
 ITEM_REQUEST = "＜礼の品＞"
 ITEM_MANAGER = "mod_labor_gift_item"
 ITEM_TIMEOUT = 60
 
 # 募集のウィンドウ（見出しと添え書き）
-WINDOW_TITLE = "労働の募集"
-WINDOW_TITLE_ILLEGAL = "闇労働の募集"
-WINDOW_GROWTH = ("この街での実績", "+{growth}（満了 {done}回）")
-WINDOW_ROTATE = ("募集の更新まで", "あと {days}日")
-WINDOW_TERM = ("1回の長さ", "{period}")
-WINDOW_TERM_AGE = ("1回の長さ", "{period}（{age}歳）")
-WINDOW_OWNER = ("雇い主", "{owner}")
-WINDOW_RANK = ("勤続", "{rank}")
-WINDOW_ILLEGAL_TERM = ("1回の長さ", "{period}")
+WINDOW_TITLE = i18n.mark("労働の募集")
+WINDOW_TITLE_ILLEGAL = i18n.mark("闇労働の募集")
+WINDOW_GROWTH = (i18n.mark("この街での実績"), i18n.mark("+{growth}（満了 {done}回）"))
+WINDOW_ROTATE = (i18n.mark("募集の更新まで"), i18n.mark("あと {days}日"))
+WINDOW_TERM = (i18n.mark("1回の長さ"), "{period}")
+WINDOW_TERM_AGE = (i18n.mark("1回の長さ"), i18n.mark("{period}（{age}歳）"))
+WINDOW_OWNER = (i18n.mark("雇い主"), "{owner}")
+WINDOW_RANK = (i18n.mark("勤続"), "{rank}")
+WINDOW_ILLEGAL_TERM = (i18n.mark("1回の長さ"), "{period}")
 # 務め終えた場面
+#: ゲームのボタンと同じ字。画面ではゲームの表で引く（i18n.game）。
 FINISH_OK_LABEL = "やった"
-FINISH_SAY = "{owner}:「{line}」"
-FINISH_FALLBACK = "よく務めてくれた。また手が要るときは頼む"
-FINISH_FALLBACK_ILLEGAL = "上出来だ。次の口が来たら、また回してやる"
+FINISH_SAY = i18n.mark("{owner}:「{line}」")
+FINISH_FALLBACK = i18n.mark("よく務めてくれた。また手が要るときは頼む")
+FINISH_FALLBACK_ILLEGAL = i18n.mark("上出来だ。次の口が来たら、また回してやる")
 #: 雇い主の一言の頼み（LLM へ）。人物の欄は世界の人物の控えから写す。
 FINISH_PROMPT = (
     "あなたはゲームの登場人物を演じ、その人物の台詞を1つだけ書く係です。\n"
@@ -223,7 +246,11 @@ FINISH_PROMPT = (
 FINISH_SITUATION = "{player}が、{owner}の営む{place}で{period}働く契約を務め終えた。"
 FINISH_SITUATION_ILLEGAL = "{player}が、{owner}から回された表に出せない仕事「{name}」を{period}務め終えた。"
 FINISH_NO_EVENTS = "（目立った出来事は無かった）"
-FINISH_LINE_MAX = 80
+#: 一言の書き方の1行（`FINISH_PROMPT` の中の行）と、日本語でない世界で差し替える文。
+#: 英語は日本語の1字がおよそ2〜3字に当たる見込みで、頼む長さ 60 字を 150 字にする。
+#: 取り出した一言は物語欄にだけ出すので切らない。
+FINISH_RULE_LINE = "- 日本語で、かぎ括弧を付けず、台詞だけを1〜2文・60字まで\n"
+FINISH_RULE_LINES = {"ja": FINISH_RULE_LINE, "en": "- 英語で、引用符を付けず、台詞だけを1〜2文・150字まで\n"}
 FINISH_TIMEOUT = 60
 FINISH_MANAGER = "mod_labor_finish_line"
 
@@ -235,6 +262,19 @@ RECORD_FIRED = "{player}は{area}の{name}に従事したが、{period}で暇を
 RECORD_ILLEGAL = "{player}は{area}で{period}のあいだ表に出せない仕事を引き受け、報酬を得た。"
 RECORD_ILLEGAL_FIRED = "{player}は{area}で表に出せない仕事を引き受けたが、{period}で仲間に売られた。"
 RECORD_ILLEGAL_QUIT = "{player}は{area}で表に出せない仕事を引き受けたが、{period}で手を引いた。"
+#: 日本語でない世界の人生の記録。仕事の名前・土地・期間は画面に出す形で埋める。
+#: 日本語の文はゲームの訳の表に当たらず日本語のまま残るので、その言語の文で書く（ローダの旅の記録の直しと同じ考え。TECH.md §3.3.3）。
+#: 英語の印はゲームの訳の表の労働の記録の訳（`〈Work log〉…`）と同じ字。
+RECORD_TEXTS = {"en": {
+    "mark": "〈Work log〉",
+    "player": "the protagonist",
+    "finished": "{player} served out {period} of work ({name}) in {area} and earned wages.",
+    "quit": "{player} took on work ({name}) in {area} but quit after {period}.",
+    "fired": "{player} took on work ({name}) in {area} but was let go after {period}.",
+    "illegal": "{player} took on off-the-books work in {area} for {period} and was paid for it.",
+    "illegal_fired": "{player} took on off-the-books work in {area} but was sold out by an accomplice after {period}.",
+    "illegal_quit": "{player} took on off-the-books work in {area} but backed out after {period}.",
+}}
 
 # ---- コード側の決まり
 OWNER = "349_labor_overhaul"
@@ -285,6 +325,83 @@ def affinity_after(current, delta):
 money = ui.money
 coins = ui.rewrite_coins
 
+# ---- 画面に出す形
+# 募集・契約の控えは原文のまま持つ（プロンプト・人生の記録にもそのまま渡る）。画面に出す所でだけ、MOD が決めた
+# 名前と既定の呼び名を訳す。人名・施設名・街の出来事の名前（窓口から来る）は訳さない。
+#: 施設の仕事の役名（「〈施設名〉の〈役名〉」の後ろ）と、裏の仕事の名前。
+ROLE_NAMES = frozenset([name for tiers in rules.OFFICE_ROLES.values() for roles in tiers for name, _work in roles]
+                       + [rules.ROLE_FALLBACK])
+ILLEGAL_JOB_NAMES = frozenset(job["name"] for job in rules.ILLEGAL_JOBS)
+
+
+def shown_owner(name):
+    """雇い主の名前。名前が引けなかったときの呼び名だけ訳す。"""
+    return t(OWNER_FALLBACK) if name in (None, "", OWNER_FALLBACK) else name
+
+
+def shown_place(place):
+    """施設の名前。名前が引けなかったときの呼び名だけ訳す。"""
+    return t(PLACE_FALLBACK) if place in (None, "", PLACE_FALLBACK) else place
+
+
+def shown_name(name, place=None):
+    """仕事の名前（控えの原文）を画面に出す形。MOD が組んだ名前だけ組み直し、ほかはそのまま。"""
+    name = name or ""
+    if name == PORTER_NAME or name in ILLEGAL_JOB_NAMES:
+        return t(name)
+    keep = view.title_keep(name, place)
+    if keep and keep[1:] in ROLE_NAMES:
+        return t(EMPLOYER_NAME, place=place, role=t(keep[1:]))
+    head, _mark, tail = RELIEF_NAME.partition("{event}")
+    if len(name) > len(head) + len(tail) and name.startswith(head) and name.endswith(tail):
+        return t(RELIEF_NAME, event=view.event_label(name[len(head):len(name) - len(tail)]))
+    return name
+
+
+def wrap_chars():
+    """選択肢のボタンの1行の字数（画面の言語と窓の横縦の比で引く）。"""
+    narrow_chars, wide_chars = WRAP_CHARS.get(t.lang()) or WRAP_CHARS["en"]
+    width, height = ui.window_size()
+    narrow = height > 0 and width / height < WRAP_NARROW_RATIO
+    return narrow_chars if narrow else wide_chars
+
+
+def wrapped(label, drop=False):
+    """長い選択肢は、確率の括弧の前で改行する（語の途中で折り返させない）。1行の字数は `wrap_chars`。
+
+    `drop` なら、括弧の前だけで1行を超えるとき括弧を外す（一覧の額。次の画面に出る。3行になってボタンから
+    はみ出した）。英語の括弧の前の空白は行末に残さない。
+    語の切れ目で折り返す言語（`WORD_WRAP`）では、一覧の括弧は全体が2行を超えるときだけ外し、
+    括弧の前だけで1行を超える選択肢はゲームの折り返しに任せる。
+    """
+    cut = label.rfind("(")
+    if cut <= 0:
+        return label
+    limit = wrap_chars()
+    if len(label) <= limit:
+        return label
+    if WORD_WRAP.get(t.lang(), True):
+        if drop:
+            return label if len(label) <= limit * 2 else label[:cut].rstrip()
+        return label[:cut].rstrip() + "\n" + label[cut:] if cut <= limit else label
+    if drop and cut > limit:
+        return label[:cut].rstrip()
+    return label[:cut].rstrip() + "\n" + label[cut:]
+
+
+def shown_row(row):
+    """募集・契約の控えの写しで、題と雇い主の名前を画面に出す形にしたもの（札と帯に渡す）。"""
+    out = dict(row)
+    out["name"] = shown_name(row.get("name"), row.get("place"))
+    if row.get("owner_name") == OWNER_FALLBACK:
+        out["owner_name"] = t(OWNER_FALLBACK)
+    return out
+
+
+def shown_fill(text, contract):
+    """出来事の文（原文）を訳し、雇い主と施設の名前を埋める（物語欄と選択肢のボタンに出す形）。"""
+    return t(text, owner=shown_owner(contract.get("owner_name")), place=shown_place(contract.get("place")))
+
 
 def _store():
     """世代をまたぐ入れ物。プロセスに1つ（TECH.md §3.5。ローダの state.process_store が足りない鍵を埋める）。"""
@@ -327,6 +444,11 @@ def apply(ctx):
     def area_name_here(app):
         # 名前は切らない（ローダの ui.area_name。空白だけの名前は無いとみなす）
         return ui.area_name(app, ui.current_area(app), fallback=AREA_FALLBACK, limit=None)
+
+    def shown_area(app):
+        """画面に出す土地の名前（名前が無いときの呼び名だけ訳す。人生の記録は `area_name_here` の原文）。"""
+        name = area_name_here(app)
+        return t(AREA_FALLBACK) if name == AREA_FALLBACK else name
 
     def facility_type_here(app):
         return ui.facility_type_of(ui.current_facility(app))
@@ -550,12 +672,12 @@ def apply(ctx):
             percents = (ability, rules.RELIEF_PAY_PERCENT)
             offers.append({
                 "kind": rules.OFFICE, "job": rules.RELIEF, "employer": None,
-                "name": RELIEF_NAME.format(event=event.get("name") or "困り事"),
+                "name": RELIEF_NAME.format(event=event.get("name") or view.TROUBLE_FALLBACK),
                 "place": PLACE_FALLBACK, "work": RELIEF_WORK,
                 "owner": None, "owner_name": OWNER_FALLBACK,
                 "abilities": list(rules.RELIEF_ABILITIES), "term_days": term_for_age(app, days),
                 "pay": rules.term_pay(base, days, percents), "rank": "", "terms": [[terms, False]],
-                "event_name": event.get("name") or "困り事", "event_stage": event.get("stage") or 1,
+                "event_name": event.get("name") or view.TROUBLE_FALLBACK, "event_stage": event.get("stage") or 1,
                 "scores": {name: mine.get(name) for name in rules.RELIEF_ABILITIES}, "ability_percent": ability})
         return offers
 
@@ -661,7 +783,7 @@ def apply(ctx):
         if not going and too_old(app, kind):
             # ゲームのボタンのまま出す（ゲームが「今の体力では…」と断り、乞食への道を出す）
             return None
-        text = BACK_LABEL if going else (slot.get("text") or "")
+        text = t(BACK_LABEL) if going else (slot.get("text") or "")
         return [choices.Choice(text, base=slot, replace=True,
                                on_press=_press("back" if going else "list", text, kind))]
 
@@ -691,7 +813,7 @@ def apply(ctx):
                 worlds.save(key)
         if other is not None:
             write("list: {} refused, a {} contract is going ({})".format(kind, other.get("kind"), other.get("name")))
-            screen.say(app, OTHER_CONTRACT_TEXT.format(name=other.get("name") or ""))
+            screen.say(app, t(OTHER_CONTRACT_TEXT, name=shown_name(other.get("name"), other.get("place"))))
             choices.repaint(app)
             return
         area_id = area_id_here(app)
@@ -699,17 +821,17 @@ def apply(ctx):
         use_window = bool(LIST_WINDOW) and offers and window_ready()
         notes = list_notes(kind, event, locked)
         if kind == rules.OFFICE:
-            screen.say(app, LIST_TEXT.format(area=area_name_here(app)))
+            screen.say(app, t(LIST_TEXT, area=shown_area(app)))
             if TOWN_GROWTH and done and not use_window:
-                screen.say(app, GROWTH_TEXT.format(growth=growth, done=done))
+                screen.say(app, t(GROWTH_TEXT, growth=growth, done=done))
         else:
-            screen.say(app, ILLEGAL_LIST_TEXT)
+            screen.say(app, t(ILLEGAL_LIST_TEXT))
         if not use_window:
             for text, _key in notes:
-                if text != ILLEGAL_LOCKED_TEXT:
+                if text != t(ILLEGAL_LOCKED_TEXT):
                     screen.say(app, text)
         if not offers:
-            screen.say(app, LIST_EMPTY)
+            screen.say(app, t(LIST_EMPTY))
             choices.repaint(app)
             return
         write("list [{}]: {}".format(kind, ", ".join(
@@ -726,22 +848,22 @@ def apply(ctx):
         for row in offers:
             screen.say(app, coins(list_row(row)))
         if locked:
-            screen.say(app, ILLEGAL_LOCKED_TEXT)
+            screen.say(app, t(ILLEGAL_LOCKED_TEXT))
         choices.open_screen(app, state["owner"], JOBS_SCREEN, {"kind": kind, "offers": offers})
 
     def list_notes(kind, event, locked):
-        """一覧の添え書き `[(文, 色の鍵)]`（街の出来事の効き目・隠れた仕事）。"""
+        """一覧の添え書き `[(文, 色の鍵)]`（街の出来事の効き目・隠れた仕事。画面に出す形）。"""
         notes = []
         if kind == rules.OFFICE:
             percent = rules.incident_percent(event)
             if percent != 100:
-                notes.append((INCIDENT_TEXT.format(event=event.get("name") or "街の出来事", percent=percent),
-                              view.ACCENT))
+                notes.append((t(INCIDENT_TEXT, event=event.get("name") or t(INCIDENT_FALLBACK, _ctx="文中"),
+                                percent=percent), view.ACCENT))
         else:
             if rules.is_trouble(event):
-                notes.append((ILLEGAL_TROUBLE_TEXT.format(event=event.get("name") or "困り事"), view.ACCENT))
+                notes.append((t(ILLEGAL_TROUBLE_TEXT, event=view.event_label(event.get("name"))), view.ACCENT))
             if locked:
-                notes.append((ILLEGAL_LOCKED_TEXT, view.PLAIN))
+                notes.append((t(ILLEGAL_LOCKED_TEXT), view.PLAIN))
         return notes
 
     # ------------------------------------------------------------ 募集のウィンドウ
@@ -770,28 +892,30 @@ def apply(ctx):
         place = ui.facility_name(app, ui.current_facility(app)) or ""
         age = age_of(app)
         if kind == rules.OFFICE:
-            cards = [view.office_card(row, total_of, coin_text, SHOP_DISCOUNT) for row in offers]
-            cards += [view.barred_card(row, SHOP_DISCOUNT) for row in barred]
+            cards = [view.office_card(shown_row(row), total_of, coin_text, SHOP_DISCOUNT) for row in offers]
+            cards += [view.barred_card(shown_row(row), SHOP_DISCOUNT) for row in barred]
             subtitle = []
             if TOWN_GROWTH:
-                subtitle.append((WINDOW_GROWTH[0], WINDOW_GROWTH[1].format(growth=growth, done=done)))
+                subtitle.append((t(WINDOW_GROWTH[0]), t(WINDOW_GROWTH[1], growth=growth, done=done)))
             day = ui.game_day(app)
             if day is not None:
                 every = max(1, int(ROTATE_DAYS))
-                subtitle.append((WINDOW_ROTATE[0], WINDOW_ROTATE[1].format(days=every - int(day) % every)))
-            period = rules.days_in_words(term_for_age(app, TERM_DAYS))
-            term = WINDOW_TERM_AGE if AGE_RULES and age is not None else WINDOW_TERM
-            subtitle.append((term[0], term[1].format(period=period, age=age)))
-            title = WINDOW_TITLE
+                subtitle.append((t(WINDOW_ROTATE[0]), t(WINDOW_ROTATE[1], days=every - int(day) % every)))
+            period = view.period_words(term_for_age(app, TERM_DAYS))
+            if AGE_RULES and age is not None:
+                subtitle.append((t(WINDOW_TERM_AGE[0]), t(WINDOW_TERM_AGE[1], period=period, age=age)))
+            else:
+                subtitle.append((t(WINDOW_TERM[0]), WINDOW_TERM[1].format(period=period)))
+            title = t(WINDOW_TITLE)
         else:
-            cards = [view.illegal_card(row, total_of, coin_text) for row in offers]
+            cards = [view.illegal_card(shown_row(row), total_of, coin_text) for row in offers]
             first = offers[0] if offers else {}
-            subtitle = [(WINDOW_OWNER[0], WINDOW_OWNER[1].format(owner=first.get("owner_name") or OWNER_FALLBACK))]
+            subtitle = [(t(WINDOW_OWNER[0]), WINDOW_OWNER[1].format(owner=shown_owner(first.get("owner_name"))))]
             if SENIORITY and first.get("rank"):
-                subtitle.append((WINDOW_RANK[0], WINDOW_RANK[1].format(rank=first["rank"])))
-            subtitle.append((WINDOW_ILLEGAL_TERM[0], WINDOW_ILLEGAL_TERM[1].format(
-                period=rules.days_in_words(term_for_age(app, ILLEGAL_TERM_DAYS)))))
-            title = WINDOW_TITLE_ILLEGAL
+                subtitle.append((t(WINDOW_RANK[0]), WINDOW_RANK[1].format(rank=t(first["rank"]))))
+            subtitle.append((t(WINDOW_ILLEGAL_TERM[0]), WINDOW_ILLEGAL_TERM[1].format(
+                period=view.period_words(term_for_age(app, ILLEGAL_TERM_DAYS)))))
+            title = t(WINDOW_TITLE_ILLEGAL)
         return {"title": title, "place": place, "subtitle": subtitle, "notes": notes, "cards": cards}
 
     def close_window():
@@ -813,7 +937,7 @@ def apply(ctx):
                 terms, long_contract = payload
             except Exception:
                 return
-            label = row.get("name") or ""
+            label = shown_name(row.get("name"), row.get("place"))
             write("window: picked {!r} x {}".format(label, terms))
             screen.run_phase(app, label, begin, row, int(terms), bool(long_contract), label="start",
                              on_error=choices.repaint)
@@ -833,20 +957,21 @@ def apply(ctx):
         write("window: opened [{}] {} card(s)".format(kind, len(model.get("cards") or [])))
 
     def list_row(row):
-        period = rules.days_in_words(row["term_days"])
+        """一覧の1件（本文に出す形）。"""
+        period = view.period_words(row["term_days"])
+        name = shown_name(row["name"], row.get("place"))
         if row["kind"] == rules.ILLEGAL:
             job = rules.ILLEGAL_JOB_BY_KEY[row["job"]]
-            return ILLEGAL_ROW.format(name=row["name"], period=period,
-                                      pay=money(row["pay"]), risks=rules.risk_words(job),
-                                      percent=format_percent(row.get("risk")))
-        words = rules.ability_words(row["abilities"])
+            return t(ILLEGAL_ROW, name=name, period=period, pay=money(row["pay"]), risks=view.risk_list(job),
+                     percent=format_percent(row.get("risk")))
+        words = view.ability_list(row["abilities"])
         details = [LIST_ABILITIES.format(abilities=words)] if words else []
         details.append(LIST_PAY.format(period=period, pay=money(row["pay"])))
         if row.get("rank") and row.get("employer"):
-            details.append(LIST_RANK.format(rank=row["rank"]))
+            details.append(t(LIST_RANK, rank=t(row["rank"])))
         if row.get("again"):
-            details.append(LIST_LAST)
-        return LIST_ROW.format(name=row["name"], details=LIST_SEP.join(details))
+            details.append(t(LIST_LAST))
+        return t(LIST_ROW, name=name, details=t(LIST_SEP).join(details))
 
     def format_percent(value):
         if not frames.is_number(value):
@@ -866,10 +991,16 @@ def apply(ctx):
             return None
         out = []
         for index, row in enumerate(rows):
-            label = wrapped(coins(JOB_LABEL.format(name=row["name"], pay=money(row["pay"]))), drop=True)
+            label = wrapped(coins(t(JOB_LABEL, name=shown_name(row["name"], row.get("place")), pay=money(row["pay"]))),
+                            drop=True)
             out.append(choices.Choice(label, on_press=_press("pick", label, [data.get("kind"), index])))
-        out.append(choices.Choice(CANCEL_LABEL, on_press=_press("cancel", CANCEL_LABEL, None)))
+        out.append(cancel_choice())
         return out
+
+    def cancel_choice():
+        """「やめる」のボタン（字はゲームの表で引く）。"""
+        label = i18n.game(CANCEL_LABEL)
+        return choices.Choice(label, on_press=_press("cancel", label, None))
 
     def pick(app, payload):
         """仕事を選んだ。契約の長さの画面へ。"""
@@ -877,9 +1008,10 @@ def apply(ctx):
         if row is None:
             close(app, "the offer is gone")
             return
-        period = rules.days_in_words(row["term_days"])
+        period = view.period_words(row["term_days"])
         template = ILLEGAL_TERM_TEXT if row["kind"] == rules.ILLEGAL else TERM_TEXT
-        screen.say(app, coins(template.format(name=row["name"], period=period, pay=money(row["pay"]))))
+        screen.say(app, coins(t(template, name=shown_name(row["name"], row.get("place")), period=period,
+                                pay=money(row["pay"]))))
         choices.open_screen(app, state["owner"], TERMS_SCREEN, {"kind": row["kind"], "offer": row})
 
     def offer_at(app, payload):
@@ -906,10 +1038,10 @@ def apply(ctx):
             return None
         out = []
         for terms, long_contract in row.get("terms") or []:
-            label = coins(TERM_LABEL.format(period=rules.days_in_words(row["term_days"] * terms),
-                                            total=money(total_of(row, terms, long_contract))))
+            label = coins(t(TERM_LABEL, period=view.period_words(row["term_days"] * terms),
+                            total=money(total_of(row, terms, long_contract))))
             out.append(choices.Choice(label, on_press=_press("start", label, [terms, bool(long_contract)])))
-        out.append(choices.Choice(CANCEL_LABEL, on_press=_press("cancel", CANCEL_LABEL, None)))
+        out.append(cancel_choice())
         return out
 
     def start(app, payload):
@@ -948,7 +1080,7 @@ def apply(ctx):
                 bucket["contract"] = contract
                 worlds.save(key)
         if other is not None:
-            screen.say(app, OTHER_CONTRACT_TEXT.format(name=other.get("name") or ""))
+            screen.say(app, t(OTHER_CONTRACT_TEXT, name=shown_name(other.get("name"), other.get("place"))))
             close(app, "a {} contract is going".format(other.get("kind")))
             return
         write("start: {} [{}] {} x {} day(s), {} per term".format(
@@ -957,7 +1089,7 @@ def apply(ctx):
             started = ILLEGAL_START_TEXT
         else:
             started = START_ROLE_TEXT if view.title_keep(contract["name"], contract.get("place")) else START_TEXT
-        screen.say(app, started.format(name=contract["name"]))
+        screen.say(app, t(started, name=shown_name(contract["name"], contract.get("place"))))
         choices.open_screen(app, state["owner"], WORK_SCREEN)
         save_soon(app, "labor start")
 
@@ -977,11 +1109,12 @@ def apply(ctx):
             return event_choices(contract)
         left = max(0, int(contract["terms"]) - int(contract["done"]))
         if contract["kind"] == rules.ILLEGAL:
-            label = ILLEGAL_WORK_LABEL.format(left=left)
+            label = t(ILLEGAL_WORK_LABEL, left=left)
             return [choices.Choice(label, on_press=_press("work", label, None))]
-        label = WORK_LABEL.format(left=left)
+        label = t(WORK_LABEL, left=left)
+        quit_label = t(QUIT_LABEL)
         return [choices.Choice(label, on_press=_press("work", label, None)),
-                choices.Choice(QUIT_LABEL, on_press=_press("quit", QUIT_LABEL, None))]
+                choices.Choice(quit_label, on_press=_press("quit", quit_label, None))]
 
     def back(app, _payload):
         """進行中の契約の画面へ戻る。"""
@@ -1025,7 +1158,7 @@ def apply(ctx):
             bucket["last_event"] = event["key"]
             worlds.save(key)
         write("event: {} during {}".format(event["key"], contract["name"]))
-        screen.say(app, fill(event["text"], contract))
+        screen.say(app, shown_fill(event["text"], contract))
         choices.repaint(app)
         save_soon(app, "labor event")
 
@@ -1040,37 +1173,18 @@ def apply(ctx):
             return risk_choices(contract, risk)
         event = pending_event(contract)
         if event is None:
-            label = WORK_LABEL.format(left=max(0, int(contract["terms"]) - int(contract["done"])))
+            label = t(WORK_LABEL, left=max(0, int(contract["terms"]) - int(contract["done"])))
             return [choices.Choice(label, on_press=_press("skip_event", label, None))]
         app = ui.find_app()
         mine = scores(app) if app is not None else {}
         out = []
         for index, option in enumerate(event["options"]):
-            label = fill(option["label"], contract)
+            label = shown_fill(option["label"], contract)
             if option["ability"]:
-                label = wrapped(OPTION_LABEL.format(
-                    label=label, ability=rules.ABILITY_NAMES[option["ability"]],
-                    percent=rules.check_percent(option["base"], mine.get(option["ability"]))))
+                label = wrapped(t(OPTION_LABEL, label=label, ability=view.ability_name(option["ability"]),
+                                  percent=rules.check_percent(option["base"], mine.get(option["ability"]))))
             out.append(choices.Choice(label, on_press=_press("option", label, index)))
         return out
-
-    def wrapped(label, drop=False):
-        """長い選択肢は、確率の括弧の前で改行する（語の途中で折り返させない）。
-
-        `drop` なら、括弧の前だけで1行を超えるとき括弧を外す（一覧の額。次の画面に出る。3行になってボタンから
-        はみ出した）。
-        """
-        cut = label.rfind("(")
-        if cut <= 0:
-            return label
-        width, height = ui.window_size()
-        narrow = height > 0 and width / height < WRAP_NARROW_RATIO
-        limit = WRAP_CHARS_NARROW if narrow else WRAP_CHARS_WIDE
-        if len(label) <= limit:
-            return label
-        if drop and cut > limit:
-            return label[:cut]
-        return label[:cut] + "\n" + label[cut:]
 
     def bribe_cost(contract):
         return max(1, int(round(int(contract["pay"]) * max(0, int(BRIBE_PAY_PERCENT)) / 100.0)))
@@ -1082,18 +1196,17 @@ def apply(ctx):
         gold = ui.gold_of(app) if app is not None else None
         out = []
         for index, option in enumerate(rules.RISK_EVENTS[risk]["options"]):
-            label = option["label"]
+            label = t(option["label"])
             percent = rules.avoid_percent(option, contract.get("danger"), mine.get(option["ability"]))
             if option["how"] == "bribe":
                 cost = bribe_cost(contract)
                 if not isinstance(gold, int) or gold < cost:
                     continue
-                label = wrapped(coins(BRIBE_LABEL.format(label=label, cost=money(cost),
-                                                         ability=rules.ABILITY_NAMES[option["ability"]],
-                                                         percent=percent)))
+                label = wrapped(coins(t(BRIBE_LABEL, label=label, cost=money(cost),
+                                        ability=view.ability_name(option["ability"]), percent=percent)))
             elif percent is not None:
-                label = wrapped(OPTION_LABEL.format(label=label, ability=rules.ABILITY_NAMES[option["ability"]],
-                                                    percent=percent))
+                label = wrapped(t(OPTION_LABEL, label=label, ability=view.ability_name(option["ability"]),
+                                  percent=percent))
             out.append(choices.Choice(label, on_press=_press("option", label, index)))
         return out
 
@@ -1130,27 +1243,28 @@ def apply(ctx):
         else:
             result = picked["result"]
             write("option: {} #{} (no check)".format(event["key"], index))
-        lines = [fill(result.get("text") or "", contract)]
+        # 物語欄の行は訳した形、控えの summary（雇い主の一言のプロンプトへ渡る）は原文のまま
+        lines = [shown_fill(result.get("text") or "", contract)]
         pay = int(contract["pay"])
         if result.get("pay"):
             pay = max(0, int(round(pay * (100 + result["pay"]) / 100.0)))
-            lines.append(coins(RESULT_PAY.format(pay=money(pay))))
+            lines.append(coins(t(RESULT_PAY, pay=money(pay))))
         mark = {"kind": "event", "event": event["key"], "delta": pay - int(contract["pay"]),
                 "tone": event_tone(result), "fired": bool(result.get("fired")),
                 "summary": "{}（{}）{}".format(fill(event["text"], contract), fill(picked["label"], contract),
                                               fill(result.get("text") or "", contract))}
         if result.get("item"):
-            owner = contract.get("owner_name") or OWNER_FALLBACK
+            owner = shown_owner(contract.get("owner_name"))
             got = give_item(app, contract)
             if got is not None:
-                lines.append(ITEM_TEXT.format(owner=owner, item=got))
+                lines.append(t(ITEM_TEXT, owner=owner, item=got))
                 mark["item"] = got
                 mark["summary"] += "「{}」を受け取った。".format(got)
             else:
                 extra = max(1, int(int(contract["pay"]) * max(0, int(ITEM_FALLBACK_PERCENT)) / 100.0))
                 pay += extra
                 mark["delta"] = pay - int(contract["pay"])
-                lines.append(coins(ITEM_FALLBACK_TEXT.format(owner=owner, pay=money(extra))))
+                lines.append(coins(t(ITEM_FALLBACK_TEXT, owner=owner, pay=money(extra))))
             mark["tone"] = view.GOOD
         if contract["kind"] == rules.ILLEGAL:
             change_affinity(app, contract, result.get("affinity") or 0)
@@ -1198,10 +1312,12 @@ def apply(ctx):
         return [entry for entry in goods or [] if isinstance(entry, dict) and entry.get("name")]
 
     def shop_price(entry):
+        # 値札の鍵は原文かゲームの訳（英語の世界は訳の綴り）。ローダの `items.attr_get` で引く。
         attributes = entry.get("attributes") if isinstance(entry.get("attributes"), dict) else {}
         for name in SHOP_PRICE_KEYS:
-            if frames.is_number(attributes.get(name)):
-                return attributes[name]
+            found = items.attr_get(attributes, name)
+            if frames.is_number(found):
+                return found
         return entry.get("value") if frames.is_number(entry.get("value")) else 0
 
     def item_from_goods(app, contract, goods):
@@ -1217,7 +1333,8 @@ def apply(ctx):
         data = copy.deepcopy(entry)
         data["grid_pos"] = None
         if isinstance(data.get("attributes"), dict):
-            data["attributes"] = {name: v for name, v in data["attributes"].items() if name not in SHOP_PRICE_KEYS}
+            price_keys = {items.attr_key(data["attributes"], name) for name in SHOP_PRICE_KEYS} - {None}
+            data["attributes"] = {name: v for name, v in data["attributes"].items() if name not in price_keys}
         key = ids.claim(app, "item", write=write)
         if not items.rebuild(app, app.player, {key: data}, write=write):
             write("WARN item: could not make {!r} from the goods".format(data.get("name")))
@@ -1262,18 +1379,21 @@ def apply(ctx):
             player=ui.player_name(app, fallback="主人公"),
             place=contract.get("place") or PLACE_FALLBACK,
             kind=view.FACILITY_KIND_NAMES.get(contract.get("job"), ""),
-            area=frames.short(str(getattr(area, "name", "") or ""), 60),
-            description=frames.short(str(getattr(facility, "description", "") or ""), 400),
+            area=frames.short(str(getattr(area, "name", "") or ""), None),
+            description=frames.short(str(getattr(facility, "description", "") or ""), None),
             types="、".join("{}: {}".format(name, "/".join(subs)) for name, subs in items.ITEM_TYPES.items()),
-            rarities="/".join(items.RARITIES))
+            rarities="/".join(items.RARITIES),
+            # 品の名前と説明は世界の言語で書かせる（日本語の世界は「日本語」のまま。TECH.md §5.3）
+            language=llm.language_name())
         screen.busy_on(app)
         try:
-            raw = llm.ask(ctx, ITEM_MANAGER, [{"role": "system", "content": prompt},
-                                              {"role": "user", "content": ITEM_REQUEST}],
+            raw = llm.ask(ctx, ITEM_MANAGER, llm.add_language_rule([{"role": "system", "content": prompt},
+                                                                    {"role": "user", "content": ITEM_REQUEST}]),
                           timeout=ITEM_TIMEOUT, structure=structure, label="labor", write=write)
         finally:
             screen.busy_off(app, restore=False)
-        fields = rules.tidy_item(raw, item_value(app), items.ITEM_TYPES, items.RARITIES)
+        fields = rules.tidy_item(raw, item_value(app), items.ITEM_TYPES, items.RARITIES,
+                                 name_limit=llm.for_language(ITEM_NAME_LIMITS) or ITEM_NAME_LIMIT)
         if fields is None:
             write("WARN item: the LLM returned no usable item ({})".format(type(raw).__name__))
             return None
@@ -1315,14 +1435,14 @@ def apply(ctx):
                 write("WARN avoid: cannot pay the bribe {} (took {})".format(cost, bribe))
                 choices.repaint(app)
                 return
-            lead.append(coins(BRIBE_PAID.format(cost=money(cost))))
+            lead.append(coins(t(BRIBE_PAID, cost=money(cost))))
         percent = rules.avoid_percent(option, job["danger"], scores(app).get(option["ability"]))
         won = percent is None or rng().random() * 100.0 < percent
         write("avoid: {} #{} {} {} -> {}".format(risk, index, option["how"],
                                                   "{}%".format(percent) if percent is not None else "sure",
                                                   "avoided" if won else "failed"))
         if not won:
-            suffer(app, contract, risk, job, lead + [option["lose"]], bribe=bribe)
+            suffer(app, contract, risk, job, lead + [t(option["lose"])], bribe=bribe)
             return
         result = option["win"]
         pay = int(contract["pay"])
@@ -1331,7 +1451,7 @@ def apply(ctx):
         text = result.get("text") or ""
         mark = {"kind": risk, "avoided": True, "how": option["how"], "bribe": bribe,
                 "summary": "{}（{}）{}".format(rules.RISK_EVENTS[risk]["text"], option["label"], text)}
-        settle_illegal(app, contract, pay, lead + [text], tenure=result.get("tenure") or 0, mark=mark,
+        settle_illegal(app, contract, pay, lead + [t(text)], tenure=result.get("tenure") or 0, mark=mark,
                        quit=bool(result.get("quit")))
 
     def suffer(app, contract, risk, job, lead=(), bribe=0):
@@ -1339,21 +1459,27 @@ def apply(ctx):
         lead = [line for line in lead if line]
         days = int(contract["term_days"])
         pay = int(contract["pay"])
+        # 物語欄の行は訳した形、控えの summary（雇い主の一言のプロンプトへ渡る）は原文のまま
         if risk == rules.CRACKDOWN:
             law = rules.CRACKDOWN_LAW_PER_DANGER * int(job["danger"])
             change_law(app, contract, -law)
-            settle_illegal(app, contract, 0, lead + [CRACKDOWN_TEXT],
+            settle_illegal(app, contract, 0, lead + [t(CRACKDOWN_TEXT)],
                            mark={"kind": risk, "law": law, "bribe": bribe, "summary": CRACKDOWN_TEXT})
         elif risk == rules.RETALIATION:
             loss = take(app, pay * rules.RETALIATION_LOSS_TERMS)
             text = coins(RETALIATION_TEXT.format(loss=money(loss)))
-            settle_illegal(app, contract, 0, lead + [text], mark={"kind": risk, "loss": loss, "summary": text})
+            shown = coins(t(RETALIATION_TEXT, loss=money(loss)))
+            settle_illegal(app, contract, 0, lead + [shown], mark={"kind": risk, "loss": loss, "summary": text})
         else:
             loss = take(app, int(contract["earned"]))
             contract["earned"] = max(0, int(contract["earned"]) - loss)
             change_law(app, contract, -rules.BETRAYAL_LAW)
-            text = coins(BETRAYAL_TEXT.format(loss=money(loss))) if loss > 0 else BETRAYAL_TEXT_EMPTY
-            settle_illegal(app, contract, 0, lead + [text],
+            if loss > 0:
+                text = coins(BETRAYAL_TEXT.format(loss=money(loss)))
+                shown = coins(t(BETRAYAL_TEXT, loss=money(loss)))
+            else:
+                text, shown = BETRAYAL_TEXT_EMPTY, t(BETRAYAL_TEXT_EMPTY)
+            settle_illegal(app, contract, 0, lead + [shown],
                            tenure=-int(BETRAYAL_TENURE_DAYS) - days, fired=True,
                            mark={"kind": risk, "loss": loss, "summary": text})
 
@@ -1440,10 +1566,10 @@ def apply(ctx):
         """1回ぶんを締める。賃金・勤続・好感度・手配度を動かし、満了か打ち切りなら契約を終える。"""
         days = int(contract["term_days"])
         paid = pay_out(app, pay)
-        period = rules.days_in_words(days)
+        period = view.period_words(days)
         lines = [line for line in lines if line]
-        lines.append(coins(WORKED_TEXT.format(period=period, pay=money(paid))) if paid > 0
-                     else WORKED_NOTHING.format(period=period))
+        lines.append(coins(t(WORKED_TEXT, period=period, pay=money(paid))) if paid > 0
+                     else t(WORKED_NOTHING, period=period))
         rank_before = None
         rank_after = None
         with worlds.lock:
@@ -1465,7 +1591,8 @@ def apply(ctx):
         refresh_status(app)
         if rank_after is not None and rank_after > rank_before:
             where = contract.get("place") if contract.get("kind") == rules.OFFICE else None
-            screen.say(app, RANK_UP_TEXT.format(where=where or contract["name"], rank=rules.RANKS[rank_after][0]))
+            where = shown_place(where) if where else shown_name(contract["name"], contract.get("place"))
+            screen.say(app, t(RANK_UP_TEXT, where=where, rank=t(rules.RANKS[rank_after][0])))
             prices.refresh("labor rank")
         if fired:
             end_contract(app, contract, "fired")
@@ -1491,7 +1618,7 @@ def apply(ctx):
         if rng().random() * 100.0 < percent:
             risk = rules.pick_risk(rng(), job)
             write("risk: {} ({:.1f}%) during {}".format(risk, percent, contract["name"]))
-            pend(app, contract, {"risk": risk}, rules.RISK_EVENTS[risk]["text"])
+            pend(app, contract, {"risk": risk}, t(rules.RISK_EVENTS[risk]["text"]))
             return
         write("risk: none ({:.1f}%) during {}".format(percent, contract["name"]))
         if rng().random() * 100.0 < rules.event_percent(EVENT_PERCENT):
@@ -1499,7 +1626,7 @@ def apply(ctx):
                 _key, bucket = ledger(app)
                 last = bucket.get("last_event")
             event = rules.pick_illegal_event(rng(), last)
-            pend(app, contract, {"illegal": event["key"]}, fill(event["text"], contract), event_key=event["key"])
+            pend(app, contract, {"illegal": event["key"]}, shown_fill(event["text"], contract), event_key=event["key"])
             return
         settle_illegal(app, contract, pay, [], mark={"kind": "safe"})
 
@@ -1520,8 +1647,7 @@ def apply(ctx):
         days = int(contract["term_days"])
         paid = pay_out(app, pay)
         if paid > 0:
-            lines = list(lines) + [coins(ILLEGAL_WORKED_TEXT.format(
-                period=rules.days_in_words(days), pay=money(paid)))]
+            lines = list(lines) + [coins(t(ILLEGAL_WORKED_TEXT, period=view.period_words(days), pay=money(paid)))]
         with worlds.lock:
             key, bucket = ledger(app)
             contract["pending"] = None
@@ -1553,23 +1679,24 @@ def apply(ctx):
         lines = []
         bonus = 0
         tenure_now = None
+        name = shown_name(contract["name"], contract.get("place"))
         if why == "finished":
             if not illegal:
                 bonus = pay_out(app, rules.finish_bonus(earned, bool(contract.get("long")),
                                                         relief=contract["job"] == rules.RELIEF))
             total = earned + bonus
-            lines.append(coins((ILLEGAL_FINISH_TEXT if illegal else FINISH_TEXT).format(
-                name=contract["name"], total=money(total))))
+            template = ILLEGAL_FINISH_TEXT if illegal else FINISH_TEXT
+            lines.append(coins(t(template, name=name, total=money(total))))
             if bonus > 0:
-                lines.append(coins(FINISH_BONUS.format(bonus=money(bonus))))
+                lines.append(coins(t(FINISH_BONUS, bonus=money(bonus))))
             if not illegal:
                 change_affinity(app, contract, rules.FINISH_AFFINITY[1 if contract.get("long") else 0])
             nudge_town(app, contract)
         elif why == "fired":
             if not illegal:
-                lines.append(FIRED_TEXT.format(name=contract["name"]))
+                lines.append(t(FIRED_TEXT, name=name))
         else:
-            lines.append(coins(QUIT_TEXT.format(name=contract["name"], total=money(earned))))
+            lines.append(coins(t(QUIT_TEXT, name=name, total=money(earned))))
         with worlds.lock:
             key, bucket = ledger(app)
             employer = tenure_key(contract)
@@ -1580,14 +1707,14 @@ def apply(ctx):
                 row = rules.employer_row(bucket, employer)
                 if day is not None:
                     row["barred_until"] = day + rules.QUIT_BARRED_DAYS
-                    lines.append(QUIT_BARRED.format(owner=contract.get("owner_name") or OWNER_FALLBACK))
+                    lines.append(t(QUIT_BARRED, owner=shown_owner(contract.get("owner_name"))))
             if not illegal and why == "finished" and TOWN_GROWTH:
                 # 務め終えた契約は、その街の労働の実績に数える（闇労働は数えない）
                 before, after = rules.add_growth(
                     bucket, contract.get("area"),
                     GROWTH_LONG if contract.get("long") else GROWTH_SHORT, GROWTH_MAX)
                 if after > before:
-                    lines.append(GROWTH_UP_TEXT.format(area=area_name_here(app), growth=after))
+                    lines.append(t(GROWTH_UP_TEXT, area=shown_area(app), growth=after))
             if not illegal:
                 # 「前回の仕事」の枠は、務め終えた施設の仕事だけ（やめた・人足・臨時の募集の後は空く）
                 rules.set_last_done(bucket, contract.get("area"),
@@ -1616,12 +1743,14 @@ def apply(ctx):
         rank_up = None
         if contract.get("rank_start") is not None and tenure_now is not None:
             rank_up = (int(contract["rank_start"]), rules.rank_index(tenure_now))
-        model = view.strip_model(contract, coin_text, face=strip_face(app, contract), tenure=tenure_now,
+        model = view.strip_model(shown_row(contract), coin_text, face=strip_face(app, contract), tenure=tenure_now,
                                  discount=SHOP_DISCOUNT, finished=True, bonus=bonus, rank_up=rank_up)
         # 立ち絵を出すときは帯を見出しだけにする（マスの段が顔に重なる）
         model["compact"] = show_portrait(app, owner_id)
         line = finish_line(app, contract, tenure_now)
-        screen.say(app, FINISH_SAY.format(owner=contract.get("owner_name") or OWNER_FALLBACK, line=line))
+        # LLM の一言はそのまま、決まった一言（原文で返る）だけ訳す
+        shown_line = t(line) if line in (FINISH_FALLBACK, FINISH_FALLBACK_ILLEGAL) else line
+        screen.say(app, t(FINISH_SAY, owner=shown_owner(contract.get("owner_name")), line=shown_line))
         write("finish: {} by {} ({})".format(contract["name"], owner_id, line))
         choices.open_screen(app, state["owner"], FINISH_SCREEN,
                             {"kind": contract["kind"], "strip": model, "owner": owner_id})
@@ -1631,7 +1760,8 @@ def apply(ctx):
         """務め終えた場面のボタン（「やった」だけ）。その場を離れていたら閉じる。"""
         if not isinstance(data, dict) or not at_desk(app, data.get("kind")):
             return None
-        return [choices.Choice(FINISH_OK_LABEL, on_press=_press("finish_ok", FINISH_OK_LABEL, None))]
+        label = i18n.game(FINISH_OK_LABEL)
+        return [choices.Choice(label, on_press=_press("finish_ok", label, None))]
 
     def finish_ok(app, _payload):
         hide_portrait(app)
@@ -1666,9 +1796,10 @@ def apply(ctx):
         if not FINISH_LINE or character is None:
             return fallback
 
-        def field(name, limit=200):
+        def field(name):
+            # 人物の欄は材料なので切らない（TECH.md §5.3 の「材料は全文」）
             value = getattr(character, name, None)
-            return frames.short(value.strip(), limit) if isinstance(value, str) and value.strip() else "（不明）"
+            return frames.short(value.strip(), None) if isinstance(value, str) and value.strip() else "（不明）"
 
         owner = contract.get("owner_name") or OWNER_FALLBACK
         player = ui.player_name(app, fallback="主人公")
@@ -1678,29 +1809,43 @@ def apply(ctx):
             name=contract.get("name") or "")
         events = "\n".join("・" + text for text in view.event_summary(contract.get("log"))) or FINISH_NO_EVENTS
         prompt = FINISH_PROMPT.format(
-            owner=owner, job=field("job", 40), personality=field("personality"), speech=field("speech_style"),
-            profile=field("profile", 300), situation=situation, events=events,
+            owner=owner, job=field("job"), personality=field("personality"), speech=field("speech_style"),
+            profile=field("profile"), situation=situation, events=events,
             tenure=rules.rank_name(tenure) if tenure is not None else "（なし）", player=player)
+        # 書かせる言語の行だけ世界の言語に差し替える（指示は日本語のまま。TECH.md §5.3）
+        rule_line = llm.for_language(FINISH_RULE_LINES)
+        if rule_line and rule_line != FINISH_RULE_LINE:
+            prompt = prompt.replace(FINISH_RULE_LINE, rule_line)
         screen.busy_on(app)
         try:
-            raw = llm.ask(ctx, FINISH_MANAGER, [{"role": "user", "content": prompt}], timeout=FINISH_TIMEOUT,
-                          label="labor", write=write)
+            raw = llm.ask(ctx, FINISH_MANAGER, llm.add_language_rule([{"role": "user", "content": prompt}]),
+                          timeout=FINISH_TIMEOUT, label="labor", write=write)
         finally:
             screen.busy_off(app, restore=False)
         return clean_line(raw, owner) or fallback
 
     def clean_line(raw, owner):
-        """LLM の返事から台詞の1行を取り出す（囲みの括弧・名前の頭を外し、長さを切る）。"""
+        """LLM の返事から台詞の1行を取り出す（囲みの括弧・名前の頭を外す）。
+
+        物語欄にだけ出す文なので長さは切らない（頼む長さは `FINISH_RULE_LINES`）。
+
+        英語の返事は英語の引用符と末尾のピリオド1つも外す（決まった一言の英語の訳もピリオドで終わらない）。
+        """
         if not isinstance(raw, str):
             return None
+        english = llm.prompt_language() == "en"
         for text in llm.strip_fence(raw).splitlines():
             text = text.strip()
             if text.startswith(owner + ":") or text.startswith(owner + "："):
                 text = text[len(owner) + 1:].strip()
             # 末尾の句点は外す（ゲームは本文を句点で改行するので、残すと閉じ括弧だけが1行に落ちる）
             text = text.strip("「」『』\"' ").rstrip("。")
+            if english:
+                text = text.strip("“”‘’\"' ")
+                if text.endswith(".") and not text.endswith(".."):
+                    text = text[:-1]
             if text:
-                return frames.short(text, FINISH_LINE_MAX)
+                return text
         return None
 
     # ------------------------------------------------------------ 契約の帯
@@ -1718,7 +1863,7 @@ def apply(ctx):
             if job is not None:
                 average = rules.ability_average(scores(app), job["abilities"])
                 risk = risk_percent_for(job, average, int(contract["term_days"]), tenure or 0)
-        return view.strip_model(contract, coin_text, face=strip_face(app, contract),
+        return view.strip_model(shown_row(contract), coin_text, face=strip_face(app, contract),
                                 tenure=tenure, risk=risk, discount=SHOP_DISCOUNT)
 
     def refreshed(app):
@@ -1770,11 +1915,24 @@ def apply(ctx):
             started = contract.get("started")
             if isinstance(started, bool) or not isinstance(started, int):
                 started = day
-            text = template.format(
-                player=ui.player_name(app, fallback="主人公"), area=area_name_here(app),
-                name=contract["name"], period=rules.days_in_words(max(0, day - started)))
+            texts = llm.for_language(RECORD_TEXTS)
+            if texts:
+                # 日本語でない世界: その言語の文に、画面に出す形の名前・土地・期間を埋める
+                key = why if why in ("finished", "quit") else "fired"
+                if illegal:
+                    key = "illegal" if key == "finished" else "illegal_" + key
+                text = texts[key].format(
+                    player=ui.player_name(app, fallback=texts["player"]), area=shown_area(app),
+                    name=shown_name(contract["name"], contract.get("place")),
+                    period=view.period_words(max(0, day - started)))
+                mark = texts["mark"]
+            else:
+                text = template.format(
+                    player=ui.player_name(app, fallback="主人公"), area=area_name_here(app),
+                    name=contract["name"], period=rules.days_in_words(max(0, day - started)))
+                mark = RECORD_MARK
             logs.append({"day_start": started, "day_end": day, "summarized_count": 0,
-                         "content": RECORD_MARK + text + "\n"})
+                         "content": mark + text + "\n"})
         except Exception:
             ctx.log_exc("labor: cannot write the life log")
 
@@ -1804,7 +1962,7 @@ def apply(ctx):
         end_contract(app, contract, "quit")
 
     def cancel(app, _payload):
-        screen.say(app, CANCEL_TEXT)
+        screen.say(app, t(CANCEL_TEXT))
         close(app, "cancelled")
 
     def close(app, why):

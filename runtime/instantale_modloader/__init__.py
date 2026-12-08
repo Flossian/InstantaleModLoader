@@ -1349,6 +1349,7 @@ ABSORBED_MODS = {
 #: 新しい設定名が None の項目は、取り込むときに外した設定で、値は移さずに捨てる。
 #: 古いフォルダは `"superseded"` で伏せて残す（`RENAMED_MODS` と違って消さない。105 と同じ扱い）。
 #: 選んだ設定の値は取り込んだ MOD の新しい名前へ移し、順序ファイルで切っていたら取り込んだ機能の入切を切る。
+#: 入切の設定名が None の行は、取り込んだ機能に入切が無い（古い MOD を切っていても何も切らない）。
 #: 移すのは1回だけ（`settings/loader.json` の `MERGED_FLAG` に済んだ名前を残す）。
 #: 何度も移すと、デバッグモードで古い MOD を切ったときに、取り込んだ機能まで切ってしまう。
 MERGED_MODS = {
@@ -1390,11 +1391,19 @@ MERGED_MODS = {
     "302_leave_party_in_conversation": ("348_party_departure", "FAREWELL_ENABLED", {
         "RETURN_TO_INITIAL_LOCATION": "STAY_NEARBY",
     }),                                                     # v1.22.0
-    "406_user_role_fix": ("136_cloud_model_override", "USER_ROLE_FIX", {}),    # v1.23.0（406 は設定を持たない）
+    # v1.23.0（406 は設定を持たない）。v1.24.0 で 136 の `USER_ROLE_FIX` を外し、補いはいつも効く
+    "406_user_role_fix": ("136_cloud_model_override", None, {}),
 }
 
 #: `settings/loader.json` の、設定を移し終えた古いフォルダ名の一覧のキー。
 MERGED_FLAG = "merged_mods"
+
+#: MOD から外した設定（フォルダ名 → 外した設定名のタプル）。
+#: `settings/mod_settings.json` に値が残ると、起動のたびに「宣言されていない」の WARN が出るので、`drop_renamed` が値を外す。
+#: その MOD の `mod.json` がまだ宣言していれば外さない（古い版の zip で戻したとき）。
+DROPPED_SETTINGS = {
+    "136_cloud_model_override": ("USER_ROLE_FIX",),         # v1.24.0（補いはいつも効く。406 の引き継ぎで切れていた）
+}
 
 
 def merge_settings(mods_dir: str) -> list[str]:
@@ -1440,7 +1449,7 @@ def merge_settings(mods_dir: str) -> list[str]:
                 carried.append(new)
         order = read_json(order_path(mods_dir))
         disabled = order.get("disabled") if isinstance(order, dict) else None
-        if isinstance(disabled, list) and old in disabled and switch not in target:
+        if switch and isinstance(disabled, list) and old in disabled and switch not in target:
             target[switch] = False
             carried.append(switch)
         if target != before or old in store:
@@ -1460,6 +1469,46 @@ def merge_settings(mods_dir: str) -> list[str]:
             old, into, ", ".join(carried) if carried else "nothing to move"))
         moved.append(old)
     return moved
+
+
+def _drop_retired_settings(mods_dir: str) -> list[str]:
+    """MOD から外した設定（`DROPPED_SETTINGS`）の値を `settings/mod_settings.json` から外す。外した `MOD.設定名` を返す。
+
+    その MOD の `mod.json` が無いとき・まだその設定を宣言しているときは外さない。
+    """
+    from . import config as _config
+    runtime_dir = os.path.dirname(os.path.abspath(mods_dir))
+    try:
+        store = _config.load_store_for_write(runtime_dir)
+    except ValueError:
+        log_exc("cannot drop the retired settings")
+        return []
+    dropped = []
+    for mod_name, names in DROPPED_SETTINGS.items():
+        values = store.get(mod_name)
+        if not isinstance(values, dict):
+            continue
+        manifest = read_json(os.path.join(mods_dir, mod_name, MANIFEST_NAME))
+        if not isinstance(manifest, dict):
+            continue
+        declared = manifest.get("settings") if isinstance(manifest.get("settings"), dict) else {}
+        gone = [name for name in names if name in values and name not in declared]
+        if not gone:
+            continue
+        kept = {name: value for name, value in values.items() if name not in gone}
+        if kept:
+            store[mod_name] = kept
+        else:
+            store.pop(mod_name)
+        dropped.extend("{}.{}".format(mod_name, name) for name in gone)
+    if dropped:
+        try:
+            _config.save_store(runtime_dir, store)
+        except Exception:
+            log_exc("cannot drop the retired settings")
+            return []
+        log("retired settings dropped: {}".format(", ".join(dropped)))
+    return dropped
 
 
 def _drop_absorbed(mods_dir: str) -> list[str]:
@@ -1510,6 +1559,7 @@ def drop_renamed(mods_dir: str) -> list[str]:
     古い名前を切っていたら新しい名前も切り、順序ファイルから古い名前を外す。
     ローダに取り込んだ MOD（`ABSORBED_MODS`）の古いフォルダも同じ所で消し、名前を戻りに含める。
     別の MOD に取り込んだ MOD（`MERGED_MODS`）の設定もここで移す（フォルダは消さないので、戻りには含めない）。
+    MOD から外した設定（`DROPPED_SETTINGS`）の値もここで外す（戻りには含めない）。
     GUI の起動・更新の展開・watcher の起動で呼ぶ。v1.15.0 の GUI の更新はこれを持たないので、
     更新の後に開き直した GUI が片付ける。
     """
@@ -1517,6 +1567,10 @@ def drop_renamed(mods_dir: str) -> list[str]:
         merge_settings(mods_dir)
     except Exception:
         log_exc("cannot move the settings of the merged mods")
+    try:
+        _drop_retired_settings(mods_dir)
+    except Exception:
+        log_exc("cannot drop the retired settings")
     dropped = _drop_absorbed(mods_dir)
     for old, new in RENAMED_MODS.items():
         if not os.path.isfile(os.path.join(mods_dir, new, MANIFEST_NAME)):

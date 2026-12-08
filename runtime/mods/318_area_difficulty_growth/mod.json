@@ -10,7 +10,7 @@
     "en": "Set the range each town draws its new quests' difficulty from, and raise the difficulty of a land's quests each time you clear one there. The game fixes a town's range by its slot and gives towns past the ninth (added by bulk generation or the editor) the whole 1-76 range; the settings screen lists every town with its roads and lets you set each range or smooth them along the roads. Every clear draws a random step and adds it, up to a cap. Only the quest difficulty is touched: the game derives the shop stock, prices, enemies, rewards and talent points from it, so they all follow",
     "ja": "街ごとに、新しく作られる依頼の難易度の範囲を決められ、依頼を1つ片付けるたびにその土地の依頼の難易度が上がる。ゲームは街の番号で範囲を決め、9番目より後の街（一括生成やエディタで足した街）は 1〜76 の全域から引くので、設定画面で街ごとに範囲を決めるか、道に沿ってなだらかにできる。上がる量は毎回ランダムで、上限まで積み上がる。触るのは依頼の難易度だけで、店の在庫・値段・敵・報酬・才能はゲーム自身がそこから決めているので後から付いてくる"
   },
-  "version": "9",
+  "version": "10",
   "author": "R01/Flossian",
   "state": [
     "area_difficulty",

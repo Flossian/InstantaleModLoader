@@ -716,6 +716,23 @@ check("いまいる街ならギルドへの案内も添える（名前が無け�
     t == "ギルドに行けば、この件で人手を求める依頼が出ているかもしれない。" for t in app.texts), app.texts)
 check("エラーなし", not ctx.errors, ctx.errors)
 
+print("[流れ] 着いた日に始まった出来事は、着いたときに繰り返さない")
+# 移動で日を送った先で始まると、始まった知らせの後に着いたときの知らせが同じ1行を出していた（3.151.md）
+module, ctx, app = fresh()
+elapse(ctx, app, 0)
+elapse(ctx, app, 30)
+event = rules.events_of(bucket_of(module, app))[0]
+arrive = rules.KIND_BY_KEY[event["kind"]]["arrive"][0]
+check("（前提）いまいる街で始まり、始まった知らせを出した",
+      event["area"] == ui.area_id_of(ui.current_area(app)) and sum(arrive in t for t in app.texts) == 1, app.texts)
+area_hook = ctx.hook("__main__:AreaMoveManager.execute")
+area_hook(lambda self, *a: None, type("AM", (), {"app": app})())
+check("同じ日に着いたときは様子の1行を繰り返さない", sum(arrive in t for t in app.texts) == 1, app.texts)
+app.texts = []
+area_hook(lambda self, *a: None, type("AM", (), {"app": app})())
+check("次に着いたときは出す（控えは1回で消える）", any(arrive in t for t in app.texts), app.texts)
+check("エラーなし", not ctx.errors, ctx.errors)
+
 print("[流れ] 値段と宿代の段は、いまいる街の出来事で効く")
 module, ctx, app = fresh()
 bucket_store = module._store()["worlds"]
@@ -1224,6 +1241,316 @@ for x, light in ((1, 200), (2, 30)):
         pixels[at:at + 4] = bytes((light, light, light, 255))
 check("暗いドットは見えている部分に数えない", hudicons.ink_columns(pixels, 4, 2) == (1, 2),
       hudicons.ink_columns(pixels, 4, 2))
+
+print("[英語] 画面の文は lang/en.json で引ける")
+from instantale_modloader import i18n  # noqa: E402
+
+view = module.window
+check("ウィンドウの文の原文は incidents.VIEW_WORDS と同じ鍵・同じ原文",
+      dict(view.VIEW_WORDS, goods_sep=view.GOODS_SEP) == rules.VIEW_WORDS,
+      set(rules.VIEW_WORDS.items()) ^ set(dict(view.VIEW_WORDS, goods_sep=view.GOODS_SEP).items()))
+with io.open(os.path.join(MOD_DIR, rules.DEFAULT_FILE), encoding="utf-8") as fh:
+    table_rows = json.load(fh)
+table_words = {"自然に収まった", "収まる", "悪化する", "移る"} | set(rules.STAGE_NAMES.values())
+for row in table_rows:
+    table_words |= {row[name] for name in ("end", "ended") if row.get(name)}
+    for stage in row["stages"]:
+        table_words |= {stage[name] for name in ("name", "into") if stage.get(name)}
+check("同梱の表の段の名前・言い方は全部 TABLE_WORDS にある", table_words <= set(view.TABLE_WORDS),
+      table_words - set(view.TABLE_WORDS))
+win_events = [{"id": 1, "area": "0", "area_name": "始まりの町", "kind": "epidemic", "stage": 2,
+               "status": rules.ACTIVE, "started": 100, "stage_day": 160, "quest": "57", "text": {}},
+              {"id": 2, "area": "1", "area_name": "灰の都", "kind": "influx", "stage": 1,
+               "status": rules.ACTIVE, "started": 170, "stage_day": 170, "quest": None, "text": {}},
+              {"id": 3, "area": "2", "area_name": "北の村", "kind": "unrest", "stage": 3,
+               "status": rules.ENDED, "started": 10, "stage_day": 50, "ended": 150,
+               "end_by": rules.END_NATURAL, "text": {}}]
+win_rival = {"57": {"state": "aiming", "by": "ガラン"}}
+
+
+def win_model(**options):
+    return rules.view_model(win_events, 175, win_rival, stage_days=60, settle_days=90, ended_days=360,
+                            here="0", words=view.view_words(), term=view.table_word, **options)
+
+
+plain = rules.view_model(win_events, 175, win_rival, stage_days=60, settle_days=90, ended_days=360, here="0")
+check("日本語では訳を渡しても結果が同じ", win_model() == plain, (win_model(), plain))
+with i18n.override("en"):
+    en = win_model()
+    en_vague = win_model(in_words=True, effects=rules.EFFECTS_WORDS)
+    solved = module.t(module.SOLVED_TEXT, town="始まりの町", name="感染症の流行")
+    marked = module.t(module.QUEST_MARK)
+    title = module.t(module.VIEW_TITLE)
+first = en["cards"][0]
+check("英語: 段の名前と目盛り", first["stage_name"] == "Worsening"
+      and first["stages"] == ["Signs", "Worsening", "Severe"], first)
+check("英語: 日数の行", first["days"] == "75 days since it began. It worsens in about 45 days.", first["days"])
+check("英語: 影響の行", "".join(text for text, _ in first["effects"])
+      == "Medicine buy price +50%, Food buy price +20%", first["effects"])
+check("英語: ライバルの依頼の行", first["quest"] == ("Being worked on by ガラン, an adventurer.", rules.QUEST_RIVAL),
+      first["quest"])
+check("英語: 依頼がまだの行", en["cards"][1]["quest"][0]
+      == "Not posted yet (it appears when you open the board at the town's guild).", en["cards"][1]["quest"])
+check("英語: 終わったもの", en["ended"] == [{"when": "25d ago", "town": "北の村", "name": "騒乱",
+                                         "how": "Settled on its own", "by": rules.END_NATURAL}], en["ended"])
+check("英語: 現在地の添え", en["here"] == " (感染症の流行 under way in this town)", en["here"])
+check("英語: あいまいな日付と言葉の影響", en_vague["cards"][0]["days"]
+      == "Going on for a long time. Perhaps it worsens in a while."
+      and "".join(text for text, _ in en_vague["cards"][0]["effects"])
+      == "Medicine buy price up, Food buy price up", en_vague["cards"][0])
+check("英語: 物語欄の文・掲示板の印・アイコンの名前",
+      solved == "That should put an end to 感染症の流行 in 始まりの町." and marked == " (Town incident)"
+      and title == "Town Incidents", (solved, marked, title))
+check("英語: 足した出来事の語は書いたまま", view.table_word("独自の段") == "独自の段")
+
+print("[英語] 表の文は incidents.default.en.json を重ね、数と控えは日本語の表のまま")
+module, ctx, app = fresh()
+inc = module.incidents
+epi = inc.KIND_BY_KEY["epidemic"]
+en_epi = inc.localized(epi, "en")
+check("同梱の英語の文の表を読んだ（18種類とも）",
+      set(inc.KIND_TEXTS.get("en", {})) == {kind["key"] for kind in inc.KINDS}, sorted(inc.KIND_TEXTS.get("en", {})))
+check("英語: 呼び名・段の名前・依頼の中身を重ねる", en_epi["name"] == "Epidemic"
+      and en_epi["stages"] == ("Signs", "Worsening", "Severe")
+      and en_epi["quest"].startswith("a quest to track down"), en_epi)
+check("英語: 数・段の調子・品の種類は日本語の表のまま",
+      all(en_epi[name] == epi[name] for name in epi if name not in inc.TEXT_FIELDS + ("stages", "arrive")),
+      {name: (en_epi[name], epi[name]) for name in epi if en_epi[name] != epi[name]})
+check("日本語と表に無い言語は重ねない", inc.localized(epi) is epi and inc.localized(epi, "ja") is epi
+      and inc.localized(epi, "zh") is epi)
+check("日本語の表に依頼が無い出来事には英語の依頼も重ねない",
+      inc.localized(dict(epi, quest=None), "en")["quest"] is None)
+check("段の数が違う出来事には段の名前を重ねない",
+      inc.localized(dict(epi, stages=("一",), arrive=("a",)), "en")["stages"] == ("一",))
+en_ev = {"kind": "epidemic", "stage": 2, "area_name": "始まりの町", "text": {}}
+check("英語: 概要は頭を大文字にしてピリオドで終える", inc.text_of(en_ev, "summary", "en")
+      == "A disease is spreading through the town and people are falling ill.", inc.text_of(en_ev, "summary", "en"))
+check("英語: 噂に街の名前を埋める", inc.text_of(en_ev, "rumor", "en")
+      == "They say a disease is going around 始まりの町 and people are falling ill one after another.",
+      inc.text_of(en_ev, "rumor", "en"))
+check("英語: 街の名前が無ければ that town", "around that town" in inc.text_of(dict(en_ev, area_name=""), "rumor", "en"))
+check("英語: 着いたときの文と段の名前", inc.arrive_text(en_ev, "en")
+      == "One person after another is falling ill, and the streets are nearly empty."
+      and inc.stage_label(en_ev, "en") == "Worsening", (inc.arrive_text(en_ev, "en"), inc.stage_label(en_ev, "en")))
+check("日本語の文は変わらない", inc.text_of(en_ev, "summary") == epi["what"] + "。"
+      and inc.arrive_text(en_ev) == epi["arrive"][1] and inc.stage_label(en_ev) == "悪化")
+check("LLM が書いた文は英語の世界でもそのまま", inc.text_of(dict(en_ev, text={"name": "Black Cough"}), "name", "en")
+      == "Black Cough")
+marked = dict(en_ev)
+inc.mark_stage(marked)
+check("控えの段の名前は原文のまま（339_ が読む）", marked["stage_name"] == "悪化", marked)
+en_dir = os.path.join(OUT_DIR, "kinds_en")
+if os.path.isdir(en_dir):
+    shutil.rmtree(en_dir)
+os.makedirs(os.path.join(en_dir, rules.EXTRA_DIRNAME))
+for name in (rules.DEFAULT_FILE, rules.TEXTS_FILE.format(lang="en")):
+    shutil.copy(os.path.join(MOD_DIR, name), os.path.join(en_dir, name))
+with io.open(os.path.join(en_dir, rules.EXTRA_DIRNAME, "renamed.json"), "w", encoding="utf-8") as fh:
+    fh.write(json.dumps({"key": "epidemic", "name": "大疫", "what": "x", "quest": "q",
+                         "stages": [{"name": "一", "tone": "bad", "arrive": "a"}]}, ensure_ascii=False))
+saved_kinds = list(rules.KINDS)
+rules.reload_kinds(en_dir)
+check("kinds\\ で呼び名を替えた出来事には英語の文を重ねない（ほかは重ねる）",
+      "epidemic" not in rules.KIND_TEXTS["en"] and "influx" in rules.KIND_TEXTS["en"], sorted(rules.KIND_TEXTS["en"]))
+shutil.rmtree(os.path.join(en_dir, rules.EXTRA_DIRNAME))
+user_texts = os.path.join(en_dir, rules.USER_TEXTS_FILE.format(lang="en"))
+check("手元版の名前は同梱の名前から .default を抜いたもの（gui.user_name の規則）",
+      rules.USER_TEXTS_FILE.format(lang="en") == rules.TEXTS_FILE.format(lang="en").replace(".default.", ".", 1))
+with io.open(user_texts, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps([{"key": "influx", "name": "Crowds"}], ensure_ascii=False))
+problems = rules.reload_kinds(en_dir)
+check("手元の英語の文の表（incidents.en.json）があればそちらを読む",
+      rules.KIND_TEXTS["en"].get("influx", {}).get("name") == "Crowds" and "epidemic" not in rules.KIND_TEXTS["en"]
+      and not problems, (rules.KIND_TEXTS["en"], problems))
+with io.open(user_texts, "w", encoding="utf-8") as fh:
+    fh.write("{ broken")
+problems = rules.reload_kinds(en_dir)
+check("手元の英語の文の表が読めなければ同梱の表で動かし、理由を残す",
+      rules.KIND_TEXTS["en"].get("epidemic", {}).get("name") == "Epidemic"
+      and any("incidents.default.en.json を使う" in p for p in problems), problems)
+os.remove(user_texts)
+with io.open(os.path.join(en_dir, rules.USER_FILE), "w", encoding="utf-8") as fh:
+    fh.write(json.dumps([{"key": "influx", "name": "人の流入", "what": "x", "quest": "q",
+                          "stages": [{"name": "一", "tone": "bad", "arrive": "a"}]}], ensure_ascii=False))
+rules.reload_kinds(en_dir)
+check("手元の incidents.json で動くときは英語の文を重ねない", not rules.KIND_TEXTS.get("en"), rules.KIND_TEXTS)
+rules.use_kinds(saved_kinds)
+rules.KIND_TEXTS.clear()
+shutil.rmtree(en_dir)
+
+print("[英語] 会話の文脈・情景・依頼の生成の頼みは英語の文")
+bucket_store = module._store()["worlds"]
+key = bucket_store.playthrough(app)
+bucket = bucket_store.load(key)
+ev = inc.start(bucket, 100, "0", "始まりの町", inc.KIND_BY_KEY["epidemic"], FixedRng(0.0))
+ev["status"] = inc.ACTIVE
+ev["stage"] = 2
+other_town = inc.start(bucket, 100, "1", "灰の都", inc.KIND_BY_KEY["influx"], FixedRng(0.0))
+other_town["status"] = inc.ACTIVE
+other_town["stage"] = 2
+bucket_store.save(key)
+note_fn = None
+for entry in modnpc.registry().values():
+    for layer in entry.get("layers") or []:
+        if layer.get("owner") == module.OWNER and callable(layer.get("notes")):
+            note_fn = layer["notes"]
+seen = {}
+with i18n.override("en"):
+    en_note = note_fn({"app": app, "npc_id": "1"}) or ""
+    ctx.hook("scripts.llm.llm_manager:narrator")(lambda *a, **k: seen.update(args=a), "w", "s", "主人公")
+ja_note = note_fn({"app": app, "npc_id": "1"}) or ""
+check("英語: その土地の出来事と、よその街の噂", en_note
+      == "Right now, \"Epidemic\" is happening in this land (Worsening). "
+         "One person after another is falling ill, and the streets are nearly empty.\n"
+         "Rumor: They say crowds of people from elsewhere are pouring into 灰の都.", en_note)
+check("日本語の文脈は変わらない", ja_note.startswith("いまこの土地では「感染症の流行」が起きている（悪化）。")
+      and "噂: " in ja_note, ja_note)
+check("英語: 情景の素材の見出しはゲームの英語の角括弧の形",
+      seen["args"][2].endswith("\n\n[Situation in This Land] Epidemic (Worsening). "
+                               "One person after another is falling ill, and the streets are nearly empty."), seen)
+board = ctx.hook("__main__:DisplayQuestChoice.execute")
+DisplayQuestChoice.prompts = []
+app.is_button_enabled = True
+with i18n.override("en"):
+    board(lambda self, *a: self.execute(*a), DisplayQuestChoice(app), "クエスト掲示板")
+check("英語: 依頼の生成の頼み（句点を重ねない）", DisplayQuestChoice.prompts and DisplayQuestChoice.prompts[-1].endswith(
+    "\n\n[What Is Happening in This Town Now] Epidemic (Worsening): "
+    "a disease is spreading through the town and people are falling ill.\n"
+    "Make this quest about the following: a quest to track down and cut off the source of the disease "
+    "spreading through this town."), DisplayQuestChoice.prompts)
+check("エラーなし", not ctx.errors, ctx.errors)
+
+print("[英語] 文を書かせる頼みの長さと言語、受け取る長さ、英語の「No.」")
+long_line = "Coughing echoes from every shuttered window, and the healers' doors stay barred " \
+            "while the bells toll for the dead."                         # 90字を超え 220字に収まる
+answers = [{"fits": "No."}, {"fits": "Yes", "name": "The Grey Cough", "arrive_1": long_line}]
+asked = []
+saved = (llm.create_structure, llm.ask)
+llm.create_structure = lambda *a, **k: object()
+llm.ask = lambda _ctx, _manager, messages, **k: asked.append(messages) or (answers.pop(0) if answers else None)
+try:
+    module, ctx, app = fresh(USE_LLM=True)
+    with i18n.override("en"):
+        elapse(ctx, app, 0)
+        elapse(ctx, app, 30)
+    ev = rules.events_of(bucket_of(module, app))[0]
+    check("英語: 「No.」は合わない側に読んで引き直す", len(ev["tries"]) == 2, ev["tries"])
+    check("英語: 呼び名と文をそのまま受け取る", ev["text"].get("name") == "The Grey Cough"
+          and ev["text"].get("arrive_1") == long_line and len(long_line) > module.LINE_CHARS, ev["text"])
+    prompt = asked[0][-1]["content"] if asked else ""
+    check("英語: 頼みの長さの句を英語の長さにする", "呼び名。30字まで" in prompt and "常体、150字まで" in prompt
+          and "12字まで" not in prompt and "60字まで" not in prompt, prompt)
+    check("英語: 頼みの末尾に書く言語の指示", prompt.rstrip().endswith(llm.language_rule("en").strip()), prompt[-200:])
+    answers[:] = [{"fits": "はい", "name": "The Grey Cough", "arrive_1": long_line}]
+    asked[:] = []
+    module, ctx, app = fresh(USE_LLM=True)
+    elapse(ctx, app, 0)
+    elapse(ctx, app, 30)
+    ev = rules.events_of(bucket_of(module, app))[0]
+    prompt = asked[0][-1]["content"] if asked else ""
+    check("日本語: 頼みは「12字まで」「60字まで」のまま、言語の指示を足さない",
+          "呼び名。12字まで" in prompt and "常体、60字まで" in prompt and "30字まで" not in prompt
+          and asked[0] == [{"role": "user", "content": prompt}]
+          and llm.language_rule("en").strip() not in prompt, prompt[-200:])
+    check("日本語: 90字を超える文も捨てずに受け取る", ev["text"].get("arrive_1") == long_line, ev["text"])
+finally:
+    llm.create_structure, llm.ask = saved
+
+print("[字数] 上限を超えた答えも捨てずに控えと画面へ全文、プロンプトに入れるときだけ言語ごとの上限で切る")
+hollow = "The Hollow Choir: Crowspire's Restless Dead Voices"      # 英語の実機で捨てられ、表の名前に替わった 50字
+long_arrive = " ".join(["Pale shapes drift between the gravestones at dusk, and the choir's wordless hymn "
+                        "seeps through every shutter until the townsfolk stop their ears and pray."] * 2)
+long_rumor = " ".join(["They say the dead of 灰の都 sing in the bell tower every night, "
+                       "and nobody who climbs the stairs to listen comes back the same."] * 2)
+long_quest = " ".join(["a quest to climb Crowspire, find whatever keeps the restless dead singing "
+                       "in the old chapel, and lay them to rest before the hymn spreads."] * 2) + "."
+runaway = "again " * 400
+check("検査の文は英語の上限を超える", len(hollow) > module.NAME_CHARS_BY_LANGUAGE["en"]
+      and min(len(long_arrive), len(long_rumor), len(long_quest)) > module.LINE_CHARS_BY_LANGUAGE["en"],
+      (len(hollow), len(long_arrive), len(long_rumor), len(long_quest)))
+answers = [{"fits": "Yes", "name": hollow, "arrive_1": long_arrive, "summary_1": "line one\n  line two",
+            "settled": runaway}]
+captured = []
+saved = (llm.create_structure, llm.ask, module.window.open_window)
+llm.create_structure = lambda *a, **k: object()
+llm.ask = lambda *a, **k: answers.pop(0) if answers else None
+try:
+    module, ctx, app = fresh(USE_LLM=True)
+    module.window.open_window = lambda app_, model, write=None, on_dismiss=None: captured.append(model) or _View()
+    with i18n.override("en"):
+        elapse(ctx, app, 0)
+        elapse(ctx, app, 30)
+        ev = rules.events_of(bucket_of(module, app))[0]
+        hudicons._store()["icons"][module.ICON_KEY]["on_press"](app)
+    check("英語: 上限を超えた呼び名を捨てずに控えに全文", ev["text"].get("name") == hollow, ev["text"])
+    check("英語: 上限を超えた文も控えに全文", ev["text"].get("arrive_1") == long_arrive, ev["text"])
+    check("改行と空白の並びは1つの空白に畳む", ev["text"].get("summary_1") == "line one line two", ev["text"])
+    keep = module.LINE_CHARS_BY_LANGUAGE["en"] * module.KEEP_TIMES
+    check("暴走した答えは言語ごとの上限の数倍で切る（捨てない）",
+          ev["text"].get("settled") == runaway.strip()[:keep] + "…", len(ev["text"].get("settled") or ""))
+    check("英語: ウィンドウの札の名前は全文", captured and captured[-1]["cards"]
+          and captured[-1]["cards"][0]["name"] == hollow, captured[-1]["cards"] if captured else captured)
+    check("英語: 着いた街の物語欄の文は全文", long_arrive in app.texts, app.texts)
+finally:
+    llm.create_structure, llm.ask, module.window.open_window = saved
+
+module, ctx, app = fresh(ROLL_PERCENT=0)
+inc = module.incidents
+bucket_store = module._store()["worlds"]
+key = bucket_store.playthrough(app)
+bucket = bucket_store.load(key)
+local_ev = inc.start(bucket, 100, "0", "始まりの町", inc.KIND_BY_KEY["epidemic"], FixedRng(0.0))
+local_ev.update(status=inc.ACTIVE, stage=1, text={"name": hollow, "arrive_1": long_arrive, "quest": long_quest})
+far_ev = inc.start(bucket, 100, "1", "灰の都", inc.KIND_BY_KEY["influx"], FixedRng(0.0))
+far_ev.update(status=inc.ACTIVE, stage=2, text={"rumor": long_rumor})
+bucket_store.save(key)
+note_fn = None
+for entry in modnpc.registry().values():
+    for layer in entry.get("layers") or []:
+        if layer.get("owner") == module.OWNER and callable(layer.get("notes")):
+            note_fn = layer["notes"]
+name_cut = hollow[:module.NAME_CHARS_BY_LANGUAGE["en"]] + "…"
+line_cut = module.LINE_CHARS_BY_LANGUAGE["en"]
+seen = {}
+DisplayQuestChoice.prompts = []
+app.is_button_enabled = True
+with i18n.override("en"):
+    en_note = note_fn({"app": app, "npc_id": "1"}) or ""
+    ctx.hook("scripts.llm.llm_manager:narrator")(lambda *a, **k: seen.update(args=a), "w", "s", "主人公")
+    ctx.hook("__main__:DisplayQuestChoice.execute")(lambda self, *a: self.execute(*a), DisplayQuestChoice(app),
+                                                    "クエスト掲示板")
+check("英語: 会話の文脈の呼び名・情景・噂は 48字・220字で切る",
+      name_cut in en_note and hollow not in en_note and long_arrive[:line_cut] + "…" in en_note
+      and long_rumor[:line_cut] + "…" in en_note and long_rumor not in en_note, en_note)
+profile = seen.get("args", ("", "", ""))[2]
+check("英語: 情景の素材も切る", name_cut in profile and long_arrive[:line_cut] + "…" in profile
+      and long_arrive not in profile, profile[-400:])
+brief = DisplayQuestChoice.prompts[-1] if DisplayQuestChoice.prompts else ""
+check("英語: 依頼の生成の頼みも切る（句点を外してから切る）", name_cut in brief
+      and long_quest.rstrip(".")[:line_cut] + "…." in brief, brief[-500:])
+check("英語: 掲示板の知らせの名前は全文", any(hollow in text for text in app.texts), app.texts)
+check("控えは切らないまま", rules.text_of(rules.event_by_id(bucket_of(module, app), local_ev["id"]), "name") == hollow)
+
+ja_name = "烏の尖塔に夜ごと響く眠らぬ死者たちの嘆きの聖歌"
+check("検査の名前は日本語の上限を超える", len(ja_name) > module.NAME_CHARS, len(ja_name))
+bucket = bucket_store.load(key)
+rules.event_by_id(bucket, local_ev["id"])["text"]["name"] = ja_name
+bucket_store.save(key)
+ja_note = note_fn({"app": app, "npc_id": "1"}) or ""
+check("日本語: 会話の文脈の呼び名は 20字で切る",
+      "「{}…」".format(ja_name[:module.NAME_CHARS]) in ja_note and ja_name not in ja_note, ja_note)
+captured = []
+saved_open = module.window.open_window
+module.window.open_window = lambda app_, model, write=None, on_dismiss=None: captured.append(model) or _View()
+try:
+    module._store()["view"] = None
+    hudicons._store()["icons"][module.ICON_KEY]["on_press"](app)
+finally:
+    module.window.open_window = saved_open
+check("日本語: ウィンドウの札の名前は全文",
+      captured and any(card["name"] == ja_name for card in captured[-1]["cards"]),
+      captured[-1]["cards"] if captured else captured)
+check("エラーなし", not ctx.errors, ctx.errors)
 
 print()
 if failures:

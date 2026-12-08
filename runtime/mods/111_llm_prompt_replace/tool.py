@@ -119,10 +119,16 @@ for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
 
 import modtool  # noqa: E402
 
+# 画面の文は MOD の表（`lang/<言語>.json`）で引く。言語は `main()` が決める（TECH.md §5.17）。
+modtool.add_loader_path(_IML_ROOT, MOD_DIR)
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 MOD_NAME = modtool.mod_name(MOD_DIR)
 
 #: 窓の題。未保存のときは後ろに付く。
-TITLE = "LLM への指示文の置換ルール"
+TITLE = i18n.mark("LLM への指示文の置換ルール")
 
 #: 書式。本体を引けなかったときに倒れる先で、値は本体の定数と同じ（`_engine` が上書きする）。
 SEPARATOR = "=>"
@@ -142,17 +148,42 @@ DEFAULT_TAB_NAME = "標準"
 CELL_CHARS = 70
 
 #: 置換テストの入力欄に最初から入っている文章（移植元と同じ例文）。
-SAMPLE_TEXT = "あなたはダークファンタジーRPGのキャラクター生成AIだ。"
+#: 画面には言語の訳を出す（英語のゲームは英語の指示文を送るので、例文も英語にする）。
+SAMPLE_TEXT = i18n.mark("あなたはダークファンタジーRPGのキャラクター生成AIだ。")
 
 #: いま読んでいるファイルの素性（`Model.kind`）の言い方。画面と `--dump` で同じ語を使う。
+#: `--dump` は原文のまま、画面は `kind_text` で訳す。
 KIND_LABEL = {
-    "custom": "指定した置き場",
-    "state": "手元のルール",
-    "legacy": "旧い置き場（MOD のフォルダ）",
-    "default": "同梱の既定",
-    "other": "指定した置き場",
-    "missing": "まだ無い",
+    "custom": i18n.mark("指定した置き場"),
+    "state": i18n.mark("手元のルール"),
+    "legacy": i18n.mark("旧い置き場（MOD のフォルダ）"),
+    "default": i18n.mark("同梱の既定"),
+    "other": i18n.mark("指定した置き場"),
+    "missing": i18n.mark("まだ無い"),
 }
+
+#: 保存先が決められないときの言い方（画面と `--dump`）。
+NO_TARGET = i18n.mark("（決められない）")
+
+
+#: 画面の語のうち、何か所かで使うもの。
+FILE_KIND = i18n.mark("{path}（{kind}）")
+ENABLED = i18n.mark("有効")
+BEFORE = i18n.mark("置換前")
+AFTER = i18n.mark("置換後")
+MEMO = i18n.mark("メモ")
+ADD_TAB = i18n.mark("タブ追加")
+RENAME_TAB = i18n.mark("タブ名変更")
+DELETE_TAB = i18n.mark("タブ削除")
+TAB_LEFT = i18n.mark("タブを左へ")
+TAB_RIGHT = i18n.mark("タブを右へ")
+CANCEL = i18n.mark("キャンセル")
+RELOAD = i18n.mark("読み直す")
+
+
+def kind_text(kind):
+    """画面に出す素性の言い方。知らない素性は鍵のまま。"""
+    return t(KIND_LABEL[kind]) if kind in KIND_LABEL else kind
 
 
 def load_engine(root):
@@ -433,6 +464,10 @@ def parse_rule_body(body, enabled):
 
 
 # ----------------------------------------------------------------- 入力の検査
+#: タブ名の重複（保存前の検査と、タブの追加・名前変更で同じ文を出す）。
+SAME_TAB = i18n.mark("同じ名前のタブがあります: {name}")
+
+
 def validate(doc):
     """最初の不備を `(タブ, ルール, 文言)` で返す。無ければ `(None, None, "")`。
 
@@ -442,19 +477,19 @@ def validate(doc):
     seen = set()
     for tab in doc.tabs:
         if not tab.name:
-            return tab, None, "タブの名前が空です。"
+            return tab, None, t("タブの名前が空です。")
         if "\n" in tab.name or tab.name.startswith("#"):
-            return tab, None, "タブの名前に使えない文字があります（改行と行頭の # は使えません）。"
+            return tab, None, t("タブの名前に使えない文字があります（改行と行頭の # は使えません）。")
         if tab.name in seen:
-            return tab, None, "同じ名前のタブがあります: {}".format(tab.name)
+            return tab, None, t(SAME_TAB, name=tab.name)
         seen.add(tab.name)
         for rule in tab.rules:
             if not rule.from_text:
-                return tab, rule, "置換前が空です。"
+                return tab, rule, t("置換前が空です。")
             if not 0 <= rule.prob <= 100:
-                return tab, rule, "置換確率は 0〜100 の整数で入力してください。"
+                return tab, rule, t("置換確率は 0〜100 の整数で入力してください。")
             if SEPARATOR in rule.from_text:
-                return tab, rule, "「{}」は置換前に使えません（区切りに読まれます）。".format(SEPARATOR)
+                return tab, rule, t("「{sep}」は置換前に使えません（区切りに読まれます）。", sep=SEPARATOR)
             if SEPARATOR in rule.to_text:
                 # 置換後の「=>」は、書いた行を読み直して同じ規則に戻るなら使える
                 # （本体も画面も、末尾が 0〜100 の整数でなければ置換後の一部として読む）。
@@ -465,24 +500,25 @@ def validate(doc):
                 back = parse_rule_body(body, rule.enabled)
                 if back is None or (back.from_text, back.to_text, back.prob) != (
                         rule.from_text, rule.to_text, rule.prob):
-                    return tab, rule, ("置換後の末尾が「{}数」の形だと確率に読まれます"
-                                       "（数の後ろに文字を足すなどして形を変えてください）。".format(SEPARATOR))
+                    return tab, rule, t("置換後の末尾が「{sep}数」の形だと確率に読まれます"
+                                        "（数の後ろに文字を足すなどして形を変えてください）。",
+                                        sep=SEPARATOR)
             if any(mark in text for text in (rule.from_text, rule.to_text) for mark in "\r\n"):
                 # ルールは1行1件。改行が残ると行が割れ、後ろ半分が別のルールとして読まれる。
-                return tab, rule, "置換前と置換後に改行は書けません（ファイルの上で行が割れます）。"
+                return tab, rule, t("置換前と置換後に改行は書けません（ファイルの上で行が割れます）。")
             if rule.is_regex:
                 try:
                     re.compile(rule.from_text)
                 except Exception as exc:
-                    return tab, rule, "正規表現が不正です: {}".format(exc)
+                    return tab, rule, t("正規表現が不正です: {error}", error=exc)
             elif rule.from_text.startswith(REGEX_PREFIX):
-                return tab, rule, (
-                    "置換前を「{}」で始めることはできません"
-                    "（ファイルの上で正規表現ルールと区別できなくなります）。".format(REGEX_PREFIX))
+                return tab, rule, t(
+                    "置換前を「{prefix}」で始めることはできません"
+                    "（ファイルの上で正規表現ルールと区別できなくなります）。", prefix=REGEX_PREFIX)
             elif rule.enabled and rule.from_text.startswith("#"):
                 # 有効なルールは接頭辞なしで書くので、行頭が # だと本体も `Document.parse` も
                 # コメントとして読み飛ばす。`\u0023` なら本体が復号した形でも登録するので当たる。
-                return tab, rule, (
+                return tab, rule, t(
                     "置換前を「#」で始めることはできません"
                     "（ファイルの上でコメントと区別できなくなります）。"
                     "「\\u0023」と書いてください。")
@@ -557,14 +593,30 @@ class Model(object):
 
     # -- 置き場 -------------------------------------------------------------
     @property
+    def lang(self):
+        """編集するルールの言語（画面の言語）。本体が言語別のファイルを持つ言語だけ返し、ほかは None（日本語のファイル）。
+
+        英語のゲームは英語のプロンプトに英語のルール（`llm_replacements.en.txt`）を当てるので、英語表示ではそれを編集する。
+        """
+        lang = i18n.locale()
+        names = getattr(self.engine, "RULES_FILE_NAMES", None)
+        return lang if isinstance(names, dict) and lang in names else None
+
+    def file_names(self):
+        """`(手元のルールの名前, 同梱の既定の名前)`。本体を引けないときは日本語の名前。"""
+        if self.engine is not None and hasattr(self.engine, "rules_file_names"):
+            return self.engine.rules_file_names(self.lang)
+        return RULES_FILE_NAME, DEFAULT_RULES_FILE_NAME
+
+    @property
     def default_path(self):
         """同梱の既定。**読むだけ**（配布物なので MOD の更新で上書きされる）。"""
-        return os.path.join(self.mod_dir, DEFAULT_RULES_FILE_NAME)
+        return os.path.join(self.mod_dir, self.file_names()[1])
 
     @property
     def legacy_path(self):
         """旧い置き場（MOD のフォルダの手元のルール）。読むだけ。"""
-        return os.path.join(self.mod_dir, RULES_FILE_NAME)
+        return os.path.join(self.mod_dir, self.file_names()[0])
 
     @property
     def custom(self):
@@ -575,7 +627,7 @@ class Model(object):
         r"""既定の置き場（`state\<この MOD>\llm_replacements.txt`）。引けなければ空。"""
         if not self.state_dir:
             return ""
-        return os.path.join(self.state_dir, STATE_DIRNAME, RULES_FILE_NAME)
+        return os.path.join(self.state_dir, STATE_DIRNAME, self.file_names()[0])
 
     def paths(self):
         """`(読む先, 書く先, 候補)`。判断は本体に聞く（順番を写さない）。
@@ -584,9 +636,10 @@ class Model(object):
         指定（`RULES_PATH`）の解決は本体にしか無いので、そのときは見ない。
         """
         if self.engine is not None:
-            return (self.engine.rules_path(self.mod_dir, self.state_dir, self.custom),
-                    self.engine.rules_target(self.mod_dir, self.state_dir, self.custom),
-                    self.engine.rules_candidates(self.mod_dir, self.state_dir, self.custom))
+            lang = self.lang
+            return (self.engine.rules_path(self.mod_dir, self.state_dir, self.custom, lang=lang),
+                    self.engine.rules_target(self.mod_dir, self.state_dir, self.custom, lang=lang),
+                    self.engine.rules_candidates(self.mod_dir, self.state_dir, self.custom, lang=lang))
         found = [path for path in (self.state_path(), self.legacy_path, self.default_path)
                  if path]
         for path in found:
@@ -645,7 +698,7 @@ class Model(object):
     def save(self):
         r"""保存先（既定は `state\`）に書く。同梱の既定には**書かない**。"""
         if not self.target_path:
-            raise OSError("保存先が決められません（state\\ の場所が引けませんでした）")
+            raise OSError(t("保存先が決められません（state\\ の場所が引けませんでした）"))
         text = self.doc.render()
         write_text(self.target_path, text, self.bom, self.newline)
         self.source_path = self.target_path
@@ -665,7 +718,7 @@ class Model(object):
             _rules, warnings = self.engine.parse_rules(self.doc.render_lines())
             return warnings
         except Exception as exc:
-            return ["ルールを読めませんでした（{}）".format(exc)]
+            return [t("ルールを読めませんでした（{error}）", error=exc)]
 
     def preview(self, text):
         """置換テスト。`(置換後, 起きたことの行, 警告)`。
@@ -674,7 +727,7 @@ class Model(object):
         抽選は押すたびに引き直すので、確率 100 でないルールは結果が変わりうる。
         """
         if self.engine is None:
-            return text, [], ["本体（llm_prompt_replace.py）を読み込めないので試せません。"]
+            return text, [], [t("本体（llm_prompt_replace.py）を読み込めないので試せません。")]
         engine = self.engine
         try:
             rules, warnings = engine.parse_rules(self.doc.render_lines())
@@ -682,14 +735,16 @@ class Model(object):
             chosen, skipped = engine.decide(groups, text)
             result, hits = engine.apply_chosen(text, chosen)
         except Exception as exc:
-            return text, [], ["置換に失敗しました（{}: {}）".format(type(exc).__name__, exc)]
+            return text, [], [t("置換に失敗しました（{kind}: {error}）",
+                                kind=type(exc).__name__, error=exc)]
         events = []
         for rule, count, denom in hits:
-            events.append("[REPLACE] {} → {}（{}か所・確率 {}/{}）".format(
-                engine.snip(rule.disp_from), engine.snip(rule.disp_to),
-                count, rule.prob, denom))
+            events.append(t("[REPLACE] {before} → {after}（{count}か所・確率 {prob}/{denom}）",
+                            before=engine.snip(rule.disp_from), after=engine.snip(rule.disp_to),
+                            count=count, prob=rule.prob, denom=denom))
         for rule, _total, _denom, why in skipped:
-            events.append("[SKIP] {}（{}）".format(engine.snip(rule.disp_from), why))
+            # 見送りの理由は本体が書く文（ログと同じ）なので訳さない
+            events.append(t("[SKIP] {before}（{why}）", before=engine.snip(rule.disp_from), why=why))
         return result, events, warnings
 
 
@@ -708,9 +763,10 @@ class Model(object):
 def build_window(model):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
+    from tkinter import font as tkfont
 
     root = tk.Tk()
-    root.title(TITLE)
+    root.title(t(TITLE))
     root.minsize(900, 600)
     # 大きさと位置は前回のもの（`settings/gui.json` の `tool_window`）。
     modtool.restore_window(model.root, MOD_DIR, root, fallback="1180x800")
@@ -724,7 +780,7 @@ def build_window(model):
     state = {"quiet": False, "pages": [], "all": None, "test_open": False, "editing": None}
 
     def update_title():
-        root.title(TITLE + ("（未保存）" if model.dirty() else ""))
+        root.title(t(TITLE) + (t("（未保存）") if model.dirty() else ""))
 
     # -- ツールチップ ------------------------------------------------------
     def tip(widget, text):
@@ -754,9 +810,9 @@ def build_window(model):
     # -- 1行目: 題・いま読んでいるファイル・開く・設定… ---------------------
     head = ttk.Frame(outer)
     head.pack(fill="x")
-    ttk.Label(head, text=TITLE, style="Title.TLabel").pack(side="left")
-    ttk.Button(head, text="設定…", command=lambda: open_settings()).pack(side="right")
-    open_link = ttk.Label(head, text="開く", style="Sub.TLabel", cursor="hand2")
+    ttk.Label(head, text=t(TITLE), style="Title.TLabel").pack(side="left")
+    ttk.Button(head, text=t("設定…"), command=lambda: open_settings()).pack(side="right")
+    open_link = ttk.Label(head, text=t("開く"), style="Sub.TLabel", cursor="hand2")
     open_link.pack(side="right", padx=(10, 12))
     file_label = ttk.Label(head, text="", style="Sub.TLabel")
     file_label.pack(side="right")
@@ -774,21 +830,21 @@ def build_window(model):
 
     def update_file_line():
         kind = model.kind()
-        text = "{}（{}）".format(os.path.basename(model.source_path or "") or "（無い）",
-                                 KIND_LABEL.get(kind, kind))
+        text = t(FILE_KIND, path=os.path.basename(model.source_path or "") or t("（無い）"),
+                 kind=kind_text(kind))
         if model.moving() and kind != "missing":
-            text += "　保存すると state\\ へ移る"
+            text += t("　保存すると state\\ へ移る")
         file_label.configure(
             text=text, style="Warn.TLabel" if kind in ("legacy", "default", "missing") else "Sub.TLabel")
 
-    tip(file_label, "いま読んでいるファイルの場所は「設定…」に出る")
+    tip(file_label, t("いま読んでいるファイルの場所は「設定…」に出る"))
 
     # -- 下から詰める（窓が低いときに一覧へ押し出されないように。`322_` と同じ） ---
     footer = ttk.Frame(outer)
     footer.pack(side="bottom", fill="x", pady=(6, 0))
 
     # -- 置換テスト（畳んである） -----------------------------------------
-    test_toggle = ttk.Label(outer, text="▸ 置換テスト", style="Group.TLabel", cursor="hand2")
+    test_toggle = ttk.Label(outer, text=t("▸ 置換テスト"), style="Group.TLabel", cursor="hand2")
     test_toggle.pack(side="bottom", anchor="w", pady=(6, 0))
 
     # 一覧・編集欄・置換テストは縦の仕切りで分け、境目をドラッグして大きさを変えられる。
@@ -797,23 +853,23 @@ def build_window(model):
     paned.pack(fill="both", expand=True, pady=(6, 0))
     test = ttk.Frame(paned)
     # 開いている間の見出し。閉じているときは下の `test_toggle` が同じ役をする。
-    test_head = ttk.Label(test, text="▾ 置換テスト", style="Group.TLabel", cursor="hand2")
+    test_head = ttk.Label(test, text=t("▾ 置換テスト"), style="Group.TLabel", cursor="hand2")
     test_head.pack(anchor="w", pady=(0, 2))
     test_row = ttk.Frame(test)
     test_row.pack(fill="both", expand=True)
     test_in = tk.Text(test_row, height=4, wrap="word", undo=True)
     test_in.pack(side="left", fill="both", expand=True)
-    test_in.insert("1.0", SAMPLE_TEXT)
+    test_in.insert("1.0", t(SAMPLE_TEXT))
     test_mid = ttk.Frame(test_row)
     test_mid.pack(side="left", padx=8)
-    test_button = ttk.Button(test_mid, text="置換 →", command=lambda: run_preview())
+    test_button = ttk.Button(test_mid, text=t("置換 →"), command=lambda: run_preview())
     test_button.pack()
     test_out = tk.Text(test_row, height=4, wrap="word")
     test_out.pack(side="left", fill="both", expand=True)
     test_out.configure(state="disabled")
     test_note = ttk.Label(test, style="Faint.TLabel", text="")
     test_note.pack(anchor="w", pady=(2, 0))
-    tip(test_button, "いまのルールを左の文章に当てる。押すたびに抽選し直す")
+    tip(test_button, t("いまのルールを左の文章に当てる。押すたびに抽選し直す"))
 
     def toggle_test(_event=None):
         state["test_open"] = not state["test_open"]
@@ -835,40 +891,40 @@ def build_window(model):
         test_out.insert("1.0", result)
         test_out.configure(state="disabled")
         if events or warnings:
-            test_note.configure(text="　/　".join(events + warnings)[:400])
+            test_note.configure(text=t("　/　").join(events + warnings)[:400])
         else:
-            test_note.configure(text="当たるルールはありませんでした")
+            test_note.configure(text=t("当たるルールはありませんでした"))
 
     if model.engine is None:
         test_button.state(["disabled"])
-        test_note.configure(text="本体（llm_prompt_replace.py）を読み込めないので置換テストは使えない")
+        test_note.configure(text=t("本体（llm_prompt_replace.py）を読み込めないので置換テストは使えない"))
 
     # -- 選んだルールの編集欄 ---------------------------------------------
-    editor = ttk.LabelFrame(paned, text="選んだルール", padding=(8, 4, 8, 8))
+    editor = ttk.LabelFrame(paned, text=t("選んだルール"), padding=(8, 4, 8, 8))
 
     flags = ttk.Frame(editor)
     flags.pack(fill="x")
     rule_on = tk.BooleanVar(value=True)
     rule_regex = tk.BooleanVar(value=False)
     rule_prob = tk.StringVar(value="100")
-    on_check = ttk.Checkbutton(flags, text="有効", variable=rule_on)
+    on_check = ttk.Checkbutton(flags, text=t(ENABLED), variable=rule_on)
     on_check.pack(side="left")
-    regex_check = ttk.Checkbutton(flags, text="正規表現", variable=rule_regex)
+    regex_check = ttk.Checkbutton(flags, text=t("正規表現"), variable=rule_regex)
     regex_check.pack(side="left", padx=(12, 0))
-    ttk.Label(flags, text="確率(%)").pack(side="left", padx=(16, 4))
+    ttk.Label(flags, text=t("確率(%)")).pack(side="left", padx=(16, 4))
     prob_spin = ttk.Spinbox(flags, from_=0, to=100, width=5, textvariable=rule_prob)
     prob_spin.pack(side="left")
-    tip(regex_check, "置換前を正規表現として読む（置換後で $1 が使える。改行に当てるなら \\n と書く）")
-    tip(prob_spin, "同じ置換前のルールでまとめて1回だけ抽選する。合計が 100 を超えると必ずどれかに置き換わる")
+    tip(regex_check, t("置換前を正規表現として読む（置換後で $1 が使える。改行に当てるなら \\n と書く）"))
+    tip(prob_spin, t("同じ置換前のルールでまとめて1回だけ抽選する。合計が 100 を超えると必ずどれかに置き換わる"))
 
     body = ttk.Frame(editor)
     body.pack(fill="both", expand=True, pady=(4, 0))
     for column, weight in ((0, 3), (1, 3), (2, 2)):
         body.columnconfigure(column, weight=weight)
     body.rowconfigure(1, weight=1)          # 区画を広げたぶんは欄が取る（4行は最小）
-    ttk.Label(body, text="置換前", style="Group.TLabel").grid(row=0, column=0, sticky="w")
-    ttk.Label(body, text="置換後", style="Group.TLabel").grid(row=0, column=1, sticky="w", padx=(8, 0))
-    ttk.Label(body, text="メモ", style="Group.TLabel").grid(row=0, column=2, sticky="w", padx=(8, 0))
+    ttk.Label(body, text=t(BEFORE), style="Group.TLabel").grid(row=0, column=0, sticky="w")
+    ttk.Label(body, text=t(AFTER), style="Group.TLabel").grid(row=0, column=1, sticky="w", padx=(8, 0))
+    ttk.Label(body, text=t(MEMO), style="Group.TLabel").grid(row=0, column=2, sticky="w", padx=(8, 0))
     from_box = tk.Text(body, height=4, wrap="word", undo=True)
     from_box.grid(row=1, column=0, sticky="nsew")
     to_box = tk.Text(body, height=4, wrap="word", undo=True)
@@ -881,16 +937,30 @@ def build_window(model):
     paned.add(notebook, weight=3)
     paned.add(editor, weight=0)
 
-    COLUMNS = (("on", "有効", 40, "center"), ("rx", "正規", 40, "center"),
-               ("prob", "確率", 48, "e"), ("from", "置換前", 300, "w"),
-               ("to", "置換後", 300, "w"), ("memo", "メモ", 160, "w"))
+    COLUMNS = (("on", ENABLED, 40, "center"), ("rx", i18n.mark("正規"), 40, "center"),
+               ("prob", i18n.mark("確率"), 48, "e"), ("from", BEFORE, 300, "w"),
+               ("to", AFTER, 300, "w"), ("memo", MEMO, 160, "w"))
+
+    # 見出しの書体は配色（`setup_theme`）が決めたもの。名前の付いた書体でなければ記述から作る
+    heading_spec = ttk.Style(root).lookup("Treeview.Heading", "font") or "TkHeadingFont"
+    try:
+        heading_font = tkfont.nametofont(heading_spec)
+    except Exception:
+        try:
+            heading_font = tkfont.Font(root=root, font=heading_spec)
+        except Exception:
+            heading_font = tkfont.nametofont("TkHeadingFont")
 
     def make_tree(parent, columns, stretch_from=3):
         box = ttk.Frame(parent)
         tree = ttk.Treeview(box, columns=[c[0] for c in columns], show="headings",
                             selectmode="browse")
         for index, (key, label, width, anchor) in enumerate(columns):
-            tree.heading(key, text=label)
+            text = t(label)
+            tree.heading(key, text=text)
+            if text != label:
+                # 訳した見出しは字の幅から広げる（幅は原文に合わせてあり、英語の「Regex」が欠ける）
+                width = max(width, heading_font.measure(text) + 16)
             tree.column(key, width=width, anchor=anchor, stretch=index >= stretch_from)
         scroll = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=scroll.set)
@@ -1056,7 +1126,8 @@ def build_window(model):
                 view["rows"][item] = (tab, rule)
                 shown += 1
         total, active = model.doc.count()
-        view["count"].configure(text="{} / {} 件（効いているのは {} 件）".format(shown, total, active))
+        view["count"].configure(text=t("{shown} / {total} 件（効いているのは {active} 件）",
+                                       shown=shown, total=total, active=active))
 
     def tab_text(tab):
         return "  {}{}  ".format("" if tab.enabled else "[OFF] ", tab.name)
@@ -1073,20 +1144,20 @@ def build_window(model):
             on_var = tk.BooleanVar(value=tab.enabled)
             row = ttk.Frame(frame)
             row.pack(fill="x", pady=(0, 4))
-            ttk.Checkbutton(row, text="このタブを有効にする", variable=on_var).pack(side="left")
+            ttk.Checkbutton(row, text=t("このタブを有効にする"), variable=on_var).pack(side="left")
             page = {"tab": tab, "frame": frame, "tree": None, "rules": {}, "on": on_var}
             state["pages"].append(page)
             # 右側: 追加・削除だけを見せ、残りは「…」の中（右クリックでも同じものが出る）。
             more = ttk.Menubutton(row, text="…", width=3)
             more.pack(side="right")
             more.configure(menu=make_menu(more, page))
-            ttk.Button(row, text="削除", width=6,
+            ttk.Button(row, text=t("削除"), width=6,
                        command=lambda page=page: del_rule(page)).pack(side="right", padx=(6, 6))
-            ttk.Button(row, text="追加", width=6,
+            ttk.Button(row, text=t("追加"), width=6,
                        command=lambda page=page: add_rule(page)).pack(side="right")
             if tab.memo:
                 memo_note = ttk.Label(row, style="Faint.TLabel",
-                                      text="メモ: " + cell(" ".join(tab.memo), 60))
+                                      text=t("メモ: {memo}", memo=cell(" ".join(tab.memo), 60)))
                 memo_note.pack(side="left", padx=(12, 0))
                 tip(memo_note, "\n".join(tab.memo))
             box, tree = make_tree(frame, COLUMNS)
@@ -1164,17 +1235,17 @@ def build_window(model):
     def make_menu(parent, page):
         """行の操作とタブの操作を1つの menu に。右クリックも「…」も同じもの。"""
         menu = tk.Menu(parent, tearoff=0)
-        menu.add_command(label="ルールを追加（Insert）", command=lambda: add_rule(page))
-        menu.add_command(label="ルールを複製（Ctrl+D）", command=lambda: dup_rule(page))
-        menu.add_command(label="ルールを削除（Delete）", command=lambda: del_rule(page))
-        menu.add_command(label="上へ（Ctrl+↑）", command=lambda: move_rule(page, -1))
-        menu.add_command(label="下へ（Ctrl+↓）", command=lambda: move_rule(page, 1))
+        menu.add_command(label=t("ルールを追加（Insert）"), command=lambda: add_rule(page))
+        menu.add_command(label=t("ルールを複製（Ctrl+D）"), command=lambda: dup_rule(page))
+        menu.add_command(label=t("ルールを削除（Delete）"), command=lambda: del_rule(page))
+        menu.add_command(label=t("上へ（Ctrl+↑）"), command=lambda: move_rule(page, -1))
+        menu.add_command(label=t("下へ（Ctrl+↓）"), command=lambda: move_rule(page, 1))
         menu.add_separator()
-        menu.add_command(label="タブ追加", command=add_tab)
-        menu.add_command(label="タブ名変更", command=rename_tab)
-        menu.add_command(label="タブ削除", command=delete_tab)
-        menu.add_command(label="タブを左へ", command=lambda: move_tab(-1))
-        menu.add_command(label="タブを右へ", command=lambda: move_tab(1))
+        menu.add_command(label=t(ADD_TAB), command=add_tab)
+        menu.add_command(label=t(RENAME_TAB), command=rename_tab)
+        menu.add_command(label=t(DELETE_TAB), command=delete_tab)
+        menu.add_command(label=t(TAB_LEFT), command=lambda: move_tab(-1))
+        menu.add_command(label=t(TAB_RIGHT), command=lambda: move_tab(1))
         return menu
 
     def on_row_menu(event, page):
@@ -1188,11 +1259,11 @@ def build_window(model):
         return "break"
 
     tab_menu = tk.Menu(root, tearoff=0)
-    tab_menu.add_command(label="タブ追加", command=lambda: add_tab())
-    tab_menu.add_command(label="タブ名変更", command=lambda: rename_tab())
-    tab_menu.add_command(label="タブ削除", command=lambda: delete_tab())
-    tab_menu.add_command(label="タブを左へ", command=lambda: move_tab(-1))
-    tab_menu.add_command(label="タブを右へ", command=lambda: move_tab(1))
+    tab_menu.add_command(label=t(ADD_TAB), command=lambda: add_tab())
+    tab_menu.add_command(label=t(RENAME_TAB), command=lambda: rename_tab())
+    tab_menu.add_command(label=t(DELETE_TAB), command=lambda: delete_tab())
+    tab_menu.add_command(label=t(TAB_LEFT), command=lambda: move_tab(-1))
+    tab_menu.add_command(label=t(TAB_RIGHT), command=lambda: move_tab(1))
 
     def on_tab_menu(event):
         """タブ見出しの右クリック。押した見出しを選んでからメニューを出す。"""
@@ -1202,7 +1273,8 @@ def build_window(model):
             return
         notebook.select(index)
         is_real = index >= 1
-        for entry in ("タブ名変更", "タブ削除", "タブを左へ", "タブを右へ"):
+        # 項目は番号で指す（字で指すと画面の言語ごとに変わる）。0 の「タブ追加」はいつでも使える
+        for entry in range(1, 5):
             tab_menu.entryconfigure(entry, state="normal" if is_real else "disabled")
         tab_menu.tk_popup(event.x_root, event.y_root)
         return "break"
@@ -1247,9 +1319,9 @@ def build_window(model):
         if rule is None:
             return
         if not messagebox.askyesno(
-                "ルールの削除",
-                "このルールを削除しますか？\n\n{}\n→ {}".format(
-                    cell(rule.from_text), cell(rule.to_text)), parent=root):
+                t("ルールの削除"),
+                t("このルールを削除しますか？\n\n{before}\n→ {after}",
+                  before=cell(rule.from_text), after=cell(rule.to_text)), parent=root):
             return
         page["tab"].items.remove(rule)
         fill_tree(page)
@@ -1289,7 +1361,7 @@ def build_window(model):
         dialog.resizable(False, False)
         frame = ttk.Frame(dialog, padding=12)
         frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text="タブの名前").pack(anchor="w")
+        ttk.Label(frame, text=t("タブの名前")).pack(anchor="w")
         var = tk.StringVar(value=initial)
         entry = ttk.Entry(frame, textvariable=var, width=32)
         entry.pack(fill="x", pady=(4, 10))
@@ -1303,7 +1375,7 @@ def build_window(model):
 
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x")
-        ttk.Button(buttons, text="キャンセル", command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text=t(CANCEL), command=dialog.destroy).pack(side="right")
         ttk.Button(buttons, text="OK", style="Accent.TButton",
                    command=ok).pack(side="right", padx=(0, 6))
         dialog.bind("<Return>", ok)
@@ -1319,11 +1391,11 @@ def build_window(model):
         return None
 
     def add_tab():
-        name = ask_name("タブ追加")
+        name = ask_name(t(ADD_TAB))
         if not name:
             return
         if find_tab(name):
-            messagebox.showwarning("タブ追加", "同じ名前のタブがあります: " + name, parent=root)
+            messagebox.showwarning(t(ADD_TAB), t(SAME_TAB, name=name), parent=root)
             return
         model.doc.tabs.append(Tab(name, True))
         rebuild(select=len(model.doc.tabs))
@@ -1331,13 +1403,13 @@ def build_window(model):
     def rename_tab():
         page = current_page()
         if page is None:
-            messagebox.showinfo("タブ名変更", "「すべて」タブの名前は変えられません。", parent=root)
+            messagebox.showinfo(t(RENAME_TAB), t("「すべて」タブの名前は変えられません。"), parent=root)
             return
-        name = ask_name("タブ名変更", page["tab"].name)
+        name = ask_name(t(RENAME_TAB), page["tab"].name)
         if not name or name == page["tab"].name:
             return
         if find_tab(name):
-            messagebox.showwarning("タブ名変更", "同じ名前のタブがあります: " + name, parent=root)
+            messagebox.showwarning(t(RENAME_TAB), t(SAME_TAB, name=name), parent=root)
             return
         page["tab"].name = name
         rebuild(select=state["pages"].index(page) + 1)
@@ -1345,16 +1417,16 @@ def build_window(model):
     def delete_tab():
         page = current_page()
         if page is None:
-            messagebox.showinfo("タブ削除", "「すべて」タブは削除できません。", parent=root)
+            messagebox.showinfo(t(DELETE_TAB), t("「すべて」タブは削除できません。"), parent=root)
             return
         if len(model.doc.tabs) <= 1:
-            messagebox.showwarning("タブ削除", "最後のタブは削除できません。", parent=root)
+            messagebox.showwarning(t(DELETE_TAB), t("最後のタブは削除できません。"), parent=root)
             return
         count = len(page["tab"].rules)
         if not messagebox.askyesno(
-                "タブ削除",
-                "タブ「{}」とその中のルール {} 件を削除しますか？".format(
-                    page["tab"].name, count), parent=root):
+                t(DELETE_TAB),
+                t("タブ「{name}」とその中のルール {count} 件を削除しますか？",
+                  name=page["tab"].name, count=count), parent=root):
             return
         at = model.doc.tabs.index(page["tab"])
         model.doc.tabs.pop(at)
@@ -1373,20 +1445,20 @@ def build_window(model):
 
     # -- 「すべて」タブ ----------------------------------------------------
     all_frame = ttk.Frame(notebook, padding=(8, 6, 8, 8))
-    notebook.add(all_frame, text="  すべて  ")
+    notebook.add(all_frame, text="  {}  ".format(t("すべて")))
     all_bar = ttk.Frame(all_frame)
     all_bar.pack(fill="x", pady=(0, 4))
-    ttk.Label(all_bar, text="検索").pack(side="left")
+    ttk.Label(all_bar, text=t("検索")).pack(side="left")
     search_var = tk.StringVar()
     search_entry = ttk.Entry(all_bar, textvariable=search_var, width=28)
     search_entry.pack(side="left", padx=(6, 6))
-    ttk.Button(all_bar, text="クリア", width=8,
+    ttk.Button(all_bar, text=t("クリア"), width=8,
                command=lambda: search_var.set("")).pack(side="left")
     count_label = ttk.Label(all_bar, style="Faint.TLabel", text="")
     count_label.pack(side="right")
-    tip(search_entry, "タブ名・置換前・置換後・メモで絞る。行をダブルクリックするとそのタブへ移る")
+    tip(search_entry, t("タブ名・置換前・置換後・メモで絞る。行をダブルクリックするとそのタブへ移る"))
     all_box, all_tree = make_tree(
-        all_frame, (("tab", "タブ", 130, "w"),) + COLUMNS, stretch_from=4)
+        all_frame, (("tab", i18n.mark("タブ"), 130, "w"),) + COLUMNS, stretch_from=4)
     all_box.pack(fill="both", expand=True)
     state["all"] = {"tree": all_tree, "search": search_var, "rows": {}, "count": count_label}
     search_var.trace_add("write", lambda *_a: refresh_all())
@@ -1436,25 +1508,25 @@ def build_window(model):
     # -- 設定の小窓（置き場と記録） ----------------------------------------
     def open_settings():
         dialog = tk.Toplevel(root)
-        dialog.title("設定")
+        dialog.title(t("設定"))
         dialog.transient(root)
         dialog.resizable(True, False)
         frame = ttk.Frame(dialog, padding=12)
         frame.pack(fill="both", expand=True)
 
-        ttk.Label(frame, text="ルールファイルの置き場", style="Group.TLabel").pack(anchor="w")
+        ttk.Label(frame, text=t("ルールファイルの置き場"), style="Group.TLabel").pack(anchor="w")
         grid = ttk.Frame(frame)
         grid.pack(fill="x", pady=(4, 0))
         grid.columnconfigure(1, weight=1)
         kind = model.kind()
-        ttk.Label(grid, text="読んでいる").grid(row=0, column=0, sticky="w")
-        ttk.Label(grid, text="{}（{}）".format(model.source_path, KIND_LABEL.get(kind, kind)),
+        ttk.Label(grid, text=t("読んでいる")).grid(row=0, column=0, sticky="w")
+        ttk.Label(grid, text=t(FILE_KIND, path=model.source_path, kind=kind_text(kind)),
                   style="Warn.TLabel" if kind in ("legacy", "default", "missing") else "TLabel").grid(
                       row=0, column=1, columnspan=2, sticky="w", padx=(8, 0))
-        ttk.Label(grid, text="保存先").grid(row=1, column=0, sticky="w")
-        target_label = ttk.Label(grid, text=model.target_path or "（決められない）")
+        ttk.Label(grid, text=t("保存先")).grid(row=1, column=0, sticky="w")
+        target_label = ttk.Label(grid, text=model.target_path or t(NO_TARGET))
         target_label.grid(row=1, column=1, columnspan=2, sticky="w", padx=(8, 0))
-        ttk.Label(grid, text="指定").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        ttk.Label(grid, text=t("指定")).grid(row=2, column=0, sticky="w", pady=(6, 0))
         custom_var = tk.StringVar(value=str(model.settings.get("RULES_PATH") or ""))
         custom_entry = ttk.Entry(grid, textvariable=custom_var, width=60)
         custom_entry.grid(row=2, column=1, sticky="ew", padx=(8, 6), pady=(6, 0))
@@ -1465,36 +1537,36 @@ def build_window(model):
         def browse():
             start = os.path.dirname(model.source_path or "") or MOD_DIR
             chosen = filedialog.askopenfilename(
-                parent=dialog, title="ルールファイルを選ぶ", initialdir=start,
-                filetypes=[("ルールファイル", "*.txt"), ("すべてのファイル", "*.*")])
+                parent=dialog, title=t("ルールファイルを選ぶ"), initialdir=start,
+                filetypes=[(t("ルールファイル"), "*.txt"), (t("すべてのファイル"), "*.*")])
             if chosen:
                 chosen = os.path.normpath(chosen)
                 # 既定の置き場そのものを選んだら指定を空に戻す（同じ場所を2通りで持たない）。
                 custom_var.set("" if chosen == os.path.normpath(model.state_path() or "")
                                else chosen)
 
-        ttk.Button(grid, text="参照…", width=8, command=browse).grid(
+        ttk.Button(grid, text=t("参照…"), width=8, command=browse).grid(
             row=2, column=2, pady=(6, 0))
         ttk.Label(frame, style="Faint.TLabel", wraplength=880, justify="left",
-                  text="空なら state\\{}\\{} を読み書きする。"
-                       "別のファイルかフォルダを書くとそちらを先に読み、保存先もそこになる"
-                       "（相対は state のこの MOD のフォルダから。"
-                       "無ければ順に、state → MOD のフォルダの旧いルール → 同梱の既定）。".format(
-                           STATE_DIRNAME, RULES_FILE_NAME)).pack(anchor="w", pady=(4, 0))
+                  text=t("空なら state\\{folder}\\{file} を読み書きする。"
+                         "別のファイルかフォルダを書くとそちらを先に読み、保存先もそこになる"
+                         "（相対は state のこの MOD のフォルダから。"
+                         "無ければ順に、state → MOD のフォルダの旧いルール → 同梱の既定）。",
+                         folder=STATE_DIRNAME, file=model.file_names()[0])).pack(anchor="w", pady=(4, 0))
 
         ttk.Separator(frame).pack(fill="x", pady=10)
-        ttk.Label(frame, text="記録（out\\prompt_bloat.log）", style="Group.TLabel").pack(anchor="w")
+        ttk.Label(frame, text=t("記録（out\\prompt_bloat.log）"), style="Group.TLabel").pack(anchor="w")
         log_replace = tk.BooleanVar(value=bool(model.settings.get("LOG_REPLACE", True)))
         log_rules = tk.BooleanVar(value=bool(model.settings.get("LOG_RULES", True)))
-        ttk.Checkbutton(frame, text="置換したことを記録する",
+        ttk.Checkbutton(frame, text=t("置換したことを記録する"),
                         variable=log_replace).pack(anchor="w", pady=(4, 0))
-        ttk.Checkbutton(frame, text="ルールの読込を記録する",
+        ttk.Checkbutton(frame, text=t("ルールの読込を記録する"),
                         variable=log_rules).pack(anchor="w")
 
         def preview_target(*_args):
             model.settings["RULES_PATH"] = custom_var.get().strip()
             model.repath()
-            target_label.configure(text=model.target_path or "（決められない）")
+            target_label.configure(text=model.target_path or t(NO_TARGET))
 
         custom_var.trace_add("write", preview_target)
         before = dict(model.settings)
@@ -1514,13 +1586,13 @@ def build_window(model):
                     reload(confirm=False, keep_settings=True)
                 else:
                     status.configure(style="Warn.TLabel",
-                                     text="読む先が変わった。「読み直す」を押す（未保存の変更は消える）")
+                                     text=t("読む先が変わった。「読み直す」を押す（未保存の変更は消える）"))
             if model.settings.get("RULES_PATH") != before.get("RULES_PATH"):
                 # 本体は置き場を注入の時点で決める（設定は apply の時点）。動いているゲームは前の置き場を読み続ける
                 messagebox.showinfo(
-                    "置き場を変えました",
-                    "動いているゲームが新しい置き場を読むのは、注入し直してからです。\n"
-                    "それまでは前の置き場のルールが使われます。", parent=root)
+                    t("置き場を変えました"),
+                    t("動いているゲームが新しい置き場を読むのは、注入し直してからです。\n"
+                      "それまでは前の置き場のルールが使われます。"), parent=root)
 
         def cancel(_event=None):
             model.settings.clear()
@@ -1531,7 +1603,7 @@ def build_window(model):
 
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(12, 0))
-        ttk.Button(buttons, text="キャンセル", command=cancel).pack(side="right")
+        ttk.Button(buttons, text=t(CANCEL), command=cancel).pack(side="right")
         ttk.Button(buttons, text="OK", style="Accent.TButton", command=ok).pack(
             side="right", padx=(0, 6))
         dialog.bind("<Return>", ok)
@@ -1547,13 +1619,14 @@ def build_window(model):
     def show_warnings(prefix=""):
         warnings = model.warnings()
         if warnings:
-            status.configure(text="{}書式の誤り {} 件: {}".format(
-                prefix, len(warnings), warnings[0]), style="Warn.TLabel")
+            status.configure(text=t("{prefix}書式の誤り {count} 件: {first}",
+                                    prefix=prefix, count=len(warnings), first=warnings[0]),
+                             style="Warn.TLabel")
         return warnings
 
     def summary():
         total, active = model.doc.count()
-        return "{} 件（効いているのは {} 件）".format(total, active)
+        return t("{total} 件（効いているのは {active} 件）", total=total, active=active)
 
     def save():
         tab, rule, why = validate(model.doc)
@@ -1563,7 +1636,7 @@ def build_window(model):
                 page = current_page()
                 if page is not None and rule is not None:
                     select_rule(page, rule)
-            messagebox.showwarning("入力の不備", why, parent=root)
+            messagebox.showwarning(t("入力の不備"), why, parent=root)
             return
         moving = model.moving()
         was = model.source_path
@@ -1571,25 +1644,26 @@ def build_window(model):
             model.save()
         except Exception as exc:
             messagebox.showerror(
-                "保存に失敗しました",
-                "{} に書けませんでした。\n\n{}: {}".format(
-                    model.target_path, type(exc).__name__, exc), parent=root)
+                t("保存に失敗しました"),
+                t("{path} に書けませんでした。\n\n{kind}: {error}",
+                  path=model.target_path, kind=type(exc).__name__, error=exc), parent=root)
             return
         update_file_line()
         update_title()
-        status.configure(style="Faint.TLabel", text="保存しました {}  {}  {}".format(
-            time.strftime("%H:%M:%S"), model.source_path, summary()))
+        status.configure(style="Faint.TLabel", text=t(
+            "保存しました {time}  {path}  {summary}",
+            time=time.strftime("%H:%M:%S"), path=model.source_path, summary=summary()))
         if moving:
             messagebox.showinfo(
-                "保存しました",
-                "{}\n\nに保存しました。\n\n"
-                "元のファイル（{}）は残っていますが、もう読まれません。".format(
-                    model.source_path, was), parent=root)
-        show_warnings("保存しました。")
+                t("保存しました"),
+                t("{path}\n\nに保存しました。\n\n"
+                  "元のファイル（{was}）は残っていますが、もう読まれません。",
+                  path=model.source_path, was=was), parent=root)
+        show_warnings(t("保存しました。"))
 
     def reload(confirm=True, keep_settings=False):
         if confirm and model.dirty() and not messagebox.askyesno(
-                "読み直す", "未保存の変更があります。破棄して読み直しますか？", parent=root):
+                t(RELOAD), t("未保存の変更があります。破棄して読み直しますか？"), parent=root):
             return
         kept = dict(model.settings)
         model.reload()
@@ -1601,8 +1675,8 @@ def build_window(model):
             model.doc = Document.parse(text)
             model.saved_text = model.doc.render()
         rebuild(select=opening_tab())
-        status.configure(style="Faint.TLabel", text="読み直しました  {}  {}".format(
-            model.source_path, summary()))
+        status.configure(style="Faint.TLabel", text=t(
+            "読み直しました  {path}  {summary}", path=model.source_path, summary=summary()))
         show_warnings()
 
     def save_and_check():
@@ -1613,15 +1687,15 @@ def build_window(model):
     def close():
         modtool.close_window(root, model.root, MOD_DIR, model.dirty, save_and_check)
 
-    ttk.Button(footer, text="閉じる", command=close).pack(side="right")
-    ttk.Button(footer, text="保存", style="Accent.TButton",
+    ttk.Button(footer, text=t("閉じる"), command=close).pack(side="right")
+    ttk.Button(footer, text=t("保存"), style="Accent.TButton",
                command=save).pack(side="right", padx=(0, 6))
-    ttk.Button(footer, text="読み直す", command=lambda: reload(True)).pack(side="right", padx=(0, 6))
+    ttk.Button(footer, text=t(RELOAD), command=lambda: reload(True)).pack(side="right", padx=(0, 6))
     root.protocol("WM_DELETE_WINDOW", close)
     root.bind("<Control-s>", lambda _e: save())
 
     rebuild(select=opening_tab())
-    status.configure(text=summary() + "。保存すると次の応答から効く")
+    status.configure(text=t("{summary}。保存すると次の応答から効く", summary=summary()))
     show_warnings()
     return root
 
@@ -1630,7 +1704,7 @@ def build_window(model):
 def dump(model):
     print("rules   : {} ({})".format(model.source_path, KIND_LABEL.get(
         model.kind(), model.kind())))
-    print("save to : {}".format(model.target_path or "（決められない）"))
+    print("save to : {}".format(model.target_path or NO_TARGET))
     for index, path in enumerate(model.candidates):
         print("  {} {} {}".format("*" if path == model.source_path else " ",
                                   index + 1, path))
@@ -1657,6 +1731,10 @@ def dump(model):
 
 
 def main(argv):
+    # 言語は Model() より先に決めた。Model() は作るときにルールを読み、その置き場が画面の言語で決まるため。
+    # 後で決めていた版では、英語表示でも日本語のルールを開いて日本語のファイルへ保存し、
+    # 保存の後の repath() で置き場だけ英語のファイルに移った（docs/TECH.md §5.17）。
+    modtool.use_game_language(MOD_DIR)
     model = Model()
     if "--dump" in argv:
         # ルールにも世界の文言にも日本語と記号（✓）が入るので、

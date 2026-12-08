@@ -994,6 +994,53 @@ same = [b for b in app.buttons if b["text"] == LEAVE]
 check("古い版がセーブに焼いた「ここで別れる」は外して組み直す", len(same) == 1 and choices.ours(same[0]),
       [b["text"] for b in app.buttons])
 
+# ================================================================== 英語
+print("=== 英語の画面（lang/en.json。TECH.md §5.17） ===")
+from instantale_modloader import i18n  # noqa: E402
+
+with i18n.override("en"):
+    app, ctx, mod, areas = setup(here="7")
+    app.refresh_choice_buttons()
+    check("ボタンは英語", index_of(app, "Part ways here") >= 0, [b["text"] for b in app.buttons])
+    app.on_button_press(index_of(app, "Part ways here"))
+    clock.run_onces()
+    check("確認の選択肢も英語", [b["text"] for b in app.buttons] == ["Yes, let's part here", "Never mind"],
+          [b["text"] for b in app.buttons])
+    check("確認文に名前が入る", any(t == "You will part ways with テスト仲間C here. Are you sure?" for t in app.texts),
+          app.texts)
+    app.on_button_press(index_of(app, "Yes, let's part here"))
+    check("end_text は英語の会話ログの記法（英語の要約に入る）",
+          app.ended == ["<Action: Parted ways with テスト仲間C, who left the party>"], app.ended)
+    check("名前が引けないときの end_text の呼び名も英語",
+          mod.farewell.end_text(mod.farewell.FALLBACK_NAME)
+          == "<Action: Parted ways with that companion, who left the party>")
+    clock.tick()
+    clock.run_onces()
+    check("別れの文も英語", any("left the party and stayed at" in t for t in app.texts), app.texts)
+    check("名前が引けないときの呼び名だけ訳す",
+          mod.farewell.shown_name(mod.farewell.FALLBACK_NAME) == "your companion"
+          and mod.farewell.shown_name("テスト仲間C") == "テスト仲間C")
+
+    app, ctx, mod, areas = setup()
+    QuestEndManager(app).method_1("63")
+    check("残った旨の文（既定）も英語", any(t == "テスト仲間C stays in the party and will keep traveling with you."
+                                       for t in app.texts), app.texts)
+
+    def own_keep_text(module):
+        module.KEEP_TEXT = "{name}は残った。"
+
+    app, ctx, mod, areas = setup(configure=own_keep_text)
+    QuestEndManager(app).method_1("63")
+    check("手で書き換えた文は書いたまま", any(t == "テスト仲間Cは残った。" for t in app.texts), app.texts)
+
+app, ctx, mod, areas = setup()
+QuestEndManager(app).method_1("63")
+check("日本語では原文のまま",
+      any(t == "テスト仲間Cはパーティに残り、引き続き行動を共にすることになった。" for t in app.texts), app.texts)
+check("日本語の end_text は原文のまま",
+      mod.farewell.end_text("テスト仲間C") == "<行動: テスト仲間Cと別れ、パーティから外れてもらった>"
+      and mod.farewell.end_text(mod.farewell.FALLBACK_NAME) == "<行動: その仲間と別れ、パーティから外れてもらった>")
+
 print()
 if failures:
     print("失敗 {} 件: {}".format(len(failures), failures))

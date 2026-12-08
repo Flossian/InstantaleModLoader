@@ -23,6 +23,10 @@
              画面に載った後に [COST] が残る。
              [WORLD] / [BUILD] / [SCREEN] / [SKIP] がログに残る
   見本       以前は apply() の中の自己検証だった見本の書き換え（TECH.md §6.1）
+  日本語の字 英語の表を足しても、日本語の作りの塊と世界の塊は前の版と同じ字
+  英語表示   英語のプロンプト（英語の llm_manager_character_create の定数の書き出し）を英語の印で見分け、
+             英語の見出し・決まり・作りを足す。足した塊に日本語の字が無い。英語表示では日本語の印で探さず、
+             日本語表示では英語の本文を触らない。表に無い言語は触らない
 """
 
 import importlib.util
@@ -41,7 +45,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
-from instantale_modloader import saves                 # noqa: E402
+from instantale_modloader import i18n, saves           # noqa: E402
 
 
 def find_mod(suffix):
@@ -111,6 +115,34 @@ NPC = ["あなたはダークファンタジーRPGのキャラクター生成AI�
        "【生成するNPC】\n- 名前: 宿屋の主人\n- 概要: 宿を営む\n- 強さのランク: 8\n"]
 TOWN = ["あなたはダークファンタジーRPGのワールドマップジェネレーターです。",
         "【世界のデータ】\n- 世界の概要: 見本\n【NPCの生成要素】\n- settlement_name: 風の村\n"]
+
+# 英語表示のプロンプト（英語の llm_manager_character_create の定数の文の書き出し。GAME.md §2.12.3）。
+EN_CHARACTER = ["You are the character generation AI for the mature, rugged, and merciless dark fantasy RPG 'Instantale'.\n",
+                "Based on the specifications below, please generate **one player character** **at random**.\n"
+                "**Be sure to output in English**.\n\n---\n【Instructions】\n"
+                "- Character creation is done by spending 'talent points'.\n"
+                "- Talent points available this time: **2497**\n"
+                "  - 10 points or less is a frail character, 30 points is a competent adventurer.\n"
+                "   - [medieval, masterpiece, high quality, full body, standing, black background] will be added automatically,\n"]
+EN_LOOK = ["You are the overseer of a dark fantasy RPG intended for adult players.\n"
+           "Based on the world setting and background, please set the appearance category of the story’s "
+           "protagonist and an English image generation prompt for their standing illustration.\n",
+           "【Settings】\n- Protagonist’s name: Sample\n- Gender: male\n- Background: A sample origin\n"
+           "- Appearance: A sample look"]
+EN_SKILL = ["You are the character-generation AI for a gritty, merciless dark fantasy RPG intended for adult players.\n"
+            "Based on the character data and skill request given to you by the user, and the specifications below, "
+            "please generate **one active skill to be added to the character**.\n"
+            "  - `element`: The element of the skill (e.g., fire, water, poison, darkness, etc.).",
+            "【Character Data】\n- name: Sample\n\n【Skill Request】\n- A technique that uses what they are good at"]
+EN_TRAIT = ["You are the character-generation AI for a gritty, merciless dark fantasy RPG intended for adult players.\n"
+            "Based on the character data, trait request given by the user, and the specifications below, please generate "
+            "**the amount of points that must be spent to obtain one trait to be added to the character**.",
+            "【Character Data】\n- name: Sample\n\n【Trait Request】\n- An instinct from their upbringing"]
+EN_NPC = ["You are a character generation AI for a dark fantasy RPG.\n"
+          "- image_generation_prompt: A list of words or very short phrases in English describing the appearance.",
+          "【NPC to generate】\n- Name: Innkeeper\n- Overview: Runs the inn\n- Strength rank: 8\n"]
+WORLD_EN = {"world_data": {"name": "Sample Isles", "overview": "Islands where talking animals live.",
+                           "story": {"world_situation": "The fog is thickening."}}}
 
 WORLD_A = {"world_data": {"name": "見本の島々", "overview": "言葉を話す動物たちが暮らす島々。",
                           "structure_description": "三層の島々。",
@@ -354,6 +386,72 @@ def main():
           10 <= sample_plan["talent"] <= 150 and mod.AGE_MIN <= sample_plan["age"] <= mod.AGE_MAX
           and mod.age_cost(sample_plan["age"]) <= sample_plan["talent"] * mod.AGE_SHARE, sample_plan)
 
+    # -- 日本語の文の字（英語の表を足しても1字も変わらない） -------------------------
+    print("\n[日本語の文の字]")
+    exact_plan = {"talent": 80, "age": 27, "high": [("dex", "器用"), ("int", "知力")], "low": [("cha", "魅力")]}
+    check("作りの塊は前の版と同じ字",
+          mod.build_block(exact_plan) ==
+          "【今回の作り】\nさいころで決めた目安。上の【指示】の配分の目安より優先する。\n"
+          "- 使う才能点: およそ 80 点（64〜80 点）。利用可能な才能点が多くても、この点数を目安にする\n"
+          "- 年齢: 27 歳前後（前後2歳まで）\n"
+          "- 能力値: dex（器用）・int（知力） を高くし、cha（魅力） を最も低くする\n"
+          "- 出自・スキル・特質の強さも、この点数と年齢に見合うものにする\n", mod.build_block(exact_plan))
+    check("世界の塊は前の版と同じ字",
+          mod.world_block("look", [("世界の名前", "X"), ("世界の概要", "Y")]) ==
+          "【この世界のデータ】\n- 世界の名前: X\n- 世界の概要: Y\n【世界に合わせること】\n"
+          + "\n".join(mod.RULES_LOOK) + "\n")
+    check("表に無い言語の文は日本語（印が無いので実際には足さない）",
+          mod.build_block(exact_plan, "zh-Hant") == mod.build_block(exact_plan)
+          and mod.classify(CHARACTER, "zh-Hant") is None)
+
+    # -- 英語表示 ----------------------------------------------------------------
+    print("\n[英語表示]")
+    check("日本語表示では英語の本文を触らない",
+          all(mod.classify(t) is None for t in (EN_CHARACTER, EN_LOOK, EN_SKILL, EN_TRAIT)))
+    with i18n.override("en"):
+        check("英語: ランダム作成", mod.classify(EN_CHARACTER) == ("character", 1), mod.classify(EN_CHARACTER))
+        check("英語: 立ち絵の要素（user 本文に足す）", mod.classify(EN_LOOK) == ("look", 1), mod.classify(EN_LOOK))
+        check("英語: スキルの生成", mod.classify(EN_SKILL) == ("skill", 1), mod.classify(EN_SKILL))
+        check("英語: 特質の生成", mod.classify(EN_TRAIT) == ("trait", 1), mod.classify(EN_TRAIT))
+        check("英語: NPC の単体生成は触らない", mod.classify(EN_NPC) is None)
+        check("英語表示では日本語の印で探さない", mod.classify(CHARACTER) is None and mod.classify(LOOK) is None)
+        check("英語: 才能点の行を読む", mod.available_talent(EN_CHARACTER[1]) == 2497)
+        check("英語: 日本語の才能点の行は読まない", mod.available_talent(CHARACTER[1]) is None)
+        en_facts = mod.world_facts(WORLD_EN, situation=True)
+        check("英語: 世界の文の見出し", [h for h, _t in en_facts] == ["World name", "World overview", "World situation"],
+              en_facts)
+        check("英語: 名前だけでは足さない", mod.world_facts({"world_data": {"name": "Only"}}, situation=True) == [])
+        got, kind, done = mod.rewrite(EN_CHARACTER, en_facts, plan)
+        added = got[1][len(EN_CHARACTER[1].rstrip("\n")):] if got else ""
+        check("英語: ランダム作成に世界と作り", kind == "character" and done == ["world", "build"]
+              and mod.HEADS["en"] in added and mod.HEADS_BUILD["en"] in added
+              and "Islands where talking animals live." in added, added[-600:])
+        check("英語: 足した塊に日本語の字が無い",
+              not any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in added), added)
+        check("英語: 決まりは英語の文（傭兵の決め打ち・スキルの属性・世界を優先）",
+              "Do not default to mercenaries or soldiers." in added and mod.RULE_SKILL_EN in added
+              and mod.RULE_TRAIT_EN in added and mod.RULES_COMMON_EN[0] in added, added)
+        check("英語: 作りの能力値は英語の呼び名",
+              "{} ({})".format(plan["high"][0][0], mod.ATTRIBUTE_NAMES_EN[plan["high"][0][0]]) in added, added)
+        check("英語: system は変わらない・2度目は足さない",
+              got[0] == EN_CHARACTER[0] and mod.rewrite(got, en_facts, plan)[0] is None)
+        got, kind, done = mod.rewrite(EN_LOOK, en_facts, plan)
+        check("英語: 立ち絵は世界だけ", kind == "look" and done == ["world"]
+              and mod.HEADS_BUILD["en"] not in got[1] and got[1].startswith(EN_LOOK[1]), done)
+        got, kind, done = mod.rewrite(EN_SKILL, en_facts, plan)
+        check("英語: スキルは世界とスキルの決まりだけ", kind == "skill" and done == ["world"]
+              and mod.RULE_SKILL_EN in got[1] and mod.RULE_TRAIT_EN not in got[1], done)
+        check("英語: 作りの塊の文", mod.build_block(exact_plan) ==
+              "【This character's build】\n"
+              "Guidelines decided at random. They take priority over the allocation guideline in 【Instructions】 above.\n"
+              "- Talent points to use: about 80 (64–80). Aim for this amount even if more talent points are available\n"
+              "- Age: around 27 (within 2 years either way)\n"
+              "- Attributes: make dex (Dexterity), int (Intelligence) high and cha (Charisma) the lowest\n"
+              "- Make the strength of the origin, skills, and traits match these points and this age\n",
+              mod.build_block(exact_plan))
+    check("lang を渡せば表示の言語によらず英語の行", mod.classify(EN_CHARACTER, "en") == ("character", 1)
+          and mod.available_talent(EN_CHARACTER[1], "en") == 2497)
+
     # -- 世界の決め方 ----------------------------------------------------------
     print("\n[世界の決め方]")
     base = tempfile.mkdtemp(prefix="random_character_")
@@ -471,6 +569,18 @@ def main():
               all(w in log for w in ("[SCREEN] open", "[SCREEN] load", "[SCREEN] dice", "[SCREEN] look")), log[-600:])
         check("[SKIP] が残る（読めない世界）", log.count("[SKIP]") == 1 and "無い世界" in log, log[-400:])
         check("例外を握り潰していない", not ctx.errors, ctx.errors)
+
+        # 英語表示: 英語のプロンプトに英語の世界と作りが付く（作成画面の世界はファイルから読む）。
+        ctx.hooks[story + ".generate_random_character"](lambda self, *a, **k: None, screen)
+        with i18n.override("en"):
+            client.chat("m", [{"role": "system", "content": EN_CHARACTER[0]},
+                              {"role": "user", "content": EN_CHARACTER[1]}])
+            sent = client.sent[-1][1]["content"]
+            check("chat（英語）: 英語の見出しで世界と作り", mod.HEADS["en"] in sent and mod.HEADS_BUILD["en"] in sent
+                  and "剣も魔法も無い企業都市" in sent and mod.HEAD not in sent, sent[-400:])
+            client.chat("m", [{"role": "system", "content": CHARACTER[0]}, {"role": "user", "content": CHARACTER[1]}])
+            check("chat（英語）: 日本語の本文はそのまま", client.sent[-1][1]["content"] == CHARACTER[1])
+        check("例外を握り潰していない（英語）", not ctx.errors, ctx.errors)
     finally:
         mod.ui.find_app = old_find
         mod.forget_world()

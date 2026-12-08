@@ -17,7 +17,7 @@ MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "345_date_display")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import durations, loads, state as state_api, status_text, ui  # noqa: E402
+from instantale_modloader import durations, i18n, loads, state as state_api, status_text, ui  # noqa: E402
 
 # フォルダ名が数字で始まるので、パッケージの名前を付け直して読む（本体は相対 import で同居のファイルを読む）。
 package = types.ModuleType("date_display_pkg")
@@ -59,6 +59,10 @@ check("an index on a number falls back", rules.format_date("{year[0]}", 0, PLAIN
 check("full-width separators are read", rules.parse_months("霜月：10，5") == [("霜月", 10), ("", 5)])
 for broken in ("", "a,b", "0", "31,-1", "31,,31", None, ",".join(["1"] * (rules.MAX_MONTHS + 1))):
     check("broken months are refused: {!r}".format(broken and broken[:12]), rules.parse_months(broken) is None)
+check("the unnamed month takes the given form",
+      rules.format_date("{month}{day}", 10, NAMED, 1, unnamed="Month {n} ") == "Month 2 1")
+check("a named month ignores the unnamed form",
+      rules.format_date("{month}", 0, NAMED, 1, unnamed="Month {n}") == "霜月")
 check("the format and the parser agree",
       rules.parse_months(rules.format_months(NAMED)) == NAMED)
 check("separators leave the names",
@@ -110,6 +114,8 @@ check("mod.json MONTHS matches the rules",
 check("mod.json FORMAT matches the rules",
       declared["FORMAT"]["default"] == mod.FORMAT == rules.DEFAULT_FORMAT)
 check("the state folder is declared", mod.STATE_DIRNAME in manifest["state"])
+check("the translated texts are the rules' defaults",
+      mod.DEFAULT_FORMAT_TEXT == rules.DEFAULT_FORMAT and mod.UNNAMED_MONTH_TEXT == rules.UNNAMED_MONTH)
 
 
 # ------------------------------------------------------------------ 見張りの包み
@@ -262,7 +268,34 @@ try:
         pass
     wrap(game_paint, hud, hud, "HP:10")
     check("a paint without the date does not refit after a failed paint", fits == [], fits)
+
+    # 英語表示（lang/en.json。TECH.md §5.17）。既定の形なら形と名前の無い月を訳し、手で書いた形は書いたまま。
+    languages = types.ModuleType("scripts.languages")
+    languages.language = "en"
+    sys.modules["scripts.languages"] = languages
+    i18n.reset()
+    world_name[0] = "甲"
+    load_hooks[-1][2](types.SimpleNamespace(app=app))
+    check("English: the default format is translated",
+          painted[-1] == STATUS + "\nDate:Day 2, Month 2, Year 1", painted[-1:])
+    FakeStore.records["丙"] = {"MONTHS": "霜月:40,10"}
+    world_name[0] = "丙"
+    load_hooks[-1][2](types.SimpleNamespace(app=app))
+    check("English: a named month keeps its name",
+          painted[-1] == STATUS + "\nDate:Day 33, 霜月, Year 1", painted[-1:])
+    FakeStore.records["乙"] = {"START_YEAR": 500, "MONTHS": "霜月:10,10", "FORMAT": "{year}-{month}-{day}"}
+    world_name[0] = "乙"
+    load_hooks[-1][2](types.SimpleNamespace(app=app))
+    check("English: a written format stays as written, month names too",
+          painted[-1] == STATUS + "\n501-2月-3", painted[-1:])
+    languages.language = "ja"
+    world_name[0] = "甲"
+    load_hooks[-1][2](types.SimpleNamespace(app=app))
+    check("Japanese: the default format is the source text",
+          painted[-1] == STATUS + "\nDate:1年2月2日", painted[-1:])
 finally:
+    sys.modules.pop("scripts.languages", None)
+    i18n.reset()
     mod.measure_on = real_measure
     (state_api.WorldStore, durations.on_days, loads.on, ui.find_app, ui.find_hud, state_api.world_key,
      ui.scheduler) = saved

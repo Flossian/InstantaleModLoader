@@ -1,0 +1,269 @@
+[
+  {
+    "key": "outlaws",
+    "name": "Outlaws on the Prowl",
+    "what": "an armed band of outlaws is attacking cargo and travelers around the town",
+    "examples": "a bandit gang / an outlaw crew / a street gang / raiders",
+    "quest": "a quest to hunt down the band of outlaws attacking cargo and travelers around this town",
+    "stages": [
+      {"name": "Signs", "arrive": "All over town, people whisper that cargo was attacked on the road."},
+      {"name": "Worsening", "arrive": "An armed band of outlaws is raiding the outskirts, and people bar their doors before dusk."},
+      {"name": "Severe", "arrive": "Outlaws roam outside the town as if they own it, and hardly any cargo gets through."}
+    ],
+    "shop": "Outlaws have been seizing cargo, and prices are up.",
+    "settled": "It seems the band of outlaws that plagued the town has drifted off somewhere.",
+    "rumor": "They say a band of outlaws is attacking cargo around {town}."
+  },
+  {
+    "key": "epidemic",
+    "name": "Epidemic",
+    "what": "a disease is spreading through the town and people are falling ill",
+    "examples": "a plague / cholera / a bioengineered virus / a mutant sickness",
+    "quest": "a quest to track down and cut off the source of the disease spreading through this town",
+    "stages": [
+      {"name": "Signs", "arrive": "Coughing people are a common sight all over town."},
+      {"name": "Worsening", "arrive": "One person after another is falling ill, and the streets are nearly empty."},
+      {"name": "Severe", "arrive": "The disease has spread across the whole town, and the doors of sealed houses bear a mark."}
+    ],
+    "shop": "With the disease going around, medicine is flying off the shelves and prices are up.",
+    "settled": "It seems the disease that spread through the town has finally died down.",
+    "rumor": "They say a disease is going around {town} and people are falling ill one after another."
+  },
+  {
+    "key": "invaders",
+    "name": "Invading Threat",
+    "what": "a swarm of non-human threats has appeared around the town and is attacking people and livestock",
+    "examples": "a horde of monsters / a pack of wolves or coyotes / rogue combat drones / a pack of mutant creatures",
+    "quest": "a quest to defeat the leader of the pack attacking this town, or to cut off the place it comes from",
+    "stages": [
+      {"name": "Signs", "arrive": "Some claim to have seen a strange pack outside the town."},
+      {"name": "Worsening", "arrive": "The pack has been attacking the edge of town, and people no longer let go of their weapons."},
+      {"name": "Severe", "arrive": "The pack surrounds the town, and almost no one ventures outside the gates."}
+    ],
+    "shop": "Many are buying arms to prepare for the pack, and prices for weapons and armor are up.",
+    "settled": "It seems the pack that threatened the town has moved off somewhere.",
+    "rumor": "They say a pack that attacks people has appeared around {town}."
+  },
+  {
+    "key": "unrest",
+    "name": "Unrest",
+    "what": "the residents' discontent has boiled over, and riots and clashes are breaking out in town",
+    "examples": "a peasant uprising / a miners' strike / a riot / a fight over rations",
+    "quest": "a quest to catch whoever is stirring up the unrest in this town, or to settle what the fight is about",
+    "stages": [
+      {"name": "Signs", "arrive": "People are raising their voices in the square."},
+      {"name": "Worsening", "arrive": "All over town, residents are clashing with the enforcers."},
+      {"name": "Severe", "arrive": "The unrest has spread across the whole town, and smashed storefronts are everywhere."}
+    ],
+    "shop": "No one can tell what comes next, and shops are reluctant to buy goods.",
+    "settled": "It seems the unrest that shook the town has calmed down for now.",
+    "rumor": "They say the residents of {town} are rioting."
+  },
+  {
+    "key": "shortage",
+    "name": "Supply Cutoff",
+    "what": "the supplies the town depends on have been cut off, and food and everyday goods are running short",
+    "examples": "a failed harvest / a drought / a factory shutdown or broken supply line / a poisoned water source",
+    "quest": "a quest to find and remove whatever is cutting off supplies to this town",
+    "stages": [
+      {"name": "Signs", "arrive": "The shop shelves are visibly emptier than usual."},
+      {"name": "Worsening", "arrive": "Food and everyday goods are scarce, and people are sharing what little they have."},
+      {"name": "Severe", "arrive": "Supplies are nearly gone, and hunger and frustration are spreading through the town."}
+    ],
+    "shop": "Supplies are not getting through, and food prices are up.",
+    "settled": "It seems supplies are reaching the town again.",
+    "rumor": "They say {town} is short of supplies and its people are struggling."
+  },
+  {
+    "key": "aftermath",
+    "name": "Disaster Aftermath",
+    "what": "a great disaster struck the town, and buildings and facilities still lie in ruins with repairs stalled",
+    "examples": "a great fire / a tornado / a massive blackout or facility collapse / a sandstorm or earthquake",
+    "quest": "a quest to gather what this town needs to rebuild, or to deal with the source of the disaster",
+    "stages": [
+      {"name": "Signs", "arrive": "Scars of the disaster remain all over town."},
+      {"name": "Worsening", "arrive": "Many buildings still lie in ruins, and there are not enough hands to rebuild."},
+      {"name": "Severe", "arrive": "Part of the town is still buried in rubble, and people are living in makeshift shelters."}
+    ],
+    "shop": "Building materials and tools for the repairs are scarce, and prices are up.",
+    "settled": "It seems the town damaged by the disaster is slowly getting back on its feet.",
+    "rumor": "They say {town} was hit by a disaster and repairs are going nowhere."
+  },
+  {
+    "key": "counterfeit",
+    "name": "Shaken Trust in Money",
+    "what": "counterfeit money and fake means of payment are circulating, and shops are suspicious of their customers' payments",
+    "examples": "counterfeit coins / forged banknotes / tampered transactions or forged credits / forged ration tickets",
+    "quest": "a quest to expose the ringleader flooding this town with counterfeit money",
+    "stages": [
+      {"name": "Signs", "arrive": "There are rumors that counterfeit money is going around."},
+      {"name": "Worsening", "arrive": "Shopkeepers are scrutinizing every payment their customers make."},
+      {"name": "Severe", "arrive": "Counterfeit money floods the town, and honest trade is starting to break down."}
+    ],
+    "shop": "Counterfeit money is going around, and shops are holding back on what they pay for goods.",
+    "settled": "It seems the counterfeit money that was going around is no longer seen.",
+    "rumor": "They say counterfeit money is going around {town}."
+  },
+  {
+    "key": "hoarding",
+    "name": "Hoarding",
+    "what": "a few people are buying up goods and driving up the price",
+    "examples": "colluding merchants / a railroad monopoly / a corporate monopoly / a faction that controls the water",
+    "quest": "a quest to expose the mastermind buying up goods in this town and driving up the price",
+    "stages": [
+      {"name": "Signs", "arrive": "One kind of goods is oddly expensive in every shop."},
+      {"name": "Worsening", "arrive": "The hoarders are driving up prices, and people cannot afford to buy."},
+      {"name": "Severe", "arrive": "The hoarding has reached every shop in town, and people's anger is growing."}
+    ],
+    "shop": "Someone has been buying up {goods}, and the price has shot up.",
+    "settled": "It seems the hoarding has collapsed and prices have settled.",
+    "rumor": "They say goods are being bought up in {town} and prices have shot up."
+  },
+  {
+    "key": "anomaly",
+    "name": "Inexplicable Happenings",
+    "what": "unexplainable events keep happening in town, and people are frightened",
+    "examples": "supernatural phenomena / ghost stories / mysterious signals or ghosts in the network / a spreading anomalous zone",
+    "quest": "a quest to track down the source of the unexplainable events in this town",
+    "stages": [
+      {"name": "Signs", "arrive": "The townsfolk speak in hushed voices of strange things happening night after night."},
+      {"name": "Worsening", "arrive": "The unexplainable events continue, and no one will go outside after dark."},
+      {"name": "Severe", "arrive": "The happenings now occur even in daylight, and some are starting to abandon the town."}
+    ],
+    "shop": "Many fear the happenings and want tools to protect themselves, and prices are up.",
+    "settled": "It seems the happenings that unsettled the town have suddenly stopped.",
+    "rumor": "They say unexplainable events keep happening in {town}."
+  },
+  {
+    "key": "abductions",
+    "name": "Disappearances",
+    "what": "the townspeople are vanishing one after another",
+    "examples": "kidnappers / man-hunters / organ harvesters / slavers",
+    "quest": "a quest to find the hideout of the gang abducting people in this town",
+    "stages": [
+      {"name": "Signs", "arrive": "The townsfolk talk uneasily about people who have vanished."},
+      {"name": "Worsening", "arrive": "Disappearances keep happening, and people no longer go out alone."},
+      {"name": "Severe", "arrive": "The disappearances have not stopped, and even the inns cannot take guests without hiring guards."}
+    ],
+    "shop": "",
+    "settled": "It seems the string of disappearances has finally stopped.",
+    "rumor": "They say people in {town} are vanishing one after another."
+  },
+  {
+    "key": "contraband",
+    "name": "Flood of Black-Market Goods",
+    "what": "large amounts of goods of dubious origin are circulating in town",
+    "examples": "smuggled goods / bootleg liquor / illegal modded parts / resold plunder",
+    "quest": "a quest to expose the gang flooding this town with goods of dubious origin",
+    "stages": [
+      {"name": "Signs", "arrive": "Goods of dubious origin are being sold cheap in the back streets."},
+      {"name": "Worsening", "arrive": "Black-market goods have reached the respectable shops, and prices are collapsing."},
+      {"name": "Severe", "arrive": "Black-market goods flood the town, and honest business can no longer get by."}
+    ],
+    "shop": "Cheap goods of dubious origin are going around, and prices have collapsed.",
+    "settled": "It seems the black-market goods vanished under the crackdown.",
+    "rumor": "They say goods of dubious origin are going around {town}."
+  },
+  {
+    "key": "crackdown",
+    "name": "Tightened Crackdown",
+    "what": "the town's rulers have tightened control and are strictly checking who comes and goes and what they carry",
+    "examples": "guard checkpoints / a sheriff's crackdown / corporate security martial law / a warlord's control",
+    "quest": "a quest to expose wrongdoing by whoever imposed the crackdown on this town, or to remove the threat that caused it",
+    "stages": [
+      {"name": "Signs", "arrive": "At the town entrance, people are having their belongings searched."},
+      {"name": "Worsening", "arrive": "The crackdown has tightened, and people hurry past with their heads down."},
+      {"name": "Severe", "arrive": "The town is stifled by the crackdown, and some are hauled off over trifles."}
+    ],
+    "shop": "The crackdown has limited the arms brought in, and prices are up.",
+    "settled": "It seems the strict crackdown has finally eased.",
+    "rumor": "They say the crackdown in {town} has gotten strict."
+  },
+  {
+    "key": "power_vacuum",
+    "name": "Power Vacuum",
+    "what": "the one who ruled the town is suddenly gone, and a struggle has broken out over who takes their place",
+    "examples": "the lord's sudden death / the sheriff's murder / an executive's assassination / the boss's death",
+    "quest": "a quest to settle the succession struggle in this town (guarding the successor, catching an assassin, and so on)",
+    "stages": [
+      {"name": "Signs", "arrive": "The whole town is talking about the ruler's disappearance."},
+      {"name": "Worsening", "arrive": "The struggle over the succession is out in the open, and the air in town is tense."},
+      {"name": "Severe", "arrive": "The succession struggle has turned bloody, and the town is split in two."}
+    ],
+    "shop": "No one can tell what comes next, and shops are playing it safe with their prices.",
+    "settled": "It seems the next ruler of the town has been decided and the struggle is over.",
+    "rumor": "They say the ruler of {town} is gone and a succession struggle has broken out."
+  },
+  {
+    "key": "influx",
+    "name": "Influx of People",
+    "what": "crowds of people have poured in from elsewhere, and the town cannot cope with them",
+    "examples": "refugees / settlers / immigrants / evacuees",
+    "quest": "a quest to settle the trouble between the newcomers and the residents of this town, or to stop whatever drove the people out",
+    "stages": [
+      {"name": "Signs", "arrive": "There are more unfamiliar travelers in town than usual."},
+      {"name": "Worsening", "arrive": "The inns and the streets are overflowing with people who have poured in from elsewhere."},
+      {"name": "Severe", "arrive": "Quarrels between the newcomers and the residents never seem to end."}
+    ],
+    "shop": "The town is overflowing with people, food is running short, and prices are up.",
+    "settled": "It seems the people who poured in have each found somewhere to settle.",
+    "rumor": "They say crowds of people from elsewhere are pouring into {town}."
+  },
+  {
+    "key": "boom",
+    "name": "Sudden Boom",
+    "what": "an unexpected source of wealth has been found, and fortune seekers are flocking to the town",
+    "examples": "a new vein of ore / a gold rush / a technology craze / a discovery of relics",
+    "stages": [
+      {"name": "Omen", "arrive": "People who heard rumors of easy money are starting to gather in town."},
+      {"name": "Heated", "arrive": "Fortune seekers are flooding in, and the town is in a frenzy of prosperity."},
+      {"name": "Collapse", "arrive": "The boom has burst, shops are dumping goods, and the backs of people leaving are everywhere."},
+      {"name": "Waning", "arrive": "Quiet is finally returning to streets lined with empty houses."}
+    ],
+    "shop": "With the boom, both prices and what shops pay for goods are swinging wildly.",
+    "settled": "It seems the frenzy of the sudden boom in {town} has completely died down.",
+    "rumor": "They say {town} is in the middle of a sudden boom."
+  },
+  {
+    "key": "festival",
+    "name": "Festival",
+    "what": "a great festival or celebration is being held in town, drawing people and money from elsewhere",
+    "examples": "a harvest festival / a founding day celebration / a celebration of a new railroad / a corporate anniversary ceremony",
+    "stages": [
+      {"name": "Signs", "arrive": "Decorations are going up all over town in preparation for the festival."},
+      {"name": "Thriving", "arrive": "The festival is in full swing, the streets are packed, and laughter never stops."},
+      {"name": "Waning", "arrive": "The cleanup after the festival has begun, and the last decorations sway in the wind."}
+    ],
+    "shop": "The shop is busy with festival visitors, and it pays a little more for goods.",
+    "settled": "It seems the festival that livened up {town} has ended, leaving fond memories behind.",
+    "rumor": "They say a festival is being held in {town}."
+  },
+  {
+    "key": "harvest",
+    "name": "Bountiful Harvest",
+    "what": "crops and game are plentiful, and the town is overflowing with food",
+    "examples": "a bumper crop / a bumper catch / a banner year for the culture vats / a recovered water source",
+    "stages": [
+      {"name": "Signs", "arrive": "The yield looks good this year, and people's faces are bright."},
+      {"name": "Thriving", "arrive": "Food is piled high in the market, and it is cheap everywhere."},
+      {"name": "Waning", "arrive": "The harvest goods are selling out, and the market is settling down again."}
+    ],
+    "shop": "Plenty of food has been coming in, and it is cheaper than usual.",
+    "settled": "It seems the bustle of the bountiful harvest in {town} has settled down.",
+    "rumor": "They say {town} has had a bountiful harvest this year."
+  },
+  {
+    "key": "trade",
+    "name": "Trade Boom",
+    "what": "the trade routes are busy, and plenty of goods are coming in from elsewhere",
+    "examples": "a visiting caravan / a bustling port / a newly opened shipping route / the arrival of a supply ship",
+    "stages": [
+      {"name": "Signs", "arrive": "Travelers carrying unfamiliar cargo are starting to arrive in town."},
+      {"name": "Thriving", "arrive": "Goods from elsewhere fill the streets, and merchants' voices ring out everywhere."},
+      {"name": "Waning", "arrive": "The trade boom has quieted down, and the leftover goods are on sale cheap."}
+    ],
+    "shop": "Plenty of goods have been coming in from elsewhere, and they are cheaper than usual.",
+    "settled": "It seems the trade boom in {town} has settled down.",
+    "rumor": "They say plenty of rare goods are coming into {town}."
+  }
+]

@@ -1,0 +1,333 @@
+# `336_crime_overhaul`: Crime overhaul
+
+In the game without MODs, the only reward for crime is the money and goods the LLM produces on the spot in a free action, and both the amount and whether it is given at all are left to the LLM.
+This MOD increases the take from crime, makes the weight of a bounty affect daily life, and adds options before and after you are caught.
+Each feature can be turned OFF individually in the settings.
+
+| Feature | What happens |
+|---|---|
+| Theft earnings | Adjusts the amount from theft in a free action, using the reward of a quest in that land as a guide |
+| Shops cower and lower prices | In shops in a land where you are wanted, buy prices go down and sell prices go up. Shopkeepers who are close to you do not cower |
+| Statute of limitations | The lawfulness of lands you are away from returns to normal over time |
+| Clear a bounty at the office | At the office of a land where you are wanted, paying a fine clears the bounty in that land |
+| Bounty hunters | While you are wanted, bounty hunters come after you across lands. Defeating them gets you an advance on the bounty |
+| No guards or bounty hunters at underworld offices | Even while wanted, guards do not spot you when you enter an underworld office. Bounty hunters do not come inside either |
+| Steal in shops | You can steal a shop's goods on the trade screen. Stolen goods cannot be sold at the shop you stole them from, and sell for half at other shops |
+| Fence | At an underworld office, you can sell stolen goods for 70% of the regular price |
+| Underworld jobs | Take underworld jobs paying 5 to 10 times as much from the `Underground Request Board` (`裏の依頼掲示板`) at an underworld office |
+| Bribing guards | When a guard spots you, you can press money into their hand and get let go |
+| When you are caught | Before the trial, you are separated from your companions, and the party disbands |
+| Trial overhaul | A plea message, a lawyer, a plea deal, a bribe, mitigating circumstances, and acquittal depending on your plea |
+| Jailbreak | While serving a sentence, build up preparations and break out of the cell by fighting the guards |
+| Cellmate | At the start of a sentence, a prisoner enters your cell. If you become close, they help in the jailbreak and can be hired after release |
+| Escape from the execution ground | When sentenced to death, take on an escape dungeon with the help of someone close to you |
+
+"The weight of a bounty" is how far below 0 the lawfulness is (a lawfulness of -20 is a weight of 20).
+Many of the amounts are based on "the reward of one quest in that land" (4,234G in a land of difficulty 30).
+All the numbers below are default values.
+
+## Theft earnings
+
+```text
+[Free action] Pry open a shop's safe and take the money inside
+... (the game's narration)
+Your theft earnings came to 2,117 gold in total.
+```
+
+In the summary at the end of the action, the LLM judges the scale of the money stolen from 0 to 4 (the LLM is not called separately).
+
+| Scale | Example | Guide (relative to the reward of one quest) |
+|---|---|---|
+| 0 | No money taken (assault, goods only, failure, proceeds from selling goods) | None |
+| 1 Small change | Picked a purse | 5% |
+| 2 A fair sum | A shop's register, one person's money on hand | 20% |
+| 3 A large sum | A shop's safe, a wealthy mansion | 50% |
+| 4 A fortune | A bank or a lord's treasury | 100% |
+
+If the amount the LLM gave is under 50% of the guide, it is topped up to that (if it gave nothing at all, the guide as is), and if it exceeds 200%, it is cut down to that.
+Thefts that went unnoticed are also counted. Theft of goods is not covered.
+Proceeds from selling goods are not covered either, and the amount is not adjusted even if you sell stolen or looted goods.
+
+## Shops cower and lower prices
+
+In shops in a land where you are wanted, buy prices go down and sell prices go up by the weight of the bounty × 0.5% (up to 30%).
+One line appears when you enter a shop. The prices change only while you are in that land, and are not written to the save.
+
+```text
+The shopkeeper noticed the face on the wanted poster and, frightened, revised the prices. (Buy price -10%, sell price +10%)
+```
+
+If the shopkeeper's affinity is 20 (`Doesn't dislike` (`嫌いではない`)) or higher, they do not cower and the prices are as usual.
+
+```text
+〈店主の名前〉 noticed the face on the wanted poster but dealt at the usual prices.
+```
+
+If `341_shopkeeper_attitude` is installed, how the shopkeeper responds (cowering, unfazed, or taking advantage) is decided by that MOD from the shopkeeper's personality and their relationship with the protagonist.
+The rate (weight of the bounty × 0.5%, up to 30%) is used as set in this MOD's settings.
+
+## Statute of limitations
+
+While you are away from a land where you were wanted, the lawfulness of that land recovers by 10 every 3 months (up to the normal 10).
+The days of area travel also count as days away, and a remainder under 3 months is carried over. New crimes are added to the value after recovery.
+
+It stops during a nationwide bounty.
+If the total of the bounty weights of all lands is at or above the "total bounty weight at which hunters come" (default 40) of "Bounty hunters", it stops at the point where the total reaches that value, and bounty hunters keep coming (beyond that, it is the fine at the office).
+If you have shaken off the hunters or the setting makes hunters not come, it does not stop.
+
+| Lawfulness | Over time |
+|---|---|
+| -30 in one land only | -20 → -10 → 0 → 10 |
+| -170 in one land only | -160 → ... → stops at -40 |
+| -30 where you are, -30 in a land you left | The land you left stops at -10 (total 40) |
+
+## Clear a bounty at the office
+
+If you are wanted in that land (the lawfulness is below 0), `Pay off your bounty by paying the fine` (`罰金を納めて手配を解く`) appears among the office's choices.
+When you press it, it shows the amount and asks for confirmation, and if you pay, the lawfulness of that land returns to normal (10).
+
+```text
+[Office]  Browse jobs / Issue citizenship / Pay off your bounty (10,000G) / Leave / Talk
+                                              ↓
+                        Pay 10,000 gold / Never mind
+                                              ↓
+                        Money -10,000 / The bounty in this land has been cancelled
+```
+
+- Only the bounty of the land you are in is handled. The bounty of another land is paid at that land's office
+- The fine is 1000 gold per point of lawfulness below 0 (3,000 gold at a lawfulness of -3)
+- If you do not have enough money, nothing happens (money and lawfulness do not move)
+- When you enter the office while wanted, one line about it appears
+- If you quit before the game saves after paying, both the fine and the cancellation of the bounty are undone together
+
+The record goes to `out\office_pardon.log`.
+
+## Bounty hunters
+
+If you keep traveling while wanted, bounty hunters after the reward block your way.
+
+```text
+[You arrived at Sunlit Fort]
+Hunters after the bounty on your head block your way.
+                ↓
+Battle (3 enemies. Strength is decided by the weight of the bounty)
+                ↓  If you win
+From the fallen hunters' purses, you took 2,700 gold, the advance on your bounty.
+```
+
+What appears is the battle with guards that the game itself sends against those who are wanted.
+This feature decides only "when they come", "how strong they are", "what they are called", and the advance when you win, and
+the battle, the loot, and the summary after the battle are as in the game.
+
+There are two conditions for them to come, and they come if either is met.
+
+| Condition | Default |
+| --- | --- |
+| Lawfulness of the land you are in | -20 or below |
+| Total of the lawfulness values of all lands | -40 or below |
+
+- Because of the total, they follow you even if you flee to a land where you are not wanted. A land where you are not wanted (normal 10) does not count toward the total
+- At every scene where the condition is met (by default, when you arrive in a land and when days advance), a 30% draw is made, and once they come, they do not come again for 10 days in the game
+- Strength is decided by the total weight of the bounty. While the bounty is light, it is the same as the game's own guards (level 21), and at a total of -55 it reaches the cap of level 76. The number of enemies is decided by the game (3)
+- If you win, you get 30% of the reward of one quest at the hunters' difficulty as an advance. Times you fled or lost, and the game's own guards, are not covered
+- Defeating hunters does not lower the lawfulness. In the game without MODs, fighting guards lowers the lawfulness of that land by 10, so the part for the land where the hunters appeared is restored
+- They do not interrupt during a battle, a conversation, or a scene made of several stages such as a stay or training, and come after the scene ends. If they cannot appear even after the screen changes 20 times, that attempt is given up
+- They do not come while you are serving a sentence. After release, they come after a 10-day gap
+- A time when the game's own guards appeared also counts as one encounter, so guards and hunters never come in a row
+
+The days until the next hunters are counted by how much the calendar actually advanced.
+The counted days remain in `state\bounty_hunter\<世界名>.json`.
+If you start a new protagonist in the same world, the previous protagonist's part moves to `state\_retired\`.
+
+| Symptom | Where to look |
+| --- | --- |
+| Hunters do not come | The record `out\bounty_hunter_send.log`. If the condition is met, one line remains for each time the draw missed and each time the gap was being kept. If there is not even one line, the condition is not met (the lawfulness can be seen per land in the character sheet of `121_ui_character_sheet`) |
+| They come even after clearing the bounty | The bounty of another land remains in the total. Clear each land at its office, or raise the total's threshold |
+| The bounty got heavier after defeating them | Check whether the record has `手配度を戻した` (lawfulness restored). If `書き戻せなかった` (could not write back) appears, your build holds the lawfulness differently |
+| The name is still `衛兵` | `（N体を賞金稼ぎに改名）` (N renamed to bounty hunters) in the record. A guard that the game itself sent stays `衛兵` (Guard), which is correct |
+
+## No guards or bounty hunters at underworld offices
+
+In the game without MODs, every time you enter a facility in a land where you are wanted, a guard may spot you, and the underworld office is no exception.
+With this feature, you are not spotted by guards when entering an underworld office.
+
+- Only during the movement into an underworld office, the lawfulness of that land is treated as normal. After entering, the lawfulness is as it was (the fine and the hunters' condition do not change)
+- Even if the game saves midway through the movement, the original lawfulness is written to the save
+- Hunters do not come inside an underworld office. Even if hunters are decided while you are inside, they come as you leave the office (if you do not leave before the screen changes 20 times, that attempt is given up)
+- Beyond the office (the town streets and so on), you can still be spotted by guards and hunters as before
+
+The record goes to `out\crime_overhaul.log` (the `sanctuary:` lines) and `out\bounty_hunter_send.log` (`出るまで待つ` (wait until you leave)).
+
+## Steal in shops
+
+When you right-click a shop's item on the trade screen, `Buy` (`購入`) and `Steal` (`盗む`) appear (they do not appear for the goods of a shop built by a MOD).
+
+```text
+Steal → Steal (item)  Success 39%  Detection 48%  [Yes] [No]
+          ↓
+Dexterity check ── success → the item enters your inventory
+    └ failure → Wisdom check ── success → you back off (nothing happens)
+                      └ failure → "Thief!" the trade window closes and a battle with guards starts
+```
+
+- The chance of lifting it is 30% at Dex 15, plus 3% per point (up to 90%).
+  It drops (10% each time) the more you continue at the same shop on the same day, and for items that are larger, more expensive, or of higher rarity (down to 5%). What you accumulated by continuing returns as the date advances
+- The chance of being noticed is found by the same formula from Wisdom. The confirmation screen shows the chance of lifting it and the chance of being caught
+- The guard battle is the game's own, and fighting it lowers the lawfulness of that land by 10 (the game's rule)
+- Stolen equipment disappears from the shelf. Healing potions and tools are recreated by the game the next time you open the shop
+- Stolen items cannot be sold at the shop you stole them from. When you press `Sell` (`売る`), the protagonist notices and calls it off, and the item stays in your inventory
+  (the line shown is "...No, (item) is something I stole from this shop. If I sell it here, they'll know I stole it.").
+  At other shops, the buying price for stolen goods is half the regular amount
+
+## Fence
+
+`Sell stolen goods` (`盗品を売る`) appears at an underworld office (only when you have stolen goods).
+When you press it, the trade screen opens (the heading on the left is `Fence` (`買取`)), and stolen goods are bought at 70% of the regular price. The way to sell is dragging, the same as at a shop.
+As at a shop, you can haggle in the input box (you can sell at the amount the keeper agreed to).
+
+- The regular amount is the amount when selling the item as a non-stolen item at a shop in that land
+- Items that are not stolen are pushed back, and you cannot buy back what was bought
+- It does not appear during the lockout caused by selling out an underworld office in a plea deal
+
+## Underworld jobs
+
+When you press `Underground Request Board` at an underworld office, a list in the same form as the guild's board appears.
+The quests are in the same dungeons as the game's normal quests, and the acceptance screen is as in the game.
+
+```text
+[Underground Request Board]  〈job title〉 ... / Look for a job / Cancel
+                ↓  Accept a job and finish it
+You received a 20,000 gold reward. (8 times the base reward of 2,500)
+The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfulness -20 → -40)
+```
+
+| Type | What you do | Unlocked at (total bounty weight) | Reward | Lawfulness |
+|---|---|---|---|---|
+| Smuggling | Bring in contraband | Anyone | 5x | -10 |
+| Grave robbing | Plunder forbidden tombs and ruins | Anyone | 5x | -10 |
+| Sabotage | Burn or blow up warehouses, forts, and sluice gates | 10 | 7x | -20 |
+| Jailbreak assistance | Take a prisoner out of a prison | 10 | 7x | -20 |
+| Robbery | Break into mansions, caravans, and safes | 20 | 8x | -20 |
+| Assassination | Eliminate a target | 40 | 10x | -30 |
+
+- The type is chosen from among those you can take. The reward is the game's reward at the time of return multiplied by the multiplier, and finishing the job lowers the lawfulness of the quest's town
+- `Look for a job` appears only when you have fewer than 2 unfinished underworld jobs (the same rule as the guild board)
+- An underworld job is withdrawn 30 days after it is brought in, and disappears from the list (one stay at an inn advances 30 days). If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
+- It does not appear on the guild board
+- If `301_quest_from_conversation` is installed, an underworld job you finished reaches the conversation with the office's keeper. The townspeople do not learn who did it, and it reaches them as a rumor that something like that happened (the same for the escape from the execution ground, and the person who guided you knows)
+- The `Underground Request Board` is a slot the official game has not implemented. If the official game implements it, this MOD does not touch the slot, and underworld jobs no longer appear
+
+## Bribing guards
+
+When a guard spots you in a land where you are wanted, `Bribe them` (`金を握らせる`) appears below `Surrender quietly` (`大人しく捕まる`) and `Resist!` (`抵抗する！`).
+In the game without MODs too, you can write a bribe in the input box, but the judgment is left to the LLM and the chance is not shown. This one is a Charm check, and the chance is shown on screen.
+
+```text
+Bribe them (24,216G, 28% chance)
+  Accepted → "...I saw nothing today" → you return to where you were
+  Pushed back → "Trying to buy an officer? You've got nerve. Come with me"
+                   Surrender quietly → trial (because of the bribery, the sentence is 5 years longer. The bribe to the judge does not appear)
+                   Resist!           → the game's own guard battle
+```
+
+- The amount is the reward of one quest, and you pay whether it is accepted or pushed back. If you cannot pay, it does not appear
+- The chance of being let go is 50% at Charm 15, plus 3% per point, and down 0.5% for each weight of the bounty in that land (5 to 95%)
+- Even if you are let go, the bounty remains
+- Even if you reload after being pushed back, the bribe no longer appears
+
+## When you are caught
+
+When you are caught, you are separated from your companions before the trial, and the party disbands (in the game without MODs, companions follow you to the trial and to prison).
+
+```text
+You were separated from 〈companion's name〉, and the party disbanded.
+```
+
+- Companions return to the place where they were hired. They do not return even if you are acquitted or leave prison, so go and hire them again
+- Only your cellmate fights with you in the jailbreak, and only the person who guided you accompanies you in the escape from the execution ground
+- While you are in prison, the contract of a rented house (`330_real_estate`) is terminated
+
+## Trial overhaul
+
+On the screen after the prosecution's demand for a sentence, the words you write in the input box and send become your plea to the judge (this is how the game without MODs works, but it is not shown on screen).
+When you enter the trial screen, this is shown in the story text panel.
+The judge and the prosecution are also given the weight of the bounty, your activity in that land, and your life record (mitigating circumstances).
+
+On the trial screen, three options are lined up. Pressing one does not advance to the verdict and returns to the same screen.
+
+| Option | Cost | Effect |
+|---|---|---|
+| Hire a lawyer | The reward of one quest | No death sentence, and the sentence is at most 70% of the demand |
+| Plea deal (sell out the underworld office) | None | No death sentence, and the sentence is at most half the demand. For 1 year after you leave prison (from that day if acquitted), no underworld office gives you work. It appears only when you have finished an underworld job |
+| Slip the judge a bribe | Twice the reward of one quest | A Charm check. If accepted, no death sentence, and the sentence is at most 30% of the demand. If pushed back, the sentence is 5 years longer |
+
+When they are stacked, they multiply (for a lawyer and a plea deal, 0.7 × 0.5 of the demand). If the demand is the death penalty, it is counted on a basis of 20 years, and if the judge's sentence is lighter than that, the judge's sentence stays.
+When the sentence is revised, one line appears after the verdict.
+
+If a plea you wrote in the input box overturns the crime itself (concrete proof of a false accusation, self-defense, or backing for unavoidable circumstances), and the judge is convinced, you are acquitted.
+One `Acquitted` (`無罪放免`) appears on the verdict screen, and when you press it you are freed on the spot, and since the same crime is never questioned again, the lawfulness of that land returns to normal (10).
+
+- The path to acquittal opens only when you wrote a plea of 10 or more characters in the input box. The buttons `It's a false accusation.` (`濡れ衣だ`) and `All right.` (`わかりました`) alone do not open it
+- It is not an acquittal when the demand is the death penalty, or when the bribe was pushed back
+- Remorse, sympathy, apologies, and denials without grounds do not lead to acquittal. A lawyer, a plea deal, and a bribe only lighten the sentence and do not help toward acquittal
+- Even if you are acquitted after offering a plea deal, the fact that you sold out the office does not disappear. For 1 year from the day of release, you are shut out of underworld offices
+
+```text
+The verdict is not guilty. The defendant was released.
+This crime in (land) will never be questioned again. (Lawfulness -30 → 10)
+```
+
+## Jailbreak
+
+During each year's screen while serving a sentence, `Attempt a jailbreak` (`脱獄を試みる`) appears.
+
+```text
+[Serving a sentence]  Serve sentence / Attempt a jailbreak (Prep 0/5)
+              ↓
+          Dig at the wall (Dex 95%, risk 10%) / Win over a guard (12,108G) / Scout a way out (Wis 41%, risk 10%)
+          Break out (Prep 0/5) / Cancel
+```
+
+- Preparation costs that year of the sentence (one year passes, and the term is also reduced by one year). You can build up to 5
+- Digging at the wall and scouting a way out are Dexterity and Wisdom checks. If you are exposed, the preparation is ruined and the term is extended by 2 years (exposure is 10% plus 5% per preparation)
+- Winning over a guard is a preparation bought with half the reward of one quest, and it always bears fruit and never gets exposed
+- When you carry it out, you fight the guards (the game's own guards). The opponents are 15% weaker for each preparation.
+  If you win or get away, you get out of the prison, and the lawfulness of that land drops by 20. If you fall, it is game over
+- In the breakout battle, you fight with a makeshift weapon (a sharpened piece of iron) and armor (prison clothes) in place of your confiscated equipment.
+  Their strength is 30% of your current equipment. Types that are bare-handed or armorless are not given.
+  When the battle ends, you return to your original equipment (the makeshift items do not enter your inventory)
+- When you have served your term, or when you receive a new sentence, preparations are not carried over
+
+## Cellmate
+
+When a sentence begins, there is a 50% chance a new prisoner enters the same cell (a person created on the spot. The LLM writes the name, the crime, and the personality).
+`Talk to 〈name〉` appears on each year's screen, and you can talk through the game's conversation (the year does not advance).
+
+- Each year spent in the same cell raises affinity by 10
+- At affinity 40 or higher, they join you in the breakout and fight together, and remain a companion after leaving prison. If they fall in battle, they leave as a companion's death
+- When the protagonist leaves prison, the prisoner also leaves prison and joins the adventurers at that town's guild (you can hire them by the game's procedure)
+- Even after hiring, they remember and talk about having been in the same cell. If affinity reaches 60, they can also be the guide for the escape from the execution ground
+- One at a time. They do not appear when you are caught in a town with no guild
+
+## Escape from the execution ground
+
+When sentenced to death, if there is a person with affinity 60 or higher (a companion or an acquaintance), `Gamble on 〈name〉's help` appears below `No way!` (`嫌だ！`).
+When you press it, an escape dungeon set in that town's prison and execution ground starts without going through the acceptance screen.
+
+- Only the person who guided you accompanies you (they join the party when you press it)
+- The difficulty is "the higher of the land's difficulty and the average level of the protagonist and the guide, plus 10" (capped at 76). A strength that does not assume you will clear it
+- If you clear it, you escape outside, and the lawfulness of the land where you were caught drops by 30 (there is no reward). If you withdraw, you are executed, and if the party is wiped out, it is game over
+- It does not appear when the death sentence was reduced to a prison term by a trial option
+
+## Settings
+
+The settings are changed on the bundled screen opened from `Settings…` on the loader's settings screen.
+The 15 features above are listed on the left, and the items of the selected feature (ON/OFF, amounts, chances, and so on) appear on the right with their defaults and descriptions. They apply in every world.
+
+Clearing a bounty at the office and the bounty hunters used to be separate MODs (`309_office_pardon` and `316_bounty_hunter`).
+When you update to this version, the values chosen in those two are carried over to the same items of this MOD, and the one you had turned off also starts turned off in this MOD.
+The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. For the fine too, as for the hunters and the statute of limitations, a lawfulness below 0 counts as wanted (a value you had changed is not carried over).
+
+The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
+
+<!-- ja-source: 0=da39a3ee5e 1=72449fb964 2=5c54390ce4 3=23af12e07c 4=f5f036cb98 5=eee40a234c 6=54c8a06fc2 7=d8850660fd 8=03aec04197 9=49bb7a0acb 10=e5a7d6876b 11=c1964d00ec 12=8bed3b5235 13=d708634e03 14=4b3a955ed9 15=d62ae24766 16=d53c7cb68d 17=aa26cbf584 -->

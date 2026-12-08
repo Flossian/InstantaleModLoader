@@ -13,7 +13,7 @@
 
 ##### 決まり
 
-- 出るのは友好度（`relationship.player.affinity`）が閾値以上の者。
+- 出るのは好感度（`relationship.player.affinity`）が閾値以上の者。
   出発の瞬間だけ見る
 - 各街に必ず `STAY_MIN` 人（既定2）を残す。
   数えるのは「いまギルドの一覧に出る人」（生存・非同行・旅に出ていない）
@@ -72,17 +72,20 @@ import random
 import re
 import sys
 
-from instantale_modloader import arrivals, choices, durations, loads, modnpc, npcs, state as loader_state, ui
+from instantale_modloader import arrivals, choices, durations, i18n, llm, loads, modnpc, npcs, state as loader_state, ui
 from instantale_modloader.npcs import npc_stores, save_npcs
 
 from . import travel
+
+#: 画面に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
 DEPART_CHANCE_PERCENT = 30   # 冒険者1人あたり、月あたりの出発確率（%）
 LOCAL_CHANCE_PERCENT = 50    # 出発のうち同じ街の中へ向かう割合（%）
 STAY_MIN = 2                 # 各街に必ず残す人数
-AFFINITY_MIN = 20            # 出発できる友好度の下限
+AFFINITY_MIN = 20            # 出発できる好感度の下限
 AWAY_DAYS_MIN = 30           # 別の街への滞在日数の下限
 AWAY_DAYS_MAX = 90           # 同 上限
 LOCAL_DAYS = 7               # 同じ街の中の滞在日数
@@ -94,6 +97,23 @@ SHOW_LEVEL = True            # 冒険者の一覧に Lv を出す
 LOCAL_ONLY_HERE = True       # 同じ街の中の移動はプレイヤーが居る街でだけ起こす
 AWAY_CONTEXT = "{name}は{origin}から旅をして来て、いまは{where}に滞在している（あと{days}日ほど）。"
 LOCAL_CONTEXT = "{name}はいつものギルドを離れ、いまは{where}に来ている（あと{days}日ほど）。"
+# 上の AWAY_CONTEXT / LOCAL_CONTEXT は会話のプロンプトに足す文。画面の言語ではなくプロンプトの言語で引く。
+
+#: 会話のプロンプトに足す1文の既定（mod.json の default と同じ文）。設定がこの文のままのときだけ、
+#: プロンプトの言語の訳（`lang/<言語>.json`）を足す（手で書いた文は書いたまま）。設定画面も同じ表で既定値を引く。
+DEFAULT_AWAY_CONTEXT = i18n.mark("{name}は{origin}から旅をして来て、いまは{where}に滞在している（あと{days}日ほど）。")
+DEFAULT_LOCAL_CONTEXT = i18n.mark("{name}はいつものギルドを離れ、いまは{where}に来ている（あと{days}日ほど）。")
+#: 会話のプロンプトに入れる居場所「〈土地〉の〈施設〉」と、土地名が読めないときの予備の、言語ごとの形。
+PROMPT_WHERE = {"ja": "{town}の{facility}", "en": "{facility} in {town}"}
+PROMPT_AREA_FALLBACK = {"ja": "土地{id}", "en": "area {id}"}
+
+# 一覧の添え字の既定の形（mod.json の既定値と同じ文字列）。設定の値がこの形のときだけ訳を引く。
+DEFAULT_LIST_SUFFIX_TEXT = i18n.mark("（{where}）")
+#: 一覧の名前と添え字のつなぎ（既定の形のときだけ使う。手で書いた添え字は名前の直後にそのまま付ける）。
+LIST_LABEL_TEXT = i18n.mark("{name}{suffix}")
+#: 一覧に出す居場所の「〈土地〉の〈施設〉」と、土地名が読めないときの予備。
+WHERE_TEXT = i18n.mark("{town}の{facility}")
+AREA_FALLBACK_TEXT = i18n.mark("土地{id}")
 
 # ---- 設定にしない定数 ----------------------------------------------------
 LOG_BASENAME = "npc_travel.log"
@@ -257,9 +277,27 @@ def area_of_facility(app, facility_id, preferred=""):
     return ""
 
 
-def area_name(app, area, area_id):
-    """土地の名前。読めなければ「土地{id}」（ローダの `ui.area_name`。切らない）。"""
-    return ui.area_name(app, area, fallback="土地{}".format(area_id), limit=None)
+def prompt_form(table, lang=None):
+    """会話のプロンプトに入れる形の表から、言語 `lang`（省けば今のプロンプトの言語）の形。無ければ日本語の形。"""
+    return llm.for_language(table, lang, fallback="ja")
+
+
+def context_template(template, lang=None):
+    """会話に足す1文の文型。設定が既定の文のままなら言語 `lang`（省けば今のプロンプトの言語）の訳（無ければ設定のまま）。"""
+    if template in (DEFAULT_AWAY_CONTEXT, DEFAULT_LOCAL_CONTEXT):
+        return t.lookup(template, lang or llm.prompt_language())
+    return template
+
+
+def area_name(app, area, area_id, shown=False, lang=None):
+    """土地の名前。読めなければ「土地{id}」（ローダの `ui.area_name`。切らない）。
+
+    `shown` が真のときは画面に出す形（予備の呼び名を訳す）。偽なら LLM へ渡す形で、
+    予備の呼び名は言語 `lang`（省けば今のプロンプトの言語）の形（`PROMPT_AREA_FALLBACK`）。
+    """
+    fallback = (t(AREA_FALLBACK_TEXT, id=area_id) if shown
+                else prompt_form(PROMPT_AREA_FALLBACK, lang).format(id=area_id))
+    return ui.area_name(app, area, fallback=fallback, limit=None)
 
 
 # ============================================================ 本体
@@ -364,13 +402,21 @@ def apply(ctx):
                          exclude_facility=current_facility)
         return with_room(trips, found)
 
-    def where_text(app, area_id, facility_id):
-        """「〈土地〉の〈施設〉」。施設名が読めなければ土地だけ。"""
+    def where_text(app, area_id, facility_id, shown=False, lang=None):
+        """「〈土地〉の〈施設〉」。施設名が読めなければ土地だけ。
+
+        `shown` が真のときは画面に出す形（訳を引く）。会話のプロンプトに足す文には偽で呼び、
+        形は言語 `lang`（省けば今のプロンプトの言語）で選ぶ。
+        """
         area = (ui.world_areas(app) or {}).get(str(area_id))
-        town = area_name(app, area, area_id)
+        town = area_name(app, area, area_id, shown=shown, lang=lang)
         facility, _node = ui.find_facility(area, facility_id)
         name = ui.facility_name(app, facility) if facility is not None else ""
-        return "{}の{}".format(town, name) if name else town
+        if not name:
+            return town
+        if shown:
+            return t(WHERE_TEXT, town=town, facility=name)
+        return prompt_form(PROMPT_WHERE, lang).format(town=town, facility=name)
 
     # ------------------------------------------------------------ 冒険者を数える
     def guild_members(app, area, area_id, trips, day):
@@ -827,15 +873,16 @@ def apply(ctx):
         settle(app, day, "reconcile")
 
     # ------------------------------------------------------------ 会話の文脈
-    def travel_note(app, npc_id, trip):
+    def travel_note(app, npc_id, trip, lang=None):
+        """会話に足す旅の1文。`lang` は足す先のリクエストの言語（省けば今のプロンプトの言語）。"""
         day = ui.game_day(app)
         origin_area = (ui.world_areas(app) or {}).get(trip["origin_area"])
         fields = {"name": trip.get("name") or ui.character_name(app, npc_id),
-                  "origin": area_name(app, origin_area, trip["origin_area"]),
-                  "where": where_text(app, trip["dest_area"], trip["dest_facility"]),
+                  "origin": area_name(app, origin_area, trip["origin_area"], lang=lang),
+                  "where": where_text(app, trip["dest_area"], trip["dest_facility"], lang=lang),
                   "days": travel.days_left(trip, day) if day is not None else ""}
         template = AWAY_CONTEXT if trip.get("kind") == travel.AWAY else LOCAL_CONTEXT
-        return travel.format_context(template, **fields)
+        return travel.format_context(context_template(template, lang), **fields)
 
     def travel_notes(info):
         """会話相手が旅の途中なら、`profile` に足す1文。
@@ -855,7 +902,8 @@ def apply(ctx):
         trip = trips.get(npc_id)
         if not isinstance(trip, dict):
             return None
-        note = travel_note(app, npc_id, trip)
+        # 言語はローダが渡すリクエストの言語（包んだ会話の関数のモジュールの言語）。前の版のローダには無いので今のプロンプトの言語
+        note = travel_note(app, npc_id, trip, info.get("lang"))
         if note:
             write("context[{}]: {} +{} chars".format(info.get("site"), trip.get("name"), len(note)))
         return note or None
@@ -886,7 +934,10 @@ def apply(ctx):
 
     def list_label(app, npc_id, trip):
         name = ui.character_name(app, npc_id, fallback=trip.get("name") or npc_id)
-        where = where_text(app, trip["dest_area"], trip["dest_facility"])
+        where = where_text(app, trip["dest_area"], trip["dest_facility"], shown=True)
+        if LOCAL_LIST_SUFFIX == DEFAULT_LIST_SUFFIX_TEXT:
+            suffix = travel.format_context(t(DEFAULT_LIST_SUFFIX_TEXT), where=where, name=name)
+            return t(LIST_LABEL_TEXT, name=name, suffix=suffix) if suffix else name
         suffix = travel.format_context(LOCAL_LIST_SUFFIX, where=where, name=name)
         return "{}{}".format(name, suffix) if suffix else name
 

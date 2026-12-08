@@ -1,0 +1,5 @@
+# `244_probe_ability_reads`
+
+Records where the game reads ability scores and when it rebuilds the values derived from them (attack, magic power, defense, max HP). It keeps the fields that changed before and after `update_ability_scores` / `update_max_hp` together with their callers, assignments to ability scores and to attack and similar values, the arguments and return of `calculate_attribute` (reduction from injury and exhaustion), and the charm passed to the impression calculation (alongside the charm adjustment added by the loader's integration API). Once per process at the start of a battle, it calls the original, unhooked raw-score calculation and `get_npc_defense` while restoring the random state, and compares the results when only attack, only `ability_scores`, or only `original_ability_scores` is changed (the changed value is restored immediately). This is groundwork for a loader integration API that adds ability-score adjustments at the place where the game reads them, and for moving `802_equipment_ability_bonus` onto it. Output goes to `out\ability_reads.log` / `out\ability_reads.jsonl`
+
+<!-- ja-source: 0=da39a3ee5e 1=b6cdaeec21 -->

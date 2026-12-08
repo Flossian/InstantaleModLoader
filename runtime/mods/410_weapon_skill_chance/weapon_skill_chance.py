@@ -70,7 +70,10 @@ import sys
 import threading
 import weakref
 
-from instantale_modloader import abilities, battles, equipment, frames, items, llm, saving, state, stays, ui
+from instantale_modloader import abilities, battles, equipment, frames, i18n, items, llm, saving, state, stays, ui
+
+#: 説明欄に足す行の名前の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # GUI から変えられる値（同じ名前と既定値が mod.json にもある。TECH.md §3.8）。
 CHANCE_CRAFT = 20.0         # クラフトで作った武器（%）
@@ -101,8 +104,11 @@ SKILL_LABELS = {"ja": "スキル", "en": "Skill"}
 INT_NAME = "intelligence"
 DEX_NAME = "dexterity"
 
-# 説明欄に足す行の名前（描く間だけ足す。セーブには入らない）。
-EFFECT_LABELS = {"ja": ("効果", "使用回数"), "en": ("Effect", "Uses")}
+# 説明欄に足す行の名前（描く間だけ足す。セーブには入らない）。表示言語の綴りは `t()` で引く。
+EFFECT_LABEL = i18n.mark("効果")
+USES_LABEL = i18n.mark("使用回数")
+# 「効果」の行の名前と文の間に置く字（`ShownEffect.tighten`）。
+EFFECT_SEP = i18n.mark("：")
 
 # `skill_effect_to_text` が引けないときの自前の言い方（ja のみ。en は綴りのまま）。
 TARGET_WORDS = {"single_enemy": "敵単体", "all_enemies": "敵全体", "single_ally": "味方単体",
@@ -114,6 +120,27 @@ TYPE_WORDS = {"instant_damage": "ダメージ", "instant_heal": "回復", "buff"
 
 # 値段の鍵（`129_` / GAME.md §2.13.2）。スキル名はこの手前に入れる（実物の並び）。
 PRICE_KEYS = ("買価", "売価", "buy price", "sell price", "Buy price", "Sell price")
+
+# 品の鍵は原文で持ち、品に在る綴りはローダの `items.attr_key` で引く
+# （英語の世界の品の `Skill` / `Buy Price` / `Sell Price` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+# `SKILL_LABELS` と `PRICE_KEYS` は名前を引く側のために残す。
+SKILL_NAME = "スキル"
+PRICE_NAMES = ("買価", "売価")
+
+
+def is_skill_key(key):
+    """品の `attributes` の鍵 `key` がスキル名の鍵か（綴りと言語によらない）。"""
+    return items.attr_is(key, SKILL_NAME)
+
+
+def is_price_key(key):
+    """品の `attributes` の鍵 `key` が値段の鍵か（綴りと言語によらない）。"""
+    return any(items.attr_is(key, name) for name in PRICE_NAMES)
+
+
+def skill_key_for(attributes):
+    """品にスキル名を書く鍵。在ればその綴り、無ければ品のほかの鍵の書き方に合わせる（`items.attr_spelling`）。"""
+    return items.attr_spelling(attributes, SKILL_NAME)
 
 # 仲間のスキルを足す・外す所（戦闘の始まりと終わりはローダの窓口 `battles`、休養は `stays`）。
 SAVE_TARGET = saving.TARGET   # ローダの窓口 `saving` が1枚だけ包む
@@ -177,7 +204,9 @@ def generate_skill(item, usefulness):
     本体が渡す `item` の形は決め打ちしない。`Item` で読めなければ辞書で頼み直す
     （どちらも LLM へ送る前の読み取りで落ちるので、推論は1回で済む）。
     """
-    module = sys.modules.get("scripts.llm.llm_manager")
+    # ゲームが今使っている言語のプロンプトのモジュールから引く（英語表示では英語用。TECH.md §5.3 の `prompt_module`）。
+    # 日本語用のモジュールの送信関数は英語表示では None なので、日本語用を呼ぶと送れない（GAME.md §2.12.3）
+    module = llm.prompt_module("llm_manager")
     func = getattr(module, "item_skill_generator", None)
     if not callable(func):
         return None
@@ -207,11 +236,11 @@ def attach(item, skill):
     attributes = frames.attr(item, "attributes", None)
     if not isinstance(attributes, dict):
         return
-    key = SKILL_LABELS[language()]
+    key = skill_key_for(attributes)
     rebuilt = [(k, v) for k, v in attributes.items()
-               if k not in PRICE_KEYS and k not in SKILL_LABELS.values()]
+               if not is_price_key(k) and not is_skill_key(k)]
     rebuilt.append((key, skill["name"]))
-    rebuilt.extend((k, v) for k, v in attributes.items() if k in PRICE_KEYS)
+    rebuilt.extend((k, v) for k, v in attributes.items() if is_price_key(k))
     attributes.clear()
     attributes.update(rebuilt)
 
@@ -413,7 +442,7 @@ class ShownEffect(object):
         text = effect_text(skill)
         if not text:
             return
-        effect_key, uses_key = EFFECT_LABELS[language()]
+        effect_key, uses_key = t(EFFECT_LABEL), t(USES_LABEL)
         if effect_key in attributes or uses_key in attributes:
             return
         added = [(effect_key, text)]
@@ -423,9 +452,9 @@ class ShownEffect(object):
                                                    uses)))
         rows = list(attributes.items())
         at = next((i + 1 for i, (key, _) in enumerate(rows)
-                   if key in SKILL_LABELS.values()), None)
+                   if is_skill_key(key)), None)
         if at is None:
-            at = next((i for i, (key, _) in enumerate(rows) if key in PRICE_KEYS),
+            at = next((i for i, (key, _) in enumerate(rows) if is_price_key(key)),
                       len(rows))
         self.attributes = attributes
         self.effect_key = effect_key
@@ -457,7 +486,7 @@ class ShownEffect(object):
         if not isinstance(text, str):
             return
         tight = re.sub(re.escape(self.effect_key) + r":[ \t]+",
-                       self.effect_key + "：" if language() == "ja" else self.effect_key + ":",
+                       self.effect_key + t(EFFECT_SEP),
                        text, count=1)
         if tight != text:
             label.text = tight

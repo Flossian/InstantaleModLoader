@@ -103,11 +103,13 @@
 
 import sys
 
-from instantale_modloader import (arrivals, battles, choices, confinement, durations, frames, guards, loads, ui,
-                                  wanted)
+from instantale_modloader import (arrivals, battles, choices, confinement, durations, frames, guards, i18n, llm,
+                                  loads, ui, wanted)
 from instantale_modloader.state import WorldStore, world_key
 
 from . import hunt
+
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "bounty_hunter_send.log"
 
@@ -131,7 +133,13 @@ PAINT_WAIT_FRAMES = 60      # 追手を起こす前に、選択肢が塗り終�
 CHOICE_TEXT = "追手"
 
 #: 追手に勝ったときの1行。
-BOUNTY_TEXT = "倒した追手の懐から、賞金の前金{amount}ゴールドを抜き取った。"
+BOUNTY_TEXT = i18n.mark("倒した追手の懐から、賞金の前金{amount}ゴールドを抜き取った。")
+#: 設定 `HUNTER_ANNOUNCE`（入口の定数）の既定の文。値がこれと同じときだけ訳を引く（手で書いた文は書いたまま）。
+DEFAULT_ANNOUNCE_TEXT = i18n.mark("首にかけられた賞金を目当てに、追手が行く手を塞いだ。")
+#: 設定 `HUNTER_NAME` の既定の名前。値がこれと同じときだけ訳を引く（`DEFAULT_ANNOUNCE_TEXT` と同じ）。
+#: 原文のまま付けていたころは、英語のゲームで敵が `賞金稼ぎ1` になった（2026-12-08 の実機）。
+#: 連番はゲームと同じく空白なしで付ける（英語のゲームの敵も `Gravehound1`。`renamed_keys`）。
+DEFAULT_HUNTER_NAME = i18n.mark("賞金稼ぎ")
 #: ゲームの `BattleEndManager(app, end_type)` で勝ったときの `end_type`（GAME.md §2.10）。
 WON_END_TYPE = "won"
 #: 依頼の報酬を引くゲームのヘルパの置き場（`get_quest_reward(難易度)`）。
@@ -182,6 +190,12 @@ def renamed_keys(keys, name):
         taken.add(new_key)
         mapping[key] = new_key
     return mapping
+
+
+def hunter_name(setting):
+    """追手の名前の画面の形。既定の名前（`DEFAULT_HUNTER_NAME`）のときだけ今の言語に引き、手で書いた名前は書いたまま。"""
+    name = str(setting or "").strip()
+    return t(DEFAULT_HUNTER_NAME) if name == DEFAULT_HUNTER_NAME else name
 
 
 def rename_enemies(enemies, name):
@@ -538,6 +552,8 @@ def install(env):
                              "total": due["total"]}
         protect(app)
         announce = cfg.HUNTER_ANNOUNCE
+        if announce == DEFAULT_ANNOUNCE_TEXT:
+            announce = t(DEFAULT_ANNOUNCE_TEXT)
         if announce.strip():
             screen.say(app, announce)
         if screen.start_phase(app, phase, CHOICE_TEXT):
@@ -631,7 +647,7 @@ def install(env):
         if not call.memo:
             return
         enemies = getattr(call.app, "current_enemy_dict", None)
-        name = cfg.HUNTER_NAME.strip()
+        name = hunter_name(cfg.HUNTER_NAME)
         renamed = rename_enemies(enemies, name)
         write("追手が出そろった: {}{}".format(
             list(enemies) if isinstance(enemies, dict) else "?",
@@ -702,7 +718,7 @@ def install(env):
 
         def show():
             ui.refresh_status(app)
-            screen.say(app, ui.rewrite_coins(BOUNTY_TEXT.format(amount=ui.money(amount))))
+            screen.say(app, ui.rewrite_coins(t(BOUNTY_TEXT, amount=ui.money(amount))))
         schedule(show)
 
     def refresh_choice_buttons(self):
@@ -794,8 +810,9 @@ def install(env):
 
     loads.on(owner + ":new_game", ctx, (loads.NEW_GAME,), before=new_game_before, write=write)
 
-    @ctx.wrap("scripts.llm.llm_manager:master_ai_facilitator", required=False,
-              safe=True)
+    # 言語別のモジュールの同じ関数にも当てる（`llm.wrap_prompt`。TECH.md §5.3）
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:master_ai_facilitator", required=False,
+                     safe=True)
     def free_action(orig, *args, **kwargs):
         result = orig(*args, **kwargs)
         try:

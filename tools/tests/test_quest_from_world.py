@@ -93,4 +93,13 @@ a, kw = hook(orig, **dict(zip(names, ARGS)))
 assert a == () and kw == {"world_overview": "world", "settlement_name": "town",
                           "settlement_overview": n, "settlement_structure_description": n,
                           "area_description": n, "quest_difficulty": 7}, (a, kw)
+
+# 英語表示では英語の文で伏せる（英語のプロンプトに日本語の1文を混ぜない）。英語の文は MOD の訳の表（lang/en.json）
+from instantale_modloader import i18n  # noqa: E402
+with i18n.override("en"):
+    a, kw = hook(orig, *ARGS)
+en = MOD.note_world_only("en")
+assert a == ("world", "town", en, en, en, 7), a
+assert en.startswith("(") and "world overview" in en and not any("぀" <= ch <= "鿿" for ch in en), en
+assert MOD.note_world_only("ja") == n and MOD.note_world_only() == n
 print("ok")

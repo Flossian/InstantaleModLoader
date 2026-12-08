@@ -72,7 +72,10 @@ import sys
 import re
 import time
 
-from instantale_modloader import choices, durations, frames, llm, modnpc, prices, stays, text_filters, ui
+from instantale_modloader import choices, durations, frames, i18n, llm, modnpc, prices, stays, text_filters, ui
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "vacation_custom.log"
 
@@ -132,6 +135,19 @@ STAY_TEXT = "{length}泊まることにした。"
 # これを切ると**描写と宿の主だけが素の期間と値段を言い続ける**。
 LLM_STAY_WORDING = True
 
+# 訳を引く原文（`STAY_BUTTON` / `STAY_TEXT` の既定値と同じ文字列。TECH.md §5.17）。
+# 設定の値がこの形のときだけ画面の言語で引く。手で書き換えた形は書いたまま出す。
+DEFAULT_STAY_BUTTON_TEXT = i18n.mark("宿泊する({length})")
+DEFAULT_STAY_TEXT_TEXT = i18n.mark("{length}泊まることにした。")
+# 画面に出す期間の呼び名（`compute_stay` の `length` と同じ形）。`length` そのものは
+# LLM へ渡る文と記録にも入るので原文のまま持ち、画面に出す所でだけこれで引き直す。
+WEEKS_TEXT = i18n.mark("{n}週間")
+MONTHS_TEXT = i18n.mark("{n}ヵ月")
+# 1 のときの呼び名（1 と 2 以上で語形が変わる言語のために分けて持つ。日本語では上と同じ字になる）。
+WEEK_TEXT = i18n.mark("1週間")
+MONTH_TEXT = i18n.mark("1ヵ月")
+LENGTH_RE = re.compile(r"^(\d+)(週間|ヵ月)$")
+
 # ---------------------------------------------------------------- コード側の設定
 # 期間の選択肢。
 # 値は (単位, 数)。
@@ -169,12 +185,16 @@ WEEK_DAYS = 7
 GAME_QUALITIES = {"kennel": "kennel", "bunk": "simple",
                   "private_room": "private", "luxury_suite": "luxury"}
 
-GAME_NAMES = {"kennel": "犬小屋", "simple": "簡易寝台", "private": "個室",
-              "luxury": "高級個室"}
+# 印（`i18n.mark`）は設定画面が既定値を画面の言語で見せるための訳のキー（ゲームの英語の部屋名）。本体は訳さない
+GAME_NAMES = {"kennel": i18n.mark("犬小屋"), "simple": i18n.mark("簡易寝台"), "private": i18n.mark("個室"),
+              "luxury": i18n.mark("高級個室")}
 GAME_PRICES = {"kennel": 0, "simple": 10, "private": 100, "luxury": 1000}
 
 # 「Nヵ月泊まることにした。」を見分ける手掛かり（実測の文言）。
 STAY_TEXT_MARK = "泊まることにした"
+# 同じ文のゲームの訳の表の原文（`pattern_dict`）。英語のゲームでは本文の1行に訳した文
+# （`You decided to stay for 1 months.`）が届くので、表の今の言語の形でも見分ける（`i18n.game_patterns`。TECH.md §5.17）。
+STAY_TEXT_PATTERN = r"(\d+)ヵ月泊まることにした。"
 
 # LLM へ出ていく本文の中の月数。
 # 後ろの語で錨を打つので、人生ログや会話の記憶に混じった「数ヵ月」には当たらない（実測の文言は
@@ -185,11 +205,29 @@ STAY_TEXT_MARK = "泊まることにした"
 PROMPT_MONTHS_RE = re.compile(
     r"(?:数|[0-9０-９]+)[ヵヶカか]月(?=の(?:宿泊|滞在|休暇))")
 
+#: 言語ごとの月数の形（`llm.for_language` で引き、その言語の行が無ければ日本語の原文）。
+#: 英語はゲームの英語のプロンプトの実物の2つに錨を打つ（TECH.md §5.3。数字入りは日本語と同じく拾う）。
+#: `has spent several months staying in this area`（活動の段の始まりと社交の場面の生成）と、
+#: `during several months of vacation spent in this area`（社交の締め）。
+#: 休養の描写の英語の文はまだ測っていない（当たらなければ下の印でログに残る）。
+PROMPT_MONTHS_PATTERNS = {
+    "ja": PROMPT_MONTHS_RE,
+    "en": re.compile(r"\b(?:several|[0-9]+) months?(?= (?:staying in this area|of vacation))"),
+}
+
+#: 本文へ入れる期間の呼び名。`compute_stay` の `length` の単位 → (1 のとき, 2 以上のとき)。
+#: 行の無い言語（日本語）は `length` をそのまま入れる。
+PROMPT_LENGTH_FORMS = {
+    "en": {"週間": ("1 week", "{n} weeks"), "ヵ月": ("1 month", "{n} months")},
+}
+
 # 宿泊の話に見えるのに手掛かりへ当たらなかった本文の印。
 # 活動ごとのプロンプトの実文言は、
 # まだ全部を読めていない（`out/events.log` は長い行を途中で切る）。
 # だから**当たらなかった側を実機から拾う**ための口を置く。
 PROMPT_MISS_MARKS = ("の宿泊", "の滞在")
+#: 言語ごとの印（`llm.for_language` で引き、その言語の行が無ければ日本語の原文）。
+PROMPT_MISS_MARKS_BY_LANG = {"ja": PROMPT_MISS_MARKS, "en": ("several months",)}
 
 # 宿の主との会話の LLM（`response_prompt_instruction` を受ける2本。recon の signatures.json）。
 # 引数はローダの `modnpc` の `prompt` の口が名前で渡す。
@@ -274,6 +312,67 @@ def compute_stay(choice, age, scaling):
                 "length": "{}週間".format(count)}
     return {"unit": unit, "count": count, "months": count, "days": None,
             "length": "{}ヵ月".format(count)}
+
+
+def shown_length(length):
+    """`compute_stay` の `length`（`2週間` / `4ヵ月`）を画面の言語の呼び名にする。
+
+    日本語では同じ文字列が返る。形が違えばそのまま返す。
+    """
+    match = LENGTH_RE.match(str(length))
+    if match is None:
+        return length
+    count = int(match.group(1))
+    if count == 1:
+        return t(WEEK_TEXT if match.group(2) == "週間" else MONTH_TEXT)
+    return t(WEEKS_TEXT if match.group(2) == "週間" else MONTHS_TEXT, n=count)
+
+
+def prompt_length(length, lang=None):
+    """`compute_stay` の `length` を、LLM へ出ていく本文の言語 `lang`（省けばプロンプトの言語）の呼び名にする。
+
+    `PROMPT_LENGTH_FORMS` に行の無い言語（日本語）と、形の違う値はそのまま返す。
+    """
+    forms = llm.for_language(PROMPT_LENGTH_FORMS, lang)
+    match = LENGTH_RE.match(str(length))
+    if not forms or match is None:
+        return length
+    one, many = forms[match.group(2)]
+    count = int(match.group(1))
+    return one if count == 1 else many.format(n=count)
+
+
+def is_stay_text(text):
+    """本文の1行が「Nヵ月泊まることにした。」か。日本語の文は手掛かりの語で、訳した文はゲームの訳の表の形で見る。"""
+    if not isinstance(text, str):
+        return False
+    if STAY_TEXT_MARK in text:
+        return True
+    return any(regex.search(text) for regex in i18n.game_patterns(STAY_TEXT_PATTERN))
+
+
+def is_life_memory(content):
+    """主人公の記録が `生活の記憶` の印を持つか（ゲームの訳の表に訳があればその字でも見る。TECH.md §5.17）。"""
+    text = str(content)
+    return any(mark in text for mark in i18n.game_forms(KEEPER_MEMORY_MARK))
+
+
+def stay_button_text(length, months):
+    """宿泊期間のボタンの字。設定が既定の形なら画面の言語で引く。"""
+    template = str(STAY_BUTTON)
+    if template == DEFAULT_STAY_BUTTON_TEXT:
+        return fmt(t(DEFAULT_STAY_BUTTON_TEXT), length=shown_length(length), months=months)
+    return fmt(template, length=length, months=months)
+
+
+def stay_text_for(length):
+    """「Nヵ月泊まることにした。」の置き換えの字。設定が既定の形なら画面の言語で引く。空ならゲームのまま。"""
+    template = str(STAY_TEXT)
+    if not template:
+        return ""
+    if template == DEFAULT_STAY_TEXT_TEXT:
+        return fmt(t(DEFAULT_STAY_TEXT_TEXT), length=shown_length(length))
+    return fmt(template, length=length)
 
 
 def room_conf(slot):
@@ -395,12 +494,14 @@ def apply(ctx):
             if not stay:
                 break
             old = entry.get("text") or ""
+            # 出すかどうかは原文の形でゲームの字と比べる（画面の言語で判断を変えない）。
             new = fmt(STAY_BUTTON, length=stay["length"], months=stay["months"])
             if new != old:
-                out.append(choices.Choice(new, base=entry, replace=True))
-                if noted["label"] != (old, new):
-                    noted["label"] = (old, new)
-                    write("label: {!r} -> {!r} (stay {})".format(old, new, stay["length"]))
+                label = stay_button_text(stay["length"], stay["months"])
+                out.append(choices.Choice(label, base=entry, replace=True))
+                if noted["label"] != (old, label):
+                    noted["label"] = (old, label)
+                    write("label: {!r} -> {!r} (stay {})".format(old, label, stay["length"]))
         return out
 
     # 選択肢はローダの窓口 `choices`（TECH.md §3.3.14 の宣言型の口）に預ける。例外は窓口が捕まえて記録する。
@@ -523,7 +624,7 @@ def apply(ctx):
         try:
             logs = getattr(getattr(app, "player", None), "life_log", None)
             for entry in logs[size:] if isinstance(logs, list) else ():
-                if isinstance(entry, dict) and KEEPER_MEMORY_MARK in str(entry.get("content")):
+                if isinstance(entry, dict) and is_life_memory(entry.get("content")):
                     correct_memory_range(entry, int(block["days"]), ui.game_day(app))
                     write("memory: player {!r} {}-{}".format(
                         str(entry.get("content")).strip(), entry.get("day_start"), entry.get("day_end")))
@@ -667,15 +768,15 @@ def apply(ctx):
         """週単位のときだけ「1ヵ月泊まることにした。」を実際の期間に直す（ローダの窓口 `text_filters`）。
 
         窓の中で、名指しの手掛かりに当たった文言だけ。
+        英語のゲームでは訳した文（`You decided to stay for 1 months.`）が届くので、ゲームの訳の表の形でも見る。
         テンプレートが空ならゲームのまま。
         月単位はゲームが正しい月数を言うので触らない。
         """
         length = stay_length()
         if not length:
             return None
-        template = str(STAY_TEXT)
-        if isinstance(context, str) and STAY_TEXT_MARK in context and template:
-            replaced = fmt(template, length=length)
+        if is_stay_text(context) and str(STAY_TEXT):
+            replaced = stay_text_for(length)
             if replaced != context:
                 write("text: {!r} -> {!r}".format(context, replaced))
                 return replaced
@@ -703,17 +804,21 @@ def apply(ctx):
         length = stay_length()
         if not length:
             return None
+        # 錨と期間の呼び名はプロンプトの言語で選ぶ（行の無い言語は日本語の原文。TECH.md §5.3）。
+        pattern = llm.for_language(PROMPT_MONTHS_PATTERNS, fallback="ja")
+        marks = llm.for_language(PROMPT_MISS_MARKS_BY_LANG, fallback="ja")
+        said = prompt_length(length)
         result, changed = [], False
         for content in texts:
-            new = PROMPT_MONTHS_RE.sub(length, content)
+            new = pattern.sub(said, content)
             if new != content:
                 changed = True
-                write("prompt at {}: months -> {}".format(site, length))
-            elif any(mark in content for mark in PROMPT_MISS_MARKS):
+                write("prompt at {}: months -> {}".format(site, said))
+            elif any(mark in content for mark in marks):
                 # 活動ごとの実文言はまだ全部読めていない。
                 # 当たらなかった側を実機から拾えるよう、
                 # その一節だけ残す（前後 40 字）。
-                for mark in PROMPT_MISS_MARKS:
+                for mark in marks:
                     at = content.find(mark)
                     if at >= 0:
                         write("prompt at {} kept as is: ...{}...".format(

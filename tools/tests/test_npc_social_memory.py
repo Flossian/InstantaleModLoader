@@ -372,6 +372,24 @@ check("プレイヤー名はメインスレッドの写しから載る",
 check("relationship の目標長も設定と同じ",
       "おおむね{}文字".format(MOD.RELATION_CHARS) in prompt,
       [l for l in prompt.split("\n") if "おおむね" in l][:1])
+check("日本語の世界の抽出には言語の指示を足さない",
+      MOD.RECORD_LANGUAGE_RULE.split("{")[0] not in prompt
+      and llm.LANGUAGE_RULE.split("{")[0] not in prompt)
+shutil.rmtree(out_dir, ignore_errors=True)
+
+print("英語の世界の抽出")
+app = InstantaleApp()
+ctx, out_dir = fresh(app)
+fake = FakeLLM(structured=answer(["Lied about the money."]))
+with ml.i18n.override("en"):
+    run_turn(ctx, app, fake)
+prompt = fake.calls[0][1][0]["content"]
+check("英語の世界では relationship の目標長を英語の長さ（2.5 倍）で書く",
+      MOD.relation_chars("en") == 1500 and "おおむね1500文字" in prompt,
+      [l for l in prompt.split("\n") if "おおむね" in l][:1])
+check("英語の世界では記録を英語で書かせ、出力の言語の指示を足す",
+      MOD.RECORD_LANGUAGE_RULE.format(language="英語") in prompt
+      and prompt.endswith(llm.LANGUAGE_RULE.format(language="英語")), prompt[-300:])
 shutil.rmtree(out_dir, ignore_errors=True)
 
 
@@ -518,6 +536,25 @@ write_311("戦働きしか知らない古参の傭兵。金の話はしない。
 ctx.hooks[FACILITATOR](facilitator, messages, [], app.player, npc)
 check("311 が書き換えたら読み直す",
       "戦働きしか知らない" in seen["npc"].profile, seen["npc"].profile)
+japanese_profile = seen["npc"].profile
+# 英語の世界のゲームは英語のモジュールの会話関数を呼ぶ。足す文の言語はローダが渡すリクエストの言語
+# （`info["lang"]`。包んだ関数のモジュールの言語）なので、英語のモジュールの関数を関所で包んで呼ぶ
+EN_FACILITATOR = "scripts.llm.english.llm_manager:conversation_facilitator"
+english_manager = types.ModuleType("scripts.llm.english.llm_manager")
+english_manager.conversation_facilitator = facilitator
+sys.modules["scripts.llm.english.llm_manager"] = english_manager
+modnpc._wrap_prompt(ctx, EN_FACILITATOR, "conversation_facilitator", None)
+with ml.i18n.override("en"):
+    ctx.hooks[EN_FACILITATOR](facilitator, messages, [], app.player, npc)
+english_profile = seen["npc"].profile
+sys.modules.pop("scripts.llm.english.llm_manager", None)
+check("英語の世界では英語の見出しと行の頭で足す",
+      MOD.HEADINGS["en"] in english_profile and MOD.SOCIAL_GUIDES["en"] in english_profile
+      and MOD.HEADING not in english_profile
+      and "  主人公 as seen by ガルド: 値切ってくる客だと思っている。" in english_profile
+      and "  Profile formed through past conversations: 戦働きしか知らない" in english_profile, english_profile)
+ctx.hooks[FACILITATOR](facilitator, messages, [], app.player, npc)
+check("英語の後も日本語の世界は前と同じ文", seen["npc"].profile == japanese_profile, seen["npc"].profile)
 check("例外を残さない", ctx.errors == [], ctx.errors)
 sys.modules.pop("scripts.llm.llm_manager", None)
 shutil.rmtree(out_dir, ignore_errors=True)

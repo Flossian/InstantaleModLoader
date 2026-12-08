@@ -10,6 +10,8 @@ import re
 
 from instantale_modloader import battle_effects as _battle
 
+from .bonus import is_price_key
+
 # 411 の中と検査がこの名前で読む（中身は窓口のもの）。
 BINDING_COST = _battle.BINDING_COST
 CURSE_COST = _battle.CURSE_COST
@@ -100,6 +102,7 @@ RARITIES = ("epic", "legendary", "mythic")
 CAPS = {kind: cap for kind, cap in _battle.CAPS.items() if kind in KINDS}
 
 #: 値段の鍵（`129_`）。効果の行はこの手前に入れる（能力値補正と同じ置き方）。
+#: 品の鍵が値段の鍵かは `bonus.is_price_key` で見る（英語の世界の `Buy Price` も。この組は名前を引く側のために残す）。
 PRICE_KEYS = ("買価", "売価", "buy price", "sell price", "Buy price", "Sell price")
 
 #: MOD 専用の乱数（ゲームの乱数の並びを動かさない）。戦闘の窓口と同じもの。
@@ -150,7 +153,7 @@ def write(item, found, lang):
         return False
     labels = LABELS.get(lang) or LABELS["ja"]
     rows = [(k, v) for k, v in attributes.items() if k not in _KIND_OF]
-    at = next((i for i, (k, _) in enumerate(rows) if k in PRICE_KEYS), len(rows))
+    at = next((i for i, (k, _) in enumerate(rows) if is_price_key(k)), len(rows))
     added = [(labels[kind], text_of(kind, amount, target, lang)) for kind, amount, target in found]
     attributes.clear()
     attributes.update(rows[:at] + added + rows[at:])

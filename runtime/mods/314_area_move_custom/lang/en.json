@@ -1,0 +1,11 @@
+{
+  "徒歩": "On foot",
+  "馬車": "Carriage",
+  "{name}({days}日)": "{name} ({days} days)",
+  "{name}({price}G・{days}日)": "{name} ({price}G, {days} days)",
+  "{name}で目指す。長旅だ...": "You set out ({name}). It's going to be a long journey...",
+  "{price}ゴールドを支払った。快適な旅だ...": "You paid {price} gold. It's a comfortable journey...",
+  "（{name}代{price}Gに足りない ― 手持ち{gold}G）": "(Not enough for the {name} fare of {price}G: you have {gold}G)",
+  "目的地": "the destination",
+  "出発地": "the starting point"
+}

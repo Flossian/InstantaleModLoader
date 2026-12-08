@@ -18,6 +18,7 @@ pydantic の代わりの型（`create_model` で子の型を作れる）を差�
   判定する … プレイヤーが何か言った・開け閉め以外の行動（贈り物・売り買い）をした会話
   足さない … プレイヤーが話していない会話・MOD の NPC・system の無い頼み・要約以外の送信・要約の外の送信
   失敗     … 足した形で失敗したら元の頼みで送り直し、要約は返す。読めない答えでは動かさない
+  英語     … 英語表示では英語の決まりの文を足し、英語の開け閉めだけの会話は判定しない。日本語表示は原文のまま
 """
 import importlib.util
 import io
@@ -41,6 +42,8 @@ from instantale_modloader import talk_affinity         # noqa: E402
 
 MOD_NAME = "conversation_affinity_mod"
 RESOLVER = "scripts.llm.llm_manager:conversation_resolver"
+#: 英語の世界のゲームが呼ぶ要約の関数。要約の窓口はリクエストの言語（`talk["lang"]`）をこのモジュールの言語で渡す
+EN_RESOLVER = "scripts.llm.english.llm_manager:conversation_resolver"
 SEND = "scripts.llm.llm_manager:send_request"
 
 
@@ -236,7 +239,7 @@ SILENT = [{"role": "user", "content": "<行動: 話しかける>"},
 
 
 def close(ctx, app, npc_id, messages=SPOKE, answer=None, character=None, system=True,
-          send=None):
+          send=None, target=RESOLVER):
     """会話を閉じる（要約の関数が送信の境目を通る）。`(要約の戻り値, 見たもの)` を返す。"""
     if answer is not None:
         ANSWERS.append(answer)
@@ -251,7 +254,7 @@ def close(ctx, app, npc_id, messages=SPOKE, answer=None, character=None, system=
         seen["prompt_after"] = prompt
         return result
 
-    result = ctx.hooks[RESOLVER](resolver, app.player, messages, {}, character, "警戒心がある", "世界")
+    result = ctx.hooks[target](resolver, app.player, messages, {}, character, "警戒心がある", "世界")
     return result, seen
 
 
@@ -451,6 +454,70 @@ def scene_skip():
     check("例外が無い", not ctx.errors, ctx.errors)
 
 
+#: 英語の世界のゲームの訳の表（記法の行だけ。tools/tests/test_i18n_game_match.py と同じ形）。
+EN_TEXTS = {
+    "<行動: 話しかける>": {"ja": "<行動: 話しかける>", "en": "<Action: Talk>"},
+    "<行動: 会話を終了する>": {"ja": "<行動: 会話を終了する>", "en": "<Action: End Conversation>"},
+    "<行動: 取引を終了する>": {"ja": "<行動: 取引を終了する>", "en": "<Action: End Trade>"},
+}
+
+
+def english_game():
+    """英語表示の偽の `scripts.languages`（`language` と `tr` と訳の表）。"""
+    languages = types.ModuleType("scripts.languages")
+    languages.language = "en"
+    languages.translate_dict = EN_TEXTS
+    languages.pattern_dict = []
+    languages.tr = lambda text: (EN_TEXTS.get(text) or {}).get("en") or text
+    return languages
+
+
+def scene_english():
+    print("[英語の世界]")
+    from instantale_modloader import i18n
+    # 要約の窓口は、読み込まれている言語別のモジュールの要約の関数も包む（`llm.language_targets`）。英語の部品を先に置く
+    english_manager = types.ModuleType("scripts.llm.english.llm_manager")
+    english_manager.conversation_resolver = lambda *a, **k: None
+    sys.modules[english_manager.__name__] = english_manager
+    module, ctx, app = fresh()
+    sys.modules.pop(english_manager.__name__, None)
+    check("日本語表示の決まりの文は原文のまま", module.instruction() == module.INSTRUCTION
+          and module.reason_limit() == module.REASON_CHARS)
+    saved = sys.modules.get("scripts.languages")
+    sys.modules["scripts.languages"] = english_game()
+    i18n.reset()
+    try:
+        check("英語表示の決まりの文は英語", module.instruction() == module.INSTRUCTION_EN
+              and module.reason_limit() == 200)
+        spoke = [{"role": "user", "content": "<Action: Talk>"},
+                 {"role": "assistant", "content": "What do you want?"},
+                 {"role": "user", "content": "I brought you some bread."},
+                 {"role": "user", "content": "<Action: End Conversation>"}]
+        silent = [{"role": "user", "content": "<Action: Talk>"},
+                  {"role": "assistant", "content": "What do you want?"},
+                  {"role": "user", "content": "<Action: End Conversation>"}]
+        close(ctx, app, "7", messages=silent, answer={"change": 3, "reason": "a"}, target=EN_RESOLVER)
+        check("英語の開け閉めだけの会話には足さない", not extended_sent() and aff(app, "7") == 0)
+        del ANSWERS[:]
+        long_reason = "He was touched that the stranger remembered his name and brought bread " * 3
+        close(ctx, app, "7", messages=spoke, answer={"change": 2, "reason": long_reason}, target=EN_RESOLVER)
+        _name, message, _structure = SENT[-1]
+        content = message[0]["content"]
+        check("英語の要約に英語の決まりを足す", "【Additional judgment】" in content
+              and "affinity_change" in content and "門番" in content and "検査の主人公" in content
+              and "【追加の判定】" not in content, content[-200:])
+        check("英語の会話でも好感度が動く", aff(app, "7") == 4, aff(app, "7"))
+        log = io.open(os.path.join(OUT_DIR, module.LOG_BASENAME), encoding="utf-8").read()
+        check("英語の理由は英語の上限で切る", long_reason.strip()[:150] in log, log[-300:])
+    finally:
+        if saved is None:
+            sys.modules.pop("scripts.languages", None)
+        else:
+            sys.modules["scripts.languages"] = saved
+        i18n.reset()
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     saved_manager = sys.modules.get(MANAGER.__name__)
@@ -461,6 +528,7 @@ def main():
         scene_gain()
         scene_loss_and_ceiling()
         scene_skip()
+        scene_english()
     finally:
         if saved_manager is None:
             sys.modules.pop(MANAGER.__name__, None)

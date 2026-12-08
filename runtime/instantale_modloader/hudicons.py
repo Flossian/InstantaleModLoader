@@ -26,6 +26,8 @@ MOD ごとにアイコンを並べていた形（v1.15.1）は、MOD が増え�
 - 登録が1つも無くなったら、MOD 用のボタンを外し、ゲームの4つを元の位置へ戻す
 
 一覧の行の並びは `order`、同じなら `key` の順。行の名前は `label`（無ければ `key`）。
+`label` に引数なしで文字列を返す関数を渡すと、一覧を開くたびに呼んで引き直す（`label=lambda: t(TITLE)`。
+言語を途中で替えても今の訳になる）。投げた・文字列以外を返したときは、最後に得られた文字列か空文字列で出す。
 `images` は画像のパスで、1枚目（普段の絵）を行の頭に小さく出す。`strokes` は v1.15.1 の形の名残で、
 行には出さない（絵の無い行は名前だけ）。
 
@@ -137,10 +139,16 @@ def add(ctx, key, on_press, strokes=None, images=None, order=0, write=None, labe
     if visible is not None and not callable(visible):
         raise TypeError("hudicons.add() needs a callable visible, got {!r}".format(type(visible)))
     store = _store()
-    store["icons"][str(key)] = {"key": str(key), "on_press": on_press, "ctx": ctx,
-                                "strokes": list(strokes or []), "images": images,
-                                "order": order, "label": str(label) if label else str(key),
-                                "visible": visible}
+    # `label` が関数なら、行を出すたびに呼んで引き直す（言語を途中で替えても今の訳になる）。
+    # `"label"` には最後に得られた文字列を控える（文字列で読む側のため）
+    label_fn = label if callable(label) else None
+    entry = {"key": str(key), "on_press": on_press, "ctx": ctx,
+             "strokes": list(strokes or []), "images": images,
+             "order": order, "label": "" if label_fn else (str(label) if label else str(key)),
+             "label_fn": label_fn, "visible": visible}
+    if label_fn is not None:
+        label_text(entry)
+    store["icons"][str(key)] = entry
     if write is not None:
         store["write"] = write
     install(ctx)
@@ -152,6 +160,32 @@ def add(ctx, key, on_press, strokes=None, images=None, order=0, write=None, labe
             arrange(hud)
 
     schedule(later)
+
+
+def label_text(entry):
+    """一覧の行の名前。
+
+    `label` に関数を渡した行は、呼ぶたびにその関数を呼んで引き直し、得た文字列を `entry["label"]` に控える。
+    関数が投げた・文字列以外を返したときは、最後に得られた文字列（無ければ `""`）を返す。
+    文字列を渡した行は今までどおり `label`、空なら `key`。
+    """
+    fn = entry.get("label_fn")
+    if not callable(fn):
+        return entry.get("label") or entry["key"]
+    try:
+        got = fn()
+    except Exception:
+        got = None
+        _once("label:{}".format(entry.get("key")),
+              "WARN hud icons: the label function of {} failed".format(entry.get("key")))
+    if isinstance(got, str):
+        entry["label"] = got
+        return got
+    if got is not None:
+        _once("label-type:{}".format(entry.get("key")),
+              "WARN hud icons: the label function of {} returned {}".format(entry.get("key"), type(got).__name__))
+    last = entry.get("label")
+    return last if isinstance(last, str) else ""
 
 
 def withdraw(key):
@@ -751,7 +785,7 @@ def open_list(app, hud, button):
             row.add_widget(picture)
         elif has_images:
             row.add_widget(Widget(size_hint=(None, None), size=(icon, icon)))
-        label = Label(text=entry.get("label") or entry["key"], halign="left", valign="middle")
+        label = Label(text=label_text(entry), halign="left", valign="middle")
         if isinstance(font_name, str) and font_name:
             label.font_name = font_name
         if isinstance(font_size, (int, float)):

@@ -10,6 +10,8 @@
   地点   … 所持金が動いた地点が呼び出し元つきで `gold_move` 行に出る
   難易度 … `colosseum_enemy_generator` の難易度を位置でも kwargs でも拾う
   敗北   … `GameOverManager` で窓が閉じ、`game_over` が真になる
+  言語   … 英語表示の報酬の文と受付の言葉も報酬の文として録る。形はゲームの `tr` の答えから作るので、
+            通貨の表記を替えた文にも合う。日本語表示では日本語の目印だけで照らす（版7）
   素通り … どの包みも `orig` の戻り値をそのまま返し、例外を漏らさない
 """
 import importlib.util
@@ -484,6 +486,59 @@ ctx.hooks["scripts.functions:get_enemy_exp_lvl"](lambda tier, difficulty: 12, "n
 check("闘技場を出た後の依頼の報酬の文・所持金・敵の数値は書かない",
       len(records()) == before, records()[before:])
 app.player.location = arena
+
+print("英語表示の報酬の文（版7）")
+import re                                               # noqa: E402
+import types                                            # noqa: E402
+
+saved_languages = sys.modules.get("scripts.languages")
+languages = types.ModuleType("scripts.languages")
+languages.language = "en"
+
+
+def fake_tr(text):
+    """ゲームの `tr` の代わり。`130_` と同じく、答えの通貨を今の表記へ直す。"""
+    found = re.fullmatch(r"報酬として(\d+)Gを貰った。", text)
+    if found:
+        return ml.ui.rewrite_coins("You received {}G as a reward.".format(found.group(1)))
+    if text == "受付: おめでとう！":
+        return 'Receptionist: "Congratulations!"'
+    return text
+
+
+languages.tr = fake_tr
+sys.modules["scripts.languages"] = languages
+try:
+    before = len(records())
+    app.add_text("You received 278G as a reward.")
+    app.add_text('Receptionist: "Congratulations!"')
+    app.add_text("The crowd roars as you leave the sand.")
+    got = [(r["phase"], r.get("amount")) for r in records()[before:]]
+    check("英語の報酬の文と受付の言葉を報酬の文として録り、額を読む",
+          got == [("reward_text", 278), ("reward_text", None)], got)
+    ml.ui.set_currency(short_name="円")
+    try:
+        before = len(records())
+        app.add_text("You received 1,500円 as a reward.")
+        got = [(r["phase"], r.get("amount")) for r in records()[before:]]
+        check("通貨の表記を替えた英語の報酬の文も録る（`tr` の答えから作る）",
+              got == [("reward_text", 1500)], got)
+    finally:
+        ml.ui.set_currency()
+    app.player.location = Facility("ギルド", "guild", {})
+    before = len(records())
+    app.add_text("You received 800G as a reward.")
+    check("闘技場の外の英語の報酬の文は録らない", len(records()) == before, records()[before:])
+    app.player.location = arena
+    languages.language = "ja"
+    languages.tr = lambda text: text
+    check("日本語表示では言語の形を作らない（日本語の目印で照らす）", module.reward_patterns() == (),
+          module.reward_patterns())
+finally:
+    if saved_languages is None:
+        sys.modules.pop("scripts.languages", None)
+    else:
+        sys.modules["scripts.languages"] = saved_languages
 
 print("窓の外・値が読めないとき")
 app.player.location = None

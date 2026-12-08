@@ -6,14 +6,38 @@
 上の枠に二つ名とその元になった出来事・名声と悪名の目盛り・評判の立つ土地の数、下の「各地の評判」の枠に土地ごとの札（スクロールする）。
 二つ名と各地の呼び名の右に再生成のボタンを置く。絵は `121_` の人物欄の引き直しと同じさいころ（`ui.icon_strokes`）。
 """
-from instantale_modloader import panels, ui
+from instantale_modloader import i18n, panels, ui
 
-TITLE = "評判"
+t = i18n.translator(__file__)
+
+TITLE = i18n.mark("評判")
 GOLD = (0.84, 0.70, 0.38, 1)
 RED = (0.886, 0.329, 0.282, 1)
-LANDS_TITLE = "各地の評判"
-EMPTY = "まだどの土地にも評判は立っていない。"
-UNCOMPILED = "噂をまとめているところ"
+LANDS_TITLE = i18n.mark("各地の評判")
+EMPTY = i18n.mark("まだどの土地にも評判は立っていない。")
+UNCOMPILED = i18n.mark("噂をまとめているところ")
+#: 画面の文。二つ名と呼び名は LLM が編んだ名なので、値として埋めるだけで表は引かない。
+QUOTED = i18n.mark("「{name}」")
+EPITHET_SUB = i18n.mark("土地を問わずこの二つ名で知られている")
+UNSETTLED_HEAD = i18n.mark("二つ名はまだ定まっていない")
+UNSETTLED_SUB = i18n.mark("噂がまとまるのを待っている")
+NO_EPITHET_HEAD = i18n.mark("二つ名はまだ無い")
+NO_EPITHET_SUB = i18n.mark("名声と悪名の合計が{threshold}、評判の立つ土地が{lands}つで付く")
+#: 色の違う部品を並べた行の部品。並びは変えない（頭の全角の空きは部品の間の空き）。
+FAME_PART = i18n.mark("名声 ")
+NOTORIETY_PART = i18n.mark("　悪名 ")
+LANDS_PART = i18n.mark("　評判の立つ土地 ")
+LANDS_COUNT = i18n.mark("{lands}／{min_lands}")
+LAW_PART = i18n.mark("　手配度 ")
+METER_LEFT = i18n.mark("名声＋悪名 {total}")
+METER_RIGHT = i18n.mark("二つ名の線 {threshold}")
+FAME_NOTE = i18n.mark("名声は片付けた依頼・果たした物語の依頼・闘技場の勝ちから数える。"
+                      "重い依頼ほど大きく、軽い依頼はほとんど増えない。")
+NOTORIETY_NOTE = i18n.mark("悪名は手配が重くなった分の累計で、手配が解けても減らない。")
+LAND_NAME_NOTE = i18n.mark("1つの土地で名声と悪名の合計が{threshold}を越えると、その土地での呼び名が付く。")
+NO_STANDING = i18n.mark("評判はまだ立っていない（行いが{count}件で立つ）")
+HERE_SUBTITLE = i18n.mark("現在地　{here}")
+#: 絵の名前（`ui.icon_strokes` の鍵）。画面には出ない。
 REROLL_ICON = "さいころ"
 #: 再生成のボタンの大きさ（upx。`121_` の人物欄の引き直しのボタンと同じ）。
 REROLL_SIZE = 24.0
@@ -76,8 +100,8 @@ def open_window(app, model, *, on_dismiss=None, write=None, on_reroll=None, on_l
         if model["use_epithet"]:
             if model["epithet"]:
                 box.add_widget(with_reroll(
-                    kit.head("「{}」".format(model["epithet"]),
-                             sub="土地を問わずこの二つ名で知られている", sub_scale=panels.META),
+                    kit.head(t(QUOTED, name=model["epithet"]),
+                             sub=t(EPITHET_SUB), sub_scale=panels.META),
                     model.get("rerolling"), on_reroll))
                 if model.get("epithet_description"):
                     # その名の元になった出来事（各地の評判の文と同じ引用の形）
@@ -85,52 +109,51 @@ def open_window(app, model, *, on_dismiss=None, write=None, on_reroll=None, on_l
             elif model["eligible"]:
                 # 名が付かなかった回も、ここから頼み直せる
                 box.add_widget(with_reroll(
-                    kit.head("二つ名はまだ定まっていない",
-                             sub="噂がまとまるのを待っている", sub_scale=panels.META),
+                    kit.head(t(UNSETTLED_HEAD),
+                             sub=t(UNSETTLED_SUB), sub_scale=panels.META),
                     model.get("rerolling"), on_reroll))
             else:
                 box.add_widget(kit.head(
-                    "二つ名はまだ無い", sub="名声と悪名の合計が{}、評判の立つ土地が{}つで付く".format(
-                        model["threshold"], model["min_lands"]), sub_scale=panels.META))
+                    t(NO_EPITHET_HEAD), sub=t(NO_EPITHET_SUB, threshold=model["threshold"],
+                                              lands=model["min_lands"]), sub_scale=panels.META))
         box.add_widget(kit.label(panels.markup([
-            ("名声 ", panels.DIM), (str(model["fame"]), GOLD),
-            ("　悪名 ", panels.DIM), (str(model["notoriety"]), RED if model["notoriety"] else None),
-            ("　評判の立つ土地 ", panels.DIM),
-            ("{}／{}".format(model["lands"], model["min_lands"]), None)]), use_markup=True))
+            (t(FAME_PART), panels.DIM), (str(model["fame"]), GOLD),
+            (t(NOTORIETY_PART), panels.DIM), (str(model["notoriety"]), RED if model["notoriety"] else None),
+            (t(LANDS_PART), panels.DIM),
+            (t(LANDS_COUNT, lands=model["lands"], min_lands=model["min_lands"]), None)]),
+            use_markup=True))
         if model["use_epithet"]:
             box.add_widget(kit.meter(total / float(max(1, model["threshold"])), GOLD,
-                                     left="名声＋悪名 {}".format(total),
-                                     right="二つ名の線 {}".format(model["threshold"])))
-        notes = ["名声は片付けた依頼・果たした物語の依頼・闘技場の勝ちから数える。重い依頼ほど大きく、軽い依頼はほとんど増えない。",
-                 "悪名は手配が重くなった分の累計で、手配が解けても減らない。"]
+                                     left=t(METER_LEFT, total=total),
+                                     right=t(METER_RIGHT, threshold=model["threshold"])))
+        notes = [t(FAME_NOTE), t(NOTORIETY_NOTE)]
         if model["use_land_names"]:
-            notes.append("1つの土地で名声と悪名の合計が{}を越えると、その土地での呼び名が付く。".format(
-                model["land_threshold"]))
+            notes.append(t(LAND_NAME_NOTE, threshold=model["land_threshold"]))
         box.add_widget(kit.label("\n".join(notes), panels.META, panels.DIM))
         return box
 
     def land(kit, row):
         box = kit.card()
-        head = kit.head(row["name"], sub="「{}」".format(row["nickname"]) if row["nickname"] else "",
+        head = kit.head(row["name"], sub=t(QUOTED, name=row["nickname"]) if row["nickname"] else "",
                         sub_scale=panels.BODY)
         box.add_widget(with_reroll(
             head, row.get("rerolling"),
             (lambda area_id=row["id"]: on_land_reroll(area_id))
             if on_land_reroll is not None and row.get("named") else None, scrolled=True))
-        pieces = [("名声 ", panels.DIM), (str(row["fame"]), GOLD if row["fame"] else None)]
+        pieces = [(t(FAME_PART), panels.DIM), (str(row["fame"]), GOLD if row["fame"] else None)]
         if row["notoriety"]:
-            pieces += [("　悪名 ", panels.DIM), (str(row["notoriety"]), RED)]
+            pieces += [(t(NOTORIETY_PART), panels.DIM), (str(row["notoriety"]), RED)]
         if isinstance(row["lawfulness"], int):
             law = row["lawfulness"]
-            pieces += [("　手配度 ", panels.DIM), (str(law), RED if law < 0 else None)]
+            pieces += [(t(LAW_PART), panels.DIM), (str(law), RED if law < 0 else None)]
         box.add_widget(kit.label(panels.markup(pieces), panels.META, use_markup=True))
         if row["reputation"]:
             box.add_widget(kit.barred(kit.label(row["reputation"]), panels.QUOTE))
         elif row["standing"]:
             # 評判の立つ土地だが、まだ編み終わっていない（読み込み・移動・日送りの照合で編む）
-            box.add_widget(kit.label(UNCOMPILED, panels.META, panels.FAINT))
+            box.add_widget(kit.label(t(UNCOMPILED), panels.META, panels.FAINT))
         else:
-            box.add_widget(kit.label("評判はまだ立っていない（行いが{}件で立つ）".format(model["min_deeds"]),
+            box.add_widget(kit.label(t(NO_STANDING, count=model["min_deeds"]),
                                      panels.META, panels.FAINT))
         return box
 
@@ -143,9 +166,9 @@ def open_window(app, model, *, on_dismiss=None, write=None, on_reroll=None, on_l
         from kivy.clock import Clock
         from kivy.uix.boxlayout import BoxLayout
         box = kit.framed(BoxLayout(orientation="vertical", padding=kit.px(14), spacing=kit.px(8)))
-        box.add_widget(kit.label(LANDS_TITLE, panels.NAME))
+        box.add_widget(kit.label(t(LANDS_TITLE), panels.NAME))
         content = kit.column()
-        for widget in [land(kit, row) for row in model["rows"]] or [kit.label(EMPTY, panels.META, panels.DIM)]:
+        for widget in [land(kit, row) for row in model["rows"]] or [kit.label(t(EMPTY), panels.META, panels.DIM)]:
             content.add_widget(widget)
         scroller = kit.scroller(content)
         box.add_widget(scroller)
@@ -171,7 +194,7 @@ def open_window(app, model, *, on_dismiss=None, write=None, on_reroll=None, on_l
         body.add_widget(lands_section(kit))
         return body
 
-    return panels.open_window(app, TITLE, build,
-                              subtitle="現在地　" + model["here"] if model.get("here") else "",
+    return panels.open_window(app, t(TITLE), build,
+                              subtitle=t(HERE_SUBTITLE, here=model["here"]) if model.get("here") else "",
                               on_dismiss=on_dismiss, sound=sound,
                               log_exc=(lambda msg: write("WARN " + msg)) if write is not None else None)

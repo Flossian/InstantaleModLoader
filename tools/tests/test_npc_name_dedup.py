@@ -780,5 +780,66 @@ write_hook(write_area, live_world, "12")
 check("一括生成の外の書き込みは触らない", live_world["npcs"]["11"]["name"] == "セリム",
       live_world["npcs"]["11"])
 
+# ============================================================ 名簿は言語ごと（版11）
+print("\n-- 英語の世界の名簿 --")
+from instantale_modloader import i18n  # noqa: E402
+
+mod = load_mod()
+EN_ROSTER = mod.pick_path(MOD_DIR, "en")
+check("英語の同梱の名簿が在る", EN_ROSTER is not None and EN_ROSTER.endswith("npc.default.en.json"), EN_ROSTER)
+check("言語を省けば日本語の名簿（前の版と同じ）", mod.pick_path(MOD_DIR) == ROSTER and mod.pick_path(MOD_DIR, "ja") == ROSTER,
+      (mod.pick_path(MOD_DIR), ROSTER))
+en_names, en_epithets = mod.read_roster(EN_ROSTER)
+check("英語の名簿の数（男 300・女 300・二つ名 150 前後）",
+      len(en_names["male"]) >= 280 and len(en_names["female"]) >= 280 and len(en_epithets) >= 140,
+      ({k: len(v) for k, v in en_names.items()}, len(en_epithets)))
+check("英語の名簿は読む鍵だけで、ラテン文字だけ",
+      set(json.load(io.open(EN_ROSTER, encoding="utf-8"))) == {"male", "female", "epithets"}
+      and all(row.isascii() for pool in list(en_names.values()) + [en_epithets] for row in pool))
+check("英語の名簿の男女に同じ名前が無い", not set(en_names["male"]) & set(en_names["female"]))
+check("英語の二つ名は後ろに付く", mod.with_epithet("Arthur", "the Silent", "en") == "Arthur the Silent")
+check("日本語の二つ名は前に付く（前の版と同じ）", mod.with_epithet("ドルレイン", "沈黙の", "ja") == "沈黙のドルレイン"
+      and mod.with_epithet("ドルレイン", "", "en") == "ドルレイン")
+mod.remember_epithets(en_epithets)
+check("配った英語の二つ名は読みの骨で剥がす",
+      mod.canonical("Arthur the Silent") == mod.canonical("Arthur")
+      and mod.too_close(mod.canonical("Arthur the Iron Fist"), mod.canonical("Arthur")),
+      (mod.canonical("Arthur the Silent"), mod.canonical("Arthur")))
+check("二つ名が同じでも名前が違えば別人",
+      not mod.too_close(mod.canonical("Arthur the Silent"), mod.canonical("Bernard the Silent")))
+mod.remember_epithets(epithets)
+check("日本語の二つ名は後ろからは剥がさない（前の版と同じ）",
+      mod.canonical("バルガス 沈黙の") != mod.canonical("バルガス"), mod.canonical("バルガス 沈黙の"))
+
+with tempfile.TemporaryDirectory() as folder:
+    io.open(os.path.join(folder, mod.DEFAULT_NAMES_FILE_NAME), "w", encoding="utf-8").write(
+        '{"male": ["ア"], "female": ["イ"]}')
+    check("英語の名簿が無ければ日本語の名簿へ落ちる", mod.pick_path(folder, "en").endswith(mod.DEFAULT_NAMES_FILE_NAME))
+    io.open(os.path.join(folder, "npc.default.en.json"), "w", encoding="utf-8").write(
+        '{"male": ["Abel"], "female": ["Ada"]}')
+    check("英語の同梱があればそれ", mod.pick_path(folder, "en").endswith("npc.default.en.json"))
+    io.open(os.path.join(folder, "npc.en.json"), "w", encoding="utf-8").write(
+        '{"male": ["Bram"], "female": ["Beryl"]}')
+    check("英語の手元の名簿が優先される", mod.pick_path(folder, "en").endswith("npc.en.json"))
+    check("日本語の世界は英語の名簿を見ない", mod.pick_path(folder, "ja").endswith(mod.DEFAULT_NAMES_FILE_NAME))
+
+with i18n.override("en"):
+    mod, ctx, app = setup({"EPITHET_CHANCE": 0})
+    first = born(app, "10", "Vargas", category="middle-aged man")
+    second = born(app, "11", "Varrgas", category="middle-aged man")
+    check("英語の世界: 重複した後の方を英語の名簿の男の名前に付け直す",
+          first.name == "Vargas" and second.name in set(en_names["male"]), (first.name, second.name))
+    mod, ctx, app = setup({"ALWAYS_RENAME": True, "EPITHET_CHANCE": 100})
+    taken = born(app, "20", "Villager", category="young woman")
+    base, _sep, tail = taken.name.partition(" ")
+    check("英語の世界: 二つ名は名前の後ろに空白を挟んで付く",
+          base in set(en_names["female"]) and tail in set(en_epithets), taken.name)
+    check("英語の世界: 片仮名の名前を付けない", taken.name.isascii(), taken.name)
+    check("英語の世界: 注入の記録は英語の名簿", any("npc.default.en.json" in note for note in ctx.notes), ctx.notes)
+mod, ctx, app = setup({"EPITHET_CHANCE": 0})
+born(app, "10", "バルガス", category="middle-aged man")
+again = born(app, "11", "ヴァルガス", category="middle-aged man")
+check("日本語の世界は日本語の名簿のまま", again.name in set(mod.read_roster(ROSTER)[0]["male"]), again.name)
+
 print("\n{} check(s) failed".format(len(failures)) if failures else "\nall ok")
 sys.exit(1 if failures else 0)

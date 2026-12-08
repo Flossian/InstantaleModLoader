@@ -10,7 +10,7 @@
     "en": "Completing a quest no longer disbands the party, and you can part ways with a member from conversation. Former members stay where you can find them again",
     "ja": "依頼をクリアしても仲間は解散せず、別れたいときは会話から別れられる。別れた仲間は後から会いに行ける場所に残る"
   },
-  "version": "1",
+  "version": "2",
   "author": "R01/Flossian",
   "settings": {
     "KEEP_PARTY": {

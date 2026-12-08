@@ -47,16 +47,25 @@ LOOK_STRUCTURE = "PlayerLookTags335"
 MAX_TAGS = 16
 #: 外見文ごとの控えの数の上限。古いものから捨てる。
 MAX_LOOKS = 8
-LOOK_SYSTEM = (
+#: 外見文をタグにする頼みの system。`{language}` は外見文の言語の名前（世界の言語。`llm.language_name()`）。
+#: 答えは言語によらず英語のタグなので、出力の言語の指示は足さない。
+LOOK_SYSTEM_TEMPLATE = (
     "あなたは Stable Diffusion の画像生成用のプロンプトを書く担当です。\n"
-    "人物の外見の説明（日本語）を読み、絵に描ける特徴を漏らさず、英語の短いタグの並びに直してください。\n"
+    "人物の外見の説明（{language}）を読み、絵に描ける特徴を漏らさず、英語の短いタグの並びに直してください。\n"
     "- 1つのタグは英語で1〜3語。Danbooru のタグの言い方を優先する（例: black hair, blue eyes, off-shoulder, black pants, knee boots）。\n"
     "- 説明にある物は全部入れる。次の順で並べる: 髪（色・内側や毛先の色・長さ・髪型）、目（色・目つき）、表情、体つき、"
     "上衣、鎧、ベルトやポーチ、下衣、履き物、首や頭の装飾、武器や持ち物。\n"
     "- 1つのタグに with や and で2つの物を入れない。別のタグに分ける。\n"
     "- 説明に無い物は足さない。性別・年齢・人数・画質・背景・ポーズ・画風のタグは書かない（別に付ける）。\n"
-    "- タグは全部で{}個まで。".format(MAX_TAGS)
+    "- タグは全部で{count}個まで。"
 )
+#: 日本語の世界の system（前の版と同じ字）。
+LOOK_SYSTEM = LOOK_SYSTEM_TEMPLATE.format(language="日本語", count=MAX_TAGS)
+
+
+def look_system(lang=None):
+    """外見文をタグにする頼みの system。`lang` を省けば今のプロンプトの言語。"""
+    return LOOK_SYSTEM_TEMPLATE.format(language=llm.language_name(lang), count=MAX_TAGS)
 
 # 他の立ち絵の生成が終わるまでこの秒数だけ待つ。
 IDLE_WAIT = 30.0
@@ -270,7 +279,7 @@ def _ask_tags(ctx, write, desc):
     if structure is None:
         return []
     got = llm.ask(ctx, LOOK_MANAGER,
-                  [{"role": "system", "content": LOOK_SYSTEM},
+                  [{"role": "system", "content": look_system()},
                    {"role": "user", "content": "【外見の説明】\n" + desc}],
                   timeout=LOOK_TIMEOUT, structure=structure, label="player portrait", write=write)
     tags = (got or {}).get("tags") if isinstance(got, dict) else None
@@ -317,6 +326,12 @@ def _player_look(store, write, app, player, ask=None, fresh=False):
     return words
 
 
+def create_look_module():
+    """`create_look` を持つ今のプロンプトの言語の部品（`llm.prompt_module`）。読み込まれていなければ日本語用の名前で引く。"""
+    module = llm.prompt_module("llm_manager_character_create")
+    return module if module is not None else sys.modules.get(CREATE_LOOK_MODULE)
+
+
 def _make_look(write, player, desc, ask):
     """外見文から英語の要素を作る。作れなければ None。"""
     if ask is not None:
@@ -326,7 +341,8 @@ def _make_look(write, player, desc, ask):
             return words
         write("tags unavailable; falling back to create_look")
 
-    module = sys.modules.get(CREATE_LOOK_MODULE)
+    # 英語表示では日本語用のモジュールの送り口が None なので、今の言語のモジュールの関数を呼ぶ（TECH.md §5.3）
+    module = create_look_module()
     create = getattr(module, "create_look", None)
     if not callable(create):
         write("skipped: create_look unavailable")

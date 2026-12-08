@@ -58,7 +58,7 @@ def main(say):
     def buy():
         labels = [n.text for n in find("Label") if ":" in (n.text or "") and (n.text or "").endswith("G")]
         say("confirm {}".format(labels))
-        buttons = find("Button", "買う")
+        buttons = find("Button", "買う") or find("Button", "Buy")  # 英語表示では `Buy`
         say("buy buttons {}".format(len(buttons)))
         if buttons:
             click(buttons[0])

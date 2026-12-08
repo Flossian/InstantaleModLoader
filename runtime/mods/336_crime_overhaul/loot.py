@@ -10,9 +10,11 @@
 """
 import threading
 
-from instantale_modloader import frames, llm, loads, shopping, state, talk_summary, ui
+from instantale_modloader import frames, i18n, llm, loads, shopping, state, talk_summary, ui
 
 from . import rules
+
+t = i18n.translator(__file__)
 
 MANAGER = "scripts.llm.llm_manager"
 SEND_TARGET = MANAGER + ":send_request"
@@ -54,8 +56,38 @@ loot_scale: 0〜4 の整数。1〜4 にするのは、この行動の中で、�
 - 4: 財産（銀行や領主の宝物庫、大商会の蓄え）
 発覚したかどうかは問わない。隠しおおせた盗みも数える。
 summary にはこの判定のことを書かないこと。"""
-LOOT_TOTAL_TEXT = "盗みの稼ぎは合わせて{total}ゴールドになった。"
-LOOT_CUT_TEXT = "奪った金のうち、手元に残ったのは{total}ゴールドだった。"
+#: 言語ごとの `INSTRUCTION`（送信関数の言語で選ぶ。`llm.target_language`）。英語の見出しはゲームの英語のプロンプトの角括弧の形。
+INSTRUCTIONS = {
+    "ja": INSTRUCTION,
+    "en": """[Additional Judgment]
+Separately from the summary, judge how the player personally obtained money in this action, and answer loot_reason and loot_scale.
+loot_reason: In one sentence, state from whom and how the player received money in this action (sale proceeds, earnings, a reward, stole it, robbed it, etc.).
+loot_scale: An integer from 0 to 4. Use 1-4 only when, in this action, the player took money itself against the other party's will through theft, pickpocketing, robbery or extortion.
+- 0: No money was obtained unlawfully. All of the following are 0:
+  - Money from selling items. The buyer paid willingly, so it is 0 even if the item sold was stolen, looted or taken from a defeated foe. Stealing the item itself was judged in the action where it was stolen
+  - Ignore rough wording in the input (such as "ripped it off" or "blood-soaked"). Look only at how the money was received in this action
+  - Sales of crafted goods, wages from work, quest rewards
+  - Crimes that took no money, such as assault, murder or vandalism, and stealing only items
+  - Cases where an NPC or a third party took the money, or the player tried and failed
+- 1: Pocket change (lifted one purse, extorted a small sum)
+- 2: A tidy sum (a shop's till, everything one person was carrying)
+- 3: A large sum (a merchant's safe, a wealthy mansion, a caravan's takings)
+- 4: A fortune (a bank or a lord's treasury, the reserves of a great trading house)
+Whether it was discovered does not matter. Thefts that went unnoticed count too.
+Do not mention this judgment in summary.""",
+}
+LOOT_TOTAL_TEXT = i18n.mark("盗みの稼ぎは合わせて{total}ゴールドになった。")
+LOOT_CUT_TEXT = i18n.mark("奪った金のうち、手元に残ったのは{total}ゴールドだった。")
+
+
+def instruction_for(target):
+    """送信関数 `target` に足す判定の文。送信関数の言語で選ぶ（英語のモジュールには英語の文。表に無い言語は日本語の原文）。"""
+    return llm.for_language(INSTRUCTIONS, llm.target_language(target) or "ja") or INSTRUCTION
+
+
+def send_targets():
+    """判定を足す送信関数の全部（日本語用と言語別のモジュールの同じ部品の send_request。`llm.all_send_targets`）。"""
+    return [target for target, _ns in llm.all_send_targets() if llm.base_target(target) == SEND_TARGET]
 
 
 def has_field(structure, name):
@@ -144,7 +176,8 @@ def install(env):
     loads.on(env.owner + ":loot", ctx, (loads.LOAD,), before=load_closes_action, write=write)
 
     def wrap_facilitator(name):
-        @ctx.wrap("{}:{}".format(MANAGER, name), required=False, safe=True)
+        # 言語別のモジュールの同じ関数にも当てる（`llm.wrap_prompt`。TECH.md §5.3）
+        @llm.wrap_prompt(ctx, "{}:{}".format(MANAGER, name), required=False, safe=True)
         def facilitator(orig, *args, **kwargs):
             if cfg.LOOT_ENABLED:
                 try:
@@ -169,9 +202,9 @@ def install(env):
         # 理由（金をどう受け取ったか）を規模より先に書かせる。売買を盗みと取り違えにくくなる（VERIFICATION.md §3.84）
         return llm.extend_structure(structure, {REASON_FIELD: (str, ...), SCALE_FIELD: (int, ...)})
 
-    def prepare(args, kwargs, structure):
-        """足した形の `(args, kwargs)`。足せなければ None（元のまま送る）。"""
-        new_message = with_instruction(frames.arg(args, kwargs, "message", 1), INSTRUCTION)
+    def prepare(args, kwargs, structure, instruction=INSTRUCTION):
+        """足した形の `(args, kwargs)`。足せなければ None（元のまま送る）。`instruction` は送信関数の言語の文。"""
+        new_message = with_instruction(frames.arg(args, kwargs, "message", 1), instruction)
         if new_message is None:
             write("skip: the summary had no system message")
             return None
@@ -187,6 +220,8 @@ def install(env):
     def install_send(target):
         # 足した型で答えを受けて元の型に戻し、失敗したら素の型で送り直す（戻り値を変える）ので、
         # 窓口 `llm.on_request`（戻り値を変えない）に乗らない。自分で包むまま。
+        instruction = instruction_for(target)
+
         @ctx.wrap(target, required=False)
         def send_request(orig, *args, **kwargs):
             request = getattr(pending, "request", None)
@@ -197,7 +232,7 @@ def install(env):
                 return orig(*args, **kwargs)
             request["sent"] = True              # 要約1回に1度だけ
             try:
-                prepared = prepare(args, kwargs, structure)
+                prepared = prepare(args, kwargs, structure, instruction)
             except Exception:
                 ctx.log_exc("crime incentive: cannot extend the summary request")
                 prepared = None
@@ -264,12 +299,12 @@ def install(env):
         def show():
             refresh_gold(app)
             if cfg.LOOT_NOTICE:
-                text = LOOT_CUT_TEXT if delta < 0 else LOOT_TOTAL_TEXT
-                screen.say(app, ui.rewrite_coins(text.format(total=ui.money(total))))
+                text = LOOT_CUT_TEXT if delta < 0 else LOOT_TOTAL_TEXT      # どちらも印つき
+                screen.say(app, ui.rewrite_coins(t(text, total=ui.money(total))))
         screen.schedule(show)
 
     def wrap_summarizer(name):
-        @ctx.wrap("{}:{}".format(MANAGER, name), required=False, safe=True)
+        @llm.wrap_prompt(ctx, "{}:{}".format(MANAGER, name), required=False, safe=True)
         def summarizer(orig, *args, **kwargs):
             if not cfg.LOOT_ENABLED:
                 return orig(*args, **kwargs)
@@ -294,4 +329,4 @@ def install(env):
         wrap_facilitator(target_name)
     for target_name in SUMMARIZER_TARGETS:
         wrap_summarizer(target_name)
-    llm.watch_aliases(ctx, [SEND_TARGET], install_send, label="crime incentive")
+    llm.watch_aliases(ctx, send_targets(), install_send, label="crime incentive")

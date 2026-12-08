@@ -15,9 +15,12 @@
   一覧に戻り、「やめる」で事務所の選択肢に戻る。依頼のボタンはゲームの `QuestChoiceManager` の写しで、押下はゲームへ流す
 """
 
-from instantale_modloader import board, choices, durations, quest_clients, quest_ends, quest_generation, ui, wanted
+from instantale_modloader import (board, choices, durations, i18n, quest_clients, quest_ends, quest_generation, ui,
+                                  wanted)
 
 from . import common, theft, underworld
+
+t = i18n.translator(__file__)
 
 #: 裏の事務所（GAME.md §2.7 の `facility_type`）。
 OFFICE_FACILITY_TYPE = "underworld_office"
@@ -28,10 +31,11 @@ NOT_IMPLEMENTED_SPEC = "NotImplementedManager"
 #: （方針の例外。2026-10-05 に、選択肢が増えてきたので別のボタンをやめて枠を使う形にした）。
 #: 乗っ取りは印を付けるだけで、spec は公式の `NotImplementedManager` のまま（印が消えれば素のゲームのボタンに戻る）。
 #: 公式が実装したら（spec が未実装でなくなったら）触らない ＝ 二重にならない。
+#: ゲームのボタンと同じ字。画面にはゲームの訳の表で引いた字を出し、探すときは原文と訳の両方を受ける（`i18n.game`）。
 OFFICIAL_BOARD_LABEL = "裏の依頼掲示板"
 #: 一覧の中の、裏の仕事を作るボタン（素の掲示板の「クエストを探す」に当たる）。
-SEARCH_LABEL = "裏の仕事を探す"
-#: 一覧を閉じるボタン。素の掲示板と同じ文言（2026-08-26 の `206_` の記録）。
+SEARCH_LABEL = i18n.mark("裏の仕事を探す")
+#: 一覧を閉じるボタン。素の掲示板と同じ文言（2026-08-26 の `206_` の記録）。ゲームの訳の表で引く（`i18n.game`）。
 BACK_LABEL = "やめる"
 #: 一覧（窓口の MOD だけの画面）の名前。
 BOARD_SCREEN = "underworld board"
@@ -42,10 +46,16 @@ QUEST_TYPE = "settlement_quest"
 QUEST_CHOICE_SPEC = "QuestChoiceManager"
 #: 裏の仕事の受注期限（ゲームの日数）。作ってからこの日数が経つと、受けている最中でなければ取り下げる（2026-10-25。版4）。
 DEADLINE_DAYS = 30
-LOOKING_TEXT = "{broker}が帳面をめくり、回せる仕事を探している……"
-JOB_FOUND_TEXT = "「{name}の仕事だ。報酬は表の相場の{mult}倍。下手を打てば{town}には居られなくなる」{broker}が声を潜めた。"
-NO_JOB_TEXT = "「今は回せる仕事が無い」"
-JOB_DONE_TEXT = "{town}の官憲が、{name}の下手人を追い始めた。（手配度 {before} → {after}）"
+LOOKING_TEXT = i18n.mark("{broker}が帳面をめくり、回せる仕事を探している……")
+JOB_FOUND_TEXT = i18n.mark("「{name}の仕事だ。報酬は表の相場の{mult}倍。下手を打てば{town}には居られなくなる」{broker}が声を潜めた。")
+NO_JOB_TEXT = i18n.mark("「今は回せる仕事が無い」")
+JOB_DONE_TEXT = i18n.mark("{town}の官憲が、{name}の下手人を追い始めた。（手配度 {before} → {after}）")
+#: 名前が引けないときの呼び名（画面に出す文にだけ入れる。生成のプロンプトに入る街の名前は原文のまま）。
+UNTITLED_JOB = i18n.mark("名も無い仕事")
+TOWN_FALLBACK = i18n.mark("この街")
+BROKER_FALLBACK = i18n.mark("事務所の主")
+#: 控えの種類が表に無いときの呼び名。
+UNKNOWN_KIND = i18n.mark("裏の仕事")
 #: セーブから復元された印の無い残骸を見分けるラベル（窓口の `labels`。前方一致）。
 #: 店で盗むの外した「盗みを働く」も施設の選択肢に焼かれていたので、ここで一緒に消す。
 OUR_LABELS = (theft.THEFT_LABEL, SEARCH_LABEL, JOB_LABEL_HEAD)
@@ -159,8 +169,9 @@ def install(env):
         """
         if not cfg.UNDERWORLD_ENABLED or office_of(app) is None:
             return None
+        heads = (OFFICIAL_BOARD_LABEL, i18n.game(OFFICIAL_BOARD_LABEL))
         found = next((entry for entry in buttons if isinstance(entry, dict)
-                      and str(entry.get("text") or "").startswith(OFFICIAL_BOARD_LABEL)), None)
+                      and str(entry.get("text") or "").startswith(heads)), None)
         if found is None:
             if not office_notes.get("no_board"):
                 office_notes["no_board"] = True
@@ -194,13 +205,13 @@ def install(env):
         out = []
         pending = open_jobs_here(app, area_id)
         for quest_id in pending:
-            title = ui.quest_value(ui.quest_of(app, quest_id), "quest_title", "") or "名も無い仕事"
+            title = ui.quest_value(ui.quest_of(app, quest_id), "quest_title", "") or t(UNTITLED_JOB)
             spec = screen.make_spec(QUEST_CHOICE_SPEC, (QUEST_TYPE, str(quest_id)))
             if spec is not None:
                 out.append(choices.Choice(title, base={"text": title, "spec": spec}))
         if len(pending) < cfg.UNDERWORLD_SEARCH_BELOW and unlocked_kinds(app):
-            out.append(choices.Choice(SEARCH_LABEL, on_press=press_search))
-        out.append(choices.Choice(BACK_LABEL, on_press=close_board))
+            out.append(choices.Choice(t(SEARCH_LABEL), on_press=press_search))
+        out.append(choices.Choice(i18n.game(BACK_LABEL), on_press=close_board))
         texts = [choice.text for choice in out]
         if office_notes.get("board") != texts:
             office_notes["board"] = texts
@@ -256,18 +267,18 @@ def install(env):
         kind = cfg._RNG.choice(kinds)
         area = ui.current_area(app)
         area_id = ui.area_id_of(area)
-        town = ui.area_name(app, area, fallback="この街", limit=None)
+        town = ui.area_name(app, area, fallback=TOWN_FALLBACK, limit=None)   # 生成のプロンプトにも入るので原文
         display_cls = ui.cls_of("DisplayQuestChoice")
         if display_cls is None:
             write("WARN underworld: DisplayQuestChoice is not available")
-            screen.say(app, NO_JOB_TEXT)
+            screen.say(app, t(NO_JOB_TEXT))
             screen.when_idle(app, lambda: show_board(app), proceed_on_timeout=True, tag="underworld board")
             return
         # 生成に種類ごとの指示を足す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
         quest_generation.offer(env.owner, ctx, brief=underworld.brief(kind, town, broker),
                                tag="underworld", write=write)
         screen.busy_on(app)
-        screen.say(app, LOOKING_TEXT.format(broker=broker or "事務所の主"))
+        screen.say(app, t(LOOKING_TEXT, broker=broker or t(BROKER_FALLBACK)))
         before = set(ui.quest_ids(app))
         try:
             display_cls(app).generate_random_quest()
@@ -279,7 +290,7 @@ def install(env):
         if not added:
             write("underworld: no quest was generated ({})".format(kind["name"]))
             screen.busy_off(app, restore=False)
-            screen.say(app, NO_JOB_TEXT)
+            screen.say(app, t(NO_JOB_TEXT))
             screen.when_idle(app, lambda: show_board(app), proceed_on_timeout=True, tag="underworld board")
             return
         quest_id = added[-1]
@@ -292,15 +303,16 @@ def install(env):
             worlds.save(playthrough)
         quest = ui.quest_of(app, quest_id)
         summary = ui.quest_value(quest, "request_summary", "") or ""
-        if isinstance(summary, str) and underworld.NOTE_MARK not in summary:
+        if isinstance(summary, str) and not underworld.has_note(summary):
             ui.set_quest_value(app, quest_id, "request_summary",
                                summary + underworld.note(kind, town, mult, loss, DEADLINE_DAYS))
         write("underworld: made job {} {!r} kind {} x{} loss {} (weight {})".format(
             quest_id, ui.quest_value(quest, "quest_title", ""), kind["name"], mult, loss,
             wanted.total_weight(player)))
         screen.busy_off(app, restore=False)
-        screen.say(app, JOB_FOUND_TEXT.format(name=kind["name"], mult=underworld.mult_text(mult),
-                                              town=town, broker=broker or "事務所の主"))
+        screen.say(app, t(JOB_FOUND_TEXT, name=t(kind["name"]), mult=underworld.mult_text(mult),
+                          town=t(TOWN_FALLBACK) if town == TOWN_FALLBACK else town,
+                          broker=broker or t(BROKER_FALLBACK)))
         # 探すのはフェーズの中（生成が重い）。塗るのはフェーズが終わって手が空いてから（前の受注画面の出し方と同じ）。
         screen.when_idle(app, lambda: show_board(app), proceed_on_timeout=True, tag="underworld board")
 
@@ -360,7 +372,7 @@ def install(env):
                   always=True, write=write)
 
     def settle_job(app, quest_id, job, pending, before_gold):
-        kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": "裏の仕事"}
+        kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
         after_gold = ui.gold_of(app)
         moved = (after_gold - before_gold) if isinstance(after_gold, int) and \
             isinstance(before_gold, int) else None
@@ -377,10 +389,10 @@ def install(env):
         loss = max(0, int(job.get("loss") or 0))
         lines = []
         if before is not None and loss and ui.set_lawfulness(entry, before - loss):
-            town = ui.area_name(app, area_id, fallback="この街", limit=None)
+            town = ui.area_name(app, area_id, fallback=t(TOWN_FALLBACK), limit=None)
             write("underworld: lawfulness of {} {} -> {}".format(area_id, before, before - loss))
-            lines.append(JOB_DONE_TEXT.format(town=town, name=kind["name"], before=before,
-                                              after=before - loss))
+            lines.append(t(JOB_DONE_TEXT, town=town, name=t(kind["name"]), before=before,
+                           after=before - loss))
         with worlds.lock:
             playthrough, jobs = jobs_of(app)
             jobs.pop(quest_id, None)
@@ -412,7 +424,7 @@ def install(env):
         slot = board_slot(app, view.buttons)
         if slot is None:
             return None
-        return [choices.Choice(OFFICIAL_BOARD_LABEL, base=slot, replace=True, on_press=press_board)]
+        return [choices.Choice(i18n.game(OFFICIAL_BOARD_LABEL), base=slot, replace=True, on_press=press_board)]
 
     def press_board(app):
         write("pressed {!r}".format(OFFICIAL_BOARD_LABEL))
@@ -422,7 +434,7 @@ def install(env):
     def press_search(app):
         write("pressed {!r}".format(SEARCH_LABEL))
         # 使い捨てのフェーズはローダの `Screen.run_phase`（`PhaseSpec` には載せない）。投げたら待機表示を解く。
-        screen.run_phase(app, SEARCH_LABEL, search_job, label="searching a job", busy_off_on_error=True)
+        screen.run_phase(app, t(SEARCH_LABEL), search_job, label="searching a job", busy_off_on_error=True)
         return None
 
     def kept_off(app):

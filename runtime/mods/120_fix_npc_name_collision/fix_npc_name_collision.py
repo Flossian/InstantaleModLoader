@@ -207,6 +207,21 @@ id が毎回同じ名前になる**。
 並べて走るので、突き合わせは1つずつ順に行う。
 遊んでいる間の書き込みは今までどおり `generate_character` で裁く（二重に裁かない）。
 主人公は一括生成の世界の素データに居ないので、突き合わせの相手に入らない。
+
+## 名簿は言語ごと
+
+英語などの言語別のプロンプトのモジュールが名前を書く世界では、名前もその言語の字で書かれる。
+日本語の名簿（片仮名）から付け直すと、英語の世界に片仮名の名前が混ざる。
+そこで名簿を言語ごとに分け、プロンプトの言語（`llm.prompt_language()`）の名簿を引く。
+
+| 言語 | 手元 | 同梱 |
+|---|---|---|
+| 日本語 | `npc.json` | `npc.default.json` |
+| 英語 | `npc.en.json` | `npc.default.en.json` |
+
+その言語の名簿が無ければ日本語の名簿を引く（前の版と同じ）。
+英語の二つ名は名前の後ろに付く（`Arthur the Silent`。`EPITHET_FORMATS`）。
+後ろに付いた配った二つ名も、読みの骨を採るときに剥がす（`_strip_epithet`）。
 """
 
 import os
@@ -215,7 +230,7 @@ import re
 import threading
 import unicodedata
 
-from instantale_modloader import frames, loads, read_json, ui
+from instantale_modloader import frames, llm, loads, read_json, ui
 
 LOG_BASENAME = "npc_name.log"
 
@@ -244,6 +259,10 @@ EPITHET_CHANCE = 10
 # 手元のものが在ればそちら、無ければ同梱を読む（TECH.md §3.1.1）。
 NAMES_FILE_NAME = "npc.json"
 DEFAULT_NAMES_FILE_NAME = "npc.default.json"
+#: 言語ごとの名簿の名前（言語コード → (手元, 同梱)）。表に無い言語は上の日本語の名簿（docstring の「名簿は言語ごと」）。
+NAMES_FILE_NAMES = {"en": ("npc.en.json", "npc.default.en.json")}
+#: 二つ名の付け方（言語コード → 書式）。表に無い言語は二つ名をそのまま名前の前に付ける（`「死神」ドルレイン`）。
+EPITHET_FORMATS = {"en": "{name} {epithet}"}
 # 読む鍵。
 # 知らない鍵は在っても無視する。
 NAME_KEYS = ("male", "female")
@@ -358,10 +377,16 @@ def _strip_epithet(text):
     そこで見分ける（仮名だけの二つ名は取りこぼすが、
     名前を壊すよりは取りこぼすほうがよい）。
     落とした残りが2文字未満になるなら、修飾語ではなく名前そのもの。
+    英語の名簿の二つ名は空白を挟んで後ろに付く（`EPITHET_FORMATS`）ので、ラテン文字だけの二つ名は後ろも見る。
     """
     for epithet in _KNOWN_EPITHETS:
         if text.startswith(epithet):
             rest = text[len(epithet):]
+            if len(rest) >= 2:
+                return rest
+    for epithet in _KNOWN_EPITHETS:
+        if epithet.isascii() and text.endswith(" " + epithet):
+            rest = text[:-(len(epithet) + 1)].rstrip()
             if len(rest) >= 2:
                 return rest
     index = text.rfind("の")
@@ -519,14 +544,20 @@ def names_path(mod_dir, basename):
     return os.path.join(mod_dir, basename) if mod_dir else None
 
 
-def pick_path(mod_dir):
-    """手元の名簿が在ればそれ、無ければ同梱を返す。どちらも無ければ None。"""
-    user = names_path(mod_dir, NAMES_FILE_NAME)
-    if user and os.path.isfile(user):
-        return user
-    bundled = names_path(mod_dir, DEFAULT_NAMES_FILE_NAME)
-    if bundled and os.path.isfile(bundled):
-        return bundled
+def pick_path(mod_dir, lang=None):
+    """手元の名簿が在ればそれ、無ければ同梱を返す。どちらも無ければ None。
+
+    `lang` は名簿の言語。省けば日本語の名簿（前の版と同じ）。
+    その言語の名簿（`NAMES_FILE_NAMES`）が手元にも同梱にも無ければ、日本語の名簿へ落ちる。
+    """
+    names = [NAMES_FILE_NAMES[lang]] if lang in NAMES_FILE_NAMES else []
+    for user_name, bundled_name in names + [(NAMES_FILE_NAME, DEFAULT_NAMES_FILE_NAME)]:
+        user = names_path(mod_dir, user_name)
+        if user and os.path.isfile(user):
+            return user
+        bundled = names_path(mod_dir, bundled_name)
+        if bundled and os.path.isfile(bundled):
+            return bundled
     return None
 
 
@@ -601,6 +632,19 @@ def epithet_for(epithets):
     return RNG.choice(epithets) if epithets else ""
 
 
+def with_epithet(name, epithet, lang=None):
+    """名前に二つ名を付ける。付け方は `lang`（省けば今のプロンプトの言語）の書式（`EPITHET_FORMATS`）。
+
+    表に無い言語（日本語）は前に付ける（前の版と同じ）。二つ名が空なら名前のまま。
+    """
+    if not epithet:
+        return name
+    template = llm.for_language(EPITHET_FORMATS, lang)
+    if template is not None:
+        return template.format(name=name, epithet=epithet)
+    return epithet + name
+
+
 def candidates(pool):
     """名簿を引く順に並べて返す。
 
@@ -620,8 +664,31 @@ def apply(ctx):
     # 名簿は MOD のフォルダの中。
     # **`ctx.mod_dir` は `apply()` の中で控える**（外では None になる。
     # GAME.md §2.12 で実際に踏んでいる）。
-    roster_path = pick_path(ctx.mod_dir)
-    names, epithets = read_roster(roster_path, report=ctx.log_exc)
+    mod_dir = ctx.mod_dir
+    # 言語コード → (名簿の言語, パス, 名前の表, 二つ名)。名簿はプロンプトの言語で引く（docstring の「名簿は言語ごと」）。
+    # 注入の時点で言語が決まっていないこともあるので、付け直すときにも引き直す（`roster_for`）。
+    rosters = {}
+    current = {"lang": None}
+
+    def roster_for(lang=None):
+        code = lang or llm.prompt_language()
+        if code not in rosters:
+            path = pick_path(mod_dir, code)
+            # 落ちた先が日本語の名簿なら、二つ名の付け方も日本語（`with_epithet`）
+            used = code if code in NAMES_FILE_NAMES and path and \
+                os.path.basename(path) in NAMES_FILE_NAMES[code] else "ja"
+            got_names, got_epithets = read_roster(path, report=ctx.log_exc)
+            rosters[code] = (used, path, got_names, got_epithets)
+            current["lang"] = code
+            if len(rosters) > 1:
+                write("roster for {}: {}".format(code, os.path.basename(path) if path else None))
+        elif current["lang"] != code:
+            # 読みの骨で剥がす二つ名を、今の言語の名簿のものに戻す
+            remember_epithets(rosters[code][3])
+            current["lang"] = code
+        return rosters[code]
+
+    _used, roster_path, names, epithets = roster_for()
     # id -> (鍵, 表示上の名前)。
     # 世界を読み直すたびに作り直す。
     known = {}
@@ -698,12 +765,13 @@ def apply(ctx):
         名簿は男女で分かれているので、片方が尽きたらもう片方も見る（尽きるほど NPC が居る世界で、
         名前が付かないほうを選ぶ理由が無い）。
         """
+        used, _path, pool_names, pool_epithets = roster_for()
         gender = gender_of(context)
         pools = [gender] + [key for key in NAME_KEYS if key != gender]
-        head = epithet_for(epithets) if wants_epithet() else ""
+        head = epithet_for(pool_epithets) if wants_epithet() else ""
         for pool_name in pools:
-            for candidate in candidates(names.get(pool_name) or []):
-                fresh = head + candidate
+            for candidate in candidates(pool_names.get(pool_name) or []):
+                fresh = with_epithet(candidate, head, used)
                 key = canonical(fresh)
                 if not key or clash_with(key, cid, roster) is not None:
                     continue

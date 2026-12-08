@@ -40,39 +40,46 @@ for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
 
 import modtool  # noqa: E402
 
-#: 機能の並び。`(鍵, 見出し, 入切の設定名か None, 項目名の接頭辞, 一言)`。
+# 画面の文は MOD の表（`lang/<言語>.json`）で引く。言語は `main()` が決める（TECH.md §5.17）。
+modtool.add_loader_path(_IML_ROOT, MOD_DIR)
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
+#: 機能の並び。見出しは文脈「機能」で引く（文中用の訳が先にある語だけ文脈つきのキーを持つ）。
+#: `(鍵, 見出し, 入切の設定名か None, 項目名の接頭辞, 一言)`。
 #: 並びは DOC.md の節の順。入切の無い機能（裁判の改修）は、中の入切がどれだけ立っているかで状態を出す。
 GROUPS = (
-    ("loot", "盗みの稼ぎ", "LOOT_ENABLED", ("LOOT_",),
-     "自由行動の盗みの額を、その土地の依頼の報酬を目安に整える"),
-    ("shop", "店が委縮して値を下げる", "INTIMIDATION_ENABLED", ("INTIMIDATION_",),
-     "手配されている土地では、手配が重いほど買値が下がり売値が上がる"),
-    ("statute", "時効", "STATUTE_ENABLED", ("STATUTE_",),
-     "離れている土地の手配度が、時とともに平常へ戻る"),
-    ("pardon", "役場で手配を解く", "PARDON_ENABLED", ("PARDON_",),
-     "手配されている土地の役場で、罰金を納めてその土地の手配を解く"),
-    ("hunter", "追手", "HUNTER_ENABLED", ("HUNTER_", "BOUNTY_"),
-     "手配されていると、土地を跨いで追手が来る。強さは手配の重さで決まり、倒すと賞金の前金が手に入る"),
-    ("sanctuary", "裏の事務所には衛兵と追手が来ない", "SANCTUARY_ENABLED", ("SANCTUARY_",),
-     "手配されていても、裏の事務所に入るときに衛兵に見つからず、追手も中では来ない"),
-    ("theft", "店で盗む・盗品", "THEFT_ENABLED", ("THEFT_", "STOLEN_"),
-     "売買画面で店の品を右クリックして盗む。盗品は盗んだ店では売れず、よその店では値が下がる"),
-    ("fence", "盗品買取商", "FENCE_ENABLED", ("FENCE_",),
-     "裏の事務所で、盗品を買い取ってもらう"),
-    ("underworld", "裏の仕事", "UNDERWORLD_ENABLED", ("UNDERWORLD_",),
-     "裏の事務所の「裏の依頼掲示板」から、手配の重さに応じた裏の仕事を受ける"),
-    ("guard", "衛兵の買収", "GUARD_BRIBE_ENABLED", ("GUARD_BRIBE_",),
-     "衛兵に見つかったとき、金を握らせて見逃してもらう"),
-    ("custody", "捕まったとき", "CUSTODY_DISBAND", ("CUSTODY_",),
-     "捕まったら裁判の前に仲間と引き離し、パーティを解散させる"),
-    ("trial", "裁判の改修", None, ("TRIAL_",),
-     "釈明の知らせ・情状・弁護人・司法取引・袖の下・釈明しだいで無罪。手ごとに入切がある"),
-    ("jailbreak", "脱獄", "JAILBREAK_ENABLED", ("JAILBREAK_",),
-     "服役中に備えを積み、看守との戦闘で牢を破る"),
-    ("cellmate", "同房の囚人", "CELLMATE_ENABLED", ("CELLMATE_",),
-     "懲役の始まりに確率で囚人が同じ房に入る。話せて、年ごとに親しくなり、決行に加勢し、出所後はギルドで雇える"),
-    ("rescue", "処刑場からの脱出", "RESCUE_ENABLED", ("RESCUE_",),
-     "死刑の判決のとき、好感度の高い人物の手引きで処刑場からの脱出を試みる"),
+    ("loot", i18n.mark("盗みの稼ぎ"), "LOOT_ENABLED", ("LOOT_",),
+     i18n.mark("自由行動の盗みの額を、その土地の依頼の報酬を目安に整える")),
+    ("shop", i18n.mark("店が委縮して値を下げる"), "INTIMIDATION_ENABLED", ("INTIMIDATION_",),
+     i18n.mark("手配されている土地では、手配が重いほど買値が下がり売値が上がる")),
+    ("statute", i18n.mark("時効"), "STATUTE_ENABLED", ("STATUTE_",),
+     i18n.mark("離れている土地の手配度が、時とともに平常へ戻る")),
+    ("pardon", i18n.mark("役場で手配を解く"), "PARDON_ENABLED", ("PARDON_",),
+     i18n.mark("手配されている土地の役場で、罰金を納めてその土地の手配を解く")),
+    ("hunter", i18n.mark("追手"), "HUNTER_ENABLED", ("HUNTER_", "BOUNTY_"),
+     i18n.mark("手配されていると、土地を跨いで追手が来る。強さは手配の重さで決まり、倒すと賞金の前金が手に入る")),
+    ("sanctuary", i18n.mark("裏の事務所には衛兵と追手が来ない"), "SANCTUARY_ENABLED", ("SANCTUARY_",),
+     i18n.mark("手配されていても、裏の事務所に入るときに衛兵に見つからず、追手も中では来ない")),
+    ("theft", i18n.mark("店で盗む・盗品"), "THEFT_ENABLED", ("THEFT_", "STOLEN_"),
+     i18n.mark("売買画面で店の品を右クリックして盗む。盗品は盗んだ店では売れず、よその店では値が下がる")),
+    ("fence", i18n.mark("盗品買取商", _ctx="機能"), "FENCE_ENABLED", ("FENCE_",),
+     i18n.mark("裏の事務所で、盗品を買い取ってもらう")),
+    ("underworld", i18n.mark("裏の仕事", _ctx="機能"), "UNDERWORLD_ENABLED", ("UNDERWORLD_",),
+     i18n.mark("裏の事務所の「裏の依頼掲示板」から、手配の重さに応じた裏の仕事を受ける")),
+    ("guard", i18n.mark("衛兵の買収"), "GUARD_BRIBE_ENABLED", ("GUARD_BRIBE_",),
+     i18n.mark("衛兵に見つかったとき、金を握らせて見逃してもらう")),
+    ("custody", i18n.mark("捕まったとき"), "CUSTODY_DISBAND", ("CUSTODY_",),
+     i18n.mark("捕まったら裁判の前に仲間と引き離し、パーティを解散させる")),
+    ("trial", i18n.mark("裁判の改修"), None, ("TRIAL_",),
+     i18n.mark("釈明の知らせ・情状・弁護人・司法取引・袖の下・釈明しだいで無罪。手ごとに入切がある")),
+    ("jailbreak", i18n.mark("脱獄"), "JAILBREAK_ENABLED", ("JAILBREAK_",),
+     i18n.mark("服役中に備えを積み、看守との戦闘で牢を破る")),
+    ("cellmate", i18n.mark("同房の囚人"), "CELLMATE_ENABLED", ("CELLMATE_",),
+     i18n.mark("懲役の始まりに確率で囚人が同じ房に入る。話せて、年ごとに親しくなり、決行に加勢し、出所後はギルドで雇える")),
+    ("rescue", i18n.mark("処刑場からの脱出"), "RESCUE_ENABLED", ("RESCUE_",),
+     i18n.mark("死刑の判決のとき、好感度の高い人物の手引きで処刑場からの脱出を試みる")),
 )
 
 
@@ -118,7 +125,7 @@ def group_state(group, keys, found, values):
     on = sum(1 for key in switches if _truthy(values.get(key)))
     if not switches or on == len(switches):
         return "ON"
-    return "OFF" if on == 0 else "一部"
+    return "OFF" if on == 0 else t("一部")
 
 
 def _same(decl, value):
@@ -144,13 +151,13 @@ def build_window(mod_dir=MOD_DIR):
     from tkinter import ttk
 
     win = modtool.SettingsWindow(mod_dir, geometry="1040x700", minsize=(860, 560),
-                                 subtitle="左で機能を選ぶ。入切は右の先頭の項目", subtitle_wrap=980)
+                                 subtitle=t("左で機能を選ぶ。入切は右の先頭の項目"), subtitle_wrap=980)
     found = win.found
     grouped = group_keys(found)
     extra = orphans(found)
     sections = [g for g in GROUPS if grouped[g[0]]]
     if extra:
-        sections.append(("other", "その他", None, (), "どの機能にも入らない項目"))
+        sections.append(("other", i18n.mark("その他"), None, (), i18n.mark("どの機能にも入らない項目")))
         grouped["other"] = extra
 
     main = ttk.Frame(win.outer)
@@ -161,15 +168,15 @@ def build_window(mod_dir=MOD_DIR):
     side.pack(side="left", fill="y", padx=(0, 12))
     tree = ttk.Treeview(side, columns=("state", "changed"), selectmode="browse",
                         height=len(sections))
-    tree.heading("#0", text="機能")
-    tree.heading("state", text="状態")
-    tree.heading("changed", text="変更")
+    tree.heading("#0", text=t("機能"))
+    tree.heading("state", text=t("状態"))
+    tree.heading("changed", text=t("変更"))
     tree.column("#0", width=210, stretch=False)
     tree.column("state", width=56, anchor="center", stretch=False)
     tree.column("changed", width=56, anchor="center", stretch=False)
     tree.pack(side="top", fill="y", expand=True)
     ttk.Label(side, style="Faint.TLabel", wraplength=280, justify="left",
-              text="変更は既定から変えた項目の数").pack(side="top", anchor="w", pady=(6, 0))
+              text=t("変更は既定から変えた項目の数")).pack(side="top", anchor="w", pady=(6, 0))
 
     # ---- 右: 選んだ機能の項目
     pane = ttk.Frame(main)
@@ -190,7 +197,7 @@ def build_window(mod_dir=MOD_DIR):
         frame = ttk.Frame(body, padding=(0, 0, 6, 0))
         forms[gkey] = win.form(frame, grouped[gkey])
         frames[gkey] = frame
-        tree.insert("", "end", iid=gkey, text=section[1])
+        tree.insert("", "end", iid=gkey, text=t(section[1], _ctx="機能"))
 
     # 項目の説明は `Form` が自分の枠の幅で折り返すが、枠は選んだ機能のものしか置かれていない。
     # 機能を選び直した直後にも幅が合うよう、欄の幅から見出しの列を引いた幅でここでも折り返し直す。
@@ -234,8 +241,8 @@ def build_window(mod_dir=MOD_DIR):
             frames[shown_now["key"]].grid_forget()
         frames[gkey].grid(row=0, column=0, sticky="nsew")
         section = [s for s in sections if s[0] == gkey][0]
-        head_title.configure(text=section[1])
-        head_blurb.configure(text=section[4])
+        head_title.configure(text=t(section[1], _ctx="機能"))
+        head_blurb.configure(text=t(section[4]))
         shown_now["key"] = gkey
         frames[gkey].update_idletasks()
         rewrap()
@@ -253,7 +260,7 @@ def build_window(mod_dir=MOD_DIR):
             return
         forms[gkey].set(dict((k, found[k]["default"]) for k in grouped[gkey]))
 
-    ttk.Button(head, text="この機能を既定に戻す", command=reset_group).pack(side="right")
+    ttk.Button(head, text=t("この機能を既定に戻す"), command=reset_group).pack(side="right")
 
     for form in forms.values():
         for var in form.vars.values():
@@ -264,7 +271,7 @@ def build_window(mod_dir=MOD_DIR):
             form.set(dict((k, values[k]) for k in grouped[gkey]))
         refresh_list()
 
-    win.finish(everything, set_values, reset_label="すべて既定に戻す")
+    win.finish(everything, set_values, reset_label=t("すべて既定に戻す"))
     if sections:
         tree.selection_set(sections[0][0])
         show(sections[0][0])
@@ -272,6 +279,7 @@ def build_window(mod_dir=MOD_DIR):
 
 
 def main():
+    modtool.use_game_language(MOD_DIR)
     build_window().mainloop()
 
 

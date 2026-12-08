@@ -30,10 +30,12 @@ SDK が説明文へ書き移した `const` も、送る前に `enum` へ戻す�
 差し替えもキャッシュも切っていても、この3つは効かせる。
 """
 
-from instantale_modloader import frames
+from instantale_modloader import frames, i18n
 
 from . import claude_bounds, claude_grammar
 from .prefix_cache import Prefixes, dump as _dump
+
+t = i18n.translator(__file__)
 
 #: SDK で、全リクエストが最後に通る1点。
 POST = "anthropic._base_client:SyncAPIClient.post"
@@ -258,16 +260,16 @@ GAME_EFFORT_LOW = ("claude-fable-5", "claude-fable-5-1", "claude-opus-5-5", "cla
 DEFAULT_MEDIUM = ("claude-opus-5-5", "claude-haiku-5-5")
 
 #: 推論量を送らず API の既定に任せるときの書き方（タイトル画面）。値の分からない名前は「既定」だけ。
-DEFAULT_TEXT = "既定"
-DEFAULT_MARK = "（既定）"
+DEFAULT_TEXT = i18n.mark("既定")
+DEFAULT_MARK = i18n.mark("（既定）")
 
 
 def default_effort(model):
     """推論量を送らないときに API が使う値（印つき）。表に無い名前は「既定」だけ。"""
     for prefix, _found in TRAITS:
         if model == prefix or model.startswith(prefix + "-"):
-            return ("medium" if prefix in DEFAULT_MEDIUM else "high") + DEFAULT_MARK
-    return DEFAULT_TEXT
+            return ("medium" if prefix in DEFAULT_MEDIUM else "high") + t(DEFAULT_MARK)
+    return t(DEFAULT_TEXT)
 
 
 def sent_effort(target, setting, game_model=None):

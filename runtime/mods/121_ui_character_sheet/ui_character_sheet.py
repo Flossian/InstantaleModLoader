@@ -60,11 +60,16 @@ TECH.md §3.10 の「完全に元通りにはならないもの」に当たる�
 import os
 import sys
 
-from instantale_modloader import abilities, frames, sheet_text, ui
+from instantale_modloader import abilities, frames, i18n, sheet_text, ui
 from instantale_modloader import hud as hud_window   # 中の hud という名前の変数に隠れないよう別名で
 from instantale_modloader.state import playthrough_key, world_filename
 
 from . import sheet
+
+t = i18n.translator(__file__)
+
+#: レベル行と二つ名の間の空き。
+EPITHET_GAP = i18n.mark("　")
 
 # ---------------------------------------------------------------- 設定
 #: 枠の四辺。
@@ -368,7 +373,7 @@ def apply(ctx):
         written = getattr(info, MARK + "_written", None)
         if isinstance(written, dict) and base == written.get("full"):
             base = written.get("base", base)
-        full = base + "　" + epithet if epithet else base
+        full = base + t(EPITHET_GAP) + epithet if epithet else base
         try:
             info.text = full
         except Exception:
@@ -464,14 +469,14 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("character sheet: cannot read the sheet_text entries")
             extra = []
-        boxes["skills"].text = sheet.list_text(sheet.SKILLS_HEADING,
+        boxes["skills"].text = sheet.list_text(i18n.game(sheet.SKILLS_HEADING),
                                                sheet.names_of(skills) + sheet.window_lines(extra))
         # 既定を None にして「無い」も「None が入っている」も1つの判定で弾く
         # （ゲームが箱を作る前は `character_sheet_empty` が None）。
         # 踏むと `safe=True` で落ちはしないが、そこで降りるためこの後の塗りが全部飛ぶ。
         traits_box = frames.attr(hud, sheet.TRAITS_BOX, None)
         if traits_box is not None:
-            traits_box.text = sheet.list_text(sheet.TRAITS_HEADING, sheet.names_of(traits))
+            traits_box.text = sheet.list_text(t(sheet.TRAITS_HEADING), sheet.names_of(traits))
         # マウスを乗せたときの説明（`on_mouse`）。開いた人物のものを控える。
         state["character"] = character
         state["details"] = {

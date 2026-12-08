@@ -25,9 +25,13 @@ __pycache__/
 # 同梱の既定（`*.default.*`）の手元版。名前は `.default` を抜いたもの
 # （tools/gui.py の SHIPPED_DEFAULTS / user_name）。make_dist.bat の /XF と揃える。
 /runtime/mods/*/llm_replacements.txt
+/runtime/mods/*/llm_replacements.en.txt
 /runtime/mods/*/npc.json
+/runtime/mods/*/npc.en.json
 /runtime/mods/*/seeds.json
+/runtime/mods/*/seeds.en.json
 /runtime/mods/*/incidents.json
+/runtime/mods/*/incidents.en.json
 # 338 に手元で足した出来事（1ファイル1出来事）。make_dist.bat の /XD と揃える。
 /runtime/mods/338_town_incidents/kinds/
 

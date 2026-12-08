@@ -39,7 +39,7 @@ MOD ごとに `elapse_days` を包むのをやめ、ローダが1枚だけ包ん
 import re
 import sys
 
-from . import _kinds, arrivals, frames, gates, log_exc, state
+from . import _kinds, arrivals, frames, gates, i18n, log_exc, state
 
 #: 街を移ったときにゲームが `life_log` へ書く記録（exe の定数。徒歩 3ヵ月・馬車 14日間に決め打ち）。
 #: 日数の範囲（`day_start` / `day_end`）は実際の値で入るので、文だけを範囲に合わせる（VERIFICATION.md §3.126）。
@@ -48,6 +48,14 @@ TRAVEL_RECORD_MARK = "<旅の記録>"
 TRAVEL_RECORD_DAYS = re.compile(r"(?<!\d)(3ヵ月|14日間)(の時間をかけて)")
 TRAVEL_RECORD_LOOK_BACK = 4
 TRAVEL_RECORD_OWNER = "(durations)"
+
+#: 旅の記録の文のゲームの正規表現の訳の表（`pattern_dict`）の原文と、文の中の日数の言い方を訳の表で引く原文。
+#: 日本語表示でない世界の記録は `i18n.game_patterns` でその言語の形を見分け、日数の言い方を
+#: `i18n.game_translations` の「Nヵ月」「N日」の訳で書き替える（TECH.md §3.3.3）。
+TRAVEL_RECORD_FORMS = (
+    (r"<旅の記録>(.+)は徒歩で、3ヵ月の時間をかけて「(.+)」から「(.+)」へと移動した。", "3ヵ月"),
+    (r"<旅の記録>(.+)は馬車を利用し、14日間の時間をかけて「(.+)」から「(.+)」へと移動した。", "14日"),
+)
 
 #: 関所を立てた行を最後に書いた中身。同じなら繰り返さない。
 #: 関所は boot ごとに立て直すので、遅れて当て直す boot のたびに同じ行が並んでいた。
@@ -581,13 +589,46 @@ def days_wording(days):
     return "{}ヵ月".format(days // 30) if days % 30 == 0 else "{}日間".format(days)
 
 
+def _wording_key(days):
+    """日数の言い方を訳の表で引く原文（30日の倍数は「Nヵ月」、ほかは「N日」）。"""
+    return "{}ヵ月".format(days // 30) if days % 30 == 0 else "{}日".format(days)
+
+
+def _translated_record(content, days, lang):
+    """言語 `lang` の旅の記録の文を、日数 `days` の言い方に書き替えた文。旅の記録でない・書き替えられないなら None。
+
+    `content` が日本語の原文の形なら、先にゲームの訳の表でその言語の文にしてから書き替える
+    （日数を書き替えた日本語の文はゲームの訳の表に当たらず、日本語のまま画面に出るため）。
+    """
+    for pattern, phrase in TRAVEL_RECORD_FORMS:
+        regexes = i18n.game_patterns(pattern)
+        if regexes[0].fullmatch(content):
+            text = i18n.game_translations(content).get(lang)
+        elif any(regex.fullmatch(content) for regex in regexes[1:]):
+            text = content
+        else:
+            continue
+        old = i18n.game_translations(phrase).get(lang)
+        new = i18n.game_translations(_wording_key(days)).get(lang)
+        if not text or not old or not new:
+            return None
+        place = re.compile(r"(?<!\d)" + re.escape(old) + r"(?!\d)")
+        changed, count = place.subn(lambda _m: new, text, count=1)
+        return changed if count else None
+    return None
+
+
 def correct_travel_records(app, write=None):
-    """主人公と仲間の新しい旅の記録の文を、記録の日数の範囲に合わせる。直した件数を返す。"""
+    """主人公と仲間の新しい旅の記録の文を、記録の日数の範囲に合わせる。直した件数を返す。
+
+    日本語表示でない世界では、その言語の記録の文（`TRAVEL_RECORD_FORMS` のゲームの訳）も直す。
+    """
     party = getattr(app, "party", None)
     members = list(party.values()) if isinstance(party, dict) else []
     player = getattr(app, "player", None)
     if player is not None and not any(member is player for member in members):
         members.append(player)
+    lang = i18n.locale()
     fixed = 0
     for member in members:
         logs = getattr(member, "life_log", None)
@@ -595,13 +636,23 @@ def correct_travel_records(app, write=None):
             continue
         for entry in logs[-TRAVEL_RECORD_LOOK_BACK:]:
             content = entry.get("content") if isinstance(entry, dict) else None
-            if not isinstance(content, str) or TRAVEL_RECORD_MARK not in content:
+            if not isinstance(content, str):
+                continue
+            japanese = TRAVEL_RECORD_MARK in content
+            if not japanese and lang == i18n.SOURCE_LANG:
                 continue
             start, end = entry.get("day_start"), entry.get("day_end")
             if not isinstance(start, int) or not isinstance(end, int) or end <= start:
                 continue
             wording = days_wording(end - start)
-            changed = TRAVEL_RECORD_DAYS.sub(lambda m: wording + m.group(2), content)
+            changed = content
+            if japanese:
+                changed = TRAVEL_RECORD_DAYS.sub(lambda m: wording + m.group(2), content)
+            if lang != i18n.SOURCE_LANG and (changed != content or not japanese):
+                translated = _translated_record(content, end - start, lang)
+                if translated is not None:
+                    changed = translated
+                    wording = i18n.game_translations(_wording_key(end - start)).get(lang) or wording
             if changed != content:
                 entry["content"] = changed
                 fixed += 1

@@ -20,8 +20,13 @@
 
 `初対面` が残っていれば外す。ゲームが印を足した人物（`['同行中', '仲間']`）に `初対面` は残っていない。
 印を足したら保存し直す。締めの中でゲームの保存が済んでいても、次の行動の前にゲームを閉じても印が残るように。
+
+英語の世界のセーブの印は英語で書かれる（`Stranger` / `Companion`。TECH.md §5.17）。
+印を探すときはゲームの訳の表の形の全部（`i18n.game_forms`）と比べ、足すときはゲームの訳（`i18n.game`）を書く。
 """
 import sys
+
+from instantale_modloader import i18n
 
 LOG_BASENAME = "companion_relationship.log"
 
@@ -47,16 +52,29 @@ def labels_of(row):
     return labels if isinstance(labels, list) else None
 
 
+def has_label(labels, word):
+    """印のリストに `word`（日本語の原文）のどれかの言語の形が在るか。"""
+    if not labels:
+        return False
+    forms = i18n.game_forms(word)
+    return any(label in forms for label in labels)
+
+
 def add_companion(labels):
-    """印のリストに `仲間` を足し、`初対面` を外す。リストを書き換えたら True。"""
+    """印のリストに `仲間` を足し、`初対面` を外す。リストを書き換えたら True。
+
+    外す・在るかを見るのはどの言語の形でも、足すのはゲームの言語の形（日本語の世界では原文のまま）。
+    """
     if labels is None:
         return False
     changed = False
-    while STRANGER in labels:
-        labels.remove(STRANGER)
+    strangers = i18n.game_forms(STRANGER)
+    kept = [label for label in labels if label not in strangers]
+    if len(kept) != len(labels):
+        labels[:] = kept
         changed = True
-    if COMPANION not in labels:
-        labels.append(COMPANION)
+    if not has_label(labels, COMPANION):
+        labels.append(i18n.game(COMPANION))
         changed = True
     return changed
 
@@ -127,7 +145,7 @@ def apply(ctx):
         if main is None:
             write("{} ({}): WARN 関係の印のリストが無い".format(name, npc_id))
             return False
-        if COMPANION in main:
+        if has_label(main, COMPANION):
             write("{} ({}): 好感度 {}、もう仲間".format(name, npc_id, affinity))
             return False
         lists = [labels for labels in (labels_of(row) for row in rows) if labels is not None]

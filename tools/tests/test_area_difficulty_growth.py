@@ -738,6 +738,25 @@ check("上がった回に1行ずつ出る",
 end_quest(ctx, app, "3")
 check("上限に達したら黙る", len(app.texts) == 2, app.texts)
 
+# 既定の1行は画面の言語で引く（lang/en.json。TECH.md §5.17）。手で書き換えた文は書いたまま。
+reset()
+module, ctx = fresh(fixed(3, MAX_BONUS=6, ANNOUNCE=module.DEFAULT_ANNOUNCE_TEXT))
+app = make_world(BAND)
+with ml.i18n.override("en"):
+    end_quest(ctx, app, "1")
+check("既定の1行は英語で出る",
+      app.texts == ["The quests posted in this land have grown more challenging than before."],
+      app.texts)
+end_quest(ctx, app, "2")
+check("日本語では原文のまま",
+      app.texts[1:] == ["この地に貼り出される依頼は、以前より歯応えのあるものになっている。"], app.texts)
+reset()
+module, ctx = fresh(fixed(3, MAX_BONUS=6, ANNOUNCE="手応えが増している。"))
+app = make_world(BAND)
+with ml.i18n.override("en"):
+    end_quest(ctx, app, "1")
+check("書き換えた1行は英語でも書いたまま", app.texts == ["手応えが増している。"], app.texts)
+
 # -- 安全 -----------------------------------------------------------------
 reset()
 module, ctx = fresh(fixed(5))

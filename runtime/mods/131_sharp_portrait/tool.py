@@ -65,7 +65,16 @@ for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
 import faces  # noqa: E402  自分の隣
 import modtool  # noqa: E402
 
+# 画面の文は MOD の表（`lang/<言語>.json`）で引く。言語は `main()` が決める（TECH.md §5.17）。
+modtool.add_loader_path(_IML_ROOT, MOD_DIR)
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
+
 MOD_NAME = modtool.mod_name(MOD_DIR)
+
+#: 窓の題と画面の見出し（`mod.json` の名前と同じ文）。
+TITLE = i18n.mark("立ち絵・敵・背景の高画質化、背景抜きと顔認識の精度向上")
 
 #: ディスクのセーブと世界の置き場。ローダが1つだけ持つ。
 saves = modtool.saves_module(mod_dir=MOD_DIR)
@@ -82,14 +91,15 @@ SCALE_SETTING = "HUMAN_ENEMY_SCALE"
 
 #: 設定の欄に並べる入切の項目（名前と画面の文）。
 SETTING_LABELS = (
-    ("SHARP_PORTRAIT", "立ち絵を荒くしない（縮小と減色を通さず、顔もそこから切り直す）"),
-    ("SHARP_ENEMY", "敵の絵を荒くしない（縮小と減色を通さず、雑音を落とす。色調は残す）"),
-    ("ENEMY_BORDER", "敵の絵に縁を付ける（「敵の絵を荒くしない」が入のときだけ効く）"),
-    ("SHARP_BACKGROUND", "背景を荒くしない（縮小と減色を通さず、雑音を落とす。色調は残す）"),
-    ("ENEMY_CUTOUT_MERGE", "敵の背景抜きを2つのモデルで合わせる（本体が消えたり透けたりしにくい。黒い地は残ることがある）"),
-    ("HUMAN_ENEMY_NO_TONE", "人間の敵（闘技場の相手など）に暗い色調を当てない（これから描く絵に効く）"),
-    ("FACE_YUNET", "顔の検出に YuNet を使う（ゲームの検出より先に探す）"),
-    ("FACE_RETRY", "顔の検出をやり直す（YuNet もゲームも見つけられなかった回だけ）"),
+    ("SHARP_PORTRAIT", i18n.mark("立ち絵を荒くしない（縮小と減色を通さず、顔もそこから切り直す）")),
+    ("SHARP_ENEMY", i18n.mark("敵の絵を荒くしない（縮小と減色を通さず、雑音を落とす。色調は残す）")),
+    ("ENEMY_BORDER", i18n.mark("敵の絵に縁を付ける（「敵の絵を荒くしない」が入のときだけ効く）")),
+    ("SHARP_BACKGROUND", i18n.mark("背景を荒くしない（縮小と減色を通さず、雑音を落とす。色調は残す）")),
+    ("ENEMY_CUTOUT_MERGE",
+     i18n.mark("敵の背景抜きを2つのモデルで合わせる（本体が消えたり透けたりしにくい。黒い地は残ることがある）")),
+    ("HUMAN_ENEMY_NO_TONE", i18n.mark("人間の敵（闘技場の相手など）に暗い色調を当てない（これから描く絵に効く）")),
+    ("FACE_YUNET", i18n.mark("顔の検出に YuNet を使う（ゲームの検出より先に探す）")),
+    ("FACE_RETRY", i18n.mark("顔の検出をやり直す（YuNet もゲームも見つけられなかった回だけ）")),
 )
 
 #: NPC のフォルダにある絵。
@@ -103,6 +113,15 @@ FACE_BACKUP = "face_image.orig.png"
 FOUND = "顔"            # 顔が切られている
 FALLBACK = "全身の縮小"  # 見つからず、全身の縮小が顔の代わり（幅の2倍が高さ）
 MISSING = "無し"        # face_image.png が無い
+
+#: 検出に外れた1体の結果の文（顔が見えた体の数を数えるときにも見分けに使う）。
+NOT_FOUND = i18n.mark("見つかりませんでした")
+
+#: 寸法の無い絵の言い方（一覧・プレビューの枠・下の注記）。
+NONE_TEXT = i18n.mark("無し")
+
+#: 控えから戻した1体の結果の文。
+RESTORED = i18n.mark("元に戻しました")
 
 #: 切り出し元の選択。
 SOURCE_STANDING = "standing"
@@ -182,14 +201,15 @@ def install_cv2(report):
             proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, encoding="utf-8", errors="replace")
         except OSError as exc:
-            report("起動できません: {}".format(exc))
+            report(t("起動できません: {error}", error=exc))
             return False
         for line in proc.stdout:
             report(line.rstrip("\n"))
         code = proc.wait()
         if code == 0:
             return load_cv2()[0] is not None
-        report("pip が {} で終わりました{}".format(code, "。--user で入れ直します" if not user else ""))
+        report(t("pip が {code} で終わりました。--user で入れ直します", code=code) if not user
+               else t("pip が {code} で終わりました", code=code))
     return False
 
 
@@ -320,12 +340,12 @@ def apply_face(cv2, np, cascades, npc, source, dry_run):
     """1体ぶん。`(結果の文, 書いたか)`。書く前に `face_image.orig.png` を残す。"""
     hit = detect_npc(cv2, np, cascades, npc)
     if hit is None:
-        return "見つかりませんでした", False
+        return t(NOT_FOUND), False
     prep, name, box, detect_size = hit
-    how = "{}{}".format("素の絵" if prep is None else prep, " + " + faces.short_name(name))
+    how = "{}{}".format(t("素の絵") if prep is None else prep, " + " + faces.short_name(name))
     crop = faces.crop_box(box, detect_size)
     if dry_run:
-        return "{} で見えました {}（検出だけ）".format(how, crop), False
+        return t("{how} で見えました {crop}（検出だけ）", how=how, crop=crop), False
     face = crop_face(cv2, np, npc, crop, detect_size, source)
     target = npc.path(FACE)
     backup = npc.path(FACE_BACKUP)
@@ -335,7 +355,8 @@ def apply_face(cv2, np, cascades, npc, source, dry_run):
     npc.face = (face.shape[1], face.shape[0])
     npc.state = face_state(npc.face)
     npc.backup = os.path.isfile(backup)
-    return "{} で拾い、{}x{} に切り直しました".format(how, face.shape[1], face.shape[0]), True
+    return t("{how} で拾い、{width}x{height} に切り直しました",
+             how=how, width=face.shape[1], height=face.shape[0]), True
 
 
 def restore_face(npc):
@@ -359,6 +380,20 @@ def targets_of(npcs, worlds, everyone):
 
 
 # ----------------------------------------------------------------- 画面
+def size_text(size):
+    """絵の寸法の画面の文（`165x165`）。無ければ「無し」。"""
+    return "{}x{}".format(*size) if size else t(NONE_TEXT)
+
+
+def world_line(world, counts):
+    """世界の一覧の1行。`counts` は `summarize` の1行（体・顔・全身の縮小・無し・控えあり）。"""
+    total, _found, fallback, _missing, backups = counts
+    if backups:
+        return t("{world}  ({total} 体、全身の縮小 {fallback}、控え {backups})",
+                 world=world, total=total, fallback=fallback, backups=backups)
+    return t("{world}  ({total} 体、全身の縮小 {fallback})", world=world, total=total, fallback=fallback)
+
+
 def dump(base=""):
     npcs = scan(base)
     print("worlds: {}".format(worlds_dir(base)))
@@ -373,7 +408,7 @@ def build_window(root_dir, game_dir, base=""):
     from tkinter import messagebox, ttk
 
     root = tk.Tk()
-    root.title("立ち絵・敵・背景の高画質化、背景抜きと顔認識の精度向上")
+    root.title(t(TITLE))
     root.minsize(980, 640)
     root.geometry("1180x760")
     modtool.setup_theme(root, root_dir)
@@ -382,14 +417,15 @@ def build_window(root_dir, game_dir, base=""):
     cascades = load_cascades(cv2, game_dir, np) if cv2 else {}
     npcs = scan(base)
     results = {}                       # Npc.folder -> 結果の文
+    seen = set()                       # 今回の検出で顔が見えた Npc.folder（結果の文は言語で変わるので別に持つ）
     jobs = queue.Queue()
     photos = {}                        # 参照を握らないと捨てられる
 
     outer = ttk.Frame(root, padding=12)
     outer.pack(fill="both", expand=True)
-    ttk.Label(outer, text="立ち絵・敵・背景の高画質化、背景抜きと顔認識の精度向上", style="Title.TLabel").pack(anchor="w")
+    ttk.Label(outer, text=t(TITLE), style="Title.TLabel").pack(anchor="w")
     ttk.Label(outer, style="Sub.TLabel",
-              text="上はこれから作られる絵の設定。下は今いる NPC の顔の切り直し").pack(anchor="w", pady=(0, 8))
+              text=t("上はこれから作られる絵の設定。下は今いる NPC の顔の切り直し")).pack(anchor="w", pady=(0, 8))
 
     # 下段（保存と閉じる）。ほかの設定画面と同じ並びで、中身より先に詰める（窓が低いときに押し出されないように）。
     footer = ttk.Frame(outer)
@@ -398,16 +434,16 @@ def build_window(root_dir, game_dir, base=""):
 
     # --- 設定
     settings = modtool.load_settings(root_dir, MOD_DIR)
-    box = ttk.LabelFrame(outer, text="設定（ゲームの中で効くもの）", padding=8)
+    box = ttk.LabelFrame(outer, text=t("設定（ゲームの中で効くもの）"), padding=8)
     box.pack(fill="x")
     # 保存は渡した項目でこの MOD の項を置き換えるので、宣言した設定を全部ここに並べる。
     setting_vars = {}
     for name, text in SETTING_LABELS:
         setting_vars[name] = tk.BooleanVar(value=settings[name])
-        ttk.Checkbutton(box, text=text, variable=setting_vars[name]).pack(anchor="w")
+        ttk.Checkbutton(box, text=t(text), variable=setting_vars[name]).pack(anchor="w")
     cutout_row = ttk.Frame(box)
     cutout_row.pack(anchor="w", pady=(4, 0))
-    ttk.Label(cutout_row, text="背景の切り抜きのモデル（game はゲームのまま）").pack(side="left")
+    ttk.Label(cutout_row, text=t("背景の切り抜きのモデル（game はゲームのまま）")).pack(side="left")
     setting_vars[CUTOUT_SETTING] = tk.StringVar(value=settings[CUTOUT_SETTING])
     ttk.Combobox(cutout_row, textvariable=setting_vars[CUTOUT_SETTING], state="readonly", width=14,
                  values=CUTOUT_CHOICES).pack(side="left", padx=(8, 0))
@@ -415,11 +451,11 @@ def build_window(root_dir, game_dir, base=""):
     scale_low, scale_high = scale_decl.get("min", 1.0), scale_decl.get("max", 2.0)
     scale_row = ttk.Frame(box)
     scale_row.pack(anchor="w", pady=(4, 0))
-    ttk.Label(scale_row, text="人間の敵を戦闘画面で大きく見せる倍率（1.0 でゲームのまま）").pack(side="left")
+    ttk.Label(scale_row, text=t("人間の敵を戦闘画面で大きく見せる倍率（1.0 でゲームのまま）")).pack(side="left")
     setting_vars[SCALE_SETTING] = tk.DoubleVar(value=settings.get(SCALE_SETTING, scale_low))
     ttk.Spinbox(scale_row, textvariable=setting_vars[SCALE_SETTING], from_=scale_low, to=scale_high,
                 increment=0.05, width=6).pack(side="left", padx=(8, 0))
-    setting_status = ttk.Label(footer, style="Faint.TLabel", text="設定はゲームを起動し直すと効きます")
+    setting_status = ttk.Label(footer, style="Faint.TLabel", text=t("設定はゲームを起動し直すと効きます"))
     setting_status.pack(side="left")
 
     def save_now():
@@ -429,32 +465,34 @@ def build_window(root_dir, game_dir, base=""):
                 values[name] = var.get()
             except tk.TclError:
                 # 数の欄に数でない字が入っている。保存せずに知らせる（既定へ黙って戻さない）
-                setting_status.configure(text="倍率は {}〜{} の数で入れてください".format(scale_low, scale_high))
+                setting_status.configure(text=t("倍率は {low}〜{high} の数で入れてください",
+                                                low=scale_low, high=scale_high))
                 return
         if SCALE_SETTING in values:
             values[SCALE_SETTING] = round(min(scale_high, max(scale_low, float(values[SCALE_SETTING]))), 2)
             setting_vars[SCALE_SETTING].set(values[SCALE_SETTING])
         ok = modtool.save_settings(root_dir, MOD_DIR, values)
-        setting_status.configure(text="保存しました。ゲームを起動し直すと効きます" if ok
-                                 else "保存できませんでした（settings/mod_settings.json）")
+        setting_status.configure(text=t("保存しました。ゲームを起動し直すと効きます") if ok
+                                 else t("保存できませんでした（settings/mod_settings.json）"))
 
-    ttk.Button(footer, text="閉じる", command=root.destroy).pack(side="right")
-    ttk.Button(footer, text="保存", style="Accent.TButton", command=save_now).pack(side="right", padx=(0, 6))
+    ttk.Button(footer, text=t("閉じる"), command=root.destroy).pack(side="right")
+    ttk.Button(footer, text=t("保存"), style="Accent.TButton", command=save_now).pack(side="right", padx=(0, 6))
 
     # --- 道具
-    tool = ttk.LabelFrame(outer, text="既に居る NPC の顔を切り直す", padding=8)
+    tool = ttk.LabelFrame(outer, text=t("既に居る NPC の顔を切り直す"), padding=8)
     tool.pack(fill="both", expand=True, pady=(8, 0))
 
     if not cv2:
         missing = ttk.Frame(tool)
         missing.pack(fill="x")
         ttk.Label(missing, foreground="#b42318", justify="left",
-                  text="cv2（OpenCV）が見つからないので、この道具は使えません。\n"
-                       "ゲームに同梱されている Python は別物なので、そちらの cv2 は借りられません。この画面を動かしている Python に入れてください:\n"
-                       "    {}".format(" ".join(pip_command()))).pack(anchor="w")
+                  text=t("cv2（OpenCV）が見つからないので、この道具は使えません。\n"
+                         "ゲームに同梱されている Python は別物なので、そちらの cv2 は借りられません。"
+                         "この画面を動かしている Python に入れてください:\n"
+                         "    {command}", command=" ".join(pip_command()))).pack(anchor="w")
         install_row = ttk.Frame(missing)
         install_row.pack(fill="x", pady=(4, 0))
-        install_button = ttk.Button(install_row, text="cv2 を入れる（pip。ネットワークを使う）")
+        install_button = ttk.Button(install_row, text=t("cv2 を入れる（pip。ネットワークを使う）"))
         install_button.pack(side="left")
         install_status = ttk.Label(install_row, style="Sub.TLabel", text="")
         install_status.pack(side="left", padx=(12, 0))
@@ -467,7 +505,7 @@ def build_window(root_dir, game_dir, base=""):
 
         def install():
             install_button.state(["disabled"])
-            install_status.configure(text="入れています…")
+            install_status.configure(text=t("入れています…"))
 
             def work():
                 ok = install_cv2(report)
@@ -493,53 +531,52 @@ def build_window(root_dir, game_dir, base=""):
             if finished is None:
                 root.after(100, poll_install)
             elif finished:
-                install_status.configure(text="入りました。画面を開き直します")
+                install_status.configure(text=t("入りました。画面を開き直します"))
                 root.restart = True
                 root.after(600, root.destroy)
             else:
                 install_button.state(["!disabled"])
-                install_status.configure(text="入りませんでした。上の出力を見てください")
+                install_status.configure(text=t("入りませんでした。上の出力を見てください"))
 
         install_button.configure(command=install)
     elif not cascades:
         ttk.Label(tool, foreground="#b42318", justify="left",
-                  text="ゲームのカスケードが見つかりません: {}\n"
-                       "ローダの設定画面でゲームの場所を指定してから開き直してください".format(
-                           os.path.join(game_dir or "<ゲームのフォルダ>", faces.CASCADE_DIR))).pack(anchor="w")
+                  text=t("ゲームのカスケードが見つかりません: {path}\n"
+                         "ローダの設定画面でゲームの場所を指定してから開き直してください",
+                         path=os.path.join(game_dir or t("<ゲームのフォルダ>"), faces.CASCADE_DIR))).pack(anchor="w")
 
     top = ttk.Frame(tool)
     top.pack(fill="x")
     # 世界の一覧
-    ttk.Label(top, text="世界（選ばなければ全部）").grid(row=0, column=0, sticky="w")
+    ttk.Label(top, text=t("世界（選ばなければ全部）")).grid(row=0, column=0, sticky="w")
     world_list = tk.Listbox(top, selectmode="extended", height=6, exportselection=False)
     world_list.grid(row=1, column=0, rowspan=4, sticky="nsw", padx=(0, 12))
     summary = summarize(npcs)
     world_names = list(summary)
     for world in world_names:
-        total, found, fallback, missing, backups = summary[world]
-        world_list.insert("end", "{}  ({} 体、全身の縮小 {}{})".format(
-            world, total, fallback, "、控え {}".format(backups) if backups else ""))
+        world_list.insert("end", world_line(world, summary[world]))
 
     everyone_var = tk.BooleanVar(value=False)
     source_var = tk.StringVar(value=SOURCE_STANDING)
     dry_var = tk.BooleanVar(value=False)
-    ttk.Label(top, text="対象").grid(row=0, column=1, sticky="w")
-    ttk.Radiobutton(top, text="顔が見つかっていない個体だけ（全身の縮小）", variable=everyone_var, value=False).grid(row=1, column=1, sticky="w")
-    ttk.Radiobutton(top, text="全員やり直す", variable=everyone_var, value=True).grid(row=2, column=1, sticky="w")
-    ttk.Label(top, text="切り出し元").grid(row=0, column=2, sticky="w", padx=(16, 0))
-    ttk.Radiobutton(top, text="立ち絵から切る",
+    ttk.Label(top, text=t("対象")).grid(row=0, column=1, sticky="w")
+    ttk.Radiobutton(top, text=t("顔が見つかっていない個体だけ（全身の縮小）"), variable=everyone_var,
+                    value=False).grid(row=1, column=1, sticky="w")
+    ttk.Radiobutton(top, text=t("全員やり直す"), variable=everyone_var, value=True).grid(row=2, column=1, sticky="w")
+    ttk.Label(top, text=t("切り出し元")).grid(row=0, column=2, sticky="w", padx=(16, 0))
+    ttk.Radiobutton(top, text=t("立ち絵から切る"),
                     variable=source_var, value=SOURCE_STANDING).grid(row=1, column=2, sticky="w", padx=(16, 0))
-    ttk.Radiobutton(top, text="背景を抜いた元絵から切る（高画質）",
+    ttk.Radiobutton(top, text=t("背景を抜いた元絵から切る（高画質）"),
                     variable=source_var, value=SOURCE_NO_BG).grid(row=2, column=2, sticky="w", padx=(16, 0))
-    ttk.Checkbutton(top, text="検出だけ（書かない）", variable=dry_var).grid(row=3, column=1, sticky="w")
+    ttk.Checkbutton(top, text=t("検出だけ（書かない）"), variable=dry_var).grid(row=3, column=1, sticky="w")
 
     buttons = ttk.Frame(top)
     buttons.grid(row=4, column=1, columnspan=2, sticky="w", pady=(6, 0))
-    run_button = ttk.Button(buttons, text="検出して切り直す")
+    run_button = ttk.Button(buttons, text=t("検出して切り直す"))
     run_button.pack(side="left")
-    restore_button = ttk.Button(buttons, text="選んだ個体を元に戻す")
+    restore_button = ttk.Button(buttons, text=t("選んだ個体を元に戻す"))
     restore_button.pack(side="left", padx=(8, 0))
-    restore_all_button = ttk.Button(buttons, text="控えのある個体を全部元に戻す")
+    restore_all_button = ttk.Button(buttons, text=t("控えのある個体を全部元に戻す"))
     restore_all_button.pack(side="left", padx=(8, 0))
     progress = ttk.Label(buttons, style="Sub.TLabel", text="")
     progress.pack(side="left", padx=(16, 0))
@@ -551,8 +588,9 @@ def build_window(root_dir, game_dir, base=""):
     body.pack(fill="both", expand=True, pady=(8, 0))
     columns = ("world", "name", "before", "result")
     tree = ttk.Treeview(body, columns=columns, show="headings", selectmode="browse")
-    for key, text, width in (("world", "世界", 160), ("name", "名前", 200), ("before", "前", 100), ("result", "結果", 420)):
-        tree.heading(key, text=text)
+    for key, text, width in (("world", i18n.mark("世界"), 160), ("name", i18n.mark("名前"), 200),
+                             ("before", i18n.mark("前"), 100), ("result", i18n.mark("結果"), 420)):
+        tree.heading(key, text=t(text))
         tree.column(key, width=width, anchor="w")
     scroll = ttk.Scrollbar(body, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=scroll.set)
@@ -563,8 +601,8 @@ def build_window(root_dir, game_dir, base=""):
     side.pack(side="left", fill="y")
     blank = tk.PhotoImage(width=FACE_BOX, height=FACE_BOX)
     panes = {}
-    for key, title in (("before", "前（控え）"), ("after", "いま")):
-        ttk.Label(side, text=title, style="Sub.TLabel").pack(anchor="w")
+    for key, title in (("before", i18n.mark("前（控え）")), ("after", i18n.mark("いま"))):
+        ttk.Label(side, text=t(title), style="Sub.TLabel").pack(anchor="w")
         pane = tk.Label(side, borderwidth=1, relief="solid", compound="center",
                         foreground="#646b76", image=blank, text="")
         pane.pack(pady=(0, 8))
@@ -593,7 +631,7 @@ def build_window(root_dir, game_dir, base=""):
                 photo = None
         photos[pane] = photo
         pane.configure(image=photo if photo is not None else blank,
-                       text="" if photo is not None else "無し")
+                       text="" if photo is not None else t(NONE_TEXT))
 
     def on_select(*_a):
         item = tree.focus()
@@ -602,10 +640,8 @@ def build_window(root_dir, game_dir, base=""):
             return
         show(panes["before"], npc.path(FACE_BACKUP) if npc.backup else "")
         show(panes["after"], npc.path(FACE))
-        note.configure(text="{}\n顔: {}  立ち絵: {}".format(
-            npc.label(),
-            "{}x{}".format(*npc.face) if npc.face else "無し",
-            "{}x{}".format(*npc.standing) if npc.standing else "無し"))
+        note.configure(text=t("{npc}\n顔: {face}  立ち絵: {standing}",
+                              npc=npc.label(), face=size_text(npc.face), standing=size_text(npc.standing)))
 
     tree.bind("<<TreeviewSelect>>", on_select)
 
@@ -615,8 +651,7 @@ def build_window(root_dir, game_dir, base=""):
         rows.clear()
         for npc in items:
             item = tree.insert("", "end", values=(
-                npc.world, npc.name,
-                "{}x{}".format(*npc.face) if npc.face else "無し",
+                npc.world, npc.name, size_text(npc.face),
                 results.get(npc.folder, "")))
             rows[item] = npc
 
@@ -629,24 +664,23 @@ def build_window(root_dir, game_dir, base=""):
         keep = world_list.curselection()
         world_list.delete(0, "end")
         for world in world_names:
-            total, found, fallback, missing, backups = summary.get(world, (0, 0, 0, 0, 0))
-            world_list.insert("end", "{}  ({} 体、全身の縮小 {}{})".format(
-                world, total, fallback, "、控え {}".format(backups) if backups else ""))
+            world_list.insert("end", world_line(world, summary.get(world, (0, 0, 0, 0, 0))))
         for i in keep:
             world_list.selection_set(i)
 
     def run():
         picked = targets_of(npcs, selected_worlds(), everyone_var.get())
         if not picked:
-            messagebox.showinfo("対象なし", "その条件に当たる NPC が居ません")
+            messagebox.showinfo(t("対象なし"), t("その条件に当たる NPC が居ません"))
             return
         source = source_var.get()
         if source == SOURCE_NO_BG and not all(n.has_no_bg for n in picked):
-            messagebox.showwarning("元絵が無い個体がある",
-                                   "元絵が無い個体は、顔を立ち絵から切ります")
+            messagebox.showwarning(t("元絵が無い個体がある"),
+                                   t("元絵が無い個体は、顔を立ち絵から切ります"))
         dry = dry_var.get()
         run_button.state(["disabled"])
         results.clear()
+        seen.clear()
         fill(picked)
 
         def work():
@@ -655,10 +689,12 @@ def build_window(root_dir, game_dir, base=""):
                 try:
                     src = source if (source == SOURCE_STANDING or npc.has_no_bg) else SOURCE_STANDING
                     text, _wrote = apply_face(cv2, np, cascades, npc, src, dry)
+                    hit = text != t(NOT_FOUND)
                 except Exception as exc:
-                    text = "失敗: {}: {}".format(type(exc).__name__, exc)
+                    text = t("失敗: {kind}: {error}", kind=type(exc).__name__, error=exc)
+                    hit = False
                 done += 1
-                jobs.put((npc, text, done, len(picked)))
+                jobs.put((npc, text, done, len(picked), hit))
             jobs.put(None)
 
         threading.Thread(target=work, daemon=True).start()
@@ -674,17 +710,18 @@ def build_window(root_dir, game_dir, base=""):
             if job is None:
                 finished = True
                 break
-            npc, text, done, total = job
+            npc, text, done, total, hit = job
             results[npc.folder] = text
+            if hit:
+                seen.add(npc.folder)
             for item, row in rows.items():
                 if row is npc:
-                    tree.item(item, values=(npc.world, npc.name,
-                                            "{}x{}".format(*npc.face) if npc.face else "無し", text))
+                    tree.item(item, values=(npc.world, npc.name, size_text(npc.face), text))
             progress.configure(text="{} / {}".format(done, total))
         if finished:
             run_button.state(["!disabled"])
-            hits = sum(1 for t in results.values() if "拾" in t or "見え" in t)
-            progress.configure(text="終わりました。{} 体中 {} 体で顔が見えました".format(len(results), hits))
+            progress.configure(text=t("終わりました。{total} 体中 {hits} 体で顔が見えました",
+                                      total=len(results), hits=len(seen)))
             refresh_worlds()
             on_select()
         else:
@@ -695,32 +732,32 @@ def build_window(root_dir, game_dir, base=""):
         if npc is None:
             return
         if restore_face(npc):
-            results[npc.folder] = "元に戻しました"
+            results[npc.folder] = t(RESTORED)
         else:
-            results[npc.folder] = "控えがありません"
+            results[npc.folder] = t("控えがありません")
         fill(list(rows.values()))
         refresh_worlds()
 
     def restore_all():
         picked = [n for n in npcs if n.backup and (not selected_worlds() or n.world in selected_worlds())]
         if not picked:
-            messagebox.showinfo("元に戻す", "元に戻せる個体が居ません")
+            messagebox.showinfo(t("元に戻す"), t("元に戻せる個体が居ません"))
             return
-        if not messagebox.askyesno("元に戻す", "{} 体の顔を元に戻しますか？".format(len(picked))):
+        if not messagebox.askyesno(t("元に戻す"), t("{count} 体の顔を元に戻しますか？", count=len(picked))):
             return
         for npc in picked:
             restore_face(npc)
-            results[npc.folder] = "元に戻しました"
+            results[npc.folder] = t(RESTORED)
         fill(picked)
         refresh_worlds()
-        progress.configure(text="{} 体を元に戻しました".format(len(picked)))
+        progress.configure(text=t("{count} 体を元に戻しました", count=len(picked)))
 
     run_button.configure(command=run)
     restore_button.configure(command=restore_selected)
     restore_all_button.configure(command=restore_all)
     fill(targets_of(npcs, [], False))
-    progress.configure(text="{} 体中、全身の縮小が {} 体".format(
-        len(npcs), sum(1 for n in npcs if n.state == FALLBACK)))
+    progress.configure(text=t("{total} 体中、全身の縮小が {fallback} 体",
+                              total=len(npcs), fallback=sum(1 for n in npcs if n.state == FALLBACK)))
     return root
 
 
@@ -729,6 +766,7 @@ def main(argv):
     if "--dump" in argv:
         dump()
         return 0
+    modtool.use_game_language(MOD_DIR)
     # cv2 を入れた直後は窓を組み直す（部品の有無で中身が変わるので、開き直すのが確実）。
     while True:
         window = build_window(root_dir, game_dir)

@@ -18,6 +18,15 @@ SDXL へ移ると作り（寸法・サンプラー・LoRA）はプリセット�
 規則の書式と当てる順は `rules.py`（除去 → 置換 → 付け替え → 追加）。
 """
 
+
+def mark(text):
+    """何もせずに `text` を返す。画面に出す原文の印（`tools/i18n_extract.py` が拾う。TECH.md §5.17）。
+
+    このファイルはローダを読まないので、訳は道具画面の翻訳関数で引く。
+    """
+    return text
+
+
 #: 立ち絵の性別の判定（書き換える前の本文で見る。`rules.matches` の書式）。
 #: ゲームの前置きの category は `young man` / `middle-aged man` / `young woman` のような英語。
 MALE_WHEN = "man/boy/male/!woman/!girl/!female/!lady"
@@ -142,37 +151,37 @@ def _pony_rows():
 PROFILES = (
     {
         "key": "illustrious",
-        "label": "Illustrious / NoobAI 系",
-        "about": "Danbooru のタグで学習したモデル向け。画質の印を Illustrious の形に替え、"
-                 "立ち絵に 1boy / 1girl、背景に no humans, scenery を足し、wallpaper を外す。"
-                 "立ち絵の否定に monochrome を足し、敵の creature と否定の anime を外す。"
-                 "ゲームの語の plate mail を plate armor に置き換える（皿と読まれたため）",
+        "label": mark("Illustrious / NoobAI 系"),
+        "about": mark("Danbooru のタグで学習したモデル向け。画質の印を Illustrious の形に替え、"
+                      "立ち絵に 1boy / 1girl、背景に no humans, scenery を足し、wallpaper を外す。"
+                      "立ち絵の否定に monochrome を足し、敵の creature と否定の anime を外す。"
+                      "ゲームの語の plate mail を plate armor に置き換える（皿と読まれたため）"),
         "rows": _rows("masterpiece, best quality, amazing quality, very aesthetic, absurdres",
                       "", GAME_QUALITY),
     },
     {
         "key": "animagine",
         "label": "Animagine XL 4.0",
-        "about": "Animagine XL 4.0 向け。画質の印を本文の後ろに masterpiece, high score, great score, absurdres の形で置き、"
-                 "否定に low score, bad score, average score を足す。"
-                 "大きい敵の否定の detailed background を外し、代わりに simple background を足す（絵が崩れるため）。"
-                 "ほかは Illustrious / NoobAI 系と同じ",
+        "about": mark("Animagine XL 4.0 向け。画質の印を本文の後ろに masterpiece, high score, great score, absurdres の形で置き、"
+                      "否定に low score, bad score, average score を足す。"
+                      "大きい敵の否定の detailed background を外し、代わりに simple background を足す（絵が崩れるため）。"
+                      "ほかは Illustrious / NoobAI 系と同じ"),
         "rows": _animagine_rows(),
     },
     {
         "key": "pony",
-        "label": "Pony 系",
-        "about": "Pony Diffusion V6 の派生向け。画質の印を score_9, score_8_up, score_7_up, source_anime に替え、"
-                 "否定に score_6, score_5, score_4 を足す。"
-                 "ゲームの否定の 1.4 倍の nsfw, worst quality, low quality を重み無しにする（絵が崩れるため）。"
-                 "ほかは Illustrious / NoobAI 系と同じ",
+        "label": mark("Pony 系"),
+        "about": mark("Pony Diffusion V6 の派生向け。画質の印を score_9, score_8_up, score_7_up, source_anime に替え、"
+                      "否定に score_6, score_5, score_4 を足す。"
+                      "ゲームの否定の 1.4 倍の nsfw, worst quality, low quality を重み無しにする（絵が崩れるため）。"
+                      "ほかは Illustrious / NoobAI 系と同じ"),
         "rows": _pony_rows(),
     },
     {
         "key": "plain",
-        "label": "素の SDXL",
-        "about": "普通の英文で学習したモデル向け。立ち絵の wallpaper と empty background を外し、"
-                 "否定に崩れの語を足すだけ",
+        "label": mark("素の SDXL"),
+        "about": mark("普通の英文で学習したモデル向け。立ち絵の wallpaper と empty background を外し、"
+                      "否定に崩れの語を足すだけ"),
         "rows": {
             "remove": [{"kind": "portrait", "target": "prompt", "text": PORTRAIT_DROP}],
             "add": [

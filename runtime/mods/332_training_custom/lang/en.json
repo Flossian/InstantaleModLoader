@@ -1,0 +1,16 @@
+{
+  "{name}({length})": "{name} ({length})",
+  "（訓練の代金{price}Gに足りない ― 手持ち{gold}G）": "(Not enough for the {price}G training fee: you have {gold}G)",
+  "1年": "1 year",
+  "{count}年": "{count} years",
+  "1ヵ月": "1 month",
+  "{count}ヵ月": "{count} months",
+  "1日": "1 day",
+  "{count}日": "{count} days",
+  "あと{length}。どうする？": "You have {length} remaining. What will you do?",
+  "残り{length}。何をする？": "You have {length} remaining. What will you do?",
+  "{shortest}〜{longest}": "{shortest} to {longest}",
+  "{length}、ひたすら鍛錬した。": "You trained relentlessly for {length}.",
+  "{length}を基礎能力の向上に費やした。": "You spent {length} improving your basic abilities.",
+  "{length}、技を磨くことに費やした。": "You spent {length} honing your techniques."
+}

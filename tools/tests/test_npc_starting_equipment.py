@@ -430,6 +430,20 @@ check("頼み文に武器の細分の一覧がある", "small / medium / long / 
 check("頼み文に防具の細分の一覧がある", "body_armor" in system and "gauntlets" in system, system)
 check("素材用の説明が残っていない", "creature_part" not in system and "}" not in system, system)
 check("user には人物の項目が渡る", "寡黙なガルド" in user and "傭兵" in user, user)
+check("日本語の世界は品名・説明を日本語で頼み、出力の言語の指示を足さない",
+      "- item_name: 日本語の品名。" in system and "- description: 日本語で1〜2文" in system
+      and module.llm.language_rule("en") not in system, system)
+en_system = module._messages({"name": "Gald"}, ["weapon"], lang="en")[0]["content"]
+check("英語の世界は品名・説明を英語で頼み、出力の言語の指示を1行足す",
+      "- item_name: 英語の品名。" in en_system and "- description: 英語で1〜2文" in en_system
+      and en_system.rstrip().endswith(module.llm.language_rule("en")), en_system[-120:])
+check("切る字数は日本語が前の版の値・英語は長め",
+      module.text_limits("ja") == {"item_name": 80, "description": 300}
+      and module.text_limits("en")["description"] == 600 and module.text_limits("ru") == module.text_limits("en"))
+long_en = module._normalise({"items": [{"item_type": "weapon", "item_name": "Old Blade",
+                                        "description": "x" * 500, "item_sub_type": "medium", "rarity": "rare"}]},
+                            {"difficulty_level": 1}, ["weapon"], lang="en")
+check("英語の説明は 300 字で切らない", len(long_en[0]["description"]) == 500, long_en)
 
 # ============================================================ 装備欄の MOD
 print("=== 装備欄の MOD が居る ===")

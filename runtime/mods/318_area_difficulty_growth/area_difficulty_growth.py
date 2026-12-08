@@ -120,10 +120,13 @@ import random
 import sys
 import threading
 
-from instantale_modloader import frames, loads, quest_ends, quest_generation, ui
+from instantale_modloader import frames, i18n, loads, quest_ends, quest_generation, ui
 from instantale_modloader.state import UNKNOWN_WORLD, WorldStore
 
 from . import town_bands
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "area_difficulty.log"
 
@@ -155,8 +158,17 @@ DIFFICULTY_LIMIT = 76
 SCOPE = "all"
 ROLLBACK = False
 ANNOUNCE = "この地に貼り出される依頼は、以前より歯応えのあるものになっている。"
+#: 訳を引く原文（`ANNOUNCE` の既定値と同じ文字列）。設定の値がこの形のときだけ画面の言語で引く。
+DEFAULT_ANNOUNCE_TEXT = i18n.mark("この地に貼り出される依頼は、以前より歯応えのあるものになっている。")
 # 設定画面で街ごとに決めた難易度の範囲を、新しく作られる依頼に使う（`town_bands.py`）。
 TOWN_BANDS_ENABLED = True
+
+
+def announce_text():
+    """段が上がったときの1行。既定の形なら画面の言語で引き、手で書き換えた文は書いたまま出す。"""
+    if ANNOUNCE == DEFAULT_ANNOUNCE_TEXT:
+        return t(DEFAULT_ANNOUNCE_TEXT)
+    return ANNOUNCE
 
 
 def by_area_id(bucket):
@@ -529,7 +541,7 @@ def apply(ctx):
                 # 依頼の終了は報酬・才能・要約と出力が続く。
                 # その最中に差し込むと押し流されるので手が空くのを待つ
                 # （`303_` と同じ。既に確定した出来事なので待ちきれなくても出す）。
-                screen.when_idle(app, lambda: screen.say(app, ANNOUNCE),
+                screen.when_idle(app, lambda: screen.say(app, announce_text()),
                                  proceed_on_timeout=True,
                                  tag="area difficulty announce")
         elif app is not None:

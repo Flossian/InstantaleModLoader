@@ -39,28 +39,46 @@
 """
 import os
 
-from . import alive, hudicons, log_exc, panels, state, ui
+from . import alive, hudicons, i18n, log_exc, panels, state, ui
+
+#: 画面の文の訳（ローダの表 `lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 STORE_ATTR = "_instantale_holdings"
 HOUSES = "houses"
 FACILITIES = "facilities"
 SIDES = (HOUSES, FACILITIES)
-TITLE = "家と施設"
+TITLE = i18n.mark("家と施設")
 ICON_KEY = "holdings"
 #: 一覧の並び（338 の「各地の出来事」10・339 の「勢力と情勢」20 の後）。
 ICON_ORDER = 30
 ICON_IMAGES = tuple(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets",
                                  "holdings{}.png".format(suffix)) for suffix in ("", "_hover", "_click"))
-#: 側ごとの見出し・並びの添え・軒数の言い方・何も無いときの1行。
-SIDE_TEXT = {
-    HOUSES: {"title": "家", "order": "期限の近い順", "count": "家 {}軒", "empty": "持っている家は無い。"},
-    FACILITIES: {"title": "施設", "order": "保管上限に近い順", "count": "施設 {}軒",
-                 "empty": "持っている施設は無い。"},
+#: 側ごとの見出し・並びの添え・何も無いときの1行（画面に出す所で `t()` で引く）。
+COLUMN_TEXT = {
+    HOUSES: {"title": i18n.mark("家"), "order": i18n.mark("期限の近い順"),
+             "empty": i18n.mark("持っている家は無い。")},
+    FACILITIES: {"title": i18n.mark("施設"), "order": i18n.mark("保管上限に近い順"),
+                 "empty": i18n.mark("持っている施設は無い。")},
 }
+#: 側ごとの見出し・並びの添え・軒数の言い方・何も無いときの1行（前からある形。原文のまま）。
+#: 中では `COLUMN_TEXT` と `COUNT_TEXT` を引く（`count` は位置で埋める形なので表で引けない）。
+SIDE_TEXT = {
+    HOUSES: dict(COLUMN_TEXT[HOUSES], count="家 {}軒"),
+    FACILITIES: dict(COLUMN_TEXT[FACILITIES], count="施設 {}軒"),
+}
+#: 上の欄の軒数（`SIDE_TEXT` の `count` と同じ文を、名前で埋める形にしたもの）。
+COUNT_TEXT = {HOUSES: i18n.mark("家 {count}軒"), FACILITIES: i18n.mark("施設 {count}軒")}
+#: 上の欄の片（色の違う片の並びは変えない。TECH.md §5.17）。
+HERE_HEAD = i18n.mark("現在地　")
+HERE_MINE = i18n.mark("（{names}）")
+LIST_SEP = i18n.mark("・")
+GAP = i18n.mark("　　")
+INCOME_HEAD = i18n.mark("　受け取れる売上 合計 ")
 TONES = {"good": (0.376, 0.769, 0.588, 1), "fair": (0.588, 0.804, 0.471, 1),
          "warn": (0.91, 0.659, 0.282, 1), "bad": (0.886, 0.329, 0.282, 1),
          "plain": (0.647, 0.647, 0.647, 1)}
-UNREADABLE = "記録を読めなかった。"
+UNREADABLE = i18n.mark("記録を読めなかった。")
 
 
 def _store():
@@ -78,8 +96,14 @@ def provide(ctx, side, build, write=None):
     if not callable(build):
         raise TypeError("holdings.provide() needs a callable build, got {!r}".format(type(build)))
     _store()["sides"][side] = {"ctx": ctx, "build": build, "write": write}
-    hudicons.add(ctx, ICON_KEY, toggle, images=ICON_IMAGES, order=ICON_ORDER, label=TITLE,
+    # 一覧の行の名前は、一覧を開くたびに今の言語で引き直す（`hudicons` の関数の label）
+    hudicons.add(ctx, ICON_KEY, toggle, images=ICON_IMAGES, order=ICON_ORDER, label=title,
                  write=write, visible=listed)
+
+
+def title():
+    """窓と一覧の行の名前（今の言語）。"""
+    return t(TITLE)
 
 
 def sides():
@@ -136,20 +160,20 @@ def subtitle(model, here_name):
     """上の欄の片の並び `[(文, 色 or None)]`。色の無い片は薄い字。"""
     pieces = []
     if here_name:
-        pieces.append(("現在地　", None))
+        pieces.append((t(HERE_HEAD), None))
         pieces.append((here_name, panels.TEXT))
         here = [name for data in model.values() if data for name in data.get("here") or []]
         if here:
-            pieces.append(("（{}）".format("・".join(here)), None))
-        pieces.append(("　　", None))
-    counts = [SIDE_TEXT[side]["count"].format(int(data.get("count") or 0))
+            pieces.append((t(HERE_MINE, names=t(LIST_SEP).join(here)), None))
+        pieces.append((t(GAP), None))
+    counts = [t(COUNT_TEXT[side], count=int(data.get("count") or 0))
               for side, data in model.items() if data]
     if counts:
-        pieces.append(("・".join(counts), None))
+        pieces.append((t(LIST_SEP).join(counts), None))
     income = [data.get("income") for data in model.values()
               if data and isinstance(data.get("income"), int) and not isinstance(data.get("income"), bool)]
     if income:
-        pieces.append(("　受け取れる売上 合計 ", None))
+        pieces.append((t(INCOME_HEAD), None))
         pieces.append((ui.rewrite_coins("{}G".format(ui.money(sum(income)))), panels.TEXT))
     return pieces
 
@@ -189,11 +213,11 @@ def _card(kit, data):
 def _column_title(kit, side):
     from kivy.uix.boxlayout import BoxLayout
     from kivy.uix.widget import Widget
-    text = SIDE_TEXT[side]
-    row = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * panels.NAME * 1.5,
+    text = COLUMN_TEXT[side]
+    row =BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * panels.NAME * 1.5,
                     spacing=kit.px(14))
-    for widget in (kit.label(text["title"], panels.NAME, wrap=False),
-                   kit.label(text["order"], panels.META, panels.DIM, wrap=False)):
+    for widget in (kit.label(t(text["title"]), panels.NAME, wrap=False),
+                   kit.label(t(text["order"]), panels.META, panels.DIM, wrap=False)):
         widget.pos_hint = {"center_y": 0.5}
         row.add_widget(widget)
     row.add_widget(Widget())
@@ -202,9 +226,9 @@ def _column_title(kit, side):
 
 def _cards_of(kit, side, data):
     if data is None:
-        return [kit.label(UNREADABLE, panels.BODY, panels.DIM)]
+        return [kit.label(t(UNREADABLE), panels.BODY, panels.DIM)]
     cards = [_card(kit, card) for card in data.get("cards") or []]
-    return cards or [kit.label(SIDE_TEXT[side]["empty"], panels.BODY, panels.DIM)]
+    return cards or [kit.label(t(COLUMN_TEXT[side]["empty"]), panels.BODY, panels.DIM)]
 
 
 def build_body(kit, model):
@@ -250,7 +274,7 @@ def toggle(app):
         model = collect(app)
         area = ui.current_area(app)
         here_name = str(getattr(area, "name", "") or "") if area is not None else ""
-        store["view"] = panels.open_window(app, TITLE, lambda kit: build_body(kit, model),
+        store["view"] = panels.open_window(app, title(), lambda kit: build_body(kit, model),
                                            subtitle=subtitle(model, here_name),
                                            on_dismiss=lambda: store.update({"view": None}),
                                            log_exc=log_exc)

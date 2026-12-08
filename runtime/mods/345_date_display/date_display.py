@@ -11,11 +11,16 @@
 
 見張りに渡る文字列の書き換えはローダの窓口 `status_text`（TECH.md §3.3.21）に預け、
 ワールドごとの設定の読みはローダの `state.WorldSettings`（TECH.md §3.12.1）に任せる。
+
+表示の形が既定のままなら、形と名前の無い月の呼び名を画面の言語で引く（`lang/<言語>.json`。TECH.md §5.17）。
+手で書き換えた形は、月の呼び名も含めて書いたまま出す（言語が1行の中で混ざらない）。
 """
 
-from instantale_modloader import durations, frames, loads, state as state_api, status_text, ui
+from instantale_modloader import durations, frames, i18n, loads, state as state_api, status_text, ui
 
 from . import date_rules as rules
+
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "date_display.log"
 
@@ -23,6 +28,10 @@ LOG_BASENAME = "date_display.log"
 START_YEAR = 1
 MONTHS = "31,28,31,30,31,30,31,31,30,31,30,31"
 FORMAT = "Date:{year}年{month}{day}日"
+
+#: 訳を引く原文（`rules.DEFAULT_FORMAT` / `rules.UNNAMED_MONTH` と同じ文字列）。設定の値がこの形のときだけ引く。
+DEFAULT_FORMAT_TEXT = i18n.mark("Date:{year}年{month}{day}日")
+UNNAMED_MONTH_TEXT = i18n.mark("{n}月")
 
 # ワールドごとの設定を置く場所。設定画面（tool.py）だけが書き、ゲーム中は読む。
 STATE_DIRNAME = "date_display"
@@ -111,7 +120,11 @@ def apply(ctx):
         if elapsed is None:
             return None
         refresh_world(app)
-        return rules.format_date(calendar["format"], elapsed, calendar["months"], calendar["start_year"])
+        template = calendar["format"]
+        if template == DEFAULT_FORMAT_TEXT:
+            return rules.format_date(t(template), elapsed, calendar["months"], calendar["start_year"],
+                                     unnamed=t(UNNAMED_MONTH_TEXT))
+        return rules.format_date(template, elapsed, calendar["months"], calendar["start_year"])
 
     def fit(hud):
         """字がアイコンに掛からない行間と字の大きさにする。"""
