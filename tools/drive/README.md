@@ -84,6 +84,7 @@ sh tools/drive/relaunch.sh restore        # 4. 控えへ戻して起動し直す
 | `backup.sh [名前]` | セーブ・世界の骨格（`world_data.json`）・`state\` を `out/backup/<名前>_<日時>/` へコピーする。立ち絵のフォルダはコピーせず、名前の一覧だけ記録する。`state\stable_diffusion\models\`（画像生成のモデル、数 GB。v1.18.0 までは `state\models\`）はコピーしない |
 | `relaunch.sh [restore] [title]` | ゲームを閉じて起動し直し、注入・タイトル画面・世界の一覧・遊べる画面を順に待つ。`restore` と `title` は両方付けてよい（順は問わない）。知らない引数は、ゲームを閉じる前にエラーで止まる。注入は GUI と同じく、ゲームの Python の初期化とウィンドウの出現を待ってから流す（`watcher.py --once`）。`restore` を付けると、起動の前にバックアップへ戻す。`title` を付けるとタイトル画面で止め、世界は選ばない（キャラのまだ居ない世界へ進むとき）。世界を選ぶ前に、ローダの再適用の終わりを `wait_boot_settled` で待つ（再適用の間はフックが抜けていて、MOD の施設の中のセーブを読むと落ちる） |
 | `reload.sh` | ゲームを閉じずにタイトル画面へ戻り、同じ世界を読み直す（約9秒）。保存とロードをまたいで値が残るかの確認に使う |
+| `bulk.sh` | ゲームを起動し直して、`IML_DRIVE_WORLD` の世界の一括生成を始める。進みは `out/world_bulk.log` |
 | `waitchoice.sh 文字 [秒]` | その選択肢が並ぶまで待つ（`w` の中身）。終了コードは 0 並んだ / 1 時間切れ / 2 ゲームオーバー / 3 別の画面で落ち着いた |
 | `nav.sh` | 上のコマンドを読み込む |
 | `common.sh` | ほかのシェルスクリプトが読む共通部分。直には動かさない |
@@ -123,6 +124,17 @@ python tools/drive/drive.py <ファイル> --args '<JSON>' --wait <秒>
 | `clickimage.py` | `image` | 文字の無い画像のボタンを、画像のファイル名の一部で押す（キャラを作る画面のランダム作成のボタン `dice_1` など） |
 | `settingwindow.py` | `press` | ゲームの設定の画面（歯車）を開いて中のボタンを並べ、`press` の文字のボタンを押す（「画像の再生成(img2img)」など） |
 | `screenwait.py` | `leave`・`texts`・`enabled`・`timeout` | 遊ぶ画面の手待ちで見分けられない段階を待つ。画面の名前が変わる・文字が見える・ボタンが押せるようになる、のどれか |
+| `closemodals.py` | | 開いている画面（ModalView）をすべて閉じる |
+| `modwindows.py` | `keys`・`prefix`・`out` | MOD の一覧の画面を `keys` の順に開いて撮る |
+| `facilities.py` | | 今いる土地の区画と施設を並べる |
+| `equipped.py` | | 主人公の持ち物と装備を鍵つきで並べる |
+| `hoveritem.py` | `name` | 持ち物の品にマウスを載せ、詳細の箱の位置と大きさを書く |
+| `makeitem.py` | `from`・`key`・`set`・`attrs` | 手本の品の内容を写して、主人公の持ち物に新しい品を作る。`from` は手本の鍵（`equipped.py` で見る） |
+| `setitem.py` | `key`・`set`・`attrs` | 主人公の持ち物の品の値を書き換える |
+| `imagepick.py` | `jobs` | 分類と外見文の組ごとに、ゲームが選ぶ品の絵を並べる。選んだ理由は `out/item_image.log` に出る |
+| `craftbench.py` | `drag`・`back`・`click`・`hover`・`hold`・`text`・`ask`・`choose`・`make`・`again` | `352_craft_overhaul` の作業台を動かす。品の移動は本物のタッチを送る |
+| `forgebench.py` | `list`・`drag`・`back`・`click`・`hold`・`unhold` | `351_blacksmith_overhaul` の鍛冶場を動かす |
+| `llmstub.py` | `mod`・`off` | その MOD からの LLM の呼び出しを止める（答えなしとして返す）。`off` で戻す |
 
 ### 世界とキャラを作る
 
