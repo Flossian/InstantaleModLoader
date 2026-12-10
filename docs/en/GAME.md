@@ -476,7 +476,7 @@ display_button_load(dt)             sees True, draws the current list, and does 
   the battle turn (`battle`), the referee (`quest_referee_phase`), quest search (`search_quest`) and so on.
   At the close of a battle, 7 lines ran side by side, and the dots advanced about 24 frames per second (about 3.4 frames with one).
   It has not been measured without MODs, but since what calls it is the game's code, it should be the same.
-  `140_fix_busy_dots_speed` stops the surplus lines and returns it to one
+  `152_fix_small_bugs` stops the surplus lines and returns it to one
 - The Clock removes a one-shot reservation from the list (`Clock.get_events()`) before calling it
   (`ClockEvent.tick` of Kivy 2.3.0. It is called after `if not self.loop: self.cancel()`).
   Within a `display_button_load` called from the Clock, the `display_button_load` visible in the list is only the other lines
@@ -1092,7 +1092,7 @@ In the real game with `233_probe_colosseum` version 3, the app was compared befo
 - Even if you open the bag during the dot advance in battle, the battle panel is folded (`[384, 456.3]` → `[0, 0]`. The same with `333_` disabled).
   The enemy panel update (it runs from `update_enemy_info` through the swapping of `enemy_info`) runs about 1 second after a move, so if they overlap it crashes with the division by 0 above.
   If the update stops on the division, the next move, which looks up by the enemy's name, stops with the `KeyError` of `resolve_opponents` (observed once in a run where I called the update and made it fail midway).
-  The fix is `148_fix_enemy_panel_crash` ([VERIFICATION §3.123](../verification/3.123.md)).
+  The fix is `152_fix_small_bugs` ([VERIFICATION §3.123](../verification/3.123.md)).
 - A companion who has fallen is likewise only removed from the list by `check_character_death` and is not set aside.
   A companion on the list moves together with the protagonist, so originally has no place of their own (`location` area / node / facility)
   (even in the record before the battle, the places of the companions on the list were all None).
@@ -3104,7 +3104,7 @@ The multiplier on ability scores is decided by the part and the stage.
   The stage of `body_parts` stays, but when `Character.__init__` rebuilds `ability_scores`, it does not apply the multipliers.
   Until `check_body_damage` runs next, injuries do not affect the ability scores.
   The stamina cap is kept in the save, so it stays lowered.
-  `149_fix_injury_after_load` fixes this by calling `update_ability_scores` after loading
+  `152_fix_small_bugs` fixes this by calling `update_ability_scores` after loading
 - Injuries are applied by the quest event roll (`QuestEventManager.method_1` → `check_body_damage`).
   In one go `injury` rose by 3 or 9 (3 records).
   The battle referee's response also has a `body_part_damage` slot, but all 4 that remain in the records were empty
@@ -4150,6 +4150,25 @@ I decoded a real save and compared them:
 
 Only the numbering reaches both, and the actual objects are added to only one.
 
+#### Dungeons made during play do not advance the `facility` counter
+
+There are two functions that make a quest dungeon.
+
+| | A town's initial quests | Quests searched for during play |
+| --- | --- | --- |
+| Function | `save_area_json:generate_quest_area` | `World.generate_quest_area` |
+| `index['area']` / `index['node']` | advances | advances |
+| `index['facility']` | advances | does not advance |
+
+`World.generate_quest_area` starts numbering facilities from `index['facility']`, but does not write back what it used.
+The next dungeon also starts from the same number, and facilities in separate dungeons have the same id.
+In a real save, 6 dungeons were added between two points in time, `area` and `node` advanced by 6, `facility` did not move, and all 6 started from the same number (VERIFICATION.md §3.153).
+In the real game with no MODs at all, making 2 quests also advanced only `area` and `node`.
+
+A facility id is unique only within a land (§2.7), so this alone does not cause an overwrite.
+Even if you set the counter to "largest existing + 1", it falls behind again with the next dungeon.
+`152_fix_small_bugs` advances the counter before and after a dungeon is made.
+
 The top-level keys
 `areas` / `index` / `language` / `npcs` / `quests` / `story_quests` / `version` /
 `world_data` are common, and only the save side has `game_variables` and `player_data`.
@@ -4915,4 +4934,4 @@ Make the fake `on_button_press` the same shape as the real one too
 (build `getattr(__main__, cls_name)(app, *args)` and pass it to `process_choice`).
 For a MOD that judges by looking at the stack, make the test call it from the same caller as in production.
 
-<!-- ja-source: 0=da39a3ee5e 1=e6d82a48a2 2:1=ecfb875388 3:1.1=42d598e0a1 4:1.2=17433667fd 5:1.3=e65e7b4a5e 6:1.4=192f1e5169 7:1.5=e5774fb3ed 8=b57e7e09d2 9:1.6=36fe0eda32 10:1.7=129d35e1f7 11:1.8=a095e9384f 12:2=19fc378e6a 13:2.1=c03a173a41 14:2.2=c26444eac6 15=af2d762e1a 16=526864b257 17:2.3=c8da566b0c 18=9deaf1eb34 19=bc6184bb7e 20:2.4=7cf65caa8c 21:2.5=1a47da8682 22=084dc90baf 23:2.6=0ce4e3295d 24=570939e323 25:2.7=d64fcda6e7 26=293a029464 27:2.8=ff0947f01b 28=e68afcea98 29=8c73bc383b 30=6c15697d37 31:2.9=ea176275f0 32:2.9.1=d9d435e576 33=607af89003 34=deb15d7f4f 35=91c40af472 36=430c9559a4 37=6998e5cbc0 38=abd3b43762 39:2.10=bdcadf0b9c 40=11f5fd611c 41=e1640cea7a 42=daa5ee413b 43:2.10.1=25376284f7 44:2.10.2=16d26cd702 45=6af9bbd404 46=ce9a576d90 47=62ad22703a 48=11332bcc81 49:2.10.3=ae4d570aa9 50=57c321c860 51=42b7421d26 52=7dc596f979 53=c85489b266 54:2.10.4=c2b12a9cd0 55=8b0ef65a9c 56=92d45e7e81 57=bd0b959ebb 58=e21c0f29df 59=aa3e0c41a5 60:2.10.5=311f8f4106 61:2.11=16f0d8ec6e 62=eaa41e2a4a 63=bec6640652 64=bdcd4e584c 65:2.12=6d5ff93e94 66=82a2d4ae7f 67=42ceaff4cc 68=dc260219e7 69=cd414873ac 70=e3e41881d3 71=66476f9b42 72=1723a0142f 73=22ffcea2f3 74:2.12.1=8cd2e60e67 75:2.12.2=f5b276c317 76:2.12.3=80129c4b64 77:2.13=995af1de76 78:2.13.1=ebf0d3f535 79:2.13.1.1=e6a128252e 80:2.13.1.2=8fef64efab 81:2.13.1.3=4846928425 82:2.13.1.4=2b1671077c 83:2.13.1.5=d70060187c 84=32ca49674d 85:2.13.2=ae77ec3e19 86=c6994f78be 87=216ca8ad7e 88=61c96a9292 89=0f6423d7c6 90=b0375b2028 91=b27f2bb514 92:2.13.3=3ecb1f69fa 93:2.13.4=63c740c945 94:2.14=36bc54be86 95:2.14.1=2bf97f9640 96:2.14.2=146877bc21 97=7b114b3863 98=da71307930 99:2.15=7b6139e231 100:2.16=e9790fec97 101:2.17=75d6b25746 102=ebbaedeb44 103=6bb0e05719 104=8e0366282b 105=1d5b3ce7ca 106=1713e6bf0f 107=34990afd82 108:2.18=ab8cd4d211 109=62cd2a5ee8 110:2.19=6263869ef9 111:2.19.1=9329fa0ebf 112:2.20=1a945c3cde 113=f1d5f7f312 114=cb997dc1a3 115=045416239e 116=d93d536d7b 117=e04726ea38 118=4e63f5ad9b 119=a5d28aa755 120:2.21=b7b4b91a4f 121:2.21.1=68e54ef03c 122:2.21.2=cd7b803383 123:2.21.3=f7720da412 124:2.21.4=38ac46d62a 125:2.22=c82f4450bb 126:2.23=1625ffa9a3 127=0cfafe9ed7 128:2.24=c1201ad7dd 129:2.25=68aa826a5e 130:2.25.1=efefae96d0 131:2.25.2=932babdbbd 132:2.26=47d497d448 133:2.27=68f843a702 134=498c73f6e7 135=8da2250bd9 136:2.28=5c6bca633b 137=bd0441bb20 138=ed443f5580 139:2.29=34408fd1b6 140=a94ffbb839 141=664c36a317 142:2.29.1=3ca4849716 143:2.30=de747a3def 144=33d21ea6ad 145=1045ad2cd8 146=584da19ff8 147=b5ebbaea45 148:2.31=1f9038d354 149=098c647f3f 150=e55321601a 151:2.32=673d8ada4f 152:2.33=a167838055 153=3be8d45ad4 154=c893dd3f87 155:2.34=5195a2af97 156:2.35=efc5c52b99 157=7240e84c23 158:2.36=7e05c95abe 159:3=8098405c80 -->
+<!-- ja-source: 0=da39a3ee5e 1=e6d82a48a2 2:1=ecfb875388 3:1.1=42d598e0a1 4:1.2=17433667fd 5:1.3=e65e7b4a5e 6:1.4=192f1e5169 7:1.5=e5774fb3ed 8=b57e7e09d2 9:1.6=36fe0eda32 10:1.7=129d35e1f7 11:1.8=a095e9384f 12:2=19fc378e6a 13:2.1=c03a173a41 14:2.2=c26444eac6 15=af2d762e1a 16=526864b257 17:2.3=c8da566b0c 18=9deaf1eb34 19=bc6184bb7e 20:2.4=8a7d2b6ac1 21:2.5=1a47da8682 22=084dc90baf 23:2.6=0ce4e3295d 24=570939e323 25:2.7=d64fcda6e7 26=293a029464 27:2.8=ff0947f01b 28=e68afcea98 29=8c73bc383b 30=6c15697d37 31:2.9=ea176275f0 32:2.9.1=d9d435e576 33=607af89003 34=deb15d7f4f 35=91c40af472 36=430c9559a4 37=6998e5cbc0 38=abd3b43762 39:2.10=bdcadf0b9c 40=3d3fc85717 41=e1640cea7a 42=daa5ee413b 43:2.10.1=25376284f7 44:2.10.2=16d26cd702 45=6af9bbd404 46=ce9a576d90 47=62ad22703a 48=11332bcc81 49:2.10.3=ae4d570aa9 50=57c321c860 51=42b7421d26 52=7dc596f979 53=c85489b266 54:2.10.4=c2b12a9cd0 55=8b0ef65a9c 56=92d45e7e81 57=bd0b959ebb 58=e21c0f29df 59=aa3e0c41a5 60:2.10.5=311f8f4106 61:2.11=16f0d8ec6e 62=eaa41e2a4a 63=bec6640652 64=bdcd4e584c 65:2.12=6d5ff93e94 66=82a2d4ae7f 67=42ceaff4cc 68=dc260219e7 69=cd414873ac 70=e3e41881d3 71=66476f9b42 72=1723a0142f 73=22ffcea2f3 74:2.12.1=8cd2e60e67 75:2.12.2=f5b276c317 76:2.12.3=80129c4b64 77:2.13=995af1de76 78:2.13.1=ebf0d3f535 79:2.13.1.1=e6a128252e 80:2.13.1.2=8fef64efab 81:2.13.1.3=4846928425 82:2.13.1.4=2b1671077c 83:2.13.1.5=d70060187c 84=32ca49674d 85:2.13.2=ae77ec3e19 86=c6994f78be 87=216ca8ad7e 88=61c96a9292 89=0f6423d7c6 90=b0375b2028 91=b27f2bb514 92:2.13.3=3ecb1f69fa 93:2.13.4=63c740c945 94:2.14=36bc54be86 95:2.14.1=2bf97f9640 96:2.14.2=146877bc21 97=7b114b3863 98=da71307930 99:2.15=7b6139e231 100:2.16=e9790fec97 101:2.17=75d6b25746 102=ebbaedeb44 103=6bb0e05719 104=8e0366282b 105=1d5b3ce7ca 106=1713e6bf0f 107=34990afd82 108:2.18=ab8cd4d211 109=62cd2a5ee8 110:2.19=6263869ef9 111:2.19.1=5f07c07ad1 112:2.20=1a945c3cde 113=f1d5f7f312 114=cb997dc1a3 115=045416239e 116=d93d536d7b 117=e04726ea38 118=4e63f5ad9b 119=a5d28aa755 120:2.21=b7b4b91a4f 121:2.21.1=68e54ef03c 122:2.21.2=cd7b803383 123:2.21.3=f7720da412 124:2.21.4=38ac46d62a 125:2.22=c82f4450bb 126:2.23=1625ffa9a3 127=0cfafe9ed7 128:2.24=c1201ad7dd 129:2.25=68aa826a5e 130:2.25.1=efefae96d0 131:2.25.2=932babdbbd 132:2.26=47d497d448 133:2.27=68f843a702 134=498c73f6e7 135=8da2250bd9 136:2.28=9bf59028ee 137=3156cfc214 138=bd0441bb20 139=ed443f5580 140:2.29=34408fd1b6 141=a94ffbb839 142=664c36a317 143:2.29.1=3ca4849716 144:2.30=de747a3def 145=33d21ea6ad 146=1045ad2cd8 147=584da19ff8 148=b5ebbaea45 149:2.31=1f9038d354 150=098c647f3f 151=e55321601a 152:2.32=673d8ada4f 153:2.33=a167838055 154=3be8d45ad4 155=c893dd3f87 156:2.34=5195a2af97 157:2.35=efc5c52b99 158=7240e84c23 159:2.36=7e05c95abe 160:3=8098405c80 -->

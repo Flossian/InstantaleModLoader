@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""140_fix_busy_dots_speed をゲーム抜きで通す。
+"""待機表示の「…」の速さ（`152_fix_small_bugs` の `busy_dots`）をゲーム抜きで通す。
 
     python tools/tests/test_fix_busy_dots_speed.py
 
@@ -66,7 +66,7 @@ class App:
 
 
 class FakeCtx:
-    _mod = "140_fix_busy_dots_speed"
+    _mod = "152_fix_small_bugs"
 
     def __init__(self, out_dir):
         self.out_dir = out_dir
@@ -104,7 +104,7 @@ kivy.clock = kivy_clock
 sys.modules["kivy"] = kivy
 sys.modules["kivy.clock"] = kivy_clock
 
-path = os.path.join(MODS_DIR, "140_fix_busy_dots_speed", "fix_busy_dots_speed.py")
+path = os.path.join(MODS_DIR, "152_fix_small_bugs", "busy_dots.py")
 spec = importlib.util.spec_from_file_location("fix_busy_dots_speed", path)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)

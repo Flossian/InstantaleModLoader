@@ -459,7 +459,7 @@ display_button_load(dt)             True を見て今の一覧を描画し、予
   呼んでいた処理は、会話の始まり（`conversation_start_method_0` の中から `_1` がもう1本）・会話の続き（`conversation_continued`）・戦闘の始め（`start_battle` → `sb_1`）と終わり（`end_phase`）・戦闘の手番（`battle`）・審判（`quest_referee_phase`）・依頼探し（`search_quest`）など。
   戦闘の締めでは7本並び、点が1秒に約24コマ進んだ（1本なら約3.4コマ）。
   MOD なしの状態では測っていないが、呼んでいるのはゲームのコードなので同じはず。
-  `140_fix_busy_dots_speed` が余った本を止めて1本に戻す
+  `152_fix_small_bugs` が余った本を止めて1本に戻す
 - Clock は1回きりの予約を、呼び出す前に一覧（`Clock.get_events()`）から外す（Kivy 2.3.0 の `ClockEvent.tick`。`if not self.loop: self.cancel()` の後で呼ぶ）。
   Clock から呼ばれた `display_button_load` の中で一覧に見える `display_button_load` は、ほかの本だけ
 - 待機を終えるときは、ワーカーで `is_button_enabled = True` → `refresh_choice_buttons` と進み、次のフレームで今の一覧を描画する。
@@ -1027,7 +1027,7 @@ MOD 側でも「戦闘中は出さない」条件に使われるので、フラ�
 - 戦闘の点送りの最中に鞄を開いても、戦闘の欄は折りたたまれる（`[384, 456.3]` → `[0, 0]`。`333_` を無効にしても同じ）。
   敵の欄の更新（`update_enemy_info` から `enemy_info` の差し替えを通って走る）は手の約1秒後に走るので、重なると上の 0 除算で落ちる。
   更新が割り算で止まると、敵の名前で引く次の手が `resolve_opponents` の `KeyError` で止まる（更新を呼んで途中で失敗させた回で1回観察）。
-  修正は `148_fix_enemy_panel_crash`（[VERIFICATION §3.123](verification/3.123.md)）。
+  修正は `152_fix_small_bugs`（[VERIFICATION §3.123](verification/3.123.md)）。
 - 倒れた仲間も同じく `check_character_death` で一覧から外されるだけで、退避されない。
   一覧に居る仲間は主人公と一緒に動くので、もともと居場所（`location` の area / node / facility）を持たない。
   戦闘の前の記録でも、一覧に居る仲間の居場所はすべて None だった。
@@ -2973,7 +2973,7 @@ player.body_parts = {"head": {"injury": 0, "stage": "intact", "state": "", "desc
   `body_parts` の段階は残るが、`Character.__init__` が `ability_scores` を作り直すときに倍率を掛けない。
   次に `check_body_damage` が走るまで、怪我は能力値に効いていない。
   体力の上限はセーブに残るので下がったまま。
-  `149_fix_injury_after_load` が読み込みの後に `update_ability_scores` を呼んで直す
+  `152_fix_small_bugs` が読み込みの後に `update_ability_scores` を呼んで直す
 - 怪我が付くのは依頼の出来事の判定（`QuestEventManager.method_1` → `check_body_damage`）。
   1回で `injury` が 3 か 9 増えた（記録は3件）。
   戦闘の審判の応答にも `body_part_damage` の枠があるが、記録に残った4回はどれも空だった
@@ -3979,6 +3979,25 @@ app.save_data_dict   saves\<世界>\savedata.json
 - `index`（採番）は両方とも同じところまで進んでいる
 
 採番だけが両方に届いていて、実体が片方にしか足されていない。
+
+#### 遊んでいる最中のダンジョンは `facility` のカウンタを進めない
+
+依頼のダンジョンを作る関数は2つある。
+
+| | 街の初期依頼 | 遊んでいる最中に探した依頼 |
+| --- | --- | --- |
+| 関数 | `save_area_json:generate_quest_area` | `World.generate_quest_area` |
+| `index['area']` / `index['node']` | 進む | 進む |
+| `index['facility']` | 進む | 進まない |
+
+`World.generate_quest_area` は施設の id を `index['facility']` から振り始めるが、使ったぶんを書き戻さない。
+次のダンジョンも同じ番号から始まり、別々のダンジョンの施設が同じ id を持つ。
+実セーブでは、2つの時点の間にダンジョンが6つ増えて `area` と `node` は6ずつ進み、`facility` は動かず、6つとも同じ番号から始まっていた（VERIFICATION.md §3.153）。
+MOD を1本も入れない実機でも、依頼を2件作ると `area` と `node` だけが進んだ。
+
+施設 id は土地の中でしか一意でないので（§2.7）、これだけでは上書きは起きない。
+カウンタを「実在の最大 + 1」へ直しても、次のダンジョンでまた遅れる。
+`152_fix_small_bugs` が、ダンジョンを作る前後でカウンタを進める。
 
 トップレベルのキーは `areas` / `index` / `language` / `npcs` / `quests` / `story_quests` / `version` / `world_data` が共通で、save 側だけが `game_variables` と `player_data` を持つ。
 `free_facility_enabled` と `free_facility_programs` は、そのフラグを立てた世界にだけ在る。

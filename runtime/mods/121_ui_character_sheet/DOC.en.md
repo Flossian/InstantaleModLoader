@@ -64,7 +64,7 @@ Even at stage 4 the ability scores only go down; you neither lose the part nor d
 When an ability score row shows only a multiplier, such as `耐久 ×0.95` (`Con ×0.95`), in gray, that multiplier is not affecting the current ability score.
 Right after loading a save, the game resets only the ability scores to their original values while keeping the injuries.
 The next time the injury check runs in a quest event, they take effect again.
-If `149_fix_injury_after_load` is installed, they take effect from right after loading.
+If `152_fix_small_bugs` is installed, they take effect from right after loading.
 
 The portrait is outside the character sheet, so it does not move.
 The sheet expands to the left, up and down, and the right side stops where it does not overlap the portrait.
@@ -87,6 +87,6 @@ the expanded dimensions do not return for that session (they return if you resta
 | The panel does not expand | The `character sheet: panel at ...` line in `out\modloader.log`. If it is not there, the character sheet was not found |
 | It cuts into other panels | The same line shows the actual four edges. Lowering the panel bottom edge (`枠の下端`, default 0.65) brings it back up |
 | The lawfulness stays empty | If N in `character sheet: N area(s)` is 0, no lawfulness has been given in any area yet |
-| The ability scores in the health status description are gray | After reloading, the injuries are not affecting the ability scores. It is as explained above and is not a bug in the MOD. Installing `149_fix_injury_after_load` makes it stop appearing |
+| The ability scores in the health status description are gray | After reloading, the injuries are not affecting the ability scores. It is as explained above and is not a bug in the MOD. Installing `152_fix_small_bugs` makes it stop appearing |
 
-<!-- ja-source: 0=da39a3ee5e 1=fb89a270d3 2=46ee2e3f9a -->
+<!-- ja-source: 0=da39a3ee5e 1=e83d143510 2=b7b32b3ba5 -->

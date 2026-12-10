@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""読み込みの後に、怪我を掛けた能力値へ組み直す（`149_fix_injury_after_load`）。
+"""読み込みの後に、怪我を掛けた能力値へ組み直す（`152_fix_small_bugs` の `injury_after_load`）。
 
 ゲームは読み込みで `ability_scores` を元の能力値から作り直し、怪我の倍率を掛けない（GAME.md §2.19.1）。
 読み込みの後に `update_ability_scores` を1回呼ぶ。体力の上限には触らない。
@@ -15,7 +15,7 @@ if RUNTIME_DIR not in sys.path:
 
 from instantale_modloader import gates, loads  # noqa: E402
 
-MOD_FILE = os.path.join(RUNTIME_DIR, "mods", "149_fix_injury_after_load", "fix_injury_after_load.py")
+MOD_FILE = os.path.join(RUNTIME_DIR, "mods", "152_fix_small_bugs", "injury_after_load.py")
 PARTS = ("head", "body", "arms", "legs", "organs", "sanity")
 BASE = {"strength": 30, "dexterity": 30, "constitution": 30, "intelligence": 16, "wisdom": 22, "charisma": 30}
 

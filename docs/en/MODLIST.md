@@ -9,7 +9,7 @@ Edits made here by hand are lost the next time it is generated.
 Edit each MOD's `mod.json` or the heading of its `DOC.en.md` instead.
 The Japanese original is [MODLIST.md](../MODLIST.md).
 
-168 bundled MODs (Core 2 / Fixes 53 / Features 61 / Probes 52).
+169 bundled MODs (Core 2 / Fixes 54 / Features 61 / Probes 52).
 16 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
 4 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
 
@@ -38,7 +38,7 @@ Does not change the game. Captures the original state before other MODs touch it
 
 ---
 
-## Fixes (53)
+## Fixes (54)
 
 Fixes the game's bugs and inconveniences.
 
@@ -83,7 +83,7 @@ Fixes the game's bugs and inconveniences.
 | [`137_fix_npc_skill_uses`](MODS.md#137_fix_npc_skill_uses-companions-and-enemies-stop-using-spent-skills-and-active-buffs-and-debuffs-and-resting-at-an-inn-restores-their-uses) | NPCs stop using spent skills and stop recasting buffs | Companions and enemies stop using spent skills and active buffs and debuffs, and resting at an inn restores their uses | - |  |
 | [`138_fix_character_image_refresh`](MODS.md#138_fix_character_image_refresh-regenerated-portraits-and-faces-show-up-immediately) | Regenerated portraits and faces show up right away | Regenerated portraits and faces show up immediately | - |  |
 | [`139_fix_quest_generation_runaway`](MODS.md#139_fix_quest_generation_runaway-fix-quest-generation-that-never-finishes-and-fails) | Quest generation runaway fix | Fix quest generation that never finishes and fails | 1 |  |
-| [`140_fix_busy_dots_speed`](MODS.md#140_fix_busy_dots_speed-run-the-waiting-dots-at-their-normal-speed) | Waiting dots at their normal speed | Run the waiting dots at their normal speed | - |  |
+| [`140_fix_busy_dots_speed`](MODS.md#140_fix_busy_dots_speed-run-the-waiting-dots-at-their-normal-speed) | Waiting dots at their normal speed | Run the waiting dots at their normal speed | - | Merged in 152_fix_small_bugs |
 | [`141_ui_free_input_echo`](MODS.md#141_ui_free_input_echo-keep-text-sent-outside-conversations-in-the-story-text) | Show what you typed outside conversations | Keep text sent outside conversations in the story text | - |  |
 | [`142_balance_quest_stamina`](MODS.md#142_balance_quest_stamina-change-the-stamina-lost-on-quest-clears-by-difficulty-and-damage-taken) | Quest clears cost stamina by difficulty and damage taken | Change the stamina lost on quest clears by difficulty and damage taken | 7 |  |
 | [`143_fix_random_character`](MODS.md#143_fix_random_character-make-randomly-created-characters-fit-the-world-setting-and-vary-how-they-are-built) | Dice-rolled characters fit the world and vary | Make randomly created characters fit the world setting, and vary how they are built | 6 |  |
@@ -91,10 +91,11 @@ Fixes the game's bugs and inconveniences.
 | [`145_fix_world_overview`](MODS.md#145_fix_world_overview-use-the-world-overview-you-entered-as-it-is) | Keep the world overview you wrote | Use the world overview you entered as it is | 1 |  |
 | [`146_fix_save_only_entities`](MODS.md#146_fix_save_only_entities-fix-the-crash-on-facilities-and-people-that-exist-only-in-the-save) | Fix crashes on places and people that exist only in the save | Fix the crash on facilities and people that exist only in the save | 1 |  |
 | [`147_fix_party_flee`](MODS.md#147_fix_party_flee-when-the-protagonist-flees-the-party-flees-the-battle-too) | Party members flee with you when you flee a battle | When the protagonist flees, the party flees the battle too | - |  |
-| [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-the-game-no-longer-crashes-when-you-open-your-items-during-a-battle) | The game no longer crashes when you open your items during a battle | The game no longer crashes when you open your items during a battle | - |  |
-| [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-injuries-keep-lowering-ability-scores-after-loading-a-save) | Injuries keep lowering your abilities after you load a save | Injuries keep lowering ability scores after loading a save | - |  |
+| [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-the-game-no-longer-crashes-when-you-open-your-items-during-a-battle) | The game no longer crashes when you open your items during a battle | The game no longer crashes when you open your items during a battle | - | Merged in 152_fix_small_bugs |
+| [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-injuries-keep-lowering-ability-scores-after-loading-a-save) | Injuries keep lowering your abilities after you load a save | Injuries keep lowering ability scores after loading a save | - | Merged in 152_fix_small_bugs |
 | [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-a-party-member-with-affinity-50-or-more-becomes-a-companion-when-you-socialize-at-an-inn) | Party members with affinity 50 or more become companions when you socialize at an inn | A party member with affinity 50 or more becomes a companion when you socialize at an inn | - |  |
 | [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-fixes-for-errors-and-missing-text-in-translated-displays) | Fixes for errors and missing text in translated displays | Fixes for errors and missing text in translated displays | - |  |
+| [`152_fix_small_bugs`](MODS.md#152_fix_small_bugs-fix-small-bugs-in-the-game-all-in-one) | Fixes for small bugs in the game | Fix small bugs in the game, all in one | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-prevent-requests-with-no-user-role-from-going-unanswered-or-being-refused-with-gemini-and-claude-on-cloud-apis) | User Role Fix (Gemini / Claude) | Prevent requests with no user role from going unanswered or being refused with Gemini and Claude on cloud APIs | - | Merged in 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-make-food-drink-and-medicine-that-lack-consume-on-right-click-usable) | Food and medicine that lack Consume become usable | Make food, drink and medicine that lack "Consume" on right-click usable | 1 |  |
 

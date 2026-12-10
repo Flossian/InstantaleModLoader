@@ -1225,7 +1225,7 @@ item_key = claim(app, "item", write=write)     # "item_<n>" の書式で返る
 ```
 
 `ids.audit(app)` は採番カウンタが実在に追いついていない種類を並べる（`make_npc` が採番の前に呼び、ログに `ids: index behind existing ids:` を残す）。
-セーブエディタで足した施設も採番カウンタを進めていない（実セーブで facility がカウンタ 230 に対し実在 234）。
+実セーブで `facility` が遅れている（カウンタ 230 に対し実在 234 など）のは、遊んでいる最中のダンジョンの生成がカウンタを進めないゲームの不具合で、`152_fix_small_bugs` が直す（GAME.md §2.28）。
 
 > `import state` ではなく関数を直に import する。
 > `301_` は `apply()` の中に `state = {...}` というローカル変数を持っている。

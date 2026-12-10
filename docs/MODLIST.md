@@ -8,7 +8,7 @@
 手で書き換えても次の生成で消える。
 直す先は各 MOD の `mod.json` か MODS.md の見出し。
 
-同梱 168 本（基盤 2 / 修正 53 / 追加 61 / 計測 52）。
+同梱 169 本（基盤 2 / 修正 54 / 追加 61 / 計測 52）。
 うち 16 本は外部の MOD 作者からの提供（下の「提供を受けた MOD」）。
 ほかに 4 本は自作だが、外部からの提案を取り込んでいる（下の「提案を取り込んだ MOD」）。
 
@@ -37,7 +37,7 @@
 
 ---
 
-## 修正（53本）
+## 修正（54本）
 
 ゲームのバグ・不便を直す。
 
@@ -82,7 +82,7 @@
 | [`137_fix_npc_skill_uses`](MODS.md#137_fix_npc_skill_uses-仲間と敵は使い切ったスキルと効果中の強化弱体を使わず宿で休むと回数が戻る) | 仲間と敵は使い切ったスキルと効果中の強化・弱体を使わず、宿で休むと回数が戻る | 仲間と敵は使い切ったスキルと効果中の強化・弱体を使わず、宿で休むと回数が戻る | - |  |
 | [`138_fix_character_image_refresh`](MODS.md#138_fix_character_image_refresh-再生成した立ち絵と顔がその場で表示に反映される) | 再生成した立ち絵と顔がその場で表示に反映される | 再生成した立ち絵と顔がその場で表示に反映される | - |  |
 | [`139_fix_quest_generation_runaway`](MODS.md#139_fix_quest_generation_runaway-依頼の生成が終わらずに失敗するのを直す) | 依頼の生成で敵が増え続ける件の修正 | 依頼の生成が終わらずに失敗するのを直す | 1 |  |
-| [`140_fix_busy_dots_speed`](MODS.md#140_fix_busy_dots_speed-待機表示のを普段の速さで流す) | 待機表示の「…」を普段の速さで流す | 待機表示の「…」を普段の速さで流す | - |  |
+| [`140_fix_busy_dots_speed`](MODS.md#140_fix_busy_dots_speed-待機表示のを普段の速さで流す) | 待機表示の「…」を普段の速さで流す | 待機表示の「…」を普段の速さで流す | - | 取込済 152_fix_small_bugs |
 | [`141_ui_free_input_echo`](MODS.md#141_ui_free_input_echo-会話の外で送った文も本文に残す) | 会話の外で送った文も本文に残す | 会話の外で送った文も本文に残す | - |  |
 | [`142_balance_quest_stamina`](MODS.md#142_balance_quest_stamina-依頼のクリアで減るスタミナを難易度と被弾で変える) | 依頼のクリアで減るスタミナを難易度と被弾で変える | 依頼のクリアで減るスタミナを難易度と被弾で変える | 7 |  |
 | [`143_fix_random_character`](MODS.md#143_fix_random_character-ランダムで作るキャラを世界観に合わせ作りもばらつかせる) | ランダムで作るキャラを世界観に合わせ、作りもばらつかせる | ランダムで作るキャラを世界観に合わせ、作りもばらつかせる | 6 |  |
@@ -90,10 +90,11 @@
 | [`145_fix_world_overview`](MODS.md#145_fix_world_overview-入力した世界の概要をそのまま使う) | 入力した世界の概要をそのまま使う | 入力した世界の概要をそのまま使う | 1 |  |
 | [`146_fix_save_only_entities`](MODS.md#146_fix_save_only_entities-セーブにしか無い施設人物で落ちるのを直す) | セーブにしか無い施設・人物で落ちるのを直す | セーブにしか無い施設・人物で落ちるのを直す | 1 |  |
 | [`147_fix_party_flee`](MODS.md#147_fix_party_flee-主人公が逃げると仲間も一緒に戦闘から逃げる) | 主人公が逃げると仲間も一緒に戦闘から逃げる | 主人公が逃げると仲間も一緒に戦闘から逃げる | - |  |
-| [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-戦闘中に持ち物を開いてもゲームが落ちない) | 戦闘中に持ち物を開いてもゲームが落ちない | 戦闘中に持ち物を開いてもゲームが落ちない | - |  |
-| [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-セーブを読み込んだ後も怪我が能力値に効き続ける) | セーブを読み込んだ後も怪我が能力値に効き続ける | セーブを読み込んだ後も怪我が能力値に効き続ける | - |  |
+| [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-戦闘中に持ち物を開いてもゲームが落ちない) | 戦闘中に持ち物を開いてもゲームが落ちない | 戦闘中に持ち物を開いてもゲームが落ちない | - | 取込済 152_fix_small_bugs |
+| [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-セーブを読み込んだ後も怪我が能力値に効き続ける) | セーブを読み込んだ後も怪我が能力値に効き続ける | セーブを読み込んだ後も怪我が能力値に効き続ける | - | 取込済 152_fix_small_bugs |
 | [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-好感度50以上の同行者は宿で交流すると仲間になる) | 好感度50以上の同行者は宿で交流すると仲間になる | 好感度50以上の同行者は宿で交流すると仲間になる | - |  |
 | [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-外国語表示の不具合と翻訳漏れの修正) | 外国語表示の不具合と翻訳漏れの修正 | 外国語表示の不具合と翻訳漏れの修正 | - |  |
+| [`152_fix_small_bugs`](MODS.md#152_fix_small_bugs-ゲーム本体の細かい不具合をまとめて直す) | ゲーム本体の細かい不具合をまとめて直す | ゲーム本体の細かい不具合をまとめて直す | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-クラウド-api-の-geminiclaude-でuser-role-の無い依頼が返らない断られるのを防ぐ) | Gemini・Claudeの無応答の防止 | クラウド API の Gemini・Claude で、user role の無い依頼が返らない・断られるのを防ぐ | - | 取込済 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-右クリックに消費が出ない飲食物薬を使えるようにする) | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 1 |  |
 

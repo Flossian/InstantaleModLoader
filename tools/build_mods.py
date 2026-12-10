@@ -111,6 +111,7 @@ BANDS = (
         "106_fix_battle_bgm_restore",
         "107_fix_battle_flag_stuck",
         "147_fix_party_flee",
+        "152_fix_small_bugs",
         "148_fix_enemy_panel_crash",
         "149_fix_injury_after_load",
         "150_fix_companion_relationship",

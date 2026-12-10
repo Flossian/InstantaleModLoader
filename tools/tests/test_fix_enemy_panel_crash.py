@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""戦闘の欄が畳まれている間の敵の欄の更新（`148_fix_enemy_panel_crash`）。
+"""戦闘の欄が畳まれている間の敵の欄の更新（`152_fix_small_bugs` の `enemy_panel`）。
 
 ゲームの更新は欄の高さで割るので、高さ 0 のまま走ると 0 除算で落ちる（GAME.md §2.10）。
 途中で止めると敵の絵の一覧が欠けるので、高さを与えて最後まで走らせ、欄が戻ったら描き直す。
@@ -16,7 +16,7 @@ if RUNTIME_DIR not in sys.path:
 
 from instantale_modloader import ui  # noqa: E402
 
-MOD_FILE = os.path.join(RUNTIME_DIR, "mods", "148_fix_enemy_panel_crash", "fix_enemy_panel_crash.py")
+MOD_FILE = os.path.join(RUNTIME_DIR, "mods", "152_fix_small_bugs", "enemy_panel.py")
 
 failures = []
 
