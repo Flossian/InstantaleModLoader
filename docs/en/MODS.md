@@ -423,7 +423,7 @@ The screen shows the same `〈名前〉はいまや仲間と呼べる。` (X can
 | They do not become a companion even after socializing | The line for that socializing in `out\companion_relationship.log`. If it says `同行者ではない` (not a party member) or `未満` (below), the conditions are not met |
 | A `WARN` line appears | The form of the socializing closing step has changed with a game update |
 
-### `151_fix_language_gaps`: In English, the colosseum no longer stops, and text the game left untranslated is shown in English
+### `151_fix_language_gaps`: Fixes for errors and missing text in translated displays
 
 When you play the game without MODs in English, signing up from `Enter Match` at the colosseum does not start a match.
 The game calls a function that is missing from its English prompts and stops.

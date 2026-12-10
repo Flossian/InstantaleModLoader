@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "In English, the colosseum no longer stops, and text the game left untranslated is shown in English",
-    "ja": "英語表示で闘技場が止まらず、ゲームが訳し漏らした文も英語で出る"
+    "en": "Fixes for errors and missing text in translated displays",
+    "ja": "外国語表示の不具合と翻訳漏れの修正"
   },
   "description": {
     "en": "The game's English prompts lack functions the game calls, so signing up for a colosseum match and finishing a won match stopped with an error. The game's own Japanese prompts are used for them, with an instruction to write the output in English. Text missing from the game's translation table, such as the colosseum receptionist, the gambling screens and inn room names, is shown in English, and lines like \"14日前-7 days ago\", where the wrong row of the table matched, get the game's intended translation.",

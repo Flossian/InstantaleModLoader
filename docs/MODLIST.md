@@ -93,7 +93,7 @@
 | [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-戦闘中に持ち物を開いてもゲームが落ちない) | 戦闘中に持ち物を開いてもゲームが落ちない | 戦闘中に持ち物を開いてもゲームが落ちない | - |  |
 | [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-セーブを読み込んだ後も怪我が能力値に効き続ける) | セーブを読み込んだ後も怪我が能力値に効き続ける | セーブを読み込んだ後も怪我が能力値に効き続ける | - |  |
 | [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-好感度50以上の同行者は宿で交流すると仲間になる) | 好感度50以上の同行者は宿で交流すると仲間になる | 好感度50以上の同行者は宿で交流すると仲間になる | - |  |
-| [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-英語表示で闘技場が止まらずゲームが訳し漏らした文も英語で出る) | 英語表示で闘技場が止まらず、ゲームが訳し漏らした文も英語で出る | 英語表示で闘技場が止まらず、ゲームが訳し漏らした文も英語で出る | - |  |
+| [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-外国語表示の不具合と翻訳漏れの修正) | 外国語表示の不具合と翻訳漏れの修正 | 外国語表示の不具合と翻訳漏れの修正 | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-クラウド-api-の-geminiclaude-でuser-role-の無い依頼が返らない断られるのを防ぐ) | Gemini・Claudeの無応答の防止 | クラウド API の Gemini・Claude で、user role の無い依頼が返らない・断られるのを防ぐ | - | 取込済 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-右クリックに消費が出ない飲食物薬を使えるようにする) | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 1 |  |
 

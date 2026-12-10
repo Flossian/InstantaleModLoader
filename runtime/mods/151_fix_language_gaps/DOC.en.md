@@ -1,4 +1,4 @@
-# `151_fix_language_gaps`: In English, the colosseum no longer stops, and text the game left untranslated is shown in English
+# `151_fix_language_gaps`: Fixes for errors and missing text in translated displays
 
 When you play the game without MODs in English, signing up from `Enter Match` at the colosseum does not start a match.
 The game calls a function that is missing from its English prompts and stops.
@@ -33,4 +33,4 @@ Missing and broken translations are shown as English text.
 | Matches at the colosseum still do not start in English | The `created scripts.llm.english.llm_manager:colosseum_enemy_generator` line in `out\modloader.log`. If it is missing, the MOD did not apply |
 | The match summary is shown in Japanese | Whether `out\language_gaps.log` has a `colosseum_battle_summarizer ran through the Japanese prompt` line for that match |
 
-<!-- ja-source: 0=da39a3ee5e 1=3b4d9bfbc6 2=35eaf16026 -->
+<!-- ja-source: 0=da39a3ee5e 1=2578a531d7 2=35eaf16026 -->
