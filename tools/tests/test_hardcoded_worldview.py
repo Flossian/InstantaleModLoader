@@ -44,7 +44,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
-from instantale_modloader import saves                 # noqa: E402
+from instantale_modloader import llm, saves            # noqa: E402
 
 
 def find_mod(suffix):
@@ -221,11 +221,22 @@ BACKGROUND_NEGATIVE = "photoreal, modern, urban, people, person, human, 1girl, 1
 
 
 # ---------------------------------------------------------------- 偽のゲーム側
+#: 偽の送信の送り口（日本語用の名前。言語別は `llm.language_target` で引く）。
+JA_SEND = "scripts.llm.llm_manager:send_request"
+
+
 class FakeClient(object):
     def __init__(self):
         self.sent = []
 
-    def chat(self, model, messages, format=None):
+    def chat(self, model, messages, format=None, lang=None):
+        """送り口（ローダの窓口の包みの中身 `llm.send_through`）を通して送る。窓口の後の段の書き換えはここで当たる
+        （TECH.md §5.18）。`lang` は送り口のモジュールの言語（省けば今のプロンプトの言語）。"""
+        target = llm.language_target(JA_SEND, lang or llm.prompt_language()) or JA_SEND
+        return llm.send_through(target, False, lambda manager_name, message, structure=None: self._send(model, message),
+                                ("test", messages, None), {})
+
+    def _send(self, model, messages):
         prompt = self._apply_chat_template(model, messages)
         return self._post_with_model_loading_retry("/completion", {"prompt": prompt})
 
@@ -387,14 +398,14 @@ def main():
         in_world_en = lambda texts: texts[:-1] + [texts[-1] + "\n\n【This world's data】\n- World overview: Sample"]  # noqa: E731
         got, done = mod.rewrite(in_world_en(EN_CREATE_LOOK), WORLD_EN)
         check("英語の立ち絵の要素: 143_ の世界があればジャンルと一覧の medieval を外し、世界は足さない",
-              done == ["role", "list"] and mod.HEADS_WORLD["en"] not in "".join(got)
+              done == ["role", "list"] and "【This world】" not in "".join(got)
               and "[masterpiece, high quality" in got[0] and got[0].startswith("You are the overseer of an RPG.\n"), got)
         check("英語の立ち絵の要素: 世界が無ければ既定のまま", mod.rewrite(EN_CREATE_LOOK, WORLD_EN) == (None, []))
         got, done = mod.rewrite(in_world_en(EN_TRAIT), WORLD_EN)
         check("英語の特質の生成: 魔法の前提の文を外し、世界は足さない", done == ["role", "magic"]
               and "magic, spirits" not in got[0]
               and "【Other】\n- Not everyone necessarily has a clearly defined power for battle. Everything depends" in got[0]
-              and mod.HEADS_WORLD["en"] not in "".join(got), got[0][-260:])
+              and "【This world】" not in "".join(got), got[0][-260:])
         check("英語の特質の生成: 世界が無ければ魔法の文も残す", mod.rewrite(EN_TRAIT, WORLD_EN) == (None, []))
         got, done = mod.rewrite(EN_COMMON, WORLD_EN)
         check("英語の町の生成: 冒険者の項だけを絞り、エリアの項と後ろの文は残す", done == ["role", "common"]
@@ -648,6 +659,12 @@ def main():
             log = fh.read()
         check("[TEXT] が残る（語り1）", log.count("[TEXT]") == 1 and "role+world" in log, log[-500:])
         check("[IMAGE] が残る（前置き3・否定2・prompts.json 1）", log.count("[IMAGE]") == 6, log[-800:])
+        # 言語は送り口のモジュールで決まる（窓口の `p.lang`。TECH.md §5.18）
+        client.chat("m", [{"role": "system", "content": EN_NARRATOR[0]}, {"role": "user", "content": EN_NARRATOR[1]}],
+                    lang="en")
+        sent = client.sent[-1][0]["content"]
+        check("chat: 英語のモジュールの送り口なら、日本語表示でも英語の頼みの役の一文を直し、英語の世界を足す",
+              "dark fantasy" not in sent and "【This world】" in sent and "【この世界】" not in sent, sent[:300])
         check("例外を握り潰していない", not ctx.errors, ctx.errors)
     finally:
         mod.ui.find_app = old_find

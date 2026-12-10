@@ -90,9 +90,18 @@ MATERIAL_GONE = i18n.mark("素材が持ち物に見当たらない。")
 FINISH_FALLBACK = {"up": i18n.mark("いい仕上がりだ。大事に使え"),
                    "same": i18n.mark("これ以上は鉄が応えなかった。悪く思うな"),
                    "down": i18n.mark("……攻めすぎたな。次はもっと合わせろ")}
-# 主人公の人生の記録（セーブに残り、ゲームが LLM へ渡す）。画面の文ではないので訳さない。
+# 主人公の人生の記録（セーブに残り、ゲームが訳さずに LLM へ渡す）。画面の文ではないので `t()` に通さず、世界の言語の文を書く
+# （`record_texts`。ローダの `npcs.add_life_record`）。前の版は英語の世界にも日本語の文を書いていた。
 RECORD_MARK = "〈鍛冶の記録〉"
 RECORD_TEXT = "{player}は{area}の{place}で{item}を鍛え直した（{stat} {before}→{after}）。"
+#: 日本語でない世界の人生の記録の文と予備の呼び名（言語コード → 鍵 → 文）。表に無い言語は英語の文。
+#: 店の呼び名と数の名前は世界の言語の形で埋める。鍛冶の記録の印はゲームの訳の表に無いので、349 の `〈Work log〉` に倣った英語。
+RECORD_TEXTS = {"en": {
+    "mark": "〈Smithing log〉",
+    "text": "{player} reforged {item} at {place} in {area} ({stat} {before}→{after}).",
+    "player": "the protagonist",
+    "area": "this land",
+}}
 #: 主・店の名前が引けないときの呼び名。控えと LLM への文には原文のまま入り、画面に出す所でだけ `display_name()` で引く。
 SMITH_FALLBACK = i18n.mark("鍛冶屋の主")
 PLACE_FALLBACK = i18n.mark("鍛冶屋")
@@ -116,7 +125,7 @@ FINISH_PROMPT = (
     "状況: {player}が持ち込んだ{item}を、{player}に槌を合わせさせて鍛え直した。"
     "打ち込みは{strikes}。{stat}は{change}。\n\n"
     "決まり: 台詞だけを1〜2文、{limit}字以内で書く。鍵括弧・名前・地の文・数字は書かない。")
-#: 主の一言の、プロンプトに書く字数の上限。言語ごとに持ち、`llm.for_language` で引く（表に無い言語は日本語の値）。
+#: 主の一言の、プロンプトに書く字数の上限。言語ごとに持ち、`t.pick` で引く（表に無い言語は英語の値。TECH.md §5.17）。
 #: 英語は、同じ1〜2文の台詞が英語で収まる長さとして、全角1字を英字2.5字と見積もった値。
 #: 取り出した一言は物語欄にだけ出すので切らない。
 FINISH_LIMITS = {"ja": 60, "en": 150}
@@ -124,9 +133,18 @@ FINISH_LIMITS = {"ja": 60, "en": 150}
 FINISH_QUOTES = "「」『』\"' “”"
 
 
-def finish_limit():
-    """今のプロンプトの言語の、プロンプトに書く字数の上限。"""
-    return llm.for_language(FINISH_LIMITS, fallback="ja")
+def finish_limit(lang=None):
+    """プロンプトの言語 `lang`（省けば今のプロンプトの言語）の、プロンプトに書く字数の上限。表に無い言語は英語の値。"""
+    return t.pick(FINISH_LIMITS, _lang=lang or llm.prompt_language())
+
+
+def record_texts(lang=None):
+    """人生の記録の文の表（世界の言語 `lang`。省けば今の世界の言語）。日本語の世界は None（`RECORD_TEXT` の日本語の文）。
+
+    表に無い言語は英語の文（TECH.md §5.17）。
+    """
+    lang = lang or i18n.context().world
+    return None if lang == i18n.SOURCE_LANG else t.pick(RECORD_TEXTS, _lang=lang)
 
 
 def clean_finish_line(raw, owner):
@@ -994,17 +1012,24 @@ def apply(ctx):
 
     def record_life(app, data, before, result, smith):
         try:
-            player = player_of(app)
-            logs = getattr(player, "life_log", None)
-            day = ui.game_day(app)
-            if not isinstance(logs, list) or day is None:
-                return
-            text = RECORD_TEXT.format(player=ui.player_name(app, fallback="主人公"),
-                                      area=ui.area_name(app, ui.current_area(app), "この土地", limit=None),
-                                      place=smith.get("place") or PLACE_FALLBACK, item=data["name"],
-                                      stat=data["stat"], before=before, after=result)
-            logs.append({"day_start": day, "day_end": day, "summarized_count": 0,
-                         "content": RECORD_MARK + text + "\n"})
+            lang = i18n.context().world
+            texts = record_texts(lang)
+            if texts:
+                # 日本語でない世界: その言語の文に、世界の言語の形の店の呼び名・数の名前を埋める
+                text = texts["text"].format(player=ui.player_name(app, fallback=texts["player"]),
+                                            area=ui.area_name(app, ui.current_area(app), texts["area"], limit=None),
+                                            place=smith.get("place") or t(PLACE_FALLBACK, _lang=lang),
+                                            item=data["name"], stat=t(data["stat"], _lang=lang),
+                                            before=before, after=result)
+                mark = texts["mark"]
+            else:
+                text = RECORD_TEXT.format(player=ui.player_name(app, fallback="主人公"),
+                                          area=ui.area_name(app, ui.current_area(app), "この土地", limit=None),
+                                          place=smith.get("place") or PLACE_FALLBACK, item=data["name"],
+                                          stat=data["stat"], before=before, after=result)
+                mark = RECORD_MARK
+            # 今日の1行として足す（記録を持たない・今日が読めないときは足さない。ローダの npcs.add_life_record）
+            npcs.add_life_record(app, player_of(app), text, mark=mark)
         except Exception:
             ctx.log_exc("forge: cannot write the life log")
 

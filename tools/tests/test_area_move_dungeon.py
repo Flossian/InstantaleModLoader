@@ -1167,9 +1167,10 @@ with _i18n.override("en"):
     fallback_brief = mod.road_brief(None, mod.TARGET_FALLBACK, 3)
 check("英語の指示の名前の予備は英語（既定の呼び名は訳す）",
       "\"the starting point\"" in fallback_brief and mod.TARGET_FALLBACK not in fallback_brief, fallback_brief[:200])
-check("依頼概要の一文: 日本語は前の版のまま", mod.arrival_note("ja") == (mod.ARRIVAL_NOTE, mod.ARRIVAL_NOTE_MARK)
-      and mod.arrival_note("ru") == (mod.ARRIVAL_NOTE, mod.ARRIVAL_NOTE_MARK))
+check("依頼概要の一文: 日本語は前の版のまま", mod.arrival_note("ja") == (mod.ARRIVAL_NOTE, mod.ARRIVAL_NOTE_MARK))
 en_note, en_mark = mod.arrival_note("en")
+# 訳の表の無い言語は英語の一文に落ちる（TECH.md §5.17。前の版は日本語の一文だった）。
+check("依頼概要の一文: 表に無い言語は英語", mod.arrival_note("ru") == (en_note, en_mark))
 check("依頼概要の一文: 英語は英語の一文と目印", en_note.format(target="Sunfort").strip().startswith(en_mark)
       and "\"Sunfort\"" in en_note.format(target="Sunfort"), en_note)
 check("外すときは両方の目印を探す", set(mod.arrival_note_marks()) == {mod.ARRIVAL_NOTE_MARK, en_mark})

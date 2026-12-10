@@ -11,6 +11,9 @@ from instantale_modloader import frames, i18n, items, llm
 
 from . import rules
 
+#: 品のデータに入れる名前と説明の訳（`lang/<言語>.json`。TECH.md §5.17）。画面の文は `prison` が訳す。
+t = i18n.translator(__file__)
+
 #: 年ごとの画面の目印（ゲームの「服役する」のボタンが呼ぶクラス）。
 SERVE_SPEC = "ImprisonmentPhaseManager"
 #: 備えの後にゲームの服役を進めるときに `process_choice` へ渡す字（ゲームの「服役する」の字。画面には出さない）。
@@ -53,22 +56,17 @@ EASE_FLOOR_PCT = 20
 #: 能力値は今の装備の値から決める（`improvised_value`）。持っていない種類は持たせない。
 #: 品は持ち物に入れない（ローダの窓口 `equipment.lend` で貸し、戦闘が終われば引き上げる）。
 #: `stat` は品の属性の鍵の原文、`name` と `description` は日本語の世界の品のデータ（戦闘の LLM にも渡りうる）。
-#: ほかの言語の品のデータは `IMPROVISED_BY_LANGUAGE`（`improvised_data`）。
+#: ほかの言語の品のデータの名前と説明は、その言語で lang/ の表から引く（`improvised_data`。名前は文脈 item のキー）。
 #: `name` は物語欄の1行（`IMPROVISED_TEXT`）に出すときに訳す（`prison`）。
 IMPROVISED = (
     {"key": "weapon", "stat": "攻撃力", "detail": "small_weapon", "name": i18n.mark("研いだ鉄片"),
-     "description": "牢の壁から剥がした鉄の欠片を、石で研いで刃にしたもの。"},
+     "description": i18n.mark("牢の壁から剥がした鉄の欠片を、石で研いで刃にしたもの。")},
     {"key": "wearable", "stat": "防御力", "detail": "clothing", "name": i18n.mark("囚人服"),
-     "description": "粗い麻の囚人服。身を守る役にはほとんど立たない。"},
+     "description": i18n.mark("粗い麻の囚人服。身を守る役にはほとんど立たない。")},
 )
-#: 日本語でない世界で品のデータに入れる名前と説明（ゲームのその言語の戦闘のプロンプトに渡りうる。`llm.for_language` で引き、
-#: 表に無い言語は `IMPROVISED` の原文）。物語欄の1行は今までどおり `IMPROVISED` の `name` を訳して出す。
-IMPROVISED_BY_LANGUAGE = {"en": {
-    "weapon": {"name": "Sharpened iron shard",
-               "description": "A scrap of iron pried from the cell wall and ground into a blade on a stone."},
-    "wearable": {"name": "Prison clothes",
-                 "description": "Coarse hemp prison clothes. They offer almost no protection."},
-}}
+#: 品のデータに入れる名前（`IMPROVISED` の `name` と同じ原文。物語欄の1行とは別の訳を持つ文脈 item）。
+#: ゲームのその言語の戦闘のプロンプトに渡りうる。表に無い言語は英語（前の版は `IMPROVISED` の原文だった）。
+ITEM_NAMES = (i18n.mark("研いだ鉄片", _ctx="item"), i18n.mark("囚人服", _ctx="item"))
 #: 貸す品の鍵（持ち物の鍵と重ならない名前。持ち物にもセーブにも入れない）。
 IMPROVISED_KEY = "jailbreak_{}"
 IMPROVISED_TEXT = i18n.mark("押収された装備は看守の詰所にある。手にあるのは{items}だけだ。")
@@ -131,14 +129,14 @@ def improvised_data(spec, value, lang=None):
     """即席の品1つを、セーブの1件と同じ形の辞書にする（ゲームの `generate_item_from_dict` に渡す）。
 
     能力値の鍵はローダの `items.attr_set` で書く（日本語の世界は原文、ほかはゲームの訳の綴り）。
-    名前と説明は言語 `lang`（省けばプロンプトの言語）の文。表に無い言語は原文。
+    名前と説明は言語 `lang`（省けばプロンプトの言語）の文（lang/ の表。表に無い言語は英語）。
     """
-    words = (llm.for_language(IMPROVISED_BY_LANGUAGE, lang) or {}).get(spec["key"]) or spec
+    lang = lang or llm.prompt_language()
     attributes = {"item_detail": spec["detail"]}
     items.attr_set(attributes, spec["stat"], value)
-    return {"name": words["name"], "item_type": spec["key"],
+    return {"name": t(spec["name"], _ctx="item", _lang=lang), "item_type": spec["key"],
             "attributes": attributes,
-            "description": words["description"], "value": 0, "rarity": "common", "skill": None,
+            "description": t(spec["description"], _lang=lang), "value": 0, "rarity": "common", "skill": None,
             "upgrade_level": 0, "width_slots": 1, "height_slots": 1,
             "image_src": "Assets/images/item_candidates_dark/{}/1.png".format(spec["detail"]),
             "grid_pos": [0, 0]}

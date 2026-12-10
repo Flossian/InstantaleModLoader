@@ -77,4 +77,4 @@ The description and the change in affinity are made by the game as before.
 | The socializing choices with a party member do not change | `social: scene prompt for the companion` in the same log. `WARN social: the options line of the scene prompt was not found` means a game update changed the instruction text for the choices |
 | I want to redo the record | Delete `state\inn_regular\<world name x protagonist name>.json`. The affinity already raised remains in the save |
 
-<!-- ja-source: 0=da39a3ee5e 1=bf44217cfd 2:1=91e8a6c09f 3:2=9173f19585 4:3=62c3d19ebd 5=604b0a782f -->
+<!-- ja-source: 0=da39a3ee5e 1=bf44217cfd 2:1=b0039193bb 3:2=9173f19585 4:3=0f9ffd4b94 5=10a3f99c54 -->

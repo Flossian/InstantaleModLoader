@@ -213,4 +213,4 @@ Actions typed into free input are not touched, since they may be written aimed a
 | The screen shook even though I dodged | The `shake:` lines in the same log. If `passed (no recent ally hit)` or `passed (in the action, no ally hit yet)`, the timing at which the game shook was outside the range the identification covers (within one action, or 1.5 seconds after it closed) |
 | I want to see the damage numbers on screen | If you install `308_battle_damage_display` together, the changes line up for each action |
 
-<!-- ja-source: 0=da39a3ee5e 1=4e574ceaa5 2=0347546ce8 3=6dd3030320 4=b2723423aa 5=4ce174a5bb 6=aa15490c93 7=dd7edd639e 8=fb90084305 9=5851a89895 10=07e2add531 11=8ea55b190f 12=1f2232e6ec -->
+<!-- ja-source: 0=da39a3ee5e 1=4e574ceaa5 2=0347546ce8 3=10cb58cdaf 4=cec543260a 5=584838177f 6=a6cb8e190d 7=2103a3f16f 8=e2cf082eca 9=2be1af84ed 10=9c28f0f438 11=8ea55b190f 12=1f2232e6ec -->

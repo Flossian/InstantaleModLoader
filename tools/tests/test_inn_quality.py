@@ -596,9 +596,15 @@ sys.modules.pop("scripts.llm.english.llm_manager", None)
 check("line: English world gets the English line (game room names, no Japanese)",
       english_line == "【As a guest of the inn】The player has stayed at エリン's inn 7 times so far "
                       "(Simple Bed x1, Luxury Room x6). The last stay was 42 days ago.", english_line)
-check("line: Japanese fallbacks unchanged, unknown language falls back to Japanese",
-      module.regular_line({"stays": 1, "by_quality": {}}, None, "ru")
+check("line: Japanese fallbacks unchanged",
+      module.regular_line({"stays": 1, "by_quality": {}}, None, "ja")
       == module.REGULAR_LINE.format(name="宿の主", stays=1, rooms="内訳なし", ago="不明"),
+      module.regular_line({"stays": 1, "by_quality": {}}, None, "ja"))
+# 表に無い言語は英語に落ちる（前の版は日本語に落ちていた。TECH.md §5.17）
+check("line: unknown language falls back to English",
+      module.regular_line({"stays": 1, "by_quality": {}}, None, "ru")
+      == "【As a guest of the inn】The player has stayed at the innkeeper's inn 1 times so far "
+         "(no breakdown). The last stay was unknown days ago.",
       module.regular_line({"stays": 1, "by_quality": {}}, None, "ru"))
 _saved_line = module.REGULAR_LINE
 module.REGULAR_LINE = "{name}/{rooms}/{ago}"
@@ -706,8 +712,11 @@ check("place: a roster-only member falls back to the roster",
       module.facility_of_npc(types.SimpleNamespace(player=types.SimpleNamespace(
           current_area=Area([Node([guild])]))), "11") is guild)
 
-# 場面の頼み: 送り口（ローダの llm.on_request）に、ゲームの形の messages を流す
+# 場面の頼み: 送り口（ローダの窓口 prompts）に、ゲームの形の messages を流す。
+# 英語表示・繁体字表示ではゲームが言語別のモジュールの送り口で送り、窓口はその送り口で言語を決める（GAME.md §2.12.3）
 SEND = ctx.hooks["scripts.llm.llm_manager:send_request"]
+EN_SEND = ctx.hooks["scripts.llm.english.llm_manager:send_request"]
+ZH_SEND = ctx.hooks["scripts.llm.traditional_chinese.llm_manager:send_request"]
 SCENE_JA = ("【各生成要素の指示】\n- イベントシーンの場合: 'steps'に短く簡潔なシーンの進行を描写する。"
             "最後のstepで必ずNPCの発言を記述し、それに対する10文字程度の簡潔な応答文の例を1-3つ生成する。"
             "- 拒否の場合: NPC本人の拒否発言を記述。\n\n【指定された参加予定NPC】- 仲間:\n")
@@ -715,13 +724,15 @@ SCENE_EN = ("In the final step, always write an NPC line, and then generate 1\u2
             "each being a simple answer of about four words.\n\n"
             "\u3010Designated NPCs scheduled to participate\u3011- Mate:\n")
 RESOLVE_JA = "【全体の指示】\n...【参加NPC】- 仲間:\n"
+# 繁体字のプロンプト（MOD は言い替えの文を持たないので触らない。前の版も日本語・英語の形が無く触らなかった）
+SCENE_ZH = "【指定的預定參與NPC】- 同伴:\n"
 
 
-def scene_request(text, manager="vacation_scene_generator"):
+def scene_request(text, manager="vacation_scene_generator", send=None):
     sent = []
     message = [{"role": "system", "content": "あなたはTRPGの内部システムである。"},
                {"role": "user", "content": text}]
-    SEND(lambda name, msgs, structure, *a, **k: sent.append(msgs), manager, message, dict)
+    (send or SEND)(lambda name, msgs, structure, *a, **k: sent.append(msgs), manager, message, dict)
     return sent[-1][-1]["content"], message[-1]["content"]
 
 
@@ -733,7 +744,8 @@ def socialize_open(party):
     def capture(orig, *args, **kwargs):
         result = original(orig, *args, **kwargs)
         holder["ja"] = scene_request(SCENE_JA)
-        holder["en"] = scene_request(SCENE_EN)
+        holder["en"] = scene_request(SCENE_EN, send=EN_SEND)
+        holder["zh"] = scene_request(SCENE_ZH, send=ZH_SEND)
         holder["resolve"] = scene_request(RESOLVE_JA)
         holder["other"] = scene_request(SCENE_JA, manager="conversation_facilitator")
         return result
@@ -758,6 +770,22 @@ check("prompt: English scene too",
       "generate 1\u20133 examples of a short line the protagonist could say back, in a voice that fits" in got["en"][0]
       and got["en"][0].endswith("仲間 travels with the protagonist as a companion and is staying at the same inn."),
       ascii(got["en"][0]))
+# 前の版のつなぎ（選択肢の行を置き換え、末尾の空白を削り、空行を挟んで1行）と1字も違わない
+check("prompt: the Japanese scene is the same text as before",
+      sent == SCENE_JA.replace("それに対する10文字程度の簡潔な応答文の例を1-3つ生成する。",
+                               "それに対して主人公が返す短い一言の例を1-3つ、主人公の性別・人柄・これまでの話し方に合う口調で生成する。",
+                               1).rstrip()
+      + "\n\n【同行者との交流】\n仲間は主人公と旅を共にしている同行者で、同じ宿に泊まっている。", sent)
+check("prompt: the English scene is the same text as before",
+      got["en"][0] == SCENE_EN.replace(
+          "generate 1–3 example replies to it, each being a simple answer of about four words.",
+          "generate 1–3 examples of a short line the protagonist could say back, in a voice that fits "
+          "the protagonist's gender, personality and past way of speaking.", 1).rstrip()
+      + "\n\n【Socializing with a companion】\n仲間 travels with the protagonist as a companion "
+        "and is staying at the same inn.", ascii(got["en"][0]))
+check("prompt: a Traditional Chinese scene is untouched and does not warn",
+      got["zh"][0] == SCENE_ZH and "WARN social: the options line" not in io.open(
+          os.path.join(OUT_DIR, "inn_quality.log"), encoding="utf-8").read(), ascii(got["zh"][0]))
 check("prompt: the closing request is untouched", got["resolve"][0] == RESOLVE_JA, got["resolve"][0])
 check("prompt: other requests are untouched", got["other"][0] == SCENE_JA)
 

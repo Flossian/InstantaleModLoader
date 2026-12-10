@@ -450,9 +450,11 @@ check("上限を超えたら人物ブロックから削り、直近の対話ロ�
       (len(asked[-1]), limit, asked[-1][-80:]))
 # 英語は1トークンおよそ4字なので、英語のプロンプトは英語の上限（40000 字）で数える。
 from instantale_modloader import i18n as loader_i18n  # noqa: E402
-check("上限: 日本語と表に無い言語は PROMPT_CHARS、英語は英語の値",
-      MOD.prompt_chars("ja") == MOD.PROMPT_CHARS and MOD.prompt_chars("zh-Hant") == MOD.PROMPT_CHARS
-      and MOD.prompt_chars("en") == 40000, (MOD.prompt_chars("ja"), MOD.prompt_chars("en")))
+# 表に無い言語は英語の値（TECH.md §5.17。前の版は PROMPT_CHARS だった）。繁体字は表の値（VERIFICATION.md §3.152）。
+check("上限: 日本語は PROMPT_CHARS、繁体字は表の値、英語と表に無い言語は英語の値",
+      MOD.prompt_chars("ja") == MOD.PROMPT_CHARS and MOD.prompt_chars("zh-Hant") == 14000
+      and MOD.prompt_chars("en") == 40000 and MOD.prompt_chars("ru") == 40000,
+      (MOD.prompt_chars("ja"), MOD.prompt_chars("en"), MOD.prompt_chars("zh-Hant"), MOD.prompt_chars("ru")))
 trimmed_before = sum("prompt trimmed" in n for n in ctx.notes)
 with loader_i18n.override("en"):
     answers.append({"content_violation": "false", "responses": [{"speaker": "アリス", "statement": "x"}]})
@@ -859,10 +861,11 @@ result, _ = facilitate(ctx, APP.world.characters["8"])
 check("日本語: 黙っているアンカーの行動描写と頼みは前と同じ",
       result.action.statement == "（黙って話を聞いている）" and "英語" not in asked[-1]
       and asked[-1].startswith(MOD.RULES), asked[-1][-200:])
-check("日本語・表に無い言語: 例の文はそのまま",
-      MOD.rule_examples(MOD.RULES, "ja") == MOD.RULES and MOD.rule_examples(MOD.RULES, "ru") == MOD.RULES)
+check("日本語: 例の文はそのまま。表に無い言語は英語の例（lang/ の表で en に落ちる）",
+      MOD.rule_examples(MOD.RULES, "ja") == MOD.RULES
+      and MOD.rule_examples(MOD.RULES, "zh-Hant") == MOD.rule_examples(MOD.RULES, "en"))
 check("差し替える例の原文はどれも RULES に在る（表情の説明を足した形にも）",
-      all(old in MOD.RULES and old in MOD.with_expressions(MOD.RULES) for old, _new in MOD.RULE_EXAMPLES["en"]))
+      all(old in MOD.RULES and old in MOD.with_expressions(MOD.RULES) for old in MOD.RULE_EXAMPLE_TEXTS))
 GAME_WORDS_END = {"会話を終了する": "End Conversation"}
 saved_languages = sys.modules.get("scripts.languages")
 sys.modules["scripts.languages"] = types.SimpleNamespace(language="en", tr=lambda s: GAME_WORDS_END.get(s, s))

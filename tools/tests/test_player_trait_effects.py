@@ -102,6 +102,9 @@ class FakeCtx:
     def log_exc(self, msg):
         self.errors.append(msg)
 
+    def superseded(self):
+        return False              # 検査の中で注入し直しは起きない（窓口 `prompts` の送り口の見張りが聞く）
+
     def wrap(self, target, **kw):
         def decorator(func):
             self.hooks.setdefault(target, func)
@@ -257,8 +260,7 @@ def fake_ask(ctx, manager, messages, **kw):
 
 
 mod.llm.ask = fake_ask
-rewrites = []
-mod.wrap_outgoing = lambda ctx, fn, **kw: rewrites.append(fn)
+ml.llm.reset_requests()
 
 player = Person("試験太郎", [dict(t) for t in TRAITS])
 ally = Person("仲間", [dict(TRAITS[0])])
@@ -360,22 +362,47 @@ check("severity と重さと決まりの版を控える", data["traits"][rules.f
       and data["traits"][rules.fingerprint(fields[1])]["rules"] == rules.RULES_VERSION)
 
 print("LLM へ足す文")
-rewrite = rewrites[0]
+# 英語の見出しと説明（lang/en.json の文）
+EN_NOTE_HEAD = "【Effects of the protagonist's traits】"
+EN_NOTE_GUIDE = ("The traits are reflected in the game's numbers as follows (the game adds the ability "
+                 "modifiers to its calculations). Keep descriptions and judgments consistent with this, and "
+                 "reflect the written qualities in judgments and descriptions when they come into play.")
+JA_SEND = "scripts.llm.llm_manager:send_request_with_no_structure"
+EN_SEND = "scripts.llm.english.llm_manager:send_request_with_no_structure"
+
+
+def rewrite(texts, target=JA_SEND):
+    """本文の並び `texts`（1つ目は system、残りは user）の頼みを、ローダの窓口の送り口の中身（`llm.send_through`）に
+    偽の送信関数で通す。書き換えた後の本文の並びを返す（変わらなければ None。前の版の `wrap_outgoing` の書き換えと同じ形）。
+    頼みの言語は送り口のモジュールで決まる（英語は `scripts.llm.english`）。"""
+    messages = [{"role": "system" if index == 0 else "user", "content": text} for index, text in enumerate(texts)]
+    sent = ml.llm.send_through(target, True, lambda manager_name, message: message,
+                               ("conversation_starter", messages), {})
+    out = [turn["content"] for turn in sent]
+    return None if out == list(texts) else out
+
+
+check("効果の一覧は窓口の後の段で足す（wrap_outgoing ではない）",
+      package + "@prompts:late:*" in ml.llm.request_owners(), ml.llm.request_owners())
 prompt = ["system", "- 特質: [{'name': '坑夫の勘', 'description': '地下で罠や崩落の気配を察知できる。'}]"]
-out = rewrite(prompt, "test")
+out = rewrite(prompt)
 check("特質が載った文の後ろに足す", out is not None and out[1].startswith(prompt[1]) and rules.NOTE_HEAD in out[1],
       out)
-check("二重に足さない", rewrite(out, "test") is None)
-with ml.i18n.override("en"):
-    out_en = rewrite(prompt, "test")
+check("日本語: 足した結果は前と同じ字（本文の末尾の改行を削って空行1つ、見出し・説明・特質ごとの行）",
+      out is not None and out == [prompt[0], prompt[1] + "\n\n" + "\n".join(
+          [rules.NOTE_HEAD, rules.NOTE_GUIDE, "- 坑夫の勘: 判断+2", "- 煤の肺: 戦闘中耐久-2／密閉された場所では息が切れやすい",
+           "- 値切りの目: 買値-5%・売値+5%"])]
+      and rewrite(["system", prompt[1] + "\n\n"]) == out, out)
+check("二重に足さない", rewrite(out) is None)
+out_en = rewrite(prompt, EN_SEND)
 check("英語の世界では英語の見出しと効果の文で足す",
-      out_en is not None and rules.NOTE_HEADS["en"] in out_en[1] and rules.NOTE_HEAD not in out_en[1]
+      out_en is not None and EN_NOTE_HEAD in out_en[1] and rules.NOTE_HEAD not in out_en[1]
       and "- 坑夫の勘: WIS+2" in out_en[1], out_en)
-check("英語の見出しでも二重に足さない", rewrite(out_en, "test") is None)
-check("特質が載っていなければ足さない", rewrite(["system", "ただの会話"], "test") is None)
-check("変換の頼みには足さない", rewrite([rules.CONVERTER_MARK + " 坑夫の勘 地下で罠や崩落の気配"], "test") is None)
+check("英語の見出しでも二重に足さない", rewrite(out_en) is None)
+check("特質が載っていなければ足さない", rewrite(["system", "ただの会話"]) is None)
+check("変換の頼みには足さない", rewrite([rules.CONVERTER_MARK + " 坑夫の勘 地下で罠や崩落の気配"]) is None)
 mod.NOTES_TO_AI = False
-check("切れば足さない", rewrite(prompt, "test") is None)
+check("切れば足さない", rewrite(prompt) is None)
 mod.NOTES_TO_AI = True
 
 print("特質が変わる")
@@ -456,11 +483,13 @@ check("日本語は原文のまま", rules.summary(shown_fx) == "判断+2・戦�
 en_block = rules.note_block([("Mine Sense", shown_fx), ("Soot Lungs", {"effects": [], "note": "Coughs in closed rooms."})],
                             "en")
 check("英語: LLM へ足す文は英語の見出し・説明・効果の文",
-      en_block == "\n".join([rules.NOTE_HEADS["en"], rules.NOTE_GUIDES["en"],
+      en_block == "\n".join([EN_NOTE_HEAD, EN_NOTE_GUIDE,
                              "- Mine Sense: WIS+2, In battle: CON-2, Buy-5%",
                              "- Soot Lungs: Coughs in closed rooms."]), en_block)
-check("表に無い言語の LLM へ足す文は日本語の形",
-      rules.note_block([("癖", shown_fx)], "ru") == rules.note_block([("癖", shown_fx)]))
+# 前の版は表に無い言語で日本語の形を足していた（TECH.md §5.17 の落とし先に揃えた）
+check("表に無い言語の LLM へ足す文は英語の形",
+      rules.note_block([("癖", shown_fx)], "ru") == rules.note_block([("癖", shown_fx)], "en")
+      and rules.note_block([("癖", shown_fx)], "ru") != rules.note_block([("癖", shown_fx)]))
 ja_convert = rules.build_messages("x", "", [("a", "b", 3)])
 en_convert = rules.build_messages("x", "", [("a", "b", 3)], lang="en")
 check("日本語の変換のプロンプトは前のまま（note は 80字、言語の決まりなし）",
@@ -474,6 +503,11 @@ check("英語の変換のプロンプトは note を英語・200字で書かせ�
 check("英語の性質の文の上限は 200字",
       len(rules.normalize({"traits": [{"name": "a", "effects": [], "note": "x" * 300}]},
                           [("a", "b", 3)], "en")["a"]["note"]) <= 201)
+# 前の版は表に無い言語の倍率を日本語の値（1）にしていた。今は英語の値（TECH.md §5.17 の落とし先）
+check("性質の文の上限: 日本語は 80字、英語と表に無い言語は英語の値（200字）",
+      rules.note_chars("ja") == 80 and rules.note_chars("en") == 200
+      and rules.note_chars("zh-Hant") == 200 and rules.note_chars("ru") == 200 and rules.note_chars("") == 80,
+      [rules.note_chars(code) for code in ("ja", "en", "zh-Hant", "ru", "")])
 
 print("戦闘の代償")
 check("代償は4種類", set(rules.BATTLE_COSTS) == {"fragile", "falter", "unmend", "backlash"}, rules.BATTLE_COSTS)

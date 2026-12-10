@@ -412,6 +412,15 @@ print("英語の世界")
 import re  # noqa: E402
 import types  # noqa: E402
 
+# 英語の見出し・地の文（lang/en.json の文）
+EN_MARKER = "【Party Member Combat Information】"
+EN_MEMBERS_INTRO = "For party members, refer to the following character and equipment information first.\n"
+EN_NO_MEMBERS = "No party members"
+EN_TURN_RULE = ("【Actor This Turn】\n"
+                "Only '{actor}' acts this turn. Write the narration about the action of '{actor}', with '{actor}' "
+                "as the subject. Do not describe attacks or actions by the player ({player}) or other members "
+                "(at most, mention that they are present).")
+
 EN_SEND = "scripts.llm.english.llm_manager_battle:send_request"
 EN_NPC_TURN = "scripts.llm.english.llm_manager_battle:referee_npc"
 saved_en = sys.modules.get("scripts.llm.english.llm_manager_battle")
@@ -440,12 +449,12 @@ try:
     send_en("referee_player_attack_new_new", english_user)
     content = en_sent["message"][1]["content"]
     added = content[len("【Combat Log So Far】\nBattle start!"):]
-    check("英語の送信には英語の見出しと前置き", added.startswith("\n\n" + MOD.MARKERS["en"] + "\n")
-          and MOD.MEMBERS_INTROS["en"] in added and MOD.MARKER not in added, added[:200])
+    check("英語の送信には英語の見出しと前置き", added.startswith("\n\n" + EN_MARKER + "\n")
+          and EN_MEMBERS_INTRO in added and MOD.MARKER not in added, added[:200])
     check("英語の塊に日本語の地の文が入らない（名前と値は元のまま）",
           not re.search("[ぁ-んァ-ン一-龥]", added.replace("同行者0", "")), added)
-    send_en("referee_player_attack_new_new", [{"role": "user", "content": "x" + MOD.MARKERS["en"]}])
-    check("英語の見出しが既に在れば二重に足さない", en_sent["message"][0]["content"] == "x" + MOD.MARKERS["en"],
+    send_en("referee_player_attack_new_new", [{"role": "user", "content": "x" + EN_MARKER}])
+    check("英語の見出しが既に在れば二重に足さない", en_sent["message"][0]["content"] == "x" + EN_MARKER,
           en_sent["message"])
 
     def en_turn(actor_name, actor):
@@ -458,7 +467,7 @@ try:
     en_turn("同行者0", ally)
     block = en_sent["message"][1]["content"]
     check("英語の仲間の手番は英語の決まりを塊の末尾に足す",
-          block.endswith(MOD.TURN_RULES["en"].format(actor="同行者0", player="主人公"))
+          block.endswith(EN_TURN_RULE.format(actor="同行者0", player="主人公"))
           and "【この手番の行動者】" not in block, block[-300:])
 
     solo = party_of(0)
@@ -467,7 +476,7 @@ try:
     ctx2, send2, sent2, out_dir2 = build(solo)
     ctx2.hooks[EN_SEND](en_original, "referee_npc", english_user)
     check("英語の送信で仲間が居なければ英語の1行", en_sent["message"][1]["content"].endswith(
-        MOD.MARKERS["en"] + "\n" + MOD.NO_MEMBERS_TEXTS["en"]), en_sent["message"][1]["content"][-120:])
+        EN_MARKER + "\n" + EN_NO_MEMBERS), en_sent["message"][1]["content"][-120:])
     send2("referee_npc", user_message())
     check("日本語の送信は今までどおり日本語の塊",
           appended_block(sent2) == MOD.MARKER + "\nパーティーメンバーなし", appended_block(sent2))
@@ -476,9 +485,10 @@ try:
     shutil.rmtree(out_dir2, ignore_errors=True)
 
     # 英語の送信は日本語の字数の 2.5 倍まで載せる（英語の値が無く、日本語の字数で欠けていた）。
-    check("字数: 日本語は今の値、英語は 2.5 倍、表に無い言語は日本語の値",
+    # 表に無い言語は英語の倍率（TECH.md §5.17。前の版は日本語の値だった）。
+    check("字数: 日本語は今の値、英語と表に無い言語は 2.5 倍",
           MOD.chars_for(800, "ja") == 800 and MOD.chars_for(800, "en") == 2000
-          and MOD.chars_for(6000, "en") == 15000 and MOD.chars_for(800, "zh-Hant") == 800)
+          and MOD.chars_for(6000, "en") == 15000 and MOD.chars_for(800, "zh-Hant") == 2000)
     long_en = "word " * 1000
     big = party_of(3, profile=long_en, personality=long_en, speech_style=long_en,
                    job=long_en, tactics=long_en, traits=long_en, status=long_en)

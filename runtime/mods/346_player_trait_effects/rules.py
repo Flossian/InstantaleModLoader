@@ -138,27 +138,21 @@ NOTE_CHARS = 80
 MANAGER = "mod_trait_effects"
 
 #: この MOD が LLM へ足す文の見出し。二重に足さない目印にも使う。
-NOTE_HEAD = "【主人公の特質の効果】"
+#: LLM へ足す文（`NOTE_HEAD` / `NOTE_GUIDE` / `NOTE_SEP`）はゲームのプロンプトの途中に入るので、そのプロンプトの言語で引く。
+#: ほかの言語の形は `lang/<言語>.json`（表に無い言語は英語。TECH.md §5.17）。英語の見出しはゲームの英語のプロンプトの【…】の形。
+#: 前の版は言語ごとの表をコードに持ち、表に無い言語では日本語の形を足していた。
+NOTE_HEAD = i18n.mark("【主人公の特質の効果】")
 #: 見出しの下の説明の1文。
-NOTE_GUIDE = ("特質はゲームの数値に次のとおり反映されている（能力値はゲームが計算に足す）。"
-              "描写と判定はこれと食い違わないようにし、文の性質は関わる場面で判定と描写に反映する。")
+NOTE_GUIDE = i18n.mark("特質はゲームの数値に次のとおり反映されている（能力値はゲームが計算に足す）。"
+                       "描写と判定はこれと食い違わないようにし、文の性質は関わる場面で判定と描写に反映する。")
 #: 効果の文と性質の文の区切り。
-NOTE_SEP = "／"
+NOTE_SEP = i18n.mark("／")
 #: 変換の頼み文の目印（自分の頼みに効果の文を足さないため）。
 CONVERTER_MARK = "【特質を効果に置き換える】"
 
-#: LLM へ足す文の、言語ごとの形（言語コード → 文。`NOTE_HEAD` / `NOTE_GUIDE` / `NOTE_SEP`）。
-#: ゲームのプロンプトの途中に入るので、そのプロンプトの言語の文を持つ。表に無い言語は日本語の形。
-#: 英語の見出しはゲームの英語のプロンプトの【…】の形に揃える。どの言語の見出しも二重に足さない目印にする（`NOTE_HEADS`）。
-NOTE_HEADS = {"ja": NOTE_HEAD, "en": "【Effects of the protagonist's traits】"}
-NOTE_GUIDES = {"ja": NOTE_GUIDE,
-               "en": ("The traits are reflected in the game's numbers as follows (the game adds the ability "
-                      "modifiers to its calculations). Keep descriptions and judgments consistent with this, and "
-                      "reflect the written qualities in judgments and descriptions when they come into play.")}
-NOTE_SEPS = {"ja": NOTE_SEP, "en": " / "}
-
-#: `NOTE_CHARS` は全角の字数。ほかの言語で同じ中身が収まる長さにする倍率（言語コード → 倍率。表に無い言語は 1）。
+#: `NOTE_CHARS` は全角の字数。ほかの言語で同じ中身が収まる長さにする倍率（言語コード → 倍率。表に無い言語は英語の値）。
 #: ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その間の 2.5 倍（80字で英語 200字）。
+#: 前の版は表に無い言語を日本語の値（1）にしていた。
 NOTE_SCALE = {"ja": 1, "en": 2.5}
 
 #: 変換のプロンプト（日本語のまま）に、日本語でない世界でだけ足す決まり。
@@ -166,14 +160,9 @@ NOTE_SCALE = {"ja": 1, "en": 2.5}
 NOTE_LANGUAGE_RULE = "- note は{language}で書く。\n"
 
 
-def form_of(table, lang="ja"):
-    """言語ごとの形の表から、言語 `lang` の形。表に無い言語は日本語の形（`llm.for_language` の `fallback`）。"""
-    return llm.for_language(table, lang or "ja", fallback="ja")
-
-
 def note_chars(lang="ja"):
     """性質の文の上限。`NOTE_CHARS` を言語 `lang` の長さにしたもの（`NOTE_SCALE`）。"""
-    scale = (llm.for_language(NOTE_SCALE, lang) if lang else None) or 1
+    scale = (t.pick(NOTE_SCALE, _lang=lang) if lang else None) or 1
     return NOTE_CHARS if scale == 1 else int(round(NOTE_CHARS * scale))
 
 #: severity の扱い。
@@ -596,9 +585,9 @@ def note_block(entries, lang="ja"):
     """LLM へ足す文。`entries` は `[(名前, 控え)]`。効果も性質の文も無ければ空。
 
     `lang` は足す先のプロンプトの言語（省けば日本語）。見出し・説明・効果の文をその言語で書く
-    （効果の文は `summary` が lang/<言語>.json で引く。表に無い言語は日本語の形）。
+    （lang/<言語>.json で引く。表に無い言語は英語の形）。
     """
-    lang = lang if llm.for_language(NOTE_HEADS, lang) is not None else "ja"
+    lang = lang or "ja"
     lines = []
     for name, record in entries:
         parts = []
@@ -609,15 +598,50 @@ def note_block(entries, lang="ja"):
         if note:
             parts.append(note)
         if parts:
-            lines.append("- {}: {}".format(name, form_of(NOTE_SEPS, lang).join(parts)))
+            lines.append("- {}: {}".format(name, t(NOTE_SEP, _lang=lang).join(parts)))
     if not lines:
         return ""
-    return "\n".join([form_of(NOTE_HEADS, lang), form_of(NOTE_GUIDES, lang)] + lines)
+    return "\n".join([t(NOTE_HEAD, _lang=lang), t(NOTE_GUIDE, _lang=lang)] + lines)
 
 
-def has_note(text):
-    """`text` にこの MOD が足した文（どの言語の見出しでも）か、変換の頼みの目印が在るか。"""
-    return CONVERTER_MARK in text or any(head in text for head in NOTE_HEADS.values())
+def add_note_block(p, fields, records):
+    """プロンプト `p`（窓口 `prompts` の `Prompt`）の、主人公の特質が載った本文の後ろに効果の一覧を足す。足した字数を返す（足さなければ 0）。
+
+    `fields` はいまの主人公の特質 `[(名前, 説明, severity)]`、`records()` は控え `[(名前, 控え)]` を返す関数
+    （特質の載った本文が見つかったときだけ呼ぶ）。足す文は `p.lang` の形（`note_block`）。
+    特質の名前と説明の頭12字を両方含む最初の本文の末尾の改行を削り、空行1つで続ける。
+    もう足してある頼み・変換の頼み（`has_note`）には足さない。
+    前の版の `llm.wrap_outgoing` の書き換えと同じ当て方（空でない本文だけを見る）。
+    """
+    filled = [index for index in range(len(p.messages)) if p.content(index)]
+    if has_note("\n".join(p.content(index) for index in filled), p.lang):
+        return 0
+    found = None
+    for index in filled:
+        text = p.content(index)
+        for name, description, _severity in fields:
+            head = description.split("\n")[0][:12]
+            if name in text and (not head or head in text):
+                found = index
+                break
+        if found is not None:
+            break
+    if found is None:
+        return 0
+    block = note_block(records(), p.lang)
+    if not block:
+        return 0
+    p.set(found, p.content(found).rstrip("\n") + "\n\n" + block)
+    return len(block)
+
+
+def has_note(text, lang=None):
+    """`text` にこの MOD が足した文の見出しか、変換の頼みの目印が在るか。
+
+    見出しは日本語の形・英語の形（表に無い言語の落とし先）・`lang`（省けば今のプロンプトの言語）の形を見る。
+    """
+    heads = {NOTE_HEAD, t(NOTE_HEAD, _lang=i18n.FALLBACK_LANG), t(NOTE_HEAD, _lang=lang or llm.prompt_language())}
+    return CONVERTER_MARK in text or any(head in text for head in heads)
 
 
 def display_row(name, record, lang="ja"):

@@ -199,4 +199,4 @@ If you inject again in the same process, the remaining items are picked up again
 | The companion's equipment area does not appear | The `npc:<id>: panel built` line. It appears only in the transfer window (402_). It is not shown in the shop window |
 | Behavior is odd after reinstalling the MOD | Hooks of an old generation may remain (VERIFICATION.md §3.70). Empty the equipment area, then `python tools\injector.py --unload`, and inject again |
 
-<!-- ja-source: 0=da39a3ee5e 1=b359d9f04a 2=d439fc4af4 3=62bcd73718 4=50d4bd18d2 5=1d7eddf0b8 6=a10ecc91b4 7=b3fd4189ae 8=e303c06f40 9=a7d3ec5cc1 10=daa0618eb0 11=2351efcce1 12=083f47f1e2 13=bda2e992d1 -->
+<!-- ja-source: 0=da39a3ee5e 1=f26cd631bc 2=d439fc4af4 3=c00b431882 4=d1a296af70 5=c5479b6bd7 6=545047e7d8 7=a6aa9a4346 8=e303c06f40 9=8ef55db44d 10=424f467990 11=872e90d483 12=925cfbcaa1 13=bda2e992d1 -->

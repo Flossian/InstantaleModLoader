@@ -50,7 +50,8 @@ referee は1手ごとに呼ばれるので、項目ごとの上限（`FIELD_CHAR
 ## 英語の世界
 
 塊はゲームの英語の審判のプロンプトの途中に入るので、見出しと地の文は送信の言語（`Request.lang`）の文を
-`llm.for_language` で引き、その言語の行が無ければ日本語の原文で書く（TECH.md §5.3）。
+`lang/<言語>.json` から引き、その言語の行が無ければ英語で書く（TECH.md §5.17）。
+前の版は言語ごとの表をコードに持ち、表に無い言語では日本語の原文で書いていた。
 見出しの形は英語の審判のプロンプトの見出し（【Party Member Information】など）に揃えた。
 `referee_npc` の包みはローダの `llm.wrap_prompt` で言語別のモジュールの同じ関数にも当てる。
 
@@ -65,7 +66,7 @@ NPC の runtime の Character には口調などが載らないことがある�
 
 import threading
 
-from instantale_modloader import equipment, frames, items, llm, loads, ui
+from instantale_modloader import equipment, frames, i18n, items, llm, loads, ui
 from instantale_modloader.state import process_store
 
 #: 控えの置き場（`sys` の属性。注入をまたぐ）。
@@ -73,22 +74,16 @@ STATE_ATTR = "_instantale_battle_character_context"
 
 
 #: 追記する塊の見出し。同じ message に2度足さないための印でもある（`append_block`）。
-MARKER = "【パーティーメンバー戦闘情報】"
-#: 見出しの言語ごとの文（`MARKER` は日本語の行）。印として見るのはこの全部。
-MARKERS = {"ja": MARKER, "en": "【Party Member Combat Information】"}
-#: 主人公の装備欄の枠の前置き（改行まで含む）。
-PLAYER_GEAR_NOTES = {
-    "ja": "player は主人公。装備欄に身に着けている品を部位ごとに載せる（本体の weapon / wearable はこの中の一部）。\n",
-    "en": "player is the protagonist. The items worn in the equipment slots are listed by slot"
-          " (the weapon / wearable listed elsewhere are among them).\n",
-}
+#: 塊の見出しと地の文（下の3つと `TURN_RULE`）は送信の言語で引く。ほかの言語の形は `lang/<言語>.json`
+#: （表に無い言語は英語。TECH.md §5.17）。前の版は言語ごとの表をコードに持ち、表に無い言語では日本語の原文で書いていた。
+MARKER = i18n.mark("【パーティーメンバー戦闘情報】")
+#: 主人公の装備欄の枠の前置き（後ろに改行を足す）。
+PLAYER_GEAR_NOTE = i18n.mark("player は主人公。装備欄に身に着けている品を部位ごとに載せる"
+                             "（本体の weapon / wearable はこの中の一部）。")
 #: 仲間が居ないときの1行。
-NO_MEMBERS_TEXTS = {"ja": "パーティーメンバーなし", "en": "No party members"}
-#: 仲間の枠の前置き（改行まで含む）。
-MEMBERS_INTROS = {
-    "ja": "パーティーメンバーについては、以下の人物・装備情報を優先して参照してください。\n",
-    "en": "For party members, refer to the following character and equipment information first.\n",
-}
+NO_MEMBERS_TEXT = i18n.mark("パーティーメンバーなし")
+#: 仲間の枠の前置き（後ろに改行を足す）。
+MEMBERS_INTRO = i18n.mark("パーティーメンバーについては、以下の人物・装備情報を優先して参照してください。")
 #: `out\` に置くこの MOD のログ。何人ぶん・何文字を足したかが1手ごとに1行残る。
 LOG_BASENAME = "battle_character_context.log"
 
@@ -123,7 +118,7 @@ BLOCK_TOTAL_CHARS = 6000
 #: 何人居ても1人ぶんはこれだけ確保する（名前とHPだけになるのを避ける）。
 MEMBER_MIN_CHARS = 900
 #: 上の字数（日本語の値）に掛ける送信の言語ごとの倍率。英語は日本語の1字がおよそ2.5字に当たる見積もり。
-#: 表に無い言語は日本語の値のまま。内部属性（`ITEM_ATTRIBUTES_CHARS`）は言語によらない値なので掛けない。
+#: 表に無い言語は英語の倍率（TECH.md §5.17。前の版は日本語の値のまま）。内部属性（`ITEM_ATTRIBUTES_CHARS`）は言語によらない値なので掛けない。
 #: 英語の値が無く、英語の経歴や装備の説明が日本語の字数で欠けていたため。
 CHARS_SCALE_BY_LANGUAGE = {"ja": 1, "en": 2.5}
 
@@ -132,28 +127,26 @@ NPC_TURN_TARGET = "scripts.llm.llm_manager_battle:referee_npc"
 #: 仲間の手番の決まりを足す manager_name。
 NPC_TURN_MANAGER = "referee_npc"
 #: 仲間の手番に塊の末尾へ足す決まり（VERIFICATION.md §3.149 で比べた文のまま）。
-TURN_RULE = ("【この手番の行動者】\n"
-             "今回行動するのは'{actor}'だけ。narration は'{actor}'の行動を主語にして描く。"
-             "player（{player}）や他のメンバーの攻撃・行動は描かない（場にいる描写に留める）。")
-#: 手番の決まりの言語ごとの文（`TURN_RULE` は日本語の行）。
-TURN_RULES = {
-    "ja": TURN_RULE,
-    "en": ("【Actor This Turn】\n"
-           "Only '{actor}' acts this turn. Write the narration about the action of '{actor}', with '{actor}' as the subject. "
-           "Do not describe attacks or actions by the player ({player}) or other members "
-           "(at most, mention that they are present)."),
-}
+TURN_RULE = i18n.mark("【この手番の行動者】\n"
+                      "今回行動するのは'{actor}'だけ。narration は'{actor}'の行動を主語にして描く。"
+                      "player（{player}）や他のメンバーの攻撃・行動は描かない（場にいる描写に留める）。")
+
+t = i18n.translator(__file__)
 
 
-def text_for(table, lang=None):
-    """送信の言語 `lang` の文。その言語の行が無ければ日本語の原文（`llm.for_language` の `fallback`。TECH.md §5.3）。"""
-    return llm.for_language(table, lang, fallback="ja")
+def text_for(text, lang=None, **values):
+    """原文 `text` の、送信の言語 `lang`（省けば今のプロンプトの言語）の文。表に無い言語は英語（TECH.md §5.17）。"""
+    return t(text, _lang=lang or llm.prompt_language(), **values)
+
+
+def markers_for(lang=None):
+    """二重に足さないために見る見出しの形（日本語・英語・送信の言語 `lang`）。"""
+    return {MARKER, text_for(MARKER, i18n.FALLBACK_LANG), text_for(MARKER, lang)}
 
 
 def chars_for(limit, lang=None):
     """日本語の字数 `limit` を送信の言語 `lang`（省けば今のプロンプトの言語）の字数にする（`CHARS_SCALE_BY_LANGUAGE`）。"""
-    scale = llm.for_language(CHARS_SCALE_BY_LANGUAGE, lang)
-    return limit if scale is None else int(limit * scale)
+    return int(limit * t.pick(CHARS_SCALE_BY_LANGUAGE, _lang=lang or llm.prompt_language()))
 
 # 現行リコンで確認された battle referee の manager_name。
 # この名前の推論にだけ補足する。他のLLM処理には触らない。
@@ -474,19 +467,19 @@ def apply(ctx):
             if rendered:
                 blocks.append(rendered)
 
-        head = "\n\n" + text_for(MARKERS, lang) + "\n"
+        head = "\n\n" + text_for(MARKER, lang) + "\n"
         mine = ""
         if player_block:
-            mine = text_for(PLAYER_GEAR_NOTES, lang) + player_block + "\n"
+            mine = text_for(PLAYER_GEAR_NOTE, lang) + "\n" + player_block + "\n"
 
         # 仲間が居なくても見出しだけは足す。「情報が無い」と「MOD が動かなかった」を
         # プロンプトの側で区別できるようにするため。
         if not blocks:
-            return head + mine + text_for(NO_MEMBERS_TEXTS, lang), 0
+            return head + mine + text_for(NO_MEMBERS_TEXT, lang), 0
 
         return (
             head + mine
-            + text_for(MEMBERS_INTROS, lang)
+            + text_for(MEMBERS_INTRO, lang) + "\n"
             + "\n".join(blocks)
         ), len(blocks)
 
@@ -495,7 +488,7 @@ def apply(ctx):
     # message は `[{"role": ..., "content": ...}, ...]` の list。
     # 引数を来た側（位置かキーワード）のまま読み書きするのは窓口 `llm.on_request`。
 
-    def append_block(message, block):
+    def append_block(message, block, lang=None):
         """最後の user message に追記。呼び出し元のlist/dictは壊さない。
 
         戻り値が引数の `message` と同一なら「足さなかった」の意味
@@ -504,13 +497,14 @@ def apply(ctx):
         if not block:
             return message
 
-        # 既に見出し（どの言語のものでも）が入っていれば2度足さない。同じ message が
+        # 既に見出し（日本語・英語・送信の言語の形）が入っていれば2度足さない。同じ message が
         # 再送（リトライ）で通る場合や、2つの送り口が同じ list を回す場合の保険。
+        marks = markers_for(lang)
         for item in message:
             if not isinstance(item, dict):
                 continue
             content = item.get("content")
-            if isinstance(content, str) and any(mark in content for mark in MARKERS.values()):
+            if isinstance(content, str) and any(mark in content for mark in marks):
                 return message
 
         rewritten = list(message)
@@ -652,9 +646,9 @@ def apply(ctx):
 
             turn = turns.get(threading.get_ident()) if manager_name == NPC_TURN_MANAGER else None
             if turn is not None:
-                block += "\n\n" + text_for(TURN_RULES, lang).format(actor=turn[0], player=turn[1])
+                block += "\n\n" + text_for(TURN_RULE, lang, actor=turn[0], player=turn[1])
 
-            replaced = append_block(message, block)
+            replaced = append_block(message, block, lang)
             if replaced is message:
                 return None
             write("{}: appended {} character(s), {} chars{}".format(

@@ -109,4 +109,4 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=8046f4558c 3=749daa158a 4=02dbc00c33 5=009e292cc8 6=eaaf961101 7=9cd8cbf7b6 8=1ed2023dfd -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=a4e84aba0b 3=45e23b574a 4=5559f3b611 5=009e292cc8 6=20a973d6f9 7=9736014bc7 8=1ed2023dfd -->

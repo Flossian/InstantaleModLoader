@@ -92,6 +92,17 @@ def test_is_dead():
 
 
 def test_player_row():
+    print("npcs.add_life_record")
+    person = Obj(life_log=[])
+    check("日を渡せば印つきで1行足す（日本語の世界は印のまま）",
+          npcs.add_life_record(None, person, "鍛えた。", mark="〈鍛冶の記録〉", start=3, end=5)
+          and person.life_log == [{"day_start": 3, "day_end": 5, "summarized_count": 0,
+                                   "content": "〈鍛冶の記録〉鍛えた。\n"}], person.life_log)
+    check("記録を持たない人物・空の文・日が読めないときは足さない",
+          not npcs.add_life_record(None, Obj(), "x", start=1, end=1)
+          and not npcs.add_life_record(None, person, "", start=1, end=1)
+          and not npcs.add_life_record(None, person, "x") and len(person.life_log) == 1)
+
     print("npcs.player_row")
     check("前の名前は同じ関数", npcs._player_row is npcs.player_row)
     row = {"affinity": 3}

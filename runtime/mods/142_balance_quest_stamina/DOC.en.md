@@ -40,4 +40,4 @@ If you set all three shares to 50 and damage taken to 0, it returns to the game'
 | Nothing changes | Look at `out\quest_stamina.log`. At each clear, one line appears with the level gap, the share, the HP lost, the amount lost and the stamina before and after. If there is no line, the end of the quest was not detected |
 | Damage taken is counted low | If you reload in the middle of a quest, damage taken before the load is not counted (at the time of the clear, what is lacking from max HP is counted) |
 
-<!-- ja-source: 0=da39a3ee5e 1=cc2dee8a9d -->
+<!-- ja-source: 0=da39a3ee5e 1=feeb18ba9e -->

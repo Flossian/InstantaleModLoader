@@ -8,6 +8,9 @@
     python tools/i18n_extract.py --init 409_fix_crafted_item_type   表の無い MOD に表を作る
     python tools/i18n_extract.py 409_fix_crafted_item_type          その MOD だけ（ローダは instantale_modloader）
     python tools/i18n_extract.py tools              道具の画面（tools の直下の .py。表は tools/lang/）
+    python tools/i18n_extract.py --lang ja --init my_mod   原文が英語の MOD（mod.json の "source_lang": "en"）に日本語の表を作る
+
+原文の言語（`mod.json` の `"source_lang"`。無ければ ja）の表は作らない。在れば使われない表として問題に数える。
 
 拾うもの（MOD のコードは import せず、ast で読む）:
 
@@ -25,7 +28,7 @@
     （辞書・組・リストの定数は、中の日本語の文字列が1つでも印なしなら）
   * 呼び出しのキーワードと原文の埋め所（`{name}`）の名前が違う。原文の `{}`・`{0}` はそれ自体
   * `_ctx` が文字列リテラルでない。印の文脈と使う所の文脈が違う
-  * 原文の埋め所の名前が予約の `_ctx`（翻訳関数が取り去るので埋められない）
+  * 原文の埋め所の名前が予約の `_ctx`・`_lang`（翻訳関数が取り去るので埋められない）
 
 並びは原文の出現順（ファイルの相対パス順 → 行順）。既存の訳は保つ。
 検査の本体（`check_folder`）は `tools/check_mods.py` も使う。
@@ -50,6 +53,9 @@ TOOLS_NAME = "tools"
 LANG_DIRNAME = "lang"
 MANIFEST_NAME = "mod.json"
 DEFAULT_LANG = "en"
+# 原文の言語の既定と、mod.json でそれを替える項目。i18n.py の SOURCE_LANG / SOURCE_LANG_KEY と同じ値
+SOURCE_LANG = "ja"
+SOURCE_LANG_KEY = "source_lang"
 
 # 翻訳関数を作る関数・印の関数の名前（runtime/instantale_modloader/i18n.py）。
 TRANSLATOR_FUNC = "translator"
@@ -58,18 +64,29 @@ I18N_MODULE = "instantale_modloader.i18n"
 MOD_PACKAGE_PREFIX = "instantale_mod_"
 
 # 文脈つきのキーの決まり。i18n.py の CONTEXT_KEYWORD / CONTEXT_SEP と同じ値
-# （この道具はローダを import しない。一致は tools/tests/test_i18n_extract.py が確かめる）。
+# （ここは MOD のソースを ast で読むだけで、定数はローダから借りない。一致は tools/tests/test_i18n_extract.py が確かめる）。
 CONTEXT_KEYWORD = "_ctx"
 CONTEXT_SEP = "\n#"
 
 # 原文の埋め所に使えない名前（翻訳関数が埋め込みの値にせず取り去るキーワード）。
-RESERVED_FIELDS = frozenset([CONTEXT_KEYWORD])
+LANG_KEYWORD = "_lang"
+RESERVED_FIELDS = frozenset([CONTEXT_KEYWORD, LANG_KEYWORD])
 
 # 「日本語を含む」の判定に使う字（かな・漢字・全角の記号と英数）。
 _JAPANESE = re.compile("[　-ヿ㐀-䶿一-鿿豈-﫿＀-￯]")
 
 # 定数の別名を辿る深さの上限（`A = B`、別のモジュールからの import の連鎖）。
 _MAX_DEPTH = 8
+
+# 画面（標準出力）の文の訳。日本語の原文をキーに `tools/lang/<言語>.json` を引く（TECH.md §5.17）。
+# ローダの翻訳関数を借りるので、import した時点で `runtime/` を載せる（tests が import しても落ちない）。
+# 言語は `main()` が決める。import しただけでは決めない。
+_RUNTIME_DIR = os.path.join(ROOT, "runtime")
+if os.path.isdir(os.path.join(_RUNTIME_DIR, LOADER_NAME)) and _RUNTIME_DIR not in sys.path:
+    sys.path.insert(0, _RUNTIME_DIR)
+from instantale_modloader import i18n  # noqa: E402
+
+t = i18n.translator(__file__)
 
 
 def context_key(text, context=None):
@@ -182,7 +199,7 @@ def _read_module(folder, path, is_loader, problems):
             source = fh.read()
         tree = ast.parse(source, filename=path)
     except Exception as exc:
-        problems.append((path, "<file>", "読めない: {}".format(exc)))
+        problems.append((path, "<file>", t("読めない: {error}", error=exc)))
         return None
     module = _Module(os.path.normcase(os.path.abspath(path)), tree)
     own_package = MOD_PACKAGE_PREFIX + os.path.basename(folder)
@@ -492,16 +509,17 @@ def _has_str_leaf(node):
 def _dynamic_reason(module, first, shadow, modules):
     """表で引けない第1引数（埋めた後・つないだ後の文）なら理由。そうでなければ None。"""
     if isinstance(first, ast.JoinedStr):
-        return "f-string は表で引けない。原文を固定して値はキーワードで渡す"
+        return t("f-string は表で引けない。原文を固定して値はキーワードで渡す")
     if isinstance(first, ast.Call) and isinstance(first.func, ast.Attribute) and first.func.attr == "format" \
             and _is_text_value(module, first.func.value, shadow, modules):
-        return "埋めた後の文（.format）は表で引けない。原文をそのまま渡し、値はキーワードで渡す"
+        return t("埋めた後の文（.format）は表で引けない。原文をそのまま渡し、値はキーワードで渡す")
     if isinstance(first, ast.BinOp) and isinstance(first.op, ast.Mod) \
             and _is_text_value(module, first.left, shadow, modules):
-        return "埋めた後の文（% の整形）は表で引けない。原文を {name} の形にして値はキーワードで渡す"
+        return t("埋めた後の文（% の整形）は表で引けない。原文を {shape} の形にして値はキーワードで渡す",
+                 shape="{name}")
     if isinstance(first, ast.BinOp) and isinstance(first.op, ast.Add) and _has_str_leaf(first):
-        return ("つないだ後の文（+）は表で引けない。全体を1つの原文にして値はキーワードで渡すか、"
-                "部品ごとに t() に通してからつなぐ")
+        return t("つないだ後の文（+）は表で引けない。全体を1つの原文にして値はキーワードで渡すか、"
+                 "部品ごとに t() に通してからつなぐ")
     return None
 
 
@@ -524,7 +542,7 @@ def positional_fields(text):
 
 
 def reserved_fields(text):
-    """原文の埋め所のうち、翻訳関数の予約の名前（`_ctx`）と同じもの（並び）。"""
+    """原文の埋め所のうち、翻訳関数の予約の名前（`_ctx`・`_lang`）と同じもの（並び）。"""
     names = _field_names(text) or set()
     return sorted(name for name in names if name in RESERVED_FIELDS)
 
@@ -536,7 +554,7 @@ def _keyword_reason(call, original):
     """
     if any(keyword.arg is None for keyword in call.keywords):
         return None
-    given = {keyword.arg for keyword in call.keywords if keyword.arg != CONTEXT_KEYWORD}
+    given = {keyword.arg for keyword in call.keywords if keyword.arg not in RESERVED_FIELDS}
     if not given:
         return None
     names = _field_names(original)
@@ -545,7 +563,8 @@ def _keyword_reason(call, original):
     wanted = {name for name in names if name and not name.isdigit()}
     if wanted == given:
         return None
-    return "埋め所と渡すキーワードが違う: 原文 {} / 渡す {}".format(sorted(wanted), sorted(given))
+    return t("埋め所と渡すキーワードが違う: 原文 {wanted} / 渡す {given}",
+             wanted=sorted(wanted), given=sorted(given))
 
 
 def _label_of(path, line):
@@ -557,7 +576,7 @@ def _check_t_call(module, call, shadow, modules, report):
     first = call.args[0]
     context, bad_context = _context_of(call)
     if bad_context:
-        report(call.lineno, "_ctx は文字列リテラルにする（表のキーが決まらない）")
+        report(call.lineno, t("_ctx は文字列リテラルにする（表のキーが決まらない）"))
     literal = _str_literal(first)
     if literal is not None:
         reason = _keyword_reason(call, literal)
@@ -576,9 +595,10 @@ def _check_t_call(module, call, shadow, modules, report):
         name = _dotted(first) or "?"
         for got in judged:
             if got[0] == "plain":
-                report(call.lineno, "印の無い定数 {} を翻訳関数に渡している（{} の {}）。"
-                       "定数の原文を i18n.mark(...) で包む".format(
-                           name, _label_of(got[2], got[3]), json.dumps(short(got[1]), ensure_ascii=False)))
+                report(call.lineno, t("印の無い定数 {name} を翻訳関数に渡している（{where} の {text}）。"
+                                      "定数の原文を i18n.mark(...) で包む",
+                                      name=name, where=_label_of(got[2], got[3]),
+                                      text=json.dumps(short(got[1]), ensure_ascii=False)))
         marks = [got for got in judged if got[0] == "mark"]
         if marks and len(marks) == len(judged):
             texts = {got[1] for got in marks}
@@ -588,8 +608,9 @@ def _check_t_call(module, call, shadow, modules, report):
                     report(call.lineno, reason)
             contexts = {got[2] for got in marks}
             if contexts != {context}:
-                report(call.lineno, "印の文脈 {} と呼び出しの文脈 {} が違う（表のキーがずれて訳が引けない）".format(
-                    " / ".join(sorted(c or "なし" for c in contexts)), context or "なし"))
+                report(call.lineno, t("印の文脈 {marked} と呼び出しの文脈 {given} が違う（表のキーがずれて訳が引けない）",
+                                      marked=" / ".join(sorted(c or t("なし") for c in contexts)),
+                                      given=context or t("なし")))
         return None
     base = _container_base(first)
     if base is not None:
@@ -599,10 +620,10 @@ def _check_t_call(module, call, shadow, modules, report):
                 if got[0] != "container":
                     continue
                 for plain in got[1]:
-                    report(call.lineno, "印の無い文字列を含む定数 {} を引いて翻訳関数に渡している（{} の {}）。"
-                           "中の原文を i18n.mark(...) で包む".format(
-                               _dotted(base) or "?", _label_of(plain[2], plain[3]),
-                               json.dumps(short(plain[1]), ensure_ascii=False)))
+                    report(call.lineno, t("印の無い文字列を含む定数 {name} を引いて翻訳関数に渡している（{where} の {text}）。"
+                                          "中の原文を i18n.mark(...) で包む",
+                                          name=_dotted(base) or "?", where=_label_of(plain[2], plain[3]),
+                                          text=json.dumps(short(plain[1]), ensure_ascii=False)))
     return None
 
 
@@ -626,7 +647,7 @@ def extract(folder, is_loader=None, flat=False):
             with io.open(path, encoding="utf-8") as fh:
                 texts[path] = fh.read()
         except Exception as exc:
-            result["problems"].append((path, "<file>", "読めない: {}".format(exc)))
+            result["problems"].append((path, "<file>", t("読めない: {error}", error=exc)))
     if not any("i18n" in text for text in texts.values()):
         return result
     modules = {}
@@ -663,7 +684,7 @@ def extract(folder, is_loader=None, flat=False):
                 first = node.args[0]
                 context, bad_context = _context_of(node)
                 if bad_context:
-                    report(node.lineno, "_ctx は文字列リテラルにする（表のキーが決まらない）")
+                    report(node.lineno, t("_ctx は文字列リテラルにする（表のキーが決まらない）"))
                 literal = _str_literal(first)
                 if literal is not None:
                     found.append((node.lineno, node.col_offset, literal, context))
@@ -677,9 +698,11 @@ def extract(folder, is_loader=None, flat=False):
                     found.append((node.lineno, node.col_offset, got[0], got[1]))
         for lineno, _col, text, _context in found:
             if positional_fields(text):
-                report(lineno, "位置で埋める {} / {0} は使えない。{name} の形にしてキーワードで渡す")
+                report(lineno, t("位置で埋める {bare} / {indexed} は使えない。{shape} の形にしてキーワードで渡す",
+                                 bare="{}", indexed="{0}", shape="{name}"))
             for name in reserved_fields(text):
-                report(lineno, "埋め所の名前 {{{}}} は予約（文脈を渡すキーワード）なので埋められない。別の名前にする".format(name))
+                report(lineno, t("埋め所の名前 {{{name}}} は予約（文脈か言語を渡すキーワード）なので埋められない。別の名前にする",
+                                 name=name))
         for lineno, _col, text, context in sorted(found, key=lambda item: (item[0], item[1])):
             key = context_key(text, context)
             if key not in seen:
@@ -699,6 +722,17 @@ def has_translator(folder, flat=False):
 # --------------------------------------------------------------------------
 # 表を読む・比べる
 # --------------------------------------------------------------------------
+def source_lang_of(folder):
+    """フォルダの原文の言語（`mod.json` の `"source_lang"`）。mod.json が無い・読めない・空なら ja。"""
+    try:
+        with io.open(os.path.join(folder, MANIFEST_NAME), encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+    except Exception:
+        return SOURCE_LANG
+    value = data.get(SOURCE_LANG_KEY) if isinstance(data, dict) else None
+    return value.strip() if isinstance(value, str) and value.strip() else SOURCE_LANG
+
+
 def table_path(folder, lang):
     return os.path.join(folder, LANG_DIRNAME, lang + ".json")
 
@@ -710,6 +744,11 @@ def table_langs(folder):
         return []
     return sorted(name[:-len(".json")] for name in os.listdir(lang_dir)
                   if name.endswith(".json") and os.path.isfile(os.path.join(lang_dir, name)))
+
+
+def _table_shape():
+    """表の形 `{原文: 訳}`（画面の言語で書く）。"""
+    return "{" + t("原文") + ": " + t("訳") + "}"
 
 
 def read_table(path):
@@ -730,17 +769,17 @@ def read_table(path):
             raw = fh.read()
         data = json.loads(raw, object_pairs_hook=pairs)
     except Exception as exc:
-        return None, [(path, "<file>", "JSON として読めない: {}".format(exc))]
+        return None, [(path, "<file>", t("JSON として読めない: {error}", error=exc))]
     if not isinstance(data, dict):
-        return None, [(path, "<file>", "中身が {原文: 訳} の辞書ではない")]
+        return None, [(path, "<file>", t("中身が {shape} の辞書ではない", shape=_table_shape()))]
     table = {}
     for key, value in data.items():
         if not isinstance(key, str) or not isinstance(value, str):
-            problems.append((path, short(key), "訳が文字列ではない（平らな {原文: 訳} にする）"))
+            problems.append((path, short(key), t("訳が文字列ではない（平らな {shape} にする）", shape=_table_shape())))
             continue
         table[key] = value
     for key in duplicates:
-        problems.append((path, short(key), "同じキーが2回ある"))
+        problems.append((path, short(key), t("同じキーが2回ある")))
     return table, problems
 
 
@@ -775,15 +814,16 @@ def compare(keys, table, path, texts=None):
     for key in keys:
         source = texts.get(key, key)
         if key not in table:
-            problems.append((path, short(key), "ソースにある原文が表に無い"))
+            problems.append((path, short(key), t("ソースにある原文が表に無い")))
         elif table[key] == "":
-            problems.append((path, short(key), "訳が空"))
+            problems.append((path, short(key), t("訳が空")))
         elif placeholders(source) != placeholders(table[key]):
-            problems.append((path, short(key), "埋め所が原文と違う: 原文 {} / 訳 {}".format(
-                sorted(placeholders(source)), sorted(placeholders(table[key])))))
+            problems.append((path, short(key), t("埋め所が原文と違う: 原文 {source} / 訳 {translated}",
+                                                 source=sorted(placeholders(source)),
+                                                 translated=sorted(placeholders(table[key])))))
     for key in table:
         if key not in key_set:
-            problems.append((path, short(key), "ソースに無い原文が表にある"))
+            problems.append((path, short(key), t("ソースに無い原文が表にある")))
     return problems
 
 
@@ -800,9 +840,14 @@ def check_folder(folder, langs=None, extracted=None, flat=False):
     keys = [key for key, _path, _line in got["keys"]]
     problems = list(got["problems"])
     problems += [(path, "line {}".format(line), message) for path, line, message in got["dynamic"]]
+    source = source_lang_of(folder)
     for lang in langs:
         path = table_path(folder, lang)
         if not os.path.isfile(path):
+            continue
+        if lang == source:
+            # 翻訳関数は原文の言語では表を引かない（i18n.Translator.lookup）
+            problems.append((path, "<file>", t("原文の言語（{lang}）の表は使われない", lang=lang)))
             continue
         table, table_problems = read_table(path)
         problems += table_problems
@@ -839,7 +884,7 @@ def update_table(path, keys, prune=False):
         # 同じキーが2回・文字列でない訳がある表も書かない（書き直すと黙って消える）
         if table is None or problems:
             raise ValueError("; ".join("{} {}".format(where, message)
-                                       for _p, where, message in problems) or "読めない")
+                                       for _p, where, message in problems) or t("読めない"))
         existing = table
     key_set = set(keys)
     added = [key for key in keys if key not in existing]
@@ -893,25 +938,28 @@ def _label(path, base):
 
 def main(argv=None, mods_dir=MODS_DIR, loader_dir=LOADER_DIR, out=None, tools_dir=None):
     """コマンドの本体。`tools_dir` を渡すと道具の画面（`tools`。直下の .py だけ）も対象に入れる。"""
+    # 画面の言語を決める（IML_LANG → ゲームの config.json → ja）。import しただけでは決めない
+    import modtool
+    modtool.use_game_language(root=ROOT)
     out = out or sys.stdout
 
     def say(text):
         out.write(text + "\n")
 
-    parser = argparse.ArgumentParser(description="lang/<言語>.json を MOD のソースに揃える")
-    parser.add_argument("mods", nargs="*", help="絞り込むフォルダ名（ローダは instantale_modloader、道具は tools）")
-    parser.add_argument("--lang", default=DEFAULT_LANG, help="表の言語コード（既定 en）")
-    parser.add_argument("--check", action="store_true", help="書き換えずに食い違いを出す")
-    parser.add_argument("--prune", action="store_true", help="ソースに無いキーを表から消す")
+    parser = argparse.ArgumentParser(description=t("lang/<言語>.json を MOD のソースに揃える"))
+    parser.add_argument("mods", nargs="*", help=t("絞り込むフォルダ名（ローダは instantale_modloader、道具は tools）"))
+    parser.add_argument("--lang", default=DEFAULT_LANG, help=t("表の言語コード（既定 en）"))
+    parser.add_argument("--check", action="store_true", help=t("書き換えずに食い違いを出す"))
+    parser.add_argument("--prune", action="store_true", help=t("ソースに無いキーを表から消す"))
     parser.add_argument("--init", action="append", default=[], metavar="MOD",
-                        help="表の無いその MOD に表を作る（何度でも）")
+                        help=t("表の無いその MOD に表を作る（何度でも）"))
     args = parser.parse_args(argv)
 
     every = targets(mods_dir, loader_dir, tools_dir)
     names = [name for name, _folder in every]
     unknown = [name for name in list(args.mods) + list(args.init) if name not in names]
     if unknown:
-        say("そのフォルダは無い: {}".format(", ".join(unknown)))
+        say(t("そのフォルダは無い: {names}", names=", ".join(unknown)))
         return 2
     chosen = set(args.mods) | set(args.init)
     if chosen:
@@ -923,11 +971,21 @@ def main(argv=None, mods_dir=MODS_DIR, loader_dir=LOADER_DIR, out=None, tools_di
         flat = name == TOOLS_NAME and os.path.normcase(folder) == os.path.normcase(tools_dir or "")
         path = table_path(folder, args.lang)
         exists = os.path.isfile(path)
+        if args.lang == source_lang_of(folder):
+            # 原文の言語の表は作らない。在れば使われない表として出す（check_folder と同じ判定）
+            if exists:
+                say("{}: {} :: {}".format(name, _label(path, base),
+                                          t("原文の言語（{lang}）の表は使われない", lang=args.lang)))
+                failures += 1
+            elif name in args.init:
+                say(t("{name}: 原文の言語（{lang}）の表は作らない（別の言語なら --lang）", name=name, lang=args.lang))
+                failures += 1
+            continue
         if not exists and name not in args.init:
             if not args.check and not chosen:
                 continue
             if has_translator(folder, flat=flat):
-                say("{}: {} が無い（作るなら --init {}）".format(name, _label(path, base), name))
+                say(t("{name}: {path} が無い（作るなら --init {name}）", name=name, path=_label(path, base)))
             continue
         got = extract(folder, flat=flat)
         keys = [key for key, _p, _l in got["keys"]]
@@ -942,7 +1000,7 @@ def main(argv=None, mods_dir=MODS_DIR, loader_dir=LOADER_DIR, out=None, tools_di
             say("{}: {} :: {}".format(name, _label(entry[0], base), entry[2]))
             failures += 1
         if not exists and not (keys or got["dynamic"]):
-            say("{}: 翻訳関数の呼び出しが無いので表を作らない".format(name))
+            say(t("{name}: 翻訳関数の呼び出しが無いので表を作らない", name=name))
             failures += 1
             continue
         for entry_path, line, message in got["dynamic"]:
@@ -954,13 +1012,12 @@ def main(argv=None, mods_dir=MODS_DIR, loader_dir=LOADER_DIR, out=None, tools_di
             failures += 1
             continue
         if wrote or added or stale:
-            say("{}: {} ({} 件足した{})".format(
-                name, _label(path, base), len(added),
-                "、作った" if not exists else ""))
+            say(t("{name}: {path} ({count} 件足した{created})", name=name, path=_label(path, base),
+                  count=len(added), created=t("、作った") if not exists else ""))
         if stale:
-            say("  ソースに無いキー{}: {}".format(
-                "（消した）" if args.prune else "（--prune で消す）",
-                ", ".join(short(key) for key in stale)))
+            say(t("  ソースに無いキー{how}: {keys}",
+                  how=t("（消した）") if args.prune else t("（--prune で消す）"),
+                  keys=", ".join(short(key) for key in stale)))
     if args.check:
         say("problems: {}".format(failures))
     return 1 if failures else 0

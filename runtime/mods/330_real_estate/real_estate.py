@@ -155,7 +155,7 @@ import datetime
 import sys
 
 from instantale_modloader import (choices, confinement, durations, frames, holdings, i18n, llm, loads, modfacility,
-                                  modnpc, prices, saving, stays, twin_windows, ui)
+                                  modnpc, prices, prompts, saving, stays, twin_windows, ui)
 # 関数の中で `items` を控えの辞書の名前に使っているので、別名で読む。
 from instantale_modloader import items as loader_items
 from instantale_modloader.state import (UNKNOWN_WORLD, WorldStore, playthrough_key,
@@ -329,7 +329,7 @@ EMPTY_TEXT = i18n.mark("空")
 RENT_DESCRIPTION = "借り受けた小さな家。家財は少ないが、鍵は自分が持っている。"
 OWNED_DESCRIPTION = "買い取った家。狭くはあるが、ここは間違いなく自分の場所だ。"
 #: 建物の説明の言語ごとの形（言語コード → (賃貸, 建売)）。ゲームのプロンプトに載るので、層を積むときのプロンプトの言語の文。
-#: 表に無い言語は日本語の文。
+#: 表に無い言語は英語の文（`landlord.form_of`。前の版は日本語の文）。
 DESCRIPTIONS = {
     "ja": (RENT_DESCRIPTION, OWNED_DESCRIPTION),
     "en": ("A small rented house. There is little furniture, but you hold the key yourself.",
@@ -354,16 +354,23 @@ RECLAIMED_TEXT = i18n.mark("役場から{count}点を引き取った。")
 #: 街に自分の家が建つと、読み手はその一覧から自分の家を選び、
 #: 宿屋に泊まったのに自宅で過ごした話になる（VERIFICATION.md §3.62）。
 #: こちらが持ち込んだ取り違えなので、**自分の家がある街の滞在の頼み文にだけ**1文を足す。
-SCENE_HEAD = "※今回の"
-INN_SCENE_TEXT = (SCENE_HEAD
-                  + "宿泊先はこのエリアの「{place}」である。{name}の家「{home}」ではない。")
-HOME_SCENE_TEXT = SCENE_HEAD + "滞在先は{name}自身の家「{home}」である。宿屋ではない。"
+#: 足す文は頼み文の言語の文にする（`lang/<言語>.json`。表に無い言語は英語。TECH.md §5.17）。
+#: `SCENE_HEAD` は足し済みかの印で、2つの文の頭（英語の文も同じ頭で始める）。
+SCENE_HEAD = i18n.mark("※今回の")
+INN_SCENE_TEXT = i18n.mark("※今回の宿泊先はこのエリアの「{place}」である。{name}の家「{home}」ではない。")
+HOME_SCENE_TEXT = i18n.mark("※今回の滞在先は{name}自身の家「{home}」である。宿屋ではない。")
+#: 足す文の主人公の名前が引けないときの語。
+SCENE_PLAYER = i18n.mark("プレイヤー")
 
 #: 足す位置（ゲームがエリアの一覧を並べる前）と、滞在の頼み文だと見分ける語。
 #: 見分けが外れて別の頼み文に足すより、足しそこねるほうがまし。
+#: 位置の目印の今の言語の形はローダが地図から引き直す（`prompts.candidates`。TECH.md §5.18）。
+#: 見分ける語は言語ごとの照合の語（`t.pick` で引く。英語は英語のゲームの5つの頼みの文の語）。
 SCENE_MARK = "【エリアの構造】"
 SCENE_HERE = "このエリア"
 SCENE_WORDS = ("宿泊", "休暇")
+SCENE_HERES = {"ja": SCENE_HERE, "en": "this area"}
+SCENE_WORDS_BY_LANGUAGE = {"ja": SCENE_WORDS, "en": ("staying", "vacation")}
 
 #: 管理人を作らせる頼み文の名前（`output_data\<世界>\<PC>\<この名>\N.json` に残る）。
 KEEPER_MANAGER = "mod_real_estate_keeper"
@@ -424,8 +431,28 @@ def our_labels(app=None):
     return tuple(found)
 
 
+def scene_mark_in(text, lang="ja", manager=None):
+    """滞在の描写の頼み文 `text`（言語 `lang`）の、1文を足す位置の目印の形。滞在の頼み文でない・足し済みなら None。
+
+    日本語は前の版と同じ見分け方（目印・「このエリア」・宿泊か休暇の語があり、`SCENE_HEAD` が無い）。
+    ほかの言語は目印の形を `prompts.candidates` で引き、見分ける語を `t.pick` で引く（表に無い言語は英語の語）。
+    """
+    if not isinstance(text, str):
+        return None
+    if not lang or lang == "ja":
+        forms = [SCENE_MARK]
+    else:
+        forms = prompts.candidates(SCENE_MARK, lang, manager, exact=True)
+    mark = next((form for form in forms if form in text), None)
+    if mark is None or t.pick(SCENE_HERES, _lang=lang or "ja") not in text \
+            or t(SCENE_HEAD, _lang=lang or "ja") in text \
+            or not any(word in text for word in t.pick(SCENE_WORDS_BY_LANGUAGE, _lang=lang or "ja")):
+        return None
+    return mark
+
+
 def _description_of(kind, lang="ja"):
-    """建物の説明。`lang` はプロンプトの言語（省けば日本語。表に無い言語も日本語）。"""
+    """建物の説明。`lang` はプロンプトの言語（省けば日本語。表に無い言語は英語）。"""
     rent, owned = landlord.form_of(DESCRIPTIONS, lang)
     return owned if kind == "owned" else rent
 
@@ -791,7 +818,9 @@ def apply(ctx):
         呼ぶのは**契約を結ぶときの1回だけ**。答えは控えに持つので、
         建て直しでもロードでも二度と聞かない（同じ人が戻る）。
         呼べない版・読めない答えのときは None を返し、呼ぶ側が表から選ぶ。
-        プロンプトは日本語のまま。日本語でない世界（`lang`）では出力の言語の指示を足す（`llm.add_language_rule`）。
+        プロンプトは日本語のまま。出力の言語の指示は LLM に書かせる言語（`llm.output_language()`）で足す
+        （`llm.add_language_rule`。TECH.md §5.3）。素データの表と字数の上限は世界の言語（`lang`）で引く。
+        前は出力の言語の指示にも `lang`（プロンプトの言語）を渡していた。
         """
         if str(KEEPER_SOURCE).lower() != "llm":
             return None
@@ -809,7 +838,8 @@ def apply(ctx):
             ui.world_overview(app), player_name(app), taken)
         answer = llm.ask(ctx, KEEPER_MANAGER,
                          llm.add_language_rule([{"role": "system", "content": system},
-                                                {"role": "user", "content": user}], lang),
+                                                {"role": "user", "content": user}],
+                                               llm.output_language()),
                          timeout=KEEPER_TIMEOUT, structure=structure,
                          label="real estate", write=write)
         fields = landlord.keeper_fields_from(
@@ -2233,37 +2263,42 @@ def apply(ctx):
         place = ui.facility_name(app, facility)
         return (place, home, False) if place else None
 
-    def name_the_place(app, text):
-        """滞在の描写の頼み文に、いま居る場所の1文を足す。触らないなら None。"""
-        if not isinstance(text, str) or SCENE_MARK not in text \
-                or SCENE_HERE not in text or SCENE_HEAD in text \
-                or not any(word in text for word in SCENE_WORDS):
+    def name_the_place(app, text, lang="ja", manager=None):
+        """滞在の描写の頼み文（言語 `lang`）に、いま居る場所の1文を足す。触らないなら None。
+
+        足す文は頼み文の言語で引く。物件の名前は既定の呼び名ならその言語の呼び名にする（`house_in`）。
+        """
+        mark = scene_mark_in(text, lang, manager)
+        if mark is None:
             return None
         found = stay_place(app)
         if found is None:
             return None
         place, home, at_home = found
-        line = (_fmt(HOME_SCENE_TEXT, name=player_name(app), home=home) if at_home
-                else _fmt(INN_SCENE_TEXT, place=place, name=player_name(app),
-                          home=home))
-        write("stay scene: telling the writer the stay is at {!r} (home {!r})".format(
-            place, home))
-        return text.replace(SCENE_MARK, line + "\n" + SCENE_MARK, 1)
+        if lang and lang != "ja":
+            home = house_in(home, lang)
+            if at_home:
+                place = home
+        name = ui.player_name(app, t(SCENE_PLAYER, _lang=lang or "ja"))
+        line = (_fmt(t(HOME_SCENE_TEXT, _lang=lang or "ja"), name=name, home=home) if at_home
+                else _fmt(t(INN_SCENE_TEXT, _lang=lang or "ja"), place=place, name=name, home=home))
+        write("stay scene: telling the writer the stay is at {!r} (home {!r}; {})".format(
+            place, home, lang or "ja"))
+        return text.replace(mark, line + "\n" + mark, 1)
 
-    def tell_where_the_stay_is(texts, site):
-        """ローダから呼ばれる（`llm.wrap_outgoing`）。触らないときは None。"""
+    # 滞在の描写の頼みに足すのはローダの窓口の後の段（`prompts.window(late=True)`。TECH.md §5.18）。
+    # 前の版は送り口（`llm.wrap_outgoing`）で日本語の目印だけを見ていて、英語の頼みには足さなかった。
+    # 後の段は窓口の書き換えの後に登録の新しい順で呼ばれるので、同じ頼みに書き足すほかの MOD との前後は前と同じ。
+    # 頼みの名前は絞らない（場面と締めは同じ名前で送られるなど、名前と関数が1対1でない。GAME.md §2.17）。
+    # 前と同じく全部の頼みの本文を見て、目印と見分ける語で滞在の頼み文だけに足す
+    stay_scene = prompts.window(OWNER + ":stay", ctx, None, write=write, late=True)
+
+    @stay_scene.edit
+    def tell_where_the_stay_is(p):
         app = ui.find_app()
         if app is None:
-            return None
-        changed = [name_the_place(app, text) for text in texts]
-        if not any(text is not None for text in changed):
-            return None
-        return [new if new is not None else old for old, new in zip(texts, changed)]
-
-    # LLM へ出ていく文章を捕まえる口はローダが持っている
-    # （ローカルの3点・クラウドの別名・後から生える別名の掛け直しまで向こうの担当。
-    # GAME.md §2.12）。
-    llm.wrap_outgoing(ctx, tell_where_the_stay_is, label="real estate")
+            return
+        p.each(lambda text: name_the_place(app, text, p.lang, p.manager))
 
     @ctx.wrap("__main__:VacationStartManager.execute", required=False)
     def vacation_start(orig, self, *args, **kwargs):

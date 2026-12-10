@@ -80,4 +80,4 @@ The handling of items put into the equipment slots follows "When you remove it" 
 | The "Equip" button is not visible | It does not appear unless `333_equipment_slots` is installed. If it is installed and you still do not see it, it remains unconfirmed whether, when you right-click at the upper right or the top edge of the screen, it can come out outside the frame of the game's popup. If it appears when you change the position, that report is material |
 | You want to record how equipment actually behaves | In debug mode, enable `223_probe_party_equipment`, and the popup and the contents of the equipment slots are recorded in `out\party_equipment_probe.log` |
 
-<!-- ja-source: 0=da39a3ee5e 1=21e2bc2ef0 2=b32ea7700c 3=dc6b2cf3fc 4=2b514822ba 5=fb1c961fc5 -->
+<!-- ja-source: 0=da39a3ee5e 1=4feb1faf04 2=4f0b4809b6 3=1be66657a5 4=2b514822ba 5=fb1c961fc5 -->

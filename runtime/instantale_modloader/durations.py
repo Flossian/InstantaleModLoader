@@ -599,13 +599,17 @@ def _translated_record(content, days, lang):
 
     `content` が日本語の原文の形なら、先にゲームの訳の表でその言語の文にしてから書き替える
     （日数を書き替えた日本語の文はゲームの訳の表に当たらず、日本語のまま画面に出るため）。
+    ゲームは記録の末尾に改行を付けて書くので、改行を除いた本文で見分け、直した文に付け戻す
+    （前の版は改行ごと `fullmatch` に掛けて外れ、英語の世界の記録を1件も直していなかった。VERIFICATION.md §3.152）。
     """
+    body = content.rstrip("\r\n")
+    tail = content[len(body):]
     for pattern, phrase in TRAVEL_RECORD_FORMS:
         regexes = i18n.game_patterns(pattern)
-        if regexes[0].fullmatch(content):
-            text = i18n.game_translations(content).get(lang)
-        elif any(regex.fullmatch(content) for regex in regexes[1:]):
-            text = content
+        if regexes[0].fullmatch(body):
+            text = i18n.game_translations(body).get(lang)
+        elif any(regex.fullmatch(body) for regex in regexes[1:]):
+            text = body
         else:
             continue
         old = i18n.game_translations(phrase).get(lang)
@@ -614,7 +618,7 @@ def _translated_record(content, days, lang):
             return None
         place = re.compile(r"(?<!\d)" + re.escape(old) + r"(?!\d)")
         changed, count = place.subn(lambda _m: new, text, count=1)
-        return changed if count else None
+        return changed + tail if count else None
     return None
 
 

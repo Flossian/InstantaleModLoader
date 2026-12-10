@@ -188,7 +188,7 @@ MANAGER_NAME = "mod_shop_restock"
 NEW_STOCK_TIMEOUT = 120      # LLM を待つ秒数（`405_` と同じ。返らなければ雛形から作り直す）
 NEW_STOCK_MIN = 4            # 1回の入れ替えで作る品の数の下限・上限（雛形の件数に合わせる）
 NEW_STOCK_MAX = 12
-#: 品の名前の上限（字）。言語ごとの表は `llm.for_language` で引く（表に無い言語は日本語の値）。
+#: 品の名前の上限（字）。言語ごとの表は `llm.for_language` で引く（表に無い言語は英語の値。TECH.md §5.17。前の版は日本語の値）。
 #: 英語は日本語の1字が2〜3字に当たる見込みで、同じ長さの名前が収まる値にした。
 NAME_LIMIT = 40
 NAME_LIMITS = {"ja": NAME_LIMIT, "en": 80}
@@ -669,7 +669,7 @@ def apply(ctx):
         """LLM の1行をゲームの入口の引数へ。語彙から外れた値は寄せる。"""
         if not isinstance(row, dict):
             return None
-        limit = llm.for_language(NAME_LIMITS) or NAME_LIMIT
+        limit = llm.for_language(NAME_LIMITS, fallback="en") or NAME_LIMIT
         name = frames.short(str(row.get("item_name") or "").strip(), limit)
         if not name:
             return None

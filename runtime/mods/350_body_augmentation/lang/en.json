@@ -87,6 +87,11 @@
   "魔導施術": "Arcane Surgery",
   "禁術": "Forbidden Art",
   "施術": "Procedure",
+  "【{title}の請け負い】あなたの営む{place}では、ふつうの治療に加えて{title}を請け負っている。持ち込まれた品が体に合うかを見立て、合えば入院させて施術で組み込み、組み込んだ物の取り外しも引き受ける。料金と入院の日数は品ごとに決まる。{illegal_label}は扱わない。": "【{title} Services】At {place}, which you run, you take on {title} in addition to ordinary treatment. You examine whether an item brought in suits the body; if it does, you admit the patient and build it in through a procedure, and you also take care of removing what has been built in. The fee and the number of days in care depend on the item. You do not handle {illegal_label}.",
+  "【{title}の請け負い】あなたの営む{place}では、表の治療院が扱わない{illegal_label}を、奥の部屋で請け負わせている。表と同じ施術も、表に出せない品の組み込みも、取り外しも引き受け、役人には届けない。料金と日数は品ごとに決まる。": "【{title} Services】At {place}, which you run, you have {illegal_label}, which the legitimate clinics do not handle, carried out in a back room. You take on the same procedures as the legitimate clinics, the building-in of items that cannot be shown openly, and removals, and you do not report them to the authorities. The fee and the number of days depend on the item.",
+  "治療や施術の折に{illegal_label}を見つければ、役人へ届け出る。": " If you find {illegal_label} during a treatment or procedure, you report it to the authorities.",
+  "  - {player}が{title}や取り外しを頼んできた場合: 会話の中では施術せず、{place}の「{button}」で申し込むよう伝える。料金や日数の額は約束しない。": "  - If {player} asks for {title} or a removal: do not perform the procedure within the conversation; tell them to apply with \"{button}\" at {place}. Do not promise any fee or number of days.",
+  "{illegal}の{augment}": "{illegal} {augment}",
   "・": ", ",
   "と": " and ",
   "鑑定中 {count}個": "Appraising {count}",
@@ -140,5 +145,8 @@
   "改造かアイテムを選ぶと、ここに詳しく出る。": "Select an augmentation or item to see its details here.",
   "合計の効果": "Total effects",
   "まだ何も入っていない。": "Nothing installed yet.",
-  "戦闘": "Battle"
+  "戦闘": "Battle",
+  "体に組み込むための部品や素材（義肢・埋め込みの部品など）も、武器や防具ではなく素材か道具として少し並べる。": "Also stock a few parts and materials for building into the body (prosthetic limbs, implant parts and the like), as materials or tools rather than weapons or armor.",
+  "体に組み込むための素材（施術に使う魔術の素材・生き物の部位など）も、武器や防具ではなく素材か道具として少し並べる。": "Also stock a few materials for building into the body (magical materials used in the procedure, parts of creatures and the like), as materials or tools rather than weapons or armor.",
+  "体に組み込むための素材や部品も、武器や防具ではなく素材か道具として少し並べる。": "Also stock a few materials and parts for building into the body, as materials or tools rather than weapons or armor."
 }

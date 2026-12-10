@@ -125,4 +125,4 @@ It also does not touch the occasions where the LLM judged "certain success" or "
 | It is checked with a wrong ability score | The `mod_ability_for_action:` line in `out\event_roll.log` shows the ability score the LLM chose. `keywords` is sometimes more straightforward |
 | The chance still moves in 10% steps | Check whether `説得力に端数を入れられないビルド` (a build that cannot take a fractional persuasiveness) appears in the same log. If it does, the step is 10% (the bonus is working) |
 
-<!-- ja-source: 0=da39a3ee5e 1=a24d8d2e44 2=88da56122c 3=bc6d5686c3 4=ed2036ed3f -->
+<!-- ja-source: 0=da39a3ee5e 1=5834ece3d0 2=bc8a46e42a 3=159be5b749 4=ed2036ed3f -->

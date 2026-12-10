@@ -102,8 +102,8 @@ def inn_room_name(app, quality, write=None, lang=None):
     部屋の名前を文に書く MOD が、名前を変える MOD と食い違わないように読む口。
 
     `lang` を省けば、ゲームの名前は日本語の原文（前と同じ）。言語コードを渡すと、ゲームの名前をその言語の形にする
-    （ローダの表 `lang/<言語>.json`。部屋のボタンと同じ綴り）。その言語の表に無ければ日本語の原文
-    （`llm.for_language(..., fallback="ja")` と同じ落とし先。TECH.md §3.3.4）。
+    （ローダの表 `lang/<言語>.json`。部屋のボタンと同じ綴り）。その言語の表に無ければ英語の形
+    （`t(原文, _lang=…)` と同じ落とし先。TECH.md §3.3.4・§5.17）。
     `315_` などが付けた名前は、どの言語でも答えのまま返す。
     """
     answer = durations.ask(INN_ROOM, app, write=write, quality=quality)
@@ -116,15 +116,11 @@ def inn_room_name(app, quality, write=None, lang=None):
 
 
 def _room_name_in(name, lang):
-    """ゲームの部屋の名前（原文）の、言語 `lang` の形。ローダの表のその言語の行に無ければ原文。
+    """ゲームの部屋の名前（原文）の、言語 `lang` の形。ローダの表のその言語の行に無ければ英語の形、それも無ければ原文。
 
-    `t.lookup` は表に無い言語を英語へ落とすので、その言語の表を直に見る（プロンプトに入れる名前を英語で代わりにしない）。
+    前の版は表に無い言語で日本語の原文を返していた。表に無い言語は英語に落とす決まり（TECH.md §5.17）に揃えた。
     """
-    if lang == i18n.SOURCE_LANG:
-        return name
-    table = t._table(lang)
-    found = table.get(name) if isinstance(table, dict) else None
-    return found if isinstance(found, str) and found else name
+    return t.lookup(name, lang)
 
 
 def inn_room(app, quality, write=None):

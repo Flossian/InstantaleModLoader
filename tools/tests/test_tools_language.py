@@ -256,7 +256,9 @@ fields = [key for key, value in table.items()
           if i18n_extract.placeholders(key.split(i18n.CONTEXT_SEP)[0]) != i18n_extract.placeholders(value)]
 check("埋め所が原文と同じ", not fields, fields[:5])
 check("英語の訳に ― を使わない", not [k for k, v in table.items() if "―" in v])
-check("「窓」と書かない", not [k for k in table if "窓" in k])
+# 除くのは、MOD の作者に出す検査の文（check_mods.py）にある、ローダの「窓口」と旗の説明の「売買の窓」だけ
+check("「窓」と書かない（検査の文の「窓口」「売買の窓」は除く）",
+      not [k for k in table if "窓" in k.replace("窓口", "").replace("売買の窓", "")])
 
 # ---------------------------------------------------------------- 抽出
 print("[抽出] tools は直下の .py だけ")

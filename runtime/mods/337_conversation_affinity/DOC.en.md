@@ -42,4 +42,4 @@ When the affinity tier changes, it shows up in the other person's attitude (the 
 | It moves too much or too little | Change "Per tier of increase" and "Per tier of decrease". One quest clear gives a companion +20 |
 | It is slow from closing the conversation to the next screen | It is extended by the two extra items of the judgment in the summary's reply (measured, the whole closing of a conversation takes 1.8 seconds). If `talk summary: retry` appears, the summary failed in the form with the judgment added and was resent in the original form (the loader has just one wrapper that adds the judgment to the summary, so no matter how many MODs ride on the same summary, there is only one resend) |
 
-<!-- ja-source: 0=da39a3ee5e 1=6a0d1b64b8 2=e6e570a40d 3=72bb66781c 4=fa876dc581 -->
+<!-- ja-source: 0=da39a3ee5e 1=6a0d1b64b8 2=3a1fc42650 3=72bb66781c 4=fa876dc581 -->

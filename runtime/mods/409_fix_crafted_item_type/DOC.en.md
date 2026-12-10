@@ -25,4 +25,4 @@ If `134_balance_item_effects` is also installed, it remakes the effects (food an
   An item that still does not get it has a subtype other than the 6 above (there should be no line in the log)
 - It does not work when you use it: this MOD only makes "Consume" appear. For the effect, see `out\item_effects.log` of `134_balance_item_effects` (`consumed` / `refused`)
 
-<!-- ja-source: 0=da39a3ee5e 1=d692048422 2=056c4bf264 -->
+<!-- ja-source: 0=da39a3ee5e 1=905ce56120 2=21c3ff73cb -->

@@ -8,6 +8,8 @@
   閉じた後 … 閉じている行動には何もしない（行を書かない）
 """
 import importlib
+import io
+import json
 import os
 import sys
 import types
@@ -84,15 +86,18 @@ try:
     loot.install(env)
     print("言語別のモジュール")
     EN_SEND = "scripts.llm.english.llm_manager:send_request"
+    # 英語の文は MOD の lang/en.json（原文がキー。TECH.md §5.17）
+    with io.open(os.path.join(os.path.dirname(loot.__file__), "lang", "en.json"), encoding="utf-8") as fh:
+        EN = json.load(fh)
     check("送信関数は日本語用と英語のモジュールの両方を見張る",
           watched and loot.SEND_TARGET in watched[0] and EN_SEND in watched[0], watched)
     check("日本語用の送信関数には日本語の判定の文", loot.instruction_for(loot.SEND_TARGET) == loot.INSTRUCTION)
     check("英語のモジュールの送信関数には英語の判定の文（項目名は同じ）",
-          loot.instruction_for(EN_SEND) == loot.INSTRUCTIONS["en"]
-          and loot.INSTRUCTIONS["en"].startswith("[Additional Judgment]")
-          and all(word in loot.INSTRUCTIONS["en"] for word in ("loot_reason", "loot_scale", "summary")))
-    check("表に無い言語のモジュールは日本語の原文",
-          loot.instruction_for("scripts.llm.traditional_chinese.llm_manager:send_request") == loot.INSTRUCTION)
+          loot.instruction_for(EN_SEND) == EN[loot.INSTRUCTION]
+          and EN[loot.INSTRUCTION].startswith("[Additional Judgment]")
+          and all(word in EN[loot.INSTRUCTION] for word in ("loot_reason", "loot_scale", "summary")))
+    check("表に無い言語のモジュールは英語の文（前の版は日本語の原文だった）",
+          loot.instruction_for("scripts.llm.traditional_chinese.llm_manager:send_request") == EN[loot.INSTRUCTION])
     facilitator = next(fn for target, fn in ctx.hooks.items()
                        if target.endswith(loot.FACILITATOR_TARGETS[0]))
     shop = ctx.hooks["__main__:ShoppingStartManagerRemake.execute"]

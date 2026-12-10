@@ -27,7 +27,10 @@ r"""建物の主に据える人。管理人（大家）を1人作り、据えら
 
 import hashlib
 
-from instantale_modloader import i18n, llm, ui
+from instantale_modloader import i18n, ui
+
+#: 言語ごとの値の表を引く（`t.pick`。言語 → en → ja。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 #: 契約の相手（役場）の `facility_type`。その主が逃げ道の大家になる。
 OFFICE_FACILITY_TYPE = "administrative_office"
@@ -43,7 +46,7 @@ PLAYER_ROLE = {"rent": "店子", "owned": "雇い主"}
 
 # ---------------------------------------------------------------- 言語ごとの形
 # 管理人の素データ（職・素性・関係）はゲームのプロンプトにそのまま載るので、契約を結んだときの世界の言語で書く。
-# 表は言語コード → 形。表に無い言語は日本語の形（`form_of`）。日本語の形は上と下の定数のまま。
+# 表は言語コード → 形。表に無い言語は英語の形（`form_of`。前の版は日本語の形）。日本語の形は上と下の定数のまま。
 #: 職（素データの `job`）。日本語は立場の呼び名の原文（`ROLE_LABELS`）。英語は画面の訳（lang/en.json）と同じ語。
 JOB_NAMES = {"en": {"rent": "landlord", "owned": "caretaker"}}
 #: 相手から見たプレイヤーの呼び名（`PLAYER_ROLE`）。
@@ -51,8 +54,8 @@ PLAYER_ROLES = {"ja": PLAYER_ROLE, "en": {"rent": "tenant", "owned": "employer"}
 
 
 def form_of(table, lang="ja"):
-    """言語ごとの形の表から、言語 `lang` の形。表に無い言語は日本語の形（`llm.for_language` の `fallback`）。"""
-    return llm.for_language(table, lang or "ja", fallback="ja")
+    """言語ごとの形の表から、言語 `lang`（省けば日本語）の形。表に無い言語は英語の形（`t.pick`）。"""
+    return t.pick(table, _lang=lang or "ja")
 
 
 def role_of(kind):
@@ -61,10 +64,10 @@ def role_of(kind):
 
 
 def job_of(kind, lang="ja"):
-    """素データの職。日本語（と表に無い言語）は立場の呼び名の原文（`role_of`）、英語はその訳（`JOB_NAMES`）。"""
-    names = JOB_NAMES.get(lang) if lang else None
-    if not names:
+    """素データの職。日本語は立場の呼び名の原文（`role_of`）、ほかの言語は英語の訳（`JOB_NAMES`。表に無い言語も英語）。"""
+    if not lang or lang == "ja":
         return role_of(kind)
+    names = form_of(JOB_NAMES, lang)
     return names.get(str(kind), names["owned"])
 
 
@@ -279,7 +282,7 @@ def keeper_prompt(kind, area_name, house, world_overview, player, taken=()):
 
 #: 生成 AI の答えの項目ごとの上限（字。言語コード → {項目: 字数}）。日本語は全角の字数で決めた値のまま。
 #: 英語は文の項目を 2.5 倍（ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その間）、
-#: 名前は姓を付けない短い名でも英字で長くなるので 40字。表に無い言語は日本語の値。
+#: 名前は姓を付けない短い名でも英字で長くなるので 40字。表に無い言語は英語の値（前の版は日本語の値）。
 ANSWER_LIMITS = {
     "ja": {"name": 24, "category": 32, "speech_style": 120, "personality": 400, "profile": 600},
     "en": {"name": 40, "category": 32, "speech_style": 300, "personality": 1000, "profile": 1500},

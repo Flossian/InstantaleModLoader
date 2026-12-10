@@ -4,8 +4,7 @@
 表示ラベルは長すぎると、例外も出さずに何も描かれなくなる。
 この MOD は保持している本文はそのままに、画面に載せる本文だけを末尾から絞る。
 それより前は省略表示にする。
-入ったかどうかは `out\modloader.log` の
-`message text integrity installed` の行で分かる。
+入ったかどうかは `out\modloader.log` の `message text integrity installed` の行で分かる。
 
 | 設定 | 意味 |
 |---|---|

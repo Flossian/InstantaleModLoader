@@ -88,7 +88,8 @@ k は審判の power で決まる（weak 1.0 〜 extreme 約 2.45）。
 格下の攻撃は容易く、格上の攻撃は避けにくい。既定は味方だけで、敵も避ける設定がある。
 
 審判の描写と数を合わせるため、**審判を呼ぶ前に**対象になりうる全員ぶんを振り、
-かわす者を頼み文の末尾に「確定済み」として書き足す（`llm.wrap_outgoing`。手番の者の名前入りの目印「である'<名前>'の行動ターン」を含む送信だけ）。
+かわす者を頼み文の末尾に「確定済み」として書き足す（窓口 `prompts` の後の段 `late`。手番の者の名前入りの目印「である'<名前>'の行動ターン」を含む送信だけ）。
+前の版は `llm.wrap_outgoing` で足していた。後の段はそれと同じく、ほかの窓口の書き換えの後に登録の新しい順で走る（TECH.md §5.18）。
 攻撃の重さでは率を変えない（重さで分けると、当てたい審判が大技へ寄る）。
 その手のダメージは同じ判定で 0 か半分にし、地の文の後ろに「（〇〇は攻撃をかわした）」を出す。
 味方側が全部かわした手では、被弾の画面の揺れ（`InstanTaleHUD.shake_window`）も止める。
@@ -117,10 +118,12 @@ k は審判の power で決まる（weak 1.0 〜 extreme 約 2.45）。
 
 審判の関数は言語ごとに別のモジュールにある（GAME.md §2.12.3）。包みはローダの `llm.wrap_prompt` で
 言語別のモジュールの同じ関数にも当てる（TECH.md §5.3）。
-審判のプロンプトに足す文（通常攻撃の頼み・回避の判定）と、その目印は言語ごとの表に持つ。
-英語の目印は英語の審判のプロンプトの実物の文面から写した。
-足す文・状態異常の名前と説明・防御のボタンが流す文・防御とみなす言葉は、今のプロンプトの言語の行を
-`llm.for_language` で引き、その言語の行が無ければ日本語の原文を使う（`for_prompt`）。
+通常攻撃の頼みは窓口 `prompts` で日本語の目印から当てる（TECH.md §5.18）。
+回避の判定の目印は手番の者の名前を埋めるので言語ごとの表に持ち、英語の行は英語の審判のプロンプトの実物の文面から写した。
+足す文・状態異常の名前と説明・防御のボタンが流す文は、日本語の原文を定数に置き、ほかの言語は `lang/` の表から
+今のプロンプトの言語で引く（表に無い言語は英語。TECH.md §5.17）。
+防御とみなす言葉は語の並びなので言語ごとの表のまま `t.pick` で引く。
+前の版は `llm.for_language` の日本語の落とし先で引いていた。
 通常攻撃のスキル名は `i18n.game_forms` の形の全部と比べる（英語の世界は `Normal Attack`。TECH.md §5.17）。
 ゲームは英語の審判にも陣営の値を日本語（`敵側`）で渡すので、`GAME_ENEMY_SIDE` はそのまま比べる。
 """
@@ -130,10 +133,10 @@ import random
 import re
 import time
 
-from instantale_modloader import battles, choices, combat, frames, i18n, llm, ui
+from instantale_modloader import battles, choices, combat, frames, i18n, llm, prompts, ui
 
-#: 画面に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
-#: 状態異常の名前と説明・防御の文・審判への文はセーブと審判のプロンプトに入るので訳さない。
+#: 訳の表（`lang/<言語>.json`。TECH.md §5.17）。画面の文は画面の言語で引く。
+#: 状態異常の名前と説明・防御の文・審判への文はセーブと審判のプロンプトに入るので、`_lang` にプロンプトの言語を渡して引く。
 t = i18n.translator(__file__)
 
 # 回避の判定の乱数。グローバルの `random` から引くとゲーム自身の乱数列がずれる（TECH.md §6.1）。
@@ -259,37 +262,25 @@ ATTR_EFFECT_MULTS = {"weak": 0.10, "normal": 0.15, "strong": 0.20,
 ATTR_SIDE = {"str": "out", "dex": "out", "int": "out", "cha": "out",
              "con": "in", "wis": "in"}
 
-ATTR_LABELS = {"str": "筋力", "dex": "敏捷", "con": "耐久",
-               "int": "知力", "wis": "賢さ", "cha": "魅力"}
-
 # 状態異常の名前と説明は、ゲームの `Character.status` に書くデータ（セーブと審判のプロンプトに入る）なので
-# 画面の訳（`t()`）を通さず、書くときのプロンプトの言語の行で書く（ローダの battle_effects の STATUS_NAMES と同じ扱い）。
-# 日本語の行はそれぞれの日本語の定数のまま。
-ATTR_LABELS_BY_LANG = {
-    "ja": ATTR_LABELS,
-    "en": {"str": "Strength", "dex": "Dexterity", "con": "Constitution",
-           "int": "Intelligence", "wis": "Wisdom", "cha": "Charisma"},
-}
-# 能力の名前の後ろに付ける語（強化・低下）。英語は前に空白を置いてつなぐ。
-ATTR_SUFFIXES = {"ja": {"enhancement": "強化", "reduction": "低下"},
-                 "en": {"enhancement": " Up", "reduction": " Down"}}
+# 画面の言語では引かず、書くときのプロンプトの言語で `t(…, _lang=…)` で引く（ローダの battle_effects の STATUS_NAMES と同じ扱い）。
+# ほかの言語の文は lang/ の表（無い言語は英語）。
+ATTR_LABELS = {"str": i18n.mark("筋力"), "dex": i18n.mark("敏捷"), "con": i18n.mark("耐久"),
+               "int": i18n.mark("知力"), "wis": i18n.mark("賢さ"), "cha": i18n.mark("魅力")}
+# 能力の名前の後ろに付ける語（強化・低下）。英語の表の語は前に空白を持つ（空白を置いてつなぐ）。
+ATTR_SUFFIXES = {"enhancement": i18n.mark("強化", _ctx="能力の状態異常"),
+                 "reduction": i18n.mark("低下", _ctx="能力の状態異常")}
 # 倍率の説明。(与える側か受ける側, 増えるか) → 文。
-ATTR_DESCRIPTIONS = {
-    "ja": {("out", True): "与えるダメージが増加", ("out", False): "与えるダメージが減少",
-           ("in", True): "受けるダメージが減少", ("in", False): "受けるダメージが増加"},
-    "en": {("out", True): "Deals more damage", ("out", False): "Deals less damage",
-           ("in", True): "Takes less damage", ("in", False): "Takes more damage"},
-}
+ATTR_DESCRIPTIONS = {("out", True): i18n.mark("与えるダメージが増加"), ("out", False): i18n.mark("与えるダメージが減少"),
+                     ("in", True): i18n.mark("受けるダメージが減少"), ("in", False): i18n.mark("受けるダメージが増加")}
 
 # 復元した AttributeEffect に付ける期限（審判のスキーマに期限が無いため）。
 ATTR_DURATION = 3
 
 # 防御の構え。状態異常としても見えるようにする（表示と審判のプロンプト用）。
-GUARD_STATUS_NAME = "防御の構え"
-GUARD_STATUS_DESCRIPTION = "身を固めて次の行動まで受けるダメージを抑えている。"
-GUARD_STATUS_NAMES = {"ja": GUARD_STATUS_NAME, "en": "Guard Stance"}
-GUARD_STATUS_DESCRIPTIONS = {"ja": GUARD_STATUS_DESCRIPTION,
-                             "en": "Bracing to take less damage until their next action."}
+# ほかの言語の文は lang/ の表から、書くときのプロンプトの言語で引く。
+GUARD_STATUS_NAME = i18n.mark("防御の構え")
+GUARD_STATUS_DESCRIPTION = i18n.mark("身を固めて次の行動まで受けるダメージを抑えている。")
 
 # 自由入力を防御と見なす言葉。
 GUARD_WORDS = ("防御", "構え", "盾", "守る", "守り", "受け流", "回避", "かわす")
@@ -308,7 +299,7 @@ def is_guard_input(command, lang):
     if not isinstance(command, str):
         return False
     text = command.lower()
-    for word in for_prompt(GUARD_WORDS_BY_LANG, lang) or ():
+    for word in t.pick(GUARD_WORDS_BY_LANG, _lang=lang or llm.prompt_language()) or ():
         if word.isascii() and word.isalpha():
             if re.search(r"(?<![a-z])" + re.escape(word), text):
                 return True
@@ -318,9 +309,8 @@ def is_guard_input(command, lang):
 
 
 # 防御ボタンが流す自由入力の文。
-GUARD_COMMAND = "防御に徹して身を守る"
-# 言語ごとの文。英語の文も `GUARD_WORDS_BY_LANG` の言葉を含む（自由入力の検出でも構えになる）。
-GUARD_COMMANDS = {"ja": GUARD_COMMAND, "en": "Focus entirely on defense and guard myself"}
+# ほかの言語の文は lang/ の表からプロンプトの言語で引く。英語の文も `GUARD_WORDS_BY_LANG` の言葉を含む（自由入力の検出でも構えになる）。
+GUARD_COMMAND = i18n.mark("防御に徹して身を守る")
 # ボタンの文言の原文。画面には `t()` で引いた字を出す。
 # 窓口 `choices` の `labels`（前の版がセーブに焼いたボタンの見分け）には原文のまま渡す。
 GUARD_BUTTON_LABEL = i18n.mark("防御")
@@ -341,52 +331,33 @@ SKILL_MANAGER_CLS = "SkillChoicePhaseManager"
 CANCEL_MANAGER_CLS = "CancelBattleActionManager"
 
 
-# 通常攻撃の審判（`referee_player_attack_new_new`）の頼み文にだけある行。
+# 通常攻撃の審判の頼みの名前（`referee_player_attack_new_new`）。
+BASIC_ATTACK_MANAGER = "referee_player_attack_new_new"
+# 通常攻撃の審判の頼み文にだけある行。
 # 仲間・敵の審判は「スキル詳細とは別の」、スキルと自由入力の審判にはこの行が無い（output_data の実記録）。
 BASIC_ATTACK_LINE = ("- additional_effects: 戦闘の状況や流れから本来とは別の追加効果が"
                      "発生すると考えられる場合、その内容を記入する。追加が無い場合は空のリストを返す。")
-BASIC_ATTACK_RULE = ("通常攻撃そのもののダメージは skill_effects で既に発動するので、"
-                     "ここに instant_damage として重ねて書かない。一撃の重さは modifications で表す。")
-# 言語ごとの行と頼み（日本語の行は上の定数）。英語の行は英語の `referee_player_attack_new_new` の実物の文面。
-# 英語の `referee_npc` の additional_effects の行は「separate from the skill details」で別の文なので当たらない。
-# 英語の頼みは行の後ろに空白1つでつなぐので、先頭に空白を持つ。
-BASIC_ATTACK_LINES = {
-    "ja": BASIC_ATTACK_LINE,
-    "en": ("- additional_effects: If, based on the situation and flow of the battle, you judge that some additional "
-           "effect different from the original one occurs, record its content here. "
-           "If there is no additional effect, return an empty list."),
-}
-BASIC_ATTACK_RULES = {
-    "ja": BASIC_ATTACK_RULE,
-    "en": (" The damage of the Normal Attack itself is already dealt through skill_effects, so do not add it here"
-           " again as instant_damage. Express how heavy the blow is through modifications."),
-}
-
-
-def for_prompt(table, lang=None):
-    """今のプロンプトの言語（`lang` を渡せばその言語）の文。その言語の行が無ければ日本語の原文。
-
-    引くのはローダの `llm.for_language(..., fallback="ja")`（TECH.md §5.3）。
-    """
-    return llm.for_language(table, lang, fallback="ja")
+# 行を指す目印。ほかの言語の形は窓口 `prompts` が引き直す（英語は手で直した表。TECH.md §5.18）。
+BASIC_ATTACK_MARKER = "- additional_effects: 戦闘の状況や流れから本来とは別の追加効果が"
+# 行の末尾に足す頼み。ほかの言語の文は lang/ の表から引く（無い言語は英語）。
+BASIC_ATTACK_RULE = i18n.mark("通常攻撃そのもののダメージは skill_effects で既に発動するので、"
+                              "ここに instant_damage として重ねて書かない。一撃の重さは modifications で表す。")
 
 
 # ================================================================ 純関数
 # 数の芯はモジュール直下に置く。オフラインの検査（tools/tests/）から直接叩ける。
 
-def steady_basic_attack(text):
-    """通常攻撃の審判のプロンプトなら、`additional_effects` の行の末尾に頼みを足す。それ以外はそのまま。
+def steady_basic_attack(p):
+    """通常攻撃の審判のプロンプト `p`（窓口 `prompts` の `Prompt`）の `additional_effects` の行の末尾に頼みを足す。
 
-    行は言語ごとの表（`BASIC_ATTACK_LINES`）の全部で探し、見つかった行の言語の頼みを足す
-    （送信の本文だけでは言語が分からないので、行そのもので見分ける）。
+    足したら True。行が無い・もう足してあるなら何もしない。
+    日本語は行にそのまま続け、ほかの言語は空白1つを挟む。
     """
-    if not isinstance(text, str):
-        return text
-    for lang, line in BASIC_ATTACK_LINES.items():
-        rule = BASIC_ATTACK_RULES[lang]
-        if line in text:
-            return text if rule in text else text.replace(line, line + rule, 1)
-    return text
+    rule = t(BASIC_ATTACK_RULE, _lang=p.lang)
+    spot = p.line(BASIC_ATTACK_MARKER)
+    if not spot or rule in spot.text:
+        return False
+    return spot.append(rule if p.lang == "ja" else " " + rule)
 
 
 # 通常攻撃のスキル名（セーブのスキル表と、仲間の審判の戻りの `skill`）。
@@ -581,34 +552,25 @@ def evasion_outcome(roll):
     return None
 
 
-# 審判に伝える文。
-EVASION_WORDS = {"evade": "身のこなしで完全にかわす（傷を負わない）",
+# 審判に伝える文。ほかの言語の文は lang/ の表から審判のプロンプトの言語で引く。
+EVASION_WORDS = {"evade": i18n.mark("身のこなしで完全にかわす（傷を負わない）"),
                  # 「見切って」と書いた版では、審判が完全にかわした描写にした（傷は入っていた。VERIFICATION.md §3.77）
-                 "graze": "当たるが、急所を外して浅い傷で済む（かわしはしない。傷は負う）"}
-
-
-# 言語ごとの文（日本語の行は `EVASION_WORDS`）と、1人ぶんの行の形（`{name}` と `{words}` を埋める）。
-EVASION_WORDS_BY_LANG = {
-    "ja": EVASION_WORDS,
-    "en": {"evade": "are dodged completely through nimble movement (no wound is taken)",
-           "graze": "land, but miss the vital spots and leave only a shallow wound"
-                    " (this is not a dodge; the wound is taken)"},
-}
-EVASION_LINES = {"ja": "- {name}: この手番に受ける攻撃は{words}",
-                 "en": "- {name}: attacks against them this turn {words}"}
+                 "graze": i18n.mark("当たるが、急所を外して浅い傷で済む（かわしはしない。傷は負う）")}
+# 1人ぶんの行の形（`{name}` と `{words}` を埋める）。
+EVASION_LINE = i18n.mark("- {name}: この手番に受ける攻撃は{words}")
 
 
 def evasion_hint(name, roll, lang=None):
     """1人ぶんの審判への指示。何も起きなければ None。
 
-    `lang` は審判のプロンプトの言語。省けば日本語の文（前の版と同じ答え）。表に無い言語も日本語の文。
+    `lang` は審判のプロンプトの言語。省けば日本語の文（前の版と同じ答え）。表に無い言語は英語の文。
     """
     outcome = evasion_outcome(roll)
     if outcome is None:
         return None
     lang = lang or "ja"
-    return for_prompt(EVASION_LINES, lang).format(
-        name=name, words=for_prompt(EVASION_WORDS_BY_LANG, lang)[outcome])
+    return t(EVASION_LINE, _lang=lang).format(
+        name=name, words=t(EVASION_WORDS[outcome], _lang=lang))
 
 
 # 審判のプロンプトの目印（手番の者の名前入り。`output_data` の実記録の文面）。回避の文はこれを含む送信にだけ足す。
@@ -617,19 +579,33 @@ PLAYER_TURN_MARKER = "今、プレイヤーである{}は"
 # 言語ごとの目印（日本語の行は上の定数）。英語は英語の審判のプロンプトの実物の文面
 # （`referee_npc` の「It is now the action turn of '<名前>', who belongs to …」と、
 # `referee_player_attack_new_new` の「Right now, the player <名前> has used the skill …」）から写した。
+# 名前を埋める目印で地図に相手が無いので、窓口に載せず言語ごとの表のまま `t.pick` で引く（TECH.md §5.18）。
 NPC_TURN_MARKERS = {"ja": NPC_TURN_MARKER, "en": "It is now the action turn of '{}'"}
 PLAYER_TURN_MARKERS = {"ja": PLAYER_TURN_MARKER, "en": "Right now, the player {} "}
 
-EVASION_HEADER = ("【回避の判定（ゲームが確定済み。必ずこのとおりに描写する）】\n"
-                  "この手番の攻撃の対象になった者のうち、次の者は攻撃をかわすか浅い傷で済ませる。"
-                  "対象に選ぶかどうかはいつもどおり判断してよい。")
-# 言語ごとの見出しと前置き（日本語の行は上の定数）。英語の見出しの形は英語の審判のプロンプトの【Caution】などに揃えた。
-EVASION_HEADERS = {
-    "ja": EVASION_HEADER,
-    "en": ("【Evasion Results (already decided by the game; always narrate exactly as stated)】\n"
-           "Among the characters targeted by attacks this turn, the following dodge the attack or take only"
-           " a shallow wound. Choose the targets as you normally would."),
-}
+# 見出しと前置き。英語の表の見出しの形は英語の審判のプロンプトの【Caution】などに揃えた。
+EVASION_HEADER = i18n.mark("【回避の判定（ゲームが確定済み。必ずこのとおりに描写する）】\n"
+                           "この手番の攻撃の対象になった者のうち、次の者は攻撃をかわすか浅い傷で済ませる。"
+                           "対象に選ぶかどうかはいつもどおり判断してよい。")
+
+
+def tell_evasion(p, hints):
+    """プロンプト `p`（窓口 `prompts` の `Prompt`）に、回避の判定 `hints`（目印 → 文）を足す。足した目印の並びを返す。
+
+    目印を含む送信だけ、末尾の本文（空でない本文のうち最後の物。役は問わない）に空行1つで続ける。
+    その文がもう末尾の本文に在れば足さない（再送で二重にしない）。
+    前の版の `llm.wrap_outgoing` の書き換えと同じ当て方（あちらも空でない本文だけを並べて渡していた）。
+    """
+    told = []
+    for marker, hint in list(hints.items()):
+        filled = [index for index in range(len(p.messages)) if p.content(index)]
+        if not filled:
+            break
+        last = filled[-1]
+        if any(marker in p.content(index) for index in filled) and hint not in p.content(last):
+            p.set(last, p.content(last) + "\n\n" + hint)
+            told.append(marker)
+    return told
 
 
 def ally_gear_bonus(ability, weapon, percent=None):
@@ -784,19 +760,15 @@ def skill_extras(skills, referee_response):
 
 
 # 継続効果の説明に使う強さの語。画面では `308_` が「泥の浸食(毎ターン小ダメージ)」と添える。
-PER_TURN_LABELS = {"weak": "小", "normal": "中", "strong": "大",
-                   "very_strong": "特大", "extreme": "極大"}
-# 言語ごとの強さの語・1件の形（`{label}` を埋める。ダメージと回復）・つなぎの字。日本語の行は前の版の文と同じ。
-PER_TURN_LABELS_BY_LANG = {
-    "ja": PER_TURN_LABELS,
-    "en": {"weak": "Minor", "normal": "Moderate", "strong": "Heavy",
-           "very_strong": "Severe", "extreme": "Extreme"},
-}
-PER_TURN_FORMS = {
-    "ja": {"instant_damage": "毎ターン{label}ダメージ", "instant_heal": "毎ターン{label}回復"},
-    "en": {"instant_damage": "{label} damage each turn", "instant_heal": "{label} healing each turn"},
-}
-PER_TURN_JOINERS = {"ja": "・", "en": ", "}
+# ほかの言語の語は lang/ の表から、書くときのプロンプトの言語で引く。
+PER_TURN_LABELS = {"weak": i18n.mark("小", _ctx="毎ターンの強さ"), "normal": i18n.mark("中", _ctx="毎ターンの強さ"),
+                   "strong": i18n.mark("大", _ctx="毎ターンの強さ"),
+                   "very_strong": i18n.mark("特大", _ctx="毎ターンの強さ"),
+                   "extreme": i18n.mark("極大", _ctx="毎ターンの強さ")}
+# 1件の形（`{label}` を埋める。ダメージと回復）とつなぎの字。
+PER_TURN_FORMS = {"instant_damage": i18n.mark("毎ターン{label}ダメージ"),
+                  "instant_heal": i18n.mark("毎ターン{label}回復")}
+PER_TURN_JOINER = i18n.mark("・", _ctx="毎ターンの効果のつなぎ")
 
 
 def per_turn_description(per_turn, lang=None):
@@ -808,14 +780,12 @@ def per_turn_description(per_turn, lang=None):
     `lang` は書くときのプロンプトの言語。省けば日本語の文（前の版と同じ答え）。
     """
     lang = lang or "ja"
-    labels = for_prompt(PER_TURN_LABELS_BY_LANG, lang)
-    forms = for_prompt(PER_TURN_FORMS, lang)
     parts = []
     for tick_kind, power in per_turn:
-        label = labels.get(power, labels["normal"])
-        form = forms["instant_damage" if tick_kind == "instant_damage" else "instant_heal"]
+        label = t(PER_TURN_LABELS.get(power, PER_TURN_LABELS["normal"]), _ctx="毎ターンの強さ", _lang=lang)
+        form = t(PER_TURN_FORMS["instant_damage" if tick_kind == "instant_damage" else "instant_heal"], _lang=lang)
         parts.append(form.format(label=label))
-    return for_prompt(PER_TURN_JOINERS, lang).join(parts)
+    return t(PER_TURN_JOINER, _ctx="毎ターンの効果のつなぎ", _lang=lang).join(parts)
 
 
 def attribute_recipe(kind, attribute_type, power, lang=None):
@@ -825,13 +795,13 @@ def attribute_recipe(kind, attribute_type, power, lang=None):
     """
     lang = lang or "ja"
     side = ATTR_SIDE.get(attribute_type)
-    label = for_prompt(ATTR_LABELS_BY_LANG, lang).get(attribute_type)
-    if side is None or label is None:
+    if side is None or attribute_type not in ATTR_LABELS:
         return None
+    label = t(ATTR_LABELS[attribute_type], _lang=lang)
     amount = ATTR_EFFECT_MULTS.get(power, ATTR_EFFECT_MULTS["normal"])
     helpful = (kind == "enhancement")
-    name = label + for_prompt(ATTR_SUFFIXES, lang)["enhancement" if helpful else "reduction"]
-    description = for_prompt(ATTR_DESCRIPTIONS, lang)[(side, helpful)]
+    name = label + t(ATTR_SUFFIXES["enhancement" if helpful else "reduction"], _ctx="能力の状態異常", _lang=lang)
+    description = t(ATTR_DESCRIPTIONS[(side, helpful)], _lang=lang)
     if side == "out":
         mult = 1.0 + amount if helpful else 1.0 - amount
         book = {"out_mult": mult}
@@ -1084,7 +1054,7 @@ def apply(ctx):
                 lines.append(line)
         state["evasion"] = {"actor": actor, "rolls": rolls}
         if lines and marker:
-            state["hints"][marker] = for_prompt(EVASION_HEADERS, lang or "ja") + "\n" + "\n".join(lines)
+            state["hints"][marker] = t(EVASION_HEADER, _lang=lang or "ja") + "\n" + "\n".join(lines)
         if rolls:
             # 誰もかわさない回も書く（書かないと「振って外れた」と「振っていない」が見分けられない）
             write("evasion rolled for {}'s turn: {}{}".format(name_of(actor), "; ".join(
@@ -1466,7 +1436,8 @@ def apply(ctx):
         if not fresh:
             write("guard refreshed: {} ({})".format(name, source))
             return
-        add_status(holder, for_prompt(GUARD_STATUS_NAMES), for_prompt(GUARD_STATUS_DESCRIPTIONS), 1)
+        lang = llm.prompt_language()
+        add_status(holder, t(GUARD_STATUS_NAME, _lang=lang), t(GUARD_STATUS_DESCRIPTION, _lang=lang), 1)
         write("guard begins: {} ({})".format(name, source))
         say(app, t("（{name}は防御の構えを取った。次の行動まで受けるダメージが減る）", name=name))
 
@@ -1549,10 +1520,10 @@ def apply(ctx):
             actor = frames.arg(args, kwargs, "actor", actor_index)
             lang = llm.prompt_language()
             if name_index is not None:
-                marker = for_prompt(NPC_TURN_MARKERS, lang).format(
+                marker = t.pick(NPC_TURN_MARKERS, _lang=lang).format(
                     frames.arg(args, kwargs, "actor_name", name_index))
             else:
-                marker = for_prompt(PLAYER_TURN_MARKERS, lang).format(name_of(actor))
+                marker = t.pick(PLAYER_TURN_MARKERS, _lang=lang).format(name_of(actor))
             try:
                 prepare_evasion(actor, marker, lang)
             except Exception:
@@ -1579,7 +1550,7 @@ def apply(ctx):
                     ctx.log_exc("battle tactics: cannot check the targets")
             if command_index is not None:
                 command = frames.arg(args, kwargs, "command", command_index)
-                if isinstance(command, str) and command.strip() == for_prompt(GUARD_COMMANDS, lang) \
+                if isinstance(command, str) and command.strip() == t(GUARD_COMMAND, _lang=lang) \
                         and actor is not None:
                     state["guard_turn"] = actor
                 try:
@@ -1698,7 +1669,7 @@ def apply(ctx):
                     begin_guard(self, player, "guard button")
                 manager = getattr(ui.main_module(), cls_name)(
                     self, *(ui.spec_args({"spec": spec}) or []))
-                self.process_choice(manager, for_prompt(GUARD_COMMANDS))
+                self.process_choice(manager, t(GUARD_COMMAND, _lang=llm.prompt_language()))
             else:
                 # 流し先が読めない画面。構えだけ立てて、手番は消費しない。
                 # ログの `battle input spec:` 行が次の手掛かり。
@@ -1766,20 +1737,25 @@ def apply(ctx):
                 name_of(holder, key), int(reference), frames.attr(holder, "max_hp", "?"), percent))
 
     # ================================================================ 通常攻撃の頼み
-    def rewrite_outgoing(texts, site):
-        result = list(texts)
-        if STEADY_BASIC_ATTACK:
-            result = [steady_basic_attack(t) for t in result]
-            if result != list(texts):
-                write("basic attack: asked the referee to weigh the blow by modifications ({})".format(site))
-        # 回避の判定は、その手番の者の審判の送信にだけ足す（末尾の本文へ。再送で二重にしない）
-        for marker, hint in list(state["hints"].items()):
-            if result and any(marker in text for text in result) and hint not in result[-1]:
-                result[-1] = result[-1] + "\n\n" + hint
-                write("evasion: told the referee ({}, {})".format(marker, site))
-        return None if result == list(texts) else result
+    if STEADY_BASIC_ATTACK:
+        attack = prompts.window(OWNER, ctx, BASIC_ATTACK_MANAGER, write=write)
 
-    llm.wrap_outgoing(ctx, rewrite_outgoing, label=LOG_TAG)
+        @attack.edit
+        def ask_steady_attack(p):
+            if steady_basic_attack(p):
+                write("basic attack: asked the referee to weigh the blow by modifications ({})".format(p.lang))
+
+    # ================================================================ 回避の判定の頼み
+    # 窓口の後の段（late）。前の版の `llm.wrap_outgoing` と同じく、ほかの窓口の書き換えの後に登録の新しい順で走る
+    # （同じ審判に足す 334・346・353 との並びが前と同じ。TECH.md §5.18）。
+    # 頼みの名前では絞らない（前の版も全部の送信を目印で見ていた。判定は審判を呼んでいる間だけ在る）。
+    evasion = prompts.window(OWNER, ctx, None, write=write, late=True)
+
+    @evasion.edit
+    def tell_referee(p):
+        # 回避の判定は、その手番の者の審判の送信にだけ足す（目印は手番の者の名前入り）
+        for marker in tell_evasion(p, state["hints"]):
+            write("evasion: told the referee ({}, {})".format(marker, p.manager))
 
     ctx.log("battle tactics: enemy_hp={}% enemy_damage={}% level={}/{}/{} x{}%/x{}% "
             "guard_cut={}% ally_gear={}% restore={} button={} steady_attack={} "

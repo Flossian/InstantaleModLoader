@@ -33,28 +33,20 @@
 
 ## どこに仕掛けるか
 
-`instantale_modloader.llm.wrap_outgoing` に渡すだけ。
-次の4つはすべてあちらの担当。
-
-* ローカル（llama.cpp）の 3点
-* クラウド（APIキー）の `llm_manager` 別名包み
-* 別名の後生えの見張り
-* 入れ子で通る地点を素通しする印
-
-（`119_` にも同じものが要るのでローダに置く。TECH.md §3.2.3）。
+ローダの窓口の後の段（`prompts.window(…, late=True)`。TECH.md §5.18）に、全部の頼みで1つ開く。
+日本語用と言語別のモジュールの送り口・ローカルとクラウドの別はあちらの担当。
+`late` の段は、ほかの MOD の窓口の書き換えを済ませた後に登録の新しい順で走るので、
+同じ頼みを書き換える MOD との重なりは前の版（`wrap_outgoing` で送り口の内側を包んでいた）と同じ。
+窓口が見るのは `send_request` に渡る messages なので、`send_request` の中で足される部分
+（スキーマ文・出力の言語の指示など）と、送り口を通らない送信には当たらない（GAME.md §1.8）。
+前の版もクラウドの経路では同じ所を見ていて、ローカルの経路だけが送り口の内側を見ていた。
 経路の実測と経緯は GAME.md §2.12 / VERIFICATION_LOG.md §2.24。
 
 こちらに残るのは**この MOD 固有の歯止め**1つだけ:
 
-  * 1回の推論で抽選は1回だけ。複数地点で抽選すると確率の分母が壊れる。
-    入れ子の地点はローダの印で素通しになるが、印が届かない別スレッド経路
-    （`chat` が返った後に別のスレッドが送る場合）は止められないので、
-    「自分が作った文章」のハッシュで二度目を止める（`306_` と同じ手口）。
-    `119_` は書き換えが冪等なので、あちらにこの受け皿は要らない
-
-クラウド境界で見えるのは呼び出し側が渡した `message` だけで、
-send_request の中で足される部分（Gemini のスキーマ文など）には当たらない（GAME.md
-§1.8）。
+  * 1回の推論で抽選は1回だけ。本文の並び全体に1回抽選し、書き換えは1つずつに当てる（`rewrite_prompt`）。
+    前の版の送り口の内側では複数の地点を通ったので、「自分が作った文章」のハッシュで二度目を止めていた
+    （`306_` と同じ手口）。その受け皿（`Seen`）は残してある。
 
 ## 適用順（`mod.json` の `after` / `before`）
 
@@ -97,7 +89,7 @@ MOD は逆にこちらより外側へ置いて素の本文を見せる（その�
 ## ルールは言語ごと
 
 英語表示ではゲームが英語のプロンプトを送る（GAME.md §2.12.3）ので、日本語の断片を探すルールは当たらない。
-ルールのファイルを言語ごとに分け、リクエストのたびに今のプロンプトの言語（`llm.prompt_language()`）のファイルを読む。
+ルールのファイルを言語ごとに分け、リクエストのたびにその頼みのプロンプトの言語（窓口の `p.lang`）のファイルを読む。
 名前は TECH.md §3.1.1.1 の決まり（`.default.<言語>.<拡張子>`、手元は `.default` を抜いた名前）。
 
     言語     手元のルール                 同梱の既定
@@ -107,8 +99,8 @@ MOD は逆にこちらより外側へ置いて素の本文を見せる（その�
 読む先の順は日本語と同じ（指定 → `state\\` → MOD のフォルダ → 同梱の既定）。
 指定（`RULES_PATH`）は、ファイルなら拡張子の前に言語の印を挟んだ名前（`別名.txt` → `別名.en.txt`）、
 フォルダならその中の英語の手元の名前を読む。
-表（`RULES_FILE_NAMES`）に無い言語は日本語のファイルを読む（前の版と同じ）。
-設定画面（`tool.py`）が編むのは日本語のルールだけ。
+表（`RULES_FILE_NAMES`）に無い言語（繁体字など）は英語のファイルを読む（`rules_language`。前の版は日本語のファイル）。
+設定画面（`tool.py`）は画面の言語のファイルを編む（表に無い言語は英語のファイル）。
 `out\\prompt_bloat.log` に
 `[RULES]`（読込）・`[REPLACE]`（置換）・`[SKIP]`（確率で見送り）が出る。
 `102_` / `103_` / `105_` と同じファイルなので、
@@ -148,8 +140,7 @@ import threading
 import time
 import uuid
 
-from instantale_modloader import llm, read_json, state, ui, write_json
-from instantale_modloader.llm import wrap_outgoing
+from instantale_modloader import drift, llm, prompts, read_json, state, ui, write_json
 
 # --------------------------------------------------------------------------
 # 設定（既定値。`mod.json` の "settings" が同じ値を宣言している）
@@ -161,9 +152,14 @@ LOG_RULES = True             # [RULES]（読込）を残すか
 # 手元のルールは `state\` に置き、同梱の既定だけが MOD のフォルダに在る（`rules_path`）。
 RULES_FILE_NAME = "llm_replacements.txt"                  # 手元のルール（保存先）
 DEFAULT_RULES_FILE_NAME = "llm_replacements.default.txt"  # 同梱の既定
-#: 言語ごとのルールファイルの名前（言語コード → (手元, 同梱)）。
-#: 表に無い言語は上の日本語の名前（docstring の「ルールは言語ごと」）。
+#: 言語ごとのルールファイルの名前（言語コード → (手元, 同梱)）。日本語は上の名前。
+#: 表に無い言語は `FALLBACK_RULES_LANGUAGE`（英語）のファイル（`rules_language`。docstring の「ルールは言語ごと」）。
 RULES_FILE_NAMES = {"en": ("llm_replacements.en.txt", "llm_replacements.default.en.txt")}
+FALLBACK_RULES_LANGUAGE = "en"
+
+#: 窓口の持ち主（`prompts.window`）と、当たりの数えのラベル（`drift.note_rewrite`。前の版の `wrap_outgoing` のラベルと同じ）。
+OWNER = "111_llm_prompt_replace"
+DRIFT_LABEL = "prompt replace"
 
 #: `state\` の下のフォルダ名。番号を落とした形（TECH.md §3.11）。
 #: 番号を振り直しても手元のルールが行方不明にならないよう、`111_` は付けない。
@@ -752,23 +748,55 @@ def flush_at_exit(*_args):
 # --------------------------------------------------------------------------
 # ルールファイル
 # --------------------------------------------------------------------------
+def rules_language(lang=None):
+    """言語 `lang` が読むルールのファイルの言語。日本語と省いたときは None（日本語のファイル）。
+
+    `RULES_FILE_NAMES` に在る言語はその言語、表に無い言語は `FALLBACK_RULES_LANGUAGE`（英語。TECH.md §5.17）。
+    前の版は表に無い言語にも日本語のファイルを当てていた（繁体字のプロンプトに日本語の断片を探すルール）。
+    """
+    if not lang or lang == "ja":
+        return None
+    return lang if lang in RULES_FILE_NAMES else FALLBACK_RULES_LANGUAGE
+
+
 def rules_file_names(lang=None):
     """`(手元のルールの名前, 同梱の既定の名前)`。
 
-    `lang` が `RULES_FILE_NAMES` に在ればその言語の名前、無ければ（省いたときも）日本語の名前。
+    言語 `lang` のファイルの言語（`rules_language`）の名前。日本語と省いたときは日本語の名前。
     """
-    return RULES_FILE_NAMES.get(lang) or (RULES_FILE_NAME, DEFAULT_RULES_FILE_NAME)
+    return RULES_FILE_NAMES.get(rules_language(lang)) or (RULES_FILE_NAME, DEFAULT_RULES_FILE_NAME)
 
 
 def language_variant(path, lang=None):
     """指定の置き場のファイル名に言語の印を挟む（`別名.txt` → `別名.en.txt`）。
 
-    `lang` が `RULES_FILE_NAMES` に無ければ（省いたときも）そのまま返す。
+    印は言語 `lang` のファイルの言語（`rules_language`）。日本語と省いたときはそのまま返す。
     """
-    if lang not in RULES_FILE_NAMES:
+    code = rules_language(lang)
+    if code not in RULES_FILE_NAMES:
         return path
     stem, ext = os.path.splitext(path)
-    return "{}.{}{}".format(stem, lang, ext)
+    return "{}.{}{}".format(stem, code, ext)
+
+
+def rewrite_prompt(prompt, rewrite, site):
+    """窓口のプロンプト `prompt`（`prompts.Prompt`）の本文の並びを `rewrite(texts, site)` に1回通し、返った並びで替える。
+
+    `texts` は空でない本文だけ（前の版の `wrap_outgoing` の `rewrite` と同じ形）。並びの長さが違えば替えない。
+    抽選は並び全体に1回なので、本文を1つずつ別々に通さない（docstring の「どこに仕掛けるか」）。替えた発言の数を返す。
+    """
+    texts = [turn["content"] for turn in prompt.messages
+             if isinstance(turn, dict) and isinstance(turn.get("content"), str) and turn["content"]]
+    if not texts:
+        return 0
+    result = rewrite(texts, site)
+    if result is None:
+        return 0
+    result = list(result)
+    if len(result) != len(texts):
+        return 0
+    replies = iter(result)
+    return prompt.each(lambda text: next(replies) if text else None)
 
 
 def resolve_path(custom, state_dir="", mod_dir="", lang=None):
@@ -1050,11 +1078,11 @@ def apply(ctx):
     ctx.on_ready(bind_on_stop, key="111_llm_prompt_replace:on_stop")
 
     # ルールのファイルは言語ごとに1つ（docstring の「ルールは言語ごと」）。
-    # 鍵は言語別のファイルを持つ言語のコード、それ以外（日本語と表に無い言語）は None。
+    # 鍵はファイルの言語（`rules_language`）。日本語は None、表に無い言語は英語のファイルと同じ鍵。
     rule_files = {}
 
     def rules_for(lang):
-        key = lang if lang in RULES_FILE_NAMES else None
+        key = rules_language(lang)
         found = rule_files.get(key)
         if found is None:
             found = rule_files.setdefault(
@@ -1063,15 +1091,13 @@ def apply(ctx):
 
     rules = rules_for(llm.prompt_language())
 
-    def run(texts, site):
+    def run(texts, site, lang=None):
         """文章の並びにルールを当てる。変わらなければ None。
 
-        ローダ（`instantale_modloader.llm`）から、
-        1回の推論で出ていく本文の並びとして呼ばれる。
-        引数の順はあちらの約束（`rewrite(texts, site)`）。
-        当てるのは今のプロンプトの言語のルール。
+        窓口（`edit`）から、1回の推論で出ていく本文の並びとして呼ばれる。
+        当てるのは頼みのプロンプトの言語 `lang`（省けば今の頼みの言語。`llm.request_language()`）のルール。
         """
-        groups = rules_for(llm.prompt_language()).current()
+        groups = rules_for(lang or llm.request_language()).current()
         if not groups:
             return None
         fresh = [text for text in texts if text and text not in seen]
@@ -1128,21 +1154,27 @@ def apply(ctx):
                 save_pending(store)
         return result if changed else None
 
-    # 仕掛ける場所はローダの担当（`instantale_modloader.llm`）。
-    # ローカルの3点もクラウドの `llm_manager` 別名も、
-    # 別名の後生えの見張りも向こうにある。
-    # こちらが渡すのは「この並びをどう書き換えるか」だけ。
-    # 掛け直しの時点はローダが `modloader.log` に `late-armed on` で残す（こちらの記録へは写さない）。
-    hooks = wrap_outgoing(ctx, run, label="prompt replace")
+    # 仕掛ける場所はローダの窓口の後の段（`prompts.window(…, late=True)`。TECH.md §5.18）。全部の頼みに当てる。
+    # 前の版は `wrap_outgoing` で送り口の内側を包んでいた。`late` の段は窓口の書き換えの後に登録の新しい順で走るので、
+    # ほかの MOD の書き換えとの重なりは前と同じ（docstring の「どこに仕掛けるか」）。
+    @prompts.window(OWNER, ctx, None, write=write, late=True).edit
+    def edit(p):
+        changed = rewrite_prompt(p, lambda texts, site: run(texts, site, p.lang), p.manager or "*")
+        # 当たった数を版ごとに控える（ゲームの文面が変わってルールが当たらなくなったのを見つける。drift.py）。
+        # 前の版は `wrap_outgoing` がラベル「prompt replace」で数えていた。日本語でない頼みは言語で分ける（同じ分け方）
+        try:
+            manager = p.manager if p.lang == "ja" or not p.manager else "{}@{}".format(p.manager, p.lang)
+            drift.note_rewrite(DRIFT_LABEL, manager, bool(changed))
+        except Exception:
+            pass
 
     # 書式の読み・抽選・復号の確かめは固定の入力なので tools/tests/test_llm_prompt_replace.py にある
     # （test_sample_rules。前は注入のたびにここで回していた。TECH.md §6.1）。
 
-    # どこに仕掛かったかと、どのルールファイルを読むのかを残す。
-    armed = hooks.armed()
+    # どのルールファイルを読むのかを残す。
     groups = rules.current()
     ctx.log("prompt replace: armed on {} | {} | log {}".format(
-        ", ".join(armed) if armed else "nothing (targets missing)",
+        "every request (prompts window, late)",
         "{} rule group(s) from {}".format(len(groups), rules.path) if groups
         else "no rules in {} (nothing will be replaced)".format(rules.path),
         log_path))

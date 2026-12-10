@@ -33,4 +33,4 @@ One line in `out\modloader.log` records that it was stopped.
 To report a bug that happened without MODs to the author,
 click `Remove MODs` (`MOD を外す`), or launch without MODs, and then reproduce it. The game's own sending then works.
 
-<!-- ja-source: 0=da39a3ee5e 1=43aabab834 2=39b5306b1f 3=044c937dfe -->
+<!-- ja-source: 0=da39a3ee5e 1=b4355fd404 2=06154de08b 3=d7fd1a33ac -->

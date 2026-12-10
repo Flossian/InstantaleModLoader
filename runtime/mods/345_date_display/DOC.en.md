@@ -40,4 +40,4 @@ You decide them on the "Settings…" screen.
 | The month settings have no effect | The `WARN the months` line in the same log. A calendar that cannot be read is replaced with the default calendar |
 | The text in the panel became small | The `fit:` lines in the same log. This is the behavior for a long Location, and it returns when you move to a place with a shorter name |
 
-<!-- ja-source: 0=da39a3ee5e 1=a860f424b0 2=fb2af9ebbe 3=c952afecdb -->
+<!-- ja-source: 0=da39a3ee5e 1=ef6203611b 2=fb2af9ebbe 3=c952afecdb -->

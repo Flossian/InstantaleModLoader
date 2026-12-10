@@ -17,8 +17,8 @@
 | 部屋の名前・宿代・ボタンの表示 | ローダの窓口 `prices` に答え（額・呼び名・ボタンの形）を置く。ボタンの書き直し・手持ちの断り・前払い調整はローダの宿代の関所（`prices.install_inn`。TECH.md §3.3.4）が持つ |
 | 宿泊期間（月単位） | `DisplayVacationChoice.__init__` に渡る `period_months` を差し替える |
 | 宿泊期間（週単位） | `period_months` は 1 にして、宿泊の窓の間だけローダの日数送りの関所へ「残りは何日か」を出す |
-| LLM の描写の月数 | 窓の間だけ、出ていく本文の `数ヵ月の宿泊` を実際の期間へ（`llm.wrap_outgoing`） |
-| 宿の主への指示文 | `conversation_facilitator` と `_after_retrieval` の `response_prompt_instruction` の一文を、今の期間・部屋の名前・宿代へ（ローダの `modnpc` の `prompt` の口） |
+| LLM の描写の月数 | 窓の間だけ、ゲームの頼みの本文の `数ヵ月の宿泊` を実際の期間へ（ローダの窓口 `prompts.window` の後の段） |
+| 宿の主への指示文 | `conversation_facilitator` と `_after_retrieval` の `response_prompt_instruction` の一文を、今の期間・部屋の名前・宿代へ（ローダの `modnpc` の `prompt` の口。日本語の文も英語の文も） |
 | 宿の主の記録 | `VacationStartManager.execute` の間（ローダの窓口 `stays`）に主の `life_log` へ増えた記録の期間・部屋の名前・日付の範囲を実際の値へ |
 | 主人公の活動の記録 | 宿泊の各段の間に主人公の `life_log` へ増えた `生活の記憶` の日付の範囲を、週単位の日数へ |
 
@@ -44,13 +44,13 @@
 - 週単位のときは LLM の描写の月数も直す。
   錨は後ろの語（`の宿泊` / `の滞在` / `の休暇`）に打つので、
   人生ログや会話の記憶に混じった「数ヵ月」には当たらない。
-  `の休暇` は社交の締めの「このエリアで数ヵ月の休暇におけるある一日の行動として」（VERIFICATION.md §3.147）。
+  `の休暇` は交流の締めの「このエリアで数ヵ月の休暇におけるある一日の行動として」（VERIFICATION.md §3.147）。
   月単位のときは触らない。
   宿泊の途中のセーブを読み込んだ回は、宿泊の開始（日数の予算を積む所）を通らない。
   そのときは活動の窓の間だけ、設定の期間を文の書き替えにだけ使う（日数は宿泊の開始で進み終わっている）
-  仕掛け口はローダの `llm.wrap_outgoing`（TECH.md §5.3）。
-  ローカルもクラウドも同じ1か所で、
-  `LlamaCppClient.chat` だけに仕掛けるとクラウド実行で丸ごと落ちる（`119_` が踏んだ）。
+  仕掛け口はローダの窓口 `prompts.window` の後の段（`late`。TECH.md §5.18）。
+  ローカルもクラウドも、日本語用も言語別のモジュールも同じ送り口を通る。
+  前の版は `llm.wrap_outgoing` だった（`LlamaCppClient.chat` だけに仕掛けるとクラウド実行で丸ごと落ちる。`119_` が踏んだ）。
   当たらなかった本文はその一節だけログへ残す
 - 部屋の見分け・ラベルの素の料金の控え・前払い調整・精算は、ローダの宿代の関所が持つ
   （`prices.install_inn`）。
@@ -72,7 +72,7 @@ import sys
 import re
 import time
 
-from instantale_modloader import choices, durations, frames, i18n, llm, modnpc, prices, stays, text_filters, ui
+from instantale_modloader import choices, durations, frames, i18n, llm, modnpc, prices, prompts, stays, text_filters, ui
 
 #: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
 t = i18n.translator(__file__)
@@ -198,35 +198,32 @@ STAY_TEXT_PATTERN = r"(\d+)ヵ月泊まることにした。"
 
 # LLM へ出ていく本文の中の月数。
 # 後ろの語で錨を打つので、人生ログや会話の記憶に混じった「数ヵ月」には当たらない（実測の文言は
-# `今プレイヤーキャラの…はこのエリアで数ヵ月の宿泊をし、疲労を回復した。` と、社交の締めの
+# `今プレイヤーキャラの…はこのエリアで数ヵ月の宿泊をし、疲労を回復した。` と、交流の締めの
 # `今プレイヤーキャラはこのエリアで数ヵ月の休暇におけるある一日の行動として`）。
 # 数字入りの `1ヵ月の宿泊` も拾う。
 # 週単位ではゲームに 1 を渡しているため。
 PROMPT_MONTHS_RE = re.compile(
     r"(?:数|[0-9０-９]+)[ヵヶカか]月(?=の(?:宿泊|滞在|休暇))")
 
-#: 言語ごとの月数の形（`llm.for_language` で引き、その言語の行が無ければ日本語の原文）。
+#: 言語ごとの月数の形（`t.pick` で引き、その言語の行が無ければ英語。前は日本語の原文だった）。
 #: 英語はゲームの英語のプロンプトの実物の2つに錨を打つ（TECH.md §5.3。数字入りは日本語と同じく拾う）。
-#: `has spent several months staying in this area`（活動の段の始まりと社交の場面の生成）と、
-#: `during several months of vacation spent in this area`（社交の締め）。
+#: `has spent several months staying in this area`（活動の段の始まりと交流の場面の生成）と、
+#: `during several months of vacation spent in this area`（交流の締め）。
 #: 休養の描写の英語の文はまだ測っていない（当たらなければ下の印でログに残る）。
 PROMPT_MONTHS_PATTERNS = {
     "ja": PROMPT_MONTHS_RE,
     "en": re.compile(r"\b(?:several|[0-9]+) months?(?= (?:staying in this area|of vacation))"),
 }
 
-#: 本文へ入れる期間の呼び名。`compute_stay` の `length` の単位 → (1 のとき, 2 以上のとき)。
-#: 行の無い言語（日本語）は `length` をそのまま入れる。
-PROMPT_LENGTH_FORMS = {
-    "en": {"週間": ("1 week", "{n} weeks"), "ヵ月": ("1 month", "{n} months")},
-}
+#: 本文へ入れる期間の呼び名は、画面の呼び名と同じ原文（`WEEK_TEXT` など）をプロンプトの言語で引く（`prompt_length`）。
+#: 日本語は `length` をそのまま入れる。前はコードの英語の表（`PROMPT_LENGTH_FORMS`）で、`lang/en.json` と同じ字だった。
 
 # 宿泊の話に見えるのに手掛かりへ当たらなかった本文の印。
 # 活動ごとのプロンプトの実文言は、
 # まだ全部を読めていない（`out/events.log` は長い行を途中で切る）。
 # だから**当たらなかった側を実機から拾う**ための口を置く。
 PROMPT_MISS_MARKS = ("の宿泊", "の滞在")
-#: 言語ごとの印（`llm.for_language` で引き、その言語の行が無ければ日本語の原文）。
+#: 言語ごとの印（`t.pick` で引き、その言語の行が無ければ英語。前は日本語の原文だった）。
 PROMPT_MISS_MARKS_BY_LANG = {"ja": PROMPT_MISS_MARKS, "en": ("several months",)}
 
 # 宿の主との会話の LLM（`response_prompt_instruction` を受ける2本。recon の signatures.json）。
@@ -237,12 +234,30 @@ KEEPER_TALK_SITES = ("conversation_facilitator", "conversation_facilitator_after
 # 金額の後ろは見ない。`130_` が `scripts.languages:tr` の段で `10G` を `10円` へ直していることがあるため。
 INN_TERMS_RE = re.compile(
     r"(\d+)ヵ月単位の宿泊が可能であり、前払いで簡易寝台.*?、個室.*?、高級個室.*?が必要な事")
-INN_TERMS = ("{length}単位の宿泊が可能であり、前払いで{simple}{simple_price}G、"
-             "{private}{private_price}G、{luxury}{luxury_price}Gが必要な事")
+INN_TERMS = i18n.mark("{length}単位の宿泊が可能であり、前払いで{simple}{simple_price}G、"
+                      "{private}{private_price}G、{luxury}{luxury_price}Gが必要な事")
 INN_TERMS_MARK = "宿泊をしたいと伝えられた場合"
 INN_KENNEL_TEXT = "犬小屋なら宿泊無料であることも"
-INN_KENNEL_FREE = "{name}なら宿泊無料であることも"
-INN_KENNEL_PAID = "{name}なら{price}Gで泊まれることも"
+INN_KENNEL_FREE = i18n.mark("{name}なら宿泊無料であることも")
+INN_KENNEL_PAID = i18n.mark("{name}なら{price}Gで泊まれることも")
+#: 指示文の言語ごとの目印・一文の正規表現・犬小屋の句（`INN_TERMS_MARK` / `INN_TERMS_RE` / `INN_KENNEL_TEXT` の組）。
+#: 指示文はゲームが訳の表（`scripts.languages:tr`）に通してから会話の関数へ渡すので、言語は文に在る目印で見分ける。
+#: 英語の文はゲームの訳の表の正規表現の行の英語（`out/language_probe/pattern_dict.json`）:
+#: `explain that stays are available in units of \1 months, and that upfront payment is required: 10G for a simple bunk, ...`。
+#: ただしゲームのその行は月数の所が `(\\d+)` で数字に当たらず、今の版の英語表示では日本語の文のまま届くと読める
+#: （その日本語の文は日本語の行で直す）。英語の行は、文が英語で届いたときのため。
+#: 書き換える一文と犬小屋の句は `INN_TERMS` などの原文を、見分けた言語で引く（`lang/en.json`）。
+INN_TERMS_ROWS = {
+    "ja": (INN_TERMS_MARK, INN_TERMS_RE, INN_KENNEL_TEXT),
+    "en": ("When told they want lodging",
+           re.compile(r"stays are available in units of (\d+ months?), and that upfront payment is required: "
+                      r".*? for a simple bunk, .*? for a private room, and .*? for a luxury private room"),
+           "that the doghouse is free"),
+}
+#: 指示文に書く部屋の呼び名の、素のままの部屋の形（文脈つきのキー。英語はゲームの指示文の語 `a simple bunk` など）。
+#: 名前を設定で変えた部屋は、設定の名前をそのまま書く。日本語は設定の名前（素なら原文と同じ字）。
+INN_ROOM_WORDS = {"kennel": i18n.mark("犬小屋", _ctx="指示文"), "simple": i18n.mark("簡易寝台", _ctx="指示文"),
+                  "private": i18n.mark("個室", _ctx="指示文"), "luxury": i18n.mark("高級個室", _ctx="指示文")}
 
 # 宿泊のたびに宿の主の `life_log` へ入る記録（exe の定数と `out/npc_memory.log` の実物）。
 # `〈生活の記憶〉<主人公>を高級個室に1ヵ月間宿泊させた。\n`
@@ -250,6 +265,9 @@ KEEPER_MEMORY_RE = re.compile(
     r"(〈生活の記憶〉.*?を)(犬小屋|簡易寝台|個室|高級個室)に(\d+ヵ月間)宿泊させた")
 # 主人公の活動の記録の印（`〈生活の記憶〉…しばらく休暇をとり`、`<生活の記憶>…自己鍛錬に費やした`）。
 KEEPER_MEMORY_MARK = "生活の記憶"
+# 日本語でない世界で組み直す宿の主の記録（`mark` は印のゲームの訳）。ゲームはこの記録の部屋の名前だけを訳して書き、
+# `KEEPER_MEMORY_RE` に合わない（英語の世界では `〈生活の記憶〉…をPrivate Roomに1ヵ月間宿泊させた。`。GAME.md §2.17）。
+KEEPER_RECORD_TEXT = i18n.mark("〈{mark}〉{name}を{room}に{length}宿泊させた。")
 
 # 週単位の日数の予算を数える宿泊のマネージャ（すべて targets.txt の実在クラス）。
 # `VacationStartManager` は自前の窓（宿代）で数えるのでここには入れない。
@@ -331,15 +349,16 @@ def shown_length(length):
 def prompt_length(length, lang=None):
     """`compute_stay` の `length` を、LLM へ出ていく本文の言語 `lang`（省けばプロンプトの言語）の呼び名にする。
 
-    `PROMPT_LENGTH_FORMS` に行の無い言語（日本語）と、形の違う値はそのまま返す。
+    日本語と、形の違う値はそのまま返す。ほかの言語は `lang/<言語>.json`（表に無い言語は英語。TECH.md §5.17）。
     """
-    forms = llm.for_language(PROMPT_LENGTH_FORMS, lang)
+    lang = lang or llm.prompt_language()
     match = LENGTH_RE.match(str(length))
-    if not forms or match is None:
+    if lang == "ja" or match is None:
         return length
-    one, many = forms[match.group(2)]
     count = int(match.group(1))
-    return one if count == 1 else many.format(n=count)
+    if count == 1:
+        return t(WEEK_TEXT if match.group(2) == "週間" else MONTH_TEXT, _lang=lang)
+    return t(WEEKS_TEXT if match.group(2) == "週間" else MONTHS_TEXT, n=count, _lang=lang)
 
 
 def is_stay_text(text):
@@ -560,6 +579,15 @@ def apply(ctx):
             ctx.log_exc("vacation custom: cannot read the keeper's memory")
             return None
 
+    def keeper_record(app, slot, length, lang):
+        """日本語でない世界の、宿の主の記録の1行（世界の言語 `lang`）。主人公の名前か部屋が読めなければ None。"""
+        name = getattr(getattr(app, "player", None), "name", None)
+        if not isinstance(name, str) or not name or slot not in GAME_NAMES:
+            return None
+        room = room_conf(slot)["name"] if name_changed(slot) else i18n.game(GAME_NAMES[slot])
+        return t(KEEPER_RECORD_TEXT, _lang=lang, mark=i18n.game(KEEPER_MEMORY_MARK), name=name, room=room,
+                 length=prompt_length(length, lang)) + "\n"
+
     def correct_memory_range(entry, days, today):
         """週単位の記録の日付の範囲を実際の日数へ縮める。
 
@@ -592,10 +620,22 @@ def apply(ctx):
                 return "{}{}に{}宿泊させた".format(
                     match.group(1), room_conf(names[match.group(2)])["name"], length)
 
+            world = i18n.context().world
             for entry in added:
                 content = entry.get("content") if isinstance(entry, dict) else None
-                if not isinstance(content, str) or KEEPER_MEMORY_RE.search(content) is None:
+                if not isinstance(content, str):
                     continue
+                if KEEPER_MEMORY_RE.search(content) is None:
+                    # 日本語でない世界は、週単位の宿泊の記録を実際の値で組み直す（`151_` が先に訳していても同じ）
+                    rebuilt = None
+                    if world != "ja" and block is not None and is_life_memory(content):
+                        rebuilt = keeper_record(app, mark.get("slot"), block["length"], world)
+                    if rebuilt is None:
+                        continue
+                    correct_memory_range(entry, int(block["days"]), ui.game_day(app))
+                    entry["content"] = rebuilt
+                    write("memory: {!r} {}-{}".format(rebuilt.strip(), entry.get("day_start"), entry.get("day_end")))
+                    return
                 replaced = KEEPER_MEMORY_RE.sub(reword, content)
                 if block is not None:
                     correct_memory_range(entry, int(block["days"]), ui.game_day(app))
@@ -659,6 +699,8 @@ def apply(ctx):
             ctx.log_exc("vacation custom: cannot open the day budget")
             state["block"] = None
         memory = keeper_memory_mark(app)
+        if memory is not None:
+            memory["slot"] = GAME_QUALITIES.get(call.quality)
         state["depth"] += 1
         return memory
 
@@ -785,11 +827,8 @@ def apply(ctx):
     text_filters.on(owner, ctx, stay_text, write=write)
 
     # ================================================ LLM へ出ていく文の月数
-    def rewrite_outgoing(texts, site):
-        """週単位の宿泊の間だけ、出ていく本文の月数を実際の期間に直す。
-
-        ここが持つのは何をどう書き換えるかだけ。
-        仕掛け先の選択と「1回の推論で1回だけ」はローダ側（`llm.wrap_outgoing`）が持つ。
+    def reword_months(p):
+        """週単位の宿泊の間だけ、ゲームの頼みの本文の月数を実際の期間に直す（ローダの窓口 `prompts.window` の後の段）。
 
         窓（`state["depth"]`）はわざとスレッドをまたぐ形にしてある。
         宿泊の `execute` はワーカースレッドで走り、
@@ -798,40 +837,43 @@ def apply(ctx):
         またいだぶん無関係な推論に当たりうるが、
         錨が `の宿泊` / `の滞在` なので実害は無い。
 
-        書き換えに失敗しても本文はそのまま送られる（ローダが握る）。
+        書き換えに失敗しても本文はそのまま送られる（窓口が握る）。
         描写の月数がずれるだけで、遊びは止めないほうがよい。
         """
         length = stay_length()
         if not length:
-            return None
-        # 錨と期間の呼び名はプロンプトの言語で選ぶ（行の無い言語は日本語の原文。TECH.md §5.3）。
-        pattern = llm.for_language(PROMPT_MONTHS_PATTERNS, fallback="ja")
-        marks = llm.for_language(PROMPT_MISS_MARKS_BY_LANG, fallback="ja")
-        said = prompt_length(length)
-        result, changed = [], False
-        for content in texts:
+            return
+        # 錨と期間の呼び名はこの頼みのプロンプトの言語で選ぶ（行の無い言語は英語。TECH.md §5.17・§5.18）。
+        pattern = t.pick(PROMPT_MONTHS_PATTERNS, _lang=p.lang)
+        marks = t.pick(PROMPT_MISS_MARKS_BY_LANG, _lang=p.lang)
+        said = prompt_length(length, p.lang)
+        site = p.manager
+
+        def reword(content):
             new = pattern.sub(said, content)
             if new != content:
-                changed = True
                 write("prompt at {}: months -> {}".format(site, said))
-            elif any(mark in content for mark in marks):
-                # 活動ごとの実文言はまだ全部読めていない。
-                # 当たらなかった側を実機から拾えるよう、
-                # その一節だけ残す（前後 40 字）。
-                for mark in marks:
-                    at = content.find(mark)
-                    if at >= 0:
-                        write("prompt at {} kept as is: ...{}...".format(
-                            site, content[max(0, at - 40):at + 40]))
-                        break
-            result.append(new)
-        return result if changed else None
+                return new
+            # 活動ごとの実文言はまだ全部読めていない。
+            # 当たらなかった側を実機から拾えるよう、
+            # その一節だけ残す（前後 40 字）。
+            for mark in marks:
+                at = content.find(mark)
+                if at >= 0:
+                    write("prompt at {} kept as is: ...{}...".format(
+                        site, content[max(0, at - 40):at + 40]))
+                    break
+            return None
+
+        p.each(reword)
 
     if LLM_STAY_WORDING:
         # 週単位を選んでいなくても仕掛けておく（設定は遊んでいる最中に変わりうる）。
-        # 窓の外・月単位では `rewrite_outgoing` が即 None を返すので、
-        # 他の推論の邪魔はしない。
-        llm.wrap_outgoing(ctx, rewrite_outgoing, label="vacation custom")
+        # 窓の外・月単位では `reword_months` が即返るので、他の推論の邪魔はしない。
+        # 宿泊の描写の頼みはどれもゲームの送り口（`llm.MANAGER_SEND_TARGETS` の `llm_manager`）を通る。
+        # 前の版は `llm.wrap_outgoing` で、窓口の書き換えの後に本文を書き換えていた。同じ並びになるよう後の段（`late`）に置く。
+        months = prompts.window(owner, ctx, None, write=write, late=True)
+        months.edit(reword_months)
 
     # ================================================ 宿の主への指示文
     def room_words(app, slot, quality):
@@ -840,32 +882,57 @@ def apply(ctx):
         price = prices.inn_room(app, quality, write=write)
         return conf["name"], conf["price"] if price is None else price
 
+    def inn_language(text):
+        """指示文の言語（`INN_TERMS_ROWS` の目印が在る最初の言語）。宿の主の文でなければ None。"""
+        for lang, row in INN_TERMS_ROWS.items():
+            if row[0] in text:
+                return lang
+        return None
+
+    def inn_room_name(slot, lang):
+        """指示文に書く部屋の呼び名。素のままの名前なら言語 `lang` の指示文の語、変えた名前は設定のまま。"""
+        if lang == "ja" or name_changed(slot):
+            return room_conf(slot)["name"]
+        return t(INN_ROOM_WORDS[slot], _ctx="指示文", _lang=lang)
+
     def reword_inn_terms(app, text):
         """指示文の期間・部屋の名前・宿代を今の値にする。宿の主の文でなければそのまま返す。
 
+        文の言語は目印で見分け、書き換える一文もその言語で書く（日本語の文なら前と同じ字）。
         素の設定なら同じ文ができるので、何も変わらない。
         """
-        if not isinstance(text, str) or INN_TERMS_MARK not in text:
+        if not isinstance(text, str):
             return text
-        match = INN_TERMS_RE.search(text)
+        lang = inn_language(text)
+        if lang is None:
+            return text
+        mark, terms_re, kennel_source = INN_TERMS_ROWS[lang]
+        match = terms_re.search(text)
         if match is None:
             if not state.get("terms_missed"):
                 state["terms_missed"] = True
                 write("WARN keeper: the inn terms did not match: ...{}...".format(
-                    text[text.find(INN_TERMS_MARK):][:120]))
+                    text[text.find(mark):][:120]))
             return text
         stay = stay_for(app)
-        simple, simple_price = room_words(app, "simple", "bunk")
-        private, private_price = room_words(app, "private", "private_room")
-        luxury, luxury_price = room_words(app, "luxury", "luxury_suite")
-        terms = fmt(INN_TERMS, length=stay["length"] if stay else "{}ヵ月".format(match.group(1)),
-                    simple=simple, simple_price=simple_price,
-                    private=private, private_price=private_price,
-                    luxury=luxury, luxury_price=luxury_price)
-        kennel, kennel_price = room_words(app, "kennel", "kennel")
-        kennel_text = (fmt(INN_KENNEL_PAID, name=kennel, price=kennel_price) if kennel_price
-                       else fmt(INN_KENNEL_FREE, name=kennel))
-        return (text[:match.start()] + terms + text[match.end():]).replace(INN_KENNEL_TEXT, kennel_text)
+        _simple, simple_price = room_words(app, "simple", "bunk")
+        _private, private_price = room_words(app, "private", "private_room")
+        _luxury, luxury_price = room_words(app, "luxury", "luxury_suite")
+        if stay:
+            length = prompt_length(stay["length"], lang)
+        elif lang == "ja":
+            length = "{}ヵ月".format(match.group(1))
+        else:
+            length = match.group(1)         # 素の期間はゲームの文の語のまま（`3 months`）
+        terms = fmt(t(INN_TERMS, _lang=lang), length=length,
+                    simple=inn_room_name("simple", lang), simple_price=simple_price,
+                    private=inn_room_name("private", lang), private_price=private_price,
+                    luxury=inn_room_name("luxury", lang), luxury_price=luxury_price)
+        kennel_price = room_words(app, "kennel", "kennel")[1]
+        kennel = inn_room_name("kennel", lang)
+        kennel_text = (fmt(t(INN_KENNEL_PAID, _lang=lang), name=kennel, price=kennel_price) if kennel_price
+                       else fmt(t(INN_KENNEL_FREE, _lang=lang), name=kennel))
+        return (text[:match.start()] + terms + text[match.end():]).replace(kennel_source, kennel_text)
 
     def keeper_talk(info):
         """宿の主との会話の指示文を今の値にする（ローダの `modnpc` の `prompt`。誰と話していても呼ばれる）。

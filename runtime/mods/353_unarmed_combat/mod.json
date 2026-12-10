@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "feature",
   "name": {
-    "en": "Fight bare-handed with damage that matches your strength",
-    "ja": "素手でも筋力に見合ったダメージで戦える"
+    "en": "Unarmed combat expansion",
+    "ja": "素手戦闘の拡張"
   },
   "description": {
     "en": "Without a weapon the game's damage barely depends on attack power. Bare hands now hit as hard as attack power, plus a martial arts skill (up to five stars) that rises with each bare-handed blow, plus part of the defense of the gauntlets you wear. A spell cast without a weapon uses magic power. The bare-hand value shows in the Atk bracket of the status panel, the skill on the character sheet, and the referee is told you fight bare-handed.",

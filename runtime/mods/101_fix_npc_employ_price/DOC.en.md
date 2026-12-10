@@ -7,4 +7,4 @@ by routing the value through the game's own "clamp a value into a set range" fun
 > It is loaded only in debug mode (README, "Debug mode").
 > The game now rounds the value itself, so this MOD is no longer needed.
 
-<!-- ja-source: 0=da39a3ee5e 1=8032ed9361 -->
+<!-- ja-source: 0=da39a3ee5e 1=17337009f0 -->

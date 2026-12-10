@@ -32,7 +32,7 @@ import threading
 import typing
 
 from instantale_modloader import (abilities, battle_effects, choices, durations, equipment, frames, hudicons, i18n,
-                                  ids, items, llm, loads, modnpc, panels, quest_ends, shop_lineup,
+                                  ids, items, llm, loads, modnpc, npcs, panels, quest_ends, shop_lineup,
                                   state as loader_state, ui)
 
 from . import prompts, rules, window
@@ -90,8 +90,8 @@ AREA_FALLBACK = "この土地"
 #: 施設の名前が読めないときの呼び名。控えと施設の主の素性には原文、画面では `shown_place` で引く。
 PLACE_FALLBACK = i18n.mark("施設")
 PLAYER_FALLBACK = "主人公"
-#: 言語別のプロンプトのモジュールが読む世界での、人生の記録の文と予備の呼び名（言語コード → 鍵 → 文）。
-#: 表に無い言語は上の日本語の文。部位の名前は画面の形（`rules.shown_part`）で埋める。
+#: 日本語でない世界の人生の記録の文と予備の呼び名（言語コード → 鍵 → 文）。部位の名前は世界の言語の画面の形（`rules.shown_part`）で埋める。
+#: 表に無い言語は英語の文（`record_texts`。TECH.md §5.17）。前の版はプロンプトの言語で選び、表に無い言語は上の日本語の文だった。
 RECORD_TEXTS = {"en": {
     "mark": "〈Procedure record〉",
     "install": "{player} had {name} built into their {part} in {area}.",
@@ -182,6 +182,15 @@ def shown_words(theme, words):
 def _has_japanese(text):
     """かなか漢字を含むか。"""
     return isinstance(text, str) and any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in text)
+
+
+def record_texts(lang=None):
+    """人生の記録の文の表（言語 `lang`。省けば今の世界の言語）。日本語は None（`RECORD_INSTALL` などの日本語の文）。
+
+    表に無い言語は英語の文（TECH.md §5.17）。
+    """
+    lang = lang or i18n.context().world
+    return None if lang == i18n.SOURCE_LANG else t.pick(RECORD_TEXTS, _lang=lang)
 
 
 def shown_button(mode, found):
@@ -412,7 +421,8 @@ def apply(ctx):
         if key in store["theme_pending"] or not needs_theme(app):
             return
         overview = ui.world_overview(app)
-        lang = llm.prompt_language()
+        # 答えの文の言語（LLM に書かせる言語。TECH.md §5.3）。前はプロンプトの言語を渡していた（ru 表示で英語）
+        lang = llm.output_language()
         structure = llm.create_structure(ctx, "BodyAugmentTheme",
                                          {name: (str, ...) for name in prompts.THEME_FIELDS}, label="augment")
         # 印はスレッドを起こす直前に立てる（準備で送出すると、下ろす finally に届かず頼み直せなくなる）
@@ -472,7 +482,8 @@ def apply(ctx):
         key = loader_state.world_key(app)
         overview = ui.world_overview(app)
         illegal = view.get("mode") == "illegal"
-        lang = llm.prompt_language()
+        # 答えの文の言語（`detect_theme` と同じ）
+        lang = llm.output_language()
         structure = appraisal_structure()
         batches = rules.chunks(list(todo.items()))
         # 印はスレッドを起こす直前に立てる（detect_theme と同じ）
@@ -844,28 +855,24 @@ def apply(ctx):
 
     def record_life(app, template, part, name):
         try:
-            player = player_of(app)
-            logs = getattr(player, "life_log", None)
-            day = ui.game_day(app)
-            if not isinstance(logs, list) or day is None:
-                return
             # 施術の名前は控えと画面では全文、ゲームが LLM へ渡す記録に書くときだけ切る
             name = rules.life_name(name)
-            texts = llm.for_language(RECORD_TEXTS)
+            lang = i18n.context().world
+            texts = record_texts(lang)
             if texts:
-                # 日本語でない世界: その言語の文に、画面の形の部位の名前を埋める（文の途中なので小文字）
+                # 日本語でない世界: その言語の文に、世界の言語の画面の形の部位の名前を埋める（文の途中なので小文字）
                 key = {RECORD_INSTALL: "install", RECORD_FAIL: "fail", RECORD_REMOVE: "remove"}[template]
                 text = texts[key].format(
                     player=ui.player_name(app, texts["player"]),
                     area=ui.area_name(app, ui.current_area(app), texts["area"], limit=None),
-                    part=str(rules.shown_part(part)).lower(), name=name)
+                    part=str(rules.shown_part(part, lang)).lower(), name=name)
                 mark = texts["mark"]
             else:
                 text = template.format(player=ui.player_name(app, PLAYER_FALLBACK),
                                        area=area_name(app), part=rules.PART_NAMES.get(part, part), name=name)
                 mark = RECORD_MARK
-            logs.append({"day_start": day, "day_end": day, "summarized_count": 0,
-                         "content": mark + text + "\n"})
+            # 今日の1行として足す（記録を持たない・今日が読めないときは足さない。ローダの npcs.add_life_record）
+            npcs.add_life_record(app, player_of(app), text, mark=mark)
         except Exception:
             ctx.log_exc("augment: cannot write the life log")
 
@@ -1245,7 +1252,8 @@ def apply(ctx):
         if app is None or not setting(app, "SHOP_NOTE"):
             return None
         theme, _words = theme_of(app)
-        return rules.SHOP_NOTES.get(theme) or rules.SHOP_NOTES[rules.NEUTRAL]
+        # 文は品を作る頼みの言語で（窓口 `shop_lineup` の `note_language`。TECH.md §3.3 の shop_lineup）
+        return t(rules.SHOP_NOTES.get(theme) or rules.SHOP_NOTES[rules.NEUTRAL], _lang=shop_lineup.note_language())
 
     shop_lineup.add_note(OWNER, ctx, shop_note)
 
@@ -1291,11 +1299,12 @@ def apply(ctx):
     def prompt_words(theme, words, place, lang=None):
         """主の素性と返事の決まりに入れる言葉と施設の名前 `(言葉, 名前)`。
 
-        日本語の文（`rules.OWNER_TEXTS` に無い言語）では前の版と同じく原文のまま。
+        日本語の文（原文の言語。`rules.uses_source_text`）では前の版と同じく原文のまま。
         英語などの文では画面の形（既定の語と施設の呼び名は訳す。`shown_words` / `shown_place`）にする。
         `lang` はプロンプトの言語（省けば今のプロンプトの言語）。
+        前は英語の文の表（OWNER_TEXTS）に無い言語を日本語の文として扱っていた。
         """
-        if llm.for_language(rules.OWNER_TEXTS, lang) is None:
+        if rules.uses_source_text(lang):
             return words, place
         return shown_words(theme, words), shown_place(place)
 
@@ -1314,7 +1323,8 @@ def apply(ctx):
         lang = info.get("lang")
         theme, words = theme_of(app)
         words, place = prompt_words(theme, words, found[1], lang)
-        player_fallback = (llm.for_language(RECORD_TEXTS, lang) or {}).get("player") or PLAYER_FALLBACK
+        # 主人公の予備の呼び名はプロンプトの言語の形（表に無い言語は英語。前の版は日本語だった）
+        player_fallback = (record_texts(lang or llm.prompt_language()) or {}).get("player") or PLAYER_FALLBACK
         rule = rules.owner_rule(found[0], words, ui.player_name(app, player_fallback), place, lang=lang)
         if rule:
             args["response_prompt_instruction"] = text.rstrip() + "\n" + rule

@@ -27,4 +27,4 @@ The form of the quest (title, client, synopsis, enemies, boss) and the difficult
 | The quests stay similar however many times I draw | Check whether `world-only:` appears in `out\quest_from_world.log`. If not, it is the chance setting. If it appears and the quests are still similar, the LLM is ignoring the instruction (change the model, or strengthen "Text handed in place of the settlement descriptions") |
 | The quest's setting has too little to do with the town | Lower the chance, or remove "the setting may be another place outside the town" from "Text handed in place of the settlement descriptions" |
 
-<!-- ja-source: 0=da39a3ee5e 1=c30af4dd1e 2=8aba7c13bf 3=1c808a45f6 -->
+<!-- ja-source: 0=da39a3ee5e 1=7334672ec1 2=6e425cb46f 3=1c808a45f6 -->

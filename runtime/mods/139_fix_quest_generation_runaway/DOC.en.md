@@ -62,4 +62,4 @@ The parentheses in the line show the path: `llama.cpp` for the built-in llama.cp
 | Some quest generations still take 2 minutes | Does a `limited QuestStructure` line appear in `out\quest_generation_runaway.log`? If not, this MOD is not working (you are playing with Claude or Gemini, or the schema's name has changed. Look for a `WARN a quest-like schema` line). If it appears and it is still slow, it is continuing to write in a field other than enemies. Please report with the `SLOW` line of `216_probe_llm_overlap` for the built-in llama.cpp, or with `finish_reason` and `completion_tokens` from the server's log for an OpenAI-compatible server |
 | It feels like there are fewer kinds of enemies in quests | It is being cut off at the limit. Raise the limit in the settings |
 
-<!-- ja-source: 0=da39a3ee5e 1=18e380fb0f 2=5a64c2a139 3=50db534cdb 4=88db49c0e2 -->
+<!-- ja-source: 0=da39a3ee5e 1=18e380fb0f 2=5a64c2a139 3=93c04d1523 4=88db49c0e2 -->

@@ -23,8 +23,10 @@ GPT 系は system role だけでも返答できるので何も足さず、ロー
 ## どう動くか
 
 - 共有部品の `llm.watch_aliases` で、後から作られる `llm_manager:send_request` を監視してフックする
-- Gemini か Claude の送信モジュールが読み込まれているときだけ効く。それ以外と、ローカル実行では何もしない
-- 対象のリクエストに user role が1件も無いときだけ、最初の system の直後へ足す。既に user があれば触らない
+- Gemini か Claude の送信モジュールが読み込まれているときだけ効く。
+  それ以外と、ローカル実行では何もしない
+- 対象のリクエストに user role が1件も無いときだけ、最初の system の直後へ足す。
+  既に user があれば触らない
 - 足したときは `out\modloader.log` に `406_user_role_fix: inserted user role for <manager>` が残る
 
 ## 困ったとき

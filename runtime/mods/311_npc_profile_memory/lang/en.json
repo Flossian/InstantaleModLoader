@@ -1,0 +1,18 @@
+{
+  "【会話から形成された追加プロフィール】": "【Additional profile formed through conversations】",
+  "【この人物から見た{player}】": "【{player} as seen by this person】",
+  "【前に{player}と話してからの日数】": "【Time since you last talked with {player}】",
+  "{span}。前回の会話はそれだけ前の出来事なので、続きをこの場でそのまま再開しているかのようには話さない。ただし同じ土地に留まっている間は日々見かけているはずなので、長く離れていた相手との再会のようにも扱わない。人は日数を数えていないので、何日ぶりかを具体的な数で口にしない。": "{span}. The last conversation took place that long ago, so do not talk as if you were picking it up right where it left off. However, as long as you both stay in the same land, you would have been seeing each other day to day, so do not treat this as a reunion after a long separation either. People do not count the days, so do not say the exact number of days.",
+  "前日": "The day before",
+  "数日前": "A few days ago",
+  "1週間ほど前": "About a week ago",
+  "半月ほど前": "About half a month ago",
+  "ひと月ほど前": "About a month ago",
+  "数か月前": "A few months ago",
+  "半年ほど前": "About half a year ago",
+  "1年ほど前": "About a year ago",
+  "1年以上前": "Over a year ago",
+  "何年も前": "Years ago",
+  "その相手": "that person",
+  "冒険者": "the adventurer"
+}

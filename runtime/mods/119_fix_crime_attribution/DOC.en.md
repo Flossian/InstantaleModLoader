@@ -12,4 +12,4 @@ When you play with the English display, it rewrites the game's English descripti
 In a turn where the marker for telling cases apart is not found in the LLM's reply, it does nothing and `marker_missing` is left in the log.
 When it meets an arrest description whose marker does not match, it records `anchor_drift` once per sending path.
 
-<!-- ja-source: 0=da39a3ee5e 1=82a1bb3357 -->
+<!-- ja-source: 0=da39a3ee5e 1=eb9cf45d1b -->

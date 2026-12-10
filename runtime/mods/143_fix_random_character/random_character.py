@@ -16,7 +16,8 @@
 
 頼み文の役の一文（「ダークファンタジーRPG」）と絵の前置きの medieval を外すのは `144_`。
 
-頼み文はローダの `llm.wrap_outgoing`（`132_` と同じ）で、本文の印で見分ける:
+頼み文はローダの窓口の後の段 `prompts.window(…, late=True)`（`132_` と同じ。TECH.md §5.18）で、本文の印で見分ける
+（`335_` が遊んでいる最中に送る立ち絵の要素は別の頼みの名前で来るので、頼みの名前では絞らない）:
 
   create_character  「プレイヤーキャラクター」「ランダムに」「才能点」の3語
   create_look       「主人公の外見のカテゴリ」と「画像生成プロンプト」の2語
@@ -38,9 +39,10 @@
   ゲームは画面の言語ごとに別のプロンプトのモジュールを使う（英語は
   `scripts.llm.english.llm_manager_character_create`。GAME.md §2.12.3）。
   英語のプロンプトは日本語版の訳ではない別の文なので、印は言語ごとの表（`MARKS_*`）に持ち、
-  プロンプトの言語（`llm.prompt_language()`）の行を `llm.for_language` で引く。
+  頼みのプロンプトの言語（窓口の `p.lang`）の行を `llm.for_language` で引く。
   表に無い言語は印が無いので触らない（日本語の印で探さない）。
-  足す塊（世界・決まり・作り）もゲームのプロンプトの途中に挟む文なので、同じ言語の文を持つ。
+  足す塊（世界・決まり・作り）もゲームのプロンプトの途中に挟む文なので、プロンプトの言語の文を
+  `lang/<言語>.json` から引く（表に無い言語は英語。TECH.md §5.17）。
   英語の印は英語のモジュールの定数の文から写した。
 """
 
@@ -53,8 +55,10 @@ import sys
 import threading
 import time
 
-from instantale_modloader import frames, i18n, llm, loads, saves, state, ui
-from instantale_modloader.llm import wrap_outgoing
+from instantale_modloader import frames, i18n, llm, loads, prompts, saves, state, ui
+
+#: ゲームのプロンプトに足す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "random_character.log"
 
@@ -77,43 +81,50 @@ MARK_TRAIT = "キャラクターに追加する1つの特質"
 LOOK_USER = "主人公の名前"
 #: create_skill / create_trait の user 本文の書き出し。
 DATA_USER = "【キャラクターのデータ】"
-HEAD = "【この世界のデータ】"
-HEAD_RULES = "【世界に合わせること】"
-HEAD_BUILD = "【今回の作り】"
+#: 足す塊の見出し。ほかの言語の文は lang/ の表から引く（144_ は英語の「【This world」も世界の情報として見る）。
+HEAD = i18n.mark("【この世界のデータ】")
+HEAD_RULES = i18n.mark("【世界に合わせること】")
+HEAD_BUILD = i18n.mark("【今回の作り】")
 #: さいころの頼み文の才能点の行（`今回利用可能な才能点：**2497**`）。
 TALENT_LINE = re.compile(r"今回利用可能な才能点[：:]\s*\**\s*(\d+)")
 
-RULES_COMMON = (
-    "- 冒頭の役の説明にあるジャンル（ダークファンタジーなど）より、この世界のデータを優先する。",
-)
+# 決まりの文は、訳す単位（下の `RULE_PARTS` の1つ1つ）ごとに lang/ の表から引いてつなぐ。
+# 英語の文は、続けて RULE_FIT をつなぐ所で末尾に空白1つを持つ。
+RULE_PRIORITY = i18n.mark("- 冒頭の役の説明にあるジャンル（ダークファンタジーなど）より、この世界のデータを優先する。")
+RULES_COMMON = (RULE_PRIORITY,)
 #: スキルと特質の決まり。さいころと、作成画面のスキル・特質の生成の両方で使う。
 #: 属性の例（火・水・毒・闇）と「魔法」の語に引かれて、魔法の無い世界でも薬草・羊・精霊の
 #: スキルや特質が出た（VERIFICATION.md §3.93）。
 #: 「概要に無いものは使わない」と書くと、剣や魔法を書いていないだけの短い概要の世界で
 #: それらまで避けかねない。食い違うものだけを止め、触れていないことは雰囲気から補わせる
 #: （2026-10-11 の決定。VERIFICATION.md §3.93）。
-RULE_FIT = ("世界の概要と食い違うもの（概要が否定している技術・魔法、世界の雰囲気に合わない生き物・道具・職業）"
-            "は使わない。概要が触れていないことは、概要の雰囲気から自然に補ってよい。")
-RULE_SKILL = ("- スキルの名前・属性（element）・効果は、この世界の技術・道具・文化から作る。"
-              "属性は例の火・水・毒・闇に寄せず、この世界で通じる言葉にする。" + RULE_FIT)
-RULE_TRAIT = "- 特質は、この世界での暮らし・生業・体験から作る。" + RULE_FIT
-RULES_CHARACTER = RULES_COMMON + (
-    "- 名前・出自・生業・装い・持ち物は、この世界にありうるものにする。" + RULE_FIT,
-    "- 出自は、この世界に暮らす人々のさまざまな身分・生業から選ぶ。傭兵や兵士に決め打ちしない。",
-    RULE_SKILL,
-    RULE_TRAIT,
-    "- look の image_generation_prompt にも、この世界の装い・技術水準・種族が分かる英語の要素を入れる。"
-    "中世の鎧や外套を決まりの形にしない。",
-)
-RULES_LOOK = RULES_COMMON + (
-    "- image_generation_prompt の装い・持ち物は、この世界の装い・技術水準に合う英語の要素にする。"
-    "中世の鎧や外套を決まりの形にしない。",
-    "- 外見文に、この世界に固有の種族や体の特徴があれば要素に入れる。",
-)
-RULES_SKILL = RULES_COMMON + (RULE_SKILL,)
-RULES_TRAIT = RULES_COMMON + (RULE_TRAIT,)
-RULES_OF = {"character": RULES_CHARACTER, "look": RULES_LOOK,
-            "skill": RULES_SKILL, "trait": RULES_TRAIT}
+RULE_FIT = i18n.mark("世界の概要と食い違うもの（概要が否定している技術・魔法、世界の雰囲気に合わない生き物・道具・職業）"
+                     "は使わない。概要が触れていないことは、概要の雰囲気から自然に補ってよい。")
+RULE_SKILL_HEAD = i18n.mark("- スキルの名前・属性（element）・効果は、この世界の技術・道具・文化から作る。"
+                            "属性は例の火・水・毒・闇に寄せず、この世界で通じる言葉にする。")
+RULE_TRAIT_HEAD = i18n.mark("- 特質は、この世界での暮らし・生業・体験から作る。")
+RULE_ORIGIN_HEAD = i18n.mark("- 名前・出自・生業・装い・持ち物は、この世界にありうるものにする。")
+RULE_RANKS = i18n.mark("- 出自は、この世界に暮らす人々のさまざまな身分・生業から選ぶ。傭兵や兵士に決め打ちしない。")
+RULE_CHARACTER_LOOK = i18n.mark("- look の image_generation_prompt にも、この世界の装い・技術水準・種族が分かる英語の要素を入れる。"
+                                "中世の鎧や外套を決まりの形にしない。")
+RULE_LOOK_ATTIRE = i18n.mark("- image_generation_prompt の装い・持ち物は、この世界の装い・技術水準に合う英語の要素にする。"
+                             "中世の鎧や外套を決まりの形にしない。")
+RULE_LOOK_RACE = i18n.mark("- 外見文に、この世界に固有の種族や体の特徴があれば要素に入れる。")
+#: 種類ごとの決まりの行。1行は訳す単位の組（つないで1行）。
+RULE_PARTS = {
+    "character": ((RULE_PRIORITY,), (RULE_ORIGIN_HEAD, RULE_FIT), (RULE_RANKS,),
+                  (RULE_SKILL_HEAD, RULE_FIT), (RULE_TRAIT_HEAD, RULE_FIT), (RULE_CHARACTER_LOOK,)),
+    "look": ((RULE_PRIORITY,), (RULE_LOOK_ATTIRE,), (RULE_LOOK_RACE,)),
+    "skill": ((RULE_PRIORITY,), (RULE_SKILL_HEAD, RULE_FIT)),
+    "trait": ((RULE_PRIORITY,), (RULE_TRAIT_HEAD, RULE_FIT)),
+}
+RULE_SKILL = RULE_SKILL_HEAD + RULE_FIT
+RULE_TRAIT = RULE_TRAIT_HEAD + RULE_FIT
+RULES_OF = {kind: tuple("".join(parts) for parts in rows) for kind, rows in RULE_PARTS.items()}
+RULES_CHARACTER = RULES_OF["character"]
+RULES_LOOK = RULES_OF["look"]
+RULES_SKILL = RULES_OF["skill"]
+RULES_TRAIT = RULES_OF["trait"]
 #: 世界を足す種類（作り [BUILD] はさいころだけ）。
 WORLD_KINDS = tuple(RULES_OF)
 
@@ -122,6 +133,8 @@ WORLD_KINDS = tuple(RULES_OF)
 # 印は `llm.for_language` で落とし先なしに引く（表に無い言語は触らない）。足す文は印が当たった言語の行を引く。
 # 英語の印は英語の `llm_manager_character_create` の定数の文から写した（create_character の user 本文・
 # create_look の system・create_skill / create_trait の system と user の書き出し）。
+# `prompts.forms`（TECH.md §5.18）には寄せていない。地図に同じ文の相手があるのは「主人公の外見のカテゴリ」と
+# 「【キャラクターのデータ】」の2つだけで、ほかの印の英語は地図の行の一部だった。
 MARKS_CHARACTER = {"ja": MARK_CHARACTER,
                    "en": ("one player character", "at random", "Talent points available this time")}
 MARKS_LOOK = {"ja": MARK_LOOK, "en": ("appearance category", "image generation prompt")}
@@ -133,65 +146,20 @@ DATA_USERS = {"ja": DATA_USER, "en": "【Character Data】"}
 #: 英語の才能点の行は `- Talent points available this time: **2497**`。
 TALENT_LINES = {"ja": TALENT_LINE,
                 "en": re.compile(r"Talent points available this time[：:]\s*\**\s*(\d+)")}
-#: 見出しは英語のプロンプトの【…】の形に揃えた。144_ は英語の「【This world」も世界の情報として見る。
-HEADS = {"ja": HEAD, "en": "【This world's data】"}
-HEADS_RULES = {"ja": HEAD_RULES, "en": "【Fit this world】"}
-HEADS_BUILD = {"ja": HEAD_BUILD, "en": "【This character's build】"}
 #: 世界の文の項目名（名前・概要・情勢の順）。
-FACT_HEADS = {"ja": ("世界の名前", "世界の概要", "世界の情勢"),
-              "en": ("World name", "World overview", "World situation")}
+FACT_HEADS = (i18n.mark("世界の名前"), i18n.mark("世界の概要"), i18n.mark("世界の情勢"))
 
-RULE_FIT_EN = ("Do not use anything that contradicts the world overview (technology or magic the overview denies, "
-               "or creatures, tools, and occupations that do not fit the world's atmosphere). "
-               "Anything the overview does not mention may be filled in naturally from its atmosphere.")
-RULE_SKILL_EN = ("- Build each skill's name, element, and effects from this world's technology, tools, and culture. "
-                 "Do not lean on the example elements (fire, water, poison, darkness); "
-                 "use words that make sense in this world. " + RULE_FIT_EN)
-RULE_TRAIT_EN = "- Build each trait from life, livelihood, and experience in this world. " + RULE_FIT_EN
-RULES_COMMON_EN = (
-    "- Give this world's data priority over the genre named in the opening role description (such as dark fantasy).",
-)
-RULES_OF_LANG = {
-    "ja": RULES_OF,
-    "en": {
-        "character": RULES_COMMON_EN + (
-            "- Make the name, origin, livelihood, attire, and belongings things that could exist in this world. "
-            + RULE_FIT_EN,
-            "- Choose the origin from the many ranks and livelihoods of the people who live in this world. "
-            "Do not default to mercenaries or soldiers.",
-            RULE_SKILL_EN,
-            RULE_TRAIT_EN,
-            "- In look's image_generation_prompt as well, include English elements that show this world's attire, "
-            "level of technology, and race. Do not make medieval armor or cloaks the default.",
-        ),
-        "look": RULES_COMMON_EN + (
-            "- Make the attire and belongings in image_generation_prompt English elements that fit this world's "
-            "attire and level of technology. Do not make medieval armor or cloaks the default.",
-            "- If the appearance mentions a race or bodily features unique to this world, include them as elements.",
-        ),
-        "skill": RULES_COMMON_EN + (RULE_SKILL_EN,),
-        "trait": RULES_COMMON_EN + (RULE_TRAIT_EN,),
-    },
-}
+# 足す塊の文はゲームのプロンプトの途中に挟むので、プロンプトの言語で lang/ の表から引く（表に無い言語は英語）。
+# 前の版は言語ごとの表（`RULES_OF_LANG` など）を持ち、表に無い言語は日本語の文だった（TECH.md §5.17）。
 #: 作りの塊の文（`build_block`）。`{talent}` などはそこで埋める。
-BUILD_LINES = {
-    "ja": ("さいころで決めた目安。上の【指示】の配分の目安より優先する。",
-           "- 使う才能点: およそ {talent} 点（{floor}〜{talent} 点）。利用可能な才能点が多くても、この点数を目安にする",
-           "- 年齢: {age} 歳前後（前後2歳まで）",
-           "- 能力値: {high} を高くし、{low} を最も低くする",
-           "- 出自・スキル・特質の強さも、この点数と年齢に見合うものにする"),
-    "en": ("Guidelines decided at random. They take priority over the allocation guideline in 【Instructions】 above.",
-           "- Talent points to use: about {talent} ({floor}–{talent}). "
-           "Aim for this amount even if more talent points are available",
-           "- Age: around {age} (within 2 years either way)",
-           "- Attributes: make {high} high and {low} the lowest",
-           "- Make the strength of the origin, skills, and traits match these points and this age"),
-}
-#: 能力値の呼び名（英語。日本語は `ATTRIBUTES` の組の2つ目）。
-ATTRIBUTE_NAMES_EN = {"str": "Strength", "dex": "Dexterity", "con": "Constitution",
-                      "int": "Intelligence", "wis": "Wisdom", "cha": "Charisma"}
+BUILD_LEAD = i18n.mark("さいころで決めた目安。上の【指示】の配分の目安より優先する。")
+BUILD_TALENT = i18n.mark("- 使う才能点: およそ {talent} 点（{floor}〜{talent} 点）。利用可能な才能点が多くても、この点数を目安にする")
+BUILD_AGE = i18n.mark("- 年齢: {age} 歳前後（前後2歳まで）")
+BUILD_ATTRIBUTES = i18n.mark("- 能力値: {high} を高くし、{low} を最も低くする")
+BUILD_BALANCE = i18n.mark("- 出自・スキル・特質の強さも、この点数と年齢に見合うものにする")
 #: 能力値1つの書式と区切り（`dex（器用）・int（知力）` / `dex (Dexterity), int (Intelligence)`）。
-ATTRIBUTE_FORMATS = {"ja": ("{key}（{label}）", "・"), "en": ("{key} ({label})", ", ")}
+ATTRIBUTE_FORMAT = i18n.mark("{key}（{label}）")
+ATTRIBUTE_JOINER = i18n.mark("・", _ctx="能力値の区切り")
 
 # ---------------------------------------------------------------- 作り
 #: 年齢ごとの才能点（44 歳が 0）。ゲームの頼み文が書く目安の写し（GAME.md §2.35）。
@@ -202,8 +170,9 @@ AGE_COST = {44: 0, 43: 0, 42: 0, 41: 0, 40: 1, 39: 1, 38: 1, 37: 2, 36: 2, 35: 3
 AGE_MIN, AGE_MAX = 20, 50
 #: 年齢に回してよい才能点の割合の上限。ゲームの頼み文は「年齢で 1/3」。
 AGE_SHARE = 0.5
-ATTRIBUTES = (("str", "筋力"), ("dex", "器用"), ("con", "耐久"),
-              ("int", "知力"), ("wis", "賢さ"), ("cha", "魅力"))
+#: 能力値の鍵と呼び名（ほかの言語の呼び名は lang/ の表）。
+ATTRIBUTES = (("str", i18n.mark("筋力")), ("dex", i18n.mark("器用")), ("con", i18n.mark("耐久")),
+              ("int", i18n.mark("知力")), ("wis", i18n.mark("賢さ")), ("cha", i18n.mark("魅力")))
 RNG = random.Random()
 
 # ---------------------------------------------------------------- 作成画面の世界の控え
@@ -309,14 +278,15 @@ def world_facts(world_dict, situation=None, lang=None):
     """`world_dict` から `[(見出し, 文), ...]`。読めなければ []。
 
     概要と情勢は切らずに全文渡す（同梱のローカル LLM の窓にも収まる。VERIFICATION.md §3.95）。
-    見出しはプロンプトの言語（`lang`。省けば `llm.prompt_language()`。表に無い言語は日本語）の行。
+    見出しはプロンプトの言語（`lang`。省けば `llm.prompt_language()`。表に無い言語は英語）の文。
     """
     if not isinstance(world_dict, dict):
         return []
     data = world_dict.get("world_data")
     if not isinstance(data, dict):
         return []
-    name_head, overview_head, situation_head = llm.for_language(FACT_HEADS, lang, fallback="ja")
+    lang = lang or llm.prompt_language()
+    name_head, overview_head, situation_head = (t(head, _lang=lang) for head in FACT_HEADS)
     situation = ADD_SITUATION if situation is None else situation
     facts = []
     name = state.world_key_of_dict(world_dict)
@@ -335,16 +305,21 @@ def world_facts(world_dict, situation=None, lang=None):
 
 
 def world_block(kind, facts, lang=None):
-    """足す世界の塊。`facts` が空なら ""。文はプロンプトの言語（表に無い言語は日本語）の行。"""
+    """足す世界の塊。`facts` が空なら ""。文はプロンプトの言語（表に無い言語は英語）の文。"""
     if not facts:
         return ""
-    rules_of = llm.for_language(RULES_OF_LANG, lang, fallback="ja")
-    rules = rules_of.get(kind, rules_of["look"])
-    lines = [llm.for_language(HEADS, lang, fallback="ja")]
+    lang = lang or llm.prompt_language()
+    lines = [t(HEAD, _lang=lang)]
     lines += ["- {}: {}".format(head, text) for head, text in facts]
-    lines.append(llm.for_language(HEADS_RULES, lang, fallback="ja"))
-    lines += list(rules)
+    lines.append(t(HEAD_RULES, _lang=lang))
+    lines += rules_for(kind, lang)
     return "\n".join(lines) + "\n"
+
+
+def rules_for(kind, lang):
+    """種類 `kind`（知らなければ look）の決まりの行を、言語 `lang` の文で。日本語は `RULES_OF` と同じ。"""
+    rows = RULE_PARTS.get(kind, RULE_PARTS["look"])
+    return ["".join(t(part, _lang=lang) for part in parts) for parts in rows]
 
 
 def read_world_file(name, base=""):
@@ -445,24 +420,27 @@ def plan_build(available, rng=None, low=None, high=None):
 def attribute_names(pairs, lang=None):
     """作りの能力値の並び（`[(鍵, 日本語の呼び名), ...]`）を、プロンプトの言語の書き方でつないだ文。
 
-    呼び名・書式・区切りはプロンプトの言語（表に無い言語は日本語）の行。
+    呼び名・書式・区切りはプロンプトの言語（`lang`。省けば `llm.prompt_language()`。表に無い言語は英語）の文。
     """
-    labels = llm.for_language({"ja": dict(ATTRIBUTES), "en": ATTRIBUTE_NAMES_EN}, lang, fallback="ja")
-    form, joiner = llm.for_language(ATTRIBUTE_FORMATS, lang, fallback="ja")
-    return joiner.join(form.format(key=key, label=labels.get(key, label)) for key, label in pairs)
+    lang = lang or llm.prompt_language()
+    labels = dict(ATTRIBUTES)
+    joiner = t(ATTRIBUTE_JOINER, _ctx="能力値の区切り", _lang=lang)
+    return joiner.join(t(ATTRIBUTE_FORMAT, key=key, label=t(labels.get(key, label), _lang=lang), _lang=lang)
+                       for key, label in pairs)
 
 
 def build_block(plan, lang=None):
-    """足す作りの塊。文はプロンプトの言語（`lang`。表に無い言語は日本語）の行。"""
+    """足す作りの塊。文はプロンプトの言語（`lang`。省けば `llm.prompt_language()`。表に無い言語は英語）の文。"""
+    lang = lang or llm.prompt_language()
     floor = max(1, int(plan["talent"] * 0.8))
-    lead, talent, age, attributes, balance = llm.for_language(BUILD_LINES, lang, fallback="ja")
     return "\n".join((
-        llm.for_language(HEADS_BUILD, lang, fallback="ja"),
-        lead,
-        talent.format(talent=plan["talent"], floor=floor),
-        age.format(age=plan["age"]),
-        attributes.format(high=attribute_names(plan["high"], lang), low=attribute_names(plan["low"], lang)),
-        balance,
+        t(HEAD_BUILD, _lang=lang),
+        t(BUILD_LEAD, _lang=lang),
+        t(BUILD_TALENT, talent=plan["talent"], floor=floor, _lang=lang),
+        t(BUILD_AGE, age=plan["age"], _lang=lang),
+        t(BUILD_ATTRIBUTES, high=attribute_names(plan["high"], lang), low=attribute_names(plan["low"], lang),
+          _lang=lang),
+        t(BUILD_BALANCE, _lang=lang),
     )) + "\n"
 
 
@@ -477,17 +455,18 @@ def rewrite(texts, facts, plan=None, lang=None):
     found = classify(texts, lang)
     if found is None:
         return None, None, []
+    lang = lang or llm.prompt_language()
     kind, index = found
     new_texts = list(texts)
     done = []
     blocks = []
-    if kind in WORLD_KINDS and llm.for_language(HEADS, lang, fallback="ja") not in "\n".join(texts):
+    if kind in WORLD_KINDS and t(HEAD, _lang=lang) not in "\n".join(texts):
         block = world_block(kind, facts, lang)
         if block:
             blocks.append(block)
             done.append("world")
     if (kind == "character" and plan
-            and llm.for_language(HEADS_BUILD, lang, fallback="ja") not in "\n".join(texts)):
+            and t(HEAD_BUILD, _lang=lang) not in "\n".join(texts)):
         blocks.append(build_block(plan, lang))
         done.append("build")
     if blocks:
@@ -558,10 +537,11 @@ def apply(ctx):
 
     loads.on(ctx.mod_name or "143_fix_random_character", ctx, (loads.LOAD,), before=before_load)
 
-    def run(texts, site):
-        """ローダから、1回の推論で出ていく本文の並びとして呼ばれる。変えなければ None。"""
-        # 印と足す文の言語。ローカルの経路は言語によらず同じ関数を通るので、ゲームが使うプロンプトの言語で決める。
-        lang = llm.prompt_language()
+    def run(texts, site, lang):
+        """1回の頼みの本文の並び（空でない本文だけ）を書き換えた並び。変えなければ None。
+
+        `lang` は印と足す文の言語（窓口の `p.lang`。前の版は `llm.prompt_language()` だった）。
+        """
         found = classify(texts, lang)
         if found is None:
             return None
@@ -591,10 +571,15 @@ def apply(ctx):
                 "・".join(k for k, _l in plan["low"])))
         return new_texts
 
-    # 掛け直しの時点はローダが `modloader.log` に `late-armed on` で残す（こちらの記録へは写さない）。
-    hooks = wrap_outgoing(ctx, run, label="random character")
+    # 窓口の後の段（TECH.md §5.18）。late の段は登録の新しい順に走るので、後に適用される `111_` と `119_` の後、
+    # 先に適用された `144_` と `132_` の前に走る（前の版の `wrap_outgoing` と同じ並び。`144_` は、この MOD が先に足した
+    # 【この世界のデータ】を世界の情報として見る）。本文は頼み全体で見分けるので、空でない本文を並びのまま `run` に渡す
+    # （`p.batch`）。
+    window = prompts.window(ctx.mod_name or "143_fix_random_character", ctx, None, write=write, late=True)
+
+    @window.edit
+    def edit(p):
+        p.batch(lambda texts: run(texts, p.site, p.lang))
 
     # 見分け・書き換え・作りの確かめは固定の入力なので tools/tests/test_random_character.py にある（TECH.md §6.1）。
-    armed = hooks.armed()
-    ctx.log("random character: armed on {} | log {}".format(
-        ", ".join(armed) if armed else "nothing (targets missing)", log_path))
+    ctx.log("random character: armed on the late prompt window (all requests) | log {}".format(log_path))

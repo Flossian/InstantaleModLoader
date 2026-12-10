@@ -1385,6 +1385,32 @@ def test_paint_choices():
         ui.paint_choices(app, ["x", "y"])
         check("プロパティの無い HUD は直に呼ぶ",
               [w.text for w in hud.buttons] == ["x", "y"] and not hasattr(hud, "button_texts"))
+
+        # 英語表示のゲーム: ゲームは to_display_buttons の字を訳の表に通して塗る（ページ送りの枠は 次 / 戻る のまま入る）
+        languages = types.ModuleType("scripts.languages")
+        languages.language = "en"
+        words = {"次": "Next", "戻る": "Back", "申し込む": "Sign Up"}
+        languages.tr = lambda text: words.get(text, text)
+        saved = sys.modules.get("scripts.languages")
+        sys.modules["scripts.languages"] = languages
+        try:
+            hud = WatchedHUD()
+            app = types.SimpleNamespace(is_button_enabled=True, to_display_buttons=["Leave", "申し込む", "次"])
+            ui.paint_choices(app, list(app.to_display_buttons))
+            check("英語表示ではゲームと同じく訳した字を塗る",
+                  hud.button_texts == ["Leave", "Sign Up", "Next"] and hud.calls[-1] == ("hud", ["Leave", "Sign Up", "Next"]),
+                  (hud.button_texts, hud.calls))
+            check("訳した字で塗った後も choices_painted が揃う", ui.choices_painted(app))
+            hud.button_texts = ["Leave", "申し込む", "次"]
+            check("生の字のままでも揃ったと見る", ui.choices_painted(app))
+            hud.button_texts = ["Leave", "Sign Up"]
+            check("違う並びは揃わない", not ui.choices_painted(app))
+            check("painted_texts は文字列でない値をそのまま返す", ui.painted_texts(["次", None]) == ["Next", None])
+        finally:
+            if saved is None:
+                sys.modules.pop("scripts.languages", None)
+            else:
+                sys.modules["scripts.languages"] = saved
     finally:
         ui.find_hud = real_find_hud
 

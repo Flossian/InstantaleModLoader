@@ -14,14 +14,15 @@ Instantale（Epic版）に、ゲームのファイルを書き換えずに MOD �
 
 この文書はローダと GUI の使い方を扱う。
 ほかの内容は次の文書にある。
-英語版は `en/` に同じ名前で置き、行の末尾にリンクを置いた。英語版はリリースごとに日本語版に合わせる。
+英語版は `en/` に同じ名前で置き、行の末尾にリンクを置いた。
+英語版はリリースごとに日本語版に合わせる。
 
 - [MODLIST.md](MODLIST.md)：同梱 MOD の1行早見表（English: [en/MODLIST.md](en/MODLIST.md)）
 - [MODS.md](MODS.md)：MOD 一本ずつの説明・設定・困ったとき（English: [en/MODS.md](en/MODS.md)）
 - [TECH.md](TECH.md)：ローダの仕組みと MOD の書き方（English: [en/TECH.md](en/TECH.md)）
 - [GAME.md](GAME.md)：ゲーム自身の内部構造（MOD を作る人向け）（English: [en/GAME.md](en/GAME.md)）
 - [VERIFICATION.md](VERIFICATION.md) / [VERIFICATION_LOG.md](VERIFICATION_LOG.md)：検証の状況と、検証記録の目次（本文は [verification/](verification/) に1節1ファイル）
-- [CONTRIBUTING.md](CONTRIBUTING.md)：作った MOD を同梱に入れてほしいとき
+- [CONTRIBUTING.md](CONTRIBUTING.md)：作った MOD を同梱に入れてほしいとき（English: [en/CONTRIBUTING.md](en/CONTRIBUTING.md)）
 
 ---
 
@@ -32,8 +33,7 @@ Instantale（Epic版）に、ゲームのファイルを書き換えずに MOD �
 - Instantale（Epic版）
 - 64bit の Python（3.10 以上、3.13 と 3.14 で動作確認済み）
 
-Python は、3.13 の python.org の既定の場所（`C:\Users\<ユーザー名>\AppData\Local\Programs\Python\Python313\`）、
-`py` ランチャー、`PATH` の順に探す。
+Python は、3.13 の python.org の既定の場所（`C:\Users\<ユーザー名>\AppData\Local\Programs\Python\Python313\`）、`py` ランチャー、`PATH` の順に探す。
 見つからなければその旨を出して止まる。
 32bit の Python が見つかったときも、ゲームが 64bit で注入できないため、その旨を出して止まる。
 
@@ -56,9 +56,11 @@ assets の zip 名のハッシュが、手元の `runtime\assets.json` の `dige
 
 ### 1.3 初回の起動
 
-1. `InstantaleModLoader.bat` をダブルクリックする。MOD の一覧ウィンドウが開く
+1. `InstantaleModLoader.bat` をダブルクリックする。
+   MOD の一覧ウィンドウが開く
 2. `MOD を注入してゲームを起動` を押す
-3. 初回だけ `instantale.exe` の場所を聞かれる。Epic がインストールしたフォルダの中の exe を選ぶ
+3. 初回だけ `instantale.exe` の場所を聞かれる。
+   Epic がインストールしたフォルダの中の exe を選ぶ
 4. ゲームが起動し、準備ができた時点で MOD が注入される
 
 exe の場所は `settings\gui.json` に保存され、次からは聞かれない。
@@ -96,7 +98,7 @@ MOD の一覧ウィンドウと MOD の設定画面は、ゲームの表示言�
 | --- | --- |
 | 日本語 | 日本語 |
 | 英語 | 英語 |
-| ほかの言語 | 英語（未確認） |
+| ほかの言語 | ボタンと画面は英語。LLM へ送る指示は英語にならず、日本語のまま混ざるか、足されない |
 
 メニューで選べるのはウィンドウと設定画面の言語だけで、ゲームの中の MOD の文はゲームの表示言語に従う。
 MOD が前に生成した文（名前・説明・記録）は、書いたときの言語のまま残る。
@@ -127,8 +129,7 @@ Epic のランチャーから起動することが多いときや、遊ぶ途中
 
 ローダは動作中のゲームのプロセスにコードを注入する。
 `VirtualAllocEx` でメモリを確保し、`CreateRemoteThread` で実行する。
-マルウェアが他のプログラムに侵入するときと同じ手法なので、
-Windows Defender や各種セキュリティソフトが警告・ブロックすることがある。
+マルウェアが他のプログラムに侵入するときと同じ手法なので、Windows Defender や各種セキュリティソフトが警告・ブロックすることがある。
 誤検知だが、動作が同じなので製品によっては出続ける。
 
 | | |
@@ -234,8 +235,7 @@ OFF の間、一覧に出ず読み込まれもしない MOD が2種類ある。
 | 計測用の MOD（`2xx`） | 不具合の原因を調べるためのもの。遊ぶだけなら要らない。計測のぶん動作は重くなる |
 | 本体が取り込んだ修正 | ゲームの更新で同じ修正が入ったので無効にしたもの。一覧では `〔main_024 で本体が取込〕` と出る |
 
-ON にするのは、不具合の報告でログの採取を頼まれたときか、
-修正が取り込まれる前の版のゲームで遊ぶとき。
+ON にするのは、不具合の報告でログの採取を頼まれたときか、修正が取り込まれる前の版のゲームで遊ぶとき。
 切り替えは `settings\loader.json` に保存され、次の注入から効く。
 
 ### 3.5 ログの世代管理
@@ -276,6 +276,9 @@ zip を手で上書きした場合も、次にウィンドウを開いたとき�
 ネットにつながらず取得できなかったときは、次に開いたときにもう一度取得する。
 後から読み直すときは `ヘルプ` メニューの `このバージョンの更新内容…`。
 一度取得した文は `out\release_notes.json` にキャッシュするので、読み直しにネットは要らない（消しても次に読むとき取得し直す）。
+リリースノートは画面の言語で出る。
+その言語の版が Release に無ければ英語、英語も無ければ日本語で出る。
+キャッシュに画面の言語の版が無いときは、`このバージョンの更新内容…` で開くと取得し直す（後から言語が足された版のため）。
 
 更新で消えるものは無い。
 `settings\`・`state\`・`local\` と手元で足した MOD は配布物に含まれないので、上書きされない。

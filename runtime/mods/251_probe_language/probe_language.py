@@ -20,6 +20,7 @@ MOD の英語対応の下調べ。日本語表示（`scripts.languages.language 
     tr の入出力  `scripts.languages:tr` を通った（入力, 出力）の組を、言語と入力の組が初めての物だけ。
                 上限を超えたら数だけ数える。フックの中は辞書の確認と追加だけで、書き出しは裏のスレッド
     プロンプト   LLM への送信ごとに、部品・頼みの名前・送信の言語と送信関数のモジュール（日本語用か言語別か）・
+                本文の言語と、日本語用の関数を借りた頼みか（`151_`）・
                 メッセージごとの role と字数と日本語の字の割合・全文。
                 送信口の窓口（`llm.on_request`）に登録の新しい側と古い側の2つで載せ、ほかの MOD が書き換える
                 前の messages を全文で1行、書き換えられた後の messages を違ったときだけ別の1行に残す。
@@ -549,13 +550,15 @@ def apply(ctx):
         by_language["requests"] += 1
         by_language["ja_ratio_sum"] = round(by_language["ja_ratio_sum"] + total["ja_ratio"], 3)
         structure = req.structure
-        # 送信の言語は包んだ送信関数のモジュールで決まる（日本語用か言語別か。TECH.md §5.3）
-        send_lang = getattr(req, "lang", None)
+        # 送信の言語は包んだ送信関数のモジュールで決まる（日本語用か言語別か。TECH.md §5.3）。
+        # 本文の言語（`lang`）は、日本語用の関数を借りた頼み（`borrowed`）だけ日本語になる
+        send_lang = getattr(req, "send_lang", None) or getattr(req, "lang", None)
         target = req.target if isinstance(req.target, str) else ""
         record_prompt({
             "kind": "request", "id": ident, "at": now(), "order": order,
             "manager": req.manager_name, "target": req.target, "provider": req.provider, "ns": req.ns,
-            "send_lang": send_lang, "module": target.partition(":")[0] or None,
+            "send_lang": send_lang, "prompt_lang": getattr(req, "lang", None),
+            "borrowed": bool(getattr(req, "borrowed", False)), "module": target.partition(":")[0] or None,
             "language_module": send_lang is not None and send_lang != getattr(llm, "BASE_PROMPT_LANGUAGE", "ja"),
             "structure": getattr(structure, "__name__", None) if structure is not None else None,
             "lang": languages["tr"], "app_language": languages["app"],

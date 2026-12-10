@@ -282,17 +282,18 @@ def main_module():
 
 
 def keeper_pool():
-    """主人の候補の並び（`catalog.KEEPER_POOLS`）。世界の言語（今のプロンプトの言語）の名簿で、表に無い言語は日本語の名簿。
+    """主人の候補の並び（`catalog.KEEPER_POOLS`）。世界の言語（今のプロンプトの言語）の名簿で、表に無い言語は英語の名簿。
 
     主人の素データは世界に書かれ、その世界の会話のプロンプトに入る（英語表示では英語の世界だけが開く。GAME.md §2.12.3）。
+    名簿は語の並びなので `t.pick` で引く（TECH.md §5.17）。前の版は表に無い言語を日本語の名簿に落としていた。
     """
-    return llm.for_language(catalog.KEEPER_POOLS, fallback="ja")
+    return t.pick(catalog.KEEPER_POOLS, _lang=world_language())
 
 
 def world_language():
     """主人の素データ（素性の文・関係の語）と主人を作らせる答えを書く言語。今のプロンプトの言語で、`keeper_pool` と同じ決め方。
 
-    `catalog` の言語ごとの表に無い言語は、`catalog.form_of` が日本語の形に落とす。
+    `catalog` の言語ごとの表に無い言語は、`catalog.form_of` が英語の形に落とす。
     """
     return llm.prompt_language()
 
@@ -339,8 +340,8 @@ class _LocationView(object):
     def __setattr__(self, name, value):
         setattr(object.__getattribute__(self, "_target"), name, value)
 
-def vary_location(location, names):
-    """相手を作る頼み文に渡す `location` に、既出の闘士の一文を足したものを返す。
+def vary_location(location, names, lang=None):
+    """相手を作る頼み文に渡す `location` に、既出の闘士の一文（言語 `lang` の形。省けば日本語）を足したものを返す。
 
     ゲームの頼み文は施設の名前と概要（`description`）だけを読む（`output_data` の記録。
     VERIFICATION.md §3.63）ので、概要の末尾に足す。本物の施設には書かない（身代わりを渡す）。
@@ -348,11 +349,12 @@ def vary_location(location, names):
 
     既に同じ一文が入っていれば足さない。`334_colosseum_custom` もどの闘技場にも同じ一文を足し、
     読む順ではあちらが外側の包みになる（先に足す）ので、こちらで見ないと二重になった（実機）。
+    見分けは同じ言語の頭の句（334 も同じ言語で書く）。
     """
-    note = catalog.arena_variety_note(names)
+    note = catalog.arena_variety_note(names, lang)
     if not note or location is None:
         return location
-    head = catalog.ARENA_VARIETY_NOTE.split("{names}")[0].strip()
+    head = catalog.arena_variety_head(lang)
     if isinstance(location, dict):
         if head in (location.get("description") or ""):
             return location
@@ -571,10 +573,12 @@ def apply(ctx):
             record.get("size"), ui.world_overview(app),
             record.get("investor"), taken, places)
         # プロンプトは日本語のまま。日本語でない世界では出力の言語の指示を足す（TECH.md §5.3「出力の言語の指示」）。
+        # 指示の言語は LLM に書かせる言語（`add_language_rule` の既定の `llm.output_language()`）。
+        # 前の版はプロンプトの言語を渡していた（ru 表示では英語で書かせていた）。
         lang = world_language()
         answer = llm.ask(ctx, KEEPER_MANAGER,
                          llm.add_language_rule([{"role": "system", "content": system},
-                                                {"role": "user", "content": user}], lang),
+                                                {"role": "user", "content": user}]),
                          timeout=KEEPER_TIMEOUT, structure=structure,
                          label="investment", write=write)
         made_name = catalog.made_name_from(answer, places, lang=lang)
@@ -1560,13 +1564,16 @@ def apply(ctx):
             why, prepaid + off, prepaid, off))
         return off
 
-    @ctx.wrap("scripts.llm.llm_manager:colosseum_enemy_generator", required=False)
+    # 英語表示のゲームは言語別のモジュールの関数を呼ぶ。今の版の英語のモジュールにはこの関数が無く、`151_` が足した
+    # 関数が日本語用の関数を呼ぶ（TECH.md §5.3 `lend_senders`）。ゲームが英語の関数を持つ版にも当たるよう、
+    # 言語別のモジュールにも当てる（`llm.wrap_prompt`）。両方に当たっても、2回目は一文が入っているので足さない。
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:colosseum_enemy_generator", required=False)
     def colosseum_enemy_generator(orig, *args, **kwargs):
         """自分の闘技場の相手を作るとき、既に出た闘士の名前を頼み文に足す。
 
         ゲームの頼み文は世界観・エリア・施設名と概要・ランクだけで、前の相手を載せない。
         同じ施設では毎回ほぼ同じ人物に収束した（実機。4試合とも同じ「<相手の名>」）。
-        よその闘技場には触らない。
+        よその闘技場には触らない。一文はプロンプトの言語（`llm.prompt_language()`）で書く。
         """
         try:
             app = ui.find_app()
@@ -1575,7 +1582,7 @@ def apply(ctx):
                 # (location, area, world, npc_difficulty_level)。受け取った形のまま渡し、`location` だけを差し替える。
                 location = frames.arg(args, kwargs, "location", 0)
                 names = fighters_so_far(app, record)
-                varied = vary_location(location, names) if names else location
+                varied = vary_location(location, names, llm.prompt_language()) if names else location
                 if varied is not location:
                     write("arena: {} earlier fighter(s) told to the generator: {}".format(
                         len(names), "、".join(names[-3:])))

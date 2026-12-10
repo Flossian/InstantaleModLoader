@@ -33,4 +33,4 @@ Even if a save runs in the meantime, the save contains every skill. If you remov
 | A companion keeps using a buff | Do `used … (buff/debuff); resting it for N turn(s)` and `resting=[…]` on the next move appear in the same log? A skill that also has an attack effect is not hidden |
 | A companion's skills are not restored after resting | Does a `rest:` line appear in the same log? It is restored with `Rest` (`休養をとる`) at an inn. It is not restored by training or socializing |
 
-<!-- ja-source: 0=da39a3ee5e 1=bed302b447 2=b665587b61 -->
+<!-- ja-source: 0=da39a3ee5e 1=be4b007fed 2=eb8a94fd29 -->

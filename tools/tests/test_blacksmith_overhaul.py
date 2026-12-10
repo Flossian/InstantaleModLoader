@@ -238,9 +238,39 @@ try:
     check("英語: 長い一言も切らない（物語欄にだけ出す）", long_line == ("word " * 80).strip(), long_line)
     languages.language = "zh-Hant"
     check("表の無い言語は en の訳", t(rules.DETAIL_NAMES["shield"]) == "Shield")
+    # 表に無い言語の上限は英語の値（TECH.md §5.17。前の版は日本語の 60 字だった）
+    check("表に無い言語: 主の一言のプロンプトに書く上限は英語の値",
+          mod.finish_limit() == 150 and mod.finish_limit("zh-Hant") == 150 and mod.finish_limit("ja") == 60,
+          mod.finish_limit())
 finally:
     sys.modules.pop("scripts.languages", None)
     i18n.reset()
+
+print("人生の記録")
+# 記録の文は世界の言語で選ぶ（日本語の世界は前と同じ日本語の文、ほかは英語の文。前の版は英語の世界にも日本語の文を書いた）
+check("人生の記録: 日本語の世界は日本語の文（前と同じ字）",
+      mod.record_texts("ja") is None and mod.RECORD_MARK == "〈鍛冶の記録〉"
+      and mod.RECORD_TEXT.format(player="P", area="A", place="店", item="剣", stat="攻撃力", before=10, after=12)
+      == "PはAの店で剣を鍛え直した（攻撃力 10→12）。")
+check("人生の記録: 英語の世界と表に無い言語は英語の文",
+      mod.record_texts("en") is mod.RECORD_TEXTS["en"] and mod.record_texts("zh-Hant") is mod.RECORD_TEXTS["en"]
+      and mod.record_texts("ru") is mod.RECORD_TEXTS["en"])
+en_line = mod.RECORD_TEXTS["en"]["text"].format(player="Rin", area="Ash Town", place="Iron Forge", item="Sword",
+                                                stat=t("攻撃力", _lang="en"), before=10, after=12)
+check("人生の記録: 英語の文に日本語が残らない",
+      en_line == "Rin reforged Sword at Iron Forge in Ash Town (Attack 10→12)."
+      and not any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in en_line + mod.RECORD_TEXTS["en"]["mark"]),
+      en_line)
+from instantale_modloader import npcs  # noqa: E402
+_hero = types.SimpleNamespace(life_log=[])
+check("人生の記録: ローダの口で足す（ゲームが書く記録と同じ形）",
+      npcs.add_life_record(None, _hero, en_line, mark=mod.RECORD_TEXTS["en"]["mark"], start=3, end=3)
+      and _hero.life_log == [{"day_start": 3, "day_end": 3, "summarized_count": 0,
+                              "content": "〈Smithing log〉" + en_line + "\n"}], _hero.life_log)
+with open(os.path.join(FOLDER, "blacksmith_overhaul.py"), encoding="utf-8") as fh:
+    _source = fh.read()
+check("人生の記録: life_log へ直に足さず、ローダの npcs.add_life_record を使う",
+      "npcs.add_life_record(" in _source and "life_log" not in _source.split("def record_life", 1)[1].split("\n    def ", 1)[0])
 
 print("プロンプトの材料")
 # 得意と主の一言のプロンプトに入れる人物と店の欄は切らない（`frames.short(x, None)`・`ui.facility_name(..., limit=None)`）

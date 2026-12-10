@@ -93,7 +93,7 @@
 | [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-戦闘中に持ち物を開いてもゲームが落ちない) | 戦闘中に持ち物を開いてもゲームが落ちない | 戦闘中に持ち物を開いてもゲームが落ちない | - |  |
 | [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-セーブを読み込んだ後も怪我が能力値に効き続ける) | セーブを読み込んだ後も怪我が能力値に効き続ける | セーブを読み込んだ後も怪我が能力値に効き続ける | - |  |
 | [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-好感度50以上の同行者は宿で交流すると仲間になる) | 好感度50以上の同行者は宿で交流すると仲間になる | 好感度50以上の同行者は宿で交流すると仲間になる | - |  |
-| [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-英語表示で闘技場とロシアンルーレットが止まらずゲームが訳し漏らした文も英語で出る) | 英語表示で闘技場とロシアンルーレットが止まらず、ゲームが訳し漏らした文も英語で出る | 英語表示で闘技場とロシアンルーレットが止まらず、ゲームが訳し漏らした文も英語で出る | - |  |
+| [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-英語表示で闘技場が止まらずゲームが訳し漏らした文も英語で出る) | 英語表示で闘技場が止まらず、ゲームが訳し漏らした文も英語で出る | 英語表示で闘技場が止まらず、ゲームが訳し漏らした文も英語で出る | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-クラウド-api-の-geminiclaude-でuser-role-の無い依頼が返らない断られるのを防ぐ) | Gemini・Claudeの無応答の防止 | クラウド API の Gemini・Claude で、user role の無い依頼が返らない・断られるのを防ぐ | - | 取込済 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-右クリックに消費が出ない飲食物薬を使えるようにする) | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 1 |  |
 
@@ -154,9 +154,9 @@
 | [`348_party_departure`](MODS.md#348_party_departure-依頼後も仲間が残り会話で別れられる) | 依頼後も仲間が残り、会話で別れられる | 依頼後も仲間が残り、会話で別れられる | 6 |  |
 | [`349_labor_overhaul`](MODS.md#349_labor_overhaul-労働まわりの全面改修) | 労働まわりの全面改修 | 労働まわりの全面改修 | 66 |  |
 | [`350_body_augmentation`](MODS.md#350_body_augmentation-素材を体に組み込む人体改造) | 素材を体に組み込む人体改造 | 素材を体に組み込む人体改造 | 16 |  |
-| [`351_blacksmith_overhaul`](MODS.md#351_blacksmith_overhaul-鍛冶屋の強化を主の腕前と打ち込みで仕上がりが決まる鍛え直しにする) | 鍛冶屋の強化を、主の腕前と打ち込みで仕上がりが決まる鍛え直しにする | 鍛冶屋の強化を、主の腕前と打ち込みで仕上がりが決まる鍛え直しにする | 10 |  |
-| [`352_craft_overhaul`](MODS.md#352_craft_overhaul-クラフトを作る前に案と出来の見込みが見える作業台にする) | クラフトを、作る前に案と出来の見込みが見える作業台にする | クラフトを、作る前に案と出来の見込みが見える作業台にする | 4 |  |
-| [`353_unarmed_combat`](MODS.md#353_unarmed_combat-素手でも筋力に見合ったダメージで戦える) | 素手でも筋力に見合ったダメージで戦える | 素手でも筋力に見合ったダメージで戦える | 2 |  |
+| [`351_blacksmith_overhaul`](MODS.md#351_blacksmith_overhaul-鍛冶オーバーホール) | 鍛冶オーバーホール | 鍛冶オーバーホール | 10 |  |
+| [`352_craft_overhaul`](MODS.md#352_craft_overhaul-クラフトオーバーホール) | クラフトオーバーホール | クラフトオーバーホール | 4 |  |
+| [`353_unarmed_combat`](MODS.md#353_unarmed_combat-素手戦闘の拡張) | 素手戦闘の拡張 | 素手戦闘の拡張 | 2 |  |
 | [`401_battle_character_context`](MODS.md#401_battle_character_context-戦闘の審判へ同行者の人物と装備を見せる) | 戦闘の審判への仲間の情報補完 | 戦闘の審判へ同行者の人物と装備を見せる | - |  |
 | [`402_party_inventory_transfer`](MODS.md#402_party_inventory_transfer-仲間とアイテムを受け渡しできる) | 仲間とのアイテム受け渡し | 仲間とアイテムを受け渡しできる | - |  |
 | [`403_npc_social_memory`](MODS.md#403_npc_social_memory-npc同士がお互いを認知し関係を覚える) | NPC同士の認知と関係記憶 | NPC同士がお互いを認知し、関係を覚える | 5 |  |

@@ -127,7 +127,10 @@ VERIFICATION_LOG.md §2.37。
 import math
 import re
 
-from instantale_modloader import abilities, frames, llm, ui
+from instantale_modloader import abilities, frames, i18n, llm, ui
+
+#: 言語ごとの語句の表を引く（`t.pick`。表に無い言語は英語。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "event_roll.log"
 
@@ -248,7 +251,8 @@ INFER_KEYWORDS_EN = {
         "win over", "sweet-talk"),
 }
 
-#: 言語ごとの語句の表（`llm.for_language` で引き、その言語の行が無ければ日本語の表）。
+#: 言語ごとの語句の表（プロンプトの言語で `t.pick` で引き、その言語の行が無ければ英語の表。TECH.md §5.17）。
+#: 前の版は行の無い言語を日本語の表に落としていた。
 INFER_KEYWORDS_BY_LANG = {"ja": INFER_KEYWORDS, "en": INFER_KEYWORDS_EN}
 
 # 推定の答えが日本語で返ってきたときの読み替え。
@@ -271,7 +275,7 @@ INFER_ALIASES_EN = {
     "persuasion": "charisma", "presence": "charisma",
 }
 
-#: 言語ごとの読み替え（`llm.for_language` で引き、その言語の行が無ければ日本語の表）。
+#: 言語ごとの読み替え（語句の表と同じく `t.pick` で引き、その言語の行が無ければ英語の表）。
 INFER_ALIASES_BY_LANG = {"ja": INFER_ALIASES, "en": INFER_ALIASES_EN}
 
 # スキーマ（field_event_evaluator の RollRequired.credibility）の範囲。
@@ -410,8 +414,8 @@ def normalize_attribute(value):
     for name in ABILITIES:
         if name in text:
             return name
-    # 読み替えの表はプロンプトの言語で選ぶ（行の無い言語は日本語の表。英字の語は小文字で比べる）。
-    aliases = llm.for_language(INFER_ALIASES_BY_LANG, fallback="ja") or INFER_ALIASES
+    # 読み替えの表はプロンプトの言語で選ぶ（行の無い言語は英語の表。英字の語は小文字で比べる）。
+    aliases = t.pick(INFER_ALIASES_BY_LANG, _lang=llm.prompt_language()) or INFER_ALIASES
     for word, name in aliases.items():
         if word in (text if word.isascii() else value):
             return name
@@ -429,7 +433,7 @@ def count_word(text, word, lowered=None):
 def infer_by_keywords(text, keywords=None):
     """語句の表で能力値を1つ選ぶ。決め手が無ければ None。
 
-    `keywords` を省けば、プロンプトの言語の表（`INFER_KEYWORDS_BY_LANG`。行の無い言語は日本語の表）。
+    `keywords` を省けば、プロンプトの言語の表（`INFER_KEYWORDS_BY_LANG`。行の無い言語は英語の表）。
     同点は「決まらなかった」として扱う。
     無理に片方へ倒すと、当たっているように見えて中身は coin flip になる。
     補正しないほうが正直。
@@ -437,7 +441,7 @@ def infer_by_keywords(text, keywords=None):
     if not isinstance(text, str) or not text:
         return None
     if keywords is None:
-        keywords = llm.for_language(INFER_KEYWORDS_BY_LANG, fallback="ja") or INFER_KEYWORDS
+        keywords = t.pick(INFER_KEYWORDS_BY_LANG, _lang=llm.prompt_language()) or INFER_KEYWORDS
     lowered = text.lower()
     hits = {}
     for ability, words in keywords.items():

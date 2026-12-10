@@ -10,8 +10,10 @@
   復号     … `\\n` `\\uXXXX` を実際の文字に直すこと（本文は復号済みなので）
   正規表現 … `$1` `${name}` `$&` `$$` の読み替えと、存在しない番号の扱い
   確率     … グループごとに1回だけ抽選すること・合計 100 超・0%
-  経路     … chat / _apply_chat_template / payload のどこでも当たること
-  1回だけ  … 入れ子の経路で二重に抽選しないこと（スレッドの印と、出力の記憶）
+  経路     … 窓口の後の段（`prompts.window(…, late=True)`。全部の頼み）に載り、送り口（`llm.send_through`）で当たること。
+             送り口の内側の地点（_apply_chat_template / payload）を直に呼んでも書き換えないこと
+             （前の版は `wrap_outgoing` でこの3つの地点を包んでいた）
+  1回だけ  … 1回の頼みで抽選は1回だけ（出力の記憶も残してある）
   置き場所 … `state\\` の手元のルール → 旧い置き場（MOD フォルダ）→ 同梱の既定の順。
              設定 `RULES_PATH` の指定が最優先（絶対・相対・フォルダ）。
              指定しない限り外（`settings\\`・プロキシ）は見ないこと
@@ -107,17 +109,30 @@ def check(name, ok, detail=""):
 # --------------------------------------------------------------------------
 # 偽のゲーム側
 # --------------------------------------------------------------------------
+#: 偽のローカルの送信の送り口と頼みの名前。窓口の後の段の書き換えは送り口（`llm.send_through`）で当たる（TECH.md §5.18）。
+JA_SEND = "scripts.llm.llm_manager:send_request"
+LOCAL_MANAGER = "local_request"
+
+
 class FakeClient(object):
     """`LlamaCppClient` の3つの地点だけを持つ偽物。
 
     本物と同じ入れ子（`chat` → `_apply_chat_template` → `_post_...`）にしてある。
-    「1回の推論で置換は1回だけ」を確かめるにはこの入れ子が要る。
+    `chat` は送り口（ローダの窓口の包みの中身 `llm.send_through`）を通して送る。前の版の MOD は `wrap_outgoing` で
+    この3つの地点を包んでいたが、今は窓口の後の段なので、地点を直に呼んでも書き換わらない。
     """
 
     def __init__(self):
         self.sent = []          # 実際に送られた（＝一番内側に届いた）文章
 
-    def chat(self, model, messages, format=None):
+    def chat(self, model, messages, format=None, lang=None):
+        """`lang` は送り口のモジュールの言語（省けば今のプロンプトの言語）。"""
+        target = ml_llm.language_target(JA_SEND, lang or ml_llm.prompt_language()) or JA_SEND
+        return ml_llm.send_through(target, False,
+                                   lambda manager_name, message, structure=None: self._send(model, message),
+                                   (LOCAL_MANAGER, messages, None), {})
+
+    def _send(self, model, messages):
         prompt = self._apply_chat_template(model, messages)
         return self._post_with_model_loading_retry("/completion",
                                                    {"prompt": prompt, "json_schema": {}})
@@ -221,7 +236,7 @@ class FakeCtx(object):
         self.ready = getattr(self, "ready", [])
         self.ready.append((key, fn))
 
-    def wrap(self, target, required=True):
+    def wrap(self, target, required=True, **_kw):
         name = target.partition(":")[2].rsplit(".", 1)[-1]
 
         # llm_manager の別名はモジュール関数なので self を差し込まず、
@@ -309,6 +324,8 @@ def arm(rules_text, out_dir, roll=None, settings=None):
             fh.write(rules_text)
     client = FakeClient()
     ctx = FakeCtx(client, out_dir)
+    # 窓口の登録と送り口の包みの印を忘れる（ctx ごとに偽の送り口を包み直す。前の ctx の登録を残さない）
+    ml_llm.reset_requests()
     mod.apply(ctx)
     return client, ctx, rules_path
 
@@ -325,6 +342,8 @@ def reapply(out_dir):
     revert_client()
     client = FakeClient()
     ctx = FakeCtx(client, out_dir)
+    # 窓口の登録と送り口の包みの印を忘れる（ctx ごとに偽の送り口を包み直す。前の ctx の登録を残さない）
+    ml_llm.reset_requests()
     mod.apply(ctx)
     return client, ctx
 
@@ -554,17 +573,22 @@ def test_paths(tmp):
           client.sent == ["新しい言い方をする\n替わったの話"], client.sent)
     check("経路: 例外を握り潰していない", not ctx.errors, ctx.errors)
     log = read_log(out_dir)
-    check("経路: [REPLACE] が site 付きで残る",
-          log.count("[REPLACE] chat") == 2, log)
+    check("経路: [REPLACE] が site（頼みの名前）付きで残る",
+          log.count("[REPLACE] " + LOCAL_MANAGER) == 2, log)
+    entry = ml_llm._requests_store()["hooks"].get(mod.OWNER + "@prompts:late:*")
+    check("経路: 全部の頼みの、窓口の後の段に1つ載る（前の wrap_outgoing と同じ重なり）",
+          entry is not None and entry["late"] and entry["managers"] is None,
+          sorted(ml_llm._requests_store()["hooks"]))
 
-    # `chat` を通らない経路（テンプレート適用と payload を直接呼ぶ）。
+    # 送り口を通らない経路（テンプレート適用と payload を直接呼ぶ）。窓口の後の段は送り口で当てるので、
+    # 送り口の内側の地点を直に呼んでも書き換えない（前の版は `wrap_outgoing` でこの地点を包んでいた）。
     client2, _ctx2, _path = arm(RULES, out_dir, roll=lambda d: 0)
     prompt = client2._apply_chat_template("model", [{"role": "user", "content": "古い言い方"}])
-    check("経路: _apply_chat_template 単体でも替わる", prompt == "新しい言い方", prompt)
+    check("経路: 送り口の内側の _apply_chat_template は包まない", prompt == "古い言い方", prompt)
 
     client3, _ctx3, _path = arm(RULES, out_dir, roll=lambda d: 0)
     client3._post_with_model_loading_retry("/completion", {"prompt": "古い言い方"})
-    check("経路: payload 単体でも替わる", client3.sent == ["新しい言い方"], client3.sent)
+    check("経路: 送り口の内側の payload は包まない", client3.sent == ["古い言い方"], client3.sent)
 
 
 def test_cloud_split_senders(tmp):
@@ -658,11 +682,10 @@ def test_cloud_path(tmp):
           ctx.manager.sent[-1])
     check("クラウド: 例外を握り潰していない", not ctx.errors, ctx.errors)
 
-    # site は送信モジュール名から request_llm_inference_ を落としたもの。
+    # site は頼みの名前（前の版は送信モジュール名から request_llm_inference_ を落としたもの）。
     log = read_log(out_dir)
-    check("クラウド: [REPLACE] がプロバイダ名の site 付きで残る",
-          "[REPLACE] gemini_test_streaming " in log
-          and "[REPLACE] gemini_test_streaming_ns " in log, log)
+    check("クラウド: [REPLACE] が頼みの名前の site 付きで残る",
+          "[REPLACE] quest_referee " in log and "[REPLACE] narrator " in log, log)
 
     # message= のキーワード渡しでも同じ（未実測のモジュールに備えて、
     # 位置に決め打ちしていないことを固定する）。
@@ -688,10 +711,8 @@ def test_cloud_path(tmp):
     check("クラウド: 置換は1度だけ当たる",
           ctx3.manager.sent == [["替わったの話"]], ctx3.manager.sent)
 
-    # ローカル実行（llama.cpp の送信モジュールが import されている）では、
-    # この地点では何もしない。
-    # send_request は内部で別スレッドに降りるため印が届かず、
-    # LlamaCppClient 側の3点と二重に抽選してしまうから。
+    # ローカル実行（llama.cpp の送信モジュールが import されている）でも、送り口で1回だけ抽選して置き換える。
+    # 前の版はこの地点を素通しし、LlamaCppClient 側の3点で書き換えていた（窓口の後の段は送り口の1か所）。
     del draws[:]
     _client4, ctx4, _path = arm("#tab:t\n半分=>替わった=>50\n", out_dir,
                                 roll=counting_roll)
@@ -701,9 +722,9 @@ def test_cloud_path(tmp):
                                   object())
     finally:
         del sys.modules[ml_llm.LOCAL_REQUEST_MODULE]
-    check("クラウド: ローカル実行ではこの地点で抽選しない", not draws, draws)
-    check("クラウド: ローカル実行ではこの地点で置換しない",
-          ctx4.manager.sent == [["半分の話"]], ctx4.manager.sent)
+    check("クラウド: ローカル実行でも送り口で抽選は1回", len(draws) == 1, draws)
+    check("クラウド: ローカル実行でも送り口で1度だけ置き換える",
+          ctx4.manager.sent == [["替わったの話"]], ctx4.manager.sent)
 
 
 def test_alias_appears_late(tmp):
@@ -733,6 +754,7 @@ def test_alias_appears_late(tmp):
         del ctx.manager.send_request
         del ctx.manager.send_request_with_no_structure
 
+        ml_llm.reset_requests()
         mod.apply(ctx)
         check("後生え: 無い間は属性を作らない",
               not hasattr(ctx.manager, "send_request"), vars(ctx.manager).keys())
@@ -765,10 +787,10 @@ def test_alias_appears_late(tmp):
 
 
 def test_single_pass(tmp):
-    """入れ子の経路で抽選が2回起きないこと。
+    """1回の頼みで抽選が2回起きないこと。
 
-    `chat` → `_apply_chat_template` → `_post_...` と3段とも仕掛かっているので、
-    歯止めが無ければ 50% のルールが3回抽選される。
+    前の版は `chat` → `_apply_chat_template` → `_post_...` の3段とも仕掛かっていて、
+    歯止めが無ければ 50% のルールが3回抽選された。今は送り口の1か所（窓口の後の段）。
     抽選の回数をそのまま数える。
     """
     out_dir = os.path.join(tmp, "single")
@@ -781,7 +803,7 @@ def test_single_pass(tmp):
 
     client, ctx, _path = arm("#tab:t\n半分=>替わった=>50\n", out_dir, roll=counting_roll)
     client.chat("model", [{"role": "user", "content": "半分の話"}])
-    check("1回だけ: 入れ子の3経路で抽選は1回", len(draws) == 1, draws)
+    check("1回だけ: 1回の頼みで抽選は1回", len(draws) == 1, draws)
     check("1回だけ: 置換は1度だけ当たる", client.sent == ["替わったの話"], client.sent)
 
     # 同じ文章をもう一度渡すと、
@@ -1107,7 +1129,7 @@ EN_PROMPT_EXCERPTS = {
 
 
 def test_language_paths(tmp):
-    r"""言語ごとのルールの置き場。英語は `.en` の付いた名前、日本語と表に無い言語は前の版と同じ。"""
+    r"""言語ごとのルールの置き場。英語と表に無い言語は `.en` の付いた名前、日本語は前の版と同じ。"""
     home = os.path.join(tmp, "language_paths")
     mod_dir = os.path.join(home, "mod")
     state_dir = os.path.join(home, "state")
@@ -1117,15 +1139,20 @@ def test_language_paths(tmp):
     default_en = os.path.join(mod_dir, "llm_replacements.default.en.txt")
 
     japanese = mod.rules_candidates(mod_dir, state_dir)
-    check("言語: 省いたときと ja と表に無い言語は日本語の候補（前の版と同じ）",
+    check("言語: 省いたときと ja は日本語の候補（前の版と同じ）",
           japanese == mod.rules_candidates(mod_dir, state_dir, lang="ja")
-          == mod.rules_candidates(mod_dir, state_dir, lang="zh-Hant")
           == [os.path.join(state_dir, mod.STATE_DIRNAME, "llm_replacements.txt"),
               os.path.join(mod_dir, "llm_replacements.txt"),
               os.path.join(mod_dir, "llm_replacements.default.txt")], japanese)
     check("言語: 英語の候補は .en の付いた名前",
           mod.rules_candidates(mod_dir, state_dir, lang="en") == [state_en, legacy_en, default_en],
           mod.rules_candidates(mod_dir, state_dir, lang="en"))
+    # 表に無い言語は英語のファイル（TECH.md §5.17。前の版は日本語のファイルだった）
+    check("言語: 表に無い言語は英語の候補",
+          mod.rules_candidates(mod_dir, state_dir, lang="zh-Hant") == [state_en, legacy_en, default_en]
+          and mod.rules_language("zh-Hant") == "en" and mod.rules_language("ja") is None
+          and mod.rules_language(None) is None,
+          mod.rules_candidates(mod_dir, state_dir, lang="zh-Hant"))
     check("言語: 英語の書く先は state\\ の英語の手元の名前",
           mod.rules_target(mod_dir, state_dir, lang="en") == state_en,
           mod.rules_target(mod_dir, state_dir, lang="en"))
@@ -1173,6 +1200,12 @@ def test_language_route(tmp):
         client.chat("model", [{"role": "user", "content": "old wording / 古い言い方"}])
         check("言語: 日本語表示に戻すと日本語のルールを当てる",
               client.sent[-1] == "old wording / 新しい言い方", client.sent)
+        # 表に無い言語（繁体字のプロンプトのモジュール）は英語のルール（前の版は日本語のルールだった）
+        language.language = "zh-Hant"
+        client.chat("model", [{"role": "user", "content": "old wording / 古い言い方"}])
+        check("言語: 表に無い言語は英語のルールを当てる",
+              client.sent[-1] == "new wording / 古い言い方", client.sent)
+        language.language = "ja"
         log = read_log(out_dir)
         check("言語: 読んだルールのファイルを言語ごとに [RULES] に残す",
               "llm_replacements.default.en.txt" in log and "llm_replacements.default.txt" in log, log)
@@ -1272,16 +1305,18 @@ def test_harmless(tmp):
         client.chat("model", [{"role": "user", "content": "前の話"}])
     finally:
         mod.RuleFile.current = broken
+    # 例外はローダの窓口が握り、MOD の記録に WARN を書く（前の版は `wrap_outgoing` が ctx.log_exc に残した）
     check("壊さない: 置換が失敗しても送る",
-          client.sent[-1] == "前の話" and len(ctx.errors) == 1,
-          (client.sent, ctx.errors))
+          client.sent[-1] == "前の話" and "WARN llm requests" in read_log(out_dir),
+          (client.sent, read_log(out_dir)[-300:]))
 
     # 本文が str でないメッセージ・dict でないメッセージに触らない。
     client, ctx, _path = arm("#tab:t\n前=>後\n", out_dir, roll=lambda d: 0)
     messages = [{"role": "user", "content": None}, {"role": "user"},
                 {"role": "user", "content": "前の話"}]
-    result = client._apply_chat_template("model", messages)
-    check("壊さない: content が無いものに触らない", "後の話" in result, result)
+    client.chat("model", messages)
+    result = client.sent[-1]
+    check("壊さない: content が無いものに触らない", "後の話" in result and not ctx.errors, (result, ctx.errors))
     check("壊さない: 元の messages を書き換えない",
           messages[2]["content"] == "前の話", messages[2])
 
@@ -1356,14 +1391,14 @@ def test_log_repeats(tmp):
         client.chat("model", [{"role": "user", "content": "前の話"}])
     log = read_log(out_dir)
     check("繰り返し: 置換は毎回効く", client.sent == ["後の話"] * 3, client.sent)
-    check("繰り返し: 同じ文面の [REPLACE] は1行だけ", log.count("[REPLACE] chat") == 1, log)
+    check("繰り返し: 同じ文面の [REPLACE] は1行だけ", log.count("[REPLACE] " + LOCAL_MANAGER) == 1, log)
     check("繰り返し: 間隔に届くまで [TALLY] は出ない", "[TALLY]" not in log, log)
 
     # 件数の違う置き換えは別の文面なので書く。
     client.chat("model", [{"role": "user", "content": "前の前の話"}])
     log = read_log(out_dir)
     check("繰り返し: 文面が違えば書く",
-          log.count("[REPLACE] chat") == 2 and "2箇所" in log, log)
+          log.count("[REPLACE] " + LOCAL_MANAGER) == 2 and "2箇所" in log, log)
 
     # 遅れて当て直す boot。数えた2回を頭で書き出し、同じファイルの読込は繰り返さない。
     client, ctx = reapply(out_dir)
@@ -1377,7 +1412,7 @@ def test_log_repeats(tmp):
     client.chat("model", [{"role": "user", "content": "前の話"}])
     log = read_log(out_dir)
     check("当て直し: 前の boot で書いた文面は書かない",
-          log.count("[REPLACE] chat") == 2 and client.sent == ["後の話"], (log, client.sent))
+          log.count("[REPLACE] " + LOCAL_MANAGER) == 2 and client.sent == ["後の話"], (log, client.sent))
 
     # 間隔: 数えるだけにした推論が TALLY_CALLS 回たまったら書く。
     saved = mod.TALLY_CALLS
@@ -1420,7 +1455,7 @@ def test_log_repeats(tmp):
     log = read_log(out_dir)
     check("書き換え: 中身が変われば [RULES] 読込 を書く", log.count("[RULES] 読込") == 2, log)
     check("書き換え: 置き換え先が変われば [REPLACE] を書く",
-          log.count("[REPLACE] chat") == 3 and "\"後ろ\"" in log, log)
+          log.count("[REPLACE] " + LOCAL_MANAGER) == 3 and "\"後ろ\"" in log, log)
 
     # 注入のときにログが世代送りされた形。新しいログに読込の行と最初の [REPLACE] を書き直す。
     log_path = os.path.join(out_dir, "prompt_bloat.log")
@@ -1431,7 +1466,7 @@ def test_log_repeats(tmp):
     log = read_log(out_dir)
     check("世代送り: 新しいログに [RULES] 読込 を書く", log.count("[RULES] 読込") == 1, log)
     check("世代送り: 新しいログに最初の [REPLACE] を書く",
-          log.count("[REPLACE] chat") == 1 and "\"後ろ\"" in log, log)
+          log.count("[REPLACE] " + LOCAL_MANAGER) == 1 and "\"後ろ\"" in log, log)
 
 
 def test_settings(tmp):

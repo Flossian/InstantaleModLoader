@@ -10,7 +10,8 @@
   形の違い   … 表が想定と違う形（並びの完全一致の表、辞書の正規表現の表、壊れた要素）でも落ちず、型を書く
   tr         … 素通り。言語と入力の組が初めての物だけ録り、上限を超えたら数だけ数える。同じ／違うの数
   送信       … 書き換える前の全文を1行、書き換えられたら違ったメッセージだけをもう1行。上限。
-               送信の言語（`req.lang`）と送信関数のモジュール（日本語用か言語別か）
+               送り口の言語（`req.send_lang`）・本文の言語（`req.lang`）・借りた頼みか（`req.borrowed`）と、
+               送信関数のモジュール（日本語用か言語別か）
   選択肢     … ほかの MOD が登録しているときだけ窓口に載る。同じ言語で同じ並びは1回だけ
 """
 import importlib.util
@@ -109,13 +110,15 @@ class FakeChoices(object):
 
 class Request(object):
     def __init__(self, message, manager="conversation_facilitator",
-                 target="scripts.llm.llm_manager:send_request", lang="ja"):
+                 target="scripts.llm.llm_manager:send_request", lang="ja", send_lang=None, borrowed=False):
         self.manager_name = manager
         self.message = message
         self.structure = dict
         self.ns = False
         self.target = target
         self.lang = lang
+        self.send_lang = send_lang or lang
+        self.borrowed = borrowed
         self.provider = "claude"
         self.result = None
         self.memo = {}
@@ -337,7 +340,9 @@ check("先の側は None を返す（書き換えない）", first(req) is None)
 check("後の側は何も書かない", probe_fn(req) is None)
 req.message = [original[0], {"role": "user", "content": "Leave the town.\n【追加】"}]
 after(req)
-req2 = Request("not a list", target="scripts.llm.english.llm_manager:send_request", lang="en")
+# 151_ が日本語用の関数を借りて英語の送り口から送った頼み（本文は日本語）
+req2 = Request("not a list", target="scripts.llm.english.llm_manager:send_request", lang="ja", send_lang="en",
+               borrowed=True)
 first(req2)
 after(req2)
 req3 = Request([{"role": "user", "content": "x"}])
@@ -357,9 +362,12 @@ check("違ったメッセージだけ", prompts[1]["changed"] == [1] and prompts
 check("並びでない messages も落ちずに1行", prompts[2]["messages"] == [] and prompts[2]["message_type"] == "str",
       prompts[2])
 check("送信の言語と送信関数のモジュール（日本語用）", head["send_lang"] == "ja"
-      and head["module"] == "scripts.llm.llm_manager" and head["language_module"] is False, head)
+      and head["module"] == "scripts.llm.llm_manager" and head["language_module"] is False
+      and head["prompt_lang"] == "ja" and head["borrowed"] is False, head)
 check("送信の言語と送信関数のモジュール（言語別）", prompts[2]["send_lang"] == "en"
       and prompts[2]["module"] == "scripts.llm.english.llm_manager" and prompts[2]["language_module"] is True,
+      prompts[2])
+check("借りた頼みは本文の言語が日本語", prompts[2]["prompt_lang"] == "ja" and prompts[2]["borrowed"] is True,
       prompts[2])
 flush()
 summary = json_of(module.SUMMARY_DUMP)

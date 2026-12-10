@@ -122,4 +122,4 @@ and if you remove this MOD, the integration API returns to the original values.
 | I cannot board the carriage with little money | If you have less than the set fare, this is by design ("(Not enough for the carriage fare of ...G...)" is shown). If you cannot board with less than the original 1000G, your build may check the balance before the confirmation screen. Please install `217_probe_area_move` in debug mode and record it |
 | An opened road gets no adjustment | Check whether there is a `hops:` line in `out\area_move_custom.log`. If not, `325_`'s record (`state\road_opening\<world name x protagonist name>.json`) has no road for that section, or the record has no `hops` (a road opened with an older version of `325_`). Also check that the distance scaling setting is not off |
 
-<!-- ja-source: 0=da39a3ee5e 1=f21e14752e 2=f296fd97b1 3=3f8891edd5 4=829fda5cd1 5=9d855f6279 6=181bf2383e -->
+<!-- ja-source: 0=da39a3ee5e 1=bf45636518 2=21054c4533 3=4adca1fdf2 4=630930d2ca 5=1718cef650 6=181bf2383e -->

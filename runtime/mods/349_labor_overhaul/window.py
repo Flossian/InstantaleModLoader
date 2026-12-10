@@ -65,7 +65,7 @@ SUBTITLE_SEP = i18n.mark("　｜　")
 GAP = i18n.mark("　")
 #: 札の題と行の値が欄に収まらないときに、字を縮めてよい下限（画面の言語 → (題, 行の値) の字の大きさの倍率）。
 #: 英語の施設名は日本語より長く、題が「…」で切れた。縮めても入らない分だけ今までどおり「…」で詰める。
-#: 表に無い言語（日本語）は縮めない（見た目を変えない）。
+#: 日本語は縮めない（見た目を変えない）。表に無い言語は MOD の画面の文が英語の訳で出るので英語の下限（`_shrink_floor`。TECH.md §5.17）。
 SHRINK_FLOORS = {"en": (panels.META, panels.TICK)}
 #: 縮めた字の幅の測り直しの回数と、1回ごとに掛ける倍率（字の幅は大きさにほぼ比例するが、丸めで少しはみ出す）。
 SHRINK_RETRIES = 3
@@ -123,8 +123,11 @@ def _fit_keep(kit, text, keep, scale, room):
 
 def _shrink_floor(which):
     """画面の言語で字を縮めてよい下限（`SHRINK_FLOORS` の `which` 番目。0 が題、1 が行の値）。縮めない言語は None。"""
-    floors = SHRINK_FLOORS.get(t.lang())
-    return floors[which] if floors else None
+    lang = t.lang()
+    if lang == i18n.SOURCE_LANG:
+        return None
+    floors = SHRINK_FLOORS.get(lang) or SHRINK_FLOORS[i18n.FALLBACK_LANG]
+    return floors[which]
 
 
 def _fitting_scale(kit, text, scale, room, floor):

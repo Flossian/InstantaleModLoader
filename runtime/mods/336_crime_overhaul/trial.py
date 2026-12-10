@@ -9,7 +9,7 @@
 import math
 import re
 
-from instantale_modloader import frames, i18n, llm
+from instantale_modloader import frames, i18n, llm, prompts
 
 from . import rules
 
@@ -47,22 +47,28 @@ REASON_CAUGHT = i18n.mark("贈賄の罪が加わり")
 DEATH_SENTENCE = i18n.mark("死刑")
 PRISON_SENTENCE = i18n.mark("懲役{years}年")
 
-#: 判事の頼み（`sentence_generator`）と検察の頼み（`get_sentence_sought`）の目印。
+#: 判事の頼みと検察の頼みの名前（ゲームのプロンプトを作る関数の名前。GAME.md §2.20）。
+JUDGE_MANAGER = "sentence_generator"
+PROSECUTOR_MANAGER = "get_sentence_sought"
+TRIAL_MANAGERS = (JUDGE_MANAGER, PROSECUTOR_MANAGER)
+#: 判事の頼みと検察の頼みの目印（日本語。ほかの言語の形はローダの `prompts.forms` が地図から引く。TECH.md §5.18）。
 JUDGE_MARK = "の釈明は'"
 PROSECUTOR_MARK = "検察官の求刑内容を設定してください"
 #: 判事・検察の頼みの「人生ログの全体象」に、文ではなく人物の実体の表記が入るゲームの不具合（GAME.md §2.20）。
 LIFE_LOG_RE = re.compile(r"(人生ログの全体象: )<[^<>\n]*Character object at 0x[0-9A-Fa-f]+>")
 
-NOTE_LAWYER = ("【弁護人】被告には弁護人が付き、情状を訴えている。"
-               "死刑は選ばず、懲役で裁くこと。検察の求刑より軽くすること。")
-NOTE_PLEA = ("【司法取引】被告は裏社会の内情を検察に提供した。"
-             "協力を酌んで死刑は選ばず、求刑の半分程度の懲役にすること。")
-NOTE_BRIBE = ("【判事の事情】判事は被告から賄賂を受け取っている。"
-              "表向きは厳しく装いながら、死刑は選ばず、ごく軽い懲役にすること。")
+#: 判事の頼みに書き足す文。ほかの言語の文はそのプロンプトの言語で lang/ の表から引く（表に無い言語は英語。
+#: TECH.md §5.17）。英語の表の見出しはゲームの英語のプロンプトの【…】の形にしてある。
+NOTE_LAWYER = i18n.mark("【弁護人】被告には弁護人が付き、情状を訴えている。"
+                        "死刑は選ばず、懲役で裁くこと。検察の求刑より軽くすること。")
+NOTE_PLEA = i18n.mark("【司法取引】被告は裏社会の内情を検察に提供した。"
+                      "協力を酌んで死刑は選ばず、求刑の半分程度の懲役にすること。")
+NOTE_BRIBE = i18n.mark("【判事の事情】判事は被告から賄賂を受け取っている。"
+                       "表向きは厳しく装いながら、死刑は選ばず、ごく軽い懲役にすること。")
 #: 贈賄の刑の加算は判決のボタンの直しで行う（`adjust` の `penalty_years`）。判事にも重くさせると二重になり、
 #: 求刑25年が判事の50年＋5年＝55年になった（実機）。判事には事実だけ伝え、求刑を大きく超えないよう頼む。
-NOTE_CAUGHT = ("【贈賄】被告は役人に賄賂を渡そうとして露見した。判決で台詞に触れてよいが、"
-               "贈賄の分の刑は別に加えるので、求刑を大きく超えて重くしないこと。")
+NOTE_CAUGHT = i18n.mark("【贈賄】被告は役人に賄賂を渡そうとして露見した。判決で台詞に触れてよいが、"
+                        "贈賄の分の刑は別に加えるので、求刑を大きく超えて重くしないこと。")
 
 
 #: 無罪。ゲームの判決の型は懲役と死刑だけ（GAME.md §2.20）なので、判事が懲役0年を返したら無罪として扱う。
@@ -71,11 +77,11 @@ NOTE_CAUGHT = ("【贈賄】被告は役人に賄賂を渡そうとして露見�
 ACQUIT_LABEL = i18n.mark("無罪放免")
 ACQUIT_TEXT = i18n.mark("判決は無罪。被告は放免された。\n"
                         "{area}でのこの罪が再び問われることはない。（手配度 {before} → {after}）")
-NOTE_ACQUIT = ("【無罪の判断】被告の釈明が、罪そのものを覆す確かな根拠（濡れ衣であることの具体的な証明・正当防衛・"
-               "やむを得ない事情の裏付けなど）を示し、裁判官として疑いの余地なく得心した場合に限り、"
-               "懲役0年とすること。懲役0年は無罪を意味する。"
-               "反省・同情・謝罪・根拠の無い否認・言い逃れでは無罪にしないこと。"
-               "弁護人・司法取引・賄賂は無罪の根拠にならない。")
+NOTE_ACQUIT = i18n.mark("【無罪の判断】被告の釈明が、罪そのものを覆す確かな根拠（濡れ衣であることの具体的な証明・正当防衛・"
+                        "やむを得ない事情の裏付けなど）を示し、裁判官として疑いの余地なく得心した場合に限り、"
+                        "懲役0年とすること。懲役0年は無罪を意味する。"
+                        "反省・同情・謝罪・根拠の無い否認・言い逃れでは無罪にしないこと。"
+                        "弁護人・司法取引・賄賂は無罪の根拠にならない。")
 #: 素の裁判の画面のボタン（押した文言も釈明として判事に渡る）。これだけでは無罪の道を開かない。
 PLEA_BUTTON_TEXTS = ("わかりました", "濡れ衣だ")
 #: 判事の頼みの中の釈明（`'〈主人公〉'の釈明は'〈文〉'です`。GAME.md §2.20）。
@@ -83,55 +89,70 @@ PLEA_RE = re.compile(r"の釈明は'(.*?)'です", re.S)
 #: 無罪で戻す手配度（ゲームの平常の値。釈放のときもここへ戻る。GAME.md §2.20）。
 NORMAL_LAWFULNESS = 10
 
-#: 日本語でない裁判のプロンプトの目印と、書き足す文（`llm.for_language` で引く。表に無い言語は上の原文）。
-#: ゲームは言語ごとに別のプロンプトのモジュールを使う（GAME.md §2.12.3）ので、目印はその言語の求刑
-#: （`get_sentence_sought`）と判決（`sentence_generator`）のプロンプトの字。見出しはゲームの英語のプロンプトの【…】の形。
+#: 情状の段（検察と判事の頼みの末尾に足す）。ほかの言語の文は lang/ の表から引く（`NOTE_LAWYER` と同じ）。
+CIRCUMSTANCES_HEADING = i18n.mark("【情状】")
+CIRCUMSTANCES_WANTED = i18n.mark("- 手配の重さ: この土地 {here}・全ての土地の合計 {total}（重いほど罪が重い）")
+CIRCUMSTANCES_ACHIEVEMENTS = i18n.mark("- この土地での活躍: ")
+
+#: 裁判のプロンプトの釈明と人生ログの形（言語コード → 正規表現。`t.pick` で引き、表に無い言語は英語の表）。
+#: ゲームは言語ごとに別のプロンプトのモジュールを使う（GAME.md §2.12.3）ので、形はその言語の判決
+#: （`sentence_generator`）と求刑（`get_sentence_sought`）のプロンプトの字。
 #: 英語の判事のプロンプトでは釈明は `'〈主人公〉's explanation is '〈文〉'.` の1行で、行末で閉じる。
-TEXTS_BY_LANGUAGE = {"en": {
-    "judge_mark": "'s explanation is '",
-    "prosecutor_mark": "decide the content of the prosecutor's sentencing request",
-    "plea_re": re.compile(r"'s explanation is '(.*?)'\.(?=\n|$)", re.S),
-    "life_log_re": re.compile(r"(Overview of life log: )<[^<>\n]*Character object at 0x[0-9A-Fa-f]+>"),
-    "lawyer": ("【Defense counsel】The defendant has a lawyer who is pleading for leniency. "
-               "Do not choose the death penalty; sentence the defendant to prison. "
-               "Make the sentence lighter than the prosecutor's request."),
-    "plea": ("【Plea deal】The defendant has given the prosecution inside information about the criminal underworld. "
-             "In recognition of this cooperation, do not choose the death penalty; sentence the defendant to "
-             "roughly half of the prison term the prosecutor requested."),
-    "bribe": ("【The judge's situation】The judge has accepted a bribe from the defendant. "
-              "Keep up a stern appearance, but do not choose the death penalty; give a very light prison sentence."),
-    "caught": ("【Bribery】The defendant was caught trying to bribe an official. The judge's line may mention it, "
-               "but the penalty for bribery is added separately, so do not make the sentence much heavier "
-               "than the prosecutor's request."),
-    "acquit": ("【Acquittal】Sentence 0 years in prison only if the defendant's explanation presents solid grounds "
-               "that overturn the charge itself (such as specific proof of a false accusation, self-defense, "
-               "or evidence of unavoidable circumstances) and you, as the judge, are convinced beyond any doubt. "
-               "0 years in prison means acquittal. "
-               "Do not acquit for remorse, sympathy, an apology, a denial without grounds, or excuses. "
-               "A lawyer, a plea deal, or a bribe is not grounds for acquittal."),
-    "circumstances": "【Circumstances】",
-    "wanted": "- Wanted severity: {here} in this area, {total} across all areas combined "
-              "(the higher it is, the graver the crime)",
-    "achievements": "- Accomplishments in this area: ",
-}}
+#: 閉じ方が言語で違い、目印の地図からは作れないので、正規表現は言語ごとの表のまま持つ。
+#: 前の版は頼みを見分ける目印もこの表に持っていた（今は `prompts.forms`）。表に無い言語は日本語の形だった。
+MARKS_BY_LANGUAGE = {
+    "ja": {"plea_re": PLEA_RE, "life_log_re": LIFE_LOG_RE},
+    "en": {
+        "plea_re": re.compile(r"'s explanation is '(.*?)'\.(?=\n|$)", re.S),
+        "life_log_re": re.compile(r"(Overview of life log: )<[^<>\n]*Character object at 0x[0-9A-Fa-f]+>"),
+    },
+}
 #: 無罪の道を開く釈明の字数（設定 `TRIAL_ACQUITTAL_MIN_CHARS`。日本語の字で決めた値）を、その言語の字数にする掛け目。
-#: 英語は日本語の1字がおよそ3字に当たる見込み（既定の10字は英語で30字、6語ほど）。表に無い言語は設定の値のまま。
+#: 英語は日本語の1字がおよそ3字に当たる見込み（既定の10字は英語で30字、6語ほど）。
+#: 表に無い言語は英語の値（`t.pick`。前の版は設定の値のままだった）。
 PLEA_LENGTH_FACTORS = {"ja": 1, "en": 3}
 
 
-def _words(lang=None):
-    """言語 `lang`（省けばプロンプトの言語）の目印と文の表。日本語と表に無い言語は None（原文を使う）。"""
-    return llm.for_language(TEXTS_BY_LANGUAGE, lang)
+def prompt_lang(lang=None):
+    """足す文と目印を引く言語。`lang`（その頼みのプロンプトの言語）を省けば今のプロンプトの言語。"""
+    return lang or llm.prompt_language()
+
+
+def _marks(lang=None):
+    """言語 `lang`（省けばプロンプトの言語）の釈明と人生ログの形の表（`MARKS_BY_LANGUAGE`）。"""
+    return t.pick(MARKS_BY_LANGUAGE, _lang=prompt_lang(lang))
+
+
+def judge_marks(lang=None):
+    """判事の頼み（`sentence_generator`）を見分ける、言語 `lang`（省けばプロンプトの言語）の目印の形の並び。"""
+    return prompts.forms(JUDGE_MARK, prompt_lang(lang), JUDGE_MANAGER)
+
+
+def prosecutor_marks(lang=None):
+    """検察の頼み（`get_sentence_sought`）を見分ける、言語 `lang`（省けばプロンプトの言語）の目印の形の並び。"""
+    return prompts.forms(PROSECUTOR_MARK, prompt_lang(lang), PROSECUTOR_MANAGER)
 
 
 def judge_mark(lang=None):
-    """判事の頼み（`sentence_generator`）の目印。"""
-    return (_words(lang) or {}).get("judge_mark") or JUDGE_MARK
+    """判事の頼みの目印（`judge_marks` の最初の形。無ければ None）。"""
+    marks = judge_marks(lang)
+    return marks[0] if marks else None
 
 
 def prosecutor_mark(lang=None):
-    """検察の頼み（`get_sentence_sought`）の目印。"""
-    return (_words(lang) or {}).get("prosecutor_mark") or PROSECUTOR_MARK
+    """検察の頼みの目印（`prosecutor_marks` の最初の形。無ければ None）。"""
+    marks = prosecutor_marks(lang)
+    return marks[0] if marks else None
+
+
+def is_judge_request(text, lang=None):
+    """本文 `text`（`request_text`）が、言語 `lang` の判事の頼みの目印を含むか。"""
+    return isinstance(text, str) and any(mark in text for mark in judge_marks(lang))
+
+
+def is_prosecutor_request(text, lang=None):
+    """本文 `text`（`request_text`）が、言語 `lang` の検察の頼みの目印を含むか。"""
+    return isinstance(text, str) and any(mark in text for mark in prosecutor_marks(lang))
 
 
 def request_text(message):
@@ -156,7 +177,7 @@ def plea_of(text, lang=None):
     """判事の頼みから釈明の文を取り出す。無ければ None。`lang` はプロンプトの言語（省けば今の言語）。"""
     if not isinstance(text, str):
         return None
-    pattern = (_words(lang) or {}).get("plea_re") or PLEA_RE
+    pattern = _marks(lang)["plea_re"]
     found = pattern.findall(text)
     return found[-1].strip() if found else None
 
@@ -170,7 +191,7 @@ def is_button_plea(plea):
 
 def plea_min_chars(min_chars, lang=None):
     """設定の字数（日本語の字）を、言語 `lang`（省けばプロンプトの言語）の釈明の字数にする（`PLEA_LENGTH_FACTORS`）。"""
-    factor = llm.for_language(PLEA_LENGTH_FACTORS, lang) or 1
+    factor = t.pick(PLEA_LENGTH_FACTORS, _lang=prompt_lang(lang)) or 1
     return max(0, int(min_chars)) * factor
 
 
@@ -291,37 +312,32 @@ def verdict_line(kind, years, new_kind, new_years, reasons, penalty_years):
 
 def judge_notes(effects, lang=None):
     """判事の頼みに書き足す介入の一文。無ければ空。`lang` はプロンプトの言語（省けば今の言語）。"""
-    words = _words(lang) or {}
+    lang = prompt_lang(lang)
     notes = []
     if effects.get("lawyer"):
-        notes.append(words.get("lawyer") or NOTE_LAWYER)
+        notes.append(t(NOTE_LAWYER, _lang=lang))
     if effects.get("plea"):
-        notes.append(words.get("plea") or NOTE_PLEA)
+        notes.append(t(NOTE_PLEA, _lang=lang))
     if effects.get("bribe") == "ok":
-        notes.append(words.get("bribe") or NOTE_BRIBE)
+        notes.append(t(NOTE_BRIBE, _lang=lang))
     elif effects.get("bribe") == "caught":
-        notes.append(words.get("caught") or NOTE_CAUGHT)
+        notes.append(t(NOTE_CAUGHT, _lang=lang))
     return "\n".join(notes)
 
 
 def acquit_note(lang=None):
     """判事の頼みに書き足す無罪の判断の一文（`NOTE_ACQUIT` の言語版）。"""
-    return (_words(lang) or {}).get("acquit") or NOTE_ACQUIT
+    return t(NOTE_ACQUIT, _lang=prompt_lang(lang))
 
 
 def circumstances(here, total, achievements, limit=3, lang=None):
     """情状の段。手配の重さとこの土地での活躍。`lang` はプロンプトの言語（省けば今の言語）。"""
-    words = _words(lang)
+    lang = prompt_lang(lang)
     done = [str(a) for a in (achievements or []) if a][-limit:]
-    if words is not None:
-        lines = [words["circumstances"], words["wanted"].format(here=here, total=total)]
-        if done:
-            lines.append(words["achievements"] + " / ".join(done))
-        return "\n".join(lines)
-    lines = ["【情状】",
-             "- 手配の重さ: この土地 {}・全ての土地の合計 {}（重いほど罪が重い）".format(here, total)]
+    lines = [t(CIRCUMSTANCES_HEADING, _lang=lang),
+             t(CIRCUMSTANCES_WANTED, _lang=lang).format(here=here, total=total)]
     if done:
-        lines.append("- この土地での活躍: " + " / ".join(done))
+        lines.append(t(CIRCUMSTANCES_ACHIEVEMENTS, _lang=lang) + " / ".join(done))
     return "\n".join(lines)
 
 
@@ -329,7 +345,7 @@ def fix_life_log(text, replacement, lang=None):
     """「人生ログの全体象」の壊れた表記を置き換える。置き換えたら `(文, True)`。`lang` はプロンプトの言語。"""
     if not isinstance(text, str) or not replacement:
         return text, False
-    pattern = (_words(lang) or {}).get("life_log_re") or LIFE_LOG_RE
+    pattern = _marks(lang)["life_log_re"]
     fixed, count = pattern.subn(lambda m: m.group(1) + replacement, text)
     return fixed, bool(count)
 

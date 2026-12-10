@@ -72,4 +72,4 @@ Each works with only one of them installed.
 | It remembers something I have no recollection of | That person's `facts` keep when it was supposedly learned. If you delete that person's entry from `state\npc_profiles\<world name>.json`, they forget it |
 | The game crashed while writing | The memory is not lost. The output is made alongside and then swapped in, so if it crashed, the content up to the previous time remains. If a file ending in `.writing` is left over, you can delete it |
 
-<!-- ja-source: 0=da39a3ee5e 1=c4d1994215 2=0cc068b299 -->
+<!-- ja-source: 0=da39a3ee5e 1=b4232b9d7b 2=0cc068b299 -->

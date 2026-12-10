@@ -387,6 +387,10 @@ prompt = fake.calls[0][1][0]["content"]
 check("英語の世界では relationship の目標長を英語の長さ（2.5 倍）で書く",
       MOD.relation_chars("en") == 1500 and "おおむね1500文字" in prompt,
       [l for l in prompt.split("\n") if "おおむね" in l][:1])
+# 表に無い言語は英語の倍率（TECH.md §5.17。前の版は日本語の字数のままだった）
+check("表に無い言語の relationship の目標長は英語の長さ",
+      MOD.relation_chars("zh-Hant") == 1500 and MOD.relation_chars("ja") == MOD.RELATION_CHARS,
+      (MOD.relation_chars("zh-Hant"), MOD.relation_chars("ja")))
 check("英語の世界では記録を英語で書かせ、出力の言語の指示を足す",
       MOD.RECORD_LANGUAGE_RULE.format(language="英語") in prompt
       and prompt.endswith(llm.LANGUAGE_RULE.format(language="英語")), prompt[-300:])
@@ -549,7 +553,11 @@ with ml.i18n.override("en"):
 english_profile = seen["npc"].profile
 sys.modules.pop("scripts.llm.english.llm_manager", None)
 check("英語の世界では英語の見出しと行の頭で足す",
-      MOD.HEADINGS["en"] in english_profile and MOD.SOCIAL_GUIDES["en"] in english_profile
+      "【People currently accompanying the player here】" in english_profile
+      and "The following people are currently traveling with the player and are present in this conversation. "
+          "You play only yourself, the conversation partner, and must not speak lines on behalf of the companions. "
+          "You may, however, be aware of their presence, what they say, and your known relationship with them."
+          in english_profile
       and MOD.HEADING not in english_profile
       and "  主人公 as seen by ガルド: 値切ってくる客だと思っている。" in english_profile
       and "  Profile formed through past conversations: 戦働きしか知らない" in english_profile, english_profile)

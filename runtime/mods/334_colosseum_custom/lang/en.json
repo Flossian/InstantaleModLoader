@@ -7,5 +7,11 @@
   "一角の闘士": "a fighter of some renown",
   "歴戦の猛者": "a battle-hardened veteran",
   "伝説に並ぶ強者": "a champion to rival the legends",
-  "神話の域の化け物": "a monster out of myth"
+  "神話の域の化け物": "a monster out of myth",
+  "【闘技場の試合】": "【Colosseum Match】",
+  "【闘技場の試合】\nこれは観客の前で行う闘技場の試合で、殺し合いではない。これは描写の言葉づかいだけの指示で、攻撃・ダメージ・効果の判定は普段どおり出すこと。試合の決着はゲームが体力で判定する。体力が残っている者を描写の中で倒したり、試合を止めたり、決着させたりしない（戦闘ログにそう書かれていても、体力が残っていれば試合は続いている）。体力が尽きた者も死なず、気を失う・降参する・膝をついて退く・担ぎ出されるなどして試合から退く。絶命・惨殺・致命傷・遺体の描写はしない。": "【Colosseum Match】\nThis is a colosseum match fought before spectators, not a fight to the death. This instruction is only about the wording of the description; output the judgments of attacks, damage, and effects as usual. The game decides the outcome of the match by HP. Do not have anyone who still has HP be defeated, stop the match, or end the match within the description (even if the combat log says so, the match goes on as long as HP remains). Those whose HP runs out do not die either; they leave the match by fainting, surrendering, falling to their knees and withdrawing, being carried out, and so on. Do not describe death, slaughter, fatal wounds, or corpses.",
+  "【闘技場の試合】\nこれは観客の前で行う闘技場の試合で、殺し合いではない。敗れた者も死なず、気を失う・降参する・担ぎ出されるなどして退いた。絶命・惨殺・致命傷・遺体の描写はしない。": "【Colosseum Match】\nThis is a colosseum match fought before spectators, not a fight to the death. The defeated did not die either; they withdrew by fainting, surrendering, being carried out, and so on. Do not describe death, slaughter, fatal wounds, or corpses.",
+  "この闘技場には既に {names} が出場している。名前も出自も戦い方もこれらとは重ならない、別の闘士を作ること。": "This colosseum has already featured {names}. Create a different fighter whose name, origin, and fighting style overlap with none of them.",
+  "闘士の名前に {names} を使ってはならない（挑戦者の一行の名前である）。": "The fighter must not be named {names} (these are the names of the challenger's party).",
+  "{name}の名を騙る闘士": "The False {name}"
 }

@@ -16,36 +16,25 @@ user role の無い4件は Gemini・Claude で送るときだけ補う（GPT 系
 元は `406_user_role_fix`（MoririnJP 様の提供を共同で仕上げた MOD）で、この MOD に取り込んだ。
 """
 
-from instantale_modloader import llm
+from instantale_modloader import i18n, llm
 
+#: 札のほかの言語の文（`lang/<言語>.json`。表に無い言語は英語。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
+#: user role の無いリクエストに足す本文（manager 名 → 日本語の札）。
+#: ほかの言語の札は `lang/` の表から、リクエストの言語（`Request.lang`）で引く。
+#: 英語の札はゲームの英語のプロンプトの user の行（`<Action: Talk>` の形）に揃えてある。
 USER_TEXTS = {
-    "shop_item_generator_ordinary": "＜売買する＞",
-    "epilogue_pre_evaluator": "＜エピローグを評価する＞",
-    "epilogue_generator": "＜エピローグを生成する＞",
-    "free_facility_summary": "＜行動記録を要約する＞",
-}
-#: 言語別のプロンプトのモジュールが組んだリクエストに足す本文（言語コード → manager 名 → 本文）。
-#: ゲームの英語のプロンプトの user の行は `<Action: Talk>` の形なので、それに揃えた札にする。
-#: 表に無い言語・manager は `USER_TEXTS` の日本語の札を足す（TECH.md §5.3 の `for_language`）。
-USER_TEXTS_BY_LANGUAGE = {
-    "en": {
-        "shop_item_generator_ordinary": "<Trade>",
-        "epilogue_pre_evaluator": "<Evaluate the epilogue>",
-        "epilogue_generator": "<Generate the epilogue>",
-        "free_facility_summary": "<Summarize the action log>",
-    },
+    "shop_item_generator_ordinary": i18n.mark("＜売買する＞"),
+    "epilogue_pre_evaluator": i18n.mark("＜エピローグを評価する＞"),
+    "epilogue_generator": i18n.mark("＜エピローグを生成する＞"),
+    "free_facility_summary": i18n.mark("＜行動記録を要約する＞"),
 }
 #: 末尾が user でなければ、末尾へ user を1件足すリクエスト（manager 名 → 本文）。
 #: 本文はゲームのボタンの文言（雇いたいの返事の末尾の user も `雇いたい` とボタンの文言そのまま）。
+#: 英語の文はゲームの英語のボタンの文言（`lang/en.json`）。
 TAIL_USER_TEXTS = {
-    "conversation_become_family_response": "家族になろう",
-}
-#: 言語別の末尾の本文（言語コード → manager 名 → 本文）。英語はゲームの英語のボタンの文言。
-TAIL_USER_TEXTS_BY_LANGUAGE = {
-    "en": {
-        "conversation_become_family_response": "Let's be family.",
-    },
+    "conversation_become_family_response": i18n.mark("家族になろう"),
 }
 # user role が無いと返答できない送信モジュール（名前の一部）。GPT 系は system だけでも返答できるので入れない。
 NEEDS_USER = ("gemini", "claude")
@@ -72,12 +61,12 @@ def add_user_role(message, user_text):
 
 
 def user_text_for(manager_name, lang=None):
-    """足す本文。リクエストの言語 `lang`（`Request.lang`）の札があればそれ、無ければ日本語の札。足さない manager は None。"""
+    """足す本文。リクエストの言語 `lang`（`Request.lang`）の札（表に無い言語は英語）。`lang` を省けば日本語の札。
+    足さない manager は None。"""
     if not isinstance(manager_name, str) or manager_name not in USER_TEXTS:
         return None
-    by_language = llm.for_language(USER_TEXTS_BY_LANGUAGE, lang) if lang else None
-    text = by_language.get(manager_name) if isinstance(by_language, dict) else None
-    return text or USER_TEXTS[manager_name]
+    text = USER_TEXTS[manager_name]
+    return t(text, _lang=lang) if lang else text
 
 
 def rewrite(manager_name, message, lang=None):
@@ -93,12 +82,11 @@ def rewrite(manager_name, message, lang=None):
 
 
 def tail_text_for(manager_name, lang=None):
-    """末尾に足す本文。`lang` の札があればそれ、無ければ日本語の札。足さない manager は None。"""
+    """末尾に足す本文。`lang` の札（表に無い言語は英語）。`lang` を省けば日本語の札。足さない manager は None。"""
     if not isinstance(manager_name, str) or manager_name not in TAIL_USER_TEXTS:
         return None
-    by_language = llm.for_language(TAIL_USER_TEXTS_BY_LANGUAGE, lang) if lang else None
-    text = by_language.get(manager_name) if isinstance(by_language, dict) else None
-    return text or TAIL_USER_TEXTS[manager_name]
+    text = TAIL_USER_TEXTS[manager_name]
+    return t(text, _lang=lang) if lang else text
 
 
 def rewrite_tail(manager_name, message, lang=None):

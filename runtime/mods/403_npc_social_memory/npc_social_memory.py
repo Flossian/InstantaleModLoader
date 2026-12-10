@@ -33,8 +33,11 @@ import datetime
 import sys
 import typing
 
-from instantale_modloader import frames, jobs, llm, modnpc, talks, ui
+from instantale_modloader import frames, i18n, jobs, llm, modnpc, talks, ui
 from instantale_modloader.state import WorldStore, world_key
+
+#: プロンプトに足す文の訳（`lang/<言語>.json`。TECH.md §5.17）。足す先のプロンプトの言語を `_lang` で渡して引く。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -94,67 +97,43 @@ MAX_PENDING = 8
 # `sys` に置けば世代をまたいで同じ1組を共有できる。
 STORE_ATTR = "__instantale_npc_social_memory_store__"
 
+# 会話相手の profile に足す塊（見出し・説明・行の頭）。会話のプロンプトの途中に入るので、そのプロンプトの言語で引く。
+# ほかの言語の文は lang/ の表（表に無い言語は英語。TECH.md §5.17）。前の版は言語ごとの表を持ち、表に無い言語は日本語の形だった。
+# 英語の見出しはゲームの英語の第一声のプロンプトの【…】の形に揃えた。英語では MOD の番号を書かない。
 #: 会話相手の profile の末尾へ足す塊の見出し。
-HEADING = "【現在この場に同行している人物】"
+HEADING = i18n.mark("【現在この場に同行している人物】")
 #: 見出しの下の説明。
-SOCIAL_GUIDE = ("以下の人物は現在プレイヤーと同行し、この会話の場にいる。"
-                "あなたが演じるのは会話相手であるあなた自身だけで、"
-                "同行者の台詞を代行してはならない。"
-                "ただし存在・発言・既知の関係は認識してよい。")
+SOCIAL_GUIDE = i18n.mark("以下の人物は現在プレイヤーと同行し、この会話の場にいる。"
+                         "あなたが演じるのは会話相手であるあなた自身だけで、"
+                         "同行者の台詞を代行してはならない。"
+                         "ただし存在・発言・既知の関係は認識してよい。")
 #: 同行者1人ぶんの行の頭と、記録が無いときの断り。
 SOCIAL_LABELS = {
-    "character": "  ゲーム側の基本情報: ",
-    "profile": "  311の人物像: ",
-    "about_player": "  {name}から見た{player}: ",
-    "relationship": "  403が記録した関係: ",
-    "no_record": ("（このMODにはまだ確定した記録がない。初対面か既知かを捏造せず、"
-                  "現在の会話・ゲーム側の記録から判断すること）"),
+    "character": i18n.mark("  ゲーム側の基本情報: "),
+    "profile": i18n.mark("  311の人物像: "),
+    "about_player": i18n.mark("  {name}から見た{player}: "),
+    "relationship": i18n.mark("  403が記録した関係: "),
+    "no_record": i18n.mark("（このMODにはまだ確定した記録がない。初対面か既知かを捏造せず、"
+                           "現在の会話・ゲーム側の記録から判断すること）"),
 }
 
-#: 会話相手の profile に足す塊の、言語ごとの形（言語コード → 文。`HEADING` / `SOCIAL_GUIDE` / `SOCIAL_LABELS`）。
-#: 会話のプロンプトの途中に入るので、そのプロンプトの言語の文を持つ。表に無い言語は日本語の形。
-#: 英語の見出しはゲームの英語の第一声のプロンプトの【…】の形に揃える。英語では MOD の番号を書かない。
-HEADINGS = {"ja": HEADING, "en": "【People currently accompanying the player here】"}
-SOCIAL_GUIDES = {
-    "ja": SOCIAL_GUIDE,
-    "en": ("The following people are currently traveling with the player and are present in this conversation. "
-           "You play only yourself, the conversation partner, and must not speak lines on behalf of the companions. "
-           "You may, however, be aware of their presence, what they say, and your known relationship with them."),
-}
-SOCIAL_LABELS_BY_LANGUAGE = {
-    "ja": SOCIAL_LABELS,
-    "en": {
-        "character": "  Basic information from the game: ",
-        "profile": "  Profile formed through past conversations: ",
-        "about_player": "  {player} as seen by {name}: ",
-        "relationship": "  Your relationship recorded so far: ",
-        "no_record": ("(No confirmed record yet. Do not invent whether you have met before; "
-                      "judge from the current conversation and the game's records.)"),
-    },
-}
-
-#: 名前が引けないときの言い方（言語コード → 語。会話と抽出のプロンプトに入る）。
-COMPANION_FALLBACKS = {"ja": "同行者", "en": "companion"}
-PERSON_FALLBACKS = {"ja": "その人物", "en": "that person"}
-PLAYER_FALLBACKS = {"ja": "プレイヤーキャラクター", "en": "the player character"}
+#: 名前が引けないときの言い方（会話と抽出のプロンプトに入る）。
+COMPANION_FALLBACK = i18n.mark("同行者")
+PERSON_FALLBACK = i18n.mark("その人物")
+PLAYER_FALLBACK = i18n.mark("プレイヤーキャラクター")
 
 #: `RELATION_CHARS` は全角の字数で決めた目安。抽出のプロンプトに書く上限を、ほかの言語で同じ中身が収まる長さにする倍率
 #: （言語コード → 倍率。ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その間の 2.5 倍）。
-#: 表に無い言語は日本語の字数のまま。
+#: 表に無い言語は英語の倍率（TECH.md §5.17。前の版は日本語の字数のまま）。
 RELATION_SCALE = {"ja": 1, "en": 2.5}
 
 #: 抽出のプロンプト（日本語のまま）に、日本語でない世界でだけ足す決まり。記録は会話のプロンプトに入るので、その言語で書かせる。
 RECORD_LANGUAGE_RULE = "- relationship・new_facts はすべて{language}で書く。"
 
 
-def form_of(table, lang=None):
-    """言語ごとの形の表から、言語 `lang`（省けば今のプロンプトの言語）の形。表に無い言語は日本語の形。"""
-    return llm.for_language(table, lang, fallback="ja")
-
-
 def relation_chars(lang=None):
     """抽出のプロンプトに書く関係の要約の上限。`RELATION_CHARS` を言語 `lang` の長さにしたもの。"""
-    scale = llm.for_language(RELATION_SCALE, lang) or 1
+    scale = t.pick(RELATION_SCALE, _lang=lang or llm.prompt_language()) or 1
     return RELATION_CHARS if scale == 1 else int(round(RELATION_CHARS * scale))
 
 
@@ -394,7 +373,7 @@ def apply(ctx):
             memory = memory_311(key, npc_id)
             out.append({
                 "id": str(npc_id),
-                "name": ui.character_name(app, npc_id, fallback=form_of(PERSON_FALLBACKS)),
+                "name": ui.character_name(app, npc_id, fallback=t(PERSON_FALLBACK, _lang=llm.prompt_language())),
                 "character": character_text(character),
                 "memory_profile": memory["profile"],
                 "about_player": memory["about_player"],
@@ -418,7 +397,7 @@ def apply(ctx):
             value = getattr(app, attr, None)
             if isinstance(value, str) and value.strip():
                 return value.strip()
-        return form_of(PLAYER_FALLBACKS)
+        return t(PLAYER_FALLBACK, _lang=llm.prompt_language())
 
     # ------------------------------------------------------------ 関係の読み書き
 
@@ -523,11 +502,11 @@ def apply(ctx):
         そして 403 が記録した「observer から見たその同行者」。記録が無い相手には
         「捏造せず現在の会話から判断せよ」と書いて、初対面か既知かを LLM に決めさせない。
         見出しと行の頭は会話のプロンプトの言語 `lang`（省けば今のプロンプトの言語）の形
-        （`HEADINGS` / `SOCIAL_GUIDES` / `SOCIAL_LABELS_BY_LANGUAGE`）。
+        （`HEADING` / `SOCIAL_GUIDE` / `SOCIAL_LABELS` を lang/ の表で引く）。
         """
         key = world_key(app)
         lang = lang or llm.prompt_language()
-        labels = form_of(SOCIAL_LABELS_BY_LANGUAGE, lang)
+        labels = {field: t(text, _lang=lang) for field, text in SOCIAL_LABELS.items()}
         blocks = []
         for target_id in ui.party_member_ids(app):
             target_id = str(target_id)
@@ -537,7 +516,7 @@ def apply(ctx):
             if character is None:
                 continue
 
-            name = ui.character_name(app, target_id, fallback=form_of(COMPANION_FALLBACKS, lang))
+            name = ui.character_name(app, target_id, fallback=t(COMPANION_FALLBACK, _lang=lang))
             lines = ["- {} (id={})".format(name, target_id)]
             if INJECT_PARTY_PROFILE:
                 memory = memory_311(key, target_id)
@@ -558,7 +537,7 @@ def apply(ctx):
 
         if not blocks:
             return ""
-        return (form_of(HEADINGS, lang) + "\n" + form_of(SOCIAL_GUIDES, lang) + "\n"
+        return (t(HEADING, _lang=lang) + "\n" + t(SOCIAL_GUIDE, _lang=lang) + "\n"
                 + "\n".join(blocks))
 
     def social_notes(info):

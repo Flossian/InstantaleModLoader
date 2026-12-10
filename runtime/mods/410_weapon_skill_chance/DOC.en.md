@@ -69,4 +69,4 @@ On the companion's turn, the AI referee chooses it the same way as other techniq
 | A companion does not use the weapon's skill | Check whether a `battle: <仲間> can use '<スキル>'` (`battle: <companion> can use '<skill>'`) line appears at the start of the battle. If not, the companion has not put that weapon in their equipment slots. If it does, the referee is just choosing other techniques |
 | Nothing appears in the log | Check whether `out\modloader.log` has a `weapon skill chance: installed` line, that is, whether the MOD is loaded |
 
-<!-- ja-source: 0=da39a3ee5e 1=cd039a003a 2=68710b3d83 3=bd932f2e92 4=6d505080b2 -->
+<!-- ja-source: 0=da39a3ee5e 1=8f0dc18c7e 2=7ea50b1d2b 3=bd932f2e92 4=6d505080b2 -->

@@ -236,8 +236,23 @@ def _num(value):
     return value if frames.is_number(value) else None
 
 
-#: ゲームの表示言語（`ui.language`。名前はこのモジュールから引く側のために残す）。
-language = ui.language
+def language():
+    """ゲームの表示言語（`ui.language` と同じ答え。en 以外は ja）。
+
+    v1.23.0 で配った名前なので働きは前のまま残し、v2.0.0 で外す（TECH.md §3.9「次の API（v2.0.0）で外すもの」）。
+    MOD のファイルから呼ばれたら、MOD ごとに1回 `modloader.log` へ移行を促す WARN を書く（1.24.0）。
+    """
+    ui._warn_old_language("battle_effects.language")
+    return ui._rounded_language()
+
+
+def _write_language():
+    """キャラクターに書く状態異常の名前の言語。世界の言語が日本語なら `"ja"`、ほかは `"en"`（TECH.md §5.17「言語の文脈」）。
+
+    前は `language`（`ui.language`。en 以外を ja に丸める）で、繁体字・ru の世界にも日本語の名前を書いていた。
+    `language` は v1.23.0 で配った名前なので、そのまま残した。
+    """
+    return "ja" if i18n.context().world == "ja" else "en"
 
 
 def text_of(kind, amount, target, lang):
@@ -605,7 +620,7 @@ def _gain_hp(holder, amount, kind, app=None):
 
 # ------------------------------------------------------------ 毒刃・怯み
 def _status_name(kind):
-    return STATUS_NAMES[language()][kind]
+    return STATUS_NAMES[_write_language()][kind]
 
 
 def _marked(holder, kind):
@@ -625,7 +640,7 @@ def _mark(holder, kind, turns):
     statuses = frames.attr(holder, "status", None)
     if not isinstance(statuses, dict):
         return False
-    lang = language()
+    lang = _write_language()
     name = STATUS_NAMES[lang][kind]
     statuses[name] = {"status_name": name,
                       "description": STATUS_TEXTS[lang][kind],

@@ -23,7 +23,7 @@ LLM を別に呼ばない。
   スキーマ文は `send_request` の中で型から作られるので（入口で4件、記録では5件）、足した項目もそこに出る
 - 返ってきたら判定の2項目を抜き、元の型に戻してゲームへ返す（要約の記録とセーブに判定を混ぜない）
 - 足した形で送って失敗したら、元の頼みのまま送り直す（要約を落とさないのが先）
-- 英語表示では英語の要約のプロンプトに英語の決まりの文（`INSTRUCTION_EN`）を足す（`llm.for_language`。TECH.md §5.3）
+- 英語表示では英語の要約のプロンプトに英語の決まりの文を足す（`lang/en.json`。TECH.md §5.17）
 
 感情の文（`affinity_text`）はゲームが会話の始まりと終わり、依頼のクリアで好感度から作り直すので
 （GAME.md §2.25.1）、この MOD は好感度の数だけを書く。
@@ -44,8 +44,11 @@ LLM を別に呼ばない。
 - MOD の NPC（id が `mod:` で始まる。330 の管理人・331 の主人）は対象にしない
 """
 
-from instantale_modloader import (frames, llm, modnpc, npcs, state as loader_state, talk_affinity,
+from instantale_modloader import (frames, i18n, llm, modnpc, npcs, state as loader_state, talk_affinity,
                                   talk_summary, ui)
+
+#: 要約に足す決まりの文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -68,7 +71,10 @@ AFFINITY_FLOOR = -100         # 好感度の下限（ゲームの段は -41 以�
 MOD_NPC_PREFIX = talk_summary.MOD_NPC_PREFIX
 TRIVIAL_ACTIONS = talk_summary.TRIVIAL_ACTIONS
 
-INSTRUCTION = """【追加の判定】
+#: 要約のプロンプトに足す決まりの文（埋める前の形）。ほかのプロンプトの言語の文は `lang/<言語>.json` から引く
+#: （表に無い言語は英語。TECH.md §5.17）。英語の見出しの形はゲームの英語のプロンプトの【…】に揃えてある。
+#: 前の版は英語の文を言語ごとの表に持ち、表に無い言語は日本語の原文だった。
+INSTRUCTION = i18n.mark("""【追加の判定】
 要約とは別に、この会話で{name}の{player}への好感がどう動いたかを判定し、
 affinity_change に -3〜+3 の整数で答えること。
 - 0: 変わらない。用件だけのやり取りや普通の雑談はほぼ 0
@@ -76,23 +82,10 @@ affinity_change に -3〜+3 の整数で答えること。
 - -1: 少し不快だった / -2: はっきり不快だった / -3: 強い怒りや屈辱を感じた
 {name}の性格・立場と、{player}に対する今の感情から判断すること。{player}がおだてたり媚びたりしただけでは上げないこと。
 affinity_reason には判定の理由を{name}の立場から1文で書くこと。
-summary にはこの判定のことを書かないこと。"""
-
-#: `INSTRUCTION` の英語の文（英語の要約のプロンプトに足す。見出しの形はゲームの英語のプロンプトの【…】に揃える）。
-INSTRUCTION_EN = """【Additional judgment】
-Separately from the summary, judge how {name}'s fondness for {player} changed in this conversation,
-and answer affinity_change with an integer from -3 to +3.
-- 0: No change. Business-only exchanges and ordinary small talk are almost always 0
-- +1: Grew a little fonder / +2: Clearly grew fonder / +3: Was deeply moved
-- -1: Was a little displeased / -2: Was clearly displeased / -3: Felt strong anger or humiliation
-Judge from {name}'s personality and position, and from their current feelings toward {player}. Do not raise it just because {player} flattered or fawned on them.
-In affinity_reason, write the reason for the judgment in one sentence from {name}'s point of view.
-Do not mention this judgment in summary."""
-
-#: 決まりの文の言語ごとの表（`llm.for_language` で引く。行の無い言語は日本語の原文）。
-INSTRUCTIONS = {"ja": INSTRUCTION, "en": INSTRUCTION_EN}
+summary にはこの判定のことを書かないこと。""")
 
 #: ログに残す理由の字数の上限の言語ごとの表（英語は同じ1文が日本語のおよそ2.5倍の字数になる見積もり）。
+#: 行の無い言語は英語の値（TECH.md §5.17）。前の版は日本語の値だった。
 REASON_LIMITS = {"ja": REASON_CHARS, "en": 200}
 
 #: 窓口の `talk["status"]` を、ログの理由へ。
@@ -140,15 +133,13 @@ def plan_change(before, step, *, gain_per_step, loss_per_step, ceiling, gained_t
 
 
 def instruction(lang=None):
-    """プロンプトの言語 `lang`（省けば今のプロンプトの言語）の決まりの文（埋める前の形）。その言語の行が無ければ日本語の原文。"""
-    found = llm.for_language(INSTRUCTIONS, lang)
-    return INSTRUCTION if found is None else found
+    """プロンプトの言語 `lang`（省けば今のプロンプトの言語）の決まりの文（埋める前の形）。表に無い言語は英語の文。"""
+    return t(INSTRUCTION, _lang=lang or llm.prompt_language())
 
 
 def reason_limit(lang=None):
-    """ログに残す理由の字数の上限（プロンプトの言語 `lang` の値。省けば今のプロンプトの言語。行の無い言語は日本語の値）。"""
-    found = llm.for_language(REASON_LIMITS, lang)
-    return REASON_CHARS if found is None else found
+    """ログに残す理由の字数の上限（プロンプトの言語 `lang` の値。省けば今のプロンプトの言語。行の無い言語は英語の値）。"""
+    return t.pick(REASON_LIMITS, _lang=lang or llm.prompt_language())
 
 
 action_of = talk_summary.action_of

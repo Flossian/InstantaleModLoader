@@ -50,8 +50,8 @@ MOD 専用プロンプトで LLM を1回だけ呼ぶ。返答のうちアンカ�
   喋らなかった仲間はふだんの顔に戻す。差分の無い人物・印の合わない差分はゲームの立ち絵のまま（窓口の `image`）。
 - 英語表示（TECH.md §5.3）では、英語の facilitator も `llm.wrap_prompt` で横取りする。
   プロンプト（RULES）は日本語のまま、出力の言語の指示だけを足す（`llm.add_language_rule`）。
-  RULES の中の行動描写の例だけは英語の文にした（`RULE_EXAMPLES`。例に引かれて（）の中が日本語で返ったため）。
-  アンカーが黙っていたときの行動描写は英語の文（`SILENT_ANCHORS`）。
+  RULES の中の行動描写の例だけは英語の文にした（`RULE_EXAMPLE_TEXTS`。例に引かれて（）の中が日本語で返ったため）。
+  アンカーが黙っていたときの行動描写は英語の文（`SILENT_ANCHOR`）。どちらも lang/ の表から引く（TECH.md §5.17）。
   ゲームが相手枠を出し直したときに備え、並べ直すたびに控えた表情を当て直す。
 
 もとは MoririnJP 氏の `404_party_talk` v6（提供元の README.txt は work フォルダ）。
@@ -134,21 +134,21 @@ STORE = "__instantale_party_talk__"
 # 同梱の llama-server の窓（16,384）に出力と会話の余りを残す（VERIFICATION.md §3.128）。
 # 人物1人ぶん・対話ログ・属性1項目・世界観には上限を置かない（長さは参加人数と HISTORY_TURNS で決まる。VERIFICATION.md §3.95）。
 PROMPT_CHARS = 20000
-# 言語ごとの上限（表に無い言語は PROMPT_CHARS）。英語は1トークンおよそ4字の目安で、同じ約 10,500 トークンは
-# 約 42,000 字に当たる。RULES などの日本語の部分は 1.9 字で1トークンのまま残るので、少し下げて 40000 字。
-# 英語の値が無く、英語の人物の塊が日本語の字数で削られていたため。
-PROMPT_CHARS_BY_LANGUAGE = {"en": 40000}
+# 日本語でない言語ごとの上限（日本語は PROMPT_CHARS、表に無い言語は英語の値。TECH.md §5.17）。英語は1トークンおよそ4字の目安で、
+# 同じ約 10,500 トークンは約 42,000 字に当たる。RULES などの日本語の部分は 1.9 字で1トークンのまま残るので、少し下げて 40000 字。
+# 英語の値が無く、英語の人物の塊が日本語の字数で削られていたため。前の版は表に無い言語を PROMPT_CHARS にしていた。
+# 繁体字は英語の値に落ちると約 2.8 万トークンになり、同梱の llama-server の窓を超えた。同梱のモデルの語彙で
+# 1トークンは繁体字 1.42 字だったので、14000 字（約 9,900 トークン）にした（VERIFICATION.md §3.152）。
+PROMPT_CHARS_BY_LANGUAGE = {"en": 40000, "zh-Hant": 14000}
 #: アンカーが黙っていたときに補う行動描写（本体の会話履歴に入り、ゲームの会話のプロンプトにも載る）。
-#: 英語表示では英語の文（`llm.for_language` で引く。行の無い言語は日本語の文。TECH.md §5.3）。
-SILENT_ANCHOR = "（黙って話を聞いている）"
-SILENT_ANCHORS = {"ja": SILENT_ANCHOR, "en": "(listens in silence)"}
-#: RULES の中の例の文を、日本語以外の表示でその言語の文に差し替える組（`(日本語の原文, その言語の文)`）。
+#: プロンプトの言語で lang/ の表から引く（表に無い言語は英語。TECH.md §5.17）。
+#: 前の版は言語ごとの表（`SILENT_ANCHORS`）を持ち、表に無い言語は日本語の文だった。
+SILENT_ANCHOR = i18n.mark("（黙って話を聞いている）")
+#: RULES の中の例の文。日本語以外のプロンプトでは、lang/ の表のその言語の文に差し替える（表に無い言語は英語）。
 #: 英語表示で、行動描写の例（`（小さく頷く）`・`返答文または（行動描写）`）に引かれて
-#: 台詞は英語・（）の中だけ日本語の答えが続いたため（docs/verification/3.151.md）。行の無い言語は差し替えない。
-RULE_EXAMPLES = {
-    "en": (("返答文または（行動描写）", "reply or (action)"),
-           ("（小さく頷く）", "(nods slightly)")),
-}
+#: 台詞は英語・（）の中だけ日本語の答えが続いたため（docs/verification/3.151.md）。
+#: 前の版は差し替えの組の表（`RULE_EXAMPLES`）を持ち、表に無い言語は差し替えなかった。
+RULE_EXAMPLE_TEXTS = (i18n.mark("返答文または（行動描写）"), i18n.mark("（小さく頷く）"))
 
 # プロンプトへ載せる人物の属性。実行時オブジェクトから読む（順は表示順）。
 RAW_FIELDS = ("name", "category", "description", "personality", "profile",
@@ -200,16 +200,22 @@ EXPRESSION_EXAMPLE = ('"statement":"返答文または（行動描写）"}',
 
 
 def rule_examples(rules, lang=None):
-    """RULES の例の文を言語 `lang`（省けば今のプロンプトの言語）の文にする（`RULE_EXAMPLES`）。行の無い言語はそのまま。"""
-    for old, new in llm.for_language(RULE_EXAMPLES, lang) or ():
-        rules = rules.replace(old, new)
+    """RULES の例の文（`RULE_EXAMPLE_TEXTS`）を言語 `lang`（省けば今のプロンプトの言語）の文にする。日本語はそのまま。"""
+    lang = lang or llm.prompt_language()
+    for old in RULE_EXAMPLE_TEXTS:
+        rules = rules.replace(old, t(old, _lang=lang))
     return rules
 
 
 def prompt_chars(lang=None):
-    """言語 `lang`（省けば今のプロンプトの言語）のプロンプト全体の上限（`PROMPT_CHARS_BY_LANGUAGE`、無ければ `PROMPT_CHARS`）。"""
-    found = llm.for_language(PROMPT_CHARS_BY_LANGUAGE, lang)
-    return PROMPT_CHARS if found is None else found
+    """言語 `lang`（省けば今のプロンプトの言語）のプロンプト全体の上限。
+
+    日本語は `PROMPT_CHARS`、ほかは `PROMPT_CHARS_BY_LANGUAGE`（表に無い言語は英語の値）。
+    """
+    lang = lang or llm.prompt_language()
+    if lang == i18n.SOURCE_LANG:
+        return PROMPT_CHARS
+    return t.pick(PROMPT_CHARS_BY_LANGUAGE, _lang=lang)
 
 
 def expression_guide():
@@ -581,8 +587,7 @@ def apply(ctx):
                                 "speaker": speaker, "statement": statement,
                                 "expression": expression})
         if not anchor_statement:
-            found = llm.for_language(SILENT_ANCHORS)
-            anchor_statement = SILENT_ANCHOR if found is None else found
+            anchor_statement = t(SILENT_ANCHOR, _lang=llm.prompt_language())
             dropped.append("anchor-missing:fallback-silent")
         st["pending"] = pending
         st["round"] = int(st.get("round", 0)) + 1

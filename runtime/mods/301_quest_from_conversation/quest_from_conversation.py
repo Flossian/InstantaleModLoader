@@ -107,8 +107,9 @@ mod を import はしない。
 
 ## 英語表示
 
-どの文もゲームのプロンプトの途中に入るので、英語表示では英語の文（`*_EN`）を入れる（TECH.md §5.3）。
-会話を切り上げるときの `end_text`、プロフィールに足す節、第一声の状況、返事の決まり、依頼の生成の自由記述欄が対象。
+どの文もゲームのプロンプトの途中に入るので、足す先のプロンプトの言語の文を入れる。
+プロフィールに足す節、第一声の状況、返事の決まり、依頼の生成の自由記述欄は lang/ の表から引く（表に無い言語は英語。TECH.md §5.17）。
+会話を切り上げるときの `end_text` は会話の記録に残る語なので、世界の言語の記法で書く（`i18n.action_text`。TECH.md §5.17）。
 """
 
 import os
@@ -174,10 +175,16 @@ END_TIMEOUT = 120.0
 # ここは `'<行動: 会話を終了する>'` という自由記述なので、
 # 事情を書いておけば **会話の要約とライフログに「依頼の話のために切り上げた」がそのまま残る**。
 # 引数の意味を推測せずに済み、記録も正しくなる。
-END_TEXT = "<行動: 依頼の話を切り出すため、会話を切り上げた>"
-#: `END_TEXT` の英語の文。ゲームが英語の会話ログに書く記法（`<Action: End Conversation>`）と同じ形にする。
-END_TEXT_EN = "<Action: Cut the conversation short to bring up a quest>"
-END_TEXTS = {"ja": END_TEXT, "en": END_TEXT_EN}
+#: 記法の中の本文。記法の頭（`<行動: ` / `<Action: `）は世界の言語でローダが付ける（`i18n.action_text`。TECH.md §5.17）。
+#: 前の版は記法まるごとの言語ごとの表（`END_TEXTS`）を持っていた。
+END_BODY = i18n.mark("依頼の話を切り出すため、会話を切り上げた")
+END_TEXT = "<行動: " + END_BODY + ">"
+
+
+def end_text(lang=None):
+    """会話を閉じるときの end_text。`lang` を省けば世界の言語。本文の訳の無い言語は英語。"""
+    lang = lang or i18n.context().world
+    return i18n.action_text(t(END_BODY, _lang=lang), lang)
 
 # 「依頼を受ける」をどこに出すか。両方入れておいてよい（重複しないよう
 # 相互に確認する）。
@@ -247,9 +254,8 @@ NPC_MEMORY_DIRNAME = "npc_profiles"
 # 上のファイルから読む欄と、プロンプトでの見出し。
 # 向こうの `RECORD_KEYS` のうち本文を持つ2つ。
 # 増えたら**ここに足すのはこちらの判断**（知らない欄を勝手に載せない）。
-NPC_MEMORY_FIELDS = (("profile", "人物像"), ("about_player", "冒険者への態度"))
-#: 上の見出しの英語（英語表示のゲームの依頼の生成のプロンプトに入る。鍵は `NPC_MEMORY_FIELDS` の欄の名前）。
-NPC_MEMORY_LABELS_EN = {"profile": "Profile", "about_player": "Attitude toward the adventurer"}
+#: 見出しは依頼の生成のプロンプトに入る。ほかの言語の文は lang/ の表から引く（TECH.md §5.17）。
+NPC_MEMORY_FIELDS = (("profile", i18n.mark("人物像")), ("about_player", i18n.mark("冒険者への態度")))
 
 # 添える人物像は切らない。長さは `311_` が書かせるときの目安で決まる。
 
@@ -277,16 +283,20 @@ MAX_COMPLETED_TOLD = 3
 # 事実を並べるだけでは古い記憶の方が勝つ。
 # 逆に「この話をしろ」とは言わない。
 # 言うと、別の用件で話しかけても毎回依頼の話から始まる。
-COMPLETED_HEADING = "【この人物が出した依頼のうち、既に片付いているもの】"
-COMPLETED_ITEM = "・{title}"
-COMPLETED_BODY = (
+#
+# どれもゲームのプロンプトの途中（会話の相手の profile・第一声・【返答の要素】）に入る。
+# ほかの言語の文は lang/ の表から引く（足す先のプロンプトの言語。表に無い言語は英語。TECH.md §5.17）。
+COMPLETED_HEADING = i18n.mark("【この人物が出した依頼のうち、既に片付いているもの】")
+COMPLETED_ITEM = i18n.mark("・{title}")
+COMPLETED_BODY = i18n.mark(
     "これらはいずれも完了済みで、{player}は頼まれた事柄を果たし終えている。"
     "報酬の受け取りまで済んでいて、追加の報告や手続きは要らない。"
     "{player}が終えたと言えば、そのとおりに受ける。"
     "過去のやり取りの記憶にこれと食い違う内容があっても、"
     "片付いているという事実の方を正しいものとして話す。")
 # 戻って最初の会話では付けない。頼んだ本人が結末に触れないのは不自然なので（VERIFICATION.md §3.115）。
-COMPLETED_QUIET = "ただし、この話題を自分から切り出す必要は無い。"
+# 英語の文は文の間に空白が要るので、英語の表の文は頭に空白を持つ。
+COMPLETED_QUIET = i18n.mark("ただし、この話題を自分から切り出す必要は無い。")
 
 # ------------------------------------ 街で片付けた依頼を住人との会話に伝える
 # ゲームが作る依頼の依頼人は実在の人物と結びついていない（GAME.md §2.9）。
@@ -299,9 +309,9 @@ MAX_TOWN_TOLD = 3
 
 # 依頼の要約は頭の1行を切らずに添える。題だけでは何があったのかが伝わらない。
 
-TOWN_HEADING = "【この街で{player}が片付けたと噂になっている依頼】"
-TOWN_ITEM = "・{title}：{summary}"
-TOWN_BODY = (
+TOWN_HEADING = i18n.mark("【この街で{player}が片付けたと噂になっている依頼】")
+TOWN_ITEM = i18n.mark("・{title}：{summary}")
+TOWN_BODY = i18n.mark(
     "この人物はこれらを街の噂として聞いている。依頼人本人ではないので、頼んだ側として話さない。"
     "報酬の受け取りまで済んでいて、追加の報告や手続きは要らない。"
     "{player}が終えたと言えば、そのとおりに受ける。"
@@ -314,18 +324,18 @@ TOWN_BODY = (
 # 何をしていたかは書かない。無関係な相手に依頼の中身を教えないため（VERIFICATION.md §3.115）。
 TELL_QUEST_ABSENCE = True
 
-ABSENCE_HEADING = "【これまでの会話の後の出来事】"
-ABSENCE_BODY = (
+ABSENCE_HEADING = i18n.mark("【これまでの会話の後の出来事】")
+ABSENCE_BODY = i18n.mark(
     "{player}は、この人物と最後に話した後、しばらくこの場を離れて用を済ませ、戻ってきた。"
     "これまでの会話は離れる前のもので、日付が同じでも、たった今の続きとして扱わない。"
     "何をしていたかは、ここに書かれていること以外は知らない。")
 
 # プロフィールの文だけでは第一声が前の会話の続きになる（実機。VERIFICATION.md §3.115）。
 # 第一声は `conversation_starter` の `messages`（`<行動: 話しかける>` の1行）に状況として足す。
-OPENING_RETURNED = (
+OPENING_RETURNED = i18n.mark(
     "<状況: {player}はあなたと最後に話した後、しばらくこの場を離れて用を済ませ、今戻ってきた。"
     "前の話はたった今のことではない。「さっき」「また来たのか」とは言わず、戻ってきた相手への第一声を述べよ>")
-OPENING_REPORTED = (
+OPENING_REPORTED = i18n.mark(
     "<状況: {player}はあなたの依頼「{title}」を片付け、報酬も受け取って戻ってきた。"
     "依頼人として、片付いたことを踏まえた第一声を述べよ。早かったとは言わない>")
 
@@ -333,7 +343,7 @@ OPENING_REPORTED = (
 # プロフィールに「手続きは要らない」と書いても「受付で手続きをしておく」と返した（実機）。
 # 足すのは、片付いた依頼を知らせている相手だけ。伏せた噂の相手には足さない。
 REPORT_SITES = frozenset(("conversation_facilitator", "conversation_facilitator_after_retrieval"))
-REPORT_RULE = (
+REPORT_RULE = i18n.mark(
     "  - {player}が依頼を終えたと伝えてきた場合: casual_responseとして返答を記述。"
     "プロフィールに片付いたと書かれている依頼なら、既に片付いていて、"
     "報酬も依頼を終えた時点で{player}の手元に渡っている。"
@@ -347,94 +357,49 @@ RETURNS_STORE_ATTR = "__instantale_quest_returns_store__"
 MAX_FRESH_QUESTS = 20
 
 # 掲示板に出さない依頼（`336_` の裏の仕事・処刑場からの脱出。ローダの窓口 `board`）は、誰の仕業かを伏せる。
-SECRET_HEADING = "【この街で最近あったらしい出来事（誰の仕業かは知られていない）】"
-SECRET_BODY = (
+SECRET_HEADING = i18n.mark("【この街で最近あったらしい出来事（誰の仕業かは知られていない）】")
+SECRET_BODY = i18n.mark(
     "この人物はこれらが起きたらしいと噂で聞いているだけで、誰がやったかは知らず、{player}の仕業だとは思っていない。"
     "ただし、この話題を自分から切り出す必要は無い。")
 
-# ---- 英語表示の文（TECH.md §5.3。`llm.for_language` で引き、行の無い言語は上の日本語の文）----
-# どれもゲームの英語のプロンプトの途中（会話の相手の profile・第一声・【返答の要素】・依頼の生成の自由記述欄）に入る。
-# 見出しは英語の会話のプロンプト（conversation_starter・conversation_resolver）と同じ【…】の形にする。
-# 依頼は英語のゲームの呼び方（`Quest`。画面の訳と同じ）で書く。
-# 英語の文は文の間に空白が要るので、後ろに付ける `COMPLETED_QUIET_EN` は頭に空白を持つ。
-COMPLETED_HEADING_EN = "【Quests this person gave that have already been settled】"
-COMPLETED_ITEM_EN = "- {title}"
-COMPLETED_BODY_EN = (
-    "All of these are complete, and {player} has finished what was asked. "
-    "The reward has already been received, and no further report or paperwork is needed. "
-    "If {player} says they finished it, accept that as it is. "
-    "Even if your memory of past exchanges contradicts this, "
-    "speak treating the fact that it is settled as the correct one.")
-COMPLETED_QUIET_EN = " However, there is no need to bring this topic up yourself."
-TOWN_HEADING_EN = "【Quests {player} is rumored to have settled in this town】"
-TOWN_ITEM_EN = "- {title}: {summary}"
-TOWN_BODY_EN = (
-    "This person has heard of these only as town rumors. They are not the client, so they do not speak as the one who asked. "
-    "The reward has already been received, and no further report or paperwork is needed. "
-    "If {player} says they finished it, accept that as it is. "
-    "However, there is no need to bring this topic up yourself.")
-ABSENCE_HEADING_EN = "【What happened after the earlier conversations】"
-ABSENCE_BODY_EN = (
-    "After last speaking with this person, {player} left this place for a while to take care of some business, and has come back. "
-    "The earlier conversations took place before leaving; even if the date is the same, do not treat them as a continuation of just now. "
-    "This person knows nothing of what {player} was doing beyond what is written here.")
-OPENING_RETURNED_EN = (
-    "<Situation: After last speaking with you, {player} left this place for a while to take care of some business, "
-    "and has just come back. The earlier talk was not just now. "
-    "Without saying \"a moment ago\" or \"back again?\", say your first line to someone who has returned>")
-OPENING_REPORTED_EN = (
-    "<Situation: {player} has settled your quest \"{title}\", received the reward, and come back. "
-    "As the client, say a first line that reflects that it has been settled. Do not say it was quick>")
-REPORT_RULE_EN = (
-    "  - If {player} says they have finished a quest: write the reply in casual_response. "
-    "If the profile says that quest has been settled, it is already settled, "
-    "and the reward reached {player} when the quest was finished. "
-    "Do not ask for a report or a reward procedure, do not send them to the reception or any other desk, "
-    "and do not bring up the reward. "
-    "Even if the date is the same, treat it as having been settled over a fitting amount of time, and do not say it was quick.")
-SECRET_HEADING_EN = "【Events that apparently happened in this town recently (no one knows who did them)】"
-SECRET_BODY_EN = (
-    "This person has only heard rumors that these happened; they do not know who did them "
-    "and do not think it was {player}'s doing. "
-    "However, there is no need to bring this topic up yourself.")
-#: 依頼の生成の `area_description` に足す文（`conversation_brief`。日本語の文は関数の中）。
-BRIEF_EN = (
-    "\n\n【Origin of this quest (reflect this with top priority)】\n"
-    "Below is the record of a conversation in which the client \"{npc}\" brought a matter to the adventurer.\n"
-    "Make the trouble or favor raised in this conversation the content of the quest as it is.\n"
-    "Do not create a separate matter that does not appear in the conversation.\n"
-    "- client_name must be \"{npc}\".\n"
-    "- request_summary must be what was asked in this conversation, written as a quest request.\n"
-    "- client_statement must be the client's inner thoughts and circumstances as read from this conversation.\n"
-    "- Design the area that serves as the stage along the places mentioned in the conversation.\n"
-    "--- Conversation record ---\n{transcript}\n--- End of record ---")
-BRIEF_PERSONA_EN = (
-    "\n\n【What is known about the client \"{npc}\" from past conversations】\n"
-    "Match the tone and motives of client_statement to this profile.\n"
-    "However, do not make anything written here the content of the quest "
-    "(decide the content of the quest only from the conversation record above).\n"
-    "--- Profile ---\n{persona}\n--- End of profile ---")
+# 依頼の生成の `area_description` に足す文（`conversation_brief`）。
+BRIEF = i18n.mark(
+    "\n\n【この依頼の発端 ― 最優先で反映すること】\n"
+    "以下は依頼人「{npc}」が冒険者に持ちかけた会話の記録である。\n"
+    "この会話で持ち出された困り事・頼み事をそのまま依頼の中身にすること。\n"
+    "会話に出てこない別件を新たに作ってはならない。\n"
+    "- client_name は必ず「{npc}」とすること。\n"
+    "- request_summary は、この会話で頼まれた内容を依頼文にしたものとすること。\n"
+    "- client_statement は、この会話から読み取れる依頼人の内心・事情とすること。\n"
+    "- 舞台となるエリアは、会話で語られた場所に沿って設計すること。\n"
+    "--- 会話の記録 ---\n{transcript}\n--- 記録ここまで ---")
+# 過去の会話から分かっている依頼人の人となり（`311_` の控え）。
+# この会話の記録より後ろに置く。
+# 依頼の中身を決めるのはあくまで今の会話で、
+# 人物像は client_statement の口ぶりを寄せるためのもの。
+BRIEF_PERSONA = i18n.mark(
+    "\n\n【依頼人「{npc}」について過去の会話から分かっていること】\n"
+    "client_statement の口ぶりと動機をこの人物像に沿わせること。\n"
+    "ただし、ここに書かれた事柄を依頼の中身にしてはならない"
+    "（依頼の中身は上の会話の記録だけから決める）。\n"
+    "--- 人物像 ---\n{persona}\n--- 人物像ここまで ---")
 
-#: プロンプトに入る呼び名の予備（題の無い依頼・名前の引けない依頼人・書き起こしの話者）。
-QUEST_TITLE_FALLBACKS = {"ja": "依頼", "en": "Untitled quest"}
-CLIENT_FALLBACKS = {"ja": "依頼人", "en": "the client"}
-PLAYER_FALLBACKS = {"ja": "プレイヤー", "en": "Player"}
+# 英語の表の見出しは、英語の会話のプロンプト（conversation_starter・conversation_resolver）と同じ【…】の形にしてある。
+# 依頼は英語のゲームの呼び方（`Quest`。画面の訳と同じ）で書いてある。
+
+#: プロンプトに入る呼び名の予備（名前の引けない依頼人・書き起こしの話者）。題の無い依頼は `UNTITLED_QUEST`。
+CLIENT_FALLBACK = i18n.mark("依頼人")
+PLAYER_FALLBACK = i18n.mark("プレイヤー")
 #: 街の噂の1行で、要約が空のときに落とす区切り（`TOWN_ITEM` の後ろ）。
-ITEM_SEPARATORS = {"ja": "：", "en": ": "}
+ITEM_SEPARATOR = i18n.mark("：")
 
 
-def for_language(table, default, lang=None):
-    """言語ごとの表から言語 `lang` の値（`llm.for_language`）。その言語の行が無ければ `default`。
+def prompt_text(text, lang=None):
+    """原文 `text` の、言語 `lang`（省けば今のプロンプトの言語）の文（lang/ の表。表に無い言語は英語。TECH.md §5.17）。
 
-    `lang` はリクエストの言語（`modnpc` の `info["lang"]`）。省けば今のプロンプトの言語。
+    `lang` はリクエストの言語（`modnpc` の `info["lang"]`）。
     """
-    found = llm.for_language(table, lang)
-    return default if found is None else found
-
-
-def prompt_text(japanese, english, lang=None):
-    """日本語の文と英語の文から、言語 `lang`（省けば今のプロンプトの言語）の文を選ぶ（英語以外の言語は日本語の文）。"""
-    return for_language({"en": english}, japanese, lang)
+    return t(text, _lang=lang or llm.prompt_language())
 
 # 自前ボタンに持たせる無害な spec は `ui.SAFE_CLS`（`JustSetButtonToNormalPhase`）。
 # mod 無しで押されても選択肢が戻るだけ。
@@ -558,7 +523,7 @@ def apply(ctx):
             except Exception as exc:
                 write("conversation_history_to_text failed: {}: {}".format(
                     type(exc).__name__, exc))
-        player_name = frames.short(getattr(player, "name", for_language(PLAYER_FALLBACKS, "プレイヤー")), 40)
+        player_name = frames.short(getattr(player, "name", prompt_text(PLAYER_FALLBACK)), 40)
         npc_name = frames.short(getattr(npc, "name", "NPC"), 40)
         lines = []
         for message in recent:
@@ -697,7 +662,7 @@ def apply(ctx):
             return ""
         lines = []
         for key, label in NPC_MEMORY_FIELDS:
-            label = prompt_text(label, NPC_MEMORY_LABELS_EN.get(key, label))
+            label = prompt_text(label)
             value = record.get(key)
             if isinstance(value, str) and value.strip():
                 lines.append("{}: {}".format(label, value.strip()))
@@ -905,7 +870,7 @@ def apply(ctx):
             say(app, t("（今は依頼の話を切り出せない）"))
             return
         screen.end_conversation(
-            app, entry, follow_up, end_text=for_language(END_TEXTS, END_TEXT),
+            app, entry, follow_up, end_text=end_text(),
             on_abort=lambda _reason: (clear_busy(app),
                                       say(app, t("（今は依頼の話を切り出せない）"))),
             poll=END_POLL, timeout=END_TIMEOUT)
@@ -1352,7 +1317,7 @@ def apply(ctx):
                 continue
             found.append((quest_id,
                           frames.short(quest_value(quest, "quest_title",
-                                                   for_language(QUEST_TITLE_FALLBACKS, "依頼", lang)), 60)))
+                                                   prompt_text(UNTITLED_QUEST, lang)), 60)))
         # 新しいものから数える。
         # id は採番順なので、大きいものほど後に作られた依頼。
         # 並べ直すのは、`quest_ids` が返す順が2つの格納先の合併で決まるため
@@ -1389,7 +1354,7 @@ def apply(ctx):
 
         def newest(rows):
             rows.sort(key=lambda pair: ui.id_sort_key(pair[0]))
-            untitled = for_language(QUEST_TITLE_FALLBACKS, "依頼", lang)
+            untitled = prompt_text(UNTITLED_QUEST, lang)
             # 依頼名は会話のプロンプトの材料なので切らない（英語の名前が 60 字で欠けていた）。
             return [(frames.short(quest_value(quest, "quest_title", untitled), None), summary_of(quest))
                     for _qid, quest in rows[-MAX_TOWN_TOLD:]]
@@ -1457,7 +1422,7 @@ def apply(ctx):
             if ui.quest_status(quest) == ui.QUEST_COMPLETED \
                     and quest_belongs_to(app, quest_id, npc_id, npc_name, others):
                 return frames.short(quest_value(quest, "quest_title",
-                                                for_language(QUEST_TITLE_FALLBACKS, "依頼", lang)), 60)
+                                                prompt_text(UNTITLED_QUEST, lang)), 60)
         return None
 
     def forget_return_for(app, npc_id):
@@ -1485,27 +1450,27 @@ def apply(ctx):
         player = player_name_of(app)
         parts = []
         if spoke_before_leaving(app, npc_id):
-            parts.append("{}\n{}".format(prompt_text(ABSENCE_HEADING, ABSENCE_HEADING_EN, lang),
-                                         prompt_text(ABSENCE_BODY, ABSENCE_BODY_EN, lang).format(player=player)))
+            parts.append("{}\n{}".format(prompt_text(ABSENCE_HEADING, lang),
+                                         prompt_text(ABSENCE_BODY, lang).format(player=player)))
         titles = completed_quests_of(app, npc_id, npc_name, lang)
         if titles:
-            body = prompt_text(COMPLETED_BODY, COMPLETED_BODY_EN, lang).format(player=player)
+            body = prompt_text(COMPLETED_BODY, lang).format(player=player)
             if awaits_first_report(app, npc_id, npc_name, lang) is None:
-                body += prompt_text(COMPLETED_QUIET, COMPLETED_QUIET_EN, lang)
-            item = prompt_text(COMPLETED_ITEM, COMPLETED_ITEM_EN, lang)
+                body += prompt_text(COMPLETED_QUIET, lang)
+            item = prompt_text(COMPLETED_ITEM, lang)
             parts.append("{}\n{}\n{}".format(
-                prompt_text(COMPLETED_HEADING, COMPLETED_HEADING_EN, lang),
+                prompt_text(COMPLETED_HEADING, lang),
                 "\n".join(item.format(title=title) for title in titles),
                 body))
         # 同行している相手は噂で聞く側ではない（その場に居たことがある）。
         if not is_party_member(app, npc_id):
             public, secret = town_quests_of(app, npc_id, npc_name, lang)
-            item = prompt_text(TOWN_ITEM, TOWN_ITEM_EN, lang)
-            separator = for_language(ITEM_SEPARATORS, "：", lang)
-            for rows, heading, body in ((public, prompt_text(TOWN_HEADING, TOWN_HEADING_EN, lang),
-                                         prompt_text(TOWN_BODY, TOWN_BODY_EN, lang)),
-                                        (secret, prompt_text(SECRET_HEADING, SECRET_HEADING_EN, lang),
-                                         prompt_text(SECRET_BODY, SECRET_BODY_EN, lang))):
+            item = prompt_text(TOWN_ITEM, lang)
+            separator = prompt_text(ITEM_SEPARATOR, lang)
+            for rows, heading, body in ((public, prompt_text(TOWN_HEADING, lang),
+                                         prompt_text(TOWN_BODY, lang)),
+                                        (secret, prompt_text(SECRET_HEADING, lang),
+                                         prompt_text(SECRET_BODY, lang))):
                 if rows:
                     parts.append("{}\n{}\n{}".format(
                         heading.format(player=player),
@@ -1561,9 +1526,9 @@ def apply(ctx):
         player = player_name_of(app)
         title = awaits_first_report(app, npc_id, npc_name, lang) if TELL_COMPLETED_QUESTS else None
         if title is not None:
-            return prompt_text(OPENING_REPORTED, OPENING_REPORTED_EN, lang).format(player=player, title=title)
+            return prompt_text(OPENING_REPORTED, lang).format(player=player, title=title)
         if spoke_before_leaving(app, npc_id):
-            return prompt_text(OPENING_RETURNED, OPENING_RETURNED_EN, lang).format(player=player)
+            return prompt_text(OPENING_RETURNED, lang).format(player=player)
         return None
 
     def knows_finished_quests(app, npc_id, npc_name):
@@ -1600,7 +1565,7 @@ def apply(ctx):
             if isinstance(text, str) and knows_finished_quests(app, npc_id, npc_name):
                 args["response_prompt_instruction"] = (
                     text.rstrip() + "\n"
-                    + prompt_text(REPORT_RULE, REPORT_RULE_EN, lang).format(player=player_name_of(app)))
+                    + prompt_text(REPORT_RULE, lang).format(player=player_name_of(app)))
                 note_inject("{}: report rule for {!r} ({})".format(site, npc_name, npc_id))
 
     # ================================================================ フック
@@ -1827,37 +1792,11 @@ def apply(ctx):
         出力スキーマ（QuestStructure）にも呼び出し側にも一切影響しない。
         """
         persona = persona or ""
-        client = npc_name or for_language(CLIENT_FALLBACKS, "依頼人")
-        if llm.for_language({"en": True}):
-            # 英語表示のゲームの生成のプロンプトには英語の文を足す（日本語の文は下のまま）。
-            addition = BRIEF_EN.format(npc=client, transcript=transcript)
-            if persona:
-                addition += BRIEF_PERSONA_EN.format(npc=client, persona=persona)
-            return addition
-        addition = (
-            "\n\n【この依頼の発端 ― 最優先で反映すること】\n"
-            "以下は依頼人「{npc}」が冒険者に持ちかけた会話の記録である。\n"
-            "この会話で持ち出された困り事・頼み事をそのまま依頼の中身にすること。\n"
-            "会話に出てこない別件を新たに作ってはならない。\n"
-            "- client_name は必ず「{npc}」とすること。\n"
-            "- request_summary は、この会話で頼まれた内容を依頼文にしたものとすること。\n"
-            "- client_statement は、この会話から読み取れる依頼人の内心・事情とすること。\n"
-            "- 舞台となるエリアは、会話で語られた場所に沿って設計すること。\n"
-            "--- 会話の記録 ---\n{transcript}\n--- 記録ここまで ---"
-        ).format(npc=npc_name or "依頼人", transcript=transcript)
-
-        # 過去の会話から分かっている依頼人の人となり（`311_` の控え）。
-        # この会話の記録より後ろに置く。
-        # 依頼の中身を決めるのはあくまで今の会話で、
-        # 人物像は client_statement の口ぶりを寄せるためのもの。
+        client = npc_name or prompt_text(CLIENT_FALLBACK)
+        # 足す文の言語は生成のプロンプトの言語（今のプロンプトの言語）。ほかの言語の文は lang/ の表から引く
+        addition = prompt_text(BRIEF).format(npc=client, transcript=transcript)
         if persona:
-            addition += (
-                "\n\n【依頼人「{npc}」について過去の会話から分かっていること】\n"
-                "client_statement の口ぶりと動機をこの人物像に沿わせること。\n"
-                "ただし、ここに書かれた事柄を依頼の中身にしてはならない"
-                "（依頼の中身は上の会話の記録だけから決める）。\n"
-                "--- 人物像 ---\n{persona}\n--- 人物像ここまで ---"
-            ).format(npc=npc_name or "依頼人", persona=persona)
+            addition += prompt_text(BRIEF_PERSONA).format(npc=client, persona=persona)
 
         return addition
 

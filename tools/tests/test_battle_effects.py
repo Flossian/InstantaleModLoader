@@ -135,6 +135,12 @@ check("今の言語で引く口（日本語）", battle_effects.label_text("evad
 with _i18n.override("zh-Hant"):
     check("今の言語で引く口（表に無い言語は英語）", battle_effects.label_text("evade") == "Nimble"
           and battle_effects.value_text("slayer", 30, "boss") == "boss fights +30%")
+for lang, want in (("ja", "ja"), ("en", "en"), ("zh-Hant", "en"), ("ru", "en")):
+    with _i18n.override(lang):
+        check("状態異常の名前は世界の言語で書く（{} → {}）".format(lang, want),
+              battle_effects._status_name("venom") == battle_effects.STATUS_NAMES[want]["venom"])
+with _i18n.override("zh-Hant"):
+    check("v1.23.0 の名前 language は前のまま（en 以外は ja）", battle_effects.language() == ui.language())
 check("代償の種類", set(battle_effects.COST_KINDS) == {"fragile", "falter", "unmend", "backlash"}
       and all(kind in battle_effects.KINDS for kind in battle_effects.COST_KINDS))
 check("隙・反動は 50、回復阻害は 90 で止まる",

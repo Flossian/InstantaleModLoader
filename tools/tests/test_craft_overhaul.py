@@ -326,8 +326,11 @@ check("日本語: 埋めた文は原文の形", t(mod.MADE_WITH, name="霧の剣
       and t(mod.SUBTITLE, dex=12, int=14) == "器用 12・知力 14・熟練 ")
 check("日本語: 画面の見出しと札は原文", (t(win.TOP_CHANGE, before=40, after=42), t(win.ROLE_TITLES["base"]))
       == ("　40 → 42", "土台"))
-check("日本語: 入力文の上限は今までと同じ 200 字", mod.request_text_limit() == 200
-      and mod.request_text_limit("zh-Hant") == 200, mod.request_text_limit())
+check("日本語: 入力文の上限は今までと同じ 200 字", mod.request_text_limit() == 200, mod.request_text_limit())
+# 表に無い言語は英語の値（TECH.md §5.17。前の版は日本語の値だった）
+check("表に無い言語: 入力文の上限と字数は英語の値", mod.request_text_limit("zh-Hant") == 500
+      and mod.idea_cuts("zh-Hant") == rules.IDEA_CUTS["en"] and mod.idea_cuts() == rules.IDEA_CUTS["ja"],
+      (mod.request_text_limit("zh-Hant"), mod.idea_cuts("zh-Hant")))
 ja_idea = mod.idea_prompt("S", "safe", "T", "M")
 check("日本語: 案のプロンプトの言語と字数の行は今までと同じ",
       "- item_name: 日本語の品の名前。12字以内。置かれた品と同じ名前にしない。\n" in ja_idea
@@ -363,7 +366,7 @@ try:
         check("英語: 案のプロンプトは英語で書かせ、英語の字数の上限",
               "- item_name: 英語の品の名前。28字以内。" in en_idea and "- method: どう作るかを英語で1文、50字以内。" in en_idea
               and "日本語" not in en_idea, en_idea)
-        check("英語: 案の文を切る字数は英語の値", mod.llm.for_language(rules.IDEA_CUTS) == rules.IDEA_CUTS["en"])
+        check("英語: 案の文を切る字数は英語の値", mod.idea_cuts() == rules.IDEA_CUTS["en"])
         check("英語: 入力文の上限は英語の値", mod.request_text_limit() == 500, mod.request_text_limit())
 finally:
     sys.modules.pop("scripts.languages", None)

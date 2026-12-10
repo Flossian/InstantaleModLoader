@@ -28,7 +28,10 @@ import sys
 import threading
 import typing
 
-from instantale_modloader import equipment, frames, ids, items, jobs, llm, loads, npcs, saving, state, ui
+from instantale_modloader import equipment, frames, i18n, ids, items, jobs, llm, loads, npcs, saving, state, ui
+
+#: 言語ごとの値を引く（`t.pick`。表に無い言語は英語。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 
 # ---- MOD固有の設定 ---------------------------------------------------------
@@ -219,10 +222,7 @@ def _messages(snapshot, types, lang=None):
 
 def text_limits(lang=None):
     """品名と説明を切る字数 `{"item_name": …, "description": …}`。`lang` を省けば今のプロンプトの言語。"""
-    found = llm.for_language(TEXT_LIMITS, lang)
-    if found is None:
-        found = TEXT_LIMITS["ja"] if (lang or llm.prompt_language()) == "ja" else TEXT_LIMITS["en"]
-    return found
+    return t.pick(TEXT_LIMITS, _lang=lang or llm.prompt_language())
 
 
 def _normalise(raw, snapshot, types, lang=None):

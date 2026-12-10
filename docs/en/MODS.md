@@ -413,7 +413,7 @@ The screen shows the same `〈名前〉はいまや仲間と呼べる。` (X can
 
 - Without socializing, they do not become companions. Merely passing 50 by clearing a quest does nothing
 - Once attached, `Companion` is not removed even if affinity drops (the game does not remove it either)
-- Socializing in the game without MODs means meeting the owner of a facility in town, so to socialize with a party member, you need the `Socialize with companions first` setting (`社交の相手を同行者から選ぶ`) of `327_inn_quality` (default ON). If there are several party members, one per socializing
+- Socializing in the game without MODs means meeting the owner of a facility in town, so to socialize with a party member, you need the `Socialize with companions first` setting (`交流の相手を同行者から選ぶ`) of `327_inn_quality` (default ON). If there are several party members, one per socializing
 - There are no settings
 
 #### When something goes wrong
@@ -423,28 +423,32 @@ The screen shows the same `〈名前〉はいまや仲間と呼べる。` (X can
 | They do not become a companion even after socializing | The line for that socializing in `out\companion_relationship.log`. If it says `同行者ではない` (not a party member) or `未満` (below), the conditions are not met |
 | A `WARN` line appears | The form of the socializing closing step has changed with a game update |
 
-### `151_fix_language_gaps`: In English, the colosseum and Russian Roulette no longer stop, and text the game left untranslated is shown in English
+### `151_fix_language_gaps`: In English, the colosseum no longer stops, and text the game left untranslated is shown in English
 
 When you play the game without MODs in English, signing up from `Enter Match` at the colosseum does not start a match.
 The game calls a function that is missing from its English prompts and stops.
-The closing step after a won match and the lines of the Russian Roulette host stop for the same reason.
+The closing step after a won match stops for the same reason.
 Also, text that has no English row in the game's translation table, and text that is broken by hitting another row of the table, is shown in Japanese.
 
-With this MOD installed, the three stopped scenes run through the Japanese prompts instead, and the answers come out in English.
+With this MOD installed, the two stopped scenes run through the Japanese prompts instead, and the answers come out in English.
 Missing and broken translations are shown as English text.
 
 | Scene in English | Without the MOD | This MOD |
 | --- | --- | --- |
 | Signing up at the colosseum | The match does not start | The match starts. The opponent's name and description are in English |
 | After winning at the colosseum | Stops without the closing text | The match summary is shown in English |
-| Lines of the Russian Roulette host | Stops | Shown in English |
 | Colosseum reception, gambling screens, inn room names, record headings | Left in Japanese | English |
 | A date range such as `14日前-7日前` | `14日前-7 days ago` | `From 14 to 7 days ago` |
 | Lines for the hero moving, a hired companion joining, and buying an item | The first half is left in Japanese | English |
+| The lodging rules given to the innkeeper when you talk to them | Left in Japanese | English |
+| The page button when there are many choices | `次` | `Next` |
+| The words for enemies and allies given to the judgment of an enemy's turn | Left in Japanese | English |
+| The life records written when you rest at an inn and when the innkeeper lodges you | Left in Japanese | English |
 
 - Nothing changes in Japanese
-- If a later version of the game has the three functions, the game's functions are used
-- For the three scenes, the Japanese prompt is sent with one added line telling the model to write in English. The wording differs from the game's English prompts
+- In Traditional Chinese too, text that has no Traditional Chinese translation in the game is shown in English
+- If a later version of the game has the missing functions, the game's functions are used
+- For the two scenes, the Japanese prompt is sent with one added line telling the model to write in English. The wording differs from the game's English prompts
 - There are no settings
 
 #### When something goes wrong
@@ -545,7 +549,7 @@ and any other keys are ignored (a roster made with another tool can be used too)
 When the game language is English, names are chosen from the English roster `npc.default.en.json` (about 300 names each and about 150 epithets).
 English epithets go after the name (`Arthur the Silent`).
 To replace it, copy it to `npc.en.json` in the same folder and edit that (it takes priority).
-Other languages use the Japanese roster.
+Other languages (such as Traditional Chinese) also use the English roster.
 
 Which name is used is drawn at that moment, so if you regenerate the world the cast changes too.
 Once a name has been given, however, it does not change (the rename is also written to the save,
@@ -1676,7 +1680,8 @@ so if you put it in the location above, or point the `Rules file location` setti
 With the English display, the game sends English instructions, so English rules are read from a separate file.
 Its name is the Japanese file's name with `.en` inserted before the extension (`llm_replacements.default.en.txt` for the bundled one, `state\llm_prompt_replace\llm_replacements.en.txt` for your own).
 The order of locations is the same as in the table above. If you wrote a file in the `Rules file location` setting, the loader reads that file name with `.en` inserted (`alias.en.txt` for `alias.txt`, or `llm_replacements.en.txt` inside the folder).
-The settings screen edits only the Japanese rules, so edit the English rules by hand.
+Displays in other languages (such as Traditional Chinese) also read the English rules.
+The settings screen edits the rules read for the current display.
 
 It works both when the LLM runs locally (llama.cpp) and when you connect to an external service with an API key.
 You can confirm it is working by `[REPLACE]` appearing in `out\prompt_bloat.log`.
@@ -3480,7 +3485,7 @@ If you have less than the set amount, it is refused at the moment you press the 
 > With a 1-week setting, they say "an inn by the week", and tell you the changed room names and room prices (including amounts changed by town incidents).
 > The innkeeper's memory of the stay is also kept with the actual contents, such as "1 week" or "shared room".
 > Memories that already exist and conversations already held are not corrected.
-> This is aligned only when the game's language is Japanese.
+> The memories are aligned only when the game's language is Japanese.
 
 #### Integration API for other MODs (version 5)
 
@@ -8182,7 +8187,7 @@ The augmentations themselves are not written to the save.
 Each time of a procedure, failure or removal, one line `〈施術の記録〉` (a procedure record) is left in the life record.
 To erase all the augmentations, delete that playthrough's file.
 
-### `351_blacksmith_overhaul`: Forging at the blacksmith: the smith's skill and your strikes decide the result
+### `351_blacksmith_overhaul`: Blacksmith overhaul
 
 "Upgrade Gear" (`装備の強化を`) in a conversation with the blacksmith's owner opens the "Forge" (`鍛冶場`) screen instead of the unmodded upgrade screen.
 
@@ -8256,8 +8261,9 @@ From level 6, a material is required.
 
 - The +n mark on an item's picture appears only inside the Forge screen. It does not appear on the game's own screens such as the inventory screen
 - An item put in the equipment slots (`333_equipment_slots`) does not appear in the inventory grid, so take it off when you want to forge it
+- When the window is wider than 16:9 and the screen does not fit, scroll the middle panel and the description on the left with the mouse wheel or the scroll bar. Dragging the contents does not scroll them (it moves items on the bench or the material tray)
 
-### `352_craft_overhaul`: Crafting at a workbench: see the ideas and the expected result before you craft
+### `352_craft_overhaul`: Craft overhaul
 
 The crafting icon opens the "Workbench" (`作業台`) screen instead of the game's crafting screen.
 
@@ -8374,7 +8380,7 @@ When you place the next item, it is replaced by the bar of expected result.
 - Skill is remembered for each pair of world and protagonist
 - In a window that is narrow horizontally, the cells of the placement areas become smaller than the cells of the inventory
 
-### `353_unarmed_combat`: Fight bare-handed with damage that matches your strength
+### `353_unarmed_combat`: Unarmed combat expansion
 
 In the unmodded game, when the protagonist attacks without a weapon, almost no damage comes out regardless of attack power.
 With this MOD installed, a bare-handed attack becomes as strong as the attack power suggests, and grows with unarmed mastery, which rises the more you punch, and with the gauntlets you wear.

@@ -1,4 +1,9 @@
 {
+  "要約": "summary",
+  "主要産業{number}": "industry {number}",
+  "特産品{number}": "product {number}",
+  "供給過多品{number}": "surplus good {number}",
+  "不足品{number}": "shortage good {number}",
   "（価格{percent:+d}%）": "(Price {percent:+d}%)",
   "（特産品）": "(Specialty)"
 }

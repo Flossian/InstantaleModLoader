@@ -24,7 +24,10 @@ import os
 import sys
 import threading
 
-from instantale_modloader import expressions, frames, llm, modnpc, state, ui
+from instantale_modloader import expressions, frames, i18n, llm, modnpc, state, ui
+
+#: プロンプトに足す説明の頭の訳（`lang/<言語>.json`。プロンプトの言語で引く。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "conversation_expressions.log"
 
@@ -49,38 +52,35 @@ PORTRAIT_WIDGET = "character_image"
 
 #: 表情の説明（型の description と【返答の要素】の1行）の頭。続く表情の一覧の説明はローダの窓口のもの。
 #: 一覧は `343_` の追加の表情で変わるので、プロンプトを組むたびに `guide` / `guide_line` で組む。
-GUIDE_HEAD = "この返答を言うときの話し手の表情。"
-GUIDE_LINE_HEAD = "- 表情: あわせて、返答文を言うときのあなたの表情(expression)を出力する。"
+#: ほかの言語の頭は `lang/<言語>.json`。ゲームの英語の返事のプロンプトの【返答の要素】は
+#: `- content_violation: …` の形の行が並ぶので、英語の頭はその形に揃え、末尾の空白1つで一覧の説明に続ける。
+GUIDE_HEAD = i18n.mark("この返答を言うときの話し手の表情。")
+GUIDE_LINE_HEAD = i18n.mark("- 表情: あわせて、返答文を言うときのあなたの表情(expression)を出力する。")
 
 #: 基本表情の一覧での説明（表情の一覧を登録した MOD が無いときと同じ）。
 GUIDE = GUIDE_HEAD + expressions.GUIDE
 GUIDE_LINE = GUIDE_LINE_HEAD + expressions.GUIDE
 
-#: 言語ごとの頭（言語コード → 文）。ゲームの英語の返事のプロンプトの【返答の要素】は
-#: `- content_violation: …` の形の行が並ぶので、その形に揃える。表に無い言語は日本語の頭と日本語の説明。
-GUIDE_HEADS = {"ja": GUIDE_HEAD,
-               "en": "The speaker's facial expression while saying this reply. "}
-GUIDE_LINE_HEADS = {"ja": GUIDE_LINE_HEAD,
-                    "en": "- expression: Also output your facial expression (expression) "
-                          "while saying the reply. "}
-
 
 def guide_language(lang=None):
-    """説明の言語。`lang`（省けば今のプロンプトの言語）の頭が表に無ければ日本語。"""
-    code = lang or llm.prompt_language()
-    return code if code in GUIDE_LINE_HEADS else "ja"
+    """説明の言語。`lang` を省けば今のプロンプトの言語。
+
+    頭は `t` が、一覧の説明は窓口 `expressions.guide` が、どちらも表に無い言語を英語に落とす（TECH.md §5.17）。
+    前の版は表に無い言語を日本語にしていた。
+    """
+    return lang or llm.prompt_language()
 
 
 def guide(lang=None):
     """型の description（今の表情の一覧から組む）。`lang` は説明の言語（省けば今のプロンプトの言語）。"""
     code = guide_language(lang)
-    return GUIDE_HEADS[code] + expressions.guide(code)
+    return t(GUIDE_HEAD, _lang=code) + expressions.guide(code)
 
 
 def guide_line(lang=None):
     """【返答の要素】に足す1行（今の表情の一覧から組む）。`lang` は `guide` と同じ。"""
     code = guide_language(lang)
-    return GUIDE_LINE_HEADS[code] + expressions.guide(code)
+    return t(GUIDE_LINE_HEAD, _lang=code) + expressions.guide(code)
 
 #: いま見せている表情（`sys` の属性。注入し直しても続きが分かる）。
 SHOWN_ATTR = "_mod347_shown_expression"

@@ -58,7 +58,7 @@ import re
 import sys
 import time
 
-from instantale_modloader import choices, durations, frames, i18n, llm, text_filters, ui
+from instantale_modloader import choices, durations, frames, i18n, llm, prompts, text_filters, ui
 from instantale_modloader.state import WorldSettings
 
 #: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
@@ -356,21 +356,17 @@ PROMPT_RECORDS_EN = (
     (re.compile(r"(?P<head>You spent )" + _EN_COUNT + r" years?(?= mastering new techniques)"),
      "learn_new_skill"),
 )
-#: 言語ごとの錨（`llm.for_language(..., fallback="ja")` で引く。行の無い言語は日本語の錨）。
+#: 言語ごとの錨（`t.pick` で引く。行の無い言語は英語の錨。前は日本語の錨だった）。
 PROMPT_RULES_BY_LANG = {"ja": PROMPT_RULES, "en": PROMPT_RULES_EN}
-#: 言語ごとの記録の錨（日本語は `RECORD_YEARS_RE` と `PROMPT_RULES` の phase の規則で扱う）。
+#: 言語ごとの記録の錨（日本語は `RECORD_YEARS_RE` と `PROMPT_RULES` の phase の規則で扱う。行の無い言語は英語）。
 PROMPT_RECORDS_BY_LANG = {"en": PROMPT_RECORDS_EN}
-#: 言語ごとの手掛かり（当たらなかったときのログ用）。
+#: 言語ごとの手掛かり（当たらなかったときのログ用。引き方は錨と同じ）。
 PROMPT_MARKS_BY_LANG = {"ja": PROMPT_MARKS,
                         "en": ("Remaining training period", "[Training Log]",
                                "enroll in a training facility", "enter the training facility")}
-#: プロンプトに入れる長さの呼び名。単位 → (1 のとき, 2 以上のとき)。行の無い言語は `length_text` の原文。
-PROMPT_LENGTH_FORMS = {
-    "en": {"year": ("1 year", "{count} years"), "month": ("1 month", "{count} months"),
-           "day": ("1 day", "{count} days")},
-}
-#: 残りの量が幅になるときの形（行の無い言語は `budget_text` と同じ `〜`）。
-PROMPT_RANGE_FORMS = {"en": "{shortest} to {longest}"}
+# プロンプトに入れる長さの呼び名と幅の形は、画面の原文（`SHOWN_LENGTHS` / `SHOWN_RANGE`）をプロンプトの言語で引く
+# （`prompt_length` / `prompt_budget`。日本語は `length_text` と `〜`）。
+# 前はコードの英語の表（`PROMPT_LENGTH_FORMS` / `PROMPT_RANGE_FORMS`）で、`lang/en.json` と同じ字だった。
 
 # ワールド個別の設定の控え。
 # 書くのは同梱の tool.py だけ。ゲーム中はこの MOD が読む。
@@ -575,21 +571,22 @@ def shown_budget(years, budget=None):
 def prompt_length(days, lang=None):
     """日数を、プロンプトの言語 `lang`（省けば `llm.prompt_language()`）の長さの呼び名に。
 
-    `PROMPT_LENGTH_FORMS` に行の無い言語（日本語）は `length_text` の原文。
+    日本語は `length_text` の原文。ほかの言語は `lang/<言語>.json`（表に無い言語は英語。TECH.md §5.17）。
     """
-    forms = llm.for_language(PROMPT_LENGTH_FORMS, lang)
-    if not forms:
+    lang = lang or llm.prompt_language()
+    if lang == "ja":
         return length_text(days)
     unit, count = length_parts(days)
-    one, many = forms[unit]
-    return one if count == 1 else many.format(count=count)
+    one, many = SHOWN_LENGTHS[unit]
+    return t(one, _lang=lang) if count == 1 else t(many, count=count, _lang=lang)
 
 
 def prompt_budget(years, budget=None, lang=None):
     """残りの量の、プロンプトの言語の言い方。触らないなら None。"""
-    between = llm.for_language(PROMPT_RANGE_FORMS, lang) or "{shortest}〜{longest}"
+    lang = lang or llm.prompt_language()
     return _budget_lengths(years, budget, lambda days: prompt_length(days, lang),
-                           lambda shortest, longest: between.format(shortest=shortest, longest=longest))
+                           lambda shortest, longest: t(SHOWN_RANGE, shortest=shortest, longest=longest,
+                                                       _lang=lang))
 
 
 def en_count(word):
@@ -651,7 +648,7 @@ def _reprompt_translated(text, rules, activity, phase, budget, lang):
 
         new = pattern.sub(one, new)
     if phase:
-        for pattern, kind in llm.for_language(PROMPT_RECORDS_BY_LANG, lang) or ():
+        for pattern, kind in t.pick(PROMPT_RECORDS_BY_LANG, _lang=lang) or ():
             def record(match, kind=kind):
                 years = en_count(match.group("y"))
                 if not years:
@@ -677,12 +674,12 @@ def reprompt(text, activity=None, phase=False, budget=None, lang=None):
 
     錨と長さの呼び名はプロンプトの言語 `lang`（省けば `llm.prompt_language()`）で選ぶ。
     英語のプロンプトは英語の錨（`PROMPT_RULES_EN`）で英語の長さ（`3 months`）に直す。
-    行の無い言語は日本語の錨（`llm.for_language(..., fallback="ja")`）。
+    行の無い言語は英語の錨（`t.pick`。前は日本語の錨だった）。
     """
     if not LLM_PERIOD_WORDING or not isinstance(text, str) or not text:
         return None
     lang = lang or llm.prompt_language()
-    rules = llm.for_language(PROMPT_RULES_BY_LANG, lang, fallback="ja")
+    rules = t.pick(PROMPT_RULES_BY_LANG, _lang=lang)
     if rules is not PROMPT_RULES:
         return _reprompt_translated(text, rules, activity, phase, budget, lang)
     new = text
@@ -1199,12 +1196,13 @@ def apply(ctx):
 
     text_filters.on(owner, ctx, training_text, write=write)
 
-    def rewrite_outgoing(texts, site):
-        """AI へ出ていく頼み文の年数を実際の期間に直す。
+    # 窓口の後の段（late）。前の版の `llm.wrap_outgoing` と同じく、ほかの窓口の書き換えの後に登録の新しい順で走る
+    # （TECH.md §5.18）。頼みの名前では絞らない（前の版も全部の送信の本文を錨で見ていた）。
+    reworded = prompts.window(owner, ctx, None, write=write, late=True)
 
-        ここが持つのは何をどう書き換えるかだけで、仕掛け先の選択と
-        「1回の推論で1回だけ」はローダ側（`llm.wrap_outgoing`。TECH.md §5.3）。
-        ローカルもクラウドも同じ1か所を通る。
+    @reworded.edit
+    def reword_prompt(p):
+        """AI へ出ていく頼み文の年数を実際の期間に直す（本文ごとに `reprompt`）。
 
         窓（`state`）はわざとスレッドをまたぐ形にしてある（`315_` と同じ）。
         訓練の `execute` はワーカースレッドで走り、送信はそこからさらに
@@ -1212,20 +1210,20 @@ def apply(ctx):
         またいだぶん無関係な推論にも掛かりうるが、
         錨が訓練の頼み文にしか無い言い回しなので実害は無い。
 
-        書き換えに失敗しても本文はそのまま送られる（ローダが握る）。
+        書き換えに失敗しても本文はそのまま送られる（ローダの窓口が握る）。
         描写の年数がずれるだけで、遊びは止めないほうがよい。
         """
         window = state["phase"]
-        # 錨と長さの呼び名はプロンプトの言語で選ぶ（この口にはリクエストの言語が渡らない。TECH.md §5.3）。
-        lang = llm.prompt_language()
-        marks = llm.for_language(PROMPT_MARKS_BY_LANG, lang, fallback="ja")
-        result, changed = [], False
-        for content in texts:
-            new = reprompt(content, window.get("activity") if window else None,
-                           phase=window is not None, budget=fresh_budget(), lang=lang)
+        # 錨と長さの呼び名はその頼みのプロンプトの言語で選ぶ（前の版は `llm.prompt_language()`）。
+        lang = p.lang
+        marks = t.pick(PROMPT_MARKS_BY_LANG, _lang=lang)
+        activity = window.get("activity") if window else None
+        budget = fresh_budget()
+
+        def one(content):
+            new = reprompt(content, activity, phase=window is not None, budget=budget, lang=lang)
             if new is not None:
-                changed = True
-                write("prompt at {}: the years became the real period".format(site))
+                write("prompt at {}: the years became the real period".format(p.manager))
             elif any(mark in content for mark in marks):
                 # 訓練の頼み文なのに1つも当たらなかった。
                 # ゲームの言い回しが実測から変わったときのために、その一節だけ残す。
@@ -1233,15 +1231,15 @@ def apply(ctx):
                     at = content.find(mark)
                     if at >= 0:
                         write("prompt at {} kept as is: ...{}...".format(
-                            site, content[max(0, at - 30):at + 50]))
+                            p.manager, content[max(0, at - 30):at + 50]))
                         break
-            result.append(new if new is not None else content)
-        return result if changed else None
+            return new
+
+        p.each(one)
 
     # 設定は遊んでいる最中に変わりうる（ワールド個別の上書きも含む）ので、
     # 切ってあっても仕掛けておく。旗は `reprompt` が呼ばれた時に見るので、
     # 切ってあれば即 None を返し、他の推論の邪魔はしない。
-    llm.wrap_outgoing(ctx, rewrite_outgoing, label="training custom")
 
     # ============================================================ 手持ちの確認
     def on_button_press(self, entry, button_index):

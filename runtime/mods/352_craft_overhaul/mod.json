@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "feature",
   "name": {
-    "en": "Crafting at a workbench: see the ideas and the expected result before you craft",
-    "ja": "クラフトを、作る前に案と出来の見込みが見える作業台にする"
+    "en": "Craft overhaul",
+    "ja": "クラフトオーバーホール"
   },
   "description": {
     "en": "Replaces the crafting screen with a workbench. Drag a base item (its name and kind carry over), up to four materials (used up) and a tool (kept) onto it, write what you want, and get two or three ideas: steady, standard and bold. Materials alone can be combined too. Each idea shows the item's picture, kind, rarity, the expected range of its strength and what is left over, and you craft the one you pick. The strength grows from the materials toward a ceiling set by your dexterity, intelligence, level and a crafting skill that rises as you craft; how far it grows depends on how well each idea suits the materials.",

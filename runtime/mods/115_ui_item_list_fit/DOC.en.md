@@ -20,4 +20,4 @@ If the item count overflows even at the maximum number of columns, a note to tha
 so raise `Most columns to use` (`列数の上限`).
 The structure of the list that was found (type, parent, row count, rectangle) is also written to the same log.
 
-<!-- ja-source: 0=da39a3ee5e 1=2acbb3c6cf -->
+<!-- ja-source: 0=da39a3ee5e 1=cb651c132c -->

@@ -1899,12 +1899,15 @@ with i18n.override("en"):
 # ============================================================ 英語のプロンプト
 print("=== 英語のプロンプト（ゲームの英語のプロンプトに入る文は英語。TECH.md §5.3） ===")
 JA_FRAGMENTS = ("【この人物", "【この街で", "【これまでの会話", "<状況:", "casual_responseとして", "【この依頼の発端")
+# 英語の文は MOD の lang/en.json（原文がキー。TECH.md §5.17）。
+with io.open(os.path.join(os.path.dirname(MOD), "lang", "en.json"), encoding="utf-8") as _fh:
+    EN = json.load(_fh)
 
 # -- 日本語表示の文は前と同じ（定数の値を写して比べる）。
 check("日本語の end_text は原文のまま",
-      mod.for_language(mod.END_TEXTS, mod.END_TEXT) == "<行動: 依頼の話を切り出すため、会話を切り上げた>")
+      mod.end_text("ja") == mod.END_TEXT == "<行動: 依頼の話を切り出すため、会話を切り上げた>")
 check("日本語の見出しは原文のまま",
-      mod.prompt_text(mod.COMPLETED_HEADING, mod.COMPLETED_HEADING_EN)
+      mod.prompt_text(mod.COMPLETED_HEADING)
       == "【この人物が出した依頼のうち、既に片付いているもの】")
 
 # 足す文の言語はリクエストの言語（ローダの `modnpc` が渡す `info["lang"]`。包んだ会話の関数のモジュールの言語）で決まる。
@@ -1935,16 +1938,16 @@ try:
     check("英語のモジュールの会話関数にも包みが立つ", all(target in ctx.hooks for target in EN_CONV_TARGETS),
           [target for target in EN_CONV_TARGETS if target not in ctx.hooks])
     with i18n.override("en"):
-        check("英語の end_text", mod.for_language(mod.END_TEXTS, mod.END_TEXT)
-              == "<Action: Cut the conversation short to bring up a quest>")
+        check("英語の end_text", mod.end_text()
+              == "<Action: Cut the conversation short to bring up a quest>", mod.end_text())
         end_quest(ctx, app, "71")
         body = body_of(ctx, app, "62", EN_CONV_TARGETS[0])
-        check("英語の離れていた節", mod.ABSENCE_HEADING_EN in body
+        check("英語の離れていた節", EN[mod.ABSENCE_HEADING] in body
               and "テストプレイヤー left this place for a while" in body, body)
-        client_en = body[body.index(mod.COMPLETED_HEADING_EN):].split("\n\n")[0] \
-            if mod.COMPLETED_HEADING_EN in body else ""
+        client_en = body[body.index(EN[mod.COMPLETED_HEADING]):].split("\n\n")[0] \
+            if EN[mod.COMPLETED_HEADING] in body else ""
         check("英語の依頼人の節（戻って最初は切り出さなくてよいを外す）",
-              client_en.startswith(mod.COMPLETED_HEADING_EN + "\n- 水門の点検\n")
+              client_en.startswith(EN[mod.COMPLETED_HEADING] + "\n- 水門の点検\n")
               and client_en.endswith("as the correct one."), body)
         check("日本語の文は入らない", not any(word in body for word in JA_FRAGMENTS), body)
         opening = opening_of(ctx, app, "62", EN_CONV_TARGETS[3])
@@ -1952,7 +1955,7 @@ try:
             "\n<Situation: テストプレイヤー has settled your quest \"水門の点検\", received the reward, and come back. "
             "As the client, say a first line that reflects that it has been settled. Do not say it was quick>"), opening)
         rule = rule_of(ctx, app, "62", EN_CONV_TARGETS[0])
-        check("英語の返事の決まり", rule == "元の決まり\n" + mod.REPORT_RULE_EN.format(player="テストプレイヤー"), rule)
+        check("英語の返事の決まり", rule == "元の決まり\n" + EN[mod.REPORT_RULE].format(player="テストプレイヤー"), rule)
         town = body_of(ctx, app, "63", EN_CONV_TARGETS[0])
         check("英語の噂の節（要約が空なら区切りを落とす）",
               "【Quests テストプレイヤー is rumored to have settled in this town】\n" in town
@@ -1966,7 +1969,7 @@ try:
         finish_talk(ctx, app, "62")
         part = body_of(ctx, app, "62", EN_CONV_TARGETS[0])
         check("話し終えたら英語の切り出さなくてよいが付く",
-              "as the correct one." + mod.COMPLETED_QUIET_EN + "\n\n" in part, part)
+              "as the correct one." + EN[mod.COMPLETED_QUIET] + "\n\n" in part, part)
     # 画面の言語が日本語でも、英語のモジュールの会話（英語のプロンプト）には英語の文を足す
     en_town = body_of(ctx, app, "63", EN_CONV_TARGETS[0])
     check("画面が日本語でも英語のプロンプトには英語の噂の節",
@@ -1974,7 +1977,7 @@ try:
           and not any(word in en_town for word in JA_FRAGMENTS), en_town)
     end_quest(ctx, app, "71")
     body = body_of(ctx, app, "62")
-    check("日本語表示に戻すと日本語の節", mod.ABSENCE_HEADING in body and mod.ABSENCE_HEADING_EN not in body, body)
+    check("日本語表示に戻すと日本語の節", mod.ABSENCE_HEADING in body and EN[mod.ABSENCE_HEADING] not in body, body)
 finally:
     clear_clients(ctx)
     sys.modules.pop(EN_MANAGER, None)

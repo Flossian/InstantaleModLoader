@@ -159,4 +159,4 @@ If you delete it, that playthrough's growth returns to the original.
 | It does not follow the town ranges | `out\town_quest_difficulty.log`. Lines in the form `初訪問: 土地 9 range(1, 77) -> 8〜12 を引いた [10, 8, 12]` (first visit: land 9, range(1, 77), drew from 8 to 12: [10, 8, 12]) or `探す: 土地 9 randint(1, 76) -> 8〜12 を引いた 11` (search: land 9, randint(1, 76), drew from 8 to 12: 11) appear every time. If `範囲を決めていない` (no range set) appears, that town's range in that world is not saved |
 | No world appears on the settings screen | Worlds without the world skeleton (`worlds\<world name>\world_data.json`) do not appear |
 
-<!-- ja-source: 0=da39a3ee5e 1=06ecbbce03 2=8bc024e7bf 3=064b1f0a65 4=db8c8f8198 5=e9e67be3d2 6=442c3ca43f 7=7a0f4f17d9 -->
+<!-- ja-source: 0=da39a3ee5e 1=06ecbbce03 2=8bc024e7bf 3=cdea2b48b6 4=1a886604d6 5=0511961025 6=728e00160c 7=7a0f4f17d9 -->

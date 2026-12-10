@@ -231,9 +231,11 @@ try:
               and not any("぀" <= ch <= "鿿" for ch in line), line)
     check("英語の型の説明は英語", MOD.guide("en").startswith("The speaker's facial expression")
           and "smile=smiling" in MOD.guide("en"), MOD.guide("en"))
-    check("表に無い言語は日本語の頭と日本語の説明", MOD.guide_line("ru") == MOD.GUIDE_LINE, MOD.guide_line("ru"))
-    check("窓口の説明も表に無い言語は日本語（頭と説明の言語が揃う）",
-          expressions.guide("ru") == expressions.guide("ja"), expressions.guide("ru"))
+    # 表に無い言語は、頭（lang/ の表）も一覧の説明（窓口）も英語に落ちる（TECH.md §5.17）
+    check("表に無い言語は英語の頭と英語の説明", MOD.guide_line("ru") == MOD.guide_line("en")
+          and MOD.guide_line("zh-Hant") == MOD.guide_line("en"), MOD.guide_line("ru"))
+    check("窓口の説明も表に無い言語は英語（頭と説明の言語が揃う）",
+          expressions.guide("ru") == expressions.guide("en"), expressions.guide("ru"))
     args = {"response_prompt_instruction": "[Elements of a Reply]\n"}
     on_prompt({"site": "conversation_facilitator", "npc_id": "8", "args": args, "lang": "en"})
     check("info の言語（リクエストの言語）で説明を選ぶ（画面が日本語でも）",

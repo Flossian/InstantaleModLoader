@@ -77,4 +77,4 @@ If it cannot be read, it hooks all four (the methods that are not installed are 
 `python tools\tests\test_visual_changes_based_on_equipment.py`.
 With a fake app, LLM and image generation function, it runs through the narrowing of words passed to SD1.5, how they are added, saving, the NPC regeneration path and the protagonist image path.
 
-<!-- ja-source: 0=da39a3ee5e 1=40a763827b 2=e9400fe275 3=657781c04c 4=c9f91edb09 5=191be0a598 6=94c3622145 7=cf74b0fe34 8=1688f6452c -->
+<!-- ja-source: 0=da39a3ee5e 1=40a763827b 2=286c2a592b 3=851f5459c1 4=c9f91edb09 5=379e0ec154 6=d07ffeb9af 7=cf74b0fe34 8=1688f6452c -->

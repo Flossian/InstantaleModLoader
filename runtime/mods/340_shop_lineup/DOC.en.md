@@ -79,4 +79,4 @@ From the next time a lineup is made, it returns to the game's instruction (one w
 | The keeper of an inn or a blacksmith answers "this is not a shop" | The `talk: added selling_response` line in the same log. If it is missing, the person you are talking to is not that facility's keeper, or the facility is not showing `Trade` |
 | The trade screen does not open | The exception in `out\modloader.log`. If the keeper cannot be obtained, the game cannot start trading |
 
-<!-- ja-source: 0=da39a3ee5e 1=dc200631f8 2=556ef5df65 3=151a38c158 4=d7d9e4a6a9 5=466a847e54 6=024c67b8db 7=b77d66f9a4 -->
+<!-- ja-source: 0=da39a3ee5e 1=4d05370ebd 2=43fe5d83db 3=151a38c158 4=d7d9e4a6a9 5=466a847e54 6=024c67b8db 7=b77d66f9a4 -->

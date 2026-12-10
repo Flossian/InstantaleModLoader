@@ -7,7 +7,9 @@
   "{name}はパーティを離れた。": "{name} left the party.",
   "……こんな場所で放り出すわけにはいかない。人の居る場所まで戻ろう。": "...You can't abandon them in a place like this. Head back to somewhere with people first.",
   "（今は別れ話を切り出せない）": "(You can't bring up parting ways right now)",
+  "{name}と別れ、パーティから外れてもらった": "Parted ways with {name}, who left the party",
   "その仲間": "your companion",
+  "その仲間\n#end_text": "that companion",
   "{name}はパーティに残り、引き続き行動を共にすることになった。": "{name} stays in the party and will keep traveling with you.",
   "{name}は{place}に留まることになった。": "{name} will stay at {place}."
 }

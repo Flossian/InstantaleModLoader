@@ -80,9 +80,9 @@ def main():
                 and prices.inn_room_name(app, "kennel", lang="en") == "Doghouse"
                 and prices.inn_room_name(app, "bunk", lang="en") == "Simple Bed"
                 and prices.inn_room_name(app, "luxury_suite", lang="en") == "Luxury Room")
-    ok &= check("日本語・表に無い言語は原文（英語へ落とさない）",
+    ok &= check("日本語は原文、表に無い言語は英語の形",
                 prices.inn_room_name(app, "bunk", lang="ja") == "簡易寝台"
-                and prices.inn_room_name(app, "bunk", lang="ru") == "簡易寝台")
+                and prices.inn_room_name(app, "bunk", lang="xx") == "Simple Bed")
     ok &= check("言語を渡しても知らない部屋は None", prices.inn_room_name(app, "tent", lang="en") is None)
     prices.declare(prices.INN_ROOM, lambda app, quality=None: {"price": 50, "name": "上等な部屋"}
                    if quality == "private_room" else None, owner="renamed")

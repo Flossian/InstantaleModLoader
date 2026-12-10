@@ -14,7 +14,8 @@
   会話     … 宿屋・鍛冶屋の主との会話のボタンの先頭に入れる（1度だけ）。主でない人・店の主・素データに無い宿屋の主には入れない
   傾向     … 店の売買の間だけ、ゲームのプロンプトの2文を店の種類ごとの文へ差し替える。
              雑貨屋の2文目と、店でない施設・MOD の施設は差し替えない。終わったら目印を下ろす。
-             品は種類で落とさない（混入は可）
+             品は種類で落とさない（混入は可）。差し替えはローダの窓口の後の段で、英語のプロンプトには英語の文
+             （日本語の結果は前の版と同じ字）
   窓口     … 傾向の一文を窓口 `shop_lineup` に出す（312 の入れ替えが聞く）
 """
 import importlib.util
@@ -135,6 +136,10 @@ class FakeCtx:
     def log_exc(self, msg):
         self.errors.append(msg)
 
+    def resolve(self, target):
+        """ローダの窓口が送り口を包むときに引く（偽の ctx では何も引かない）。"""
+        return None, None, object()
+
     def wrap(self, target, **kw):
         def decorator(func):
             self.hooks[target] = func
@@ -142,12 +147,23 @@ class FakeCtx:
         return decorator
 
 
-REWRITES = []
+#: 品揃えの頼みの送り口（日本語用と英語）。差し替えはローダの窓口の後の段（`prompts.window(late=True)`）に預けてある。
+SHOP_SEND = "scripts.llm.llm_manager:send_request"
+SHOP_SEND_EN = "scripts.llm.english.llm_manager:send_request"
+SHOP_MANAGER = "shop_item_generator_ordinary"
 
 
-def fake_wrap_outgoing(ctx, rewrite, **kw):
-    REWRITES.append(rewrite)
-    return None
+def rewrite(texts, site=None, manager=SHOP_MANAGER, target=SHOP_SEND):
+    """品揃えの頼み1回ぶんの送信をローダの窓口（`llm.send_through`）に通す。本文が替われば並び、替わらなければ None。
+
+    前の版は送り口の書き換え（`llm.wrap_outgoing` の `rewrite(texts, site)`）を直に呼んでいた。`site` はその名残。
+    """
+    sent = []
+    message = [{"role": "user", "content": text} for text in texts]
+    llm.send_through(target, False, lambda manager_name, message, structure=None: sent.append(message) or "ok",
+                     (manager, message, None), {})
+    out = [turn["content"] for turn in sent[0]]
+    return None if out == list(texts) else out
 
 
 def setup():
@@ -161,17 +177,13 @@ def setup():
     spec.loader.exec_module(module)
     if hasattr(sys, module.STORE_ATTR):
         delattr(sys, module.STORE_ATTR)
-    saved, llm.wrap_outgoing = llm.wrap_outgoing, fake_wrap_outgoing
-    REWRITES.clear()
     # 売買の前後と雛形から並べる前後はローダの窓口 `shopping` が包む。偽の ctx は世代を持たないので、
     # 包みの印と登録を忘れさせないと、新しい ctx に包みが渡らない。
     from instantale_modloader import shopping
     shopping.reset()
-    try:
-        ctx = FakeCtx(OUT_DIR)
-        module.apply(ctx)
-    finally:
-        llm.wrap_outgoing = saved
+    llm.reset_requests()
+    ctx = FakeCtx(OUT_DIR)
+    module.apply(ctx)
     return module, ctx
 
 
@@ -474,9 +486,10 @@ check("説明の文に「それ以外」の行が無ければ末尾に足す",
 check("例外を出していない（会話の LLM）", not ctx.errors, ctx.errors)
 
 print("品揃えの傾向")
-check("送り口に1つ登録", len(REWRITES) == 1, REWRITES)
-rewrite = REWRITES[0]
-prompt = "【指示】\n" + GAME_SENTENCE_1 + "\n【現在地】\nテスト{kind}"
+late_owners = [owner for owner in llm.request_owners() if owner.startswith(module.OWNER + "@prompts:late:")]
+check("窓口の後の段に品揃えの頼みの名前で1つ登録", late_owners == [
+    module.OWNER + "@prompts:late:shop_additional_item_generator_ordinary,shop_item_generator_ordinary"], late_owners)
+prompt ="【指示】\n" + GAME_SENTENCE_1 + "\n【現在地】\nテスト{kind}"
 prompt_2 = "【指示】\n" + GAME_SENTENCE_2 + "\n【エリアの構造】"
 check("売買の外では差し替えない", rewrite([prompt], "chat") is None)
 
@@ -496,12 +509,12 @@ def make_orig(kind):
     return orig
 
 
-def shop_at(kind, facility_id="30", owner="8"):
+def shop_at(kind, facility_id="30", owner="8", orig=None):
     facility = make_facility(ctx, facility_id, kind, owner, hooked=False)
     facility.config = {"goods": [{"item_category": {"type": "weapon"}}, {"item_category": {"type": "healing_item"}}]}
     app5 = types.SimpleNamespace(world=world4, player=types.SimpleNamespace(location=facility, current_area="5"))
     seen.clear()
-    result = ctx.hooks[SHOP_TARGET](make_orig(kind), Manager(app5), "売買する")
+    result = ctx.hooks[SHOP_TARGET]((orig or make_orig)(kind), Manager(app5), "売買する")
     return result, seen.get("texts")
 
 
@@ -513,7 +526,65 @@ check("宿屋: 2文目も差し替える", GAME_SENTENCE_2 not in texts[1] and "
 check("ほかの文はそのまま", texts[2] == "関係の無い頼み", texts[2])
 check("終わりの記録（種類の内訳）", "done at inn 30: rewrites=2 dropped=0 goods=2" in log_text(), log_text())
 check("店の名前がプロンプトに載っていたかの記録", "shop name in prompt: yes" in log_text(), log_text())
+# 前の版（送り口で `str.replace`）の結果と同じ字（前の版の宿屋の文の写し）
+check("日本語: 宿屋の差し替えの結果は前の版と同じ字", texts[0] == prompt.format(kind="inn").replace(
+    GAME_SENTENCE_1,
+    "ここは宿なので、並べる品は料理・飲み物・酒が中心になる。回復薬も少しだけ置き、ほかの品が少し混じってもよい。"
+    "許可されたリストの各段階ごとに、食料か飲み物（酒を含む）の回復アイテムを一つずつ生成する。"
+    "それに加えて、この宿で出てきそうな料理・飲み物・酒を自由にいくつか作成し、回復薬も一つか二つ作成する。")
+      and texts[1] == prompt_2.replace(
+          GAME_SENTENCE_2,
+          "ここは宿なので、並べる品は料理・飲み物・酒が中心になる。回復薬も少しだけ置き、ほかの品が少し混じってもよい。"
+          "この宿で出てきそうな料理と、飲み物か酒をそれぞれ一つずつ生成する。"), texts)
+check("日本語: 武器と防具を作らない一文も前の版と同じ字",
+      module.tendency_of("inn", mixed=False) == "ここは宿なので、並べる品は料理・飲み物・酒が中心になる。"
+      "回復薬も少しだけ置き、ほかの品が少し混じってもよい。武器と防具は作らない。")
 check("終わったら目印を下ろす", rewrite([prompt], "chat") is None)
+
+# 英語のプロンプト（地図の英語の行。exe の定数）。目印の英語の形は手で直した表（`data/prompt_map_fixes.json`）の行で、
+# 表にまだ無いときのために検査の中で足す
+from instantale_modloader import prompts as prompts_window  # noqa: E402
+EN_SENTENCE_1 = ("Always generate one weapon and one piece of armor at the lowest value tier, and also one healing item "
+                 "for each tier in the allowed value list. In addition to that, you may freely create several more items.")
+EN_SENTENCE_2 = "Always generate one weapon and one piece of armor."
+EN_HEAD = ("Right now, the player has executed the trade command.Create the items that the person in front of them "
+           "would be likely to offer, appropriate to the current location.")
+en_prompt = EN_HEAD + EN_SENTENCE_1 + "\n[Current location]\nテスト{kind}"
+en_prompt_2 = EN_HEAD + EN_SENTENCE_2 + "\n【Area structure】"
+
+
+def en_orig(kind):
+    def orig(self, choice_text):
+        seen["texts"] = rewrite([en_prompt.format(kind=kind), en_prompt_2], target=SHOP_SEND_EN)
+        return "shopping"
+    return orig
+
+
+_fixes = json.loads(json.dumps(prompts_window._tables()[1]))
+_fixes.setdefault("en", {}).setdefault("*", {}).update({GAME_SENTENCE_1: EN_SENTENCE_1, GAME_SENTENCE_2: EN_SENTENCE_2})
+prompts_window._DATA["fixes"] = _fixes
+try:
+    _r, texts = shop_at("inn", facility_id="31", orig=en_orig)
+finally:
+    prompts_window.reset()
+EN_INN = ("This is an inn, so the goods should center on food, drinks and liquor. "
+          "Keep a few healing potions as well; a few other items may be mixed in.")
+check("英語: 宿屋の2文を英語の傾向の文へ", texts == [
+    en_prompt.format(kind="inn").replace(EN_SENTENCE_1, EN_INN + " For each tier in the allowed value list, generate one "
+                                         "healing item that is food or drink (including liquor). In addition to that, "
+                                         "freely create several dishes, drinks and liquors this inn would likely serve, "
+                                         "and also create one or two healing potions."),
+    en_prompt_2.replace(EN_SENTENCE_2, EN_INN + " Generate one dish and one drink or liquor this inn would likely serve.")],
+      texts)
+check("英語: 終わりの記録", "done at inn 31: rewrites=2" in log_text() and "inn at shop_item_generator_ordinary@en"
+      in log_text(), log_text()[-400:])
+check("英語: 武器と防具を作らない一文は空白でつなぐ", module.tendency_of("inn", mixed=False, lang="en")
+      == EN_INN + " Do not make weapons or armor.")
+check("表に無い言語（zh-Hant・ru）の文は英語", module.tendency_of("blacksmith", lang="zh-Hant")
+      == module.tendency_of("blacksmith", lang="en") and module.replacements("inn", lang="ru")
+      == module.replacements("inn", lang="en") and module.tendency_of("blacksmith", lang="en").startswith("This is a blacksmith"))
+check("日本語の値は lang を省いたときと同じ", module.replacements("specialty_shop", lang="ja")
+      == module.replacements("specialty_shop"))
 
 # 足す文は、差し替える文のある送信でだけ聞く。売買では繋ぎ、一括生成では繋がない。
 from instantale_modloader import shop_lineup  # noqa: E402
@@ -785,6 +856,12 @@ shop_lineup.add_note("928_test", ctx, lambda f: "義肢も並べる" if ui.facil
 check("足す文: 句点で終わらない文には「。」を足す", shop_lineup.notes_of(medic) == "部品も並べる。義肢も並べる。",
       shop_lineup.notes_of(medic))
 shop_lineup.withdraw_note("928_test")
+shop_lineup.add_note("929_test", ctx, lambda f: ("Also parts" if shop_lineup.note_language() == "en" else None)
+                     if ui.facility_type_of(f) == "medical_facility" else None)
+check("足す文: lang を渡すと聞いている間 note_language がその言語で、英語は頭に空白と「.」",
+      shop_lineup.notes_of(medic, lang="en").endswith(" Also parts.") and shop_lineup.note_language() == "ja"
+      and shop_lineup.notes_of(medic) == "部品も並べる。", shop_lineup.notes_of(medic, lang="en"))
+shop_lineup.withdraw_note("929_test")
 check("足す文: 傾向の無い店は (None, None) のまま",
       shop_lineup.lineup_of(make_facility(ctx, "34", "guild", "8", hooked=False)) == (None, None))
 pairs = module.replacements("medical_facility", notes=shop_lineup.notes_of(medic))
@@ -832,8 +909,9 @@ try:
         kinds, text, changed = module.add_selling(["casual_response"], en_text, "blacksmith", llm.prompt_language())
         check("英語: 返答の種類に selling_response", changed and kinds == ["casual_response", "selling_response"], kinds)
         check("英語: 英語の1行を「For any other request」の行の前に入れる",
-              text == en_text.replace(EN_OTHER, module.SELLING_LINES["en"]
-                                      + module.SELLS_BY_LANGUAGE["en"]["blacksmith"] + "\n" + EN_OTHER), text)
+              text == en_text.replace(EN_OTHER, "  - For trade offers: write the reply in selling_response."
+                                      " This smithy sells weapons and armor, and also buys items from customers."
+                                      "\n" + EN_OTHER), text)
         check("英語: 英語の説明の文に日本語の行を入れない", module.SELLING_LINE not in text, text)
     check("日本語のプロンプトには日本語の行（言語の引数が ja）",
           module.add_selling(["casual_response"], SMITH_TEXT, "blacksmith", "ja")[1]

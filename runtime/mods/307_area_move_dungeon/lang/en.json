@@ -15,5 +15,10 @@
   "その土地": "that land",
   "この土地": "this land",
   "目的地": "your destination",
-  "元の土地": "the land you set out from"
+  "元の土地": "the land you set out from",
+  "\n\n※このクエストをクリアすると「{target}」に移動します。": "\n\nNote: Clearing this quest will take you to \"{target}\".",
+  "※このクエストをクリアすると": "Note: Clearing this quest will take you",
+  "\n\n【この依頼の性質 ― 最優先で反映すること】\nこれは町で受ける雑事ではなく、**「{origin}」から「{target}」へ抜ける危険な道のり、その旅路そのもの**である。\n- 舞台は2つの土地を繋ぐ道中（街道・峠道・古い地下道・森・湿地・廃墟など）とすること。町の中を舞台にしてはならない。\n- area は、その道中を進んでいく一本道として設計すること。\n- quest_title は「{origin}」から「{target}」への道を行くことが分かるものとすること。\n- request_summary は「危険な道を抜けて『{target}』へ到達する」ことを目的として書くこと。\n- boss は、その道を塞いでいる存在（主・群れの長・崩落を招いた何か）とすること。討ち払えば道が通れるようになる、という筋にすること。\n- client_statement は、道行きを勧める（あるいは止める）土地の者の言葉とすること。\n- この道のりの危険度は {difficulty} である。それに見合う相手を配置すること。": "\n\n【Nature of This Quest: Reflect This With Top Priority】\nThis is not an errand taken up in town; it is **the dangerous road from \"{origin}\" to \"{target}\", the journey itself**.\n- Set it on the way between the two places (a highway, a mountain pass, an old underground passage, a forest, a marsh, ruins, or the like). Do not set it inside a town.\n- Design the area as a single path that advances along that way.\n- Make the quest_title show that it is about taking the road from \"{origin}\" to \"{target}\".\n- Write the request_summary with the goal of \"getting through the dangerous road and reaching '{target}'\".\n- Make the boss the presence blocking that road (its master, the leader of a pack, whatever brought on a collapse). The story should be that driving it off makes the road passable.\n- Make the client_statement the words of a local who urges (or warns against) the journey.\n- The danger level of this journey is {difficulty}. Place opponents to match it.",
+  "出発地\n#road brief": "the starting point",
+  "目的地\n#road brief": "the destination"
 }

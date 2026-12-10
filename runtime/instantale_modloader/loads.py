@@ -404,7 +404,7 @@ def retire_previous(ctx, world):
     """新しい主人公を始める前に、その世界の前の周回の控えを退避する（`state.retire_world`）。移した数を返す。"""
     from . import log, log_exc, state
     if world is None:
-        log("loads: start_game の世界名が読めないので、前の周回の控えを退避しなかった", level="WARN")
+        log("loads: could not read the world name in start_game; did not retire the previous run's records", level="WARN")
         return 0
     try:
         return len(state.retire_world(getattr(ctx, "state_dir", None), world, write=log))
@@ -426,5 +426,5 @@ def check_world(app, world):
     except Exception:
         return
     if key not in (world, state.UNKNOWN_WORLD):
-        log("loads: start_game の世界名 {!r} と世界の名前 {!r} が違う。前の周回の控えは {!r} の名で退避した".format(
+        log("loads: the world name {!r} in start_game differs from the world's name {!r}; retired the previous run's records under {!r}".format(
             world, key, world), level="WARN")

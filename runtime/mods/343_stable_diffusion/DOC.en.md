@@ -475,4 +475,4 @@ For an image whose face was redrawn, the `顔の描き直し` (face redraw) line
 | Sizes do not change on the diffusers family | It is set that way by default (VERIFICATION.md §3.65). If ON, it may use up RAM |
 | On the diffusers family, RAM increases and does not go back | The model is rebuilt for each size and stays resident until the game is closed (measured). Limit sizes to one. If you use two or more, a warning appears in `out\stable_diffusion.log` |
 
-<!-- ja-source: 0=da39a3ee5e 1=53daa927e4 2=6a174be728 3=03ebc28fd9 4=6b2f238b1e 5=5951c9d1f4 6=7eca9645f2 7=1dd45600ea 8=71f6359c6b 9=1702db9f02 10=b49f9af307 11=7e3f00f018 12=0c4bc2631f 13=6c062f05b7 14=b824fa78ce 15=f5e9df960c 16=c75cb6817e 17=96004f37e4 18=fdbcc0013e 19=a7851c8a3a 20=1aebb9adeb -->
+<!-- ja-source: 0=da39a3ee5e 1=c7385876ec 2=6a174be728 3=1b3e19582d 4=a8dbe23e76 5=448810ae0a 6=4001174e09 7=fcbcfd0bab 8=71f6359c6b 9=cf3e4965f0 10=eec06fa761 11=9539b303d4 12=0b6f4cdca3 13=6c062f05b7 14=214d007b6d 15=f5e9df960c 16=c75cb6817e 17=96004f37e4 18=52f9a670b9 19=a7851c8a3a 20=1aebb9adeb -->

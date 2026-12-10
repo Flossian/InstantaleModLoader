@@ -51,7 +51,8 @@ so if you put it in the location above, or point the `Rules file location` setti
 With the English display, the game sends English instructions, so English rules are read from a separate file.
 Its name is the Japanese file's name with `.en` inserted before the extension (`llm_replacements.default.en.txt` for the bundled one, `state\llm_prompt_replace\llm_replacements.en.txt` for your own).
 The order of locations is the same as in the table above. If you wrote a file in the `Rules file location` setting, the loader reads that file name with `.en` inserted (`alias.en.txt` for `alias.txt`, or `llm_replacements.en.txt` inside the folder).
-The settings screen edits only the Japanese rules, so edit the English rules by hand.
+Displays in other languages (such as Traditional Chinese) also read the English rules.
+The settings screen edits the rules read for the current display.
 
 It works both when the LLM runs locally (llama.cpp) and when you connect to an external service with an API key.
 You can confirm it is working by `[REPLACE]` appearing in `out\prompt_bloat.log`.
@@ -72,4 +73,4 @@ The counts from a crash or a forced stop remain in `out\prompt_replace_tally.jso
 | Log replacements | Default ON. `[REPLACE]` / `[SKIP]` / `[TALLY]` in `out\prompt_bloat.log` |
 | Log rule loading | Default ON. `[RULES]` in `out\prompt_bloat.log` (even if this setting is OFF, a rule with a malformed format is still recorded) |
 
-<!-- ja-source: 0=da39a3ee5e 1=c25076ba24 -->
+<!-- ja-source: 0=da39a3ee5e 1=17a4713a64 -->

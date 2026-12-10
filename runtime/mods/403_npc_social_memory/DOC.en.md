@@ -71,4 +71,4 @@ and player to companion and companion to player are kept separately. No record a
 | `structured route gave nothing usable` appeared | The structured response could not be read (also when the API does not exist yet right after startup). Only that time asks again in plain JSON, and the next time asks with structured output again |
 | You want to reset a misremembering | Delete `state\npc_social_memory\<世界名>.json`. Only the NPC-to-NPC memory of that world is initialized |
 
-<!-- ja-source: 0=da39a3ee5e 1=18e1fd4056 2:1=691480462a 3:2=56d3cf755c 4=65ccc11571 5=67d1df78c2 6=e12f9c8ec3 -->
+<!-- ja-source: 0=da39a3ee5e 1=c83fd7f658 2:1=691480462a 3:2=eacad46d11 4=ded33d9d3e 5=67d1df78c2 6=e12f9c8ec3 -->

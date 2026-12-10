@@ -91,4 +91,4 @@ The English table is written with the same axes and the same rules as the Japane
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
-<!-- ja-source: 0=da39a3ee5e 1=77e6a922b4 -->
+<!-- ja-source: 0=da39a3ee5e 1=1d70e2c005 -->

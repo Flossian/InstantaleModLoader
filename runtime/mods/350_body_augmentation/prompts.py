@@ -11,13 +11,16 @@
 型に `Literal` は使わない（候補の縛りは受け取った側で検算する。TECH.md の LLM の節）。
 
 どちらも MOD が丸ごと送る自前のプロンプトなので、本文は日本語のまま、答えの文の言語だけを
-プロンプトの言語（`llm.prompt_language()`）にする（言語の名前と `llm.add_language_rule`）。
+LLM に書かせる言語（入口が `llm.output_language()` を渡す。TECH.md §5.3）にする（言語の名前と `llm.add_language_rule`）。
 頼む字数は言語ごとに持つ（`ASK_LIMITS`）。
 """
 
-from instantale_modloader import llm
+from instantale_modloader import i18n, llm
 
 from . import rules
+
+#: 言語ごとの値を引く（`t.pick`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 APPRAISE_MANAGER = "mod_body_augmentation_appraise"
 THEME_MANAGER = "mod_body_augmentation_theme"
@@ -30,7 +33,7 @@ APPRAISE_LIST = "items"
 THEME_FIELDS = ("theme", "title", "illegal")
 
 #: 世界の概要は材料なので切らない（TECH.md §5.3 の「材料は全文」）。
-#: 頼む字数（言語コード → 項目 → 字数）。表に無い言語は日本語の値。
+#: 頼む字数（言語コード → 項目 → 字数）。`t.pick` で引く（表に無い言語は英語の値。前は日本語の値だった）。
 #: 英語は日本語の1字に2.5字ほどを当てた値（名前 12→30、説明 40→100、理由 20→50、題 8→20、違法の呼び方 4→12）。
 #: 受け取った側は題と違法の呼び方だけを切る（`rules.TEXT_LIMITS`。頼む字数より余らせてある）。
 #: 名前は人生の記録に書くときだけ切り、説明と理由は切らない。
@@ -42,7 +45,7 @@ ASK_LIMITS = {
 
 def ask_limit(field, lang=None):
     """頼む字数。`lang` を省けば今のプロンプトの言語。"""
-    return llm.for_language(ASK_LIMITS, lang, fallback="ja")[field]
+    return t.pick(ASK_LIMITS, _lang=lang or llm.prompt_language())[field]
 
 
 def _ability_lines():

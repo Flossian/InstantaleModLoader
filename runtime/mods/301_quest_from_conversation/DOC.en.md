@@ -75,4 +75,4 @@ If the world has also been played with a different protagonist, whose it is cann
 | I cleared the quest but was told "you haven't set out yet?" | Look at the `starter:` / `facilitator:` lines in `out\quest_offer.log` (whether it was the first line or a later input). If it says `no completed quest for`, that quest is not in `state\quest_clients.json`, or the quest status has not become completed yet. For a quest whose client name is not a real person, it is told to the townsfolk as a rumor, not to a client. If `+N chars into profile` appears, it was passed on, so the model is going with the older memory |
 | A quest given by someone else is treated as finished too | The client's name is the same as that NPC's. This can happen because the client names of the game's built-in quests are not tied to real NPCs. Turning "Tell the client their quest is done" OFF stops it |
 
-<!-- ja-source: 0=da39a3ee5e 1=d47b2914ec 2=d9b4902ca3 -->
+<!-- ja-source: 0=da39a3ee5e 1=de0e1606a6 2=d9b4902ca3 -->

@@ -40,7 +40,9 @@ LAW_FIELD = "lawfulness_loss"
 SCALE_FIELD = "loot_scale"
 REASON_FIELD = "loot_reason"
 ADDED_FIELDS = (SCALE_FIELD, REASON_FIELD)
-INSTRUCTION = """【追加の判定】
+#: ほかの言語の文は送信関数の言語（`llm.target_language`）で lang/ の表から引く（表に無い言語は英語。TECH.md §5.17）。
+#: 英語の表の見出しはゲームの英語のプロンプトの角括弧の形にしてある。
+INSTRUCTION = i18n.mark("""【追加の判定】
 要約とは別に、この行動でプレイヤー本人が金銭を手に入れた手段を判定し、loot_reason と loot_scale に答えること。
 loot_reason: この行動の中で、プレイヤーが金銭を誰からどうやって受け取ったか（売った代金・稼ぎ・報酬・盗んだ・奪った など）を1文で書くこと。
 loot_scale: 0〜4 の整数。1〜4 にするのは、この行動の中で、プレイヤーが盗み・すり・強盗・ゆすりによって、金銭そのものを相手の意に反して取ったときだけ。
@@ -55,34 +57,14 @@ loot_scale: 0〜4 の整数。1〜4 にするのは、この行動の中で、�
 - 3: 大金（商店の金庫、裕福な屋敷、商隊の売上）
 - 4: 財産（銀行や領主の宝物庫、大商会の蓄え）
 発覚したかどうかは問わない。隠しおおせた盗みも数える。
-summary にはこの判定のことを書かないこと。"""
-#: 言語ごとの `INSTRUCTION`（送信関数の言語で選ぶ。`llm.target_language`）。英語の見出しはゲームの英語のプロンプトの角括弧の形。
-INSTRUCTIONS = {
-    "ja": INSTRUCTION,
-    "en": """[Additional Judgment]
-Separately from the summary, judge how the player personally obtained money in this action, and answer loot_reason and loot_scale.
-loot_reason: In one sentence, state from whom and how the player received money in this action (sale proceeds, earnings, a reward, stole it, robbed it, etc.).
-loot_scale: An integer from 0 to 4. Use 1-4 only when, in this action, the player took money itself against the other party's will through theft, pickpocketing, robbery or extortion.
-- 0: No money was obtained unlawfully. All of the following are 0:
-  - Money from selling items. The buyer paid willingly, so it is 0 even if the item sold was stolen, looted or taken from a defeated foe. Stealing the item itself was judged in the action where it was stolen
-  - Ignore rough wording in the input (such as "ripped it off" or "blood-soaked"). Look only at how the money was received in this action
-  - Sales of crafted goods, wages from work, quest rewards
-  - Crimes that took no money, such as assault, murder or vandalism, and stealing only items
-  - Cases where an NPC or a third party took the money, or the player tried and failed
-- 1: Pocket change (lifted one purse, extorted a small sum)
-- 2: A tidy sum (a shop's till, everything one person was carrying)
-- 3: A large sum (a merchant's safe, a wealthy mansion, a caravan's takings)
-- 4: A fortune (a bank or a lord's treasury, the reserves of a great trading house)
-Whether it was discovered does not matter. Thefts that went unnoticed count too.
-Do not mention this judgment in summary.""",
-}
+summary にはこの判定のことを書かないこと。""")
 LOOT_TOTAL_TEXT = i18n.mark("盗みの稼ぎは合わせて{total}ゴールドになった。")
 LOOT_CUT_TEXT = i18n.mark("奪った金のうち、手元に残ったのは{total}ゴールドだった。")
 
 
 def instruction_for(target):
-    """送信関数 `target` に足す判定の文。送信関数の言語で選ぶ（英語のモジュールには英語の文。表に無い言語は日本語の原文）。"""
-    return llm.for_language(INSTRUCTIONS, llm.target_language(target) or "ja") or INSTRUCTION
+    """送信関数 `target` に足す判定の文。送信関数の言語で選ぶ（英語のモジュールには英語の文。表に無い言語は英語）。"""
+    return t(INSTRUCTION, _lang=llm.target_language(target) or "ja")
 
 
 def send_targets():

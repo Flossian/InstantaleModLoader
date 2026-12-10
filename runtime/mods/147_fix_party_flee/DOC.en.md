@@ -22,4 +22,4 @@ In the story text, the following line appears after the referee's text.
 | You fled but the companions stay and fight | Is there a `the player fled; … followed` line in `out\party_flee.log`? If not, this MOD did not see the move on which the protagonist fled |
 | After fleeing, the companions disappeared from the list | A `put back by hand` or `WARN` line in the same log |
 
-<!-- ja-source: 0=da39a3ee5e 1=7d723effca 2=b95c8134c5 -->
+<!-- ja-source: 0=da39a3ee5e 1=3885c13021 2=b95c8134c5 -->

@@ -219,8 +219,9 @@ id が毎回同じ名前になる**。
 | 日本語 | `npc.json` | `npc.default.json` |
 | 英語 | `npc.en.json` | `npc.default.en.json` |
 
-その言語の名簿が無ければ日本語の名簿を引く（前の版と同じ）。
-英語の二つ名は名前の後ろに付く（`Arthur the Silent`。`EPITHET_FORMATS`）。
+表に無い言語（日本語を除く。繁体字など）は英語の名簿を引く（`roster_language`。TECH.md §5.17。前の版は日本語の名簿だった）。
+その言語の名簿が手元にも同梱にも無ければ日本語の名簿を引く。
+英語の二つ名は名前の後ろに付く（`Arthur the Silent`。`EPITHET_FORMATS`）。二つ名の付け方は名簿の言語で決まる。
 後ろに付いた配った二つ名も、読みの骨を採るときに剥がす（`_strip_epithet`）。
 """
 
@@ -259,9 +260,12 @@ EPITHET_CHANCE = 10
 # 手元のものが在ればそちら、無ければ同梱を読む（TECH.md §3.1.1）。
 NAMES_FILE_NAME = "npc.json"
 DEFAULT_NAMES_FILE_NAME = "npc.default.json"
-#: 言語ごとの名簿の名前（言語コード → (手元, 同梱)）。表に無い言語は上の日本語の名簿（docstring の「名簿は言語ごと」）。
+#: 言語ごとの名簿の名前（言語コード → (手元, 同梱)）。日本語は上の名簿、表に無い言語は英語の名簿（docstring の「名簿は言語ごと」）。
 NAMES_FILE_NAMES = {"en": ("npc.en.json", "npc.default.en.json")}
-#: 二つ名の付け方（言語コード → 書式）。表に無い言語は二つ名をそのまま名前の前に付ける（`「死神」ドルレイン`）。
+#: 表に無い言語が引く名簿の言語。
+FALLBACK_NAMES_LANGUAGE = "en"
+#: 二つ名の付け方（言語コード → 書式）。日本語は二つ名をそのまま名前の前に付ける（`「死神」ドルレイン`）。
+#: 表に無い言語は `roster_language` で英語の書式。
 EPITHET_FORMATS = {"en": "{name} {epithet}"}
 # 読む鍵。
 # 知らない鍵は在っても無視する。
@@ -544,13 +548,24 @@ def names_path(mod_dir, basename):
     return os.path.join(mod_dir, basename) if mod_dir else None
 
 
+def roster_language(lang):
+    """言語 `lang` が引く名簿の言語。名簿を持つ言語（`NAMES_FILE_NAMES`）はその言語、日本語と省いたときは None（日本語の名簿）。
+
+    表に無い言語は `FALLBACK_NAMES_LANGUAGE`（英語。TECH.md §5.17）。
+    """
+    if not lang or lang == "ja":
+        return None
+    return lang if lang in NAMES_FILE_NAMES else FALLBACK_NAMES_LANGUAGE
+
+
 def pick_path(mod_dir, lang=None):
     """手元の名簿が在ればそれ、無ければ同梱を返す。どちらも無ければ None。
 
-    `lang` は名簿の言語。省けば日本語の名簿（前の版と同じ）。
+    `lang` は名簿の言語。省けば日本語の名簿（前の版と同じ）。表に無い言語は英語の名簿（`roster_language`）。
     その言語の名簿（`NAMES_FILE_NAMES`）が手元にも同梱にも無ければ、日本語の名簿へ落ちる。
     """
-    names = [NAMES_FILE_NAMES[lang]] if lang in NAMES_FILE_NAMES else []
+    code = roster_language(lang)
+    names = [NAMES_FILE_NAMES[code]] if code in NAMES_FILE_NAMES else []
     for user_name, bundled_name in names + [(NAMES_FILE_NAME, DEFAULT_NAMES_FILE_NAME)]:
         user = names_path(mod_dir, user_name)
         if user and os.path.isfile(user):
@@ -633,13 +648,13 @@ def epithet_for(epithets):
 
 
 def with_epithet(name, epithet, lang=None):
-    """名前に二つ名を付ける。付け方は `lang`（省けば今のプロンプトの言語）の書式（`EPITHET_FORMATS`）。
+    """名前に二つ名を付ける。付け方は `lang`（省けば今のプロンプトの言語）の名簿の言語（`roster_language`）の書式（`EPITHET_FORMATS`）。
 
-    表に無い言語（日本語）は前に付ける（前の版と同じ）。二つ名が空なら名前のまま。
+    日本語は前に付ける（前の版と同じ）。表に無い言語は英語の書式（前の版は前に付けていた）。二つ名が空なら名前のまま。
     """
     if not epithet:
         return name
-    template = llm.for_language(EPITHET_FORMATS, lang)
+    template = EPITHET_FORMATS.get(roster_language(lang or llm.prompt_language()))
     if template is not None:
         return template.format(name=name, epithet=epithet)
     return epithet + name
@@ -674,9 +689,10 @@ def apply(ctx):
         code = lang or llm.prompt_language()
         if code not in rosters:
             path = pick_path(mod_dir, code)
-            # 落ちた先が日本語の名簿なら、二つ名の付け方も日本語（`with_epithet`）
-            used = code if code in NAMES_FILE_NAMES and path and \
-                os.path.basename(path) in NAMES_FILE_NAMES[code] else "ja"
+            # 落ちた先が日本語の名簿なら、二つ名の付け方も日本語（`with_epithet`）。表に無い言語は英語の名簿（`roster_language`）
+            key = roster_language(code)
+            used = key if key in NAMES_FILE_NAMES and path and \
+                os.path.basename(path) in NAMES_FILE_NAMES[key] else "ja"
             got_names, got_epithets = read_roster(path, report=ctx.log_exc)
             rosters[code] = (used, path, got_names, got_epithets)
             current["lang"] = code

@@ -203,12 +203,12 @@ def verdict_screen(years):
     return [{"text": "はい", "spec": {"cls_name": trial.PRISON_SPEC, "args": [years, "窃盗", "店で盗んだ"]}}]
 
 
-def judge(env, plea):
-    """判事の頼みを送る（court の包みを通す）。"""
+def judge(env, plea, manager=trial.JUDGE_MANAGER):
+    """判事の頼みを送る（court の包みを通す）。`manager` は頼みの名前（窓口が頼みの名前で絞る）。"""
     sent = []
     hook = env.ctx.hooks[court.SEND_TARGET][-1]
     message = [{"role": "user", "content": "被告'検査の主人公'の釈明は'{}'です".format(plea)}]
-    hook(lambda *a, **k: sent.append(a), "judge", message)
+    hook(lambda *a, **k: sent.append(a), manager, message)
     return sent[-1][1][0]["content"] if sent else ""
 
 
@@ -335,19 +335,22 @@ saved_life_log = court.life_log_text
 court.life_log_text = lambda app, character: "Arrived by carriage; took two quests."
 
 
-def send_en(system, user):
-    """英語の送信関数で頼みを送り、送られた本文（user）を返す。"""
+def send_en(system, user, manager=trial.JUDGE_MANAGER):
+    """英語の送信関数で頼みを送り、送られた本文（user）を返す。`manager` は頼みの名前。"""
     sent = []
     hook = env.ctx.hooks[EN_TARGET][-1]
     message = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    hook(lambda *a, **k: sent.append(a), "x", message)
+    hook(lambda *a, **k: sent.append(a), manager, message)
     return sent[-1][1][1]["content"] if sent else ""
 
 
+# 求刑の指示の行はゲームの英語のプロンプトの1行の実物（目印の英語の形はローダの地図から引く）
 EN_PROSECUTOR = ("You are the game master of a TRPG.【Instructions】\n"
                  "The player character 'Test Hero' has been arrested and is now on trial.\n"
                  "Using the information below, judge the crime harshly and decide the content of the prosecutor's "
-                 "sentencing request. The line of dialogue must be in a frank, straightforward tone.")
+                 "sentencing request. The line of dialogue must be in a frank, straightforward tone, no more than "
+                 "about 12 words, and must include a specific sentencing request (e.g., 'Given the extreme "
+                 "viciousness of this crime, I seek 20 years in prison!').")
 EN_JUDGE = ("You are the game master of a TRPG.【Instructions】\n"
             "The player character 'Test Hero' has been arrested and is now on trial.\n"
             "Using the information below, judge the crime harshly and decide both the judge's line and the final "
@@ -365,7 +368,9 @@ def en_judge_user(plea):
 
 
 refresh(env, trial_screen())
-user = send_en(EN_PROSECUTOR, EN_FACTS)
+check("ほかの頼みの名前なら、求刑の形でも触らない（窓口が頼みの名前で絞る）",
+      send_en(EN_PROSECUTOR, EN_FACTS, manager="x") == EN_FACTS)
+user = send_en(EN_PROSECUTOR, EN_FACTS, manager=trial.PROSECUTOR_MANAGER)
 check("英語の求刑の頼み: 人生の記録を直す", "- Overview of life log: Arrived by carriage" in user
       and "Character object" not in user, user)
 check("英語の求刑の頼み: 情状は英語", "【Circumstances】\n- Wanted severity: " in user and "【情状】" not in user, user)

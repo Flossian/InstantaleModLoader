@@ -578,6 +578,15 @@ def scene_intro():
                   len(long_reason) > module.REASON_CHARS_BY_LANGUAGE["en"]
                   and long_reason[:module.REASON_CHARS_BY_LANGUAGE["en"]] + "…" in note
                   and long_reason not in note, note)
+        # 表に無い言語は英語の上限と英語のつなぎ（TECH.md §5.17。前の版は上限が日本語の 80 字だった）
+        with i18n.override("zh-Hant"):
+            note = notes_for(app, "11") or ""
+            check("表に無い言語の会話では英語の上限（200 字）で切る",
+                  long_reason[:module.REASON_CHARS_BY_LANGUAGE["en"]] + "…" in note, note)
+        check("つなぎの表: 日本語の空文字も引ける（t.pick の _empty）",
+              module.t.pick(module.NOTE_JOINERS, _lang="ja", _empty=True) == ""
+              and module.t.pick(module.NOTE_JOINERS, _lang="zh-Hant", _empty=True) == " "
+              and module.t.pick(module.ITEM_JOINERS, _lang="zh-Hant") == ", ")
         module.llm.ask = lambda *a, **k: {"narration": "x" * (module.INTRO_RUNAWAY_CHARS + 1), "reason": "r"}
         module, ctx = fresh_mod(INTRO_USE_LLM=True)
         app = make_world()

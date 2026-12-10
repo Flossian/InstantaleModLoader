@@ -91,8 +91,10 @@ STANCES = ((i18n.mark("0 見下す"), "STANCE_NOTE_0", None),
 SAMPLE = {"name": "リオ", "player": "主人公", "title": "古城の亡霊", "days": 12,
           "known": "「秩序の剣」の二つ名", "reason": "噂ばかり先行する新顔に格の違いを見せつけたい",
           "rival_wins": 2, "player_wins": 1}
-#: 英語の画面の見本の値（`{known}` の形は本体の訳 `the epithet "…"` と同じ）。無い言語は `SAMPLE`
-SAMPLE_BY_LANG = {"en": {"name": "Rio", "player": "the hero", "title": "Ghost of the Old Castle", "days": 12,
+#: 画面の言語ごとの見本の値（英語の `{known}` の形は本体の訳 `the epithet "…"` と同じ）。
+#: `t.pick` で引き、無い言語は英語（TECH.md §5.17）。前の版は無い言語が `SAMPLE` だった。
+SAMPLE_BY_LANG = {"ja": SAMPLE,
+                  "en": {"name": "Rio", "player": "the hero", "title": "Ghost of the Old Castle", "days": 12,
                          "known": "the epithet \"Sword of Order\"",
                          "reason": "wanting to show a newcomer who rides on rumors what real skill looks like",
                          "rival_wins": 2, "player_wins": 1}}
@@ -124,7 +126,7 @@ def sample_of(template):
         def __missing__(self, key):
             return "{" + key + "}"
     try:
-        return str(template).format_map(_Missing(SAMPLE_BY_LANG.get(i18n.locale(), SAMPLE)))
+        return str(template).format_map(_Missing(t.pick(SAMPLE_BY_LANG)))
     except (ValueError, IndexError, KeyError, AttributeError, TypeError):
         # 属性・添字つきの書き方（`{title.x}`・`{title[x]}`）は AttributeError / TypeError になる
         return t("（{ } の対応が崩れています）")

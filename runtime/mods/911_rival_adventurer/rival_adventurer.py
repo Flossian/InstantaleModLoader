@@ -108,12 +108,17 @@ DEFAULT_CLEANUP_ANNOUNCE_TEXT = i18n.mark("{name}がしくじった「{title}」
 DEFAULT_STANCE_ANNOUNCE_1_TEXT = i18n.mark("{name}の態度から、わずかに棘が抜けたようだ。")
 DEFAULT_STANCE_ANNOUNCE_2_TEXT = i18n.mark("{name}は、もう{player}を格下とは見ていないらしい。")
 DEFAULT_STANCE_ANNOUNCE_3_TEXT = i18n.mark("{name}は、すっかり{player}に一目置いているようだ。")
-#: 文型の `{known}` の画面向けの形（プロンプトに入る形は `known_text` の中の原文のまま）。
+#: 文型の `{known}` の形。画面には画面の言語、プロンプトにはプロンプトの言語の訳を引く（`known_text`）。
 KNOWN_EPITHET_TEXT = i18n.mark("「{epithet}」の二つ名")
 KNOWN_DEEDS_TEXT = i18n.mark("{player}の活躍の噂")
 #: 主人公の名前が引けないときの呼び名（プロンプトには原文、画面には訳）。
 PLAYER_FALLBACK = "プレイヤー"
 PLAYER_FALLBACK_TEXT = i18n.mark("プレイヤー")
+#: プロンプトに入る呼び名の予備（主人公・ギルド・旅人）。ほかの言語の語は lang/ の表から引く（無い言語は英語）。
+#: 画面の訳（`PLAYER_FALLBACK_TEXT`）と別の語なので文脈 "prompt" で分ける。
+PROMPT_PLAYER_FALLBACK = i18n.mark("プレイヤー", _ctx="prompt")
+PROMPT_GUILD_FALLBACK = i18n.mark("ギルド", _ctx="prompt")
+PROMPT_TRAVELER_FALLBACK = i18n.mark("旅人", _ctx="prompt")
 
 
 def localized(value, default):
@@ -144,37 +149,18 @@ PROMPT_SETTING_DEFAULTS = {
 }
 #: 態度の段ごとの設定の名前（`STANCE_NOTE_0` 〜 `STANCE_NOTE_3`）。
 STANCE_NOTE_NAMES = ("STANCE_NOTE_0", "STANCE_NOTE_1", "STANCE_NOTE_2", "STANCE_NOTE_3")
-HISTORY_WORDS_EN = {"rival": "you finished \"{title}\" first",
-                    "player": "{player} beat you to \"{title}\"",
-                    "failed": "you failed at \"{title}\"",
-                    "cleanup": "after you failed at \"{title}\", {player} finished it"}
-HISTORY_NOTE_EN = "Recent races for quests: {items}."
-APPROACH_LINE_EN = ("<Situation: You spotted {player}, who had just come into {facility}, and called out to them first. "
-                    "Your business: {topic}. Say the first line that stops them>")
-#: 文型の `{known}` のプロンプト向けの形（日本語は `known_text` の中の文）。
-KNOWN_EPITHET_EN = "the epithet \"{epithet}\""
-KNOWN_DEEDS_EN = "rumors of {player}'s exploits"
-#: プロンプトに入る呼び名の予備（主人公・ギルド・旅人）。
-PLAYER_FALLBACKS = {"ja": PLAYER_FALLBACK, "en": "the player"}
-GUILD_FALLBACKS = {"ja": "ギルド", "en": "the guild"}
-TRAVELER_FALLBACKS = {"ja": "旅人", "en": "the traveler"}
-#: 文と文、取り合いの項目のつなぎ（英語は空白と「, 」）。
+# 前の版は英語の文（取り合いの結末・第一声の状況・`{known}`・呼び名の予備）をコードの言語ごとの表に持ち、
+# 表に無い言語は日本語の文だった。今は lang/ の表から引く（TECH.md §5.17）。
+#: 文と文、取り合いの項目のつなぎ（英語は空白と「, 」）。以下の表は `t.pick` で引き、表に無い言語は英語の値
+#: （文が英語に落ちるので。TECH.md §5.17）。日本語の文のつなぎは空文字なので `_empty=True` で引く。
+#: 前の版は MOD の中の `for_language` に英語の既定を渡していた（理由の上限と句点は日本語の値に落ちていた）。
 NOTE_JOINERS = {"ja": "", "en": " "}
 ITEM_JOINERS = {"ja": "、", "en": ", "}
 #: 理由をライバルとの会話のプロンプトに入れるときの上限（字）。控えには全文を入れる。
 #: 英語は日本語の1字がおよそ2.5字に当たる見積もり（80 → 200）。
 REASON_CHARS_BY_LANGUAGE = {"ja": 80, "en": 200}
-#: 理由の末尾から落とす句点（英語の答えは「.」で終わる）。
+#: 理由の末尾から落とす句点（英語の答えは「.」で終わる。英語の組は日本語の句点も含む）。
 REASON_STOPS = {"ja": "。", "en": "。."}
-
-
-def for_language(table, default, lang=None):
-    """言語ごとの表から言語 `lang`（省けば今のプロンプトの言語）の値（`llm.for_language`）。その言語の行が無ければ `default`。
-
-    ゲームのプロンプトに足す文（第一声）では、`lang` にリクエストの言語（`arrivals` の `call.lang`）を渡す。
-    """
-    found = llm.for_language(table, lang)
-    return default if found is None else found
 
 
 def prompt_setting(name, lang=None):
@@ -196,11 +182,12 @@ STORY_QUEST_FIELD = "story_quest"
 RUMOR_LIMIT = 2                        # 1回の会話に足す噂の件数
 HISTORY_LIMIT = 3                      # ライバル本人に渡す最近の取り合いの件数
 #: 取り合いの結末を本人に渡す言い方（`rivalry.RIVAL_WON` など）。
-HISTORY_WORDS = {"rival": "「{title}」はあなたが先に片付けた",
-                 "player": "「{title}」は{player}に先を越された",
-                 "failed": "「{title}」はあなたがしくじった",
-                 "cleanup": "「{title}」はあなたがしくじった後、{player}に片付けられた"}
-HISTORY_NOTE = "最近の取り合い: {items}。"
+#: ほかの言語の文は lang/ の表から引く（`rival_note`）。
+HISTORY_WORDS = {"rival": i18n.mark("「{title}」はあなたが先に片付けた"),
+                 "player": i18n.mark("「{title}」は{player}に先を越された"),
+                 "failed": i18n.mark("「{title}」はあなたがしくじった"),
+                 "cleanup": i18n.mark("「{title}」はあなたがしくじった後、{player}に片付けられた")}
+HISTORY_NOTE = i18n.mark("最近の取り合い: {items}。")
 #: `301_quest_from_conversation` の控え（周回の鍵（世界×主人公） → {依頼id: 依頼人}）。
 #: 会話から頼んで作ってもらった依頼は狙わない（読むだけ。DOC.md §1）。
 CONVERSATION_QUESTS_FILE = "quest_clients.json"
@@ -212,7 +199,7 @@ INTRO_TIMEOUT = 90                     # 秒。返らなければ文型の語り
 # 語りは控えと物語欄に出るだけなので字数で捨てない。これは答えの暴走よけで、超えたときだけ文型に降りる
 # （2〜3文の語りは英語でも 1000 字に届かない）。英語の語りが 750 字の上限で捨てられていたため。
 INTRO_RUNAWAY_CHARS = 4000
-REASON_CHARS = 80                      # 理由をプロンプトに入れるときの上限（表に無い言語）
+REASON_CHARS = 80                      # 理由をプロンプトに入れるときの日本語の上限（`REASON_CHARS_BY_LANGUAGE` の ja と同じ値）
 DEED_CHARS = None                      # 頼み文に渡す功績1件の上限（None は切らない。VERIFICATION.md §3.95）
 PROFILE_CHARS = None                   # 頼み文に渡す人物の素性の上限（同上）
 
@@ -224,9 +211,9 @@ GUILD_TYPE = "guild"
 APPROACH_PRIORITY = 10
 TOPIC_LIMIT = 3                        # 溜めておく話の種の数
 APPROACH_TTL = 60.0                    # 第一声の読み替えの予約の寿命（秒。ローダの窓口 `arrivals.opening`）
-#: 第一声の頼み文の最後の1件をこれに差し替える（`300_` と同じ手）。
-APPROACH_LINE = ("<状況: {facility}に入ってきた{player}を見つけ、あなたの方から声をかけた。"
-                 "用件: {topic}。呼び止める第一声を述べよ>")
+#: 第一声の頼み文の最後の1件をこれに差し替える（`300_` と同じ手）。ほかの言語の文は lang/ の表から引く。
+APPROACH_LINE = i18n.mark("<状況: {facility}に入ってきた{player}を見つけ、あなたの方から声をかけた。"
+                          "用件: {topic}。呼び止める第一声を述べよ>")
 
 INTRO_PROMPT = """あなたはファンタジーRPGの語り手です。
 冒険者「{name}」が、同じ冒険者「{player}」を張り合う相手と見定めた場面を書いてください。
@@ -419,7 +406,8 @@ def apply(ctx):
 
     def prompt_player_name(app, lang=None):
         """プロンプトに埋める主人公の名前。引けないときの呼び名は言語 `lang`（省けば今のプロンプトの言語）の語（日本語は `PLAYER_FALLBACK`）。"""
-        return player_name(app, fallback=for_language(PLAYER_FALLBACKS, PLAYER_FALLBACK, lang))
+        return player_name(app, fallback=t(PROMPT_PLAYER_FALLBACK, _ctx="prompt",
+                                           _lang=lang or llm.prompt_language()))
 
     def rival_name(app, bucket):
         rival = bucket.get("rival") or {}
@@ -463,9 +451,10 @@ def apply(ctx):
             if epithet:
                 return t(KNOWN_EPITHET_TEXT, epithet=epithet)
             return t(KNOWN_DEEDS_TEXT, player=shown_player_name(app))
+        lang = llm.prompt_language()
         if epithet:
-            return for_language({"en": KNOWN_EPITHET_EN}, "「{epithet}」の二つ名").format(epithet=epithet)
-        return for_language({"en": KNOWN_DEEDS_EN}, "{player}の活躍の噂").format(player=prompt_player_name(app))
+            return t(KNOWN_EPITHET_TEXT, epithet=epithet, _lang=lang)
+        return t(KNOWN_DEEDS_TEXT, player=prompt_player_name(app, lang), _lang=lang)
 
     # ------------------------------------------------------------ ライバルを選ぶ
     def rival_alive(app, bucket):
@@ -557,7 +546,7 @@ def apply(ctx):
             if isinstance(raw, dict):
                 narration = str(raw.get("narration") or "").strip()
                 # 英語の答えは「.」で終わるので、それも落とす（`REASON_STOPS`）
-                reason = str(raw.get("reason") or "").strip().rstrip(for_language(REASON_STOPS, "。")).strip()
+                reason = str(raw.get("reason") or "").strip().rstrip(t.pick(REASON_STOPS, _lang=llm.prompt_language())).strip()
                 if reason.endswith("から"):
                     reason = reason[:-2].rstrip()
             if len(narration) > INTRO_RUNAWAY_CHARS:
@@ -968,20 +957,20 @@ def apply(ctx):
         score = rivalry.score_of(bucket)
         # 英語表示では英語の文（設定が既定のままのとき。`prompt_setting`）を空白でつなぐ
         # 理由は控えの全文を、プロンプトの言語の上限で切って入れる（`REASON_CHARS_BY_LANGUAGE`）。
-        reason = frames.short(rival.get("reason"), for_language(REASON_CHARS_BY_LANGUAGE, REASON_CHARS))
+        reason = frames.short(rival.get("reason"), t.pick(REASON_CHARS_BY_LANGUAGE, _lang=llm.prompt_language()))
         parts = [rivalry.format_text(prompt_setting("RIVAL_NOTE"), player=player,
                                      reason=reason or rivalry.format_text(
                                          prompt_setting("REASON_FALLBACK"), known=known_text(app)),
                                      rival_wins=score["rival"], player_wins=score["player"]),
                  rivalry.format_text(prompt_setting(STANCE_NOTE_NAMES[rivalry.stance_of(bucket)]), player=player)]
-        words = for_language({"en": HISTORY_WORDS_EN}, HISTORY_WORDS)
-        items = [rivalry.format_text(words.get(row.get("outcome"), ""),
+        lang = llm.prompt_language()
+        items = [rivalry.format_text(t(HISTORY_WORDS.get(row.get("outcome"), ""), _lang=lang),
                                      title=row.get("title"), player=player)
                  for row in rivalry.history_of(bucket)]
         items = [item for item in items if item]
         if items:
-            parts.append(rivalry.format_text(for_language({"en": HISTORY_NOTE_EN}, HISTORY_NOTE),
-                                             items=for_language(ITEM_JOINERS, "、").join(items)))
+            parts.append(rivalry.format_text(t(HISTORY_NOTE, _lang=lang),
+                                             items=t.pick(ITEM_JOINERS, _lang=lang).join(items)))
         target = bucket.get("target")
         failure = bucket.get("failure")
         if isinstance(target, dict):
@@ -991,7 +980,7 @@ def apply(ctx):
             parts.append(rivalry.format_text(
                 prompt_setting("RIVAL_AWAY_NOTE"), title=failure.get("title"),
                 days=max(0, int(bucket["away_until"]) - int(day))))
-        return for_language(NOTE_JOINERS, "").join(part for part in parts if part) or None
+        return t.pick(NOTE_JOINERS, _lang=lang, _empty=True).join(part for part in parts if part) or None
 
     def notes(info):
         """会話相手の素性に足す文。ライバル本人には `rival_note`、ほかの人には噂。
@@ -1086,7 +1075,7 @@ def apply(ctx):
 
     def facility_name(app, facility):
         name = ui.facility_name(app, facility) if facility is not None else ""
-        return name or for_language(GUILD_FALLBACKS, "ギルド")
+        return name or t(PROMPT_GUILD_FALLBACK, _ctx="prompt", _lang=llm.prompt_language())
 
     def gone(app, facility):
         """声をかける前提が崩れたか。崩れたら理由（申し出も下げる）、無事なら None。"""
@@ -1168,7 +1157,7 @@ def apply(ctx):
         place = facility_name(app, facility)
 
         def line(call):
-            """第一声のプロンプトの最後の1件に入れる文（差し替えの時に組む）。英語のプロンプトには英語の文（`APPROACH_LINE_EN`）。
+            """第一声のプロンプトの最後の1件に入れる文（差し替えの時に組む）。ほかの言語のプロンプトには lang/ の表の文。
 
             言語は窓口が渡すリクエストの言語（`call.lang`。包んだ第一声の関数のモジュールの言語）。
             前の版のローダには無いので今のプロンプトの言語。話題の文も同じ言語で組む。
@@ -1177,8 +1166,8 @@ def apply(ctx):
             text = rivalry.format_text(prompt_setting(setting, lang) if setting else "",
                                        player=prompt_player_name(app, lang), title=topic.get("title"))
             player = prompt_player_name(call.app, lang) if call.app is not None \
-                else for_language(TRAVELER_FALLBACKS, "旅人", lang)
-            return for_language({"en": APPROACH_LINE_EN}, APPROACH_LINE, lang).format(
+                else t(PROMPT_TRAVELER_FALLBACK, _ctx="prompt", _lang=lang or llm.prompt_language())
+            return t(APPROACH_LINE, _lang=lang or llm.prompt_language()).format(
                 facility=place, player=player, topic=text)
 
         # 第一声の読み替えはローダの窓口 `arrivals.opening` に予約する（相手の id を確かめるのも窓口）。

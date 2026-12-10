@@ -646,6 +646,15 @@ def notes_fn():
     return None
 
 
+def request_hook(ctx, target):
+    """送り口 `target` の、ローダの窓口（`llm.on_request`）の包み。
+
+    実機ではローダが全 MOD の適用の後に一番外側へ立てるが、この偽の ctx では最初の登録の時に立つ。
+    刺客の戦闘の締めの窓口（`prompts.window`）が要約の窓口より先に登録されるので、並びの最後とは限らない。
+    """
+    return next(fn for fn in ctx.hooks[target] if getattr(fn, "__module__", "") == llm.__name__)
+
+
 SYSTEM = {"role": "system", "content": "会話を要約して下さい。"}
 SPOKE = [{"role": "user", "content": "<行動: 話しかける>"},
          {"role": "user", "content": "古代の遺産は素晴らしい。灰の結社の研究に協力したい"}]
@@ -663,7 +672,7 @@ def close(ctx, character, answer, target=None):
         return structure(**data)
 
     def resolver(player, messages_, life_log, character_instance, emotion, worldview):
-        # 同じ送信の境目には 339 の世界の生成の包みと刺客の書き換え（`llm.wrap_outgoing`）も載る。要約の窓口の包みを呼ぶ
+        # 同じ送信の境目には 339 の世界の生成と刺客の戦闘の締めの窓口（`prompts.window`）も載る。要約の窓口の包みを呼ぶ
         summary_hook = next(fn for fn in ctx.hooks[talk_summary.SEND_TARGET]
                             if getattr(fn, "__module__", "") == talk_summary.__name__)
         return summary_hook(game_send, "conversation_resolver", [dict(SYSTEM)] + SPOKE, Result)
@@ -1182,6 +1191,62 @@ start_hook = ctx.hook("__main__:BattleStartManager.__init__")
 end_hook = ctx.hook("__main__:BattleEndManager.end_phase")
 start_hook(lambda self, *a, **k: None, Phase(app), app, "specific", ["90"])
 check("刺客との戦闘を見分ける", ledger_of(app)["hunters"]["90"]["status"] == "fighting")
+
+# 戦闘の締めの頼み（`guard_battle_summarizer`）の決め打ちの2文を、刺客との勝負に差し替える（窓口の後の段。TECH.md §5.18）。
+# 頼みの文は地図（exe の定数）の日本語と英語の行
+from instantale_modloader import prompts as prompts_window  # noqa: E402
+GUARD_JA = ("あなたはダークファンタジーTRPGのゲームマスターである。文体は常体。"
+            "プレイヤーキャラはこのエリアで犯罪者として指名手配されている。"
+            "先ほど衛兵に発見されて戦闘が始まり、そして終了した。以下の指示に従って生成を行え。")
+GUARD_EN = ("You are the game master of a dark fantasy TRPG. Write in a plain, non-polite narrative style. "
+            "The player character is wanted as a criminal in this area. Just now, they were spotted by the guards, "
+            "a battle began, and then it ended. Follow the instructions below to generate the output.")
+summary_sent = []
+
+
+def summary_send(manager_name, message, structure=None, **kw):
+    summary_sent.append((manager_name, message))
+    return {"ok": True}
+
+
+request_hook(ctx, "scripts.llm.llm_manager:send_request")(
+    summary_send, "guard_battle_summarizer",
+    [{"role": "system", "content": GUARD_JA}, {"role": "user", "content": "戦闘の記録"}], None)
+# 前の版（送り口で日本語の2文を `str.replace`）の結果と同じ字
+check("日本語: 締めの頼みの2文を刺客との勝負に差し替える（前の版と同じ字）",
+      summary_sent[-1][1][0]["content"] == GUARD_JA.replace(
+          "プレイヤーキャラはこのエリアで犯罪者として指名手配されている。",
+          "プレイヤーキャラは白の教団から敵とみなされている。").replace(
+          "先ほど衛兵に発見されて戦闘が始まり、そして終了した。",
+          "先ほど白の教団の異端審問官であるヴァルドに勝負を挑まれ、受けて立って戦闘が始まり、そして終了した。")
+      and summary_sent[-1][1][1]["content"] == "戦闘の記録", summary_sent[-1])
+request_hook(ctx, "scripts.llm.llm_manager:send_request")(
+    summary_send, "guard_npc_generator", [{"role": "system", "content": GUARD_JA}], None)
+check("ほかの頼みには当てない", summary_sent[-1][1][0]["content"] == GUARD_JA)
+# 英語の目印は手で直した表の行（`data/prompt_map_fixes.json`）。表にまだ無いときのために検査の中で足す
+_tables = prompts_window._tables()
+_fixes = json.loads(json.dumps(_tables[1]))
+_fixes.setdefault("en", {}).setdefault("guard_battle_summarizer", {}).update({
+    "プレイヤーキャラはこのエリアで犯罪者として指名手配されている。": "The player character is wanted as a criminal in this area.",
+    "先ほど衛兵に発見されて戦闘が始まり、そして終了した。":
+        "Just now, they were spotted by the guards, a battle began, and then it ended."})
+prompts_window._DATA["fixes"] = _fixes
+try:
+    request_hook(ctx, "scripts.llm.english.llm_manager:send_request")(
+        summary_send, "guard_battle_summarizer", [{"role": "system", "content": GUARD_EN}], None)
+finally:
+    prompts_window.reset()
+check("英語: 締めの頼みの2文を英語の文で差し替える",
+      summary_sent[-1][1][0]["content"] == (
+          "You are the game master of a dark fantasy TRPG. Write in a plain, non-polite narrative style. "
+          "The player character is regarded as an enemy by 白の教団. "
+          "Just now, ヴァルド, 白の教団's 異端審問官, challenged them; they accepted, a battle began, and then it ended. "
+          "Follow the instructions below to generate the output."), summary_sent[-1])
+check("英語: 既定の肩書きは英語の語", [text for _old, text in hunter_mod.summary_lines(
+    {"faction_name": "白の教団", "title": hunter_mod.DEFAULT_TITLE, "name": "ヴァルド"}, "en")][1]
+      == "Just now, ヴァルド, 白の教団's Assassin, challenged them; they accepted, a battle began, and then it ended.")
+check("表に無い言語（zh-Hant）の差し替える文は英語", [text for _old, text in hunter_mod.summary_lines(
+    {"faction_name": "F", "title": "T", "name": "N"}, "zh-Hant")][0] == "The player character is regarded as an enemy by F.")
 app.world.characters["90"].current_hp = 0
 end_hook(lambda self: None, Phase(app, "won"))
 book = ledger_of(app)
@@ -1521,8 +1586,8 @@ def world_send(manager_name, message, structure=None, **kw):
     return {"ok": True}
 
 
-# 世界の生成の頼みはローダの送り口の窓口（`llm.on_request`）に預けてある。llm_manager の送り口の包みを呼ぶ
-send_hook = ctx.hook(module.GENERATE_TARGETS[0])
+# 世界の生成の頼みはローダの窓口（`prompts.window`）に預けてある。llm_manager の送り口の包みを呼ぶ
+send_hook = request_hook(ctx, module.GENERATE_TARGETS[0])
 send_hook(world_send, "create_world_overview",
           [{"role": "system", "content": "スキーマ"}, {"role": "user", "content": WORLD_PROMPT}], None)
 check("世界の生成の頼みに足す", "【勢力】" in SENT_WORLD[-1][1][1]["content"]
@@ -1539,6 +1604,48 @@ module.ORGANIZE_NEW_WORLDS = False
 del SENT_WORLD[:]
 send_hook(world_send, "create_world_overview", [{"role": "user", "content": WORLD_PROMPT}], None)
 check("設定を切っていれば足さない", "【勢力】" not in SENT_WORLD[-1][1][0]["content"])
+# 日本語の段は前の版と同じ字（前の版の定数の写し）で、【注意】の前に入る
+OLD_WORLD_ORGANIZATIONS = """【勢力】
+- この世界の世界観に沿った組織を2〜4つ設ける。数は世界観に合わせて決める
+- 組織とは、国・教団・企業・結社・一族など、固有の名前を持つ一つのまとまり。同じ仕事や身分の人々をまとめた呼び名（〜屋・〜業者など）は組織にしない
+- 冒険者（またはそれに当たる人々）とそのギルド・組合は組織にしない。ギルドに組織のような名前を付けない
+- 組織の名前はこの世界の言葉で付け、どの世界にもありそうな名前に寄せない
+- 手順2の地理の説明（structure_description）の後半に、各組織の名前・性格・力の及ぶ地域・組織どうしの関係（対立・協力・緊張など）を書く
+- 各エリアの拠点の概要文に、その拠点で力を持つ組織の名前を書く。どの組織にも属さない拠点があってもよい
+- 組織はこの世界の住人が知っている存在として書く
+"""
+check("日本語: 足す段と足した頼みは前の版と同じ字", material.WORLD_ORGANIZATIONS == OLD_WORLD_ORGANIZATIONS
+      and material.with_world_organizations(WORLD_PROMPT)
+      == WORLD_PROMPT.replace("【注意】", OLD_WORLD_ORGANIZATIONS + "\n【注意】", 1)
+      and material.with_world_organizations("【構造のルール】\n- x  \n")
+      == "【構造のルール】\n- x\n\n" + OLD_WORLD_ORGANIZATIONS)
+# 英語の世界の生成の頼み（英語表示の実機の記録を縮めた文）。目印の英語の形は窓口が地図（exe の定数）から引き直す
+WORLD_PROMPT_EN = ("Please generate an overview of an interesting world.\n[Procedure]\n"
+                   "2. Explain the world's detailed structure, the geographical relationships, and the names and "
+                   "information of each region in natural language.\n\n"
+                   "[Structure Rules]\n- For game system reasons, the world consists of three layers.\n\n"
+                   "[Area Generation Elements]\n1. Generate the name of a single settlement that serves as the base.\n\n"
+                   "[Notes]\n- When naming things, do not include readings or translations in parentheses.")
+added_en = material.with_world_organizations(WORLD_PROMPT_EN, "en")
+check("英語: [Notes] の前に英語の段を足す", added_en is not None
+      and added_en.index("[Factions]\n- Establish 2 to 4 organizations") < added_en.index("[Notes]")
+      and added_en.startswith(WORLD_PROMPT_EN.split("[Notes]")[0] + "[Factions]")
+      and added_en.endswith("this world\n\n[Notes]\n- When naming things, do not include readings or translations "
+                            "in parentheses."), added_en)
+check("英語: 日本語の文は入らない", added_en is not None and not re.search("[぀-ヿ一-鿿]", added_en),
+      added_en)
+check("英語: 二度は足さない", material.with_world_organizations(added_en, "en") is None)
+check("英語: 世界の生成でない頼みには足さない", material.with_world_organizations("Summarize the conversation.", "en") is None)
+check("表に無い言語（zh-Hant）の段は英語", "[Factions]\n" in (material.with_world_organizations(
+    "【構造のルール】\n- x\n\n【注意】\n- y", "zh-Hant") or ""))
+module.ORGANIZE_NEW_WORLDS = True
+request_hook(ctx, "scripts.llm.english.llm_manager_world_generate:send_request")(
+    world_send, "create_world_overview",
+    [{"role": "system", "content": "You are responsible for generating the world itself."},
+     {"role": "user", "content": WORLD_PROMPT_EN}], None)
+check("英語: 英語の送り口の世界の生成の頼みにも足す", SENT_WORLD[-1][1][1]["content"] == added_en
+      and SENT_WORLD[-1][1][0]["content"] == "You are responsible for generating the world itself.", SENT_WORLD[-1])
+module.ORGANIZE_NEW_WORLDS = False
 
 print("[流れ] 新しいキャラは出自から")
 module, ctx, app = fresh()
@@ -1856,7 +1963,7 @@ check("その周回を読み込み直したら作る", ledger_of(app)["status"] 
 print("[流れ] 世界の生成が途中で止まった後に、別の世界を遊ぶ")
 module, ctx, app = fresh(enable=False)
 module.ORGANIZE_NEW_WORLDS = True
-send_hook = ctx.hook(module.GENERATE_TARGETS[0])
+send_hook = request_hook(ctx, module.GENERATE_TARGETS[0])
 send_hook(world_send, "create_world_overview", [{"role": "user", "content": WORLD_PROMPT}], None)
 existing = os.path.join(OUT_DIR, "worlds", "既存の世界", "world_data.json")
 os.makedirs(os.path.dirname(existing), exist_ok=True)
@@ -1964,8 +2071,10 @@ with i18n.override("en"):
     text = notes({"app": app, "npc_id": "30", "lang": "ja"}) or ""
     check("英語の画面でも日本語のプロンプトには日本語の噂の節", "【各地の噂】A skirmish broke out on the border." in text
           and "Rumors from around the land" not in text, text)
-    check("英語: 刺客の会話を閉じる記法", hunter_mod.for_language({"en": hunter_mod.END_TEXT_EN}, hunter_mod.END_TEXT)
-          .format(name="ヴァルド") == "<Action: Accepted ヴァルド's challenge, and a fight began>")
+    check("英語: 刺客の会話を閉じる記法", hunter_mod.end_text("ヴァルド", "en")
+          == "<Action: Accepted ヴァルド's challenge, and a fight began>", hunter_mod.end_text("ヴァルド", "en"))
+    check("日本語: 刺客の会話を閉じる記法は前と同じ字", hunter_mod.end_text("ヴァルド", "ja")
+          == hunter_mod.END_TEXT.format(name="ヴァルド") == "<行動: ヴァルドの挑戦を受けて立ち、戦いになった>")
     del SENT[:]
     app.world.days_elapsed += 1
     long_reason = "They helped the society with its research " * 6          # 252 字（前の版の英語の上限 200 を超える）
@@ -1986,6 +2095,10 @@ _text = notes_fn()({"app": app, "npc_id": "96", "lang": "en"}) or ""
 check("日本語の画面でも英語のプロンプトには英語の刺客の使命", _text.startswith("【Assassin】You are 白の教団's Assassin."), _text)
 _text = notes_fn()({"app": app, "npc_id": "38", "lang": "en"}) or ""
 check("日本語の画面でも英語のプロンプトには英語の構え", _text.startswith("On the surface you obey 白の教団"), _text)
+# 訳の表に無い言語のプロンプトには英語の文を空白でつないで足す（lang/en.json。TECH.md §5.17）
+_text = notes_fn()({"app": app, "npc_id": "38", "lang": "zh-Hant"}) or ""
+check("表に無い言語のプロンプトには英語の構え", _text.startswith("On the surface you obey 白の教団, but inwardly")
+      and ". That the people of" in _text, _text)
 
 
 print("[字数] 画面と控えには全文、プロンプトに入れるときだけ切る")
@@ -1995,9 +2108,9 @@ long_title = "灰の遺跡から禁じられた遺物を拾い集める異端の
 check("呼び名は台帳に全文（段階の名前は捨てる判定は残す）", _rules.title_of({"title": long_title}) == long_title
       and _rules.title_of({"title": "盟友"}) == "")
 check("呼び名の用心の上限は 200 字", len(_rules.title_of({"title": "あ" * 300})) == _rules.TITLE_KEEP_CHARS == 200)
-check("プロンプトの呼び名は日本語 20 字・英語 50 字（行の無い言語は日本語の値）",
+check("プロンプトの呼び名は日本語 20 字・英語 50 字（行の無い言語は英語の値。TECH.md §5.17）",
       _rules.title_for_prompt(long_title, "ja") == long_title[:20]
-      and len(_rules.title_for_prompt("x" * 80, "en")) == 50 and len(_rules.title_for_prompt("x" * 80, "ru")) == 20)
+      and len(_rules.title_for_prompt("x" * 80, "en")) == 50 and len(_rules.title_for_prompt("x" * 80, "ru")) == 50)
 _ledger = {"factions": [{"id": "f1", "name": "白の教団"}],
            "standing": {"f1": {"score": -90, "title": long_title, "title_stage": _rules.standing_stage(-90)}}}
 _text = _rules.stance_text(_ledger, "f1", "検査の主人公", _rules.MEMBER, "ja")
@@ -2126,6 +2239,29 @@ finally:
     npcs_mod.make_npc, npcs_mod.area_notes = saved_npcs
     ui.Screen.busy_on, ui.Screen.busy_off = saved_busy
 check("例外が無い（字数の場面）", not ctx.errors, ctx.errors)
+
+print("[表に無い言語] 字数・区切り・英語の答えの読みは英語の値（前の版は日本語の値）")
+rules = sys.modules[MOD_NAME + ".rules"]
+material = sys.modules[MOD_NAME + ".material"]
+_saved_prompt_language = llm.prompt_language
+llm.prompt_language = lambda: "zh-Hant"
+try:
+    check("zh-Hant: 根拠の長さ・最短の字数は英語の値", "25〜150字" in material.extract_messages("材料")[0]["content"]
+          and rules.evidence_min_chars() == 10)
+    check("zh-Hant: 文の区切りは英語の区切り（。と改行でも切る）",
+          rules.sentences("Ash Society rules. White Order。灰") == ["Ash Society rules.", "White Order", "灰"])
+    check("zh-Hant: 一般の呼び名と段の名前の英語も読む", rules.is_general_name("General term")
+          and rules.title_of({"title": "Ally"}) == "" and len(rules.title_for_prompt("x" * 80)) == 50)
+finally:
+    llm.prompt_language = _saved_prompt_language
+llm.prompt_language = lambda: "ja"
+try:
+    check("日本語: 根拠の長さ・最短の字数・区切り・答えの読みは前と同じ",
+          material.extract_messages("材料")[0]["content"] == material.EXTRACT_SYSTEM
+          and rules.evidence_min_chars() == 4 and rules.sentences("a. b。c") == ["a. b", "c"]
+          and not rules.is_general_name("General term") and rules.title_of({"title": "Ally"}) == "Ally")
+finally:
+    llm.prompt_language = _saved_prompt_language
 
 
 print()

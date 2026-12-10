@@ -1,4 +1,9 @@
 {
   "既定": "Default",
-  "（既定）": " (default)"
+  "（既定）": " (default)",
+  "＜売買する＞": "<Trade>",
+  "＜エピローグを評価する＞": "<Evaluate the epilogue>",
+  "＜エピローグを生成する＞": "<Generate the epilogue>",
+  "＜行動記録を要約する＞": "<Summarize the action log>",
+  "家族になろう": "Let's be family."
 }

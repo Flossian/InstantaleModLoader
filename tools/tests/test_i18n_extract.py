@@ -23,6 +23,8 @@
                印の付いた行（`# P:…`）だけに、その種類の問題が出ることで確かめる
   文脈       … `_ctx` つきの呼び出しは文脈つきのキーを足し、文脈なしのキーは文脈なしの呼び出しがあるときだけ。
                文脈つきのキーの埋め所は原文の側で数える。キーの規則が i18n.py と同じ
+  原文の言語 … mod.json の "source_lang" の言語の表は作らず、在れば使われない表として数える（check_mods も）。
+               --lang ja で日本語の表を作れる。文字列でない source_lang は check_mods が問題に数える
 """
 
 import io
@@ -116,6 +118,10 @@ def run(*argv):
     return code, out.getvalue()
 
 
+# main() は道具の画面と同じく言語を決める（IML_LANG → ゲームの config.json）。
+# 開発機のゲームの言語で出力の言語が変わらないよう、日本語に固定した
+saved_lang_env = os.environ.get("IML_LANG")
+os.environ["IML_LANG"] = "ja"
 tmp = tempfile.mkdtemp(prefix="i18n_extract_test_")
 MODS = os.path.join(tmp, "mods")
 LOADER = os.path.join(tmp, "loader")
@@ -475,15 +481,65 @@ try:
     check("check_mods も素の印を表のキーに数える（表を作った後）",
           read_json(X.table_path(bare_mod, "en")) == {key: "" for key in bare_keys}
           and any("予約" in message for _p, _w, message in check_mods.check_lang(bare_mod)), text)
-    check("予約の名前は i18n.py と同じ", X.RESERVED_FIELDS == frozenset([runtime_i18n.CONTEXT_KEYWORD]))
+    check("予約の名前は i18n.py と同じ", X.RESERVED_FIELDS == frozenset([runtime_i18n.CONTEXT_KEYWORD,
+                                                                      runtime_i18n.LANG_KEYWORD]))
 
     print("実物")
     real = os.path.join(X.MODS_DIR, [name for name in os.listdir(X.MODS_DIR)
                                      if name.endswith("_fix_crafted_item_type")][0])
     check("409 の原文", [k for k, _p, _l in X.extract(real)["keys"]] == ["回復", "疲労負荷"])
     check("409 の表が通る", check_mods.check_lang(real) == [], check_mods.check_lang(real))
+
+    print("原文の言語")
+    en_mod = os.path.join(MODS, "600_english")
+    write(os.path.join(en_mod, "mod.json"), '{"entry": "main.py", "source_lang": "en"}\n')
+    write(os.path.join(en_mod, "main.py"),
+          "from instantale_modloader import i18n\n"
+          "t = i18n.translator(__file__)\n"
+          "def apply(ctx):\n"
+          "    t('Stayed at the inn.')\n")
+    check("source_lang_of は mod.json の値", X.source_lang_of(en_mod) == "en" and X.source_lang_of(good) == "ja")
+    code, text = run("--init", "600_english")
+    check("原文の言語（既定の en）の表は作らない",
+          code == 1 and not os.path.isfile(os.path.join(en_mod, "lang", "en.json")) and "原文の言語" in text, text)
+    code, text = run("--lang", "ja", "--init", "600_english")
+    check("--lang ja --init で日本語の表を作る", code == 0
+          and read_json(os.path.join(en_mod, "lang", "ja.json")) == {"Stayed at the inn.": ""}, text)
+    write(os.path.join(en_mod, "lang", "ja.json"), '{"Stayed at the inn.": "宿に泊まった。"}\n')
+    code, text = run("--check", "--lang", "ja", "600_english")
+    check("日本語の表の検査が通る", code == 0, text)
+    code, text = run("--check", "600_english")
+    check("原文の言語の表が無ければ --check は何も言わない", code == 0 and "600_english" not in text, text)
+    write(os.path.join(en_mod, "lang", "en.json"), '{"Stayed at the inn.": "x"}\n')
+    found = check_mods.check_lang(en_mod)
+    check("原文の言語の表は使われない表として問題に数える（check_mods も同じ）",
+          [message for _p, _w, message in found] == ["原文の言語（en）の表は使われない"], found)
+    code, text = run("--check", "600_english")
+    check("--check も原文の言語の表を問題に数える", code == 1 and "原文の言語（en）の表は使われない" in text, text)
+    code, text = run("--check", "--lang", "ja")
+    check("原文が日本語の MOD には ja の表を求めない", "500_good" not in text, text)
+
+    def manifest_problems(folder_name):
+        saved_dir = check_mods.MODS_DIR
+        check_mods.MODS_DIR = MODS
+        try:
+            found, _notes = check_mods.check_manifest(folder_name, check_mods.ml._manifest(MODS, folder_name))
+        finally:
+            check_mods.MODS_DIR = saved_dir
+        return [message for _p, _w, message in found if "source_lang" in message]
+
+    check("check_mods: 言語コードの source_lang は通す", manifest_problems("600_english") == [])
+    bad_mod = os.path.join(MODS, "601_bad_source")
+    write(os.path.join(bad_mod, "mod.json"), '{"entry": "main.py", "source_lang": 3}' + chr(10))
+    write(os.path.join(bad_mod, "main.py"), "")
+    got = manifest_problems("601_bad_source")
+    check("check_mods: 文字列でない source_lang は問題", len(got) == 1, got)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
+    if saved_lang_env is None:
+        os.environ.pop("IML_LANG", None)
+    else:
+        os.environ["IML_LANG"] = saved_lang_env
 
 if FAILURES:
     print("FAILED: " + ", ".join(FAILURES))

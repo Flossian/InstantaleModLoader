@@ -18,4 +18,4 @@ So if you wanted to loosen the condition (for example, travel with anyone whose 
 | Still refused | Look for a `WARN rejected:` line in `out\area_move_party.log`. If it appears, the game's branch is checking something in the array other than `家族` (VERIFICATION.md §3.56, #1). If it does not appear, the MOD is not taking effect (check `applied` in `out\modloader.log`) |
 | The relationship changed after traveling | Look for a `WARN restore` line in the same log. It appears only when the game rewrote the relationship array during the travel |
 
-<!-- ja-source: 0=da39a3ee5e 1=f080feb08f 2=2ac53ca569 -->
+<!-- ja-source: 0=da39a3ee5e 1=f72817fd98 2=2ac53ca569 -->

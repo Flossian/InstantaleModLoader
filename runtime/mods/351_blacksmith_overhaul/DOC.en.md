@@ -1,4 +1,4 @@
-# `351_blacksmith_overhaul`: Forging at the blacksmith: the smith's skill and your strikes decide the result
+# `351_blacksmith_overhaul`: Blacksmith overhaul
 
 "Upgrade Gear" (`装備の強化を`) in a conversation with the blacksmith's owner opens the "Forge" (`鍛冶場`) screen instead of the unmodded upgrade screen.
 
@@ -72,5 +72,6 @@ From level 6, a material is required.
 
 - The +n mark on an item's picture appears only inside the Forge screen. It does not appear on the game's own screens such as the inventory screen
 - An item put in the equipment slots (`333_equipment_slots`) does not appear in the inventory grid, so take it off when you want to forge it
+- When the window is wider than 16:9 and the screen does not fit, scroll the middle panel and the description on the left with the mouse wheel or the scroll bar. Dragging the contents does not scroll them (it moves items on the bench or the material tray)
 
-<!-- ja-source: 0=da39a3ee5e 1=fa09c39eca 2=b6fd7d782a 3=b8d1073473 4=13b96254c3 5=518f70f209 6=3325fef531 -->
+<!-- ja-source: 0=da39a3ee5e 1=a162e1272e 2=b6fd7d782a 3=2c3938b527 4=13b96254c3 5=518f70f209 6=003e302f4a -->

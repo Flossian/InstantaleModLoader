@@ -219,6 +219,15 @@ try:
           == '<Travel log>カイ traveled by carriage, taking 20 days to go from "甲" to "乙".', player.life_log[2]["content"])
     check("旅の記録でない文は触らない", player.life_log[0]["content"] == other)
     check("直した記録は直し直さない", durations.correct_travel_records(app) == 0)
+    # ゲームは記録の末尾に改行を付けて書く（実機）。改行を除いて見分け、直した文に付け戻す
+    coach_en_nl = '<Travel log>Kai traveled by carriage, taking 14 days to go from "A" to "B".\n'
+    player.life_log = [{"content": coach_en_nl, "day_start": 43, "day_end": 50},
+                       {"content": coach_ja + "\n", "day_start": 0, "day_end": 20}]
+    check("末尾に改行のある英語の記録も直す", durations.correct_travel_records(app) == 2
+          and player.life_log[0]["content"]
+          == '<Travel log>Kai traveled by carriage, taking 7 days to go from "A" to "B".\n', player.life_log)
+    check("末尾に改行のある日本語の形の記録も英語の文にして改行を残す", player.life_log[1]["content"]
+          == '<Travel log>カイ traveled by carriage, taking 20 days to go from "甲" to "乙".\n', player.life_log)
     languages.language = "ja"
     i18n.reset()
     player.life_log = [{"content": coach_ja, "day_start": 0, "day_end": 20},
@@ -248,10 +257,25 @@ try:
     english = expressions.guide("en")
     check("guide('en') は英語の文", english.startswith("neutral=usual face, smile=") and english.endswith("If unclear, neutral")
           and not re.search("[ぁ-んァ-ン一-龥]", english), english)
-    check("表に無い言語は日本語の原文（ローダの言語ごとの表の落とし先。TECH.md §5.3）",
-          expressions.guide("ru") == expressions.GUIDE)
+    check("表に無い言語は英語の文（ローダの言語ごとの表の落とし先。TECH.md §5.3）",
+          expressions.guide("ru") == english)
     check("追加の表情の意味は登録された文のまま", "blush=照れる" in expressions.guide_of(
         [("neutral", "普段の顔"), ("blush", "照れる")], "en"))
+
+    # ================================================================ 行動の記法
+    print("[行動の記法]")
+    heads = i18n.action_heads()
+    check("記法の頭はゲームの表の見本の行から（表に無い言語は控えの頭）",
+          heads["en"] == "<Action: " and heads["zh-Hant"] == "<行動: " and heads["ja"] == "<行動: "
+          and heads["ru"] == "<Действие: ", heads)
+    check("日本語の記法は前と同じ字", i18n.action_text("依頼の話を切り出した", "ja") == "<行動: 依頼の話を切り出した>")
+    check("英語の記法", i18n.action_text("Brought up a job", "en") == "<Action: Brought up a job>")
+    check("頭の無い言語は英語の頭", i18n.action_text("x", "xx") == "<Action: x>")
+    check("記法の中身を読む（どの言語の頭でも・空白の違いも）",
+          i18n.action_body(" <Action: Talk>\n") == "Talk" and i18n.action_body("<行動:話しかける>") == "話しかける"
+          and i18n.action_body("<Действие: Заговорить>") == "Заговорить")
+    check("記法でなければ None", i18n.action_body("<Note: x>") is None and i18n.action_body("Talk") is None
+          and i18n.action_body(None) is None and i18n.action_body("<Action: x") is None)
 finally:
     if saved is None:
         sys.modules.pop("scripts.languages", None)

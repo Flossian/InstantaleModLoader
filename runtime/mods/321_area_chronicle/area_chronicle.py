@@ -128,7 +128,7 @@ FACILITIES_FLOOR = 300
 
 #: 上の底の言語ごとの値（言語コード → 字数）。底は全角の字数で決めたので、英語は同じ中身が収まる長さにする
 #: （ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その 2.5 倍）。
-#: 表に無い言語は日本語の値。元の長さ（`len(old)`）は案内文と同じ言語で数えるので言語で分けない。
+#: 表に無い言語は英語の値。元の長さ（`len(old)`）は案内文と同じ言語で数えるので言語で分けない。
 OVERVIEW_FLOORS = {"ja": OVERVIEW_FLOOR, "en": 250}
 FACILITIES_FLOORS = {"ja": FACILITIES_FLOOR, "en": 750}
 
@@ -185,9 +185,9 @@ def clean_text(text):
 def floor_of(floors, lang=None):
     """底の表（`OVERVIEW_FLOORS` / `FACILITIES_FLOORS`）から、言語 `lang`（省けば今のプロンプトの言語）の値。
 
-    表に無い言語は日本語の値。
+    表に無い言語は英語の値（`t.pick`。TECH.md §5.17）。前の版は日本語の値だった。
     """
-    return llm.for_language(floors, lang, fallback="ja")
+    return t.pick(floors, _lang=lang or llm.prompt_language())
 
 
 def mention_text(text, lang=None):

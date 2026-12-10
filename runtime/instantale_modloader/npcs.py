@@ -406,6 +406,31 @@ def life_log(app, character) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def add_life_record(app, character, text, *, mark="", start=None, end=None) -> bool:
+    """人物の人生の記録（`character.life_log`）に1行足す。足したら True（1.24.0）。
+
+    | 引数 | |
+    |---|---|
+    | `text` | 記録の文。世界の言語（`i18n.context().world`）で書く。ゲームはこの記録を訳さずに LLM へ渡す |
+    | `mark` | 頭の印（`〈労働の記録〉` など）。`text` と同じく世界の言語の形を渡す（ゲームの訳の表は印だけの行を持たないので、ここでは訳さない） |
+    | `start` / `end` | 記録の日の範囲（ゲームの日）。省けば今日（`ui.game_day`） |
+
+    形はゲームが書く記録と同じ `{"day_start", "day_end", "summarized_count": 0, "content": 印 + 文 + 改行}`。
+    人物が記録を持たない・今日が読めないときは足さない。349・350・351 が同じ形を写していた。
+    """
+    logs = getattr(character, "life_log", None)
+    if not isinstance(logs, list) or not isinstance(text, str) or not text:
+        return False
+    day = ui.game_day(app) if start is None or end is None else None
+    start = day if start is None else start
+    end = day if end is None else end
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in (start, end)):
+        return False
+    logs.append({"day_start": start, "day_end": end, "summarized_count": 0,
+                 "content": (mark or "") + text + "\n"})
+    return True
+
+
 def life_log_text(app, character, limit=None) -> str:
     """人物の人生の記録を、頼みに載せる文にする。読めなければ空文字。
 

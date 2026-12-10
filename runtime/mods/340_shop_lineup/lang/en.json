@@ -1,0 +1,20 @@
+{
+  "  - 売買の提案の場合: selling_responseとして返答を記述。": "  - For trade offers: write the reply in selling_response.",
+  "この宿では料理・飲み物・酒と少しの回復薬を売っていて、客の品の買い取りもする。": " This inn sells food, drinks and liquor, along with a few healing potions, and also buys items from customers.",
+  "この鍛冶屋では武器と防具を売っていて、客の品の買い取りもする。": " This smithy sells weapons and armor, and also buys items from customers.",
+  "ここは何でも扱う店なので、回復アイテム・道具・武器・防具・素材を偏らないように幅広く並べる。": "This shop deals in everything, so stock a broad range of healing items, tools, weapons, armor and materials without favoring any one kind.",
+  "許可されたリストの各段階ごとの回復アイテムを一つずつ生成し、最低バリュー段階の武器と防具もそれぞれ一つずつ生成する。それに加えて、道具や素材など、ほかの種類の品も自由にいくつか作成する。": " Generate one healing item for each tier in the allowed value list, and also one weapon and one piece of armor at the lowest value tier. In addition to that, freely create several items of other kinds, such as tools and materials.",
+  "ここは専門店なので、並べる品は店の名前と説明に合うものが中心になる。武器や防具は看板に合うときだけ作る。ほかの品が少し混じってもよい。": "This is a specialty shop, so the goods should center on items that match the shop's name and description. Make weapons or armor only when they fit the shop's specialty. A few other items may be mixed in.",
+  "許可されたリストの各段階ごとに、店の看板に合う品を一つずつ生成する。それに加えて、この店で扱っていそうな品を自由にいくつか作成する。": " For each tier in the allowed value list, generate one item that fits the shop's specialty. In addition to that, freely create several items this shop would likely carry.",
+  "この店の看板に合う品を二つ生成する。": " Generate two items that fit the shop's specialty.",
+  "ここは薬や手当ての品を扱う店なので、並べる品は回復薬・ポーション・薬・薬草が中心になる。ほかの品が少し混じってもよい。": "This shop deals in medicine and first-aid supplies, so the goods should center on healing remedies, potions, medicines and herbs. A few other items may be mixed in.",
+  "許可されたリストの各段階ごとの回復アイテムを一つずつ生成する。それに加えて、ここで扱っていそうな回復薬・薬・手当ての品を自由にいくつか作成する。": " Generate one healing item for each tier in the allowed value list. In addition to that, freely create several healing remedies, medicines and first-aid supplies this place would likely carry.",
+  "ここで扱っていそうな回復薬と薬をそれぞれ一つずつ生成する。": " Generate one healing remedy and one medicine this place would likely carry.",
+  "ここは鍛冶屋なので、並べる品は武器と防具が中心になる。鍛冶に使う金属や鉱石、手入れの道具、回復アイテムなどが少し混じってもよい。": "This is a blacksmith, so the goods should center on weapons and armor. A few metals and ores for smithing, maintenance tools, healing items and the like may be mixed in.",
+  "許可されたリストの各段階ごとに、武器か防具を一つずつ生成する。最低バリュー段階の武器と防具もそれぞれ一つずつ生成する。それに加えて、この鍛冶屋で打っていそうな武器・防具を自由にいくつか作成する。": " For each tier in the allowed value list, generate one weapon or piece of armor. Also generate one weapon and one piece of armor at the lowest value tier. In addition to that, freely create several weapons and pieces of armor this blacksmith would likely forge.",
+  "この鍛冶屋で打っていそうな武器と防具をそれぞれ一つずつ生成する。": " Generate one weapon and one piece of armor this blacksmith would likely forge.",
+  "ここは宿なので、並べる品は料理・飲み物・酒が中心になる。回復薬も少しだけ置き、ほかの品が少し混じってもよい。": "This is an inn, so the goods should center on food, drinks and liquor. Keep a few healing potions as well; a few other items may be mixed in.",
+  "許可されたリストの各段階ごとに、食料か飲み物（酒を含む）の回復アイテムを一つずつ生成する。それに加えて、この宿で出てきそうな料理・飲み物・酒を自由にいくつか作成し、回復薬も一つか二つ作成する。": " For each tier in the allowed value list, generate one healing item that is food or drink (including liquor). In addition to that, freely create several dishes, drinks and liquors this inn would likely serve, and also create one or two healing potions.",
+  "この宿で出てきそうな料理と、飲み物か酒をそれぞれ一つずつ生成する。": " Generate one dish and one drink or liquor this inn would likely serve.",
+  "武器と防具は作らない。": " Do not make weapons or armor."
+}

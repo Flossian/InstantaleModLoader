@@ -121,4 +121,4 @@ The answer of `equip` on the 333 side is in step 5 of `tools\tests\test_equipmen
 In the real game, it was checked up to joining, the LLM's reply, the item images, saving of belongings and equipping to the equipment slots (it goes in without opening the equipment slots screen, and remains after a restart).
 If you fought after a load without opening the equipment slots screen, that companion's equipment was not counted in the battle numbers (a bug of `333_`. It has not been checked in the real game since the fix. `VERIFICATION.md` §3.77).
 
-<!-- ja-source: 0=da39a3ee5e 1=a898b2bf6d 2=7b41b14693 3=3bae69a498 4=2639696c5d 5=9675f1f4b3 6=02f19fd521 7=e40c92e0e6 8=3988e71e7d 9=4b8d39894b 10=cd5c52e98d 11=b41a63e49f 12=19aa6191ce -->
+<!-- ja-source: 0=da39a3ee5e 1=a898b2bf6d 2=7b41b14693 3=af38729126 4=2639696c5d 5=9675f1f4b3 6=02f19fd521 7=e40c92e0e6 8=b963bdc574 9=6f622bc515 10=576b944104 11=b41a63e49f 12=19aa6191ce -->

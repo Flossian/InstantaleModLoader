@@ -165,7 +165,8 @@ DETAIL_SENTENCES = {"brief": 1, "detailed": 3}
 DETAIL_CHARS = {"brief": 120, "detailed": 300}
 
 #: 全角の字数で決めた上限（`DETAIL_CHARS` / `EPITHET_CHARS` / `EPITHET_LENGTH_FLOOR`）を、
-#: ほかの言語で同じ中身が収まる長さにする倍率（言語コード → 倍率。表に無い言語は日本語の字数のまま）。
+#: ほかの言語で同じ中身が収まる長さにする倍率（言語コード → 倍率。表に無い言語は英語の倍率。TECH.md §5.17）。
+#: 前の版は表に無い言語を日本語の字数のままにしていた。
 #: ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍なので、文はその間の 2.5 倍。
 #: 2〜6字の短い語は中央値 2.5 倍・上位1割 4.4 倍なので、二つ名と呼び名は 3.5 倍（既定の8字で英語は28字）。
 TEXT_SCALE = {"ja": 1, "en": 2.5}
@@ -234,28 +235,24 @@ ICON_ORDER = 40
 REROLL_SUFFIX = ".reroll.json"
 
 #: 注入する文の組み立て。
-HEADING = "【{area}での{player}の評判】"
+#: 会話のプロンプトの途中に入るので、そのプロンプトの言語の文で足す。ほかの言語の文は `lang/<言語>.json` から引く
+#: （表に無い言語は英語。TECH.md §5.17）。前の版は英語の文を言語ごとの表に持ち、表に無い言語は日本語の形だった。
+#: 英語の見出しはゲームの英語の第一声のプロンプトの【…】の形に揃えてある。
+HEADING = i18n.mark("【{area}での{player}の評判】")
 EPITHET_LINE = "土地を問わず「{epithet}」の二つ名で知られている。"
-GUIDE = ("これはこの土地に広まっている噂で、あなたも耳にしている。"
-         "{player}への好悪はあなた自身の性格が決める。")
+GUIDE = i18n.mark("これはこの土地に広まっている噂で、あなたも耳にしている。"
+                  "{player}への好悪はあなた自身の性格が決める。")
 
-#: 土地の名前が引けなかったときの言い方。
-AREA_FALLBACK = "この土地"
+#: 土地の名前が引けなかったときの言い方。編纂のプロンプト（日本語のまま）の中ではこの原文のまま使う。
+AREA_FALLBACK = i18n.mark("この土地")
 
-#: 注入する文の、言語ごとの形（言語コード → 文。`HEADING` / `LAND_NAME_LINE` / `EPITHET_LINE` / `GUIDE` / `AREA_FALLBACK`）。
-#: 会話のプロンプトの途中に入るので、そのプロンプトの言語の文を持つ。表に無い言語は日本語の形。
-#: 英語の見出しはゲームの英語の第一声のプロンプトの【…】の形に揃える。英語の文は主語を省けないので `{player}` を使う。
-#: 編纂のプロンプト（日本語のまま）の中の土地の言い方は `AREA_FALLBACK` のまま。
-HEADINGS = {"ja": HEADING, "en": "【{player}'s reputation in {area}】"}
+#: 呼び名と二つ名の行の、言語ごとの形（`t.pick` で引く。表に無い言語は英語）。
+#: 英語の文は主語を省けないので `{player}` を使い、埋め所が原文と違うので `lang/` の表には置かない。
 LAND_NAME_LINES = {"ja": LAND_NAME_LINE, "en": "In this land, {player} is called \"{nickname}\"."}
 EPITHET_LINES = {"ja": EPITHET_LINE, "en": "Across every land, {player} is known by the epithet \"{epithet}\"."}
-GUIDES = {"ja": GUIDE,
-          "en": ("This is a rumor that has spread through this land, and you have heard it too. "
-                 "Whether you like or dislike {player} is up to your own personality.")}
-AREA_FALLBACKS = {"ja": AREA_FALLBACK, "en": "this land"}
 
 #: 編纂のプロンプトに書く名の長さの言い方（言語コード → (上限だけ, 狙いと上限)）。
-#: 英語の名は全角で数えないので半角の字数で言う。表に無い言語は日本語の言い方。
+#: 英語の名は全角で数えないので半角の字数で言う。表に無い言語は英語の言い方（字数の倍率 `NAME_SCALE` と組）。
 NAME_LENGTH_FORMS = {"ja": ("全角{}字以内", "長さは全角{}字くらい。{}字は超えない"),
                      "en": ("半角{}字以内", "長さは半角{}字くらい。{}字は超えない")}
 
@@ -263,7 +260,7 @@ NAME_LENGTH_FORMS = {"ja": ("全角{}字以内", "長さは全角{}字くらい�
 #: 日本語の語（`clean_epithet` の中の組）はそのまま。表に無い言語は足さない。
 EMPTY_NAMES = {"en": ("none", "n/a", "nothing", "unknown", "no epithet", "no nickname")}
 
-#: 名の前後から外す括弧と空白（言語コード → 字）。英語の答えは曲がった引用符で囲むことがある。表に無い言語は日本語の組。
+#: 名の前後から外す括弧と空白（言語コード → 字）。英語の答えは曲がった引用符で囲むことがある。表に無い言語は英語の組（日本語の組を含む）。
 NAME_QUOTES = {"ja": "「」\"'　 ", "en": "「」\"'　 “”‘’"}
 
 #: 文を区切る印（言語コード → 正規表現。`trim_sentences`）。英語は「.」「!」「?」の後の空白で区切る。
@@ -294,13 +291,16 @@ def sentence_limit():
 
 
 def form_of(table, lang=None):
-    """言語ごとの形の表から、言語 `lang`（省けば今のプロンプトの言語）の形。表に無い言語は日本語の形。"""
-    return llm.for_language(table, lang, fallback="ja")
+    """言語ごとの形の表から、言語 `lang`（省けば今のプロンプトの言語）の形。表に無い言語は英語の形（TECH.md §5.17）。"""
+    return t.pick(table, _lang=lang or llm.prompt_language())
 
 
 def scaled(chars, table, lang=None):
-    """全角の字数で決めた上限 `chars` を、言語 `lang`（省けば今のプロンプトの言語）の長さにする（`TEXT_SCALE` / `NAME_SCALE`）。"""
-    scale = llm.for_language(table, lang) or 1
+    """全角の字数で決めた上限 `chars` を、言語 `lang`（省けば今のプロンプトの言語）の長さにする（`TEXT_SCALE` / `NAME_SCALE`）。
+
+    表に無い言語は英語の倍率（`form_of` と同じ落とし先。`NAME_LENGTH_FORMS` の言い方と組で揃う）。
+    """
+    scale = form_of(table, lang) or 1
     return chars if scale == 1 else int(round(chars * scale))
 
 
@@ -693,21 +693,22 @@ def reputation_block(record, player, area, epithet="", nickname="", lang=None):
     評判の無い土地で二つ名だけを注入すると、
     「何も無ければ何も足さない」（MODS.md `317_reputation` の「素材とプロンプトの重なり」）が崩れる。
     呼び名はその土地のものだけを載せる。
-    見出しと添える文は言語 `lang`（省けば今のプロンプトの言語）の形（`HEADINGS` ほか）。
+    見出しと添える文は言語 `lang`（省けば今のプロンプトの言語）の形（`HEADING` ほか）。
     """
     if not isinstance(record, dict):
         return ""
+    lang = lang or llm.prompt_language()
     body = clean_reputation(record.get(KEY_REPUTATION), lang)
     if not body:
         return ""
-    lines = [form_of(HEADINGS, lang).format(area=area or form_of(AREA_FALLBACKS, lang), player=player), body]
+    lines = [t(HEADING, _lang=lang, area=area or t(AREA_FALLBACK, _lang=lang), player=player), body]
     nickname = clean_epithet(nickname, lang) if USE_LAND_NAMES else ""
     if nickname:
-        lines.append(form_of(LAND_NAME_LINES, lang).format(nickname=nickname, player=player))
+        lines.append(t.pick(LAND_NAME_LINES, _lang=lang).format(nickname=nickname, player=player))
     epithet = clean_epithet(epithet, lang) if USE_EPITHET else ""
     if epithet:
-        lines.append(form_of(EPITHET_LINES, lang).format(epithet=epithet, player=player))
-    lines.append(form_of(GUIDES, lang).format(player=player))
+        lines.append(t.pick(EPITHET_LINES, _lang=lang).format(epithet=epithet, player=player))
+    lines.append(t(GUIDE, _lang=lang, player=player))
     return "\n".join(lines)
 
 

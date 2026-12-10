@@ -8,7 +8,7 @@
   },
   "description": {
     "en": "Better rooms allow more activities per stay (1/1/2/3 by default), innkeepers remember regular guests (small capped affinity gain, conversations know your stay history), and socializing picks companions first, then well-liked locals, then anyone",
-    "ja": "高い部屋ほど1回の宿泊でできる活動が増える（既定 1/1/2/3）。宿の主が常連を覚え、宿泊のたびに好感度が少し上がり（上限あり）、会話で宿泊の履歴を知っている。社交で会う相手を 同行者 → 好感度の高い相手 → 誰でも の順で選ぶ"
+    "ja": "高い部屋ほど1回の宿泊でできる活動が増える（既定 1/1/2/3）。宿の主が常連を覚え、宿泊のたびに好感度が少し上がり（上限あり）、会話で宿泊の履歴を知っている。交流で会う相手を 同行者 → 好感度の高い相手 → 誰でも の順で選ぶ"
   },
   "version": "9",
   "author": "R01/Flossian",
@@ -24,7 +24,7 @@
         "en": "Activities per stay: kennel"
       },
       "note": {
-        "ja": "1回の宿泊で過ごせる活動（訓練・休養・労働・社交・物乞い）の数。素のゲームは全部屋 1",
+        "ja": "1回の宿泊で過ごせる活動（訓練・休養・労働・交流・物乞い）の数。素のゲームは全部屋 1",
         "en": "How many activities one stay allows. The game's own value is 1 for every room"
       }
     },
@@ -140,7 +140,7 @@
       "type": "bool",
       "default": true,
       "label": {
-        "ja": "社交の相手を同行者から選ぶ",
+        "ja": "交流の相手を同行者から選ぶ",
         "en": "Socialize with companions first"
       },
       "note": {

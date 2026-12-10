@@ -238,4 +238,4 @@ If you create two worlds with the same name, they share the same record.
 | The house column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
 | You want to redo the contract | Delete `state\real_estate\<世界名×主人公名>.json`. The buildings disappear when you load again (the storage contents disappear with it, so take them out first) |
 
-<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=ec22872ad0 3=fb235a573c 4=468aab3d55 5=3b2337cd55 6=c57fdd5b07 7=7ea301d041 8=dce63a842a 9=2d370d18ca -->
+<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=258b5b34db 8=c11842f285 9=2d370d18ca -->

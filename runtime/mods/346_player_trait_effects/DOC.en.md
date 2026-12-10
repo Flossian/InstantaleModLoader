@@ -199,4 +199,4 @@ The effects also stop appearing in the character sheet text.
 | Shop prices do not change | Check whether `Buy` and `Sell` effects appear in the character sheet text (`買値`, `売値`). They are rebuilt when you re-enter the shop |
 | Nothing appears in the log | Check whether `out\modloader.log` has a `trait effects: installed` line |
 
-<!-- ja-source: 0=da39a3ee5e 1=042da915f0 2=df825541e4 3=618484bf3c 4=453e51fdb4 5=eb98b348bb 6=6203f96f0a 7=5ea684e91d 8=d3ee4467b1 9=67e231b1a1 10=a7af628f40 11=09d3b821e6 12=5125fe0116 -->
+<!-- ja-source: 0=da39a3ee5e 1=042da915f0 2=acab9f3ae6 3=fce5d8c733 4=453e51fdb4 5=39b4af7114 6=6203f96f0a 7=5ea684e91d 8=df0c34a194 9=67e231b1a1 10=a7af628f40 11=09d3b821e6 12=5125fe0116 -->

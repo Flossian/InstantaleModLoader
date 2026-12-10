@@ -3,12 +3,12 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "In English, the colosseum and Russian Roulette no longer stop, and text the game left untranslated is shown in English",
-    "ja": "英語表示で闘技場とロシアンルーレットが止まらず、ゲームが訳し漏らした文も英語で出る"
+    "en": "In English, the colosseum no longer stops, and text the game left untranslated is shown in English",
+    "ja": "英語表示で闘技場が止まらず、ゲームが訳し漏らした文も英語で出る"
   },
   "description": {
-    "en": "The game's English prompts lack three functions the game calls, so signing up for a colosseum match, finishing a won match and the Russian Roulette dealer's lines stopped with an error. The game's own Japanese prompts are used for them, with an instruction to write the output in English. Text missing from the game's translation table, such as the colosseum receptionist, the gambling screens and inn room names, is shown in English, and lines like \"14日前-7 days ago\", where the wrong row of the table matched, get the game's intended translation.",
-    "ja": "ゲームの英語のプロンプトに、ゲームが呼ぶ関数が3つ無いので、闘技場の試合の申し込み・勝った試合の締め・ロシアンルーレットの主の台詞がエラーで止まった。その3つはゲームの日本語のプロンプトに出力の言語の指示を足して使う。闘技場の受付・賭け事の画面・宿の部屋の名前など、ゲームの訳の表に無い文を英語で出し、「14日前-7 days ago」のように表の別の行が当たっていた文にはゲームが用意した訳を出す。"
+    "en": "The game's English prompts lack functions the game calls, so signing up for a colosseum match and finishing a won match stopped with an error. The game's own Japanese prompts are used for them, with an instruction to write the output in English. Text missing from the game's translation table, such as the colosseum receptionist, the gambling screens and inn room names, is shown in English, and lines like \"14日前-7 days ago\", where the wrong row of the table matched, get the game's intended translation.",
+    "ja": "ゲームの英語のプロンプトに、ゲームが呼ぶ関数が無いので、闘技場の試合の申し込みと勝った試合の締めがエラーで止まった。その2つはゲームの日本語のプロンプトに出力の言語の指示を足して使う。闘技場の受付・賭け事の画面・宿の部屋の名前など、ゲームの訳の表に無い文を英語で出し、「14日前-7 days ago」のように表の別の行が当たっていた文にはゲームが用意した訳を出す。"
   },
   "before": ["130_currency_unit"],
   "version": "1",

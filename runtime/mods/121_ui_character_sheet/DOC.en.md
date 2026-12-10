@@ -89,4 +89,4 @@ the expanded dimensions do not return for that session (they return if you resta
 | The lawfulness stays empty | If N in `character sheet: N area(s)` is 0, no lawfulness has been given in any area yet |
 | The ability scores in the health status description are gray | After reloading, the injuries are not affecting the ability scores. It is as explained above and is not a bug in the MOD. Installing `149_fix_injury_after_load` makes it stop appearing |
 
-<!-- ja-source: 0=da39a3ee5e 1=81f2e18ca9 2=46ee2e3f9a -->
+<!-- ja-source: 0=da39a3ee5e 1=fb89a270d3 2=46ee2e3f9a -->

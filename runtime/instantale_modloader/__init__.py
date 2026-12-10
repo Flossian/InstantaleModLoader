@@ -1999,13 +1999,13 @@ def _manifest(mods_dir: str, name: str) -> dict:
         api = int(api)
     except (TypeError, ValueError):
         if api is not None:
-            log("{}: \"api\" が整数ではない（{!r}）。{} として扱う".format(
+            log("{}: \"api\" is not an integer ({!r}); treating it as {}".format(
                 name, api, DEFAULT_API), level="WARN")
         api = DEFAULT_API
 
     kind = text(data.get("kind")).lower()
     if kind and kind not in KINDS:
-        log("{}: \"kind\" が語彙に無い（{!r}）。無指定として扱う".format(
+        log("{}: \"kind\" is not a known value ({!r}); treating it as unset".format(
             name, data.get("kind")), level="WARN")
         kind = ""
 
@@ -2072,7 +2072,7 @@ def _state_lifetime_decl(name: str, raw) -> dict:
     if raw is None:
         return {}
     if not isinstance(raw, dict):
-        log("{}: \"state_lifetime\" がオブジェクトではない。無視する".format(name), level="WARN")
+        log("{}: \"state_lifetime\" is not an object; ignored".format(name), level="WARN")
         return {}
     found = {}
     for rel, value in raw.items():
@@ -2080,8 +2080,8 @@ def _state_lifetime_decl(name: str, raw) -> dict:
         if not paths:
             continue
         if value not in STATE_LIFETIMES:
-            log("{}: \"state_lifetime\" の {!r} の値 {!r} が語彙（{}）に無い。無視する".format(
-                name, rel, value, " / ".join(STATE_LIFETIMES)), level="WARN")
+            log("{}: \"state_lifetime\" value {!r} for {!r} is not one of ({}); ignored".format(
+                name, value, rel, " / ".join(STATE_LIFETIMES)), level="WARN")
             continue
         found[paths[0]] = value
     return found
@@ -2104,7 +2104,7 @@ def _state_decl(name: str, raw) -> list[str]:
         raw = [raw]
     if not isinstance(raw, list):
         if raw is not None:
-            log("{}: \"state\" が並びではない。無視する".format(name), level="WARN")
+            log("{}: \"state\" is not a list; ignored".format(name), level="WARN")
         return []
     found = []
     for item in raw:
@@ -2112,7 +2112,7 @@ def _state_decl(name: str, raw) -> list[str]:
         # 先頭の区切りは直に見る（Windows の 3.13 から `os.path.isabs("/x")` は False）。
         if (not parts or str(item)[:1] in ("/", "\\") or ":" in str(item)
                 or any(p in (".", "..") for p in parts)):
-            log("{}: \"state\" の {!r} は state/ の中の相対パスではない。無視する".format(name, item),
+            log("{}: \"state\" entry {!r} is not a relative path inside state/; ignored".format(name, item),
                 level="WARN")
             continue
         joined = "/".join(parts)
@@ -2125,11 +2125,11 @@ def _tool_decl(name: str, raw) -> dict | None:
     """`"tool"` の宣言を均す。壊れていれば None（GUI にボタンを出さない）。"""
     if not isinstance(raw, dict):
         if raw is not None:
-            log("{}: \"tool\" がオブジェクトではない。無視する".format(name), level="WARN")
+            log("{}: \"tool\" is not an object; ignored".format(name), level="WARN")
         return None
     entry = raw.get("entry")
     if not isinstance(entry, str) or not entry.strip():
-        log("{}: \"tool\" に \"entry\" が無い。無視する".format(name), level="WARN")
+        log("{}: \"tool\" has no \"entry\"; ignored".format(name), level="WARN")
         return None
 
     def localized(key, fallback):

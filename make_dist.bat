@@ -363,7 +363,7 @@ if defined PYEXE (
   rem compileall just created the caches we refuse to ship -- drop them again.
   for /d /r "%STAGE%" %%d in ("__pycache__") do if exist "%%d" rd /s /q "%%d"
 
-  rem  The English docs (README/TECH/GAME under docs\en\ and each mod's DOC.en.md)
+  rem  The English docs (README/TECH/GAME/CONTRIBUTING under docs\en\ and each mod's DOC.en.md)
   rem  follow the Japanese originals and are brought up to date once per
   rem  release, not on every commit, so CI does not run this. A release is
   rem  where it stops: a missing translation, a broken structure, or a section

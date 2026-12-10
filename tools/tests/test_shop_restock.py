@@ -761,6 +761,28 @@ def main():
     names = sorted(v.get("name") for v in owner.inventory.values())
     check("英語: 日本語の上限（40 字）で名前を切らない", len(long_name) > 40 and long_name in names, names)
 
+    # 表に無い言語（繁体字のプロンプトのモジュール）も英語の上限（TECH.md §5.17。前の版は日本語の 40 字で切っていた）
+    reset_state()
+    module, ctx = fresh_mod(new_stock=True)
+    app, owner, facility = make_world(
+        days=100, goods=("剣", "薬"), stock={"item_1": {"name": "剣"}, "item_2": {"name": "薬"}})
+    for entry, value in zip(facility.config["goods"], (30, 31)):
+        entry["value"] = value
+    manager = ShoppingStartManagerRemake(app)
+    saved_reply, LLM.reply = LLM.reply, {"items": [
+        {"item_name": long_name, "description": "A clay jar of oil.", "item_type": "utility",
+         "item_sub_type": "tool", "value": 30, "item_appearance": "A clay jar.", "rarity": "common"}]}
+    try:
+        with i18n.override("zh-Hant"):
+            shop(ctx, manager)
+            LLM.asked.clear()
+            app.world.days_elapsed = 200
+            shop(ctx, manager)
+    finally:
+        LLM.reply = saved_reply
+    names = sorted(v.get("name") for v in owner.inventory.values())
+    check("表に無い言語: 日本語の上限（40 字）で名前を切らない", long_name in names, names)
+
     # LLM が返さなければ雛形から作り直す側に落ちる。
     reset_state()
     module, ctx = fresh_mod(new_stock=True)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""修正: 英語表示で闘技場とロシアンルーレットが止まらず、ゲームが訳し漏らした文も英語で出る。
+"""修正: 英語表示で闘技場が止まらず、ゲームが訳し漏らした文も英語で出る。
 
 ## 原因
 
@@ -20,18 +20,30 @@
    その言語のモジュールの送信関数を貸す（ローダの `llm.lend_senders`）。ゲームのロシア語版が英語のプロンプトを
    使い回すのと同じ形で、リクエストには出力の言語の指示（`llm.add_language_rule`）を足す。
    日本語用の関数は呼ぶたびに名前で引くので、日本語用を包んだ MOD（`334_` など）の包みもそのまま効く。
+   本文は日本語用の関数が組むので、ローダの窓口にはこのリクエストが日本語の頼み（`req.lang` は `ja`、送り口の言語
+   `req.send_lang` はその言語）として届き、ほかの MOD は日本語の目印で探して日本語の文を足す。
 2. `scripts.languages:tr` を包み、ゲームの表に無い文を `TEXTS` / `PATTERNS` で訳す。
    通常の文はゲームの完全一致の表に無いときだけ、正規表現はゲームの表のどの行も当たらなかったときだけ使う。
    訳はゲームのロシア語版の補いの範囲から、英語表示で日本語のまま出ていたものを選んだ。
+   表に行の無い言語（繁体字など）は英語の訳を使う（`FALLBACK_LANGUAGE`。TECH.md §5.17 の落とし先と同じ）。
 3. 前の行に隠れた行は、文がその行に合えばその行の訳を先に返す（`PREFERRED_GAME_ROWS`）。
    ゲームの行の訳を使うので、英語以外の言語にも効く。
+4. 正規表現の表に、数字の所を `(\\d+)` と二重に逃がして書いた行がある（宿の主の指示文の宿泊の行。GAME.md §2.29.1）。
+   この行は数字に当たらず、英語表示の会話にも宿泊の決まりが日本語のまま届いた。
+   どの行も当たらなかった文は、二重の逃がしを1つに直したゲームの行で訳す（`escaped_rows`。ゲームの行の訳を使う）。
+5. ゲームは宿泊の休養の記録と、宿の主の宿泊の記録を、訳の表に通さず日本語で人生の記録に書く（GAME.md §2.17）。
+   英語の世界にも `〈生活の記憶〉…しばらく休暇をとり、回復につとめた。` が入った。ほかの活動の記録は訳の表を通る。
+   宿泊の始まりと休養の後（ローダの窓口 `stays`）に、主人公と宿の主の記録に増えた行を `LIFE_RECORDS` で世界の言語へ訳す。
 """
 import re
 import sys
 import threading
 
+from instantale_modloader import i18n
 from instantale_modloader import llm
 from instantale_modloader import patch
+from instantale_modloader import stays
+from instantale_modloader import ui
 
 OWNER = "151_fix_language_gaps"
 LOG_BASENAME = "language_gaps.log"
@@ -77,15 +89,12 @@ def make_manager(lang, module_name, name, write):
 def add_language_rule(req):
     """足した関数の中で出たリクエストに、出力の言語の指示を足す（`llm.on_request` の `fn`）。
 
-    日本語用の送信関数を通る（日本語表示の）リクエストと、プロンプトの言語が日本語のとき
-    （言語別のパッケージを持たないロシア語。ゲームの送信関数が自分で指示を足す）は何もしない。
+    日本語用の送信関数を通る（日本語表示の）リクエストには何もしない。
+    足す言語は LLM に書かせる言語（`llm.output_language()`。ru 表示ではロシア語。ゲームの送信関数も同じ向きの指示を足す）。
     """
-    if req.lang == llm.BASE_PROMPT_LANGUAGE:
+    if req.send_lang == llm.BASE_PROMPT_LANGUAGE:
         return None
-    lang = llm.prompt_language()
-    if lang == llm.BASE_PROMPT_LANGUAGE:
-        return None
-    return llm.add_language_rule(req.message, lang)
+    return llm.add_language_rule(req.message)
 
 
 def install_managers(ctx, write):
@@ -108,6 +117,8 @@ TR_TARGET = "scripts.languages:tr"
 TEXT_TABLE = "translate_dict"
 PATTERN_TABLE = "pattern_dict"
 SOURCE_LANGUAGE = "ja"
+#: 訳の表（`TEXTS` / `PATTERNS` / `LIFE_RECORDS`）に行の無い言語が使う訳（TECH.md §5.17 の落とし先と同じ）。
+FALLBACK_LANGUAGE = "en"
 
 #: ゲームの完全一致の表に無い文の訳（言語コード → 文）。
 TEXTS = {
@@ -192,6 +203,11 @@ TEXTS = {
     "降りる": {"en": "Fold"},
     "駄目だ。": {"en": "No good."},
     "高級個室": {"en": "Luxury Room"},
+    # 選択肢が8枠を超えたときのページ送りの枠（GAME.md §2.2。戻る側の `戻る` はゲームの表に在る）
+    "次": {"en": "Next"},
+    # 敵の手番の審判の指示文に埋める陣営の語（`referee_npc`。英語の文は `who belongs to the player's …`）
+    "味方陣営": {"en": "allies"},
+    "敵側": {"en": "enemies"},
 }
 
 #: ゲームの正規表現の表のどの行も当たらなかった文の訳（上から順に試す）。
@@ -241,6 +257,7 @@ PREFERRED_GAME_ROWS = (
 )
 
 #: ゲームの表の前の行に隠れる文の訳（ゲームの表に行が無い）。文がこの行に合えば先に返す。
+#: 訳の無い言語は英語に落とさず、ゲームの前の行の訳に任せる（その言語の字で大半が出るため）。
 PREFERRED_PATTERNS = (
     (r"プレイヤーは(.+)から(.+)に移動した。", {"en": r"The player moved from \1 to \2."}),
     (r"<行動: (.+)を購入した。>", {"en": r"<Action: Purchased \1.>"}),
@@ -252,6 +269,10 @@ _COMPILED = [(re.compile(pattern), forms) for pattern, forms in PATTERNS]
 _PREFERRED = [(re.compile(pattern), forms) for pattern, forms in PREFERRED_PATTERNS]
 # (正規表現の表の id, 行の数) -> [(コンパイル済み, {言語: 置き換え}), …]（PREFERRED_GAME_ROWS の順）
 _GAME_ROWS = {}
+#: ゲームの行の正規表現の文字列の中の、二重に逃がした数字（`\\d`）。1つに直して当てる（直し方の 4）。
+DOUBLE_ESCAPED_DIGIT = "\\\\d"
+# (正規表現の表の id, 行の数) -> [(直したコンパイル済み, {言語: 置き換え}), …]
+_ESCAPED_ROWS = {}
 
 
 def game_rows(patterns):
@@ -277,10 +298,18 @@ def game_rows(patterns):
     return rows
 
 
+def form_of(forms, lang):
+    """訳の表の1行から言語 `lang` の文。その言語の文が無ければ `FALLBACK_LANGUAGE` の文（それも無ければ None）。"""
+    form = forms.get(lang)
+    if not isinstance(form, str):
+        form = forms.get(FALLBACK_LANGUAGE)
+    return form if isinstance(form, str) else None
+
+
 def expand(compiled, templates, text, lang):
     """`compiled` が `text` の全体に合えば、言語 `lang` の置き換えを埋めた文。合わない・訳が無ければ None。"""
-    template = templates.get(lang)
-    if not isinstance(template, str):
+    template = form_of(templates, lang)
+    if template is None:
         return None
     match = compiled.fullmatch(text)
     if match is None:
@@ -291,6 +320,39 @@ def expand(compiled, templates, text, lang):
         return None
 
 
+def escaped_rows(patterns):
+    """数字の所を二重に逃がして書いたゲームの行を、1つの逃がしに直した物（表の順）。"""
+    key = (id(patterns), len(patterns))
+    rows = _ESCAPED_ROWS.get(key)
+    if rows is not None:
+        return rows
+    rows = []
+    for row in patterns:
+        try:
+            compiled, templates = row
+        except (TypeError, ValueError):
+            continue
+        text = getattr(compiled, "pattern", compiled)
+        if not isinstance(text, str) or DOUBLE_ESCAPED_DIGIT not in text or not isinstance(templates, dict):
+            continue
+        try:
+            rows.append((re.compile(text.replace(DOUBLE_ESCAPED_DIGIT, "\\d")), templates))
+        except re.error:
+            continue
+    _ESCAPED_ROWS.clear()
+    _ESCAPED_ROWS[key] = rows
+    return rows
+
+
+def escaped(text, lang, patterns):
+    """二重の逃がしを直したゲームの行の訳。どれにも合わなければ None。"""
+    for compiled, templates in escaped_rows(patterns) if isinstance(patterns, list) else ():
+        got = expand(compiled, templates, text, lang)
+        if got is not None:
+            return got
+    return None
+
+
 def preferred(text, lang, patterns):
     """前の行に隠れる文なら、その文の訳。そうでなければ None。"""
     for compiled, templates in game_rows(patterns) if isinstance(patterns, list) else ():
@@ -298,6 +360,8 @@ def preferred(text, lang, patterns):
         if got is not None:
             return got
     for compiled, forms in _PREFERRED:
+        if lang not in forms:
+            continue
         got = expand(compiled, forms, text, lang)
         if got is not None:
             return got
@@ -324,13 +388,15 @@ def translate(orig, text):
         got = preferred(text, lang, getattr(module, PATTERN_TABLE, None))
         if got is not None:
             return got
-        forms = TEXTS.get(text)
-        if forms is not None and isinstance(forms.get(lang), str):
-            return forms[lang]
+        form = form_of(TEXTS.get(text) or {}, lang)
+        if form is not None:
+            return form
     result = orig(text)
     if in_table or result != text:
         return result
-    got = own_pattern(text, lang)
+    got = escaped(text, lang, getattr(module, PATTERN_TABLE, None))
+    if got is None:
+        got = own_pattern(text, lang)
     return result if got is None else got
 
 
@@ -342,7 +408,64 @@ def install_texts(ctx, write):
         return translate(orig, text)
 
 
+# ------------------------------------------------------------ 5. ゲームが訳さずに書く人生の記録
+#: ゲームが訳の表に通さずに書く人生の記録の行（印と改行を含まない本文の全体に合う正規表現 → {言語: 置き換え}）。
+#: 宿の主の記録の部屋の名前は、ゲームが訳の表に通して書く（英語の世界では `Private Room`）。
+LIFE_RECORDS = (
+    (r"〈生活の記憶〉(.+)はしばらく休暇をとり、回復につとめた。",
+     {"en": r"〈Life Memories〉\1 took some time off and focused on recovering."}),
+    (r"〈生活の記憶〉(.+)を(.+)に(\d+)ヵ月間宿泊させた。",
+     {"en": r"〈Life Memories〉Let \1 stay in the \2 for \3 month(s)."}),
+)
+_LIFE_RECORDS = [(re.compile(pattern), forms) for pattern, forms in LIFE_RECORDS]
+
+
+def life_record(content, lang):
+    """人生の記録の1行を言語 `lang` へ訳した文。`LIFE_RECORDS` のどれにも合わなければ None。末尾の改行は残す。"""
+    if not isinstance(content, str) or lang == SOURCE_LANGUAGE:
+        return None
+    body = content.rstrip("\n")
+    for compiled, forms in _LIFE_RECORDS:
+        got = expand(compiled, forms, body, lang)
+        if got is not None:
+            return got + content[len(body):]
+    return None
+
+
+def _life_logs(app):
+    """記録を足されうる人物（主人公と、いる施設の主）の `life_log`。"""
+    logs = [getattr(getattr(app, "player", None), "life_log", None)]
+    try:
+        facility = ui.current_facility(app)
+        logs.append(getattr(ui.character_of(app, getattr(facility, "owner", None)), "life_log", None))
+    except Exception:
+        pass
+    return [log for log in logs if isinstance(log, list)]
+
+
+def install_life_records(ctx, write):
+    def before(call):
+        """宿泊の段の前の、主人公と宿の主の記録の件数。"""
+        return [(log, len(log)) for log in _life_logs(call.app)]
+
+    def after(call):
+        """段の間に増えた記録のうち、ゲームが日本語で書いた行を世界の言語へ訳す。"""
+        lang = i18n.context().world
+        if lang == SOURCE_LANGUAGE or not call.memo:
+            return
+        for log, size in call.memo:
+            for entry in log[size:]:
+                content = entry.get("content") if isinstance(entry, dict) else None
+                got = life_record(content, lang)
+                if got is not None:
+                    entry["content"] = got
+                    write("life record: {!r} -> {!r}".format(content.strip(), got.strip()))
+
+    stays.on(OWNER, ctx, (stays.START, stays.REST), before=before, after=after, write=write)
+
+
 def apply(ctx):
     write = ctx.logger(LOG_BASENAME, unrepeated=True, span="injection")
     install_texts(ctx, write)
     install_managers(ctx, write)
+    install_life_records(ctx, write)

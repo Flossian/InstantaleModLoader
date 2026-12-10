@@ -159,6 +159,12 @@ class FakeCtx(object):
         return decorator
 
 
+#: 英語の審判に足す籠手つきの1行（lang/en.json の文。前は MOD の言語ごとの表 NOTES に在った）。
+EN_NOTE_GAUNTLET = ("【Unarmed】{name} has no weapon and is fighting bare-handed while wearing {gauntlet} "
+                    "(unarmed mastery ★{stars}/5). "
+                    "Turn any weapon attack into punches and kicks, and narrate magic and other actions as the input describes.")
+
+
 def log_text():
     path = os.path.join(OUT_DIR, mod.LOG_BASENAME)
     if not os.path.exists(path):
@@ -172,6 +178,7 @@ def fresh():
         shutil.rmtree(OUT_DIR)
     os.makedirs(OUT_DIR)
     gates.reset_all()
+    llm.reset_requests()
     status_text.reset()
     sheet_text.reset()
     combat.forget("333_equipment_slots")
@@ -354,27 +361,48 @@ try:
     player = hero(equipments={"wearable": IRON_GLOVES})
     app, said = app_with(player)
     ui.find_app = lambda: app
-    chat = ctx.hooks[llm.CHAT_TARGET]
+    # 審判への一言は窓口 `prompts` の後の段（TECH.md §5.18）。送信はローダの窓口の送り口の中身（`llm.send_through`）に
+    # 偽の送信関数で通す。言語はその送り口のモジュールで決まる（英語は `scripts.llm.english`）。
+    check("審判への一言は窓口の後の段（wrap_outgoing ではない）",
+          mod.OWNER + "@prompts:late:*" in llm.request_owners() and llm.CHAT_TARGET not in ctx.hooks,
+          (llm.request_owners(), sorted(ctx.hooks)))
 
-    def send(content):
-        return chat(lambda self, model, messages, *a, **k: messages, None, "model",
-                    [{"role": "user", "content": content}])[-1]["content"]
+    def send(content, target="scripts.llm.llm_manager_battle:send_request"):
+        return llm.send_through(target, False, lambda manager_name, message, structure=None: message,
+                                ("referee_player_attack_new_new", [{"role": "user", "content": content}], None),
+                                {})[-1]["content"]
+
+    def send_en(content):
+        return send(content, "scripts.llm.english.llm_manager_battle:send_request")
 
     sent = send("今、プレイヤーであるエリスは剣を振るった")
     check("主人公の手番に一言を足す", sent.endswith(mod.NOTE_GAUNTLET.format(name="エリス", gauntlet="鉄の籠手", stars=0)),
           sent)
+    check("日本語: 足した結果は前と同じ字（空行1つで続ける）",
+          sent == "今、プレイヤーであるエリスは剣を振るった\n\n"
+          + mod.NOTE_GAUNTLET.format(name="エリス", gauntlet="鉄の籠手", stars=0), sent)
     check("ほかの送信は触らない", send("別の頼み") == "別の頼み")
+    req = types.SimpleNamespace(manager_name="referee_npc", lang="ja",
+                                message=[{"role": "system", "content": "今、プレイヤーであるエリスは"},
+                                         {"role": "user", "content": "本文\n"}, {"role": "user", "content": ""}])
+    prompt = ml.prompts.Prompt(req, mod.OWNER)
+    check("末尾の本文は空でない本文の最後（前の版の wrap_outgoing と同じ。末尾の改行は削らない）",
+          rules.add_prompt_note(prompt, "今、プレイヤーであるエリスは", "一言")
+          and [turn["content"] for turn in prompt.messages] == ["今、プレイヤーであるエリスは", "本文\n\n\n一言", ""]
+          and not rules.add_prompt_note(prompt, "今、プレイヤーであるエリスは", "一言"),
+          prompt.messages)
     with i18n.override("en"):
         en_turn = "Right now, the player エリス has used the skill 'Normal Attack'.Referring to the combat log"
-        sent = send(en_turn)
+        sent = send_en(en_turn)
         check("英語: 英語の審判の主人公の手番に英語の一言を足す",
-              sent == en_turn + "\n\n" + mod.NOTES["en"][1].format(name="エリス", gauntlet="鉄の籠手", stars=0), sent)
+              sent == en_turn + "\n\n" + EN_NOTE_GAUNTLET.format(name="エリス", gauntlet="鉄の籠手", stars=0), sent)
         check("英語: 一言は英語の文で、日本語の見出しを入れない",
               "【Unarmed】エリス has no weapon" in sent and "【素手】" not in sent, sent)
         check("英語: 会話の始まりの文（Right now, the player character）には足さない",
-              send("Right now, the player character 'エリス' has chosen 'Talk'")
+              send_en("Right now, the player character 'エリス' has chosen 'Talk'")
               == "Right now, the player character 'エリス' has chosen 'Talk'")
-    check("日本語: 目印と一言は原文のまま", mod.NOTES["ja"] == (mod.NOTE, mod.NOTE_GAUNTLET)
+    check("日本語: 目印と一言は原文のまま",
+          mod.t(mod.NOTE, _lang="ja") == mod.NOTE and mod.t(mod.NOTE_GAUNTLET, _lang="ja") == mod.NOTE_GAUNTLET
           and mod.PLAYER_TURN_MARKERS["ja"] == mod.PLAYER_TURN_MARKER == "今、プレイヤーである{}は")
     app.in_battle = 0
     check("戦闘の外は足さない", send("今、プレイヤーであるエリスは") == "今、プレイヤーであるエリスは")

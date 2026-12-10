@@ -458,6 +458,9 @@ def scene_cellmate_limits():
               and len(fields.get("personality", "")) == 400 and len(fields.get("look_description", "")) == 400
               and len(fields.get("speech_style", "")) == 120, {k: len(str(v)) for k, v in fields.items()})
         check("土地の様子は切らずにプロンプトへ入れる", asked and long_notes in asked[0][0]["content"])
+        check("日本語: 関係の印は原文（前の版のまま）",
+              fields.get("relationship", {}).get("player", {}).get("relationship") == [cellmate.RELATION_TAG],
+              fields.get("relationship"))
         check("日本語: 罪状は控えに全文", mate.get("crime") == ja_crime, mate)
         check("日本語: 物語欄の文に罪状の全文", said and ja_crime in said[0], said)
         note = notes({"app": app, "npc_id": "88", "lang": "ja"}) or ""
@@ -480,12 +483,23 @@ def scene_cellmate_limits():
                   and len(fields.get("look_description", "")) == 600 and len(fields.get("speech_style", "")) == 300,
                   {k: len(str(v)) for k, v in fields.items()})
             check("英語: 罪状は控えに全文", mate.get("crime") == en_crime.strip(), mate.get("crime"))
+            check("英語: 関係の印は英語の語",
+                  fields.get("relationship", {}).get("player", {}).get("relationship") == ["Cellmate"],
+                  fields.get("relationship"))
             note = notes({"app": app, "npc_id": "88", "lang": "en"}) or ""
             check("英語: 会話の文脈の罪状は 150 字で切る", "convicted of {}.".format(en_crime[:150]) in note
                   and en_crime[:151] not in note, note)
+        # 前の版は表に無い言語の関係の印を原文（日本語）にしていた。今は英語の語（TECH.md §5.17 の落とし先）
+        with i18n.override("zh-Hant"):
+            imprison()
+            fields = made[0] if made else {}
+        check("表に無い言語の関係の印は英語の語",
+              fields.get("relationship", {}).get("player", {}).get("relationship") == ["Cellmate"],
+              fields.get("relationship"))
         check("表に無い言語の欄は英語の値", cellmate.text_limit("name", "ru") == 40
               and cellmate.text_limit("profile", "ja") == 400)
-        check("表に無い言語の罪状は日本語の値で切る", cellmate.crime_for_note("x" * 100, "ru") == "x" * 60)
+        check("表に無い言語の罪状は英語の値で切る", cellmate.crime_for_note("x" * 200, "ru") == "x" * 150)
+        check("日本語の罪状は 60 字で切る", cellmate.crime_for_note("x" * 100, "ja") == "x" * 60)
     finally:
         for holder, name, fn in real:
             setattr(holder, name, fn)
@@ -539,7 +553,10 @@ def scene_english():
         check("裏の仕事の種類の呼び名（同じ MOD の表）", trial.t(smuggling["name"]) == "smuggling")
         check("ログの刑の言い方は原文", trial.sentence_text("imprisonment", 3) == "懲役3年")
         check("判事への一文はプロンプトの言語（英語）の文",
-              trial.judge_notes({"lawyer": True}) == trial.TEXTS_BY_LANGUAGE["en"]["lawyer"])
+              trial.judge_notes({"lawyer": True}) == (
+                  "【Defense counsel】The defendant has a lawyer who is pleading for leniency. "
+                  "Do not choose the death penalty; sentence the defendant to prison. "
+                  "Make the sentence lighter than the prosecutor's request."))
         check("言語を渡せばその言語の文（日本語は原文）", trial.judge_notes({"lawyer": True}, "ja") == trial.NOTE_LAWYER)
     check("日本語の表示では判事への一文は原文", trial.judge_notes({"lawyer": True}) == trial.NOTE_LAWYER)
     check("日本語では原文のまま", fence.rate_label(70) == "7割"
@@ -623,9 +640,19 @@ def scene_english_world():
                         "【Criminal act】\n- Name: Theft\n"
                         "- Overview of life log: <scripts.characters.Character object at 0x000002B29C7920E0>\n")
             check("英語: 判事の頼みの目印", trial.judge_mark() in en_judge and trial.judge_mark() != trial.JUDGE_MARK)
-            check("英語: 検察の頼みの目印", trial.prosecutor_mark() in (
+            en_prosecutor = (
                 "Using the information below, judge the crime harshly and decide the content of the prosecutor's "
-                "sentencing request.") and trial.prosecutor_mark() not in en_judge)
+                "sentencing request. The line of dialogue must be in a frank, straightforward tone, no more than "
+                "about 12 words, and must include a specific sentencing request (e.g., 'Given the extreme "
+                "viciousness of this crime, I seek 20 years in prison!').")
+            check("英語: 検察の頼みの目印", trial.prosecutor_mark() in en_prosecutor
+                  and trial.prosecutor_mark() not in en_judge
+                  and trial.is_prosecutor_request(en_prosecutor) and not trial.is_prosecutor_request(en_judge)
+                  and trial.is_judge_request(en_judge) and not trial.is_judge_request(en_prosecutor),
+                  trial.prosecutor_marks())
+            check("英語: 日本語の目印では英語の頼みと見なさない",
+                  not trial.is_judge_request("被告'A'の釈明は'無実だ'です")
+                  and not trial.is_prosecutor_request(trial.PROSECUTOR_MARK))
             check("英語: 判事の頼みから釈明を取り出す（行末の '. まで）",
                   trial.plea_of(en_judge) == "I only arrived this week. I harmed no one.", trial.plea_of(en_judge))
             check("英語: 釈明の中の '. では切らない", trial.plea_of(
@@ -659,7 +686,7 @@ def scene_english_world():
                   rules.buy_price({"attributes": {"Buy Price": 30}}))
             check("英語: 同房の囚人の関係の語", llm.for_language(cellmate.RELATION_TAGS) == "Cellmate"
                   and i18n.game("警戒心がある") == "Wary")
-            words = llm.for_language(cellmate.NOTES_BY_LANGUAGE)
+            words = {"jailed": cellmate.t(cellmate.NOTE_JAILED), "free": cellmate.t(cellmate.NOTE_FREE)}
             check("英語: 同房の囚人の会話の文脈は英語", words["jailed"].startswith("[Cellmate] ")
                   and "{town}" in words["jailed"] and "{player}" in words["free"], words)
     finally:
@@ -673,7 +700,7 @@ def scene_english_world():
           trial.circumstances(20, 35, ["霧を晴らした", "", "盗賊を退けた"]) == ja_circumstances)
     check("日本語: 素のボタンの文言だけでは無罪の道を開かない",
           trial.acquittal_open("濡れ衣だ", 5, effects(), 1) == (False, "no written plea"))
-    check("日本語: 同房の囚人の会話の文脈は原文", cellmate.NOTES_BY_LANGUAGE["ja"]["jailed"] == cellmate.NOTE_JAILED)
+    check("日本語: 同房の囚人の会話の文脈は原文", cellmate.t(cellmate.NOTE_JAILED, _lang="ja") == cellmate.NOTE_JAILED)
 
 
 def main():

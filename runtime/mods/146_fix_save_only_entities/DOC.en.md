@@ -32,4 +32,4 @@ People whose process stopped before this MOD was installed are not repaired. Man
 | Trading still does not open at a shop added in the editor | Is the setting ON? If `save only entities: off` appears in `out\modloader.log`, it is OFF. If ON, look for a `redirect on (shopping: …)` line in `out\save_only_entities.log`. If there is none, that shop was judged to be on the skeleton (the reason it stopped is different). Check what id the number in `KeyError` in `out\modloader.log` is |
 | `redirect on` appears for an ordinary shop or person | It is a facility or person not on the skeleton. If you do not remember adding it in the editor, check that id in `world_data.json` |
 
-<!-- ja-source: 0=da39a3ee5e 1=5ba4bdb407 2=33701f779b -->
+<!-- ja-source: 0=da39a3ee5e 1=1bf8cb5eb0 2=33701f779b -->

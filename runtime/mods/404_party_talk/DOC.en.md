@@ -90,4 +90,4 @@ A prototype by MoririnJP (`404_party_talk` v6) was provided,
 and after fixing the portrait switching and the handling of conversation history, the method of lining up portraits and the way of showing the choices were added.
 The record of confirmation in the real game is in VERIFICATION_LOG.md §2.78, and the remaining items to confirm are in VERIFICATION.md §3.41.
 
-<!-- ja-source: 0=da39a3ee5e 1=97d8298e4f 2=6d57406550 3=4bdc440e4d 4=f0562b9089 -->
+<!-- ja-source: 0=da39a3ee5e 1=4ae5155408 2=27164f1a7d 3=4bdc440e4d 4=3206b59169 -->

@@ -31,4 +31,4 @@ Because the date advances, everything that runs on days also runs at every quest
 | The date does not advance | Is the setting ON? If `out\modloader.log` shows `quest return days: off`, it is OFF. If it is ON, look at the `cleared` / `abandoned` lines in `out\quest_return_days.log` |
 | The number of days advanced is not what you expected | Lines of the form `day 12 -> 42 (30 day(s), the limit is 30)` in `out\quest_return_days.log`. Check the inn stay length setting and the limit |
 
-<!-- ja-source: 0=da39a3ee5e 1=18a6cb06dc 2=904ae3c7e9 -->
+<!-- ja-source: 0=da39a3ee5e 1=e7abe77ba7 2=904ae3c7e9 -->

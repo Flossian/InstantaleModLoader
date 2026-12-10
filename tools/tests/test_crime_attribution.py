@@ -10,7 +10,8 @@
   戻り値   … マーカーが `other_or_none` のときだけ逮捕と評判低下を消し、
              欠落・player・未知の形では元の結果を保つこと
   経路     … **ローカル（chat）でもクラウド（`llm_manager` の別名）でも**
-             書き換わること。v1 は前者だけで、クラウドでは何もしていなかった
+             書き換わること。v1 は前者だけで、クラウドでは何もしていなかった。
+             今は窓口の後の段（`prompts.window(…, late=True)`）で、送り口（`llm.send_through`）で当たる
 
 経路の口は `instantale_modloader.llm` にあるので、
 偽の `LlamaCppClient` と偽の `llm_manager` を立てて `apply(ctx)` をそのまま通す。
@@ -75,13 +76,23 @@ def check(condition, message):
 # --------------------------------------------------------------------------
 # 偽のゲーム側（`tools/tests/test_llm_prompt_replace.py` と同じ形）
 # --------------------------------------------------------------------------
+#: 偽のローカルの送信の送り口。窓口の後の段の書き換えは送り口（`llm.send_through`）で当たる（TECH.md §5.18）。
+JA_SEND = "scripts.llm.llm_manager:send_request"
+
+
 class FakeClient(object):
-    """`LlamaCppClient` の3つの地点だけを持つ偽物。本物と同じ入れ子。"""
+    """`LlamaCppClient` の3つの地点だけを持つ偽物。本物と同じ入れ子。`chat` は送り口を通して送る。"""
 
     def __init__(self):
         self.sent = []          # 一番内側に届いた文章
 
     def chat(self, model, messages, format=None):
+        target = ml_llm.language_target(JA_SEND, ml_llm.prompt_language()) or JA_SEND
+        return ml_llm.send_through(target, False,
+                                   lambda manager_name, message, structure=None: self._send(model, message),
+                                   ("m", messages, None), {})
+
+    def _send(self, model, messages):
         prompt = self._apply_chat_template(model, messages)
         return self._post_with_model_loading_retry(
             "/completion", {"prompt": prompt, "json_schema": {}})
@@ -184,7 +195,7 @@ class FakeCtx(object):
             return self.en_manager
         return self.manager
 
-    def wrap(self, target, required=True):
+    def wrap(self, target, required=True, **_kw):
         name = target.partition(":")[2].rsplit(".", 1)[-1]
         self.wrapped = getattr(self, "wrapped", [])
         self.wrapped.append(target)
@@ -236,6 +247,8 @@ def arm(out_dir, manager=None, en_manager=None):
     client = FakeClient()
     manager = manager or FakeManager()
     ctx = FakeCtx(client, manager, out_dir, en_manager=en_manager)
+    # 窓口の登録と送り口の包みの印を忘れる（ctx ごとに偽の送り口を包み直す。前の ctx の登録を残さない）
+    ml_llm.reset_requests()
     M.apply(ctx)
     check(not ctx.errors, "apply must not raise: {}".format(ctx.errors))
     check(any("installed" in line for line in ctx.lines),
@@ -319,6 +332,26 @@ EN_SUMMARIZER = (
 )
 
 
+# 英語のモジュールの実物の目印（MOD は地図から引き直す。TECH.md §5.18）と、lang/en.json の印。
+INJECT_MARKER_EN = "【Crime attribution MOD】"
+ARREST_ANCHOR_EN = "- arrest_player: Guards appear and attempt to arrest the player."
+ARREST_ANCHOR_OLD_EN = "- arrest_player: Arrest the player. They will receive a prison sentence."
+LAW_ANCHORS_EN = (
+    "- lawfulness_loss: If the player's actions amounted to a crime or were severely immoral,"
+    " and this was noticed by outsiders, decide the amount of reputation loss in the area on a 1–10 scale."
+    " 1 is a minor offense, 10 is a heinous crime."
+    " If the wrongdoing was successfully concealed, or the action was not illegal at all, specify 0.",
+    "- lawfulness_loss: If the result of the player's actions constitutes a crime or is markedly immoral,"
+    " and this has been perceived by outsiders, determine the amount of reputation loss within the area"
+    " on a scale of 1–10. 1 is a minor offense, 10 is a heinous crime."
+    " If the wrongdoing was successfully concealed, or the action was not illegal at all, specify 0.",
+    "- lawfulness_loss: If the result of the player's actions constitutes a crime or is markedly immoral,"
+    " and this has been perceived by outsiders, determine the amount of reputation loss within the area"
+    " on a 1–10 scale. 1 is a minor offense, 10 is a heinous crime."
+    " If the wrongdoing was successfully concealed, or the action was not illegal at all, specify 0.",
+)
+
+
 def has_japanese(text):
     """仮名・漢字を含むか（【】のような記号は数えない）。"""
     return any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in text)
@@ -355,7 +388,7 @@ def test_prompt_rewrite_en():
     """英語の目印を英語の組で見分けて、英語の本文に置き換えること。"""
     rewritten, kind, reason = M.rewrite_texts([EN_FACILITATOR], "en")
     check(kind == "facilitator" and reason == "rewritten", "en facilitator: {!r}".format(reason))
-    check(M.INJECT_MARKER_EN in rewritten[0] and M.ARREST_ANCHOR_EN not in rewritten[0],
+    check(INJECT_MARKER_EN in rewritten[0] and ARREST_ANCHOR_EN not in rewritten[0],
           "en facilitator anchor must be replaced")
     check(M.MARK_PLAYER in rewritten[0] and M.MARK_OTHER in rewritten[0], "en marker rule")
     check("Guards appear and attempt to arrest the player." in rewritten[0],
@@ -368,22 +401,22 @@ def test_prompt_rewrite_en():
 
     rewritten, kind, reason = M.rewrite_texts([EN_SUMMARIZER], "en")
     check(kind == "summarizer" and reason == "rewritten", "en summarizer: {!r}".format(reason))
-    check(M.INJECT_MARKER_EN in rewritten[0] and M.LAW_ANCHORS_EN[0] not in rewritten[0],
+    check(INJECT_MARKER_EN in rewritten[0] and LAW_ANCHORS_EN[0] not in rewritten[0],
           "en summarizer anchor must be replaced")
     check(not has_japanese(rewritten[0]), "no japanese in the english summarizer")
 
     # 旧い逮捕の文面と、評判低下の言い回しの違う文面も当たる。
-    for anchor, expected in [(M.ARREST_ANCHOR_OLD_EN, "facilitator")] + [
-            (law, "summarizer") for law in M.LAW_ANCHORS_EN]:
+    for anchor, expected in [(ARREST_ANCHOR_OLD_EN, "facilitator")] + [
+            (law, "summarizer") for law in LAW_ANCHORS_EN]:
         result, kind, reason = M.rewrite_texts(["head", anchor, "tail"], "en")
         check(kind == expected and reason == "rewritten" and anchor not in result[1]
               and result[0] == "head" and result[2] == "tail",
               "en anchor {!r}: {!r}".format(anchor[:40], reason))
-    old, _kind, _reason = M.rewrite_texts([M.ARREST_ANCHOR_OLD_EN], "en")
+    old, _kind, _reason = M.rewrite_texts([ARREST_ANCHOR_OLD_EN], "en")
     check("They will receive a prison sentence." in old[0], "old en arrest effect must survive")
 
     # 数え方は日本語と同じ。
-    _r, kind, reason = M.rewrite_texts([M.ARREST_ANCHOR_EN, M.LAW_ANCHORS_EN[1]], "en")
+    _r, kind, reason = M.rewrite_texts([ARREST_ANCHOR_EN, LAW_ANCHORS_EN[1]], "en")
     check(kind is None and reason == "ambiguous_anchor", "en ambiguous")
     _r, kind, reason = M.rewrite_texts(["- arrest_player: Something else."], "en")
     check(kind is None and reason == "anchor_drift", "en drift: {!r}".format(reason))
@@ -394,14 +427,24 @@ def test_prompt_rewrite_en():
     _r, kind, reason = M.rewrite_texts([EN_SUMMARIZER], "ja")
     check(kind is None and reason == "not_target", "en anchor in ja: {!r}".format(reason))
     # どちらの言語の印があっても二度目は書き換えない。
-    _r, _kind, reason = M.rewrite_texts([M.INJECT_MARKER_EN + M.LAW_ANCHOR], "ja")
+    _r, _kind, reason = M.rewrite_texts([INJECT_MARKER_EN + M.LAW_ANCHOR], "ja")
     check(reason == "already_injected", "any marker blocks")
 
-    # 組の無い言語は書き換えず、逮捕の説明があれば理由を残す。
-    _r, kind, reason = M.rewrite_texts(["- arrest_player: 衛兵出現，著手逮捕玩家。"], "zh-Hant")
-    check(kind is None and reason == "no_anchors_for_language", "zh: {!r}".format(reason))
+    # 訳の表の無い言語（繁体字）も、地図で目印の形が引ければ書き換える。本文は英語に落ちる（TECH.md §5.17）。
+    # 繁体字の評判低下の形は前の行を含む形も地図に在るが、含む側は数えない（1か所が2つに見えない）。
+    zh, kind, reason = M.rewrite_texts(["- arrest_player: 衛兵出現，著手逮捕玩家。"], "zh-Hant")
+    check(kind == "facilitator" and reason == "rewritten" and INJECT_MARKER_EN in zh[0]
+          and "Guards appear and attempt to arrest the player." in zh[0], "zh: {!r}".format(reason))
+    _r, kind, reason = M.rewrite_texts(
+        ["- memory_recipients: 記憶追加對象的NPC。- lawfulness_loss: 若玩家行動的結果屬於犯罪或明顯不道德，"
+         "且外部有人察覺，則以1-10的尺度決定在該區域內的名聲下降量。1為單純的騷擾，5為殴打等輕罪，10為兇惡犯罪。"
+         "若作惡仍成功掩蓋、或本來就不構成違法行為，則指定為0。"], "zh-Hant")
+    check(kind == "summarizer" and reason == "rewritten", "zh law: {!r}".format(reason))
     _r, kind, reason = M.rewrite_texts(["unrelated"], "zh-Hant")
     check(kind is None and reason == "not_target", "zh unrelated: {!r}".format(reason))
+    # 目印の形が1つも引けない言語は書き換えず、逮捕の説明があれば理由を残す。
+    _r, kind, reason = M.rewrite_texts(["- arrest_player: ?"], "xx")
+    check(kind is None and reason == "no_anchors_for_language", "xx: {!r}".format(reason))
 
 
 # --------------------------------------------------------------------------
@@ -512,14 +555,18 @@ def test_cloud_path(tmp):
     check(M.INJECT_MARKER in manager.sent[2][0], "keyword message must rewrite")
     check(not ctx.errors, ctx.errors)
 
-    # ログにプロバイダ名が残る（どの経路で効いたのかを後から読むため）。
+    # ログに頼みの名前が残る（前の版は送り口のプロバイダ名だった）。
     log = io.open(os.path.join(tmp, "cloud", M.LOG_BASENAME),
                   encoding="utf-8").read()
-    check("gemini_test_streaming" in log, "the provider name must be logged:\n" + log)
+    check("rewritten at m " in log, "the request name must be logged:\n" + log)
 
 
 def test_cloud_skipped_when_local(tmp):
-    """ローカル実行では `llm_manager` 境界に触らないこと（二重適用を避ける）。"""
+    """ローカル実行でも送り口で1回だけ書き換えること。
+
+    前の版はローカル実行では `llm_manager` 境界に触らず、LlamaCppClient の3点で書き換えていた（二重適用を避けるため）。
+    窓口の後の段は送り口の1か所なので、ローカルでも境界で1回当たる。
+    """
     _client, manager, ctx = arm(os.path.join(tmp, "cloud_local"))
     sys.modules[ml_llm.LOCAL_REQUEST_MODULE] = object()   # 印だけ。中身は見ない
     try:
@@ -527,8 +574,9 @@ def test_cloud_skipped_when_local(tmp):
                              object())
     finally:
         del sys.modules[ml_llm.LOCAL_REQUEST_MODULE]
-    check(manager.sent == [[M.LAW_ANCHOR]],
-          "the manager boundary must be untouched in local runs")
+    check(len(manager.sent) == 1 and manager.sent[0][0].count(M.INJECT_MARKER) == 1
+          and M.LAW_ANCHOR not in manager.sent[0][0],
+          "local runs are rewritten once at the sender: {}".format(manager.sent))
     check(not ctx.errors, ctx.errors)
 
 
@@ -573,7 +621,7 @@ def test_english_route(tmp):
                   "english {} must be wrapped: {}".format(name, ctx.wrapped))
         result = en.master_ai_process_summarizer(
             "m", [{"role": "system", "content": EN_SUMMARIZER}])
-        check(len(en.sent) == 1 and M.INJECT_MARKER_EN in en.sent[0][0],
+        check(len(en.sent) == 1 and INJECT_MARKER_EN in en.sent[0][0],
               "english prompt must be rewritten: {}".format(en.sent))
         check(not has_japanese(en.sent[0][0]), "no japanese in the english prompt")
         check(result["lawfulness_loss"] == 0, "third-party crime must not cost reputation")

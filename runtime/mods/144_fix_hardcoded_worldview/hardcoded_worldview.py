@@ -28,9 +28,12 @@
              否定から modern / urban の要素を抜く（人物・背景・敵）。
              頼み文の「自動で足す」一覧からも medieval を抜く。人物の prompts.json も同じに直す
 
-頼み文はローダの `llm.wrap_outgoing`。`111_` が足した文も直すので、`111_` より内側に置く
-（`mod.json` の `before`）。`143_` が足した世界を見るので `143_` よりも内側（`143_` の `after`）。
-見分けは本文の語で、`manager_name` は見ない。
+頼み文はローダの窓口の後の段 `prompts.window(…, late=True)`（TECH.md §5.18）で、全部の頼みの本文を見る。
+late の段は登録の新しい順に走るので、`111_` が足した文も直せるよう `111_` より先に適用する
+（`mod.json` の `before`。`111_` が後に登録され、先に走る）。`143_` が足した世界を見るので `143_` よりも先に適用する
+（`143_` の `after`）。見分けは本文の語で、`manager_name` は見ない。
+前の版は `llm.wrap_outgoing` で、`111_` と `119_` も同じ形だった。`130_` だけが `wrap_outgoing` に残るので、
+窓口へ移っても書き換えの並びは前と同じ（`130_` は前も後に走っていた）。
 
 表示の言語:
 
@@ -38,7 +41,7 @@
   （GAME.md §2.12.3）。英語のプロンプトにも同じ決め打ちが英語で入る
   （`You are the game master of a dark fantasy TRPG.`・`Since this is dark fantasy, criminal acts … are allowed.`・
   `[Shared Worldview]- Adventurers: …`）。
-  照合の型と置き換えの文は言語ごとの表（`*_LANG`）に持ち、プロンプトの言語（`llm.prompt_language()`）の行を
+  照合の型と置き換えの文は言語ごとの表（`*_LANG`）に持ち、頼みのプロンプトの言語（窓口の `p.lang`）の行を
   `llm.for_language` で引く。表に無い言語は何もしない（日本語の型で探さない）。
   英語の型は、英語のプロンプトの実物（会話・依頼・戦闘の英語のリクエスト）と英語のモジュールの定数の文から写した。
   `111_` の会話の調子の文は英語の行を持たない（`111_` の英語の既定のルールに同じ文が無い）。
@@ -51,8 +54,10 @@ import re
 import sys
 import time
 
-from instantale_modloader import frames, imagegen, llm, patch, read_json, saves, state, ui, write_json
-from instantale_modloader.llm import wrap_outgoing
+from instantale_modloader import frames, i18n, imagegen, llm, patch, prompts, read_json, saves, state, ui, write_json
+
+#: 足す世界の塊の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 LOG_BASENAME = "hardcoded_worldview.log"
 
@@ -100,7 +105,11 @@ WORLD_MARKS = ("世界の概要:", "【世界", "【この世界", "【土地情
 #: 違うことがある）。概要を空にした世界の生成は、世界の情報が無いのでゲームの既定のまま送る。
 NO_WORLD_MARKS = ("プレイヤーキャラクター", "主人公の外見のカテゴリ", "主人公キャラクターの設定を提出",
                   "キャラクターに追加する1つの", "世界そのものを生成する担当")
-HEAD_WORLD = "【この世界】"
+HEAD_WORLD = i18n.mark("【この世界】")
+#: 足す世界の塊の行（名前・概要・決まり）。ほかの言語の文は lang/ の表から引く（TECH.md §5.17）。
+WORLD_NAME_LINE = i18n.mark("- 世界の名前: {name}")
+WORLD_OVERVIEW_LINE = i18n.mark("- 世界の概要: {overview}")
+WORLD_RULE_LINE = i18n.mark("- 描写・人物・品物は、この世界の技術・文化・雰囲気に合わせる。")
 
 # ---------------------------------------------------------------- 言語ごとの型と文
 # 言語コード → 値。上の日本語の定数はそのまま `ja` の行に入れる（ほかの MOD とテストが読む）。
@@ -145,12 +154,7 @@ NO_WORLD_MARKS_LANG = {"ja": NO_WORLD_MARKS,
                        "en": ("one player character", "appearance category",
                               "submitted the protagonist character settings", "to be added to the character",
                               "generating the world itself")}
-HEADS_WORLD = {"ja": HEAD_WORLD, "en": "【This world】"}
-#: 足す世界の塊の行（名前・概要・決まり）。
-WORLD_LINES = {"ja": ("- 世界の名前: {name}", "- 世界の概要: {overview}",
-                      "- 描写・人物・品物は、この世界の技術・文化・雰囲気に合わせる。"),
-               "en": ("- World name: {name}", "- World overview: {overview}",
-                      "- Match depictions, characters, and items to this world's technology, culture, and atmosphere.")}
+# 足す世界の塊の見出しと行の英語は lang/en.json にある（前は言語ごとの表 HEADS_WORLD・WORLD_LINES に持っていた）。
 
 
 def role_text(match):
@@ -191,7 +195,8 @@ def world_block(world_dict, lang=None):
     """足す世界の塊。名前か概要が読めなければ ""。
 
     概要は切らずに全文足す（同梱のローカル LLM の窓にも収まる。VERIFICATION.md §3.95）。
-    文はプロンプトの言語（`lang`。省けば `llm.prompt_language()`。表に無い言語は日本語）の行。
+    文はプロンプトの言語（`lang`。省けば `llm.prompt_language()`）の文を lang/ の表から引く
+    （表に無い言語は英語。TECH.md §5.17）。
     """
     if not isinstance(world_dict, dict):
         return ""
@@ -202,12 +207,12 @@ def world_block(world_dict, lang=None):
     overview = clip(data.get("overview"))
     if not overview:
         return ""
-    name_line, overview_line, rule_line = llm.for_language(WORLD_LINES, lang, fallback="ja")
-    lines = [llm.for_language(HEADS_WORLD, lang, fallback="ja")]
+    lang = lang or llm.prompt_language()
+    lines = [t(HEAD_WORLD, _lang=lang)]
     if name:
-        lines.append(name_line.format(name=clip(name, 80)))
-    lines.append(overview_line.format(overview=overview))
-    lines.append(rule_line)
+        lines.append(t(WORLD_NAME_LINE, _lang=lang).format(name=clip(name, 80)))
+    lines.append(t(WORLD_OVERVIEW_LINE, _lang=lang).format(overview=overview))
+    lines.append(t(WORLD_RULE_LINE, _lang=lang))
     return "\n".join(lines)
 
 
@@ -222,7 +227,7 @@ def rewrite(texts, world_dict=None, *, role=True, add_world=True, policy=True, c
     世界の情報が無い・読めない頼みはゲームの既定（ダークファンタジー）のまま送る
     （ジャンルだけ外すと、生成 AI が世界観を何も知らない頼みになる。2026-10-11 の決定。VERIFICATION.md §3.95）。
     キャラ作成の頼みに世界を足すのは `143_` で、`143_` が足した【この世界のデータ】もここで世界の情報として見る
-    （`143_` が外側に居て先に足す。`143_` の `mod.json` の `after`）。
+    （`143_` が後に適用され、窓口の後の段で先に足す。`143_` の `mod.json` の `after`）。
     許可の理由はジャンルではないので、世界の有無に関わらず直す。
     型と足す文はプロンプトの言語（`lang`。省けば `llm.prompt_language()`）の行（docstring の「表示の言語」）。
     表に無い型は使わない（その言語では何もしない）。
@@ -342,11 +347,12 @@ def apply(ctx):
         if LOG_DETAIL:
             write(line)
 
-    def run(texts, site):
-        """ローダから、1回の推論で出ていく本文の並びとして呼ばれる。変えなければ None。"""
+    def run(texts, site, lang):
+        """1回の頼みの本文の並び（空でない本文だけ）を書き換えた並び。変えなければ None。
+
+        `lang` は型と足す文の言語（窓口の `p.lang`。前の版は `llm.prompt_language()` だった）。
+        """
         started = time.monotonic()
-        # 型と足す文の言語。ローカルの経路は言語によらず同じ関数を通るので、ゲームが使うプロンプトの言語で決める。
-        lang = llm.prompt_language()
         role_re = llm.for_language(ROLES, lang)
         world_dict = None
         if ADD_WORLD and ROLE_LINE and role_re is not None and any(role_re.search(text) for text in texts):
@@ -360,8 +366,14 @@ def apply(ctx):
             site, "+".join(done), clip(head, 40), (time.monotonic() - started) * 1000))
         return new_texts
 
-    # 掛け直しの時点はローダが `modloader.log` に `late-armed on` で残す（こちらの記録へは写さない）。
-    hooks = wrap_outgoing(ctx, run, label="hardcoded worldview")
+    # 全部の頼みの本文を見る（`managers` は None）。本文は頼み全体で見分けるので、空でない本文を並びのまま `run` に渡す
+    # （`p.batch`）。
+    window = prompts.window(getattr(ctx, "mod_name", None) or "144_fix_hardcoded_worldview", ctx, None,
+                            write=write, late=True)
+
+    @window.edit
+    def edit(p):
+        p.batch(lambda texts: run(texts, p.site, p.lang))
 
     #: この apply() で包んだ素の関数（id）。人物と背景のモジュールは同じ関数の写し
     #: （`generate_image_real_lcm`）を持ち、ローダは包むと写しを全部張り替えるので、
@@ -418,6 +430,4 @@ def apply(ctx):
         return result
 
     # 書き換えの確かめは固定の入力なので tools/tests/test_hardcoded_worldview.py にある（TECH.md §6.1）。
-    armed = hooks.armed()
-    ctx.log("hardcoded worldview: armed on {} | log {}".format(
-        ", ".join(armed) if armed else "nothing (targets missing)", log_path))
+    ctx.log("hardcoded worldview: armed on the late prompt window (all requests) | log {}".format(log_path))

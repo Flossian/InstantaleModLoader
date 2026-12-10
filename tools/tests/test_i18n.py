@@ -22,6 +22,8 @@
   override   … `with` の間だけ言語を替える。入れ子・抜ける順の入れ違い・例外・None。表の控えを捨てない
   IML_LANG   … `scripts.languages` が無いときだけ見る。ゲームの言語と override が勝つ
   ui.language … 戻り値を変えていない（en 以外は ja）
+  原文の言語 … mod.json の "source_lang" が en なら、en では原文のまま、ja では lang/ja.json、
+               ほかの言語は en の表へ落とさず原文。書いていない・壊れた値・ローダは ja
 """
 
 import io
@@ -236,6 +238,9 @@ try:
     check("pick: 無い言語は en", t.pick(choices) == "recovery")
     check("pick: en も無ければ ja", t.pick({"ja": "回復"}) == "回復")
     check("pick: 空文字列は飛ばす", t.pick({"ru": "", "en": "", "ja": "回復"}) == "回復")
+    check("pick: _empty なら空文字列も値", t.pick({"ru": "", "en": " "}, _empty=True) == ""
+          and t.pick({"ja": "", "en": " "}, _empty=True, _lang="ja") == ""
+          and t.pick({"ja": "", "en": " "}, _lang="ja") == " ")
     set_lang("ja")
     check("pick: ja", t.pick(choices) == "回復")
     check("pick: ja が無ければ en", t.pick({"en": "recovery"}) == "recovery")
@@ -268,6 +273,10 @@ try:
     check("モジュールも渡せる", i18n.translator(types.SimpleNamespace(
         __file__=os.path.join(good, "main.py"))).owner == "500_fake_good")
     check("場所が分からなくても落ちない", i18n.translator(None)("宿に泊まった。") == "宿に泊まった。")
+    write_json(os.path.join(good, "lang", "zh-Hant.json"), {})
+    check("表を持つ言語の一覧（名前の順。原文の言語は入らない）", ta.languages() == ["en", "zh-Hant"], ta.languages())
+    os.remove(os.path.join(good, "lang", "zh-Hant.json"))
+    check("場所が分からなければ一覧は空", i18n.translator(None).languages() == [])
 
     print("読み込み")
     real = os.path.join(tmp, "mods", "503_fake_loaded")
@@ -403,6 +412,39 @@ try:
         set_lang("ja")
         check("override は ui.language を替えない", ui.language() == "ja")
 
+    print("引く言語の名指し")
+    set_lang("ja")
+    check("_lang で今の言語の代わりに引く", tc("素材", _lang="en") == "Material" and tc("素材") == "素材")
+    check("_lang の言語の表に無ければ en", tc("素材", _lang="ru") == "Material")
+    check("_lang=ja は原文", tc("素材", _lang="ja") == "素材")
+    check("_lang は埋め込みの値にしない", tc("{n}個", n=3, _lang="ja") == "3個")
+    check("pick も _lang で引く", tc.pick({"ja": "あ", "en": "a"}, _lang="en") == "a"
+          and tc.pick({"ja": "あ", "en": "a"}) == "あ")
+
+    print("言語の文脈")
+    saved_kivy = sys.modules.get("kivy.app")
+    try:
+        sys.modules.pop("kivy.app", None)
+        for screen, module in (("ja", "ja"), ("en", "en"), ("zh-Hant", "zh-Hant"), ("ru", "en"), ("xx", "en")):
+            set_lang(screen)
+            lang = i18n.context()
+            check("{} の部品は {}".format(screen, module), lang.module == module and lang.screen == screen
+                  and lang.output == screen and lang.world == screen, lang)
+        check("prompt_module_language に画面の言語を渡せる", i18n.prompt_module_language("ru") == "en")
+        app = types.SimpleNamespace(world_dict={"language": "en"})
+        sys.modules["kivy.app"] = types.SimpleNamespace(App=types.SimpleNamespace(get_running_app=lambda: app))
+        set_lang("ja")
+        check("世界の言語は world_dict の language", i18n.context().world == "en")
+        app.world_dict = None
+        check("世界がまだ無ければ画面の言語", i18n.context().world == "ja")
+        with i18n.override("ru"):
+            check("override は文脈にも効く", tuple(i18n.context()[:3]) == ("ru", "en", "ru"))
+    finally:
+        if saved_kivy is None:
+            sys.modules.pop("kivy.app", None)
+        else:
+            sys.modules["kivy.app"] = saved_kivy
+
     print("IML_LANG")
     os.environ[i18n.LANG_ENV] = "en"
     set_lang(None)
@@ -427,6 +469,61 @@ try:
         check("ui.language({}) は {}".format(code, want), ui.language() == want)
     set_lang(None)
     check("ui.language は scripts.languages が無ければ ja", ui.language() == "ja")
+
+    # MOD のファイルから呼ぶと、MOD と口の名前ごとに1回だけ移行を促す WARN（1.24.0）
+    from instantale_modloader import battle_effects
+    warned = []
+    saved_log = ml.log
+    ml.log = lambda msg, level="INFO": warned.append((level, msg))
+    try:
+        ui._OLD_LANGUAGE_WARNED.clear()
+        fake = os.path.join(ROOT, "runtime", "mods", "999_old_language", "old.py")
+        code = compile("got = [ui.language(), ui.language(), be.language()]", fake, "exec")
+        space = {"ui": ui, "be": battle_effects}
+        exec(code, space)
+        check("旧い口: 答えは前のまま", space["got"] == ["ja", "ja", "ja"], space["got"])
+        check("旧い口: MOD と口の名前ごとに1回の WARN",
+              [(level, "999_old_language" in msg and name in msg) for level, msg in warned
+               for name in [msg.split(" calls ")[1].split("(")[0]]] == [("WARN", True), ("WARN", True)]
+              and "ui.language" in warned[0][1] and "battle_effects.language" in warned[1][1], warned)
+        warned.clear()
+        ui.language()
+        check("旧い口: MOD でないファイルからは WARN を出さない", warned == [], warned)
+    finally:
+        ml.log = saved_log
+        ui._OLD_LANGUAGE_WARNED.clear()
+
+    print("原文の言語")
+    i18n.reset()
+    en_mod = os.path.join(tmp, "mods", "en_source")
+    write_json(os.path.join(en_mod, "mod.json"), {"entry": "main.py", "source_lang": "en"})
+    write_json(os.path.join(en_mod, "lang", "ja.json"), {"Stayed at the inn.": "宿に泊まった。",
+                                                         "{name} worked.": "{name}は働いた。"})
+    # 原文の言語の表は使われない（置いてあっても引かない）
+    write_json(os.path.join(en_mod, "lang", "en.json"), {"Stayed at the inn.": "WRONG"})
+    write_json(os.path.join(en_mod, "lang", "zh-Hant.json"), {"Stayed at the inn.": "住進了旅館。"})
+    te = i18n.translator(os.path.join(en_mod, "main.py"))
+    check("source は mod.json の値", te.source == "en" and i18n.source_lang(os.path.join(en_mod, "main.py")) == "en",
+          te.source)
+    set_lang("en")
+    check("原文の言語では表を引かない", te("Stayed at the inn.") == "Stayed at the inn.")
+    set_lang("ja")
+    check("ja では lang/ja.json を引く", te("Stayed at the inn.") == "宿に泊まった。")
+    check("ja でも埋め込む", te("{name} worked.", name="Ann") == "Annは働いた。")
+    set_lang("zh-Hant")
+    check("ほかの言語はその言語の表", te("Stayed at the inn.") == "住進了旅館。")
+    set_lang("ru")
+    check("表の無い言語は en の表へ落とさず原文", te("Stayed at the inn.") == "Stayed at the inn.")
+    set_lang("ja")
+    check("pick は原文の言語によらず今の言語 → en → ja", te.pick({"ja": "回復", "en": "recovery"}) == "回復")
+    plain = os.path.join(tmp, "mods", "bad_source")
+    write_json(os.path.join(plain, "mod.json"), {"entry": "main.py", "source_lang": 3})
+    check("文字列でない source_lang は ja", i18n.translator(os.path.join(plain, "main.py")).source == "ja")
+    check("書いていない MOD は ja", i18n.translator(os.path.join(good, "main.py")).source == "ja")
+    check("ローダは ja", i18n.translator(i18n.__file__).source == "ja")
+    set_lang("en")
+    check("書いていない MOD の英語は今までどおり",
+          i18n.translator(os.path.join(good, "main.py"))("宿に泊まった。") == "changed")   # 表は上の「共有」で書き替えた
 finally:
     ml._state["out_dir"] = saved_out
     if saved_env is None:

@@ -8,14 +8,14 @@
 - 置き先は外す前に決め、決まらない土地では別れない（置き先の無いまま外すと、その NPC は世界のどこにも居なくなる。GAME.md §2.8）
 - 会話はゲームの経路で閉じてから外す（閉じずに進めると立ち絵が残る。GAME.md §2.5）。
   閉じるボタンの `end_text` に別れた旨を書くので、会話の要約とライフログに残る。
-  英語表示では英語の記法の文（`END_TEXT_TEMPLATE_EN`）を書く（`llm.for_language`。TECH.md §5.3）
+  英語表示では英語の記法の文を書く（プロンプトの言語で lang/ の表から引く。TECH.md §5.17）
 - 外すのはゲームの `remove_party_member`、置くのは `move_npc_to_facility`。
   外している間は入口の `shared.departing` に控え、ゲームが自分で置いたら二重に置かない
 - ボタンと確認の画面はローダの窓口 `choices` の宣言型の口（TECH.md §3.3.14）。
   押下はゲームの `process_choice` に乗せる（`ui.Screen.run_phase`。画面の塗り替えをゲームに任せるため）
 """
 
-from instantale_modloader import choices, i18n, llm, ui
+from instantale_modloader import choices, i18n, ui
 
 from .places import home_of, unpack
 
@@ -39,17 +39,16 @@ NO_PLACE_TEXT = i18n.mark("……こんな場所で放り出すわけにはい�
 FAILED_TEXT = i18n.mark("（今は別れ話を切り出せない）")
 
 # 会話を閉じるときにゲームへ渡す end_text。会話の要約とライフログに残る。
-# LLM へ渡る文なので訳さない。
-END_TEXT_TEMPLATE = "<行動: {name}と別れ、パーティから外れてもらった>"
-# 英語の世界の end_text。ゲームが英語の会話ログに書く記法（`<Action: …>`）の形に揃える。
-END_TEXT_TEMPLATE_EN = "<Action: Parted ways with {name}, who left the party>"
-#: end_text の言語ごとの表（`llm.for_language` で引く。行の無い言語は日本語の原文）。
-END_TEXT_TEMPLATES = {"ja": END_TEXT_TEMPLATE, "en": END_TEXT_TEMPLATE_EN}
+# 本文は lang/ の表から引き（表に無い言語は英語）、記法の頭（`<行動: ` / `<Action: `）は世界の言語でローダが付ける
+# （`i18n.action_text`。TECH.md §5.17）。
+# 前の版は記法まるごとの言語ごとの表を持ち、表に無い言語は日本語の原文だった。
+END_BODY = i18n.mark("{name}と別れ、パーティから外れてもらった")
+END_TEXT_TEMPLATE = "<行動: " + END_BODY + ">"
 
 # 名前が引けないときの呼び名。end_text にも入るので値は原文のまま持ち、画面では `shown_name` で引く。
 FALLBACK_NAME = i18n.mark("その仲間")
-#: end_text に入れる呼び名の言語ごとの表（`end_text` が `FALLBACK_NAME` の代わりに入れる）。
-FALLBACK_NAMES = {"ja": FALLBACK_NAME, "en": "that companion"}
+#: end_text に入れる呼び名（`end_text` が `FALLBACK_NAME` の代わりに入れる）。画面の呼び名と訳が違うので文脈で分ける。
+FALLBACK_NAME_IN_END_TEXT = i18n.mark("その仲間", _ctx="end_text")
 
 
 def shown_name(name):
@@ -57,12 +56,12 @@ def shown_name(name):
     return t(FALLBACK_NAME) if name == FALLBACK_NAME else name
 
 
-def end_text(name):
-    """会話を閉じるときの end_text（今のプロンプトの言語の記法）。その言語の行が無ければ日本語の原文。"""
-    template = llm.for_language(END_TEXT_TEMPLATES) or END_TEXT_TEMPLATE
+def end_text(name, lang=None):
+    """会話を閉じるときの end_text（世界の言語の記法）。`lang` を省けば世界の言語。本文の訳の無い言語は英語。"""
+    lang = lang or i18n.context().world
     if name == FALLBACK_NAME:
-        name = llm.for_language(FALLBACK_NAMES) or FALLBACK_NAME
-    return template.format(name=name)
+        name = t(FALLBACK_NAME_IN_END_TEXT, _ctx="end_text", _lang=lang)
+    return i18n.action_text(t(END_BODY, name=name, _lang=lang), lang)
 
 # ---------------------------------------------------------------- 動作
 # 別れた後に保存する。パーティの増減はセーブの game_variables にあり、

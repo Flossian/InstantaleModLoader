@@ -73,18 +73,11 @@ def find_mod(suffix):
 
 MOD = find_mod("_real_estate")
 
-#: LLM へ出ていく文章を捕まえる口はローダが持っている（`llm.wrap_outgoing`）。
-#: 偽の環境には送り口も `ctx.resolve` も無いので、掛けるのはやめて
-#: **渡された書き換えの関数だけ**を控え、こちらから直に呼ぶ。
-PROMPT_HOOK = {}
-
-
-def capture_outgoing(ctx, rewrite, **kwargs):
-    PROMPT_HOOK["rewrite"] = rewrite
-    return None
-
-
-loader_llm.wrap_outgoing = capture_outgoing
+#: 滞在の描写の頼みに足すのはローダの窓口の後の段（`prompts.window(late=True)`。TECH.md §5.18）。
+#: 偽の環境には送り口が無いので、窓口の中身（`llm.send_through`）にゲームの送信を1本ずつ通す。
+#: 前の版は送り口の書き換え（`llm.wrap_outgoing`）に渡された関数を控えて直に呼んでいた。
+STAY_SEND = "scripts.llm.llm_manager:send_request"
+STAY_SEND_EN = "scripts.llm.english.llm_manager:send_request"
 
 failures = []
 
@@ -771,6 +764,10 @@ class FakeCtx:
 
     def write_text(self, path, text):
         return ml.write_text(path, text, report=self.log_exc)
+
+    def resolve(self, target):
+        """ローダの窓口が送り口を包むときに引く（偽の ctx では何も引かない）。"""
+        return None, None, object()
 
     def wrap(self, target, **kw):
         """**同じ対象に何本でも積む。**
@@ -2610,21 +2607,21 @@ print("[滞在の描写に場所を添える]")
 # ゲームは描写を頼むとき、エリアの一覧は渡すのに**どこに泊まったかを渡さない**
 # （実測。GAME.md §2.17）。街に自分の家があると、
 # 宿屋に泊まったのに自宅で過ごした話になる（実機）。
-PROMPT_HOOK.clear()
 module, ctx, app, places, classes = setup()
-rewrite = PROMPT_HOOK.get("rewrite")
-check("ローダの書き換えの口に載せている", callable(rewrite), PROMPT_HOOK)
+check("ローダの窓口の後の段に載せている（頼みの名前は絞らない）",
+      module.OWNER + ":stay@prompts:late:*" in loader_llm.request_owners(), loader_llm.request_owners())
 
 STAY_PROMPT = ("今プレイヤーキャラの{}はこのエリアで数ヵ月の宿泊をし、疲労を回復した。"
                "【エリアの構造】\n{{'name': '始まりの泥濘'}}").format(PLAYER_NAME)
 
 
-def asked(text=STAY_PROMPT):
+def asked(text=STAY_PROMPT, target=STAY_SEND, manager="vacation_rest_overview_generator"):
     """ゲームが送る文章を1本通す。書き換えなければ None。"""
-    if not callable(rewrite):
-        return None
-    result = rewrite([text], "chat")
-    return result[0] if result else None
+    sent = []
+    loader_llm.send_through(target, False, lambda manager_name, message, structure=None: sent.append(message),
+                            (manager, [{"role": "user", "content": text}], None), {})
+    out = sent[0][0]["content"] if sent else text
+    return None if out == text else out
 
 
 app.go(places["inn"])
@@ -2666,6 +2663,40 @@ check("エリアの一覧が無い文章には触らない",
       asked("今プレイヤーキャラはこのエリアで数ヵ月の宿泊をした。") is None)
 check("滞在の頼み文でなければ触らない",
       asked("依頼の相手を選ぶ。【エリアの構造】\n{'name': '始まりの泥濘'}") is None)
+# 前の版（送り口で目印の前に1文を差し込む）と同じ字
+check("日本語: 足した1文は前の版と同じ字",
+      inn_line == STAY_PROMPT.replace(
+          "【エリアの構造】", "※今回の宿泊先はこのエリアの「泥濘の休み処」である。{}の家「{}」ではない。\n【エリアの構造】".format(
+              PLAYER_NAME, module.OWNED_NAME), 1)
+      and home_line == STAY_PROMPT.replace(
+          "【エリアの構造】", "※今回の滞在先は{}自身の家「{}」である。宿屋ではない。\n【エリアの構造】".format(
+              PLAYER_NAME, module.OWNED_NAME), 1), (inn_line, home_line))
+
+# 英語の滞在の頼み（英語表示の実機の記録を縮めた文）。目印の英語の形（【Area structure】）は窓口が地図から引き直す
+EN_STAY_PROMPT = ("The player character {} has now spent several months staying in this area and has recovered "
+                  "from their fatigue. Describe the overall feel of this lifestyle with a vivid depiction in about "
+                  "40 words.【Area structure】\n{{'name': '始まりの泥濘'}}").format(PLAYER_NAME)
+EN_HOUSE = module.t.lookup(module.DEFAULT_OWNED_NAME_TEXT, "en")
+en_home_line = asked(EN_STAY_PROMPT, target=STAY_SEND_EN)
+check("英語: 自分の家での滞在は英語の1文（物件の名前も英語の呼び名）", en_home_line == EN_STAY_PROMPT.replace(
+    "【Area structure】", "※ This time, the stay is at {}'s own house \"{}\". It is not an inn.\n【Area structure】".format(
+        PLAYER_NAME, EN_HOUSE), 1), en_home_line)
+app.go(places["inn"])
+en_inn_line = asked(EN_STAY_PROMPT, target=STAY_SEND_EN)
+check("英語: 宿屋での宿泊は宿屋の名前と、自分の家ではないことを英語で", en_inn_line == EN_STAY_PROMPT.replace(
+    "【Area structure】", "※ This time, the lodging is \"泥濘の休み処\" in this area. It is not {}'s house \"{}\".\n"
+    "【Area structure】".format(PLAYER_NAME, EN_HOUSE), 1), en_inn_line)
+check("英語: 二度は足さない", asked(en_inn_line, target=STAY_SEND_EN) is None)
+check("英語: 休暇の頼み（vacation）と交流の場面の頼みにも足す",
+      asked("The player character has now spent several months on vacation in this area.【Area structure】\n{}",
+            target=STAY_SEND_EN, manager="life_overview_generator") is not None
+      and asked("【Overall instructions】\nThe player character has spent several months staying in this area.\n\n"
+                "【Area structure】\n{}", target=STAY_SEND_EN, manager="vacation_scene_generator") is not None)
+check("英語: 滞在の頼み文でなければ触らない（店の品揃えの頼みも【Area structure】を持つ）",
+      asked("Right now, the player has executed the trade command.【Area structure】\n{}", target=STAY_SEND_EN,
+            manager="shop_item_generator_ordinary") is None)
+check("英語: 日本語の目印の文には英語の頼みとして当てない（日本語の頼みは日本語の送り口）",
+      asked(STAY_PROMPT, target=STAY_SEND_EN) is None)
 
 print("[活動の後の選択肢]")
 # 自分の家で活動を1つ終えると、手が空いてから滞在を締める。
@@ -2835,8 +2866,22 @@ check("日本語の表の管理人の素データは前と同じ形",
       == _landlord.RENT_PROFILE.format(area="灰の街", house="借りている家", player="リン",
                                        note=_landlord.keeper_choice("s")[3])
       and _landlord.keeper_fields("owned", None, None, "s")["job"] == "管理人"
-      and _landlord.keeper_relationship("rent")["player"]["affinity_text"] == "多少の好意がある"
-      and _landlord.keeper_fields("rent", None, None, "s", lang="ru") == _landlord.keeper_fields("rent", None, None, "s"))
+      and _landlord.keeper_relationship("rent")["player"]["affinity_text"] == "多少の好意がある")
+# 表に無い言語（ru・zh-Hant）は英語の素データ（前の版は日本語の素データ）
+check("表に無い言語の管理人の素データは英語の表", all(
+    _landlord.keeper_fields(kind, None, None, "s", lang=lang) == _landlord.keeper_fields(kind, None, None, "s", lang="en")
+    and _landlord.keeper_relationship(kind, lang) == _landlord.keeper_relationship(kind, "en")
+    and _landlord.standing_line(kind, lang=lang) == _landlord.standing_line(kind, lang="en")
+    for lang in ("ru", "zh-Hant") for kind in ("rent", "owned"))
+      and _landlord.keeper_fields("owned", None, None, "s", lang="zh-Hant")["job"] == "caretaker"
+      and _landlord.keeper_choice("s", lang="ru")[0] == _landlord.keeper_choice("s", lang="en")[0]
+      and _landlord.form_of(_landlord.ANSWER_LIMITS, "zh-Hant")["profile"] == 1500
+      and module._description_of("rent", "zh-Hant") == module.DESCRIPTIONS["en"][0])
+check("言語を省いた・日本語の素データは前と同じ（表の日本語の行）",
+      _landlord.form_of(_landlord.ANSWER_LIMITS)["profile"] == 600
+      and _landlord.form_of(_landlord.KEEPER_POOLS, "ja") is _landlord.KEEPER_POOL
+      and _landlord.job_of("rent") == "大家" and _landlord.player_role_of("owned", None) == "雇い主"
+      and module._description_of("owned") == module.OWNED_DESCRIPTION)
 _en_answer = {"name": "Selma", "category": "old woman", "speech_style": "Short and blunt.",
               "personality": "Has lived on this street for years.",
               "profile": "Keeps the keys while the resident is away."}

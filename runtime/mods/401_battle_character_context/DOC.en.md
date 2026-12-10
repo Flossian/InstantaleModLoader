@@ -105,4 +105,4 @@ and reaches the numbers indirectly.
 | A companion's equipment shows only `item_id=…` | The equipment slots MOD is installed and this MOD is version 7 or earlier. Version 8 writes per part |
 | `WARN cannot resolve party member` appears | The roster has the id but the entity cannot be looked up. The location of the roster also appears on the same line, so report with that line attached |
 
-<!-- ja-source: 0=da39a3ee5e 1=29e1d64be1 2=43e69063ea 3=544d6cf336 4=e7cad557d9 5=810e46ec54 6=dbb1ede548 7=56ac2deb03 -->
+<!-- ja-source: 0=da39a3ee5e 1=ff74e2db34 2=f37bc31b61 3=544d6cf336 4=75b0afc435 5=ce7036c37d 6=8ff7eba3a6 7=56ac2deb03 -->

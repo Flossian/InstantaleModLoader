@@ -864,13 +864,16 @@ assert UR.rewrite("epilogue_pre_evaluator", []) is None
 assert UR.rewrite(None, [SYSTEM]) is None
 assert set(UR.USER_TEXTS) == {"shop_item_generator_ordinary", "epilogue_pre_evaluator",
                               "epilogue_generator", "free_facility_summary"}
-# リクエストの言語で札を選ぶ。英語は英語の札、日本語・省略・札の無い言語は日本語の札のまま
+# リクエストの言語で札を選ぶ。英語は英語の札（lang/en.json）、日本語・省略は日本語の札のまま、
+# 表に無い言語は英語の札（TECH.md §5.17）
 assert UR.rewrite("shop_item_generator_ordinary", [SYSTEM], "en") == [
     SYSTEM, {"role": "user", "content": "<Trade>"}]
 assert UR.rewrite("free_facility_summary", [SYSTEM], "en")[-1]["content"] == "<Summarize the action log>"
-for lang in ("ja", None, "ru"):
+for lang in ("ja", None):
     assert UR.rewrite("epilogue_pre_evaluator", [SYSTEM], lang)[-1]["content"] == "＜エピローグを評価する＞", lang
-assert set(UR.USER_TEXTS_BY_LANGUAGE["en"]) == set(UR.USER_TEXTS)
+assert UR.rewrite("epilogue_pre_evaluator", [SYSTEM], "ru")[-1]["content"] == "<Evaluate the epilogue>"
+UR_EN = json.load(io.open(os.path.join(folder, "lang", "en.json"), encoding="utf-8"))
+assert all(UR_EN.get(text) for text in list(UR.USER_TEXTS.values()) + list(UR.TAIL_USER_TEXTS.values())), UR_EN
 assert UR.user_text_for("conversation_facilitator", "en") is None
 
 # 家族になろうの返事: 最後の発言が user でなければ末尾へボタンの文言を足す。元の message は書き換えない
@@ -881,8 +884,9 @@ rewritten = UR.rewrite_tail(FAMILY, family)
 assert rewritten == family + [{"role": "user", "content": "家族になろう"}], rewritten
 assert len(family) == 3, "元の message は書き換えない"
 assert UR.rewrite_tail(FAMILY, family, "en")[-1] == {"role": "user", "content": "Let's be family."}
-for lang in ("ja", None, "ru"):
+for lang in ("ja", None):
     assert UR.rewrite_tail(FAMILY, family, lang)[-1]["content"] == "家族になろう", lang
+assert UR.rewrite_tail(FAMILY, family, "ru")[-1]["content"] == "Let's be family."
 assert UR.rewrite_tail(FAMILY, [SYSTEM])[-1]["content"] == "家族になろう", "system で終わっても足す"
 # 末尾が user・対象外・空・list でないなら触らない
 assert UR.rewrite_tail(FAMILY, family + [{"role": "user", "content": "u"}]) is None
@@ -890,7 +894,6 @@ assert UR.rewrite_tail("conversation_recruitment_response", family) is None
 assert UR.rewrite_tail(FAMILY, []) is None
 assert UR.rewrite_tail(FAMILY, None) is None
 assert UR.rewrite_tail(None, family) is None
-assert set(UR.TAIL_USER_TEXTS_BY_LANGUAGE["en"]) == set(UR.TAIL_USER_TEXTS)
 assert not set(UR.TAIL_USER_TEXTS) & set(UR.USER_TEXTS)
 
 # 送り口はローダの窓口 `llm.on_request` が包む。窓口の見張り（watch_aliases）は立てずに、

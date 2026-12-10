@@ -129,4 +129,4 @@ Even if you remove the MOD, lines such as "STR +3" and "Critical: 15%" in an ite
 | An armor's effect does not appear | Are you wearing armor (333's free slots are not counted)? Do lines `endure:`, `thorns:`, `regen:`, `cut:`, `guardian:`, `resist:` and `evade:` appear in `out\battle_effects.log`? It does not act on a blow that was evaded (`319_`) |
 | Nothing appears in the log | Check whether `out\modloader.log` has an `equipment bonuses: installed` line. If not, the MOD is not loaded |
 
-<!-- ja-source: 0=da39a3ee5e 1=1b15fb3f64 2=66cf17f1a8 3=872df0a2e5 4=fe60ea5aea 5=e609fcd9a4 6=9d9eaac009 7=25431b80aa 8=e330dd1940 -->
+<!-- ja-source: 0=da39a3ee5e 1=7ff440fcc8 2=590af2ce17 3=dcfbb963d4 4=fe60ea5aea 5=312fd2a9ab 6=f24a991548 7=508dee2bda 8=e330dd1940 -->

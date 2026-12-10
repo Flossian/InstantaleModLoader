@@ -967,6 +967,30 @@ for text in KEEP_SAMPLES:
           module.reprompt(text, "simple", phase=True) is None,
           module.reprompt(text, "simple", phase=True))
 
+# 送信の書き換えは窓口 `prompts` の後の段（前の版は `llm.wrap_outgoing`。TECH.md §5.18）。
+# 頼みはローダの窓口の送り口の中身（`llm.send_through`）に偽の送信関数で通す。言語は送り口のモジュールで決まる。
+JA_SEND = "scripts.llm.llm_manager:send_request_with_no_structure"
+EN_SEND = "scripts.llm.english.llm_manager:send_request_with_no_structure"
+
+
+def send_prompt(module, texts, target=JA_SEND):
+    """本文の並び `texts`（1つ目は system、残りは user）を送り、送られた本文の並びを返す。"""
+    messages = [{"role": "system" if index == 0 else "user", "content": text} for index, text in enumerate(texts)]
+    sent = module.llm.send_through(target, True, lambda manager_name, message: message,
+                                   ("training_conversation_starter", messages), {})
+    return [turn["content"] for turn in sent]
+
+
+check("送信の書き換えは窓口の後の段",
+      any(owner.endswith("@prompts:late:*") and "training_custom" in owner
+          for owner in module.llm.request_owners()), module.llm.request_owners())
+check("送信: 日本語の頼みは本文ごとに reprompt と同じ字（段の外の記録と空の本文は触らない）",
+      send_prompt(module, ["前置き", PROMPT_SAMPLES[0], "", PROMPT_SAMPLES[3]])
+      == ["前置き", said[0], "", PROMPT_SAMPLES[3]],
+      send_prompt(module, ["前置き", PROMPT_SAMPLES[0], "", PROMPT_SAMPLES[3]]))
+check("送信: 英語の送り口の頼みには日本語の錨を当てない",
+      send_prompt(module, ["前置き", PROMPT_SAMPLES[0]], EN_SEND) == ["前置き", PROMPT_SAMPLES[0]])
+
 print("[頼み文] 素の設定では1文字も変えない・切れば何もしない")
 module, ctx, app, choice_cls = setup()
 check("素の設定では触らない",
@@ -1279,6 +1303,9 @@ try:
                      "You spent 2 months improving your basic abilities.You spent 2 months honing your techniques."
                      "You spent 3 months mastering new techniques..."), record)
     check("段の外では訓練の記録に触らない", module.reprompt(EN_RECORD) is None, module.reprompt(EN_RECORD))
+    check("送信: 英語の送り口の頼みは英語の錨で直す（窓口の後の段）",
+          send_prompt(module, ["System", EN_PROMPTS[0], EN_RECORD], EN_SEND)
+          == ["System", said[0], EN_RECORD], send_prompt(module, ["System", EN_PROMPTS[0], EN_RECORD], EN_SEND))
     for text in EN_KEEP:
         check("過去の記録と AI の文は触らない: {}...".format(text[:20]),
               module.reprompt(text, "simple", phase=True) is None, module.reprompt(text, "simple", phase=True))

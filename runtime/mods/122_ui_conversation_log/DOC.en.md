@@ -45,4 +45,4 @@ A position where you are reading partway is not moved.
 | The button does not come next to 113 | The `button placed by the ...` line in the same log. If it is not `beside 113`, 113's button was not found |
 | Old text does not appear | The amount shown in the window has an upper limit (200,000 characters). The overflow is the older part, and it remains in `state\conversation_log\<world name>.jsonl` |
 
-<!-- ja-source: 0=da39a3ee5e 1=c2a9fdb054 2=3a1694f2ff -->
+<!-- ja-source: 0=da39a3ee5e 1=db1ae1812b 2=3a1694f2ff -->

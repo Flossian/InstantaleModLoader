@@ -223,49 +223,36 @@ THEME_WORDS = {
 }
 #: 治療院の品揃えの頼みに足す一文（見た目の種類ごと。舞台の物の名前は書かない）。
 SHOP_NOTES = {
-    MACHINE: "体に組み込むための部品や素材（義肢・埋め込みの部品など）も、武器や防具ではなく素材か道具として少し並べる。",
-    MAGIC: "体に組み込むための素材（施術に使う魔術の素材・生き物の部位など）も、武器や防具ではなく素材か道具として少し並べる。",
-    NEUTRAL: "体に組み込むための素材や部品も、武器や防具ではなく素材か道具として少し並べる。",
+    MACHINE: i18n.mark("体に組み込むための部品や素材（義肢・埋め込みの部品など）も、武器や防具ではなく素材か道具として少し並べる。"),
+    MAGIC: i18n.mark("体に組み込むための素材（施術に使う魔術の素材・生き物の部位など）も、武器や防具ではなく素材か道具として少し並べる。"),
+    NEUTRAL: i18n.mark("体に組み込むための素材や部品も、武器や防具ではなく素材か道具として少し並べる。"),
 }
 #: 治療院（`legal`）・裏の事務所（`illegal`）の主の素性に足す文（ローダの `modnpc` の `notes`）。
 #: 主が施術を請け負っていることを、会話の相手として知っているようにする。料金の額は書かない（設定と品で変わる）。
 OWNER_NOTES = {
-    "legal": ("【{title}の請け負い】あなたの営む{place}では、ふつうの治療に加えて{title}を請け負っている。"
-              "持ち込まれた品が体に合うかを見立て、合えば入院させて施術で組み込み、組み込んだ物の取り外しも引き受ける。"
-              "料金と入院の日数は品ごとに決まる。"
-              "{illegal_label}は扱わない。"),
-    "illegal": ("【{title}の請け負い】あなたの営む{place}では、表の治療院が扱わない{illegal_label}を、奥の部屋で請け負わせている。"
-                "表と同じ施術も、表に出せない品の組み込みも、取り外しも引き受け、役人には届けない。"
-                "料金と日数は品ごとに決まる。"),
+    "legal": i18n.mark("【{title}の請け負い】あなたの営む{place}では、ふつうの治療に加えて{title}を請け負っている。"
+                       "持ち込まれた品が体に合うかを見立て、合えば入院させて施術で組み込み、組み込んだ物の取り外しも引き受ける。"
+                       "料金と入院の日数は品ごとに決まる。"
+                       "{illegal_label}は扱わない。"),
+    "illegal": i18n.mark("【{title}の請け負い】あなたの営む{place}では、表の治療院が扱わない{illegal_label}を、奥の部屋で請け負わせている。"
+                         "表と同じ施術も、表に出せない品の組み込みも、取り外しも引き受け、役人には届けない。"
+                         "料金と日数は品ごとに決まる。"),
 }
 #: 治療院の主の素性に足す届け出の一文。手配度が下がる設定（`DISCOVERY_LAW` が 1 以上）のときだけ。
-OWNER_REPORT_NOTE = "治療や施術の折に{illegal_label}を見つければ、役人へ届け出る。"
+#: 英語の文は前の文に空白1つでつなぐので、lang/en.json の文の頭に空白を持つ。
+OWNER_REPORT_NOTE = i18n.mark("治療や施術の折に{illegal_label}を見つければ、役人へ届け出る。")
 #: 主と話しているときの返事の決まり（`response_prompt_instruction` に足す。決まりは素性より返事に効く）。
 #: 主とは施設の外でも話せる（仲間に入れたときなど）ので、案内する先は施設の名前で書く。
-OWNER_RULE = ("  - {player}が{title}や取り外しを頼んできた場合: 会話の中では施術せず、"
-              "{place}の「{button}」で申し込むよう伝える。料金や日数の額は約束しない。")
-#: 言語別のプロンプトのモジュールの会話に足す、上の3つの文（言語コード → 鍵 → 文）。表に無い言語は日本語の文。
-#: 主の素性はゲームの英語の会話のプロンプトの【…】の欄に、決まりは response_prompt_instruction の字下げの行に入る。
-#: 埋める言葉は画面の形（既定の語は訳す。入口の `shown_words`）で、裏の事務所の呼び方は `label` の鍵で受け取る。
-OWNER_TEXTS = {
-    "en": {
-        "legal": ("【{title} Services】At {place}, which you run, you take on {title} in addition to ordinary "
-                  "treatment. You examine whether an item brought in suits the body; if it does, you admit the patient "
-                  "and build it in through a procedure, and you also take care of removing what has been built in. "
-                  "The fee and the number of days in care depend on the item. "
-                  "You do not handle {illegal_label}."),
-        "illegal": ("【{title} Services】At {place}, which you run, you have {illegal_label}, which the legitimate "
-                    "clinics do not handle, carried out in a back room. You take on the same procedures as the "
-                    "legitimate clinics, the building-in of items that cannot be shown openly, and removals, and you "
-                    "do not report them to the authorities. The fee and the number of days depend on the item."),
-        "report": " If you find {illegal_label} during a treatment or procedure, you report it to the authorities.",
-        "rule": ("  - If {player} asks for {title} or a removal: do not perform the procedure within the "
-                 "conversation; tell them to apply with \"{button}\" at {place}. Do not promise any fee or number "
-                 "of days."),
-    },
-}
-#: 裏の事務所のボタンの名前の組み方（言語コード → 書式）。表に無い言語は日本語の「{illegal}の{augment}」。
-UNDERWORLD_LABELS = {"en": "{illegal} {augment}"}
+OWNER_RULE = i18n.mark("  - {player}が{title}や取り外しを頼んできた場合: 会話の中では施術せず、"
+                       "{place}の「{button}」で申し込むよう伝える。料金や日数の額は約束しない。")
+# 上の3つの文は、プロンプトの言語の文を lang/ の表から引く（表に無い言語は英語。TECH.md §5.17）。
+# 主の素性はゲームの英語の会話のプロンプトの【…】の欄に、決まりは response_prompt_instruction の字下げの行に入る。
+# 原文でない言語の文には画面の形の言葉（既定の語は訳す。入口の `shown_words`）を埋め、裏の事務所の呼び方は
+# `label` の鍵で受け取る（`uses_source_text`）。
+# 前は英語の文を言語ごとの表（OWNER_TEXTS）に持ち、表に無い言語には日本語の文を足していた。
+#: 裏の事務所のボタンの名前の組み方。ほかの言語の書式は lang/ の表から引く（表に無い言語は英語）。
+#: 前は言語ごとの表（UNDERWORLD_LABELS）に英語の書式だけを持ち、表に無い言語は日本語の組み方だった。
+UNDERWORLD_LABEL = i18n.mark("{illegal}の{augment}")
 #: 題と違法の呼び方の上限。頼む字数（8字・4字）より余らせる。
 #: LLM は少し超えて返すことがあり、頼む字数で切ると語の途中で切れた（「非正規改造」→「非正規改」。VERIFICATION 3.134）。
 TITLE_LIMIT = 10
@@ -273,18 +260,28 @@ ILLEGAL_WORD_LIMIT = 6
 #: 施術の名前を主人公の人生の記録（`life_log`）に書くときの上限（`life_name`）。見立て・改造の控えと画面は全文。
 #: 日本語は頼む字数（12字）と同じ値で切ると余裕が無かったので、少し余らせる。
 NAME_LIMIT = 16
-#: 上の3つの言語ごとの値（言語コード → 項目 → 字数）。表に無い言語は上の日本語の値。
+#: 上の3つの言語ごとの値（言語コード → 項目 → 字数）。`t.pick` で引く（表に無い言語は英語の値。TECH.md §5.17）。
 #: 英語は頼む字数（`prompts.ASK_LIMITS`）を日本語より大きく余らせる（語の途中で切ると読めなくなるため）。
 #: 施術の説明と、適合しない理由は切らない（説明は画面だけで折り返して出し、理由は見立ての控えにだけ残す）。
+#: 前は表に無い言語に日本語の値を使っていた。
+_JA_TEXT_LIMITS = {"title": TITLE_LIMIT, "illegal": ILLEGAL_WORD_LIMIT, "name": NAME_LIMIT}
 TEXT_LIMITS = {
+    "ja": _JA_TEXT_LIMITS,
     "en": {"title": 30, "illegal": 20, "name": 40},
 }
-_JA_TEXT_LIMITS = {"title": TITLE_LIMIT, "illegal": ILLEGAL_WORD_LIMIT, "name": NAME_LIMIT}
 
 
 def text_limit(field, lang=None):
     """受け取った文を切る字数。`lang` を省けば今のプロンプトの言語（`llm.prompt_language()`）。"""
-    return (llm.for_language(TEXT_LIMITS, lang) or _JA_TEXT_LIMITS)[field]
+    return t.pick(TEXT_LIMITS, _lang=lang or llm.prompt_language())[field]
+
+
+def uses_source_text(lang=None):
+    """プロンプトの言語 `lang`（省けば今のプロンプトの言語）が原文の言語（日本語）か。
+
+    原文の言語では主の素性と返事の決まりに原文の言葉を埋め、ほかの言語では画面の形の言葉を埋める。
+    """
+    return (lang or llm.prompt_language()) == t.source
 
 
 def life_name(name, lang=None):
@@ -685,16 +682,13 @@ def normalize_theme(raw, lang=None):
 def underworld_label(words, lang=None):
     """裏の事務所のボタンの名前。違法の呼び方に改造の語がもう入っていれば（「禁術改造」）その語だけ。
 
-    組み方は `lang`（省けば今のプロンプトの言語）の書式（`UNDERWORLD_LABELS`）。表に無い言語は「{illegal}の{augment}」。
+    組み方は `lang`（省けば今のプロンプトの言語）の書式（`UNDERWORLD_LABEL` を lang/ の表で引く。表に無い言語は英語）。
     英語の書式には画面の形の言葉（入口の `shown_words`）を渡す。
     """
     illegal, augment = words.get("illegal") or "", words.get("augment") or ""
     if augment and augment in illegal:
         return illegal
-    template = llm.for_language(UNDERWORLD_LABELS, lang)
-    if template is not None:
-        return template.format(illegal=illegal, augment=augment)
-    return "{}の{}".format(illegal, augment)
+    return t(UNDERWORLD_LABEL, _lang=lang or llm.prompt_language()).format(illegal=illegal, augment=augment)
 
 
 def treatment_done(before, after):
@@ -722,16 +716,16 @@ def owner_note(mode, words, place, reports=True, lang=None):
 
     `reports` は治療院で見つかると手配度が下がるか（設定の `DISCOVERY_LAW` が 1 以上）。
     下がらない設定なら、治療院の主の届け出の一文を外す（素性と実際の振る舞いを揃える）。
-    `lang`（省けば今のプロンプトの言語）が `OWNER_TEXTS` に在ればその言語の文。`words` は画面の形を渡す。
+    文は `lang`（省けば今のプロンプトの言語）の文を lang/ の表から引く（表に無い言語は英語）。
+    原文でない言語では `words` に画面の形を渡す（`uses_source_text`）。
     """
-    texts = llm.for_language(OWNER_TEXTS, lang)
     if mode not in OWNER_NOTES:
         return None
-    template = texts[mode] if texts else OWNER_NOTES[mode]
+    lang = lang or llm.prompt_language()
     label = words.get("label") or underworld_label(words)
-    text = template.format(title=words.get("title") or "", illegal_label=label, place=place)
+    text = t(OWNER_NOTES[mode], _lang=lang).format(title=words.get("title") or "", illegal_label=label, place=place)
     if mode == "legal" and reports:
-        text += (texts["report"] if texts else OWNER_REPORT_NOTE).format(illegal_label=label)
+        text += t(OWNER_REPORT_NOTE, _lang=lang).format(illegal_label=label)
     return text
 
 
@@ -742,9 +736,8 @@ def owner_rule(mode, words, player, place, lang=None):
     """
     if mode not in OWNER_NOTES:
         return None
-    texts = llm.for_language(OWNER_TEXTS, lang)
-    return (texts["rule"] if texts else OWNER_RULE).format(player=player, title=words.get("title") or "",
-                                                           place=place, button=button_label(mode, words))
+    return t(OWNER_RULE, _lang=lang or llm.prompt_language()).format(
+        player=player, title=words.get("title") or "", place=place, button=button_label(mode, words))
 
 
 def words_for(theme, detected=None, title="", illegal="", lang=None):
@@ -1178,10 +1171,10 @@ def signed(value):
     return "+{}".format(value) if value > 0 else "−{}".format(abs(value))
 
 
-def shown_part(part):
-    """部位の画面の名前（今の言語）。表に無い部位は渡した値のまま。"""
+def shown_part(part, lang=None):
+    """部位の画面の名前（言語 `lang`。省けば今の画面の言語）。表に無い部位は渡した値のまま。"""
     name = PART_NAMES.get(part)
-    return t(name) if name else part
+    return t(name, _lang=lang) if name else part
 
 
 def shown_ability(key):

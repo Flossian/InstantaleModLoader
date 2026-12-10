@@ -27,4 +27,4 @@ This MOD moves `Stay` in front of `Leave`, giving `Trade / Stay / Leave / Talk`.
 | The order does not change | Look for a `reordered:` line in `out\inn_button_order.log`. If there is none, it is a screen where the `Leave` spec is not `MovePhaseManager` (such as an order baked in right after loading). Leave once and enter again |
 | The order changed at something other than an inn | Only inns should show `DisplayVacationChoice`. Check the spec of the facility that changed with `reordered:` in `out\inn_button_order.log` |
 
-<!-- ja-source: 0=da39a3ee5e 1=d5fcb35267 2=0db3838464 -->
+<!-- ja-source: 0=da39a3ee5e 1=6e71614499 2=0db3838464 -->

@@ -343,4 +343,4 @@ Every period and number that appears in this document can be changed in the sett
 | The face field on a card says "Not met" (`未対面`) | That employer's portrait has not been drawn yet. It is drawn once you talk to them |
 | The employer's word is always the same | There was no reply from the AI, or the setting "The AI writes the employer's word" is OFF. The reply remains in the `mod_labor_finish_line` line of `out\labor_overhaul.log` |
 
-<!-- ja-source: 0=da39a3ee5e 1=8452cafcce 2=cb512a6b31 3=2ccd0b225b 4=657b754497 5=ef59c3138b 6=70c64347ca 7=350b07aedb 8=25d81adce5 9=d419badca7 10=7579e2f812 11=8e04e62cc5 12=3253d21987 13=f43a42f4fa 14=2035ed23ac -->
+<!-- ja-source: 0=da39a3ee5e 1=8452cafcce 2=cb512a6b31 3=2ccd0b225b 4=657b754497 5=ef59c3138b 6=70c64347ca 7=350b07aedb 8=25d81adce5 9=c46704a90a 10=7579e2f812 11=8e04e62cc5 12=3253d21987 13=bcb73f243f 14=2035ed23ac -->

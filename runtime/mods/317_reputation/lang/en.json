@@ -1,4 +1,7 @@
 {
+  "【{area}での{player}の評判】": "【{player}'s reputation in {area}】",
+  "これはこの土地に広まっている噂で、あなたも耳にしている。{player}への好悪はあなた自身の性格が決める。": "This is a rumor that has spread through this land, and you have heard it too. Whether you like or dislike {player} is up to your own personality.",
+  "この土地": "this land",
   "評判": "Reputation",
   "各地の評判": "Reputation by land",
   "まだどの土地にも評判は立っていない。": "You have no reputation in any land yet.",

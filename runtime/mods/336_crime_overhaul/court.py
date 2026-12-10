@@ -19,14 +19,14 @@
 メモリだけだと、払った後や裁判が始まった後にロードすると効き目が消え、ボタンがまた出た。
 介入を押した後と判決を直した後は、ゲーム自身の保存を呼ぶ（払った額・効き目・直した判決を同じ保存に入れる）。
 """
-from instantale_modloader import choices, i18n, llm, ui, wanted
+from instantale_modloader import choices, i18n, llm, prompts, ui, wanted
 
 from . import common, trial
 
 t = i18n.translator(__file__)
 
 HINT_TEXT = i18n.mark("入力欄に書いて送った言葉が、そのまま判事への釈明になる。\nボタンを押せば、その文言が釈明になる。")
-#: 裁判の頼みが通る送り口（ローダの窓口 `llm.on_request` が1か所で包む）。
+#: 裁判の頼みが通る送り口（ローダの窓口 `prompts.window` の下の `llm.on_request` が1か所で包む）。
 SEND_TARGETS = llm.send_targets("llm_manager", ns=False)
 SEND_TARGET = SEND_TARGETS[0]
 #: 置き換える人生の記録の上限（字）。None は切らない（版6。ゲームがまとめ直して伸びすぎない。VERIFICATION.md §3.95）。
@@ -289,21 +289,22 @@ def install(env):
         return None
 
     # ---------------------------------------------------- 検察と判事の頼み
-    def rewrite_message(message, app, judge, lang=None):
-        """頼みの写しに情状と介入を足し、人生の記録を直す。触らなければ None。
+    def rewrite_prompt(p, app, judge):
+        """頼み `p`（窓口の `prompts.Prompt`）の最後の user の発言に情状と介入を足し、人生の記録を直す。
 
-        `lang` はその頼みのプロンプトの言語（`Request.lang`）。目印と足す文はその言語のもの（`trial` の表）。
+        `p.lang` はその頼みのプロンプトの言語。釈明と人生ログの形と足す文はその言語のもの（`trial` の表）。
+        本文は丸ごと組み直して最後に1回だけ差し替える（`p.set`。途中で落ちたら何も替えない）。
+        足す文の区切りは空行1つ（前の版の手書きと同じ字）。
         """
-        if not isinstance(message, list):
-            return None
+        lang = p.lang
         player = getattr(app, "player", None) if app is not None else None
-        copied, changed = list(message), False
-        for index in range(len(copied) - 1, -1, -1):
-            turn = copied[index]
+        changed = False
+        for index in range(len(p.messages) - 1, -1, -1):
+            turn = p.messages[index]
             if not (isinstance(turn, dict) and turn.get("role") == "user"
                     and isinstance(turn.get("content"), str)):
                 continue
-            content = turn["content"]
+            content = p.content(index)
             if cfg.TRIAL_CONTEXT:
                 fixed, did = trial.fix_life_log(content, life_log_text(app, player), lang)
                 if did:
@@ -338,29 +339,29 @@ def install(env):
                 if notes:
                     content = content.rstrip() + "\n\n" + notes
                     changed = True
-            copied[index] = dict(turn, content=content)
-            break
-        return copied if changed else None
-
-    def trial_request(req):
-        """検察と判事の頼みに文を足す（ローダの窓口 `llm.on_request`。頼みの名前ではなく本文の印で見分ける）。
-
-        印はその頼みのプロンプトの言語（`req.lang`）のもの。本文をつないで探す（`trial.request_text`）。
-        """
-        message = req.message
-        lang = req.lang
-        blob = trial.request_text(message)
-        judge = trial.judge_mark(lang) in blob
-        if not judge and trial.prosecutor_mark(lang) not in blob:
-            return None
-        try:
-            return rewrite_message(message, ui.find_app(), judge, lang)
-        except Exception:
-            ctx.log_exc("crime incentive: cannot add to the trial request")
-            return None
+            if changed:
+                p.set(index, content)
+            return
 
     # 送り口は前に自分で包んでいたもの（`llm_manager` の `send_request`）だけに当てる。
-    llm.on_request(env.owner + ":court", ctx, trial_request, targets=SEND_TARGETS, write=write)
+    # 前の版は全部の頼みを本文の印だけで見分けていた（`llm.on_request`）。今は頼みの名前で絞り、印でも確かめる。
+    trial_window = prompts.window(env.owner + ":court", ctx, trial.TRIAL_MANAGERS, write=write,
+                                  targets=SEND_TARGETS)
+
+    @trial_window.edit
+    def trial_request(p):
+        """検察と判事の頼みに文を足す（ローダの窓口 `prompts`。TECH.md §5.18）。
+
+        印はその頼みのプロンプトの言語（`p.lang`）の形（`trial.judge_marks` など）。本文をつないで探す（`trial.request_text`）。
+        """
+        blob = trial.request_text(p.messages)
+        judge = p.manager == trial.JUDGE_MANAGER and trial.is_judge_request(blob, p.lang)
+        if not judge and not (p.manager == trial.PROSECUTOR_MANAGER and trial.is_prosecutor_request(blob, p.lang)):
+            return
+        try:
+            rewrite_prompt(p, ui.find_app(), judge)
+        except Exception:
+            ctx.log_exc("crime incentive: cannot add to the trial request")
     env.on_refresh(on_refresh)
     env.on_offer(offer)
     env.on_claim(claim)

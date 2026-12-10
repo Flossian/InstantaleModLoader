@@ -35,4 +35,4 @@ With this MOD installed, the animations the referee can choose from increase, an
 | The new animations never appear | Check whether `out\attack_animations.log` has a `widened vfx for` line. If not, the choices are not reaching the referee |
 | It is chosen but the slash or fire image still appears | Check whether the line for that animation in the same log shows `no art` or `NOTE … no … effect call` |
 
-<!-- ja-source: 0=da39a3ee5e 1=ffa769ddc2 2=e20baab961 -->
+<!-- ja-source: 0=da39a3ee5e 1=a84f00a338 2=e20baab961 -->

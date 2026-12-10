@@ -1,4 +1,4 @@
-# `352_craft_overhaul`: Crafting at a workbench: see the ideas and the expected result before you craft
+# `352_craft_overhaul`: Craft overhaul
 
 The crafting icon opens the "Workbench" (`作業台`) screen instead of the game's crafting screen.
 
@@ -115,4 +115,4 @@ When you place the next item, it is replaced by the bar of expected result.
 - Skill is remembered for each pair of world and protagonist
 - In a window that is narrow horizontally, the cells of the placement areas become smaller than the cells of the inventory
 
-<!-- ja-source: 0=da39a3ee5e 1=e595ff2469 2=2db9e908e2 3=fa17f9e0c9 4=f74160bac9 5=e304cc35ba 6=94739a03f1 7=faa4d7f8e7 8=181f7a0da3 -->
+<!-- ja-source: 0=da39a3ee5e 1=1f46bfb597 2=2db9e908e2 3=fa17f9e0c9 4=f74160bac9 5=a3ee92b37e 6=94739a03f1 7=faa4d7f8e7 8=181f7a0da3 -->

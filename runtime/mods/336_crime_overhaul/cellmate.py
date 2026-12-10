@@ -48,28 +48,24 @@ ASSIST_TEXT = i18n.mark("{name}が隣で身を起こした。置いていくな�
 ASSIST_FREE_TEXT = i18n.mark("{name}も共に牢を抜け出した。")
 ASSIST_DEAD_TEXT = i18n.mark("{name}は看守たちの刃に倒れ、もう起き上がらなかった。")
 RELEASE_TEXT = i18n.mark("{name}も、ほどなく牢を出たらしい。{town}のギルドで顔を見かけるかもしれない。")
-#: 土地の名前が引けないときの呼び名（画面に出す文用。会話の文脈に入れる分は原文のまま）。
+#: 土地の名前が引けないときの呼び名（画面に出す文と会話の文脈。会話の文脈ではプロンプトの言語で引く）。
 TOWN_FALLBACK = i18n.mark("この街")
-NOTE_JAILED = ("【同房】あなたは今、{town}の牢に入っている囚人で、{player}と同じ房にいる。"
-               "罪状は{crime}。{player}とはこれまでに{years}年を同じ房で過ごした。"
-               "看守の目を盗んで小声で話している。牢の外へは出られない。")
-NOTE_FREE = ("【かつての同房】あなたは{town}の牢で{player}と同じ房にいた元囚人（罪状は{crime}）。"
-             "{player}とは{years}年を共に過ごし、今は牢を出ている。")
-#: 言語ごとの関係の印と会話の文脈（ゲームのその言語のプロンプトに入る。`llm.for_language` で引き、表に無い言語は原文）。
-#: 英語の見出しはゲームの英語のプロンプトの角括弧の形。
+#: 会話の文脈（ゲームのその言語のプロンプトに入る）。ほかの言語の文は lang/ の表から引く（表に無い言語は英語。
+#: TECH.md §5.17）。英語の表の見出しはゲームの英語のプロンプトの角括弧の形にしてある。
+#: 土地の名前が引けないときは `TOWN_FALLBACK`、主人公の名前が引けないときと罪状が空のときは下の語。
+NOTE_JAILED = i18n.mark("【同房】あなたは今、{town}の牢に入っている囚人で、{player}と同じ房にいる。"
+                        "罪状は{crime}。{player}とはこれまでに{years}年を同じ房で過ごした。"
+                        "看守の目を盗んで小声で話している。牢の外へは出られない。")
+NOTE_FREE = i18n.mark("【かつての同房】あなたは{town}の牢で{player}と同じ房にいた元囚人（罪状は{crime}）。"
+                      "{player}とは{years}年を共に過ごし、今は牢を出ている。")
+NOTE_PLAYER_FALLBACK = i18n.mark("主人公")
+NOTE_CRIME_FALLBACK = i18n.mark("不明")
+#: 言語ごとの関係の印（セーブの `relationship` に書く語。`t.pick` で引き、表に無い言語は英語の語。
+#: 前の版は `llm.for_language` で引き、表に無い言語は原文だった）。
 RELATION_TAGS = {"ja": RELATION_TAG, "en": "Cellmate"}
-NOTES_BY_LANGUAGE = {
-    "ja": {"jailed": NOTE_JAILED, "free": NOTE_FREE, "town": "この街", "player": "主人公", "crime": "不明"},
-    "en": {
-        "jailed": ("[Cellmate] You are a prisoner in the jail of {town}, sharing a cell with {player}. "
-                   "You were convicted of {crime}. You and {player} have spent {years} year(s) in the same cell. "
-                   "You talk in whispers when the guards are not looking. You cannot leave the jail."),
-        "free": ("[Former cellmate] You once shared a cell with {player} in the jail of {town} "
-                 "(you were convicted of {crime}). You spent {years} year(s) together, and you are out of jail now."),
-        "town": "this town", "player": "the protagonist", "crime": "unknown"},
-}
 #: 罪状と口調の長さの上限（字）。英語は日本語の1字がおよそ2〜3字に当たる見込みで広げる。
-#: 罪状は控えと物語欄には全文で書き、会話の文脈（`NOTES_BY_LANGUAGE`）に入れるときだけこの字数で切る。
+#: 罪状は控えと物語欄には全文で書き、会話の文脈（`NOTE_JAILED` / `NOTE_FREE`）に入れるときだけこの字数で切る。
+#: 表に無い言語は英語の値（`t.pick`。前の版の罪状と口調は日本語の値だった）。
 CRIME_LIMITS = {"ja": 60, "en": 150}
 SPEECH_LIMITS = {"ja": 120, "en": 300}
 #: 答えの名前と人物の欄を切る字数（言語コード → 欄 → 字数）。日本語の値は前の版の値（ローダの `npcs` の既定）。
@@ -83,12 +79,12 @@ TEXT_LIMITS = {
 
 def text_limit(field, lang=None):
     """答えの欄 `field` を切る字数。`lang` を省けば今のプロンプトの言語。"""
-    return llm.for_language(TEXT_LIMITS, lang, fallback="en")[field]
+    return t.pick(TEXT_LIMITS, _lang=lang or llm.prompt_language())[field]
 
 
 def crime_for_note(crime, lang=None):
-    """会話の文脈に入れる罪状（言語 `lang` の `CRIME_LIMITS` の字数で切る。表に無い言語は日本語の値）。"""
-    return str(crime or "")[:llm.for_language(CRIME_LIMITS, lang, fallback="ja")]
+    """会話の文脈に入れる罪状（言語 `lang` の `CRIME_LIMITS` の字数で切る。表に無い言語は英語の値）。"""
+    return str(crime or "")[:t.pick(CRIME_LIMITS, _lang=lang or llm.prompt_language())]
 
 PROMPT = (
     "あなたはRPGの世界で、牢に入っている囚人NPCを1人考える係です。\n"
@@ -233,7 +229,7 @@ def install(env):
                   "profile": clean_text(data.get("profile"), text_limit("profile")),
                   "personality": clean_text(data.get("personality"), text_limit("personality")),
                   "speech_style": clean_text(data.get("speech_style"),
-                                             llm.for_language(SPEECH_LIMITS, fallback="ja")),
+                                             t.pick(SPEECH_LIMITS, _lang=llm.prompt_language())),
                   "look_description": clean_text(data.get("look_description"), text_limit("look_description")),
                   "category": category,
                   "look": clean_look(data.get("look"), category),
@@ -245,7 +241,8 @@ def install(env):
                   # 好感度の言葉はゲームの訳の表で、関係の印は言語の表で引く（英語の世界はゲームの英語のプロンプトに入る）。
                   "relationship": {"player": {
                       "affinity": 0, "affinity_text": i18n.game("警戒心がある"),
-                      "relationship": [llm.for_language(RELATION_TAGS) or RELATION_TAG], "conversation_count": 0}}}
+                      "relationship": [t.pick(RELATION_TAGS, _lang=llm.prompt_language())],
+                      "conversation_count": 0}}}
         return fields, crime
 
     def make_cellmate(app):
@@ -418,15 +415,16 @@ def install(env):
             mate = dict(found.get(npc_id) or {})
         if not mate or not same_person(app, npc_id, mate):
             return None
-        # 文脈はゲームのプロンプトの言語の文（表に無い言語は日本語の原文）。
+        # 文脈はゲームのプロンプトの言語の文（lang/ の表。表に無い言語は英語）。
         # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。無ければ今のプロンプトの言語
-        words = llm.for_language(NOTES_BY_LANGUAGE, info.get("lang"), fallback="ja")
-        town = ui.area_name(app, str(mate.get("area")), fallback=words["town"], limit=None)
-        player = ui.player_name(app, words["player"])
-        text = words["jailed"] if mate.get("status") in ("jailed", "breaking") else words["free"]
-        return text.format(town=town, player=player,
-                           crime=crime_for_note(mate.get("crime"), info.get("lang")) or words["crime"],
-                           years=int(mate.get("years") or 0))
+        lang = info.get("lang") or llm.prompt_language()
+        town = ui.area_name(app, str(mate.get("area")), fallback=t(TOWN_FALLBACK, _lang=lang), limit=None)
+        player = ui.player_name(app, t(NOTE_PLAYER_FALLBACK, _lang=lang))
+        template = NOTE_JAILED if mate.get("status") in ("jailed", "breaking") else NOTE_FREE
+        return t(template, _lang=lang).format(
+            town=town, player=player,
+            crime=crime_for_note(mate.get("crime"), lang) or t(NOTE_CRIME_FALLBACK, _lang=lang),
+            years=int(mate.get("years") or 0))
 
     modnpc.install(ctx, write=write)
     modnpc.register(env.owner + ":cellmate", modnpc.ANY, notes=notes, write=write)

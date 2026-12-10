@@ -30,4 +30,4 @@ If only the text expands and the border stays at its original size,
 look at the `frame neighbours:` line in `out\text_expand.log`
 to see what is placed around the frame.
 
-<!-- ja-source: 0=da39a3ee5e 1=4ec7580fcc -->
+<!-- ja-source: 0=da39a3ee5e 1=8f6c60cd11 -->

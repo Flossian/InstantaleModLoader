@@ -210,6 +210,7 @@ ITEM_PROMPT = (
     "(例:['A worn leather pouch tied with a frayed cord.'])\n"
     "- rarity: {rarities} のいずれか。礼の品なので common か rare。\n")
 #: 礼の品の名前の上限（字）。英語は日本語の1字がおよそ2〜3字に当たる見込みで 80。
+#: 言語ごとの値は数なので `t.pick` で引く（表に無い言語は英語の値。TECH.md §5.17）。前の版は表に無い言語で日本語の値だった。
 ITEM_NAME_LIMIT = 40
 ITEM_NAME_LIMITS = {"ja": ITEM_NAME_LIMIT, "en": 80}
 ITEM_REQUEST = "＜礼の品＞"
@@ -251,6 +252,9 @@ FINISH_NO_EVENTS = "（目立った出来事は無かった）"
 #: 取り出した一言は物語欄にだけ出すので切らない。
 FINISH_RULE_LINE = "- 日本語で、かぎ括弧を付けず、台詞だけを1〜2文・60字まで\n"
 FINISH_RULE_LINES = {"ja": FINISH_RULE_LINE, "en": "- 英語で、引用符を付けず、台詞だけを1〜2文・150字まで\n"}
+#: 表に無い言語の行（書かせる言語の名前は `llm.language_name`、長さは英語の値）。前の版は日本語の行のままで、
+#: 足した出力の言語の指示（`llm.add_language_rule`）と「日本語で」が食い違っていた。
+FINISH_RULE_OTHER = "- {language}で、引用符を付けず、台詞だけを1〜2文・150字まで\n"
 FINISH_TIMEOUT = 60
 FINISH_MANAGER = "mod_labor_finish_line"
 
@@ -262,9 +266,9 @@ RECORD_FIRED = "{player}は{area}の{name}に従事したが、{period}で暇を
 RECORD_ILLEGAL = "{player}は{area}で{period}のあいだ表に出せない仕事を引き受け、報酬を得た。"
 RECORD_ILLEGAL_FIRED = "{player}は{area}で表に出せない仕事を引き受けたが、{period}で仲間に売られた。"
 RECORD_ILLEGAL_QUIT = "{player}は{area}で表に出せない仕事を引き受けたが、{period}で手を引いた。"
-#: 日本語でない世界の人生の記録。仕事の名前・土地・期間は画面に出す形で埋める。
+#: 日本語でない世界の人生の記録。仕事の名前・土地・期間は世界の言語の画面の形で埋める。
 #: 日本語の文はゲームの訳の表に当たらず日本語のまま残るので、その言語の文で書く（ローダの旅の記録の直しと同じ考え。TECH.md §3.3.3）。
-#: 英語の印はゲームの訳の表の労働の記録の訳（`〈Work log〉…`）と同じ字。
+#: 英語の印はゲームの訳の表の労働の記録の訳（`〈Work log〉…`）と同じ字。表に無い言語は英語の文（`record_texts`。TECH.md §5.17）。
 RECORD_TEXTS = {"en": {
     "mark": "〈Work log〉",
     "player": "the protagonist",
@@ -344,18 +348,34 @@ def shown_place(place):
     return t(PLACE_FALLBACK) if place in (None, "", PLACE_FALLBACK) else place
 
 
-def shown_name(name, place=None):
-    """仕事の名前（控えの原文）を画面に出す形。MOD が組んだ名前だけ組み直し、ほかはそのまま。"""
+def shown_name(name, place=None, lang=None):
+    """仕事の名前（控えの原文）を画面に出す形（`lang` を省けば画面の言語）。MOD が組んだ名前だけ組み直し、ほかはそのまま。"""
     name = name or ""
     if name == PORTER_NAME or name in ILLEGAL_JOB_NAMES:
-        return t(name)
+        return t(name, _lang=lang)
     keep = view.title_keep(name, place)
     if keep and keep[1:] in ROLE_NAMES:
-        return t(EMPLOYER_NAME, place=place, role=t(keep[1:]))
+        return t(EMPLOYER_NAME, place=place, role=t(keep[1:], _lang=lang), _lang=lang)
     head, _mark, tail = RELIEF_NAME.partition("{event}")
     if len(name) > len(head) + len(tail) and name.startswith(head) and name.endswith(tail):
-        return t(RELIEF_NAME, event=view.event_label(name[len(head):len(name) - len(tail)]))
+        return t(RELIEF_NAME, event=view.event_label(name[len(head):len(name) - len(tail)], lang), _lang=lang)
     return name
+
+
+def finish_rule_line(lang=None):
+    """一言の書き方の1行（書かせる言語 `lang`。省けば `llm.output_language()`）。表に無い言語は `FINISH_RULE_OTHER`。"""
+    lang = lang or llm.output_language()
+    found = FINISH_RULE_LINES.get(lang)
+    return found if found is not None else FINISH_RULE_OTHER.format(language=llm.language_name(lang))
+
+
+def record_texts(lang=None):
+    """人生の記録の文の表（世界の言語 `lang`。省けば今の世界の言語）。日本語の世界は None（`RECORD_FINISHED` などの日本語の文）。
+
+    表に無い言語は英語の文（TECH.md §5.17）。前の版はプロンプトの言語で選び、表に無い言語は日本語の文だった。
+    """
+    lang = lang or i18n.context().world
+    return None if lang == i18n.SOURCE_LANG else t.pick(RECORD_TEXTS, _lang=lang)
 
 
 def wrap_chars():
@@ -445,10 +465,10 @@ def apply(ctx):
         # 名前は切らない（ローダの ui.area_name。空白だけの名前は無いとみなす）
         return ui.area_name(app, ui.current_area(app), fallback=AREA_FALLBACK, limit=None)
 
-    def shown_area(app):
-        """画面に出す土地の名前（名前が無いときの呼び名だけ訳す。人生の記録は `area_name_here` の原文）。"""
+    def shown_area(app, lang=None):
+        """画面に出す土地の名前（名前が無いときの呼び名だけ `lang`（省けば画面の言語）で訳す。日本語の世界の人生の記録は `area_name_here` の原文）。"""
         name = area_name_here(app)
-        return t(AREA_FALLBACK) if name == AREA_FALLBACK else name
+        return t(AREA_FALLBACK, _lang=lang) if name == AREA_FALLBACK else name
 
     def facility_type_here(app):
         return ui.facility_type_of(ui.current_facility(app))
@@ -1393,7 +1413,7 @@ def apply(ctx):
         finally:
             screen.busy_off(app, restore=False)
         fields = rules.tidy_item(raw, item_value(app), items.ITEM_TYPES, items.RARITIES,
-                                 name_limit=llm.for_language(ITEM_NAME_LIMITS) or ITEM_NAME_LIMIT)
+                                 name_limit=t.pick(ITEM_NAME_LIMITS, _lang=llm.prompt_language()) or ITEM_NAME_LIMIT)
         if fields is None:
             write("WARN item: the LLM returned no usable item ({})".format(type(raw).__name__))
             return None
@@ -1812,9 +1832,9 @@ def apply(ctx):
             owner=owner, job=field("job"), personality=field("personality"), speech=field("speech_style"),
             profile=field("profile"), situation=situation, events=events,
             tenure=rules.rank_name(tenure) if tenure is not None else "（なし）", player=player)
-        # 書かせる言語の行だけ世界の言語に差し替える（指示は日本語のまま。TECH.md §5.3）
-        rule_line = llm.for_language(FINISH_RULE_LINES)
-        if rule_line and rule_line != FINISH_RULE_LINE:
+        # 書かせる言語の行だけ出力の言語に差し替える（指示は日本語のまま。TECH.md §5.3。`finish_rule_line`）
+        rule_line = finish_rule_line()
+        if rule_line != FINISH_RULE_LINE:
             prompt = prompt.replace(FINISH_RULE_LINE, rule_line)
         screen.busy_on(app)
         try:
@@ -1829,11 +1849,12 @@ def apply(ctx):
 
         物語欄にだけ出す文なので長さは切らない（頼む長さは `FINISH_RULE_LINES`）。
 
-        英語の返事は英語の引用符と末尾のピリオド1つも外す（決まった一言の英語の訳もピリオドで終わらない）。
+        日本語でない返事は英語の引用符と末尾のピリオド1つも外す（決まった一言の英語の訳もピリオドで終わらない）。
+        表に無い言語は英語と同じ扱い（前の版は英語のプロンプトの言語だけだった）。
         """
         if not isinstance(raw, str):
             return None
-        english = llm.prompt_language() == "en"
+        english = llm.prompt_language() != i18n.SOURCE_LANG
         for text in llm.strip_fence(raw).splitlines():
             text = text.strip()
             if text.startswith(owner + ":") or text.startswith(owner + "："):
@@ -1902,10 +1923,8 @@ def apply(ctx):
     def record_life(app, contract, why):
         """人生の記録に1行足す（ゲームの労働が書くのと同じ形）。書けなくても続ける。"""
         try:
-            player = getattr(app, "player", None)
-            logs = getattr(player, "life_log", None)
             day = ui.game_day(app)
-            if not isinstance(logs, list) or day is None:
+            if day is None:
                 return
             illegal = contract["kind"] == rules.ILLEGAL
             if illegal:
@@ -1915,24 +1934,25 @@ def apply(ctx):
             started = contract.get("started")
             if isinstance(started, bool) or not isinstance(started, int):
                 started = day
-            texts = llm.for_language(RECORD_TEXTS)
+            lang = i18n.context().world
+            texts = record_texts(lang)
             if texts:
-                # 日本語でない世界: その言語の文に、画面に出す形の名前・土地・期間を埋める
+                # 日本語でない世界: その言語の文に、世界の言語の画面の形の名前・土地・期間を埋める
                 key = why if why in ("finished", "quit") else "fired"
                 if illegal:
                     key = "illegal" if key == "finished" else "illegal_" + key
                 text = texts[key].format(
-                    player=ui.player_name(app, fallback=texts["player"]), area=shown_area(app),
-                    name=shown_name(contract["name"], contract.get("place")),
-                    period=view.period_words(max(0, day - started)))
+                    player=ui.player_name(app, fallback=texts["player"]), area=shown_area(app, lang),
+                    name=shown_name(contract["name"], contract.get("place"), lang),
+                    period=view.period_words(max(0, day - started), lang))
                 mark = texts["mark"]
             else:
                 text = template.format(
                     player=ui.player_name(app, fallback="主人公"), area=area_name_here(app),
                     name=contract["name"], period=rules.days_in_words(max(0, day - started)))
                 mark = RECORD_MARK
-            logs.append({"day_start": started, "day_end": day, "summarized_count": 0,
-                         "content": mark + text + "\n"})
+            # 記録を持たない人物には足さない（ローダの npcs.add_life_record）
+            npcs.add_life_record(app, getattr(app, "player", None), text, mark=mark, start=started, end=day)
         except Exception:
             ctx.log_exc("labor: cannot write the life log")
 

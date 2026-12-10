@@ -16,6 +16,8 @@
 訳は MOD のフォルダの `lang/<言語コード>.json`（日本語の原文 → 訳の平らな辞書、UTF-8）。
 ローダ自身の文は `runtime/instantale_modloader/lang/` に置く。
 引く順は「今の言語 → en → 日本語の原文」で、空文字列の訳は訳が無いものとして扱う。
+原文が日本語でない MOD は、`mod.json` の `"source_lang"` に原文の言語を書く（`"en"` なら英語の原文 → 訳の表。
+日本語の表は `lang/ja.json`）。その言語では表を引かず、en の表へも落とさない。
 文脈つきの呼び出しは、それぞれの言語で文脈つきのキーを先に引く。
 抽出と検査は `tools/i18n_extract.py` と `tools/check_mods.py`。
 
@@ -54,11 +56,21 @@ LANG_ENV = "IML_LANG"
 #: 文脈を渡す予約のキーワード（`t("素材", _ctx="札")`）。埋め込みの値にはしない。
 CONTEXT_KEYWORD = "_ctx"
 
+#: 翻訳関数で、引く言語を名指しするキーワード（埋め込みの値にしない）。
+#: ゲームのプロンプトに足す文は、画面の言語ではなくそのプロンプトの言語（`prompts.Prompt.lang`）で引く（TECH.md §5.18）。
+LANG_KEYWORD = "_lang"
+
+#: `pick` で、空文字列を値として受けるキーワード（埋め込みの値にしない。1.24.0）。
+EMPTY_KEYWORD = "_empty"
+
 #: 文脈つきのキーの区切り（`原文 + CONTEXT_SEP + 文脈`）。`tools/i18n_extract.py` にも同じ値がある。
 CONTEXT_SEP = "\n#"
 
-#: 原文の言語。この言語では表を引かない。
+#: 原文の言語の既定。MOD が `mod.json` の `SOURCE_LANG_KEY` で別の言語を書かなければこの言語。原文の言語では表を引かない。
 SOURCE_LANG = "ja"
+
+#: `mod.json` の、原文の言語を書く項目の名前（`"source_lang": "en"`）。無い・空なら `SOURCE_LANG`。
+SOURCE_LANG_KEY = "source_lang"
 
 #: 今の言語に訳が無いときに次に引く言語。
 FALLBACK_LANG = "en"
@@ -116,6 +128,66 @@ def locale() -> str:
     except Exception:
         return SOURCE_LANG
     return _clean_lang(lang) or SOURCE_LANG
+
+
+#: 画面の言語 → ゲームがプロンプトを作る部品の言語（TECH.md §5.17「言語の文脈」・GAME.md §2.12.3）。
+#: ru は言語別の部品を持たず、english の部品に出力の言語の指示を足して使っていた。
+#: ここに無い言語は `FALLBACK_LANG` の部品と見なす（測っていない）。
+PROMPT_MODULE_LANGUAGES = {"ja": "ja", "en": "en", "zh-Hant": "zh-Hant", "ru": "en"}
+
+
+class Language(tuple):
+    """`context()` の戻り値。4つの言語コードを名前で引ける組（`screen, module, output, world`）。"""
+
+    __slots__ = ()
+    _fields = ("screen", "module", "output", "world")
+
+    def __new__(cls, screen, module, output, world):
+        return tuple.__new__(cls, (screen, module, output, world))
+
+    screen = property(lambda self: self[0], doc="画面の言語（`locale()`）")
+    module = property(lambda self: self[1], doc="ゲームが今使うプロンプトの部品の言語")
+    output = property(lambda self: self[2], doc="LLM に書かせる言語")
+    world = property(lambda self: self[3], doc="今の世界の言語（セーブに書く語の言語）")
+
+    def __repr__(self):
+        return "Language(screen={!r}, module={!r}, output={!r}, world={!r})".format(*self)
+
+
+def prompt_module_language(screen=None) -> str:
+    """画面の言語 `screen`（省けば `locale()`）で、ゲームがプロンプトを作る部品の言語。
+
+    `ja` / `en` / `zh-Hant` のどれか。ru は `en`（`PROMPT_MODULE_LANGUAGES`）。
+    """
+    lang = _clean_lang(screen) or locale()
+    return PROMPT_MODULE_LANGUAGES.get(lang, FALLBACK_LANG)
+
+
+def _world_language():
+    """読み込んだ世界の言語（`app.world_dict["language"]`）。世界がまだ無い・ゲームの外なら None。"""
+    try:
+        app_module = sys.modules.get("kivy.app")
+        app = app_module.App.get_running_app() if app_module is not None else None
+        world_dict = getattr(app, "world_dict", None)
+        return _clean_lang(world_dict.get("language")) if isinstance(world_dict, dict) else None
+    except Exception:
+        return None
+
+
+def context() -> Language:
+    """今の言語の文脈（TECH.md §5.17「言語の文脈」）。呼ぶたびに読み直す。
+
+        lang = i18n.context()
+        lang.screen    # 画面の言語。ja / en / zh-Hant / ru …
+        lang.module    # ゲームが今使うプロンプトの部品の言語。ja / en / zh-Hant（ru は en）
+        lang.output    # LLM に書かせる言語。画面の言語と同じ（ru なら ru）
+        lang.world     # 今の世界の言語。世界がまだ無ければ画面の言語
+
+    ゲームの英語の部品のプロンプトに文を足すなら `module` の言語で書き、
+    答えの言語を決めるのは `output`、セーブに書く語は `world` の言語で書く。
+    """
+    screen = locale()
+    return Language(screen, prompt_module_language(screen), screen, _world_language() or screen)
 
 
 def mark(text, _ctx=None):
@@ -339,6 +411,52 @@ def game_forms(text):
 def squash(text):
     """空白を全部落とした文（記法の照合用。`<Action: Talk>` と `<Action:Talk>` を同じに見る）。文字列でなければ空文字列。"""
     return "".join(text.split()) if isinstance(text, str) else ""
+
+
+#: 会話の記録の行動の記法（`<行動: …>`）の見本。ゲームの訳の表に在る行で、言語ごとの記法の頭をここから取る。
+ACTION_SAMPLE = "<行動: 話しかける>"
+#: ゲームの表が読めないときの、言語ごとの記法の頭（2026-12 のゲームの訳の表の `<行動: …>` の5行から写した）。
+ACTION_HEADS = {"ja": "<行動: ", "en": "<Action: ", "zh-Hant": "<行動: ", "ru": "<Действие: "}
+ACTION_TAIL = ">"
+_ACTION_HEAD_RE = re.compile(r"^<[^<>:：]+[:：]\s*")
+
+
+def action_heads():
+    """言語コード → 行動の記法の頭（`<Action: ` など）。ゲームの訳の表の見本の行から取り、無い言語は `ACTION_HEADS`。"""
+    heads = dict(ACTION_HEADS)
+    for lang, value in game_translations(ACTION_SAMPLE).items():
+        found = _ACTION_HEAD_RE.match(value) if isinstance(value, str) else None
+        if found:
+            heads[lang] = found.group(0)
+    return heads
+
+
+def action_text(body, lang=None):
+    """会話の記録に書く行動の記法 `<行動: 本文>` を、言語 `lang` の頭で組む。
+
+        i18n.action_text(t("依頼の話を切り出した", _lang=lang), lang)   # 英語の世界では "<Action: …>"
+
+    `lang` を省けば世界の言語（`context().world`）。頭の無い言語は英語の頭。
+    本文の訳は MOD が持つ（ゲームの表に在る行動ならゲームの訳の表の文を `game_translations` で引く）。
+    ゲームは同じ記法を言語ごとに別の頭で書く（GAME.md §2.29）。MOD が言語ごとの頭を持たずに済むよう、頭はゲームの表から取る。
+    """
+    lang = lang or context().world
+    heads = action_heads()
+    head = heads.get(lang) or heads.get(FALLBACK_LANG) or ACTION_HEADS[FALLBACK_LANG]
+    return head + ("" if body is None else str(body)) + ACTION_TAIL
+
+
+def action_body(text):
+    """`text` がどれかの言語の行動の記法なら中身（前後の空白は外す）、違えば None。"""
+    if not isinstance(text, str):
+        return None
+    stripped = text.strip()
+    found = _ACTION_HEAD_RE.match(stripped)
+    if not found or not stripped.endswith(ACTION_TAIL):
+        return None
+    if squash(found.group(0)) not in {squash(head) for head in action_heads().values()}:
+        return None
+    return stripped[found.end():-len(ACTION_TAIL)].strip()
 
 
 def _group_bodies(pattern):
@@ -621,6 +739,28 @@ def _note(owner: str, lang: str, text, what: str) -> None:
         pass
 
 
+def _manifest_source_lang(folder):
+    """`folder/mod.json` の `SOURCE_LANG_KEY`。無い・読めない・空なら `SOURCE_LANG`。"""
+    if not folder:
+        return SOURCE_LANG
+    try:
+        with open(os.path.join(folder, MANIFEST_NAME), encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+    except Exception:
+        return SOURCE_LANG
+    if not isinstance(data, dict):
+        return SOURCE_LANG
+    return _clean_lang(data.get(SOURCE_LANG_KEY)) or SOURCE_LANG
+
+
+def source_lang(where) -> str:
+    """`where`（ふつうは `__file__`）の MOD の原文の言語コード。`translator(where).source` と同じ。
+
+    `mod.json` の `"source_lang"` を読む。書いていない MOD・ローダ・MOD の外は `SOURCE_LANG`（`ja`）。
+    """
+    return translator(where).source
+
+
 def _read_table(folder: str, lang: str, owner: str):
     """`lang/<lang>.json` を読む。無ければ None、読めなければ記録して None。str → str の項目だけ残す。"""
     path = os.path.join(folder, LANG_DIRNAME, lang + ".json")
@@ -644,12 +784,22 @@ class Translator(object):
     """1つの MOD（またはローダ）の訳を引く関数。`i18n.translator()` が作る。
 
     `t(原文, **値)` で訳を返す。`t(原文, _ctx=文脈)` で文脈つきのキーを先に引く。
+    `t(原文, _lang=言語コード)` で今の言語の代わりにその言語で引く（ゲームのプロンプトに足す文。`p.lang` を渡す）。
     `t.pick(辞書)` と `t.lang()` も持つ。
     """
 
     def __init__(self, folder, owner):
         self.folder = folder
         self.owner = owner
+        self._source = None
+
+    @property
+    def source(self):
+        """原文の言語コード（`mod.json` の `"source_lang"`。無ければ `ja`）。初めて引いたときに1回だけ読む。"""
+        if self._source is None:
+            is_mod = self.folder is not None and self.owner != LOADER_NAME
+            self._source = _manifest_source_lang(self.folder) if is_mod else SOURCE_LANG
+        return self._source
 
     def _table(self, lang):
         if self.folder is None:
@@ -666,12 +816,14 @@ class Translator(object):
         `_ctx` を渡すと、言語ごとに文脈つきのキーを先に引き、無ければ文脈なしのキーを引く
         （今の言語の文脈つき → 文脈なし → en の文脈つき → 文脈なし → 原文）。
         文脈つきのキーが無いだけでは抜けとして書かない。
+        原文の言語（`source`）では表を引かない。原文が en の MOD は en の表へも落とさない。
         """
         lang = lang or locale()
-        if lang == SOURCE_LANG or not text:
+        source = self.source
+        if lang == source or not text:
             return text
         keyed = context_key(text, _ctx)
-        order = (lang,) if lang == FALLBACK_LANG else (lang, FALLBACK_LANG)
+        order = (lang,) if FALLBACK_LANG in (lang, source) else (lang, FALLBACK_LANG)
         for code in order:
             table = self._table(code)
             if table is None:
@@ -690,9 +842,10 @@ class Translator(object):
     def __call__(self, text, /, **values):
         # 原文は位置専用（埋め所の名前に `text` を使っても埋め込みの値として受ける）
         context = values.pop(CONTEXT_KEYWORD, None)
+        lang = _clean_lang(values.pop(LANG_KEYWORD, None))
         if not isinstance(text, str):
             return text
-        template = self.lookup(text, _ctx=context)
+        template = self.lookup(text, lang, _ctx=context)
         if values:
             return frames.safe_format(template, **values)
         return template
@@ -703,20 +856,26 @@ class Translator(object):
         None と空文字列は無いものとして飛ばす。どれも無ければ、空でない最初の値か `""`。
         辞書でなければそのまま返す。値を渡すと、引いた文字列に埋める。
         辞書は位置専用（埋め所の名前に `choices` を使っても埋め込みの値として受ける）。
-        `_ctx` は表を引かないので使わない（埋め込みの値にもしない）。
+        `_ctx` は表を引かないので使わない（埋め込みの値にもしない）。`_lang` で今の言語の代わりに引く言語を名指しできる。
+        `_empty=True` なら空文字列も値として受ける（`{"ja": "", "en": " "}` のようなつなぎの表。1.24.0）。
         """
         values.pop(CONTEXT_KEYWORD, None)
+        lang = _clean_lang(values.pop(LANG_KEYWORD, None)) or locale()
+        empty_ok = bool(values.pop(EMPTY_KEYWORD, False))
         if not isinstance(choices, dict):
             return choices
+
+        def usable(value):
+            return value is not None and (empty_ok or value != "")
+
         got = None
-        for code in (locale(), FALLBACK_LANG, SOURCE_LANG):
+        for code in (lang, FALLBACK_LANG, SOURCE_LANG):
             value = choices.get(code)
-            if value is not None and value != "":
+            if usable(value):
                 got = value
                 break
         if got is None:
-            got = next((value for value in choices.values()
-                        if value is not None and value != ""), "")
+            got = next((value for value in choices.values() if usable(value)), "")
         if values and isinstance(got, str):
             return frames.safe_format(got, **values)
         return got
@@ -725,6 +884,21 @@ class Translator(object):
     def lang():
         """`i18n.locale()` と同じ。"""
         return locale()
+
+    def languages(self):
+        """この MOD が訳の表（`lang/<言語>.json`）を持つ言語コードの並び（名前の順）。原文の言語は入らない。
+
+        MOD が前の版でセーブやプロンプトに書いた文を、どの言語の形でも見分けるときに使う（表の言語を決め打ちしない）。
+        """
+        if self.folder is None:
+            return []
+        folder = os.path.join(self.folder, LANG_DIRNAME)
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return []
+        codes = sorted(name[:-5] for name in names if name.endswith(".json"))
+        return [code for code in codes if code and code != self.source]
 
     def __repr__(self):
         return "<i18n.Translator {}>".format(self.owner)

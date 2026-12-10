@@ -97,4 +97,4 @@ One file per playthrough (world × protagonist) is placed in `state\player_portr
 
 - The game's background image generation does not pass through the person image function, so the waiting can overlap with it.
 
-<!-- ja-source: 0=da39a3ee5e 1=ff8644075f 2=4dbd2c0501 3=ac1b924858 4=55a1e17ed8 5=2dd3c54dd8 6=0f73bb0d1e 7=52c76912a8 8=bbbaf4958f 9=891b2e399e -->
+<!-- ja-source: 0=da39a3ee5e 1=ff8644075f 2=537cd7ae2c 3=e23421e442 4=c2962625fb 5=882688c91b 6=0f73bb0d1e 7=52c76912a8 8=bbbaf4958f 9=891b2e399e -->

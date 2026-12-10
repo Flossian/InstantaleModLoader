@@ -54,4 +54,4 @@ The text written by the LLM remains.
 | I started with a new protagonist and the road disappeared | The previous protagonist's road is not carried over. When you start a new protagonist, that world's road record moves to `state\_retired\` |
 | The days advance beyond the limit | Check whether `days:` lines appear in `out\road_travel.log`. If not a single line appears, the day advance of the game you are using does not pass through `elapse_days` (`WARN arrived: elapse_days was never seen` appears). In that case, setting "How the last leg is travelled" to Carriage makes you arrive in 14 days |
 
-<!-- ja-source: 0=da39a3ee5e 1=a0bc7c3f2a 2=6d60e87a90 -->
+<!-- ja-source: 0=da39a3ee5e 1=e59cae0647 2=6d60e87a90 -->

@@ -477,7 +477,6 @@ class ForgeWindow(object):
     # ------------------------------------------------------------ 左: 所持品と選んだ品
     def left(self, model):
         from kivy.uix.anchorlayout import AnchorLayout
-        from kivy.uix.widget import Widget
         kit = self.kit
         box = self.column_box()
         hint = _line(kit, model.get("grid_hint") or "", panels.TICK, panels.DIM, halign="right",
@@ -488,8 +487,9 @@ class ForgeWindow(object):
         holder.add_widget(grid)
         box.add_widget(holder)
         box.add_widget(self.divider())
-        box.add_widget(self.selected(model.get("selected"), model.get("empty_note") or ""))
-        box.add_widget(Widget())
+        # 選んだ品の欄は残りの高さに収め、長い説明はスクロールで読む（前の版は下に積むだけで、
+        # 説明が長いと列の上へはみ出し、所持品の見出しがずれた）
+        box.add_widget(kit.scroller(self.selected(model.get("selected"), model.get("empty_note") or "")))
         return box
 
     def grid(self, grid):
@@ -593,21 +593,43 @@ class ForgeWindow(object):
         kit = self.kit
         from kivy.uix.anchorlayout import AnchorLayout
         box = self.column_box()
-        # 高さの余り（4:3 の窓など）は台の段の上下に回し、鍛え方の帯と札は詰めて下に置く
+        gap = kit.px(10)
+        # 高さの余り（4:3 の窓など）は台の段の上下に回し、鍛え方の帯と札は詰めて下に置く。
+        # 足りないとき（16:9 より横長の窓。1080p の画面で最大化した窓など）はスクロールにする。
+        # 前の版は余りの欄に台を置くだけで、台が上下にはみ出し、強化段階の見出しが枠に重なり、凡例が鍛え方の帯に隠れた
+        inner = BoxLayout(orientation="vertical", spacing=gap, size_hint_y=None)
         bench = self.bench(model.get("stage") or {}, model.get("furnace") or {})
-        holder = AnchorLayout(anchor_y="center")
+        holder = AnchorLayout(anchor_y="center", size_hint_y=None, height=bench.height)
         holder.add_widget(bench)
-        box.add_widget(holder)
+        inner.add_widget(holder)
         auto = self.auto_button(model["auto"], kit.base * panels.NAME * 1.4 - kit.px(6)) \
             if model.get("auto") is not None else None
-        box.add_widget(_band(kit, t("鍛え方"), right=auto))
-        cards = BoxLayout(orientation="vertical", spacing=kit.px(10), size_hint_y=None)
+        band = _band(kit, t("鍛え方"), right=auto)
+        inner.add_widget(band)
+        cards = BoxLayout(orientation="vertical", spacing=gap, size_hint_y=None)
         cards.bind(minimum_height=cards.setter("height"))
         for way in model.get("ways") or []:
             card = self.way_card(way)
             self.cards.append((card, way))
             cards.add_widget(card)
-        box.add_widget(cards)
+        inner.add_widget(cards)
+        # 中身を掴んで送るスクロールにはしない（台・受け皿の品を運び出すドラッグと取り合う）。バーとホイールで送る
+        from kivy.uix.scrollview import ScrollView
+        view = ScrollView(do_scroll_x=False, bar_width=kit.px(6), scroll_type=["bars"])
+        view.add_widget(inner)
+
+        # 台は上下の余白（列の内側の余白と帯との間）へ `slack` まではみ出してよい（1920×1080 で約 10px はみ出していて、
+        # 見た目はそれで収まっていた）。それより足りなければスクロールにする
+        slack = gap * 1.2
+
+        def fit(*_args):
+            rest = band.height + cards.height + gap * 2
+            holder.height = max(bench.height - slack, view.height - rest)
+            inner.height = holder.height + rest
+        view.bind(height=fit)
+        cards.bind(height=fit)
+        fit()
+        box.add_widget(view)
         return box
 
     def bench(self, stage, furnace):

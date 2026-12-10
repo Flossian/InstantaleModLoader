@@ -1,0 +1,12 @@
+{
+  "【現在この場に同行している人物】": "【People currently accompanying the player here】",
+  "以下の人物は現在プレイヤーと同行し、この会話の場にいる。あなたが演じるのは会話相手であるあなた自身だけで、同行者の台詞を代行してはならない。ただし存在・発言・既知の関係は認識してよい。": "The following people are currently traveling with the player and are present in this conversation. You play only yourself, the conversation partner, and must not speak lines on behalf of the companions. You may, however, be aware of their presence, what they say, and your known relationship with them.",
+  "  ゲーム側の基本情報: ": "  Basic information from the game: ",
+  "  311の人物像: ": "  Profile formed through past conversations: ",
+  "  {name}から見た{player}: ": "  {player} as seen by {name}: ",
+  "  403が記録した関係: ": "  Your relationship recorded so far: ",
+  "（このMODにはまだ確定した記録がない。初対面か既知かを捏造せず、現在の会話・ゲーム側の記録から判断すること）": "(No confirmed record yet. Do not invent whether you have met before; judge from the current conversation and the game's records.)",
+  "同行者": "companion",
+  "その人物": "that person",
+  "プレイヤーキャラクター": "the player character"
+}

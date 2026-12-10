@@ -103,9 +103,10 @@ LOCAL_CONTEXT = "{name}はいつものギルドを離れ、いまは{where}に�
 #: プロンプトの言語の訳（`lang/<言語>.json`）を足す（手で書いた文は書いたまま）。設定画面も同じ表で既定値を引く。
 DEFAULT_AWAY_CONTEXT = i18n.mark("{name}は{origin}から旅をして来て、いまは{where}に滞在している（あと{days}日ほど）。")
 DEFAULT_LOCAL_CONTEXT = i18n.mark("{name}はいつものギルドを離れ、いまは{where}に来ている（あと{days}日ほど）。")
-#: 会話のプロンプトに入れる居場所「〈土地〉の〈施設〉」と、土地名が読めないときの予備の、言語ごとの形。
-PROMPT_WHERE = {"ja": "{town}の{facility}", "en": "{facility} in {town}"}
-PROMPT_AREA_FALLBACK = {"ja": "土地{id}", "en": "area {id}"}
+#: 会話のプロンプトに入れる居場所「〈土地〉の〈施設〉」と、土地名が読めないときの予備。
+#: ほかの言語の形はプロンプトの言語で lang/ の表から引く（文脈 prompt。画面の形とは別のキー。TECH.md §5.17）。
+PROMPT_WHERE = i18n.mark("{town}の{facility}", _ctx="prompt")
+PROMPT_AREA_FALLBACK = i18n.mark("土地{id}", _ctx="prompt")
 
 # 一覧の添え字の既定の形（mod.json の既定値と同じ文字列）。設定の値がこの形のときだけ訳を引く。
 DEFAULT_LIST_SUFFIX_TEXT = i18n.mark("（{where}）")
@@ -277,9 +278,12 @@ def area_of_facility(app, facility_id, preferred=""):
     return ""
 
 
-def prompt_form(table, lang=None):
-    """会話のプロンプトに入れる形の表から、言語 `lang`（省けば今のプロンプトの言語）の形。無ければ日本語の形。"""
-    return llm.for_language(table, lang, fallback="ja")
+def prompt_form(text, lang=None):
+    """会話のプロンプトに入れる形（原文 `text`）の、言語 `lang`（省けば今のプロンプトの言語）の形。
+
+    lang/ の表の文脈 prompt のキーを引く。表に無い言語は英語の形（前の版は日本語の形だった）。
+    """
+    return t(text, _ctx="prompt", _lang=lang or llm.prompt_language())
 
 
 def context_template(template, lang=None):

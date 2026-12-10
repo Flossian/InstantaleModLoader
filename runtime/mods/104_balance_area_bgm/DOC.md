@@ -7,5 +7,4 @@
 |---|---|
 | 曲が無いエリアにも割り当てる | 既定 ON |
 
-既存セーブの BGM の偏りをまとめて直したいときは `tools\rebalance_saved_bgm.py`（既定は
-dry-run、実行時は自動バックアップ）。
+既存セーブの BGM の偏りをまとめて直したいときは `tools\rebalance_saved_bgm.py`（既定は dry-run、実行時は自動バックアップ）。

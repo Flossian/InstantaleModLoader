@@ -16,10 +16,11 @@
 勢力が2つ以上書かれていない世界（統一された世界・勢力の話が無い世界）では台帳を作らない（VERIFICATION.md §3.98「勢力は設定に書かれたものだけ」）。
 
 ゲームの関数を包む場面（戦闘の組み立てと終わり・会話の第一声・世界の生成の頼み・ロード・日数）は、
-ローダの窓口（`battles` / `arrivals.opening` / `llm.on_request` / `loads` / `durations`）に前後の処理を預ける（TECH.md §3.3.21）。
+ローダの窓口（`battles` / `arrivals.opening` / `prompts.window` / `loads` / `durations`）に前後の処理を預ける（TECH.md §3.3.21・§5.18）。
 世界の書き出し（`write_world`）だけは、`orig` の前にファイルがあったかを見て新しい世界を見分けるので自分で包む。
 
-英語表示（TECH.md §5.3）では、会話のプロンプトと要約に足す文（構え・噂・判定・刺客）を英語の文にする。
+英語表示（TECH.md §5.3）では、会話のプロンプトと要約に足す文（構え・噂・判定・刺客）・世界の生成の【勢力】の段・
+刺客との戦闘の締めの差し替えを英語の文にする。
 台帳を作る・情勢を進めるプロンプトは MOD 自身のものなので日本語のまま、出力の言語の指示だけを足す（`llm.add_language_rule`）。
 答えの読み（一般の呼び名・段の名前・文の区切り・根拠の長さ）は英語の答えも読む（rules.py）。
 """
@@ -30,13 +31,15 @@ import random
 import sys
 import types
 
-from instantale_modloader import choices, durations, frames, hudicons, i18n, jobs, llm, loads, modnpc, panels, talk_summary, ui
+from instantale_modloader import (choices, durations, frames, hudicons, i18n, jobs, llm, loads, modnpc, panels, prompts,
+                                  talk_summary, ui)
 from instantale_modloader import state as loader_state
 from instantale_modloader.state import UNKNOWN_WORLD, WorldStore
 
 from . import hunter, material, rules, view, window
 
-#: 画面の文の翻訳関数（TECH.md §5.17）。プロンプト（`RUMOR_NOTE`・`TALK_INSTRUCTION` など）は通さない。
+#: 画面の文の翻訳関数（TECH.md §5.17）。プロンプトに足す文（`RUMOR_NOTE`・`TALK_INSTRUCTION` など）は
+#: 画面の言語でなくプロンプトの言語で引く（`rules.prompt_text`）。
 t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
@@ -91,9 +94,9 @@ MANAGER_DESIGN = "mod_town_factions_design"
 MANAGER_PEOPLE = "mod_town_factions_people"
 # 世界の生成の頼みは `llm_manager_world_generate` から送られる。main_026 から部品ごとに別の関数になり、
 # `llm_manager` だけを包む形では届かなくなった（VERIFICATION.md §3.100）。両方の構造つきの送り口に当てる
-# （ローダの送り口の窓口 `llm.on_request` の `targets`）。
+# （ローダの窓口 `prompts.window` の `targets`）。
 GENERATE_TARGETS = llm.send_targets("llm_manager", "llm_manager_world_generate", ns=False)
-WORLD_MANAGER = "create_world_overview"       # 世界の生成の頼み（概要の有無によらずこの名前。GAME.md §2.27）
+WORLD_MANAGER = material.WORLD_MANAGER        # 世界の生成の頼み（概要の有無によらずこの名前。GAME.md §2.27）
 WORLD_SAVE_TARGET = "save_world_json:write_obfuscated_json_file"
 WORLD_FILE = "world_data.json"
 #: ロードの入口（ローダの窓口 `loads`。TECH.md §3.3.21）。
@@ -113,9 +116,12 @@ PEOPLE_BATCH = 20
 #: 抽出の並びの件数の上限（ローカル LLM が書き足し続けないように。139 と同じ穴）。grammar で縛る経路のときだけ付ける。
 LIST_LIMITS = {"factions": 8, "towns": 40, "relations": 28, "standings": 8, "people": PEOPLE_BATCH}
 
-RUMOR_NOTE = "【各地の噂】{rumor}\nこれは各地に広まっている噂で、あなたも耳にしている。"
+# 噂は会話の相手の profile に、判定は会話の要約（`conversation_resolver`）に入る。
+# 足す先のプロンプトの言語の文にする（`rules.prompt_text`。`lang/<言語>.json`。表に無い言語は英語）。
+# 英語の見出しは英語の会話の要約のプロンプトと同じ【…】の形（v1.24.0 までは英語の文をここに別に持っていた）。
+RUMOR_NOTE = i18n.mark("【各地の噂】{rumor}\nこれは各地に広まっている噂で、あなたも耳にしている。")
 
-TALK_INSTRUCTION = """【追加の判定：勢力】
+TALK_INSTRUCTION = i18n.mark("""【追加の判定：勢力】
 {name}は{faction}に属している。{faction}は{kind}{note}
 要約とは別に、この会話での{player}の言動によって、{faction}の者たちから見た{player}の印象がどう動いたかを判定し、
 faction_change に -2〜+2 の整数で答えること。
@@ -125,40 +131,22 @@ faction_change に -2〜+2 の整数で答えること。
 {name}個人の好き嫌いではなく、{faction}の者として見た印象で判断すること。口先だけの媚びでは上げないこと。
 faction_reason には判定の理由を1文で書くこと。
 faction_reconcile は、下に指示が無ければ "false" にすること。
-summary にはこの判定のことを書かないこと。"""
+summary にはこの判定のことを書かないこと。""")
 #: 敵対が外れなくなった勢力の相手と話すときだけ足す（VERIFICATION.md §3.98「手配と敵対の上限」）。
-RECONCILE_INSTRUCTION = """
+RECONCILE_INSTRUCTION = i18n.mark("""
 {faction}の者たちは、{player}を許しがたい敵とみなしている。
 この会話で{player}が、{faction}がその敵意を改めるに足る理由（誤解を解く確かな証し・償い・{faction}のためになした行い・筋の通った説得など）を示し、
 {name}が{faction}の者として本当に納得したと言えるときだけ、faction_reconcile を "true" にすること。
-謝罪や言い訳だけ、口先の約束、媚び、脅しでは "false" にすること。迷ったら "false"。"""
-
-# ---- 英語表示の文（TECH.md §5.3。`rules.for_language` で引き、行の無い言語は上の日本語の文）----
-# 噂は会話の相手の profile に、判定は会話の要約（`conversation_resolver`）に入る。
-# 見出しは英語の会話の要約のプロンプトと同じ【…】の形にする。
-RUMOR_NOTE_EN = "【Rumors from around the land】{rumor}\nThis is a rumor that has spread around the land, and you have heard it too."
-TALK_INSTRUCTION_EN = """【Additional judgment: faction】
-{name} belongs to {faction}. About {faction}: {kind}{note}
-Separately from the summary, judge how {player}'s words and actions in this conversation changed the impression the people of {faction} have of {player},
-and answer faction_change with an integer from -2 to +2.
-- 0: No change. Business-only exchanges and ordinary small talk are 0
-- +1 / +2: Words or actions in line with {faction}'s views or interests, or showing respect or cooperation toward {faction}
-- -1 / -2: Words or actions against {faction}'s views or interests, or showing hostility or insult toward {faction}
-Judge by the impression as one of {faction}, not by {name}'s personal likes and dislikes. Do not raise it for mere flattery.
-In faction_reason, write the reason for the judgment in one sentence.
-Set faction_reconcile to "false" unless instructed below.
-Do not mention this judgment in summary."""
-RECONCILE_INSTRUCTION_EN = """
-The people of {faction} regard {player} as an unforgivable enemy.
-Set faction_reconcile to "true" only when, in this conversation, {player} showed reasons enough for {faction} to reconsider that hostility (solid proof that clears up a misunderstanding, atonement, deeds done for {faction}, reasoned persuasion, and so on), and {name} can truly be said to be convinced as one of {faction}.
-Set it to "false" for mere apologies or excuses, empty promises, flattery, or threats. If in doubt, "false"."""
-#: 判定の文に入れる勢力の種類の予備と、説明の前に付ける区切り（英語は文の間の空白）。
-KIND_FALLBACKS = {"ja": "勢力", "en": "faction"}
-NOTE_JOINERS = {"ja": "。", "en": ". "}
+謝罪や言い訳だけ、口先の約束、媚び、脅しでは "false" にすること。迷ったら "false"。""")
+#: 判定の文に入れる勢力の種類の予備（説明の前の区切りは `NOTE_JOINER`。ほかの言語は文の間の空白）。
+KIND_FALLBACK = i18n.mark("勢力")
+NOTE_JOINER = "。"
+NOTE_JOINER_OTHER = ". "
 #: 片付けた街の出来事の呼び名（来歴の `incident`。画面の「{incident}を解決したことで、」に入る）と、その予備。
-INCIDENT_NAMES = {"ja": "{area}の{name}", "en": "{name} in {area}"}
-INCIDENT_AREA_FALLBACKS = {"ja": "街", "en": "town"}
-INCIDENT_NAME_FALLBACKS = {"ja": "出来事", "en": "incident"}
+#: 台帳に書く語なので、引く言語は前の版と同じ今のプロンプトの言語。
+INCIDENT_NAME = i18n.mark("{area}の{name}")
+INCIDENT_AREA_FALLBACK = i18n.mark("街")
+INCIDENT_NAME_FALLBACK = i18n.mark("出来事")
 
 
 def json_copy(value):
@@ -647,7 +635,7 @@ def apply(ctx):
         latest = (ledger.get("events") or [])[-1:]
         if latest and latest[0].get("rumor") and day is not None \
                 and 0 <= day - (latest[0].get("day") or 0) <= RUMOR_DAYS:
-            lines.append(rules.for_language({"en": RUMOR_NOTE_EN}, RUMOR_NOTE, lang).format(
+            lines.append(rules.prompt_text(RUMOR_NOTE, lang).format(
                 rumor=rules.rumor_for_prompt(latest[0]["rumor"], lang)))
         return "\n\n".join(lines) or None
 
@@ -676,17 +664,17 @@ def apply(ctx):
         if faction is None:
             return None
         talk["faction"] = faction_id
-        # 英語の要約のプロンプトでは英語の文（`TALK_INSTRUCTION_EN`）。説明の前の区切りは、英語では文の間の空白。
+        # 要約のプロンプトの言語の文（`rules.prompt_text`）。説明の前の区切りは、日本語のほかは文の間の空白。
         # 言語はローダが渡す要約のプロンプトの言語（`talk["lang"]`）。無ければ今のプロンプトの言語
-        lang = talk.get("lang")
-        joiner = rules.for_language(NOTE_JOINERS, "。", lang)
-        text = rules.for_language({"en": TALK_INSTRUCTION_EN}, TALK_INSTRUCTION, lang).format(
+        lang = rules.prompt_lang(talk.get("lang"))
+        joiner = NOTE_JOINER if lang == "ja" else NOTE_JOINER_OTHER
+        text = rules.prompt_text(TALK_INSTRUCTION, lang).format(
             name=talk["name"], player=talk["player"], faction=faction["name"],
-            kind=faction.get("kind") or rules.for_language(KIND_FALLBACKS, "勢力", lang),
+            kind=faction.get("kind") or rules.prompt_text(KIND_FALLBACK, lang),
             note=joiner + faction["note"] if faction.get("note") else joiner.strip() or joiner)
         talk["locked"] = rules.is_locked(ledger, faction_id)
         if talk["locked"]:
-            text += rules.for_language({"en": RECONCILE_INSTRUCTION_EN}, RECONCILE_INSTRUCTION, lang).format(
+            text += rules.prompt_text(RECONCILE_INSTRUCTION, lang).format(
                 name=talk["name"], player=talk["player"], faction=faction["name"])
         return text
 
@@ -766,11 +754,11 @@ def apply(ctx):
             moves = rules.plan_gain(ledger, faction_id, INCIDENT_GAIN, "incident",
                                     ceiling=rules.gain_ceiling(ledger, faction_id, laws))
             rules.apply_moves(ledger, moves)
-            name = str((event.get("text") or {}).get("name") or rules.for_language(INCIDENT_NAME_FALLBACKS, "出来事"))
+            name = str((event.get("text") or {}).get("name") or rules.prompt_text(INCIDENT_NAME_FALLBACK))
             _written, changed = rules.record_moves(
                 ledger, moves, day=ui.game_day(app), kind=rules.INCIDENT,
-                incident=rules.for_language(INCIDENT_NAMES, "{area}の{name}").format(
-                    area=event.get("area_name") or rules.for_language(INCIDENT_AREA_FALLBACKS, "街"), name=name))
+                incident=rules.prompt_text(INCIDENT_NAME).format(
+                    area=event.get("area_name") or rules.prompt_text(INCIDENT_AREA_FALLBACK), name=name))
             if changed:
                 hudicons.notify(ICON_KEY, playthrough=key)
             write("incident: {} in {} solved by the player: {}".format(
@@ -893,29 +881,39 @@ def apply(ctx):
     choices.provide(ctx, None, refresh=refresh_choice_buttons, owner=owner)
 
     # ------------------------------------------------------------ 世界を作るとき
-    def generate_request(req):
-        """世界の生成の頼みに【勢力】の段を足す（設定を入れているときだけ。ローダの送り口の窓口 `llm.on_request`）。
+    # 世界の生成の頼みはローダの窓口（`prompts.window`。TECH.md §5.18）。足す先の目印と段はプロンプトの言語で引く。
+    # 前の版は送り口の窓口（`llm.on_request`）で日本語の目印だけを見ていて、英語の頼みには足さなかった。
+    # 窓口は `on_request` と同じ段（`late` でない）なので、同じ頼みに書き足すほかの MOD との前後は前と同じ
+    generate = prompts.window(owner, ctx, WORLD_MANAGER, write=write, targets=GENERATE_TARGETS)
 
-        足すのは最初に段を足せた user の発言1件だけ（`llm.edit_turn`。ゲームの messages は書き換えず写しを送る）。
+    @generate.edit
+    def generate_request(p):
+        """世界の生成の頼みに【勢力】の段を足す（設定を入れているときだけ）。
+
+        足すのは最初に段を足せた user の発言1件だけ（前の版の `llm.edit_turn` と同じ。窓口は写しを書き換える）。
         """
         # 印は世界を作るたびに付け直す（前の生成が途中で止まった印を、次に書く世界へ持ち越さない）
         store["organized"] = False
         if not ORGANIZE_NEW_WORLDS:
-            return None
+            return
         try:
-            copied = llm.edit_turn(req.message, material.with_world_organizations, role="user")
+            done = False
+            for index, turn in enumerate(p.messages):
+                if not isinstance(turn, dict) or turn.get("role") != "user":
+                    continue
+                added = material.with_world_organizations(p.content(index), p.lang)
+                if added is not None and p.set(index, added):
+                    done = True
+                    break
         except Exception:
             ctx.log_exc("town factions: cannot add the organizations to the world generation")
-            return None
-        if copied is None:
+            return
+        if not done:
             write("generate: WARN the world generation prompt had no place for the "
-                  "organizations (left untouched)")
-            return None
+                  "organizations (left untouched; {})".format(p.lang))
+            return
         store["organized"] = True
-        write("generate: asked the world generation for 2-4 organizations")
-        return copied
-
-    llm.on_request(owner, ctx, generate_request, managers=WORLD_MANAGER, targets=GENERATE_TARGETS, write=write)
+        write("generate: asked the world generation for 2-4 organizations ({})".format(p.lang))
 
     @ctx.wrap(WORLD_SAVE_TARGET, required=False, safe=True)
     def write_world(orig, *args, **kwargs):

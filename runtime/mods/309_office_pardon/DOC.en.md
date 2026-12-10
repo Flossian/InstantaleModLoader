@@ -39,4 +39,4 @@ If you do not have enough money, nothing happens (money and lawfulness do not ch
 | I paid, but it was back to the previous state when I played next | The game was closed before it saved. The fine was undone along with it, so you lose nothing (this MOD does not write saves) |
 | A bounty in another land does not disappear | By design. Bounties are per land and can be cleared only at that land's office |
 
-<!-- ja-source: 0=da39a3ee5e 1=29553a2ec4 2=8668f33c8a -->
+<!-- ja-source: 0=da39a3ee5e 1=c7adf8bc0d 2=8668f33c8a -->

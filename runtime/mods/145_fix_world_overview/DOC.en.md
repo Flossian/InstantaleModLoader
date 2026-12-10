@@ -45,4 +45,4 @@ For a world generated with the overview left empty, `nothing was replaced for th
 | Generation and quests became heavy | A long overview goes into every instruction text from then on (the game's rewrite is about 200 characters). Write a shorter overview, or reduce the load on the LLM side in other ways |
 | You want to fix the overview of an existing world | This MOD works only at generation. For a finished world, edit `world_data.json` |
 
-<!-- ja-source: 0=da39a3ee5e 1=445bbd8b6c -->
+<!-- ja-source: 0=da39a3ee5e 1=6018cf6d08 -->

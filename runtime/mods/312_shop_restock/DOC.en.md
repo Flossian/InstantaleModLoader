@@ -66,4 +66,4 @@ If that world has a record of another protagonist's playthrough, it might have b
 | It says the owner cannot be resolved | `skip: cannot resolve the shop owner`. Nothing is done at a facility with no owner (a corridor or an entrance). If it appears at a shop, no `owner` is set for that facility |
 | I want to buy back goods I sold | They disappear once the swap day passes. Lengthen the days, or buy them back right after selling |
 
-<!-- ja-source: 0=da39a3ee5e 1=4e69e28a8f 2=d7ca412a6c 3=2d84751479 -->
+<!-- ja-source: 0=da39a3ee5e 1=fae136a7db 2=af0b34e2c2 3=2d84751479 -->

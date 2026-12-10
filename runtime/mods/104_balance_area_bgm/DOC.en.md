@@ -9,4 +9,4 @@ Tracks that were never used now come up.
 
 To fix the BGM bias in existing saves in bulk, use `tools\rebalance_saved_bgm.py` (dry-run by default; an automatic backup is made when it runs for real).
 
-<!-- ja-source: 0=da39a3ee5e 1=75b3a1fde0 -->
+<!-- ja-source: 0=da39a3ee5e 1=b5cbcdba53 -->

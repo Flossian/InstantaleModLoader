@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "feature",
   "name": {
-    "en": "Forging at the blacksmith: the smith's skill and your strikes decide the result",
-    "ja": "鍛冶屋の強化を、主の腕前と打ち込みで仕上がりが決まる鍛え直しにする"
+    "en": "Blacksmith overhaul",
+    "ja": "鍛冶オーバーホール"
   },
   "description": {
     "en": "Replaces the blacksmith's equipment reinforcement with a forge screen: drag an item from your inventory onto the stand, see the range of the result for each way of forging, and strike three times by stopping a moving mark. The game's reinforcement re-rolls attack and defense and can make an item weaker; careful and normal forging never do. The smith's skill (from their level) decides how many levels they can forge, and their speciality raises the top of the range. Adding a material raises the bottom, and is required from level 6. Affinity with the smith gives discounts.",

@@ -779,10 +779,15 @@ check("英語の名前と説明は ASCII だけで、同じ種類・等級の中
       all(all(ord(ch) < 128 for ch in "".join(_en_names[k][tier]) + _en_descs[k][tier])
           and len(set(_en_names[k][tier])) == len(_en_names[k][tier])
           for k in cat.KINDS for tier in cat.TIERS))
-check("lang を省いた・日本語・表に無い言語の名前と説明は前の日本語の表",
+check("lang を省いた・日本語の名前と説明は前の日本語の表",
       all(cat.facility_name(k, tier, "泥の村", "k", lang=lang) == cat.facility_name(k, tier, "泥の村", "k")
           and cat.description_of(k, tier, lang=lang) == cat.description_of(k, tier) == spec["descriptions"][tier]
-          for k, spec in cat.KINDS.items() for tier in cat.TIERS for lang in (None, "ja", "ru")))
+          for k, spec in cat.KINDS.items() for tier in cat.TIERS for lang in (None, "ja")))
+# 表に無い言語は英語の表に落ちる（前の版は日本語の表に落ちていた。TECH.md §5.17）。
+check("表に無い言語の名前と説明は英語の表",
+      all(cat.facility_name(k, tier, "Mudholm", "k", lang="ru") == cat.facility_name(k, tier, "Mudholm", "k", lang="en")
+          and cat.description_of(k, tier, lang="ru") == cat.description_of(k, tier, lang="en") == _en_descs[k][tier]
+          for k in cat.KINDS for tier in cat.TIERS))
 _en_name = cat.facility_name("inn", "basic", "Mudholm", "k", lang="en")
 check("英語の世界の名前は英語の表から（同じ鍵なら同じ名前）",
       _en_name in [n.format(area="Mudholm") for n in _en_names["inn"]["basic"]]
@@ -849,11 +854,17 @@ check("日本語の notes は前の版と同じ字",
          "売上を預かって渡す相手であり、出資者として礼を尽くして接する。"
       and cat.keeper_notes("", "") == cat.KEEPER_NOTES.format(investor="出資者", facility="施設"),
       cat.keeper_notes("テストプレイヤー", "灯火亭"))
-for _lang in ("ja", "ru"):
-    check("言語 {} の主人の文は lang を省いたときと同じ".format(_lang),
-          cat.keeper_fields("inn", "泥の村", "灯火亭", "k", investor="テストプレイヤー", lang=_lang) == fields
-          and cat.keeper_relationship(_lang) == cat.keeper_relationship()
-          and cat.keeper_notes("A", "B", lang=_lang) == cat.keeper_notes("A", "B"))
+check("言語 ja の主人の文は lang を省いたときと同じ",
+      cat.keeper_fields("inn", "泥の村", "灯火亭", "k", investor="テストプレイヤー", lang="ja") == fields
+      and cat.keeper_relationship("ja") == cat.keeper_relationship()
+      and cat.keeper_notes("A", "B", lang="ja") == cat.keeper_notes("A", "B"))
+# 表に無い言語は英語の形に落ちる（前の版は日本語の形に落ちていた）。
+check("表に無い言語の主人の文は英語の形",
+      cat.keeper_fields("inn", "Mudholm", "Lamplight", "k", investor="Tester", lang="ru")
+      == cat.keeper_fields("inn", "Mudholm", "Lamplight", "k", investor="Tester", lang="en")
+      and cat.keeper_relationship("ru") == cat.keeper_relationship("en")
+      and cat.keeper_notes("A", "B", lang="ru") == cat.keeper_notes("A", "B", lang="en")
+      and cat.made_name_from({"facility_name": "x" * 100}, lang="ru") == "x" * 80)
 # 英語の世界の主人（素性の文と関係の語は世界の言語で書く。名簿は lang だけでも英語の名簿）。
 en_lang_fields = cat.keeper_fields("inn", "Mudholm", "Lamplight", "k", investor="Tester", lang="en")
 check("lang だけ渡しても英語の名簿の人", en_lang_fields["name"] == en_first, en_lang_fields)
@@ -924,6 +935,20 @@ check("既出の闘士は1人ずつ括って並べる",
       "「黄金の断罪者、アウレリウス」「ヴィオラ」" in cat.arena_variety_note(
           ["黄金の断罪者、アウレリウス", "ヴィオラ"])
       and cat.arena_variety_note([]) == "")
+check("既出の闘士の日本語の一文は前の版と同じ字",
+      cat.arena_variety_note(["黄金の断罪者、アウレリウス", "ヴィオラ"])
+      == cat.arena_variety_note(["黄金の断罪者、アウレリウス", "ヴィオラ"], "ja")
+      == "この闘技場には既に 「黄金の断罪者、アウレリウス」「ヴィオラ」 が出場している。"
+         "名前も出自も戦い方もこれらとは重ならない、別の闘士を作ること。"
+      and cat.arena_variety_head() == "この闘技場には既に")
+check("英語のプロンプトには英語の一文（334_ と同じ文面。括りは引用符、つなぎは読点）",
+      cat.arena_variety_note(["Morvane the Hollow Maw", "Ghast"], "en")
+      == 'This colosseum has already featured "Morvane the Hollow Maw", "Ghast". '
+         "Create a different fighter whose name, origin, and fighting style overlap with none of them."
+      and cat.arena_variety_head("en") == "This colosseum has already featured",
+      cat.arena_variety_note(["Morvane the Hollow Maw", "Ghast"], "en"))
+check("表に無い言語は英語の一文",
+      cat.arena_variety_note(["A"], "zh-Hant") == cat.arena_variety_note(["A"], "en"))
 check("6種類すべてが窓口に出る（版16 で店3種と道場を足した）",
       cat.enabled_kinds() == ["inn", "general_store", "blacksmith", "specialty_shop",
                               "training_facility", "colosseum"], cat.enabled_kinds())
@@ -1561,6 +1586,23 @@ check("既出が無ければそのまま", module.vary_location(arena, []) is ar
 check("既に一文が入っていれば二重に足さない（334_ が外側で先に足した）",
       module.vary_location(varied, ["A"]) is varied
       and module.vary_location(varied_dict, ["B"]) is varied_dict)
+en_varied = module.vary_location({"name": "The Maw", "description": "A pit."}, ["Morvane"], "en")
+check("英語のプロンプトには英語の一文を足す",
+      en_varied["description"] == 'A pit.\nThis colosseum has already featured "Morvane". '
+      "Create a different fighter whose name, origin, and fighting style overlap with none of them.",
+      en_varied)
+check("英語の一文が入っていれば二重に足さない（334_ が英語で先に足した）",
+      module.vary_location(en_varied, ["Ghast"], "en") is en_varied)
+if gen_hooks:
+    gen_seen = []
+    arena.config["enemy_data"][6] = {"type": "normal", "data": {"name": "Morvane"}}
+    with i18n.override("en"):
+        gen_hooks[-1](lambda *a, **kw: gen_seen.append((a, kw)) or {},
+                      {"name": "The Maw", "description": "A pit."}, "area", "world", 10)
+    del arena.config["enemy_data"][6]
+    told = gen_seen[0][0][0]["description"] if gen_seen else ""
+    check("英語表示の相手の生成には英語の一文", told.startswith("A pit.\nThis colosseum has already featured ")
+          and '"Morvane"' in told and "出場" not in told, told)
 arena.config["enemy_data"] = {2: {"rank": 14}}      # 偽の試合が書いた分だけに戻す
 check("落ちていないので WARN も log_exc も無い",
       not ctx.errors and "match failed" not in read_log(), ctx.errors)

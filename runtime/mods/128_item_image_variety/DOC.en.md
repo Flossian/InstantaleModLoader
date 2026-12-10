@@ -164,4 +164,4 @@ You change the settings on the MOD's settings screen (`Image categories and list
 | An image of a different kind from the item got attached (an image of a creature material on a medicine vial, for example) | It is an image attached by `Search other item kinds`. The `chose` line in the log carries `from <kind>`. If you do not want it, turn it OFF in the settings (images already attached stay as they are) |
 | The color and material match but the object is different (a pouch for a belt, for example) | Turn the `Ask the AI to check the kind of object` setting ON. Replaced images are recorded in the `kind: top1 …` line of the log, and items for which no image of the same kind existed in the `kind: no picture of the same kind` line |
 
-<!-- ja-source: 0=da39a3ee5e 1=b9c70e7431 -->
+<!-- ja-source: 0=da39a3ee5e 1=38c5f5f149 -->

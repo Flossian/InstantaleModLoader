@@ -90,4 +90,4 @@ When a road is opened by commission, one entry, "A new road linking A and B was 
 | I paid twice for the same road | The second press of a rapid double-press is ignored with `ignored ...: the previous press is still running` or `already linked` / `already commissioned`. If it was charged anyway, those two lines should be absent, so please report it with the `pressed` lines |
 | The move after clearing took 3 months | There is no `days:` line. If `WARN arrived: elapse_days was never seen` appears, that build's day advance does not pass through `elapse_days` |
 
-<!-- ja-source: 0=da39a3ee5e 1=caaec4c4a1 2=bcb4c2b74c 3=177daaf4aa 4=e3bcd70920 5=b29e182983 6=2d2d595158 -->
+<!-- ja-source: 0=da39a3ee5e 1=db4f03bdee 2=bfffc1c949 3=b263a565b5 4=379aec28f1 5=d808263cb5 6=2d2d595158 -->

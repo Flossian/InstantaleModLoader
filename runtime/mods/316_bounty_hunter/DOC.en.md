@@ -113,4 +113,4 @@ The record is `out\bounty_hunter_send.log`. One line is left each for times they
 | The name stays `衛兵` (Guard) | `（N体を賞金稼ぎに改名）` (N enemies renamed to Bounty Hunter) in the record. Guards the game itself sent correctly stay `衛兵` |
 | The strength does not change, the scene is rolled back, or the screens overlap | In every case a line with the reason is left in the record (`難易度 20 -> N` (difficulty 20 -> N) / `場面の最中(…) なので出さない` (not shown because a scene is in progress) / `選択肢を塗り直した` (the choices were repainted)). If a line is missing, please install `220_probe_bounty_hunter` in debug mode, record it, and report with the log attached |
 
-<!-- ja-source: 0=da39a3ee5e 1=e6e7b6fe53 2=6e988827f7 3=2970c55910 4=871c2e76c4 5=0a12412db9 6=88df3503ce -->
+<!-- ja-source: 0=da39a3ee5e 1=068e9f4d27 2=a8bc7cb49a 3=2970c55910 4=871c2e76c4 5=8c858d5728 6=7c71e7977e -->

@@ -81,4 +81,4 @@ so as to first measure whether mentions increase with only the guide text replac
 | The rewrite is poor | The prompt and the response remain as they are in `output_data\<world>\<PC>\mod_area_chronicle\`. Look here to see whether it is just rearranging the events |
 | The replacement itself has no effect | The `descriptions:` line in the log. If a non-dict form appears, the replacement is not possible in this version of the game |
 
-<!-- ja-source: 0=da39a3ee5e 1=9d6eef12c7 2=83cb94f849 3=d716afe7c6 4=40332adbe1 5=76242d5707 -->
+<!-- ja-source: 0=da39a3ee5e 1=8b91e17384 2=1fbe1758c0 3=894b65639c 4=a0372eba9c 5=76242d5707 -->

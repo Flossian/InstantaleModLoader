@@ -293,7 +293,7 @@ class _Ctx(object):
         self.errors.append(msg)
 
     def superseded(self):
-        return False              # テスト中に注入し直しは起きない（`llm.wrap_outgoing` の見張りが聞く）
+        return False              # テスト中に注入し直しは起きない（ローダの窓口が聞く）
 
     def wrap(self, target, **kw):
         def decorator(func):
@@ -310,6 +310,7 @@ def _fresh():
     # 1手・1手の効果・戦闘の始まりはローダの窓口 `battles` が包む。関所は1つの世代に1枚なので、
     # 偽の ctx を作り直すたびに忘れさせて、新しい ctx に包みを渡す。
     _ml.gates.reset_all()
+    _ml.llm.reset_requests()
     mod.apply(ctx)
     return ctx
 
@@ -588,7 +589,20 @@ _said = []
 _app = types.SimpleNamespace(current_enemy_dict={"ゴブリン1": _goblin}, player=_hero,
                              add_text=_said.append)
 _phase = types.SimpleNamespace(app=_app)
-_chat = _ctx.hooks[_ml.llm.CHAT_TARGET]
+# 回避の判定は窓口 `prompts` の後の段で足す（TECH.md §5.18）。審判の送信は、ローダの窓口の送り口の中身
+# （`llm.send_through`）に偽の送信関数で通す。`_chat(orig, self, model, messages)` は送られた messages を orig に渡す。
+_BATTLE_SEND = "scripts.llm.llm_manager_battle:send_request"
+_BATTLE_SEND_EN = "scripts.llm.english.llm_manager_battle:send_request"
+
+
+def _sender(target):
+    def chat(orig, _self, model, messages, *a, **k):
+        return _ml.llm.send_through(target, False, lambda manager_name, message, structure=None: orig(None, model, message),
+                                    ("referee_npc", messages, None), {})
+    return chat
+
+
+_chat = _sender(_BATTLE_SEND)
 _sent = {}
 
 
@@ -630,6 +644,8 @@ finally:
 _last = _sent.get("messages", [{}])[-1].get("content", "")
 check("evasion: the referee is told before it writes the turn",
       mod.EVASION_HEADER in _last and "- エリス:" in _last and _last.startswith("本文"), _last)
+check("evasion: the Japanese referee text is the same as before (blank line, header, one line per character)",
+      _last == "本文\n\n" + mod.EVASION_HEADER + "\n- エリス: この手番に受ける攻撃は" + mod.EVASION_WORDS["evade"], _last)
 check("evasion: other requests are left alone", _outside[-1]["content"] == "別の頼み", _outside)
 check("evasion: the same roll makes the blow miss", _sent.get("damage") == 0, _sent)
 check("evasion: the line comes after the turn", _said == ["（エリスは攻撃をかわした）"], _said)
@@ -650,7 +666,7 @@ def _enemy_referee_en(player, combat_log, actor_name, actor, side, party, enemie
 
 
 _ctx = _fresh()
-_chat = _ctx.hooks[_ml.llm.CHAT_TARGET]                       # 新しい世代の送信口で受ける
+_chat = _sender(_BATTLE_SEND_EN)                               # 英語の審判の送り口で受ける
 _said[:] = []
 _sent.clear()
 mod._RNG = _Rolls([0.1, 0.9])
@@ -666,8 +682,11 @@ finally:
 _last = _sent.get("messages", [{}])[-1].get("content", "")
 check("evasion in English: the line after the turn is English", _said == ["(エリス dodged the attack)"], _said)
 check("evasion in English: the referee is told in English",
-      _last == "body\n\n" + mod.EVASION_HEADERS["en"]
-      + "\n- エリス: attacks against them this turn " + mod.EVASION_WORDS_BY_LANG["en"]["evade"], _last)
+      _last == "body\n\n" + "【Evasion Results (already decided by the game; always narrate exactly as stated)】\n"
+      "Among the characters targeted by attacks this turn, the following dodge the attack or take only"
+      " a shallow wound. Choose the targets as you normally would."
+      + "\n- エリス: attacks against them this turn "
+      + "are dodged completely through nimble movement (no wound is taken)", _last)
 check("evasion in English: logged with the English marker",
       "evasion: told the referee (It is now the action turn of 'ゴブリン'," in _log(), _log())
 _said[:] = []
@@ -825,21 +844,55 @@ check("guard turn: a free input with guard words is not a guard turn", "GUARD-TU
 
 # ---------------------------------------------------------------- 通常攻撃の頼み
 # 通常攻撃の審判の頼み文にだけ一文を足す。仲間・敵の審判の似た行には当てない（実記録の文面）。
+# 足すのは窓口 `prompts` の `Prompt` の上（TECH.md §5.18）。
+
+
+def _steady(text, lang="ja"):
+    """`text` を1件の user の発言にした頼みで `steady_basic_attack` を呼び、書き換えた後の本文を返す。"""
+    req = types.SimpleNamespace(manager_name=mod.BASIC_ATTACK_MANAGER, lang=lang,
+                                message=[{"role": "user", "content": text}])
+    prompt = _ml.prompts.Prompt(req, mod.OWNER)
+    mod.steady_basic_attack(prompt)
+    return prompt.messages[0]["content"]
+
+
 _attack = ("【生成要素】\n- modifications: これまでの戦闘の流れから、今回の効果に対してもっともらしい修正がある場合にそれを記入する。\n"
            + mod.BASIC_ATTACK_LINE + "\n- vfx: 画面に表示するvfxを選択する。")
 _npc = ("- additional_effects: 戦闘の状況や流れからスキル詳細とは別の追加効果が発生すると考えられる場合、"
         "その内容を記入する。追加が無い場合は空のリストを返す。")
-_asked = mod.steady_basic_attack(_attack)
+_asked = _steady(_attack)
 check("basic attack: the rule follows the additional_effects line",
       mod.BASIC_ATTACK_LINE + mod.BASIC_ATTACK_RULE + "\n- vfx" in _asked, _asked)
 check("basic attack: asking twice adds it once",
-      mod.steady_basic_attack(_asked) == _asked)
+      _steady(_asked) == _asked)
 check("basic attack: other referees and other text are untouched",
-      mod.steady_basic_attack(_npc) == _npc and mod.steady_basic_attack("x") == "x"
-      and mod.steady_basic_attack(None) is None)
+      _steady(_npc) == _npc and _steady("x") == "x")
+
+
+def _told(messages, hints):
+    """`messages` の頼みで `tell_evasion` を呼び、(足した目印, 書き換えた後の本文の並び) を返す。"""
+    req = types.SimpleNamespace(manager_name="referee_npc", lang="ja", message=messages)
+    prompt = _ml.prompts.Prompt(req, mod.OWNER)
+    told = mod.tell_evasion(prompt, hints)
+    return told, [turn.get("content") for turn in prompt.messages]
+
+
+_hints = {"である'ゴブリン'の行動ターン": "【回避】A", "である'スライム'の行動ターン": "【回避】B"}
+_turns = [{"role": "system", "content": "今、敵側である'ゴブリン'の行動ターンです。"},
+          {"role": "user", "content": "本文\n"}, {"role": "assistant", "content": ""}]
+check("evasion hint: goes to the last non-empty text, as wrap_outgoing did (an empty turn is skipped, no strip)",
+      _told(_turns, _hints) == (["である'ゴブリン'の行動ターン"],
+                                ["今、敵側である'ゴブリン'の行動ターンです。", "本文\n\n\n【回避】A", ""]),
+      _told(_turns, _hints))
+check("evasion hint: not added twice, and not to requests without the marker",
+      _told([{"role": "user", "content": "本文\n\n【回避】A である'ゴブリン'の行動ターン"}], _hints)[0] == []
+      and _told([{"role": "user", "content": "別の頼み"}], _hints) == ([], ["別の頼み"])
+      and _told([], _hints) == ([], []))
+
 _ctx = _fresh()
-check("basic attack: the outgoing text passes through the loader's hook",
-      _ml.llm.CHAT_TARGET in _ctx.hooks, sorted(_ctx.hooks))
+check("evasion: the referee note is the late stage of the prompts window (not wrap_outgoing)",
+      mod.OWNER + "@prompts:late:*" in _ml.llm.request_owners() and _ml.llm.CHAT_TARGET not in _ctx.hooks,
+      (_ml.llm.request_owners(), sorted(_ctx.hooks)))
 
 # ---------------------------------------------------------------- 攻撃とスキルの対象
 # 味方側の手の効果の対象を、効果の向きに合う側へ揃える。純関数の側。
@@ -1003,19 +1056,24 @@ check("target hook: nothing was swallowed", not _ctx.errors, _ctx.errors)
 # 英語表示ではゲームが scripts.llm.english の審判を使う（GAME.md §2.12.3）。
 # 英語のモジュールとゲームの訳の表を差し込む（test_llm_languages.py・test_i18n_game_match.py と同じ形）。
 print("[English world]")
+# 防御のボタンが流す英語の文（lang/en.json）。
+_EN_GUARD_COMMAND = "Focus entirely on defense and guard myself"
 check("japanese stays: the defaults give the same words as before",
       mod.attribute_recipe("reduction", "str", "strong")[:2] == ("筋力低下", "与えるダメージが減少")
       and mod.per_turn_description([("instant_damage", "weak"), ("instant_heal", "strong")])
       == "毎ターン小ダメージ・毎ターン大回復"
-      and mod.for_prompt(mod.GUARD_COMMANDS, "ja") == mod.GUARD_COMMAND
-      and mod.for_prompt(mod.GUARD_COMMANDS, "zh-Hant") == mod.GUARD_COMMAND)
+      and mod.t(mod.GUARD_COMMAND, _lang="ja") == "防御に徹して身を守る")
+# 表に無い言語は英語の文に落ちる（前の版は日本語の原文に落ちていた。TECH.md §5.17）。
+check("other languages: a language without a table falls back to English",
+      mod.t(mod.GUARD_COMMAND, _lang="zh-Hant") == _EN_GUARD_COMMAND
+      and mod.attribute_recipe("reduction", "str", "strong", "zh-Hant")[:2] == ("Strength Down", "Deals less damage"))
 check("english: status names and descriptions",
       mod.attribute_recipe("reduction", "str", "strong", "en")[:2] == ("Strength Down", "Deals less damage")
       and mod.attribute_recipe("enhancement", "con", "weak", "en")[:2] == ("Constitution Up", "Takes less damage")
       and mod.per_turn_description([("instant_damage", "weak"), ("instant_heal", "strong")], "en")
       == "Minor damage each turn, Heavy healing each turn")
 check("english: the guard command holds an English guard word",
-      mod.is_guard_input(mod.GUARD_COMMANDS["en"], "en"))
+      mod.is_guard_input(_EN_GUARD_COMMAND, "en") and mod.t(mod.GUARD_COMMAND, _lang="en") == _EN_GUARD_COMMAND)
 check("english: guard words match at the start of a word",
       mod.is_guard_input("I raise my Shield", "en") and mod.is_guard_input("a defensive stance", "en")
       and mod.is_guard_input("Brace for it!", "en"))
@@ -1025,18 +1083,24 @@ check("english: a guard word inside another word is not a guard",
 check("japanese stays: guard words still match anywhere in the input",
       mod.is_guard_input("大きく盾を掲げる", "ja") and mod.is_guard_input(mod.GUARD_COMMAND, "ja")
       and not mod.is_guard_input("斬りかかる", "ja"))
+# 英語の `referee_player_attack_new_new` の実物の行と、lang/en.json の頼み（行の後ろに空白1つでつなぐ）。
+_EN_ATTACK_LINE = ("- additional_effects: If, based on the situation and flow of the battle, you judge that some additional "
+                   "effect different from the original one occurs, record its content here. "
+                   "If there is no additional effect, return an empty list.")
+_EN_ATTACK_RULE = (" The damage of the Normal Attack itself is already dealt through skill_effects, so do not add it here"
+                   " again as instant_damage. Express how heavy the blow is through modifications.")
 _en_attack = ("【Generation Items】\n- modifications: If, based on the flow of battle up to now, there is any plausible "
-              "adjustment to the effect this time, record it here.\n" + mod.BASIC_ATTACK_LINES["en"]
+              "adjustment to the effect this time, record it here.\n" + _EN_ATTACK_LINE
               + "\n- vfx: Select the VFX to display on screen.")
 _en_npc = ("- additional_effects: If, based on the situation and flow of the battle, you judge that additional effects "
            "separate from the skill details occur, record their content here. If there are no additional effects, "
            "return an empty list.")
-_asked = mod.steady_basic_attack(_en_attack)
+_asked = _steady(_en_attack, "en")
 check("english basic attack: the English rule follows the English line",
-      mod.BASIC_ATTACK_LINES["en"] + mod.BASIC_ATTACK_RULES["en"] + "\n- vfx" in _asked
+      _EN_ATTACK_LINE + _EN_ATTACK_RULE + "\n- vfx" in _asked
       and mod.BASIC_ATTACK_RULE not in _asked, _asked)
 check("english basic attack: once only, and the npc referee's line is untouched",
-      mod.steady_basic_attack(_asked) == _asked and mod.steady_basic_attack(_en_npc) == _en_npc)
+      _steady(_asked, "en") == _asked and _steady(_en_npc, "en") == _en_npc)
 
 _JA_BATTLE, _EN_BATTLE = "scripts.llm.llm_manager_battle", "scripts.llm.english.llm_manager_battle"
 _REFEREES = ("referee_npc", "referee_player_attack_new_new", "referee_player_skill_new_new",
@@ -1078,14 +1142,15 @@ try:
         _ui.find_app = _saved_find_app
     check("english: a defensive free input starts the guard, with the English status",
           "guard begins: Veyra (free input)" in _log()
-          and _hero.status.get("Guard Stance", {}).get("description") == mod.GUARD_STATUS_DESCRIPTIONS["en"],
+          and _hero.status.get("Guard Stance", {}).get("description")
+          == "Bracing to take less damage until their next action.",
           (_log(), _hero.status))
     _ctx = _fresh()
     _ui.find_app = lambda: _en_app
     try:
         with _i18n.override("en"):
             _ctx.hooks[_EN_BATTLE + ":referee_player_any_input_new_new"](
-                lambda *a, **k: {}, "log", _hero, mod.GUARD_COMMANDS["en"], {}, {})
+                lambda *a, **k: {}, "log", _hero, _EN_GUARD_COMMAND, {}, {})
             _ctx.hooks["__main__:BattlePhaseManager.handle_battle_situation"](
                 lambda *a, **k: None, types.SimpleNamespace(app=_en_app), "Veyra", "味方陣営", None)
     finally:

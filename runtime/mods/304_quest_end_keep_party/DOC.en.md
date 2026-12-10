@@ -18,4 +18,4 @@ To go back to disbanding, uncheck this MOD in the MOD list window, save, and
 inject again (only `303`, "leave them at the guild of the town you are in now", remains in effect).
 If you also uncheck `303`, it returns to the game's original behavior (return to the town where they were hired).
 
-<!-- ja-source: 0=da39a3ee5e 1=ed41c2d26c -->
+<!-- ja-source: 0=da39a3ee5e 1=fc8c094bb6 -->

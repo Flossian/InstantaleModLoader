@@ -7,7 +7,7 @@
     python tools/check_docs_en.py --stamp-from JA EN
                                                 訳したときの原文の写し JA で印を書く（訳している間に原文が直されたとき）
 
-組は `docs/README.md`・`TECH.md`・`GAME.md` と `docs/en/` の同じ名前、各 MOD の `DOC.md` と `DOC.en.md`。
+組は `docs/README.md`・`TECH.md`・`GAME.md`・`CONTRIBUTING.md` と `docs/en/` の同じ名前、各 MOD の `DOC.md` と `DOC.en.md`。
 `docs/en/MODS.md`・`MODLIST.md` は `build_mods.py`・`list_mods.py` が組む生成物なのでここでは見ない。
 
 見ること:
@@ -38,10 +38,10 @@ DOCS_DIR = os.path.join(ROOT, "docs")
 EN_DIR = os.path.join(DOCS_DIR, "en")
 MODS_DIR = os.path.join(ROOT, "runtime", "mods")
 
-#: 英語版を持つ docs。MODS・MODLIST は生成物、VERIFICATION・CONTRIBUTING は日本語だけ。
-DOC_PAIRS = ("README", "TECH", "GAME")
+#: 英語版を持つ docs。MODS・MODLIST は生成物、VERIFICATION は日本語だけ。
+DOC_PAIRS = ("README", "TECH", "GAME", "CONTRIBUTING")
 #: 英語版を持つ docs（英語版の中では同じフォルダの英語版を指す）。
-EN_TARGETS = ("README.md", "TECH.md", "GAME.md", "MODS.md", "MODLIST.md")
+EN_TARGETS = ("README.md", "TECH.md", "GAME.md", "CONTRIBUTING.md", "MODS.md", "MODLIST.md")
 
 STAMP = re.compile(r"^<!-- ja-source: (.*) -->\s*$")
 JP = re.compile(r"[　-ヿ㐀-鿿＀-￯]")

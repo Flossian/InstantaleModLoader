@@ -284,4 +284,4 @@ and `shop closed: to_display_buttons ...` is the redraw on return.
 These two lines tell whether the cleanup of the waiting display is working.
 `summary saved`, `regional overlay` and `specialty generated` are the main places to confirm.
 
-<!-- ja-source: 0=da39a3ee5e 1=3673900f13 2=dfc88b09cf 3=855a025f35 4=41dd34e0ae 5=422461aee8 6=1d1f0c1934 7=18922a2bae 8=b63b51239a 9=f7cf61215d 10=eb37b7cc61 -->
+<!-- ja-source: 0=da39a3ee5e 1=3673900f13 2=dbb1649c42 3=c1e63130fa 4=1db8858eb7 5=ddd8cc459e 6=7800bcb412 7=82c541b9ce 8=b63b51239a 9=f7cf61215d 10=2598a6818c -->

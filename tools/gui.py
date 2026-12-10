@@ -261,14 +261,65 @@ def _mb(size: int) -> str:
     return "{:.1f}MB".format(size / 2 ** 20)
 
 
+# Release の本文の言語ごとの節（`tools/release_body.py` が組む。TECH.md §2.7 の「リリースノート」）。
+# 節は `<!-- lang:<コード> -->` の行で始まり、日本語以外は `<details>` で畳んである。
+# コードはローダの `i18n.locale()` と同じ（`ja` / `en` / `zh-Hant` / `ru`）。
+NOTES_LANG_LINE = "<!-- lang:{} -->"
+_NOTES_LANG = re.compile(r"^<!--\s*lang:([A-Za-z]+(?:-[A-Za-z]+)*)\s*-->[ \t]*$", re.M)
+# 畳むための行。節の中から外して、GUI には本文だけを出す。
+_NOTES_FOLD = re.compile(r"^\s*(?:<details>\s*(?:<summary>.*?</summary>)?|<summary>.*?</summary>|</details>)\s*$")
+#: 画面の言語の節が無いときに探す順（MOD の文と同じく英語、次に原文）。
+NOTES_FALLBACK = ("en", "ja")
+
+
+def split_note_languages(body: str) -> dict[str, str]:
+    """本文を言語ごとの節に分ける。`{コード: 本文}`、並びは本文の順。
+
+    区切りが1つも無い本文（v1.24.0 より前の Release）は、全体を `ja` の節とする。
+    最初の区切りより前に文があれば、`ja` の節が無いときだけ `ja` とする。
+    同じコードが2回あれば前の節を使う。
+    """
+    text = body.replace("\r\n", "\n")
+    marks = list(_NOTES_LANG.finditer(text))
+    if not marks:
+        return {"ja": text}
+    sections = {}
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        lines = [ln for ln in text[m.end():end].split("\n") if not _NOTES_FOLD.match(ln)]
+        part = "\n".join(lines).strip("\n")
+        if part.strip():
+            sections.setdefault(m.group(1), part + "\n")
+    head = text[:marks[0].start()].strip("\n")
+    if head.strip() and "ja" not in sections:
+        sections["ja"] = head + "\n"
+    return sections
+
+
+def note_in_language(body: str, lang: str) -> tuple[str, str]:
+    """本文から出す節を選ぶ。`(本文, 選んだコード)`。
+
+    探す順は `lang` → `NOTES_FALLBACK`。どれも無ければ最初の節。
+    """
+    sections = split_note_languages(body)
+    for code in (lang,) + NOTES_FALLBACK:
+        if code in sections:
+            return sections[code], code
+    code = next(iter(sections), "ja")
+    return sections.get(code, body), code
+
+
 def pick_notes(releases: list, since: str | None,
-               current: str = ml.__version__) -> list[dict]:
+               current: str = ml.__version__, lang: str | None = None) -> list[dict]:
     """Release の一覧から、`since` より新しく `current` 以下のものを新しい順に返す。
 
     `since` が None なら `current` と同じ版だけ（前の版を覚えていない。`App._check_notes`）。
     下書きと pre-release は出さない（更新ボタンも `/releases/latest` なので拾わない）。
     並びは GitHub の返す順（新しい順）のまま。上げた先の版が一番上に来る。
+    本文は版ごとに `lang`（省くと画面の言語）の節を選ぶ（`note_in_language`）。
     """
+    if lang is None:
+        lang = modtool.screen_language()
     cur = _vtuple(current)
     low = _vtuple(since) if since else None
     picked = []
@@ -283,12 +334,13 @@ def pick_notes(releases: list, since: str | None,
                 continue
         elif ver <= low:
             continue
-        tag, body = str(r["tag_name"]), (r.get("body") or "")
+        tag = str(r["tag_name"])
+        body, code = note_in_language(r.get("body") or "", lang)
         # 続けて出したときの境目。
         # v1.8.0 から本文は `# InstantaleModLoader v…` で始めているが、それより前は見出しが無い。
         if not body.lstrip().startswith("# "):
             body = "# {}\n\n{}".format(tag, body)
-        picked.append({"tag": tag, "body": body, "url": r.get("html_url") or ""})
+        picked.append({"tag": tag, "body": body, "url": r.get("html_url") or "", "lang": code})
     return picked
 
 
@@ -303,7 +355,8 @@ def fetch_releases() -> list:
 
 
 def fetch_notes(since: str | None, current: str = ml.__version__,
-                cache: str | None = None, fetch=fetch_releases) -> list[dict]:
+                cache: str | None = None, fetch=fetch_releases,
+                lang: str | None = None, refresh_missing: bool = False) -> list[dict]:
     """`pick_notes` を Release の一覧に掛ける。一覧は控え（`NOTES_CACHE`）を先に見る。
 
     控えに `current` の Release があれば、ネットに出ずに控えから選ぶ。
@@ -311,20 +364,31 @@ def fetch_notes(since: str | None, current: str = ml.__version__,
     何版か飛ばした起動時の分も控えで足りる。
     無ければ取り直して控えを置き換える。
     GitHub で後から本文を直しても、控えに今の版がある間は取り直さない（窓の「GitHub で開く」で最新を読める）。
+    例外は `refresh_missing`（メニューから開いたとき）で、控えの今の版に `lang` の節が無ければ1回取り直す。
+    リリースの後で Release に言語を足したとき、控えを持つ人にも届くように。
+    取り直せなければ控えから選ぶ。
     """
     cache = cache or NOTES_CACHE
+    if lang is None:
+        lang = modtool.screen_language()
     cur = _vtuple(current)
     kept = _read_json(cache)
-    if isinstance(kept, list) and any(
-            isinstance(r, dict) and _vtuple(str(r.get("tag_name", ""))) == cur
-            for r in kept):
-        return pick_notes(kept, since, current)
-    data = fetch()
+    mine = [r for r in kept if isinstance(r, dict) and _vtuple(str(r.get("tag_name", ""))) == cur] \
+        if isinstance(kept, list) else []
+    if mine:
+        if not (refresh_missing and lang not in split_note_languages(mine[0].get("body") or "")):
+            return pick_notes(kept, since, current, lang)
+        try:
+            data = fetch()
+        except Exception:
+            return pick_notes(kept, since, current, lang)
+    else:
+        data = fetch()
     # 窓に出すのに要る分だけ残す（一覧の生の形は assets や作者の情報で 10 倍ほど重い）。
     keys = ("tag_name", "body", "html_url", "draft", "prerelease")
     os.makedirs(os.path.dirname(cache), exist_ok=True)
     ml.write_json(cache, [{k: r.get(k) for k in keys} for r in data], indent=1)
-    return pick_notes(data, since, current)
+    return pick_notes(data, since, current, lang)
 
 
 # 本文の Markdown のうち、リリースノートで使っている分だけを読む。
@@ -1617,10 +1681,14 @@ class ReleaseNotesDialog(tk.Toplevel):
         text.tag_configure("bold", font=bold)
         text.tag_configure("code", foreground=PALETTE["text_sub"],
                            background=PALETTE["raised"])
+        # 日本語は字で、ほかの言語は語の切れ目で折り返す（一覧の説明欄と同じ。`App._build_info`）。
+        # 版ごとに選んだ言語が違うことがあるので、窓全体でなく版の文に tag で掛ける。
+        text.tag_configure("words", wrap="word")
 
         for note in notes:
+            extra = ("words",) if note.get("lang", "ja") != modtool.SOURCE_LANG else ()
             for chunk, tags in markdown_runs(note["body"]):
-                text.insert("end", chunk, tags)
+                text.insert("end", chunk, tags + extra)
             text.insert("end", "\n", ("gap",))
         text.configure(state="disabled")
         self.text = text
@@ -3508,9 +3576,12 @@ class App(ttk.Frame):
         threading.Thread(target=self._fetch_current_notes, daemon=True).start()
 
     def _fetch_current_notes(self) -> None:
-        """別スレッド。取れなければ理由の文言を返す（起動時と違い、頼まれた操作なので黙らない）。"""
+        """別スレッド。取れなければ理由の文言を返す（起動時と違い、頼まれた操作なので黙らない）。
+
+        控えに画面の言語の節が無ければ取り直す（`fetch_notes` の `refresh_missing`）。
+        """
         try:
-            notes = fetch_notes(None)
+            notes = fetch_notes(None, refresh_missing=True)
         except Exception as e:
             self.events.put(("notes_menu", t("更新内容を取得できませんでした: {error}", error=e)))
             return

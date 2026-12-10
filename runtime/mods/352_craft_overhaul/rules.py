@@ -408,7 +408,7 @@ def _text(value, limit=None):
     return value if limit is None else value[:limit]
 
 
-#: 案の文を切る字数（LLM の答えの読み取り）。言語ごとに持ち、入口が `llm.for_language` で引いて `tidy_candidates` に渡す。
+#: 案の文を切る字数（LLM の答えの読み取り）。言語ごとに持ち、入口（`craft_overhaul.idea_cuts`）が引いて `tidy_candidates` に渡す。
 #: 英語は、同じ内容が英語で収まる長さとして、全角1字を英字2.5字ほどと見積もった値。
 #: 作り方（`method`）は画面の札にだけ出し、札が幅に合わせて詰めるので切らない。
 IDEA_CUTS = {"ja": {"name": 40, "description": 200},

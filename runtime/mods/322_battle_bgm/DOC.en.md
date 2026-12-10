@@ -77,4 +77,4 @@ listing the chosen track, the kind, the deciding factor, and the flags at that t
 | I added a track but it does not appear in the list | The extension is not supported, or it is in a subfolder. Only directly under the folder is looked at. On the screen, use `Reload` (`読み直す`) |
 | Pressing `Settings…` does not open the screen | Look not at `out\modloader.log` but at the status line below the settings screen. Either `tool.py` is missing, `tools\modtool.py` is missing (the loader is old), or Python does not have tkinter |
 
-<!-- ja-source: 0=da39a3ee5e 1=acee73fd97 2=cfc2a74bc3 3=150436c024 4=897e0c952d -->
+<!-- ja-source: 0=da39a3ee5e 1=cb03422fc1 2=149d88376b 3=b27808bf03 4=2b36cbff3f -->

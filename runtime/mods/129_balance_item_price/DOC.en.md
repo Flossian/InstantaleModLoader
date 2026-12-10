@@ -99,4 +99,4 @@ so the log tells you whether it was "correct" or "no trade has happened yet".
 | A large number of `reconcile` lines appear | The game settles at amounts different from the display, and this MOD corrects it every time. The behavior is correct, but please report it with these lines attached |
 | You want the original prices back | Disable this MOD, then open a shop and wait for the lineup to be replaced (if you also use `312_shop_restock`, they return on the replacement day) |
 
-<!-- ja-source: 0=da39a3ee5e 1=6ff7f630bc 2=57b5833ea2 3=af75d36b6c 4=eefb427596 -->
+<!-- ja-source: 0=da39a3ee5e 1=349090a6e2 2=06014440a1 3=43ed925c03 4=eefb427596 -->

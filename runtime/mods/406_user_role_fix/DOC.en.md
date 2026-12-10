@@ -35,4 +35,4 @@ You may remove it once it is fixed officially.
 | A request other than the 4 above does not come back with Gemini or Claude | It is a request that is not in the target table. In the game's `output_data` records, only these 4 lacked a user role (85 kinds were checked) |
 | You reinstalled over a previous version | In version 3 the folder was renamed. When the GUI is opened (also when it is reopened after an update) and when the watcher starts, the old folder `406_gemini_user_role_fix` is deleted, and if it was disabled under the old name, the new name is disabled too. If you extracted the zip by hand and injected without going through the GUI, delete the old folder if it remains. Even if it remains, it does not add to a request that already has a user role, so it does not add twice |
 
-<!-- ja-source: 0=da39a3ee5e 1=42d6fe0ce4 2=7afecca698 3=d08fe2c444 -->
+<!-- ja-source: 0=da39a3ee5e 1=42d6fe0ce4 2=5b0a54edeb 3=d08fe2c444 -->

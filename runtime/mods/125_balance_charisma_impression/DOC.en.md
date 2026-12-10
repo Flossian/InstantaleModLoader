@@ -45,4 +45,4 @@ The order it read is shown at the top of
 | Everyone sees you coldly | Lower "How far each NPC's taste can shift the rung", or make "Affection rungs needed before charm counts in full" smaller |
 | You want to go back to the original uniform behavior | Disable the MOD. Sentences already saved are rewritten the next time you converse with that party |
 
-<!-- ja-source: 0=da39a3ee5e 1=c0f5a8c141 -->
+<!-- ja-source: 0=da39a3ee5e 1=06d441ab20 -->

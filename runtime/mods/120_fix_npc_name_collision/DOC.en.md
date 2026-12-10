@@ -37,7 +37,7 @@ and any other keys are ignored (a roster made with another tool can be used too)
 When the game language is English, names are chosen from the English roster `npc.default.en.json` (about 300 names each and about 150 epithets).
 English epithets go after the name (`Arthur the Silent`).
 To replace it, copy it to `npc.en.json` in the same folder and edit that (it takes priority).
-Other languages use the Japanese roster.
+Other languages (such as Traditional Chinese) also use the English roster.
 
 Which name is used is drawn at that moment, so if you regenerate the world the cast changes too.
 Once a name has been given, however, it does not change (the rename is also written to the save,
@@ -75,4 +75,4 @@ Renames are recorded in `out\npc_name.log`.
 | You do not like the names the LLM gives in the first place | Turn "Name every new NPC from the roster" ON. All NPCs born afterward are named from the roster |
 | A duplicate is not renamed | If `no roster` appears in `out\modloader.log`, the roster cannot be read (check the format of `npc.json`). If `no free name in the roster` appears, the roster is used up |
 
-<!-- ja-source: 0=da39a3ee5e 1=5e8edd8079 2=4dde0abf06 -->
+<!-- ja-source: 0=da39a3ee5e 1=04b7dd38b7 2=4dde0abf06 -->

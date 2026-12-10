@@ -1,4 +1,4 @@
-# `353_unarmed_combat`: Fight bare-handed with damage that matches your strength
+# `353_unarmed_combat`: Unarmed combat expansion
 
 In the unmodded game, when the protagonist attacks without a weapon, almost no damage comes out regardless of attack power.
 With this MOD installed, a bare-handed attack becomes as strong as the attack power suggests, and grows with unarmed mastery, which rises the more you punch, and with the gauntlets you wear.
@@ -58,4 +58,4 @@ The referee is told that the protagonist is fighting bare-handed and the ★ of 
 | The damage of a bare-handed attack does not change | See whether a `bare hand:` line appears in `out\unarmed_combat.log`. If it does not, a weapon remains among the items you are wearing |
 | Mastery does not go up | See the count in the `blow:` lines of `out\unarmed_combat.log`. If there is a `the world is unknown` line, the world name could not be read and counting is not done |
 
-<!-- ja-source: 0=da39a3ee5e 1=7a9e4e0f9a 2=1da72a41f8 3=f88480dbb9 4=0921dae0cb 5=71e2bfd9bd 6=2daa9b304e -->
+<!-- ja-source: 0=da39a3ee5e 1=f05bcc4980 2=1da72a41f8 3=f88480dbb9 4=8ef1e83484 5=71e2bfd9bd 6=2daa9b304e -->

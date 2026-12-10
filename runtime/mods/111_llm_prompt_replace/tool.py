@@ -597,8 +597,11 @@ class Model(object):
         """編集するルールの言語（画面の言語）。本体が言語別のファイルを持つ言語だけ返し、ほかは None（日本語のファイル）。
 
         英語のゲームは英語のプロンプトに英語のルール（`llm_replacements.en.txt`）を当てるので、英語表示ではそれを編集する。
+        表に無い言語は本体と同じく英語のファイル（本体の `rules_language`。前の版は日本語のファイルだった）。
         """
         lang = i18n.locale()
+        if self.engine is not None and hasattr(self.engine, "rules_language"):
+            return self.engine.rules_language(lang)
         names = getattr(self.engine, "RULES_FILE_NAMES", None)
         return lang if isinstance(names, dict) and lang in names else None
 

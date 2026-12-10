@@ -39,4 +39,4 @@ Up to the 10 newest are recorded.
 | It was made but does not appear in the list | The `make_npc: created` and `enroll:` lines in the same log. If `enroll: ... via nothing`, it could not be written to the roster. The procedure to confirm which roster the game builds the list from is in VERIFICATION.md §3.39 |
 | I can recruit many times in the same town | By design. However, the button appears only when the list is at or below the set number, so it does not grow without limit |
 
-<!-- ja-source: 0=da39a3ee5e 1=f2201031a7 2=0029b10dd0 -->
+<!-- ja-source: 0=da39a3ee5e 1=e5b03576cb 2=0029b10dd0 -->

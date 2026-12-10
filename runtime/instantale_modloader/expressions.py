@@ -172,7 +172,7 @@ def is_name(expression):
 
 
 #: 日本語以外の説明の文（言語コード → `(区切り, 文)`。文の `{rows}` に表情の並び、`{neutral}` にふだんの顔の名前）。
-#: 表に無い言語は日本語の文（MOD の言語ごとの表の `llm.for_language(..., fallback="ja")` と同じ落とし先）。
+#: 表に無い言語は英語の文（MOD の訳の表と同じ落とし先。TECH.md §5.17）。
 #: 文面は仮の値（TECH.md §3.3.29）。
 GUIDE_FORMS = {"en": (", ", "{rows}. Choose the one that fits the emotion in the line. If unclear, {neutral}")}
 
@@ -187,12 +187,12 @@ def guide_of(rows, lang=None):
 
     `lang` を省くか `"ja"` なら日本語の説明（前と同じ文）。`GUIDE_FORMS` に在る言語はその文で組み、
     基本表情の意味が `MEANINGS` の日本語のままなら `MEANINGS_BY_LANGUAGE` の言葉に替える。
-    `GUIDE_FORMS` に無い言語は日本語の説明（MOD の言語ごとの表と同じ落とし先。TECH.md §3.3.29）。
+    `GUIDE_FORMS` に無い言語は英語の説明（MOD の訳の表と同じ落とし先。TECH.md §3.3.29・§5.17）。
     """
-    if lang is None or lang == "ja" or lang not in GUIDE_FORMS:
+    if lang is None or lang == "ja":
         return "{}。台詞に込めた感情に合うものを1つ選ぶ。はっきりしなければ {}".format(
             "、".join("{}={}".format(name, meaning) if meaning else name for name, meaning in rows), NEUTRAL)
-    code = lang
+    code = lang if lang in GUIDE_FORMS else "en"
     separator, form = GUIDE_FORMS[code]
     words = MEANINGS_BY_LANGUAGE.get(code) or MEANINGS_BY_LANGUAGE["en"]
     parts = []

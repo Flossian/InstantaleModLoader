@@ -57,4 +57,4 @@ With the English display, the same world, instructions and guidelines are added 
 | The score or age is off from the guideline | Compare `[BUILD]` (the guideline drawn) and `[COST]` (the remainder and age the screen counted) in the same log |
 | Nothing appears | Is the hook applied in `random character: armed on` of `out\modloader.log`? |
 
-<!-- ja-source: 0=da39a3ee5e 1=2dbd144195 -->
+<!-- ja-source: 0=da39a3ee5e 1=68a0a3e87a -->

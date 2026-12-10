@@ -1631,8 +1631,8 @@ def finish_ask(ctx_, manager, messages, **kwargs):
 module, ctx, app = setup(scene)
 module.FINISH_LINE = True
 app.world.characters["5"].personality = "寡黙"
-saved_finish = (module.llm.ask, module.llm.prompt_language)
-module.llm.ask, module.llm.prompt_language = finish_ask, (lambda: "en")
+saved_finish = (module.llm.ask, module.llm.prompt_language, module.llm.output_language)
+module.llm.ask, module.llm.prompt_language, module.llm.output_language = finish_ask, (lambda: "en"), (lambda: "en")
 try:
     app.press(LABOR_TEXT)
     app.press("鉄の工房の")
@@ -1640,7 +1640,7 @@ try:
     for _ in range(4):
         app.press("働く")
 finally:
-    module.llm.ask, module.llm.prompt_language = saved_finish
+    module.llm.ask, module.llm.prompt_language, module.llm.output_language = saved_finish
 finish_text = finish_asked[0][0]["content"] if finish_asked else ""
 check("英語: 一言の頼みは英語で 150 字まで（日本語の行は残さない）",
       module.FINISH_RULE_LINES["en"] in finish_text and module.FINISH_RULE_LINE not in finish_text, finish_text)
@@ -1830,8 +1830,8 @@ del calls[:]
 module, ctx, app = setup(gift, rng=Scripted(0.0, 0.99, 0.0))
 give_inventory(app)
 app.generate_item_from_item_data = generate_item_from_item_data
-saved_en = (module.llm.ask, module.llm.create_structure, module.llm.prompt_language)
-module.llm.ask, module.llm.prompt_language = fake_ask_en, (lambda: "en")
+saved_en = (module.llm.ask, module.llm.create_structure, module.llm.prompt_language, module.llm.output_language)
+module.llm.ask, module.llm.prompt_language, module.llm.output_language = fake_ask_en, (lambda: "en"), (lambda: "en")
 module.llm.create_structure = lambda *args, **kwargs: object()
 try:
     app.press(LABOR_TEXT)
@@ -1840,7 +1840,7 @@ try:
     app.press("働く")
     app.press("質の良い物を選び抜く")
 finally:
-    module.llm.ask, module.llm.create_structure, module.llm.prompt_language = saved_en
+    module.llm.ask, module.llm.create_structure, module.llm.prompt_language, module.llm.output_language = saved_en
 gift_text = written[0][1][0]["content"] if written else ""
 check("英語: 品の頼みは名前と説明を英語で", "- item_name: 英語で。" in gift_text
       and "- description: 英語で1〜2文。" in gift_text, gift_text)
@@ -1940,6 +1940,21 @@ try:
         check("表に無い言語は英語の値（画面の文は en の訳）", fresh.wrap_chars() == 30)
 finally:
     fresh.ui.window_size = saved_size
+
+print("\n[表に無い言語] 人生の記録・一言の書き方は英語へ落とす（TECH.md §5.17）")
+check("人生の記録: 日本語の世界は日本語の文（前と同じ）、英語と表に無い言語は英語の文",
+      fresh.record_texts("ja") is None and fresh.record_texts("en") is fresh.RECORD_TEXTS["en"]
+      and fresh.record_texts("zh-Hant") is fresh.RECORD_TEXTS["en"])
+# 一言の書き方の行は出力の言語で選ぶ。日本語と英語は前と同じ行、表に無い言語はその言語の名前と英語の長さ
+# （前の版は表に無い言語で日本語の行のままで、足した出力の言語の指示と食い違っていた）
+check("一言の書き方: 日本語と英語は前と同じ行",
+      fresh.finish_rule_line("ja") == fresh.FINISH_RULE_LINE
+      == "- 日本語で、かぎ括弧を付けず、台詞だけを1〜2文・60字まで\n"
+      and fresh.finish_rule_line("en") == "- 英語で、引用符を付けず、台詞だけを1〜2文・150字まで\n")
+check("一言の書き方: 表に無い言語は出力の言語の名前と英語の長さ",
+      fresh.finish_rule_line("zh-Hant") == "- 繁体字中国語で、引用符を付けず、台詞だけを1〜2文・150字まで\n"
+      and fresh.finish_rule_line("ru") == "- ロシア語で、引用符を付けず、台詞だけを1〜2文・150字まで\n",
+      fresh.finish_rule_line("zh-Hant"))
 
 print("\n[英語] 画面の文は訳し、控え・人生の記録・プロンプトに渡る文は原文のまま")
 #: ゲームの訳の表の代わり（i18n.game が引く。override は効かないので偽のモジュールを置く）
@@ -2070,6 +2085,10 @@ try:
               title_floor < fitted < panels_mod.NAME and 30 * 10.0 * fitted <= 300, fitted)
         check("英語: 大きくはみ出す文は下限で止める（残りは「…」で詰める）",
               window._fitting_scale(None, "x" * 80, panels_mod.META, 300, value_floor) == value_floor)
+    # 表に無い言語は MOD の画面の文が英語の訳で出るので英語の下限（前の版は縮めなかった）
+    with i18n.override("zh-Hant"):
+        check("表に無い言語: 縮める下限は英語と同じ",
+              (window._shrink_floor(0), window._shrink_floor(1)) == (panels_mod.META, panels_mod.TICK))
 finally:
     window._text_width = saved_width
 

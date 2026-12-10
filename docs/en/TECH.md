@@ -10,8 +10,8 @@ This is a reference for people who are about to write MODs.
 | TECH.md (this document) | How to write MODs with this loader. Facts and rules. Applies to other games too |
 | [GAME.md](GAME.md) | What Instantale does. Facts specific to this game |
 | [README.md](README.md) | For people who only want to play. How to use the loader and the GUI |
-| `en/` | English versions, under the same names as the originals ([README.md](README.md), [TECH.md](TECH.md), [GAME.md](GAME.md), [MODS.md](MODS.md), [MODLIST.md](MODLIST.md)). Section numbers match the originals, and they follow the originals at each release (§2.7). VERIFICATION and CONTRIBUTING are Japanese only |
-| [CONTRIBUTING.md](../CONTRIBUTING.md) | For when you want a MOD you made to be bundled. The license, what to prepare before sending, and what happens when it is merged |
+| `en/` | English versions, under the same names as the originals ([README.md](README.md), [TECH.md](TECH.md), [GAME.md](GAME.md), [MODS.md](MODS.md), [MODLIST.md](MODLIST.md), [CONTRIBUTING.md](CONTRIBUTING.md)). Section numbers match the originals, and they follow the originals at each release (§2.7). VERIFICATION is Japanese only |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | For when you want a MOD you made to be bundled. The license, what to prepare before sending, and what happens when it is merged |
 | [MODS.md](MODS.md) | A description, settings, and troubleshooting for each bundled MOD. `tools/build_mods.py` builds it by joining each MOD's `DOC.md` |
 | [MODLIST.md](MODLIST.md) | A quick-reference table of the bundled MODs. `tools/list_mods.py` builds it from `mod.json` |
 | [VERIFICATION.md](../VERIFICATION.md) | Verification status, an index of unconfirmed items, and operating rules (§1 / §3 / §4) |
@@ -97,6 +97,7 @@ tools/injector.py         PE parsing -> x64 stub -> CreateRemoteThread (--unload
 tools/logrotate.py        Generation management of out/*.log and *.jsonl (injection = one generation boundary)
 tools/check_mods.py       Static check (decorators, mismatches between declaration and implementation, mismatches between translation tables and source)
 tools/i18n_extract.py     Aligns and checks the translation tables (lang/<language>.json) against the source text (§5.17). check_mods shares its judgment
+tools/prompt_map.py       Builds the prompt map (data/prompt_map.json) from the exe (§5.18). Run it after recon when the game's version goes up
 tools/check_tool_screens.py  Actually opens and photographs the bundled settings screens (§3.12). Not included in the distribution
 tools/modtool.py          The foundation shared by MOD-bundled settings screens (§3.12). Included in the distribution
 tools/build_mods.py       Joins docs/MODS.md from each MOD's DOC.md (--check compares)
@@ -120,6 +121,8 @@ runtime/instantale_modloader/
     frames.py     Frame-local capture, value summaries, identifying the caller
     i18n.py       Translation of MOD and loader text (a translation function that looks up lang/<language>.json using the Japanese source text as the key. §5.17)
     lang/         The loader's own translation tables (looked up by i18n.py. May be absent)
+    prompts.py    The window that rewrites the game's prompts regardless of language (looks up a Japanese marker as the line in the current language. §5.18)
+    data/         The prompt map prompt_map.json (built by tools/prompt_map.py) and the hand-fixed table prompt_map_fixes.json (§5.18)
     ui.py         Choices / screen redraw / how to close a conversation / idle waiting / identifying facilities /
                   the function that draws choices (`paint_choices`). Rebuilding after a load is the `choices` integration API (§3.3.14).
                   The backward-compatible `refresh_choices_after_load` (an old function that waits for the roster to be restored and then rebuilds; calling it prompts migration with a WARN) is also kept
@@ -198,7 +201,7 @@ discontinued/     MODs whose development has ended (§2.6.1). They remain in git
 local/            MODs not planned for distribution (§2.6.2). Read only by the loader. Outside git
 docs/             README.md / MODS.md / MODLIST.md / TECH.md / GAME.md
                   / VERIFICATION*.md / CONTRIBUTING.md
-docs/en/          英語版（README・MODS・MODLIST・TECH・GAME を原文と同じ名前で）
+docs/en/          English versions (README, MODS, MODLIST, TECH, GAME, CONTRIBUTING under the same names as the originals)
 docs/verification/  The body text of the verification records (§2 / §3). One file per section
 ```
 
@@ -588,18 +591,6 @@ Do not write "how it works", such as the functions hooked, keys of saved data, o
 Those go in the sections of VERIFICATION.md (decided specifications and findings), facts about the game side go in GAME.md, and how the code is divided goes at the top of the source.
 A MOD with a settings screen (`"tool"`) also does not need a table of all its settings (the screen shows them with defaults and descriptions).
 
-Wording for text that players see (DOC.md, `name` / `description` / `label` / `note` in `mod.json`, and on-screen text):
-
-| Do not write | Write |
-|---|---|
-| `窓` (window, the Japanese word for a pane) | For a screen that opens, "window" or "screen" (`ウィンドウ` / `画面`); for something that lines things up, "list" (`一覧`) |
-| `控え` (a Japanese word for a copy kept aside) | "record" (`記録`) |
-| `注入する` (inject) | "restart the game" (`ゲームを起動し直す`) |
-| `さいころ` (dice; the character-creation button) | "random creation" / "create at random" (`ランダム作成` / `ランダムで作る`) |
-| `頼み文` / `頼み` (a Japanese word for a request text) | "prompt" (`プロンプト`) |
-| `1段` / `2段` (tier 1 / tier 2) | "stage" (`段階`). The display shows the name of the stage |
-
-Even in the development docs, `窓`, `控え`, and `頼み文` are not used. `注入` (injection) is used as is in the development docs.
 The writing style is decided by where the text appears.
 Notices and results shown on the tool, settings, and loader screens are in polite form; text shown in the game's story panel, explanatory text on screens, `description`, and `note` are in plain form (the game writes "You gained 156 experience." in plain form in that panel, so making only MODs polite would make the style uneven).
 Short labels (`保存` "Save", `閉じる` "Close") are neither.
@@ -615,12 +606,12 @@ If only one of them is updated, `--check` stops (it compares them using `load_or
 
 #### English versions
 
-The English docs are `README.md`, `TECH.md`, `GAME.md`, `MODS.md`, and `MODLIST.md` under `docs/en/` (the same names as the originals), and each MOD's `DOC.en.md`.
+The English docs are `README.md`, `TECH.md`, `GAME.md`, `CONTRIBUTING.md`, `MODS.md`, and `MODLIST.md` under `docs/en/` (the same names as the originals), and each MOD's `DOC.en.md`.
 `docs/en/MODS.md` and `docs/en/MODLIST.md` are generated files; `build_mods.py` and `list_mods.py` build them together with the Japanese versions.
 File names and links in the English docs are written as seen from `docs/en/`. `GAME.md` means the English GAME, and a Japanese-only document is one level up, as in `../VERIFICATION.md`.
 A `DOC.en.md` is also bound into `docs/en/MODS.md`, so it is written the same way.
 For a MOD without a `DOC.en.md`, its section is filled from the English name and description in `mod.json`.
-VERIFICATION and CONTRIBUTING are Japanese only.
+VERIFICATION is Japanese only.
 
 The English versions follow the Japanese originals and are updated at each release (not every time the Japanese is edited).
 make_dist runs `tools/check_docs_en.py`, and stops without building the release if any of the following is found. CI does not run it.
@@ -641,6 +632,27 @@ python tools\check_docs_en.py --stamp docs\en\TECH.md           # write the mark
 Translate in step with the original.
 Keep the section numbers and the line breaks (one sentence per line) the same as the original, and use the English names from the English game and `tools/lang/en.json` for on-screen names.
 Japanese that has to stay (such as strings the code matches) goes in inline code.
+
+#### Release notes
+
+Release notes are written in Japanese, and the translations are made together at the end, just before the release.
+They live in `dist\<version>\`: the original is `release_notes_v<version>.md`, and a translation is `release_notes_v<version>.<code>.md`.
+The code is the same as the loader's `i18n.locale()` (`en` / `zh-Hant` / `ru` ...).
+Which languages get a translation can be decided per version.
+Translations are made from the Japanese original (not from the English translation).
+As in the English docs, on-screen names follow the English game and `tools/lang/en.json`, and MOD titles follow the names in `mod.json`.
+
+`tools/release_body.py` joins the original and the translations, and writes the body of the GitHub Release, `release_body_v<version>.md`.
+The translations come first, folded with `<details>`, and the Japanese comes last, unfolded. Every section starts with a `<!-- lang:<code> -->` line.
+Each translation is checked against the original for headings, the number of list items, three-digit numbers, inline code, and leftover kana; on a mismatch it stops without writing the body.
+
+The What's New window of the GUI (`note_in_language` in `tools/gui.py`) picks a section in the order screen language → `en` → `ja`.
+A body without markers (before v1.24.0) is shown whole as Japanese.
+The body limit is GitHub's 125,000 characters, and the tool warns past 80%. If it gets close, consider moving to one attached file per language.
+
+```powershell
+python tools\release_body.py 1.24.0       # join the versions in dist\1.24.0\
+```
 
 ---
 
@@ -697,6 +709,8 @@ The folder name and the entry file name are both free, and the number is only fo
 `900` to `999` is the number range for development (§2.6), and it is not loaded unless the name is in the order file.
 Add it to `"order"` of your `load_order.local.json` (if it does not exist, make it by copying `load_order.json`. §1.3).
 Do not write it into `load_order.json` (since that is itself the configuration that gets distributed).
+
+If you write the screen text or prompts in a language other than Japanese (English, for example), add `"source_lang": "en"` to `mod.json` (§5.17 "MODs whose source text is not Japanese").
 
 #### Step 2. Decide the target
 
@@ -849,6 +863,9 @@ The entry point is specified in `mod.json`:
  "description": {"en": "Swallows the KeyError ...", "ja": "..."},
  "version": "1", "author": "R01/Flossian"}
 ```
+
+A MOD whose text is written in a language other than Japanese puts the source language in `"source_lang"` (for example `"source_lang": "en"`. §5.17).
+Without it, the source text is treated as Japanese.
 
 #### 3.1.2 The entry file
 
@@ -1150,7 +1167,7 @@ In every case the reason for moving was that "the same thing had been copied int
 | Checking whether the ctx of a registration held by an integration API is spent | `instantale_modloader.alive` (`gates.alive` is the same function) | 17 (14 modules of integration APIs, plus `gates`, `holdings`, and `hudicons`). It was copied every time a new integration API was made. Only the registration for `llm`'s watching treated a ctx for which `superseded` raised an exception as spent. During re-application the ctx of the previous generation is also true (§3.6.1) |
 | Putting in and taking out of the registries of small integration APIs (replacing the same owner, the order of live registrations, calling `fn` and the last 20 of `errors`) | `instantale_modloader.window_put` / `window_entries` / `window_call` | 8 (`quest_bands` / `quest_claims` / `quest_clients` / `shop_lineup` / `talk_affinity` / `town_events` / `value_limits` / `wanted`). It had split into integration APIs that move a replaced registration to the back and ones that leave it in the original position, so it was aligned to moving it to the back (after re-injection the order becomes the order of the current generation's registrations) |
 | Building the screen for declared settings, and getting settings in and out, the footer, and the records page | `modtool.SettingsWindow` / `SettingsFooter` / `RecordsPage` (§3.12) | 6 (`tool.py` of `331_` / `336_` / `338_` / `342_` / `343_` / `911_`). How to handle items not placed on the screen and what to compare against when judging unsaved changes had split into three ways, and `343_` had no unsaved-changes confirmation on closing |
-| The game's display language | `ui.language` | 5 (`134_` / `346_` / `409_` / `410_` / `411_`) and the loader's `battle_effects`. They were verbatim copies (each module's `language` keeps its name and points to `ui.language`) |
+| The game's display language | `ui.language` | 5 (`134_` / `346_` / `409_` / `410_` / `411_`) and the loader's `battle_effects`. They were verbatim copies. In 1.24.0, the text that `134_`, `410_`, `411_` and `battle_effects` write is decided by the world's language, and the screen text of `346_` by the screen language, falling back to English for anything other than Japanese (§5.17 "The language context"). The `language` of `409_` keeps its name and points to `ui.language`. `ui.language` and `battle_effects.language` keep working as before and emit a WARN urging the move when called from a MOD (removed in v2.0.0. §3.9) |
 | Resolving an area's guild | `ui.guild_of` | 2 (`320_` / `336_`) |
 | Smoothing the NPC fields written by the LLM (name, kind and words of appearance, description of the land, experience level) | `npcs.clean_text` / `clean_name` / `clean_category` / `clean_look` / `area_notes` / `exp_level`, `npcs.NAME_MAX` / `LOOK_CATEGORIES` | 3 (`320_` / the cellmate of `336_` / the pursuer of `339_`). Only the `area_notes` of `339_` emptied a string description, so it was aligned to the side that returns the string as is |
 | The unsaved-changes confirmation on closing | `modtool.close_window` / `confirm_unsaved` (§3.12) | 6 (`tool.py` of `111_` / `322_` / `324_` / `318_`, and `modtool`'s per-world settings screen and `SettingsFooter`) |
@@ -1527,7 +1544,7 @@ name = prices.inn_room_name(app, quality, lang="en") # the game's name in Englis
 
 If `lang` of `inn_room_name` is omitted, the game's name is the Japanese source text (as before).
 If a language code is passed, the game's name becomes the form in that language in the loader's table (`lang/<language>.json`. The same spelling as the room buttons).
-If that language's table does not have it, it falls back to the Japanese source text (the same fallback as `for_language(..., fallback="ja")` in §5.3).
+If that language's table does not have it, it falls back to the English form (the same fallback as a MOD's translation table. §5.17).
 A MOD that writes the room name into a prompt (`327_`) passes the prompt's language.
 
 | Kind | Answer | Value without MODs (measured) | MOD that places it |
@@ -2726,7 +2743,7 @@ When there is no registration, or reading it failed, it is the five basic expres
 `expressions.guide(lang)` can choose the language of the description (`lang` is `llm.prompt_language()` or `req.lang`).
 If omitted or `"ja"`, it is the same Japanese text as before, and `GUIDE` is also still Japanese.
 For a language that exists in `GUIDE_FORMS`, the text is built from it, and if the meaning of a basic expression is still the Japanese one in `MEANINGS`, it is replaced with the wording in `MEANINGS_BY_LANGUAGE`.
-For a language that does not exist in `GUIDE_FORMS`, a Japanese text is used (the same fallback as `llm.for_language(..., fallback="ja")` in a MOD's per-language table. §5.3).
+For a language that does not exist in `GUIDE_FORMS`, the English text is used (the same fallback as a MOD's translation table. §5.17).
 The meaning of an additional expression registered by the drawing side goes in as the registered text.
 The English wording is provisional (what language to use for the fragment added to English conversation prompts has not been decided).
 
@@ -3304,6 +3321,7 @@ llm.off_request(OWNER)
 | `targets` | The send functions to apply to (chosen with `send_targets(...)`). All if None. The Japanese name is treated as the name of a part, and it also applies to the same part of the per-language modules. If it is a name in `LANGUAGE_SEND_TARGETS`, only that language (§5.3, "per-language prompt modules") |
 | `after(req)` | After `orig` returned (it does not come on an exception). `req.result` is the answer. The return value cannot be changed (at most, reading the contents of the answer or fixing it in place) |
 | `write` | The MOD's log function. It writes the WARN when `fn` / `after` raises an exception |
+| `late` | If True, it is called in the stage after all `fn` of registrations that are not `late` (1.24.0. §5.18, "Order of the rewriting stages") |
 
 | `req` (`llm.Request`) | Contents |
 |---|---|
@@ -3316,12 +3334,15 @@ llm.off_request(OWNER)
 | `result` | The return value of `orig` (read from `after`) |
 | `memo` | A dict for passing values between before and after (use the owner's name as the key) |
 | `app` | The running app (looked up when read) |
-| `lang` | The language code of the prompt of this send (decided by the module of `target`. `ja` for the Japanese one, and `en` for `scripts.llm.english`) |
+| `lang` | The language code of the body of this send's prompt. Usually the same as `send_lang`. `ja` when `borrowed`. Choose the text to add and the markers to look for by this language |
+| `send_lang` | The language code of the sender (decided by the module of `target`. `ja` for the Japanese one, and `en` for `scripts.llm.english`). Decide the output language instruction by this language |
+| `borrowed` | True for a request that a Japanese function sent through a language module's sender inside a `lend_senders` block (the body is Japanese. The section below) |
 | `part` | The name of the part (the Japanese name of `target`. The name used when choosing with `targets=`) |
 
 | Rule | Reason |
 |---|---|
-| `fn` is in newest-registration-first order and `after` is oldest first | The same as the overlap when MODs hooked the send function on their own (§3.3.21) |
+| `fn` is in newest-registration-first order and `after` is oldest first. The `fn` of `late` registrations come after the registrations that are not `late`, newest first | The same as the overlap when MODs hooked the send function on their own (§3.3.21). `late` is where MODs that used to rewrite in `wrap_outgoing` (inside the send function) move to |
+| While `orig` is being called, `llm.current_request()` returns that `req` (1.24.0) | Rewrites of `wrap_outgoing` inside the send function can read the current request's language and name (§5.3) |
 | The loader installs the wrapper as the outermost layer after all MODs are applied. The send functions are made later and the game rebuilds them, so how to apply is left to `watch_aliases` | After a rebuild, it hooks again in the order of registration, so this wrapper, installed later, stays outside |
 | It applies once per request. If the send function is called again from inside the send function on the same thread, it passes through | A send function can pass through nested, under the language wrapper and an alias. The arguments rewritten on the outside are passed as they are to the second pass of a MOD that resends |
 | Exceptions in `fn` / `after` are caught and logged, and processing continues as if that MOD had done nothing (the value `fn` put in is also reverted) | One fault must not take down the whole request |
@@ -3907,6 +3928,8 @@ When v2.0.0 is made, the rows of this table are removed and `MIN_API` is raised.
 | `modfacility.maintain_buttons(app)` / `modfacility.press(app, index)` (build and press a building's choices yourself) | The integration API builds them at every rebuild (§5.8) | Calling them rebuilds or presses on the spot | 2026-10-21 |
 | `llm.text_limit(local_chars, path)` / `llm.runs_bundled_llm(path)` (cut the text to add only with the bundled llama.cpp) | Pass it without cutting (it fits in the bundled context length of 16384. §5.3, "Limit on text added to a request") | It works as before | 2026-10-31 |
 | `--worlds` of `tools\rebalance_saved_bgm.py` (an argument pointing at the skeleton's `worlds` folder) | `--saves` (the target to write changed from the skeleton to the save's `savedata.json`) | It is read as the `saves` folder under the same parent, with a WARN. The test is `tools/tests/test_rebalance_saved_bgm.py` | 2026-11-19 |
+| `ui.language()` (rounds every language but en to ja) | `i18n.locale()` for the screen language, and `i18n.context().world` for the language of words written to the save or the world's data (§5.17, "The language context") | Works as before. When called from a MOD's file, one WARN per MOD goes to `modloader.log` (the MOD's name and what to move to). The test is `tools/tests/test_i18n.py` | 2026-12-09 |
+| `battle_effects.language()` (the same answer as `ui.language`) | The same | The same | 2026-12-09 |
 
 #### Things to be changed in the next API (v2.0.0)
 
@@ -4444,7 +4467,7 @@ screen.paint(app) / screen.paint_party(app) / screen.refresh(app) / screen.say(a
 | Function | What it does |
 |---|---|
 | `apply_buttons` | Replaces `app.buttons` through `Clock.schedule_once(..., 0)`, and goes on to `refresh` and `paint` |
-| `paint` | Calls both `display_button_load(0)` and `hud.update_button_texts`. As the game does, the latter puts the text in the HUD's `button_texts` (a ListProperty) and lets the watcher paint it (it calls it directly when the value is the same as the current one, or with a HUD it cannot read). If it were only called directly, `button_texts` would stay stale, and when an inventory or crafting screen is closed, the game's repaint would return to the previous text, and `choices_painted` would not match either (VERIFICATION.md §3.134). `hud not found` is a sign that the HUD's structure has changed. While waiting (`is_button_enabled` is False), it does not call `display_button_load` (every call adds one of the game's dot animations. GAME.md §2.4) |
+| `paint` | Calls both `display_button_load(0)` and `hud.update_button_texts`. As the game does, the latter puts the text in the HUD's `button_texts` (a ListProperty) and lets the watcher paint it (it calls it directly when the value is the same as the current one, or with a HUD it cannot read). If it were only called directly, `button_texts` would stay stale, and when an inventory or crafting screen is closed, the game's repaint would return to the previous text, and `choices_painted` would not match either (VERIFICATION.md §3.134). As the game does, it passes each text through the game's translation table before putting it in (`ui.painted_texts`. 1.24.0). It used to put the raw text, and in English the page buttons were shown as `次` / `戻る` (VERIFICATION.md §3.152). `hud not found` is a sign that the HUD's structure has changed. While waiting (`is_button_enabled` is False), it does not call `display_button_load` (every call adds one of the game's dot animations. GAME.md §2.4) |
 | `paint_party` | Redraws the companion panel. Call it last after adding or removing party members |
 | `start_phase` | Starts your own phase without putting it on a `PhaseSpec`. If waiting, it first removes the running dot animation (`process_choice` starts one itself, so leaving it would make two. GAME.md §2.4) |
 | `run_phase` | Makes a throwaway phase whose `execute(choice_text)` calls `fn(app, *args)`, and passes it to `start_phase` (see the paragraph below). Used in place of the form where a MOD wrote its own phase class that had only `execute` |
@@ -4488,7 +4511,8 @@ ui.area_size(app, area_or_id)           # the scale of an area (village / town /
 ui.area_name(app, area_or_id, fallback="", limit=40)   # the name of an area. fallback if unreadable (the pair of facility_name)
 ui.is_facility_screen(buttons)  # whether it is a facility's choice screen (there is at least one button that leaves the facility, `ui.MOVE_PHASE_CLS`)
 ui.choice_key(choices, "売買する")   # the key, in the source text or the game's translation ("Trade" in an English world), present in a facility's choices dict (a sequence of button labels also works). None if there is none
-ui.choices_painted(app)   # whether the HUD has finished painting the current choices (`app.to_display_buttons`). True if unreadable
+ui.choices_painted(app)   # whether the HUD has finished painting the current choices (`app.to_display_buttons`). True if unreadable. The HUD's text is compared with the raw text or the translated text (`painted_texts`)
+ui.painted_texts(texts)   # the list of choice texts as the game paints them in the HUD (each passed through the game's translation table. 1.24.0)
 ui.battle_on_screen(app)  # whether the buttons now lined up are battle ones (to tell whether the game returned to the continuation of a battle right after a load. `107_` / `336_`)
 ui.put_back_party(app, [(id, entity)]) / ui.return_escaped(app)   # return those not in the list from custody (the protagonist goes to the front). Returns the ids that were returned and the ids that could not be found
 ui.player_to_front(app)                                        # move the protagonist to the front of the list. True if moved (when the game returns from custody, they go to the end)
@@ -5015,9 +5039,11 @@ The loader's integration API hooks the per-language send functions in the same w
 | `language_target(target, lang)` | The name of the target in the module for language `lang`. It does not check whether the function exists |
 | `base_target(target)` | The Japanese name of the target (the name the integration API treats as the part's name) |
 | `language_targets(target, *, languages=None)` | A tuple of the per-language targets corresponding to a Japanese target (the Japanese one is not included). Only those whose language module is loaded and which have a function of the same name (a function missing from the English version and the Traditional Chinese one that is not loaded are not included). It is empty before the LLM parts are loaded, and is complete after the re-apply that follows the deferral of the Japanese target being resolved (the English parts are loaded together with the Japanese ones; GAME.md §2.12.3) |
-| `prompt_language()` | The current prompt language. If `i18n.locale()` is in `PROMPT_PACKAGES`, that language; otherwise `ja` (whether the Japanese one is used for `ru` has not been measured) |
+| `prompt_language()` | The language of the prompt parts the game is using now (`i18n.context().module`). `ja` / `en` / `zh-Hant`. Under `ru` display it is `en` (the game uses the english parts and adds an output language instruction. GAME.md §2.12.3) |
+| `output_language()` | The language the LLM is asked to write in (`i18n.context().output`; the same as the screen language, `ru` under `ru` display). The default language of the output language instruction |
 | `prompt_module(part="llm_manager", lang=None)` | The module of the part for that language (the language-aware version of `manager()`). None if not loaded. `manager()` returns the Japanese one as before |
 | `Request.lang` / `Request.part` | The language of one send in `on_request`, and the name of the part (§3.3.42) |
+| `current_request()` / `request_language()` | The request (`Request`) this thread is sending now, and the language of its prompt. None / `prompt_language()` outside the send function. The entry point for choosing the language of text to add and markers to search for inside a `wrap_outgoing` rewrite (earlier, `prompt_language()` stood in. 1.24.0) |
 
 How per-language targets are handled.
 
@@ -5108,6 +5134,7 @@ with llm.lend_senders("llm_manager", "en"):
 |---|---|
 | `lend_senders(part="llm_manager", lang=None)` | The block. `part` is a part in `LANGUAGE_PARTS` (an unknown name raises `ValueError`). Omitting `lang` means `prompt_language()`. The `with` value is the Japanese part's module (None if missing) |
 | `lending()` | True while any `lend_senders` is lending |
+| `lending_here()` | True while this thread is inside a `lend_senders` block |
 
 Rules.
 
@@ -5118,8 +5145,11 @@ Rules.
 | Lending is serialized by a lock. Nesting on the same thread passes | If two overlap, the one that exits first restores the value the other lent |
 | In Japanese, when the part is not loaded, or when there is no language module, it lends nothing | There is nothing to lend. In Japanese, the Japanese send functions are used as they are |
 
-Requests go through the language send function, so the windows (`on_request` and others) receive them as requests of that language in `req.lang`.
+Requests go through the language send function, but the Japanese function builds the body.
+The windows (`on_request` and others) receive them with `req.borrowed` true, `req.lang` as `ja`, and `req.send_lang` as the sender's language.
+A MOD that chooses the text to add and the markers to look for by `req.lang` looks for Japanese markers and adds Japanese text (English text does not get mixed into the Japanese body).
 Because a Japanese prompt is sent through the English send function, the MOD adds the output language instruction (`add_language_rule` in the next section).
+`151_` adds it when `req.send_lang` is not Japanese.
 `151_` adds it only to requests made on a thread while that thread is calling the added function (it passes a callable to `managers` of `on_request`).
 A game function can send its request under a name different from the function's name (`colosseum_battle_summarizer` uses `guard_battle_summarizer`), so names cannot narrow it.
 
@@ -5129,32 +5159,40 @@ A prompt that a MOD builds itself (one passed to `llm.ask`) is written in Japane
 
 ```python
 message = llm.add_language_rule([{"role": "system", "content": PROMPT}, {"role": "user", "content": text}])
-limit = llm.for_language({"ja": 120, "en": 300}, fallback="ja")   # The MOD holds a per-language value for the character limit. A language without one uses the Japanese value
+limit = t.pick({"ja": 120, "en": 300}, _lang=llm.prompt_language())   # The MOD holds a per-language value for the character limit. A language without one uses the English value
 mark = llm.for_language({"ja": "【土地情報】", "en": "【Region information】"})   # None for a language without one
 ```
 
 | Name | Contents |
 |---|---|
-| `language_name(lang=None)` | The language name to embed in the prompt (`日本語` / `英語` / `繁体字中国語` / `ロシア語`). A language not in the table gets `LANGUAGE_NAME_FALLBACK` (`英語`) |
-| `language_rule(lang=None)` | An empty string for Japanese. Otherwise one line with the language name filled into `LANGUAGE_RULE` |
-| `add_language_rule(message, lang=None)` | A copy with `language_rule` appended, after one newline, to the end of the first system message of messages (or the first user message if there is no system message). It does not modify the game's list and dict (copied in the same way as `edit_turn`). If the instruction is empty, there is nowhere to add it, or it is already there, it returns `message` as is |
+| `language_name(lang=None, *, source=None)` | The language name to embed in the prompt (`日本語` / `英語` / `繁体字中国語` / `ロシア語`). A language not in the table gets `LANGUAGE_NAME_FALLBACK` (`英語`). If `source` is not Japanese, the name is in English (`LANGUAGE_NAMES_EN`; `English` for a language not in it) |
+| `language_rule(lang=None, *, source=None)` | An empty string when the language is the same as the prompt's source language (`source`; Japanese if omitted). Otherwise one line with the language name filled into `LANGUAGE_RULE`. If `source` is not Japanese, the wording is the English `LANGUAGE_RULE_EN` |
+| `add_language_rule(message, lang=None, *, source=None)` | A copy with `language_rule` appended, after one newline, to the end of the first system message of messages (or the first user message if there is no system message). It does not modify the game's list and dict (copied in the same way as `edit_turn`). If the instruction is empty, there is nowhere to add it, or it is already there, it returns `message` as is |
 | `for_language(table, lang=None, *, fallback=None)` | The value for that language from `{"ja": …, "en": …}`. If `fallback` is omitted it returns None when there is none (it falls back to neither Japanese nor English; this differs from `i18n.translator().pick`). This is so that a Japanese marker does not stand in as a marker for matching an English request. If `fallback` is given a language code, then when that language has no row (the value is None) the row of that language is used |
 
-Omitting `lang` gives `prompt_language()`.
+For `language_name` / `language_rule` / `add_language_rule`, omitting `lang` gives `output_language()` (the screen language); for `for_language` it gives `prompt_language()`.
 
-For a language that is not in a MOD's per-language table (text added to the prompt, character limits, fallback names), fall back to the Japanese original (`fallback="ja"`).
-The loader's own per-language tables (`lang` of `expressions.guide` and `prices.inn_room_name`) are likewise aligned to fall back to Japanese.
-The prompt modules of languages other than English have not been measured, so the fallback is aligned to the original text, which every table is certain to have.
-For a table where substituting another language's value would cause trouble, such as matching markers, do not pass `fallback`.
+A MOD that wrote its prompt in English (`"source_lang": "en"` in `mod.json`. §5.17) passes `source="en"`.
+Under Japanese display an instruction to write in Japanese is added in English wording, and under English display nothing is added.
+
+```python
+message = llm.add_language_rule(message, source=i18n.source_lang(__file__))
+```
+
+For a language that is not in a MOD's per-language text (text added to the prompt, character limits, fallback names), fall back to English.
+Text keeps the Japanese original in the code, writes other languages in `lang/<language>.json`, and is looked up with `t(original, _lang=language)` (§5.17). Values that are not strings (word lists, numbers) stay as a table in the code and are looked up with `t.pick(table, _lang=language)`.
+The loader's own per-language tables (`lang` of `expressions.guide` and `prices.inn_room_name`) are likewise aligned to fall back to English.
+The previous version fell back to the Japanese original (`for_language(..., fallback="ja")`). The game's prompt modules are Japanese, English and Traditional Chinese, and ru uses the English parts, so English is closer than Japanese.
+For a table where substituting another language's value would cause trouble, such as matching markers, use `for_language` without `fallback`, or search through the `prompts` window (§5.18).
 
 | Rule | Reason |
 |---|---|
 | `LANGUAGE_RULE` is "Do not translate names and ids that appear in the input; copy them as they are. Write newly written text (including descriptions and dialogue) and newly created names in {language}." (the original is the Japanese sentence) | With the previous wording (all text visible to the player, names included, in the specified language), a prompt that makes the model copy names and ids (the trait names of 346, the ids and names of 403) risked having the names translated. The rule for copying is held in this one line, and the same rule that each MOD had been adding was removed |
-For a language without a prompt package such as `ru`, `prompt_language()` is `ja`, so if you omit it no instruction is added (the module used for `ru` and the language of the answer have not been measured).
+Under `ru` display, the instruction with `lang` omitted is in Russian. The game's sender (`localized_request`) adds an instruction in the same direction, so two instructions go in (the language of the answer has not been measured).
 
 The character limit is held by the MOD as a per-language value and looked up with `llm.for_language` (the loader has no multiplier hook).
 The wording is provisional and has not been measured.
-To change it, edit one place: the constants `LANGUAGE_NAMES` / `LANGUAGE_NAME_FALLBACK` / `LANGUAGE_RULE` in `llm.py`.
+To change it, edit one place: the constants `LANGUAGE_NAMES` / `LANGUAGE_NAME_FALLBACK` / `LANGUAGE_RULE` in `llm.py` (the English wording is `LANGUAGE_NAMES_EN` / `LANGUAGE_NAME_FALLBACK_EN` / `LANGUAGE_RULE_EN`).
 The number of characters actually returned for the instructed character count has not been measured (there is one case where an instruction of 750 characters or fewer in `321_` got 1025 characters in English).
 
 #### Asking the LLM a single question from a MOD (`llm.ask`)
@@ -6233,6 +6271,7 @@ npcs.player_row(holder)                     # The relationship["player"] entry (
 npcs.life_log(app, character)               # The life record dict ({"460日前-416日前": text, …}). {} if unreadable
 npcs.life_log_text(app, character, limit=None)   # The same record as text to put in a prompt. Empty string if unreadable
 npcs.LIFE_LOG_MODULE                        # Where the game's function that builds the record lives (scripts.llm.context_manager)
+npcs.add_life_record(app, character, text, mark="〈労働の記録〉")   # Adds one line to the life record (1.24.0). True if added
 ```
 
 | Function | Rule |
@@ -6241,10 +6280,12 @@ npcs.LIFE_LOG_MODULE                        # Where the game's function that bui
 | `player_row` | Reads both a runtime Character (attribute `relationship`) and a save's raw-data dict (item `relationship`). What it returns is the entry itself and not a copy, so rewriting it changes the character's entry. It does not create the entry when there is none (creating it would give an entry missing `affinity_text` and others). The earlier name `_player_row` also points to the same function |
 | `life_log` | Calls the game's own `get_life_log_text(app, character)`. Despite its name, the return value is a dict (GAME.md §2.25). `{}` if it is not a dict, the function cannot be looked up, or it raises. Exceptions are not recorded (it is called every time in the middle of building prompts) |
 | `life_log_text` | Turns the same return value into `str()` (a dict stays in Python's dict notation). An empty string if empty. If it exceeds `limit` characters, it is cut at `limit` characters and "…" is appended (None does not cut) |
+| `add_life_record` | Adds one entry to `character.life_log` in the same shape the game writes, `{"day_start", "day_end", "summarized_count": 0, "content": mark + text + newline}`. If `start` / `end` are omitted, today (`ui.game_day`). `text` is written in the world's language (`i18n.context().world`) (the game passes this record to the LLM untranslated). `mark` (the leading mark) is also passed in the world language's form (the game's translation table holds the marks only inside whole-sentence regex rows and cannot look up a mark alone, so it is not translated). If the character has no record, today cannot be read, or the text is empty, it adds nothing and returns False |
 
 Use `is_dead` in place of a copy that looks only at `config` and misses the death of a modnpc character.
 Use `player_row` in place of the form that looked up `relationship` by both attribute and item and pulled out `"player"`.
 Use `life_log` / `life_log_text` in place of the form that looked up the game's function from `sys.modules` wrapped in `try`.
+Use `add_life_record` in place of the form where `349_` / `350_` / `351_` copied the same dict shape and added it to `life_log` directly.
 
 The test is `tools/tests/test_parts_misc.py`.
 
@@ -6289,6 +6330,7 @@ t("宿に泊まった。")                                  # The translation in
 t("{name}は{days}日働いた。", name=name, days=days)  # Look up the form before filling, then fill
 t.pick({"ja": "回復", "en": "recovery"})             # Look up a per-language dict in the same order
 t.lang()                                             # The same as i18n.locale()
+t.languages()                                        # The languages this MOD has translation tables for (the source language is not included)
 i18n.locale()                                        # The game's language code (ja / en / zh-Hant / ru …)
 
 KINDS = {"food": i18n.mark("食べ物")}                # Mark an original placed in a constant with mark,
@@ -6315,10 +6357,12 @@ with i18n.override("en"):                            # For tests and tools. Only
 
 | Rule | Content |
 |---|---|
-| Key | The Japanese original itself. No ID is assigned. If the original is rewritten, the key changes too, so the translation is attached again (the extraction tool reports old keys) |
+| Key | The Japanese original itself (for a MOD that sets `"source_lang"`, the original in that language. See "MODs whose source text is not Japanese" below). No ID is assigned. If the original is rewritten, the key changes too, so the translation is attached again (the extraction tool reports old keys) |
 | Key with context | The key of `t(original, _ctx="札")` is `original + "\n#" + context` (in JSON `"素材\n#札"`). It is built by `i18n.context_key`. `_ctx` is a reserved keyword and is not used as an embedded value. `mark(original, _ctx=…)` is picked up with the same key |
 | Lookup order | The current language, then `en`, then the Japanese original. An empty-string translation is skipped as having no translation. With `ja` the table is not consulted (nor is the context looked at). A call with context goes: the current language with context, then without context, then `en` with context, then without context, then the original |
-| Embedding | `t(original, name=value)` looks up the translation and then fills it with `frames.safe_format` (§5.2). Unknown names stay as `{name}`, and a broken format does not raise. If no values are passed it does not touch the format. The original (a dict for `pick`) is a positional-only argument, so `text` and `choices` can be used as names of fill-in slots. The only reserved name is `_ctx`, which cannot be used for a slot (the extraction tool counts it as a problem) |
+| Embedding | `t(original, name=value)` looks up the translation and then fills it with `frames.safe_format` (§5.2). Unknown names stay as `{name}`, and a broken format does not raise. If no values are passed it does not touch the format. The original (a dict for `pick`) is a positional-only argument, so `text` and `choices` can be used as names of fill-in slots. The reserved names are `_ctx` and `_lang`, which cannot be used for a slot (the extraction tool counts it as a problem) |
+| Naming the language | `t(original, _lang=language_code)` and `t.pick(dict, _lang=…)` look up in that language instead of the current one (the order is that language → `en` → the original). Text added to the game's prompts is looked up in that prompt's language (`p.lang` in §5.18), not the screen language |
+| Empty-string values | `t.pick` skips an empty string as a missing value. With `_empty=True` it also accepts an empty string as a value (a joiner table such as `{"ja": "", "en": " "}`. 1.24.0) |
 | Non-string values | Returned as is (passing None or a number does not crash) |
 | Language | Read on every call (it changes midway on the settings screen). The order of deciding is `override`, then `scripts.languages.language`, then the environment variable `IML_LANG` (`ja` / `en` / `zh-Hant` …; ignored if empty), then `ja`. `IML_LANG` is consulted only when `scripts.languages` does not exist (tools outside the game), and if the language cannot be read inside the game it is `ja`. `ui.language()` is a function that rounds anything other than `en` to `ja`, and its return value is kept as it is (it consults neither `override` nor `IML_LANG`) |
 | Loading the table | Only once, the first time each language is looked up. Translation functions in the same MOD's folder use the same table. It works with the original even if the table is missing or unreadable. A fixed table is read from the next injection |
@@ -6350,6 +6394,63 @@ A call with context is not written if it was found with the key without context,
 What has been recorded is remembered only during an injection (the same boundary as the log's generation rotation; §1.5).
 Translation does not stop even if it cannot be written.
 
+#### The language context (`i18n.context()`)
+
+The game's language is not one value.
+The screen can be Russian while the prompt parts are English (GAME.md §2.12.3).
+The loader returns the language split into four.
+
+```python
+lang = i18n.context()
+lang.screen    # the screen language (locale()). ja / en / zh-Hant / ru …
+lang.module    # the language of the prompt parts the game is using now. ja / en / zh-Hant (ru is en)
+lang.output    # the language the LLM is asked to write in. The same as the screen language (ru for ru)
+lang.world     # the language of the current world (app.world_dict["language"]). The screen language while there is no world
+i18n.prompt_module_language("ru")    # "en"
+```
+
+| Where it is used | Language |
+|---|---|
+| A MOD's text shown on screen | `screen` (the default of `t()`) |
+| Text added to the game's prompts, and markers searched for there | That prompt's language (`p.lang` of the window. §5.18). Outside the window, `module` (`llm.prompt_language()`) |
+| The instruction for the answer's language | `output` (`llm.output_language()`. The default of `add_language_rule`) |
+| Words written to the save | `world` |
+
+| Rule | Reason |
+|---|---|
+| Screen language → parts language is in one place, `PROMPT_MODULE_LANGUAGES`. A language not in it is `en` | ru has no parts of its own and used the english parts (GAME.md §2.12.3). Other languages have not been measured |
+| `world` is the value in the world's dict. Within what was measured (ja, en) it was always the same as the screen language | Worlds are separate per language and cannot be loaded under another display language. The way it is decided is aligned with the world |
+| It is read on every call. `override()` affects all four | It changes partway through from the settings screen |
+
+#### MODs whose source text is not Japanese (`"source_lang"`)
+
+A MOD whose text is written in English or another language puts the source language code in `mod.json`.
+
+```json
+{"entry": "my_mod.py", "api": 1, "source_lang": "en",
+ "name": {"en": "My mod", "ja": "私の MOD"}}
+```
+
+```python
+t = i18n.translator(__file__)
+t("Stayed at the inn.")              # The original under English display. Under Japanese display it looks up lang/ja.json
+```
+
+| Rule | Details |
+|---|---|
+| Source text | Write the source in the `source_lang` language and pass it through `t()` where it is shown. The table keys are the originals in that language |
+| Lookup order | When the current language is the source language, no table is looked up. Otherwise the current language → `en` → the original, and when the source is `en` it does not fall back to the `en` table (the current language → the original) |
+| Japanese table | `lang/ja.json`. Create it with `python tools/i18n_extract.py --lang ja --init <MOD>` |
+| Table of the source language | Not created. If one is placed it is not looked up, and `i18n_extract.py --check` and `check_mods.py` count it as an unused table |
+| Not written, or empty | `ja` (the same as existing MODs). A non-string value also works as `ja`, and `check_mods.py` counts it as a problem |
+| How to read it | `i18n.source_lang(__file__)` or the translation function's `t.source`. `mod.json` is read only once, the first time it is looked up |
+| `pick` | Regardless of the source language, the current language → `en` → `ja` |
+| Name and description in `mod.json` | `{"en": …, "ja": …}` as before. Without `ja`, `en` is shown on the Japanese screen too |
+| Prompts it builds itself | If written in English, `llm.add_language_rule(message, source="en")` (§5.3 "Output language instruction") |
+| Matching the game's prompts | The game has a prompt module per language (§5.3). A MOD that writes only English markers matches only under English display. `llm.for_language({"en": …})` returns None under Japanese display, so it can do nothing in a language that has no marker |
+
+The source text of the loader and the tools (`tools`) stays Japanese.
+
 #### Matching the game's text (`game_forms` / `game_translations` / `game_patterns`)
 
 Text that the game writes to the screen, conversation log and save (button text, the keys of a facility's `choices`, the `<行動: …>` notation, relationship words, sentences of the life record) goes through the game's translation table, so it is written in English in an English world (`売買する` becomes `Trade`, `<行動: 話しかける>` becomes `<Action: Talk>`, `初対面` becomes `Stranger`).
@@ -6376,6 +6477,9 @@ for regex in i18n.game_shapes("報酬として{}Gを貰った。"):
 | `game_patterns(pattern)` | When given the same text as the original `pattern` in the regular-expression table, a tuple of the original's regular expression and a regular expression made from the game's language replacement text. When the original is not in the table, under Japanese display, when that language has no replacement, or when it cannot be built, only the original's one. For an original that is not in the table and cannot be read as a regular expression, `re.error`. A compiled regular expression is also accepted |
 | `game_shapes(template, sample="4096", fill=r"\d[\d,]*")` | A tuple of regular expressions made by filling the sample `sample` into the `{}` of the Japanese template `template`, passing it through `game()`, and replacing the sample in the answer with `fill`. Used for text the game assembles and then translates with `tr`, where the regular-expression table's row is not known (the arena's reward text; `233_` and `334_`). The rewriting by MODs that wrap `tr` (such as the currency name) is included. A template without `{}` gives the game-language text itself. Under Japanese display, when it is not translated, when the template has `{}` but the sample does not remain in the answer, or when it is not a string, an empty tuple; the caller matches the original form itself |
 | `squash(text)` | The text with all whitespace removed (for matching notations: `<Action: Talk>` and `<Action:Talk>` are seen as the same) |
+| `action_text(body, lang=None)` | Builds the action notation `<行動: body>` of the conversation log with the head of language `lang` (`<Action: ` in English). With `lang` omitted, the world's language. The head is taken from the `<行動: 話しかける>` row of the game's translation table, and a language without a head uses the English head. The MOD holds the translation of the body |
+| `action_body(text)` | The contents if the text is the action notation of any language, otherwise None (differences in whitespace are ignored) |
+| `action_heads()` / `ACTION_HEADS` | Language code → head of the notation. When the table cannot be read, `ACTION_HEADS` (ja, en, zh-Hant and ru copied from the game's table of 2026-12) |
 
 How `game_patterns` builds the translated form.
 The literal characters of the replacement text (`You decided to stay for \1 months.`) are matched as they are, and references such as `\1` turn the contents of that group in the original (`\d+`) into a named group `(?P<g1>…)`.
@@ -6405,10 +6509,12 @@ python tools/i18n_extract.py                    # For MODs that have a table, ad
 python tools/i18n_extract.py --prune            # Remove keys that disappeared from the source from the table
 python tools/i18n_extract.py --check            # Show discrepancies without rewriting. Exit code 1 if any
 python tools/i18n_extract.py --lang zh-Hant 409_fix_crafted_item_type   # The table of another language, only that MOD
+python tools/i18n_extract.py --lang ja --init my_mod                   # Create a Japanese table for a MOD whose source is English
 ```
 
 - The order is the order of appearance of originals (by file relative path, then by line within it). Existing translations are kept, and keys not in the source are left at the end and reported until `--prune` is added
 - A table is newly created only with `--init`. It is not created for a MOD that has no translation function calls at all
+- A table of the source language (`"source_lang"`; `ja` if absent) is not created. If one exists it is counted as an unused table
 - Output is UTF-8. Line endings match the existing file. A table that cannot be read, is not flat, or has the same key twice is not rewritten
 - For the loader's own text, pass `instantale_modloader` in place of a MOD name
 - For text of the tools' screens (.py directly under `tools`), pass `tools`. The table is `tools/lang/en.json`. It does not look under `tests` and `drive`
@@ -6480,6 +6586,98 @@ On an English screen, fixed widths set to suit Japanese (button character counts
 
 The tests are `tools/tests/test_i18n.py` and `tools/tests/test_i18n_extract.py` (matching the game's text is `tools/tests/test_i18n_game_match.py`, and the tool screens are `tools/tests/test_tools_language.py`).
 Examples of conversion are `409_fix_crafted_item_type` (spelling of keys to add), `345_date_display` (text of a setting's default) and `351_blacksmith_overhaul` (screen text, and names that double as item keys).
+
+### 5.18 `instantale_modloader.prompts` (the window that rewrites the game's prompts regardless of language)
+
+The game keeps the functions that build prompts in a separate module for each language, and even the same function is written differently in each language (GAME.md §2.12.3).
+Headings are `【クエスト情報】` / `[Quest Information]` and bullets are `- 売買の提案の場合:` / `- For trade offers:`, so a Japanese marker does not hit in an English prompt.
+The window takes on this difference in one place in the loader.
+A MOD opens a window for each game function (request name) and points at places with Japanese markers.
+
+```python
+from instantale_modloader import i18n, prompts
+
+t = i18n.translator(__file__)
+conv = prompts.window(OWNER, ctx, "conversation_facilitator", write=write)
+
+@conv.edit
+def add_trade_rule(p):                              # once before sending. p is a Prompt
+    p.line("- 売買の提案の場合:").after(t("  - 値段を必ず添える。", _lang=p.lang))
+    p.section("【クエスト情報】").append(t("- 期限: {days}日", days=days, _lang=p.lang))
+    p.rule(t("取引の提案には値段を添える。", _lang=p.lang))   # at the end of the first system
+    if p.has("【土地情報】"):
+        ...
+
+@conv.answer
+def read(req):                                      # after the answer comes back (req.result)
+    ...
+```
+
+| Name | Contents |
+|---|---|
+| `window(owner, ctx, managers=None, *, write=None, targets=None, late=False)` | Opens a window. `managers` is one request name, a collection of names, `fn(name) -> bool` or None (all). It also reaches the senders of the per-language modules (it sits on top of `llm.on_request`. §3.3.42). Reopening with the same owner, the same `managers` and the same `late` replaces it. `late=True` is the later stage (the table below. 1.24.0) |
+| `Window.edit(func)` | Decorator. Calls `func(p)` before sending. To change the return type, put it in `p.req.structure` |
+| `Window.answer(func)` | Decorator. Calls `func(req)` after the answer comes back (`after` of `on_request`) |
+| `Prompt.manager` / `.lang` / `.context` / `.req` / `.messages` | The request name, the language of this prompt's body (`llm.Request.lang`. §3.3.42), `i18n.context()`, the original `llm.Request`, and a copy of the current messages |
+| `Prompt.site` | The destination name for logs (the provider name, with `_ns` at the end for a send without structure. The same form as the former `site` of `wrap_outgoing`. 1.24.0) |
+| `p.line(marker, *, role=None)` | The `Spot` of the line containing the marker. `after(text)` (adds the next line), `before(text)`, `replace(text)` (replaces the whole line), `append(text)` (continues at the end of the line), `text`, `found` |
+| `p.section(heading, *, role=None)` | The `Spot` from the line after the heading up to just before the next heading (`【` or `[` + capital at the start of a line). `append` / `after` add after the last line of the section |
+| `p.replace(marker, text)` | Replaces the marker's form in the current language with `text`. It does not search the map's partner of a line that merely contains the marker (the whole line). To replace the whole line, use `p.line(…).replace` |
+| `p.rule(text, *, role="system", unless=None, sep="\n", strip=True)` | Adds at the end of the first system (or the first user if there is none), separated by `sep` |
+| `p.append(text, *, role="user", last=True, unless=None, sep="\n", strip=True)` | Adds at the end of the last user. `strip` is what is trimmed from the end of the text before adding (True trims spaces and newlines, a string trims those characters, False trims nothing) |
+| `p.content(i)` / `p.set(i, text)` | The text of the `i`-th message / replaces the whole text (for shapes whose place cannot be pointed to by a marker) |
+| `p.sub(regex, replacement, *, role=None, count=0)` | Applies `re.subn` to the text of every message (only that message's with `role`) and returns the number of replacements. It does not look up through the map, so choose the per-language regex with `t.pick(table, _lang=p.lang)` and pass it (1.24.0) |
+| `p.each(fn, *, role=None)` | Passes the text of every message through `fn(text)` and replaces it when a string comes back. Returns the number replaced. Where the shape that rewrote texts one by one with `llm.wrap_outgoing` moves to (1.24.0) |
+| `p.batch(fn, *, role=None)` | Passes the non-empty message bodies as a list to `fn(list of bodies)`, and if a list of the same length comes back, replaces only the messages that changed. Returns the number replaced. If there is no body, `fn` is not called. A return value that is not a list, or has a different length, replaces nothing. The destination for the form that used to rewrite bodies with `llm.wrap_outgoing` by looking at the whole request (1.24.0) |
+| `p.insert(i, role, text)` | Inserts one message before the `i`-th (at the end with `len(p.messages)`. 1.24.0) |
+| `p.find(marker)` / `p.has(marker)` | The marker's form in the current language (None if absent). Not counted as a miss |
+| `candidates(marker, lang, manager=None, *, exact=False)` | The candidate texts to search for the marker in language `lang` (in the order below). With `exact=True`, the map's partners of lines that merely contain the marker are left out |
+| `forms(marker, lang, manager=None, *, exact=False)` | Only the forms from `candidates` to search for in that language's prompt (outside Japanese the Japanese marker is left out, and long forms that contain another form are left out). For MODs that search or count markers outside the window |
+| `function_of(request name)` / `MANAGER_FUNCTIONS` | The name of the function that builds the prompt for a request name (`field_event_evaluator` → `quest_referee_event_evaluate_new` and so on. §2.9). The map is keyed by function names, so the window converts with this before looking up |
+| `misses()` | The counts of markers that were not found, `{(owner, request, language, marker): count}` |
+
+The order in which a marker is looked up as text in the current language.
+
+| Order | Source | Contents |
+|---|---|---|
+| 1 | The marker itself | Japanese prompts, and language-neutral markers such as `- vfx:` |
+| 2 | The hand-fixed table | `runtime/instantale_modloader/data/prompt_map_fixes.json`. `{language: {request name or "*": {marker: text or [texts]}}}`. Holds the places where the map misses |
+| 3 | The prompt map | `runtime/instantale_modloader/data/prompt_map.json`. The partner line of the Japanese line that contains the marker. The function of the request name first, other functions after. A line identical to the marker comes before a line that merely contains it |
+| 4 | The game's translation table | `i18n.game_forms(marker)`. Text the game passes through `tr` before putting it in the prompt (such as the rule lines for conversation choices) |
+
+| Rule | Reason |
+|---|---|
+| If a marker is not found, only that operation does nothing. One `prompts: … not found` line goes to `modloader.log` for each owner, request, language and marker | The request does not fall over when the game's text changes. The misses can be sent to fixing the map |
+| Places are decided per line. Inserting in the middle of a line works only in the language where the marker itself is present (`p.replace`) | The map holds pairs of lines. Translation changes the word order inside a line, so a position inside a line is not decided across languages |
+| The game's messages list and dicts are not rewritten (copy and replace) | The same as `llm.edit_turn` |
+| The same text is not added twice (`rule` / `append`. `unless` can name a different mark) | It does not pile up even if a window hits one request twice |
+| Text to add is looked up with `t(original, _lang=p.lang)` | Under ru display the prompt is English. Looking up in the screen language puts Russian text into an English prompt |
+| MODs that used to rewrite texts with `llm.wrap_outgoing` move to a `late=True` window (1.24.0) | The `wrap_outgoing` layer is inside the sender and ran after the window's rewrites, starting from the MOD registered last. The `late` stage is called in the same order after all windows that are not `late`, so when several MODs add to the same request the order stays as before |
+| Moving to `late` keeps the order as before only when every MOD that stays in `wrap_outgoing` is applied before the MODs that move. In 1.24.0 only `130_` (the currency word), which is applied first, stays, and every other MOD that rewrote in `wrap_outgoing` (including the replacement rules of `111_`) moved to `late` | `wrap_outgoing` runs the MOD applied later first. If a MOD applied later stays in `wrap_outgoing`, the MODs moved to `late` come to run before it. The application order is not the numeric order (`load_order.json`). Rewrites that stay in `wrap_outgoing` read the current request's language with `llm.request_language()` (§5.3) |
+
+Order of the rewriting stages (one send).
+
+| Order | Stage | Order within |
+|---|---|---|
+| 1 | Windows and `llm.on_request` (not `late`) | Newest registration first |
+| 2 | `late=True` windows and `on_request` | Newest registration first |
+| 3 | MODs hooking the sender on their own (`ctx.wrap`) | The order of the hooks' overlap |
+| 4 | `llm.wrap_outgoing` (the send layer. The three local points and cloud aliases) | Newest registration first |
+
+#### The prompt map (`tools/prompt_map.py`)
+
+```powershell
+python tools/prompt_map.py              # build from the exe at game_path in settings\gui.json and write it
+python tools/prompt_map.py --exe <exe>  # name the exe
+python tools/prompt_map.py --check      # whether the written map was built from the current exe (exit code 1 if not)
+```
+
+The tool takes the strings of the Japanese and per-language prompt modules from the exe's Nuitka constants (GAME.md §1) and aligns them per function.
+Function names are taken from recon's `out/recon/targets.txt` (rebuild after recon when the game's version goes up).
+The text constants that were paired are split into lines, and only pairs of lines containing Japanese are written to the map.
+Measured with hand-written English markers, the automatic alignment hits about 80%, and 96% of the map's English lines were present in the bodies of recorded English requests (VERIFICATION.md §3.152).
+The Traditional Chinese alignment has not been checked by eye.
+Misses go in the hand-fixed table. The tool does not rewrite the hand-fixed table.
 
 ---
 
@@ -6678,4 +6876,4 @@ When writing a new MOD, it is quickest to read an existing MOD that uses a simil
 - A native crash (`%LOCALAPPDATA%\CrashDumps\instantale.exe.*.dmp`) is not a Python exception.
   It is left in neither `crash_log.txt` nor `001_`, and analysis needs cdb/WinDbg
 
-<!-- ja-source: 0=da39a3ee5e 1=93f148b191 2:0=dcc205e22f 3=eddb10fb1b 4:1=ab128de054 5:1.1=759f08bb30 6:1.2=34ebeebf37 7:1.3=d675bacf5f 8=52d3d2d5dd 9:1.4=5cb057a2f6 10:1.5=e76c0486e7 11:2=f22361b010 12:2.1=f5dc391240 13:2.2=d7e9f9ba24 14:2.3=b48b14677c 15:2.4=a34316e28c 16:2.5=9c1487d372 17:2.6=48bccca5e0 18:2.6.1=63cc38134b 19:2.6.2=0d28855aa8 20:2.7=9bed4de0a4 21=31213c107c 22=5d373d2439 23=af1229a4a1 24=c14a3de6f8 25:3=6564a8cc05 26:3.0=c9d0fb3fa3 27=83a79f2b47 28=bc8862b4a6 29=71f6b19a4d 30=33a51a43f3 31=15ab00f733 32=18a80c74d1 33:3.1=daa8343989 34:3.1.1=b64442ee85 35:3.1.1.1=423b8aecc8 36:3.1.2=669dd2fd3b 37:3.1.3=67c49b43e8 38:3.1.4=fe35efb5ce 39:3.1.5=4f3e43f43a 40:3.1.6=08fe577009 41:3.2=819aa1e0ea 42:3.2.1=825a22819a 43:3.2.2=4303f38198 44:3.2.3=0f5c638c52 45=3e0d79c484 46=5f7a6e2fa4 47=228508f65f 48=602434b2a5 49:3.2.4=8c6a0c0286 50:3.2.5=8b0ba8cb44 51=2d560618ac 52:3.3=ccc08025c4 53:3.3.1=e6989de5c2 54:3.3.2=df63d71064 55:3.3.3=b0923e709e 56:3.3.4=5036dab595 57:3.3.5=c8d65cf561 58:3.3.6=2c10519395 59=5a07795b57 60=47e6b5f781 61:3.3.7=0259e590b6 62:3.3.8=f30c482720 63:3.3.9=3059d483d8 64:3.3.10=0563d9e684 65:3.3.11=47a4899c82 66:3.3.12=2d79f8007a 67:3.3.13=eb50e51375 68:3.3.14=d310325279 69=495067084f 70=60779f0a33 71:3.3.15=d2a7635264 72:3.3.16=2c4292a9c7 73:3.3.17=a2ea6c0e9b 74=59066235f2 75:3.3.18=f80d4a9e84 76:3.3.19=fa94cfbe13 77:3.3.20=89d10e1e3a 78:3.3.21=1b0be2a6c3 79=53190dac13 80=ad1d5a5680 81=2a2d50df2c 82:3.3.22=db89bbbb48 83:3.3.23=91300683f7 84:3.3.24=44829e4742 85:3.3.25=971f4553ad 86:3.3.26=bc4e0b32e9 87:3.3.27=6e979329f5 88:3.3.28=7808cb537a 89:3.3.29=1a57352cad 90:3.3.30=32924636e1 91:3.3.31=1b376ef9a3 92:3.3.32=20511a74b7 93:3.3.33=f3deeb3cfb 94:3.3.34=6e1d6ac14d 95:3.3.35=ac06ba9709 96:3.3.36=0781039c22 97:3.3.37=56a09fdd06 98:3.3.38=9506ae9b70 99:3.3.39=96a85bf146 100:3.3.40=65aecf253a 101=83098b7153 102:3.3.41=09bb549d3b 103:3.3.42=a1e182a579 104=bf5ff31919 105:3.3.43=fe63b2e1aa 106:3.4=862ff6edb5 107=5f1b38be63 108=b751386c06 109:3.5=083edf01e1 110:3.6=f14c9746cc 111:3.6.1=58a6a048e5 112=8f8917a0fe 113=4f7cfca0fc 114:3.7=8f6f15b896 115:3.7.1=566739e1e4 116:3.7.2=564d42fe0f 117:3.7.3=f2663ba8b5 118:3.8=3fcb5913dd 119:3.8.1=93792c627c 120:3.8.2=da6adc0a71 121:3.8.3=a24f6b3e52 122:3.9=b7c53c6e28 123=bda12805b5 124=19cf20c85c 125=9c871cd83a 126:3.10=b3382be645 127:3.11=87e84801b2 128:3.11.1=010bfac603 129:3.11.2=035afec503 130:3.12=d9b2258d23 131=293c89517f 132=4f788425a5 133:3.12.1=512a8e90de 134:4=746db00dc1 135:4.1=daadd3dc07 136:4.2=be99048a0b 137:4.3=c52d75a1cb 138:5=dcc8924a80 139:5.1=18b6dbd75a 140:5.1.1=c2c759eac3 141:5.1.2=a645b93026 142:5.1.3=7b8e38476e 143:5.2=c6eddc5787 144:5.3=f2090e23b5 145=b653d81bfc 146=26c2e9ac39 147=45923c0805 148=5c1b7289bc 149=a9dda5b27c 150=f6cc527bd7 151=515426c941 152=c38b27fbcd 153=17a804fe73 154=fd453ab17b 155:5.4=20854313ad 156=53b7e9c50f 157=fab98d9cd7 158=5563e64852 159=36c5072f25 160:5.5=b49d6124fc 161:5.6=89b9d02658 162:5.7=96754ce583 163=d1c940c4d9 164=8be3c7c749 165=f6bb78daf3 166:5.8=7b0b98a8a3 167:5.9=ec61575a1c 168:5.10=ba0ae01f0f 169:5.11=8d9d587bca 170:5.12=da8a9b0a3d 171:5.13=c5b06df96b 172:5.14=b745b94c40 173:5.15=e7db53e25e 174:5.16=7012701219 175:5.17=fa49875d07 176=a5109680c3 177=7d8c0f97c7 178=deec8b7ce6 179=bf0bc7dd79 180:6=812a55ad08 181:6.1=ef2ace5cb0 182:6.2=52cd96fe06 183:6.3=e471c910b0 184:6.4=fd32bdf997 185:7=2c0dd3e0ba 186:7.1=87b1177a92 187:7.2=19063c3d86 188:7.3=e6dfa43773 189:7.4=968b988efc 190:7.5=ed02584352 191:8=f5c3667d8a -->
+<!-- ja-source: 0=da39a3ee5e 1=18005c37ef 2:0=f9b05ea164 3=eddb10fb1b 4:1=ab128de054 5:1.1=f447acb6cd 6:1.2=5f8bd82f48 7:1.3=5d287fee1e 8=26521d0794 9:1.4=cc32eca2f3 10:1.5=83a9852074 11:2=f22361b010 12:2.1=f5dc391240 13:2.2=23aab3d0ea 14:2.3=4d1533f4f2 15:2.4=a34316e28c 16:2.5=795f122d39 17:2.6=68d4614085 18:2.6.1=f5070781e0 19:2.6.2=95d4d52a59 20:2.7=cb2a1a6443 21=22ca6fbb52 22=c6047d887a 23=af1229a4a1 24=ad90f192c5 25=76f550a6d9 26:3=6564a8cc05 27:3.0=4153d59f6b 28=1c70ee22dd 29=3584bb11f2 30=e00b665968 31=33a51a43f3 32=15ab00f733 33=18a80c74d1 34:3.1=daa8343989 35:3.1.1=9c713b5c4e 36:3.1.1.1=8fa06d37b8 37:3.1.2=669dd2fd3b 38:3.1.3=25943c0f59 39:3.1.4=74afc336dc 40:3.1.5=b5b631c336 41:3.1.6=d748581ce5 42:3.2=819aa1e0ea 43:3.2.1=66c9a04aa0 44:3.2.2=6372530c5e 45:3.2.3=0f5c638c52 46=7444ddc38c 47=c31b69043d 48=e87f50e6ce 49=cdb088a9ff 50:3.2.4=cc5f7bab9f 51:3.2.5=8bc2c2909e 52=e2ef3246fb 53:3.3=86a7d02a0a 54:3.3.1=d5e03812fe 55:3.3.2=1b9df5fa89 56:3.3.3=f62177baec 57:3.3.4=6941085ffb 58:3.3.5=00503ef584 59:3.3.6=7735a30324 60=38eea4c1c9 61=47e6b5f781 62:3.3.7=84cfa22c54 63:3.3.8=f30c482720 64:3.3.9=3059d483d8 65:3.3.10=0563d9e684 66:3.3.11=f812dcd8d9 67:3.3.12=2d79f8007a 68:3.3.13=c2191b1046 69:3.3.14=3d69e471ce 70=4d20c9da33 71=60779f0a33 72:3.3.15=30e2c2a09b 73:3.3.16=588e022c89 74:3.3.17=a2ea6c0e9b 75=59066235f2 76:3.3.18=f80d4a9e84 77:3.3.19=cf7c48b940 78:3.3.20=b7df25e66b 79:3.3.21=98de2e0b33 80=53190dac13 81=ad1d5a5680 82=721b26d03b 83:3.3.22=6c7c3c1d4a 84:3.3.23=aadd760bb8 85:3.3.24=44829e4742 86:3.3.25=b9e330f701 87:3.3.26=481b73e347 88:3.3.27=ab2c9a2772 89:3.3.28=b1d433e1ec 90:3.3.29=604102ba82 91:3.3.30=f99f334ae7 92:3.3.31=4771e33f6d 93:3.3.32=b2a5a5c364 94:3.3.33=f3deeb3cfb 95:3.3.34=6e1d6ac14d 96:3.3.35=ac06ba9709 97:3.3.36=0781039c22 98:3.3.37=533c42a602 99:3.3.38=9506ae9b70 100:3.3.39=db8e8389eb 101:3.3.40=65aecf253a 102=83098b7153 103:3.3.41=9b6ef392a9 104:3.3.42=1fe0520e7f 105=bf5ff31919 106:3.3.43=fe63b2e1aa 107:3.4=44d6717037 108=6cf7026613 109=b2b5ff1273 110:3.5=8ba6176887 111:3.6=8e27900eef 112:3.6.1=2d830e93f8 113=1993dfec7b 114=4f7cfca0fc 115:3.7=2fb1bc4039 116:3.7.1=baa7ee5d0e 117:3.7.2=bac9f90978 118:3.7.3=1f2409ad35 119:3.8=e0202eee34 120:3.8.1=8945dea491 121:3.8.2=c8e6dbf806 122:3.8.3=104f57822c 123:3.9=b7c53c6e28 124=cd2849865f 125=d6bb8897a2 126=9c871cd83a 127:3.10=10d2ba1df1 128:3.11=1c00e83d2d 129:3.11.1=91c53b2228 130:3.11.2=808d7654a5 131:3.12=6f70415833 132=bdbcc5008c 133=b0f1687a9c 134:3.12.1=1a1cea8a50 135:4=746db00dc1 136:4.1=98e54242c8 137:4.2=50ea552c43 138:4.3=c94e49a635 139:5=8e2866db2c 140:5.1=18b6dbd75a 141:5.1.1=8beec608ff 142:5.1.2=25d85622f3 143:5.1.3=a962a94cb0 144:5.2=4247c1d070 145:5.3=d8bc550f83 146=aee98bb016 147=26c2e9ac39 148=939e7714ad 149=ba5e00746f 150=be1e409923 151=7502a035de 152=515426c941 153=c38b27fbcd 154=17a804fe73 155=fd453ab17b 156:5.4=1f57ee0768 157=5ab3cd923a 158=1f04fef69b 159=ffb16dfd35 160=36c5072f25 161:5.5=68e157fe8a 162:5.6=fba0ec2966 163:5.7=ace8f2d9bb 164=ea662cb706 165=841e893878 166=c314ccdaae 167:5.8=136ec6b560 168:5.9=6be48dfb65 169:5.10=ba0ae01f0f 170:5.11=8d9d587bca 171:5.12=7f87ffe8ce 172:5.13=f96a3ca4b2 173:5.14=13a4218f4a 174:5.15=47ced75bd4 175:5.16=03614b8d92 176:5.17=11a628c7b5 177=8fd052ca59 178=f93311a634 179=5dde353c01 180=d0efb4876a 181=ce524b3fd6 182=9276d0fe82 183:5.18=e7a87f80f7 184=b9ab27a2d1 185:6=812a55ad08 186:6.1=ef2ace5cb0 187:6.2=52cd96fe06 188:6.3=e471c910b0 189:6.4=fd32bdf997 190:7=2c0dd3e0ba 191:7.1=87b1177a92 192:7.2=19063c3d86 193:7.3=e6dfa43773 194:7.4=968b988efc 195:7.5=ed02584352 196:8=10b0b6d88e -->

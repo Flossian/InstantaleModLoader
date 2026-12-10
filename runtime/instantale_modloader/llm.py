@@ -92,7 +92,7 @@ MOD が名指しで包むプロンプトの関数を言語別のモジュール�
 （`ctx.wrap` は今までどおり日本語用だけを包む）。
 MOD 自身のプロンプトの出力の言語は `language_name` / `language_rule` / `add_language_rule` / `for_language`
 （文面は仮の値。`LANGUAGE_NAMES` / `LANGUAGE_RULE` の1か所）。
-MOD の言語ごとの表に無い言語は日本語の原文に落とす（`for_language(table, lang, fallback="ja")`）。
+MOD の言語ごとの文に無い言語は英語に落とす（`lang/<言語>.json` と `t(原文, _lang=…)`、文字列でない値は `t.pick`。TECH.md §5.3）。
 
 ## 印だけでは足りない場合は MOD 側で止める
 
@@ -263,14 +263,46 @@ def language_targets(target, *, languages=None):
 
 
 def prompt_language():
-    """ゲームが今使っているプロンプトのモジュールの言語コード（`"ja"` / `"en"` …）。
+    """ゲームが今使っているプロンプトのモジュールの言語コード（`"ja"` / `"en"` / `"zh-Hant"`）。
 
-    `i18n.locale()`（画面の言語）が `PROMPT_PACKAGES` に在ればその言語、無ければ `"ja"`。
-    `ru` のように言語別のパッケージが無い言語で、ゲームが日本語用のモジュールを使うのかは未測定（GAME.md §2.12.3）。
+    `i18n.context().module` と同じ。ru 表示では `"en"`（ゲームは english の部品を使う。GAME.md §2.12.3）。
+    LLM に書かせる言語は `output_language()`（ru 表示では `"ru"`）。
     """
     from . import i18n
-    lang = i18n.locale()
-    return lang if lang in PROMPT_PACKAGES else BASE_PROMPT_LANGUAGE
+    lang = i18n.prompt_module_language()
+    return lang if lang == BASE_PROMPT_LANGUAGE or lang in PROMPT_PACKAGES else BASE_PROMPT_LANGUAGE
+
+
+#: 送り口の窓口（`on_request`）が今このスレッドで扱っている頼み（`send_through` が置く）。
+_SENDING = threading.local()
+
+
+def current_request():
+    """このスレッドで今送っている頼み（`Request`）。送り口の外なら None。
+
+    窓口の外の書き換え（`wrap_outgoing` の `rewrite`）から、今の送信のプロンプトの言語や頼みの名前を読むための口
+    （TECH.md §5.3）。`wrap_outgoing` の層は送り口の中で走るので、送り口を通る頼みならここで引ける。
+    """
+    stack = getattr(_SENDING, "stack", None)
+    return stack[-1] if stack else None
+
+
+def request_language():
+    """今送っている頼みのプロンプトの言語（`Request.lang`）。送り口の外なら `prompt_language()`。
+
+    `wrap_outgoing` の `rewrite` が足す文や探す目印の言語を選ぶ口。前は `prompt_language()` で代わりをしていた。
+    """
+    req = current_request()
+    return req.lang if req is not None else prompt_language()
+
+
+def output_language():
+    """LLM に書かせる言語コード（`i18n.context().output`。画面の言語と同じ）。
+
+    出力の言語の指示（`language_name` / `language_rule` / `add_language_rule`）の既定の言語。
+    """
+    from . import i18n
+    return i18n.locale()
 
 
 def prompt_module(part="llm_manager", lang=None):
@@ -398,41 +430,72 @@ LANGUAGE_NAMES = {
 #: `LANGUAGE_NAMES` に無い言語の名前（仮の値）。
 LANGUAGE_NAME_FALLBACK = "英語"
 
+#: 原文が日本語でない MOD（`source` を渡したとき）の指示に埋める言語の名前。英語で書く。
+LANGUAGE_NAMES_EN = {
+    "ja": "Japanese",
+    "en": "English",
+    "zh-Hant": "Traditional Chinese",
+    "ru": "Russian",
+}
+
+#: `LANGUAGE_NAMES_EN` に無い言語の名前。
+LANGUAGE_NAME_FALLBACK_EN = "English"
+
 #: 日本語以外のときに MOD 自身のプロンプトへ足す1行（`{language}` に言語の名前を埋める）。文面は仮の値。
 #: 入力の名前と id は写させ、新しく書く文と新しく作る名前だけをその言語にする（TECH.md §5.3「出力の言語の指示」）。
 LANGUAGE_RULE = "入力に在る名前と id は訳さず、そのまま写す。新しく書く文（説明・台詞を含む）と、新しく作る名前は{language}で書く。"
 
+#: 原文が日本語でない MOD（`source` を渡したとき）のプロンプトへ足す1行。`LANGUAGE_RULE` と同じ決まりを英語で書いた。
+LANGUAGE_RULE_EN = ("Copy names and ids that appear in the input as they are, without translating them. "
+                    "Write any new text (including descriptions and dialogue) and any new names in {language}.")
 
-def language_name(lang=None):
+
+def _rule_source(source):
+    """`source`（MOD のプロンプトの原文の言語）。省けば日本語。"""
+    if isinstance(source, str) and source.strip():
+        return source.strip()
+    return BASE_PROMPT_LANGUAGE
+
+
+def language_name(lang=None, *, source=None):
     """プロンプトに埋める言語の名前（`日本語` / `英語` / `繁体字中国語` …）。
 
-    `lang` は言語コード。省けば `prompt_language()`。`LANGUAGE_NAMES` に無い言語は `LANGUAGE_NAME_FALLBACK`。
+    `lang` は言語コード。省けば `output_language()`。`LANGUAGE_NAMES` に無い言語は `LANGUAGE_NAME_FALLBACK`。
+    `source` に日本語以外（`"en"` など）を渡すと、名前を英語で返す（`LANGUAGE_NAMES_EN`）。
     """
-    code = lang or prompt_language()
+    code = lang or output_language()
+    if _rule_source(source) != BASE_PROMPT_LANGUAGE:
+        return LANGUAGE_NAMES_EN.get(code, LANGUAGE_NAME_FALLBACK_EN)
     return LANGUAGE_NAMES.get(code, LANGUAGE_NAME_FALLBACK)
 
 
-def language_rule(lang=None):
-    """MOD 自身のプロンプトに足す出力の言語の指示の1行。日本語なら空文字列。
+def language_rule(lang=None, *, source=None):
+    """MOD 自身のプロンプトに足す出力の言語の指示の1行。言語がプロンプトの原文と同じなら空文字列。
 
-    `lang` は言語コード。省けば `prompt_language()`。文面は `LANGUAGE_RULE`。
+    `lang` は言語コード。省けば `output_language()`（ru 表示ではロシア語）。文面は `LANGUAGE_RULE`。
+    `source` は MOD がプロンプトを書いた言語（省けば日本語）。日本語以外なら文面は英語の `LANGUAGE_RULE_EN`。
+    英語で書いた MOD は `source="en"`（`i18n.source_lang(__file__)` でもよい）を渡すと、日本語表示で日本語の指示が入る。
     """
-    code = lang or prompt_language()
-    if code == BASE_PROMPT_LANGUAGE:
+    code = lang or output_language()
+    base = _rule_source(source)
+    if code == base:
         return ""
+    if base != BASE_PROMPT_LANGUAGE:
+        return LANGUAGE_RULE_EN.format(language=language_name(code, source=base))
     return LANGUAGE_RULE.format(language=language_name(code))
 
 
-def add_language_rule(message, lang=None):
+def add_language_rule(message, lang=None, *, source=None):
     """`llm.ask` に渡す messages に、出力の言語の指示（`language_rule`）を足した写しを返す。
 
         message = llm.add_language_rule([{"role": "system", "content": PROMPT}, {"role": "user", "content": text}])
+        message = llm.add_language_rule(message, source="en")     # プロンプトを英語で書いた MOD
 
     足す先は先頭の system の本文の末尾（改行1つで区切る）。system が無ければ先頭の user。
     ゲームが持つ list と dict は書き換えない（`edit_turn` と同じ写し方）。
-    指示が空（日本語）・足す先が無い・指示がもう入っているときは `message` をそのまま返す。
+    指示が空（プロンプトの原文と同じ言語）・足す先が無い・指示がもう入っているときは `message` をそのまま返す。
     """
-    rule = language_rule(lang)
+    rule = language_rule(lang, source=source)
     if not rule:
         return message
     def add(text):
@@ -451,7 +514,7 @@ def for_language(table, lang=None, *, fallback=None):
     `fallback` を省けば、日本語へも英語へも落とさない（`i18n.translator().pick` との違い）。
     英語のリクエストを照合する目印や、英語のプロンプトに足す文を引くときに、日本語の値で代わりをしないため。
     `fallback` に言語コードを渡すと、その言語の行が無い（値が None）ときにその言語の行を引く
-    （`fallback="ja"` で「その言語の行が無ければ日本語の原文」。TECH.md §5.3「出力の言語の指示」）。
+    （`fallback="en"` で「その言語の行が無ければ英語の行」。表に無い言語は英語へ落とす。TECH.md §5.3「出力の言語の指示」）。
     `table` が辞書でなければ None。
     """
     if not isinstance(table, dict):
@@ -1160,6 +1223,15 @@ def lending():
         return False
 
 
+#: このスレッドで `lend_senders` の囲みの中にいる深さ。日本語用の関数がこのスレッドで送った頼みを見分ける（`Request.borrowed`）。
+_LENDING_HERE = threading.local()
+
+
+def lending_here():
+    """このスレッドが `lend_senders` の囲みの中か（1.24.0）。"""
+    return getattr(_LENDING_HERE, "depth", 0) > 0
+
+
 class lend_senders(object):
     """日本語用の部品の送信関数に、言語 `lang` の同じ部品の送信関数を貸す間の囲み（GAME.md §2.12.3）。
 
@@ -1169,7 +1241,8 @@ class lend_senders(object):
     言語別のモジュールに無い関数を、日本語用の同じ関数で代わりに走らせるための口（`151_`）。
     日本語用の関数はモジュールの送信関数（`MANAGER_SEND_TARGETS` の名前）を引いて送るが、英語表示ではそれが None のまま。
     囲みの間だけ言語別のモジュールの今の送信関数を入れ、抜けるときに元の値（None）へ戻す。
-    リクエストは言語別の送信関数を通るので、窓口（`on_request` など）には `req.lang` がその言語の頼みとして届く。
+    リクエストは言語別の送信関数を通るが、本文は日本語用の関数が組む。囲みの中のスレッドが送った頼みは、窓口
+    （`on_request` など）に `req.borrowed` が真、`req.lang` が `ja`（本文の言語）、`req.send_lang` が送り口の言語で届く。
 
     | 決まり | 理由 |
     |---|---|
@@ -1205,6 +1278,7 @@ class lend_senders(object):
         self.held = True
         state = _lending_state()
         state["depth"] += 1
+        _LENDING_HERE.depth = getattr(_LENDING_HERE, "depth", 0) + 1
         try:
             for name in self._names(module_name):
                 sender = getattr(source, name, None)
@@ -1231,6 +1305,7 @@ class lend_senders(object):
             self.saved = {}
             self.held = False
             _lending_state()["depth"] -= 1
+            _LENDING_HERE.depth = max(0, getattr(_LENDING_HERE, "depth", 0) - 1)
             _LEND_LOCK.release()
         return False
 
@@ -1807,8 +1882,12 @@ class Request(object):
     | `result` | `orig` の戻り値（`after` から読む） |
     | `memo` | 前と後で控えを受け渡す辞書（鍵は持ち主の名前にする） |
     | `app` | 走っている app（読んだ時に引く。読めなければ None） |
-    | `lang` | この送信のプロンプトの言語コード（`target` のモジュールで決まる。日本語用は `"ja"`、`scripts.llm.english` は `"en"`） |
+    | `lang` | この送信のプロンプト（本文）の言語コード。ふだんは `send_lang` と同じ。`borrowed` の頼みは `"ja"` |
+    | `send_lang` | 送り口の言語コード（`target` のモジュールで決まる。日本語用は `"ja"`、`scripts.llm.english` は `"en"`）。ゲームが答えを求める言語の側（1.24.0） |
+    | `borrowed` | 言語別のモジュールに無い関数を日本語用の関数で代わりに走らせた頼み（`lend_senders` の囲みの中で、言語別の送り口を通った）なら真（1.24.0） |
     | `part` | 部品の名前（`target` の日本語用の名前。`targets=` の絞り込みと同じ名前） |
+
+    足す文と探す目印は `lang` で選ぶ（本文と同じ言語）。出力の言語の指示を足すかは `send_lang` で決める（`151_`）。
     """
 
     def __init__(self, manager_name, message, structure, ns, target, provider):
@@ -1820,10 +1899,15 @@ class Request(object):
         self.provider = provider
         self.result = None
         self.memo = {}
+        self.borrowed = lending_here() and self.send_lang != BASE_PROMPT_LANGUAGE
+
+    @property
+    def send_lang(self):
+        return target_language(self.target) or BASE_PROMPT_LANGUAGE
 
     @property
     def lang(self):
-        return target_language(self.target) or BASE_PROMPT_LANGUAGE
+        return BASE_PROMPT_LANGUAGE if self.borrowed else self.send_lang
 
     @property
     def part(self):
@@ -1879,7 +1963,7 @@ def _manager_filter(managers):
     return names
 
 
-def on_request(owner, ctx, fn=None, *, managers=None, targets=None, after=None, write=None):
+def on_request(owner, ctx, fn=None, *, managers=None, targets=None, after=None, write=None, late=False):
     """送り口（`MANAGER_SEND_TARGETS`）を通る頼みの messages と返却型を、頼みの名前で振り分けて書き換える。
 
         def add_rule(req):                       # 送る前。req は Request
@@ -1893,9 +1977,12 @@ def on_request(owner, ctx, fn=None, *, managers=None, targets=None, after=None, 
     | `targets` | 当てる送り口（`send_targets(...)` で選ぶ。`MANAGER_SEND_TARGETS` の対象の文字列の集まり）。None なら全部。前に自分で包んでいた送り口と同じにすると、届く範囲が変わらない。日本語用の名前は部品の名前として扱い、言語別のモジュールの同じ部品の送り口にも当たる。`LANGUAGE_SEND_TARGETS` の名前を渡せば、その言語の送り口だけに当たる |
     | `after(req)` | `orig` が返った後（投げたときは来ない）。`req.result` が答え。戻り値は変えられない（答えの中身を読む・その場で直すまで） |
     | `write` | MOD のログ関数。`fn` / `after` が投げたときの WARN を書く |
+    | `late` | True なら、`late` でない登録の `fn` を全部呼んだ後に呼ぶ段に入れる（1.24.0）。前に `wrap_outgoing` で本文を書き換えていた MOD が窓口へ移るときに使い、書き換えの重なりを前と同じにする |
 
     呼ぶ順は、MOD が自分で送り口を包んでいたときの重なりと同じにする（gates の決まり。TECH.md §3.3.21）。
     `fn` は登録の新しい順で、前の MOD が書き換えた messages と型を次の MOD が見る。`after` は登録の古い順。
+    `late` の登録の `fn` は、`late` でない登録の後に、同じく登録の新しい順で呼ぶ
+    （`wrap_outgoing` の層は送り口の内側にあり、窓口の書き換えの後に登録の新しい順で走っていたため）。
 
     | 決まり | 理由 |
     |---|---|
@@ -1923,7 +2010,7 @@ def on_request(owner, ctx, fn=None, *, managers=None, targets=None, after=None, 
         if unknown or not targets:
             raise ValueError("llm.on_request: unknown targets {} (use MANAGER_SEND_TARGETS)".format(unknown))
     entry = {"ctx": ctx, "fn": fn, "after": after, "managers": _manager_filter(managers),
-             "targets": targets, "write": write}
+             "targets": targets, "write": write, "late": bool(late)}
     from . import window_put
     with _REQUESTS_LOCK:
         store = _requests_store()
@@ -2006,7 +2093,10 @@ def send_through(target, ns, orig, args, kwargs, provider=None):
     structure = None if ns else frames.arg(args, kwargs, "structure", 2)
     req = Request(manager_name, message, structure, ns, target,
                   provider if provider is not None else provider_of(orig))
-    for owner, entry in reversed(picked):
+    # 登録の新しい順。`late` の登録は、そうでない登録を全部呼んだ後（`on_request` の `late`）
+    newest = list(reversed(picked))
+    ordered = [row for row in newest if not row[1].get("late")] + [row for row in newest if row[1].get("late")]
+    for owner, entry in ordered:
         if entry["fn"] is None:
             continue
         kept = (req.message, req.structure)
@@ -2030,7 +2120,15 @@ def send_through(target, ns, orig, args, kwargs, provider=None):
         args, kwargs, _ = frames.replace_arg(args, kwargs, "message", 1, req.message)
     if not ns and req.structure is not structure:
         args, kwargs, _ = frames.replace_arg(args, kwargs, "structure", 2, req.structure)
-    req.result = orig(*args, **kwargs)
+    # 送っている間は `current_request()` で引ける（内側の `wrap_outgoing` の書き換えが言語を読む）
+    stack = getattr(_SENDING, "stack", None)
+    if stack is None:
+        stack = _SENDING.stack = []
+    stack.append(req)
+    try:
+        req.result = orig(*args, **kwargs)
+    finally:
+        stack.pop()
     for owner, entry in picked:
         if entry["after"] is None:
             continue

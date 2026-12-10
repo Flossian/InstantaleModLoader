@@ -48,4 +48,4 @@ It is on by default as an exception to the principle "the default is the value o
 | One extra line appears on the confirmation screen | When the game's text had no area name. Empty "Line added on the confirmation screen" |
 | Pressing it does not go on to the travel confirmation screen | If a `choice text ... (our label, restored)` line appears, it could be restored to the original name. If not, look for an exception in `out\modloader.log` |
 
-<!-- ja-source: 0=da39a3ee5e 1=5b3b502a31 2=1ac17326c1 -->
+<!-- ja-source: 0=da39a3ee5e 1=c227c7e29d 2=1ac17326c1 -->

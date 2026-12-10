@@ -26,4 +26,4 @@ Only a warning is written to the record, so turn the setting ON if you want to r
 |---|---|
 | Also repair characters already saved at level 60 | Default OFF. If ON, a save made by this bug is returned to level 1 at the moment it is loaded |
 
-<!-- ja-source: 0=da39a3ee5e 1=6f7656b967 -->
+<!-- ja-source: 0=da39a3ee5e 1=8a38917a98 -->

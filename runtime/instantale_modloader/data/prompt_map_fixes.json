@@ -1,0 +1,63 @@
+{
+  "_comment": "手で直した表（TECH.md §5.18）。{言語: {頼みの名前か \"*\": {日本語の目印: その言語の文か [文]}}}。tools/prompt_map.py は書き換えない。",
+  "en": {
+    "*": {
+      "- additional_effects: 戦闘の状況や流れから本来とは別の追加効果が": "- additional_effects: If, based on the situation and flow of the battle, you judge that some additional",
+      "対象の知識を選択する。【返答の要素】": "select the relevant knowledge as targets.[Elements of a Reply]",
+      "主人公の外見のカテゴリ": "appearance category",
+      "必ず最低バリュー段階の武器と防具をそれぞれ一つずつ生成し、また許可されたリストの各段階ごとの回復アイテムを一つずつ生成する。それに加えて自由にいくつか作成する。": "Always generate one weapon and one piece of armor at the lowest value tier, and also one healing item for each tier in the allowed value list. In addition to that, you may freely create several more items.",
+      "必ず武器と防具をそれぞれ一つずつ生成する。": "Always generate one weapon and one piece of armor.",
+      "液状の生物の一部はliquid_materialであり": [
+        "a part of a liquid creature is liquid_material",
+        "a liquid portion of a creature is liquid_material",
+        "a liquid part of a creature is liquid_material"
+      ]
+    },
+    "get_sentence_sought": {
+      "検察官の求刑内容を設定してください": "decide the content of the prosecutor's sentencing request"
+    },
+    "vacation_scene_generator": {
+      "それに対する10文字程度の簡潔な応答文の例を1-3つ生成する。": "generate 1–3 example replies to it, each being a simple answer of about four words."
+    },
+    "guard_battle_summarizer": {
+      "プレイヤーキャラはこのエリアで犯罪者として指名手配されている。": "The player character is wanted as a criminal in this area.",
+      "先ほど衛兵に発見されて戦闘が始まり、そして終了した。": "Just now, they were spotted by the guards, a battle began, and then it ended."
+    },
+    "quest_referee_event_resolve": {
+      "失敗した結果何も起こらないものは'miss', 成功した結果何も起こらないのは'escaped'とすること。": "If the player failed and nothing happens, use 'miss'; if the player succeeded and nothing happens, use 'escaped'."
+    },
+    "quest_referee_with_free_action": {
+      "プレイヤーが移動を試みた場合にはbattleよりもmove_and_battle, field_eventよりもmove_and_eventを実行する。": "If the player attempts to move, execute move_and_battle rather than battle, and move_and_event rather than field_event."
+    },
+    "guard_npc_generator": {
+      "- category: 老若男女のカテゴリ。": "- category: Age/gender category.",
+      "どういう訓練を受けているとか、どういう立場だとか。": "what kind of training they receive, what position they hold, etc."
+    },
+    "conversation_resolver": {
+      "「今日の現在ログ」に続きとして書き足す形で、": "Continuing from the 'today's current log', "
+    },
+    "conversation_facilitator_after_retrieval": {
+      "一つでも該当がある場合はTrueを指定し、残りの出力は全て無とする。": "If even one applies, set this to True and leave all remaining outputs empty.",
+      "- statement: NPCとしての返答文。\n": "- statement: The NPC's reply.\n"
+    },
+    "create_skill": {
+      "ダメージ・回復・状態異常・バフ/デバフなどを、指定された構造で記述してください。": "Describe damage, healing, status ailments, and buffs/debuffs, etc., using the specified structure."
+    },
+    "epilogue_generator": {
+      "2. その結果としての人生全体の幸福度を選択しろ。": "2. Choose the overall happiness level of their life as a result."
+    },
+    "item_craft_generator": {
+      "現在の場所、プレイヤーの自然言語入力文を考慮し": "Taking into account the current location and the player's natural-language input"
+    }
+  },
+  "zh-Hant": {
+    "guard_battle_summarizer": {
+      "プレイヤーキャラはこのエリアで犯罪者として指名手配されている。": "玩家角色在此區域以罪犯身分遭到通緝。",
+      "先ほど衛兵に発見されて戦闘が始まり、そして終了した。": "剛才被衛兵發現後戰鬥開始，並已結束。"
+    },
+    "*": {
+      "必ず最低バリュー段階の武器と防具をそれぞれ一つずつ生成し、また許可されたリストの各段階ごとの回復アイテムを一つずつ生成する。それに加えて自由にいくつか作成する。": "必須至少各生成一個最低價值階段的武器與防具，並且對於允許清單中各階段的回復道具也必須各生成一個。另外再自由生成若干個。",
+      "必ず武器と防具をそれぞれ一つずつ生成する。": "必須各生成一個武器與防具。"
+    }
+  }
+}

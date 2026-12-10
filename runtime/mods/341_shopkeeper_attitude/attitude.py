@@ -29,7 +29,8 @@ DEFAULT = {WANTED: FAVOR, USUAL: NEUTRAL}
 #: （`ASK_MAX_TOKENS`）で止まる。字数で切ると1文の途中で欠けていたため。
 #: 判定の理由をログに残す上限（字）。
 REASON_LIMIT = 80
-#: 言語ごとの上限（`llm.for_language` で引く。表に無い言語は上の日本語の値）。
+#: 言語ごとの上限（数なので `t.pick` で引く。表に無い言語は英語の値。TECH.md §5.17）。
+#: 前の版は `llm.for_language` で引き、表に無い言語は上の日本語の値だった。
 #: 英語は日本語の1字が2〜3字に当たる見込みで、同じ中身の理由が収まる長さにした。
 REASON_LIMITS = {"ja": REASON_LIMIT, "en": 200}
 
@@ -122,7 +123,7 @@ def parse(data, lang="ja"):
     value = clamp_stance(data.get("stance"))
     if value is None:
         return None
-    reason_limit = llm.for_language(REASON_LIMITS, lang) or REASON_LIMIT
+    reason_limit = t.pick(REASON_LIMITS, _lang=lang or llm.prompt_language()) or REASON_LIMIT
     return value, clean(data.get("reason"), reason_limit), clean(data.get("line"), None)
 
 

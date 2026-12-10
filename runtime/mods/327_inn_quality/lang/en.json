@@ -1,3 +1,10 @@
 {
-  "【宿の客として】プレイヤーは{name}の宿にこれまで{stays}回泊まっている（{rooms}）。最後の宿泊は{ago}日前。": "【As a guest of the inn】The player has stayed at {name}'s inn {stays} times so far ({rooms}). The last stay was {ago} days ago."
+  "【宿の客として】プレイヤーは{name}の宿にこれまで{stays}回泊まっている（{rooms}）。最後の宿泊は{ago}日前。": "【As a guest of the inn】The player has stayed at {name}'s inn {stays} times so far ({rooms}). The last stay was {ago} days ago.",
+  "宿の主": "the innkeeper",
+  "不明": "unknown",
+  "内訳なし": "no breakdown",
+  "{room}{count}回": "{room} x{count}",
+  "・": ", ",
+  "それに対して主人公が返す短い一言の例を1-3つ、主人公の性別・人柄・これまでの話し方に合う口調で生成する。": "generate 1–3 examples of a short line the protagonist could say back, in a voice that fits the protagonist's gender, personality and past way of speaking.",
+  "【同行者との交流】\n{name}は主人公と旅を共にしている同行者で、同じ宿に泊まっている。": "【Socializing with a companion】\n{name} travels with the protagonist as a companion and is staying at the same inn."
 }

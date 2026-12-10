@@ -6,7 +6,7 @@
   定数       … `MANAGER_SEND_TARGETS` と `MANAGER_MODULE` は前のまま。`LANGUAGE_SEND_TARGETS` は言語ごとに同じ並び
   対象の名前 … `target_language` / `language_target` / `base_target` / `language_targets`（読み込み済みのモジュールで
                無いと分かる関数と、日本語用だけ読み込まれた言語を外す）
-  今の言語   … `prompt_language`（パッケージの無い言語は ja）・`prompt_module`・`resolve_send` が今の言語のモジュールを先に見る。
+  今の言語   … `prompt_language`（ru は en の部品）・`output_language`（画面の言語）・`prompt_module`・`resolve_send` が今の言語のモジュールを先に見る。
                `manager()` は日本語用のまま
   日本語だけ … 言語別のモジュールが無い・送信関数が None なら包まない。自分で包む MOD より外側で、当たり方は前のまま
   英語       … 日本語用の送信関数が None で英語用に在れば、窓口に届く。`req.lang` / `req.part`。
@@ -19,12 +19,14 @@
                言語別の対象は `wrapped_language_targets()` / `Gate.wrapped_also()` で引く
   名指しの包み … `prompt_targets`（読み込まれた言語だけ・英語版に無い関数は1回だけ記録して飛ばす・日本語用の関数をそのまま
                持つ言語は飛ばす）と `wrap_prompt`（日本語用は渡したとおり、ほかは `required=False`。英語のモジュールが無ければ1つだけ）
-  出力の言語 … `language_name` / `language_rule` / `add_language_rule` / `for_language`（日本語へ落とさない）
+  出力の言語 … `language_name` / `language_rule` / `add_language_rule` / `for_language`（日本語へ落とさない）。
+               `source="en"`（プロンプトを英語で書いた MOD）は英語の文面で、英語では足さない
   第一声     … `arrivals.install_opening` は英語の `conversation_starter` にも立ち、英語の合図の1行目を差し替える。
                日本語用だけなら前と同じ1つ
 """
 import os
 import sys
+import threading
 import time
 import types
 
@@ -202,7 +204,12 @@ check("en は en", llm.prompt_language() == "en" and llm.prompt_module() is engl
       and llm.prompt_module("llm_manager", "ja") is sys.modules[JA])
 check("manager() は日本語用のまま", llm.manager() is sys.modules[JA])
 set_language("ru")
-check("パッケージの無い言語は ja", llm.prompt_language() == "ja")
+check("ru は english の部品", llm.prompt_language() == "en" and llm.prompt_module() is english)
+check("ru の出力の言語は ru", llm.output_language() == "ru" and "ロシア語" in llm.language_rule())
+found, where = llm.resolve_send()
+check("ru の resolve_send も英語の llm_manager", where == EN, where)
+set_language("xx")
+check("知らない言語は en の部品", llm.prompt_language() == "en")
 set_language("zh-Hant")
 check("zh-Hant のモジュールが未読み込みなら None", llm.prompt_language() == "zh-Hant" and llm.prompt_module() is None)
 try:
@@ -253,6 +260,35 @@ check("fn は新しい順・自分で包む MOD より外側", order == [("new",
                                                          ("old", "ja", JA + ":send_request")]
       and mod_seen == ["S+new+old"] and SENT[-1][2][0]["content"] == "S+new+old" and result == {"from": "ja:llm_manager"},
       (order, mod_seen, SENT[-1:]))
+ctx.dead = True
+
+# late の段と送信中の頼み（1.24.0）
+clear_modules()
+senders("scripts.llm", "ja")
+llm.reset_requests()
+ctx = Ctx()
+inner_seen = []
+
+
+def mod_inner(orig, *args, **kwargs):
+    """送り口の内側（wrap_outgoing の層に当たる）。送っている頼みが引ける。"""
+    got = llm.current_request()
+    inner_seen.append((got.manager_name if got else None, llm.request_language()))
+    return orig(*args, **kwargs)
+
+
+ctx.wrap(JA + ":send_request")(mod_inner)
+llm.on_request("300_late_old", ctx, lambda req: llm.edit_turn(req.message, lambda t: t + "+late_old"), late=True)
+llm.on_request("301_plain", ctx, lambda req: llm.edit_turn(req.message, lambda t: t + "+plain"))
+llm.on_request("302_late_new", ctx, lambda req: llm.edit_turn(req.message, lambda t: t + "+late_new"), late=True)
+llm.on_request("303_plain_new", ctx, lambda req: llm.edit_turn(req.message, lambda t: t + "+plain_new"))
+SENT.clear()
+sys.modules[JA].send_request("talk", [{"role": "system", "content": "S"}], dict)
+check("late の登録は、そうでない登録の後に新しい順で呼ぶ",
+      SENT[-1][2][0]["content"] == "S+plain_new+plain+late_new+late_old", SENT[-1:])
+check("送り口の内側で送っている頼みと言語が引ける", inner_seen == [("talk", "ja")], inner_seen)
+check("送り口の外では頼みが無く、言語は prompt_language", llm.current_request() is None
+      and llm.request_language() == llm.prompt_language())
 ctx.dead = True
 
 # 言語別のモジュールは読み込まれているが送信関数が None（日本語表示で使われない言語の形）
@@ -407,6 +443,31 @@ try:
     wctx.dead = True
 finally:
     llm.ALIAS_WATCH_SECONDS, llm.ALIAS_POLL_SECONDS = saved
+
+print("[借りた頼み]")
+clear_modules()
+set_language("en")
+senders("scripts.llm", "ja", present=False)
+senders("scripts.llm.english", "en")
+llm.reset_requests()
+ctx = Ctx()
+seen = []
+llm.on_request("300_all", ctx, lambda req: seen.append((req.lang, req.send_lang, req.borrowed)))
+llm.install_requests(ctx)
+ja_mod, en_mod = sys.modules[JA], sys.modules[EN]
+en_mod.send_request("talk", [{"role": "user", "content": "u"}], dict)
+check("英語の関数の頼みは本文も送り口も英語", seen == [("en", "en", False)], seen)
+seen.clear()
+with llm.lend_senders("llm_manager"):
+    check("囲みの中は lending_here() が真", llm.lending_here())
+    ja_mod.send_request("talk", [{"role": "user", "content": "u"}], dict)
+    other = threading.Thread(target=lambda: en_mod.send_request("talk", [{"role": "user", "content": "u"}], dict))
+    other.start()
+    other.join()
+check("借りた関数の頼みは本文が日本語・送り口が英語", seen[0] == ("ja", "en", True), seen)
+check("囲みの外のスレッドの頼みは借りた頼みと見ない", seen[1:] == [("en", "en", False)], seen)
+check("抜けたら lending_here() は偽", not llm.lending_here())
+ctx.dead = True
 
 # ================================================================ 集計
 print("[集計]")
@@ -625,6 +686,19 @@ check("for_language の fallback: 値が None の行は無いものとして落�
 check("LANGUAGE_RULE: 入力の名前と id は写し、新しく書く文と名前だけをその言語で",
       "そのまま写す" in llm.LANGUAGE_RULE and "新しく作る名前" in llm.LANGUAGE_RULE
       and llm.LANGUAGE_RULE.count("{language}") == 1 and "\n" not in llm.LANGUAGE_RULE, llm.LANGUAGE_RULE)
+# プロンプトを英語で書いた MOD（source="en"）
+check("source=en: 英語では空", llm.language_rule(source="en") == "" and llm.add_language_rule(message, source="en") is message)
+set_language("ja")
+check("source=en: 日本語では英語の文面で日本語を指示",
+      llm.language_rule(source="en") == llm.LANGUAGE_RULE_EN.format(language="Japanese"), llm.language_rule(source="en"))
+check("source=en: 名前は英語", llm.language_name("zh-Hant", source="en") == "Traditional Chinese"
+      and llm.language_name("xx", source="en") == llm.LANGUAGE_NAME_FALLBACK_EN)
+check("source=en: add_language_rule も同じ指示",
+      llm.add_language_rule(message, source="en")[0]["content"] == "SYS\n" + llm.language_rule(source="en"))
+check("source を省く・空なら日本語の原文のまま", llm.language_rule() == "" and llm.language_rule(source="") == ""
+      and llm.language_rule("en", source=None) == llm.LANGUAGE_RULE.format(language="英語"))
+check("LANGUAGE_RULE_EN は1行で埋め所が1つ",
+      llm.LANGUAGE_RULE_EN.count("{language}") == 1 and "\n" not in llm.LANGUAGE_RULE_EN)
 set_language("ja")
 
 # ================================================================ 第一声

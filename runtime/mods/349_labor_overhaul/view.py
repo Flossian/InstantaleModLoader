@@ -132,9 +132,9 @@ def game_or_own(text):
     return t(text)
 
 
-def period_words(days):
-    """日数の言い方（画面に出す形。プロンプトと人生の記録は `rules.days_in_words` の原文の形）。"""
-    return rules.days_in_words(days, t(rules.MONTHS_WORDS), t(rules.DAYS_WORDS))
+def period_words(days, lang=None):
+    """日数の言い方（画面に出す形。`lang` を省けば画面の言語。プロンプトと日本語の世界の人生の記録は `rules.days_in_words` の原文の形）。"""
+    return rules.days_in_words(days, t(rules.MONTHS_WORDS, _lang=lang), t(rules.DAYS_WORDS, _lang=lang))
 
 
 def ability_name(key):
@@ -169,9 +169,9 @@ def rank_names():
     return [t(rank[0]) for rank in rules.RANKS]
 
 
-def event_label(name):
-    """街の出来事の名前（窓口から来た名前はそのまま。名前が無いときの呼び名だけ訳す）。"""
-    return t(TROUBLE_FALLBACK) if name in (None, "", TROUBLE_FALLBACK) else name
+def event_label(name, lang=None):
+    """街の出来事の名前（窓口から来た名前はそのまま。名前が無いときの呼び名だけ `lang`（省けば画面の言語）で訳す）。"""
+    return t(TROUBLE_FALLBACK, _lang=lang) if name in (None, "", TROUBLE_FALLBACK) else name
 
 
 def tenure_view(days, discount=True):

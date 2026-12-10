@@ -1,0 +1,7 @@
+{
+  "【パーティーメンバー戦闘情報】": "【Party Member Combat Information】",
+  "player は主人公。装備欄に身に着けている品を部位ごとに載せる（本体の weapon / wearable はこの中の一部）。": "player is the protagonist. The items worn in the equipment slots are listed by slot (the weapon / wearable listed elsewhere are among them).",
+  "パーティーメンバーなし": "No party members",
+  "パーティーメンバーについては、以下の人物・装備情報を優先して参照してください。": "For party members, refer to the following character and equipment information first.",
+  "【この手番の行動者】\n今回行動するのは'{actor}'だけ。narration は'{actor}'の行動を主語にして描く。player（{player}）や他のメンバーの攻撃・行動は描かない（場にいる描写に留める）。": "【Actor This Turn】\nOnly '{actor}' acts this turn. Write the narration about the action of '{actor}', with '{actor}' as the subject. Do not describe attacks or actions by the player ({player}) or other members (at most, mention that they are present)."
+}

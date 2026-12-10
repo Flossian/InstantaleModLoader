@@ -1219,9 +1219,12 @@ check("english: fallback names are english (default names are translated)",
       "\"the starting point\"" in fallback_brief and mod_en.TARGET_FALLBACK not in fallback_brief,
       fallback_brief[:200])
 check("english: japanese arrival line unchanged",
-      mod_en.arrival_note("ja") == (mod_en.ARRIVAL_NOTE, mod_en.ARRIVAL_NOTE_MARK)
-      and mod_en.arrival_note("ru") == (mod_en.ARRIVAL_NOTE, mod_en.ARRIVAL_NOTE_MARK))
+      mod_en.arrival_note("ja") == (mod_en.ARRIVAL_NOTE, mod_en.ARRIVAL_NOTE_MARK))
 en_note, en_mark = mod_en.arrival_note("en")
+# 表に無い言語は英語の一文と文（lang/ の表の落とし先。TECH.md §5.17。前の版は日本語だった）
+check("unlisted language: arrival line and brief fall back to english",
+      mod_en.arrival_note("ru") == (en_note, en_mark)
+      and mod_en.road_brief("Fogkeep", "Harbor", 12, lang="zh-Hant") == en_brief)
 en_line = en_note.format(origin="Fogkeep", target="Harbor")
 check("english: arrival line in english with its mark",
       en_line.strip().startswith(en_mark) and "\"Fogkeep\"" in en_line and "\"Harbor\"" in en_line, en_line)

@@ -72,7 +72,7 @@ If you have less than the set amount, it is refused at the moment you press the 
 > With a 1-week setting, they say "an inn by the week", and tell you the changed room names and room prices (including amounts changed by town incidents).
 > The innkeeper's memory of the stay is also kept with the actual contents, such as "1 week" or "shared room".
 > Memories that already exist and conversations already held are not corrected.
-> This is aligned only when the game's language is Japanese.
+> The memories are aligned only when the game's language is Japanese.
 
 ## Integration API for other MODs (version 5)
 
@@ -100,4 +100,4 @@ So whether you raise or lower the room price with this MOD, their free stays are
 | The weekly length is set, but the description says "several months" | Check that "Match the text sent to the AI to these settings" is not OFF. If it is ON and still not corrected, look at the `prompt at` lines in `out\vacation_custom.log`. If `kept as is:` appears, that activity's prompt uses a phrasing not yet known (the passage appears in the log, so if you report it with that attached, it can be added) |
 | The innkeeper states a length or price different from the settings | Check that "Match the text sent to the AI to these settings" is not OFF. If it is ON and still not corrected, look at the `keeper:` lines in the same log. If `WARN keeper: the inn terms did not match` appears, a game update changed the instruction text |
 
-<!-- ja-source: 0=da39a3ee5e 1=6a0e19bd19 2=c2d48522e4 3=d14bff5a20 -->
+<!-- ja-source: 0=da39a3ee5e 1=34ba26977e 2=7d58008c25 3=d14bff5a20 -->

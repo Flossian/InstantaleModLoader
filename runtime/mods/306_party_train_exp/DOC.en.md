@@ -20,4 +20,4 @@ Training taught mainly at a facility is treated the same way.
 |---|---|
 | Training gives no experience to party members | Nothing is shared unless a party member is with you (hire one first). If one is with you and nothing is shared, look at `out\party_train_exp.log`. If `shared 0 gain(s)` and `WARN` appear, the game handed out the experience by another route that time |
 
-<!-- ja-source: 0=da39a3ee5e 1=f4846e97d3 2=ef903570fd -->
+<!-- ja-source: 0=da39a3ee5e 1=14ebf758db 2=ef903570fd -->

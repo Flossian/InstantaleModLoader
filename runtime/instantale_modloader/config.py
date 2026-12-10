@@ -133,7 +133,7 @@ def _value_labels(raw, values, name) -> dict:
     out = {}
     for key, label in raw.items():
         if str(key) not in known:
-            log("settings: {!r} の value_labels に選択肢に無い値 {!r}".format(name, key),
+            log("settings: value_labels of {!r} has a value that is not a choice: {!r}".format(name, key),
                 level="WARN")
             continue
         out[str(key)] = _label(label, str(key))
@@ -173,16 +173,16 @@ def normalize_decls(raw) -> dict:
         if not isinstance(name, str) or not name:
             continue
         if not isinstance(spec, dict):
-            log("settings: {!r} の宣言がオブジェクトではない".format(name), level="WARN")
+            log("settings: the declaration of {!r} is not an object".format(name), level="WARN")
             continue
         kind = str(spec.get("type") or "").strip()
         if kind not in TYPES:
-            log("settings: {!r} の type が不明（{!r}）".format(name, kind), level="WARN")
+            log("settings: unknown type for {!r} ({!r})".format(name, kind), level="WARN")
             continue
         values = spec.get("values")
         if kind == "choice":
             if not isinstance(values, list) or not values:
-                log("settings: {!r} は choice なので \"values\" が要る".format(name),
+                log("settings: {!r} is a choice and needs \"values\"".format(name),
                     level="WARN")
                 continue
             values = list(values)
@@ -291,11 +291,11 @@ def resolve(decls: dict, chosen) -> dict:
     for name, raw in chosen.items():
         decl = decls.get(name)
         if decl is None:
-            log("settings: {!r} は宣言されていない（無視した）".format(name), level="WARN")
+            log("settings: {!r} is not declared; ignored".format(name), level="WARN")
             continue
         ok, value, why = coerce(decl, raw)
         if not ok:
-            log("settings: {!r} = {!r} を使えない（{}）。既定 {!r} に倒す".format(
+            log("settings: cannot use {!r} = {!r} ({}); falling back to default {!r}".format(
                 name, raw, why, decl["default"]), level="WARN")
             continue
         values[name] = value
@@ -313,7 +313,7 @@ def _read_dict(path: str, name: str) -> dict:
     """
     data = read_json(path, {})
     if not isinstance(data, dict):
-        log("{}: オブジェクトではない（無視した）".format(name), level="WARN")
+        log("{}: not an object; ignored".format(name), level="WARN")
         return {}
     return data
 
@@ -452,7 +452,7 @@ def apply_to_module(module, decls: dict, chosen) -> dict:
     effective: dict = {}
     for name, value in values.items():
         if not hasattr(module, name):
-            log("settings: {} に {!r} という定数が無い（宣言だけある）".format(
+            log("settings: {} has no constant {!r} (declared only)".format(
                 getattr(module, "__name__", "?"), name), level="WARN")
             continue
         current = getattr(module, name)

@@ -109,4 +109,4 @@ The record goes to `out\sharp_portrait.log`, 4 to 5 lines per character (written
 | Only the next NPC's portrait is rough | A flag remains from the previous generation. If `縮小: ... ゲームに任せる` (downscaling: ... left to the game) appears at the start of a generation rather than right after the color reduction, that is it |
 | `safe hook failed on image_generation...` in `modloader.log` | Our stage broke, and that time the result is that of the game without MODs. Generation does not stop. `safe hook on image_generation...: the original raised` is a line showing that a failure on the game's side was passed through as it is, and is not a defect of this MOD |
 
-<!-- ja-source: 0=da39a3ee5e 1=e63fd125b3 2=eec331ccd4 3=d3e8803f0c -->
+<!-- ja-source: 0=da39a3ee5e 1=c955c596b1 2=64ec076aed 3=d3e8803f0c -->

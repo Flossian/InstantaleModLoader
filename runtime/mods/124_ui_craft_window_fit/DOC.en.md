@@ -30,4 +30,4 @@ The measured rectangles and what was done are shown in `out\craft_window.log`.
 The words that appear in the log are `clear` = not overlapping, `slid` = slid,
 `narrowed` = narrowed and `moved` = moved above or below.
 
-<!-- ja-source: 0=da39a3ee5e 1=b19cfd3935 -->
+<!-- ja-source: 0=da39a3ee5e 1=3f4b86ced6 -->

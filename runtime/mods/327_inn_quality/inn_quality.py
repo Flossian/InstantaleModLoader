@@ -16,8 +16,8 @@
    宿の主と話すときは、会話の頼みに宿泊の履歴を1行足す。
    記録は `state\\inn_regular\\<世界名×主人公名>.json`（好感度と同じくセーブと同じ寿命なので周回の鍵。
    TECH.md §5.4）。
-3. **社交で会う相手を同行者から選ぶ**。
-   素のゲームの社交は、エリアの施設を1つ選んでそこの主と会う
+3. **交流で会う相手を同行者から選ぶ**。
+   素のゲームの交流は、エリアの施設を1つ選んでそこの主と会う
    （【イベントの場所】が宿なら宿の主、ギルドならギルドの主。宿の名簿 `Facility.characters` を
    差し替えても選ばれる相手は変わらない。VERIFICATION.md §3.54）。
    だから相手は LLM へ渡る直前で差し替える。
@@ -35,7 +35,7 @@
    同行者なら泊まっている宿、ほかの相手ならその人の居る施設にそろえる。
    相手が同行者のときは、場面のプロンプトの選択肢の行（10文字程度の応答文の例）を
    「主人公が返す短い一言の例（主人公の性別・人柄・これまでの話し方に合う口調）」に言い替え、
-   同行者であることを1行足す（送り口はローダの `llm.on_request`）。
+   同行者であることを1行足す（ローダの窓口 `prompts.window`。TECH.md §5.18）。
    主人公の口調の決め手はゲームのプロンプトに無く（口調の指示は NPC の側だけ）、選択肢が主人公を問わず荒い口調になった
 
 活動の数の作り:
@@ -47,7 +47,7 @@
   残りがあれば写した活動をその前に並べ直す。
   spec はゲーム自身のクラスなので、押せばゲームが普通に活動を起こす
 - 残りは `VacationStartManager.execute` ごとに積み直す（連泊の2周目も同じ数）。
-  数えるのは活動マネージャの `execute`（社交の `...ResolveManager` は数えない）
+  数えるのは活動マネージャの `execute`（交流の `...ResolveManager` は数えない）
 - 宿泊が成立したかは窓の中で `elapse_days` が呼ばれたかで見る
   （金が足りないときは日数が動かない。GAME.md §2.18 の馬車と同型）
 
@@ -72,7 +72,8 @@
 
 import random
 
-from instantale_modloader import choices, durations, frames, i18n, llm, loads, modnpc, npcs, prices, saving, stays, ui
+from instantale_modloader import (choices, durations, frames, i18n, llm, loads, modnpc, npcs, prices, prompts, saving,
+                                  stays, ui)
 from instantale_modloader.state import WorldStore, process_store
 
 LOG_BASENAME = "inn_quality.log"
@@ -111,13 +112,14 @@ REGULAR_LINE = ("【宿の客として】プレイヤーは{name}の宿にこれ
 DEFAULT_REGULAR_LINE = i18n.mark("【宿の客として】プレイヤーは{name}の宿にこれまで{stays}回泊まっている"
                                  "（{rooms}）。最後の宿泊は{ago}日前。")
 t = i18n.translator(__file__)
-#: 中に埋める語の言語ごとの形（言語コード → 語）。表に無い言語は日本語。
+#: 中に埋める語。ほかの言語の形は `lang/<言語>.json`（表に無い言語は英語。TECH.md §5.17）。
 #: 宿の主の名前が読めないとき・日数が読めないとき・内訳が無いときの語、部屋ごとの回数の形と区切り。
-REGULAR_WORDS = {
-    "ja": {"keeper": "宿の主", "unknown": "不明", "none": "内訳なし", "count": "{room}{count}回", "sep": "・"},
-    "en": {"keeper": "the innkeeper", "unknown": "unknown", "none": "no breakdown",
-           "count": "{room} x{count}", "sep": ", "},
-}
+#: 前の版は言語ごとの表をコードに持ち、表に無い言語では日本語の語を埋めていた。
+REGULAR_KEEPER = i18n.mark("宿の主")
+REGULAR_UNKNOWN = i18n.mark("不明")
+REGULAR_NONE = i18n.mark("内訳なし")
+REGULAR_COUNT = i18n.mark("{room}{count}回")
+REGULAR_SEP = i18n.mark("・")
 
 # 1行を置く会話の関数（ローダの `modnpc` の prompt の口の site）。
 # 第一声は `messages` の最後、返事は `response_prompt_instruction` に足す（置き場所が効く。モジュールの説明）
@@ -125,7 +127,7 @@ OPENING_SITES = ("conversation_starter", "conversation_starter_in_quest")
 REPLY_SITES = ("conversation_facilitator", "conversation_facilitator_after_retrieval",
                "conversation_facilitator_in_quest")
 
-# 社交で会う相手を 同行者 → 好感度の高い NPC → ランダム の順で選ぶ（部屋を問わず）。
+# 交流で会う相手を 同行者 → 好感度の高い NPC → ランダム の順で選ぶ（部屋を問わず）。
 # 切ると素のゲームのまま（宿の名簿から選ぶ）。
 SOCIAL_PRIORITY = True
 
@@ -134,22 +136,17 @@ FRIEND_AFFINITY = 10
 
 # ---------------------------------------------------------------- コード側の設定
 SOCIALIZE_CLASS = "VacationSocializeManager"
-#: 社交の場面と締めの頼みの名前（`output_data` のフォルダ名。場面も締めも同じ名前で送られる）。
+#: 交流の場面と締めの頼みの名前（`output_data` のフォルダ名。場面も締めも同じ名前で送られる）。
 SCENE_MANAGER = "vacation_scene_generator"
-#: 場面のプロンプトの選択肢の行と、相手が同行者のときの言い替え・足す1行（`{name}` は相手）。
-#: 言語ごとに、ゲームが送る文（日本語は訳の表の行、英語は exe の定数）。
-SCENE_OPTIONS = (
-    ("それに対する10文字程度の簡潔な応答文の例を1-3つ生成する。",
-     "それに対して主人公が返す短い一言の例を1-3つ、主人公の性別・人柄・これまでの話し方に合う口調で生成する。",
-     "【同行者との交流】\n{name}は主人公と旅を共にしている同行者で、同じ宿に泊まっている。"),
-    ("generate 1–3 example replies to it, each being a simple answer of about four words.",
-     "generate 1–3 examples of a short line the protagonist could say back, in a voice that fits "
-     "the protagonist's gender, personality and past way of speaking.",
-     "【Socializing with a companion】\n{name} travels with the protagonist as a companion "
-     "and is staying at the same inn."),
-)
+#: 場面のプロンプトの選択肢の行の目印（日本語の訳の表の行）。ほかの言語の形は窓口 `prompts` が引き直す
+#: （英語は手で直した表。TECH.md §5.18）。前の版は言語ごとの (ゲームの文, 言い替え, 1行) の組をコードに持っていた。
+SCENE_OPTION = "それに対する10文字程度の簡潔な応答文の例を1-3つ生成する。"
+#: 相手が同行者のときの選択肢の行の言い替えと、足す1行（`{name}` は相手）。ほかの言語の文は `lang/<言語>.json`。
+SCENE_OPTION_COMPANION = i18n.mark(
+    "それに対して主人公が返す短い一言の例を1-3つ、主人公の性別・人柄・これまでの話し方に合う口調で生成する。")
+SCENE_COMPANION_NOTE = i18n.mark("【同行者との交流】\n{name}は主人公と旅を共にしている同行者で、同じ宿に泊まっている。")
 #: 場面の頼みにだけある見出し（締めの頼みには無い）。選択肢の行が見つからないときの WARN に使う。
-SCENE_MARKS = ("【指定された参加予定NPC】", "【Designated NPCs scheduled to participate】")
+SCENE_MARK = "【指定された参加予定NPC】"
 #: MOD 専用の乱数（ゲーム自身の乱数列をずらさない。TECH.md §6.1）。
 RNG = random.Random()
 
@@ -161,7 +158,7 @@ SLOT_OF_QUALITY = {"kennel": "KENNEL", "bunk": "BUNK",
 ROOM_NAMES = {"kennel": "犬小屋", "bunk": "簡易寝台",
               "private_room": "個室", "luxury_suite": "高級個室"}
 
-# 数える活動（targets.txt の実在クラス）。社交の Resolve は同じ活動の後半なので数えない。
+# 数える活動（targets.txt の実在クラス）。交流の Resolve は同じ活動の後半なので数えない。
 ACTIVITY_CLASSES = ("VacationTrainManager", "VacationRestManager",
                     "VacationLaborManager", "VacationSocializeManager",
                     "VacationBeggingManager")
@@ -209,9 +206,11 @@ def inn_owner(app):
 
 
 def prompt_lang(lang=None):
-    """宿の主に渡す1行の言語。`lang`（省けば今のプロンプトの言語）の形が表に無ければ日本語。"""
-    code = lang or llm.prompt_language()
-    return code if code in REGULAR_WORDS else "ja"
+    """宿の主に渡す1行の言語。`lang`（省けば今のプロンプトの言語）。
+
+    その言語の訳が `lang/` に無ければ、引く所（`t`・`prices.inn_room_name`）が英語に落とす。
+    """
+    return lang or llm.prompt_language()
 
 
 def room_name(app, quality, lang=None):
@@ -230,27 +229,25 @@ def room_name(app, quality, lang=None):
 def rooms_text(by_quality, app=None, lang=None):
     """部屋ごとの泊まった回数の並び。`lang` は宿の主に渡す1行の言語（省けば日本語。前と同じ）。"""
     code = prompt_lang(lang) if lang else "ja"
-    words = REGULAR_WORDS[code]
     parts = []
     for quality in SLOT_OF_QUALITY:
         count = by_quality.get(quality)
         if count:
-            parts.append(words["count"].format(room=room_name(app, quality, code), count=count))
-    return words["sep"].join(parts) or words["none"]
+            parts.append(t(REGULAR_COUNT, room=room_name(app, quality, code), count=count, _lang=code))
+    return t(REGULAR_SEP, _lang=code).join(parts) or t(REGULAR_NONE, _lang=code)
 
 
 def regular_line(record, app, lang=None):
     """宿の主に渡す1行。設定が既定のままなら今のプロンプトの言語の訳（`DEFAULT_REGULAR_LINE`）。"""
     code = prompt_lang(lang)
-    words = REGULAR_WORDS[code]
     template = str(REGULAR_LINE)
     if template == DEFAULT_REGULAR_LINE:
         template = t.lookup(template, code)
     day = ui.game_day(app)
     last = record.get("last_day")
-    ago = (day - last) if isinstance(day, int) and isinstance(last, int) else words["unknown"]
+    ago = (day - last) if isinstance(day, int) and isinstance(last, int) else t(REGULAR_UNKNOWN, _lang=code)
     return template.format(
-        name=record.get("name") or words["keeper"], stays=record.get("stays", 0),
+        name=record.get("name") or t(REGULAR_KEEPER, _lang=code), stays=record.get("stays", 0),
         rooms=rooms_text(record.get("by_quality") or {}, app, code), ago=ago)
 
 
@@ -272,7 +269,7 @@ def area_npc_ids(app):
 
 
 def pick_partner(app, rng=RNG):
-    """社交の相手を1人選ぶ。`(id, 段)`。触らないなら `(None, 理由)`。"""
+    """交流の相手を1人選ぶ。`(id, 段)`。触らないなら `(None, 理由)`。"""
     if not SOCIAL_PRIORITY:
         return None, "game default"
     party = [m for m in ui.party_member_ids(app) if ui.character_of(app, m) is not None]
@@ -312,7 +309,7 @@ def facility_of_npc(app, npc_id):
 
 
 def partner_location(app, npc_id, tier):
-    """社交の場面の場所の名前。同行者なら泊まっている宿、ほかの相手ならその人の居る施設。引けなければ None。"""
+    """交流の場面の場所の名前。同行者なら泊まっている宿、ほかの相手ならその人の居る施設。引けなければ None。"""
     facility = ui.current_facility(app) if tier == "party" else facility_of_npc(app, npc_id)
     if facility is None:
         return None
@@ -336,7 +333,7 @@ def apply(ctx):
             "window": None,   # `VacationStartManager.execute` の中: {"quality", "elapsed"}
             "stay": None,     # 宿泊中: {"quality", "left"}
             "menu": None,     # 写した活動の一覧 [(text, cls, args)]
-            "partner": None,  # 社交で差し替えた相手 (id, 名前)
+            "partner": None,  # 交流で差し替えた相手 (id, 名前)
         },
         # 器は作るだけで台帳に載るので、既定値の中では作らない（下で1回だけ作る）。
         "worlds": None,
@@ -407,7 +404,7 @@ def apply(ctx):
 
     @ctx.wrap("__main__:VacationSocializeManager.execute", required=False)
     def socialize_execute(orig, self, *args, **kwargs):
-        """数えるのは他の活動と同じ。加えて、この社交の相手と場所を決めて控える（差し替えは下の3か所）。
+        """数えるのは他の活動と同じ。加えて、この交流の相手と場所を決めて控える（差し替えは下の3か所）。
 
         控えは `(id, 名前, 段, 場所の名前)`。場所が引けなければ None で、場所は元のまま送る。
         """
@@ -493,29 +490,31 @@ def apply(ctx):
         return orig(*args, **kwargs)
 
     warned_scene = []
+    # 送り口は前の版の `llm.on_request` と同じ（llm_manager の構造つきの送り口）。窓口は TECH.md §5.18
+    scene = prompts.window(mod_owner + ":scene", ctx, SCENE_MANAGER,
+                           targets=llm.send_targets("llm_manager", ns=False), write=write)
 
-    def companion_scene(req):
-        """相手が同行者の場面の頼み。選択肢の行を言い替え、同行者であることを1行足す。"""
+    @scene.edit
+    def companion_scene(p):
+        """相手が同行者の場面の頼み。選択肢の行を言い替え、同行者であることを1行足す。
+
+        言い替えの文を持つ言語（日本語と `lang/` の表の言語）のプロンプトだけを触る。
+        前の版も、ほかの言語のプロンプトには日本語・英語の形が無く、触らず WARN も出さなかった。
+        """
         partner = state.get("partner")
         if partner is None or len(partner) < 3 or partner[2] != "party":
-            return None
-        for old, new, line in SCENE_OPTIONS:
-            def edit(text, old=old, new=new, line=line):
-                if old not in text:
-                    return None
-                return text.replace(old, new, 1).rstrip() + "\n\n" + line.format(name=partner[1])
-            message = llm.edit_turn(req.message, edit, role="user", last=True)
-            if message is not None:
-                write("social: scene prompt for the companion {}".format(partner[1]))
-                return message
-        texts = [llm.content_of(turn) or "" for turn in (req.message or [])]
-        if not warned_scene and any(mark in text for text in texts for mark in SCENE_MARKS):
+            return
+        if p.lang != "ja" and p.lang not in t.languages():
+            return
+        if p.find(SCENE_OPTION, role="user") and p.replace(
+                SCENE_OPTION, t(SCENE_OPTION_COMPANION, _lang=p.lang), role="user"):
+            # 前の版と同じつなぎ: 本文の末尾の空白を削り、空行を挟んで1行を足す
+            p.append(t(SCENE_COMPANION_NOTE, name=partner[1], _lang=p.lang), role="user", sep="\n\n")
+            write("social: scene prompt for the companion {}".format(partner[1]))
+            return
+        if not warned_scene and p.has(SCENE_MARK):
             warned_scene.append(True)
             write("WARN social: the options line of the scene prompt was not found (game text changed?)")
-        return None
-
-    llm.on_request(mod_owner + ":scene", ctx, companion_scene, managers=(SCENE_MANAGER,),
-                   targets=llm.send_targets("llm_manager", ns=False), write=write)
 
     @ctx.wrap("__main__:VacationSocializeResolveManager.__init__", required=False)
     def resolve_init(orig, self, *args, **kwargs):

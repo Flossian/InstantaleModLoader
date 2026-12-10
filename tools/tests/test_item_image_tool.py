@@ -10,15 +10,16 @@
 - `mod.json` は `"tool"` を宣言し、道具は窓を組む関数を持つ（窓は開かない）
 - ジャンル: `genres.json` のジャンルは本体の `GENRE_SETTINGS` と同じ並びで、全分類に重みの表（0〜1）がある。
   変えた値のファイルは既定に重なり、範囲の外の値は 0〜1 に収め、知らないジャンルは捨てる。道具は既定と違う値だけを書く
-- イベントの判定の頼みに外見文を英語で頼む一文を足す書き換え（`event_item_note`）は、目印の行の後ろに1回だけ足し、
-  目印の無い本文と、もう足してある本文は変えない（None）。
-  目印と指示はプロンプトの言語の行を引き、英語表示では英語の効果の行の後ろに英語の指示を足す。表に無い言語は足さない
+- イベントの判定の頼みに外見文を英語で頼む一文を足す書き換え（`event_item_note`。窓口 `prompts` の `Prompt` の上。TECH.md §5.18）は、
+  目印の行の後ろに1回だけ足し、目印の無い本文と、もう足してある本文は変えない。
+  英語のプロンプトでは英語の効果の行の後ろに lang/en.json の指示を空白1つで足す。表に無い言語（繁体字）も英語の指示を足す
 """
 import ast
 import importlib.util
 import json
 import os
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir))
@@ -76,29 +77,43 @@ spec = importlib.util.spec_from_file_location("item_image_variety_t", os.path.jo
 body_mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(body_mod)
 mark, note = body_mod.EVENT_ITEM_MARK, body_mod.EVENT_ITEM_NOTE
+from instantale_modloader import prompts  # noqa: E402
+
+
+def event_note(texts, lang="ja", manager="quest_referee_event_resolve"):
+    """`texts` を system と user の発言にした頼みで `event_item_note` を呼び、書き換えた後の本文の並びを返す。"""
+    roles = ["system"] + ["user"] * (len(texts) - 1)
+    req = types.SimpleNamespace(manager_name=manager, lang=lang,
+                                message=[{"role": r, "content": c} for r, c in zip(roles, texts)])
+    p = prompts.Prompt(req, "128_item_image_variety")
+    body_mod.event_item_note(p)
+    return [turn["content"] for turn in p.messages]
+
+
 prompt = "【効果】\n" + mark + "\n- heal: 回復する。"
-got = body_mod.event_item_note(["system", prompt])
+got = event_note(["system", prompt])
 assert got == ["system", prompt.replace(mark, mark + note)], got
-assert body_mod.event_item_note(got) is None, "二重に足している"
-assert body_mod.event_item_note(["目印の無い本文"]) is None
+assert event_note(got) == got, "二重に足している"
+assert event_note(["目印の無い本文"]) == ["目印の無い本文"]
 assert "英語" in note and "item_appearance" in note
+assert set(body_mod.EVENT_ITEM_MANAGERS) == {"field_event_evaluator", "quest_referee_event_resolve"}
 # 英語表示: 英語の field_event_evaluator / quest_referee_event_resolve の効果の行（prompts_en_run3.jsonl の実物の形）
-from instantale_modloader import i18n  # noqa: E402
-en_mark, en_note = body_mod.EVENT_ITEM_MARKS["en"], body_mod.EVENT_ITEM_NOTES["en"]
+en_mark = "- get_item: The player obtains some kind of item."
+en_note = (" The obtained item's item_appearance is a short English sentence used to choose its image."
+           " (Example: ['A rusted longsword with a chipped blade and worn leather grip.'])")
 en_field = ("    - heal: Restore the player's HP.\n    - get_item: The player obtains some kind of item.\n"
             "    - text_status_effect: Apply some kind of status to the player.")
 en_quest = ("- heal: Restore the player's HP.\n- get_item: The player obtains some kind of item.\n"
             "- text_status_effect: Apply some kind of status to the player.")
-with i18n.override("en"):
-    for en_prompt in (en_field, en_quest):
-        got = body_mod.event_item_note(["system", en_prompt])
-        assert got == ["system", en_prompt.replace(en_mark, en_mark + en_note)], got
-        assert body_mod.event_item_note(got) is None, "英語でも二重に足している"
-    assert body_mod.event_item_note(["system", prompt]) is None, "英語表示で日本語の目印を探している"
-assert body_mod.event_item_note(["system", en_quest]) is None, "日本語表示で英語の目印を探している"
-assert body_mod.event_item_note(["system", en_quest], None, "en") is not None, "lang で言語を選べない"
-assert body_mod.event_item_note(["system", prompt], None, "zh-Hant") is None, "表に無い言語で日本語へ落ちている"
-assert "item_appearance" in en_note and "English sentence" in en_note and en_note.startswith(" ")
+for en_prompt, manager in ((en_field, "field_event_evaluator"), (en_quest, "quest_referee_event_resolve")):
+    got = event_note(["system", en_prompt], "en", manager)
+    assert got == ["system", en_prompt.replace(en_mark, en_mark + en_note)], got
+    assert event_note(got, "en", manager) == got, "英語でも二重に足している"
+assert event_note(["system", en_quest]) == ["system", en_quest], "日本語のプロンプトで英語の目印を探している"
+# 表に無い言語（繁体字）は、窓口が引き直した行に英語の指示を足す
+zh_quest = "- heal: 恢復玩家的HP。\n- get_item: 玩家獲得某種道具。\n- text_status_effect: 對玩家施加某種狀態。"
+got = event_note(["system", zh_quest], "zh-Hant")
+assert got == ["system", zh_quest.replace("- get_item: 玩家獲得某種道具。", "- get_item: 玩家獲得某種道具。" + en_note)], got
 
 
 import tempfile

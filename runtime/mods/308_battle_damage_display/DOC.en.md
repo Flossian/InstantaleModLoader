@@ -64,4 +64,4 @@ It reads only HP and status ailments, and the only thing it writes is these few 
 | The remaining HP shows as "11" instead of "11/34" | In your version of the game, the name of max HP is different. The damage numbers themselves are correct |
 | The numbers appear before the narration | The position where they are shown does not match your version of the game. Please report it with the log attached in the same way |
 
-<!-- ja-source: 0=da39a3ee5e 1=1330985465 2=4a6cb88bfb -->
+<!-- ja-source: 0=da39a3ee5e 1=f5a2b2ab9c 2=4a6cb88bfb -->

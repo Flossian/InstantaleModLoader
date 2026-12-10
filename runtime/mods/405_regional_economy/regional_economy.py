@@ -150,14 +150,14 @@ AREA_OVERVIEW_CHARS = None
 LIST_ITEM_CHARS = 240
 ITEM_DESCRIPTION_CHARS = None
 #: 要約の字数（設定 `REGIONAL_ECONOMY_SUMMARY_CHARS` は日本語の字数）に掛ける言語ごとの倍率。
-#: 英語は日本語の1字がおよそ2〜3字に当たる見込みで 2.5（既定の 200 字なら 500 字）。表に無い言語は設定の値のまま。
+#: 英語は日本語の1字がおよそ2〜3字に当たる見込みで 2.5（既定の 200 字なら 500 字）。表に無い言語は英語の倍率
+#: （TECH.md §5.17。前の版は設定の値のまま）。
 SUMMARY_CHAR_RATIOS = {"ja": 1, "en": 2.5}
 #: プロフィールの JSON 形式の見本に入れる仮の値（要約・主要産業・特産品・供給過多品・不足品）。
 #: 見本の言語に答えが引きずられないよう、英語の世界には英語の仮の値を見せる。
-JSON_LABELS = {
-    "ja": ("要約", "主要産業{}", "特産品{}", "供給過多品{}", "不足品{}"),
-    "en": ("summary", "industry {}", "product {}", "surplus good {}", "shortage good {}"),
-}
+#: ほかの言語の値は lang/ の表から引く（無い言語は英語。TECH.md §5.17）。前の版はコードの言語ごとの表で、無い言語は日本語だった。
+JSON_LABELS = (i18n.mark("要約"), i18n.mark("主要産業{number}"), i18n.mark("特産品{number}"),
+               i18n.mark("供給過多品{number}"), i18n.mark("不足品{number}"))
 # 売買の窓だけに掛ける。所持品は None、402の受け渡しは "party_transfer"
 # （GAME.md §2.13）。地域の需給は交易の値段の話なので、
 # 売り買いをしない窓では触らない。
@@ -723,10 +723,8 @@ def _normalize_classification(data, item, record):
 
 
 def _summary_chars(lang=None):
-    """要約の字数の目安と上限。設定の値は日本語の字数で、英語は `SUMMARY_CHAR_RATIOS` の倍率を掛ける。"""
-    ratio = llm.for_language(SUMMARY_CHAR_RATIOS, lang)
-    if ratio is None:
-        return REGIONAL_ECONOMY_SUMMARY_CHARS
+    """要約の字数の目安と上限。設定の値は日本語の字数で、`SUMMARY_CHAR_RATIOS` の倍率を掛ける（表に無い言語は英語の倍率）。"""
+    ratio = t.pick(SUMMARY_CHAR_RATIOS, _lang=lang or llm.prompt_language())
     return int(round(REGIONAL_ECONOMY_SUMMARY_CHARS * ratio))
 
 
@@ -735,25 +733,20 @@ def _build_messages(snapshot):
 
     指示は日本語のまま、書かせる言語だけ世界の言語にする（`llm.language_name` と `llm.add_language_rule`。TECH.md §5.3）。
     """
-    labels = llm.for_language(JSON_LABELS, fallback="ja")
+    # 見本の仮の値はゲームのプロンプトと同じ言語で引く（TECH.md §5.17）
+    lang = llm.prompt_language()
+
+    def labels(text):
+        return [t(text, number=number, _lang=lang)
+                for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)]
+
+    summary, industry, product, surplus, shortage = JSON_LABELS
     json_format = json.dumps({
-        "regional_economy_summary": labels[0],
-        "major_industries": [
-            labels[1].format(number)
-            for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)
-        ],
-        "major_products": [
-            labels[2].format(number)
-            for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)
-        ],
-        "surplus_goods": [
-            labels[3].format(number)
-            for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)
-        ],
-        "shortage_goods": [
-            labels[4].format(number)
-            for number in range(1, REGIONAL_ECONOMY_ITEM_COUNT + 1)
-        ],
+        "regional_economy_summary": t(summary, _lang=lang),
+        "major_industries": labels(industry),
+        "major_products": labels(product),
+        "surplus_goods": labels(surplus),
+        "shortage_goods": labels(shortage),
     }, ensure_ascii=False)
     system_content = (
         "あなたは下記の世界観を持つ架空世界での経済を考え、作成する担当です。"

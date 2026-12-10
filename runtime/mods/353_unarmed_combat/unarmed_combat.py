@@ -23,16 +23,16 @@
 - 素手のとき、人物欄のスキルの箱に熟練の★と回数の1行、マウスを乗せたときの説明に効いている量を出す
   （ローダの窓口 `sheet_text`。描くのは `121_ui_character_sheet`）
 - 審判への送信のうち主人公の手番のもの（目印「今、プレイヤーである<名前>は」、英語のプロンプトは
-  「Right now, the player <名前> 」）に、素手で戦っていることを1行足す（`llm.wrap_outgoing`。設定 `REFEREE_NOTE`。
-  1行はプロンプトの言語ごとに持つ `NOTES`）
+  「Right now, the player <名前> 」）に、素手で戦っていることを1行足す（窓口 `prompts` の後の段。設定 `REFEREE_NOTE`。
+  1行は原文の `NOTE` / `NOTE_GAUNTLET` をプロンプトの言語で lang/ の表から引く）
 """
 
-from instantale_modloader import (battles, combat, equipment, frames, i18n, llm, sheet_text, state as loader_state,
+from instantale_modloader import (battles, combat, equipment, frames, i18n, prompts, sheet_text, state as loader_state,
                                   status_text, ui)
 
 from . import rules
 
-#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。審判へ送る文は訳さない。
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。審判へ送る1行は画面の言語でなくプロンプトの言語で引く。
 t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。`tools/check_mods.py` が AST で突き合わせる）
@@ -52,22 +52,15 @@ PLAYER_TURN_MARKER = "今、プレイヤーである{}は"
 
 # ---- 文（ゲーム画面の文は常体）
 RANK_UP = i18n.mark("格闘の熟練が★{stars}になった。")
-#: 審判のプロンプトに足す1行（LLM へ送る文なので訳さない）。
-NOTE ="【素手】{name}は武器を持たず、素手で戦っている（格闘の熟練 ★{stars}/5）。武器で打つ攻撃は拳や蹴りに置き換え、魔法などほかの行動は入力のとおりに描写する。"
-NOTE_GAUNTLET = "【素手】{name}は武器を持たず、{gauntlet}を着けた素手で戦っている（格闘の熟練 ★{stars}/5）。武器で打つ攻撃は拳や蹴りに置き換え、魔法などほかの行動は入力のとおりに描写する。"
+#: 審判のプロンプトに足す1行。ほかの言語の文はプロンプトの言語で lang/ の表から引く（表に無い言語は英語。TECH.md §5.17）。
+#: 見出しの【】はゲームの英語のプロンプトと同じ形。前は言語ごとの表（NOTES）に持ち、表に無い言語には日本語の文を足していた。
+NOTE = i18n.mark("【素手】{name}は武器を持たず、素手で戦っている（格闘の熟練 ★{stars}/5）。武器で打つ攻撃は拳や蹴りに置き換え、魔法などほかの行動は入力のとおりに描写する。")
+NOTE_GAUNTLET = i18n.mark("【素手】{name}は武器を持たず、{gauntlet}を着けた素手で戦っている（格闘の熟練 ★{stars}/5）。武器で打つ攻撃は拳や蹴りに置き換え、魔法などほかの行動は入力のとおりに描写する。")
 
-#: 審判の送信の目印と足す1行の、プロンプトの言語ごとの組（`llm.for_language` で引く。表に無い言語は日本語の原文）。
+#: 審判の送信の目印の、プロンプトの言語ごとの形（名前を埋めて作るので地図に相手が無い。`t.pick` で引く。TECH.md §5.18）。
 #: ゲームは英語表示では英語の審判のプロンプトを送る（GAME.md §2.12.3）。英語の目印は英語の審判のプロンプトの実物
-#: （「Right now, the player <名前> has used the skill ...」）から写した。見出しの【】はゲームの英語のプロンプトと同じ形。
+#: （「Right now, the player <名前> has used the skill ...」）から写した。
 PLAYER_TURN_MARKERS = {"ja": PLAYER_TURN_MARKER, "en": "Right now, the player {} "}
-NOTES = {
-    "ja": (NOTE, NOTE_GAUNTLET),
-    "en": ("【Unarmed】{name} has no weapon and is fighting bare-handed (unarmed mastery ★{stars}/5). "
-           "Turn any weapon attack into punches and kicks, and narrate magic and other actions as the input describes.",
-           "【Unarmed】{name} has no weapon and is fighting bare-handed while wearing {gauntlet} "
-           "(unarmed mastery ★{stars}/5). "
-           "Turn any weapon attack into punches and kicks, and narrate magic and other actions as the input describes."),
-}
 #: 人物欄のスキルの箱の1行（`121_ui_character_sheet` が窓口 `sheet_text` から読んで描く）。
 SHEET_LINE = i18n.mark("格闘 ★{stars}({count}/{step})")
 SHEET_LINE_TOP = i18n.mark("格闘 ★{stars}")
@@ -272,28 +265,29 @@ def apply(ctx):
     sheet_text.on(OWNER, ctx, sheet_entry, section=sheet_text.SKILLS, write=write)
 
     # ------------------------------------------------------------ 審判への一言
-    def rewrite_outgoing(texts, site):
+    # 窓口の後の段（late）。前の版の `llm.wrap_outgoing` と同じく、ほかの窓口の書き換えの後に登録の新しい順で走る
+    # （同じ審判の頼みに足す 319・346 との並びが前と同じ。TECH.md §5.18）。
+    # 頼みの名前では絞らない（前の版も全部の送信を目印で見ていた。目印は主人公の名前入り）。
+    referee = prompts.window(OWNER, ctx, None, write=write, late=True)
+
+    @referee.edit
+    def tell_referee(p):
         if not REFEREE_NOTE:
-            return None
+            return
         app = ui.find_app()
         if app is None or not getattr(app, "in_battle", 0):
-            return None
+            return
         now = unarmed_now(app)
         name = frames.attr(now["player"], "name", None) if now else None
         if not name:
-            return None
+            return
         gauntlet = frames.attr(now["gauntlet"], "name", None) if now["gauntlet"] is not None else None
-        # 目印と1行は今のプロンプトの言語の組（英語表示では英語の審判のプロンプトに英語の1行）
-        bare, gloved = llm.for_language(NOTES, fallback="ja")
-        marker = llm.for_language(PLAYER_TURN_MARKERS) or PLAYER_TURN_MARKER
-        note = (gloved.format(name=name, gauntlet=gauntlet, stars=now["stars"]) if gauntlet
-                else bare.format(name=name, stars=now["stars"]))
-        result = rules.add_note(texts, marker.format(name), note)
-        if result is not None:
-            write("referee: told it {} fights bare-handed ({})".format(name, site))
-        return result
-
-    llm.wrap_outgoing(ctx, rewrite_outgoing, label="unarmed combat")
+        # 目印と1行はその頼みのプロンプトの言語の組（英語表示では英語の審判のプロンプトに英語の1行）
+        marker = t.pick(PLAYER_TURN_MARKERS, _lang=p.lang)
+        note = (t(NOTE_GAUNTLET, _lang=p.lang).format(name=name, gauntlet=gauntlet, stars=now["stars"]) if gauntlet
+                else t(NOTE, _lang=p.lang).format(name=name, stars=now["stars"]))
+        if rules.add_prompt_note(p, marker.format(name), note):
+            write("referee: told it {} fights bare-handed ({})".format(name, p.manager))
 
     ctx.log("unarmed combat: gauntlet={}% referee_note={} (log -> {})".format(
         GAUNTLET_PERCENT, REFEREE_NOTE, LOG_BASENAME))

@@ -314,24 +314,23 @@ def shown_place(name):
     return t(name) if name in PLACE_FALLBACKS else name
 
 
-ARRIVAL_NOTE = "\n\n※このクエストをクリアすると「{origin}」と「{target}」を結ぶ道が開き、「{target}」に移動します。"
-ARRIVAL_NOTE_MARK = "※このクエストをクリアすると"
-#: 言語別のプロンプトのモジュールが書いた依頼に足す一文と目印（言語コード → (一文, 目印)）。`307_` と同じ扱い。
-#: 依頼概要はその世界の言語で書かれ、後の依頼のプロンプトにも入るので、世界の言語で足す。表に無い言語は日本語の一文。
-ARRIVAL_NOTES = {
-    "en": ("\n\nNote: Clearing this quest will open a road between \"{origin}\" and \"{target}\" and take you "
-           "to \"{target}\".", "Note: Clearing this quest will open a road"),
-}
+#: 依頼に足す一文と、後で外すときに探す目印。`307_` と同じ扱い。
+#: 依頼概要はその世界の言語で書かれ、後の依頼のプロンプトにも入るので、プロンプトの言語で `lang/<言語>.json` から引く
+#: （表に無い言語は英語。TECH.md §5.17。前の版は表に無い言語に日本語の一文を足していた）。
+ARRIVAL_NOTE = i18n.mark("\n\n※このクエストをクリアすると「{origin}」と「{target}」を結ぶ道が開き、「{target}」に移動します。")
+ARRIVAL_NOTE_MARK = i18n.mark("※このクエストをクリアすると")
 
 
 def arrival_note(lang=None):
     """依頼概要に足す一文と目印 `(一文, 目印)`。`lang` を省けば今のプロンプトの言語（`llm.prompt_language()`）。"""
-    return llm.for_language(ARRIVAL_NOTES, lang) or (ARRIVAL_NOTE, ARRIVAL_NOTE_MARK)
+    lang = lang or llm.prompt_language()
+    return t(ARRIVAL_NOTE, _lang=lang), t(ARRIVAL_NOTE_MARK, _lang=lang)
 
 
 def arrival_note_marks():
-    """足した一文を外すときに探す目印の全部（日本語と表の言語）。"""
-    return (ARRIVAL_NOTE_MARK,) + tuple(mark for _note, mark in ARRIVAL_NOTES.values())
+    """足した一文を外すときに探す目印の全部（原文の言語と、`lang/` に表を持つ言語。TECH.md §5.17 `t.languages()`）。"""
+    langs = (t.source,) + tuple(t.languages())
+    return tuple(dict.fromkeys(t(ARRIVAL_NOTE_MARK, _lang=lang) for lang in langs))
 
 #: 控えの寿命（秒）と、最後の移動を外す期限（秒）。`307_` と同じ。
 #: 生成への差し込みの寿命はローダの窓口が持つ（`quest_generation.TTL`）。
@@ -462,58 +461,45 @@ def add_connection(area, other_id):
     return True
 
 
-#: 言語別のプロンプトのモジュールで生成するときに足す文（言語コード → 書式）。ゲームの英語の依頼生成のプロンプトの途中に入る。
-#: 埋めるのは `{origin}` / `{target}` / `{difficulty}`。表に無い言語は日本語の文（`road_brief` の本体）。
-ROAD_BRIEFS = {
-    "en": (
-        "\n\n【Nature of This Quest: Reflect This With Top Priority】\n"
-        "This is not an errand taken up in town; it is **the journey of cutting open a new road from "
-        "\"{origin}\" to \"{target}\"**. No one has traveled this road yet.\n"
-        "- Set it on the untraveled way between the two places (a mountain pass, an old underground passage, "
-        "a forest, a marsh, an abandoned road, or the like). Do not set it inside a town.\n"
-        "- Design the area as a single path that advances along that way.\n"
-        "- Make the quest_title show that it is about opening the road from \"{origin}\" to \"{target}\".\n"
-        "- Write the request_summary with the goal of \"cutting open the road and reaching '{target}'\".\n"
-        "- Make the boss the presence blocking that road (its master, the leader of a pack, whatever brought "
-        "on a collapse). The story should be that driving it off makes the road passable.\n"
-        "- Make the client_statement the words of a local who longs for (or fears) the new road.\n"
-        "- The danger level of this journey is {difficulty}. Place opponents to match it."
-    ),
-}
-#: 書式の `{origin}` / `{target}` に入れる、名前が無いときの呼び名（言語コード → (出発地, 目的地)）。
-ROAD_BRIEF_FALLBACKS = {"en": ("the starting point", "the destination")}
+#: 生成するときに `area_description` の末尾に足す文。ほかの言語の文は `lang/<言語>.json`（表に無い言語は英語。
+#: TECH.md §5.17。前の版は表に無い言語に日本語の文を足していた）。
+#: 埋めるのは `{origin}` / `{target}` / `{difficulty}`。
+ROAD_BRIEF = i18n.mark(
+    "\n\n【この依頼の性質。最優先で反映すること】\n"
+    "これは町で受ける雑事ではなく、**「{origin}」から「{target}」へ通じる"
+    "新しい道を切り開く旅路そのもの**である。まだ誰も通ったことのない道である。\n"
+    "- 舞台は2つの土地を繋ぐ未踏の道中（峠・古い地下道・森・湿地・廃道など）"
+    "とすること。町の中を舞台にしてはならない。\n"
+    "- area は、その道中を進んでいく一本道として設計すること。\n"
+    "- quest_title は「{origin}」から「{target}」への道を拓くことが分かるもの"
+    "とすること。\n"
+    "- request_summary は「道を切り開いて『{target}』へ到達する」ことを"
+    "目的として書くこと。\n"
+    "- boss は、その道を塞いでいる存在（主・群れの長・崩落を招いた何か）"
+    "とすること。討ち払えば道が通れるようになる、という筋にすること。\n"
+    "- client_statement は、新しい道を望む（あるいは恐れる）土地の者の言葉"
+    "とすること。\n"
+    "- この道のりの危険度は {difficulty} である。それに見合う相手を配置すること。")
+#: 書式の `{origin}` / `{target}` に入れる、名前が無いときの呼び名（画面の呼び名の「目的地」とは別の訳を当てる）。
+ROAD_ORIGIN_FALLBACK = i18n.mark("出発地", _ctx="依頼の生成")
+ROAD_TARGET_FALLBACK = i18n.mark("目的地", _ctx="依頼の生成")
 
 
 def road_brief(origin_name, target_name, difficulty, lang=None):
     """生成プロンプトの `area_description` に足す文（`307_` と同じ手口）。
 
-    英語などのプロンプトの言語（`lang`。省けば `llm.prompt_language()`）では `ROAD_BRIEFS` の文で足す。
+    文はプロンプトの言語（`lang`。省けば `llm.prompt_language()`）で引く。
+    日本語の文には控えの名前をそのまま入れ、ほかの言語は既定の呼び名だけ訳す（前の版と同じ）。
     """
-    template = llm.for_language(ROAD_BRIEFS, lang)
-    if template is not None:
-        fallback = llm.for_language(ROAD_BRIEF_FALLBACKS, lang) or ("", "")
-        return template.format(origin=shown_place(origin_name) if origin_name else fallback[0],
-                               target=shown_place(target_name) if target_name else fallback[1],
-                               difficulty=difficulty)
-    origin = origin_name or "出発地"
-    target = target_name or "目的地"
-    return (
-        "\n\n【この依頼の性質。最優先で反映すること】\n"
-        "これは町で受ける雑事ではなく、**「{origin}」から「{target}」へ通じる"
-        "新しい道を切り開く旅路そのもの**である。まだ誰も通ったことのない道である。\n"
-        "- 舞台は2つの土地を繋ぐ未踏の道中（峠・古い地下道・森・湿地・廃道など）"
-        "とすること。町の中を舞台にしてはならない。\n"
-        "- area は、その道中を進んでいく一本道として設計すること。\n"
-        "- quest_title は「{origin}」から「{target}」への道を拓くことが分かるもの"
-        "とすること。\n"
-        "- request_summary は「道を切り開いて『{target}』へ到達する」ことを"
-        "目的として書くこと。\n"
-        "- boss は、その道を塞いでいる存在（主・群れの長・崩落を招いた何か）"
-        "とすること。討ち払えば道が通れるようになる、という筋にすること。\n"
-        "- client_statement は、新しい道を望む（あるいは恐れる）土地の者の言葉"
-        "とすること。\n"
-        "- この道のりの危険度は {difficulty} である。それに見合う相手を配置すること。"
-    ).format(origin=origin, target=target, difficulty=difficulty)
+    lang = lang or llm.prompt_language()
+    template = t(ROAD_BRIEF, _lang=lang)
+    if lang == "ja":
+        origin = origin_name or ROAD_ORIGIN_FALLBACK
+        target = target_name or ROAD_TARGET_FALLBACK
+    else:
+        origin = shown_place(origin_name) if origin_name else t(ROAD_ORIGIN_FALLBACK, _ctx="依頼の生成", _lang=lang)
+        target = shown_place(target_name) if target_name else t(ROAD_TARGET_FALLBACK, _ctx="依頼の生成", _lang=lang)
+    return template.format(origin=origin, target=target, difficulty=difficulty)
 
 
 #: 控えの鍵の並び（`ordered_bucket`）。

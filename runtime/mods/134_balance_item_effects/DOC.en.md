@@ -66,4 +66,4 @@ Scrolls (scroll) and the game's bundled `薬草` (medicinal herb) (an item with 
 - An item whose `回復` (Heal) is still a plain number: an item rebuilt in version 2 or earlier. It works as that number (it does not become a percentage)
 - Potion buffs are not implemented. They will be added once how ability scores are held at run time has been measured
 
-<!-- ja-source: 0=da39a3ee5e 1=fb76cb7cf7 2=2987758bc8 3=f923e85f18 -->
+<!-- ja-source: 0=da39a3ee5e 1=fb76cb7cf7 2=a4d5e0e793 3=7936fd11ec -->

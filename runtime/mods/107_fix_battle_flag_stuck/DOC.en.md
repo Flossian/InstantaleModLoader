@@ -25,4 +25,4 @@ This MOD clears the flag when the screen is closed and right after a load.
 | You fled but it counted as a win, and the protagonist disappeared from the screen | Inject again and reload the save. The protagonist returns to the list at the moment of loading |
 | After visiting a shop, another MOD's choices stopped appearing | Inject again. The flag is cleared at the moment of injection |
 
-<!-- ja-source: 0=da39a3ee5e 1=50b1261064 2=d66431cc7f -->
+<!-- ja-source: 0=da39a3ee5e 1=8ec736d054 2=d66431cc7f -->

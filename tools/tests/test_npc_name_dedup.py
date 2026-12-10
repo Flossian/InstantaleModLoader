@@ -800,6 +800,11 @@ check("英語の名簿の男女に同じ名前が無い", not set(en_names["male
 check("英語の二つ名は後ろに付く", mod.with_epithet("Arthur", "the Silent", "en") == "Arthur the Silent")
 check("日本語の二つ名は前に付く（前の版と同じ）", mod.with_epithet("ドルレイン", "沈黙の", "ja") == "沈黙のドルレイン"
       and mod.with_epithet("ドルレイン", "", "en") == "ドルレイン")
+# 表に無い言語は英語の名簿と英語の二つ名の付け方（TECH.md §5.17。前の版は日本語の名簿で、二つ名を前に付けていた）
+check("表に無い言語は英語の名簿", mod.pick_path(MOD_DIR, "zh-Hant") == EN_ROSTER
+      and mod.roster_language("zh-Hant") == "en" and mod.roster_language("ja") is None
+      and mod.roster_language(None) is None, mod.pick_path(MOD_DIR, "zh-Hant"))
+check("表に無い言語の二つ名は後ろに付く", mod.with_epithet("Arthur", "the Silent", "zh-Hant") == "Arthur the Silent")
 mod.remember_epithets(en_epithets)
 check("配った英語の二つ名は読みの骨で剥がす",
       mod.canonical("Arthur the Silent") == mod.canonical("Arthur")
@@ -822,6 +827,7 @@ with tempfile.TemporaryDirectory() as folder:
         '{"male": ["Bram"], "female": ["Beryl"]}')
     check("英語の手元の名簿が優先される", mod.pick_path(folder, "en").endswith("npc.en.json"))
     check("日本語の世界は英語の名簿を見ない", mod.pick_path(folder, "ja").endswith(mod.DEFAULT_NAMES_FILE_NAME))
+    check("表に無い言語は英語の手元の名簿", mod.pick_path(folder, "zh-Hant").endswith("npc.en.json"))
 
 with i18n.override("en"):
     mod, ctx, app = setup({"EPITHET_CHANCE": 0})

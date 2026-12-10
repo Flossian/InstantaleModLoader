@@ -274,9 +274,9 @@ check("見本の意味のままなら、英語の世界では英語の意味を�
       V.entry_rows(sample, "en")[-1] == {"name": "shy", "meaning": "shy, embarrassed"}
       and V.entry_rows(sample, "ja")[-1] == {"name": "shy", "meaning": "照れる・恥ずかしがる"}
       and V.entry_rows(sample) == V.entry_rows(sample, "ja"), V.entry_rows(sample, "en"))
-check("書き換えた意味と表に無い言語は書いたまま",
+check("書き換えた意味は書いたまま、表に無い言語は英語の意味（lang/ の表。TECH.md §5.17）",
       V.entry_rows(got, "en")[-1] == {"name": "shy", "meaning": "照れる"}
-      and V.entry_rows(sample, "ru")[-1]["meaning"] == "照れる・恥ずかしがる", V.entry_rows(got, "en"))
+      and V.entry_rows(sample, "ru")[-1]["meaning"] == "shy, embarrassed", V.entry_rows(got, "en"))
 errors = V.check_added([{"name": "ok_1", "meaning": "m", "tags": "t"}, {"name": "2x", "tags": ""},
                         {"name": "sad"}, {"name": "ok_1", "meaning": "m"}, {"name": "nomean", "tags": "t"}])
 check("保存の前の検査（名前の形・基本表情と重なる・行どうしで重なる・タグのある行の意味が空）",

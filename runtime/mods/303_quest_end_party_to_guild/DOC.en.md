@@ -13,4 +13,4 @@ You can go and see them when you want to form a party again.
 | Announce where they stay | Default ON |
 | Also on quest retire | Default OFF |
 
-<!-- ja-source: 0=da39a3ee5e 1=781c5724f7 -->
+<!-- ja-source: 0=da39a3ee5e 1=711260eecc -->

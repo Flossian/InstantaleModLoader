@@ -107,7 +107,7 @@ STATE_STORE_ATTR = "_instantale_adventurer_recruit_store"
 CATEGORIES = npcs.LOOK_CATEGORIES   # 立ち絵の見た目の種類（ローダの npcs が持つ）
 
 #: 冒険者を1人考えさせるプロンプト。`{language}` は名前・経歴などを書かせる言語の名前（`llm.language_name()`）、
-#: `{name_example}` は呼び名の例（`NAME_EXAMPLES`）。プロンプトは日本語のまま、出力の言語だけを替える（TECH.md §5.3）。
+#: `{name_example}` は呼び名の例（`NAME_EXAMPLE`）。プロンプトは日本語のまま、出力の言語だけを替える（TECH.md §5.3）。
 PROMPT_TEMPLATE = (
     "あなたはRPGの世界に新しく登場する冒険者NPCを1人考える係です。\n"
     "舞台となる土地: {area}\n"
@@ -127,10 +127,11 @@ PROMPT_TEMPLATE = (
     "1つ目は category と同じ語にする（例: young man, scarred face, "
     "heavy armor, huge axe, battle-worn）\n"
 )
-#: 呼び名の例（言語コード → 例）。表に無い言語は日本語の例。
-NAME_EXAMPLES = {"ja": "「鉄拳のグレン」", "en": "\"Glen the Iron Fist\""}
+#: 呼び名の例。ほかの言語の例は `lang/<言語>.json`（表に無い言語は英語。TECH.md §5.17）。
+#: 前の版は言語ごとの表をコードに持ち、表に無い言語では日本語の例を使っていた。
+NAME_EXAMPLE = i18n.mark("「鉄拳のグレン」")
 #: 日本語の世界のプロンプト（前の版の `PROMPT` と同じ字。`{area}` などは埋める前）。
-PROMPT = PROMPT_TEMPLATE.replace("{language}", "日本語").replace("{name_example}", NAME_EXAMPLES["ja"])
+PROMPT = PROMPT_TEMPLATE.replace("{language}", "日本語").replace("{name_example}", NAME_EXAMPLE)
 
 #: 答えの欄を切る字数（言語コード → 欄 → 字数）。日本語の値は前の版の値。
 #: 英語の値は、同じ文の数の英語が日本語のおよそ2〜3倍の字数になる見積もりで置いた（名前は英語の通り名つきで収まる長さ）。
@@ -142,18 +143,20 @@ TEXT_LIMITS = {
 
 
 def text_limit(field, lang=None):
-    """答えの欄 `field` を切る字数。`lang` を省けば今のプロンプトの言語。"""
-    table = llm.for_language(TEXT_LIMITS, lang) or (TEXT_LIMITS["ja"] if (lang or llm.prompt_language()) == "ja"
-                                                    else TEXT_LIMITS["en"])
-    return table[field]
+    """答えの欄 `field` を切る字数。`lang` を省けば今のプロンプトの言語。表に無い言語は英語の値（`t.pick`）。"""
+    return t.pick(TEXT_LIMITS, _lang=lang or llm.prompt_language())[field]
 
 
 def build_message(area, notes, difficulty, taken, rejected, lang=None):
-    """`llm.ask` に渡す messages。日本語の世界では前の版と同じ1件の user。ほかの言語は出力の言語の指示を1行足す。"""
+    """`llm.ask` に渡す messages。日本語の世界では前の版と同じ1件の user。ほかの言語は出力の言語の指示を1行足す。
+
+    `lang` は名前・経歴などを書かせる言語（省けば `llm.output_language()`）。呼び名の例もその言語で引く。
+    """
+    lang = lang or llm.output_language()
     prompt = PROMPT_TEMPLATE.format(
         area=area, notes=notes, difficulty=difficulty, taken=taken, rejected=rejected,
         categories=" / ".join(CATEGORIES), language=llm.language_name(lang),
-        name_example=llm.for_language(NAME_EXAMPLES, lang, fallback="ja"))
+        name_example=t(NAME_EXAMPLE, _lang=lang))
     return llm.add_language_rule([{"role": "user", "content": prompt}], lang)
 
 
@@ -297,7 +300,8 @@ def apply(ctx):
             return None
         taken = taken_names(app, area, made)
         rejected = rejected_names(key)
-        lang = llm.prompt_language()
+        # 書かせる言語（出力の言語。TECH.md §5.3）。前の版はプロンプトの言語を渡していて、ru 表示では英語で書かせていた。
+        lang = llm.output_language()
         # 土地名と土地の説明は募集のプロンプトの材料なので切らない（空白を畳むだけ。英語の説明が 240 字で欠けていた）。
         message = build_message(
             area=npcs.clean_text(getattr(area, "name", None), None) or "名も無い土地",

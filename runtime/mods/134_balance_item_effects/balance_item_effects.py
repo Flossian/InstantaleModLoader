@@ -136,8 +136,13 @@ is_reworked = healing.is_reworked
 effect_of = healing.effect_of
 
 
-#: ゲームの表示言語（`ui.language`。名前はこのモジュールから引く側のために残す）。
-language = ui.language
+def language():
+    """品に書く鍵の綴りの言語。世界の言語が日本語なら `"ja"`、ほかは `"en"`（TECH.md §5.17「言語の文脈」）。
+
+    前は `ui.language`（画面の言語で、en 以外を ja に丸める）で、繁体字・ru の世界にも日本語の鍵を書いていた。
+    名前はこのモジュールから引く側のために残した。
+    """
+    return "ja" if i18n.context().world == "ja" else "en"
 
 
 def labels_of():

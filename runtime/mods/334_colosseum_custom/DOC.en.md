@@ -95,4 +95,4 @@ Since it is a prompt to the LLM, there can be times it is not followed.
 | The match does not end (whatever you do, the referee writes "it has already been decided") | The referee is carrying over the "stopped the match" sentence left in the battle log. The referee may not accept even a flight, so reload the save from before the match. If it happens in a version after that sentence was fixed, look at `out\colosseum_custom.log` and `referee_*` in `output_data` |
 | You turned it ON but the opponent dies in the description | If `out\colosseum_custom.log` has a `nonlethal: referee_…` line, the sentence arrived and the LLM did not follow it. If there is no such line, the hook is not applied to the sending function (look at the `colosseum custom` monitoring line in the loader's log at startup) |
 
-<!-- ja-source: 0=da39a3ee5e 1=d34f4846bc 2=6dcb3525c2 3=a010cc7fd6 4=01b8b20d7d 5=8c3300cc24 6=66ca619218 -->
+<!-- ja-source: 0=da39a3ee5e 1=e908dbda95 2=2bda0f19d4 3=4d0d5f98cb 4=01b8b20d7d 5=1759a26a00 6=66ca619218 -->

@@ -54,4 +54,4 @@ With this MOD installed, the LLM decides how the shopkeeper responds from the sh
 | You are made to wait when you press Trade | You pressed it right after arriving at the shop. The `[waited]` line. It is waiting for the background judgment to finish |
 | No judgment appears | The `no usable answer` line. The LLM's answer could not be read |
 
-<!-- ja-source: 0=da39a3ee5e 1=262956f517 2=3387b927cd 3=47c0ac5587 4=d002b6690c -->
+<!-- ja-source: 0=da39a3ee5e 1=262956f517 2=0ba73fdcfa 3=47c0ac5587 4=d002b6690c -->

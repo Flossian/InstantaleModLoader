@@ -250,4 +250,4 @@ The record is `state\town_incidents\<世界×主人公>.json`, and it is not car
 | An incident you added does not occur | The `WARN kinds:` line in the same log, and under the "Incident types" tab of the settings screen. Incidents with a stated reason are skipped |
 | The MOD button at the lower left does not appear | The `hud icons:` line in `out\modloader.log`. If it is `icon row was not found`, the game's icon row could not be found |
 
-<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=0eb507a8b7 3=ae73f4485c 4=868439d372 5=fd0e15f9db 6=c935a46507 7=a40b6b4d22 8=f34797a5e6 9=6a0f882334 10=05a228b4fe 11=3b25438612 12=3668b106c6 13=f0f1ab67a5 -->
+<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=3b8924e9ba 3=bfe13eda4a 4=868439d372 5=17612e3b49 6=170c8d0a31 7=a40b6b4d22 8=f34797a5e6 9=6a0f882334 10=30fd146356 11=3b25438612 12=3668b106c6 13=f0f1ab67a5 -->

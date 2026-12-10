@@ -14,7 +14,7 @@ The screen shows the same `〈名前〉はいまや仲間と呼べる。` (X can
 
 - Without socializing, they do not become companions. Merely passing 50 by clearing a quest does nothing
 - Once attached, `Companion` is not removed even if affinity drops (the game does not remove it either)
-- Socializing in the game without MODs means meeting the owner of a facility in town, so to socialize with a party member, you need the `Socialize with companions first` setting (`社交の相手を同行者から選ぶ`) of `327_inn_quality` (default ON). If there are several party members, one per socializing
+- Socializing in the game without MODs means meeting the owner of a facility in town, so to socialize with a party member, you need the `Socialize with companions first` setting (`交流の相手を同行者から選ぶ`) of `327_inn_quality` (default ON). If there are several party members, one per socializing
 - There are no settings
 
 ## When something goes wrong
@@ -24,4 +24,4 @@ The screen shows the same `〈名前〉はいまや仲間と呼べる。` (X can
 | They do not become a companion even after socializing | The line for that socializing in `out\companion_relationship.log`. If it says `同行者ではない` (not a party member) or `未満` (below), the conditions are not met |
 | A `WARN` line appears | The form of the socializing closing step has changed with a game update |
 
-<!-- ja-source: 0=da39a3ee5e 1=aff45d37cb 2=0fa8e667f1 -->
+<!-- ja-source: 0=da39a3ee5e 1=20bf770dfd 2=0fa8e667f1 -->

@@ -69,10 +69,11 @@ ADDED_NAME = "expressions.json"
 #: 置き場が無いときの追加の表情（見本を兼ねる。道具画面で消して保存すれば、空の一覧が置き場に残って戻らない）。
 SAMPLE_ADDED = ({"id": "x1", "name": "shy", "meaning": "照れる・恥ずかしがる", "tags": "blush, embarrassed"},)
 
-#: 見本の表情の意味の、言語ごとの文（名前 → {言語コード: 意味}）。意味は LLM に渡す説明になる。
-#: 行の意味が見本の日本語の文のままなら、ほかの言語の世界ではその言語の文を渡す（`entry_rows`）。
-#: 道具画面で書き換えた意味は書いたまま渡す。
-SAMPLE_MEANINGS = {"shy": {"ja": "照れる・恥ずかしがる", "en": "shy, embarrassed"}}
+#: 見本の表情の意味の原文（名前 → 意味）。意味は LLM に渡す説明になる。
+#: 行の意味が見本の原文のままなら、ほかの言語の世界ではその言語の文を lang/ の表から引いて渡す
+#: （`entry_rows`。表に無い言語は英語。TECH.md §5.17）。道具画面で書き換えた意味は書いたまま渡す。
+#: 前は言語ごとの文の表（名前 → {言語コード: 意味}）で持ち、表に無い言語には原文を渡していた。
+SAMPLE_MEANINGS = {"shy": mark("照れる・恥ずかしがる")}
 
 #: 追加の表情の名前に使える形（ローダの窓口の `expressions.NAME_PATTERN` と同じ）。
 ADDED_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -380,13 +381,15 @@ def wanted_rows(conf):
 def meaning_for(name, meaning, lang=None):
     """追加の表情の意味を、LLM に渡す言語の文にする。
 
-    `lang`（言語コード。このファイルは i18n を読まないので本体が渡す）が日本語でなく、意味が見本の
-    日本語の文のまま（`SAMPLE_MEANINGS`）なら、その言語の文。表に無い言語・書き換えた意味はそのまま。
+    `lang`（言語コード。本体が渡す）が日本語でなく、意味が見本の原文のまま（`SAMPLE_MEANINGS`）なら、
+    その言語の文（lang/ の表。表に無い言語は英語）。書き換えた意味はそのまま。
+    i18n はここで読む（このファイルは道具画面も直に読むので、モジュールの頭では読まない）。
     """
     sample = SAMPLE_MEANINGS.get(name)
-    if not lang or lang == "ja" or not sample or meaning != sample.get("ja"):
+    if not lang or lang == "ja" or not sample or meaning != sample:
         return meaning
-    return sample.get(lang) or meaning
+    from instantale_modloader import i18n
+    return i18n.translator(__file__)(sample, _lang=lang) or meaning
 
 
 def entry_rows(conf, lang=None):

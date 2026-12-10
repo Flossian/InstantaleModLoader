@@ -162,3 +162,16 @@ def add_note(texts, marker, note):
         return None
     texts[-1] = texts[-1] + "\n\n" + note
     return texts
+
+
+def add_prompt_note(p, marker, note):
+    """`add_note` をプロンプト `p`（ローダの窓口 `prompts` の `Prompt`）に当てる。足したら True。
+
+    末尾の本文は、空でない本文のうち最後の物（役は問わない）。前の版の `llm.wrap_outgoing` が
+    空でない本文だけを並べて渡していたのと同じ当て方。
+    """
+    filled = [index for index in range(len(p.messages)) if p.content(index)]
+    result = add_note([p.content(index) for index in filled], marker, note)
+    if result is None:
+        return False
+    return p.set(filled[-1], result[-1])

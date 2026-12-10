@@ -1,0 +1,10 @@
+{
+  "【この人物について決まっていること】": "【Already decided about this character】",
+  "【人物について決まっていること】": "[Already decided about the characters]",
+  "句のうち、この世界の概要と雰囲気から自然に連想できない生き物・職業・場所・道具は、連想できるものに置き換えて書く。こじつけて残さない。置き換えられない句は使わない。句の言い回しはそのまま写さず、この世界で使われる具体的な呼び名・物・場所に直して書く。": "If any of these phrases names a creature, occupation, place, or tool that cannot naturally be associated with this world's overview and atmosphere, replace it with something that can. Do not force it to fit. Do not use phrases that cannot be replaced. Do not copy the wording of the phrases as is; rewrite them with the specific names, things, and places used in this world.",
+  "これらを description・personality・look_description の文章に溶かして書くこと。見出しや「=」の形は書かない。": "Work these into the text of description, personality, and look_description. Do not write headings or the \"=\" form.",
+  "これらを backstory と look（description・image_generation_prompt）に溶かして書くこと。見出しや「=」の形は書かない。": "Work these into backstory and look (description, image_generation_prompt). Do not write headings or the \"=\" form.",
+  "スキルと特質も、置き換えた後の内容に合わせる。": "Make the skills and traits match the content after any replacement.",
+  "次の人物は、それぞれ決まっていることを description・personality・look_description の文章に溶かして書くこと。見出しや「=」の形は書かない。": "For each of the following characters, work what is decided into the text of description, personality, and look_description. Do not write headings or the \"=\" form.",
+  "ここに無い人物は自由でよい。": "Characters not listed here are up to you."
+}

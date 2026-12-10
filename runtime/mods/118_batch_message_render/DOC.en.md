@@ -30,4 +30,4 @@ There are two ways to choose where "finished reading" starts.
 and with 3 the latest three stay white).
 In either case the color changes only at the moment text is added, and the color does not move while you are reading.
 
-<!-- ja-source: 0=da39a3ee5e 1=5a7fa0bf1d -->
+<!-- ja-source: 0=da39a3ee5e 1=f104a476bd -->

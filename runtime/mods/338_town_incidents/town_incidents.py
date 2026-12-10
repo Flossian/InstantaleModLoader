@@ -72,21 +72,15 @@ SOMEONE_TEXT = i18n.mark("誰か")
 OUTBREAK_TEXT = "{line}"
 GUIDE_TEXT = i18n.mark("{guild}に行けば、この件で人手を求める依頼が出ているかもしれない。")
 GUILD_FALLBACK = i18n.mark("ギルド")
-LOCAL_NOTE = "いまこの土地では「{name}」が起きている（{stage}）。{line}"
-RUMOR_NOTE = "噂: {line}"
-PROFILE_NOTE = "【この土地の情勢】{name}（{stage}）。{line}"
-BRIEF = ("\n\n【この街でいま起きている出来事】{name}（{stage}）: {what}。\n"
-         "今回の依頼は、次の内容にすること: {quest}。")
-#: 日本語でない世界の会話の文脈・語りの素材・依頼の生成の頼みと、文の終わりの句点（`llm.for_language` で引く。
-#: 表に無い言語は原文）。どれもゲームのその言語のプロンプトに入る。見出しはゲームの英語のプロンプトの角括弧の形。
-NOTES_BY_LANGUAGE = {"en": {
-    "local": "Right now, \"{name}\" is happening in this land ({stage}). {line}",
-    "rumor": "Rumor: {line}",
-    "profile": "[Situation in This Land] {name} ({stage}). {line}",
-    "brief": ("\n\n[What Is Happening in This Town Now] {name} ({stage}): {what}.\n"
-              "Make this quest about the following: {quest}."),
-    "period": ".",
-}}
+#: 会話の文脈・語りの素材・依頼の生成の頼みと、文の終わりの句点。どれもゲームのその言語のプロンプトに入る。
+#: ほかの言語の文は `lang/<言語>.json`（プロンプトの言語で引く。表に無い言語は英語。TECH.md §5.17）。
+#: 英語の見出しはゲームの英語のプロンプトの角括弧の形。前はコードの英語の表（`NOTES_BY_LANGUAGE`）で、表に無い言語は原文だった。
+LOCAL_NOTE = i18n.mark("いまこの土地では「{name}」が起きている（{stage}）。{line}")
+RUMOR_NOTE = i18n.mark("噂: {line}")
+PROFILE_NOTE = i18n.mark("【この土地の情勢】{name}（{stage}）。{line}")
+BRIEF = i18n.mark("\n\n【この街でいま起きている出来事】{name}（{stage}）: {what}。\n"
+                  "今回の依頼は、次の内容にすること: {quest}。")
+PERIOD = i18n.mark("。", _ctx="文の終わり")
 
 # ---- コード側の決まり -------------------------------------------------------
 OWNER = "338_town_incidents"
@@ -344,12 +338,12 @@ def apply(ctx):
         return incidents.text_of(event, "name", code or lang())
 
     def name_limit(code=None):
-        """呼び名をプロンプトに入れるときの上限（言語 `code`。省けば今のプロンプトの言語。表に無い言語は日本語の値）。"""
-        return llm.for_language(NAME_CHARS_BY_LANGUAGE, code) or NAME_CHARS
+        """呼び名をプロンプトに入れるときの上限（言語 `code`。省けば今のプロンプトの言語。表に無い言語は英語の値）。"""
+        return t.pick(NAME_CHARS_BY_LANGUAGE, _lang=code or lang())
 
     def line_limit(code=None):
         """文をプロンプトに入れるときの上限（`name_limit` と同じ引き方）。"""
-        return llm.for_language(LINE_CHARS_BY_LANGUAGE, code) or LINE_CHARS
+        return t.pick(LINE_CHARS_BY_LANGUAGE, _lang=code or lang())
 
     def prompt_name(event, code=None):
         """プロンプトに入れる呼び名。控えと画面は全文のまま、入れるときだけ上限で切る。"""
@@ -395,8 +389,9 @@ def apply(ctx):
             summary_rule=summary_rule(kind),
             arrive_rule=arrive_rule(kind),
             quest_rule=QUEST_GOOD if incidents.is_good(kind) else QUEST_TROUBLE)
-        # 指示は日本語のまま、書かせる言語と長さだけ世界の言語に合わせる（TECH.md §5.3）
-        lengths = llm.for_language(PROMPT_LENGTHS)
+        # 指示は日本語のまま、書かせる言語と長さだけ世界の言語に合わせる（TECH.md §5.3）。
+        # 長さの句の英語の行も日本語の句で原文の訳ではないので、`lang/` に置かず表のまま引く（表に無い言語は英語の値）
+        lengths = t.pick(PROMPT_LENGTHS, _lang=llm.prompt_language())
         if lengths and lengths != PROMPT_LENGTHS["ja"]:
             for old, new in zip(PROMPT_LENGTHS["ja"], lengths):
                 prompt = prompt.replace(old, new)
@@ -704,18 +699,17 @@ def apply(ctx):
                       if str(event.get("area")) != here
                       and (event.get("stage") or 1) >= RUMOR_STAGE][:RUMOR_LIMIT]
         lines = []
-        # 会話の文脈はゲームのプロンプトの言語の文（表に無い言語は原文）。
+        # 会話の文脈はゲームのプロンプトの言語の文（`lang/`。表に無い言語は英語）。
         # 言語はローダが渡すリクエストの言語（送り口のモジュールの言語）。無ければ今のプロンプトの言語。
         # LLM が書いた文は控えに全文があり、ここで言語ごとの上限で切る（`prompt_name` / `prompt_line`）
         code = info.get("lang") or lang()
-        words = llm.for_language(NOTES_BY_LANGUAGE, code) or {}
         if local is not None:
-            lines.append(words.get("local", LOCAL_NOTE).format(
-                name=prompt_name(local, code), stage=stage_name(local, code),
-                line=prompt_line(incidents.arrive_text(local, code), code)))
+            lines.append(t(LOCAL_NOTE, _lang=code,
+                           name=prompt_name(local, code), stage=stage_name(local, code),
+                           line=prompt_line(incidents.arrive_text(local, code), code)))
         for event in rumors:
-            lines.append(words.get("rumor", RUMOR_NOTE).format(
-                line=prompt_line(incidents.text_of(event, "rumor", code), code)))
+            lines.append(t(RUMOR_NOTE, _lang=code,
+                           line=prompt_line(incidents.text_of(event, "rumor", code), code)))
         return "\n".join(lines) or None
 
     modnpc.install(ctx, write=write)
@@ -730,9 +724,8 @@ def apply(ctx):
         try:
             event = live_here(ui.find_app())
             if event is not None:
-                profile_note = (llm.for_language(NOTES_BY_LANGUAGE) or {}).get("profile", PROFILE_NOTE)
-                addition = profile_note.format(name=prompt_name(event), stage=stage_name(event),
-                                               line=prompt_line(incidents.arrive_text(event, lang())))
+                addition = t(PROFILE_NOTE, _lang=lang(), name=prompt_name(event), stage=stage_name(event),
+                             line=prompt_line(incidents.arrive_text(event, lang())))
                 # 位置でもキーワードでも来うる（来た側に合わせて差し替える。frames.arg / replace_arg）
                 profile = frames.arg(args, kwargs, "player_profile", 2)
                 if isinstance(profile, str):
@@ -769,17 +762,15 @@ def apply(ctx):
             kind = incidents.KIND_BY_KEY.get(event.get("kind"))
             if kind is None:
                 return None                 # 表から消した出来事（次の日数送りで片付く）
-            # 依頼の生成の頼みはゲームのプロンプトの言語の文（表に無い言語は原文。文の終わりの句点はその言語のもの）。
+            # 依頼の生成の頼みはゲームのプロンプトの言語の文（`lang/`。表に無い言語は英語。文の終わりの句点はその言語のもの）。
             # 呼び名と依頼の中身は入れるときだけ上限で切る（句点を外してから切る）
-            words = llm.for_language(NOTES_BY_LANGUAGE)
-            if words:
-                brief = words["brief"].format(
-                    name=prompt_name(event), stage=stage_name(event),
-                    what=incidents.localized(kind, lang())["what"],
-                    quest=prompt_line(incidents.text_of(event, "quest", lang()).rstrip("。").rstrip(words["period"])))
+            code = lang()
+            if code == "ja":
+                what, quest = kind["what"], incidents.text_of(event, "quest")
             else:
-                brief = BRIEF.format(name=prompt_name(event), stage=stage_name(event), what=kind["what"],
-                                     quest=prompt_line(incidents.text_of(event, "quest").rstrip("。")))
+                what, quest = incidents.localized(kind, code)["what"], incidents.text_of(event, "quest", code)
+            brief = t(BRIEF, _lang=code, name=prompt_name(event), stage=stage_name(event), what=what,
+                      quest=prompt_line(quest.rstrip("。").rstrip(t(PERIOD, _ctx="文の終わり", _lang=code))))
         # 待機の表示と押下の止め方は呼ぶ側（`board`）。掲示板の `execute` ではゲームは旗を下ろさない（VERIFICATION.md §3.97）
         # 生成に出来事の説明を足す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
         quest_generation.offer(OWNER, ctx, brief=brief, tag="quest", write=write)

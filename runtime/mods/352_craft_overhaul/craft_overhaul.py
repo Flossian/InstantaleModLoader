@@ -87,7 +87,8 @@ IDEA_PROMPT = (
     "- use_order: 置かれた土台と素材の番号（no）を、この案で持ち味がいちばん活きる品から順に、全部並べる。"
     "道具は入れない。案ごとに考え、品の値打ちではなく、この案の品にどれだけ向いているかで並べる。\n")
 IDEA_REQUEST = "【置かれた品】\n{items}\n\n【プレイヤーの入力文】\n{text}"
-#: 案の品の名前と作り方の字数の上限 `(名前, 作り方)`。言語ごとに持ち、`llm.for_language` で引く（表に無い言語は日本語の値）。
+#: 案の品の名前と作り方の字数の上限 `(名前, 作り方)`。言語ごとに持ち、プロンプトの言語で `t.pick` で引く
+#: （表に無い言語は英語の値。TECH.md §5.17。前の版は日本語の値に落としていた）。
 #: 英語は、同じ内容が英語で収まる長さとして見積もった値（名前は2〜4語、作り方は短い1文）。
 IDEA_LIMITS = {"ja": (12, 20), "en": (28, 50)}
 
@@ -97,21 +98,29 @@ def idea_prompt(slants, slant_names, types, material_types, lang=None):
 
     日本語の世界では今までと同じ文になる（`llm.language_name()` は「日本語」）。
     """
-    name_limit, method_limit = llm.for_language(IDEA_LIMITS, lang, fallback="ja")
+    name_limit, method_limit = t.pick(IDEA_LIMITS, _lang=lang or llm.prompt_language())
     return IDEA_PROMPT.format(slants=slants, slant_names=slant_names, types=types, material_types=material_types,
                               language=llm.language_name(lang), name_limit=name_limit, method_limit=method_limit)
 #: LLM へ渡す置き場の呼び名（プロンプトの文なので訳さない。画面の呼び名は `window.ROLE_TITLES`）。
 ROLE_NAMES = {"base": "土台", "material": "素材", "tool": "道具"}
 NO_TEXT = "特になし"
-#: プロンプトに入れるプレイヤーの入力文の上限（貼り付けた長文の暴走よけ）。言語ごとに持ち、`llm.for_language` で引く
-#: （表に無い言語は日本語の値）。英語は半角の字なので日本語より長くする（日本語の値のままでは同じ内容の英語が途中で切れる）。
+#: プロンプトに入れるプレイヤーの入力文の上限（貼り付けた長文の暴走よけ）。言語ごとに持ち、`t.pick` で引く
+#: （表に無い言語は英語の値）。英語は半角の字なので日本語より長くする（日本語の値のままでは同じ内容の英語が途中で切れる）。
 REQUEST_TEXT_LIMITS = {"ja": 200, "en": 500}
 LLM_TIMEOUT = 90
 
 
 def request_text_limit(lang=None):
     """プレイヤーの入力文をプロンプトに入れるときの上限（`lang` を省けば今のプロンプトの言語）。"""
-    return llm.for_language(REQUEST_TEXT_LIMITS, lang, fallback="ja")
+    return t.pick(REQUEST_TEXT_LIMITS, _lang=lang or llm.prompt_language())
+
+
+def idea_cuts(lang=None):
+    """案の文を切る字数（`rules.IDEA_CUTS` の1行。`lang` を省けば今のプロンプトの言語。表に無い言語は英語の値）。
+
+    前の版は表に無い言語で何も渡さず、`rules.tidy_candidates` が日本語の値で切っていた。
+    """
+    return t.pick(rules.IDEA_CUTS, _lang=lang or llm.prompt_language())
 
 # ---- コード側の決まり
 OWNER = "352_craft_overhaul"
@@ -935,7 +944,7 @@ def apply(ctx):
                                                                         {"role": "user", "content": request}]),
                               timeout=LLM_TIMEOUT, structure=structure, label="craft", write=write)
                 cards = rules.tidy_candidates(raw, slants, items.ITEM_TYPES, base_kind, materials_only,
-                                              cuts=llm.for_language(rules.IDEA_CUTS))
+                                              cuts=idea_cuts())
                 for card in cards.values():
                     preview_image(card, card.get("item_type"), card.get("sub_type"))
                     if card.get("byproduct"):

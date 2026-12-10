@@ -9,7 +9,7 @@
     能力値   窓口 `abilities` に答える（常に／依頼の最中／戦闘中／ボス戦／体力が半分以下。場面は `abilities.situations`）
     戦闘     窓口 `battle_effects` に答える（会心・軽減・不屈など。効かせるのはローダ。TECH.md §3.3.28）
     値段     窓口 `prices` に段を置く（店の買値・売値。セーブには焼かない）
-    LLM      頼みに主人公の特質が載っているとき、その文の後ろに効果の一覧を足す（`wrap_outgoing`）
+    LLM      頼みに主人公の特質が載っているとき、その文の後ろに効果の一覧を足す（窓口 `prompts` の後の段）
     表示     控えに人物欄の行（`display`）を書き、`121_ui_character_sheet` が特性の箱のマウスオーバーの窓に出す
     作成画面 キャラ作成画面の特質も置き換え、特質の箱の下と特質の窓に効果を出す（`charamake.py`）。
              物語を始めたときの照合で、同じ印の特質はその効果を引き継ぐ
@@ -23,9 +23,9 @@ severity の差をログに残す（扱いを決める材料。DOC.md）。
 import datetime
 import os
 
-from instantale_modloader import abilities, battle_effects, frames, jobs, llm, loads, prices, shopping, state, ui
+from instantale_modloader import (abilities, battle_effects, frames, i18n, jobs, llm, loads, prices, prompts, shopping,
+                                  state, ui)
 from instantale_modloader import hud as hud_window
-from instantale_modloader.llm import wrap_outgoing
 from instantale_modloader.state import WorldStore
 
 from . import charamake, rules
@@ -52,8 +52,13 @@ FORMAT_VERSION = 1
 NOTED_LIMIT = 200
 
 
-#: ゲームの表示言語（`ui.language`。名前はこのモジュールから引く側のために残す）。
-language = ui.language
+def language():
+    """画面に出す文の言語。画面の言語が日本語なら `"ja"`、ほかは `"en"`（TECH.md §5.17「言語の文脈」）。
+
+    前は `ui.language`（en 以外を ja に丸める）で、繁体字・ru の画面に日本語を出していた。
+    名前はこのモジュールから引く側のために残した。
+    """
+    return "ja" if i18n.locale() == "ja" else "en"
 
 
 def severity_mode():
@@ -347,43 +352,27 @@ def apply(ctx):
     shopping.on(owner, ctx, (shopping.ENTER,), before=shop_start, write=write)
 
     # ------------------------------------------------------------ LLM へ足す文
-    def rewrite(texts, site):
-        """頼みに主人公の特質が載っていれば、その文の後ろに効果の一覧を足す。"""
-        if not NOTES_TO_AI or not isinstance(texts, (list, tuple)):
-            return None
-        blob = "\n".join(text for text in texts if isinstance(text, str))
-        if rules.has_note(blob):
-            return None
+    # 窓口の後の段（late）。前の版の `llm.wrap_outgoing` と同じく、ほかの窓口の書き換えの後に登録の新しい順で走る
+    # （同じ審判の頼みに足す 319・353 との並びが前と同じ。TECH.md §5.18）。
+    # 頼みの名前では絞らない（特質は会話・審判・依頼など多くの頼みに載る。前の版も全部の送信を見ていた）。
+    notes = prompts.window(owner, ctx, None, write=write, late=True)
+
+    @notes.edit
+    def add_notes(p):
+        """頼みに主人公の特質が載っていれば、その文の後ろに効果の一覧を足す（`rules.add_note_block`）。"""
+        if not NOTES_TO_AI:
+            return
         app = ui.find_app()
         player = player_of(app)
         if player is None:
-            return None
+            return
         fields = current_traits(player)
         if not fields:
-            return None
-        index = None
-        for i, text in enumerate(texts):
-            if not isinstance(text, str):
-                continue
-            for name, description, _severity in fields:
-                head = description.split("\n")[0][:12]
-                if name in text and (not head or head in text):
-                    index = i
-                    break
-            if index is not None:
-                break
-        if index is None:
-            return None
-        # 足す文はゲームのプロンプトの言語の形（見出し・説明・効果の文）
-        block = rules.note_block(records_for(app, player), llm.prompt_language())
-        if not block:
-            return None
-        new_texts = list(texts)
-        new_texts[index] = texts[index].rstrip("\n") + "\n\n" + block
-        note_once("LLM: 効果の一覧を足した（{}、{}字）".format(site, len(block)))
-        return new_texts
-
-    wrap_outgoing(ctx, rewrite, label="trait effects")
+            return
+        # 足す文はその頼みのプロンプトの言語の形（見出し・説明・効果の文）
+        added = rules.add_note_block(p, fields, lambda: records_for(app, player))
+        if added:
+            note_once("LLM: 効果の一覧を足した（{}、{}字）".format(p.manager, added))
 
     # ------------------------------------------------------------ 変換の契機
     # 起動直後は注入のやり直しと読み込みが重なり、読み込みの包みが効く前に世界が読み込まれることがある。

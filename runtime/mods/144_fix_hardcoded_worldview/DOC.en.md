@@ -44,4 +44,4 @@ With the English display, it removes the same hardcoding in the English prompts 
 | Images still get medieval | Look at `[IMAGE]` in the same log and `prompts.json` in the folder where it was drawn |
 | Nothing appears | Is the hook applied in `hardcoded worldview: armed on` of `out\modloader.log`? |
 
-<!-- ja-source: 0=da39a3ee5e 1=637e25903d -->
+<!-- ja-source: 0=da39a3ee5e 1=fe3c0117b6 -->

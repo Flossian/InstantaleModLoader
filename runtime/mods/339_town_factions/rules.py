@@ -13,6 +13,30 @@ import re
 
 from instantale_modloader import frames, i18n, llm
 
+#: ゲームのプロンプトに足す文のほかの言語の文（`lang/<言語>.json`。表に無い言語は英語。TECH.md §5.17）。
+t = i18n.translator(__file__)
+
+
+def prompt_lang(lang=None):
+    """足す先のプロンプトの言語。`lang` を省けば今のプロンプトの言語（`llm.prompt_language()`）。"""
+    return lang or llm.prompt_language()
+
+
+def prompt_text(text, lang=None):
+    """ゲームのプロンプトに足す文 `text`（原文）の、言語 `lang`（省けば今のプロンプトの言語）の形（埋めない）。"""
+    return t(text, _lang=prompt_lang(lang))
+
+
+def prompt_pick(table, lang=None):
+    """言語ごとの値の表（字数など）から言語 `lang`（省けば今のプロンプトの言語）の値。表に無い言語は英語の値。"""
+    return t.pick(table, _lang=prompt_lang(lang))
+
+
+def prompt_glue(lang=None):
+    """足す文どうしのつなぎ。日本語は区切りなし、ほかの言語は文の間の空白。"""
+    return "" if prompt_lang(lang) == "ja" else " "
+
+
 # ============================================================ 段
 #: 勢力からの主人公の見られ方。点数（-100〜100）を段に読む。
 STANDING_MIN = -100
@@ -39,32 +63,19 @@ SETTING_INERTIA = 2
 
 #: 会話に足す構え。NPC の側から見た文で、舞台の物（地形・制度・技術など）を書かない
 #: （どの世界観でも成り立つように。人と人の関係と振る舞いだけ）。
+#: 構えの文はゲームの会話のプロンプト（相手の profile）に入るので、足す先のプロンプトの言語の文にする
+#: （`lang/<言語>.json`。`stance_text`。v1.24.0 までは英語の文の組をここに別に持っていた）。
 STANCE_TEXTS = {
-    -2: "あなたは{faction}に属する者として、{player}を敵とみなしている。"
-        "言葉の端々に敵意と軽蔑がにじみ、{player}の頼みにはまず応じない。",
-    -1: "あなたは{faction}に属する者として、{player}を信用していない。"
-        "用心深く接し、必要以上のことは話さない。",
-    1: "あなたは{faction}に属する者として、{player}に好意を持っている。"
-       "打ち解けた態度で接し、多少の頼みなら快く聞く。",
-    2: "あなたは{faction}に属する者として、{player}を身内も同然に信頼している。"
-       "隠し事をせず、できる限りの便宜を図ろうとする。",
+    -2: i18n.mark("あなたは{faction}に属する者として、{player}を敵とみなしている。"
+                  "言葉の端々に敵意と軽蔑がにじみ、{player}の頼みにはまず応じない。"),
+    -1: i18n.mark("あなたは{faction}に属する者として、{player}を信用していない。"
+                  "用心深く接し、必要以上のことは話さない。"),
+    1: i18n.mark("あなたは{faction}に属する者として、{player}に好意を持っている。"
+                 "打ち解けた態度で接し、多少の頼みなら快く聞く。"),
+    2: i18n.mark("あなたは{faction}に属する者として、{player}を身内も同然に信頼している。"
+                 "隠し事をせず、できる限りの便宜を図ろうとする。"),
 }
-TITLE_TEXT = "{faction}の者たちのあいだで、{player}は「{title}」と呼ばれている。"
-
-# ---- 英語表示の文（TECH.md §5.3）----
-# 構えの文はゲームの英語の会話のプロンプト（相手の profile）に入るので、英語表示では英語の文にする。
-# 英語の文は空白でつなぐ（`stance_text`）。
-STANCE_TEXTS_EN = {
-    -2: "As one who belongs to {faction}, you regard {player} as an enemy. "
-        "Hostility and contempt seep into your every word, and you will hardly grant any request from {player}.",
-    -1: "As one who belongs to {faction}, you do not trust {player}. "
-        "You deal with them warily and say no more than necessary.",
-    1: "As one who belongs to {faction}, you are fond of {player}. "
-       "You treat them in a relaxed manner and gladly grant small requests.",
-    2: "As one who belongs to {faction}, you trust {player} as if they were family. "
-       "You hide nothing and try to help them as much as you can.",
-}
-TITLE_TEXT_EN = "Among the people of {faction}, {player} is called \"{title}\"."
+TITLE_TEXT = i18n.mark("{faction}の者たちのあいだで、{player}は「{title}」と呼ばれている。")
 
 # ============================================================ 控えの形
 LEDGER_VERSION = 1
@@ -105,20 +116,17 @@ def clamp_score(score):
 # ============================================================ 根拠の照合
 _SPACE = re.compile(r"[\s　「」『』\"'“”‘’（）()【】]+")
 EVIDENCE_MIN_CHARS = 4
-#: `EVIDENCE_MIN_CHARS` の言語ごとの値（`llm.for_language` で引く。行の無い言語は日本語の値）。
+#: `EVIDENCE_MIN_CHARS` の言語ごとの値（`prompt_pick` で引く。表に無い言語は英語の値）。
 #: 英語は日本語の1字がおよそ2.5字に当たる見積もりで 10（空白を除いた字数。2語ほど）。
+#: 前の版は表に無い言語を日本語の値に落としていた（言語ごとの値の引き方 `for_language`）。
 EVIDENCE_MIN_CHARS_BY_LANGUAGE = {"ja": EVIDENCE_MIN_CHARS, "en": 10}
-
-
-def for_language(table, default, lang=None):
-    """言語ごとの表から言語 `lang`（省けば今のプロンプトの言語）の値（`llm.for_language`）。その言語の行が無ければ `default`。"""
-    found = llm.for_language(table, lang)
-    return default if found is None else found
+#: 日本語のプロンプトでないか（`prompt_pick` で引く。英語の答えの読みを足す所の切り替え）。
+NOT_JAPANESE = {"ja": False, "en": True}
 
 
 def evidence_min_chars():
     """根拠の最短の字数（今のプロンプトの言語の値）。"""
-    return for_language(EVIDENCE_MIN_CHARS_BY_LANGUAGE, EVIDENCE_MIN_CHARS)
+    return prompt_pick(EVIDENCE_MIN_CHARS_BY_LANGUAGE)
 
 
 def normalize(text):
@@ -156,21 +164,21 @@ ADVENTURER_STAND_IN = ("冒険者の代わり", "冒険者に当たる", "冒険
 _SENTENCE = re.compile(r"[。\n]")
 #: 英語の材料の文の区切り（「.」「!」「?」の後ろの空白でも切る）。
 _SENTENCE_EN = re.compile(r"[。\n]|(?<=[.!?])\s+")
-#: 文の区切りの言語ごとの表（`sentences`）。
+#: 文の区切りの言語ごとの表（`sentences`）。表に無い言語は英語の区切り（`。` と改行でも切る）。
 SENTENCE_PATTERNS = {"ja": _SENTENCE, "en": _SENTENCE_EN}
 
 
 def sentences(material):
     """材料を文に分ける（今のプロンプトの言語の区切り）。"""
-    return for_language(SENTENCE_PATTERNS, _SENTENCE).split(str(material or ""))
+    return prompt_pick(SENTENCE_PATTERNS).split(str(material or ""))
 
 
 def is_general_name(name_type):
-    """抽出の答えの name_type が一般の呼び名か。英語表示では英語の答え（`GENERAL_NAME_EN`）も受ける。"""
+    """抽出の答えの name_type が一般の呼び名か。日本語でないプロンプトでは英語の答え（`GENERAL_NAME_EN`）も受ける。"""
     text = str(name_type or "").strip()
     if text.startswith(GENERAL_NAME):
         return True
-    return bool(for_language({"en": True}, False)) and text.lower().startswith(GENERAL_NAME_EN)
+    return bool(prompt_pick(NOT_JAPANESE)) and text.lower().startswith(GENERAL_NAME_EN)
 
 
 def is_adventurer_stand_in(name, material):
@@ -364,6 +372,7 @@ def build_ledger(extracted, material, town_ids, *, day=None, town_names=None):
 
 
 #: 呼び名を会話の文脈・刺客のプロンプトに入れるときの上限（字）。英語は日本語の1字がおよそ2.5字に当たる見積もりで 50。
+#: 表に無い言語は英語の値（`prompt_pick`）。
 #: 台帳と画面には全文（`TITLE_KEEP_CHARS` まで）を書く。
 TITLE_CHARS = {"ja": 20, "en": 50}
 #: 台帳に書く呼び名の上限（字。言語によらない）。呼び名は短い名前なので、答えが書き続けて長くなったときの用心だけ。
@@ -373,20 +382,20 @@ STAGE_WORDS_EN = ("hostile", "tense", "neutral", "friendly", "ally", "allied")
 
 
 def title_for_prompt(title, lang=None):
-    """会話の文脈・刺客のプロンプトに入れる呼び名（言語 `lang` の `TITLE_CHARS` の字数で切る。行の無い言語は日本語の値）。"""
-    return str(title or "")[:for_language(TITLE_CHARS, 20, lang)]
+    """会話の文脈・刺客のプロンプトに入れる呼び名（言語 `lang` の `TITLE_CHARS` の字数で切る。行の無い言語は英語の値）。"""
+    return str(title or "")[:prompt_pick(TITLE_CHARS, lang)]
 
 
 def title_of(row):
     """判定の答えの呼び名。段階の名前（「盟友」など）をそのまま返したものは呼び名にしない（2026-10-11、ローカル）。
 
-    英語表示では段階の名前の英語（`STAGE_WORDS_EN`）も呼び名にしない。
+    日本語でないプロンプトでは段階の名前の英語（`STAGE_WORDS_EN`）も呼び名にしない。
     台帳に書く形なので、プロンプトの字数（`TITLE_CHARS`）では切らない。
     """
     title = str((row or {}).get("title") or "").strip()[:TITLE_KEEP_CHARS]
     if title in STANDING_NAMES.values():
         return ""
-    if for_language({"en": True}, False) and title.lower() in STAGE_WORDS_EN:
+    if prompt_pick(NOT_JAPANESE) and title.lower() in STAGE_WORDS_EN:
         return ""
     return title
 
@@ -785,27 +794,32 @@ def stance_text(ledger, faction_id, player, role=None, lang=None):
         return ""
     stage = standing_stage(row.get("score", 0))
     name = faction["name"]
-    # 英語のプロンプトには英語の文を空白でつないで足す（`STANCE_EN`。日本語の文は区切りなしでつなぐ）
-    texts = for_language({"en": STANCE_EN}, STANCE_JA, lang)
-    glue = for_language({"en": " "}, "", lang)
-    # 英語の見られ方は主人公の名前を含む文（`STANDING_VIEWS_EN`）なので、ここで名前を埋める
-    view = texts["views"][stage].format(player=player)
+    lang = prompt_lang(lang)
+
+    def say(text):
+        return prompt_text(text, lang)
+
+    # 文は足す先のプロンプトの言語で引き（`prompt_text`）、日本語は区切りなし・ほかの言語は空白でつなぐ
+    glue = prompt_glue(lang)
+    # 見られ方は主人公の名前を含む述語なので、ここで名前を埋める
+    view = say(STANDING_VIEWS[stage]).format(player=player)
     if role == FOLLOWER:
-        return texts["follower"].format(faction=name, player=player, view=view) if stage else ""
+        return say(FOLLOWER_TEXT).format(faction=name, player=player, view=view) if stage else ""
     if role == DISSENTER:
-        text = texts["dissenter"].format(faction=name)
+        text = say(DISSENTER_TEXT).format(faction=name)
         if stage:
-            text += glue + (texts["dissenter_cold"] if stage < 0 else texts["dissenter_warm"]).format(
+            text += glue + say(DISSENTER_COLD if stage < 0 else DISSENTER_WARM).format(
                 faction=name, player=player, view=view)
-        return text + glue + texts["dissenter_hide"]
-    template = texts["stances"].get(stage)
+        return text + glue + say(DISSENTER_HIDE)
+    template = STANCE_TEXTS.get(stage)
+    template = say(template) if template else template
     if role == OTHER:
-        text = texts["other"].format(faction=name)
+        text = say(OTHER_TEXT).format(faction=name)
         if template:
             text += glue + template.format(faction=name, player=player)
         return text
     if role == OTHER_OPEN:
-        text = texts["other_open"].format(faction=name)
+        text = say(OTHER_OPEN_TEXT).format(faction=name)
         if not template:
             return text
         text += glue + template.format(faction=name, player=player)
@@ -814,7 +828,7 @@ def stance_text(ledger, faction_id, player, role=None, lang=None):
     else:
         text = template.format(faction=name, player=player)
     if row.get("title") and row.get("title_stage") == stage:
-        text += glue + texts["title"].format(faction=name, player=player, title=title_for_prompt(row["title"], lang))
+        text += glue + say(TITLE_TEXT).format(faction=name, player=player, title=title_for_prompt(row["title"], lang))
     return text
 
 
@@ -835,37 +849,19 @@ ROLE_WORDS = {"一員": MEMBER, "構成員": MEMBER, "従う住人": FOLLOWER, "
 #: 見られ方を会話で動かせる立場（その勢力の者として主人公を見ている）。
 JUDGING_ROLES = (MEMBER, OTHER, OTHER_OPEN)
 #: 段ごとの見られ方の言い方（従う住人・面従腹背の文に入れる）。
-STANDING_VIEWS = {-2: "敵とみなしている", -1: "信用していない", 0: "とくに気にしていない",
-                  1: "好意的に見ている", 2: "身内も同然に信頼している"}
-FOLLOWER_TEXT = ("この街を治める{faction}の者たちは、{player}を{view}。"
-                 "あなたは{faction}の一員ではないが、この街で暮らす者としてそれを知っており、{faction}の目を気にしている。")
-DISSENTER_TEXT = "あなたは表向き{faction}に従っているが、内心では{faction}に反感を持っている。"
-DISSENTER_COLD = "{faction}の者たちが{player}を{view}ことは、あなたが{player}を嫌う理由にはならない。"
-DISSENTER_WARM = "{faction}の者たちが{player}を{view}ことは、あなたが{player}に好意を持つ理由にはならない。"
-DISSENTER_HIDE = "人目のある所では本音を出さない。"
-OTHER_TEXT = "あなたはこの街に暮らしているが、心は{faction}の側にあり、それを表には出さない。"
-OTHER_OPEN_TEXT = "あなたは{faction}の者としてこの街にいて、周りもそれを知っている。"
-#: 英語表示の見られ方（従う住人・面従腹背の文に入れる）。英語は主語の後ろに続く動詞句で、主人公の名前を含む。
-STANDING_VIEWS_EN = {-2: "regard {player} as an enemy", -1: "do not trust {player}",
-                     0: "pay no particular attention to {player}", 1: "look favorably on {player}",
-                     2: "trust {player} as if they were family"}
-FOLLOWER_TEXT_EN = ("The people of {faction}, who rule this town, {view}. "
-                    "You are not a member of {faction}, but as someone who lives in this town you know this, "
-                    "and you are careful of how {faction} sees you.")
-DISSENTER_TEXT_EN = "On the surface you obey {faction}, but inwardly you resent {faction}."
-DISSENTER_COLD_EN = "That the people of {faction} {view} is no reason for you to dislike {player}."
-DISSENTER_WARM_EN = "That the people of {faction} {view} is no reason for you to like {player}."
-DISSENTER_HIDE_EN = "You do not show your true feelings where others can see."
-OTHER_TEXT_EN = "You live in this town, but your heart lies with {faction}, and you do not show it."
-OTHER_OPEN_TEXT_EN = "You are in this town as one of {faction}, and those around you know it."
-#: `stance_text` が言語で選ぶ文の組。
-STANCE_JA = {"stances": STANCE_TEXTS, "title": TITLE_TEXT, "views": STANDING_VIEWS, "follower": FOLLOWER_TEXT,
-             "dissenter": DISSENTER_TEXT, "dissenter_cold": DISSENTER_COLD, "dissenter_warm": DISSENTER_WARM,
-             "dissenter_hide": DISSENTER_HIDE, "other": OTHER_TEXT, "other_open": OTHER_OPEN_TEXT}
-STANCE_EN = {"stances": STANCE_TEXTS_EN, "title": TITLE_TEXT_EN, "views": STANDING_VIEWS_EN,
-             "follower": FOLLOWER_TEXT_EN, "dissenter": DISSENTER_TEXT_EN, "dissenter_cold": DISSENTER_COLD_EN,
-             "dissenter_warm": DISSENTER_WARM_EN, "dissenter_hide": DISSENTER_HIDE_EN, "other": OTHER_TEXT_EN,
-             "other_open": OTHER_OPEN_TEXT_EN}
+#: 主人公の名前（`{player}`）を含む述語で、主語の後ろに続く（英語の訳は動詞句。`lang/en.json`）。
+#: 訳で語順が変わるので、名前は見られ方の側に持つ（v1.24.0 までは日本語だけ外側の文が「{player}を」を持っていた）。
+STANDING_VIEWS = {-2: i18n.mark("{player}を敵とみなしている"), -1: i18n.mark("{player}を信用していない"),
+                  0: i18n.mark("{player}をとくに気にしていない"), 1: i18n.mark("{player}を好意的に見ている"),
+                  2: i18n.mark("{player}を身内も同然に信頼している")}
+FOLLOWER_TEXT = i18n.mark("この街を治める{faction}の者たちは、{view}。"
+                          "あなたは{faction}の一員ではないが、この街で暮らす者としてそれを知っており、{faction}の目を気にしている。")
+DISSENTER_TEXT = i18n.mark("あなたは表向き{faction}に従っているが、内心では{faction}に反感を持っている。")
+DISSENTER_COLD = i18n.mark("{faction}の者たちが{view}ことは、あなたが{player}を嫌う理由にはならない。")
+DISSENTER_WARM = i18n.mark("{faction}の者たちが{view}ことは、あなたが{player}に好意を持つ理由にはならない。")
+DISSENTER_HIDE = i18n.mark("人目のある所では本音を出さない。")
+OTHER_TEXT = i18n.mark("あなたはこの街に暮らしているが、心は{faction}の側にあり、それを表には出さない。")
+OTHER_OPEN_TEXT = i18n.mark("あなたは{faction}の者としてこの街にいて、周りもそれを知っている。")
 #: 答えの `open` で「公然」と読む語。
 OPEN_WORDS = ("true", "yes", "はい", "公然", "知られて")
 #: 答えの `open` で「隠している」と読む語。OPEN_WORDS より先に見る（「知られていない」「公然ではない」を公然と読まない）。
@@ -1012,13 +1008,14 @@ def add_event(ledger, event):
 
 
 #: 情勢の噂を会話の文脈（`RUMOR_NOTE`）と情勢の頼みの材料に入れるときの上限（字）。英語は日本語の1字がおよそ2.5字に当たる見積もりで 500。
+#: 表に無い言語は英語の値（`prompt_pick`）。
 #: 台帳（`events[].rumor`）と画面には全文を書く。
 RUMOR_CHARS = {"ja": 200, "en": 500}
 
 
 def rumor_for_prompt(rumor, lang=None):
-    """プロンプトに入れる噂（言語 `lang` の `RUMOR_CHARS` の字数で切る。行の無い言語は日本語の値）。"""
-    return str(rumor or "")[:for_language(RUMOR_CHARS, 200, lang)]
+    """プロンプトに入れる噂（言語 `lang` の `RUMOR_CHARS` の字数で切る。行の無い言語は英語の値）。"""
+    return str(rumor or "")[:prompt_pick(RUMOR_CHARS, lang)]
 
 
 # ============================================================ 見られ方の来歴

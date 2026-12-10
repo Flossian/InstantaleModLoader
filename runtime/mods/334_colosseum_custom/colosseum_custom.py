@@ -42,7 +42,7 @@ r"""闘技場の相手の強さと懸賞金を設定で決める。
 審判は `in_colosseum_battle` が立っている間だけ、要約はその呼び出しの間だけ足す。
 要約の頼みは `guard_battle_summarizer` の名前で送られる（ゲーム側の取り違え。GAME.md §2.11）ので、
 名前だけでは衛兵戦の要約と見分けられず、呼び出しの間の印で見分ける。
-送り口は `401_battle_character_context` と同じ所で、包むのはローダの窓口 `llm.on_request`（後から生える別名も窓口が見張る）。
+送り口は `401_battle_character_context` と同じ所で、包むのはローダの窓口 `prompts.window`（TECH.md §5.18。下は `llm.on_request` で、後から生える別名も窓口が見張る）。
 
 頼み文の難易度だけを変えても相手は弱くならない（GAME.md §2.11）。
 ゲームは格を自分で計算し、**頼み文・保存・敵の数値の3か所で別々に使う**。
@@ -76,9 +76,10 @@ r"""闘技場の相手の強さと懸賞金を設定で決める。
 """
 
 import sys
+import threading
 import time
 
-from instantale_modloader import battles, choices, defeat, frames, i18n, llm, loads, text_filters, ui
+from instantale_modloader import battles, choices, defeat, frames, i18n, llm, loads, prompts, text_filters, ui
 from instantale_modloader.state import process_store
 
 #: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
@@ -164,20 +165,28 @@ NONLETHAL_NARRATION = False
 #: 「殺し合いではない」だけを渡した版では、審判が描写の中で「審判が試合を止めた」と書いて
 #: ダメージを付けず、以後の手も戦闘ログのその一文を引き継いで効果を出さなくなった
 #: （敵の体力が残ったまま、試合が終わらなくなった。実機）。
-NONLETHAL_MARK = "【闘技場の試合】"
-NONLETHAL_NOTE = ("\n\n" + NONLETHAL_MARK + "\n"
-                  "これは観客の前で行う闘技場の試合で、殺し合いではない。"
-                  "これは描写の言葉づかいだけの指示で、攻撃・ダメージ・効果の判定は普段どおり出すこと。"
-                  "試合の決着はゲームが体力で判定する。"
-                  "体力が残っている者を描写の中で倒したり、試合を止めたり、決着させたりしない"
-                  "（戦闘ログにそう書かれていても、体力が残っていれば試合は続いている）。"
-                  "体力が尽きた者も死なず、気を失う・降参する・膝をついて退く・担ぎ出されるなどして試合から退く。"
-                  "絶命・惨殺・致命傷・遺体の描写はしない。")
+NONLETHAL_MARK = i18n.mark("【闘技場の試合】")
+#: 最後の user の本文と一文の区切り（本文の末尾は削らない）。
+NONLETHAL_SEP = "\n\n"
+#: 一文はプロンプトの言語で足す（`p.lang`。英語は `lang/en.json`、表に無い言語は英語。TECH.md §5.17）。
+#: 見出しは `NONLETHAL_MARK` と同じ字で始める。前の版はどの言語のプロンプトにも日本語の文を足していた。
+NONLETHAL_TEXT = i18n.mark(
+    "【闘技場の試合】\n"
+    "これは観客の前で行う闘技場の試合で、殺し合いではない。"
+    "これは描写の言葉づかいだけの指示で、攻撃・ダメージ・効果の判定は普段どおり出すこと。"
+    "試合の決着はゲームが体力で判定する。"
+    "体力が残っている者を描写の中で倒したり、試合を止めたり、決着させたりしない"
+    "（戦闘ログにそう書かれていても、体力が残っていれば試合は続いている）。"
+    "体力が尽きた者も死なず、気を失う・降参する・膝をついて退く・担ぎ出されるなどして試合から退く。"
+    "絶命・惨殺・致命傷・遺体の描写はしない。")
+NONLETHAL_NOTE = NONLETHAL_SEP + NONLETHAL_TEXT
 #: 試合の要約へ足す一文。要約は決着の後なので判定の話は要らない。
-NONLETHAL_SUMMARY_NOTE = ("\n\n" + NONLETHAL_MARK + "\n"
-                          "これは観客の前で行う闘技場の試合で、殺し合いではない。"
-                          "敗れた者も死なず、気を失う・降参する・担ぎ出されるなどして退いた。"
-                          "絶命・惨殺・致命傷・遺体の描写はしない。")
+NONLETHAL_SUMMARY_TEXT = i18n.mark(
+    "【闘技場の試合】\n"
+    "これは観客の前で行う闘技場の試合で、殺し合いではない。"
+    "敗れた者も死なず、気を失う・降参する・担ぎ出されるなどして退いた。"
+    "絶命・惨殺・致命傷・遺体の描写はしない。")
+NONLETHAL_SUMMARY_NOTE = NONLETHAL_SEP + NONLETHAL_SUMMARY_TEXT
 
 #: 審判と要約の送り口（`401_battle_character_context` と同じ所）。
 #: 審判は `llm_manager_battle`、要約は `llm_manager` を通る。選び方はローダの `llm.send_targets`。
@@ -189,17 +198,41 @@ SUMMARY_MANAGERS = ("colosseum_battle_summarizer", "guard_battle_summarizer")
 
 #: 既に出た闘士を頼み文へ足す一文。`331_facility_investment` と同じ文面
 #: （どちらが先に足しても二重にしないため、頭の句で見分ける）。
-VARIETY_NOTE = ("この闘技場には既に {names} が出場している。"
-                "名前も出自も戦い方もこれらとは重ならない、別の闘士を作ること。")
+#: 文はプロンプトの言語で引く（英語は `lang/en.json`。331 の `catalog.ARENA_VARIETY_NOTES` の英語と同じ字）。
+#: 頭の句は `{names}` の前の部分（`note_head`）。前の版はどの言語のプロンプトにも日本語の文を足していた。
+VARIETY_NOTE = i18n.mark("この闘技場には既に {names} が出場している。"
+                         "名前も出自も戦い方もこれらとは重ならない、別の闘士を作ること。")
 VARIETY_HEAD = "この闘技場には既に"
 VARIETY_LIMIT = 8
+
+#: 名前の括り方と並べ方（言語ごと。`t.pick` で引き、表に無い言語は英語）。331 の `catalog.ARENA_NAME_FORMS` と同じ表。
+#: 名前そのものに読点を含むことがあるので1人ずつ括る（331 の実機）。
+NAME_LIST_FORMS = {"ja": ("「{}」", ""), "en": ('"{}"', ", ")}
 
 #: 主人公の一行の名前を相手に使わせない一文と、それでも重なったときの名前。
 #: 街の概要に主人公の名が載ると、LLM が相手にその名を付けることがある（実機）。
 #: 同じ名前だと審判の攻撃先が主人公にも当たる（VERIFICATION.md §3.126）。
-OWN_NAMES_NOTE = "闘士の名前に {names} を使ってはならない（挑戦者の一行の名前である）。"
+OWN_NAMES_NOTE = i18n.mark("闘士の名前に {names} を使ってはならない（挑戦者の一行の名前である）。")
 OWN_NAMES_HEAD = "闘士の名前に"
-SAME_NAME_RENAME = "{name}の名を騙る闘士"
+#: 改名した名前は施設の `enemy_data` に保存されるので、世界の言語で書く（`i18n.context().world`。表に無い言語は英語）。
+SAME_NAME_RENAME = i18n.mark("{name}の名を騙る闘士")
+
+
+def note_head(template, lang="ja"):
+    """一文 `template`（原文）の、言語 `lang` の形の頭の句（`{names}` の前）。二重に足さないための目印。"""
+    return t(template, _lang=lang).split("{names}")[0].strip()
+
+
+def name_list(names, lang="ja"):
+    """名前を言語 `lang` の形で括って並べた文字列。"""
+    wrap, sep = t.pick(NAME_LIST_FORMS, _lang=lang)
+    return sep.join(wrap.format(name) for name in names)
+
+
+#: 相手を作る包みに入っている深さ（スレッドごと）。英語表示では、言語別のモジュールに `151_` が足した関数と、
+#: それが呼ぶ日本語用の関数の両方をこの MOD が包む（`llm.wrap_prompt`）。内側の包みは素通しにして、
+#: 格の組み直しを二重に掛けない。
+_GENERATING = threading.local()
 
 
 def rank_word(rank):
@@ -220,21 +253,25 @@ def difficulty_from(raw, index):
     return raw * float(RANK_DIV) / (RANK_BASE + RANK_GAIN * index)
 
 
-def variety_note(names):
-    """既に出た闘士を並べた一文。名前が無ければ空。"""
+def variety_note(names, lang="ja"):
+    """既に出た闘士を並べた一文（言語 `lang` の形）。名前が無ければ空。"""
     names = [str(n).strip() for n in names if isinstance(n, str) and str(n).strip()]
     if not names:
         return ""
-    return VARIETY_NOTE.format(
-        names="".join("「{}」".format(name) for name in names[-VARIETY_LIMIT:]))
+    return t(VARIETY_NOTE, _lang=lang).format(names=name_list(names[-VARIETY_LIMIT:], lang))
 
 
-def own_names_note(names):
-    """主人公の一行の名前を使わせない一文。名前が無ければ空。"""
+def own_names_note(names, lang="ja"):
+    """主人公の一行の名前を使わせない一文（言語 `lang` の形）。名前が無ければ空。"""
     names = [str(n).strip() for n in names if isinstance(n, str) and str(n).strip()]
     if not names:
         return ""
-    return OWN_NAMES_NOTE.format(names="".join("「{}」".format(name) for name in names))
+    return t(OWN_NAMES_NOTE, _lang=lang).format(names=name_list(names, lang))
+
+
+def renamed(name, lang="ja"):
+    """主人公の一行と重なった相手の名前の付け直し（言語 `lang` の形）。"""
+    return t(SAME_NAME_RENAME, _lang=lang).format(name=name)
 
 
 def name_key(name):
@@ -286,13 +323,13 @@ class _LocationView(object):
         setattr(object.__getattribute__(self, "_target"), name, value)
 
 
-def vary_location(location, names):
-    """頼み文に渡す `location` に、既出の闘士の一文を足したものを返す。
+def vary_location(location, names, lang="ja"):
+    """頼み文に渡す `location` に、既出の闘士の一文（言語 `lang` の形）を足したものを返す。
 
     ゲームの頼み文が読むのは施設の名前と概要だけ（GAME.md §2.11）なので概要の末尾に足す。
     既に同じ一文が入っていればそのまま返す。
     """
-    return with_note(location, variety_note(names), VARIETY_HEAD)
+    return with_note(location, variety_note(names, lang), note_head(VARIETY_NOTE, lang))
 
 
 def with_note(location, note, head):
@@ -556,23 +593,30 @@ def apply(ctx):
             app = getattr(self, "app", None) or ui.find_app()
             if isinstance(data, dict) and name_key(data.get("name")) in \
                     set(name_key(name) for name in party_names(app)):
-                renamed = SAME_NAME_RENAME.format(name=data["name"])
-                write("same name as the party: {!r} -> {!r}".format(data["name"], renamed))
-                data["name"] = renamed
+                new_name = renamed(data["name"], i18n.context().world)
+                write("same name as the party: {!r} -> {!r}".format(data["name"], new_name))
+                data["name"] = new_name
         except Exception:
             ctx.log_exc("colosseum: cannot check the opponent's name")
         return result
 
-    @ctx.wrap("scripts.llm.llm_manager:colosseum_enemy_generator", required=False)
+    # 英語表示のゲームは言語別のモジュールの関数を呼ぶ。今の版の英語のモジュールにはこの関数が無く、
+    # `151_` が足した関数が日本語用の関数を呼ぶ（TECH.md §5.3 `lend_senders`）。ゲームが英語の関数を持つ版にも
+    # 当たるよう、包みは言語別のモジュールにも当てる（`llm.wrap_prompt`）。両方に当たった回は内側を素通しにする。
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:colosseum_enemy_generator", required=False)
     def enemy_generator(orig, *args, **kwargs):
         """頼み文に載る格を組み直し、既出の闘士を足す。
 
         難易度は第4位置引数で渡る（実測）が、`kwargs` で来ても拾えるようにしてある。
         ここは**描写にしか効かない**（実際の強さは `get_enemy_*` の側）。
         引数は (location, area, world, npc_difficulty_level)。来た側に合わせて差し替える（`frames.arg` / `replace_arg`）。
+        足す一文はプロンプトの言語（`llm.prompt_language()`）で書く。
         """
+        if getattr(_GENERATING, "depth", 0) > 0:
+            return orig(*args, **kwargs)
         try:
             app = ui.find_app()
+            lang = llm.prompt_language()
             level = frames.arg(args, kwargs, "npc_difficulty_level", 3, frames.MISSING)
             if level is not frames.MISSING:
                 args, kwargs, _ = frames.replace_arg(
@@ -584,17 +628,22 @@ def apply(ctx):
                     location = frames.arg(args, kwargs, "location", 0, frames.MISSING)
                     if location is not frames.MISSING:
                         args, kwargs, _ = frames.replace_arg(
-                            args, kwargs, "location", 0, vary_location(location, names))
+                            args, kwargs, "location", 0, vary_location(location, names, lang))
                     write("variety: {} earlier fighter(s) told to the generator".format(
                         len(names)))
-            note = own_names_note(party_names(app))
+            note = own_names_note(party_names(app), lang)
             location = frames.arg(args, kwargs, "location", 0, frames.MISSING)
             if location is not frames.MISSING:
                 args, kwargs, _ = frames.replace_arg(
-                    args, kwargs, "location", 0, with_note(location, note, OWN_NAMES_HEAD))
+                    args, kwargs, "location", 0,
+                    with_note(location, note, note_head(OWN_NAMES_NOTE, lang)))
         except Exception:
             ctx.log_exc("colosseum: cannot adjust the opponent")
-        return orig(*args, **kwargs)
+        _GENERATING.depth = getattr(_GENERATING, "depth", 0) + 1
+        try:
+            return orig(*args, **kwargs)
+        finally:
+            _GENERATING.depth -= 1
 
     # ------------------------------------------------------ 申し込む前の口上
     @ctx.wrap("__main__:EntryColosseumMatchManager.method", required=False, safe=True)
@@ -955,7 +1004,8 @@ def apply(ctx):
                 return "summary"
         return None
 
-    @ctx.wrap("scripts.llm.llm_manager:colosseum_battle_summarizer", required=False)
+    # 言語別のモジュールにも当てる（相手を作る包みと同じ理由）。両方に当たると深さが2になるだけで、見分けは同じ。
+    @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:colosseum_battle_summarizer", required=False)
     def battle_summarizer(orig, *args, **kwargs):
         """試合の要約を頼んでいる間だけ印を立てる（送り口で衛兵戦と見分けるため）。"""
         state["summarizing"] += 1
@@ -964,23 +1014,29 @@ def apply(ctx):
         finally:
             state["summarizing"] -= 1
 
-    def nonlethal_note(req):
-        """審判と試合の要約の頼みの、最後の user の末尾に一文を足す（ローダの窓口 `llm.on_request`）。
+    def narration_manager(manager_name):
+        """審判か試合の要約の頼みの名前か（窓口の絞り。闘技場かどうかは `narration_kind` で見る）。"""
+        return manager_name.startswith(REFEREE_PREFIX) or manager_name in SUMMARY_MANAGERS
 
-        ゲームの list と dict は書き換えず写しを返す（`llm.edit_turn`）。既に印が入っていれば足さない
-        （再送や別名の送り口が重なったときの保険）。
+    # 送り口はプロバイダの初期化後に生え、ゲームが作り直す。包むのはローダの1か所（TECH.md §5.18）。
+    # 前の版は `llm.on_request` と `llm.edit_turn` で同じ字を足していた。
+    narration = prompts.window(OWNER, ctx, narration_manager, write=write,
+                               targets=NARRATION_SEND_TARGETS)
+
+    @narration.edit
+    def nonlethal_note(p):
+        """審判と試合の要約の頼みの、最後の user の末尾に一文を足す（空行で区切り、本文の末尾は削らない）。
+
+        一文と印はプロンプトの言語（`p.lang`）で引く。英語表示の要約は日本語用の関数のプロンプトを
+        英語の送り口で送る（`151_`）ので、`p.lang` は英語になり、英語の一文を足す。
+        既に印が入っていれば足さない（再送や別名の送り口が重なったときの保険）。
         """
-        kind = narration_kind(req.manager_name)
+        kind = narration_kind(p.manager)
         if kind is None:
-            return None
-        note = NONLETHAL_SUMMARY_NOTE if kind == "summary" else NONLETHAL_NOTE
-        replaced = llm.edit_turn(req.message, lambda text: text + note, role="user", last=True,
-                                 unless=NONLETHAL_MARK)
-        if replaced is not None:
-            write("nonlethal: {} ({})".format(req.manager_name, kind))
-        return replaced
-
-    # 送り口はプロバイダの初期化後に生え、ゲームが作り直す。包むのはローダの1か所。
-    llm.on_request(OWNER, ctx, nonlethal_note, targets=NARRATION_SEND_TARGETS, write=write)
+            return
+        text = NONLETHAL_SUMMARY_TEXT if kind == "summary" else NONLETHAL_TEXT
+        if p.append(t(text, _lang=p.lang), role="user", last=True,
+                    unless=t(NONLETHAL_MARK, _lang=p.lang), sep=NONLETHAL_SEP, strip=False):
+            write("nonlethal: {} ({})".format(p.manager, kind))
 
     ctx.log("colosseum custom: ready")

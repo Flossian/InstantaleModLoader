@@ -20,4 +20,4 @@ other keyboard operations become harder to trigger.
 In that case, turn `Restore focus whenever it is lost` (`フォーカスが外れたら戻す`) OFF, and focus returns only after sending.
 Which input box is targeted is shown in `out\input_focus.log`.
 
-<!-- ja-source: 0=da39a3ee5e 1=0fae97b147 -->
+<!-- ja-source: 0=da39a3ee5e 1=57d3a33fd8 -->

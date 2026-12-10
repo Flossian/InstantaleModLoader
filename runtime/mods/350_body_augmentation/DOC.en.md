@@ -211,4 +211,4 @@ The augmentations themselves are not written to the save.
 Each time of a procedure, failure or removal, one line `〈施術の記録〉` (a procedure record) is left in the life record.
 To erase all the augmentations, delete that playthrough's file.
 
-<!-- ja-source: 0=da39a3ee5e 1=ffcf173dc9 2=3791d1643e 3=a935bece33 4=a92ef5b834 5=1529cfade7 6=b1c65520c0 7=b35c29104b 8=1de2606dfd 9=0cb5d184a8 10=6c07da3c11 11=5088631947 12=fbf7a0272c 13=2989abc64a 14=d8573061f4 15=623faa2ffb 16=0dded85c79 17=c77d461936 -->
+<!-- ja-source: 0=da39a3ee5e 1=ffcf173dc9 2=3791d1643e 3=a935bece33 4=8fd1e8710e 5=1529cfade7 6=633f1e9966 7=b35c29104b 8=1de2606dfd 9=0cb5d184a8 10=6c07da3c11 11=5ea562d70e 12=b721f63af0 13=2989abc64a 14=d8573061f4 15=623faa2ffb 16=0dded85c79 17=c77d461936 -->

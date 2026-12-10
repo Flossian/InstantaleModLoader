@@ -28,4 +28,4 @@ When you redraw a portrait, the previous expressions are no longer used.
 | The expressions were drawn but the face does not change | The `widened` lines in `out\conversation_expressions.log` and the `smile (id): …` line for each reply. If there is a `WARN` line, the shape of the reply changed in a game update |
 | The expression is too strong or too weak | "Redraw strength" (`描き直しの強さ`) under the expression variants in "Advanced settings" on the settings screen of 343. The larger it is, the clearer the expression, but the further it moves from the original face (the default is 0.35 for SDXL and other models, and 0.5 for SD1.5 models) |
 
-<!-- ja-source: 0=da39a3ee5e 1=127432f0da 2=d4463a5276 -->
+<!-- ja-source: 0=da39a3ee5e 1=df4b407845 2=d4463a5276 -->

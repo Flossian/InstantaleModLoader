@@ -21,10 +21,19 @@
 
 最初の区切りより前の前置きは必ず残し、落とすのは丸ごと1ターン単位。
 しかもターン数が KEEP_TURNS を超えているときだけ。
+
+区切りの中の語はゲームが訳の表（`scripts.languages:tr`）に通して書く。
+英語表示の event log の区切りは `〈Player input〉`（ゲームの訳の表の `プレイヤーの入力` の行と、英語表示の実機の記録）。
+だから区切りはゲームの今の言語の語で組み（`i18n.game`。日本語表示では `SEPARATOR` と同じ字）、
+英語表示のゲームが呼ぶ言語別のモジュールの関数にも包みを当てる（`llm.wrap_prompt`。TECH.md §5.3）。
+前の版は日本語の区切りで日本語用のモジュールの関数だけを包み、英語表示では刈り込まなかった。
 """
 
 
 SEPARATOR = "〈プレイヤーの入力〉"
+#: 区切りの中の語（ゲームの訳の表の完全一致の行の原文）と、区切りの形。
+INPUT_WORD = "プレイヤーの入力"
+SEPARATOR_FORM = "〈{}〉"
 KEEP_TURNS = 3            # フィールドイベントは仕様上3ターンで決着する
 EVENT_LOG_INDEX = 2       # 対象3関数とも quest_event_log は3番目の引数
 EVENT_LOG_KEYWORD = "quest_event_log"
@@ -38,27 +47,48 @@ TARGETS = (
 )
 
 
-def trim_event_log(text, keep=KEEP_TURNS):
-    """前置き + 直近 keep ターンだけを残す。戻り値は (結果, 落としたターン数)。"""
+def separators():
+    """event log の区切りの候補（探す順）。ゲームの今の言語の区切りが先、日本語の区切りが後。
+
+    日本語表示とゲームの外では `(SEPARATOR,)` だけ。英語表示で日本語の区切りも探すのは、
+    日本語表示で途中まで進めたイベントを英語表示で読み込んだ回のため。
+    """
+    try:
+        from instantale_modloader import i18n
+        word = i18n.game(INPUT_WORD)
+    except Exception:
+        word = INPUT_WORD
+    first = SEPARATOR_FORM.format(word) if isinstance(word, str) and word.strip() else SEPARATOR
+    return (first,) if first == SEPARATOR else (first, SEPARATOR)
+
+
+def trim_event_log(text, keep=KEEP_TURNS, seps=(SEPARATOR,)):
+    """前置き + 直近 keep ターンだけを残す。戻り値は (結果, 落としたターン数)。
+
+    区切りは `seps` のうち本文に在る最初のもの（`separators()`）。
+    """
     # 文字列でない、または区切りが1つも無い場合は判断材料が無いので触らない。
-    if not isinstance(text, str) or SEPARATOR not in text:
+    if not isinstance(text, str):
+        return text, 0
+    separator = next((sep for sep in seps if sep in text), None)
+    if separator is None:
         return text, 0
 
     # split の先頭要素は最初の区切りより前の前置き。
     # それ以降が各ターン。
-    parts = text.split(SEPARATOR)
+    parts = text.split(separator)
     preamble, turns = parts[0], parts[1:]
     if len(turns) <= keep:
         return text, 0
 
     # join で組み直すことで、前置きと最初のターンの間の区切りも自然に復元される。
     # 前置きが空文字列のケースでも、先頭に区切りが付く形がそのまま保たれる。
-    trimmed = SEPARATOR.join([preamble] + turns[-keep:])
+    trimmed = separator.join([preamble] + turns[-keep:])
     return trimmed, len(turns) - keep
 
 
 def apply(ctx):
-    from instantale_modloader import patch
+    from instantale_modloader import llm, patch
 
     # 無ければローダの保留に積んで降りる（`patch.await_module`）。来たらローダが当て直す。
     # `sys.modules` を見て自分で降りると保留に載らず、ほかに保留が無い構成ではその起動で一度も当たらない。
@@ -84,7 +114,8 @@ def apply(ctx):
         # これをやらないと、Python のクロージャの性質上、
         # 作られた全ラッパがループ終了後の fn_name（＝最後の1つ）を参照してしまう。
         def make(name):
-            @ctx.wrap("scripts.llm.llm_manager:{}".format(name), required=False)
+            # 英語表示のゲームは言語別のモジュールの同じ関数を呼ぶので、そちらにも当てる（`llm.wrap_prompt`）
+            @llm.wrap_prompt(ctx, "scripts.llm.llm_manager:{}".format(name), required=False)
             def fix(orig, *args, **kwargs):
                 # 呼び出し側がキーワード引数で渡すか位置引数で渡すかは、
                 # コンパイル済みなので読めない。
@@ -99,7 +130,7 @@ def apply(ctx):
                     return orig(*args, **kwargs)
 
                 try:
-                    trimmed, dropped = trim_event_log(original)
+                    trimmed, dropped = trim_event_log(original, seps=separators())
                 except Exception:
                     # 刈り込みに失敗しても呼び出しは通す。
                     # 推論を止めない。

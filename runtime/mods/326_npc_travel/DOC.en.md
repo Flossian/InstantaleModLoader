@@ -75,4 +75,4 @@ People in the middle of a journey are at their destination in the save too, so l
 | The journey disappeared after loading | `reconcile: ... forgotten` in the same log. You loaded a save older than the departure |
 | After loading, someone who should have returned is out on a journey again | `reconcile: the return of ... did not reach the save` in the same log. After sending them back, the game crashed before the next save. If the deadline has passed, they are sent back again after loading |
 
-<!-- ja-source: 0=da39a3ee5e 1=718dff7f23 2=900c255e18 3=e7904b6d31 4=082157a733 5=12cdbb0452 6=fe74f732a7 -->
+<!-- ja-source: 0=da39a3ee5e 1=718dff7f23 2=190f904c54 3=e7904b6d31 4=10a2d182a0 5=a0b1c0e176 6=fe74f732a7 -->

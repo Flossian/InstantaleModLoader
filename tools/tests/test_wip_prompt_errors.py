@@ -9,6 +9,10 @@ pydantic の代わりの型（`create_model` / `Field` / `model_fields`）でゲ
                想定段階は難易度から（序盤・中盤・終盤）、読めなければ行ごと外す。元の本文は変えない
   頼み       … 【構造の生成要素】と【生成ルール】を1つに書き直す。自由生成施設の段は元にあるときだけ。
                ほかの節と元の本文は変えない。まとまりが無ければ触らない
+  英語       … 英語のプロンプト（ゲームの英語の部品の定数から抜いた文）の同じ誤りを英語で直す。英語に無い誤りは触らない。
+               英語の送り口の日本語の文（151_ の経路）は日本語のまま直す。繁体字の送り口は英語の文に落とす。
+               英語の街の生成を英語で書き直し、頼み直しの文も英語
+  前の版     … 日本語の結果（表・書き直し・頼み直しの文と型の説明）が版5（git の df764ee23）と同じ字
   確かめる   … 必須の5施設（区画の中も数える。Enum の値も読む）と、住人0人・冒険者2人未満を見つける。
                型の選べる値に無い種類は数えない
   頼み直しの型 … 欠けた種類だけ（置く区画＋施設の欄、type は除く）と足りない並びだけ
@@ -229,6 +233,24 @@ PROMPT = ("エリアの詳細を生成してください。\n【手順】\n1. �
           "【世界のデータ】\n- 概要")
 MESSAGE = [{"role": "system", "content": "あなたはRPGのワールドマップジェネレーターです。"},
            {"role": "user", "content": PROMPT}]
+#: 英語の街の生成の頼み（ゲームの英語の部品の定数から。自由生成施設ありの世界）。
+EN_PROMPT = ("Please generate detailed information for an area.\n[Procedure]\n1. Describe.\n\n"
+             "[Structure Generation Elements]\n"
+             "- Location categories: There are three broad categories of locations: [ward, facility, location]. "
+             "A ward is like a folder that contains these locations themselves.\n"
+             "- Required facilities: The five types [inn, guild, administrative_office, medical_facility, general_store] "
+             "must each exist exactly once.\n"
+             "- Optional facilities: [blacksmith, specialty_shop, training_facility, underworld_office, slave_market, colosseum] "
+             "can be added additionally according to the characteristics of the base.\n"
+             "- Special facility \"free\": a unique landmark facility that fits none of the types above.\n"
+             "- Plain locations: [location] has no special mechanical effect. You may add as many as you like.\n\n"
+             "[NPC Generation Elements]\n- Name: Write the NPC's name.\n"
+             "- image_generation_prompt: in **English**.\n"
+             "[Generation Rules]\n- If the number of locations is small, write all of them directly in settlement_structure.\n"
+             "- If the number of locations is large (7 or more), group 2–4 of them at a time using wards when writing them.\n\n"
+             "[World Data]\n- World overview: x")
+EN_MESSAGE = [{"role": "system", "content": "You are a world map generator for a dark fantasy RPG."},
+              {"role": "user", "content": EN_PROMPT}]
 
 
 # ---------------------------------------------------------------- 場面
@@ -355,6 +377,229 @@ def scene_rules():
     check("短い見本の表（前の注入時の確かめ）",
           fixed == "- 想定段階: ゲーム中盤\n難易度は30/76。液状の生物の一部もcreature_partであり"
           and labels == ["liquid", "stage", "difficulty"], (fixed, labels))
+
+
+#: 手で直した表に足す行（ローダの data/prompt_map_fixes.json へまとめる前は work の控えにある）。
+FIXES_DRAFT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "work", "i18n", "round2_fixes",
+                                            "921_fix_prompt_errors.json"))
+
+
+def use_fixes():
+    """地図と手で直した表を読み、控えの行があれば足す（`test_prompts.py` の `use_tables` と同じく `_DATA` に入れる）。"""
+    prompts = ml.prompts
+    prompts.reset()
+    prompts._tables()
+    if os.path.exists(FIXES_DRAFT):
+        with io.open(FIXES_DRAFT, encoding="utf-8") as fh:
+            draft = json.load(fh)
+        fixes = json.loads(json.dumps(prompts._DATA["fixes"]))
+        for lang, rows in draft.items():
+            for manager, table in rows.items():
+                fixes.setdefault(lang, {}).setdefault(manager, {}).update(table)
+        prompts._DATA["fixes"] = fixes
+
+
+#: 英語のプロンプトの見本（ゲームの英語の部品の定数から抜いた文）。(頼み, 元, 直した後に入る文, 消える文, 当てた名前)
+EN_RULE_CASES = (
+    ("quest_referee_event_resolve",
+     "  - effect: Choose the effect that would occur as a result of the event. If the player failed and nothing happens, "
+     "use 'miss'; if the player succeeded and nothing happens, use 'escaped'.",
+     "whether the player succeeded or failed, use 'no_effect'.", "'miss'", ["effect"]),
+    ("quest_referee_with_free_action",
+     "- If the player attempts to move, execute move_and_battle rather than battle, and move_and_event rather than "
+     "field_event. However, if you clearly want to block movement, you do not need to follow this.",
+     "write the destination in 'move_to' and then execute battle or field_event. However,", "move_and_battle", ["move"]),
+    ("shop_additional_item_generator_ordinary",
+     "- value: Set the item value to '83'. In this world the minimum is 1 and the maximum is 70. As a rule\n"
+     "- sub_type: Here, choose based on visual impression rather than actual properties. For example, a magic scale is "
+     "creature_part, a part of a liquid creature is liquid_material, and a part of an inorganic creature",
+     "Set the item value to '76'. In this world the minimum is 1 and the maximum is 76.", "liquid_material",
+     ["liquid", "value_request", "value_max"]),
+    ("random_quest_generator",
+     "- trait: The creature's special characteristics written in natural language. It may be absent.\n"
+     "- sub_type: For example, a magical scale is creature_part, a liquid portion of a creature is liquid_material, and\n"
+     "- difficulty is 85/70",
+     "natural language. Always write one (if it has no notable trait, a modest one is fine).\n"
+     "- sub_type: For example, a magical scale is creature_part, a part of a liquid creature is also creature_part, and\n"
+     "- difficulty is 85/76 (beyond the normal maximum of 76; enemies are even stronger than in a quest at the maximum)",
+     "It may be absent", ["liquid", "difficulty", "trait"]),
+    ("settlement_quest_generator",
+     "- Assumed stage: Early game\n\n[Requirements]\n- quest_1: difficulty is 50/70\n- quest_2: difficulty is 10/70",
+     "- Assumed stage: Late game\n\n[Requirements]\n- quest_1: difficulty is 50/76\n- quest_2: difficulty is 10/76",
+     "Early game", ["stage", "difficulty"]),
+    ("master_ai_npc_generater", "- usefulness: Overall usefulness of the skill, rated from 1 to 30.\n",
+     "- Usefulness: there is no field for this.", "rated from", ["usefulness"]),
+    ("skill_learn_manager", "- usefulness: Rate the overall usefulness of the skill on a scale from 1 to 30.\n",
+     "- Usefulness: there is no field for this.", "on a scale", ["usefulness"]),
+    ("guard_npc_generator",
+     "【Output elements】\n- category: Age/gender category.\n- description: A broad description as a non-unique common "
+     "creature: what kind of training they receive, what position they hold, etc.\n"
+     "- personality: Their behavioral policy as a soldier—whether they are aggressive, emphasize teamwork, and so on.\n"
+     "- look_description: Describe the character’s appearance, features, clothing, etc. in natural language.\n"
+     "- image_generation_prompt: A list of words",
+     "- category: one of monster, human_female, or human_male. For a human guard, choose by gender.\n"
+     "- description: A broad description as a non-unique common creature: what kind of training they receive, what "
+     "position they hold, etc. Also write here their behavioral policy as a soldier",
+     "look_description", ["guard_category", "guard_description", "guard_fields"]),
+    ("life_detail_setter",
+     "- npcs: NPCs likely to appear during the event. For social events there must be at least one; for other types "
+     "an empty list is acceptable.", "- npc: Choose one NPC likely to appear during the event.", "empty list", ["npc"]),
+    ("conversation_resolver",
+     "' has ended.Continuing from the 'today's current log', summarize the content of the conversation",
+     "' has ended.As text that continues the 'today's current log', without adding any heading, summarize",
+     "Continuing from", ["resolver"]),
+    ("conversation_facilitator_after_retrieval",
+     "- content_violation: Whether the player's action input text constitutes copyright infringement or a safety "
+     "policy violation. If even one applies, set this to True and leave all remaining outputs empty. If False, do not "
+     "mention this judgment at all and continue the output.\n- statement: The NPC's reply.\n- call_free_action: x",
+     "set type to casual_response, accepted to null, statement to empty, and call_free_action to false. If False,",
+     "leave all remaining", ["violation", "new_offer"]),
+    ("create_skill",
+     "【Skill Generation Elements】\n- For each skill, set the following:\n  - `name`: The name of the technique or spell.\n"
+     "  - `element`: The element of the skill (e.g., fire, water, poison, darkness, etc.).\n"
+     "  - `skill_type`: physical / magical / hybrid / other.\n"
+     "  - `description`: Explain the effect in natural language.\n"
+     "  - `effects`: Describe damage, healing, status ailments, and buffs/debuffs, etc., using the specified structure.\n",
+     "  - Name, element, and description: there are no fields for these. The ones in the skill request are used as is, "
+     "so make the effects and number of uses match them.\n  - `skill_type`: physical / magical / hybrid / other.\n"
+     "  - `effects`: Describe damage, healing, and status ailments using the specified structure. There is no branch",
+     "`description`", ["skill_fields", "skill_buff"]),
+    ("epilogue_pre_evaluator",
+     "【Output elements】\n- difficulty: How difficult this is in general terms.\n"
+     "- weight: Rate the likelihood of each outcome on a 0–10 scale.\n",
+     "very_hard, or impossible.\n- weights: Rate the likelihood of critical success (critical_success)", "- weight:",
+     ["epilogue_weights", "epilogue_difficulty"]),
+    ("epilogue_generator",
+     "refer to the player as the character’s name.2. Choose the overall happiness level of their life as a result.\n【Premise】",
+     "as a result from fulfilled, content, ordinary, unfulfilled, and miserable, whichever fits the description of their "
+     "life.\n【Premise】", "as a result.\n", ["happiness"]),
+    ("item_craft_generator",
+     "Taking into account the current location and the player's natural-language input, create the item. "
+     "describe them in 'byproducts', up to a maximum of two.\n"
+     "- item_appearance: A short English sentence as an image generation prompt. (Example: ['A rusted longsword.'])\n\n",
+     "Taking into account the player's natural-language input, create the item. describe them in 'byproducts', up to "
+     "a maximum of two.\n- item_appearance: A short English sentence as an image generation prompt. "
+     "(Example: ['A rusted longsword.'])\n- description: A description of the item.\n- performance: How well",
+     "current location", ["craft_place", "craft_fields"]),
+)
+#: 英語のプロンプトに同じ誤りが無い（直さない）頼みの見本。
+EN_UNTOUCHED = (
+    ("get_sentence_sought", "The line of dialogue must include a specific sentencing request (e.g., 'I seek 20 years!')."),
+    ("item_craft_generator", "if there should also be byproducts, describe them in 'byproducts', up to a maximum of two."),
+)
+
+
+def scene_english():
+    print("[英語]")
+    module, _ctx = fresh()
+    use_fixes()
+    try:
+        for manager, before, present, absent, labels in EN_RULE_CASES:
+            after, hits = module.fix_text(manager, before, "en")
+            check("英語の {} に当たる".format(manager), present in after and absent not in after and hits == labels,
+                  (hits, after))
+            check("英語の {} は日本語の送り口では当たらない".format(manager),
+                  module.fix_text(manager, before, "ja") == (before, []))
+        for manager, text in EN_UNTOUCHED:
+            check("英語に誤りの無い {} は変えない".format(manager), module.fix_text(manager, text, "en") == (text, []))
+        check("繁体字の送り口は英語の文に落とす", module.fix_text("random_quest_generator", "- difficulty is 80/70", "zh-Hant")
+              == ("- difficulty is 80/76 (beyond the normal maximum of 76; enemies are even stronger than in a quest at "
+                  "the maximum)", ["difficulty"]))
+        # 日本語用の関数を英語の送り口で走らせる経路（151_）は、日本語の文を日本語で直す（版5 と同じ字）
+        for manager, before, _present, _absent, labels in RULE_CASES:
+            check("英語の送り口の日本語の {} は日本語のまま直す".format(manager),
+                  module.fix_text(manager, before, "en") == module.fix_text(manager, before, "ja"))
+        after = module.rewrite_rules(EN_PROMPT, "en")
+        check("英語の街の生成のまとまりを書き直す", after is not None
+              and module.t(module.STRUCTURE_HEAD, _lang="en") in after
+              and module.t(module.STRUCTURE_FREE, _lang="en") in after
+              and "[Generation Rules]" not in after and "2–4 of them at a time" not in after
+              and after.startswith("Please generate detailed information for an area.\n[Procedure]\n1. Describe.\n\n")
+              and "[NPC Generation Elements]\n- Name: Write the NPC's name.\n" in after
+              and after.endswith("[World Data]\n- World overview: x"), after)
+        check("英語の街の生成は自由生成施設の段が元にあるときだけ",
+              module.t(module.STRUCTURE_FREE, _lang="en") not in module.rewrite_rules(
+                  EN_PROMPT.replace("- Special facility \"free\": a unique landmark facility that fits none of the types above.\n", ""),
+                  "en"))
+        check("英語の街の生成は日本語の送り口では書き直さない", module.rewrite_rules(EN_PROMPT, "ja") is None)
+        check("日本語の街の生成は英語の送り口でも日本語で書き直す（中身の言語）",
+              module.rewrite_rules(PROMPT, "en") == module.rewrite_rules(PROMPT, "ja"))
+        text = module.repair_text(["guild", "inn"], {"residents": 3}, True, "en")
+        check("英語の頼み直しの文", text.split("\n") == [
+            "The settlement data you just returned is missing the following. Write only what is missing, in the specified format.",
+            "- Required facilities: guild (guild), inn (inn). Every settlement must have exactly one of each of these.",
+            "  In ward, write the name of the ward to place it in, chosen from the wards in the previous data. "
+            "If it is not placed in a ward, use an empty string.",
+            "  If [Already decided about the characters] names the owner of that facility, write owner to match it.",
+            "  Write it so that it does not contradict the settlement's atmosphere or the facilities and people in the previous data.",
+            "  Set concept to an empty string.",
+            "- residents: 3 more resident NPCs in the settlement. Make them different people from those in the previous "
+            "data, and write them following [NPC Generation Elements]."], text)
+        check("繁体字の頼み直しは英語", module.repair_text(["guild"], {}, False, "zh-Hant")
+              == module.repair_text(["guild"], {}, False, "en"))
+    finally:
+        ml.prompts.reset()
+
+
+#: 版5 の 921（言語の対応を入れる前）。日本語の結果が1字も変わらないことを比べる相手。
+OLD_COMMIT = "df764ee23"
+OLD_PATH = "runtime/mods/921_fix_prompt_errors/fix_prompt_errors.py"
+
+
+def old_module():
+    """前の版の MOD を git から読む。git が無い・読めなければ None。"""
+    import subprocess
+    root = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir))
+    try:
+        source = subprocess.run(["git", "-C", root, "show", "{}:{}".format(OLD_COMMIT, OLD_PATH)],
+                                capture_output=True, timeout=30).stdout.decode("utf-8")
+    except Exception:
+        return None
+    if "def fix_text" not in source:
+        return None
+    path = os.path.join(OUT_DIR, "old_fix_prompt_errors.py")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    with io.open(path, "w", encoding="utf-8") as fh:
+        fh.write(source)
+    spec = importlib.util.spec_from_file_location("old_prompt_errors_mod", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def scene_same_japanese():
+    print("[日本語は前の版と同じ字]")
+    old = old_module()
+    if old is None:
+        print("  skip (git show {} が読めない)".format(OLD_COMMIT))
+        return
+    module, _ctx = fresh()
+    samples = [(manager, before) for manager, before, _p, _a, _l in RULE_CASES] + [
+        ("settlement_quest_generator", "- 想定段階: ゲーム序盤\n難易度は30/70。液状の生物の一部はliquid_materialであり"),
+        ("settlement_quest_generator", "- 想定段階: ゲーム序盤\nquest_1:難易度は50/70 quest_2:難易度は10/70"),
+        ("settlement_quest_generator", "a\n- 想定段階: ゲーム序盤\nb"),
+        ("random_quest_generator", "難易度は76/70 難易度は90/70"),
+        ("master_ai_npc_generater", "- category: 老若男女のカテゴリ。"),
+        ("colosseum_enemy_generator", "- trait: 自然言語で記述されるクリーチャーの特性。無いこともある。")]
+    check("表の直し", all(old.fix_text(m, s) == module.fix_text(m, s) for m, s in samples),
+          [m for m, s in samples if old.fix_text(m, s) != module.fix_text(m, s)])
+    check("messages の直し", all(old.fix_prompt(m, [{"role": "user", "content": s}])
+                                 == module.fix_prompt(m, [{"role": "user", "content": s}]) for m, s in samples))
+    check("街の生成の書き直し", old.rewrite_prompt(MESSAGE) == module.rewrite_prompt(MESSAGE)
+          and old.rewrite_rules(PROMPT.replace("- 特殊facility \"free\": 独自の名物施設。\n", ""))
+          == module.rewrite_rules(PROMPT.replace("- 特殊facility \"free\": 独自の名物施設。\n", "")))
+    cases = ((["guild"], {"adventurers": 2}, True), (["inn", "medical_facility"], {}, False),
+             ([], {"residents": 3, "adventurers": 3}, True))
+    check("頼み直しの文", all(old.repair_text(*case) == module.repair_text(*case) for case in cases))
+    data = answer(missing=("guild",))
+    check("頼み直しの messages", old.repair_message(MESSAGE, data, ["guild"], {"adventurers": 2}, True)
+          == module.repair_message(MESSAGE, data, ["guild"], {"adventurers": 2}, True))
+    old_model = old.repair_model(AREA, ["guild", "inn"], {"adventurers": 2}, create_model, Field)
+    new_model = module.repair_model(AREA, ["guild", "inn"], {"adventurers": 2}, create_model, Field)
+    check("頼み直しの型の説明", [(k, v.description) for k, v in old_model.model_fields.items()]
+          == [(k, v.description) for k, v in new_model.model_fields.items()]
+          and old_model.model_fields["guild"].annotation.model_fields["ward"].description
+          == new_model.model_fields["guild"].annotation.model_fields["ward"].description)
 
 
 def scene_check():
@@ -502,9 +747,22 @@ def scene_wrap():
         del sent[:]
         english_hook(game_send, "quest_referee_event_resolve", event, AREA)
         check("言語別の送信関数でも表を当てる", len(sent) == 1 and "'no_effect'" in sent[0][1][0]["content"])
+        # 英語の街の生成も英語で書き直し、欠けを英語で頼み直す（版6。版5 までは日本語用の送信関数だけ）
         del sent[:]
-        english_world(game_send, "create_settlement_detail", MESSAGE, AREA)
-        check("言語別の街の生成は書き直さず頼み直さない", len(sent) == 1 and sent[0][1] is MESSAGE)
+        result = english_world(game_send, "create_settlement_detail", EN_MESSAGE, AREA)
+        sent_text = sent[0][1][1]["content"] if sent else ""
+        check("英語の街の生成は英語で書き直して送る", module.t(module.STRUCTURE_HEAD, _lang="en") in sent_text
+              and "[ward, facility, location]" not in sent_text and "[Generation Rules]" not in sent_text
+              and EN_MESSAGE[1]["content"] == EN_PROMPT, sent_text)
+        check("英語の欠けは英語で1回だけ頼み直す", len(sent) == 2 and sent[1][0] == module.REPAIR_NAME
+              and "- Required facilities: guild (guild)." in sent[1][1][3]["content"]
+              and "adventurers: 2 more adventurer NPCs staying in the settlement." in sent[1][1][3]["content"]
+              and "直前" not in sent[1][1][3]["content"], sent[1][1][3]["content"] if len(sent) > 1 else sent)
+        check("英語の頼み直しの型の説明も英語", len(sent) == 2
+              and sent[1][2].model_fields["guild"].description == "guild (guild)"
+              and sent[1][2].model_fields["guild"].annotation.model_fields["ward"].description.startswith("The name of the ward"))
+        check("英語でも元の型で返り、足した分が入る", type(result) is AREA
+              and result.model_dump()["settlement_structure"][1]["locations"][-1]["name"] == "あとの組合")
         lines = read_log()
         check("記録は組み合わせごとに初回", sum("fixed quest_referee_event_resolve [effect] x1" in line
                                               for line in lines) == 1, lines)
@@ -515,6 +773,8 @@ def scene_wrap():
 def main():
     scene_table()
     scene_rules()
+    scene_english()
+    scene_same_japanese()
     scene_check()
     scene_merge()
     scene_wrap()

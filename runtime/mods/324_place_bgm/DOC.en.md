@@ -118,4 +118,4 @@ The log is the `[PLACEBGM]` lines in `out\place_bgm.log`. One line each time a t
 | I set it in Per World but it has no effect | Check whether the level on the line is `world:facility:…` / `world:area:…`. If not, the world name differs (compare the file name in `worlds\` with the world name in the log), or that place's specification has no candidates |
 | Pressing `Settings…` does not open the screen | The status line below the settings screen. Either `tool.py` is missing, `tools\modtool.py` is missing (the loader is old), or Python does not have tkinter |
 
-<!-- ja-source: 0=da39a3ee5e 1=8e8f07e122 2=e7500672a8 3=52a74f9c11 4=c928f9beef 5=ac4e87275d 6=283019e1b1 7=6884d1f550 -->
+<!-- ja-source: 0=da39a3ee5e 1=8e8f07e122 2=6fa00134bb 3=5c0b350dfc 4=91113409f1 5=9e2c442cba 6=0419929a98 7=dd51774be1 -->

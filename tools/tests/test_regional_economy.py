@@ -324,6 +324,11 @@ def main():
             en_cut = mod._normalize_profile(profile_data)["regional_economy_summary"]
             check("英語: 要約は 500 字まで残す", en_cut == mod.frames.short(long_summary, 500), len(en_cut))
         check("英語の後も日本語の頼みは元のまま", mod._build_messages(snap)[0]["content"] == ja_profile)
+        # 表に無い言語は英語の倍率（TECH.md §5.17。前の版は日本語の字数のままだった）
+        check("表に無い言語の要約の字数は英語の長さ",
+              mod._summary_chars("zh-Hant") == mod._summary_chars("en")
+              and mod._summary_chars("ja") == mod.REGIONAL_ECONOMY_SUMMARY_CHARS,
+              (mod._summary_chars("zh-Hant"), mod._summary_chars("en")))
     finally:
         mod.REGIONAL_ECONOMY_ITEM_COUNT = saved_count
 

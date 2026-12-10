@@ -159,15 +159,68 @@ def find_app():
     return None
 
 
+#: `language` の移行を促す WARN（呼んだ MOD と口の名前ごとに1回。TECH.md §3.9「次の API（v2.0.0）で外すもの」）。
+OLD_LANGUAGE_WARNING = (
+    "{mod} calls {name}(), which rounds every language but English to Japanese; it keeps working until v2.0.0. "
+    "Use i18n.locale() for the screen language, or i18n.context().world for words written to the save "
+    "(TECH.md section 5.17).")
+_OLD_LANGUAGE_WARNED = set()
+
+
+def _caller_mod():
+    """ローダの外で最初に在るフレームが MOD のファイルなら、その MOD のフォルダ名。違えば None。"""
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
+    index = 2
+    while index < 12:
+        try:
+            frame = sys._getframe(index)
+        except ValueError:
+            return None
+        index += 1
+        name = frame.f_code.co_filename
+        try:
+            folder = os.path.dirname(os.path.abspath(name))
+        except Exception:
+            return None
+        if os.path.normcase(folder) == os.path.normcase(here):
+            continue
+        if not frames.is_ours(name):
+            return None
+        return os.path.basename(folder)
+    return None
+
+
+def _warn_old_language(name):
+    mod = _caller_mod()
+    if mod is None or (mod, name) in _OLD_LANGUAGE_WARNED:
+        return
+    _OLD_LANGUAGE_WARNED.add((mod, name))
+    try:
+        from . import log
+        log(OLD_LANGUAGE_WARNING.format(mod=mod, name=name), level="WARN")
+    except Exception:
+        pass
+
+
+def _rounded_language():
+    module = sys.modules.get("scripts.languages")
+    lang = getattr(module, "language", None) if module is not None else None
+    return "en" if lang == "en" else "ja"
+
+
 def language():
     """ゲームの表示言語（`scripts.languages.language`）。`"en"` か `"ja"`。読めなければ `"ja"`。
 
     `134_` / `346_` / `409_` / `410_` / `411_` とローダの `battle_effects` に同じ本体が写されていた。
     言語コードをそのまま読むのは `i18n.locale()`、文の訳は `i18n.translator()`（TECH.md §5.17）。
+
+    en 以外の言語を ja に丸めるので、繁体字・ru の画面に日本語を出し、セーブに日本語の語を書く元になった。
+    v1.23.0 で配った口なので働きは前のまま残し、v2.0.0 で外す（TECH.md §3.9「次の API（v2.0.0）で外すもの」）。
+    MOD のファイルから呼ばれたら、MOD ごとに1回 `modloader.log` へ移行を促す WARN を書く（1.24.0）。
     """
-    module = sys.modules.get("scripts.languages")
-    lang = getattr(module, "language", None) if module is not None else None
-    return "en" if lang == "en" else "ja"
+    _warn_old_language("ui.language")
+    return _rounded_language()
 
 
 def choice_key(choices, text):
@@ -1630,6 +1683,9 @@ def choices_painted(app):
     ゲームはその後のフレームで `update_ui` を通して選択肢を塗る。
     その前に `process_choice` で次の場面を起こすと、遅れて来た塗りが前の場面の選択肢を描き、
     5つ以上なら右の欄が開いたまま次の場面（戦闘の情報欄）に重なった（`316_` の実機。VERIFICATION.md §3.83）。
+
+    ゲームは `to_display_buttons` の字をゲームの訳の表に通して HUD に塗る（`painted_texts`）。
+    前は生の字と比べていて、英語表示でページ送りの枠（`次` / `戻る`）が出ている間は揃わなかった（VERIFICATION.md §3.152）。
     """
     hud = find_hud(app)
     shown = getattr(hud, "button_texts", None) if hud is not None else None
@@ -1637,9 +1693,20 @@ def choices_painted(app):
     if shown is None or wanted is None:
         return True
     try:
-        return list(shown) == list(wanted)
+        shown, wanted = list(shown), list(wanted)
+        return shown == wanted or shown == painted_texts(wanted)
     except Exception:
         return True
+
+
+def painted_texts(texts):
+    """選択肢の字の並びを、ゲームが HUD に塗る字にした並び（1.24.0）。
+
+    ゲームは `to_display_buttons` の字を1つずつゲームの訳の表（`scripts.languages:tr`）に通して HUD の
+    `button_texts` に入れる。ページ送りの枠は訳さずに `次` / `戻る` を入れ、塗るときに訳す（GAME.md §2.2）。
+    日本語表示では訳の表が同じ字を返す。
+    """
+    return [i18n.game(text) for text in texts]
 
 
 # --------------------------------------------------------------------------
@@ -2455,6 +2522,7 @@ def paint_choices(app, texts, oops=None):
     直して塗らないと、見えている文字と押される処理が食い違う（ロード後の組み直しで実機）。
     塗るときは HUD の `button_texts` に入れる（値が今と同じとき・読めない HUD では直に呼ぶ。
     見張りがゲームの `update_button_texts` だと確かめられないときは、入れた上で直にも呼ぶ）。
+    入れる字はゲームと同じく訳の表に通す（`painted_texts`。前は生の字を入れ、英語表示でページ送りの枠が `次` のまま出た）。
     `oops(what)` は例外の記録先。無ければ黙って続ける。
     """
     done = []
@@ -2481,7 +2549,7 @@ def paint_choices(app, texts, oops=None):
     updater = getattr(hud, "update_button_texts", None) if hud is not None else None
     if callable(updater):
         try:
-            wanted = list(texts)
+            wanted = painted_texts(texts)
             watched = _watched_button_texts(hud, wanted)
             if watched:
                 # ゲームと同じく HUD の `button_texts` に入れ、見張りの `update_button_texts` に塗らせる。

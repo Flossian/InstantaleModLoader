@@ -93,4 +93,4 @@ There is no need to read `state\currency_unit\` directly.
 To read from outside the game (another tool), use `UNIT_LONG` / `UNIT_SHORT` in `state\currency_unit\<world name>.json`.
 They are present only when they differ from the All Worlds settings. If missing, use `130_currency_unit` in `settings\mod_settings.json`, and if that is missing too, the game's default (`ゴールド` / `G`).
 
-<!-- ja-source: 0=da39a3ee5e 1=ddd4cde4a2 2=e7d2054fe0 3=c0c8e2239f 4=b473a2f21d -->
+<!-- ja-source: 0=da39a3ee5e 1=d23f8624d3 2=2041639519 3=6e370d28cc 4=f91115da4e -->

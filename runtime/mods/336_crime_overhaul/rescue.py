@@ -47,35 +47,23 @@ NO_REWARD_TEXT = i18n.mark("（逃亡者に報酬を払う者はいない）")
 SOMEONE = i18n.mark("誰か")
 TOWN_FALLBACK = i18n.mark("この街")
 
-BRIEF_TEXT = (
+#: 生成の頼み文。ほかの言語の文はプロンプトの言語で lang/ の表から引く（表に無い言語は英語。TECH.md §5.17）。
+#: 英語の表の見出しはゲームの英語のプロンプトの角括弧の形にしてある。
+#: 日本語でない頼みでは、土地の名前が引けないときの呼び名（`TOWN_FALLBACK`）もその言語の訳にする。
+BRIEF_TEXT = i18n.mark(
     "\n\n【処刑場からの脱出】この依頼は、死刑を言い渡されたプレイヤーが処刑の前夜に牢を抜け出し、"
     "処刑場と周りの監獄を突破して外へ逃れる脱出行として作ること。"
     "手引きしたのは{name}。依頼人（client_name）は{name}とし、依頼人の言葉は逃亡を急かす短い囁きにすること。"
     "舞台は{town}の監獄と処刑場。enemies には看守・処刑場の兵・追手の衛兵などを、boss には処刑人か典獄長を立てること。"
     "quest_title は脱出行らしい名前にすること。報酬の話はしないこと。"
 )
-#: 日本語でない世界の生成の頼み文（その言語のプロンプトに入る。`llm.for_language` で引き、表に無い言語は原文）と、
-#: 土地の名前が引けないときの呼び名。見出しはゲームの英語のプロンプトの角括弧の形。
-BRIEF_TEXTS = {"en": {
-    "town": "this town",
-    "brief": (
-        "\n\n[Escape from the Execution Ground] Create this quest as an escape: the player, sentenced to death, "
-        "slips out of the cell on the eve of the execution and breaks through the execution ground "
-        "and the surrounding prison to get out. "
-        "The one who arranged it is {name}. Set the client (client_name) to {name}, "
-        "and make the client's words a short whisper urging the player to flee. "
-        "The setting is the prison and execution ground of {town}. Use jailers, execution ground soldiers, "
-        "pursuing guards and the like for enemies, and the executioner or the prison warden for boss. "
-        "Give quest_title a name that suits an escape. Do not talk about a reward."),
-}}
-
-
 def brief_text(name, town, lang=None):
-    """生成の頼み文。`lang` はプロンプトの言語（省けば今の言語）。日本語と表に無い言語は `BRIEF_TEXT`。"""
-    words = llm.for_language(BRIEF_TEXTS, lang)
-    if words is None:
-        return BRIEF_TEXT.format(name=name, town=town)
-    return words["brief"].format(name=name, town=words["town"] if town in (None, "", TOWN_FALLBACK) else town)
+    """生成の頼み文。`lang` はプロンプトの言語（省けば今の言語）。表に無い言語は英語の文（前の版は日本語の文だった）。"""
+    lang = lang or llm.prompt_language()
+    fallback = t(TOWN_FALLBACK, _lang=lang)
+    if town in (None, "", TOWN_FALLBACK) and fallback != TOWN_FALLBACK:
+        town = fallback
+    return t(BRIEF_TEXT, _lang=lang).format(name=name, town=town)
 
 
 affinity_of = npcs.affinity_value

@@ -66,9 +66,12 @@ import sys
 import threading
 import typing
 
-from instantale_modloader import frames, items, llm, patch, read_json
+from instantale_modloader import frames, i18n, items, llm, patch, prompts, read_json
 from instantale_modloader.state import (UNKNOWN_WORLD, WorldSettings,
                                         world_filename, world_key)
+
+#: ゲームのプロンプトに足す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # 候補を類似度上位から最大何件まで広げるか。
 TOP_K = 10
@@ -610,31 +613,27 @@ EMBEDDING_MODULE = "Embedding.get_similar_id"
 # 書き方を指示していないので、本文と同じ日本語で返る。日本語の外見文は埋め込みで [UNK] だけになり、
 # 品と関係ない絵が付く。効果の get_item の行に、店の品揃えの頼みと同じ書き方の指示を足す（VERIFICATION.md §3.26）
 EVENT_ITEM_MARK = "- get_item: プレイヤーが何らかのアイテムを入手する。"
-EVENT_ITEM_NOTE = ("入手するアイテムの item_appearance は英語で短い一文、画像の選択に使う。"
-                   "(例:['A rusted longsword with a chipped blade and worn leather grip.'])")
-# 言語ごとの目印と指示（言語コード → 文）。英語表示では英語のプロンプトのモジュールの文が来る（GAME.md §2.12.3）。
-# 英語の目印は英語の field_event_evaluator / quest_referee_event_resolve の効果の行。
 # 指示の言い回しは、英語のプロンプトが店の品の item_appearance に付けている説明に揃えた。
-# 表に無い言語は目印が無いので足さない（`llm.for_language` は日本語へ落とさない）。
-EVENT_ITEM_MARKS = {"ja": EVENT_ITEM_MARK,
-                    "en": "- get_item: The player obtains some kind of item."}
-EVENT_ITEM_NOTES = {"ja": EVENT_ITEM_NOTE,
-                    "en": (" The obtained item's item_appearance is a short English sentence used to choose its image."
-                           " (Example: ['A rusted longsword with a chipped blade and worn leather grip.'])")}
+# ほかの言語の文は lang/ の表から引く（無い言語は英語。TECH.md §5.17）。
+EVENT_ITEM_NOTE = i18n.mark("入手するアイテムの item_appearance は英語で短い一文、画像の選択に使う。"
+                            "(例:['A rusted longsword with a chipped blade and worn leather grip.'])")
+# 目印の行がある頼みの名前（field_event_evaluator は quest_referee_event_evaluate_new の頼み。GAME.md §2.9）。
+# 前の版は全部の送信の本文を照合し、言語ごとの目印の表を持っていた。
+# 今はこの頼みの窓口 `prompts` で日本語の目印を指し、ほかの言語の形は窓口が引き直す（TECH.md §5.18）。
+EVENT_ITEM_MANAGERS = ("field_event_evaluator", "quest_referee_event_resolve")
 
 
-def event_item_note(texts, _site=None, lang=None):
-    """`wrap_outgoing` の書き換え。目印の行の後ろに指示を1回だけ足す。変えないなら None。
+def event_item_note(p):
+    """イベントの判定のプロンプト `p`（窓口 `prompts` の `Prompt`）の get_item の行の末尾に指示を1回だけ足す。
 
-    目印と指示はプロンプトの言語（`lang`。省けば `llm.prompt_language()`）の行を引く。
+    足したら True。行が無い・もう足してあるなら何もしない。
+    日本語は行にそのまま続け、ほかの言語は空白1つを挟む。
     """
-    mark = llm.for_language(EVENT_ITEM_MARKS, lang)
-    note = llm.for_language(EVENT_ITEM_NOTES, lang)
-    if not mark or not note:
-        return None
-    out = [t.replace(mark, mark + note, 1)
-           if mark in t and note not in t else t for t in texts]
-    return out if out != list(texts) else None
+    note = t(EVENT_ITEM_NOTE, _lang=p.lang)
+    spot = p.line(EVENT_ITEM_MARK)
+    if not spot or note in spot.text:
+        return False
+    return spot.append(note if p.lang == "ja" else " " + note)
 
 
 def mode_of(setting):
@@ -661,8 +660,13 @@ def apply(ctx):
         ctx.log("item_image_variety: cannot add the image path: {!r}".format(exc))
 
     # イベントで入手する品の外見文を英語で頼む（選定の関数とは別の経路なので、待たずに先に掛ける）
-    from instantale_modloader.llm import wrap_outgoing
-    wrap_outgoing(ctx, event_item_note, label="item image: event appearance")
+    event_log = ctx.logger("item_image.log")
+    event = prompts.window(ctx.mod_name or "128_item_image_variety", ctx, EVENT_ITEM_MANAGERS, write=event_log)
+
+    @event.edit
+    def ask_event_appearance(p):
+        if event_item_note(p):
+            event_log("event appearance: asked for an English item_appearance ({}@{})".format(p.manager, p.lang))
 
     # 外した絵の付け替え。描き直しで外した鍵の絵は消えるので、その絵の付いた品（セーブに相対パスで残る）は
     # 白い枠になる。品が作られるとき（セーブの読み込みも通る）に絵が見つからなければ、

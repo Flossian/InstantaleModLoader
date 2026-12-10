@@ -76,6 +76,9 @@ def load_neighbour(suffix):
 
 
 MOD_PATH = find_mod("_npc_profile_memory")
+# 会話のプロンプトに足す英語の文は MOD の lang/en.json（原文がキー。TECH.md §5.17）。
+with io.open(os.path.join(os.path.dirname(MOD_PATH), "lang", "en.json"), encoding="utf-8") as _fh:
+    EN = json.load(_fh)
 
 FOUND = "北方の村で育った無口な傭兵。古い剣の話を好み、冒険者とギルドの件を調べる約束をしている。"
 GIBBERISH = "……（彼について新しく分かった事は特に無いように思われた）"
@@ -1006,15 +1009,15 @@ def test_elapsed_note_avoids_a_reunion():
 
 
 def test_elapsed_note_in_english():
-    """英語の会話のプロンプトには英語の但し書き（表に無い言語は日本語のまま）"""
+    """英語の会話のプロンプトには英語の但し書き（表に無い言語は英語。前の版は日本語だった）"""
     note = MOD.elapsed_note(90, "Eris", "en")
-    check(note.startswith(MOD.ELAPSED_HEADINGS["en"].format(player="Eris")),
+    check(note.startswith(EN[MOD.ELAPSED_HEADING].format(player="Eris")),
           "英語の見出しでない: {}".format(note))
     check("A few months ago." in note, "英語の経過の言い方が無い: {}".format(note))
     check("90" not in note, "生の日数が漏れた: {}".format(note))
     check(MOD.elapsed_span(5000, "en") == "Years ago", "英語の最後の段にならない")
-    check(MOD.elapsed_note(90, "エリス", "ru") == MOD.elapsed_note(90, "エリス"),
-          "表に無い言語が日本語にならない")
+    check(MOD.elapsed_note(90, "エリス", "ru") == MOD.elapsed_note(90, "エリス", "en"),
+          "表に無い言語が英語にならない")
 
 
 def test_english_world_gets_english_notes():
@@ -1043,7 +1046,7 @@ def test_english_world_gets_english_notes():
               "日本語用のモジュールの会話は日本語の見出し: {!r}".format(Facilitator.calls[-1]["npc"].profile))
     finally:
         sys.modules.pop(EN_MANAGER, None)
-    check(MOD.PROFILE_HEADINGS["en"] in injected, "英語の見出しが無い: {!r}".format(injected))
+    check(EN[MOD.PROFILE_HEADING] in injected, "英語の見出しが無い: {!r}".format(injected))
     check(MOD.PROFILE_HEADING not in injected, "日本語の見出しが残った: {!r}".format(injected))
     check("A few months ago." in injected, "英語の経過が無い: {!r}".format(injected))
     chars = MOD.inject_chars("en")

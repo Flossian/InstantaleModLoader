@@ -33,8 +33,11 @@
    宿屋の主は宿泊、鍛冶屋の主は装備の強化しか知らず、「ここは買い物をする店ではない」と答えていた（GAME.md §2.24）。
 2. **品揃えを作る間だけ、ゲームのプロンプトの1文を店の種類ごとの文へ差し替える。**
    ゲームの店（雑貨屋・専門店・診療所・鍛冶屋・宿屋）で `ShoppingStartManagerRemake.execute` が走っている間だけ、
-   ローダの送り口（`llm.wrap_outgoing`）で「武器と防具を必ず作る」の1文を `LINEUPS` の文へ替える。
-   ほかの頼みには当たらない（1文の一致を見る）。
+   ローダの窓口の後の段（`prompts.window(late=True)`。TECH.md §5.18）で「武器と防具を必ず作る」の1文を `LINEUPS` の文へ替える。
+   ほかの頼みには当たらない（品揃えの頼みの名前に絞り、1文の一致を見る）。
+   ゲームの文は日本語の目印で指し、今の言語の形は窓口が引き直す。替える文はそのプロンプトの言語で入れる
+   （`lang/<言語>.json`。表に無い言語は英語）。前の版は送り口（`llm.wrap_outgoing`）で日本語の文だけを替えていて、
+   英語のプロンプトには当たらなかった。
    傾向は「中心」を頼むだけで、ほかの品が混じるのは止めない（鍛冶屋に回復薬が並んでもよい）。
    ただし設定 `MIXED_GEAR` を切ると、宿屋と診療所（`GEARLESS_TYPES`）では「武器と防具は作らない」と頼み、
    それでも返ってきた武器・防具（`GEAR_TYPES`）は `generate_item_in_shopping` で作らない（棚に入れない）。
@@ -43,7 +46,7 @@
    （自分で LLM に頼み、ゲームの生成入口 `generate_item_from_item_data` で作る。312 の入れ替えと同じ形）。
    `405_regional_economy` の特産品は 405 が自分で作るので、傾向は掛からない。
    世界の一括生成の店の仕事（`GameGenerationBackend.generate`。ゲームの売買の外で同じプロンプトを使う）でも、
-   仕事の `ids` が指す施設の種類で同じ差し替えを掛ける。品揃えの雛形がある店は売買を開いても LLM を呼ばず、
+   仕事の `ids` が指す施設の種類で同じ差し替えを掛ける（一括生成の頼みも遊んでいるときと同じ送り口を通る。GAME.md §2.27）。品揃えの雛形がある店は売買を開いても LLM を呼ばず、
    雛形から作り直すだけなので（GAME.md §2.13.1.3）、一括生成で作った雛形に傾向が無いと後から付かない。
 3. **入れ替え（`312_shop_restock`）にも同じ傾向を使わせる。**
    傾向の一文（`LINEUPS[...]["tendency"]`）と、並べない品の種類（`MIXED_GEAR` を切ったときの武器・防具）を
@@ -65,9 +68,12 @@ import time
 import typing
 import weakref
 
-from instantale_modloader import (choices, frames, i18n, items, llm, modfacility, modnpc, save_lookup, shop_lineup,
-                                  shopping, ui, value_limits)
+from instantale_modloader import (choices, frames, i18n, items, llm, modfacility, modnpc, prompts, save_lookup,
+                                  shop_lineup, shopping, ui, value_limits)
 from instantale_modloader.state import process_store
+
+#: ゲームのプロンプトに足す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
 
 # ---------------------------------------------------------------- 設定（mod.json）
 #: 店の種類に合わない武器・防具も並べる（ゲームの「武器と防具を1つずつ」の名残）。
@@ -105,7 +111,8 @@ TALK_TARGETS = {
 }
 SELLING_TYPE = "selling_response"
 #: ゲームが店の主に添える説明の1行（exe の定数の写し）と、その後に続くゲームの行の頭。
-SELLING_LINE = "  - 売買の提案の場合: selling_responseとして返答を記述。"
+#: 足す1行はプロンプトの言語で lang/ の表から引く（英語の行はゲームの訳の表の同じ行の訳と同じ文。TECH.md §5.17）。
+SELLING_LINE = i18n.mark("  - 売買の提案の場合: selling_responseとして返答を記述。")
 OTHER_LINE = "  - それ以外のあらゆる要求や取引"
 #: `OTHER_LINE` で始まるゲームの行の全文（ゲームの訳の表の原文。行末の改行まで含めて表に載っている）。
 #: 英語の説明の文では、この行の訳（`i18n.game_forms`）の前に入れる。
@@ -114,20 +121,11 @@ OTHER_LINES = (
     "  - それ以外のあらゆる要求や取引: casual_responseとして拒否を記述\n",
 )
 #: 宿屋と鍛冶屋の主に添える、売り買いしている品の一文。
+#: ほかの言語の文は lang/ の表から引く（英語の文は1行の頭の後ろに空白1つでつなぐので、先頭に空白を持つ）。
+#: 前の版は言語ごとの表（`SELLING_LINES` / `SELLS_BY_LANGUAGE`）を持ち、表に無い言語は日本語の原文だった。
 SELLS = {
-    "inn": "この宿では料理・飲み物・酒と少しの回復薬を売っていて、客の品の買い取りもする。",
-    "blacksmith": "この鍛冶屋では武器と防具を売っていて、客の品の買い取りもする。",
-}
-#: 言語ごとの1行の頭と品の一文（`llm.for_language` で引く。表に無い言語は日本語の原文）。
-#: 英語の頭はゲームの訳の表の `SELLING_LINE` の訳と同じ文（英語の店の主の説明の文に入る行）。
-SELLING_LINES = {"ja": SELLING_LINE, "en": "  - For trade offers: write the reply in selling_response."}
-SELLS_BY_LANGUAGE = {
-    "ja": SELLS,
-    "en": {
-        "inn": " This inn sells food, drinks and liquor, along with a few healing potions, "
-               "and also buys items from customers.",
-        "blacksmith": " This smithy sells weapons and armor, and also buys items from customers.",
-    },
+    "inn": i18n.mark("この宿では料理・飲み物・酒と少しの回復薬を売っていて、客の品の買い取りもする。"),
+    "blacksmith": i18n.mark("この鍛冶屋では武器と防具を売っていて、客の品の買い取りもする。"),
 }
 
 FACILITY_INIT = "__main__:Facility.__init__"
@@ -138,52 +136,59 @@ ITEM_TARGET = "__main__:ShoppingStartManagerRemake.generate_item_in_shopping"
 BULK_TARGET = "scripts.world_bulk_backend:GameGenerationBackend.generate"
 BULK_SHOP_KIND = "shop"
 
-#: ゲームのプロンプトの、差し替える2文（exe の定数の写し）。
+#: ゲームのプロンプトの、差し替える2文（exe の定数の写し。日本語の目印）。
+#: 今の言語の形は窓口が引き直す（英語は手で直した表 `data/prompt_map_fixes.json`。地図は行全体しか返さないため）。
 GAME_FIRST = ("必ず最低バリュー段階の武器と防具をそれぞれ一つずつ生成し、"
               "また許可されたリストの各段階ごとの回復アイテムを一つずつ生成する。"
               "それに加えて自由にいくつか作成する。")     # `shop_item_generator_ordinary`（初めて品揃えを作るとき）
 GAME_MORE = "必ず武器と防具をそれぞれ一つずつ生成する。"  # `shop_additional_item_generator_ordinary`（売買のたびに足す品）
+#: 差し替える頼みの名前（窓口で絞る）。売買のたびに足す品の頼みも `shop_item_generator_ordinary` の名前で
+#: 送られる見込み（ゲームの記録のフォルダに `shop_additional_item_generator_ordinary` が無い）なので、両方を並べる。
+LINEUP_MANAGERS = ("shop_item_generator_ordinary", "shop_additional_item_generator_ordinary")
 
 #: 店の種類ごとの品揃えの傾向。
 #: tendency … 傾向の一文（窓口 `shop_lineup` で 312 の入れ替えにも渡す）
 #: first    … `GAME_FIRST` の代わり（tendency の後ろに付ける、数と段の指示）
 #: more     … `GAME_MORE` の代わり。None ならゲームの文のまま
+#: ほかの言語の文は lang/ の表から引く（`tendency_of` / `replacements` の `lang`）。英語の first・more は
+#: tendency の後ろに空白1つでつなぐので、先頭に空白を持つ。
 LINEUPS = {
     "general_store": {
-        "tendency": "ここは何でも扱う店なので、回復アイテム・道具・武器・防具・素材を偏らないように幅広く並べる。",
-        "first": "許可されたリストの各段階ごとの回復アイテムを一つずつ生成し、"
-                 "最低バリュー段階の武器と防具もそれぞれ一つずつ生成する。"
-                 "それに加えて、道具や素材など、ほかの種類の品も自由にいくつか作成する。",
+        "tendency": i18n.mark("ここは何でも扱う店なので、回復アイテム・道具・武器・防具・素材を偏らないように幅広く並べる。"),
+        "first": i18n.mark("許可されたリストの各段階ごとの回復アイテムを一つずつ生成し、"
+                           "最低バリュー段階の武器と防具もそれぞれ一つずつ生成する。"
+                           "それに加えて、道具や素材など、ほかの種類の品も自由にいくつか作成する。"),
         "more": None,
     },
     "specialty_shop": {
-        "tendency": "ここは専門店なので、並べる品は店の名前と説明に合うものが中心になる。"
-                    "武器や防具は看板に合うときだけ作る。ほかの品が少し混じってもよい。",
-        "first": "許可されたリストの各段階ごとに、店の看板に合う品を一つずつ生成する。"
-                 "それに加えて、この店で扱っていそうな品を自由にいくつか作成する。",
-        "more": "この店の看板に合う品を二つ生成する。",
+        "tendency": i18n.mark("ここは専門店なので、並べる品は店の名前と説明に合うものが中心になる。"
+                              "武器や防具は看板に合うときだけ作る。ほかの品が少し混じってもよい。"),
+        "first": i18n.mark("許可されたリストの各段階ごとに、店の看板に合う品を一つずつ生成する。"
+                           "それに加えて、この店で扱っていそうな品を自由にいくつか作成する。"),
+        "more": i18n.mark("この店の看板に合う品を二つ生成する。"),
     },
     "medical_facility": {
-        "tendency": "ここは薬や手当ての品を扱う店なので、並べる品は回復薬・ポーション・薬・薬草が中心になる。"
-                    "ほかの品が少し混じってもよい。",
-        "first": "許可されたリストの各段階ごとの回復アイテムを一つずつ生成する。"
-                 "それに加えて、ここで扱っていそうな回復薬・薬・手当ての品を自由にいくつか作成する。",
-        "more": "ここで扱っていそうな回復薬と薬をそれぞれ一つずつ生成する。",
+        "tendency": i18n.mark("ここは薬や手当ての品を扱う店なので、並べる品は回復薬・ポーション・薬・薬草が中心になる。"
+                              "ほかの品が少し混じってもよい。"),
+        "first": i18n.mark("許可されたリストの各段階ごとの回復アイテムを一つずつ生成する。"
+                           "それに加えて、ここで扱っていそうな回復薬・薬・手当ての品を自由にいくつか作成する。"),
+        "more": i18n.mark("ここで扱っていそうな回復薬と薬をそれぞれ一つずつ生成する。"),
     },
     "blacksmith": {
-        "tendency": "ここは鍛冶屋なので、並べる品は武器と防具が中心になる。"
-                    "鍛冶に使う金属や鉱石、手入れの道具、回復アイテムなどが少し混じってもよい。",
-        "first": "許可されたリストの各段階ごとに、武器か防具を一つずつ生成する。"
-                 "最低バリュー段階の武器と防具もそれぞれ一つずつ生成する。"
-                 "それに加えて、この鍛冶屋で打っていそうな武器・防具を自由にいくつか作成する。",
-        "more": "この鍛冶屋で打っていそうな武器と防具をそれぞれ一つずつ生成する。",
+        "tendency": i18n.mark("ここは鍛冶屋なので、並べる品は武器と防具が中心になる。"
+                              "鍛冶に使う金属や鉱石、手入れの道具、回復アイテムなどが少し混じってもよい。"),
+        "first": i18n.mark("許可されたリストの各段階ごとに、武器か防具を一つずつ生成する。"
+                           "最低バリュー段階の武器と防具もそれぞれ一つずつ生成する。"
+                           "それに加えて、この鍛冶屋で打っていそうな武器・防具を自由にいくつか作成する。"),
+        "more": i18n.mark("この鍛冶屋で打っていそうな武器と防具をそれぞれ一つずつ生成する。"),
     },
     "inn": {
-        "tendency": "ここは宿なので、並べる品は料理・飲み物・酒が中心になる。"
-                    "回復薬も少しだけ置き、ほかの品が少し混じってもよい。",
-        "first": "許可されたリストの各段階ごとに、食料か飲み物（酒を含む）の回復アイテムを一つずつ生成する。"
-                 "それに加えて、この宿で出てきそうな料理・飲み物・酒を自由にいくつか作成し、回復薬も一つか二つ作成する。",
-        "more": "この宿で出てきそうな料理と、飲み物か酒をそれぞれ一つずつ生成する。",
+        "tendency": i18n.mark("ここは宿なので、並べる品は料理・飲み物・酒が中心になる。"
+                              "回復薬も少しだけ置き、ほかの品が少し混じってもよい。"),
+        "first": i18n.mark("許可されたリストの各段階ごとに、食料か飲み物（酒を含む）の回復アイテムを一つずつ生成する。"
+                           "それに加えて、この宿で出てきそうな料理・飲み物・酒を自由にいくつか作成し、"
+                           "回復薬も一つか二つ作成する。"),
+        "more": i18n.mark("この宿で出てきそうな料理と、飲み物か酒をそれぞれ一つずつ生成する。"),
     },
 }
 
@@ -191,7 +196,8 @@ LINEUPS = {
 #: 専門店は看板が武器・防具のこともある（鍛冶屋の名前の専門店がある）ので、種類では止めない。
 GEARLESS_TYPES = ("inn", "medical_facility")
 GEAR_TYPES = ("weapon", "wearable")
-NO_GEAR = "武器と防具は作らない。"
+#: 英語の文は傾向の後ろに空白1つでつなぐので、先頭に空白を持つ（lang/en.json）。
+NO_GEAR = i18n.mark("武器と防具は作らない。")
 
 #: 武器・防具を外して棚が寂しくなった店に、傾向の品を足す数（その都度この幅でランダムに決める）。
 FILL_MIN = 2
@@ -199,7 +205,7 @@ FILL_MAX = 6
 #: 足す品の頼み。記録の名前・待つ秒数。
 FILL_MANAGER = "mod_shop_lineup"
 FILL_TIMEOUT = 90
-#: 足す品の名前の上限（字）。言語ごとの表は `llm.for_language` で引く（表に無い言語は日本語の値）。
+#: 足す品の名前の上限（字）。言語ごとの表は `t.pick` で引く（表に無い言語は英語の値）。
 #: 英語は日本語の1字が2〜3字に当たる見込みで、同じ長さの名前が収まる値にした（312 と同じ）。
 FILL_NAME_LIMIT = 40
 FILL_NAME_LIMITS = {"ja": FILL_NAME_LIMIT, "en": 80}
@@ -242,44 +248,51 @@ def gear_dropped(facility_type, mixed=None):
     return not mixed and facility_type in GEARLESS_TYPES
 
 
-def tendency_of(facility_type, mixed=None):
-    """傾向の一文。武器・防具を並べない店なら、その一文を足す。傾向の無い種類は None。"""
+def tendency_of(facility_type, mixed=None, lang="ja"):
+    """傾向の一文。武器・防具を並べない店なら、その一文を足す。傾向の無い種類は None。
+
+    `lang` は文を入れる先のプロンプトの言語（省けば日本語。312 の入れ替えと自前の頼みは日本語のプロンプト）。
+    表に無い言語は英語（`t`）。
+    """
     lineup = LINEUPS.get(facility_type)
     if lineup is None:
         return None
-    return lineup["tendency"] + (NO_GEAR if gear_dropped(facility_type, mixed) else "")
+    return t(lineup["tendency"], _lang=lang) + (t(NO_GEAR, _lang=lang) if gear_dropped(facility_type, mixed) else "")
 
 
-def replacements(facility_type, mixed=None, notes=""):
-    """その店の種類で差し替える `(ゲームの文, 新しい文)` の組。傾向の無い種類は空。
+def replacements(facility_type, mixed=None, notes="", lang="ja"):
+    """その店の種類で差し替える `(ゲームの文の日本語の目印, 新しい文)` の組。傾向の無い種類は空。
 
     `notes` はほかの MOD が窓口 `shop_lineup` に頼んだ足す文（傾向の後ろに繋ぐ）。
+    `lang` は差し替える先のプロンプトの言語。新しい文をその言語で引く（目印の今の言語の形は窓口が引き直す）。
     """
     lineup = LINEUPS.get(facility_type)
     if lineup is None:
         return ()
-    tendency = tendency_of(facility_type, mixed) + (notes or "")
-    pairs = [(GAME_FIRST, tendency + lineup["first"])]
+    tendency = tendency_of(facility_type, mixed, lang) + (notes or "")
+    pairs = [(GAME_FIRST, tendency + t(lineup["first"], _lang=lang))]
     if lineup.get("more"):
-        pairs.append((GAME_MORE, tendency + lineup["more"]))
+        pairs.append((GAME_MORE, tendency + t(lineup["more"], _lang=lang)))
     return tuple(pairs)
 
 
-def rewrite_text(text, facility_type, mixed=None, notes=""):
-    """差し替えの1文を全部当てる。`(新しい文, 当てた数)`。"""
+def rewrite_prompt(p, facility_type, mixed=None, notes=""):
+    """窓口のプロンプト `p` の差し替えの1文を全部当てる。当てた数を返す（前の版の `rewrite_text` の窓口の形）。
+
+    ゲームの文はどちらか片方だけが頼みに載るので、載っている方だけを替える
+    （無い方を `p.replace` で探すと窓口が見落としに数えるので、`p.has` で確かめてから替える）。
+    """
     hits = 0
-    for old, new in replacements(facility_type, mixed, notes):
-        if old in text:
-            text = text.replace(old, new)
+    for old, new in replacements(facility_type, mixed, notes, p.lang):
+        if p.has(old) and p.replace(old, new):
             hits += 1
-    return text, hits
+    return hits
 
 
 def selling_line(facility_type, lang="ja"):
-    """説明の文に入れる1行（行末の改行まで）。言語の行が無ければ日本語の原文。"""
-    head = llm.for_language(SELLING_LINES, lang) or SELLING_LINE
-    sells = llm.for_language(SELLS_BY_LANGUAGE, lang) or SELLS
-    return head + sells.get(facility_type, "") + "\n"
+    """説明の文に入れる1行（行末の改行まで）。文は言語 `lang` で lang/ の表から引く（表に無い言語は英語）。"""
+    sells = SELLS.get(facility_type)
+    return t(SELLING_LINE, _lang=lang) + (t(sells, _lang=lang) if sells else "") + "\n"
 
 
 def other_line_at(instruction):
@@ -657,32 +670,29 @@ def apply(ctx):
     shopping.on(owner_name, ctx, (shopping.ENTER,), before=shopping_start, after=shopping_done, always=True,
                 write=write)
 
-    def rewrite(texts, site):
+    # 品揃えの頼みの差し替えはローダの窓口の後の段（`prompts.window(late=True)`。TECH.md §5.18）。
+    # 前の版は送り口（`llm.wrap_outgoing`）で全部の頼みの本文を見ていた。後の段は窓口の書き換えの後に
+    # 登録の新しい順で呼ばれるので、同じ頼みに書き足すほかの MOD との前後は前と同じ。
+    # 世界の一括生成の店の仕事の頼みも、遊んでいるときと同じ送り口を通る（GAME.md §2.27）
+    lineup = prompts.window(owner_name, ctx, LINEUP_MANAGERS, write=write, late=True)
+
+    @lineup.edit
+    def rewrite(p):
         batch = live_batch()
-        if batch is None:
-            return None
-        out, hits, named = [], 0, False
-        notes = None
-        for text in texts:
-            if notes is None and (GAME_FIRST in text or GAME_MORE in text):
-                # 足す文は差し替える文があるときに1回だけ聞く（売買の間のほかの送信では聞かない）。
-                # 一括生成では足さない。足す側は読み込んでいる世界の設定で答えるが、
-                # 一括生成の間に読み込まれているのは作っている世界ではない
-                notes = "" if batch.get("bulk") else shop_lineup.notes_of(batch.get("obj"))
-            new, count = rewrite_text(text, batch["type"], notes=notes or "")
-            out.append(new)
-            hits += count
-            if count and batch["name"] and batch["name"] in text:
-                named = True
+        if batch is None or not (p.has(GAME_FIRST) or p.has(GAME_MORE)):
+            return
+        # 足す文は差し替える文があるときに1回だけ聞く（売買の間のほかの送信では聞かない）。
+        # 一括生成では足さない。足す側は読み込んでいる世界の設定で答えるが、
+        # 一括生成の間に読み込まれているのは作っている世界ではない
+        notes = "" if batch.get("bulk") else shop_lineup.notes_of(batch.get("obj"), lang=p.lang)
+        named = bool(batch["name"]) and any(batch["name"] in p.content(index) for index in range(len(p.messages)))
+        hits = rewrite_prompt(p, batch["type"], notes=notes or "")
         if not hits:
-            return None
+            return
         batch["rewrites"] += hits
         # 専門店の傾向は「店の名前と説明」に頼る。プロンプトに店の名前が載っているかを残す。
-        write("prompt: replaced {} sentence(s) for {} at {} (shop name in prompt: {})".format(
-            hits, batch["type"], site, "yes" if named else "no"))
-        return out
-
-    llm.wrap_outgoing(ctx, rewrite, label="shop lineup")
+        write("prompt: replaced {} sentence(s) for {} at {}@{} (shop name in prompt: {})".format(
+            hits, batch["type"], p.manager, p.lang, "yes" if named else "no"))
 
     @ctx.wrap(ITEM_TARGET, required=False, safe=True)
     def keep_gear_out(orig, self, *args, **kwargs):
@@ -750,7 +760,8 @@ def apply(ctx):
         """LLM の1行をゲームの生成入口の引数へ。語彙から外れた値は寄せ、武器・防具は捨てる。"""
         if not isinstance(row, dict):
             return None
-        name = frames.short(str(row.get("item_name") or "").strip(), llm.for_language(FILL_NAME_LIMITS) or FILL_NAME_LIMIT)
+        name = frames.short(str(row.get("item_name") or "").strip(),
+                            t.pick(FILL_NAME_LIMITS, _lang=llm.prompt_language()))
         item_type = str(row.get("item_type") or "")
         if not name or item_type in GEAR_TYPES:
             return None

@@ -11,4 +11,4 @@ Whether it took effect can be seen from the
 |---|---|
 | Latest characters kept visible | Default 1000. The upper limit of the latest text put on screen. With the English display it puts on twice as many characters. If you raise it too far, the text may vanish. If it vanishes, lower this first |
 
-<!-- ja-source: 0=da39a3ee5e 1=6dc28d0875 -->
+<!-- ja-source: 0=da39a3ee5e 1=1f0ed42815 -->

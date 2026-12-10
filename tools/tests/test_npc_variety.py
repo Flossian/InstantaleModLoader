@@ -44,7 +44,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
-from instantale_modloader import i18n                  # noqa: E402
+from instantale_modloader import i18n, llm             # noqa: E402
 
 
 def find_mod(suffix):
@@ -142,6 +142,21 @@ EN_DOLL_BY_NAME = EN_SINGLE[:2] + ["【NPC to generate】\n- Name: Training Pupp
                                    "- Strength rank: 30\n"]
 EN_SPIRITED = EN_SINGLE[:2] + ["【NPC to generate】\n- Name: Lute Player\n- Overview: A free-spirited machinist who "
                                "plays in taverns.\n- Strength rank: 5\n"]
+# 英語の見出しと添え書き（lang/en.json の文を空白1つでつないだ形。英語の町の見出しは [ … ]）
+EN_HEADS = ("【Already decided about this character】", "[Already decided about the characters]")
+_EN_FIT = ("If any of these phrases names a creature, occupation, place, or tool that cannot naturally be "
+           "associated with this world's overview and atmosphere, replace it with something that can. "
+           "Do not force it to fit. Do not use phrases that cannot be replaced. "
+           "Do not copy the wording of the phrases as is; rewrite them with the specific names, things, "
+           "and places used in this world.")
+EN_FOOTS = ("Work these into the text of description, personality, and look_description. "
+            "Do not write headings or the \"=\" form. " + _EN_FIT,
+            "Work these into backstory and look (description, image_generation_prompt). "
+            "Do not write headings or the \"=\" form. " + _EN_FIT
+            + " Make the skills and traits match the content after any replacement.",
+            "For each of the following characters, work what is decided into the text of description, "
+            "personality, and look_description. Do not write headings or the \"=\" form. " + _EN_FIT
+            + " Characters not listed here are up to you.")
 EN_TABLES = {
     "look": [("hair", ["Short reddish-brown hair"], 100), ("eyes", ["Russet-brown eyes"], 100), ("skin", ["Fair skin"], 100)],
     "personality": [("talk", ["Taciturn"], 100)],
@@ -160,11 +175,22 @@ CHANCY = {
 
 
 # ---------------------------------------------------------------- 偽のゲーム側
+#: 偽の送信の送り口（日本語用の名前。言語別は `llm.language_target` で引く）。
+JA_SEND = "scripts.llm.llm_manager:send_request"
+
+
 class FakeClient(object):
     def __init__(self):
         self.sent = []
 
-    def chat(self, model, messages, format=None):
+    def chat(self, model, messages, format=None, lang=None):
+        """送り口（ローダの窓口の包みの中身 `llm.send_through`）を通して送る。窓口の後の段の書き換えはここで当たる
+        （TECH.md §5.18）。`lang` は送り口のモジュールの言語（省けば今のプロンプトの言語）。"""
+        target = llm.language_target(JA_SEND, lang or llm.prompt_language()) or JA_SEND
+        return llm.send_through(target, False, lambda manager_name, message, structure=None: self._send(model, message),
+                                ("test", messages, None), {})
+
+    def _send(self, model, messages):
         prompt = self._apply_chat_template(model, messages)
         return self._post_with_model_loading_retry("/completion", {"prompt": prompt})
 
@@ -560,8 +586,8 @@ def main():
         check("英語表示では日本語の頼みを触らない",
               all(mod.classify(t) is None for t in (SINGLE, TOWN, PLAYER, GUARD)))
         got, made = mod.inject(EN_SINGLE, EN_TABLES, random.Random(1), chance=100)
-        head_single, head_town = mod.HEADS["en"]
-        foot_single, foot_player, foot_town = mod.FOOTS["en"]
+        head_single, head_town = EN_HEADS
+        foot_single, foot_player, foot_town = EN_FOOTS
         check("英語の単体: user 本文だけ伸び、英語の見出しと添え書き。句は「. 」で繋ぎ「.」で終わる",
               got is not None and got[:2] == EN_SINGLE[:2] and got[2].startswith(EN_SINGLE[2])
               and "\n" + head_single + "\n" in got[2] and got[2].endswith(foot_single + "\n")
@@ -668,6 +694,13 @@ def main():
         check("1句の上限は言語ごと（日本語 60・英語 150）",
               mod.read_seeds(mod.seeds_path(tmp), "ja")["look"] == [("髪", ["黒い髪"], 100)]
               and mod.read_seeds(mod.seeds_path(tmp), "en")["look"] == [("髪", ["黒い髪", "x" * 61], 100)])
+        check("表に無い言語の1句の上限は英語の 150（前は日本語の 60）",
+              mod.read_seeds(mod.seeds_path(tmp), "zh-Hant")["look"] == [("髪", ["黒い髪", "x" * 61], 100)])
+        check("表に無い言語の表のファイルは英語の名前を先に探す（前は日本語の名前だけ）",
+              mod.seed_file_names("zh-Hant") == [mod.SEEDS_FILE_NAMES["en"],
+                                                  (mod.SEEDS_FILE_NAME, mod.DEFAULT_SEEDS_FILE_NAME)]
+              and mod.seed_file_names("ja") == mod.seed_file_names() == [(mod.SEEDS_FILE_NAME,
+                                                                          mod.DEFAULT_SEEDS_FILE_NAME)])
         put("seeds.json", {"look": {"髪": ["手元の髪"]}})
         put("seeds.default.en.json", {"look": {"hair": ["Black hair"]}})
         check("英語では同梱の英語の表が日本語の手元の表より先",
@@ -728,6 +761,12 @@ def main():
               and "town" in log and "player" in log, log[-400:])
         check("[SKIP] が残る（人でない単体1）", log.count("[SKIP]") == 1 and "ゴーレム" in log, log[-400:])
         check("[SEED] に種の文","宿屋(inn)の owner:" in log and "この人物:" in log, log[-400:])
+        # 言語は送り口のモジュールで決まる（窓口の `p.lang`。TECH.md §5.18）
+        client.chat("m", [{"role": "system", "content": EN_SINGLE[1]}, {"role": "user", "content": EN_SINGLE[2]}], lang="en")
+        check("chat: 英語のモジュールの送り口なら、日本語表示でも英語の頼みに英語の種",
+              EN_HEADS[0] in client.sent[-1][1]["content"], client.sent[-1][1]["content"][-300:])
+        client.chat("m", [{"role": "system", "content": SINGLE[1]}, {"role": "user", "content": SINGLE[2]}], lang="en")
+        check("chat: 英語のモジュールの送り口では、日本語の印で探さない", client.sent[-1][1]["content"] == SINGLE[2])
         check("例外を握り潰していない", not ctx.errors, ctx.errors)
     finally:
         for name, fn in _PRISTINE.items():
@@ -744,7 +783,7 @@ def main():
             mod.apply(ctx)
             check("英語: 仕掛かった記録は英語の表", any("armed on" in l and "句 from seeds.default.en.json" in l
                                                   for l in ctx.lines), ctx.lines)
-            head_single, head_town = mod.HEADS["en"]
+            head_single, head_town = EN_HEADS
             client.chat("m", [{"role": "system", "content": EN_SINGLE[0]}, {"role": "system", "content": EN_SINGLE[1]},
                               {"role": "user", "content": EN_SINGLE[2]}])
             sent = client.sent[-1]

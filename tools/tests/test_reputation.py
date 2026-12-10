@@ -1477,9 +1477,22 @@ def run():
                                  module.LAND_NAME_LINE.format(nickname="灰守"),
                                  module.EPITHET_LINE.format(epithet="灰の盾"),
                                  module.GUIDE.format(player="リン")]), ja_block)
-    check("表に無い言語は日本語の形と字数",
-          module.reputation_block(ja_record, "リン", "灰の街", "灰の盾", "灰守", lang="ru") == ja_block
-          and module.char_limit("ru") == module.char_limit())
+    # 訳の表の無い言語の文は英語に落ちる（TECH.md §5.17。前の版は日本語の形だった）。
+    # 字数の倍率と名の長さの言い方も英語の値に揃えて落ちる（前の版は日本語の字数と「全角」の言い方だった）。
+    ru_block = module.reputation_block(ja_record, "リン", "灰の街", "灰の盾", "灰守", lang="ru")
+    check("表に無い言語は英語の文と英語の字数",
+          ru_block.startswith("【リン's reputation in 灰の街】\n")
+          and "In this land, リン is called \"灰守\"." in ru_block
+          and module.char_limit("ru") == module.char_limit("en") == 300, ru_block)
+    check("表に無い言語の名の長さは英語の倍率と英語の言い方の組",
+          module.epithet_chars("zh-Hant") == module.epithet_chars("en") == 28
+          and module.form_of(module.NAME_LENGTH_FORMS, "zh-Hant") == module.NAME_LENGTH_FORMS["en"]
+          and module.form_of(module.NAME_QUOTES, "zh-Hant") == module.NAME_QUOTES["en"],
+          (module.epithet_chars("zh-Hant"), module.form_of(module.NAME_LENGTH_FORMS, "zh-Hant")))
+    check("日本語の名の長さは前と同じ（全角8字・倍率1）",
+          module.epithet_chars("ja") == 8 and module.char_limit("ja") == 120
+          and module.form_of(module.NAME_LENGTH_FORMS, "ja") == module.NAME_LENGTH_FORMS["ja"],
+          (module.epithet_chars("ja"), module.char_limit("ja")))
     ja_prompt = module.build_messages({"area_name": "灰の街", "achievements": ["盾"]}, "リン",
                                       nickname=True)[0]["content"]
     check("日本語の編纂のプロンプトは前と同じ言い方",
@@ -1498,7 +1511,8 @@ def run():
                   "Known as the shield who saved the ashen town.",
                   "In this land, Rin is called \"Ash Guard\".",
                   "Across every land, Rin is known by the epithet \"The Ashen Shield\".",
-                  module.GUIDES["en"].format(player="Rin")]), en_block)
+                  "This is a rumor that has spread through this land, and you have heard it too. "
+                  "Whether you like or dislike Rin is up to your own personality."]), en_block)
         check("英語の名は曲がった引用符を外し、空の語と上限超えを捨てる",
               module.clean_epithet("“The Ashen Shield”") == "The Ashen Shield"
               and module.clean_epithet("None.") == "" and module.clean_epithet("N/A") == ""

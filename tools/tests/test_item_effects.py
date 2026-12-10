@@ -708,6 +708,12 @@ check("consume tidies an item from the previous version first", seen_w == [(0, F
 check("consume heals by the written percent, not the stale number",
       player_w.current_hp == 10 + int(round(player_w.max_hp * 0.25)), player_w.current_hp)
 
+# ---------------------------------------------------------------- 鍵の綴りの言語（世界の言語）
+for lang, want in (("ja", "ja"), ("en", "en"), ("zh-Hant", "en"), ("ru", "en")):
+    sys.modules["scripts.languages"] = types.SimpleNamespace(language=lang)
+    check("labels for a {} world are the {} spelling".format(lang, want),
+          module.labels_of() is module.healing.LABELS[want], module.language())
+
 # ---------------------------------------------------------------- 結果
 print()
 if failures:

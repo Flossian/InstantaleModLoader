@@ -357,7 +357,9 @@ def run():
               and "【Region information】" in module.mention_text(module.MENTION_TEXT))
         check("手で書いた1行は書いたまま", module.mention_text("自分の文") == "自分の文")
     check("日本語の世界の第一声の1行は設定のまま", module.mention_text(module.MENTION_TEXT) == module.MENTION_TEXT)
-    check("底の表に無い言語は日本語の値", module.floor_of(module.OVERVIEW_FLOORS, "ru") == module.OVERVIEW_FLOOR)
+    check("底の表に無い言語は英語の値", module.floor_of(module.OVERVIEW_FLOORS, "ru") == module.OVERVIEW_FLOORS["en"])
+    check("日本語の底は前と同じ値", module.floor_of(module.OVERVIEW_FLOORS, "ja") == module.OVERVIEW_FLOOR
+          and module.floor_of(module.FACILITIES_FLOORS, "ja") == module.FACILITIES_FLOOR)
 
     print("クリアで編纂が走る")
     clear_cache(module)

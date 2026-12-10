@@ -18,4 +18,4 @@ The names it rewrote are recorded in `out\character_name.log`.
 |---|---|
 | Only a particular NPC has no portrait or image | Inject again. If the name was the cause, it is fixed, and the image is generated the next time one is made (in a conversation or a battle) |
 
-<!-- ja-source: 0=da39a3ee5e 1=d2c753d3fe 2=484a10d5ad -->
+<!-- ja-source: 0=da39a3ee5e 1=5adf2241bf 2=484a10d5ad -->

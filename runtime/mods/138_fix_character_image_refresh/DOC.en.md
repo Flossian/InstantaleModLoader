@@ -21,4 +21,4 @@ It rewrites neither files nor saves. It only reloads what is shown on screen.
 |---|---|
 | The face stays old after regenerating | Does `reloaded N image(s) of <name>` appear in `out\character_image_refresh.log`? If not, that image does not point at that character's folder |
 
-<!-- ja-source: 0=da39a3ee5e 1=83342384d6 2=b2c6b65646 -->
+<!-- ja-source: 0=da39a3ee5e 1=6916d0f0c2 2=b2c6b65646 -->

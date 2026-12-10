@@ -1,4 +1,5 @@
 {
+  "入手するアイテムの item_appearance は英語で短い一文、画像の選択に使う。(例:['A rusted longsword with a chipped blade and worn leather grip.'])": "The obtained item's item_appearance is a short English sentence used to choose its image. (Example: ['A rusted longsword with a chipped blade and worn leather grip.'])",
   "小型の武器": "Small weapon",
   "中型の武器": "Medium weapon",
   "大型の武器": "Large weapon",

@@ -753,6 +753,15 @@ def test_english():
     for key in ("install", "fail", "remove"):
         line = entry.RECORD_TEXTS["en"][key].format(player="P", area="A", part="arms", name="N")
         check("{" not in line and not entry._has_japanese(line), "english life log line {}".format(line))
+    # 記録の文は世界の言語で選ぶ。日本語は前と同じ日本語の文、表に無い言語は英語の文（TECH.md §5.17。前の版は日本語の文）
+    check(entry.record_texts("ja") is None and entry.record_texts("en") is entry.RECORD_TEXTS["en"]
+          and entry.record_texts("zh-Hant") is entry.RECORD_TEXTS["en"], "life log texts by world language")
+    check(entry.RECORD_MARK == "〈施術の記録〉"
+          and entry.RECORD_INSTALL.format(player="P", area="A", part="腕", name="N") == "PはAで腕にNを組み込んだ。",
+          "japanese life log line is unchanged")
+    check(rules.shown_part("arms", "en") == "Arms" and rules.shown_part("arms", "ja") == "腕"
+          and rules.shown_part("arms", "zh-Hant") == "Arms",
+          "part names in the world language {}".format(rules.shown_part("arms", "en")))
 
 
 def test_settings_match():

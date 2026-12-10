@@ -202,7 +202,7 @@ KIND_ORDER = ("inn", "general_store", "blacksmith", "specialty_shop",
 # 生成 AI が使えないとき・`KEEPER_SOURCE` が `table` のときに選ぶ名前と説明。帳簿と建物に入り、説明は背景の絵の
 # プロンプトの元になる（DOC.md「建物の名前と説明」）ので、建てたときの世界の言語で書く。
 # 表は言語コード → {種類: {等級: 形}}。日本語の形は `KINDS` の `names` / `descriptions` のまま
-# （`KINDS` の形は設定画面 tool.py も読むので変えない）。表に無い言語・種類・等級は日本語の形（`_names_of` / `description_of`）。
+# （`KINDS` の形は設定画面 tool.py も読むので変えない）。表に無い言語は英語の形、英語にも無い種類・等級は日本語の形（`_localized` / `description_of`）。
 # 候補の数と並び（先頭が `{area}` を冠する形）、説明の文の数と見た目の情報は日本語の表と揃える。
 # 英語の語は舞台の物を書かない（世界観によらない）。
 FACILITY_NAMES = {
@@ -332,7 +332,7 @@ KEEPER_POOL_EN = (
     ("Kit", "young man", "Talks fast and makes friends easily", "Can never resist talk of a new venture"),
     ("Ilse", "old woman", "Slow, with long pauses", "Knows the old customs of this land well"),
 )
-#: 言語コード → 主人の候補。選ぶのは呼ぶ側（`facility_investment.py` が `llm.for_language` で引いて `pool` に渡す）。
+#: 言語コード → 主人の候補。選ぶのは呼ぶ側（`facility_investment.py` が `t.pick` で引いて `pool` に渡す。表に無い言語は英語）。
 #: このファイルは設定画面とも共有する素の Python なので、言語を自分では読まない。
 KEEPER_POOLS = {"ja": KEEPER_POOL, "en": KEEPER_POOL_EN}
 
@@ -356,7 +356,7 @@ KEEPER_NOTES = (
 # ---------------------------------------------------------------- 主人の文の言語ごとの形
 # 素データ（素性・関係の語）は建てたときの世界の言語で書き、会話の notes は足す先のリクエストの言語で引く。
 # このファイルは言語を自分では読まないので、言語コードは呼ぶ側が `lang` で渡す（`facility_investment.py`）。
-# 表は言語コード → 形。表に無い言語と、`lang` を省いたときは日本語の形（上の定数のまま。`form_of`）。
+# 表は言語コード → 形。`lang` を省いたときは日本語の形（上の定数のまま）、表に無い言語は英語の形（`form_of`）。
 # 英語の文は舞台の物を書かず、出資と売上の受け渡しの関係だけを書く（世界観によらない）。
 #: 素性の文（`KEEPER_PROFILE`）。
 KEEPER_PROFILES = {
@@ -390,13 +390,29 @@ KEEPER_ROLE_FORMS = {
 }
 
 
-def form_of(table, lang=None):
-    """言語ごとの形の表から、言語 `lang` の形。表に無い言語と、`lang` を省いたときは日本語の形。
+#: 表に無い言語が落ちる先（ローダの `i18n.FALLBACK_LANG` と同じ値。このファイルはローダを読まない）。
+FALLBACK_LANG = "en"
 
-    `llm.for_language(table, lang, fallback="ja")` と同じ落とし先（このファイルはローダを読まないので自分で引く）。
+
+def lang_order(lang):
+    """言語ごとの表を引く順。`lang` を省いた・日本語なら日本語だけ、ほかは その言語 → 英語。
+
+    ローダの `t.pick` と同じ落とし先（表に無い言語は英語。TECH.md §5.17）。
+    前の版は表に無い言語を日本語の形に落としていた。
     """
-    found = table.get(lang) if lang else None
-    return found if found is not None else table["ja"]
+    if not lang or lang == "ja":
+        return ("ja",)
+    return (lang,) if lang == FALLBACK_LANG else (lang, FALLBACK_LANG)
+
+
+def form_of(table, lang=None):
+    """言語ごとの形の表から、言語 `lang` の形。`lang` を省いたときは日本語の形、表に無い言語は英語の形
+    （英語の行も無ければ日本語の形）。順は `lang_order`。"""
+    for code in lang_order(lang):
+        found = table.get(code)
+        if found is not None:
+            return found
+    return table["ja"]
 
 
 #: 闘技場の相手を作る頼み文に足す一文。ゲームの頼み文は世界観・エリア・施設・ランクだけで、
@@ -405,9 +421,19 @@ ARENA_VARIETY_NOTE = (
     "この闘技場には既に {names} が出場している。"
     "名前も出自も戦い方もこれらとは重ならない、別の闘士を作ること。"
 )
+#: 一文の言語ごとの形（`form_of` で引く。表に無い言語は英語）。`334_colosseum_custom` も同じ文面を足し、
+#: 頭の句（`{names}` の前）で見分けて二重にしないので、英語も 334 の `lang/en.json` と同じ字にする。
+#: 前の版はどの言語のプロンプトにも日本語の文を足していた。
+ARENA_VARIETY_NOTES = {
+    "ja": ARENA_VARIETY_NOTE,
+    "en": ("This colosseum has already featured {names}. "
+           "Create a different fighter whose name, origin, and fighting style overlap with none of them."),
+}
 #: 名前そのものに読点を含むことがある（「<二つ名>、<相手の名>」）ので、
 #: 並べるときは1人ずつ括る（実機。読点で繋いだら切れ目が読めなかった）。
 ARENA_NAME_WRAP = "「{}」"
+#: 括り方と並べ方の言語ごとの形（334 の `NAME_LIST_FORMS` と同じ表）。
+ARENA_NAME_FORMS = {"ja": (ARENA_NAME_WRAP, ""), "en": ('"{}"', ", ")}
 
 
 def _index(seed, count):
@@ -509,10 +535,15 @@ def income_per_day(kind, tier, size, scale=100, base=None):
 
 
 def _localized(table, kind, tier, lang):
-    """言語ごとの表（`FACILITY_NAMES` / `FACILITY_DESCRIPTIONS`）からその種類と等級の形。無ければ None。"""
-    forms = table.get(lang) if lang else None
-    found = ((forms or {}).get(str(kind)) or {}).get(tier)
-    return found or None
+    """言語ごとの表（`FACILITY_NAMES` / `FACILITY_DESCRIPTIONS`）からその種類と等級の形。無ければ None。
+
+    引く順は `lang_order`（表に無い言語は英語の形）。日本語の形は表に持たないので None になり、呼ぶ側が `KINDS` の形を使う。
+    """
+    for code in lang_order(lang):
+        found = ((table.get(code) or {}).get(str(kind)) or {}).get(tier)
+        if found:
+            return found
+    return None
 
 
 def facility_name(kind, tier, area_name, seed, taken=(), lang=None):
@@ -521,7 +552,7 @@ def facility_name(kind, tier, area_name, seed, taken=(), lang=None):
     **同じ鍵と同じ `taken` からは同じ名前**（建て直しても変わらない）。
     鍵だけで選ぶと、別の世界でも同じ土地の同じ番号なら同じ名前になる。
     候補を全部使っていたら、鍵の名前に土地の名を冠して分ける。
-    `lang` は世界の言語で、その言語の候補（`FACILITY_NAMES`）から選ぶ。省けば・表に無ければ日本語の候補。
+    `lang` は世界の言語で、その言語の候補（`FACILITY_NAMES`）から選ぶ。省けば日本語の候補、表に無い言語は英語の候補。
     """
     spec = kind_of(kind)
     if spec is None:
@@ -542,7 +573,7 @@ def facility_name(kind, tier, area_name, seed, taken=(), lang=None):
 
 
 def description_of(kind, tier, lang=None):
-    """施設の説明を表から。`lang` は世界の言語（`FACILITY_DESCRIPTIONS`）。省けば・表に無ければ日本語の文。"""
+    """施設の説明を表から。`lang` は世界の言語（`FACILITY_DESCRIPTIONS`）。省けば日本語の文、表に無い言語は英語の文。"""
     spec = kind_of(kind)
     if spec is None:
         return ""
@@ -631,13 +662,19 @@ def keeper_notes(investor, facility_name_, lang=None):
         investor=investor or words["investor"], facility=facility_name_ or words["facility"])
 
 
-def arena_variety_note(names):
-    """既に出た闘士の名前を並べた一文。名前が無ければ空。"""
+def arena_variety_note(names, lang=None):
+    """既に出た闘士の名前を並べた一文（言語 `lang` の形。省けば日本語）。名前が無ければ空。"""
     names = [str(n).strip() for n in names if isinstance(n, str) and n.strip()]
     if not names:
         return ""
-    return ARENA_VARIETY_NOTE.format(
-        names="".join(ARENA_NAME_WRAP.format(name) for name in names[-8:]))
+    wrap, sep = form_of(ARENA_NAME_FORMS, lang)
+    return form_of(ARENA_VARIETY_NOTES, lang).format(
+        names=sep.join(wrap.format(name) for name in names[-8:]))
+
+
+def arena_variety_head(lang=None):
+    """一文の頭の句（`{names}` の前）。既に入っているかの目印（334 と同じ見分け方）。"""
+    return form_of(ARENA_VARIETY_NOTES, lang).split("{names}")[0].strip()
 
 
 #: 老若男女の語。実セーブの NPC が使う語のうち人間の6語。
@@ -709,7 +746,7 @@ def keeper_prompt(kind, tier, area_name, size, world_overview,
 
 
 #: 生成した施設の名前の長さの上限（字。言語コード → 字数）。日本語は前からの値。
-#: 英語は字数が日本語の2倍ほどになる（330 の `ANSWER_LIMITS` と同じ見積もり）ので倍にした。表に無い言語は日本語の値。
+#: 英語は字数が日本語の2倍ほどになる（330 の `ANSWER_LIMITS` と同じ見積もり）ので倍にした。表に無い言語は英語の値（`form_of`）。
 NAME_LIMITS = {"ja": 40, "en": 80}
 
 
@@ -729,7 +766,7 @@ def made_name_from(answer, taken=(), lang=None):
 
 #: 生成した施設の概要の長さの上限（字）。
 DESCRIPTION_LIMIT = 300
-#: 言語ごとの上限（言語コード → 字数）。英語は 2.5 倍（330 の `ANSWER_LIMITS` と同じ見積もり）。表に無い言語は日本語の値。
+#: 言語ごとの上限（言語コード → 字数）。英語は 2.5 倍（330 の `ANSWER_LIMITS` と同じ見積もり）。表に無い言語は英語の値。
 DESCRIPTION_LIMITS = {"ja": DESCRIPTION_LIMIT, "en": 750}
 
 
@@ -745,7 +782,7 @@ def made_description_from(answer, lang=None):
 
 
 #: 主人の答えの項目ごとの上限（字。言語コード → {項目: 字数}）。日本語は全角の字数で決めた前からの値。
-#: 英語は文の項目を 2.5 倍、名前は 40字（330 の `ANSWER_LIMITS` と同じ値）。表に無い言語は日本語の値。
+#: 英語は文の項目を 2.5 倍、名前は 40字（330 の `ANSWER_LIMITS` と同じ値）。表に無い言語は英語の値。
 ANSWER_LIMITS = {
     "ja": {"name": 24, "category": 32, "speech_style": 120, "personality": 400, "profile": 600},
     "en": {"name": 40, "category": 32, "speech_style": 300, "personality": 1000, "profile": 1500},
@@ -798,12 +835,12 @@ def keeper_fields(kind, area_name, facility_name_, seed, investor=None,
     """
     spec = kind_of(kind) or {}
     chosen = keeper_by_name(name) if name else None
-    pool = pool or (KEEPER_POOLS.get(lang) if lang else None)
+    pool = pool or (form_of(KEEPER_POOLS, lang) if lang else None)
     name, category, speech, note = chosen or keeper_choice(seed, taken, pool)
     words = form_of(FALLBACK_WORDS, lang)
-    roles = KEEPER_ROLE_FORMS.get(lang) if lang else None
+    roles = next((KEEPER_ROLE_FORMS[code] for code in lang_order(lang) if code in KEEPER_ROLE_FORMS), None)
     if roles is None:
-        # 日本語（と表に無い言語）は前の版と同じ語（種類の表の呼び名）。
+        # 日本語は前の版と同じ語（種類の表の呼び名）。
         role = spec.get("keeper_role", words["role"])
         facility = facility_name_ or spec.get("label", "")
     else:

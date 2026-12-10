@@ -23,10 +23,10 @@
              画面に載った後に [COST] が残る。
              [WORLD] / [BUILD] / [SCREEN] / [SKIP] がログに残る
   見本       以前は apply() の中の自己検証だった見本の書き換え（TECH.md §6.1）
-  日本語の字 英語の表を足しても、日本語の作りの塊と世界の塊は前の版と同じ字
+  日本語の字 英語の文を lang/en.json に移しても、日本語の作りの塊と世界の塊は前の版と同じ字
   英語表示   英語のプロンプト（英語の llm_manager_character_create の定数の書き出し）を英語の印で見分け、
              英語の見出し・決まり・作りを足す。足した塊に日本語の字が無い。英語表示では日本語の印で探さず、
-             日本語表示では英語の本文を触らない。表に無い言語は触らない
+             日本語表示では英語の本文を触らない。表に無い言語は触らない（文を引けば英語）
 """
 
 import importlib.util
@@ -45,7 +45,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
-from instantale_modloader import i18n, saves           # noqa: E402
+from instantale_modloader import i18n, llm, saves      # noqa: E402
 
 
 def find_mod(suffix):
@@ -143,6 +143,20 @@ EN_NPC = ["You are a character generation AI for a dark fantasy RPG.\n"
           "【NPC to generate】\n- Name: Innkeeper\n- Overview: Runs the inn\n- Strength rank: 8\n"]
 WORLD_EN = {"world_data": {"name": "Sample Isles", "overview": "Islands where talking animals live.",
                            "story": {"world_situation": "The fog is thickening."}}}
+# 英語の見出しと決まり（MOD の lang/en.json の文。前の版は MOD の英語の表に持っていた）。
+EN_HEAD = "【This world's data】"
+EN_HEAD_BUILD = "【This character's build】"
+EN_RULE_FIT = ("Do not use anything that contradicts the world overview (technology or magic the overview denies, "
+               "or creatures, tools, and occupations that do not fit the world's atmosphere). "
+               "Anything the overview does not mention may be filled in naturally from its atmosphere.")
+EN_RULE_SKILL = ("- Build each skill's name, element, and effects from this world's technology, tools, and culture. "
+                 "Do not lean on the example elements (fire, water, poison, darkness); "
+                 "use words that make sense in this world. " + EN_RULE_FIT)
+EN_RULE_TRAIT = "- Build each trait from life, livelihood, and experience in this world. " + EN_RULE_FIT
+EN_RULE_PRIORITY = ("- Give this world's data priority over the genre named in the opening role description "
+                    "(such as dark fantasy).")
+EN_ATTRIBUTE_NAMES = {"str": "Strength", "dex": "Dexterity", "con": "Constitution",
+                      "int": "Intelligence", "wis": "Wisdom", "cha": "Charisma"}
 
 WORLD_A = {"world_data": {"name": "見本の島々", "overview": "言葉を話す動物たちが暮らす島々。",
                           "structure_description": "三層の島々。",
@@ -152,11 +166,22 @@ WORLD_B = {"world_data": {"name": "見本の都市", "overview": "剣も魔法�
 
 
 # ---------------------------------------------------------------- 偽のゲーム側
+#: 偽の送信の送り口（日本語用の名前。言語別は `llm.language_target` で引く）。
+JA_SEND = "scripts.llm.llm_manager:send_request"
+
+
 class FakeClient(object):
     def __init__(self):
         self.sent = []
 
-    def chat(self, model, messages, format=None):
+    def chat(self, model, messages, format=None, lang=None):
+        """送り口（ローダの窓口の包みの中身 `llm.send_through`）を通して送る。窓口の後の段の書き換えはここで当たる
+        （TECH.md §5.18）。`lang` は送り口のモジュールの言語（省けば今のプロンプトの言語）。"""
+        target = llm.language_target(JA_SEND, lang or llm.prompt_language()) or JA_SEND
+        return llm.send_through(target, False, lambda manager_name, message, structure=None: self._send(model, message),
+                                ("test", messages, None), {})
+
+    def _send(self, model, messages):
         prompt = self._apply_chat_template(model, messages)
         return self._post_with_model_loading_retry("/completion", {"prompt": prompt})
 
@@ -400,8 +425,8 @@ def main():
           mod.world_block("look", [("世界の名前", "X"), ("世界の概要", "Y")]) ==
           "【この世界のデータ】\n- 世界の名前: X\n- 世界の概要: Y\n【世界に合わせること】\n"
           + "\n".join(mod.RULES_LOOK) + "\n")
-    check("表に無い言語の文は日本語（印が無いので実際には足さない）",
-          mod.build_block(exact_plan, "zh-Hant") == mod.build_block(exact_plan)
+    check("表に無い言語の文は英語（印が無いので実際には足さない）",
+          mod.build_block(exact_plan, "zh-Hant") == mod.build_block(exact_plan, "en")
           and mod.classify(CHARACTER, "zh-Hant") is None)
 
     # -- 英語表示 ----------------------------------------------------------------
@@ -424,23 +449,23 @@ def main():
         got, kind, done = mod.rewrite(EN_CHARACTER, en_facts, plan)
         added = got[1][len(EN_CHARACTER[1].rstrip("\n")):] if got else ""
         check("英語: ランダム作成に世界と作り", kind == "character" and done == ["world", "build"]
-              and mod.HEADS["en"] in added and mod.HEADS_BUILD["en"] in added
+              and EN_HEAD in added and EN_HEAD_BUILD in added
               and "Islands where talking animals live." in added, added[-600:])
         check("英語: 足した塊に日本語の字が無い",
               not any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in added), added)
         check("英語: 決まりは英語の文（傭兵の決め打ち・スキルの属性・世界を優先）",
-              "Do not default to mercenaries or soldiers." in added and mod.RULE_SKILL_EN in added
-              and mod.RULE_TRAIT_EN in added and mod.RULES_COMMON_EN[0] in added, added)
+              "Do not default to mercenaries or soldiers." in added and EN_RULE_SKILL in added
+              and EN_RULE_TRAIT in added and EN_RULE_PRIORITY in added, added)
         check("英語: 作りの能力値は英語の呼び名",
-              "{} ({})".format(plan["high"][0][0], mod.ATTRIBUTE_NAMES_EN[plan["high"][0][0]]) in added, added)
+              "{} ({})".format(plan["high"][0][0], EN_ATTRIBUTE_NAMES[plan["high"][0][0]]) in added, added)
         check("英語: system は変わらない・2度目は足さない",
               got[0] == EN_CHARACTER[0] and mod.rewrite(got, en_facts, plan)[0] is None)
         got, kind, done = mod.rewrite(EN_LOOK, en_facts, plan)
         check("英語: 立ち絵は世界だけ", kind == "look" and done == ["world"]
-              and mod.HEADS_BUILD["en"] not in got[1] and got[1].startswith(EN_LOOK[1]), done)
+              and EN_HEAD_BUILD not in got[1] and got[1].startswith(EN_LOOK[1]), done)
         got, kind, done = mod.rewrite(EN_SKILL, en_facts, plan)
         check("英語: スキルは世界とスキルの決まりだけ", kind == "skill" and done == ["world"]
-              and mod.RULE_SKILL_EN in got[1] and mod.RULE_TRAIT_EN not in got[1], done)
+              and EN_RULE_SKILL in got[1] and EN_RULE_TRAIT not in got[1], done)
         check("英語: 作りの塊の文", mod.build_block(exact_plan) ==
               "【This character's build】\n"
               "Guidelines decided at random. They take priority over the allocation guideline in 【Instructions】 above.\n"
@@ -576,10 +601,16 @@ def main():
             client.chat("m", [{"role": "system", "content": EN_CHARACTER[0]},
                               {"role": "user", "content": EN_CHARACTER[1]}])
             sent = client.sent[-1][1]["content"]
-            check("chat（英語）: 英語の見出しで世界と作り", mod.HEADS["en"] in sent and mod.HEADS_BUILD["en"] in sent
+            check("chat（英語）: 英語の見出しで世界と作り", EN_HEAD in sent and EN_HEAD_BUILD in sent
                   and "剣も魔法も無い企業都市" in sent and mod.HEAD not in sent, sent[-400:])
             client.chat("m", [{"role": "system", "content": CHARACTER[0]}, {"role": "user", "content": CHARACTER[1]}])
             check("chat（英語）: 日本語の本文はそのまま", client.sent[-1][1]["content"] == CHARACTER[1])
+        # 言語は送り口のモジュールで決まる（窓口の `p.lang`。TECH.md §5.18）
+        client.chat("m", [{"role": "system", "content": EN_CHARACTER[0]},
+                          {"role": "user", "content": EN_CHARACTER[1]}], lang="en")
+        sent = client.sent[-1][1]["content"]
+        check("chat: 英語のモジュールの送り口なら、日本語表示でも英語の頼みに英語の世界と作り",
+              EN_HEAD in sent and EN_HEAD_BUILD in sent and mod.HEAD not in sent, sent[-400:])
         check("例外を握り潰していない（英語）", not ctx.errors, ctx.errors)
     finally:
         mod.ui.find_app = old_find

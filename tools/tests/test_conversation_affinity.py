@@ -483,11 +483,18 @@ def scene_english():
     sys.modules.pop(english_manager.__name__, None)
     check("日本語表示の決まりの文は原文のまま", module.instruction() == module.INSTRUCTION
           and module.reason_limit() == module.REASON_CHARS)
+    # 表に無い言語の理由の上限は英語の値（TECH.md §5.17。前の版は日本語の値だった）
+    check("表に無い言語の理由の上限は英語の値",
+          module.reason_limit("zh-Hant") == 200 and module.reason_limit("ja") == module.REASON_CHARS)
     saved = sys.modules.get("scripts.languages")
     sys.modules["scripts.languages"] = english_game()
     i18n.reset()
     try:
-        check("英語表示の決まりの文は英語", module.instruction() == module.INSTRUCTION_EN
+        # 英語の文は lang/en.json の文（TECH.md §5.17）
+        with io.open(os.path.join(os.path.dirname(module.__file__), "lang", "en.json"), encoding="utf-8") as fh:
+            en_instruction = json.load(fh)[module.INSTRUCTION]
+        check("英語表示の決まりの文は英語", module.instruction() == en_instruction
+              and en_instruction.startswith("【Additional judgment】\nSeparately from the summary")
               and module.reason_limit() == 200)
         spoke = [{"role": "user", "content": "<Action: Talk>"},
                  {"role": "assistant", "content": "What do you want?"},

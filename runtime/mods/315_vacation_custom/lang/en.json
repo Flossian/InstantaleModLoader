@@ -8,5 +8,13 @@
   "犬小屋": "Doghouse",
   "簡易寝台": "Simple Bed",
   "個室": "Private Room",
-  "高級個室": "Luxury Room"
+  "高級個室": "Luxury Room",
+  "{length}単位の宿泊が可能であり、前払いで{simple}{simple_price}G、{private}{private_price}G、{luxury}{luxury_price}Gが必要な事": "stays are available in units of {length}, and that upfront payment is required: {simple_price}G for {simple}, {private_price}G for {private}, and {luxury_price}G for {luxury}",
+  "{name}なら宿泊無料であることも": "that {name} is free",
+  "{name}なら{price}Gで泊まれることも": "that {name} costs {price}G",
+  "犬小屋\n#指示文": "the doghouse",
+  "簡易寝台\n#指示文": "a simple bunk",
+  "個室\n#指示文": "a private room",
+  "高級個室\n#指示文": "a luxury private room",
+  "〈{mark}〉{name}を{room}に{length}宿泊させた。": "〈{mark}〉Let {name} stay in the {room} for {length}."
 }

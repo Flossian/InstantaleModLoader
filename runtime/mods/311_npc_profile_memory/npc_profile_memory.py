@@ -119,9 +119,12 @@ mod どうしは同じ場所を読むことで繋がる。
 import datetime
 import sys
 
-from instantale_modloader import board, frames, jobs, llm, modnpc, quest_claims, talks, ui
+from instantale_modloader import board, frames, i18n, jobs, llm, modnpc, quest_claims, talks, ui
 from instantale_modloader.state import WorldStore, world_key
 from instantale_modloader.state import ordered as state_ordered
+
+#: 会話のプロンプトに足す文の訳（`lang/<言語>.json`。TECH.md §5.17）。抽出の自前のプロンプトは日本語のまま。
+t = i18n.translator(__file__)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -181,14 +184,11 @@ NO_NEWS_MARKS_EN = ("no new information", "nothing new", "no new facts", "no new
 #: 上の印を見る答えの長さの上限（字）。
 NO_NEWS_MAX_CHARS_EN = 200
 
-PROFILE_HEADING = "【会話から形成された追加プロフィール】"
-ABOUT_PLAYER_HEADING = "【この人物から見た{player}】"
-
-#: 会話の相手の `profile` に足す控えの見出しと但し書きの、言語ごとの形（言語コード → 文）。
-#: ゲームのプロンプトの途中に入るので、その言語の文を持つ。表に無い言語は日本語の形。
-#: 英語の見出しはゲームの英語の第一声・語りのプロンプトの【…】の形に揃える。
-PROFILE_HEADINGS = {"ja": PROFILE_HEADING, "en": "【Additional profile formed through conversations】"}
-ABOUT_PLAYER_HEADINGS = {"ja": ABOUT_PLAYER_HEADING, "en": "【{player} as seen by this person】"}
+#: 会話の相手の `profile` に足す控えの見出し。ゲームのプロンプトの途中に入るので、そのプロンプトの言語の文を
+#: lang/ の表から引く（表に無い言語は英語。TECH.md §5.17）。
+#: 英語の表の見出しはゲームの英語の第一声・語りのプロンプトの【…】の形に揃えてある。
+PROFILE_HEADING = i18n.mark("【会話から形成された追加プロフィール】")
+ABOUT_PLAYER_HEADING = i18n.mark("【この人物から見た{player}】")
 
 # 控えの鍵と、ファイルに書くときの並び。
 # 順番を保つ（増えた鍵を後ろに足すだけにすると、
@@ -205,8 +205,9 @@ DAY_KEY = "day"
 # 一方で同じ街に居る限り日々顔は合わせているはずで、
 # そこはゲーム自身が渡している滞在歴（`area_residency`）が語れる。
 # だからこちらは「地続きに再開しない」「不在明けの再会にもしない」の2つだけを言う。
-ELAPSED_HEADING = "【前に{player}と話してからの日数】"
-ELAPSED_BODY = (
+#: 会話のプロンプトに入る形は lang/ の表から引く（`PROFILE_HEADING` と同じ）。抽出のプロンプト（日本語のまま）は原文。
+ELAPSED_HEADING = i18n.mark("【前に{player}と話してからの日数】")
+ELAPSED_BODY = i18n.mark(
     "{span}。前回の会話はそれだけ前の出来事なので、続きをこの場で"
     "そのまま再開しているかのようには話さない。ただし同じ土地に留まっている"
     "間は日々見かけているはずなので、長く離れていた相手との再会のようにも"
@@ -216,42 +217,25 @@ ELAPSED_BODY = (
 # 生の日数を渡すと、モデルによっては「677日ぶり」とそのまま口にする。
 # 人が覚えている粒度に落としてから渡す。
 ELAPSED_SPANS = (
-    (1, "前日"),
-    (6, "数日前"),
-    (12, "1週間ほど前"),
-    (24, "半月ほど前"),
-    (45, "ひと月ほど前"),
-    (150, "数か月前"),
-    (270, "半年ほど前"),
-    (450, "1年ほど前"),
-    (1000, "1年以上前"),
+    (1, i18n.mark("前日")),
+    (6, i18n.mark("数日前")),
+    (12, i18n.mark("1週間ほど前")),
+    (24, i18n.mark("半月ほど前")),
+    (45, i18n.mark("ひと月ほど前")),
+    (150, i18n.mark("数か月前")),
+    (270, i18n.mark("半年ほど前")),
+    (450, i18n.mark("1年ほど前")),
+    (1000, i18n.mark("1年以上前")),
 )
-ELAPSED_SPAN_LONGEST = "何年も前"
+ELAPSED_SPAN_LONGEST = i18n.mark("何年も前")
 
-#: 経過日数の但し書きの、言語ごとの形（`ELAPSED_HEADING` / `ELAPSED_BODY` / `ELAPSED_SPANS` / `ELAPSED_SPAN_LONGEST`）。
-#: 会話のプロンプトに入る形だけ。抽出のプロンプト（日本語のまま）は日本語の言い方を使う。
-ELAPSED_HEADINGS = {"ja": ELAPSED_HEADING, "en": "【Time since you last talked with {player}】"}
-ELAPSED_BODIES = {
-    "ja": ELAPSED_BODY,
-    "en": ("{span}. The last conversation took place that long ago, so do not talk as if you were picking it up "
-           "right where it left off. However, as long as you both stay in the same land, you would have been "
-           "seeing each other day to day, so do not treat this as a reunion after a long separation either. "
-           "People do not count the days, so do not say the exact number of days."),
-}
-ELAPSED_SPANS_BY_LANGUAGE = {
-    "ja": (ELAPSED_SPANS, ELAPSED_SPAN_LONGEST),
-    "en": (((1, "The day before"), (6, "A few days ago"), (12, "About a week ago"), (24, "About half a month ago"),
-            (45, "About a month ago"), (150, "A few months ago"), (270, "About half a year ago"),
-            (450, "About a year ago"), (1000, "Over a year ago")), "Years ago"),
-}
-
-#: 名前が引けないときの言い方（会話のプロンプトに入る形）。
-NPC_FALLBACKS = {"ja": "その相手", "en": "that person"}
-PLAYER_FALLBACKS = {"ja": "冒険者", "en": "the adventurer"}
+#: 名前が引けないときの言い方（会話のプロンプトに入る形。lang/ の表から引く）。
+NPC_FALLBACK = i18n.mark("その相手")
+PLAYER_FALLBACK = i18n.mark("冒険者")
 
 #: `INJECT_CHARS` は全角の字数で決めた目安。抽出のプロンプトに書く上限は、英語では同じ中身が収まる長さにする
 #: （言語コード → 倍率。ゲームの訳の表で、15字以上の文の英語は日本語の約 2.0〜2.2 倍、上位1割で 2.75 倍。その間の 2.5 倍）。
-#: 表に無い言語は日本語の字数のまま。
+#: 表に無い言語は英語の倍率（`t.pick`。TECH.md §5.17）。前の版は日本語の字数のままだった。
 INJECT_SCALE = {"ja": 1, "en": 2.5}
 
 #: 抽出のプロンプト（日本語のまま）に、日本語でない世界でだけ足す決まり。記録は会話のプロンプトに入るので、その言語で書かせる。
@@ -336,31 +320,33 @@ def elapsed_days(record, today):
     return days if days > 0 else None
 
 
-def form_of(table, lang="ja"):
-    """言語ごとの形の表から、言語 `lang` の形。表に無い言語は日本語の形（`llm.for_language` の `fallback`）。"""
-    return llm.for_language(table, lang or "ja", fallback="ja")
+def form_of(text, lang="ja"):
+    """原文 `text` の、言語 `lang` の形（lang/ の表。表に無い言語は英語。TECH.md §5.17）。省けば日本語の原文。
+
+    前の版は言語ごとの表を持ち、表に無い言語は日本語の形だった。
+    """
+    return t(text, _lang=lang or "ja")
 
 
 def elapsed_span(days, lang="ja"):
-    """経過日数を `ELAPSED_SPANS` の大まかな言い方にする。`lang` を渡すとその言語の言い方（表に無ければ日本語）。"""
-    spans, longest = form_of(ELAPSED_SPANS_BY_LANGUAGE, lang)
-    for limit, span in spans:
+    """経過日数を `ELAPSED_SPANS` の大まかな言い方にする。`lang` を渡すとその言語の言い方（表に無ければ英語）。"""
+    for limit, span in ELAPSED_SPANS:
         if days <= limit:
-            return span
-    return longest
+            return form_of(span, lang)
+    return form_of(ELAPSED_SPAN_LONGEST, lang)
 
 
 def elapsed_note(days, player_name, lang="ja"):
     """経過日数の但し書き。日数が無ければ空文字。`lang` は会話のプロンプトの言語（省けば日本語）。"""
     if not days:
         return ""
-    return "{}\n{}".format(form_of(ELAPSED_HEADINGS, lang).format(player=player_name),
-                           form_of(ELAPSED_BODIES, lang).format(span=elapsed_span(days, lang)))
+    return "{}\n{}".format(form_of(ELAPSED_HEADING, lang).format(player=player_name),
+                           form_of(ELAPSED_BODY, lang).format(span=elapsed_span(days, lang)))
 
 
 def inject_chars(lang=None):
     """抽出のプロンプトに書く人物像の上限。`INJECT_CHARS` に言語 `lang`（省けば今のプロンプトの言語）の倍率を掛ける。"""
-    scale = llm.for_language(INJECT_SCALE, lang) or 1
+    scale = t.pick(INJECT_SCALE, _lang=lang or llm.prompt_language()) or 1
     return int(round(INJECT_CHARS * scale))
 
 
@@ -519,8 +505,8 @@ def apply(ctx):
     character_of = ui.character_of
 
     def name_of(app, npc_id, lang=None):
-        # 文言に混ぜるので、引けないときは id ではなく「その相手」（プロンプトの言語の言い方。`NPC_FALLBACKS`）。
-        return ui.character_name(app, npc_id, fallback=form_of(NPC_FALLBACKS, lang or llm.prompt_language()))
+        # 文言に混ぜるので、引けないときは id ではなく「その相手」（プロンプトの言語の言い方。`NPC_FALLBACK`）。
+        return ui.character_name(app, npc_id, fallback=form_of(NPC_FALLBACK, lang or llm.prompt_language()))
 
     def npc_id_of(app, character_instance):
         """相手の id。`world.characters` の鍵から引く。`.id` には頼らない。
@@ -716,7 +702,7 @@ def apply(ctx):
 
     def player_name_of(app, lang=None):
         # 読み方はローダの `ui.player_name`。代わりの語は頼みの文に入るので、この MOD の語を渡す。
-        return ui.player_name(app, form_of(PLAYER_FALLBACKS, lang or llm.prompt_language()), limit=40)
+        return ui.player_name(app, form_of(PLAYER_FALLBACK, lang or llm.prompt_language()), limit=40)
 
     def game_day(app):
         """いまのゲーム内日数。読めなければ `None`（そのときは何も言わない）。
@@ -756,15 +742,15 @@ def apply(ctx):
         人物像とプレイヤーへの認識を見出しで分ける。
         1つに繋げると、会話の LLM が「この人物の設定」と「相手についての記憶」を混同して、プレイヤーの経歴を
         NPC 自身の経歴として話し始める。
-        見出しと但し書きは会話のプロンプトの言語 `lang` の形（省けば日本語。`PROFILE_HEADINGS` ほか）。
+        見出しと但し書きは会話のプロンプトの言語 `lang` の形（省けば日本語。`PROFILE_HEADING` ほか）。
         """
         blocks = []
         profile = _field(record, "profile")
         if profile:
-            blocks.append(form_of(PROFILE_HEADINGS, lang) + "\n" + profile)
+            blocks.append(form_of(PROFILE_HEADING, lang) + "\n" + profile)
         about = _field(record, "about_player") if RECORD_PLAYER_MEMORY else ""
         if about:
-            blocks.append(form_of(ABOUT_PLAYER_HEADINGS, lang).format(player=player_name)
+            blocks.append(form_of(ABOUT_PLAYER_HEADING, lang).format(player=player_name)
                           + "\n" + about)
         # 経過日数はいちばん後ろに置く。
         # 人物像より後に読ませたいのは、

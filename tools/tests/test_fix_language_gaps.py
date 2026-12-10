@@ -89,6 +89,9 @@ def game_tables():
                             "ru": r"От \1 до \2 дн. назад"}),
         (r"(.+)はいまや仲間と呼べる。", {"ja": r"\1はいまや仲間と呼べる。", "en": r"\1 can now truly be called a companion.",
                                   "zh-Hant": r"\1現在可以稱為夥伴了。", "ru": r"\1 теперь товарищ."}),
+        # 数字を二重に逃がして書いたゲームの行（宿の主の指示文の宿泊の行と同じ誤り）
+        (r"宿泊は(\\d+)ヵ月単位", {"ja": r"宿泊は\1ヵ月単位", "en": r"Stays in units of \1 months",
+                              "zh-Hant": r"住宿以\1個月為單位", "ru": r"Проживание по \1 мес."}),
     ]
     return texts, [(re.compile(p), t) for p, t in rows]
 
@@ -132,6 +135,8 @@ def main():
           tr("必ず日本語で、以下のjsonスキーマに準拠した構造で出力すること").startswith("Always respond in English"),
           tr("必ず日本語で、以下のjsonスキーマに準拠した構造で出力すること"))
     check("ゲームの完全一致の表に在る文はゲームの訳", tr("続ける！") == "Keep going!", tr("続ける！"))
+    check("ページ送りの枠", tr("次") == "Next", tr("次"))
+    check("審判の指示文の陣営の語", (tr("味方陣営"), tr("敵側")) == ("allies", "enemies"), (tr("味方陣営"), tr("敵側")))
     check("どの行も当たらない文をこちらの正規表現で訳す", tr("残り時間: 30秒") == "Time left: 30 seconds", tr("残り時間: 30秒"))
     check("ゲームの行が当たる文はゲームの訳（こちらの正規表現を使わない）",
           tr("Hurnを購入した。") == "Purchased Hurn.", tr("Hurnを購入した。"))
@@ -147,6 +152,9 @@ def main():
     check("こちらの先に返す行: 行動の購入",
           tr("<行動: Cracked Iron Knifeを購入した。>") == "<Action: Purchased Cracked Iron Knife.>",
           tr("<行動: Cracked Iron Knifeを購入した。>"))
+    check("二重に逃がしたゲームの行は直して当て、ゲームの訳を返す",
+          tr("宿泊は3ヵ月単位") == "Stays in units of 3 months", tr("宿泊は3ヵ月単位"))
+    check("二重に逃がした行の直しは数字にだけ当たる", tr("宿泊はxヵ月単位") == "宿泊はxヵ月単位", tr("宿泊はxヵ月単位"))
     check("日本語を含まない文は素通し", tr("Enter Match") == "Enter Match")
     check("訳の無い日本語の文はそのまま", tr("見知らぬ文") == "見知らぬ文")
     check("引数が1つでない呼び方は素通し",
@@ -157,8 +165,11 @@ def main():
     check("日本語表示は素通し", tr("申し込む") == "申し込む" and tr("14日前-7日前") == "14日前-7日前",
           (tr("申し込む"), tr("14日前-7日前")))
     languages.language = "zh-Hant"
-    check("繁体字: 訳の無い通常の文はそのまま", tr("申し込む") == "申し込む", tr("申し込む"))
+    check("繁体字: 表に行の無い通常の文は英語の訳", tr("申し込む") == "Sign Up", tr("申し込む"))
+    check("繁体字: 表に行の無い正規表現も英語の訳", tr("残り時間: 30秒") == "Time left: 30 seconds", tr("残り時間: 30秒"))
+    check("繁体字: ゲームの完全一致の表に在る文はゲームの繁体字", tr("続ける！") == "繼續！", tr("続ける！"))
     check("繁体字: 隠れた行はゲームの繁体字の訳", tr("14日前-7日前") == "從14天前到7天前", tr("14日前-7日前"))
+    check("繁体字: 二重に逃がした行もゲームの繁体字の訳", tr("宿泊は2ヵ月単位") == "住宿以2個月為單位", tr("宿泊は2ヵ月単位"))
     check("繁体字: こちらの先に返す行は訳が無いのでゲームの行",
           tr("プレイヤーはAからBに移動した。") == "プレイヤー從A移動到B。", tr("プレイヤーはAからBに移動した。"))
     languages.pattern_dict = languages.pattern_dict[:5] + languages.pattern_dict[6:]   # 範囲の行が消えた版
@@ -174,6 +185,53 @@ def main():
     check("通常の文の訳は全部英語を持つ", all(isinstance(f.get("en"), str) and f["en"] for f in mod.TEXTS.values()))
     check("通常の文の訳に日本語が残っていない",
           not [k for k, f in mod.TEXTS.items() if mod.JAPANESE.search(f["en"])])
+
+    print("=== 人生の記録 ===")
+    rest = "〈生活の記憶〉エリスはしばらく休暇をとり、回復につとめた。\n"
+    keep = "〈生活の記憶〉エリスをPrivate Roomに1ヵ月間宿泊させた。\n"
+    check("休養の記録を英語へ", mod.life_record(rest, "en")
+          == "〈Life Memories〉エリス took some time off and focused on recovering.\n", mod.life_record(rest, "en"))
+    check("宿の主の記録を英語へ（部屋の名前はゲームの訳のまま）", mod.life_record(keep, "en")
+          == "〈Life Memories〉Let エリス stay in the Private Room for 1 month(s).\n", mod.life_record(keep, "en"))
+    check("繁体字も英語へ", mod.life_record(rest, "zh-Hant") == mod.life_record(rest, "en"))
+    check("日本語の世界は訳さない", mod.life_record(rest, "ja") is None, mod.life_record(rest, "ja"))
+    check("ほかの記録は訳さない", mod.life_record("〈生活の記憶〉前からある記録。\n", "en") is None)
+    check("訳した記録は訳し直さない", mod.life_record(mod.life_record(rest, "en"), "en") is None)
+    check("文字列でない値", mod.life_record(None, "en") is None)
+
+    registered = {}
+    real_on, real_facility = mod.stays.on, mod.ui.current_facility
+    mod.stays.on = lambda owner, c, kinds, **kw: registered.update(owner=owner, kinds=kinds, **kw)
+    try:
+        ctx = FakeCtx()
+        mod.install_life_records(ctx, ctx.lines.append)
+        check("宿泊の始まりと休養の窓口に登録する",
+              registered.get("owner") == mod.OWNER and set(registered.get("kinds")) == {mod.stays.START, mod.stays.REST},
+              registered)
+        keeper = types.SimpleNamespace(life_log=[])
+        player = types.SimpleNamespace(life_log=[{"content": rest}])
+        app = types.SimpleNamespace(player=player, world=types.SimpleNamespace(characters={"9": keeper}))
+        mod.ui.current_facility = lambda _app: types.SimpleNamespace(owner="9")
+
+        def stay(world_lang):
+            install_languages(world_lang)
+            call = types.SimpleNamespace(app=app, memo=None)
+            call.memo = registered["before"](call)
+            player.life_log.append({"content": rest})
+            keeper.life_log.append({"content": keep})
+            registered["after"](call)
+
+        stay("en")
+        check("前からある記録は訳さない", player.life_log[0]["content"] == rest, player.life_log[0])
+        check("増えた主人公の記録を世界の言語へ", player.life_log[-1]["content"] == mod.life_record(rest, "en"),
+              player.life_log[-1])
+        check("増えた宿の主の記録も", keeper.life_log[-1]["content"] == mod.life_record(keep, "en"), keeper.life_log[-1])
+        check("訳したことがログに残る", any(line.startswith("life record: ") for line in ctx.lines), ctx.lines)
+        stay("ja")
+        check("日本語の世界は日本語のまま", (player.life_log[-1]["content"], keeper.life_log[-1]["content"]) == (rest, keep),
+              (player.life_log[-1], keeper.life_log[-1]))
+    finally:
+        mod.stays.on, mod.ui.current_facility = real_on, real_facility
 
     print("=== 欠けた関数 ===")
     calls = []
@@ -277,20 +335,28 @@ def main():
     install_languages("en")
 
     class Req(object):
+        """窓口のリクエストの偽物（足した関数の中では本文が日本語、送り口がその言語。`llm.Request`）。"""
         def __init__(self, target):
             self.target = target
             self.message = [{"role": "system", "content": "指示"}, {"role": "user", "content": "x"}]
+            self.borrowed = self.send_lang != "ja"
+
+        @property
+        def send_lang(self):
+            return llm.target_language(self.target) or "ja"
 
         @property
         def lang(self):
-            return llm.target_language(self.target) or "ja"
+            return "ja" if self.borrowed else self.send_lang
     req = Req("scripts.llm.english.llm_manager:send_request")
     out = mod.add_language_rule(req)
     check("英語のリクエストに指示を足す", isinstance(out, list) and llm.language_rule("en") in out[0]["content"], out)
     check("ゲームの messages は書き換えない", req.message[0]["content"] == "指示")
+    check("本文の言語が日本語でも、送り口の言語で決める", req.lang == "ja" and req.send_lang == "en")
     check("日本語のリクエストには足さない", mod.add_language_rule(Req("scripts.llm.llm_manager:send_request")) is None)
     install_languages("ru")
-    check("プロンプトの言語が日本語扱い（ロシア語）なら足さない", mod.add_language_rule(req) is None)
+    out = mod.add_language_rule(req)
+    check("ロシア語表示ではロシア語の指示を足す", isinstance(out, list) and llm.language_rule("ru") in out[0]["content"], out)
 
     for key, value in saved_modules.items():
         if value is None:
