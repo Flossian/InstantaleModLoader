@@ -50,6 +50,8 @@ CONVERT_TIMEOUT = 120
 FORMAT_VERSION = 1
 #: 1回だけ書く行の覚えの上限（溢れたら忘れ直す）。
 NOTED_LIMIT = 200
+#: 値段の内訳に出す見出し（ローダの `prices.breakdown`）。
+PRICE_NOTE = i18n.mark("特質")
 
 
 def language():
@@ -342,7 +344,7 @@ def apply(ctx):
             ctx.log_exc("trait effects: could not refresh prices")
 
     prices.install(ctx, write)
-    prices.adjust(owner, price_layer, temporary=True, write=write)
+    prices.adjust(owner, price_layer, temporary=True, write=write, note=lambda _item, _key: charamake.t(PRICE_NOTE))
 
     def shop_start(call):
         """特質が変わった後に店へ入ったら、古い額が残らないように組み直す（店に入る前。窓口 `shopping`）。"""

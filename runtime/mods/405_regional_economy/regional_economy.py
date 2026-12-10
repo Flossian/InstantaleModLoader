@@ -193,6 +193,11 @@ ARROW_MARKS = {1: "↓↓", 2: "↓", 4: "↑", 5: "↑↑"}
 SPECIALTY_MARK_CHOICES = ("（特産品）", "※", "★", "なし")
 #: 訳を引く原文（`SPECIALTY_MARK` の既定と同じ文字列）。設定の値がこの形のときだけ引く。
 DEFAULT_SPECIALTY_MARK_TEXT = i18n.mark("（特産品）")
+#: 値段の内訳に出す見出しと理由（ローダの `prices.breakdown`）。
+NOTE_HEAD = i18n.mark("土地")
+NOTE_SURPLUS = i18n.mark("{goods}が余っている")
+NOTE_SHORTAGE = i18n.mark("{goods}が足りない")
+NOTE_SEP = i18n.mark("・")
 VALID_RARITIES = {
     "common", "rare", "magical", "epic", "legendary", "mythic",
 }
@@ -1944,7 +1949,17 @@ def apply(ctx):
     # 関所が段を置いたときの1行（`prices: '...' adjusts item prices (...)`）は `write_settled` に書かせる。
     # 関所が `adjust` に渡した書き手を使うのはその1行だけ。
     prices.install(ctx, write)
-    prices.adjust(owner_name, regional_for, temporary=True, write=write_settled)
+    def regional_note(item, _key):
+        """値段の内訳に出す見出しと理由（ローダの `prices.breakdown`）。照らした品の名前で言う。"""
+        scope, record = profile_for(ui.find_app())
+        found = _classification_for_item(state, scope, record, item) or {}
+        goods = t(NOTE_SEP).join(found.get("matched_goods") or [])
+        score = _classification_price_score(found) if found else None
+        if not goods or score is None or score == 3:
+            return t(NOTE_HEAD)
+        return t(NOTE_HEAD), t(NOTE_SURPLUS if score < 3 else NOTE_SHORTAGE, goods=goods)
+
+    prices.adjust(owner_name, regional_for, temporary=True, write=write_settled, note=regional_note)
 
     def after_move(call):
         """エリア到達。プロフィール生成の唯一の入口（施設に着いた後。ローダの窓口 `arrivals`）。

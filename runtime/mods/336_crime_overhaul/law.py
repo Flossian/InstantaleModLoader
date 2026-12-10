@@ -28,6 +28,10 @@ from . import rules
 
 t = i18n.translator(__file__)
 
+#: 値段の内訳に出す見出し。
+WANTED_NOTE = i18n.mark("手配")
+STOLEN_NOTE = i18n.mark("盗品")
+
 SHOP_TARGET = shopping.TARGETS[shopping.ENTER]   # ローダの窓口 `shopping` が1枚だけ包む
 #: ゲームの1ヵ月（`elapse_days(months * 30)`。GAME.md §2.17。ローダの `durations.DAYS_PER_MONTH`）。
 DAYS_PER_MONTH = durations.DAYS_PER_MONTH
@@ -94,7 +98,12 @@ def install(env):
         return changed
 
     prices.install(ctx, write)
-    prices.adjust(owner, price_layer, temporary=True, write=write)
+    def price_note(item, _key):
+        """値段の内訳に出す見出し（ローダの `prices.breakdown`）。"""
+        stolen = getattr(env, "stolen_entry", None)
+        return t(STOLEN_NOTE if stolen is not None and stolen(ui.find_app(), item) is not None else WANTED_NOTE)
+
+    prices.adjust(owner, price_layer, temporary=True, write=write, note=price_note)
 
     def shop_start(call):
         """店に入ったときに委縮の度合いを1行知らせ、率をログに残す（店に入る前。ローダの窓口 `shopping`）。"""

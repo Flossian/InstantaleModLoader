@@ -45,6 +45,12 @@ NOTICES = {
 #: 値段の動きの括弧書き。0 は買値が下がり売値が上がる。2 は逆。
 RATE_TEXT = {FAVOR: (i18n.mark("（買値 -{pct}%{sell}）"), i18n.mark("・売値 +{pct}%")),
              AGAINST: (i18n.mark("（買値 +{pct}%{sell}）"), i18n.mark("・売値 -{pct}%"))}
+#: 値段の内訳と売買の画面に出す呼び名（ローダの `prices.breakdown`・`shop_info`）。
+PRICE_HEAD = i18n.mark("店主")
+STANCE_LABELS = {
+    WANTED: {FAVOR: i18n.mark("怯えている"), NEUTRAL: i18n.mark("動じない"), AGAINST: i18n.mark("足元を見る")},
+    USUAL: {FAVOR: i18n.mark("負けてくれる"), NEUTRAL: i18n.mark("普段どおり"), AGAINST: i18n.mark("ふっかける")},
+}
 #: 物語欄の1行で店主の名前が引けないときの呼び名（画面に出す所でだけ引く）。
 KEEPER_FALLBACK = i18n.mark("店主")
 

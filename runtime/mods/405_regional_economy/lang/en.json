@@ -5,5 +5,9 @@
   "供給過多品{number}": "surplus good {number}",
   "不足品{number}": "shortage good {number}",
   "（価格{percent:+d}%）": "(Price {percent:+d}%)",
-  "（特産品）": "(Specialty)"
+  "（特産品）": "(Specialty)",
+  "土地": "Region",
+  "{goods}が余っている": "{goods} in surplus",
+  "{goods}が足りない": "{goods} in short supply",
+  "・": ", "
 }

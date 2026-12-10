@@ -8,5 +8,11 @@
   "・売値 +{pct}%": ", Sell price +{pct}%",
   "（買値 +{pct}%{sell}）": " (Buy price +{pct}%{sell})",
   "・売値 -{pct}%": ", Sell price -{pct}%",
-  "店主": "The shopkeeper"
+  "店主": "The shopkeeper",
+  "怯えている": "Cowed",
+  "動じない": "Unmoved",
+  "足元を見る": "Gouging",
+  "負けてくれる": "Generous",
+  "普段どおり": "As usual",
+  "ふっかける": "Overcharging"
 }

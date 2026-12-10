@@ -20,5 +20,6 @@
   "・": ", ",
   "【主人公の特質の効果】": "【Effects of the protagonist's traits】",
   "特質はゲームの数値に次のとおり反映されている（能力値はゲームが計算に足す）。描写と判定はこれと食い違わないようにし、文の性質は関わる場面で判定と描写に反映する。": "The traits are reflected in the game's numbers as follows (the game adds the ability modifiers to its calculations). Keep descriptions and judgments consistent with this, and reflect the written qualities in judgments and descriptions when they come into play.",
-  "／": " / "
+  "／": " / ",
+  "特質": "Trait"
 }

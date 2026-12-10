@@ -34,6 +34,9 @@ from . import incidents, window
 
 t = i18n.translator(__file__)
 
+#: 値段の内訳に出す見出し（ローダの `prices.breakdown`）。
+PRICE_NOTE = i18n.mark("街の出来事")
+
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
 ROLL_DAYS = 30                 # 抽選の間隔（日）
@@ -682,7 +685,7 @@ def apply(ctx):
         return incidents.scaled(price, incidents.inn_rate(event, PRICE_STRENGTH_PERCENT))
 
     prices.install(ctx, write)
-    prices.adjust(OWNER, price_layer, temporary=True, write=write)
+    prices.adjust(OWNER, price_layer, temporary=True, write=write, note=lambda _item, _key: t(PRICE_NOTE))
     prices.adjust_inn(OWNER, inn_layer, write=write)
     prices.install_inn(ctx, write)
 

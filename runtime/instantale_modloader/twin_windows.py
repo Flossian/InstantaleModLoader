@@ -10,6 +10,7 @@
 包むのはローダの1枚にし、MOD は前後の処理だけを渡す（`gates`）。
 
     twin_windows.on(owner, ctx, (twin_windows.OPEN,), before=fn, after=fn, write=write)
+    twin_windows.on(owner, ctx, (twin_windows.SHOWN,), after=fn, write=write)
     twin_windows.on(owner, ctx, (twin_windows.MOVE,), before=fn, after=fn, write=write)
     twin_windows.on(owner, ctx, (twin_windows.HIDDEN,), after=fn, write=write)
     fn(call)    # call.app / call.obj / call.result / call.memo …（gates.Call）
@@ -17,6 +18,7 @@
 | 種類 | 包む関数 | `call.obj` | `call.app` | 足す属性（どれも `orig` の前に読む。読めなければ None） |
 |---|---|---|---|---|
 | `OPEN` | `InstantaleApp.toggle_twin_inventory_window` | app | app | `left` / `right`（左右の持ち主）・`label_text`（左の見出し）・`situation`（場面名。店は `"shop"`） |
+| `SHOWN` | （`OPEN` の包みが待ち受ける） | HUD | app | `OPEN` と同じ |
 | `MOVE` | `InventoryItem.change_inventory` | 品の部品（`InventoryItem`） | `ui.find_app()` | `widget`（= `call.obj`）・`item`（部品の中の品）・`old_inventory`（動かす前の `self.inventory`）・`new_inventory`（引数の `new_inventory`） |
 | `CLOSE` | `InstantaleApp.close_shopping_window_process` | app | app | |
 | `BACKDROP` | `InstanTaleHUD.turnoff_window_visibility` | HUD | `ui.find_app()` | `target`（2つ目の引数。消す画面の表示の辞書）・`twin`（`target` が2列の画面の辞書か） |
@@ -26,6 +28,12 @@
 
 - `OPEN` の引数は位置でもキーワードでも来る（店を開くゲームの lambda はキーワードで渡す。VERIFICATION.md §3.76）。
   読むのは `frames.arg` で、渡し方はそのまま `orig` へ渡す
+- `SHOWN` は2列の画面が見えた合図。`OPEN` の `orig` の前から表示の辞書（`hud.visible_twin_inventory_data`。
+  Kivy のプロパティ）の変化を待ち受け、`TorF` が立ったら、その画面が初めて描かれる直前に1回来る。
+  `OPEN` の `after` では、画面がもう見えているとは限らない（`orig` を握って遅らせる 405 の回は数秒先）。
+  次のフレームから見直す形では、ゲームの画面だけの絵が先に描かれる。重ねる画面はここで開く。
+  ゲームが品を並べ終えているかは約束しない。HUD が引けない・待ち受けられないときは来ない
+  （開き損ねると困る MOD は `is_open` を自分でも見直す）。`orig` が無いので `after` で受ける
 - `MOVE` の `old_inventory` は `orig` の前でないと読めない（`orig` が `self.inventory` を移動先へ書き換える）。
   品の受け渡しを揃える MOD は `after` で `call.old_inventory` と `call.new_inventory` を比べる
 - `HIDDEN` は外側を押して閉じたことの合図。`BACKDROP` の `orig` が返った次のフレームで、2列の画面
@@ -54,17 +62,20 @@
 
 切った MOD の登録は、登録した ctx が用済みになった時点で呼ばれなくなる（`gates.alive`）。
 """
-from . import frames, gates, log_exc
+from . import frames, gates, log_exc, state
 
 OPEN = "open"
+SHOWN = "shown"
 MOVE = "move"
 CLOSE = "close"
 BACKDROP = "backdrop"
 HIDDEN = "hidden"
-KINDS = (OPEN, MOVE, CLOSE, BACKDROP, HIDDEN)
+KINDS = (OPEN, SHOWN, MOVE, CLOSE, BACKDROP, HIDDEN)
 
 TARGETS = {
     OPEN: "__main__:InstantaleApp.toggle_twin_inventory_window",
+    # 自分では包まない。`OPEN` の包みが待ち受ける。
+    SHOWN: "__main__:InstantaleApp.toggle_twin_inventory_window",
     MOVE: "scripts.hud.new_hud:InventoryItem.change_inventory",
     CLOSE: "__main__:InstantaleApp.close_shopping_window_process",
     BACKDROP: "scripts.hud.new_hud:InstanTaleHUD.turnoff_window_visibility",
@@ -73,6 +84,7 @@ TARGETS = {
 }
 LABELS = {
     OPEN: "toggle_twin_inventory_window",
+    SHOWN: "toggle_twin_inventory_window",
     MOVE: "change_inventory",
     CLOSE: "close_shopping_window_process",
     BACKDROP: "turnoff_window_visibility",
@@ -89,8 +101,10 @@ TWIN_DATA_ATTR = "visible_twin_inventory_data"
 
 GATES = {kind: gates.Gate("twin_windows." + kind, TARGETS[kind], "_instantale_twin_windows_" + kind)
          for kind in KINDS}
-#: 自分の包みを持つ種類。`HIDDEN` は `BACKDROP` の包みに乗る。
-_WRAPPED_BY = {OPEN: OPEN, MOVE: MOVE, CLOSE: CLOSE, BACKDROP: BACKDROP, HIDDEN: BACKDROP}
+#: `SHOWN` の待ち受けの控え（`{"hud", "fn"}`）の置き場。注入し直しをまたいで、前の世代のものを外せる。
+WATCH_ATTR = "_instantale_twin_windows_watch"
+#: 自分の包みを持つ種類。`SHOWN` は `OPEN` の、`HIDDEN` は `BACKDROP` の包みに乗る。
+_WRAPPED_BY = {OPEN: OPEN, SHOWN: OPEN, MOVE: MOVE, CLOSE: CLOSE, BACKDROP: BACKDROP, HIDDEN: BACKDROP}
 
 
 def _kinds_of(kinds):
@@ -126,6 +140,7 @@ def owners(kind):
 
 def reset():
     """全部忘れる（検査用）。"""
+    _unwatch()
     for gate in GATES.values():
         gate.reset()
 
@@ -171,8 +186,11 @@ def _find_app():
         return None
 
 
-def _schedule(fn):
-    """次のフレーム（メインスレッド）で `fn()` を呼ぶ。Kivy が無い所（検査）ではその場で呼ぶ。"""
+def _schedule(fn, delay=0):
+    """次のフレーム（メインスレッド）で `fn()` を呼ぶ。`delay=-1` なら次に描く直前（今のフレームのうち）。
+
+    Kivy が無い所（検査）ではその場で呼ぶ。
+    """
     def run(*_args):
         try:
             fn()
@@ -184,9 +202,53 @@ def _schedule(fn):
         run()
         return
     try:
-        Clock.schedule_once(run, 0)
+        Clock.schedule_once(run, delay)
     except Exception:
         log_exc("twin_windows: cannot schedule the next-frame check")
+
+
+def _unwatch():
+    """`SHOWN` の待ち受けを外す。"""
+    store = state.process_store(WATCH_ATTR, {"hud": None, "fn": None})
+    hud, fn = store.get("hud"), store.get("fn")
+    store.update({"hud": None, "fn": None})
+    if hud is None or fn is None:
+        return
+    try:
+        hud.unbind(**{TWIN_DATA_ATTR: fn})
+    except Exception:
+        log_exc("twin_windows: cannot stop watching the two-column screen")
+
+
+def _watch(opening):
+    """2列の画面が見えるのを待ち受け、描かれる直前に `SHOWN` を1回呼ぶ。`opening` は `OPEN` の `call`。"""
+    _unwatch()
+    hud = _hud_of(opening.app)
+    if hud is None or not callable(getattr(hud, "bind", None)):
+        return False
+    seen = {"visible": _twin_visible(hud)}
+
+    def tell():
+        if _twin_visible(hud):          # 描く前に閉じた回は呼ばない
+            GATES[SHOWN].run(gates.Call(SHOWN, hud, opening.args, opening.kwargs, app=opening.app,
+                                        label=LABELS[SHOWN], left=opening.left, right=opening.right,
+                                        label_text=opening.label_text, situation=opening.situation),
+                             lambda: None)
+
+    def changed(*_args):
+        was, seen["visible"] = seen["visible"], _twin_visible(hud)
+        if seen["visible"] and not was:
+            _unwatch()
+            # 通知はゲームの処理の途中で来る。その処理と、ほかの MOD の後の処理が済んでから呼ぶ
+            _schedule(tell, -1)
+
+    try:
+        hud.bind(**{TWIN_DATA_ATTR: changed})
+    except Exception:
+        log_exc("twin_windows: cannot watch the two-column screen")
+        return False
+    state.process_store(WATCH_ATTR, {"hud": None, "fn": None}).update({"hud": hud, "fn": changed})
+    return True
 
 
 def _open_call(self, args, kwargs):
@@ -240,12 +302,22 @@ def _wrapper(kind):
             return result
         return backdrop
 
+    if kind == OPEN:
+        shown = GATES[SHOWN]
+
+        def opening(orig, self, *args, **kwargs):
+            if not gate.entries() and not shown.entries():
+                return orig(self, *args, **kwargs)
+            call = _open_call(self, args, kwargs)
+            if shown.entries():
+                _watch(call)
+            return gate.run(call, lambda: orig(self, *args, **kwargs))
+        return opening
+
     def window(orig, self, *args, **kwargs):
         if not gate.entries():
             return orig(self, *args, **kwargs)
-        if kind == OPEN:
-            call = _open_call(self, args, kwargs)
-        elif kind == MOVE:
+        if kind == MOVE:
             call = _move_call(self, args, kwargs)
         else:
             call = gates.Call(kind, self, args, kwargs, app=self, label=LABELS[kind])
@@ -256,7 +328,7 @@ def _wrapper(kind):
 def install(ctx, write=None, kinds=(OPEN, MOVE, CLOSE, BACKDROP)):
     """関所を立てる。種類ごとに1つの世代につき1枚。包んだ対象の名前を返す。
 
-    `HIDDEN` を渡すと `BACKDROP` の関所を立てる（`HIDDEN` は自分では包まない）。
+    `SHOWN` を渡すと `OPEN` の、`HIDDEN` を渡すと `BACKDROP` の関所を立てる（この2つは自分では包まない）。
     """
     done = []
     for kind in _kinds_of(kinds):

@@ -4,6 +4,7 @@
     python tools/tests/test_window_c8.py
 
   開く     … 左右の持ち主・見出し・場面名を位置でもキーワードでも読み、渡し方はそのまま orig へ
+  見えた   … 開いた後に表示の辞書が立つと、描く直前に SHOWN が1回来る。立たなければ来ない
   動かす   … 動かす前の self.inventory を orig の前に読んで渡す（orig が書き換えても読める）
   閉じる   … ボタンの経路は app が self。順は before が新しい順、after が古い順
   外側     … 外側を押した後、次のフレームで2列の画面が消えていれば HIDDEN が1回来る
@@ -253,6 +254,87 @@ try:
     move_hook(move_orig, Widget(old_grid, "剣"), new_grid)
     check("登録が無ければ app も引かない", calls == [], calls)
     ui.find_app = lambda: app
+
+    print("[見えた]")
+    gates.reset_all()
+
+    class LiveHud(object):
+        """表示の辞書の変化を知らせる HUD（Kivy の DictProperty の代わり）。"""
+
+        def __init__(self):
+            self.visible_twin_inventory_data = {"TorF": False}
+            self.watchers = []
+
+        def bind(self, visible_twin_inventory_data):
+            self.watchers.append(visible_twin_inventory_data)
+
+        def unbind(self, visible_twin_inventory_data):
+            self.watchers = [fn for fn in self.watchers if fn is not visible_twin_inventory_data]
+
+        def set(self, value):
+            self.visible_twin_inventory_data["TorF"] = value
+            for fn in list(self.watchers):
+                fn(self, self.visible_twin_inventory_data)
+
+    live = LiveHud()
+    ui.find_hud = lambda _app: live
+    real_schedule, pending = twin_windows._schedule, []
+    twin_windows._schedule = lambda fn, delay=0: pending.append((fn, delay))
+
+    def draw():
+        while pending:
+            pending.pop(0)[0]()
+
+    ctx4 = Ctx()
+    seen.clear()
+    twin_windows.on("show", ctx4, (twin_windows.SHOWN,), after=lambda call: seen.append(
+        ("shown", call.obj is live, call.app is app, call.left, call.right, call.label_text, call.situation)))
+    live_open = ctx4.hooks[twin_windows.TARGETS[twin_windows.OPEN]]
+    check("SHOWN だけの登録でも開く関所が立つ", len(ctx4.hooks) == 1, ctx4.hooks)
+
+    def open_now(self, left, right, left_label_text="", situation=None):
+        live.set(True)
+        seen.append("orig")
+        return "r"
+
+    check("戻り値はそのまま", live_open(open_now, app, "店主", "主人公", left_label_text="店", situation="shop") == "r")
+    check("orig の途中では呼ばず、描く直前（-1）に積む", seen == ["orig"] and [d for _fn, d in pending] == [-1], (seen, pending))
+    draw()
+    check("描く直前に1回来て、OPEN と同じ属性を持つ",
+          seen == ["orig", ("shown", True, True, "店主", "主人公", "店", "shop")], seen)
+    live.set(False)
+    live.set(True)
+    draw()
+    check("開くたびに1回だけ（待ち受けは外れる）", len(seen) == 2 and not live.watchers, (seen, live.watchers))
+
+    live.set(False)
+    seen.clear()
+    live_open(lambda self, *args, **kwargs: None, app, "店主", "主人公")
+    draw()
+    check("orig が遅らせた回は、まだ来ない", seen == [] and len(live.watchers) == 1, seen)
+    live.set(False)
+    live.set(True)
+    draw()
+    check("後から見えたときに来る", [row[0] for row in seen] == ["shown"], seen)
+
+    live.set(False)
+    seen.clear()
+    live_open(lambda self, *args, **kwargs: None, app, "前の相手", "主人公")
+    live_open(lambda self, *args, **kwargs: None, app, "今の相手", "主人公")
+    live.set(True)
+    live.set(False)
+    draw()
+    check("描く前に閉じた回は来ない", seen == [] and not live.watchers, seen)
+    live_open(lambda self, *args, **kwargs: None, app, "前の相手", "主人公")
+    live_open(lambda self, *args, **kwargs: None, app, "今の相手", "主人公")
+    live.set(True)
+    draw()
+    check("開き直すと、前の待ち受けは外れる", [row[3] for row in seen] == ["今の相手"], seen)
+    ui.find_hud = lambda _app: hud
+    seen.clear()
+    check("待ち受けられない HUD では来ず、開くのは止めない",
+          live_open(lambda self, *args, **kwargs: "x", app, "店主", "主人公") == "x" and seen == [], seen)
+    twin_windows._schedule = real_schedule
 
     print("[2列の画面が見えているか]")
     hud.visible_twin_inventory_data["TorF"] = False

@@ -2075,6 +2075,7 @@ generate_item_in_shopping(item_data, shop_owner_instance, item_stock_tier=2)
   `buy_item`（`new_hud.py:1017`。`InstantaleApp.buy_item` ではない）→ `Item.buy`（所持金が減る）→ `change_inventory`。
   売りは `sell_item`（`new_hud.py:1055`）→ `Item.sell` → `change_inventory`。
   どちらもボタンの `on_touch_down` から呼ばれる。
+  `Item.sell` は所持金だけを動かし、品の `obtainer` は続く `change_inventory` で替わる（`Item.buy` は中で `obtainer` も替える）。
   店の品を右クリックしても本体は `ItemPopupMenu`（ボタンは「捨てる」だけ）を作るが親を付けず、画面には出ない（§2.13.3）
 - テンプレートは買っても減らず、`stock_update_date` も動かない
 - 確認のウィンドウは品をドロップした瞬間（`InventoryItem.on_touch_up`）に、品と同じ親（ウィンドウの `FloatLayout`）へ出る。

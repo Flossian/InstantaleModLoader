@@ -116,6 +116,7 @@ def main():
     ok &= trade_main()
     ok &= made_main()
     ok &= language_main()
+    ok &= breakdown_main()
 
     print("all ok" if ok else "FAILED")
     return 0 if ok else 1
@@ -1076,6 +1077,51 @@ def language_main():
             sys.modules.pop("scripts.languages", None)
         else:
             sys.modules["scripts.languages"] = saved
+    return ok
+
+
+def breakdown_main():
+    """額の内訳（`breakdown`）と、段の見出し（`adjust(note=)`）。"""
+    ok = True
+    print("[額の内訳]")
+    ctx = fresh_gate()
+    item = Item()
+    plain = prices.breakdown(item, prices.BUY)
+    ok &= check("式も段も無ければ段は空で、元の額 = 今の額",
+                plain == {"base": item.attributes[prices.BUY], "steps": [],
+                          "price": item.attributes[prices.BUY], "haggled": False}, plain)
+
+    prices.declare_base("129", lambda it: {prices.BUY: 800, prices.SELL: 320})
+    prices.adjust("405", lambda it, key, price: price * 1.5, temporary=True,
+                  note=lambda it, key: ("土地の相場", "鉱山の町"))
+    prices.adjust("quiet", lambda it, key, price: None, note=lambda it, key: ("出ない", ""))
+    prices.adjust("346", lambda it, key, price: price - 100)
+    price_owner(ctx, item)
+    before = dict(item.attributes)
+    got = prices.breakdown(item, prices.BUY)
+    ok &= check("元の額は段を乗せる前・今の額は品の額",
+                (got["base"], got["price"]) == (800, 1100), got)
+    ok &= check("動かした段だけが通した順に並ぶ",
+                [(s["owner"], s["before"], s["after"]) for s in got["steps"]]
+                == [("405", 800, 1200), ("346", 1200, 1100)], got)
+    ok &= check("見出しと理由は note の答え。無ければ持ち主の名前",
+                [(s["label"], s["detail"]) for s in got["steps"]]
+                == [("土地の相場", "鉱山の町"), ("346", "")], got)
+    ok &= check("読んでも品の額は変わらない", item.attributes == before, item.attributes)
+
+    prices.adjust("405", lambda it, key, price: price * 1.5, temporary=True, note=lambda it, key: 1 / 0)
+    prices.adjust("346", lambda it, key, price: 1 / 0)
+    got = prices.breakdown(item, prices.BUY)
+    ok &= check("note が壊れていても段は出る。壊れた段は飛ばす",
+                [(s["owner"], s["label"]) for s in got["steps"]] == [("405", "405")], got)
+    bare = Item(attributes={"item_detail": "plant"})
+    ok &= check("その鍵の額が無い品は None", prices.breakdown(bare, prices.BUY) is None)
+    ok &= check("知らない鍵は None", prices.breakdown(item, "重さ") is None)
+    try:
+        prices.adjust("x", lambda it, key, price: None, note="見出し")
+        ok &= check("関数でない note は弾く", False)
+    except TypeError:
+        ok &= check("関数でない note は弾く", True)
     return ok
 
 

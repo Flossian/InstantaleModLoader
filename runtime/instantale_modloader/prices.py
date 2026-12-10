@@ -725,7 +725,7 @@ def declare_base(owner, fn, on_sight=True, write=None):
     return before
 
 
-def adjust(owner, fn, temporary=False, write=None):
+def adjust(owner, fn, temporary=False, write=None, note=None):
     """組まれた額へ乗せる段を足す。**同じ持ち主は1枚まで**（再注入で重ねない）。
 
     `fn(item, key, price)` は新しい額か、**触らないなら None** を返す。
@@ -733,15 +733,25 @@ def adjust(owner, fn, temporary=False, write=None):
 
     `temporary` が真なら、保存の直前にこの段を外した額を書く
     （その土地でだけ効く倍率のように、セーブへ焼き付けてはいけない段）。
+
+    `note(item, key)` は、この段が動かした額を画面の内訳（`breakdown`）に出すときの
+    `(見出し, 理由)`。理由が無ければ空文字。画面の言語の文を返す。省けば持ち主の名前が出る（1.25.0）。
     """
     if not callable(fn):
         raise TypeError("adjust() needs a callable, got {!r}".format(type(fn)))
+    if note is not None and not callable(note):
+        raise TypeError("adjust() needs a callable note, got {!r}".format(type(note)))
     name = str(owner or "")
     with _LOCK:
         registry = _item_registry()
         layers = registry["adjust"]
         layers[:] = [layer for layer in layers if layer[0] != name]
         layers.append((name, fn, bool(temporary), write))
+        notes = registry.setdefault("notes", {})
+        if note is None:
+            notes.pop(name, None)
+        else:
+            notes[name] = note
     # apply のたびに段を置き直すので、同じ持ち主・同じ種類なら書かない（注入1回に1度）。
     if write and _adjust_written.get(name) != bool(temporary):
         _adjust_written[name] = bool(temporary)
@@ -772,6 +782,7 @@ def forget_item_prices(owner, write=None):
         if any(layer[0] == name for layer in layers):
             layers[:] = [layer for layer in layers if layer[0] != name]
             gone.append("item_price_adjust")
+        (registry.get("notes") or {}).pop(name, None)
     if write and gone:
         write("prices: {!r} no longer decides {}".format(name, gone))
     return gone
@@ -1220,6 +1231,60 @@ def refresh(why="refresh"):
     書き換えた鍵の数を返す。
     """
     return _rewrite_touched(temporary=True, why=why)
+
+
+def breakdown(item, key):
+    """その品の額の内訳。売買の画面を作る MOD が読む（1.25.0）。額は書き換えない。
+
+        {"base": 段を乗せる前の額, "steps": [{"owner", "label", "detail", "before", "after"}, …],
+         "price": 今の額, "haggled": 値切りで決まった額か}
+
+    `steps` には額を動かした段だけが、通した順に入る。`label` / `detail` は `adjust(note=)` の答え
+    （無ければ持ち主の名前と空文字）。値切りで決まった額の品は段を通さないので `steps` は空。
+    品がその鍵の額を持たなければ None。
+    """
+    _field, attributes = read_item(item)
+    actual = _items.attr_key(attributes, key) if key in ITEM_PRICE_KEYS else None
+    current = _price_number(attributes.get(actual)) if actual is not None else None
+    if current is None:
+        return None
+    with _LOCK:
+        registry = _item_registry()
+        pin = _price_number(haggled(item).get(key))
+        if pin is not None and abs(pin - current) < 0.5:
+            return {"base": int(round(current)), "steps": [], "price": int(round(current)), "haggled": True}
+        if registry.get("base") is None and not registry["adjust"]:
+            return {"base": int(round(current)), "steps": [], "price": int(round(current)), "haggled": False}
+        axis, _name = _axis_prices(item, attributes, registry, registry["ledger"], False, None)
+        layers = _layers(registry, True)
+        notes = dict(registry.get("notes") or {})
+    price = axis.get(key)
+    if price is None:
+        price = current
+    out = {"base": int(round(price)), "steps": [], "price": int(round(current)), "haggled": False}
+    for owner, fn, _temp, _w in layers:
+        try:
+            got = _price_number(fn(item, key, price))
+        except Exception:
+            log_exc("prices: the adjust from {!r} failed".format(owner))
+            continue
+        if got is None or int(round(got)) == int(round(price)):
+            price = price if got is None else got
+            continue
+        label, detail = owner, ""
+        if owner in notes:
+            try:
+                said = notes[owner](item, key)
+                if isinstance(said, str):
+                    said = (said, "")
+                if said:
+                    label, detail = str(said[0] or owner), str(said[1] or "")
+            except Exception:
+                log_exc("prices: the note from {!r} failed".format(owner))
+        out["steps"].append({"owner": owner, "label": label, "detail": detail,
+                             "before": int(round(price)), "after": int(round(got))})
+        price = got
+    return out
 
 
 def item_gate():

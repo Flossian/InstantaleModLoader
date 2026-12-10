@@ -157,6 +157,7 @@ runtime/instantale_modloader/
     hud.py        An integration API for processing after the HUD's story text and choices are repainted and after the character panel is opened or closed. Reserving a re-decision of the story text's height (§3.3.37)
     status_text.py  An integration API through which MODs rewrite, in turn, the strings in the ability scores panel on the left of the screen (§3.3.38)
     sheet_text.py  An integration API that adds a MOD's entries (one line plus a description on mouse hover) to the skills box of the character panel. The MOD that shows them registers, and the MOD that draws the character panel reads (§3.3.43)
+    shop_info.py  An integration API that passes a shop's circumstances (how the shopkeeper responds, days until the next restock, stealing, items it will not buy) to the MOD that makes a trading screen (§3.3.44)
     twin_windows.py  An integration API for processing before and after opening the screen that lists inventory in two columns, moving items, and closing it (§3.3.39)
     talk_affinity.py  An integration API for the cap on affinity that conversation can raise. The MOD that owns the other party narrows it, and the MOD that moves affinity through conversation asks (§3.3.8)
     talk_summary.py  An integration API that attaches a MOD's judgment items to the game's summary request when a conversation is closed. There is one wrapper pair, here (§3.3.16)
@@ -3114,6 +3115,7 @@ There are two paths for closing (`close_shopping_window_process` of the button, 
 
 ```python
 twin_windows.on(owner, ctx, (twin_windows.OPEN,), before=fn, after=fn, write=write)
+twin_windows.on(owner, ctx, (twin_windows.SHOWN,), after=fn, write=write)   # right before the screen is drawn for the first time
 twin_windows.on(owner, ctx, (twin_windows.MOVE,), before=fn, after=fn, write=write)
 twin_windows.on(owner, ctx, (twin_windows.CLOSE, twin_windows.HIDDEN), after=fn, write=write)   # after closing, by button or by the outside
 twin_windows.is_open(app, popup=False)      # whether the two-column screen is visible
@@ -3122,6 +3124,7 @@ twin_windows.is_open(app, popup=False)      # whether the two-column screen is v
 | Kind | Hooked function | `call.obj` | `call.app` | Attributes added to `call` (all read before `orig`. None if unreadable) |
 |---|---|---|---|---|
 | `OPEN` | `InstantaleApp.toggle_twin_inventory_window` | app | app | `left` / `right` (the owners of the left and right), `label_text` (the heading on the left), and `situation` (the scene name. A shop is `"shop"`) |
+| `SHOWN` | (the `OPEN` wrapper watches for it) | the HUD | app | Same as `OPEN` |
 | `MOVE` | `InventoryItem.change_inventory` | the item widget | `ui.find_app()` | `widget` (= `call.obj`), `item` (the item inside the widget), `old_inventory` (`self.inventory` before the move), and `new_inventory` (the argument) |
 | `CLOSE` | `InstantaleApp.close_shopping_window_process` | app | app | |
 | `BACKDROP` | `InstanTaleHUD.turnoff_window_visibility` | the HUD | `ui.find_app()` | `target` (the second argument. The display dict of the screen to hide) and `twin` (whether `target` is the dict of the two-column screen) |
@@ -3132,6 +3135,8 @@ twin_windows.is_open(app, popup=False)      # whether the two-column screen is v
 | Rule | Reason |
 |---|---|
 | The arguments of `OPEN` come either by position or by keyword. They are read with `frames.arg`, and the way they were passed is handed on to `orig` as is | The game's lambda that opens a shop passes them by keyword (VERIFICATION.md §3.76) |
+| A MOD that lays its own screen over the two-column screen opens it in the `after` of `SHOWN`. From before the `orig` of `OPEN`, the API watches the display dict (`hud.visible_twin_inventory_data`), and when `TorF` is set, `SHOWN` comes once, right before drawing (`Clock.schedule_once(fn, -1)`) | In the `after` of `OPEN`, the screen is not necessarily visible yet (when 405 holds `orig`, it is seconds away). If a MOD checks from the next frame on, the game's screen is drawn alone first and flickers |
+| `SHOWN` does not promise that the items have been laid out. It does not come if the HUD cannot be found or watched | A MOD that must not fail to open also checks `is_open` on its own |
 | A MOD that aligns the handover of items compares `call.old_inventory` and `call.new_inventory` in the `after` of `MOVE` | `orig` rewrites `self.inventory` to the destination, so the value before the move can be read only before `orig` |
 | `HIDDEN` is the signal that the screen was closed by pressing the outside. On the frame after the `orig` of `BACKDROP` returns, it comes once if the two-column screen (`hud.visible_twin_inventory_data['TorF']`) has disappeared. There is no `orig`, so it is received in `after` | Right after hiding, the display dict has not been rewritten yet. When the outside is pressed, `close_shopping_window_process` is not called, and the HUD's cleanup does not pass through a MOD's wrapper on a HUD built before injection. This is the only path through which the closing can be picked up (GAME.md §2.13.1.3) |
 | `HIDDEN` also comes when what was hidden was another screen, as long as the two-column screen is not visible. It does not come if the app cannot be found | Tell them apart with `call.twin` |
@@ -3145,7 +3150,7 @@ Forms that do not fit the integration API are hooked by MODs on their own.
 `405_`, which holds the `orig` of `OPEN` and calls `orig` again with the same arguments after the inspection is done, is one such case (it changes the return value and the timing of `orig`).
 Functions other than the two-column screen (`InstanTaleHUD.toggle_twin_inventory_visibility` (333) and `InstantaleApp.on_close_window` (336)) are also outside the integration API.
 To receive items one at a time before they appear on screen, use `items.on_sight` (§3.3.40), and the part for the two-column screen is carried by `OPEN` of this integration API.
-The MODs that use it are 107 / 312 / 330 / 333 / 336 / 402 / 405.
+The MODs that use it are 107 / 312 / 330 / 333 / 336 / 402 / 405 / 930.
 The test is `test_window_c8.py`.
 
 #### 3.3.40 The scenes where an item is born or appears on screen are also shared through an integration API (`items`)
@@ -3439,6 +3444,39 @@ sheet_text.off(owner)
 If the drawing MOD is not installed, the entries appear nowhere (the plain character panel has no skill box).
 The MOD that uses it is 353, and the one that draws is 121.
 The tests are `test_sheet_text.py` (the integration API) and `test_ui_character_sheet.py` (the drawing side).
+
+#### 3.3.44 Passing a shop's circumstances to the trading screen is also shared through an integration API (`shop_info`)
+
+How the shopkeeper responds, the days until the next restock, whether an item can be stolen, and which items this shop will not buy are each known only to one MOD.
+The game's trading screen has no place to show them, so a MOD that makes a trading screen gathers them and shows them on one screen.
+`instantale_modloader/shop_info.py` holds only a registry and hooks nothing.
+
+```python
+shop_info.provide(topic, owner, ctx, fn)     # the informing side. Inside apply()
+shop_info.ask(topic, app, *args)             # the reading side. Asks the newest registration first; the first answer that is not None / None
+shop_info.ask_all(topic, app, *args)         # the reading side. Asks the oldest registration first; a list joining all answers
+shop_info.withdraw(topic, owner)
+```
+
+| Topic | Arguments of `fn` | Answer (None to stay out of it) | Informing MOD |
+|---|---|---|---|
+| `STANCE` | `app` | `{"tone": 1 good for the protagonist / 0 as usual / -1 bad, "label": name on the screen, "line": one sentence of the shopkeeper's reaction}` | 341 |
+| `RESTOCK` | `app` | Days until the next restock (0 if past due) | 312 |
+| `ACTIONS` | `app, widget` | Things other than buying `[{"key", "label", "confirm": confirmation text, "run": function to call}, ...]` | 336 (steal) |
+| `REFUSAL` | `app, item` | A sentence saying why the protagonist's item cannot be sold to this shop | 336 (an item stolen from that shop) |
+
+| Rule | Reason |
+|---|---|
+| `widget` is the item's widget on the game's trading screen (`InventoryItem`). `run()` is called on the main thread | Stealing moves the widget to keep the game's screen in step |
+| If `run()` returns True, the informing side closes the game's trading screen. The reading side closes only its own screen | When a theft is noticed, the scene moves on to the guards. If both closed it, the cleanup would run twice |
+| If `run()` returns text, the reading side shows it on its own screen | The game's story text is hidden behind the trading screen, so the result cannot be read until it is closed |
+| Text is returned in the language of the screen | The translation table is in the `lang/` of the informing MOD |
+| One registration per topic and owner. An exception from `fn` is caught and left in `errors`, and the MOD is taken to have stayed out of it | One MOD's defect does not keep the trading screen from opening |
+| An unknown topic or an `fn` that is not a function is rejected at registration | When adding a topic, add it together with the reading side |
+
+If no reading MOD is installed, the information appears nowhere.
+The breakdown of an amount is a separate integration API, returned by `prices.breakdown` (§5.9).
+The test is `test_shop_info.py`.
 
 ### 3.4 Targeting things that have not appeared yet (deferral and reapplication)
 
@@ -3897,7 +3935,7 @@ The range that external MOD authors may use (which is the range this contract pr
 | The `ctx` passed to `apply(ctx)` | §3.1 / §3.6 / §3.8 / §3.11 |
 | The keys of `mod.json` | §3.1 / §3.2 / §3.8 / §3.9 / §3.12 |
 | The shared components of §5 (`ui` / `frames` / `llm` / `state` / `jobs` / `modnpc` / `modfacility` / `prices` / `sounds` / `imagegen` / `npcs` / `saves`) | §5 |
-| Integration APIs whose usage is written (`durations` / `prices` / `combat` / `equipment` / `arrivals` / `loads` / `talk_affinity` / `talk_summary` / `ids` / `npcs` / `saves` / `wanted` / `guards` / `defeat` / `board` / `confinement` / `choices` / `hudicons` / `panels` / `quest_claims` / `quest_clients` / `holdings` / `save_lookup` / `shop_lineup` / `quest_bands` / `value_limits` / `abilities` / `battle_effects` / `expressions` / `quest_ends` / `saving` / `quest_generation` / `text_filters` / `town_events` / `battles` / `shopping` / `stays` / `talks` / `hud` / `status_text` / `twin_windows` / `items`, and `on_request` / `send_targets` / `edit_turn` / `extend_structure` of `llm`) | §3.2.3 / §3.3 |
+| Integration APIs whose usage is written (`durations` / `prices` / `combat` / `equipment` / `arrivals` / `loads` / `talk_affinity` / `talk_summary` / `ids` / `npcs` / `saves` / `wanted` / `guards` / `defeat` / `board` / `confinement` / `choices` / `hudicons` / `panels` / `quest_claims` / `quest_clients` / `holdings` / `save_lookup` / `shop_lineup` / `shop_info` / `quest_bands` / `value_limits` / `abilities` / `battle_effects` / `expressions` / `quest_ends` / `saving` / `quest_generation` / `text_filters` / `town_events` / `battles` / `shopping` / `stays` / `talks` / `hud` / `status_text` / `twin_windows` / `items`, and `on_request` / `send_targets` / `edit_turn` / `extend_structure` of `llm`) | §3.2.3 / §3.3 |
 
 Everything else is internal and changes without notice.
 This of course includes things whose names start with `_`, such as the `_defer_if_*` of `patch.py` and the `_order()` of `__init__.py`,
@@ -6089,6 +6127,11 @@ def apply(ctx):
     # The side that registers adjustments (`405_regional_economy`). Any number can be registered, in order of registration
     prices.adjust(owner, regional_for, temporary=True, write=write)
     #   regional_for(item, key, price) -> new amount or None (do not touch)
+    #   note=fn adds the heading and reason shown in the breakdown of an amount. note(item, key) -> (heading, reason)
+
+    # the side that reads the breakdown of an amount (a MOD that makes a trading screen)
+    prices.breakdown(item, prices.BUY)
+    #   -> {"base": amount before adjustments, "steps": [{"owner", "label", "detail", "before", "after"}, ...], "price": current amount, "haggled": whether it was haggled}
 ```
 
 | Rule | Reason |
@@ -6104,6 +6147,7 @@ def apply(ctx):
 | When an adjustment's answer changes, `prices.refresh()` | The common hook runs only at the points where the game touched the price. Call it from the side where the town changed or inspection finished |
 | An amount haggled in a shop is pinned, and neither the formula nor adjustments are applied | The game writes the haggled amount directly into the item's `買価` / `売価` (`Buy Price` / `Sell Price`) and saves within the same processing. Rebuilding would erase it on the spot (VERIFICATION.md §3.121) |
 | An item whose owner changed through trading is rebuilt on the spot | Inside `buy_item` / `sell_item` the game assigns the amount under the new owner's key and does not pass through the price points. If not rebuilt, an item you sold can be bought back on the same screen at the game's amount (VERIFICATION.md §3.121) |
+| The breakdown (`breakdown`) holds only the adjustments that moved the amount, in the order applied. An adjustment without `note` uses its owner's name as the heading | It only reads and does not rewrite the item's amount. An amount pinned by haggling does not pass through adjustments, so `steps` is empty |
 | Cleanup is `durations.forget(owner)` | Durations, the game's amounts and item prices are removed together |
 
 The common hook holds the haggle pin itself, and a MOD need do nothing.
@@ -6113,7 +6157,7 @@ The common hook holds the haggle pin itself, and a MOD need do nothing.
 - The pinned amount is saved in `haggled` of `state\prices\<world×protagonist>.json` (item id to key, amount, owner, day). It is read before the world is built (the before of `loads.WORLD`) and also applied to items created by a load. When the trading screen is opened, entries for items that counterpart no longer holds are discarded (up to 200 entries)
 - The reading function is `prices.haggled(item)` (`{key: amount}` or empty. The keys are the original `prices.BUY` / `prices.SELL`)
 
-> The ones that use it are `129_balance_item_price` (formula) and `405_regional_economy` (adjustments).
+> The ones that use it are `129_balance_item_price` (formula) and, for adjustments, `336_` / `338_` / `341_` / `346_` / `349_` / `405_` / `411_` (all with `note`).
 > For the background see the quotation in §3.3.1 and VERIFICATION.md §3.19.1.
 
 ### 5.10 `instantale_modloader.sounds` (tracks)
@@ -6876,4 +6920,4 @@ When writing a new MOD, it is quickest to read an existing MOD that uses a simil
 - A native crash (`%LOCALAPPDATA%\CrashDumps\instantale.exe.*.dmp`) is not a Python exception.
   It is left in neither `crash_log.txt` nor `001_`, and analysis needs cdb/WinDbg
 
-<!-- ja-source: 0=da39a3ee5e 1=18005c37ef 2:0=f9b05ea164 3=eddb10fb1b 4:1=ab128de054 5:1.1=f447acb6cd 6:1.2=5f8bd82f48 7:1.3=5d287fee1e 8=26521d0794 9:1.4=cc32eca2f3 10:1.5=83a9852074 11:2=f22361b010 12:2.1=f5dc391240 13:2.2=23aab3d0ea 14:2.3=4d1533f4f2 15:2.4=a34316e28c 16:2.5=795f122d39 17:2.6=68d4614085 18:2.6.1=f5070781e0 19:2.6.2=95d4d52a59 20:2.7=cb2a1a6443 21=22ca6fbb52 22=c6047d887a 23=af1229a4a1 24=ad90f192c5 25=76f550a6d9 26:3=6564a8cc05 27:3.0=4153d59f6b 28=1c70ee22dd 29=3584bb11f2 30=e00b665968 31=33a51a43f3 32=15ab00f733 33=18a80c74d1 34:3.1=daa8343989 35:3.1.1=9c713b5c4e 36:3.1.1.1=8fa06d37b8 37:3.1.2=669dd2fd3b 38:3.1.3=25943c0f59 39:3.1.4=74afc336dc 40:3.1.5=b5b631c336 41:3.1.6=d748581ce5 42:3.2=819aa1e0ea 43:3.2.1=66c9a04aa0 44:3.2.2=6372530c5e 45:3.2.3=0f5c638c52 46=7444ddc38c 47=c31b69043d 48=d471308a7a 49=cdb088a9ff 50:3.2.4=cc5f7bab9f 51:3.2.5=8bc2c2909e 52=e2ef3246fb 53:3.3=86a7d02a0a 54:3.3.1=d5e03812fe 55:3.3.2=1b9df5fa89 56:3.3.3=f62177baec 57:3.3.4=6941085ffb 58:3.3.5=00503ef584 59:3.3.6=7735a30324 60=38eea4c1c9 61=47e6b5f781 62:3.3.7=84cfa22c54 63:3.3.8=f30c482720 64:3.3.9=3059d483d8 65:3.3.10=0563d9e684 66:3.3.11=f812dcd8d9 67:3.3.12=2d79f8007a 68:3.3.13=c2191b1046 69:3.3.14=3d69e471ce 70=4d20c9da33 71=60779f0a33 72:3.3.15=30e2c2a09b 73:3.3.16=588e022c89 74:3.3.17=a2ea6c0e9b 75=59066235f2 76:3.3.18=f80d4a9e84 77:3.3.19=cf7c48b940 78:3.3.20=b7df25e66b 79:3.3.21=98de2e0b33 80=53190dac13 81=ad1d5a5680 82=721b26d03b 83:3.3.22=6c7c3c1d4a 84:3.3.23=aadd760bb8 85:3.3.24=44829e4742 86:3.3.25=b9e330f701 87:3.3.26=481b73e347 88:3.3.27=ab2c9a2772 89:3.3.28=b1d433e1ec 90:3.3.29=604102ba82 91:3.3.30=f99f334ae7 92:3.3.31=4771e33f6d 93:3.3.32=b2a5a5c364 94:3.3.33=f3deeb3cfb 95:3.3.34=6e1d6ac14d 96:3.3.35=ac06ba9709 97:3.3.36=0781039c22 98:3.3.37=533c42a602 99:3.3.38=9506ae9b70 100:3.3.39=db8e8389eb 101:3.3.40=65aecf253a 102=83098b7153 103:3.3.41=9b6ef392a9 104:3.3.42=1fe0520e7f 105=bf5ff31919 106:3.3.43=fe63b2e1aa 107:3.4=44d6717037 108=6cf7026613 109=b2b5ff1273 110:3.5=8ba6176887 111:3.6=8e27900eef 112:3.6.1=2d830e93f8 113=1993dfec7b 114=4f7cfca0fc 115:3.7=2fb1bc4039 116:3.7.1=baa7ee5d0e 117:3.7.2=bac9f90978 118:3.7.3=1f2409ad35 119:3.8=e0202eee34 120:3.8.1=8945dea491 121:3.8.2=c8e6dbf806 122:3.8.3=104f57822c 123:3.9=b7c53c6e28 124=cd2849865f 125=d6bb8897a2 126=9c871cd83a 127:3.10=10d2ba1df1 128:3.11=1c00e83d2d 129:3.11.1=91c53b2228 130:3.11.2=808d7654a5 131:3.12=6f70415833 132=bdbcc5008c 133=b0f1687a9c 134:3.12.1=1a1cea8a50 135:4=746db00dc1 136:4.1=98e54242c8 137:4.2=50ea552c43 138:4.3=c94e49a635 139:5=8e2866db2c 140:5.1=18b6dbd75a 141:5.1.1=8beec608ff 142:5.1.2=25d85622f3 143:5.1.3=a962a94cb0 144:5.2=4247c1d070 145:5.3=d8bc550f83 146=aee98bb016 147=26c2e9ac39 148=939e7714ad 149=ba5e00746f 150=be1e409923 151=7502a035de 152=515426c941 153=c38b27fbcd 154=17a804fe73 155=fd453ab17b 156:5.4=1f57ee0768 157=5ab3cd923a 158=1f04fef69b 159=ffb16dfd35 160=36c5072f25 161:5.5=68e157fe8a 162:5.6=fba0ec2966 163:5.7=ace8f2d9bb 164=ea662cb706 165=841e893878 166=c314ccdaae 167:5.8=136ec6b560 168:5.9=6be48dfb65 169:5.10=ba0ae01f0f 170:5.11=8d9d587bca 171:5.12=7f87ffe8ce 172:5.13=f96a3ca4b2 173:5.14=13a4218f4a 174:5.15=47ced75bd4 175:5.16=03614b8d92 176:5.17=11a628c7b5 177=8fd052ca59 178=f93311a634 179=5dde353c01 180=d0efb4876a 181=ce524b3fd6 182=9276d0fe82 183:5.18=e7a87f80f7 184=b9ab27a2d1 185:6=812a55ad08 186:6.1=ef2ace5cb0 187:6.2=52cd96fe06 188:6.3=e471c910b0 189:6.4=fd32bdf997 190:7=2c0dd3e0ba 191:7.1=87b1177a92 192:7.2=19063c3d86 193:7.3=e6dfa43773 194:7.4=968b988efc 195:7.5=ed02584352 196:8=10b0b6d88e -->
+<!-- ja-source: 0=da39a3ee5e 1=18005c37ef 2:0=f9b05ea164 3=eddb10fb1b 4:1=ab128de054 5:1.1=f447acb6cd 6:1.2=48ea4cc06d 7:1.3=5d287fee1e 8=26521d0794 9:1.4=cc32eca2f3 10:1.5=83a9852074 11:2=f22361b010 12:2.1=f5dc391240 13:2.2=23aab3d0ea 14:2.3=4d1533f4f2 15:2.4=a34316e28c 16:2.5=795f122d39 17:2.6=68d4614085 18:2.6.1=f5070781e0 19:2.6.2=95d4d52a59 20:2.7=cb2a1a6443 21=22ca6fbb52 22=c6047d887a 23=af1229a4a1 24=ad90f192c5 25=76f550a6d9 26:3=6564a8cc05 27:3.0=4153d59f6b 28=1c70ee22dd 29=3584bb11f2 30=e00b665968 31=33a51a43f3 32=15ab00f733 33=18a80c74d1 34:3.1=daa8343989 35:3.1.1=9c713b5c4e 36:3.1.1.1=8fa06d37b8 37:3.1.2=669dd2fd3b 38:3.1.3=25943c0f59 39:3.1.4=74afc336dc 40:3.1.5=b5b631c336 41:3.1.6=d748581ce5 42:3.2=819aa1e0ea 43:3.2.1=66c9a04aa0 44:3.2.2=6372530c5e 45:3.2.3=0f5c638c52 46=7444ddc38c 47=c31b69043d 48=d471308a7a 49=cdb088a9ff 50:3.2.4=cc5f7bab9f 51:3.2.5=8bc2c2909e 52=e2ef3246fb 53:3.3=86a7d02a0a 54:3.3.1=d5e03812fe 55:3.3.2=1b9df5fa89 56:3.3.3=f62177baec 57:3.3.4=6941085ffb 58:3.3.5=00503ef584 59:3.3.6=7735a30324 60=38eea4c1c9 61=47e6b5f781 62:3.3.7=84cfa22c54 63:3.3.8=f30c482720 64:3.3.9=3059d483d8 65:3.3.10=0563d9e684 66:3.3.11=f812dcd8d9 67:3.3.12=2d79f8007a 68:3.3.13=c2191b1046 69:3.3.14=3d69e471ce 70=4d20c9da33 71=60779f0a33 72:3.3.15=30e2c2a09b 73:3.3.16=588e022c89 74:3.3.17=a2ea6c0e9b 75=59066235f2 76:3.3.18=f80d4a9e84 77:3.3.19=cf7c48b940 78:3.3.20=b7df25e66b 79:3.3.21=98de2e0b33 80=53190dac13 81=ad1d5a5680 82=721b26d03b 83:3.3.22=6c7c3c1d4a 84:3.3.23=aadd760bb8 85:3.3.24=44829e4742 86:3.3.25=b9e330f701 87:3.3.26=481b73e347 88:3.3.27=ab2c9a2772 89:3.3.28=b1d433e1ec 90:3.3.29=604102ba82 91:3.3.30=f99f334ae7 92:3.3.31=4771e33f6d 93:3.3.32=b2a5a5c364 94:3.3.33=f3deeb3cfb 95:3.3.34=6e1d6ac14d 96:3.3.35=ac06ba9709 97:3.3.36=0781039c22 98:3.3.37=533c42a602 99:3.3.38=9506ae9b70 100:3.3.39=363a0bb652 101:3.3.40=65aecf253a 102=83098b7153 103:3.3.41=9b6ef392a9 104:3.3.42=1fe0520e7f 105=bf5ff31919 106:3.3.43=fe63b2e1aa 107:3.3.44=be08b2e2be 108:3.4=44d6717037 109=6cf7026613 110=b2b5ff1273 111:3.5=8ba6176887 112:3.6=8e27900eef 113:3.6.1=2d830e93f8 114=1993dfec7b 115=4f7cfca0fc 116:3.7=2fb1bc4039 117:3.7.1=baa7ee5d0e 118:3.7.2=bac9f90978 119:3.7.3=1f2409ad35 120:3.8=e0202eee34 121:3.8.1=8945dea491 122:3.8.2=c8e6dbf806 123:3.8.3=104f57822c 124:3.9=b7c53c6e28 125=086fc12c60 126=d6bb8897a2 127=9c871cd83a 128:3.10=10d2ba1df1 129:3.11=1c00e83d2d 130:3.11.1=91c53b2228 131:3.11.2=808d7654a5 132:3.12=6f70415833 133=bdbcc5008c 134=b0f1687a9c 135:3.12.1=1a1cea8a50 136:4=746db00dc1 137:4.1=98e54242c8 138:4.2=50ea552c43 139:4.3=c94e49a635 140:5=8e2866db2c 141:5.1=18b6dbd75a 142:5.1.1=8beec608ff 143:5.1.2=25d85622f3 144:5.1.3=a962a94cb0 145:5.2=4247c1d070 146:5.3=d8bc550f83 147=aee98bb016 148=26c2e9ac39 149=939e7714ad 150=ba5e00746f 151=be1e409923 152=7502a035de 153=515426c941 154=c38b27fbcd 155=17a804fe73 156=fd453ab17b 157:5.4=1f57ee0768 158=5ab3cd923a 159=1f04fef69b 160=ffb16dfd35 161=36c5072f25 162:5.5=68e157fe8a 163:5.6=fba0ec2966 164:5.7=ace8f2d9bb 165=ea662cb706 166=841e893878 167=c314ccdaae 168:5.8=136ec6b560 169:5.9=214a343805 170:5.10=ba0ae01f0f 171:5.11=8d9d587bca 172:5.12=7f87ffe8ce 173:5.13=f96a3ca4b2 174:5.14=13a4218f4a 175:5.15=47ced75bd4 176:5.16=03614b8d92 177:5.17=11a628c7b5 178=8fd052ca59 179=f93311a634 180=5dde353c01 181=d0efb4876a 182=ce524b3fd6 183=9276d0fe82 184:5.18=e7a87f80f7 185=b9ab27a2d1 186:6=812a55ad08 187:6.1=ef2ace5cb0 188:6.2=52cd96fe06 189:6.3=e471c910b0 190:6.4=fd32bdf997 191:7=2c0dd3e0ba 192:7.1=87b1177a92 193:7.2=19063c3d86 194:7.3=e6dfa43773 195:7.4=968b988efc 196:7.5=ed02584352 197:8=10b0b6d88e -->

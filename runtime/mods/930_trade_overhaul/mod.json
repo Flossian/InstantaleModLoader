@@ -1,0 +1,39 @@
+{
+  "entry": "trade_overhaul.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Trade overhaul",
+    "ja": "売買オーバーホール"
+  },
+  "description": {
+    "en": "Replaces the shop's trade screen with a trade desk. Drag what you want to buy and sell onto two trays, see the total across both, and close the deal in one go. Haggle over the whole deal: pick an amount on a slider that shows the chance of success, and give a reason if you like. Your charisma, the shopkeeper's affinity and your words move the chance. Shopkeepers look for certain kinds of goods and pay more for them, offer a special at a discount, and treat regular customers better. Selecting an item shows how its price was made up.",
+    "ja": "店の売買の画面を「商談台」にする。買う品と売る品を2つの台へドラッグして載せ、まとめた差し引きを見てから一度に取引する。値切りは取引全体に対して行い、応じる見込みの出るつまみで額を決めて、言い分を添えて持ちかける。見込みは主人公の魅力・店主の好感度・言い分で動く。店主は品の種類を決めて探していて、持ち込むと高く買い取る。目玉の品の値引きと、通うほど得になるお得意さまの★もある。品を選ぶと、値段の内訳が出る。"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "state": ["trade_overhaul"],
+  "settings": {
+    "ENABLED": {
+      "type": "bool",
+      "default": true,
+      "label": {"ja": "「売買する」で商談台を開く", "en": "Open the trade desk from \"Trade\""},
+      "note": {"ja": "切ると、ゲームの売買の画面が開く。探し物と目玉も止まる", "en": "Off opens the game's trade screen, without wanted goods or specials"}
+    },
+    "HAGGLE_MAX": {
+      "type": "int", "default": 25, "min": 0, "max": 50,
+      "label": {"ja": "値切りで動かせる額の上限（%）", "en": "Most a haggle can move the price (%)"},
+      "note": {"ja": "台に載せた品の額の合計に対する割合。0 で値切りなし", "en": "Share of the total of the goods on the trays. 0 turns haggling off"}
+    },
+    "SEEK_ENABLED": {
+      "type": "bool",
+      "default": true,
+      "label": {"ja": "店主が探している品を高く買い取る", "en": "Shopkeepers pay more for goods they want"}
+    },
+    "SPECIAL_PCT": {
+      "type": "int", "default": 30, "min": 0, "max": 90,
+      "label": {"ja": "目玉の品の値引き（%）", "en": "Discount on the special (%)"},
+      "note": {"ja": "0 で目玉なし", "en": "0 turns specials off"}
+    }
+  }
+}

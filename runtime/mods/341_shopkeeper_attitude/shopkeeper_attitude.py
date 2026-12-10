@@ -14,7 +14,7 @@
 """
 import threading
 
-from instantale_modloader import arrivals, llm, modnpc, npcs, prices, shopping, ui, wanted
+from instantale_modloader import arrivals, llm, modnpc, npcs, prices, shop_info, shopping, ui, wanted
 from instantale_modloader import state as loader_state
 
 from . import attitude
@@ -222,8 +222,23 @@ def apply(ctx):
         value, _entry = stance_here(app, mode)
         return attitude.price(BUY_KEY, SELL_KEY, key, price, rate, value, SELL)
 
+    def stance_now(app):
+        """売買の画面に出す応じ方（ローダの窓口 `shop_info`）。値段を動かさない場面なら None。"""
+        mode, _rate = scene(app)
+        if mode is None:
+            return None
+        value, entry = stance_here(app, mode)
+        return {"tone": attitude.NEUTRAL - value, "label": attitude.t(attitude.STANCE_LABELS[mode][value]),
+                "line": (entry or {}).get("line") or ""}
+
+    def price_note(_item, _key):
+        """値段の内訳に出す見出しと理由（ローダの `prices.breakdown`）。"""
+        found = stance_now(ui.find_app())
+        return attitude.t(attitude.PRICE_HEAD), (found or {}).get("label") or ""
+
     prices.install(ctx, write)
-    prices.adjust(owner, layer, temporary=True, write=write)
+    prices.adjust(owner, layer, temporary=True, write=write, note=price_note)
+    shop_info.provide(shop_info.STANCE, owner, ctx, stance_now)
 
     # -------------------------------------------------- 入口
     def arrive(call):

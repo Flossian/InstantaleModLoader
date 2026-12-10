@@ -158,6 +158,7 @@ runtime/instantale_modloader/
     hud.py        HUD の本文・選択肢を塗り直した後と、人物欄を開け閉めした後の処理の連携 API。本文の高さの決め直しの予約（§3.3.37）
     status_text.py  画面左の能力値の欄の文字列を、MOD が順に書き換える連携 API（§3.3.38）
     sheet_text.py  人物欄のスキルの箱に MOD の項目（1行とマウスを乗せたときの説明）を足す連携 API。出す MOD が登録し、人物欄を描く MOD が読む（§3.3.43）
+    shop_info.py  店の事情（店主の応じ方・入荷までの日数・盗む・売れない品）を売買の画面を作る MOD へ渡す連携 API（§3.3.44）
     twin_windows.py  持ち物を2列で並べる画面を開く・品を動かす・閉じる前後の処理の連携 API（§3.3.39）
     talk_affinity.py  会話で上げられる好感度の上限の連携 API。相手を持つ MOD が狭め、会話で好感度を動かす MOD が聞く（§3.3.8）
     talk_summary.py  会話を閉じるときのゲームの要約のリクエストに、MOD の判定の項目を一緒に載せる連携 API。ラッパーはここ1組（§3.3.16）
@@ -3128,6 +3129,7 @@ status_text.off(owner)
 
 ```python
 twin_windows.on(owner, ctx, (twin_windows.OPEN,), before=fn, after=fn, write=write)
+twin_windows.on(owner, ctx, (twin_windows.SHOWN,), after=fn, write=write)   # 画面が初めて描かれる直前
 twin_windows.on(owner, ctx, (twin_windows.MOVE,), before=fn, after=fn, write=write)
 twin_windows.on(owner, ctx, (twin_windows.CLOSE, twin_windows.HIDDEN), after=fn, write=write)   # ボタンでも外側でも閉じた後
 twin_windows.is_open(app, popup=False)      # 2列の画面が見えているか
@@ -3136,6 +3138,7 @@ twin_windows.is_open(app, popup=False)      # 2列の画面が見えているか
 | 種類 | フックする関数 | `call.obj` | `call.app` | `call` に足す属性（どれも `orig` の前に読む。読めなければ None） |
 |---|---|---|---|---|
 | `OPEN` | `InstantaleApp.toggle_twin_inventory_window` | app | app | `left` / `right`（左右の持ち主）・`label_text`（左の見出し）・`situation`（場面名。店は `"shop"`） |
+| `SHOWN` | （`OPEN` のラッパーが待ち受ける） | HUD | app | `OPEN` と同じ |
 | `MOVE` | `InventoryItem.change_inventory` | 品の部品 | `ui.find_app()` | `widget`（= `call.obj`）・`item`（部品の中の品）・`old_inventory`（動かす前の `self.inventory`）・`new_inventory`（引数） |
 | `CLOSE` | `InstantaleApp.close_shopping_window_process` | app | app | |
 | `BACKDROP` | `InstanTaleHUD.turnoff_window_visibility` | HUD | `ui.find_app()` | `target`（2つ目の引数。消す画面の表示の辞書）・`twin`（`target` が2列の画面の辞書か） |
@@ -3146,6 +3149,8 @@ twin_windows.is_open(app, popup=False)      # 2列の画面が見えているか
 | 決まり | 理由 |
 |---|---|
 | `OPEN` の引数は位置でもキーワードでも来る。読むのは `frames.arg` で、渡し方はそのまま `orig` へ渡す | 店を開くゲームの lambda はキーワードで渡す（VERIFICATION.md §3.76） |
+| 2列の画面に自分の画面を重ねる MOD は、`SHOWN` の `after` で開く。`OPEN` の `orig` の前から表示の辞書（`hud.visible_twin_inventory_data`）の変化を待ち受け、`TorF` が立ったら、描かれる直前（`Clock.schedule_once(fn, -1)`）に1回来る | `OPEN` の `after` では画面がもう見えているとは限らない（`orig` を握る 405 の回は数秒先）。次のフレームから見直す形では、ゲームの画面だけの絵が先に描かれてちらつく |
+| `SHOWN` は、品が並び終えているかを約束しない。HUD を引けない・待ち受けられないときは来ない | 開き損ねると困る MOD は、`is_open` を自分でも見直す |
 | 品の受け渡しを揃える MOD は、`MOVE` の `after` で `call.old_inventory` と `call.new_inventory` を比べる | `orig` が `self.inventory` を移動先へ書き換えるので、動かす前は `orig` の前でないと読めない |
 | `HIDDEN` は外側を押して閉じたことの合図。`BACKDROP` の `orig` が返った次のフレームで、2列の画面（`hud.visible_twin_inventory_data['TorF']`）が消えていれば1回来る。`orig` が無いので `after` で受ける | 消してすぐは表示の辞書がまだ書き換わっていない。外側を押すと `close_shopping_window_process` は通らず、HUD の後始末も注入より前に作られた HUD では MOD のラッパーを通らない。閉じたことを拾えるのはこの経路だけ（GAME.md §2.13.1.3） |
 | `HIDDEN` は、消したのが別の画面でも2列の画面が見えていなければ来る。app が引けなければ来ない | 見分けは `call.twin` で |
@@ -3159,7 +3164,7 @@ twin_windows.is_open(app, popup=False)      # 2列の画面が見えているか
 `OPEN` の `orig` を握り、検品が済んでから同じ引数で `orig` を呼び直す `405_` がこれに当たる（戻り値と `orig` の時機を変える）。
 2列の画面と違う関数（`InstanTaleHUD.toggle_twin_inventory_visibility`（333）・`InstantaleApp.on_close_window`（336））も窓口の外。
 品が画面に出る前に1品ずつ受けるなら `items.on_sight`（§3.3.40）で、2列の画面の分はこの連携 API の `OPEN` に載る。
-載っている MOD は 107 / 312 / 330 / 333 / 336 / 402 / 405。
+載っている MOD は 107 / 312 / 330 / 333 / 336 / 402 / 405 / 930。
 検査は `test_window_c8.py`。
 
 #### 3.3.40 品が生まれた・画面に出た場面も連携 API で（`items`）
@@ -3454,6 +3459,39 @@ sheet_text.off(owner)
 描く MOD が入っていなければ項目はどこにも出ない（素の人物欄にはスキルの箱が無い）。
 載っている MOD は 353、描くのは 121。
 検査は `test_sheet_text.py`（窓口）・`test_ui_character_sheet.py`（描く側）。
+
+#### 3.3.44 店の事情を売買の画面へ渡すのも連携 API で（`shop_info`）
+
+店主の応じ方・入荷までの日数・品を盗めるか・この店に売れない品は、それぞれの MOD だけが知っている。
+ゲームの売買画面には出す場所が無いので、売買の画面を作る MOD が1つの画面にまとめて見せる。
+`instantale_modloader/shop_info.py` は登録簿だけを持ち、何もフックしない。
+
+```python
+shop_info.provide(topic, owner, ctx, fn)     # 知らせる側。apply() の中で
+shop_info.ask(topic, app, *args)             # 読む側。新しい登録から聞き、最初の None でない答え / None
+shop_info.ask_all(topic, app, *args)         # 読む側。古い登録から聞き、全部の答えを繋いだ並び
+shop_info.withdraw(topic, owner)
+```
+
+| 話題 | `fn` の引数 | 答え（口を出さないなら None） | 知らせる MOD |
+|---|---|---|---|
+| `STANCE` | `app` | `{"tone": 1 主人公に得 / 0 普段どおり / -1 損, "label": 画面の呼び名, "line": 店主の反応の1文}` | 341 |
+| `RESTOCK` | `app` | 次の入荷までの日数（過ぎていれば 0） | 312 |
+| `ACTIONS` | `app, widget` | 買う以外のこと `[{"key", "label", "confirm": 確かめの文, "run": 呼ぶ関数}, …]` | 336（盗む） |
+| `REFUSAL` | `app, item` | 主人公の品をこの店に売れない理由の文 | 336（その店から盗んだ品） |
+
+| 決まり | 理由 |
+|---|---|
+| `widget` はゲームの売買画面の品の部品（`InventoryItem`）。`run()` はメインスレッドで呼ぶ | 盗む処理は、部品を動かしてゲームの画面と揃える |
+| `run()` が True を返したら、知らせた側がゲームの売買画面を閉じる。読む側は自分の画面だけを閉じる | 盗みが見つかると衛兵の場面へ移る。両方が閉じると後始末が2回走る |
+| `run()` が文を返したら、読む側が自分の画面に出す | ゲームの本文は売買の画面の裏に隠れ、閉じるまで結果が読めない |
+| 文は画面の言語で返す | 訳の表は知らせる MOD の `lang/` にある |
+| 登録は話題と持ち主ごとに1つ。`fn` の例外は握って `errors` に残し、口を出さなかったものとみなす | 1本の不具合で売買の画面が開かなくならない |
+| 知らない話題・関数でない `fn` は登録で弾く | 話題を増やすときは読む側と一緒に足す |
+
+読む MOD が入っていなければ、知らせはどこにも出ない。
+額の内訳は別の窓口で、`prices.breakdown`（§5.9）が返す。
+検査は `test_shop_info.py`。
 
 ### 3.4 まだ現れていない対象を狙う（保留と再適用）
 
@@ -3882,7 +3920,7 @@ GUI の1行に収めると「JSON を手で書く欄」になり、コードを�
 | `apply(ctx)` に渡る `ctx` | §3.1 / §3.6 / §3.8 / §3.11 |
 | `mod.json` のキー | §3.1 / §3.2 / §3.8 / §3.9 / §3.12 |
 | §5 の共通部品（`ui` / `frames` / `llm` / `state` / `jobs` / `modnpc` / `modfacility` / `prices` / `sounds` / `imagegen` / `npcs` / `saves`） | §5 |
-| 使い方を書いた連携 API（`durations` / `prices` / `combat` / `equipment` / `arrivals` / `loads` / `talk_affinity` / `talk_summary` / `ids` / `npcs` / `saves` / `wanted` / `guards` / `defeat` / `board` / `confinement` / `choices` / `hudicons` / `panels` / `quest_claims` / `quest_clients` / `holdings` / `save_lookup` / `shop_lineup` / `quest_bands` / `value_limits` / `abilities` / `battle_effects` / `expressions` / `quest_ends` / `saving` / `quest_generation` / `text_filters` / `town_events` / `battles` / `shopping` / `stays` / `talks` / `hud` / `status_text` / `twin_windows` / `items` と、`llm` の `on_request` / `send_targets` / `edit_turn` / `extend_structure`） | §3.2.3 / §3.3 |
+| 使い方を書いた連携 API（`durations` / `prices` / `combat` / `equipment` / `arrivals` / `loads` / `talk_affinity` / `talk_summary` / `ids` / `npcs` / `saves` / `wanted` / `guards` / `defeat` / `board` / `confinement` / `choices` / `hudicons` / `panels` / `quest_claims` / `quest_clients` / `holdings` / `save_lookup` / `shop_lineup` / `shop_info` / `quest_bands` / `value_limits` / `abilities` / `battle_effects` / `expressions` / `quest_ends` / `saving` / `quest_generation` / `text_filters` / `town_events` / `battles` / `shopping` / `stays` / `talks` / `hud` / `status_text` / `twin_windows` / `items` と、`llm` の `on_request` / `send_targets` / `edit_turn` / `extend_structure`） | §3.2.3 / §3.3 |
 
 これ以外は内部で、予告なく変わる。
 `patch.py` の `_defer_if_*` や `__init__.py` の `_order()` のような
@@ -6005,6 +6043,11 @@ def apply(ctx):
     # 補正を登録する側（`405_regional_economy`）。登録順にいくつでも登録できる
     prices.adjust(owner, regional_for, temporary=True, write=write)
     #   regional_for(item, key, price) -> 新しい額 か None（触らない）
+    #   note=fn を足すと、額の内訳に出す見出しと理由になる。note(item, key) -> (見出し, 理由)
+
+    # 額の内訳を読む側（売買の画面を作る MOD）
+    prices.breakdown(item, prices.BUY)
+    #   -> {"base": 補正の前の額, "steps": [{"owner", "label", "detail", "before", "after"}, …], "price": 今の額, "haggled": 値切った額か}
 ```
 
 | 決まり | 理由 |
@@ -6020,6 +6063,7 @@ def apply(ctx):
 | 補正の答えが変わったら `prices.refresh()` | 共通フックはゲームが値段に触った地点でしか動かない。街が変わった・検品が済んだ側から呼ぶ |
 | 店で値切った額は固定し、式も補正も掛けない | ゲームは値切りの額を品の `買価` / `売価` へ直に書き、同じ処理の中で保存する。組み直すとその場で消える（VERIFICATION.md §3.121） |
 | 売買で持ち主が替わった品は、その場で組み直す | ゲームは `buy_item` / `sell_item` の中で新しい持ち主のキーの額を付け、値段の地点を通らない。組み直さないと、売った品を同じ画面でゲームの額で買い戻せる（VERIFICATION.md §3.121） |
+| 内訳（`breakdown`）には額を動かした補正だけが、通した順に入る。`note` の無い補正は持ち主の名前が見出しになる | 読むだけで、品の額は書き換えない。値切りで固定した額は補正を通さないので `steps` は空 |
 | 片付けは `durations.forget(owner)` | 期間・ゲームの額・アイテムの値段がまとめて外れる |
 
 値切りの固定は共通フックが自分で持ち、MOD は何もしなくてよい。
@@ -6035,7 +6079,7 @@ def apply(ctx):
   売買の画面を開いたとき、その相手がもう持っていない品の分を捨てる（上限 200 件）
 - 読む関数は `prices.haggled(item)`（`{鍵: 額}` か空。鍵は原文の `prices.BUY` / `prices.SELL`）
 
-> 使っているのは `129_balance_item_price`（式）と `405_regional_economy`（補正）。
+> 使っているのは `129_balance_item_price`（式）と、補正の `336_` / `338_` / `341_` / `346_` / `349_` / `405_` / `411_`（どれも `note` つき）。
 > 経緯は §3.3.1 の引用と VERIFICATION.md §3.19.1。
 
 ### 5.10 `instantale_modloader.sounds`（曲）

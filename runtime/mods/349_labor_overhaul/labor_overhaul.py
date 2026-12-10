@@ -123,6 +123,8 @@ LIST_ABILITIES = "{abilities}"
 LIST_PAY = "{period} {pay}G"
 LIST_RANK = i18n.mark("勤続 {rank}")
 LIST_SEP = i18n.mark("／")
+#: 値段の内訳に出す見出し（ローダの `prices.breakdown`）。
+PRICE_NOTE = i18n.mark("勤続")
 LIST_EMPTY = i18n.mark("いま応じられる募集は無い。")
 OTHER_CONTRACT_TEXT = i18n.mark("{name}の契約がまだ残っている。終えるまで、ほかの仕事は引き受けられない。")
 GROWTH_TEXT = i18n.mark("この街での労働の実績は +{growth}（務め終えた契約 {done} 回）")
@@ -2013,7 +2015,7 @@ def apply(ctx):
         return max(1, int(round(price * (100 - percent) / 100.0)))
 
     prices.install(ctx, write)
-    prices.adjust(OWNER, discount_layer, temporary=True, write=write)
+    prices.adjust(OWNER, discount_layer, temporary=True, write=write, note=lambda _item, _key: t(PRICE_NOTE))
 
     # ------------------------------------------------------------ 押下
     ACTIONS = {"list": open_list, "back": back, "pick": pick, "start": start, "work": work,

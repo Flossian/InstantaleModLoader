@@ -11,7 +11,7 @@
 - 版1の途中までは施設の選択肢の「盗みを働く」だった（棚から無作為に1つ、同じ店は1日1回）。
   売買画面の右クリックへ移すので外した（セーブに焼かれた残骸を消すためラベルだけ残す。`office.OUR_LABELS`）
 """
-from instantale_modloader import frames, i18n, items, modnpc, ui
+from instantale_modloader import frames, i18n, items, modnpc, shop_info, twin_windows, ui
 
 from . import rules
 
@@ -666,6 +666,46 @@ def install(env):
         write("theft: refused to buy back {!r} at {}".format(entry.get("name"), entry.get("shop")))
         screen.say(app, t(REFUSE_TEXT, item=shown_name(name, THAT_ITEM)))
         return None
+
+    # ---- 売買の画面を作る MOD へ渡す（ローダの窓口 `shop_info`）
+    def shelf_actions(app, widget):
+        """店の品の「盗む」。確かめの文と、押したときの処理を渡す。店でない・盗みを切っているなら None。"""
+        found = shop_of(app) if cfg.THEFT_ENABLED else None
+        item = getattr(widget, "item_instance", None)
+        item_key = key_in(items.inventory_of(found[2]), item) if found is not None else None
+        chances = odds(app, item_key) if item_key is not None else None
+        if chances is None:
+            return None
+
+        def run():
+            # 見つかったら、この MOD がゲームの売買画面を閉じてから衛兵を呼ぶ。ほかは結果の文を返す
+            result = steal(app, widget)
+            if result == "caught":
+                screen.schedule(lambda: caught(app))
+                return True
+            if result == "stole":
+                return t(THEFT_SUCCESS_TEXT, item=shown_name(chances["name"], ITEM_FALLBACK))
+            return t({"backed off": THEFT_ABORT_TEXT, "no room": THEFT_NO_ROOM_TEXT}.get(result, THEFT_FAILED_TEXT))
+        return [{"key": "steal", "label": i18n.game(STEAL_LABEL), "run": run,
+                 "confirm": t(STEAL_CONFIRM_TEXT, item=shown_name(chances["name"], ITEM_FALLBACK),
+                              hand=chances["hand"], caught=int(round(chances["caught"])))}]
+
+    def refusal(app, item):
+        """この店から盗んだ品は、この店に売れない。"""
+        if stolen_here(app, item) is None:
+            return None
+        return t(REFUSE_TEXT, item=shown_name(getattr(item, "name", None) or THAT_ITEM, THAT_ITEM))
+
+    shop_info.provide(shop_info.ACTIONS, env.owner, ctx, shelf_actions)
+    shop_info.provide(shop_info.REFUSAL, env.owner, ctx, refusal)
+
+    def after_move(call, _result=None):
+        """売り買いの確認を通らずに売れた品（売買の画面を作る MOD がまとめて売った）の控えも、その場で捨てる。"""
+        app = call.app or ui.find_app()
+        if app is not None and shop_of(app) is not None:
+            prune_stolen(app)
+
+    twin_windows.on(env.owner + ":stolen", ctx, (twin_windows.MOVE,), after=after_move, write=write)
 
     env.stolen_entry = stolen_entry
     env.price_layers.append(stolen_price)

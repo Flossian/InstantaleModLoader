@@ -168,7 +168,7 @@ id は採番台帳から採る（`ids.claim`）。
 import sys
 import typing
 
-from instantale_modloader import (frames, ids, items, llm, shop_lineup, shopping, twin_windows, ui,
+from instantale_modloader import (frames, ids, items, llm, shop_info, shop_lineup, shopping, twin_windows, ui,
                                   value_limits)
 from instantale_modloader.state import WorldStore
 
@@ -916,6 +916,17 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("shop restock: cannot record the stock tier")
 
+    def days_left(app):
+        """いま居る店の、次の入れ替えまでの日数（ローダの窓口 `shop_info`）。控えが無ければ None。"""
+        owner_id, _owner = shop_owner(app)
+        day = ui.game_day(app)
+        record = bucket_of(app)[1].get(owner_id) if owner_id is not None else None
+        last = record.get("day") if isinstance(record, dict) else None
+        if day is None or not frames.is_number(last):
+            return None
+        return max(0, int(RESTOCK_DAYS - (day - last)))
+
+    shop_info.provide(shop_info.RESTOCK, owner_name, ctx, days_left)
     shopping.on(owner_name, ctx, (shopping.ENTER,), before=shopping_before,
                 after=shopping_after, always=True, write=write)
     shopping.on(owner_name, ctx, (shopping.LAY,), before=observe_tier, write=write)
