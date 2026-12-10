@@ -15,6 +15,7 @@
   置き場   … 品を持ち物と同じ大きさで詰める。素材は4つまでで、置き場に収まる限り
   言語     … 日本語では原文のまま、英語では lang/en.json の訳（埋め込み・種類の行・見込みの行）。
              品の属性の鍵はゲームの表で引く。LLM へ渡す呼び名は英語でも原文
+  選ぶ     … 案を選んだとき、替わるのは行・下の欄・「これを作る」・相性の印だけ。案の中身が違えば替えずに偽を返す
 """
 import importlib
 import importlib.util
@@ -384,6 +385,99 @@ shorts = [node for fn in item_lines for node in ast.walk(fn)
 check("置いた品の説明を切らない", shorts and all(
     len(call.args) == 2 and isinstance(call.args[1], ast.Constant) and call.args[1].value is None for call in shorts),
     len(shorts))
+
+print("案を選ぶ")
+
+
+class Node(object):
+    """Kivy のウィジェットの代わり（親子だけ）。`children` は Kivy と同じく後に足した物が先。"""
+
+    def __init__(self, name):
+        self.name, self.parent, self.children = name, None, []
+        self.width, self.size_hint_x, self.text, self.color = 400, 1, "", None
+
+    def add_widget(self, child, index=0):
+        assert child.parent is None
+        child.parent = self
+        self.children.insert(index, child)
+
+    def remove_widget(self, child):
+        self.children.remove(child)
+        child.parent = None
+
+
+spec = importlib.util.spec_from_file_location("craft_window", os.path.join(FOLDER, "window.py"))
+craft_window = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(craft_window)
+
+
+def cards_of(chosen, **more):
+    return [dict({"key": key, "name": "案" + key, "chosen": key == chosen, "enabled": True,
+                  "marks_by_key": {"1": mark, "2": "△"}}, **more)
+            for key, mark in (("safe", "○"), ("keen", "◎"), ("bold", "△"))]
+
+
+def bench(cards):
+    """案を出した直後の画面。下の欄は選んだ案の分だけ在る。"""
+    win = object.__new__(craft_window.BenchWindow)
+    built = []
+
+    def make(kind):
+        def build(*args, **_kwargs):
+            built.append((kind, args[0].get("key")))
+            return Node("{} {}".format(kind, args[0].get("key") or args[0].get("text")))
+        return build
+    win.idea_row, win.detail_block = make("row"), make("detail")
+    win.make_button = make("make")
+    box = Node("box")
+    rows = {card["key"]: win.idea_row(card) for card in cards}
+    shown = next(card for card in cards if card["chosen"])
+    win.details = {"cards": cards, "cell": 64, "blocks": {}}
+    button = win.make_button(shown)
+    for node in list(rows.values()) + [win.idea_detail(shown), button]:
+        box.add_widget(node)
+    win.ideas = {"cards": cards, "rows": rows, "shown": shown["key"], "make": button}
+    win.badges = {"1": Node("badge"), "2": Node("badge")}
+    for key, mark in shown["marks_by_key"].items():
+        win.badges[key].text = mark
+    del built[:]
+    return win, box, built
+
+
+def names(box):
+    return [node.name for node in reversed(box.children)]
+
+
+win, box, built = bench(cards_of("safe"))
+win.prepare_details()
+check("残りの案の下の欄を先に作る", built == [("detail", "keen"), ("detail", "bold")], built)
+check("先に作った欄は、出している欄と同じ幅", win.details["blocks"]["keen"].width == 400
+      and win.details["blocks"]["keen"].size_hint_x is None)
+del built[:]
+check("選ぶと真を返す", win.choose(cards_of("keen")) is True)
+check("作り直すのは、選びが替わった行と「これを作る」だけ",
+      built == [("row", "safe"), ("row", "keen"), ("make", "keen")], built)
+check("並びは変わらない", names(box) == ["row safe", "row keen", "row bold", "detail keen", "make keen"], names(box))
+check("差し替えた欄は列の幅に合う", win.details["blocks"]["keen"].size_hint_x == 1)
+check("相性の印が選んだ案の物になる", win.badges["1"].text == "◎" and win.badges["1"].color == craft_window.GOLD
+      and win.badges["2"].text == "△", win.badges["1"].text)
+del built[:]
+win.choose(cards_of("safe"))
+check("前の案に戻しても下の欄を作り直さない", not [kind for kind, _key in built if kind == "detail"]
+      and names(box)[3:] == ["detail safe", "make safe"], names(box))
+
+win, box, built = bench(cards_of("safe"))
+check("先に作る前に選んでも、その場で作って替える", win.choose(cards_of("bold")) is True
+      and names(box)[3:] == ["detail bold", "make bold"], names(box))
+win, box, built = bench(cards_of("safe"))
+check("案の中身が違えば偽を返して何も替えない", win.choose(cards_of("keen", enabled=False)) is False
+      and not built and names(box)[3:] == ["detail safe", "make safe"], built)
+win.badges.pop("2")
+check("印を付ける品が違えば偽を返す", win.choose(cards_of("keen")) is False and not built)
+win.ideas = {"cards": [], "rows": {}, "shown": None, "make": None}
+check("案を出していなければ偽を返す", win.choose(cards_of("keen")) is False)
+win.prepare_details()
+check("案を消した後に、残りの欄を作らない", not built, built)
 
 print()
 if failures:

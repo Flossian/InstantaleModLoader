@@ -10,7 +10,7 @@
     "en": "Replaces the crafting screen with a workbench. Drag a base item (its name and kind carry over), up to four materials (used up) and a tool (kept) onto it, write what you want, and get two or three ideas: steady, standard and bold. Materials alone can be combined too. Each idea shows the item's picture, kind, rarity, the expected range of its strength and what is left over, and you craft the one you pick. The strength grows from the materials toward a ceiling set by your dexterity, intelligence, level and a crafting skill that rises as you craft; how far it grows depends on how well each idea suits the materials.",
     "ja": "クラフトの画面を「作業台」にする。土台（名前と種類を引き継ぐ品）・素材（4つまで。作るとなくなる）・道具（なくならない）をドラッグして置き、作りたいものを書くと、堅実・標準・大胆の案が2〜3つ出る。土台を置かずに素材どうしを合わせることもできる。案ごとに品の絵・種類・レア度・強さの見込みの幅・残る物が出て、選んだ1つを作る。強さは主人公の器用・知力・レベルと、作るほど上がる熟練で決まる到達点へ向かって伸び、どこまで伸びるかは案と素材の相性（◎○△）で決まる。"
   },
-  "version": "1",
+  "version": "2",
   "author": "R01/Flossian",
   "settings": {
     "ENABLED": {

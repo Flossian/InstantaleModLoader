@@ -851,11 +851,16 @@ def apply(ctx):
         view["text"] = text if isinstance(text, str) else ""
 
     def choose(slant):
-        """案の行を押した。下の欄に出す案を替える。"""
+        """案の行を押した。下の欄に出す案を替える。画面は変わる所だけ替え、替えられなければ全部を描き直す。"""
         if view["making"] or slant == view["chosen"]:
             return
         view["chosen"] = slant
-        refresh_window()
+        win = store.get("bench_window")
+        app = ui.find_app()
+        if win is None or app is None or store.get("window") is None:
+            return
+        if view["result"] or not view["cards"] or not win.choose(card_models(app, placed(app))):
+            refresh_window()
 
     def again():
         view["result"] = None

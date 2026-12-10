@@ -4,6 +4,7 @@
     win = window.BenchWindow(app, model, on_select=fn, on_drop=fn, on_text=fn, on_ask=fn, on_make=fn,
                              on_again=fn, on_choose=fn, on_hover=fn, on_dismiss=fn)
     win.render(model)                  # 置き直したときに描き直す
+    win.choose(cards)                  # 別の案を選んだとき、変わる所だけ替える（替えられなければ偽を返す）
 
 見た目はローダの `panels`（ゲームの画面と同じ黒地と白の枠）。品の絵はゲームの所持品と同じ1マス 64px
 （横縦の比が 1.6 未満のウィンドウでは 48px）、地はローダの `ui.paint_rarity`（ゲームの所持品と同じレア度の見せ方）。
@@ -12,6 +13,9 @@
 作った後は、選んだ案の帯を中の列に残し、できた価値に白い太い線と三角と数を重ねる。
 相性の印（◎○△）は、案の行の方向の名前の右と、選んだ案について置き場の品の右上に出す。
 品は持ち物と同じ大きさで置く（置き場は 土台 2×4・素材 4×4・道具 1×2 マス、案とできた品の絵は 2×4 マス）。
+
+案の行は押した瞬間に `on_choose(鍵)` を呼ぶ。案ごとの下の欄は、案が出た後に残りの分も作っておいて差し替える
+（案を選ぶたびに3列を作り直すと遅く、捨てる部品が増えて GC の停止も増える）。
 
 品の扱い:
 
@@ -272,6 +276,21 @@ def _marks_markup(marks):
     return " ".join("[color={}]{}[/color]".format(panels.hex_of(_mark_color(mark)), mark) for mark in marks or ())
 
 
+def _swap(old, new):
+    """`old` を、親の同じ位置で `new` に差し替える。"""
+    parent = old.parent
+    at = parent.children.index(old)
+    parent.remove_widget(old)
+    parent.add_widget(new, index=at)
+
+
+def _same_cards(before, after):
+    """2つの案の並びが、選んだ印（`chosen`）を除いて同じか。"""
+    def plain(cards):
+        return [{name: value for name, value in card.items() if name != "chosen"} for card in cards or ()]
+    return plain(before) == plain(after)
+
+
 def _walk(widget):
     yield widget
     for child in list(getattr(widget, "children", ())):
@@ -307,6 +326,13 @@ class BenchWindow(object):
         self.hover = {"targets": [], "at": None, "box": None}
         #: 品の引きずり（置き場の登録も持つ）。`build_root` で作る。
         self.mover = None
+        #: 今出している案。`cards` は案の並び、`rows` は {案の鍵: 行}、`shown` は下の欄に出している案の鍵、
+        #: `make` は「これを作る」の箱。案を出していなければ `rows` は空。
+        self.ideas = {"cards": [], "rows": {}, "shown": None, "make": None}
+        #: 案ごとの下の欄 {案の鍵: 箱}。案の中身（`cards`）とマスの大きさ（`cell`）が同じ間は、描き直しても使い回す。
+        self.details = {"cards": [], "cell": None, "blocks": {}}
+        #: 置き場の品の相性の印 {持ち物の鍵: ラベル}。
+        self.badges = {}
 
         def closed(*args):
             self.unwatch()
@@ -446,6 +472,8 @@ class BenchWindow(object):
                 self.sub_label.text = text
         self.body.clear_widgets()
         self.hover["targets"] = []
+        self.ideas = {"cards": [], "rows": {}, "shown": None, "make": None}
+        self.badges = {}
         self.mover.clear()
         for role, zone in (model.get("zones") or {}).items():
             WIDTHS[role] = int((zone.get("cells") or (WIDTHS.get(role, 1), 1))[0])
@@ -521,12 +549,12 @@ class BenchWindow(object):
             widget.bind(pos=lambda wid, v, p=image: setattr(p, "pos", v))
             widget.add_widget(image)
         if info.get("badge"):
-            self.badge(widget, info["badge"])
+            self.badges[info["key"]] = self.badge(widget, info["badge"])
         self.hover_target(widget, info["key"])
         return widget
 
     def badge(self, widget, mark):
-        """品の右上の相性の印。暗い地に色つきの字。"""
+        """品の右上の相性の印。暗い地に色つきの字。印のラベルを返す。"""
         from kivy.graphics import Color, Rectangle
         from kivy.uix.label import Label
         kit = self.kit
@@ -543,6 +571,7 @@ class BenchWindow(object):
         widget.bind(pos=place, size=place)
         place()
         widget.add_widget(label)
+        return label
 
     def cells(self, cols, rows, cell):
         """マス目の入れ物。"""
@@ -803,6 +832,8 @@ class BenchWindow(object):
         # 案の行3つの下に絵の置き場（4マスぶんの高さ）を置くので、間を詰める
         box = self.column_box(spacing=6)
         result = model.get("result")
+        if result or not model.get("cards"):
+            self.details = {"cards": [], "cell": None, "blocks": {}}
         if result:
             box.add_widget(self.head_row(t("できた品")))
             box.add_widget(self.detail_block(result, made=True))
@@ -817,19 +848,84 @@ class BenchWindow(object):
                 box.add_widget(kit.label(model["cards_note"], panels.META, panels.DIM))
             box.add_widget(Widget())
             return box
+        if self.details["cell"] != cell_px() or not _same_cards(self.details["cards"], cards):
+            self.details = {"cards": cards, "cell": cell_px(), "blocks": {}}
+        rows = {}
         for card in cards:
-            box.add_widget(self.idea_row(card))
+            rows[card["key"]] = self.idea_row(card)
+            box.add_widget(rows[card["key"]])
         box.add_widget(_divider(kit))
         chosen = next((card for card in cards if card.get("chosen")), cards[0])
-        box.add_widget(self.detail_block(chosen))
+        box.add_widget(self.idea_detail(chosen))
         box.add_widget(Widget())
-        box.add_widget(self.wide_button({"text": chosen.get("button") or t(MAKE_LABEL),
-                                         "enabled": chosen.get("enabled"), "note": chosen.get("reason")},
-                                        self.on_make, key=chosen.get("key")))
+        make = self.make_button(chosen)
+        box.add_widget(make)
+        self.ideas = {"cards": cards, "rows": rows, "shown": chosen["key"], "make": make}
+        if len(self.details["blocks"]) < len(cards):
+            from kivy.clock import Clock
+            # 並べ直しが済んで下の欄の幅が決まってから、残りの案の分を作る
+            Clock.schedule_once(self.prepare_details, 0.05)
         return box
 
+    def make_button(self, card):
+        """選んだ案の「これを作る」。"""
+        return self.wide_button({"text": card.get("button") or t(MAKE_LABEL), "enabled": card.get("enabled"),
+                                 "note": card.get("reason")}, self.on_make, key=card["key"])
+
+    def idea_detail(self, card):
+        """案の下の欄。作ってあればそれを返す（前の列に載ったままなら外す）。"""
+        block = self.details["blocks"].get(card["key"])
+        if block is None:
+            block = self.details["blocks"][card["key"]] = self.detail_block(card)
+        if block.parent is not None:
+            block.parent.remove_widget(block)
+        block.size_hint_x = 1
+        return block
+
+    def prepare_details(self, *_args):
+        """まだ作っていない案の下の欄を、出している欄と同じ幅で作っておく。"""
+        shown = self.details["blocks"].get(self.ideas["shown"])
+        if shown is None or shown.parent is None:
+            return
+        for card in self.ideas["cards"]:
+            if card["key"] not in self.details["blocks"]:
+                block = self.details["blocks"][card["key"]] = self.detail_block(card)
+                block.size_hint_x = None
+                block.width = shown.width
+
+    def choose(self, cards):
+        """別の案を選んだ。案の行・下の欄・「これを作る」・置き場の品の相性の印だけを替える。
+
+        `cards` は選び直した後の案の並び。出している案と中身が違う、または印を付ける品が違うなら、
+        何もせずに偽を返す（呼んだ側が `render` で全部を描き直す）。
+        """
+        ideas = self.ideas
+        chosen = next((card for card in cards if card.get("chosen")), None)
+        if chosen is None or not ideas["rows"] or not _same_cards(ideas["cards"], cards):
+            return False
+        marks = chosen.get("marks_by_key") or {}
+        if set(marks) != set(self.badges):
+            return False
+        before = {card["key"]: bool(card.get("chosen")) for card in ideas["cards"]}
+        for card in cards:
+            if bool(card.get("chosen")) != before[card["key"]]:
+                row = self.idea_row(card)
+                _swap(ideas["rows"][card["key"]], row)
+                ideas["rows"][card["key"]] = row
+        if chosen["key"] != ideas["shown"]:
+            _swap(self.details["blocks"][ideas["shown"]], self.idea_detail(chosen))
+            make = self.make_button(chosen)
+            _swap(ideas["make"], make)
+            ideas["make"], ideas["shown"] = make, chosen["key"]
+        ideas["cards"] = cards
+        for key, mark in marks.items():
+            label = self.badges[key]
+            if label.text != mark:
+                label.text, label.color = mark, _mark_color(mark)
+        return True
+
     def idea_row(self, card):
-        """案の1行。方向と種類（変わるなら金）、レア度の四角と名前と見込みの幅の数、細い帯。押すと下の欄に出る。"""
+        """案の1行。方向と種類（変わるなら金）、レア度の四角と名前と見込みの幅の数、細い帯。押した瞬間に下の欄に出る。"""
         from kivy.uix.boxlayout import BoxLayout
         kit = self.kit
         on = bool(card.get("chosen"))
@@ -860,7 +956,7 @@ class BenchWindow(object):
         middle.add_widget(span)
         row.add_widget(middle)
         row.add_widget(self.thin_bar(card, bar_h))
-        row.bind(on_release=lambda *_a, key=card.get("key"): self.on_choose(key))
+        row.bind(on_press=lambda *_a, key=card.get("key"): self.on_choose(key))
         return row
 
     def thin_bar(self, info, height):
