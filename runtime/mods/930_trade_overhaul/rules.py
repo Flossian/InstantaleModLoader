@@ -244,12 +244,26 @@ def make_seeks(answers, barred, day, rng):
     return {"made": day, "until": day + rng.randint(*SEEK_DAYS), "rows": rows}
 
 
+def special_due(shop, day, ids):
+    """目玉を決め直す頃か。`ids` は今の棚の品の id。
+
+    期限の間でも、決めたときの棚の品が1つも残っていなければ決め直す（312 の入れ替えで品の id が全部替わる）。
+    目玉が買われただけなら、ほかの品が残っているので決め直さない。
+    """
+    found = shop.get("special") or {}
+    made, until = found.get("made"), found.get("until")
+    if not isinstance(made, int) or not isinstance(until, int) or not made <= day < until:
+        return True
+    shelf = found.get("shelf")
+    return bool(shelf) and not set(shelf) & set(ids)
+
+
 def make_specials(ids, stars, day, percent, rng):
-    """目玉の品。`ids` は店の品の id。"""
+    """目玉の品。`ids` は店の品の id（決めたときの棚として `shelf` に控える）。"""
     count = 2 if stars >= STAR_SPECIAL else 1
     pool = sorted(ids)
     picked = [pool.pop(rng.randrange(len(pool))) for _ in range(min(count, len(pool)))]
-    return {"made": day, "until": day + SPECIAL_DAYS, "ids": picked, "percent": int(percent)}
+    return {"made": day, "until": day + SPECIAL_DAYS, "ids": picked, "percent": int(percent), "shelf": sorted(ids)}
 
 
 def live_specials(shop, day):
@@ -270,6 +284,12 @@ def patience_left(shop, day):
 
 def spend_patience(shop, day, left):
     shop["haggle"] = {"day": day, "used": PATIENCE - left}
+
+
+def forgettable(shop, day):
+    """消してよい控えか（訪ねただけの店が溜まらないように）。取引の点・探し物・目玉・その日に使った根気があれば残す。"""
+    return (not shop.get("points") and seek_due(shop, day) and not live_specials(shop, day)
+            and patience_left(shop, day) == PATIENCE)
 
 
 def record_deal(shop, day, sold_kinds):

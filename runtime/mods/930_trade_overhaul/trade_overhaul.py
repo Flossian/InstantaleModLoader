@@ -249,9 +249,7 @@ def apply(ctx):
                 write("WARN record: the world or the day is unknown; not kept")
                 return None
             result = fn(shops.setdefault(shop_key, {}))
-            # 取引をしておらず、探し物も目玉も過ぎた店の控えは消す（訪ねただけの店が溜まらないように）
-            for old in [k for k, row in shops.items() if k != shop_key and not row.get("points")
-                        and rules.seek_due(row, day) and not rules.live_specials(row, day)]:
+            for old in [k for k, row in shops.items() if k != shop_key and rules.forgettable(row, day)]:
                 del shops[old]
             worlds.save(key)
         tariff["rev"] += 1
@@ -362,14 +360,11 @@ def apply(ctx):
     def begin_special(app, shop):
         """目玉の品を決め直す頃なら決める。"""
         day = ui.game_day(app)
-        record = record_of(app, shop["key"])
-        made = record.get("special") or {}
-        if SPECIAL_PCT <= 0 or day is None or (isinstance(made.get("made"), int) and isinstance(made.get("until"), int)
-                                               and made["made"] <= day < made["until"]):
+        if SPECIAL_PCT <= 0 or day is None:
             return
         ids = [str(getattr(item, "id", "")) for _key, item in _items_of(items.inventory_of(shop["keeper"]))
                if price_of(item, rules.BUY)]
-        if not ids:
+        if not ids or not rules.special_due(record_of(app, shop["key"]), day, ids):
             return
 
         def put(row):
@@ -860,19 +855,74 @@ def apply(ctx):
         return any(grid.is_valid_placement(x, y, width, height)
                    for y in range(int(grid.rows) - height + 1) for x in range(int(grid.cols) - width + 1))
 
-    def hand_over(app, found, side, item, widget, price):
-        """品1つを売り買いする。できなければ、品と額を元へ戻して偽を返す。
+    def put_back(grid, item, widget):
+        """渡せなかった品を元のグリッドへ戻す。元のマスが先に渡した品で埋まっていれば、空いている所へ置く。"""
+        width, height = size_of(item)
+        pos = getattr(item, "grid_pos", None)
+        try:
+            if isinstance(pos, (list, tuple)) and len(pos) >= 2 \
+                    and grid.is_valid_placement(int(pos[0]), int(pos[1]), width, height):
+                grid.place_existing_item(widget)
+            elif room(grid, width, height):
+                grid.place_new_item(widget)
+            else:
+                # 品は持ち主の手元に在る。次に画面を開いたときにゲームが並べ直す
+                write("WARN deal: no room to put {!r} back".format(getattr(item, "name", None)))
+        except Exception:
+            ctx.log_exc("trade: cannot put the item back")
 
-        成否は所持金が動いたかで見る。ゲームの `Item.sell` は所持金だけを動かし、
+    def move(source, target, side, key, item, widget):
+        """代金の動いた品を相手へ移す。移せなければ、持ち物と部品を元の側へ戻して偽を返す。"""
+        taker = holder(rules.SELL if side == rules.BUY else rules.BUY)
+        mine, theirs = items.inventory_of(holder(side)), items.inventory_of(taker)
+        spot, placed = getattr(item, "grid_pos", None), False
+        spot = list(spot) if isinstance(spot, (list, tuple)) else spot
+        try:
+            target.place_new_item(widget)
+            placed = True
+            widget.change_inventory(target)
+            return True
+        except Exception:
+            ctx.log_exc("trade: cannot move the item")
+        if any(held is item for _key, held in _items_of(theirs)):
+            # 品は渡っていて、残りの後始末だけが落ちた
+            if mine.get(key) is item:
+                del mine[key]
+            widget.inventory, item.obtainer = target, taker
+            return True
+        if placed:
+            # 取ったマスを空ける（ゲームの `clear_current_slots` は部品の `inventory` のマスを空ける）
+            widget.inventory = target
+            try:
+                widget.clear_current_slots()
+            except Exception:
+                ctx.log_exc("trade: cannot free the slots")
+        widget.inventory = source
+        mine.setdefault(key, item)
+        item.grid_pos = spot
+        return False
+
+    def hand_over(app, found, side, key, item, widget, price):
+        """品1つを売り買いする。できなければ、品・額・所持金を元へ戻して偽を返す。
+
+        代金が通ったかは所持金が動いたかで見る。ゲームの `Item.sell` は所持金だけを動かし、
         品の持ち主は続く `change_inventory` で替わる（`Item.buy` は中で持ち主も替える）。
         """
-        target = found[rules.SELL if side == rules.BUY else rules.BUY]
-        key = prices.BUY if side == rules.BUY else prices.SELL
-        before = items.attr_get(attributes(item), key)
+        source, target = found[side], found[rules.SELL if side == rules.BUY else rules.BUY]
         if not room(target, *size_of(item)):
-            widget.occupy_original_slots()
+            put_back(source, item, widget)
             return False
-        items.attr_set(attributes(item), key, price)
+        keeper = view["shop"]["keeper"]
+        before, keeper_gold = dict(attributes(item)), getattr(keeper, "gold", None)
+
+        def restore():
+            found_now = attributes(item)
+            found_now.clear()
+            found_now.update(before)
+            item.obtainer = holder(side)
+            put_back(source, item, widget)
+            return False
+        items.attr_set(attributes(item), prices.BUY if side == rules.BUY else prices.SELL, price)
         gold, raised = ui.gold_of(app) or 0, False
         try:
             item.buy() if side == rules.BUY else item.sell()
@@ -881,12 +931,13 @@ def apply(ctx):
             ctx.log_exc("trade: the game could not {} the item".format(side))
         # 額が 0 の品は所持金が動かないので、例外が出なければ通ったとみなす
         if (ui.gold_of(app) or 0) == gold and (raised or price >= 1):
-            items.attr_set(attributes(item), key, before)
-            widget.occupy_original_slots()
-            return False
-        target.place_new_item(widget)
-        widget.change_inventory(target)
-        return True
+            return restore()
+        if move(source, target, side, key, item, widget):
+            return True
+        ui.set_gold(app, gold, on_error=write)
+        if keeper_gold is not None:
+            keeper.gold = keeper_gold
+        return restore()
 
     def deal_pressed():
         """「取引する」。台の品をまとめて売り買いする。売る品を先に渡す（その代金で買えるように）。"""
@@ -901,17 +952,17 @@ def apply(ctx):
             return
         amounts = rules.split([(side, price) for side, _k, _i, price in entries], deal["standing"])
         day, seeks = ui.game_day(app), dict(tariff_now(app)["seeks"])
-        jobs = [(side, item, found["widgets"][id(item)], amount, kind_of(item) if id(item) not in tariff["plain"] else None)
-                for (side, _k, item, _p), amount in zip(entries, amounts)]
+        jobs = [(side, key, item, amount, kind_of(item) if id(item) not in tariff["plain"] else None)
+                for (side, key, item, _p), amount in zip(entries, amounts)]
         gold = ui.gold_of(app) or 0
-        for _side, _item, widget, _amount, _kind in jobs:
-            widget.clear_current_slots()
+        for _side, _key, item, _amount, _kind in jobs:
+            found["widgets"][id(item)].clear_current_slots()
         # 大きい品から置く（`rules.receive` と同じ順）
-        jobs.sort(key=lambda job: (job[0] == rules.BUY, -size_of(job[1])[0] * size_of(job[1])[1], -size_of(job[1])[1]))
+        jobs.sort(key=lambda job: (job[0] == rules.BUY, -size_of(job[2])[0] * size_of(job[2])[1], -size_of(job[2])[1]))
         failed, kinds, paid = [], [], 0
-        for side, item, widget, amount, kind in jobs:
+        for side, key, item, amount, kind in jobs:
             name = getattr(item, "name", "") or ""
-            if not hand_over(app, found, side, item, widget, amount):
+            if not hand_over(app, found, side, key, item, found["widgets"][id(item)], amount):
                 failed.append(name)
                 write("WARN deal: {} {!r} for {} did not go through".format(side, name, amount))
                 continue

@@ -105,9 +105,9 @@ FREE_PREFIX = equipment.FREE_PREFIX
 
 STORE_ATTR = "_instantale_equipment_bonuses_store"
 
-#: 成長の品が節目を越えたときに本文へ出す行。
 #: 値段の内訳に出す見出し（ローダの `prices.breakdown`）。
 PRICE_NOTE = i18n.mark("威光")
+#: 成長の品が節目を越えたときに本文へ出す行。
 GROWTH_LINE_TEXT = i18n.mark("（{name}が手に馴染んできた: 討伐 {kills}）")
 
 

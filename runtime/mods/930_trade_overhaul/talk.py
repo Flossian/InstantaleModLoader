@@ -73,6 +73,7 @@ SEEK_PROMPT = """あなたは TRPG の GM の補佐だ。
 この世界に無い物や出来事は書かないこと。"""
 
 NONE_TEXT = "特になし"
+UNKNOWN_TEXT = "不明"
 NO_WORDS = "（何も言わず、額だけを示した）"
 SIDE_WORDS = {rules.BUY: "買う品", rules.SELL: "売る品"}
 
@@ -80,15 +81,19 @@ HAGGLE_FIELDS = {"weight": (int, ...), "accept": (str, ...), "counter": (str, ..
 SEEK_FIELDS = tuple("{}_{}".format(name, index) for index in (1, 2) for name in ("kind", "reason"))
 
 
-def clean(text):
-    """空白を1つに畳む（切らない）。空なら「特になし」。"""
-    return frames.short(text or "", None, collapse=True) or NONE_TEXT
+def clean(value):
+    """空白を1つに畳む（切らない）。文の並び（関係の印・感情の文）は1行に繋ぐ。空なら「特になし」。"""
+    if isinstance(value, (list, tuple)):
+        value = "、".join(str(part) for part in value if part)
+    return frames.short(value or "", None, collapse=True) or NONE_TEXT
 
 
 def keeper_block(info):
     """`info` は `keeper`・`facility`・`area`・`profile`・`personality`・`speech`・`relation`・`feeling`・`affinity`・`life_log`。"""
-    return KEEPER_BLOCK.format(**{key: value if key in ("affinity", "life_log") else clean(value)
-                                  for key, value in info.items()})
+    row = {key: value if key in ("affinity", "life_log") else clean(value) for key, value in info.items()}
+    if row["affinity"] is None:
+        row["affinity"] = UNKNOWN_TEXT
+    return KEEPER_BLOCK.format(**row)
 
 
 def ask_text(standing, asked, sides, money):

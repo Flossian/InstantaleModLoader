@@ -10,6 +10,8 @@
   商談台   … 偽のゲームで「売買する」→ 台へ載せる → 値切る → 取引までを通す。
              所持金と品の持ち主、探し物を超えた分の額、目玉、売れない品、盗品買取商と MOD の人物の店では開かない、
              待つ間に閉じた回は根気が減らない、画面を閉じるとゲームの画面も閉じる
+  取引の失敗 … 品が途中で移せない・ゲームが売り買いを断る回に、所持金・品・マスが食い違わない
+  控えの残り方 … その日に根気を使った店の控えは残る。棚が入れ替わったら目玉を選び直し、買われただけなら選び直さない
 
 偽のゲーム（`FakeGame`）は Kivy を使わない。画面の絵は別に確かめる（ここでは描く中身の辞書だけを見る）。
 """
@@ -102,8 +104,13 @@ class Grid(Node):
 
     def occupy(self, widget):
         item = widget.item_instance
+        if not self.is_valid_placement(*item.grid_pos, item.width_slots, item.height_slots):
+            overlaps.append(item.name)
         for cell in self.cells(item, *item.grid_pos):
             self.slots[cell] = widget
+
+    def place_existing_item(self, widget):
+        self.occupy(widget)
 
     def place_new_item(self, widget):
         w, h = widget.item_instance.width_slots, widget.item_instance.height_slots
@@ -125,9 +132,6 @@ class Widget(Node):
     def clear_current_slots(self):
         for cell in [cell for cell, widget in self.inventory.slots.items() if widget is self]:
             del self.inventory.slots[cell]
-
-    def occupy_original_slots(self):
-        self.inventory.occupy(self)
 
     def change_inventory(self, grid):
         key = next(k for k, v in self.inventory.obtainer.inventory.items() if v is self.item_instance)
@@ -193,8 +197,12 @@ class FakeGame(object):
 
 
 class FakeCtx(object):
+    #: 包んだ関数。ローダの窓口は世代ごとに1回しか包まないので、`apply` し直しても同じものを使う。
+    hooks = {}
+
     def __init__(self):
-        self.hooks = {}
+        #: 検査がわざと起こした例外のログを受ける並び。None なら、例外のログを失敗とみなす。
+        self.errors = None
         self.mod_dir, self.mod_name, self.generation = MOD_DIR, "930_trade_overhaul", 1
 
     def wrap(self, target, **_options):
@@ -210,7 +218,9 @@ class FakeCtx(object):
         pass
 
     def log_exc(self, message):
-        raise AssertionError(message)
+        if self.errors is None:
+            raise AssertionError(message)
+        self.errors.append(message)
 
     def superseded(self):
         return False
@@ -250,6 +260,8 @@ class Window(object):
 
 
 log = []
+#: 埋まっているマスへ重ねて置いた品の名前。
+overlaps = []
 replies = {"seek": [], "haggle": []}
 asked = []
 gate = threading.Event()
@@ -354,6 +366,18 @@ def test_rules():
     check("根気は日が変わると戻る", rules.patience_left(shop, 101) == 1 and rules.patience_left(shop, 102) == 3)
     special = rules.make_specials(["1", "2", "3"], 2, 100, 30, rng)
     check("★2 で目玉が2品", len(special["ids"]) == 2 and len(set(special["ids"])) == 2, special)
+    stock = {"special": rules.make_specials(["1", "2", "3"], 0, 100, 30, rng)}
+    left = [ident for ident in ("1", "2", "3") if ident not in stock["special"]["ids"]]
+    check("目玉が買われただけなら選び直さない", not rules.special_due(stock, 102, left))
+    check("棚が全部入れ替わったら選び直す", rules.special_due(stock, 102, ["8", "9"]))
+    check("期限が過ぎたら選び直す", rules.special_due(stock, 110, ["1", "2", "3"]) and rules.special_due({}, 100, ["1"]))
+    check("棚の控えの無い目玉は期限まで待つ", not rules.special_due(
+        {"special": {"made": 100, "until": 110, "ids": ["1"], "percent": 30}}, 102, ["8"]))
+    tired = {}
+    rules.spend_patience(tired, 100, 0)
+    check("その日に根気を使った店の控えは消さない", not rules.forgettable(tired, 100) and rules.forgettable(tired, 101))
+    check("取引・探し物・目玉のある店の控えは消さない", rules.forgettable({}, 100) and not any(
+        rules.forgettable(row, 102) for row in ({"points": 1}, stock, {"seek": seek})))
     check("目玉は10日", rules.live_specials({"special": special}, 109) and not rules.live_specials({"special": special}, 110))
 
 
@@ -370,6 +394,10 @@ def test_talk():
     check("答えの読み取り", talk.read_haggle(raw, "頼む") == {
         "weight": 3, "accept": "いいぜ", "counter": "なら 半分", "refuse": ""}, talk.read_haggle(raw, "頼む"))
     check("言い分が無ければ重みは 0", talk.read_haggle(raw, "  ")["weight"] == 0 and talk.read_haggle("x", "a") is None)
+    info.update(relation=["顔なじみ", "頼りにしている"], feeling=["警戒心がある", "少し見直した"], affinity=None)
+    block = talk.keeper_block(info)
+    check("関係と感情が並びでも、1行の文で載る", "関係: 顔なじみ、頼りにしている\n" in block
+          and "感情: 警戒心がある、少し見直した（好感度 不明）" in block, block)
     prompt = talk.seek_prompt(info, "海沿い", {"weapon"})
     check("探し物の頼みに、並んでいる種類は載らない", "- metal:" in prompt and "- weapon:" not in prompt)
 
@@ -609,10 +637,168 @@ def test_desk():
         check("英語: 差し引きの欄と特典", mod.t(mod.DEAL_LABEL) == "Trade" and mod.t(mod.NO_GOLD) == "Not enough money")
 
 
+def open_shop(game):
+    """商談台を開いたところまで。`(ctx, store, 予約を空にする関数, 開く関数)`。"""
+    queue, kivy_window = install(game)
+    store = mod._store()
+    store.update(worlds=None, window=None, rng=FixedRng(3))
+    shop_info.reset()
+    ctx = FakeCtx()
+    mod.apply(ctx)
+
+    def settle():
+        for _ in range(50):
+            for thread in [t for t in threading.enumerate() if t.name.startswith("trade_overhaul")]:
+                thread.join(5)
+            if not queue:
+                return
+            queue.pop(0)()
+
+    def press_trade():
+        def orig(_self, *_args, **_kwargs):
+            game.show()
+            kivy_window.children = [game.root]
+        ctx.hooks[twin_windows.TARGETS[twin_windows.OPEN]](orig, game.app, game.keeper, game.app.player, "店", "shop")
+        settle()
+        return store["window"]
+    return ctx, store, settle, press_trade
+
+
+def test_failures():
+    print("取引の失敗")
+
+    def broken(stage):
+        """品の移動が `stage` で落ちる部品の `change_inventory`。"""
+        def change_inventory(self, grid):
+            mine, theirs = self.inventory.obtainer.inventory, grid.obtainer.inventory
+            key = next(k for k, v in mine.items() if v is self.item_instance)
+            if stage != "before":
+                held = mine[key]
+                if stage == "between":
+                    del mine[key]
+                else:
+                    theirs[key] = held
+            raise KeyError(key)
+        return change_inventory
+
+    def tidy(game):
+        """品がちょうど1人の持ち物に在り、持ち主と合っていて、どのマスも重なっていないか。"""
+        sides = (game.keeper, game.app.player)
+        held = [(item.id, side) for side in sides for item in side.inventory.values()]
+        return len(held) == 8 and len({ident for ident, _side in held}) == 8 and not overlaps and all(
+            item.obtainer is side for side in sides for item in side.inventory.values())
+
+    def cells_ok(game):
+        """グリッドの埋まったマスが、持ち物の品の大きさの合計と合うか。"""
+        return all(len(grid.slots) == sum(i.width_slots * i.height_slots for i in grid.obtainer.inventory.values())
+                   for grid in game.root.children[0].children if isinstance(grid, Grid))
+
+    real = Widget.change_inventory
+    for stage, arrived in (("before", False), ("between", False), ("after", True)):
+        game = FakeGame()
+        player, keeper = game.app.player, game.keeper
+        ctx, store, settle, press_trade = open_shop(game)
+        ctx.errors = []
+        del overlaps[:]
+        win = press_trade()
+        store["worlds"].load("W×ヨルグ")["shops"]["1/3"].update(seek={"made": 100, "until": 112, "rows": []}, special={
+            "made": 100, "until": 110, "ids": [], "percent": 30})
+        win.on["quick"]("21", SELL)
+        win.on["quick"]("22", SELL)
+        worth = {i["key"]: int(i["price"]) for i in win.model["sell"]["items"]}
+        gold, purse = player.gold, keeper.gold
+        calls = []
+
+        def once(self, grid):
+            calls.append(self.item_instance.id)
+            (broken(stage) if len(calls) == 1 else real)(self, grid)
+        Widget.change_inventory = once
+        try:
+            win.on["deal"]()
+        finally:
+            Widget.change_inventory = real
+        settle()
+        first, second = calls
+        check("移動が落ちても残りの品は渡る（{}）".format(stage), second in keeper.inventory and len(ctx.errors) == 1,
+              (calls, ctx.errors))
+        check("落ちた品は片方の持ち物にだけ在る（{}）".format(stage), tidy(game) and (first in keeper.inventory) == arrived,
+              (sorted(keeper.inventory), sorted(player.inventory), overlaps))
+        check("所持金は渡った品の分だけ動く（{}）".format(stage), keeper.gold == purse
+              and player.gold - gold == worth[second] + (worth[first] if arrived else 0), (gold, player.gold, worth))
+        check("マスの空きが持ち物と合う（{}）".format(stage), cells_ok(game))
+        check("後始末まで進む（{}）".format(stage), game.app.saved == 1 and not win.model["sell"]["items"]
+              and bool(win.model["keeper"]["line"]) != arrived, win.model["keeper"])
+        if not arrived:
+            check("戻した品は元の額のまま（{}）".format(stage), {i["key"]: i for i in win.model["mine"]["items"]}[first]["price"]
+                  == str(worth[first]), win.model["mine"]["items"])
+        win.dismiss()
+        settle()
+
+    # 売る品の片方を断られて代金が足りず、買う品の元のマスは先に売った品で埋まっている
+    game = FakeGame()
+    player, keeper = game.app.player, game.keeper
+    ctx, store, settle, press_trade = open_shop(game)
+    ctx.errors = []
+    del overlaps[:]
+    player.gold = 0
+    del keeper.inventory["14"]                      # 売った品が、傷薬の居た (1, 5) へ入る並びにする
+    win = press_trade()
+    store["worlds"].load("W×ヨルグ")["shops"]["1/3"].update(seek={"made": 100, "until": 112, "rows": []}, special={
+        "made": 100, "until": 110, "ids": [], "percent": 30})
+    player.inventory["21"].attributes["売価"] = player.inventory["21"].worth = 50
+    for key, side in (("21", SELL), ("22", SELL), ("12", BUY)):
+        win.on["quick"](key, side)
+    check("売る品の代金を当てにして買える", win.model["deal_button"]["enabled"], win.model["net"])
+
+    def refuse():
+        raise RuntimeError("the game refused")
+    player.inventory["22"].sell = refuse
+    win.on["deal"]()
+    settle()
+    spots = {item.id: tuple(item.grid_pos) for item in keeper.inventory.values()}
+    check("売れた品が、買う品の居たマスに入る", spots.get("21") == (1, 5), spots)
+    check("買えなかった品は、空いている所へ戻る", "12" in spots and spots["12"] != (1, 5) and not overlaps and cells_ok(game),
+          (spots, overlaps))
+    check("所持金は売れた品の分だけ", player.gold == 50 and "22" in player.inventory, player.gold)
+    win.dismiss()
+    settle()
+
+
+def test_records():
+    print("控えの残り方")
+    game = FakeGame()
+    _ctx, store, settle, press_trade = open_shop(game)
+    win = press_trade()
+    shops = store["worlds"].load("W×ヨルグ")["shops"]
+    shops.update({"1/8": {"haggle": {"day": 99, "used": 3}}, "1/9": {"haggle": {"day": 100, "used": 3}}})
+    special = shops["1/3"]["special"]["ids"][0]
+    game.app.player.gold = 5000
+    win.on["quick"](special, BUY)
+    win.on["deal"]()
+    settle()
+    check("その日に根気を使った店の控えは残り、前の日の控えは消える", "1/9" in shops and "1/8" not in shops, sorted(shops))
+    win.dismiss()
+    settle()
+    win = press_trade()
+    check("目玉を買った後に開き直しても、次の目玉は出ない", shops["1/3"]["special"]["ids"] == [special]
+          and not any(i["special"] for i in win.model["shop"]["items"]), shops["1/3"]["special"])
+    win.dismiss()
+    settle()
+    game.keeper.inventory = {str(int(row[0]) + 80): Item(game, str(int(row[0]) + 80), *row[1:], game.keeper)
+                             for row in game.GOODS}
+    win = press_trade()
+    check("棚が入れ替わったら、新しい品から目玉を選ぶ", [i["key"] for i in win.model["shop"]["items"] if i["special"]]
+          == shops["1/3"]["special"]["ids"] and len(shops["1/3"]["special"]["ids"]) == 1, shops["1/3"]["special"])
+    win.dismiss()
+    settle()
+
+
 if __name__ == "__main__":
     test_rules()
     test_talk()
     test_desk()
+    test_failures()
+    test_records()
     for line in log:
         if "WARN" in line:
             print("  log", line)
