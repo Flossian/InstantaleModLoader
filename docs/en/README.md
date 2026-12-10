@@ -95,7 +95,7 @@ In the game, the text added by MODs (buttons, screens, and the instructions sent
 | --- | --- |
 | Japanese | Japanese |
 | English | English |
-| Others | Buttons and screens in English. Instructions sent to the LLM are not in English: they stay in Japanese mixed in, or are not added |
+| Others | English (there is no translation for those languages yet) |
 
 The menu sets only the language of the window and the settings screens. MOD text in the game follows the game's display language.
 Text that MODs generated earlier (names, descriptions, and records) stays in the language it was written in.
@@ -385,4 +385,4 @@ Also say whether the same thing happens when you start without injecting.
 Send it to the same place as in [CONTRIBUTING.md](CONTRIBUTING.md) (a GitHub Issue, or a DM on the official Discord or similar).
 If you are asked to collect logs, turn on debug mode (§3.4) and reproduce the problem.
 
-<!-- ja-source: 0=da39a3ee5e 1=5e8a3b109b 2:1=23f7d0c23e 3:1.1=b29539a64b 4:1.2=fee0add2b4 5:1.3=26934093ca 6:1.4=c7a3e99017 7:1.5=aa5871022b 8:2=e65520cadf 9:2.1=74f37ceb59 10:2.2=ce2c5e3311 11:2.3=c458bb7be4 12:2.4=d84ec6545c 13:3=4e3178e7d6 14:3.1=a4f0724bb0 15:3.2=01a470402c 16:3.3=6e0cb8ce50 17:3.4=c6150940fb 18:3.5=421ce8d2a6 19:3.6=e95bee5590 20:4=3042b39da0 21:5=dce7898bbc 22:6=f226896911 23:6.1=f943770f81 24:6.2=91d9718f65 25:6.3=1999d8e8b9 26:6.4=477e4ad81d 27:6.5=697bd1c3a4 -->
+<!-- ja-source: 0=da39a3ee5e 1=5e8a3b109b 2:1=23f7d0c23e 3:1.1=b29539a64b 4:1.2=fee0add2b4 5:1.3=26934093ca 6:1.4=c7a3e99017 7:1.5=1659d6d975 8:2=e65520cadf 9:2.1=74f37ceb59 10:2.2=ce2c5e3311 11:2.3=c458bb7be4 12:2.4=d84ec6545c 13:3=4e3178e7d6 14:3.1=a4f0724bb0 15:3.2=01a470402c 16:3.3=6e0cb8ce50 17:3.4=c6150940fb 18:3.5=421ce8d2a6 19:3.6=e95bee5590 20:4=3042b39da0 21:5=dce7898bbc 22:6=f226896911 23:6.1=f943770f81 24:6.2=91d9718f65 25:6.3=1999d8e8b9 26:6.4=477e4ad81d 27:6.5=697bd1c3a4 -->
