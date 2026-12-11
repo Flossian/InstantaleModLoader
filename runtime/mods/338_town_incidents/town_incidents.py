@@ -62,6 +62,10 @@ BOARD_TEXT = i18n.mark("掲示板に、{name}にまつわる依頼が新しく�
 #: 掲示板で出来事の依頼のボタンの題の後ろに付ける印（写しの文言だけ。セーブには素の題が残る）。
 #: 題は同じになることがあるので、どれを片付ければ出来事が終わるかはこの印で見分ける（VERIFICATION.md §3.97）。
 QUEST_MARK = i18n.mark("（街の出来事）")
+#: 急ぎの依頼に添える種類の名前と、放っておくとどうなるか（窓口 `quest_claims`）。
+URGENT_KIND = i18n.mark("街の出来事")
+URGENT_NOTE = i18n.mark("放っておくと、さらに悪くなる")
+URGENT_LAST = i18n.mark("いまがいちばん悪い。依頼を片付ければ収まる")
 #: 掲示板の依頼のボタンが呼ぶクラス（`QuestChoiceManager(app, quest_type, quest_id)`。GAME.md §2.9）。
 QUEST_CHOICE_CLS = "QuestChoiceManager"
 SOLVED_TEXT = i18n.mark("{town}の{name}は、これで収まるだろう。")
@@ -538,7 +542,9 @@ def apply(ctx):
             quest = event.get("quest")
             if quest and not incidents.is_good(event):
                 rows.append({"quest": str(quest), "area": str(event.get("area")),
-                             "why": "{}（{}）".format(name_of(event), stage_name(event))})
+                             "kind": t(URGENT_KIND),
+                             "why": "{}（{}）".format(name_of(event), stage_name(event)),
+                             "note": t(URGENT_NOTE if int(event.get("stage") or 1) < incidents.last_stage(event) else URGENT_LAST)})
         return rows
 
     def urgent_quests(app):

@@ -622,6 +622,17 @@ def scene_english_world():
                 "in Rivertown (lawfulness -10). It will be withdrawn 30 days after it was brought in."), note)
             check("どの言語の1行も二重に足さない", underworld.has_note("..." + note)
                   and underworld.has_note("..." + ja_note) and not underworld.has_note("..."))
+            check("掲示板に渡す概要は、足した1行と写った見出しを除く", [underworld.without_note(text) for text in (
+                "荷を運ぶ。" + ja_note, "Carry it." + note, "【裏の仕事】荷を運ぶ。" + ja_note,
+                "【裏の仕事・非公開】荷を運ぶ。", "[Underworld Job] Carry it." + note)]
+                  == ["荷を運ぶ。", "Carry it.", "荷を運ぶ。", "荷を運ぶ。", "Carry it."])
+            check("足した1行だけの概要は空になる", [underworld.without_note(text) for text in (
+                ja_note, note, "【裏の仕事】" + ja_note)] == ["", "", ""], underworld.without_note(ja_note))
+            check("足した1行と同じ形の見出しが写っていても、本文は残す", [underworld.without_note(text) for text in (
+                "【裏の仕事：密輸】荷を運ぶ。", "【裏の仕事：密輸】荷を運ぶ。" + ja_note)] == ["荷を運ぶ。", "荷を運ぶ。"])
+            check("関わりの無い見出しと、文の途中の見出しは残す", [underworld.without_note(text) for text in (
+                "【討伐依頼】狼を狩る。", "荷を運ぶ。【裏の仕事】", None)]
+                  == ["【討伐依頼】狼を狩る。", "荷を運ぶ。【裏の仕事】", ""])
             check("英語: 報酬の文の額（ゲームの訳の形）",
                   underworld.reward_amount("You received a reward of 450 gold.") == 450
                   and underworld.reward_amount("You received 450 gold.") is None)

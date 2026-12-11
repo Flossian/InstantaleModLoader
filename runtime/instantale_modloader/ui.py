@@ -952,6 +952,16 @@ def quest_of(app, quest_id):
     return None
 
 
+def story_quest_of(app, quest_id):
+    """物語の依頼。無ければ None。街の依頼とは別の表にあり、id が重なる（GAME.md §2.9.1）ので、呼ぶ側が種類を見て選ぶ。"""
+    save_data = frames.attr(app, "save_data_dict", None)
+    for store in (frames.attr(frames.attr(app, "world", None), "story_quests", None),
+                  save_data.get("story_quests") if isinstance(save_data, dict) else None):
+        if isinstance(store, dict) and quest_id in store:
+            return store[quest_id]
+    return None
+
+
 def remove_quest(app, quest_id, with_area=True):
     """MOD が作らせた依頼を世界から片付ける。消した所の名前の並びを返す（何も無ければ空）。
 

@@ -1,0 +1,23 @@
+{
+  "依頼掲示板": "Quest Board",
+  "受ける": "Take it",
+  "物語": "Story",
+  "あと{days}日": "{days} days left",
+  "スタミナ": "Stamina",
+  "依頼人": "Client",
+  "行き先": "Destination",
+  "難易度": "Difficulty",
+  "報酬": "Reward",
+  "難易度 {value}": "Difficulty {value}",
+  "主人公のレベルと同じ": "same as your level",
+  "主人公のレベル {level} より {gap} 高い": "{gap} above your level of {level}",
+  "主人公のレベル {level} より {gap} 低い": "{gap} below your level of {level}",
+  "「{text}」": "\"{text}\"",
+  "画像生成中…": "Generating image...",
+  "画像なし": "No image",
+  "いまは依頼が貼られていない。": "No quests are posted right now.",
+  "易しい": "Easy",
+  "互角": "Even",
+  "手ごわい": "Tough",
+  "危険": "Deadly"
+}

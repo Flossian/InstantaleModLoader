@@ -6,6 +6,7 @@
     包み方          同じ関数を対象の数だけ登録する。required は方式が分かっているときだけ立つ
     実体            読み込まれている方のモジュールを返す
     描き方の窓口    出す MOD の登録を合わせ、用済みは数えない。選んだ描き方はスレッドごと
+    背景を裏で描く  ゲームと同じ引数でプロンプトを作り、語をつないで描く。描画は1枚ずつ、待つ間に描けた同じ場所は描かない
 """
 import json
 import os
@@ -165,6 +166,106 @@ with imagegen.drawing_method("img2img"):
     worker.join()
 check("描き方はスレッドごと（別のスレッドには移らない）", seen.get("other") is None, seen)
 check("選ぶ口に出す名前", imagegen.METHOD_LABELS["chain"] == "txt2img→img2img")
+
+print("背景を裏で描く")
+from instantale_modloader import llm  # noqa: E402
+
+calls, gate, entered = [], _threading.Event(), _threading.Event()
+
+
+def fake_make(area_name, area_description, location_name, location_description):
+    calls.append(("make", area_name, area_description, location_name, location_description))
+    return types.SimpleNamespace(model_dump=lambda: {"prompt": words})
+
+
+def fake_draw(world_name, location, prompt):
+    calls.append(("draw", world_name, location, prompt))
+    entered.set()
+    gate.wait(5)
+    return "{}/{}.png".format(world_name, location)
+
+
+module_name = imagegen.BACKGROUND_FORMAT.format("sdcpp_cuda".replace("_", ""))
+sys.modules[module_name] = types.SimpleNamespace(generate_background_image=fake_draw)
+real_module = llm.prompt_module
+llm.prompt_module = lambda *_a: types.SimpleNamespace(background_image_creator_new_2=fake_make)
+try:
+    words = ["outdoor", " gate ", ""]
+    gate.set()
+    got = imagegen.draw_background("世界", "森", "森 - 入口")
+    check("ゲームと同じ引数で作り、語をつないで描く", got == "世界/森 - 入口.png" and calls
+          == [("make", "森", None, "森 - 入口", ""), ("draw", "世界", "森 - 入口", "outdoor, gate")], (got, calls))
+    words, calls[:] = [], []
+    check("プロンプトが空なら描かない", imagegen.draw_background("世界", "森", "森") is None and len(calls) == 1, calls)
+
+    ctx = FakeCtx()
+    imagegen.take_turns(ctx, "sdcpp_cuda")
+    check("包むのは描く入口5つ", sorted(target.split(":")[1] for target in ctx.wraps)
+          == sorted((imagegen.BACKGROUND_ENTRANCE,) + imagegen.CREATURE_ENTRANCES), list(ctx.wraps))
+    hook = ctx.wraps[module_name + ":" + imagegen.BACKGROUND_ENTRANCE][0]
+    portrait = ctx.wraps[imagegen.creature_targets("generate_character_image", "sdcpp_cuda")[0]][0]
+    calls[:] = []
+    gate.clear()
+    entered.clear()
+    results, order = {}, []
+    first = _threading.Thread(target=lambda: results.update(first=hook(fake_draw, "世界", "森", "a")))
+    first.start()
+    entered.wait(5)
+    same = _threading.Thread(target=lambda: results.update(same=hook(fake_draw, "世界", "森", "b")))
+    person = _threading.Thread(target=lambda: portrait(lambda *_a: order.append(len(calls)), "世界", "人"))
+    same.start()
+    person.start()
+    person.join(0.2)
+    check("描いている間、ほかの描画は待つ", person.is_alive() and order == [], order)
+    gate.set()
+    for thread in (first, same, person):
+        thread.join(5)
+    check("待つ間に描けた同じ場所は描き直さない", results == {"first": "世界/森.png", "same": "世界/森.png"}
+          and len(calls) == 1 and order == [1], (results, calls, order))
+    hook(fake_draw, "世界", "森", "c")
+    check("待たずに来た頼みは描く（再生成のボタン）", len(calls) == 2, calls)
+
+    gate.clear()
+    entered.clear()
+    person = _threading.Thread(target=lambda: portrait(fake_draw, "世界", "人", "p"))
+    person.start()
+    entered.wait(5)
+    again = _threading.Thread(target=lambda: results.update(again=hook(fake_draw, "世界", "森", "再")))
+    again.start()
+    again.join(0.2)
+    gate.set()
+    person.join(5)
+    again.join(5)
+    check("人物の絵を待った再生成も描く（待つ前に描けていた分は使い回さない）", calls[-1] == ("draw", "世界", "森", "再"), calls)
+
+    worlds = tempfile.mkdtemp()
+    real_worlds, imagegen.saves.worlds_dir = imagegen.saves.worlds_dir, lambda *_a: worlds
+    try:
+        ready = os.path.join(worlds, "世界", "backgrounds", "森 - 入口", "image.png")
+
+        def slow_make(*args):
+            os.makedirs(os.path.dirname(ready))
+            open(ready, "w").close()            # プロンプトを待っている間に、ゲームが描いた
+            return fake_make(*args)
+        llm.prompt_module = lambda *_a: types.SimpleNamespace(background_image_creator_new_2=slow_make)
+        words, calls[:] = ["gate"], []
+        check("プロンプトを待つ間にゲームが描いた場所は描かない", imagegen.draw_background("世界", "森", "森 - 入口") == ready
+              and [row[0] for row in calls] == ["make"], calls)
+        calls[:] = []
+        check("もう絵の在る場所は、プロンプトも作らない", imagegen.draw_background("世界", "森", "森 - 入口") == ready
+              and not calls, calls)
+    finally:
+        imagegen.saves.worlds_dir = real_worlds
+    calls[:] = [None, None]
+    try:
+        hook(lambda *_a: 1 / 0, "世界", "森", "d")
+    except ZeroDivisionError:
+        pass
+    hook(fake_draw, "世界", "谷", "e")
+    check("失敗しても錠を離す", len(calls) == 3, calls)
+finally:
+    llm.prompt_module = real_module
+    sys.modules.pop(module_name, None)
 
 print()
 if failures:

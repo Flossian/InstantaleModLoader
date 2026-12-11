@@ -1006,7 +1006,13 @@ ctx.hook("__main__:DisplayQuestChoice.execute")(lambda self, *a: self.execute(*a
 rival_quest = rules.live_in(bucket_of(module, app), "0")["quest"]
 urgent = quest_claims.urgent(app)
 check("困り事の依頼を急ぎとして窓口に置く", [(r["quest"], r["area"], r["owner"]) for r in urgent]
-      == [(rival_quest, "0", "338_town_incidents")] and "（" in urgent[0]["why"], urgent)
+      == [(rival_quest, "0", "338_town_incidents")] and "（" in urgent[0]["why"]
+      and (urgent[0]["kind"], urgent[0]["note"]) == ("街の出来事", "放っておくと、さらに悪くなる"), urgent)
+with_stage = rules.live_in(bucket_of(module, app), "0")
+stage_was, with_stage["stage"] = with_stage["stage"], rules.last_stage(with_stage)
+check("最後の段では、これ以上悪くならないことを添える", quest_claims.urgent(app)[0]["note"]
+      == "いまがいちばん悪い。依頼を片付ければ収まる", quest_claims.urgent(app))
+with_stage["stage"] = stage_was
 held, release = threading.Event(), threading.Event()
 
 

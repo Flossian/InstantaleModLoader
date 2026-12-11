@@ -69,6 +69,8 @@ BRIEF_TEXT = i18n.mark(
 REWARD_MARK = "の報酬を受け取った"
 #: 報酬の文のゲームの正規表現の訳の表の原文（日本語でない世界の文は `i18n.game_patterns` の訳の形で読む）。
 REWARD_PATTERN = "(\\d+)ゴールドの報酬を受け取った。"
+#: 生成の指示（`BRIEF_TEXT`）の頭の、括弧で囲んだ見出し。
+_HEAD = re.compile(r"[【\[][^】\]]*[】\]]")
 _AMOUNT = re.compile(r"([0-9][0-9,]*)")
 
 
@@ -131,6 +133,36 @@ def has_note(summary):
         return False
     marks = [NOTE_MARK] + [t(NOTE_MARK, _lang=code) for code in t.languages()]
     return any(mark in summary for mark in marks)
+
+
+def _note_at(summary):
+    """`note` が足した1行の始まる位置（どれかの言語の形で、末尾にあるもの）。無ければ None。"""
+    for template in [NOTE_TEXT] + [t(NOTE_TEXT, _lang=code) for code in t.languages()]:
+        form = re.sub(r"\\\{\w+\\\}", lambda _m: r"[^【】\[\]\n]+?", re.escape(template.strip()))
+        found = re.search(form + r"\s*$", summary)
+        if found:
+            return found.start()
+    return None
+
+
+def without_note(summary):
+    """依頼の概要から、末尾に足した1行（`note`）と、モデルが写した生成の指示の見出しを除いた文。
+
+    足した1行も同じ語の見出しで始まるので、先に1行を丸ごと切る。形の合わない1行（前の版の文）は目印で切る。
+    """
+    if not isinstance(summary, str):
+        return ""
+    summary = summary.strip()
+    summary = summary[:_note_at(summary)].rstrip()
+    copied = _HEAD.match(summary)
+    for brief in [BRIEF_TEXT] + [t(BRIEF_TEXT, _lang=code) for code in t.languages()]:
+        head = _HEAD.match(brief.strip())
+        if copied and head and head.group()[1:-1].lower() in copied.group().lower():   # 「【裏の仕事・非公開】」の形も
+            summary = summary[copied.end():].lstrip()
+            break
+    cuts = [summary.find(mark) for mark in [NOTE_MARK] + [t(NOTE_MARK, _lang=code) for code in t.languages()]
+            if mark and mark in summary]
+    return summary[:min(cuts)].rstrip() if cuts else summary
 
 
 def reward_amount(text):

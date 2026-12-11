@@ -50,6 +50,8 @@ LOOKING_TEXT = i18n.mark("{broker}が帳面をめくり、回せる仕事を探�
 JOB_FOUND_TEXT = i18n.mark("「{name}の仕事だ。報酬は表の相場の{mult}倍。下手を打てば{town}には居られなくなる」{broker}が声を潜めた。")
 NO_JOB_TEXT = i18n.mark("「今は回せる仕事が無い」")
 JOB_DONE_TEXT = i18n.mark("{town}の官憲が、{name}の下手人を追い始めた。（手配度 {before} → {after}）")
+#: 掲示板の画面（窓口 `board`）へ渡す、片付けたときに下がる手配度の行。
+LOSS_LABEL = i18n.mark("{town}の手配度")
 #: 名前が引けないときの呼び名（画面に出す文にだけ入れる。生成のプロンプトに入る街の名前は原文のまま）。
 UNTITLED_JOB = i18n.mark("名も無い仕事")
 TOWN_FALLBACK = i18n.mark("この街")
@@ -227,6 +229,30 @@ def install(env):
     def show_board(app):
         """一覧を開く（窓口が次のフレームで組み直して塗る）。開いているなら組み直すだけ。"""
         env.open_screen(app, BOARD_SCREEN, {})
+
+    def listing(app):
+        """いま裏の依頼掲示板の一覧を出しているか。掲示板を画面で見せる MOD のために、ローダの窓口 `board` に置く。"""
+        row = choices.opened(app)
+        if row is None or row.get("owner") != env.choices_owner or row.get("name") != BOARD_SCREEN \
+                or office_of(app) is None:
+            return None
+        return {"title": i18n.game(OFFICIAL_BOARD_LABEL), "search": t(SEARCH_LABEL)}
+
+    def quest_note(app, quest_id):
+        """裏の仕事の種類・報酬の倍率・取り下げまでの日数・下がる手配度。ローダの窓口 `board` に置く。"""
+        with worlds.lock:
+            job = dict(jobs_of(app)[1].get(str(quest_id)) or {})
+        if not job:
+            return None
+        kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
+        day, made = ui.game_day(app), job.get("day")
+        loss = max(0, int(job.get("loss") or 0))
+        town = ui.area_name(app, str(job.get("area") or ""), fallback=t(TOWN_FALLBACK), limit=None)
+        return {"kind": t(kind["name"]), "mult": float(job.get("mult") or 1.0),
+                "days": max(0, made + DEADLINE_DAYS - day) if isinstance(made, int) and day is not None else None,
+                "summary": underworld.without_note(ui.quest_value(ui.quest_of(app, str(quest_id)),
+                                                                  "request_summary", "")),
+                "rows": [(t(LOSS_LABEL, town=town), "-{}".format(loss), "loss")] if loss else []}
 
     def close_board(app):
         write("underworld: closed the board")
@@ -527,6 +553,8 @@ def install(env):
 
     durations.on_days(env.owner + ":underworld", ctx, after=after_days, write=write)
     board.declare_kept_off(env.owner, ctx, kept_off)
+    board.declare_listing(env.owner, ctx, listing)
+    board.declare_notes(env.owner, ctx, quest_note)
     quest_clients.declare(env.owner, ctx, client_rows)
     env.underworld_banned = banned
     env.on_refresh(on_refresh)

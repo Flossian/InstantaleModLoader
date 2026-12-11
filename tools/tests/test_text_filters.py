@@ -7,6 +7,7 @@
   出さない … DROP で残りの MOD と orig を呼ばない
   形    … 位置で来ても名前で来ても、来た形のまま差し替える。app（self）を渡す
   守り  … fn が投げてもその MOD は何もしなかったことにして続ける。用済みの ctx の登録は呼ばない
+  知らせ … 出た行だけを、書き換えが済んだ文で、出た後に渡す。投げても本文は出る
   包み  … 1つの世代につき1枚。登録が無ければ素通し
 """
 import os
@@ -80,6 +81,19 @@ check("位置で来たら位置のまま（残りの引数も渡す）", shown[-
 shown.clear()
 hook(orig, app)
 check("文が来ていなければ足さない", shown[-1] == (None, (), {}), shown[-1])
+
+print("[知らせ]")
+told = []
+tf.on_shown("reader", ctx, lambda text, a: told.append((text, a is app, shown[-1][0])))
+tf.on_shown("broken", ctx, lambda text, a: 1 / 0, write=lambda line: None)
+shown.clear()
+check("戻り値は変えない", hook(orig, app, "A行") == "drawn")
+check("書き換えの済んだ文を、出た後に知らせる", told == [("B行+old", True, "B行+old")], told)
+tf.on("hide", ctx, lambda text, a: tf.DROP)
+hook(orig, app, "A行")
+check("出さなかった行は知らせない", len(told) == 1, told)
+tf.off("hide")
+check("off で知らせも下げる", tf.off("reader") and tf.off("broken") and not tf.off("reader"))
 
 print("[出さない]")
 tf.on("drop", ctx, lambda text, a: tf.DROP if isinstance(text, str) and "伏せる" in text else None)

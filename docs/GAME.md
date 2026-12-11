@@ -795,7 +795,7 @@ MOD からの書き方はこうなる。
 - `quest_type` は `'settlement_quest'`。
   クエスト辞書の `quest_type` フィールド（`'normal_quest'` など）とは別の値の体系で、セーブの値をそのまま渡すと `KeyError` で落ちる
 - `QuestChoiceManager.__init__` は `'settlement_quest'` なら `world.quests` を引き、それ以外の語はすべて `story_quests` を引く（`206_` の総当たり。ストーリー依頼の id は12語とも通った）。
-  掲示板の物語の依頼は `'story_quest'` で来るとみられる（exe の定数の並びからの推定。実プレイの値は未測定）。
+  掲示板の物語の依頼は `'story_quest'` で来る（2026-12-11 の実機）。
   `story_quests` の id は 0〜4 で、`world.quests` の id と重なる。
   id だけで `world.quests` を引くと別の依頼を取り違える（`318_` の版3までがそうだった）
 - 依頼生成の入口は `QuestSearchManager`。
@@ -2906,6 +2906,8 @@ process_choice(AreaMoveManager,       '馬車(1000G)' / '徒歩(3ヵ月)')
   道中で体力を使うものは実機ではまだ起きていない（休むの選択肢が出なかった）
 - 依頼を受けられるのは体力が上限の半分より多いときだけ。
   ギルドの掲示板で「疲労が酷い。クエストを受けられるような状態ではない...」と断られる。
+  断るのは掲示板を開く段（`DisplayQuestChoice`）だけで、`QuestChoiceManager` と `QuestStartManager` は見ない。
+  `336_crime_overhaul` の裏の仕事のように依頼のボタンを直に並べると、体力が半分以下でも受けられる（2026-12-10 の実機。上限51で 20）。
   判定は体力の値を読み、`exhausted` のフラグは読まない（フラグを True にして体力を満タンにすると受けられた。上限49で 24 は断られ 25 は受けられた）。
   満タンから1件クリアすると半分以下になるので、MOD なしのゲームでは休むまで次の依頼を受けられない。
   `142_balance_quest_stamina` はクリアで引く量を難易度と被弾で決め直す
@@ -4673,6 +4675,17 @@ AIManager.set_ai_models (instantale.py:510〜516)   一族を import する行�
 人物は組み立てた文を `prompts.json` に書いてから、方式ごとの描く関数（`generate_image_anime` / `generate_upscaled_image_anime` / `generate_image_real_lcm` など。最初の引数が前置き込みの文）を呼ぶ。
 背景は `generate_and_save_background(world_name, location, positive_prompt, negative_prompt)` が `prompts.json` を書いて描く。
 背景のプロンプト（`background_image_creator`）の system は「あなたは中世ファンタジーRPGビジュアルノベルの背景画像の生成担当です」で始まる。
+
+場所の絵は、依頼の行き先なら主人公が着いたときに、次の順で描かれる（2026-12-10 の実機）。
+
+1. `scripts.llm.llm_manager.background_image_creator_new_2(エリアの名前, None, "<エリアの名前> - 入口", "")` が、プロンプトの語の並びを `prompt` に持つ pydantic の値を返す
+2. 語を `, ` でつないだ文字列を `generate_background_image(world_name, "<エリアの名前> - 入口", prompt)` に渡す。
+   並びのまま渡すと `['…', '…']` の形で `prompts.json` に書かれる
+3. 戻り値は `worlds\<世界名>\backgrounds\<場所の名前>\image.png` のパス。ファイルがもうあれば、着いたときに描かない
+
+`入口` はゲームの訳の表にある語で、場所の名前も表示の言語になる（英語は `- Entrance`、ロシア語は `- Вход`、繁体字は `- 入口`）。
+どちらの関数も裏のスレッドから呼べる（ローダの `imagegen.draw_background`。TECH.md §5.11）。
+
 敵・モンスターの画像は `prompts.json` を残さず、前置きは見ていない。
 
 NPC を作るリクエスト（`create_settlement_detail` など）は `【世界のデータ】` に世界の概要と地図の構造を載せている。

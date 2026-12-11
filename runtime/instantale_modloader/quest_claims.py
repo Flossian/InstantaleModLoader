@@ -10,6 +10,8 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
                                  state は AIMING（狙っている）/ DONE（片付けた）。by は片付ける人物の名前
     急ぎを置く側（apply() の中） quest_claims.declare_urgent(owner, ctx, fn)
                                  fn(app) -> [{"quest", "area", "why"}, …]   # 放っておくと悪くなる依頼など
+                                 画面に見せる文も添えられる: "kind"（何の急ぎか）と "note"（放っておくとどうなるか）。
+                                 置く側が画面の言語に訳して渡す
     読む側                       quest_claims.claims(app, state=None)     # 行の並び（`owner` を足して返す）
                                  quest_claims.claim_of(app, quest_id, state=None)   # その依頼の行か None
                                  quest_claims.urgent(app)                 # 急ぎの行の並び（`owner` を足して返す）

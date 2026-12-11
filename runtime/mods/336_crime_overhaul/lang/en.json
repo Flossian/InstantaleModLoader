@@ -63,6 +63,7 @@
   "{broker}が帳面をめくり、回せる仕事を探している……": "{broker} leafs through a ledger, looking for work to pass on...",
   "「{name}の仕事だ。報酬は表の相場の{mult}倍。下手を打てば{town}には居られなくなる」{broker}が声を潜めた。": "\"The job is {name}. Pays {mult} times the honest rate. Botch it and you won't be able to stay in {town},\" {broker} said in a low voice.",
   "「今は回せる仕事が無い」": "\"Got nothing to pass on right now\"",
+  "{town}の手配度": "Lawfulness in {town}",
   "{town}の官憲が、{name}の下手人を追い始めた。（手配度 {before} → {after}）": "The authorities of {town} have begun hunting whoever did the {name}. (Lawfulness {before} → {after})",
   "名も無い仕事": "Untitled job",
   "裏の仕事": "underworld job",

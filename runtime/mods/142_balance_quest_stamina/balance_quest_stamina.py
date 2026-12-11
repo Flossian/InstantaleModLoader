@@ -39,7 +39,7 @@
 """
 import threading
 
-from instantale_modloader import frames, quest_ends, saving, ui
+from instantale_modloader import board, frames, quest_ends, saving, ui
 
 LOG_BASENAME = "quest_stamina.log"
 
@@ -230,6 +230,21 @@ def apply(ctx):
                 track["clean"] = False
 
     quest_ends.on("142_balance_quest_stamina", ctx, before=quest_end_before, after=quest_end_after)
+
+    def note_of(app, quest):
+        """掲示板の画面へ渡す、片付けたときに減るスタミナ（被弾の上乗せを除く。残りより多くは減らない）。ローダの窓口 `board`。"""
+        player = frames.attr(app, "player", None)
+        difficulty = _number(ui.quest_value(quest, "difficulty"))
+        level = _number(frames.attr(player, "experience_level", None))
+        max_pi = _number(frames.attr(player, "max_physical_integrity", None))
+        if difficulty is None or level is None or not max_pi:
+            return None
+        spend, now = spend_of(max_pi, difficulty - level, 0.0)[0], _number(frames.attr(player, "physical_integrity", None))
+        return {"stamina": spend if now is None else min(spend, max(0, now))}
+
+    board.declare_notes("142_balance_quest_stamina", ctx, lambda app, quest_id: note_of(app, ui.quest_of(app, quest_id)))
+    board.declare_notes("142_balance_quest_stamina", ctx,
+                        lambda app, quest_id: note_of(app, ui.story_quest_of(app, quest_id)), story=True)
 
     def settle(quest, before):
         """依頼のクリアで引かれたスタミナを決め直す。決め直した人数を返す。"""

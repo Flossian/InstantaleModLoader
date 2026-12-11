@@ -213,6 +213,17 @@ check("同行者は本人のレベル（60）で決める: 難易度72 は +12 �
       app.member.physical_integrity == 57, app.member.physical_integrity)
 check("記録で落ちていない", not ctx.errors, ctx.errors)
 
+print("掲示板へ渡す減る量")
+app, module, ctx = setup(party=False)
+app.world.quests = {"1": {"difficulty": 72}}
+app.world.story_quests = {"1": {"difficulty": 92}}
+from instantale_modloader import board  # noqa: E402
+check("減る量を渡す（49 の 33%）", board.notes(app, "1")["stamina"] == 16, board.notes(app, "1"))
+check("id の同じ物語の依頼は、その難易度で答える（49 の 50%）", board.notes(app, "1", story=True)["stamina"] == 25,
+      board.notes(app, "1", story=True))
+app.player.physical_integrity = 10
+check("残りより多くは出さない", board.notes(app, "1")["stamina"] == 10, board.notes(app, "1"))
+
 print("易しい依頼と難しい依頼")
 app, module, ctx = setup(party=False)
 start(app, ctx, "1")

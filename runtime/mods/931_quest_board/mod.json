@@ -1,0 +1,29 @@
+{
+  "entry": "quest_board.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Quest board overhaul",
+    "ja": "依頼掲示板オーバーホール"
+  },
+  "description": {
+    "en": "Shows the guild's quest list as a quest board. Each quest is posted with a picture of its destination, its difficulty and its reward. Selecting one shows the request, the client's words, how its difficulty compares with your level, the reward and the stamina it costs, and you can take it on the spot. Underworld jobs from 336_crime_overhaul use the same board.",
+    "ja": "ギルドの依頼の一覧を「依頼掲示板」の画面にする。依頼が、行き先の絵と難易度、報酬のついた貼り紙で並ぶ。選ぶと、依頼文と依頼人の言葉、主人公のレベルと比べた難易度、報酬、減るスタミナが出て、その場で受けられる。336_crime_overhaul の裏の仕事も同じ画面になる。"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "settings": {
+    "ENABLED": {
+      "type": "bool",
+      "default": true,
+      "label": {"ja": "依頼の一覧を掲示板の画面で開く", "en": "Open the quest list as a board"},
+      "note": {"ja": "切ると、ゲームの選択肢のまま", "en": "Off keeps the game's list of choices"}
+    },
+    "DRAW_PICTURES": {
+      "type": "bool",
+      "default": true,
+      "label": {"ja": "行き先の絵を掲示板で描く", "en": "Draw destination pictures on the board"},
+      "note": {"ja": "まだ絵の無い行き先の入口を、掲示板を開いている間に1枚ずつ描く（1枚につき生成 AI への依頼1回と画像生成1回）。切ると、もう入口の絵がある行き先だけに絵が出る", "en": "Draws the entrance of destinations without a picture, one at a time while the board is open (one AI request and one image each). Off shows pictures only for destinations whose entrance already has one"}
+    }
+  }
+}

@@ -164,7 +164,7 @@ runtime/instantale_modloader/
     wanted.py     How to count how heavily you are wanted, and an integration API for the nationwide wanted line, the end of a pursuer battle, and price pressure in shops. The MOD that sends pursuers places the line and reports the end, and the MOD that moves the wanted status asks. The MOD that counts the wanted weight places the rate for shop prices, and the MOD that decides how shopkeepers respond takes it up (§3.3.9)
     guards.py     An integration API through which MODs trigger the game's guard battles. It only replaces the strength (difficulty) of the battle that was built (§3.3.10)
     defeat.py     An integration API that ends a defeated battle the same way as an escape, without killing anyone. A MOD that owns a battle it wants to continue even on defeat registers a handler (§3.3.11)
-    board.py      An integration API for quests not to be shown on the guild board. The MOD that hides them places them, and the MOD that picks up the board's quests removes them. A MOD that conveys quests in conversation hides who went (§3.3.12)
+    board.py      An integration API for the quest board: quests not to be shown on the guild board, notes attached to a quest (reward multiplier, stamina cost, etc.), and quest lists shown by MODs. The MOD that hides them places them, and the MOD that picks up the board's quests removes them. A MOD that conveys quests in conversation hides who went (§3.3.12)
     quest_claims.py  An integration API for quests that someone other than the protagonist targets or clears, and for urgent quests. The MOD that owns the characters who clear them and the MOD that owns events place them, and each asks the other (§3.3.18)
     quest_clients.py  An integration API for a quest's client (a real character). The MOD that made the quest places it, and the MOD that handles conversation with the client asks (§3.3.23)
     confinement.py  An integration API for the fact that the protagonist is confined (in a cell, etc.). The MOD that confines places it, and the MOD that adds choices pulls it (§3.3.13)
@@ -181,7 +181,7 @@ runtime/instantale_modloader/
     expressions.py  An integration API for expression variants of the conversation portrait. The MOD that shows expressions declares them, and the MOD that draws images draws and places the variants. The showing side only pulls variants whose marks match the original image (§3.3.29)
     town_events.py  An integration API for events happening in a town. The MOD that owns the events answers, and MODs involved through actions in that town read and advance the stage (§3.3.32)
     sounds.py     How to find where tracks are kept, how to recognize battle tracks, and how to read weights (§5.10)
-    imagegen.py   Hides the image-generation method (sdcpp's cuda / vulkan / cpu and diffusers_openvino) and hooks the function that draws character images (§5.11)
+    imagegen.py   Hides the image-generation method (sdcpp's cuda / vulkan / cpu and diffusers_openvino) and hooks the function that draws character images. Drawing a place's picture on a background thread is also here (§5.11)
     stalls.py     When a worker thread dies, shows it in the story text panel and ends the wait. Cuts off LLM 4xx retries early (§5.12)
     drift.py      Finds MODs that have stopped working because of a game update (detached wrappers, changed arguments, rewrites that did nothing. §5.13)
     title_version.py  Shows one line with the loader version at the top right of the title screen (§5.14)
@@ -1860,7 +1860,7 @@ defeat.surrendering()                    # whether it is in the middle of trigge
 | Since it is an escape-type ending, the game lowers the lawfulness of that land by 10 | Whether to put it back is up to the MOD (`334_` has a setting to put it back) |
 | One registration per owner. A registered ctx that is spent is not counted. If `decide` / `then` raises an exception, it is regarded as returning nothing | The same as `wanted` (§3.3.9) |
 
-#### 3.3.12 Quests not shown on the board are also handled through an integration API (`board`)
+#### 3.3.12 Quests not shown on the board, and notes attached to quests, are also handled through an integration API (`board`)
 
 Some MODs create quests with the game's own quest generation, hide them from the guild board, and have them taken from their own entry point (the underground jobs and escape from the execution ground of `336_crime_overhaul`).
 A MOD that picks up and clears the board's quests selects "uncompleted quests of that land" from the list of the world's quests.
@@ -1869,12 +1869,36 @@ Without the integration API, it would also pick up the hidden quests, treat them
 ```python
 board.declare_kept_off(owner, ctx, fn)   # the hiding side. Inside apply(). fn(app) -> a list of ids of quests not shown on the board
 board.kept_off(app)                      # the reading side. A set of string ids (empty if nobody has placed one)
+
+board.declare_notes(owner, ctx, fn)      # the side that places notes. fn(app, quest_id) -> a dict of notes / None
+board.declare_notes(owner, ctx, fn, story=True)   # the side that places notes on story quests. fn has the same form
+board.declare_listing(owner, ctx, fn)    # the side that shows a list. fn(app) -> {"title": title, "search": text of the search button} / None
+board.notes(app, quest_id)               # the reading side. The combined notes (every key in the table below is present)
+board.notes(app, quest_id, story=True)   # the reading side. The notes on a story quest
+board.listing(app)                       # the reading side. The MOD's list being shown now (with `owner` added) / None
 ```
+
+A MOD that shows the board on its own screen (`931_quest_board`) reads the quests lined up in the game's choices and draws them.
+The choices hold only titles, so it cannot know a reward or stamina cost changed by another MOD, nor tell a list a MOD shows from its own entry point (the underground board of `336_`) from the guild board.
+So the MOD that made the change places the notes, and the MOD that shows the list places the title.
+
+| Note key | Contents | When two MODs place it |
+|---|---|---|
+| `mult` | Reward multiplier | Multiplied together |
+| `stamina` | Stamina the protagonist loses on clearing it (the minimum loss) | The later registration |
+| `kind` | Name of the kind of quest | The later registration |
+| `summary` | A replacement for the quest summary (such as the text without a line a MOD added to it). An empty string means there is no summary to show | The later registration |
+| `days` | Days until it is withdrawn | The smaller one |
+| `rows` | A list of `(heading, contents, tone)`. The tone is `"gain"` / `"loss"` / None | Listed together |
+
+The side that places them passes the text already translated into the screen's language.
+The test is `test_board.py`.
 
 | Rule | Reason |
 |---|---|
 | The reading side does not target the placed quests, does not hide on its own, and does not subtract from the count of uncompleted ones | The MOD that placed them hides them from the board and subtracts from the count. If both did, it would subtract twice |
 | One registration per owner. A registered ctx that is spent is not counted. If `fn` raises an exception, it is regarded as having placed nothing | The same as `wanted` (§3.3.9) |
+| Notes on story quests are registered and read separately with `story=True`. A MOD that answers for both registers twice (`142_`) | Story quests are in a separate table, and their ids overlap with those of the town's quests (GAME.md §2.9.1). If the same function were asked, a MOD that knows only the town's quests would answer with the notes of a different quest that has the same id |
 | Cleared quests may also be placed (`336_` also places cleared underground jobs) | `301_quest_from_conversation` turns quests not shown on the board into a rumor that hides who went (§3.3.23). The board does not show cleared quests, so it does not affect the hiding side's count |
 
 #### 3.3.13 The protagonist being confined is also handled through an integration API (`confinement`)
@@ -2275,7 +2299,7 @@ In `instantale_modloader/quest_claims.py`, matters in either direction go throug
 
 ```python
 quest_claims.declare(owner, ctx, fn)          # the side that clears. fn(app) -> [{"quest", "area", "title", "by", "state", "day"}]
-quest_claims.declare_urgent(owner, ctx, fn)   # the side that places urgent ones. fn(app) -> [{"quest", "area", "why"}]
+quest_claims.declare_urgent(owner, ctx, fn)   # the side that places urgent ones. fn(app) -> [{"quest", "area", "why", "kind", "note"}]. The last two may be omitted
 rows = quest_claims.claims(app, state=None)   # the reading side. state is AIMING (targeting) / DONE (cleared)
 row = quest_claims.claim_of(app, quest_id)    # the row for that quest (the cleared row first)
 rows = quest_claims.urgent(app)               # the urgent rows
@@ -2285,6 +2309,7 @@ rows = quest_claims.urgent(app)               # the urgent rows
 |---|---|
 | The owner (`owner`) is added to a row when returned, and the quest id and land are made strings | So the reading side can write the log by "whose MOD placed it" and does not drop anything because of a difference in id types |
 | If a targeting row and a cleared row overlap for one quest, `claim_of` returns the cleared row first | The fact of having cleared is stronger. A targeting row may be old |
+| Text to show on a screen goes in `kind` (what the urgency is about) and `note` (what happens if it is left alone), already translated into the screen's language by the placing side | `why` is only the name and stage of the event, and showing it alone does not tell why the quest is urgent. `931_quest_board` puts no tag on a row without `kind` |
 | The placing function does not wait for the saved-data lock. Only when it could be taken without waiting (`lock.acquire(blocking=False)`. It can be taken if the same thread holds it) does it read the saved data and keep a copy. If it could not be taken, it answers with the previous copy | The reading side comes to ask while holding its own saved-data lock (such as while a rival is deciding its target). If the placing side waited for the lock, two MODs on different threads would take each other's locks in opposite order and freeze. If the saved data is read without taking the lock, iterating over a dict that is being written can crash |
 | The reading side copies the name of the one who cleared into its own saved data | Even if the character who clears is replaced later (rival re-selection), the way a finished event is described does not change |
 | One registration per owner. A registered ctx that is spent is not counted. If `fn` raises an exception, it is regarded as having placed nothing (left in `errors`) | The same as `talk_affinity` (§3.3.8) and `board` (§3.3.12) |
@@ -2823,6 +2848,8 @@ text_filters.on(owner, ctx, fn, write=write)    # inside apply()
 fn(text, app) -> None                # as is (on to the next MOD)
              -> "fixed text"         # replace it (the next MOD sees this text)
              -> text_filters.DROP    # do not show this line (the remaining MODs and orig are not called)
+
+text_filters.on_shown(owner, ctx, fn, write=write)   # the side that only reads. fn(text, app) is called after the line appears
 ```
 
 | Rule | Reason |
@@ -2831,6 +2858,7 @@ fn(text, app) -> None                # as is (on to the next MOD)
 | `app` is the `self` of the hooked function | MODs that reread the state of the window (`314_` / `332_`) and a MOD that checks whether a move is in progress (`325_`) need it |
 | `text` may not be a string | It is decided by how the game calls it. `fn` checks it on its side |
 | An exception in `fn` is caught and logged, and processing continues as if that MOD had done nothing | One fault must not stop the story text from appearing |
+| A MOD that only reads the lines that appeared uses `on_shown`, not `on`. The return value is ignored, and it is not called for a line suppressed with `DROP` | `on` goes from the newest registration, so the later a MOD registers, the more it sees text that has not been rewritten yet or will be hidden afterwards (`931_`) |
 | Processing that appends its own line after a line (`306_`) is not covered | It is post-processing, not a rewrite. `306_` hooks on its own |
 
 `336_` keeps its per-feature rewrites (stopping the text of a stolen purchase, and the amount of the reward of an underground job) in its own list, and passes a single function to the integration API.
@@ -4612,6 +4640,7 @@ Neither is written to the template `world_dict`:
 
 ```python
 ui.quest_stores(app) / ui.quest_ids(app) / ui.quest_of(app, id)
+ui.story_quest_of(app, id)  # a story quest. They are in a separate table and their ids overlap with the town's quests, so the three above do not include them
 ui.quest_value(quest, name, default) / ui.set_quest_value(app, id, name, value, on_error=...)
 ui.id_sort_key            # a key that sorts ids as numbers
 ui.current_quest_id(app)  # the id of the quest in progress now (`app.current_quest_data`). None if not in a quest
@@ -6194,6 +6223,10 @@ imagegen.creature_targets("pixel_art_process")   # The list of targets to hook (
 imagegen.creature_module()                 # The image_generation_creature that is loaded. None if none
 imagegen.FAMILIES / imagegen.CREATURE_FORMAT
 imagegen.methods(kind) / imagegen.drawing_method(method) / imagegen.method_now()   # The drawing-method integration API (§3.3.24)
+
+imagegen.background_module()               # The image_generation_background that is loaded. None if none
+imagegen.take_turns(ctx)                   # Inside apply(). Makes the game and MODs draw one image at a time
+imagegen.draw_background(world_name, area_name, location_name)   # On a background thread. Draws one picture of a place and returns its path. None if it could not be drawn
 ```
 
 The modules that draw images of people, enemies and monsters live in a separate package for each method, and the game imports only the selected one (GAME.md §2.33).
@@ -6204,7 +6237,21 @@ If the method cannot be read or is an unknown method, it hooks all four (a metho
 If `required` is not passed, it becomes required only when the method is known (it notifies if that method has no such function).
 Switching the method restarts the game, so reading the method once at injection is enough.
 
-The MODs that use it are `131_` / `138_` / `335_` / `408_`.
+`draw_background` calls, at the MOD's own timing, the same steps the game uses to draw a place (GAME.md §2.35, "The image prefix").
+The game draws it when the protagonist arrives there, so this is for MODs that want to show it beforehand.
+The file goes in the same location as the game's, so the game uses that picture on arrival and the number of images drawn does not increase.
+
+| Rule | Reason |
+|---|---|
+| Call it on a background thread | It takes about 10 seconds for one request to the generation AI and one drawing (8.6 to 10.0 seconds in the real game, 2026-12-10, on cuda) |
+| A MOD that uses it calls `take_turns(ctx)` inside `apply()` | There is one set of drawing parts (the model and the GPU), so they overlap if the game starts its next image while one is being drawn in the background. The one entry point for backgrounds and the four for characters and enemies wait their turn |
+| If a picture of the same place is finished while waiting, it returns that result without drawing. One finished before the wait is not reused | Even if a quest is accepted and the place is reached while its picture is being drawn, it is not drawn twice. Regenerating the image draws again even after waiting for a character's image |
+| `draw_background` looks for the picture file after taking its turn, and if it exists returns its path without drawing. It looks twice, before and after making the prompt | It does not ask the generative AI for a picture that already exists. The lock protects only the drawing, and making the prompt is outside it. This keeps it from overwriting a picture the game drew on arrival in the meantime. Conversely, if the background drawing finishes while the game is making its prompt, the game draws once more |
+| Do not read a file as a picture while it is being drawn | It may be half written. The caller waits for the return value |
+| Exceptions from the generation AI and image generation are raised as they are | The MOD decides what to show when a picture could not be drawn |
+
+The MODs that hook character images are `131_` / `138_` / `335_` / `408_`, and the MOD that draws places is `931_`.
+The test is `test_imagegen.py`.
 The probe `230_` and the settings screen of `343_` also read the image quality item besides the method's name, so they read `config.json` themselves.
 
 ### 5.12 `instantale_modloader.stalls` (waiting when a worker thread dies)
@@ -6920,4 +6967,4 @@ When writing a new MOD, it is quickest to read an existing MOD that uses a simil
 - A native crash (`%LOCALAPPDATA%\CrashDumps\instantale.exe.*.dmp`) is not a Python exception.
   It is left in neither `crash_log.txt` nor `001_`, and analysis needs cdb/WinDbg
 
-<!-- ja-source: 0=da39a3ee5e 1=18005c37ef 2:0=f9b05ea164 3=eddb10fb1b 4:1=ab128de054 5:1.1=f447acb6cd 6:1.2=48ea4cc06d 7:1.3=5d287fee1e 8=26521d0794 9:1.4=cc32eca2f3 10:1.5=83a9852074 11:2=f22361b010 12:2.1=f5dc391240 13:2.2=23aab3d0ea 14:2.3=4d1533f4f2 15:2.4=a34316e28c 16:2.5=795f122d39 17:2.6=68d4614085 18:2.6.1=f5070781e0 19:2.6.2=95d4d52a59 20:2.7=cb2a1a6443 21=22ca6fbb52 22=c6047d887a 23=af1229a4a1 24=ad90f192c5 25=76f550a6d9 26:3=6564a8cc05 27:3.0=4153d59f6b 28=1c70ee22dd 29=3584bb11f2 30=e00b665968 31=33a51a43f3 32=15ab00f733 33=18a80c74d1 34:3.1=daa8343989 35:3.1.1=9c713b5c4e 36:3.1.1.1=8fa06d37b8 37:3.1.2=669dd2fd3b 38:3.1.3=25943c0f59 39:3.1.4=74afc336dc 40:3.1.5=b5b631c336 41:3.1.6=d748581ce5 42:3.2=819aa1e0ea 43:3.2.1=66c9a04aa0 44:3.2.2=6372530c5e 45:3.2.3=0f5c638c52 46=7444ddc38c 47=c31b69043d 48=d471308a7a 49=cdb088a9ff 50:3.2.4=cc5f7bab9f 51:3.2.5=8bc2c2909e 52=e2ef3246fb 53:3.3=86a7d02a0a 54:3.3.1=d5e03812fe 55:3.3.2=1b9df5fa89 56:3.3.3=f62177baec 57:3.3.4=6941085ffb 58:3.3.5=00503ef584 59:3.3.6=7735a30324 60=38eea4c1c9 61=47e6b5f781 62:3.3.7=84cfa22c54 63:3.3.8=f30c482720 64:3.3.9=3059d483d8 65:3.3.10=0563d9e684 66:3.3.11=f812dcd8d9 67:3.3.12=2d79f8007a 68:3.3.13=c2191b1046 69:3.3.14=3d69e471ce 70=4d20c9da33 71=60779f0a33 72:3.3.15=30e2c2a09b 73:3.3.16=588e022c89 74:3.3.17=a2ea6c0e9b 75=59066235f2 76:3.3.18=f80d4a9e84 77:3.3.19=cf7c48b940 78:3.3.20=b7df25e66b 79:3.3.21=98de2e0b33 80=53190dac13 81=ad1d5a5680 82=721b26d03b 83:3.3.22=6c7c3c1d4a 84:3.3.23=aadd760bb8 85:3.3.24=44829e4742 86:3.3.25=b9e330f701 87:3.3.26=481b73e347 88:3.3.27=ab2c9a2772 89:3.3.28=b1d433e1ec 90:3.3.29=604102ba82 91:3.3.30=f99f334ae7 92:3.3.31=4771e33f6d 93:3.3.32=b2a5a5c364 94:3.3.33=f3deeb3cfb 95:3.3.34=6e1d6ac14d 96:3.3.35=ac06ba9709 97:3.3.36=0781039c22 98:3.3.37=533c42a602 99:3.3.38=9506ae9b70 100:3.3.39=363a0bb652 101:3.3.40=65aecf253a 102=83098b7153 103:3.3.41=9b6ef392a9 104:3.3.42=1fe0520e7f 105=bf5ff31919 106:3.3.43=fe63b2e1aa 107:3.3.44=be08b2e2be 108:3.4=44d6717037 109=6cf7026613 110=b2b5ff1273 111:3.5=8ba6176887 112:3.6=8e27900eef 113:3.6.1=2d830e93f8 114=1993dfec7b 115=4f7cfca0fc 116:3.7=2fb1bc4039 117:3.7.1=baa7ee5d0e 118:3.7.2=bac9f90978 119:3.7.3=1f2409ad35 120:3.8=e0202eee34 121:3.8.1=8945dea491 122:3.8.2=c8e6dbf806 123:3.8.3=104f57822c 124:3.9=b7c53c6e28 125=086fc12c60 126=d6bb8897a2 127=9c871cd83a 128:3.10=10d2ba1df1 129:3.11=1c00e83d2d 130:3.11.1=91c53b2228 131:3.11.2=808d7654a5 132:3.12=6f70415833 133=bdbcc5008c 134=b0f1687a9c 135:3.12.1=1a1cea8a50 136:4=746db00dc1 137:4.1=98e54242c8 138:4.2=50ea552c43 139:4.3=c94e49a635 140:5=8e2866db2c 141:5.1=18b6dbd75a 142:5.1.1=8beec608ff 143:5.1.2=25d85622f3 144:5.1.3=a962a94cb0 145:5.2=4247c1d070 146:5.3=d8bc550f83 147=aee98bb016 148=26c2e9ac39 149=939e7714ad 150=ba5e00746f 151=be1e409923 152=7502a035de 153=515426c941 154=c38b27fbcd 155=17a804fe73 156=fd453ab17b 157:5.4=1f57ee0768 158=5ab3cd923a 159=1f04fef69b 160=ffb16dfd35 161=36c5072f25 162:5.5=68e157fe8a 163:5.6=fba0ec2966 164:5.7=ace8f2d9bb 165=ea662cb706 166=841e893878 167=c314ccdaae 168:5.8=136ec6b560 169:5.9=214a343805 170:5.10=ba0ae01f0f 171:5.11=8d9d587bca 172:5.12=7f87ffe8ce 173:5.13=f96a3ca4b2 174:5.14=13a4218f4a 175:5.15=47ced75bd4 176:5.16=03614b8d92 177:5.17=11a628c7b5 178=8fd052ca59 179=f93311a634 180=5dde353c01 181=d0efb4876a 182=ce524b3fd6 183=9276d0fe82 184:5.18=e7a87f80f7 185=b9ab27a2d1 186:6=812a55ad08 187:6.1=ef2ace5cb0 188:6.2=52cd96fe06 189:6.3=e471c910b0 190:6.4=fd32bdf997 191:7=2c0dd3e0ba 192:7.1=87b1177a92 193:7.2=19063c3d86 194:7.3=e6dfa43773 195:7.4=968b988efc 196:7.5=ed02584352 197:8=10b0b6d88e -->
+<!-- ja-source: 0=da39a3ee5e 1=18005c37ef 2:0=f9b05ea164 3=eddb10fb1b 4:1=ab128de054 5:1.1=f447acb6cd 6:1.2=e4c332da2b 7:1.3=5d287fee1e 8=26521d0794 9:1.4=cc32eca2f3 10:1.5=83a9852074 11:2=f22361b010 12:2.1=f5dc391240 13:2.2=23aab3d0ea 14:2.3=4d1533f4f2 15:2.4=a34316e28c 16:2.5=795f122d39 17:2.6=68d4614085 18:2.6.1=f5070781e0 19:2.6.2=95d4d52a59 20:2.7=cb2a1a6443 21=22ca6fbb52 22=c6047d887a 23=af1229a4a1 24=ad90f192c5 25=76f550a6d9 26:3=6564a8cc05 27:3.0=4153d59f6b 28=1c70ee22dd 29=3584bb11f2 30=e00b665968 31=33a51a43f3 32=15ab00f733 33=18a80c74d1 34:3.1=daa8343989 35:3.1.1=9c713b5c4e 36:3.1.1.1=8fa06d37b8 37:3.1.2=669dd2fd3b 38:3.1.3=25943c0f59 39:3.1.4=74afc336dc 40:3.1.5=b5b631c336 41:3.1.6=d748581ce5 42:3.2=819aa1e0ea 43:3.2.1=66c9a04aa0 44:3.2.2=6372530c5e 45:3.2.3=0f5c638c52 46=7444ddc38c 47=c31b69043d 48=d471308a7a 49=cdb088a9ff 50:3.2.4=cc5f7bab9f 51:3.2.5=8bc2c2909e 52=e2ef3246fb 53:3.3=86a7d02a0a 54:3.3.1=d5e03812fe 55:3.3.2=1b9df5fa89 56:3.3.3=f62177baec 57:3.3.4=6941085ffb 58:3.3.5=00503ef584 59:3.3.6=7735a30324 60=38eea4c1c9 61=47e6b5f781 62:3.3.7=84cfa22c54 63:3.3.8=f30c482720 64:3.3.9=3059d483d8 65:3.3.10=0563d9e684 66:3.3.11=f812dcd8d9 67:3.3.12=a969ca6e1c 68:3.3.13=c2191b1046 69:3.3.14=3d69e471ce 70=4d20c9da33 71=60779f0a33 72:3.3.15=30e2c2a09b 73:3.3.16=588e022c89 74:3.3.17=a2ea6c0e9b 75=59066235f2 76:3.3.18=4d955e1056 77:3.3.19=cf7c48b940 78:3.3.20=b7df25e66b 79:3.3.21=98de2e0b33 80=53190dac13 81=ad1d5a5680 82=721b26d03b 83:3.3.22=6c7c3c1d4a 84:3.3.23=aadd760bb8 85:3.3.24=44829e4742 86:3.3.25=b9e330f701 87:3.3.26=481b73e347 88:3.3.27=ab2c9a2772 89:3.3.28=b1d433e1ec 90:3.3.29=604102ba82 91:3.3.30=f99f334ae7 92:3.3.31=7ec9f27cfd 93:3.3.32=b2a5a5c364 94:3.3.33=f3deeb3cfb 95:3.3.34=6e1d6ac14d 96:3.3.35=ac06ba9709 97:3.3.36=0781039c22 98:3.3.37=533c42a602 99:3.3.38=9506ae9b70 100:3.3.39=363a0bb652 101:3.3.40=65aecf253a 102=83098b7153 103:3.3.41=9b6ef392a9 104:3.3.42=1fe0520e7f 105=bf5ff31919 106:3.3.43=fe63b2e1aa 107:3.3.44=be08b2e2be 108:3.4=44d6717037 109=6cf7026613 110=b2b5ff1273 111:3.5=8ba6176887 112:3.6=8e27900eef 113:3.6.1=2d830e93f8 114=1993dfec7b 115=4f7cfca0fc 116:3.7=2fb1bc4039 117:3.7.1=baa7ee5d0e 118:3.7.2=bac9f90978 119:3.7.3=1f2409ad35 120:3.8=e0202eee34 121:3.8.1=8945dea491 122:3.8.2=c8e6dbf806 123:3.8.3=104f57822c 124:3.9=b7c53c6e28 125=086fc12c60 126=d6bb8897a2 127=9c871cd83a 128:3.10=10d2ba1df1 129:3.11=1c00e83d2d 130:3.11.1=91c53b2228 131:3.11.2=808d7654a5 132:3.12=6f70415833 133=bdbcc5008c 134=b0f1687a9c 135:3.12.1=1a1cea8a50 136:4=746db00dc1 137:4.1=98e54242c8 138:4.2=50ea552c43 139:4.3=c94e49a635 140:5=8e2866db2c 141:5.1=18b6dbd75a 142:5.1.1=8beec608ff 143:5.1.2=25d85622f3 144:5.1.3=32997567b2 145:5.2=4247c1d070 146:5.3=d8bc550f83 147=aee98bb016 148=26c2e9ac39 149=939e7714ad 150=ba5e00746f 151=be1e409923 152=7502a035de 153=515426c941 154=c38b27fbcd 155=17a804fe73 156=fd453ab17b 157:5.4=1f57ee0768 158=5ab3cd923a 159=1f04fef69b 160=ffb16dfd35 161=36c5072f25 162:5.5=68e157fe8a 163:5.6=fba0ec2966 164:5.7=ace8f2d9bb 165=ea662cb706 166=841e893878 167=c314ccdaae 168:5.8=136ec6b560 169:5.9=214a343805 170:5.10=ba0ae01f0f 171:5.11=d8b1c13447 172:5.12=7f87ffe8ce 173:5.13=f96a3ca4b2 174:5.14=13a4218f4a 175:5.15=47ced75bd4 176:5.16=03614b8d92 177:5.17=11a628c7b5 178=8fd052ca59 179=f93311a634 180=5dde353c01 181=d0efb4876a 182=ce524b3fd6 183=9276d0fe82 184:5.18=e7a87f80f7 185=b9ab27a2d1 186:6=812a55ad08 187:6.1=ef2ace5cb0 188:6.2=52cd96fe06 189:6.3=e471c910b0 190:6.4=fd32bdf997 191:7=2c0dd3e0ba 192:7.1=87b1177a92 193:7.2=19063c3d86 194:7.3=e6dfa43773 195:7.4=968b988efc 196:7.5=ed02584352 197:8=10b0b6d88e -->
