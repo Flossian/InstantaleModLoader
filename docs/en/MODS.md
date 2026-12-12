@@ -357,7 +357,7 @@ In the story text, the following line appears after the referee's text.
 
 ### `152_fix_small_bugs`: Fix small bugs in the game, all in one
 
-Fixes five small bugs in the game.
+Fixes six small bugs in the game.
 None of them changes how the game plays, so there are no settings.
 
 | What is fixed | Without the MOD | This MOD |
@@ -367,6 +367,7 @@ None of them changes how the game plays, so there are no settings.
 | The "…" while waiting | Sometimes runs at more than twice the speed | Runs at the normal speed (one frame per about 0.3 seconds). The length of the wait does not change |
 | Facility numbers in quest dungeons | When a quest is created, for example by searching for quests, the numbering counter for facilities (`facility` in `index`) does not advance, so dungeons share the same facility numbers | The counter advances, and the numbers of newly created dungeons do not overlap |
 | Goods that do not fit on a shop's shelf | When the game makes a shop's lineup, or adds goods after each trade, it makes goods without checking the free cells on the shelf (4×6 cells). Goods that do not fit stay in the shop without being placed on the trade screen | If a newly made item does not fit on the shelf, it is treated as never made. Goods already there stay as they are |
+| Unreadable worlds | If the data or the save of even one world cannot be read, the game crashes on "Start" on the title screen and no other world can be chosen. It happens even with the files of a world you never played | It does not crash. Unreadable worlds are left out of the list, and the files that could not be read are shown at the bottom right of the world list |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
 
@@ -393,6 +394,19 @@ This bug is the reason a save editor reports that the numbering counter has not 
 A counter that is already behind catches up the next time a quest dungeon is created.
 Numbers that already overlap are not reassigned.
 
+#### Unreadable worlds
+
+The lines at the bottom right of the world list are the files that could not be read.
+They are shown relative to the game's data folder (`%LOCALAPPDATA%\Darmabeko\Instantale`).
+This MOD does not delete, rewrite or move the files.
+
+| File shown | How to fix it |
+| --- | --- |
+| `worlds\<world>\world_data.json` | Close the game and move the `worlds\<world>` folder somewhere else. If it is a world that comes with the game, the game installs it again the next time you open the list. A world you made yourself cannot be restored without a backup |
+| `saves\<world>\savedata.json` | Close the game and move the `saves\<world>` folder somewhere else. The world comes back to the list as a world with no protagonist. Your progress cannot be restored without a backup |
+
+A file ends up empty when, for example, the PC loses power in the middle of a save.
+
 #### When something goes wrong
 
 | Symptom | Where to look |
@@ -404,6 +418,7 @@ Numbers that already overlap are not reassigned.
 | The "…" still runs fast | Is there a `stopped an extra run` line in `out\busy_dots_speed.log`? |
 | The "…" stays still during a wait | Turn this MOD OFF and try the same scene. If it moves with it OFF, report with `out\busy_dots_speed.log` and `out\modloader.log` attached |
 | A shop's goods overflow its shelf | Is there a `removed` line in `out\shop_shelf.log`? Shelves that overflowed before this MOD stay as they are |
+| The game still crashes on "Start" | Is there a `left … out of the list` line in `out\world_list.log`? If not, report it with the end of `crash_log.txt` and `out\modloader.log` attached |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
 ### `148_fix_enemy_panel_crash`: The game no longer crashes when you open your items during a battle

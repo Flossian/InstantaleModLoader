@@ -4413,6 +4413,31 @@ Epic 版の `instantale.exe` の隣に `saves` も `worlds` も無かった。
 5世界 369体の `equipments` は全て空。
 持ち物（`inventory`）は 28体（7.6%）が持っている。
 
+#### 世界の一覧の画面は全部の世界のデータを読み、読めないファイルが1つあると落ちる
+
+題の画面の「開始する」（`InstantaleApp.show_world_choice`）は、押すたびに `scripts.hud.hud_world_choice:WorldChoiceScreen` を作り直す。
+`WorldChoiceScreen.__init__` の中の順（2026-12-12 の実機。読んだ辞書を、引いた鍵を記録する辞書に替えて測った）:
+
+1. `worlds\` に無い同梱の初期世界を `presets\worlds\` から写す（`ensure_preset_worlds_installed`）。
+   フォルダを退避してから一覧を開くと、同じ中身のフォルダが出来ていた
+2. `worlds\` のフォルダごとに `world_data.json` を読む。
+   読むのは `scripts.save_codec` の `read_json_with_obfuscation_fallback` で、画面のモジュールが同じ名前で取り込んでいる。
+   `world_data.json` の無いフォルダは読まない
+3. 読んだ辞書の `language` を見る（`in` で有無を見てから引く）。
+   表示言語と違う世界はそこで終わりで、一覧に出ない
+4. 合う世界は `world_data` の `name` を引き、`saves\<世界名>\savedata.json` が在れば同じ関数で読んで `player_data` の `name` を引く
+
+表示言語の違う世界（一覧に出ない世界）も 2. で読まれる。
+同梱の初期世界は言語ごとに在るので、遊んでいない世界のファイルもここで読まれる。
+
+読み込みの関数は、素の JSON としても XOR を外した JSON としても読めないと `ValueError`（「セーブデータの読み込みに失敗しました」）を投げる。
+`__init__` はこれを受けず、メインスレッドの例外としてゲームが終わる。
+中身が全部 0 のバイトの `world_data.json` を置いたフォルダを1つ足すと、ほかの世界が読めていても「開始する」で終わった。
+セーブの側も同じ関数で読むので、`savedata.json` が読めないときも同じ。
+
+`language` がどの表示言語とも合わない辞書を 2. で返すと、ゲームはその世界を 3. で飛ばし、セーブも読まない。
+`152_fix_small_bugs` はこれで読めない世界を飛ばす（VERIFICATION.md §3.154）。
+
 ### 2.32 主人公が死んだ後、同じ世界で新しい主人公を作れる（セーブは `world_data.json` から組み直される）
 
 セーブは世界に1つ（`saves\<世界名>\savedata.json`。§2.31）。

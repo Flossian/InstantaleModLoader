@@ -11,6 +11,9 @@
   棚     … 売買の画面を開く手前で、前に開いてから生まれた品が棚の 4×6 に入らなければ外す
            （売買の処理の中で組まれた品と、生成の入口の品）。置く順はセーブに残ったゲームの位置と合う
            （ゲームは品を作るとき棚の空きを見ない。GAME.md §2.13.1.6）
+  一覧   … 世界の一覧の画面を組む間、世界のデータかセーブが読めない世界を飛ばし、読めなかったファイルを画面に出す。
+           画面を組んでいない間の読み込みは元どおり
+           （ゲームは読めないファイルが1つあると一覧の画面で落ちる。GAME.md §2.31）
 
 移してきた3本の中身は `test_fix_busy_dots_speed.py`・`test_fix_enemy_panel_crash.py`・
 `test_fix_injury_after_load.py` が見る。
@@ -50,6 +53,7 @@ def load():
 class FakeCtx(object):
     def __init__(self):
         self.hooks = {}
+        self.options = {}
         self.lines = []
         self.errors = []
         self.logs = []
@@ -68,9 +72,10 @@ class FakeCtx(object):
     def superseded(self):
         return False
 
-    def wrap(self, target, **_options):
+    def wrap(self, target, **options):
         def decorate(fn):
             self.hooks[target] = fn
+            self.options[target] = options
             return fn
         return decorate
 
@@ -223,6 +228,157 @@ def shelf_checks():
     twin_windows.reset()
 
 
+def world_list_checks():
+    import pathlib
+    import tempfile
+    listing = sys.modules[PACKAGE + ".world_list"]
+    print("[世界の一覧]")
+    base = tempfile.mkdtemp(prefix="iml_world_list_")
+    store = {}
+
+    def put(kind, world, data):
+        """`worlds` / `saves` の下にファイルを置く。`data` が None なら読めない中身（全部 0）。"""
+        name = listing.WORLD_FILE if kind == listing.WORLDS_DIRNAME else listing.SAVE_FILE
+        folder = os.path.join(base, kind, world)
+        os.makedirs(folder)
+        path = os.path.join(folder, name)
+        with open(path, "wb") as fh:
+            fh.write(b"\x00" * 64)
+        store[os.path.normcase(os.path.abspath(path))] = data
+        return pathlib.Path(path)
+
+    calls = []
+
+    def read(path):
+        """ゲームの読み込みの関数の代わり。読めないファイルは、ゲームと同じに ValueError を投げる。"""
+        key = os.path.normcase(os.path.abspath(str(path)))
+        calls.append(key)
+        data = store.get(key)
+        if data is None:
+            raise ValueError("unreadable")
+        return data
+
+    good = put("worlds", "good", {"language": "ja", "world_data": {"name": "good"}})
+    good_save = put("saves", "good", {"player_data": {"name": "p"}})
+    no_save = put("worlds", "no_save", {"language": "ja"})
+    bad_world = put("worlds", "bad_world", None)
+    put("saves", "bad_world", {"player_data": {"name": "q"}})
+    bad_save = put("worlds", "bad_save", {"language": "ja"})
+    put("saves", "bad_save", None)
+    not_dict = put("worlds", "not_dict", [1, 2])
+    try:
+        check("世界のデータの場所から世界の名前を引く",
+              listing.world_of(good) == (os.path.abspath(base), "good"), listing.world_of(good))
+        check("セーブの場所・ほかのファイルは世界のデータと見ない",
+              listing.world_of(good_save) is None
+              and listing.world_of(os.path.join(base, "worlds", "good", "other.json")) is None
+              and listing.world_of(os.path.join(base, "elsewhere", "good", listing.WORLD_FILE)) is None)
+
+        cache, hidden = {}, []
+        got = listing.read_for_list(read, good, cache, hidden)
+        check("読める世界はそのまま返す", got is store[os.path.normcase(str(good))] and not hidden, (got, hidden))
+        check("セーブを先に読んで控える", len(cache) == 1, cache)
+        before = len(calls)
+        got = listing.read_for_list(read, good_save, cache, hidden)
+        check("ゲームがセーブを読みに来たら控えを返し、2度は読まない",
+              got == {"player_data": {"name": "p"}} and len(calls) == before and not cache, (got, calls[before:]))
+
+        got = listing.read_for_list(read, no_save, cache, hidden)
+        check("セーブの無い世界はそのまま返し、控えも作らない", got == {"language": "ja"} and not cache and not hidden)
+
+        got = listing.read_for_list(read, bad_world, cache, hidden)
+        check("世界のデータが読めなければ、言語の合わない辞書を返す", got == {"language": listing.SKIP_LANGUAGE}, got)
+        check("その世界のセーブは読まない", not cache and len(hidden) == 1 and hidden[0][0] == "bad_world", hidden)
+        check("飛ばした理由に世界のデータの場所が入る",
+              hidden[0][1] == os.path.join("worlds", "bad_world", listing.WORLD_FILE), hidden[0][1])
+
+        got = listing.read_for_list(read, bad_save, cache, hidden)
+        check("セーブが読めない世界も飛ばす", got == {"language": listing.SKIP_LANGUAGE} and not cache, got)
+        check("飛ばした理由にセーブの場所が入る",
+              hidden[1][:2] == ("bad_save", os.path.join("saves", "bad_save", listing.SAVE_FILE)), hidden[1][:2])
+
+        got = listing.read_for_list(read, not_dict, cache, hidden)
+        check("辞書でない中身も読めない扱い", got == {"language": listing.SKIP_LANGUAGE} and len(hidden) == 3, got)
+
+        try:
+            listing.read_for_list(read, os.path.join(base, "saves", "bad_save", listing.SAVE_FILE), cache, hidden)
+            raised = False
+        except ValueError:
+            raised = True
+        check("世界のデータでも控えでもない読み込みの失敗は、そのまま投げる", raised and len(hidden) == 3)
+
+        text = listing.notice_text(hidden)
+        check("知らせは見出しの後に読めなかったファイルを1行ずつ",
+              text.split("\n") == [listing.t(listing.NOTICE_HEAD)] + [path for _w, path, _e in hidden], text)
+        check("飛ばした世界が無ければ知らせは空", listing.notice_text([]) == "")
+
+        print("[世界の一覧のフック]")
+        ctx = FakeCtx()
+        shown = []
+        original_label = listing.ui.corner_label
+        listing.ui.corner_label = lambda screen, attr, text, **options: shown.append((screen, attr, text, options))
+        try:
+            listing.apply(ctx)
+            read_hook = ctx.hooks[listing.READ_TARGET]
+            screen_hook = ctx.hooks[listing.SCREEN_TARGET]
+            check("読み込みのフックは別名へ広げない", ctx.options[listing.READ_TARGET].get("alias_scan") is False,
+                  ctx.options[listing.READ_TARGET])
+            try:
+                read_hook(read, bad_world)
+                raised = False
+            except ValueError:
+                raised = True
+            check("一覧の画面を組んでいない間は、読めないファイルで元どおり投げる", raised)
+
+            screen = object()
+            seen = []
+
+            def build(self):
+                for path in (good, good_save, bad_world, bad_save, no_save):
+                    data = read_hook(read, path)
+                    if data.get("language") == "ja":
+                        seen.append(path.parent.name)
+                return "built"
+
+            ctx.lines[:] = []
+            check("画面を組む処理の戻り値はそのまま", screen_hook(build, screen) == "built")
+            check("読める世界だけが一覧に残る", seen == ["good", "no_save"], seen)
+            check("知らせを画面の隅に出す",
+                  len(shown) == 1 and shown[0][0] is screen and shown[0][1] == listing.NOTICE_ATTR
+                  and shown[0][2].split("\n")[1:] == [os.path.join("worlds", "bad_world", listing.WORLD_FILE),
+                                                      os.path.join("saves", "bad_save", listing.SAVE_FILE)], shown)
+            check("飛ばした世界ごとにログを1行書く", len(ctx.lines) == 2 and "bad_world" in ctx.lines[0], ctx.lines)
+
+            shown[:] = []
+            store[os.path.normcase(str(bad_world))] = {"language": "ja"}
+            store[os.path.normcase(os.path.join(base, "saves", "bad_save", listing.SAVE_FILE))] = {"player_data": {}}
+            seen[:] = []
+            screen_hook(build, screen)
+            check("ファイルが直った後は全部が一覧に出て、知らせは出ない",
+                  seen == ["good", "bad_world", "bad_save", "no_save"] and not shown, (seen, shown))
+
+            def broken(self):
+                read_hook(read, good)
+                raise RuntimeError("the screen failed")
+            try:
+                screen_hook(broken, screen)
+                raised = False
+            except RuntimeError:
+                raised = True
+            try:
+                read_hook(read, not_dict)
+                passed = True
+            except ValueError:
+                passed = False
+            check("画面を組む処理が投げたら投げ、その後の読み込みは元どおり", raised and passed and not ctx.errors,
+                  (raised, passed, ctx.errors))
+        finally:
+            listing.ui.corner_label = original_label
+    finally:
+        import shutil
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def main():
     mod = load()
     numbering = sys.modules[PACKAGE + ".facility_numbering"]
@@ -319,6 +475,7 @@ def main():
     check("そのときは記録に残る", len(ctx.errors) == 2, ctx.errors)
 
     shelf_checks()
+    world_list_checks()
 
     for name in [name for name in sys.modules if name == PACKAGE or name.startswith(PACKAGE + ".")]:
         sys.modules.pop(name)

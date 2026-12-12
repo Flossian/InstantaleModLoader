@@ -4584,6 +4584,32 @@ A "town that has an inn but no guild" does not exist in the generated data.
 The `equipments` of all 369 characters in 5 worlds are empty.
 28 of them (7.6%) hold items in their inventory (`inventory`).
 
+#### The world list screen reads every world's data, and one unreadable file crashes it
+
+"Start" on the title screen (`InstantaleApp.show_world_choice`) builds a new
+`scripts.hud.hud_world_choice:WorldChoiceScreen` every time it is pressed.
+The order inside `WorldChoiceScreen.__init__` (in the real game on 2026-12-12. Measured by replacing the dict it read with a dict that records the keys looked up):
+
+1. It copies the bundled starter worlds that are missing from `worlds\` out of `presets\worlds\` (`ensure_preset_worlds_installed`).
+   After moving a folder away and opening the list, a folder with the same contents was there again
+2. For each folder in `worlds\` it reads `world_data.json`.
+   The reader is `read_json_with_obfuscation_fallback` of `scripts.save_codec`, which the screen's module imports under the same name.
+   Folders without `world_data.json` are not read
+3. It looks at `language` in the dict it read (checks with `in`, then looks it up).
+   A world whose language differs from the display language ends here and does not appear in the list
+4. For a matching world it looks up `name` in `world_data`, and if `saves\<world name>\savedata.json` exists it reads that with the same function and looks up `name` in `player_data`
+
+Worlds in another display language (worlds that do not appear in the list) are still read in step 2.
+The bundled starter worlds exist per language, so the files of worlds you never played are read here too.
+
+The reader raises `ValueError` (`セーブデータの読み込みに失敗しました`) when the file can be read neither as plain JSON nor as JSON with the XOR removed.
+`__init__` does not catch it, so the game ends with an exception on the main thread.
+With one extra folder holding a `world_data.json` whose bytes are all 0, "Start" ended the game even though the other worlds were readable.
+The save is read with the same function, so the same happens when `savedata.json` cannot be read.
+
+When step 2 returns a dict whose `language` matches no display language, the game skips that world in step 3 and does not read its save.
+`152_fix_small_bugs` uses this to skip unreadable worlds (VERIFICATION.md §3.154).
+
 ### 2.32 After the protagonist dies, you can create a new protagonist in the same world (the save is rebuilt from `world_data.json`)
 
 There is one save per world (`saves\<world name>\savedata.json`. §2.31).
