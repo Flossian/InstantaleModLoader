@@ -12,7 +12,7 @@ pydantic の代わりの型（`create_model` / `Field` / `model_fields`）でゲ
   英語       … 英語のプロンプト（ゲームの英語の部品の定数から抜いた文）の同じ誤りを英語で直す。英語に無い誤りは触らない。
                英語の送り口の日本語の文（151_ の経路）は日本語のまま直す。繁体字の送り口は英語の文に落とす。
                英語の街の生成を英語で書き直し、頼み直しの文も英語
-  前の版     … 日本語の結果（表・書き直し・頼み直しの文と型の説明）が版5（git の df764ee23）と同じ字
+  前の版     … 日本語の結果（表・書き直し・頼み直しの文と型の説明）が言語の対応を入れる前（git の df764ee23）と同じ字
   確かめる   … 必須の5施設（区画の中も数える。Enum の値も読む）と、冒険者2人未満を見つける。住人は数えない。
                型の選べる値に無い種類は数えない
   頼み直しの型 … 欠けた種類だけ（置く区画＋施設の欄、type は除く）と足りない並びだけ
@@ -323,6 +323,10 @@ def scene_table():
         after, hits = module.fix_text(manager, before)
         check("{} に当たる".format(manager), present in after and absent not in after and hits == labels,
               (hits, after))
+    twice = [manager for manager, before, _p, _a, _l in RULE_CASES
+             if module.fix_text(manager, module.fix_text(manager, before)[0])
+             != (module.fix_text(manager, before)[0], [])]
+    check("直した本文にもう一度当てても変わらない", not twice, twice)
     check("当てる頼みを絞った直しはほかの頼みに当たらない",
           module.fix_text("master_ai_npc_generater", "- category: 老若男女のカテゴリ。") == ("- category: 老若男女のカテゴリ。", []))
     check("どの頼みにも当てる直しはほかの頼みにも当たる",
@@ -361,6 +365,10 @@ def scene_rules():
     check("規模は値で書く", "village なら1つ、town なら2つ、city なら3つ" in after)
     check("まとまりが無ければ触らない", module.rewrite_rules("街を作って") is None
           and module.rewrite_rules(None) is None)
+    check("書き直した本文をもう一度通しても変わらない", module.rewrite_rules(after) == after)
+    notes, no_rules = [], PROMPT.replace("【生成ルール】", "【決まり】")
+    check("【生成ルール】が無い回は知らせる", module.rewrite_rules(no_rules, "ja", notes) is not None
+          and notes == ["rules"] and module.rewrite_prompt(MESSAGE, "ja", notes)[1] and notes == ["rules"])
     rewritten, hit = module.rewrite_prompt(MESSAGE)
     check("messages は写しで書き換える", hit and rewritten[1]["content"] == after
           and MESSAGE[1]["content"] == PROMPT and rewritten[0] is MESSAGE[0])
@@ -505,7 +513,7 @@ def scene_english():
         check("繁体字の送り口は英語の文に落とす", module.fix_text("random_quest_generator", "- difficulty is 80/70", "zh-Hant")
               == ("- difficulty is 80/76 (beyond the normal maximum of 76; enemies are even stronger than in a quest at "
                   "the maximum)", ["difficulty"]))
-        # 日本語用の関数を英語の送り口で走らせる経路（151_）は、日本語の文を日本語で直す（版5 と同じ字）
+        # 日本語用の関数を英語の送り口で走らせる経路（151_）は、日本語の文を日本語で直す（言語の対応を入れる前と同じ字）
         for manager, before, _present, _absent, labels in RULE_CASES:
             check("英語の送り口の日本語の {} は日本語のまま直す".format(manager),
                   module.fix_text(manager, before, "en") == module.fix_text(manager, before, "ja"))
@@ -541,7 +549,7 @@ def scene_english():
         ml.prompts.reset()
 
 
-#: 版5（正式化の前の `921_fix_prompt_errors`。言語の対応を入れる前）。日本語の結果が1字も変わらないことを比べる相手。
+#: 正式化の前の `921_fix_prompt_errors`（言語の対応を入れる前）。日本語の結果が1字も変わらないことを比べる相手。
 OLD_COMMIT = "df764ee23"
 OLD_PATH = "runtime/mods/921_fix_prompt_errors/fix_prompt_errors.py"
 
@@ -659,6 +667,23 @@ def scene_merge():
           and len(data3["settlement_structure"]) == 3
           and report3 == ["guild -> 市場 (the ward of '雑貨屋')"], report3)
 
+    data4 = answer(missing=("guild", "inn"))
+    data4["settlement_structure"].insert(0, {"type": "ward", "name": " ", "description": "d", "locations": []})
+    report4 = module.merge(data4, {"guild": slot("", "g"), "inn": slot("広場", "i")}, ["guild", "inn"], {}, order)
+    check("名前の無い区画には入れない・最上位の場所の名前は最上位へ",
+          data4["settlement_structure"][0]["locations"] == []
+          and report4 == ["guild -> top", "inn -> top (no ward '広場')"], report4)
+    data5 = answer(missing=("guild", "inn"))
+    data5["settlement_structure"][0]["locations"].append({"type": "location", "name": "市場", "description": "d"})
+    data5["settlement_structure"][1]["locations"].append({"type": "location", "name": "桟橋", "description": "d"})
+    report5 = module.merge(data5, {"guild": slot("市場", "g"), "inn": slot("桟橋", "i")}, ["guild", "inn"], {}, order)
+    check("区画の名前が場所の名前より先・同じ名前の場所は先の区画",
+          report5 == ["guild -> 市場", "inn -> 港 (the ward of '桟橋')"], report5)
+    data6 = answer(missing=("guild",))
+    data6["settlement_structure"][1]["locations"] = None
+    report6 = module.merge(data6, {"guild": slot("市場", "g")}, ["guild"], {}, order)
+    check("並びの無い区画は最上位へ、理由を分けて書く", report6 == ["guild -> top (ward '市場' has no list)"], report6)
+
     check("型は型で返す", type(module.shaped_like(AREA.model_validate(answer()), AREA, answer())) is AREA)
     check("辞書は辞書で返す", module.shaped_like({}, AREA, {"a": 1}) == {"a": 1})
     check("JSON は JSON で返す", json.loads(module.shaped_like("{}", AREA, {"a": FACILITY_TYPE("inn")}))
@@ -725,6 +750,49 @@ def scene_wrap():
         check("失敗を記録する", any("repair failed (RuntimeError: 400)" in line for line in read_log()))
 
         del sent[:]
+
+        def empty_send(manager_name, message, structure, **kw):
+            sent.append((manager_name, message, structure))
+            if manager_name == module.REPAIR_NAME:
+                return {}
+            return dict(answer(missing=("inn",)), adventurers=full)
+
+        got = hook(empty_send, "create_settlement_detail", MESSAGE, AREA)
+        check("何も足せなかった回は足したと書かない", len(sent) == 2 and isinstance(got, dict)
+              and any("nothing added [inn: still missing]" in line for line in read_log()), read_log()[-2:])
+
+        del sent[:]
+
+        class Strict(object):
+            """足した後の辞書を受け取らない型（元の形へ戻せない回）。"""
+            model_fields = AREA.model_fields
+
+            @staticmethod
+            def model_validate(data):
+                raise ValueError("strict")
+
+        first_model = AREA.model_validate(dict(answer(missing=("guild",)), adventurers=full))
+
+        def strict_send(manager_name, message, structure, **kw):
+            sent.append((manager_name, message, structure))
+            if manager_name == module.REPAIR_NAME:
+                return {"guild": slot("市場", "あとの組合")}
+            return first_model
+
+        got = hook(strict_send, "create_settlement_detail", MESSAGE, Strict)
+        tail = read_log()[-2:]
+        check("元の形へ戻せない回は最初の返事を返し、足したと書かない", got is first_model and len(sent) == 2
+              and any("repair could not be shaped (ValueError: strict)" in line for line in tail)
+              and not any("repaired [" in line for line in tail), tail)
+
+        del sent[:]
+        broken = dict(answer(), settlement_structure=None)
+        got = hook(lambda manager_name, message, structure, **kw: sent.append(manager_name) or broken,
+                   "create_settlement_detail", MESSAGE, AREA)
+        check("構造が並びでない返事は頼み直さない", got is broken and sent == ["create_settlement_detail"]
+              and "unreadable answer; not checked" in read_log()[-1], read_log()[-1:])
+
+        del sent[:]
         hook(game_send, "settlement_quest_generator", MESSAGE, AREA)
         hook(game_send, module.REPAIR_NAME, MESSAGE, AREA)
         check("ほかの頼み・頼み直しの頼みは街の確かめをしない", len(sent) == 2 and sent[0][1] is MESSAGE
@@ -753,7 +821,7 @@ def scene_wrap():
         del sent[:]
         english_hook(game_send, "quest_referee_event_resolve", event, AREA)
         check("言語別の送信関数でも表を当てる", len(sent) == 1 and "'no_effect'" in sent[0][1][0]["content"])
-        # 英語の街の生成も英語で書き直し、欠けを英語で頼み直す（版6。版5 までは日本語用の送信関数だけ）
+        # 英語の街の生成も英語で書き直し、欠けを英語で頼み直す
         del sent[:]
         result = english_world(game_send, "create_settlement_detail", EN_MESSAGE, AREA)
         sent_text = sent[0][1][1]["content"] if sent else ""

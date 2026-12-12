@@ -337,7 +337,10 @@ What it did appears in `out\prompt_errors.log`.
 |---|---|
 | `fixed <request name> [what was fixed]` | The prompt was fixed and sent. One line for the first time and every 100 times, per combination of request and fixes |
 | `checked: complete` | The town reply lacked nothing |
-| `repaired [...]` | The missing part was requested again and added. `inn -> <ward>` means it was placed in that ward, `-> top` means where you can go directly from the entrance. `(the ward of …)` means it was placed in the ward that holds the place that was written |
+| `repaired [...]` | The missing part was requested again and added. `inn -> <ward>` means it was placed in that ward, `-> top` means where you can go directly from the entrance. `(the ward of …)` means it was placed in the ward that holds the place that was written. `inn: still missing` means it did not come back even after the repair request |
+| `nothing added [...]` | The repair request was sent, but nothing that could be added came back. The town stays lacking |
+| `repair failed`, `repair unreadable`, `repair could not be shaped` | The repair request failed, its reply could not be read, or the town with the additions could not be put back into the game's shape. The town stays lacking |
+| `unreadable answer; not checked` | The town reply could not be read and was not checked |
 
 The repair request remains in the game's `output_data` under the name `create_settlement_detail_repair`.
 
@@ -345,7 +348,7 @@ The repair request remains in the game's `output_data` under the name `create_se
 
 | Symptom | What to do |
 |---|---|
-| A newly entered town has no inn or guild | Look at the lines of `out\prompt_errors.log` at the time the town was made. `repair failed` means the repair request failed. `WARN the structure block was not found` or `WARN no facility type` means a game update changed the shape of the prompt or the schema and this MOD cannot act |
+| A newly entered town has no inn or guild | Look at the lines of `out\prompt_errors.log` at the time the town was made. A line that starts with `repair`, `nothing added`, or `still missing` means the repair request did not fill the gap. `WARN the structure block was not found` or `WARN no facility type` means a game update changed the shape of the prompt or the schema and this MOD cannot act |
 | Added facilities line up at the town entrance | If the LLM miswrites the ward name in the repair request, the facility is placed where you can go directly from the entrance. The log shows `top (no ward …)` |
 | After a game update, `fixed` lines no longer appear | The game changed the wording of its prompts. Check in the new records of `output_data` whether the error was fixed or the wording changed so that it no longer matches |
 

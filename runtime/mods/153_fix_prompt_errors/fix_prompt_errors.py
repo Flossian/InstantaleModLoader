@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""修正: ゲームの LLM への頼みの誤り（型との食い違い）を直し、街の必須施設と人物の欠けを補う（DOC.md）。
+"""修正: ゲームの LLM への頼みの誤り（型との食い違い）を直し、街の必須施設と冒険者の欠けを補う（DOC.md）。
 
 ゲームの頼みには、構造化出力の型と食い違う書き方がいくつもある（GAME.md §2.12）。
 型に無い値を名指しする（'facility'・'miss'/'escaped'・move_and_battle・liquid_material）、
 型に無い欄を書かせる（usefulness・衛兵の personality / look_description）、件数や値の上限が合わない
 （「6種」と書いて5種・「/70」とゲームの上限 76）、決め打ちの文（「想定段階: ゲーム序盤」）、誤字など。
-読み違えたモデル（Claude Haiku 5.5・思考なしなど）は、型に禁じられた値の代わりに別の値へ流れる。
+読み違えたモデルは、型に禁じられた値の代わりに別の値へ流れる。
 英語のプロンプトにも同じ誤りの多くがある（日本語にだけある誤りは VERIFICATION.md §3.155）。
 
 この MOD はゲームの送り口（`llm.all_send_targets` の、日本語用と言語別の4つの部品の `send_request*`）を包み、
@@ -38,8 +38,6 @@ LOG_BASENAME = "prompt_errors.log"
 MANAGER_NAME = "create_settlement_detail"
 #: 頼み直しの頼みの名前（`output_data` にこの名前で残る。この MOD の包みは素通しする）。
 REPAIR_NAME = "create_settlement_detail_repair"
-#: 街の生成の送り口（`create_settlement_detail` はここから送られる）。
-SEND_TARGET = "scripts.llm.llm_manager_world_generate:send_request"
 
 #: 必須の5施設（プロンプトの「必須facility」）。型の選べる値に無いものは数えない。
 REQUIRED = ("inn", "guild", "administrative_office", "medical_facility", "general_store")
@@ -110,10 +108,12 @@ STRUCTURE_TAIL = i18n.mark(
     "- 施設も区画の中に置いてよい。settlement_structure に直接並べた場所は、拠点の入口から直接行ける。\n")
 
 
-def rewrite_rules(text, lang="ja"):
+def rewrite_rules(text, lang="ja", notes=None):
     """【構造の生成要素】と【生成ルール】を1つに書き直した本文。当たらなければ None。
 
     日本語のまとまりが在れば日本語で、`lang` が日本語でなければその言語のまとまりも探してその言語で書き直す。
+    書き直した後の本文が来たら、そのまま返す。
+    【生成ルール】が見つからなかった回は、`notes`（リスト）に "rules" を足す。
     """
     if not isinstance(text, str):
         return None
@@ -122,20 +122,25 @@ def rewrite_rules(text, lang="ja"):
         found = structure.search(text)
         if found is None:
             continue
+        if t(STRUCTURE_HEAD, _lang=code) in found.group(0):
+            return text
         block = (t(STRUCTURE_HEAD, _lang=code) + (t(STRUCTURE_FREE, _lang=code) if free_mark in found.group(0) else "")
                  + t(STRUCTURE_TAIL, _lang=code))
         after = text[:found.start()] + block + text[found.end():]
-        return rules.sub("", after, count=1)
+        after, removed = rules.subn("", after, count=1)
+        if not removed and notes is not None:
+            notes.append("rules")
+        return after
     return None
 
 
-def rewrite_prompt(message, lang="ja"):
-    """書き直した messages の写し（`(写し, 当てたか)`）。元のリストは変えない。"""
+def rewrite_prompt(message, lang="ja", notes=None):
+    """書き直した messages の写し（`(写し, 当てたか)`）。元のリストは変えない。`notes` は `rewrite_rules` へ渡す。"""
     if not isinstance(message, list):
         return message, False
     copied = list(message)
     for index, turn in enumerate(copied):
-        after = rewrite_rules(llm.content_of(turn), lang)
+        after = rewrite_rules(llm.content_of(turn), lang, notes)
         if after is not None:
             copied[index] = dict(turn, content=after)
             return copied, True
@@ -282,7 +287,7 @@ GUARD_FIELDS_JA = re.compile(r"- personality: (?=[^\n]*[ぁ-んァ-ヶ一-龠])[
 #: "text" の探すものは日本語の目印。英語の形は地図と手で直した表で引き直す（`prompts.candidates`）。
 #: "regex" の探すものは言語ごとの表。1つ目の組が在れば残し、その後ろに置き換えを続ける。
 #: 置き換えの英語は `lang/en.json`（英語に無い誤りの置き換えには印を付けていない）。
-#: どれも 10-14 以降のゲームの頼みと型で確かめた食い違い（GAME.md §2.12。英語は VERIFICATION.md §3.155）。
+#: どれもゲームの頼みと型の食い違い（GAME.md §2.12。英語は VERIFICATION.md §3.155）。
 RULES = (
     ("effect", ("quest_referee_event_resolve",), "text",
      "失敗した結果何も起こらないものは'miss', 成功した結果何も起こらないのは'escaped'とすること。",
@@ -315,7 +320,7 @@ RULES = (
      i18n.mark("- npc: そのイベント時に登場するであろうNPCを一人選ぶ。アイテム入手でも、関わりのあるNPCを一人選ぶ。")),
     ("resolver", ("conversation_resolver",), "text", "「今日の現在ログ」に続きとして書き足す形で、",
      i18n.mark("「今日の現在ログ」の続きになる文として、見出しを付けずに、")),
-    # 以下は型つきの記録が無かった9種（返事の欄と exe の定数で確かめた。VERIFICATION.md §3.155）
+    # 以下の9種の確かめ方は VERIFICATION.md §3.155
     ("violation", ("conversation_facilitator_after_retrieval",), "text",
      "一つでも該当がある場合はTrueを指定し、残りの出力は全て無とする。",
      i18n.mark("一つでも該当がある場合はTrueを指定し、残りは type を casual_response、accepted を null、"
@@ -362,13 +367,16 @@ def _replace_text(manager, text, find, to, lang):
     """"text" の規則。日本語の目印は日本語の置き換えで、ほかの言語の形はその言語の置き換えで替える。"""
     for code in langs_of(lang):
         if code == "ja":
-            if find in text:
+            # 置き換えた文が目印を含む行は、置き換えた後の本文にもう一度当てない
+            if find in text and not (find in to and to in text):
                 text = text.replace(find, to)
             continue
         # 最初に見つかった形だけを替える（置き換えた文が短い形を含むことがあるため）
         for form in prompts.candidates(find, code, manager, exact=True)[1:]:
             if form in text:
-                text = text.replace(form, t(to, _lang=code))
+                line = t(to, _lang=code)
+                if not (form in line and line in text):
+                    text = text.replace(form, line)
                 break
     return text
 
@@ -383,8 +391,14 @@ def _replace_regex(text, table, to, lang):
         passes.append((native, to))
     if other is not None:
         passes.append((other, t(to, _lang=lang)))
+    def put(found, line):
+        # 残す組の後ろに置き換えが既に続いていれば、もう一度は足さない
+        if found.re.groups and found.string.startswith(line, found.end()):
+            return found.group(0)
+        return (found.group(1) if found.re.groups else "") + line
+
     for pattern, line in passes:
-        text = pattern.sub(lambda found, line=line: (found.group(1) if found.re.groups else "") + line, text)
+        text = pattern.sub(lambda found, line=line: put(found, line), text)
     return text
 
 
@@ -572,7 +586,8 @@ def merge(data, extra, kinds, people, order):
     wards, inside = {}, {}
     for entry in items if isinstance(items, list) else []:
         if isinstance(entry, dict) and value_of(entry.get("type")) == "ward":
-            wards.setdefault(str(entry.get("name") or "").strip(), entry)
+            if str(entry.get("name") or "").strip():      # 名前の無い区画は照合しない
+                wards.setdefault(str(entry.get("name")).strip(), entry)
             for child in entry.get("locations") or []:
                 if isinstance(child, dict) and str(child.get("name") or "").strip():
                     inside.setdefault(str(child.get("name")).strip(), entry)
@@ -596,7 +611,12 @@ def merge(data, extra, kinds, people, order):
             report.append("{} -> {}{}".format(kind, str(ward.get("name") or "").strip(), via))
         else:
             items.append(entry)
-            report.append("{} -> top{}".format(kind, " (no ward {!r})".format(ward_name) if ward_name else ""))
+            why = ""
+            if ward is not None:
+                why = " (ward {!r} has no list)".format(ward_name)
+            elif ward_name:
+                why = " (no ward {!r})".format(ward_name)
+            report.append("{} -> top{}".format(kind, why))
     for name in people:
         added = extra.get(name)
         if isinstance(added, list) and added:
@@ -621,8 +641,6 @@ def shaped_like(raw, structure, data):
 
 def apply(ctx):
     write = ctx.logger(LOG_BASENAME)
-    #: id(元の型) -> (元の型, 種類)。
-    kinds_of = {}
     # 理由ごとに1回だけ書く（覚えは apply ごと。ローダの ctx.once）
     warn_once = ctx.once(write, prefix="WARN ")
 
@@ -633,14 +651,6 @@ def apply(ctx):
             module = llm.manager()
             create_model = getattr(module, "create_model", None) if module is not None else None
         return create_model, getattr(pydantic, "Field", None)
-
-    def kinds_for(structure):
-        known = kinds_of.get(id(structure))
-        if known is not None and known[0] is structure:
-            return known[1]
-        kinds = required_kinds(structure)
-        kinds_of[id(structure)] = (structure, kinds)
-        return kinds
 
     def repair(orig, args, kwargs, message, structure, raw, data, kinds, lang):
         """欠けを確かめ、欠けていれば1回だけ頼み直して足す。ゲームへ返すものを返す。"""
@@ -671,8 +681,15 @@ def apply(ctx):
             write("repair unreadable; kept the answer lacking {}".format(missing + list(short)))
             return raw
         report = merge(data, got, missing, short, facility_order(structure))
-        write("repaired [{}]".format("; ".join(report)))
-        return shaped_like(raw, structure, data)
+        try:
+            shaped = shaped_like(raw, structure, data)
+        except Exception as exc:
+            write("repair could not be shaped ({}: {}); kept the answer lacking {}".format(
+                type(exc).__name__, exc, missing + list(short)))
+            return raw
+        added = any(" -> " in line or " +" in line for line in report)
+        write("{} [{}]".format("repaired" if added else "nothing added", "; ".join(report)))
+        return shaped
 
     #: (頼み, 当てた名前) -> 回数。記録は組み合わせごとに初回と 100 回ごと。
     fixed_counts = {}
@@ -690,9 +707,12 @@ def apply(ctx):
     def settle(orig, args, kwargs, structure, message, lang):
         """街の生成: 書き直して送り、返事を確かめて欠けを頼み直す。"""
         try:
-            new_message, hit = rewrite_prompt(message, lang)
+            notes = []
+            new_message, hit = rewrite_prompt(message, lang, notes)
             if not hit:
                 warn_once("rules", "the structure block was not found; the prompt is sent as is")
+            if notes:
+                warn_once("rules block", "the rules block was not found; the game's rules stay in the prompt")
             new_args, new_kwargs, _done = frames.replace_arg(args, kwargs, "message", 1, new_message, insert=True)
         except Exception:
             ctx.log_exc("prompt errors: cannot rewrite the settlement prompt; sending it as is")
@@ -700,12 +720,12 @@ def apply(ctx):
         args, kwargs, message = new_args, new_kwargs, new_message
         raw = orig(*args, **kwargs)
         try:
-            kinds = kinds_for(structure)
+            kinds = required_kinds(structure)
             if kinds is None:
                 warn_once("kinds", "no facility type in the structure; not checked")
                 return raw
             data = llm.as_dict(raw)     # 入れ子のモデルも辞書に。読めなければ None
-            if data is None:
+            if data is None or not isinstance(data.get(STRUCTURE_FIELD), list):
                 write("unreadable answer; not checked")
                 return raw
             return repair(orig, args, kwargs, message, structure, raw, data, kinds, lang)
@@ -743,11 +763,10 @@ def apply(ctx):
     # 送り口は自分で包む（窓口 `on_request` の内側・`wrap_outgoing` の外側。窓口の後の段へ移すと、
     # wrap_outgoing から窓口へ移るほかの MOD との並びが変わる。TECH.md §5.18）。日本語用と言語別の送信関数のどちらにも、
     # 頼みの直し・街の生成の書き直し・頼み直しを当てる（文は送り口の言語。VERIFICATION.md §3.155）。
-    # 版5 までは、街の生成の書き直しと頼み直しは日本語の文だけを足したので、日本語用の送信関数だけで行った。
     ns_of = dict(llm.all_send_targets())
     llm.watch_aliases(ctx, [target for target, _ns in llm.all_send_targets()],
                       lambda target: install_send(target, ns_of[target]), label="prompt errors")
 
-    # 頼みの書き直しの確かめは固定の入力なので tools/tests/test_wip_prompt_errors.py に置く（TECH.md §6.1）
+    # 頼みの書き直しの確かめは固定の入力なので tools/tests/test_prompt_errors.py に置く（TECH.md §6.1）
     ctx.log("prompt errors: {} rule(s) on the game's requests; settlement structure rules and repairs "
             "on {} (log {})".format(len(RULES), MANAGER_NAME, LOG_BASENAME))

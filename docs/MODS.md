@@ -329,7 +329,10 @@ llama.cpp の grammar は「上限を超える要素を書き始めること」�
 |---|---|
 | `fixed <リクエストの名前> [直したもの]` | プロンプトを直して送った。リクエストと直したものの組み合わせごとに、初回と100回ごとに1行 |
 | `checked: complete` | 街の返事に欠けが無かった |
-| `repaired [...]` | 欠けた分をリクエストし直して足した。`inn -> <区画>` は区画へ、`-> top` は入口から直接行ける所へ置いた。`(the ward of …)` は、書かれていた場所のある区画へ置いた |
+| `repaired [...]` | 欠けた分をリクエストし直して足した。`inn -> <区画>` は区画へ、`-> top` は入口から直接行ける所へ置いた。`(the ward of …)` は、書かれていた場所のある区画へ置いた。`inn: still missing` は、リクエストし直しても返ってこなかった |
+| `nothing added [...]` | リクエストし直したが、足せるものが返ってこなかった。街は欠けたまま |
+| `repair failed`・`repair unreadable`・`repair could not be shaped` | 再リクエストが失敗した・返事を読めなかった・足した街をゲームの形に戻せなかった。街は欠けたまま |
+| `unreadable answer; not checked` | 街の返事を読めず、確かめなかった |
 
 再リクエストは、ゲームの `output_data` に `create_settlement_detail_repair` の名前で残る。
 
@@ -337,7 +340,7 @@ llama.cpp の grammar は「上限を超える要素を書き始めること」�
 
 | 症状 | やること |
 |---|---|
-| 新しく入った街に宿屋やギルドが無い | `out\prompt_errors.log` の、その街を作った時刻の行を見る。`repair failed` なら再リクエストが失敗した。`WARN the structure block was not found` や `WARN no facility type` なら、ゲームの更新でプロンプトや型の形が変わり、この MOD が手を出せていない |
+| 新しく入った街に宿屋やギルドが無い | `out\prompt_errors.log` の、その街を作った時刻の行を見る。`repair` で始まる行・`nothing added`・`still missing` なら、再リクエストで埋まらなかった。`WARN the structure block was not found` や `WARN no facility type` なら、ゲームの更新でプロンプトや型の形が変わり、この MOD が手を出せていない |
 | 足された施設が街の入口に並んでいる | 再リクエストで LLM が区画の名前を書き間違えると、入口から直接行ける所に置かれる。ログの `top (no ward …)` で分かる |
 | ゲームを更新した後、`fixed` の行が出なくなった | ゲームがプロンプトの文を変えた。誤りが直ったのか、言い回しが変わって当たらなくなったのかを、`output_data` の新しい記録で確かめる |
 
