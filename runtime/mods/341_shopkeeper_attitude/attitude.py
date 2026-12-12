@@ -7,7 +7,7 @@
 | 場面 | 0 | 1 | 2 |
 |---|---|---|---|
 | 手配中 `wanted` | 怯える | 動じない | 足元を見る |
-| 平時 `usual` | 負ける | 普段どおり | ふっかける |
+| 平時 `usual` | 優遇する | 普段どおり | ふっかける |
 
 根拠が無いときの答えは、手配中は 0（怯える。手配を数える MOD の素の動きと同じ）、平時は 1（普段どおり）。
 """
@@ -38,7 +38,7 @@ NOTICES = {
     WANTED: {FAVOR: i18n.mark("手配書の顔に気づいた店主は、怯えたように値を改めた。"),
              NEUTRAL: i18n.mark("{name}は手配書の顔に気づいたが、いつもどおりの値で応じてくれた。"),
              AGAINST: i18n.mark("手配書の顔に気づいた店主は、足元を見るように値を吊り上げた。")},
-    USUAL: {FAVOR: i18n.mark("{name}は少し値を負けてくれた。"),
+    USUAL: {FAVOR: i18n.mark("{name}は少し優遇してくれた。"),
             NEUTRAL: "",
             AGAINST: i18n.mark("{name}は値をふっかけてきた。")},
 }
@@ -49,7 +49,7 @@ RATE_TEXT = {FAVOR: (i18n.mark("（買値 -{pct}%{sell}）"), i18n.mark("・売�
 PRICE_HEAD = i18n.mark("店主")
 STANCE_LABELS = {
     WANTED: {FAVOR: i18n.mark("怯えている"), NEUTRAL: i18n.mark("動じない"), AGAINST: i18n.mark("足元を見る")},
-    USUAL: {FAVOR: i18n.mark("負けてくれる"), NEUTRAL: i18n.mark("普段どおり"), AGAINST: i18n.mark("ふっかける")},
+    USUAL: {FAVOR: i18n.mark("好意的"), NEUTRAL: i18n.mark("普段どおり"), AGAINST: i18n.mark("ふっかける")},
 }
 #: 物語欄の1行で店主の名前が引けないときの呼び名（画面に出す所でだけ引く）。
 KEEPER_FALLBACK = i18n.mark("店主")

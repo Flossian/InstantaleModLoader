@@ -7,8 +7,8 @@
     "ja": "ゲーム本体の細かい不具合をまとめて直す"
   },
   "description": {
-    "en": "Four small bugs in the game, fixed together. The game no longer crashes when you open your items during a battle. Injuries keep lowering your abilities after you load a save. The waiting dots on the choice buttons run at their normal speed. Facilities in quest dungeons created during play no longer share the same numbers across dungeons. None of them changes how the game plays, so there are no settings",
-    "ja": "ゲーム本体の小さな不具合を4つ直す。戦闘中に持ち物を開いてもゲームが落ちない。セーブを読み込んだ後も怪我が能力値に効き続ける。待機中の「…」が普段の速さで流れる。遊んでいる最中にできた依頼のダンジョンどうしで、施設の番号が重ならない。どれも遊び方は変わらないので、設定は無い"
+    "en": "Five small bugs in the game, fixed together. The game no longer crashes when you open your items during a battle. Injuries keep lowering your abilities after you load a save. The waiting dots on the choice buttons run at their normal speed. Facilities in quest dungeons created during play no longer share the same numbers across dungeons. A shop no longer makes goods that do not fit on its shelf. None of them changes how the game plays, so there are no settings",
+    "ja": "ゲーム本体の小さな不具合を5つ直す。戦闘中に持ち物を開いてもゲームが落ちない。セーブを読み込んだ後も怪我が能力値に効き続ける。待機中の「…」が普段の速さで流れる。遊んでいる最中にできた依頼のダンジョンどうしで、施設の番号が重ならない。店が棚に入らない品を作らない。どれも遊び方は変わらないので、設定は無い"
   },
   "version": "1",
   "author": "R01/Flossian"

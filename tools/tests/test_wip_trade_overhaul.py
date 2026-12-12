@@ -12,6 +12,8 @@
              待つ間に閉じた回は根気が減らない、画面を閉じるとゲームの画面も閉じる
   取引の失敗 … 品が途中で移せない・ゲームが売り買いを断る回に、所持金・品・マスが食い違わない
   控えの残り方 … その日に根気を使った店の控えは残る。棚が入れ替わったら目玉を選び直し、買われただけなら選び直さない
+  あふれた棚 … 棚の品がゲームのマスに入りきらないとき、入らない品だけを右に足した列に置く。
+             棚に入るかは、ゲームのマスの分だけで数える
 
 偽のゲーム（`FakeGame`）は Kivy を使わない。画面の絵は別に確かめる（ここでは描く中身の辞書だけを見る）。
 """
@@ -58,7 +60,7 @@ class Item(object):
     def __init__(self, game, ident, name, item_type, detail, price, size, pos, owner, rarity="common"):
         self.game, self.id, self.name, self.item_type, self.rarity = game, ident, name, item_type, rarity
         self.width_slots, self.height_slots = size
-        self.grid_pos = list(pos)
+        self.grid_pos = list(pos) if pos is not None else None     # None はゲームが置けなかった品
         self.description = "{}の説明。".format(name)
         self.image_src = ""
         self.obtainer = owner
@@ -104,6 +106,8 @@ class Grid(Node):
 
     def occupy(self, widget):
         item = widget.item_instance
+        if item.grid_pos is None:
+            return                                  # ゲームが置けなかった品はマスを使わない
         if not self.is_valid_placement(*item.grid_pos, item.width_slots, item.height_slots):
             overlaps.append(item.name)
         for cell in self.cells(item, *item.grid_pos):
@@ -325,6 +329,7 @@ def test_rules():
     kind, standing, left = rules.settle(60, 50, 1000, 900, 3, 0.5)
     check("惜しければ間の額を言い返す", kind == "counter" and 900 < standing < 1000 and left == 2, (kind, standing, left))
     check("大きく外せば断る", rules.settle(99, 50, 1000, 900, 1, 0.5) == ("refuse", 1000, 0))
+    check("言い返す額は先に出せ、判定の額と同じ", rules.counter_net(1000, 900, 0.5) == standing and rules.counter_net(1000, 997, 0.5) is None, rules.counter_net(1000, 900, 0.5))
     for seed in range(300):
         rng = random.Random(seed)
         deal = [(rng.choice((BUY, SELL)), rng.randrange(0, 900)) for _ in range(rng.randrange(1, 7))]
@@ -341,6 +346,14 @@ def test_rules():
     print("並べ方")
     check("離した位置を守る", rules.arrange([((1, 1), (3, 2)), ((2, 1), None)], 6, 4) == [(3, 2), (0, 0)])
     check("入らなければ None", rules.arrange([((4, 4), None), ((3, 1), None)], 6, 4) is None)
+    check("入れば列を足さない", rules.arrange_spill([((1, 1), (3, 2)), ((2, 1), None)], 6, 4) == ([(3, 2), (0, 0)], 6))
+    full = [((2, 2), (x, y)) for y in (0, 2, 4) for x in (0, 2)]
+    got, shown = rules.arrange_spill(full + [((1, 4), None)], 4, 6)
+    check("入らない品だけを右に足した列へ", got[:6] == [spot for _size, spot in full] and got[6] == (4, 0) and shown == 5,
+          (got, shown))
+    got, shown = rules.arrange_spill([((1, 1), (0, 0))] * 3 + [((1, 2), None)], 1, 2)
+    check("同じ位置を望む品は重ねず、大きい品から足した列へ", len(set(got)) == 4 and shown == 3 and got[3] == (1, 0),
+          (got, shown))
     check("残る品を避けて受け取れる", rules.receive([((4, 5), (0, 0))], [(2, 1), (2, 1)], 4, 6)
           and not rules.receive([((4, 5), (0, 0))], [(2, 2)], 4, 6))
 
@@ -390,6 +403,8 @@ def test_talk():
     check("値切りの頼みに品・持ちかけ・言い分・店主の事情が載る", all(
         word in text for word in ("買う品: 樫の杖", "300G払う", "250G払う", "3本目だぞ", "強欲", "昨日は釣り。", "特になし")), text)
     check("受け取る向きの持ちかけ", "50G受け取る" in talk.ask_text(0, -50, {SELL}, lambda n: "{}G".format(n)))
+    told = talk.ask_text(300, 250, {BUY}, lambda n: "{}G".format(n), counter=280)
+    check("言い返す額があれば持ちかけに添える", "言い返す額はプレイヤーが280G払う" in told and "言い返す額" not in ask, told)
     raw = {"weight": "5", "accept": "「いいぜ」", "counter": "なら 半分", "refuse": ""}
     check("答えの読み取り", talk.read_haggle(raw, "頼む") == {
         "weight": 3, "accept": "いいぜ", "counter": "なら 半分", "refuse": ""}, talk.read_haggle(raw, "頼む"))
@@ -497,6 +512,7 @@ def test_desk():
     win.on["ask"](0.9)
     check("返事を待つ間は押せない", win.model["haggle"]["busy"] and not win.model["haggle"]["can_take"])
     settle()
+    check("頼みに言い返す額が載る", asked[-1][0] == "haggle" and "言い返す額は" in asked[-1][1], asked[-1])
     panel = win.model["haggle"]
     check("断られると根気が減り、額はそのまま", panel["patience"] == 2 and win.model["keeper"]["line"] == "帰れ。"
           and [m["text"] for m in panel["marks"]] == ["今の額", "前の持ちかけ"], panel)
@@ -509,7 +525,7 @@ def test_desk():
                                                          for p in win.model["haggle"]["parts"]), win.model["haggle"]["parts"])
     volume = buy + sell
     cut = rules.asked_net(net, volume, 0.4, mod.HAGGLE_MAX, net)
-    check("応じると今の額が動く。LLM の返事が無ければ決まった台詞", win.model["net"]["text"] == mod.net_text(cut)
+    check("応じると今の額が動く。LLM の返事が無ければ決まった台詞", win.model["net"]["text"] == mod.money(abs(cut))
           and win.model["keeper"]["line"] == "わかった、その額でいい。", (win.model["net"], cut, net))
 
     # 取引
@@ -793,12 +809,63 @@ def test_records():
     settle()
 
 
+def test_overflow():
+    print("あふれた棚")
+    game = FakeGame()
+    # 2×2 の品6つで 4×6 が埋まり、1×4 の長槍はゲームも置けていない（位置が空）
+    rows = [(str(31 + n), "鎧{}".format(n), "wearable", "body_armor", 50, (2, 2), (x, y))
+            for n, (x, y) in enumerate((x, y) for y in (0, 2, 4) for x in (0, 2))]
+    rows.append(("37", "長槍", "weapon", "long_weapon", 900, (1, 4), None))
+    game.keeper.inventory = {row[0]: Item(game, *row, game.keeper) for row in rows}
+    _ctx, _store, settle, press_trade = open_shop(game)
+    del log[:]
+    win = press_trade()
+    shop = win.model["shop"]
+    cells = [(i["x"] + dx, i["y"] + dy) for i in shop["items"] for dx in range(i["w"]) for dy in range(i["h"])]
+    check("入らない品だけを右に足した列に置き、重ねない", shop["rows"] == 6 and shop["cols"] == 5
+          and shop["game_cols"] == 4 and len(shop["items"]) == 7
+          and len(cells) == len(set(cells)) == 28, shop)
+    spear = next(i for i in shop["items"] if i["key"] == "37")
+    check("足した列は棚の右", spear["x"] == 4, spear)
+    check("あふれたことをログに残す", any("1 column(s) added" in line for line in log), log)
+    win.on["quick"]("21", SELL)
+    check("ゲームのマスが埋まっていれば売れない", win.model["net"]["note"] == "店の棚に入りきらない", win.model["net"])
+    win.on["quick"]("31", BUY)
+    check("買って空いたマスの分は売れる", not win.model["net"]["note"], win.model["net"])
+    win.dismiss()
+    settle()
+
+    # ゲームが置けなかった品に、ゲームの画面の部品が無い形
+    game = FakeGame()
+    game.keeper.inventory = {row[0]: Item(game, *row, game.keeper) for row in rows}
+    shown = game.show
+
+    def show_without_spear():
+        shown()
+        holder = game.root.children[0]
+        holder.children = [c for c in holder.children if getattr(c, "item_instance", None) is not game.keeper.inventory["37"]]
+    game.show = show_without_spear
+    game.app.player.gold = 5000
+    _ctx, _store, settle, press_trade = open_shop(game)
+    win = press_trade()
+    gold = game.app.player.gold
+    win.on["quick"]("37", BUY)
+    check("部品の無い品は取引できない理由を出す", win.model["net"]["note"] == "棚からあふれた品は取引できない", win.model["net"])
+    win.on["deal"]()
+    settle()
+    check("押しても品と所持金は動かない", "37" in game.keeper.inventory and game.app.player.gold == gold,
+          (sorted(game.keeper.inventory), game.app.player.gold))
+    win.dismiss()
+    settle()
+
+
 if __name__ == "__main__":
     test_rules()
     test_talk()
     test_desk()
     test_failures()
     test_records()
+    test_overflow()
     for line in log:
         if "WARN" in line:
             print("  log", line)

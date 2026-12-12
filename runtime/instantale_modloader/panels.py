@@ -343,6 +343,114 @@ def flow_split(heights, room, spacing):
     return len(heights)
 
 
+#: 行の頭に置かない字（禁則処理）。句読点・閉じ括弧・小書きの仮名・長音など。
+NO_LINE_START = "、。，．,.・：；:;？！?!ー～…‥」』）］｝〉》】〕)]}々ゝゞぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ％%"
+#: 行の末に置かない字（開き括弧）。
+NO_LINE_END = "「『（［｛〈《【〔([{"
+
+
+def _head(tokens):
+    """空白を飛ばした最初の字。無ければ空文字。"""
+    for token in tokens:
+        if not token.isspace():
+            return token[0]
+    return ""
+
+
+def _tail(tokens):
+    """空白を飛ばした最後の字。無ければ空文字。"""
+    for token in reversed(tokens):
+        if not token.isspace():
+            return token[-1]
+    return ""
+
+
+def _breaks_badly(line, rest):
+    """`line` で行を切ると、次の行の頭か `line` の末が禁則に触れるか。"""
+    head, tail = _head(rest), _tail(line)
+    return bool(head and head in NO_LINE_START) or bool(tail and tail in NO_LINE_END)
+
+
+def _break_tokens(text):
+    """改行してよい所で区切った字の並び。英数字の語はひと続き、空白は1つずつ、ほかの字は1字ずつ。"""
+    out, word = [], ""
+    for ch in text:
+        if ch.isascii() and not ch.isspace():
+            word += ch
+            continue
+        if word:
+            out.append(word)
+            word = ""
+        out.append(ch)
+    if word:
+        out.append(word)
+    return out
+
+
+def break_lines(text, room, measure):
+    """`text` を幅 `room` に収まる行に分ける（禁則処理つき）。`measure(文)` は字の幅。
+
+    行の頭に句読点・閉じ括弧を、行の末に開き括弧を置かない。そうなる所では、前の行の末の字を次の行へ送る（追い出し）。
+    「……！？」」のように続く句読点はまとめて、その前の字と一緒に送る。空白は飛ばして見る。
+    送ると前の行が空になる・次の行が幅を超えるときは送らない（その所だけ禁則を諦める）。
+    1語が幅より長ければ字の単位で切る。元の改行は残す。Kivy 抜きで検査できる。
+    """
+    lines = []
+    for para in text.split("\n"):
+        queue, line = _break_tokens(para), []
+        while queue:
+            token = queue.pop(0)
+            if not line and token.isspace():
+                continue                            # 行の頭の空白は捨てる
+            if measure("".join(line + [token])) <= room:
+                line.append(token)
+                continue
+            if len(token) > 1 and measure(token) > room:
+                queue[:0] = list(token)             # 幅より長い語は字に分けて流し込む
+                continue
+            if not line:
+                line.append(token)                  # 1字でも入らない幅。そのまま置く
+                continue
+            carry = []
+            while len(line) > 1 and _breaks_badly(line, carry + [token]):
+                carry.insert(0, line.pop())
+            if carry and (_breaks_badly(line, carry + [token])
+                          or measure("".join(carry + [token]).lstrip()) > room):
+                line += carry                       # 送っても直らない・次の行が幅を超えるときは送らない
+                carry = []
+            lines.append("".join(line).rstrip())
+            line = carry + [token]
+            while line and line[0].isspace():
+                line.pop(0)
+        lines.append("".join(line).rstrip())
+    return lines
+
+
+def kinsoku(label):
+    """折り返す字の部品（`Kit.label` など、`text_size` の幅で折り返す Label）の行を禁則処理をして組む。
+
+    Kivy は空白の無い文を字の単位で折り返し、「。」や「」」が行の頭に来る。行を自前で組み、改行を入れて渡す。
+    幅・字の大きさ・文が変わるたびに組み直す（後から `text` を替えてもよい）。markup の部品には使わない（印まで幅に数える）。
+    """
+    from kivy.core.text import Label as CoreLabel
+    state = {"plain": label.text, "made": None}
+
+    def redo(*_args):
+        if label.text != state["made"]:
+            state["plain"] = label.text
+        width = label.text_size[0] if label.text_size and label.text_size[0] else label.width
+        pad = list(label.padding) if isinstance(label.padding, (list, tuple)) else [label.padding]
+        room = width - ((pad[0] + pad[2]) if len(pad) == 4 else (pad[0] * 2 if pad else 0)) - 2
+        if room <= 0 or not state["plain"]:
+            return
+        core = CoreLabel(font_name=label.font_name, font_size=label.font_size)
+        state["made"] = "\n".join(break_lines(state["plain"], room, lambda text: core.get_extents(text)[0]))
+        label.text = state["made"]
+    label.bind(text_size=redo, width=redo, font_size=redo, text=redo)
+    redo()
+    return label
+
+
 def open_window(app, title, build, *, subtitle="", on_dismiss=None, size_hint=SIZE_HINT, sound=True,
                 log_exc=None, subtitle_inline=False):
     """見出し・閉じるボタン・本文の窓を開いて返す。本文は `build(kit)` が返すウィジェット。

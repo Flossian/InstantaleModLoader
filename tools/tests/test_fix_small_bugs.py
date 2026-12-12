@@ -8,6 +8,9 @@
   まとめ … 1件ずつ当てる・1つが失敗しても残りは当たる・取り込み済みの修正は当てない
   採番   … 遊んでいる最中のダンジョンで `index['facility']` が進み、次のダンジョンと id が重ならない
            （ゲームは `World.generate_quest_area` でカウンタを進め忘れる。GAME.md §2.28）
+  棚     … 売買の画面を開く手前で、前に開いてから生まれた品が棚の 4×6 に入らなければ外す
+           （売買の処理の中で組まれた品と、生成の入口の品）。置く順はセーブに残ったゲームの位置と合う
+           （ゲームは品を作るとき棚の空きを見ない。GAME.md §2.13.1.6）
 
 移してきた3本の中身は `test_fix_busy_dots_speed.py`・`test_fix_enemy_panel_crash.py`・
 `test_fix_injury_after_load.py` が見る。
@@ -57,8 +60,13 @@ class FakeCtx(object):
     def log(self, text, level="INFO"):
         self.logs.append((level, text))
 
+    mod_name = "152_fix_small_bugs"
+
     def log_exc(self, text):
         self.errors.append(text)
+
+    def superseded(self):
+        return False
 
     def wrap(self, target, **_options):
         def decorate(fn):
@@ -94,6 +102,125 @@ def make_app(counter, areas):
 
 def ids_of(area):
     return sorted(int(key) for node in area["nodes"].values() for key in node["facilities"])
+
+
+#: 実セーブの鍛冶屋の14品（持ち物の順の 幅・高さ と、ゲームが画面を開いたときに置いた位置）。GAME.md §2.13.1.6。
+SHELF = [((1, 1), (0, 5)), ((1, 1), (1, 5)), ((2, 2), (2, 4)), ((1, 3), (0, 2)), ((2, 2), (1, 2)),
+         ((1, 1), (1, 4)), ((1, 1), (3, 3)), ((1, 1), (3, 2)), ((1, 1), (0, 1)), ((2, 2), (1, 0)),
+         ((1, 1), (3, 1)), ((1, 1), (0, 0)), ((1, 4), None), ((1, 1), (3, 0))]
+
+
+def ware(name, size, pos=None):
+    return types.SimpleNamespace(name=name, width_slots=size[0], height_slots=size[1],
+                                 grid_pos=list(pos) if pos else None)
+
+
+def shelf_checks():
+    shelf = sys.modules[PACKAGE + ".shop_shelf"]
+    print("[棚]")
+    stock = {"k{}".format(n): ware(n, size) for n, (size, _pos) in enumerate(SHELF)}
+    got = shelf.misfits(stock, set(stock))
+    check("位置の無い14品を置くと、ゲームが置けなかった1品だけが入らない", got == ["k12"], got)
+    taken, placed = set(), []
+    for size, _pos in SHELF:
+        spot = shelf.find_spot(taken, *size)
+        placed.append(spot)
+        if spot:
+            taken |= shelf._cells(spot[0], spot[1], *size)
+    check("置く位置がゲームの置いた位置と全部合う", placed == [pos for _size, pos in SHELF],
+          [(n, p, pos) for n, (p, (_s, pos)) in enumerate(zip(placed, SHELF)) if p != pos])
+
+    from instantale_modloader import gates, items, shopping, twin_windows
+    gates.reset_all()
+    items.reset()
+    shopping.reset()
+    twin_windows.reset()
+    ctx = FakeCtx()
+    shelf.apply(ctx)
+    enter = ctx.hooks.get(shopping.TARGETS[shopping.ENTER])
+    build = ctx.hooks.get(items.TARGETS[items.BUILD])
+    open_window = ctx.hooks.get(twin_windows.TARGETS[twin_windows.OPEN])
+    maker = ctx.hooks.get(items.TARGETS[items.FROM_ITEM_DATA])
+    check("売買の処理・品の組み立て・生成の入口・売買の画面を包む", None not in (enter, build, open_window, maker),
+          sorted(ctx.hooks))
+    player = types.SimpleNamespace(name="主人公", inventory=types.SimpleNamespace(inventory={}))
+    app = types.SimpleNamespace(player=player)
+    manager = types.SimpleNamespace(app=app)
+
+    def keeper(stock=None):
+        return types.SimpleNamespace(name="店主", inventory=types.SimpleNamespace(inventory=stock or {}))
+
+    def init(item, name, size, obtainer=None):
+        item.name, item.width_slots, item.height_slots, item.grid_pos = name, size[0], size[1], None
+        item.attributes, item.obtainer = {}, obtainer
+
+    def lay(owner, rows, prefix="w"):
+        """ゲームが品を直に組んで店主の持ち物へ入れる（`Item.__init__` を通る）。"""
+        for n, size in enumerate(rows):
+            item = types.SimpleNamespace()
+            build(init, item, "{}{}".format(prefix, n), size, obtainer=owner)
+            owner.inventory.inventory["{}{}".format(prefix, n)] = item
+
+    def shop(owner, rows, prefix="w"):
+        enter(lambda _self: lay(owner, rows, prefix), manager)
+
+    def show(owner, situation="shop"):
+        open_window(lambda *_a, **_k: None, app, owner, player, "店", situation)
+        return [item.name for item in owner.inventory.inventory.values()]
+
+    sizes = [size for size, _pos in SHELF]
+    owner = keeper()
+    shop(owner, sizes)
+    check("組んだ直後は外さない（画面を開く前に外す）", len(owner.inventory.inventory) == 14)
+    names = show(owner)
+    check("売買の処理で組まれた品のうち、入らない品だけを外す", names == ["w{}".format(n) for n in range(14) if n != 12],
+          names)
+    removed = [line for line in ctx.lines if line.startswith("removed")]
+    check("外した品は記録に残る", len(removed) == 1 and "'w12'" in removed[0] and "1x4" in removed[0], ctx.lines)
+
+    owner = keeper()
+    lay(owner, sizes)
+    names = show(owner)
+    check("売買の処理の外で組まれた品（セーブの読み込みなど）は外さない", len(names) == 14, names)
+
+    full = {"k{}".format(n): ware(n, (1, 1), (n % 4, n // 4)) for n in range(24)}
+    full["old"] = ware("old", (1, 1))
+    owner = keeper(full)
+    shop(owner, [(1, 1)], prefix="new")
+    show(owner)
+    check("満杯の棚に作った品は外し、前からあふれていた品は残す",
+          "old" in full and "new0" not in full, sorted(full))
+
+    def make(_app, name, _description, _type, _sub, _value, _appearance, _rarity, obtainer):
+        key = "m_" + name
+        obtainer.inventory.inventory[key] = item = ware(name, (1, 4))
+        item.attributes = {}
+        return item, key
+    owner = keeper({"k{}".format(n): ware(n, (2, 2), (n % 2 * 2, n // 2 * 2)) for n in range(6)})
+    maker(make, app, "槍", "", "weapon", "long_weapon", 10, "", "common", owner)
+    names = show(owner)
+    check("売買の処理の前に生成の入口で足した品（MOD の品）も、入らなければ外す", "槍" not in names and len(names) == 6, names)
+
+    owner = keeper({"k{}".format(n): ware(n, (2, 2), (n % 2 * 2, n // 2 * 2)) for n in range(6)})
+    shop(owner, [(1, 1)], prefix="預け")
+    names = show(owner, situation="storage")
+    check("売買でない2列の画面では外さない", "預け0" in names, names)
+    names = show(owner)
+    check("印は画面を開くたびに消える（次の売買でも外さない）", "預け0" in names, names)
+
+    owner = keeper({"k{}".format(n): ware(n, (2, 2), (n % 2 * 2, n // 2 * 2)) for n in range(6)})
+    try:
+        enter(lambda _self: (lay(owner, [(1, 1)], prefix="落"), 1 / 0), manager)
+    except ZeroDivisionError:
+        pass
+    lay(owner, [(1, 1)], prefix="後")
+    names = show(owner)
+    check("売買の処理が投げても、その後に組まれた品には印を付けない", "後0" in names and "落0" not in names, names)
+
+    gates.reset_all()
+    items.reset()
+    shopping.reset()
+    twin_windows.reset()
 
 
 def main():
@@ -190,6 +317,8 @@ def main():
     finally:
         numbering.ui.find_app = original_find
     check("そのときは記録に残る", len(ctx.errors) == 2, ctx.errors)
+
+    shelf_checks()
 
     for name in [name for name in sys.modules if name == PACKAGE or name.startswith(PACKAGE + ".")]:
         sys.modules.pop(name)

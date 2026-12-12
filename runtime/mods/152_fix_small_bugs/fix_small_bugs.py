@@ -15,7 +15,7 @@
 ゲーム本体が直したら、その行の `retired` に取り込まれた版（`"main_027"` など）を書く。
 その修正だけ当てなくなる（MOD ごとの `"superseded"` に当たる。TECH.md §3.2.5）。
 """
-from . import busy_dots, enemy_panel, facility_numbering, injury_after_load
+from . import busy_dots, enemy_panel, facility_numbering, injury_after_load, shop_shelf
 
 #: 当てる順の (ログに出す名前, モジュール, ゲーム本体が取り込んだ版。まだなら None)。
 FIXES = (
@@ -23,6 +23,7 @@ FIXES = (
     ("enemy panel", enemy_panel, None),                 # 元の 148_fix_enemy_panel_crash
     ("injury after load", injury_after_load, None),     # 元の 149_fix_injury_after_load
     ("facility numbering", facility_numbering, None),
+    ("shop shelf", shop_shelf, None),
 )
 
 

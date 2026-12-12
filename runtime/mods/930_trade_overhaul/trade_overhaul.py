@@ -48,6 +48,12 @@ UNTIL_TEXT = i18n.mark("あと{days}日")
 SEEK_MANY = i18n.mark("{name}（{count}つ）")
 RATE_TEXT = "×{rate}"
 MONEY = "{}G"
+#: 差し引きの額。符号は付けず、主人公が払うか受け取るかを言葉で出す（ボタン・差し引きの欄・つまみの上の額）。
+NET_PAY = i18n.mark("支払い {amount}")
+NET_GET = i18n.mark("受け取り {amount}")
+#: 差し引きの欄の見出し（額は大きな字で別に出す）。
+NET_HEAD_PAY = i18n.mark("支払い")
+NET_HEAD_GET = i18n.mark("受け取り")
 TOTAL_TEXT = i18n.mark("計 {amount}")
 BUY_PRICE = i18n.mark("買値")
 SELL_PRICE = i18n.mark("売値")
@@ -59,10 +65,16 @@ SPECIAL_HEAD = i18n.mark("目玉")
 SEEK_HEAD = i18n.mark("探し物")
 KIND_TEXT = i18n.mark("{rarity}・{kind}")
 HAGGLE_LABEL = i18n.mark("値切る")
-HAGGLE_DONE = i18n.mark("今日はもう値切れない")
+#: 値切りを使い切った日の、値切るボタンの下の行。
+HAGGLE_DONE = i18n.mark("今日は終了")
 DEAL_LABEL = i18n.mark("取引する")
-TAKE_LABEL = i18n.mark("{amount}で取引する")
-ASK_LABEL = i18n.mark("{amount}で持ちかける")
+#: 台の下のボタン。値切りの欄のボタンと同じ名前にする（額は隣の差し引きの欄に出ている）。
+DEAL_PAY = i18n.mark("購入")
+DEAL_GET = i18n.mark("売却")
+#: 値切りの欄のボタン。取り決めた額で、主人公が払うなら購入、受け取るなら売却。
+TAKE_PAY = i18n.mark("購入（{amount}）")
+TAKE_GET = i18n.mark("売却（{amount}）")
+ASK_LABEL = i18n.mark("交渉（{amount}）")
 BACK_LABEL = i18n.mark("戻る")
 WAIT_LABEL = i18n.mark("返事を待っている…")
 MARK_NOW = i18n.mark("今の額")
@@ -70,6 +82,7 @@ MARK_LAST = i18n.mark("前の持ちかけ")
 NO_GOLD = i18n.mark("所持金が足りない")
 NO_ROOM_MINE = i18n.mark("所持品に入りきらない")
 NO_ROOM_SHOP = i18n.mark("店の棚に入りきらない")
+NO_HOLD = i18n.mark("棚からあふれた品は取引できない")
 DEAL_FAILED = i18n.mark("{items}は取引できなかった。")
 ANSWER_YES = i18n.mark("はい")
 ANSWER_NO = i18n.mark("いいえ")
@@ -123,8 +136,31 @@ def money(amount):
 
 
 def net_text(net):
-    """差し引きの字。主人公が払うなら負、受け取るなら正。"""
-    return ("-" if net > 0 else "+" if net < 0 else "") + money(abs(net))
+    """差し引きの字。主人公が払うなら「支払い 〇G」、受け取るなら「受け取り 〇G」、0 なら「0G」。"""
+    if net > 0:
+        return t(NET_PAY, amount=money(net))
+    if net < 0:
+        return t(NET_GET, amount=money(-net))
+    return money(0)
+
+
+def net_head(net):
+    """差し引きの欄の見出し。払うなら「支払い」、受け取るなら「受け取り」、0 なら None（見出しは画面の既定）。"""
+    return t(NET_HEAD_PAY) if net > 0 else t(NET_HEAD_GET) if net < 0 else None
+
+
+def deal_text(net):
+    """台の下の取引のボタン。払うなら「購入」、受け取るなら「売却」、0 なら「取引する」。"""
+    return t(DEAL_PAY) if net > 0 else t(DEAL_GET) if net < 0 else t(DEAL_LABEL)
+
+
+def take_text(net):
+    """値切りの欄の取引のボタン。払うなら「購入（〇G）」、受け取るなら「売却（〇G）」、0 なら「取引する」。"""
+    if net > 0:
+        return t(TAKE_PAY, amount=money(net))
+    if net < 0:
+        return t(TAKE_GET, amount=money(-net))
+    return t(DEAL_LABEL)
 
 
 def net_tone(net):
@@ -166,7 +202,7 @@ def apply(ctx):
     def fresh_view():
         view.update({"trays": {rules.BUY: [], rules.SELL: []}, "spots": {}, "selected": {}, "question": None,
                      "haggling": False, "waiting": False, "deal": None, "ratio": FIRST_RATIO, "words": "",
-                     "line": "", "mood": None})
+                     "line": "", "mood": None, "spilled": {}})
     fresh_view()
 
     def later(fn):
@@ -422,13 +458,20 @@ def apply(ctx):
         for side, note in ((rules.BUY, NO_ROOM_MINE), (rules.SELL, NO_ROOM_SHOP)):
             other = rules.SELL if side == rules.BUY else rules.BUY
             coming = [size_of(item) for _key, item in tray_items(side)]
+            # 数えるのはゲームのマスの分だけ（画面の上で右に足した列の品は、ゲームのマスを使っていない）
+            game_cols = view["grids"][other]["game_cols"]
             staying = [((w, h), (x, grid_rows(other) - y - h)) for _key, item, x, y, w, h in view["grids"][other]["rows"]
-                       if id(item) not in leaving[other]]
-            if coming and not rules.receive(staying, coming, view["grids"][other]["cols"], grid_rows(other)):
+                       if id(item) not in leaving[other] and x + w <= game_cols]
+            if coming and not rules.receive(staying, coming, game_cols, grid_rows(other)):
                 return t(note)
+        # 売り買いはゲームの画面の部品で行う。ゲームが棚に置けなかった品（右に足した列の品）には部品が無いことがある
+        found = board(app)
+        if found is not None and any(id(item) not in found["widgets"] for _s, _k, item, _p in entries_of()):
+            return t(NO_HOLD)
         return ""
 
     def grid_rows(side):
+        """グリッドの段の数。"""
         return view["grids"][side]["size"]
 
     # ------------------------------------------------------------ 裏のゲームの画面
@@ -455,7 +498,11 @@ def apply(ctx):
         return None
 
     def read_grids(app, found):
-        """両側の持ち物の並び。`rows` は `[(鍵, 品, x, 下からの y, 幅, 高さ)]`。"""
+        """両側の持ち物の並び。`rows` は `[(鍵, 品, x, 下からの y, 幅, 高さ)]`。
+
+        `cols` は画面の列の数、`game_cols` はゲームのグリッドの列の数。品がゲームのマスに入りきらないときは、
+        入らない品を右に足した列に置き、`cols` が `game_cols` より大きくなる（`rules.arrange_spill`）。
+        """
         out = {}
         hidden = set()
         try:
@@ -476,11 +523,13 @@ def apply(ctx):
                     if x is not None and y is not None:
                         spot = (int(x), rows - int(y) - h)
                 wants.append(((w, h), spot))
-            got = rules.arrange(wants, cols, rows)
-            if got is None:
-                write("WARN grid: the {} side does not fit in {}x{}".format(side, cols, rows))
-                got = [(0, 0)] * len(pairs)
-            out[side] = {"cols": cols, "size": rows, "rows": [
+            got, shown = rules.arrange_spill(wants, cols, rows)
+            # 描き直すたびに読むので、足した列の数が変わったときだけ残す
+            if shown > cols and view["spilled"].get(side) != shown:
+                write("WARN grid: the {} side does not fit in {}x{}; {} column(s) added on the screen".format(
+                    side, cols, rows, shown - cols))
+            view["spilled"][side] = shown
+            out[side] = {"cols": shown, "game_cols": cols, "size": rows, "rows": [
                 (key, item, x, rows - y - size[1], size[0], size[1])
                 for (key, item), (size, _want), (x, y) in zip(pairs, wants, got)]}
         return out
@@ -604,7 +653,7 @@ def apply(ctx):
                 "can_ask": patience > 0 and not view["waiting"] and limit < deal["standing"],
                 "can_take": not blocked and not view["waiting"], "busy": view["waiting"],
                 "waiting": t(WAIT_LABEL) if view["waiting"] else "", "back": t(BACK_LABEL),
-                "take": t(TAKE_LABEL, amount=net_text(deal["standing"])), "marks": marks,
+                "take": take_text(deal["standing"]), "marks": marks,
                 "tones": [odds_at(deal, rows, (index + 0.5) / BAR_PIECES)[1] / 100.0 for index in range(BAR_PIECES)]}
 
     def build_model(app):
@@ -642,7 +691,8 @@ def apply(ctx):
             tray = [info(key, item, spot[0], spot[1], size_of(item)[0], size_of(item)[1], True)
                     for (key, item), spot in zip(pairs, tray_spots(side, pairs))]
             total = sum(price_of(item, side) or 0 for _key, item in pairs)
-            sides[side] = ({"cols": view["grids"][side]["cols"], "rows": view["grids"][side]["size"], "items": rows},
+            sides[side] = ({"cols": view["grids"][side]["cols"], "game_cols": view["grids"][side]["game_cols"],
+                            "rows": view["grids"][side]["size"], "items": rows},
                            {"cells": rules.TRAY, "items": tray, "total": t(TOTAL_TEXT, amount=money(total)) if tray else ""})
         deal = deal_now(app)
         gold = ui.gold_of(app) or 0
@@ -662,11 +712,12 @@ def apply(ctx):
                             "mood": stance.get("label") or "",
                             "mood_tone": {1: rules.GAIN, -1: rules.LOSS}.get(stance.get("tone"), "dim"),
                             "line": view["line"] or stance.get("line") or ""},
-                 "net": {"text": net_text(deal["standing"]), "tone": net_tone(deal["standing"]),
+                 "net": {"head": net_head(deal["standing"]), "text": money(abs(deal["standing"])),
+                         "tone": net_tone(deal["standing"]),
                          "after": money(gold - deal["standing"]), "note": blocked},
-                 "haggle_button": {"text": t(HAGGLE_LABEL if patience > 0 else HAGGLE_DONE),
+                 "haggle_button": {"text": t(HAGGLE_LABEL), "sub": "" if patience > 0 else t(HAGGLE_DONE),
                                    "enabled": bool(deal["volume"]) and patience > 0 and HAGGLE_MAX > 0},
-                 "deal_button": {"text": t(DEAL_LABEL), "enabled": bool(deal["sign"]) and not blocked},
+                 "deal_button": {"text": deal_text(deal["standing"]), "enabled": bool(deal["sign"]) and not blocked},
                  "haggle": None}
         if view["haggling"] and deal["volume"]:
             model["haggle"] = haggle_model(app, record, day, deal, blocked)
@@ -787,7 +838,8 @@ def apply(ctx):
         deal = deal_now(app)
         rows = chance_rows(app, record_of(app, view["shop"]["key"]), ui.game_day(app), deal["weight"])
         asked, odds = odds_at(deal, rows, ratio)
-        return {"odds": "{}%".format(odds), "amount": net_text(asked), "ask": t(ASK_LABEL, amount=net_text(asked))}
+        return {"odds": "{}%".format(odds), "chance": odds / 100.0, "amount": net_text(asked),
+                "ask": t(ASK_LABEL, amount=money(abs(asked)))}
 
     def set_words(text):
         view["words"] = text if isinstance(text, str) else ""
@@ -804,10 +856,13 @@ def apply(ctx):
         words, serial = view["words"].strip(), view["serial"]
         entries = entries_of()
         player = getattr(app, "player", None)
+        # 言い返す額は頼む前に決めて LLM に渡す（台詞の額と取り決める額を揃える）
+        share = rng.random()
         prompt = talk.haggle_prompt(
             keeper_info(app, shop), ui.player_name(app, fallback="プレイヤー"), getattr(player, "profile", None),
             [(side, getattr(item, "name", ""), getattr(item, "description", "")) for side, _k, item, _p in entries],
-            talk.ask_text(deal["standing"], asked, {row[0] for row in entries}, money), words)
+            talk.ask_text(deal["standing"], asked, {row[0] for row in entries}, money,
+                          counter=rules.counter_net(deal["standing"], asked, share)), words)
         view["waiting"] = True
         refresh_window()
 
@@ -837,7 +892,7 @@ def apply(ctx):
             odds = rules.chance(rules.percent_of(deal["list"], deal["volume"], asked), rows)
             roll = rng.uniform(0, 100)
             result, standing, left = rules.settle(roll, odds, deal["standing"], asked,
-                                                  rules.patience_left(record, day), rng.random())
+                                                  rules.patience_left(record, day), share)
             write("haggle: {} net {} -> {} asked {} weight {} odds {}% roll {:.0f} patience {} parts {}".format(
                 result, deal["standing"], standing, asked, weight, odds, roll, left, rows))
             change_record(app_now, shop["key"], lambda row: rules.spend_patience(row, day, left))
@@ -956,7 +1011,11 @@ def apply(ctx):
                 for (side, key, item, _p), amount in zip(entries, amounts)]
         gold = ui.gold_of(app) or 0
         for _side, _key, item, _amount, _kind in jobs:
-            found["widgets"][id(item)].clear_current_slots()
+            try:
+                found["widgets"][id(item)].clear_current_slots()
+            except Exception:
+                # 置かれていない品の部品はマスを持たない。空けるマスが無いだけなので、取引は続ける
+                ctx.log_exc("trade: cannot free the slots of {!r}".format(getattr(item, "name", "")))
         # 大きい品から置く（`rules.receive` と同じ順）
         jobs.sort(key=lambda job: (job[0] == rules.BUY, -size_of(job[2])[0] * size_of(job[2])[1], -size_of(job[2])[1]))
         failed, kinds, paid = [], [], 0

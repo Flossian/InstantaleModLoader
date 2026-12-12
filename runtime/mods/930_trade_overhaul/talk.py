@@ -50,10 +50,10 @@ weight に -3〜3 の整数で答えること。{keeper}の性格・立場・関
 
 【返事】
 {keeper}の台詞を、口調を守って1〜2文ずつ書くこと。「」は付けない。言い分があれば、それに触れて答えること。
-accept: 持ちかけを受けるときの台詞
-counter: 持ちかけは断るが、間の額なら応じると言い返すときの台詞
-refuse: 断るときの台詞
-どの台詞にも、値段の数字・割合は書かないこと。"""
+accept: 持ちかけを受けるときの台詞。額を書くなら持ちかけの額だけ
+counter: 持ちかけは断るが、言い返す額なら応じると言い返すときの台詞。額を書くなら言い返す額だけ
+refuse: 断るときの台詞。額は書かない
+どの台詞にも割合は書かないこと。"""
 
 SEEK_PROMPT = """あなたは TRPG の GM の補佐だ。
 {keeper}の店が、客から高く買い取りたがっている品の種類を2つ決めろ。
@@ -96,8 +96,8 @@ def keeper_block(info):
     return KEEPER_BLOCK.format(**row)
 
 
-def ask_text(standing, asked, sides, money):
-    """持ちかけの1文。`standing`・`asked` は差し引き（主人公が払う側が正）。"""
+def ask_text(standing, asked, sides, money, counter=None):
+    """持ちかけの1文。`standing`・`asked`・`counter`（言い返す額。無ければ None）は差し引き（主人公が払う側が正）。"""
     def say(net):
         if net > 0:
             return "プレイヤーが{}払う".format(money(net))
@@ -106,7 +106,8 @@ def ask_text(standing, asked, sides, money):
         return "差し引きなし"
     what = {(True, False): "買値を下げてほしい", (False, True): "買い取りの値を上げてほしい"}.get(
         (rules.BUY in sides, rules.SELL in sides), "交換の条件をよくしてほしい")
-    return "{}（今の条件は{}。持ちかけは{}）".format(what, say(standing), say(asked))
+    told = "" if counter is None else "。言い返す額は{}".format(say(counter))
+    return "{}（今の条件は{}。持ちかけは{}{}）".format(what, say(standing), say(asked), told)
 
 
 def haggle_prompt(info, player, player_profile, goods, ask, words):

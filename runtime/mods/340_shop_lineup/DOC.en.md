@@ -33,6 +33,7 @@ When making the lineup, the instruction "always one weapon and one armor" is rep
 | Specialty shop (jeweler, perfume shop, and so on) | Goods that suit the shop's name and description. Weapons and armor only when they suit the sign |
 
 The tendency only requests "mainly", and does not stop other goods from mixing in (healing potions may be lined up at a blacksmith).
+Weapons and armor take up many cells on the shelf, so the extra goods added freely to a blacksmith opened for the first time are materials and maintenance tools, not weapons and armor.
 If it bothers you that one weapon and one armor slip into an inn or a clinic, turn OFF the setting "Also line up weapons and armor that do not suit the shop type".
 When it is OFF, weapons and armor are not made at inns and clinics, and are not put on the shelf even if they come back.
 When weapons and armor are removed at a shop opened for the first time, 2 to 6 goods of that shop's tendency are added so the shelf does not look bare (the number added varies each time. It waits for the LLM once).
@@ -79,4 +80,4 @@ From the next time a lineup is made, it returns to the game's instruction (one w
 | The keeper of an inn or a blacksmith answers "this is not a shop" | The `talk: added selling_response` line in the same log. If it is missing, the person you are talking to is not that facility's keeper, or the facility is not showing `Trade` |
 | The trade screen does not open | The exception in `out\modloader.log`. If the keeper cannot be obtained, the game cannot start trading |
 
-<!-- ja-source: 0=da39a3ee5e 1=4d05370ebd 2=43fe5d83db 3=151a38c158 4=d7d9e4a6a9 5=466a847e54 6=024c67b8db 7=b77d66f9a4 -->
+<!-- ja-source: 0=da39a3ee5e 1=4d05370ebd 2=af9f7e33a0 3=151a38c158 4=d7d9e4a6a9 5=466a847e54 6=024c67b8db 7=b77d66f9a4 -->

@@ -75,18 +75,29 @@ def percent_of(list_net, volume, net):
     return 100.0 * (list_net - net) / volume if volume > 0 else 0.0
 
 
+def counter_net(standing, asked, share):
+    """店主が言い返すときの、今の額と持ちかけた額の間の額。差が小さくて言い返せないなら None。
+
+    `share` は 0〜1 の出目。LLM に台詞を頼む前に決め、台詞の額と取り決める額を揃える。
+    """
+    gap = standing - asked
+    if gap < 4:
+        return None
+    return standing - max(1, int(gap * (0.25 + 0.35 * clamp(share, 0.0, 1.0))))
+
+
 def settle(roll, odds, standing, asked, patience, share):
     """持ちかけの結果 `(答え, 新しい今の額, 残りの根気)`。答えは "accept" / "counter" / "refuse"。
 
     `roll` は 0〜100、`share` は 0〜1 の出目。応じたら今の額は持ちかけた額になる。
-    断られると根気が1つ減り、惜しかった回は店主が今の額と持ちかけた額の間を言い返す。
+    断られると根気が1つ減り、惜しかった回は店主が今の額と持ちかけた額の間（`counter_net`）を言い返す。
     """
     if roll < odds:
         return "accept", asked, patience
     left = max(0, patience - 1)
-    gap = standing - asked
-    if roll - odds <= COUNTER_MARGIN and gap >= 4:
-        return "counter", standing - max(1, int(gap * (0.25 + 0.35 * clamp(share, 0.0, 1.0)))), left
+    countered = counter_net(standing, asked, share)
+    if roll - odds <= COUNTER_MARGIN and countered is not None:
+        return "counter", countered, left
     return "refuse", standing, left
 
 
@@ -139,6 +150,47 @@ def arrange(entries, cols, rows):
         out[index] = spot
         used |= cells(spot[0], spot[1], w, h)
     return out
+
+
+def arrange_spill(entries, cols, rows):
+    """`arrange` と同じ並べ方で、入らない品は右に足した列へ置く。返すのは (品ごとの (x, y), 列の数)。
+
+    ゲームは店の品をマスの空きを見ずに作るので、棚の品が `cols`×`rows` を超えることがある（はみ出した品は
+    ゲームでも位置が空のまま）。置きたい位置に置ける品を先に置き、残りは大きい品から空きへ、それでも入らない品は
+    右に列を足して置く。足した列は画面の上だけのもの（ゲームのマスには無い）。
+    下に段を足すと、品の詳細の欄を押し上げて画面に収まらなかったので、横に足す。
+    """
+    got = arrange(entries, cols, rows)
+    if got is not None:
+        return got, cols
+    used = set()
+    out = [None] * len(entries)
+    total = cols
+
+    def cells(x, y, w, h):
+        return {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
+
+    def free(x, y, w, h):
+        return x >= 0 and y >= 0 and x + w <= total and y + h <= rows and not (cells(x, y, w, h) & used)
+
+    later = []
+    for index, (size, spot) in enumerate(entries):
+        w, h = max(1, int(size[0])), min(rows, max(1, int(size[1])))
+        if spot is not None and free(int(spot[0]), int(spot[1]), w, h):
+            out[index] = (int(spot[0]), int(spot[1]))
+            used |= cells(out[index][0], out[index][1], w, h)
+        else:
+            later.append((index, w, h))
+    later.sort(key=lambda row: (-row[1] * row[2], -row[2]))
+    for index, w, h in later:
+        while True:
+            spot = next(((x, y) for y in range(rows - h + 1) for x in range(total - w + 1) if free(x, y, w, h)), None)
+            if spot is not None:
+                break
+            total += 1
+        out[index] = spot
+        used |= cells(spot[0], spot[1], w, h)
+    return out, total
 
 
 def receive(staying, coming, cols, rows):

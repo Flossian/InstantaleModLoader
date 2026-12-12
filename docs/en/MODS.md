@@ -357,7 +357,7 @@ In the story text, the following line appears after the referee's text.
 
 ### `152_fix_small_bugs`: Fix small bugs in the game, all in one
 
-Fixes four small bugs in the game.
+Fixes five small bugs in the game.
 None of them changes how the game plays, so there are no settings.
 
 | What is fixed | Without the MOD | This MOD |
@@ -366,6 +366,7 @@ None of them changes how the game plays, so there are no settings.
 | Injuries after loading | When you load a save, the injury stays but only the ability scores return to their original values, until the injury check next runs in a quest event | Injuries affect the ability scores from right after loading |
 | The "…" while waiting | Sometimes runs at more than twice the speed | Runs at the normal speed (one frame per about 0.3 seconds). The length of the wait does not change |
 | Facility numbers in quest dungeons | When a quest is created, for example by searching for quests, the numbering counter for facilities (`facility` in `index`) does not advance, so dungeons share the same facility numbers | The counter advances, and the numbers of newly created dungeons do not overlap |
+| Goods that do not fit on a shop's shelf | When the game makes a shop's lineup, or adds goods after each trade, it makes goods without checking the free cells on the shelf (4×6 cells). Goods that do not fit stay in the shop without being placed on the trade screen | If a newly made item does not fit on the shelf, it is treated as never made. Goods already there stay as they are |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
 
@@ -402,6 +403,7 @@ Numbers that already overlap are not reassigned.
 | The ability scores are not lowered even after loading | Is there a `倍率を掛け直した` (multipliers were applied again) line in `out\injury_after_load.log`? If not, the protagonist has no injury |
 | The "…" still runs fast | Is there a `stopped an extra run` line in `out\busy_dots_speed.log`? |
 | The "…" stays still during a wait | Turn this MOD OFF and try the same scene. If it moves with it OFF, report with `out\busy_dots_speed.log` and `out\modloader.log` attached |
+| A shop's goods overflow its shelf | Is there a `removed` line in `out\shop_shelf.log`? Shelves that overflowed before this MOD stay as they are |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
 ### `148_fix_enemy_panel_crash`: The game no longer crashes when you open your items during a battle
@@ -6768,6 +6770,7 @@ When making the lineup, the instruction "always one weapon and one armor" is rep
 | Specialty shop (jeweler, perfume shop, and so on) | Goods that suit the shop's name and description. Weapons and armor only when they suit the sign |
 
 The tendency only requests "mainly", and does not stop other goods from mixing in (healing potions may be lined up at a blacksmith).
+Weapons and armor take up many cells on the shelf, so the extra goods added freely to a blacksmith opened for the first time are materials and maintenance tools, not weapons and armor.
 If it bothers you that one weapon and one armor slip into an inn or a clinic, turn OFF the setting "Also line up weapons and armor that do not suit the shop type".
 When it is OFF, weapons and armor are not made at inns and clinics, and are not put on the shelf even if they come back.
 When weapons and armor are removed at a shop opened for the first time, 2 to 6 goods of that shop's tendency are added so the shelf does not look bare (the number added varies each time. It waits for the LLM once).

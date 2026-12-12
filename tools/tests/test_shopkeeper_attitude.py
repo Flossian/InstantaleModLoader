@@ -78,7 +78,7 @@ check("1行: LLM の1文に値段の動き",
 check("1行: 決まった文", attitude.notice(U, 2, 10, False, "ガルド") == "ガルドは値をふっかけてきた。（買値 +10%）"
       and attitude.notice(W, 1, 10, True, "ガルド") == "ガルドは手配書の顔に気づいたが、いつもどおりの値で応じてくれた。")
 check("1行: 平時の普段どおりは空", attitude.notice(U, 1, 10, True, "ガルド") == "")
-check("1行: 名前が無ければ既定の呼び名", attitude.notice(U, 0, 10, False, None) == "店主は少し値を負けてくれた。（買値 -10%）")
+check("1行: 名前が無ければ既定の呼び名", attitude.notice(U, 0, 10, False, None) == "店主は少し優遇してくれた。（買値 -10%）")
 from instantale_modloader import i18n  # noqa: E402
 with i18n.override("en"):
     check("英語: 決まった文と値段の動き",

@@ -2232,6 +2232,7 @@ panels.border(ウィジェット)                # 2px の枠だけ（左下の�
 panels.markup([(文, 色 or キー)], キー→色)         # 語ごとに色を付けた markup
 panels.hover_tip(kit, ウィジェット, 文を返す関数)   # マウスを乗せている間、markup の文を説明の窓に出す
 panels.hide_tip()                                # 説明の窓を消す（窓を閉じるとき・描き直すとき）
+panels.kinsoku(折り返す Label)                   # 句読点・閉じ括弧を行の頭に置かずに折り返す（Kivy は字の単位で折り返す。markup の部品には使わない）
 mover = panels.DragDrop(kit, ghost=絵を返す関数, on_press=fn, on_drop=fn, home=("grid",), lit=色)
                                                  # 離したマスも要るなら on_drop の代わりに on_drop_at=fn
 mover.item(品の辞書, 元の場所, size=…, pos=…)    # 押せて運べる品の入れ物（FloatLayout。絵は呼び側が載せる）
@@ -2990,7 +2991,7 @@ shopping.on(owner, ctx, (shopping.LAY,), before=fn, after=fn, write=write)
 窓口に載らない形は MOD が自分でフックする。
 `orig` の例外を握って戻り値を変える `331_` の `ENTER`（自分の建物での売買）と、品を1つ作る処理（`generate_item_in_shopping`）を止める・もう1回呼ぶ `340_` / `405_` / `410_` がこれに当たる。
 後者は書き換えの勝敗が `orig` の前後と重なり順で決まり、前後の処理に分けられない。
-載っている MOD は 312 / 336 / 338 / 340 / 341 / 346 / 405 / 411。
+載っている MOD は 152 / 312 / 336 / 338 / 340 / 341 / 346 / 405 / 411。
 検査は `test_window_c2.py`。
 
 #### 3.3.35 宿泊の始まり・休養・終わりの前後も連携 API で（`stays`）
@@ -3192,7 +3193,7 @@ twin_windows.is_open(app, popup=False)      # 2列の画面が見えているか
 `OPEN` の `orig` を握り、検品が済んでから同じ引数で `orig` を呼び直す `405_` がこれに当たる（戻り値と `orig` の時機を変える）。
 2列の画面と違う関数（`InstanTaleHUD.toggle_twin_inventory_visibility`（333）・`InstantaleApp.on_close_window`（336））も窓口の外。
 品が画面に出る前に1品ずつ受けるなら `items.on_sight`（§3.3.40）で、2列の画面の分はこの連携 API の `OPEN` に載る。
-載っている MOD は 107 / 312 / 330 / 333 / 336 / 402 / 405 / 930。
+載っている MOD は 107 / 152 / 312 / 330 / 333 / 336 / 402 / 405 / 930。
 検査は `test_window_c8.py`。
 
 #### 3.3.40 品が生まれた・画面に出た場面も連携 API で（`items`）
@@ -3261,7 +3262,7 @@ items.off_made(owner) / items.off_sight(owner) / items.off(owner)
 
 窓口に載らない形は MOD が自分でフックする。
 品を1つ作る処理（`generate_item_in_shopping`）を止める・もう1回呼ぶ形（340 / 405 / 410）と、説明欄の測り方の層（109 / 410 の `DETAIL`。§3.3.21）がこれに当たる。
-載っている MOD は 124 / 128 / 134 / 405 / 409 / 410 / 411。
+載っている MOD は 124 / 128 / 134 / 152 / 405 / 409 / 410 / 411。
 検査は `test_window_c7.py`。
 
 ##### 品の属性の鍵（`attr_names` / `attr_key` / `attr_get` / `attr_set` / `attr_spelling` / `attr_is`）

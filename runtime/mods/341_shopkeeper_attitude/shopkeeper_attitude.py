@@ -4,7 +4,7 @@
 - 店に着いたら（`MovePhaseManager.move_phase` の後、選択肢が組み上がって手が空いてから）、
   店主の性格・関係・感情・好感度・会話の回数・人生ログを渡して、裏で LLM に応じ方を1回頼む
 - 手配中の土地では、手配を数える MOD（`336_crime_overhaul`）がローダの窓口 `wanted` に置いた率（店の値の圧）を
-  引き受けて、怯える・動じない・足元を見るを決める。窓口に率が無ければ平時として、自分の率で負ける・普段どおり・ふっかける
+  引き受けて、怯える・動じない・足元を見るを決める。窓口に率が無ければ平時として、自分の率で優遇する・普段どおり・ふっかける
 - 売買を押したとき（`ShoppingStartManagerRemake.execute`。ワーカースレッド。ローダの窓口 `shopping` の前の処理）に
   判定が済んでいなければ、待機表示を出して待つ。頼んでいない店主（店の中でロードした等）はその場で頼む
 - 判定は店主ごとに控え（`state\\shopkeeper_attitude\\<世界×主人公>.json`）、場面・好感度（手配中は手配度も）が変わるか、
@@ -20,7 +20,7 @@ from instantale_modloader import state as loader_state
 from . import attitude
 
 USUAL_ENABLED = True   # 手配されていない土地でも、店主の応じ方で値段が動く
-USUAL_PCT = 10         # 平時に負ける・ふっかけるときの率（%）
+USUAL_PCT = 10         # 平時に優遇する・ふっかけるときの率（%）
 SELL = True            # 売値も動かす（切ると買値だけ）
 NOTICE = True          # 売買を押したときに1行出す
 JUDGE_DAYS = 30        # 同じ店主の応じ方を使い回す日数
