@@ -9,7 +9,7 @@ Edits made here by hand are lost the next time it is generated.
 Edit each MOD's `mod.json` or the heading of its `DOC.en.md` instead.
 The Japanese original is [MODLIST.md](../MODLIST.md).
 
-169 bundled MODs (Core 2 / Fixes 54 / Features 61 / Probes 52).
+170 bundled MODs (Core 2 / Fixes 55 / Features 61 / Probes 52).
 16 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
 4 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
 
@@ -38,7 +38,7 @@ Does not change the game. Captures the original state before other MODs touch it
 
 ---
 
-## Fixes (54)
+## Fixes (55)
 
 Fixes the game's bugs and inconveniences.
 
@@ -96,6 +96,7 @@ Fixes the game's bugs and inconveniences.
 | [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-a-party-member-with-affinity-50-or-more-becomes-a-companion-when-you-socialize-at-an-inn) | Party members with affinity 50 or more become companions when you socialize at an inn | A party member with affinity 50 or more becomes a companion when you socialize at an inn | - |  |
 | [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-fixes-for-errors-and-missing-text-in-translated-displays) | Fixes for errors and missing text in translated displays | Fixes for errors and missing text in translated displays | - |  |
 | [`152_fix_small_bugs`](MODS.md#152_fix_small_bugs-fix-small-bugs-in-the-game-all-in-one) | Fixes for small bugs in the game | Fix small bugs in the game, all in one | - |  |
+| [`153_fix_prompt_errors`](MODS.md#153_fix_prompt_errors-fix-the-games-prompt-errors-and-make-new-towns-always-get-the-required-facilities) | Fix the game's prompt errors and make new towns always get the required facilities | Fix the game's prompt errors and make new towns always get the required facilities | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-prevent-requests-with-no-user-role-from-going-unanswered-or-being-refused-with-gemini-and-claude-on-cloud-apis) | User Role Fix (Gemini / Claude) | Prevent requests with no user role from going unanswered or being refused with Gemini and Claude on cloud APIs | - | Merged in 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-make-food-drink-and-medicine-that-lack-consume-on-right-click-usable) | Food and medicine that lack Consume become usable | Make food, drink and medicine that lack "Consume" on right-click usable | 1 |  |
 

@@ -888,6 +888,30 @@ id 8 で `randint(67, 76)`。
 id 9 以降の街での引数は測っていない（初訪問と同じ全域とみられる）。
 `318_area_difficulty_growth` の街ごとの範囲は、この `randint` と上の `sample` の2か所で範囲を差し替える。
 
+#### 街の詳細の生成は、必須の施設がそろったかを確かめない
+
+`create_settlement_detail` の返却型 `Area` の `settlement_structure` は、区画（`Ward`。`type` は `ward` の1択）・施設（`Facility`）・ただの場所（`NonFunctionalLocation`。`type` は `location` の1択）の並び。
+区画の `locations` も施設とただの場所の並び。
+施設の `type` は inn・guild・administrative_office・medical_facility・general_store・blacksmith・specialty_shop・training_facility・underworld_office・slave_market・colosseum から選ぶ。
+自由生成施設を有効にした世界（`include_free_facility=True`）では `free` と、施設の `concept` の欄が加わる。
+
+プロンプトの【構造の生成要素】は次のように書く。
+
+- 「ロケーションには[ward, facility, location]の3つの大枠がある」と書く。`facility` は型の `type` に書けない値
+- 「必須facility: [inn, guild, administrative_office, medical_facility, general_store]の6種は、必ずそれぞれ一つずつが存在する」と書く。並んでいるのは5種
+
+型には必須の施設の決まりも件数の上限も無く、ゲームは返事を確かめずに街を組む。
+区画の中にただの場所しか書かない返事でも、そのまま施設の無い街になる。
+ギルドが無いときは、主のいない「〇〇 - ギルド」と出口を入口に足すだけ。
+
+- Claude（Haiku 5.5・思考なし・構造化出力）では、`type` を `facility` と書けない分を `location` に流し、区画の中を場所だけで埋める回が多い。10-29 の一括生成では9街中7街で5種とも欠けた。構造化出力を外すと、区画の中に施設を書いたうえで `type` を `facility` と書く
+- 住人も冒険者も0人の返事も出る（10-29 の9街中2街）
+- ローカル LLM（Gemma 4 26B A4B の調整版・Qwen3.5-9B）では欠けなかった。grammar が5種を強制しているのではなく、モデルがリクエストを読み違えなかった。大きな都市で施設を作りすぎる回がある（施設43件のうち同じ名前が9件）
+- Haiku でも思考ありや Sonnet 5.5 では、1回ずつの試しで5種がそろった
+- 返事の `residents`（住人）は、世界のデータに入らない。街の `resident_npcs` は空のままで、返事の住人は人物の一覧（`npcs`）にも居ない（2026-12-12 に新しく作った日本語と英語の世界の街で、返事の住人が1人も入っていなかった）。`adventurers`（冒険者）は全員が人物の一覧に入る
+
+手当ては `153_fix_prompt_errors`（プロンプトの書き直しと、欠けた分だけの再リクエスト。VERIFICATION.md §3.155）。
+
 #### 依頼の生成は、ローカル LLM で敵の一覧を書き続けて失敗することがある
 
 依頼の生成（`random_quest_generator`。返却型 `QuestStructure`）の型には、配列の件数の制約（`maxItems`）が1つも無い。
@@ -1831,6 +1855,33 @@ main_026 からは、部品ごとに別の関数になった。
 InstantaleLLMProxy と併用する場合、多重起動抑止だけは所有者調停が競合する（プロキシ側を `singleton_enabled=0` にする）。
 DEDUP / COMPACT / EVENTLOG は二重に適用しても結果が変わらないので、併用してよい。
 プロキシ側のログに出たら MOD の取りこぼしなので、検出器にもなる。
+
+#### ゲームのリクエストは型と食い違う書き方をしている（2026-10-31 の洗い直し）
+
+どれも 10-14 の更新の後のゲームのリクエストと型で確かめた（型の記録がそれより前のリクエストは exe の中の定義と突き合わせた）。
+
+- `quest_referee_event_resolve`: 「失敗した結果何も起こらないものは'miss', 成功した結果何も起こらないのは'escaped'とすること」と書くが、効果の種類は damage / heal / get_item / text_status_effect / start_battle / no_effect で、どちらも無い。同じリクエストの効果の一覧は `no_effect` を挙げる
+- `quest_referee_with_free_action`: 「battleよりもmove_and_battle, field_eventよりもmove_and_event」と書くが、`turn_resolution` に無い。型には `move_to` がある
+- 品を作るリクエスト（random_quest_generator・settlement_quest_generator・shop_item_generator_ordinary・master_ai_item_generate）: 「液状の生物の一部はliquid_material」と書くが、素材の種類（`Material.sub_type`）に無い
+- 難易度と価値: リクエストは「難易度は N/70」「この世界における最低が1で最高が70」と書くが、ゲームの上限の定数（`QUEST_DIFFICULTY_VALUE_MAX`）は 76 で、終盤の街の難易度は 76 まで出る（§2.9 の表）。`318_` で上限を上げると 76 を超えた難易度も使われるが、強くなるのは敵だけで、報酬・才能点・品の値段と強さは 76 の値で止まる（VERIFICATION.md §3.112）。そのとき店の品のリクエストは「価値として「83」を指定」のように 76 を超える値をリクエストする
+- `settlement_quest_generator`: 「想定段階: ゲーム序盤」は exe の中の決め打ちの文字列で、どの街でも同じ。同じリクエストの「難易度は70/70」「現在の段階: 4/5」と食い違う
+- `get_sentence_sought`: 「具体的な休憩内容を含む」は「求刑」の誤字。求刑の数字は型の `sentencing_request` に入る
+- 敵を作るリクエスト（random_quest_generator・settlement_quest_generator・colosseum_enemy_generator）: `trait` を「無いこともある」と書くが、型では必須の object
+- スキルを作るリクエスト（npc_detail_generater・master_ai_npc_generater・skill_train_manager・skill_learn_manager）: 「usefulness: スキルの総合的な有用性を1～30で評価」と書くが、スキルの型に欄は無い。有用性はゲームが計算する（品のデータに `skill_usefulness: 21.6` の形で出る。exe に `get_item_skill_usefulness`・`new_skill_usefulness` があり、セーブの技は781件中780件が usefulness を持たない）
+- `create_skill`: 型は `effects`・`skill_type`・`max_uses`・`usefulness` だけで、リクエストが求める `name`・`element`・`description` は無い（名前・属性・説明はリクエストした文のまま保存される）。効果の枝は instant_damage / instant_heal / text_status で、リクエストが挙げるバフ/デバフは無い（同じ exe の skill_learn_manager の型にはある）
+- `epilogue_pre_evaluator`: リクエストは `weight` と書くが、型は `weights`（critical_success / partial_success / partial_failure / failure）。`difficulty` の値（very_easy / easy / normal / hard / very_hard / impossible）を書かない
+- `epilogue_generator`: 幸福度の値（fulfilled / content / ordinary / unfulfilled / miserable）を書かない
+- `free_facility_generate`: 「item_appearance = one short ENGLISH sentence」と、同じリクエストの最後の「プレイヤーに見える全てのテキスト…は日本語で書くこと」が並び、10-29 の8件では品を渡す4手順の外見がすべて日本語だった。DSL にプレイヤーから品を受け取る手順が無く、買い取りの施設は費用も elapse も無い労働の支払いとして書かれる（1・3・4・5.json）。料金を取った後に返金を書いて検査で戻され、再リクエスト3回とも同じ program を返した回がある
+- `item_craft_generator`: リクエストは `'byproduct'` と書くが、型は `byproducts`。型の必須の `performance`（weak / normal / strong）・`description` を説明しない。「現在の場所、…を考慮し」と書くが、場所を渡していない
+- `conversation_facilitator_after_retrieval`: 「Trueを指定し、残りの出力は全て無とする」と書くが、`type` は必須の enum。型の `new_offer`（10-14 の更新で加わった）を【出力要素】が書かない
+- `guard_npc_generator`: 【出力要素】が型に無い `personality`・`look_description` を求め、型の `race`・`size`（tiny / small / medium / large / huge）を説明しない。`category` を「老若男女」と書くが、型は monster / human_female / human_male
+- `life_detail_setter`: 「npcs: …それ以外では空のリストでも構わない」と書くが、型は `npc`（1人・必須）
+- `conversation_resolver`: 「「今日の現在ログ」に続きとして書き足す形で」が、見出しまで書き写すとも読める
+- `create_settlement_detail`: §2.9 の「街の詳細の生成は、必須の施設がそろったかを確かめない」
+- ローカルの経路の前置き「必ず日本語で、以下のjson形式で出力すること」は、英語で書く欄の指定と食い違う。英語の欄 1,695件で日本語は0件
+
+英語のプロンプトにも同じ誤りの多くがある（VERIFICATION.md §3.155）。
+手当ては `153_fix_prompt_errors`。
 
 #### 2.12.1 起動引数は設定欄から全部は届かない（実測）
 

@@ -108,6 +108,7 @@ BANDS = (
         "104_balance_area_bgm",
         "105_fix_schema_compact",
         "139_fix_quest_generation_runaway",
+        "153_fix_prompt_errors",
         "106_fix_battle_bgm_restore",
         "107_fix_battle_flag_stuck",
         "147_fix_party_flee",

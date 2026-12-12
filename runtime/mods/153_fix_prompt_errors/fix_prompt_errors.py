@@ -1,20 +1,21 @@
 # -*- coding: utf-8 -*-
 """修正: ゲームの LLM への頼みの誤り（型との食い違い）を直し、街の必須施設と人物の欠けを補う（DOC.md）。
 
-ゲームの頼みには、構造化出力の型と食い違う書き方がいくつもある（DOC.md §2・§4 の C）。
+ゲームの頼みには、構造化出力の型と食い違う書き方がいくつもある（GAME.md §2.12）。
 型に無い値を名指しする（'facility'・'miss'/'escaped'・move_and_battle・liquid_material）、
 型に無い欄を書かせる（usefulness・衛兵の personality / look_description）、件数や値の上限が合わない
 （「6種」と書いて5種・「/70」とゲームの上限 76）、決め打ちの文（「想定段階: ゲーム序盤」）、誤字など。
 読み違えたモデル（Claude Haiku 5.5・思考なしなど）は、型に禁じられた値の代わりに別の値へ流れる。
-英語のプロンプトにも同じ誤りの多くがある（日本語にだけある誤りは DOC.md §4 の版6）。
+英語のプロンプトにも同じ誤りの多くがある（日本語にだけある誤りは VERIFICATION.md §3.155）。
 
 この MOD はゲームの送り口（`llm.all_send_targets` の、日本語用と言語別の4つの部品の `send_request*`）を包み、
 
   頼みの直し  頼みの名前ごとの表（`RULES`）で、食い違う文を型に合わせて書き直す（C）
   街の生成    `create_settlement_detail` は【構造の生成要素】と【生成ルール】を1つに書き直し（A）、
-            返事の必須の5施設と住人（0人）・冒険者（2人未満）を数え、欠けていれば
+            返事の必須の5施設と冒険者（2人未満）を数え、欠けていれば
             元の頼みと最初の返事に「欠けたものだけを書く」頼みを続け、欠けた分だけの型で1回だけ送る。
-            返ってきた施設は名前の合う区画へ（無ければ最上位へ）、人物は並びへ足し、
+            返ってきた施設は名前の合う区画へ（区画の中の場所の名前ならその区画へ、
+            どちらでもなければ最上位へ）、人物は並びへ足し、
             ゲームへは元の型の形で返す（B）
 
 言語は包んだ送り口のモジュールで決める。目印は日本語の文で持ち、英語の形はローダの地図と手で直した表で引き直す
@@ -45,9 +46,9 @@ REQUIRED = ("inn", "guild", "administrative_office", "medical_facility", "genera
 LABELS = {"inn": i18n.mark("宿屋"), "guild": i18n.mark("ギルド"), "administrative_office": i18n.mark("役所"),
           "medical_facility": i18n.mark("診療所"), "general_store": i18n.mark("雑貨屋")}
 #: 人物の並び -> (頼みの言い方, これ未満なら頼み直す, 頼み直しでここまで足す)。
-#: ゲームの頼みは「住民NPCを何人か」「冒険者NPCを3名ほど」。
-PEOPLE = {"residents": (i18n.mark("拠点内の住民NPC"), 1, 3),
-          "adventurers": (i18n.mark("拠点に滞在する冒険者NPC"), 2, 3)}
+#: ゲームの頼みは「冒険者NPCを3名ほど」。住人（`residents`）は数えない。
+#: ゲームは返事の住人を世界のデータに入れないので、足しても残らない（GAME.md §2.9）。
+PEOPLE = {"adventurers": (i18n.mark("拠点に滞在する冒険者NPC"), 2, 3)}
 
 STRUCTURE_FIELD = "settlement_structure"
 WARD_FIELD = "ward"
@@ -59,7 +60,7 @@ KIND_JOIN = {"ja": "・", "en": ", "}
 
 
 def langs_of(lang):
-    """当てる言語の順。日本語の文はどの送り口でも探し（`151_` が日本語用の関数を英語の送り口で走らせる。DOC.md §4 の版5）、
+    """当てる言語の順。日本語の文はどの送り口でも探し（`151_` が日本語用の関数を英語の送り口で走らせる。VERIFICATION.md §3.151）、
     日本語でない送り口ではその言語の文も探す。"""
     return ("ja",) if lang in (None, "ja") else ("ja", lang)
 
@@ -84,7 +85,7 @@ BLOCKS = {
            'Special facility "free"'),
 }
 
-#: 2つのまとまりを書き直した文。型（`Area`）の欄の名前と値に合わせて言い切る（DOC.md §4 の A）。
+#: 2つのまとまりを書き直した文。型（`Area`）の欄の名前と値に合わせて言い切る（GAME.md §2.9）。
 STRUCTURE_HEAD = i18n.mark(
     "【構造の生成要素】\n"
     "settlement_structure は拠点の中の場所の並び。要素は次の3つで、type に書く値で見分ける。\n"
@@ -281,7 +282,7 @@ GUARD_FIELDS_JA = re.compile(r"- personality: (?=[^\n]*[ぁ-んァ-ヶ一-龠])[
 #: "text" の探すものは日本語の目印。英語の形は地図と手で直した表で引き直す（`prompts.candidates`）。
 #: "regex" の探すものは言語ごとの表。1つ目の組が在れば残し、その後ろに置き換えを続ける。
 #: 置き換えの英語は `lang/en.json`（英語に無い誤りの置き換えには印を付けていない）。
-#: どれも 10-14 以降のゲームの頼みと型で確かめた食い違い（DOC.md §4 の C。英語は版6）。
+#: どれも 10-14 以降のゲームの頼みと型で確かめた食い違い（GAME.md §2.12。英語は VERIFICATION.md §3.155）。
 RULES = (
     ("effect", ("quest_referee_event_resolve",), "text",
      "失敗した結果何も起こらないものは'miss', 成功した結果何も起こらないのは'escaped'とすること。",
@@ -314,7 +315,7 @@ RULES = (
      i18n.mark("- npc: そのイベント時に登場するであろうNPCを一人選ぶ。アイテム入手でも、関わりのあるNPCを一人選ぶ。")),
     ("resolver", ("conversation_resolver",), "text", "「今日の現在ログ」に続きとして書き足す形で、",
      i18n.mark("「今日の現在ログ」の続きになる文として、見出しを付けずに、")),
-    # 以下は型つきの記録が無かった9種（返事の欄と exe の定数で確かめた。DOC.md §4 の「9種の洗い直し」）
+    # 以下は型つきの記録が無かった9種（返事の欄と exe の定数で確かめた。VERIFICATION.md §3.155）
     ("violation", ("conversation_facilitator_after_retrieval",), "text",
      "一つでも該当がある場合はTrueを指定し、残りの出力は全て無とする。",
      i18n.mark("一つでも該当がある場合はTrueを指定し、残りは type を casual_response、accepted を null、"
@@ -566,10 +567,15 @@ def merge(data, extra, kinds, people, order):
     """頼み直しの答え `extra` を `data` に足す。何をしたかの並びを返す。"""
     report = []
     items = data.get(STRUCTURE_FIELD)
-    wards = {}
+    #: 区画の名前 -> 区画。`inside` は区画の中の場所・施設の名前 -> その区画
+    #: （LLM は区画でなく、区画の中の場所の名前を `ward` に書くことがある。VERIFICATION.md §3.155）。
+    wards, inside = {}, {}
     for entry in items if isinstance(items, list) else []:
         if isinstance(entry, dict) and value_of(entry.get("type")) == "ward":
             wards.setdefault(str(entry.get("name") or "").strip(), entry)
+            for child in entry.get("locations") or []:
+                if isinstance(child, dict) and str(child.get("name") or "").strip():
+                    inside.setdefault(str(child.get("name")).strip(), entry)
     for kind in kinds:
         item = extra.get(kind)
         if not isinstance(item, dict) or not isinstance(items, list):
@@ -581,9 +587,13 @@ def merge(data, extra, kinds, people, order):
                 entry[name] = item[name]
         ward_name = str(item.get(WARD_FIELD) or "").strip()
         ward = wards.get(ward_name)
+        via = ""
+        if ward is None and ward_name in inside:
+            ward = inside[ward_name]
+            via = " (the ward of {!r})".format(ward_name)
         if ward is not None and isinstance(ward.get("locations"), list):
             ward["locations"].append(entry)
-            report.append("{} -> {}".format(kind, ward_name))
+            report.append("{} -> {}{}".format(kind, str(ward.get("name") or "").strip(), via))
         else:
             items.append(entry)
             report.append("{} -> top{}".format(kind, " (no ward {!r})".format(ward_name) if ward_name else ""))
@@ -732,7 +742,7 @@ def apply(ctx):
 
     # 送り口は自分で包む（窓口 `on_request` の内側・`wrap_outgoing` の外側。窓口の後の段へ移すと、
     # wrap_outgoing から窓口へ移るほかの MOD との並びが変わる。TECH.md §5.18）。日本語用と言語別の送信関数のどちらにも、
-    # 頼みの直し・街の生成の書き直し・頼み直しを当てる（文は送り口の言語。DOC.md §4 の版6）。
+    # 頼みの直し・街の生成の書き直し・頼み直しを当てる（文は送り口の言語。VERIFICATION.md §3.155）。
     # 版5 までは、街の生成の書き直しと頼み直しは日本語の文だけを足したので、日本語用の送信関数だけで行った。
     ns_of = dict(llm.all_send_targets())
     llm.watch_aliases(ctx, [target for target, _ns in llm.all_send_targets()],

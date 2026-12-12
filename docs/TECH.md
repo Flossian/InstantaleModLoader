@@ -2489,7 +2489,7 @@ Kivy が無い（ゲームの外の検査）ときは何もしない。
 | `InstantaleApp.toggle_twin_inventory_window`（`twin_windows.OPEN`） | `405_` | `orig` を握り、検品の後に同じ引数で呼び直す |
 | `ItemDetailBox.update_content`（`items.DETAIL`） | `109_` / `410_` | 説明欄の箱を伸ばす `109_` と効果の行を足す `410_` が、計測（`208_`）との重なりを `mod.json` の `after` / `before` で決めている |
 | `conversation_starter`（`arrivals.opening`） | `902_`（開発中） | 聞き込みの会話の `messages` を書き換える |
-| 送信関数の `send_request`（`llm.on_request`） | `406_`（取込済）/ `921_`（開発中） | `921_` は別のリクエストの名前・型で `orig` を呼び直す |
+| 送信関数の `send_request`（`llm.on_request`） | `406_`（取込済）/ `153_` | `153_` は別のリクエストの名前・型で `orig` を呼び直す |
 
 偽の ctx を作り直して `apply()` し直す検査は、2回目の ctx にラッパーが渡らない（1世代に1つのため）。
 `apply()` の前に `gates.reset_all()` を呼ぶ。
@@ -2604,7 +2604,7 @@ band, by = quest_bands.band_of(app, area_id)   # 読む側。どの MOD も返�
 #### 3.3.26 品の価値がどこまで数に効くかも連携 API で分け合う（`value_limits`）
 
 ゲームは報酬・才能点・品の値段・武器と回復の数を、難易度と価値が 76 の値で止める（VERIFICATION.md §3.112）。
-だから品を作る MOD（`312_shop_restock` / `340_shop_lineup` / `921_fix_prompt_errors`）は価値を 76 で切る。
+だから品を作る MOD（`312_shop_restock` / `340_shop_lineup` / `153_fix_prompt_errors`）は価値を 76 で切る。
 76 を超えた分を数に効かせる MOD（`923_beyond_76`）が入ったときだけ、その上限を上げる。
 `instantale_modloader/value_limits.py` で、上限を効かせる側から切る側へ渡す。
 
@@ -3451,7 +3451,7 @@ child = llm.extend_structure(structure, {"expression": (str, Field(..., descript
 答えから足した欄を抜いて元の型に戻す関数は `talk_summary.restore(raw, structure, added)`（`talk_summary` の使い方は §3.3.16）。
 
 窓口に載らない形は MOD が自分でフックする。
-`orig` を2回呼ぶ（足した形が失敗したら元のリクエストで送り直す）・答えそのものを差し替える形（`talk_summary` と `336_` の盗みの判定）と、別のリクエストの名前・型で送り直す形（`921_`、開発中）がこれに当たる。
+`orig` を2回呼ぶ（足した形が失敗したら元のリクエストで送り直す）・答えそのものを差し替える形（`talk_summary` と `336_` の盗みの判定）と、別のリクエストの名前・型で送り直す形（`153_`）がこれに当たる。
 載っている MOD は 136 / 334 / 336 / 339 / 342 / 347 / 401。
 検査は `test_window_c9.py`。
 

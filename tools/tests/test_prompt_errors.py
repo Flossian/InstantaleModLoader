@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""921_fix_prompt_errors（開発中）をゲーム抜きで通す。
+"""153_fix_prompt_errors をゲーム抜きで通す。
 
-    python tools/tests/test_wip_prompt_errors.py
+    python tools/tests/test_prompt_errors.py
 
 pydantic の代わりの型（`create_model` / `Field` / `model_fields`）でゲームの `Area` を組み、次を確認する。
 
@@ -13,17 +13,17 @@ pydantic の代わりの型（`create_model` / `Field` / `model_fields`）でゲ
                英語の送り口の日本語の文（151_ の経路）は日本語のまま直す。繁体字の送り口は英語の文に落とす。
                英語の街の生成を英語で書き直し、頼み直しの文も英語
   前の版     … 日本語の結果（表・書き直し・頼み直しの文と型の説明）が版5（git の df764ee23）と同じ字
-  確かめる   … 必須の5施設（区画の中も数える。Enum の値も読む）と、住人0人・冒険者2人未満を見つける。
+  確かめる   … 必須の5施設（区画の中も数える。Enum の値も読む）と、冒険者2人未満を見つける。住人は数えない。
                型の選べる値に無い種類は数えない
   頼み直しの型 … 欠けた種類だけ（置く区画＋施設の欄、type は除く）と足りない並びだけ
-  足す       … 名前の合う区画へ、無ければ最上位へ。人物は並びの後ろへ。新しい施設の欄は元の並び。
+  足す       … 名前の合う区画へ、区画の中の場所の名前ならその区画へ、無ければ最上位へ。人物は並びの後ろへ。新しい施設の欄は元の並び。
                最初の返事の形（型・辞書・JSON）で返す
   包み       … 街の生成の頼みだけ書き直して送る。欠けが無ければ1回だけ。
                欠けがあれば頼み直しの名前・欠けた分の型・最初の返事と欠けの頼みを続けて1回だけ送り、元の型で返す。
                頼み直しが失敗したら最初の返事を返す。ほかの頼み・頼み直しの頼みは街の確かめをしない
                ほかの頼みも表を当てて送る。同じ呼び出しで包みが重なっても1回だけ当てる。記録は組み合わせごとに初回
 
-モデルでの効き目は MOD の DOC.md §4 の試しで見る。
+モデルでの効き目は VERIFICATION.md §3.155 の試しで見る。
 """
 import enum
 import importlib.util
@@ -524,7 +524,7 @@ def scene_english():
         check("英語の街の生成は日本語の送り口では書き直さない", module.rewrite_rules(EN_PROMPT, "ja") is None)
         check("日本語の街の生成は英語の送り口でも日本語で書き直す（中身の言語）",
               module.rewrite_rules(PROMPT, "en") == module.rewrite_rules(PROMPT, "ja"))
-        text = module.repair_text(["guild", "inn"], {"residents": 3}, True, "en")
+        text = module.repair_text(["guild", "inn"], {"adventurers": 3}, True, "en")
         check("英語の頼み直しの文", text.split("\n") == [
             "The settlement data you just returned is missing the following. Write only what is missing, in the specified format.",
             "- Required facilities: guild (guild), inn (inn). Every settlement must have exactly one of each of these.",
@@ -533,7 +533,7 @@ def scene_english():
             "  If [Already decided about the characters] names the owner of that facility, write owner to match it.",
             "  Write it so that it does not contradict the settlement's atmosphere or the facilities and people in the previous data.",
             "  Set concept to an empty string.",
-            "- residents: 3 more resident NPCs in the settlement. Make them different people from those in the previous "
+            "- adventurers: 3 more adventurer NPCs staying in the settlement. Make them different people from those in the previous "
             "data, and write them following [NPC Generation Elements]."], text)
         check("繁体字の頼み直しは英語", module.repair_text(["guild"], {}, False, "zh-Hant")
               == module.repair_text(["guild"], {}, False, "en"))
@@ -541,7 +541,7 @@ def scene_english():
         ml.prompts.reset()
 
 
-#: 版5 の 921（言語の対応を入れる前）。日本語の結果が1字も変わらないことを比べる相手。
+#: 版5（正式化の前の `921_fix_prompt_errors`。言語の対応を入れる前）。日本語の結果が1字も変わらないことを比べる相手。
 OLD_COMMIT = "df764ee23"
 OLD_PATH = "runtime/mods/921_fix_prompt_errors/fix_prompt_errors.py"
 
@@ -589,7 +589,7 @@ def scene_same_japanese():
           and old.rewrite_rules(PROMPT.replace("- 特殊facility \"free\": 独自の名物施設。\n", ""))
           == module.rewrite_rules(PROMPT.replace("- 特殊facility \"free\": 独自の名物施設。\n", "")))
     cases = ((["guild"], {"adventurers": 2}, True), (["inn", "medical_facility"], {}, False),
-             ([], {"residents": 3, "adventurers": 3}, True))
+             ([], {"adventurers": 3}, True))
     check("頼み直しの文", all(old.repair_text(*case) == module.repair_text(*case) for case in cases))
     data = answer(missing=("guild",))
     check("頼み直しの messages", old.repair_message(MESSAGE, data, ["guild"], {"adventurers": 2}, True)
@@ -615,8 +615,8 @@ def scene_check():
     check("そろっていれば欠けは無い", module.lacking(two, kinds) == ([], {}))
     check("区画の中の欠けを見つける", module.lacking(
         dict(answer(missing=("guild", "inn")), adventurers=two["adventurers"]), kinds) == (["inn", "guild"], {}))
-    check("住人0人と冒険者2人未満を見つけ、3人までの数を出す",
-          module.lacking(answer(people=False), kinds) == ([], {"residents": 3, "adventurers": 3})
+    check("冒険者2人未満を見つけ、3人までの数を出す。住人0人は数えない",
+          module.lacking(answer(people=False), kinds) == ([], {"adventurers": 3})
           and module.lacking(answer(), kinds) == ([], {"adventurers": 2}))
 
     model = module.repair_model(AREA, ["guild"], {"adventurers": 2}, create_model, Field)
@@ -641,7 +641,7 @@ def scene_merge():
     data = dict(answer(missing=("guild", "inn", "medical_facility"), people=False), adventurers=[{"name": "x"}])
     extra = {"guild": slot(" 市場 ", "新しい組合"), "inn": slot("無い区画", "新しい宿"),
              "medical_facility": slot("", "新しい療所"), "adventurers": [{"name": "a"}, {"name": "b"}]}
-    report = module.merge(data, extra, ["guild", "inn", "medical_facility"], {"adventurers": 2, "residents": 3}, order)
+    report = module.merge(data, extra, ["guild", "inn", "medical_facility"], {"adventurers": 2}, order)
     port, market, square = data["settlement_structure"][:3]
     check("名前の合う区画へ（前後の空白は見ない）", market["locations"][-1]["name"] == "新しい組合")
     check("合う区画が無ければ最上位へ", [x["name"] for x in data["settlement_structure"][3:]]
@@ -649,9 +649,15 @@ def scene_merge():
     check("新しい施設の欄は元の並び", list(market["locations"][-1]) == order)
     check("人物は並びの後ろへ", [x["name"] for x in data["adventurers"]] == ["x", "a", "b"])
     check("記録", report == ["guild -> 市場", "inn -> top (no ward '無い区画')", "medical_facility -> top",
-                             "adventurers +2", "residents: none added"], report)
+                             "adventurers +2"], report)
     report2 = module.merge(answer(missing=("guild",)), {}, ["guild"], {}, order)
     check("答えに無ければ欠けたまま", report2 == ["guild: still missing"], report2)
+    data3 = answer(missing=("guild",))
+    report3 = module.merge(data3, {"guild": slot("雑貨屋", "別の組合")}, ["guild"], {}, order)
+    check("区画の中の場所の名前ならその区画へ",
+          data3["settlement_structure"][1]["locations"][-1]["name"] == "別の組合"
+          and len(data3["settlement_structure"]) == 3
+          and report3 == ["guild -> 市場 (the ward of '雑貨屋')"], report3)
 
     check("型は型で返す", type(module.shaped_like(AREA.model_validate(answer()), AREA, answer())) is AREA)
     check("辞書は辞書で返す", module.shaped_like({}, AREA, {"a": 1}) == {"a": 1})

@@ -11,7 +11,7 @@
   逆引き     … 76 の値段より高ければ傾きで割って段に足す。100 で止まる
   設定       … 報酬を切れば報酬だけ素、品を切れば品と窓口の上限が素
   窓口       … 誰もいなければ 76。用済み・投げた登録は数えない。いちばん大きい値
-  品を作る MOD … 921 の「価値として「N」を指定」は窓口の上限で切る
+  品を作る MOD … 153 の「価値として「N」を指定」は窓口の上限で切る
 """
 import importlib.util
 import os
@@ -244,10 +244,10 @@ def test_prompt_errors():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     value_limits.reset()
-    check("921: 素は 76 で切る", module.fix_value_request("価値として「83」を指定") == "価値として「76」を指定")
+    check("153: 素は 76 で切る", module.fix_value_request("価値として「83」を指定") == "価値として「76」を指定")
     value_limits.provide("923_beyond_76", types.SimpleNamespace(superseded=lambda: False), lambda: 100)
-    check("921: 923 があれば 83 のまま", module.fix_value_request("価値として「83」を指定") == "価値として「83」を指定")
-    check("921: 100 を超えれば 100", module.fix_value_request("価値として「130」を指定") == "価値として「100」を指定")
+    check("153: 923 があれば 83 のまま", module.fix_value_request("価値として「83」を指定") == "価値として「83」を指定")
+    check("153: 100 を超えれば 100", module.fix_value_request("価値として「130」を指定") == "価値として「100」を指定")
     value_limits.reset()
 
 

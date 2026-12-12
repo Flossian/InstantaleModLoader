@@ -4,7 +4,6 @@
   "役所": "administrative office",
   "診療所": "clinic",
   "雑貨屋": "general store",
-  "拠点内の住民NPC": "resident NPCs in the settlement",
   "拠点に滞在する冒険者NPC": "adventurer NPCs staying in the settlement",
   "この施設を置く区画（settlement_structure の ward）の name。区画に置かないなら空文字列": "The name of the ward (a ward in settlement_structure) to place this facility in. An empty string if it is not placed in a ward.",
   "{label}（{kind}）": "{label} ({kind})",
