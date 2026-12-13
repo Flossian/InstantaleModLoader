@@ -50,8 +50,9 @@ PANEL_ATTR = "_instantale_equipment_slots_panel"
 GRID_ATTR = "_instantale_equipment_slots_grid"
 GRID_MODULE, GRID_CLASS = "scripts.hud.new_hud", "InventoryGrid"
 
-#: 窓を開いてから、本体が並べ終えた品を装備欄へ移すまでの待ち（秒）。
-SETTLE_DELAY = 0.1
+#: 装備欄を出してから、装備中の品を並べるまでの待ち（秒）。0 は次のフレーム。
+#: 同じフレームでは置かない（組んだばかりのグリッドはマスの位置がまだ無い。GAME.md §2.13.3）。
+SETTLE_DELAY = 0.0
 
 # GUI から変えられる値（mod.json の "settings" と同じ名前・既定値。TECH.md §3.8）。
 #: 小さい品を部位いっぱいに広げて描く（1×1 を 2×2 の部位なら 2 倍）。
@@ -71,6 +72,8 @@ STATUS_ORDER = 20
 
 #: 持ち主 → scope（ゲーム抜きの試験から引くため）。`apply()` が差す。
 SCOPE_FOR = None
+#: しまう装備欄を空に戻す関数（ゲーム抜きの試験から呼ぶため）。`apply()` が差す。
+RELEASE_GRID = None
 #: 装備欄の品 {持ち物の鍵: Item}。`apply()` が差す（ゲーム抜きの試験から中身を見るため）。
 #: 実体は `sys` に置く（装備中の品は持ち物の辞書に居ないので、注入し直しで MOD の
 #: モジュールが読み直されても消えないようにする。TECH.md §5.5 と同じ理由）。
@@ -100,6 +103,8 @@ def apply(ctx):
     npc_containers = state.process_store(CONTAINERS_ATTR, {})
     #: scope の控え {鍵: scope}。同じ持ち主には同じ辞書を返す（グリッドに付けて見分けるため）。
     scopes = {}
+    #: 画面から外してしまってある装備欄 {持ち主の鍵: 装備欄}。次に開くときに使い回す（`drop_panel` / `build_panel`）。
+    spare = {}
     #: 周回の鍵 -> その世界の別の主人公の周回（`bucket_of` が世界名だけのファイルを見るたびにディスクを叩かない）。
     checked_others = {}
     #: 仲間の分を移さなかったことを、周回の鍵ごとに1回だけ書く。
@@ -538,17 +543,34 @@ def apply(ctx):
         container = sc["container"]
         host = frames.attr(main, "parent", None)
         _key, positions = positions_of(app, sc)
-        made = metrics.setdefault("widgets", [])
+        # しまってあったウィジェット（`release_grid` が残した分）は、同じ品ならそのまま置き直す
+        spare_widgets = {key_of(w): w for w in metrics.get("widgets", [])
+                         if frames.attr(w, "parent", None) is None}
+        signatures = metrics.setdefault("signatures", {})
+        made = metrics["widgets"] = [w for w in metrics.get("widgets", [])
+                                     if frames.attr(w, "parent", None) is not None]
+        reused = 0
+        cell, gap = metrics.get("main_cell", metrics["cell"]), metrics["gap"]
         for item_key, item in list(container.items()):
             pos = positions.get(item_key)
             if not isinstance(pos, (list, tuple)) or len(pos) < 2:
                 continue
+            if any(key_of(w) == item_key for w in made):
+                continue                      # もう並んでいる（同じ窓で二度呼ばれた）
             w, h = rules.size_of(item)
             placing["moving"] = True
             placing["cell"] = (int(pos[0]), int(pos[1]))
             try:
-                widget = cls(w, h, getattr(item, "image_src", ""), getattr(item, "rarity", "common"),
-                             "", item_key, item, mine)
+                widget = spare_widgets.pop(item_key, None)
+                if widget is not None and signatures.get(item_key) != signature_of(item):
+                    widget = None
+                if widget is None:
+                    widget = cls(w, h, getattr(item, "image_src", ""), getattr(item, "rarity", "common"),
+                                 "", item_key, item, mine)
+                else:
+                    widget.size = (w * cell - gap, h * cell - gap)     # 部位いっぱいに広げる前の大きさ
+                    reused += 1
+                signatures[item_key] = signature_of(item)
                 item.grid_pos = [int(pos[0]), int(to_game_y(int(pos[1]), h))]
                 mine.place_existing_item(widget)
                 if host is not None and frames.attr(widget, "parent", None) is None:
@@ -561,7 +583,8 @@ def apply(ctx):
             finally:
                 placing["moving"] = False
                 placing["cell"] = None
-        write("{}: built {} of {} items".format(sc["key"], len(made), len(container)))
+        write("{}: built {} of {} items ({} kept from the last time)".format(
+            sc["key"], len(made), len(container), reused))
         sync_game(app, sc, force=True)
         after_change(app, sc)
 
@@ -634,22 +657,70 @@ def apply(ctx):
             return
         hide_buttons(hud, find_grid(app, player_scope(app)) is not None)
 
-    def drop_panel(hud, sc=None):
-        """装備欄を片付ける。`sc` を省けば全部。"""
-        for panel in panels_of(hud):
-            if sc is not None and getattr(panel, PANEL_ATTR).get("owner_key") != sc["key"]:
-                continue
-            for widget in getattr(panel, PANEL_ATTR).get("widgets", []):
-                parent = frames.attr(widget, "parent", None)
+    def signature_of(item):
+        """品のウィジェットを作り直すかを決める値。同じなら前に作ったウィジェットを使い回す。"""
+        w, h = rules.size_of(item)
+        return (id(item), getattr(item, "image_src", ""), getattr(item, "rarity", "common"), w, h)
+
+    def release_grid(metrics):
+        """しまう装備欄のグリッドを空に戻し、次も使える品のウィジェットだけを残す。
+
+        残すのは、まだこの装備欄に居て、装備欄の辞書の品と同じ品を指すウィジェット。
+        マスの占有は品の側から外し（本体の `clear_current_slots`）、外し残りはマスの側で戻す
+        （本体はマスに `occupied` と `item` を持たせる。GAME.md §2.13）。
+        """
+        mine = metrics.get("grid")
+        container = metrics.get("container")
+        kept, signatures = [], {}
+        for widget in metrics.get("widgets", []):
+            if frames.attr(widget, "inventory", None) is not mine:
+                continue                      # 所持品へ移った品。持ち主は所持品のグリッド
+            parent = frames.attr(widget, "parent", None)
+            try:
+                hide_popup(widget)
+                widget.clear_current_slots()
                 if parent is not None:
-                    try:
-                        parent.remove_widget(widget)
-                    except Exception:
-                        pass
+                    parent.remove_widget(widget)
+            except Exception:
+                ctx.log_exc("equipment slots: putting a widget away failed")
+                continue
+            item_key = key_of(widget)
+            item = instance_of(widget)
+            if (isinstance(container, dict) and container.get(item_key) is item
+                    and metrics.get("signatures", {}).get(item_key) == signature_of(item)):
+                kept.append(widget)
+                signatures[item_key] = signature_of(item)
+        metrics["widgets"] = kept
+        metrics["signatures"] = signatures
+        for slot in list(frames.attr(mine, "slots", None) or ()):
+            try:
+                if getattr(slot, "occupied", False):
+                    slot.occupied = False
+                    slot.item = None
+            except Exception:
+                pass
+
+    def drop_panel(hud, sc=None):
+        """装備欄を画面から外してしまっておく（次に開くときに使い回す）。`sc` を省けば全部。
+
+        開くたびに作り直すと、60 マスのグリッドと品のウィジェットが GC の対象として溜まり、
+        開く途中の GC の停止が増える（VERIFICATION.md §3.70）。
+        """
+        for panel in panels_of(hud):
+            metrics = getattr(panel, PANEL_ATTR)
+            if sc is not None and metrics.get("owner_key") != sc["key"]:
+                continue
+            try:
+                release_grid(metrics)
+            except Exception:
+                ctx.log_exc("equipment slots: putting the panel away failed")
+                metrics["reusable"] = False
             try:
                 panel.parent.remove_widget(panel)
             except Exception:
                 pass
+            if metrics.get("reusable") and metrics.get("owner_key") is not None:
+                spare[metrics["owner_key"]] = panel
         drop_detail_boxes(hud)
 
     def drop_stale_panels(app):
@@ -663,7 +734,10 @@ def apply(ctx):
                 drop_panel(hud, sc)
 
     def build_panel(app, sc):
-        """装備欄を組む。主人公は所持品の窓の左、仲間は受け渡しの窓の右。開くたびに作り直す。"""
+        """装備欄を出す。主人公は所持品の窓の左、仲間は受け渡しの窓の右。
+
+        前に組んだ装備欄が同じ持ち主・同じ辞書・同じ寸法なら使い回し、違えば作り直す。
+        """
         hud = ui.find_hud(app)
         grid = find_grid(app, sc)
         if hud is None:
@@ -672,6 +746,7 @@ def apply(ctx):
         if grid is None:
             return
         container = sc["container"]
+        kept = spare.pop(sc["key"], None)
         cls = game_class(GRID_CLASS)
         if cls is None:
             write("WARN InventoryGrid class not found")
@@ -702,6 +777,50 @@ def apply(ctx):
         tight = bool(screen_h) and height + 2 * pad > screen_h * 0.64   # 1080p: 窓より高い
         if tight:
             pad = 0.0                                          # 余白なし（窓の下の印に掛けない）
+        label = frames.attr(hud, "status_label")
+        font_name = frames.text_of(label, "font_name") if label is not frames.MISSING else None
+        shape = (cell, gap, pad, width, height, font_name,
+                 tuple(t(rules.LABELS[name]) for name in rules.REGIONS))
+
+        def place(panel):
+            """装備欄を窓の横へ置く（新しく組んだときも、使い回すときも）。"""
+            wx, wy = window.to_window(window.x, window.y)
+            screen_w, screen_h = ui.window_size()
+            if sc["player"]:
+                px = wx - cell * 0.5 - panel.width
+            else:
+                px = wx + float(window.width) + cell * 0.5          # 仲間は窓の右
+                if screen_w and (tight or px + panel.width > screen_w):
+                    px = screen_w - panel.width                    # 窓より高いときは右上に寄せる（窓の下の印に掛けない）
+            py = wy + (float(window.height) - panel.height) / 2.0
+            if screen_h:
+                py = min(py, screen_h - panel.height)              # 画面の上端を割らない（窓より高いとき）
+            to_widget = getattr(host, "to_widget", None)
+            if callable(to_widget):
+                px, py = to_widget(px, py)
+            panel.pos = (max(0.0, px), max(0.0, py))
+            # 窓（品の親）より先に描く＝children の末尾へ。品の親は窓のままにするので、
+            # ドラッグ中も装備中も品は装備欄の上に描かれる
+            children = list(frames.attr(host, "children", ()) or ())
+            at = children.index(window) + 1 if window in children else len(children)
+            host.add_widget(panel, index=at)
+            getattr(panel, PANEL_ATTR)["layout"]()
+
+        if kept is not None:
+            metrics = getattr(kept, PANEL_ATTR)
+            if (metrics.get("shape") == shape and metrics.get("container") is container
+                    and metrics.get("owner") is sc["owner"]
+                    and scope_of_grid(metrics.get("grid")) is sc
+                    and frames.attr(kept, "parent", None) is None):
+                try:
+                    place(kept)
+                except Exception:
+                    ctx.log_exc("equipment slots: showing the kept panel failed")
+                else:
+                    write("{}: panel shown again: cell={:.1f} pad={:.1f} items={} pos=({:.0f},{:.0f})".format(
+                        sc["key"], cell, pad, len(container), kept.x, kept.y))
+                    paint_labels(app, sc)
+                    return
 
         try:
             mine = cls(rules.COLS, rules.ROWS, container, sc["owner"],
@@ -729,8 +848,6 @@ def apply(ctx):
 
         panel = FloatLayout(size_hint=(None, None), size=(width + 2 * pad, height + 2 * pad))
         panel.add_widget(mine)
-        label = frames.attr(hud, "status_label")
-        font_name = frames.text_of(label, "font_name") if label is not frames.MISSING else None
         labels = {}
         for name, (rx, ry, rw, rh) in rules.REGIONS.items():
             text = Label(text=t(rules.LABELS[name]), size_hint=(None, None),
@@ -758,29 +875,11 @@ def apply(ctx):
 
         panel.bind(pos=layout)
         setattr(panel, PANEL_ATTR, {"grid": mine, "labels": labels, "cell": cell, "gap": gap,
-                                    "main_cell": main_cell, "owner_key": sc["key"]})
-
-        wx, wy = window.to_window(window.x, window.y)
-        screen_w, screen_h = ui.window_size()
-        if sc["player"]:
-            px = wx - cell * 0.5 - panel.width
-        else:
-            px = wx + float(window.width) + cell * 0.5          # 仲間は窓の右
-            if screen_w and (tight or px + panel.width > screen_w):
-                px = screen_w - panel.width                    # 窓より高いときは右上に寄せる（窓の下の印に掛けない）
-        py = wy + (float(window.height) - panel.height) / 2.0
-        if screen_h:
-            py = min(py, screen_h - panel.height)              # 画面の上端を割らない（窓より高いとき）
-        to_widget = getattr(host, "to_widget", None)
-        if callable(to_widget):
-            px, py = to_widget(px, py)
-        panel.pos = (max(0.0, px), max(0.0, py))
-        # 窓（品の親）より先に描く＝children の末尾へ。品の親は窓のままにするので、
-        # ドラッグ中も装備中も品は装備欄の上に描かれる
-        children = list(frames.attr(host, "children", ()) or ())
-        at = children.index(window) + 1 if window in children else len(children)
-        host.add_widget(panel, index=at)
-        layout()
+                                    "main_cell": main_cell, "owner_key": sc["key"],
+                                    # 使い回せるかを決める値（`build_panel` の頭で比べる）
+                                    "reusable": True, "shape": shape, "container": container,
+                                    "owner": sc["owner"], "layout": layout})
+        place(panel)
         write("{}: panel built: cell={:.1f} pad={:.1f} items={} pos=({:.0f},{:.0f})".format(
             sc["key"], cell, pad, len(container), panel.x, panel.y))
         paint_labels(app, sc)
@@ -873,6 +972,7 @@ def apply(ctx):
     def forget_containers():
         """装備欄の辞書（主人公・仲間）と scope を空にする。持っていた品の数を返す。"""
         count = len(CONTAINER) + sum(len(c) for c in npc_containers.values())
+        spare.clear()                         # しまってある装備欄は前の周回の品を指している
         CONTAINER.clear()
         npc_containers.clear()
         scopes.clear()
@@ -1150,8 +1250,9 @@ def apply(ctx):
         value = rules.stat_of(item, stat)
         return value if value > 0 else None
 
-    global SCOPE_FOR
+    global SCOPE_FOR, RELEASE_GRID
     SCOPE_FOR = scope_for
+    RELEASE_GRID = release_grid
     combat.declare(combat.ATTACK, lambda app, holder: gear_value(app, holder, "weapon"),
                    owner=owner, write=write)
     combat.declare(combat.DEFENSE, lambda app, holder: gear_value(app, holder, "wearable"),
@@ -1393,6 +1494,12 @@ def apply(ctx):
             positions[item_key] = [cell[0], cell[1]]
             if inv is not None:
                 inv.pop(item_key, None)       # 装備欄に居る間は持ち物の辞書に居ない
+            # 装備欄へ入った品のウィジェットを控える（しまうときにマスの占有を外し、次に開くとき使い回す）
+            metrics = panel_metrics(app, sc)
+            if metrics is not None and metrics.get("grid") is new_inventory:
+                if all(w is not self for w in metrics.setdefault("widgets", [])):
+                    metrics["widgets"].append(self)
+                metrics.setdefault("signatures", {})[item_key] = signature_of(item)
             schedule(lambda: fit_widget(app, self))   # 本体がドロップの座標を置き終えた後で
             write("{}: equipped {!r} at {}".format(sc["key"], item_key, cell))
         else:

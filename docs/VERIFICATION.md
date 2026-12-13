@@ -61,7 +61,7 @@
 | `119_fix_crime_attribution` | 第三者の犯罪が主人公の扱いになる | 発火（帳消し4件、クラウド経路も） | [§2.41](verification/2.41.md) / [§2.49](verification/2.49.md) |
 | `120_fix_npc_name_collision` | NPC の名前が重複する | 発火（改名10件）。残るのは `ALWAYS_RENAME`・起動の初期登録の重なりの直し（版9）・窓口への移し替え（[§3.113](verification/3.113.md)） | [§2.35](verification/2.35.md) / [§3.30](verification/3.30.md) / [§3.109](verification/3.109.md) |
 | `121_ui_character_sheet` | 人物欄の右半分が空 | 成立。残るのはウィンドウの追従・プレイヤー以外の人物欄・長い二つ名・箱を広げた後のマウスオーバーの説明・健康状態の欄でウィンドウの大きさを変えたとき | [§2.46](verification/2.46.md) / [§3.77](verification/3.77.md) / [§3.130](verification/3.130.md) / [§3.131](verification/3.131.md) |
-| `122_ui_conversation_log` | 流れた本文が読み返せない | 成立（3世界・壊れ行0） | [§3.21](verification/3.21.md) |
+| `122_ui_conversation_log` | 流れた本文が読み返せない | 成立（3世界・壊れ行0）。開くときの時間（版7）は [§3.157](verification/3.157.md) | [§3.21](verification/3.21.md) |
 | `123_fix_new_character_level` | 新規キャラが経験値0のままレベル60 | 本体が main_025 で取込、`superseded`。既存セーブの修復は未 | [§2.36](verification/2.36.md) |
 | `124_ui_craft_window_fit` | 「作成」と矢印がグリッドと重なる | ボタン側は成立、矢印側も座標では解けた。残るのは目視 | [§3.22](verification/3.22.md) |
 | `125_balance_charisma_impression` | 魅力に振ると全員から最上段で見られる | 決着（確認5件。閾値 8/11/14/17/20） | [§3.23](verification/3.23.md) |
@@ -133,7 +133,7 @@
 | `330_real_estate` | 管理人まで成立。残るのは4件と別件1つ・家と施設の一覧（[§3.62](verification/3.62.md)）・窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `331_facility_investment` | 6種類とも成立。残るのは無料の宿泊の前払いの食い違い・#11a・#14・手放す経路・家と施設の一覧（[§3.63](verification/3.63.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・建物の説明の生成（[§3.141](verification/3.141.md)） |
 | `332_training_custom` | 成立。残るのはワールド個別（#8）と #14（[§3.64](verification/3.64.md)） |
-| `333_equipment_slots` | 成立（版27 まで、自由枠も）。残るのは所持品が満杯のとき（[§3.70](verification/3.70.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
+| `333_equipment_slots` | 成立（版27 まで、自由枠も。版32 の装備欄の使い回しも）。残るのは所持品が満杯のとき（[§3.70](verification/3.70.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `334_colosseum_custom` | 15項目とも成立。残るのは窓口への移し替え（[§3.113](verification/3.113.md)）と本文の1行（闘技場のある世界で未。[§3.133](verification/3.133.md)） |
 | `335_player_portrait_regenerate` | 一通り成立（描き方の一覧・Shift でタグを作り直すも。[§2.94](verification/2.94.md)） |
 | `336_crime_overhaul` | 大半が成立。残るのは [§3.84](verification/3.84.md) の冒頭・窓口への移し替え（[§3.113](verification/3.113.md)）・脱出の依頼人（[§3.115](verification/3.115.md)）・受注期限（版4。[§3.84](verification/3.84.md) の 71）・字数切りの撤去（[§3.128](verification/3.128.md)）・脱出と同房者の窓口（[§3.133](verification/3.133.md)）・`309_` / `316_` の取り込み（[§3.136](verification/3.136.md)）・裏の事務所の衛兵と追手の停止（[§3.137](verification/3.137.md)） |
@@ -210,7 +210,7 @@
 | `215_probe_event_roll` | 確率に付く負の差の正体 | 未決。4件とも `313_` を有効のまま測ったので MOD なしの分布が無い（[§2.49](verification/2.49.md) / [§3.17](verification/3.17.md)） |
 | `221_probe_item_level` | 品物のレベルを誰が決めるか | 鎖は繋がった（[§2.67](verification/2.67.md)）。残るのは `tier` と倍率の式を出す通り数 |
 | `222_probe_battle_mechanics` | 戦闘の語彙が数になるところ | 主要部は決着（[§2.68](verification/2.68.md)・GAME.md §2.10）。残るのは `AttributeEffect` の実効と、自由入力の `command` の強さ（`referee_player_any_input_new_new` をラップする必要がある。§2.85） |
-| `223_probe_party_equipment` | 装備の入口が誰の `equipments` を書き換えるか | 決着（GAME.md §2.13.3） |
+| `223_probe_party_equipment` | 装備の入口が誰の `equipments` を書き換えるか。所持品と MOD の画面の開閉1回ごとの時間（版7） | 決着（GAME.md §2.13.3）。時間は [§3.70](verification/3.70.md)・[§3.157](verification/3.157.md) |
 | `224_probe_npc_carryover` | ロードのどこから `make_npc` を呼べるか | 決着（`load_game_new` から戻った直後） |
 | `225_probe_area_quest_difficulty` | 街の依頼の難易度の決め方 | 決着（[§2.84](verification/2.84.md)・GAME.md §2.9.1。探すときの引き方も §3.117） |
 | `226_probe_item_consume` | 回復アイテムが何にどれだけ効くか | 決着（GAME.md §2.13.2） |
@@ -423,6 +423,8 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.153 施設の採番カウンタの遅れと、細かい修正のまとめ（`152_`）](verification/3.153.md)
 - [3.154 読み込めない世界が1つあると世界の一覧で落ちる（`152_`）](verification/3.154.md)
 - [3.155 ゲームのプロンプトの誤りと街の必須施設の欠け（`153_`）](verification/3.155.md)
+- [3.156 フル GC の停止と、GC の対象の固定（検討）](verification/3.156.md)
+- [3.157 MOD の画面を開くときの字の描画](verification/3.157.md)
 <!-- verification-index: end -->
 
 ---

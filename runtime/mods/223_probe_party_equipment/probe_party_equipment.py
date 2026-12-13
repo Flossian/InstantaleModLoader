@@ -51,9 +51,18 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、402 の state は
     版5までの行で毎回同じだった `('app',)`（`KNOWN_INIT_SHAPE`）にしてある。
     `sys` の控えだけではプロセスごとに1回は書くので、起動のたびに2行が残っていた
   - 自前の `arg_of` をやめ、ローダの `frames.arg` で引数を引く
+- 版7: 所持品の画面を開閉する1回ごとの時間を `out/inventory_open_probe.log` に1行で録る
+  （`watch_inventory_open`）。開閉の関数の時間、その後のフレームごとの時間、
+  グリッドと品のウィジェットを作った数と時間、その間に走った GC の世代と時間。
+  開閉の外でも 50 ms 以上の GC は1行書く。
+  MOD の画面とゲームの確認のウィンドウ（Kivy の `ModalView`）も同じ形で録る。作りはじめ
+  （`ModalView.__init__`）から開く（`open`）までを組み立ての時間とし、見出しの文と
+  ウィジェットの数を添える。閉じる（`dismiss`）も1行
 """
 
+import gc
 import sys
+import time
 
 from instantale_modloader import frames, ui
 
@@ -61,6 +70,20 @@ from instantale_modloader import frames, ui
 LOG_BASENAME = "party_equipment_probe.log"
 LOG_CAP = 500
 SEEN_CAP = 300
+
+#: 所持品の開閉の時間の記録（版7）。
+OPEN_LOG_BASENAME = "inventory_open_probe.log"
+OPEN_LOG_CAP = 2000
+#: 開閉の後に時間を録るフレームの数。
+OPEN_FRAMES = 30
+#: `ModalView` を開いた後・閉じた後に時間を録るフレームの数。
+MODAL_FRAMES = 12
+#: 見出しとして写す文の長さ。
+MODAL_TITLE_CHARS = 24
+#: 開閉の外でも1行書く GC の長さ（ミリ秒）。
+SLOW_GC_MS = 50.0
+#: GC の見張り（`gc.callbacks` に入れた関数）。`sys` に置いて、注入し直しで前の世代の分を外す。
+GC_ATTR = "_instantale_probe_inventory_open_gc"
 
 # 1プロセスで持ち越す控え（版6）。`init_shapes` はクラスごとの、前に見た鍵の形。
 STORE_ATTR = "_instantale_probe_party_equipment"
@@ -88,7 +111,206 @@ def shape_of(manager):
         return ("<{}>".format(type(manager).__name__),)
 
 
+def watch_inventory_open(ctx):
+    """所持品の画面の開閉1回ごとの時間を録る（版7）。読むだけで、何も変えない。
+
+    1行の形:
+        toggle 12.3 ms; frames 16 17 45 ...; InventoryGrid t 1x 8.2 f0 1x 9.0; InventoryItem t 10x 30.1 f8 8x 25.0; gc gen0 t 80x 0.4 gen2 f0 1x 300.2
+    `frames` は開閉の関数を呼び始めてからの、フレームごとの時間（ミリ秒）。
+    `t` は開閉の関数の中、`f<数>` は関数を出た後の何番目のフレームの間に起きたか
+    （0 は開閉の関数と同じフレームと、次のフレームの頭）。
+    GC は世代と時期ごとに、回数と合計の時間。第0世代の回数に第0世代の閾値を掛けると、
+    その間に増えた GC の対象のおおよその数になる。
+    """
+    write = ctx.logger(OPEN_LOG_BASENAME, tag="inventory open probe:", cap=OPEN_LOG_CAP)
+    now = time.perf_counter
+    current = {"run": None}
+
+    def finish(run):
+        if current["run"] is run:
+            current["run"] = None
+        event = run.get("event")
+        if event is not None:
+            try:
+                event.cancel()
+            except Exception:
+                pass
+        if run.get("unopened"):
+            return                    # 作っただけで開かなかった `ModalView`
+        parts = ["{} {:.1f} ms".format(run.get("head", "toggle"), run["toggle"]),
+                 "frames " + " ".join("{:.0f}".format(ms) for ms in run["frames"])]
+        for label in ("InventoryGrid", "InventoryItem"):
+            made = ["{} {}x {:.1f}".format(when_text(when), count, ms)
+                    for (name, when), (count, ms) in sorted(run["made"].items()) if name == label]
+            if made:
+                parts.append("{} {}".format(label, " ".join(made)))
+        if run["gc"]:
+            parts.append("gc " + " ".join(
+                "gen{} {} {}x {:.1f}".format(generation, when_text(when), count, ms)
+                for (generation, when), (count, ms) in sorted(run["gc"].items())))
+        write("; ".join(parts))
+
+    def begin():
+        """前の回を締めて、新しい回を始める。"""
+        previous = current["run"]
+        if previous is not None:
+            finish(previous)
+        run = current["run"] = {"frames": [], "made": {}, "gc": {}, "toggle": 0.0, "event": None,
+                                "inside": True}
+        return run
+
+    def follow(run, started, frames):
+        """開閉の関数を出た所。かかった時間を書き、この後のフレームの時間を録る。"""
+        run["inside"] = False
+        run["toggle"] = (now() - started) * 1000.0
+        last = [now()]
+        first = [run["toggle"]]
+
+        def tick(_dt):
+            try:
+                at = now()
+                # 最初の1つは、開閉の関数を呼び始めてからの時間
+                run["frames"].append((at - last[0]) * 1000.0 + first[0])
+                first[0] = 0.0
+                last[0] = at
+                if len(run["frames"]) >= frames:
+                    run["event"] = None
+                    finish(run)
+                    return False
+            except Exception:
+                ctx.log_exc("inventory open probe: tick failed")
+                return False
+            return True
+
+        try:
+            from kivy.clock import Clock
+            run["event"] = Clock.schedule_interval(tick, 0)
+        except Exception:
+            if current["run"] is run:
+                current["run"] = None
+
+    def when_of(run):
+        """今がこの回のどこか。-1 は開閉の関数の中、0 以上は出た後のフレームの番号。"""
+        return -1 if run["inside"] else len(run["frames"])
+
+    def when_text(when):
+        return "t" if when < 0 else "f{}".format(when)
+
+    def add(table, key, ms):
+        count, total = table.get(key, (0, 0.0))
+        table[key] = (count + 1, total + ms)
+
+    def watch_init(name):
+        @ctx.wrap("scripts.hud.new_hud:{}.__init__".format(name), required=False, safe=True)
+        def init(orig, self, *args, **kwargs):
+            run = current["run"]
+            if run is None:
+                return orig(self, *args, **kwargs)
+            started = now()
+            try:
+                return orig(self, *args, **kwargs)
+            finally:
+                add(run["made"], (name, when_of(run)), (now() - started) * 1000.0)
+        return init
+
+    for name in ("InventoryGrid", "InventoryItem"):
+        watch_init(name)
+
+    gc_started = [None]
+
+    def on_gc(phase, info):
+        try:
+            if phase == "start":
+                gc_started[0] = now()
+                return
+            if gc_started[0] is None:
+                return
+            ms = (now() - gc_started[0]) * 1000.0
+            gc_started[0] = None
+            run = current["run"]
+            if run is not None:
+                add(run["gc"], (info.get("generation"), when_of(run)), ms)
+            elif ms >= SLOW_GC_MS:
+                write("gc gen{} {:.1f} ms outside the window (collected {})".format(
+                    info.get("generation"), ms, info.get("collected")))
+        except Exception:
+            pass
+
+    old = getattr(sys, GC_ATTR, None)
+    if old in gc.callbacks:
+        gc.callbacks.remove(old)
+    gc.callbacks.append(on_gc)
+    setattr(sys, GC_ATTR, on_gc)
+
+    @ctx.wrap("scripts.hud.new_hud:InstanTaleHUD.toggle_center_inventory_visibility",
+              required=False, safe=True)
+    def toggle(orig, self, *args, **kwargs):
+        run = begin()
+        started = now()
+        try:
+            return orig(self, *args, **kwargs)
+        finally:
+            follow(run, started, OPEN_FRAMES)
+
+    # MOD の画面とゲームの確認のウィンドウ。作りはじめから開くまでが組み立て
+    def title_of(view):
+        """画面の最初の文（見出し）。無ければクラス名。"""
+        try:
+            for widget in ui.walk_widgets(view, max_depth=6):
+                text = getattr(widget, "text", None)
+                if isinstance(text, str) and text.strip() and text.strip() != "×":
+                    return text.strip().replace("\n", " ")[:MODAL_TITLE_CHARS]
+        except Exception:
+            pass
+        return type(view).__name__
+
+    @ctx.wrap("kivy.uix.modalview:ModalView.__init__", required=False, safe=True)
+    def modal_init(orig, self, *args, **kwargs):
+        result = orig(self, *args, **kwargs)
+        try:
+            run = begin()
+            run["unopened"] = True
+            run["view"] = id(self)
+            run["started"] = now()
+        except Exception:
+            pass
+        return result
+
+    @ctx.wrap("kivy.uix.modalview:ModalView.open", required=False, safe=True)
+    def modal_open(orig, self, *args, **kwargs):
+        run = current["run"]
+        if run is None or run.get("view") != id(self) or not run.get("unopened"):
+            run = begin()             # 作ってから別の開閉をはさんだ画面。開く所から録る
+            run["started"] = now()
+        try:
+            return orig(self, *args, **kwargs)
+        finally:
+            try:
+                run["unopened"] = False
+                count = sum(1 for _ in ui.walk_widgets(self))
+                run["head"] = "modal {!r} widgets {} build".format(title_of(self), count)
+            except Exception:
+                run["head"] = "modal build"
+            follow(run, run["started"], MODAL_FRAMES)
+
+    @ctx.wrap("kivy.uix.modalview:ModalView.dismiss", required=False, safe=True)
+    def modal_dismiss(orig, self, *args, **kwargs):
+        if getattr(self, "parent", None) is None and not getattr(self, "_is_open", False):
+            return orig(self, *args, **kwargs)        # 開いていない画面の dismiss
+        run = begin()
+        try:
+            run["head"] = "modal {!r} close".format(title_of(self))
+        except Exception:
+            run["head"] = "modal close"
+        started = now()
+        try:
+            return orig(self, *args, **kwargs)
+        finally:
+            follow(run, started, MODAL_FRAMES)
+
+
 def apply(ctx):
+    watch_inventory_open(ctx)
     _probe = ctx.logger(LOG_BASENAME, tag="party equipment probe:", cap=LOG_CAP)
     schedule = ui.scheduler(ctx, "party equipment probe")
     state = {"npc_id": None}

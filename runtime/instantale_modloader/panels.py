@@ -11,6 +11,7 @@
 Kivy はゲームの中でだけ読む（関数の中で import する）。
 """
 import math
+import weakref
 
 from . import frames, i18n, ui
 
@@ -85,11 +86,12 @@ class Kit:
     def _font(self, widget):
         if self.font_name:
             widget.font_name = self.font_name
-        return widget
+        return settle_soon(widget)
 
     def label(self, text, scale=BODY, color=TEXT, *, wrap=True, use_markup=False, halign="left"):
         """字。`wrap` なら幅に合わせて折り返し、高さは中身に合わせる。そうでなければ中身の大きさ。"""
         from kivy.uix.label import Label
+        settle_soon()       # 字の描画の予約より先に並べる（字は作った時に描画を予約する）
         widget = self._font(Label(text=text, color=color, halign=halign, valign="top", markup=use_markup,
                                   font_size=self.base * scale))
         if wrap:
@@ -109,27 +111,27 @@ class Kit:
                 Color(*fill)
                 rect = Rectangle(pos=widget.pos, size=widget.size)
             widget.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
-        return border(widget, color, width)
+        return settle_soon(border(widget, color, width))
 
     def column(self, spacing=10):
         """縦に積む入れ物（高さは中身に合わせる。スクロールの中に入れる）。"""
         from kivy.uix.gridlayout import GridLayout
         grid = GridLayout(cols=1, size_hint_y=None, spacing=self.px(spacing))
         grid.bind(minimum_height=grid.setter("height"))
-        return grid
+        return settle_soon(grid)
 
     def stack(self, spacing=4, padding=0):
         from kivy.uix.boxlayout import BoxLayout
         box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=self.px(spacing),
                         padding=self.px(padding))
         box.bind(minimum_height=box.setter("height"))
-        return box
+        return settle_soon(box)
 
     def scroller(self, content):
         from kivy.uix.scrollview import ScrollView
         view = ScrollView(do_scroll_x=False, bar_width=self.px(6), scroll_type=["bars", "content"])
         view.add_widget(content)
-        return view
+        return settle_soon(view)
 
     def card(self, spacing=6, padding=14):
         """枠で囲んだ札（中身を縦に積む）。"""
@@ -451,6 +453,141 @@ def kinsoku(label):
     return label
 
 
+_SETTLE_WARNED = []
+#: `settle_soon` の控え。`trigger` は描画の前に1回だけ走る予約、`made` はそのフレームに作った部品（弱参照）。
+_SOON = {"trigger": None, "made": []}
+#: 親をたどる段数の上限（輪になった親子で止まらないことが無いように）。
+_CHAIN_LIMIT = 200
+
+
+def _place(node):
+    """入れ物1つの中身を並べる。並べたら True。配置の関数を持たない部品と、失敗した入れ物は False。"""
+    place = getattr(node, "do_layout", None)
+    if not callable(place):
+        place = getattr(node, "update_from_scroll", None)       # ScrollView は中身の幅をここで決める
+    if not callable(place):
+        return False
+    try:
+        place()
+        return True
+    except Exception:
+        if not _SETTLE_WARNED:
+            _SETTLE_WARNED.append(True)
+            from . import log_exc
+            log_exc("panels: could not settle a {} (left to the scheduled layout)".format(type(node).__name__))
+        return False
+
+
+def settle(widget):
+    """画面に出ている `widget` から下の入れ物の配置を、次のフレームを待たずに外側から順に決める。並べた入れ物の数を返す。
+
+    Kivy は入れ物の配置を予約して後から行うので、作ったばかりの入れ物は幅が既定の 100 のまま先に中身を並べ、
+    折り返す字はその狭い幅で一度描かれてから、本当の幅で描き直される（長い文ほど縦に長い絵になって遅い）。
+    外側から順に配置を済ませておくと、字の描画の予約は1つにまとまり、どの字も本当の幅で1回だけ描かれる。
+
+    `Kit` で部品を作る画面は呼ばなくてよい（`settle_soon` が描画の前に呼ぶ）。`Kit` を使わずに字を作る画面が、
+    開いた直後（`view.open()` の後）に画面を、開いたまま中身を組み直したら組み直した入れ物を渡す。
+    画面に出ていない（ウィンドウに付いていない）部品には何もしない（外側の大きさが決まっていないので、
+    並べても仮の幅のまま）。
+    予約された配置はそのまま後で走る（同じ値なので何も動かない）。高さは字が描かれた後に従来どおり決まる。
+    メインスレッドから呼ぶ。
+    """
+    try:
+        if widget is None or widget.get_parent_window() is None:
+            return 0
+    except Exception:
+        return 0
+    count = 0
+    todo = [widget]
+    while todo:
+        node = todo.pop()
+        if _place(node):
+            count += 1
+        todo.extend(getattr(node, "children", None) or ())
+    return count
+
+
+def settle_soon(widget=None):
+    """このフレームの描画の前に、作った部品のまわりの配置を1回だけ決める予約をする。`widget` をそのまま返す。
+
+    `Kit` の部品を作る関数が呼ぶので、`Kit` で組む画面は、開いたときも開いたまま組み直したときも何も呼ばなくてよい。
+    予約は、その後に作られる字の描画の予約より先に並ぶ。字を作る前に引数なしで呼び、作った部品を渡してもう一度呼ぶ
+    （同じフレームの2回目からは部品を控えるだけ）。
+    並べるのは、控えた部品の親たちに共通する入れ物から下と、そこまでの親（`_settle_made`）。
+    小さな差し替えで画面全体を並べ直さないため。そのときウィンドウに付いていない部品は飛ばす。
+    MOD の画面（`ModalView`）の中の部品だけが対象で、HUD に足した部品は飛ばす（親をたどるとゲームの入れ物に
+    行き着くので、並べ直さない）。
+    Kivy が無ければ何もしない。メインスレッドから呼ぶ。
+    """
+    made = _SOON["made"]
+    if widget is not None:
+        try:
+            made.append(weakref.ref(widget))
+        except TypeError:
+            pass
+    trigger = _SOON["trigger"]
+    if trigger is None:
+        try:
+            from kivy.clock import Clock
+            trigger = _SOON["trigger"] = Clock.create_trigger(_settle_made, -1)
+        except Exception:
+            del made[:]
+            return widget
+    try:
+        trigger()
+    except Exception:
+        del made[:]
+    return widget
+
+
+def _chain(widget):
+    """`widget` の親から、ウィンドウのすぐ下の部品までの並び（近い順）。画面に出ていなければ None。"""
+    try:
+        window = widget.get_parent_window()
+    except Exception:
+        return None
+    if window is None:
+        return None
+    chain, node = [], getattr(widget, "parent", None)
+    while node is not None and node is not window and len(chain) < _CHAIN_LIMIT:
+        chain.append(node)
+        node = getattr(node, "parent", None)
+    return chain if node is window and chain else None
+
+
+def _settle_made(*_args):
+    """`settle_soon` が控えた部品のまわりを並べる。並べた入れ物の数を返す。
+
+    部品ごとに親をウィンドウのすぐ下までたどり、同じ画面の部品の親たちに共通するいちばん内側の入れ物を探す。
+    その入れ物までの親を外側から1つずつ並べ（大きさを確定させる）、その入れ物から下は全部並べる。
+    """
+    refs, _SOON["made"] = _SOON["made"], []
+    try:
+        from kivy.uix.modalview import ModalView
+    except Exception:
+        return 0
+    groups = {}
+    for ref in refs:
+        widget = ref()
+        chain = _chain(widget) if widget is not None else None
+        if chain and isinstance(chain[-1], ModalView):
+            chain.reverse()                                     # 外側から
+            groups.setdefault(id(chain[0]), []).append(chain)
+    count = 0
+    for chains in groups.values():
+        common = chains[0]
+        for other in chains[1:]:
+            same = 0
+            while same < len(common) and same < len(other) and common[same] is other[same]:
+                same += 1
+            common = common[:same]
+        for node in common[:-1]:
+            if _place(node):
+                count += 1
+        count += settle(common[-1])
+    return count
+
+
 def open_window(app, title, build, *, subtitle="", on_dismiss=None, size_hint=SIZE_HINT, sound=True,
                 log_exc=None, subtitle_inline=False):
     """見出し・閉じるボタン・本文の窓を開いて返す。本文は `build(kit)` が返すウィジェット。
@@ -499,6 +636,7 @@ def open_window(app, title, build, *, subtitle="", on_dismiss=None, size_hint=SI
     if on_dismiss is not None:
         view.bind(on_dismiss=lambda *_a: on_dismiss())
     view.open()
+    settle(view)
     if sound:
         manager = getattr(app, "sound_manager", None)
         play = getattr(manager, "play_sound_from_src", None)

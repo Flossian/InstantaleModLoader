@@ -70,6 +70,8 @@
 ゲームのウィジェットを1つも動かさないので、開いている間もゲームの画面はそのまま。
 書体は本文のラベルから写す（Kivy の既定には日本語が無く、写さないと豆腐になる）。
 開いた直後はいちばん下（＝最新）を出す。
+開いたときに並べるのは新しいほうの `VIEW_FIRST_CHUNKS` 枚だけで、
+古い塊は上へ読み進めて端に近づいたときに1枚ずつ足す（字を絵にする時間が記録の長さに比例するため）。
 
 中身を **Label 1枚ではなく、縦に並べた複数枚**で持つ。
 Kivy の Label は中身を 1枚のテクスチャに焼くので、
@@ -217,6 +219,10 @@ VIEW_GAP = 8
 # あふれるのは古いほう。
 VIEW_MAX_CHARS = 200000
 
+# 窓を開いたときに並べる塊の数（新しいほうから）。
+# 残りは、上へ読み進めて端に近づいたときに1枚ずつ足す（`split_blocks` の説明）。
+VIEW_FIRST_CHUNKS = 2
+
 # `113_ui_text_expand` が HUD に控えているボタン。
 # 名指しで引くのはここだけで、見つからなければ
 # 113 が入っていない画面として扱う（無ければ無いで成立する）。
@@ -288,6 +294,42 @@ def view_blocks(entries):
     if current:
         chunks.append(current)
     return chunks or [t(VIEW_EMPTY)]
+
+
+def split_blocks(chunks, first=None):
+    """`view_blocks` の塊を `(まだ並べない古いほう, 開いたときに並べる新しいほう)` に分ける。
+
+    字を絵にするのは1枚ごとに時間がかかり、開いたときに見えるのはいちばん下の1〜2枚だけ。
+    全部を先に描くと、記録が長いほど開くのが遅くなる（VERIFICATION.md §3.157）。
+    """
+    count = max(1, int(VIEW_FIRST_CHUNKS if first is None else first))
+    chunks = list(chunks)
+    return chunks[:-count], chunks[-count:]
+
+
+def near_top(scroll_y, content_height, view_height):
+    """読んでいる位置が、並べてある中身の上の端から画面1枚ぶんより近いか（古い塊を足す合図）。
+
+    `scroll_y` は Kivy の ScrollView と同じで、0 がいちばん下、1 がいちばん上。
+    中身が画面より短いときは、スクロールできないのでいつも真。
+    """
+    room = float(content_height) - float(view_height)
+    if room <= 0:
+        return True
+    return (1.0 - float(scroll_y)) * room < float(view_height)
+
+
+def bottom_offset(scroll_y, content_height, view_height):
+    """読んでいる位置の、中身の下の端からの距離（px）。"""
+    return max(0.0, float(scroll_y) * (float(content_height) - float(view_height)))
+
+
+def held_scroll_y(offset, content_height, view_height):
+    """中身の高さが変わった後で、下の端からの距離 `offset` を保つ `scroll_y`。"""
+    room = float(content_height) - float(view_height)
+    if room <= 0:
+        return 1.0
+    return min(1.0, max(0.0, float(offset) / room))
 
 
 def open_label():
@@ -838,7 +880,9 @@ def apply(ctx):
         view.add_widget(root)
         opened = {"view": view, "column": column, "scroll": scroll, "key": key,
                   "font_name": font_name, "font_size": font_size, "chunks": [],
-                  "empty": not entries}
+                  "empty": not entries,
+                  "older": [],      # まだ並べていない古い塊（古い順）
+                  "hold": None}     # 古い塊を足している間、保つ位置（下の端からの px）
 
         def dismissed(*args):
             on_dismiss(*args)
@@ -847,19 +891,76 @@ def apply(ctx):
 
         view.bind(on_dismiss=dismissed)
         chunks = view_blocks(entries)
-        for chunk in chunks:
+        opened["older"], shown = split_blocks(chunks)
+        for chunk in shown:
             add_chunk(opened, chunk)
         view.open()
+        # 字を仮の幅で描かせない（TECH.md §3.3.17）。
+        panels.settle(view)
         store["opened"] = opened
+        try:
+            scroll.bind(scroll_y=lambda *_a: guarded(lambda: load_older(opened)))
+            column.bind(height=lambda *_a: guarded(lambda: keep_place(opened)))
+        except Exception:
+            ctx.log_exc("conversation log: could not watch the scroll; older entries stay hidden")
+
+        def settle_down():
+            soft_set(scroll, "scroll_y", 0)
+            load_older(opened)      # 並べた分が画面より短ければ、ここで足す
+
         # 開いた直後はいちばん下（＝最新）を出す。
         # 中身の高さが決まるのは次のフレームなので、そこで寄せる。
-        schedule(lambda: soft_set(scroll, "scroll_y", 0))
+        schedule(settle_down)
         note("opened the window with {} entr(y/ies) for {!r} in {} label(s)".format(
             len(entries), key, len(chunks)))
         return view
 
-    def add_chunk(opened, text):
-        """本文の塊を1枚の Label にして窓の下へ足す。
+    def load_older(opened):
+        """上の端に近づいていたら、まだ並べていない古い塊を1枚、いちばん上に足す。
+
+        足すと中身が上へ伸びる。読んでいる行が動かないように、下の端からの距離を控えて
+        （`opened["hold"]`）、高さが変わるたびに `keep_place` が同じ距離へ戻す。
+        足した塊の高さが決まるのは字が描かれた後なので、控えは次のフレームで外す。
+        外したときにまだ端に近ければ（短い塊だった）、続けてもう1枚足す。
+        """
+        if store.get("opened") is not opened or not opened["older"] or opened["hold"] is not None:
+            return
+        scroll, column = opened["scroll"], opened["column"]
+        try:
+            view_height, content = float(scroll.height), float(column.height)
+            scroll_y = float(scroll.scroll_y)
+        except Exception:
+            return
+        if not near_top(scroll_y, content, view_height):
+            return
+        opened["hold"] = bottom_offset(scroll_y, content, view_height)
+        add_chunk(opened, opened["older"].pop(), top=True)
+        panels.settle(column)
+
+        def release():
+            opened["hold"] = None
+            load_older(opened)
+
+        schedule(release)
+
+    def keep_place(opened):
+        """古い塊を足している間、読んでいる位置を下の端からの距離で保つ。"""
+        offset = opened.get("hold")
+        if offset is None or store.get("opened") is not opened:
+            return
+        scroll, column = opened["scroll"], opened["column"]
+        soft_set(scroll, "scroll_y", held_scroll_y(offset, column.height, scroll.height))
+        # ScrollView は読んでいる位置を `effect_y.value`（px）にも持ち、ホイールの後のフレームでそこから
+        # `scroll_y` を決め直す。合わせておかないと、足す前の割合の位置へ戻される。
+        effect = getattr(scroll, "effect_y", None)
+        if effect is not None:
+            try:
+                effect.value = (float(scroll.height) - float(column.height)) * float(scroll.scroll_y)
+            except Exception:
+                pass
+
+    def add_chunk(opened, text, top=False):
+        """本文の塊を1枚の Label にして窓の下へ足す。`top` なら、いちばん上へ足す（古い塊）。
 
         折り返し幅は自分の幅から決める（親の幅に `size_hint_x=1` で従うので、
         入れ物の寸法を別途たどらなくてよい）。
@@ -883,8 +984,13 @@ def apply(ctx):
             instance, "height", value[1]))
         column = opened["column"]
         label.text_size = (column.width, None)
-        column.add_widget(label)
-        opened["chunks"].append(label)
+        if top:
+            # 縦の BoxLayout は子の並びの最後がいちばん上。
+            column.add_widget(label, index=len(column.children))
+            opened["chunks"].insert(0, label)
+        else:
+            column.add_widget(label)
+            opened["chunks"].append(label)
         return label
 
     def refresh_view(key):
@@ -913,6 +1019,7 @@ def apply(ctx):
                 for label in opened["chunks"]:
                     opened["column"].remove_widget(label)
                 del opened["chunks"][:]
+                del opened["older"][:]
                 opened["empty"] = False
             last = opened["chunks"][-1] if opened["chunks"] else None
             if last is not None and len(last.text) + len(block) <= VIEW_CHUNK_CHARS:

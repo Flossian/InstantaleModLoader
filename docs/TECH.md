@@ -2233,6 +2233,8 @@ panels.markup([(文, 色 or キー)], キー→色)         # 語ごとに色を
 panels.hover_tip(kit, ウィジェット, 文を返す関数)   # マウスを乗せている間、markup の文を説明の窓に出す
 panels.hide_tip()                                # 説明の窓を消す（窓を閉じるとき・描き直すとき）
 panels.kinsoku(折り返す Label)                   # 句読点・閉じ括弧を行の頭に置かずに折り返す（Kivy は字の単位で折り返す。markup の部品には使わない）
+panels.settle(画面 or 組み直した入れ物)          # 配置を次のフレームを待たずに外側から順に決める。字を仮の幅（既定の 100px）で描かせない。kit で部品を作る画面は呼ばなくてよい（kit が描画の前に1回予約する）。kit を使わずに字を作る画面が、view.open() の後と、開いたまま中身を組み直した後に呼ぶ
+panels.settle_soon(部品)                         # 上の予約。kit の label / framed / column / stack / scroller が呼ぶ。作った部品の親たちに共通する入れ物から下だけを並べる。MOD の画面（ModalView）の中だけが対象で、HUD に足した部品には何もしない
 mover = panels.DragDrop(kit, ghost=絵を返す関数, on_press=fn, on_drop=fn, home=("grid",), lit=色)
                                                  # 離したマスも要るなら on_drop の代わりに on_drop_at=fn
 mover.item(品の辞書, 元の場所, size=…, pos=…)    # 押せて運べる品の入れ物（FloatLayout。絵は呼び側が載せる）

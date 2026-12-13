@@ -839,4 +839,55 @@ assert rules.best(en_slots, en_items, "wearable") is en_mail
 chosen_en, total_en = rules.combined(en_slots, en_items, "wearable", 50)
 assert chosen_en is en_mail and total_en == 120.0 + 40 * 0.5, (chosen_en, total_en)
 
+# ---------------------------------------------------------------- しまう装備欄（次に開くとき使い回す分）
+# 残すのは、まだこの装備欄に居て、辞書の品と同じ品を指し、作ったときと絵・大きさが同じウィジェットだけ。
+# マスの占有は全部外す（残すと、使い回したグリッドで空いた部位へ置けなくなる）
+keep_host = Node()
+keep_window = Node()
+keep_host.add_widget(keep_window)
+keep_main = Grid(4, 6, player)
+keep_window.add_widget(keep_main)
+keep_panel = Node()
+keep_host.add_widget(keep_panel)
+keep_mine = Grid(COLS, ROWS, player)
+keep_panel.add_widget(keep_mine)
+k_same = Item("k1", "wearable", "headgear", 10)
+k_moved = Item("k2", "wearable", "accessory", 10)
+k_redrawn = Item("k3", "wearable", "accessory", 10)
+k_gone = Item("k4", "wearable", "accessory", 10)
+k_swapped = Item("k5", "wearable", "accessory", 10)
+for _item in (k_same, k_moved, k_redrawn, k_gone, k_swapped):
+    _item.image_src, _item.rarity = "a.png", "common"
+keep_dict = {"k1": k_same, "k3": k_redrawn, "k5": Item("k5", "wearable", "accessory", 10)}
+w_same = Widget(k_same, keep_mine, (2, 9))
+w_moved = Widget(k_moved, keep_mine, (4, 3))
+w_redrawn = Widget(k_redrawn, keep_mine, (0, 1))
+w_gone = Widget(k_gone, keep_mine, (2, 1))
+w_swapped = Widget(k_swapped, keep_mine, (4, 1))
+for _w in (w_same, w_moved, w_redrawn, w_gone, w_swapped):
+    keep_panel.remove_widget(_w)
+    keep_window.add_widget(_w)                 # 品の親はウィンドウ
+w_moved.clear_current_slots()
+w_moved.inventory = keep_main                   # 所持品へ移った品
+stale_slot = types.SimpleNamespace(occupied=True, item=w_gone)
+keep_mine.slots = [types.SimpleNamespace(), stale_slot]
+keep_metrics = {
+    "grid": keep_mine, "container": keep_dict,
+    "widgets": [w_same, w_moved, w_redrawn, w_gone, w_swapped],
+    "signatures": {"k1": (id(k_same), "a.png", "common", 1, 1), "k2": (id(k_moved), "a.png", "common", 1, 1),
+                   "k3": (id(k_redrawn), "old.png", "common", 1, 1), "k4": (id(k_gone), "a.png", "common", 1, 1),
+                   "k5": (id(k_swapped), "a.png", "common", 1, 1)},
+}
+MOD.RELEASE_GRID(keep_metrics)
+assert keep_metrics["widgets"] == [w_same], keep_metrics["widgets"]            # 同じ品だけ残る
+assert list(keep_metrics["signatures"]) == ["k1"], keep_metrics["signatures"]
+assert w_same.parent is None and w_same.current_slots == [] and w_same.hidden   # 画面から外し、占有も外す
+assert w_moved.parent is keep_window and w_moved.inventory is keep_main        # 所持品へ移った品には触らない
+assert w_redrawn.parent is None and w_gone.parent is None and w_swapped.parent is None   # 残さない品も画面から外す
+assert keep_mine.taken == set(), keep_mine.taken
+assert stale_slot.occupied is False and stale_slot.item is None                # 外し残りはマスの側で戻す
+# 二度しまっても同じ（しまってある装備欄をもう一度通す）
+MOD.RELEASE_GRID(keep_metrics)
+assert keep_metrics["widgets"] == [w_same] and list(keep_metrics["signatures"]) == ["k1"]
+
 print("ok")

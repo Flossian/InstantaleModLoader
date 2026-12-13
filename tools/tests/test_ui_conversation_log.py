@@ -23,6 +23,7 @@ Kivy（Button・Label・ScrollView・ModalView・Clock・Window）を差し込�
   絵柄     … 背景なし・白い線の本のアイコンがボタンの中に描かれる
   窓       … 押すと窓が開き、控えた本文が古い順に入っている。もう一度押すと閉じる
   追記     … 開いている間に来た本文が、その場で窓に足される
+  古い塊   … 開いたときは新しいほうの数枚だけ並べ、上の端に近づいたら古い塊を1枚ずつ足す。読んでいる位置は動かさない
 """
 import importlib.util
 import io
@@ -875,8 +876,42 @@ def run():
     long_hud.show()
     long_button = long_hud.log_button()
     long_button.press()
+    first_labels = view_parts(opened_view())[2]
+    check("only the newest labels are built when the window opens",
+          len(first_labels) == mod.VIEW_FIRST_CHUNKS and "長い本文 119 " in first_labels[-1].text,
+          (len(first_labels), [label.text[:12] for label in first_labels]))
+    # 中身が画面より高く、いちばん下を読んでいる間は、古い塊を足さない。
+    _root, long_scroll, _labels = view_parts(opened_view())
+    long_column = long_scroll.children[0]
+    long_column.height = FRAME_SIZE[1] * 3.0
     CLOCK.tick()
+    check("reading at the bottom does not build the older labels",
+          long_scroll.scroll_y == 0 and len(view_parts(opened_view())[2]) == mod.VIEW_FIRST_CHUNKS,
+          (long_scroll.scroll_y, len(view_parts(opened_view())[2])))
+    # 上の端まで読み進めたら1枚足す。中身が伸びても、下の端からの距離は変わらない。
+    long_scroll.scroll_y = 0.9
+    grown = view_parts(opened_view())[2]
+    offset = 0.9 * (FRAME_SIZE[1] * 3.0 - FRAME_SIZE[1])
+    check("scrolling near the top adds one older label above the others",
+          len(grown) == mod.VIEW_FIRST_CHUNKS + 1 and grown[1] is first_labels[0],
+          len(grown))
+    long_column.height = FRAME_SIZE[1] * 5.0
+    check("the place being read stays put while the content grows upward",
+          close(long_scroll.scroll_y * (FRAME_SIZE[1] * 5.0 - FRAME_SIZE[1]), offset),
+          long_scroll.scroll_y)
+    check("no second label is added until the first one has settled",
+          len(view_parts(opened_view())[2]) == mod.VIEW_FIRST_CHUNKS + 1,
+          len(view_parts(opened_view())[2]))
+    # 画面より短い間は、スクロールできないので、フレームごとに1枚ずつ足していく。
+    long_column.height = 0.0
+    for _ in range(200):
+        CLOCK.tick()
+        if not CLOCK.pending:
+            break
     long_labels = view_parts(opened_view())[2]
+    check("every older label is built once the top is reached",
+          all("長い本文 {} ".format(index) in view_body(opened_view()) for index in range(120)),
+          len(long_labels))
     check("a long log is split across several labels",
           len(long_labels) > 1, len(long_labels))
     check("no single label goes over the chunk limit",
@@ -938,6 +973,17 @@ def run():
     from instantale_modloader import i18n
     check("the empty window says so in Japanese by default",
           mod.view_blocks([]) == ["まだ記録がありません。"], mod.view_blocks([]))
+    check("the newest chunks are shown first and the rest wait",
+          mod.split_blocks(["a", "b", "c", "d"], 2) == (["a", "b"], ["c", "d"])
+          and mod.split_blocks(["a"], 2) == ([], ["a"]) and mod.split_blocks([], 2) == ([], []),
+          mod.split_blocks(["a", "b", "c", "d"], 2))
+    check("near the top means within one screen of the top edge",
+          mod.near_top(1.0, 3000, 500) and mod.near_top(0.81, 3000, 500)
+          and not mod.near_top(0.79, 3000, 500) and not mod.near_top(0.0, 3000, 500)
+          and mod.near_top(0.0, 400, 500))
+    check("the held place is the same distance from the bottom",
+          close(mod.held_scroll_y(mod.bottom_offset(0.5, 3000, 500), 5000, 500) * 4500, 1250.0)
+          and mod.held_scroll_y(100.0, 400, 500) == 1.0 and mod.held_scroll_y(9999.0, 3000, 500) == 1.0)
     check("the text button keeps the Japanese default", mod.open_label() == "記録", mod.open_label())
     with i18n.override("en"):
         check("the empty window is in English", mod.view_blocks([]) == ["Nothing recorded yet."],
