@@ -933,8 +933,15 @@ def apply(ctx):
             return
         if not near_top(scroll_y, content, view_height):
             return
+        text = opened["older"].pop()
         opened["hold"] = bottom_offset(scroll_y, content, view_height)
-        add_chunk(opened, opened["older"].pop(), top=True)
+        try:
+            add_chunk(opened, text, top=True)
+        except Exception:
+            # 足せなかった塊は戻す。控えを残すと、これより古い分が出ず、位置も保たれ続ける。
+            opened["older"].append(text)
+            opened["hold"] = None
+            raise
         panels.settle(column)
 
         def release():

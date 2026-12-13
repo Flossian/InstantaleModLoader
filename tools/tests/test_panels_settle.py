@@ -176,6 +176,26 @@ def run():
     check("two windows are settled separately, each from its own parents",
           ORDER == ["view", "root", "scroll", "rows", "row1", second_view.name, "root2"], ORDER)
 
+    # Clock から呼ばれるので、途中で投げても外へ出さない（ログは1回）。
+    del ORDER[:]
+    odd = Part("odd")
+    strange = Box("strange", odd)
+    Modal("view3", strange)
+    strange.children = 5                    # たどれない子の並び
+    logged = []
+    import instantale_modloader
+    keep = instantale_modloader.log_exc
+    instantale_modloader.log_exc = logged.append
+    try:
+        del panels._SETTLE_WARNED[:]
+        panels.settle_soon(odd)
+        count = clock.callback(0)
+        panels.settle_soon(odd)
+        clock.callback(0)
+    finally:
+        instantale_modloader.log_exc = keep
+    check("a failure while settling is logged once and not raised", count == 0 and len(logged) == 1, (count, logged))
+
     del ORDER[:]
     panels.settle_soon(Part("gone"))        # 誰も持っていないので、すぐ消える
     check("a widget that no longer exists is skipped", clock.callback(0) == 0 and not ORDER, ORDER)

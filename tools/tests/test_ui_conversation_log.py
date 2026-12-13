@@ -888,6 +888,20 @@ def run():
     check("reading at the bottom does not build the older labels",
           long_scroll.scroll_y == 0 and len(view_parts(opened_view())[2]) == mod.VIEW_FIRST_CHUNKS,
           (long_scroll.scroll_y, len(view_parts(opened_view())[2])))
+    # 足すのに失敗した塊は戻し、位置の控えも外す（次に近づいたときに足せる）。
+    real_add = long_column.add_widget
+
+    def failing_add(*_args, **_kwargs):
+        raise RuntimeError("cannot add")
+
+    long_column.add_widget = failing_add
+    errors_before = len(ctx.errors)
+    long_scroll.scroll_y = 0.95
+    long_column.add_widget = real_add
+    check("a label that could not be added is kept for the next try",
+          len(view_parts(opened_view())[2]) == mod.VIEW_FIRST_CHUNKS and len(ctx.errors) == errors_before + 1,
+          (len(view_parts(opened_view())[2]), len(ctx.errors) - errors_before))
+    del ctx.errors[errors_before:]
     # 上の端まで読み進めたら1枚足す。中身が伸びても、下の端からの距離は変わらない。
     long_scroll.scroll_y = 0.9
     grown = view_parts(opened_view())[2]

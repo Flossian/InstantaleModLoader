@@ -816,6 +816,13 @@ def apply(ctx):
                     place(kept)
                 except Exception:
                     ctx.log_exc("equipment slots: showing the kept panel failed")
+                    # 途中まで付いた装備欄を外してから作り直す（残すと2枚になる）
+                    try:
+                        parent = frames.attr(kept, "parent", None)
+                        if parent is not None:
+                            parent.remove_widget(kept)
+                    except Exception:
+                        pass
                 else:
                     write("{}: panel shown again: cell={:.1f} pad={:.1f} items={} pos=({:.0f},{:.0f})".format(
                         sc["key"], cell, pad, len(container), kept.x, kept.y))

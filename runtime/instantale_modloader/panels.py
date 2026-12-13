@@ -566,6 +566,19 @@ def _settle_made(*_args):
         from kivy.uix.modalview import ModalView
     except Exception:
         return 0
+    try:
+        return _settle_refs(refs, ModalView)
+    except Exception:
+        # Clock から呼ばれる。ここで投げるとゲームごと落ちる（TECH.md §5.1.2）。
+        if not _SETTLE_WARNED:
+            _SETTLE_WARNED.append(True)
+            from . import log_exc
+            log_exc("panels: could not settle the new widgets (left to the scheduled layout)")
+        return 0
+
+
+def _settle_refs(refs, ModalView):
+    """`_settle_made` の本体。`refs` は控えた部品の弱参照。"""
     groups = {}
     for ref in refs:
         widget = ref()

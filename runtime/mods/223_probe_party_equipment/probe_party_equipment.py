@@ -159,11 +159,16 @@ def watch_inventory_open(ctx):
                                 "inside": True}
         return run
 
-    def follow(run, started, frames):
-        """開閉の関数を出た所。かかった時間を書き、この後のフレームの時間を録る。"""
+    def follow(run, started, frames, ended=None):
+        """開閉の関数を出た所。かかった時間を書き、この後のフレームの時間を録る。
+
+        `ended` は開閉の関数を出た時刻。出た後にこの probe が時間を使ったとき（ウィジェットの数え上げ）に渡す。
+        """
         run["inside"] = False
-        run["toggle"] = (now() - started) * 1000.0
-        last = [now()]
+        if ended is None:
+            ended = now()
+        run["toggle"] = (ended - started) * 1000.0
+        last = [ended]
         first = [run["toggle"]]
 
         def tick(_dt):
@@ -285,13 +290,14 @@ def watch_inventory_open(ctx):
         try:
             return orig(self, *args, **kwargs)
         finally:
+            ended = now()             # この後の数え上げは組み立ての時間に入れない
             try:
                 run["unopened"] = False
                 count = sum(1 for _ in ui.walk_widgets(self))
                 run["head"] = "modal {!r} widgets {} build".format(title_of(self), count)
             except Exception:
                 run["head"] = "modal build"
-            follow(run, run["started"], MODAL_FRAMES)
+            follow(run, run["started"], MODAL_FRAMES, ended)
 
     @ctx.wrap("kivy.uix.modalview:ModalView.dismiss", required=False, safe=True)
     def modal_dismiss(orig, self, *args, **kwargs):
