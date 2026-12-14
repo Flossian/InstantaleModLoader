@@ -158,6 +158,7 @@ class Sender(object):
             class Ctx(object):
                 generation = "probe"
                 mod_dir = os.path.join(MODS_DIR, "136_cloud_model_override")
+                mod_name = "136_cloud_model_override"
                 hooks = {}
 
                 def on_ready(self, fn, **kwargs):

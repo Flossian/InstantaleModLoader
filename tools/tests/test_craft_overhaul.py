@@ -335,7 +335,8 @@ check("表に無い言語: 入力文の上限と字数は英語の値", mod.requ
 ja_idea = mod.idea_prompt("S", "safe", "T", "M")
 check("日本語: 案のプロンプトの言語と字数の行は今までと同じ",
       "- item_name: 日本語の品の名前。12字以内。置かれた品と同じ名前にしない。\n" in ja_idea
-      and "- description: 品の説明を日本語で1〜2文。\n" in ja_idea
+      and "- description: 品の説明を日本語で1〜2文。出来上がった品そのものを書く" in ja_idea
+      and "は method に書き、ここには書かない。" in ja_idea
       and "- method: どう作るかを日本語で1文、20字以内。\n" in ja_idea
       and "- byproduct_name: 作った後に残る物（削り屑・取り換えた部品など）の日本語の名前。残らなければ空の文字列。\n" in ja_idea
       and "- byproduct_description: 残る物の説明を日本語で1文。残らなければ空の文字列。\n" in ja_idea
