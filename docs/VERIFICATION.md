@@ -71,7 +71,7 @@
 | `129_balance_item_price` | レア度が値段に反映されない | 決着（決済まで、`reconcile` 0行） | [§3.19](verification/3.19.md) |
 | `130_currency_unit` | 通貨の呼び名と所持金の表示 | 成立。残るのは古いセーブの文とワールド個別（版4） | [§3.37](verification/3.37.md) / [§3.57](verification/3.57.md) / [§3.88](verification/3.88.md) |
 | `131_sharp_portrait` | NPC・敵・背景の画像が荒くされ、敵が透け、顔の検出も外れる | 立ち絵・敵・背景の通し・敵の背景抜き・YuNet は成立。人間の敵の色調と戦闘画面の倍率は衛兵戦で成立。残るのは闘技場の相手・誤検出率・フラグがスレッドを跨がないこと | [§3.43](verification/3.43.md) / [§2.80](verification/2.80.md) |
-| `132_npc_variety` | NPC の外見・性格・経歴が役職の型で埋まる | 決着（役職の型の語 59% → 10%）。残るのは人でない存在（版2） | [§3.47](verification/3.47.md) / [§3.77](verification/3.77.md) / [§3.93](verification/3.93.md) |
+| `132_npc_variety` | NPC の外見・性格・経歴が役職の型で埋まる | 決着（役職の型の語 59% → 10%）。必須施設以外の主の種（版7）は送信の試しと実機の町2つで成立。残るのは人でない存在（版2） | [§3.47](verification/3.47.md) / [§3.77](verification/3.77.md) / [§3.93](verification/3.93.md) / [§3.159](verification/3.159.md) |
 | `133_ui_area_difficulty` | 移動先に難易度帯を添える | 決着。残るのは町の名前の差し替え（狙って起こせない。[§3.133](verification/3.133.md)） | [§3.49](verification/3.49.md) |
 | `134_balance_item_effects` | 回復アイテムが一律でスタミナを払う | 成立。残るは3点 | [§3.51](verification/3.51.md) |
 | `135_fix_inn_button_order` | 宿屋だけ `出る` が先頭（GAME.md §2.2） | 成立（6回とも並べ直し、OFF にすると戻る）。店・部屋選び・活動の並びが変わらないことはオフラインのみ | - |
@@ -426,6 +426,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.156 フル GC の停止と、GC の対象の固定（検討）](verification/3.156.md)
 - [3.157 MOD の画面を開くときの字の描画](verification/3.157.md)
 - [3.158 店の棚に入らない品の並べ方と、鍛冶屋の初めての品揃えの数（`152_`・`340_`）](verification/3.158.md)
+- [3.159 必須施設以外の主に種が付かない件と、町ごと種が無視される件（`132_`）](verification/3.159.md)
 <!-- verification-index: end -->
 
 ---
