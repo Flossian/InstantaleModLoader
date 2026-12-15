@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Keep long messages from going blank",
-    "ja": "長い本文の表示を末尾に絞り、本文が消えるのを防ぐ"
+    "en": "Long message blank fix",
+    "ja": "長い本文が消える件の修正"
   },
   "description": {
     "en": "The text the game keeps grows to hundreds of thousands of characters, and a label that long draws nothing at all. This shows only the latest 2,000 characters on screen and leaves the stored text unchanged",

@@ -1,4 +1,4 @@
-# `132_npc_variety`: Pass seeds for the looks, personality and background of NPCs
+# `132_npc_variety`: NPC variety
 
 NPCs made by the LLM are written with no hair, eyes or skin, and the stereotype of each occupation (an innkeeper has wrinkles and a gray robe, a blacksmith is muscular with an apron, a clerk has glasses and ink stains) repeats across towns,
 and the same content goes into the image prompt too, so even the portraits get the same face.
@@ -14,7 +14,9 @@ This MOD draws values from a table for each person and passes them.
 - The order of the axes is shuffled, and 3 each are passed for personality and background (if all are passed, the opening comes to lean toward the words in the table)
 - The distinctive feature (a scar across the face, an eyepatch, a tattoo, a missing arm) is given to only 25% of people. Details such as a chipped front tooth or short fingers cannot be drawn differently by the LLM or the image generation, so they are not in the table
 - It is passed as sentences joined with full stops, with a note that says not to write headings or `=` (if passed in key=value form, `髪=…` (hair=...) appears in the text as it is)
-- Town generation names and passes the 5 owners of the required facilities, 4 residents and 3 adventurers by number. Any surplus is discarded
+- Town generation names and passes the 5 owners of the required facilities, the owners of other facilities (blacksmith, specialty shop, underworld office, free facility and so on), 4 residents and 3 adventurers by number.
+  For the owners of other facilities, that is 2 in a village, 3 in a town and 4 in a city (version 7).
+  Any surplus is discarded
 
 ```text
 【この人物について決まっていること】
@@ -58,7 +60,7 @@ The format is `{"look": {"axis": ["phrase", ...]}, "personality": {...}, "descri
 - `{"rows": [...], "drops": {"phrase": ["axis name"]}}`: if that phrase is drawn, the axes after it are omitted. It can cross sections
   (the bundled table omits "hairstyle" for `髪は短く刈っている` (hair cropped short), and "family", "former occupation" and "current worry" of the background for `まだ子どもと言ってよい年頃` (an age you could still call a child))
 - `{"rows": [...], "not_for": {"owner": ["phrase"]}}`: that role is not given that phrase.
-  The roles are `owner` (owner of a required facility) / `resident` / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
+  The roles are `owner` (owner of a facility) / `resident` / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
   (the bundled table does not show children's ages for facility owners, and does not attach the age axis to single generation, because it would conflict with an overview such as "middle-aged man").
   If you have copied a table from version 2 or earlier into `seeds.json` and are editing it, it has no `player` line, so the protagonist also gets age and reputation in town
 
@@ -77,6 +79,7 @@ The English table is written with the same axes and the same rules as the Japane
 | Number of look axes | Default 9 (all). The distinctive feature is 25% on the table side |
 | Number of personality axes | Default 3. 6 is all |
 | Number of background seeds | Default 3. 9 is all |
+| Owners of other facilities seeded per town | Default 4. Up to 2 in a village, 3 in a town and 4 in a city, never more than this number. 0 attaches none |
 | Residents seeded per town | Default 4 |
 | Adventurers seeded per town | Default 3 (the number the game without MODs makes) |
 | Log the seeds | Default ON. `[SEED]` in `out\npc_variety.log` |
@@ -91,4 +94,4 @@ The English table is written with the same axes and the same rules as the Japane
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
-<!-- ja-source: 0=da39a3ee5e 1=1d70e2c005 -->
+<!-- ja-source: 0=da39a3ee5e 1=59e3f54c79 -->

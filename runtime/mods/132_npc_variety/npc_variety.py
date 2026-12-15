@@ -21,7 +21,7 @@ VERIFICATION_LOG.md §2.82）。
     残りの人物には付けない（細部は LLM も画像生成も描き分けられず、毎回付けると全員が傷物になる）
   ・鍵=値ではなく句点で繋いだ文で渡し、「見出しや「=」は書かない」と言う
     （鍵=値で渡すと本文に「髪=…」が写る。probe で 14 / 105 人）
-  ・町は必須施設の主5人・住民・冒険者を番号で名指しして人数ぶん渡す
+  ・町は必須施設の主5人・それ以外の施設の主・住民・冒険者を番号で名指しして人数ぶん渡す
 
 仕掛ける場所はローダの窓口の後の段 `prompts.window(…, late=True)`（TECH.md §5.18）。
 送り口は向こうが包み、こちらは「この並びをどう書き換えるか」だけを渡す。
@@ -82,6 +82,7 @@ SEED_CHANCE = 100            # 人物ごとに種を付ける割合（%）
 LOOK_AXES = 9                # 外見の軸をいくつ渡すか（9で全部）
 PERSONALITY_AXES = 3         # 性格の軸をいくつ渡すか（6で全部）
 DESCRIPTION_AXES = 3         # 来歴の種をいくつ渡すか（9で全部）
+TOWN_OTHER_OWNERS = 4        # 町生成で種を付ける、必須施設以外の主の人数の上限
 TOWN_RESIDENTS = 4           # 町生成で種を付ける住民の人数
 TOWN_ADVENTURERS = 3         # 町生成で種を付ける冒険者の人数
 LOG_SEEDS = True             # [SEED] を残すか
@@ -140,6 +141,17 @@ TOWN_OWNERS = (("inn", "宿屋"), ("guild", "ギルド"),
                ("administrative_office", "役所"), ("medical_facility", "医療施設"),
                ("general_store", "雑貨屋"))
 
+#: 必須施設以外（鍛冶屋・専門店・裏の事務所・自由生成施設など）の主の人数。街の規模ごとに、
+#: ゲームのプロンプトが求める施設の数（村1・街2・都市3）に自由生成施設の1を足した数。
+#: 多く渡すと施設の数まで引っ張られるおそれがあるので、規模の分だけ渡す（VERIFICATION.md §3.159）。
+OTHER_OWNERS_BY_SIZE = {"village": 2, "town": 3, "city": 4}
+#: 必須施設以外の種類（ゲームの型の `type` の値）。呼び方に並べて名指しする。
+#: 「上の5種以外の施設」とだけ書くと、別の人物の種を写す主が多かった（VERIFICATION.md §3.159）。
+OTHER_KINDS = ("blacksmith", "specialty_shop", "training_facility", "underworld_office",
+               "slave_market", "colosseum", "free")
+#: 街の規模の行。値は言語によらず village / town / city。
+TOWN_SIZE = re.compile(r"settlement_size:\s*(\w+)")
+
 # ---------------------------------------------------------------- 言語ごとの表
 # 日本語の行は上の定数そのもの。英語の行はゲームの英語のプロンプトの言い回しに合わせる
 # （単体は「【NPC to generate】」と `- Name:`、衛兵は「Design a guard NPC」、
@@ -163,11 +175,13 @@ NON_HUMAN = {"ja": NON_HUMAN_WORDS,
 MARKS_TOWN = {"ja": (MARK_TOWN, MARK_TOWN_DATA), "en": ("[NPC Generation Elements]", "settlement_name:")}
 MARKS_PLAYER = {"ja": MARK_PLAYER,
                 "en": ("one player character", "at random", "Talent points available this time")}
-#: 町の人物の呼び方 `(施設の主, 住民, 冒険者)`。施設の主は `{label}`（TOWN_OWNERS の日本語）と `{kind}`（種別）。
+#: 町の人物の呼び方 `(必須施設の主, 住民, 冒険者, それ以外の施設の主)`。必須施設の主は `{label}`（TOWN_OWNERS の日本語）と `{kind}`（種別）。
 #: 英語は `{label}` を使わないので訳の表（埋め所が原文と同じ決まり）に載らない。組の表のまま `t.pick` で引く
 #: （表に無い言語は英語。前の版は日本語に落ちていた）。
-TOWN_ROLE_FORMATS = {"ja": ("{label}({kind})の owner", "residents の{}人目", "adventurers の{}人目"),
-                     "en": ("owner of the {kind}", "person {} in residents", "person {} in adventurers")}
+TOWN_ROLE_FORMATS = {"ja": ("{label}({kind})の owner", "residents の{}人目", "adventurers の{}人目",
+                            "・".join(OTHER_KINDS) + " の施設のうち{}つ目の owner（あれば）"),
+                     "en": ("owner of the {kind}", "person {} in residents", "person {} in adventurers",
+                            "owner of facility no. {} among " + ", ".join(OTHER_KINDS) + " (if any)")}
 #: 句の繋ぎ `(間, 終わり)`。同じ「。」が英語では間と終わりで違うので、組の表のまま `t.pick` で引く。
 JOINERS = {"ja": ("。", "。"), "en": (". ", ".")}
 #: 同じ物を指す軸の名前に含まれる語（`cluster`）。表の軸の名前で見るので言語を分けない。
@@ -488,15 +502,27 @@ def wants_seed(rng, chance=None):
     return rng.randrange(100) < chance
 
 
-def town_roles(residents=None, adventurers=None, lang=None):
+def other_owner_count(text, limit=None):
+    """町の本文から、必須施設以外の主に渡す種の数。規模が読めなければ上限のまま。"""
+    limit = max(0, TOWN_OTHER_OWNERS if limit is None else limit)
+    found = TOWN_SIZE.search(text or "")
+    return min(limit, OTHER_OWNERS_BY_SIZE.get(found.group(1).lower(), limit)) if found else limit
+
+
+def town_roles(residents=None, adventurers=None, lang=None, others=None):
     """町で名指しする人物の呼び方。`[(鍵, 呼び方), ...]`。
+
+    `others` は必須施設以外の主の人数（省けば設定の上限）。
 
     呼び方は `lang`（省けば `llm.prompt_language()`）の `TOWN_ROLE_FORMATS`。表に無い言語は英語。
     """
     residents = TOWN_RESIDENTS if residents is None else residents
     adventurers = TOWN_ADVENTURERS if adventurers is None else adventurers
-    owner, resident, adventurer = t.pick(TOWN_ROLE_FORMATS, _lang=lang or llm.prompt_language())
+    others = TOWN_OTHER_OWNERS if others is None else others
+    owner, resident, adventurer, other = t.pick(TOWN_ROLE_FORMATS, _lang=lang or llm.prompt_language())
     roles = [(kind, owner.format(label=label, kind=kind)) for kind, label in TOWN_OWNERS]
+    roles += [("other{}".format(i), other.format(i))
+              for i in range(1, max(0, others) + 1)]
     roles += [("resident{}".format(i), resident.format(i))
               for i in range(1, max(0, residents) + 1)]
     roles += [("adventurer{}".format(i), adventurer.format(i))
@@ -591,7 +617,7 @@ def skipped_word(texts, lang=None):
     return non_human_word(texts[found[1]], lang)
 
 
-def inject(texts, tables, rng=None, *, chance=None, residents=None, adventurers=None,
+def inject(texts, tables, rng=None, *, chance=None, residents=None, adventurers=None, other_owners=None,
            look_axes=None, personality_axes=None, description_axes=None, lang=None):
     """本文の並びに種を足す。`(新しい並び or None, 付けた種の [(呼び方, 文)])`。
 
@@ -630,7 +656,8 @@ def inject(texts, tables, rng=None, *, chance=None, residents=None, adventurers=
             return None, []
         block = "{}\n{}\n{}\n".format(head_single, seeds[0][1], foot_player)
     else:
-        for key, label in town_roles(residents, adventurers, lang):
+        for key, label in town_roles(residents, adventurers, lang,
+                                     other_owner_count(texts[index], other_owners)):
             if not wants_seed(rng, chance):
                 continue
             line = compose(role_class(key))

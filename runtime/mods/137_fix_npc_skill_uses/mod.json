@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "NPCs stop using spent skills and stop recasting buffs",
-    "ja": "仲間と敵は使い切ったスキルと効果中の強化・弱体を使わず、宿で休むと回数が戻る"
+    "en": "NPC skill uses fix",
+    "ja": "仲間と敵のスキル回数の修正"
   },
   "description": {
     "en": "The game counts every skill use but never stops companions or enemies once a skill runs out: the AI referee keeps picking it with minus uses left, so a companion can spend every turn on the same self-buff and never attack, and a boss can repeat its big move endlessly. Spent skills are now hidden from the referee (the basic attack always stays), a buff or debuff skill is not offered again while its effect lasts, and your companions' uses are refilled when you rest at an inn",

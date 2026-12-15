@@ -1,4 +1,4 @@
-# `153_fix_prompt_errors`: Fix the game's prompt errors and make new towns always get the required facilities
+# `153_fix_prompt_errors`: Prompt error fixes
 
 Many of the prompts the game sends to the LLM contradict the shape (schema) the game accepts.
 They name values and fields the schema does not have, give counts and limits that do not match, or carry the same fixed sentence for every town.
@@ -65,4 +65,4 @@ The repair request remains in the game's `output_data` under the name `create_se
 | Added facilities line up at the town entrance | If the LLM miswrites the ward name in the repair request, the facility is placed where you can go directly from the entrance. The log shows `top (no ward …)` |
 | After a game update, `fixed` lines no longer appear | The game changed the wording of its prompts. Check in the new records of `output_data` whether the error was fixed or the wording changed so that it no longer matches |
 
-<!-- ja-source: 0=da39a3ee5e 1=d81c0b35ad 2=c41e7e4ead 3=d0ca301d74 4=6198b23dc0 5=917fa331a8 -->
+<!-- ja-source: 0=da39a3ee5e 1=9159416f94 2=c41e7e4ead 3=d0ca301d74 4=6198b23dc0 5=917fa331a8 -->

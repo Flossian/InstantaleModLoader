@@ -1,4 +1,4 @@
-# `138_fix_character_image_refresh`: 再生成した立ち絵と顔がその場で表示に反映される
+# `138_fix_character_image_refresh`: 再生成した立ち絵の即時反映
 
 ゲームは人物の画像を `characters\<名前>\` の決まったファイル（立ち絵の `reduced_color_image.png`、顔の `face_image.png` など）へ上書きする。
 画面の画像は同じファイルを指したままなので、キャッシュの古い画像が出続ける。

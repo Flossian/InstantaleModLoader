@@ -74,7 +74,7 @@ t = i18n.translator(__file__)
 MOD_NAME = modtool.mod_name(MOD_DIR)
 
 #: 窓の題と画面の見出し（`mod.json` の名前と同じ文）。
-TITLE = i18n.mark("立ち絵・敵・背景の高画質化、背景抜きと顔認識の精度向上")
+TITLE = i18n.mark("生成画像の高画質化")
 
 #: ディスクのセーブと世界の置き場。ローダが1つだけ持つ。
 saves = modtool.saves_module(mod_dir=MOD_DIR)

@@ -1,4 +1,4 @@
-# `125_balance_charisma_impression`: Fix being liked by everyone on charm alone
+# `125_balance_charisma_impression`: First impression balance
 
 The feelings an NPC holds toward the player are kept in two sentences: the first is affinity,
 and the second is how attractive the player looks.
@@ -45,4 +45,4 @@ The order it read is shown at the top of
 | Everyone sees you coldly | Lower "How far each NPC's taste can shift the rung", or make "Affection rungs needed before charm counts in full" smaller |
 | You want to go back to the original uniform behavior | Disable the MOD. Sentences already saved are rewritten the next time you converse with that party |
 
-<!-- ja-source: 0=da39a3ee5e 1=06d441ab20 -->
+<!-- ja-source: 0=da39a3ee5e 1=cff200b26e -->

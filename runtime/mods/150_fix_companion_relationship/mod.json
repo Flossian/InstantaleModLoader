@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Party members with affinity 50 or more become companions when you socialize at an inn",
-    "ja": "好感度50以上の同行者は宿で交流すると仲間になる"
+    "en": "Companion join fix",
+    "ja": "同行者の仲間入りの修正"
   },
   "description": {
     "en": "The game adds \"Companion\" to a character's relationship only when their affinity crosses 50 during \"Socialize\" at an inn, so a party member who passed 50 another way, such as by clearing quests, never became a companion. When a party member you socialized with has affinity 50 or more, they now become a companion.",

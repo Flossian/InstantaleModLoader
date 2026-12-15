@@ -61,42 +61,42 @@ Fixes the game's bugs and inconveniences.
 | [`114_ui_input_focus`](MODS.md#114_ui_input_focus-return-focus-to-the-input-box-after-free-input) | Keep the input box focused | Return focus to the input box after free input | 3 |  |
 | [`115_ui_item_list_fit`](MODS.md#115_ui_item_list_fit-fit-an-overflowing-item-list-inside-the-screen) | Fit the item list | Fit an overflowing item list inside the screen | 3 |  |
 | [`116_ui_party_expand`](MODS.md#116_ui_party_expand-show-the-4th-and-later-party-members) | Show 4th party member | Show the 4th and later party members | 14 |  |
-| [`117_message_text_integrity`](MODS.md#117_message_text_integrity-show-only-the-tail-of-long-text-so-the-text-does-not-vanish) | Keep long messages from going blank | Show only the tail of long text so the text does not vanish | 1 |  |
+| [`117_message_text_integrity`](MODS.md#117_message_text_integrity-long-message-blank-fix) | Long message blank fix | Long message blank fix | 1 |  |
 | [`118_batch_message_render`](MODS.md#118_batch_message_render-choose-how-text-appears-gradual--all-at-once-and-the-color-of-read-text) | Batch message rendering | Choose how text appears (gradual / all at once) and the color of read text | 4 |  |
 | [`119_fix_crime_attribution`](MODS.md#119_fix_crime_attribution-fix-other-peoples-crimes-being-attributed-to-the-protagonist) | Crime attribution fix | Fix other people's crimes being attributed to the protagonist | - |  |
 | [`120_fix_npc_name_collision`](MODS.md#120_fix_npc_name_collision-fix-duplicate-npc-names) | NPC name dedup | Fix duplicate NPC names | 5 |  |
-| [`121_ui_character_sheet`](MODS.md#121_ui_character_sheet-show-the-lawfulness-skills-and-traits-on-the-character-sheet) | Wider character sheet | Show the lawfulness, skills and traits on the character sheet | 5 |  |
+| [`121_ui_character_sheet`](MODS.md#121_ui_character_sheet-wider-character-sheet) | Wider character sheet | Wider character sheet | 5 |  |
 | [`122_ui_conversation_log`](MODS.md#122_ui_conversation_log-read-back-text-that-has-already-scrolled-by) | Conversation log viewer | Read back text that has already scrolled by | 11 |  |
-| [`123_fix_new_character_level`](MODS.md#123_fix_new_character_level-fix-new-characters-starting-at-level-60) | New character starts at level 1 | Fix new characters starting at level 60 | 1 | Merged in main_025 |
+| [`123_fix_new_character_level`](MODS.md#123_fix_new_character_level-new-character-level-fix) | New character level fix | New character level fix | 1 | Merged in main_025 |
 | [`124_ui_craft_window_fit`](MODS.md#124_ui_craft_window_fit-fix-overlapping-frames-on-the-crafting-screen) | Unstack the craft window | Fix overlapping frames on the crafting screen | 3 |  |
-| [`125_balance_charisma_impression`](MODS.md#125_balance_charisma_impression-fix-being-liked-by-everyone-on-charm-alone) | Charm should not win over everyone at first sight | Fix being liked by everyone on charm alone | 3 |  |
-| [`127_llm_response_speed`](MODS.md#127_llm_response_speed-make-local-llm-responses-faster) | Faster local LLM responses | Make local LLM responses faster | 6 |  |
+| [`125_balance_charisma_impression`](MODS.md#125_balance_charisma_impression-first-impression-balance) | First impression balance | First impression balance | 3 |  |
+| [`127_llm_response_speed`](MODS.md#127_llm_response_speed-local-llm-speedup) | Local LLM speedup | Local LLM speedup | 6 |  |
 | [`128_item_image_variety`](MODS.md#128_item_image_variety-spread-item-image-choices-across-similar-candidates-add-pictures-for-weapons-armor-clothing-and-consumables-the-stock-art-lacks-and-show-stock-pictures-as-redrawn-versions) | Item image expansion | Spread item image choices across similar candidates, add pictures for weapons, armor, clothing and consumables the stock art lacks, and show stock pictures as redrawn versions | 77 |  |
 | [`129_balance_item_price`](MODS.md#129_balance_item_price-reprice-items) | Item price rebalance | Reprice items | 19 |  |
 | [`130_currency_unit`](MODS.md#130_currency_unit-change-the-currency-name-and-the-way-money-is-displayed) | Change the currency format | Change the currency name and the way money is displayed | 4 |  |
-| [`131_sharp_portrait`](MODS.md#131_sharp_portrait-skip-the-downscaling-and-color-reduction-of-portraits-enemies-and-backgrounds-and-make-background-removal-and-face-detection-more-reliable) | Sharper portraits, enemies and backgrounds, with more accurate background removal and face detection | Skip the downscaling and color reduction of portraits, enemies and backgrounds, and make background removal and face detection more reliable | 10 |  |
-| [`132_npc_variety`](MODS.md#132_npc_variety-pass-seeds-for-the-looks-personality-and-background-of-npcs) | NPC variety seeds | Pass seeds for the looks, personality and background of NPCs | 7 |  |
+| [`131_sharp_portrait`](MODS.md#131_sharp_portrait-sharper-generated-images) | Sharper generated images | Sharper generated images | 10 |  |
+| [`132_npc_variety`](MODS.md#132_npc_variety-npc-variety) | NPC variety | NPC variety | 7 |  |
 | [`133_ui_area_difficulty`](MODS.md#133_ui_area_difficulty-show-the-recommended-level-band-on-destinations) | Show the level band of each destination | Show the recommended level band on destinations | 9 |  |
 | [`134_balance_item_effects`](MODS.md#134_balance_item_effects-rebuild-item-effects-per-category) | Item effect rebalance | Rebuild item effects per category | 18 |  |
-| [`135_fix_inn_button_order`](MODS.md#135_fix_inn_button_order-put-the-inns-choices-in-the-same-order-as-other-facilities) | Inn choices in the usual order | Put the inn's choices in the same order as other facilities | - |  |
+| [`135_fix_inn_button_order`](MODS.md#135_fix_inn_button_order-inn-choice-order) | Inn choice order | Inn choice order | - |  |
 | [`136_cloud_model_override`](MODS.md#136_cloud_model_override-override-the-cloud-model) | Cloud model override | Override the cloud model | 14 |  |
-| [`137_fix_npc_skill_uses`](MODS.md#137_fix_npc_skill_uses-companions-and-enemies-stop-using-spent-skills-and-active-buffs-and-debuffs-and-resting-at-an-inn-restores-their-uses) | NPCs stop using spent skills and stop recasting buffs | Companions and enemies stop using spent skills and active buffs and debuffs, and resting at an inn restores their uses | - |  |
-| [`138_fix_character_image_refresh`](MODS.md#138_fix_character_image_refresh-regenerated-portraits-and-faces-show-up-immediately) | Regenerated portraits and faces show up right away | Regenerated portraits and faces show up immediately | - |  |
-| [`139_fix_quest_generation_runaway`](MODS.md#139_fix_quest_generation_runaway-fix-quest-generation-that-never-finishes-and-fails) | Quest generation runaway fix | Fix quest generation that never finishes and fails | 1 |  |
-| [`140_fix_busy_dots_speed`](MODS.md#140_fix_busy_dots_speed-run-the-waiting-dots-at-their-normal-speed) | Waiting dots at their normal speed | Run the waiting dots at their normal speed | - | Merged in 152_fix_small_bugs |
-| [`141_ui_free_input_echo`](MODS.md#141_ui_free_input_echo-keep-text-sent-outside-conversations-in-the-story-text) | Show what you typed outside conversations | Keep text sent outside conversations in the story text | - |  |
-| [`142_balance_quest_stamina`](MODS.md#142_balance_quest_stamina-change-the-stamina-lost-on-quest-clears-by-difficulty-and-damage-taken) | Quest clears cost stamina by difficulty and damage taken | Change the stamina lost on quest clears by difficulty and damage taken | 7 |  |
-| [`143_fix_random_character`](MODS.md#143_fix_random_character-make-randomly-created-characters-fit-the-world-setting-and-vary-how-they-are-built) | Dice-rolled characters fit the world and vary | Make randomly created characters fit the world setting, and vary how they are built | 6 |  |
-| [`144_fix_hardcoded_worldview`](MODS.md#144_fix_hardcoded_worldview-remove-the-hardcoded-world-setting-from-prompts-and-images) | Remove the hardcoded worldview from requests and images | Remove the hardcoded world setting from prompts and images | 6 |  |
-| [`145_fix_world_overview`](MODS.md#145_fix_world_overview-use-the-world-overview-you-entered-as-it-is) | Keep the world overview you wrote | Use the world overview you entered as it is | 1 |  |
-| [`146_fix_save_only_entities`](MODS.md#146_fix_save_only_entities-fix-the-crash-on-facilities-and-people-that-exist-only-in-the-save) | Fix crashes on places and people that exist only in the save | Fix the crash on facilities and people that exist only in the save | 1 |  |
-| [`147_fix_party_flee`](MODS.md#147_fix_party_flee-when-the-protagonist-flees-the-party-flees-the-battle-too) | Party members flee with you when you flee a battle | When the protagonist flees, the party flees the battle too | - |  |
-| [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-the-game-no-longer-crashes-when-you-open-your-items-during-a-battle) | The game no longer crashes when you open your items during a battle | The game no longer crashes when you open your items during a battle | - | Merged in 152_fix_small_bugs |
-| [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-injuries-keep-lowering-ability-scores-after-loading-a-save) | Injuries keep lowering your abilities after you load a save | Injuries keep lowering ability scores after loading a save | - | Merged in 152_fix_small_bugs |
-| [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-a-party-member-with-affinity-50-or-more-becomes-a-companion-when-you-socialize-at-an-inn) | Party members with affinity 50 or more become companions when you socialize at an inn | A party member with affinity 50 or more becomes a companion when you socialize at an inn | - |  |
+| [`137_fix_npc_skill_uses`](MODS.md#137_fix_npc_skill_uses-npc-skill-uses-fix) | NPC skill uses fix | NPC skill uses fix | - |  |
+| [`138_fix_character_image_refresh`](MODS.md#138_fix_character_image_refresh-instant-portrait-refresh) | Instant portrait refresh | Instant portrait refresh | - |  |
+| [`139_fix_quest_generation_runaway`](MODS.md#139_fix_quest_generation_runaway-quest-generation-runaway-fix) | Quest generation runaway fix | Quest generation runaway fix | 1 |  |
+| [`140_fix_busy_dots_speed`](MODS.md#140_fix_busy_dots_speed-waiting-dots-speed-fix) | Waiting dots speed fix | Waiting dots speed fix | - | Merged in 152_fix_small_bugs |
+| [`141_ui_free_input_echo`](MODS.md#141_ui_free_input_echo-free-input-echo) | Free input echo | Free input echo | - |  |
+| [`142_balance_quest_stamina`](MODS.md#142_balance_quest_stamina-quest-stamina-balance) | Quest stamina balance | Quest stamina balance | 7 |  |
+| [`143_fix_random_character`](MODS.md#143_fix_random_character-world-aware-random-characters) | World-aware random characters | World-aware random characters | 6 |  |
+| [`144_fix_hardcoded_worldview`](MODS.md#144_fix_hardcoded_worldview-hardcoded-worldview-removal) | Hardcoded worldview removal | Hardcoded worldview removal | 6 |  |
+| [`145_fix_world_overview`](MODS.md#145_fix_world_overview-keep-your-world-overview) | Keep your world overview | Keep your world overview | 1 |  |
+| [`146_fix_save_only_entities`](MODS.md#146_fix_save_only_entities-save-only-entity-fix) | Save-only entity fix | Save-only entity fix | 1 |  |
+| [`147_fix_party_flee`](MODS.md#147_fix_party_flee-party-flee) | Party flee | Party flee | - |  |
+| [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-enemy-panel-crash-fix) | Enemy panel crash fix | Enemy panel crash fix | - | Merged in 152_fix_small_bugs |
+| [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-injury-after-load-fix) | Injury after load fix | Injury after load fix | - | Merged in 152_fix_small_bugs |
+| [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-companion-join-fix) | Companion join fix | Companion join fix | - |  |
 | [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-fixes-for-errors-and-missing-text-in-translated-displays) | Fixes for errors and missing text in translated displays | Fixes for errors and missing text in translated displays | - |  |
-| [`152_fix_small_bugs`](MODS.md#152_fix_small_bugs-fix-small-bugs-in-the-game-all-in-one) | Fixes for small bugs in the game | Fix small bugs in the game, all in one | - |  |
-| [`153_fix_prompt_errors`](MODS.md#153_fix_prompt_errors-fix-the-games-prompt-errors-and-make-new-towns-always-get-the-required-facilities) | Fix the game's prompt errors and make new towns always get the required facilities | Fix the game's prompt errors and make new towns always get the required facilities | - |  |
+| [`152_fix_small_bugs`](MODS.md#152_fix_small_bugs-small-bug-fixes) | Small bug fixes | Small bug fixes | - |  |
+| [`153_fix_prompt_errors`](MODS.md#153_fix_prompt_errors-prompt-error-fixes) | Prompt error fixes | Prompt error fixes | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-prevent-requests-with-no-user-role-from-going-unanswered-or-being-refused-with-gemini-and-claude-on-cloud-apis) | User Role Fix (Gemini / Claude) | Prevent requests with no user role from going unanswered or being refused with Gemini and Claude on cloud APIs | - | Merged in 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-make-food-drink-and-medicine-that-lack-consume-on-right-click-usable) | Food and medicine that lack Consume become usable | Make food, drink and medicine that lack "Consume" on right-click usable | 1 |  |
 
@@ -248,7 +248,7 @@ If a contributor is listed here but not in NOTICE, `tools/check_mods.py` stops.
 
 | Folder | Contributed by | How it was taken in |
 |---|---|---|
-| [`117_message_text_integrity`](MODS.md#117_message_text_integrity-show-only-the-tail-of-long-text-so-the-text-does-not-vanish) | yoshinari/tomotomo-y | Taken in as is |
+| [`117_message_text_integrity`](MODS.md#117_message_text_integrity-long-message-blank-fix) | yoshinari/tomotomo-y | Taken in as is |
 | [`118_batch_message_render`](MODS.md#118_batch_message_render-choose-how-text-appears-gradual--all-at-once-and-the-color-of-read-text) | yoshinari/tomotomo-y | Finished jointly with the contributor |
 | [`119_fix_crime_attribution`](MODS.md#119_fix_crime_attribution-fix-other-peoples-crimes-being-attributed-to-the-protagonist) | yoshinari/tomotomo-y | Taken in as is |
 | `223_probe_party_equipment` | MoririnJP | Taken in as is |

@@ -1,4 +1,4 @@
-# `148_fix_enemy_panel_crash`: 戦闘中に持ち物を開いてもゲームが落ちない
+# `148_fix_enemy_panel_crash`: 敵の欄のクラッシュの修正
 
 > `152_fix_small_bugs` が取り込んだため無効化。
 > デバッグモードのときだけ読み込まれます（README「デバッグモード」）。

@@ -1,4 +1,4 @@
-# `146_fix_save_only_entities`: セーブにしか無い施設・人物で落ちるのを直す
+# `146_fix_save_only_entities`: セーブだけの施設・人物の修正
 
 ゲームは世界のデータを2つのファイルに分けて持つ。
 世界の骨格（`world_data.json`）と、その周回の進み（`savedata.json`）。

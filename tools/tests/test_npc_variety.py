@@ -143,6 +143,11 @@ EN_DOLL_BY_NAME = EN_SINGLE[:2] + ["【NPC to generate】\n- Name: Training Pupp
 EN_SPIRITED = EN_SINGLE[:2] + ["【NPC to generate】\n- Name: Lute Player\n- Overview: A free-spirited machinist who "
                                "plays in taverns.\n- Strength rank: 5\n"]
 # 英語の見出しと添え書き（lang/en.json の文を空白1つでつないだ形。英語の町の見出しは [ … ]）
+#: 必須施設以外の主の呼び方（日本語・英語）。
+OTHER_JA = ("blacksmith・specialty_shop・training_facility・underworld_office・slave_market・colosseum・free"
+            " の施設のうち{}つ目の owner（あれば）")
+OTHER_EN = ("owner of facility no. {} among blacksmith, specialty_shop, training_facility, underworld_office, "
+            "slave_market, colosseum, free (if any)")
 EN_HEADS = ("【Already decided about this character】", "[Already decided about the characters]")
 _EN_FIT = ("If any of these phrases names a creature, occupation, place, or tool that cannot naturally be "
            "associated with this world's overview and atmosphere, replace it with something that can. "
@@ -371,18 +376,24 @@ def main():
     print("\n[町]")
     got, made = mod.inject(TOWN, TABLES, random.Random(2), chance=100, residents=2, adventurers=1)
     labels = [label for label, _line in made]
-    check("必須施設の主5人＋住民2＋冒険者1",
+    check("必須施設の主5人＋それ以外の主2（村）＋住民2＋冒険者1",
           labels == ["宿屋(inn)の owner", "ギルド(guild)の owner", "役所(administrative_office)の owner",
                      "医療施設(medical_facility)の owner", "雑貨屋(general_store)の owner",
+                     OTHER_JA.format(1), OTHER_JA.format(2),
                      "residents の1人目", "residents の2人目", "adventurers の1人目"], labels)
     check("町: 1人1行で名指し", all("- {}: {}".format(l, t) in got[2] for l, t in made))
     check("町: system は変わらない", got[0] == TOWN[0] and got[1] == TOWN[1])
     check("町: 締めの指示", mod.FOOT_TOWN in got[2])
-    got, made = mod.inject(TOWN, TABLES, random.Random(2), chance=100, residents=0, adventurers=0)
-    check("住民 0・冒険者 0 なら主5人だけ", len(made) == 5, made)
+    got, made = mod.inject(TOWN, TABLES, random.Random(2), chance=100, residents=0, adventurers=0, other_owners=0)
+    check("住民 0・冒険者 0・それ以外の主 0 なら主5人だけ", len(made) == 5, made)
     got, made = mod.inject(TOWN, TABLES, random.Random(5), chance=50, residents=4, adventurers=3)
-    check("割合 50 は人数が減る（0 でも 12 でもない）", got is not None and 0 < len(made) < 12, len(made))
-    check("既定の人数は 5+4+3", len(mod.town_roles()) == 12)
+    check("割合 50 は人数が減る（0 でも 14 でもない）", got is not None and 0 < len(made) < 14, len(made))
+    check("既定の人数は 5+4+4+3", len(mod.town_roles()) == 16)
+    sizes = [mod.other_owner_count("- settlement_size: {}\n".format(size)) for size in ("village", "town", "city", "hamlet")]
+    check("それ以外の主の人数は規模で決まり、知らない規模と規模の無い本文は上限のまま",
+          sizes == [2, 3, 4, 4] and mod.other_owner_count("本文") == 4, sizes)
+    check("それ以外の主の人数は設定の上限を超えない",
+          [mod.other_owner_count("settlement_size: city", n) for n in (0, 1, 4, -1)] == [0, 1, 4, 0])
 
     # -- 表 --------------------------------------------------------------------
     print("\n[表]")
@@ -556,8 +567,8 @@ def main():
     check("単体: 人でない存在には付けない",
           mod.inject(sample_doll, sample_tables, rng, chance=100)[0] is None)
     got, made = mod.inject(sample_town, sample_tables, rng, chance=100, residents=2, adventurers=1)
-    check("町: 主5人＋住民2人＋冒険者1人。主に子どもは出さず、ほかには出る",
-          got is not None and len(made) == len(mod.TOWN_OWNERS) + 3 and mod.HEAD_TOWN in got[2]
+    check("町: 主5人＋それ以外の主（規模の行が無いので上限の4人）＋住民2人＋冒険者1人。主に子どもは出さず、ほかには出る",
+          got is not None and len(made) == len(mod.TOWN_OWNERS) + 4 + 3 and mod.HEAD_TOWN in got[2]
           and "宿屋(inn)の owner:" in got[2]
           and not any("まだ子ども" in line for label, line in made if "owner" in label)
           and all("まだ子ども" in line for label, line in made if "owner" not in label), made)
@@ -605,9 +616,10 @@ def main():
               and "Make the skills and traits match the content after any replacement." in got[1], got)
         got, made = mod.inject(EN_TOWN, EN_TABLES, random.Random(2), chance=100, residents=2, adventurers=1)
         labels = [label for label, _line in made]
-        check("英語の町: 主5人＋住民2＋冒険者1を英語で名指し",
+        check("英語の町: 主5人＋それ以外の主2＋住民2＋冒険者1を英語で名指し",
               labels == ["owner of the inn", "owner of the guild", "owner of the administrative_office",
                          "owner of the medical_facility", "owner of the general_store",
+                         OTHER_EN.format(1), OTHER_EN.format(2),
                          "person 1 in residents", "person 2 in residents", "person 1 in adventurers"], labels)
         check("英語の町: [ … ] の見出し・添え書き・1人1行。日本語の言語の指示は足さない",
               got[2].startswith(EN_TOWN[2]) and "\n" + head_town + "\n" + foot_town + "\n- owner of the inn: " in got[2]

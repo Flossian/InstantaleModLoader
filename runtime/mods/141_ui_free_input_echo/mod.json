@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Show what you typed outside conversations",
-    "ja": "会話の外で送った文も本文に残す"
+    "en": "Free input echo",
+    "ja": "自由入力の本文表示"
   },
   "description": {
     "en": "Text you send from the input box during free actions, battles, trials and similar screens is not shown anywhere, so reading back you cannot tell what you did. Adds it to the text as its own line, without your name so it does not read as speech",

@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Faster local LLM responses",
-    "ja": "ローカルLLMの応答を速くする"
+    "en": "Local LLM speedup",
+    "ja": "ローカルLLMの高速化"
   },
   "description": {
     "en": "Starts llama-server with one dedicated slot instead of four shared ones. Same window, less KV memory, faster responses. Also uses MTP automatically when the model has MTP layers or a matching drafter sits in the model folder's mtp\\. Can also widen the window. With shared slots it also shortens the schema description embedded in the prompt (taken over from 105)",

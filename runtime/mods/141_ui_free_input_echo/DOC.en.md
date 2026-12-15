@@ -1,4 +1,4 @@
-# `141_ui_free_input_echo`: Keep text sent outside conversations in the story text
+# `141_ui_free_input_echo`: Free input echo
 
 The text you send inside a conversation, the game shows in the story text as one line, "protagonist name: text".
 The text you send outside conversations (free actions, battles, explanations at a trial and so on) appears nowhere in the story text.
@@ -21,4 +21,4 @@ The record is `out\free_input_echo.log` (one line per send with the destination 
 | The text you sent does not appear in the story text | Look at `out\free_input_echo.log`. `echoed` means it was shown. `send was not dispatched` means the game did not accept the send. If there is no line, the MOD is not applied (look at `modloader.log`) |
 | Your speech or the text you sent appears on two lines | Tell us, with the destination name shown on that send's line in `out\free_input_echo.log` |
 
-<!-- ja-source: 0=da39a3ee5e 1=18f0ec08da 2=2d5d79e5a5 -->
+<!-- ja-source: 0=da39a3ee5e 1=8b9737efef 2=2d5d79e5a5 -->

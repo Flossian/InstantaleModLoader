@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Quest clears cost stamina by difficulty and damage taken",
-    "ja": "依頼のクリアで減るスタミナを難易度と被弾で変える"
+    "en": "Quest stamina balance",
+    "ja": "依頼のスタミナ消費の調整"
   },
   "description": {
     "en": "A quest clear takes half of your maximum stamina no matter how easy the quest was, and you cannot take a quest at half stamina or below, so every clear sends you back to the inn. This decides the cost from how far the quest's difficulty is from your level (easy quests cost little, fair ones about a third, harder ones half or more) and adds more the more HP you lost during the quest. Party members follow the same rule with their own level and damage",

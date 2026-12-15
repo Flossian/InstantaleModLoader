@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Fixes for small bugs in the game",
-    "ja": "ゲーム本体の細かい不具合をまとめて直す"
+    "en": "Small bug fixes",
+    "ja": "細かい不具合の修正"
   },
   "description": {
     "en": "Six small bugs in the game, fixed together. The game no longer crashes when you open your items during a battle. Injuries keep lowering your abilities after you load a save. The waiting dots on the choice buttons run at their normal speed. Facilities in quest dungeons created during play no longer share the same numbers across dungeons. A shop no longer makes goods that do not fit on its shelf. The game no longer crashes on the world list when one world's data cannot be read. None of them changes how the game plays, so there are no settings",

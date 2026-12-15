@@ -60,42 +60,42 @@
 | [`114_ui_input_focus`](MODS.md#114_ui_input_focus-自由入力のあと入力欄にフォーカスを戻す) | 入力欄のフォーカスを保つ | 自由入力のあと入力欄にフォーカスを戻す | 3 |  |
 | [`115_ui_item_list_fit`](MODS.md#115_ui_item_list_fit-はみ出すアイテム一覧を画面内に収める) | アイテム・スキル一覧を画面に収める | はみ出すアイテム一覧を画面内に収める | 3 |  |
 | [`116_ui_party_expand`](MODS.md#116_ui_party_expand-4人目以降の仲間も表示する) | パーティ欄の4人目以降を表示 | 4人目以降の仲間も表示する | 14 |  |
-| [`117_message_text_integrity`](MODS.md#117_message_text_integrity-長い本文の表示を末尾に絞り本文が消えるのを防ぐ) | 長い本文の表示を末尾に絞り、本文が消えるのを防ぐ | 長い本文の表示を末尾に絞り、本文が消えるのを防ぐ | 1 |  |
+| [`117_message_text_integrity`](MODS.md#117_message_text_integrity-長い本文が消える件の修正) | 長い本文が消える件の修正 | 長い本文が消える件の修正 | 1 |  |
 | [`118_batch_message_render`](MODS.md#118_batch_message_render-本文の出し方逐次一括と既読の色を選ぶ) | 本文の一括表示と既読の灰色化 | 本文の出し方（逐次／一括）と既読の色を選ぶ | 4 |  |
 | [`119_fix_crime_attribution`](MODS.md#119_fix_crime_attribution-他人の犯罪が主人公のものになるのを直す) | 他人の犯罪で手配される件の修正 | 他人の犯罪が主人公のものになるのを直す | - |  |
 | [`120_fix_npc_name_collision`](MODS.md#120_fix_npc_name_collision-npc-の名前が重複するのを直す) | NPC名の重複・類似の防止 | NPC の名前が重複するのを直す | 5 |  |
-| [`121_ui_character_sheet`](MODS.md#121_ui_character_sheet-人物欄に手配度スキル特性を出す) | 人物欄に手配度・スキル・特性を足す | 人物欄に手配度・スキル・特性を出す | 5 |  |
+| [`121_ui_character_sheet`](MODS.md#121_ui_character_sheet-人物欄の拡張) | 人物欄の拡張 | 人物欄の拡張 | 5 |  |
 | [`122_ui_conversation_log`](MODS.md#122_ui_conversation_log-流れた本文を後から読み返す) | 本文の読み返し窓 | 流れた本文を後から読み返す | 11 |  |
-| [`123_fix_new_character_level`](MODS.md#123_fix_new_character_level-新規キャラがレベル60で始まるのを直す) | 新規キャラをレベル1で始める | 新規キャラがレベル60で始まるのを直す | 1 | 取込済 main_025 |
+| [`123_fix_new_character_level`](MODS.md#123_fix_new_character_level-新規キャラのレベルの修正) | 新規キャラのレベルの修正 | 新規キャラのレベルの修正 | 1 | 取込済 main_025 |
 | [`124_ui_craft_window_fit`](MODS.md#124_ui_craft_window_fit-クラフト画面の枠の重なりを直す) | クラフト画面の枠の重なりを直す | クラフト画面の枠の重なりを直す | 3 |  |
-| [`125_balance_charisma_impression`](MODS.md#125_balance_charisma_impression-魅力だけで全員に好かれるのを直す) | 魅力だけで全員に好かれるのを直す | 魅力だけで全員に好かれるのを直す | 3 |  |
-| [`127_llm_response_speed`](MODS.md#127_llm_response_speed-ローカル-llm-の応答を速くする) | ローカルLLMの応答を速くする | ローカル LLM の応答を速くする | 6 |  |
+| [`125_balance_charisma_impression`](MODS.md#125_balance_charisma_impression-魅力による第一印象の調整) | 魅力による第一印象の調整 | 魅力による第一印象の調整 | 3 |  |
+| [`127_llm_response_speed`](MODS.md#127_llm_response_speed-ローカルllmの高速化) | ローカルLLMの高速化 | ローカルLLMの高速化 | 6 |  |
 | [`128_item_image_variety`](MODS.md#128_item_image_variety-アイテム画像を似た候補から散らして選び素材に無い武器防具服消耗品の絵を足し素の絵を描き直した絵で見せる) | アイテム画像の拡充 | アイテム画像を似た候補から散らして選び、素材に無い武器・防具・服・消耗品の絵を足し、素の絵を描き直した絵で見せる | 77 |  |
 | [`129_balance_item_price`](MODS.md#129_balance_item_price-アイテムの値段を付け直す) | アイテムの値付けの調整 | アイテムの値段を付け直す | 19 |  |
 | [`130_currency_unit`](MODS.md#130_currency_unit-通貨の呼び名と所持金の表示を変える) | 通貨の表記を変更する | 通貨の呼び名と所持金の表示を変える | 4 |  |
-| [`131_sharp_portrait`](MODS.md#131_sharp_portrait-立ち絵敵背景の縮小と減色を通さず背景抜きと顔の検出を確かにする) | 立ち絵・敵・背景の高画質化、背景抜きと顔認識の精度向上 | 立ち絵・敵・背景の縮小と減色を通さず、背景抜きと顔の検出を確かにする | 10 |  |
-| [`132_npc_variety`](MODS.md#132_npc_variety-npc-の外見性格経歴に種を渡す) | NPC の外見・性格・経歴の多様化 | NPC の外見・性格・経歴に種を渡す | 7 |  |
+| [`131_sharp_portrait`](MODS.md#131_sharp_portrait-生成画像の高画質化) | 生成画像の高画質化 | 生成画像の高画質化 | 10 |  |
+| [`132_npc_variety`](MODS.md#132_npc_variety-npc-の多様化) | NPC の多様化 | NPC の多様化 | 7 |  |
 | [`133_ui_area_difficulty`](MODS.md#133_ui_area_difficulty-移動先に適正レベル帯を出す) | 移動先の適正レベル帯の表示 | 移動先に適正レベル帯を出す | 9 |  |
 | [`134_balance_item_effects`](MODS.md#134_balance_item_effects-アイテムの効果を分類ごとに作り直す) | アイテム効果の調整 | アイテムの効果を分類ごとに作り直す | 18 |  |
-| [`135_fix_inn_button_order`](MODS.md#135_fix_inn_button_order-宿屋の選択肢を他の施設と同じ順にする) | 宿屋の選択肢を他の施設と同じ順にする | 宿屋の選択肢を他の施設と同じ順にする | - |  |
+| [`135_fix_inn_button_order`](MODS.md#135_fix_inn_button_order-宿屋の選択肢の並び順) | 宿屋の選択肢の並び順 | 宿屋の選択肢の並び順 | - |  |
 | [`136_cloud_model_override`](MODS.md#136_cloud_model_override-クラウドのモデルを差し替える) | クラウドモデルの差し替え | クラウドのモデルを差し替える | 14 |  |
-| [`137_fix_npc_skill_uses`](MODS.md#137_fix_npc_skill_uses-仲間と敵は使い切ったスキルと効果中の強化弱体を使わず宿で休むと回数が戻る) | 仲間と敵は使い切ったスキルと効果中の強化・弱体を使わず、宿で休むと回数が戻る | 仲間と敵は使い切ったスキルと効果中の強化・弱体を使わず、宿で休むと回数が戻る | - |  |
-| [`138_fix_character_image_refresh`](MODS.md#138_fix_character_image_refresh-再生成した立ち絵と顔がその場で表示に反映される) | 再生成した立ち絵と顔がその場で表示に反映される | 再生成した立ち絵と顔がその場で表示に反映される | - |  |
-| [`139_fix_quest_generation_runaway`](MODS.md#139_fix_quest_generation_runaway-依頼の生成が終わらずに失敗するのを直す) | 依頼の生成で敵が増え続ける件の修正 | 依頼の生成が終わらずに失敗するのを直す | 1 |  |
-| [`140_fix_busy_dots_speed`](MODS.md#140_fix_busy_dots_speed-待機表示のを普段の速さで流す) | 待機表示の「…」を普段の速さで流す | 待機表示の「…」を普段の速さで流す | - | 取込済 152_fix_small_bugs |
-| [`141_ui_free_input_echo`](MODS.md#141_ui_free_input_echo-会話の外で送った文も本文に残す) | 会話の外で送った文も本文に残す | 会話の外で送った文も本文に残す | - |  |
-| [`142_balance_quest_stamina`](MODS.md#142_balance_quest_stamina-依頼のクリアで減るスタミナを難易度と被弾で変える) | 依頼のクリアで減るスタミナを難易度と被弾で変える | 依頼のクリアで減るスタミナを難易度と被弾で変える | 7 |  |
-| [`143_fix_random_character`](MODS.md#143_fix_random_character-ランダムで作るキャラを世界観に合わせ作りもばらつかせる) | ランダムで作るキャラを世界観に合わせ、作りもばらつかせる | ランダムで作るキャラを世界観に合わせ、作りもばらつかせる | 6 |  |
-| [`144_fix_hardcoded_worldview`](MODS.md#144_fix_hardcoded_worldview-プロンプトと絵の世界観の決め打ちを外す) | プロンプトと絵の世界観の決め打ちを外す | プロンプトと絵の世界観の決め打ちを外す | 6 |  |
-| [`145_fix_world_overview`](MODS.md#145_fix_world_overview-入力した世界の概要をそのまま使う) | 入力した世界の概要をそのまま使う | 入力した世界の概要をそのまま使う | 1 |  |
-| [`146_fix_save_only_entities`](MODS.md#146_fix_save_only_entities-セーブにしか無い施設人物で落ちるのを直す) | セーブにしか無い施設・人物で落ちるのを直す | セーブにしか無い施設・人物で落ちるのを直す | 1 |  |
-| [`147_fix_party_flee`](MODS.md#147_fix_party_flee-主人公が逃げると仲間も一緒に戦闘から逃げる) | 主人公が逃げると仲間も一緒に戦闘から逃げる | 主人公が逃げると仲間も一緒に戦闘から逃げる | - |  |
-| [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-戦闘中に持ち物を開いてもゲームが落ちない) | 戦闘中に持ち物を開いてもゲームが落ちない | 戦闘中に持ち物を開いてもゲームが落ちない | - | 取込済 152_fix_small_bugs |
-| [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-セーブを読み込んだ後も怪我が能力値に効き続ける) | セーブを読み込んだ後も怪我が能力値に効き続ける | セーブを読み込んだ後も怪我が能力値に効き続ける | - | 取込済 152_fix_small_bugs |
-| [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-好感度50以上の同行者は宿で交流すると仲間になる) | 好感度50以上の同行者は宿で交流すると仲間になる | 好感度50以上の同行者は宿で交流すると仲間になる | - |  |
+| [`137_fix_npc_skill_uses`](MODS.md#137_fix_npc_skill_uses-仲間と敵のスキル回数の修正) | 仲間と敵のスキル回数の修正 | 仲間と敵のスキル回数の修正 | - |  |
+| [`138_fix_character_image_refresh`](MODS.md#138_fix_character_image_refresh-再生成した立ち絵の即時反映) | 再生成した立ち絵の即時反映 | 再生成した立ち絵の即時反映 | - |  |
+| [`139_fix_quest_generation_runaway`](MODS.md#139_fix_quest_generation_runaway-依頼生成の暴走の修正) | 依頼生成の暴走の修正 | 依頼生成の暴走の修正 | 1 |  |
+| [`140_fix_busy_dots_speed`](MODS.md#140_fix_busy_dots_speed-待機のの速さの修正) | 待機の「…」の速さの修正 | 待機の「…」の速さの修正 | - | 取込済 152_fix_small_bugs |
+| [`141_ui_free_input_echo`](MODS.md#141_ui_free_input_echo-自由入力の本文表示) | 自由入力の本文表示 | 自由入力の本文表示 | - |  |
+| [`142_balance_quest_stamina`](MODS.md#142_balance_quest_stamina-依頼のスタミナ消費の調整) | 依頼のスタミナ消費の調整 | 依頼のスタミナ消費の調整 | 7 |  |
+| [`143_fix_random_character`](MODS.md#143_fix_random_character-ランダム作成の世界観対応) | ランダム作成の世界観対応 | ランダム作成の世界観対応 | 6 |  |
+| [`144_fix_hardcoded_worldview`](MODS.md#144_fix_hardcoded_worldview-世界観の決め打ちの除去) | 世界観の決め打ちの除去 | 世界観の決め打ちの除去 | 6 |  |
+| [`145_fix_world_overview`](MODS.md#145_fix_world_overview-世界の概要の保持) | 世界の概要の保持 | 世界の概要の保持 | 1 |  |
+| [`146_fix_save_only_entities`](MODS.md#146_fix_save_only_entities-セーブだけの施設人物の修正) | セーブだけの施設・人物の修正 | セーブだけの施設・人物の修正 | 1 |  |
+| [`147_fix_party_flee`](MODS.md#147_fix_party_flee-仲間ごとの逃走) | 仲間ごとの逃走 | 仲間ごとの逃走 | - |  |
+| [`148_fix_enemy_panel_crash`](MODS.md#148_fix_enemy_panel_crash-敵の欄のクラッシュの修正) | 敵の欄のクラッシュの修正 | 敵の欄のクラッシュの修正 | - | 取込済 152_fix_small_bugs |
+| [`149_fix_injury_after_load`](MODS.md#149_fix_injury_after_load-読み込み後の怪我の修正) | 読み込み後の怪我の修正 | 読み込み後の怪我の修正 | - | 取込済 152_fix_small_bugs |
+| [`150_fix_companion_relationship`](MODS.md#150_fix_companion_relationship-同行者の仲間入りの修正) | 同行者の仲間入りの修正 | 同行者の仲間入りの修正 | - |  |
 | [`151_fix_language_gaps`](MODS.md#151_fix_language_gaps-外国語表示の不具合と翻訳漏れの修正) | 外国語表示の不具合と翻訳漏れの修正 | 外国語表示の不具合と翻訳漏れの修正 | - |  |
-| [`152_fix_small_bugs`](MODS.md#152_fix_small_bugs-ゲーム本体の細かい不具合をまとめて直す) | ゲーム本体の細かい不具合をまとめて直す | ゲーム本体の細かい不具合をまとめて直す | - |  |
-| [`153_fix_prompt_errors`](MODS.md#153_fix_prompt_errors-ゲームのプロンプトの誤りを直し新しく作る街に必須の施設を必ず作る) | ゲームのプロンプトの誤りを直し、新しく作る街に必須の施設を必ず作る | ゲームのプロンプトの誤りを直し、新しく作る街に必須の施設を必ず作る | - |  |
+| [`152_fix_small_bugs`](MODS.md#152_fix_small_bugs-細かい不具合の修正) | 細かい不具合の修正 | 細かい不具合の修正 | - |  |
+| [`153_fix_prompt_errors`](MODS.md#153_fix_prompt_errors-プロンプトの誤りの修正) | プロンプトの誤りの修正 | プロンプトの誤りの修正 | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-クラウド-api-の-geminiclaude-でuser-role-の無い依頼が返らない断られるのを防ぐ) | Gemini・Claudeの無応答の防止 | クラウド API の Gemini・Claude で、user role の無い依頼が返らない・断られるのを防ぐ | - | 取込済 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-右クリックに消費が出ない飲食物薬を使えるようにする) | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 1 |  |
 
@@ -247,7 +247,7 @@
 
 | フォルダ | 提供 | 取り込み |
 |---|---|---|
-| [`117_message_text_integrity`](MODS.md#117_message_text_integrity-長い本文の表示を末尾に絞り本文が消えるのを防ぐ) | yoshinari/tomotomo-y 様 | そのまま取り込み |
+| [`117_message_text_integrity`](MODS.md#117_message_text_integrity-長い本文が消える件の修正) | yoshinari/tomotomo-y 様 | そのまま取り込み |
 | [`118_batch_message_render`](MODS.md#118_batch_message_render-本文の出し方逐次一括と既読の色を選ぶ) | yoshinari/tomotomo-y 様 | 提供者と共同 |
 | [`119_fix_crime_attribution`](MODS.md#119_fix_crime_attribution-他人の犯罪が主人公のものになるのを直す) | yoshinari/tomotomo-y 様 | そのまま取り込み |
 | `223_probe_party_equipment` | MoririnJP 様 | そのまま取り込み |

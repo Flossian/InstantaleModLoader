@@ -1,4 +1,4 @@
-# `143_fix_random_character`: Make randomly created characters fit the world setting, and vary how they are built
+# `143_fix_random_character`: World-aware random characters
 
 As the game has it, the random creation on the character creation screen does not look at the world's setting.
 What reaches the generating AI is only a fixed sentence, `大人向けの無骨で無慈悲なダークファンタジーRPG` (a rugged, merciless dark fantasy RPG for adults), and the talent points,
@@ -57,4 +57,4 @@ With the English display, the same world, instructions and guidelines are added 
 | The score or age is off from the guideline | Compare `[BUILD]` (the guideline drawn) and `[COST]` (the remainder and age the screen counted) in the same log |
 | Nothing appears | Is the hook applied in `random character: armed on` of `out\modloader.log`? |
 
-<!-- ja-source: 0=da39a3ee5e 1=68a0a3e87a -->
+<!-- ja-source: 0=da39a3ee5e 1=15ece2f7ed -->

@@ -1,4 +1,4 @@
-# `123_fix_new_character_level`: Fix new characters starting at level 60
+# `123_fix_new_character_level`: New character level fix
 
 Fixes newly created characters starting at level 60 with 0 experience.
 The cause is that the line where the game builds the player passes 60 as the level.
@@ -26,4 +26,4 @@ Only a warning is written to the record, so turn the setting ON if you want to r
 |---|---|
 | Also repair characters already saved at level 60 | Default OFF. If ON, a save made by this bug is returned to level 1 at the moment it is loaded |
 
-<!-- ja-source: 0=da39a3ee5e 1=8a38917a98 -->
+<!-- ja-source: 0=da39a3ee5e 1=0873f73e61 -->

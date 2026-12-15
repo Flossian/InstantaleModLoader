@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Injuries keep lowering your abilities after you load a save",
-    "ja": "セーブを読み込んだ後も怪我が能力値に効き続ける"
+    "en": "Injury after load fix",
+    "ja": "読み込み後の怪我の修正"
   },
   "description": {
     "en": "An injured body part lowers your abilities, but after loading a save the game rebuilds them without the injuries, so they are back to full until the next injury check during a quest. The abilities are now rebuilt once more right after loading, with the injuries applied.",

@@ -1,4 +1,4 @@
-# `121_ui_character_sheet`: Show the lawfulness, skills and traits on the character sheet
+# `121_ui_character_sheet`: Wider character sheet
 
 > If `317_reputation` is installed, an epithet appears after the level line,
 > with a re-roll button to its right (this only reads the file that MOD saves,
@@ -89,4 +89,4 @@ the expanded dimensions do not return for that session (they return if you resta
 | The lawfulness stays empty | If N in `character sheet: N area(s)` is 0, no lawfulness has been given in any area yet |
 | The ability scores in the health status description are gray | After reloading, the injuries are not affecting the ability scores. It is as explained above and is not a bug in the MOD. Installing `152_fix_small_bugs` makes it stop appearing |
 
-<!-- ja-source: 0=da39a3ee5e 1=e83d143510 2=b7b32b3ba5 -->
+<!-- ja-source: 0=da39a3ee5e 1=1d8a6a105a 2=b7b32b3ba5 -->

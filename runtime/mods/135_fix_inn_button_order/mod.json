@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Inn choices in the usual order",
-    "ja": "宿屋の選択肢を他の施設と同じ順にする"
+    "en": "Inn choice order",
+    "ja": "宿屋の選択肢の並び順"
   },
   "description": {
     "en": "Only at inns the game lists 'Leave' first (Leave / Stay / Talk), while every other facility lists its own action first (Buy / Leave / Talk, Train / Leave / Talk). Moves the inn's Stay button in front of Leave so inns line up with the rest. Does nothing when the order is already right",

@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Fix the game's prompt errors and make new towns always get the required facilities",
-    "ja": "ゲームのプロンプトの誤りを直し、新しく作る街に必須の施設を必ず作る"
+    "en": "Prompt error fixes",
+    "ja": "プロンプトの誤りの修正"
   },
   "description": {
     "en": "Many of the game's LLM prompts contradict the schema the game sends: they name values and fields the schema does not have ('facility', 'miss'/'escaped', move_and_battle, liquid_material, usefulness), give limits that do not match ('6 kinds' for five, '/70' while the game's maximum is 76), always say 'early game', and contain a typo. Rewrites those passages to match the schema. For town generation, where some cloud models often left towns with no inn, guild or shop, it also checks the reply for the five required facilities and for adventurers, and asks once more for only what is missing",

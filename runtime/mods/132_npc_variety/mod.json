@@ -3,14 +3,14 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "NPC variety seeds",
-    "ja": "NPC の外見・性格・経歴の多様化"
+    "en": "NPC variety",
+    "ja": "NPC の多様化"
   },
   "description": {
     "en": "Adds concrete, randomly drawn traits (hair, eyes, skin, build, age, a distinguishing mark, clothes, a few personality axes and a past) to the prompts that generate NPCs, so the LLM stops filling every innkeeper with the same grey robe and sharp eyes. The character rolled with the dice on the creation screen gets seeds from the same table",
     "ja": "NPC を生成するプロンプトに、表から引いた具体の特徴（髪・瞳・肌・体格・年齢・目立つ特徴・服、性格の軸、来歴）を足す。役職の型（宿屋の主人＝皺と灰色のローブ）で埋まるのを止め、人ごとに見分けがつくようにする。キャラを作る画面でランダムに作る主人公にも同じ表から付ける"
   },
-  "version": "6",
+  "version": "7",
   "author": "R01/Flossian",
   "settings": {
     "SEED_CHANCE": {
@@ -69,6 +69,20 @@
         "en": "Out of origin, a past event, why they are here, a secret, family, former trade, current worry, debts and grudges, local reputation"
       }
     },
+    "TOWN_OTHER_OWNERS": {
+      "type": "int",
+      "default": 4,
+      "min": 0,
+      "max": 4,
+      "label": {
+        "ja": "町生成で種を付ける、必須施設以外の主の人数",
+        "en": "Owners of other facilities seeded per town"
+      },
+      "note": {
+        "ja": "鍛冶屋・専門店・裏の事務所・自由生成施設など。村は2人、街は3人、都市は4人までで、この人数を超えない",
+        "en": "Blacksmiths, specialty shops, underworld offices, free facilities and so on. Up to 2 in a village, 3 in a town and 4 in a city, never more than this number"
+      }
+    },
     "TOWN_RESIDENTS": {
       "type": "int",
       "default": 4,
@@ -79,8 +93,8 @@
         "en": "Residents seeded per town"
       },
       "note": {
-        "ja": "必須施設の主5人と冒険者は別に付く。町に作られる住民がこの人数より少なければ、余った種は使われない",
-        "en": "Owners of the five required facilities and adventurers are seeded separately. Seeds left over when a town makes fewer residents go unused"
+        "ja": "施設の主と冒険者は別に付く。町に作られる住民がこの人数より少なければ、余った種は使われない",
+        "en": "Facility owners and adventurers are seeded separately. Seeds left over when a town makes fewer residents go unused"
       }
     },
     "TOWN_ADVENTURERS": {

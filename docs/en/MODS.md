@@ -221,7 +221,7 @@ For version 2, of 3,918 real requests, 2,160 of 2,000 characters or more were co
 In 13 recorded hiring conversations, the text sent is identical to the uncompressed case.
 `tools/tests/test_schema_compact.py` tests the skeleton form, idempotence, the unprocessed case and the length floor against the same samples.
 
-### `139_fix_quest_generation_runaway`: Fix quest generation that never finishes and fails
+### `139_fix_quest_generation_runaway`: Quest generation runaway fix
 
 When quests are made, for example with `Find quests` (`クエストを探す`) on the board, the local LLM can keep appending to the list of enemies and not stop.
 When the context length is used up, the JSON is cut off partway, and the game throws it away and resends the same prompt.
@@ -285,7 +285,7 @@ The parentheses in the line show the path: `llama.cpp` for the built-in llama.cp
 | Some quest generations still take 2 minutes | Does a `limited QuestStructure` line appear in `out\quest_generation_runaway.log`? If not, this MOD is not working (you are playing with Claude or Gemini, or the schema's name has changed. Look for a `WARN a quest-like schema` line). If it appears and it is still slow, it is continuing to write in a field other than enemies. Please report with the `SLOW` line of `216_probe_llm_overlap` for the built-in llama.cpp, or with `finish_reason` and `completion_tokens` from the server's log for an OpenAI-compatible server |
 | It feels like there are fewer kinds of enemies in quests | It is being cut off at the limit. Raise the limit in the settings |
 
-### `153_fix_prompt_errors`: Fix the game's prompt errors and make new towns always get the required facilities
+### `153_fix_prompt_errors`: Prompt error fixes
 
 Many of the prompts the game sends to the LLM contradict the shape (schema) the game accepts.
 They name values and fields the schema does not have, give counts and limits that do not match, or carry the same fixed sentence for every town.
@@ -398,7 +398,7 @@ This MOD clears the flag when the screen is closed and right after a load.
 | You fled but it counted as a win, and the protagonist disappeared from the screen | Inject again and reload the save. The protagonist returns to the list at the moment of loading |
 | After visiting a shop, another MOD's choices stopped appearing | Inject again. The flag is cleared at the moment of injection |
 
-### `147_fix_party_flee`: When the protagonist flees, the party flees the battle too
+### `147_fix_party_flee`: Party flee
 
 In the game without MODs, if you flee a battle with companions, only the protagonist leaves the battle.
 The companions stay and keep fighting, and the protagonist's turn buttons (Attack, Skill, Guard, Speak, Escape) stay lined up on the screen.
@@ -422,7 +422,7 @@ In the story text, the following line appears after the referee's text.
 | You fled but the companions stay and fight | Is there a `the player fled; … followed` line in `out\party_flee.log`? If not, this MOD did not see the move on which the protagonist fled |
 | After fleeing, the companions disappeared from the list | A `put back by hand` or `WARN` line in the same log |
 
-### `152_fix_small_bugs`: Fix small bugs in the game, all in one
+### `152_fix_small_bugs`: Small bug fixes
 
 Fixes six small bugs in the game.
 None of them changes how the game plays, so there are no settings.
@@ -433,7 +433,7 @@ None of them changes how the game plays, so there are no settings.
 | Injuries after loading | When you load a save, the injury stays but only the ability scores return to their original values, until the injury check next runs in a quest event | Injuries affect the ability scores from right after loading |
 | The "…" while waiting | Sometimes runs at more than twice the speed | Runs at the normal speed (one frame per about 0.3 seconds). The length of the wait does not change |
 | Facility numbers in quest dungeons | When a quest is created, for example by searching for quests, the numbering counter for facilities (`facility` in `index`) does not advance, so dungeons share the same facility numbers | The counter advances, and the numbers of newly created dungeons do not overlap |
-| Goods that do not fit on a shop's shelf | When the game makes a shop's lineup, or adds goods after each trade, it makes goods without checking the free cells on the shelf (4×6 cells). Goods that do not fit stay in the shop without being placed on the trade screen | If a newly made item does not fit on the shelf, it is treated as never made. Goods already there stay as they are |
+| Goods that do not fit on a shop's shelf | When the game makes a shop's lineup, or adds goods after each trade, it makes goods without checking the free cells on the shelf (4×6 cells). Goods that do not fit stay in the shop without being placed on the trade screen. Even when the cells add up to 24 or less, gaps left beside tall weapons can keep an item out | If some goods do not fit, it looks for an arrangement where all of them fit and places them so. If they still do not fit, it removes as few newly made goods as possible and treats them as never made. Goods already there are not removed |
 | Unreadable worlds | If the data or the save of even one world cannot be read, the game crashes on "Start" on the title screen and no other world can be chosen. It happens even with the files of a world you never played | It does not crash. Unreadable worlds are left out of the list, and the files that could not be read are shown at the bottom right of the world list |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
@@ -484,11 +484,11 @@ A file ends up empty when, for example, the PC loses power in the middle of a sa
 | The ability scores are not lowered even after loading | Is there a `倍率を掛け直した` (multipliers were applied again) line in `out\injury_after_load.log`? If not, the protagonist has no injury |
 | The "…" still runs fast | Is there a `stopped an extra run` line in `out\busy_dots_speed.log`? |
 | The "…" stays still during a wait | Turn this MOD OFF and try the same scene. If it moves with it OFF, report with `out\busy_dots_speed.log` and `out\modloader.log` attached |
-| A shop's goods overflow its shelf | Is there a `removed` line in `out\shop_shelf.log`? Shelves that overflowed before this MOD stay as they are |
+| A shop's goods overflow its shelf | Is there an `arranged` (rearranged) or `removed` line in `out\shop_shelf.log`? Shelves that overflowed before this MOD stay as they are |
 | The game still crashes on "Start" | Is there a `left … out of the list` line in `out\world_list.log`? If not, report it with the end of `crash_log.txt` and `out\modloader.log` attached |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
-### `148_fix_enemy_panel_crash`: The game no longer crashes when you open your items during a battle
+### `148_fix_enemy_panel_crash`: Enemy panel crash fix
 
 > Disabled because `152_fix_small_bugs` has merged it.
 > It is loaded only in debug mode (see "Debug mode" in `README.md`).
@@ -508,7 +508,7 @@ When you close your items, the enemy panel is shown with the latest contents.
 | It still crashes when you open your items during a battle | Does the end of `crash_log.txt` show a `ZeroDivisionError` in `update_enemy_display`? Is there an `updated while folded` line in `out\enemy_panel_crash.log`? |
 | The enemy panel stays old after you close your items | Is there a `redrew the enemy panel` line in the same log? It is also fixed by the game's own update after the next move |
 
-### `149_fix_injury_after_load`: Injuries keep lowering ability scores after loading a save
+### `149_fix_injury_after_load`: Injury after load fix
 
 > Disabled because `152_fix_small_bugs` has merged it.
 > It is loaded only in debug mode (see "Debug mode" in `README.md`).
@@ -538,7 +538,7 @@ Which body part lowers which ability score can be seen in the health status pane
 | The ability scores are not lowered even after loading | Is there a `倍率を掛け直した` (multipliers were applied again) line in `out\injury_after_load.log`? If not, the protagonist has no injury |
 | A `WARN` line appears | The game's function that rebuilds the ability scores has changed with an update |
 
-### `150_fix_companion_relationship`: A party member with affinity 50 or more becomes a companion when you socialize at an inn
+### `150_fix_companion_relationship`: Companion join fix
 
 The `Companion` (`仲間`) relationship is attached in a character's relationship field only when affinity crosses 50 during `Socialize` (`他者と交流`) at an inn.
 In the game without MODs, a party member who passed 50 earlier outside socializing, such as by clearing a quest, never becomes a companion no matter how many times you socialize afterward.
@@ -728,7 +728,7 @@ Renames are recorded in `out\npc_name.log`.
 | You do not like the names the LLM gives in the first place | Turn "Name every new NPC from the roster" ON. All NPCs born afterward are named from the roster |
 | A duplicate is not renamed | If `no roster` appears in `out\modloader.log`, the roster cannot be read (check the format of `npc.json`). If `no free name in the roster` appears, the roster is used up |
 
-### `123_fix_new_character_level`: Fix new characters starting at level 60
+### `123_fix_new_character_level`: New character level fix
 
 Fixes newly created characters starting at level 60 with 0 experience.
 The cause is that the line where the game builds the player passes 60 as the level.
@@ -756,7 +756,7 @@ Only a warning is written to the record, so turn the setting ON if you want to r
 |---|---|
 | Also repair characters already saved at level 60 | Default OFF. If ON, a save made by this bug is returned to level 1 at the moment it is loaded |
 
-### `125_balance_charisma_impression`: Fix being liked by everyone on charm alone
+### `125_balance_charisma_impression`: First impression balance
 
 The feelings an NPC holds toward the player are kept in two sentences: the first is affinity,
 and the second is how attractive the player looks.
@@ -1138,7 +1138,7 @@ Scrolls (scroll) and the game's bundled `薬草` (medicinal herb) (an item with 
 - An item whose `回復` (Heal) is still a plain number: an item rebuilt in version 2 or earlier. It works as that number (it does not become a percentage)
 - Potion buffs are not implemented. They will be added once how ability scores are held at run time has been measured
 
-### `142_balance_quest_stamina`: Change the stamina lost on quest clears by difficulty and damage taken
+### `142_balance_quest_stamina`: Quest stamina balance
 
 As the game has it, each quest clear reduces stamina by half of the cap.
 The quest's difficulty has no effect, and a quest far easier than your level costs the same amount.
@@ -1180,7 +1180,7 @@ If you set all three shares to 50 and damage taken to 0, it returns to the game'
 | Nothing changes | Look at `out\quest_stamina.log`. At each clear, one line appears with the level gap, the share, the HP lost, the amount lost and the stamina before and after. If there is no line, the end of the quest was not detected |
 | Damage taken is counted low | If you reload in the middle of a quest, damage taken before the load is not counted (at the time of the clear, what is lacking from max HP is counted) |
 
-### `135_fix_inn_button_order`: Put the inn's choices in the same order as other facilities
+### `135_fix_inn_button_order`: Inn choice order
 
 Only at inns does the game put `Leave` (`出る`) first (`Leave / Stay (N months) / Talk`).
 At shops, dojos and the town office, the facility's own action comes first (`Trade / Leave / Talk`),
@@ -1209,7 +1209,7 @@ This MOD moves `Stay` in front of `Leave`, giving `Trade / Stay / Leave / Talk`.
 | The order does not change | Look for a `reordered:` line in `out\inn_button_order.log`. If there is none, it is a screen where the `Leave` spec is not `MovePhaseManager` (such as an order baked in right after loading). Leave once and enter again |
 | The order changed at something other than an inn | Only inns should show `DisplayVacationChoice`. Check the spec of the facility that changed with `reordered:` in `out\inn_button_order.log` |
 
-### `137_fix_npc_skill_uses`: Companions and enemies stop using spent skills and active buffs and debuffs, and resting at an inn restores their uses
+### `137_fix_npc_skill_uses`: NPC skill uses fix
 
 Skills have a limited number of uses, and the game reduces the remainder each time one is used.
 The player can no longer select a skill when its remainder reaches 0, but there is no such stop for companions and enemies.
@@ -1244,7 +1244,7 @@ Even if a save runs in the meantime, the save contains every skill. If you remov
 | A companion keeps using a buff | Do `used … (buff/debuff); resting it for N turn(s)` and `resting=[…]` on the next move appear in the same log? A skill that also has an attack effect is not hidden |
 | A companion's skills are not restored after resting | Does a `rest:` line appear in the same log? It is restored with `Rest` (`休養をとる`) at an inn. It is not restored by training or socializing |
 
-### `138_fix_character_image_refresh`: Regenerated portraits and faces show up immediately
+### `138_fix_character_image_refresh`: Instant portrait refresh
 
 The game overwrites a character's images to fixed files under `characters\<name>\` (`reduced_color_image.png` for the portrait, `face_image.png` for the face, and so on).
 The images on screen keep pointing at the same file, so the old image in the cache keeps showing.
@@ -1267,7 +1267,7 @@ It rewrites neither files nor saves. It only reloads what is shown on screen.
 |---|---|
 | The face stays old after regenerating | Does `reloaded N image(s) of <name>` appear in `out\character_image_refresh.log`? If not, that image does not point at that character's folder |
 
-### `140_fix_busy_dots_speed`: Run the waiting dots at their normal speed
+### `140_fix_busy_dots_speed`: Waiting dots speed fix
 
 > Disabled because `152_fix_small_bugs` has merged it.
 > It is loaded only in debug mode (see "Debug mode" in `README.md`).
@@ -1382,7 +1382,7 @@ There is no need to read `state\currency_unit\` directly.
 To read from outside the game (another tool), use `UNIT_LONG` / `UNIT_SHORT` in `state\currency_unit\<world name>.json`.
 They are present only when they differ from the All Worlds settings. If missing, use `130_currency_unit` in `settings\mod_settings.json`, and if that is missing too, the game's default (`ゴールド` / `G`).
 
-### `131_sharp_portrait`: Skip the downscaling and color reduction of portraits, enemies and backgrounds, and make background removal and face detection more reliable
+### `131_sharp_portrait`: Sharper generated images
 
 The game deliberately roughens images drawn with Stable Diffusion before saving them.
 A portrait drawn at 512x1024 is shrunk to 165x330, stretched back to twice that, and reduced to 16 colors. The face image is cropped from that.
@@ -1493,7 +1493,7 @@ The record goes to `out\sharp_portrait.log`, 4 to 5 lines per character (written
 | Only the next NPC's portrait is rough | A flag remains from the previous generation. If `縮小: ... ゲームに任せる` (downscaling: ... left to the game) appears at the start of a generation rather than right after the color reduction, that is it |
 | `safe hook failed on image_generation...` in `modloader.log` | Our stage broke, and that time the result is that of the game without MODs. Generation does not stop. `safe hook on image_generation...: the original raised` is a line showing that a failure on the game's side was passed through as it is, and is not a defect of this MOD |
 
-### `132_npc_variety`: Pass seeds for the looks, personality and background of NPCs
+### `132_npc_variety`: NPC variety
 
 NPCs made by the LLM are written with no hair, eyes or skin, and the stereotype of each occupation (an innkeeper has wrinkles and a gray robe, a blacksmith is muscular with an apron, a clerk has glasses and ink stains) repeats across towns,
 and the same content goes into the image prompt too, so even the portraits get the same face.
@@ -1586,7 +1586,7 @@ The English table is written with the same axes and the same rules as the Japane
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
-### `144_fix_hardcoded_worldview`: Remove the hardcoded world setting from prompts and images
+### `144_fix_hardcoded_worldview`: Hardcoded worldview removal
 
 Many of the prompts the game sends to the generating AI start with a sentence that fixes the genre in every world, such as `あなたはダークファンタジーTRPGのゲームマスターである` (you are the game master of a dark fantasy TRPG) or `あなたはダークファンタジーRPGのキャラクター生成AIだ` (you are the character generation AI of a dark fantasy RPG).
 The prompts for narration, quest progression, vacation, training and so on contain no information about the world, so the generating AI writes relying on this one sentence alone.
@@ -1632,7 +1632,7 @@ With the English display, it removes the same hardcoding in the English prompts 
 | Images still get medieval | Look at `[IMAGE]` in the same log and `prompts.json` in the folder where it was drawn |
 | Nothing appears | Is the hook applied in `hardcoded worldview: armed on` of `out\modloader.log`? |
 
-### `143_fix_random_character`: Make randomly created characters fit the world setting, and vary how they are built
+### `143_fix_random_character`: World-aware random characters
 
 As the game has it, the random creation on the character creation screen does not look at the world's setting.
 What reaches the generating AI is only a fixed sentence, `大人向けの無骨で無慈悲なダークファンタジーRPG` (a rugged, merciless dark fantasy RPG for adults), and the talent points,
@@ -1691,7 +1691,7 @@ With the English display, the same world, instructions and guidelines are added 
 | The score or age is off from the guideline | Compare `[BUILD]` (the guideline drawn) and `[COST]` (the remainder and age the screen counted) in the same log |
 | Nothing appears | Is the hook applied in `random character: armed on` of `out\modloader.log`? |
 
-### `145_fix_world_overview`: Use the world overview you entered as it is
+### `145_fix_world_overview`: Keep your world overview
 
 Fixes the overview you wrote when generating a world not becoming the world's setting as it is.
 
@@ -1738,7 +1738,7 @@ For a world generated with the overview left empty, `nothing was replaced for th
 | Generation and quests became heavy | A long overview goes into every instruction text from then on (the game's rewrite is about 200 characters). Write a shorter overview, or reduce the load on the LLM side in other ways |
 | You want to fix the overview of an existing world | This MOD works only at generation. For a finished world, edit `world_data.json` |
 
-### `146_fix_save_only_entities`: Fix the crash on facilities and people that exist only in the save
+### `146_fix_save_only_entities`: Save-only entity fix
 
 The game keeps a world's data in two files: the world skeleton (`world_data.json`) and the progress of that playthrough (`savedata.json`).
 Facilities and people added with the save editor may be only on the progress side.
@@ -1847,7 +1847,7 @@ The counts from a crash or a forced stop remain in `out\prompt_replace_tally.jso
 | Log replacements | Default ON. `[REPLACE]` / `[SKIP]` / `[TALLY]` in `out\prompt_bloat.log` |
 | Log rule loading | Default ON. `[RULES]` in `out\prompt_bloat.log` (even if this setting is OFF, a rule with a malformed format is still recorded) |
 
-### `117_message_text_integrity`: Show only the tail of long text so the text does not vanish
+### `117_message_text_integrity`: Long message blank fix
 
 The game keeps accumulating the text that has scrolled across the screen without trimming it, until it reaches hundreds of thousands of characters.
 If a display label is too long, nothing is drawn at all, and no exception is raised.
@@ -1860,7 +1860,7 @@ Whether it took effect can be seen from the
 |---|---|
 | Latest characters kept visible | Default 1000. The upper limit of the latest text put on screen. With the English display it puts on twice as many characters. If you raise it too far, the text may vanish. If it vanishes, lower this first |
 
-### `127_llm_response_speed`: Make local LLM responses faster
+### `127_llm_response_speed`: Local LLM speedup
 
 Speeds up responses when you play with a local LLM (llama.cpp).
 The default settings are fine.
@@ -2430,7 +2430,7 @@ The structure of the panel that was found, and whom each duplicated slot was fil
 If the fourth slot appears but stays empty, look at the `cell fields:` line in that log
 to see what is placed where in the slot.
 
-### `121_ui_character_sheet`: Show the lawfulness, skills and traits on the character sheet
+### `121_ui_character_sheet`: Wider character sheet
 
 > If `317_reputation` is installed, an epithet appears after the level line,
 > with a re-roll button to its right (this only reads the file that MOD saves,
@@ -2600,7 +2600,7 @@ A position where you are reading partway is not moved.
 | The button does not come next to 113 | The `button placed by the ...` line in the same log. If it is not `beside 113`, 113's button was not found |
 | Old text does not appear | The amount shown in the window has an upper limit (200,000 characters). The overflow is the older part, and it remains in `state\conversation_log\<world name>.jsonl` |
 
-### `141_ui_free_input_echo`: Keep text sent outside conversations in the story text
+### `141_ui_free_input_echo`: Free input echo
 
 The text you send inside a conversation, the game shows in the story text as one line, "protagonist name: text".
 The text you send outside conversations (free actions, battles, explanations at a trial and so on) appears nowhere in the story text.
@@ -6852,7 +6852,7 @@ When making the lineup, the instruction "always one weapon and one armor" is rep
 | Specialty shop (jeweler, perfume shop, and so on) | Goods that suit the shop's name and description. Weapons and armor only when they suit the sign |
 
 The tendency only requests "mainly", and does not stop other goods from mixing in (healing potions may be lined up at a blacksmith).
-Weapons and armor take up many cells on the shelf, so the extra goods added freely to a blacksmith opened for the first time are materials and maintenance tools, not weapons and armor.
+Weapons and armor take up many cells on the shelf, so a blacksmith opened for the first time freely adds only one or two more of them.
 If it bothers you that one weapon and one armor slip into an inn or a clinic, turn OFF the setting "Also line up weapons and armor that do not suit the shop type".
 When it is OFF, weapons and armor are not made at inns and clinics, and are not put on the shelf even if they come back.
 When weapons and armor are removed at a shop opened for the first time, 2 to 6 goods of that shop's tendency are added so the shelf does not look bare (the number added varies each time. It waits for the LLM once).

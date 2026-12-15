@@ -1,4 +1,4 @@
-# `127_llm_response_speed`: ローカル LLM の応答を速くする
+# `127_llm_response_speed`: ローカルLLMの高速化
 
 ローカル（llama.cpp）で遊んでいるときの応答を速くする。
 設定は既定のままでよい。

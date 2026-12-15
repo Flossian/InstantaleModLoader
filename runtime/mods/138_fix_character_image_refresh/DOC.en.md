@@ -1,4 +1,4 @@
-# `138_fix_character_image_refresh`: Regenerated portraits and faces show up immediately
+# `138_fix_character_image_refresh`: Instant portrait refresh
 
 The game overwrites a character's images to fixed files under `characters\<name>\` (`reduced_color_image.png` for the portrait, `face_image.png` for the face, and so on).
 The images on screen keep pointing at the same file, so the old image in the cache keeps showing.
@@ -21,4 +21,4 @@ It rewrites neither files nor saves. It only reloads what is shown on screen.
 |---|---|
 | The face stays old after regenerating | Does `reloaded N image(s) of <name>` appear in `out\character_image_refresh.log`? If not, that image does not point at that character's folder |
 
-<!-- ja-source: 0=da39a3ee5e 1=6916d0f0c2 2=b2c6b65646 -->
+<!-- ja-source: 0=da39a3ee5e 1=de5d54eb8c 2=b2c6b65646 -->

@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Waiting dots at their normal speed",
-    "ja": "待機表示の「…」を普段の速さで流す"
+    "en": "Waiting dots speed fix",
+    "ja": "待機の「…」の速さの修正"
   },
   "description": {
     "en": "While the game is waiting, the dots on the choice buttons sometimes run two to seven times faster than usual. The game starts a new run of dots each time it begins a wait step (start and continuation of a conversation, start and end of a battle, the referee, quest search, and more), and the runs pile up within one wait. Keeps a single run going, so the dots move at their normal pace",

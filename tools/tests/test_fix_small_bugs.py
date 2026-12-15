@@ -115,6 +115,13 @@ SHELF = [((1, 1), (0, 5)), ((1, 1), (1, 5)), ((2, 2), (2, 4)), ((1, 3), (0, 2)),
          ((1, 1), (3, 1)), ((1, 1), (0, 0)), ((1, 4), None), ((1, 1), (3, 0))]
 
 
+#: 実セーブの鍛冶屋の12品（合計21マス）。ゲームの順では最後の 1×3 が入らないが、並べ方を変えれば全部入る。
+#: VERIFICATION.md §3.158。
+TIGHT = [(1, 1), (2, 2), (1, 2), (1, 1), (1, 1), (1, 1), (1, 1), (1, 4), (1, 1), (1, 1), (1, 1), (1, 3)]
+#: 実セーブの鍛冶屋の13品（合計27マス）。ゲームの順では2品が入らない。3マス外せば24マスにちょうど収まる。
+OVER = [(1, 1), (1, 3), (1, 1), (1, 1), (2, 2), (1, 1), (1, 1), (1, 1), (1, 4), (2, 2), (1, 1), (2, 2), (1, 1)]
+
+
 def ware(name, size, pos=None):
     return types.SimpleNamespace(name=name, width_slots=size[0], height_slots=size[1],
                                  grid_pos=list(pos) if pos else None)
@@ -134,6 +141,46 @@ def shelf_checks():
             taken |= shelf._cells(spot[0], spot[1], *size)
     check("置く位置がゲームの置いた位置と全部合う", placed == [pos for _size, pos in SHELF],
           [(n, p, pos) for n, (p, (_s, pos)) in enumerate(zip(placed, SHELF)) if p != pos])
+
+    def laid_out(stock, spots):
+        """位置が重ならず、棚の中に収まるか。"""
+        cells = set()
+        for key, (x, y) in spots.items():
+            here = shelf._cells(x, y, *shelf._size(stock[key]))
+            if here & cells or any(not (0 <= cx < shelf.COLS and 0 <= cy < shelf.ROWS) for cx, cy in here):
+                return False
+            cells |= here
+        return True
+
+    stock = {"t{}".format(n): ware(n, size) for n, size in enumerate(TIGHT)}
+    check("ゲームの順では最後の 1×3 が入らない", shelf.misfits(stock, set(stock)) == ["t11"])
+    spots, drop = shelf.arrange(stock, set(stock))
+    check("並べ方を探すと、21マスの12品が全部入る", not drop and sorted(spots) == sorted(stock) and laid_out(stock, spots),
+          (spots, drop))
+
+    stock = {"o{}".format(n): ware(n, size) for n, size in enumerate(OVER)}
+    check("ゲームの順では2品が入らない", len(shelf.misfits(stock, set(stock))) == 2)
+    spots, drop = shelf.arrange(stock, set(stock))
+    check("27マスの棚は1品（3マス）だけ外し、残りは全部入る",
+          drop == ["o1"] and sorted(spots) == sorted(set(stock) - {"o1"}) and laid_out(stock, spots), (spots, drop))
+
+    stock = {"k{}".format(n): ware(n, size) for n, (size, _pos) in enumerate(SHELF)}
+    spots, drop = shelf.arrange(stock, set(stock))
+    check("28マスの棚は、4マスの品のうち持ち物の後ろの1品だけを外す", drop == ["k12"] and laid_out(stock, spots),
+          (spots, drop))
+
+    stock = {"t{}".format(n): ware(n, size) for n, size in enumerate(TIGHT[:-1])}
+    check("ゲームの順で全部入る棚には位置を書かない", shelf.arrange(stock, set(stock)) == ({}, []))
+
+    stock = {"t{}".format(n): ware(n, size) for n, size in enumerate(TIGHT)}
+    spots, drop = shelf.arrange(stock, {"t0"})
+    check("印の無い品の位置も探すが、外すのは印の付いた品だけ", not drop and len(spots) == 12, (spots, drop))
+
+    full = {"k{}".format(n): ware(n, (1, 1), (n % 4, n // 4)) for n in range(23)}
+    full["old"] = ware("old", (1, 4))
+    full["new"] = ware("new", (1, 1))
+    check("印の無い品だけでも入らない棚は、位置を書かずゲームの順に任せる",
+          shelf.arrange(full, {"new"}) == ({}, []), shelf.arrange(full, {"new"}))
 
     from instantale_modloader import gates, items, shopping, twin_windows
     gates.reset_all()
@@ -182,6 +229,14 @@ def shelf_checks():
           names)
     removed = [line for line in ctx.lines if line.startswith("removed")]
     check("外した品は記録に残る", len(removed) == 1 and "'w12'" in removed[0] and "1x4" in removed[0], ctx.lines)
+
+    owner = keeper()
+    shop(owner, TIGHT, prefix="t")
+    names = show(owner)
+    placed = {key: tuple(item.grid_pos) for key, item in owner.inventory.inventory.items() if item.grid_pos}
+    check("並べれば入る棚は外さず、全部の品に位置を書く", len(names) == 12 and len(placed) == 12
+          and laid_out(owner.inventory.inventory, placed), (names, placed))
+    check("並べ直したことは記録に残る", any(line.startswith("arranged 12 goods") for line in ctx.lines), ctx.lines)
 
     owner = keeper()
     lay(owner, sizes)

@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Dice-rolled characters fit the world and vary",
-    "ja": "ランダムで作るキャラを世界観に合わせ、作りもばらつかせる"
+    "en": "World-aware random characters",
+    "ja": "ランダム作成の世界観対応"
   },
   "description": {
     "en": "The dice on the character creation screen sends no world information to the LLM and always lands on similar talent spending and age. This adds the world's name, overview and situation to the dice request, the portrait-tag request and the skill and trait generation on that screen, and adds a talent budget, age and strongest/weakest abilities rolled for each press",

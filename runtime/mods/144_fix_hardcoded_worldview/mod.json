@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Remove the hardcoded worldview from requests and images",
-    "ja": "プロンプトと絵の世界観の決め打ちを外す"
+    "en": "Hardcoded worldview removal",
+    "ja": "世界観の決め打ちの除去"
   },
   "description": {
     "en": "Many of the game's LLM requests open with 'You are the GM of a dark fantasy TRPG' whatever the world is, and every image gets 'medieval' and 'dark fantasy' in its fixed prefix. This removes the genre from those role lines (adding the world's name and overview to requests that carry no world information), turns 'because this is dark fantasy' into 'because this is a game', trims the adventurer lore of the common worldview, and drops medieval / dark fantasy / shabby / fantasy setting (and the 'modern, urban' negatives) from image prompts",

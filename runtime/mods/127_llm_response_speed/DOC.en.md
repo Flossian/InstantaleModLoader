@@ -1,4 +1,4 @@
-# `127_llm_response_speed`: Make local LLM responses faster
+# `127_llm_response_speed`: Local LLM speedup
 
 Speeds up responses when you play with a local LLM (llama.cpp).
 The default settings are fine.
@@ -106,4 +106,4 @@ It takes a few minutes.
 | Stack ngram-mod on MTP | Default ON. Does nothing when MTP is not used |
 | Observe only | Default OFF. If ON, it only records the actual launch arguments and changes nothing |
 
-<!-- ja-source: 0=da39a3ee5e 1=f5378b616c 2=88c420fb90 3=5d342270a6 4=10646f91ff -->
+<!-- ja-source: 0=da39a3ee5e 1=ea52b866c0 2=88c420fb90 3=5d342270a6 4=10646f91ff -->

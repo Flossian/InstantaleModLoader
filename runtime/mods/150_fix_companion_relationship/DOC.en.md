@@ -1,4 +1,4 @@
-# `150_fix_companion_relationship`: A party member with affinity 50 or more becomes a companion when you socialize at an inn
+# `150_fix_companion_relationship`: Companion join fix
 
 The `Companion` (`仲間`) relationship is attached in a character's relationship field only when affinity crosses 50 during `Socialize` (`他者と交流`) at an inn.
 In the game without MODs, a party member who passed 50 earlier outside socializing, such as by clearing a quest, never becomes a companion no matter how many times you socialize afterward.
@@ -24,4 +24,4 @@ The screen shows the same `〈名前〉はいまや仲間と呼べる。` (X can
 | They do not become a companion even after socializing | The line for that socializing in `out\companion_relationship.log`. If it says `同行者ではない` (not a party member) or `未満` (below), the conditions are not met |
 | A `WARN` line appears | The form of the socializing closing step has changed with a game update |
 
-<!-- ja-source: 0=da39a3ee5e 1=20bf770dfd 2=0fa8e667f1 -->
+<!-- ja-source: 0=da39a3ee5e 1=9e5d805ce1 2=0fa8e667f1 -->

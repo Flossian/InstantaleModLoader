@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Sharper portraits, enemies and backgrounds, with more accurate background removal and face detection",
-    "ja": "立ち絵・敵・背景の高画質化、背景抜きと顔認識の精度向上"
+    "en": "Sharper generated images",
+    "ja": "生成画像の高画質化"
   },
   "description": {
     "en": "Before saving a generated picture the game shrinks it, cuts the colours down and adds noise; the face is then cropped out of the shrunken portrait. Each of portraits, enemies and backgrounds can skip those steps through its own setting (all off by default, so the pictures stay as the game makes them). With portraits on, the background-removed drawing becomes the standing portrait as it is and the face is re-cropped from it at 256x256. Background removal can use the anime-oriented model in the game folder, and enemies can combine two models so that bodies do not vanish or turn see-through. Faces are looked for first with YuNet (OpenCV's neural face detector, bundled), which finds most of the faces the game misses or mistakes for clothing; when it misses, the game's own detection runs, then a retry on a preprocessed copy",

@@ -1,4 +1,4 @@
-# `152_fix_small_bugs`: Fix small bugs in the game, all in one
+# `152_fix_small_bugs`: Small bug fixes
 
 Fixes six small bugs in the game.
 None of them changes how the game plays, so there are no settings.
@@ -9,7 +9,7 @@ None of them changes how the game plays, so there are no settings.
 | Injuries after loading | When you load a save, the injury stays but only the ability scores return to their original values, until the injury check next runs in a quest event | Injuries affect the ability scores from right after loading |
 | The "…" while waiting | Sometimes runs at more than twice the speed | Runs at the normal speed (one frame per about 0.3 seconds). The length of the wait does not change |
 | Facility numbers in quest dungeons | When a quest is created, for example by searching for quests, the numbering counter for facilities (`facility` in `index`) does not advance, so dungeons share the same facility numbers | The counter advances, and the numbers of newly created dungeons do not overlap |
-| Goods that do not fit on a shop's shelf | When the game makes a shop's lineup, or adds goods after each trade, it makes goods without checking the free cells on the shelf (4×6 cells). Goods that do not fit stay in the shop without being placed on the trade screen | If a newly made item does not fit on the shelf, it is treated as never made. Goods already there stay as they are |
+| Goods that do not fit on a shop's shelf | When the game makes a shop's lineup, or adds goods after each trade, it makes goods without checking the free cells on the shelf (4×6 cells). Goods that do not fit stay in the shop without being placed on the trade screen. Even when the cells add up to 24 or less, gaps left beside tall weapons can keep an item out | If some goods do not fit, it looks for an arrangement where all of them fit and places them so. If they still do not fit, it removes as few newly made goods as possible and treats them as never made. Goods already there are not removed |
 | Unreadable worlds | If the data or the save of even one world cannot be read, the game crashes on "Start" on the title screen and no other world can be chosen. It happens even with the files of a world you never played | It does not crash. Unreadable worlds are left out of the list, and the files that could not be read are shown at the bottom right of the world list |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
@@ -60,8 +60,8 @@ A file ends up empty when, for example, the PC loses power in the middle of a sa
 | The ability scores are not lowered even after loading | Is there a `倍率を掛け直した` (multipliers were applied again) line in `out\injury_after_load.log`? If not, the protagonist has no injury |
 | The "…" still runs fast | Is there a `stopped an extra run` line in `out\busy_dots_speed.log`? |
 | The "…" stays still during a wait | Turn this MOD OFF and try the same scene. If it moves with it OFF, report with `out\busy_dots_speed.log` and `out\modloader.log` attached |
-| A shop's goods overflow its shelf | Is there a `removed` line in `out\shop_shelf.log`? Shelves that overflowed before this MOD stay as they are |
+| A shop's goods overflow its shelf | Is there an `arranged` (rearranged) or `removed` line in `out\shop_shelf.log`? Shelves that overflowed before this MOD stay as they are |
 | The game still crashes on "Start" | Is there a `left … out of the list` line in `out\world_list.log`? If not, report it with the end of `crash_log.txt` and `out\modloader.log` attached |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
-<!-- ja-source: 0=da39a3ee5e 1=f03ce9c844 2=89f0059229 3=40a0926645 4=37ec124f44 5=05ce4969e1 -->
+<!-- ja-source: 0=da39a3ee5e 1=3fc8b740cc 2=89f0059229 3=40a0926645 4=37ec124f44 5=e49d4481e0 -->

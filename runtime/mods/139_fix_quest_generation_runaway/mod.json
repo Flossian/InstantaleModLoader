@@ -4,7 +4,7 @@
   "kind": "fix",
   "name": {
     "en": "Quest generation runaway fix",
-    "ja": "依頼の生成で敵が増え続ける件の修正"
+    "ja": "依頼生成の暴走の修正"
   },
   "description": {
     "en": "Local LLMs often keep adding enemies while generating a quest until the context runs out, and the game discards the cut-off reply and resends it (about 2 minutes lost each time). Caps the lists in the schema sent to the built-in llama.cpp and to OpenAI-compatible servers such as LM Studio so generation always finishes",

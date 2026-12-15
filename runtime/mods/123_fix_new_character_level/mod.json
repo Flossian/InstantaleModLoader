@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "New character starts at level 1",
-    "ja": "新規キャラをレベル1で始める"
+    "en": "New character level fix",
+    "ja": "新規キャラのレベルの修正"
   },
   "description": {
     "en": "A newly created character is handed experience_level 60 with no experience, while the rest of the same character (its stamina cap) is built for level 1. Puts the level back to 1 so HP is computed for level 1 too. Only fires on that exact inconsistency, so it stops doing anything once the game itself is fixed",

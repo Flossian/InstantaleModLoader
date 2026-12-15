@@ -1,5 +1,5 @@
 {
-  "立ち絵・敵・背景の高画質化、背景抜きと顔認識の精度向上": "Sharper portraits, enemies and backgrounds, with more accurate background removal and face detection",
+  "生成画像の高画質化": "Sharper generated images",
   "立ち絵を荒くしない（縮小と減色を通さず、顔もそこから切り直す）": "Keep portraits sharp (skip shrinking and color reduction, and re-crop the face from them)",
   "敵の絵を荒くしない（縮小と減色を通さず、雑音を落とす。色調は残す）": "Keep enemy images sharp (skip shrinking and color reduction and remove noise; the color tone stays)",
   "敵の絵に縁を付ける（「敵の絵を荒くしない」が入のときだけ効く）": "Outline enemy images (only while \"Keep enemy images sharp\" is on)",

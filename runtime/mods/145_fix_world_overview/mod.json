@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Keep the world overview you wrote",
-    "ja": "入力した世界の概要をそのまま使う"
+    "en": "Keep your world overview",
+    "ja": "世界の概要の保持"
   },
   "description": {
     "en": "When a world is generated, the overview typed in is only handed to the LLM as a hint; what gets saved as world_data['overview'] is the LLM's own rewrite, and everything after that (story, settlements, quests) is built from the rewrite instead of what was written. Puts the text back verbatim right after the first response, before the story is generated. The geography and the nine-area structure are still the ones the LLM wrote",

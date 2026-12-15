@@ -1,4 +1,4 @@
-# `144_fix_hardcoded_worldview`: Remove the hardcoded world setting from prompts and images
+# `144_fix_hardcoded_worldview`: Hardcoded worldview removal
 
 Many of the prompts the game sends to the generating AI start with a sentence that fixes the genre in every world, such as `あなたはダークファンタジーTRPGのゲームマスターである` (you are the game master of a dark fantasy TRPG) or `あなたはダークファンタジーRPGのキャラクター生成AIだ` (you are the character generation AI of a dark fantasy RPG).
 The prompts for narration, quest progression, vacation, training and so on contain no information about the world, so the generating AI writes relying on this one sentence alone.
@@ -44,4 +44,4 @@ With the English display, it removes the same hardcoding in the English prompts 
 | Images still get medieval | Look at `[IMAGE]` in the same log and `prompts.json` in the folder where it was drawn |
 | Nothing appears | Is the hook applied in `hardcoded worldview: armed on` of `out\modloader.log`? |
 
-<!-- ja-source: 0=da39a3ee5e 1=fe3c0117b6 -->
+<!-- ja-source: 0=da39a3ee5e 1=cdb111715b -->

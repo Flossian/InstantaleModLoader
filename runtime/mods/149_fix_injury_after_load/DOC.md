@@ -1,4 +1,4 @@
-# `149_fix_injury_after_load`: セーブを読み込んだ後も怪我が能力値に効き続ける
+# `149_fix_injury_after_load`: 読み込み後の怪我の修正
 
 > `152_fix_small_bugs` が取り込んだため無効化。
 > デバッグモードのときだけ読み込まれます（README「デバッグモード」）。

@@ -3,8 +3,8 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Party members flee with you when you flee a battle",
-    "ja": "主人公が逃げると仲間も一緒に戦闘から逃げる"
+    "en": "Party flee",
+    "ja": "仲間ごとの逃走"
   },
   "description": {
     "en": "When you flee with party members, only you leave the battle: the members keep fighting and your turn's buttons stay on screen. When you flee, the members still in the party follow you into the game's escape hold, so the game ends the battle as an escape just as it does when you are alone, and brings everyone back. A line in the text says who followed",
