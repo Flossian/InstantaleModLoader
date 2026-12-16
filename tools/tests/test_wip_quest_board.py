@@ -8,6 +8,7 @@
            一覧でなくなると閉じる・物語の依頼は別の表から引く
   裏     … MOD だけの一覧（窓口 `board.listing`）では題・探すボタン・倍率・「やめる」を読み分ける
   絵     … 絵の無い行き先を選んだ依頼から1枚ずつ描き（途中で選び直せば、次はその依頼）、描けたら描き直す。描けなければ止める。離れたら残りは描かない
+  探す   … 生成の間も画面を開いたまま「生成中」を出し、一覧が戻ると増えた依頼を選ぶ。受ける・探すは受け付けず、閉じれば開き直す
   離れ方 … 手が空いていない間に閉じたら、空いてから「やめる」を押し、その間は開き直さない。押下の例外は外へ出さない
   受注   … 受ける前に長い本文が挟まっても待ち、手が空いてから諦めるまでを数える
   組み立て … 画面の中身を組めなければ、空の画面を残さず、閉じた知らせも出さない
@@ -218,10 +219,9 @@ def test_guild():
     check("選び直すと同じ画面を描き直す", Window.last is win and win.model["quests"][1]["selected"])
 
     win.on["press"](win.model["others"][0]["index"])
-    check("探すと画面を閉じてゲームのボタンを押す", win.gone and app.pressed == ["クエストを探す"], app.pressed)
+    check("探すと、画面を開いたままゲームのボタンを押す", not win.gone and app.pressed == ["クエストを探す"], app.pressed)
     settle()
-    win = Window.last
-    check("戻ってきたら開き直し、増えた依頼を選ぶ", not win.gone
+    check("戻ってきたら同じ画面を描き直し、増えた依頼を選ぶ", Window.last is win and not win.gone and not win.model["busy"]
           and [row["title"] for row in win.model["quests"] if row["selected"]] == ["新しい依頼"])
     check("本文の知らせを出す", list(win.model["notices"]) == ["新しい依頼が貼り出された。"], win.model["notices"])
 
@@ -557,6 +557,77 @@ def test_pictures_again():
     imagegen.background_module = lambda *_a: None
 
 
+def test_searching():
+    """探している間。一覧が仮の札に替わり、手が空いて見える間を挟んで、一覧が戻る。"""
+    ctx, app, win = fresh()
+    found = [button("狼退治", "QuestChoiceManager", "settlement_quest", "1"),
+             button("護衛", "QuestChoiceManager", "settlement_quest", "2"), button("クエストを探す", "QuestSearchManager"),
+             button("やめる", "JustSetButtonToNormalPhase")]
+    app.show(found)
+    settle()
+    made = button("新しい依頼", "QuestChoiceManager", "settlement_quest", "3")
+
+    def begin(slot):
+        app.pressed.append(app.buttons[app.display_button_map[slot]]["text"])
+        app.is_button_enabled = False
+        app.show([button("..", "Loading")] * 4)
+
+    def steps(count):
+        for _ in range(count):
+            fn, delay = queue.pop(0)
+            clock["now"] += delay
+            fn()
+    app.on_button_press = begin
+
+    def search():
+        app.pressed = []
+        app.show(found)
+        settle()
+        Window.last.on["press"](next(row["index"] for row in Window.last.model["others"] if row["plus"]))
+        steps(10)
+        return Window.last
+    win = search()
+    check("生成の間も画面は開いたまま、前の一覧と生成中の枠を出す", not win.gone and win.model["busy"]
+          and [row["title"] for row in win.model["quests"]] == ["狼退治", "護衛"]
+          and [row["making"] for row in win.model["others"]] == [True], win.model["others"])
+    win.on["select"](("settlement_quest", "2"))
+    check("生成の間も選び直せる", not win.gone and win.model["busy"] and win.model["quests"][1]["selected"])
+    win.on["accept"](("settlement_quest", "2"))
+    win.on["press"](2)
+    check("生成の間は、受ける・探すを受け付けない", not win.gone and app.pressed == ["クエストを探す"], app.pressed)
+    app.is_button_enabled = True
+    steps(3)
+    check("一覧が戻る前に手が空いて見えても閉じない", not win.gone and win.model["busy"])
+    app.world.quests["3"] = quest("新しい依頼", 41)
+    app.show(found[:2] + [made] + found[2:])
+    settle()
+    check("一覧が戻ると、同じ画面で増えた依頼を選ぶ", Window.last is win and not win.gone and not win.model["busy"]
+          and [row["title"] for row in win.model["quests"] if row["selected"]] == ["新しい依頼"], win.model["quests"])
+
+    win = search()
+    app.is_button_enabled = True
+    app.show(found)
+    settle()
+    check("見つからなければ、少し待って元の一覧に戻る", not win.gone and not win.model["busy"]
+          and [row["making"] for row in win.model["others"]] == [False])
+
+    win = search()
+    win.dismiss()
+    steps(5)
+    check("生成の間に閉じたら画面だけ閉じ、「やめる」は押さない", Window.last is win and app.pressed == ["クエストを探す"], app.pressed)
+    app.is_button_enabled = True
+    app.show(found[:2] + [made] + found[2:])
+    settle()
+    check("→ 依頼ができると開き直し、それを選ぶ", Window.last is not win and not Window.last.gone
+          and [row["title"] for row in Window.last.model["quests"] if row["selected"]] == ["新しい依頼"])
+
+    win = search()
+    app.is_button_enabled = True
+    app.show([button("出る", "MovePhaseManager")])
+    settle()
+    check("一覧に戻らなければ閉じる", win.gone and not ctx.errors, ctx.errors)
+
+
 def test_leaving():
     text_filters.on("rename", Ctx(), lambda text, _app: text.replace("貼り出された", "届いた"))         # 先に登録した MOD
     ctx, app, win = fresh()
@@ -619,7 +690,7 @@ def test_press():
 if __name__ == "__main__":
     install()
     for test in (test_rules, test_guild, test_underworld, test_pictures, test_pictures_again, test_picture_order,
-                 test_leaving, test_slow_take, test_broken_window, test_press):
+                 test_searching, test_leaving, test_slow_take, test_broken_window, test_press):
         print(test.__name__)
         test()
     print("\n" + ("FAILED: {}".format(failures) if failures else "all ok"))

@@ -7,6 +7,7 @@
 見た目はローダの `panels`（ゲームの画面と同じ黒地と白の枠）。
 
 - 左: 依頼の貼り紙（横長で縦に並ぶ。行き先の絵、題、行き先、札、難易度、報酬）。最後に、依頼を探す点線の枠
+  （探している間は、貼り紙と同じ大きさの「依頼を生成中…」になる）
 - 右: 選んだ依頼の中身（行き先の絵、依頼文、依頼人の言葉、難易度、報酬）と、「受ける」のボタン
 
 左右の絵は縦横比をそろえ、同じ範囲を見せる（`BoardWindow.fit`）。
@@ -56,6 +57,9 @@ ABOVE_LEVEL = i18n.mark("主人公のレベル {level} より {gap} 高い")
 BELOW_LEVEL = i18n.mark("主人公のレベル {level} より {gap} 低い")
 QUOTE = i18n.mark("「{text}」")
 DRAWING_TEXT = i18n.mark("画像生成中…")
+MAKING_TEXT = i18n.mark("依頼を生成中…")
+#: 生成中の枠の点を動かす間隔（秒）。
+MAKING_STEP = 0.5
 NO_PICTURE_TEXT = i18n.mark("画像なし")
 EMPTY_TEXT = i18n.mark("いまは依頼が貼られていない。")
 DANGER_NAMES = {rules.EASY: i18n.mark("易しい"), rules.EVEN: i18n.mark("互角"),
@@ -137,6 +141,7 @@ class BoardWindow(object):
         self.state_label = None
         self.scroll = self.words = None
         self.key = None                     # 右に出している依頼
+        self.making = False                 # 依頼を生成中か
         self.shelf = pictures.Shelf()
         self.framed = {"cards": [], "left": [], "tags": [], "hero": None}   # 大きさを `fit` が決める部品
         ready = []
@@ -193,9 +198,22 @@ class BoardWindow(object):
         self.body.add_widget(right)
         self.scroll = left
         self.fit()
+        making = any(info.get("making") for info in model["others"])
         left.scroll_y = left_at
+        if making and not self.making:
+            self.to_last(left)
+        self.making = making
         if self.words is not None:
             self.words.scroll_y = right_at
+
+    def to_last(self, scroll):
+        """左の欄を最後（生成中の枠）まで送る。欄に収まっているときは動かさない（送ると下へ寄る）。"""
+        from kivy.clock import Clock
+
+        def move(_dt):                      # 貼り紙の並びの高さは次のフレームで決まる
+            if scroll.children and scroll.children[0].height > scroll.height:
+                scroll.scroll_y = 0
+        Clock.schedule_once(move, 0)
 
     def fit(self):
         """貼り紙の高さと、左右の絵の大きさを決める。左右の絵は同じ縦横比にする。"""
@@ -234,7 +252,7 @@ class BoardWindow(object):
             self.framed["cards"].append(card)
             column.add_widget(card)
         for info in model["others"]:
-            column.add_widget(self.other(info))
+            column.add_widget(self.waiting() if info.get("making") else self.other(info))
         return kit.scroller(column)
 
     def picture(self, info, scale):
@@ -304,7 +322,6 @@ class BoardWindow(object):
 
     def other(self, info):
         """依頼ではないボタン（探すなど）。低い点線の枠の中に「＋」と文言。"""
-        from kivy.graphics import Color, Line
         from kivy.uix.widget import Widget
         kit = self.kit
         box = _classes()["press"](orientation="horizontal", size_hint_y=None, height=kit.base * 3.6,
@@ -316,8 +333,16 @@ class BoardWindow(object):
         label.size_hint_y = 1
         box.add_widget(label)
         box.add_widget(Widget())
+        self.dashed(box, panels.FAINT)
+        box.bind(on_release=lambda *_a: self.on["press"](info["index"]))
+        return box
+
+    def dashed(self, box, color):
+        """点線の枠を引く。"""
+        from kivy.graphics import Color, Line
+        kit = self.kit
         with box.canvas.before:
-            Color(*panels.FAINT)
+            Color(*color)
             dashes = Line(width=1, dash_length=kit.px(10), dash_offset=kit.px(8))
 
         def place(*_args):
@@ -325,7 +350,32 @@ class BoardWindow(object):
             dashes.points = [x, y, x + w, y, x + w, y + h, x, y + h, x, y]
         box.bind(pos=place, size=place)
         place()
-        box.bind(on_release=lambda *_a: self.on["press"](info["index"]))
+
+    def waiting(self):
+        """依頼を生成している間の枠。貼り紙1枚と同じ大きさで、新しい依頼はここに入る。止まって見えないよう、末尾の点を動かす。"""
+        from kivy.clock import Clock
+        from kivy.uix.boxlayout import BoxLayout
+        from kivy.uix.widget import Widget
+        kit = self.kit
+        box = _fill(BoxLayout(orientation="horizontal", size_hint_y=None), PAPER)
+        self.dashed(box, GOLD)
+        self.framed["cards"].append(box)
+        full = t(MAKING_TEXT)
+        words = full.rstrip("….")
+        label = _fit(kit, words + "...", panels.BODY, panels.TEXT)      # 幅は点3つで決め、動いても字がずれないようにする
+        label.size_hint_y = 1
+        label.text = words + "."
+        for widget in (Widget(), label, Widget()):
+            box.add_widget(widget)
+        state = {"dots": 1}
+
+        def step(_dt):
+            if label.get_root_window() is None:
+                return False                # 描き直したか閉じた
+            state["dots"] = state["dots"] % 3 + 1
+            label.text = words + "." * state["dots"]
+            return True
+        Clock.schedule_interval(step, MAKING_STEP)
         return box
 
     def plus(self):
@@ -391,7 +441,7 @@ class BoardWindow(object):
         for option in info.get("options") or ():
             low.add_widget(self.option(option))
         low.add_widget(_space(kit, 4))
-        low.add_widget(self.button(model["accept"], lambda: self.on["accept"](info["key"])))
+        low.add_widget(self.button(model["accept"], lambda: self.on["accept"](info["key"]), off=model.get("busy")))
         box.add_widget(low)
         return frame
 
@@ -498,13 +548,15 @@ class BoardWindow(object):
         place()
         return widget
 
-    def button(self, text, on_press):
+    def button(self, text, on_press, off=False):
+        """枠のボタン。`off` なら押せない（依頼を生成している間）。"""
         kit = self.kit
         box = _classes()["press"](orientation="horizontal", size_hint_y=None, height=kit.base * 2.5,
                                   padding=(kit.px(6), 0))
-        kit.framed(box, color=GOLD, fill=CARD)
-        label = _line(kit, text, panels.NAME, panels.TEXT, halign="center")
+        kit.framed(box, color=panels.FAINT if off else GOLD, fill=CARD)
+        label = _line(kit, text, panels.NAME, panels.DIM if off else panels.TEXT, halign="center")
         label.size_hint_y = 1
         box.add_widget(label)
-        box.bind(on_release=lambda *_a: on_press())
+        if not off:
+            box.bind(on_release=lambda *_a: on_press())
         return box

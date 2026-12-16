@@ -14,6 +14,8 @@
   一覧が掲示板でなくなれば画面を閉じる
 - 「受ける」は、依頼のボタンを押し、並んだ受注の選択肢（`QuestStartManager`）の「受ける」も続けて押す。
   その間は画面を出さない。並ばなければゲームの画面に任せる
+- 依頼を探すボタンは、画面を開いたまま押す。ゲームが生成している間は、押した時の一覧に「依頼を生成中…」の枠を足して見せ、
+  一覧が戻ったら描き直す。その間は受ける・探すを受け付けず、行き先の絵も新しくは描き始めない
 - 裏の一覧・報酬の倍率・減るスタミナ・受ける前に選べること（証拠隠滅）は、ローダの窓口 `board` から、街の出来事は `quest_claims` から読む
 - 行き先の絵がまだ無ければ、選んでいる依頼から順に、入口の絵を裏で1枚ずつ描く（ローダの `imagegen.draw_background`）。
   描くのは掲示板を開いている間だけで、置き場はゲームが着いた時に描くのと同じ
@@ -54,6 +56,8 @@ FUNCTIONS_MODULE = "scripts.functions"
 POLL, IDLE_WAIT = 0.1, 240
 #: 「受ける」が並ぶのを待つ秒数と、断られて一覧に戻ったとみなすまでの秒数。どちらも手が空いてから数える。
 TAKE_WAIT, TAKE_BACK = 20, 1.5
+#: 依頼を探した後、手が空いても一覧が変わらないとき、見つからなかったとみなすまでの秒数。
+SEARCH_BACK = 1.5
 #: 画面の上に出す知らせの行数（一覧が出る前に本文へ出た、いちばん新しい行）。
 NOTICE_LINES = 2
 NOTICE_KEEP = 20
@@ -171,9 +175,10 @@ def apply(ctx):
     #: `taking` は受けている最中の依頼、`known` は開いている掲示板の依頼の鍵（増えた依頼を選ぶため。離れたら忘れる）、
     #: `waiting` は手が空くのを待つ期限、`wanted` は開いている掲示板で絵の無い行き先（鍵 → 仕事。描く順に並ぶ）、
     #: `stuck` は絵を描けなかった（掲示板から離れるまで次を描かない）、`painted` は描いた絵の場所（鍵 → パス）、
-    #: `leaving` は閉じた後に「やめる」を押すのを待つ期限。
+    #: `leaving` は閉じた後に「やめる」を押すのを待つ期限、
+    #: `searching` は依頼を探している最中（`found` は押した時の一覧、`index` は押したボタン、`back` は諦める時刻）。
     view = {"taking": None, "selected": None, "known": None, "waiting": None, "wanted": {}, "stuck": False,
-            "painted": {}, "leaving": None}
+            "painted": {}, "leaving": None, "searching": None}
     heard = []                      # 前の押下より後に本文へ出た行
 
     def forget():
@@ -222,7 +227,11 @@ def apply(ctx):
 
     def redraw():
         app = ui.find_app()
-        if shown.current() is not None and view["taking"] is None:
+        if shown.current() is None or view["taking"] is not None:
+            return
+        if view["searching"] is not None:
+            sync(app)                       # 一覧が戻るのを待たずに、描けた絵を出す
+        else:
             watch(app)
 
     painter = store["painter"] = jobs.rebind(
@@ -259,6 +268,8 @@ def apply(ctx):
                 continue
             quest.update(picture=None, drawing=True)
             wanted.setdefault(job["key"], job)
+        if view["searching"] is not None:
+            wanted = {}                         # 依頼の生成と取り合わない。描きかけの1枚で止め、一覧が戻ったら続ける
         view["wanted"] = wanted                 # 裏のスレッドが読むので、組み終えてから差し替える
         if wanted:
             painter.enqueue({})
@@ -329,15 +340,23 @@ def apply(ctx):
             state.append((HEAD_LEVEL, "{}".format(int(player["level"])), None))
         if player["now"] is not None and player["most"]:
             state.append((t(HEAD_STAMINA), "{}/{}".format(int(player["now"]), int(player["most"])), None))
-        return {"quests": quests, "state": state, "notices": heard[-NOTICE_LINES:],
+        searching = view["searching"]
+        making = searching["index"] if searching is not None else None
+        return {"quests": quests, "state": state, "busy": searching is not None, "notices": heard[-NOTICE_LINES:],
                 "subtitle": ui.facility_name(app, ui.current_facility(app), limit=None),
-                "others": [{"index": index, "text": text, "plus": plus} for index, text, plus in found["others"]],
+                "others": [{"index": index, "text": text, "plus": plus, "making": index == making}
+                           for index, text, plus in found["others"]],
                 "accept": t(TAKE_LABEL)}
 
     # ------------------------------------------------------------ 開く・描き直す・閉じる
     def sync(app):
         """いまの選択肢に画面を合わせる。掲示板でなければ閉じる。"""
         if view["taking"] is not None or view["leaving"] is not None:
+            return
+        if view["searching"] is not None:
+            win = shown.current()
+            if win is not None:
+                win.render(model_of(app, view["searching"]["found"]))
             return
         found = read_board(app) if ENABLED and choices.ready(app) and ui.find_hud(app) is not None else None
         if found is None:
@@ -352,7 +371,8 @@ def apply(ctx):
         def opener(_app, on_dismiss):
             def closed():
                 on_dismiss()
-                if not store["quiet"]:
+                # 探している間に閉じたときは「やめる」を押さない。見つかった依頼は、開き直した画面で見せる
+                if not store["quiet"] and view["searching"] is None:
                     screen.guarded(lambda: leave(app))
             title = (found["listing"] or {}).get("title") or t(TITLE)
             return window.BoardWindow(app, model_of(app, found), handlers, title=title, on_dismiss=closed)
@@ -367,14 +387,34 @@ def apply(ctx):
         if fresh:
             screen.schedule(lambda: tick(app))
 
+    def searched(app):
+        """探し終えて一覧が戻ったか。探していなければ真。
+
+        生成が終わってから一覧が並ぶまでに、手が空いて見える間がある。
+        一覧が増えるのを待ち、増えないまま `SEARCH_BACK` 秒たてば、見つからなかったとみなす。
+        """
+        searching = view["searching"]
+        if searching is None:
+            return True
+        now = time.monotonic()
+        if searching["busy"]:
+            searching.update(busy=False, back=now + SEARCH_BACK)
+        found = read_board(app) if choices.ready(app) else None
+        return now > searching["back"] or (
+            found is not None and [row[1:3] for row in found["quests"]]
+            != [row[1:3] for row in searching["found"]["quests"]])
+
     def tick(app):
         if ctx.superseded():
             view["waiting"] = None
             return
-        if ui.busy_signals(app) and time.monotonic() < view["waiting"]:
+        busy = ui.busy_signals(app)
+        if busy and view["searching"] is not None:
+            view["searching"]["busy"] = True
+        if (busy or not searched(app)) and time.monotonic() < view["waiting"]:
             screen.schedule(lambda: tick(app), POLL)
             return
-        view["waiting"] = None
+        view["waiting"] = view["searching"] = None
         sync(app)
 
     def after(app):
@@ -414,7 +454,7 @@ def apply(ctx):
     def turn(option):
         """受ける前に選べること（窓口 `board` の `options`）を入れ切りする。中身は置いた MOD が持つ。"""
         app = ui.find_app()
-        if ui.busy_signals(app):
+        if ui.busy_signals(app) or view["searching"] is not None:
             return
         option(app)
         sync(app)
@@ -423,17 +463,30 @@ def apply(ctx):
         app = ui.find_app()
         found = read_board(app)
         row = next((row for row in (found or {}).get("others", ()) if row[0] == index), None)
-        if row is None or ui.busy_signals(app):
+        if row is None or ui.busy_signals(app) or view["searching"] is not None:
+            return
+        if row[2]:
+            search(app, found, index)
             return
         hide()
-        if not row[2]:
-            forget()                        # 探すほかは、掲示板から離れるかもしれない
+        forget()                            # 探すほかは、掲示板から離れるかもしれない
         press(app, index)
+
+    def search(app, found, index):
+        """依頼を探すボタンを押す。画面は開いたまま、一覧が戻るまで「依頼を生成中…」を出す。"""
+        view["searching"] = {"found": found, "index": index, "busy": False, "back": time.monotonic() + SEARCH_BACK}
+        try:
+            press(app, index)
+        except Exception:
+            view["searching"] = None
+            raise
+        sync(app)
+        watch(app)
 
     def accept(key):
         app = ui.find_app()
         index = index_of(app, key)
-        if index is None or ui.busy_signals(app):
+        if index is None or ui.busy_signals(app) or view["searching"] is not None:
             return
         hide()
         now = time.monotonic()

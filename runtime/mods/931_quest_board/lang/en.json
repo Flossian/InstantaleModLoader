@@ -14,6 +14,7 @@
   "主人公のレベル {level} より {gap} 低い": "{gap} below your level of {level}",
   "「{text}」": "\"{text}\"",
   "画像生成中…": "Generating image...",
+  "依頼を生成中…": "Generating quest...",
   "画像なし": "No image",
   "いまは依頼が貼られていない。": "No quests are posted right now.",
   "易しい": "Easy",
