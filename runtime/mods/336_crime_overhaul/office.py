@@ -3,8 +3,10 @@
 
 - 裏の事務所の公式の「裏の依頼掲示板」（未実装の枠）を入口にする。押すとギルドの掲示板と同じ形の一覧
   （片付けていない裏の仕事 / 少なければ「裏の仕事を探す」 / 「やめる」）が出る。種類（密輸・盗掘・破壊工作・脱獄の手引き・強盗・暗殺）は
-  手配の重さの合計で解禁され、ゲーム自身の依頼の生成に種類ごとの指示を差し込んで作る
-- 報酬は種類ごとの倍率（5〜10倍）、片付けると依頼の街の手配度が下がる。ギルドの掲示板からは隠し、
+  片付けた裏の仕事の件数（その主人公の合計）で解禁され、ゲーム自身の依頼の生成に種類ごとの指示を差し込んで作る
+- 報酬は種類ごとの倍率（5〜10倍）、片付けると依頼の街の手配度が下がる。受ける前に「証拠隠滅を頼む」を入れておくと、
+  報酬の一部を回して手配度を下げない。入れ切りは仕事ごとの控え（`coverup`）に持ち、新しい仕事は最後に選んだほうで始まる。
+  出す場所は、掲示板の画面（窓口 `board` の `options`）と、ゲームの受注の選択肢。ギルドの掲示板からは隠し、
   掲示板に出さない依頼としてローダの窓口 `board` に置く（他の MOD が掲示板の依頼として拾わないように）
 - 作ってから `DEADLINE_DAYS` 日で取り下げる（受注期限）。見回りは日数が進んだ後と、事務所の一覧を組むとき
 - 公式の「裏の依頼掲示板」（`NotImplementedManager`）と同じ役割なので、公式が未実装のあいだだけ枠を乗っ取る
@@ -15,8 +17,7 @@
   一覧に戻り、「やめる」で事務所の選択肢に戻る。依頼のボタンはゲームの `QuestChoiceManager` の写しで、押下はゲームへ流す
 """
 
-from instantale_modloader import (board, choices, durations, i18n, quest_clients, quest_ends, quest_generation, ui,
-                                  wanted)
+from instantale_modloader import board, choices, durations, i18n, quest_clients, quest_ends, quest_generation, ui
 
 from . import common, theft, underworld
 
@@ -44,6 +45,8 @@ JOB_LABEL_HEAD = "裏の仕事："
 #: `QuestChoiceManager(app, quest_type, quest_id)` の `quest_type`。`world.quests` に通るのはこれだけ（GAME.md §2.9）。
 QUEST_TYPE = "settlement_quest"
 QUEST_CHOICE_SPEC = "QuestChoiceManager"
+#: 受注の選択肢の「受ける」。`args` は `QuestChoiceManager` と同じ `(quest_type, quest_id)`。
+QUEST_START_SPEC = "QuestStartManager"
 #: 裏の仕事の受注期限（ゲームの日数）。作ってからこの日数が経つと、受けている最中でなければ取り下げる（2026-10-25。版4）。
 DEADLINE_DAYS = 30
 LOOKING_TEXT = i18n.mark("{broker}が帳面をめくり、回せる仕事を探している……")
@@ -51,7 +54,16 @@ JOB_FOUND_TEXT = i18n.mark("「{name}の仕事だ。報酬は表の相場の{mul
 NO_JOB_TEXT = i18n.mark("「今は回せる仕事が無い」")
 JOB_DONE_TEXT = i18n.mark("{town}の官憲が、{name}の下手人を追い始めた。（手配度 {before} → {after}）")
 #: 掲示板の画面（窓口 `board`）へ渡す、片付けたときに下がる手配度の行。
-LOSS_LABEL = i18n.mark("{town}の手配度")
+LOSS_LABEL = i18n.mark("手配度")
+#: 証拠隠滅の入れ切り（掲示板の画面のチェック欄と、ゲームの受注の選択肢）。
+COVERUP_LABEL = i18n.mark("証拠隠滅を頼む")
+COVERUP_NOTE = i18n.mark("片付けても手配されない")
+COVERUP_ON_LABEL = i18n.mark("証拠隠滅：頼む（-{fee}ゴールド・手配されない）")
+COVERUP_OFF_LABEL = i18n.mark("証拠隠滅：頼まない（手配度 -{loss}）")
+COVERUP_DONE_TEXT = i18n.mark("証拠隠滅の費用に{fee}ゴールドを払った。{town}の官憲は何も掴めなかった。")
+#: 片付けた件数で種類が増えたとき。事務所の主からの一言。
+UNLOCKED_TEXT = i18n.mark("{broker}から言伝が届いた。「いい腕だ。次からは{names}の仕事も回してやる」")
+NAME_JOINT = i18n.mark("・", _ctx="種類の並び")
 #: 名前が引けないときの呼び名（画面に出す文にだけ入れる。生成のプロンプトに入る街の名前は原文のまま）。
 UNTITLED_JOB = i18n.mark("名も無い仕事")
 TOWN_FALLBACK = i18n.mark("この街")
@@ -194,9 +206,69 @@ def install(env):
             return None             # 受けられる仕事も、作れる仕事も無い
         return found
 
+    def done_count(app):
+        """この主人公が片付けた裏の仕事の件数。
+
+        控えの数（`underworld_done`）と、セーブに残っている片付いた裏の仕事の数の多いほう。
+        版4までは件数を控えていなかったので、その頃に片付けた分はセーブから数える。
+        """
+        with worlds.lock:
+            bucket = worlds.load(worlds.playthrough(app))
+            stored = bucket.get("underworld_done")
+            past = common.past_of(app, bucket)
+            known = set(past) | {str(quest_id) for quest_id in (bucket.get("underworld") or {})}
+        # 処刑場からの脱出も同じ控えに居る。名前（手引き役）が入っているのはそちらだけ（`rescue`）
+        kept = sum(1 for record in past.values() if not record.get("name"))
+        return max(stored if isinstance(stored, int) else 0, kept + len(older_jobs(app, known)))
+
     def unlocked_kinds(app):
-        return underworld.unlocked(wanted.total_weight(getattr(app, "player", None)),
-                                   cfg.UNDERWORLD_UNLOCK_PCT)
+        return underworld.unlocked(done_count(app), cfg.UNDERWORLD_UNLOCK_PCT)
+
+    # ---- 証拠隠滅
+    def loss_of(job):
+        return max(0, int(job.get("loss") or 0))
+
+    def covered(job):
+        """この仕事に証拠隠滅を頼んであるか。"""
+        return bool(cfg.UNDERWORLD_COVERUP_ENABLED and loss_of(job) and job.get("coverup"))
+
+    def coverup_pct(job):
+        return underworld.coverup_pct(loss_of(job), cfg.UNDERWORLD_COVERUP_PCT)
+
+    def turn_coverup(app, quest_id):
+        """証拠隠滅を頼む・頼まないを替える。次に作る仕事もこの選び方で始める。"""
+        with worlds.lock:
+            playthrough, jobs = jobs_of(app)
+            job = jobs.get(str(quest_id))
+            if not isinstance(job, dict):
+                return
+            job["coverup"] = worlds.load(playthrough)["underworld_coverup"] = not job.get("coverup")
+            worlds.save(playthrough)
+            write("underworld: job {} cover-up {}".format(quest_id, "on" if job["coverup"] else "off"))
+
+    def start_choices(app, view):
+        """ゲームの受注の選択肢（受ける / やめとく）に、証拠隠滅の入れ切りを足す。
+
+        掲示板の画面（窓口 `board` の `options`）と同じ控えを替えるので、どちらから受けても出ているとおりになる。
+        """
+        start = view.find(QUEST_START_SPEC)
+        args = (ui.spec_args(start) or []) if start is not None else []
+        if not cfg.UNDERWORLD_ENABLED or not cfg.UNDERWORLD_COVERUP_ENABLED or len(args) < 2 or str(args[0]) != QUEST_TYPE:
+            return None
+        quest_id = str(args[1])
+        with worlds.lock:
+            job = dict(jobs_of(app)[1].get(quest_id) or {})
+        if not job or not loss_of(job):
+            return None
+        base = env.quest_reward(ui.quest_value(ui.quest_of(app, quest_id), "difficulty"))
+        fee = board.fee(int(round((base or 0) * float(job.get("mult") or 1.0))), coverup_pct(job))
+        text = t(COVERUP_ON_LABEL, fee=ui.money(fee)) if covered(job) else t(COVERUP_OFF_LABEL, loss=loss_of(job))
+
+        def press(app):
+            turn_coverup(app, quest_id)
+            choices.repaint(app)
+            return None
+        return [choices.Choice(ui.rewrite_coins(text), on_press=press, place=choices.after(QUEST_START_SPEC))]
 
     def board_choices(app):
         """裏の依頼掲示板の一覧。素の掲示板（`DisplayQuestChoice`）と同じ並び:
@@ -246,13 +318,15 @@ def install(env):
             return None
         kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
         day, made = ui.game_day(app), job.get("day")
-        loss = max(0, int(job.get("loss") or 0))
-        town = ui.area_name(app, str(job.get("area") or ""), fallback=t(TOWN_FALLBACK), limit=None)
-        return {"kind": t(kind["name"]), "mult": float(job.get("mult") or 1.0),
+        loss, coverup = loss_of(job), covered(job)
+        options = [{"text": t(COVERUP_LABEL), "note": t(COVERUP_NOTE), "pct": coverup_pct(job), "on": coverup,
+                    "press": lambda app: turn_coverup(app, quest_id)}] if loss and cfg.UNDERWORLD_COVERUP_ENABLED else []
+        return {"options": options, "kind": t(kind["name"]), "mult": float(job.get("mult") or 1.0),
                 "days": max(0, made + DEADLINE_DAYS - day) if isinstance(made, int) and day is not None else None,
                 "summary": underworld.without_note(ui.quest_value(ui.quest_of(app, str(quest_id)),
                                                                   "request_summary", "")),
-                "rows": [(t(LOSS_LABEL, town=town), "-{}".format(loss), "loss")] if loss else []}
+                "rows": [(t(LOSS_LABEL), "±0" if coverup else "-{}".format(loss), "gain" if coverup else "loss")]
+                if loss else []}
 
     def close_board(app):
         write("underworld: closed the board")
@@ -285,7 +359,6 @@ def install(env):
             back_to_shop(app, "not at the office")
             return
         _facility, broker = found
-        player = getattr(app, "player", None)
         kinds = unlocked_kinds(app)
         if not kinds:
             screen.when_idle(app, lambda: show_board(app), proceed_on_timeout=True, tag="underworld board")
@@ -325,16 +398,17 @@ def install(env):
         with worlds.lock:
             playthrough, jobs = jobs_of(app)
             jobs[quest_id] = {"kind": kind["key"], "area": area_id, "mult": mult, "loss": loss,
-                              "client": ui.facility_owner(app, _facility)[0] or "", "day": ui.game_day(app)}
+                              "client": ui.facility_owner(app, _facility)[0] or "", "day": ui.game_day(app),
+                              "coverup": bool(worlds.load(playthrough).get("underworld_coverup"))}
             worlds.save(playthrough)
         quest = ui.quest_of(app, quest_id)
         summary = ui.quest_value(quest, "request_summary", "") or ""
         if isinstance(summary, str) and not underworld.has_note(summary):
             ui.set_quest_value(app, quest_id, "request_summary",
                                summary + underworld.note(kind, town, mult, loss, DEADLINE_DAYS))
-        write("underworld: made job {} {!r} kind {} x{} loss {} (weight {})".format(
+        write("underworld: made job {} {!r} kind {} x{} loss {} ({} done)".format(
             quest_id, ui.quest_value(quest, "quest_title", ""), kind["name"], mult, loss,
-            wanted.total_weight(player)))
+            done_count(app)))
         screen.busy_off(app, restore=False)
         screen.say(app, t(JOB_FOUND_TEXT, name=t(kind["name"]), mult=underworld.mult_text(mult),
                           town=t(TOWN_FALLBACK) if town == TOWN_FALLBACK else town,
@@ -382,29 +456,32 @@ def install(env):
             job = dict(jobs_of(app)[1].get(quest_id) or {}) or None
         if job is None:
             return None
-        memo = {"quest_id": quest_id, "job": job, "gold": ui.gold_of(app)}
+        memo = {"quest_id": quest_id, "job": job, "gold": ui.gold_of(app), "done": done_count(app)}
         reward["pending"] = {"mult": float(job.get("mult") or 1.0), "base": None, "want": None}
         return memo
 
     def quest_end_after(call):
-        """裏の仕事を片付けた。報酬に倍率を掛け、依頼の街の手配度を下げ、控えを捨てる（ローダの窓口 `quest_ends`。投げた回も）。"""
+        """裏の仕事を片付けた。報酬に倍率を掛け、証拠隠滅の費用を引くか依頼の街の手配度を下げ、控えを捨てる（ローダの窓口 `quest_ends`。投げた回も）。"""
         memo = call.memo
         if memo is None:
             return
         pending, reward["pending"] = reward["pending"], None
-        settle_job(call.app, memo["quest_id"], memo["job"], pending, memo["gold"])
+        settle_job(call.app, memo["quest_id"], memo["job"], pending, memo["gold"], memo["done"])
 
     quest_ends.on(env.owner + ":underworld", ctx, before=quest_end_before, after=quest_end_after,
                   always=True, write=write)
 
-    def settle_job(app, quest_id, job, pending, before_gold):
+    def settle_job(app, quest_id, job, pending, before_gold, before_done):
         kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
         after_gold = ui.gold_of(app)
         moved = (after_gold - before_gold) if isinstance(after_gold, int) and \
             isinstance(before_gold, int) else None
         want = pending.get("want") if pending else None
-        if want is not None and moved is not None and moved > 0 and want != moved:
-            ui.add_gold(app, want - moved, refresh=True)
+        paid_up = want is not None and moved is not None and moved > 0
+        fee = board.fee(want if paid_up else moved, coverup_pct(job)) if covered(job) else 0
+        change = (want - moved if paid_up else 0) - fee
+        if change:
+            ui.add_gold(app, change, refresh=True)
         write("underworld: job {} ({}) done; reward {} -> {} (x{}), the game paid {}".format(
             quest_id, kind["name"], pending.get("base") if pending else None, want,
             job.get("mult"), moved))
@@ -412,10 +489,13 @@ def install(env):
         area_id = str(job.get("area") or "")
         entry = ui.area_record(player, area_id)
         before = ui.lawfulness_of(entry)
-        loss = max(0, int(job.get("loss") or 0))
+        loss = loss_of(job)
         lines = []
-        if before is not None and loss and ui.set_lawfulness(entry, before - loss):
-            town = ui.area_name(app, area_id, fallback=t(TOWN_FALLBACK), limit=None)
+        town = ui.area_name(app, area_id, fallback=t(TOWN_FALLBACK), limit=None)
+        if covered(job):
+            write("underworld: cover-up {} kept the lawfulness of {} at {}".format(fee, area_id, before))
+            lines.append(ui.rewrite_coins(t(COVERUP_DONE_TEXT, fee=ui.money(fee), town=town)))
+        elif before is not None and loss and ui.set_lawfulness(entry, before - loss):
             write("underworld: lawfulness of {} {} -> {}".format(area_id, before, before - loss))
             lines.append(t(JOB_DONE_TEXT, town=town, name=t(kind["name"]), before=before,
                            after=before - loss))
@@ -426,10 +506,16 @@ def install(env):
             # 片付いた後も、依頼人と表に出さない依頼の印を残す（`client_rows` / `kept_off`）。
             common.remember_past(bucket, quest_id, ui.quest_value(ui.quest_of(app, quest_id), "quest_title", ""),
                                  client=job.get("client"))
-            # 片付けた数。裁判で司法取引（裏の事務所を売る）を持ちかけられるかに使う（`court`）。
-            done = bucket.get("underworld_done")
-            bucket["underworld_done"] = (done if isinstance(done, int) else 0) + 1
+            # 片付けた件数。種類の解禁（`done_count`）と、裁判で司法取引を持ちかけられるか（`court`）に使う。
+            bucket["underworld_done"] = before_done + 1
             worlds.save(playthrough)
+        known = [row["key"] for row in underworld.unlocked(before_done, cfg.UNDERWORLD_UNLOCK_PCT)]
+        fresh = [t(row["name"]) for row in underworld.unlocked(before_done + 1, cfg.UNDERWORLD_UNLOCK_PCT)
+                 if row["key"] not in known]
+        if fresh:
+            broker = ui.character_name(app, job.get("client"), limit=None, fallback=t(BROKER_FALLBACK))
+            write("underworld: {} job(s) done; new kinds {}".format(before_done + 1, fresh))
+            lines.append(t(UNLOCKED_TEXT, broker=broker, names=t(NAME_JOINT, _ctx="種類の並び").join(fresh)))
         if lines:
             screen.when_idle(app, lambda: [screen.say(app, line) for line in lines],
                              proceed_on_timeout=True, tag="underworld done")
@@ -559,5 +645,6 @@ def install(env):
     env.underworld_banned = banned
     env.on_refresh(on_refresh)
     env.on_offer(offer)
+    env.on_offer(start_choices)
     env.on_screen(BOARD_SCREEN, board_screen)
     env.on_labels(lambda app: OUR_LABELS)

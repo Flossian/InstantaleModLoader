@@ -400,6 +400,115 @@ finally:
         for name in ("underworld", "rescue", common.PAST_KEY):
             bucket.pop(name, None)
 
+# ---------------------------------------------------------------- 証拠隠滅と、片付けた件数での解禁
+print("[裏の仕事] 証拠隠滅と、片付けた件数での解禁")
+from instantale_modloader import quest_ends  # noqa: E402
+
+UNDER = office.underworld
+check("種類は片付けた件数で増える", [[row["key"] for row in UNDER.unlocked(done, 100)][-1] for done in (0, 1, 2, 3, 4, 6)]
+      == ["grave_robbing", "grave_robbing", "jailbreak", "jailbreak", "robbery", "assassination"])
+check("件数の調整 0 で全種類", len(UNDER.unlocked(0, 0)) == len(UNDER.KINDS))
+check("証拠隠滅は手配度 10 につき 1 割、全額は超えない",
+      [UNDER.coverup_pct(*row) for row in ((10, 10), (30, 10), (0, 10), (30, 100))] == [10.0, 30.0, 0.0, 100.0])
+
+
+def board_quest(qid, status="incomplete", **more):
+    return types.SimpleNamespace(id=qid, quest_title="仕事" + qid, difficulty=20, config={"status": status}, **more)
+
+
+def finish(qid, paid=2000):
+    """ゲームが依頼を終えて報酬を払うところまでを流し、足された本文を返す。"""
+    end = next(row for owner, row in quest_ends.GATE.entries() if owner.endswith(":underworld"))
+    call = types.SimpleNamespace(app=app, quest_id=qid, memo=None)
+    call.memo = end["before"](call)
+    said.append(entry_text("{}ゴールドの報酬を受け取った。".format(paid)))
+    app.player.gold += paid
+    app.world.quests[qid].config["status"] = "completed"
+    end["after"](call)
+
+
+def entry_text(text):
+    for handler in env.text_filters:
+        text, _drop = handler(text)
+    return text
+
+
+said = []
+record = {"lawfulness": 10}
+worlds = common._store()["worlds"]
+saved = (ui.quest_of, ui.area_record, env.screen.say, env.screen.when_idle, env.quest_reward)
+ui.quest_of = lambda a, qid: a.world.quests.get(str(qid))
+ui.area_record = lambda character, area_id: record
+env.screen.say = lambda a, line: said.append(line)
+env.screen.when_idle = lambda a, then, **kw: then()
+env.quest_reward = lambda difficulty: 2000
+try:
+    with worlds.lock:
+        key = worlds.playthrough(app)
+        bucket = worlds.load(key)
+        bucket.pop("underworld_done", None)
+        bucket["underworld"] = {"101": {"kind": "smuggling", "area": "6", "mult": 5.0, "loss": 10, "client": "1"},
+                                "102": {"kind": "grave_robbing", "area": "6", "mult": 5.0, "loss": 10, "client": "1"},
+                                "103": {"kind": "robbery", "area": "6", "mult": 8.0, "loss": 20, "client": "1", "coverup": True}}
+    app.world.quests = {qid: board_quest(qid) for qid in ("101", "102", "103")}
+    app.player.gold = 0
+    note = loader_board.notes(app, "101")
+    check("はじめは払わない。下がる手配度が出る", note["rows"] == [("手配度", "-10", "loss")]
+          and note["options"][0]["pct"] == 10.0 and not note["options"][0]["on"], note)
+    start = {"text": "受ける", "spec": Spec(office.QUEST_START_SPEC, [office.QUEST_TYPE, "101"])}
+    app.player.location = None
+    app.buttons = [start, {"text": "やめとく", "spec": Spec("Back")}]
+    app.refresh_choice_buttons()
+    check("ゲームの受注の選択肢では「受ける」の後ろに出る",
+          texts(app) == ["受ける", "証拠隠滅：頼まない（手配度 -10）", "やめとく"], texts(app))
+    app.press(1)
+    FakeClock.tick()
+    check("押すと入れ替わり、額が出る", texts(app)[1] == "証拠隠滅：頼む（-1,000ゴールド・手配されない）", texts(app))
+    note = loader_board.notes(app, "101")
+    check("掲示板の事情も同じ控えを見る", note["rows"] == [("手配度", "±0", "gain")] and note["options"][0]["on"], note)
+    check("次に作る仕事のために選び方を覚える", bucket.get("underworld_coverup") is True, bucket)
+    check("ほかの仕事の選び方は変わらない", not loader_board.notes(app, "102")["options"][0]["on"])
+    app.buttons = [{"text": "受ける", "spec": Spec(office.QUEST_START_SPEC, [office.QUEST_TYPE, "999"])}]
+    app.refresh_choice_buttons()
+    check("裏の仕事でない依頼には出さない", texts(app) == ["受ける"], texts(app))
+
+    finish("101")
+    check("払うと、倍率を掛けた報酬から引き、手配度は下がらない", app.player.gold == 9000 and record["lawfulness"] == 10,
+          (app.player.gold, record))
+    check("報酬の文は元の額で、証拠隠滅の行が続く", said[0] == "10000ゴールドの報酬を受け取った。"
+          and said[1].startswith("証拠隠滅の費用に1,000ゴールドを払った。") and len(said) == 2, said)
+    del said[:]
+    finish("102")
+    check("払わなければ全額で、手配度が下がる", app.player.gold == 19000 and record["lawfulness"] == 0,
+          (app.player.gold, record))
+    check("2件片付けると、増えた種類を事務所の主が知らせる",
+          said[-1] == "誰かから言伝が届いた。「いい腕だ。次からは破壊工作・脱獄の手引きの仕事も回してやる」", said)
+    entry.UNDERWORLD_COVERUP_ENABLED = False
+    check("設定を切ると選べない", loader_board.notes(app, "103")["options"] == []
+          and loader_board.notes(app, "103")["rows"] == [("手配度", "-20", "loss")], loader_board.notes(app, "103"))
+    finish("103")
+    check("設定を切ると、前に入れた仕事も手配される", record["lawfulness"] == -20 and app.player.gold == 35000,
+          (app.player.gold, record))
+    check("件数を控える", bucket["underworld_done"] == 3, bucket)
+    bucket.pop("underworld_done")
+    app.world.areas = {"6": types.SimpleNamespace(nodes={"1": types.SimpleNamespace(facilities={"9": facility})})}
+    app.world.quests["104"] = board_quest("104", "completed", client_name="誰か")
+    app.world.quests["105"] = board_quest("105", client_name="誰か")
+    bucket["underworld"] = {"105": {"kind": "smuggling", "area": "6", "mult": 5.0, "loss": 10, "client": "1"}}
+    common.remember_past(bucket, "106", "仕事106", name="手引き役")
+    app.world.quests["106"] = board_quest("106", "completed")
+    finish("105")
+    check("件数の控えが無ければ、セーブに残る片付いた仕事（前の版の分も）から数える。脱出は数えない",
+          bucket["underworld_done"] == 5, bucket["underworld_done"])
+finally:
+    entry.UNDERWORLD_COVERUP_ENABLED = True
+    ui.quest_of, ui.area_record, env.screen.say, env.screen.when_idle, env.quest_reward = saved
+    app.world.quests = {}
+    app.world.areas = {}
+    with worlds.lock:
+        for name in ("underworld", "underworld_done", "underworld_coverup", common.PAST_KEY):
+            bucket.pop(name, None)
+
 # ================================================================ 前の版
 print("[前の版] セーブから戻った前の版の印")
 app.player.location = None

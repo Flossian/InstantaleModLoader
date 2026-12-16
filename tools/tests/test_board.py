@@ -40,7 +40,7 @@ class Ctx:
 def main():
     board.reset()
     app = object()
-    plain = {"mult": 1.0, "stamina": None, "kind": None, "summary": None, "days": None, "rows": []}
+    plain = {"mult": 1.0, "stamina": None, "kind": None, "summary": None, "days": None, "rows": [], "options": []}
     check("誰も置いていなければ素の事情", board.notes(app, "1") == plain, board.notes(app, "1"))
     check("誰も出していなければ一覧は None", board.listing(app) is None)
 
@@ -64,6 +64,19 @@ def main():
 
     board.declare_notes("odd", Ctx(), lambda a, q: {"mult": 0, "stamina": -1, "days": True, "rows": None})
     check("読めない値は使わない", board.notes(app, "7") == got, board.notes(app, "7"))
+
+    turned = []
+    board.declare_notes("choice", Ctx(), lambda a, q: {"options": [
+        {"text": "証拠隠滅", "note": 3, "pct": 250, "on": 1, "press": turned.append}, {"text": "押せない"}, "x"]})
+    options = board.notes(app, 7)["options"]
+    check("選べることは形を揃え、押せない物は捨てる", len(options) == 1 and options[0]["pct"] == 100.0
+          and options[0]["on"] is True and options[0]["note"] == "", options)
+    options[0]["press"](app)
+    check("押すと置いた側の関数を呼ぶ", turned == [app])
+    board.withdraw("choice")
+    check("引く額は端数を切り捨て、読めない値は 0", [board.fee(*row) for row in
+          ((163345, 10.0), (100, 30), (7, 100), (None, 10), (100, None), (100, -5), (-5, 10))]
+          == [16334, 30, 7, 0, 0, 0, 0])
 
     def broken(*_args):
         raise KeyError("ledger")

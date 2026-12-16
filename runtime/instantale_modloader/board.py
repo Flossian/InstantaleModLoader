@@ -40,6 +40,12 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
 | `summary` | 依頼の概要の差し替え（MOD が概要に足した1行を除いた文など）。空文字なら、見せる概要が無い | 後の登録 |
 | `days` | 取り下げられるまでの日数 | 少ないほう |
 | `rows` | `[(見出し, 中身, 調子)]`。調子は `"gain"` / `"loss"` / None | 並べる |
+| `options` | 受ける前に入れ切りできること（下の辞書）の並び | 並べる |
+
+`options` の1件は `{"text": 文言, "note": 添え文（省ける）, "pct": 入れると報酬から引く割合（%。省けば 0）, "on": いま入っているか,
+"press": fn(app)}`。`press` は入れ切りを置いた側で替えるだけで、読む側はその後に事情を聞き直して描く。
+引く額は、置く側も読む側も `board.fee(報酬, pct)` で出す（画面の額と引く額を食い違わせない）。
+`mult` を掛けた後の報酬から引く。
 
 文は置く側が画面の言語に訳して渡す。
 
@@ -103,10 +109,27 @@ def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def fee(reward, pct):
+    """`options` の `pct`（%）で報酬から引く額。端数は切り捨てる。読めない値は 0。"""
+    if not _number(reward) or not _number(pct):
+        return 0
+    return int(max(0, reward) * min(100.0, max(0.0, pct)) / 100.0 + 1e-6)
+
+
+def _option(row):
+    """形を揃えた `options` の1件。文言か押したときの関数が無ければ None。"""
+    if not isinstance(row, dict) or not isinstance(row.get("text"), str) or not callable(row.get("press")):
+        return None
+    note, pct = row.get("note"), row.get("pct")
+    return {"text": row["text"], "note": note if isinstance(note, str) else "",
+            "pct": min(100.0, max(0.0, float(pct))) if _number(pct) else 0.0,
+            "on": bool(row.get("on")), "press": row["press"]}
+
+
 def notes(app, quest_id, story=False):
-    """その依頼（`story=True` なら物語の依頼）の事情をまとめた辞書。誰も置いていなければ、倍率 1.0 と空の `rows`（ほかは None）。"""
+    """その依頼（`story=True` なら物語の依頼）の事情をまとめた辞書。誰も置いていなければ、倍率 1.0 と空の `rows`・`options`（ほかは None）。"""
     store = _store()
-    out = {"mult": 1.0, "stamina": None, "kind": None, "summary": None, "days": None, "rows": []}
+    out = {"mult": 1.0, "stamina": None, "kind": None, "summary": None, "days": None, "rows": [], "options": []}
     for owner, (_ctx, fn) in window_entries(store["story_notes" if story else "notes"]):
         ok, got = window_call(store, owner, fn, app, str(quest_id))
         if not ok or not isinstance(got, dict):
@@ -124,6 +147,7 @@ def notes(app, quest_id, story=False):
         for row in got.get("rows") or ():
             if isinstance(row, (list, tuple)) and len(row) == 3:
                 out["rows"].append(tuple(row))
+        out["options"].extend(row for row in map(_option, got.get("options") or ()) if row is not None)
     return out
 
 

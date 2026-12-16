@@ -36,6 +36,7 @@ import zipfile
 # 名前はここからも引けるように再公開しておく。
 from . import GAME_TOPLEVEL as _GAME_TOPLEVEL
 from . import is_game_module, log, log_exc, write_json
+from .patch import loaded_modules
 
 GAME_TOPLEVEL = _GAME_TOPLEVEL
 
@@ -320,9 +321,7 @@ def probe_bug_sites() -> list[str]:
     lines.append("=" * 72)
     for keyword in KEYWORDS:
         hits: list[str] = []
-        for mod_name, module in list(sys.modules.items()):
-            if module is None:
-                continue
+        for mod_name, module in loaded_modules():
             # 約 4200 モジュール全部を対象にすると結果が埋もれる（試したところ
             # "Literal" は標準ライブラリや sympy に 486 件当たった）。
             # パッチする可能性のある範囲だけに絞る。
@@ -1219,10 +1218,10 @@ def dump(out_dir: str, *, backup: bool = True) -> str:
             if archived:
                 log("recon: archived the previous dump to {}".format(archived))
 
-    # 走査の途中で sys.modules が変化しても壊れないよう、先にコピーを取る。
+    # 走査の途中で sys.modules が変化しても壊れないよう、先にコピーを取る（`patch.loaded_modules`）。
     # 以降は `sys.modules` を直に引かず、この写し（`modules_by_name`）から引く。
     # 走査中にモジュールが消えると KeyError で dump 全体が止まるため。
-    snapshot = [(name, mod) for name, mod in list(sys.modules.items()) if mod is not None]
+    snapshot = loaded_modules()
     modules_by_name = dict(snapshot)
     game_names = sorted(name for name, _ in snapshot if is_game_module(name))
 

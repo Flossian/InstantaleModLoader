@@ -29,6 +29,8 @@
     フォルダ名。**例外は出ず、片方の機能が黙って効かなくなる**）
   * 名前のとおりに動かないゲームの旗（`in_shopping`）を条件に読んでいる
     （**店に寄った後、機能が黙って出なくなる**）
+  * `sys.modules` を直に回している（**ほかのスレッドの import と重なったときだけ
+    `RuntimeError` になり、そのフックや見張りが当たらない**）
   * `lang/*.json` の訳の表がソースの原文とずれている（抜け・不要・空の訳・埋め所の違い）か、
     翻訳関数に表で引けない形で渡している（印の無い定数・埋めた後やつないだ後の文・
     キーワードと埋め所の食い違い。本体は `i18n_extract.check_folder`。TECH.md §5.17）
@@ -190,6 +192,34 @@ def check_flag_reads(path):
                          t("旗 {flag!r} を読んでいる。{reason}。下ろして戻すだけなら行に '# {mark}' を付ける",
                            flag=flag, reason=t(UNTRUSTED_FLAGS[flag]), mark=FLAG_OK_MARK)))
     return problems
+
+
+def _is_sys_modules(node):
+    """`sys.modules`（`import sys as _sys` の形も）を指す式か。"""
+    return (isinstance(node, ast.Attribute) and node.attr == "modules"
+            and isinstance(node.value, ast.Name) and node.value.id.lstrip("_") == "sys")
+
+
+def check_module_scan(path):
+    """`sys.modules` を直に回していないか（`patch.loaded_modules` を使う。TECH.md §2.3）。
+
+    捕まえるのは `for` と内包表記で直に回す形と、`.items()` / `.values()` / `.keys()`。
+    後ろの3つは `list()` で囲んでも、組を作る途中で割り込まれる。
+    名前だけの写し `list(sys.modules)` と `sys.modules.copy()` は途中で割り込まれないので通す。
+    """
+    tree, _problem = _parse(path)
+    if tree is None:
+        return []
+    lines = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)) and _is_sys_modules(node.iter):
+            lines.add(node.iter.lineno)
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr in ("items", "values", "keys") and _is_sys_modules(node.func.value)):
+            lines.add(node.lineno)
+    return [(path, "line {}".format(line),
+             t("sys.modules を直に回している。ほかのスレッドの import と重なると RuntimeError になる。"
+               "patch.loaded_modules() を使う（TECH.md §2.3）")) for line in sorted(lines)]
 
 
 #: 選択肢の組み直しと押下。MOD は自分で包まず、ローダの窓口 `choices` に預ける（TECH.md §3.3.14）。
@@ -792,6 +822,7 @@ def main():
         probe = bool((found["manifests"][name] or {}).get("debug"))
         for path in _mod_files(name):
             mod_problems += check_file(path)
+            mod_problems += check_module_scan(path)
             if not probe:
                 mod_problems += check_flag_reads(path)
                 # 選択肢を自分で包む・古い口を使うのは note（`--strict` の CI では問題に数える）
@@ -817,6 +848,7 @@ def main():
         for filename in sorted(os.listdir(loader_dir)):
             if filename.endswith(".py"):
                 problems += check_flag_reads(os.path.join(loader_dir, filename))
+                problems += check_module_scan(os.path.join(loader_dir, filename))
         # ローダ自身の訳の表（`runtime/instantale_modloader/lang/`）
         problems += check_lang(loader_dir)
         # ここから下は**全体を見る検査**。`--only` のときは走らせない

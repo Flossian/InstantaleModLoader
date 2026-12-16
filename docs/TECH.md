@@ -357,6 +357,12 @@ MOD とローダ本体の両方を見る。
 `in_shopping` を「忙しい」と読むと、店に寄った後に機能が出なくなる。
 `300_` / `404_` / `309_` / `336_` / ModFacility で起きたので、書いた時点で止める（§6.4）。
 
+`sys.modules` を直に回すコードもエラーにする（`check_module_scan`。MOD・計測 MOD・ローダ本体のすべてを見る）。
+ほかのスレッドの import と重なると `RuntimeError: dictionary changed size during iteration` になる。
+`list(sys.modules.items())` も途中で割り込まれるので、写しにならない。
+代わりに `patch.loaded_modules(match)` を使う（名前を先に写し、`match(名前)` が真のモジュールを `(名前, モジュール)` で返す）。
+経緯は VERIFICATION.md §3.160。
+
 選択肢の組み直し・押下（`InstantaleApp.refresh_choice_buttons` / `on_button_press`）を自分でフックする MOD と、連携 API `choices` の古い引数（`choices.provide` の `presses=` / `trim=`）を使う MOD は `note` に出す（`check_choice_ways`。2026-10-21〜）。
 捕まえるのはフックの対象の文字列（`ctx.wrap(...)` と、フックする関数へ渡す文字列）、元の関数を `unwrap` で取り出す呼び出し、`provide` の2つの引数。
 自分でフックすると連携 API が組んだボタンを外せず（`claim` でも残る）、古い引数はマークがロードで消える（§3.3.14）。
@@ -1856,6 +1862,7 @@ board.declare_listing(owner, ctx, fn)    # 一覧を出す側。fn(app) -> {"tit
 board.notes(app, quest_id)               # 読む側。まとめた事情（下の表の鍵がすべて在る）
 board.notes(app, quest_id, story=True)   # 読む側。物語の依頼の事情
 board.listing(app)                       # 読む側。いま出ている MOD の一覧（`owner` を足す）/ None
+board.fee(reward, pct)                   # 両方。`options` の `pct` で報酬から引く額（端数は切り捨て）
 ```
 
 掲示板を自分の画面で見せる MOD（`931_quest_board`）は、ゲームの選択肢に出ている依頼を読んで描く。
@@ -1870,8 +1877,13 @@ board.listing(app)                       # 読む側。いま出ている MOD �
 | `summary` | 依頼の概要の差し替え（MOD が概要に足した1行を除いた文など）。空文字なら、見せる概要が無い | 後の登録 |
 | `days` | 取り下げられるまでの日数 | 少ないほう |
 | `rows` | `(見出し, 中身, 調子)` の並び。調子は `"gain"` / `"loss"` / None | 並べる |
+| `options` | 受ける前に入れ切りできることの並び。1件は `{"text", "note", "pct", "on", "press"}` | 並べる |
 
 文は、置く側が画面の言語に訳して渡す。
+`options` は、`336_` の証拠隠滅のように、報酬の一部と引き換えに条件を変えるもの。
+`pct` は入れたときに報酬（倍率を掛けた後）から引く割合（%）で、省けば 0。
+`press(app)` は入れ切りを置いた側で替えるだけで、読む側は押した後に事情を聞き直して描く。
+引く額は両方が `board.fee` で出す（画面に出した額と、片付けたときに引く額が1ゴールドもずれないように）。
 検査は `test_board.py`。
 
 | 決まり | 理由 |
@@ -4402,6 +4414,7 @@ python tools/check_tool_screens.py --only 322   名前に 322 を含む MOD だ�
 同じオブジェクトを指しているだけの無関係な名前まで張り替わる。
 対象のトップレベルを足しているのは、ゲーム以外を狙うパッチのため（`kivy.input.providers.wm_common` の複製束縛は kivy の中にある）。
 全部を走査したいときは `alias_scan="all"` を明示する。
+走査は `patch.loaded_modules` で名前を先に写し、範囲に入るモジュールだけを引く（§2.3）。
 
 ### 4.2 テストで identity 比較を使わない
 

@@ -618,14 +618,17 @@ def scene_english_world():
                   and "「" not in brief, brief)
             note = underworld.note(smuggling, "Rivertown", 5, 10, 30)
             check("英語: 依頼の概要の1行は英語", note == (
-                "\n\n[Underworld job: Smuggling] The reward is 5x the going rate. Completing it will get you wanted "
-                "in Rivertown (lawfulness -10). It will be withdrawn 30 days after it was brought in."), note)
+                "\n\n[Underworld job: Smuggling] The reward is 5x the going rate. If evidence is left behind, "
+                "your lawfulness in Rivertown drops by 10. It will be withdrawn 30 days after it was brought in."), note)
             check("どの言語の1行も二重に足さない", underworld.has_note("..." + note)
                   and underworld.has_note("..." + ja_note) and not underworld.has_note("..."))
             check("掲示板に渡す概要は、足した1行と写った見出しを除く", [underworld.without_note(text) for text in (
                 "荷を運ぶ。" + ja_note, "Carry it." + note, "【裏の仕事】荷を運ぶ。" + ja_note,
                 "【裏の仕事・非公開】荷を運ぶ。", "[Underworld Job] Carry it." + note)]
                   == ["荷を運ぶ。", "Carry it.", "荷を運ぶ。", "荷を運ぶ。", "Carry it."])
+            check("前の版の1行も除く", underworld.without_note(
+                "荷を運ぶ。\n\n【裏の仕事：密輸】報酬は表の相場の5倍。片付ければ町で手配される（手配度 -10）。"
+                "持ち込まれてから30日で取り下げられる。") == "荷を運ぶ。")
             check("足した1行だけの概要は空になる", [underworld.without_note(text) for text in (
                 ja_note, note, "【裏の仕事】" + ja_note)] == ["", "", ""], underworld.without_note(ja_note))
             check("足した1行と同じ形の見出しが写っていても、本文は残す", [underworld.without_note(text) for text in (

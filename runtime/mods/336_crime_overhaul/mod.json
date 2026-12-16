@@ -459,8 +459,8 @@
       "type": "bool",
       "default": true,
       "label": {"ja": "裏の事務所で裏の仕事を受けられる", "en": "Underworld jobs"},
-      "note": {"ja": "裏の事務所の「裏の依頼掲示板」から受けられる。種類は手配の重さの合計で増える。密輸・盗掘は誰でも。破壊工作・脱獄の手引きは10から。強盗は20、暗殺は40から",
-               "en": "Underworld offices' \"underworld board\" (not yet implemented by the game) offers jobs. Kinds unlock with your total wanted weight (smuggling and grave robbing for anyone, sabotage and jailbreak at 10, robbery at 20, assassination at 40)"}
+      "note": {"ja": "裏の事務所の「裏の依頼掲示板」から受けられる。種類は片付けた件数で増える。密輸・盗掘は最初から。破壊工作・脱獄の手引きは2件から。強盗は4件、暗殺は6件から",
+               "en": "Underworld offices' \"underworld board\" (not yet implemented by the game) offers jobs. Kinds unlock as you finish jobs (smuggling and grave robbing from the start, sabotage and jailbreak after 2, robbery after 4, assassination after 6)"}
     },
     "UNDERWORLD_REWARD_PCT": {
       "type": "int",
@@ -480,14 +480,30 @@
       "note": {"ja": "片付けたときに依頼の街で下がる手配度に掛ける。密輸・盗掘10、破壊工作・脱獄の手引き・強盗20。暗殺30",
                "en": "Scales the lawfulness lost in the job's town (10 smuggling and grave robbing, 20 sabotage, jailbreak and robbery, 30 assassination)"}
     },
+    "UNDERWORLD_COVERUP_ENABLED": {
+      "type": "bool",
+      "default": true,
+      "label": {"ja": "証拠隠滅で手配を避けられる", "en": "Cover-up"},
+      "note": {"ja": "裏の仕事を受ける前に「証拠隠滅を頼む」を選べる。報酬の一部を回す代わりに、片付けても手配度が下がらない",
+               "en": "Before taking a job you can choose to have the evidence covered up: part of the reward goes to it, and finishing the job costs no lawfulness"}
+    },
+    "UNDERWORLD_COVERUP_PCT": {
+      "type": "int",
+      "default": 10,
+      "min": 0,
+      "max": 100,
+      "label": {"ja": "証拠隠滅の費用の割合（%）", "en": "Cover-up cost (%)"},
+      "note": {"ja": "下がるはずの手配度10につき、報酬から引く割合。10なら密輸・盗掘は報酬の1割。破壊工作・脱獄の手引き・強盗は2割、暗殺は3割",
+               "en": "Share of the reward per 10 lawfulness avoided. At 10: 10% for smuggling and grave robbing, 20% for sabotage, jailbreak and robbery, 30% for assassination"}
+    },
     "UNDERWORLD_UNLOCK_PCT": {
       "type": "int",
       "default": 100,
       "min": 0,
       "max": 1000,
-      "label": {"ja": "解禁に要る手配の重さの調整（%）", "en": "Unlock threshold scale (%)"},
-      "note": {"ja": "種類ごとの解禁の重さに掛ける。0なら全種類を最初から受けられる",
-               "en": "Scales the per-kind unlock weights. 0 opens every kind from the start"}
+      "label": {"ja": "解禁に要る件数の調整（%）", "en": "Unlock threshold scale (%)"},
+      "note": {"ja": "種類ごとの解禁に要る、片付けた件数に掛ける。0なら全種類を最初から受けられる",
+               "en": "Scales the number of finished jobs each kind needs. 0 opens every kind from the start"}
     },
     "UNDERWORLD_SEARCH_BELOW": {
       "type": "int",

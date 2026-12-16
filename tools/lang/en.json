@@ -14,6 +14,7 @@
   "stays.on(owner, ctx, (stays.REST,), ...)（月数と部屋は stays が控える）": "stays.on(owner, ctx, (stays.REST,), ...) (stays keeps the months and the room)",
   "choices.listing() / View.listing（一覧の種類の印）": "choices.listing() / View.listing (the mark for the kind of list)",
   "{target!r} を自分で包んでいる。ローダの窓口 {window} に前後の処理を預ける（TECH.md §3.3.21）": "Wraps {target!r} itself. Hand the before/after handling to the loader's {window} (TECH.md §3.3.21)",
+  "sys.modules を直に回している。ほかのスレッドの import と重なると RuntimeError になる。patch.loaded_modules() を使う（TECH.md §2.3）": "Iterates over sys.modules directly, which raises RuntimeError when another thread imports at the same time. Use patch.loaded_modules() (TECH.md §2.3)",
   "オブジェクトではない": "Not an object",
   "\"entry\" が無い": "\"entry\" is missing",
   "\"entry\" が指す {entry!r} が無い": "{entry!r} named by \"entry\" does not exist",

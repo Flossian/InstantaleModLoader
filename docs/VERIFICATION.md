@@ -136,7 +136,7 @@
 | `333_equipment_slots` | 成立（版27 まで、自由枠も。版32 の装備欄の使い回しも）。残るのは所持品が満杯のとき（[§3.70](verification/3.70.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `334_colosseum_custom` | 15項目とも成立。残るのは窓口への移し替え（[§3.113](verification/3.113.md)）と本文の1行（闘技場のある世界で未。[§3.133](verification/3.133.md)） |
 | `335_player_portrait_regenerate` | 一通り成立（描き方の一覧・Shift でタグを作り直すも。[§2.94](verification/2.94.md)） |
-| `336_crime_overhaul` | 大半が成立。残るのは [§3.84](verification/3.84.md) の冒頭・窓口への移し替え（[§3.113](verification/3.113.md)）・脱出の依頼人（[§3.115](verification/3.115.md)）・受注期限（版4。[§3.84](verification/3.84.md) の 71）・字数切りの撤去（[§3.128](verification/3.128.md)）・脱出と同房者の窓口（[§3.133](verification/3.133.md)）・`309_` / `316_` の取り込み（[§3.136](verification/3.136.md)）・裏の事務所の衛兵と追手の停止（[§3.137](verification/3.137.md)） |
+| `336_crime_overhaul` | 大半が成立。残るのは [§3.84](verification/3.84.md) の冒頭・窓口への移し替え（[§3.113](verification/3.113.md)）・脱出の依頼人（[§3.115](verification/3.115.md)）・受注期限（版4。[§3.84](verification/3.84.md) の 71）・字数切りの撤去（[§3.128](verification/3.128.md)）・脱出と同房者の窓口（[§3.133](verification/3.133.md)）・`309_` / `316_` の取り込み（[§3.136](verification/3.136.md)）・裏の事務所の衛兵と追手の停止（[§3.137](verification/3.137.md)）・件数での解禁の残り（版10。[§3.84](verification/3.84.md) の 29） |
 | `337_conversation_affinity` | 10項目とも成立。版2 の連携 API `talk_summary` も成立（[§3.89](verification/3.89.md) / [§2.91](verification/2.91.md)） |
 | `338_town_incidents` | 版2 まで成立。残るのは #10 の引き直しと #1 の手のマウス（[§3.97](verification/3.97.md)）・窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `339_town_factions` | 13項目・ウィンドウ・住人の立場 #17・刺客 #21〜#26 は成立。残るのは #16・#18 の口ぶり（[§3.98](verification/3.98.md)）・追手を作る場面（[§3.133](verification/3.133.md)）・OpenAI 互換サーバーの件数の上限（オフラインまで。[§3.135](verification/3.135.md)） |
@@ -427,6 +427,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.157 MOD の画面を開くときの字の描画](verification/3.157.md)
 - [3.158 店の棚に入らない品の並べ方と、鍛冶屋の初めての品揃えの数（`152_`・`340_`）](verification/3.158.md)
 - [3.159 必須施設以外の主に種が付かない件と、町ごと種が無視される件（`132_`）](verification/3.159.md)
+- [3.160 モジュールの一覧の走査が import と重なると、フックが当たらない](verification/3.160.md)
 <!-- verification-index: end -->
 
 ---

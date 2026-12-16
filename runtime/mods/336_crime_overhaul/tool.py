@@ -67,7 +67,7 @@ GROUPS = (
     ("fence", i18n.mark("盗品買取商", _ctx="機能"), "FENCE_ENABLED", ("FENCE_",),
      i18n.mark("裏の事務所で、盗品を買い取ってもらう")),
     ("underworld", i18n.mark("裏の仕事", _ctx="機能"), "UNDERWORLD_ENABLED", ("UNDERWORLD_",),
-     i18n.mark("裏の事務所の「裏の依頼掲示板」から、手配の重さに応じた裏の仕事を受ける")),
+     i18n.mark("裏の事務所の「裏の依頼掲示板」から、裏の仕事を受ける。種類は片付けるほど増える")),
     ("guard", i18n.mark("衛兵の買収"), "GUARD_BRIBE_ENABLED", ("GUARD_BRIBE_",),
      i18n.mark("衛兵に見つかったとき、金を握らせて見逃してもらう")),
     ("custody", i18n.mark("捕まったとき"), "CUSTODY_DISBAND", ("CUSTODY_",),

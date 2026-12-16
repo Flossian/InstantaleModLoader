@@ -309,6 +309,23 @@ def test_underworld():
           and job["cost"] == 2 and job["summary"] == "運ぶ" and job["rows"] == [("手配度", "-10", "loss")], job)
     check("探すと「やめる」を読み分ける", [(row["text"], row["plus"]) for row in win.model["others"]]
           == [("裏の仕事を探す", True)], win.model["others"])
+    state = {"on": False}
+
+    def turn(_app):
+        state["on"] = not state["on"]
+    board.declare_notes("coverup", ctx, lambda a, q: {"options": [
+        {"text": "証拠隠滅を頼む", "note": "手配されない", "pct": 10.0, "on": state["on"], "press": turn}]})
+    win.on["select"](("settlement_quest", "1"))
+    job = win.model["quests"][0]
+    check("受ける前に選べること。入れるまで報酬は変わらない", job["reward"] == "12,500G"
+          and [(row["text"], row["fee"], row["on"]) for row in job["options"]] == [("証拠隠滅を頼む", "-1,250G", False)], job)
+    win.on["option"](job["options"][0]["press"])
+    job = win.model["quests"][0]
+    check("入れると、その場で報酬から引いて描き直す", Window.last is win and job["reward"] == "11,250G"
+          and job["options"][0]["on"], job)
+    win.on["option"](job["options"][0]["press"])
+    check("もう一度押すと戻る", win.model["quests"][0]["reward"] == "12,500G", win.model["quests"][0])
+    board.withdraw("coverup")
     board.declare_notes("crime", ctx, lambda a, q: {"summary": ""})
     win.on["select"](("settlement_quest", "1"))
     check("見せる概要が無ければ、元の概要に戻さない", win.model["quests"][0]["summary"] == "", win.model["quests"][0])

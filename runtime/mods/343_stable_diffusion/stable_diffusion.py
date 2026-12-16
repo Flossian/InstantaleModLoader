@@ -631,13 +631,13 @@ def apply(ctx):
 
     def creature_modules():
         """入口（`image_generation_creature`）を持つモジュール。"""
-        return [name for name in sys.modules
-                if name.endswith(".image_generation_creature")]
+        return [name for name, _module in loader_patch.loaded_modules(
+            lambda name: name.endswith(".image_generation_creature"))]
 
     def background_modules():
         """背景の入口（`image_generation_background`）を持つモジュール。"""
-        return [name for name in sys.modules
-                if name.endswith(".image_generation_background")]
+        return [name for name, _module in loader_patch.loaded_modules(
+            lambda name: name.endswith(".image_generation_background"))]
 
     def kind_now():
         """入口の印。無ければ呼び出し元のファイル名から。"""

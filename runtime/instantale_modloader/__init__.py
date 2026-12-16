@@ -1935,7 +1935,7 @@ def _load_mod_file(path: str, folder: str | None = None):
     # 分割した mod を直して注入し直したのに、
     # 入口が呼ぶ関数だけ古いままで AttributeError になる（分割した mod ＝ `116_` /
     # `307_` / `309_` が該当する）。
-    for cached in [key for key in sys.modules if key.startswith(name + ".")]:
+    for cached in [key for key in list(sys.modules) if key.startswith(name + ".")]:
         sys.modules.pop(cached, None)
     sys.modules[name] = module
     try:

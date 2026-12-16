@@ -618,6 +618,24 @@ def _alias_scope(target: str, mode: Any) -> set[str] | None:
     return set(GAME_TOPLEVEL) | {top}
 
 
+def loaded_modules(match: Any = None) -> list[tuple[str, Any]]:
+    """今読み込まれているモジュールの (名前, モジュール) の並び。`match(名前)` が真のものだけ（省けば全部）。
+
+    `sys.modules` を回すときは必ずこれを使う（`tools/check_mods.py` が見る）。
+    ほかのスレッドの import で増えるので、先に名前だけを写す。
+    `list(sys.modules.items())` は写しにならない。1件ごとに組を作るので途中で GC が走ることがあり、
+    その後始末が GIL を手放した隙に増えると `RuntimeError` になる（VERIFICATION.md §3.160）。
+    """
+    found = []
+    for name in list(sys.modules):
+        if match is not None and not match(name):
+            continue
+        module = sys.modules.get(name)
+        if module is not None:
+            found.append((name, module))
+    return found
+
+
 def rebind_aliases(old: Any, new: Any, *, skip: Any = None,
                    scope: set[str] | None = None) -> list[str]:
     """まだ old を指しているモジュール変数を全て new に張り替える。
@@ -633,22 +651,18 @@ def rebind_aliases(old: Any, new: Any, *, skip: Any = None,
         return []
 
     rebound: list[str] = []
-    # 走査中に sys.modules が変化することがあるので、list() でコピーしてから回す。
-    for mod_name, module in list(sys.modules.items()):
-        if module is None or module is skip:
-            continue
-        if scope is not None and mod_name.split(".")[0] not in scope:
+    in_scope = None if scope is None else (lambda name: name.split(".")[0] in scope)
+    for mod_name, module in loaded_modules(in_scope):
+        if module is skip:
             continue
         try:
-            namespace = vars(module)
+            # モジュールの変数もほかのスレッドが足す。`copy()` は途中で割り込まれない（`loaded_modules` と同じ理由）。
+            namespace = vars(module).copy()
         except Exception:
             continue      # vars() が使えないモジュール（拡張など）は飛ばす
-        try:
-            # `is` で比べている。
-            # 同じ値を持つ別の関数まで巻き込まないため。
-            hits = [k for k, v in list(namespace.items()) if v is old]
-        except Exception:
-            continue
+        # `is` で比べている。
+        # 同じ値を持つ別の関数まで巻き込まないため。
+        hits = [k for k, v in namespace.items() if v is old]
         for key in hits:
             try:
                 setattr(module, key, new)

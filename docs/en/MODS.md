@@ -6336,16 +6336,19 @@ You received a 20,000 gold reward. (8 times the base reward of 2,500)
 The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfulness -20 → -40)
 ```
 
-| Type | What you do | Unlocked at (total bounty weight) | Reward | Lawfulness |
-|---|---|---|---|---|
-| Smuggling | Bring in contraband | Anyone | 5x | -10 |
-| Grave robbing | Plunder forbidden tombs and ruins | Anyone | 5x | -10 |
-| Sabotage | Burn or blow up warehouses, forts, and sluice gates | 10 | 7x | -20 |
-| Jailbreak assistance | Take a prisoner out of a prison | 10 | 7x | -20 |
-| Robbery | Break into mansions, caravans, and safes | 20 | 8x | -20 |
-| Assassination | Eliminate a target | 40 | 10x | -30 |
+| Type | What you do | Unlocked after (jobs finished) | Reward | Lawfulness | Cover-up cost |
+|---|---|---|---|---|---|
+| Smuggling | Bring in contraband | From the start | 5x | -10 | 10% |
+| Grave robbing | Plunder forbidden tombs and ruins | From the start | 5x | -10 | 10% |
+| Sabotage | Burn or blow up warehouses, forts, and sluice gates | 2 | 7x | -20 | 20% |
+| Jailbreak assistance | Take a prisoner out of a prison | 2 | 7x | -20 | 20% |
+| Robbery | Break into mansions, caravans, and safes | 4 | 8x | -20 | 20% |
+| Assassination | Eliminate a target | 6 | 10x | -30 | 30% |
 
 - The type is chosen from among those you can take. The reward is the game's reward at the time of return multiplied by the multiplier, and finishing the job lowers the lawfulness of the quest's town
+- Jobs finished in every town are counted together. When new types open, word comes from the office's keeper
+- If you turn on `Cover up the evidence` before taking a job, part of the reward goes to it and finishing the job does not lower your lawfulness. It is paid when you finish, and a job you give up on costs nothing. The next job starts with your last choice
+- You switch the cover-up with the check above `Take it` on the board of `931_quest_board`, or by pressing `Cover-up: no` below the accept button in the game's choices
 - `Look for a job` appears only when you have fewer than 2 unfinished underworld jobs (the same rule as the guild board)
 - An underworld job is withdrawn 30 days after it is brought in, and disappears from the list (one stay at an inn advances 30 days). If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
 - It does not appear on the guild board

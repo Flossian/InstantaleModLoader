@@ -14,7 +14,7 @@
   一覧が掲示板でなくなれば画面を閉じる
 - 「受ける」は、依頼のボタンを押し、並んだ受注の選択肢（`QuestStartManager`）の「受ける」も続けて押す。
   その間は画面を出さない。並ばなければゲームの画面に任せる
-- 裏の一覧・報酬の倍率・減るスタミナは、ローダの窓口 `board` から、街の出来事は `quest_claims` から読む
+- 裏の一覧・報酬の倍率・減るスタミナ・受ける前に選べること（証拠隠滅）は、ローダの窓口 `board` から、街の出来事は `quest_claims` から読む
 - 行き先の絵がまだ無ければ、選んでいる依頼から順に、入口の絵を裏で1枚ずつ描く（ローダの `imagegen.draw_background`）。
   描くのは掲示板を開いている間だけで、置き場はゲームが着いた時に描くのと同じ
 - セーブには書き込まない（控えも持たない）
@@ -282,6 +282,14 @@ def apply(ctx):
         if notes["days"] is not None:
             tags.append((t(TAG_DAYS, days=int(notes["days"])), None))
         reward = reward_of(difficulty, notes["mult"])
+        options, paid = [], 0
+        for row in notes["options"]:
+            fee = board.fee(reward, row["pct"])
+            paid += fee if row["on"] else 0
+            options.append({"text": row["text"], "note": row["note"], "on": row["on"], "press": row["press"],
+                            "fee": "-" + ui.rewrite_coins(MONEY.format(ui.money(fee))) if fee else ""})
+        if reward is not None:
+            reward = max(0, reward - paid)
         cost = notes["stamina"]
         if cost is None and player["now"] is not None and player["most"]:
             cost = rules.game_cost(player["now"], player["most"])
@@ -294,7 +302,7 @@ def apply(ctx):
                 "difficulty": int(difficulty) if difficulty is not None else None,
                 "level": int(player["level"]) if player["level"] is not None else None,
                 "reward": ui.rewrite_coins(MONEY.format(ui.money(reward))) if reward is not None else "",
-                "cost": int(cost) if cost else None, "rows": notes["rows"],
+                "cost": int(cost) if cost else None, "rows": notes["rows"], "options": options,
                 "danger": rules.danger(difficulty, player["level"]), "drawing": False,
                 "picture": picture_in(app, "backgrounds", rules.entrances(area), "image.png")}
 
@@ -403,6 +411,14 @@ def apply(ctx):
         view["selected"] = key
         sync(ui.find_app())
 
+    def turn(option):
+        """受ける前に選べること（窓口 `board` の `options`）を入れ切りする。中身は置いた MOD が持つ。"""
+        app = ui.find_app()
+        if ui.busy_signals(app):
+            return
+        option(app)
+        sync(app)
+
     def press_other(index):
         app = ui.find_app()
         found = read_board(app)
@@ -460,7 +476,8 @@ def apply(ctx):
 
     # Kivy の押下から呼ばれる。ここで投げるとゲームごと落ちる
     handlers = {name: (lambda arg, _fn=fn: screen.guarded(lambda: _fn(arg)))
-                for name, fn in (("select", select), ("accept", accept), ("press", press_other))}
+                for name, fn in (("select", select), ("accept", accept), ("press", press_other),
+                                 ("option", turn))}
 
     # ------------------------------------------------------------ 本文の知らせ
     def listen(text, _app):

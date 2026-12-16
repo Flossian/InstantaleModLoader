@@ -917,7 +917,7 @@ def apply(ctx):
             nones = sorted(k for k, v in vars(module).items()
                            if v is None and not k.startswith("_"))
             write("diag: llm_manager globals that are None: {}".format(nones))
-        loaded = sorted(m for m in _sys.modules if "request_llm" in m or "llama_cpp" in m)
+        loaded = sorted(m for m in list(_sys.modules) if "request_llm" in m or "llama_cpp" in m)
         write("diag: provider modules loaded: {}".format(loaded))
         cls = ui.cls_of("AIManager")
         write("diag: AIManager class {} public {}".format(

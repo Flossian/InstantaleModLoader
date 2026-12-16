@@ -12,7 +12,7 @@ from instantale_modloader import i18n, llm
 t = i18n.translator(__file__)
 
 #: 種類の表。並びは解禁の軽い順。
-#: `unlock` は解禁に要る手配の重さの合計（`wanted.total_weight`）、`mult` は報酬の倍率、
+#: `unlock` は解禁に要る、片付けた裏の仕事の件数（その主人公の合計）、`mult` は報酬の倍率、
 #: `loss` はクリアしたときに依頼の街で下がる手配度。設定の調整（%）はこれに掛ける。
 #: `name` は生成のプロンプトと依頼の概要にも入るので値は原文のまま持ち、画面に出す所でだけ訳す（`office`）。
 #: 生成のプロンプトと概要に入る文は、その言語で lang/ の表から引く（名前は文脈 prompt のキー。`PROMPT_NAMES`）。
@@ -23,16 +23,16 @@ KINDS = (
     {"key": "grave_robbing", "name": i18n.mark("盗掘"), "unlock": 0, "mult": 5, "loss": 10,
      "brief": i18n.mark("立ち入りを禁じられた墓所や封じられた遺跡を荒らし、副葬品を持ち出す"),
      "enemies": i18n.mark("墓守・遺跡の番人・眠りを妨げられた死者など"), "boss": i18n.mark("墓所や遺跡の守護者")},
-    {"key": "sabotage", "name": i18n.mark("破壊工作"), "unlock": 10, "mult": 7, "loss": 20,
+    {"key": "sabotage", "name": i18n.mark("破壊工作"), "unlock": 2, "mult": 7, "loss": 20,
      "brief": i18n.mark("倉庫・砦・水門などに忍び込み、焼き討ちか爆破で使い物にならなくする"),
      "enemies": i18n.mark("警備兵・見張り・番兵など"), "boss": i18n.mark("守備の責任者")},
-    {"key": "jailbreak", "name": i18n.mark("脱獄の手引き"), "unlock": 10, "mult": 7, "loss": 20,
+    {"key": "jailbreak", "name": i18n.mark("脱獄の手引き"), "unlock": 2, "mult": 7, "loss": 20,
      "brief": i18n.mark("牢獄へ潜り込み、捕らわれた者を連れ出す。帰り道も追手がかかる"),
      "enemies": i18n.mark("看守・獄卒・牢の番兵など"), "boss": i18n.mark("典獄長")},
-    {"key": "robbery", "name": i18n.mark("強盗"), "unlock": 20, "mult": 8, "loss": 20,
+    {"key": "robbery", "name": i18n.mark("強盗"), "unlock": 4, "mult": 8, "loss": 20,
      "brief": i18n.mark("商家の屋敷・商隊・金庫に押し入り、財貨を奪う"),
      "enemies": i18n.mark("衛兵・私兵・用心棒など"), "boss": i18n.mark("金庫番か警護隊長")},
-    {"key": "assassination", "name": i18n.mark("暗殺"), "unlock": 40, "mult": 10, "loss": 30,
+    {"key": "assassination", "name": i18n.mark("暗殺"), "unlock": 6, "mult": 10, "loss": 30,
      "brief": i18n.mark("標的の屋敷や隠れ家へ潜り込み、標的を始末する"),
      "enemies": i18n.mark("護衛・刺客・番兵など"), "boss": i18n.mark("標的本人かその護衛長")},
 )
@@ -51,7 +51,7 @@ PROMPT_NAMES = (i18n.mark("密輸", _ctx="prompt"), i18n.mark("盗掘", _ctx="pr
 NOTE_MARK = i18n.mark("【裏の仕事：")
 TOWN_FALLBACK = i18n.mark("この街")
 BROKER_FALLBACK = i18n.mark("素性を明かさない人物")
-NOTE_TEXT = i18n.mark("\n\n【裏の仕事：{name}】報酬は表の相場の{mult}倍。片付ければ{town}で手配される（手配度 -{loss}）。"
+NOTE_TEXT = i18n.mark("\n\n【裏の仕事：{name}】報酬は表の相場の{mult}倍。証拠が残れば{town}の手配度が {loss} 下がる。"
                       "持ち込まれてから{days}日で取り下げられる。")
 
 BRIEF_TEXT = i18n.mark(
@@ -79,10 +79,15 @@ def scaled(value, pct):
     return max(0, int(round(value * max(0, pct) / 100.0)))
 
 
-def unlocked(total_weight, unlock_pct):
-    """いまの手配の重さの合計で受けられる種類（表の並び）。"""
-    weight = max(0, int(total_weight or 0))
-    return [kind for kind in KINDS if weight >= scaled(kind["unlock"], unlock_pct)]
+def unlocked(done, unlock_pct):
+    """裏の仕事を `done` 件片付けた主人公が受けられる種類（表の並び）。"""
+    count = max(0, int(done or 0))
+    return [kind for kind in KINDS if count >= scaled(kind["unlock"], unlock_pct)]
+
+
+def coverup_pct(loss, per_ten):
+    """証拠隠滅の費用に回す割合（%）。下がるはずの手配度 10 につき、報酬の `per_ten` %。全額は超えない。"""
+    return min(100.0, max(0, loss) * max(0, per_ten) / 10.0)
 
 
 def multiplier(kind, reward_pct):

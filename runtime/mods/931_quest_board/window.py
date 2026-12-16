@@ -111,6 +111,11 @@ def _row(height, spacing=0):
     return BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=spacing)
 
 
+def _middle(widget):
+    """部品の真ん中。`center_x` / `center_y` は、大きさが変わった合図の中ではまだ前の値のことがある（実機で印が上へずれた）。"""
+    return widget.x + widget.width / 2.0, widget.y + widget.height / 2.0
+
+
 def _divider(kit):
     from kivy.uix.widget import Widget
     return _fill(Widget(size_hint_y=None, height=max(1, int(round(kit.px(1))))), panels.FAINT)
@@ -333,8 +338,8 @@ class BoardWindow(object):
             bars = [Rectangle(size=(arm * 2, half * 2)), Rectangle(size=(half * 2, arm * 2))]
 
         def place(*_args):
-            bars[0].pos = (widget.center_x - arm, widget.center_y - half)
-            bars[1].pos = (widget.center_x - half, widget.center_y - arm)
+            x, y = _middle(widget)
+            bars[0].pos, bars[1].pos = (x - arm, y - half), (x - half, y - arm)
         widget.bind(pos=place, size=place)
         place()
         return widget
@@ -383,6 +388,8 @@ class BoardWindow(object):
         if info.get("difficulty") is not None:
             low.add_widget(self.difficulty(info))
         low.add_widget(self.terms(info))
+        for option in info.get("options") or ():
+            low.add_widget(self.option(option))
         low.add_widget(_space(kit, 4))
         low.add_widget(self.button(model["accept"], lambda: self.on["accept"](info["key"])))
         box.add_widget(low)
@@ -456,6 +463,40 @@ class BoardWindow(object):
         if not info.get("rows"):
             row.add_widget(Widget())
         return row
+
+    def option(self, info):
+        """受ける前に選べること。四角の印・文言・添え文・報酬から引く額の1行で、行のどこを押しても入れ切りできる。"""
+        kit, on = self.kit, info["on"]
+        box = _classes()["press"](orientation="horizontal", size_hint_y=None, height=kit.base * 2.3,
+                                  padding=(kit.px(12), 0), spacing=kit.px(12))
+        kit.framed(box, color=GOLD if on else panels.FAINT, fill=CARD)
+        box.add_widget(self.mark(on))
+        box.add_widget(_fit(kit, info["text"], panels.BODY, panels.TEXT, height=box.height))
+        box.add_widget(_line(kit, info.get("note") or "", panels.META, panels.DIM, height=box.height))
+        if info.get("fee"):
+            box.add_widget(_fit(kit, info["fee"], panels.BODY, RED if on else panels.DIM, height=box.height))
+        box.bind(on_release=lambda *_a: self.on["option"](info["press"]))
+        return box
+
+    def mark(self, on):
+        """四角の印。入っていれば中にチェックを描く（字体に印の字が無くても出るように線で引く）。"""
+        from kivy.graphics import Color, Line
+        from kivy.uix.widget import Widget
+        side, thick = self.kit.base * 0.95, max(1.0, self.kit.px(1))
+        widget = Widget(size_hint_x=None, width=side)
+        with widget.canvas:
+            Color(*(GOLD if on else panels.DIM))
+            frame, tick = Line(width=thick), Line(width=thick * 1.5)
+
+        def place(*_args):
+            x, y = int(widget.x), int(_middle(widget)[1] - side / 2.0)
+            frame.rectangle = (x, y, side, side)
+            if on:
+                tick.points = [x + side * 0.22, y + side * 0.52, x + side * 0.43, y + side * 0.28,
+                               x + side * 0.80, y + side * 0.76]
+        widget.bind(pos=place, size=place)
+        place()
+        return widget
 
     def button(self, text, on_press):
         kit = self.kit

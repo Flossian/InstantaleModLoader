@@ -1332,9 +1332,7 @@ def _clean_provider_senders(ctx):
         if part is not None and getattr(part, attr, None) is not None:
             parts.add(id(getattr(part, attr)))
     count = 0
-    for name, module in list(sys.modules.items()):
-        if module is None or not name.startswith(REQUEST_MODULE_PREFIX):
-            continue
+    for name, module in _patch.loaded_modules(lambda name: name.startswith(REQUEST_MODULE_PREFIX)):
         for attr in ("send_request", "send_request_with_no_structure"):
             value = getattr(module, attr, None)
             if value is None or id(value) in parts:
