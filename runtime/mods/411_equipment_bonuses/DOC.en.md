@@ -77,7 +77,7 @@ Not only the protagonist but also the effects of armor worn by companions act (t
 | Regen (`再生`) | `Regen: 3% of max HP per turn` (`再生: 毎ターン 最大体力の 3%`) | Each turn, this share of max HP is restored. Someone who has fallen does not recover | 2% / 3% / 4% |
 | Heavy (`重装`) | `Heavy: damage taken -25%, DEX -4` (`重装: 受けるダメージ -25%・器用 -4`) | Damage taken goes down. In exchange, DEX goes down by 4 and turns become slower (it also affects defense and quest incidents) | -20% / -25% / -30% |
 | Guardian (`守護`) | `Guardian: shields allies 25%` (`守護: 仲間をかばう 25%`) | With this chance, takes in place of another ally a blow aimed at them. If taking it would defeat you, you do not take it. The Heavy and Thorns of the one who shielded apply | 15% / 25% / 35% |
-| Resist (`耐性`) | `Resist: blocks status ailments 50%` (`耐性: 状態異常を防ぐ 50%`) | Blocks a status ailment inflicted by an enemy with this chance. It does not block allies' support | 30% / 50% / 70% |
+| Resist (`耐性`) | `Resist: blocks status ailments 50%` (`耐性: 状態異常を防ぐ 50%`) | Blocks a status ailment inflicted by an enemy (ability drops included) with this chance. It does not block allies' support | 30% / 50% / 70% |
 | Nimble (`軽業`) | `Nimble: dodges a blow 15%` (`軽業: 一撃をかわす 15%`) | Negates an enemy's blow with this chance | 10% / 15% / 20% |
 | Last Stand (`火事場`) | `Last Stand: damage taken -30% (HP 30% or less)` (`火事場: 受けるダメージ -30%（体力 30% 以下）`) | While HP is at or below 30% of max, damage taken goes down | -20% / -30% / -40% |
 | Binding (`呪縛`) | `Binding: damage taken -40%, damage dealt -20%` (`呪縛: 受けるダメージ -40%・与えるダメージ -20%`) | Damage taken goes down greatly. In exchange, damage dealt goes down by 20% | -30% / -40% / -50% |
@@ -129,4 +129,4 @@ Even if you remove the MOD, lines such as "STR +3" and "Critical: 15%" in an ite
 | An armor's effect does not appear | Are you wearing armor (333's free slots are not counted)? Do lines `endure:`, `thorns:`, `regen:`, `cut:`, `guardian:`, `resist:` and `evade:` appear in `out\battle_effects.log`? It does not act on a blow that was evaded (`319_`) |
 | Nothing appears in the log | Check whether `out\modloader.log` has an `equipment bonuses: installed` line. If not, the MOD is not loaded |
 
-<!-- ja-source: 0=da39a3ee5e 1=7ff440fcc8 2=590af2ce17 3=dcfbb963d4 4=fe60ea5aea 5=312fd2a9ab 6=f24a991548 7=508dee2bda 8=e330dd1940 -->
+<!-- ja-source: 0=da39a3ee5e 1=7ff440fcc8 2=590af2ce17 3=dcfbb963d4 4=da886eb6aa 5=312fd2a9ab 6=f24a991548 7=508dee2bda 8=e330dd1940 -->

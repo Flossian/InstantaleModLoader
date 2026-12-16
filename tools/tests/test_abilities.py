@@ -208,6 +208,25 @@ check("宛先は id の文字列", abilities.entries(app, ally)[0]["holder"] == 
 check("合計（切った MOD の分は数えない）",
       abilities.bonus(app, player) == {"strength": 5, "charisma": 2, "dexterity": 4, "wisdom": -2})
 check("仲間の分", abilities.bonus(app, ally) == {"constitution": 1})
+abilities.declare("411_named", lambda app, holder: {"strength": 1}, label="装備")
+abilities.declare("346_named", lambda app, holder: {"strength": 1}, label=lambda app, holder: "特性")
+abilities.declare("134_broken", lambda app, holder: {"strength": 1}, label=lambda app, holder: 1 / 0)
+abilities.declare("350_plain", lambda app, holder: {"strength": 1})
+named = {row["owner"]: row["label"] for row in abilities.breakdown(app, player)}
+check("内訳の名前は label（文字列か関数）。無い・答えられないなら持ち主",
+      (named["411_named"], named["346_named"], named["134_broken"], named["350_plain"])
+      == ("装備", "特性", "134_broken", "350_plain"))
+abilities.declare("411_named", lambda app, holder: {"strength": 1})
+check("label なしで置き直すと名前も消える",
+      [row["label"] for row in abilities.breakdown(app, player) if row["owner"] == "411_named"] == ["411_named"])
+for gone in ("411_named", "346_named", "134_broken", "350_plain"):
+    abilities.forget(gone)
+check("外すと名前の置き場も空く", not {"346_named", "134_broken"} & set(abilities._labels()))
+try:
+    abilities.declare("x", lambda app, holder: None, label=3)
+    check("文字列でも関数でもない label は弾く", False)
+except TypeError:
+    check("文字列でも関数でもない label は弾く", True)
 check("内訳に名前と期限", [(b["label"], b["until"]) for b in abilities.breakdown(app, player)]
       == [("411_gear", None), ("朝食", {"day": 103}), ("327_inn", "battle"), ("熱病", None)])
 try:

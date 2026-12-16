@@ -2380,6 +2380,8 @@ ItemPopupMenu.on_consume_item          右クリックの「消費」
   N は使う時に `attributes["回復"]` を読んだ値（生成時に固めていない）
 - `usable` が偽: `add_text("駄目だ...体がもたない。")` だけ。
   品は減らない
+- 品を外した後、`consume_item` から戻る前に `save_game` が走る。
+  戻ってから人物の値を書き換えると、品だけ減ったセーブが残る（`134_`）
 - 文は `consume_item` のワーカースレッドの先頭で出て、1 秒ほど後に品を外す。
   メインスレッドの `ItemConsumeManager.execute` はその間まだ戻っていない（スレッドを分けずに数えると `execute` の側の文に見える）
 - `max_hp` / `update_max_hp` / `update_max_physical_integrity` はこの間に走らない（最大 HP が動くのは別の地点）

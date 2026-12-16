@@ -301,6 +301,107 @@ def health_fine_text():
     return i18n.game(HEALTH_HEADING) + "\n" + i18n.game(HEALTH_FINE)
 
 
+#: 健康状態の欄に並べる、いま効いているもの（バフと状態異常）の間と、入らない分の数の書き方。
+STATUS_GAP = i18n.mark("　", _ctx="状態の間")
+MORE_STATUS = i18n.mark("ほか{n}つ")
+MORE_PARTS = i18n.mark("ほか{n}か所")
+TURNS_LEFT = i18n.mark("あと{n}ターン")
+#: 幅に入らない名前の末尾。
+ELLIPSIS = "…"
+
+
+def status_rows(entries, status, boons=()):
+    """いま効いているものの並び `[{"name", "tone", "detail"}]`。
+
+    `entries` はほかの MOD が置いたバフ（ローダの窓口 `sheet_text` の `STATUS`）、
+    `status` はゲームの `Character.status`（`{名前: {status_name, description, duration}}`）。
+    並びはバフ、良い状態異常（強化や構え）、悪い状態異常の順。
+    `tone` は良いものが `boon`、悪いものが `alert`。`boons` は良い効果の鍵（ローダの `battle_effects.boons`）。
+    """
+    rows = []
+    for entry in entries or ():
+        detail = (window_details([entry]) or [{"name": entry["line"], "effects": [], "text": ""}])[0]
+        rows.append({"name": entry["line"], "tone": "boon", "detail": dict(detail, tone="boon")})
+    good, bad = [], []
+    for key, entry in (status.items() if isinstance(status, dict) else ()):
+        name = " ".join((_text_of(entry, "status_name") or str(key)).split())
+        if not name:
+            continue
+        boon = key in boons
+        lines = [_text_of(entry, "description")]
+        turns = _number(entry, "duration")
+        if turns is not None and turns > 0:
+            lines.append(t(TURNS_LEFT, n=turns))
+        tone = "boon" if boon else "alert"
+        detail = {"name": name, "effects": [], "text": "\n".join(line for line in lines if line), "tone": tone}
+        (good if boon else bad).append({"name": name, "tone": tone, "detail": detail})
+    return rows + good + bad
+
+
+def fit_cells(cells, more, gap, fits):
+    """1行に入るだけの `cells` と、入らなかった数 `(並び, 数)`。
+
+    `fits(文)` は1行に入るか。`more(数)` は末尾に付ける「ほか N つ」の文で、その幅も込みで見る。
+    1つも入らないときは、1つ目を幅に合わせて `ELLIPSIS` で切る。
+    行が折り返すと、次の行が欄の下に落ちて見えなくなる。全文はマウスを乗せた説明に出る。
+    """
+    if not cells or fits(gap.join(cells)):
+        return list(cells), 0
+    for count in range(len(cells) - 1, 0, -1):
+        if fits(gap.join(cells[:count] + [more(len(cells) - count)])):
+            return list(cells[:count]), len(cells) - count
+    rest = len(cells) - 1
+    tail = [more(rest)] if rest else []
+    first = cells[0]
+    for length in range(len(first) - 1, 0, -1):
+        cut = first[:length].rstrip() + ELLIPSIS
+        if fits(gap.join([cut] + tail)):
+            return [cut], rest
+    return [first[:1] + ELLIPSIS], rest
+
+
+def health_pieces(body_parts, rows, fits):
+    """バフか状態異常があるときの健康状態の欄の文 `[(文, 色の鍵 or None)]`。
+
+    欄に入るのは見出しの下に2行（`HEALTH_LINES`）なので、1行目に怪我、2行目に `rows` の名前を並べる。
+    """
+    parts = injured_parts(body_parts)
+    pieces = [(i18n.game(HEALTH_HEADING) + "\n", None)]
+    if parts:
+        gap = t(HEALTH_GAP)
+        cells, rest = fit_cells(
+            ["{}: {}".format(part_name(part), stage_name(part, stage)) for part, stage, _injury in parts],
+            lambda n: t(MORE_PARTS, n=n), gap, fits)
+        pieces.append((gap.join(cells), None))
+        if rest:
+            pieces.append((gap + t(MORE_PARTS, n=rest), "more"))
+    else:
+        pieces.append((i18n.game(HEALTH_FINE), None))
+    gap = t(STATUS_GAP, _ctx="状態の間")
+    cells, rest = fit_cells([row["name"] for row in rows], lambda n: t(MORE_STATUS, n=n), gap, fits)
+    for index, name in enumerate(cells):
+        pieces.append((gap if index else "\n", None))
+        pieces.append((name, rows[index]["tone"]))
+    if rest:
+        pieces.append((gap + t(MORE_STATUS, n=rest), "more"))
+    return pieces
+
+
+def ability_details(breakdown):
+    """能力値の補正の内訳の件。`breakdown` はローダの `abilities.breakdown`。補正の無い能力値は出さない。"""
+    found = []
+    for ability in ABILITY_NAMES:
+        shares = [(row["label"], row["amounts"][ability]) for row in breakdown or ()
+                  if row["amounts"].get(ability)]
+        if not shares:
+            continue
+        found.append({"name": "{} {:+g}".format(ability_name(ability), sum(amount for _label, amount in shares)),
+                      "effects": [{"text": "{} {:+g}".format(label, amount), "condition": HEALTH_APPLIED,
+                                   "tone": "alert" if amount < 0 else "effect"} for label, amount in shares],
+                      "text": ""})
+    return found
+
+
 def _injury_line(part, stage, injury):
     """`怪我の重さ 12（30 で重傷）`。次の段階が無ければ数だけ、数が読めなければ空。"""
     if injury is None:
@@ -380,7 +481,11 @@ DETAIL_SHRINKS = 6
 DETAIL_WHEN_CLIPPED = ("background", "wanted")
 
 #: 説明の窓の幅を中身に合わせて詰める欄（`DETAIL_WIDTH` は上限）。手配度の行は短く、そのままでは右が空く。
-DETAIL_SNUG = ("wanted",)
+#: 能力値の内訳の行も短い。
+DETAIL_SNUG = ("wanted", "abilities")
+
+#: 能力値の箱（ゲーム自身のウィジェット）。
+ABILITIES_BOX = "character_sheet_attributes"
 
 #: 出自の箱（ゲーム自身のウィジェット）。
 BACKGROUND_BOX = "character_sheet_background"
@@ -499,6 +604,7 @@ def detail_pieces(entries, active=None):
     効果は1行ずつ。`active`（いまの場面の名前の集まり）を渡すと、条件が当てはまらない効果を
     `inactive`（灰色）にする。渡さなければ全部 `effect`。
     効果に `tone` があれば、当てはまるときの色はその鍵にする（手配度の `plain` / `alert`）。
+    件に `tone` があれば、名前の色をその鍵にする（バフの `boon`、悪い状態異常の `alert`）。
     名前が空の件は名前の行を作らず、次の行から書き始める。
     """
     pieces = []
@@ -507,7 +613,7 @@ def detail_pieces(entries, active=None):
             pieces.append(("\n\n", None))
         lead = ""
         if entry.get("name"):
-            pieces.append((entry["name"], "name"))
+            pieces.append((entry["name"], entry.get("tone") or "name"))
             lead = "\n"
         for effect in entry.get("effects") or ():
             on = active is None or effect.get("condition", "always") in active

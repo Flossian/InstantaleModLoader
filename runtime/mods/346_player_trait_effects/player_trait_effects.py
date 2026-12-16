@@ -52,6 +52,8 @@ FORMAT_VERSION = 1
 NOTED_LIMIT = 200
 #: 値段の内訳に出す見出し（ローダの `prices.breakdown`）。
 PRICE_NOTE = i18n.mark("特質")
+#: 能力値の補正の内訳（人物欄の能力値の箱の説明）に出す名前。
+BONUS_LABEL = i18n.mark("特性")
 
 
 def language():
@@ -294,7 +296,7 @@ def apply(ctx):
             note_once("能力値: 条件 {} のもとで {}".format(conditional, totals))
         return totals or None
 
-    abilities.declare(owner, answer, write=write)
+    abilities.declare(owner, answer, write=write, label=lambda app, holder: charamake.t(BONUS_LABEL))
 
     # ------------------------------------------------------------ 戦闘の効果
     def battle_answer(app, holder):

@@ -107,6 +107,8 @@ STORE_ATTR = "_instantale_equipment_bonuses_store"
 
 #: 値段の内訳に出す見出し（ローダの `prices.breakdown`）。
 PRICE_NOTE = i18n.mark("威光")
+#: 能力値の補正の内訳（人物欄の能力値の箱の説明）に出す名前。
+BONUS_LABEL = i18n.mark("装備")
 #: 成長の品が節目を越えたときに本文へ出す行。
 GROWTH_LINE_TEXT = i18n.mark("（{name}が手に馴染んできた: 討伐 {kills}）")
 
@@ -291,7 +293,7 @@ def apply(ctx):
             found["dexterity"] = found.get("dexterity", 0) - effects.HEAVY_DEX
         return found or None
 
-    abilities.declare(owner, answer, write=write)
+    abilities.declare(owner, answer, write=write, label=lambda app, holder: t(BONUS_LABEL))
 
     def battle_answer(app, holder):
         """身に着けている武器と防具の効果（戦闘の窓口が手ごとに聞く）。

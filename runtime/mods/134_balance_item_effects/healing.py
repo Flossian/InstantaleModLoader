@@ -359,8 +359,17 @@ def inventory_size(character):
     return None
 
 
-def plan(owner, hp_delta, stamina_delta, clear):
+def clearable(status, keep=()):
+    """ポーションで消す状態異常の鍵。`keep` は残すもの（良い効果。ローダの `battle_effects.boons`）。"""
+    if not isinstance(status, dict):
+        return []
+    return [name for name in status if name not in keep]
+
+
+def plan(owner, hp_delta, stamina_delta, clear, keep=()):
     """実際に動く量（上限と下限で切った後）。本体を呼ぶ前に決める。
+
+    `clear` は消す状態異常の数。`keep` の名前は数えない。
 
     HP は 1 を下回らせない（薬草で死なせない）。
     既に上限を超えている HP は減らさない（GAME.md §2.19 の観測）。
@@ -384,14 +393,13 @@ def plan(owner, hp_delta, stamina_delta, clear):
         if target < 1:
             target = min(hp, 1)
         out["hp"] = int(round(target - hp))
-    status = frames.attr(owner, "status", None)
-    if clear and isinstance(status, dict):
-        out["clear"] = len(status)
+    if clear:
+        out["clear"] = len(clearable(frames.attr(owner, "status", None), keep))
     return out
 
 
-def commit(owner, planned):
-    """決めた量を書く。型は元の型に合わせる。"""
+def commit(owner, planned, keep=()):
+    """決めた量を書く。型は元の型に合わせる。`keep` は `plan` に渡したのと同じもの。"""
     for attr_name, key in (("physical_integrity", "stamina"), ("current_hp", "hp")):
         delta = planned[key]
         if not delta:
@@ -404,7 +412,8 @@ def commit(owner, planned):
     if planned["clear"]:
         status = frames.attr(owner, "status", None)
         if isinstance(status, dict):
-            status.clear()
+            for name in clearable(status, keep):
+                status.pop(name, None)
 
 
 class Silenced(object):
@@ -449,12 +458,15 @@ class Silenced(object):
 class Hidden(object):
     """説明欄を描く間だけ `疲労負荷: 0` を伏せる。並びごと控えて戻す。
 
+    `extra` は一緒に伏せる鍵（切っているバフの行）。
+
     抜いた鍵を後ろへ足し直すと項目の並びが変わる
     （セーブの並びはゲームの形のまま保つ。`129_` と同じ理由）。
     """
 
-    def __init__(self, attributes):
+    def __init__(self, attributes, extra=()):
         self.attributes = attributes
+        self.extra = extra
         self.saved = None
         if attributes and is_reworked(attributes):
             key = burden_key(attributes)
@@ -465,6 +477,8 @@ class Hidden(object):
     def __enter__(self):
         if self.saved is not None:
             del self.attributes[self.key]
+            for key in self.extra:
+                self.attributes.pop(key, None)
         return self
 
     def __exit__(self, *exc):

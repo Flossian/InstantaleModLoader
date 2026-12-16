@@ -762,6 +762,92 @@ def run():
     toggle()
     check("怪我が無く、ゲームが書いた文ならそのまま", health.text == "Health:\nNo problem.", health.text)
     health.text = fine
+    print("\n[バフと状態異常] 健康状態の箱の2行目に名前で並べる")
+    from instantale_modloader import abilities, battle_effects, sheet_text
+    utils = types.ModuleType("kivy.utils")
+    utils.escape_markup = lambda text: text.replace("&", "&amp;").replace("[", "&bl;").replace("]", "&br;")
+    sys.modules["kivy.utils"] = utils
+    sys.modules.pop("instantale_modloader.panels", None)
+    text_mod = types.ModuleType("kivy.core.text")
+
+    class CoreLabel(object):
+        """1字を 10px と数える。"""
+        def __init__(self, **kwargs):
+            pass
+
+        def get_extents(self, text):
+            return len(text) * 10, 20
+    text_mod.Label = CoreLabel
+    sys.modules["kivy.core.text"] = text_mod
+
+    def plain(text):
+        import re
+        return re.sub(r"\[[^\]]*\]", "", text)
+
+    sheet_text.on("134_test", ctx, lambda app, character: {
+        "line": "怪力", "detail": {"name": "怪力", "effects": ["筋力 +3"], "text": "霊薬。"}}
+        if character is player else None, section=sheet_text.STATUS)
+    abilities.declare("134_test", lambda app, holder: {"strength": 4} if holder is player else None, label="怪力")
+    abilities.declare("346_test", lambda app, holder: {"strength": -1, "wisdom": 2}, label="特性")
+    player.status = {"敏捷低下": {"status_name": "敏捷低下", "description": "与えるダメージが減少", "duration": 2},
+                     "防御の構え": {"status_name": "防御の構え", "description": "受けるダメージが減少", "duration": 1}}
+    battle_effects.mark_boon(app, player, "防御の構え")
+    toggle()
+    toggle()
+    check("怪我が無ければ1行目はゲームの文、2行目はバフ・良い状態異常・悪い状態異常の順",
+          plain(health.text) == "健康状態:\n特に問題はない。\n怪力　防御の構え　敏捷低下", plain(health.text))
+    check("悪いものだけ赤、色つきの文だけ markup にする",
+          health.markup is True and health.text.count("[color=") == 3
+          and health.text.index("敏捷低下") > health.text.rindex("[color=")
+          and health.text.split("[color=")[1][:7] != health.text.split("[color=")[3][:7], health.text)
+    player.body_parts["body"].update({"injury": 12, "stage": "hurt"})
+    player.body_parts["arms"].update({"injury": 35, "stage": "damaged"})
+    toggle()
+    toggle()
+    check("怪我は1行目にまとめる",
+          plain(health.text) == "健康状態:\n胴体: 軽傷　腕: 重傷\n怪力　防御の構え　敏捷低下", plain(health.text))
+    player.body_parts["body"].update({"injury": 0, "stage": "intact"})
+    player.body_parts["arms"].update({"injury": 0, "stage": "intact"})
+    player.status = {}
+    sheet_text.off("134_test", sheet_text.STATUS)
+    toggle()
+    toggle()
+    check("どちらも無くなればゲームの文と素の描き方へ戻す",
+          health.text == fine and health.markup is False, (health.text, health.markup))
+    shares = abilities.breakdown(app, player)
+    found = sheet.ability_details(shares)
+    check("能力値の内訳: 合計を名前に、出どころごとに1行、下がる分は赤",
+          [(row["name"], [(e["text"], e["tone"]) for e in row["effects"]]) for row in found]
+          == [("筋力 +3", [("怪力 +4", "effect"), ("特性 -1", "alert")]),
+              ("判断 +2", [("特性 +2", "effect")])], found)
+    for owner in ("134_test", "346_test"):
+        abilities.forget(owner)
+    check("補正が無ければ内訳は空", sheet.ability_details(abilities.breakdown(app, player)) == [])
+
+    rows = sheet.status_rows([], {"毒": {"description": "毎ターンダメージ", "duration": 3}, "x": None,
+                                  "強化": {"status_name": "筋力強化", "duration": 0}}, {"強化"})
+    check("説明は文とあと何ターン。読めない項目は省く",
+          [(row["name"], row["tone"], row["detail"]["text"]) for row in rows]
+          == [("筋力強化", "boon", ""), ("毒", "alert", "毎ターンダメージ\nあと3ターン"), ("x", "alert", "")], rows)
+    check("良いものは緑、悪いものは赤の名前にする",
+          sheet.detail_pieces([row["detail"] for row in rows])[0] == ("筋力強化", "boon")
+          and sheet.detail_pieces([rows[1]["detail"]])[0] == ("毒", "alert"))
+
+    def fits(limit):
+        return lambda text: len(text) <= limit
+    many = [{"name": name, "tone": "alert", "detail": {}} for name in ("あああ", "いいい", "ううう", "えええ")]
+    text = "".join(piece for piece, _key in sheet.health_pieces({}, many, fits(12)))
+    check("入らない分は数で書き、その文も1行に入れる", text.split("\n")[2] == "あああ　いいい　ほか2つ", text)
+    text = "".join(piece for piece, _key in sheet.health_pieces({}, many, fits(7)))
+    check("1つも入らない幅では、1つ目を切って数と並べる", text.split("\n")[2] == "あ…　ほか3つ", text)
+    text = "".join(piece for piece, _key in sheet.health_pieces({}, many[:1], fits(2)))
+    check("1つだけで幅を超える名前も切る", text.split("\n")[2] == "あ…", text)
+    check("切っても入らない幅なら1字は残す", sheet.fit_cells(["あああ", "い"], str, "　", fits(1)) == (["あ…"], 1))
+    parts = {part: {"injury": 12, "stage": "hurt"} for part in ("head", "body", "arms", "legs")}
+    text = "".join(piece for piece, _key in sheet.health_pieces(parts, many[:1], fits(18)))
+    check("怪我も入らない分は数で書く", text.split("\n")[1:] == ["頭: 軽傷　胴体: 軽傷　ほか2か所", "あああ"], text)
+    check("状態の表示の経路で例外を出していない", not ctx.errors, ctx.errors[:2])
+
     check("段階の言葉は部位の組で変える",
           [sheet.stage_name(part, "disabled") for part in ("arms", "legs", "head", "body", "organs", "sanity")]
           == ["麻痺", "麻痺", "重体", "重体", "重体", "衰弱"]

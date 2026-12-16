@@ -5,7 +5,7 @@
 左半分は出自と健康状態だけ。
 キャラクタが持っている手配度・スキル・特性はどこにも出ていない。
 
-やっていることは4つ。
+やっていることは5つ。
 
 1. 枠を広げる。
    `hud.character_sheet_layout` の四辺を窓に対する割合で置き直す（`PANEL_LEFT` ほか）。
@@ -21,8 +21,11 @@
 3. 健康状態の欄を書き直す。
    ゲームが英語のまま並べた部位と段階を日本語の行にし、
    下がっている能力値は欄にマウスを乗せたときの説明の窓に出す（GAME.md §2.19.1）。
+   いま効いているバフと状態異常があれば、名前を2行目に並べる。
+   状態異常はゲームの `Character.status`、バフはほかの MOD がローダの窓口 `sheet_text` の `STATUS` に置いたもの。
 4. 出自と手配度は、文が箱に収まらないときだけ、マウスを乗せると全文を説明の窓に出す
    （手配度は `MAX_WANTED_LINES` で並べなかった土地も含める）。
+5. 能力値の箱にマウスを乗せると、補正の内訳（ローダの `abilities.breakdown`）を出す。補正が無ければ出さない。
 
 ### なぜ開くたびに書くのか
 
@@ -60,7 +63,7 @@ TECH.md §3.10 の「完全に元通りにはならないもの」に当たる�
 import os
 import sys
 
-from instantale_modloader import abilities, frames, i18n, sheet_text, ui
+from instantale_modloader import abilities, battle_effects, frames, i18n, sheet_text, ui
 from instantale_modloader import hud as hud_window   # 中の hud という名前の変数に隠れないよう別名で
 from instantale_modloader.state import playthrough_key, world_filename
 
@@ -113,6 +116,10 @@ DETAIL_EFFECT = (0.93, 0.80, 0.52, 1)
 DETAIL_INACTIVE = (0.45, 0.39, 0.27, 1)
 #: 説明の窓で、手配されている土地（手配度 0 未満）の行の色。`317_` の評判の画面の悪名と同じ赤。
 DETAIL_ALERT = (0.886, 0.329, 0.282, 1)
+#: バフと良い状態異常の名前（350・351 の画面の増える値と同じ緑）。
+DETAIL_BOON = (0.59, 0.84, 0.59, 1)
+#: 健康状態の欄の「ほか N つ」の色。
+STATUS_MORE = (0.55, 0.55, 0.55, 1)
 
 
 def apply(ctx):
@@ -380,13 +387,13 @@ def apply(ctx):
             return
         setattr(info, MARK + "_written", {"base": base, "full": full})
 
-    def text_width(label):
-        """ラベルの1行目の文字の幅（px）。測れなければ None。
+    def text_width(label, text=None):
+        """ラベルの1行目の文字の幅（px）。`text` を渡すと、その文をラベルの書体で測る。測れなければ None。
 
         ラベル自身のテクスチャは箱の幅（`text_size`）で作られるので、
         文字の幅はそこからは読めない。同じ書体と大きさで測り直す。
         """
-        text = frames.text_of(label, "text")
+        text = frames.text_of(label, "text") if text is None else text
         if not text:
             return None
         line = text.split("\n")[0]
@@ -418,27 +425,56 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("character sheet: could not place the reroll button")
 
-    def write_health(hud, character):
+    def health_fits(hud, box):
+        """健康状態の欄の1行に文が入るかを答える関数。幅か文字を測れなければ、いつも入ると答える。
+
+        箱の幅は枠の幅と割合から出す。枠を広げた直後は、箱の `width` がまだ前の値のまま
+        （子の寸法は次の組み直しで決まる）。
+        """
+        try:
+            padding = [float(value) for value in box.padding]
+            width = (float(frames.attr(hud, "character_sheet_layout").size[0])
+                     * sheet.BOXES[sheet.HEALTH_BOX][0][0] - padding[0] - padding[len(padding) // 2])
+        except Exception:
+            return lambda text: True
+
+        def fits(text):
+            measured = text_width(box, text)
+            return measured is None or measured <= width
+        return fits
+
+    def write_health(hud, character, rows=()):
         """健康状態の欄を、部位と段階を日本語にした行で書き直す。怪我が無ければゲームの文に任せる。
 
+        `rows`（バフと状態異常。`sheet.status_rows`）があるときは、2行目に名前を色つきで並べる。
         ゲームはこの欄を開くたびに書き直すが、書き直さないままこちらの塗りだけが走ることもある
         （`write_epithet` と同じ）。怪我が治った後にこちらの行が残っていたら、ゲームの文へ戻す。
         """
         box = frames.attr(hud, sheet.HEALTH_BOX, None)
         if box is None:
             return
-        text = sheet.health_text(frames.attr(character, "body_parts", None))
+        body_parts = frames.attr(character, "body_parts", None)
         written = getattr(box, MARK + "_health", None)
-        if text is None:
-            if written is not None and frames.text_of(box, "text") == written:
-                text = sheet.health_fine_text()
-            else:
-                return
+        if rows:
+            from instantale_modloader import panels
+
+            text = panels.markup(sheet.health_pieces(body_parts, rows, health_fits(hud, box)),
+                                 {"boon": DETAIL_BOON, "alert": DETAIL_ALERT, "more": STATUS_MORE})
+        else:
+            text = sheet.health_text(body_parts)
+            if text is None:
+                if written is not None and frames.text_of(box, "text") == written:
+                    text = sheet.health_fine_text()
         try:
-            box.text = text
+            if text is not None:
+                box.text = text
+            # 色は markup で付ける。付けない間は切っておく（ゲームの文の角括弧を記号として読ませない）
+            if bool(frames.attr(box, "markup", False)) != bool(rows):
+                box.markup = bool(rows)
         except Exception:
             return
-        setattr(box, MARK + "_health", text)
+        if text is not None:
+            setattr(box, MARK + "_health", text)
 
     def health_details(character):
         """健康状態の説明の行。能力値は補正を足す前の値で比べる（補正はローダの連携 API が後から足す）。"""
@@ -447,11 +483,30 @@ def apply(ctx):
             frames.attr(character, "original_ability_scores", None),
             abilities.raw(character, "ability_scores"))
 
+    def ability_details(app, character):
+        """能力値の補正の内訳の件。読めなければ空（説明を出さないだけ）。"""
+        try:
+            return sheet.ability_details(abilities.breakdown(app, character))
+        except Exception:
+            ctx.log_exc("character sheet: cannot read the ability bonuses")
+            return []
+
     def paint(app, hud, boxes, reroll=None):
         character = sheet_character(app, hud)
         if character is None:
+            # 前に開いた人物の説明を、この人の欄に出さない
+            state["character"], state["details"], state["rows"] = None, {}, []
             return
-        write_health(hud, character)
+        # ほかの MOD が置いたバフ（ローダの窓口 `sheet_text`）と、ゲームの状態異常
+        rows = []
+        try:
+            rows = sheet.status_rows(sheet_text.entries(app, character, sheet_text.STATUS),
+                                     frames.attr(character, "status", None),
+                                     battle_effects.boons(app, character))
+        except Exception:
+            ctx.log_exc("character sheet: cannot read the running effects")
+        state["rows"] = rows
+        write_health(hud, character, rows)
         wanted, every_wanted = wanted_rows(app, character)
         boxes["wanted"].text = wanted
         epithet = epithet_text(app, character)
@@ -482,7 +537,8 @@ def apply(ctx):
         state["details"] = {
             "traits": sheet.trait_details(traits, trait_effects(app, character)),
             "skills": sheet.skill_details(skills) + sheet.window_details(extra),
-            "health": health_details(character),
+            "health": health_details(character) + [row["detail"] for row in rows],
+            "abilities": ability_details(app, character),
             "background": sheet.background_details(
                 frames.text_of(frames.attr(hud, sheet.BACKGROUND_BOX, None), "text")),
             "wanted": sheet.wanted_details(every_wanted),
@@ -559,7 +615,8 @@ def apply(ctx):
             label.text = panels.markup(sheet.detail_pieces(entries, active),
                                        {"name": panels.TEXT, "effect": DETAIL_EFFECT,
                                         "inactive": DETAIL_INACTIVE, "text": panels.DIM,
-                                        "plain": panels.TEXT, "alert": DETAIL_ALERT})
+                                        "plain": panels.TEXT, "alert": DETAIL_ALERT,
+                                        "boon": DETAIL_BOON})
             pad = ui.upx(12)
             width = float(Window.width) * sheet.DETAIL_WIDTH
             if key in sheet.DETAIL_SNUG:
@@ -629,7 +686,7 @@ def apply(ctx):
         return cache[key]
 
     def on_mouse(_window, pos):
-        """マウスが特性・スキル・健康状態の箱の上に在れば説明を出し、外れたら消す。
+        """マウスが特性・スキル・健康状態・能力値の箱の上に在れば説明を出し、外れたら消す。
 
         出自と手配度は、文が箱に収まらないときだけ全文を出す（`sheet.DETAIL_WHEN_CLIPPED`）。
         """
@@ -645,6 +702,7 @@ def apply(ctx):
             for key, box in (("traits", frames.attr(hud, sheet.TRAITS_BOX, None)),
                              ("skills", boxes.get("skills")),
                              ("health", frames.attr(hud, sheet.HEALTH_BOX, None)),
+                             ("abilities", frames.attr(hud, sheet.ABILITIES_BOX, None)),
                              ("background", frames.attr(hud, sheet.BACKGROUND_BOX, None)),
                              ("wanted", boxes.get("wanted"))):
                 if not over(box, pos):
@@ -745,6 +803,9 @@ def apply(ctx):
             # 窓の大きさが変わると、枠の幅と文字の大きさの比が変わる。
             if reroll is not None:
                 place_reroll(hud, reroll)
+            # 1行に入る数も変わる。バフも状態異常も無い欄は幅で文が変わらないので触らない。
+            if state.get("rows") and state.get("character") is not None:
+                write_health(hud, state["character"], state["rows"])
             return
         app = ui.find_app()
         if app is not None:

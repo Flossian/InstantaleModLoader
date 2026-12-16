@@ -2,6 +2,7 @@
 """人物欄（キャラクターシート）の箱に MOD の項目を足す窓口。TECH.md §3.3.43。
 
 人物欄のスキルの箱は人物欄を描く MOD（`121_ui_character_sheet`）が足した箱で、素のゲームには無い。
+健康状態の箱はゲームの箱で、いま効いている効果（`STATUS`）の名前はその中に `121_` が並べる。
 ほかの MOD がその箱に行を出すとき、箱の持ち主を import すると MOD どうしの依存になる（TECH.md §3.2.3）。
 項目を出す MOD はここに登録し、人物欄を描く MOD がここから読んで描く。何も包まない。
 
@@ -29,7 +30,10 @@ from . import frames, log, state, window_call, window_entries, window_put
 
 #: スキルの箱。
 SKILLS = "skills"
-SECTIONS = (SKILLS,)
+#: 健康状態の箱。いま効いている良い効果を置く（状態異常は描く側が `Character.status` から読む）。
+#: `line` は効果の名前だけにする。複数の効果が1行に並ぶ。
+STATUS = "status"
+SECTIONS = (SKILLS, STATUS)
 
 STORE_ATTR = "_instantale_sheet_text"
 

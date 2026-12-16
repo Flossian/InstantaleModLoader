@@ -10,6 +10,7 @@
   脆さ         … 軽減の後に上乗せする
   隙           … 手の最初の一撃で1回だけ引き、その手の敵への一撃をすべて 0 にする。行が出る
   回復         … ゲームの回復（resolve_battle_effect の前後の増え）と、窓口の吸収・再生を直す。窓口の分を二重に直さない
+  耐性         … 手が始まる前（審判の戻りを平らにする所）に付いた状態異常も防ぐ。良い効果と味方の手のものは外さない。引くのは1回
   反動         … check_battle_end が終わりを返したときに1回。逃げて預かりに入った者も払う。体力 1 で止まる
 """
 import os
@@ -250,6 +251,147 @@ check("試し打ちの最中は毒刃で体力を削らない", player.current_h
 reduce_status(lambda s, c: None, manager, player)
 check("  → 試し打ちでなければ削る", player.current_hp < 200, player.current_hp)
 player.status = {}
+
+print("耐性: 手が始まる前に付く状態異常")
+convert = ctx.hooks["__main__:BattlePhaseManager.convert_llm_output_to_instruction_dict"]
+DOWN = {"status_name": "賢さ低下", "description": "受けるダメージが増加", "duration": 3}
+UP = {"status_name": "耐久強化", "description": "受けるダメージが減少", "duration": 3}
+
+
+def referee(actor, *names):
+    """審判の戻りを平らにする所。319 と同じく、その中で主人公に状態異常を書く。"""
+    def orig(self, actor, skill, response):
+        for name in names:
+            player.status[name] = dict(UP if name == "耐久強化" else DOWN)
+            battle_effects.mark_boon(app, player, name, name == "耐久強化")
+        return "flat"
+    return convert(orig, manager, actor, "技", {})
+
+
+def quiet_turn(key="ゴブリン1", side="敵側", body=lambda self: None):
+    handle(lambda s, k, sd, a: resolve(body, s), manager, key, side, {})
+
+
+saved_rng, battle_effects.RNG = battle_effects.RNG, FixedRng(0.5)
+give(resist=60)
+player.status = {"毒": {"duration": 2}}
+said.clear()
+check("戻りはそのまま", referee(foe, "賢さ低下") == "flat")
+check("能力低下を防ぎ、前から在ったものは残す", set(player.status) == {"毒"}, player.status)
+check("行は手が始まるまで出さない", not said, said)
+quiet_turn()
+check("その敵の手の行に出る", len(said) == 1 and "賢さ低下を防いだ" in said[0], said)
+quiet_turn()
+check("次の手には持ち越さない", len(said) == 1, said)
+
+referee(foe, "耐久強化", "賢さ低下")
+check("良い効果は外さない", set(player.status) == {"毒", "耐久強化"}, player.status)
+
+
+def status_effect(name, *ticks, **more):
+    return dict({"type": "text_status", "status_name": name, "target": [player.name],
+                 "effects_per_turn": [{"type": tick, "power": "weak"} for tick in ticks]}, **more)
+
+
+def reply_turn(response, skill="技", actor=foe, side="敵側", key="ゴブリン1"):
+    """審判の返答が付ける状態異常を、ゲームと同じく `resolve_battle_effect` の中で書く1手。"""
+    names = list(battle_effects.reply_statuses(actor, skill, response))
+    convert(lambda s, a, k, r: "flat", manager, actor, skill, response)
+    quiet_turn(key, side, lambda self: player.status.update({name: {"duration": 3} for name in names}))
+
+
+player.status = {}
+reply_turn({"additional_effects": [
+    status_effect("清めの雨", "instant_heal"), status_effect("防御強化", "instant_damage"),
+    status_effect("加護", "instant_heal", "instant_damage"), status_effect("守りの結界"),
+    {"type": "remove_text_status", "status_name": "毒", "target": [player.name]}]})
+check("審判の分は毎ターンの効果で決める。名前は見ず、決まらないものは防ぐ", set(player.status) == {"清めの雨"}, player.status)
+check("良いものの名前を答える", battle_effects.boons(app, player) == {"清めの雨"}, battle_effects.boons(app, player))
+reply_turn({"additional_effects": [status_effect("清めの雨", "instant_damage")]})
+check("同じ名前が悪い効果で付き直せば、良い側から外す", battle_effects.boons(app, player) == set())
+healing_skill = {"name": "祈り", "effects": [{"type": "instant_heal"}, {
+    "type": "text_status", "status_name": "余韻", "effects_per_turn": [{"type": "instant_heal"}]}]}
+use = {"skill_effects": [{"effect_id": 2, "targets": [player.name]}], "additional_effects": []}
+for label, actor_skills, skill, response in (
+        ("引数の名前", {"祈り": healing_skill}, "祈り", use), ("引数の辞書", {}, healing_skill, use),
+        ("返答の skill", {"祈り": healing_skill}, None, dict(use, skill="祈り"))):
+    player.status, player.skills = {}, actor_skills
+    reply_turn(response, skill, player, "味方陣営", "試験太郎")
+    check("スキルの効果も見る（{}）".format(label), battle_effects.boons(app, player) == {"余韻"}, player.status)
+check("使っていない効果は数えない", battle_effects.reply_statuses(
+    player, healing_skill, {"skill_effects": [{"effect_id": 1}, {"effect_id": 9}, {"effect_id": None}]}) == {})
+player.status = {}
+check("消えたものは答えない", battle_effects.boons(app, player) == set())
+player.status = {"余韻": {}, "構え": {}}
+battle_effects.mark_boon(app, player, "構え")
+player.status = {"構え": {}}
+battle_effects.mark_boon(app, player, "構え")
+player.status = {"余韻": {}, "構え": {}}
+player.status = {"加護": {}}
+battle_effects.mark_boon(app, player, "加護")
+def expire(_self, character):
+    character.status = {}
+reduce_status(expire, manager, player)
+player.status = {"加護": {}}
+check("期限で消えた後に別の経路で付いた同じ名前は、良い側にしない", battle_effects.boons(app, player) == set())
+battle_effects.mark_boon(app, player, "加護")
+player.status = {}
+start_battle(lambda s: None, manager)
+player.status = {"加護": {}}
+check("戦闘の始まりにも落とす", battle_effects.boons(app, player) == set())
+player.status = {"敏捷強化": {}, "余韻": {}}
+battle_effects.mark_boon(app, player, "敏捷強化")
+reply_turn({"additional_effects": [status_effect("余韻", "instant_heal")]})
+check("審判の回復と MOD の強化が並ぶ", battle_effects.boons(app, player) == {"敏捷強化", "余韻"})
+reply_turn({"additional_effects": [status_effect("敏捷強化"), status_effect("余韻")]})
+check("効果の無い付け直しは、MOD の強化は残し、審判の回復は外す", battle_effects.boons(app, player) == {"敏捷強化"},
+      battle_effects.boons(app, player))
+reply_turn({"additional_effects": [status_effect("敏捷強化", "instant_damage")]})
+check("ダメージが付けば MOD の強化でも外す", battle_effects.boons(app, player) == set())
+import importlib.util  # noqa: E402
+spec = importlib.util.spec_from_file_location("instantale_modloader._fresh_effects", battle_effects.__file__)
+fresh = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fresh)
+fresh._open_action(app, "ゴブリン1", "敵側")
+check("install の前に手を開いても止まらない", fresh._resolve_battle_effect(lambda s: "done", manager) == "done")
+player.status = {"構え": {}}
+battle_effects.mark_boon(app, player, "構え")
+player.status = {"余韻": {}, "構え": {}}
+check("消えた分の控えは残さない", battle_effects.boons(app, player) == {"構え"}, battle_effects.boons(app, player))
+check("読めない返答でも止まらない", battle_effects.reply_statuses(None, None, None) == {})
+
+player.status = {}
+referee(player, "賢さ低下")
+check("味方の手で付いたものは外さない", set(player.status) == {"賢さ低下"}, player.status)
+
+battle_effects.RNG = FixedRng(0.7)
+player.status = {}
+referee(foe, "賢さ低下")
+battle_effects.RNG = FixedRng(0.0)
+quiet_turn()
+check("外れたら、手の中でもう一度は引かない", set(player.status) == {"賢さ低下"}, player.status)
+
+said.clear()
+player.status = {}
+referee(foe, "賢さ低下")
+start_battle(lambda s: None, manager)
+quiet_turn()
+check("戦闘が変われば控えた行は捨てる", not said, said)
+referee(foe, "賢さ低下")
+quiet_turn("試験太郎", "味方陣営")
+check("別の者の手には出さない", not said, said)
+
+sys._instantale_probe_dry_run_thread = __import__("threading").get_ident()
+player.status = {}
+referee(foe, "賢さ低下")
+del sys._instantale_probe_dry_run_thread
+check("試し打ちの間は触らない", set(player.status) == {"賢さ低下"}, player.status)
+give()
+player.status = {}
+referee(foe, "賢さ低下")
+check("耐性が無ければ付く", set(player.status) == {"賢さ低下"}, player.status)
+player.status = {}
+battle_effects.RNG = saved_rng
 
 print("反動")
 check("戦闘の終わりを包む", battle_end is not None)

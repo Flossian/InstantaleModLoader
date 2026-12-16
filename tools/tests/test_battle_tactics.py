@@ -221,6 +221,19 @@ _debuff = mod.skill_extras(_skills, types.SimpleNamespace(
 check("skill extras: a debuff becomes a reduction; no duration falls to the default",
       _debuff and _debuff[0]["type"] == "reduction" and _debuff[0]["targets"] == ["霧の声"]
       and _debuff[0]["duration"] is None, repr(_debuff))
+_own = {"skill_effects": [{"effect_id": 1, "targets": ["エリス"]}]}
+check("skill extras: the player's reply has no skill, so the converted skill is used (name or record)",
+      [mod.skill_extras(_skills, _own, _given)[0]["attribute_type"] for _given in
+       ("強者への追従", dict(_skills["強者への追従"], name="強者への追従"), types.SimpleNamespace(name="強者への追従"))]
+      == ["dex"] * 3 and mod.skill_extras(_skills, _own) == [])
+check("skill extras: the skill in the reply wins over the argument",
+      mod.skill_extras(_skills, dict(_own, skill="砂塵の足掻き"), "強者への追従")[0]["type"] == "reduction")
+_venom = {"毒霧": {"effects": [{"type": "text_status", "status_name": "猛毒", "duration": 4, "intensity": 2,
+                               "effects_per_turn": [{"type": "instant_damage", "power": "weak"}]}]}}
+check("skill extras: a status of the skill keeps its per-turn effects",
+      mod.skill_extras(_venom, dict(_own, skill="毒霧"))
+      == [{"kind": "status", "targets": ["エリス"], "status_name": "猛毒", "per_turn": [("instant_damage", "weak")],
+           "intensity": 2, "duration": 4}], mod.skill_extras(_venom, dict(_own, skill="毒霧")))
 check("skill extras: damage skills, unknown skills and bad effect ids yield nothing",
       mod.skill_extras(_skills, {"skill": "放浪の連撃", "skill_effects": [{"effect_id": 1, "targets": ["x"]}]}) == []
       and mod.skill_extras(_skills, {"skill": "無い", "skill_effects": [{"effect_id": 1}]}) == []
@@ -548,6 +561,118 @@ check("same-named enemies: a strength drop weakens only the one it was put on",
                                               enemy=True)
       and _got["衛兵1"] != _got["衛兵2"], repr(_got))
 check("same-named enemies: nothing was swallowed", not _ctx.errors, _ctx.errors)
+
+# 主人公のスキルの強化と、スキルが付ける毎ターンの効果（どちらも返答に skill が無い）
+_hero.skills = {"祈り": {"effects": [
+    {"type": "buff", "target_type": "self", "attribute_type": "str", "power": "normal", "duration": 4},
+    {"type": "text_status", "status_name": "余韻", "duration": 3, "intensity": 2,
+     "effects_per_turn": [{"type": "instant_heal", "power": "weak"}]}]}}
+_hero.status, _hero.current_hp = {}, 100
+_ctx.hooks["__main__:BattlePhaseManager.convert_llm_output_to_instruction_dict"](
+    lambda *a, **k: {}, _phase, _hero, "祈り",
+    {"skill_effects": [{"effect_id": 1, "targets": ["エリス"]}, {"effect_id": 2, "targets": ["エリス"]}]})
+check("the player's own buff skill lands with the skill's duration",
+      _hero.status.get("筋力強化", {}).get("duration") == 4, _hero.status)
+_hero.status["余韻"] = {"status_name": "余韻", "description": "...", "duration": 3}
+_tick(lambda *a, **k: None, _phase, _hero)
+check("a healing status of a skill heals each turn",
+      _hero.current_hp == 100 + mod.per_turn_amount(300, "weak", 2), _hero.current_hp)
+_convert = _ctx.hooks["__main__:BattlePhaseManager.convert_llm_output_to_instruction_dict"]
+
+
+def _again(*effects):
+    _convert(lambda *a, **k: {}, _phase, _hero, None, {"additional_effects": [
+        dict({"type": "text_status", "target": ["エリス"], "duration": 3, "intensity": 2}, **_e) for _e in effects]})
+
+
+_heals = {"status_name": "余韻", "effects_per_turn": [{"type": "instant_heal", "power": "weak"}]}
+_empty = {"status_name": "余韻", "effects_per_turn": []}
+_again(_heals, _empty)
+_hero.current_hp = 100
+_tick(lambda *a, **k: None, _phase, _hero)
+check("the same name twice in a reply: the one with an effect counts", _hero.current_hp > 100, _hero.current_hp)
+_again(_empty, dict(_empty, status_name="筋力強化"))
+_hero.current_hp = 100
+_tick(lambda *a, **k: None, _phase, _hero)
+check("put on again without per-turn effects: the old ones end", _hero.current_hp == 100, _hero.current_hp)
+_got.clear()
+
+
+def _hero_blow(*args, **kwargs):
+    _ctx.hooks["__main__:BattlePhaseManager.calculate_battle_effect"](
+        lambda self, a: [{"衛兵1": 114}] + [{}] * 7, _phase,
+        {"instant_damage": [{"target": "衛兵1", "power": "weak", "multiplier": 1, "category": "physical"}]})
+    _ctx.hooks["scripts.characters:Character.get_npc_defense"](lambda s: 89, _guard1)
+    _ctx.hooks["scripts.functions:get_instant_damage"](lambda a, d: a - d, 114, 89)
+
+
+_turn(_hero_blow, _phase, "エリス", "味方陣営", None)
+check("a name-only repeat leaves the ability multiplier", "mults=(1.15," in _log(), _log()[-400:])
+check("the player's skill effects: nothing was swallowed", not _ctx.errors, _ctx.errors)
+
+# ---------------------------------------------------------------- 窓口の耐性との噛み合わせ
+# ローダの `battle_effects` は MOD の外側に当たる。能力の低下はこの MOD が手の始まる前に書くので、
+# 防げば同じ手のダメージにも倍率が掛からず、防げなければ今までどおり掛かる。
+from instantale_modloader import battle_effects as _fx  # noqa: E402
+
+
+class _Outer(_Ctx):
+    """ローダの窓口の層を受け取る ctx。"""
+
+
+def _resisted_turn(chance, kind="reduction"):
+    """敵の弱体の技と一撃を1手で通す。(主人公の status の名前, 当たったダメージ, 本文)"""
+    ctx = _fresh()
+    outer = _Outer()
+    _fx.install(outer)
+    _fx.declare("test_resist", lambda _a, holder: {"resist": chance} if holder is hero and chance else None)
+    goblin = types.SimpleNamespace(name="ゴブリン", experience_level=20, max_hp=568, current_hp=568, status={})
+    hero = types.SimpleNamespace(name="エリス", experience_level=20, max_hp=300, current_hp=300, status={})
+    said = []
+    app = types.SimpleNamespace(current_enemy_dict={"ゴブリン1": goblin}, player=hero, add_text=said.append)
+    phase = types.SimpleNamespace(app=app)
+    got = {}
+
+    def through(target, orig):
+        """ゲームの関数を、この MOD の層、窓口の層の順に包んだもの。"""
+        inner = ctx.hooks.get(target)
+        mid = orig if inner is None else (lambda *a, **k: inner(orig, *a, **k))
+        hook = outer.hooks.get(target)
+        return mid if hook is None else (lambda *a, **k: hook(mid, *a, **k))
+
+    def turn(self, key, side, action):
+        through("__main__:BattlePhaseManager.calculate_battle_effect",
+                lambda s, a: [{"エリス": 114}] + [{}] * 7)(
+                    self, {"instant_damage": [{"target": "エリス", "power": "weak", "multiplier": 1,
+                                               "category": "physical"}]})
+        got["hit"] = through("scripts.functions:get_instant_damage", lambda a, d: a - d)(114, 89)
+
+    saved = _ui.find_app
+    _ui.find_app = lambda: app
+    try:
+        through("__main__:BattlePhaseManager.convert_llm_output_to_instruction_dict", lambda *a, **k: {})(
+            phase, goblin, None,
+            {"additional_effects": [{"type": kind, "target": ["エリス"], "attribute_type": "wis",
+                                     "power": "extreme"}]})
+        through("__main__:BattlePhaseManager.handle_battle_situation", turn)(phase, "ゴブリン1", "敵側", None)
+    finally:
+        _ui.find_app = saved
+        _fx.forget("test_resist")
+    check("resist: nothing was swallowed", not ctx.errors and not outer.errors, (ctx.errors, outer.errors))
+    return sorted(hero.status), got["hit"], "\n".join(said)
+
+
+_plain = mod.hit_damage([("weak", 1)], 114, 89, 300, enemy=True)
+_worse = mod.hit_damage([("weak", 1)], 114, 89, 300, in_mult=1.4, enemy=True)
+_status, _hit, _text = _resisted_turn(0)
+check("resist: without it the drop lands and raises the blow of the same turn",
+      _status == ["賢さ低下"] and _hit == _worse != _plain, (_status, _hit, _plain, _worse))
+_status, _hit, _text = _resisted_turn(100)
+check("resist: a blocked drop leaves neither the status nor its multiplier",
+      _status == [] and _hit == _plain and "賢さ低下を防いだ" in _text, (_status, _hit, _text))
+_status, _hit, _text = _resisted_turn(100, "enhancement")
+check("resist: a boost the referee gave on the enemy's turn stays",
+      _status == ["賢さ強化"] and "防いだ" not in _text, (_status, _text))
 
 # ---------------------------------------------------------------- 回避と見切り
 check("evasion: 2.5% per point of Dexterity over the attacker",
@@ -1145,6 +1270,8 @@ try:
           and _hero.status.get("Guard Stance", {}).get("description")
           == "Bracing to take less damage until their next action.",
           (_log(), _hero.status))
+    check("the guard status is recorded as a good effect", _fx.boons(_en_app, _hero) == {"Guard Stance"},
+          _fx.boons(_en_app, _hero))
     _ctx = _fresh()
     _ui.find_app = lambda: _en_app
     try:

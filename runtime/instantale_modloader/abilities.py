@@ -4,7 +4,7 @@
 装備・食事・一時の強化・病気や怪我のように、能力値を足したり引いたりする MOD が補正を置き、
 ゲームが能力値を読む場面の間だけ、補正を足した値を見せる。補正は人物に書き込まない。
 
-    状態から決まる補正   abilities.declare(owner, fn)        # fn(app, holder) -> {"strength": 3, …} | None
+    状態から決まる補正   abilities.declare(owner, fn, label=名前)   # fn(app, holder) -> {"strength": 3, …} | None
     期限つきの補正       entry = abilities.add(app, holder, {"strength": 2}, until=abilities.days(3),
                                                owner=owner, label="宿の朝食")
                          abilities.remove(app, entry)
@@ -156,6 +156,14 @@ def _hooks():
 _owners = _kinds.OwnerRegistry(_REGISTRY_ATTR, "abilities")
 _registry = _owners.table
 
+#: `{持ち主: 内訳に出す名前}` の置き場（`declare` の `label`）。
+#: 登録簿の値（答える関数）の形を変えないために分けた。前の世代のコードも同じ登録簿を読む。
+_LABELS_ATTR = "_instantale_abilities_labels"
+
+
+def _labels():
+    return state.process_store(_LABELS_ATTR, {})
+
 
 def _number(value):
     """数ならその値、そうでなければ None。
@@ -187,14 +195,22 @@ def _add_into(total, amounts):
 # ---------------------------------------------------------------------------
 # 置く側
 # ---------------------------------------------------------------------------
-def declare(owner, fn, write=None):
+def declare(owner, fn, write=None, label=None):
     """状態から決まる補正を答える関数を置く（装備など。毎回聞く）。
 
     `fn(app, holder)` は `{能力値: 量}` か、補正が無ければ None を返す。持ち主ごとに1つで、置き直すと差し替わる。
+    `label` は内訳（`breakdown`）に出す名前。文字列か、`label(app, holder)` で文字列を返す関数
+    （表示言語や効いている効果で名前が変わるとき）。省くと持ち主の名前がそのまま出る。
     """
     if not callable(fn):
         raise TypeError("declare() needs a callable, got {!r}".format(type(fn)))
+    if label is not None and not isinstance(label, str) and not callable(label):
+        raise TypeError("declare() needs a string or a callable for label, got {!r}".format(type(label)))
     _owners.put(owner, fn)
+    if label is None:
+        _labels().pop(str(owner or ""), None)
+    else:
+        _labels()[str(owner or "")] = label
     if write:
         write("abilities: {!r} answers the ability bonuses".format(owner))
 
@@ -202,6 +218,7 @@ def declare(owner, fn, write=None):
 def forget(owner, write=None):
     """その持ち主の `declare` を外す。外した種類を返す（`durations.forget` の片付け）。"""
     gone = _owners.drop(owner)
+    _labels().pop(str(owner), None)
     if gone and write:
         write("abilities: {!r} no longer answers the ability bonuses".format(owner))
     return gone
@@ -365,8 +382,23 @@ def expire(app, kind):
 # ---------------------------------------------------------------------------
 # 読む側
 # ---------------------------------------------------------------------------
+def _label_of(owner, app, holder):
+    """内訳に出す名前。置いていない・答えられないときは持ち主の名前。"""
+    label = _labels().get(owner)
+    if callable(label):
+        try:
+            label = label(app, holder)
+        except Exception:
+            log_exc("abilities: the label by {!r} failed; the owner is shown instead".format(owner))
+            label = None
+    return label if isinstance(label, str) and label else owner
+
+
 def _parts(app, holder):
-    """`[(持ち主, 名前, {能力値: 量}, 期限)]`。`declare` の答えと期限つきの補正。"""
+    """`[(持ち主, 名前, {能力値: 量}, 期限)]`。`declare` の答えと期限つきの補正。
+
+    `declare` の答えの名前は None（内訳を出すときだけ `_label_of` で引く。戦闘の計算のたびに引かない）。
+    """
     parts = []
     for owner, fn in list(_registry().items()):
         try:
@@ -375,7 +407,7 @@ def _parts(app, holder):
             log_exc("abilities: the bonus by {!r} failed; treated as none".format(owner))
             continue
         if answer:
-            parts.append((owner, owner, answer, None))
+            parts.append((owner, None, answer, None))
     who = holder_key(app, holder)
     if who is not None:
         for entry in entries(app, who):
@@ -400,7 +432,8 @@ def breakdown(app, holder):
     """補正の内訳 `[{owner, label, amounts, until}]`（画面に内訳を出す用）。"""
     if holder is None:
         return []
-    return [{"owner": owner, "label": label, "amounts": dict(amounts), "until": until}
+    return [{"owner": owner, "label": _label_of(owner, app, holder) if label is None else label,
+             "amounts": dict(amounts), "until": until}
             for owner, label, amounts, until in _parts(app, holder)]
 
 

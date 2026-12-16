@@ -1119,6 +1119,10 @@ def apply(ctx):
             return None
         return rules.ability_totals(records, losses(app)) or None
 
+    def bonus_label(app, _holder):
+        """能力値の補正の内訳（人物欄）に出す名前。この世界での呼び名（人体改造・魔導施術・設定の名前）。"""
+        return shown_words(*theme_of(app)).get("title") or ""
+
     def battle_answer(app, holder):
         player = player_of(app)
         if player is None or holder is not player:
@@ -1151,7 +1155,7 @@ def apply(ctx):
         write("rampage: {}".format(changes))
         return [t(RAMPAGE_TEXT, part=t(rules.LIST_SEP).join(rules.shown_part(part) for part in changes))]
 
-    abilities.declare(OWNER, ability_answer, write=write)
+    abilities.declare(OWNER, ability_answer, write=write, label=bonus_label)
     battle_effects.declare(OWNER, battle_answer, on_kill=on_kill, write=write)
 
     # ------------------------------------------------------------ サイクルで進む効果（侵食・傷が開く・自己修復）

@@ -143,6 +143,9 @@ With this MOD installed:
 - Buff and debuff skills ("raise your own agility", "lower the enemy's wisdom", and so on) work the same way.
   The duration is the number of turns written on the skill. In the game without this MOD, this too was only text, and although 4/10 of the party's and enemies' actions are such skills, the numbers did not move.
   What stops stacking the same buff is `137_fix_npc_skill_uses`
+  This applies to the protagonist's skills too (version 26)
+- Poison and healing over time put on by a skill also move HP every turn (version 26).
+  Enemies' poison skills do the same, so you lose more HP than in the previous version
 
 If you remove the MOD, it returns to the original "text only". Nothing extra remains in the save.
 
@@ -213,4 +216,4 @@ Actions typed into free input are not touched, since they may be written aimed a
 | The screen shook even though I dodged | The `shake:` lines in the same log. If `passed (no recent ally hit)` or `passed (in the action, no ally hit yet)`, the timing at which the game shook was outside the range the identification covers (within one action, or 1.5 seconds after it closed) |
 | I want to see the damage numbers on screen | If you install `308_battle_damage_display` together, the changes line up for each action |
 
-<!-- ja-source: 0=da39a3ee5e 1=4e574ceaa5 2=0347546ce8 3=10cb58cdaf 4=cec543260a 5=584838177f 6=a6cb8e190d 7=2103a3f16f 8=e2cf082eca 9=2be1af84ed 10=9c28f0f438 11=8ea55b190f 12=1f2232e6ec -->
+<!-- ja-source: 0=da39a3ee5e 1=4e574ceaa5 2=0347546ce8 3=10cb58cdaf 4=cec543260a 5=584838177f 6=a6cb8e190d 7=2103a3f16f 8=b67f790cf4 9=2be1af84ed 10=9c28f0f438 11=8ea55b190f 12=1f2232e6ec -->

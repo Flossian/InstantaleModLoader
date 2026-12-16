@@ -46,6 +46,23 @@ Body: Minor wound
 Injury 12 (Severe wound at 30)
 ```
 
+When buffs or ailments are in effect, the injuries are gathered on the first line and the names of the effects are listed on the second (version 11).
+Good ones are green, bad ones are red, and those that do not fit are shown as a number, such as "+2 more".
+A name too long for the box by itself ends in "…".
+In the window that appears when you hover over the panel, the description and the remaining turns of each one follow the injuries.
+Some ailments stay after the battle ends, and without MODs there is no place to check them outside battle.
+Buffs are those added by other MODs, such as potion buffs (`134_balance_item_effects`).
+
+Hovering over the ability score box shows where the bonuses come from (version 11).
+You can tell whether the `+3` in `Str: 30(+3)` comes from equipment, traits, body augmentation or a potion buff.
+If there is no bonus, nothing appears.
+
+```
+Str +3
+- Might +4
+- Traits -1
+```
+
 The injury severity is a number that increases through quest events, and each time it reaches 10, 30, 60 and 100 the stage becomes one step worse.
 
 | Part | Stage 1 | Stage 2 | Stage 3 | Stage 4 |
@@ -89,4 +106,4 @@ the expanded dimensions do not return for that session (they return if you resta
 | The lawfulness stays empty | If N in `character sheet: N area(s)` is 0, no lawfulness has been given in any area yet |
 | The ability scores in the health status description are gray | After reloading, the injuries are not affecting the ability scores. It is as explained above and is not a bug in the MOD. Installing `152_fix_small_bugs` makes it stop appearing |
 
-<!-- ja-source: 0=da39a3ee5e 1=1d8a6a105a 2=b7b32b3ba5 -->
+<!-- ja-source: 0=da39a3ee5e 1=a336fea9aa 2=b7b32b3ba5 -->

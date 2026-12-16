@@ -54,7 +54,8 @@ k は審判の power で決まる（weak 1.0 〜 extreme 約 2.45）。
   * `AttributeEffect`: 対象の `status` へ普通の状態異常として書き
     （筋力低下 など、期限つき）、その間の与ダメ・被ダメに倍率を掛ける。
     筋・敏・知・魅 は与える側、耐・賢 は受ける側
-  * スキルの強化・弱体（効果が `buff` / `debuff` のスキル）も同じ形で書く（版18）。
+  * スキルの強化・弱体（効果が `buff` / `debuff` のスキル）も同じ形で書く（版18。主人公のスキルは版26 から）。
+  * スキルが付ける状態異常の毎ターンの効果も、審判が足したものと同じに扱う（版26）。
     期限はスキルの `duration`。変換はスキル側の強化・弱体も捨てていて、
     NPC の手の4割がこれを選んでいたのに数は1つも動いていなかった（GAME.md §2.10.4）
 
@@ -133,7 +134,7 @@ import random
 import re
 import time
 
-from instantale_modloader import battles, choices, combat, frames, i18n, llm, prompts, ui
+from instantale_modloader import battle_effects, battles, choices, combat, frames, i18n, llm, prompts, ui
 
 #: 訳の表（`lang/<言語>.json`。TECH.md §5.17）。画面の文は画面の言語で引く。
 #: 状態異常の名前と説明・防御の文・審判への文はセーブと審判のプロンプトに入るので、`_lang` にプロンプトの言語を渡して引く。
@@ -682,6 +683,20 @@ def read_field(holder, name, default=None):
     return getattr(holder, name, default)
 
 
+def status_extra(effect, targets):
+    """`text_status` の効果1件 → 復元に使う形（`extract_extras` の status）。"""
+    per_turn = []
+    for tick in read_field(effect, "effects_per_turn") or []:
+        tick_kind = read_field(tick, "type")
+        if tick_kind in ("instant_damage", "instant_heal"):
+            per_turn.append((tick_kind, str(read_field(tick, "power", "normal"))))
+    return {"kind": "status", "targets": targets,
+            "status_name": str(read_field(effect, "status_name", "")),
+            "per_turn": per_turn,
+            "intensity": read_field(effect, "intensity", 3),
+            "duration": read_field(effect, "duration", 3)}
+
+
 def extract_extras(referee_response):
     """審判の生の戻りから、変換が捨てる効果を抜き出す。
 
@@ -702,19 +717,7 @@ def extract_extras(referee_response):
             targets = [targets]
         targets = [str(t) for t in targets]
         if kind == "text_status":
-            per_turn = []
-            for tick in read_field(effect, "effects_per_turn") or []:
-                tick_kind = read_field(tick, "type")
-                if tick_kind in ("instant_damage", "instant_heal"):
-                    per_turn.append((tick_kind,
-                                     str(read_field(tick, "power", "normal"))))
-            found.append({
-                "kind": "status", "targets": targets,
-                "status_name": str(read_field(effect, "status_name", "")),
-                "per_turn": per_turn,
-                "intensity": read_field(effect, "intensity", 3),
-                "duration": read_field(effect, "duration", 3),
-            })
+            found.append(status_extra(effect, targets))
         elif kind in ("enhancement", "reduction"):
             found.append({
                 "kind": "attribute", "targets": targets, "type": kind,
@@ -724,32 +727,22 @@ def extract_extras(referee_response):
     return found
 
 
-def skill_extras(skills, referee_response):
-    """選ばれたスキルの強化・弱体（`buff` / `debuff`）を、`extract_extras` の attribute と同じ形で返す。
+def skill_extras(skills, referee_response, skill=None):
+    """使ったスキルの強化・弱体（`buff` / `debuff`）と状態異常を、`extract_extras` と同じ形で返す。
 
-    `skills` は手番の者の `Character.skills`。審判の戻りの `skill` で引き、
-    `skill_effects` の `effect_id`（1 始まり）と `targets` で、どの効果が誰に掛かったかを読む。
-    期限はスキルの `duration`（`"duration"` の鍵。無ければ呼び出し側が既定を使う）。
+    `skills` は手番の者の `Character.skills`、`skill` は変換の引数のスキル。
+    どの効果が誰に掛かったかは、ローダの `battle_effects.used_effects` で読む。
+    強化・弱体の期限はスキルの `duration`（`"duration"` の鍵。無ければ呼び出し側が既定を使う）。
     """
     found = []
-    name = read_field(referee_response, "skill")
-    skill = skills.get(name) if isinstance(skills, dict) and isinstance(name, str) else None
-    effects = skill.get("effects") if isinstance(skill, dict) else None
-    if not isinstance(effects, list):
-        return found
-    for entry in read_field(referee_response, "skill_effects") or []:
-        try:
-            effect = effects[int(read_field(entry, "effect_id")) - 1]
-        except (TypeError, ValueError, IndexError):
+    for effect, targets in battle_effects.used_effects(skills, skill, referee_response):
+        if effect.get("type") == "text_status":
+            found.append(status_extra(effect, targets))
+        if effect.get("type") not in ("buff", "debuff"):
             continue
-        if not isinstance(effect, dict) or effect.get("type") not in ("buff", "debuff"):
-            continue
-        targets = read_field(entry, "targets") or []
-        if isinstance(targets, str):
-            targets = [targets]
         duration = effect.get("duration")
         found.append({
-            "kind": "attribute", "targets": [str(t) for t in targets],
+            "kind": "attribute", "targets": targets,
             "type": "enhancement" if effect["type"] == "buff" else "reduction",
             "attribute_type": str(effect.get("attribute_type", "")),
             "power": str(effect.get("power", "normal")),
@@ -1302,15 +1295,25 @@ def apply(ctx):
             referee_response = frames.arg(args, kwargs, "referee_response", 2)
             app = getattr(self, "app", None) or ui.find_app()
             extras = extract_extras(referee_response) + skill_extras(
-                frames.attr(actor, "skills", None), referee_response)
-            for extra in extras:
+                frames.attr(actor, "skills", None), referee_response, frames.arg(args, kwargs, "skill", 1))
+            # 同じ名前が2つあるときに効果のある方を残すため、毎ターンの効果の無いものから見る
+            for extra in sorted(extras, key=lambda extra: bool(extra.get("per_turn"))):
                 if extra["kind"] == "status":
-                    if not extra["per_turn"] or not extra["status_name"]:
+                    if not extra["status_name"]:
                         continue
                     for target in extra["targets"]:
                         for holder in holders_named(app, target):
                             owner = recipe_owner(app, holder)
                             if owner is None:
+                                continue
+                            if not extra["per_turn"]:
+                                # 効果の無い同じ名前で付き直した。前の毎ターンの効果は終わらせる
+                                # （能力の増減の帳簿は残す。審判が名前だけをなぞって付け直すことがある）
+                                old = state["recipes"].get((owner, extra["status_name"]))
+                                if old is not None and old.get("per_turn"):
+                                    del state["recipes"][(owner, extra["status_name"])]
+                                    write("per-turn effects ended: {!r} on {} was put on again without them".format(
+                                        extra["status_name"], name_of(holder, target)))
                                 continue
                             state["recipes"][(owner, extra["status_name"])] = {
                                 "per_turn": extra["per_turn"],
@@ -1332,6 +1335,7 @@ def apply(ctx):
                                     holder, name, description,
                                     extra.get("duration") or ATTR_DURATION):
                                 continue
+                            battle_effects.mark_boon(app, holder, name, extra["type"] == "enhancement")
                             state["recipes"][(owner, name)] = book
                             # 画面の行は出さない。付与は `308_` が status の差で
                             # 「名前(効果) が付いた」と出す（審判由来と同じ扱い）。
@@ -1437,7 +1441,9 @@ def apply(ctx):
             write("guard refreshed: {} ({})".format(name, source))
             return
         lang = llm.prompt_language()
-        add_status(holder, t(GUARD_STATUS_NAME, _lang=lang), t(GUARD_STATUS_DESCRIPTION, _lang=lang), 1)
+        status_name = t(GUARD_STATUS_NAME, _lang=lang)
+        if add_status(holder, status_name, t(GUARD_STATUS_DESCRIPTION, _lang=lang), 1):
+            battle_effects.mark_boon(app, holder, status_name)
         write("guard begins: {} ({})".format(name, source))
         say(app, t("（{name}は防御の構えを取った。次の行動まで受けるダメージが減る）", name=name))
 

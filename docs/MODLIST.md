@@ -76,7 +76,7 @@
 | [`131_sharp_portrait`](MODS.md#131_sharp_portrait-生成画像の高画質化) | 生成画像の高画質化 | 生成画像の高画質化 | 10 |  |
 | [`132_npc_variety`](MODS.md#132_npc_variety-npc-の多様化) | NPC の多様化 | NPC の多様化 | 8 |  |
 | [`133_ui_area_difficulty`](MODS.md#133_ui_area_difficulty-移動先に適正レベル帯を出す) | 移動先の適正レベル帯の表示 | 移動先に適正レベル帯を出す | 9 |  |
-| [`134_balance_item_effects`](MODS.md#134_balance_item_effects-アイテムの効果を分類ごとに作り直す) | アイテム効果の調整 | アイテムの効果を分類ごとに作り直す | 18 |  |
+| [`134_balance_item_effects`](MODS.md#134_balance_item_effects-アイテムの効果を分類ごとに作り直す) | アイテム効果の調整 | アイテムの効果を分類ごとに作り直す | 21 |  |
 | [`135_fix_inn_button_order`](MODS.md#135_fix_inn_button_order-宿屋の選択肢の並び順) | 宿屋の選択肢の並び順 | 宿屋の選択肢の並び順 | - |  |
 | [`136_cloud_model_override`](MODS.md#136_cloud_model_override-クラウドのモデルを差し替える) | クラウドモデルの差し替え | クラウドのモデルを差し替える | 14 |  |
 | [`137_fix_npc_skill_uses`](MODS.md#137_fix_npc_skill_uses-仲間と敵のスキル回数の修正) | 仲間と敵のスキル回数の修正 | 仲間と敵のスキル回数の修正 | - |  |

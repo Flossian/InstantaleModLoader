@@ -15,7 +15,7 @@ This MOD separates how each sub-kind works, and does not charge stamina.
 | Food (food) | Restores stamina | `スタミナ回復: N` (Stamina recovery: N) |
 | Drink (drink) | Restores stamina (70% of food) | `スタミナ回復: N` |
 | Medicine (medicine) | Heals by a share of max HP | `回復: N%` (Heal: N%) |
-| Potion (potion) | Heals by a share of max HP (a quarter of medicine) plus removes ailments | `回復: N%` / `状態異常: 解除` (Ailments: cured) |
+| Potion (potion) | Heals by a share of max HP (a quarter of medicine) plus removes ailments plus one buff | `回復: N%` / `状態異常: 解除` (Ailments: cured) / `怪力: 筋力 +N` (Might: Strength +N) and the like |
 | Herb and mushroom (plant / mushroom) | HP and stamina go up or down | `HP増減: ±N%` (HP change: ±N%) / `スタミナ増減: ±N` (Stamina change: ±N) |
 
 The amount is decided by the value tier (1 to 70, the same as the quest difficulty of that area) and the rarity, and a ±10% spread is drawn once when the item is made and written in the description (the same item always has the same amount).
@@ -38,6 +38,35 @@ HP (medicine, in % of max HP). Even a cheap early medicine restores 15%:
 | mythic | 28–34 | 31–38 | 35–43 | 39–48 | 47–58 | 55–68 |
 
 A potion is a quarter of this (4 to 9% for common). Its main effect is removing ailments.
+Only bad effects such as poison, frostbite and lowered abilities are removed; good effects that raise an ability, heal each turn or guard stay (version 9).
+The effect decides this, not the name, and anything that changes no number is removed.
+
+### Potion buffs
+
+Drinking a potion gives one buff (version 9).
+It ends when the date changes or when another potion is drunk.
+It does not run out by number of battles or turns.
+One person has only one at a time, and a newly drunk one replaces it.
+Drinking during battle uses that turn (the same as the game without MODs).
+
+| Buff | Effect | common | rare | magical | epic | legendary | mythic |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Might (`怪力`) | Strength | +1 | +2 | +3 | +4 | +5 | +6 |
+| Agility (`俊敏`) | Dexterity | +1 | +2 | +3 | +4 | +5 | +6 |
+| Hardiness (`頑健`) | Constitution | +1 | +2 | +3 | +4 | +5 | +6 |
+| Lucidity (`明晰`) | Intelligence | +1 | +2 | +3 | +4 | +5 | +6 |
+| Regeneration (`再生`) | Restores this share of max HP each turn in battle | 1% | 1.5% | 2% | 2.5% | 3% | 4% |
+| Resistance (`耐性`) | Chance to block an ailment (ability drops included) from an enemy's attack | 20% | 30% | 40% | 50% | 60% | 70% |
+| Toughness (`硬化`) | Damage taken | -5% | -7% | -10% | -12% | -15% | -20% |
+
+Which buff it is depends on the words in the item's name and description.
+A potion that "fills you with strength" gives Might, one that "cures poison" gives Resistance, and one that "restores mana" gives Lucidity.
+For a potion that only says it heals wounds, half give Regeneration and the rest give Might, Agility, Toughness or Hardiness.
+It is decided when the item is made and written in the description, so you can tell before buying.
+
+If `121_ui_character_sheet` is installed, the name of the current buff appears in the health status box of the character sheet.
+
+### Herbs and mushrooms
 
 The increase or decrease from herbs and mushrooms is also decided when the item is made and written in the description.
 The size is 0.5 to 1.0 times the food or medicine of the same value tier, and the probability of an increase is 70% (default), separately for HP and stamina.
@@ -57,6 +86,9 @@ Scrolls (scroll) and the game's bundled `薬草` (medicinal herb) (an item with 
 | Rarity multiplier (6 steps) | Default 0.8 / 0.9 / 1.0 / 1.1 / 1.25 / 1.5. For both stamina and HP |
 | Chance a herb or mushroom is an "increase" / lower bound of the change | Default 0.7 / 0.5 |
 | Potions remove ailments | Default on |
+| Curing ailments also removes buffs | Default off. When on, everything is removed, buffs included (how it worked up to version 8) |
+| Potions grant a buff | Default on. When turned off, a buff already running stops at once |
+| Buff strength multiplier | Default 1.0. Applies to items made from now on |
 | Rebuild items you already hold when opened | Default on |
 
 ### When something goes wrong
@@ -64,6 +96,6 @@ Scrolls (scroll) and the game's bundled `薬草` (medicinal herb) (an item with 
 - The numbers do not move when used: does a `consumed` line appear in `out\item_effects.log`? If `refused`, the game did not consume it (the item count has not gone down)
 - `疲労負荷: 0` (Fatigue: 0) appears in the description: the item is from before the rebuild. Reopen the screen once
 - An item whose `回復` (Heal) is still a plain number: an item rebuilt in version 2 or earlier. It works as that number (it does not become a percentage)
-- Potion buffs are not implemented. They will be added once how ability scores are held at run time has been measured
+- Drinking a potion gives no buff: check whether the description has a buff line (such as `Might: Strength +3`). If not, the setting "Potions grant a buff" is off
 
-<!-- ja-source: 0=da39a3ee5e 1=fb76cb7cf7 2=a4d5e0e793 3=7936fd11ec -->
+<!-- ja-source: 0=da39a3ee5e 1=fb76cb7cf7 2=86c5295680 3=bcd6cf8f5b 4=87d97070c2 5=0f63349a5a -->

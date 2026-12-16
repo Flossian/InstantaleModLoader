@@ -304,6 +304,7 @@ check("変換して控える", wait_for(lambda: len(stored().get("traits", {})) 
 check("頼みは1回", len(asked) == 1, len(asked))
 check("常に効く補正", abilities.bonus(app, player) == {"wisdom": 2}, abilities.bonus(app, player))
 app.in_battle = "normal"
+check("内訳の名前", [row["label"] for row in abilities.breakdown(app, player)] == ["特性"], abilities.breakdown(app, player))
 check("戦闘中だけ効く補正", abilities.bonus(app, player) == {"wisdom": 2, "constitution": -2},
       abilities.bonus(app, player))
 app.in_battle = None

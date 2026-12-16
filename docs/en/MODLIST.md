@@ -77,7 +77,7 @@ Fixes the game's bugs and inconveniences.
 | [`131_sharp_portrait`](MODS.md#131_sharp_portrait-sharper-generated-images) | Sharper generated images | Sharper generated images | 10 |  |
 | [`132_npc_variety`](MODS.md#132_npc_variety-npc-variety) | NPC variety | NPC variety | 8 |  |
 | [`133_ui_area_difficulty`](MODS.md#133_ui_area_difficulty-show-the-recommended-level-band-on-destinations) | Show the level band of each destination | Show the recommended level band on destinations | 9 |  |
-| [`134_balance_item_effects`](MODS.md#134_balance_item_effects-rebuild-item-effects-per-category) | Item effect rebalance | Rebuild item effects per category | 18 |  |
+| [`134_balance_item_effects`](MODS.md#134_balance_item_effects-rebuild-item-effects-per-category) | Item effect rebalance | Rebuild item effects per category | 21 |  |
 | [`135_fix_inn_button_order`](MODS.md#135_fix_inn_button_order-inn-choice-order) | Inn choice order | Inn choice order | - |  |
 | [`136_cloud_model_override`](MODS.md#136_cloud_model_override-override-the-cloud-model) | Cloud model override | Override the cloud model | 14 |  |
 | [`137_fix_npc_skill_uses`](MODS.md#137_fix_npc_skill_uses-npc-skill-uses-fix) | NPC skill uses fix | NPC skill uses fix | - |  |

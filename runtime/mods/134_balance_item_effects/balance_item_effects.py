@@ -10,6 +10,7 @@
 | ファイル | 分類 |
 | --- | --- |
 | `healing.py` | 回復アイテム（`healing_item` / `consumable` の食料・飲み物・医薬品・ポーション・薬草・きのこ） |
+| `buffs.py` | ポーションのバフ（種類の決め方・量・効いている1件） |
 
 ## 回復アイテム
 
@@ -25,7 +26,7 @@
 | --- | --- | --- |
 | `food` / `drink` | スタミナ回復 | `スタミナ回復: N` |
 | `medicine` | HP 回復 | `回復: N%`（最大 HP に対する割合。生成時に確定） |
-| `potion` | HP 回復（医薬品の 1/4）＋ 状態異常の解除 | `回復: N%` / `状態異常: 解除` |
+| `potion` | HP 回復（医薬品の 1/4）＋ 状態異常の解除 ＋ バフ1つ | `回復: N%` / `状態異常: 解除` / `怪力: 筋力 +N` など |
 | `plant` / `mushroom` | HP とスタミナが増減。**幅は生成時に決めて品に書く** | `HP増減: ±N%` / `スタミナ増減: ±N` |
 
 スタミナの量は `value`（1〜70 の価値段階。その土地の依頼の難易度と同じ）から組む。
@@ -78,15 +79,25 @@ HP は**最大 HP に対する割合**で書く（`回復: 25%`）。
 
 `scroll`（巻物）と、細分の無い品（本体同梱の `healing_herb`）は素のまま。
 値段は `129_` が付ける（食料は `回復` を失うので価値段階の軸に落ちる。それでよい）。
-ポーションの**バフ**は、能力値の実行時の持ち方（`ability_scores` / `original_ability_scores` /
-`update_ability_scores` の関係）が測れていないため入れず、ポーションは状態異常の解除だけ。
+
+## ポーションのバフ
+
+飲むとバフが1つ付く。能力値のバフはローダの窓口 `abilities`、戦闘の効果のバフは `battle_effects` に答える
+（能力値にも状態異常の入れ物にも書き込まない）。
+切れるのは、日付が変わったときか、別のポーションを飲んだとき。戦闘や手番の数では数えない。
+1人に1つで、控えは周回ごとの `state/potion_buffs/` に置く。
+
+状態異常の入れ物（`Character.status`）に入れないのは、ゲームが手番ごとに数を減らして消し、
+その説明を戦闘のプロンプトに渡すため。
+いま効いているバフの名前は、人物欄の健康状態の箱に出す（ローダの窓口 `sheet_text` の `STATUS`。描くのは `121_`）。
 """
 
 import threading
 
-from instantale_modloader import frames, i18n, items, saving, state, text_filters, ui
+from instantale_modloader import (abilities, battle_effects, durations, frames, i18n, items, loads, saving,
+                                  sheet_text, state, text_filters, ui)
 
-from . import healing
+from . import buffs, healing
 
 #: 画面に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
 t = i18n.translator(__file__)
@@ -109,11 +120,46 @@ RARITY_LEGENDARY = 1.25
 RARITY_MYTHIC = 1.5
 HERB_GOOD_CHANCE = 0.7      # 薬草・きのこの増減が「増」になる確率（HP とスタミナで別々に引く）
 HERB_MIN_RATE = 0.5         # 増減の大きさの下限（食料・医薬品の量に対する割合）
-POTION_CLEARS_STATUS = True # ポーションで状態異常（`Character.status`）を空にする
+POTION_CLEARS_STATUS = True # ポーションで状態異常（`Character.status`）を消す
+POTION_CLEARS_BUFFS = False # 消すときに、良い効果（敏捷強化・防御の構えなど）も一緒に消す
+POTION_BUFFS = True         # ポーションを飲むとバフが1つ付く
+POTION_BUFF_POWER = 1.0     # バフの強さの倍率。品を作った時点で掛けて品に書く
 REWORK_ON_SIGHT = True      # 既にセーブに在る品も、画面に出た時点で作り直す
 
 LOG_BASENAME = "item_effects.log"
 LOG_LIMIT = 300
+
+#: 効いているバフの控え。`state/potion_buffs/<世界>×<主人公>.json` に `{人物の鍵: 1件}`（1件の形は `buffs.entry_of`）。
+#: 人物の鍵は `abilities.holder_key`（主人公は `player`、ほかは人物の id）。
+STATE_DIRNAME = "potion_buffs"
+ACTIVE = state.SysWorldStore("__instantale_134_potion_buffs_store__", STATE_DIRNAME,
+                             "__instantale_134_potion_buffs_key__")
+#: 書き換えたがまだ `state\` へ書いていない周回の鍵。ゲームの保存が通ったら書く（GAME.md §2.16）。
+#: その場で書くと、保存の前に落ちたときに、品はセーブに残ったままバフだけが付く。
+PENDING_ATTR = "__instantale_134_potion_buffs_pending__"
+
+
+def pending():
+    return state.process_store(PENDING_ATTR, {})
+
+
+def write_pending():
+    """まだ書いていない控えを `state\\` へ書く（ゲームの保存が通った後）。錠は呼ぶ側が持つ。"""
+    store = ACTIVE.store()
+    for key in sorted(pending()):
+        # 読み直しで捨てた控えは書かない（空の控えで上書きしない）
+        if store.cached(key) is None or store.save(key):
+            pending().pop(key, None)
+
+
+def forget_unsaved():
+    """ロードと新規開始。まだ書いていない控えを捨て、次に引くときに `state\\` から読み直す。捨てた鍵の並び。"""
+    store = ACTIVE.store()
+    with store.lock:
+        dropped = sorted(pending())
+        pending().clear()
+        store.forget()
+    return dropped
 
 # 画面に出す文言。分類ごとの語彙はそれぞれのファイルが持ち、文はここ。
 # 値は日本語の原文で、表示言語の文は `t()` で引く（英語は lang/en.json）。
@@ -125,6 +171,11 @@ TEXTS = {
     "hp_down": i18n.mark("HPが{n}減った。"),
     "cleared": i18n.mark("状態異常が消えた。"),
     "nothing": i18n.mark("何も起きなかった。"),
+    "buff_gone": i18n.mark("{buff}の効果は消えた。"),
+    "buff_on": i18n.mark("{buff}の効果が付いた（{value}）。"),
+    "buff_over": i18n.mark("{buff}の効果が切れた。"),
+    "buff_over_other": i18n.mark("{name}に付いていた{buff}の効果が切れた。"),
+    "buff_note": i18n.mark("{item}。日付が変わるか、別のポーションを飲むと切れる。"),
 }
 
 # 再注入しても1組だけ持つ（件数）。
@@ -174,11 +225,87 @@ def rework(item, why="", rng=None):
     """品1つを作り直す。書いた効果の辞書か、何もしなければ False（記録は呼ぶ側）。
 
     `rng` を省くと `healing.RNG`（MOD 専用の乱数）から引く。
+    バフの無いポーション（バフの無い版で作り直した品）には、バフの行だけを足す。
     """
-    return healing.rework(item, rules_of(), labels_of(), rng)
+    effects = healing.rework(item, rules_of(), labels_of(), rng)
+    added = add_buff(item, rng)
+    if added:
+        effects = dict(effects or {}, **added)
+    return effects
 
 
-def compose(item_name, planned, clear):
+def add_buff(item, rng=None):
+    """作り直し済みのポーションにバフの行を書く。書いた行 `{鍵: 値}` か None。"""
+    if not POTION_BUFFS or kind_of(item) != "potion":
+        return None
+    field, attributes = healing.read_item(item)
+    if not is_reworked(attributes) or buffs.read(attributes) is not None:
+        return None
+    rarity = field("rarity")
+    step = items.RARITIES.index(rarity) if rarity in items.RARITIES else 0
+    kind = buffs.choose(field("name"), field("description"), healing.RNG if rng is None else rng)
+    lang = language()
+    key = buffs.NAMES[lang][kind]
+    value = buffs.value_text(kind, buffs.amount_of(kind, step, POTION_BUFF_POWER), lang)
+    buffs.stamp(attributes, key, value, healing.burden_key(attributes))
+    return {key: value}
+
+
+def buff_of(item):
+    """飲むと付くバフ `(種類, 量)`。切っているとき・ポーションでないときは None。"""
+    if not POTION_BUFFS or kind_of(item) != "potion":
+        return None
+    return buffs.read(healing.read_item(item)[1])
+
+
+def active_buff(app, holder):
+    """その人物にいま効いているバフの1件。無ければ None。"""
+    if not POTION_BUFFS:
+        return None
+    who = abilities.holder_key(app, holder)
+    if who is None:
+        return None
+    _key, bucket = ACTIVE.bucket(app)
+    entry = (bucket or {}).get(who)
+    return entry if buffs.active(entry, ui.game_day(app)) else None
+
+
+def put_buff(app, holder, buff, item_name):
+    """飲んだ人のバフを置き換えて控える。控えられたら True。ファイルへは次の保存で書く。
+
+    品を使う処理はワーカースレッドで、日送りの片付けは別のスレッドで走るので、控えの錠の中で書き換える。
+    """
+    who = abilities.holder_key(app, holder)
+    today = ui.game_day(app)
+    store = ACTIVE.store()
+    if who is None or today is None or store is None:
+        return False
+    with store.lock:
+        key, bucket = ACTIVE.bucket(app)
+        if bucket is None:
+            return False
+        bucket[who] = buffs.entry_of(buff[0], buff[1], item_name, today)
+        pending()[key] = True
+    return True
+
+
+def drop_expired(app):
+    """切れたバフを控えから外す。外した `[(人物の鍵, 1件)]`。ファイルへは次の保存で書く。"""
+    store = ACTIVE.store()
+    if store is None:
+        return []
+    today = ui.game_day(app)
+    with store.lock:
+        key, bucket = ACTIVE.bucket(app)
+        gone = [(who, entry) for who, entry in (bucket or {}).items() if not buffs.active(entry, today)]
+        for who, _entry in gone:
+            bucket.pop(who, None)
+        if gone:
+            pending()[key] = True
+    return [(who, entry) for who, entry in gone if isinstance(entry, dict) and entry.get("kind") in buffs.KINDS]
+
+
+def compose(item_name, planned, clear, buff=None, lost=None):
     parts = [t(TEXTS["consumed"], name=item_name)]
     if planned["stamina"] > 0:
         parts.append(t(TEXTS["stamina_up"], n=planned["stamina"]))
@@ -190,6 +317,11 @@ def compose(item_name, planned, clear):
         parts.append(t(TEXTS["hp_down"], n=-planned["hp"]))
     if clear and planned["clear"]:
         parts.append(t(TEXTS["cleared"]))
+    if buff:
+        # 同じ種類の飲み直しは、付いた行だけで足りる
+        if lost and lost["kind"] != buff[0]:
+            parts.append(t(TEXTS["buff_gone"], buff=t(buffs.TITLES[lost["kind"]])))
+        parts.append(t(TEXTS["buff_on"], buff=t(buffs.TITLES[buff[0]]), value=buffs.shown_value(*buff)))
     if len(parts) == 1:
         parts.append(t(TEXTS["nothing"]))
     # 日本語は句点で続け、ほかの言語（表が無ければ英語の訳）は空白で区切る
@@ -222,19 +354,46 @@ def apply(ctx):
         """本体の consume_item の中で保存が走っても、セーブには元の `回復` を入れる（ローダの窓口 `saving`）。
 
         0 のまま保存し、品を外さずに終わる（断られた）と、読み込んだ後その品は二度と回復しない。
+        バフの控えの錠も `save_after` まで持つ（保存の途中で付いたバフを、品の入っていないセーブと揃えて書かない）。
+        本体は品を使う処理の中で、品を減らした後に保存する。回復とバフもその保存に入れる（`consume_item` の `settle`）。
         """
+        lock = ACTIVE.store().lock
+        lock.acquire()
         quiet = list(silenced.values())
-        for entry in quiet:
-            entry.restore()
-        return quiet
+        try:
+            for entry in quiet:
+                entry.restore()
+            ticket = active.get(threading.get_ident())
+            if ticket is not None:
+                ticket["settle"]()
+        except Exception:
+            lock.release()
+            raise
+        return lock, quiet
 
     def save_after(call):
-        """保存が済んだら（投げた回も）伏せ直す。"""
-        for entry in call.memo or ():
-            if entry in silenced.values():
-                entry.silence()
+        """保存が済んだら（投げた回も）伏せ直す。バフの控えは、保存が通った回だけ書く。"""
+        if not call.memo:
+            return
+        lock, quiet = call.memo
+        try:
+            for entry in quiet:
+                if entry in silenced.values():
+                    entry.silence()
+            if call.error is None:
+                write_pending()
+        finally:
+            lock.release()
 
+    ACTIVE.bind(ctx, write)      # 下の2つが控えの錠を使う
     saving.on(mod_owner, ctx, before=save_before, after=save_after, always=True)
+
+    def world_init(_call):
+        dropped = forget_unsaved()
+        if dropped:
+            write("load: unsaved buffs of {} dropped".format(dropped))
+
+    loads.on(mod_owner, ctx, (loads.WORLD,), after=world_init, write=write)
 
     # ---- 品を作り直す --------------------------------------------------
     def rework_one(item, why, rng=None):
@@ -260,7 +419,7 @@ def apply(ctx):
     # 作り直してから伏せる順になる。
     def hide_burden(call):
         _field, attributes = healing.read_item(call.item)
-        hidden = healing.Hidden(attributes)
+        hidden = healing.Hidden(attributes, () if POTION_BUFFS else buffs.keys())
         hidden.__enter__()
         return hidden
 
@@ -300,11 +459,40 @@ def apply(ctx):
             owner = frames.attr(app, "player", None)
         # 割合で書かれた HP は、使う人の最大 HP から量に直す。
         hp_delta, stamina_delta, clear = effect_of(item_instance, owner)
-        planned = healing.plan(owner, hp_delta, stamina_delta, clear)
+        keep = () if POTION_CLEARS_BUFFS else battle_effects.boons(app, owner)
+        planned = healing.plan(owner, hp_delta, stamina_delta, clear, keep)
         item_name = frames.text_of(item_instance, "name") or ""
-        ticket = {"name": item_name, "shown": False,
-                  "text": compose(item_name, planned, clear)}
+        buff = buff_of(item_instance)
+        if buff and (abilities.holder_key(app, owner) is None or ACTIVE.bucket(app)[1] is None):
+            buff = None         # 誰に付けるか、どの周回かが分からない。付いたと書かない
+        if buff and ui.game_day(app) is None:
+            note("WARN: no game day; buff {} of {} not added".format(buff, name_of(item_instance)))
+            buff = None         # 切れる日が決まらない
+        ticket = {"name": item_name, "shown": False, "settled": False,
+                  "text": compose(item_name, planned, clear, buff, active_buff(app, owner))}
         before = healing.inventory_size(owner)
+
+        def held():
+            bag = items.inventory_of(owner)
+            return None if bag is None else any(one is item_instance for one in bag.values())
+
+        was_held = held()
+
+        def settle():
+            """使った品が持ち物から消えていたら、決めた量とバフを1回だけ反映する。
+
+            数では見ない。保存の前に別の MOD が品を足し引きしても外れないように。
+            """
+            if not ticket["settled"] and was_held and held() is False:
+                reflect()
+
+        def reflect():
+            ticket["settled"] = True
+            healing.commit(owner, planned, keep)
+            if buff:
+                put_buff(app, owner, buff, item_name)
+
+        ticket["settle"] = settle
 
         # 本体には何も回復させない。`回復` を間だけ 0 に、`usable` は真で通す
         # （渡されていなかった呼び方でも真にするので insert=True）。
@@ -322,17 +510,18 @@ def apply(ctx):
             active.pop(ident, None)
 
         after = healing.inventory_size(owner)
-        consumed = True if before is None or after is None else after < before
+        consumed = ticket["settled"] or before is None or after is None or after < before
         if not consumed:
             store["refused"] += 1
             note("refused {} (inventory {} -> {})".format(name_of(item_instance),
                                                           before, after))
             return result
 
-        healing.commit(owner, planned)
+        if not ticket["settled"]:
+            reflect()
         store["consumed"] += 1
-        note("consumed {} kind={} planned={} owner={}".format(
-            name_of(item_instance), kind, planned,
+        note("consumed {} kind={} planned={} buff={} owner={}".format(
+            name_of(item_instance), kind, planned, buff,
             frames.short(frames.attr(owner, "name", ""), 30)))
         if not ticket["shown"]:
             # 本体が1行も出さなかった（版が変わった等）。こちらで出す。
@@ -357,16 +546,60 @@ def apply(ctx):
 
     text_filters.on(mod_owner, ctx, use_text)
 
+    # ---- 飲んで付いたバフ --------------------------------------------------
+    def buff_answer(read):
+        """効いているバフを窓口の答えの形にする関数。無ければ None を返す。"""
+        def answer(app, holder):
+            entry = active_buff(app, holder)
+            return read(entry) if entry else None
+        return answer
+
+    def buff_title(app, holder):
+        entry = active_buff(app, holder)
+        return t(buffs.TITLES[entry["kind"]]) if entry else ""
+
+    def buff_row(app, character):
+        """人物欄の健康状態の箱に出す1件。"""
+        entry = active_buff(app, character)
+        if not entry:
+            return None
+        title = t(buffs.TITLES[entry["kind"]])
+        return {"line": title,
+                "detail": {"name": title, "effects": [buffs.shown_value(entry["kind"], entry["amount"])],
+                           "text": t(TEXTS["buff_note"], item=entry.get("item") or "")}}
+
+    def after_days(call):
+        """日付が変わったら切れたバフを外し、1行ずつ出す。"""
+        for who, entry in drop_expired(call.app):
+            title = t(buffs.TITLES[entry["kind"]])
+            note("buff over {} {}".format(who, entry))
+            if who == ui.PLAYER_ID:
+                text = t(TEXTS["buff_over"], buff=title)
+            else:
+                text = t(TEXTS["buff_over_other"], name=ui.character_name(call.app, who), buff=title)
+            if POTION_BUFFS:
+                try:
+                    call.app.add_text(text)
+                except Exception:
+                    ctx.log_exc("item effects: add_text failed")
+
+    abilities.declare(mod_owner, buff_answer(buffs.ability_answer), label=buff_title)
+    battle_effects.declare(mod_owner, buff_answer(buffs.battle_answer))
+    sheet_text.on(mod_owner, ctx, buff_row, section=sheet_text.STATUS, write=write)
+    durations.on_days(mod_owner, ctx, after=after_days, write=write)
+
     write("---- installed  healing: stamina={:g}+{:g}*value drink={:g} var={:g} | "
           "hp={:g}%+{:g}%*value var={:g} potion={:g} | rarity={} herb good={:g} min={:g} "
-          "potion_clears={} on_sight={} ----"
+          "potion_clears={} clears_buffs={} buffs={} x{:g} on_sight={} ----"
           .format(float(STAMINA_BASE), float(STAMINA_PER_VALUE), float(DRINK_RATE),
                   float(STAMINA_VARIANCE), float(HP_BASE_PCT), float(HP_PCT_PER_VALUE),
                   float(HP_VARIANCE), float(POTION_HP_RATE),
                   [float(RARITY_COMMON), float(RARITY_RARE), float(RARITY_MAGICAL),
                    float(RARITY_EPIC), float(RARITY_LEGENDARY), float(RARITY_MYTHIC)],
                   float(HERB_GOOD_CHANCE), float(HERB_MIN_RATE),
-                  bool(POTION_CLEARS_STATUS), bool(REWORK_ON_SIGHT)))
+                  bool(POTION_CLEARS_STATUS), bool(POTION_CLEARS_BUFFS),
+                  bool(POTION_BUFFS), float(POTION_BUFF_POWER),
+                  bool(REWORK_ON_SIGHT)))
     ctx.log("item effects: installed (healing: stamina {:g}+{:g}*value, hp {:g}%+{:g}%*value, "
             "on_sight={})".format(float(STAMINA_BASE), float(STAMINA_PER_VALUE),
                                   float(HP_BASE_PCT), float(HP_PCT_PER_VALUE),

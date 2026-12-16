@@ -1087,7 +1087,7 @@ This MOD separates how each sub-kind works, and does not charge stamina.
 | Food (food) | Restores stamina | `スタミナ回復: N` (Stamina recovery: N) |
 | Drink (drink) | Restores stamina (70% of food) | `スタミナ回復: N` |
 | Medicine (medicine) | Heals by a share of max HP | `回復: N%` (Heal: N%) |
-| Potion (potion) | Heals by a share of max HP (a quarter of medicine) plus removes ailments | `回復: N%` / `状態異常: 解除` (Ailments: cured) |
+| Potion (potion) | Heals by a share of max HP (a quarter of medicine) plus removes ailments plus one buff | `回復: N%` / `状態異常: 解除` (Ailments: cured) / `怪力: 筋力 +N` (Might: Strength +N) and the like |
 | Herb and mushroom (plant / mushroom) | HP and stamina go up or down | `HP増減: ±N%` (HP change: ±N%) / `スタミナ増減: ±N` (Stamina change: ±N) |
 
 The amount is decided by the value tier (1 to 70, the same as the quest difficulty of that area) and the rarity, and a ±10% spread is drawn once when the item is made and written in the description (the same item always has the same amount).
@@ -1110,6 +1110,35 @@ HP (medicine, in % of max HP). Even a cheap early medicine restores 15%:
 | mythic | 28–34 | 31–38 | 35–43 | 39–48 | 47–58 | 55–68 |
 
 A potion is a quarter of this (4 to 9% for common). Its main effect is removing ailments.
+Only bad effects such as poison, frostbite and lowered abilities are removed; good effects that raise an ability, heal each turn or guard stay (version 9).
+The effect decides this, not the name, and anything that changes no number is removed.
+
+##### Potion buffs
+
+Drinking a potion gives one buff (version 9).
+It ends when the date changes or when another potion is drunk.
+It does not run out by number of battles or turns.
+One person has only one at a time, and a newly drunk one replaces it.
+Drinking during battle uses that turn (the same as the game without MODs).
+
+| Buff | Effect | common | rare | magical | epic | legendary | mythic |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Might (`怪力`) | Strength | +1 | +2 | +3 | +4 | +5 | +6 |
+| Agility (`俊敏`) | Dexterity | +1 | +2 | +3 | +4 | +5 | +6 |
+| Hardiness (`頑健`) | Constitution | +1 | +2 | +3 | +4 | +5 | +6 |
+| Lucidity (`明晰`) | Intelligence | +1 | +2 | +3 | +4 | +5 | +6 |
+| Regeneration (`再生`) | Restores this share of max HP each turn in battle | 1% | 1.5% | 2% | 2.5% | 3% | 4% |
+| Resistance (`耐性`) | Chance to block an ailment (ability drops included) from an enemy's attack | 20% | 30% | 40% | 50% | 60% | 70% |
+| Toughness (`硬化`) | Damage taken | -5% | -7% | -10% | -12% | -15% | -20% |
+
+Which buff it is depends on the words in the item's name and description.
+A potion that "fills you with strength" gives Might, one that "cures poison" gives Resistance, and one that "restores mana" gives Lucidity.
+For a potion that only says it heals wounds, half give Regeneration and the rest give Might, Agility, Toughness or Hardiness.
+It is decided when the item is made and written in the description, so you can tell before buying.
+
+If `121_ui_character_sheet` is installed, the name of the current buff appears in the health status box of the character sheet.
+
+##### Herbs and mushrooms
 
 The increase or decrease from herbs and mushrooms is also decided when the item is made and written in the description.
 The size is 0.5 to 1.0 times the food or medicine of the same value tier, and the probability of an increase is 70% (default), separately for HP and stamina.
@@ -1129,6 +1158,9 @@ Scrolls (scroll) and the game's bundled `薬草` (medicinal herb) (an item with 
 | Rarity multiplier (6 steps) | Default 0.8 / 0.9 / 1.0 / 1.1 / 1.25 / 1.5. For both stamina and HP |
 | Chance a herb or mushroom is an "increase" / lower bound of the change | Default 0.7 / 0.5 |
 | Potions remove ailments | Default on |
+| Curing ailments also removes buffs | Default off. When on, everything is removed, buffs included (how it worked up to version 8) |
+| Potions grant a buff | Default on. When turned off, a buff already running stops at once |
+| Buff strength multiplier | Default 1.0. Applies to items made from now on |
 | Rebuild items you already hold when opened | Default on |
 
 ##### When something goes wrong
@@ -1136,7 +1168,7 @@ Scrolls (scroll) and the game's bundled `薬草` (medicinal herb) (an item with 
 - The numbers do not move when used: does a `consumed` line appear in `out\item_effects.log`? If `refused`, the game did not consume it (the item count has not gone down)
 - `疲労負荷: 0` (Fatigue: 0) appears in the description: the item is from before the rebuild. Reopen the screen once
 - An item whose `回復` (Heal) is still a plain number: an item rebuilt in version 2 or earlier. It works as that number (it does not become a percentage)
-- Potion buffs are not implemented. They will be added once how ability scores are held at run time has been measured
+- Drinking a potion gives no buff: check whether the description has a buff line (such as `Might: Strength +3`). If not, the setting "Potions grant a buff" is off
 
 ### `142_balance_quest_stamina`: Quest stamina balance
 
@@ -2479,6 +2511,23 @@ Body: Minor wound
 - Con 30 → 28 (×0.95)
 - Max stamina ×0.97
 Injury 12 (Severe wound at 30)
+```
+
+When buffs or ailments are in effect, the injuries are gathered on the first line and the names of the effects are listed on the second (version 11).
+Good ones are green, bad ones are red, and those that do not fit are shown as a number, such as "+2 more".
+A name too long for the box by itself ends in "…".
+In the window that appears when you hover over the panel, the description and the remaining turns of each one follow the injuries.
+Some ailments stay after the battle ends, and without MODs there is no place to check them outside battle.
+Buffs are those added by other MODs, such as potion buffs (`134_balance_item_effects`).
+
+Hovering over the ability score box shows where the bonuses come from (version 11).
+You can tell whether the `+3` in `Str: 30(+3)` comes from equipment, traits, body augmentation or a potion buff.
+If there is no bonus, nothing appears.
+
+```
+Str +3
+- Might +4
+- Traits -1
 ```
 
 The injury severity is a number that increases through quest events, and each time it reaches 10, 30, 60 and 100 the stage becomes one step worse.
@@ -4249,6 +4298,9 @@ With this MOD installed:
 - Buff and debuff skills ("raise your own agility", "lower the enemy's wisdom", and so on) work the same way.
   The duration is the number of turns written on the skill. In the game without this MOD, this too was only text, and although 4/10 of the party's and enemies' actions are such skills, the numbers did not move.
   What stops stacking the same buff is `137_fix_npc_skill_uses`
+  This applies to the protagonist's skills too (version 26)
+- Poison and healing over time put on by a skill also move HP every turn (version 26).
+  Enemies' poison skills do the same, so you lose more HP than in the previous version
 
 If you remove the MOD, it returns to the original "text only". Nothing extra remains in the save.
 
@@ -9656,7 +9708,7 @@ Not only the protagonist but also the effects of armor worn by companions act (t
 | Regen (`再生`) | `Regen: 3% of max HP per turn` (`再生: 毎ターン 最大体力の 3%`) | Each turn, this share of max HP is restored. Someone who has fallen does not recover | 2% / 3% / 4% |
 | Heavy (`重装`) | `Heavy: damage taken -25%, DEX -4` (`重装: 受けるダメージ -25%・器用 -4`) | Damage taken goes down. In exchange, DEX goes down by 4 and turns become slower (it also affects defense and quest incidents) | -20% / -25% / -30% |
 | Guardian (`守護`) | `Guardian: shields allies 25%` (`守護: 仲間をかばう 25%`) | With this chance, takes in place of another ally a blow aimed at them. If taking it would defeat you, you do not take it. The Heavy and Thorns of the one who shielded apply | 15% / 25% / 35% |
-| Resist (`耐性`) | `Resist: blocks status ailments 50%` (`耐性: 状態異常を防ぐ 50%`) | Blocks a status ailment inflicted by an enemy with this chance. It does not block allies' support | 30% / 50% / 70% |
+| Resist (`耐性`) | `Resist: blocks status ailments 50%` (`耐性: 状態異常を防ぐ 50%`) | Blocks a status ailment inflicted by an enemy (ability drops included) with this chance. It does not block allies' support | 30% / 50% / 70% |
 | Nimble (`軽業`) | `Nimble: dodges a blow 15%` (`軽業: 一撃をかわす 15%`) | Negates an enemy's blow with this chance | 10% / 15% / 20% |
 | Last Stand (`火事場`) | `Last Stand: damage taken -30% (HP 30% or less)` (`火事場: 受けるダメージ -30%（体力 30% 以下）`) | While HP is at or below 30% of max, damage taken goes down | -20% / -30% / -40% |
 | Binding (`呪縛`) | `Binding: damage taken -40%, damage dealt -20%` (`呪縛: 受けるダメージ -40%・与えるダメージ -20%`) | Damage taken goes down greatly. In exchange, damage dealt goes down by 20% | -30% / -40% / -50% |

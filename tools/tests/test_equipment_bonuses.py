@@ -171,6 +171,7 @@ check("窓口 shopping の ENTER に登録する", package in shopping.owners(sh
       shopping.owners(shopping.ENTER))
 check("戦闘の効果の窓口にも答えを置いた", battle_effects.owners() == [package], battle_effects.owners())
 check("主人公（自由枠は数えない）", abilities.bonus(app, player) == {"strength": 3, "wisdom": 1})
+check("内訳の名前", [row["label"] for row in abilities.breakdown(app, player)] == ["装備"], abilities.breakdown(app, player))
 check("仲間", abilities.bonus(app, ally) == {"strength": 4, "dexterity": 2})
 check("敵には答えない", abilities.bonus(app, enemy) == {})
 mod.INCLUDE_FREE_SLOTS = True

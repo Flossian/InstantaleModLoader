@@ -26,6 +26,7 @@ import json
 import os
 import random
 import sys
+import threading
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -125,6 +126,15 @@ class FakeUI(object):
     def find_app(self):
         return self.app
 
+    PLAYER_ID = "player"
+
+    def game_day(self, app):
+        return getattr(getattr(app, "world", None), "days_elapsed", None)
+
+    def character_name(self, app, character_id):
+        from instantale_modloader import ui as real_ui
+        return real_ui.character_name(app, character_id)
+
     def scheduler(self, ctx, tag="mod"):
         def schedule(fn, delay=0.0):
             fn()
@@ -141,6 +151,7 @@ class FakeCtx(object):
 
     def __init__(self, out_dir):
         self.out_dir = out_dir
+        self.state_dir = os.path.join(out_dir, "item_effects_state")
         # 世代は apply() ごとに違う（本物の `ctx.generation`）。ローダの窓口の包みは世代ごとに1枚なので
         # （`text_filters.install`）、ここが同じ値だと作り直した ctx に包みが渡らない。
         FakeCtx._seq += 1
@@ -148,6 +159,26 @@ class FakeCtx(object):
         self.hooks = {}
         self.errors = []
         self.logs = []
+
+    def state_path(self, *parts):
+        path = os.path.join(self.state_dir, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        return path
+
+    def read_json(self, path, default=None):
+        try:
+            with io.open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return default
+
+    def write_json(self, path, data, **_kw):
+        with io.open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        return True
+
+    def superseded(self):
+        return False
 
     def out_path(self, *parts):
         path = os.path.join(self.out_dir, *parts)
@@ -216,7 +247,7 @@ def fresh_mod(app, lang="ja", table=None):
     return module, ctx
 
 
-def consume_via(ctx, manager, item, usable=True, consume=True):
+def consume_via(ctx, manager, item, usable=True, consume=True, save=None):
     """本体の代わり。`回復` と `疲労負荷` を読んで動き、品を減らし、文を出す。"""
     calls = []
 
@@ -230,7 +261,10 @@ def consume_via(ctx, manager, item, usable=True, consume=True):
         owner.current_hp += attrs.get("回復", 0)
         owner.physical_integrity -= attrs.get("疲労負荷", 0)
         if consume:
-            owner.inventory.pop(next(iter(owner.inventory)))
+            mine = [key for key, one in owner.inventory.items() if one is item_instance]
+            owner.inventory.pop(mine[0] if mine else next(iter(owner.inventory)))
+        if save:
+            save()
         self.app.add_text("{}を消費した。HPを{}だけ回復した。".format(
             item_instance.name, attrs.get("回復", 0)))
         return None
@@ -336,7 +370,9 @@ potion = Item("薬瓶", "potion", value=72, heal=408, burden=11, obtainer=player
               rarity="magical")
 module.rework(potion, "t", rng=random.Random(6))
 check("potion keys",
-      list(potion.attributes) == ["item_detail", "回復", "状態異常", "疲労負荷", "買価"]
+      [key for key in potion.attributes if key not in module.buffs.keys()]
+      == ["item_detail", "回復", "状態異常", "疲労負荷", "買価"]
+      and list(potion.attributes)[3] in module.buffs.keys()
       and potion.attributes["状態異常"] == "解除", potion.attributes)
 got = pct_of(potion.attributes["回復"])
 # (20 + 21.6) * 1.0 / 4 = 10.4 → 9.4〜11.4
@@ -471,6 +507,42 @@ check("potion heals its percent and clears status",
 check("potion text",
       app.texts[-1] == "薬瓶を消費した。HPが{}回復した。状態異常が消えた。".format(potion_heal),
       app.texts[-1])
+
+# バフと状態異常が同じ入れ物に並ぶとき。既定は悪いものだけを消す
+from instantale_modloader import battle_effects  # noqa: E402
+
+
+def mixed():
+    return {"敏捷強化": {"status_name": "敏捷強化", "description": "与えるダメージが増加", "duration": 2},
+            "凍傷": {"description": "体の芯まで凍りつき、動きと魔力が徐々に削がれていく。", "duration": 4},
+            "薬効の循環": {"description": "毎ターン少しずつ体力が回復する。", "duration": 3},
+            "敏捷低下": {"status_name": "敏捷低下", "description": "与えるダメージが減少", "duration": 2}}
+
+
+check("clearing buffs is off by default", module.POTION_CLEARS_BUFFS is False)
+player.status = mixed()
+held = player.status
+for name in ("敏捷強化", "薬効の循環"):
+    battle_effects.mark_boon(app, player, name)
+consume_via(ctx, manager, potion)
+check("potion keeps buffs, removes ailments",
+      list(player.status) == ["敏捷強化", "薬効の循環"] and player.status is held, player.status)
+check("potion text says the ailments went", "状態異常が消えた。" in app.texts[-1], app.texts[-1])
+player.current_hp = 120
+consume_via(ctx, manager, potion)
+check("potion with only buffs left clears nothing",
+      len(player.status) == 2 and "状態異常が消えた。" not in app.texts[-1],
+      (player.status, app.texts[-1]))
+module.POTION_CLEARS_BUFFS = True
+player.status = mixed()
+consume_via(ctx, manager, potion)
+check("setting on: potion removes buffs too", player.status == {}, player.status)
+module.POTION_CLEARS_BUFFS = False
+player.status = {}
+battle_effects.mark_boon(app, player, "敏捷強化", False)
+player.status = mixed()
+consume_via(ctx, manager, potion)
+check("the name does not decide: without a record even 敏捷強化 goes", player.status == {}, player.status)
 
 bad = Item("毒きのこ", "mushroom", value=10, heal=30, obtainer=player)
 bad.attributes.clear()
@@ -713,6 +785,255 @@ for lang, want in (("ja", "ja"), ("en", "en"), ("zh-Hant", "en"), ("ru", "en")):
     sys.modules["scripts.languages"] = types.SimpleNamespace(language=lang)
     check("labels for a {} world are the {} spelling".format(lang, want),
           module.labels_of() is module.healing.LABELS[want], module.language())
+
+# ---------------------------------------------------------------- ポーションのバフ
+print("[ポーションのバフ]")
+import shutil
+
+from instantale_modloader import abilities, sheet_text
+
+shutil.rmtree(os.path.join(OUT_DIR, "item_effects_state"), ignore_errors=True)
+hero = Character("エリス", hp=50, items=40)
+friend = Character("ノア", hp=50, items=40)
+friend.id = 7
+foe = Character("狼")
+app_b = App(hero)
+app_b.world = types.SimpleNamespace(days_elapsed=100, characters={"7": friend}, name="バフの世界")
+app_b.save_data_dict = {"world_data": {"name": "バフの世界"}, "player_data": {"name": "エリス"}}
+app_b.world_dict = app_b.save_data_dict
+delattr(sys, "__instantale_134_potion_buffs_store__")
+module_b, ctx_b = fresh_mod(app_b)
+buffs = module_b.buffs
+manager_b = Manager(app_b)
+# 控えとローダの窓口は本物。暦は偽の ui と本物の ui が同じ属性を読む
+
+
+def brew(name, description, rarity="magical", owner=hero):
+    item = Item(name, "potion", value=10, rarity=rarity, obtainer=owner)
+    item.description = description
+    return item
+
+
+class Never(object):
+    """抽選に入ったら分かるようにする乱数。"""
+    def random(self):
+        return 0.0
+
+    def uniform(self, low, high):
+        return 1.0
+
+    def choice(self, options):
+        raise AssertionError("drawn")
+
+
+for text, want in (("飲むと傷が癒え、一時的に力がみなぎる。", "might"), ("感覚を鋭敏にする薬。", "agility"),
+                   ("毒を打ち消す。", "resist"), ("夜の寒さを和らげる。", "harden"),
+                   ("魔力の枯渇を補う。", "clarity"), ("疲れた体と傷を癒やす。", "vigor"),
+                   ("病院でも見かける、傷を癒やす薬。", "regen"), ("炉守りの傷薬。", "regen"),
+                   ("Restores your mana.", "clarity"), ("An antidote for venom.", "resist"),
+                   ("光を反射する小瓶。傷を癒やす。", "regen"), ("滑らかな硝子瓶に入った赤い回復薬。", "regen"),
+                   ("傷口の消毒に適している。", "regen"), ("毒はないが苦い、傷の薬。", "regen"),
+                   ("冷気を放つ瓶の傷薬。", "regen"), ("気分が悪い時の回復薬。", "regen"),
+                   ("A potion that quickens healing", "regen"), ("Healing potion brewed in a warded room", "regen"),
+                   ("Heals wounds, not poisonous", "regen"), ("反射神経を高める。", "agility"),
+                   ("動きが滑らかになる。", "agility"), ("Quickens your step", "agility"),
+                   ("Wards off the cold", "harden"), ("Cures poison", "resist"),
+                   ("Heals wounds.", "regen"), ("A draught that might mend wounds.", "regen"),
+                   ("It emanates a faint smell and heals wounds", "regen"), ("Quickly heals wounds", "regen"),
+                   ("Grants the might of giants.", "might"), ("Potion of Might", "might")):
+    got = buffs.choose("薬", text, Never())
+    check("buff kind: {}".format(text), got == want, got)
+rng_b = random.Random(3)
+plain = [buffs.choose("回復薬", "傷を癒やす。", rng_b) for _ in range(400)]
+check("plain potions: about half regen, the rest spread",
+      150 < plain.count("regen") < 250 and set(plain) == {"regen"} | set(buffs.PLAIN_OTHERS), plain.count("regen"))
+check("potions without a known word are drawn from every kind",
+      {buffs.choose("液体", "青い。", rng_b) for _ in range(300)} == set(buffs.KINDS))
+check("ability buffs run +1..+6", [buffs.amount_of("might", step) for step in range(6)] == [1, 2, 3, 4, 5, 6])
+check("battle buffs grow with the rarity",
+      all([buffs.amount_of(kind, s) < buffs.amount_of(kind, s + 1) for s in range(5)] == [True] * 5
+          for kind in buffs.BATTLE_OF))
+check("the power setting scales both", buffs.amount_of("might", 2, 2.0) == 6 and buffs.amount_of("regen", 1, 2.0) == 3)
+for lang_b in ("ja", "en"):
+    for kind in buffs.KINDS:
+        amount = buffs.amount_of(kind, 1)
+        back = buffs.read({buffs.NAMES[lang_b][kind]: buffs.value_text(kind, amount, lang_b)})
+        check("written buff reads back ({} {})".format(lang_b, kind), back == (kind, amount), back)
+
+might = brew("巨神の霊薬", "力がみなぎる。")
+module_b.rework(might, "t", rng=random.Random(1))
+check("the potion shows its buff before the hidden burden",
+      might.attributes.get("怪力") == "筋力 +3"
+      and list(might.attributes) == ["item_detail", "回復", "状態異常", "怪力", "疲労負荷", "買価"], might.attributes)
+check("a second rework does not redraw", not module_b.rework(might, "t"))
+older = brew("古い薬", "疲れが取れる。")
+module_b.POTION_BUFFS = False
+module_b.rework(older, "t")
+check("setting off: no buff line", not set(older.attributes) & buffs.keys(), older.attributes)
+module_b.POTION_BUFFS = True
+check("a potion from the version without buffs gets only the buff line",
+      module_b.rework(older, "t") == {"頑健": "耐久 +3"}, older.attributes)
+
+consume_via(ctx_b, manager_b, might)
+check("drinking says which buff was gained", app_b.texts[-1].endswith("怪力の効果が付いた（筋力 +3）。"), app_b.texts[-1])
+check("the ability window answers it", abilities.bonus(app_b, hero) == {"strength": 3}, abilities.bonus(app_b, hero))
+check("the breakdown names the buff", [row["label"] for row in abilities.breakdown(app_b, hero)] == ["怪力"],
+      abilities.breakdown(app_b, hero))
+check("only the drinker has it", not abilities.bonus(app_b, friend) and not abilities.bonus(app_b, foe))
+rows_b = sheet_text.entries(app_b, hero, sheet_text.STATUS)
+check("the sheet gets its name and note",
+      [row["line"] for row in rows_b] == ["怪力"]
+      and rows_b[0]["detail"]["effects"] == [{"text": "筋力 +3"}]
+      and rows_b[0]["detail"]["text"].startswith("巨神の霊薬。"), rows_b)
+
+
+def saved_buffs():
+    """`state\\potion_buffs\\` に書かれている控え。まだ無ければ None。"""
+    folder = os.path.join(OUT_DIR, "item_effects_state", "potion_buffs")
+    names = os.listdir(folder) if os.path.isdir(folder) else []
+    if not names:
+        return None
+    with io.open(os.path.join(folder, names[0]), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def save_game(orig=lambda self: None):
+    ctx_b.hooks["__main__:InstantaleApp.save_game"](orig, app_b)
+
+
+def load_world():
+    ctx_b.hooks["__main__:World.__init__"](lambda self, *args: None, app_b.world, app_b)
+
+
+def broken_save(self):
+    raise OSError("disk full")
+
+
+check("nothing is written before the game saves", saved_buffs() is None, saved_buffs())
+try:
+    save_game(broken_save)
+except OSError:
+    pass
+check("a save that failed writes nothing", saved_buffs() is None, saved_buffs())
+save_game()
+check("the record is saved per playthrough, after the game's save",
+      saved_buffs() == {"player": {"kind": "might", "amount": 3, "item": "巨神の霊薬", "day": 100}}, saved_buffs())
+consume_via(ctx_b, manager_b, brew("失う薬", "毒を消す。"))
+load_world()
+check("loading before a save brings the saved buff back",
+      abilities.bonus(app_b, hero) == {"strength": 3} and not battle_effects.effects_for(app_b, hero))
+save_game()
+check("what was dropped is not written later", saved_buffs()["player"]["kind"] == "might", saved_buffs())
+other = threading.Thread(target=lambda: (module_b.ACTIVE.store().lock.acquire(), module_b.ACTIVE.store().lock.release()),
+                         daemon=True)
+other.start()
+other.join(5)
+check("the lock is free after the saves", not other.is_alive())
+
+
+def save_while_drinking(_self):
+    worker = threading.Thread(target=module_b.put_buff, args=(app_b, friend, ("might", 1), "x"), daemon=True)
+    worker.start()
+    worker.join(0.2)
+    waiting.append((worker, worker.is_alive()))
+
+
+# 本体は品を使う処理の中で、品を減らした後に保存する。そのセーブに回復もバフも入っていること
+at_save = []
+
+
+def save_inside():
+    save_game(lambda _self: at_save.append((hero.current_hp, "potion" in hero.inventory)))
+
+
+def save_with_more_items():
+    hero.inventory["another"] = object()      # 保存の前に別の MOD が品を足しても見逃さない
+    save_inside()
+
+
+hero.current_hp = 50
+hero.inventory["potion"] = brew("断られた薬", "毒を消す。")
+consume_via(ctx_b, manager_b, hero.inventory["potion"], consume=False, save=save_inside)
+check("a save inside a refused drink gains nothing",
+      at_save == [(50, True)] and abilities.bonus(app_b, hero) == {"strength": 3}, at_save)
+del at_save[:]
+hero.inventory["potion"] = brew("保存の薬", "夜の寒さを和らげる。")
+consume_via(ctx_b, manager_b, hero.inventory["potion"], save=save_with_more_items)
+check("the save inside the drink has the recovery and the buff, applied once",
+      at_save == [(hero.current_hp, False)] and hero.current_hp > 50
+      and saved_buffs()["player"]["item"] == "保存の薬", (at_save, hero.current_hp, saved_buffs()))
+load_world()
+check("quitting right after the drink keeps the buff",
+      battle_effects.effects_for(app_b, hero).get("reduce"), battle_effects.effects_for(app_b, hero))
+consume_via(ctx_b, manager_b, brew("巨神の霊薬", "力がみなぎる。"))
+save_game()
+
+waiting = []
+save_game(save_while_drinking)
+waiting[0][0].join(5)
+check("a buff drunk during a save waits for the next one",
+      waiting[0][1] and "7" not in saved_buffs() and abilities.bonus(app_b, friend) == {"strength": 1}, saved_buffs())
+load_world()
+
+regen = brew("湖の薬", "毒を消す。", rarity="rare")
+consume_via(ctx_b, manager_b, regen)
+check("another potion replaces it",
+      "怪力の効果は消えた。耐性の効果が付いた（状態異常を防ぐ 30%）。" in app_b.texts[-1], app_b.texts[-1])
+check("the battle window answers it and the ability is gone",
+      battle_effects.effects_for(app_b, hero) == {"resist": 30} and not abilities.bonus(app_b, hero),
+      battle_effects.effects_for(app_b, hero))
+consume_via(ctx_b, manager_b, brew("湖の薬", "毒を消す。", rarity="rare"))
+check("the same kind again only says it was gained", "消えた。耐性" not in app_b.texts[-1], app_b.texts[-1])
+consume_via(ctx_b, manager_b, brew("友の薬", "魔力を補う。", owner=friend))
+check("a companion has a separate buff",
+      abilities.bonus(app_b, friend) == {"intelligence": 3} and battle_effects.effects_for(app_b, hero) == {"resist": 30})
+before_b = dict(abilities.bonus(app_b, friend))
+refused_b = brew("断られた薬", "力がみなぎる。", owner=friend)
+consume_via(ctx_b, manager_b, refused_b, consume=False)
+check("a refused potion leaves the buff alone", abilities.bonus(app_b, friend) == before_b)
+
+elapse = ctx_b.hooks["__main__:InstantaleApp.elapse_days"]
+
+
+def pass_days(app, days):
+    app.world.days_elapsed += days
+
+
+count_b = len(app_b.texts)
+elapse(pass_days, app_b, 0)
+check("no day passed: nothing ends", len(app_b.texts) == count_b and battle_effects.effects_for(app_b, hero))
+elapse(pass_days, app_b, 1)
+check("the next day both end, one line each",
+      app_b.texts[count_b:] == ["耐性の効果が切れた。", "ノアに付いていた明晰の効果が切れた。"], app_b.texts[count_b:])
+check("nothing is answered after that",
+      not battle_effects.effects_for(app_b, hero) and not abilities.bonus(app_b, friend)
+      and not sheet_text.entries(app_b, hero, sheet_text.STATUS))
+elapse(pass_days, app_b, 1)
+check("the end is said once", len(app_b.texts) == count_b + 2, app_b.texts[count_b:])
+consume_via(ctx_b, manager_b, brew("湖の薬", "毒を消す。"))
+app_b.world.days_elapsed += 1
+check("a date that moved without the gate also ends it", not battle_effects.effects_for(app_b, hero))
+app_b.world.days_elapsed -= 1
+day_b, app_b.world.days_elapsed = app_b.world.days_elapsed, None
+check("a date that cannot be read leaves a running buff on", battle_effects.effects_for(app_b, hero))
+consume_via(ctx_b, manager_b, brew("日の無い薬", "力がみなぎる。"))
+check("no date: the potion grants no buff and the old one stays",
+      "付いた" not in app_b.texts[-1] and not abilities.bonus(app_b, hero)
+      and battle_effects.effects_for(app_b, hero), app_b.texts[-1])
+app_b.world.days_elapsed = day_b
+check("a record without a day is not active",
+      not buffs.active({"kind": "might", "amount": 3, "item": "", "day": None}, day_b))
+module_b.POTION_BUFFS = False
+check("setting off: a running buff stops at once", not battle_effects.effects_for(app_b, hero))
+hidden_b = module_b.healing.Hidden(might.attributes, buffs.keys())
+with hidden_b:
+    check("setting off: the detail hides the buff line", "怪力" not in might.attributes, might.attributes)
+check("the hidden lines come back in place",
+      list(might.attributes) == ["item_detail", "回復", "状態異常", "怪力", "疲労負荷", "買価"], might.attributes)
+module_b.POTION_BUFFS = True
+check("no errors were logged", not ctx_b.errors, ctx_b.errors)
+for lookup in [module_b.TEXTS[key] for key in module_b.TEXTS] + list(buffs.TITLES.values()):
+    check("english text for {}".format(lookup), module_b.t.lookup(lookup, "en") != lookup)
 
 # ---------------------------------------------------------------- 結果
 print()

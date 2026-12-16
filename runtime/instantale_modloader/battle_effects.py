@@ -39,7 +39,10 @@
     不屈   倒れる一撃を体力 1 で耐える（戦闘に1回）
     棘     受けたダメージの割合を、その敵に返す（敵は体力 1 で止まる。手番の中で敵を消さない）
     再生   毎手の減算の前に、最大体力の割合を戻す
-    耐性   敵の手の `resolve_battle_effect` で新しく付いた状態異常を外す
+    耐性   敵の手で新しく付いた状態異常を外す。良い効果（`boons`）は外さない。付く所は2つあり、どちらの直後にも引く
+           `convert_llm_output_to_instruction_dict` … `319_` が能力の低下を書く。手が始まる前で、
+                                                      ここで外せば同じ手のダメージに倍率が掛からない
+           `resolve_battle_effect`                  … ゲームが審判の状態異常を書く
 
 回復と戦闘の終わりに効く効果。
 
@@ -67,7 +70,7 @@ import random
 import sys
 import threading
 
-from . import _kinds, durations, frames, i18n, log, log_exc, ui
+from . import _kinds, abilities, durations, frames, i18n, log, log_exc, state, ui
 
 #: 画面の文の訳（ローダの表 `lang/<言語>.json`。TECH.md §5.17）。
 t = i18n.translator(__file__)
@@ -285,6 +288,102 @@ def value_text(kind, amount, target=None):
 
 
 # ---------------------------------------------------------------------------
+# 状態異常の良し悪し
+# ---------------------------------------------------------------------------
+# 状態異常の入れ物（`Character.status`）には、スキルの強化や防御の構えのような良い効果も同じ形で入る。
+# 入った後の1件は `{status_name, description, duration}` だけで、効果は残らない。
+# そこで付く時に効果を見て、良いものの名前だけを人物ごとに控える。
+# 良いのは、毎ターンの回復があってダメージの無いものと、書いた MOD が良いと言ったもの（`mark_boon`）。
+# 控えの無いものは悪い側に数える（名前や説明の言葉からは決めない）。
+# 状態異常はセーブに残らないので、控えもプロセスの中だけに置く。
+# 控えの形は `{人物の鍵: {名前: 書いた MOD が良いと言ったか}}`（偽は審判の返答の毎ターンの回復）。
+_BOONS_ATTR = "_instantale_battle_good_statuses"
+
+
+def _held_boons(app, holder):
+    """`holder` の控え。いま付いていない名前はここで落とす。人物か状態異常が読めなければ None。
+
+    消えた後に同じ名前が別の効果で付いたときに、前の答えを使わないため。
+    読むたびのほかに、期限の減算の後と戦闘の始まりにも通す。
+    """
+    who, current = abilities.holder_key(app, holder), _statuses_of(holder)
+    if who is None or current is None:
+        return None
+    held = state.process_store(_BOONS_ATTR, {}).setdefault(who, {})
+    for name in [name for name in held if name not in current]:
+        held.pop(name, None)
+    return held
+
+
+def mark_boon(app, holder, name, good=True):
+    """`holder` に付けた状態異常 `name` の良し悪しを控える。`Character.status` に書いた後に呼ぶ。"""
+    return _record_boon(app, holder, name, good, True)
+
+
+def _record_boon(app, holder, name, good, by_mod):
+    held = _held_boons(app, holder)
+    if held is None:
+        return False
+    if good:
+        held[str(name)] = by_mod
+    else:
+        held.pop(str(name), None)
+    return True
+
+
+def boons(app, holder):
+    """`holder` にいま付いている状態異常のうち、良い効果の名前（`Character.status` の鍵）の集合。"""
+    return set(_held_boons(app, holder) or ())
+
+
+def used_effects(skills, skill, response):
+    """審判の返答で使われた、スキルの表の効果 `[(効果, [対象の名前])]`。
+
+    `skills` は手番の者の `Character.skills`。`skill_effects` の `effect_id`（1 始まり）で効果を引く。
+    スキルの名前は敵と仲間の返答にだけあり、主人公の返答には無い。
+    そこで返答に無ければ、`convert_llm_output_to_instruction_dict` の引数の `skill`（名前か表の1件）で引く。
+    """
+    used = frames.field(response, "skill") or skill
+    effects = frames.field(used, "effects") if not isinstance(used, str) else None
+    if not isinstance(effects, list):
+        name = used if isinstance(used, str) else frames.field(used, "name")
+        effects = frames.field(skills.get(name), "effects") if isinstance(skills, dict) else None
+    found = []
+    entries = frames.field(response, "skill_effects")
+    for entry in entries if isinstance(effects, list) and isinstance(entries, (list, tuple)) else ():
+        try:
+            index = int(frames.field(entry, "effect_id"))
+        except (TypeError, ValueError):
+            continue
+        if 0 < index <= len(effects) and isinstance(effects[index - 1], dict):
+            targets = frames.field(entry, "targets") or []
+            found.append((effects[index - 1], [str(name) for name in
+                                               ([targets] if isinstance(targets, str) else targets)]))
+    return found
+
+
+def reply_statuses(actor, skill, response):
+    """審判の返答が付ける状態異常 `{名前: ({毎ターンの効果の種類}, {対象の名前})}`。
+
+    審判が足した `additional_effects` と、使ったスキルの効果（`used_effects`）の `text_status` を見る。
+    同じ名前が2つあれば、種類と対象を合わせる。
+    """
+    added = frames.field(response, "additional_effects")
+    effects = [(effect, frames.field(effect, "target") or ())
+               for effect in (added if isinstance(added, (list, tuple)) else ())]
+    found = {}
+    for effect, targets in effects + used_effects(frames.attr(actor, "skills", None), skill, response):
+        name = frames.field(effect, "status_name")
+        if frames.field(effect, "type") != "text_status" or not name:
+            continue
+        kinds = {frames.field(tick, "type") for tick in frames.field(effect, "effects_per_turn") or ()}
+        targets = [targets] if isinstance(targets, str) else targets
+        before = found.get(str(name), (set(), set()))
+        found[str(name)] = (before[0] | kinds, before[1] | {str(target) for target in targets})
+    return found
+
+
+# ---------------------------------------------------------------------------
 # 戦闘の数（ゲームに触らない）
 # ---------------------------------------------------------------------------
 def growth_percent(rate, kills):
@@ -496,8 +595,10 @@ def _on_kill(app, actor, defender):
 # ---------------------------------------------------------------------------
 #: `own_gains` … `resolve_battle_effect` の間に窓口が戻した体力（`{id: 量}`。ゲームの回復と分ける）
 #: `backlashed` … この戦闘で反動を払ったか（次の戦闘の最初の手で戻す）
+#: `early` … 手が始まる前に防いだ状態異常の行（`(手番の敵, [行])`。その敵の手が始まったら本文の行に入れる）
+#: `reply` … 今の手の返答が付ける状態異常（`reply_statuses`。`resolve_battle_effect` で良し悪しを控えて空にする）
 _state = {"action": None, "last_defense": None, "marks": {}, "last_hit": None, "endured": set(),
-          "write": None, "own_gains": None, "backlashed": False}
+          "write": None, "own_gains": None, "backlashed": False, "early": None, "reply": {}}
 
 
 def _write(text):
@@ -664,6 +765,9 @@ def _open_action(app, character_key, character_side):
                         "critical": None,  # 会心の行の控え（{at, foes: [(敵, 手の前の体力)], note}）
                         "teamwork": False, "cursed": False,
                         "faltered": None}  # 隙を引いたか（手の最初の一撃で1回だけ引く）
+    early, _state["early"] = _state["early"], None
+    if early is not None and actor is not None and early[0] is actor:
+        _state["action"]["notes"].extend(early[1])
     _state["last_defense"] = None
     _state["backlashed"] = False       # 手が来たのは戦闘の中（前の戦闘の反動の印を戻す）
 
@@ -1007,6 +1111,81 @@ def _statuses_of(holder):
     return found if isinstance(found, dict) else None
 
 
+def _watch_statuses(app):
+    """耐性を持つ味方と、いま付いている状態異常の名前。`[(味方, 確率, {名前})]`。"""
+    watched = []
+    for ally in _allies_of(app):
+        chance = effects_for(app, ally).get("resist")
+        current = _statuses_of(ally)
+        if chance and current is not None:
+            watched.append((ally, chance, set(current)))
+    return watched
+
+
+def _note_boons(app, before, reply):
+    """ゲームが審判の状態異常を書いた後に、良し悪しを控える。`before` は書く前の `[(味方, {名前})]`。
+
+    MOD が良いと控えたもの（`319_` の強化など）に、審判が毎ターンの効果の無い同じ名前を付け直しても、
+    MOD の効き目は続くので良いままにする。
+    """
+    for ally, names in before:
+        held = _held_boons(app, ally) or {}
+        for name in _statuses_of(ally) or {}:
+            kinds, targets = reply.get(name, (None, ()))
+            if kinds is None or (name in names and _name_of(ally) not in targets):
+                continue
+            if not kinds and name in names and held.get(name):
+                continue
+            _record_boon(app, ally, name, "instant_heal" in kinds and "instant_damage" not in kinds, False)
+
+
+def _resist(app, watched):
+    """`_watch_statuses` の後に新しく付いた状態異常を、耐性の確率で外す。本文に出す行を返す。"""
+    notes = []
+    for ally, chance, before in watched:
+        current = _statuses_of(ally) or {}
+        good = boons(app, ally)
+        for name in [key for key in current if key not in before and key not in good]:
+            if RNG.random() * 100 < chance:
+                del current[name]
+                notes.append(t(RESIST_NOTE, name=_name_of(ally), status=name))
+                _write("resist: {} blocks {}".format(_name_of(ally), name))
+    return notes
+
+
+def _convert_llm_output(orig, self, *args, **kwargs):
+    """審判の戻りを平らにする所。`319_` がここで能力の低下を書くので、敵の手なら直後に耐性を引く。
+
+    手（`handle_battle_situation`）はまだ始まっていないので、行は `early` に控える。
+    引くのはここと `resolve_battle_effect` の一方だけ（ここで残ったものは、あちらでは前から在ったものになる）。
+    """
+    if _dry_run():
+        return orig(self, *args, **kwargs)
+    actor, app, watched = None, None, []
+    _state["early"], _state["reply"] = None, {}
+    try:
+        _state["reply"] = reply_statuses(frames.arg(args, kwargs, "actor", 0), frames.arg(args, kwargs, "skill", 1),
+                                         frames.arg(args, kwargs, "referee_response", 2))
+    except Exception:
+        log_exc("battle effects: cannot read the reply")
+    try:
+        app = getattr(self, "app", None) or ui.find_app()
+        actor = frames.arg(args, kwargs, "actor", 0)
+        if actor is not None and _is_enemy(app, actor):
+            watched = _watch_statuses(app)
+    except Exception:
+        log_exc("battle effects: cannot read the statuses")
+    result = orig(self, *args, **kwargs)
+    if watched:
+        try:
+            notes = _resist(app, watched)
+            if notes:
+                _state["early"] = (actor, notes)
+        except Exception:
+            log_exc("battle effects: resist failed")
+    return result
+
+
 def _adjust_heals(action, healers, own):
     """ゲームの回復を、回復促進・回復阻害で直す。
 
@@ -1040,16 +1219,17 @@ def _resolve_battle_effect(orig, self, *args, **kwargs):
     action = _state["action"]
     if action is None or _dry_run():
         return orig(self, *args, **kwargs)
+    reply, _state["reply"] = _state["reply"], {}
+    before = []    # 良し悪しの控え（返答が状態異常を付ける手だけ）
     watched = []   # 耐性（敵の手だけ）
     healers = []   # 回復促進・回復阻害（どちらの手でも。味方の回復の手で効く）
     try:
+        if reply:
+            before = [(ally, set(_statuses_of(ally) or ())) for ally in _allies_of(action["app"])]
+        if action["side"] == ENEMY_SIDE:
+            watched = _watch_statuses(action["app"])
         for ally in _allies_of(action["app"]):
-            worn = effects_for(action["app"], ally)
-            chance = worn.get("resist")
-            current = _statuses_of(ally)
-            if action["side"] == ENEMY_SIDE and chance and current is not None:
-                watched.append((ally, chance, set(current)))
-            rate = heal_rate(worn)
+            rate = heal_rate(effects_for(action["app"], ally))
             hp = _hp_of(ally)[0]
             if rate and hp is not None and hp > 0:
                 healers.append((ally, rate, hp))
@@ -1062,16 +1242,12 @@ def _resolve_battle_effect(orig, self, *args, **kwargs):
         own, _state["own_gains"] = _state["own_gains"] or {}, None
     if healers:
         _guarded(_adjust_heals, action, healers, own)
+    if before:
+        _guarded(_note_boons, action["app"], before, reply)
     if not watched:
         return result
     try:
-        for ally, chance, before in watched:
-            current = _statuses_of(ally) or {}
-            for name in [key for key in current if key not in before]:
-                if RNG.random() * 100 < chance:
-                    del current[name]
-                    action["notes"].append(t(RESIST_NOTE, name=_name_of(ally), status=name))
-                    _write("resist: {} blocks {}".format(_name_of(ally), name))
+        action["notes"].extend(_resist(action["app"], watched))
     except Exception:
         log_exc("battle effects: resist failed")
     return result
@@ -1103,16 +1279,28 @@ def _reduce_status_turns_and_log(orig, self, *args, **kwargs):
                 _write("regen: {} +{}".format(_name_of(character), gained))
     except Exception:
         log_exc("battle effects: status tick failed")
-    return orig(self, *args, **kwargs)
+    try:
+        return orig(self, *args, **kwargs)
+    finally:
+        # 期限で消えた分の良し悪しの控えを落とす
+        _guarded(_drop_gone_boons, self, frames.arg(args, kwargs, "character", 0))
+
+
+def _drop_gone_boons(manager, *holders):
+    app = getattr(manager, "app", None) or ui.find_app()
+    for holder in holders or _allies_of(app):
+        _held_boons(app, holder)
 
 
 def _start_battle(orig, self, *args, **kwargs):
+    _guarded(_drop_gone_boons, self)
     _state["marks"].clear()
     _state["endured"].clear()
     _state["action"] = None
     _state["last_defense"] = None
     _state["last_hit"] = None
     _state["backlashed"] = False
+    _state["early"], _state["reply"] = None, {}
     return orig(self, *args, **kwargs)
 
 
@@ -1156,6 +1344,7 @@ def _check_battle_end(orig, self, *args, **kwargs):
 
 #: 包む対象と包み。
 TARGETS = (
+    ("__main__:BattlePhaseManager.convert_llm_output_to_instruction_dict", _convert_llm_output),
     ("__main__:BattlePhaseManager.handle_battle_situation", _handle_battle_situation),
     ("__main__:BattlePhaseManager.calculate_battle_effect", _calculate_battle_effect),
     ("scripts.characters:Character.get_npc_defense", _get_npc_defense),
@@ -1173,7 +1362,7 @@ def install(ctx):
     答える MOD が居なくても包む（どの手でも、効果が空なら何もしない）。
     """
     _state.update({"action": None, "last_defense": None, "last_hit": None,
-                   "own_gains": None, "backlashed": False})
+                   "own_gains": None, "backlashed": False, "early": None, "reply": {}})
     _state["marks"] = {}
     _state["endured"] = set()
     logger = getattr(ctx, "logger", None)

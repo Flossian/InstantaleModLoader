@@ -7,10 +7,10 @@
     "ja": "アイテム効果の調整"
   },
   "description": {
-    "en": "Reworks what items do, one category at a time. This version covers healing items: food and drink restore stamina, medicine restores a share of max HP, potions restore a quarter of that and cure ailments, herbs and mushrooms shift HP and stamina by amounts rolled when the item is made. No stamina cost",
-    "ja": "アイテムの効果を分類ごとに作り直す。この版は回復アイテム。食料・飲み物はスタミナ回復、医薬品は最大 HP の割合で回復、ポーションはその 1/4 と状態異常の解除、薬草・きのこは、品を作った時点で決まる幅で HP とスタミナが増減。スタミナ消費は無し"
+    "en": "Reworks what items do, one category at a time. This version covers healing items: food and drink restore stamina, medicine restores a share of max HP, potions restore a quarter of that, cure ailments and grant a buff until the date changes, herbs and mushrooms shift HP and stamina by amounts rolled when the item is made. No stamina cost",
+    "ja": "アイテムの効果を分類ごとに作り直す。この版は回復アイテム。食料・飲み物はスタミナ回復、医薬品は最大 HP の割合で回復、ポーションはその 1/4 と状態異常の解除、日付が変わるまでのバフ、薬草・きのこは、品を作った時点で決まる幅で HP とスタミナが増減。スタミナ消費は無し"
   },
-  "version": "8",
+  "version": "9",
   "author": "R01/Flossian",
   "after": [
     "129_balance_item_price"
@@ -248,8 +248,46 @@
         "en": "Potions cure ailments"
       },
       "note": {
-        "ja": "戦闘で付いた状態異常（Character.status）を空にする",
-        "en": "Empties the status effects picked up in battle (Character.status)"
+        "ja": "戦闘で付いた毒・凍傷・能力の低下などを消す",
+        "en": "Removes poison, frostbite, lowered abilities and other ailments picked up in battle"
+      }
+    },
+    "POTION_CLEARS_BUFFS": {
+      "type": "bool",
+      "default": false,
+      "label": {
+        "ja": "状態異常を消すとき、バフも消す",
+        "en": "Curing ailments also removes buffs"
+      },
+      "note": {
+        "ja": "OFF なら「敏捷強化」「防御の構え」など、能力を上げる・毎ターン回復する・守る効果は残る",
+        "en": "When off, effects that raise an ability, heal each turn or guard, such as 'Dexterity Up' or 'Guard Stance', stay"
+      }
+    },
+    "POTION_BUFFS": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "ポーションにバフを付ける",
+        "en": "Potions grant a buff"
+      },
+      "note": {
+        "ja": "飲むと、再生・頑健・耐性・怪力・俊敏・硬化・明晰のどれか1つが付く。日付が変わるか、別のポーションを飲むと切れる",
+        "en": "Drinking one grants a single buff: Regeneration, Hardiness, Resistance, Might, Agility, Toughness or Lucidity. It ends when the date changes or another potion is drunk"
+      }
+    },
+    "POTION_BUFF_POWER": {
+      "type": "float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0,
+      "label": {
+        "ja": "バフの強さの倍率",
+        "en": "Buff strength multiplier"
+      },
+      "note": {
+        "ja": "1.0 なら能力値のバフは common で +1、mythic で +6。これから作られる品に効く",
+        "en": "At 1.0, ability buffs run from +1 (common) to +6 (mythic). Applies to items made from now on"
       }
     },
     "REWORK_ON_SIGHT": {

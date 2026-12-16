@@ -36,5 +36,9 @@
   "「{epithet}」": "\"{epithet}\"",
   "手配度: (0未満で犯罪者)": "Lawfulness: (criminal below 0)",
   "特性:": "Traits:",
-  "{area}：{value}": "{area}: {value}"
+  "{area}：{value}": "{area}: {value}",
+  "　\n#状態の間": "   ",
+  "ほか{n}つ": "+{n} more",
+  "ほか{n}か所": "+{n} more",
+  "あと{n}ターン": "{n} turns left"
 }

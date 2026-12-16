@@ -5,5 +5,17 @@
   "HPが{n}回復した。": "HP +{n}.",
   "HPが{n}減った。": "HP -{n}.",
   "状態異常が消えた。": "Ailments cured.",
-  "何も起きなかった。": "Nothing happened."
+  "何も起きなかった。": "Nothing happened.",
+  "{buff}の効果は消えた。": "{buff} is gone.",
+  "{buff}の効果が付いた（{value}）。": "Gained {buff} ({value}).",
+  "{buff}の効果が切れた。": "{buff} wore off.",
+  "{name}に付いていた{buff}の効果が切れた。": "{name}'s {buff} wore off.",
+  "{item}。日付が変わるか、別のポーションを飲むと切れる。": "{item}. Ends when the date changes or another potion is drunk.",
+  "怪力": "Might",
+  "俊敏": "Agility",
+  "耐性": "Resistance",
+  "硬化": "Toughness",
+  "明晰": "Lucidity",
+  "頑健": "Hardiness",
+  "再生": "Regeneration"
 }
