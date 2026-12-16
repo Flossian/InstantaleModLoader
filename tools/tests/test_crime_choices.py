@@ -402,7 +402,7 @@ finally:
 
 # ---------------------------------------------------------------- 証拠隠滅と、片付けた件数での解禁
 print("[裏の仕事] 証拠隠滅と、片付けた件数での解禁")
-from instantale_modloader import quest_ends  # noqa: E402
+from instantale_modloader import quest_ends, rumors  # noqa: E402
 
 UNDER = office.underworld
 check("種類は片付けた件数で増える", [[row["key"] for row in UNDER.unlocked(done, 100)][-1] for done in (0, 1, 2, 3, 4, 6)]
@@ -490,6 +490,37 @@ try:
     check("設定を切ると、前に入れた仕事も手配される", record["lawfulness"] == -20 and app.player.gold == 35000,
           (app.player.gold, record))
     check("件数を控える", bucket["underworld_done"] == 3, bucket)
+    # ---- 証拠隠滅の噂（ローダの窓口 `rumors`）
+    entry.UNDERWORLD_COVERUP_ENABLED = True
+    told = []
+    rumors.reset()
+    rumors.listen("test", ctx, lambda a, r: told.append(r) or True, lambda a, r: [("教会の評価", "-10", "loss")])
+    app.world.quests["107"] = board_quest("107")
+    app.world.quests["108"] = board_quest("108")
+    bucket["underworld"] = {"107": {"kind": "robbery", "area": "6", "mult": 8.0, "loss": 20, "client": "1"},
+                            "108": {"kind": "robbery", "area": "6", "mult": 8.0, "loss": 20, "client": "1", "coverup": True}}
+    plain, hushed = loader_board.notes(app, "107"), loader_board.notes(app, "108")
+    check("噂を聞く MOD が居れば、頼む前から噂になると出る",
+          plain["options"][0]["note"] == "手配されないが、噂になる" and plain["rows"] == [("手配度", "-20", "loss")], plain)
+    check("頼むと、噂で下がるものが条件に並ぶ",
+          hushed["rows"] == [("手配度", "±0", "gain"), ("教会の評価", "-10", "loss")] and told == [], hushed)
+    app.buttons = [{"text": "受ける", "spec": Spec(office.QUEST_START_SPEC, [office.QUEST_TYPE, "108"])}]
+    app.refresh_choice_buttons()
+    check("ゲームの受注の選択肢にも噂になると出る", "手配されないが噂になる" in texts(app)[1], texts(app))
+    del said[:]
+    before_law = record["lawfulness"]
+    finish("108")
+    check("片付けると噂が1回流れ、手配度は動かない", [(r["area"], r["weight"], r["what"]) for r in told] == [("6", 20, "強盗")]
+          and record["lawfulness"] == before_law, (told, record))
+    check("本文に噂が流れたと出る", any(line.endswith("何も掴めなかったが、街には噂が流れた。") for line in said), said)
+    finish("107")
+    check("頼まなければ噂は流れず、手配される", len(told) == 1 and record["lawfulness"] == before_law - 20, (told, record))
+    rumors.reset()
+    check("聞く MOD が居なければ前の文のまま", loader_board.notes(app, "108") is not None
+          and office.underworld.prompt_name(office.underworld.KIND_BY_KEY["smuggling"], "en") != "密輸")
+    for quest_id in ("107", "108"):
+        app.world.quests.pop(quest_id)
+
     bucket.pop("underworld_done")
     app.world.areas = {"6": types.SimpleNamespace(nodes={"1": types.SimpleNamespace(facilities={"9": facility})})}
     app.world.quests["104"] = board_quest("104", "completed", client_name="誰か")

@@ -97,7 +97,7 @@ import re
 import time
 
 from instantale_modloader import (arrivals, durations, frames, hudicons, i18n, jobs, llm, loads,
-                                  modnpc, panels, ui, wanted)
+                                  modnpc, panels, rumors, ui, wanted)
 # `hud` は人物欄の引数名と紛れるので別名で読む。
 from instantale_modloader import hud as hud_window
 from instantale_modloader.state import WorldStore, process_store, world_filename
@@ -128,6 +128,10 @@ INJECT_DETAIL = "brief"   # 注入の長さ。brief=1文 / detailed=3文まで
 # ---- 以下は設定にしない値 -------------------------------------------------
 
 LOG_BASENAME = "reputation.log"
+
+#: 証拠の無い行いが噂になったとき（ローダの窓口 `rumors`）、行いの重さのこの割合を悪名に足す。
+#: 手配されたときは重さの全部が悪名になるので、証拠の無い分はその半分。
+RUMOR_SHARE = 0.5
 
 # グローバルの `random` から引くとゲーム自身の乱数列がずれる（TECH.md §6.1）。
 _RNG = random.Random()
@@ -400,13 +404,15 @@ def accumulate_notoriety(ledger, stats):
     ゲームには手配の経過の記録が無いので、照合のたびに前の重さ（`last`）と比べる。
     初めて見た土地は、そのときの重さから数え始める。
 
-        {エリアid: {"total": 悪名, "last": 前に見た重さ}}
+        {エリアid: {"total": 悪名, "last": 前に見た重さ, "rumors": {行いの名前: 件数}（噂があるときだけ）}}
     """
     out = {}
     for area_id, record in (ledger or {}).items():
         if isinstance(record, dict):
             out[str(area_id)] = {"total": int(record.get("total") or 0),
                                  "last": int(record.get("last") or 0)}
+            if isinstance(record.get("rumors"), dict) and record["rumors"]:
+                out[str(area_id)]["rumors"] = dict(record["rumors"])
     changed = False
     for area_id, item in (stats or {}).items():
         weight = wanted.weight_of(item.get("lawfulness") if isinstance(item, dict) else None)
@@ -423,6 +429,18 @@ def accumulate_notoriety(ledger, stats):
             changed = True
     ordered = {key: out[key] for key in sorted(out, key=ui.id_sort_key)}
     return ordered, changed
+
+
+def add_rumor(ledger, rumor):
+    """噂を1件足した悪名の控えの写し。重さの `RUMOR_SHARE` を悪名に足し、行いの名前ごとに件数を数える。"""
+    out = {key: dict(record) for key, record in (ledger or {}).items() if isinstance(record, dict)}
+    record = out.setdefault(rumor["area"], {"total": 0, "last": 0})
+    record["total"] = int(record.get("total") or 0) + int(round(rumor["weight"] * RUMOR_SHARE))
+    told = dict(record["rumors"]) if isinstance(record.get("rumors"), dict) else {}
+    if rumor["what"]:
+        told[rumor["what"]] = int(told.get(rumor["what"]) or 0) + 1
+        record["rumors"] = told
+    return {key: out[key] for key in sorted(out, key=ui.id_sort_key)}
 
 
 def fame_summary(stats, notoriety=None):
@@ -741,6 +759,12 @@ def residency_line(item):
     return "のべ{}日".format(days)
 
 
+def rumor_lines(item):
+    """証拠の無い噂の行の並び（`add_rumor` の件数から）。"""
+    told = item.get("rumors") if isinstance(item, dict) else None
+    return ["{}に関わったという噂（{}件）".format(what, count) for what, count in (told or {}).items()]
+
+
 def arena_line(item):
     """闘技場の戦績を1行で。格の目盛りは闘技場の頼み文と同じ言い方で添える（GAME.md の闘技場の節）。"""
     arena = item.get("arena") if isinstance(item, dict) else None
@@ -780,6 +804,8 @@ def build_messages(item, player, nickname=None, current_nickname="", exclude_nic
         body += ["", "【この土地で果たした物語の依頼】", bullet_list(item["story"])]
     if (item.get("arena") or {}).get("wins"):
         body += ["", "【この土地の闘技場での戦績】", arena_line(item)]
+    if item.get("rumors"):
+        body += ["", "【この土地に流れている、証拠の無い噂】", bullet_list(rumor_lines(item))]
     body += [
         "",
         "【この土地での立場】",
@@ -795,6 +821,8 @@ def build_messages(item, player, nickname=None, current_nickname="", exclude_nic
         "- 誰かの好意や敵意は書かない。噂の中身だけを書く",
         "- {}で{}文以内、{}字以内".format(llm.language_name(lang), limit, char_limit(lang)),
     ]
+    if item.get("rumors"):
+        body.append("- 証拠の無い噂は、疑われている・囁かれていることとして書き、事実と言い切らない")
     if nickname:
         current = clean_epithet(current_nickname, lang)
         body += [
@@ -1167,6 +1195,21 @@ def apply(ctx):
                 else "二つ名が付く線に届いていない", fame_shortfall(fame)))
         return fame
 
+    def hear_rumor(app, rumor):
+        """証拠の無い行いの噂を悪名に足す（ローダの窓口 `rumors`）。評判の文は次の照合で編み直す。"""
+        world = worlds.playthrough(app)
+        with data_lock:
+            bucket = bucket_of(world)
+            bucket["notoriety"] = add_rumor(bucket.get("notoriety"), rumor)
+            total = bucket["notoriety"][rumor["area"]]["total"]
+            flush(world, bucket)
+        write("噂: {} / {}（{}、重さ {}、{} から）。悪名 {}".format(
+            world, rumor["area"], rumor["what"], rumor["weight"], rumor["by"], total))
+        return True
+
+    # 悪名は評判の画面で見せるので、受ける前の画面には行を出さない（空の並びは「聞く」の意味）。
+    rumors.listen(owner, ctx, hear_rumor, lambda app, rumor: [])
+
     # ------------------------------------------------------------ 素材の照合
     def snapshot(app, area_id):
         """その土地の素材と、その周回の鍵。一度も訪れていない土地なら `None`。"""
@@ -1175,9 +1218,13 @@ def apply(ctx):
         item = material.gather(app, area_id)
         if item is None:
             return None
+        world = worlds.playthrough(app)     # 周回の鍵（世界×主人公）
+        told = (notoriety_of(world).get(str(area_id)) or {}).get("rumors")
+        if told:
+            item["rumors"] = dict(told)
         return {
             "kind": "area",
-            "world": worlds.playthrough(app),   # 周回の鍵（世界×主人公）
+            "world": world,
             "area_id": str(area_id),
             "material": item,
             "player": material.player_name(app),

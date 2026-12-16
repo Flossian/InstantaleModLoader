@@ -6,6 +6,7 @@
   片付けた裏の仕事の件数（その主人公の合計）で解禁され、ゲーム自身の依頼の生成に種類ごとの指示を差し込んで作る
 - 報酬は種類ごとの倍率（5〜10倍）、片付けると依頼の街の手配度が下がる。受ける前に「証拠隠滅を頼む」を入れておくと、
   報酬の一部を回して手配度を下げない。入れ切りは仕事ごとの控え（`coverup`）に持ち、新しい仕事は最後に選んだほうで始まる。
+  手配されない代わりに、ローダの窓口 `rumors` へ噂を流す（聞く MOD が見られ方を下げる。`339_` と `317_`）。
   出す場所は、掲示板の画面（窓口 `board` の `options`）と、ゲームの受注の選択肢。ギルドの掲示板からは隠し、
   掲示板に出さない依頼としてローダの窓口 `board` に置く（他の MOD が掲示板の依頼として拾わないように）
 - 作ってから `DEADLINE_DAYS` 日で取り下げる（受注期限）。見回りは日数が進んだ後と、事務所の一覧を組むとき
@@ -17,7 +18,8 @@
   一覧に戻り、「やめる」で事務所の選択肢に戻る。依頼のボタンはゲームの `QuestChoiceManager` の写しで、押下はゲームへ流す
 """
 
-from instantale_modloader import board, choices, durations, i18n, quest_clients, quest_ends, quest_generation, ui
+from instantale_modloader import (board, choices, durations, i18n, quest_clients, quest_ends, quest_generation,
+                                  rumors, ui)
 
 from . import common, theft, underworld
 
@@ -58,9 +60,12 @@ LOSS_LABEL = i18n.mark("手配度")
 #: 証拠隠滅の入れ切り（掲示板の画面のチェック欄と、ゲームの受注の選択肢）。
 COVERUP_LABEL = i18n.mark("証拠隠滅を頼む")
 COVERUP_NOTE = i18n.mark("片付けても手配されない")
+COVERUP_RUMOR_NOTE = i18n.mark("手配されないが、噂になる")
 COVERUP_ON_LABEL = i18n.mark("証拠隠滅：頼む（-{fee}ゴールド・手配されない）")
+COVERUP_ON_RUMOR_LABEL = i18n.mark("証拠隠滅：頼む（-{fee}ゴールド・手配されないが噂になる）")
 COVERUP_OFF_LABEL = i18n.mark("証拠隠滅：頼まない（手配度 -{loss}）")
 COVERUP_DONE_TEXT = i18n.mark("証拠隠滅の費用に{fee}ゴールドを払った。{town}の官憲は何も掴めなかった。")
+COVERUP_RUMOR_TEXT = i18n.mark("証拠隠滅の費用に{fee}ゴールドを払った。{town}の官憲は何も掴めなかったが、街には噂が流れた。")
 #: 片付けた件数で種類が増えたとき。事務所の主からの一言。
 UNLOCKED_TEXT = i18n.mark("{broker}から言伝が届いた。「いい腕だ。次からは{names}の仕事も回してやる」")
 NAME_JOINT = i18n.mark("・", _ctx="種類の並び")
@@ -235,6 +240,11 @@ def install(env):
     def coverup_pct(job):
         return underworld.coverup_pct(loss_of(job), cfg.UNDERWORLD_COVERUP_PCT)
 
+    def rumor_args(job):
+        """証拠隠滅を頼んで片付けたときに流れる噂（ローダの窓口 `rumors` に渡す土地・重さ・行いの名前・持ち主）。"""
+        kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
+        return str(job.get("area") or ""), loss_of(job), underworld.prompt_name(kind), env.owner
+
     def turn_coverup(app, quest_id):
         """証拠隠滅を頼む・頼まないを替える。次に作る仕事もこの選び方で始める。"""
         with worlds.lock:
@@ -262,7 +272,11 @@ def install(env):
             return None
         base = env.quest_reward(ui.quest_value(ui.quest_of(app, quest_id), "difficulty"))
         fee = board.fee(int(round((base or 0) * float(job.get("mult") or 1.0))), coverup_pct(job))
-        text = t(COVERUP_ON_LABEL, fee=ui.money(fee)) if covered(job) else t(COVERUP_OFF_LABEL, loss=loss_of(job))
+        if covered(job):
+            talked = rumors.preview(app, *rumor_args(job)) is not None
+            text = t(COVERUP_ON_RUMOR_LABEL if talked else COVERUP_ON_LABEL, fee=ui.money(fee))
+        else:
+            text = t(COVERUP_OFF_LABEL, loss=loss_of(job))
 
         def press(app):
             turn_coverup(app, quest_id)
@@ -311,7 +325,7 @@ def install(env):
         return {"title": i18n.game(OFFICIAL_BOARD_LABEL), "search": t(SEARCH_LABEL)}
 
     def quest_note(app, quest_id):
-        """裏の仕事の種類・報酬の倍率・取り下げまでの日数・下がる手配度。ローダの窓口 `board` に置く。"""
+        """裏の仕事の種類・報酬の倍率・取り下げまでの日数・下がる手配度か噂で下がるもの。ローダの窓口 `board` に置く。"""
         with worlds.lock:
             job = dict(jobs_of(app)[1].get(str(quest_id)) or {})
         if not job:
@@ -319,14 +333,15 @@ def install(env):
         kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
         day, made = ui.game_day(app), job.get("day")
         loss, coverup = loss_of(job), covered(job)
-        options = [{"text": t(COVERUP_LABEL), "note": t(COVERUP_NOTE), "pct": coverup_pct(job), "on": coverup,
+        talked = rumors.preview(app, *rumor_args(job)) if loss and cfg.UNDERWORLD_COVERUP_ENABLED else None
+        options = [{"text": t(COVERUP_LABEL), "note": t(COVERUP_NOTE if talked is None else COVERUP_RUMOR_NOTE), "pct": coverup_pct(job), "on": coverup,
                     "press": lambda app: turn_coverup(app, quest_id)}] if loss and cfg.UNDERWORLD_COVERUP_ENABLED else []
         return {"options": options, "kind": t(kind["name"]), "mult": float(job.get("mult") or 1.0),
                 "days": max(0, made + DEADLINE_DAYS - day) if isinstance(made, int) and day is not None else None,
                 "summary": underworld.without_note(ui.quest_value(ui.quest_of(app, str(quest_id)),
                                                                   "request_summary", "")),
                 "rows": [(t(LOSS_LABEL), "±0" if coverup else "-{}".format(loss), "gain" if coverup else "loss")]
-                if loss else []}
+                + (list(talked or ()) if coverup else []) if loss else []}
 
     def close_board(app):
         write("underworld: closed the board")
@@ -494,7 +509,10 @@ def install(env):
         town = ui.area_name(app, area_id, fallback=t(TOWN_FALLBACK), limit=None)
         if covered(job):
             write("underworld: cover-up {} kept the lawfulness of {} at {}".format(fee, area_id, before))
-            lines.append(ui.rewrite_coins(t(COVERUP_DONE_TEXT, fee=ui.money(fee), town=town)))
+            heard = rumors.spread(app, *rumor_args(job))
+            write("underworld: rumor of {} in {} heard by {}".format(kind["name"], area_id, heard or "no one"))
+            lines.append(ui.rewrite_coins(t(COVERUP_RUMOR_TEXT if heard else COVERUP_DONE_TEXT,
+                                            fee=ui.money(fee), town=town)))
         elif before is not None and loss and ui.set_lawfulness(entry, before - loss):
             write("underworld: lawfulness of {} {} -> {}".format(area_id, before, before - loss))
             lines.append(t(JOB_DONE_TEXT, town=town, name=t(kind["name"]), before=before,

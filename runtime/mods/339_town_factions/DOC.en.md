@@ -30,6 +30,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - NPCs who are your companions know the protagonist as an individual, so their attitude does not change
 - Each time you close a conversation, it judges how the protagonist's words and actions in that conversation looked to the other person's faction, and how you are regarded moves. Only conversations with a member of a faction are judged (for a resident on another faction's side, that faction). It rises at most once a day from the same faction, and the decrease takes effect every time
 - If a faction likes you, factions opposed to it dislike you a little
+- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but rumors spread and how that town's faction regards you falls. It falls by half of the lawfulness you avoided losing, 5 to 15 depending on the job. Rumors alone never take it to -81 or below
 - While you are wanted in that faction's towns, how you are regarded does not rise above Tense through conversations or incidents. At a lawfulness of -40 or below, it does not rise above Hostile
 - A faction whose regard of you once fell to -81 or below stays Hostile no matter how much it rises through conversations or incidents.
   However, if in a conversation with one of that faction's people you give a reason enough to change their hostility (solid proof, atonement, a well-reasoned persuasion, and so on) and convince them, this restriction is lifted. An apology or words alone do not lift it
@@ -62,7 +63,7 @@ The stance of each resident is not shown (you infer it from their attitude in co
 - On the left are cards per faction. They show the attitude toward the protagonist (Hostile, Tense, Neutral, Friendly, Ally) with a color and a five-step gauge, and also the name used within the faction, the description, the towns under its influence, and its relations with other factions
 - When the attitude cannot rise because of a bounty, or because it once fell to -81 or below, the card says so
 - The upper right is recent rumors (the past year). Below each rumor, how the relations between factions changed because of it is attached
-- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, the reason for the judgment also appears
+- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, rumors of a crime, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, the reason for the judgment also appears
 - The card area, the rumors, and the history can each be scrolled
 
 When a new rumor appears and when the tier of an attitude changes, a red dot is attached to the upper right of the button and to the `Factions & Affairs` row (it disappears when you select the row).
@@ -72,6 +73,7 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 | MOD | What happens |
 |---|---|
 | `338_town_incidents` | When the protagonist resolves a town incident, how that town's faction regards you rises. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
+| `336_crime_overhaul` | An underworld job finished with the evidence covered up becomes a rumor, and how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
 | `321_area_chronicle` | Factions are read from the original guide text in the save, not from the guide text 321 rewrote |
 | `145_fix_world_overview` | If installed, factions can be read from the world overview exactly as you entered it. If not installed, they are read from the overview the game rewrote (factions written in detail may be missing) |
@@ -83,7 +85,7 @@ There are tabs for settings common to all worlds and for per-world settings, and
 
 - "Enable factions" and "Create organizations in this world" are turned ON in the per-world tab (default OFF)
 - "Create organizations in newly created worlds" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
-- You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the interval at which affairs move and its spread, and the number of days rumors can be heard
+- You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
 - You can change the probability that an assassin appears (Hostile and Tense), the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
 
@@ -104,9 +106,9 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 |---|---|
 | The attitude does not change | `out\town_factions.log`. The `build: … ready:` line shows the factions, towns, and regard that were read. If it is `no factions`, two or more factions could not be read from that world's setting |
 | The reading of factions is odd | The prompt and the reply remain as they are in `output_data\<世界>\<主人公>\mod_town_factions_extract\`. Items whose source text could not be found in the setting appear on the `build: dropped` line |
-| How the regard moved | The `judge:` (conversation), `incident:` (town incident), and `trend:` (affairs) lines in the same log |
+| How the regard moved | The `judge:` (conversation), `incident:` (town incident), `rumor:` (rumors of a crime), and `trend:` (affairs) lines in the same log |
 | A resident's attitude does not match their stance | The `people:` line in the same log shows the number of stances per town, and the `stance:` line shows the start of the sentence added in conversation and the stance. The stance and reason that were decided are in `people` in `state\town_factions_ledger\<世界×主人公>.json` |
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=a4e84aba0b 3=45e23b574a 4=5559f3b611 5=009e292cc8 6=20a973d6f9 7=9736014bc7 8=1ed2023dfd -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=45e23b574a 4=3181e45b2f 5=ba09145813 6=a55baa4957 7=9736014bc7 8=34647ef447 -->

@@ -116,6 +116,11 @@ def _kind_words(kind, lang):
             "enemies": t(kind["enemies"], _lang=lang), "boss": t(kind["boss"], _lang=lang)}
 
 
+def prompt_name(kind, lang=None):
+    """種類の名前の、プロンプトの言語（省けば今の言語）の形。噂（ローダの窓口 `rumors`）に渡す。"""
+    return t(kind["name"], _ctx="prompt", _lang=_lang(lang))
+
+
 def brief(kind, town, broker, lang=None):
     """生成の頼み文（`area_description`）の末尾に足す文。`lang` はプロンプトの言語（省けば今の言語）。"""
     lang = _lang(lang)

@@ -6,7 +6,7 @@
 分けているのは、素材の在り処はゲームの更新で動き、方針は遊びの好みで動くから。
 
 素材はどれも**ゲーム自身が既に書いている**（GAME.md §2.20 / §2.9）。
-この MOD が新しく記録を始めるものは1つも無い。
+ここで読むものに、この MOD が新しく記録するものは1つも無い（噂 `rumors` は入口が控えから足す）。
 
     player.area_history[エリアid]["achievements"]   その土地で成した事の文章
     player.area_history[エリアid]["lawfulness"]     手配度（平常 10、0 未満で犯罪者）
@@ -368,5 +368,7 @@ def fingerprint(item):
     wins = (item.get("arena") or {}).get("wins")
     if wins:
         core["arena_wins"] = wins
+    if item.get("rumors"):
+        core["rumors"] = item["rumors"]
     text = json.dumps(core, ensure_ascii=False, sort_keys=True)
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]

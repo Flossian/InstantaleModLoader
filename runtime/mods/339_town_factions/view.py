@@ -48,10 +48,12 @@ RECONCILE_TEXT = i18n.mark("説得が実り、{name}の敵意に和らぐ余地�
 LEAD_INCIDENT = i18n.mark("{incident}を解決したことで、")
 LEAD_ECHO = i18n.mark("{name}への働きが伝わり、")
 LEAD_HUNTER = i18n.mark("{incident}を討ったことで、")
+LEAD_RUMOR = i18n.mark("{incident}に関わったという噂が流れ、")
 LEAD_TALK = i18n.mark("会話により、")
 #: 来歴に出来事の名前が無いときの予備（台帳にはふつう名前がある）。
 DEFAULT_INCIDENT = i18n.mark("街の出来事")
 DEFAULT_HUNTER = i18n.mark("刺客")
+DEFAULT_RUMOR = i18n.mark("悪事")
 CHANGED_HEAD = i18n.mark("{lead}{name}の態度は")
 CHANGED_FROM = i18n.mark("から")
 CHANGED_TAIL = i18n.mark("となった。")
@@ -154,6 +156,8 @@ def pieces_of(ledger, entry):
         lead = t(LEAD_ECHO, name=_name(ledger, entry.get("by")))
     elif kind == rules.HUNTER:
         lead = t(LEAD_HUNTER, incident=entry.get("incident") or t(DEFAULT_HUNTER))
+    elif kind == rules.RUMOR:
+        lead = t(LEAD_RUMOR, incident=entry.get("incident") or t(DEFAULT_RUMOR))
     else:
         lead = t(LEAD_TALK)
     if changed:

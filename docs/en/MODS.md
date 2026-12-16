@@ -3874,13 +3874,14 @@ So the local name and the epithet are given only after fame and notoriety, count
 | Deeds without a quest | Roads opened, town incidents, and so on. Counted the same way, using the median difficulty of that land's quests |
 | Fulfilled story quests | Twice the same count |
 | Arena wins | 1/4 of the same count, based on the rank of the defeated opponent. The rank is capped at 70 (the arena's rank is on the same scale as quest difficulty) |
-| Notoriety | The running total of how much the bounty got heavier. Counted separately from fame |
+| Notoriety | The running total of how much the bounty got heavier, plus rumors of your crimes. Counted separately from fame |
 
 - Because it is squared, stacking many light quests barely adds anything, and heavier quests count much more
 - The default 500 for the epithet is reached around the middle of the main story. The default 300 for the local name corresponds to 12 quests in a mid-game town, or 2 quests in a late-game town (difficulty 60), and is not reached by quests in an early-game town
 - The arena is a one-fight battle, so one win counts as 1/4 of a quest of the same rank. The opponents' rank keeps rising with each win, but anything above rank 70 (a mighty figure who leaves a name in history) is counted as 70, so the fame from one win stops at 49
 - Notoriety is added by the amount each time the wanted weight (the part where the lawfulness falls below 0) increases.
   It does not decrease even if the bounty gets lighter through the statute of limitations, fines, or amnesty. If it gets heavier again, that is added again
+- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but half of the lawfulness you avoided losing becomes notoriety (5 for smuggling, 15 for assassination). It also becomes material for that land's reputation, as a rumor without proof
 - Fame is recounted from the game's records every time. Only notoriety leaves no history in the game, so this MOD looks at it at each check and accumulates it.
   Crimes from before installing it, and crimes during the time this MOD was OFF, are counted from the wanted weight at the time it was turned on
 - The deed of a cleared quest is the same event as the quest, so it is not counted twice
@@ -3976,7 +3977,7 @@ The keys and order are an agreement across MODs, so they are fixed on the assump
 - `fame` is a copy of the fame and notoriety recounted at each check (version 6). `areas` holds lands where fame or notoriety is not 0 and lands where a reputation forms (`standing`).
   The character sheet does not show the epithet while `eligible` is false.
   A file without `fame` (up to version 5) gets it added by the check right after it is read
-- `notoriety` holds the accumulated notoriety (`total`) and the wanted weight seen at the previous check (`last`).
+- `notoriety` holds the accumulated notoriety (`total`) and the wanted weight seen at the previous check (`last`). A land where rumors of a crime have spread also has the count per deed (`rumors`).
   This field alone cannot be rebuilt from the game's records. If you delete it, notoriety is recounted from the current wanted weight
 - The redraw button on the character sheet writes `<world name>x<protagonist name>.reroll.json`, and this MOD deletes it at the next check
   (it only looks at whether it exists and does not read the contents)
@@ -6348,6 +6349,9 @@ The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfu
 - The type is chosen from among those you can take. The reward is the game's reward at the time of return multiplied by the multiplier, and finishing the job lowers the lawfulness of the quest's town
 - Jobs finished in every town are counted together. When new types open, word comes from the office's keeper
 - If you turn on `Cover up the evidence` before taking a job, part of the reward goes to it and finishing the job does not lower your lawfulness. It is paid when you finish, and a job you give up on costs nothing. The next job starts with your last choice
+- Even with the cover-up, rumors spread through the town (when either of the two MODs below is installed). Unlike being wanted, a fine or the passing of time does not clear them
+  - In a world where `339_town_factions` is enabled, how that town's faction regards you falls by half of the lawfulness you avoided losing (5 for smuggling and grave robbing, 10 for sabotage, jailbreak assistance, and robbery, 15 for assassination). You can see it before taking the job, in the terms on the board of `931_quest_board`
+  - In `317_reputation`, you gain the same amount of notoriety, and the rumor becomes material for your reputation in that town
 - You switch the cover-up with the check above `Take it` on the board of `931_quest_board`, or by pressing `Cover-up: no` below the accept button in the game's choices
 - `Look for a job` appears only when you have fewer than 2 unfinished underworld jobs (the same rule as the guild board)
 - An underworld job is withdrawn 30 days after it is brought in, and disappears from the list (one stay at an inn advances 30 days). If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
@@ -6796,6 +6800,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - NPCs who are your companions know the protagonist as an individual, so their attitude does not change
 - Each time you close a conversation, it judges how the protagonist's words and actions in that conversation looked to the other person's faction, and how you are regarded moves. Only conversations with a member of a faction are judged (for a resident on another faction's side, that faction). It rises at most once a day from the same faction, and the decrease takes effect every time
 - If a faction likes you, factions opposed to it dislike you a little
+- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but rumors spread and how that town's faction regards you falls. It falls by half of the lawfulness you avoided losing, 5 to 15 depending on the job. Rumors alone never take it to -81 or below
 - While you are wanted in that faction's towns, how you are regarded does not rise above Tense through conversations or incidents. At a lawfulness of -40 or below, it does not rise above Hostile
 - A faction whose regard of you once fell to -81 or below stays Hostile no matter how much it rises through conversations or incidents.
   However, if in a conversation with one of that faction's people you give a reason enough to change their hostility (solid proof, atonement, a well-reasoned persuasion, and so on) and convince them, this restriction is lifted. An apology or words alone do not lift it
@@ -6828,7 +6833,7 @@ The stance of each resident is not shown (you infer it from their attitude in co
 - On the left are cards per faction. They show the attitude toward the protagonist (Hostile, Tense, Neutral, Friendly, Ally) with a color and a five-step gauge, and also the name used within the faction, the description, the towns under its influence, and its relations with other factions
 - When the attitude cannot rise because of a bounty, or because it once fell to -81 or below, the card says so
 - The upper right is recent rumors (the past year). Below each rumor, how the relations between factions changed because of it is attached
-- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, the reason for the judgment also appears
+- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, rumors of a crime, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, the reason for the judgment also appears
 - The card area, the rumors, and the history can each be scrolled
 
 When a new rumor appears and when the tier of an attitude changes, a red dot is attached to the upper right of the button and to the `Factions & Affairs` row (it disappears when you select the row).
@@ -6838,6 +6843,7 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 | MOD | What happens |
 |---|---|
 | `338_town_incidents` | When the protagonist resolves a town incident, how that town's faction regards you rises. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
+| `336_crime_overhaul` | An underworld job finished with the evidence covered up becomes a rumor, and how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
 | `321_area_chronicle` | Factions are read from the original guide text in the save, not from the guide text 321 rewrote |
 | `145_fix_world_overview` | If installed, factions can be read from the world overview exactly as you entered it. If not installed, they are read from the overview the game rewrote (factions written in detail may be missing) |
@@ -6849,7 +6855,7 @@ There are tabs for settings common to all worlds and for per-world settings, and
 
 - "Enable factions" and "Create organizations in this world" are turned ON in the per-world tab (default OFF)
 - "Create organizations in newly created worlds" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
-- You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the interval at which affairs move and its spread, and the number of days rumors can be heard
+- You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
 - You can change the probability that an assassin appears (Hostile and Tense), the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
 
@@ -6870,7 +6876,7 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 |---|---|
 | The attitude does not change | `out\town_factions.log`. The `build: … ready:` line shows the factions, towns, and regard that were read. If it is `no factions`, two or more factions could not be read from that world's setting |
 | The reading of factions is odd | The prompt and the reply remain as they are in `output_data\<世界>\<主人公>\mod_town_factions_extract\`. Items whose source text could not be found in the setting appear on the `build: dropped` line |
-| How the regard moved | The `judge:` (conversation), `incident:` (town incident), and `trend:` (affairs) lines in the same log |
+| How the regard moved | The `judge:` (conversation), `incident:` (town incident), `rumor:` (rumors of a crime), and `trend:` (affairs) lines in the same log |
 | A resident's attitude does not match their stance | The `people:` line in the same log shows the number of stances per town, and the `stance:` line shows the start of the sentence added in conversation and the stance. The stance and reason that were decided are in `people` in `state\town_factions_ledger\<世界×主人公>.json` |
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |

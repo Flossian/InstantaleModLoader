@@ -33,7 +33,7 @@ METER_LEFT = i18n.mark("名声＋悪名 {total}")
 METER_RIGHT = i18n.mark("二つ名の線 {threshold}")
 FAME_NOTE = i18n.mark("名声は片付けた依頼・果たした物語の依頼・闘技場の勝ちから数える。"
                       "重い依頼ほど大きく、軽い依頼はほとんど増えない。")
-NOTORIETY_NOTE = i18n.mark("悪名は手配が重くなった分の累計で、手配が解けても減らない。")
+NOTORIETY_NOTE = i18n.mark("悪名は手配が重くなった分と悪事の噂の累計で、手配が解けても減らない。")
 LAND_NAME_NOTE = i18n.mark("1つの土地で名声と悪名の合計が{threshold}を越えると、その土地での呼び名が付く。")
 NO_STANDING = i18n.mark("評判はまだ立っていない（行いが{count}件で立つ）")
 HERE_SUBTITLE = i18n.mark("現在地　{here}")

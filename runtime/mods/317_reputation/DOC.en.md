@@ -47,13 +47,14 @@ So the local name and the epithet are given only after fame and notoriety, count
 | Deeds without a quest | Roads opened, town incidents, and so on. Counted the same way, using the median difficulty of that land's quests |
 | Fulfilled story quests | Twice the same count |
 | Arena wins | 1/4 of the same count, based on the rank of the defeated opponent. The rank is capped at 70 (the arena's rank is on the same scale as quest difficulty) |
-| Notoriety | The running total of how much the bounty got heavier. Counted separately from fame |
+| Notoriety | The running total of how much the bounty got heavier, plus rumors of your crimes. Counted separately from fame |
 
 - Because it is squared, stacking many light quests barely adds anything, and heavier quests count much more
 - The default 500 for the epithet is reached around the middle of the main story. The default 300 for the local name corresponds to 12 quests in a mid-game town, or 2 quests in a late-game town (difficulty 60), and is not reached by quests in an early-game town
 - The arena is a one-fight battle, so one win counts as 1/4 of a quest of the same rank. The opponents' rank keeps rising with each win, but anything above rank 70 (a mighty figure who leaves a name in history) is counted as 70, so the fame from one win stops at 49
 - Notoriety is added by the amount each time the wanted weight (the part where the lawfulness falls below 0) increases.
   It does not decrease even if the bounty gets lighter through the statute of limitations, fines, or amnesty. If it gets heavier again, that is added again
+- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but half of the lawfulness you avoided losing becomes notoriety (5 for smuggling, 15 for assassination). It also becomes material for that land's reputation, as a rumor without proof
 - Fame is recounted from the game's records every time. Only notoriety leaves no history in the game, so this MOD looks at it at each check and accumulates it.
   Crimes from before installing it, and crimes during the time this MOD was OFF, are counted from the wanted weight at the time it was turned on
 - The deed of a cleared quest is the same event as the quest, so it is not counted twice
@@ -149,7 +150,7 @@ The keys and order are an agreement across MODs, so they are fixed on the assump
 - `fame` is a copy of the fame and notoriety recounted at each check (version 6). `areas` holds lands where fame or notoriety is not 0 and lands where a reputation forms (`standing`).
   The character sheet does not show the epithet while `eligible` is false.
   A file without `fame` (up to version 5) gets it added by the check right after it is read
-- `notoriety` holds the accumulated notoriety (`total`) and the wanted weight seen at the previous check (`last`).
+- `notoriety` holds the accumulated notoriety (`total`) and the wanted weight seen at the previous check (`last`). A land where rumors of a crime have spread also has the count per deed (`rumors`).
   This field alone cannot be rebuilt from the game's records. If you delete it, notoriety is recounted from the current wanted weight
 - The redraw button on the character sheet writes `<world name>x<protagonist name>.reroll.json`, and this MOD deletes it at the next check
   (it only looks at whether it exists and does not read the contents)
@@ -165,4 +166,4 @@ The keys and order are an agreement across MODs, so they are fixed on the assump
 | It becomes the same name even after redrawing | The same reputation tends to produce the same associations. Press again, or change the cap or "Randomize epithet length" and it will scatter |
 | Conversations feel heavier | This MOD does not call the LLM during conversations. Compilation runs in a separate thread, and the prompt and response remain in `mod_reputation_compile` / `mod_reputation_epithet` under `output_data\` |
 
-<!-- ja-source: 0=da39a3ee5e 1=beff208526 2=ebb76a2c76 3=eb77da3123 4=1344c46a43 5=4e19961814 6=ba548d441f 7=0b31cb36c9 8=5e73a9ff05 9=0c659f8482 -->
+<!-- ja-source: 0=da39a3ee5e 1=beff208526 2=ebb76a2c76 3=513512ec94 4=1344c46a43 5=4e19961814 6=ba548d441f 7=0b31cb36c9 8=fe5645ade5 9=0c659f8482 -->

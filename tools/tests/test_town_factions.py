@@ -2264,6 +2264,47 @@ finally:
     llm.prompt_language = _saved_prompt_language
 
 
+print("[流れ] 証拠の無い行いの噂（窓口 rumors）")
+from instantale_modloader import rumors  # noqa: E402
+
+book = {"standing": {"f1": {"score": 0}, "f2": {"score": 0}}, "history": [], "status": rules.READY,
+        "factions": [{"id": "f1", "name": "灰の結社"}], "towns": {"7": {"faction": "f1"}}}
+check("点数を重さの分だけ下げる", rules.plan_rumor(book, "f1", 10) == [("f1", 0, -10, "rumor")])
+for score, want in ((-75, -80), (-80, None), (-95, None)):
+    book["standing"]["f1"]["score"] = score
+    moves = rules.plan_rumor(book, "f1", 10)
+    check("噂だけでは敵対が外れない線まで落ちない（{}）".format(score),
+          moves == ([("f1", score, want, "rumor")] if want is not None else []), moves)
+check("勢力の無い街・0 の割合では動かない", rules.plan_rumor(book, None, 10) == [] and rules.plan_rumor(book, "f1", 0) == [])
+rules.apply_moves(book, [("f1", -75, -80, "rumor")])
+check("敵対の縛りは付かない", not rules.is_locked(book, "f1"))
+line = "".join(text for text, _tone in view.pieces_of(book, {"faction": "f1", "before": 0, "after": -30, "kind": "rumor",
+                                                             "incident": "密輸"}))
+check("来歴の文", line == "密輸に関わったという噂が流れ、灰の結社の態度は中立から緊張となった。", line)
+
+module, ctx_r, app = fresh()
+for fn in ctx_r.ready:
+    fn()
+store_r = module._store()["worlds"]
+key_r = store_r.playthrough(app)
+with store_r.lock:
+    ledger_r = store_r.load(key_r)
+    town_r, faction_r = next((town, row["faction"]) for town, row in sorted(ledger_r["towns"].items()) if row.get("faction"))
+    ledger_r["standing"][faction_r] = {"score": 0}
+    others_r = {f: row.get("score") for f, row in ledger_r["standing"].items() if f != faction_r}
+    store_r.save(key_r)
+rows = rumors.preview(app, town_r, 20, "強盗", "t")
+check("受ける前に、下がる見られ方の行を出す", len(rows or ()) == 1 and rows[0][0].endswith("の評価") and rows[0][1:] == ("-10", "loss"), rows)
+check("先に聞いただけでは動かない", ledger_of(app)["standing"][faction_r]["score"] == 0)
+check("噂を受け取る", len(rumors.spread(app, town_r, 20, "強盗", "t")) == 1)
+after_r = ledger_of(app)
+check("その街の勢力だけが重さの半分下がる", after_r["standing"][faction_r]["score"] == -10
+      and {f: row.get("score") for f, row in after_r["standing"].items() if f != faction_r} == others_r, after_r["standing"])
+check("来歴に残る", after_r["history"][-1]["kind"] == "rumor" and after_r["history"][-1]["incident"] == "強盗", after_r["history"])
+check("勢力の無い土地の噂は受け取らない", rumors.preview(app, "999", 20, "強盗", "t") is None
+      and rumors.spread(app, "999", 20, "強盗", "t") == [])
+check("例外が無い（噂）", not ctx_r.errors, ctx_r.errors)
+
 print()
 if failures:
     print("FAILED: {}".format(failures))

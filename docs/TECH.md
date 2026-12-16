@@ -180,6 +180,7 @@ runtime/instantale_modloader/
     abilities.py  能力値の補正の連携 API。補正を置く MOD が答えか期限つきの補正を出し、ゲームが能力値を読む場面の間だけ足して見せる。ステータス画面に (+n) を出す（§3.3.27）
     battle_effects.py  戦闘の効果（会心・軽減・不屈など）の連携 API。効果を持つ MOD が人物ごとに答え、ローダが戦闘の一撃に効かせる（§3.3.28）
     expressions.py  会話の立ち絵の表情差分の連携 API。表情を見せる MOD が宣言し、画像を描く MOD が差分を描いて置く。見せる側は元の絵と印の合う差分だけ引く（§3.3.29）
+    rumors.py     証拠の無い行いが噂になったことの連携 API。悪事を起こす MOD が流し、見られ方を動かす MOD が聞く（§3.3.45）
     town_events.py  街で起きている出来事の連携 API。出来事を持つ MOD が答え、その街での行動で関わる MOD が読み・段を動かす（§3.3.32）
     sounds.py     曲の置き場所の探し方・戦闘曲の見分け方・重みの読み方（§5.10）
     imagegen.py   画像生成の方式（sdcpp の cuda / vulkan / cpu と diffusers_openvino）を隠して、人物の画像を描く関数をフックする。場所の絵を裏のスレッドで描く口もここ（§5.11）
@@ -1153,7 +1154,7 @@ MOD 同梱の設定画面（`tool.py`。§3.12）はゲームの中では走ら�
 | 施設の選択肢の画面かの判定・いま居る施設の引き当て | `ui.is_facility_screen` / `current_facility` | 6本 / 10本。施設 id を str だけ引き当てる版と int も引き当てる版、見つからないときに None を返す版と id を返す版に分かれていた |
 | 好感度の読み書き（実行時の人物とセーブの素データ） | `npcs.affinity_value` / `affinity_of` / `set_affinity`（GAME.md §2.25） | 9か所 / 2本。float を通す版・int だけの版・int に切り捨てる版、実行時の名簿だけを見る版と素データまで見る版に分かれていた |
 | 窓口が持つ登録の ctx が用済みでないかの確かめ | `instantale_modloader.alive`（`gates.alive` は同じ関数） | 17本（窓口の14モジュールと `gates`・`holdings`・`hudicons`）。新しい窓口を作るたびに写されていた。`llm` の見張りの登録だけは、`superseded` が例外を送出した ctx を用済みとみなしていた。再適用の間は1つ前の世代の ctx も真になる（§3.6.1） |
-| 小さな窓口の登録簿の出し入れ（同じ持ち主の差し替え・生きている登録の並び・`fn` の呼び出しと `errors` の末尾20件） | `instantale_modloader.window_put` / `window_entries` / `window_call` | 8本（`quest_bands` / `quest_claims` / `quest_clients` / `shop_lineup` / `talk_affinity` / `town_events` / `value_limits` / `wanted`）。差し替えた登録を後ろへ回す窓口と元の位置に残す窓口に分かれていたので、後ろへ回すほうに揃えた（注入し直した後の並びが今の世代の登録の順になる） |
+| 小さな窓口の登録簿の出し入れ（同じ持ち主の差し替え・生きている登録の並び・`fn` の呼び出しと `errors` の末尾20件） | `instantale_modloader.window_put` / `window_entries` / `window_call` | 9本（`quest_bands` / `quest_claims` / `quest_clients` / `rumors` / `shop_lineup` / `talk_affinity` / `town_events` / `value_limits` / `wanted`）。差し替えた登録を後ろへ回す窓口と元の位置に残す窓口に分かれていたので、後ろへ回すほうに揃えた（注入し直した後の並びが今の世代の登録の順になる） |
 | 宣言の設定の画面の組み立てと、設定の出し入れ・下の欄・控えの頁 | `modtool.SettingsWindow` / `SettingsFooter` / `RecordsPage`（§3.12） | 6本（`331_` / `336_` / `338_` / `342_` / `343_` / `911_` の `tool.py`）。画面に置いていない項目の扱いと、未保存の判定の比べ先が3通りに分かれ、`343_` には閉じるときの未保存の確認が無かった |
 | ゲームの表示言語 | `ui.language` | 5本（`134_` / `346_` / `409_` / `410_` / `411_`）とローダの `battle_effects`。一字一句同じ写しだった。1.24.0 で、`134_`・`410_`・`411_` と `battle_effects` の書く文は世界の言語、`346_` の画面の文は画面の言語で決め、日本語のほかは英語にした（§5.17「言語の文脈」）。`409_` の `language` は名前を残して `ui.language` を指す。`ui.language` と `battle_effects.language` は働きを前のまま残し、MOD から呼ばれたら移行を促す WARN を出す（v2.0.0 で外す。§3.9） |
 | エリアのギルドの引き当て | `ui.guild_of` | 2本（`320_` / `336_`） |
@@ -3551,6 +3552,40 @@ shop_info.withdraw(topic, owner)
 額の内訳は別の窓口で、`prices.breakdown`（§5.9）が返す。
 検査は `test_shop_info.py`。
 
+#### 3.3.45 証拠の無い行いの噂も連携 API で（`rumors`）
+
+`336_` の裏の仕事は、証拠隠滅を頼むと手配されない。
+その代わりに噂が流れ、`339_` はその街の勢力の見られ方を、`317_` は悪名と評判を動かす。
+流す側は誰が聞くかを知らず、聞く側は誰が流したかで分岐しない。
+`instantale_modloader/rumors.py` は登録簿だけを持ち、何もフックしない。
+
+```python
+rumors.listen(owner, ctx, heard, preview=None)       # 聞く側。apply() の中で
+heard(app, rumor) -> 受け取ったら真
+preview(app, rumor) -> [(見出し, 中身, 調子), …] / None（受け取らない）
+
+rumors.spread(app, area_id, weight, what, by)        # 流す側。受け取った持ち主の並び
+rumors.preview(app, area_id, weight, what, by)       # 流す側。起きることの行 / None（誰も受け取らない）
+```
+
+| `rumor` のキー | 中身 |
+|---|---|
+| `area` | 噂の立つ土地の id（文字列） |
+| `weight` | 行いの重さ（1 以上の整数）。手配されていれば下がったはずの手配度と同じ目盛り |
+| `what` | 行いの名前（名詞）。プロンプトの言語で渡す |
+| `by` | 流した持ち主（ログ用） |
+
+| 決まり | 理由 |
+|---|---|
+| どれだけ効かせるかは聞く側が決める | 点数の目盛りと下限は聞く側の MOD の中の話 |
+| `preview` は何も変えない。受け取るが見せる行の無い MOD は空の並びを返す | 受ける前の画面に出すために何度も聞かれる。流す側は、空の並びと None で「噂になる」と書くかを決める（`317_` は空を返す） |
+| `preview` の行は画面の言語で返す。調子は `board` の `rows`（§3.3.12）と同じ | 流す側がそのまま掲示板の条件の行に並べる |
+| 土地が分からない・重さが 1 以上の整数でない噂は、誰にも渡さない | 手配度が下がらない設定（`UNDERWORLD_LOSS_PCT` が 0）では噂も立たない |
+| 登録は持ち主ごとに1つ。登録した ctx が用済みなら数えない。`fn` が例外を送出したら受け取らなかったものとみなす（`errors` に残す） | `wanted`（§3.3.9）と同じ |
+
+置き場は `sys` の属性（`_instantale_rumors`）。
+検査は `test_rumors.py`（連携 API）、`test_crime_choices.py`（流す側）、`test_town_factions.py` と `test_reputation.py`（聞く側）。
+
 ### 3.4 まだ現れていない対象を狙う（保留と再適用）
 
 ゲームは `llama_cpp_runtime_completion` と `scripts.llm.llm_manager` を最初の LLM リクエストまで import しない。
@@ -3978,7 +4013,7 @@ GUI の1行に収めると「JSON を手で書く欄」になり、コードを�
 | `apply(ctx)` に渡る `ctx` | §3.1 / §3.6 / §3.8 / §3.11 |
 | `mod.json` のキー | §3.1 / §3.2 / §3.8 / §3.9 / §3.12 |
 | §5 の共通部品（`ui` / `frames` / `llm` / `state` / `jobs` / `modnpc` / `modfacility` / `prices` / `sounds` / `imagegen` / `npcs` / `saves`） | §5 |
-| 使い方を書いた連携 API（`durations` / `prices` / `combat` / `equipment` / `arrivals` / `loads` / `talk_affinity` / `talk_summary` / `ids` / `npcs` / `saves` / `wanted` / `guards` / `defeat` / `board` / `confinement` / `choices` / `hudicons` / `panels` / `quest_claims` / `quest_clients` / `holdings` / `save_lookup` / `shop_lineup` / `shop_info` / `quest_bands` / `value_limits` / `abilities` / `battle_effects` / `expressions` / `quest_ends` / `saving` / `quest_generation` / `text_filters` / `town_events` / `battles` / `shopping` / `stays` / `talks` / `hud` / `status_text` / `twin_windows` / `items` と、`llm` の `on_request` / `send_targets` / `edit_turn` / `extend_structure`） | §3.2.3 / §3.3 |
+| 使い方を書いた連携 API（`durations` / `prices` / `combat` / `equipment` / `arrivals` / `loads` / `talk_affinity` / `talk_summary` / `ids` / `npcs` / `saves` / `wanted` / `guards` / `defeat` / `board` / `confinement` / `choices` / `hudicons` / `panels` / `quest_claims` / `quest_clients` / `holdings` / `save_lookup` / `shop_lineup` / `shop_info` / `rumors` / `quest_bands` / `value_limits` / `abilities` / `battle_effects` / `expressions` / `quest_ends` / `saving` / `quest_generation` / `text_filters` / `town_events` / `battles` / `shopping` / `stays` / `talks` / `hud` / `status_text` / `twin_windows` / `items` と、`llm` の `on_request` / `send_targets` / `edit_turn` / `extend_structure`） | §3.2.3 / §3.3 |
 
 これ以外は内部で、予告なく変わる。
 `patch.py` の `_defer_if_*` や `__init__.py` の `_order()` のような

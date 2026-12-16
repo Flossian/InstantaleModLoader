@@ -840,6 +840,25 @@ def run():
     _same, changed = module.accumulate_notoriety(ledger, {"3": {"lawfulness": 10}})
     check("変わらなければ書かない", changed is False)
 
+    # -- 証拠の無い行いの噂（ローダの窓口 rumors） --
+    told = module.add_rumor(ledger, {"area": "3", "weight": 10, "what": "密輸", "by": "t"})
+    told = module.add_rumor(told, {"area": "3", "weight": 30, "what": "密輸", "by": "t"})
+    told = module.add_rumor(told, {"area": "9", "weight": 20, "what": "強盗", "by": "t"})
+    check("噂は重さの半分が悪名になり、行いごとの件数を持つ",
+          told == {"3": {"total": 65, "last": 0, "rumors": {"密輸": 2}},
+                   "9": {"total": 10, "last": 0, "rumors": {"強盗": 1}}}, told)
+    check("元の控えは書き換えない", ledger["3"] == {"total": 45, "last": 0}, ledger)
+    kept, _changed = module.accumulate_notoriety(told, {"9": {"lawfulness": -30}})
+    check("後で手配されても噂の件数は残り、手配の分は別に足す",
+          kept["9"] == {"total": 40, "last": 30, "rumors": {"強盗": 1}}, kept)
+    item_r = {"area_name": "砦", "achievements": ["井戸を直した"], "rumors": {"密輸": 2}}
+    prompt_r = module.build_messages(item_r, "リン")[0]["content"]
+    check("編纂に、証拠の無い噂として渡す", "- 密輸に関わったという噂（2件）" in prompt_r and "事実と言い切らない" in prompt_r, prompt_r)
+    plain_r = {key: value for key, value in item_r.items() if key != "rumors"}
+    check("噂の無い土地のプロンプトは前のまま", "噂（" not in module.build_messages(plain_r, "リン")[0]["content"]
+          and "言い切らない" not in module.build_messages(plain_r, "リン")[0]["content"])
+    check("噂が増えると編み直す", module.material.fingerprint(item_r) != module.material.fingerprint(plain_r))
+
     # -- 線（名声＋悪名と土地の数） --
     stats_f = {"3": {"deeds": 3, "wanted": False, "done_difficulties": [50]},
                "7": {"deeds": 2, "wanted": False, "done_difficulties": [25]},

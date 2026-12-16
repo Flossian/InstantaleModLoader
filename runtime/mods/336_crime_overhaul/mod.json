@@ -484,8 +484,8 @@
       "type": "bool",
       "default": true,
       "label": {"ja": "証拠隠滅で手配を避けられる", "en": "Cover-up"},
-      "note": {"ja": "裏の仕事を受ける前に「証拠隠滅を頼む」を選べる。報酬の一部を回す代わりに、片付けても手配度が下がらない",
-               "en": "Before taking a job you can choose to have the evidence covered up: part of the reward goes to it, and finishing the job costs no lawfulness"}
+      "note": {"ja": "裏の仕事を受ける前に「証拠隠滅を頼む」を選べる。報酬の一部を回す代わりに、片付けても手配度が下がらない。噂にはなり、勢力の MOD（339）と評判の MOD（317）で見られ方に響く",
+               "en": "Before taking a job you can choose to have the evidence covered up: part of the reward goes to it, and finishing the job costs no lawfulness. Word still gets around: it affects how you are seen in the faction mod (339) and the reputation mod (317)"}
     },
     "UNDERWORLD_COVERUP_PCT": {
       "type": "int",

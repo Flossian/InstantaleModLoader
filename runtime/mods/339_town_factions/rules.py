@@ -1023,6 +1023,8 @@ def rumor_for_prompt(rumor, lang=None):
 TALK, INCIDENT, ECHO, RECONCILE = "talk", "incident", "echo", "reconcile"
 #: 勢力の刺客を討った回（`incident` に刺客の呼び名）。
 HUNTER = "hunter"
+#: 証拠の無い行いが噂になった回（`incident` に行いの名前）。
+RUMOR = "rumor"
 
 
 def add_history(ledger, entry):
@@ -1282,6 +1284,19 @@ def hunter_loss(ledger, faction_id, loss):
         return []
     before = row.get("score", 0)
     return [(faction_id, before, clamp_score(before - int(loss)), HUNTER)]
+
+
+def plan_rumor(ledger, faction_id, loss):
+    """証拠の無い噂での見られ方の動き（`apply_moves` / `record_moves` の形）。動かないなら空。
+
+    敵対には落ちるが、敵対が外れなくなる線（`ENEMY_LOCK_AT`）の手前で止める（VERIFICATION.md §3.98「裏の仕事の噂」）。
+    """
+    row = (ledger.get("standing") or {}).get(faction_id)
+    if not isinstance(row, dict) or loss <= 0:
+        return []
+    before = row.get("score", 0)
+    after = min(before, max(clamp_score(before - int(loss)), ENEMY_LOCK_AT + 1))
+    return [(faction_id, before, after, RUMOR)] if after != before else []
 
 
 def wanted_after(before, current, loss):

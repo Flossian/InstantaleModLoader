@@ -10,7 +10,7 @@
     "en": "Factions written in the world setting get a standing toward you, and NPCs of each faction treat you with that bias. Talks move your standing, solving a town's incident pleases its faction, and relations between factions shift on their own as days pass (heard as rumors). A faction that sees you as its enemy sends someone to challenge you when you walk into its towns. Worlds whose setting names fewer than two factions get none. Turn it on per world",
     "ja": "世界の設定に書かれた勢力ごとに主人公の見られ方を持ち、その勢力の NPC は見られ方に応じた態度で接する。見られ方は会話の中身で動き、街の出来事を片付けるとその街の勢力に好かれる。勢力どうしの仲も日数が進むにつれて動き、噂として聞こえてくる。敵対している勢力の街を歩いていると、その勢力の刺客が勝負を挑んでくる。設定に勢力が2つ以上書かれていない世界では何もしない。世界ごとに有効にする"
   },
-  "version": "11",
+  "version": "12",
   "author": "R01/Flossian",
   "state": ["town_factions_ledger", "town_factions"],
   "shares": [
@@ -107,6 +107,20 @@
       "note": {
         "ja": "街の出来事の MOD（338）を入れているとき、出来事を片付けた街の勢力からの見られ方が上がる量。対立している勢力からは少し下がる",
         "en": "With the town incidents mod, your standing with the town's faction rises this much when you solve its incident. Rival factions think a little less of you"
+      }
+    },
+    "RUMOR_LOSS_PERCENT": {
+      "type": "int",
+      "default": 50,
+      "min": 0,
+      "max": 200,
+      "label": {
+        "ja": "悪事の噂で下がる割合（%）",
+        "en": "Loss from rumors of a crime (%)"
+      },
+      "note": {
+        "ja": "犯罪まわりの MOD（336）で証拠隠滅を頼んだ裏の仕事は、噂になってその街の勢力からの見られ方を下げる。避けた手配度にこの割合を掛けた分だけ下がる（50 なら密輸 5、暗殺 15）。0 で下がらない",
+        "en": "With the crime mod (336), an underworld job whose evidence you had covered up still becomes a rumor and lowers your standing with the town's faction, by this share of the lawfulness you avoided losing (at 50: smuggling 5, assassination 15). 0 turns it off"
       }
     },
     "TREND_DAYS": {

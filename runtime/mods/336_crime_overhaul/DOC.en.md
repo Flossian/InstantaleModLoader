@@ -213,6 +213,9 @@ The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfu
 - The type is chosen from among those you can take. The reward is the game's reward at the time of return multiplied by the multiplier, and finishing the job lowers the lawfulness of the quest's town
 - Jobs finished in every town are counted together. When new types open, word comes from the office's keeper
 - If you turn on `Cover up the evidence` before taking a job, part of the reward goes to it and finishing the job does not lower your lawfulness. It is paid when you finish, and a job you give up on costs nothing. The next job starts with your last choice
+- Even with the cover-up, rumors spread through the town (when either of the two MODs below is installed). Unlike being wanted, a fine or the passing of time does not clear them
+  - In a world where `339_town_factions` is enabled, how that town's faction regards you falls by half of the lawfulness you avoided losing (5 for smuggling and grave robbing, 10 for sabotage, jailbreak assistance, and robbery, 15 for assassination). You can see it before taking the job, in the terms on the board of `931_quest_board`
+  - In `317_reputation`, you gain the same amount of notoriety, and the rumor becomes material for your reputation in that town
 - You switch the cover-up with the check above `Take it` on the board of `931_quest_board`, or by pressing `Cover-up: no` below the accept button in the game's choices
 - `Look for a job` appears only when you have fewer than 2 unfinished underworld jobs (the same rule as the guild board)
 - An underworld job is withdrawn 30 days after it is brought in, and disappears from the list (one stay at an inn advances 30 days). If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
@@ -333,4 +336,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=72449fb964 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=ca011331d5 9=1a049513e1 10=547b944a9d 11=0e5d52b7c9 12=71a3341b36 13=c42ba9fc10 14=1cc62f1901 15=c9c584161d 16=ffa6c4e028 17=b6a545f730 -->
+<!-- ja-source: 0=da39a3ee5e 1=72449fb964 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=ca011331d5 9=1a049513e1 10=2b9771e929 11=0e5d52b7c9 12=71a3341b36 13=c42ba9fc10 14=1cc62f1901 15=c9c584161d 16=ffa6c4e028 17=b6a545f730 -->

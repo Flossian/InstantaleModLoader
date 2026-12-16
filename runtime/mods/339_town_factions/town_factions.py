@@ -32,7 +32,7 @@ import sys
 import types
 
 from instantale_modloader import (choices, durations, frames, hudicons, i18n, jobs, llm, loads, modnpc, panels, prompts,
-                                  talk_summary, ui)
+                                  rumors, talk_summary, ui)
 from instantale_modloader import state as loader_state
 from instantale_modloader.state import UNKNOWN_WORLD, WorldStore
 
@@ -48,6 +48,7 @@ ENABLED = False               # この世界で勢力を使う（ワールド個
 GAIN_PER_STEP = 5             # 会話の判定 +1 あたりに上がる点
 LOSS_PER_STEP = 8             # 会話の判定 -1 あたりに下がる点
 INCIDENT_GAIN = 10            # 338 の出来事を主人公が片付けたとき、その街の勢力に上がる点
+RUMOR_LOSS_PERCENT = 50       # 証拠の無い行いが噂になったとき、その街の勢力の見られ方が下がる割合（行いの重さの％）
 TREND_DAYS = 30               # 情勢を進める間隔（日）。0 で進めない
 TREND_SPREAD_DAYS = 15        # 間隔を前後にずらすランダムな日数の幅（情勢が動くたびに -これ〜+これを引き直す）
 HUNTER_HOSTILE_RATE = 10       # 敵対の勢力の街の中で移動するたび（着く・施設に入る・出る）に、刺客が現れる確率（％）
@@ -68,6 +69,7 @@ ORGANIZE_NEW_WORLDS = False   # 新しく作る世界に組織を設ける（全
 ADD_ORGANIZATIONS = False     # 設定に勢力が無い既存の世界に組織を設ける（ワールド個別で入れる）
 
 SETTING_NAMES = ("ENABLED", "ADD_ORGANIZATIONS", "GAIN_PER_STEP", "LOSS_PER_STEP", "INCIDENT_GAIN",
+                 "RUMOR_LOSS_PERCENT",
                  "TREND_DAYS", "TREND_SPREAD_DAYS", "RUMOR_DAYS", "HUNTER_HOSTILE_RATE", "HUNTER_WARY_RATE",
                  "HUNTER_GAP_DAYS", "HUNTER_GAP_SPREAD_DAYS", "HUNTER_GAP_MIN_DAYS", "HUNTER_LEVEL_OFFSET",
                  "HUNTER_WANTED_LEVEL", "HUNTER_LEVEL_MAX_ABOVE", "HUNTER_PARTY_HP_PERCENT", "HUNTER_HP_PERCENT",
@@ -147,6 +149,8 @@ NOTE_JOINER_OTHER = ". "
 INCIDENT_NAME = i18n.mark("{area}の{name}")
 INCIDENT_AREA_FALLBACK = i18n.mark("街")
 INCIDENT_NAME_FALLBACK = i18n.mark("出来事")
+#: 噂で下がる見られ方の、受ける前の画面に出す見出し（ローダの窓口 `rumors` の `preview`）。
+RUMOR_ROW = i18n.mark("{name}の評価")
 
 
 def json_copy(value):
@@ -765,6 +769,48 @@ def apply(ctx):
                 event.get("kind"), event.get("area"),
                 ", ".join("{} {} {}->{}".format(f, why, b, a) for f, b, a, why in moves)))
 
+    # ------------------------------------------------------------ 証拠の無い行いの噂
+    def rumor_moves(app, ledger, rumor):
+        """噂で動く見られ方（`rules.plan_rumor`）。その街に勢力が無い・もう下がらないなら空。"""
+        if not ledger or ledger.get("status") != rules.READY:
+            return []
+        loss = int(round(rumor["weight"] * max(0, RUMOR_LOSS_PERCENT) / 100.0))
+        return rules.plan_rumor(ledger, rules.faction_of_town(ledger, rumor["area"]), loss)
+
+    def preview_rumor(app, rumor):
+        """噂が流れたら下がる見られ方の行（ローダの窓口 `rumors`）。何も動かないなら None。"""
+        if not enabled(app):
+            return None
+        with worlds.lock:
+            ledger = load(worlds.playthrough(app))
+            moves = rumor_moves(app, ledger, rumor)
+            rows = [(t(RUMOR_ROW, name=(rules.faction_by_id(ledger, f) or {}).get("name", "")),
+                     "{:+d}".format(after - before), "loss") for f, before, after, _why in moves]
+        return rows or None
+
+    def hear_rumor(app, rumor):
+        """噂で、その街の勢力の見られ方を下げる（ローダの窓口 `rumors`）。動いたら真。"""
+        if not enabled(app):
+            return False
+        key = worlds.playthrough(app)
+        with worlds.lock:
+            ledger = load(key)
+            moves = rumor_moves(app, ledger, rumor)
+            if not moves:
+                return False
+            rules.apply_moves(ledger, moves)
+            _written, changed = rules.record_moves(ledger, moves, day=ui.game_day(app), kind=rules.RUMOR,
+                                                   incident=rumor["what"])
+            worlds.save(key)
+        if changed:
+            hudicons.notify(ICON_KEY, playthrough=key)
+        write("rumor: {} in {} (weight {}, from {}): {}".format(
+            rumor["what"], rumor["area"], rumor["weight"], rumor["by"],
+            ", ".join("{} {}->{}".format(f, b, a) for f, b, a, _why in moves)))
+        return True
+
+    rumors.listen(owner, ctx, hear_rumor, preview_rumor)
+
     def after_days(app):
         ledger = ensure(app)
         if not ledger or ledger.get("status") != rules.READY:
@@ -952,8 +998,8 @@ def apply(ctx):
 
     ctx.on_ready(initial)
 
-    ctx.log("town factions: installed (enabled {}, gain {}/step, loss {}/step, incident {}, "
+    ctx.log("town factions: installed (enabled {}, gain {}/step, loss {}/step, incident {}, rumor loss {}%, "
             "trend every {}+-{} day(s), rumor {} day(s), organize new worlds {}, state {})".format(
-                ENABLED, GAIN_PER_STEP, LOSS_PER_STEP, INCIDENT_GAIN, TREND_DAYS, TREND_SPREAD_DAYS,
+                ENABLED, GAIN_PER_STEP, LOSS_PER_STEP, INCIDENT_GAIN, RUMOR_LOSS_PERCENT, TREND_DAYS, TREND_SPREAD_DAYS,
                 RUMOR_DAYS, ORGANIZE_NEW_WORLDS,
                 worlds.dir_path()))

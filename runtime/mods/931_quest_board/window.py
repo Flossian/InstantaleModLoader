@@ -438,6 +438,8 @@ class BoardWindow(object):
         if info.get("difficulty") is not None:
             low.add_widget(self.difficulty(info))
         low.add_widget(self.terms(info))
+        for row in (info.get("rows") or ())[1:]:
+            low.add_widget(self.more(row))
         for option in info.get("options") or ():
             low.add_widget(self.option(option))
         low.add_widget(_space(kit, 4))
@@ -493,7 +495,7 @@ class BoardWindow(object):
         return row
 
     def terms(self, info):
-        """報酬・減るスタミナと、MOD が足した条件を1行に並べる。長い見出しは最後の条件の側で縮める。"""
+        """報酬・減るスタミナと、MOD が足した最初の条件を1行に並べる。2つ目からの条件は下の行に出す（`more`）。"""
         from kivy.uix.widget import Widget
         kit = self.kit
         row = _row(kit.base * 1.7, kit.px(10))
@@ -507,11 +509,19 @@ class BoardWindow(object):
                 row.add_widget(Widget(size_hint_x=None, width=kit.px(22)))
             row.add_widget(_fit(kit, head, panels.META, panels.DIM, height=row.height))
             row.add_widget(_fit(kit, value, panels.NAME, TONES[tone], height=row.height))
-        for head, value, tone in info.get("rows") or ():
+        for head, value, tone in (info.get("rows") or ())[:1]:
             row.add_widget(_line(kit, head, panels.META, panels.DIM, halign="right", height=row.height))
             row.add_widget(_fit(kit, value, panels.NAME, TONES.get(tone, panels.TEXT), height=row.height))
         if not info.get("rows"):
             row.add_widget(Widget())
+        return row
+
+    def more(self, line):
+        """MOD が足した2つ目からの条件の1行。値は上の行の最後の条件の下にそろう。"""
+        kit, (head, value, tone) = self.kit, line
+        row = _row(kit.base * 1.5, kit.px(10))
+        row.add_widget(_line(kit, head, panels.META, panels.DIM, halign="right", height=row.height))
+        row.add_widget(_fit(kit, value, panels.NAME, TONES.get(tone, panels.TEXT), height=row.height))
         return row
 
     def option(self, info):
