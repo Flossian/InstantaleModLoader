@@ -315,6 +315,13 @@ When a sentence begins, there is a 50% chance a new prisoner enters the same cel
 - Even after hiring, they remember and talk about having been in the same cell. If affinity reaches 60, they can also be the guide for the escape from the execution ground
 - One at a time. They do not appear when you are caught in a town with no guild
 
+The cellmate is not written to the save or to the world's data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
+Remove the MOD and they are gone, along with the items you gave them, even if they are in your party. Put it back and they return.
+If you save in the middle of a conversation with them and remove the MOD, the game crashes when you continue.
+End the conversation and save before removing the MOD.
+If it crashed, put the MOD back and you can continue from where you were.
+Cellmates you met up to version 9 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
+
 ## Escape from the execution ground
 
 When sentenced to death, if there is a person with affinity 60 or higher (a companion or an acquaintance), `Gamble on 〈name〉's help` appears below `No way!` (`嫌だ！`).
@@ -336,4 +343,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=72449fb964 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=ca011331d5 9=1a049513e1 10=2b9771e929 11=0e5d52b7c9 12=71a3341b36 13=c42ba9fc10 14=1cc62f1901 15=c9c584161d 16=ffa6c4e028 17=b6a545f730 -->
+<!-- ja-source: 0=da39a3ee5e 1=72449fb964 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=ca011331d5 9=1a049513e1 10=2b9771e929 11=0e5d52b7c9 12=71a3341b36 13=c42ba9fc10 14=1cc62f1901 15=ee4cb40b8a 16=ffa6c4e028 17=b6a545f730 -->

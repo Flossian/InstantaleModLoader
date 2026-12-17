@@ -683,8 +683,14 @@ The same goes for flags; they are saved in the save and sometimes do not come do
 
 Do not assume where the roster is or what shape it has.
 In the save, `game_variables['party']` is an id array such as `['player', '63', ...]`,
-but at run time the same thing cannot necessarily be read from `app.party`, and it is not necessarily a `list`
-(it can also be a `{id: Character}` dictionary).
+but at run time the same thing cannot necessarily be read from `app.party`, and it is not necessarily a `list`.
+In the real game, `app.party` and `app.escaped_member_in_battle` were `{id: Character}` dictionaries,
+and `app.original_party` and `app.surrendered_characters` were lists.
+
+On load, the companions are built from the ids in `game_variables['party']` after `World.__init__`.
+The order is that of `world.characters`, not of this array.
+A save made in the middle of a conversation looks up the `in_conversation` id in `world.characters`, so if that person is not there the game crashes with a `KeyError` in `update_character_image`.
+The case where a person in the party ids is missing from `npcs` has not been tried.
 
 The procedure taken by `ui.party_stores` / `pick_store` (made by `302_`, used by `348_`):
 
@@ -3470,7 +3476,9 @@ Measured with the assassins of `339_town_factions` (2026-10-21. VERIFICATION.md 
 BattleStartManager(app, 'specific', [<character id>])     # the game's own form for fighting a specific opponent in a free action (the records of 220_)
 ```
 
-- The enemy is that character themselves (a `Character` in `world.characters`). In battle, HP stays below 0 (I measured `-7550/680`)
+- The enemy is that character themselves (a `Character` in `world.characters`).
+  When a save made mid-battle is reloaded, the enemy is a different `Character` built from `current_enemy_data` (keyed by name), and its `id` is None.
+  In battle, HP stays below 0 (I measured `-7550/680`)
 - When a MOD starts it after closing the conversation, it ends as a battle outside a quest with `BattleEndManager` (`won` / `escaped`),
   and the closing is `guard_battle_summarizer`. The system message of that request is fixed as "The player character is wanted as a criminal in this area.
   They were just spotted by guards and a battle began, and it has ended.", so whoever the opponent is, it is narrated as a battle with guards
@@ -3656,6 +3664,8 @@ npc_id = npcs.make_npc(app, fields, area_id, facility_id, write=write)   # None 
 > The raw data does not live in one place.
 > `app.world_dict['npcs']` and `app.save_data_dict['npcs']` are separate dictionaries with different counts.
 > What `generate_character` reads is the latter.
+> On a load, the game keeps rebuilding the town's people one at a time with it in frames after `load_game_new` has returned (called from a lambda registered on the Clock ← `post_idle`; real game, 2026-12-17).
+> Values written straight onto a `Character` right after the load (`.location` and so on) do not remain on the rebuilt person.
 > Find every dictionary keyed by existing character ids and write to all of them.
 >
 > Do not hard-code the numbering either.
@@ -4706,6 +4716,16 @@ If you recreate without closing the game, at the moment of entering `start_game`
 The skeleton's NPC inventory contained items that a MOD gave to a companion (the starting equipment of `407_`).
 In the new protagonist's world too, they remain in that NPC's inventory without being equipped.
 
+For the same reason, if a MOD rewrites the roster (`adventurer_npcs`), location (`current_area` / `current_location`), level, or affinity in the skeleton (`app.world_dict`), the next protagonist's world starts from those values.
+Write changes that belong to one playthrough only on the save side (the loader's `npcs.save_stores` / `set_location`, and `npcs.enroll(..., skeleton=False)`. VERIFICATION.md §3.53).
+As for affinity, `npcs.set_affinity` up to v1.22.0 and `npcs.make_npc` up to v1.24.0 also let it reach the skeleton.
+The skeleton can also keep relationship marks (such as `同行中`), the conversation count, the records of conversations and events (`current_log` / `life_log`), and a location inside a quest dungeon (confirmed in 5 worlds).
+Most of the people with these were residents of towns generated during play, and adventurers who appear to have been recruited by `320_` up to version 9, and the dates of the records cluster around when they were made.
+It looks like the same dictionary was put in both the skeleton and the save when they were made, so changes reached both until the next load (for town generation this is a guess. Whether it is the same dictionary has not been measured).
+Conversations with residents who were already there, and generating their details, left nothing in the skeleton (VERIFICATION.md §3.53).
+The values in the skeleton may also have been written on purpose by the player, for example with a save editor, and cannot be told apart from leftover records.
+The loader does not rewrite these in the skeleton. When a new protagonist's world already contains them, it writes one line to the log (`npcs.install_trace_notice`. TECH.md §3.2.3).
+
 If you look up a MOD's saved data (`state\<MOD>\`) by world name alone, the buildings the previous protagonist built and the contracts they made
 carry over to the new protagonist (the real-game run of `331_`. The new protagonist was welcomed as an investor in the previous protagonist's facility).
 What has the same lifespan as the save is kept by world x protagonist (`state.playthrough_key`. `TECH.md` §5.4).
@@ -5048,4 +5068,4 @@ Make the fake `on_button_press` the same shape as the real one too
 (build `getattr(__main__, cls_name)(app, *args)` and pass it to `process_choice`).
 For a MOD that judges by looking at the stack, make the test call it from the same caller as in production.
 
-<!-- ja-source: 0=da39a3ee5e 1=e6d82a48a2 2:1=ecfb875388 3:1.1=42d598e0a1 4:1.2=17433667fd 5:1.3=e65e7b4a5e 6:1.4=192f1e5169 7:1.5=e5774fb3ed 8=b57e7e09d2 9:1.6=36fe0eda32 10:1.7=129d35e1f7 11:1.8=a095e9384f 12:2=19fc378e6a 13:2.1=c03a173a41 14:2.2=c26444eac6 15=af2d762e1a 16=526864b257 17:2.3=c8da566b0c 18=9deaf1eb34 19=bc6184bb7e 20:2.4=8a7d2b6ac1 21:2.5=1a47da8682 22=084dc90baf 23:2.6=0ce4e3295d 24=570939e323 25:2.7=d64fcda6e7 26=293a029464 27:2.8=ff0947f01b 28=e68afcea98 29=8c73bc383b 30=6c15697d37 31:2.9=ea176275f0 32:2.9.1=1a4b1379d5 33=607af89003 34=deb15d7f4f 35=e1585df847 36=91c40af472 37=430c9559a4 38=6998e5cbc0 39=abd3b43762 40:2.10=bdcadf0b9c 41=3d3fc85717 42=e1640cea7a 43=daa5ee413b 44:2.10.1=25376284f7 45:2.10.2=16d26cd702 46=6af9bbd404 47=ce9a576d90 48=62ad22703a 49=11332bcc81 50:2.10.3=ae4d570aa9 51=57c321c860 52=42b7421d26 53=7dc596f979 54=c85489b266 55:2.10.4=c2b12a9cd0 56=8b0ef65a9c 57=92d45e7e81 58=bd0b959ebb 59=e21c0f29df 60=aa3e0c41a5 61:2.10.5=311f8f4106 62:2.11=16f0d8ec6e 63=eaa41e2a4a 64=bec6640652 65=bdcd4e584c 66:2.12=6d5ff93e94 67=82a2d4ae7f 68=42ceaff4cc 69=dc260219e7 70=cd414873ac 71=e3e41881d3 72=66476f9b42 73=1723a0142f 74=22ffcea2f3 75=c7eae61d4e 76:2.12.1=8cd2e60e67 77:2.12.2=f5b276c317 78:2.12.3=80129c4b64 79:2.13=995af1de76 80:2.13.1=ebf0d3f535 81:2.13.1.1=e6a128252e 82:2.13.1.2=8fef64efab 83:2.13.1.3=2d14e4ff44 84:2.13.1.4=2b1671077c 85:2.13.1.5=d70060187c 86=32ca49674d 87:2.13.1.6=c1151df6e7 88:2.13.2=ae77ec3e19 89=c6994f78be 90=216ca8ad7e 91=61c96a9292 92=a96593b663 93=b0375b2028 94=b27f2bb514 95:2.13.3=3ecb1f69fa 96:2.13.4=63c740c945 97:2.14=36bc54be86 98:2.14.1=2bf97f9640 99:2.14.2=146877bc21 100=7b114b3863 101=da71307930 102:2.15=7b6139e231 103:2.16=e9790fec97 104:2.17=75d6b25746 105=ebbaedeb44 106=6bb0e05719 107=8e0366282b 108=1d5b3ce7ca 109=1713e6bf0f 110=34990afd82 111:2.18=ab8cd4d211 112=62cd2a5ee8 113:2.19=36a8ff7795 114:2.19.1=5f07c07ad1 115:2.20=1a945c3cde 116=f1d5f7f312 117=cb997dc1a3 118=045416239e 119=d93d536d7b 120=e04726ea38 121=4e63f5ad9b 122=a5d28aa755 123:2.21=b7b4b91a4f 124:2.21.1=68e54ef03c 125:2.21.2=cd7b803383 126:2.21.3=f7720da412 127:2.21.4=38ac46d62a 128:2.22=c82f4450bb 129:2.23=1625ffa9a3 130=0cfafe9ed7 131:2.24=c1201ad7dd 132:2.25=68aa826a5e 133:2.25.1=efefae96d0 134:2.25.2=932babdbbd 135:2.26=47d497d448 136:2.27=68f843a702 137=498c73f6e7 138=8da2250bd9 139:2.28=9bf59028ee 140=3156cfc214 141=bd0441bb20 142=ed443f5580 143:2.29=34408fd1b6 144=a94ffbb839 145=664c36a317 146:2.29.1=3ca4849716 147:2.30=de747a3def 148=33d21ea6ad 149=1045ad2cd8 150=584da19ff8 151=b5ebbaea45 152:2.31=1f9038d354 153=098c647f3f 154=e55321601a 155=ba29f8a649 156:2.32=673d8ada4f 157:2.33=a167838055 158=3be8d45ad4 159=c893dd3f87 160:2.34=5195a2af97 161:2.35=efc5c52b99 162=422e028de0 163:2.36=7e05c95abe 164:3=8098405c80 -->
+<!-- ja-source: 0=da39a3ee5e 1=e6d82a48a2 2:1=ecfb875388 3:1.1=42d598e0a1 4:1.2=17433667fd 5:1.3=e65e7b4a5e 6:1.4=192f1e5169 7:1.5=e5774fb3ed 8=b57e7e09d2 9:1.6=36fe0eda32 10:1.7=129d35e1f7 11:1.8=a095e9384f 12:2=19fc378e6a 13:2.1=c03a173a41 14:2.2=c26444eac6 15=af2d762e1a 16=526864b257 17:2.3=c8da566b0c 18=9deaf1eb34 19=bc6184bb7e 20:2.4=8a7d2b6ac1 21:2.5=1a47da8682 22=084dc90baf 23:2.6=0ce4e3295d 24=570939e323 25:2.7=d64fcda6e7 26=293a029464 27:2.8=5b3152ace9 28=e68afcea98 29=8c73bc383b 30=6c15697d37 31:2.9=ea176275f0 32:2.9.1=1a4b1379d5 33=607af89003 34=deb15d7f4f 35=e1585df847 36=91c40af472 37=430c9559a4 38=6998e5cbc0 39=abd3b43762 40:2.10=bdcadf0b9c 41=3d3fc85717 42=e1640cea7a 43=daa5ee413b 44:2.10.1=25376284f7 45:2.10.2=16d26cd702 46=6af9bbd404 47=ce9a576d90 48=62ad22703a 49=11332bcc81 50:2.10.3=ae4d570aa9 51=57c321c860 52=42b7421d26 53=7dc596f979 54=c85489b266 55:2.10.4=c2b12a9cd0 56=8b0ef65a9c 57=92d45e7e81 58=bd0b959ebb 59=e21c0f29df 60=aa3e0c41a5 61:2.10.5=311f8f4106 62:2.11=16f0d8ec6e 63=eaa41e2a4a 64=bec6640652 65=bdcd4e584c 66:2.12=6d5ff93e94 67=82a2d4ae7f 68=42ceaff4cc 69=dc260219e7 70=cd414873ac 71=e3e41881d3 72=66476f9b42 73=1723a0142f 74=22ffcea2f3 75=c7eae61d4e 76:2.12.1=8cd2e60e67 77:2.12.2=f5b276c317 78:2.12.3=80129c4b64 79:2.13=995af1de76 80:2.13.1=ebf0d3f535 81:2.13.1.1=e6a128252e 82:2.13.1.2=8fef64efab 83:2.13.1.3=2d14e4ff44 84:2.13.1.4=2b1671077c 85:2.13.1.5=d70060187c 86=32ca49674d 87:2.13.1.6=c1151df6e7 88:2.13.2=ae77ec3e19 89=c6994f78be 90=216ca8ad7e 91=61c96a9292 92=a96593b663 93=b0375b2028 94=b27f2bb514 95:2.13.3=3ecb1f69fa 96:2.13.4=63c740c945 97:2.14=36bc54be86 98:2.14.1=2bf97f9640 99:2.14.2=146877bc21 100=7b114b3863 101=da71307930 102:2.15=7b6139e231 103:2.16=e9790fec97 104:2.17=75d6b25746 105=ebbaedeb44 106=6bb0e05719 107=8e0366282b 108=1d5b3ce7ca 109=1713e6bf0f 110=34990afd82 111:2.18=ab8cd4d211 112=62cd2a5ee8 113:2.19=36a8ff7795 114:2.19.1=5f07c07ad1 115:2.20=1a945c3cde 116=f1d5f7f312 117=cb997dc1a3 118=045416239e 119=d93d536d7b 120=e04726ea38 121=4e63f5ad9b 122=aa05b6ba38 123:2.21=b7b4b91a4f 124:2.21.1=68e54ef03c 125:2.21.2=cd7b803383 126:2.21.3=f7720da412 127:2.21.4=38ac46d62a 128:2.22=c82f4450bb 129:2.23=ffd6e4c619 130=0cfafe9ed7 131:2.24=c1201ad7dd 132:2.25=68aa826a5e 133:2.25.1=efefae96d0 134:2.25.2=932babdbbd 135:2.26=47d497d448 136:2.27=68f843a702 137=498c73f6e7 138=8da2250bd9 139:2.28=9bf59028ee 140=3156cfc214 141=bd0441bb20 142=ed443f5580 143:2.29=34408fd1b6 144=a94ffbb839 145=664c36a317 146:2.29.1=3ca4849716 147:2.30=de747a3def 148=33d21ea6ad 149=1045ad2cd8 150=584da19ff8 151=b5ebbaea45 152:2.31=1f9038d354 153=098c647f3f 154=e55321601a 155=ba29f8a649 156:2.32=e7447fa89e 157:2.33=a167838055 158=3be8d45ad4 159=c893dd3f87 160:2.34=5195a2af97 161:2.35=efc5c52b99 162=422e028de0 163:2.36=7e05c95abe 164:3=8098405c80 -->

@@ -1133,7 +1133,7 @@ In every case the reason for moving was that "the same thing had been copied int
 | Money, and the "do not show now" flag | `ui.gold_of` / `add_gold` / `money` / `BUSY_FLAGS` | 3 / 2 |
 | Unwrapping wrappers to take out the original function | `patch.unwrap` / `original_of` | 4 (2 of them removed only one layer) |
 | Writes and reads that do not corrupt | `ctx.write_json` / `read_json` (§3.11.1) | 3 |
-| How to make NPCs (raw data, templates, placement) | `npcs.make_npc` and others (GAME.md §2.23) | 2 (`320_` and a MOD in `local/`) |
+| How to make NPCs (raw data, templates, placement) | `npcs.make_npc` and others (GAME.md §2.23) | 2 (`320_` and a MOD in `local/`). From version 10, `320_` uses `modnpc.create` (§5.7) |
 | NPCs owned only by MODs, and a layer over regular NPCs | `modnpc` (§5.7) | 1 (`make_holder` of `330_`). The only one placed before a second was written; the reason is at the end of §5.7 |
 | Facilities owned only by MODs (building, recording, rebuilding, roads, choices, and exits) | `modfacility` (§5.8) | 1 (`estate` of `330_`). Placed before the second one (an investment MOD) was written, for the same reason. If each MOD held its own common hook, the places that leak would increase by the number of copies |
 | How to take ids through the game's numbering counter | `ids.claim` / `next_id` / `advance` / `audit` | 2 (`npcs` and `402_`). `npcs` numbered with `max + 1` and did not advance the numbering counter, so when the next town was generated the game overwrote the same id (VERIFICATION_LOG.md §2.77) |
@@ -1153,7 +1153,10 @@ In every case the reason for moving was that "the same thing had been copied int
 | One JSON per line (a table counted later) | `ctx.jsonl` (§3.11.2) | 9. Every time one probe was written, one more copy was added |
 | A record that is not written if the content is the same as the previous one | `ctx.logger(dedup=True)` (§3.11.2) | 6. A sibling of `cap` and `warner`, and their docstrings referred to each other |
 | Watching changes in window size (handlers do not pile up even on re-injection) | `ui.window_watcher` | 3. The same code, comments included, existed |
-| Registering with the adventurer roster (both at runtime and in the save) | `npcs.enroll` | 2. The docstring of `323_` said it was a copy of `320_`'s `enroll` |
+| Registering with the adventurer roster (both at runtime and in the save) | `npcs.enroll` | 2. The docstring of `323_` said it was a copy of `320_`'s `enroll`. By default it also writes to the world skeleton. For a registration that belongs to one playthrough, pass `skeleton=False` (GAME.md §2.32) |
+| Rewriting an NPC for one playthrough only (nothing is written to the world skeleton) | `npcs.save_stores` / `set_location` (GAME.md §2.32) | 4. `326_` / `336_` / `911_` also wrote to the skeleton, and the values carried over to the next protagonist |
+| Logging when a new protagonist's world already contains records toward a protagonist | `npcs.player_traces` / `install_trace_notice` (GAME.md §2.32) | The loader sets it up on every injection. MODs do not call it. It looks at the relationship toward the protagonist (affinity, marks, conversation count), the records of conversations and events, and people in a dungeon or in an area that does not exist. These cannot be told apart from values the player wrote to the skeleton on purpose, so neither the skeleton nor the save is rewritten |
+| Listing a world's playthrough records | `state.playthrough_files` / `retired_playthroughs` (§5.4) | Used by `326_`, which reads the records of other playthroughs |
 | How to read the on-disk save (location, obfuscation, list of worlds) | `saves.data_dir` / `decode` / `read_save` / `list_worlds` / `world_names` | 5. The key (`SAVE_KEY`) was scattered across `tool.py` of `130_` / `314_` / `324_`, `carryover.py` of `323_`, and `tools\rebalance_saved_bgm.py` |
 | Infrastructure for bundled settings screens (location, settings, remembering windows, writing, color scheme) | `tools\modtool.py` (§3.12) | 6. `save_window` had branched into 4 variants, and one of them corrupted the dimensions of a maximized window |
 | A declaration-driven per-world settings screen | `modtool.world_settings_main` (§3.12.1) | 2 were byte-identical copies of 501 lines |
@@ -5850,6 +5853,7 @@ Arguments of `register`:
 |---|---|
 | `fields` | Initial values when building a MOD's NPC |
 | `prompt` | The arguments of `llm_manager:conversation_*`. They are opened and passed by name, so both `messages` and `retrieved_knowledge` can be touched (GAME.md §2.24) |
+| `hireable` | Whether the person can become a companion. False by default (see "People who can be hired" below) |
 | `notes` | A function that returns text to add to the other person's background (`fn(info) -> str / None`). The common hook makes a copy only once, appends it to the end of `profile`, and replaces the arguments. It does not touch the real one |
 | (`info`) | The dict passed to `prompt` and `notes`. `site` / `app` / `npc_id` / `character` / `args` / `owner`, and `lang` (the prompt language. It is the language of the module of the wrapped conversation function, decided the same way as `llm.Request.lang`). Choose the language of the text to add by `info["lang"]` (§5.3) |
 | `on` | `world` / `conversation_start` / `conversation_end` / `detail` / `detail_done` / `image` / `save` |
@@ -5898,19 +5902,76 @@ The game can resume a save made with a list displayed, so this behavior is not b
 It is pressed after `restore_world` has restored the NPC, so the id can be resolved.
 If that entry is pressed after the MOD is removed it crashes with `KeyError`, but that is the same as a save made in the middle of a conversation.
 
-#### They cannot become companions (the common hook refuses)
+#### People who can be hired (`hireable`)
 
-A companion presupposes raw data in `save_data_dict['npcs']`.
-Confirmed with a real save (the id in `game_variables.party` pointed at a key of `npcs`,
-and that person was also listed in `areas/<id>/adventurer_npcs`).
-A MOD NPC's raw data is hidden just before saving, so if it joins and the game is saved,
-it cannot be assembled on load.
-Removing it from `party` only during the save is possible, but then the fact that they were a companion would silently vanish.
-So `InstantaleApp.add_party_member` is hooked to refuse, and a record is left (`on["party_refused"]`).
-The cleanup of `SAVED_PARTY_ATTRS` is insurance for routes that do not pass through `add_party_member`.
+By default they cannot become companions.
+`InstantaleApp.add_party_member` is hooked to refuse, and a record is left (`on["party_refused"]`).
+A companion presupposes raw data in `save_data_dict['npcs']`, and there is no need to let a shopkeeper or facility keeper be taken along.
+Only for a person registered with `register(..., hireable=True)` do hiring, taking along, and parting go through the game's own processing.
+Only the value in the owner's layer is looked at, so another MOD that adds a layer cannot make the person hireable.
 
-A person who should become a companion is created as a real one with `npcs.make_npc`
-(it remains in the save, so cleanup is that MOD's responsibility; GAME.md §2.23).
+People whose number and ids are decided during play, such as recruited adventurers, are handled with these three (`320_`, and the cellmate of `336_`).
+People who are never companions (the assassins of `339_`) are handled the same way by passing `hireable=False` to `adopt` and `create` ("Making people who cannot be hired during play" below).
+
+```python
+OWNER = "320_guild_adventurer_recruit"          # goes into the record, so do not change it
+
+def apply(ctx):
+    modnpc.install(ctx, write=write)
+    modnpc.adopt(OWNER, ctx, write=write)       # bring back the people in the record without registering each one
+
+npc_id = modnpc.create(app, OWNER, fields, area_id, facility_id,    # make and place. The id is assigned here
+                       config={"level_of_detail": 1, "difficulty_level": 12}, write=write)
+```
+
+| Function | Role |
+|---|---|
+| `adopt(owner, ctx, *, hireable=True, on=None)` | Brings back the people of `owner` in the record on load. When re-injected without reloading, it also brings back those who are missing (`rejoin`). `on` also takes effect right away for people made with `create` |
+| `create(app, owner, fields, area_id, facility_id, *, config=None, enrolled=True, hireable=True)` | Makes one person and places them in a facility. Same arguments as `npcs.make_npc`, on the side that does not remain in the save. With `enrolled`, also lists them on the land's adventurer roster. None if it could not be made |
+| `settle(app, npc_id, area_id, facility_id)` | Moves them to a facility (through the game's `move_npc_to_facility`) |
+| `enroll(app, npc_id, area_id)` | Lists them on the land's adventurer roster |
+| `is_hireable(npc_id)` / `is_unhireable(npc_id)` | Whether it is a MOD person who can be hired / a MOD person who cannot become a companion |
+
+Differences from other MOD NPCs:
+
+| What | What happens |
+|---|---|
+| Building | Built by `World.generate_character`. Other MODs' hooks (renaming and so on) run the same as for a real one |
+| Whereabouts | The game (hiring, parting, moving) and other MODs (journeys and so on) move them, so `place` is not used; it is read from the entity at each save |
+| Saving | Also hidden from the party (`party` / `original_party`), those who left a battle and enemies who surrendered, and the adventurer rosters. The party is swapped for a `_RosterView`, so it can be looked up by id even during the save. Even the conversation partner is removed from the party and the rosters |
+| Reading and writing during a save | The save runs on another thread, so the rosters and the party keep changing meanwhile. Only the ids that were removed are put back; people added or removed in between stay as they are. Iterating over `app.party` does not show hireable people, so count companions with `ui.party_member_ids`, and read the whole dict with `ui.whole_store(app.party)`. When saves overlap, the last one to finish puts things back |
+| Record | Besides the whereabouts, it holds the position and headcount in the party, whether they fled a battle and are in custody, the rosters they are on, and the items they are wearing (including what the equipment-slot MOD holds) |
+| Loading | After `World.__init__` and before the game builds the companions, the id is inserted into the `game_variables['party']` read from the save. If you hired someone else while the MOD was removed and the headcount is filled, it is not inserted, and they stay in the last town they were in. Those in custody in a save made mid-battle go back to custody |
+| Cleanup | `unload` also takes them off the party and the rosters. The record is kept, so re-injecting returns them to the party |
+
+**Making people who cannot be hired during play** (`create(hireable=False)` / `adopt(hireable=False)`).
+
+- The initial values (`fields`) are not in the MOD's code, so they are brought back from the copy in the record.
+  If you change the person after making them (detail generation, adjusting strength), take the copy again with `snapshot_all`.
+  A record without a copy (it crashed while making the person) is not built
+- When you are done with them, `unregister(owner, npc_id, app=app)` removes them from the world and the record.
+  Leaving out `npc_id` removes every layer of that MOD (including the `notes` stacked on `ANY`)
+- Re-injecting does not rebuild them; the entity that is there keeps being used.
+  `unload` takes them off the world but keeps the record
+- They can be an enemy in a battle (`BattleStartManager(app, 'specific', [id])`).
+  Run the detail generation first so that HP and skills are filled in.
+  A save made mid-battle holds the enemy's contents under the name (`current_enemy_data`; the id is not in it).
+  After reloading, the enemy is a separate entity from the person on the roster, and its `id` is None (VERIFICATION.md §3.98, in Japanese)
+
+> Whereabouts after a load: the game keeps rebuilding people one at a time with `World.generate_character` in frames after `load_game_new` has returned.
+> The raw data has no whereabouts, so someone placed only after `World.__init__` stands at the entrance of the first town (real game).
+> Right after `generate_character`, the common hook puts a MOD person who cannot be hired back at the place in the record.
+
+A MOD that leaves out all MOD NPCs should not leave out the ones who can be hired.
+Tell "may this person be treated the same as the game's people" apart with `is_unhireable`, not `is_mod_npc` (`336_` / `337_` / `339_`).
+
+When the MOD is removed, they are gone even if they were in the party.
+Only a save made in the middle of a conversation crashes the game when read without the MOD (the conversation partner is looked up in `world.characters`; real game).
+Saves made in the middle of a quest or a battle do not crash.
+A MOD that uses this writes this notice in its DOC.md.
+
+A person who may remain in the save (someone who should stay even after the MOD is removed) is created as a real one with `npcs.make_npc`
+(cleanup is that MOD's responsibility; GAME.md §2.23).
 
 #### Remaining traces, and interaction with other MODs
 
@@ -5922,7 +5983,7 @@ A person who should become a companion is created as a real one with `npcs.make_
   the fact that they were there stays in the memory. The policy is "do not leave mechanical references, keep memories".
   If a name duplicates a real one, the traces attach to a different person, so the creating side decides the name
 - A MOD that scans the roster also picks up MOD NPCs (the renaming of `120_`, the quests of `301_`, the socializing of `327_`, and so on).
-  They can be skipped with `modnpc.is_mod_npc(id)`, but existing MODs do not support that.
+  Those who cannot become companions can be skipped with `modnpc.is_unhireable(id)`, but some MODs do not support that.
   Avoid it by not duplicating a name with a real one (`120_` would target it for renaming)
   and by not using it together with a MOD that passes ids to containers that remain in the game
 - `unload` removes the MOD's NPCs before releasing the hooks (§3.10). If only the common hook vanished, they would be written into the save at the next save. Removing them leaves the registry empty, so when re-injecting without re-reading, `spawn` builds from this playthrough's record (it does not go back to the declared initial values)
@@ -5947,7 +6008,7 @@ Exceptions in hooks are caught (one MOD's failure does not stop the common hook)
 > the MOD issues `process_choice(ConversationStartManager(app, id), name)`.
 > The roster is replaced rather than removed because,
 > while the save scans the roster on another thread, the game's own id references dropped (two `KeyError` in the same real game).
-> Battle is not handled here at all (joining the party is refused by the common hook).
+> Battle is not handled here at all (joining the party is refused by the common hook, except for people who can be hired).
 > The game's residents get their HP, skills and portrait filled in by the detail generation just before a conversation (`generate_npc_detail`),
 > so they do not crash even if challenged from a conversation. What crashed in measurement was an NPC made with `make_npc` before detail generation
 > (a suspect made by a MOD under development; VERIFICATION_LOG.md §2.40 / §2.42), and there is no record of a game resident crashing.
@@ -7033,4 +7094,4 @@ When writing a new MOD, it is quickest to read an existing MOD that uses a simil
 - A native crash (`%LOCALAPPDATA%\CrashDumps\instantale.exe.*.dmp`) is not a Python exception.
   It is left in neither `crash_log.txt` nor `001_`, and analysis needs cdb/WinDbg
 
-<!-- ja-source: 0=da39a3ee5e 1=18005c37ef 2:0=f9b05ea164 3=eddb10fb1b 4:1=ab128de054 5:1.1=f447acb6cd 6:1.2=f2efdca3ee 7:1.3=5d287fee1e 8=26521d0794 9:1.4=cc32eca2f3 10:1.5=83a9852074 11:2=f22361b010 12:2.1=f5dc391240 13:2.2=23aab3d0ea 14:2.3=1ca46e4704 15:2.4=a34316e28c 16:2.5=795f122d39 17:2.6=68d4614085 18:2.6.1=f5070781e0 19:2.6.2=95d4d52a59 20:2.7=cb2a1a6443 21=22ca6fbb52 22=c6047d887a 23=af1229a4a1 24=ad90f192c5 25=76f550a6d9 26:3=6564a8cc05 27:3.0=4153d59f6b 28=1c70ee22dd 29=3584bb11f2 30=e00b665968 31=33a51a43f3 32=15ab00f733 33=18a80c74d1 34:3.1=daa8343989 35:3.1.1=9c713b5c4e 36:3.1.1.1=8fa06d37b8 37:3.1.2=669dd2fd3b 38:3.1.3=25943c0f59 39:3.1.4=74afc336dc 40:3.1.5=b5b631c336 41:3.1.6=d748581ce5 42:3.2=819aa1e0ea 43:3.2.1=66c9a04aa0 44:3.2.2=6372530c5e 45:3.2.3=0f5c638c52 46=a65b83a507 47=c31b69043d 48=d471308a7a 49=cdb088a9ff 50:3.2.4=cc5f7bab9f 51:3.2.5=8bc2c2909e 52=e2ef3246fb 53:3.3=86a7d02a0a 54:3.3.1=d5e03812fe 55:3.3.2=1b9df5fa89 56:3.3.3=f62177baec 57:3.3.4=6941085ffb 58:3.3.5=00503ef584 59:3.3.6=7735a30324 60=38eea4c1c9 61=47e6b5f781 62:3.3.7=84cfa22c54 63:3.3.8=f30c482720 64:3.3.9=3059d483d8 65:3.3.10=0563d9e684 66:3.3.11=f812dcd8d9 67:3.3.12=7649f84549 68:3.3.13=c2191b1046 69:3.3.14=3d69e471ce 70=4d20c9da33 71=60779f0a33 72:3.3.15=30e2c2a09b 73:3.3.16=588e022c89 74:3.3.17=7e530e5189 75=59066235f2 76:3.3.18=4d955e1056 77:3.3.19=cf7c48b940 78:3.3.20=b7df25e66b 79:3.3.21=98de2e0b33 80=53190dac13 81=ad1d5a5680 82=367fb2286e 83:3.3.22=6c7c3c1d4a 84:3.3.23=aadd760bb8 85:3.3.24=44829e4742 86:3.3.25=b9e330f701 87:3.3.26=8cf4ddb3e8 88:3.3.27=ce38fcd397 89:3.3.28=fb87834944 90:3.3.29=604102ba82 91:3.3.30=f99f334ae7 92:3.3.31=7ec9f27cfd 93:3.3.32=b2a5a5c364 94:3.3.33=f3deeb3cfb 95:3.3.34=ff5b7ba614 96:3.3.35=ac06ba9709 97:3.3.36=0781039c22 98:3.3.37=533c42a602 99:3.3.38=9506ae9b70 100:3.3.39=96196a109c 101:3.3.40=207ba14ba1 102=83098b7153 103:3.3.41=9b6ef392a9 104:3.3.42=1fe0520e7f 105=247d3628da 106:3.3.43=787ad137b1 107:3.3.44=be08b2e2be 108:3.3.45=a11df9b73f 109:3.4=44d6717037 110=6cf7026613 111=b2b5ff1273 112:3.5=8ba6176887 113:3.6=8e27900eef 114:3.6.1=2d830e93f8 115=1993dfec7b 116=4f7cfca0fc 117:3.7=2fb1bc4039 118:3.7.1=baa7ee5d0e 119:3.7.2=bac9f90978 120:3.7.3=1f2409ad35 121:3.8=e0202eee34 122:3.8.1=8945dea491 123:3.8.2=c8e6dbf806 124:3.8.3=104f57822c 125:3.9=b7c53c6e28 126=3d949bb900 127=d6bb8897a2 128=9c871cd83a 129:3.10=10d2ba1df1 130:3.11=1c00e83d2d 131:3.11.1=91c53b2228 132:3.11.2=808d7654a5 133:3.12=6f70415833 134=bdbcc5008c 135=b0f1687a9c 136:3.12.1=1a1cea8a50 137:4=746db00dc1 138:4.1=3b2049f296 139:4.2=50ea552c43 140:4.3=c94e49a635 141:5=8e2866db2c 142:5.1=18b6dbd75a 143:5.1.1=8beec608ff 144:5.1.2=25d85622f3 145:5.1.3=32997567b2 146:5.2=4247c1d070 147:5.3=d8bc550f83 148=aee98bb016 149=26c2e9ac39 150=939e7714ad 151=ba5e00746f 152=be1e409923 153=7502a035de 154=515426c941 155=c38b27fbcd 156=17a804fe73 157=fd453ab17b 158:5.4=1f57ee0768 159=5ab3cd923a 160=1f04fef69b 161=ffb16dfd35 162=36c5072f25 163:5.5=68e157fe8a 164:5.6=fba0ec2966 165:5.7=ace8f2d9bb 166=ea662cb706 167=841e893878 168=c314ccdaae 169:5.8=136ec6b560 170:5.9=214a343805 171:5.10=ba0ae01f0f 172:5.11=d8b1c13447 173:5.12=7f87ffe8ce 174:5.13=f96a3ca4b2 175:5.14=13a4218f4a 176:5.15=47ced75bd4 177:5.16=03614b8d92 178:5.17=11a628c7b5 179=8fd052ca59 180=f93311a634 181=5dde353c01 182=d0efb4876a 183=ce524b3fd6 184=9276d0fe82 185:5.18=e7a87f80f7 186=b9ab27a2d1 187:6=812a55ad08 188:6.1=ef2ace5cb0 189:6.2=52cd96fe06 190:6.3=e471c910b0 191:6.4=fd32bdf997 192:7=2c0dd3e0ba 193:7.1=87b1177a92 194:7.2=19063c3d86 195:7.3=e6dfa43773 196:7.4=968b988efc 197:7.5=ed02584352 198:8=10b0b6d88e -->
+<!-- ja-source: 0=da39a3ee5e 1=18005c37ef 2:0=f9b05ea164 3=eddb10fb1b 4:1=ab128de054 5:1.1=f447acb6cd 6:1.2=f2efdca3ee 7:1.3=5d287fee1e 8=26521d0794 9:1.4=cc32eca2f3 10:1.5=83a9852074 11:2=f22361b010 12:2.1=f5dc391240 13:2.2=23aab3d0ea 14:2.3=1ca46e4704 15:2.4=a34316e28c 16:2.5=795f122d39 17:2.6=68d4614085 18:2.6.1=f5070781e0 19:2.6.2=95d4d52a59 20:2.7=cb2a1a6443 21=22ca6fbb52 22=c6047d887a 23=af1229a4a1 24=ad90f192c5 25=76f550a6d9 26:3=6564a8cc05 27:3.0=4153d59f6b 28=1c70ee22dd 29=3584bb11f2 30=e00b665968 31=33a51a43f3 32=15ab00f733 33=18a80c74d1 34:3.1=daa8343989 35:3.1.1=9c713b5c4e 36:3.1.1.1=8fa06d37b8 37:3.1.2=669dd2fd3b 38:3.1.3=25943c0f59 39:3.1.4=74afc336dc 40:3.1.5=b5b631c336 41:3.1.6=d748581ce5 42:3.2=819aa1e0ea 43:3.2.1=66c9a04aa0 44:3.2.2=6372530c5e 45:3.2.3=0f5c638c52 46=c1bdc45d46 47=c31b69043d 48=d471308a7a 49=cdb088a9ff 50:3.2.4=cc5f7bab9f 51:3.2.5=8bc2c2909e 52=e2ef3246fb 53:3.3=86a7d02a0a 54:3.3.1=d5e03812fe 55:3.3.2=1b9df5fa89 56:3.3.3=f62177baec 57:3.3.4=6941085ffb 58:3.3.5=00503ef584 59:3.3.6=7735a30324 60=38eea4c1c9 61=47e6b5f781 62:3.3.7=84cfa22c54 63:3.3.8=f30c482720 64:3.3.9=3059d483d8 65:3.3.10=0563d9e684 66:3.3.11=f812dcd8d9 67:3.3.12=7649f84549 68:3.3.13=c2191b1046 69:3.3.14=3d69e471ce 70=4d20c9da33 71=60779f0a33 72:3.3.15=30e2c2a09b 73:3.3.16=588e022c89 74:3.3.17=7e530e5189 75=59066235f2 76:3.3.18=4d955e1056 77:3.3.19=cf7c48b940 78:3.3.20=b7df25e66b 79:3.3.21=98de2e0b33 80=53190dac13 81=ad1d5a5680 82=367fb2286e 83:3.3.22=6c7c3c1d4a 84:3.3.23=aadd760bb8 85:3.3.24=44829e4742 86:3.3.25=b9e330f701 87:3.3.26=8cf4ddb3e8 88:3.3.27=ce38fcd397 89:3.3.28=fb87834944 90:3.3.29=604102ba82 91:3.3.30=f99f334ae7 92:3.3.31=7ec9f27cfd 93:3.3.32=b2a5a5c364 94:3.3.33=f3deeb3cfb 95:3.3.34=ff5b7ba614 96:3.3.35=ac06ba9709 97:3.3.36=0781039c22 98:3.3.37=533c42a602 99:3.3.38=9506ae9b70 100:3.3.39=96196a109c 101:3.3.40=207ba14ba1 102=83098b7153 103:3.3.41=9b6ef392a9 104:3.3.42=1fe0520e7f 105=247d3628da 106:3.3.43=787ad137b1 107:3.3.44=be08b2e2be 108:3.3.45=a11df9b73f 109:3.4=44d6717037 110=6cf7026613 111=b2b5ff1273 112:3.5=8ba6176887 113:3.6=8e27900eef 114:3.6.1=2d830e93f8 115=1993dfec7b 116=4f7cfca0fc 117:3.7=2fb1bc4039 118:3.7.1=baa7ee5d0e 119:3.7.2=bac9f90978 120:3.7.3=1f2409ad35 121:3.8=e0202eee34 122:3.8.1=8945dea491 123:3.8.2=c8e6dbf806 124:3.8.3=104f57822c 125:3.9=b7c53c6e28 126=3d949bb900 127=d6bb8897a2 128=9c871cd83a 129:3.10=10d2ba1df1 130:3.11=1c00e83d2d 131:3.11.1=91c53b2228 132:3.11.2=808d7654a5 133:3.12=6f70415833 134=bdbcc5008c 135=b0f1687a9c 136:3.12.1=1a1cea8a50 137:4=746db00dc1 138:4.1=3b2049f296 139:4.2=50ea552c43 140:4.3=c94e49a635 141:5=8e2866db2c 142:5.1=18b6dbd75a 143:5.1.1=8beec608ff 144:5.1.2=25d85622f3 145:5.1.3=32997567b2 146:5.2=4247c1d070 147:5.3=d8bc550f83 148=aee98bb016 149=26c2e9ac39 150=939e7714ad 151=ba5e00746f 152=be1e409923 153=7502a035de 154=515426c941 155=c38b27fbcd 156=17a804fe73 157=fd453ab17b 158:5.4=1f57ee0768 159=5ab3cd923a 160=1f04fef69b 161=ffb16dfd35 162=36c5072f25 163:5.5=68e157fe8a 164:5.6=fba0ec2966 165:5.7=4e130e5913 166=ea662cb706 167=fa1398473f 168=6221dc8f75 169:5.8=136ec6b560 170:5.9=214a343805 171:5.10=ba0ae01f0f 172:5.11=d8b1c13447 173:5.12=7f87ffe8ce 174:5.13=f96a3ca4b2 175:5.14=13a4218f4a 176:5.15=47ced75bd4 177:5.16=03614b8d92 178:5.17=11a628c7b5 179=8fd052ca59 180=f93311a634 181=5dde353c01 182=d0efb4876a 183=ce524b3fd6 184=9276d0fe82 185:5.18=e7a87f80f7 186=b9ab27a2d1 187:6=812a55ad08 188:6.1=ef2ace5cb0 189:6.2=52cd96fe06 190:6.3=e471c910b0 191:6.4=fd32bdf997 192:7=2c0dd3e0ba 193:7.1=87b1177a92 194:7.2=19063c3d86 195:7.3=e6dfa43773 196:7.4=968b988efc 197:7.5=ed02584352 198:8=10b0b6d88e -->

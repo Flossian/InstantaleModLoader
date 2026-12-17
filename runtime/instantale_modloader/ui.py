@@ -2393,6 +2393,21 @@ def party_stores(app):
     return stores
 
 
+def whole_store(store):
+    """名簿の辞書の中身を全部。ふだんは `store` そのもの。
+
+    保存の間、`app.party` などは反復で MOD の人物を隠す辞書（`modnpc._RosterView`）に替わっている。
+    並べ替えや数え上げで隠した分まで要る側は、ここを通して元の辞書を読む。
+    """
+    source = getattr(store, "source", None)
+    return source if isinstance(store, dict) and isinstance(source, dict) else store
+
+
+def empty_store(store):
+    """名簿の辞書を、保存の間に隠している分も含めて空にする。"""
+    getattr(store, "clear_all", store.clear)()
+
+
 def store_ids(store):
     """名簿の中身を id の一覧にする。配列でも辞書でも同じ形で返す。
 
@@ -2401,7 +2416,7 @@ def store_ids(store):
     """
     if isinstance(store, dict):
         ids = []
-        for key, value in store.items():
+        for key, value in whole_store(store).items():
             found = element_id(key)
             if not found or found.startswith("<"):
                 found = element_id(value)
@@ -2413,7 +2428,7 @@ def store_ids(store):
 def drop_from_store(store, member_id):
     """名簿から1人落とす。配列でも辞書でも扱えるようにする。"""
     if isinstance(store, dict):
-        for key in [k for k in list(store) if element_id(k) == member_id]:
+        for key in [k for k in list(whole_store(store)) if element_id(k) == member_id]:
             store.pop(key, None)
         return
     store[:] = [value for value in store if element_id(value) != member_id]
@@ -2829,11 +2844,11 @@ def player_to_front(app):
     """
     party = getattr(app, "party", None) if app is not None else None
     if not isinstance(party, dict) or PLAYER_ID not in party \
-            or next(iter(party)) == PLAYER_ID:
+            or next(iter(whole_store(party))) == PLAYER_ID:
         return False
     ordered = [(PLAYER_ID, party[PLAYER_ID])] + [
-        (key, value) for key, value in party.items() if key != PLAYER_ID]
-    party.clear()
+        (key, value) for key, value in whole_store(party).items() if key != PLAYER_ID]
+    empty_store(party)
     party.update(ordered)
     return True
 
@@ -2845,16 +2860,16 @@ def return_escaped(app):
     空にできなかったときは例外をそのまま投げる（戻した者は一覧に入ったまま。呼ぶ側が記録する）。
     """
     escaped = getattr(app, ESCAPED_ATTR, None) if app is not None else None
-    if not escaped or not isinstance(getattr(app, "party", None), dict):
+    if not isinstance(getattr(app, "party", None), dict) or not whole_store(escaped):
         return [], []
     if isinstance(escaped, dict):
-        held = list(escaped.items())
+        held = list(whole_store(escaped).items())
     elif isinstance(escaped, (list, tuple)):
         held = [(member_id, None) for member_id in escaped]
     else:
         return [], []
     result = put_back_party(app, held)
-    escaped.clear()
+    empty_store(escaped)
     return result
 
 

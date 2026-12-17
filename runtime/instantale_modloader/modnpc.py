@@ -67,24 +67,35 @@ id で引かれる場所に残さないことを守っているのは、**保存
 「セーブに残さず画面上だけ変える」機構は持たない（往復の機構は同期の穴を作るので外した）。
 頼み文だけに効かせるなら `notes` / `prompt`。
 
-##### 未確認
+##### パーティ
 
-実機では何も確かめていない（測るのは `229_probe_mod_npc`）。
-文字列 id の `Character` がセーブに漏れないか、会話が始まって終わるか、
-詳細生成が素データを引かずに済むかは、この時点ではどれも見込みでしかない。
-**パーティ加入はできない**（関所が断る）。
+**パーティ加入は既定でできない**（関所が断る）。
 仲間は `save_data_dict['npcs']` に素データが在ることが前提で（実セーブで確認）、
-ここで組む NPC はそこに出ないので、加入したまま保存するとロードで組み立てられない。
-仲間にしたい人物は `npcs.make_npc` で本物として作る。
+ここで組む NPC はそこに出ない。
+雇える人物にするなら `hireable=True` で登録する（下の「雇える人物」）。
 
-戦闘はここでは何も引き受けていない。
-素の住人は**会話の直前に `ensure_npc_detail_generated` で HP・スキル・立ち絵が埋まる**ので、
-会話から挑んでも落ちない。実測で落ちたのは `make_npc` で作った詳細生成前の NPC
-（`902_` の容疑者。VERIFICATION_LOG.md §2.40 / §2.42）で、素の住人が落ちた記録は無い。
-ここで組んだ人物は既定でその詳細生成を本体へ通していない（`on["detail"]` が True を返した層が
-無ければ素通し）ので、**話しかけてから挑むと素の住人では起きない落ち方をする**。
-本体に埋めさせたとき素データを引いて落ちるか、素データへ書いて漏れるかは
-`229_` の `TRY_DETAIL` が測る。それまでは会話で成り立つ人物に限る。
+##### 雇える人物（`hireable=True`）
+
+冒険者のように、雇う・連れ歩く・別れるをゲームの処理のまま通す人物。`adopt` でまとめて登録する。
+
+| | 既定 | `hireable=True` |
+|---|---|---|
+| 組み立て | `build`（`Character` を直に） | ゲームの `World.generate_character`。HP・持ち物・装備も本物の NPC と同じに戻る |
+| 居場所 | MOD が `place` で決める | ゲームが動かす。控えは実体の居場所に合わせる（`_sync_spot`） |
+| パーティ | 断る | 通す。保存の間は外し、並び順を控え、ロードの途中で戻す |
+| ギルドの名簿（`adventurer_npcs`） | 載せない | `enroll` で載せる。保存の間は外し、ロードで戻す |
+
+セーブと世界の骨格には残らないので、MOD を外すと仲間からも街からも居なくなる。
+
+##### 戦闘
+
+ここで組んだ人物も、特定の相手との戦闘（`BattleStartManager(app, 'specific', [id])`）の敵にできる。
+**先に詳細生成（`generate_npc_detail` か、会話の直前の `ensure_npc_detail_generated`）を通すこと。**
+HP・スキルが埋まらないまま戦闘に出すと落ちる（素の住人でも同じ。GAME.md §2.23）。
+
+戦闘の途中の保存には、ゲームが敵の中身を名前の鍵で書く（`current_enemy_data`）。id は入らない。
+読み直すとゲームはそこから敵を組むので、**続きの戦闘の敵は名簿の人物とは別の実体で、`id` は None**。
+倒しても名簿の人物の HP は減らず、勝敗は MOD が戦闘の終わり（窓口 `battles`）で受ける。
 
 ##### 控えはローダが持つ
 
@@ -96,6 +107,8 @@ MOD を外せば何も戻らない。MOD 固有の続き（例えば出資の帳
 import copy
 import inspect
 import sys
+import threading
+import uuid
 
 from . import _layered, frames, i18n, items, log, log_exc, log_unrepeated, npcs, patch, state, ui
 
@@ -138,6 +151,9 @@ class _RosterView(dict):
     来訪者を残すと `AttributeError` で保存が落ち、外すと通った）、
     その間にゲームが id で引いても `KeyError` にならない。
     書き込みは元の辞書にも通す（保存中に生まれた NPC を失わない）。
+    隠している id と MOD の NPC への書き込みは、見せる側には入れない（保存に焼かれる）。
+    `clear` が消すのは見えている分だけ。反復して集めてから空にする側は、隠した分を知らない。
+    隠した分まで扱う側は `source` を読み、`clear_all` で空にする（`ui.whole_store`）。
     """
 
     def __init__(self, source, hidden_ids):
@@ -161,7 +177,10 @@ class _RosterView(dict):
         return dict.__contains__(self, key) or key in self.hidden
 
     def __setitem__(self, key, value):
-        dict.__setitem__(self, key, value)
+        if key in self.hidden or is_mod_npc(key):
+            self.hidden[key] = value
+        else:
+            dict.__setitem__(self, key, value)
         self.source[key] = value
 
     def __delitem__(self, key):
@@ -179,6 +198,21 @@ class _RosterView(dict):
         value = self[key]
         del self[key]
         return value
+
+    def popitem(self):
+        for key in reversed(list(dict.keys(self))):
+            return key, self.pop(key)
+        raise KeyError("popitem(): dictionary is empty")
+
+    def clear(self):
+        for key in list(dict.keys(self)):
+            del self[key]
+
+    def clear_all(self):
+        """隠した分も含めて空にする。"""
+        dict.clear(self)
+        self.hidden.clear()
+        self.source.clear()
 
     def setdefault(self, key, default=None):
         if key in self:
@@ -266,6 +300,8 @@ NOTES_SITES = frozenset((
 #: 関所を立てる先。
 SAVE_TARGET = "__main__:InstantaleApp.save_game"
 WORLD_TARGET = "__main__:World.__init__"
+#: 素データから人物を1人組む関数。ロードが返った後のフレームでも、ゲームは街の人を1人ずつ組み直す（実機）。
+GENERATE_TARGET = "__main__:World.generate_character"
 CONVERSATION_START_TARGET = "__main__:ConversationStartManager.__init__"
 CONVERSATION_END_TARGET = "__main__:ConversationEndManager.resolve_conversation"
 DETAIL_TARGET = "__main__:InstantaleApp.ensure_npc_detail_generated"
@@ -333,6 +369,10 @@ _KEY_OVERRIDE_ATTR = "_instantale_modnpc_key_override"
 
 #: 繋ぎ方は `modnpc` / `modfacility` で同じなので `state` に1つ（違うのは上の3つの名前だけ）。
 _stores = state.SysWorldStore(STORE_ATTR, STATE_DIRNAME, _KEY_OVERRIDE_ATTR)
+
+
+#: `adopt` の控え（`{持ち主: {"generation", "layer"}}`）を置く `sys` の属性。
+ADOPT_ATTR = "_instantale_modnpc_adopted"
 
 
 def _new_record(npc_id):
@@ -461,7 +501,7 @@ def names_in_use(app, skip=(), world=None, save_data_dict=None):
 
 def register(owner, npc_id=None, *, key=None, fields=None, prompt=None,
              notes=None, sites=None, priority=0, on=None, place=None,
-             app=None, write=None):
+             app=None, write=None, hireable=False):
     """層を1つ積む。id を返す。
 
     | 引数 | |
@@ -478,6 +518,7 @@ def register(owner, npc_id=None, *, key=None, fields=None, prompt=None,
     | `on` | 場面ごとのフック（`CONVERSATION_SITES` ではなく `fire` の site 名） |
     | `place` | `(エリア id, 施設 id)`。MOD の NPC を置く先 |
     | `app` | いまは使わない（互換のため残す） |
+    | `hireable` | True なら雇って連れ歩ける（既定は False。モジュールの説明「雇える人物」） |
 
     `notes` は「何を書くか」だけを MOD に残すための口。
     `311_` / `317_` / `321_` / `403_` は「相手を複製して `profile` に足し、引数を
@@ -498,13 +539,15 @@ def register(owner, npc_id=None, *, key=None, fields=None, prompt=None,
     layer = {"owner": owner, "fields": dict(fields or {}),
              "prompt": prompt, "notes": notes,
              "sites": frozenset(sites) if sites is not None else NOTES_SITES,
-             "priority": int(priority), "on": dict(on or {}), "place": place}
+             "priority": int(priority), "on": dict(on or {}), "place": place,
+             "hireable": bool(hireable)}
     record = _record(npc_id)
     record["layers"] = [old for old in record["layers"]
                         if old["owner"] != owner]
     record["layers"].append(layer)
     if record.get("character") is not None and is_mod_npc(npc_id) \
             and owner == owner_of_id(npc_id) \
+            and not hireable \
             and record.get("built_in") != getattr(patch, "_generation", None):
         # **その id の持ち主**が登録し、実体は**前の世代**で組んだもの＝注入し直された。
         # 登録簿は注入をまたいで生きるので、前の版の `build` と `fields` で組んだ実体が残る
@@ -534,6 +577,66 @@ def register(owner, npc_id=None, *, key=None, fields=None, prompt=None,
     return npc_id
 
 
+def is_hireable(npc_id):
+    """雇って連れ歩ける MOD の NPC か。持ち主の層の `hireable` だけを見る（被せた別の MOD には決めさせない）。"""
+    owner = owner_of_id(npc_id)
+    layer = _reg.layer_of(owner, str(npc_id)) if owner else None
+    return bool(layer and layer.get("hireable"))
+
+
+def is_unhireable(npc_id):
+    """仲間にできない MOD の NPC（店や施設の主など）か。
+
+    ゲームの人物と同じに扱ってよい相手かを選ぶ MOD が使う。雇える人物はゲームの人物と同じに扱ってよい。
+    """
+    return is_mod_npc(npc_id) and not is_hireable(npc_id)
+
+
+def adopt(owner, ctx, *, hireable=True, on=None, write=None):
+    """`owner` の控えに在る人物を、1人ずつ `register` しなくてもロードで戻るようにする。
+
+    募集した冒険者のように、人数も鍵も遊んでいる間に決まる MOD のための口。`install` の後に `apply()` で呼ぶ。
+    ロードの後と、読み直さずに注入し直した後には、世界から抜けている人を控えから戻し、
+    雇えない人は元の施設へ置き直す（`rejoin`）。
+    """
+    adopted = getattr(sys, ADOPT_ATTR, None)
+    if not isinstance(adopted, dict):
+        adopted = {}
+        setattr(sys, ADOPT_ATTR, adopted)
+    adopted[owner] = {"generation": getattr(patch, "_generation", None),
+                      "layer": {"hireable": bool(hireable), "on": dict(on or {})}}
+    # 登録簿は注入をまたぐ。居る人の層を今の世代の `on` に替える
+    for npc_id in entries(owner):
+        if is_mod_npc(npc_id) and owner_of_id(npc_id) == owner:
+            _adopted_layer(owner, npc_id)
+    from . import loads
+    loads.on("{}:modnpc".format(owner), ctx, (loads.LOAD,),
+             after=lambda call: rejoin(owner, call.app, write=write), write=write, catch_up=True)
+
+
+def _adopted(owner):
+    """`owner` が今の世代で `adopt` した中身。していなければ None。"""
+    found = (getattr(sys, ADOPT_ATTR, None) or {}).get(owner)
+    return found if found and found["generation"] == getattr(patch, "_generation", None) else None
+
+
+def _adopted_layer(owner, npc_id, write=None):
+    """`adopt` した持ち主の人物に層を積んで返す。今の世代で `adopt` されていなければ None。"""
+    found = _adopted(owner)
+    if not found or owner_of_id(npc_id) != owner:
+        return None
+    old = _reg.layer_of(owner, str(npc_id))
+    record = _record(str(npc_id))
+    standing = record.get("character")
+    register(owner, npc_id, fields=(old or {}).get("fields"), write=write, **found["layer"])
+    # 遊んでいる間に作った人で、初期値は MOD のコードに無い。注入し直しでも組み直さず、居る実体を使い続ける
+    # （組み直すと、戦闘の途中の体力などが最後の保存まで戻る）
+    record["rebuild"] = False
+    if standing is not None and record.get("character") is None:
+        record.update(character=standing, built_in=getattr(patch, "_generation", None))
+    return _reg.layer_of(owner, str(npc_id))
+
+
 def unregister(owner, npc_id=None, app=None, write=None):
     """層を外す。外した id を返す。
 
@@ -541,7 +644,12 @@ def unregister(owner, npc_id=None, app=None, write=None):
     層が1つも残らなくなった id は、`app` を渡してあれば素の状態へ戻してから
     記録ごと捨てる（MOD の NPC は世界から降り、被せは素の値に戻る）。
     """
-    return _reg.unregister(owner, npc_id, app, write, despawn, _drop_persisted)
+    # 登録簿は層を外してから降ろす。雇える人物かは層で決まるので、外す前に見ておく
+    hireable = {target for target in registry() if is_hireable(target)}
+
+    def take_down(app, target, write=None):
+        return _despawn(app, target, target in hireable, write=write)
+    return _reg.unregister(owner, npc_id, app, write, take_down, _drop_persisted)
 
 
 def purge(app=None, write=None):
@@ -550,7 +658,26 @@ def purge(app=None, write=None):
     ローダの `unload` はパッチを剥がすだけで、世界に書いた値は戻さない
     （TECH.md §3.10）。
     片付けたい MOD はこれを自分で呼ぶ。
+
+    雇える人物はパーティと名簿からも外す。`adopt` の人物（雇えない人も）の控えは残すので、
+    注入し直すか MOD を入れ直してロードすると戻る。
     """
+    adopted = getattr(sys, ADOPT_ATTR, None) or {}
+    kept = [npc_id for npc_id in registry()
+            if is_hireable(npc_id) or (is_mod_npc(npc_id) and owner_of_id(npc_id) in adopted)]
+    if app is not None and kept:
+        try:
+            snapshot_all(app, write=write)      # いまの状態を控えてから外す
+        except Exception:
+            log_exc("modnpc: cannot take the last snapshot before the purge")
+        for npc_id in kept:
+            try:
+                if not is_hireable(npc_id):
+                    _unplace(app, npc_id, world=None, write=None, persist=False)
+                _withdraw(app, npc_id, write=write)
+            except Exception:
+                log_exc("modnpc: cannot take {} off the party and the rosters".format(npc_id))
+            registry().pop(npc_id, None)
     _reg.purge(app, write, despawn)
 
 
@@ -702,6 +829,8 @@ def spawn(app, npc_id, *, world=None, write=None):
         if isinstance(snapshot, dict):
             fields.update(copy.deepcopy(snapshot))
         data = plain_data(fields, npc_id)
+        if is_hireable(npc_id):
+            return _spawn_by_game(app, npc_id, data, world=world, write=write)
         character = build(fields, npc_id=npc_id, write=write, data=data)
         if character is None:
             return None
@@ -734,6 +863,338 @@ def spawn(app, npc_id, *, world=None, write=None):
     return character
 
 
+# --------------------------------------------------------------------------
+# 雇える人物（`hireable`）
+# --------------------------------------------------------------------------
+def _spawn_by_game(app, npc_id, data, *, world=None, write=None):
+    """素データを置いて、ゲームの `World.generate_character` に組ませる（`spawn` の中身）。"""
+    target = world if world is not None else getattr(app, "world", None)
+    make = getattr(target, "generate_character", None)
+    if not callable(make):
+        if write:
+            write("WARN modnpc: World.generate_character is not available; {} not spawned".format(npc_id))
+        return None
+    record = _record(npc_id)
+    record["data"] = data
+    install_plain(app, npc_id, write=write, world=world)
+    try:
+        made = make(npc_id, data)
+    except Exception as exc:
+        log_exc("modnpc: generate_character({}) failed".format(npc_id))
+        if write:
+            write("WARN modnpc: generate_character({}) failed: {}: {}".format(
+                npc_id, type(exc).__name__, exc))
+        made = None
+    characters = _roster(app, world)
+    character = characters.get(npc_id) if isinstance(characters, dict) else None
+    if character is None:
+        character = made if hasattr(made, "config") else None
+        if character is not None and isinstance(characters, dict):
+            characters[npc_id] = character
+    if character is None:
+        record["data"] = None
+        remove_plain(app, npc_id, world=world)
+        return None
+    record["character"] = character
+    record["built_in"] = getattr(patch, "_generation", None)
+    record["rebuild"] = False
+    if write:
+        write("modnpc: {} {!r} is in the world (hireable)".format(
+            npc_id, frames.short(getattr(character, "name", None), 20)))
+    _persist(app, owner_of_id(npc_id), npc_id, spawned=True)
+    return character
+
+
+def create(app, owner, fields, area_id, facility_id, *, config=None, enrolled=True, hireable=True, write=None):
+    """人物を1人作って街に置く。作れたら id、作れなければ None。`npcs.make_npc` の、セーブに残さない側。
+
+    `fields` / `config` は `make_npc` と同じ。鍵はここで振る。`enrolled` なら土地の冒険者の名簿にも載せる。
+    `hireable=False` なら雇えない人物（勢力の刺客など）。名簿には載せない。`adopt` の `hireable` と揃える。
+    作った後に詳細生成などで中身を変えたら `snapshot_all` を呼ぶ（次の保存より前に落ちると変える前の姿で戻る）。
+    呼ぶ MOD は `apply()` で `install` と `adopt` を済ませておく（ロードで戻すのは `adopt` した持ち主の人だけ）。
+    """
+    place_of = {"area": str(area_id), "node": None, "facility": str(facility_id)}
+    data = dict(fields or {}, initial_location=place_of,
+                current_area=str(area_id), current_location=str(facility_id))
+    if config:
+        data["config"] = dict(data.get("config") or {}, **config)
+    adopted = _adopted(owner)
+    npc_id = register(owner, key=uuid.uuid4().hex[:12], fields=data, hireable=hireable, write=write,
+                      on=adopted["layer"]["on"] if adopted else None)
+    put = settle if hireable else place
+    if spawn(app, npc_id, write=write) is None or not put(app, npc_id, area_id, facility_id, write=write):
+        unregister(owner, npc_id, app=app, write=write)
+        return None
+    if hireable and enrolled and not enroll(app, npc_id, area_id) and write:
+        write("WARN modnpc: no adventurer roster in area {}; {} is not listed there".format(area_id, npc_id))
+    # 次の保存より前に落ちても中身の無い人が戻らないように、ここで一度控える
+    _persist(app, owner, npc_id, **_changes_of(app, npc_id, _character_at(app, npc_id)))
+    return npc_id
+
+
+def settle(app, npc_id, area_id, facility_id, *, world=None, write=None):
+    """雇える人物を施設に置く。ゲームの `move_npc_to_facility` を通す（本物の NPC と同じ動かし方）。置けたら True。"""
+    npc_id = str(npc_id)
+    character = _character_at(app, npc_id, world)
+    areas = ui.areas_of_world(world) if world is not None else ui.world_areas(app)
+    facility, node = ui.find_facility(areas.get(str(area_id)), str(facility_id))
+    move = getattr(app, "move_npc_to_facility", None)
+    if character is None or facility is None or not callable(move):
+        if write:
+            write("WARN modnpc: cannot settle {} at {}/{}".format(npc_id, area_id, facility_id))
+        return False
+    try:
+        move(npc_id, character, facility, node)
+    except Exception:
+        log_exc("modnpc: move_npc_to_facility failed for {}".format(npc_id))
+        return False
+    _sync_spot(app, npc_id, world=world)
+    return True
+
+
+def enroll(app, npc_id, area_id, *, world=None):
+    """雇える人物を、その土地の冒険者の名簿に載せる。載っている名簿の数を返す。保存の間は外れる。"""
+    listed = 0
+    npc_id = str(npc_id)
+    with _SAVING_LOCK:
+        session = getattr(app, SAVING_ATTR, None)
+        for found, roster in _area_rosters(app, world):
+            if found != str(area_id):
+                continue
+            if npc_id not in _whole_list(app, roster):
+                if session is not None:
+                    # 保存に焼かれないように、保存の後の戻しに混ぜる
+                    session["payload"]["scrubbed"].append(("list", roster, [(len(roster), npc_id)]))
+                else:
+                    roster.append(npc_id)
+            listed += 1
+    return listed
+
+
+def _area_rosters(app, world=None):
+    """冒険者の名簿（`adventurer_npcs`）を全部。`[(土地の id, 並び), ...]`。実行時の土地と素データの両方。"""
+    out, seen = [], set()
+
+    def add(area_id, roster):
+        if isinstance(roster, list) and id(roster) not in seen:
+            seen.add(id(roster))
+            out.append((str(area_id), roster))
+
+    areas = ui.areas_of_world(world) if world is not None else ui.world_areas(app)
+    for area_id, area in list((areas or {}).items()):
+        add(area_id, getattr(area, "adventurer_npcs", None))
+    for holder in _plain_holders(app, world):
+        for root in (holder, holder.get("world_data")):
+            raw = root.get("areas") if isinstance(root, dict) else None
+            for area_id, entry in list(raw.items()) if isinstance(raw, dict) else ():
+                add(area_id, entry.get("adventurer_npcs") if isinstance(entry, dict) else None)
+    return out
+
+
+def _sync_spot(app, npc_id, world=None):
+    """実体のいまの居場所を記録に写す。`[エリア, 施設, 主か, 一覧に出すか]` を返す。読めなければ前の記録のまま。
+
+    雇える人物はゲーム（雇う・別れる）とほかの MOD（旅など）が動かすので、`place` の記録では追えない。
+    """
+    record = _record(npc_id)
+    character = _character_at(app, npc_id, world)
+
+    def key(value):
+        return value if isinstance(value, str) else ui.area_id_of(value)
+
+    area_id = key(getattr(character, "current_area", None))
+    facility_id = key(getattr(character, "location", None))
+    if area_id and facility_id and facility_of(app, area_id, facility_id, world) is not None:
+        record["placed"] = (area_id, facility_id, None, False, True)
+        record["was_at"] = None
+        record["stale_placed"] = False
+    spot = record.get("placed")
+    return [spot[0], spot[1], False, True] if spot else None
+
+
+def _membership(app, npc_id):
+    """パーティと名簿への載り方。控えに入れる形。
+
+    `party` / `original_party` は `[位置, 人数]`、`escaped`（戦闘から逃げて預かりに居る）は
+    `[位置, 預かりの人数, パーティの人数]`。載っていなければ None。
+    ほかの保存が id を隠している最中でも、隠す前の並びで読む（`_whole_list`）。
+    """
+    def spot(attr):
+        stores = [list(ui.whole_store(members)) for name, members in _party_dicts(app, (attr,))] \
+            + [_whole_list(app, store) for _label, store in _party_lists(app, (attr,))]
+        for store in stores:
+            members = [str(ui.element_id(member)) for member in store]
+            if npc_id in members:
+                return [members.index(npc_id), len(members)]
+        return None
+
+    found = {attr: spot(attr) for attr in SAVED_PARTY_ATTRS}
+    found["rosters"] = sorted({area_id for area_id, roster in _area_rosters(app)
+                               if npc_id in [str(one) for one in _whole_list(app, roster)]})
+    held = spot(ESCAPED_ATTR) if found["party"] is None else None
+    found["escaped"] = held + [len(ui.party_ids(app))] if held else None
+    return found
+
+
+def _return_to_party(npc_id, entry, variables, write=None):
+    """ロードの途中で、セーブの `game_variables` のパーティへ id を戻す。ゲームはこの後にここから仲間を組む。
+
+    MOD を外して遊んだ間に別の人を雇っていれば、控えの人数を超えるので戻さない（最後に居た街に残る）。
+    実行時の並びはこのリストの順にならない。ゲームは登場人物の辞書の順に組み、MOD の人物は先に組まれているので前に来る。
+    """
+    back = []
+    for attr in SAVED_PARTY_ATTRS:
+        spot = entry.get(attr)
+        store = variables.get(attr) if isinstance(variables, dict) else None
+        if not (isinstance(spot, (list, tuple)) and len(spot) == 2 and isinstance(store, list)):
+            continue
+        if npc_id in store or len(store) >= spot[1]:
+            continue
+        store.insert(min(spot[0], len(store)), npc_id)
+        back.append(attr)
+    held = entry.get("escaped")
+    if isinstance(held, (list, tuple)) and len(held) == 3 and isinstance(variables, dict):
+        # 戦闘の途中のセーブなら預かりへ。MOD を外して戦闘を終えていれば、預かりを戻す処理はもう済んでいるので仲間へ
+        fighting = any(variables.get(flag) for flag in BATTLE_FLAGS)
+        attr, room = (ESCAPED_ATTR, held[1]) if fighting else ("party", held[2] + 1)
+        store = variables.get(attr)
+        if isinstance(store, list) and npc_id not in store and len(store) < room:
+            store.insert(min(held[0], len(store)) if fighting else len(store), npc_id)
+            back.append(attr)
+    if back and write:
+        write("modnpc: {} is back in {}".format(npc_id, ", ".join(back)))
+    return back
+
+
+def _restore_hireable(app, npc_id, entry, *, world=None, variables=None, write=None):
+    """控えの1人を世界へ戻す（組む・置く・名簿・パーティ）。組めたら True。"""
+    if not isinstance(entry.get("snapshot"), dict):
+        return False                # 作る途中で落ちた。中身が無い
+    if spawn(app, npc_id, world=world, write=write) is None:
+        return False
+    spot = entry.get("place")
+    if isinstance(spot, (list, tuple)) and len(spot) >= 2:
+        _record(npc_id)["placed"] = (str(spot[0]), str(spot[1]), None, False, True)
+    for area_id in entry.get("rosters") or ():
+        enroll(app, npc_id, area_id, world=world)
+    if variables is not None:
+        # 差し込む位置がずれないよう、位置の小さい人から戻す（`restore_world` が並べて呼ぶ）
+        _return_to_party(npc_id, entry, variables, write=write)
+    return True
+
+
+def _restore_kept(app, npc_id, entry, *, world=None, write=None):
+    """控えの雇えない1人を世界へ戻す（組む・置く）。組めたら True。"""
+    if spawn(app, npc_id, world=world, write=write) is None:
+        return False
+    spot = entry.get("place")
+    if isinstance(spot, (list, tuple)) and len(spot) >= 2:
+        place(app, npc_id, spot[0], spot[1],
+              owner=bool(spot[2]) if len(spot) > 2 else False,
+              listed=bool(spot[3]) if len(spot) > 3 else True,
+              world=world, write=write)
+    return True
+
+
+def _put_kept_back(app, npc_id, write=None, world=None):
+    """世界に居る雇えない人物を、記録の置き場所へ据え直す。
+
+    ロードの途中（`World.__init__` の後）で置いても、ゲームはその後に素データから人物を組み直す。
+    素データに居場所は無いので、新しい実体は最初の街の入口に立っていた（実機）。
+    組み直しはロードが返った後にも来るので、組まれた直後（`GENERATE_TARGET`）に呼ぶ。
+    """
+    record = registry().get(npc_id)
+    if not isinstance(record, dict):
+        return
+    character = _character_at(app, npc_id, world)
+    spot = record.get("placed")
+    if not spot:
+        return
+    area_id, facility_id, _owner_was, _was_owner, listed = _spot_of(spot)
+    if listed and getattr(character, "location", None) is not facility_of(app, area_id, facility_id, world):
+        record["stale_placed"] = True
+    replace_if_stale(app, npc_id, world=world, write=write)
+
+
+def rejoin(owner, app, write=None):
+    """`owner` の人物（`adopt`）のうち、世界から抜けている人を控えから戻す。戻した id を返す。
+
+    ロードの後は、`World.__init__` の途中では届かなかった素データの辞書（`app.world_dict`）へ写しを置き直し、
+    雇えない人を元の施設へ据え直す（`_put_kept_back`）。抜けている人はふつう居ない。
+    読み直さずに注入し直したときは、ここでパーティにも戻す。
+    """
+    _key, bucket = _bucket(app)
+    owned = (bucket or {}).get(owner)
+    back = []
+    for npc_id, entry in _by_party_order(owned):
+        if not isinstance(entry, dict) or not entry.get("spawned"):
+            continue
+        if _adopted_layer(owner, npc_id) is None:
+            continue
+        if not is_hireable(npc_id):
+            if npc_id in (_roster(app) or {}):
+                install_plain(app, npc_id)
+                _put_kept_back(app, npc_id, write=write)
+            elif isinstance(entry.get("snapshot"), dict) and _restore_kept(app, npc_id, entry, write=write):
+                back.append(npc_id)
+            continue
+        if npc_id in (_roster(app) or {}):
+            _character_at(app, npc_id)
+            install_plain(app, npc_id)
+            # 名簿は控えでなく、いまの土地のほうを写す。控えの名簿は保存の時の形で、旅に出ている人は帰る家の名簿に載っている
+            for area_id, area in list((ui.world_areas(app) or {}).items()):
+                if npc_id in (getattr(area, "adventurer_npcs", None) or ()):
+                    enroll(app, npc_id, area_id)
+            continue
+        if not _restore_hireable(app, npc_id, entry, write=write):
+            continue
+        spot = entry.get("place")
+        if spot:
+            settle(app, npc_id, spot[0], spot[1], write=write)
+        add = getattr(app, "add_party_member", None)
+        held = getattr(app, ESCAPED_ATTR, None)
+        if entry.get("escaped") and isinstance(held, dict) and any(getattr(app, flag, None) for flag in BATTLE_FLAGS):
+            held[npc_id] = _character_at(app, npc_id)
+        elif (entry.get("party") or entry.get("escaped")) and npc_id not in ui.party_member_ids(app) \
+                and callable(add):
+            add(npc_id)
+        back.append(npc_id)
+    if back and write:
+        write("modnpc: {} rejoined the running world".format(", ".join(back)))
+    return back
+
+
+def _by_party_order(owned):
+    """控えの人物を、パーティの位置の小さい順に（居ない人は後ろ）。"""
+    def order(pair):
+        spot = pair[1].get("party") if isinstance(pair[1], dict) else None
+        return (0, spot[0]) if spot else (1, 0)
+    return sorted((owned or {}).items(), key=order)
+
+
+def _withdraw(app, npc_id, write=None):
+    """雇える人物を世界から降ろす。パーティ・名簿・素データからも外す。控えには触らない。"""
+    if npc_id in ui.party_member_ids(app):
+        remove = getattr(app, "remove_party_member", None)
+        if callable(remove):
+            remove(npc_id)
+    for _attr, members in _party_dicts(app, SAVED_PARTY_ATTRS + SAVED_BATTLE_LISTS):
+        members.pop(npc_id, None)
+    for _label, store in _party_lists(app, SAVED_PARTY_ATTRS + SAVED_BATTLE_LISTS):
+        store[:] = [member for member in store if str(ui.element_id(member)) != npc_id]
+    for _area_id, roster in _area_rosters(app):
+        if npc_id in roster:
+            roster[:] = [one for one in roster if str(one) != npc_id]
+    character = _character_at(app, npc_id)
+    roster = getattr(getattr(character, "location", None), "characters", None)
+    if isinstance(roster, list):
+        roster[:] = [one for one in roster if str(one) != npc_id]
+    remove_plain(app, npc_id)
+    (_roster(app) or {}).pop(npc_id, None)
+    if write:
+        write("modnpc: {} is off the world, the party and the rosters".format(npc_id))
+
+
 def despawn(app, npc_id, *, world=None, write=None):
     """世界から降ろす。実体は記録に残したまま名簿と施設から外す。
 
@@ -742,9 +1203,19 @@ def despawn(app, npc_id, *, world=None, write=None):
     （ここを分けないと、層を外す呼びがゲームの住人を1人消す）。
     """
     npc_id = str(npc_id)
+    return _despawn(app, npc_id, is_hireable(npc_id), world=world, write=write)
+
+
+def _despawn(app, npc_id, hireable, *, world=None, write=None):
+    """`despawn` の中身。雇える人物かは呼ぶ側が決める。"""
     record = registry().get(npc_id)
     if not isinstance(record, dict):
         return False
+    if hireable:
+        _withdraw(app, npc_id, write=write)
+        _persist(app, owner_of_id(npc_id), npc_id, spawned=False)
+        record.update(character=None, placed=None, snapshot=None, data=None)
+        return True
     unplace(app, npc_id, write=write)
     if not is_mod_npc(npc_id):
         return False
@@ -786,26 +1257,33 @@ def forget(write=None):
 PLAIN_HOLDERS = (("save_data_dict", "npcs"), ("world_dict", "npcs"))
 
 
-def _plain_containers(app):
-    """`[(入れ物の辞書, 鍵), ...]`。値が辞書のものだけ。"""
-    out = []
+#: 組み立て中の世界のセーブ（`restore_world` の間だけ入る）。`World.__init__` の途中では `app` から引けないことがある。
+_BUILDING = {"save_data_dict": None}
+
+
+def _plain_holders(app, world=None):
+    """素データの入れ物の辞書（重複なし）。世界を組み立てている間は、そのセーブの辞書も。"""
     holders = [getattr(app, name, None) for name, _key in PLAIN_HOLDERS]
-    holders.append(getattr(getattr(app, "world", None), "save_data_dict", None))
-    seen = set()
-    for holder, (_name, key) in zip(holders, list(PLAIN_HOLDERS) + [("world", "npcs")]):
-        if not isinstance(holder, dict) or id(holder) in seen:
-            continue
-        seen.add(id(holder))
-        if isinstance(holder.get(key), dict):
-            out.append((holder, key))
+    holders.append(getattr(world if world is not None else getattr(app, "world", None), "save_data_dict", None))
+    holders.append(_BUILDING["save_data_dict"])
+    out = []
+    for holder in holders:
+        if isinstance(holder, dict) and all(holder is not seen for seen in out):
+            out.append(holder)
     return out
+
+
+def _plain_containers(app, world=None):
+    """`[(入れ物の辞書, 鍵), ...]`。値が辞書のものだけ。"""
+    return [(holder, "npcs") for holder in _plain_holders(app, world)
+            if isinstance(holder.get("npcs"), dict)]
 
 
 def _plain_source(store):
     return store.source if isinstance(store, _RosterView) else store
 
 
-def install_plain(app, npc_id, write=None):
+def install_plain(app, npc_id, write=None, world=None):
     """素データの写しを素データの辞書すべてに置く。置いた数を返す。
 
     ゲームの詳細生成（`generate_npc_detail`）は結果を `save_data_dict['npcs'][id]` へ書く
@@ -819,7 +1297,7 @@ def install_plain(app, npc_id, write=None):
     if not isinstance(data, dict):
         return 0
     placed = 0
-    for holder, key in _plain_containers(app):
+    for holder, key in _plain_containers(app, world):
         store = _plain_source(holder[key])
         if store.get(npc_id) is not data:
             store[npc_id] = data
@@ -829,10 +1307,10 @@ def install_plain(app, npc_id, write=None):
     return placed
 
 
-def remove_plain(app, npc_id):
+def remove_plain(app, npc_id, world=None):
     """素データの写しを全部外す。"""
     npc_id = str(npc_id)
-    for holder, key in _plain_containers(app):
+    for holder, key in _plain_containers(app, world):
         _plain_source(holder[key]).pop(npc_id, None)
 
 
@@ -874,6 +1352,13 @@ def replace_if_stale(app, npc_id, world=None, write=None):
         return False
     record["stale_placed"] = False
     spot = record.get("placed")
+    if spot and is_hireable(npc_id):
+        # ゲームが素データの居場所から組み直している。施設に居なければ置き直す
+        character = _character_at(app, npc_id, world)
+        facility = facility_of(app, spot[0], spot[1], world)
+        if getattr(character, "location", None) in (facility, str(spot[1])):
+            return False
+        return settle(app, npc_id, spot[0], spot[1], world=world, write=write)
     if not spot:
         return False
     area_id, facility_id, owner_was, was_owner, listed = _spot_of(spot)
@@ -1129,6 +1614,53 @@ def snapshot_of(character):
     return out
 
 
+def _keep_equipment(app, npc_id, character, snapshot):
+    """身に着けている品を写しに入れる。`equipments` は id にそろえ、持ち物の外に居る品も持ち物として足す。
+
+    装備欄の MOD（`333_`）は着けた品を持ち物から抜いて自分で持ち、セーブの書き出しで足している。
+    ここも同じ形にしないと、読み直しで装備が消える（実機）。
+    貸しの間は元の装備の id を書き、その品は前の写しから引く（貸した品は控えない）。
+    """
+    from . import equipment
+    lent = equipment._entry(character)
+    worn = getattr(character, "equipments", None)
+    refs = dict(worn) if isinstance(worn, dict) else {}
+    if lent is not None:
+        refs.update(lent["kept"])
+    refs = {key: equipment._ref_id(ref) for key, ref in refs.items()}
+    snapshot["equipments"] = {key: ref for key, ref in refs.items() if ref is not None}
+    inventory = snapshot.setdefault("inventory", {})
+    if not isinstance(inventory, dict):
+        return
+    if lent is None:
+        for _region, item in equipment.worn(app, character):
+            key, data = getattr(item, "id", None), items.to_dict(item)
+            if key is not None and data is not None:
+                inventory.setdefault(str(key), data)
+    before = (_persisted_entry(app, owner_of_id(npc_id), npc_id) or {}).get("snapshot") or {}
+    for key in snapshot["equipments"].values():
+        if key not in inventory and key in (before.get("inventory") or {}):
+            inventory[key] = copy.deepcopy(before["inventory"][key])
+
+
+def _changes_of(app, npc_id, character):
+    """1人ぶんの控えの書き換え。雇える人物は居場所・パーティ・名簿も入れ、素データも写しに合わせる。"""
+    snapshot = snapshot_of(character)
+    if not is_hireable(npc_id):
+        return {"snapshot": snapshot}
+    _keep_equipment(app, npc_id, character, snapshot)
+    changes = dict(_membership(app, npc_id), snapshot=snapshot, spawned=True)
+    spot = _sync_spot(app, npc_id)
+    if spot:
+        changes["place"] = spot
+        # ゲームの組み立ては素データの居場所を読む
+        snapshot.update(current_area=spot[0], current_location=spot[1])
+    data = _record(npc_id).get("data")
+    if isinstance(data, dict):
+        data.update(copy.deepcopy(snapshot))     # 本物の NPC も、保存のたびに素データが実体に追いつく
+    return changes
+
+
 def snapshot_all(app, write=None):
     """世界に居る MOD の NPC 全員の実体を控えに写す。ゲームの保存と同じ時点で呼ぶ。
 
@@ -1151,7 +1683,7 @@ def snapshot_all(app, write=None):
         owner = owner_of_id(npc_id)
         if not owner:
             continue
-        _put_entry(bucket, owner, npc_id, {"snapshot": snapshot_of(character)})
+        _put_entry(bucket, owner, npc_id, _changes_of(app, npc_id, character))
         taken.append(npc_id)
     done = taken if taken and store().save(key, bucket) else []
     # 控えは保存のたびに取るが、行は写した顔ぶれが変わったときだけ書く（`modfacility` と同じ）。
@@ -1176,27 +1708,35 @@ def restore_world(app, world=None, save_data_dict=None, write=None):
     if not key or key == state.UNKNOWN_WORLD:
         return []
     done = []
+    _BUILDING["save_data_dict"] = save_data_dict
+    try:
+        return _restore_bucket(app, found, key, done, world, save_data_dict, write)
+    finally:
+        _BUILDING["save_data_dict"] = None
+
+
+def _restore_bucket(app, found, key, done, world, save_data_dict, write):
+    """`restore_world` の中身。"""
     with keyed(key):
         bucket = found.load(key, fresh=True)
         for owner, owned in list((bucket or {}).items()):
             if not isinstance(owned, dict):
                 continue
-            for npc_id, entry in list(owned.items()):
-                layer = _layer_of(owner, npc_id)
+            for npc_id, entry in _by_party_order(owned):
+                layer = _layer_of(owner, npc_id) or _adopted_layer(owner, npc_id, write=write)
                 if layer is None or not isinstance(entry, dict) or not is_mod_npc(npc_id):
                     continue
                 record = _record(npc_id)
                 snap = entry.get("snapshot")
                 record["snapshot"] = copy.deepcopy(snap) if isinstance(snap, dict) else None
-                if entry.get("spawned"):
-                    spawn(app, npc_id, world=world, write=write)
-                    spot = entry.get("place")
-                    if isinstance(spot, (list, tuple)) and len(spot) >= 2:
-                        # 読み直しの最中は `app.world` がまだ前の世界なので `world` を渡す。
-                        place(app, npc_id, spot[0], spot[1],
-                              owner=bool(spot[2]) if len(spot) > 2 else False,
-                              listed=bool(spot[3]) if len(spot) > 3 else True,
-                              world=world, write=write)
+                if entry.get("spawned") and layer.get("hireable"):
+                    variables = (save_data_dict or {}).get("game_variables")
+                    _restore_hireable(app, npc_id, entry, world=world, write=write,
+                                      variables=variables if isinstance(variables, dict) else {})
+                elif entry.get("spawned") and (isinstance(snap, dict) or not _adopted(owner)):
+                    # `adopt` の人は初期値がコードに無い。写しの無い控え（作る途中で落ちた）からは組まない。
+                    # 読み直しの最中は `app.world` がまだ前の世界なので `world` を渡す。
+                    _restore_kept(app, npc_id, entry, world=world, write=write)
                 done.append((owner, npc_id))
     if write and done:
         write("modnpc: restored {} entr(y/ies) from the state of {!r}".format(
@@ -1426,7 +1966,8 @@ SAVED_CHOICE_ATTRS = ("buttons", "buttons_backup", "buttons_backup_for_shopping"
 #: 選択肢と同じ形の `PhaseSpec` を1つだけ持つ器（自由入力が次に呼ぶもの）。
 SAVED_SPEC_ATTRS = ("function_correspond_to_input", "input_backup",
                     "input_backup_for_shopping")
-#: 戦闘中の敵（`{id: 情報}`）。MOD の NPC と戦っている最中の保存で焼かれうる。
+#: 戦闘中の敵。id を鍵に持つ項目だけを外す。特定の相手との戦闘では鍵が名前なので残り、
+#: セーブには敵の中身が入る（id は入らない）。戦闘の途中から読み直すのに要るので、名前の項目は外さない。
 SAVED_ENEMY_ATTRS = ("current_enemy_dict",)
 #: 相手の id を持つ旗。`in_conversation` は真偽ではなく**話している相手の id**が入る
 #: （実機）。**ここは落とさない。** 落とすと会話の途中で保存したセーブが
@@ -1435,10 +1976,14 @@ CONVERSATION_ATTR = "in_conversation"
 #: パーティの id が並ぶ器。`ui.party_stores` は「いまのパーティ」だけを見るが、
 #: セーブには `original_party`（クエスト前の編成）も焼かれる。
 #:
-#: **加入そのものは関所が断る**（`PARTY_TARGET`）。ここを掃除するのは保険で、
-#: `add_party_member` を通らない経路で入っていたときに漏らさないため。
-#: 掃除は「セーブに残さない」を守るが、仲間だったことは戻らない（断るほうが本筋）。
+#: 雇えない人物の加入は関所が断る（`PARTY_TARGET`）。
+#: 雇える人物は保存の間ここから外し、載っていた位置と人数を控えて（`_membership`）ロードで戻す（`_return_to_party`）。
 SAVED_PARTY_ATTRS = ("party", "original_party")
+#: 戦闘の間だけ id が並ぶリスト（逃がした仲間・降参した敵）。
+ESCAPED_ATTR = ui.ESCAPED_ATTR
+SAVED_BATTLE_LISTS = (ESCAPED_ATTR, "surrendered_characters")
+#: 戦闘の途中かの旗（`app` の属性と `game_variables` の同名の項目）。
+BATTLE_FLAGS = ("in_battle", "in_boss_battle", "in_colosseum_battle")
 
 
 def _spec_mentions(value, mod_ids):
@@ -1454,8 +1999,14 @@ def _spec_mentions(value, mod_ids):
     return any(str(arg) in mod_ids for arg in args)
 
 
-def _party_lists(app):
-    """パーティの id が並ぶリスト。`app` の属性と `game_variables` の同名の両方。"""
+def _party_dicts(app, attrs=SAVED_PARTY_ATTRS):
+    """実行時のパーティ。`app.party` は `{id: Character}` の辞書で、保存はその鍵を並べて書く（実機）。`[(属性, 辞書), ...]`。"""
+    return [(attr, getattr(app, attr)) for attr in attrs
+            if isinstance(getattr(app, attr, None), dict)]
+
+
+def _party_lists(app, attrs=SAVED_PARTY_ATTRS):
+    """パーティの id が並ぶリスト。`app` の属性と `game_variables` の同名の両方。辞書の分は `_party_dicts`。"""
     seen, out = set(), []
 
     def add(label, value):
@@ -1463,11 +2014,11 @@ def _party_lists(app):
             seen.add(id(value))
             out.append((label, value))
 
-    for attr in SAVED_PARTY_ATTRS:
+    for attr in attrs:
         add("app." + attr, getattr(app, attr, None))
     variables = getattr(app, "game_variables", None)
     if isinstance(variables, dict):
-        for attr in SAVED_PARTY_ATTRS:
+        for attr in attrs:
             add("game_variables[{!r}]".format(attr), variables.get(attr))
     return out
 
@@ -1479,18 +2030,22 @@ def _entry_mentions(entry, mod_ids):
     return _spec_mentions(entry.get("spec"), mod_ids)
 
 
-def scrub_saved_refs(app, mod_ids, write=None, undo=None):
+def scrub_saved_refs(app, mod_ids, write=None, undo=None, members=None):
     """保存に焼かれる器から MOD の NPC への参照を落とす。戻すための控えを返す。
 
-    落とすのは保存の窓の間だけで、`unscrub_saved_refs` が元の器をそのまま戻す
-    （中身を組み直さない ― ゲームが同じ器を握っているので、差し替えた側を戻す）。
+    落とすのは保存の窓の間だけで、`unscrub_saved_refs` が元の器へ戻す
+    （ゲームが同じ器を握っているので、器そのものは替えない）。
+    保存は別スレッドで走り、その間にも名簿や預かりは書き換わる。
+    控えるのは落とした分だけで、戻すときも落とした分だけを差し込む。
+    `members` はパーティと名簿から外す id。省くと `mod_ids` と同じ（会話の相手はここにだけ入る。`hide`）。
     `undo` に並びを渡すと、書き換えるたびにそこへ積む（途中で投げても、
     そこまでに落としたものは戻せる）。
     """
     if undo is None:
         undo = []
     mod_ids = set(str(npc_id) for npc_id in mod_ids)
-    if not mod_ids:
+    members = mod_ids if members is None else set(str(npc_id) for npc_id in members)
+    if not mod_ids and not members:
         return undo
     # 選択肢（`SAVED_CHOICE_ATTRS`）は落とさない。落とすと一覧を出したまま保存したセーブが
     # 「やめる」だけの画面で戻る（実機。定数の注記）。
@@ -1506,13 +2061,18 @@ def scrub_saved_refs(app, mod_ids, write=None, undo=None):
         undo.append(("attr", attr, value))
         if write:
             write("modnpc: save: {} pointed at a mod npc; lifted".format(attr))
-    for label, store in _party_lists(app):
-        kept = [member for member in store
-                if str(ui.element_id(member)) not in mod_ids]
-        if len(kept) == len(store):
+    _hide_from_party(app, members, undo, write=write)
+    lists = _party_lists(app, SAVED_PARTY_ATTRS + SAVED_BATTLE_LISTS)
+    if any(is_hireable(npc_id) for npc_id in members):
+        lists.extend(("adventurer_npcs of area {}".format(area_id), roster)
+                     for area_id, roster in _area_rosters(app))
+    for label, store in lists:
+        gone = [(index, member) for index, member in enumerate(store)
+                if str(ui.element_id(member)) in members]
+        if not gone:
             continue
-        undo.append(("list", store, list(store)))
-        store[:] = kept
+        undo.append(("list", store, gone))
+        store[:] = [member for member in store if str(ui.element_id(member)) not in members]
         if write:
             write("modnpc: save: a mod npc lifted from {}".format(label))
     for attr in SAVED_ENEMY_ATTRS:
@@ -1522,7 +2082,7 @@ def scrub_saved_refs(app, mod_ids, write=None, undo=None):
         present = [key for key in value if str(key) in mod_ids]
         if not present:
             continue
-        undo.append(("dict", value, dict(value)))
+        undo.append(("dict", value, (list(value), {key: value[key] for key in present})))
         for key in present:
             value.pop(key, None)
         if write:
@@ -1531,17 +2091,70 @@ def scrub_saved_refs(app, mod_ids, write=None, undo=None):
     return undo
 
 
+def _hide_from_party(app, mod_ids, undo, write=None):
+    """実行時のパーティの辞書を、保存の間だけ `_RosterView`（反復では隠し、id では引ける）に替える。
+
+    もう隠している最中なら、前に隠した分と合わせて元の辞書から作り直す（重ねると、前の分が引けなくなる）。
+    """
+    for attr, members in _party_dicts(app, SAVED_PARTY_ATTRS + SAVED_BATTLE_LISTS):
+        present = [key for key in members if str(key) in mod_ids]
+        if not present:
+            continue
+        before = list(members.hidden) if isinstance(members, _RosterView) else []
+        view = _RosterView(_plain_source(members), present + before)
+        setattr(app, attr, view)
+        undo.append(("view", attr, view))
+        if write:
+            write("modnpc: save: {} mod npc(s) hidden from app.{}".format(len(present), attr))
+
+
+def _put_back(store, gone):
+    """`store`（並び）へ、落とした `[(位置, 中身), ...]` を差し戻した並びを返す。`store` は書き換えない。
+
+    その間に足された人と外された人はそのまま残す。登録簿から外れた MOD の NPC は戻さない。
+    """
+    out = list(store)
+    ids = {str(ui.element_id(member)) for member in out}
+    for index, member in sorted(gone, key=lambda pair: pair[0]):
+        npc_id = str(ui.element_id(member))
+        if npc_id in ids or (is_mod_npc(npc_id) and npc_id not in registry()):
+            continue
+        out.insert(min(index, len(out)), member)
+        ids.add(npc_id)
+    return out
+
+
+def _whole_list(app, store):
+    """保存の間に落としている分も入れた並び。保存の最中でなければ写しを返すだけ。"""
+    session = getattr(app, SAVING_ATTR, None)
+    out = list(store)
+    for kind, target, gone in reversed(session["payload"]["scrubbed"] if session else []):
+        if kind == "list" and target is store:
+            out = _put_back(out, gone)
+    return out
+
+
 def unscrub_saved_refs(app, undo):
     """`scrub_saved_refs` が落としたものを戻す。"""
     for kind, target, old in reversed(undo or []):
         try:
             if kind == "attr":
-                setattr(app, target, old)
+                if getattr(app, target, None) is None:      # 保存の間に新しい値が入っていれば、そちらを残す
+                    setattr(app, target, old)
+            elif kind == "view":
+                if getattr(app, target, None) is old:
+                    setattr(app, target, old.source)
             elif kind == "list":
-                target[:] = old
+                target[:] = _put_back(target, old)
             elif kind == "dict":
+                # 落とした分だけを元の並びの位置へ戻す。保存の間に足された分は後ろ、消された分は消えたまま
+                before, gone = old
+                now = dict(target)
+                merged = {key: now[key] if key in now else gone[key]
+                          for key in before if key in now or key in gone}
+                merged.update((key, value) for key, value in now.items() if key not in merged)
                 target.clear()
-                target.update(old)
+                target.update(merged)
         except Exception:
             log_exc("modnpc: cannot put {} back after the save".format(target))
 
@@ -1553,6 +2166,12 @@ def talking_with(app):
     """
     value = getattr(app, CONVERSATION_ATTR, None)
     return str(value) if isinstance(value, str) and value else ""
+
+
+#: 保存で隠している最中の状態（`app` の属性）。`{"depth": 重なっている保存の数, "payload": 戻すための控え}`。
+SAVING_ATTR = "_instantale_modnpc_saving"
+#: 隠す・戻す・保存の間に名簿へ載せる、の3つを重ねない。
+_SAVING_LOCK = threading.RLock()
 
 
 def hide(app, *, world=None, write=None, into=None):
@@ -1567,22 +2186,36 @@ def hide(app, *, world=None, write=None, into=None):
     その id を選択肢や旗から落とすと、**ロードしても会話から再開できない** ―
     相手の居ない会話の残骸だけが並ぶ（実機。「NPC が消えた」）。
     ロードは `restore_world` が名簿を戻してから続きが動くので、id は解ける。
+
+    保存が重なったら、前の保存が隠している状態に加わる。戻すのは最後に終わった保存（`restore`）。
     """
     hidden = into if into is not None else {}
-    taken = []
-    placed = []
-    scrubbed = []
-    plain_views = []
-    hidden.update({"taken": taken, "placed": placed, "view": None,
-                   "plain_views": plain_views, "scrubbed": scrubbed, "world": world})
+    with _SAVING_LOCK:
+        session = getattr(app, SAVING_ATTR, None)
+        if session is None:
+            hidden.update({"taken": [], "placed": [], "view": None,
+                           "plain_views": [], "scrubbed": [], "world": world})
+            session = {"depth": 0, "payload": hidden}
+            setattr(app, SAVING_ATTR, session)
+        else:
+            hidden.update(session["payload"])
+        session["depth"] += 1
+        hidden["session"] = session
+        return _hide(app, hidden, session["payload"], world, write)
+
+
+def _hide(app, hidden, payload, world, write):
+    """`hide` の中身。書き換えるたびに `payload` へ積む。すでに隠している物はそのまま。"""
+    taken, placed = [], payload["placed"]
+    scrubbed, plain_views = payload["scrubbed"], payload["plain_views"]
     characters = _roster(app, world)
     talking = talking_with(app)
     # 名簿と素データだけでは足りない。選択肢・自由入力・パーティ・敵にも id が載る。
     # 会話中の相手は除く（上の注記）。
-    scrub_saved_refs(
-        app, [npc_id for npc_id in registry()
-              if is_mod_npc(npc_id) and npc_id != talking], write=write,
-        undo=scrubbed)
+    others = [npc_id for npc_id in registry() if is_mod_npc(npc_id) and npc_id != talking]
+    # 会話の相手でも、雇える人物はパーティと名簿からは外す。残すと MOD を外した後のロードで仲間を組めない
+    scrub_saved_refs(app, others, write=write, undo=scrubbed,
+                     members=others + [talking] if talking and is_hireable(talking) else others)
     if talking and is_mod_npc(talking) and write:
         write("modnpc: save: {} is in a conversation; its trace is kept so the "
               "save can pick it up".format(talking))
@@ -1591,7 +2224,7 @@ def hide(app, *, world=None, write=None, into=None):
             continue
         record = registry()[npc_id]
         spot = record.get("placed")
-        if spot:
+        if spot and not is_hireable(npc_id):     # 雇える人物は施設に何も書いていない
             # 置き場所は変わらないので控えは書かない（`_place` の注記）。
             # 積むのは外し終えてから。外す前に投げた人を戻しで置き直すと、
             # 自分を「元の主」として取り直してしまう。
@@ -1606,7 +2239,8 @@ def hide(app, *, world=None, write=None, into=None):
         view = _RosterView(source, taken)
         try:
             target.characters = view
-            hidden["view"] = view
+            payload["view"] = hidden["view"] = view
+            payload["taken"][:] = taken
         except Exception:
             log_exc("modnpc: cannot swap the roster for the save")
     # 素データの写しも同じ形で隠す（保存は `save_data_dict['npcs']` をそのまま書く）。
@@ -1615,7 +2249,8 @@ def hide(app, *, world=None, write=None, into=None):
         for holder, key in _plain_containers(app):
             source = _plain_source(holder[key])
             present = [npc_id for npc_id in mod_ids if npc_id in source]
-            if not present:
+            if not present or (isinstance(holder[key], _RosterView)
+                               and all(npc_id in holder[key].hidden for npc_id in present)):
                 continue
             plain_view = _RosterView(source, present)
             holder[key] = plain_view
@@ -1626,9 +2261,24 @@ def hide(app, *, world=None, write=None, into=None):
 
 
 def restore(app, hidden, *, world=None, write=None):
-    """保存の直後。引き上げたものを戻す。`hide` が途中で投げた控えも受ける。"""
-    if not isinstance(hidden, dict):
-        return
+    """保存の直後。引き上げたものを戻す。`hide` が途中で投げた控えも受ける。
+
+    ほかの保存がまだ書いていれば戻さない。最後に終わった保存が、まとめて戻す。
+    """
+    with _SAVING_LOCK:
+        session = hidden.pop("session", None) if isinstance(hidden, dict) else None
+        if session is None:
+            return
+        session["depth"] -= 1
+        if session["depth"] > 0:
+            return
+        if getattr(app, SAVING_ATTR, None) is session:
+            setattr(app, SAVING_ATTR, None)
+        _restore(app, session["payload"], world, write)
+
+
+def _restore(app, hidden, world, write):
+    """`restore` の中身。"""
     if world is None:
         world = hidden.get("world")
     view = hidden.get("view")
@@ -1791,6 +2441,22 @@ def _install(ctx, write, language=None):
         return result
     targets.append(WORLD_TARGET)
 
+    @ctx.wrap(GENERATE_TARGET, required=False, safe=True)
+    def generate_character(orig, self, *args, **kwargs):
+        """ゲームが素データから組んだ直後。雇えない MOD の人物なら、元の施設へ据え直す。"""
+        result = orig(self, *args, **kwargs)
+        npc_id = next((str(value) for value in list(args[:1]) + list(kwargs.values())
+                       if is_mod_npc(value)), None)
+        if npc_id is not None and not is_hireable(npc_id):
+            try:
+                app = ui.find_app()
+                if app is not None:
+                    _put_kept_back(app, npc_id, world=self, write=write)
+            except Exception:
+                log_exc("modnpc: cannot re-place {} after the game rebuilt it".format(npc_id))
+        return result
+    targets.append(GENERATE_TARGET)
+
     @ctx.wrap(CONVERSATION_START_TARGET, required=False, safe=True)
     def conversation_start(orig, self, app=None, character_id=None,
                            *args, **kwargs):
@@ -1837,6 +2503,10 @@ def _install(ctx, write, language=None):
                 write("modnpc: detail generation skipped for {}".format(npc_id))
             return None
         if is_mod_npc(npc_id):
+            if is_hireable(npc_id):
+                spot, data = _sync_spot(self, npc_id), _record(npc_id).get("data")
+                if spot and isinstance(data, dict):
+                    data.update(current_area=spot[0], current_location=spot[1])
             install_plain(self, npc_id, write=write)
         result = orig(self, character_instance, *args, **kwargs)
         if is_mod_npc(npc_id):
@@ -1863,22 +2533,15 @@ def _install(ctx, write, language=None):
 
     @ctx.wrap(PARTY_TARGET, required=False, safe=True)
     def add_party_member(orig, self, character_id=None, *args, **kwargs):
-        """**MOD の NPC は仲間にできない。** 断って記録を残す。
+        """雇えない MOD の NPC の加入を断って記録を残す。`hireable=True` で登録した人は通す。
 
         仲間は `save_data_dict['npcs']` に素データが在ることが前提
-        （実セーブで確認: `game_variables.party` の id が `npcs` の鍵を指し、
-        その人物は `areas/<id>/adventurer_npcs` にも載っている）。
-        MOD の NPC の素データは保存の直前に隠すので、加入したまま保存すると
-        **ロードのときに組み立てられない**。
-        保存の窓で `party` から外す手もあるが、それは「仲間だったことが黙って消える」形になる。
-        だから、ここで断る。
-
-        仲間にしたい人物は `npcs.make_npc` で本物として作ること
-        （セーブに残るので、片付けはその MOD の責任。GAME.md §2.23）。
+        （実セーブで確認: `game_variables.party` の id が `npcs` の鍵を指す）。
+        MOD の NPC の素データは保存の直前に隠すので、加入したまま保存するとロードで組み立てられない。
+        雇える人は保存の間パーティからも外し、ロードで控えから戻す（`_return_to_party`）。
         """
-        if character_id is not None and is_mod_npc(character_id):
-            log("modnpc: {} cannot join the party (mod npcs are not in the save's "
-                "npcs; use npcs.make_npc for a companion)".format(character_id),
+        if character_id is not None and is_mod_npc(character_id) and not is_hireable(character_id):
+            log("modnpc: {} cannot join the party (not registered with hireable=True)".format(character_id),
                 level="WARN")
             if write:
                 write("WARN modnpc: {} cannot join the party; refused".format(

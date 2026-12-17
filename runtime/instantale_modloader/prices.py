@@ -735,7 +735,7 @@ def adjust(owner, fn, temporary=False, write=None, note=None):
     （その土地でだけ効く倍率のように、セーブへ焼き付けてはいけない段）。
 
     `note(item, key)` は、この段が動かした額を画面の内訳（`breakdown`）に出すときの
-    `(見出し, 理由)`。理由が無ければ空文字。画面の言語の文を返す。省けば持ち主の名前が出る（1.25.0）。
+    `(見出し, 理由)`。理由が無ければ空文字。画面の言語の文を返す。省けば持ち主の名前が出る（1.24.1）。
     """
     if not callable(fn):
         raise TypeError("adjust() needs a callable, got {!r}".format(type(fn)))
@@ -1234,7 +1234,7 @@ def refresh(why="refresh"):
 
 
 def breakdown(item, key):
-    """その品の額の内訳。売買の画面を作る MOD が読む（1.25.0）。額は書き換えない。
+    """その品の額の内訳。売買の画面を作る MOD が読む（1.24.1）。額は書き換えない。
 
         {"base": 段を乗せる前の額, "steps": [{"owner", "label", "detail", "before", "after"}, …],
          "price": 今の額, "haggled": 値切りで決まった額か}

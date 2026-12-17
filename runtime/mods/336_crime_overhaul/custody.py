@@ -53,8 +53,8 @@ def install(env):
             write("WARN custody: the game's party removal is not available")
             return None
         character = ui.character_of(app, member_id)
-        # MOD の人物（`modnpc.is_mod_npc`）は置き先をゲームが引けないので外さない。
-        if character is None or modnpc.is_mod_npc(str(member_id)):
+        # 仲間にできない MOD の人物（`modnpc.is_unhireable`）は置き先をゲームが引けないので外さない。
+        if character is None or modnpc.is_unhireable(str(member_id)):
             write("custody: kept {} in the party (no place to send)".format(member_id))
             return None
         try:

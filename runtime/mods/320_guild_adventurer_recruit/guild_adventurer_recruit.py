@@ -35,13 +35,14 @@ spec だけでは区別できないので、どちらの一覧かはローダの
 ゲーム自身も人物の難易度を 76 で切る（`clamp_npc_difficulty_value`、
 VERIFICATION_LOG.md §2.2）ので、プロンプトの目盛り 0〜76 と揃えて上で刈る。
 
-世界への入れ方はローダの `npcs.make_npc`（素データ・組み立て・施設への
-配置まで。`902_` が実測で確立した手順）。
+世界への入れ方はローダの `modnpc.create`（雇える ModNPC。TECH.md §5.7）。
+素データ・組み立て・施設への配置・ギルドの名簿までローダが持ち、
+`mod:` の id はセーブにも世界の骨格にも残らない。
+版9までは `npcs.make_npc` でセーブに残る本物として作っていて、
+骨格にも入るので、同じ世界で始めた次の主人公にも居た（GAME.md §2.32）。
+版9までに募集した人はそのまま残す（id を変えると記憶とほかの MOD の記録が切れる）。
 `level_of_detail` は 1 にして、HP・スキルは最初の会話の直前に
-ゲーム自身の `ensure_npc_detail_generated` に埋めさせる。
-そのうえで `Area.adventurer_npcs`（実行時とセーブ側の両方）へ id を足す。
-一覧がどちらの名簿から組まれるかは未確定なので、両方に書いて
-ログに残す（確認手順は VERIFICATION.md §3.39）。
+ゲーム自身の詳細生成に埋めさせる。
 
 ##### 押された後の流れ
 
@@ -65,8 +66,8 @@ REJECTED_MAX 件まで控え、頼み文の「使えない名前」に並べる�
 周回の鍵にするのは、重なる相手がセーブの人物だから
 （同じ世界で作り直せば人物も初めからになる）。
 
-作った冒険者はゲーム自身の `npcs` 項目としてセーブに残る。
-MODを外しても消えない（DOC.md に明記）。
+作った冒険者はローダの控え（`state/modnpc/<周回>.json`）にだけ残る。
+MODを外すと、仲間にしている人も含めて居なくなる（DOC.md に明記）。
 増えすぎない根拠はボタンの出る条件そのもの ―
 一覧が RECRUIT_MIN 人以下のときしか募集できない。
 """
@@ -74,7 +75,6 @@ MODを外しても消えない（DOC.md に明記）。
 import sys
 
 from instantale_modloader import choices, frames, i18n, llm, modnpc, npcs, state as state_api, ui
-from instantale_modloader.npcs import make_npc
 
 t = i18n.translator(__file__)
 
@@ -97,6 +97,7 @@ RECRUIT_MAX_TOKENS = 800
 DIFFICULTY_FALLBACK = 4             # 土地の水準が読めないときの難易度（902_ と同じ）
 DIFFICULTY_MAX = 76                 # ゲームが人物の難易度を切る上限（clamp_npc_difficulty_value。VERIFICATION_LOG.md §2.2）
 TAKEN_NAMES_MAX = 15                # プロンプトに並べる既存名の上限
+OWNER = "320_guild_adventurer_recruit"   # ModNPC の持ち主の名乗り。id と控えに入るので変えない
 REJECTED_MAX = 10                   # 控える改名前の名前の上限（古いものから落とす）
 STATE_DIRNAME = "adventurer_recruit"
 #: 控えを世代をまたいで1つだけ持つ（`state.WorldStore` は apply() の外に置く約束）。
@@ -174,6 +175,10 @@ def apply(ctx):
     # どちらの一覧が出ているかはローダの窓口 `choices` が見分ける（`view.listing` / `choices.listing()`）。
     # 包みは全 MOD の適用の後に boot が立てるが、ここで呼んでも同じ世代では1回だけ。
     choices.install_listing(ctx)
+
+    # 募集した冒険者はローダが控えから戻す（ロードと、読み直さない注入し直しのとき）。
+    modnpc.install(ctx, write=write)
+    modnpc.adopt(OWNER, ctx, hireable=True, write=write)
 
     def offer(app, view):
         """冒険者の一覧なら、人数が閾値以下のとき「やめる」の手前に募集ボタンを出す（窓口 `choices` の `offer`）。"""
@@ -336,19 +341,6 @@ def apply(ctx):
                 # 英語の世界のセーブの関係は英語の語（`Wary` / `Stranger`）。ローダの `modnpc.default_relationship`
                 "relationship": modnpc.default_relationship()}
 
-    # ================================================== 名簿へ入れる
-    def enroll(app, area, area_id, npc_id):
-        """`Area.adventurer_npcs` へ足す。実行時とセーブ側の両方。
-
-        どこに書くかはローダが1つだけ持つ（`npcs.enroll`）。
-        ここに残しているのは**ログの文言だけ**で、
-        それは VERIFICATION_LOG.md に引用がある形。
-        """
-        wrote = npcs.enroll(app, area, area_id, npc_id)
-        write("enroll: {} -> adventurer_npcs of area {} via {}".format(
-            npc_id, area_id, wrote or "nothing (roster not found)"))
-        return bool(wrote)
-
     # ================================================== 募集の本体
     def recruit_all(app):
         area = ui.current_area(app)
@@ -369,18 +361,12 @@ def apply(ctx):
             fields = compose(app, area, difficulty, made, key)
             if fields is None:
                 break
-            npc_id = make_npc(app, fields, area_id, guild_id,
-                              config={"level_of_detail": 1,
-                                      "difficulty_level": difficulty},
-                              write=write)
+            npc_id = modnpc.create(app, OWNER, fields, area_id, guild_id,
+                                   config={"level_of_detail": 1,
+                                           "difficulty_level": difficulty},
+                                   write=write)
             if npc_id is None:
                 break
-            if made and npc_id == made[-1][0]:
-                # 同じ id が返った＝前の1人を上書きしている。ここで止める
-                # （連続採番が進まない事故は `902_` の実機記録にある）。
-                write("recruit: {} was returned twice; stopping".format(npc_id))
-                break
-            enroll(app, area, area_id, npc_id)
             # 告知には生まれた後の名前を使う。LLM の答えのままにしない。
             # `120_` は既存の人物と重なる名前を生成の直前に改名する
             # （冒頭「改名された名前を控える」）。

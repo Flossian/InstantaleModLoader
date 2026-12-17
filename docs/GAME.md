@@ -644,7 +644,13 @@ app.world.characters     -> {id: Character}    Facility.owner はこの id（str
 ### 2.8 パーティ
 
 名簿の在り処と形は決めつけない。
-セーブでは `game_variables['party']` が `['player', '63', ...]` の id 配列だが、実行時に `app.party` から同じものが読めるとは限らず、`list` とも限らない（`{id: Character}` の辞書のこともある）。
+セーブでは `game_variables['party']` が `['player', '63', ...]` の id 配列だが、実行時に `app.party` から同じものが読めるとは限らず、`list` とも限らない。
+実機で見た形は、`app.party` と `app.escaped_member_in_battle` が `{id: Character}` の辞書、`app.original_party` と `app.surrendered_characters` がリスト。
+
+ロードでは、`World.__init__` の後に `game_variables['party']` の id から仲間を組む。
+並びはこの配列の順ではなく `world.characters` の順になる。
+会話の途中のセーブは `in_conversation` の id を `world.characters` から引くので、その人物が居ないと `update_character_image` の `KeyError` でゲームが落ちる。
+パーティの id に当たる人物が `npcs` に居ない場合は試していない。
 
 `ui.party_stores` / `pick_store`（`302_` が作り、`348_` が使う）が採っている手順:
 
@@ -3328,6 +3334,7 @@ BattleStartManager(app, 'specific', [<人物の id>])     # 自由行動で特�
 ```
 
 - 敵はその人物そのもの（`world.characters` の `Character`）。
+  戦闘の途中のセーブを読み直すと、敵は `current_enemy_data`（名前の鍵）から組まれた別の `Character` になり、`id` は None。
   戦闘で HP が 0 を割ったまま残る（`-7550/680` を実測）
 - 会話を閉じてから MOD が起こすと、終わり方は依頼の外の戦闘として `BattleEndManager`（`won` / `escaped`）になり、締めは `guard_battle_summarizer`。そのリクエストの system は「プレイヤーキャラはこのエリアで犯罪者として指名手配されている。
   先ほど衛兵に発見されて戦闘が始まり、そして終了した。」で固定されていて、相手が誰でも衛兵との戦闘として語る
@@ -3506,6 +3513,8 @@ npc_id = npcs.make_npc(app, fields, area_id, facility_id, write=write)   # 作�
 > 生データの置き場所は1つではない。
 > `app.world_dict['npcs']` と `app.save_data_dict['npcs']` は別の辞書で件数も違う。
 > `generate_character` が読むのは後者。
+> ロードのときは、`load_game_new` が返った後のフレームでも、これで街の人物を1人ずつ組み直す（呼び出し元は Clock に登録した lambda ← `post_idle`。2026-12-17 の実機）。
+> ロードの直後に `Character` へ直に書いた値（`.location` など）は、組み直された人物には残らない。
 > 既存の character id がキーになっている辞書を全部探して全部に書く。
 >
 > 採番も決め打たない。
@@ -4534,6 +4543,16 @@ NPC の記憶も進みも無い、初期化された同じ世界になる。
 
 骨格の NPC の持ち物には、MOD が仲間に持たせた品（`407_` の初期装備）が入っていた。
 新しい主人公の世界でも、その NPC の持ち物に装備されないまま残る。
+
+同じ理由で、MOD が骨格（`app.world_dict`）の名簿（`adventurer_npcs`）・居場所（`current_area` / `current_location`）・レベル・好感度を書き換えると、次の主人公の世界がその値から始まる。
+その周回だけの変化はセーブの側にだけ書く（ローダの `npcs.save_stores` / `set_location`、`npcs.enroll(..., skeleton=False)`。VERIFICATION.md §3.53）。
+好感度は、v1.22.0 までの `npcs.set_affinity` と v1.24.0 までの `npcs.make_npc` が骨格にも届かせていた。
+骨格には、関係の印（`同行中` など）・会話の回数・会話と出来事の記録（`current_log` / `life_log`）・依頼のダンジョンに居る居場所も残っていることがある（世界5つで確認）。
+残っていたのは、ほとんどが遊んでいる途中に作られた街の住人と、版9までの `320_` が募集したと見られる冒険者で、記録の日付は作られた頃に固まっている。
+作ったときに骨格とセーブへ同じ辞書を入れ、読み直すまでの変化が両方に届いたものと見ている（街の生成の側は推測。同じ辞書かは測っていない）。
+前から居る住人との会話と詳細の生成では、骨格に跡は入らなかった（VERIFICATION.md §3.53）。
+骨格の値は、遊ぶ人がセーブエディタなどで意図して書いたものかもしれず、残った記録とは見分けられない。
+ローダは骨格のこれらを書き換えず、新しい主人公の世界に初めから入っていたときにログへ1行出す（`npcs.install_trace_notice`。TECH.md §3.2.3）。
 
 MOD の保存データ（`state\<MOD>\`）を世界名だけで引くと、前の主人公が建てた建物や結んだ契約が新しい主人公に引き継がれる（`331_` の実機。新しい主人公が前の主人公の施設の出資者として迎えられた）。
 セーブと同じ寿命のものは 世界×主人公 で持つ（`state.playthrough_key`。TECH.md §5.4）。

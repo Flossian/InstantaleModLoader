@@ -26,6 +26,7 @@
   周回     … 世界名だけの台帳は見つけた時点の主人公へ移す。作り直した主人公には渡さない。
              別の主人公の周回が在る世界では移さない
 """
+import copy
 import importlib.util
 import io
 import json
@@ -156,7 +157,8 @@ class InstantaleApp:
         self.world = world
         self.player = player
         self.save_data_dict = save_data_dict
-        self.world_dict = save_data_dict
+        # 骨格はセーブと別の辞書（GAME.md §2.28）。同じ辞書にすると、骨格への書き込みに気付けない
+        self.world_dict = copy.deepcopy(save_data_dict)
         self.game_variables = {"party": ["player"]}
         self.moved = []
         self.in_conversation = None
@@ -1077,6 +1079,148 @@ def scene_load():
     check("落ちていない", not ctx.errors, ctx.errors)
 
 
+def give_homes(app, homes=None):
+    """素データに初期位置・職業・施設の種類を入れ、実行時の人物にも今の土地を入れる（骨格にも同じ物）。"""
+    for holder in (app.save_data_dict, app.world_dict):
+        for area_id, area in app.world.areas.items():
+            holder["areas"][area_id]["nodes"] = {"0": {"facilities": {
+                f.id: {"id": f.id, "facility_type": f.facility_type}
+                for node in area.nodes.values() for f in node.facilities.values()}}}
+        for npc_id, row in holder["npcs"].items():
+            home = (homes or {}).get(npc_id, ("0", G0))
+            row.update({"job": "adventure", "initial_location": {"area": home[0], "node": None, "facility": home[1]}})
+    for character in app.world.characters.values():
+        character.current_area = app.world.areas["0"]
+
+
+def put(app, fac, npc_id, area_id, facility_id, lists, skeleton=True):
+    """人を置き、名簿を `lists` の街だけにする（実行時・セーブ・骨格）。"""
+    character = app.world.characters[npc_id]
+    character.location.characters.remove(npc_id)
+    character.location = fac[area_id][facility_id]
+    character.location.characters.append(npc_id)
+    character.current_area = app.world.areas[area_id]
+    holders = [app.save_data_dict] + ([app.world_dict] if skeleton else [])
+    rosters = [(key, area.adventurer_npcs) for key, area in app.world.areas.items()]
+    for holder in holders:
+        holder["npcs"][npc_id].update({"current_area": area_id, "current_location": facility_id})
+        rosters += [(key, area["adventurer_npcs"]) for key, area in holder["areas"].items()]
+    for key, roster in rosters:
+        if npc_id in roster:
+            roster.remove(npc_id)
+        if key in lists:
+            roster.append(npc_id)
+
+
+def lists_of(app, npc_id):
+    """`(実行時, セーブ, 骨格)` の、その人が載っている街。"""
+    return (sorted(key for key, area in app.world.areas.items() if npc_id in area.adventurer_npcs),
+            sorted(key for key, area in app.save_data_dict["areas"].items() if npc_id in area["adventurer_npcs"]),
+            sorted(key for key, area in app.world_dict["areas"].items() if npc_id in area["adventurer_npcs"]))
+
+
+def load(ctx, app, new_game=False):
+    name = "start_game" if new_game else "load_game_new"
+    ctx.hooks["__main__:InstantaleApp." + name](lambda self, name: None, app, "w")
+    refresh(ctx, app)
+
+
+def scene_skeleton():
+    print("[世界の骨格]")
+    # 出発・帰還で骨格は1文字も変わらない。
+    module, ctx = fresh_mod(DEPART_CHANCE_PERCENT=100, LOCAL_CHANCE_PERCENT=0)
+    app, fac = make_world(affinities=(30, 30, 30, 30))
+    give_homes(app)
+    use(app)
+    before = copy.deepcopy(app.world_dict)
+    elapse(ctx, app, 30)
+    check("旅に出た", read_ledger() and any("1" in lists_of(app, n)[1] or not lists_of(app, n)[1] for n in read_ledger()))
+    check("出発で骨格は変わらない", app.world_dict == before)
+    elapse(ctx, app, 365)
+    check("帰還で骨格は変わらない", app.world_dict == before and "return:" in read_log(module))
+
+    # 前の版が崩した骨格から始めた新しい主人公。居ない街の名簿・どこにも無い人・旅先に立ったままの人。
+    homes = {"13": ("1", G1)}
+    module, ctx = fresh_mod()
+    app, fac = make_world(affinities=(0, 0, 0, 0, 0, 0))
+    give_homes(app, homes)
+    put(app, fac, "14", "0", G0, [])            # 旅の跡が無い人（ほかの MOD が作り、一覧に出さない人）
+    put(app, fac, "15", "1", I1, ["1"])         # 旅の跡が無い人（遊ぶ人が骨格を直して、別の街に置いた）
+    os.makedirs(os.path.dirname(ledger_path("前の主人公")), exist_ok=True)
+    with io.open(ledger_path("前の主人公"), "w", encoding="utf-8") as fh:
+        json.dump({"trips": {n: {"kind": "away", "dest_area": "1", "dest_facility": I1}
+                             for n in ("10", "11", "12", "13")}}, fh)
+    put(app, fac, "10", "0", G0, ["1"])
+    put(app, fac, "11", "0", G0, [])
+    put(app, fac, "12", "1", I1, [])
+    put(app, fac, "13", "1", G1, ["0", "1"])
+    app.world_dict["npcs"]["10"].update({"current_area": "1", "current_location": G1})
+    app.world_dict["npcs"]["11"].update({"current_area": "2", "current_location": G2})
+    # ローダが読み込みの間だけ骨格に置く、MOD の人物の写し。旅先に居ても直す相手ではない
+    app.world_dict["npcs"]["mod:320_x:a"] = dict(app.world_dict["npcs"]["10"], current_area="1", current_location=G1)
+    use(app)
+    load(ctx, app, new_game=True)
+    copy_row = app.world_dict["npcs"].pop("mod:320_x:a")
+    check("MOD の人物の写しには触らない", copy_row["current_area"] == "1"
+          and not any("mod:320_x:a" in area["adventurer_npcs"] for area in app.world_dict["areas"].values()), copy_row)
+    check("新しい主人公: 全員が初期位置の街の名簿だけに載る（実行時・セーブ・骨格）",
+          [lists_of(app, n) for n in ("10", "11", "12", "13")] == [(["0"],) * 3] * 3 + [(["1"],) * 3],
+          [lists_of(app, n) for n in ("10", "11", "12", "13")])
+    check("新しい主人公: 旅の跡が無く名簿に居ない人は、一覧に載せない", lists_of(app, "14") == ([], [], []),
+          lists_of(app, "14"))
+    check("新しい主人公: 旅の跡が無い人は、別の街に居ても動かさない（実行時・セーブ・骨格）",
+          lists_of(app, "15") == (["1"],) * 3 and app.world.characters["15"].location is fac["1"][I1]
+          and app.world_dict["npcs"]["15"]["current_area"] == "1", lists_of(app, "15"))
+    check("新しい主人公: 旅先に立ったままの人は帰る", app.world.characters["12"].location is fac["0"][G0])
+    rows = app.world_dict["npcs"]
+    check("骨格の居場所も戻る（街に居る分だけ。ダンジョンに居る分は触らない）",
+          (rows["10"]["current_area"], rows["10"]["current_location"], rows["12"]["current_area"],
+           rows["11"]["current_area"]) == ("0", G0, "0", "2"), rows)
+    log = read_log(module)
+    refresh(ctx, app)
+    load(ctx, app)
+    check("直した後は何もしない", read_log(module).count("mend:") == log.count("mend:"))
+
+    # 続きを読んだとき。見分けのつく分だけ直す。
+    module, ctx = fresh_mod()
+    app, fac = make_world(affinities=(0, 0, 0, 0, 0, 0), party_member="14")
+    give_homes(app, {"15": ("1", G1)})
+    put(app, fac, "10", "0", G0, ["1"])
+    put(app, fac, "11", "0", G0, [])            # 跡あり
+    put(app, fac, "12", "0", G0, [])            # 跡なし
+    put(app, fac, "13", "1", I1, [])            # 跡と同じ旅先に立ったまま
+    put(app, fac, "14", "1", G1, ["0"])         # 同行中
+    put(app, fac, "15", "0", I0, ["1"])         # 解散でほかの街に置かれた人（名簿は元の街のまま）
+    os.makedirs(os.path.dirname(ledger_path("前の主人公")), exist_ok=True)
+    trip = {"kind": "away", "origin_area": "0", "origin_facility": G0, "dest_area": "1", "dest_facility": I1}
+    retired = os.path.join(STATE_DIR, "_retired", WORLD_NAME, "20260101-000000", "npc_travel")
+    os.makedirs(retired, exist_ok=True)
+    with io.open(ledger_path("前の主人公"), "w", encoding="utf-8") as fh:
+        json.dump({"trips": {"10": trip, "13": trip}}, fh)
+    with io.open(os.path.join(retired, os.path.basename(ledger_path())), "w", encoding="utf-8") as fh:
+        json.dump({"trips": {}, "returned": {"11": {"trip": trip}}}, fh)
+    use(app)
+    load(ctx, app)
+    got = {n: lists_of(app, n)[:2] for n in ("10", "11", "12", "13", "14", "15")}
+    check("続き: 居ない街の名簿から元の街へ", got["10"] == (["0"], ["0"]), got)
+    check("続き: どこにも無い人は、旅の跡がある人だけ載せる", got["11"] == (["0"], ["0"]) and got["12"] == ([], []), got)
+    check("続き: 跡と同じ旅先に立ったままの人は帰る",
+          got["13"] == (["0"], ["0"]) and app.world.characters["13"].location is fac["0"][G0], got)
+    check("続き: 同行中の人と、ほかの街に置かれた人には触らない",
+          got["14"] == (["0"], ["0"]) and got["15"] == (["1"], ["1"])
+          and app.world.characters["15"].location is fac["0"][I0], got)
+
+    # 別の街の冒険者だけが載っている街（同梱の世界のデータ）は触らない。
+    module, ctx = fresh_mod()
+    app, fac = make_world(affinities=(0, 0, 0))
+    give_homes(app)
+    put(app, fac, "10", "0", G0, ["0", "1"])
+    use(app)
+    load(ctx, app)
+    check("出身の冒険者が居ない街の名簿は触らない", lists_of(app, "10") == (["0", "1"],) * 3, lists_of(app, "10"))
+    check("落ちていない", not ctx.errors, ctx.errors)
+
+
 def scene_store():
     print("[控え]")
     module, ctx = fresh_mod(DEPART_CHANCE_PERCENT=100, LOCAL_CHANCE_PERCENT=0)
@@ -1211,6 +1355,7 @@ def main():
     scene_capacity()
     scene_context()
     scene_load()
+    scene_skeleton()
     scene_store()
     scene_playthrough()
     scene_english()

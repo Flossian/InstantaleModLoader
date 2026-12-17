@@ -4,8 +4,10 @@
 仕様は DOC.md「勢力の刺客」、決めたことと根拠は VERIFICATION.md §3.98「勢力の刺客」。
 
 - 現れるのは、見られ方が敵対（設定で緊張も）の勢力が治める街に着いたとき。確率と、次に現れるまでの日数を設定で決める
-- 刺客は新しく作る（`336_` の同房の囚人と同じ形。LLM に人物を書かせ、`npcs.make_npc` で世界に入れ、
+- 刺客は新しく作る（LLM に人物を書かせ、雇えない ModNPC として世界に入れ、
   `generate_npc_detail` で HP・スキル・立ち絵を埋める。埋めないまま戦闘に出すと落ちる。GAME.md §2.23）。
+  セーブにも世界の骨格にも書かず、ローダが控えからロードのたびに戻す（TECH.md §5.7）。
+  前の版は `npcs.make_npc` でセーブに残る人物にしていた。その刺客（id が数字）は今も前と同じに扱う。
   役職は勢力の種類と説明から LLM が決める
 - 作るのは移動の処理の中で、作る間は待機表示を出す（`336_` の同房の囚人が刑の始まりの中で作るのと同じ）。
   背景の仕事で作ると、ゲームの保存が人物の一覧を舐めている間に人物が増えうる。
@@ -13,7 +15,7 @@
   勢力の街を出た・会話中・施設の画面でない（衛兵に見つかった）ときは、次にその勢力の街に着いたときに呼び止める
 - 会話の「会話を終了する」は文言を「受けて立つ」に変え、ほかのボタンは外す。押すと会話をゲーム自身の経路で閉じてから、
   その刺客との戦闘（`BattleStartManager(app, 'specific', [id])`。ゲームが自由行動で特定の相手と戦うときと同じ形）に入る
-- 勝ったら刺客は死ぬ（`config['is_dead']`。GAME.md §2.22）。その勢力からの見られ方と、その街の手配度が下がる。
+- 勝ったら刺客は世界から消え、討ったことは台帳に残る（前の版の刺客は `config['is_dead']`。GAME.md §2.22）。その勢力からの見られ方と、その街の手配度が下がる。
   逃げたら刺客は生きていて、次に同じ勢力の街に着いたときにまた現れる。負けたらゲームオーバー（ゲームのまま）。
   ゲームは依頼の外の戦闘を衛兵との戦闘として扱うので、手配度と戦闘の締めの語りをここで直す（GAME.md §2.20「特定の人物との戦闘」）
 - 第一声・相手の profile に足す文は足す先のプロンプトの言語の文にする（`lang/<言語>.json`。TECH.md §5.17）。
@@ -334,10 +336,10 @@ def install(env):
             return False
         title = fields.pop("title")
         fields["experience_level"] = level
-        npc_id = npcs.make_npc(app, fields, job["area"], job["facility"],
+        npc_id = modnpc.create(app, env.owner, fields, job["area"], job["facility"], hireable=False,
                                config={"level_of_detail": 1, "difficulty_level": difficulty}, write=write)
         if npc_id is None:
-            write("hunter: make_npc failed")
+            write("hunter: cannot put the hunter into the world")
             return False
         made = character(app, npc_id)
         detail = getattr(app, "generate_npc_detail", None)
@@ -346,8 +348,10 @@ def install(env):
                 detail(made)            # HP・スキル・立ち絵（埋めないまま戦闘に出すと落ちる）
             except Exception:
                 ctx.log_exc("town factions: generate_npc_detail failed for the hunter")
+            made = character(app, npc_id)       # ゲームは詳細を埋めた後に実体を作り直すことがある
         if made is not None:
             strengthen(made, level, boost)
+        modnpc.snapshot_all(app, write=write)   # 次の保存より前に落ちても、詳細を埋める前の姿で戻らないように
         name = ui.character_name(app, npc_id, fallback=fields["name"])
         with worlds.lock:
             ledger = worlds.load(key)
@@ -870,7 +874,7 @@ def install(env):
                     npc_id, end_type, hp, current, after))
                 return
             row["status"] = rules.HUNTER_DEAD
-            # 印はゲームの人物の config に立てる（刺客は npcs.make_npc で作ったゲームの人物。GAME.md §2.22）
+            # 前の版の刺客（セーブに居るゲームの人物）は印を立てるだけ（GAME.md §2.22）。今の刺客は下で世界から消す
             config = getattr(found, "config", None)
             if isinstance(config, dict):
                 config["is_dead"] = True
@@ -888,6 +892,8 @@ def install(env):
             ui.set_lawfulness(record, after)
         write("hunter: {} defeated ({}); dead, standing {} wanted {} -> {} (before the fight {})".format(
             npc_id, end_type, moves, current, after, fight["wanted"]))
+        if modnpc.is_mod_npc(npc_id):
+            modnpc.unregister(env.owner, npc_id, app=app, write=write)
         if changed:
             env.notify(key)
         screen.say(app, t(WIN_TEXT, faction=faction.get("name", ""),

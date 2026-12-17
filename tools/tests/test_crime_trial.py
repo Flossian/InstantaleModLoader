@@ -377,6 +377,77 @@ def scene_cellmate_abort():
     check("ギルドに置く", moved and moved[0][0] == "77" and moved[0][1] is guild, moved)
 
 
+def scene_cellmate_mod_npc():
+    print("== ModNPC の同房の囚人は、ローダの modnpc で置き直して一覧に載せる（cellmate）")
+    import threading
+    mod_id = "mod:{}:abc".format(cellmate.OWNER)
+    bucket, handlers, calls, wrapped = {}, {}, [], {}
+    order = []
+    people = {mod_id: types.SimpleNamespace(name="鉄拳のグレン")}
+
+    class App:
+        world_dict = {}
+        save_data_dict = {}
+
+        def remove_party_member(self, npc_id):
+            calls.append(("leave", npc_id))
+
+    app = App()
+    env = types.SimpleNamespace(
+        ctx=types.SimpleNamespace(wrap=lambda target, **k: (lambda fn: wrapped.setdefault(target, fn)),
+                                  log_exc=lambda *a: None),
+        write=lambda line: None,
+        screen=types.SimpleNamespace(paint_party=lambda a: None, say=lambda *a: order.append("say"),
+                                     when_idle=lambda *a, **k: None),
+        worlds=types.SimpleNamespace(playthrough=lambda a: "w", load=lambda key: bucket,
+                                     save=lambda key: None, lock=threading.RLock()),
+        cfg=types.SimpleNamespace(CELLMATE_ENABLED=True, CELLMATE_AFFINITY_PER_YEAR=10), owner="336",
+        on_refresh=lambda h: None, on_offer=lambda h: None, on_labels=lambda h: None,
+        on_prison=lambda kind, h: handlers.setdefault(kind, h))
+    ui, npcs, modnpc = cellmate.ui, cellmate.npcs, cellmate.modnpc
+    patches = [
+        (ui, "character_of", lambda a, npc_id: people.get(str(npc_id))),
+        (ui, "party_member_ids", lambda a: [mod_id]), (ui, "world_areas", lambda a: {"3": object()}),
+        (ui, "area_name", lambda a, x, fallback=None, limit=None: "石の町"),
+        (npcs, "enroll", lambda *a, **k: calls.append(("npcs.enroll",))),
+        (npcs, "affinity_of", lambda a, npc_id: 20),
+        (npcs, "set_affinity", lambda a, npc_id, value: order.append(("affinity", value))),
+        (modnpc, "install", lambda *a, **k: None), (modnpc, "adopt", lambda *a, **k: None),
+        (modnpc, "register", lambda *a, **k: None),
+        (modnpc, "enroll", lambda a, npc_id, area_id: calls.append(("enroll", npc_id, area_id)) or 1),
+        (modnpc, "settle", lambda a, npc_id, area_id, fid, write=None: calls.append(("settle", npc_id, area_id, fid))),
+        (cellmate.confinement, "declare", lambda *a, **k: None),
+    ]
+    real = [(holder, name, getattr(holder, name)) for holder, name, _fn in patches]
+    for holder, name, fn in patches:
+        setattr(holder, name, fn)
+
+    def mate(status):
+        bucket["cellmates"] = {mod_id: {"name": "鉄拳のグレン", "area": "3", "guild": "g3", "status": status,
+                                        "years": 2}}
+        del calls[:], order[:]
+        return bucket["cellmates"][mod_id]
+
+    try:
+        cellmate.install(env)
+        row = mate("breaking")
+        handlers["abort"](app)
+        check("決行が始まらなければ、仲間から外してギルドに置き、牢の中に戻す",
+              calls == [("leave", mod_id), ("settle", mod_id, "3", "g3")] and row["status"] == "jailed", calls)
+        row = mate("jailed")
+        handlers["exit"](app, "release")
+        check("出所したら modnpc の名簿に載せる（骨格に書く npcs.enroll は通らない）",
+              calls == [("enroll", mod_id, "3")] and row["status"] == "free", calls)
+        row = mate("jailed")
+        wrapped["__main__:ImprisonmentPhaseManager.execute"](
+            lambda self: order.append("game"), types.SimpleNamespace(app=app))
+        check("1年ぶんの好感度は、ゲームが年を進めて保存する前に上げ、文は後に出す",
+              order == [("affinity", 30), "game", "say"] and row["years"] == 3, order)
+    finally:
+        for holder, name, fn in real:
+            setattr(holder, name, fn)
+
+
 def scene_cellmate_limits():
     """作るときの欄の字数（言語ごとの表）と、罪状は控えに全文・会話の文脈でだけ切ること。"""
     print("== 同房の囚人の欄の字数と罪状（cellmate）")
@@ -385,6 +456,7 @@ def scene_cellmate_limits():
     bucket = {"cellmates": {}}
     people = {}
     made, said, asked, registered = [], [], [], {}
+    created, adopted = [], []
     wrapped = {}
 
     class App:
@@ -395,8 +467,9 @@ def scene_cellmate_limits():
     long_notes = "霧の深い港町。" * 100       # 700 字（前の版は 600 字で切っていた）
     answer = {}
 
-    def make_npc(a, fields, area_id, guild_id, config=None, write=None):
+    def create(a, owner, fields, area_id, guild_id, config=None, enrolled=True, write=None):
         made.append(fields)
+        created.append((owner, enrolled))
         people["88"] = types.SimpleNamespace(name=fields["name"])
         return "88"
 
@@ -425,7 +498,8 @@ def scene_cellmate_limits():
         (ui, "area_name", lambda a, x, fallback=None, limit=None: "石の町"),
         (ui, "character_name", lambda a, npc_id, fallback=None: fallback),
         (ui, "player_name", lambda a, fallback=None: "主人公"),
-        (npcs, "area_notes", lambda x: long_notes), (npcs, "make_npc", make_npc),
+        (npcs, "area_notes", lambda x: long_notes), (modnpc, "create", create),
+        (modnpc, "adopt", lambda owner, ctx, hireable=True, write=None: adopted.append((owner, hireable))),
         (modnpc, "names_in_use", lambda a: []), (modnpc, "install", lambda *a, **k: None),
         (modnpc, "register", lambda owner, kind, notes=None, write=None: registered.setdefault("notes", notes)),
         (llm, "create_structure", lambda *a, **k: None), (llm, "ask", ask),
@@ -446,6 +520,7 @@ def scene_cellmate_limits():
         cellmate.install(env)
         notes = registered.get("notes")
         check("会話の文脈の口がある", callable(notes))
+        check("雇える ModNPC の持ち主として名乗る", adopted == [(cellmate.OWNER, True)], adopted)
         # -- 日本語の世界: 欄の字数は前の版の値のまま
         ja_crime = "関所破り" + "と密輸" * 30                           # 94 字（上限 60 を超える）
         answer.update(name="鉄拳のグレン" + "ン" * 30, crime=ja_crime, profile="あ" * 450,
@@ -461,6 +536,7 @@ def scene_cellmate_limits():
         check("日本語: 関係の印は原文（前の版のまま）",
               fields.get("relationship", {}).get("player", {}).get("relationship") == [cellmate.RELATION_TAG],
               fields.get("relationship"))
+        check("雇える ModNPC で作り、冒険者の一覧にはまだ載せない", created[:1] == [(cellmate.OWNER, False)], created)
         check("日本語: 罪状は控えに全文", mate.get("crime") == ja_crime, mate)
         check("日本語: 物語欄の文に罪状の全文", said and ja_crime in said[0], said)
         note = notes({"app": app, "npc_id": "88", "lang": "ja"}) or ""
@@ -726,6 +802,7 @@ def main():
     scene_stolen()
     scene_cellmate()
     scene_cellmate_abort()
+    scene_cellmate_mod_npc()
     scene_cellmate_limits()
     scene_english()
     scene_english_world()

@@ -596,11 +596,11 @@ def apply(ctx):
         街は名簿か生まれた街、どちらも無ければ主人公がいま居る街。立場は台帳の住人の立場
         （判定前・その街の住人でない相手は従う住人。VERIFICATION.md §3.98「住人の立場」）。
         """
-        if not npc_id or modnpc.is_mod_npc(npc_id) or npc_id == "player":
-            return None, None
         hunted = rules.hunter_of(ledger, npc_id)
         if hunted is not None and hunted.get("status") in rules.HUNTER_ALIVE:
             return hunted.get("faction"), rules.MEMBER      # 刺客はその勢力の一員（どの街で会っても）
+        if not npc_id or modnpc.is_unhireable(npc_id) or npc_id == "player":
+            return None, None
         if npc_id in [str(x) for x in ui.party_member_ids(app)]:
             return None, None               # 仲間は主人公を個人として知っている
         home = home_town(app, npc_id)
@@ -645,6 +645,7 @@ def apply(ctx):
 
     modnpc.install(ctx, write=write)
     modnpc.register(owner, modnpc.ANY, notes=notes, write=write)
+    modnpc.adopt(owner, ctx, hireable=False, write=write)      # 刺客（hunter.py）をロードのたびに控えから戻す
 
     # ------------------------------------------------------------ 勢力の刺客（hunter.py）
     hunter_note = hunter.install(types.SimpleNamespace(

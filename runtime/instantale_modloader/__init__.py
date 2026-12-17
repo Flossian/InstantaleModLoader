@@ -73,7 +73,7 @@ import time
 import traceback
 import uuid
 
-__version__ = "1.25.0"
+__version__ = "1.24.1"
 
 # mod との契約。`mod.json` の "api" がこれと突き合わされる。
 #
@@ -1393,7 +1393,7 @@ MERGED_MODS = {
     }),                                                     # v1.22.0
     # v1.23.0（406 は設定を持たない）。v1.24.0 で 136 の `USER_ROLE_FIX` を外し、補いはいつも効く
     "406_user_role_fix": ("136_cloud_model_override", None, {}),
-    # v1.25.0（3本とも設定を持たず、遊び方を変えない修正なので、切っていても引き継がない）
+    # v1.24.1（3本とも設定を持たず、遊び方を変えない修正なので、切っていても引き継がない）
     "140_fix_busy_dots_speed": ("152_fix_small_bugs", None, {}),
     "148_fix_enemy_panel_crash": ("152_fix_small_bugs", None, {}),
     "149_fix_injury_after_load": ("152_fix_small_bugs", None, {}),
@@ -2830,6 +2830,9 @@ def _boot(out_dir: str) -> dict:
             try:
                 _loads.install(ctx, _loads.NEW_GAME, log)
                 _loads.install_new_player(ctx, log)
+                # 新しい主人公の世界に、主人公と関わった記録が初めから入っていたらログに出す（書き換えない）。
+                from . import npcs as _npcs
+                _npcs.install_trace_notice(ctx, log)
             finally:
                 _registry.end_mod()
         except BaseException:

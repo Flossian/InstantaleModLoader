@@ -63,7 +63,7 @@ All of these are defaults at reservation time and can be changed per reservation
 
 The NPCs made remain in the save as the game's own `npcs` entries.
 They do not disappear even if you remove the MOD (this falls outside "removing the MOD restores everything completely").
-It has the same nature as `320_guild_adventurer_recruit`, and when you want to remove them, you can delete them in the save editor.
+When you want to remove them, you can delete them in the save editor.
 
 ## Troubleshooting
 
@@ -76,4 +76,4 @@ It has the same nature as `320_guild_adventurer_recruit`, and when you want to r
 | The list of worlds is empty | The save location has not been found. The default is `%LOCALAPPDATA%\Darmabeko\Instantale\saves\`. If it is elsewhere, point to it with the environment variable `IML_INSTANTALE_DATA` |
 | Memories are not carried over | Check whether "Carry over what they remember" was ON at reservation time. Even if ON, there is nothing to copy if the original world has no record (a world without `311_` / `403_` installed, for example) |
 
-<!-- ja-source: 0=da39a3ee5e 1=0bfad942cc 2=faa50e0a32 3=28db468ff6 4=d973d2e9d5 5=871bc645ce 6=062d2afd2f -->
+<!-- ja-source: 0=da39a3ee5e 1=0bfad942cc 2=faa50e0a32 3=28db468ff6 4=d973d2e9d5 5=9f540a0755 6=062d2afd2f -->

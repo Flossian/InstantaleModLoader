@@ -116,9 +116,7 @@ def apply(ctx):
         書くのは全部の欄（`npcs.set_affinity` と同じ置き場。世界の骨格には書かない）。
         """
         rows = [npcs.player_row(ui.character_of(app, npc_id))]
-        for where, store in npcs.npc_stores(app):
-            if "characters" in where.rsplit(".", 1)[-1] or "world_dict" in where:
-                continue
+        for _where, store in npcs.save_stores(app):
             rows.append(npcs.player_row(store.get(npc_id) if isinstance(store, dict) else None))
         seen, unique = set(), []
         for row in rows:

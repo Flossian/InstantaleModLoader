@@ -163,7 +163,7 @@ def apply(ctx):
     def begin(talk):
         """この要約に判定を足すなら決まりの文、足さないなら None。"""
         npc_id, name, character = talk["npc_id"], talk["name"], talk["character"]
-        if not npc_id or modnpc.is_mod_npc(npc_id) or npc_id == "player":
+        if not npc_id or modnpc.is_unhireable(npc_id) or npc_id == "player":
             return None
         if npcs.affinity_value(character) is None:
             write("skip: {} ({}) has no affinity".format(name, npc_id))

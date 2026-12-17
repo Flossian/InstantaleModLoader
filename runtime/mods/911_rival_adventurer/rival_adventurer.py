@@ -40,7 +40,7 @@ import re
 from instantale_modloader import (arrivals, choices, durations, frames, i18n, jobs, llm, loads, modfacility, modnpc,
                                   npcs, quest_claims, quest_ends, state as loader_state, talk_affinity, ui)
 from instantale_modloader import board as quest_board   # 包みの関数 `board`（掲示板を開く）と名前が重なるので別名
-from instantale_modloader.npcs import npc_stores, save_npcs
+from instantale_modloader.npcs import save_npcs, save_stores
 
 from . import rivalry
 
@@ -627,7 +627,10 @@ def apply(ctx):
         return stance_announce(app, bucket, stance) if stance else ""
 
     def raise_level(app, npc_id):
-        """Lv を `LEVEL_STEP` 上げる。実行時の Character と素データの両方へ。上げた後の Lv を返す。"""
+        """Lv を `LEVEL_STEP` 上げる。実行時の Character とセーブの素データの両方へ（世界の骨格には書かない）。
+
+        上げた後の Lv を返す。
+        """
         before = level_of(app, npc_id)
         if before is None:
             return None
@@ -637,9 +640,7 @@ def apply(ctx):
         character = ui.character_of(app, npc_id)
         if character is not None:
             character.experience_level = after
-        for where, holder in npc_stores(app):
-            if "characters" in where.rsplit(".", 1)[-1]:
-                continue                # 実行時の名簿。素データではない
+        for _where, holder in save_stores(app):
             data = holder.get(str(npc_id))
             if isinstance(data, dict):
                 data["experience_level"] = after

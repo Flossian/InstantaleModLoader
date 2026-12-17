@@ -202,6 +202,8 @@ class LayeredRegistry(object):
             entry["spawned"] = bool(changes["spawned"])
         if "place" in changes:
             entry["place"] = list(changes["place"]) if changes["place"] else None
+        for key in changes.keys() - {"snapshot", "spawned", "place"}:
+            entry[key] = copy.deepcopy(changes[key])    # モジュールだけが使う項目（`modnpc` のパーティと名簿）
 
     def drop_persisted(self, app, owner, entity_id) -> bool:
         """その持ち主の1件ぶんの控えを消して書き出す。消して書けたら True。"""

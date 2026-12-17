@@ -16,11 +16,15 @@
   窓口   … 誰にでも効く層と notes が1つの複製にまとまる
   捨てる … 世界が変わると実体は捨て、層は残す
   飲む   … 層のフックが投げても関所は止まらない
+  雇う   … `hireable` の人だけ仲間になれ、保存の間はパーティと名簿からも消え、
+           ロード（`World.__init__` の途中）と注入し直しで控えから元の場所へ戻る
+  控える … `adopt(hireable=False)` の人も控えから戻り、ゲームが実体を組み直しても元の施設に立つ
 
 背景: セーブに残さないことを守っているのは保存の直前に隠す1箇所だけ
 （`modnpc` の冒頭）。ここが抜けると `mod:` の id がセーブに焼かれ、
 MOD を外した後も残る。
 """
+import copy
 import io
 import json
 import os
@@ -33,7 +37,7 @@ RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import modnpc, patch  # noqa: E402
+from instantale_modloader import modnpc, patch, ui  # noqa: E402
 
 ABILITY_KEYS = ("strength", "dexterity", "constitution", "intelligence",
                 "wisdom", "charisma")
@@ -190,6 +194,383 @@ def make_app():
 def check(label, cond):
     print("  {} {}".format("ok  " if cond else "FAIL", label))
     return bool(cond)
+
+
+def make_hire_app(save=None):
+    """雇える人物の検査の世界。`generate_character` と `move_npc_to_facility` を持ち、パーティは辞書（実機の形）。"""
+    save = save or {"npcs": {"7": {"name": "宿の主"}, "8": {"name": "仲間"}},
+                    "world_data": {"name": "雇う世界"}, "player_data": {"name": "雇い主"},
+                    "game_variables": {"party": ["player", "8"], "original_party": ["player", "8"]}}
+    guild = FakeFacility("27")
+    area = FakeArea({"27": guild})
+    area.adventurer_npcs = ["8"]
+    tavern = FakeArea({"30": FakeFacility("30")})
+    tavern.adventurer_npcs = []
+    area.id, tavern.id = "0", "1"
+    people = {}
+    for key, row in save["npcs"].items():
+        people[key] = FakeCharacter(name=row["name"], original_ability_scores=dict.fromkeys(ABILITY_KEYS))
+        people[key].config = {"is_dead": False}
+    world = FakeWorld(people, {"0": area, "1": tavern})
+    app = types.SimpleNamespace(
+        world=world, save_data_dict=save, player=types.SimpleNamespace(name="雇い主", id="player"),
+        world_dict={"npcs": {}, "areas": {"0": {"adventurer_npcs": ["8"]}, "1": {"adventurer_npcs": []}},
+                    "world_data": {"name": "雇う世界"}},
+        buttons=[], buttons_backup=[], in_conversation=False, escaped_member_in_battle={}, surrendered_characters=[])
+    app.party = {key: people.get(key, app.player) for key in save["game_variables"]["party"]}
+    app.original_party = list(save["game_variables"]["original_party"])
+
+    def generate_character(npc_id, data):
+        scores = data["ability_scores"]
+        made = FakeCharacter(**dict({key: copy.deepcopy(value) for key, value in data.items()},
+                                    original_ability_scores={key: scores[key] for key in ABILITY_KEYS}))
+        for key, row in (data.get("inventory") or {}).items():      # 本体は持ち物もここで組む
+            made.inventory.inventory[key] = FakeItem(row, key, made)
+        world.characters[npc_id] = made
+        return made
+
+    def move(npc_id, character, facility, node=None, register_facility=True):
+        character.location = facility
+        character.current_area = next(a for a in world.areas.values()
+                                      if facility in a.nodes["0"].facilities.values())
+
+    world.generate_character = generate_character
+    app.move_npc_to_facility = move
+    app.add_party_member = lambda npc_id: app.party.__setitem__(npc_id, world.characters[npc_id])
+    app.remove_party_member = lambda npc_id: app.party.pop(npc_id, None)
+    return app
+
+
+def check_hireable():
+    """雇える人物（`create` / `adopt`）。"""
+    ok = True
+    owner = "320_hire"
+    ctx = types.SimpleNamespace(wrap=lambda *a, **k: (lambda func: func), log=lambda *a, **k: None,
+                                log_exc=lambda *a, **k: None, on_ready=lambda *a, **k: (lambda func: func),
+                                resolve=lambda target: (None, None, None))
+    modnpc.purge()
+    print("雇う: 既定は雇えない")
+    plain_id = modnpc.register(owner, key="clerk", fields={"name": "受付"})
+    ok &= check("`hireable` を渡さなければ雇えない",
+                not modnpc.is_hireable(plain_id) and modnpc.is_unhireable(plain_id))
+    modnpc.register("330_other", npc_id=plain_id, hireable=True)
+    ok &= check("ほかの MOD の層では雇えるようにならない", not modnpc.is_hireable(plain_id))
+    ok &= check("本物の人物はどちらでもない", not modnpc.is_hireable("8") and not modnpc.is_unhireable("8"))
+    modnpc.purge()
+
+    print("雇う: 作る")
+    modnpc.adopt(owner, ctx)
+    app = make_hire_app()
+    hired = modnpc.create(app, owner, {"name": "剣士", "job": "adventure"}, "0", "27",
+                          config={"difficulty_level": 12})
+    ok &= check("作れて、雇える", hired is not None and modnpc.is_hireable(hired) and not modnpc.is_unhireable(hired))
+    person = app.world.characters.get(hired)
+    ok &= check("ゲームの組み立てを通り、施設に居る",
+                person is not None and getattr(person.location, "id", None) == "27")
+    ok &= check("名簿に載る", hired in app.world.areas["0"].adventurer_npcs
+                and hired in app.world_dict["areas"]["0"]["adventurer_npcs"])
+
+    print("雇う: 保存の間はどこにも見えない")
+    app.add_party_member(hired)
+    app.original_party.append(hired)
+    app.escaped_member_in_battle[hired] = person
+    person.current_hp = 33
+    person.inventory.inventory["item_1"] = FakeItem({"name": "剣", "item_type": "weapon"}, "item_1", person)
+    party = app.party
+    modnpc.snapshot_all(app)
+    hidden = modnpc.hide(app)
+    seen = {"party": list(app.party), "original": list(app.original_party),
+            "escaped": list(app.escaped_member_in_battle), "people": list(app.world.characters),
+            "plain": list(app.save_data_dict["npcs"]), "roster": list(app.world.areas["0"].adventurer_npcs),
+            "raw": list(app.world_dict["areas"]["0"]["adventurer_npcs"])}
+    still = app.party.get(hired)
+    modnpc.restore(app, hidden)
+    ok &= check("パーティ・名簿・素データのどれにも出ない", not any(hired in store for store in seen.values()))
+    ok &= check("ほかの仲間は残る", seen["party"] == ["player", "8"] and seen["original"] == ["player", "8"])
+    ok &= check("保存の間も id では引ける", still is person)
+    ok &= check("済んだら元の辞書に戻る", app.party is party and list(app.party) == ["player", "8", hired]
+                and app.original_party == ["player", "8", hired] and hired in app.escaped_member_in_battle
+                and hired in app.world.areas["0"].adventurer_npcs)
+    app.in_conversation = hired
+    hidden = modnpc.hide(app)
+    talking = (app.in_conversation, hired in list(app.party), hired in app.world.areas["0"].adventurer_npcs)
+    modnpc.restore(app, hidden)
+    app.in_conversation = False
+    ok &= check("会話中は相手の id だけ残し、パーティと名簿からは外す", talking == (hired, False, False))
+    entry = modnpc._persisted_entry(app, owner, hired)
+    ok &= check("控えに居場所・パーティの位置と人数・名簿が入る",
+                entry["place"][:2] == ["0", "27"] and entry["party"] == [2, 3]
+                and entry["original_party"] == [2, 3] and entry["rosters"] == ["0"])
+
+    def reload(party=("player", "8"), player="雇い主"):
+        """再起動に当たる。登録簿を空にし、セーブの中身だけから世界を組み直す。"""
+        modnpc.registry().clear()
+        modnpc.adopt(owner, ctx)
+        fresh = make_hire_app({"npcs": {"7": {"name": "宿の主"}, "8": {"name": "仲間"}, "9": {"name": "新顔"}},
+                               "world_data": {"name": "雇う世界"}, "player_data": {"name": player},
+                               "game_variables": {"party": list(party), "original_party": ["player", "8"]}})
+        world, plain = fresh.world, fresh.world_dict
+        # `World.__init__` の途中。`app` からはまだ世界も骨格も見えない
+        fresh.world, fresh.world_dict = None, None
+        modnpc.restore_world(fresh, world=world, save_data_dict=fresh.save_data_dict)
+        listed = list(fresh.save_data_dict["game_variables"]["party"])
+        fresh.world, fresh.world_dict = world, plain
+        modnpc.rejoin(owner, fresh)
+        return fresh, listed
+
+    print("雇う: ロードで戻る")
+    back, listed = reload()
+    person = back.world.characters.get(hired)
+    ok &= check("実体・HP・持ち物が戻る", person is not None and person.current_hp == 33
+                and "item_1" in modnpc.items_of(person))
+    ok &= check("ゲームが仲間を組む前のセーブの並びに id が戻る", listed == ["player", "8", hired])
+    ok &= check("名簿にも載り、二重にならない",
+                back.world.areas["0"].adventurer_npcs.count(hired) == 1
+                and back.world_dict["areas"]["0"]["adventurer_npcs"].count(hired) == 1)
+    _back, listed = reload(party=("player", "8", "9"))
+    ok &= check("外している間に別の人を雇って人数が埋まっていれば、パーティへは戻さない",
+                listed == ["player", "8", "9"] and hired in _back.world.characters)
+
+    other, listed = reload(player="次の主人公")
+    ok &= check("同じ世界の別の主人公には出てこない", hired not in other.world.characters and listed == ["player", "8"]
+                and hired not in other.world.areas["0"].adventurer_npcs)
+
+    print("雇う: 世界に居る人の名簿は、控えでなくいまの土地に合わせる")
+    back, _listed = reload()
+    for roster in (back.world.areas["0"].adventurer_npcs, back.world_dict["areas"]["0"]["adventurer_npcs"]):
+        roster.remove(hired)                # ほかの MOD（旅など）が外した
+    modnpc.rejoin(owner, back)
+    ok &= check("注入し直しの後の `rejoin` が載せ直さない",
+                hired not in back.world.areas["0"].adventurer_npcs
+                and hired not in back.world_dict["areas"]["0"]["adventurer_npcs"])
+
+    print("雇う: 外すと居なくなり、注入し直すと戻る")
+    back, _listed = reload()
+    back.add_party_member(hired)
+    modnpc.purge(back)
+    ok &= check("`purge` で世界・パーティ・名簿から居なくなる",
+                hired not in back.world.characters and hired not in back.party
+                and hired not in back.world.areas["0"].adventurer_npcs
+                and hired not in back.save_data_dict["npcs"])
+    modnpc.adopt(owner, ctx)
+    ok &= check("`rejoin` で仲間に戻る", modnpc.rejoin(owner, back) == [hired] and hired in back.party
+                and getattr(back.world.characters[hired].location, "id", None) == "27"
+                and hired in back.world.areas["0"].adventurer_npcs)
+    print("雇う: 持ち主が `adopt` していなければ戻さない")
+    modnpc.registry().clear()
+    getattr(sys, modnpc.ADOPT_ATTR).clear()
+    gone = make_hire_app()
+    modnpc.restore_world(gone, world=gone.world, save_data_dict=gone.save_data_dict)
+    ok &= check("MOD を外すと居ない", hired not in gone.world.characters)
+    ok &= check("控えは残る", modnpc._persisted_entry(gone, owner, hired)["spawned"] is True)
+    modnpc.purge()
+    return ok
+
+
+def check_kept():
+    """遊んでいる間に作る、雇えない人物（`create(hireable=False)` / `adopt(hireable=False)`。339 の刺客）。"""
+    ok = True
+    owner = "339_kept"
+    ctx = types.SimpleNamespace(wrap=lambda *a, **k: (lambda func: func), log=lambda *a, **k: None,
+                                log_exc=lambda *a, **k: None, on_ready=lambda *a, **k: (lambda func: func),
+                                resolve=lambda target: (None, None, None))
+    modnpc.purge()
+    print("控える: 作る")
+    modnpc.adopt(owner, ctx, hireable=False)
+    app = make_hire_app()
+    made = modnpc.create(app, owner, {"name": "刺客"}, "0", "27", config={"difficulty_level": 12}, hireable=False)
+    person = app.world.characters.get(made)
+    ok &= check("作れて、雇えない", made is not None and modnpc.is_unhireable(made))
+    ok &= check("施設に居て、冒険者の名簿には載らない", getattr(person.location, "id", None) == "27"
+                and made not in app.world.areas["0"].adventurer_npcs)
+    person.current_hp = 41
+    modnpc.snapshot_all(app)
+
+    def reload(rebuilt=True):
+        """再起動に当たる。`rebuilt` なら、置いた後でゲームが素データから実体を組み直す（実機）。"""
+        modnpc.registry().clear()
+        modnpc.adopt(owner, ctx, hireable=False)
+        fresh = make_hire_app()
+        entrance = FakeFacility("0")
+        world, plain = fresh.world, fresh.world_dict
+        fresh.world, fresh.world_dict = None, None
+        modnpc.restore_world(fresh, world=world, save_data_dict=fresh.save_data_dict)
+        fresh.world, fresh.world_dict = world, plain
+        if rebuilt and made in world.characters:
+            old = world.characters[made]
+            again = world.characters[made] = FakeCharacter(
+                name=old.name, original_ability_scores=old.original_ability_scores, config=old.config)
+            again.current_hp, again.location = old.current_hp, entrance
+        modnpc.rejoin(owner, fresh)
+        return fresh
+
+    print("控える: ロードで戻る")
+    for rebuilt in (False, True):
+        back = reload(rebuilt)
+        person, guild = back.world.characters.get(made), back.world.areas["0"].nodes["0"].facilities["27"]
+        ok &= check("HP が戻り、元の施設に1人だけ居る（ゲームの組み直し: {}）".format(rebuilt),
+                    person is not None and person.current_hp == 41 and person.location is guild
+                    and guild.characters.count(made) == 1)
+    print("控える: ロードが返った後の組み直しでも、その場で据え直す")
+    hooks = {}
+    modnpc._install(types.SimpleNamespace(wrap=lambda target, **k: (lambda func: hooks.setdefault(target, func))), None)
+    find_app, ui.find_app = ui.find_app, lambda: back
+
+    def rebuild(world, npc_id, data=None):
+        world.characters[npc_id] = FakeCharacter(name="刺客", original_ability_scores=dict.fromkeys(ABILITY_KEYS))
+        world.characters[npc_id].location = FakeFacility("0")
+        return world.characters[npc_id]
+
+    try:
+        person = hooks[modnpc.GENERATE_TARGET](rebuild, back.world, made, {})
+        other = hooks[modnpc.GENERATE_TARGET](rebuild, back.world, "8", {})
+    finally:
+        ui.find_app = find_app
+    ok &= check("雇えない人は元の施設に立ち、ゲームの人物には触らない", person.location is guild
+                and guild.characters.count(made) == 1 and other.location.id == "0")
+    print("控える: 注入し直しても、居る実体を使い続ける")
+    person.current_hp = 5
+    generation = getattr(patch, "_generation", None)
+    patch._generation = (generation or 0) + 1
+    try:
+        modnpc.adopt(owner, ctx, hireable=False)
+        modnpc.rejoin(owner, back)
+        modnpc.spawn(back, made)
+        ok &= check("実体も HP も変わらない", back.world.characters[made] is person and person.current_hp == 5
+                    and person.location is guild)
+    finally:
+        patch._generation = generation
+    modnpc.adopt(owner, ctx, hireable=False)
+    modnpc.purge(back)
+    modnpc.adopt(owner, ctx, hireable=False)
+    ok &= check("外した後に注入し直すと、控えから元の施設に戻る", modnpc.rejoin(owner, back) == [made]
+                and back.world.characters[made].location is guild)
+    print("控える: 写しの無い控えからは組まない")
+    snapshot = copy.deepcopy(modnpc._persisted_entry(back, owner, made)["snapshot"])
+    modnpc._persist(back, owner, made, snapshot=None)
+    ok &= check("作る途中で落ちた人は戻さない", made not in reload().world.characters)
+    modnpc._persist(back, owner, made, snapshot=snapshot)
+    modnpc.unregister(owner, made, app=reload())
+    ok &= check("`unregister` で控えからも消え、次のロードで戻らない", made not in reload().world.characters)
+    modnpc.purge()
+    return ok
+
+
+def check_saving():
+    """保存は別スレッドで走る。その間の読み書きと、重なった保存。"""
+    ok = True
+    owner = "320_hire"
+    ctx = types.SimpleNamespace(wrap=lambda *a, **k: (lambda func: func), log=lambda *a, **k: None,
+                                log_exc=lambda *a, **k: None, on_ready=lambda *a, **k: (lambda func: func),
+                                resolve=lambda target: (None, None, None))
+    modnpc.purge()
+    heard = []
+    modnpc.adopt(owner, ctx, on={"conversation_end": lambda info: heard.append(info["npc_id"])})
+    app = make_hire_app()
+    roster = app.world.areas["0"].adventurer_npcs
+    one, two = [modnpc.create(app, owner, {"name": name, "job": "adventure"}, "0", "27") for name in ("剣士", "弓手")]
+
+    print("保存の間: `adopt` のフックは作ったばかりの人にも効く")
+    modnpc.fire("conversation_end", app, one)
+    ok &= check("読み直さなくても呼ばれる", heard == [one])
+
+    print("保存の間: 仲間のまま扱われる")
+    app.add_party_member(one)
+    app.add_party_member(two)
+    party = app.party
+    app.in_conversation = one
+    hidden = modnpc.hide(app)
+    ok &= check("反復では誰も見えない", list(app.party) == ["player", "8"])
+    ok &= check("会話の相手が居ても、全員を id で引ける", one in app.party and app.party.get(two) is not None)
+    ok &= check("`ui.party_member_ids` は隠した仲間も数える", ui.party_member_ids(app) == ["8", one, two])
+    modnpc.restore(app, hidden)
+    app.in_conversation = False
+    ok &= check("済んだら元の辞書", app.party is party and list(party) == ["player", "8", one, two])
+
+    print("保存の間: 書き換えが残る")
+    hidden = modnpc.hide(app)
+    roster.append("9")
+    roster.remove("8")
+    app.party[one] = app.world.characters[one]       # 詳細生成の後など、ゲームが同じ id に入れ直す
+    late = modnpc.create(app, owner, {"name": "新人", "job": "adventure"}, "0", "27")
+    seen = list(app.party) + roster + list(app.world.characters) + list(app.save_data_dict["npcs"])
+    modnpc.restore(app, hidden)
+    ok &= check("隠している間に入れ直した人も、作った人も保存には見えない", not any(modnpc.is_mod_npc(n) for n in seen))
+    ok &= check("名簿に足した人と外した人はそのまま、隠した人は戻る", roster == ["9", one, two, late])
+    modnpc.unregister(owner, late, app=app)
+
+    app.party = {"8": app.party["8"], one: party[one], "player": party["player"], two: party[two]}
+    app.escaped_member_in_battle = {}
+    hidden = modnpc.hide(app)
+    moved = ui.player_to_front(app)
+    modnpc.restore(app, hidden)
+    ok &= check("主人公を先頭へ置き直せる。隠した仲間も残る", moved and list(app.party) == ["player", "8", one, two])
+    held = {"8": app.party.pop("8"), two: app.party.pop(two)}
+    app.escaped_member_in_battle = held
+    hidden = modnpc.hide(app)
+    back, missing = ui.return_escaped(app)
+    modnpc.restore(app, hidden)
+    ok &= check("預かりの全員が仲間へ戻り、預かりは空になる", back == ["8", two] and not missing
+                and list(app.party) == ["player", one, "8", two] and app.escaped_member_in_battle == {})
+    view = modnpc._RosterView({"8": 1, one: 2}, [one])
+    view.clear()
+    ok &= check("見えている分だけを集めて空にする側は、隠した人を消さない", view.source == {one: 2} and one in view)
+    enemies = {"1": "a", one: "b", "2": "c"}
+    app.current_enemy_dict = enemies
+    hidden = modnpc.hide(app)
+    seen = list(enemies)
+    enemies.pop("2")
+    enemies["3"] = "d"
+    modnpc.restore(app, hidden)
+    ok &= check("敵の欄も、外した分だけ戻る", seen == ["1", "2"] and list(enemies.items()) ==
+                [("1", "a"), (one, "b"), ("3", "d")])
+    app.current_enemy_dict = {}
+
+    print("保存の間: 重なった保存")
+    roster[:] = ["8", one, two]
+    first = modnpc.hide(app)
+    modnpc.snapshot_all(app)
+    second = modnpc.hide(app)
+    entry = modnpc._persisted_entry(app, owner, two)
+    ok &= check("隠している間の控えにも、仲間と名簿が入る", entry["party"] == [3, 4] and entry["rosters"] == ["0"])
+    modnpc.restore(app, first)
+    ok &= check("先に終わっても、もう片方が書いている間は隠したまま", list(app.party) == ["player", "8"] and roster == ["8"])
+    modnpc.restore(app, second)
+    ok &= check("最後に終わったら全部戻る", list(app.party) == ["player", one, "8", two] and roster == ["8", one, two]
+                and not isinstance(app.party, modnpc._RosterView)
+                and not isinstance(app.world.characters, modnpc._RosterView)
+                and not isinstance(app.save_data_dict["npcs"], modnpc._RosterView))
+    modnpc.restore(app, second)
+    ok &= check("二度戻しても変わらない", list(app.party) == ["player", one, "8", two] and roster == ["8", one, two])
+
+    print("戦闘で逃げた仲間")
+    app.escaped_member_in_battle = {two: app.party.pop(two)}
+    modnpc.snapshot_all(app)
+    entry = modnpc._persisted_entry(app, owner, two)
+    ok &= check("預かりに居ることを控える", entry["party"] is None and entry["escaped"] == [0, 1, 3])
+    battle = {"party": ["player", "8"], "escaped_member_in_battle": [], "in_battle": True}
+    modnpc._return_to_party(two, entry, battle)
+    ok &= check("戦闘の途中のセーブなら預かりへ戻る", battle["escaped_member_in_battle"] == [two]
+                and battle["party"] == ["player", "8"])
+    after = {"party": ["player", one, "8"], "escaped_member_in_battle": [], "in_battle": False}
+    modnpc._return_to_party(two, entry, after)
+    ok &= check("外して戦闘を終えたセーブなら仲間へ戻る", after["party"] == ["player", one, "8", two]
+                and after["escaped_member_in_battle"] == [])
+    full = {"party": ["player", one, "8", "9"], "escaped_member_in_battle": [], "in_battle": False}
+    modnpc._return_to_party(two, entry, full)
+    ok &= check("人数が埋まっていれば戻さない", two not in full["party"])
+
+    print("雇える人を `unregister` する")
+    modnpc.unregister(owner, two, app=app)
+    modnpc.unregister(owner, one, app=app)
+    ok &= check("仲間・預かり・名簿・世界のどこにも残らない", not any(
+        one in store or two in store for store in (
+            app.party, app.escaped_member_in_battle, roster, app.world_dict["areas"]["0"]["adventurer_npcs"],
+            app.world.characters, app.save_data_dict["npcs"], app.world.areas["0"].nodes["0"].facilities["27"].characters)))
+    ok &= check("控えからも消える", modnpc._persisted_entry(app, owner, one) is None)
+    getattr(sys, modnpc.ADOPT_ATTR).clear()
+    modnpc.purge()
+    return ok
 
 
 def main():
@@ -733,6 +1114,10 @@ def main():
     ok &= check("app から決まる鍵の控えには書かない",
                 modnpc._persisted_entry(app3, "229_probe", keyed_id) is None)
     modnpc.unregister("229_probe", keyed_id, app=app3)
+
+    ok &= check_hireable()
+    ok &= check_kept()
+    ok &= check_saving()
 
     print("片付け: purge で登録簿が空になる")
     modnpc.register("229_probe", key="clerk", fields={"name": "受付"})

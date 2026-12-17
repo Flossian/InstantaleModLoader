@@ -1416,6 +1416,106 @@ app.in_battle = None
 check("例外が無い（街と記録）", not ctx6.errors, ctx6.errors)
 ctx5, end_hook5 = ctx6, end_hook6       # 後ろの節は ctx5 の包みを呼ぶ。当て直した今の世代に付け替える（窓口の答えは今の世代のもの）
 
+print("[流れ] 刺客は雇えない ModNPC（作る → 受けて立つ → 討つと世界から消える）")
+
+
+class Facility:
+    def __init__(self, facility_id):
+        self.id, self.characters, self.owner = facility_id, [], None
+
+
+def build_hunter(**fields):
+    made = Character(None, None)
+    made.__dict__.update({k: v for k, v in fields.items() if k != "inventory"})
+    made.config = dict(fields.get("config") or {}, is_dead=False)
+    made.max_hp = made.original_max_hp = made.current_hp = 100
+    return made
+
+
+module, ctx, app = fresh()
+notes_fn()({"app": app, "npc_id": "30"})
+hunter_mod = sys.modules[MOD_NAME + ".hunter"]
+settings = getattr(sys, module.SETTINGS_STORE_ATTR)
+from instantale_modloader.state import world_key  # noqa: E402
+record = settings.load(world_key(app))
+record["HUNTER_HOSTILE_RATE"], record["HUNTER_WARY_RATE"], record["HUNTER_GAP_DAYS"] = 100, 100, 0
+record["HUNTER_GAP_SPREAD_DAYS"], record["HUNTER_GAP_MIN_DAYS"] = 0, 0
+settings.save(world_key(app))
+store = module._store()["worlds"]
+key = store.playthrough(app)
+with store.lock:
+    book = store.load(key)
+    book["towns"]["7"] = {"faction": "f1"}
+    book["standing"]["f1"].update(score=-100, title_stage=-2)
+    store.save(key)
+gate = Facility("70")
+app.world.areas["7"].nodes["0"] = types.SimpleNamespace(facilities={"70": gate})
+app.player.current_area, app.player.location, app.buttons = "7", gate, []
+detailed = []
+
+
+def fill_detail(character):
+    """ゲームの詳細生成。埋めた後に実体を作り直して名簿を差し替える（実機）。"""
+    npc_id = next(k for k, v in app.world.characters.items() if v is character)
+    detailed.append(npc_id)
+    again = build_hunter(**character.__dict__)
+    app.world.characters[npc_id] = again
+
+
+app.generate_npc_detail = fill_detail
+waits = []
+kept = (modnpc.gate_is_live, ui.Screen.when_idle, ui.Screen.busy_on, ui.Screen.busy_off, sys.modules.get("scripts.characters"))
+modnpc.gate_is_live = lambda: True
+ui.Screen.when_idle = lambda self, app_, fn, **k: waits.append(k.get("tag"))
+ui.Screen.busy_on = lambda self, app_: None
+ui.Screen.busy_off = lambda self, app_, restore=True: None
+sys.modules["scripts.characters"] = types.SimpleNamespace(Character=build_hunter)
+globals()["ConversationStartManager"] = type("ConversationStartManager", (), {})
+ANSWERS[hunter_mod.MANAGER_NAME] = {"title": "異端審問官", "name": "ヴァルド", "profile": "経歴", "personality": "冷徹",
+                                    "speech_style": "短い", "look_description": "長身", "category": "middle-aged man",
+                                    "look": "middle-aged man, scar"}
+try:
+    ctx.hook("__main__:MovePhaseManager.move_phase")(lambda self, *a, **k: None, Phase(app))
+    rows = ledger_of(app).get("hunters") or {}
+    hunter_id = next(iter(rows), "")
+    check("作った刺客は雇えない ModNPC で、台帳にその id で載る", modnpc.is_unhireable(hunter_id) and detailed == [hunter_id]
+          and rows[hunter_id]["status"] == "ready", (rows, detailed))
+    person = app.world.characters.get(hunter_id)
+    check("着いた施設に居る（詳細を埋めて作り直された実体のほう）", getattr(person, "location", None) is gate
+          and hunter_id in gate.characters, getattr(person, "location", None))
+    check("強さは作り直された実体に付ける（控えにも入る）",
+          (modnpc._persisted_entry(app, module.OWNER, hunter_id) or {}).get("snapshot", {}).get("experience_level")
+          == person.experience_level)
+    hidden = modnpc.hide(app)
+    seen = (list(app.world.characters), list(app.save_data_dict["npcs"]), list(gate.characters))
+    modnpc.restore(app, hidden)
+    check("保存の間は名簿・素データ・施設のどれにも出ない", not any(hunter_id in one for one in seen), seen)
+    check("呼び止めを待つ", waits == ["hunter"], waits)
+    text = notes_fn()({"app": app, "npc_id": hunter_id}) or ""
+    check("会話に使命と勢力の構えを足す（雇えない MOD の人物でも、刺客なら勢力の一員）",
+          "【刺客】" in text and "白の教団に属する者として" in text, text)
+    start_hook, end_hook = (ctx.hook("__main__:BattleStartManager.__init__"), ctx.hook("__main__:BattleEndManager.end_phase"))
+    start_hook(lambda self, *a, **k: None, Phase(app), app, "specific", [hunter_id])
+    end_hook(lambda self: None, Phase(app, "escaped"))
+    check("逃げたら世界に残る", ledger_of(app)["hunters"][hunter_id]["status"] == "escaped"
+          and hunter_id in app.world.characters)
+    start_hook(lambda self, *a, **k: None, Phase(app), app, "specific", [hunter_id])
+    end_hook(lambda self: None, Phase(app, "won"))
+    check("討ったら世界・施設・控えから消え、台帳には討ったことが残る",
+          hunter_id not in app.world.characters and hunter_id not in gate.characters
+          and hunter_id not in app.save_data_dict["npcs"] and hunter_id not in modnpc.registry()
+          and modnpc._persisted_entry(app, module.OWNER, hunter_id) is None
+          and ledger_of(app)["hunters"][hunter_id]["status"] == "dead", ledger_of(app)["hunters"])
+    check("誰にでも効く層（会話の構え）は残る", notes_fn() is not None)
+    check("例外が無い（ModNPC の刺客）", not ctx.errors, ctx.errors)
+finally:
+    modnpc.gate_is_live, ui.Screen.when_idle, ui.Screen.busy_on, ui.Screen.busy_off = kept[:4]
+    del globals()["ConversationStartManager"]
+    if kept[4] is None:
+        sys.modules.pop("scripts.characters", None)
+    else:
+        sys.modules["scripts.characters"] = kept[4]
+
 print("[流れ] 仲間の数で刺客の HP を増やす")
 with store.lock:
     book = store.load(key)
@@ -2174,9 +2274,9 @@ check("会話の判定の理由は来歴に全文（前の版は 80 字で切っ
 from instantale_modloader import npcs as npcs_mod  # noqa: E402
 long_notes = "白い石畳の巡礼町。" * 80                                            # 720 字（前の版は 600 字で切っていた）
 made_fields = []
-saved_npcs = (npcs_mod.make_npc, npcs_mod.area_notes)
+saved_npcs = (modnpc.create, npcs_mod.area_notes)
 saved_busy = (ui.Screen.busy_on, ui.Screen.busy_off)
-npcs_mod.make_npc = lambda app_, fields, *a, **k: made_fields.append(fields)     # None を返して作るのはやめる
+modnpc.create = lambda app_, owner_, fields, *a, **k: made_fields.append(fields)      # None を返して作るのはやめる
 npcs_mod.area_notes = lambda area: long_notes                                   # 刺客の install が掴む前に置く
 ui.Screen.busy_on = lambda self, app_: None
 ui.Screen.busy_off = lambda self, app_, restore=True: None
@@ -2236,7 +2336,7 @@ try:
     check("表に無い言語の欄は英語の値", hunter_mod.text_limit("name", "ru") == 40
           and hunter_mod.text_limit("profile", "ja") == 400)
 finally:
-    npcs_mod.make_npc, npcs_mod.area_notes = saved_npcs
+    modnpc.create, npcs_mod.area_notes = saved_npcs
     ui.Screen.busy_on, ui.Screen.busy_off = saved_busy
 check("例外が無い（字数の場面）", not ctx.errors, ctx.errors)
 

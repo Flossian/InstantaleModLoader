@@ -48,11 +48,18 @@ If you walk through a town governed by a faction that is Hostile toward you, tha
 - If you have companions, the assassin's HP increases only during that battle (75% per companion. 2.5 times with 2). The weight of a single blow does not change
 - If `319_battle_tactics` is installed, the assassin uses HP 125% and blow 20% in place of 319's "enemy HP" (default 250%) and "enemy blow strength" (default 12%) (they can be changed in the settings). 319's defaults are values matched to consecutive fights within a quest, and are too long and too light for a one-off duel. After the battle, the extended HP returns to normal
 - The conversation's only choice becomes `Accept the challenge` (`受けて立つ`). You can talk, but the only way to end the conversation is to fight
-- If you win, the assassin dies. How that faction regards you drops (default 10), and the lawfulness in that town also drops (default 10. What the game lowered is not stacked on top)
+- If you win, the assassin dies and is gone from the world. How that faction regards you drops (default 10), and the lawfulness in that town also drops (default 10. What the game lowered is not stacked on top)
 - If you flee, the assassin survives. After that, like a new assassin, they appear with a probability after some days have passed. At that time no new one is created, and the same assassin who got away comes again. Fleeing does not change how you are regarded or the lawfulness
 - If you lose, it is game over (as in the game)
 - From when an assassin appears until the next one can appear, there is by default a gap of 60 to 120 days (the 90-day base shifted by up to 30 days either way, with a gap of at least 60 days. One night at an inn advances 30 days). The days are decided anew each time an assassin appears
 - They do not appear when a guard spots you at your destination, or during another conversation. Days that did not produce an appearance are not counted, and it is checked again at the next movement
+
+Assassins are not written into the save or the world data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
+If you remove the MOD, an assassin you fled from is gone too, and comes back when you put the MOD back.
+If you save in the middle of a conversation with an assassin and remove the MOD, the game crashes when you continue.
+End the conversation and save before removing the MOD.
+If it crashed, put the MOD back and you can continue from where you were.
+Assassins who appeared up to version 11 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
 
 ## Viewing factions and affairs
 
@@ -111,4 +118,4 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=45e23b574a 4=3181e45b2f 5=ba09145813 6=a55baa4957 7=9736014bc7 8=34647ef447 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=ec9361cb7c 4=3181e45b2f 5=ba09145813 6=a55baa4957 7=9736014bc7 8=34647ef447 -->

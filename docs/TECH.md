@@ -1114,7 +1114,7 @@ MOD 同梱の設定画面（`tool.py`。§3.12）はゲームの中では走ら�
 | 所持金と「今は出さない」フラグ | `ui.gold_of` / `add_gold` / `money` / `BUSY_FLAGS` | 3本 / 2本 |
 | ラッパーを外して元の関数を取り出す | `patch.unwrap` / `original_of` | 4本（うち2本は1枚しか外していなかった） |
 | 壊れない書き込み・読み込み | `ctx.write_json` / `read_json`（§3.11.1） | 3本 |
-| NPC の作り方（生データ・テンプレート・配置） | `npcs.make_npc` ほか（GAME.md §2.23） | 2本（`320_` と `local/` の MOD） |
+| NPC の作り方（生データ・テンプレート・配置） | `npcs.make_npc` ほか（GAME.md §2.23） | 2本（`320_` と `local/` の MOD）。`320_` は版10から `modnpc.create`（§5.7） |
 | MOD だけが持つ NPC と正規 NPC への被せ | `modnpc`（§5.7） | 1本（`330_` の `make_holder`）。2本目を書く前に置いた唯一のもので、理由は §5.7 の末尾 |
 | MOD だけが持つ施設（建てる・記録する・建て直す・道と選択肢と出口） | `modfacility`（§5.8） | 1本（`330_` の `estate`）。同じ理由で2本目（出資 MOD）を書く前に置いた。共通フックを MOD ごとに持つと、コピーした本数だけ漏れる箇所が増える |
 | ゲームの採番カウンタを通した id の採り方 | `ids.claim` / `next_id` / `advance` / `audit` | 2本（`npcs` と `402_`）。`npcs` は `max + 1` で採番カウンタを進めず、次の町の生成でゲームが同じ id を上書きした（VERIFICATION_LOG.md §2.77） |
@@ -1134,7 +1134,10 @@ MOD 同梱の設定画面（`tool.py`。§3.12）はゲームの中では走ら�
 | 1件1行の JSON（後から数える表） | `ctx.jsonl`（§3.11.2） | 9本。probe を1本書くたびにコピーが1つ増える形になっていた |
 | 直前と同じ内容なら書かない記録 | `ctx.logger(dedup=True)`（§3.11.2） | 6本。`cap` と `warner` の仲間で、docstring が互いを参照していた |
 | ウィンドウの大きさの変化を見る（注入し直してもハンドラが積み重ならない） | `ui.window_watcher` | 3本。コメントごと同じものが在った |
-| 冒険者名簿への登録（実行時とセーブの両方） | `npcs.enroll` | 2本。`323_` の docstring が「`320_` の `enroll`」のコピーだと書いていた |
+| 冒険者名簿への登録（実行時とセーブの両方） | `npcs.enroll` | 2本。`323_` の docstring が「`320_` の `enroll`」のコピーだと書いていた。既定では世界の骨格にも書く。その周回だけの登録は `skeleton=False`（GAME.md §2.32） |
+| その周回だけの NPC の書き換え（世界の骨格には書かない） | `npcs.save_stores` / `set_location`（GAME.md §2.32） | 4本。`326_` / `336_` / `911_` は骨格にも書いていて、次の主人公に引き継がれていた |
+| 新しい主人公の世界に、主人公と関わった記録が初めから入っていたらログに出す | `npcs.player_traces` / `install_trace_notice`（GAME.md §2.32） | ローダが注入のたびに立てる。MOD は呼ばない。見るのは、主人公への関係（好感度・印・会話の回数）、会話と出来事の記録、ダンジョンか無いエリアに居る人。遊ぶ人が意図して骨格に書いた値と見分けられないので、骨格もセーブも書き換えない |
+| その世界の周回の記録の一覧 | `state.playthrough_files` / `retired_playthroughs`（§5.4） | ほかの周回の記録を読む `326_` が使う |
 | ディスクのセーブの読み方（置き場・難読化・世界の一覧） | `saves.data_dir` / `decode` / `read_save` / `list_worlds` / `world_names` | 5本。キー（`SAVE_KEY`）が `130_` / `314_` / `324_` の `tool.py`・`323_` の `carryover.py`・`tools\rebalance_saved_bgm.py` に散っていた |
 | 同梱の設定画面のインフラ（場所・設定・ウィンドウの記憶・書き込み・配色） | `tools\modtool.py`（§3.12） | 6本。`save_window` が4変種に枝分かれし、1本は最大化したウィンドウの寸法を壊していた |
 | 宣言駆動のワールド別設定画面 | `modtool.world_settings_main`（§3.12.1） | 2本が501行バイト同一のコピーだった |
@@ -5789,6 +5792,7 @@ MOD の NPC は実体に直接書き、保存のたびにローダが実体を�
 |---|---|
 | `fields` | MOD の NPC を組むときの初期値 |
 | `prompt` | `llm_manager:conversation_*` の引数。名前で開いて渡すので、`messages` も `retrieved_knowledge` も触れる（GAME.md §2.24） |
+| `hireable` | 仲間にできる人物か。既定は False（下の「雇える人物」） |
 | `notes` | 相手の素性に足す文章を返す関数（`fn(info) -> str / None`）。共通フックが1回だけ複製を作って `profile` の末尾に繋ぎ、引数を差し替える。本物には触らない |
 | （`info`） | `prompt` と `notes` に渡る辞書。`site` / `app` / `npc_id` / `character` / `args` / `owner` と `lang`（プロンプトの言語。包んだ会話の関数のモジュールの言語で、`llm.Request.lang` と同じ決め方）。足す文の言語は `info["lang"]` で選ぶ（§5.3） |
 | `on` | `world` / `conversation_start` / `conversation_end` / `detail` / `detail_done` / `image` / `save` |
@@ -5837,16 +5841,75 @@ id を載せるコンテナを新しく見つけたら、ここへ足す。
 押されるのは `restore_world` が NPC を戻した後なので id は解決できる。
 MOD を外した後にその項目を押せば `KeyError` で落ちるが、それは会話の途中を保存したセーブと同じ。
 
-#### 仲間にはできない（共通フックが拒否する）
+#### 雇える人物（`hireable`）
 
-仲間は `save_data_dict['npcs']` に生データが在ることが前提。
-実セーブで確認した（`game_variables.party` の id が `npcs` のキーを指し、その人物は `areas/<id>/adventurer_npcs` にも載っていた）。
-MOD の NPC の生データは保存の直前に隠すので、加入したまま保存するとロードのときに組み立てられない。
-保存の間だけ `party` から外す手もあるが、それでは仲間だったことが黙って消える。
-そこで `InstantaleApp.add_party_member` をフックして拒否し、記録を残す（`on["party_refused"]`）。
-`SAVED_PARTY_ATTRS` の掃除は、`add_party_member` を通らない経路のための保険。
+既定では仲間にできない。
+`InstantaleApp.add_party_member` をフックして断り、記録を残す（`on["party_refused"]`）。
+仲間は生データが `save_data_dict['npcs']` に在ることが前提で、店や施設の主を連れ出させる用も無いため。
+`register(..., hireable=True)` の人物だけは、雇う・連れ歩く・別れるをゲームの処理のまま通す。
+持ち主のレイヤーの値だけを見るので、被せた別の MOD が雇えるようには変えられない。
 
-仲間にしたい人物は `npcs.make_npc` で本物として作る（セーブに残るので、片付けはその MOD の責任。GAME.md §2.23）。
+募集した冒険者のように、人数も id も遊んでいる間に決まる人物は、次の3つで扱う（`320_`・`336_` の同房の囚人）。
+仲間にしない人物（`339_` の刺客）も、`adopt` と `create` に `hireable=False` を渡せば同じ形で扱える（下の「雇えない人を遊んでいる間に作る」）。
+
+```python
+OWNER = "320_guild_adventurer_recruit"          # 記録に入るので変えない
+
+def apply(ctx):
+    modnpc.install(ctx, write=write)
+    modnpc.adopt(OWNER, ctx, write=write)       # 記録に在る人を、1人ずつ登録しなくても戻す
+
+npc_id = modnpc.create(app, OWNER, fields, area_id, facility_id,    # 作って置く。id はここで振る
+                       config={"level_of_detail": 1, "difficulty_level": 12}, write=write)
+```
+
+| 関数 | 役割 |
+|---|---|
+| `adopt(owner, ctx, *, hireable=True, on=None)` | 記録に在る `owner` の人物をロードで戻す。読み直さずに注入し直したときも、抜けている人を戻す（`rejoin`）。`on` は `create` で作った人にもその場で効く |
+| `create(app, owner, fields, area_id, facility_id, *, config=None, enrolled=True, hireable=True)` | 1人作って施設に置く。`npcs.make_npc` と同じ引数で、セーブに残さない側。`enrolled` なら土地の冒険者の名簿にも載せる。作れなければ None |
+| `settle(app, npc_id, area_id, facility_id)` | 施設へ動かす（ゲームの `move_npc_to_facility` を通す） |
+| `enroll(app, npc_id, area_id)` | 土地の冒険者の名簿に載せる |
+| `is_hireable(npc_id)` / `is_unhireable(npc_id)` | 雇える MOD の人物か／仲間にできない MOD の人物か |
+
+ほかの MOD の NPC との違い:
+
+| 何を | どうなるか |
+|---|---|
+| 組む | `World.generate_character` に組ませる。ほかの MOD のフック（改名など）も本物と同じに通る |
+| 居場所 | ゲーム（雇う・別れる・移動）とほかの MOD（旅など）が動かすので、`place` は使わず、保存のたびに実体から読む |
+| 保存 | パーティ（`party` / `original_party`）・戦闘の離脱者と降参した敵・冒険者の名簿からも隠す。パーティは `_RosterView` に差し替えるので、保存の間も id では引ける。会話中の相手でも、パーティと名簿からは外す |
+| 保存の間の読み書き | 保存は別スレッドで走るので、その間も名簿やパーティは書き換わる。戻すのは外した id だけで、間に足された人と外された人はそのまま残す。`app.party` を反復しても雇える人物は出ないので、仲間を数えるなら `ui.party_member_ids`、辞書ごと読むなら `ui.whole_store(app.party)` を使う。保存が重なったら、最後に終わったほうが戻す |
+| 記録 | 居場所のほかに、パーティの中の位置と人数・戦闘から逃げて預かりに居ること・載っている名簿・身に着けている品（装備欄の MOD が持っている分も）を入れる |
+| ロード | `World.__init__` の後、ゲームが仲間を組む前に、セーブから読んだ `game_variables['party']` へ id を差し込む。外している間に別の人を雇って人数が埋まっていれば差し込まず、最後に居た街に残る。戦闘の途中のセーブで預かりに居た人は、預かりへ戻す |
+| 片付け | `unload` はパーティと名簿からも外す。記録は残すので、注入し直すと仲間に戻る |
+
+**雇えない人を遊んでいる間に作る**（`create(hireable=False)` / `adopt(hireable=False)`）。
+
+- 初期値（`fields`）が MOD のコードに無いので、戻すのは記録の写しから。
+  作った後に詳細の生成や強さの調整で中身を変えたら、`snapshot_all` で写しを取り直す。
+  写しの無い記録（作る途中で落ちた）からは組まない
+- 用が済んだら `unregister(owner, npc_id, app=app)` で世界と記録から消す。
+  `npc_id` を省くと、その MOD のレイヤーが全部外れる（`ANY` に積んだ `notes` も）
+- 注入し直しても組み直さず、居る実体を使い続ける。
+  `unload` は世界から降ろすが、記録は残す
+- 戦闘の敵にできる（`BattleStartManager(app, 'specific', [id])`）。
+  先に詳細の生成を通して HP とスキルを埋める。
+  戦闘の途中の保存には、敵の中身が名前の鍵で入る（`current_enemy_data`。id は入らない）。
+  読み直した後の敵は名簿の人物とは別の実体で、`id` は None（VERIFICATION.md §3.98「刺客をセーブに書かない」）
+
+> ロードの後の居場所: ゲームは `load_game_new` が返った後のフレームでも、`World.generate_character` で人物を1人ずつ組み直す。
+> 生データに居場所が無いので、`World.__init__` の後に置いただけでは最初の街の入口に立つ（実機）。
+> 共通フックが `generate_character` の直後に、雇えない MOD の人物を記録の置き場所へ据え直す。
+
+MOD の NPC を一律に外している MOD は、雇える人物までは外さない。
+「ゲームの人物と同じに扱ってよい相手か」は `is_mod_npc` でなく `is_unhireable` で見分ける（`336_` / `337_` / `339_`）。
+
+MOD を外すと、仲間に居ても居なくなる。
+会話している途中のセーブだけは、外して読むとゲームが落ちる（会話の相手を `world.characters` から引くため。実機）。
+依頼の途中・戦闘中のセーブは落ちない。
+使う MOD は DOC.md にこの断りを書く。
+
+セーブに残してよい人物（MOD を外しても居続けてほしい人）は `npcs.make_npc` で本物として作る（片付けはその MOD の責任。GAME.md §2.23）。
 
 #### 残る痕跡と、他の MOD との関わり
 
@@ -5858,7 +5921,7 @@ MOD の NPC の生データは保存の直前に隠すので、加入したま�
   方針は「機械的な参照は残さず、記憶は残す」。
   名前を本物と重複させると痕跡が別人に付くので、名前は作る側が決める
 - 名簿を走査する MOD は MOD の NPC も拾う（`120_` の改名・`301_` のクエスト・`327_` の交流など）。
-  `modnpc.is_mod_npc(id)` で飛ばせるが、既存の MOD は対応していない。
+  仲間にできない人物は `modnpc.is_unhireable(id)` で飛ばせるが、対応していない MOD もある。
   名前を本物と重複させない（`120_` が改名の対象にする）、ゲームに残るコンテナへ id を渡す MOD と併用しない、で避ける
 - `unload` はフックを解除する前に MOD の NPC を取り除く（§3.10）。
   共通フックだけ消えると次の保存でセーブに書き込まれる。
@@ -5886,7 +5949,7 @@ MOD の NPC の生データは保存の直前に隠すので、加入したま�
 > `process_choice(ConversationStartManager(app, id), 名前)` を MOD が出す。
 > 名簿を外さずに差し替えるのは、保存が別スレッドで名簿を走査する間に
 > ゲーム自身の id の参照が落ちたため（同じ実機で `KeyError` 2件）。
-> 戦闘はここでは何も引き受けていない（パーティ加入は共通フックが拒否する）。
+> 戦闘はここでは何も引き受けていない（パーティ加入は、雇える人物のほかは共通フックが拒否する）。
 > ゲームの住人は会話の直前の詳細生成（`generate_npc_detail`）で HP・スキル・立ち絵が埋まるので
 > 会話から挑んでも落ちない。実測で落ちたのは `make_npc` で作った詳細生成前の NPC
 > （開発中の MOD が作った容疑者。VERIFICATION_LOG.md §2.40 / §2.42）で、ゲームの住人が落ちた記録は無い。

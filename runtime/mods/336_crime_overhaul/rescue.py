@@ -26,7 +26,7 @@ from . import common, underworld
 t = i18n.translator(__file__)
 
 DEATH_SPEC = "ExecutionPhaseManager"
-#: MOD の人物（`modnpc.is_mod_npc`）はパーティに入れられないので手引き役に選ばない。
+#: 仲間にできない MOD の人物（`modnpc.is_unhireable`）はパーティに入れられないので手引き役に選ばない。
 #: ゲームの依頼の難易度の上限（`scripts.functions.QUEST_DIFFICULTY_VALUE_MAX`）が引けないときの値（`318_` と同じ。
 #: ローダの `value_limits.GAME_MAX`）。
 DIFFICULTY_MAX = value_limits.GAME_MAX
@@ -77,7 +77,7 @@ def rescuer_of(app, threshold):
         return None
     for npc_id, character in list(characters.items()):
         # 死の印はゲームの人物と modnpc の人物で置き場が違う（両方を `npcs.is_dead` が見る。GAME.md §2.22）。
-        if str(npc_id) == "player" or modnpc.is_mod_npc(str(npc_id)) or npcs.is_dead(character):
+        if str(npc_id) == "player" or modnpc.is_unhireable(str(npc_id)) or npcs.is_dead(character):
             continue
         value = affinity_of(character)
         name = getattr(character, "name", None)
@@ -282,8 +282,9 @@ def install(env):
         home = str(current or area_id)
         area = ui.world_areas(app).get(home)
         if area is not None:
-            # 仲間は冒険者の一覧に載っていることが前提（GAME.md §2.23）。既に載っていれば何もしない
-            npcs.enroll(app, area, home, npc_id)
+            # 仲間は冒険者の一覧に載っていることが前提（GAME.md §2.23）。既に載っていれば何もしない。
+            # もとから世界に居る人なので、世界の骨格の名簿には載せない
+            npcs.enroll(app, area, home, npc_id, skeleton=False)
         add = getattr(app, "add_party_member", None)
         if not callable(add):
             write("WARN rescue: add_party_member is not available")

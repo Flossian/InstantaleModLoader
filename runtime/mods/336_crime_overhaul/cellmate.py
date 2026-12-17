@@ -8,9 +8,11 @@
   主人公が倒れればゲームオーバー（決行の決まりのまま）。囚人だけが倒れたら、ゲームが仲間の死として退場させる
 - 主人公が牢を出たら（釈放・脱獄・処刑場からの脱出）、街のギルドの冒険者に加わり、雇える
 
-作り方は `320_` と同じ（LLM に人物を書かせ、ローダの `npcs.make_npc` で世界に入れる。GAME.md §2.23）。
+作り方は `320_` と同じ（LLM に人物を書かせ、ローダの `modnpc.create` で雇える ModNPC にする。TECH.md §5.7）。
+セーブにも世界の骨格にも書かない。MOD を外すと居なくなり、入れ直すと戻る。
+版9までは `npcs.make_npc` でセーブに残る本物として作っていた。その人たちはそのまま扱う（`enroll` / `place_at_guild` の分岐）。
 牢の場所は無いので、服役の間は街のギルドに置き、冒険者の一覧（`adventurer_npcs`）には載せない。
-出所のときに `npcs.enroll` で一覧へ載せる（雇えるのは一覧に載った冒険者。仲間に入れるにも要る）。
+出所のときに一覧へ載せる（雇えるのは一覧に載った冒険者。仲間に入れるにも要る）。
 作った直後にゲーム自身の `generate_npc_detail` で HP・スキル・立ち絵を埋める
 （埋めないまま戦闘に出すと落ちる。GAME.md §2.23）。
 控えは `state\\crime_overhaul\\<世界×主人公>.json` の `cellmates`（{id: {name, crime, area, guild, status, years}}）。
@@ -26,6 +28,7 @@ t = i18n.translator(__file__)
 
 TALK_LABEL = i18n.mark("{name}と話す")
 MANAGER_NAME = "mod_crime_cellmate"
+OWNER = "336_crime_overhaul"        # ModNPC の持ち主の名乗り。id と控えに入るので変えない
 COMPOSE_TIMEOUT = 90.0
 COMPOSE_MAX_TOKENS = 900
 TAKEN_NAMES_MAX = 15
@@ -258,10 +261,10 @@ def install(env):
         if fields is None:
             write("cellmate: the LLM gave no usable cellmate")
             return None
-        npc_id = npcs.make_npc(app, fields, area_id, guild_id,
+        npc_id = modnpc.create(app, OWNER, fields, area_id, guild_id, enrolled=False,
                                config={"level_of_detail": 1, "difficulty_level": difficulty}, write=write)
         if npc_id is None:
-            write("cellmate: make_npc failed")
+            write("cellmate: modnpc.create failed")
             return None
         character = ui.character_of(app, npc_id)
         detail = getattr(app, "generate_npc_detail", None)
@@ -304,7 +307,8 @@ def install(env):
     # ---------------------------------------------------- 年ごとに親しくなる
     @ctx.wrap("__main__:ImprisonmentPhaseManager.execute", required=False, safe=True)
     def prison_year(orig, self, *args, **kwargs):
-        result = orig(self, *args, **kwargs)
+        """1年ぶん親しくなる。ゲームは年を進める中で保存するので、その前に上げる（後だと読み直しで戻る）。"""
+        line = None
         try:
             app = getattr(self, "app", None) or ui.find_app()
             found = jailed(app) if app is not None else None
@@ -316,10 +320,12 @@ def install(env):
                 set_mate(app, npc_id, years=int(mate.get("years") or 0) + 1)
                 write("cellmate: a year with {} ({}); affinity {} -> {}".format(
                     npc_id, mate.get("name"), before, after))
-                screen.say(app, t(YEAR_TEXT, name=mate.get("name"), before=before if before is not None else 0,
-                                  after=after))
+                line = t(YEAR_TEXT, name=mate.get("name"), before=before if before is not None else 0, after=after)
         except Exception:
             ctx.log_exc("crime incentive: the cellmate's year failed")
+        result = orig(self, *args, **kwargs)
+        if line is not None:
+            screen.say(app, line)
         return result
 
     # ---------------------------------------------------- 牢の中で話す
@@ -427,6 +433,7 @@ def install(env):
             years=int(mate.get("years") or 0))
 
     modnpc.install(ctx, write=write)
+    modnpc.adopt(OWNER, ctx, hireable=True, write=write)    # ロードと注入し直しで控えから戻す
     modnpc.register(env.owner + ":cellmate", modnpc.ANY, notes=notes, write=write)
 
     # ---------------------------------------------------- 決行・出所
@@ -435,12 +442,18 @@ def install(env):
         if area is None:
             write("WARN cellmate: area {} not found to enroll {}".format(mate.get("area"), npc_id))
             return
-        rosters = npcs.enroll(app, area, str(mate.get("area")), npc_id)
+        if modnpc.is_mod_npc(npc_id):
+            rosters = modnpc.enroll(app, npc_id, mate.get("area"))
+        else:
+            rosters = npcs.enroll(app, area, str(mate.get("area")), npc_id)
         write("cellmate: enrolled {} at the guild of area {} ({})".format(npc_id, mate.get("area"), rosters))
 
     def place_at_guild(app, npc_id, mate):
         """ギルドへ戻す（ゲーム自身の `move_npc_to_facility`。セーブ側の居場所も合わせる。`326_` と同じ）。"""
         area_id = str(mate.get("area"))
+        if modnpc.is_mod_npc(npc_id):
+            modnpc.settle(app, npc_id, area_id, mate.get("guild"), write=write)
+            return
         area = ui.world_areas(app).get(area_id)
         target, node = ui.find_facility(area, str(mate.get("guild")))
         mover = getattr(app, "move_npc_to_facility", None)
@@ -449,13 +462,7 @@ def install(env):
             write("WARN cellmate: cannot place {} at the guild".format(npc_id))
             return
         mover(npc_id, character, target, node)
-        for where, holder in npcs.npc_stores(app):
-            if "characters" in where.rsplit(".", 1)[-1]:
-                continue
-            data = holder.get(str(npc_id)) if isinstance(holder, dict) else None
-            if isinstance(data, dict):
-                data["current_area"] = area_id
-                data["current_location"] = str(mate.get("guild"))
+        npcs.set_location(app, npc_id, area_id, mate.get("guild"))
 
     def on_break(app):
         """決行。好感度が足りていれば仲間に加えて加勢させる。"""

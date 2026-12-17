@@ -4393,9 +4393,24 @@ If the land has grown through `318_`, the adventurers who come are stronger by t
 Recruiting costs no money.
 While generating, the button shows the "..." waiting display (about ten-odd seconds to a minute per person, depending on the LLM's speed).
 
-The adventurers made remain in the save as the game's own `npcs` entries.
-They do not disappear even if you remove the MOD (this falls outside "removing the MOD restores everything completely").
+You can talk to the adventurers who come, and hire them and take them along, just like the others.
+When you part ways, they go back to the list at that town's guild.
 HP, skills, and the portrait are made empty and filled in by the game itself the first time you talk or fight.
+
+#### When you remove the MOD
+
+Recruited adventurers are not written to the save or to the world's data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
+Remove the MOD and they are gone; put it back and they return.
+
+- Those in your party are gone too, along with the items you gave them.
+  Before removing the MOD, take the items back and part ways
+- If you save in the middle of a conversation with one and remove the MOD, the game crashes when you continue.
+  If you save with the adventurer list open and remove the MOD, the game crashes when you press a name left in the list.
+  End the conversation, close the list, and save before removing the MOD
+- If it crashed, put the MOD back and you can continue from where you were
+
+They do not appear in tools that read the save (the save editor, or the carryover of `323_`).
+Adventurers recruited up to version 9 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
 
 When the name the LLM answered overlapped an existing person and was renamed,
 that name is recorded in `state\adventurer_recruit\<world name>x<protagonist>.json`,
@@ -4408,9 +4423,10 @@ Up to the 10 newest are recorded.
 | --- | --- |
 | The button does not appear | Whether `out\adventurer_recruit.log` has an `offered` line. If not, the number in the list is above the setting, or the screen is not being recognized as the adventurer list |
 | Nobody comes when I press it | The `mod_adventurer_recruit:` line in the same log. When the LLM's response could not be read, `募集をかけたが、応じる者は現れなかった。` (you put out a call, but no one answered) appears and nothing is made |
-| After moving to another town, the shopkeeper has become a recruited adventurer | `make_npc` before loader 1.9.0 did not advance the game's numbering registry `index['npc']`. The game assigns ids from there when generating a town, so they overlapped the recruited adventurer's id and replaced the shopkeeper's raw data (`GAME.md` §2.23). If a `make_npc: index['npc'] -> N` line appears in the same log, it is the fixed version |
+| After moving to another town, the shopkeeper has become a recruited adventurer (people recruited up to version 9) | `make_npc` before loader 1.9.0 did not advance the game's numbering registry `index['npc']`. The game assigns ids from there when generating a town, so they overlapped the recruited adventurer's id and replaced the shopkeeper's raw data (`GAME.md` §2.23). If a `make_npc: index['npc'] -> N` line appears in the same log, it is the fixed version |
 | They come with a name different from the one the prompt answered | `120_` renames names that overlap an existing person before they are born. The `generate_character:` lines in `out\npc_name.log` show the names before and after and the person they overlapped. The pre-rename name is listed from then on under "unusable names" in the prompt (the `was renamed` lines in the same log) |
-| It was made but does not appear in the list | The `make_npc: created` and `enroll:` lines in the same log. If `enroll: ... via nothing`, it could not be written to the roster. The procedure to confirm which roster the game builds the list from is in VERIFICATION.md §3.39 |
+| It was made but does not appear in the list | The `modnpc: ... is in the world (hireable)` line in the same log. If there is none, the adventurer was not made. If there is `no adventurer roster in area`, they could not be put on the town's roster |
+| A recruited adventurer is gone | Whether `out\modloader.log` shows that applying `320_guild_adventurer_recruit` failed. If you delete the record in `state\modnpc\`, they do not come back |
 | I can recruit many times in the same town | By design. However, the button appears only when the list is at or below the set number, so it does not grow without limit |
 
 ### `321_area_chronicle`: Update the area's situation (the guide text changes when a quest is cleared)
@@ -4640,7 +4656,7 @@ All of these are defaults at reservation time and can be changed per reservation
 
 The NPCs made remain in the save as the game's own `npcs` entries.
 They do not disappear even if you remove the MOD (this falls outside "removing the MOD restores everything completely").
-It has the same nature as `320_guild_adventurer_recruit`, and when you want to remove them, you can delete them in the save editor.
+When you want to remove them, you can delete them in the save editor.
 
 #### Troubleshooting
 
@@ -4920,6 +4936,7 @@ This MOD makes the adventurers of a town's guild (the people listed in `Talk to 
 Who is where until which day is in `state\npc_travel\<world name x protagonist name>.json`. The location itself is written to the save (moved with the game's own `move_npc_to_facility`).
 At load, the two are compared; if the save's date is earlier than the departure date (an old save), that journey is treated as never having happened, and if the person is not at the destination, they are placed again.
 Since the record is per protagonist, if you recreate the protagonist in the same world, it starts with no one out on a journey.
+A world where people travelled under an earlier version may still hold the previous protagonist's journeys. On load, only people with a remaining journey record are returned to their original town and its list. People without a record are not touched (so that anyone you placed with a save editor stays where they are).
 A record made by an earlier version with only the world name (`<world name>.json`) is moved, when found, as belonging to the protagonist currently playing, and the original file is deleted.
 If that world has a record of another protagonist's playthrough, it might have been that protagonist's record, so it is not moved (`TECH.md` §5.4).
 
@@ -4939,6 +4956,7 @@ People in the middle of a journey are at their destination in the save too, so l
 | They stay gone from the original town's list | Whether there is a `closed:` or `return:` in the same log. If not, they remain in the record (`state\npc_travel\`). "Return everyone on load" brings them back |
 | I hired them at the destination and disbanded, but they appear in no town's list | `hired: ... left the party; enrolled in area N` in the same log. If it is not there, it could not be read which town the facility of disbandment belongs to (`stands nowhere known`) |
 | Someone with high affinity never goes out | `skip: ... stands in area` in the same log. The town of the list and the town of the body disagree (someone `348_` placed). Someone who has just returned does not go out while they are in `rest` of the record |
+| A name appears under "Talk to adventurers" in a town the person is not in, or is missing from the original town's list | This happened when you recreated the protagonist in a world where people had travelled under an earlier version. Loading fixes it, and the people fixed are on the `mend:` lines in the same log. Only people with a remaining journey record are fixed. Fix the others in the save editor |
 | The journey disappeared after loading | `reconcile: ... forgotten` in the same log. You loaded a save older than the departure |
 | After loading, someone who should have returned is out on a journey again | `reconcile: the return of ... did not reach the save` in the same log. After sending them back, the game crashed before the next save. If the deadline has passed, they are sent back again after loading |
 
@@ -6451,6 +6469,13 @@ When a sentence begins, there is a 50% chance a new prisoner enters the same cel
 - Even after hiring, they remember and talk about having been in the same cell. If affinity reaches 60, they can also be the guide for the escape from the execution ground
 - One at a time. They do not appear when you are caught in a town with no guild
 
+The cellmate is not written to the save or to the world's data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
+Remove the MOD and they are gone, along with the items you gave them, even if they are in your party. Put it back and they return.
+If you save in the middle of a conversation with them and remove the MOD, the game crashes when you continue.
+End the conversation and save before removing the MOD.
+If it crashed, put the MOD back and you can continue from where you were.
+Cellmates you met up to version 9 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
+
 #### Escape from the execution ground
 
 When sentenced to death, if there is a person with affinity 60 or higher (a companion or an acquaintance), `Gamble on 〈name〉's help` appears below `No way!` (`嫌だ！`).
@@ -6818,11 +6843,18 @@ If you walk through a town governed by a faction that is Hostile toward you, tha
 - If you have companions, the assassin's HP increases only during that battle (75% per companion. 2.5 times with 2). The weight of a single blow does not change
 - If `319_battle_tactics` is installed, the assassin uses HP 125% and blow 20% in place of 319's "enemy HP" (default 250%) and "enemy blow strength" (default 12%) (they can be changed in the settings). 319's defaults are values matched to consecutive fights within a quest, and are too long and too light for a one-off duel. After the battle, the extended HP returns to normal
 - The conversation's only choice becomes `Accept the challenge` (`受けて立つ`). You can talk, but the only way to end the conversation is to fight
-- If you win, the assassin dies. How that faction regards you drops (default 10), and the lawfulness in that town also drops (default 10. What the game lowered is not stacked on top)
+- If you win, the assassin dies and is gone from the world. How that faction regards you drops (default 10), and the lawfulness in that town also drops (default 10. What the game lowered is not stacked on top)
 - If you flee, the assassin survives. After that, like a new assassin, they appear with a probability after some days have passed. At that time no new one is created, and the same assassin who got away comes again. Fleeing does not change how you are regarded or the lawfulness
 - If you lose, it is game over (as in the game)
 - From when an assassin appears until the next one can appear, there is by default a gap of 60 to 120 days (the 90-day base shifted by up to 30 days either way, with a gap of at least 60 days. One night at an inn advances 30 days). The days are decided anew each time an assassin appears
 - They do not appear when a guard spots you at your destination, or during another conversation. Days that did not produce an appearance are not counted, and it is checked again at the next movement
+
+Assassins are not written into the save or the world data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
+If you remove the MOD, an assassin you fled from is gone too, and comes back when you put the MOD back.
+If you save in the middle of a conversation with an assassin and remove the MOD, the game crashes when you continue.
+End the conversation and save before removing the MOD.
+If it crashed, put the MOD back and you can continue from where you were.
+Assassins who appeared up to version 11 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
 
 #### Viewing factions and affairs
 

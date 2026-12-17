@@ -7,7 +7,7 @@
 そのまま通せる。
 """
 
-from instantale_modloader import state as loader_state
+from instantale_modloader import modnpc, state as loader_state
 
 #: 旅の種類。`away` は別の街、`local` は同じ街の別の施設。
 AWAY = "away"
@@ -302,3 +302,117 @@ def format_context(template, **fields) -> str:
         return template.format_map(_Missing(fields)).strip()
     except (ValueError, IndexError):
         return ""
+
+
+# ---- 名簿の直し ---------------------------------------------------------------
+# 版7までは、旅の名簿（`adventurer_npcs`）と居場所を世界の骨格にも書いていた。骨格は同じ世界で始めた
+# 次の主人公のセーブの元になる（GAME.md §2.32）ので、前の主人公の旅が残ったまま始まっていた（VERIFICATION.md §3.53）。
+# MOD の手が入っていない世界では、どの冒険者も初期位置の街の名簿にだけ載っている。
+
+ADVENTURER_JOB = "adventure"
+GUILD = "guild"
+
+
+def home_of(row):
+    """素データの初期位置 `(土地の id, 施設の id)`。読めなければ `("", "")`。"""
+    place = row.get("initial_location") if isinstance(row, dict) else None
+    if not isinstance(place, dict):
+        return "", ""
+    area, facility = place.get("area"), place.get("facility")
+    return ("" if area is None else str(area)), ("" if facility is None else str(facility))
+
+
+def is_adventurer(row) -> bool:
+    return isinstance(row, dict) and row.get("job") == ADVENTURER_JOB
+
+
+def is_dead_row(row) -> bool:
+    config = row.get("config") if isinstance(row, dict) else None
+    return isinstance(config, dict) and bool(config.get("is_dead"))
+
+
+def raw_facility_type(area, facility_id) -> str:
+    """素データの土地の中の、施設の種類。無ければ ""。"""
+    nodes = area.get("nodes") if isinstance(area, dict) else None
+    for node in (nodes.values() if isinstance(nodes, dict) else ()):
+        facilities = node.get("facilities") if isinstance(node, dict) else None
+        facility = facilities.get(str(facility_id)) if isinstance(facilities, dict) else None
+        if isinstance(facility, dict):
+            return str(facility.get("facility_type") or "")
+    return ""
+
+
+def home_towns(rows) -> set:
+    """冒険者の初期位置になっている土地の id。
+
+    ここに無い街の名簿は直さない。同梱の世界に、別の街の冒険者だけが載っている街があり（ゲームのデータのまま）、
+    外すとその街の一覧が空になる。
+    """
+    return {home_of(row)[0] for row in rows.values() if is_adventurer(row)}
+
+
+def repair_skeleton(world_dict, traced=()):
+    """世界の骨格に残った旅を片付け、名簿も居場所も初期位置へ戻す。直した id を `(名簿, 居場所)` の2つの並びで返す。
+
+    直すのは、旅の台帳に在る冒険者（`traced`。どの周回のものでもよい）だけ。
+    ほかの人の食い違いは、遊ぶ人が意図して骨格に書いたものと見分けられないので触らない。
+    触るのは名簿と `current_area` / `current_location` だけ。
+
+    - 初期位置と違う街の名簿に載っている人を外し、初期位置の街へ載せる（`home_towns` に無い街の名簿は除く）
+    - どの名簿にも無い人は、初期位置がギルドなら載せる
+    - 居場所は、街に居ることになっている人だけ戻す（326 は街の中にしか動かさない）
+    - MOD の人物（`modnpc`）は数えない。骨格のファイルには無く、ここに見えるのは読み込みの間だけ置かれた写し
+    """
+    areas = world_dict.get("areas") if isinstance(world_dict, dict) else None
+    rows = world_dict.get("npcs") if isinstance(world_dict, dict) else None
+    if not isinstance(areas, dict) or not isinstance(rows, dict):
+        return [], []
+    rosters = {str(key): area["adventurer_npcs"] for key, area in areas.items()
+               if isinstance(area, dict) and isinstance(area.get("adventurer_npcs"), list)}
+    rows = {key: row for key, row in rows.items() if not modnpc.is_mod_npc(str(key))}
+    towns = home_towns(rows)
+    listed, places = [], []
+    for npc_id, row in rows.items():
+        npc_id = str(npc_id)
+        home_area, home_facility = home_of(row)
+        if npc_id not in traced or not is_adventurer(row) or home_area not in rosters or not home_facility:
+            continue
+        found = [key for key, roster in rosters.items() if npc_id in [str(one) for one in roster]]
+        wrong = [key for key in found if key != home_area and key in towns]
+        for key in wrong:
+            rosters[key][:] = [one for one in rosters[key] if str(one) != npc_id]
+        here = (str(row.get("current_area")), str(row.get("current_location")))
+        area = areas.get(here[0])
+        strayed = here != (home_area, home_facility) and isinstance(area, dict) and is_town(area.get("size"))
+        missing = home_area not in found and (
+            bool(wrong) or (not is_dead_row(row)
+                            and raw_facility_type(areas[home_area], home_facility) == GUILD))
+        if missing:
+            rosters[home_area].append(npc_id)
+        if wrong or missing:
+            listed.append(npc_id)
+        if strayed:
+            row["current_area"], row["current_location"] = home_area, home_facility
+            places.append(npc_id)
+    return listed, places
+
+
+def traces_of(buckets) -> dict:
+    """ほかの周回の台帳に残る旅の跡 `{id: {(行き先の土地, 行き先の施設), …}}`。"""
+    traces = {}
+    for bucket in buckets:
+        if not isinstance(bucket, dict):
+            continue
+        for npc_id, trip in trips_of(bucket).items():
+            spots = traces.setdefault(str(npc_id), set())
+            if isinstance(trip, dict):
+                spots.add((str(trip.get("dest_area")), str(trip.get("dest_facility"))))
+        for npc_id, row in returned_of(bucket).items():
+            spots = traces.setdefault(str(npc_id), set())
+            trip = row.get("trip") if isinstance(row, dict) else None
+            if isinstance(trip, dict):
+                spots.add((str(trip.get("dest_area")), str(trip.get("dest_facility"))))
+        for name in ("hired", "rest"):
+            for npc_id in table_of(bucket, name):
+                traces.setdefault(str(npc_id), set())
+    return traces

@@ -53,6 +53,7 @@ This MOD makes the adventurers of a town's guild (the people listed in `Talk to 
 Who is where until which day is in `state\npc_travel\<world name x protagonist name>.json`. The location itself is written to the save (moved with the game's own `move_npc_to_facility`).
 At load, the two are compared; if the save's date is earlier than the departure date (an old save), that journey is treated as never having happened, and if the person is not at the destination, they are placed again.
 Since the record is per protagonist, if you recreate the protagonist in the same world, it starts with no one out on a journey.
+A world where people travelled under an earlier version may still hold the previous protagonist's journeys. On load, only people with a remaining journey record are returned to their original town and its list. People without a record are not touched (so that anyone you placed with a save editor stays where they are).
 A record made by an earlier version with only the world name (`<world name>.json`) is moved, when found, as belonging to the protagonist currently playing, and the original file is deleted.
 If that world has a record of another protagonist's playthrough, it might have been that protagonist's record, so it is not moved (`TECH.md` §5.4).
 
@@ -72,7 +73,8 @@ People in the middle of a journey are at their destination in the save too, so l
 | They stay gone from the original town's list | Whether there is a `closed:` or `return:` in the same log. If not, they remain in the record (`state\npc_travel\`). "Return everyone on load" brings them back |
 | I hired them at the destination and disbanded, but they appear in no town's list | `hired: ... left the party; enrolled in area N` in the same log. If it is not there, it could not be read which town the facility of disbandment belongs to (`stands nowhere known`) |
 | Someone with high affinity never goes out | `skip: ... stands in area` in the same log. The town of the list and the town of the body disagree (someone `348_` placed). Someone who has just returned does not go out while they are in `rest` of the record |
+| A name appears under "Talk to adventurers" in a town the person is not in, or is missing from the original town's list | This happened when you recreated the protagonist in a world where people had travelled under an earlier version. Loading fixes it, and the people fixed are on the `mend:` lines in the same log. Only people with a remaining journey record are fixed. Fix the others in the save editor |
 | The journey disappeared after loading | `reconcile: ... forgotten` in the same log. You loaded a save older than the departure |
 | After loading, someone who should have returned is out on a journey again | `reconcile: the return of ... did not reach the save` in the same log. After sending them back, the game crashed before the next save. If the deadline has passed, they are sent back again after loading |
 
-<!-- ja-source: 0=da39a3ee5e 1=718dff7f23 2=190f904c54 3=e7904b6d31 4=10a2d182a0 5=a0b1c0e176 6=fe74f732a7 -->
+<!-- ja-source: 0=da39a3ee5e 1=718dff7f23 2=190f904c54 3=e7904b6d31 4=6dd7772139 5=a0b1c0e176 6=4988c1fb00 -->

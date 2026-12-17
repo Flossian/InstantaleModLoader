@@ -50,6 +50,14 @@
   （生成そのものはゲームが会話の直前に行う。`ensure_npc_detail_generated`。
   こちらは触らない）
 
+##### 世界の骨格には書かない
+
+旅の名簿と居場所を書くのは、実行時の世界とセーブだけ。
+骨格（`app.world_dict`）は同じ世界で始めた次の主人公のセーブの元になる（GAME.md §2.32）。
+版7までは骨格にも書いていて、次の主人公では、居ない街の「冒険者達と話す」に名前が出て、
+元の街の一覧からは消えていた。
+残っている分はロードのときに直す（`clean_up`。VERIFICATION.md §3.53）。
+
 ##### ロードのとき
 
 台帳は state\\、居場所はセーブに在る。
@@ -68,12 +76,13 @@
 （`choices.listing()`）。
 """
 
+import os
 import random
 import re
 import sys
 
-from instantale_modloader import arrivals, choices, durations, i18n, llm, loads, modnpc, npcs, state as loader_state, ui
-from instantale_modloader.npcs import npc_stores, save_npcs
+from instantale_modloader import (arrivals, choices, durations, i18n, llm, loads, modnpc, npcs, save_lookup,
+                                  state as loader_state, ui)
 
 from . import travel
 
@@ -160,24 +169,22 @@ def id_of(obj):
 
 
 def roster_lists(app, area, area_id):
-    """`adventurer_npcs` の心当たり全部（実行時 + セーブ側）。`320_` の enroll と同じ。"""
+    """`adventurer_npcs` の心当たり（実行時 + セーブ側）。
+
+    世界の骨格（`world_dict`）は入れない。骨格は同じ世界で始めた次の主人公のセーブの元で、
+    旅はこの周回だけのもの（GAME.md §2.32）。
+    """
     found = []
     roster = getattr(area, "adventurer_npcs", None) if area is not None else None
     if isinstance(roster, list):
         found.append(roster)
-    for root in (getattr(app, "world_dict", None), getattr(app, "save_data_dict", None)):
-        if not isinstance(root, dict):
-            continue
-        holders = [root]
-        inner = root.get("world_data")
-        if isinstance(inner, dict):
-            holders.append(inner)
-        for holder in holders:
-            areas = holder.get("areas")
-            entry = areas.get(str(area_id)) if isinstance(areas, dict) else None
-            raw = entry.get("adventurer_npcs") if isinstance(entry, dict) else None
-            if isinstance(raw, list) and all(raw is not seen for seen in found):
-                found.append(raw)
+    root = getattr(app, "save_data_dict", None)
+    for holder in ((root, root.get("world_data")) if isinstance(root, dict) else ()):
+        areas = holder.get("areas") if isinstance(holder, dict) else None
+        entry = areas.get(str(area_id)) if isinstance(areas, dict) else None
+        raw = entry.get("adventurer_npcs") if isinstance(entry, dict) else None
+        if isinstance(raw, list) and all(raw is not seen for seen in found):
+            found.append(raw)
     return found
 
 
@@ -204,32 +211,26 @@ def facility_drop(facility, npc_id):
             present.remove(npc_id)
 
 
-def set_save_location(app, npc_id, area_id, facility_id):
-    """セーブ側の `current_area` / `current_location` を置き先に合わせる。
-
-    ゲームがロードで名簿を組み直すときに読むのはこちら
-    （施設は名簿を持たず、NPC 側の居場所から組む）。
-    心当たりの辞書すべてに書く（`npcs.make_npc` と同じ）。
-    """
-    npc_id = str(npc_id)
-    for where, store in npc_stores(app):
-        if "characters" in where.rsplit(".", 1)[-1]:
-            continue                    # 実行時の名簿。素データではない
-        data = store.get(npc_id)
-        if isinstance(data, dict):
-            data["current_area"] = str(area_id)
-            data["current_location"] = str(facility_id)
+def save_rows(app):
+    """セーブの側の NPC の素データ `{id: 行}`。世界の骨格は見ない（この周回で消えた人も骨格には居る）。"""
+    rows = {}
+    for _where, store in npcs.save_stores(app):
+        for npc_id, row in store.items():
+            if isinstance(row, dict):
+                rows.setdefault(str(npc_id), row)
+    return rows
 
 
 def exists(app, npc_id):
-    """その NPC がまだ世界に居るか（実行時の名簿か素データのどちらか）。
+    """その NPC がまだ世界に居るか（実行時の名簿かセーブの素データのどちらか）。素データが読めなければ居るとみなす。
 
     別の MOD やセーブエディタが消した人の行を台帳に残さないため。
     ロード直後は実行時の名簿が空なので、素データも見る。
     """
     if ui.character_of(app, npc_id) is not None:
         return True
-    return str(npc_id) in save_npcs(app)
+    rows = save_rows(app)
+    return not rows or str(npc_id) in rows
 
 
 def level_of(app, npc_id):
@@ -239,7 +240,7 @@ def level_of(app, npc_id):
     セーブには入っている（GAME.md §2.23）ので、そちらにも下がる。
     """
     for value in (getattr(ui.character_of(app, npc_id), "experience_level", None),
-                  (save_npcs(app).get(str(npc_id)) or {}).get("experience_level")):
+                  (save_rows(app).get(str(npc_id)) or {}).get("experience_level")):
         if isinstance(value, int) and not isinstance(value, bool):
             return value
     return None
@@ -493,7 +494,7 @@ def apply(ctx):
                 if old is not None and old is not target:
                     facility_drop(old, npc_id)
                     break
-        set_save_location(app, npc_id, area_id, facility_id)
+        npcs.set_location(app, npc_id, area_id, facility_id)
         return True
 
     def depart(app, key, trips, day, npc_id, area, area_id, kind, spot):
@@ -876,6 +877,116 @@ def apply(ctx):
             worlds.save(key)
         settle(app, day, "reconcile")
 
+    # ------------------------------------------------------------ 骨格に残った旅の片付け
+    def traces(app):
+        """同じ世界のほかの周回（退避した分も含む）の台帳に残る旅の跡。"""
+        mine = worlds.playthrough(app)
+        world = loader_state.world_of_key(mine)
+        folder = worlds.dir_path()
+        paths = [os.path.join(folder, name) for name in loader_state.playthrough_files(folder, world)
+                 if name != loader_state.world_filename(mine)]
+        root = os.path.dirname(folder)
+        for relative in loader_state.retired_playthroughs(root, world):
+            retired = os.path.join(root, *(relative.split("/") + [STATE_DIRNAME]))
+            paths.extend(os.path.join(retired, name)
+                         for name in loader_state.playthrough_files(retired, world))
+        return travel.traces_of(ctx.read_json(path) for path in paths)
+
+    def mend(app, fresh, marks, traced):
+        """前の周回の旅が混じった名簿と居場所を直す。直した人数を返す。
+
+        直すのは、どれかの周回の台帳に旅の跡がある人だけ（`travel.repair_skeleton` と同じ）。
+        `fresh` は新しい主人公を始めた直後。誰もまだ動いていないので、跡のある人は初期位置に居るのが正しい。
+        `marks` はほかの周回の跡、`traced` はこの周回も含めた跡のある人の id。
+        続きを読んだときは、ほかの理由でそこに居る人（解散した仲間・ほかの MOD が置いた人）と見分けがつく分だけ直す:
+
+        - 初期位置の街に居るのに、ほかの街の名簿に載っている
+        - いま居る街の名簿に載っていて、ほかの街の名簿にも載っている
+        - どの名簿にも無い
+        - ほかの周回の台帳に残る旅先に立ったまま
+
+        この周回の旅の途中の人は、旅と関係ない街の名簿から外すだけ。
+        旅先で雇った人・同行中・死んだ人には触らない。
+        """
+        _key, trips = ledger(app)
+        hired, rest = hired_table(app), rest_table(app)
+        party = {str(member) for member in ui.party_member_ids(app)}
+        areas = {str(key): area for key, area in (ui.world_areas(app) or {}).items()}
+        rows = save_rows(app)
+        towns = travel.home_towns(rows)
+        where = {}
+        for area_id, area in areas.items():
+            if area_id not in towns:
+                continue
+            for roster in roster_lists(app, area, area_id):
+                for one in roster:
+                    where.setdefault(str(one), set()).add(area_id)
+        mended = 0
+        for npc_id, row in sorted(rows.items(), key=lambda pair: ui.id_sort_key(pair[0])):
+            home_area, home_facility = travel.home_of(row)
+            if not travel.is_adventurer(row) or home_area not in areas or not home_facility:
+                continue
+            if npc_id not in traced or npc_id in hired or npc_id in party:
+                continue
+            trip = trips.get(npc_id)
+            if isinstance(trip, dict):
+                # 旅の途中。載っていてよいのは、同じ街の中なら元の街、別の街のギルドなら行き先だけ
+                right = trip.get("origin_area") if trip.get("kind") == travel.LOCAL else (
+                    trip.get("dest_area") if trip.get("enrolled") else None)
+                wrong = sorted(where.get(npc_id, set()) - {str(right)})
+                for area_id in wrong:
+                    roster_drop(app, areas.get(area_id), area_id, npc_id)
+                if wrong:
+                    mended += 1
+                    write("mend: {} ({}) is on a trip; dropped from {}".format(row.get("name"), npc_id, wrong))
+                continue
+            character = ui.character_of(app, npc_id)
+            if character is None or npcs.is_dead(character):
+                continue
+            here = (id_of(getattr(character, "current_area", None)), facility_of_character(character))
+            home, moved = (home_area, home_facility), False
+            stray = here != home and travel.is_town(ui.area_size(app, here[0]) if here[0] else None)
+            if stray and (fresh or (npc_id not in rest and here in marks.get(npc_id, ()))):
+                if player_at(app, *here) or not move(
+                        app, npc_id, character, areas[home_area], home_area, home_facility):
+                    continue
+                here, moved = home, True
+            listed = where.get(npc_id, set())
+            if here[0] == home_area:
+                home_facility_now, _node = ui.find_facility(areas[home_area], home_facility)
+                want = listed or ui.facility_type_of(home_facility_now) == GUILD_TYPE
+            else:
+                want = here[0] in listed
+            wrong = sorted(listed - {here[0]}) if want else []
+            missing = bool(want) and here[0] not in listed
+            if not (moved or wrong or missing):
+                continue
+            for area_id in wrong:
+                roster_drop(app, areas.get(area_id), area_id, npc_id)
+            if missing:
+                roster_add(app, areas[here[0]], here[0], npc_id)
+            mended += 1
+            write("mend: {} ({}) stands at {}/{}{}; dropped from {} {}".format(
+                row.get("name"), npc_id, here[0], here[1], " (moved home)" if moved else "",
+                wrong, "and listed there" if missing else ""))
+        return mended
+
+    def clean_up(app, fresh):
+        """骨格に残った旅を片付け、いまのセーブの名簿も直す。"""
+        marks = traces(app)
+        traced = set(marks) | set(travel.traces_of([bucket_of(app)[1]]))
+        world_dict = save_lookup.world_of(app)      # 窓口が引き先を差し替えている間も、本来の骨格
+        if not isinstance(world_dict, dict) or world_dict is getattr(app, "save_data_dict", None):
+            write("mend: the world file is not at hand; its rosters are left as they are")
+        else:
+            listed, places = travel.repair_skeleton(world_dict, traced)
+            if listed or places:
+                write("mend: world file: {} roster(s) {} and {} place(s) {} put back to the initial location".format(
+                    len(listed), listed, len(places), places))
+        mended = mend(app, fresh, marks, traced)
+        if mended:
+            write("mend: {} adventurer(s) mended ({})".format(mended, "new game" if fresh else "load"))
+
     # ------------------------------------------------------------ 会話の文脈
     def travel_note(app, npc_id, trip, lang=None):
         """会話に足す旅の1文。`lang` は足す先のリクエストの言語（省けば今のプロンプトの言語）。"""
@@ -1044,6 +1155,7 @@ def apply(ctx):
         """
         with worlds.lock:
             reconcile(call.app)
+            clean_up(call.app, call.kind == loads.NEW_GAME)
 
     # 冒険者の一覧の手当て（下の refresh）の後に突き合わせるので、choices.provide より前に登録する
     # （後から預けた refresh が先に呼ばれる）。

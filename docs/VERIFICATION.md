@@ -120,13 +120,13 @@
 | `317_reputation` | 成立（人物欄・名声・悪名・呼び名・評判の画面・闘技場の勝ち）。残るのは編纂の質・据え置き（[§3.36](verification/3.36.md)）と字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `318_area_difficulty_growth` | 成立（版2・上限 100・依頼の窓口）。残るのは版4（[§3.78](verification/3.78.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・`922_` の取り込み（[§3.139](verification/3.139.md)） |
 | `319_battle_tactics` | 版18 の式・回避・見切りと版20 の防御のボタンは成立。残るのはレベル相応の装備での釣り合い（[§3.77](verification/3.77.md)）と、版22 の対象の向け直し（オフラインまで。[§3.127](verification/3.127.md)） |
-| `320_guild_adventurer_recruit` | 決着（[§2.73](verification/2.73.md) / [§2.74](verification/2.74.md)。宣言型の API と募集も）。残るのは採番の衝突の直し（[§3.39](verification/3.39.md)） |
+| `320_guild_adventurer_recruit` | 決着（[§2.73](verification/2.73.md) / [§2.74](verification/2.74.md)。宣言型の API と募集も）。版10で募集した人を雇える ModNPC にし、雇用・依頼・戦闘・読み直し・MOD を外した読み込みまで実機で済（[§3.39](verification/3.39.md)） |
 | `321_area_chronicle` | 成立。残るのは言及率の前後比較（[§3.40](verification/3.40.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `322_battle_bgm` | 成立（[§2.79](verification/2.79.md)）。残るのはロード直後（[§3.42](verification/3.42.md)） |
 | `323_npc_carryover` | 成立（5体、死亡と同行中も）。残るのは `403_` の社会関係（[§3.44](verification/3.44.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `324_place_bgm` | 一部成立（[§2.83](verification/2.83.md)）。残るのは施設の段階・監視・覚えた曲の再訪・戦闘後（[§3.48](verification/3.48.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `325_road_opening` | 成立（3経路・委託・切り拓く・依頼の窓口）。残るのは連打の門（[§3.50](verification/3.50.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
-| `326_npc_travel` | 出発・旅先・帰還まで成立。残るのは延期・セーブとロード・片付け（[§3.53](verification/3.53.md)）・街の中の外出（[§3.109](verification/3.109.md)）・窓口への移し替え（[§3.113](verification/3.113.md)） |
+| `326_npc_travel` | 出発・旅先・帰還まで成立。残るのは延期・セーブとロード・片付け（[§3.53](verification/3.53.md)）・街の中の外出（[§3.109](verification/3.109.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）。版8で世界の骨格に旅を書かない形にし、残っていた分の直しは実機で済 |
 | `327_inn_quality` | 活動の数・常連・交流の相手・内訳の部屋の名前・同行者との交流の場所と選択肢は成立。残るのは感情の反映・簡易寝台・#6〜#9（[§3.54](verification/3.54.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・英語の選択肢と、起動し直すと残りの活動の数が消える不具合（[§3.147](verification/3.147.md)） |
 | `328_quest_from_world` | #1・#2・#4 は成立。残るのは `301_` の会話から作る依頼（#3）（[§3.55](verification/3.55.md)） |
 | `329_area_move_with_party` | 成立（版3）。残るのは所持金不足と `326_` との併用（[§3.56](verification/3.56.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・移動の間の保存（[§3.133](verification/3.133.md)） |
@@ -139,7 +139,7 @@
 | `336_crime_overhaul` | 大半が成立。残るのは [§3.84](verification/3.84.md) の冒頭・窓口への移し替え（[§3.113](verification/3.113.md)）・脱出の依頼人（[§3.115](verification/3.115.md)）・受注期限（版4。[§3.84](verification/3.84.md) の 71）・字数切りの撤去（[§3.128](verification/3.128.md)）・脱出と同房者の窓口（[§3.133](verification/3.133.md)）・`309_` / `316_` の取り込み（[§3.136](verification/3.136.md)）・裏の事務所の衛兵と追手の停止（[§3.137](verification/3.137.md)）・件数での解禁の残り（版10。[§3.84](verification/3.84.md) の 29） |
 | `337_conversation_affinity` | 10項目とも成立。版2 の連携 API `talk_summary` も成立（[§3.89](verification/3.89.md) / [§2.91](verification/2.91.md)） |
 | `338_town_incidents` | 版2 まで成立。残るのは #10 の引き直しと #1 の手のマウス（[§3.97](verification/3.97.md)）・窓口への移し替え（[§3.113](verification/3.113.md)） |
-| `339_town_factions` | 13項目・ウィンドウ・住人の立場 #17・刺客 #21〜#26 は成立。残るのは #16・#18 の口ぶり（[§3.98](verification/3.98.md)）・追手を作る場面（[§3.133](verification/3.133.md)）・OpenAI 互換サーバーの件数の上限（オフラインまで。[§3.135](verification/3.135.md)） |
+| `339_town_factions` | 13項目・ウィンドウ・住人の立場 #17・刺客 #21〜#26 は成立。版12で刺客を雇えない ModNPC にし、会話・戦闘・逃げ・勝ち・読み直しまで実機で済。残るのは #16・#18 の口ぶり（[§3.98](verification/3.98.md)）・追手を作る場面（[§3.133](verification/3.133.md)）・OpenAI 互換サーバーの件数の上限（オフラインまで。[§3.135](verification/3.135.md)） |
 | `340_shop_lineup` | 宿屋と鍛冶屋の売買と、鍛冶屋・診療所・312 の入れ替えの傾向は成立。残るのは雑貨屋と専門店と一括生成（[§3.114](verification/3.114.md)）・主との会話の売買の返答（版2）・売買のたびに足す品（[§3.105](verification/3.105.md)）・字数切りの撤去（[§3.128](verification/3.128.md)）・鍛冶屋が自由に足す武器・防具を1つか2つに（版7。[§3.158](verification/3.158.md)） |
 | `341_shopkeeper_attitude` | 平時の判定・値段・通知・待ち・手配中・`336_` からの受け渡しは成立。残るのは宿屋に着いた時（[§3.108](verification/3.108.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `342_attack_animations` | 型が届く・銃撃・差し替え・効果音・自由入力の審判・ローカル LLM は成立。残るのは 10-20 夕方に足した6種・控えめの画像・`water` の画面（[§3.111](verification/3.111.md)）と、審判のプロンプトの手引き（オフラインまで。[§3.135](verification/3.135.md)） |

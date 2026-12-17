@@ -11,9 +11,10 @@
   出さない … 人数が閾値を超える・armed でない（「会話する」の一覧）・
              別の画面の目印があるときは差さない
   残骸     … セーブから復元された印の無い自前ボタンは落としてから差し直す
-  募集     … 押すとLLMの答えから冒険者が作られ、素データ2箇所・実行時の
-             名簿・ギルドの名簿・Area.adventurer_npcs に入る。
-             項目は33個・セーブの並び順のまま
+  募集     … 押すとLLMの答えから雇える ModNPC（`mod:320_…`）が作られ、
+             素データ2箇所・実行時の名簿・ギルドの名簿・Area.adventurer_npcs に入る。
+             項目は33個・セーブの並び順のまま。本物の人物の番号は使わない
+  保存     … 保存の間は id がどこにも見えず、済んだら元へ戻る
   水準     … 難易度は土地の冒険者と依頼の最大値。76 で刈る
   複数     … 一度に2人の設定なら別々の id で2人入る
   開き直し … 終わったら一覧をゲーム自身の DisplayAdventurerTalkChoice で
@@ -43,7 +44,7 @@ if RUNTIME_DIR not in sys.path:
 
 import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader.npcs import NPC_FIELD_ORDER  # noqa: E402
-from instantale_modloader import choices               # noqa: E402
+from instantale_modloader import choices, modnpc       # noqa: E402
 
 
 def find_mod(suffix):
@@ -183,6 +184,9 @@ class InstantaleApp:
         self.moved.append((str(character_id),
                            getattr(target_facility, "id", None)))
         target_facility.characters.append(str(character_id))
+        # 本体も居場所（土地・施設）を実体に据える
+        character_instance.location = target_facility
+        character_instance.current_area = self.player.current_area
 
 
 CURRENT = {"ctx": None}
@@ -351,6 +355,9 @@ def fresh_mod(recruit_min=1, recruit_count=1, keep_state=False):
         delattr(sys, "_instantale_adventurer_recruit_store")
     if not keep_state:
         shutil.rmtree(STATE_DIR, ignore_errors=True)
+    # 保存の関所はゲームの `save_game` に当てるもので、偽の環境には無い。立っていることにする。
+    modnpc.purge()
+    modnpc.gate_is_live = lambda: True
     module = load_mod()
     module.RECRUIT_MIN = recruit_min
     module.RECRUIT_COUNT = recruit_count
@@ -422,6 +429,11 @@ def press(ctx, app, index):
 
 def button_texts(app):
     return [entry.get("text") for entry in app.buttons]
+
+
+def recruited(app):
+    """募集で入った人の id（古い順）。"""
+    return [key for key in app.save_data_dict["npcs"] if modnpc.is_mod_npc(key)]
 
 
 def recruit_index(module, app):
@@ -529,11 +541,17 @@ def main():
     DisplayAdventurerTalkChoice.opened = []
     passed = press(ctx, app, recruit_index(module, app))
     check("募集: ゲーム側の on_button_press へは流さない", passed == [], passed)
-    data = app.save_data_dict["npcs"].get("12")
-    check("募集: 素データが save 側に入る（id 12）",
-          isinstance(data, dict), sorted(app.save_data_dict["npcs"]))
+    ids = recruited(app)
+    new = ids[0] if ids else None
+    data = app.save_data_dict["npcs"].get(new)
+    check("募集: 雇える MOD の人物として save 側に1人入る",
+          len(ids) == 1 and isinstance(data, dict) and modnpc.owner_of_id(new) == module.OWNER
+          and modnpc.is_hireable(new), sorted(app.save_data_dict["npcs"]))
+    check("募集: 本物の人物は増えない",
+          sorted(key for key in app.save_data_dict["npcs"] if key != new) == ["11", "7", "8", "9"],
+          sorted(app.save_data_dict["npcs"]))
     check("募集: 素データが world_dict 側にも入る",
-          isinstance(app.world_dict["npcs"].get("12"), dict),
+          isinstance(app.world_dict["npcs"].get(new), dict),
           sorted(app.world_dict["npcs"]))
     check("募集: 項目は33個・セーブの並び順のまま",
           data is not None and tuple(data) == NPC_FIELD_ORDER,
@@ -542,15 +560,15 @@ def main():
           data is not None and data["name"] == "新星のミラベル"
           and data["job"] == "adventure", data)
     check("募集: 実行時の名簿にも組まれる",
-          "12" in app.world.characters, sorted(app.world.characters))
+          new in app.world.characters, sorted(app.world.characters))
     check("募集: ギルドの名簿に置かれる",
-          ("12", GUILD_ID) in app.moved
-          and "12" in area.nodes["0"].facilities[GUILD_ID].characters,
+          (new, GUILD_ID) in app.moved
+          and new in area.nodes["0"].facilities[GUILD_ID].characters,
           app.moved)
     check("募集: Area.adventurer_npcs に入る",
-          "12" in area.adventurer_npcs, area.adventurer_npcs)
+          new in area.adventurer_npcs, area.adventurer_npcs)
     check("募集: 素データ側の adventurer_npcs にも入る",
-          "12" in app.world_dict["areas"]["0"]["adventurer_npcs"],
+          new in app.world_dict["areas"]["0"]["adventurer_npcs"],
           app.world_dict["areas"]["0"])
     config = (data or {}).get("config") or {}
     check("水準: 難易度は土地の最大（依頼の50）",
@@ -581,6 +599,24 @@ def main():
     check("開き直し: 一覧をゲーム自身で開き直す",
           DisplayAdventurerTalkChoice.opened == [module.LIST_TEXT],
           DisplayAdventurerTalkChoice.opened)
+    during = {}
+
+    def look(self):
+        during.update(listed=new in area.adventurer_npcs, characters=list(self.world.characters),
+                      plain=list(self.save_data_dict["npcs"]),
+                      raw=list(self.world_dict["areas"]["0"]["adventurer_npcs"]))
+
+    hidden = modnpc.hide(app)
+    look(app)
+    modnpc.restore(app, hidden)
+    check("保存: 保存の間は名簿にも素データにも見えない",
+          not during["listed"] and not any(new in during[key] for key in ("characters", "plain", "raw")),
+          during)
+    check("保存: 済んだら元へ戻る",
+          new in area.adventurer_npcs and new in app.world.characters and new in app.save_data_dict["npcs"]
+          and new in app.world_dict["areas"]["0"]["adventurer_npcs"]
+          and area.nodes["0"].facilities[GUILD_ID].characters.count(new) == 1,
+          (area.adventurer_npcs, sorted(app.world.characters)))
     run_refresh(ctx, app)
     check("開き直し: 2人になったのでボタンは出ない",
           module.RECRUIT_LABEL not in button_texts(app), button_texts(app))
@@ -590,7 +626,7 @@ def main():
     LLM["queue"] = [answer("旅装のセロ")]
     press(ctx, app, recruit_index(module, app))
     check("募集: 終われば旗が戻り、もう一度募集できる",
-          app.save_data_dict["npcs"].get("13", {}).get("name") == "旅装のセロ",
+          [app.save_data_dict["npcs"][key]["name"] for key in recruited(app)] == ["新星のミラベル", "旅装のセロ"],
           sorted(app.save_data_dict["npcs"]))
 
     # -- 水準の刈り込み ---------------------------------------------------
@@ -599,7 +635,7 @@ def main():
     open_list(ctx, app)
     LLM["queue"] = [answer("大剣のガザム")]
     press(ctx, app, recruit_index(module, app))
-    config = app.save_data_dict["npcs"]["12"]["config"]
+    config = app.save_data_dict["npcs"][recruited(app)[0]]["config"]
     check("水準: 76 で刈る（雇用価格表の定義域）",
           config.get("difficulty_level") == 76, config)
 
@@ -610,15 +646,13 @@ def main():
     LLM["queue"] = [answer("斥候のフィン"), answer("薬草師リタ")]
     press(ctx, app, recruit_index(module, app))
     check("複数: 2人が別々の id で入る",
-          {"12", "13"} <= set(app.save_data_dict["npcs"])
-          and app.save_data_dict["npcs"]["13"]["name"] == "薬草師リタ",
+          [app.save_data_dict["npcs"][key]["name"] for key in recruited(app)] == ["斥候のフィン", "薬草師リタ"],
           sorted(app.save_data_dict["npcs"]))
     check("複数: 2人とも Area.adventurer_npcs に入る",
-          "12" in area.adventurer_npcs and "13" in area.adventurer_npcs,
+          all(key in area.adventurer_npcs for key in recruited(app)),
           area.adventurer_npcs)
     check("複数: 入れ子の辞書を共有しない（深い複製）",
-          app.save_data_dict["npcs"]["12"]["ability_scores"]
-          is not app.save_data_dict["npcs"]["13"]["ability_scores"],
+          len({id(app.save_data_dict["npcs"][key]["ability_scores"]) for key in recruited(app)}) == 2,
           "shared dict")
 
     # -- 不発 ------------------------------------------------------------
@@ -636,7 +670,7 @@ def main():
     LLM["queue"] = [answer("再挑のダン")]
     press(ctx, app, recruit_index(module, app))
     check("不発: 旗が戻り、次の募集はできる",
-          app.save_data_dict["npcs"].get("12", {}).get("name") == "再挑のダン",
+          [app.save_data_dict["npcs"][key]["name"] for key in recruited(app)] == ["再挑のダン"],
           sorted(app.save_data_dict["npcs"]))
 
     # -- 名前の掃除 -------------------------------------------------------
@@ -645,7 +679,7 @@ def main():
     open_list(ctx, app)
     LLM["queue"] = [answer('剣聖"アル/ヴァ"')]
     press(ctx, app, recruit_index(module, app))
-    name = app.save_data_dict["npcs"]["12"]["name"]
+    name = app.save_data_dict["npcs"][recruited(app)[0]]["name"]
     check("名前: パスに使えない字を落とす（GAME.md §2.15）",
           name == "剣聖アルヴァ", name)
 
@@ -697,7 +731,9 @@ def main():
 
     # 再起動に当たる: 控えのファイルだけ残して読み込み直す。
     module, ctx = fresh_mod(keep_state=True)
-    app.world.characters["12"].config["is_dead"] = True
+    for cid in area.adventurer_npcs:
+        if cid in app.world.characters and cid != "8":
+            app.world.characters[cid].config["is_dead"] = True
     recruit_once(module, ctx, app, "霜月のリオ")
     check("改名: 読み込み直しても次の頼み文に並ぶ",
           "嵐刃のカイ" in (unusable_line(last_prompt()) or ""),

@@ -112,6 +112,83 @@ def main():
     ok &= check("33 fields in order",
                 tuple(app.save_data_dict["npcs"][made]) == npcs.NPC_FIELD_ORDER)
 
+    print("世界の骨格には写しが入る")
+    row = app.world_dict["npcs"][made]
+    ok &= check("同じ中身", row == app.save_data_dict["npcs"][made])
+    app.save_data_dict["npcs"][made]["config"]["is_dead"] = True
+    app.save_data_dict["npcs"][made]["current_area"] = "9"
+    ok &= check("セーブの側を書き換えても骨格は変わらない",
+                not row["config"].get("is_dead") and row["current_area"] == "0")
+
+    print("主人公と関わった記録がある人を数える（読むだけ）")
+    def person(affinity=0, marks=("初対面",), count=0, here=("0", "2"), home=("0", "2"), **extra):
+        return dict({"name": "n", "job": "adventure",
+                     "relationship": {"player": {"affinity": affinity, "affinity_text": ["嫌いではない", "魅力を感じている"],
+                                                 "relationship": list(marks), "conversation_count": count},
+                                      "7": {"affinity": 9}},
+                     "life_log": [], "current_log": [],
+                     "memory": {"life_log": "", "memory_archive": [], "session_log": [],
+                                "prior_area_summary": "", "brief_summary": "ゲーム開始"},
+                     "initial_location": {"area": home[0], "node": None, "facility": home[1]},
+                     "current_area": here[0], "current_location": here[1]}, **extra)
+    skeleton = {
+        "1": person(20, ["同行中", "仲間"], 2, life_log=[{"content": "…"}], current_log=["<会話>…"]),
+        "2": person(),
+        "4": {"relationship": person(-8)["relationship"], "current_log": []},
+        "5": {"relationship": None}, "6": None,
+        "8": person(0, [], 1),
+        "9": person(0, ["Stranger"]),
+        "10": person(0, []),
+        "11": person(memory={"life_log": "…", "memory_archive": ["…"], "brief_summary": "ゲーム開始"}),
+        "12": person(here=("5", "90")),
+        "13": person(here=("61", "415")),
+        "14": person(here=("1", "20")),
+        "15": person(here=("5", "90"), home=("5", "90")),
+        "16": person(here=("5", "90"), initial_location=None),
+        "mod:x:1": person(30, ["同行中"], 3, current_log=["…"], here=("5", "90"))}
+    areas = {"0": {"size": "city"}, "1": {"size": "town"}, "5": {"size": "dungeon"}}
+    before = copy.deepcopy(skeleton)
+    from instantale_modloader import i18n
+    real_forms, i18n.game_forms = i18n.game_forms, lambda text: (text, "Stranger") if text == "初対面" else (text,)
+    try:
+        found = npcs.player_traces({"npcs": skeleton, "areas": areas})
+    finally:
+        i18n.game_forms = real_forms
+    ok &= check("記録のある人だけ数える", found == {"relationship": ["1", "4", "8"],
+                                       "memory": ["1", "11"], "place": ["12", "13"]})
+    ok &= check("何も書き換えない", skeleton == before)
+    ok &= check("エリアの表が読めなければ居場所は数えない",
+                npcs.player_traces({"npcs": {"1": person(here=("5", "90"))}})["place"] == [])
+    ok &= check("人物の表が無くても落ちない", npcs.player_traces({}) == npcs.player_traces(None)
+                == {"relationship": [], "memory": [], "place": []})
+
+    print("記録が初めから入っている世界で始めたら、ログに出す")
+    from instantale_modloader import gates, loads, state
+    hooks, lines = {}, []
+    real_on, loads.on = loads.on, lambda owner, ctx, kinds, before=None, after=None, **k: hooks.update(
+        {kind: (before, after) for kind in kinds})
+    try:
+        npcs.install_trace_notice(None, lines.append)
+    finally:
+        loads.on = real_on
+    ok &= check("見るのは世界の組み立ての前だけ", list(hooks) == [loads.WORLD] and hooks[loads.WORLD][1] is None)
+
+    def start(data, new=True):
+        del lines[:]
+        if new:
+            state.begin_new_game("w")
+        try:
+            hooks[loads.WORLD][0](gates.Call(loads.WORLD, None, (), {}, app=None, save_data=data))
+        finally:
+            if new:
+                state.end_new_game()
+        return len(lines)
+    data = {"npcs": {"1": person(20, ["同行中"], 1, current_log=["…"])}}
+    kept = copy.deepcopy(data)
+    ok &= check("続きを読むときは出さない", start(data, new=False) == 0)
+    ok &= check("新しい主人公なら1行出し、データは変えない", start(data) == 1 and "'1'" in lines[0] and data == kept)
+    ok &= check("記録が無ければ出さない", start({"npcs": {"1": person()}}) == 0 and start(None) == 0)
+
     print("実行時の名簿が空のとき（ロードの直後）")
     # 実機（`323_` の作業で踏んだ）: ロード直後の `world.characters` は
     # 1件しかなく、`npc_stores` が突き合わせる相手を持てずに `<none>` を返した。

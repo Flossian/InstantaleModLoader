@@ -492,6 +492,21 @@ def test_enroll():
     check("二度目は何もしない（重複しない）", npcs.enroll(app, area, "0", 64) == [])
     check("重複していない", area.adventurer_npcs == [64])
 
+    wrote = npcs.enroll(app, area, "0", 65, skeleton=False)
+    check("skeleton=False なら骨格（world_dict）には書かない",
+          wrote == ["area", "save_data_dict"] and app.world_dict["areas"]["0"]["adventurer_npcs"] == [64], wrote)
+
+    row = {"name": "甲", "ability_scores": {}, "current_area": "0", "current_location": "1"}
+    plain = types.SimpleNamespace(world=types.SimpleNamespace(characters={"64": object()}),
+                                  world_dict={"npcs": {"64": dict(row)}}, save_data_dict={"npcs": {"64": dict(row)}})
+    check("save_stores はセーブの側だけを返す",
+          [store for _where, store in npcs.save_stores(plain)] == [plain.save_data_dict["npcs"]])
+    check("set_location はセーブの側だけを書く",
+          npcs.set_location(plain, 64, 2, 9) == 1
+          and plain.save_data_dict["npcs"]["64"]["current_area"] == "2"
+          and plain.save_data_dict["npcs"]["64"]["current_location"] == "9"
+          and plain.world_dict["npcs"]["64"] == row, plain)
+
     # 同じ実体を2箇所から指しているとき、二重に足さない。
     shared = []
     area2 = types.SimpleNamespace(adventurer_npcs=shared)

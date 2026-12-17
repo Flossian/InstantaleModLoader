@@ -385,6 +385,14 @@ def _world_files(folder, world, with_world_only):
                   and os.path.isfile(os.path.join(folder, name)))
 
 
+def playthrough_files(folder, world) -> list:
+    """フォルダの中の、その世界の控えのファイル名（周回の鍵の分と、世界名だけの分）。無ければ空。
+
+    ほかの周回の控えを読む MOD（`326_`）が使う。退避した周回のフォルダは `retired_playthroughs` が返す。
+    """
+    return _world_files(folder, world, True)
+
+
 def retire_world(state_dir, world, *, dirs=None, write=None, now=None) -> list:
     """その世界の前の周回の控えを `state/_retired/<世界>/<日時>/` へ移す。移した相対パスを返す。
 

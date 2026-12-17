@@ -244,6 +244,34 @@ def npc_stores(app, max_depth=2):
     return out
 
 
+def save_stores(app):
+    """素データの辞書のうち、セーブの側だけ。`[(どこにあるか, 辞書), ...]`。遊んだ結果を書くときはこれを回す。
+
+    `npc_stores` から、実行時の名簿（素データではない）と世界の骨格（`world_dict`）を除いたもの。
+    骨格は世界のファイルに保存され、同じ世界で始めた次の主人公にも効く（GAME.md §2.28・§2.32）ので、
+    居場所・レベル・好感度のような、その周回で変わる値は書かない。
+    """
+    return [(where, store) for where, store in npc_stores(app)
+            if "characters" not in where.rsplit(".", 1)[-1] and "world_dict" not in where]
+
+
+def set_location(app, npc_id, area_id, facility_id):
+    """セーブの側の `current_area` / `current_location` を置き先に合わせる。書いた所の数を返す。
+
+    ゲームがロードで名簿を組み直すときに読むのはこちら（施設は名簿を持たず、NPC の側の居場所から組む）。
+    実行時の人物は動かさない（ゲームの `move_npc_to_facility` で動かした後に呼ぶ）。
+    世界の骨格には書かない（`save_stores`）。
+    """
+    written = 0
+    for _where, store in save_stores(app):
+        data = store.get(str(npc_id))
+        if isinstance(data, dict):
+            data["current_area"] = str(area_id)
+            data["current_location"] = str(facility_id)
+            written += 1
+    return written
+
+
 def save_npcs(app):
     """素データの辞書を1つにまとめて返す（読む用）。
 
@@ -327,11 +355,7 @@ def set_affinity(app, npc_id, value, character=None):
     書いた所の数を返す。
     """
     raw_rows = []
-    for where, holder in npc_stores(app):
-        if "characters" in where.rsplit(".", 1)[-1]:
-            continue                    # 実行時の名簿。素データではない
-        if "world_dict" in where:
-            continue                    # 世界の骨格
+    for _where, holder in save_stores(app):
         raw_rows.append(_player_row(holder.get(str(npc_id)) if isinstance(holder, dict) else None))
     template = next((row for row in raw_rows if row is not None), None)
     live = [character, ui.character_of(app, npc_id)]
@@ -349,6 +373,86 @@ def set_affinity(app, npc_id, value, character=None):
         row["affinity"] = value
         written += 1
     return written
+
+
+#: ゲームが人物の素データに書く関係の印の、初めの値（`relationship["player"]["relationship"]`。GAME.md §2.25.2）。
+STRANGER_MARK = "初対面"
+#: ダンジョンのエリアの `size`。
+DUNGEON_SIZE = "dungeon"
+#: 人物の記憶のうち、遊んだ記録が入る項目（`memory` の中。GAME.md §2.25）。
+#: `brief_summary` はゲームの初期値（`ゲーム開始`）から動かないので見ない。
+_MEMORY_RECORDS = ("life_log", "memory_archive", "session_log", "prior_area_summary")
+
+
+def _relationship_is_fresh(row) -> bool:
+    """主人公への欄が、誰とも話していない人物の形か（好感度 0・会話 0 回・印は `初対面` か空）。"""
+    from . import i18n
+    marks = row.get("relationship")
+    strangers = i18n.game_forms(STRANGER_MARK)
+    return (not row.get("affinity") and not row.get("conversation_count")
+            and (not isinstance(marks, list) or all(mark in strangers for mark in marks)))
+
+
+def player_traces(data):
+    """世界のデータ（`npcs` と `areas` を持つ辞書）の人物のうち、主人公と関わった記録がある人の id。読むだけ。
+
+    `{"relationship": [...], "memory": [...], "place": [...]}` で返す。
+
+    | 鍵 | 何があるか |
+    |---|---|
+    | `relationship` | 主人公への好感度・印・会話の回数が、誰とも話していない人物の値でない |
+    | `memory` | 会話と出来事の記録（`life_log` / `current_log` / `memory` の中）がある |
+    | `place` | 初期位置が街の中なのに、ダンジョンか、もう無いエリアに居る |
+
+    前の主人公のときに残ったものか、遊ぶ人が意図して書いたものかは見分けられない。
+    MOD の人物（`modnpc`）は数えない。骨格に見えるのは、保存の間は隠す写し。
+    """
+    from . import modnpc
+    found = {"relationship": [], "memory": [], "place": []}
+    rows = data.get("npcs") if isinstance(data, dict) else None
+    if not isinstance(rows, dict):
+        return found
+    areas = data.get("areas") if isinstance(data.get("areas"), dict) else {}
+    areas = {str(key): area for key, area in areas.items() if isinstance(area, dict)}
+
+    def in_town(area_id):
+        area = areas.get(str(area_id))
+        return area is not None and str(area.get("size")).strip().lower() != DUNGEON_SIZE
+
+    for npc_id, entry in rows.items():
+        if not isinstance(entry, dict) or modnpc.is_mod_npc(npc_id):
+            continue
+        row = player_row(entry)
+        if row is not None and not _relationship_is_fresh(row):
+            found["relationship"].append(str(npc_id))
+        memory = entry.get("memory")
+        if (entry.get("life_log") or entry.get("current_log")
+                or isinstance(memory, dict) and any(memory.get(key) for key in _MEMORY_RECORDS)):
+            found["memory"].append(str(npc_id))
+        home, here = entry.get("initial_location"), entry.get("current_area")
+        if (areas and here is not None and not in_town(here) and isinstance(home, dict)
+                and home.get("facility") is not None and in_town(home.get("area"))):
+            found["place"].append(str(npc_id))
+    return found
+
+
+def install_trace_notice(ctx, write=None):
+    """新しい主人公の世界に、主人公と関わった記録が初めから入っていたら、ログに1行出す。ローダが注入のたびに立てる。
+
+    世界の骨格は次の主人公のセーブの元なので、骨格に記録が残っていると、初対面の相手が続きから始まる（GAME.md §2.32）。
+    遊ぶ人が意図して骨格に書いた値と見分けられないので、骨格もセーブも書き換えない。
+    """
+    from . import loads, state
+
+    def before_world(call):
+        if not write or state.new_game_world() is None:
+            return
+        found = {key: ids for key, ids in player_traces(call.save_data).items() if ids}
+        if found:
+            write("npcs: the new protagonist's world starts with records toward a protagonist "
+                  "(left as they are): {}".format(found))
+
+    loads.on("(loader):trace_notice", ctx, (loads.WORLD,), before=before_world, write=write)
 
 
 # --------------------------------------------------------------------------
@@ -541,15 +645,17 @@ def make_npc(app, fields, area, facility, config=None, write=None):
 
     # 心当たりの辞書すべてに書く。
     # どこから引かれるか分からないので、1箇所に賭けない。
-    # 同じ id に同じ値が入るだけなので、余分に書いても害は無い。
+    # 世界の骨格（`world_dict`）へは写しを入れる。同じ辞書を入れると、この後の遊びで変わった値
+    # （好感度・居場所・記憶）が骨格にも入り、同じ世界で始めた次の主人公に効く。
     stores = npc_stores(app)
     wrote = []
     for where, store in stores:
         if "characters" in where.rsplit(".", 1)[-1]:
             continue                    # 実行時の名簿。素データは入れない
-        store[npc_id] = data
+        store[npc_id] = copy.deepcopy(data) if store is npcs or "world_dict" in where else data
         wrote.append(where)
-    npcs.setdefault(npc_id, data)
+    if npc_id not in npcs:
+        npcs[npc_id] = copy.deepcopy(data)
     if write:
         write("make_npc: npc stores = {}".format(
             [(where, len(store)) for where, store in stores] or "<none>"))
@@ -655,7 +761,7 @@ def _place(app, npc_id, character, area, facility, write=None):
         return False
 
 
-def enroll(app, area, area_id, npc_id) -> list:
+def enroll(app, area, area_id, npc_id, skeleton=True) -> list:
     """NPC を土地の冒険者名簿（`adventurer_npcs`）に載せる。書けた場所の名前を返す。
 
         wrote = npcs.enroll(app, area, area_id, npc_id)
@@ -675,6 +781,11 @@ def enroll(app, area, area_id, npc_id) -> list:
     どれがその世界で生きているかは決めつけられないので、
     **在るものには全部書く**（`raw is not roster` で同じ実体への二重書きだけ避ける）。
 
+    `skeleton=False` なら世界の骨格（`world_dict`）には書かない。
+    骨格は同じ世界で始めた次の主人公にも効く（GAME.md §2.32）。骨格の名簿に載せてよいのは、
+    `make_npc` で作ってその土地に置いた人（骨格の側にも居て、初期位置がその土地）だけで、
+    もとから世界に居る人を遊んでいる間に載せるときは偽を渡す。
+
     書けた場所が1つも無ければ空のリスト。
     呼び側はそれを「名簿が見つからなかった」として記録する
     （例外にしない ― NPC は作れているので、一覧に出ないだけ）。
@@ -686,7 +797,7 @@ def enroll(app, area, area_id, npc_id) -> list:
         wrote.append("area")
     for label, root in (("world_dict", getattr(app, "world_dict", None)),
                         ("save_data_dict", getattr(app, "save_data_dict", None))):
-        if not isinstance(root, dict):
+        if not isinstance(root, dict) or (label == "world_dict" and not skeleton):
             continue
         holders = [root]
         inner = root.get("world_data")
