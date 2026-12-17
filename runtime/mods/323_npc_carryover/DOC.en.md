@@ -40,8 +40,14 @@ The exported NPCs are listed. When you select one, its contents appear on the ri
 - A person who had died in the original world does not appear (they are seen off, and it is shown once in the game)
 - A person who was a party member in the original world is placed with "traveling with you" removed from the relationship (because they are not a party member at the destination)
 - In the list of reservations, rows not yet placed have `Cancel Reservation`, and rows already placed have `Delete Record`.
-  Deleting the record does not delete the NPC in the world (to remove them, use the save editor)
-- If you start a new protagonist in that world after placing them, the reservation becomes "ended" and is not placed again (the carried-over NPC disappears along with the previous protagonist's playthrough).
+  The record of an NPC who is still in the world cannot be deleted until you remove them
+- To remove just one imported NPC, select their row in the reservation list and press "Remove from This World".
+  They are gone the next time that world is loaded, and the game says "<name> has left this world."
+  Until you load it, "Keep in This World" cancels the request.
+  They are not removed while they are in your party, or during a conversation or battle (the game says so once).
+  Part ways, save, and load again to remove them.
+  Their affinity, memories and belongings in this world are lost, but the zip stays, so you can bring them in again
+- If you start a new protagonist in that world after placing them, the reservation becomes "ended" and is not placed again (the carried-over NPC belongs to the previous protagonist only, and is not in the new protagonist's world).
   A reservation not yet placed is placed in the new protagonist's world
 
 | Setting | Meaning |
@@ -61,19 +67,34 @@ All of these are defaults at reservation time and can be changed per reservation
 - **The id in the original world**. It is taken anew at the destination. The other parties in memories are also looked up again by name,
   so memories about someone who is not at the destination are removed
 
-The NPCs made remain in the save as the game's own `npcs` entries.
-They do not disappear even if you remove the MOD (this falls outside "removing the MOD restores everything completely").
-When you want to remove them, you can delete them in the save editor.
+## When you remove the MOD
+
+You can talk to the NPCs you brought in, and hire them and take them along, just like the other adventurers.
+They are not written to `savedata.json` or `world_data.json`. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
+Remove the MOD and they are gone; put it back and they return.
+
+- Those in your party are gone too, along with the items you gave them.
+  Before removing the MOD, take the items back and part ways
+- If you save in the middle of a conversation with one and remove the MOD, the game crashes when you continue.
+  If you save with the adventurer list open and remove the MOD, the game crashes when you press a name left in the list.
+  End the conversation, close the list, and save before removing the MOD
+- If it crashed, put the MOD back and you can continue from where you were
+
+They do not appear in the save editor, or in this MOD's export list.
+To keep someone even after removing the MOD, bring the exported zip in with the save editor's NPC import.
+
+NPCs brought in up to version 8 remain in `savedata.json` and `world_data.json` as the game's own people, and do not disappear even if you remove the MOD or start a new protagonist.
+"Remove from This World" does not work on them either. To remove them, delete them in the save editor.
 
 ## Troubleshooting
 
 | Symptom | What to do |
 | --- | --- |
 | I reserved but they do not appear | `out\npc_carryover.log`. If `skipped`, a person with the same name exists, or they had died in the original world and were seen off (it is shown once in the game too). If there is no line, that world's name differs from the reservation's destination |
-| I placed them but they were not there when I opened it next | It was not saved. What this MOD touches is inside the running game, and the file is written when you save. A reservation does not count as fulfilled until `saved` is attached, so it is placed again at the next load |
+| I placed them but they were not there when I opened it next | Check that this MOD is on in the settings screen. If it is on, see `out\npc_carryover.log`. If you delete the record in `state\modnpc\`, they do not come back |
 | The face or portrait does not appear | That NPC has not had images made yet (they are not generated until the first conversation). If the export screen shows `No face image`, it does not exist in the original world either |
 | They appeared under a different name | `120_fix_npc_name_collision` renamed them. This happens when a similar name (a variant spelling or one with a modifier) exists at the destination. The counterpart appears in `out\npc_name.log` |
 | The list of worlds is empty | The save location has not been found. The default is `%LOCALAPPDATA%\Darmabeko\Instantale\saves\`. If it is elsewhere, point to it with the environment variable `IML_INSTANTALE_DATA` |
 | Memories are not carried over | Check whether "Carry over what they remember" was ON at reservation time. Even if ON, there is nothing to copy if the original world has no record (a world without `311_` / `403_` installed, for example) |
 
-<!-- ja-source: 0=da39a3ee5e 1=0bfad942cc 2=faa50e0a32 3=28db468ff6 4=d973d2e9d5 5=9f540a0755 6=062d2afd2f -->
+<!-- ja-source: 0=da39a3ee5e 1=0bfad942cc 2=faa50e0a32 3=28db468ff6 4=90524a56b8 5=763ca11018 6=ebae8b8121 7=f469057f98 -->

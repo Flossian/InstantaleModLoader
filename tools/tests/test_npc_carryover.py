@@ -21,9 +21,11 @@
             書いたものは **403 自身のコード**（`normalize_bucket` と
             同じ引き方）で読み返せることまで見る
   取込    … ロードのフック（実行時の名簿がまだ空の状態）で NPC が
-            **ゲームの保存する辞書へ**入り、adventurer_npcs に載り、
-            持ち物の id が置き先の台帳で採り直され、記憶が写り、`status` が
-            `placed` になる。2度目のロードでは増えない
+            雇える ModNPC として入り、adventurer_npcs に載り、記憶が写り、
+            `status` が `placed` になる。2度目のロードでは増えない
+  控え    … 保存の間はセーブにも世界の骨格にも出ない。ゲームの台帳を進めない。
+            起動し直しても控えから戻り、次の主人公の世界には居ない
+  外す    … 画面の「この世界から外す」は印だけ。ロードの後に外し、仲間・会話中などは次のロードまで待つ
   見送り  … 同名が居るときは作らず `skipped` にして、ゲーム内に1度出す
   保存    … 置いただけでは果たされていない。ゲームが保存したら印を付け、
             保存せずに終えた予約は次のロードで置き直す
@@ -45,7 +47,7 @@ RUNTIME_DIR = os.path.join(ROOT, "runtime")
 MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "323_npc_carryover")
 sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import gates, loads                # noqa: E402
+from instantale_modloader import gates, loads, modnpc        # noqa: E402
 from instantale_modloader import npcs as npc_tools          # noqa: E402
 
 failures = []
@@ -125,11 +127,18 @@ class World:
         return character
 
 
+class Player:
+    def __init__(self, name):
+        self.name = name
+
+
 class App:
     def __init__(self, world, world_dict, save_data_dict):
         self.world = world
         self.world_dict = world_dict
         self.save_data_dict = save_data_dict
+        self.player = Player("アーダ")
+        self.game_variables = {"party": ["player"]}
         self.said = []
         self.moved = []
         self.saves = 0
@@ -142,6 +151,11 @@ class App:
                              register_facility=True):
         self.moved.append((str(character_id), getattr(target_facility, "id", None)))
         target_facility.characters.append(str(character_id))
+        # 本体も居場所を実体に据える
+        character_instance.location = target_facility
+        character_instance.current_area = next(
+            (area for area in self.world.areas.values()
+             if any(target_facility in node.facilities.values() for node in area.nodes.values())), None)
 
     def save_game(self, *args, **kwargs):
         self.saves += 1
@@ -168,6 +182,22 @@ class FakeCtx:
     def logger(self, name, **kw):
         import instantale_modloader as _ml
         return _ml.ModContext.logger(self, name, **kw)
+
+    def state_path(self, *parts):
+        path = os.path.join(self.state_dir, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        return path
+
+    def read_json(self, path, default=None):
+        import instantale_modloader as _ml
+        return _ml.read_json(path, default, report=self.log_exc)
+
+    def write_json(self, path, data):
+        import instantale_modloader as _ml
+        return _ml.write_json(path, data, report=self.log_exc)
+
+    def resolve(self, target):
+        return None, None, None
 
     def log(self, msg, level="INFO"):
         self.logs.append((level, msg))
@@ -229,7 +259,17 @@ SAVE_AREAS = {
 }
 
 
-def build_app(npcs, index=None):
+def new_process():
+    """ゲームを起動し直した形にする（登録簿が空。控えのファイルは残る）。"""
+    modnpc.purge()
+
+
+def build_app(npcs, index=None, keep_state=False):
+    """世界を1つ組む。`keep_state` は同じ周回の読み直し（ローダの控えを残す）。"""
+    new_process()
+    if not keep_state and modnpc.store() is not None:
+        for key in list(STATE_KEYS):
+            modnpc.store().save(key, {})
     save = {"npcs": {str(k): v for k, v in npcs.items()},
             "index": dict(index or {"npc": 40, "item": 100, "area": 3})}
     areas = {"0": Area("0", "始まりの泥濘", "town",
@@ -254,6 +294,9 @@ def build_app(npcs, index=None):
                             "2": {"adventurer_npcs": [], "resident_npcs": []}}}
     return App(world, world_dict, save)
 
+
+#: 検査で使う周回の鍵（`build_app` が控えを空に戻す先）。
+STATE_KEYS = ["アルカディア×アーダ", "アルカディア×ベルタ"]
 
 tmp = tempfile.mkdtemp(prefix="npc_carryover_test_")
 try:
@@ -542,6 +585,8 @@ try:
                package_dir=MOD_DIR)
     # ローダの窓口 `loads` の包みは1つの世代に1枚。この偽の ctx に包みを渡すため、前の登録を忘れさせる
     gates.reset_all()
+    # 保存の関所はゲームの `save_game` に当てるもので、偽の環境には無い。立っていることにする。
+    modnpc.gate_is_live = lambda: True
     mod.apply(ctx)
     check("ロードと新規開始の両方で窓口 loads に登録する",
           all("323_npc_carryover" in loads.owners(kind) for kind in mod.LOAD_KINDS)
@@ -565,20 +610,18 @@ try:
     check("名前で引ける", set(brought) == {"重装のハンス", "星読みのリリア"}, sorted(brought))
     hans_id = brought["重装のハンス"]
     record = app.save_data_dict["npcs"][hans_id]
-    check("ゲームが保存する側に入る（world_dict だけにしない）",
-          all(i in app.save_data_dict["npcs"] for i in made),
-          sorted(app.save_data_dict["npcs"]))
+    check("雇える ModNPC として入る",
+          all(modnpc.owner_of_id(i) == mod.OWNER and modnpc.is_hireable(i) for i in made), made)
+    check("遊んでいる間は素データの両方に居る（骨格に居ないと詳細の生成で落ちる。§3.106）",
+          all(i in app.save_data_dict["npcs"] and i in app.world_dict["npcs"] for i in made),
+          (sorted(app.save_data_dict["npcs"]), sorted(app.world_dict["npcs"])))
     check("最後の手段に落ちずに generate_character が通る",
           all(i in app.world.characters for i in made),
           sorted(app.world.characters))
-    check("書けなかった警告は出ていない",
-          not any("not in save_data_dict" in text
-                  for _lvl, text in ctx.logs), ctx.logs)
     check("項目の並びが崩れない",
           list(record) == list(npc_tools.NEW_NPC_TEMPLATE), list(record)[:6])
-    check("台帳を進めている",
-          app.save_data_dict["index"]["npc"] == int(hans_id) + 1
-          or app.world_dict["index"]["npc"] == int(hans_id) + 1,
+    check("ゲームの採番の台帳を進めない",
+          app.save_data_dict["index"]["npc"] == 1 and app.world_dict["index"]["npc"] == 1,
           (app.save_data_dict["index"], app.world_dict["index"]))
     # 持ち物と装備は持ち込まない（アイテムの id は世界ごとの台帳で振られる。
     # 実データ369体の `equipments` は全て空だった）。
@@ -639,6 +682,130 @@ try:
     check("予約が placed になる",
           all(row["status"] == carryover.PLACED for row in rows),
           [row["status"] for row in rows])
+
+    print("-- 保存に残らない・読み直しで戻る")
+
+    def on_disk(app_):
+        """保存の間に見える形（ゲームが書き出すもの）。"""
+        hidden = modnpc.hide(app_)
+        try:
+            return json.dumps([app_.save_data_dict, app_.world_dict,
+                               list(app_.world.characters),
+                               [area.adventurer_npcs for area in app_.world.areas.values()]],
+                              ensure_ascii=False)
+        finally:
+            modnpc.restore(app_, hidden)
+
+    check("保存の間はセーブにも世界の骨格にも出ない",
+          "mod:" not in on_disk(app) and "重装のハンス" not in on_disk(app), on_disk(app)[:200])
+    check("保存の後は居る", all(i in app.save_data_dict["npcs"] for i in made))
+    app.world.characters[hans_id].relationship = {
+        "player": {"affinity": 77, "affinity_text": ["信頼している"],
+                   "relationship": ["初対面"], "conversation_count": 4}}
+    modnpc.snapshot_all(app)
+
+    def reloaded(player_name):
+        """起動し直して、同じ世界を読んだ形。"""
+        app_ = build_app({"0": npc_record("先住のバルガス", 0)},
+                         index={"npc": 1, "item": 5}, keep_state=True)
+        app_.player = Player(player_name)
+        for data in (app_.world_dict, app_.save_data_dict):
+            data["world_data"] = {"world_name": "アルカディア"}
+        ctx.hooks[loads.TARGETS[loads.LOAD]](lambda _self, *a, **k: None, app_)
+        return app_
+
+    again = reloaded("アーダ")
+    check("起動し直しても、控えから同じ id で戻る（置き直しで増えない）",
+          sorted(i for i in again.save_data_dict["npcs"] if i != "0") == sorted(made),
+          sorted(again.save_data_dict["npcs"]))
+    check("好感度も続きから", (again.save_data_dict["npcs"].get(hans_id) or {}).get(
+        "relationship", {}).get("player", {}).get("affinity") == 77, again.save_data_dict["npcs"].get(hans_id))
+    check("名簿にも戻る", any(hans_id in area.adventurer_npcs for area in again.world.areas.values()))
+    rows = carryover.load_pending(state_dir)
+    check("戻った人の予約は保存済みの印が付く", all(row.get("saved") for row in rows), rows)
+    other = reloaded("ベルタ")
+    check("次の主人公の世界には居ない", list(other.save_data_dict["npcs"]) == ["0"],
+          sorted(other.save_data_dict["npcs"]))
+    for row in rows:
+        row.pop("saved", None)
+    carryover.save_pending(state_dir, rows)
+
+    print("-- この世界から外す")
+    refresh = ctx.hooks["__main__:InstantaleApp.refresh_choice_buttons"]
+    kept_before = json.loads(json.dumps(rows))
+
+    def show(app_, buttons=()):
+        """選択肢の組み直し。ロードの後の最初の1回は `from_save`（窓口）なので外れない。"""
+        app_.buttons = list(buttons) or [{"text": "待つ", "spec": {"cls_name": "Wait", "args": []}}]
+        app_.party = getattr(app_, "party", {"player": None})
+        refresh(lambda _self, *a, **k: None, app_)
+
+    def hans_row():
+        return next(row for row in carryover.load_pending(state_dir) if row.get("npc_id") == hans_id)
+
+    model.reload_pending()
+    model.worlds = [w for w in model.worlds if w != "アルカディア"] + ["アルカディア"]
+    target_row = next(row for row in model.pending if row.get("npc_id") == hans_id)
+    check("世界に居る人の記録は消せない", model.drop([target_row]) == 0 and hans_row())
+    asked = model.ask_to_leave(next(r for r in model.pending if r.get("npc_id") == hans_id))
+    check("印を付けられる", asked and hans_row().get(carryover.LEAVE_KEY) is True, hans_row())
+    model.ask_to_leave(next(r for r in model.pending if r.get("npc_id") == hans_id), False)
+    check("ロードの前なら取り消せる", carryover.LEAVE_KEY not in hans_row(), hans_row())
+    model.ask_to_leave(next(r for r in model.pending if r.get("npc_id") == hans_id))
+    old_style = {"status": carryover.PLACED, "npc_id": "41", "target_world": "アルカディア"}
+    check("版8までに置いた人（数字の id）は対象にしない",
+          not carryover.can_leave(old_style) and not model.in_world(old_style))
+
+    blockers = (
+        ("仲間", lambda a: setattr(a, "party", {"player": None, hans_id: object()}), ()),
+        ("会話の相手", lambda a: setattr(a, "in_conversation", hans_id), ()),
+        ("戦闘中", lambda a: setattr(a, "in_battle", True), ()),
+        ("預かり", lambda a: setattr(a, "original_party", {hans_id: object()}), ()),
+        ("保存の途中", lambda a: setattr(a, modnpc.SAVING_ATTR, {"depth": 1}), ()),
+        ("選択肢に出ている", lambda a: None,
+         [{"text": "話す", "spec": {"cls_name": "ConversationStartManager", "args": [hans_id]}}]),
+    )
+    for label, prepare_app, buttons in blockers:
+        busy = reloaded("アーダ")
+        prepare_app(busy)
+        show(busy, buttons)
+        show(busy, buttons)
+        if getattr(busy, modnpc.SAVING_ATTR, None):
+            setattr(busy, modnpc.SAVING_ATTR, None)
+        check("{}なら外さず、知らせて印を残す".format(label),
+              hans_id in busy.save_data_dict["npcs"] and hans_row().get(carryover.LEAVE_KEY)
+              and sum("まだこの世界から外していない" in (x or "") for x in busy.said) == 1, busy.said)
+
+    leaving_app = reloaded("アーダ")
+    show(leaving_app)
+    check("ロードで戻った選択肢の組み直しでは外さない（人物の組み直しが続いている）",
+          hans_id in leaving_app.save_data_dict["npcs"])
+    show(leaving_app)
+    check("その次の組み直しで、素データ・名簿・冒険者の一覧から居なくなる",
+          hans_id not in leaving_app.save_data_dict["npcs"] and hans_id not in leaving_app.world_dict["npcs"]
+          and hans_id not in leaving_app.world.characters
+          and not any(hans_id in area.adventurer_npcs for area in leaving_app.world.areas.values()))
+    check("ほかの持ち込んだ人は残る", all(i in leaving_app.save_data_dict["npcs"] for i in made if i != hans_id))
+    check("知らせが1度出る", [x for x in leaving_app.said if x == "「重装のハンス」はこの世界を去った。"]
+          == ["「重装のハンス」はこの世界を去った。"], leaving_app.said)
+    check("予約は「外した」になる", hans_row()["status"] == carryover.LEFT
+          and carryover.LEAVE_KEY not in hans_row(), hans_row())
+    check("写した記憶も消し、ほかの人の記憶は残す",
+          hans_id not in profile_owner.load("アルカディア") and "0" in profile_owner.load("アルカディア"),
+          profile_owner.load("アルカディア"))
+    gone = reloaded("アーダ")
+    show(gone)
+    show(gone)
+    check("読み直しても戻らず、置き直しもしない",
+          "重装のハンス" not in [n.get("name") for n in gone.save_data_dict["npcs"].values()] and not gone.said,
+          (sorted(gone.save_data_dict["npcs"]), gone.said))
+    model.reload_pending()
+    check("外した人は、また予約できる", model.collides("重装のハンス", "アルカディア") is False)
+    check("外した行の記録は消せる",
+          model.drop([next(r for r in model.pending if r.get("npc_id") == hans_id)]) == 1)
+    check("ここまで例外なし", not ctx.errors, ctx.errors)
+    carryover.save_pending(state_dir, kept_before)
+    model.reload_pending()
 
     print("-- 他の MOD に改名されたとき")
     # `120_fix_npc_name_collision` は `World.generate_character` を包んで、

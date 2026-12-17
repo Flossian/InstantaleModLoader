@@ -77,6 +77,9 @@ FACE_IMAGE = "face_image.png"
 STATE_DIRNAME = "npc_carryover"
 PENDING_NAME = "pending.json"
 
+#: ローダの ModNPC の id の頭（`modnpc.make_id`。ゲームの外の画面からも見分けるのでここに持つ）。
+MOD_ID_PREFIX = "mod:"
+
 #: 予約の状態。
 PENDING = "pending"
 PLACED = "placed"
@@ -84,12 +87,25 @@ SKIPPED = "skipped"
 #: 置いた後に、その世界で新しい主人公を始めた予約。置いた周回のセーブはもう無いので、置き直さない。
 ENDED = "ended"
 ENDED_REASON = "新しい主人公で始めたので持ち越さない"
+#: 画面の「この世界から外す」で、世界から居なくなった予約。置き直さない。
+LEFT = "left"
+#: 「この世界から外す」を頼まれた印（`placed` の行に付く。果たすのは本体で、その世界をロードしたとき）。
+LEAVE_KEY = "leave"
+
+
+def can_leave(row) -> bool:
+    """「この世界から外す」で外せる行か（いまの周回に居る ModNPC）。
+
+    版8までに置いた人はゲーム自身の人物（数字の id）で、セーブを書き換えないと消せないので対象にしない。
+    """
+    return (isinstance(row, dict) and row.get("status") == PLACED
+            and str(row.get("npc_id") or "").startswith(MOD_ID_PREFIX))
 
 
 def end_reservations(rows, world, when) -> list:
     """その世界で置いた予約を「終了」にする（新しい主人公を始めたとき）。終えた名前を返す。
 
-    ゲームは新しい主人公のセーブを骨格から組み直すので、置いた NPC は消える（GAME.md §2.32）。
+    置いた NPC はローダの控えに周回ごとに残るので、新しい主人公の世界には居ない（TECH.md §5.7）。
     置いたまま保存されていない予約は、次のロードで「待機」に戻して置き直す作り（`unsaved`）なので、
     ここで終えないと前の周回の持ち込みが新しい主人公の世界へ持ち越される。
     まだ置いていない予約（待機）はどの周回にも入っていないので、そのまま新しい主人公の世界へ置く。
@@ -98,6 +114,7 @@ def end_reservations(rows, world, when) -> list:
     for row in rows:
         if row.get("status") == PLACED and row.get("target_world") == world:
             row["status"] = ENDED
+            row.pop(LEAVE_KEY, None)
             row["ended_at"] = when
             row["reason"] = ENDED_REASON
             ended.append(str(row.get("name") or row.get("zip") or "?"))

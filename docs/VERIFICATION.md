@@ -123,7 +123,7 @@
 | `320_guild_adventurer_recruit` | 決着（[§2.73](verification/2.73.md) / [§2.74](verification/2.74.md)。宣言型の API と募集も）。版10で募集した人を雇える ModNPC にし、雇用・依頼・戦闘・読み直し・MOD を外した読み込みまで実機で済（[§3.39](verification/3.39.md)） |
 | `321_area_chronicle` | 成立。残るのは言及率の前後比較（[§3.40](verification/3.40.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `322_battle_bgm` | 成立（[§2.79](verification/2.79.md)）。残るのはロード直後（[§3.42](verification/3.42.md)） |
-| `323_npc_carryover` | 成立（5体、死亡と同行中も）。残るのは `403_` の社会関係（[§3.44](verification/3.44.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
+| `323_npc_carryover` | 成立（5体、死亡と同行中も）。版9で持ち込んだ人を雇える ModNPC にし、会話・雇用・読み直し・次の主人公・1人だけ世界から外すまで実機で済。残るのは `403_` の社会関係（[§3.44](verification/3.44.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `324_place_bgm` | 一部成立（[§2.83](verification/2.83.md)）。残るのは施設の段階・監視・覚えた曲の再訪・戦闘後（[§3.48](verification/3.48.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `325_road_opening` | 成立（3経路・委託・切り拓く・依頼の窓口）。残るのは連打の門（[§3.50](verification/3.50.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `326_npc_travel` | 出発・旅先・帰還まで成立。残るのは延期・セーブとロード・片付け（[§3.53](verification/3.53.md)）・街の中の外出（[§3.109](verification/3.109.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）。版8で世界の骨格に旅を書かない形にし、残っていた分の直しは実機で済 |

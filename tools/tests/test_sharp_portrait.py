@@ -33,7 +33,9 @@ ROOT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir))
 RUNTIME_DIR = os.path.join(ROOT, "runtime")
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.join(ROOT, "out", "test")
-RECON = os.path.join(ROOT, "out", "recon", "game_modules.txt")
+#: 今のビルドでいちばん多く読み込んだ回のダンプ。`out/recon/` は起動のたびに書き換わり、
+#: すぐ閉じた回では画像生成のモジュールが載らないので使わない。
+RECON = os.path.join(ROOT, "recon_history", "current", "game_modules.txt")
 GAME_DIR = r"C:\Program Files\Epic Games\Instantaleq6Ve7"
 #: 手元の世界の立ち絵。ゲームの検出が外した絵を、検査のたびにここから探す
 #: （名指しすると、その NPC が作り直されて見つかる側に変わった時点で前提が崩れる）。
@@ -959,11 +961,13 @@ def main():
         for name in sorted(ctx.hooks):
             mod_name, _, func = name.partition(":")
             head = "\n{}   (file=".format(mod_name)
-            body = ""
-            if head in dump:
-                tail = dump.split(head, 1)[-1].split("\n", 2)[-1]
-                body = tail.split("\n====", 1)[0]
-            check("リコンのダンプに在る: " + name, bool(body) and "def {}(".format(func.rsplit(".", 1)[-1]) in body)
+            if head not in dump:
+                # ゲームの更新の直後は、基準も読み込みの途中のことがある。モジュールごと無いのは照合できないだけ。
+                print("  --   リコンのダンプに載っていないモジュールなので照合は飛ばす: " + name)
+                continue
+            tail = dump.split(head, 1)[-1].split("\n", 2)[-1]
+            body = tail.split("\n====", 1)[0]
+            check("リコンのダンプに在る: " + name, "def {}(".format(func.rsplit(".", 1)[-1]) in body)
     else:
         print("  --   リコンのダンプが無いので照合は飛ばす")
 

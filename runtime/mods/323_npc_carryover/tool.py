@@ -124,6 +124,9 @@ AFFINITY = i18n.mark("親密度")
 NO_RECORD = i18n.mark("（記録なし）")
 NOTHING = i18n.mark("（無し）")
 DROP_FROM_LIST = i18n.mark("一覧から消す")
+#: 置いた人を世界から外すボタンと、その取り消し。
+LEAVE = i18n.mark("この世界から外す")
+KEEP = i18n.mark("外すのをやめる")
 
 
 def locate():
@@ -346,8 +349,8 @@ class Model(object):
         self.save_pending()
         return row
 
-    def drop(self, rows):
-        """予約を消す。消した数。
+    def _reread(self, rows):
+        """控えを読み直し、`rows` に当たる行の位置の集まりを返す。
 
         `rows` は画面が持っている古い控えの行なので、読み直した一覧の中では
         中身で探す。本体は行の `status` などを書き換えるので丸ごとの一致では引けない。
@@ -364,15 +367,40 @@ class Model(object):
                 1 for old in self.pending[:at] if key(old) == key(row))
             marks.append((key(row), nth))
         self.reload_pending()
-        drop = set()
+        found = set()
         for mark, nth in marks:
             same = [i for i, row in enumerate(self.pending) if key(row) == mark]
             if nth < len(same):
-                drop.add(same[nth])
+                found.add(same[nth])
+        return found
+
+    def in_world(self, row):
+        """置いた人がまだ世界に居て、消すと「この世界から外す」の手がかりが無くなる行か。
+
+        世界そのものを消してあれば、外しようが無いので記録だけ消せる。
+        """
+        return self.C.can_leave(row) and row.get("target_world") in self.worlds
+
+    def drop(self, rows):
+        """予約を消す。消した数。読み直したら世界に居る行（`in_world`）は残す。"""
+        drop = {i for i in self._reread(rows) if not self.in_world(self.pending[i])}
         if drop:
             self.pending = [row for i, row in enumerate(self.pending) if i not in drop]
             self.save_pending()
         return len(drop)
+
+    def ask_to_leave(self, row, asked=True):
+        """「この世界から外す」の印を付ける・取り消す。読み直した行を返す（外せない行なら None）。"""
+        for i in self._reread([row]):
+            fresh = self.pending[i]
+            if not self.C.can_leave(fresh):
+                return None
+            if asked:
+                fresh[self.C.LEAVE_KEY] = True
+            else:
+                fresh.pop(self.C.LEAVE_KEY, None)
+            return fresh if self.save_pending() else None
+        return None
 
     def save_pending(self):
         return self.C.save_pending(self.state_dir, self.pending)
@@ -934,6 +962,8 @@ def build_window(model):
     plan_bar.pack(fill="x", pady=(6, 0))
     drop_button = ttk.Button(plan_bar, text=t(DROP_FROM_LIST))
     drop_button.pack(side="left")
+    leave_button = ttk.Button(plan_bar, text=t(LEAVE))
+    leave_button.pack(side="left", padx=(6, 0))
     recheck_button = ttk.Button(plan_bar, text=t("全予約を検査し直す"))
     recheck_button.pack(side="left", padx=(6, 0))
     plan_note = ttk.Label(plan_bar, style="Warn.TLabel", anchor="e")
@@ -1040,6 +1070,11 @@ def build_window(model):
                     text = t("配置済み（未保存）")
                 elif row.get("placed_at"):
                     text = t("配置済み（{when}）", when=row["placed_at"])
+                if row.get(model.C.LEAVE_KEY):
+                    text = t("次のロードで外す")
+            elif status == model.C.LEFT:
+                tag = "done"
+                text = t("外した")
             elif status == model.C.SKIPPED:
                 tag = "warn"
                 text = t("見送り: {reason}", reason=reason_text(row.get("reason") or ""))
@@ -1157,24 +1192,59 @@ def build_window(model):
         unsaved = row is not None and row.get("status") == model.C.PLACED and not row.get("saved")
         drop_button.configure(text=drop_label(row),
                               state="normal" if row is not None and not unsaved else "disabled")
+        asked = row is not None and row.get(model.C.LEAVE_KEY)
+        leave_button.configure(text=t(KEEP if asked else LEAVE),
+                               state="normal" if model.in_world(row) else "disabled")
+
+    def do_leave():
+        row = selected_row()
+        if row is None:
+            return
+        name, world = row.get("name") or "", row.get("target_world") or ""
+        asked = not row.get(model.C.LEAVE_KEY)
+        item = rtree.focus()
+        try:
+            done = model.ask_to_leave(row, asked)
+        except model.C.PendingUnreadable as exc:
+            unreadable(exc)
+            return
+        refresh_plan()
+        if rtree.exists(item):
+            rtree.focus(item)
+            rtree.selection_set(item)
+        on_plan_select()
+        if done is None:
+            say(t("「{name}」の状態が変わっていたので、何もしませんでした", name=name))
+        elif asked:
+            say(t("次に {world} をロードしたとき「{name}」を外します。この世界での好感度と持ち物も無くなります",
+                  name=name, world=world))
+        else:
+            say(t("「{name}」を外すのをやめました", name=name))
 
     def do_drop():
         row = selected_row()
         if row is None:
             return
-        placed = row.get("status") not in (model.C.PENDING, model.C.ENDED)
+        kept = t("「{name}」は世界に居るので記録を消せません。先に「この世界から外す」で外してください",
+                 name=row.get("name") or "")
+        if model.in_world(row):
+            say(kept)
+            return
+        placed = row.get("status") not in (model.C.PENDING, model.C.ENDED, model.C.LEFT)
         try:
-            model.drop([row])
+            dropped = model.drop([row])
         except model.C.PendingUnreadable as exc:
             unreadable(exc)
             return
         refresh_plan()
         on_plan_select()
-        if row.get("status") == model.C.ENDED:
+        if not dropped:
+            say(kept)
+        elif row.get("status") in (model.C.ENDED, model.C.LEFT):
             say(t("「{name}」の記録を消しました", name=row.get("name") or ""))
         elif placed:
-            say(t("「{name}」の記録を消しました（世界に居る NPC はそのままです。"
-                  "消すならセーブエディタで）", name=row.get("name") or ""))
+            say(t("「{name}」の記録を消しました（世界に居る NPC はそのままです）",
+                  name=row.get("name") or ""))
         else:
             say(t("「{name}」の予約を取り消しました（zip は消しません）",
                   name=row.get("name") or ""))
@@ -1201,6 +1271,7 @@ def build_window(model):
     target_box.bind("<<ComboboxSelected>>", check_collision)
     reserve_button.configure(command=do_reserve)
     drop_button.configure(command=do_drop)
+    leave_button.configure(command=do_leave)
     recheck_button.configure(command=do_recheck)
     for key in pfilters:
         pfilters[key]["var"].trace_add("write", lambda *_a: refresh_packages())

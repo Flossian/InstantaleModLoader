@@ -13,19 +13,32 @@ r"""別の世界から書き出した NPC を、この世界のロード時に1�
 予約は `state/npc_carryover/pending.json` の `status` で1回きりになる。
 セーブには独自キーを足さない（MOD を外しても壊れないため）。
 
-##### 置いただけでは残らない
+##### 置いた人の残り方
 
-この MOD が触るのは**動いているゲームの中の辞書**で、
-ファイルとしてのセーブが書かれるのはプレイヤーが保存したとき。
-ロードしてそのままゲームを終えると、置いた NPC は消える（VERIFICATION_LOG.md §2.81）。
+世界への入れ方はローダの `modnpc.create`（雇える ModNPC。TECH.md §5.7）。
+`mod:` の id はセーブにも世界の骨格にも残らず、ローダの控え（`state/modnpc/<周回>.json`）にだけ残る。
+控えは周回ごとなので、同じ世界で始めた次の主人公には引き継がれない。
+版8までは `npcs.make_npc` でセーブに残る本物として作っていて、骨格にも入るので、
+次の主人公の世界にも居た（GAME.md §2.32）。
+セーブにだけ書く形は採らない。骨格に居ない人物は、初めて話すときの詳細の生成で `KeyError` になる
+（VERIFICATION.md §3.106）。
+版8までに置いた人はそのまま残す（id を変えると記憶とほかの MOD の記録が切れる）。
 
-予約を「果たした」ことにするのは置いた瞬間だが、
-**保存されたかどうかは別に控える**（`saved`）。
+控えは置いた時に書くので、保存せずに終えても次のロードで戻る。
+控えを書けなかった回のために、**保存されたかどうかは別に控える**（`saved`）。
 次のロードで「`placed` なのに `saved` が無く、その NPC も世界に居ない」なら、
-その予約は果たされていない ― `pending` に戻して置き直す。
+その予約は果たされていないので `pending` に戻して置き直す。
 
 保存まで済んだ予約（`saved` 有り）は二度と触らない。
-後からセーブエディタでその NPC を消しても、勝手には戻さない。
+
+##### 世界から外す
+
+画面の「この世界から外す」は予約の行に印（`carryover.LEAVE_KEY`）を付けるだけで、外すのはここ。
+ロードの直後は、ゲームがまだ人物を1人ずつ組み直している（TECH.md §5.7）ので、
+選択肢の組み直しのうち、人物が揃って `choices.from_save()` が下りた後の最初の1回で外す。
+仲間・会話の相手・戦闘中・出ている選択肢に id が在る・保存の途中は外さず、次のロードまで待つ。
+引き抜くと、ゲームがその id を引いたときに `KeyError` になる。
+写した記憶（`311_` / `403_`）も一緒に消す。立ち絵のフォルダは残す（同じ名前の人がまた使う）。
 
 ##### 誰をどこへ
 
@@ -66,10 +79,9 @@ r"""別の世界から書き出した NPC を、この世界のロード時に1�
 - 似た名前（表記ゆれ・修飾語付き）の改名は `120_` の管轄。こちらが見送るのは完全一致だけで、
   改名されたことに気づいて知らせるところまでがこの MOD の担当
 
-##### 世界に残る
+##### MOD を外すと居なくなる
 
-作った NPC はゲーム自身の `npcs` 項目なので、**MOD を外しても消えない**。
-`320_` と同じ性質で、DOC.md に明記してある。
+`320_` と同じ性質で、DOC.md に明記してある。入れ直すと控えから戻る。
 """
 
 import datetime
@@ -79,8 +91,7 @@ import os
 import random
 
 import instantale_modloader as loader
-from instantale_modloader import choices, frames, i18n, loads, npcs, saving, state as loader_state, ui
-from instantale_modloader.npcs import make_npc
+from instantale_modloader import choices, frames, i18n, loads, modnpc, npcs, saving, state as loader_state, ui
 
 from . import carryover
 
@@ -97,6 +108,9 @@ ANNOUNCE = True               # 到着と見送りをゲーム内の文で知ら
 
 # ---- 設定にしない定数 ----------------------------------------------------
 LOG_BASENAME = "npc_carryover.log"
+
+#: `modnpc` の持ち主の名前。人物の id（`mod:<持ち主>:<鍵>`）と控えの鍵に入るので変えない。
+OWNER = "323_npc_carryover"
 
 #: 置き先を引く乱数。MOD 専用にする（ゲーム全体の乱数の並びをずらさない。TECH.md §6.1）。
 _rng = random.Random()
@@ -132,11 +146,14 @@ def fresh_relationship():
 #: `carryover.MEMORY_STORES` のうち、相手の id を鍵に持つほう（付け替えが要る）。
 SOCIAL_KEY = "social"
 
-#: ゲームの保存。ここを通ったら、置いた NPC はファイルにも残る。
+#: ゲームの保存。ここを通ったら、予約に `saved` の印を付ける。
 SAVE_TARGET = saving.TARGET   # ローダの窓口 `saving` が1枚だけ包む
 
 ARRIVED = i18n.mark("{name}が旅の末に{where}へ流れて来たらしい。")
 SKIPPED = i18n.mark("{name}はこの世界に同名の人物が居るため現れなかった。")
+LEFT = i18n.mark("{name}はこの世界を去った。")
+STAYING = i18n.mark("{name}は仲間か、会話か戦闘の途中なので、まだこの世界から外していない。"
+                    "別れて会話や戦闘を終え、保存して読み直すと外れる。")
 DEAD = i18n.mark("{name}は元の世界で既に亡くなっているため現れなかった。")
 #: 知らせの `{name}` に入れる名前の括り。
 QUOTED_NAME = i18n.mark("「{name}」")
@@ -167,7 +184,7 @@ STORE_ATTR = "_instantale_npc_carryover"
 
 def _store():
     """世代をまたぐ入れ物。プロセスに1つ（足りない鍵と型の変わった鍵だけ埋める。TECH.md §3.5）。"""
-    return loader_state.process_store(STORE_ATTR, {"words": []})
+    return loader_state.process_store(STORE_ATTR, {"words": [], "leaving": []})
 
 
 def apply(ctx):
@@ -178,6 +195,13 @@ def apply(ctx):
     # ロードの後、最初に選択肢が組み直される瞬間まで持ち越す言付け。
     # 閉包ではなくプロセスに持たせる（注入し直しを跨ぐ。TECH.md §3.5）。
     pending_words = _store()["words"]
+    # 「この世界から外す」を頼まれている世界の名前（ロードで入れ、外すのを1度試したら空にする）。
+    leaving = _store()["leaving"]
+
+    # 持ち込んだ人はローダが控えから戻す（ロードと、読み直さない注入し直しのとき）。
+    # 予約を果たす `on_load` より先に戻っている（`World.__init__` の中）ので、居る人を置き直さない。
+    modnpc.install(ctx, write=write)
+    modnpc.adopt(OWNER, ctx, hireable=True, write=write)
 
     # ================================================== 置き先を選ぶ
     def placeable_spots(app):
@@ -321,16 +345,15 @@ def apply(ctx):
         write("    relationship: dropped {!r}".format(PARTY_MARK))
 
     def prepare(app, package, inherit, world):
-        """`make_npc` に渡す項目を作る。`(項目, config)`。
+        """`modnpc.create` に渡す項目を作る。`(項目, config)`。
 
-        並び順は `make_npc` が守る（`NEW_NPC_TEMPLATE` の33項目を持っていて、
-        既にある鍵への代入では位置が動かない）。
+        足りない項目は `modnpc` のひな型（`NEW_NPC_TEMPLATE`）が埋める。
         ここでするのは値の入れ替えだけ。
         """
         fields = json.loads(json.dumps(package.npc))     # 深い複製
         config = fields.pop("config", None)
         fields.pop("id", None)
-        # 場所は `make_npc` が置き先で埋める。
+        # 場所は `modnpc.create` が置き先で埋める。
         # `location`（いま居る場所）はエディタと同じく空に戻す。
         fields["location"] = {"area": None, "node": None, "facility": None}
         fields.pop("current_area", None)
@@ -348,19 +371,6 @@ def apply(ctx):
         write("    prepared: dropped {} item(s), images={}".format(
             dropped, len(written)))
         return fields, config if isinstance(config, dict) else {}
-
-    # ================================================== 名簿へ載せる
-    def enroll(app, area, area_id, npc_id):
-        """`Area.adventurer_npcs` へ足す。実行時とセーブ側の両方。
-
-        どこに書くかはローダが1つだけ持つ（`npcs.enroll`）。
-        ここに残しているのは**ログの文言だけ**で、
-        それは VERIFICATION_LOG.md に引用がある形。
-        """
-        wrote = npcs.enroll(app, area, area_id, npc_id)
-        write("    enroll: {} -> adventurer_npcs of area {} via {}".format(
-            npc_id, area_id, wrote or "nothing (roster not found)"))
-        return bool(wrote)
 
     # ================================================== 記憶を写す
     def relink_social(app, record):
@@ -458,30 +468,86 @@ def apply(ctx):
             write("    memory: carried {} for {}".format(", ".join(done), npc_id))
         return done
 
+    def drop_memories(world, npc_id):
+        """`carry_memories` が写した記録を消す。書き方も同じ（相手の控えが在ればそれを通す）。"""
+        for dirname, _key in carryover.MEMORY_STORES:
+            owner = loader_state.owner_of(dirname)
+            if owner is not None:
+                with owner.lock:
+                    if owner.load(world).pop(str(npc_id), None) is not None and not owner.save(world):
+                        write("    memory: cannot write {} for {}".format(dirname, world))
+                continue
+            path = os.path.join(state_dir, dirname, loader_state.world_filename(world))
+            data = loader.read_json(path, None, report=ctx.log_exc) if os.path.exists(path) else None
+            if isinstance(data, dict) and data.pop(str(npc_id), None) is not None:
+                if not loader.write_json(path, data, report=ctx.log_exc):
+                    write("    memory: cannot write {}".format(path))
+
+    # ================================================== 世界から外す
+    def held_by(app, npc_id, buttons):
+        """いま外すとゲームが引けなくなる理由。無ければ空。"""
+        if getattr(app, modnpc.SAVING_ATTR, None) is not None:
+            return "saving"
+        if ui.battle_flags(app):
+            return "in a battle"
+        if modnpc.talking_with(app) == npc_id:
+            return "in a conversation"
+        if npc_id in ui.party_member_ids(app):
+            return "in the party"
+        variables = getattr(app, "game_variables", None)
+        variables = variables if isinstance(variables, dict) else {}
+        for attr in modnpc.SAVED_PARTY_ATTRS + modnpc.SAVED_BATTLE_LISTS:
+            for store in (getattr(app, attr, None), variables.get(attr)):
+                if isinstance(store, (dict, list, tuple)) and any(
+                        str(ui.element_id(member)) == npc_id for member in store):
+                    return "in " + attr
+        shown = [buttons] + [where for attr in modnpc.SAVED_CHOICE_ATTRS
+                             for where in (getattr(app, attr, None), variables.get(attr))]
+        for entries in shown:
+            for entry in entries if isinstance(entries, list) else ():
+                # セーブから戻った直後の spec は辞書のまま（`ui.spec_args` はオブジェクトだけを読む）
+                spec = ui.spec_of(entry)
+                args = spec.get("args") if isinstance(spec, dict) else ui.spec_args(entry)
+                if any(str(arg) == npc_id for arg in args or ()):
+                    return "on the choices"
+        return ""
+
+    def send_off(app, world, buttons):
+        """「この世界から外す」を頼まれた人を外す。知らせの文を返す。"""
+        try:
+            rows = carryover.load_pending(state_dir, strict=True)
+        except carryover.PendingUnreadable as exc:
+            write("WARN leave: the reservations cannot be read ({}); nobody was taken out".format(exc))
+            return []
+        words, changed = [], False
+        for row in rows:
+            if (not row.get(carryover.LEAVE_KEY) or not carryover.can_leave(row)
+                    or row.get("target_world") != world):
+                continue
+            npc_id = str(row["npc_id"])
+            name = t(QUOTED_NAME, name=ui.character_name(app, npc_id, limit=None, fallback=row.get("name") or ""))
+            reason = held_by(app, npc_id, buttons)
+            if reason:
+                write("  {}: asked to leave, but {}; waiting for the next load".format(npc_id, reason))
+                words.append(t(STAYING, name=name))
+                continue
+            modnpc.unregister(OWNER, npc_id, app=app, write=write)
+            drop_memories(world, npc_id)
+            row["status"] = carryover.LEFT
+            row.pop(carryover.LEAVE_KEY, None)
+            row["left_at"] = datetime.datetime.now().isoformat(timespec="seconds")
+            changed = True
+            write("  {} ({}): taken out of {}".format(row.get("name"), npc_id, world))
+            words.append(t(LEFT, name=name))
+        if changed and not carryover.save_pending(state_dir, rows):
+            # 印が残るので、次のロードでもう一度ここを通って印だけ済む
+            write("WARN leave: could not record who left")
+        return words
+
     # ================================================== 予約を果たす
-    def placed_name(app, npc_id):
-        """置いた後の名前。読めなければ空文字。"""
-        record = npcs.save_npcs(app).get(str(npc_id))
-        name = record.get("name") if isinstance(record, dict) else None
-        return name if isinstance(name, str) else ""
-
-    def landed(app, npc_id):
-        """作った NPC がゲームの保存する辞書に入ったか。
-
-        `save_data_dict['npcs']` が本体（GAME.md §2.23）。
-        `world_dict` にしか入っていないと、遊んでいる間は居るのに
-        セーブには残らない。
-        """
-        save = getattr(app, "save_data_dict", None)
-        npcs = save.get("npcs") if isinstance(save, dict) else None
-        if not isinstance(npcs, dict):
-            return True          # そもそも見えない形。判定しない
-        return str(npc_id) in npcs
-
     def names_in_world(app):
-        """いま世界に居る名前。素データから採る（実行時の名簿より確か）。"""
-        return {npc.get("name") for npc in npcs.save_npcs(app).values()
-                if isinstance(npc, dict) and npc.get("name")}
+        """いま世界で使われている名前（ほかの MOD の人物も含む。集め方はローダの `modnpc.names_in_use`）。"""
+        return set(modnpc.names_in_use(app))
 
     def bring_in(app, row, world):
         """予約1件を果たす。`(果たしたか, 言付け)`。"""
@@ -514,14 +580,14 @@ def apply(ctx):
 
         inherit = row.get("inherit") if isinstance(row.get("inherit"), dict) else {}
         fields, config = prepare(app, package, inherit, world)
-        npc_id = make_npc(app, fields, area_id, facility_id,
-                          config=config, write=write)
+        npc_id = modnpc.create(app, OWNER, fields, area_id, facility_id,
+                               config=config, write=write)
         if npc_id is None:
-            write("  {}: make_npc failed".format(name))
+            write("  {}: could not be created".format(name))
             return False, ""
-        renamed = placed_name(app, npc_id)
+        renamed = ui.character_name(app, npc_id, limit=None, fallback=name)
         if renamed and renamed != name:
-            # `make_npc` は `World.generate_character` を通る。
+            # `modnpc.create` は `World.generate_character` を通る。
             # `120_fix_npc_name_collision` はそこを包んでいて、
             # **似た名前**（表記ゆれ・修飾語付き・姓名の片方一致）なら改名する。
             # 完全一致はこちらが先に見送るので当たらないが、似た名前は通る。
@@ -533,15 +599,6 @@ def apply(ctx):
             ctx.log("npc carryover: {} was renamed to {} on arrival"
                     .format(name, renamed), level="WARN")
             name = renamed
-        if not landed(app, npc_id):
-            # ここに落ちたら、世界には居るのにセーブされない
-            # （`save_data_dict['npcs']` がゲームの保存する側。GAME.md §2.23）。
-            # 黙って通すと、次にゲームを開いたとき居ないことで初めて気づく。
-            write("  WARN {} ({}) is not in save_data_dict['npcs']; "
-                  "the game will not save them".format(name, npc_id))
-            ctx.log("npc carryover: {} was placed but is missing from the save "
-                    "data; see out/{}".format(name, LOG_BASENAME), level="WARN")
-        enroll(app, area, area_id, npc_id)
         if inherit.get("memory", INHERIT_MEMORY):
             carry_memories(app, package, world, npc_id)
 
@@ -562,16 +619,16 @@ def apply(ctx):
         保存まで済んだ予約（`saved` 有り）は触らない
         （後から消したのはプレイヤーの意思）。
         """
-        npcs = names_in_world(app)
+        here = names_in_world(app)
         back, caught_up = 0, []
         for row in rows:
             if (row.get("status") != carryover.PLACED
                     or row.get("target_world") != world
-                    or row.get("saved")):
+                    or row.get("saved") or row.get(carryover.LEAVE_KEY)):
                 continue
-            if row.get("name") in npcs:
-                # 居る＝前の回の保存で残った。控えが遅れているだけなので追いつかせる
-                # （`save_game` を包む前に置いた回がこの形になる）。
+            if row.get("name") in here:
+                # 居る＝ローダの控えから戻った（版8までに置いた人ならセーブから）。
+                # 印が遅れているだけなので追いつかせる。
                 row["saved"] = datetime.datetime.now().isoformat(timespec="seconds")
                 caught_up.append(row.get("name"))
                 continue
@@ -593,6 +650,9 @@ def apply(ctx):
         except carryover.PendingUnreadable as exc:
             write("WARN {}: the reservations cannot be read ({}); nothing brought in".format(label, exc))
             return
+        if any(row.get(carryover.LEAVE_KEY) and carryover.can_leave(row)
+               and row.get("target_world") == world for row in rows):
+            leaving[:] = [world]
         returned = unsaved(app, rows, world)
         if returned and not carryover.save_pending(state_dir, rows):
             write("WARN {}: could not write the reservations back".format(label))
@@ -620,6 +680,7 @@ def apply(ctx):
     def on_load(call):
         # 例外は窓口 `loads` が記録する（TECH.md §3.3.21）。
         app, label = call.app, call.label
+        del leaving[:]              # 前に読んだ世界の分は持ち越さない
         if app is not None:
             world = loader_state.world_key(app)
             if world and world != loader_state.UNKNOWN_WORLD:
@@ -628,7 +689,7 @@ def apply(ctx):
                 write("{}: the world has no name yet; "
                       "nothing brought in".format(label))
 
-    owner = ctx.mod_name or "323_npc_carryover"
+    owner = ctx.mod_name or OWNER
     loads.on(owner, ctx, LOAD_KINDS, after=on_load, write=write)
 
     def new_game_before(call):
@@ -655,10 +716,7 @@ def apply(ctx):
     loads.on(owner + ":new_game", ctx, (loads.NEW_GAME,), before=new_game_before, write=write)
 
     def save_after(call):
-        """保存が済んだら、置いた予約に印を付ける（ローダの窓口 `saving`）。
-
-        ここを通るまでは、置いた NPC はメモリの中にしか居ない。
-        """
+        """保存が済んだら、置いた予約に印を付ける（ローダの窓口 `saving`）。"""
         app = call.app
         world = loader_state.world_key(app) if app is not None else ""
         try:
@@ -684,7 +742,12 @@ def apply(ctx):
 
     saving.on(owner, ctx, after=save_after, write=write)
 
-    def refresh_choice_buttons(self, _buttons):
+    def refresh_choice_buttons(self, buttons):
+        if leaving and choices.ready(self) and not choices.from_save():
+            world = leaving[0]
+            del leaving[:]          # 試すのは1回のロードに1度
+            if loader_state.world_key(self) == world:
+                pending_words.extend(send_off(self, world, buttons))
         # 言付けはロードの直後ではなく、画面が出来てから出す。
         if pending_words:
             words, pending_words[:] = list(pending_words), []
