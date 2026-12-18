@@ -424,7 +424,7 @@ In the story text, the following line appears after the referee's text.
 
 ### `152_fix_small_bugs`: Small bug fixes
 
-Fixes six small bugs in the game.
+Fixes seven small bugs in the game.
 None of them changes how the game plays, so there are no settings.
 
 | What is fixed | Without the MOD | This MOD |
@@ -435,6 +435,7 @@ None of them changes how the game plays, so there are no settings.
 | Facility numbers in quest dungeons | When a quest is created, for example by searching for quests, the numbering counter for facilities (`facility` in `index`) does not advance, so dungeons share the same facility numbers | The counter advances, and the numbers of newly created dungeons do not overlap |
 | Goods that do not fit on a shop's shelf | When the game makes a shop's lineup, or adds goods after each trade, it makes goods without checking the free cells on the shelf (4×6 cells). Goods that do not fit stay in the shop without being placed on the trade screen. Even when the cells add up to 24 or less, gaps left beside tall weapons can keep an item out | If some goods do not fit, it looks for an arrangement where all of them fit and places them so. If they still do not fit, it removes as few newly made goods as possible and treats them as never made. Goods already there are not removed |
 | Unreadable worlds | If the data or the save of even one world cannot be read, the game crashes on "Start" on the title screen and no other world can be chosen. It happens even with the files of a world you never played | It does not crash. Unreadable worlds are left out of the list, and the files that could not be read are shown at the bottom right of the world list |
+| What you do in a generated town gets into `world_data.json` | After you arrive at a town for the first time, what you do there until you reload (conversation records, relationships and so on) gets into `world_data.json` as well as `savedata.json`. A new protagonist made in the same world starts from it | It does not. `world_data.json` keeps only what the town was when it was generated |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
 
@@ -461,6 +462,19 @@ This bug is the reason a save editor reports that the numbering counter has not 
 A counter that is already behind catches up the next time a quest dungeon is created.
 Numbers that already overlap are not reassigned.
 
+#### What you do in a generated town
+
+A new protagonist's save is made from `world_data.json`.
+For things generated during play (the people, facilities and quests of a town you visit for the first time, the skills of a person you talk to for the first time, a shop's lineup), the game keeps one and the same object in the data for `world_data.json` and in the data for the save.
+Until you reload, what is written to the save also gets into `world_data.json`.
+
+Right before each save, this MOD finds what is shared this way and replaces the `world_data.json` side with a separate copy.
+Only the numbers for the next person or facility (`index`) stay shared, so that numbers do not overlap.
+
+What is already in `world_data.json` is not changed,
+because it cannot be told apart from values written on purpose with the save editor or similar tools.
+To fix it, use "Fix World Data" in the save editor.
+
 #### Unreadable worlds
 
 The lines at the bottom right of the world list are the files that could not be read.
@@ -486,6 +500,7 @@ A file ends up empty when, for example, the PC loses power in the middle of a sa
 | The "…" stays still during a wait | Turn this MOD OFF and try the same scene. If it moves with it OFF, report with `out\busy_dots_speed.log` and `out\modloader.log` attached |
 | A shop's goods overflow its shelf | Is there an `arranged` (rearranged) or `removed` line in `out\shop_shelf.log`? Shelves that overflowed before this MOD stay as they are |
 | The game still crashes on "Start" | Is there a `left … out of the list` line in `out\world_list.log`? If not, report it with the end of `crash_log.txt` and `out\modloader.log` attached |
+| Records of talking in a first-visit town show up for a remade protagonist | Is there a `separated` line in `out\world_alias.log`? What got in before you installed this MOD stays |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
 ### `148_fix_enemy_panel_crash`: Enemy panel crash fix
@@ -9424,7 +9439,7 @@ If the NPC already has an item of a kind not yet given (weapon, armor) in their 
 To the LLM, only the kinds they do not have are requested.
 For each kind, the first item in the belongings is used.
 
-The game also writes the world skeleton (`world_data.json`) at every save, and companions' belongings go into it too (`GAME.md` §2.32).
+The game keeps the data of people in a town generated during play as the same object in the world skeleton (`world_data.json`) and in the save. The belongings of a companion hired in the session in which you arrived at that town go into the skeleton too (`GAME.md` §2.32; they do not with `152_fix_small_bugs`).
 If you remake the protagonist in the same world, the items given in the previous playthrough remain unequipped in that NPC's belongings.
 If new ones were made, both old and new items would remain, so the items they have are used.
 

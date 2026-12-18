@@ -31,7 +31,7 @@ If the NPC already has an item of a kind not yet given (weapon, armor) in their 
 To the LLM, only the kinds they do not have are requested.
 For each kind, the first item in the belongings is used.
 
-The game also writes the world skeleton (`world_data.json`) at every save, and companions' belongings go into it too (`GAME.md` §2.32).
+The game keeps the data of people in a town generated during play as the same object in the world skeleton (`world_data.json`) and in the save. The belongings of a companion hired in the session in which you arrived at that town go into the skeleton too (`GAME.md` §2.32; they do not with `152_fix_small_bugs`).
 If you remake the protagonist in the same world, the items given in the previous playthrough remain unequipped in that NPC's belongings.
 If new ones were made, both old and new items would remain, so the items they have are used.
 
@@ -121,4 +121,4 @@ The answer of `equip` on the 333 side is in step 5 of `tools\tests\test_equipmen
 In the real game, it was checked up to joining, the LLM's reply, the item images, saving of belongings and equipping to the equipment slots (it goes in without opening the equipment slots screen, and remains after a restart).
 If you fought after a load without opening the equipment slots screen, that companion's equipment was not counted in the battle numbers (a bug of `333_`. It has not been checked in the real game since the fix. `VERIFICATION.md` §3.77).
 
-<!-- ja-source: 0=da39a3ee5e 1=a898b2bf6d 2=7b41b14693 3=af38729126 4=2639696c5d 5=9675f1f4b3 6=02f19fd521 7=e40c92e0e6 8=b963bdc574 9=6f622bc515 10=576b944104 11=b41a63e49f 12=19aa6191ce -->
+<!-- ja-source: 0=da39a3ee5e 1=a898b2bf6d 2=7b41b14693 3=af38729126 4=a7c345eccc 5=9675f1f4b3 6=02f19fd521 7=e40c92e0e6 8=b963bdc574 9=6f622bc515 10=576b944104 11=b41a63e49f 12=19aa6191ce -->

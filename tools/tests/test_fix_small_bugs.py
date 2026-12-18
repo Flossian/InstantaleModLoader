@@ -14,6 +14,8 @@
   一覧   … 世界の一覧の画面を組む間、世界のデータかセーブが読めない世界を飛ばし、読めなかったファイルを画面に出す。
            画面を組んでいない間の読み込みは元どおり
            （ゲームは読めないファイルが1つあると一覧の画面で落ちる。GAME.md §2.31）
+  切り離し … 保存の直前に、世界のデータとセーブが同じ実体で持つ辞書・リストを、世界のデータの側だけ写しに替える。
+           採番カウンタと MOD の人物は替えない（ゲームは生成したものを両方に同じ実体で入れる。GAME.md §2.32）
 
 移してきた3本の中身は `test_fix_busy_dots_speed.py`・`test_fix_enemy_panel_crash.py`・
 `test_fix_injury_after_load.py` が見る。
@@ -434,6 +436,73 @@ def world_list_checks():
         shutil.rmtree(base, ignore_errors=True)
 
 
+def world_alias_checks():
+    """保存の直前に、世界のデータとセーブが同じ実体で持つ辞書・リストを、世界のデータの側だけ写しに替える。"""
+    print("世界のデータとセーブの切り離し")
+    alias = sys.modules[PACKAGE + ".world_alias"]
+
+    npc = {"name": "new", "current_log": [], "memory": {"session_log": []}}
+    old_skills = {"attack": {"current_uses": 3}}
+    roster, index = [], {"npc": 5}
+    mod_npc = {"name": "mod"}
+    save = {"index": index,
+            "npcs": {"1": {"name": "old", "skills": old_skills, "equipments": {}}, "2": npc, "mod:x:1": mod_npc},
+            "areas": {"0": {"adventurer_npcs": roster, "nodes": {"3": {"facilities": {"7": {"config": {}}}}}}},
+            "quests": [{"id": 1}]}
+    world = {"index": index,
+             "npcs": {"1": {"name": "old", "skills": old_skills, "equipments": {}}, "2": npc, "mod:x:1": mod_npc},
+             "areas": {"0": {"adventurer_npcs": roster, "nodes": {"3": {"facilities": {"7": {"config": {}}}}}}},
+             "quests": [save["quests"][0]]}
+    app = types.SimpleNamespace(world_dict=world, save_data_dict=save)
+    lines = []
+    done = alias.separate(app, lines.append)
+    check("同じ実体を3つ・リストの中の1つを替えた", sorted(done) == [
+        "/areas/0/adventurer_npcs", "/npcs/1/skills", "/npcs/2", "/quests[0]"], done)
+    check("人物の辞書は別の実体になる", world["npcs"]["2"] is not save["npcs"]["2"])
+    check("中身は同じ", world["npcs"]["2"] == save["npcs"]["2"])
+    check("入れ子も別の実体", world["npcs"]["2"]["memory"]["session_log"] is not npc["memory"]["session_log"])
+    check("セーブの側の実体は替えない", save["npcs"]["2"] is npc and save["areas"]["0"]["adventurer_npcs"] is roster)
+    check("採番カウンタは同じ実体のまま", world["index"] is save["index"])
+    check("MOD の人物は同じ実体のまま", world["npcs"]["mod:x:1"] is save["npcs"]["mod:x:1"])
+    check("替えたことを1行に書く", len(lines) == 1 and lines[0].startswith("separated 4 container(s)"), lines)
+
+    save["npcs"]["2"]["current_log"].append("talk")
+    save["npcs"]["1"]["skills"]["attack"]["current_uses"] = 0
+    save["areas"]["0"]["adventurer_npcs"].append("9")
+    save["quests"][0]["done"] = True
+    check("その後のセーブへの書き込みは世界のデータに入らない",
+          world["npcs"]["2"]["current_log"] == [] and world["npcs"]["1"]["skills"]["attack"]["current_uses"] == 3
+          and world["areas"]["0"]["adventurer_npcs"] == [] and world["quests"] == [{"id": 1}], world)
+    save["index"]["npc"] = 6
+    check("採番は世界のデータにも届く", world["index"]["npc"] == 6)
+
+    del lines[:]
+    check("2回目は替えるものが無い", alias.separate(app, lines.append) == [] and not lines, lines)
+    check("世界のデータかセーブが辞書でなければ何もしない",
+          alias.separate(types.SimpleNamespace(world_dict=None, save_data_dict=save)) == []
+          and alias.separate(types.SimpleNamespace(world_dict=world, save_data_dict=None)) == [])
+    same = {"npcs": {}}
+    check("両方が同じ辞書なら触らない",
+          alias.separate(types.SimpleNamespace(world_dict=same, save_data_dict=same)) == [])
+
+    registered = {}
+    original_on = alias.saving.on
+    alias.saving.on = lambda owner, ctx, **hooks: registered.update(owner=owner, **hooks)
+    try:
+        ctx = FakeCtx()
+        alias.apply(ctx)
+    finally:
+        alias.saving.on = original_on
+    check("保存の前の処理として登録する", callable(registered.get("before")) and registered.get("owner") == alias.OWNER,
+          registered)
+    shared = {"name": "late"}
+    late = types.SimpleNamespace(world_dict={"npcs": {"3": shared}}, save_data_dict={"npcs": {"3": shared}})
+    registered["before"](types.SimpleNamespace(app=late))
+    check("保存の前に切り離す", late.world_dict["npcs"]["3"] is not shared and ctx.lines, ctx.lines)
+    registered["before"](types.SimpleNamespace(app=None))
+    check("app が無くても保存を止めない", not ctx.errors, ctx.errors)
+
+
 def main():
     mod = load()
     numbering = sys.modules[PACKAGE + ".facility_numbering"]
@@ -531,6 +600,7 @@ def main():
 
     shelf_checks()
     world_list_checks()
+    world_alias_checks()
 
     for name in [name for name in sys.modules if name == PACKAGE or name.startswith(PACKAGE + ".")]:
         sys.modules.pop(name)
