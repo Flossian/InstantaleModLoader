@@ -429,6 +429,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.159 必須施設以外の主に種が付かない件と、町ごと種が無視される件（`132_`）](verification/3.159.md)
 - [3.160 モジュールの一覧の走査が import と重なると、フックが当たらない](verification/3.160.md)
 - [3.161 遊んでいる途中に生成したものは、世界のデータとセーブで同じ実体になる](verification/3.161.md)
+- [3.162 MOD の人物との会話の続きをセーブに書かない](verification/3.162.md)
 <!-- verification-index: end -->
 
 ---

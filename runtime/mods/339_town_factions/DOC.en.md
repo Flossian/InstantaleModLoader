@@ -56,9 +56,7 @@ If you walk through a town governed by a faction that is Hostile toward you, tha
 
 Assassins are not written into the save or the world data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
 If you remove the MOD, an assassin you fled from is gone too, and comes back when you put the MOD back.
-If you save in the middle of a conversation with an assassin and remove the MOD, the game crashes when you continue.
-End the conversation and save before removing the MOD.
-If it crashed, put the MOD back and you can continue from where you were.
+If you save in the middle of a conversation with an assassin and remove the MOD, you continue from the screen before the conversation.
 Assassins who appeared up to version 11 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
 
 ## Viewing factions and affairs
@@ -118,4 +116,4 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=ec9361cb7c 4=3181e45b2f 5=ba09145813 6=a55baa4957 7=9736014bc7 8=34647ef447 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=751ff534e6 4=3181e45b2f 5=ba09145813 6=a55baa4957 7=9736014bc7 8=34647ef447 -->

@@ -41,7 +41,7 @@ id で引かれる場所に残さないことを守っているのは、**保存
 | `world.characters` | 保存が舐めて書く |
 | `save_data_dict['npcs']` / `world_dict['npcs']` | 素データの写し |
 | 自由入力の `PhaseSpec` | `args` に id が載る（`SAVED_SPEC_ATTRS`） |
-| 選択肢（`buttons` / `buttons_backup` / …） | **落とさない**（`SAVED_CHOICE_ATTRS` は記録として残す）。落とすと、一覧を出したまま保存したセーブが「やめる」だけの画面で戻る |
+| 選択肢（`buttons` / `buttons_backup` / …）と会話の続き | 実行中の値は**落とさない**。セーブのファイルに書く写しから外して `<周回の鍵>.talk` に控え、読み込みで戻す（「会話の続き」の節） |
 | パーティ（`ui.party_stores`）と戦闘中の敵 | 名簿と同じく id の並び |
 
 ##### 何を差し替えられるか
@@ -105,7 +105,9 @@ MOD を外せば何も戻らない。MOD 固有の続き（例えば出資の帳
 """
 
 import copy
+import hashlib
 import inspect
+import json
 import sys
 import threading
 import uuid
@@ -300,6 +302,8 @@ NOTES_SITES = frozenset((
 #: 関所を立てる先。
 SAVE_TARGET = "__main__:InstantaleApp.save_game"
 WORLD_TARGET = "__main__:World.__init__"
+#: セーブのファイルの書き手（GAME.md §2.28）。会話の続きを写しから外す（「会話の続き」の節）。
+WRITE_TARGET = "scripts.save_codec:write_obfuscated_json_file"
 #: 素データから人物を1人組む関数。ロードが返った後のフレームでも、ゲームは街の人を1人ずつ組み直す（実機）。
 GENERATE_TARGET = "__main__:World.generate_character"
 CONVERSATION_START_TARGET = "__main__:ConversationStartManager.__init__"
@@ -369,6 +373,11 @@ _KEY_OVERRIDE_ATTR = "_instantale_modnpc_key_override"
 
 #: 繋ぎ方は `modnpc` / `modfacility` で同じなので `state` に1つ（違うのは上の3つの名前だけ）。
 _stores = state.SysWorldStore(STORE_ATTR, STATE_DIRNAME, _KEY_OVERRIDE_ATTR)
+
+#: 会話の続きの控え（下の「会話の続き」の節）。同じフォルダの `<周回の鍵>.talk`。
+TALK_STORE_ATTR = "_instantale_modnpc_talk_store"
+TALK_SUFFIX = ".talk"
+_talk_stores = state.SysWorldStore(TALK_STORE_ATTR, STATE_DIRNAME, _KEY_OVERRIDE_ATTR, suffix=TALK_SUFFIX)
 
 
 #: `adopt` の控え（`{持ち主: {"generation", "layer"}}`）を置く `sys` の属性。
@@ -1960,8 +1969,7 @@ def fire_all(site, app, *, args=None, world=None, write=None):
 #: （実機。店で主人の一覧を出したまま保存→ロードで「店の選択肢が消えた」）。
 #: ゲームは一覧を出したままの保存を再開できるので、その挙動を壊さない（会話の途中と同じ判断）。
 #: 押されるのは `restore_world` が NPC を戻した後なので id は解ける。
-#: MOD を外した後にその項目を押せば `ConversationStartManager(app, "mod:…")` が `KeyError` で落ちるが、
-#: それは会話の途中を保存したセーブと同じ（`CONVERSATION_ATTR`）。
+#: セーブのファイルには書かない。書き出しの直前に写しから外して控え、読み込みで戻す（「会話の続き」の節）。
 SAVED_CHOICE_ATTRS = ("buttons", "buttons_backup", "buttons_backup_for_shopping")
 #: 選択肢と同じ形の `PhaseSpec` を1つだけ持つ器（自由入力が次に呼ぶもの）。
 SAVED_SPEC_ATTRS = ("function_correspond_to_input", "input_backup",
@@ -1970,8 +1978,8 @@ SAVED_SPEC_ATTRS = ("function_correspond_to_input", "input_backup",
 #: セーブには敵の中身が入る（id は入らない）。戦闘の途中から読み直すのに要るので、名前の項目は外さない。
 SAVED_ENEMY_ATTRS = ("current_enemy_dict",)
 #: 相手の id を持つ旗。`in_conversation` は真偽ではなく**話している相手の id**が入る
-#: （実機）。**ここは落とさない。** 落とすと会話の途中で保存したセーブが
-#: 会話から再開できなくなる（同日の実機で分かった。`talking_with`）。
+#: （実機）。**実行中の値は落とさない。** 保存の間だけ落として戻す形は、その間の画面と会話に響く。
+#: セーブのファイルには書かず、控えから戻して会話から再開する（「会話の続き」の節）。
 CONVERSATION_ATTR = "in_conversation"
 #: パーティの id が並ぶ器。`ui.party_stores` は「いまのパーティ」だけを見るが、
 #: セーブには `original_party`（クエスト前の編成）も焼かれる。
@@ -2304,6 +2312,198 @@ def _restore(app, hidden, world, write):
             log_exc("modnpc: cannot place {} back after the save".format(npc_id))
 
 
+# --------------------------------------------------------------------------
+# 会話の続き
+# --------------------------------------------------------------------------
+# セーブには、MOD の人物を指す会話の続きと選択肢を書かない。ローダごと外して読んでも落ちない形にする
+# （外した側にはフックが無いので、読み込みでは避けられない。GAME.md §2.8、VERIFICATION.md §3.162）。
+#
+#   書き出し  `write_obfuscated_json_file` に渡る辞書の**写し**から外し、外した分を `<周回の鍵>.talk` に控える。
+#             実行中の `app` の値は触らない（画面も会話もそのまま続く）
+#   読み込み  `World.__init__` の後、控えの印がセーブと合い、相手が世界に居れば、セーブの辞書へ戻す。
+#             ゲームはその後にここから会話の続きを組む
+#
+# MOD なしで遊んで保存し直したセーブは印が合わないので、控えは使わない。
+
+#: セーブの `game_variables` のうち、MOD の人物を指しうる項目。
+TALK_LIST_KEYS = ("buttons", "buttons_backup", "buttons_backup_for_shopping")
+TALK_SPEC_KEYS = ("function_dict_correspond_to_input", "input_backup", "input_backup_for_shopping")
+TALK_FLAG_KEYS = ("in_conversation", "in_action_in_conversation", "current_conversation_history")
+TALK_OTHER_KEYS = ("pending_employment",)
+TALK_KEYS = TALK_LIST_KEYS + TALK_SPEC_KEYS + TALK_FLAG_KEYS + TALK_OTHER_KEYS
+#: 会話の外の自由入力（会話の前の `function_dict_correspond_to_input`。実セーブ）。
+FREE_INPUT_SPEC = {"cls_name": "FreeInputStart", "args": []}
+#: 会話の前の選択肢が1つも残らないときに置くボタン（ゲームの「やめる」。施設の選択肢へ戻る）。
+BACK_BUTTON = {"text": "やめる", "spec": {"cls_name": "JustSetButtonToNormalPhase", "args": []}}
+#: 引数に人物の id を取る、会話の `PhaseSpec`。登録簿に居ない `mod:` の id でも人物として扱う。
+TALK_SPEC_PREFIX = "Conversation"
+
+talk_store = _talk_stores.store
+bind_talk_store = _talk_stores.bind
+
+
+def _saved_npc_ids(spec):
+    """セーブの形の `PhaseSpec`（`{"cls_name", "args"}`）が指す MOD の人物の id。"""
+    if not isinstance(spec, dict):
+        return []
+    args = spec.get("args")
+    if not isinstance(args, (list, tuple)):
+        return []
+    talking = str(spec.get("cls_name") or "").startswith(TALK_SPEC_PREFIX)
+    known = registry()
+    return [arg for arg in args
+            if isinstance(arg, str) and is_mod_npc(arg) and (arg in known or talking)]
+
+
+def _saved_ids_of(key, value):
+    """`game_variables` の1項目が指す MOD の人物の id（重複なし、出た順）。"""
+    found = []
+    if key in TALK_LIST_KEYS:
+        for entry in value if isinstance(value, list) else ():
+            found.extend(_saved_npc_ids(entry.get("spec") if isinstance(entry, dict) else None))
+    elif key in TALK_SPEC_KEYS:
+        found.extend(_saved_npc_ids(value))
+    elif key == CONVERSATION_ATTR:
+        if isinstance(value, str) and is_mod_npc(value):
+            found.append(value)
+    elif key in TALK_OTHER_KEYS and value is not None:
+        try:
+            text = json.dumps(value, ensure_ascii=False, default=str)
+        except Exception:
+            text = ""
+        found.extend(npc_id for npc_id in registry() if is_mod_npc(npc_id) and npc_id in text)
+    return list(dict.fromkeys(found))
+
+
+def _without_mod_entries(entries):
+    """ボタンの並びから、MOD の人物を指すものを除いた並び。"""
+    return [entry for entry in entries
+            if not _saved_npc_ids(entry.get("spec") if isinstance(entry, dict) else None)]
+
+
+def strip_talk_from(data):
+    """書き出す辞書から、MOD の人物を指す会話の続きと選択肢を外した**写し**を返す。`(辞書, 外した分)`。
+
+    外すものが無ければ元の辞書と空の辞書。元の辞書は触らない。
+    MOD の人物と会話している最中なら、会話の前の形にする
+    （選択肢は `buttons_backup`、自由入力は `input_backup`。ゲームが会話の終わりに戻すのと同じ値。VERIFICATION.md §3.162）。
+    """
+    variables = data.get("game_variables") if isinstance(data, dict) else None
+    if not isinstance(variables, dict):
+        return data, {}
+    new = dict(variables)
+    if _saved_ids_of(CONVERSATION_ATTR, variables.get(CONVERSATION_ATTR)):
+        before = variables.get("buttons_backup")
+        new["buttons"] = list(before) if isinstance(before, list) else []
+        spec = variables.get("input_backup")
+        new["function_dict_correspond_to_input"] = spec if isinstance(spec, dict) else dict(FREE_INPUT_SPEC)
+        new[CONVERSATION_ATTR] = False
+        new["in_action_in_conversation"] = False
+        new["current_conversation_history"] = []
+    for key in TALK_LIST_KEYS:
+        if isinstance(new.get(key), list):
+            kept = _without_mod_entries(new[key])
+            if len(kept) != len(new[key]):
+                new[key] = kept
+    if not new.get("buttons") and variables.get("buttons"):
+        new["buttons"] = [copy.deepcopy(BACK_BUTTON)]
+    for key in TALK_SPEC_KEYS:
+        if _saved_npc_ids(new.get(key)):
+            new[key] = dict(FREE_INPUT_SPEC)
+    for key in TALK_OTHER_KEYS:
+        if _saved_ids_of(key, new.get(key)):
+            new[key] = None
+    kept = {key: variables[key] for key in TALK_KEYS
+            if key in variables and new.get(key) != variables[key]}
+    if not kept:
+        return data, {}
+    out = dict(data)
+    out["game_variables"] = new
+    return out, kept
+
+
+def talk_stamp(data):
+    """セーブの辞書の、会話の続きの控えと突き合わせる印。読めなければ空。
+
+    外した後の項目と経過日数から作る。MOD なしで遊んで保存し直したセーブでは合わなくなる。
+    """
+    variables = data.get("game_variables") if isinstance(data, dict) else None
+    if not isinstance(variables, dict):
+        return ""
+    world = data.get("world_data")
+    seen = {key: variables.get(key) for key in TALK_KEYS}
+    seen["days_elapsed"] = world.get("days_elapsed") if isinstance(world, dict) else None
+    try:
+        text = json.dumps(seen, sort_keys=True, ensure_ascii=True, default=str)
+    except Exception:
+        return ""
+    return hashlib.sha1(text.encode("ascii", "replace")).hexdigest()
+
+
+def keep_talk(data, kept, write=None):
+    """外した分を、書き出した辞書の印と一緒に控える。外した分が無ければ、前の控えを空にする。"""
+    found = talk_store()
+    key = state.playthrough_key_of_dict(data, None) if isinstance(data, dict) else None
+    if found is None or not key or key == state.UNKNOWN_WORLD:
+        return False
+    record = {"stamp": talk_stamp(data), "kept": copy.deepcopy(kept)} if kept else {}
+    with found.lock:
+        if found.load(key) == record:
+            return False
+        done = found.save(key, record)
+    if write and done and _changed("talk", (key, tuple(sorted(kept)))):
+        write("modnpc: save: kept {} out of the save of {!r}".format(
+            ", ".join(sorted(kept)) or "nothing", key))
+    return done
+
+
+def put_talk_back(save_data_dict, characters, write=None):
+    """読み込んだセーブの辞書へ、控えた会話の続きを戻す。戻した項目の名前を返す。
+
+    印が合わないとき（MOD なしで保存し直した・別の周回）は戻さない。
+    相手が世界に居ない項目は戻さない（その持ち主の MOD を外している）。選択肢は、居る相手の分だけ戻す。
+    """
+    found = talk_store()
+    variables = save_data_dict.get("game_variables") if isinstance(save_data_dict, dict) else None
+    key = state.playthrough_key_of_dict(save_data_dict, None) if isinstance(variables, dict) else None
+    if found is None or not key or key == state.UNKNOWN_WORLD:
+        return []
+    record = found.load(key, fresh=True)
+    kept = record.get("kept") if isinstance(record, dict) else None
+    if not isinstance(kept, dict) or not kept:
+        return []
+    if record.get("stamp") != talk_stamp(save_data_dict):
+        if write:
+            write("modnpc: load: the save of {!r} was written without the kept conversation; "
+                  "left as it is".format(key))
+        return []
+    here = characters if isinstance(characters, dict) else {}
+
+    def present(k):
+        return all(npc_id in here for npc_id in _saved_ids_of(k, kept.get(k)))
+
+    back = []
+    # 会話の最中の値（旗・流れ・会話の選択肢・会話の自由入力）は、相手が居るときだけ一式で戻す
+    in_talk = TALK_FLAG_KEYS + ("buttons", "function_dict_correspond_to_input")
+    talking = CONVERSATION_ATTR in kept and present(CONVERSATION_ATTR)
+    for k, value in kept.items():
+        if k not in TALK_KEYS:
+            continue
+        if k in in_talk and CONVERSATION_ATTR in kept and not talking:
+            continue
+        if k in TALK_LIST_KEYS and isinstance(value, list):
+            value = [entry for entry in value
+                     if all(npc_id in here for npc_id in
+                            _saved_npc_ids(entry.get("spec") if isinstance(entry, dict) else None))]
+        elif not present(k):
+            continue
+        variables[k] = copy.deepcopy(value)
+        back.append(k)
+    if write and back:
+        write("modnpc: load: put {} back into the save of {!r}".format(", ".join(sorted(back)), key))
+    return back
+
+
 #: 関所の状態。`{"generation", "owner", "targets"}` か、立っていなければ None。
 installed = _reg.installed
 
@@ -2332,6 +2532,7 @@ def install(ctx, write=None):
     """
     patch.note_gate_writer("modnpc", write)
     bind_store(ctx, write)
+    bind_talk_store(ctx, write)
     _read_lift_roster(ctx, write)
     generation = getattr(ctx, "generation", None)
     done = installed()
@@ -2438,8 +2639,30 @@ def _install(ctx, write, language=None):
                 restore_world(app, world=self, save_data_dict=save_data_dict, write=write)
             except Exception:
                 log_exc("modnpc: cannot tell the mods that the world changed")
+            try:
+                # 人物を戻した後。居る相手の分だけ、会話の続きをセーブの辞書へ戻す
+                put_talk_back(save_data_dict, getattr(self, "characters", None), write=write)
+            except Exception:
+                log_exc("modnpc: cannot put the kept conversation back")
         return result
     targets.append(WORLD_TARGET)
+
+    @ctx.wrap(WRITE_TARGET, required=False)
+    def write_obfuscated_json_file(orig, file_path=None, data=None, *args, **kwargs):
+        """書き出しの直前。MOD の人物を指す会話の続きと選択肢を、写しから外して控える。"""
+        try:
+            cleaned, kept = strip_talk_from(data)
+        except Exception:
+            log_exc("modnpc: cannot take the conversation out of the data before it is written")
+            cleaned, kept = data, {}
+        result = orig(file_path, cleaned, *args, **kwargs)
+        if isinstance(cleaned, dict) and isinstance(cleaned.get("game_variables"), dict):
+            try:
+                keep_talk(cleaned, kept, write=write)
+            except Exception:
+                log_exc("modnpc: cannot keep the conversation taken out of the save")
+        return result
+    targets.append(WRITE_TARGET)
 
     @ctx.wrap(GENERATE_TARGET, required=False, safe=True)
     def generate_character(orig, self, *args, **kwargs):

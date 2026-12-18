@@ -4420,10 +4420,7 @@ Remove the MOD and they are gone; put it back and they return.
 
 - Those in your party are gone too, along with the items you gave them.
   Before removing the MOD, take the items back and part ways
-- If you save in the middle of a conversation with one and remove the MOD, the game crashes when you continue.
-  If you save with the adventurer list open and remove the MOD, the game crashes when you press a name left in the list.
-  End the conversation, close the list, and save before removing the MOD
-- If it crashed, put the MOD back and you can continue from where you were
+- If you save in the middle of a conversation with one and remove the MOD, you continue from the screen before the conversation
 
 They do not appear in tools that read the save (the save editor, or the carryover of `323_`).
 Adventurers recruited up to version 9 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
@@ -4684,10 +4681,7 @@ Remove the MOD and they are gone; put it back and they return.
 
 - Those in your party are gone too, along with the items you gave them.
   Before removing the MOD, take the items back and part ways
-- If you save in the middle of a conversation with one and remove the MOD, the game crashes when you continue.
-  If you save with the adventurer list open and remove the MOD, the game crashes when you press a name left in the list.
-  End the conversation, close the list, and save before removing the MOD
-- If it crashed, put the MOD back and you can continue from where you were
+- If you save in the middle of a conversation with one and remove the MOD, you continue from the screen before the conversation
 
 They do not appear in the save editor, or in this MOD's export list.
 To keep someone even after removing the MOD, bring the exported zip in with the save editor's NPC import.
@@ -6508,9 +6502,7 @@ When a sentence begins, there is a 50% chance a new prisoner enters the same cel
 
 The cellmate is not written to the save or to the world's data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
 Remove the MOD and they are gone, along with the items you gave them, even if they are in your party. Put it back and they return.
-If you save in the middle of a conversation with them and remove the MOD, the game crashes when you continue.
-End the conversation and save before removing the MOD.
-If it crashed, put the MOD back and you can continue from where you were.
+If you save in the middle of a conversation with them and remove the MOD, you continue from the screen before the conversation.
 Cellmates you met up to version 9 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
 
 #### Escape from the execution ground
@@ -6888,9 +6880,7 @@ If you walk through a town governed by a faction that is Hostile toward you, tha
 
 Assassins are not written into the save or the world data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
 If you remove the MOD, an assassin you fled from is gone too, and comes back when you put the MOD back.
-If you save in the middle of a conversation with an assassin and remove the MOD, the game crashes when you continue.
-End the conversation and save before removing the MOD.
-If it crashed, put the MOD back and you can continue from where you were.
+If you save in the middle of a conversation with an assassin and remove the MOD, you continue from the screen before the conversation.
 Assassins who appeared up to version 11 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
 
 #### Viewing factions and affairs

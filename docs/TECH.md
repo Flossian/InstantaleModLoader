@@ -5833,13 +5833,34 @@ HP は `current_hp` / `max_hp` / `original_max_hp` の3つ組（GAME.md §2.22�
 `hide` はこの3種類を保存の間だけ除く（`SAVED_SPEC_ATTRS` / `SAVED_PARTY_ATTRS` / `SAVED_ENEMY_ATTRS`）。
 id を載せるコンテナを新しく見つけたら、ここへ足す。
 
-選択肢（`buttons` / `buttons_backup` / `buttons_backup_for_shopping`）は除かない。
+実行中の選択肢（`buttons` / `buttons_backup` / `buttons_backup_for_shopping`）は除かない。
 `game_variables.buttons_backup` には `{"spec": {"cls_name": "ConversationStartManager", "args": ["35"]}}` が保存されている。
 これを除くと、「会話する」の一覧を出したまま保存したとき、MOD の NPC の項目だけが抜けた一覧が保存される。
 ロードすると「やめる」だけの画面が戻る（実機。店で主人の一覧を出したまま保存→ロード）。
 ゲームは一覧を出したままの保存を再開できるので、その挙動を壊さない（会話の途中の `in_conversation` と同じ判断）。
 押されるのは `restore_world` が NPC を戻した後なので id は解決できる。
-MOD を外した後にその項目を押せば `KeyError` で落ちるが、それは会話の途中を保存したセーブと同じ。
+
+#### 会話の続きはセーブに書かない
+
+セーブのファイルには、MOD の人物を指す会話の続きと選択肢を書かない。
+書いてあると、ローダごと外して読んだときに落ちる（会話の相手を `world.characters` から引く。外した側にはフックが無いので、読み込みでは避けられない）。
+実行中の `app` の値は触らず、書き出しの直前（`scripts.save_codec:write_obfuscated_json_file`）に、渡された辞書の写しから外す（`strip_talk_from`）。
+
+| セーブの `game_variables` の項目 | 書く値 |
+|---|---|
+| `in_conversation` が MOD の人物 | `False`。`in_action_in_conversation` も `False`、`current_conversation_history` は空 |
+| そのときの `buttons` / `function_dict_correspond_to_input` | 会話の前の値（`buttons_backup` / `input_backup`。ゲームが会話の終わりに戻すのと同じ） |
+| `buttons` / `buttons_backup` / `buttons_backup_for_shopping` | MOD の人物を指すボタンを除く。1つも残らなければ「やめる」（`JustSetButtonToNormalPhase`）を置く |
+| 自由入力の3つ（`function_dict_correspond_to_input` / `input_backup` / `input_backup_for_shopping`）が MOD の人物を指す | `FreeInputStart` |
+| `pending_employment` が MOD の人物を指す | `None` |
+
+外した元の値は、書いた後の項目と経過日数から作った印（`talk_stamp`）と一緒に `state\modnpc\<周回の鍵>.talk` に控える（`keep_talk`）。
+読み込みでは、`World.__init__` の後、人物を戻してから、印がセーブと合えば控えをセーブの辞書へ戻す（`put_talk_back`）。
+ゲームはその後にここから選択肢と会話の続きを組むので、MOD を入れたままなら保存の前と同じ画面で始まる。
+
+- 印が合わないセーブ（MOD なしで遊んで保存し直した）には戻さない
+- 相手が世界に居ない項目は戻さない（その持ち主の MOD だけを外した）。一覧は居る人の分だけ戻す
+- MOD の施設の id（`MovePhaseManager` の引数など）は人物として扱わない。人物と見るのは、登録簿に居る id と、会話の `PhaseSpec`（`Conversation…`）の引数
 
 #### 雇える人物（`hireable`）
 
@@ -5905,9 +5926,8 @@ MOD の NPC を一律に外している MOD は、雇える人物までは外さ
 「ゲームの人物と同じに扱ってよい相手か」は `is_mod_npc` でなく `is_unhireable` で見分ける（`336_` / `337_` / `339_`）。
 
 MOD を外すと、仲間に居ても居なくなる。
-会話している途中のセーブだけは、外して読むとゲームが落ちる（会話の相手を `world.characters` から引くため。実機）。
-依頼の途中・戦闘中のセーブは落ちない。
-使う MOD は DOC.md にこの断りを書く。
+会話している途中のセーブは、外して読むと会話の前の画面から始まる（上の「会話の続きはセーブに書かない」）。
+依頼の途中・戦闘中のセーブも落ちない。
 
 セーブに残してよい人物（MOD を外しても居続けてほしい人）は `npcs.make_npc` で本物として作る（片付けはその MOD の責任。GAME.md §2.23）。
 

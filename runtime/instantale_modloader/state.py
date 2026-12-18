@@ -1081,10 +1081,12 @@ class SysWorldStore(object):
                        まだ前の周回を指していることがあるので、呼ぶ側が引数から決めて立てる）
     """
 
-    def __init__(self, store_attr, dirname, override_attr):
+    def __init__(self, store_attr, dirname, override_attr, suffix=".json"):
         self.store_attr = store_attr
         self.dirname = dirname
         self.override_attr = override_attr
+        #: ファイルの拡張子。同じフォルダに別系統の控えを置くときに替える（`WorldStore` の `suffix`）。
+        self.suffix = suffix
 
     def bind(self, ctx, write=None) -> WorldStore:
         """控えを今の世代の `ctx` に繋ぐ（`install` が毎回呼ぶ）。
@@ -1096,7 +1098,7 @@ class SysWorldStore(object):
         found = getattr(sys, self.store_attr, None)
         if _is_store(found):
             return found.rebind(ctx, write)
-        found = WorldStore(ctx, self.dirname, write=write)
+        found = WorldStore(ctx, self.dirname, suffix=self.suffix, write=write)
         setattr(sys, self.store_attr, found)
         return found
 

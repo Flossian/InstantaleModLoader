@@ -650,6 +650,9 @@ app.world.characters     -> {id: Character}    Facility.owner はこの id（str
 ロードでは、`World.__init__` の後に `game_variables['party']` の id から仲間を組む。
 並びはこの配列の順ではなく `world.characters` の順になる。
 会話の途中のセーブは `in_conversation` の id を `world.characters` から引くので、その人物が居ないと `update_character_image` の `KeyError` でゲームが落ちる。
+ローダは、MOD の人物との会話の続きをセーブに書かない（TECH.md §5.7、VERIFICATION.md §3.162）。
+会話の始まりは、そのときの選択肢を `buttons_backup` に写し、会話の終わりは `buttons` をそこから、自由入力を `input_backup` から戻す（実セーブの前後で確かめた）。
+雇用の申し出の間は `pending_employment` に `{"npc_id", "price"}` が入る。
 パーティの id に当たる人物が `npcs` に居ない場合は試していない。
 
 `ui.party_stores` / `pick_store`（`302_` が作り、`348_` が使う）が採っている手順:

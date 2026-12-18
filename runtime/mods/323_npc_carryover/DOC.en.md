@@ -75,10 +75,7 @@ Remove the MOD and they are gone; put it back and they return.
 
 - Those in your party are gone too, along with the items you gave them.
   Before removing the MOD, take the items back and part ways
-- If you save in the middle of a conversation with one and remove the MOD, the game crashes when you continue.
-  If you save with the adventurer list open and remove the MOD, the game crashes when you press a name left in the list.
-  End the conversation, close the list, and save before removing the MOD
-- If it crashed, put the MOD back and you can continue from where you were
+- If you save in the middle of a conversation with one and remove the MOD, you continue from the screen before the conversation
 
 They do not appear in the save editor, or in this MOD's export list.
 To keep someone even after removing the MOD, bring the exported zip in with the save editor's NPC import.
@@ -97,4 +94,4 @@ NPCs brought in up to version 8 remain in `savedata.json` and `world_data.json` 
 | The list of worlds is empty | The save location has not been found. The default is `%LOCALAPPDATA%\Darmabeko\Instantale\saves\`. If it is elsewhere, point to it with the environment variable `IML_INSTANTALE_DATA` |
 | Memories are not carried over | Check whether "Carry over what they remember" was ON at reservation time. Even if ON, there is nothing to copy if the original world has no record (a world without `311_` / `403_` installed, for example) |
 
-<!-- ja-source: 0=da39a3ee5e 1=0bfad942cc 2=faa50e0a32 3=28db468ff6 4=90524a56b8 5=763ca11018 6=ebae8b8121 7=f469057f98 -->
+<!-- ja-source: 0=da39a3ee5e 1=0bfad942cc 2=faa50e0a32 3=28db468ff6 4=90524a56b8 5=763ca11018 6=9b3231a7c9 7=f469057f98 -->

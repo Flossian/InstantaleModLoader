@@ -30,10 +30,7 @@ Remove the MOD and they are gone; put it back and they return.
 
 - Those in your party are gone too, along with the items you gave them.
   Before removing the MOD, take the items back and part ways
-- If you save in the middle of a conversation with one and remove the MOD, the game crashes when you continue.
-  If you save with the adventurer list open and remove the MOD, the game crashes when you press a name left in the list.
-  End the conversation, close the list, and save before removing the MOD
-- If it crashed, put the MOD back and you can continue from where you were
+- If you save in the middle of a conversation with one and remove the MOD, you continue from the screen before the conversation
 
 They do not appear in tools that read the save (the save editor, or the carryover of `323_`).
 Adventurers recruited up to version 9 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
@@ -55,4 +52,4 @@ Up to the 10 newest are recorded.
 | A recruited adventurer is gone | Whether `out\modloader.log` shows that applying `320_guild_adventurer_recruit` failed. If you delete the record in `state\modnpc\`, they do not come back |
 | I can recruit many times in the same town | By design. However, the button appears only when the list is at or below the set number, so it does not grow without limit |
 
-<!-- ja-source: 0=da39a3ee5e 1=588ebcf568 2=d6d408e716 3=9c75f4a071 -->
+<!-- ja-source: 0=da39a3ee5e 1=588ebcf568 2=fa0ccd5afc 3=9c75f4a071 -->

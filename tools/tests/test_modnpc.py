@@ -573,6 +573,108 @@ def check_saving():
     return ok
 
 
+def talk_save(variables):
+    """会話の続きの検査のセーブ。世界名と主人公の名（周回の鍵）と経過日数を持つ。"""
+    return {"world_data": {"name": "会話の世界", "days_elapsed": 12},
+            "player_data": {"name": "話し手"}, "npcs": {}, "game_variables": variables}
+
+
+def check_talk(state_root):
+    """会話の続き: セーブの写しから外して控え、読み込みで戻す。"""
+    ok = True
+    print("会話の続き: MOD の人物を指す分をセーブの写しから外す")
+    shutil.rmtree(os.path.join(state_root, "modnpc"), ignore_errors=True)
+    ctx = FakeCtx(state_root)
+    modnpc.bind_talk_store(ctx)
+    owner = "320_recruit"
+    npc_id = modnpc.register(owner, key="talker", fields={"name": "話し相手"})
+    other = modnpc.register(owner, key="bystander", fields={"name": "居合わせた人"})
+
+    def start(target):
+        return {"text": target, "spec": {"cls_name": "ConversationStartManager", "args": [target]}}
+
+    back = {"text": "やめる", "spec": {"cls_name": "JustSetButtonToNormalPhase", "args": []}}
+    move = {"text": "出る", "spec": {"cls_name": "MovePhaseManager", "args": ["2", "mod:331_x:2-1", "2"]}}
+    free = {"cls_name": "FreeInputStart", "args": []}
+    listing = [start("17"), start(npc_id), start(other), move, back]
+    talking = {
+        "party": ["player", "95"],
+        "buttons": [{"text": "会話を終了する",
+                     "spec": {"cls_name": "ConversationEndManager", "args": [npc_id, "user", "<行動>"]}}],
+        "function_dict_correspond_to_input": {"cls_name": "ConversationPhaseManager", "args": ["自由入力", None]},
+        "buttons_backup": listing, "input_backup": free,
+        "buttons_backup_for_shopping": [], "input_backup_for_shopping": free,
+        "in_conversation": npc_id, "in_action_in_conversation": False,
+        "current_conversation_history": [{"role": "user", "content": "<行動: 話しかける>"}],
+        "pending_employment": {"npc_id": npc_id, "price": 746},
+    }
+    data = talk_save(talking)
+    before = copy.deepcopy(data)
+    cleaned, kept = modnpc.strip_talk_from(data)
+    new = cleaned["game_variables"]
+    ok &= check("元の辞書は触らない", data == before and cleaned is not data)
+    ok &= check("会話の旗が下りる", new["in_conversation"] is False and new["current_conversation_history"] == [])
+    ok &= check("選択肢は会話の前の一覧から MOD の人物を除いたもの", new["buttons"] == [start("17"), move, back])
+    ok &= check("MOD の施設の id は人物として扱わない", move in new["buttons_backup"])
+    ok &= check("自由入力は会話の前のもの", new["function_dict_correspond_to_input"] == free)
+    ok &= check("雇用の申し出を外す", new["pending_employment"] is None)
+    ok &= check("書く写しに MOD の人物の id が無い", npc_id not in json.dumps(cleaned) and other not in json.dumps(cleaned))
+    ok &= check("外した分は元の値", kept["in_conversation"] == npc_id and kept["buttons_backup"] == listing
+                and kept["pending_employment"] == talking["pending_employment"])
+    ok &= check("変えていない項目は控えない", "input_backup" not in kept and "party" not in kept)
+
+    print("会話の続き: 外すものが無ければ元のまま")
+    plain = talk_save({"buttons": [start("17"), back], "buttons_backup": [back], "in_conversation": "17",
+                       "function_dict_correspond_to_input": free, "current_conversation_history": [{"role": "user"}]})
+    same, nothing = modnpc.strip_talk_from(plain)
+    ok &= check("ゲームの人物との会話は触らない", same is plain and nothing == {})
+    ok &= check("game_variables の無い辞書（世界のデータ）は触らない",
+                modnpc.strip_talk_from({"npcs": {}}) == ({"npcs": {}}, {}))
+
+    print("会話の続き: 一覧を開いたままの保存")
+    listed = talk_save({"buttons": [start(npc_id)], "buttons_backup": [], "in_conversation": False,
+                        "function_dict_correspond_to_input": free, "current_conversation_history": []})
+    cleaned_list, kept_list = modnpc.strip_talk_from(listed)
+    ok &= check("MOD の人物しか居ない一覧は「やめる」だけにする（空にしない）",
+                cleaned_list["game_variables"]["buttons"] == [modnpc.BACK_BUTTON])
+    ok &= check("外したのは選択肢だけ", sorted(kept_list) == ["buttons"])
+
+    print("会話の続き: 控えて戻す")
+    key = "会話の世界×話し手"
+    ok &= check("控えを書く", modnpc.keep_talk(cleaned, kept) is True)
+    ok &= check("同じ中身なら書き直さない", modnpc.keep_talk(cleaned, kept) is False)
+    ok &= check("ファイルは <周回の鍵>.talk", os.path.isfile(os.path.join(state_root, "modnpc", key + ".talk")))
+    loaded = json.loads(json.dumps(cleaned))            # ファイルを読み直した形
+    put = modnpc.put_talk_back(loaded, {npc_id: object(), other: object(), "17": object()})
+    ok &= check("相手が居れば会話の続きが全部戻る", loaded["game_variables"] == talking and sorted(put) == sorted(kept))
+
+    loaded = json.loads(json.dumps(cleaned))
+    put = modnpc.put_talk_back(loaded, {other: object(), "17": object()})
+    got = loaded["game_variables"]
+    ok &= check("相手が居なければ会話は戻さない", got["in_conversation"] is False and "buttons" not in put
+                and got["pending_employment"] is None)
+    ok &= check("一覧は居る人の分だけ戻す", got["buttons_backup"] == [start("17"), start(other), move, back])
+
+    loaded = json.loads(json.dumps(cleaned))
+    loaded["game_variables"]["buttons"] = [back]         # MOD なしで遊んで保存し直した
+    ok &= check("印が合わないセーブには戻さない",
+                modnpc.put_talk_back(loaded, {npc_id: object(), other: object()}) == []
+                and loaded["game_variables"]["in_conversation"] is False)
+    loaded = json.loads(json.dumps(cleaned))
+    loaded["world_data"]["days_elapsed"] = 13
+    ok &= check("日数が進んだセーブには戻さない", modnpc.put_talk_back(loaded, {npc_id: object()}) == [])
+
+    print("会話の続き: 外すものが無くなったら控えを空にする")
+    ok &= check("空にして書く", modnpc.keep_talk(plain, {}) is True)
+    loaded = json.loads(json.dumps(cleaned))
+    ok &= check("空の控えからは戻さない", modnpc.put_talk_back(loaded, {npc_id: object()}) == [])
+    ok &= check("控えの無い周回では何も書かない",
+                modnpc.keep_talk(talk_save({"buttons": []}) | {"player_data": {"name": "別の人"}}, {}) is False
+                and not os.path.isfile(os.path.join(state_root, "modnpc", "会話の世界×別の人.talk")))
+    modnpc.unregister(owner)
+    return ok
+
+
 def main():
     ok = True
     sys.modules["scripts.characters"] = types.SimpleNamespace(
@@ -1118,6 +1220,7 @@ def main():
     ok &= check_hireable()
     ok &= check_kept()
     ok &= check_saving()
+    ok &= check_talk(state_root)
 
     print("片付け: purge で登録簿が空になる")
     modnpc.register("229_probe", key="clerk", fields={"name": "受付"})
