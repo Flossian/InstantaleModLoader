@@ -12,6 +12,7 @@
   守り     … 取り込んだ MOD が無い・古いフォルダが取り込む前の版（`superseded` が違う）なら何もしない
   入口     … `drop_renamed` の中で移す（戻りには含めない。フォルダは消さない）
   入切なし … 入切の設定名が None の行（406）は何も切らない。`DROPPED_SETTINGS` の値は `drop_renamed` が外す
+  外した値 … 選択肢から外した値（`REPLACED_VALUES`）は `drop_renamed` が代わりの値へ書き換える
   表       … ローダの表の新しい名前が、取り込んだ MOD の `mod.json` に宣言されている。外した設定（None）は捨てる
 """
 import io
@@ -272,6 +273,33 @@ def main():
             declared = json.load(fh).get("settings", {})
         still = [name for name in ml.DROPPED_SETTINGS[mod_name] if name in declared]
         check("{} の外した設定は mod.json に無い".format(mod_name), not still, still)
+
+    print("[選択肢から外した値]")
+    argon, carbon = "gemini-4-argon", "gemini-4-carbon"
+
+    def choice(*values):
+        return {"GEMINI_MODEL": {"type": "choice", "values": ["off"] + list(values), "default": "off"}}
+
+    for label, value, values, expected in (
+            ("外した値は代わりの値になる", argon, (carbon,), carbon),
+            ("ほかの値は変えない", "gemini-3.6-flash", (carbon, "gemini-3.6-flash"), "gemini-3.6-flash"),
+            ("選択肢にまだ在れば変えない（古い版の zip で戻したとき）", argon, (carbon, argon), argon),
+            ("代わりの値が選択肢に無ければ変えない", argon, ("gemini-3.6-flash",), argon)):
+        root, mods = role_root({role_into: {"GEMINI_MODEL": value, "LOG_LIMIT": 5}}, declared=choice(*values))
+        try:
+            dropped = ml.drop_renamed(mods)
+            store = read(root, "mod_settings.json")
+            check(label, store.get(role_into) == {"GEMINI_MODEL": expected, "LOG_LIMIT": 5}, store)
+            check(label + "（戻りには含めない）", dropped == [], dropped)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+    for mod_name, table in ml.REPLACED_VALUES.items():
+        with io.open(os.path.join(MODS_DIR, mod_name, "mod.json"), encoding="utf-8") as fh:
+            declared = json.load(fh).get("settings", {})
+        for name, pairs in table.items():
+            listed = declared.get(name, {}).get("values", [])
+            check("{}.{} の外した値は選択肢に無く、代わりの値は在る".format(mod_name, name),
+                  not set(pairs) & set(listed) and set(pairs.values()) <= set(listed), (pairs, listed))
 
     print("[表]")
     for old, (into, switch, renames) in ml.MERGED_MODS.items():

@@ -2020,7 +2020,7 @@ VRAM は増えない。
 
 ### `136_cloud_model_override`: クラウドのモデルを差し替える
 
-ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Fable 5.2・Claude Haiku 5.5・Gemini 4 など）で遊ぶ。
+ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Fable 5.2・Claude Haiku 5.5・Gemini Helium など）で遊ぶ。
 Claude Sonnet 5.5・Opus 5.5・Fable 5.1 と GPT-6 系・GPT-5.6 系、Gemini 3.5 Flash・3.1 Pro などは、ゲームの一覧に入っているので、ゲームの設定画面で選ぶ（この MOD の一覧には載せない）。
 ゲームには一覧のモデルを選ばせたまま、送る直前にモデル名を差し替える。
 差し替え先が受け付けない引数も、送る前に直す。
@@ -2038,7 +2038,7 @@ OpenAI のモデルを Claude に、Claude のモデルを Gemini に、とい�
 | --- | --- | --- |
 | OpenAI（GPT-6.1 Terra など） | プロバイダは OpenAI、キーは OpenAI の API キー。モデルは OpenAI の一覧のどれでもよい（`gpt-5.5` を推奨。effort `none` の速い経路を組み立てる） | 「OpenAI API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ。一覧に無いモデルは「一覧に無いモデル」にモデル ID を書く |
 | Claude（Claude Fable 5.2 / Haiku 5.5 / Opus 5） | プロバイダは Claude、キーは Anthropic の API キー。モデルは Claude の一覧のどれでもよい（MOD なしのゲームの既定は `claude-sonnet-5`） | 「Claude API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ |
-| Gemini（Gemini 4 Carbon / Argon / Hydrogen など） | プロバイダは Gemini、キーは Gemini の API キー。モデルは Gemini の一覧のどれでもよい（Gemma 以外を推奨） | 「Gemini API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ |
+| Gemini（Gemini Helium / Gemini 4 Carbon / Hydrogen など） | プロバイダは Gemini、キーは Gemini の API キー。モデルは Gemini の一覧のどれでもよい（Gemma 以外を推奨） | 「Gemini API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ |
 
 ゲーム側を OpenAI にしたまま Claude の欄だけ設定しても、何も起きない。
 Claude の送信が1度も走らないため。
@@ -2073,14 +2073,14 @@ Claude の送信が1度も走らないため。
 | --- | --- | --- |
 | 実際に送るモデル | `off` | 一覧（ゲームの一覧に無いモデルだけ）から選ぶ。`off` で差し替えない |
 | 一覧に無いモデル | 空 | 書けば一覧より優先 |
-| 思考の段階 | `keep` | `thinking_level`。差し替えるときだけ効く。`keep` はゲームの値のまま（ゲームで Gemini 3.5 Flash などを選んでいれば「思考しない」。タイトル画面には `budget 0` と出る）。差し替え先が受けない値は近い段階で送る（Gemini 4 と Gemini 3.8 Flash は `minimal` を受けないので `low`、`xhigh` を受けるのは Gemini 4 Hydrogen だけ） |
+| 思考の段階 | `keep` | `thinking_level`。差し替えるときだけ効く。`keep` はゲームの値のまま（ゲームで Gemini 3.5 Flash などを選んでいれば「思考しない」。タイトル画面には `budget 0` と出る）。差し替え先が受けない値は近い段階で送る（Gemini 4 Carbon / Hydrogen と Gemini 3.8 Flash は `minimal` を受けないので `low`、`xhigh` を受けるのは Gemini Helium と Gemini 4 Hydrogen だけ） |
 
 ##### 共通
 
 | 設定 | 既定 | 意味 |
 | --- | --- | --- |
 | 差し替えをログに出す回数 | 3 | `out\modloader.log`。効いているかの確認用。応答の入力・キャッシュの書き込み・読み出しの数も同じ回数だけ出す（Claude はキャッシュを使うときだけ） |
-| タイトル画面に使うモデルを出す | オン | タイトル画面の右上に「LLM: Claude Haiku 5.5 / effort: medium」のように、実際に送っているモデルと推論量（Gemini は思考の段階）を1行出す。推論量の設定が `keep` のときは、ゲームが組む値を差し替え先が受ける値に寄せて出す（OpenAI の gpt-5.5 などなら none、Claude の Sonnet 5.5・Opus 5.5・Fable 5.1・Fable 5 なら low、Gemini を Gemini 4 へ差し替えるなら low）。ゲームが推論量を付けない Claude のモデル（Sonnet 5 など）では、API の既定を「high（既定）」のように出す。推論量を送らないモデル（Claude Haiku 4.5 など）では付かない。ゲームが API キーでクラウドを使っていて、そのプロバイダをこの MOD で差し替えているときだけ出る（ローカルの LLM や、差し替え先が `off` のときは出ない）。ローダの版の行の下に並ぶ |
+| タイトル画面に使うモデルを出す | オン | タイトル画面の右上に「LLM: Claude Haiku 5.5 / effort: medium」のように、実際に送っているモデルと推論量（Gemini は思考の段階）を1行出す。推論量の設定が `keep` のときは、ゲームが組む値を差し替え先が受ける値に寄せて出す（OpenAI の gpt-5.5 などなら none、Claude の Sonnet 5.5・Opus 5.5・Fable 5.1・Fable 5 なら low、Gemini を Gemini 4 Carbon へ差し替えるなら low）。ゲームが推論量を付けない Claude のモデル（Sonnet 5 など）では、API の既定を「high（既定）」のように出す。推論量を送らないモデル（Claude Haiku 4.5 など）では付かない。ゲームが API キーでクラウドを使っていて、そのプロバイダをこの MOD で差し替えているときだけ出る（ローカルの LLM や、差し替え先が `off` のときは出ない）。ローダの版の行の下に並ぶ |
 | 差し替えていないときも出す | オフ | 上の欄がオンのときだけ効く。ゲームが API キーで OpenAI / Claude / Gemini を使っていれば、差し替えていなくても、ゲームで選んだモデル（モデル ID）とゲームが送る推論量を同じ形で出す。推論量の設定は差し替えるときだけ効くので、ここではゲームの値を出す |
 
 一覧の中身（画面には名前で出る。ログと「一覧に無いモデル」の欄はモデル ID）:
@@ -2091,8 +2091,8 @@ Claude の送信が1度も走らないため。
 | Claude | Claude Fable 5.2 | `claude-fable-5-2` |
 | Claude | Claude Haiku 5.5 | `claude-haiku-5-5` |
 | Claude | Claude Opus 5 | `claude-opus-5` |
+| Gemini | Gemini Helium | `gemini-helium` |
 | Gemini | Gemini 4 Carbon | `gemini-4-carbon` |
-| Gemini | Gemini 4 Argon | `gemini-4-argon` |
 | Gemini | Gemini 4 Hydrogen | `gemini-4-hydrogen` |
 | Gemini | Gemini 3.8 Flash | `gemini-3.8-flash` |
 | Gemini | Gemini 3.6 Flash | `gemini-3.6-flash` |
@@ -2154,8 +2154,8 @@ Gemini の SDK はモデル名を URL のパス（`models/<モデル>:streamGene
 | Claude Opus 5.5 / Sonnet 5.5 / Fable 5.1 / Fable 5.2 | `tool_choice` の `any` / `tool` → `auto` |
 | Sonnet 5.5 以外（ゲームで Sonnet 5.5 を選んでいるとき） | ゲームが送る `thinking: between_tools` → `disabled`（思考を切れないモデルには外す。Haiku 5.5 などは `between_tools` を断る） |
 | Claude Haiku 4.5 | `output_config.effort` を外す（受け付けない） |
-| Gemini 3.5 Flash-Lite / 3.8 Flash / 4 Carbon / 4 Argon（ゲームで 3.5 Flash などを選んでいるとき） | ゲームが送る `thinking_budget: 0`（思考しない）を外し、いちばん浅い段階で送る（3.5 Flash-Lite は上限 0 を断る。3.8 Flash・Carbon・Argon は受けるか確かめられていないので外す）。Gemini 4 Hydrogen と 3.6 Flash は上限 0 を受けるので、そのまま送って思考せずに答えさせる |
-| Gemini 4 / Gemini 3.8 Flash（ゲームで Gemma を選んでいるとき） | ゲームが送る `thinking_level: minimal` → `low`（`minimal` を受け付けない） |
+| Gemini 3.5 Flash-Lite / 3.8 Flash / 4 Carbon（ゲームで 3.5 Flash などを選んでいるとき） | ゲームが送る `thinking_budget: 0`（思考しない）を外し、いちばん浅い段階で送る（3.5 Flash-Lite は上限 0 を断る。3.8 Flash・Carbon は受けるか確かめられていないので外す）。Gemini Helium・Gemini 4 Hydrogen・3.6 Flash は上限 0 を受けるので、そのまま送って思考せずに答えさせる |
+| Gemini 4 Carbon / Hydrogen / Gemini 3.8 Flash（ゲームで Gemma を選んでいるとき） | ゲームが送る `thinking_level: minimal` → `low`（`minimal` を受け付けない） |
 | Gemini 3.8 Flash ほか（思考の段階を指定したとき） | 差し替え先が受けない段階は近い段階へ（`xhigh` → `high` など）。ゲームが送る上限は外して段階で送る |
 
 一覧に無い名前（「一覧に無いモデル」の欄）には、いちばん厳しい側の直しを適用する。
@@ -2250,7 +2250,7 @@ GPT-5.5 以前は書き込みの割増しが無く、先頭が同じなら自動
 ##### Gemini API
 
 設定は無い。
-Gemini 4 は Google が同じ部分を自動でキャッシュする（暗黙のキャッシュ）だけで、マークを付ける指定を受け付けないので、この MOD は何もしない。
+Gemini Helium と Gemini 4 は Google が同じ部分を自動でキャッシュする（暗黙のキャッシュ）だけで、マークを付ける指定を受け付けないので、この MOD は何もしない。
 
 保持の時間は当たるたびに延びる。
 「1時間」が得になるのは、同じプロンプトの間が5〜60分空く回が、書き込み3回につき2回より多いとき。
@@ -2297,9 +2297,10 @@ Gemini 4 は Google が同じ部分を自動でキャッシュする（暗黙の
 | 前の版で `406_user_role_fix` を使っていた | この MOD に取り込んだ。406 は取り込み済みとして無効になる。この MOD を切って 406 だけ使っていたなら、この MOD を有効にする |
 | 前の版で設定「Gemini・Claude で返事の無いリクエストを直す」をオフにしていた | この設定は外し、補いはいつも効くようにした。406 を切っていた環境では、この設定がオフで引き継がれていた。残っていた値はローダの設定画面を開いたときに消える |
 | 400 で引数を断られる | ログの `fixed:` に何が載っているか。ゲームが新しい引数を送り始めた可能性がある。エラー文にある引数名を添えて報告する |
-| 応答が遅い | 推論量を下げる（OpenAI は `none`、Claude は `low`、Gemini は `low` か `minimal`）。GPT-6 Astra と GPT-6.1 Sol は `none` にできないので、速さが要るならゲームの設定画面で GPT-6 Luna / GPT-6 Sol を選ぶか、GPT-6.1 Terra へ差し替える。Gemini 4 は `minimal` にできないので、速さが要るなら Gemini 3.6 Flash / 3.5 Flash-Lite へ差し替える |
+| 応答が遅い | 推論量を下げる（OpenAI は `none`、Claude は `low`、Gemini は `low` か `minimal`）。GPT-6 Astra と GPT-6.1 Sol は `none` にできないので、速さが要るならゲームの設定画面で GPT-6 Luna / GPT-6 Sol を選ぶか、GPT-6.1 Terra へ差し替える。Gemini 4 Carbon / Hydrogen は `minimal` にできないので、速さが要るなら Gemini 3.6 Flash / 3.5 Flash-Lite へ差し替える |
 | 版6 に上げたら差し替わらなくなった | 一覧から外したモデル（ゲームの一覧に入ったもの）を選んでいた。ゲームの設定画面でそのモデルを選ぶ。ログの `settings:` の行に、使えなくなった値が出ている |
-| Gemini で `429 You exceeded your current quota` が出て「リクエストを再実行」になる | Gemini の API キーの割り当てを使い切った。無料枠は1モデルあたり1日の回数に上限があり（Gemini 4 Hydrogen は20回）、Gemini 4 Carbon / Argon は無料枠では使えない。ログの `stall guard` の行にエラー文が出る。翌日まで待つか、別のモデルへ差し替えるか、有料枠のキーにする |
+| Gemini 4 Argon を選んでいたのに Gemini 4 Carbon になっている | Google が 2026-12-15 に Argon の提供を終えたので、一覧から外した。Argon を選んでいた設定は、Google が案内している後継の Carbon に切り替わる。ほかのモデルにするなら「実際に送るモデル」で選び直す |
+| Gemini で `429 You exceeded your current quota` が出て「リクエストを再実行」になる | Gemini の API キーの割り当てを使い切った。無料枠は1モデルあたり1日の回数に上限があり（Gemini 4 Hydrogen は20回）、Gemini 4 Carbon は無料枠では使えない。ログの `stall guard` の行にエラー文が出る。翌日まで待つか、別のモデルへ差し替えるか、有料枠のキーにする |
 | ゲーム内のコスト表示が合わない | 仕様。価格はゲームが選んだモデルの単価で計算される（表示だけで、実際の課金には関わらない） |
 
 ### `112_ui_text_spacing`: 広すぎる本文の行間を詰める

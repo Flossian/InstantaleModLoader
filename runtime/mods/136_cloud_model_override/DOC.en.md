@@ -1,6 +1,6 @@
 # `136_cloud_model_override`: Override the cloud model
 
-Play with OpenAI / Claude / Gemini models that are not in the game's list (GPT-6.1 Terra, Claude Fable 5.2, Claude Haiku 5.5, Gemini 4 and others).
+Play with OpenAI / Claude / Gemini models that are not in the game's list (GPT-6.1 Terra, Claude Fable 5.2, Claude Haiku 5.5, Gemini Helium and others).
 Claude Sonnet 5.5, Opus 5.5 and Fable 5.1, the GPT-6 and GPT-5.6 series, and Gemini 3.5 Flash and 3.1 Pro are already in the game's list, so choose them on the game's settings screen (this MOD's list does not include them).
 The game keeps letting you choose a model from its own list, and this MOD swaps the model name right before sending.
 Arguments that the target model rejects are also fixed before sending.
@@ -18,7 +18,7 @@ First choose the provider you want to use on the game's settings screen and ente
 | --- | --- | --- |
 | OpenAI (GPT-6.1 Terra and others) | Provider is OpenAI, and the key is an OpenAI API key. Any model in the OpenAI list will do (`gpt-5.5` is recommended; it builds the fast path with effort `none`) | "Model actually sent" under "OpenAI API". The default is `off`, so always choose one. For a model not in the list, write its model ID in "Model not in the list" |
 | Claude (Claude Fable 5.2 / Haiku 5.5 / Opus 5) | Provider is Claude, and the key is an Anthropic API key. Any model in the Claude list will do (the game's default without this MOD is `claude-sonnet-5`) | "Model actually sent" under "Claude API". The default is `off`, so always choose one |
-| Gemini (Gemini 4 Carbon / Argon / Hydrogen and others) | Provider is Gemini, and the key is a Gemini API key. Any model in the Gemini list will do (anything other than Gemma is recommended) | "Model actually sent" under "Gemini API". The default is `off`, so always choose one |
+| Gemini (Gemini Helium / Gemini 4 Carbon / Hydrogen and others) | Provider is Gemini, and the key is a Gemini API key. Any model in the Gemini list will do (anything other than Gemma is recommended) | "Model actually sent" under "Gemini API". The default is `off`, so always choose one |
 
 If the game is set to OpenAI and you set only the Claude section, nothing happens.
 This is because no Claude request is ever sent.
@@ -53,14 +53,14 @@ The settings screen is divided by the headings "OpenAI API", "Claude API", "Gemi
 | --- | --- | --- |
 | Model actually sent | `off` | Choose from the list (only models that are not in the game's list). `off` means no swap |
 | Model not in the list | empty | A model ID written here takes priority over the list |
-| Thinking level | `keep` | `thinking_level`. Takes effect only when swapping. `keep` leaves the game's value as is (if you chose Gemini 3.5 Flash or similar in the game, that means no thinking, shown on the title screen as `budget 0`). A level the target does not accept is sent as the nearest level (Gemini 4 and Gemini 3.8 Flash do not accept `minimal`, so `low` is sent, and only Gemini 4 Hydrogen accepts `xhigh`) |
+| Thinking level | `keep` | `thinking_level`. Takes effect only when swapping. `keep` leaves the game's value as is (if you chose Gemini 3.5 Flash or similar in the game, that means no thinking, shown on the title screen as `budget 0`). A level the target does not accept is sent as the nearest level (Gemini 4 Carbon / Hydrogen and Gemini 3.8 Flash do not accept `minimal`, so `low` is sent, and only Gemini Helium and Gemini 4 Hydrogen accept `xhigh`) |
 
 ### Common
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | How many swaps to log | 3 | In `out\modloader.log`. For checking that the swap works. It also logs the input, cache write and cache read counts of responses the same number of times (for Claude, only when the cache is used) |
-| Show the model in use on the title screen | On | Shows one line at the top right of the title screen, such as "LLM: Claude Haiku 5.5 / effort: medium", with the model actually being sent and its effort (the thinking level for Gemini). When the effort setting is `keep`, it shows the game's value moved to one the target accepts (none for OpenAI's gpt-5.5 and similar, low for Claude's Sonnet 5.5, Opus 5.5, Fable 5.1 and Fable 5, and low when swapping Gemini to Gemini 4). For Claude models to which the game attaches no effort (such as Sonnet 5), it shows the API default as "high (default)". It is not attached for models that are sent no effort (such as Claude Haiku 4.5). It appears only when the game uses the cloud with an API key and this MOD is swapping that provider (it does not appear with a local LLM, or when the target is `off`). It is placed below the loader's version line |
+| Show the model in use on the title screen | On | Shows one line at the top right of the title screen, such as "LLM: Claude Haiku 5.5 / effort: medium", with the model actually being sent and its effort (the thinking level for Gemini). When the effort setting is `keep`, it shows the game's value moved to one the target accepts (none for OpenAI's gpt-5.5 and similar, low for Claude's Sonnet 5.5, Opus 5.5, Fable 5.1 and Fable 5, and low when swapping Gemini to Gemini 4 Carbon). For Claude models to which the game attaches no effort (such as Sonnet 5), it shows the API default as "high (default)". It is not attached for models that are sent no effort (such as Claude Haiku 4.5). It appears only when the game uses the cloud with an API key and this MOD is swapping that provider (it does not appear with a local LLM, or when the target is `off`). It is placed below the loader's version line |
 | Show it without a swap too | Off | Takes effect only when the setting above is on. If the game uses OpenAI / Claude / Gemini with an API key, it shows the model chosen in the game (the model ID) and the effort the game sends in the same format, even without a swap. The effort setting takes effect only when swapping, so this shows the game's value |
 
 The contents of the list (the screen shows names; the log and the "Model not in the list" field use model IDs):
@@ -71,8 +71,8 @@ The contents of the list (the screen shows names; the log and the "Model not in 
 | Claude | Claude Fable 5.2 | `claude-fable-5-2` |
 | Claude | Claude Haiku 5.5 | `claude-haiku-5-5` |
 | Claude | Claude Opus 5 | `claude-opus-5` |
+| Gemini | Gemini Helium | `gemini-helium` |
 | Gemini | Gemini 4 Carbon | `gemini-4-carbon` |
-| Gemini | Gemini 4 Argon | `gemini-4-argon` |
 | Gemini | Gemini 4 Hydrogen | `gemini-4-hydrogen` |
 | Gemini | Gemini 3.8 Flash | `gemini-3.8-flash` |
 | Gemini | Gemini 3.6 Flash | `gemini-3.6-flash` |
@@ -132,8 +132,8 @@ so arguments that the target rejects with a 400 are fixed before sending.
 | Claude Opus 5.5 / Sonnet 5.5 / Fable 5.1 / Fable 5.2 | `tool_choice` `any` / `tool` → `auto` |
 | Anything other than Sonnet 5.5 (when the game has Sonnet 5.5 chosen) | The `thinking: between_tools` the game sends → `disabled` (removed for models that cannot turn thinking off; Haiku 5.5 and others reject `between_tools`) |
 | Claude Haiku 4.5 | Remove `output_config.effort` (not accepted) |
-| Gemini 3.5 Flash-Lite / 3.8 Flash / 4 Carbon / 4 Argon (when the game has 3.5 Flash or similar chosen) | Remove the `thinking_budget: 0` (no thinking) that the game sends, and send at the shallowest level (3.5 Flash-Lite rejects a limit of 0; it has not been confirmed whether 3.8 Flash, Carbon and Argon accept it, so it is removed). Gemini 4 Hydrogen and 3.6 Flash accept a limit of 0, so it is sent as is and they answer without thinking |
-| Gemini 4 / Gemini 3.8 Flash (when the game has Gemma chosen) | The `thinking_level: minimal` the game sends → `low` (`minimal` is not accepted) |
+| Gemini 3.5 Flash-Lite / 3.8 Flash / 4 Carbon (when the game has 3.5 Flash or similar chosen) | Remove the `thinking_budget: 0` (no thinking) that the game sends, and send at the shallowest level (3.5 Flash-Lite rejects a limit of 0; it has not been confirmed whether 3.8 Flash and Carbon accept it, so it is removed). Gemini Helium, Gemini 4 Hydrogen and 3.6 Flash accept a limit of 0, so it is sent as is and they answer without thinking |
+| Gemini 4 Carbon / Hydrogen / Gemini 3.8 Flash (when the game has Gemma chosen) | The `thinking_level: minimal` the game sends → `low` (`minimal` is not accepted) |
 | Gemini 3.8 Flash and others (when a thinking level is specified) | A level the target does not accept goes to the nearest level (`xhigh` → `high`, for example). The limit the game sends is removed and the level is sent instead |
 
 For a name that is not in the list (the "Model not in the list" field), the strictest side's fixes are applied.
@@ -228,7 +228,7 @@ It works even when "Model actually sent" is `off`.
 ### Gemini API
 
 There is no setting.
-Gemini 4 only has Google automatically cache the same part (implicit caching) and does not accept a specification to attach markers, so this MOD does nothing.
+For Gemini Helium and Gemini 4, Google only caches the same part automatically (implicit caching) and does not accept a specification to attach markers, so this MOD does nothing.
 
 The retention time is extended on every hit.
 "1 hour" pays off only when the gaps of 5 to 60 minutes between identical prompts are more than 2 out of every 3 writes.
@@ -270,9 +270,10 @@ The game's in-game cost display includes the discount for hits but does not incl
 | You used `406_user_role_fix` in an earlier version | It was merged into this MOD. 406 is disabled as merged. If you had turned this MOD off and used only 406, enable this MOD |
 | You had turned off the setting "Fix requests that get no reply with Gemini and Claude" in an earlier version | That setting was removed, and the fix always works. In environments where 406 had been turned off, this setting was carried over as off. The leftover value is removed when you open the loader's settings screen |
 | A 400 rejects an argument | What `fixed:` in the log lists. The game may have started sending a new argument. Report it with the argument name from the error message |
-| Responses are slow | Lower the effort (`none` for OpenAI, `low` for Claude, `low` or `minimal` for Gemini). GPT-6 Astra and GPT-6.1 Sol cannot be set to `none`, so if you need speed, choose GPT-6 Luna / GPT-6 Sol on the game's settings screen or swap to GPT-6.1 Terra. Gemini 4 cannot be set to `minimal`, so if you need speed, swap to Gemini 3.6 Flash / 3.5 Flash-Lite |
+| Responses are slow | Lower the effort (`none` for OpenAI, `low` for Claude, `low` or `minimal` for Gemini). GPT-6 Astra and GPT-6.1 Sol cannot be set to `none`, so if you need speed, choose GPT-6 Luna / GPT-6 Sol on the game's settings screen or swap to GPT-6.1 Terra. Gemini 4 Carbon / Hydrogen cannot be set to `minimal`, so if you need speed, swap to Gemini 3.6 Flash / 3.5 Flash-Lite |
 | It stopped swapping after upgrading to version 6 | You had chosen a model that was removed from the list (one that entered the game's list). Choose that model on the game's settings screen. The `settings:` line in the log shows the value that can no longer be used |
-| With Gemini, `429 You exceeded your current quota` appears and Retry Request comes up | The Gemini API key's quota is used up. The free tier has a daily limit on requests per model (20 for Gemini 4 Hydrogen), and Gemini 4 Carbon / Argon cannot be used on the free tier. The error message appears on the `stall guard` line in the log. Wait until the next day, swap to a different model, or use a key on a paid tier |
+| You had chosen Gemini 4 Argon, but it is now Gemini 4 Carbon | Google ended Argon on 2026-12-15, so it was removed from the list. A setting that had Argon chosen switches to Carbon, the successor Google names. To use another model, choose again under "Model actually sent" |
+| With Gemini, `429 You exceeded your current quota` appears and Retry Request comes up | The Gemini API key's quota is used up. The free tier has a daily limit on requests per model (20 for Gemini 4 Hydrogen), and Gemini 4 Carbon cannot be used on the free tier. The error message appears on the `stall guard` line in the log. Wait until the next day, swap to a different model, or use a key on a paid tier |
 | The in-game cost display is wrong | This is by design. The price is calculated with the unit price of the model the game chose (it is display only and does not affect actual billing) |
 
-<!-- ja-source: 0=da39a3ee5e 1=6e22f9cb3f 2=6be27c91c8 3=e0050b8d5e 4=b3cd4b034a 5=cb04094557 6=222d2fd42b 7=c9ae5b92a8 8=31d5a4e3b5 9=7144c00662 10=2c9a61f0f4 11=6f5d7b9bcd 12=ce261814b2 13=c91358fd81 14=b2b98fe072 15=38c90e07ae 16=79d60d8356 17=032cf428aa 18=5960a3738f 19=3258b2b27f -->
+<!-- ja-source: 0=da39a3ee5e 1=ea6afb2887 2=a6c163783d 3=e0050b8d5e 4=b3cd4b034a 5=cb04094557 6=b79ea4a2ad 7=7e9f7feea3 8=31d5a4e3b5 9=cf05b9d941 10=2c9a61f0f4 11=6f5d7b9bcd 12=ce261814b2 13=c91358fd81 14=b2b98fe072 15=38c90e07ae 16=3bb9d6396f 17=032cf428aa 18=5960a3738f 19=435adc9437 -->

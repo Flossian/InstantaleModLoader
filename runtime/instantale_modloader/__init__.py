@@ -1409,6 +1409,15 @@ DROPPED_SETTINGS = {
     "136_cloud_model_override": ("USER_ROLE_FIX",),         # v1.24.0（補いはいつも効く。406 の引き継ぎで切れていた）
 }
 
+#: 選択肢から外した値と、代わりに選ぶ値（フォルダ名 → {設定名: {外した値: 代わりの値}}）。
+#: `settings/mod_settings.json` に外した値が残ると既定に戻るので、`drop_renamed` が代わりの値へ書き換える。
+#: その MOD の `mod.json` が外した値をまだ並べているとき・代わりの値を並べていないときは書き換えない。
+REPLACED_VALUES = {
+    "136_cloud_model_override": {
+        "GEMINI_MODEL": {"gemini-4-argon": "gemini-4-carbon"},   # v1.24.2（Google が提供を終えた。後継は Carbon）
+    },
+}
+
 
 def merge_settings(mods_dir: str) -> list[str]:
     """別の MOD に取り込んだ MOD の設定の値と入切を、取り込んだ MOD へ移す。移した古いフォルダ名を返す。
@@ -1515,6 +1524,47 @@ def _drop_retired_settings(mods_dir: str) -> list[str]:
     return dropped
 
 
+def _replace_retired_values(mods_dir: str) -> list[str]:
+    """選択肢から外した値（`REPLACED_VALUES`）を、代わりの値へ書き換える。書き換えた `MOD.設定名` を返す。
+
+    その MOD の `mod.json` の選択肢に、外した値がまだ在るとき・代わりの値が無いときは書き換えない。
+    """
+    from . import config as _config
+    runtime_dir = os.path.dirname(os.path.abspath(mods_dir))
+    try:
+        store = _config.load_store_for_write(runtime_dir)
+    except ValueError:
+        log_exc("cannot replace the retired values")
+        return []
+    replaced, notes = [], []
+    for mod_name, table in REPLACED_VALUES.items():
+        values = store.get(mod_name)
+        if not isinstance(values, dict):
+            continue
+        manifest = read_json(os.path.join(mods_dir, mod_name, MANIFEST_NAME))
+        declared = manifest.get("settings") if isinstance(manifest, dict) else None
+        if not isinstance(declared, dict):
+            continue
+        for name, pairs in table.items():
+            old = values.get(name)
+            new = pairs.get(old) if isinstance(old, str) else None
+            spec = declared.get(name)
+            choices = spec.get("values") if isinstance(spec, dict) else None
+            if new is None or not isinstance(choices, list) or old in choices or new not in choices:
+                continue
+            values[name] = new
+            replaced.append("{}.{}".format(mod_name, name))
+            notes.append("{}.{} {} -> {}".format(mod_name, name, old, new))
+    if replaced:
+        try:
+            _config.save_store(runtime_dir, store)
+        except Exception:
+            log_exc("cannot replace the retired values")
+            return []
+        log("retired values replaced: {}".format(", ".join(notes)))
+    return replaced
+
+
 def _drop_absorbed(mods_dir: str) -> list[str]:
     """ローダに取り込んだ MOD の古いフォルダ・順序ファイルの行・設定値を外す。消したフォルダ名を返す。
 
@@ -1564,6 +1614,7 @@ def drop_renamed(mods_dir: str) -> list[str]:
     ローダに取り込んだ MOD（`ABSORBED_MODS`）の古いフォルダも同じ所で消し、名前を戻りに含める。
     別の MOD に取り込んだ MOD（`MERGED_MODS`）の設定もここで移す（フォルダは消さないので、戻りには含めない）。
     MOD から外した設定（`DROPPED_SETTINGS`）の値もここで外す（戻りには含めない）。
+    選択肢から外した値（`REPLACED_VALUES`）もここで代わりの値へ書き換える（戻りには含めない）。
     GUI の起動・更新の展開・watcher の起動で呼ぶ。v1.15.0 の GUI の更新はこれを持たないので、
     更新の後に開き直した GUI が片付ける。
     """
@@ -1575,6 +1626,10 @@ def drop_renamed(mods_dir: str) -> list[str]:
         _drop_retired_settings(mods_dir)
     except Exception:
         log_exc("cannot drop the retired settings")
+    try:
+        _replace_retired_values(mods_dir)
+    except Exception:
+        log_exc("cannot replace the retired values")
     dropped = _drop_absorbed(mods_dir)
     for old, new in RENAMED_MODS.items():
         if not os.path.isfile(os.path.join(mods_dir, new, MANIFEST_NAME)):

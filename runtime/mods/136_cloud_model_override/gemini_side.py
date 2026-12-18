@@ -22,16 +22,16 @@ SDK はモデル名を本文ではなく **URL のパス**（`models/<モデル>
     gemini-3.1-pro-preview                                 thinking_level=LOW
     gemma-4-31b-it / gemma-4-26b-a4b-it                     thinking_level=minimal（temperature=1.0 も）
 
-`thinking_budget: 0` は、受けるモデルにはそのまま送る（Gemini 4 Hydrogen と 3.6 Flash は受けて思考せずに答えた）。
+`thinking_budget: 0` は、受けるモデルにはそのまま送る（Gemini Helium・Gemini 4 Hydrogen・3.6 Flash は受けて思考せずに答えた）。
 受けないモデル（3.5 Flash-Lite は `400 Request contains an invalid argument.`）と、受けるか測れていないモデルには、
 外していちばん浅い段階で送る。
-思考の段階はモデルごとに受ける幅が違い、Gemini 4 と Gemini 3.8 Flash は `minimal` を持たない
+思考の段階はモデルごとに受ける幅が違い、Gemini 4 Carbon / Hydrogen と Gemini 3.8 Flash は `minimal` を持たない
 （Google の Thinking のページの表。VERIFICATION.md §3.71 の版8。素のまま送ると `400 Thinking level MINIMAL is not supported`）。
 受けない段階は、受ける幅のいちばん近い端へ寄せる（minimal なら low）。
 
 ## キャッシュ
 
-Gemini 4 は暗黙のキャッシュだけで、印を付ける指定は無い（明示のキャッシュは受けない）。触らない。
+Gemini Helium と Gemini 4 は暗黙のキャッシュだけで、印を付ける指定は無い（明示のキャッシュは受けない）。触らない。
 """
 
 import re
@@ -63,9 +63,9 @@ STRICT = (("low", "medium", "high"), "medium", False)
 #: 段階と既定は Google の Thinking のページの表（VERIFICATION.md §3.71 の版8）。thinking_budget は実測（受けると測れたものだけ True）。
 #: ゲームの一覧のモデルは、ゲームが送っている値から読んだ。
 TRAITS = (
+    ("gemini-helium", (("minimal", "low", "medium", "high", "xhigh"), "high", True)),
     ("gemini-4-hydrogen", (("low", "medium", "high", "xhigh"), "high", True)),
     ("gemini-4-carbon", (("low", "medium", "high"), "medium", False)),
-    ("gemini-4-argon", (("low", "medium", "high"), "medium", False)),
     ("gemini-3.8-flash", (("low", "medium", "high"), "medium", False)),
     ("gemini-3.6-flash", (("minimal", "low", "medium", "high"), "medium", True)),
     ("gemini-3.5-flash-lite", (("minimal", "low", "medium", "high"), "minimal", False)),

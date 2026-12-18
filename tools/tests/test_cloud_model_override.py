@@ -63,6 +63,11 @@ for key, (head, game) in GAME_LISTS.items():
     assert not set(spec_["values"]) & game, (key, set(spec_["values"]) & game)
 assert "gpt-6.1-terra" in manifest["settings"]["OPENAI_MODEL"]["values"]
 assert "claude-fable-5-2" in manifest["settings"]["CLAUDE_MODEL"]["values"]
+assert "gemini-helium" in manifest["settings"]["GEMINI_MODEL"]["values"]
+# 提供元が公式に終えたモデルは載せない
+RETIRED = {"gemini-4-argon"}
+for key in GAME_LISTS:
+    assert not set(manifest["settings"][key]["values"]) & RETIRED, key
 
 
 class Ctx(object):
@@ -474,14 +479,16 @@ t = MOD.title_text(openai_cloud, "gpt-6.1-terra", None, NAMES)
 assert t == "LLM: GPT-6.1 Terra / effort: none", "Terra は none を受ける"
 # Gemini: ゲームは 3.5 Flash などで thinking_budget 0 を組む（実機）。受ける先には budget 0、受けない先には最も浅い段階
 gemini_cloud = dict(cloud, provider="Gemini API(Experimental)", model="gemini-3.5-flash")
-t = MOD.title_text(gemini_cloud, None, None, NAMES, gemini_target="gemini-4-argon")
-assert t == "LLM: Gemini 4 Argon / effort: low", t
+t = MOD.title_text(gemini_cloud, None, None, NAMES, gemini_target="gemini-4-carbon")
+assert t == "LLM: Gemini 4 Carbon / effort: low", t
+t = MOD.title_text(gemini_cloud, None, None, NAMES, gemini_target="gemini-helium")
+assert t == "LLM: Gemini Helium / effort: budget 0", t
 t = MOD.title_text(gemini_cloud, None, None, NAMES, gemini_target="gemini-4-hydrogen")
 assert t == "LLM: Gemini 4 Hydrogen / effort: budget 0", t
 t = MOD.title_text(gemini_cloud, None, None, NAMES, gemini_target="gemini-3.5-flash-lite")
 assert t == "LLM: Gemini 3.5 Flash-Lite / effort: minimal", "3.5 Flash-Lite は budget 0 を断る"
 t = MOD.title_text(gemini_cloud, None, None, NAMES, gemini_target="gemini-4-carbon", gemini_effort="xhigh")
-assert t == "LLM: Gemini 4 Carbon / effort: high", "xhigh を受けるのは Hydrogen だけ"
+assert t == "LLM: Gemini 4 Carbon / effort: high", "Carbon は xhigh を受けない"
 t = MOD.title_text(dict(gemini_cloud, model="gemma-4-31b-it"), None, None, NAMES, gemini_target="gemini-4-hydrogen")
 assert t == "LLM: Gemini 4 Hydrogen / effort: low", "ゲームの Gemma は minimal を組む。Hydrogen は受けないので low"
 assert MOD.title_text(gemini_cloud, None, "claude-haiku-5-5", NAMES) is None, "Gemini を差し替えていなければ出さない"
@@ -769,22 +776,22 @@ ctx = Ctx()
 MOD.apply(ctx)
 assert GM.STREAMED not in ctx.hooks and GM.REQUEST not in ctx.hooks
 
-MOD.GEMINI_MODEL = "gemini-4-argon"
+MOD.GEMINI_MODEL = "gemini-4-carbon"
 ctx = Ctx()
 MOD.apply(ctx)
 streamed, request = ctx.hooks[GM.STREAMED], ctx.hooks[GM.REQUEST]
 original = game_request()
 path, sent = streamed(genai_orig, GEMINI, "post", "models/gemini-3.5-flash:streamGenerateContent?alt=sse",
                       original, None)
-assert path == "models/gemini-4-argon:streamGenerateContent?alt=sse", path
+assert path == "models/gemini-4-carbon:streamGenerateContent?alt=sse", path
 assert sent["generationConfig"]["thinkingConfig"] == {"thinking_level": "low"}, "Gemini 4 は minimal を受けない"
 assert sent["generationConfig"]["temperature"] == 0.7 and sent["contents"] == original["contents"]
 assert original["generationConfig"]["thinkingConfig"] == {"thinking_level": "minimal"}, "呼び出し側は変えない"
-assert any("[gemini] gemini-3.5-flash -> gemini-4-argon" in line and "thinking_level minimal->low" in line
+assert any("[gemini] gemini-3.5-flash -> gemini-4-carbon" in line and "thinking_level minimal->low" in line
            for line in ctx.lines), ctx.lines
 # 一括の generateContent も同じ。生成以外のパスと Vertex AI 宛ては触らない
 path, sent = request(genai_orig, GEMINI, "post", "models/gemini-3.5-flash:generateContent", game_request(), None)
-assert path == "models/gemini-4-argon:generateContent", path
+assert path == "models/gemini-4-carbon:generateContent", path
 count = game_request()
 assert request(genai_orig, GEMINI, "post", "models/gemini-3.5-flash:countTokens", count, None) == \
     ("models/gemini-3.5-flash:countTokens", count)
@@ -799,30 +806,33 @@ assert sent["generationConfig"]["thinkingConfig"] == {"thinking_level": "LOW"}, 
 assert GM.fit_level("gemini-3.6-flash", "minimal") == "minimal"
 assert GM.fit_level("gemini-3.8-flash", "minimal") == "low"
 assert GM.fit_level("gemini-4-hydrogen", "xhigh") == "xhigh"
+assert GM.fit_level("gemini-helium", "minimal") == "minimal"
+assert GM.fit_level("gemini-helium", "xhigh") == "xhigh"
 assert GM.fit_level("gemini-4-carbon", "xhigh") == "high"
 assert GM.fit_level("gemini-someday-9", "minimal") == "low", "知らない名前は新しい世代の幅"
-assert GM.fit_level("gemini-4-argon", "weird") == "weird", "読めない値はそのまま"
+assert GM.fit_level("gemini-4-carbon", "weird") == "weird", "読めない値はそのまま"
 assert GM.traits("gemini-3.5-flash-lite") != GM.traits("gemini-3.5-flash"), "長い名前を先に引く"
 # 段階の指定は差し替えるときだけ効く
 fixed = game_request()
 assert GM.fix(fixed, "gemini-4-hydrogen", "xhigh") == ["thinking_level minimal->xhigh"]
 # 思考の上限 0（ゲームで 3.5 Flash などを選んだとき。実機）は、受ける先には keep でそのまま送る
-# （Hydrogen・3.6 Flash は受けて思考せずに答えた。実測）。受けない先・測れていない先には最も浅い段階で送る
+# （Helium・Hydrogen・3.6 Flash は受けて思考せずに答えた。実測）。受けない先・測れていない先には最も浅い段階で送る
 fixed = {"generationConfig": {"thinkingConfig": {"thinking_budget": 0}}}
-assert GM.fix(fixed, "gemini-4-hydrogen", "keep") == [] and fixed["generationConfig"]["thinkingConfig"] == {
-    "thinking_budget": 0}, fixed
-for target, level in (("gemini-3.5-flash-lite", "minimal"), ("gemini-4-argon", "low"), ("gemini-3.8-flash", "low"),
+for target in ("gemini-helium", "gemini-4-hydrogen"):
+    assert GM.fix(fixed, target, "keep") == [] and fixed["generationConfig"]["thinkingConfig"] == {
+        "thinking_budget": 0}, (target, fixed)
+for target, level in (("gemini-3.5-flash-lite", "minimal"), ("gemini-4-carbon", "low"), ("gemini-3.8-flash", "low"),
                       ("gemini-someday-9", "low")):
     fixed = {"generationConfig": {"thinkingConfig": {"thinking_budget": 0}}}
     assert GM.fix(fixed, target, "keep") == ["-thinking_budget 0", "thinking_level None->" + level], (target, fixed)
     assert fixed["generationConfig"]["thinkingConfig"] == {"thinking_level": level}, (target, fixed)
 fixed = {"generationConfig": {"thinkingConfig": {"thinkingBudget": 0}, "temperature": 1}}
-assert GM.fix(fixed, "gemini-4-argon", "medium") == ["-thinking_budget 0", "thinking_level None->medium"], fixed
+assert GM.fix(fixed, "gemini-4-carbon", "medium") == ["-thinking_budget 0", "thinking_level None->medium"], fixed
 assert fixed["generationConfig"] == {"thinkingConfig": {"thinking_level": "medium"}, "temperature": 1}, fixed
 # 段階の指定が無い本文には、指定があるときだけ足す。Gemma には触らない
 fixed = {"contents": []}
-assert GM.fix(fixed, "gemini-4-argon", "keep") == [] and fixed == {"contents": []}
-GM.fix(fixed, "gemini-4-argon", "high")
+assert GM.fix(fixed, "gemini-4-carbon", "keep") == [] and fixed == {"contents": []}
+GM.fix(fixed, "gemini-4-carbon", "high")
 assert fixed["generationConfig"] == {"thinkingConfig": {"thinking_level": "high"}}, fixed
 fixed = game_request()
 assert GM.fix(fixed, "gemma-4-31b-it", "high") == [] and fixed == game_request()

@@ -7,10 +7,10 @@
     "ja": "クラウドモデルの差し替え"
   },
   "description": {
-    "en": "Use OpenAI / Claude / Gemini models the game does not list (GPT-6.1 Terra, Claude Fable 5.2, Haiku 5.5, Gemini 4 and others) from a list, and any other model by typing its name. The model name is swapped right before sending, and arguments the target rejects are fixed. Prompt cache markers can be chosen too. Also fixes Claude refusing the game's quest schema as too large (no quests get made), world generation resending over and over, and Gemini / Claude leaving shop stock and epilogue requests unanswered",
-    "ja": "ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Fable 5.2・Haiku 5.5・Gemini 4 など）を一覧から選び、一覧に無い名前は欄に書いて使う。送信直前にモデル名を差し替え、差し替え先が受け付けない引数も直す。プロンプトキャッシュの印の置き方も選べる。Claude がゲームの依頼の型を大きすぎるとして断り、依頼が作られないのと、世界の生成が何度も送り直しになるのと、Gemini・Claude で店の品揃えやエピローグの返事が無いのも直す"
+    "en": "Use OpenAI / Claude / Gemini models the game does not list (GPT-6.1 Terra, Claude Fable 5.2, Haiku 5.5, Gemini Helium and others) from a list, and any other model by typing its name. The model name is swapped right before sending, and arguments the target rejects are fixed. Prompt cache markers can be chosen too. Also fixes Claude refusing the game's quest schema as too large (no quests get made), world generation resending over and over, and Gemini / Claude leaving shop stock and epilogue requests unanswered",
+    "ja": "ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Fable 5.2・Haiku 5.5・Gemini Helium など）を一覧から選び、一覧に無い名前は欄に書いて使う。送信直前にモデル名を差し替え、差し替え先が受け付けない引数も直す。プロンプトキャッシュの印の置き方も選べる。Claude がゲームの依頼の型を大きすぎるとして断り、依頼が作られないのと、世界の生成が何度も送り直しになるのと、Gemini・Claude で店の品揃えやエピローグの返事が無いのも直す"
   },
-  "version": "10",
+  "version": "11",
   "author": "R01/Flossian, MoririnJP",
   "settings": {
     "OPENAI_MODEL": {
@@ -214,8 +214,8 @@
       "type": "choice",
       "values": [
         "off",
+        "gemini-helium",
         "gemini-4-carbon",
-        "gemini-4-argon",
         "gemini-4-hydrogen",
         "gemini-3.8-flash",
         "gemini-3.6-flash",
@@ -223,8 +223,8 @@
       ],
       "default": "off",
       "value_labels": {
+        "gemini-helium": "Gemini Helium",
         "gemini-4-carbon": "Gemini 4 Carbon",
-        "gemini-4-argon": "Gemini 4 Argon",
         "gemini-4-hydrogen": "Gemini 4 Hydrogen",
         "gemini-3.8-flash": "Gemini 3.8 Flash",
         "gemini-3.6-flash": "Gemini 3.6 Flash",
@@ -279,8 +279,8 @@
         "en": "Thinking level"
       },
       "note": {
-        "ja": "差し替えるときだけ効く。keep はゲームが組み立てた値（minimal）のまま。上げると賢くなるが応答が遅くなる。差し替え先が受けない段階は近い段階に寄せて送る（Gemini 4 と Gemini 3.8 Flash は minimal を受けないので low、xhigh を受けるのは Gemini 4 Hydrogen だけ）",
-        "en": "Only applies when swapping. keep = what the game built (minimal). Higher is smarter but slower. A level the target rejects is sent as the nearest one it accepts (Gemini 4 and Gemini 3.8 Flash reject minimal, so low is sent; only Gemini 4 Hydrogen accepts xhigh)"
+        "ja": "差し替えるときだけ効く。keep はゲームが組み立てた値（minimal）のまま。上げると賢くなるが応答が遅くなる。差し替え先が受けない段階は近い段階に寄せて送る（Gemini 4 Carbon / Hydrogen と Gemini 3.8 Flash は minimal を受けないので low、xhigh を受けるのは Gemini Helium と Gemini 4 Hydrogen だけ）",
+        "en": "Only applies when swapping. keep = what the game built (minimal). Higher is smarter but slower. A level the target rejects is sent as the nearest one it accepts (Gemini 4 Carbon / Hydrogen and Gemini 3.8 Flash reject minimal, so low is sent; only Gemini Helium and Gemini 4 Hydrogen accept xhigh)"
       }
     },
     "LOG_LIMIT": {
