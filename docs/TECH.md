@@ -187,6 +187,7 @@ runtime/instantale_modloader/
     stalls.py     作業スレッドが死んだときに本文の欄へ出して待機を終える。LLM の 4xx の送り直しを早めに打ち切る（§5.12）
     drift.py      ゲームの更新で MOD が効かなくなったのを見つける（ラッパーの外れ・引数の変化・書き換えの空振り。§5.13）
     title_version.py  タイトル画面の右上にローダの版を1行出す（§5.14）
+    migrations.py  更新の後の片付け。改名・取り込みで残った古いフォルダと、順序ファイルの行・設定の値を今の版の形へ移す（`drop_renamed`）
     ids.py        ゲームの採番カウンタ（`index`）を通した id の採り方（§3.2.3）
     saves.py      ディスクのセーブの読み方（置き場・難読化・世界の一覧。§3.2.3）
     recon.py      実行時リコン（モジュール構造ダンプ）
@@ -5850,7 +5851,7 @@ id を載せるコンテナを新しく見つけたら、ここへ足す。
 |---|---|
 | `in_conversation` が MOD の人物 | `False`。`in_action_in_conversation` も `False`、`current_conversation_history` は空 |
 | そのときの `buttons` / `function_dict_correspond_to_input` | 会話の前の値（`buttons_backup` / `input_backup`。ゲームが会話の終わりに戻すのと同じ） |
-| `buttons` / `buttons_backup` / `buttons_backup_for_shopping` | MOD の人物を指すボタンを除く。1つも残らなければ「やめる」（`JustSetButtonToNormalPhase`）を置く |
+| `buttons` / `buttons_backup` / `buttons_backup_for_shopping` | MOD の人物を指すボタンを除く。1つも残らなければ「やめる」（`JustSetButtonToNormalPhase`）を置く。字はゲームの訳の表（`i18n.game`）で引く |
 | 自由入力の3つ（`function_dict_correspond_to_input` / `input_backup` / `input_backup_for_shopping`）が MOD の人物を指す | `FreeInputStart` |
 | `pending_employment` が MOD の人物を指す | `None` |
 

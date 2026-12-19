@@ -638,6 +638,21 @@ def check_talk(state_root):
     ok &= check("MOD の人物しか居ない一覧は「やめる」だけにする（空にしない）",
                 cleaned_list["game_variables"]["buttons"] == [modnpc.BACK_BUTTON])
     ok &= check("外したのは選択肢だけ", sorted(kept_list) == ["buttons"])
+    # 置く「やめる」の字は、ゲームの訳の表（`scripts.languages:tr`）で引く
+    before_lang = sys.modules.get("scripts.languages")
+    fake_lang = types.ModuleType("scripts.languages")
+    fake_lang.tr = lambda text: {"やめる": "Cancel"}.get(text, text)
+    sys.modules["scripts.languages"] = fake_lang
+    try:
+        translated = modnpc.strip_talk_from(listed)[0]["game_variables"]["buttons"]
+    finally:
+        if before_lang is None:
+            del sys.modules["scripts.languages"]
+        else:
+            sys.modules["scripts.languages"] = before_lang
+    ok &= check("置く「やめる」の字はゲームの訳で書く",
+                translated == [dict(modnpc.BACK_BUTTON, text="Cancel")])
+    ok &= check("元の定数は書き換えない", modnpc.BACK_BUTTON["text"] == "やめる")
 
     print("会話の続き: 控えて戻す")
     key = "会話の世界×話し手"

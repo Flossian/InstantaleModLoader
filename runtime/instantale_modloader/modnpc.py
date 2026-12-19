@@ -2406,7 +2406,10 @@ def strip_talk_from(data):
             if len(kept) != len(new[key]):
                 new[key] = kept
     if not new.get("buttons") and variables.get("buttons"):
-        new["buttons"] = [copy.deepcopy(BACK_BUTTON)]
+        # 字はゲームの訳の表で引く（英語の表示のセーブに日本語の字を残さない）
+        back = copy.deepcopy(BACK_BUTTON)
+        back["text"] = i18n.game(back["text"])
+        new["buttons"] = [back]
     for key in TALK_SPEC_KEYS:
         if _saved_npc_ids(new.get(key)):
             new[key] = dict(FREE_INPUT_SPEC)
