@@ -1,0 +1,15 @@
+{
+  "entry": "miniboss_before_boss.py",
+  "api": 1,
+  "kind": "fix",
+  "name": {
+    "en": "Remaining minibosses are fought before the quest's final boss",
+    "ja": "依頼の最終ボスの前に、残っている中ボスとの戦闘を起こす"
+  },
+  "description": {
+    "en": "The game asks the AI to bring out remaining minibosses before the final boss, but nothing enforces it, so a quest can reach the final boss and end with a miniboss never fought. When the turn heads for the final boss while a miniboss remains, that turn becomes a battle with one miniboss instead. The final boss comes after it",
+    "ja": "ゲームは、中ボスが残っていれば最終ボスの前に戦わせるよう AI に指示しているが、守らせる仕組みが無く、中ボスと戦わないまま最終ボスに着いて依頼が終わることがある。中ボスが残っているのに最終ボスへ進むターンを、中ボス1体との戦闘に替える。最終ボスはその後に出る"
+  },
+  "version": "1",
+  "author": "ANDO SUMMER, R01/Flossian"
+}

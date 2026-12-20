@@ -8930,7 +8930,7 @@ epic 以上のアイテムには、特殊効果が1つ付く（付くレア度�
 `mod.json` の `"kind"` が名乗る（提供された計測 MOD は 2xx に入る。`223_` がそれ）。
 取り込みの際にこちらの環境へ合わせて調整しており、経緯は各 MOD の説明にある。
 
-この節の `401_battle_character_context`・`402_party_inventory_transfer`・`403_npc_social_memory`・`404_party_talk`・`405_regional_economy`・`406_user_role_fix`・`407_npc_starting_equipment`・`408_visual_changes_based_on_equipment` は MoririnJP 様の提供。うち `404_party_talk`・`405_regional_economy`・`406_user_role_fix` はこちらとの共同。 この節の `409_fix_crafted_item_type`・`410_weapon_skill_chance`・`411_equipment_bonuses` は わさの 様の提供（こちらとの共同）。
+この節の `401_battle_character_context`・`402_party_inventory_transfer`・`403_npc_social_memory`・`404_party_talk`・`405_regional_economy`・`406_user_role_fix`・`407_npc_starting_equipment`・`408_visual_changes_based_on_equipment` は MoririnJP 様の提供。うち `404_party_talk`・`405_regional_economy`・`406_user_role_fix` はこちらとの共同。 この節の `409_fix_crafted_item_type`・`410_weapon_skill_chance`・`411_equipment_bonuses` は わさの 様の提供（こちらとの共同）。 この節の `412_miniboss_before_boss` は ANDO SUMMER 様の提供（こちらとの共同）。
 
 ### `401_battle_character_context`: 戦闘の審判へ同行者の人物と装備を見せる
 
@@ -10048,3 +10048,30 @@ MOD を外しても、品の説明欄の「筋力 +3」「会心: 15%」など�
 | 武器の効果が出ない | `out\battle_effects.log` の `hit:` の行に、その者の名前と敵の名前が出ているか。出ていなければ、武器を身に着けていない（333 の自由枠も数えない）か、敵に当たっていない |
 | 防具の効果が出ない | 防具を身に着けているか（333 の自由枠は数えない）。`out\battle_effects.log` に `endure:`・`thorns:`・`regen:`・`cut:`・`guardian:`・`resist:`・`evade:` の行があるか。回避した一撃（`319_`）には効かない |
 | ログに何も出ない | `out\modloader.log` に `equipment bonuses: installed` の行があるか。無ければ MOD が読み込まれていない |
+
+### `412_miniboss_before_boss`: 依頼の最終ボスの前に、残っている中ボスとの戦闘を起こす
+
+ゲームのままだと、中ボスの居る依頼で、中ボスと一度も戦わないまま最終ボスに着いて依頼が終わることがある。
+依頼の中で次に何が起きるかは AI が毎ターン決めていて、ゲームは「中ボスが残っていれば最終ボスの前に戦わせる」よう指示しているが、守らせる仕組みが無いためだ。
+まっすぐ奥へ向かう行動を書いたときに起きやすい。
+
+この MOD は、中ボスが残っているのに AI が最終ボスへ進めたターンを、中ボス1体との戦闘に替える。
+
+- 替えたターンは、本文が「その先へ進む前に、別の影が行く手を塞いだ――!」の一文になり、仲間の発言は出ない。
+  AI が書いた本文と発言は最終ボスが現れる場面のもので、出てくる敵と食い違うからだ
+- 中ボスに勝った後、次に AI が最終ボスへ進めれば、最終ボスが出る
+- 中ボスが複数残っていれば、1ターンに1体ずつ先に出る
+- どの中ボスが残っているかはゲームが数えている。
+  依頼の途中でゲームを閉じても、続きから同じように働く
+- 雑魚敵との戦闘やフィールドの出来事が残っていても、そちらは増やさない。
+  替えるのは中ボスの分だけ
+- 中ボスから逃げた後は、同じ中ボスをもう一度は出さない
+
+設定は無い。
+
+#### 困ったとき
+
+- 働いたかどうか: `out\miniboss_before_boss.log` に `encounter_final_boss -> battle with '<中ボスの名前>'` の行が出る
+- 中ボスと戦わずに最終ボスが出た: 同じログの `passed:` の行に理由が出る。
+  `no miniboss remains` は中ボスがもう残っていない、`already brought out once` は一度出した中ボスがまだ残っている、それ以外は AI の返答を書き換えられなかった
+- ログに行が無い: AI が最終ボスへ進めたターンがまだ無い

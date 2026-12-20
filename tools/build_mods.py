@@ -223,6 +223,7 @@ BANDS = (
         "409_fix_crafted_item_type",
         "410_weapon_skill_chance",
         "411_equipment_bonuses",
+        "412_miniboss_before_boss",
     )),
 )
 

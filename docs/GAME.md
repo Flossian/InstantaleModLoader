@@ -963,6 +963,29 @@ DisplayQuestChoice
 毎ターンの分岐を決めるのは `QuestPhaseManager.quest_referee_phase` → `llm_manager:quest_referee_with_free_action`。
 戻り値の `game_master_statement.turn_resolution` が進み先を決める。
 
+戻り値の形（`203_` の記録と実機。VERIFICATION.md §3.165）:
+
+```text
+game_master_statement
+  narration         地の文
+  move_to           依頼のエリアの地点
+  turn_resolution   type で分かれる
+      battle / encounter_final_boss   … enemies（名前の並び）を持つ
+      field_event / take_a_rest / retire_from_the_quest / return_after_completion
+      / call_free_action / nothing_happens
+party_member_statements   [{speaker, statement}]
+```
+
+- 最終ボスは `encounter_final_boss`（邂逅。画面の選択肢は「挑む」）で出る。
+  邂逅の後に `battle` で同じ最終ボスが返った回もある
+- 何が残っているかは、引数 `quest_data`（`Quest`。`app.current_quest_data` と同じ物）が持つ:
+  `remaining_miniboss_list`・`remaining_boss_list`・`remaining_event_list`（どれも名前のリスト）と `remaining_normal_battle_count`（整数）。
+  プロンプトの「残り中ボス戦闘」などの行はこれを書いたもの
+- 中ボスは、その戦闘が始まった時点で `remaining_miniboss_list` から抜ける（勝つ前に読んで空だった）
+- プロンプトは「雑魚敵や中ボスがまだ残っている場合、プレイヤーがラスボスの元にたどり着く前に出来る限りそれらとの戦闘を発生させるよう試みること」と書くが、型は縛らない。
+  中ボスが残っている回にも `encounter_final_boss` は union に居て、返れば通る（`412_` が替える）
+- 戻り値の `turn_resolution` を、union の中の `battle` の型で組んだ戦闘に替えた写し（`model_copy(update=…)`）を返すと、ゲームはそのまま戦闘として始める
+
 #### referee のモデルは毎ターン組み直され、候補が尽きたものは作られない
 
 `203_` の記録より、同じ1クエスト中の推移（`Battle.enemies` が `Literal[7]` → `[6]` → `[1]`、`FieldEvent` は `Literal[2]` → `[1]` → モデルごと消滅）。

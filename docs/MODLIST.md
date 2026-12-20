@@ -8,8 +8,8 @@
 手で書き換えても次の生成で消える。
 直す先は各 MOD の `mod.json` か MODS.md の見出し。
 
-同梱 170 本（基盤 2 / 修正 55 / 追加 61 / 計測 52）。
-うち 16 本は外部の MOD 作者からの提供（下の「提供を受けた MOD」）。
+同梱 171 本（基盤 2 / 修正 56 / 追加 61 / 計測 52）。
+うち 17 本は外部の MOD 作者からの提供（下の「提供を受けた MOD」）。
 ほかに 5 本は自作だが、外部からの提案を取り込んでいる（下の「提案を取り込んだ MOD」）。
 
 並びはフォルダ名順。
@@ -37,7 +37,7 @@
 
 ---
 
-## 修正（55本）
+## 修正（56本）
 
 ゲームのバグ・不便を直す。
 
@@ -98,6 +98,7 @@
 | [`153_fix_prompt_errors`](MODS.md#153_fix_prompt_errors-プロンプトの誤りの修正) | プロンプトの誤りの修正 | プロンプトの誤りの修正 | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-クラウド-api-の-geminiclaude-でuser-role-の無い依頼が返らない断られるのを防ぐ) | Gemini・Claudeの無応答の防止 | クラウド API の Gemini・Claude で、user role の無い依頼が返らない・断られるのを防ぐ | - | 取込済 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-右クリックに消費が出ない飲食物薬を使えるようにする) | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 右クリックに「消費」が出ない飲食物・薬を使えるようにする | 1 |  |
+| [`412_miniboss_before_boss`](MODS.md#412_miniboss_before_boss-依頼の最終ボスの前に残っている中ボスとの戦闘を起こす) | 依頼の最終ボスの前に、残っている中ボスとの戦闘を起こす | 依頼の最終ボスの前に、残っている中ボスとの戦闘を起こす | - |  |
 
 ---
 
@@ -234,7 +235,7 @@
 
 ## 提供を受けた MOD
 
-外部の MOD 作者から提供を受けて同梱している 16 本。
+外部の MOD 作者から提供を受けて同梱している 17 本。
 
 番号の帯では数えられない。
 いま提供を取り込む先は出どころの帯（`4xx`）だが、
@@ -263,6 +264,7 @@
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-右クリックに消費が出ない飲食物薬を使えるようにする) | わさの 様 | 提供者と共同 |
 | [`410_weapon_skill_chance`](MODS.md#410_weapon_skill_chance-武器にたまにスキルが付く) | わさの 様 | 提供者と共同 |
 | [`411_equipment_bonuses`](MODS.md#411_equipment_bonuses-高品質の装備に能力値補正や武器防具の効果が付く) | わさの 様 | 提供者と共同 |
+| [`412_miniboss_before_boss`](MODS.md#412_miniboss_before_boss-依頼の最終ボスの前に残っている中ボスとの戦闘を起こす) | ANDO SUMMER 様 | 提供者と共同 |
 
 ---
 

@@ -9,8 +9,8 @@ Edits made here by hand are lost the next time it is generated.
 Edit each MOD's `mod.json` or the heading of its `DOC.en.md` instead.
 The Japanese original is [MODLIST.md](../MODLIST.md).
 
-170 bundled MODs (Core 2 / Fixes 55 / Features 61 / Probes 52).
-16 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
+171 bundled MODs (Core 2 / Fixes 56 / Features 61 / Probes 52).
+17 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
 5 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
 
 They are listed in folder name order.
@@ -38,7 +38,7 @@ Does not change the game. Captures the original state before other MODs touch it
 
 ---
 
-## Fixes (55)
+## Fixes (56)
 
 Fixes the game's bugs and inconveniences.
 
@@ -99,6 +99,7 @@ Fixes the game's bugs and inconveniences.
 | [`153_fix_prompt_errors`](MODS.md#153_fix_prompt_errors-prompt-error-fixes) | Prompt error fixes | Prompt error fixes | - |  |
 | [`406_user_role_fix`](MODS.md#406_user_role_fix-prevent-requests-with-no-user-role-from-going-unanswered-or-being-refused-with-gemini-and-claude-on-cloud-apis) | User Role Fix (Gemini / Claude) | Prevent requests with no user role from going unanswered or being refused with Gemini and Claude on cloud APIs | - | Merged in 136_cloud_model_override |
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-make-food-drink-and-medicine-that-lack-consume-on-right-click-usable) | Food and medicine that lack Consume become usable | Make food, drink and medicine that lack "Consume" on right-click usable | 1 |  |
+| [`412_miniboss_before_boss`](MODS.md#412_miniboss_before_boss-remaining-minibosses-are-fought-before-the-quests-final-boss) | Remaining minibosses are fought before the quest's final boss | Remaining minibosses are fought before the quest's final boss | - |  |
 
 ---
 
@@ -235,7 +236,7 @@ Does not change the game. Only leaves logs in `out\`. Loaded only in debug mode.
 
 ## MODs received from other authors
 
-The 16 MODs bundled here that were contributed by outside MOD authors.
+The 17 MODs bundled here that were contributed by outside MOD authors.
 
 They cannot be counted by number band.
 Contributions now go into the band for their origin (`4xx`),
@@ -264,6 +265,7 @@ If a contributor is listed here but not in NOTICE, `tools/check_mods.py` stops.
 | [`409_fix_crafted_item_type`](MODS.md#409_fix_crafted_item_type-make-food-drink-and-medicine-that-lack-consume-on-right-click-usable) | わさの | Finished jointly with the contributor |
 | [`410_weapon_skill_chance`](MODS.md#410_weapon_skill_chance-weapons-sometimes-carry-a-skill) | わさの | Finished jointly with the contributor |
 | [`411_equipment_bonuses`](MODS.md#411_equipment_bonuses-high-quality-gear-grants-ability-bonuses-and-weapon-and-armor-effects) | わさの | Finished jointly with the contributor |
+| [`412_miniboss_before_boss`](MODS.md#412_miniboss_before_boss-remaining-minibosses-are-fought-before-the-quests-final-boss) | ANDO SUMMER | Finished jointly with the contributor |
 
 ---
 

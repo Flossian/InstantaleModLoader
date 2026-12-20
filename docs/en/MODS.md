@@ -8738,7 +8738,7 @@ The `4xx` number shows where a MOD came from; what kind of MOD it is,
 as in the other bands, is given by `"kind"` in `mod.json` (a contributed probe goes into 2xx; `223_` is one).
 Each was adjusted to fit this environment when it was taken in; the details are in each MOD's description.
 
-In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us).
+In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss` was contributed by ANDO SUMMER (finished jointly with us).
 
 ### `401_battle_character_context`: Show the battle referee your companions' characters and equipment
 
@@ -9847,3 +9847,30 @@ Even if you remove the MOD, lines such as "STR +3" and "Critical: 15%" in an ite
 | A weapon's effect does not appear | Do the `hit:` lines in `out\battle_effects.log` show that person's name and the enemy's name? If not, you are not wearing a weapon (333's free slots are not counted either), or the blow did not hit an enemy |
 | An armor's effect does not appear | Are you wearing armor (333's free slots are not counted)? Do lines `endure:`, `thorns:`, `regen:`, `cut:`, `guardian:`, `resist:` and `evade:` appear in `out\battle_effects.log`? It does not act on a blow that was evaded (`319_`) |
 | Nothing appears in the log | Check whether `out\modloader.log` has an `equipment bonuses: installed` line. If not, the MOD is not loaded |
+
+### `412_miniboss_before_boss`: Remaining minibosses are fought before the quest's final boss
+
+In the unmodified game, a quest that has a miniboss can reach the final boss and end without the miniboss ever being fought.
+The AI decides what happens next on every turn of a quest. The game tells it to "bring out remaining minibosses before the final boss", but nothing enforces that.
+It tends to happen when you write an action that heads straight for the depths.
+
+This MOD takes a turn where the AI heads for the final boss while a miniboss remains, and makes it a battle with one miniboss instead.
+
+- On a turn that was changed, the text becomes the single line "Before you can go any further, another figure blocks the way!", and no party member speaks.
+  The text and lines the AI wrote describe the final boss appearing, which would not match the enemy that shows up
+- After you beat the miniboss, the final boss appears the next time the AI heads for it
+- If several minibosses remain, they come out one per turn
+- The game itself keeps track of which minibosses remain.
+  If you close the game in the middle of a quest, the MOD works the same way when you continue
+- Remaining battles with ordinary enemies and remaining field events are not added.
+  Only minibosses are brought out
+- After you flee from a miniboss, the same miniboss is not brought out a second time
+
+There are no settings.
+
+#### Troubleshooting
+
+- Whether it worked: `out\miniboss_before_boss.log` gets a line `encounter_final_boss -> battle with '<miniboss name>'`
+- The final boss appeared without the miniboss being fought: a `passed:` line in the same log gives the reason.
+  `no miniboss remains` means no miniboss was left, `already brought out once` means a miniboss that was already brought out still remains; anything else means the AI's answer could not be rewritten
+- No line in the log: there has been no turn yet where the AI headed for the final boss
