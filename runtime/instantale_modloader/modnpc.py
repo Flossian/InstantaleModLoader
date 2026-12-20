@@ -112,7 +112,7 @@ import sys
 import threading
 import uuid
 
-from . import _layered, frames, i18n, items, log, log_exc, log_unrepeated, npcs, patch, state, ui
+from . import _layered, _savecopy, frames, i18n, items, log, log_exc, log_unrepeated, npcs, patch, state, ui
 
 
 #: MOD の NPC の id の接頭辞。
@@ -2337,6 +2337,9 @@ FREE_INPUT_SPEC = {"cls_name": "FreeInputStart", "args": []}
 BACK_BUTTON = {"text": "やめる", "spec": {"cls_name": "JustSetButtonToNormalPhase", "args": []}}
 #: 引数に人物の id を取る、会話の `PhaseSpec`。登録簿に居ない `mod:` の id でも人物として扱う。
 TALK_SPEC_PREFIX = "Conversation"
+#: 書き出す写しから外す段の名前と順（`_savecopy`）。`modfacility` の立ち位置の段より先に外し、後に戻す。
+TALK_STAGE = "talk"
+TALK_STAGE_ORDER = 10
 
 talk_store = _talk_stores.store
 bind_talk_store = _talk_stores.bind
@@ -2629,43 +2632,53 @@ def _install(ctx, write, language=None):
     @ctx.wrap(WORLD_TARGET, required=False, safe=True)
     def world_init(orig, self, save_data_dict=None, app=None, *args, **kwargs):
         """セーブを読んだ直後。前の世界の実体を捨て、建て直しの合図を出す。"""
-        result = orig(self, save_data_dict, app, *args, **kwargs)
-        # 控えの鍵は引数の `save_data_dict` から決めて持ち回る。
-        # `app.world_dict` はこの時点でまだ前の世界を指していることがあり、
-        # `on["world"]` の中で MOD が `spawn` すると前の世界の控えに書いてしまう。
-        key = state.playthrough_key_of_dict(save_data_dict, None)
-        with keyed(key):
-            try:
-                forget(write=write)
-                fire_all("world", app, world=self,
-                         args={"save_data_dict": save_data_dict}, write=write)
-                restore_world(app, world=self, save_data_dict=save_data_dict, write=write)
-            except Exception:
-                log_exc("modnpc: cannot tell the mods that the world changed")
-            try:
-                # 人物を戻した後。居る相手の分だけ、会話の続きをセーブの辞書へ戻す
-                put_talk_back(save_data_dict, getattr(self, "characters", None), write=write)
-            except Exception:
-                log_exc("modnpc: cannot put the kept conversation back")
+        _savecopy.entering_load()
+        done = False
+        try:
+            result = orig(self, save_data_dict, app, *args, **kwargs)
+            # 控えの鍵は引数の `save_data_dict` から決めて持ち回る。
+            # `app.world_dict` はこの時点でまだ前の世界を指していることがあり、
+            # `on["world"]` の中で MOD が `spawn` すると前の世界の控えに書いてしまう。
+            key = state.playthrough_key_of_dict(save_data_dict, None)
+            with keyed(key):
+                try:
+                    forget(write=write)
+                    fire_all("world", app, world=self,
+                             args={"save_data_dict": save_data_dict}, write=write)
+                    restore_world(app, world=self, save_data_dict=save_data_dict, write=write)
+                except Exception:
+                    log_exc("modnpc: cannot tell the mods that the world changed")
+            done = True
+        finally:
+            # 人物を戻した後。会話の続きは、建物の中の立ち位置（`modfacility`）の後に戻す（`_savecopy`）
+            _savecopy.loaded(save_data_dict, self, app, done)
         return result
     targets.append(WORLD_TARGET)
 
     @ctx.wrap(WRITE_TARGET, required=False)
     def write_obfuscated_json_file(orig, file_path=None, data=None, *args, **kwargs):
         """書き出しの直前。MOD の人物を指す会話の続きと選択肢を、写しから外して控える。"""
+        # 外すのも控えるのも段（`talk`）がする。外側の包みが1回だけ通す（`_savecopy`）
+        cleaned, token = _savecopy.outgoing(data)
         try:
-            cleaned, kept = strip_talk_from(data)
-        except Exception:
-            log_exc("modnpc: cannot take the conversation out of the data before it is written")
-            cleaned, kept = data, {}
-        result = orig(file_path, cleaned, *args, **kwargs)
-        if isinstance(cleaned, dict) and isinstance(cleaned.get("game_variables"), dict):
-            try:
-                keep_talk(cleaned, kept, write=write)
-            except Exception:
-                log_exc("modnpc: cannot keep the conversation taken out of the save")
+            result = orig(file_path, cleaned, *args, **kwargs)
+        except BaseException:
+            _savecopy.written(token, done=False)
+            raise
+        _savecopy.written(token)
         return result
     targets.append(WRITE_TARGET)
+
+    def keep_stage(cleaned, kept):
+        if isinstance(cleaned, dict) and isinstance(cleaned.get("game_variables"), dict):
+            keep_talk(cleaned, kept, write=write)
+
+    def back_stage(save_data_dict, world, _app):
+        put_talk_back(save_data_dict, getattr(world, "characters", None), write=write)
+
+    # 会話の続きは建物の中の立ち位置より先に外し、後に戻す（TECH.md §5.7）
+    _savecopy.stage(TALK_STAGE, TALK_STAGE_ORDER, strip=strip_talk_from, keep=keep_stage,
+                    back=back_stage, live=gate_is_live)
 
     @ctx.wrap(GENERATE_TARGET, required=False, safe=True)
     def generate_character(orig, self, *args, **kwargs):

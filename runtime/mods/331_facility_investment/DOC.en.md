@@ -201,6 +201,7 @@ So when you build and when you collect takings, the game's own save runs right a
 If the payment could not be deducted, nothing is built, and if the takings could not be handed over, the collection day does not advance.
 
 If you remove the MOD, the town stays as it was. Neither the buildings, the keeper, nor the roads leading to them remain.
+If you save inside a building and then remove the MOD, play resumes at the town entrance.
 
 There is one record per world × protagonist. If the protagonist dies and you create a new protagonist in the same world,
 the game resets the world and rebuilds it. The previous protagonist's buildings and keepers do not appear for the new protagonist.
@@ -238,4 +239,4 @@ The five shared items are on the same screen. They apply in every world (there a
 | The red dot did not appear even though the storage limit was reached | The `full:` line in the same log. The dot is checked when the choices are rebuilt (when the screen returns after travel or a stay) and when loading a save finishes |
 | You want to redo the ledger | Delete `state\facility_investment\<世界名×主人公名>.json`. The buildings and keepers disappear when you load again (the loader's records do not go through `unregister`, so also delete the same-named files in `state\modfacility\` and `state\modnpc\`) |
 
-<!-- ja-source: 0=da39a3ee5e 1=ddea15e52f 2=b611e621eb 3=a95c7de2cc 4=4ade7b1cfa 5=f8fd71d51d 6=77ec8bb7fe 7=4242e1f160 8=20153417dd 9=38aab6de55 10=791bce43ee 11=e70f08964a -->
+<!-- ja-source: 0=da39a3ee5e 1=ddea15e52f 2=b611e621eb 3=a95c7de2cc 4=4ade7b1cfa 5=f8fd71d51d 6=77ec8bb7fe 7=4242e1f160 8=20153417dd 9=38aab6de55 10=8d19bd2ba9 11=e70f08964a -->

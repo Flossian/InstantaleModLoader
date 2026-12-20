@@ -5322,6 +5322,7 @@ If the payment could not be deducted, no contract is signed and the deadline is 
 
 The contracts, the storage, and what the office holds are all separate for each world.
 One record file is created per world (`state\real_estate\<世界名×主人公名>.json`).
+> If you save inside a home and then remove the MOD, play resumes at the town entrance.
 
 | Item | How it is separated |
 | --- | --- |
@@ -5580,6 +5581,7 @@ The five shared items are on the same screen. They apply in every world (there a
 | Construction cost multiplier (%) | Default 100. Multiplies the amounts above |
 | Takings multiplier (%) | Default 100 |
 | Takings storage limit (days) | Default 360. Until you go and collect, no more than this can be held |
+If you save inside a building and then remove the MOD, play resumes at the town entrance.
 | Room for "Stay for free" | Default Private Room. Choose from the same room names as the game's inns |
 
 #### Troubleshooting

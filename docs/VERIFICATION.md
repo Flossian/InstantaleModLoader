@@ -430,6 +430,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.160 モジュールの一覧の走査が import と重なると、フックが当たらない](verification/3.160.md)
 - [3.161 遊んでいる途中に生成したものは、世界のデータとセーブで同じ実体になる](verification/3.161.md)
 - [3.162 MOD の人物との会話の続きをセーブに書かない](verification/3.162.md)
+- [3.163 MOD の建物の中の立ち位置をセーブに書かない](verification/3.163.md)
 <!-- verification-index: end -->
 
 ---

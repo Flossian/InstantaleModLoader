@@ -70,14 +70,18 @@ MOD を外せば街は素のまま（建物も、そこへ繋がる道も残ら�
 """
 
 import copy
+import hashlib
+import json
 import os
 import sys
 
-from . import _layered, i18n, log_exc, patch, state, ui
+from . import _layered, _savecopy, i18n, log_exc, patch, state, ui
 
 
 # 保存の間だけ成り代わる辞書。名簿と同じく、反復では隠し id では引ける（`veil_plain`）。
 from .modnpc import _RosterView
+# 会話の外の自由入力と、選択肢を組めないときに置く「やめる」（セーブの形。`modnpc` の「会話の続き」の節）。
+from .modnpc import BACK_BUTTON, FREE_INPUT_SPEC
 
 #: MOD の施設の id の接頭辞。ゲームの採番は整数の連番なので、ここが被ることはない。
 PREFIX = "mod:"
@@ -165,6 +169,12 @@ _KEY_OVERRIDE_ATTR = "_instantale_modfacility_key_override"
 
 #: 繋ぎ方は `modnpc` / `modfacility` で同じなので `state` に1つ（違うのは上の3つの名前だけ）。
 _stores = state.SysWorldStore(STORE_ATTR, STATE_DIRNAME, _KEY_OVERRIDE_ATTR)
+
+#: 建物の中の立ち位置の控え（下の「建物の中の立ち位置」の節）。同じフォルダの `<周回の鍵>.place`。
+PLACE_STORE_ATTR = "_instantale_modfacility_place_store"
+PLACE_SUFFIX = ".place"
+_place_stores = state.SysWorldStore(PLACE_STORE_ATTR, STATE_DIRNAME, _KEY_OVERRIDE_ATTR,
+                                    suffix=PLACE_SUFFIX)
 
 
 def _new_record(facility_id):
@@ -1832,6 +1842,188 @@ def restore(app, hidden, *, write=None):
 
 
 # --------------------------------------------------------------------------
+# 建物の中の立ち位置
+# --------------------------------------------------------------------------
+# 中に立ったまま保存する建物（`keep_inside`）でも、セーブのファイルには建物の id を書かない。
+# ローダなしで起動したゲームはその施設を引けず、読み込みで落ちる（`repair_player_location` と同じ箇所。
+# 外した側にはフックが無いので、読み込みでは避けられない。VERIFICATION.md §3.163）。
+#
+#   書き出し  `write_obfuscated_json_file` に渡る辞書の**写し**で、立ち位置を入口に、選択肢を入口のものにし、
+#             元の値を `<周回の鍵>.place` に控える。実行中の `app` の値は触らない（画面は建物の中のまま）
+#   読み込み  建て直しの後、控えの印がセーブと合い、建物が街に在れば、セーブの辞書へ戻す。
+#             ゲームはその後にここから立ち位置と選択肢を組む
+#
+# 仲間の居場所（`npcs` の `current_location`）は書き換えない。ゲームは読み込みで仲間を主人公の居る施設に
+# 置き直す（実機）。
+# 戦闘の最中（闘技場の試合）も、戦闘の旗を下ろして入口に立つ形で書く。入口に立ったまま試合を戦い切ると、
+# ゲームの試合の締め（`BattleEndInColosseum.end_phase`）が立っている施設から試合の進みを引けずに止まる（実機）。
+# `modnpc` の会話の続きとは同じ項目を書き換えるので、外す順と戻す順は `_savecopy` が決める。
+
+#: 書き出す写しで書き換えうる `game_variables` の項目。
+PLACE_KEYS = ("buttons", "function_dict_correspond_to_input", "in_conversation",
+              "in_action_in_conversation", "current_conversation_history", "in_shopping",  # untrusted-flag-ok
+              "in_battle", "in_colosseum_battle", "in_boss_battle", "current_enemy_data",
+              "location_image")
+#: 写しで下ろす旗と、下ろした値（どれも何もしていないときの値。実セーブ）。セーブに在る項目だけ書く。
+PLACE_IDLE_VALUES = (("in_conversation", False), ("in_action_in_conversation", False),
+                     ("current_conversation_history", []), ("in_shopping", False),  # untrusted-flag-ok
+                     ("in_battle", False), ("in_colosseum_battle", False), ("in_boss_battle", False),
+                     # 敵のデータを残すと、次の戦闘の敵の一覧に試合の相手が混ざる（実機）
+                     ("current_enemy_data", {}))
+#: 書き出す写しから外す段の名前と順（`_savecopy`）。会話の続き（`modnpc`）の後に外し、先に戻す。
+PLACE_STAGE = "place"
+PLACE_STAGE_ORDER = 20
+
+place_store = _place_stores.store
+bind_place_store = _place_stores.bind
+
+
+def _save_parts(data):
+    """セーブの辞書の `(player_data, game_variables)`。セーブでなければ `(None, None)`。"""
+    player = data.get("player_data") if isinstance(data, dict) else None
+    variables = data.get("game_variables") if isinstance(data, dict) else None
+    if not isinstance(player, dict) or not isinstance(variables, dict):
+        return None, None
+    return player, variables
+
+
+def _saved_area(world, player):
+    """セーブの立ち位置が居る土地（`World` の実体から）。引けなければ None。"""
+    if world is None:
+        return None
+    return ui.areas_of_world(world).get(str(player.get("current_area") or ""))
+
+
+def strip_place_from(data, app=None):
+    """書き出す辞書の立ち位置が MOD の建物の中なら、入口に立つ形にした**写し**を返す。`(辞書, 外した分)`。
+
+    外すものが無ければ元の辞書と空の辞書。元の辞書は触らない。
+    中に居るかは保存の関所の控え（`saved_inside`）で見て、無ければ辞書の立ち位置で見る
+    （ゲームは `mod:` の id を途中で切って書くことがあり、保存の関所を通らない書き出しもある）。
+    """
+    player, variables = _save_parts(data)
+    if player is None:
+        return data, {}
+    here = str(player.get("location") or "")
+    inside_id = str(_state().get("saved_inside") or "") or (here if is_mod_facility(here) else "")
+    if not inside_id:
+        return data, {}
+    if app is None:
+        app = ui.find_app()
+    area = _saved_area(getattr(app, "world", None), player)
+    if area is None:
+        return data, {}
+    _node, hub = hub_of(area, node_id=str(player.get("current_node") or ""))
+    hub_id = facility_id_of(hub) if hub is not None else ""
+    if not hub_id or is_mod_facility(hub_id):
+        return data, {}
+    new = dict(variables)
+    choices = move_choices(area, hub_id, list(registry()))
+    if not choices:
+        # 字はゲームの訳の表で引く（英語の表示のセーブに日本語の字を残さない）
+        back = copy.deepcopy(BACK_BUTTON)
+        back["text"] = i18n.game(back["text"])
+        choices = [back]
+    new["buttons"] = choices
+    new["function_dict_correspond_to_input"] = dict(FREE_INPUT_SPEC)
+    for key, value in PLACE_IDLE_VALUES:
+        if key in variables:
+            new[key] = copy.copy(value)
+    # 絵も入口のものにして控える（書き出しの直前の網 `keep_saved_background` が立ち位置に揃えるのと同じ絵。
+    # ここで替えて控えないと、読み込みで立ち位置だけ建物に戻り、絵が入口のまま残る）
+    picture = picture_beside(variables.get(BACKGROUND_ATTR), getattr(hub, "name", None))
+    if picture:
+        new[BACKGROUND_ATTR] = picture
+    kept = {"inside": inside_id, "hub": hub_id, "was": here,
+            "variables": {key: variables[key] for key in PLACE_KEYS
+                          if key in variables and new.get(key) != variables[key]}}
+    new_player = dict(player)
+    new_player["location"] = hub_id
+    out = dict(data)
+    out["player_data"] = new_player
+    out["game_variables"] = new
+    return out, kept
+
+
+def place_stamp(data):
+    """セーブの辞書の、立ち位置の控えと突き合わせる印。読めなければ空。
+
+    入口に立たせた後の立ち位置・項目と経過日数から作る。MOD なしで遊んで保存し直したセーブでは合わなくなる。
+    """
+    player, variables = _save_parts(data)
+    if player is None:
+        return ""
+    world = data.get("world_data")
+    seen = {key: variables.get(key) for key in PLACE_KEYS}
+    seen["location"] = str(player.get("location") or "")
+    seen["days_elapsed"] = world.get("days_elapsed") if isinstance(world, dict) else None
+    try:
+        text = json.dumps(seen, sort_keys=True, ensure_ascii=True, default=str)
+    except Exception:
+        return ""
+    return hashlib.sha1(text.encode("ascii", "replace")).hexdigest()
+
+
+def keep_place(data, kept, write=None):
+    """外した分を、書き出した辞書の印と一緒に控える。外した分が無ければ、前の控えを空にする。"""
+    found = place_store()
+    key = state.playthrough_key_of_dict(data, None) if isinstance(data, dict) else None
+    if found is None or not key or key == state.UNKNOWN_WORLD:
+        return False
+    record = {"stamp": place_stamp(data), "kept": copy.deepcopy(kept)} if kept else {}
+    with found.lock:
+        if found.load(key) == record:
+            return False
+        done = found.save(key, record)
+    if write and done and _changed("place", (key, (kept or {}).get("inside"))):
+        write("modfacility: save: {} for {!r}".format(
+            "wrote the entrance {} in place of {!r}".format(kept.get("hub"), kept.get("inside"))
+            if kept else "nothing is kept out of the save", key))
+    return done
+
+
+def put_place_back(save_data_dict, world, write=None):
+    """読み込んだセーブの辞書へ、控えた建物の中の立ち位置を戻す。戻したら真。
+
+    印が合わないとき（MOD なしで保存し直した・別の周回）と、建物が街に無いとき
+    （その持ち主の MOD を外している）は戻さない。入口に立ったまま始まる。
+    """
+    found = place_store()
+    player, variables = _save_parts(save_data_dict)
+    key = state.playthrough_key_of_dict(save_data_dict, None) if player is not None else None
+    if found is None or not key or key == state.UNKNOWN_WORLD:
+        return False
+    record = found.load(key, fresh=True)
+    kept = record.get("kept") if isinstance(record, dict) else None
+    inside_id = str(kept.get("inside") or "") if isinstance(kept, dict) else ""
+    if not inside_id:
+        return False
+    if record.get("stamp") != place_stamp(save_data_dict):
+        if write:
+            write("modfacility: load: the save of {!r} was written without the kept place; "
+                  "left as it is".format(key))
+        return False
+    area = _saved_area(world, player)
+    facility, _node = ui.find_facility(area, inside_id) if area is not None else (None, None)
+    if facility is None:
+        if write:
+            write("modfacility: load: {!r} is not in the town; the save of {!r} starts at "
+                  "the entrance".format(inside_id, key))
+        return False
+    player["location"] = inside_id
+    values = kept.get("variables")
+    back = []
+    for name, value in (values.items() if isinstance(values, dict) else ()):
+        if name in PLACE_KEYS:
+            variables[name] = copy.deepcopy(value)
+            back.append(name)
+    if write:
+        write("modfacility: load: put the player back in {!r} ({}) for {!r}".format(
+            inside_id, ", ".join(sorted(back)) or "the place only", key))
+    return True
+
+
+# --------------------------------------------------------------------------
 # 画面（ゲームが出さないものを出す）
 # --------------------------------------------------------------------------
 #: 自前のボタンに付ける印の鍵。関所が1つなので、鍵も1つでよい。
@@ -2596,6 +2788,7 @@ def install(ctx, write=None):
     """
     patch.note_gate_writer("modfacility", write)
     bind_store(ctx, write)
+    bind_place_store(ctx, write)
     generation = getattr(ctx, "generation", None)
     done = installed()
     if done is not None and done.get("generation") == generation:
@@ -2666,19 +2859,26 @@ def _install(ctx, write):
             note_loading(app, save_data_dict)
         except Exception:
             log_exc("modfacility: cannot note where the save stands")
-        result = orig(self, save_data_dict, app, *args, **kwargs)
-        key = state.playthrough_key_of_dict(save_data_dict, None)
-        with keyed(key):
-            try:
-                lift_plain(app)            # 前の世界の素データに写しを残さない
-                forget(write=write)
-                fire_all("world", app, world=self,
-                         args={"save_data_dict": save_data_dict}, write=write)
-                restore_world(app, world=self, save_data_dict=save_data_dict,
-                              write=write)
-                repair_player_location(self, save_data_dict, write=write)
-            except Exception:
-                log_exc("modfacility: cannot rebuild the town after the load")
+        _savecopy.entering_load()
+        done = False
+        try:
+            result = orig(self, save_data_dict, app, *args, **kwargs)
+            key = state.playthrough_key_of_dict(save_data_dict, None)
+            with keyed(key):
+                try:
+                    lift_plain(app)            # 前の世界の素データに写しを残さない
+                    forget(write=write)
+                    fire_all("world", app, world=self,
+                             args={"save_data_dict": save_data_dict}, write=write)
+                    restore_world(app, world=self, save_data_dict=save_data_dict,
+                                  write=write)
+                    repair_player_location(self, save_data_dict, write=write)
+                except Exception:
+                    log_exc("modfacility: cannot rebuild the town after the load")
+            done = True
+        finally:
+            # 建て直した後。建物の中の立ち位置は、会話の続き（`modnpc`）より先に戻す（`_savecopy`）
+            _savecopy.loaded(save_data_dict, self, app, done)
         return result
     targets.append(WORLD_TARGET)
 
@@ -2698,17 +2898,10 @@ def _install(ctx, write):
             write("WARN modfacility: {} mod facility(ies) were still in the data written to "
                   "{!r}; dropped from the copy: {}".format(
                       len(dropped), str(file_path)[-60:], ", ".join(sorted(set(dropped)))))
-        inside_id = _state().get("saved_inside")
-        try:
-            cleaned, fixed = keep_saved_location(cleaned, inside_id)
-        except Exception:
-            log_exc("modfacility: cannot check the place before it is written")
-            fixed = False
-        if fixed and write:
-            was = (data.get("player_data") or {}).get("location") \
-                if isinstance(data, dict) else None
-            write("WARN modfacility: the game wrote the place as {!r}; put {!r} back "
-                  "(the id was cut)".format(was, inside_id))
+        # 中に立ったままの保存は、写しでは入口に立たせる（段 `place`。外側の包みが1回だけ通す。`_savecopy`）。
+        # 建物の id はファイルに書かないので、ゲームが id を切って書く件（`keep_saved_location`）はここでは直さない。
+        # 元の id は保存の関所の控え（`saved_inside`）から取る
+        cleaned, token = _savecopy.outgoing(cleaned)
         # 絵と立ち位置が揃っているかは、ここで最後に検める（`keep_saved_background`）。
         try:
             cleaned, was_folder = keep_saved_background(cleaned, ui.find_app())
@@ -2719,8 +2912,25 @@ def _install(ctx, write):
             write("modfacility: save: the picture was {!r} but the place is {!r}; "
                   "saved the picture of the place".format(
                       was_folder, saved_place_name(ui.find_app(), cleaned)))
-        return orig(file_path, cleaned, *args, **kwargs)
+        try:
+            result = orig(file_path, cleaned, *args, **kwargs)
+        except BaseException:
+            _savecopy.written(token, done=False)
+            raise
+        _savecopy.written(token)
+        return result
     targets.append(WRITE_TARGET)
+
+    def keep_stage(cleaned, kept):
+        if _save_parts(cleaned)[0] is not None:
+            keep_place(cleaned, kept, write=write)
+
+    def back_stage(save_data_dict, world, _app):
+        put_place_back(save_data_dict, world, write=write)
+
+    # 立ち位置は会話の続き（`modnpc`）の後に外し、先に戻す（TECH.md §5.8）
+    _savecopy.stage(PLACE_STAGE, PLACE_STAGE_ORDER, strip=strip_place_from, keep=keep_stage,
+                    back=back_stage, live=gate_is_live)
 
     # 選択肢の組み直しと押下は包まない。窓口 `choices` の宣言型の口に預ける（2026-10-21。TECH.md §5.8）。
     # 自分で包んでいた頃は `orig` の後に足して塗り直していたので、窓口の `claim` で外せず、塗り直しが2度走った

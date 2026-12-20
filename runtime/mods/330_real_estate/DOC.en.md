@@ -183,6 +183,7 @@ If the payment could not be deducted, no contract is signed and the deadline is 
 
 > If you remove the MOD, the records remain but the buildings are not built.
 > Items left in the storage are in that record, so they come back if you reinstall the MOD.
+> If you save inside a home and then remove the MOD, play resumes at the town entrance.
 
 | Setting | Meaning |
 | --- | --- |
@@ -238,4 +239,4 @@ If you create two worlds with the same name, they share the same record.
 | The house column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
 | You want to redo the contract | Delete `state\real_estate\<世界名×主人公名>.json`. The buildings disappear when you load again (the storage contents disappear with it, so take them out first) |
 
-<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=258b5b34db 8=c11842f285 9=2d370d18ca -->
+<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=1262b5de03 8=c11842f285 9=2d370d18ca -->
