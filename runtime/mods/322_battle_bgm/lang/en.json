@@ -1,5 +1,9 @@
 {
   "戦闘BGMの選曲": "Battle BGM playlist",
+  "全ワールド共通": "All worlds",
+  "設定対象": "Editing",
+  "ワールドで使う曲が無い種類の戦闘は、全ワールド共通の曲が鳴る": "Kinds of battle with no tracks in use for a world play the all-worlds tracks",
+  "使う曲がありません。この種類の戦闘では全ワールド共通の曲が鳴ります": "No tracks in use. Battles of this kind play the all-worlds tracks",
   "通常戦闘": "Normal battles",
   "依頼中の遭遇・会話からの戦闘・衛兵": "Encounters during quests, fights started in conversation, guards",
   "ボス戦闘": "Boss battles",

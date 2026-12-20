@@ -10,6 +10,7 @@
   絞込    … 曲名は部分一致、置き場は選択、重みは下限
   保存    … tmp→replace で書く。ファイルにあって曲が無い行は残す。_help はいまの文に置き換える。dirty が落ちる
   本体    … 保存した内容を battle_bgm.py がそのまま読める（候補と重みが一致する）
+  世界    … 設定対象を替えても編集が残る。使う曲の行だけを worlds/<世界>.json に書く。読めないファイルには書かない
 """
 import importlib.util
 import io
@@ -78,6 +79,16 @@ try:
     os.environ["IML_GAME_DIR"] = game
     check("locate: env wins", tool.locate() == (tmp, state_root, game))
 
+    # セーブの置き場も tmp に向ける（手元の本物のセーブを世界の一覧に読まない）。
+    # 同じ名前の世界が2つと、別の名前の世界が1つ。セーブは素の JSON でも読まれる
+    data_root = os.path.join(tmp, "data")
+    os.environ["IML_INSTANTALE_DATA"] = data_root
+    for folder, world in (("w1", "試しの世界"), ("w2", "試しの世界"), ("w3", "別の世界")):
+        path = tool.saves.save_path(folder, data_root)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8") as fh:
+            json.dump({"world_data": {"name": world}}, fh, ensure_ascii=False)
+
     # ---------------------------------------------------------------- 一覧
     model = tool.Model()
     check("model: three tracks", sorted(model.rows) == sorted(["1. Echoes of Valhalla.mp3", "決戦.mp3", "喝采.ogg"]))
@@ -141,6 +152,82 @@ try:
     synced, added = core.sync_playlist(on_disk, found.keys(), 100)
     check("core: nothing to add after a save", added == [])
 
+    # ---------------------------------------------------------------- ワールド別
+    wm = tool.Model()
+    check("world: same-named worlds are listed once, in name order",
+          wm.worlds == ["別の世界", "試しの世界"], wm.worlds)
+    check("world: starts on the shared playlist", wm.scope_key is None and wm.rows is wm.global_rows)
+    wm.set_scope("試しの世界")
+    check("world: every track is listed at 0 before anything is chosen",
+          sorted(wm.rows) == sorted(wm.global_rows)
+          and all(row[key] == 0 for row in wm.rows.values() for key, _l, _n in tool.CATEGORIES))
+    check("world: switching alone is not an edit", not wm.dirty())
+    wm.rows["決戦.mp3"]["normal"] = 40
+    check("world: an edit on a world makes the model dirty", wm.dirty())
+    check("world: the shared rows are untouched", wm.global_rows["決戦.mp3"]["normal"] == 0)
+    wm.set_scope(None)
+    check("world: the edit survives switching back", wm.world_rows["試しの世界"]["決戦.mp3"]["normal"] == 40
+          and wm.dirty())
+    wm.set_scope("居ない世界")
+    check("world: an unknown world falls back to the shared playlist", wm.scope_key is None)
+    world_path = wm.world_path("試しの世界")
+    check("world: the file sits under worlds/ with the loader's file name",
+          world_path == os.path.join(state_dir, "worlds", "試しの世界.json"), world_path)
+    check("world: save ok", wm.save() and not wm.dirty())
+    with io.open(world_path, encoding="utf-8") as fh:
+        world_disk = json.load(fh)
+    check("world: only the tracks in use are written",
+          world_disk["tracks"] == {"決戦.mp3": {"normal": 40, "boss": 0, "colosseum": 0}}, world_disk)
+    check("world: an untouched world gets no file", not os.path.exists(wm.world_path("別の世界")))
+    with io.open(playlist_path, encoding="utf-8") as fh:
+        check("world: the shared playlist keeps its own weights",
+              json.load(fh)["tracks"]["決戦.mp3"] == {"normal": 0, "boss": 100, "colosseum": 0})
+
+    # 本体が同じファイルを同じ見方で読む。通常戦闘は世界の設定、ボス戦は共通の設定
+    found = core.scan_tracks(assets, state_dir)
+    with io.open(playlist_path, encoding="utf-8") as fh:
+        shared = json.load(fh)
+    used, scope = core.choose_playlist(shared, world_disk, found, "normal")
+    check("world: the game side picks the world playlist for a kind it has tracks for",
+          scope == core.SCOPE_WORLD and core.candidates(used, found, "normal") == [("決戦.mp3", 40.0)])
+    used, scope = core.choose_playlist(shared, world_disk, found, "boss")
+    check("world: a kind with no world tracks follows the shared playlist",
+          scope == core.SCOPE_GLOBAL and core.candidates(used, found, "boss") == [("決戦.mp3", 100.0)])
+    check("world: tool and game agree on the file name",
+          os.path.basename(world_path) == core.world_filename("試しの世界"))
+
+    # 曲が無い行は残し、外した曲の行は消す
+    with io.open(world_path, "w", encoding="utf-8") as fh:
+        json.dump({"tracks": {"決戦.mp3": {"normal": 40, "boss": 0, "colosseum": 0},
+                              "消えた曲.mp3": {"normal": 9, "boss": 0, "colosseum": 0}}},
+                  fh, ensure_ascii=False)
+    wm2 = tool.Model()
+    wm2.set_scope("試しの世界")
+    check("world: read back", wm2.rows["決戦.mp3"]["normal"] == 40 and not wm2.dirty())
+    wm2.rows["決戦.mp3"]["normal"] = 0
+    wm2.rows["喝采.ogg"]["boss"] = 5
+    check("world: save after dropping a track", wm2.save())
+    with io.open(world_path, encoding="utf-8") as fh:
+        world_disk = json.load(fh)
+    check("world: dropped track is removed, stale entry kept, new one written",
+          world_disk["tracks"] == {"喝采.ogg": {"normal": 0, "boss": 5, "colosseum": 0},
+                                   "消えた曲.mp3": {"normal": 9, "boss": 0, "colosseum": 0}}, world_disk)
+    check("world: _help is written", world_disk["_help"] == tool.WORLD_HELP)
+
+    # 在るのに読めない世界のファイルには書かない
+    with io.open(world_path, "rb") as fh:
+        world_bytes = fh.read()
+    with io.open(world_path, "wb") as fh:
+        fh.write(world_bytes[:len(world_bytes) // 2])
+    wm3 = tool.Model()
+    wm3.set_scope("試しの世界")
+    wm3.rows["決戦.mp3"]["boss"] = 3
+    check("world: refuses to overwrite an unreadable world file", wm3.save() is False)
+    with io.open(world_path, "rb") as fh:
+        check("world: the unreadable world file is left as it was",
+              fh.read() == world_bytes[:len(world_bytes) // 2])
+    os.remove(world_path)
+
     # ---------------------------------------------------------------- MOD の設定
     # mod_settings.json は IML_ROOT/runtime から settings/ を引くので、tmp に runtime/ を用意する。
     os.makedirs(os.path.join(tmp, "runtime"), exist_ok=True)
@@ -170,7 +257,7 @@ try:
     check("settings: default values are not written", "322_battle_bgm" not in store)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
-    for key in ("IML_ROOT", "IML_STATE_DIR", "IML_GAME_DIR"):
+    for key in ("IML_ROOT", "IML_STATE_DIR", "IML_GAME_DIR", "IML_INSTANTALE_DATA"):
         os.environ.pop(key, None)
 
 print()

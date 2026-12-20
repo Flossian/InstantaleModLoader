@@ -11,7 +11,7 @@ The Japanese original is [MODLIST.md](../MODLIST.md).
 
 170 bundled MODs (Core 2 / Fixes 55 / Features 61 / Probes 52).
 16 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
-4 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
+5 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
 
 They are listed in folder name order.
 The order they are applied in is separate, and is held by the `#` column of the MOD list window (`load_order.json`).
@@ -269,7 +269,7 @@ If a contributor is listed here but not in NOTICE, `tools/check_mods.py` stops.
 
 ## MODs with accepted proposals
 
-The 4 MODs that are our own work but took in part of their features from an outside proposal (PR).
+The 5 MODs that are our own work but took in part of their features from an outside proposal (PR).
 They are kept apart from "MODs received from other authors" above (their origin differs).
 
 Who holds the rights is in [NOTICE](../../NOTICE).
@@ -279,4 +279,5 @@ Who holds the rights is in [NOTICE](../../NOTICE).
 | [`130_currency_unit`](MODS.md#130_currency_unit-change-the-currency-name-and-the-way-money-is-displayed) | MoririnJP |
 | [`136_cloud_model_override`](MODS.md#136_cloud_model_override-override-the-cloud-model) | MoririnJP |
 | [`314_area_move_custom`](MODS.md#314_area_move_custom-change-the-days-fare-and-wording-of-area-travel) | MoririnJP |
+| [`322_battle_bgm`](MODS.md#322_battle_bgm-choose-and-play-battle-bgm-from-tracks-you-place) | ANDO SUMMER |
 | [`335_player_portrait_regenerate`](MODS.md#335_player_portrait_regenerate-redraw-the-protagonists-portrait-from-the-character-sheet) | MoririnJP |

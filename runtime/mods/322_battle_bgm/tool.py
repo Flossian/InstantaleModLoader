@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""戦闘 BGM の選曲画面。`state/musics/battle/playlist.json` を編集する。
+"""戦闘 BGM の選曲画面。`state/musics/battle/playlist.json` と `worlds/<世界>.json` を編集する。
 
     python runtime/mods/322_battle_bgm/tool.py           窓を開く
     python runtime/mods/322_battle_bgm/tool.py --dump    窓を開かず、いま読める一覧を標準出力に出す
@@ -13,6 +13,11 @@ TECH.md §3.12 の契約で動く。
 | `IML_ROOT` | 配布フォルダの根 |
 | `IML_STATE_DIR` | `state/` の場所 |
 | `IML_GAME_DIR` | ゲーム本体のフォルダ |
+| `IML_INSTANTALE_DATA` | セーブの置き場（無ければ `%LOCALAPPDATA%\\Darmabeko\\Instantale`） |
+
+上の「設定対象」で、全ワールド共通（`playlist.json`）か、セーブのある世界の1つ（`worlds/<世界>.json`）を選ぶ。
+世界の一覧はセーブを読んで作る（`saves.world_names`）。同じ名前の世界は同じファイルを指す。
+世界の側は、その種類で使う曲が1つも無ければ共通の設定で鳴る（決めるのは戦闘の種類ごと）。
 
 画面は3つのタブ（通常戦闘 / ボス戦闘 / 闘技場戦闘）。
 どのタブも左右2段で、左が置いてある曲の全部（曲名・置き場）、右がその戦闘で使う曲（曲名・置き場・重み・確率）。
@@ -22,9 +27,10 @@ TECH.md §3.12 の契約で動く。
 一覧の上の欄で列ごとに絞り込める（曲名は部分一致、置き場は選択、重みは下限）。
 絞り込みは表示だけを変え、値は変えない（「全て使う / 全て外す」は表示中の曲だけに効く）。
 
-保存は `playlist.json` への書き込み。
+保存は `playlist.json` と、変えた世界の `worlds/<世界>.json` への書き込み。
 書き方はローダの `write_json`（隣に書いてから差し替える。TECH.md §3.11.1）。
 ファイルにあって曲が無い行（曲を一時的に外しているとき）は消さずに残す。
+世界のファイルには使う曲（重みが正の種類がある曲）の行だけを書く。
 MOD 本体（`battle_bgm.py`）は毎戦闘このファイルを読むので、ゲームを起動したまま保存しても次の戦闘から効く。
 
 `mod.json` の `settings`（新しい曲に付ける重み・同じ曲の連続回避）もこの画面が引き受ける。
@@ -65,20 +71,33 @@ from instantale_modloader import i18n  # noqa: E402
 
 t = i18n.translator(__file__)
 
+#: ディスクのセーブの読み方（世界の一覧を作る。`324_` の画面と同じ入口）。
+saves = modtool.saves_module(_IML_ROOT, MOD_DIR)
+
 #: 窓の題（画面の見出しとメッセージボックスの題も同じ文）。
 TITLE = i18n.mark("戦闘BGMの選曲")
+#: 設定対象の欄の、共通の設定の表示名。
+GLOBAL_SCOPE = i18n.mark("全ワールド共通")
 
 # battle_bgm.py と同じ値。
 STATE_SUBDIR = ("musics", "battle")
 ASSET_SUBDIR = ("Assets", "sounds", "musics", "battle")
 EXTENSIONS = (".mp3", ".ogg", ".wav")
 PLAYLIST_NAME = "playlist.json"
+WORLDS_SUBDIR = "worlds"
 PLAYLIST_HELP = [
     "戦闘 BGM の重み。曲名 → {normal: 通常戦闘, boss: ボス戦, colosseum: 闘技場}",
     "重みは比率。同じ種類の合計に対する割合が確率になる（合計 100 なら数字がそのままパーセント）",
     "0 はその種類では鳴らない。3種類とも 0 なら素の曲が鳴る",
     "曲は Assets/sounds/musics/battle と state/musics/battle の .mp3 / .ogg / .wav。同名なら state 側",
     "見つけた曲は 0 で書き足される。設定画面で「使う」に入れるまで鳴らない。書いた数字は消えない",
+    "ワールド別の設定は worlds/<世界>.json。その種類で使う曲が無いワールドは、このファイルの重みで鳴る",
+]
+#: 世界のファイルの説明（`playlist.json` とは行の持ち方が違う）。
+WORLD_HELP = [
+    "この世界だけの戦闘 BGM の重み。形は playlist.json と同じ",
+    "その種類で使う曲（重みが正の曲）が1つでもあれば、その種類はこのファイルの重みで選ぶ",
+    "1つも無い種類は playlist.json の重みで選ぶ",
 ]
 
 # タブの並び。鍵は playlist.json の項目名。
@@ -166,9 +185,13 @@ def matches(name, where, weight, name_filter, where_filter, min_weight):
 
 
 class Model(object):
-    """一覧の中身。{曲名: {"where": 置き場, 種類: 重み}}。"""
+    """一覧の中身。{曲名: {"where": 置き場, 種類: 重み}}。
 
-    def __init__(self, root=None, state_root=None, game_dir=None):
+    `rows` は設定対象の一覧（共通なら `global_rows`、世界なら `world_rows[世界の鍵]`）。
+    画面は `rows` だけを読み書きし、対象の切り替えは `set_scope`。
+    """
+
+    def __init__(self, root=None, state_root=None, game_dir=None, data_root=None):
         found = locate()
         self.root = root or found[0]
         self.state_root = state_root or found[1]
@@ -176,7 +199,14 @@ class Model(object):
         self.state_dir = os.path.join(self.state_root, *STATE_SUBDIR)
         self.asset_dir = os.path.join(self.game_dir, *ASSET_SUBDIR) if self.game_dir else ""
         self.playlist_path = os.path.join(self.state_dir, PLAYLIST_NAME)
-        self.rows = {}
+        self.worlds_dir = os.path.join(self.state_dir, WORLDS_SUBDIR)
+        self.data_root = saves.data_dir(data_root or "")
+        self.scope_key = None       # None は全ワールド共通。ほかは世界の鍵
+        self.worlds = []            # セーブのある世界の鍵（世界名の順。同じ名前は1つ）
+        self.global_rows = {}
+        self.world_rows = {}        # 世界の鍵 -> rows
+        self.world_saved = {}       # 世界の鍵 -> 読んだとき・保存したときの使う曲
+        self.rows = self.global_rows
         self.file = {}
         self.saved = {}
         self.settings = dict(SETTING_DEFAULTS)
@@ -188,53 +218,110 @@ class Model(object):
         return self.settings.get("DEFAULT_WEIGHT", DEFAULT_WEIGHT)
 
     def reload(self):
+        selected = self.scope_key
         self.settings = modtool.load_settings(self.root, MOD_DIR)
         self.saved_settings = dict(self.settings)
         self.file = load_playlist(self.playlist_path)
-        tracks = self.file.get("tracks")
+        self.sources = scan(self.asset_dir, self.state_dir)
+        self.global_rows = self.build_rows(self.file)
+        self.saved = self.to_tracks(self.global_rows)
+        self.worlds = []
+        self.world_rows = {}
+        self.world_saved = {}
+        for key, _folder in saves.world_names(self.data_root):
+            if key in self.world_rows:
+                continue                # 同じ名前の世界は同じファイル
+            self.worlds.append(key)
+            self.world_rows[key] = self.build_rows(load_playlist(self.world_path(key)))
+            self.world_saved[key] = self.used_tracks(self.world_rows[key])
+        self.set_scope(selected)
+
+    def build_rows(self, data):
+        """ファイルの中身から一覧を組む。曲は置いてあるもの全部。"""
+        tracks = data.get("tracks") if isinstance(data, dict) else None
         if not isinstance(tracks, dict):
             tracks = {}
-        self.rows = {}
-        for name, where in scan(self.asset_dir, self.state_dir):
+        rows = {}
+        for name, where in self.sources:
             entry = tracks.get(name)
             row = {"where": where}
             for key, _label, _note in CATEGORIES:
                 # 見つけただけの曲は 0（左の一覧に出るだけ）。「使う」で初めて重みが付く。
                 row[key] = weight_of(entry, key) if entry is not None else 0
-            self.rows[name] = row
-        self.saved = self.to_tracks()
+            rows[name] = row
+        return rows
 
-    def to_tracks(self):
+    def world_path(self, key):
+        return os.path.join(self.worlds_dir, modtool.world_filename(self.root, key, MOD_DIR))
+
+    def set_scope(self, key):
+        """設定対象を替える。知らない世界なら共通。"""
+        self.scope_key = key if key in self.world_rows else None
+        self.rows = self.global_rows if self.scope_key is None else self.world_rows[self.scope_key]
+
+    def active_path(self):
+        """設定対象のファイル。"""
+        return self.playlist_path if self.scope_key is None else self.world_path(self.scope_key)
+
+    def to_tracks(self, rows=None):
+        rows = self.rows if rows is None else rows
         tracks = {}
-        for name in sorted(self.rows):
-            row = self.rows[name]
+        for name in sorted(rows):
+            row = rows[name]
             tracks[name] = dict((key, row[key]) for key, _l, _n in CATEGORIES)
         return tracks
 
+    def used_tracks(self, rows):
+        """使う曲（重みが正の種類がある曲）の行だけ。世界のファイルに書く分。"""
+        return dict((name, entry) for name, entry in self.to_tracks(rows).items()
+                    if any(value > 0 for value in entry.values()))
+
+    def changed_worlds(self):
+        return [key for key in self.worlds
+                if self.used_tracks(self.world_rows[key]) != self.world_saved[key]]
+
     def dirty(self):
-        return self.to_tracks() != self.saved or self.settings != self.saved_settings
+        return (self.to_tracks(self.global_rows) != self.saved
+                or self.settings != self.saved_settings
+                or bool(self.changed_worlds()))
 
     def to_json(self):
         """書き出す全体。ファイルにあって曲が無い行は残す。"""
         tracks = self.file.get("tracks")
         merged = dict(tracks) if isinstance(tracks, dict) else {}
-        merged.update(self.to_tracks())
+        merged.update(self.to_tracks(self.global_rows))
         # `_help` は毎回いまの文に置き換える（古い版の説明が残ると意味がずれる）。
         return {"_help": list(PLAYLIST_HELP), "tracks": dict(sorted(merged.items()))}
 
-    def save(self):
-        """playlist.json と mod_settings.json の両方。どちらかが書けなければ False。
+    def to_world_json(self, key):
+        """世界のファイルに書き出す全体。置いてある曲は使う行だけ、曲が無い行は残す。"""
+        data = load_playlist(self.world_path(key))
+        tracks = data.get("tracks") if isinstance(data, dict) else None
+        merged = dict(tracks) if isinstance(tracks, dict) else {}
+        for name in self.world_rows[key]:
+            merged.pop(name, None)
+        merged.update(self.used_tracks(self.world_rows[key]))
+        return {"_help": list(WORLD_HELP), "tracks": dict(sorted(merged.items()))}
 
-        playlist.json が在るのに読めなければ書かない（開いたときに空として読んだ一覧で、
+    def save(self):
+        """playlist.json・変えた世界のファイル・mod_settings.json。どれかが書けなければ False。
+
+        在るのに読めないファイルには書かない（開いたときに空として読んだ一覧で、
         ファイルに在った重みを 0 に上書きしないため。`modtool.json_unreadable`）。
         """
-        if modtool.json_unreadable(self.playlist_path):
+        changed = self.changed_worlds()
+        if modtool.json_unreadable(self.playlist_path) or any(
+                modtool.json_unreadable(self.world_path(key)) for key in changed):
             return False
         data = self.to_json()
         if not modtool.write_json(self.root, self.playlist_path, data):
             return False
         self.file = data
-        self.saved = self.to_tracks()
+        self.saved = self.to_tracks(self.global_rows)
+        for key in changed:
+            if not modtool.write_json(self.root, self.world_path(key), self.to_world_json(key)):
+                return False
+            self.world_saved[key] = self.used_tracks(self.world_rows[key])
         if self.settings != self.saved_settings:
             if not modtool.save_settings(self.root, MOD_DIR, self.settings):
                 return False
@@ -307,6 +394,30 @@ def build_window(model):
     place_row(t("ゲームの曲"), model.asset_dir, os.path.isdir(model.asset_dir))
     place_row(t("足した曲"), model.state_dir, os.path.isdir(model.state_dir))
     place_row(t("設定ファイル"), model.playlist_path, os.path.isfile(model.playlist_path))
+
+    # --- 設定対象（全ワールド共通か、セーブのある世界の1つ）。
+    # 欄の字は表示名なので、世界の鍵は `scope_keys` で引く。
+    scope_bar = ttk.Frame(outer)
+    scope_bar.pack(fill="x", pady=(6, 0))
+    ttk.Label(scope_bar, text=t("設定対象"), width=14, style="Group.TLabel").pack(side="left")
+    scope_var = tk.StringVar()
+    scope_combo = ttk.Combobox(scope_bar, textvariable=scope_var, state="readonly", width=40)
+    scope_combo.pack(side="left")
+    ttk.Label(scope_bar, style="Faint.TLabel",
+              text=t("ワールドで使う曲が無い種類の戦闘は、全ワールド共通の曲が鳴る")
+              ).pack(side="left", padx=(8, 0))
+    scope_keys = {}
+
+    def fill_scopes():
+        scope_keys.clear()
+        scope_keys[t(GLOBAL_SCOPE)] = None
+        for key in model.worlds:
+            # 世界名が共通の表示名と同じ字のときは、共通の行を潰さないように世界の側を括る
+            scope_keys[key if key not in scope_keys else "[{}]".format(key)] = key
+        scope_combo.configure(values=list(scope_keys))
+        scope_var.set(next(label for label, key in scope_keys.items() if key == model.scope_key))
+
+    fill_scopes()
 
     # --- MOD の設定（mod.json の "settings"）。
     # ローダの設定画面の「設定…」はこの MOD ではこの窓を開くので、ここで引き受ける。
@@ -553,6 +664,8 @@ def build_window(model):
         total = sum(r[category] for r in model.rows.values())
         if not model.rows:
             text = t("曲が見つかりません。上の2つのフォルダに .mp3 / .ogg / .wav を置いてください")
+        elif not used_all and model.scope_key is not None:
+            text = t("使う曲がありません。この種類の戦闘では全ワールド共通の曲が鳴ります")
         elif not used_all:
             text = t("使う曲がありません。この種類の戦闘では素の曲が鳴ります")
         else:
@@ -576,11 +689,22 @@ def build_window(model):
                        text=t("保存すると次の戦闘から効く"))
     status.pack(side="left")
 
+    def on_scope(_event=None):
+        """設定対象を替える。編集中の値は対象ごとに持ったままで、保存はまとめて書く。"""
+        model.set_scope(scope_keys.get(scope_var.get()))
+        for key, _l, _n in CATEGORIES:
+            # 外した重みの控えは曲名で引くので、前の対象のものを次の対象へ持ち込まない
+            tabs[key]["remember"].clear()
+            refresh(key)
+
+    scope_combo.bind("<<ComboboxSelected>>", on_scope)
+
     def rescan():
         if model.dirty() and not messagebox.askyesno(
                 t("読み直す"), t("未保存の変更があります。破棄して読み直しますか？"), parent=root):
             return
         model.reload()
+        fill_scopes()
         default_var.set(str(model.default_weight))
         avoid_var.set(bool(model.settings.get("AVOID_REPEAT", True)))
         for key, _l, _n in CATEGORIES:
@@ -592,11 +716,12 @@ def build_window(model):
             for key, _l, _n in CATEGORIES:
                 refresh(key)
             status.configure(text=t("保存しました {time}  {path}",
-                                    time=time.strftime("%H:%M:%S"), path=model.playlist_path))
+                                    time=time.strftime("%H:%M:%S"), path=model.active_path()))
         else:
+            # 共通と世界のファイルをまとめて書くので、どれが書けなかったかは置き場で示す
             messagebox.showerror(t("保存に失敗しました"),
                                  t("{path} に書けませんでした。\n"
-                                   "ファイルが読めない間は上書きしません。", path=model.playlist_path),
+                                   "ファイルが読めない間は上書きしません。", path=model.state_dir),
                                  parent=root)
 
     def close():
@@ -633,6 +758,11 @@ def dump(model):
         shares = model.shares(key)
         print("{}: {}".format(label, ", ".join(
             "{} {:.0f}%".format(n, s) for n, s in sorted(shares.items()) if s > 0) or "(素の曲)"))
+    for world in model.worlds:
+        used = model.used_tracks(model.world_rows[world])
+        print("world {}: {}".format(world, ", ".join(
+            "{} {}".format(name, "/".join(str(used[name][key]) for key, _l, _n in CATEGORIES))
+            for name in sorted(used)) or "(共通の設定)"))
 
 
 def main(argv):

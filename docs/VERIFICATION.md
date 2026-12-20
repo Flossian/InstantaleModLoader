@@ -122,7 +122,7 @@
 | `319_battle_tactics` | 版18 の式・回避・見切りと版20 の防御のボタンは成立。残るのはレベル相応の装備での釣り合い（[§3.77](verification/3.77.md)）と、版22 の対象の向け直し（オフラインまで。[§3.127](verification/3.127.md)） |
 | `320_guild_adventurer_recruit` | 決着（[§2.73](verification/2.73.md) / [§2.74](verification/2.74.md)。宣言型の API と募集も）。版10で募集した人を雇える ModNPC にし、雇用・依頼・戦闘・読み直し・MOD を外した読み込みまで実機で済（[§3.39](verification/3.39.md)） |
 | `321_area_chronicle` | 成立。残るのは言及率の前後比較（[§3.40](verification/3.40.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・字数切りの撤去（[§3.128](verification/3.128.md)） |
-| `322_battle_bgm` | 成立（[§2.79](verification/2.79.md)）。残るのはロード直後（[§3.42](verification/3.42.md)） |
+| `322_battle_bgm` | 成立（[§2.79](verification/2.79.md)）。ワールド別の設定（版7）は闘技場で成立（[§3.164](verification/3.164.md)）。残るのはロード直後（[§3.42](verification/3.42.md)） |
 | `323_npc_carryover` | 成立（5体、死亡と同行中も）。版9で持ち込んだ人を雇える ModNPC にし、会話・雇用・読み直し・次の主人公・1人だけ世界から外すまで実機で済。残るのは `403_` の社会関係（[§3.44](verification/3.44.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `324_place_bgm` | 一部成立（[§2.83](verification/2.83.md)）。残るのは施設の段階・監視・覚えた曲の再訪・戦闘後（[§3.48](verification/3.48.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `325_road_opening` | 成立（3経路・委託・切り拓く・依頼の窓口）。残るのは連打の門（[§3.50](verification/3.50.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
@@ -431,6 +431,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.161 遊んでいる途中に生成したものは、世界のデータとセーブで同じ実体になる](verification/3.161.md)
 - [3.162 MOD の人物との会話の続きをセーブに書かない](verification/3.162.md)
 - [3.163 MOD の建物の中の立ち位置をセーブに書かない](verification/3.163.md)
+- [3.164 戦闘BGMのワールド別の設定（`322_` 版7）](verification/3.164.md)
 <!-- verification-index: end -->
 
 ---

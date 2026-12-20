@@ -12,6 +12,7 @@
   種類    … フラグ → 印 → enemy_type の語 の順
   パス    … Assets 側は相対の形を保つ。state 側は絶対パス
   フック  … 戦闘曲だけ差し替える。鳴らせなければ素の曲に落ちる。エリア曲は素通し
+  世界    … worlds/<世界>.json に候補がある種類だけその世界の曲。無い種類・読めないときは共通の設定
 """
 import importlib.util
 import io
@@ -349,6 +350,61 @@ try:
     check("hook: unreadable playlist -> the game's track", played[-1] == src, played[-1:])
     check("hook: unreadable playlist is reported",
           any("cannot read" in e for e in ctx.errors), ctx.errors)
+
+    # ------------------------------------------------------------ ワールド別
+    pl = {"tracks": {"a.mp3": {"normal": 70, "boss": 0, "colosseum": 0}}}
+    wpl = {"tracks": {"b.mp3": {"normal": 0, "boss": 10, "colosseum": 0},
+                      "ghost.mp3": {"normal": 5, "boss": 0, "colosseum": 0}}}
+    check("world: a kind with a world candidate uses the world playlist",
+          mod.choose_playlist(pl, wpl, pool, "boss") == (wpl, mod.SCOPE_WORLD))
+    check("world: a kind whose only world track is not on disk uses the shared one",
+          mod.choose_playlist(pl, wpl, pool, "normal") == (pl, mod.SCOPE_GLOBAL))
+    check("world: no world playlist -> shared", mod.choose_playlist(pl, None, pool, "boss") == (pl, mod.SCOPE_GLOBAL))
+
+    # 共通: 通常は素と同名の曲、ボスは 決戦。世界: ボスだけ 世界の曲
+    touch(state_dir, "世界の曲.mp3")
+    on_disk["tracks"]["1. Echoes of Valhalla.mp3"]["normal"] = 100
+    with io.open(playlist_path, "w", encoding="utf-8") as fh:
+        json.dump(on_disk, fh, ensure_ascii=False)
+    worlds_dir = os.path.join(state_dir, mod.WORLDS_SUBDIR)
+    os.makedirs(worlds_dir)
+    world_path = os.path.join(worlds_dir, mod.world_filename("試しの世界"))
+    with io.open(world_path, "w", encoding="utf-8") as fh:
+        json.dump({"tracks": {"世界の曲.mp3": {"normal": 0, "boss": 10, "colosseum": 0}}}, fh, ensure_ascii=False)
+
+    app.in_boss_battle = 1
+    hook(orig, None, app, src)
+    check("world: without a world name the shared playlist is used", played[-1].endswith("/決戦.mp3"), played[-1:])
+    app.world_dict = {"world_data": {"name": "試しの世界"}}
+    hook(orig, None, app, src)
+    check("world: the world's boss track plays in that world", played[-1].endswith("/世界の曲.mp3"), played[-1:])
+    app.in_boss_battle = 0
+    hook(orig, None, app, src)
+    check("world: a kind the world does not set follows the shared playlist",
+          played[-1].endswith("/state/musics/battle/1. Echoes of Valhalla.mp3"), played[-1:])
+    app.world_dict = {"world_data": {"name": "別の世界"}}
+    app.in_boss_battle = 1
+    hook(orig, None, app, src)
+    check("world: another world is not affected", played[-1].endswith("/決戦.mp3"), played[-1:])
+
+    with io.open(os.path.join(ctx.out_dir, mod.LOG_BASENAME), encoding="utf-8") as fh:
+        log_text = fh.read()
+    check("world: the log tells which playlist chose the track",
+          "scope=world world='試しの世界'" in log_text and "scope=global world='別の世界'" in log_text)
+    with io.open(world_path, encoding="utf-8") as fh:
+        check("world: the game side never writes the world file",
+              json.load(fh) == {"tracks": {"世界の曲.mp3": {"normal": 0, "boss": 10, "colosseum": 0}}})
+
+    # 読めない世界のファイルは共通の設定に落ち、1度知らせる
+    with io.open(world_path, "w", encoding="utf-8") as fh:
+        fh.write('{"tracks": [')
+    app.world_dict = {"world_data": {"name": "試しの世界"}}
+    hook(orig, None, app, src)
+    check("world: an unreadable world file falls back to the shared playlist",
+          played[-1].endswith("/決戦.mp3"), played[-1:])
+    check("world: the unreadable world file is reported",
+          any(level == "WARN" and "ワールド別の設定が読めない" in str(message) for level, message in ctx.logs), ctx.logs[-3:])
+    app.in_boss_battle = 0
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

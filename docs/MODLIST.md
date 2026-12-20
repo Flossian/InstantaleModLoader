@@ -10,7 +10,7 @@
 
 同梱 170 本（基盤 2 / 修正 55 / 追加 61 / 計測 52）。
 うち 16 本は外部の MOD 作者からの提供（下の「提供を受けた MOD」）。
-ほかに 4 本は自作だが、外部からの提案を取り込んでいる（下の「提案を取り込んだ MOD」）。
+ほかに 5 本は自作だが、外部からの提案を取り込んでいる（下の「提案を取り込んだ MOD」）。
 
 並びはフォルダ名順。
 適用順はこれとは別で、GUI の `順` 列（`load_order.json`）が持つ。
@@ -268,7 +268,7 @@
 
 ## 提案を取り込んだ MOD
 
-MOD 自体はこちらの著作物で、機能の一部を外部からの提案（PR）で取り込んだ 4 本。
+MOD 自体はこちらの著作物で、機能の一部を外部からの提案（PR）で取り込んだ 5 本。
 上の「提供を受けた MOD」とは分けてある（出どころが違う）。
 
 権利の所在は [NOTICE](../NOTICE) が持つ。
@@ -278,4 +278,5 @@ MOD 自体はこちらの著作物で、機能の一部を外部からの提案�
 | [`130_currency_unit`](MODS.md#130_currency_unit-通貨の呼び名と所持金の表示を変える) | MoririnJP 様 |
 | [`136_cloud_model_override`](MODS.md#136_cloud_model_override-クラウドのモデルを差し替える) | MoririnJP 様 |
 | [`314_area_move_custom`](MODS.md#314_area_move_custom-エリア移動の日数料金文言を変える) | MoririnJP 様 |
+| [`322_battle_bgm`](MODS.md#322_battle_bgm-戦闘bgmを置いた曲から選んで鳴らす) | ANDO SUMMER 様 |
 | [`335_player_portrait_regenerate`](MODS.md#335_player_portrait_regenerate-人物欄から主人公の立ち絵を描き直せる) | MoririnJP 様 |

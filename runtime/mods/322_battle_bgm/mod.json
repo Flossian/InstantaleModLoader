@@ -7,11 +7,11 @@
     "ja": "戦闘BGMの選曲"
   },
   "description": {
-    "en": "Plays a battle track chosen from Assets/sounds/musics/battle and state/musics/battle by weighted random, with separate weights for normal, boss and colosseum battles (state/musics/battle/playlist.json)",
-    "ja": "Assets/sounds/musics/battle と state/musics/battle にある曲から、通常・ボス・闘技場ごとの重みで戦闘 BGM を選んで鳴らす。重みは state/musics/battle/playlist.json で指定する"
+    "en": "Plays a battle track chosen from Assets/sounds/musics/battle and state/musics/battle by weighted random, with separate weights for normal, boss and colosseum battles (state/musics/battle/playlist.json). Each world can have its own tracks; kinds of battle with none follow the all-worlds settings",
+    "ja": "Assets/sounds/musics/battle と state/musics/battle にある曲から、通常・ボス・闘技場ごとの重みで戦闘 BGM を選んで鳴らす。重みは state/musics/battle/playlist.json で指定する。ワールドごとに使う曲を分けられ、分けていない種類の戦闘は全ワールド共通の曲が鳴る"
   },
-  "version": "6",
-  "author": "R01/Flossian",
+  "version": "7",
+  "author": "R01/Flossian, ANDO SUMMER",
   "state": ["musics/battle"],
   "tool": {
     "entry": "tool.py",
@@ -20,8 +20,8 @@
       "en": "Choose battle BGM"
     },
     "note": {
-      "ja": "3つの戦闘（通常・ボス・闘技場）ごとに、鳴らす曲と重みを決める画面。state/musics/battle/playlist.json に保存する",
-      "en": "Pick tracks and weights per battle kind (normal, boss, colosseum); saves state/musics/battle/playlist.json"
+      "ja": "3つの戦闘（通常・ボス・闘技場）ごとに、鳴らす曲と重みを決める画面。全ワールド共通かワールドごとに決め、state/musics/battle に保存する",
+      "en": "Pick tracks and weights per battle kind (normal, boss, colosseum), for all worlds or one world; saves under state/musics/battle"
     }
   },
   "after": [

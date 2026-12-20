@@ -39,6 +39,20 @@
 新しい曲を足すと次の戦闘（または次の注入）で 0 の行が増える。
 書いた数字は消さない。
 
+ワールド別の設定
+----------------
+`state/musics/battle/worlds/<世界>.json` に、同じ形（`tracks`）でその世界だけの重みを持てる。
+ファイル名はローダの `state.world_filename`、世界の鍵は `state.world_key`（`324_` と同じ見方）。
+
+    その種類に候補がある（重みが正で、曲が実在する） → 世界のファイルで選ぶ
+    無い                                             → playlist.json で選ぶ
+    そちらにも無い                                   → 素の曲
+
+決めるのは戦闘の種類ごと。ボス戦だけ世界のファイルに書けば、通常戦闘と闘技場は共通のまま。
+世界のファイルは設定画面が書き、本体は読むだけ（見つけた曲を 0 で書き足すのは playlist.json だけ）。
+読めない・形が違うときは共通の設定で選ぶ。
+「前回と同じ曲」は世界のファイルで選んだ回と共通で選んだ回を別に覚える。
+
 戦闘の種類の見分け方
 --------------------
 曲が鳴る時点の `app` のフラグで見る。
@@ -84,6 +98,7 @@ import random
 import time
 
 from instantale_modloader import arrivals, battles, frames, sounds, ui
+from instantale_modloader.state import UNKNOWN_WORLD, world_filename, world_key
 
 # GUI から変えられる値。mod.json の "settings" と同じ名前・同じ既定値。
 DEFAULT_WEIGHT = 100     # 設定画面で「使う」に入れたときの重み（本体は読まない。宣言と既定値を揃えるためにある）
@@ -94,6 +109,7 @@ LOG_TAG = "[BGMPICK]"
 
 PLAYLIST_NAME = "playlist.json"
 STATE_SUBDIR = ("musics", "battle")
+WORLDS_SUBDIR = "worlds"                # ワールド別の設定の置き場（STATE_SUBDIR の下）
 ASSET_SUBDIR = ("Assets", "sounds", "musics", "battle")
 EXTENSIONS = sounds.EXTENSIONS          # 曲の見分け方はローダの語彙（`sounds`）
 
@@ -115,6 +131,7 @@ PLAYLIST_HELP = [
     "0 はその種類では鳴らない。3種類とも 0 なら素の曲が鳴る",
     "曲は Assets/sounds/musics/battle と state/musics/battle の .mp3 / .ogg / .wav。同名なら state 側",
     "見つけた曲は 0 で書き足される。設定画面で使うに入れるまで鳴らない。書いた数字は消えない",
+    "ワールド別の設定は worlds/<世界>.json。その種類で使う曲が無いワールドは、このファイルの重みで鳴る",
 ]
 
 _rng = random.Random()
@@ -207,6 +224,20 @@ def pick(playlist, found, category, last=None, avoid_repeat=True, rng=None):
     return pool[-1][0]
 
 
+SCOPE_GLOBAL = "global"
+SCOPE_WORLD = "world"
+
+
+def choose_playlist(playlist, world_playlist, found, category):
+    """その種類で使う設定を決める。戻りは (playlist, SCOPE_WORLD / SCOPE_GLOBAL)。
+
+    世界の設定にその種類の候補が1曲でもあれば世界の設定、無ければ共通の設定。
+    """
+    if world_playlist and candidates(world_playlist, found, category):
+        return world_playlist, SCOPE_WORLD
+    return playlist, SCOPE_GLOBAL
+
+
 def classify(flags, pending=None, enemy_type=None):
     """戦闘の種類。フラグ → 印 → enemy_type の語 の順で決める。
 
@@ -255,7 +286,7 @@ def apply(ctx):
     warn_once = ctx.warner("battle bgm")
 
     state = {
-        "last": None,            # 前回選んだ曲名
+        "last": {},              # 前回選んだ曲名。鍵は共通（SCOPE_GLOBAL）か ("world", 世界の鍵)
         "pending": None,         # 印: "boss" / "colosseum"
         "pending_at": 0.0,
         "enemy_type": None,      # BattleStartManager.__init__ で控える
@@ -265,6 +296,7 @@ def apply(ctx):
     # `state_path()` は親フォルダを作るので、曲を置く場所も同時にできる。
     playlist_path = ctx.state_path(*(STATE_SUBDIR + (PLAYLIST_NAME,)))
     state_dir = os.path.dirname(playlist_path)
+    worlds_dir = os.path.join(state_dir, WORLDS_SUBDIR)
     root = sounds.game_root(ASSET_SUBDIR)
     asset_dir = os.path.join(root, *ASSET_SUBDIR) if root else None
     if asset_dir is None:
@@ -299,27 +331,52 @@ def apply(ctx):
         raised = ui.battle_flags(app)
         return dict((k, k in raised) for k in ui.BATTLE_FLAGS)
 
+    def load_world_playlist(app):
+        """いまの世界の設定。戻りは (playlist か None, 世界の鍵)。
+
+        ファイルが無い・世界名が読めない・読めない・形が違うときは None（共通の設定で選ぶ）。
+        """
+        key = world_key(app)
+        if not key or key == UNKNOWN_WORLD:
+            return None, UNKNOWN_WORLD
+        path = os.path.join(worlds_dir, world_filename(key))
+        if not os.path.isfile(path):
+            return None, key
+        data = ctx.read_json(path, None)
+        if not (isinstance(data, dict) and isinstance(data.get("tracks"), dict)):
+            warn_once("world playlist:" + key,
+                      "ワールド別の設定が読めないので共通の設定で選ぶ: {}".format(path))
+            return None, key
+        return data, key
+
     def current_pending():
         if state["pending"] and time.monotonic() - state["pending_at"] <= PENDING_TTL:
             return state["pending"]
         return None
 
     def choose(app, music_src):
-        """戻りは (鳴らすパス, 曲名, ログ用の説明)。候補が無ければ (None, None, 説明)。"""
+        """戻りは (鳴らすパス, (曲名, 前回の曲を覚える鍵), ログ用の説明)。候補が無ければ (None, None, 説明)。"""
         flags = flags_of(app)
         pending = current_pending()
         category, why = classify(flags, pending, state["enemy_type"])
         playlist, found = load_pool("battle")
-        name = pick(playlist, found, category, state["last"], AVOID_REPEAT)
-        detail = "{} by {} | flags={} pending={} enemy_type={!r} | pool={}".format(
+        try:
+            world_playlist, world = load_world_playlist(app)
+        except Exception:
+            ctx.log_exc("battle bgm: the world playlist could not be read; using the shared one")
+            world_playlist, world = None, UNKNOWN_WORLD
+        used, scope = choose_playlist(playlist, world_playlist, found, category)
+        last_key = (SCOPE_WORLD, world) if scope == SCOPE_WORLD else SCOPE_GLOBAL
+        name = pick(used, found, category, state["last"].get(last_key), AVOID_REPEAT)
+        detail = "{} by {} | flags={} pending={} enemy_type={!r} | pool={} scope={} world={!r}".format(
             category, why,
             " ".join("{}={}".format(k, 1 if v else 0) for k, v in flags.items()),
             pending, state["enemy_type"],
-            len(candidates(playlist, found, category)))
+            len(candidates(used, found, category)), scope, world)
         if name is None:
             return None, None, detail
         path, where = found[name]
-        return rewrite_src(music_src, name, path, where), name, detail
+        return rewrite_src(music_src, name, path, where), (name, last_key), detail
 
     @ctx.wrap("scripts.sounds:SoundManager.play_music_from_src")
     def play_music_from_src(orig, self, *args, **kwargs):
@@ -346,7 +403,8 @@ def apply(ctx):
                 state["pending"] = None
                 state["enemy_type"] = None
             else:
-                state["last"] = name
+                track, last_key = name
+                state["last"][last_key] = track
                 state["pending"] = None
                 state["enemy_type"] = None
                 write("{} <- {} ({})".format(short(chosen), detail,
