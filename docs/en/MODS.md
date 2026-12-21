@@ -2020,7 +2020,7 @@ It takes a few minutes.
 
 ### `136_cloud_model_override`: Override the cloud model
 
-Play with OpenAI / Claude / Gemini models that are not in the game's list (GPT-6.1 Terra, Claude Fable 5.2, Claude Haiku 5.5, Gemini Helium and others).
+Play with OpenAI / Claude / Gemini models that are not in the game's list (GPT-6.1 Terra, Claude Opus 5.6, Claude Sonnet 5.6, Gemini Helium and others).
 Claude Sonnet 5.5, Opus 5.5 and Fable 5.1, the GPT-6 and GPT-5.6 series, and Gemini 3.5 Flash and 3.1 Pro are already in the game's list, so choose them on the game's settings screen (this MOD's list does not include them).
 The game keeps letting you choose a model from its own list, and this MOD swaps the model name right before sending.
 Arguments that the target model rejects are also fixed before sending.
@@ -2037,7 +2037,7 @@ First choose the provider you want to use on the game's settings screen and ente
 | Model you want | Game's settings screen | This MOD's settings |
 | --- | --- | --- |
 | OpenAI (GPT-6.1 Terra and others) | Provider is OpenAI, and the key is an OpenAI API key. Any model in the OpenAI list will do (`gpt-5.5` is recommended; it builds the fast path with effort `none`) | "Model actually sent" under "OpenAI API". The default is `off`, so always choose one. For a model not in the list, write its model ID in "Model not in the list" |
-| Claude (Claude Fable 5.2 / Haiku 5.5 / Opus 5) | Provider is Claude, and the key is an Anthropic API key. Any model in the Claude list will do (the game's default without this MOD is `claude-sonnet-5`) | "Model actually sent" under "Claude API". The default is `off`, so always choose one |
+| Claude (Claude Opus 5.6 / Sonnet 5.6 / Fable 5.2 / Haiku 5.5 and others) | Provider is Claude, and the key is an Anthropic API key. Any model in the Claude list will do (the game's default without this MOD is `claude-sonnet-5`) | "Model actually sent" under "Claude API". The default is `off`, so always choose one |
 | Gemini (Gemini Helium / Gemini 4 Carbon / Hydrogen and others) | Provider is Gemini, and the key is a Gemini API key. Any model in the Gemini list will do (anything other than Gemma is recommended) | "Model actually sent" under "Gemini API". The default is `off`, so always choose one |
 
 If the game is set to OpenAI and you set only the Claude section, nothing happens.
@@ -2064,7 +2064,7 @@ The settings screen is divided by the headings "OpenAI API", "Claude API", "Gemi
 | --- | --- | --- |
 | Model actually sent | `off` | Choose from the list (only models that are not in the game's list). `off` means no swap |
 | Model not in the list | empty | A model ID written here takes priority over the list |
-| Effort | `low` | `output_config.effort`. Takes effect only when swapping. When swapping to a model that cannot turn thinking off (such as Opus 5.5), responses are slow unless you set it to low |
+| Effort | `low` | `output_config.effort`. Takes effect only when swapping. When swapping to a model that cannot turn thinking off (such as Opus 5.6 and Sonnet 5.6), responses are slow unless you set it to low |
 | Prompt caching | 5 minutes | Caches the part that matches the previous request for that long. 1 hour / Off. See the "Prompt caching" section |
 
 ##### Gemini API
@@ -2089,6 +2089,8 @@ The contents of the list (the screen shows names; the log and the "Model not in 
 | --- | --- | --- |
 | OpenAI | GPT-6.1 Terra | `gpt-6.1-terra` |
 | Claude | Claude Fable 5.2 | `claude-fable-5-2` |
+| Claude | Claude Opus 5.6 | `claude-opus-5-6` |
+| Claude | Claude Sonnet 5.6 | `claude-sonnet-5-6` |
 | Claude | Claude Haiku 5.5 | `claude-haiku-5-5` |
 | Claude | Claude Opus 5 | `claude-opus-5` |
 | Gemini | Gemini Helium | `gemini-helium` |
@@ -2146,10 +2148,10 @@ so arguments that the target rejects with a 400 are fixed before sending.
 | OpenAI GPT-6 Astra / GPT-6.1 Sol | `effort="none"` → `"low"` (`none` is not accepted) |
 | OpenAI GPT-5 and later | Remove `temperature` / `top_p` / `top_logprobs`. In chat.completions, `max_tokens` → `max_completion_tokens` |
 | Claude Opus 4.7 and later / Sonnet 5 and later / Haiku 5.5 / Fable | Remove `temperature` / `top_p` / `top_k`. `thinking` `enabled` (budget_tokens) → `adaptive` |
-| Claude Opus 5.5 / Fable 5 / Fable 5.1 / Fable 5.2 | In addition to the above, remove `thinking: disabled` (thinking cannot be turned off) |
+| Claude Opus 5.6 / Sonnet 5.6 / Opus 5.5 / Fable 5 / Fable 5.1 / Fable 5.2 | In addition to the above, remove `thinking: disabled` (thinking cannot be turned off) |
 | Claude Sonnet 5.5 | In addition to the "Opus 4.7 and later" row, `thinking: disabled` → `between_tools` (also a setting that turns thinking off) |
 | Claude Opus 5 / Sonnet 5.5 / Haiku 5.5 | When the effort is `xhigh` / `max`, a setting that turns thinking off is not accepted, so remove `thinking: disabled` |
-| Claude Opus 5.5 / Sonnet 5.5 / Fable 5.1 / Fable 5.2 | `tool_choice` `any` / `tool` → `auto` |
+| Claude Opus 5.6 / Sonnet 5.6 / Opus 5.5 / Sonnet 5.5 / Fable 5.1 / Fable 5.2 | `tool_choice` `any` / `tool` → `auto` |
 | Anything other than Sonnet 5.5 (when the game has Sonnet 5.5 chosen) | The `thinking: between_tools` the game sends → `disabled` (removed for models that cannot turn thinking off; Haiku 5.5 and others reject `between_tools`) |
 | Claude Haiku 4.5 | Remove `output_config.effort` (not accepted) |
 | Gemini 3.5 Flash-Lite / 3.8 Flash / 4 Carbon (when the game has 3.5 Flash or similar chosen) | Remove the `thinking_budget: 0` (no thinking) that the game sends, and send at the shallowest level (3.5 Flash-Lite rejects a limit of 0; it has not been confirmed whether 3.8 Flash and Carbon accept it, so it is removed). Gemini Helium, Gemini 4 Hydrogen and 3.6 Flash accept a limit of 0, so it is sent as is and they answer without thinking |
@@ -2242,7 +2244,7 @@ It works even when "Model actually sent" is `off`.
 
 | Setting | Writes | Hits |
 | --- | --- | --- |
-| 5 minutes | 1.25x the input | 0.1x the input (0.05x for Opus 5.5, 0.025x for Fable 5.1 and Fable 5.2) |
+| 5 minutes | 1.25x the input | 0.1x the input (0.05x for Opus 5.6 / 5.5 and Sonnet 5.6 / 5.5, 0.025x for Fable 5.1 and Fable 5.2) |
 | 1 hour | 2x the input | Same as above |
 
 ##### Gemini API

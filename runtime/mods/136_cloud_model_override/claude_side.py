@@ -6,7 +6,7 @@
 ## 名前だけでは通らないもの
 
 新しい世代は `temperature` / `top_p` / `top_k` と
-`thinking.budget_tokens` を断る。Opus 5.5 / Fable 系は思考を切れず、
+`thinking.budget_tokens` を断る。Opus 5.6 / 5.5・Sonnet 5.6・Fable 系は思考を切れず、
 強制ツール指定（`tool_choice` の `any` / `tool`）も断る。
 Sonnet 5.5 も `disabled` を断るが、`between_tools` で思考を切れる。
 Opus 5 / Haiku 5.5 / Sonnet 5.5 は、effort が `xhigh` / `max` だと思考を切る指定を断る。
@@ -54,6 +54,10 @@ STRICT = {"sampling": True, "budget": True, "no_disable": True,
           "between_tools": False, "off_upto_high": False, "no_forced": True, "effort": True}
 TRAITS = (
     # 前方一致なので、長い名前を先に並べる。
+    # 5.6 の2つは思考を切れない（Sonnet 5.6 は between_tools も断る）・強制ツール指定を断る。
+    # 行が無いと、前方一致で claude-opus-5 / claude-sonnet-5 の行（思考を切る指定を通す）に当たる。
+    ("claude-opus-5-6", STRICT),
+    ("claude-sonnet-5-6", STRICT),
     ("claude-opus-5-5", STRICT),
     ("claude-sonnet-5-5", dict(STRICT, between_tools=True, off_upto_high=True)),
     ("claude-haiku-5-5", dict(STRICT, no_disable=False, off_upto_high=True,
@@ -257,7 +261,7 @@ def mark_shared_prefix(body, prefixes, ttl):
 GAME_EFFORT_LOW = ("claude-fable-5", "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5")
 
 #: 推論量を送らないときの API の既定が medium のモデル。表にある他のモデルは high。
-DEFAULT_MEDIUM = ("claude-opus-5-5", "claude-haiku-5-5")
+DEFAULT_MEDIUM = ("claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-haiku-5-5")
 
 #: 推論量を送らず API の既定に任せるときの書き方（タイトル画面）。値の分からない名前は「既定」だけ。
 DEFAULT_TEXT = i18n.mark("既定")

@@ -7,8 +7,8 @@
     "ja": "クラウドモデルの差し替え"
   },
   "description": {
-    "en": "Use OpenAI / Claude / Gemini models the game does not list (GPT-6.1 Terra, Claude Fable 5.2, Haiku 5.5, Gemini Helium and others) from a list, and any other model by typing its name. The model name is swapped right before sending, and arguments the target rejects are fixed. Prompt cache markers can be chosen too. Also fixes Claude refusing the game's quest schema as too large (no quests get made), world generation resending over and over, and Gemini / Claude leaving shop stock and epilogue requests unanswered",
-    "ja": "ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Fable 5.2・Haiku 5.5・Gemini Helium など）を一覧から選び、一覧に無い名前は欄に書いて使う。送信直前にモデル名を差し替え、差し替え先が受け付けない引数も直す。プロンプトキャッシュの印の置き方も選べる。Claude がゲームの依頼の型を大きすぎるとして断り、依頼が作られないのと、世界の生成が何度も送り直しになるのと、Gemini・Claude で店の品揃えやエピローグの返事が無いのも直す"
+    "en": "Use OpenAI / Claude / Gemini models the game does not list (GPT-6.1 Terra, Claude Opus 5.6, Sonnet 5.6, Gemini Helium and others) from a list, and any other model by typing its name. The model name is swapped right before sending, and arguments the target rejects are fixed. Prompt cache markers can be chosen too. Also fixes Claude refusing the game's quest schema as too large (no quests get made), world generation resending over and over, and Gemini / Claude leaving shop stock and epilogue requests unanswered",
+    "ja": "ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Opus 5.6・Sonnet 5.6・Gemini Helium など）を一覧から選び、一覧に無い名前は欄に書いて使う。送信直前にモデル名を差し替え、差し替え先が受け付けない引数も直す。プロンプトキャッシュの印の置き方も選べる。Claude がゲームの依頼の型を大きすぎるとして断り、依頼が作られないのと、世界の生成が何度も送り直しになるのと、Gemini・Claude で店の品揃えやエピローグの返事が無いのも直す"
   },
   "version": "11",
   "author": "R01/Flossian, MoririnJP",
@@ -115,12 +115,16 @@
       "values": [
         "off",
         "claude-fable-5-2",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
         "claude-haiku-5-5",
         "claude-opus-5"
       ],
       "default": "off",
       "value_labels": {
         "claude-fable-5-2": "Claude Fable 5.2",
+        "claude-opus-5-6": "Claude Opus 5.6",
+        "claude-sonnet-5-6": "Claude Sonnet 5.6",
         "claude-haiku-5-5": "Claude Haiku 5.5",
         "claude-opus-5": "Claude Opus 5"
       },
@@ -171,8 +175,8 @@
         "en": "Effort"
       },
       "note": {
-        "ja": "差し替えるときだけ効く。上げると賢くなるが応答が遅くなる。Opus 5.5 / Fable 5.1 / Fable 5.2 のように思考を切れないモデルへ差し替えるなら、low にしないと応答が遅い。Claude Haiku 4.5 には送らない（受け付けないため）",
-        "en": "Only applies when swapping. Higher is smarter but slower. Models that cannot turn thinking off (Opus 5.5 / Fable 5.1 / Fable 5.2) are slow above low. Never sent to Claude Haiku 4.5 (it rejects it)"
+        "ja": "差し替えるときだけ効く。上げると賢くなるが応答が遅くなる。Opus 5.6 / Sonnet 5.6 / Fable 5.2 のように思考を切れないモデルへ差し替えるなら、low にしないと応答が遅い。Claude Haiku 4.5 には送らない（受け付けないため）",
+        "en": "Only applies when swapping. Higher is smarter but slower. Models that cannot turn thinking off (Opus 5.6 / Sonnet 5.6 / Fable 5.2) are slow above low. Never sent to Claude Haiku 4.5 (it rejects it)"
       }
     },
     "CLAUDE_CACHE": {

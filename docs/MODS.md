@@ -2020,7 +2020,7 @@ VRAM は増えない。
 
 ### `136_cloud_model_override`: クラウドのモデルを差し替える
 
-ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Fable 5.2・Claude Haiku 5.5・Gemini Helium など）で遊ぶ。
+ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Opus 5.6・Claude Sonnet 5.6・Gemini Helium など）で遊ぶ。
 Claude Sonnet 5.5・Opus 5.5・Fable 5.1 と GPT-6 系・GPT-5.6 系、Gemini 3.5 Flash・3.1 Pro などは、ゲームの一覧に入っているので、ゲームの設定画面で選ぶ（この MOD の一覧には載せない）。
 ゲームには一覧のモデルを選ばせたまま、送る直前にモデル名を差し替える。
 差し替え先が受け付けない引数も、送る前に直す。
@@ -2037,7 +2037,7 @@ OpenAI のモデルを Claude に、Claude のモデルを Gemini に、とい�
 | 使いたいモデル | ゲームの設定画面 | この MOD の設定 |
 | --- | --- | --- |
 | OpenAI（GPT-6.1 Terra など） | プロバイダは OpenAI、キーは OpenAI の API キー。モデルは OpenAI の一覧のどれでもよい（`gpt-5.5` を推奨。effort `none` の速い経路を組み立てる） | 「OpenAI API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ。一覧に無いモデルは「一覧に無いモデル」にモデル ID を書く |
-| Claude（Claude Fable 5.2 / Haiku 5.5 / Opus 5） | プロバイダは Claude、キーは Anthropic の API キー。モデルは Claude の一覧のどれでもよい（MOD なしのゲームの既定は `claude-sonnet-5`） | 「Claude API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ |
+| Claude（Claude Opus 5.6 / Sonnet 5.6 / Fable 5.2 / Haiku 5.5 など） | プロバイダは Claude、キーは Anthropic の API キー。モデルは Claude の一覧のどれでもよい（MOD なしのゲームの既定は `claude-sonnet-5`） | 「Claude API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ |
 | Gemini（Gemini Helium / Gemini 4 Carbon / Hydrogen など） | プロバイダは Gemini、キーは Gemini の API キー。モデルは Gemini の一覧のどれでもよい（Gemma 以外を推奨） | 「Gemini API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ |
 
 ゲーム側を OpenAI にしたまま Claude の欄だけ設定しても、何も起きない。
@@ -2064,7 +2064,7 @@ Claude の送信が1度も走らないため。
 | --- | --- | --- |
 | 実際に送るモデル | `off` | 一覧（ゲームの一覧に無いモデルだけ）から選ぶ。`off` で差し替えない |
 | 一覧に無いモデル | 空 | 書けば一覧より優先 |
-| 推論量 | `low` | `output_config.effort`。差し替えるときだけ効く。思考を切れないモデル（Opus 5.5 など）へ差し替えるなら、low にしないと応答が遅い |
+| 推論量 | `low` | `output_config.effort`。差し替えるときだけ効く。思考を切れないモデル（Opus 5.6・Sonnet 5.6 など）へ差し替えるなら、low にしないと応答が遅い |
 | プロンプトキャッシュ | 5分 | 前回と同じ所までをその時間だけキャッシュさせる。1時間 / 使わない。「プロンプトキャッシュ」の節 |
 
 ##### Gemini API
@@ -2089,6 +2089,8 @@ Claude の送信が1度も走らないため。
 | --- | --- | --- |
 | OpenAI | GPT-6.1 Terra | `gpt-6.1-terra` |
 | Claude | Claude Fable 5.2 | `claude-fable-5-2` |
+| Claude | Claude Opus 5.6 | `claude-opus-5-6` |
+| Claude | Claude Sonnet 5.6 | `claude-sonnet-5-6` |
 | Claude | Claude Haiku 5.5 | `claude-haiku-5-5` |
 | Claude | Claude Opus 5 | `claude-opus-5` |
 | Gemini | Gemini Helium | `gemini-helium` |
@@ -2148,10 +2150,10 @@ Gemini の SDK はモデル名を URL のパス（`models/<モデル>:streamGene
 | OpenAI GPT-6 Astra / GPT-6.1 Sol | `effort="none"` → `"low"`（`none` を受け付けない） |
 | OpenAI GPT-5 以降 | `temperature` / `top_p` / `top_logprobs` を外す。chat.completions の `max_tokens` → `max_completion_tokens` |
 | Claude Opus 4.7 以降 / Sonnet 5 以降 / Haiku 5.5 / Fable | `temperature` / `top_p` / `top_k` を外す。`thinking` の `enabled`（budget_tokens）→ `adaptive` |
-| Claude Opus 5.5 / Fable 5 / Fable 5.1 / Fable 5.2 | 上に加えて `thinking: disabled` を外す（思考を切れない） |
+| Claude Opus 5.6 / Sonnet 5.6 / Opus 5.5 / Fable 5 / Fable 5.1 / Fable 5.2 | 上に加えて `thinking: disabled` を外す（思考を切れない） |
 | Claude Sonnet 5.5 | 「Opus 4.7 以降」の行に加えて `thinking: disabled` → `between_tools`（同じく思考を切る指定） |
 | Claude Opus 5 / Sonnet 5.5 / Haiku 5.5 | 推論量が `xhigh` / `max` のときは思考を切る指定を受け付けないので、`thinking: disabled` を外す |
-| Claude Opus 5.5 / Sonnet 5.5 / Fable 5.1 / Fable 5.2 | `tool_choice` の `any` / `tool` → `auto` |
+| Claude Opus 5.6 / Sonnet 5.6 / Opus 5.5 / Sonnet 5.5 / Fable 5.1 / Fable 5.2 | `tool_choice` の `any` / `tool` → `auto` |
 | Sonnet 5.5 以外（ゲームで Sonnet 5.5 を選んでいるとき） | ゲームが送る `thinking: between_tools` → `disabled`（思考を切れないモデルには外す。Haiku 5.5 などは `between_tools` を断る） |
 | Claude Haiku 4.5 | `output_config.effort` を外す（受け付けない） |
 | Gemini 3.5 Flash-Lite / 3.8 Flash / 4 Carbon（ゲームで 3.5 Flash などを選んでいるとき） | ゲームが送る `thinking_budget: 0`（思考しない）を外し、いちばん浅い段階で送る（3.5 Flash-Lite は上限 0 を断る。3.8 Flash・Carbon は受けるか確かめられていないので外す）。Gemini Helium・Gemini 4 Hydrogen・3.6 Flash は上限 0 を受けるので、そのまま送って思考せずに答えさせる |
@@ -2244,7 +2246,7 @@ GPT-5.5 以前は書き込みの割増しが無く、先頭が同じなら自動
 
 | 設定 | 書き込む回 | 当たった回 |
 | --- | --- | --- |
-| 5分 | 入力の 1.25 倍 | 入力の 0.1 倍（Opus 5.5 は 0.05 倍、Fable 5.1 と Fable 5.2 は 0.025 倍） |
+| 5分 | 入力の 1.25 倍 | 入力の 0.1 倍（Opus 5.6・5.5 と Sonnet 5.6・5.5 は 0.05 倍、Fable 5.1 と Fable 5.2 は 0.025 倍） |
 | 1時間 | 入力の 2 倍 | 同上 |
 
 ##### Gemini API

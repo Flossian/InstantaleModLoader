@@ -62,7 +62,8 @@ for key, (head, game) in GAME_LISTS.items():
     assert spec_["values"][0] == MOD.OFF and spec_["default"] == MOD.OFF, key
     assert not set(spec_["values"]) & game, (key, set(spec_["values"]) & game)
 assert "gpt-6.1-terra" in manifest["settings"]["OPENAI_MODEL"]["values"]
-assert "claude-fable-5-2" in manifest["settings"]["CLAUDE_MODEL"]["values"]
+for name in ("claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6"):
+    assert name in manifest["settings"]["CLAUDE_MODEL"]["values"], name
 assert "gemini-helium" in manifest["settings"]["GEMINI_MODEL"]["values"]
 # 提供元が公式に終えたモデルは載せない
 RETIRED = {"gemini-4-argon"}
@@ -296,6 +297,17 @@ for target in ("claude-fable-5-2",):
     assert fixed == {"model": target, "tool_choice": {"type": "auto"}, "output_config": {"effort": "low"}}, fixed
 assert CL.traits("claude-fable-5")["no_forced"] is False
 assert CL.sent_effort("claude-fable-5-2", "keep", "claude-sonnet-5") == "high（既定）"
+
+# 5.6 の2つも思考を切れない。前方一致で claude-opus-5 / claude-sonnet-5 の行（思考を切る指定を通す）に当てない
+for target in ("claude-opus-5-6", "claude-sonnet-5-6"):
+    assert CL.traits(target) == CL.STRICT, target
+    for kind in ("disabled", "between_tools"):
+        fixed = {"model": "x", "thinking": {"type": kind}, "tool_choice": {"type": "any"},
+                 "temperature": 0.7}
+        CL.fix(fixed, target, "low")
+        assert fixed == {"model": target, "tool_choice": {"type": "auto"},
+                         "output_config": {"effort": "low"}}, fixed
+    assert CL.sent_effort(target, "keep", "claude-sonnet-5") == "medium（既定）", target
 
 # 知らない名前はいちばん厳しい側
 assert CL.traits("claude-someday-9") == CL.STRICT
