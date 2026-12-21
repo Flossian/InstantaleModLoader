@@ -2247,6 +2247,8 @@ def apply(ctx):
         描けない・途中で立ち絵が描き直された・`stop_event` が立ったときは印を書かない。
         印が今の立ち絵のものなら、足りない表情とタグの変わった表情だけ描き、名前の変わった表情はファイル名を変え、
         一覧から外した表情は消す（ローダの窓口の `expressions.plan`）。描き直しに失敗した表情は前の絵のまま見せる。
+        自分で置いた絵の在る表情（`expressions.is_placed`）は描かない。全部置いてあれば、何も描かず印も書かない。
+        描いた差分の png には印（`expressions.MARK_KEY`）を書く。
         `steps` は工程の引数（無ければこの起動で控えたもの）、`how` はログの描いた場面。
         """
         started = time.time()
@@ -2260,8 +2262,13 @@ def apply(ctx):
                 return False
             planned = expressions.plan(folder, variants.wanted_rows(conf), stamp)
             kept, stale = [], {}
+            own = expressions.placed(folder, list(conf["tags"]))
+            if own:
+                write("表情差分 [{}]: 自分で置いた絵の在る表情は描かない（{}）".format(name, ", ".join(own)))
             if planned is None:
-                todo = list(conf["tags"])
+                todo = [e for e in conf["tags"] if e not in own]
+                if not todo:
+                    return True
             else:
                 moved = expressions.tidy(folder, planned)
                 kept, stale = planned["keep"] + moved, dict(planned["stale"])
@@ -2334,7 +2341,8 @@ def apply(ctx):
                 shown = variants.in_fresh_thread(
                     lambda: variants.game_steps(rgba, funcs[0], funcs[1], calls[VARIANT_STEPS[0]],
                                                 calls[VARIANT_STEPS[1]]))
-                variants.save_replacing(shown, expressions.variant_path(folder, expression))
+                variants.save_replacing(shown, expressions.variant_path(folder, expression),
+                                        text={expressions.MARK_KEY: expressions.MARK_VALUE})
                 drawn.append(expression)
                 done.append("{} {:.1f}秒".format(expression, time.time() - one))
             # 欠けた表情があれば、描けた分を見せつつ描き揃っていない印にする（次の一括生成で描き直す）。

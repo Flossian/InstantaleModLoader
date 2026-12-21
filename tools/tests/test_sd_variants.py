@@ -621,6 +621,37 @@ else:
               [n for n in ctx.notes if "表情差分" in n])
         check("描き終えたら順番は空く", V.turn().busy() is False)
 
+        # 描いた差分には印を書き、自分で置いた絵（印の無い png）の表情は描かない・消さない
+        check("描いた差分の png に印を書く（絵はそのまま開ける）",
+              all(expressions.generated(shown[e]) for e in expressions.VARIANTS)
+              and expressions._record(folder).get("marked") is True, expressions._record(folder))
+        mine = expressions.character_dir("w", "Yuki")
+        for e in ("smile", "angry"):
+            os.makedirs(expressions.folder_of(mine), exist_ok=True)
+            Image.new("RGB", (8, 8), "red").save(expressions.variant_path(mine, e))
+        VarSD.calls[:] = []
+        ctx.hooks[entrance](game_draw, "w", "Yuki", "cat", "masterpiece, full body, standing, young man")
+        join_jobs()
+        check("自分で置いた絵の在る表情は描かない（立ち絵 + 残りの2つ）", len(VarSD.calls) == 3, VarSD.calls)
+        check("自分で置いた絵は消さず、書き換えない",
+              all(Image.open(expressions.variant_path(mine, e)).size == (8, 8) for e in ("smile", "angry")))
+        check("印（source.json）に載るのは描いた表情だけ",
+              expressions._record(mine).get("expressions") == ["sad", "surprised"]
+              and expressions.complete(mine), expressions._record(mine))
+        check("自分で置いた絵と描いた差分の両方を窓口が返す",
+              all(expressions.image(mine, e) for e in expressions.VARIANTS))
+        check("描き揃った人物として数える", not V.needs_variants(mine, expressions, V.wanted_rows({"tags": dict(V.DEFAULT_TAGS), "ids": {}})))
+        own = expressions.character_dir("w", "Xeno")
+        for e in expressions.VARIANTS:
+            os.makedirs(expressions.folder_of(own), exist_ok=True)
+            Image.new("RGB", (8, 8), "blue").save(expressions.variant_path(own, e))
+        VarSD.calls[:] = []
+        ctx.hooks[entrance](game_draw, "w", "Xeno", "cat", "masterpiece, full body, standing, young man")
+        join_jobs()
+        check("全部の表情を自分で置いた人物には何も描かず、印も書かない",
+              len(VarSD.calls) == 1 and expressions.sealed(own) is None
+              and all(expressions.image(own, e) for e in expressions.VARIANTS), VarSD.calls)
+
         class CreatingApp(object):            # ui.find_app() は __main__ の InstantaleApp の値を拾う
             player = None
             root = types.SimpleNamespace(current=MOD.ui.CHARACTER_CREATE_SCREEN)

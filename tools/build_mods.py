@@ -224,6 +224,7 @@ BANDS = (
         "410_weapon_skill_chance",
         "411_equipment_bonuses",
         "412_miniboss_before_boss",
+        "413_quest_outfit_portraits",
     )),
 )
 

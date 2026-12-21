@@ -538,6 +538,9 @@ app.process_choice(ConversationStartManager(app, npc_id), npc_name)
 会話中に見えている立ち絵は `hud.character_image` 1枚（`center_x` 0.5 / `center_y` 0.43、`size_hint=(1, None)`、クラス `NearestNeighborImage`。`212_` の実測）。
 `hud.character_image_right` はキャラクターシートを開いたときだけ出る自分の立ち絵で、会話の要素ではない。
 画像は各 NPC の `image_src["fullbody"]`。
+依頼の中（戦闘の外）でも、仲間欄の枠を押すとその仲間との会話が同じ部品で始まる。戦闘中は始まらない。
+仲間欄の枠の中の画像は顔の絵（`image_src["face"]`。`face_image.png`）で、街・依頼中・戦闘中を通して出ている。
+閉じた会話の立ち絵とキャラクターシートの部品は、不透明度 0 で最後の絵を持ったまま残る（VERIFICATION.md §3.167）。
 相手枠の canvas（切り抜きと画像の Rectangle）はウィジェットに追従して動く。
 
 ### 2.6 割り込みのタイミング

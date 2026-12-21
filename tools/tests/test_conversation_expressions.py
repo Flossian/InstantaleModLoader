@@ -60,6 +60,15 @@ spec.loader.exec_module(MOD)
 failures = []
 
 
+def marked_png(body):
+    """描く側が書いた差分の代わり（印つきの png の塊の並び。絵としては開けない）。"""
+    def chunk(kind, data):
+        return len(data).to_bytes(4, "big") + kind + data + b"\0\0\0\0"
+    text = expressions.MARK_KEY.encode("latin-1") + b"\0" + expressions.MARK_VALUE.encode("latin-1")
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", b"\0" * 13) + chunk(b"tEXt", text)
+            + chunk(b"IDAT", body) + chunk(b"IEND", b""))
+
+
 def check(name, cond, detail=""):
     print(("  ok   " if cond else "  FAIL ") + name
           + ((" -- " + str(detail)) if detail and not cond else ""))
@@ -182,7 +191,7 @@ try:
         io.open(os.path.join(folder, expressions.SOURCE), "wb").write(b"generated " + cid.encode())
         io.open(os.path.join(folder, "reduced_color_image.png"), "wb").write(b"base")
         for name in expressions.VARIANTS:
-            io.open(expressions.variant_path(folder, name), "wb").write(name.encode())
+            io.open(expressions.variant_path(folder, name), "wb").write(marked_png(name.encode()))
         expressions.seal(folder, expressions.stamp(folder))
         folders[cid] = folder
     portrait = {cid: os.path.join(folder, "reduced_color_image.png") for cid, folder in folders.items()}

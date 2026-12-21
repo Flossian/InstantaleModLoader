@@ -7522,6 +7522,7 @@ As a sample, a shy face (`shy`) is in the extra expressions from the start.
 Around the face of a finished portrait, it adds the expression's tag, redraws at a weak strength, and places it through the same process as the portrait (reduction and color reduction. If `131_` is ON, it stays high quality).
 They are placed in `expressions\` in the same folder as the portrait.
 There is no ON / OFF here. If you remove the MOD that shows expressions, they are not drawn.
+An expression for which you put your own picture in the same place is not drawn, and the picture is not deleted (see the description of `347_conversation_expressions` for how to place one).
 
 - In a bulk generation, they are drawn right after the portrait
 - In a bulk generation, after the game's work is finished, only variants are drawn for people who already have a portrait but no variants (the portrait is not redrawn). After the game's `一括生成が完了しました。` (Bulk generation complete.), the first time after startup, preparing image generation (loading the model) takes tens of seconds, during which `NPCの画像: 画像生成を用意しています（表情差分）` (NPC images: preparing image generation (expression variants)) is shown. Then `NPCの画像: 名前（表情差分）` (NPC images: name (expression variants)) and the count appear, and when drawing is finished it returns to the game's bulk generation end display. It stops with `中断する` (Abort) (the screen shows the abort display), and the next bulk generation draws from the remainder. The number of people drawn appears in `out\stable_diffusion.log`. Per person it takes one pass around the face for each expression (about 4.5 seconds per expression with SD1.5, about 7 seconds with SDXL. For the 5 expressions included from the start, about 32 seconds with SDXL)
@@ -7909,6 +7910,28 @@ After the AI writes the reply, the MOD chooses the expression that fits that lin
 
 The expression portraits are placed in the same folder as the game's portraits (`worlds\<世界>\characters\<名前>\expressions\`, that is, `worlds\<world>\characters\<name>\expressions\`).
 When you redraw a portrait, the previous expressions are no longer used.
+
+#### Using pictures you prepared yourself
+
+The expression portraits can also be pictures you prepared with an outside image generator or drew by hand.
+Put a png named after the expression in the same folder.
+
+```text
+worlds\<世界>\characters\<名前>\expressions\
+  smile.png  angry.png  sad.png  surprised.png
+```
+
+- A picture you placed is shown as it is when that expression is chosen.
+  Match its size to the game's portrait (`reduced_color_image.png`)
+- 343 does not draw an expression that has a placed picture, and does not delete the picture.
+  It draws only the expressions you did not place
+- They are shown even without 343.
+  What can be chosen is the four basic expressions without 343, and with 343 the expressions that have tags in its settings
+- After you redraw the portrait, the pictures you placed are still shown.
+  Replace them yourself when they no longer match
+- To have 343 draw an expression again, delete the picture you placed
+- If you overwrote an expression 343 drew earlier with your own picture, that picture may also be deleted when the portrait is redrawn, when that expression's tags are changed, or when that expression is taken off the list.
+  If you place it again after the redraw, it stays
 
 #### Troubleshooting
 
@@ -8738,7 +8761,7 @@ The `4xx` number shows where a MOD came from; what kind of MOD it is,
 as in the other bands, is given by `"kind"` in `mod.json` (a contributed probe goes into 2xx; `223_` is one).
 Each was adjusted to fit this environment when it was taken in; the details are in each MOD's description.
 
-In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss` was contributed by ANDO SUMMER (finished jointly with us).
+In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits` were contributed by ANDO SUMMER (finished jointly with us).
 
 ### `401_battle_character_context`: Show the battle referee your companions' characters and equipment
 
@@ -9874,3 +9897,62 @@ There are no settings.
 - The final boss appeared without the miniboss being fought: a `passed:` line in the same log gives the reason.
   `no miniboss remains` means no miniboss was left, `already brought out once` means a miniboss that was already brought out still remains; anything else means the AI's answer could not be rewritten
 - No line in the log: there has been no turn yet where the AI headed for the final boss
+
+### `413_quest_outfit_portraits`: Characters wear the battle outfit pictures you prepared during quests and battles
+
+Only while you are out on a quest or in a battle, a character's pictures are replaced with the battle outfit pictures you prepared.
+Back in town the usual pictures return.
+You prepare the pictures.
+This mod draws nothing.
+
+#### Where to put the pictures
+
+Make a `battlecostume` folder under the character's folder (`worlds\<world>\characters\<name>\`) and put the pictures there.
+
+```text
+worlds\<world>\characters\<name>\
+  battlecostume\
+    reduced_color_image.png     portrait
+    face_image.png              face
+    expressions\
+      smile.png                 expressions
+      angry.png
+      sad.png
+      surprised.png
+```
+
+| File | Where it shows | When it is missing |
+| --- | --- | --- |
+| `reduced_color_image.png` | The portrait in a conversation with a party member, and on the character sheet | Portrait and expressions stay the usual pictures |
+| `face_image.png` | The face in the party list at the bottom right | The face stays the usual picture |
+| `expressions\<expression>.png` | Expressions during a conversation (with `347_conversation_expressions` or `404_party_talk`) | The battle outfit portrait is shown for that expression |
+
+- Only characters with pictures are changed.
+  A character without a `battlecostume` folder keeps the usual pictures
+- Match the size of the file with the same name the game made (directly under the character's folder)
+- Name expression files after the expression names of `347_conversation_expressions` (lower case).
+  If you added expressions in `343_stable_diffusion`, those names work too.
+  You can also move expression pictures drawn by `343_` here
+- When the battle outfit has no picture for an expression, the usual clothes' expression is not mixed in
+- `343_stable_diffusion` does not draw battle outfit pictures.
+  Redrawing the usual portrait does not change the pictures in `battlecostume`
+- Deleting the character's images from the game's settings screen deletes the `battlecostume` folder too.
+  Keep the original files somewhere else
+
+#### When the pictures change
+
+- From setting out on a quest until the quest ends or is abandoned
+- Outside quests too, from the start of a battle until it ends
+- Right after you put or replace a picture, it takes effect the next time that picture is shown again (starting a conversation, opening the character sheet, or a quest or battle starting)
+
+There are no settings.
+
+#### Troubleshooting
+
+- Nothing changes: check that the folder is named `battlecostume` and the files are named as in the table above.
+  If `out\quest_outfit_portraits.log` has a line `<name>: outfit battlecostume`, that character's pictures are being replaced
+- Expressions do not change: check that `347_conversation_expressions` is enabled and that `battlecostume\expressions\` has a png with the same name
+- Still in the battle outfit in town: look for a line `<name>: usual clothes` in the same log.
+  If there is none, start the conversation again or reopen the character sheet
+- An expression you put does not show: if `quest_costume_portraits`, the mod this one grew out of, is installed alongside, expressions are picked by its rules again.
+  The same log has a `WARN` line. Remove the `quest_costume_portraits` folder

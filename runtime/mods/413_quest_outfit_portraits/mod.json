@@ -1,0 +1,15 @@
+{
+  "entry": "quest_outfit_portraits.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Characters wear the battle outfit pictures you prepared during quests and battles",
+    "ja": "依頼中と戦闘中は、用意した戦闘服の絵に替える"
+  },
+  "description": {
+    "en": "During quests and battles, a character whose folder has a `battlecostume` folder is shown with the pictures placed there: the portrait in conversations and on the character sheet, the face in the party list, and the expressions chosen by the conversation mods. Back in town the usual pictures return. You prepare the pictures; this mod draws nothing",
+    "ja": "人物のフォルダに `battlecostume` フォルダを作って絵を置くと、依頼中と戦闘中だけその絵を見せる。替わるのは、会話とキャラクターシートの立ち絵、仲間欄の顔、会話の MOD が選ぶ表情。街へ戻ればふだんの絵に戻る。絵は自分で用意する（この MOD は描かない）"
+  },
+  "version": "1",
+  "author": "ANDO SUMMER, R01/Flossian"
+}

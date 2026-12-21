@@ -9,6 +9,10 @@
   消す   … clear は表情の一覧のファイルと印だけ消し、ほかの物は残す
   一覧   … 描く側が登録した一覧（追加の表情）に、説明・名前の見分けが従う
   判定   … plan が描く・名前を変える・消す表情を、印のタグと id から見分ける
+  自分で置いた絵 … 印（PNG の tEXt）の無い絵は、元の絵と照らさずに見せ、消さず、描く対象から外す。
+                   印を書く前の版の差分は、source.json に載っていれば描く側のものとして扱う
+
+差分のファイルは、描く側が書いたものとして印つきの png で置く（`drawn`）。印の無いものは `write` で置く。
 """
 import io
 import os
@@ -46,6 +50,280 @@ def write(path, body):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with io.open(path, "wb") as fh:
         fh.write(body)
+
+
+def chunk(kind, data):
+    return len(data).to_bytes(4, "big") + kind + data + b"\0\0\0\0"
+
+
+def png(body=b"", texts=()):
+    """塊の並びだけ png の形をしたファイルの中身（絵としては開けない。印の読み取りは塊の頭しか見ない）。"""
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", b"\0" * 13)
+    for key, value in texts:
+        out += chunk(b"tEXt", key.encode("latin-1") + b"\0" + value.encode("latin-1"))
+    return out + chunk(b"IDAT", body) + chunk(b"IEND", b"")
+
+
+def drawn(path, body=b""):
+    """描く側が書いた差分（印つき）。"""
+    write(path, png(body, [(expressions.MARK_KEY, expressions.MARK_VALUE)]))
+
+
+def placed_checks():
+    print("自分で置いた絵")
+    base = tempfile.mkdtemp(prefix="expressions_placed_")
+    try:
+        folder = os.path.join(base, "characters", "carol")
+        portrait = os.path.join(folder, expressions.SOURCE)
+        write(portrait, b"portrait")
+        smile, angry = expressions.variant_path(folder, "smile"), expressions.variant_path(folder, "angry")
+
+        marked = os.path.join(base, "marked.png")
+        drawn(marked, b"x")
+        check("印つきの png を見分ける", expressions.generated(marked) is True)
+        plain = os.path.join(base, "plain.png")
+        write(plain, png(b"x", [("Software", "paint"), ("Comment", expressions.MARK_KEY)]))
+        check("印の無い png（ほかの tEXt は在る）は印なし", expressions.generated(plain) is False)
+        write(os.path.join(base, "not.png"), b"not a png at all")
+        check("png でないファイル・無いファイルは印なし",
+              expressions.generated(os.path.join(base, "not.png")) is False
+              and expressions.generated(os.path.join(base, "missing.png")) is False)
+        drawn(plain, b"xy")
+        check("書き直したら読み直す", expressions.generated(plain) is True)
+
+        # 印（source.json）の無い人物に、自分で絵を置く
+        write(smile, png(b"my smile"))
+        check("印の無い絵は自分で置いた絵", expressions.is_placed(folder, "smile") is True
+              and expressions.placed(folder) == ["smile"])
+        check("source.json が無くても見せる", expressions.image(folder, "smile") == smile)
+        check("置いていない表情は見せない", expressions.image(folder, "angry") is None)
+        check("ふだんの顔は置いても見せない（ゲームの立ち絵）",
+              expressions.image(folder, expressions.NEUTRAL) is None)
+        write(expressions.variant_path(folder, "unknown_face"), png(b"x"))
+        check("一覧に無い名前は見せない", expressions.image(folder, "unknown_face") is None)
+        write(portrait, b"portrait redrawn")
+        check("立ち絵が描き直されても見せる", expressions.image(folder, "smile") == smile)
+
+        wanted = [{"name": e, "tags": e} for e in expressions.VARIANTS]
+        check("印が合わなければ全部描き直し（描く側が自分で置いた表情を外す）",
+              expressions.plan(folder, wanted) is None and expressions.needs(folder, wanted) is True)
+        expressions.clear(folder)
+        check("clear は自分で置いた絵を消さない", os.path.isfile(smile))
+        now = expressions.stamp(folder)
+        for e in ("angry", "sad", "surprised"):
+            drawn(expressions.variant_path(folder, e), e.encode())
+        expressions.seal(folder, now, names=["angry", "sad", "surprised"],
+                         tags=dict((e, e) for e in expressions.VARIANTS))
+        record = expressions._record(folder)
+        check("seal は渡した表情だけ載せる", record["expressions"] == ["angry", "sad", "surprised"], record)
+        check("載せた差分が全部印つきなら marked", record.get("marked") is True, record)
+        check("描いた差分と自分で置いた絵を両方見せる",
+              expressions.image(folder, "smile") == smile and expressions.image(folder, "angry") == angry)
+        got = expressions.plan(folder, wanted)
+        check("自分で置いた表情は描かない・消さない",
+              got == {"keep": ["angry", "sad", "surprised"], "draw": [], "rename": [], "remove": [], "stale": {}},
+              got)
+        check("描き揃っていれば手を入れない", expressions.needs(folder, wanted) is False)
+
+        # 描く側が描いた表情を、自分の絵で置き換える（印つきの回の source.json）
+        write(angry, png(b"my angry"))
+        check("印つきの回に載った表情でも、印の無い絵は自分で置いた絵",
+              expressions.is_placed(folder, "angry") is True and expressions.image(folder, "angry") == angry)
+        got = expressions.plan(folder, wanted)
+        check("置き換えた表情は keep にも remove にも入らない",
+              got["keep"] == ["sad", "surprised"] and not got["remove"] and not got["draw"], got)
+        expressions.tidy(folder, got)
+        expressions.clear(folder)
+        check("clear は描いた差分と source.json だけ消す",
+              os.path.isfile(smile) and os.path.isfile(angry)
+              and not os.path.isfile(expressions.variant_path(folder, "sad"))
+              and not os.path.isfile(os.path.join(expressions.folder_of(folder), expressions.SEAL)))
+
+        # 全部を自分で置いた人物
+        for e in ("sad", "surprised"):
+            write(expressions.variant_path(folder, e), png(e.encode()))
+        check("全部置いてあれば手を入れない（source.json は無いまま）",
+              expressions.needs(folder, wanted) is False and expressions.sealed(folder) is None)
+        check("追加の表情が一覧に増えたら、その表情だけ描く人物になる",
+              expressions.needs(folder, wanted + [{"name": "shy", "tags": "shy"}]) is True)
+
+        # 印を書く前の版が描いた差分（印なし・source.json に載っている）
+        old = os.path.join(base, "characters", "dave")
+        write(os.path.join(old, expressions.SOURCE), b"dave portrait")
+        for e in expressions.VARIANTS:
+            write(expressions.variant_path(old, e), png(e.encode()))
+        from instantale_modloader import write_json
+        write_json(os.path.join(expressions.folder_of(old), expressions.SEAL),
+                   {"source": expressions.SOURCE, "sha1": expressions.stamp(old),
+                    "expressions": list(expressions.VARIANTS), "complete": True})
+        check("前の版の差分は描く側のもの（自分で置いた絵にしない）", expressions.placed(old) == [])
+        check("前の版の差分は今までどおり見せる",
+              expressions.image(old, "smile") == expressions.variant_path(old, "smile"))
+        got = expressions.plan(old, [{"name": e, "tags": e} for e in expressions.VARIANTS])
+        check("前の版の差分は描き直さない", got["keep"] == list(expressions.VARIANTS) and not got["draw"], got)
+        expressions.seal(old, expressions.stamp(old))
+        check("印の無い差分が残る回は marked を書かない", "marked" not in expressions._record(old))
+        check("names を省いた seal は、前と同じく置き場に在る差分を全部載せる",
+              expressions._record(old)["expressions"] == list(expressions.VARIANTS))
+        write(os.path.join(old, expressions.SOURCE), b"dave portrait redrawn")
+        check("前の版の差分は、立ち絵が描き直されたら見せない", expressions.image(old, "smile") is None)
+        expressions.clear(old)
+        check("前の版の差分は clear で消える",
+              not any(os.path.isfile(expressions.variant_path(old, e)) for e in expressions.VARIANTS))
+        now = expressions.stamp(old)
+        for e in expressions.VARIANTS:
+            drawn(expressions.variant_path(old, e), e.encode())
+        expressions.seal(old, now)
+        check("描き直した後は marked", expressions._record(old).get("marked") is True)
+
+        # 描きかけで止まった回（印つきの差分だけが在り、source.json が無い）
+        half = os.path.join(base, "characters", "erin")
+        write(os.path.join(half, expressions.SOURCE), b"erin portrait")
+        drawn(expressions.variant_path(half, "smile"), b"half")
+        check("描きかけの差分は自分で置いた絵にしない・見せない",
+              expressions.is_placed(half, "smile") is False and expressions.image(half, "smile") is None)
+        check("描きかけの人物は描き直す", expressions.needs(half, wanted) is True)
+
+        # 印の読み取りの端の形
+        mark = expressions.MARK_KEY.encode("latin-1") + b"\0" + expressions.MARK_VALUE.encode("latin-1")
+        head = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", b"\0" * 13)
+        late = os.path.join(base, "late.png")
+        write(late, head + chunk(b"IDAT", b"x" * 9000) + chunk(b"tEXt", mark) + chunk(b"IEND", b""))
+        check("絵の中身の後ろに在る印も読む", expressions.generated(late) is True)
+        after = os.path.join(base, "after.png")
+        write(after, head + chunk(b"IDAT", b"x") + chunk(b"IEND", b"") + chunk(b"tEXt", mark))
+        cut = os.path.join(base, "cut.png")
+        write(cut, head + (10 ** 9).to_bytes(4, "big") + b"IDAT" + b"x")
+        other = os.path.join(base, "other.png")
+        write(other, head + chunk(b"iTXt", mark) + chunk(b"zTXt", mark) + chunk(b"IEND", b""))
+        check("終わりの塊の後ろ・途中で切れた png・ほかの種類の塊は印なし",
+              not expressions.generated(after) and not expressions.generated(cut)
+              and not expressions.generated(other))
+
+        def legacy_person(name):
+            """印を書く前の版が描き揃えた人物（印なしの4枚と marked の無い source.json）。"""
+            where = os.path.join(base, "characters", name)
+            write(os.path.join(where, expressions.SOURCE), name.encode())
+            for e in expressions.VARIANTS:
+                write(expressions.variant_path(where, e), png(e.encode()))
+            write_json(os.path.join(expressions.folder_of(where), expressions.SEAL),
+                       {"source": expressions.SOURCE, "sha1": expressions.stamp(where),
+                        "expressions": list(expressions.VARIANTS), "complete": True})
+            return where
+
+        real_remove = os.remove
+        locked = set()
+
+        def remove(path):
+            if os.path.normcase(os.path.abspath(path)) in locked:
+                raise PermissionError(13, "in use", path)
+            return real_remove(path)
+
+        def lock(path):
+            locked.add(os.path.normcase(os.path.abspath(path)))
+
+        os.remove = remove
+        try:
+            # 前の版の差分を clear が1枚消し損ねる（ほかのプログラムが開いている）
+            who = legacy_person("frank")
+            keep = expressions.variant_path(who, "smile")
+            write(os.path.join(who, expressions.SOURCE), b"frank redrawn")
+            lock(keep)
+            expressions.clear(who)
+            record = expressions._record(who)
+            check("消し損ねた前の版の差分は legacy に載る",
+                  os.path.isfile(keep) and record is not None and record.get("legacy") == ["smile"]
+                  and record.get("expressions") == [], record)
+            check("消し損ねた差分は自分で置いた絵にしない・見せない",
+                  expressions.is_placed(who, "smile") is False and expressions.image(who, "smile") is None)
+            check("消し損ねの印は元の絵の印を持たない（全部描き直す人物のまま）",
+                  expressions.sealed(who) is None and expressions.complete(who) is False
+                  and expressions.plan(who, wanted) is None and expressions.needs(who, wanted) is True)
+            rest = [e for e in expressions.VARIANTS if e != "smile"]
+            for e in rest:
+                drawn(expressions.variant_path(who, e), e.encode())
+            expressions.seal(who, expressions.stamp(who), names=rest, complete=False)
+            record = expressions._record(who)
+            check("seal は消せない差分を legacy に引き継ぎ、marked を書かない",
+                  record.get("legacy") == ["smile"] and "marked" not in record
+                  and record["expressions"] == rest, record)
+            write(os.path.join(who, expressions.SOURCE), b"frank redrawn again")
+            check("立ち絵を描き直しても、消し損ねた差分を見せない",
+                  expressions.is_placed(who, "smile") is False and expressions.image(who, "smile") is None)
+            got = expressions.plan(who, wanted, expressions.sealed(who))
+            check("消し損ねた表情は描く対象に入る（自分で置いた絵として外さない）",
+                  got is not None and got["draw"] == ["smile"] and got["keep"] == rest, got)
+            locked.clear()
+            expressions.seal(who, expressions.stamp(who), names=rest, complete=False)
+            record = expressions._record(who)
+            check("消せるようになった回の seal が片付けて marked を書く",
+                  not os.path.isfile(keep) and "legacy" not in record and record.get("marked") is True, record)
+
+            # 顔が見つからない回（clear の後、差分の無い印）
+            who = legacy_person("gina")
+            keep = expressions.variant_path(who, "angry")
+            write(os.path.join(who, expressions.SOURCE), b"gina redrawn")
+            lock(keep)
+            expressions.clear(who)
+            expressions.seal(who, expressions.stamp(who), names=[])
+            record = expressions._record(who)
+            check("差分の無い印も消し損ねを引き継ぐ",
+                  record.get("legacy") == ["angry"] and "marked" not in record
+                  and expressions.is_placed(who, "angry") is False and expressions.image(who, "angry") is None,
+                  record)
+            locked.clear()
+
+            # 一覧から外れた表情を tidy が消し損ねる
+            who = legacy_person("hugo")
+            keep = expressions.variant_path(who, "sad")
+            rest = [e for e in expressions.VARIANTS if e != "sad"]
+            got = expressions.plan(who, [{"name": e, "tags": e} for e in rest])
+            check("前の版の差分も、一覧から外れたら消す対象", got["remove"] == ["sad"] and got["keep"] == rest, got)
+            lock(keep)
+            expressions.tidy(who, got)
+            expressions.seal(who, expressions.stamp(who), names=rest)
+            record = expressions._record(who)
+            check("tidy が消し損ねた差分も legacy に載り、自分で置いた絵にならない",
+                  record.get("legacy") == ["sad"] and expressions.is_placed(who, "sad") is False, record)
+            locked.clear()
+        finally:
+            os.remove = real_remove
+
+        # source.json が在るのに読めない
+        who = legacy_person("iris")
+        write(os.path.join(who, expressions.SOURCE), b"iris redrawn")
+        write(os.path.join(expressions.folder_of(who), expressions.SEAL), b"{broken")
+        check("source.json が読めない間は、印の無い絵を自分で置いた絵にしない・見せない",
+              expressions.placed(who) == [] and expressions.image(who, "smile") is None
+              and expressions.needs(who, wanted) is True)
+
+        # names を省いた seal は、自分で置いた絵も載せる（描く側は names を渡す）
+        who = os.path.join(base, "characters", "jane")
+        write(os.path.join(who, expressions.SOURCE), b"jane")
+        write(expressions.variant_path(who, "smile"), png(b"mine"))
+        expressions.seal(who, expressions.stamp(who))
+        check("names を省いた seal に載った絵は描く側のものになる",
+              expressions._record(who)["expressions"] == ["smile"] and expressions.is_placed(who, "smile") is False)
+
+        # 前の版の差分での名前の変更・タグの変更
+        who = legacy_person("kate")
+        record = dict(expressions._record(who), expressions=list(expressions.VARIANTS) + ["pout"],
+                      tags=dict((e, e) for e in list(expressions.VARIANTS) + ["pout"]), ids={"pout": "x1"})
+        write(expressions.variant_path(who, "pout"), png(b"pout"))
+        write_json(os.path.join(expressions.folder_of(who), expressions.SEAL), record)
+        rows = [{"name": e, "tags": e} for e in expressions.VARIANTS]
+        rows[0] = dict(rows[0], tags="changed")
+        got = expressions.plan(who, rows + [{"name": "shy", "tags": "pout", "id": "x1"}])
+        check("前の版の差分でも、名前の変更とタグの変更を見分ける",
+              got["rename"] == [("pout", "shy")] and got["draw"] == [expressions.VARIANTS[0]]
+              and got["stale"] == {expressions.VARIANTS[0]: expressions.VARIANTS[0]} and not got["remove"], got)
+        write(expressions.variant_path(who, "shy"), png(b"my shy"))
+        got = expressions.plan(who, rows + [{"name": "shy", "tags": "pout", "id": "x1"}])
+        check("名前の変更の行き先に自分で置いた絵が在れば、変えずに前の名前を消す",
+              not got["rename"] and got["remove"] == ["pout"], got)
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+        expressions.reset()
 
 
 def main():
@@ -88,7 +366,7 @@ def main():
         stamp = expressions.stamp(folder)
         check("印は元の絵の中身の SHA-1", isinstance(stamp, str) and len(stamp) == 40, stamp)
         for name in expressions.VARIANTS:
-            write(expressions.variant_path(folder, name), name.encode())
+            drawn(expressions.variant_path(folder, name), name.encode())
         check("印を書くまでは差分を返さない（描いている途中）", expressions.image(folder, "smile") is None)
         check("印を書ける", expressions.seal(folder, stamp) is True and expressions.sealed(folder) == stamp)
         check("印の合う差分を返す", expressions.image(folder, "smile") == expressions.variant_path(folder, "smile"))
@@ -105,7 +383,7 @@ def main():
         check("差分の無い印も書ける（顔が見つからない人物。描く側が同じ元の絵に描き直しを繰り返さない）",
               expressions.seal(folder, now) is True and expressions.sealed(folder) == now
               and expressions.image(folder, "smile") is None)
-        write(expressions.variant_path(folder, "smile"), b"left by an older job")
+        drawn(expressions.variant_path(folder, "smile"), b"left by an older job")
         check("印に載っていない表情の差分は、置き場に在っても返さない（前の立ち絵の仕事が後から書いた差分）",
               expressions.image(folder, "smile") is None)
         expressions.seal(folder, now, names=["smile"], complete=False)
@@ -118,7 +396,7 @@ def main():
             for _ in range(5):
                 expressions.image(folder, "smile")
             check("印が変わらない間は source.json を読み直さない", len(loads) <= 1, loads)
-            write(expressions.variant_path(folder, "angry"), b"angry")
+            drawn(expressions.variant_path(folder, "angry"), b"angry")
             expressions.seal(folder, now, names=["angry"], complete=False)     # 同じ大きさの書き直し
             check("印を書き直したら読み直す（同じ大きさでも）",
                   expressions.image(folder, "smile") is None
@@ -165,7 +443,7 @@ def main():
         write(portrait, b"portrait")
         stamp = expressions.stamp(folder)
         for e in expressions.VARIANTS:
-            write(expressions.variant_path(folder, e), e.encode())
+            drawn(expressions.variant_path(folder, e), e.encode())
         expressions.seal(folder, stamp)
         widget = Widget(portrait)
         got = expressions.show(widget, folder, "smile", portrait)
@@ -177,7 +455,7 @@ def main():
         expressions.show(widget, folder, "neutral", portrait)
         check("ふだんの顔ならゲームの立ち絵に戻す", widget.source == portrait, widget.source)
         time.sleep(0.01)
-        write(expressions.variant_path(folder, "smile"), b"smile redrawn")
+        drawn(expressions.variant_path(folder, "smile"), b"smile redrawn")
         os.utime(expressions.variant_path(folder, "smile"), ns=(time.time_ns(), time.time_ns() + 10 ** 9))
         expressions.show(widget, folder, "smile", portrait)
         check("前に見せた後に描き直された差分は、キャッシュを捨てて読み直す",
@@ -186,7 +464,7 @@ def main():
         left, right = Widget(portrait), Widget(portrait)
         expressions.show(left, folder, "angry", portrait)
         expressions.show(right, folder, "angry", portrait)
-        write(expressions.variant_path(folder, "angry"), b"angry redrawn")
+        drawn(expressions.variant_path(folder, "angry"), b"angry redrawn")
         os.utime(expressions.variant_path(folder, "angry"), ns=(time.time_ns(), time.time_ns() + 2 * 10 ** 9))
         expressions.show(left, folder, "angry", portrait)
         expressions.show(right, folder, "angry", portrait)
@@ -239,7 +517,7 @@ def main():
         check("印が無ければ None（全部描く）", expressions.plan(person, wanted) is None
               and expressions.needs(person, wanted))
         for e in ("smile", "angry", "shy"):
-            write(expressions.variant_path(person, e), e.encode())
+            drawn(expressions.variant_path(person, e), e.encode())
         expressions.seal(person, now, names=["smile", "angry", "shy"], tags=tags, ids={"shy": "x1"})
         got = expressions.plan(person, wanted)
         check("描き揃っていれば何もしない",
@@ -271,7 +549,7 @@ def main():
         expressions.seal(person, now, names=[])
         check("顔が見つからなかった印には何もしない",
               expressions.plan(person, wanted) == {"keep": [], "draw": [], "rename": [], "remove": [], "stale": {}})
-        write(expressions.variant_path(person, "pout"), b"pout")
+        drawn(expressions.variant_path(person, "pout"), b"pout")
         expressions.seal(person, now, names=["pout"])
         expressions.clear(person)
         check("clear は印に載った追加の表情も消す（一覧にも印にも無いファイルは残す）",
@@ -281,6 +559,7 @@ def main():
         shutil.rmtree(base, ignore_errors=True)
         expressions.reset()
 
+    placed_checks()
     print()
     if failures:
         print("FAILED: {}".format(", ".join(failures)))

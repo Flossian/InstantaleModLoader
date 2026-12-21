@@ -13,6 +13,8 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、表情の一覧�
                                stamp = expressions.stamp(folder)     元の絵の印（描き始める前に取る）
                                expressions.clear(folder)             前の差分を消す
                                expressions.variant_path(folder, e)   差分を書く場所
+                               expressions.MARK_KEY / MARK_VALUE     差分の png に書く印（PNG の tEXt）
+                               expressions.is_placed(folder, e)      遊ぶ側が自分で置いた絵か（描かない・消さない）
                                expressions.seal(folder, stamp, names, complete, tags, ids)
                                                                      描き終えたら印を書く（描けない人物は差分の無い印）
                                expressions.complete(folder)          印が描き揃った回のものか（欠けたら描き直す）
@@ -25,6 +27,12 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、表情の一覧�
 差分は元の絵（`generated_image.png`）から描くので、描き終えたら元の絵の印（SHA-1）を `source.json` に書く。
 `image` は今の元の絵の印と合うときだけ差分を返す。
 立ち絵がどの経路で描き直されても（再生成のボタン・ほかの MOD）、古い差分を見せない。
+
+同じ置き場に、遊ぶ側が自分で用意した絵（`expressions\<表情>.png`）も置ける。
+描く側は自分の描いた png に印（`MARK_KEY`）を書き、印の無い png は自分で置いた絵として扱う。
+自分で置いた絵は、元の絵の印と照らさずにいつも見せ、描く側は消さず、その表情を描かない（`is_placed`）。
+印を書く前の版が描いた差分には印が無いので、`source.json` に名前の載った差分は描く側のものとして扱う
+（`source.json` の `marked` が真なら、載った差分は全部印つき。以後は印だけで見分ける）。
 
 宣言は持ち主ごとに1つ（同じ持ち主の宣言は差し替える）。
 宣言した ctx が用済み（`ctx.superseded()`）になった宣言は数えない（`talk_affinity` と同じ）。
@@ -45,6 +53,7 @@ import re
 import sys
 
 from . import alive
+from . import outfits
 from . import saves
 from . import state
 from . import ui
@@ -72,6 +81,12 @@ SOURCE = "generated_image.png"
 
 #: 元の絵の印を書くファイル（差分の置き場の下）。
 SEAL = "source.json"
+
+#: 描く側が差分の png に書く印（PNG の tEXt の鍵と値）。印の無い差分は、遊ぶ側が自分で置いた絵。
+MARK_KEY = "Instantale-Expression"
+MARK_VALUE = "generated"
+
+_PNG_HEAD = b"\x89PNG\r\n\x1a\n"
 
 STORE_ATTR = "_instantale_expressions"
 
@@ -249,6 +264,69 @@ def variant_path(character_folder, expression):
     return os.path.join(folder_of(character_folder), "{}.png".format(expression))
 
 
+def generated(path):
+    """png に描く側の印（`MARK_KEY`）が在るか。無い・読めない・png でないなら False。
+
+    ファイルの番号・大きさ・更新時刻が同じあいだは読み直さない（`image` は会話の返事のたびに呼ばれる）。
+    読むのは塊の頭だけで、絵の中身は読み飛ばす。見るのは鍵だけで、値（`MARK_VALUE`）は見ない。
+    """
+    try:
+        st = os.stat(path)
+    except (OSError, TypeError, ValueError):
+        return False
+    key = (os.path.normcase(os.path.abspath(path)), st.st_ino, st.st_size, st.st_mtime_ns)
+    marks = _store().setdefault("marks", {})
+    if key in marks:
+        return marks[key]
+    found = False
+    want = MARK_KEY.encode("latin-1")
+    try:
+        with open(path, "rb") as fh:
+            if fh.read(len(_PNG_HEAD)) == _PNG_HEAD:
+                while True:
+                    head = fh.read(8)
+                    if len(head) < 8 or head[4:] == b"IEND":
+                        break
+                    length = int.from_bytes(head[:4], "big")
+                    if head[4:] == b"tEXt" and length <= 4096:
+                        if fh.read(length).partition(b"\0")[0] == want:
+                            found = True
+                            break
+                        fh.seek(4, 1)
+                    else:
+                        fh.seek(length + 4, 1)
+    except OSError:
+        return False
+    if len(marks) > 1024:
+        marks.clear()
+    marks[key] = found
+    return found
+
+
+def is_placed(character_folder, expression):
+    """その表情の差分が、遊ぶ側が自分で置いた絵か（絵が在り、描く側の印が無い）。
+
+    印を書く前の版が描いた差分は印が無いので、`source.json` に名前が載っていて（`expressions` か、
+    消し損ねた差分の `legacy`）、その `source.json` が印つきの回のもの（`marked`）でなければ、
+    描く側の差分として扱う（False）。`source.json` が在るのに読めない間も False（前の版の差分かを
+    見分けられないので、見せない側に倒す）。
+    """
+    if not character_folder or not isinstance(expression, str) or not NAME_PATTERN.match(expression):
+        return False
+    path = variant_path(character_folder, expression)
+    if not os.path.isfile(path) or generated(path):
+        return False
+    record = _record(character_folder)
+    if record is None:
+        return not os.path.exists(os.path.join(folder_of(character_folder), SEAL))
+    return record.get("marked") is True or expression not in _owned(record)
+
+
+def placed(character_folder, among=None):
+    """自分で置いた絵の在る表情の名前。`among` を省けば今の一覧（`variants()`）から探す。"""
+    return [e for e in (variants() if among is None else among) if is_placed(character_folder, e)]
+
+
 def stamp(character_folder):
     """元の絵の印（中身の SHA-1）。元の絵が無い・読めないなら None。
 
@@ -328,6 +406,12 @@ def seal(character_folder, source_stamp, names=None, complete=True, tags=None, i
 
     `names` はこの印で見せる表情（省けば、いま置き場に在る差分）。`image` は印に載った表情だけ返すので、
     前の立ち絵の仕事が後から書いた差分が残っていても見せない。
+    載せる差分が全部印つき（`generated`）なら `marked` を真で書く。
+    前の `source.json` が描く側のものとしていた印の無い差分（印を書く前の版のもの）が、`names` から外れて
+    置き場に残っていれば消す。消せなければ名前を `legacy` に引き継ぎ、その回は `marked` を書かない
+    （見せないが、自分で置いた絵とも扱わない。`is_placed`）。
+    渡された `names` はそのまま載せる（載った差分は描く側のものとして扱う）。描く側は、自分で置いた絵
+    （`is_placed`）の表情を `names` に入れない（`plan` の返す並びには入っていない）。
     `complete` は、描くはずの表情を描き揃えたか（偽なら描く側が次に描き直す。`complete`）。
     `tags` は表情ごとの描いたタグ、`ids` は追加の表情の id（`plan` がタグの変更と名前の変更を見分ける）。
     差分が1枚も無い印も書ける（顔が見つからない人物。描く側が同じ元の絵に描き直しを繰り返さないため）。
@@ -343,6 +427,11 @@ def seal(character_folder, source_stamp, names=None, complete=True, tags=None, i
     names = ([e for e in order if e in names]
              + [e for e in names if e not in order and isinstance(e, str) and NAME_PATTERN.match(e)])
     body = {"source": SOURCE, "sha1": source_stamp, "expressions": names, "complete": bool(complete)}
+    legacy = _leftovers(character_folder, names)
+    if legacy:
+        body["legacy"] = legacy
+    elif all(generated(variant_path(character_folder, e)) for e in names):
+        body["marked"] = True
     if tags is not None:
         body["tags"] = dict((e, str(tags[e])) for e in names if e in tags)
     if ids:
@@ -350,24 +439,74 @@ def seal(character_folder, source_stamp, names=None, complete=True, tags=None, i
     return write_json(os.path.join(folder_of(character_folder), SEAL), body)
 
 
-def _recorded(character_folder):
-    """印に載った表情の名前（読めなければ空）。"""
-    got = (_record(character_folder) or {}).get("expressions")
+def _names_in(record, key):
+    got = (record or {}).get(key)
     if not isinstance(got, list):
         return []
     return [e for e in got if isinstance(e, str) and NAME_PATTERN.match(e)]
 
 
+def _recorded(character_folder):
+    """印に載った表情の名前（読めなければ空）。"""
+    return _names_in(_record(character_folder), "expressions")
+
+
+def _owned(record):
+    """印が描く側のものとしている名前（見せる表情と、消し損ねた前の版の差分）。"""
+    return list(dict.fromkeys(_names_in(record, "expressions") + _names_in(record, "legacy")))
+
+
+def _leftovers(character_folder, keep, record=None):
+    """印の無い描く側の差分のうち、`keep` に無く置き場に残っているものを消し、消せなかった名前を返す。
+
+    印つきの回（`marked`）の `source.json` の人物では、印の無い絵は自分で置いた絵なので何もしない。
+    """
+    record = _record(character_folder) if record is None else record
+    if record is None or record.get("marked") is True:
+        return []
+    left = []
+    for name in _owned(record):
+        path = variant_path(character_folder, name)
+        if name in keep or not os.path.isfile(path) or generated(path):
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            left.append(name)
+    return left
+
+
 def clear(character_folder):
-    """前の差分と印を消す（基本表情・今の一覧・印に載った表情のファイルと `source.json` だけ。ほかの物は触らない）。"""
+    """前の差分と印を消す（基本表情・今の一覧・印に載った表情のファイルと `source.json` だけ。ほかの物は触らない）。
+
+    自分で置いた絵（`is_placed`）は消さない。
+    印の無い描く側の差分（印を書く前の版のもの）を消せなかったときは、`source.json` を消さずに、
+    その名前を `legacy` に載せた、元の絵の印の無いものに書き換える（何も見せず、次の `seal` が引き継ぐ。
+    消すと、残った差分が自分で置いた絵と見分けられなくなる）。
+    """
     if not character_folder:
         return
-    known = dict.fromkeys(list(VARIANTS) + list(variants()) + _recorded(character_folder))
-    for name in [SEAL] + ["{}.png".format(e) for e in known]:
+    record = _record(character_folder)
+    known = dict.fromkeys(list(VARIANTS) + list(variants()) + _owned(record))
+    # 見分けは `source.json` を消す前に済ませる（印の無い前の版の差分は、載っているかで見分ける）
+    known = [e for e in known if not is_placed(character_folder, e)]
+    left = []
+    for name in known:
+        path = variant_path(character_folder, name)
         try:
-            os.remove(os.path.join(folder_of(character_folder), name))
+            os.remove(path)
         except OSError:
-            pass
+            if os.path.isfile(path) and not generated(path):
+                left.append(name)
+    if left:
+        from . import write_json
+        body = {"source": SOURCE, "sha1": "", "expressions": [], "complete": False, "legacy": left}
+        if write_json(os.path.join(folder_of(character_folder), SEAL), body):
+            return
+    try:
+        os.remove(os.path.join(folder_of(character_folder), SEAL))
+    except OSError:
+        pass
 
 
 def plan(character_folder, wanted, source_stamp=None):
@@ -381,19 +520,22 @@ def plan(character_folder, wanted, source_stamp=None):
     - 名前の変わった追加の表情（印の id が同じで、前の名前を今は使っていない）は、タグが同じならファイル名を変えるだけ
     - 印に載っていて今の一覧に無い表情は消す
     - 顔が見つからなかった印（表情が空で揃っている）は何もしない（立ち絵が描き直されるまで描かない）
+    - 自分で置いた絵の在る表情（`is_placed`）は、描かない・名前を変えない・消さない（どの並びにも入れない）
     """
     stamp_now = source_stamp or stamp(character_folder)
     record = _record(character_folder) or {}
     if not stamp_now or record.get("sha1") != stamp_now:
         return None
-    have = _recorded(character_folder)
+    recorded = _recorded(character_folder)
+    have = [e for e in recorded if not is_placed(character_folder, e)]
     out = {"keep": [], "draw": [], "rename": [], "remove": [], "stale": {}}
-    if not have and record.get("complete", True) is not False:
+    if not recorded and record.get("complete", True) is not False:
         return out
     tags = record.get("tags") if isinstance(record.get("tags"), dict) else None
     ids = record.get("ids") if isinstance(record.get("ids"), dict) else {}
     rows = [row for row in wanted or () if isinstance(row, dict) and isinstance(row.get("name"), str)]
     names_now = set(row["name"] for row in rows)
+    rows = [row for row in rows if not is_placed(character_folder, row["name"])]
     used = set()
 
     def same_tags(old, row):
@@ -425,11 +567,17 @@ def plan(character_folder, wanted, source_stamp=None):
 
 
 def needs(character_folder, wanted):
-    """差分に手を入れる人物か（元の絵があり、印が合わないか、描く・名前を変える・消す表情がある）。"""
+    """差分に手を入れる人物か（元の絵があり、印が合わないか、描く・名前を変える・消す表情がある）。
+
+    描くはずの表情の全部に自分で置いた絵が在る人物は、印が合わなくても手を入れない（描く表情が無い）。
+    """
     if stamp(character_folder) is None:
         return False
     got = plan(character_folder, wanted)
-    return got is None or any(got[key] for key in ("draw", "rename", "remove"))
+    if got is None:
+        names = [row.get("name") for row in wanted or () if isinstance(row, dict)]
+        return not names or any(not is_placed(character_folder, name) for name in names)
+    return any(got[key] for key in ("draw", "rename", "remove"))
 
 
 def tidy(character_folder, planned):
@@ -456,12 +604,15 @@ def image(character_folder, expression):
     """今の立ち絵に合う差分のパス。ふだんの顔・無い・元の絵と合わないなら None。
 
     None のときは見せる側がゲームの立ち絵をそのまま見せる。
+    自分で置いた絵（`is_placed`）は、元の絵と照らさずに返す。
     """
     if not character_folder or not is_name(expression) or expression == NEUTRAL:
         return None
     path = variant_path(character_folder, expression)
     if not os.path.isfile(path):
         return None
+    if is_placed(character_folder, expression):
+        return path
     record = _record(character_folder) or {}
     now = stamp(character_folder)
     if now is None or now != record.get("sha1"):
@@ -500,6 +651,8 @@ def show(widget, character_folder, expression, base):
     """部品の絵を、その人物の表情の差分（ふだんの顔・差分が無いなら `base`）に替える。メインスレッドで呼ぶ。
 
     部品がほかの人物の絵を出しているとき（`shows` が偽）は触らない。
+    服装を決める MOD が居て（`outfits`・TECH.md §3.3.46）、その人物が服装の立ち絵を持つ場面では、
+    表情もふだんの顔もその服装のフォルダから引く。
     見せる絵が前に見せたときから描き直されていたら（更新時刻が違う）、キャッシュを捨てて読み直す。
     替えた・読み直した絵のパスを返す。何もしなければ None。
     """
@@ -509,9 +662,25 @@ def show(widget, character_folder, expression, base):
         source = getattr(widget, "source", None)
     except Exception:
         return None
-    if not shows(source, character_folder):
+    if not shows(source, character_folder) and not (outfits.owners() and outfits.shows(source, character_folder)):
         return None
-    want = image(character_folder, expression) or base
+    folder, dressed_base = outfits.route(character_folder, base)
+    if folder != character_folder:
+        # 服装のフォルダの表情は、在れば出す（印も `source.json` も見ない。`outfits.variant`）
+        return put(widget, outfits.variant(folder, expression) or dressed_base)
+    return put(widget, image(character_folder, expression) or base)
+
+
+def put(widget, want):
+    """部品の絵を `want` に替える。メインスレッドで呼ぶ。
+
+    見せる絵が前に見せたときから書き直されていたら（更新時刻が違う）、キャッシュを捨てて読み直す。
+    替えた・読み直した絵のパスを返す。何もしなければ None。
+    `show` と `outfits.dress` が同じ控えを使う。
+    """
+    if widget is None or not want:
+        return None
+    source = getattr(widget, "source", None)
     try:
         mtime = os.stat(want).st_mtime_ns
     except OSError:

@@ -7653,6 +7653,7 @@ txt2img→img2img で描いているときは、2つ目まで描き終えた画�
 置き場は立ち絵と同じフォルダの `expressions\`。
 ここでは ON / OFF を持たない。
 表情を見せる MOD を外すと描かない。
+同じ置き場に自分で用意した絵を置いた表情は、描かず、置いた絵を消さない（置き方は `347_conversation_expressions` の説明）。
 
 - 一括生成では、立ち絵に続けて描く
 - 一括生成では、ゲームの仕事が済んだ後に、立ち絵が既にあって差分の無い人物へ差分だけ描く（立ち絵は描き直さない）。
@@ -8070,6 +8071,28 @@ AI が返事を書いた後に、その台詞に合う表情を選ぶ。
 
 表情の立ち絵は、ゲームの立ち絵と同じフォルダ（`worlds\<世界>\characters\<名前>\expressions\`）に置かれる。
 立ち絵を描き直すと、前の表情は使われなくなる。
+
+#### 自分で用意した絵を使う
+
+表情の立ち絵は、外部の画像生成や手描きで用意した絵でもよい。
+同じフォルダに、表情の名前の png を置く。
+
+```text
+worlds\<世界>\characters\<名前>\expressions\
+  smile.png  angry.png  sad.png  surprised.png
+```
+
+- 置いた絵は、その表情が選ばれたときにそのまま出る。
+  大きさはゲームの立ち絵（`reduced_color_image.png`）に合わせる
+- 343 は、置いてある表情を描かず、置いた絵を消さない。
+  置いていない表情だけ描く
+- 343 を入れていなくても出る。
+  選ばれるのは、343 が無ければ基本の4つ、343 が在れば 343 の設定でタグのある表情
+- 立ち絵を描き直しても、置いた絵はそのまま出る。
+  合わなくなったら自分で差し替える
+- 343 に描かせ直したい表情は、置いた絵を消す
+- 343 が前に描いた表情を自分の絵で上書きした場合、立ち絵を描き直す・その表情のタグを変える・その表情を一覧から外すと、その絵も消えることがある。
+  描き直した後に置き直せば残る
 
 #### 困ったとき
 
@@ -8930,7 +8953,7 @@ epic 以上のアイテムには、特殊効果が1つ付く（付くレア度�
 `mod.json` の `"kind"` が名乗る（提供された計測 MOD は 2xx に入る。`223_` がそれ）。
 取り込みの際にこちらの環境へ合わせて調整しており、経緯は各 MOD の説明にある。
 
-この節の `401_battle_character_context`・`402_party_inventory_transfer`・`403_npc_social_memory`・`404_party_talk`・`405_regional_economy`・`406_user_role_fix`・`407_npc_starting_equipment`・`408_visual_changes_based_on_equipment` は MoririnJP 様の提供。うち `404_party_talk`・`405_regional_economy`・`406_user_role_fix` はこちらとの共同。 この節の `409_fix_crafted_item_type`・`410_weapon_skill_chance`・`411_equipment_bonuses` は わさの 様の提供（こちらとの共同）。 この節の `412_miniboss_before_boss` は ANDO SUMMER 様の提供（こちらとの共同）。
+この節の `401_battle_character_context`・`402_party_inventory_transfer`・`403_npc_social_memory`・`404_party_talk`・`405_regional_economy`・`406_user_role_fix`・`407_npc_starting_equipment`・`408_visual_changes_based_on_equipment` は MoririnJP 様の提供。うち `404_party_talk`・`405_regional_economy`・`406_user_role_fix` はこちらとの共同。 この節の `409_fix_crafted_item_type`・`410_weapon_skill_chance`・`411_equipment_bonuses` は わさの 様の提供（こちらとの共同）。 この節の `412_miniboss_before_boss`・`413_quest_outfit_portraits` は ANDO SUMMER 様の提供（こちらとの共同）。
 
 ### `401_battle_character_context`: 戦闘の審判へ同行者の人物と装備を見せる
 
@@ -10075,3 +10098,62 @@ MOD を外しても、品の説明欄の「筋力 +3」「会心: 15%」など�
 - 中ボスと戦わずに最終ボスが出た: 同じログの `passed:` の行に理由が出る。
   `no miniboss remains` は中ボスがもう残っていない、`already brought out once` は一度出した中ボスがまだ残っている、それ以外は AI の返答を書き換えられなかった
 - ログに行が無い: AI が最終ボスへ進めたターンがまだ無い
+
+### `413_quest_outfit_portraits`: 依頼中と戦闘中は、用意した戦闘服の絵に替える
+
+依頼に出ている間と戦闘の間だけ、人物の絵を、自分で用意した戦闘服の絵に替える。
+街へ戻ればふだんの絵に戻る。
+絵は自分で用意する。
+この MOD は絵を描かない。
+
+#### 絵の置き方
+
+人物のフォルダ（`worlds\<世界>\characters\<名前>\`）の下に `battlecostume` フォルダを作り、絵を置く。
+
+```text
+worlds\<世界>\characters\<名前>\
+  battlecostume\
+    reduced_color_image.png     立ち絵
+    face_image.png              顔の絵
+    expressions\
+      smile.png                 表情
+      angry.png
+      sad.png
+      surprised.png
+```
+
+| ファイル | 出る場所 | 無いとき |
+| --- | --- | --- |
+| `reduced_color_image.png` | 仲間との会話の立ち絵、キャラクターシートの立ち絵 | 立ち絵も表情もふだんの絵のまま |
+| `face_image.png` | 右下の仲間欄の顔 | 顔はふだんの絵のまま |
+| `expressions\<表情>.png` | 会話中の表情（`347_conversation_expressions`・`404_party_talk` を入れているとき） | その表情のときは戦闘服の立ち絵を見せる |
+
+- 置いた人物だけ替わる。
+  `battlecostume` フォルダの無い人物はふだんの絵のまま
+- 絵の大きさは、ゲームが作った同じ名前のファイル（人物のフォルダの直下）に合わせる
+- 表情のファイル名は、`347_conversation_expressions` の表情の名前と同じにする（小文字）。
+  `343_stable_diffusion` で表情を足しているなら、その名前でも置ける。
+  `343_` に描かせた表情の絵を移して置いてもよい
+- 戦闘服の表情が無いときに、ふだんの服の表情を混ぜることはしない
+- `343_stable_diffusion` は戦闘服の絵を描かない。
+  ふだんの立ち絵を描き直しても、`battlecostume` の絵は変わらない
+- ゲームの設定画面でその人物の画像を削除すると、`battlecostume` フォルダも一緒に消える。
+  絵の元のファイルは別の場所に残しておく
+
+#### いつ替わるか
+
+- 依頼を受けて出発したときから、依頼を終える・放棄するまで
+- 依頼の外でも、戦闘が始まってから終わるまで
+- 絵を置いた・差し替えた直後は、次にその絵が出し直されるとき（会話を始める・キャラクターシートを開く・依頼や戦闘が始まる）に反映される
+
+設定は無い。
+
+#### 困ったとき
+
+- 替わらない: フォルダ名が `battlecostume`、ファイル名が上の表のとおりかを確かめる。
+  `out\quest_outfit_portraits.log` に `<名前>: outfit battlecostume` の行が出ていれば、その人物の絵を替えている
+- 表情が変わらない: `347_conversation_expressions` が有効か、`battlecostume\expressions\` に同じ名前の png が在るかを確かめる
+- 街でも戦闘服のまま: 同じログに `<名前>: usual clothes` の行が出るかを見る。
+  出ないときは、会話を始め直すかキャラクターシートを開き直す
+- 置いたはずの表情が出ない: この MOD の元になった `quest_costume_portraits` を一緒に入れていると、表情の絵の選び方がそちらの決まりに戻る。
+  同じログに `WARN` の行が出る。`quest_costume_portraits` のフォルダを外す

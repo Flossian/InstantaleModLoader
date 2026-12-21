@@ -649,17 +649,25 @@ REPLACE_RETRIES = 5
 REPLACE_RETRY_WAIT = 0.05
 
 
-def save_replacing(image, path):
+def save_replacing(image, path, text=None):
     """隣に書いてから差し替える（見せる側が書きかけを読まないため）。
 
     一時ファイルの名前は毎回変える（同じ絵へ2本が同時に書いても混ざらない）。
+    `text` は png に書き込む文字の情報（`{鍵: 値}`。表情差分の印。ローダの窓口の `expressions.MARK_KEY`）。
     """
     folder = os.path.dirname(path)
     os.makedirs(folder, exist_ok=True)
     handle, temp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=folder)
     os.close(handle)
     try:
-        image.save(temp, format="PNG")
+        if text:
+            from PIL import PngImagePlugin
+            info = PngImagePlugin.PngInfo()
+            for key, value in text.items():
+                info.add_text(str(key), str(value))
+            image.save(temp, format="PNG", pnginfo=info)
+        else:
+            image.save(temp, format="PNG")
         for _ in range(REPLACE_RETRIES - 1):
             try:
                 os.replace(temp, path)
