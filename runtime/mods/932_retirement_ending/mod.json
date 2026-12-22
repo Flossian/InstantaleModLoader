@@ -1,0 +1,15 @@
+{
+  "entry": "retirement_ending.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Retire from adventuring to reach an ending",
+    "ja": "冒険者を引退してエンディングを迎える"
+  },
+  "description": {
+    "en": "Adds \"Retire from adventuring\" to the guild. Write in your own words how you want to spend the rest of your life, and the game writes your epilogue from it, without buying a citizenship. The screen after buying a citizenship also tells you that you can type your own way of life there.",
+    "ja": "ギルドに「冒険者を引退する」を足す。残された人生をどう生きたいかを自由に書くと、市民権などを買わなくても、そこからエピローグが書かれてエンディングになる。市民権などを買った後の画面にも、生き方を自由に書けることを一行で出す。"
+  },
+  "version": "1",
+  "author": "R01/Flossian"
+}
