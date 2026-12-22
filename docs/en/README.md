@@ -76,6 +76,8 @@ It downloads lite (about 10 MB) if the large files such as images have not chang
 
 - Copy the contents of the folder in lite over your install folder.
   If the hash in the name of `assets-<ハッシュ>.zip` (`<ハッシュ>` is the hash) on the Release page differs from `digest` in your `runtime\assets.json`, or you do not have that file, copy assets over in the same way
+- After a manual update, your settings and records are kept, but every disabled MOD is enabled again.
+  Note which ones are disabled beforehand, and disable them again after updating
 - Even if you deleted images of `128_item_image_variety`, the update stays lite and the images do not come back.
   To restore them, delete `runtime\assets.json` before updating
 
@@ -195,4 +197,4 @@ If you are asked to collect logs, turn on `Run` → `Debug Mode` and reproduce t
 `tools\rebalance_saved_bgm.py`, which fixes the BGM imbalance of existing saves, is the only tool that rewrites save files directly.
 By default it only shows the result without writing, and it makes a backup when it does write.
 
-<!-- ja-source: 0=da39a3ee5e 1=2608037bcd 2:1=4f7cfb3b73 3:2=2d86c785a9 4:2.1=03faed9446 5:2.2=5ae807d4d8 6:2.3=0fd9b0c92f 7:2.4=958efa58fb 8:2.5=82c306e0cb 9:3=51802ed089 10:4=792aff4b56 11:4.1=4b32f737fa 12:4.2=377fa52344 13:4.3=e6823a1964 14:5=e53e326b73 15:5.1=41574e7584 16:5.2=6a4ccb8d3e -->
+<!-- ja-source: 0=da39a3ee5e 1=2608037bcd 2:1=4f7cfb3b73 3:2=2d86c785a9 4:2.1=03faed9446 5:2.2=5ae807d4d8 6:2.3=0fd9b0c92f 7:2.4=c035fbe467 8:2.5=82c306e0cb 9:3=51802ed089 10:4=792aff4b56 11:4.1=4b32f737fa 12:4.2=377fa52344 13:4.3=e6823a1964 14:5=e53e326b73 15:5.1=41574e7584 16:5.2=6a4ccb8d3e -->
