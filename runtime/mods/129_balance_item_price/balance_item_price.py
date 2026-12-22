@@ -184,7 +184,7 @@ VALUE_EXP = 1.3
 # 種別ごとに「どの能力値を値段の軸にするか」。
 # ここに無い種別は value 軸。
 # 鍵は原文で持ち、品からはローダの `items.attr_get` で読む
-# （英語の世界の品の `Attack` / `Defense` / `Heal` / `Skill` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+# （英語の世界の品の `Attack` / `Defense` / `Heal` / `Skill` も同じ鍵と読む。TECH.md §3.3.40 の「アイテムの属性のキー」）。
 STAT_KEY_BY_TYPE = {
     "weapon": ("攻撃力", STAT_EXP_EQUIP),
     "wearable": ("防御力", STAT_EXP_EQUIP),

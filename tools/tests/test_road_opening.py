@@ -1174,7 +1174,7 @@ for name in os.listdir(MODS_DIR):
 check("mark key unique", not any('"mod_road_opening"' in src for src in others.values()))
 # 控えのフォルダを**自分の控えとして**持つのは 325_ だけ。読むだけの相手
 # （`WorldStore(..., own=False)`。`314_` の距離補正が `roads` の hops を読む）は
-# 同じ名前を書いてよい（TECH.md §3.2.3 の「同じファイルを読んで繋がる」）。
+# 同じ名前を書いてよい（TECH.md §3.2.3）。
 check("state dir unique",
       not any('"road_opening"' in src and "own=False" not in src
               for src in others.values()))

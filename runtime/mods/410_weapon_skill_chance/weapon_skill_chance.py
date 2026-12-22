@@ -122,7 +122,7 @@ TYPE_WORDS = {"instant_damage": "ダメージ", "instant_heal": "回復", "buff"
 PRICE_KEYS = ("買価", "売価", "buy price", "sell price", "Buy price", "Sell price")
 
 # 品の鍵は原文で持ち、品に在る綴りはローダの `items.attr_key` で引く
-# （英語の世界の品の `Skill` / `Buy Price` / `Sell Price` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+# （英語の世界の品の `Skill` / `Buy Price` / `Sell Price` も同じ鍵と読む。TECH.md §3.3.40 の「アイテムの属性のキー」）。
 # `SKILL_LABELS` と `PRICE_KEYS` は名前を引く側のために残す。
 SKILL_NAME = "スキル"
 PRICE_NAMES = ("買価", "売価")

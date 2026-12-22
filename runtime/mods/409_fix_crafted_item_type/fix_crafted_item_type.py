@@ -58,7 +58,7 @@ RIGHT_TYPE = "healing_item"
 
 # 本体と `134_` が書く鍵（綴りは `134_` の `HEAL_KEYS` / `BURDEN_KEYS` / `LABELS` と同じ）。
 # 品の鍵を探す・足すのはローダの `items.attr_key` / `items.attr_set` に原文を渡して行う
-# （英語の世界の品の `Heal` / `Fatigue` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+# （英語の世界の品の `Heal` / `Fatigue` も同じ鍵と読む。TECH.md §3.3.40 の「アイテムの属性のキー」）。
 # 2つの組と下の2つの印は、名前を引く側のために残す。
 HEAL_KEYS = ("回復", "recovery", "Recovery")
 BURDEN_KEYS = ("疲労負荷", "fatigue", "Fatigue", "fatigue burden")

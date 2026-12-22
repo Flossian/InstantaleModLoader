@@ -18,7 +18,7 @@
 - 場所は日本語の目印で指す。ローダが今の言語の文に引き直す。引き直す順は
   「目印そのもの → 手で直した表（`data/prompt_map_fixes.json`）→ プロンプトの地図（`data/prompt_map.json`。
   `tools/prompt_map.py` が exe から作る）→ ゲームの訳の表（`i18n.game_forms`。プロンプトに tr を通した文が入る所）」。
-- 目印が見つからなければ、その操作だけ何もしない。`modloader.log` に `prompts: … not found` の1行を、
+- 目印が見つからなければ、その操作だけ何もしない。`modloader.log` に `prompts: … could not find …; that edit was skipped` の1行を、
   持ち主・頼み・言語・目印の組ごとに1回書き、`misses()` で数える。
 
 足す文の言語は `p.lang`（この送信のプロンプトの言語。ru 表示では en）で選ぶ。
@@ -242,7 +242,7 @@ class Spot(object):
         return self.found and self._splice(self.end, self.end, "\n" + text)
 
     def before(self, text):
-        """前の行に `text` を足す（節なら見出しの行の前）。"""
+        """前の行に `text` を足す（節なら見出しの次の行、節の中身の前）。"""
         return self.found and self._splice(self.start, self.start, text + "\n")
 
     def replace(self, text):

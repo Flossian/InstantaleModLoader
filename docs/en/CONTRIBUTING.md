@@ -1,8 +1,5 @@
 # CONTRIBUTING: Contributing a MOD
 
-Read this if you want a MOD you made to be bundled.
-How to write a MOD is in [TECH.md](TECH.md); this document covers the license, what to prepare before sending, and the steps of taking it in.
-
 Besides having it bundled, you can also distribute a MOD yourself.
 
 | | Bundled | Distributed yourself |
@@ -12,8 +9,8 @@ Besides having it bundled, you can also distribute a MOD yourself.
 | Number | We renumber it | You decide |
 | How it is installed | It goes into the next release | The recipient installs it with `MOD を追加…` (Add MOD…) in the GUI |
 
-This document covers the bundled case.
-If you distribute it yourself, the only thing we ask is "[Avoid name collisions](#avoid-name-collisions)".
+If you distribute it yourself, the only thing we ask is "[Avoid name collisions](#avoid-name-collisions)"; everything else here applies to bundled MODs.
+How to write a MOD is in [TECH.md](TECH.md).
 
 ---
 
@@ -53,29 +50,29 @@ A template is in `runtime/mods/_template/`, which you can copy.
 
 | What to prepare | Where to look |
 |---|---|
-| `entry` / `api` / `kind` / `name` / `description` / `author` in `mod.json` | [TECH.md §3.1](TECH.md#31-the-minimal-form) |
-| The entry point is `def apply(ctx):` | [TECH.md §3.1](TECH.md#31-the-minimal-form) |
+| `entry` / `api` / `kind` / `name` / `description` / `author` in `mod.json` | TECH.md [§3.1](tech/mod-basics.md) |
+| The entry point is `def apply(ctx):` | TECH.md [§3.1](tech/mod-basics.md) |
 | Written in Python 3.10 syntax | The game embeds CPython 3.10. Syntax from 3.11 and later becomes an error at the moment of injection |
-| Writes only to `out\` (logs) and `state\` (persistent data) | [TECH.md §3.11](TECH.md#311-where-to-write-out-and-state) |
-| If it has settings, the `"settings"` declaration and the default values of the constants in the code match | [TECH.md §3.8](TECH.md#38-settings-that-can-be-changed-from-the-gui-ctxconfig) |
-| `python tools/check_mods.py` passes | [TECH.md §2.3](TECH.md#23-always-pass-the-static-check-toolscheck_modspy) |
-| The title is one sentence of "what happens when you install it". DOC.md holds only what the player needs | "Title and body" in [TECH.md §2.7](TECH.md#27-mod-documents-docmd) |
-| No history of testing or data from your play (world names, names of generated characters, save contents, paths on your own PC) is left in the source, DOC.md, or `mod.json` | [TECH.md §6.1](TECH.md#61-how-mods-and-the-loader-are-built) |
+| Writes only to `out\` (logs) and `state\` (persistent data) | TECH.md [§3.11](tech/files.md) |
+| If it has settings, the `"settings"` declaration and the default values of the constants in the code match | TECH.md [§3.8](tech/settings.md#38-settings-that-can-be-changed-from-the-gui-ctxconfig) |
+| `python tools/check_mods.py` passes | TECH.md [§2.3](tech/workflow.md#23-the-static-check-toolscheck_modspy) |
+| The title is one sentence of "what happens when you install it". DOC.md holds only what the player needs | "Title and body" in TECH.md [§2.7](tech/mod-docs.md) |
+| No history of testing or data from your play (world names, names of generated characters, save contents, paths on your own PC) is left in the source, DOC.md, or `mod.json` | TECH.md [§6.1](TECH.md#61-how-mods-and-the-loader-are-built) |
 
 You do not need to give it a number.
 We assign one when taking it in (see below).
 The folder name can be anything that tells what it is.
 
 `apply()` is called many times in one process, which easily causes bugs.
-Read [TECH.md §3.4 to §3.6](TECH.md#34-targeting-things-that-have-not-appeared-yet-deferral-and-reapplication) before sending.
+Read TECH.md [§3.4](tech/lifecycle.md#34-waiting-for-targets-that-do-not-exist-yet-deferral-and-reapplication) to TECH.md [§3.6](tech/lifecycle.md#36-one-time-initialization-ctxon_ready) before sending.
 
 What we most often fix when taking a MOD in are the following four.
-The reasons are in [TECH.md §6](TECH.md#6-notes-list-of-rules).
+The reasons are in TECH.md [§6](TECH.md#6-rules).
 
 - It rebuilds processing that the game itself has (computing values, drawing, generation)
 - The wrapper converts the arguments it received into positional arguments before passing them to `orig`
 - It reads `ctx` values such as `ctx.mod_dir` inside a hook
-- It does not use shared components added after it was written ([TECH.md §5](TECH.md#5-shared-components)) or the loader's windows between MODs. This cannot be seen if your loader is old, so please tell us which version you based it on when you send it
+- It does not use shared components added after it was written (TECH.md [§5](TECH.md#5-shared-parts)) or the loader's windows between MODs. This cannot be seen if your loader is old, so please tell us which version you based it on when you send it
 
 ### Avoid name collisions
 
@@ -84,9 +81,9 @@ Make the following four strings different for each MOD.
 
 | What | Rule |
 |---|---|
-| The mark of your own buttons (the mark key) | Start it with `mod_` (`ui.MARK_PREFIX`). If it overlaps one used by a bundled MOD, `tools/check_mods.py` reports an error ([TECH.md §5.1.1](TECH.md#511-assembly)) |
+| The mark of your own buttons (the mark key) | Start it with `mod_` (`ui.MARK_PREFIX`). If it overlaps one used by a bundled MOD, `tools/check_mods.py` reports an error (TECH.md [§5.1.1](tech/ui.md#511-creating-a-screen)) |
 | Data kept in the process (attributes of `sys`) | Put `instantale` and your MOD's name in the name (bundled MODs mostly use the form `_instantale_<your name>_store`). Not checked |
-| The folder name in `state\` | Use your MOD's name. Do not create a folder when reading another MOD's data ([TECH.md §3.11](TECH.md#311-where-to-write-out-and-state)) |
+| The folder name in `state\` | Use your MOD's name. Do not create a folder when reading another MOD's data (TECH.md [§3.11](tech/files.md)) |
 | The log name and the LLM `manager_name` | Use your MOD's name |
 
 Reading another MOD's data and looking at marks it placed are the proper ways to cooperate in this loader (MODs do not import each other).
@@ -97,7 +94,7 @@ Declaring a name you share on purpose in `mod.json` tells it apart from a collis
 ```
 
 If two MODs use the same name without the declaration, `tools/check_mods.py` reports an error.
-The rule is in [TECH.md §3.2.3](TECH.md#323-mods-do-not-import-each-other-the-loaders-shared-modules-are-shared).
+The rule is in TECH.md [§3.2.3](tech/shared-code.md).
 
 ---
 
@@ -129,9 +126,9 @@ We do the following to the MOD you send.
 
 1. Assign a number.
    It goes into the `4xx` number range, which stands for contributions (a contributed probe MOD goes into `2xx`, matching its kind).
-   The meaning of the number ranges is in [TECH.md §3.2.2](TECH.md#322-number-ranges-of-the-bundled-mods)
+   The meaning of the number ranges is in TECH.md [§3.2.2](tech/load-order.md#322-number-ranges-of-the-bundled-mods)
 2. Fit it to the bundled environment.
-   The order of application relative to other MODs (`after` / `before` in `mod.json`), adjusting overlapping features, and rewriting it to use the loader's shared components ([TECH.md §5](TECH.md#5-shared-components)).
+   The order of application relative to other MODs (`after` / `before` in `mod.json`), adjusting overlapping features, and rewriting it to use the loader's shared components (TECH.md [§5](TECH.md#5-shared-parts)).
    Add its name to `runtime\mods\load_order.json` (without it, it does not appear in `docs/MODLIST.md`, and `tools/build_mods.py --check` reports an error)
 3. Write one offline test.
    `tools/tests/test_*.py`. It runs without the game, and CI runs all of them
@@ -147,7 +144,7 @@ A feature proposal (PR) to an existing MOD is the same: your name is added to th
 In this case it appears in "MODs with accepted proposals" in `docs/MODLIST.md` (`130_currency_unit` / `314_area_move_custom` are examples).
 
 What was changed in step 2 is recorded in that MOD's section of `docs/VERIFICATION.md` (DOC.md and `docs/MODS.md` hold only what the player needs, so it does not go there).
-The section for `409_fix_crafted_item_type` (VERIFICATION.md §3.104) is an example.
+The section for `409_fix_crafted_item_type` (VERIFICATION.md [§3.104](../verification/3.104.md)) is an example.
 
 ---
 
@@ -155,11 +152,11 @@ The section for `409_fix_crafted_item_type` (VERIFICATION.md §3.104) is an exam
 
 | What you want to know | Where to go |
 |---|---|
-| Making your first MOD (from getting the target name to injection) | [TECH.md §3.0](TECH.md#30-making-your-first-mod) |
-| Which part of the loader API is guaranteed to stay compatible | [TECH.md §3.9](TECH.md#39-the-loader-api-contract-api) |
+| Making your first MOD (from getting the target name to injection) | TECH.md [§3.0](TECH.md#30-making-your-first-mod) |
+| Which part of the loader API is guaranteed to stay compatible | TECH.md [§3.9](tech/api-contract.md) |
 | The game's own structure (function names, save format, LLM routes) | [GAME.md](GAME.md) |
-| Finding implementation examples in existing MODs | [TECH.md §7](TECH.md#7-catalog-of-implementation-examples) |
-| The list of notes | [TECH.md §6](TECH.md#6-notes-list-of-rules) |
+| Finding implementation examples in existing MODs | TECH.md [§7](TECH.md#7-examples) |
+| The list of notes | TECH.md [§6](TECH.md#6-rules) |
 | What the bundled MODs do | [MODS.md](MODS.md) / [MODLIST.md](MODLIST.md) |
 
-<!-- ja-source: 0=da39a3ee5e 1=548cb0a188 2=73c7708575 3=17f95f0688 4=f978bfd28c 5=a3b8305ec7 6=16fb7a4be0 7=35895e418c -->
+<!-- ja-source: 0=da39a3ee5e 1=0fc7f73a17 2=73c7708575 3=e3e0302234 4=27fa7f05b1 5=a3b8305ec7 6=18f26e68e0 7=1fb79b8ee8 -->

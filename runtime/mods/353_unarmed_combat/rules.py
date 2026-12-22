@@ -21,7 +21,7 @@ STAR_ABILITY = 2
 #: 籠手の品の `attributes['item_detail']`。
 GAUNTLETS = "gauntlets"
 #: 防具の能力値の名前（原文）。品からは `stat_of` がローダの `items.attr_get` で読む
-#: （英語の世界の品の `Defense` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+#: （英語の世界の品の `Defense` も同じ鍵と読む。TECH.md §3.3.40 の「アイテムの属性のキー」）。
 DEFENSE = "防御力"
 
 

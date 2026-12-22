@@ -5,7 +5,7 @@
 
 - 裁判の始まり（`TrialStartManager.execute`。衛兵に捕まる経路はどれもここを通る。GAME.md §2.20）の前に、
   仲間をゲーム自身の手順で解散させる（`remove_party_member` → 雇われた場所 `get_party_leave_facility` へ置き直す。
-  GAME.md §2.4 の「外す処理は書かない」）。牢を出ても戻らない。会いに行って雇い直す
+  GAME.md §2.4）。牢を出ても戻らない。会いに行って雇い直す
 - 服役の始まり（`prison` の `ImprisonmentStartManager.execute` の包み）と処刑場からの脱出の始まり（`rescue`）から、牢を出るまで
   （`prison_event("exit")`）は、ローダの窓口 `confinement` に閉じ込めていると返す（返すのは `cellmate` の登録）。
   ロードをまたいでも続くよう、世界×主人公の控え（`custody`）に持つ

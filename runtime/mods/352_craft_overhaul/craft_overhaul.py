@@ -896,7 +896,7 @@ def apply(ctx):
         head = "'no': {}, ".format(no) if no is not None else ""
         return "- {{{}'role': '{}', 'name': '{}', 'item_type': '{}', 'description': '{}', 'rarity': '{}'}}".format(
             head, ROLE_NAMES[role], info.get("name") or "", info.get("item_type") or "",
-            # 品の説明は材料なので切らない（TECH.md §5.3 の「材料は全文」）
+            # 品の説明は材料なので切らない（TECH.md §5.3）
             frames.short(str(info.get("description") or ""), None), rules.rarity_of(info.get("rarity")))
 
     def ask_ideas():

@@ -86,7 +86,7 @@ WEARABLE_KIND = {
 
 #: 本体が読む鍵と、そのとき比べる能力値。
 #: 能力値の名前は原文。品からは `stat_of` がローダの `items.attr_get` で読む
-#: （英語の世界の品の `Attack` / `Defense` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+#: （英語の世界の品の `Attack` / `Defense` も同じ鍵と読む。TECH.md §3.3.40 の「アイテムの属性のキー」）。
 GAME_KEYS = (("weapon", "攻撃力"), ("wearable", "防御力"))
 
 

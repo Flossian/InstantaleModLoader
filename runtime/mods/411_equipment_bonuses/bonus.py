@@ -28,7 +28,7 @@ EQUIPMENT_TYPES = ("weapon", "wearable")
 #: 品の鍵が値段の鍵かは `is_price_key` で見る（この組は名前を引く側のために残す）。
 PRICE_KEYS = ("買価", "売価", "buy price", "sell price", "Buy price", "Sell price")
 #: 値段の鍵の原文。品に在る綴りはローダの `items.attr_key` が引く
-#: （英語の世界の品の `Buy Price` / `Sell Price` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+#: （英語の世界の品の `Buy Price` / `Sell Price` も同じ鍵と読む。TECH.md §3.3.40 の「アイテムの属性のキー」）。
 PRICE_NAMES = ("買価", "売価")
 
 

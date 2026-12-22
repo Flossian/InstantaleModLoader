@@ -51,7 +51,7 @@ save 側は world 側の厳密な上位集合で、world 側にだけ在るも�
 
 ゲームが何を引き損なったかは例外自身が持っている。
 こちらは引き先も求め方も知らなくてよい
-（TECH.md §6.2「値の語彙を推測するくらいなら、語彙を知らずに済む経路を探す」）。
+（TECH.md §6.2）。
 
 ##### 埋め方
 
@@ -434,7 +434,7 @@ def _census(write, app):
     """`app` と `app.world` が持っている辞書を全部書き出す。
 
     素データが集まらなかったときに、名前から推測せずに置き場所を探すため
-    （TECH.md §6.3「属性は名前で推測せず `vars()` を全部出す」）。
+    （TECH.md §6.3）。
     """
     for label, owner in (("app", app),
                          ("app.world", frames.attr(app, "world", None))):

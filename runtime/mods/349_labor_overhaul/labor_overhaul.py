@@ -1819,7 +1819,7 @@ def apply(ctx):
             return fallback
 
         def field(name):
-            # 人物の欄は材料なので切らない（TECH.md §5.3 の「材料は全文」）
+            # 人物の欄は材料なので切らない（TECH.md §5.3）
             value = getattr(character, name, None)
             return frames.short(value.strip(), None) if isinstance(value, str) and value.strip() else "（不明）"
 

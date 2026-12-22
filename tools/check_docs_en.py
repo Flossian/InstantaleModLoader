@@ -7,15 +7,15 @@
     python tools/check_docs_en.py --stamp-from JA EN
                                                 訳したときの原文の写し JA で印を書く（訳している間に原文が直されたとき）
 
-組は `docs/README.md`・`TECH.md`・`GAME.md`・`CONTRIBUTING.md` と `docs/en/` の同じ名前、各 MOD の `DOC.md` と `DOC.en.md`。
+組は `docs/README.md`・`TECH.md`・`GAME.md`・`CONTRIBUTING.md`・`tech/*.md`・`game/*.md` と `docs/en/` の同じ名前、各 MOD の `DOC.md` と `DOC.en.md`。
 `docs/en/MODS.md`・`MODLIST.md` は `build_mods.py`・`list_mods.py` が組む生成物なのでここでは見ない。
 
 見ること:
 - 見出しの数・深さ・番号（`5.17` など）。`DOC.md` の1行目はフォルダ名
 - コードの塊の数と行数。日本語を含まない行は1字も変えない（コメントの和文だけ訳してよい）
 - 英数字だけのインラインコード（識別子・パス）は英語版にも残す
-- リンク先と § の参照の集合。英語版は `docs/en/` から見たリンクで書く（`DOC.en.md` も `docs/en/MODS.md` に綴じられる）。
-  原文のリンクは、英語版を持つ docs はそのまま、`en/` の付いたものは `en/` を外し、ほかは `../` を付けて読み替える
+- リンク先と § の参照の集合。英語版のリンクは、行き先に英語版が在れば英語版を、無ければ原文と同じファイルを指す。
+  `DOC.md` は `docs/MODS.md`、`DOC.en.md` は `docs/en/MODS.md` に綴じられるので、そこから見たリンクで書く
 - 表の行数
 - 英語版の地の文に日本語が残っていない（残すならインラインコードに入れる）
 - 末尾の印（`--stamp`）と今の原文の食い違い。原文を直した後に訳し直していない節を挙げる
@@ -29,6 +29,7 @@ import json
 import hashlib
 import io
 import os
+import posixpath
 import re
 import sys
 
@@ -40,8 +41,8 @@ MODS_DIR = os.path.join(ROOT, "runtime", "mods")
 
 #: 英語版を持つ docs。MODS・MODLIST は生成物、VERIFICATION は日本語だけ。
 DOC_PAIRS = ("README", "TECH", "GAME", "CONTRIBUTING")
-#: 英語版を持つ docs（英語版の中では同じフォルダの英語版を指す）。
-EN_TARGETS = ("README.md", "TECH.md", "GAME.md", "CONTRIBUTING.md", "MODS.md", "MODLIST.md")
+#: 中の `*.md` の全部が英語版を持つフォルダ。
+DOC_DIRS = ("tech", "game")
 
 STAMP = re.compile(r"^<!-- ja-source: (.*) -->\s*$")
 JP = re.compile(r"[　-ヿ㐀-鿿＀-￯]")
@@ -130,7 +131,8 @@ def inline_ascii(text: str) -> set:
     return found
 
 
-def links(text: str, english: bool) -> set:
+def links(text: str, base: str, english: bool) -> set:
+    """リンク先の集合（`docs/` から見たパス）。原文の側は、英語版が指すべき先に読み替える。"""
     out = set()
     for line in prose(text):
         if LANG_LINK.match(line):
@@ -139,13 +141,19 @@ def links(text: str, english: bool) -> set:
             path = target.split("#", 1)[0]
             if not path or path.startswith(("http://", "https://", "mailto:")):
                 continue
-            if not english:
-                if path.startswith("en/"):
-                    path = path[len("en/"):]
-                elif path.split("/", 1)[0] not in EN_TARGETS:
-                    path = "../" + path
-            out.add(path)
+            full = posixpath.normpath(posixpath.join(base, path))
+            if not english and os.path.exists(os.path.join(EN_DIR, full)):
+                full = "en/" + full
+            out.add(full)
     return out
+
+
+def link_base(path: str) -> str:
+    """そのファイルのリンクの起点（`docs/` から見たフォルダ）。綴じて使う `DOC*.md` は綴じた先。"""
+    if os.path.basename(path).startswith("DOC."):
+        return "en" if path.endswith(".en.md") else ""
+    rel = os.path.relpath(os.path.dirname(os.path.abspath(path)), DOCS_DIR)
+    return "" if rel == "." else rel.replace("\\", "/")
 
 
 def section_refs(text: str) -> set:
@@ -183,6 +191,8 @@ def compare(ja_path: str, en_path: str) -> list:
     """食い違いの文の一覧。空なら揃っている。"""
     if not os.path.isfile(en_path):
         return ["英語版が無い"]
+    if not os.path.isfile(ja_path):
+        return ["原文が無い"]
     ja, en_text = read(ja_path), read(en_path)
     en = body_of(en_text)
     problems = []
@@ -212,7 +222,7 @@ def compare(ja_path: str, en_path: str) -> list:
         problems.append("インラインコードが消えた: %s" % " ".join(lost[:8])
                         + (" ほか %d 件" % (len(lost) - 8) if len(lost) > 8 else ""))
 
-    lj, le = links(ja, False), links(en, True)
+    lj, le = links(ja, link_base(ja_path), False), links(en, link_base(en_path), True)
     if lj != le:
         problems.append("リンク先が違う（日本語だけ: %s / 英語だけ: %s）"
                         % (sorted(lj - le), sorted(le - lj)))
@@ -287,8 +297,9 @@ def stamp(en_path: str, ja_path: str = "") -> int:
 def ja_of(en_path: str) -> str:
     """英語版のパスから原文のパス（`docs/en/X.md` → `docs/X.md`、`DOC.en.md` → `DOC.md`）。"""
     full = os.path.abspath(en_path)
-    if os.path.normcase(os.path.dirname(full)) == os.path.normcase(EN_DIR):
-        return os.path.join(DOCS_DIR, os.path.basename(full))
+    rel = os.path.relpath(full, EN_DIR)
+    if not rel.startswith(".."):
+        return os.path.join(DOCS_DIR, rel)
     if en_path.endswith(".en.md"):
         return en_path[: -len(".en.md")] + ".md"
     raise SystemExit("英語版は docs/en/ の中か *.en.md: %s" % en_path)
@@ -297,6 +308,11 @@ def ja_of(en_path: str) -> str:
 def pairs() -> list:
     out = [(os.path.join(DOCS_DIR, n + ".md"), os.path.join(EN_DIR, n + ".md"))
            for n in DOC_PAIRS]
+    for folder in DOC_DIRS:
+        # どちらかにしか無いファイルも挙げる
+        names = {n for d in (DOCS_DIR, EN_DIR) if os.path.isdir(os.path.join(d, folder))
+                 for n in os.listdir(os.path.join(d, folder)) if n.endswith(".md")}
+        out += [(os.path.join(DOCS_DIR, folder, n), os.path.join(EN_DIR, folder, n)) for n in sorted(names)]
     # 配布する MOD だけ（`load_order.json` に在るもの。`build_mods.py` が綴じるのと同じ範囲）
     with io.open(os.path.join(MODS_DIR, "load_order.json"), encoding="utf-8") as fh:
         order = json.load(fh).get("order") or []

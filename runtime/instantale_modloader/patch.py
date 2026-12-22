@@ -765,8 +765,9 @@ def patch(target: str, *, alias_scan: Any = True, required: bool = True,
     ゲームがその名前を持っていれば差し替えずに降り、ゲームの関数が使われる。
     新設は台帳に `patch create` として載り、`UNRESOLVED` にも `WARN` にもしない。
     前の世代がこの形で新設した層だけが載っているときは、名前が無いものとして新設し直す。
-    別名の張り替えはしない（無かった名前を写し持つモジュールは無い）。持ち主のモジュールが無いときは
-    `required` に従う。
+    別名の張り替えはしない（無かった名前を写し持つモジュールは無い）。持ち主のモジュールが
+    未 import か import の途中なら、`required` に関わらず保留する。モジュールがあって持ち主のクラスが
+    無いときは `required` に従う。
 
     `generation` は呼んだ側の boot の世代（`ctx.patch` が渡す）。今の世代と違えば差し替えない（`_stale_caller`）。
     """

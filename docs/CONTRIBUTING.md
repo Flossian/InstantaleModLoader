@@ -1,19 +1,16 @@
 # CONTRIBUTING: MOD を提供する
 
-作った MOD を同梱に入れてほしいときに読む文書。
-MOD の書き方は [TECH.md](TECH.md) にあり、ここではライセンス・送る前に揃えるもの・取り込みの手順を扱う。
+MOD は、同梱のほかに自分で配布することもできる。
 
-MOD は同梱に入れるほかに、自分で配ることもできる。
-
-| | 同梱に入れる | 自分で配る |
+| | 同梱 | 自分で配布 |
 |---|---|---|
-| 配る人 | このプロジェクト | あなた |
+| 配布する人 | このプロジェクト | あなた |
 | 保守 | こちらが引き受ける（下記） | あなた |
 | 番号 | こちらが振り直す | 自分で決める |
-| 入れ方 | 次のリリースに入る | 受け取った人が GUI の `MOD を追加…` で入れる |
+| 導入方法 | 次のリリースに含まれる | 受け取った人が GUI の `MOD を追加…` で追加する |
 
-この文書は同梱に入れる場合を扱う。
-自分で配る場合に守ってほしいのは「[名前がぶつからないようにする](#名前がぶつからないようにする)」だけ。
+自分で配布する場合に守ってほしいのは「[名前がぶつからないようにする](#名前がぶつからないようにする)」だけで、ほかは同梱の場合の決まり。
+MOD の書き方は [TECH.md](TECH.md)。
 
 ---
 
@@ -53,29 +50,29 @@ my_mod/
 
 | 揃えるもの | 見るところ |
 |---|---|
-| `mod.json` に `entry` / `api` / `kind` / `name` / `description` / `author` | [TECH.md §3.1](TECH.md#31-最小の形) |
-| 入口が `def apply(ctx):` である | [TECH.md §3.1](TECH.md#31-最小の形) |
+| `mod.json` に `entry` / `api` / `kind` / `name` / `description` / `author` | TECH.md [§3.1](tech/mod-basics.md) |
+| 入口が `def apply(ctx):` である | TECH.md [§3.1](tech/mod-basics.md) |
 | Python 3.10 の構文で書く | ゲームに組み込まれているのが CPython 3.10。3.11 以降の構文は注入した時点でエラーになる |
-| 書き込み先が `out\`（ログ）と `state\`（永続データ）だけ | [TECH.md §3.11](TECH.md#311-書き込み先out-と-state) |
-| 設定を持つなら `"settings"` の宣言とコード側の定数の既定値が一致している | [TECH.md §3.8](TECH.md#38-gui-から変えられる設定ctxconfig) |
-| `python tools/check_mods.py` が通る | [TECH.md §2.3](TECH.md#23-静的検査toolscheck_modspyは必ず通す) |
-| タイトルが「入れると何が起きるか」の一文になっている。DOC.md は遊ぶ側に要ることだけ | [TECH.md §2.7](TECH.md#27-mod-の文書docmd) の「タイトルと本文」 |
-| ソース・DOC.md・`mod.json` に、検証の経過と遊んだデータ（世界名・生成された人物の名前・セーブの中身・自分の PC のパス）が残っていない | [TECH.md §6.1](TECH.md#61-mod-とローダの作り) |
+| 書き込み先が `out\`（ログ）と `state\`（永続データ）だけ | TECH.md [§3.11](tech/files.md) |
+| 設定を持つなら `"settings"` の宣言とコード側の定数の既定値が一致している | TECH.md [§3.8](tech/settings.md#38-gui-から変えられる設定ctxconfig) |
+| `python tools/check_mods.py` が通る | TECH.md [§2.3](tech/workflow.md#23-静的検査toolscheck_modspy) |
+| タイトルが「入れると何が起きるか」の一文になっている。DOC.md は遊ぶ側に要ることだけ | TECH.md [§2.7](tech/mod-docs.md) |
+| ソース・DOC.md・`mod.json` に、検証の経過と遊んだデータ（世界名・生成された人物の名前・セーブの中身・自分の PC のパス）が残っていない | TECH.md [§6.1](TECH.md#61-mod-とローダの実装) |
 
 番号は付けなくてよい。
 取り込むときにこちらで振る（下記）。
 フォルダ名は内容が分かる名前であれば何でもよい。
 
 `apply()` は1つのプロセスで何度も呼ばれ、不具合の原因になりやすい。
-送る前に [TECH.md §3.4〜§3.6](TECH.md#34-まだ現れていない対象を狙う保留と再適用) を読んでおくこと。
+送る前に TECH.md [§3.4](tech/lifecycle.md#34-まだ存在しない対象を待つ保留と再適用)〜[§3.6](tech/lifecycle.md#36-1回だけの初期化ctxon_ready) を読んでおくこと。
 
 取り込みでこちらが直すことが多いのは、次の4つ。
-理由は [TECH.md §6](TECH.md#6-注意点ルール一覧) にある。
+理由は TECH.md [§6](TECH.md#6-規約) にある。
 
 - ゲーム本体にある処理（値の計算・描画・生成）を自前で作り直している
 - ラッパーが受けた引数を位置引数に直して `orig` へ渡している
 - フックの中で `ctx.mod_dir` などの `ctx` の値を読んでいる
-- 書いた後に追加された共通部品（[TECH.md §5](TECH.md#5-共通部品)）や、他の MOD との窓口を使っていない。
+- 書いた後に追加された共通部品（TECH.md [§5](TECH.md#5-共通モジュール)）や、他の MOD との窓口を使っていない。
   手元のローダが古いと分からないので、送るときにどの版を元に書いたかを添えてほしい
 
 ### 名前がぶつからないようにする
@@ -85,9 +82,9 @@ MOD どうしが名前を共有すると、例外は出ずに片方の機能が�
 
 | 何 | 決まり |
 |---|---|
-| 自前ボタンのマーク（mark キー） | `mod_` で始めること（`ui.MARK_PREFIX`）。同梱が使っているものと重なれば `tools/check_mods.py` がエラーにする（[TECH.md §5.1.1](TECH.md#511-組み立て)） |
+| 自前ボタンのマーク（mark キー） | `mod_` で始めること（`ui.MARK_PREFIX`）。同梱が使っているものと重なれば `tools/check_mods.py` がエラーにする（TECH.md [§5.1.1](tech/ui.md#511-screen-の作成)） |
 | プロセス内に保持するデータ（`sys` の属性） | 名前に `instantale` と自分の MOD 名を入れる（同梱は `_instantale_<自分の名前>_store` の形が多い）。検査はしていない |
-| `state\` のフォルダ名 | 自分の MOD 名にする。他の MOD のデータを読むときはフォルダを作らないこと（[TECH.md §3.11](TECH.md#311-書き込み先out-と-state)） |
+| `state\` のフォルダ名 | 自分の MOD 名にする。他の MOD のデータを読むときはフォルダを作らないこと（TECH.md [§3.11](tech/files.md)） |
 | ログの名前・LLM の `manager_name` | 自分の MOD 名にする |
 
 他の MOD のデータを読む・相手が置いたマークを見るのは、このローダでの正しい連携の方法（MOD どうしは import しない）。
@@ -98,7 +95,7 @@ MOD どうしが名前を共有すると、例外は出ずに片方の機能が�
 ```
 
 宣言が無いまま同じ名前を2つの MOD が使うと `tools/check_mods.py` がエラーにする。
-規則は [TECH.md §3.2.3](TECH.md#323-mod-どうしは-import-しないローダの共通部品は共有する)。
+規則は TECH.md [§3.2.3](tech/shared-code.md)。
 
 ---
 
@@ -132,9 +129,9 @@ GitHub の Issue か Pull Request で受ける。
 
 1. 番号を振る。
    提供元を表す `4xx` の番号帯に入れる（提供された計測 MOD は種別どおり `2xx`）。
-   番号帯の意味は [TECH.md §3.2.2](TECH.md#322-同梱-mod-の番号帯)
+   番号帯の意味は TECH.md [§3.2.2](tech/load-order.md#322-同梱-mod-の番号帯)
 2. 同梱の環境に合わせる。
-   他の MOD との適用順（`mod.json` の `after` / `before`）、重なる機能の調整、ローダの共通部品（[TECH.md §5](TECH.md#5-共通部品)）を使う形への書き換え。
+   他の MOD との適用順（`mod.json` の `after` / `before`）、重なる機能の調整、ローダの共通部品（TECH.md [§5](TECH.md#5-共通モジュール)）を使う形への書き換え。
    `runtime\mods\load_order.json` に名前を載せる（載せないと `docs/MODLIST.md` に出ず、`tools/build_mods.py --check` がエラーになる）
 3. オフライン検証を1つ書く。
    `tools/tests/test_*.py`。
@@ -152,7 +149,7 @@ GitHub の Issue か Pull Request で受ける。
 この場合は `docs/MODLIST.md` の「提案を取り込んだ MOD」に出る（`130_currency_unit` / `314_area_move_custom` がこの例）。
 
 2 で変えた内容は `docs/VERIFICATION.md` のその MOD の節に記録する（DOC.md と `docs/MODS.md` は遊ぶ側に要ることだけを書くので、そちらには置かない）。
-`409_fix_crafted_item_type` の節（VERIFICATION.md §3.104）がその例。
+`409_fix_crafted_item_type` の節（VERIFICATION.md [§3.104](verification/3.104.md)）がその例。
 
 ---
 
@@ -160,9 +157,9 @@ GitHub の Issue か Pull Request で受ける。
 
 | 知りたいこと | 行き先 |
 |---|---|
-| 最初の MOD を作る（対象名の入手から注入まで） | [TECH.md §3.0](TECH.md#30-最初の-mod-を作る) |
-| ローダの API のうち互換性が保証される範囲 | [TECH.md §3.9](TECH.md#39-ローダ-api-の契約api) |
+| 最初の MOD を作る（対象名の入手から注入まで） | TECH.md [§3.0](TECH.md#30-最初の-mod-を作る) |
+| ローダの API のうち互換性が保証される範囲 | TECH.md [§3.9](tech/api-contract.md) |
 | ゲーム自身の構造（関数名・セーブ形式・LLM の経路） | [GAME.md](GAME.md) |
-| 既にある MOD の実装例を探す | [TECH.md §7](TECH.md#7-実装例カタログ) |
-| 注意点の一覧 | [TECH.md §6](TECH.md#6-注意点ルール一覧) |
+| 既にある MOD の実装例を探す | TECH.md [§7](TECH.md#7-実装例) |
+| 注意点の一覧 | TECH.md [§6](TECH.md#6-規約) |
 | 同梱 MOD が何をしているか | [MODS.md](MODS.md) / [MODLIST.md](MODLIST.md) |

@@ -132,6 +132,12 @@ jobs:
       - name: build_verification --check
         run: python tools/build_verification.py --check
 
+      # TECH.md と GAME.md は入口で、本文は docs/tech/・docs/game/ に話題ごとに置いてある。
+      # 目次と § のリンクは生成物。ソースと docs の `TECH.md §x`・`GAME.md §x` が
+      # 実在する見出しを指しているかも見る（番号だけで参照しているので、ここでしか気付けない）。
+      - name: build_docs --check
+        run: python tools/build_docs.py --check
+
       # tools/tests/test_*.py は全てゲーム不要（偽のゲームを差し込んで走る）。
       # **1本でも落ちたら失敗**。除外一覧は置かない ― 一度置くと、そこに
       # 積まれたものが直ったかどうか誰も見なくなる。
@@ -223,7 +229,8 @@ jobs:
           $docs = @(Get-ChildItem docs/*.md | Sort-Object Name | ForEach-Object { "docs/$($_.Name)" }) +
                   @(Get-ChildItem docs/verification/*.md | Sort-Object Name |
                     ForEach-Object { "docs/verification/$($_.Name)" }) +
-                  @(Get-ChildItem docs/en/*.md | Sort-Object Name | ForEach-Object { "docs/en/$($_.Name)" })
+                  @(foreach ($d in 'en', 'tech', 'game', 'en/tech', 'en/game') {
+                      Get-ChildItem "docs/$d/*.md" | Sort-Object Name | ForEach-Object { "docs/$d/$($_.Name)" } })
           $loader = @('LICENSE', 'NOTICE', 'InstantaleModLoader.bat', 'tools/gui.py', 'tools/lang/en.json',
                       'runtime/instantale_modloader/__init__.py',
                       'runtime/mods/_template/mod.json') + $docs

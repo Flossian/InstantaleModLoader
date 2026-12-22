@@ -32,7 +32,7 @@ APPRAISE_FIELDS = ("index", "usable", "part", "name", "description", "boost", "c
 APPRAISE_LIST = "items"
 THEME_FIELDS = ("theme", "title", "illegal")
 
-#: 世界の概要は材料なので切らない（TECH.md §5.3 の「材料は全文」）。
+#: 世界の概要は材料なので切らない（TECH.md §5.3）。
 #: 頼む字数（言語コード → 項目 → 字数）。`t.pick` で引く（表に無い言語は英語の値。前は日本語の値だった）。
 #: 英語は日本語の1字に2.5字ほどを当てた値（名前 12→30、説明 40→100、理由 20→50、題 8→20、違法の呼び方 4→12）。
 #: 受け取った側は題と違法の呼び方だけを切る（`rules.TEXT_LIMITS`。頼む字数より余らせてある）。

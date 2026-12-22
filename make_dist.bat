@@ -216,6 +216,12 @@ rem  The English versions sit under docs\en\ with the same names as the original
 rem  (TECH.md 2.7).
 md "%FULL%\docs\en" 2>nul
 copy /y "docs\en\*.md" "%FULL%\docs\en\" >nul || goto :copyfail
+rem  TECH.md and GAME.md are entry pages; their text is split by topic under
+rem  docs\tech\ and docs\game\ (and the same under docs\en\).
+for %%d in (tech game en\tech en\game) do (
+  md "%FULL%\docs\%%d" 2>nul
+  copy /y "docs\%%d\*.md" "%FULL%\docs\%%d\" >nul || goto :copyfail
+)
 
 rem ===========================================================================
 rem  full: mods
@@ -363,7 +369,7 @@ if defined PYEXE (
   rem compileall just created the caches we refuse to ship -- drop them again.
   for /d /r "%STAGE%" %%d in ("__pycache__") do if exist "%%d" rd /s /q "%%d"
 
-  rem  The English docs (README/TECH/GAME/CONTRIBUTING under docs\en\ and each mod's DOC.en.md)
+  rem  The English docs (everything under docs\en\ and each mod's DOC.en.md)
   rem  follow the Japanese originals and are brought up to date once per
   rem  release, not on every commit, so CI does not run this. A release is
   rem  where it stops: a missing translation, a broken structure, or a section
@@ -374,6 +380,17 @@ if defined PYEXE (
     echo.
     echo   ERROR: the English docs are behind the Japanese. Nothing was zipped.
     "%PYEXE%" %PYARGS% tools\check_docs_en.py
+    goto :fail
+  )
+
+  rem  The index and the section links in docs\TECH.md and docs\GAME.md are
+  rem  generated, and every "TECH.md 3.9"-style reference must land somewhere.
+  echo   docs index check ...
+  "%PYEXE%" %PYARGS% tools\build_docs.py --check >nul
+  if errorlevel 1 (
+    echo.
+    echo   ERROR: the docs index or a section reference is broken. Nothing was zipped.
+    "%PYEXE%" %PYARGS% tools\build_docs.py --check
     goto :fail
   )
 ) else (

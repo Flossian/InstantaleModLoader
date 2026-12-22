@@ -75,7 +75,7 @@ def unwrap(item):
     return item if inner is None or isinstance(inner, str) else inner
 
 
-# -- 品の属性の鍵を言語によらず読み書きする（TECH.md §3.3.40 の「品の属性の鍵」） --------------
+# -- 品の属性の鍵を言語によらず読み書きする（TECH.md §3.3.40 の「アイテムの属性のキー」） --------------
 #
 # ゲームは品の `attributes` の鍵を世界の言語で書く（英語の世界は `Attack` / `Buy Price` など）。
 # 綴りはゲームの訳の表（`scripts.languages:tr`）の原文の訳と同じなので、`i18n.game(原文)` で引ける。
@@ -186,7 +186,7 @@ def attr_spelling(attributes, name):
     """原文の鍵 `name` を `attr_set` が書くときの綴りを、書かずに返す。`attributes` が辞書でなければ None。
 
     品に在る綴り（`attr_key`）があればその綴り。無ければ `attr_set` と同じ決め方で選んだ綴り。
-    並びを組み直してから書く MOD が、綴りだけを先に知るための口（TECH.md §3.3.40 の「品の属性の鍵」）。
+    並びを組み直してから書く MOD が、綴りだけを先に知るための口（TECH.md §3.3.40 の「アイテムの属性のキー」）。
     """
     if not isinstance(attributes, dict):
         return None

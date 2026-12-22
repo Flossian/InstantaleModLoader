@@ -123,7 +123,7 @@ def bonus_rows(attributes):
     return out
 
 
-# ---------------------------------------------------------------- 品の鍵（TECH.md §3.3.40 の「品の属性の鍵」）
+# ---------------------------------------------------------------- 品の鍵（TECH.md §3.3.40 の「アイテムの属性のキー」）
 # 鍵の名前は原文（`STAT_KEYS` / `PRICE_KEYS`）で持ち、品に在る綴りはローダの `items.attr_key` で引く。
 # 英語の世界の品は `Attack` / `Defense` / `Buy Price` / `Sell Price` で書かれている。
 def is_named_key(key, names):

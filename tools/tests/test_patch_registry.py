@@ -469,7 +469,7 @@ def main():
     print("=== MOD 専用のログ（ctx.logger）===")
     # 同じ7行が42本の MOD に写されていて、
     # 時刻付き・印付き・時刻なし・錠付きの 4通りに枝分かれしていた（TECH.md
-    # §3.2.3「写して回るものはローダの語彙」）。
+    # §3.2.3）。
     ctx._mod = "300_gamma.py"
     for stale in ("logger_plain.log", "logger_tagged.log", "logger_bare.log"):
         try:

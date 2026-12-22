@@ -33,7 +33,7 @@ MODs of ours that took in a feature proposal (PR) from outside are in
 The credit at the start of a section is worded differently for each.
 
 "Settings" in each entry are the ones you can change from the `Settings` column of the MOD list window.
-How to change them is in [README.md, "Changing settings"](README.md#33-changing-settings).
+How to change them is in [README.md, "Choosing and configuring MODs"](README.md#22-choosing-and-configuring-mods).
 
 ## Recon and logging (0xx)
 

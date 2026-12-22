@@ -43,7 +43,7 @@ KIND_BY_DETAIL = {
 
 # 本体が書く鍵。日本語は実測、英語は本体同梱の `ready_made_items_english` の綴り。
 # 品の鍵の読み書きはローダの `items.attr_key` に原文（`HEAL` / `BURDEN`）を渡して行う
-# （英語の世界の品の `Heal` / `Fatigue` も同じ鍵と読む。TECH.md §3.3.40 の「品の属性の鍵」）。
+# （英語の世界の品の `Heal` / `Fatigue` も同じ鍵と読む。TECH.md §3.3.40 の「アイテムの属性のキー」）。
 # 2つの組は名前を引く側のために残す。
 HEAL_KEYS = ("回復", "recovery", "Recovery")
 BURDEN_KEYS = ("疲労負荷", "fatigue", "Fatigue", "fatigue burden")

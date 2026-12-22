@@ -69,7 +69,7 @@ PREAMBLE = r"""# MODS: 同梱している MOD
 節の頭の名乗りも別の文になる。
 
 各項の「設定」は GUI の `設定` 列から変えられるもの。
-変え方は [README.md の「設定の変え方」](README.md#33-設定の変え方)。"""
+変え方は [README.md の「MOD の選択と設定」](README.md#22-mod-の選択と設定)。"""
 
 #: 提供の帯の見出し。`render` が導入を差し込む目印にする。
 CONTRIB_HEAD = "## 提供（4xx）"
@@ -280,7 +280,7 @@ MODs of ours that took in a feature proposal (PR) from outside are in
 The credit at the start of a section is worded differently for each.
 
 "Settings" in each entry are the ones you can change from the `Settings` column of the MOD list window.
-How to change them is in [README.md, "Changing settings"](README.md#33-changing-settings)."""
+How to change them is in [README.md, "Choosing and configuring MODs"](README.md#22-choosing-and-configuring-mods)."""
 
 #: 帯の見出しの英語。並びと中身は `BANDS` のまま、見出しの字だけ替える。
 BAND_HEADS_EN = {

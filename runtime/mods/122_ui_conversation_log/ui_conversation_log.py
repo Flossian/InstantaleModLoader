@@ -86,7 +86,7 @@ VERIFICATION.md §3.21）。
 
 `hud.display_text`、`app.current_conversation_history`、`app.buttons`、セーブ。
 剥がす（`--unload`）とフックは外れるが、
-足したボタンはゲームのプロセスに残る（TECH.md §3.10 の「戻らないもの」）。
+足したボタンはゲームのプロセスに残る（TECH.md §3.10）。
 控えたログは `state/` に残る。
 消したいときはフォルダごと消せばよく、ゲームの側には何も残らない。
 """

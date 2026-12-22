@@ -68,7 +68,7 @@ TARGETS = {
 }
 LABELS = {kind: target.split(":", 1)[1] for kind, target in TARGETS.items()}
 
-#: 引数の並び（`frames.arg` の位置）。`self` を除く。GAME.md §2.10 の「1手ぶんの内訳」。
+#: 引数の並び（`frames.arg` の位置）。`self` を除く。GAME.md §2.10 の「1行動の処理の流れ」。
 BUILD_ARGS = ("app", "enemy_type", "enemy_content")
 ACTION_ARGS = ("character_key", "character_side", "battle_action")
 EFFECT_ARGS = ACTION_ARGS + ("effect_to_enemies",)
