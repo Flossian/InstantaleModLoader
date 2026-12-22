@@ -61,6 +61,7 @@ MIT で配っているが、著作権表示（LICENSE の Copyright 行）は提
         136_cloud_model_override（user role の補い。提供を受けて共同で仕上げた
                                  406_user_role_fix を取り込んだ）
         314_area_move_custom    （ワールド別の設定。PR #11）
+        335_player_portrait_regenerate（発想と処理の骨組み）
 
   * ANDO SUMMER 様
         322_battle_bgm          （ワールド別の設定）
@@ -164,7 +165,7 @@ Epic Games とは一切関係が無い。これらの企業・団体から承認
   * 動作中のゲームプロセスへコードを注入するという手法が、環境や規約の上で
     許されるかどうか
 
-いずれも docs/README.md の「導入する前に」に説明がある。**導入前にそちらを
+注入の手法は docs/README.md の §2.2 に説明がある。**導入前にそちらを
 読むこと。**
 
 
@@ -214,7 +215,9 @@ AUTHORS OF THE BUNDLED MODS
     MoririnJP                130_currency_unit (per-world settings, PR #11),
                              136_cloud_model_override (user role fix, taken
                                in from 406_user_role_fix, finished jointly),
-                             314_area_move_custom (per-world settings, PR #11)
+                             314_area_move_custom (per-world settings, PR #11),
+                             335_player_portrait_regenerate (the idea and the
+                               outline of the processing)
 
     ANDO SUMMER              322_battle_bgm (per-world settings)
 

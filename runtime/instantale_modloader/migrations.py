@@ -9,7 +9,7 @@
     DROPPED_SETTINGS  MOD から外した設定。残った値を外す
     REPLACED_VALUES   選択肢から外した値。代わりの値へ書き換える
 
-v1.24.2 までは `__init__.py` に在った。表も関数も、パッケージから同じ名前で引ける
+v1.24.1 までは `__init__.py` に在った。表も関数も、パッケージから同じ名前で引ける
 （`instantale_modloader.drop_renamed` など。`__init__.py` が読み込んで並べる）。
 """
 

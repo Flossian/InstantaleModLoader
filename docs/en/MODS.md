@@ -10008,13 +10008,6 @@ If the AI answers with a return instead, it goes through as a retreat.
 It can be used together with `412_` (remaining minibosses are fought before the quest's final boss).
 Before the last location this MOD holds the final boss back first; once the party is at the last location, `412_` brings out the miniboss first.
 
-#### What changed from the contributed version
-
-This MOD is based on one contributed by ANDO SUMMER.
-The contributed version moved to the next location on every turn.
-This version moves only on a turn where you choose "Go on to the next location" or where the AI moves the party, so you can keep acting at one location.
-The safeguard that stopped the MOD after five "go on" turns in a row was removed, because the added entry can always take you to the next location.
-
 #### Troubleshooting
 
 - Whether it worked: `out\quest_dungeon_route.log` gets lines such as `move_to '<original destination>' -> '<next location>'` or `encounter_final_boss held`
