@@ -324,7 +324,7 @@ def build_window(mod_dir=MOD_DIR, base=""):
         elif beyond:
             over_label.configure(text=t("76 を超えた範囲があります。報酬と品も 76 を超えて伸びます。"))
         else:
-            over_label.configure(text=t("76 を超えた分は敵だけが強くなります（923 を入れると報酬と品も伸びます）。"))
+            over_label.configure(text=t("76 を超えた分は敵だけが強くなります。"))
 
     def set_band(area_id, band):
         widgets = current["rows"][area_id]
@@ -337,13 +337,13 @@ def build_window(mod_dir=MOD_DIR, base=""):
         clear_rows()
         current.update(world=name, folder=folder, data=data)
         if data is None:
-            source_label.configure(text=t("世界の骨格が読めません。"))
+            source_label.configure(text=t("world_data.json が読めません。"))
             current["saved"] = None
             return
         top_limit = limit()
         record, smooth = load_record(store_path(root_dir, state_dir, data["name"]))
         source_label.configure(text=t("街 {count} か所。依頼はセーブから", count=len(data["towns"])) if data["has_save"]
-                               else t("街 {count} か所。依頼は世界の骨格（セーブがありません）から", count=len(data["towns"])))
+                               else t("街 {count} か所。依頼は world_data.json（セーブがありません）から", count=len(data["towns"])))
         names = dict((area_id, town["name"]) for area_id, town in data["towns"].items())
         for row, area_id in enumerate(sorted(data["towns"], key=bands.id_sort_key), start=1):
             town = data["towns"][area_id]

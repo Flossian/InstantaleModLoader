@@ -43,8 +43,9 @@ so if the text grew at every compilation, the prompt would bloat.
 
 ## Nothing is written to the save or to world_data.json
 
-`world_data.json` is the world's skeleton that the game does not write back, and this MOD does not write it either.
-The runtime dict may be shared with the skeleton side,
+The game rewrites `world_data.json` at every save during play.
+Guide text that gets into it carries over to the next protagonist started in the same world, so this MOD does not write to it.
+The runtime dict may be shared with the side that is written out to `world_data.json`,
 so rather than rewriting its contents, it makes a new dict and replaces the whole attribute.
 
 The replacement does not remain in the save, so when you load, the guide text returns to the original.
@@ -81,4 +82,4 @@ so as to first measure whether mentions increase with only the guide text replac
 | The rewrite is poor | The prompt and the response remain as they are in `output_data\<world>\<PC>\mod_area_chronicle\`. Look here to see whether it is just rearranging the events |
 | The replacement itself has no effect | The `descriptions:` line in the log. If a non-dict form appears, the replacement is not possible in this version of the game |
 
-<!-- ja-source: 0=da39a3ee5e 1=8b91e17384 2=1fbe1758c0 3=894b65639c 4=a0372eba9c 5=76242d5707 -->
+<!-- ja-source: 0=da39a3ee5e 1=8b91e17384 2=1fbe1758c0 3=9154eea356 4=a0372eba9c 5=76242d5707 -->

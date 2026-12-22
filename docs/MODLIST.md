@@ -222,7 +222,7 @@
 | `239_probe_game_flags` | ゲームの「〜の最中」のフラグ 7 つ（`in_battle` / `in_boss_battle` / `in_colosseum_battle` / `in_conversation` / `in_free_input` / `in_action_in_conversation` / `in_shopping`）を録る |
 | `240_probe_stamina` | 主人公と同行者のスタミナ（`physical_integrity` / `max_physical_integrity`）と疲労のフラグ（`exhausted`）が変わるたびに、呼び出し元の連鎖と、依頼や戦闘の最中かを記録する |
 | `241_probe_world_bulk` | 世界の一括生成（main_026 から、世界→一括生成）で、残りの仕事の種類ごとの件数、仕事1件の時間と、そのうち画像を描いた時間（GPU）・CPU・待ち（主に LLM）を録る |
-| `242_probe_world_reads` | 遊んでいる最中にゲームが世界の生データ（`app.world_dict` |
+| `242_probe_world_reads` | 遊んでいる最中にゲームが世界の生データ（`app.world_dict`、`world_data.json` の内容）を引いた箇所を、呼び出し元の関数と行・呼び出しの連鎖・初めて見たときの場面とスレッド・その後の回数で録る |
 | `243_probe_value_curves` | 難易度と品の価値から数を作るゲームの関数が、76 を超えたときにどう振る舞うかを録る |
 | `244_probe_ability_reads` | ゲームが能力値をどこで読み、そこから作る値（攻撃力・魔力・防御・最大 HP）をいつ組み直すかを録る |
 | `245_probe_shop_negotiation` | 店の売買の画面で値切ったとき、決まった額が品のどこに書かれ、いつまで残るかを録る |

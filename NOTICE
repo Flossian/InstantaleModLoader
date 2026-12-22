@@ -202,7 +202,9 @@ AUTHORS OF THE BUNDLED MODS
                              407_npc_starting_equipment,
                              408_visual_changes_based_on_equipment
 
-    わさの (Wasano)          409_fix_crafted_item_type (finished jointly)
+    わさの (Wasano)          409_fix_crafted_item_type (finished jointly),
+                             410_weapon_skill_chance (finished jointly),
+                             411_equipment_bonuses (finished jointly)
 
     ANDO SUMMER              412_miniboss_before_boss (finished jointly),
                              413_quest_outfit_portraits (finished jointly),

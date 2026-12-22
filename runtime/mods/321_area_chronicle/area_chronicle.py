@@ -30,12 +30,12 @@
 に描画される。**原文を差し替えれば読み手全員に一度で届く**。
 霧が晴れたら `facilities` から霧の記述が消える、が編纂の品質目標。
 
-## world_data.json には書かない（不可侵の原本）
+## world_data.json には書かない
 
-`world_data.json` はゲームが書き戻さない世界の骨格で、MOD も書かない
-（`app.world_dict` へ書くと世界のファイルに焼かれ、同じ世界で新しく始めた
+`world_data.json` は、プレイ中のセーブのたびにゲームが `app.world_dict` から書き直す。
+MOD は `app.world_dict` に書かない（書くとこのファイルに残り、同じ世界で新しく始めた
 別のキャラクタにまで乗る。GAME.md §2.9.1）。
-実行時の `Area.descriptions` の dict は骨格側と共有されている可能性があるので、
+実行時の `Area.descriptions` の dict は `app.world_dict` と共有されている可能性があるので、
 **中身を書き換えず、新しい dict を作って属性ごと差し替える**。
 
 差し替えはセーブに残らないので、ロードすると素の文面へ戻る。それでよい。
@@ -375,8 +375,8 @@ def apply(ctx):
         """実行中の `Area.descriptions` を差し替える。差し替えたら True。
 
         **中身を書き換えず、新しい dict を作って属性ごと差し替える。**
-        いまの dict は世界の骨格（`app.world_dict`）と共有されている可能性があり、
-        あちらへ書くと `worlds/<世界名>/world_data.json` に焼かれる
+        いまの dict は `app.world_dict` と共有されている可能性があり、
+        あちらへ書くと `worlds/<世界名>/world_data.json` に残る
         （GAME.md §2.9.1）。
         """
         desc = descriptions_of(area)

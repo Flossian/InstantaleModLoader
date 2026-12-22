@@ -1790,9 +1790,9 @@ For a world generated with the overview left empty, `nothing was replaced for th
 
 ### `146_fix_save_only_entities`: Save-only entity fix
 
-The game keeps a world's data in two files: the world skeleton (`world_data.json`) and the progress of that playthrough (`savedata.json`).
+The game keeps a world's data in two files: the world data (`world_data.json`) and the progress of that playthrough (`savedata.json`).
 Facilities and people added with the save editor may be only on the progress side.
-Then, in the next scene, the game looks on the skeleton side, cannot find them, and the process stops.
+Then, in the next scene, the game looks in `world_data.json`, cannot find them, and the process stops.
 
 | Scene | What happens in the game without MODs |
 | --- | --- |
@@ -1801,13 +1801,13 @@ Then, in the next scene, the game looks on the skeleton side, cannot find them, 
 | Colosseum `Enter Match` (`試合に出る`) then `Apply` (`申し込む`) | The match does not start |
 
 It is OFF by default. It works only when you turn ON the setting `Look up save-only places and people on the save side` (`セーブにしか無い施設・人物をセーブ側から引かせる`).
-Looking for facilities or people that are not on the skeleton cannot be called a clear game defect, and it does not happen in the game without MODs (only when added with the save editor).
+Looking for facilities or people that are not in `world_data.json` cannot be called a clear game defect, and it does not happen in the game without MODs (only when added with the save editor).
 
-When ON, only when the one being looked for is not on the skeleton side, and only during that process, it makes the game look on the progress side.
-The lineup and person details that are made go only into the progress side, and are not added to the skeleton.
-Facilities and people that are on the skeleton are handled as the game has them (the lineup template, the person's details and the colosseum opponent are written to the skeleton too).
+When ON, only when the one being looked for is not in `world_data.json`, and only during that process, it makes the game look on the progress side.
+The lineup and person details that are made go only into the progress side, and are not added to `world_data.json`.
+Facilities and people that are in `world_data.json` are handled as the game has them (the lineup template, the person's details and the colosseum opponent are written to `world_data.json` too).
 
-When this setting is ON, `340_shop_lineup` also shows `Trade` at inns and blacksmiths that are not on the skeleton. When OFF, it does not show it at inns and blacksmiths that are not on the skeleton (pressing it would stop the process).
+When this setting is ON, `340_shop_lineup` also shows `Trade` at inns and blacksmiths that are not in `world_data.json`. When OFF, it does not show it at inns and blacksmiths that are not in `world_data.json` (pressing it would stop the process).
 
 | Setting | Meaning |
 | --- | --- |
@@ -1819,8 +1819,8 @@ People whose process stopped before this MOD was installed are not repaired. Man
 
 | Symptom | Where to look |
 | --- | --- |
-| Trading still does not open at a shop added in the editor | Is the setting ON? If `save only entities: off` appears in `out\modloader.log`, it is OFF. If ON, look for a `redirect on (shopping: …)` line in `out\save_only_entities.log`. If there is none, that shop was judged to be on the skeleton (the reason it stopped is different). Check what id the number in `KeyError` in `out\modloader.log` is |
-| `redirect on` appears for an ordinary shop or person | It is a facility or person not on the skeleton. If you do not remember adding it in the editor, check that id in `world_data.json` |
+| Trading still does not open at a shop added in the editor | Is the setting ON? If `save only entities: off` appears in `out\modloader.log`, it is OFF. If ON, look for a `redirect on (shopping: …)` line in `out\save_only_entities.log`. If there is none, that shop was judged to be in `world_data.json` (the reason it stopped is different). Check what id the number in `KeyError` in `out\modloader.log` is |
+| `redirect on` appears for an ordinary shop or person | It is a facility or person not in `world_data.json`. If you do not remember adding it in the editor, check that id in this file |
 
 ### `111_llm_prompt_replace`: Rewrite the instructions sent to the LLM with replacement rules
 
@@ -2815,7 +2815,7 @@ In this section, `223_probe_party_equipment` was contributed by MoririnJP.
 | `239_probe_game_flags` | Records the game's seven "in the middle of ..." flags (`in_battle` / `in_boss_battle` / `in_colosseum_battle` / `in_conversation` / `in_free_input` / `in_action_in_conversation` / `in_shopping`). It covers who sets and clears each flag (the caller chain and location every time the value changes), which game functions read it (once per reader, the first time), the values after loading and before saving, and rewrites that bypass the attribute. This is groundwork for checking whether the flags are cleared as their names suggest. Output goes to `out\game_flags.log` / `out\game_flags.jsonl` |
 | `240_probe_stamina` | Every time the stamina (`physical_integrity` / `max_physical_integrity`) or the fatigue flag (`exhausted`) of the protagonist or a party member changes, it records the caller chain and whether a quest or battle is in progress. Before and after a quest is taken, cleared, or abandoned, it lays out the quest difficulty and type, level, stamina, HP, per-part injuries, and the HP lost and recovered during the quest. This is groundwork for a MOD that varies the stamina lost on clearing by difficulty and hits taken. Output goes to `out\stamina.log` / `out\stamina.jsonl` |
 | `241_probe_world_bulk` | During bulk world generation (main_026, World -> Bulk generation), records the number of remaining jobs per job type and the time of each job, split into time spent drawing images (GPU), CPU, and waiting (mainly the LLM). It also counts whether jobs flow one at a time and the time spent reordering and saving between jobs. When a run finishes (including an interruption), it prints a table per job type and an estimate of the time needed to run all the remaining jobs. This is groundwork for ways to speed up bulk generation. Output goes to `out\world_bulk.log` / `out\world_bulk.jsonl` |
-| `242_probe_world_reads` | Records the places where the game pulled the raw world data during play (`app.world_dict`, the skeleton in `world_data.json`), by calling function and line, call chain, the scene and thread where it was first seen, and the count afterwards. It also counts the files read and written to disk through the encryption layer (such as `world_data.json.temp`), per name and chain. It only watches attribute reads by swapping the type of `app` for a derived class of the same name, and changes neither the dictionary nor any value. It cannot catch paths that carry the reference around without reading the attribute. This is groundwork for separating the reads that are needed (world and town generation) from the reads the save can cover (VERIFICATION.md §3.106). Output goes to `out\world_reads.log` / `out\world_reads.json` (every 30 seconds when the counts change, and when the game closes) |
+| `242_probe_world_reads` | Records the places where the game pulled the raw world data during play (`app.world_dict`, the contents of `world_data.json`), by calling function and line, call chain, the scene and thread where it was first seen, and the count afterwards. It also counts the files read and written to disk through the encryption layer (such as `world_data.json.temp`), per name and chain. It only watches attribute reads by swapping the type of `app` for a derived class of the same name, and changes neither the dictionary nor any value. It cannot catch paths that carry the reference around without reading the attribute. This is groundwork for separating the reads that are needed (world and town generation) from the reads the save can cover (VERIFICATION.md §3.106). Output goes to `out\world_reads.log` / `out\world_reads.json` (every 30 seconds when the counts change, and when the game closes) |
 | `243_probe_value_curves` | Records how the game's functions that build numbers from difficulty and item value behave above 76. Once per process after a save is loaded, it calls the original, unhooked functions for every value from 0 to 100 and keeps the curve, the point where the value last changes (`plateau_from`), and the first exception. The functions covered are reward, talent points, work reward, training experience, item price tier, weapon and healing values, NPC count, enemies per tier, skill usefulness, and clamping. Functions that draw random numbers run with a fixed seed per curve, and a curve identical to the previous run is condensed into one line (the full tables stay in `out\value_curves.curves.json`). It also records the reverse lookup from price to tier and item prices measured on a copy of the inventory (the random state is restored). During play, it keeps, with callers, the numeric functions called inside the entry point that creates items, the items that were built, and the times clamping cut a value. This is groundwork for a MOD that makes difficulty and item value above 76 also affect rewards and item strength (continues VERIFICATION.md §3.112). Output goes to `out\value_curves.log` / `out\value_curves.jsonl` |
 | `244_probe_ability_reads` | Records where the game reads ability scores and when it rebuilds the values derived from them (attack, magic power, defense, max HP). It keeps the fields that changed before and after `update_ability_scores` / `update_max_hp` together with their callers, assignments to ability scores and to attack and similar values, the arguments and return of `calculate_attribute` (reduction from injury and exhaustion), and the charm passed to the impression calculation (alongside the charm adjustment added by the loader's integration API). Once per process at the start of a battle, it calls the original, unhooked raw-score calculation and `get_npc_defense` while restoring the random state, and compares the results when only attack, only `ability_scores`, or only `original_ability_scores` is changed (the changed value is restored immediately). This is groundwork for a loader integration API that adds ability-score adjustments at the place where the game reads them, and for moving `802_equipment_ability_bonus` onto it. Output goes to `out\ability_reads.log` / `out\ability_reads.jsonl` |
 | `245_probe_shop_negotiation` | Records where the agreed price is written on an item and how long it stays when the player haggles on the shop trade screen. It keeps the text sent to `shopping_negotiator` and the returned `player_attempt`, plus the `買価` (Buy Price) / `売価` (Sell Price) of the shop and held items and the money that changed around `ShoppingNegotiateManager`. A haggled item is followed by id afterwards. If the price changes after the list is redrawn, the item detail is shown, a trade happens, the game is reattached, a save is made, or the screen is closed, it is written together with the MODs that currently set prices through the loader. This is groundwork for isolating the report that haggling has no effect once a price MOD is installed. Output goes to `out\shop_negotiation.log` / `out\shop_negotiation.jsonl` |
@@ -4170,7 +4170,7 @@ If you delete it, that playthrough's growth returns to the original.
 | The shop lineup does not rise | The lineup stays as at the first time until it is swapped. Install `312_shop_restock` (if installed, wait for `restocked:` in `out\shop_restock.log`) |
 | The difficulty rises but the challenge does not change | Enemies change from the next quest you take. A quest you have already taken stays as it was at the time of acceptance |
 | It does not follow the town ranges | `out\town_quest_difficulty.log`. Lines in the form `初訪問: 土地 9 range(1, 77) -> 8〜12 を引いた [10, 8, 12]` (first visit: land 9, range(1, 77), drew from 8 to 12: [10, 8, 12]) or `探す: 土地 9 randint(1, 76) -> 8〜12 を引いた 11` (search: land 9, randint(1, 76), drew from 8 to 12: 11) appear every time. If `範囲を決めていない` (no range set) appears, that town's range in that world is not saved |
-| No world appears on the settings screen | Worlds without the world skeleton (`worlds\<world name>\world_data.json`) do not appear |
+| No world appears on the settings screen | Worlds without `worlds\<world name>\world_data.json` do not appear |
 
 ### `319_battle_tactics`: Turn battle into a multi-turn contest
 
@@ -4489,8 +4489,9 @@ so if the text grew at every compilation, the prompt would bloat.
 
 #### Nothing is written to the save or to world_data.json
 
-`world_data.json` is the world's skeleton that the game does not write back, and this MOD does not write it either.
-The runtime dict may be shared with the skeleton side,
+The game rewrites `world_data.json` at every save during play.
+Guide text that gets into it carries over to the next protagonist started in the same world, so this MOD does not write to it.
+The runtime dict may be shared with the side that is written out to `world_data.json`,
 so rather than rewriting its contents, it makes a new dict and replaces the whole attribute.
 
 The replacement does not remain in the save, so when you load, the guide text returns to the original.
@@ -6421,9 +6422,9 @@ The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfu
 - Jobs finished in every town are counted together. When new types open, word comes from the office's keeper
 - If you turn on `Cover up the evidence` before taking a job, part of the reward goes to it and finishing the job does not lower your lawfulness. It is paid when you finish, and a job you give up on costs nothing. The next job starts with your last choice
 - Even with the cover-up, rumors spread through the town (when either of the two MODs below is installed). Unlike being wanted, a fine or the passing of time does not clear them
-  - In a world where `339_town_factions` is enabled, how that town's faction regards you falls by half of the lawfulness you avoided losing (5 for smuggling and grave robbing, 10 for sabotage, jailbreak assistance, and robbery, 15 for assassination). You can see it before taking the job, in the terms on the board of `931_quest_board`
+  - In a world where `339_town_factions` is enabled, how that town's faction regards you falls by half of the lawfulness you avoided losing (5 for smuggling and grave robbing, 10 for sabotage, jailbreak assistance, and robbery, 15 for assassination).
   - In `317_reputation`, you gain the same amount of notoriety, and the rumor becomes material for your reputation in that town
-- You switch the cover-up with the check above `Take it` on the board of `931_quest_board`, or by pressing `Cover-up: no` below the accept button in the game's choices
+- You switch the cover-up by pressing `Cover-up: no` below the accept button
 - `Look for a job` appears only when you have fewer than 2 unfinished underworld jobs (the same rule as the guild board)
 - An underworld job is withdrawn 30 days after it is brought in, and disappears from the list (one stay at an inn advances 30 days). If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
 - It does not appear on the guild board
@@ -7039,7 +7040,7 @@ From the next time a lineup is made, it returns to the game's instruction (one w
 | Symptom | Where to look |
 | --- | --- |
 | `Trade` does not appear at an inn or a blacksmith | The `entry: copied` and `sweep:` lines in `out\shop_lineup.log`. If there is no `entry:`, there is not yet a single shop in that world (it copies from a shop, so it appears once you load a town that has a shop). Right after loading, it appears when you choose anything once |
-| `Trade` does not appear at only a certain inn or blacksmith | The `withheld at` line in the same log. A facility added with the save editor is not in the world skeleton data (`world_data.json`) and the game's trade cannot open it, so it is not shown (pressing it would cause an error). If you turned ON the setting of `146_fix_save_only_entities` (default OFF), that MOD makes it openable, so it appears. It also appears if you copy the facility and keeper into `world_data.json` with the editor |
+| `Trade` does not appear at only a certain inn or blacksmith | The `withheld at` line in the same log. A facility added with the save editor is not in `world_data.json` and the game's trade cannot open it, so it is not shown (pressing it would cause an error). If you turned ON the setting of `146_fix_save_only_entities` (default OFF), that MOD makes it openable, so it appears. It also appears if you copy the facility and keeper into `world_data.json` with the editor |
 | Only goods different from the shop's tendency are lined up | The `done at` line in the same log (counts per type are listed). If `rewrites=0`, the game's instruction text has changed and the replacement is not applied. `dropped=` is the number of weapons and armor not put on the shelf because of the setting. A shop that has had a lineup before keeps its original shelf until it is remade |
 | The keeper of an inn or a blacksmith answers "this is not a shop" | The `talk: added selling_response` line in the same log. If it is missing, the person you are talking to is not that facility's keeper, or the facility is not showing `Trade` |
 | The trade screen does not open | The exception in `out\modloader.log`. If the keeper cannot be obtained, the game cannot start trading |
@@ -9475,7 +9476,7 @@ If the NPC already has an item of a kind not yet given (weapon, armor) in their 
 To the LLM, only the kinds they do not have are requested.
 For each kind, the first item in the belongings is used.
 
-The game keeps the data of people in a town generated during play as the same object in the world skeleton (`world_data.json`) and in the save. The belongings of a companion hired in the session in which you arrived at that town go into the skeleton too (`GAME.md` §2.32; they do not with `152_fix_small_bugs`).
+The game keeps the data of people in a town generated during play as the same object in the data written out to `world_data.json` and in the save. The belongings of a companion hired in the session in which you arrived at that town go into `world_data.json` too (`GAME.md` §2.32; they do not with `152_fix_small_bugs`).
 If you remake the protagonist in the same world, the items given in the previous playthrough remain unequipped in that NPC's belongings.
 If new ones were made, both old and new items would remain, so the items they have are used.
 
