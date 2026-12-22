@@ -8763,7 +8763,7 @@ The `4xx` number shows where a MOD came from; what kind of MOD it is,
 as in the other bands, is given by `"kind"` in `mod.json` (a contributed probe goes into 2xx; `223_` is one).
 Each was adjusted to fit this environment when it was taken in; the details are in each MOD's description.
 
-In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits` were contributed by ANDO SUMMER (finished jointly with us).
+In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits`, `414_quest_dungeon_route` were contributed by ANDO SUMMER (finished jointly with us).
 
 ### `401_battle_character_context`: Show the battle referee your companions' characters and equipment
 
@@ -9958,3 +9958,72 @@ There are no settings.
   If there is none, start the conversation again or reopen the character sheet
 - An expression you put does not show: if `quest_costume_portraits`, the mod this one grew out of, is installed alongside, expressions are picked by its rules again.
   The same log has a `WARN` line. Remove the `quest_costume_portraits` folder
+
+### `414_quest_dungeon_route`: Quest locations are visited in order and the final boss waits at the last one
+
+A quest area has several locations lined up in order beyond its entrance.
+In the unmodified game the AI decides on every turn where the party moves next, and nothing tells it to follow that order.
+So a quest can skip locations, go back to an earlier one, stay put when you write an action that moves on, or bring out the final boss and end before the last location is reached.
+
+In a quest with two or more locations besides the entrance, this MOD works as follows until the last location is reached.
+
+- While a next location remains, the choices get one more entry at the top, "Go on to the next location".
+  On a turn where you choose it, the party always moves there, whatever the AI answers.
+  A battle or an event at the new location happens as in the game
+- On a turn where the AI moves the party on its own, the destination becomes the next location in order.
+  No location is skipped and the party never goes back
+- Actions that do not move, such as "look around" or "loot", keep the party where it is.
+  You can act at one location for as many turns as you like
+- A turn where the AI tries to bring out the final boss before the last location becomes a turn where nothing happens.
+  The text becomes the single line "Staying alert, you look to the way ahead.", and no party member speaks.
+  The same goes for a turn where you only picked a choice and the AI tries to return while the final boss remains
+- A final boss that appears on the turn the party moves to the last location goes through.
+  You meet it right as you arrive
+- Once the party is at the last location, what the AI decides is left alone.
+  The final boss appears here.
+  However, while the final boss remains, a turn where the AI tries to take the party back to an earlier location keeps it where it is
+- While a next location remains, the AI is told to write only actions on the spot as choices, and not to write moving or going on.
+  The only choice that moves on is "Go on to the next location", and the others are actions on the spot such as "Look around".
+  The AI is also told the order of the locations and which one is next
+- If the AI ignores this and writes a choice that only says to move on, such as "Go on" or "Press onward", it is merged into "Go on to the next location".
+  A turn where you type "Go on" in the input box is treated the same as choosing "Go on to the next location"
+- If the AI writes a choice that says how or where to go, such as "Advance carefully" or "Go deeper into the tower", it stays as it is.
+  When you choose one, the AI decides what happens, and if the party moves, the destination is the next location in order
+- Choices in the middle of an event (such as "Avoid the trap and go on") are left as in the game
+- If the AI offers a choice that is just a location's name, that choice is removed
+- If several copies of the same final boss appear in the final boss battle at the last location, they become one, placed in the centre
+
+It does nothing in a quest with only the entrance and one location.
+If you write a free action to go back to an earlier location, the party still moves to the next location in order.
+To give up the quest (retreat), write so in the input box.
+While the final boss remains, a turn where you only picked a choice and the AI answers with a retreat or a return becomes a turn where nothing happens (at the last location too).
+A retreat on a turn you typed yourself goes through as in the game.
+If the AI answers with a return instead, it goes through as a retreat.
+
+#### Settings
+
+- Show the destination on the go-on choice (`SHOW_PLACE`): off by default.
+  When on, the entry reads "Go on to the next location (name)"
+
+It can be used together with `412_` (remaining minibosses are fought before the quest's final boss).
+Before the last location this MOD holds the final boss back first; once the party is at the last location, `412_` brings out the miniboss first.
+
+#### What changed from the contributed version
+
+This MOD is based on one contributed by ANDO SUMMER.
+The contributed version moved to the next location on every turn.
+This version moves only on a turn where you choose "Go on to the next location" or where the AI moves the party, so you can keep acting at one location.
+The safeguard that stopped the MOD after five "go on" turns in a row was removed, because the added entry can always take you to the next location.
+
+#### Troubleshooting
+
+- Whether it worked: `out\quest_dungeon_route.log` gets lines such as `move_to '<original destination>' -> '<next location>'` or `encounter_final_boss held`
+- "Go on to the next location" does not show: you are at the last location, the quest has only one location, or a battle or event is in progress
+- You reached the last location but the final boss does not appear: at the last location the MOD waits for the AI to bring it out.
+  Choose an action that heads further in, or write a free action that says you look for the final boss
+- Choosing it does not move the party: a `passed:` line in the same log gives the reason.
+  `is not a destination this turn` means the game did not accept the next location as a destination on that turn
+- The final boss appeared before the last location: a `passed:` line in the same log gives the reason
+- You cannot retreat: retreats from a choice are stopped. Write in the input box that you retreat
+- Other choices that move on show beside "Go on to the next location": the AI ignored the instruction on that turn.
+  On a turn where the instruction was replaced, the same log gets a `choices instruction replaced` line

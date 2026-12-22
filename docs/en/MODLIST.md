@@ -9,8 +9,8 @@ Edits made here by hand are lost the next time it is generated.
 Edit each MOD's `mod.json` or the heading of its `DOC.en.md` instead.
 The Japanese original is [MODLIST.md](../MODLIST.md).
 
-172 bundled MODs (Core 2 / Fixes 56 / Features 62 / Probes 52).
-18 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
+173 bundled MODs (Core 2 / Fixes 56 / Features 63 / Probes 52).
+19 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
 5 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
 
 They are listed in folder name order.
@@ -103,7 +103,7 @@ Fixes the game's bugs and inconveniences.
 
 ---
 
-## Features (62)
+## Features (63)
 
 Adds gameplay the game did not have.
 
@@ -171,6 +171,7 @@ Adds gameplay the game did not have.
 | [`410_weapon_skill_chance`](MODS.md#410_weapon_skill_chance-weapons-sometimes-carry-a-skill) | Weapons sometimes carry a skill | Weapons sometimes carry a skill | 13 |  |
 | [`411_equipment_bonuses`](MODS.md#411_equipment_bonuses-high-quality-gear-grants-ability-bonuses-and-weapon-and-armor-effects) | High-quality gear grants ability bonuses and weapon and armor effects | High-quality gear grants ability bonuses and weapon and armor effects | 48 |  |
 | [`413_quest_outfit_portraits`](MODS.md#413_quest_outfit_portraits-characters-wear-the-battle-outfit-pictures-you-prepared-during-quests-and-battles) | Characters wear the battle outfit pictures you prepared during quests and battles | Characters wear the battle outfit pictures you prepared during quests and battles | - |  |
+| [`414_quest_dungeon_route`](MODS.md#414_quest_dungeon_route-quest-locations-are-visited-in-order-and-the-final-boss-waits-at-the-last-one) | Quest locations are visited in order and the final boss waits at the last one | Quest locations are visited in order and the final boss waits at the last one | 1 |  |
 
 ---
 
@@ -237,7 +238,7 @@ Does not change the game. Only leaves logs in `out\`. Loaded only in debug mode.
 
 ## MODs received from other authors
 
-The 18 MODs bundled here that were contributed by outside MOD authors.
+The 19 MODs bundled here that were contributed by outside MOD authors.
 
 They cannot be counted by number band.
 Contributions now go into the band for their origin (`4xx`),
@@ -268,6 +269,7 @@ If a contributor is listed here but not in NOTICE, `tools/check_mods.py` stops.
 | [`411_equipment_bonuses`](MODS.md#411_equipment_bonuses-high-quality-gear-grants-ability-bonuses-and-weapon-and-armor-effects) | わさの | Finished jointly with the contributor |
 | [`412_miniboss_before_boss`](MODS.md#412_miniboss_before_boss-remaining-minibosses-are-fought-before-the-quests-final-boss) | ANDO SUMMER | Finished jointly with the contributor |
 | [`413_quest_outfit_portraits`](MODS.md#413_quest_outfit_portraits-characters-wear-the-battle-outfit-pictures-you-prepared-during-quests-and-battles) | ANDO SUMMER | Finished jointly with the contributor |
+| [`414_quest_dungeon_route`](MODS.md#414_quest_dungeon_route-quest-locations-are-visited-in-order-and-the-final-boss-waits-at-the-last-one) | ANDO SUMMER | Finished jointly with the contributor |
 
 ---
 

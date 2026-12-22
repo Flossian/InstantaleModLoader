@@ -988,6 +988,27 @@ party_member_statements   [{speaker, statement}]
 - プロンプトは「雑魚敵や中ボスがまだ残っている場合、プレイヤーがラスボスの元にたどり着く前に出来る限りそれらとの戦闘を発生させるよう試みること」と書くが、型は縛らない。
   中ボスが残っている回にも `encounter_final_boss` は union に居て、返れば通る（`412_` が替える）
 - 戻り値の `turn_resolution` を、union の中の `battle` の型で組んだ戦闘に替えた写し（`model_copy(update=…)`）を返すと、ゲームはそのまま戦闘として始める
+- 依頼の最終ボスは `Quest.boss`。
+  `{"type": "boss", "data": {"name": …, "description": …, …}}` の辞書1つで、名前は `data` の中に在る（名前をキーにした辞書ではない）。
+  `Quest.enemies` は同じ形の並び。`Quest.area` も実行時は辞書
+- 審判が同じ最終ボスを2体返すと、戦闘の敵は `<名前>1`・`<名前>2` のキーで2体になる。
+  `start_battle` が返った時点で一覧は揃っていて、敵の絵はその後に描かれる（実機。`414_` はこの間に1体にする）
+- 依頼のエリアの地点の並びは `Quest.area.locations`（名前のリスト）。
+  プロンプトには現在地（「現在地: '<名前>'」）は在るが、並びと、その順に進める決まりは無い。
+  `move_to` は並びの中の名前か None で、飛ばしも戻りも返る（集計は VERIFICATION.md §3.168。`414_` が順路の次に直す）
+- 入口は並びに入らない施設で、名前は「<エリアの名前> - 入口」（英語の表示では「 - Entrance」）
+- `move_to` が現在地と同じ名前の回は移動が起きない。
+  `move_to` と `encounter_final_boss` が同じ回に返ると、移動してから邂逅の画面になる
+- 依頼中の選択肢は、押した文がそのまま審判の `player_action` になる。
+  その文は入力の履歴（`quest_log`）に残り、次の回からのプロンプトに入るので、審判が同じ言い回しの選択肢を自分でも出すことがある（量子化の強いローカルのモデルで見た）
+- 依頼中の選択肢（`QuestPhaseManager`）を書かせるプロンプトは5つ在る。
+  依頼の開始の `quest_starter`（「それに対してプレイヤーがとりうる1-2つの行動の選択肢をそれぞれ数文字で設定しろ」）、
+  審判（`take_a_rest` の「攻略再開時のプレイヤーの選択肢1-2個を提示する」と、何も起きない回の `next_choices`）、
+  戦闘の後の `quest_battle_log_summarizer`（「…行動の選択肢をそれぞれ数文字で設定する(例: 先へ進む)」）、
+  出来事の結末の `field_event_evaluator`（「…数文字の選択肢(先へ進むなど)を生成する」）と
+  `quest_referee_event_resolve`（「全ての選択肢はクエスト構造に定義済みのいずれかの移動や行動を示すものとする」）。
+  戦闘の後と `field_event_evaluator` の日本語のプロンプトは例に「先へ進む」を挙げる。英語では `field_event_evaluator` だけが `'move on'` を挙げる。
+  `414_` は、順路に次の地点が残っている間、この5つの指示を替える（VERIFICATION.md §3.168）
 
 #### referee のモデルは毎ターン組み直され、候補が尽きたものは作られない
 
@@ -998,10 +1019,14 @@ party_member_statements   [{speaker, statement}]
 - 候補が0件になったモデルはゲームが union に入れない（`FieldEvent` で実証）。
   空 `Literal[]` を避ける分岐は存在する。
   ただし0件を観測できたのは `FieldEvent` だけ
-- `ReturnAfterCompletion` は1ターン目から毎ターン作られている（ボス健在でも union に居る）。
-  したがって「攻略しないと帰還できない」はスキーマではなくプロンプトの縛り（referee の system に地の文として書かれている）
+- `ReturnAfterCompletion` は1ターン目から毎ターン作られている。
+  ただし、`turn_resolution` の候補に入っているかは別で、最終ボスが残っている回の候補には居なかった（2026-12-22 の実機の3回と、`turn_resolution` の候補を書いた記録 37 回の全部。候補は TakeARest・NothingHappens・CallFreeAction・Battle・FieldEvent・EncounterFinalBoss・RetireFromTheQuest）。
+  審判の記録 1109 件にも `return_after_completion` の返答は無い。
+  最終ボスを倒した後の回の候補は見ていない。
+  「攻略しないと帰還できない」は、プロンプト（referee の system の地の文）にも書かれている
 
-この性質のおかげで、討伐以外のクエストはプロンプトの差し替えだけで成立する（ゲーム側のコードとセーブに触る必要は無い）。
+討伐以外のクエストをプロンプトの差し替えだけで成立させる案（VERIFICATION.md §2.18）は、帰還が候補に居ることを前提にしている。
+使う前に、その回の候補に帰還が居るかを確かめる。
 
 #### フィールドイベントの成否判定（`credibility` と `<確率N%>`）
 
