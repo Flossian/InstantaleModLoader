@@ -252,4 +252,19 @@ A MOD does not add its icon to this layout directly but registers it in the load
 A press plays a sound effect from `Assets/sounds/sounds/ui/常時/` through `app.sound_manager.play_sound_from_src(app, path)`.
 Inventory plays `アイコン_鞄.wav`, character information `アイコン_キャラシート.wav` (only when opening), and crafting `アイコン_クラフト.wav`.
 
-<!-- ja-source: 0=da39a3ee5e 1=f260be6832 2:2.1=7de98c42fd 3:2.2=d811c7c6a8 4=cda3db464e 5=734844e8bc 6=46722d642f 7=5778aa71bb 8=cf47fbc4a8 9:2.3=5a4be185d6 10=f490669eab 11=a19bfb3142 12=a32a82463d 13=f1c6ebfa43 14:2.4=28eff6c66f 15=ce659e6e5a 16:2.6=1a923dcade 17=31a1811b5f 18=6ab5dc51c8 19:2.34=f7a792da02 -->
+## 2.37 Adding and removing the play screen (`hud`)
+
+The play screen is added to `app.root` (a ScreenManager) under the name `hud`.
+A new one is created every time a new life starts or a save is loaded.
+
+| How the game returns to the title | The old `hud` |
+| --- | --- |
+| Return to title in the settings (`return_to_title`), game over | Removed |
+| `終わる` (End) in a citizenship epilogue | Not removed |
+
+- When two screens have the same name, `root.current = 'hud'` shows the one added first. If you start another life after an epilogue without closing the game, the previous protagonist's screen is shown. `152_` removes the old `hud` before a start or a load
+- The epilogue screen is named `epilogue_screen`. The `hud` is still there, so setting `root.current` back to `'hud'` lets the player continue from the choices before the epilogue
+- The press of `終わる` is registered when the game starts, so a hook applied to the function later is not called
+- The behavior without any MOD has not been checked (VERIFICATION.md [§3.92](../../verification/3.92.md))
+
+<!-- ja-source: 0=da39a3ee5e 1=f260be6832 2:2.1=7de98c42fd 3:2.2=d811c7c6a8 4=cda3db464e 5=734844e8bc 6=46722d642f 7=5778aa71bb 8=cf47fbc4a8 9:2.3=5a4be185d6 10=f490669eab 11=a19bfb3142 12=a32a82463d 13=f1c6ebfa43 14:2.4=28eff6c66f 15=ce659e6e5a 16:2.6=1a923dcade 17=31a1811b5f 18=6ab5dc51c8 19:2.34=f7a792da02 20:2.37=980ee41767 -->

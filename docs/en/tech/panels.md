@@ -60,6 +60,9 @@ With `subtitle_inline=True` it is shown on the same line, to the right of the he
 | `kinsoku(wrapping Label)` | Wraps without putting punctuation or closing brackets at the start of a line. Not for labels that use markup |
 | `settle(view or rebuilt container)` | Finalizes the layout immediately, from the outside in. Only a window that creates its text widgets without `kit` calls it, after `view.open()` and after rebuilding the contents |
 | `settle_soon(widget)` | Schedules a single `settle` to run before drawing. The widgets of `kit` call it. It applies only inside a MOD's window (`ModalView`) and does nothing to widgets added to the HUD |
+| `measure(text widget)` | Returns the `(width, height)` the text would have when drawn, without drawing it. For a widget whose `text_size` or font size changes after the measurement |
+| `draw_now(text widget)` | Draws immediately, cancels the scheduled drawing, and returns `(width, height)`. For text that does not change once the widget is fitted to the drawn size (price tags, scale labels) |
+| `measure_text(text, use_markup=False, **Kivy text options)` | Returns the `(width, height)` of the text alone, without creating a widget |
 | `flow_split` / `tip_pos` / `drop_choice` / `drop_cell` | Functions that only compute positions and split points. They can be tested without Kivy |
 | `touch_pos(touch)` / `hit(widget, position)` | The position of a grabbed touch in the window / whether that position is on the widget |
 
@@ -239,4 +242,4 @@ For how to write `before` / `after`, see [§3.3.21](loads.md#3321-adding-process
 
 The test is `test_window_c8.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=c98d492021 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 -->
+<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=913c5e3a14 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 -->

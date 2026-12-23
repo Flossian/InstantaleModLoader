@@ -115,10 +115,11 @@ For using the loader and writing MODs, see [TECH.md](TECH.md). For installation 
 - [2.34 The row of icons at the lower left (`icon_button_layout`)](game/ui.md#234-the-row-of-icons-at-the-lower-left-icon_button_layout)
 - [2.35 Character creation, and the image prompt prefix](game/world-generation.md#235-character-creation-and-the-image-prompt-prefix)
 - [2.36 The world setting hard-coded in prompts](game/world-generation.md#236-the-world-setting-hard-coded-in-prompts)
+- [2.37 Adding and removing the play screen (`hud`)](game/ui.md#237-adding-and-removing-the-play-screen-hud)
 <!-- section-index: end -->
 
 ### Investigation techniques
 
 Techniques for extracting facts from the running game are in [§3](game/recon.md#3-investigation-methods).
 
-<!-- ja-source: 0=da39a3ee5e 1=1a0c063941 2=c3125be4a5 3=c3b973ea09 4:1=22bc8ea580 5:2=7d09f42780 6=a48b7213e9 -->
+<!-- ja-source: 0=da39a3ee5e 1=1a0c063941 2=c3125be4a5 3=c3b973ea09 4:1=22bc8ea580 5:2=6599a3ca12 6=a48b7213e9 -->

@@ -23,6 +23,10 @@
   * **世界作成の画面のスレッドが死んだら** … 画面の文の欄に理由を出し、画面自身の
     `finish_button_load` を呼んで「生成する」を押せる形に戻す。あの画面には本文の欄が無く、
     `add_text` は落ちる。死んだのが `execute` ではないので、前は待機がそのまま残っていた
+  * **キャラを作る画面のスレッドが死んだら** … 画面を押せる形に戻し、絵の欄に理由を出す（`stall_charamake`）
+  * **エピローグの途中で死んだら** … エピローグの画面には「終わる」しか無く、語り終えるまで押せない。
+    遊ぶ画面に戻し、残っている選択肢から選び直せるようにする
+  * **中断しても続けられない場面** … 失敗の例外の代わりに決まった文の答えを返す（`stall_answers`）
   * **それ以外のスレッドが死んだら**（画像の生成など）… 本文の欄に出すだけ
   * **4xx の送り直しを早めに打ち切る** … ゲームは送信を `backoff` で包み、諦める条件を
     送信モジュールの `should_give_up(e)` に聞く。4xx（408 / 409 / 429 を除く）も約30回送り直していた
@@ -41,7 +45,7 @@ import sys
 import threading
 import time
 
-from . import config, i18n, log, log_exc, ui
+from . import config, i18n, log, log_exc, stall_answers, stall_charamake, ui
 from . import llm
 
 #: 画面の文の訳（ローダの表 `lang/<言語>.json`。TECH.md §5.17）。
@@ -56,8 +60,9 @@ THREAD_TITLE = "THREAD CRASH"
 
 #: 送信スレッドの target の名前（スレッド名の括弧の中）。
 SEND_THREADS = ("send_request_on_id", "send_request_with_no_structure_on_id")
-#: 死ぬと待機が残るスレッド。行動1つ（`execute`）、会話の直前の人物の詳細生成、依頼の開始の語り（`QuestStartManager`）。
-WAIT_THREADS = ("execute", "generate_npc_detail_and_ready", "start_narration")
+#: 死ぬと待機が残るスレッド。行動1つ（`execute`）、会話の直前の人物の詳細生成、依頼の開始の語り
+#: （`QuestStartManager`）、品を使う処理（`consume_item`）。
+WAIT_THREADS = ("execute", "generate_npc_detail_and_ready", "start_narration", "consume_item")
 #: 待機を終えるときに残す選択肢（スレッドの target: spec のクラス名）。
 #: 依頼の開始は、語りを頼む前に主人公を依頼先へ移している。ここで「やめとく」（街の選択肢に戻す）を押すと、
 #: 選択肢が1つも無い画面になって動けない。やり直し（「受ける」）だけを残す。
@@ -69,6 +74,9 @@ WORLD_THREADS = ("generate_world", "check_violation_thread")
 #: 画面の文の欄（`update_world_generate_check_label_text`）に出し、画面自身の `finish_button_load` で待機を終える。
 WORLD_SCREEN_ATTR = "world_generate_screen"
 WORLD_TEXT_NAME = "update_world_generate_check_label_text"
+#: エピローグの画面と、遊ぶ画面の名前（ゲームの ScreenManager での名前）。
+EPILOGUE_SCREEN = "epilogue_screen"
+PLAY_SCREEN = "hud"
 #: 待機を終えてから画面の様子を記録するまでの秒数（画面の動きが後から文を書き換えないかを見る）。
 WORLD_CHECK_SECONDS = 2.0
 
@@ -95,11 +103,18 @@ PREFIX = i18n.mark("［MOD ローダ］")
 VIA_TEXT = i18n.mark("（{mod} を経由）")
 ABORTED_TEXT = i18n.mark("この行動は中断した。\n選択肢を戻した。")
 WAIT_DIED_TEXT = i18n.mark("処理が途中で止まった: {summary}{via}。\n選択肢を戻したが、状態が途中のままの可能性がある。")
+#: 選択肢が1つも残っていないときに、上の2つの代わりに出す文。
+ABORTED_EMPTY_TEXT = i18n.mark("この行動は中断した。\n選択肢が残っていない。\n入力欄に行動を書いて送るか、セーブを読み込み直す。")
+WAIT_DIED_EMPTY_TEXT = i18n.mark(
+    "処理が途中で止まった: {summary}{via}。\n選択肢が残っていない。\n入力欄に行動を書いて送るか、セーブを読み込み直す。")
 BACKGROUND_DIED_TEXT = i18n.mark("裏の処理が止まった: {summary}{via}。")
 WORLD_ABORTED_TEXT = i18n.mark("世界の生成を中断した（{manager}）: {summary}")
 WORLD_DIED_TEXT = i18n.mark("世界の生成が途中で止まった: {summary}{via}")
 WORLD_RETRY_TEXT = i18n.mark("\n「生成する」を押し直せる。")
 SEND_FAILED_TEXT = i18n.mark("AI の応答を受け取れなかった（{manager}）: {summary}")
+#: キャラを作る画面の絵の欄に出す文。欄が狭いので書き出しの印は付けない。
+CREATION_ABORTED_TEXT = i18n.mark("AI の応答を受け取れなかった。\n{summary}\nもう一度押すとやり直せる。")
+CREATION_DIED_TEXT = i18n.mark("処理が途中で止まった。\n{summary}{via}\nもう一度押すとやり直せる。")
 
 #: `LLMRequestFailed` の印。注入し直すとクラスが別物になるので、isinstance ではなくこれで見る。
 FAILED_MARK = "_instantale_llm_request_failed"
@@ -111,12 +126,16 @@ _API_MESSAGE = re.compile(r"""['"]message['"]\s*:\s*(['"])(.+?)\1""")
 
 
 class LLMRequestFailed(RuntimeError):
-    """送信スレッドが死んで、答えが来ないまま `send_request` が返った。"""
+    """送信スレッドが死んで、答えが来ないまま `send_request` が返った。
 
-    def __init__(self, manager_name, summary):
+    `structure` はゲームが頼んだ返却型（構造なしの送信なら None）。`stall_answers` が代わりの答えを作るのに使う。
+    """
+
+    def __init__(self, manager_name, summary, structure=None):
         super().__init__("LLM request {} failed: {}".format(manager_name, summary))
         self.manager_name = manager_name
         self.summary = summary
+        self.structure = structure
         setattr(self, FAILED_MARK, True)
 
 
@@ -130,6 +149,11 @@ class FailedResponse(object):
 
     def __repr__(self):
         return "<FailedResponse {} {}>".format(self.manager_name, self.summary)
+
+
+def is_failed_request(exc) -> bool:
+    """リクエストの失敗の例外か（`LLMRequestFailed`。前の世代のクラスでも真）。"""
+    return getattr(exc, FAILED_MARK, False) is True
 
 
 def is_failed(value) -> bool:
@@ -420,18 +444,35 @@ def _keep_choices(app, cls_name):
         buttons[:] = kept
 
 
-def show(text, *, end_wait=False, world=False, keep=None):
+def _prefixed(text):
+    """どの行もゲームの文と見分けられるよう、行ごとに印を付ける（一文一行で出す）。"""
+    prefix = t(PREFIX)
+    return "\n".join(prefix + line for line in text.split("\n"))
+
+
+def _leave_epilogue(app):
+    """エピローグの画面なら遊ぶ画面に戻す。選択肢はエピローグの前の物が残っている。"""
+    if ui.screen_name(app) != EPILOGUE_SCREEN:
+        return
+    try:
+        app.root.current = PLAY_SCREEN
+        log("stall guard: left the epilogue screen")
+    except Exception:
+        log_exc("stall guard: cannot leave the epilogue screen")
+
+
+def show(text, *, end_wait=False, world=False, keep=None, empty=None):
     """本文の欄に出す。`end_wait` なら、待機中のときだけゲームの待機の終わりも呼ぶ。
 
     `keep` は、待機を終える前に選択肢をこのクラスを呼ぶ物だけにする（`KEEP_CHOICES`）。
+    `empty` は、選択肢が1つも残っていないときに `text` の代わりに出す文。
     `world` か、いま世界作成の画面が出ていれば、そちらの文の欄に出して画面の待機を終える。
+    キャラを作る画面には本文の欄が無いので、出さない（理由は `on_creation_crash` が絵の欄に出す）。
     """
-    # 一文一行で出すので、どの行もゲームの文と見分けられるよう行ごとに印を付ける。
-    prefix = t(PREFIX)
-    text = "\n".join(prefix + line for line in text.split("\n"))
+    text = _prefixed(text)
     fresh = _fresh(text)
 
-    def run():
+    def run(text=text):
         app = ui.find_app()
         if app is None:
             log("stall guard: no app; not shown: {}".format(text), level="WARN")
@@ -440,6 +481,13 @@ def show(text, *, end_wait=False, world=False, keep=None):
         if screen is not None and (world or on_world_screen(app)):
             _show_on_world_screen(screen, text, fresh, end_wait)
             return
+        if ui.on_character_create(app):
+            log("stall guard: on the character creation screen; not shown: {}".format(text))
+            return
+        if end_wait:
+            _leave_epilogue(app)
+            if empty and not getattr(app, "buttons", None):
+                text = _prefixed(empty)
         if fresh:
             try:
                 app.add_text(text)
@@ -487,18 +535,22 @@ def on_thread_crash(exc_type, exc_value, exc_traceback):
     if target in WORLD_THREADS:
         on_world_crash(thread, exc_value, via, via_text)
         return
-    if getattr(exc_value, FAILED_MARK, False):
+    if target in stall_charamake.THREADS:
+        on_creation_crash(thread, target, exc_value, via, via_text)
+        return
+    if is_failed_request(exc_value):
         log("stall guard: {} stopped after the failed llm request {}".format(
             thread, getattr(exc_value, "manager_name", "?")))
         # 失敗の理由は `on_send_crash` が出している。待機を終えないスレッドで「選択肢を戻した」とは書かない
         if target in WAIT_THREADS:
-            show(t(ABORTED_TEXT), end_wait=True, keep=KEEP_CHOICES.get(target))
+            show(t(ABORTED_TEXT), end_wait=True, keep=KEEP_CHOICES.get(target), empty=t(ABORTED_EMPTY_TEXT))
         return
     summary = summary_of(exc_value)
     log("stall guard: {} died: {}{}".format(thread, summary, " via " + via if via else ""),
         level="WARN")
     if target in WAIT_THREADS:
-        show(t(WAIT_DIED_TEXT, summary=summary, via=via_text), end_wait=True, keep=KEEP_CHOICES.get(target))
+        show(t(WAIT_DIED_TEXT, summary=summary, via=via_text), end_wait=True, keep=KEEP_CHOICES.get(target),
+             empty=t(WAIT_DIED_EMPTY_TEXT, summary=summary, via=via_text))
     else:
         show(t(BACKGROUND_DIED_TEXT, summary=summary, via=via_text))
 
@@ -519,6 +571,27 @@ def on_world_crash(thread, exc, via, via_text):
             level="WARN")
         text = t(WORLD_DIED_TEXT, summary=summary, via=via_text)
     show(text + t(WORLD_RETRY_TEXT), end_wait=True, world=True)
+
+
+def on_creation_crash(thread, target, exc, via, via_text):
+    """キャラを作る画面のスレッドが死んだ。欄を戻し、理由を絵の欄に出す（`stall_charamake`）。"""
+    if is_failed_request(exc):
+        log("stall guard: {} stopped after the failed llm request {}".format(
+            thread, getattr(exc, "manager_name", "?")))
+        reason = t(CREATION_ABORTED_TEXT, summary=getattr(exc, "summary", None) or "?")
+    else:
+        summary = summary_of(exc)
+        log("stall guard: {} died: {}{}".format(thread, summary, " via " + via if via else ""),
+            level="WARN")
+        reason = t(CREATION_DIED_TEXT, summary=summary, via=via_text)
+
+    def run():
+        try:
+            stall_charamake.recover(ui.find_app(), target, reason)
+        except Exception:
+            log_exc("stall guard: cannot recover the character creation screen")
+
+    _on_main(run)
 
 
 def on_send_crash(thread, exc, tb):
@@ -574,6 +647,8 @@ def install(ctx):
         return False
     _install_report(ctx)
     _install_send(ctx)
+    stall_charamake.install(ctx)
+    stall_answers.install(ctx, is_failed_request)
     return True
 
 
@@ -641,6 +716,7 @@ def _install_send(ctx):
         @ctx.wrap(target, required=False)
         def manager_send(orig, *args, **kwargs):
             manager_name = _arg(args, kwargs, "manager_name", 0, "?")
+            structure = _arg(args, kwargs, "structure", 2)
             _arm_give_up(ctx)
             token = begin_call(manager_name)
             main = threading.current_thread() is threading.main_thread()
@@ -652,7 +728,7 @@ def _install_send(ctx):
                 # `TypeError` になる（実機。VERIFICATION.md §3.92）。失敗を受けた呼び出しなら置き換える。
                 if failure is None or main:
                     raise
-                raise LLMRequestFailed(manager_name, failure) from exc
+                raise LLMRequestFailed(manager_name, failure, structure) from exc
             end_call(token)
             if not is_failed(result):
                 return result
@@ -660,7 +736,7 @@ def _install_send(ctx):
             # メインスレッドで投げるとゲームごと落ちるので、そこでは答えの無い形（None）で返す。
             if main:
                 return None
-            raise LLMRequestFailed(manager_name, getattr(result, "summary", "?"))
+            raise LLMRequestFailed(manager_name, getattr(result, "summary", "?"), structure)
 
     # 言語別のモジュールの送信関数も見る（英語表示では日本語用が使われない。GAME.md §2.12.3）
     llm.watch_aliases(ctx, [target for target, _ns in llm.all_send_targets()], hook,

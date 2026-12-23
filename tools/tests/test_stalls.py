@@ -14,6 +14,7 @@
   諦め         … ゲームの判定が真なら真。4xx は同じスレッドで3回目に真。5xx は偽のまま
   待機の終わり … 待機を持つスレッドの死で本文に出して `finish_button_load` を呼ぶ。それ以外は出すだけ。
                   ボタンが生きていれば終わりを呼ばない。同じ文は続けて出さない
+                  選択肢が残っていなければ「戻した」と書かない。エピローグの途中なら遊ぶ画面に戻す
   世界作成の画面 … 世界の生成・概要の審査のスレッドの死で、画面の文の欄に理由を出し、画面自身の
                   `finish_button_load` を呼ぶ。その画面での送信の死も文の欄へ（`add_text` は落ちる）
   切り替え     … `loader.json` の `stall_guard` が false なら取り付けない
@@ -498,6 +499,53 @@ APP["app"] = App(enabled=False)
 crash_in("Thread-9 (generate_images)", stalls.LLMRequestFailed("portrait", "x"))
 check("待機を終えないスレッドの頼みの失敗では、選択肢を戻したと書かない",
       not finished and not APP["app"].texts, APP["app"].texts)
+
+reset()
+finished[:] = []
+APP["app"] = App(enabled=False)
+crash_in("Thread-10 (consume_item)", KeyError("1"))
+check("品を使う処理の死も待機を終える", finished == [APP["app"]] and "処理が途中で止まった" in APP["app"].texts[-1])
+
+for label, exc, first in (("リクエストの失敗", stalls.LLMRequestFailed("random_quest", "x"), "この行動は中断した。"),
+                          ("ほかの例外", KeyError("1"), "処理が途中で止まった: KeyError: '1'。")):
+    reset()
+    finished[:] = []
+    APP["app"] = App(enabled=False)
+    APP["app"].buttons = []
+    crash_in("Thread-11 (execute)", exc)
+    lines = APP["app"].texts[-1].split("\n")
+    check("選択肢が残っていなければ「戻した」と書かない（{}）".format(label),
+          lines[0] == stalls.PREFIX + first and "選択肢が残っていない。" in lines[1] and finished == [APP["app"]]
+          and not any("選択肢を戻した" in line for line in lines), lines)
+    check("  → どの行にも書き出しの印。一文一行", all(line.startswith(stalls.PREFIX) and line.count("。") == 1
+                                                      for line in lines), lines)
+
+reset()
+APP["app"] = App(enabled=False)
+APP["app"].root = types.SimpleNamespace(current=stalls.EPILOGUE_SCREEN)
+crash_in("Thread-12 (generate_images)", KeyError("1"))
+check("待機を持たないスレッドの死ではエピローグの画面を変えない", APP["app"].root.current == stalls.EPILOGUE_SCREEN)
+crash_in("Thread-12 (execute)", stalls.LLMRequestFailed("epilogue_generator", "x"))
+check("エピローグの途中の失敗で遊ぶ画面に戻る", APP["app"].root.current == stalls.PLAY_SCREEN)
+
+recovered = []
+original_recover, stalls.stall_charamake.recover = (
+    stalls.stall_charamake.recover, lambda app, target, reason: recovered.append((target, reason)))
+try:
+    reset()
+    finished[:] = []
+    APP["app"] = App(enabled=False)
+    APP["app"].root = types.SimpleNamespace(current=stalls.ui.CHARACTER_CREATE_SCREEN)
+    crash_in("Thread-13 (generate_look_thread)", stalls.LLMRequestFailed("create_look", "Error 400"))
+    crash_in("Thread-13 (generate_look_thread)", KeyError("1"))
+    check("キャラを作る画面のスレッドの死は画面の戻しへ",
+          [target for target, _reason in recovered] == ["generate_look_thread"] * 2
+          and "Error 400" in recovered[0][1] and "KeyError: '1'" in recovered[1][1], recovered)
+    crash_in("Thread-14 (generate_images)", KeyError("2"))
+    check("  → その画面では本文の欄に書かず、遊ぶ画面の待機も終えない", not APP["app"].texts and not finished,
+          APP["app"].texts)
+finally:
+    stalls.stall_charamake.recover = original_recover
 
 
 # --------------------------------------------------------------------------

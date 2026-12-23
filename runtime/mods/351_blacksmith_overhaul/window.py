@@ -412,8 +412,8 @@ class ForgeWindow(object):
         if item.get("plus"):
             mark = kit._font(Label(text="+{}".format(item["plus"]), color=GOLD, font_size=kit.base * panels.TICK,
                                    size_hint=(None, None), bold=True))
-            mark.texture_update()
-            mark.size = (mark.texture_size[0] + 6, mark.texture_size[1])
+            width, height = panels.draw_now(mark)
+            mark.size = (width + 6, height)
 
             def corner(w, _v, m=mark):
                 m.pos = (w.right - m.width - 2, w.y + 1)
@@ -424,8 +424,8 @@ class ForgeWindow(object):
             # 素材の札（左上）。金は台の品と +n、水色は入れた素材の枠に使うので、暗い地に白い字
             tag = kit._font(Label(text=t(MATERIAL_TAG), color=panels.TEXT, font_size=kit.base * panels.TICK,
                                   size_hint=(None, None), bold=True))
-            tag.texture_update()
-            tag.size = (tag.texture_size[0] + 8, tag.texture_size[1] + 2)
+            width, height = panels.draw_now(tag)
+            tag.size = (width + 8, height + 2)
 
             def top_left(w, _v, t=tag):
                 t.pos = (w.x + 2, w.top - t.height - 2)
@@ -656,14 +656,12 @@ class ForgeWindow(object):
                                                                       panels.hex_of(panels.FAINT), t(MATERIAL_TAG))
             label = kit._font(Label(text=text, color=color, font_size=kit.base * panels.TICK, markup=True,
                                     size_hint=(None, None)))
-            label.texture_update()
-            label.size = label.texture_size
+            label.size = panels.draw_now(label)
             layout.add_widget(label)
             labels.append(label)
         title = kit._font(Label(text=t(LEVEL_WORD), color=panels.TEXT, font_size=kit.base * panels.META, bold=True,
                                 size_hint=(None, None)))
-        title.texture_update()
-        title.size = title.texture_size
+        title.size = panels.draw_now(title)
         layout.add_widget(title)
         def place(w, _v):
             # 四角の大きさは台の段の高さに収める（4:3 の窓では台が 48px のマスで低くなり、決めた大きさでは
@@ -904,8 +902,7 @@ class RangeBar(object):
 
         def label(text, color):
             widget = kit._font(Label(text=text, color=color, font_size=kit.base * panels.TICK, size_hint=(None, None)))
-            widget.texture_update()
-            widget.size = widget.texture_size
+            widget.size = panels.draw_now(widget)
             layout.add_widget(widget)
             return widget
         lo_label = label(str(int(lo)), panels.TEXT)

@@ -1267,7 +1267,7 @@ def _label_options(style, text, width, font_size, line_height):
 def text_height(label_or_style, text, width=None, *, font_size=None, line_height=None):
     """`text` をそのラベルの書式で組んだときの高さ（px の float）。測れなければ None。
 
-    画面に出ない `kivy.core.text.Label` を1枚焼いて寸法だけ取る（`109_` / `118_` の手）。
+    画面に出ない `kivy.core.text.Label` で組み、絵（テクスチャ）は作らずに寸法だけ取る（`109_` / `118_` の手）。
     表示中のラベルには触らない（`text_size` を書いて `texture_update()` すると、
     測るたびに表示中の箱が焼き直され、測定用の値が残る。`109_` の註）。
 
@@ -1284,8 +1284,7 @@ def text_height(label_or_style, text, width=None, *, font_size=None, line_height
         return None
     try:
         probe = CoreLabel(**_label_options(label_or_style, text, width, font_size, line_height))
-        probe.refresh()
-        return float(probe.texture.size[1])
+        return max(1.0, float(probe.render()[1]))       # 空の文の絵は 1px
     except Exception:
         return None
 

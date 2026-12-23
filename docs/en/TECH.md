@@ -156,7 +156,7 @@ Every rule is based on a bug that actually occurred.
 | Operate the UI and pygame through `Clock` (the main thread) | `execute` runs on another thread |
 | Do not hard-code sizes and coordinates | Use the value set by the game as the minimum, and extend or move only by the shortfall |
 | Do not read coordinates of a widget that was just created | Its children are not laid out yet. Compute from `pos_hint` and the parent's size |
-| Do not call `texture_update()` yourself | Kivy has already scheduled one for the next frame. The texture would be generated twice, which lengthens the frame |
+| Do not call `texture_update()` yourself | Kivy has already scheduled one for the next frame. The texture would be generated twice, which lengthens the frame. When you need the size, use `panels.measure` or `panels.draw_now` ([tech/panels.md](tech/panels.md)) |
 | Do not assume the first element of `children` | Kivy orders `children` from the most recently added. Get the widget to add to in the HUD with `ui.overlay_host` ([§5.1.3](tech/ui.md#513-list-by-use)) |
 | Do not find a widget by the text it shows | It no longer matches when another MOD changes the text. If you know the attribute name, get it by attribute |
 | Do not use characters outside cp932, or platform-dependent ones such as `①`, in on-screen text | They are missing or garbled. `charset_verdict()` (`test_battle_damage_display.py`) can check |
@@ -355,4 +355,4 @@ Use these parts for code that has to follow how the game behaves, instead of wri
 
 What this loader cannot do is in [§8](tech/architecture.md#8-limitations).
 
-<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=4c2754985a 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=7650c918af 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=a4f1c80c8a 20:4=f04f9234b4 21:5=4bea78f75e 22:7=8e2d6dd592 23=64ed0c6a01 -->
+<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=4c2754985a 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=a4f1c80c8a 20:4=f04f9234b4 21:5=4bea78f75e 22:7=8e2d6dd592 23=64ed0c6a01 -->

@@ -182,10 +182,7 @@ def _shrink(label, size, smallest):
 
     字の幅は折り返さずに測る（部品の `text_size` は幅に縛られていて、折り返した幅しか出ない）。
     """
-    from kivy.core.text import Label as CoreLabel
-    measure = CoreLabel(text=label.text, font_size=size, font_name=label.font_name)
-    measure.refresh()
-    need = measure.texture.size[0] if measure.texture is not None else 0
+    need = panels.measure_text(label.text, font_size=size, font_name=label.font_name)[0]
     room = label.width - _side_pad(label)
     label.font_size = max(smallest, size * room / float(need)) if need > room > 0 else size
 
@@ -338,8 +335,8 @@ class DeskWindow(object):
         kit = self.kit
         label = kit._font(Label(text=text, color=color, font_size=min(kit.base * panels.TICK, (cell or cell_px()) * scale),
                                 size_hint=(None, None)))
-        label.texture_update()
-        label.size = (label.texture_size[0] + 4, label.texture_size[1] * 0.9)
+        width, height = panels.draw_now(label)
+        label.size = (width + 4, height * 0.9)
         with label.canvas.before:
             Color(*fill)
             rect = Rectangle(size=label.size)
@@ -453,8 +450,8 @@ class DeskWindow(object):
             acts = _row(kit.base * 2.0, kit.px(8))
             for index, label in enumerate(info["actions"]):
                 action = self.button(label, lambda index=index: self.on["action"](index))
-                action.label.texture_update()
-                action.size_hint_x, action.width = None, max(kit.base * 5, action.label.texture_size[0] + kit.px(28))
+                action.size_hint_x = None
+                action.width = max(kit.base * 5, panels.measure(action.label)[0] + kit.px(28))
                 acts.add_widget(action)
             acts.add_widget(Widget())
             box.add_widget(acts)
@@ -744,8 +741,7 @@ class DeskWindow(object):
 
         def label(text, color, scale):
             widget = kit._font(Label(text=text, color=color, font_size=kit.base * scale, size_hint=(None, None)))
-            widget.texture_update()
-            widget.size = widget.texture_size
+            widget.size = panels.draw_now(widget)
             bar.add_widget(widget)
             return widget
         names = [label(mark["text"], TONES.get(mark["tone"], panels.DIM), panels.TICK) for mark in marks]
@@ -777,8 +773,7 @@ class DeskWindow(object):
         def move(x):
             state["ratio"] = max(0.0, min(1.0, (x - bar.x - pad) / max(1.0, bar.width - pad * 2)))
             amount.text = self.slide(state["ratio"])
-            amount.texture_update()
-            amount.size = amount.texture_size
+            amount.size = panels.draw_now(amount)
             place()
         if open_now:
             bar.on_move = move

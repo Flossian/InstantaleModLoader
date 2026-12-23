@@ -100,5 +100,16 @@
   "世界の生成を中断した（{manager}）: {summary}": "World generation was interrupted ({manager}): {summary}",
   "世界の生成が途中で止まった: {summary}{via}": "World generation stopped partway: {summary}{via}",
   "\n「生成する」を押し直せる。": "\nYou can press \"Generate\" again.",
-  "AI の応答を受け取れなかった（{manager}）: {summary}": "Could not get the AI's response ({manager}): {summary}"
+  "AI の応答を受け取れなかった（{manager}）: {summary}": "Could not get the AI's response ({manager}): {summary}",
+  "戦いは終わった。": "The battle is over.",
+  "先へ進む": "Move on",
+  "戦いは終わった。あとは帰還するだけだ。": "The battle is over. All that is left is to return.",
+  "{names}は依頼「{title}」を果たした。": "{names} completed the quest \"{title}\".",
+  "{names}は依頼を果たした。": "{names} completed the quest.",
+  "、\n#names": ", ",
+  "{player}と言葉を交わした。": "Talked with {player}.",
+  "この行動は中断した。\n選択肢が残っていない。\n入力欄に行動を書いて送るか、セーブを読み込み直す。": "This action was interrupted.\nThere are no choices left.\nType an action in the input box and send it, or reload the save.",
+  "処理が途中で止まった: {summary}{via}。\n選択肢が残っていない。\n入力欄に行動を書いて送るか、セーブを読み込み直す。": "Processing stopped partway: {summary}{via}.\nThere are no choices left.\nType an action in the input box and send it, or reload the save.",
+  "AI の応答を受け取れなかった。\n{summary}\nもう一度押すとやり直せる。": "Could not get the AI's response.\n{summary}\nPress again to retry.",
+  "処理が途中で止まった。\n{summary}{via}\nもう一度押すとやり直せる。": "Processing stopped partway.\n{summary}{via}\nPress again to retry."
 }

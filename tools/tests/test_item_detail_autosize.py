@@ -192,11 +192,10 @@ class FakeCoreLabel(object):
     """
 
     def __init__(self, text, font_size, text_size, line_height, **_kwargs):
-        self.texture = types.SimpleNamespace(
-            size=(text_size[0], wrapped_height(text, text_size[0])))
+        self.size = (text_size[0], wrapped_height(text, text_size[0]))
 
-    def refresh(self):
-        pass
+    def render(self):
+        return self.size
 
 
 def install_fake_kivy():

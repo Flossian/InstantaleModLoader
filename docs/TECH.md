@@ -156,7 +156,7 @@ type out\modloader.log         # applied / wrapped の行、失敗のトレー�
 | UI と pygame の操作は `Clock` 経由（メインスレッド）で行う | `execute` は別スレッドで実行される |
 | 寸法と座標をハードコードしない | ゲームが設定した値を下限とし、不足する分だけ広げる・移動する |
 | 生成直後のウィジェットの座標を参照しない | 子ウィジェットのレイアウトが完了していない。`pos_hint` と親のサイズから計算する |
-| `texture_update()` を自分で呼ばない | Kivy が次のフレームでの更新を予約済み。テクスチャの生成が2回になり、フレームの処理時間が延びる |
+| `texture_update()` を自分で呼ばない | Kivy が次のフレームでの更新を予約済み。テクスチャの生成が2回になり、フレームの処理時間が延びる。大きさが必要なら `panels.measure` か `panels.draw_now` を使う（[tech/panels.md](tech/panels.md)） |
 | `children` の先頭の要素を前提にしない | Kivy の `children` は追加の新しい順に並ぶ。HUD への追加先は `ui.overlay_host` で取得する（[§5.1.3](tech/ui.md#513-用途別の一覧)） |
 | 表示中の文字列でウィジェットを検索しない | ほかの MOD が文字列を変更すると一致しなくなる。属性名が分かっていれば属性で取得する |
 | 画面に表示する文に、cp932 に無い文字と `①` などの機種依存文字を使わない | 表示されないか、文字化けする。`charset_verdict()`（`test_battle_damage_display.py`）で判定できる |

@@ -298,7 +298,8 @@ class BoardWindow(object):
 
         def place(*_args):
             x, y, w, h = (int(round(value)) for value in (box.x + 1, box.y + 1, box.width - 2, box.height - 2))
-            dashes.points = [x, y, x + w, y, x + w, y + h, x, y + h, x, y]
+            # 始めの点は2回並べる。Kivy 2.3.0 は最初の点だけ点線の模様の位置を書き込まず、最初の辺が薄い実線になることがある
+            dashes.points = [x, y, x, y, x + w, y, x + w, y + h, x, y + h, x, y]
         box.bind(pos=place, size=place)
         place()
 

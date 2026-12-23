@@ -15,7 +15,7 @@ import threading
 import time
 from typing import List
 
-from instantale_modloader import frames, imagegen, jobs, llm, state, ui
+from instantale_modloader import frames, imagegen, jobs, llm, panels, state, ui
 # MOD の中に hud という名前の引数が多いので、窓口のモジュールは別名で持つ。
 from instantale_modloader import hud as hud_window
 
@@ -546,8 +546,7 @@ def apply(ctx):
             if font:
                 item.font_name = font
             try:
-                item.texture_update()
-                item.width = max(float(item.width), float(item.texture_size[0]) + MENU_PADDING)
+                item.width = max(float(item.width), panels.measure(item)[0] + MENU_PADDING)
             except Exception:
                 pass                         # 測れなければ既定の幅のまま
 

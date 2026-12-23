@@ -54,6 +54,7 @@ from instantale_modloader import frames
 from instantale_modloader import i18n
 from instantale_modloader import imagegen
 from instantale_modloader import llm
+from instantale_modloader import panels
 from instantale_modloader import patch as loader_patch
 from instantale_modloader import saves
 from instantale_modloader import state as loader_state
@@ -2454,8 +2455,7 @@ def apply(ctx):
         rows = game + regen_ui["buttons"]
         width = float(regen.width)
         for button in rows:
-            button.texture_update()
-            width = max(width, float(button.texture_size[0]) + 60)
+            width = max(width, panels.measure(button)[0] + 60)
         height, bottoms = img2img.stack(len(rows))
         side = (float(layout.width) - float(regen.width)) / 2
         # 位置は枠の中の割合で持たせ、枠（FloatLayout）に並べさせる。

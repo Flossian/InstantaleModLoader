@@ -159,10 +159,10 @@ def text_height(text, font_size, line_height, width):
 class CoreLabel(object):
     def __init__(self, text, font_size, text_size, line_height, **_kwargs):
         height = text_height(text, font_size, line_height, text_size[0])
-        self.texture = types.SimpleNamespace(size=(text_size[0], height))
+        self.size = (text_size[0], height)
 
-    def refresh(self):
-        pass
+    def render(self):
+        return self.size
 
 
 class FakeWindow(object):

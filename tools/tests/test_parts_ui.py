@@ -272,15 +272,12 @@ class FakeCoreLabel(object):
     def __init__(self, **options):
         self.options = options
         FakeCoreLabel.made.append(options)
-        self.texture = None
-
-    def refresh(self):
-        width = self.options["text_size"][0]
-        count = max(1, len(self.options["text"]) // 10) if width else 1
-        self.texture = Obj(size=(width or 100, count * self.options["font_size"] * self.options["line_height"]))
 
     def render(self, real=False):
         self._cached_lines = [Obj(h=self.options["font_size"]), Obj(h=self.options["font_size"] + 2)]
+        width = self.options["text_size"][0]
+        count = max(1, len(self.options["text"]) // 10) if width else 1
+        return width or 100, count * self.options["font_size"] * self.options["line_height"]
 
 
 def _with_fake_kivy(fn):
@@ -313,7 +310,7 @@ def test_text_size():
         FakeCoreLabel.made[:] = []
         height = ui.text_height(label, "x" * 30)
         options = FakeCoreLabel.made[-1]
-        check("高さを測る（texture の高さ）", height == 3 * 20 * 1.5, height)
+        check("高さを測る（絵は作らない）", height == 3 * 20 * 1.5, height)
         check("書式を全部写す", options == {"text": "x" * 30, "font_size": 20, "line_height": 1.5,
                                          "text_size": (200, None), "font_name": "NotoSans",
                                          "padding": (1, 2, 3, 4), "halign": "center", "valign": "top",
@@ -341,11 +338,8 @@ def test_text_size():
         check("行数と1行の高さ", ui.text_lines(label, "abc") == (2, 22), ui.text_lines(label, "abc"))
 
         class Broken(FakeCoreLabel):
-            def refresh(self):
-                raise RuntimeError("no font")
-
             def render(self, real=False):
-                pass                    # _cached_lines を作らない
+                raise RuntimeError("no font")
 
         sys.modules["kivy.core.text"].Label = Broken
         check("組版が失敗したら None", ui.text_height(label, "a") is None and ui.text_lines(label, "a") is None)

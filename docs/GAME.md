@@ -115,6 +115,7 @@ MOD の実装に必要な、Instantale の画面・データ構造・計算式�
 - [2.34 画面左下のアイコンの列（`icon_button_layout`）](game/ui.md#234-画面左下のアイコンの列icon_button_layout)
 - [2.35 キャラクターの作成と、画像プロンプトの前置き](game/world-generation.md#235-キャラクターの作成と画像プロンプトの前置き)
 - [2.36 プロンプトに固定で書かれた世界観](game/world-generation.md#236-プロンプトに固定で書かれた世界観)
+- [2.37 プレイ画面（`hud`）の追加と削除](game/ui.md#237-プレイ画面hudの追加と削除)
 <!-- section-index: end -->
 
 ### 調査手法

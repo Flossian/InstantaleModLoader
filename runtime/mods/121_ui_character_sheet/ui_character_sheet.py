@@ -621,18 +621,17 @@ def apply(ctx):
             if key in sheet.DETAIL_SNUG:
                 # 折り返さずに測った幅が上限より狭ければ、そこまで詰める。
                 label.text_size = (None, None)
-                label.texture_update()
-                width = min(width, label.texture_size[0] + 2 * pad)
+                width = min(width, panels.measure(label)[0] + 2 * pad)
             label.text_size = (width - 2 * pad, None)
-            label.texture_update()
+            tall = panels.measure(label)[1]
             # 行が多くて画面の高さを超えるときは、収まるまで文字を小さくする
             # （6部位が全部怪我のときの健康状態の説明は30行を超える）。
             for _shrink in range(sheet.DETAIL_SHRINKS):
-                if label.texture_size[1] + 2 * pad <= float(Window.height):
+                if tall + 2 * pad <= float(Window.height):
                     break
                 label.font_size = float(label.font_size) * sheet.DETAIL_SHRINK
-                label.texture_update()
-            height = label.texture_size[1] + 2 * pad
+                tall = panels.measure(label)[1]
+            height = panels.draw_now(label)[1] + 2 * pad
             widget.size = (width, height)
             label.size = (width - 2 * pad, height - 2 * pad)
             state["hovering"] = key
@@ -673,13 +672,11 @@ def apply(ctx):
                 cache.clear()
             cache[key] = False      # 測れなかったときも同じ文で測り直さない
             try:
-                from kivy.uix.label import Label
-
-                probe = Label(text=text, font_name=box.font_name, font_size=box.font_size,
-                              line_height=box.line_height, padding=list(padding),
-                              markup=bool(box.markup), text_size=(width, None))
-                probe.texture_update()
-                cache[key] = float(probe.texture_size[1]) > height + 1
+                from instantale_modloader import panels
+                tall = panels.measure_text(text, use_markup=bool(box.markup), font_name=box.font_name,
+                                           font_size=box.font_size, line_height=box.line_height,
+                                           padding=list(padding), text_size=(width, None))[1]
+                cache[key] = tall > height + 1
             except Exception:
                 ctx.log_exc("character sheet: could not measure a box")
         return cache[key]

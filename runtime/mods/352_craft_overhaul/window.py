@@ -960,8 +960,7 @@ class RangeBar(object):
 
         def label(text, color, scale=panels.TICK):
             widget = kit._font(Label(text=text, color=color, font_size=kit.base * scale, size_hint=(None, None)))
-            widget.texture_update()
-            widget.size = widget.texture_size
+            widget.size = panels.draw_now(widget)
             layout.add_widget(widget)
             return widget
         lo_label = label(str(int(lo)), panels.TEXT)

@@ -166,6 +166,7 @@ def corner_label(screen, attr, text, *, corner="右上", order=0, font_size=14, 
         stack.add_widget(child)
     # 文字が描き直されたら箱を合わせ直す。前から居たラベルは置いたときに結んである。
     label.bind(texture_size=lambda *_a, box=stack: _refit_stack(box))
-    label.texture_update()
+    from . import panels        # panels は ui を読むので、ここで読む
+    panels.draw_now(label)
     _refit_stack(stack)
     return label

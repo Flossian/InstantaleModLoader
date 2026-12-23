@@ -206,8 +206,7 @@ class RetireWindow(object):
         box = self.button(text, lambda: self.preset(t(SENTENCE, text=text)), scale=panels.BODY)
         label = box.children[0]
         label.shorten = False
-        label.texture_update()
-        box.size_hint_x, box.width = None, label.texture_size[0] + kit.px(44)
+        box.size_hint_x, box.width = None, panels.measure(label)[0] + kit.px(44)
         return box
 
     def entry(self):

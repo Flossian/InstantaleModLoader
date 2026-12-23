@@ -124,6 +124,18 @@ The fields of `CharacterVM`:
 - `name` / `gender` / `age` / `backstory` / `look_description` / `category` / `gold` / `point_use`
 - `attribute_*` (the six ability scores) / `skill_1` / `skill_2` / `trait_1`
 
+The state during generation:
+
+| Value | Meaning |
+| --- | --- |
+| `StoryApp.loading_fields` | Field name → whether it is being generated. `_update_loading_animation` overwrites the text of the true ones with `…` |
+| `StoryApp.dice_disabled` | While true, random creation is disabled. It stays true until the portrait created afterwards is finished |
+| `is_image_generating` of the screen | While true, pressing the portrait panel does not start a regeneration |
+| `image_load_text` of the screen | The text in the portrait panel. While it holds text, generation is considered in progress and `人生を始める` (Begin Life) is disabled |
+
+Generating skills and traits (`run_with_loading_cleanup`) restores these values even when it terminates with an exception.
+Random creation, the portrait, and the check after `人生を始める` do not, so the loader's `stalls` restores them (TECH.md [§5.12](../tech/jobs.md#512-waiting-when-a-worker-thread-has-terminated-abnormally-instantale_modloaderstalls)).
+
 Selecting the card of a world that has a protagonist loads the existing save.
 The creation screen opens from the card of a world with no protagonist.
 
@@ -235,4 +247,4 @@ The openings of the role sentence:
 - An `- エリア:` (area) item follows `【共通世界観】` only in `create_settlement_detail`. In the other two, `【予め指定済みの設定】` (preset settings) and `【手順】` (procedure) come right after. In `create_story` there are also line breaks inside the item
 - The area item (one base per area) is an explanation of the game's mechanics, not of the world setting
 
-<!-- ja-source: 0=da39a3ee5e 1=fd2ed84d61 2:2.27=56d4569612 3=c6776fceb4 4=df9801faba 5=8467fc27a5 6=a2e0708581 7:2.35=ef9da0a0a5 8=f06ed8fde5 9=cb624a9a05 10=85bb8f65cb 11=ab17c5b5f9 12=b2f81a1c4a 13=5950f25707 14=c0a8644738 15:2.36=05848eb769 -->
+<!-- ja-source: 0=da39a3ee5e 1=fd2ed84d61 2:2.27=56d4569612 3=c6776fceb4 4=df9801faba 5=8467fc27a5 6=a2e0708581 7:2.35=ef9da0a0a5 8=f06ed8fde5 9=95e79b91b5 10=85bb8f65cb 11=ab17c5b5f9 12=b2f81a1c4a 13=5950f25707 14=c0a8644738 15:2.36=05848eb769 -->

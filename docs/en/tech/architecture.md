@@ -119,6 +119,7 @@ The foundation:
 | `_discovery.py` / `_lifecycle.py` | Parts of `__init__.py`. Finding MODs, their application order, and reading `mod.json` / starting, reapplying, and removing | |
 | `_ui_screen.py` / `_ui_title.py` / `_ui_party.py` | Parts of `ui.py`. `Screen` / the title screen / the party lists. MODs use them through `ui` | |
 | `_llm_send.py` / `_modnpc_talk.py` | A part of `llm.py` (replacing the sending functions) / a part of `modnpc.py` (saving during a conversation). MODs use them through `llm` and `modnpc` | |
+| `stall_answers.py` / `stall_charamake.py` | Parts of `stalls.py`. Substitute responses for failed requests / recovering the character creation screen | [§5.12](jobs.md#512-waiting-when-a-worker-thread-has-terminated-abnormally-instantale_modloaderstalls) |
 | `_kinds.py` / `_layered.py` / `_savecopy.py` | Internal. MODs do not use them | |
 
 Modules that MODs call ([§5](../TECH.md#5-shared-parts)):
@@ -254,4 +255,4 @@ Keep the base classes in a dictionary such as `BASES`.
 A button added without `choices` ([§3.3.14](choices.md)) can remain in the save.
 If the button's `spec` specifies an existing game class, no error occurs, but pressing it without the MOD does nothing.
 
-<!-- ja-source: 0=da39a3ee5e 1=bae533e66d 2:1.1=de073f7905 3:1.2=e69c1ae4f6 4=69ae157e85 5=72f3fb36e6 6=17c73a0a28 7:1.3=4921b26c40 8=763429c2c6 9:1.4=8b7e569932 10:1.5=4208eace2d 11:4.1=ef2c3b559f 12:4.2=9bd3a49816 13:4.3=bd5a76566a 14:8=77ba1f630e -->
+<!-- ja-source: 0=da39a3ee5e 1=bae533e66d 2:1.1=de073f7905 3:1.2=e69c1ae4f6 4=69ae157e85 5=72f3fb36e6 6=afe53e3bdb 7:1.3=4921b26c40 8=763429c2c6 9:1.4=8b7e569932 10:1.5=4208eace2d 11:4.1=ef2c3b559f 12:4.2=9bd3a49816 13:4.3=bd5a76566a 14:8=77ba1f630e -->

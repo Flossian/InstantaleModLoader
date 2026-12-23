@@ -496,6 +496,42 @@ def world_alias_checks():
     check("app が無くても保存を止めない", not ctx.errors, ctx.errors)
 
 
+def epilogue_screen_checks():
+    """人生を始めるか読み込む前に、出ていない古い遊ぶ画面を外す。"""
+    print("エピローグの後の画面")
+    epilogue = sys.modules[PACKAGE + ".epilogue_screen"]
+
+    def app_with(current, *names):
+        root = types.SimpleNamespace(current=current, screens=[types.SimpleNamespace(name=name) for name in names])
+        root.remove_widget = root.screens.remove
+        return types.SimpleNamespace(root=root)
+
+    def names_of(app):
+        return [screen.name for screen in app.root.screens]
+    app = app_with("character_create", "start", "hud", "epilogue_screen", "hud")
+    check("古い遊ぶ画面だけを全部外す", epilogue.drop_old_screens(app) == 2
+          and names_of(app) == ["start", "epilogue_screen"], names_of(app))
+    app = app_with("hud", "start", "hud")
+    check("遊ぶ画面が出ている間は触らない", epilogue.drop_old_screens(app) == 0 and names_of(app) == ["start", "hud"])
+    check("画面を引けなければ何もしない", epilogue.drop_old_screens(None) == 0)
+
+    registered = {}
+    original_on, original_find = epilogue.loads.on, epilogue.ui.find_app
+    epilogue.loads.on = lambda owner, ctx, events, **hooks: registered.update(owner=owner, events=events, **hooks)
+    app = app_with("start", "start", "hud")
+    epilogue.ui.find_app = lambda: app
+    try:
+        ctx = FakeCtx()
+        epilogue.apply(ctx)
+        check("人生の始まりと読み込みの前に登録する", registered.get("owner") == epilogue.OWNER
+              and set(registered["events"]) == {epilogue.loads.LOAD, epilogue.loads.NEW_GAME}, registered)
+        registered["before"]()
+        registered["before"]()
+    finally:
+        epilogue.loads.on, epilogue.ui.find_app = original_on, original_find
+    check("外したときだけ1行書く", names_of(app) == ["start"] and len(ctx.lines) == 1, ctx.lines)
+
+
 def main():
     mod = load()
     numbering = sys.modules[PACKAGE + ".facility_numbering"]
@@ -594,6 +630,7 @@ def main():
     shelf_checks()
     world_list_checks()
     world_alias_checks()
+    epilogue_screen_checks()
 
     for name in [name for name in sys.modules if name == PACKAGE or name.startswith(PACKAGE + ".")]:
         sys.modules.pop(name)

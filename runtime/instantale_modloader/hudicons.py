@@ -791,8 +791,7 @@ def open_list(app, hud, button):
         if isinstance(font_size, (int, float)):
             label.font_size = font_size
         label.bind(size=lambda widget, value: setattr(widget, "text_size", value))
-        label.texture_update()
-        widest = max(widest, label.texture_size[0])
+        widest = max(widest, panels.measure(label)[0])
         row.add_widget(label)
         dot = Widget(size_hint=(None, None), size=(ui.upx(DOT_SIZE), ui.upx(DOT_SIZE)),
                      pos_hint={"center_y": 0.5})

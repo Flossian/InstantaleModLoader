@@ -124,6 +124,18 @@ scripts.llm.batch_worker（RequestWorker / batch_requests）   送信の失敗�
 - `name` / `gender` / `age` / `backstory` / `look_description` / `category` / `gold` / `point_use`
 - `attribute_*`（能力値6つ）/ `skill_1` / `skill_2` / `trait_1`
 
+生成中の状態:
+
+| 値 | 意味 |
+| --- | --- |
+| `StoryApp.loading_fields` | 欄の名前 → 生成中か。真の欄の文は `_update_loading_animation` が「…」に書き換える |
+| `StoryApp.dice_disabled` | 真の間はランダム作成が無効。続けて作る立ち絵が完成するまで真のまま |
+| 画面の `is_image_generating` | 真の間は、立ち絵の欄を押しても作り直しが始まらない |
+| 画面の `image_load_text` | 立ち絵の欄の文。文が入っている間は生成中とみなされ、「人生を始める」が無効になる |
+
+スキルと特質の生成（`run_with_loading_cleanup`）は、例外で終了してもこれらの値が元に戻る。
+ランダム作成・立ち絵・「人生を始める」の審査では戻らないので、ローダの `stalls` が戻す（TECH.md [§5.12](../tech/jobs.md#512-ワーカースレッドが異常終了したときの待機instantale_modloaderstalls)）。
+
 主人公がいる世界のカードを選ぶと、続きのロードになる。
 作成画面は、主人公がいない世界のカードから開く。
 

@@ -127,6 +127,8 @@ class Kit:
         else:
             widget.size_hint = (None, None)
             widget.bind(texture_size=lambda w, value: setattr(w, "size", value))
+            if text:
+                widget.size = measure(widget)       # 描かれるまで既定の 100 px のままだと、隣の字が仮の幅で描かれる
         return widget
 
     def line(self, text, scale=BODY, color=TEXT, *, halign="left", height=None, use_markup=False, fit=False):
@@ -142,9 +144,8 @@ class Kit:
                                   shorten=not fit, shorten_from="right", markup=use_markup))
         widget.bind(size=lambda w, value: setattr(w, "text_size", value))
         if fit:
-            widget.texture_update()
             widget.size_hint_x = None
-            widget.width = widget.texture_size[0] + self.px(2)
+            widget.width = measure(widget)[0] + self.px(2)
         return widget
 
     def rule(self, color=FAINT, *, upright=False):
@@ -176,12 +177,8 @@ class Kit:
             return 0.0
         if not use_markup:
             return float(self._extents(text, scale)[0])
-        from kivy.uix.label import Label
-        widget = Label(text=text, markup=True, font_size=self.base * scale)
-        if self.font_name:
-            widget.font_name = self.font_name
-        widget.texture_update()
-        return float(widget.texture_size[0])
+        options = {"font_name": self.font_name} if self.font_name else {}
+        return measure_text(text, use_markup=True, font_size=self.base * scale, **options)[0]
 
     def line_height(self, scale=BODY):
         """字の大きさ `scale` の1行の高さ（px）。"""
@@ -531,6 +528,55 @@ def kinsoku(label):
     label.bind(text_size=redo, width=redo, font_size=redo, text=redo)
     redo()
     return label
+
+
+def measure_text(text, *, use_markup=False, **options):
+    """文を描いたときの `(幅, 高さ)`（px）。部品もテクスチャも作らない。
+
+    `options` は Kivy の字の設定（`font_name`・`font_size`・`bold`・`text_size`・`padding`・`line_height` など）。
+    """
+    if not text:
+        return 0.0, 0.0
+    if use_markup:
+        from kivy.core.text.markup import MarkupLabel as Core
+    else:
+        from kivy.core.text import Label as Core
+    width, height = Core(text=text, **options).render()
+    return float(width), float(height)
+
+
+def measure(label):
+    """字の部品 `label` を今の設定で描いたときの `(幅, 高さ)`（px）。描かずに測る。
+
+    Kivy の字は作ったときと設定を変えたときに描画を予約し、`texture_update()` を直接呼んでも予約は残る。
+    大きさを知るためだけに `texture_update()` を呼ぶと、同じ字を2回描くことになる。
+    測った後に枠（`text_size`）や字の大きさを変える部品に使う。変えない部品は `draw_now` のほうが速い。
+    測れなければ、描いて `texture_size` を返す。
+    """
+    if not label.text:
+        return 0.0, 0.0
+    try:
+        core = label._label
+        core.resolve_font_name()
+        width, height = core.render()
+        return float(width), float(height)
+    except Exception:
+        label.texture_update()
+        return tuple(label.texture_size)
+
+
+def draw_now(label):
+    """字の部品 `label` を今描き、残っている描画の予約を取り消す。描いた `(幅, 高さ)`（px）を返す。
+
+    描いた大きさに部品を合わせ、その後は設定を変えない字（値札・目盛りなど）に使う。
+    後から文や枠を変えれば、Kivy が描画を予約し直す。
+    """
+    label.texture_update()
+    try:
+        label._trigger_texture.cancel()
+    except Exception:
+        pass            # 予約が残っても、同じ字をもう一度描くだけ
+    return tuple(label.texture_size)
 
 
 _SETTLE_WARNED = []
@@ -1437,11 +1483,9 @@ def _show_tip(state, entry, pos):
         width = float(Window.width) * TIP_WIDTH
         label.text = text
         label.text_size = (None, None)
-        label.texture_update()
-        width = min(width, label.texture_size[0] + 2 * pad)       # 短い文は幅を詰める
+        width = min(width, measure(label)[0] + 2 * pad)       # 短い文は幅を詰める
         label.text_size = (width - 2 * pad, None)
-        label.texture_update()
-        height = label.texture_size[1] + 2 * pad
+        height = draw_now(label)[1] + 2 * pad
         tip.size = (width, height)
         label.size = (width - 2 * pad, height - 2 * pad)
         state["current"] = entry[0]

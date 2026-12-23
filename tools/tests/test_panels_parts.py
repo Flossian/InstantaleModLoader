@@ -7,12 +7,14 @@ Kivy は読まない（渡された値を覚えるだけの偽の部品を並べ
 
   字     … `kit.line` は markup を切って作る（品の名前の `[b]` が書式として消えない）。`fit` は幅を字に合わせ、切らない
   幅     … `kit.text_width` は字体と大きさを渡して測る。空の文は 0
+  描画   … `measure` は描かずに測り、測れなければ描いて測る。`draw_now` は1回描いて予約を取り消す
   線     … `kit.rule` は横が既定で、`upright` で縦。画面を縮めても 1px より細くしない
   絵     … 見せる絵（`items.shown_image`）に直してから探す。引けなければ None で、`item_box` は地だけになる
   詳細   … 品の横に箱を1つだけ出す。運んでいる間は出さず、例外は握って知らせる。描き直しと閉じるときに消す
   マス   … 横縦の比が 1.6 未満のウィンドウだけ 48px。ゲームのマスに無い列だけ枠を暗くする
 """
 import os
+import re
 import sys
 import types
 
@@ -67,8 +69,38 @@ class Widget(object):
         self.children.append(child)
 
 
+class Trigger(object):
+    """描画の予約の代役。作った時点で予約が入っている（Kivy の Label と同じ）。"""
+
+    def __init__(self):
+        self.waiting = True
+
+    def cancel(self):
+        self.waiting = False
+
+
+class LabelCore(object):
+    """`Label._label` の代役。`render` は大きさを返すだけで描かない。"""
+
+    def __init__(self, owner):
+        self.owner, self.resolved = owner, False
+
+    def resolve_font_name(self):
+        self.resolved = True
+
+    def render(self):
+        if not self.resolved:
+            raise ValueError("字体が決まっていない")
+        return len(self.owner.text) * 10, 20
+
+
 class Label(Widget):
+    def __init__(self, **options):
+        Widget.__init__(self, **options)
+        self.draws, self._trigger_texture, self._label = 0, Trigger(), LabelCore(self)
+
     def texture_update(self):
+        self.draws += 1
         self.texture_size = (len(self.text) * 10, 20)
 
 
@@ -88,6 +120,16 @@ class CoreLabel(object):
         CoreLabel.asked.append((text, self.options))
         return len(text) * self.options["font_size"], self.options["font_size"] * 2
 
+    def render(self):
+        return self.get_extents(self.options["text"])
+
+
+class MarkupLabel(CoreLabel):
+    """`[b]` などの印を幅に数えない。"""
+
+    def get_extents(self, text):
+        return CoreLabel.get_extents(self, re.sub(r"\[[^\]]*\]", "", text))
+
 
 class ButtonBehavior(object):
     pass
@@ -103,7 +145,7 @@ FOUND = {"game/sword.png"}
 
 def install_fake_kivy():
     parts = {"kivy": {}, "kivy.core": {}, "kivy.uix": {},
-             "kivy.core.text": {"Label": CoreLabel},
+             "kivy.core.text": {"Label": CoreLabel}, "kivy.core.text.markup": {"MarkupLabel": MarkupLabel},
              "kivy.graphics": {"Color": lambda *c: DRAWN.append(("color", c)), "Rectangle": rectangle},
              "kivy.resources": {"resource_find": lambda path: path if path in FOUND else None},
              "kivy.uix.behaviors": {"ButtonBehavior": ButtonBehavior},
@@ -141,8 +183,30 @@ def run():
     check("字の大きさを掛けて測る", kit.text_width("四文字だ", 0.5) == 40.0, CoreLabel.asked)
     check("字体を渡す", CoreLabel.asked[-1][1].get("font_name") == "font.ttf", CoreLabel.asked[-1])
     check("空の文と None は 0", kit.text_width("") == 0 and kit.text_width(None) == 0)
-    check("markup つきは部品で測る", kit.text_width("[b]x[/b]", use_markup=True) == 80.0)
+    check("markup の印は幅に数えない", kit.text_width("[b]x[/b]", use_markup=True) == 20.0)
+    check("markup でも字体を渡す", CoreLabel.asked[-1][1].get("font_name") == "font.ttf", CoreLabel.asked[-1])
     check("1行の高さ", kit.line_height(0.5) == 20.0)
+
+    print("[描画の回数]")
+    check("fit は描かずに幅を決め、予約は残す", fitted.draws == 0 and fitted._trigger_texture.waiting, vars(fitted))
+    mark = kit.label("「", wrap=False)
+    check("折り返さない字は、描く前に大きさが決まる",
+          mark.draws == 0 and mark.size == (10.0, 20.0) and mark._trigger_texture.waiting, vars(mark))
+    check("折り返さない空の字は測らない", kit.label("", wrap=False).size == (100, 100))
+    word = Label(text="三文字")
+    check("measure は描かない", panels.measure(word) == (30.0, 20.0) and word.draws == 0 and word._trigger_texture.waiting)
+    check("measure は空の文を 0 にする", panels.measure(Label(text="")) == (0.0, 0.0))
+    word._label = None
+    check("測れない部品は描いて測る", panels.measure(word) == (30, 20) and word.draws == 1)
+    word = Label(text="三文字")
+    check("draw_now は1回描いて予約を取り消す",
+          panels.draw_now(word) == (30, 20) and word.draws == 1 and not word._trigger_texture.waiting)
+    del word._trigger_texture
+    check("予約を取り消せなくても大きさを返す", panels.draw_now(word) == (30, 20))
+    check("measure_text は設定をそのまま渡す",
+          panels.measure_text("三文字", font_size=8, padding=[1, 2, 3, 4]) == (24.0, 16.0)
+          and CoreLabel.asked[-1][1].get("padding") == [1, 2, 3, 4], CoreLabel.asked[-1])
+    check("measure_text も空の文は 0", panels.measure_text("") == (0.0, 0.0) and panels.measure_text(None) == (0.0, 0.0))
 
     print("[区切りの線と枠]")
     flat, tall = kit.rule(), kit.rule(upright=True)

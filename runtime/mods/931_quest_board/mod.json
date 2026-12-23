@@ -10,7 +10,7 @@
     "en": "Shows the guild's quest list as a quest board. Each quest is posted with a picture of its destination, its difficulty and its reward. Selecting one shows the request, the client's words, how its difficulty compares with your level, the reward and the stamina it costs, and you can take it on the spot. Underworld jobs from 336_crime_overhaul use the same board.",
     "ja": "ギルドの依頼の一覧を「依頼掲示板」の画面にする。依頼が、行き先の絵と難易度、報酬のついた貼り紙で並ぶ。選ぶと、依頼文と依頼人の言葉、主人公のレベルと比べた難易度、報酬、減るスタミナが出て、その場で受けられる。336_crime_overhaul の裏の仕事も同じ画面になる。"
   },
-  "version": "1",
+  "version": "2",
   "author": "R01/Flossian",
   "settings": {
     "ENABLED": {
