@@ -30,6 +30,8 @@ __pycache__/
 /runtime/mods/*/npc.en.json
 /runtime/mods/*/seeds.json
 /runtime/mods/*/seeds.en.json
+/runtime/mods/*/twists.json
+/runtime/mods/*/twists.en.json
 /runtime/mods/*/incidents.json
 /runtime/mods/*/incidents.en.json
 # 338 に手元で足した出来事（1ファイル1出来事）。make_dist.bat の /XD と揃える。

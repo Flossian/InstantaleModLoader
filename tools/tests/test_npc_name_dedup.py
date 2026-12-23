@@ -810,5 +810,35 @@ born(app, "10", "バルガス", category="middle-aged man")
 again = born(app, "11", "ヴァルガス", category="middle-aged man")
 check("日本語の世界は日本語の名簿のまま", again.name in set(mod.read_roster(ROSTER)[0]["male"]), again.name)
 
+# ============================================================ 文の中の名前
+print("\n-- 文の中の名前 --")
+find = lambda name, text: bool(mod.name_pattern(name) and mod.name_pattern(name).search(text))      # noqa: E731
+check("名前そのもの・敬称つき・助詞つきを見つける", find("嶺奈", "嶺奈に金を貸した") and find("嶺奈", "嶺奈様の命")
+      and find("ガルド", "親方のガルドは") and find("Ada", "Owes Ada's father"))
+check("別の語や別の名前の一部は見つけない", not find("ガルド", "ガルドスの剣") and not find("ガル", "ガルド")
+      and not find("嶺奈", "嶺奈川の岸") and not find("Ada", "Adamant") and not find("ガルド", "エスガルド"))
+check("1字と平仮名の名前は探さない", mod.name_pattern("凛") is None and mod.name_pattern("はるか") is None)
+
+
+def resident(name, area, personality, category="old man"):
+    return {"name": name, "category": category, "profile": "無口。", "personality": personality, "initial_location": {"area": area}}
+
+
+mod, ctx, app = setup({"EPITHET_CHANCE": 0})
+born(app, "10", "バルガス", category="middle-aged man")
+app.save_data_dict["npcs"]["21"] = resident("ミラ", "3", "ヴァルガスに金を貸している。")
+app.save_data_dict["npcs"]["22"] = resident("セリム", "4", "ヴァルガスに金を貸している。")
+renamed = born(app, "20", "ヴァルガス", category="old man", profile="ヴァルガスの店の主人。", personality="陽気",
+               initial_location={"area": "3"})
+table = app.save_data_dict["npcs"]
+check("改名したら、同じ町の人物の文の名前も直す", renamed.name != "ヴァルガス" and table["21"]["personality"] == renamed.name + "に金を貸している。"
+      and table["20"]["profile"] == renamed.name + "の店の主人。", (renamed.name, table["20"], table["21"]))
+check("別の町の人物の文は触らない", table["22"]["personality"] == "ヴァルガスに金を貸している。", table["22"])
+twins = {"1": resident("ガルド", "3", "x"), "2": resident("ガルド", "3", "x"), "3": resident("ミラ", "3", "ガルドを憎む。")}
+check("同じ町に同じ名前の人がほかにも居れば触らない", mod.rename_in_texts(twins, "2", "ガルド", "アルマン") == []
+      and twins["3"]["personality"] == "ガルドを憎む。")
+check("町の分からない人物では何もしない", mod.rename_in_texts({"1": {"name": "ガルド", "profile": "ガルド"}}, "1", "ガルド", "アルマン") == [])
+check("文の直しで例外を出さない", not getattr(ctx, "errors", None), getattr(ctx, "errors", None))
+
 print("\n{} check(s) failed".format(len(failures)) if failures else "\nall ok")
 sys.exit(1 if failures else 0)

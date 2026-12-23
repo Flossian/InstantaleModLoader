@@ -59,7 +59,7 @@
 | `117_message_text_integrity` | 長い本文で画面が空になる | 発火（溜まった本文は最大57万文字、画面は 1,043〜2,424文字）。117 抜きの見え方は未測。`prefix` の穴は10月以降の記録に兆し無し | [§2.34](verification/2.34.md) / [§3.29](verification/3.29.md) |
 | `118_batch_message_render` | 本文の出し方と灰色化 | 成立 | [§2.45](verification/2.45.md) / [§3.20](verification/3.20.md) |
 | `119_fix_crime_attribution` | 第三者の犯罪が主人公の扱いになる | 発火（帳消し4件、クラウド経路も） | [§2.41](verification/2.41.md) / [§2.49](verification/2.49.md) |
-| `120_fix_npc_name_collision` | NPC の名前が重複する | 発火（改名10件）。残るのは `ALWAYS_RENAME`・起動の初期登録の重なりの直し（版9）・窓口への移し替え（[§3.113](verification/3.113.md)） | [§2.35](verification/2.35.md) / [§3.30](verification/3.30.md) / [§3.109](verification/3.109.md) |
+| `120_fix_npc_name_collision` | NPC の名前が重複する | 発火（改名10件）。残るのは `ALWAYS_RENAME`・起動の初期登録の重なりの直し（版9）・窓口への移し替え（[§3.113](verification/3.113.md)）・改名したときの文の中の名前（版12。[§3.178](verification/3.178.md)） | [§2.35](verification/2.35.md) / [§3.30](verification/3.30.md) / [§3.109](verification/3.109.md) |
 | `121_ui_character_sheet` | 人物欄の右半分が空 | 成立。残るのはウィンドウの追従・プレイヤー以外の人物欄・長い二つ名・箱を広げた後のマウスオーバーの説明・健康状態の欄でウィンドウの大きさを変えたとき | [§2.46](verification/2.46.md) / [§3.77](verification/3.77.md) / [§3.130](verification/3.130.md) / [§3.131](verification/3.131.md) |
 | `122_ui_conversation_log` | 流れた本文が読み返せない | 成立（3世界・壊れ行0）。開くときの時間（版7）は [§3.157](verification/3.157.md) | [§3.21](verification/3.21.md) |
 | `123_fix_new_character_level` | 新規キャラが経験値0のままレベル60 | 本体が main_025 で取込、`superseded`。既存セーブの修復は未 | [§2.36](verification/2.36.md) |
@@ -71,7 +71,7 @@
 | `129_balance_item_price` | レア度が値段に反映されない | 決着（決済まで、`reconcile` 0行） | [§3.19](verification/3.19.md) |
 | `130_currency_unit` | 通貨の呼び名と所持金の表示 | 成立。残るのは古いセーブの文とワールド個別（版4） | [§3.37](verification/3.37.md) / [§3.57](verification/3.57.md) / [§3.88](verification/3.88.md) |
 | `131_sharp_portrait` | NPC・敵・背景の画像が荒くされ、敵が透け、顔の検出も外れる | 立ち絵・敵・背景の通し・敵の背景抜き・YuNet は成立。人間の敵の色調と戦闘画面の倍率は衛兵戦で成立。残るのは闘技場の相手・誤検出率・フラグがスレッドを跨がないこと | [§3.43](verification/3.43.md) / [§2.80](verification/2.80.md) |
-| `132_npc_variety` | NPC の外見・性格・経歴が役職の型で埋まる | 決着（役職の型の語 59% → 10%）。必須施設以外の主の種（版7）は送信の試しと実機の町2つで成立。残るのは人でない存在（版2） | [§3.47](verification/3.47.md) / [§3.77](verification/3.77.md) / [§3.93](verification/3.93.md) / [§3.159](verification/3.159.md) |
+| `132_npc_variety` | NPC の外見・性格・経歴が役職の型で埋まる | 決着（役職の型の語 59% → 10%）。必須施設以外の主の種（版7）は送信の試しと実機の町2つで成立。残るのは人でない存在（版2）と、裏の顔・ワールドに合わせた句の実機とローカル LLM（版8。送信の試しは成立） | [§3.47](verification/3.47.md) / [§3.77](verification/3.77.md) / [§3.93](verification/3.93.md) / [§3.159](verification/3.159.md) / [§3.178](verification/3.178.md) |
 | `133_ui_area_difficulty` | 移動先に難易度帯を添える | 決着。残るのは町の名前の差し替え（狙って起こせない。[§3.133](verification/3.133.md)） | [§3.49](verification/3.49.md) |
 | `134_balance_item_effects` | 回復アイテムが一律でスタミナを払う | 成立 | [§3.51](verification/3.51.md) |
 | `135_fix_inn_button_order` | 宿屋だけ `出る` が先頭（GAME.md §2.2） | 成立（6回とも並べ直し、OFF にすると戻る）。店・部屋選び・活動の並びが変わらないことはオフラインのみ | - |
@@ -449,6 +449,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.175 ゲームの更新の監視の計測](verification/3.175.md)
 - [3.176 画面の部品を `panels` へまとめた前後の比較](verification/3.176.md)
 - [3.177 重複した処理の統合とローダの分割の前後の比較](verification/3.177.md)
+- [3.178 裏の顔と、ワールドに合わせた句と住人の種類（`132_` 版8・`120_` 版12）](verification/3.178.md)
 <!-- verification-index: end -->
 
 ---

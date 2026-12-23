@@ -7,11 +7,14 @@
     "ja": "NPC の多様化"
   },
   "description": {
-    "en": "Adds concrete, randomly drawn traits (hair, eyes, skin, build, age, a distinguishing mark, clothes, a few personality axes and a past) to the prompts that generate NPCs, so the LLM stops filling every innkeeper with the same grey robe and sharp eyes. The character rolled with the dice on the creation screen gets seeds from the same table",
-    "ja": "NPC を生成するプロンプトに、表から引いた具体の特徴（髪・瞳・肌・体格・年齢・目立つ特徴・服、性格の軸、来歴）を足す。役職の型（宿屋の主人＝皺と灰色のローブ）で埋まるのを止め、人ごとに見分けがつくようにする。キャラを作る画面でランダムに作る主人公にも同じ表から付ける"
+    "en": "Gives each NPC the game generates concrete, randomly drawn traits (hair, eyes, build, age, clothes, personality, past), so people of the same trade stop looking and sounding alike. Some of them also have another side: fanatics, dangerous people, adventurers with something to hide, liars, and residents tied to each other by debts or grudges. The phrases and the kinds of residents are fitted to the world you play. Characters created at random on the creation screen get traits from the same table",
+    "ja": "ゲームが生成する NPC に、表から引いた具体の特徴（髪・瞳・体格・年齢・服・性格・来歴）を付け、同じ仕事の人物が似た姿と性格になるのを防ぐ。一部の人物には裏の顔も付ける（狂信的な人、危うい人、訳ありの冒険者、嘘をついている人、貸し借りや恨みで繋がった住人）。句と住人の種類は、遊んでいるワールドに合わせて作る。キャラを作る画面でランダムに作る主人公にも同じ表から特徴を付ける"
   },
-  "version": "7",
+  "version": "8",
   "author": "R01/Flossian",
+  "state": [
+    "npc_variety"
+  ],
   "settings": {
     "SEED_CHANCE": {
       "type": "int",
@@ -109,6 +112,60 @@
       "note": {
         "ja": "素のゲームは3人ほど作る",
         "en": "Vanilla makes about three"
+      }
+    },
+    "TWIST_RATE": {
+      "type": "int",
+      "default": 100,
+      "min": 0,
+      "max": 200,
+      "label": {
+        "ja": "裏の顔を持つ人物の多さ（%）",
+        "en": "How many characters have another side (%)"
+      },
+      "note": {
+        "ja": "狂信・危うさ・訳あり・嘘と、戦い方の癖・強い者への態度・町の空気。100 で住民の2割、冒険者の半分ほどが狂信・危うさ・訳ありのどれかを持つ。200 で倍、0 で付けない",
+        "en": "Fanaticism, danger, a hidden past or a lie, plus fighting habits, attitude to the strong and the mood of the town. At 100, about one in five residents and half of the adventurers are fanatical, dangerous or hiding something. 200 doubles that, 0 turns it off"
+      }
+    },
+    "TIES": {
+      "type": "int",
+      "default": 2,
+      "min": 0,
+      "max": 4,
+      "label": {
+        "ja": "1つの町に作る因縁の組数",
+        "en": "Ties between residents per town"
+      },
+      "note": {
+        "ja": "借金・恨み・片思いなどで繋がった2人の、双方の性格に相手の名前を書く。住人4人につき1組まで。0 で作らない",
+        "en": "Two residents linked by a debt, a grudge or a secret love, each with the other's name in their personality. At most one pair per four residents. 0 turns it off"
+      }
+    },
+    "TALK_RATE": {
+      "type": "int",
+      "default": 33,
+      "min": 0,
+      "max": 100,
+      "label": {
+        "ja": "話し方の癖を付ける割合（%）",
+        "en": "Chance of a habit in the way they talk (%)"
+      },
+      "note": {
+        "ja": "初めて話す時に決まる口調に癖を1つ足す。口調が決めてある人物には付けない",
+        "en": "Adds one habit to the manner of speaking decided at the first conversation. Characters with a fixed manner of speaking are left alone"
+      }
+    },
+    "WORLD_FIT": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "ワールドに合わせて作り直す",
+        "en": "Fit the table to the world"
+      },
+      "note": {
+        "ja": "ワールドごとに1度だけ、住人の種類と句を AI に作らせる（18回ほどの呼び出し）。最初の町の生成が少し長くなる。オフにすると同梱の句をそのまま使う",
+        "en": "Once per world, the AI writes the kinds of residents and the phrases (about 18 requests). The first town takes a little longer to generate. When off, the bundled phrases are used as they are"
       }
     },
     "LOG_SEEDS": {

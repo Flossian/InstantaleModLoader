@@ -1,0 +1,468 @@
+# -*- coding: utf-8 -*-
+"""132_npc_variety の「裏の顔」: 狂信・危うさ・訳ありと、嘘・戦い方・強い者への態度・町の空気・因縁・話し方の癖。
+
+ここには表の読み込みと、誰に何を付けるかの抽選、返答の後の書き足しだけを置く（LLM もローダの窓口も触らない）。
+送る前後の配線は `npc_variety.py`、ワールドに合わせた句の作り直しは `worldfit.py`。
+
+表は `twists.default.json`（英語は `twists.default.en.json`）。同じフォルダの `twists.json` / `twists.en.json` を優先する。
+
+  zeal / danger / strong   性格に書く句
+  past / lie               `seen`（紹介文に書く、人から見える様子）と `truth`（性格に書く、隠している本当のこと）の組
+  fight                    冒険者の紹介文に書く句
+  air / stance             町の空気と、その人の受け止め方（性格）
+  tie                      `one` と `other`（2人それぞれの性格に書く句。`{o}` は相手の名前）
+  talk                     口調の後ろに足す句
+  rates                    付く割合（%）。`underworld`＝裏の事務所の主、`adventurer`＝冒険者、`others`＝ほか
+  not_with_twist           狂信・危うさ・訳ありの人物には引かない、`seeds` の句
+  to_personality           `seeds` の来歴のうち、紹介文でなく性格に書く軸（隠し事。紹介文は遊ぶ側に見える）
+
+`truth` はプロンプトに載せず、返答の後にこちらで性格へ足す。
+プロンプトに載せると、紹介文に書いてしまうモデルがある（VERIFICATION.md §3.178）。
+"""
+
+import re
+
+from instantale_modloader import read_json
+
+FILE_NAMES = {"en": ("twists.en.json", "twists.default.en.json")}
+FILE_NAME, DEFAULT_FILE_NAME = "twists.json", "twists.default.json"
+
+ROW_SECTIONS = ("zeal", "danger", "fight", "strong", "air", "stance", "talk")
+PAIR_SECTIONS = {"past": ("seen", "truth"), "lie": ("seen", "truth"), "tie": ("one", "other")}
+#: 1句の字数の上限。壊れた句（改行・制御文字・`=`）と長すぎる句は、その1件だけ捨てる。
+LIMITS = {"ja": 120, "en": 260}
+DEFAULT_RATES = {"underworld": {"danger": 75, "zeal": 25}, "adventurer": {"past": 35, "zeal": 10, "danger": 10},
+                 "others": {"zeal": 12, "danger": 8}, "lie": 20, "strong": 25, "fight": 70, "air": 100, "air_people": 3}
+#: 渡した句が欄に書かれていると見る重なり。言い換えて書かれた句は .29 から、書かれていない句は .20 まで（§3.178）。
+WRITTEN = 0.25
+#: 別の人物に書かれたと見る重なり。似た句の偶然の重なり（.35 前後まで）より上に置く。
+WRITTEN_ELSEWHERE = 0.45
+
+# ---------------------------------------------------------------- 年齢
+#: 子どもや十代に見える句。成人だけの種類の住人と、性的な題材を扱うワールドの人物には引かない。
+#: 裏の顔・嘘を持つ人物にも引かない（隠した過去と年齢が食い違う）。
+YOUNG = re.compile(r"子ども|子供|こども|(?<![一二三四五六七八九])十代|少年|少女|幼|童|child|teen|\bboy|\bgirl|\bkid", re.I)
+#: 因縁を付けない人物の種別（ゲームの category）。
+YOUNG_CATEGORY = re.compile(r"young girl|young boy|teen|child", re.I)
+#: 成人だけの種類の人物が子どもや十代で書かれた時の直し `(正規表現, 直した語)`。上から順に当てる。
+GROWN_UP = tuple((re.compile(pattern, re.I), word) for pattern, word in (
+    (r"(teenage|teenaged|young|little|small)[ -]?girl|\bgirl\b", "young woman"),
+    (r"(teenage|teenaged|young|little|small)[ -]?boy|\bboy\b", "young man"),
+    (r"\bteen(age|aged|ager)?\b|\bchild(like)?\b|\bkid\b", "young adult"),
+    (r"美少女|幼女|少女", "若い女性"), (r"美少年|少年", "若い男性"),
+    (r"(?<![一二三四五六七八九])十代(の?(前半|半ば|後半|終わり))?", "二十代")))
+#: 直す項目。`category` はゲームの種別（立ち絵にも使われる）。
+GROWN_UP_FIELDS = ("category", "look_description", "description", "image_generation_prompt")
+#: 種類の語が文に無くても補わない、ふつうの人間の呼び名。
+PLAIN_HUMAN = re.compile(r"人間|人族|人類|ヒト|只人|^人$|human", re.I)
+#: 人の姿でない種類の住人にも通じる、外見の軸の名前に含まれる語（年齢と服だけを渡す）。
+ANY_BODY_AXES = ("年齢", "服", "age", "cloth")
+
+
+# ================================================================== 表
+
+def usable(value, limit):
+    """表の1句として使える文字列か。"""
+    if not isinstance(value, str):
+        return False
+    got = value.strip()
+    return bool(got) and len(got) <= limit and not any(ord(ch) < 0x20 or ch == "=" for ch in got)
+
+
+def read(path, lang=None):
+    """表を読む。読めなければ None。知らない鍵は無視し、壊れた句はその1件だけ捨てる。"""
+    data = read_json(path) if path else None
+    if not isinstance(data, dict):
+        return None
+    limit = LIMITS.get(lang or "ja", LIMITS["en"])
+    table = {}
+    for name in ROW_SECTIONS:
+        rows = data.get(name)
+        table[name] = [r.strip() for r in rows if usable(r, limit)] if isinstance(rows, list) else []
+    for name, keys in PAIR_SECTIONS.items():
+        rows = data.get(name)
+        table[name] = []
+        for row in rows if isinstance(rows, list) else ():
+            if not isinstance(row, dict) or not all(usable(row.get(k), limit) for k in keys):
+                continue
+            if name == "tie" and not all(placeholders_ok(row[k]) for k in keys):
+                continue
+            drops = row.get("drops")
+            table[name].append({"pair": tuple(row[k].strip() for k in keys),
+                                "drops": [str(d) for d in drops] if isinstance(drops, list) else []})
+    rates = data.get("rates") if isinstance(data.get("rates"), dict) else {}
+    table["rates"] = {}
+    for name, value in DEFAULT_RATES.items():
+        got = rates.get(name)
+        if isinstance(value, dict):
+            got = got if isinstance(got, dict) else value
+            table["rates"][name] = {k: number(v) for k, v in got.items() if k in ("zeal", "danger", "past")}
+        else:
+            table["rates"][name] = number(got, value)
+    for name in ("not_with_twist", "to_personality"):
+        rows = data.get(name)
+        table[name] = {r for r in rows if isinstance(r, str)} if isinstance(rows, list) else set()
+    return table
+
+
+def number(value, default=0):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return max(0, min(100, int(value)))
+
+
+def placeholders_ok(text):
+    """因縁の句の埋め所が `{o}` だけか。"""
+    return "{o}" in text and not re.search(r"[{}]", text.replace("{o}", ""))
+
+
+# ================================================================== 抽選
+
+class Deck(object):
+    """1つの町の中では同じ句を2度引かない。尽きたら混ぜ直す。"""
+
+    def __init__(self, table, rng):
+        self.table = table
+        self.rng = rng
+        self.left = {}
+
+    def draw(self, name):
+        rows = self.left.get(name)
+        if not rows:
+            rows = list(self.table.get(name) or ())
+            self.rng.shuffle(rows)
+            self.left[name] = rows
+        return rows.pop() if rows else None
+
+
+class Plan(object):
+    """人物1人に付けるもの。`personality` / `description` は必ず書かせる句、`truth` は返答の後に性格へ足す文。"""
+
+    def __init__(self, label=""):
+        self.label = label
+        self.kinds = []            # 記録用の名前（zeal / danger / past / lie / fight / strong / air）
+        self.personality = []
+        self.description = []
+        self.truth = ""
+        self.species = None        # 住人の種類（`worldfit` の1件）。割り当てなければ None
+        self.drops = set()         # 引かない `seeds` の軸
+        self.twisted = False       # 狂信・危うさ・訳あり
+        self.no_young = False      # 子どもや十代に見える句を引かない
+
+
+def pick_twist(rates, rng, scale, allowed):
+    """割合の表から1つ引く。外れたら None。`scale` は多さの設定（100 で表の割合どおり）。"""
+    rows = [(name, rates[name] * scale / 100.0) for name in sorted(rates) if name in allowed]
+    # 合計が 100 を超える設定では、超えた分を互いの割合どおりに縮める（後ろの種類が出なくならないように）
+    spot = rng.random() * max(100.0, sum(share for _name, share in rows))
+    for name, share in rows:
+        spot -= share
+        if spot < 0:
+            return name
+    return None
+
+
+def plan_person(table, deck, rng, *, role, label="", scale=100, species=None, mature=False, air=None, fit=None):
+    """1人ぶんの抽選。`role` は `underworld` / `adventurer` / `owner` / `resident` / `single`。
+
+    `fit(句)` は、ワールドに合わせて作り直した句を返す関数（無ければ元の句）。
+    """
+    fit = fit or (lambda value: value)
+    plan = Plan(label)
+    plan.species = species
+    plan.no_young = bool(mature or (species and species.get("adult")))
+    if scale <= 0:
+        return plan                         # 裏の顔は付けない（住人の種類だけ）
+    rates = table["rates"]
+    allowed = {"zeal", "danger", "past"}
+    if species and species.get("gentle"):
+        allowed -= {"zeal", "danger"}       # 概要が穏やかだと決めている種類
+    group = role if role in ("underworld", "adventurer") else "others"
+    kind = pick_twist(rates[group], rng, scale, allowed)
+    pair = None
+    if kind in ("zeal", "danger"):
+        row = deck.draw(kind)
+        if row:
+            plan.personality.append(fit(row))
+            plan.twisted = True
+    elif kind == "past":
+        pair = deck.draw("past")
+        plan.twisted = pair is not None
+    if not plan.twisted:
+        kind = None
+        if rng.random() * 100 < rates["lie"] * min(scale, 100) / 100.0:
+            pair = deck.draw("lie")
+            kind = "lie" if pair else None
+    if pair:
+        seen, plan.truth = fit(pair["pair"])
+        plan.description.append(seen)
+        plan.drops.update(pair["drops"])
+    if kind:
+        plan.kinds.append(kind)
+    if role == "adventurer" and rng.random() * 100 < rates["fight"]:
+        row = deck.draw("fight")
+        if row:
+            plan.description.append(fit(row))
+            plan.kinds.append("fight")
+    if air:
+        plan.personality.append(air)
+        plan.kinds.append("air")
+    elif not plan.twisted and rng.random() * 100 < rates["strong"]:
+        row = deck.draw("strong")
+        if row:
+            plan.personality.append(fit(row))
+            plan.kinds.append("strong")
+    plan.no_young = bool(plan.no_young or plan.twisted or pair)
+    return plan
+
+
+def pick_species(kinds, rng, role):
+    """住人の種類を割合で1つ引く。種類が1つ以下なら None。"""
+    if not kinds or len(kinds) < 2:
+        return None
+    rows = [k for k in kinds if role != "adventurer" or k.get("adventurer")] or kinds
+    total = sum(k["share"] for k in rows)
+    if total <= 0:
+        return rng.choice(rows)
+    spot = rng.random() * total
+    for row in rows:
+        spot -= row["share"]
+        if spot < 0:
+            return row
+    return rows[-1]
+
+
+def plan_town(table, roles, rng, *, scale=100, kinds=None, mature=False, fit=None, join="。"):
+    """町の人物の抽選。`roles` は `[(鍵, 呼び方, 役), ...]`。`{鍵: Plan}` を返す。
+
+    町の空気は1つの町に1種だけ、`air_people` 人に、受け止め方を変えて付ける。
+    """
+    fit = fit or (lambda value: value)
+    deck = Deck(table, rng)
+    airs = {}
+    people = [key for key, _label, role in roles if role in ("owner", "resident")]
+    row = deck.draw("air") if scale > 0 and rng.random() * 100 < table["rates"]["air"] else None
+    if row and table["stance"]:
+        for key in rng.sample(people, min(len(people), table["rates"]["air_people"], len(table["stance"]))):
+            airs[key] = fit(row) + join + deck.draw("stance")
+    return {key: plan_person(table, deck, rng, role=role, label=label, scale=scale, mature=mature, fit=fit,
+                             species=pick_species(kinds, rng, role), air=airs.get(key))
+            for key, label, role in roles}
+
+
+def trim(tables, table, plan, used=()):
+    """`seeds` の表から、この人物に引かない句と軸を除いた写し。元の表は変えない。
+
+    `used` は同じ町のほかの人物がもう持っている、性格に書かせる句（隠し事が町の中で重ならないように）。
+    """
+    got = dict(tables)
+    body = plan.species is not None and not plan.species.get("human_look")
+    look = []
+    for axis, rows, chance in tables.get("look") or []:
+        if body and not any(word in axis.lower() for word in ANY_BODY_AXES):
+            continue
+        if plan.no_young:
+            rows = [r for r in rows if not YOUNG.search(r)]
+        if rows:
+            look.append((axis, rows, chance))
+    got["look"] = look
+    drops = set(plan.drops)
+    if plan.twisted or plan.truth or (plan.species and plan.species.get("gentle")):
+        drops |= table["to_personality"]        # 隠し事はもう持っている。穏やかだと決まっている種類にも付けない
+    for section in ("personality", "description"):
+        kept = []
+        for axis, rows, chance in tables.get(section) or []:
+            if axis in drops:
+                continue
+            if plan.twisted or plan.truth:
+                rows = [r for r in rows if r not in table["not_with_twist"]]
+            if axis in table["to_personality"]:
+                rows = [r for r in rows if r not in used]
+            if rows:
+                kept.append((axis, rows, chance))
+        got[section] = kept
+    return got
+
+
+# ================================================================== 返答の後
+
+def field(node, name, default=None):
+    """返答（pydantic の実体か辞書）の項目。"""
+    if isinstance(node, dict):
+        return node.get(name, default)
+    return getattr(node, name, default)
+
+
+def put(node, name, value):
+    if isinstance(node, dict):
+        node[name] = value
+    else:
+        setattr(node, name, value)
+
+
+def facilities(node, depth=0):
+    """`settlement_structure` から施設（`type` と `owner` を持つ節）を出てくる順に拾う。"""
+    if depth > 8 or node is None or isinstance(node, (str, int, float, bool)):
+        return
+    if isinstance(node, (list, tuple)):
+        for item in node:
+            yield from facilities(item, depth + 1)
+        return
+    if isinstance(field(node, "type"), str) and field(node, "owner") is not None:
+        yield field(node, "type"), field(node, "owner")
+        return
+    names = node if isinstance(node, dict) else (getattr(type(node), "model_fields", None) or getattr(node, "__dict__", {}))
+    for name in list(names):
+        yield from facilities(field(node, name), depth + 1)
+
+
+def is_person(node):
+    return isinstance(field(node, "personality"), str) and isinstance(field(node, "description"), str)
+
+
+def town_people(result, required, underworld=True):
+    """町の返答の人物を、プロンプトで名指しした鍵に対応付ける。`[(鍵, 人物), ...]`。
+
+    `required` は必須施設の種別。それ以外の施設は出てくる順に `other1`・`other2`…。
+    `underworld` なら裏の事務所の最初の主は `underworld`。同じ種別の2つ目と、名指ししていない人物の鍵は None。
+    """
+    rows, seen, others = [], set(), 0
+    for kind, owner in facilities(field(result, "settlement_structure")):
+        if not is_person(owner):
+            continue
+        if kind in required:
+            key = kind if kind not in seen else None
+        elif underworld and kind == "underworld_office":
+            key = "underworld" if kind not in seen else None
+        else:
+            others += 1
+            key = "other{}".format(others)
+        seen.add(kind)
+        rows.append((key, owner))
+    for group, prefix in (("residents", "resident"), ("adventurers", "adventurer")):
+        people = field(result, group)
+        for index, person in enumerate(people if isinstance(people, (list, tuple)) else (), start=1):
+            if is_person(person):
+                rows.append(("{}{}".format(prefix, index), person))
+    return rows
+
+
+def _parts(text):
+    """重なりを数える単位。日本語や中国語は2文字ずつ、字を空ける言語は4字以上の語の頭5字。"""
+    text = text or ""
+    if re.search(r"[\u3040-\u30ff\u3400-\u9fff]", text):
+        body = re.sub(r"[\s。、「」『』（）()・,.:;!?！？…]", "", text)
+        return {body[i:i + 2] for i in range(len(body) - 1)}
+    return {word[:5] for word in re.findall(r"\w{4,}", text.lower())}
+
+
+def cover(phrase, text):
+    """`phrase` のうち `text` に出てくる割合（0〜1）。"""
+    want = _parts(phrase)
+    return len(want & _parts(text)) / float(len(want)) if want else 1.0
+
+
+def close(text, lang):
+    """文を句点で閉じる。"""
+    text = (text or "").rstrip()
+    if not text or text[-1] in "。.!?！？」』":
+        return text
+    return text + ("." if lang not in ("ja", "zh-Hant", "zh") else "。")
+
+
+def add(person, name, phrase, lang):
+    body = close(field(person, name), lang)
+    gap = "" if lang in ("ja", "zh-Hant", "zh") or not body else " "
+    put(person, name, body + gap + close(phrase, lang))
+
+
+def grow_up(person):
+    """成人だけの種類の人物を、大人の種別と言い方に直す。直したか。
+
+    プロンプトで成人と伝えても、十代の人物として書くモデルがある（VERIFICATION.md §3.178）。
+    「幼い頃に」のような昔の話と、その人物の子どものことは直さない。
+    """
+    changed = False
+    for name in GROWN_UP_FIELDS:
+        text = fixed = field(person, name)
+        if not isinstance(text, str):
+            continue
+        for pattern, word in GROWN_UP:
+            fixed = pattern.sub(word, fixed)
+        if fixed != text:
+            put(person, name, fixed)
+            changed = True
+    return changed
+
+
+def finish(people, plans, lang="ja", species_line=None):
+    """返答の人物に、欄に書かれていない句と、隠している本当のことを足す。`[(鍵, した事), ...]`（記録用）。
+
+    別の人物に書かれていた句は書き足さない（同じ設定の人物が2人になる）。
+    「人から見える様子」が別の人物に書かれていたら、本当のこともその人物に付ける。
+    `species_line(名前)` は、割り当てた種類がどこにも書かれていない時に紹介文へ足す文を返す関数
+    （種類を書き落とすモデルがある）。ふつうの人間には足さない。
+    """
+    notes = []
+    for key, person in people:
+        plan = plans.get(key)
+        if plan is None:
+            continue
+        if plan.species and plan.species.get("adult") and grow_up(person):
+            notes.append((key, "grown"))
+        name = plan.species["name"] if plan.species else ""
+        if name and species_line and not PLAIN_HUMAN.search(name) and not any(
+                name.lower() in str(field(person, part) or "").lower()
+                for part in ("name", "description", "personality", "look_description")):
+            add(person, "description", species_line(name), lang)
+            notes.append((key, "species"))
+        owner_of_truth = person
+        for name, phrases in (("description", plan.description), ("personality", plan.personality)):
+            for index, phrase in enumerate(phrases):
+                holder = person
+                if cover(phrase, field(person, name)) < WRITTEN:
+                    # 町の空気は何人もが持つ句なので、ほかの人物に在っても書き足す
+                    elsewhere = [] if "air" in plan.kinds and name == "personality" else [
+                        (cover(phrase, field(other, name)), n) for n, (_key, other) in enumerate(people)
+                        if other is not person]
+                    best = max(elsewhere, default=(0, 0))
+                    if best[0] >= WRITTEN_ELSEWHERE:
+                        holder = people[best[1]][1]
+                        notes.append((key, "moved"))
+                    else:
+                        add(person, name, phrase, lang)
+                        notes.append((key, "added"))
+                if name == "description" and index == 0:
+                    owner_of_truth = holder         # 先頭は、本当のことと組になる「人から見える様子」
+        if plan.truth:
+            add(owner_of_truth, "personality", plan.truth, lang)
+            notes.append((key, "truth"))
+    return notes
+
+
+# ================================================================== 因縁
+
+def tie_people(npcs, ids, table, rng, count, *, fit=None, lang="ja"):
+    """新しく書かれた住人 `ids` から2人ずつ選び、双方の性格に因縁を足す。`[(id, id, 句), ...]`。
+
+    `npcs` は素データの辞書（`name`・`category`・`personality` を持つ）。4人に1組まで。
+    """
+    fit = fit or (lambda value: value)
+    ready = [cid for cid in ids if isinstance(npcs.get(cid), dict)
+             and isinstance(npcs[cid].get("name"), str) and npcs[cid]["name"]
+             and isinstance(npcs[cid].get("personality"), str)
+             and not YOUNG_CATEGORY.search(str(npcs[cid].get("category") or ""))]
+    names = [npcs[cid]["name"] for cid in ready]
+    ready = [cid for cid in ready if names.count(npcs[cid]["name"]) == 1]
+    rng.shuffle(ready)
+    made = []
+    deck = Deck(table, rng)
+    for _ in range(min(count, len(ready) // 4)):
+        row = deck.draw("tie")
+        if not row:
+            break
+        one, other = ready.pop(), ready.pop()
+        for me, you, phrase in zip((one, other), (other, one), fit(row["pair"])):
+            add(npcs[me], "personality", phrase.replace("{o}", npcs[you]["name"]), lang)
+        made.append((one, other, row["pair"][0]))
+    return made

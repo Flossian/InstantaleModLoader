@@ -1,0 +1,512 @@
+# -*- coding: utf-8 -*-
+"""132_npc_variety の裏の顔（`twists.py`）とワールドに合わせた表（`worldfit.py`）をゲーム抜きで通す。
+
+    python tools/tests/test_npc_variety_twists.py
+
+確認するもの:
+
+  表       日英の同梱の表が同じ形（件数・割合・drops の位置）。drops と打ち消しの句と軸の名前が `seeds` に実在する。
+           因縁の埋め所は `{o}` だけ。壊れた句はその1件だけ捨てる
+  抽選     割合どおり。0 で何も付けない。同じ町で同じ句が2度出ない。隠し事も重ならない
+           裏の顔を持つ人物・成人だけの種類・性的な題材を扱うワールドで、子どもや十代に見える句を引かない（設定によらない）
+           人の姿でない種類に髪や肌の句を渡さない。穏やかだと決まっている種類に狂信・危うさ・隠し事を付けない
+  プロンプト  裏の事務所の主を分けて名指しし、合計の人数は変わらない。`truth` は載らない
+           裏の顔 0・ワールドに合わせない設定なら、前の版と同じ本文
+  返答     欄に無い句を足し、有る句は足さない。別の人物に書かれていれば、本当のことはその人物に付く。辞書でも実体でも通る
+  因縁     4人に1組まで。子どもと、同じ名前が2人いる人物は選ばない。双方に相手の名前が入る
+  ワールド   種類と句の答えの読み取り（番号で対応・種類の限られる句・台詞・`{o}` の欠け・重なりを採らない）。
+           ワールドごとに1度だけ聞き、世界名の分からない間はメモリに持って後で書き出す。概要が変われば作り直す
+           画面を描くスレッドでは待たない。失敗は2回まで
+  経路     送る前の抽選が返答の後まで渡り、文字列の返答は触らない。口調に癖が付き、口調の決めてある人物には付かない
+"""
+import collections
+import importlib.util
+import json
+import os
+import random
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import types
+
+from modkit import BaseCtx, find_mod
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
+sys.path.insert(0, RUNTIME_DIR)
+
+from instantale_modloader import llm, ui             # noqa: E402
+
+MOD_DIR, MOD_PATH = find_mod("_npc_variety")
+spec = importlib.util.spec_from_file_location("mod_npc_variety", MOD_PATH, submodule_search_locations=[MOD_DIR])
+mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
+spec.loader.exec_module(mod)
+T, W = mod.twist_rules, mod.worldfit
+
+failures, passed = [], []
+
+
+def check(name, cond, detail=""):
+    print(("  ok   " if cond else "  FAIL ") + name + (("  -- " + str(detail)[:400]) if (detail and not cond) else ""))
+    (passed if cond else failures).append(name)
+
+
+OVERVIEW = "玩具と人が並んで暮らす世界。\n- 箱の外には出られない"
+TOWN = ["型", "あなたはダークファンタジーRPGのワールドマップジェネレーターです。",
+        "エリアの詳細を生成してください。\n【NPCの生成要素】\n- 名前: NPCの名前を記入。\n【世界のデータ】\n- 世界の概要: " + OVERVIEW
+        + "\n- 世界のエリア構造: 箱が並ぶ\n【生成対象エリアのデータ】\n- settlement_name: 風の村\n- settlement_size: city\n"]
+SINGLE = ["型", "あなたはキャラクター生成AIだ。",
+          "【生成するNPC】\n- 名前: 宿屋の主人\n- 概要: 古い宿を一人で切り盛りしている。\n- 強さのランク: 8\n"]
+PLAYER = ["あなたは生成AIです。\n", "**1体のプレイヤーキャラクター**を**ランダムに**生成してください。\n- 今回利用可能な才能点：**30**\n"]
+SEEDS = {lang: mod.read_seeds(mod.seeds_path(MOD_DIR, lang), lang) for lang in ("ja", "en")}
+TABLE = {lang: T.read(os.path.join(MOD_DIR, name), lang) for lang, name in
+         (("ja", T.DEFAULT_FILE_NAME), ("en", T.FILE_NAMES["en"][1]))}
+
+
+YOUNG_ROWS = {r for _a, rows, _c in SEEDS["ja"]["look"] for r in rows if T.YOUNG.search(r)}
+
+
+def looks_young(line):
+    """人物の文に、子どもや十代に見える外見の句が入っているか。"""
+    return any(row in line for row in YOUNG_ROWS)
+
+
+def kind(name, share, human=True, adventurer=True, gentle=False, adult=False):
+    return {"name": name, "share": share, "human_look": human, "adventurer": adventurer, "gentle": gentle, "adult": adult}
+
+
+KINDS = [kind("人間", 50), kind("ぬいぐるみ", 30, human=False, adventurer=False, gentle=True), kind("機械人形", 20, adult=True)]
+
+
+def town(seed, lang="ja", **kw):
+    plans = {}
+    texts, seeds = mod.inject(TOWN, SEEDS[lang], random.Random(seed), lang=lang, table=TABLE[lang], plans=plans, **kw)
+    return texts, seeds, plans
+
+
+def person(name="x", description="", personality=""):
+    return {"name": name, "description": description, "personality": personality, "look_description": ""}
+
+
+class Obj(object):
+    """返答の実体の代わり（属性で読み書きする）。"""
+
+    def __init__(self, **fields):
+        self.__dict__.update(fields)
+
+
+def obj(value):
+    if isinstance(value, dict):
+        return Obj(**{k: obj(v) for k, v in value.items()})
+    return [obj(v) for v in value] if isinstance(value, list) else value
+
+
+def test_tables():
+    print("[表]")
+    ja, en = TABLE["ja"], TABLE["en"]
+    raw = {lang: json.load(open(os.path.join(MOD_DIR, name), encoding="utf-8")) for lang, name in
+           (("ja", T.DEFAULT_FILE_NAME), ("en", T.FILE_NAMES["en"][1]))}
+    names = T.ROW_SECTIONS + tuple(T.PAIR_SECTIONS)
+    for lang in ("ja", "en"):
+        check("{}: 句が1つも捨てられていない".format(lang), all(len(TABLE[lang][n]) == len(raw[lang][n]) > 0 for n in names),
+              {n: (len(TABLE[lang][n]), len(raw[lang][n])) for n in names})
+        axes = {axis for section in mod.SECTIONS for axis, _r, _c in SEEDS[lang][section]}
+        rows = {r for section in ("personality", "description") for _a, got, _c in SEEDS[lang][section] for r in got}
+        drops = {d for n in ("past", "lie") for r in TABLE[lang][n] for d in r["drops"]}
+        check("{}: drops と性格に移す軸が seeds に在る".format(lang), drops and drops | TABLE[lang]["to_personality"] <= axes,
+              (drops, axes))
+        check("{}: 打ち消しの句が seeds に在る".format(lang), len(TABLE[lang]["not_with_twist"]) == 10
+              and TABLE[lang]["not_with_twist"] <= rows, TABLE[lang]["not_with_twist"] - rows)
+        check("{}: 子どもに見える句が在る（除く検査が空振りしない）".format(lang),
+              any(T.YOUNG.search(r) for _a, got, _c in SEEDS[lang]["look"] for r in got))
+        check("{}: 人の姿でない種類にも渡す軸が2本".format(lang),
+              sum(any(w in a.lower() for w in T.ANY_BODY_AXES) for a, _r, _c in SEEDS[lang]["look"]) == 2)
+    check("日英で件数と割合と drops の位置が同じ", ja["rates"] == en["rates"] and all(
+        len(ja[n]) == len(en[n]) for n in names) and all(
+        [bool(r["drops"]) for r in ja[n]] == [bool(r["drops"]) for r in en[n]] for n in ("past", "lie")))
+    check("英語の表に日本語が残っていない", not re.search(r"[\u3040-\u9fff]", json.dumps(raw["en"], ensure_ascii=False)))
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "t.json")
+        json.dump({"zeal": ["よい句", "改行\nの句", 3, "a=b", "長" * 200], "tie": [{"one": "{o}に貸しがある", "other": "名前なし"},
+                   {"one": "{o}に貸し", "other": "{o}に借り"}, {"one": "{o}{x}", "other": "{o}"}], "rates": {"lie": 500, "strong": "x"}},
+                  open(path, "w", encoding="utf-8"), ensure_ascii=False)
+        got = T.read(path)
+        check("壊れた句はその1件だけ捨てる", got["zeal"] == ["よい句"] and [r["pair"] for r in got["tie"]] == [("{o}に貸し", "{o}に借り")], got)
+        check("割合は 0〜100 に収め、読めなければ既定", got["rates"]["lie"] == 100 and got["rates"]["strong"] == 25
+              and got["rates"]["adventurer"] == T.DEFAULT_RATES["adventurer"], got["rates"])
+        check("表が無ければ None", T.read(None) is None)
+
+
+def test_draw():
+    print("[抽選]")
+    count, total = collections.Counter(), collections.Counter()
+    repeated = secrets = young = 0
+    secret_rows = {r for a, rows, _c in SEEDS["ja"]["description"] if a in TABLE["ja"]["to_personality"] for r in rows}
+    for seed in range(600):
+        _t, seeds, plans = town(seed)
+        phrases = [p for plan in plans.values() for p in plan.personality + plan.description if "air" not in plan.kinds]
+        repeated += len(phrases) != len(set(phrases))
+        held = [p for plan in plans.values() for p in plan.personality if p in secret_rows]
+        secrets += len(held) != len(set(held))
+        lines = dict(seeds)
+        for key, plan in plans.items():
+            group = "underworld" if key == "underworld" else "adventurer" if key.startswith("adv") else "others"
+            total[group] += 1
+            count.update((group, k) for k in plan.kinds)
+            if (plan.twisted or plan.truth) and looks_young(lines[plan.label]):
+                young += 1
+    near = lambda group, name, want: abs(count[group, name] * 100.0 / total[group] - want) < 4       # noqa: E731
+    check("裏の事務所の主は危うさ 75・狂信 25", near("underworld", "danger", 75) and near("underworld", "zeal", 25), count)
+    check("冒険者は訳あり 35・狂信 10・危うさ 10・戦い方 70", near("adventurer", "past", 35) and near("adventurer", "zeal", 10)
+          and near("adventurer", "danger", 10) and near("adventurer", "fight", 70), count)
+    check("ほかは狂信 12・危うさ 8", near("others", "zeal", 12) and near("others", "danger", 8), count)
+    check("裏の事務所の主は歪みを1つだけ持つ", count["underworld", "zeal"] + count["underworld", "danger"] == total["underworld"])
+    check("同じ町で同じ句が2度出ない", repeated == 0, repeated)
+    check("隠し事も同じ町で重ならない", secrets == 0, secrets)
+    check("裏の顔や嘘を持つ人物は子どもや十代に見えない", young == 0, young)
+    double = collections.Counter(k for s in range(300) for key, p in town(s, scale=200)[2].items() if key == "underworld" for k in p.kinds)
+    check("多さ 200 でも狂信が消えない", double["zeal"] > 40 and double["danger"] > 150, double)
+    airs = [[next(x for x in p.personality if x.startswith("町では")) for p in town(s)[2].values() if "air" in p.kinds]
+            for s in range(60)]
+    check("町の空気は1つの町に1種・3人・受け止め方は別", all(len(a) == 3 and len(set(a)) == 3
+          and len({x.split("。")[0] for x in a}) == 1 for a in airs))
+    fit = W.Fit({"kinds": KINDS})
+    bad = collections.Counter()
+    shares = collections.Counter()
+    for seed in range(300):
+        _t, seeds, plans = town(seed, fit=fit)
+        lines = dict(seeds)
+        for key, plan in plans.items():
+            name, line = plan.species["name"], lines[plan.label]
+            shares[name] += 1
+            bad["種類"] += ("種類は" + name) not in line
+            if name == "ぬいぐるみ":
+                bad["体"] += bool(re.search(r"髪|肌|瞳", line.split(" personality に")[0]))
+                bad["穏やか"] += plan.twisted and "past" not in plan.kinds or any(p in secret_rows for p in plan.personality)
+                bad["冒険者"] += key.startswith("adv")
+            if name == "機械人形":
+                bad["成人"] += "成人" not in line or looks_young(line)
+    check("種類が書かれ、人の姿でない種類に髪や肌を渡さず、穏やかな種類に歪みを付けず、成人の種類は成人", not +bad, bad)
+    check("種類の割合は表のとおり", abs(shares["機械人形"] / sum(shares.values()) - .2) < .06, shares)
+    for name, fitted in (("LLM の答え", W.Fit({"mature": True})), ("概要の語", W.Fit(None, "性産業で栄える街")),
+                         ("成人だけの1種類", W.Fit({"kinds": [kind("機械人形", 100, adult=True)]}))):
+        lines = [line for s in range(120) for _l, line in town(s, fit=fitted, scale=0)[1]]
+        check("性的な題材を扱うワールドでは子どもや十代に見える句を引かない（{}・裏の顔 0 でも）".format(name),
+              fitted.mature and not any(looks_young(line) for line in lines))
+    check("ふつうのワールドでは引く", any(looks_young(line) for s in range(120) for _l, line in town(s, scale=0)[1]))
+
+
+def test_prompt():
+    print("[プロンプト]")
+    texts, seeds, plans = town(3)
+    labels = [label for label, _line in seeds]
+    before = [label for label, _l in mod.inject(TOWN, SEEDS["ja"], random.Random(3), lang="ja")[1]]
+    check("人数は前の版と同じ", len(labels) == len(before) == 16, (len(labels), len(before)))
+    check("裏の事務所の主を分けて名指しし、それ以外の並びから外す", labels[5].startswith("underworld_office の owner")
+          and not any("underworld_office" in label for label in labels[6:]), labels[5:9])
+    check("添え書きは「ここに無い人物は自由でよい」で終わる", (mod.FOOT_TWIST + mod.FOOT_WORLD + mod.FOOT_TOWN_TAIL) in texts[2])
+    truths = [p.truth for s in range(40) for p in town(s)[2].values() if p.truth]
+    joined = "".join(town(s)[0][2] for s in range(40))
+    check("本当のことはプロンプトに載らない", truths and not any(t in joined for t in truths), len(truths))
+    check("system は変わらない", texts[:2] == TOWN[:2])
+    check("2度目は触らない", mod.classify(texts) is None)
+    secret = [p for s in range(40) for p in town(s)[1] if re.search("人を殺したことがある", p[1])]
+    check("隠し事は性格に書かせる", secret and all("人を殺した" in line.split("personality に必ず書く")[-1] and "人を殺した"
+          not in line.split(" personality に必ず書く")[0] for _l, line in secret), secret[:1])
+    texts, seeds, plans = town(3, scale=0)
+    check("裏の顔 0 なら住人の種類だけ（必ず書く句は隠し事だけ）", all(not p.kinds and not p.description for p in plans.values())
+          and "underworld_office の owner" not in texts[2], plans)
+    plain = mod.inject(TOWN, SEEDS["ja"], random.Random(3), lang="ja")
+    check("表を渡さなければ前の版と同じ本文", "必ず書く" not in plain[0][2] and mod.FOOT_TOWN in plain[0][2])
+    plans = {}
+    texts, seeds = mod.inject(PLAYER, SEEDS["ja"], random.Random(1), lang="ja", table=TABLE["ja"], plans=plans)
+    check("主人公には裏の顔を付けない", texts and not plans and "必ず書く" not in texts[1])
+    got = [mod.inject(SINGLE, SEEDS["ja"], random.Random(s), lang="ja", table=TABLE["ja"], fit=W.Fit({"kinds": KINDS}))[0][2]
+           for s in range(60)]
+    check("単体: 種類は割り当てず、居る種類を伝える", all("次の種類の住人が暮らしている: 人間、ぬいぐるみ、機械人形" in g
+          and "種類は人間。" not in g for g in got), got[0][-300:])
+    check("単体: 冒険者の訳ありと戦い方は付かない", not any(p in g for g in got for p in TABLE["ja"]["fight"]))
+    texts, seeds, plans = [None] * 3, None, {}
+    en = [t.replace("【NPCの生成要素】", "[NPC Generation Elements]") for t in TOWN]
+    texts, seeds = mod.inject(en, SEEDS["en"], random.Random(4), lang="en", table=TABLE["en"], fit=W.Fit({"kinds": [
+        kind("Human", 60), kind("Doll", 40, human=False)]}), plans=plans)
+    added = texts[2][len(en[2]):]
+    check("英語: 足した文に日本語が無く、種類と必ず書く句が載る", not re.search(r"[\u3040-\u30ff\u4e00-\u9fff。]", added)
+          and "Kind: " in added and "Must be in personality: " in added and "owner of the underworld_office (if any)" in added, added[:600])
+
+
+def answer_for(plans, table_people):
+    wards = [{"facilities": [{"type": k, "name": k, "owner": p} for k, p in table_people["wards"]]}]
+    return {"settlement_structure": {"wards": wards, "note": "x"}, "residents": table_people["residents"],
+            "adventurers": table_people["adventurers"]}
+
+
+def test_finish():
+    print("[返答]")
+    people = {"wards": [("inn", person("宿")), ("underworld_office", person("裏")), ("blacksmith", person("鍛")), ("inn", person("宿2")),
+                        ("free", person("自由"))], "residents": [person("住1"), person("住2")], "adventurers": [person("冒1"), person("冒2")]}
+    for name, build in (("辞書", lambda v: v), ("実体", obj)):
+        result = build(answer_for(None, json.loads(json.dumps(people))))
+        keys = [k for k, _p in T.town_people(result, dict(mod.TOWN_OWNERS))]
+        check("{}: 人物の対応付け".format(name), keys == ["inn", "underworld", "other1", None, "other2", "resident1", "resident2",
+                                                  "adventurer1", "adventurer2"], keys)
+    check("裏の事務所を分けない時は、それ以外の主に数える",
+          [k for k, _p in T.town_people(answer_for(None, people), dict(mod.TOWN_OWNERS), False)][1:3] == ["other1", "other2"])
+    seen, truth = TABLE["ja"]["past"][0]["pair"]
+    plan = T.Plan("冒険者1")
+    plan.description, plan.truth, plan.personality = [seen, "戦いでは真っ先に踏み込み、一撃で終わらせようとする"], truth, ["痛みに鈍い"]
+    me, you = person("甲", "若い冒険者。" + seen + "。", "陽気"), person("乙", "老いた冒険者", "寡黙")
+    notes = T.finish([("a", me), ("b", you)], {"a": plan})
+    check("書かれている句は足さず、無い句と本当のことを足す", me["description"].count(seen) == 1 and "真っ先に踏み込み" in me["description"]
+          and me["personality"] == "陽気。痛みに鈍い。" + T.close(truth, "ja") and you == person("乙", "老いた冒険者", "寡黙"), (me, notes))
+    me, you = person("甲", "若い冒険者", "陽気"), person("乙", "老いた冒険者。" + seen + "。", "寡黙")
+    plan = T.Plan()
+    plan.description, plan.truth = [seen], truth
+    T.finish([("a", me), ("b", you)], {"a": plan})
+    check("別の人物に書かれていたら、本当のことはその人物に付く", me == person("甲", "若い冒険者", "陽気") and truth[:20] in you["personality"], (me, you))
+    check("言い換えて書かれた句は書かれたと見る", T.cover("仲間に細かく指図し、従わない者がいると自分の動きまで乱れる",
+          "真っ白な髪を短く刈った少年冒険者。盗みで故郷を追われた。仲間に細かく指図する。") >= T.WRITTEN)
+    check("関係の無い文は書かれていないと見る", T.cover("欲しい物など何も無いと話している", "遠い町から来た陰気な女性。冒険者に恋人を奪われた。") < T.WRITTEN)
+    plan, line = T.Plan(), "{}の一人".format
+    plan.species = KINDS[2]
+    me, you = person("甲", "若い冒険者"), person("乙", "機械人形の給仕")
+    T.finish([("a", me), ("b", you)], {"a": plan, "b": plan}, "ja", line)
+    check("種類が書かれていない人物の紹介文にだけ種類を補う", me["description"] == "若い冒険者。機械人形の一人。" and you["description"] == "機械人形の給仕", (me, you))
+    me = dict(person("甲", "機械人形の少女。幼い頃に捨てられた"), category="teenage girl", look_description="十代半ばに見える少年のような体",
+              image_generation_prompt="1girl, teenage girl, red hair")
+    T.finish([("a", me)], {"a": plan}, "ja", line)
+    check("成人だけの種類の人物は、種別も文も大人に直る。昔の話はそのまま", me["category"] == "young woman" and me["description"].startswith(
+        "機械人形の若い女性。幼い頃に捨てられた") and me["look_description"] == "二十代に見える若い男性のような体" and "teen" not in me["image_generation_prompt"], me)
+    plan = T.Plan()
+    plan.species = KINDS[0]
+    child = dict(person("乙", "少女"), category="teenage girl")
+    T.finish([("a", child)], {"a": plan}, "ja", line)
+    check("ほかの種類の子どもは直さない", child["category"] == "teenage girl" and child["description"] == "少女")
+    T.finish([("a", me)], {"a": plan}, "ja", line)
+    check("ふつうの人間には補わない", "人間" not in me["description"])
+    me = person("A", "A young traveler", "Cheerful.")
+    plan = T.Plan()
+    plan.description, plan.personality = [TABLE["en"]["fight"][0]], [TABLE["en"]["zeal"][1]]
+    T.finish([("a", me)], {"a": plan}, "en")
+    check("英語は空白でつなぎ、ピリオドで閉じる", me["description"] == "A young traveler. " + TABLE["en"]["fight"][0] + "."
+          and me["personality"].startswith("Cheerful. Believes only pain"), me)
+    check("英語: 語の形が変わっても書かれたと見る", T.cover(TABLE["en"]["fight"][0],
+          "A scarred mercenary who always charges in first during a fight, trying to end things with a single blow.") >= T.WRITTEN)
+    check("英語: 関係の無い文は書かれていないと見る", T.cover(TABLE["en"]["zeal"][5],
+          "A quiet innkeeper with grey eyes who keeps every room clean and remembers what each guest likes to drink.") < T.WRITTEN)
+
+
+def npc(name, category="young man", area="7"):
+    return {"name": name, "category": category, "personality": "陽気", "profile": "", "initial_location": {"area": area}}
+
+
+def test_ties():
+    print("[因縁]")
+    for seed in range(60):
+        npcs = {str(i): npc("人{}".format(i)) for i in range(9)}
+        npcs["9"], npcs["10"], npcs["11"] = npc("子", "young girl"), npc("同じ"), npc("同じ")
+        made = T.tie_people(npcs, list(npcs), TABLE["ja"], random.Random(seed), 4)
+        used = [i for one, other, _p in made for i in (one, other)]
+        if not (len(made) == 2 and len(set(used)) == 4 and not {"9", "10", "11"} & set(used) and all(
+                npcs[b]["name"] in npcs[a]["personality"] and npcs[a]["name"] in npcs[b]["personality"]
+                and "{o}" not in npcs[a]["personality"] for a, b, _p in made)):
+            check("2組・別々の4人・子どもと同名を選ばず、双方に相手の名前", False, (seed, made))
+            break
+    else:
+        check("2組・別々の4人・子どもと同名を選ばず、双方に相手の名前", True)
+    check("3人の町には作らない", T.tie_people({str(i): npc("人{}".format(i)) for i in range(3)}, ["0", "1", "2"], TABLE["ja"],
+                                      random.Random(1), 4) == [])
+
+
+def test_answers():
+    print("[ワールドの答え]")
+    got = W.read_kinds({"mature": "no", "kinds": [
+        {"name": "人間", "share": "60%", "human_look": "yes", "adventurer": "yes", "gentle": "no", "adult": "no"},
+        {"name": "玩具", "share": 40, "human_look": "no", "adventurer": False, "gentle": True, "adult": "いいえ"},
+        {"name": "人間", "share": 10}, {"name": "", "share": 5}, {"name": "0人", "share": 0}]})
+    check("種類の答え", [(k["name"], k["share"], k["human_look"], k["gentle"], k["adult"]) for k in got["kinds"]]
+          == [("人間", 60, True, False, False), ("玩具", 40, False, True, False)] and got["mature"] is False, got)
+    check("読めない答えは None", W.read_kinds(None) is None and W.read_kinds({"kinds": []}) is None)
+    doll, people = [kind("人間", 70), kind("人形", 30)], ["人形"] * 80 + ["人間の医者"] * 20
+    check("種類の割合を、いま居る人物の実際の割合に上げる", [k["share"] for k in W.settle_shares(doll, people)] == [20, 80])
+    check("人物が少ないワールドと、答えより少ない種類はそのまま", W.settle_shares(doll, people[-19:]) == doll
+          and [k["share"] for k in W.settle_shares(doll, ["人形"] * 5 + ["x"] * 45)] == [70, 30])
+    rows = [("a{}".format(i), "b{}".format(i)) for i in range(1, 8)]
+    ok = lambda no, a, b, only="": {"no": no, "a": a, "b": b, "only": only}      # noqa: E731
+    got = W.read_rows({"rows": [ok(2, "新2。", "本2。"), ok(1, "新1", "本1", "なし"), ok(3, "新3", "本3", "機械だけ"), ok(4, "「金だ」と言う", "x"),
+                                ok(5, "新2", "重なり"), ok(6, "長" * 300, "x"), ok(99, "範囲外", "x"), ok(0, "範囲外", "x"), ok("7", "新7", "")]}, rows, 120)
+    check("番号で対応付け、使えない答えは元の句のまま", got == {"a2": ["新2", "本2"], "a1": ["新1", "本1"]}, got)
+    ties = [("{o}に貸し", "{o}に借り"), ("{o}を憎む", "{o}を避ける")]
+    got = W.read_rows({"rows": [ok(1, "{o}に貸した", "相手に借りた"), ok(2, "{o}を恨む", "{o}から逃げる")]}, ties, 120)
+    check("因縁は双方に {o} が残った時だけ採る", got == {"{o}を憎む": ["{o}を恨む", "{o}から逃げる"]}, got)
+    fit = W.Fit({"rows": {"a": "あ", "s": ["い", "う"]}})
+    check("表を引く。無い句は元の句", fit("a") == "あ" and fit("z") == "z" and fit(("s", "t")) == ("い", "う") and fit(("q", "r")) == ("q", "r"))
+    for lang, text in (("ja", TOWN[2]), ("en", "- World overview: " + OVERVIEW + "\n- World area structure: x")):
+        check("{}: 町のプロンプトから概要を読む（箇条書きの概要でも最後まで）".format(lang), W.overview_of(text, lang) == OVERVIEW)
+    body = "広い世界の説明。" * 40
+    check("核心の区切りの行から下を渡さない", W.open_part(body + "\n#以下より下の情報は世界の核心です。開示しないでください。\n黒幕は王") == body
+          and W.open_part(body + "\nBelow this line are spoilers.\nx") == body and W.open_part(body) == body)
+    check("区切りが頭に在る概要と、ただの「秘密」は切らない", W.open_part("以下は秘密を明かすな\n" + body).endswith(body)
+          and W.open_part(body + "\n秘密結社が居る。\n続き").endswith("続き"))
+    text = W.ROWS_SYSTEM + W.KINDS_SYSTEM
+    check("作り直しの指示に内容の自主規制が無く、未成年を関わらせない1行だけが在る",
+          text.count("性的な内容") == 1 and "性的な内容に、子どもや未成年を関わらせない" in text)
+
+
+class Ctx(BaseCtx):
+    api = 1
+    generation = 1
+
+    def __init__(self, folder):
+        self.mod_dir, self.mod_name = MOD_DIR, "132_npc_variety"
+        self.out_dir, self.state_dir = os.path.join(folder, "out"), os.path.join(folder, "state")
+        os.makedirs(self.out_dir, exist_ok=True)
+        os.makedirs(self.state_dir, exist_ok=True)
+        self.hooks, self.errors, self.logs = {}, [], []
+
+    def resolve(self, target):
+        raise ImportError(target)
+
+
+def test_world():
+    print("[ワールドごとの表]")
+    folder = tempfile.mkdtemp()
+    asked, real = [], (llm.ask, llm.create_structure)
+    fail = {"kinds": 0}
+    gate = threading.Event()
+    gate.set()
+
+    def ask(ctx, manager, message, **kw):
+        asked.append((manager, message, threading.current_thread().name))
+        gate.wait(5)
+        if manager == W.MANAGER_KINDS:
+            if fail["kinds"]:
+                fail["kinds"] -= 1
+                return None
+            return {"mature": "no", "kinds": [dict(kind("人間", 50), human_look="yes", adventurer="yes", gentle="no", adult="no"),
+                                              dict(kind("玩具", 50), human_look="no", adventurer="no", gentle="no", adult="no")]}
+        rows = [json.loads(line) for line in message[1]["content"].splitlines() if line.startswith("{")]
+        return {"rows": [dict(r, a=r["a"] + "改", b=r.get("b", "") + "改", only="") for r in rows]}
+
+    llm.ask, llm.create_structure = ask, lambda ctx, name, fields, **kw: type(name, (), {})
+    try:
+        ctx, notes = Ctx(folder), []
+        extra = mod.Tables(MOD_DIR, notes.append)
+        store = W.new_store()
+        make = lambda: W.WorldFit(ctx, store, extra.axes, lambda lang: 200, notes.append)      # noqa: E731
+        worlds = make()
+        other = types.SimpleNamespace(save_data_dict=None, world_dict={"world_data": {"name": "別", "overview": "別の世界"}, "npcs": {}})
+        got = {}
+        # 裏のスレッドから（ゲームの生成と同じ）
+        thread = threading.Thread(target=lambda: got.update(fit=worlds.fit(OVERVIEW, "ja", other, wait=True)))
+        thread.start()
+        thread.join(20)
+        check("住人の種類の答えを待ってから町を作る", [k["name"] for k in got["fit"].kinds] == ["人間", "玩具"], notes)
+        store["rows_worker"].drain(20)
+        axes = extra.axes("ja")
+        check("軸ごとに1回ずつ聞く（裏の顔8・来歴9）", len(axes) == 17 and sum(m == W.MANAGER_ROWS for m, *_ in asked) == 17,
+              (len(axes), len(asked)))
+        check("概要を渡し、埋め所が残っていない", all(OVERVIEW in m[0]["content"] and not re.search(r"\{(overview|language|samples)\}", m[0]["content"])
+              and not re.search(r"\{(what|count|rows)\}", m[1]["content"]) for _n, m, _t in asked))
+        check("世界名の分からない間はファイルに書かない", not os.path.isdir(os.path.join(ctx.state_dir, "npc_variety"))
+              or not os.listdir(os.path.join(ctx.state_dir, "npc_variety")))
+        fit = worlds.fit(OVERVIEW, "ja", other)
+        source = TABLE["ja"]["zeal"][0]
+        check("作り直した句が引ける", fit(source) == source + "改" and fit(TABLE["ja"]["tie"][0]["pair"])[1].endswith("改"), fit(source))
+        check("話し方の癖は作り直さない", fit(TABLE["ja"]["talk"][0]) == TABLE["ja"]["talk"][0])
+        app = types.SimpleNamespace(save_data_dict=None, world_dict={"world_data": {"name": "箱庭", "overview": OVERVIEW},
+                                    "npcs": {"1": {"name": "見本の人", "profile": "ここに居る人"}}})
+        count = len(asked)
+        worlds.fit(OVERVIEW, "ja", app)
+        path = os.path.join(ctx.state_dir, "npc_variety", "箱庭.json")
+        check("世界名が分かったら書き出し、聞き直さない", os.path.isfile(path) and len(asked) == count)
+        store = W.new_store()
+        worlds = make()
+        fit = worlds.fit(OVERVIEW, "ja", app)
+        check("起動し直してもファイルから引き、聞き直さない", fit(source) == source + "改" and fit.kinds and len(asked) == count)
+        app.world_dict["world_data"]["overview"] = "すっかり変わった世界"
+        fit = worlds.fit("すっかり変わった世界", "ja", app)
+        check("画面を描くスレッドでは待たない（最初は元の句・種類なし）", not fit.kinds or len(asked) > count)
+        store["kinds_worker"].drain(20)
+        store["rows_worker"].drain(20)
+        check("概要が変わったら作り直す", len(asked) == count + 18, len(asked) - count)
+        check("いま居る人物の見本を渡す", any("見本の人: ここに居る人" in m[0]["content"] for n, m, _t in asked if n == W.MANAGER_KINDS))
+        store, fail["kinds"] = W.new_store(), 9
+        worlds, count = make(), sum(m == W.MANAGER_KINDS for m, *_ in asked)
+        for _ in range(5):
+            worlds.fit("聞けない世界", "ja", other)
+            store["kinds_worker"].drain(20)
+        store["rows_worker"].drain(20)
+        check("失敗は2回まで", sum(m == W.MANAGER_KINDS for m, *_ in asked) - count == 2)
+        count = len(asked)
+        fit = worlds.fit("まだ聞いていない世界", "ja", other, enabled=False)
+        check("オフなら聞かず、元の句", len(asked) == count and fit(source) == source and not fit.kinds)
+    finally:
+        llm.ask, llm.create_structure = real
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_route():
+    print("[経路]")
+    folder = tempfile.mkdtemp()
+    old = (ui.find_app, mod.WORLD_FIT, mod.TALK_RATE)
+    ui.find_app = lambda *a, **k: None
+    mod.WORLD_FIT = False
+    try:
+        ctx = Ctx(folder)
+        mod.apply(ctx)
+        target = "scripts.llm.llm_manager:send_request"
+        turns = lambda texts: [{"role": "system", "content": t} for t in texts[:-1]] + [      # noqa: E731
+            {"role": "user", "content": texts[-1]}]
+        sent = []
+
+        def send(manager, message, structure=None, reply=None):
+            return llm.send_through(target, False, lambda m, msg, s=None: (sent.append(msg), reply)[1], (manager, message, None), {})
+
+        result = obj(answer_for(None, {"wards": [("inn", person("宿")), ("underworld_office", person("裏"))],
+                                       "residents": [person("住{}".format(i)) for i in range(3)],
+                                       "adventurers": [person("冒{}".format(i)) for i in range(3)]}))
+        send("create_settlement_detail", turns(TOWN), reply=result)
+        office = result.settlement_structure.wards[0].facilities[1].owner
+        prompt = sent[-1][-1]["content"]
+        line = next(row for row in prompt.splitlines() if row.startswith("- underworld_office の owner"))
+        wanted = line.split("personality に必ず書く: ")[1].rstrip("。").split("。")[0]
+        check("プロンプトで名指しした句が、返答の同じ人物の性格に入る", wanted in office.personality, (wanted, office.personality))
+        check("例外なし", not ctx.errors, ctx.errors)
+        send("create_settlement_detail", turns(TOWN), reply="{}")
+        check("文字列の返答は触らない", not ctx.errors)
+        own = turns(TOWN)
+        send(W.MANAGER_KINDS, own, reply=None)
+        check("自分の頼みには種を付けない", sent[-1][-1]["content"] == TOWN[-1])
+        mod.TALK_RATE = 100
+        about = [{"role": "system", "content": "口調を作る"}, {"role": "user", "content": "【甲の情報】\n- 性格: 陽気\n"}]
+        reply = Obj(speech_style="粗野", skills=[])
+        send("npc_detail_generater", about, reply=reply)
+        check("口調に癖が1つ付く", reply.speech_style.startswith("粗野。") and reply.speech_style[3:].rstrip("。") in TABLE["ja"]["talk"], reply.speech_style)
+        reply = Obj(speech_style="粗野", skills=[])
+        send("npc_detail_generater", [about[0], {"role": "user", "content": "【甲の情報】\n- 性格: 一人称は「余」\n"}], reply=reply)
+        check("口調の決めてある人物には付けない", reply.speech_style == "粗野")
+        hook = ctx.hooks["save_area_json:write_area_data_to_world_dict"]
+        world = {"world_data": {"name": "箱庭", "overview": "x"}, "npcs": {"0": npc("前から居る人")}}
+
+        def write(world_dict, area_id):
+            world_dict["npcs"].update({str(i): npc("人{}".format(i)) for i in range(1, 10)})
+            world_dict["npcs"]["50"] = npc("別の町の人", area="8")
+            return "ok"
+
+        check("因縁: 元の戻り値を返す", hook(write, world, "7") == "ok")
+        changed = [c for c, e in world["npcs"].items() if e["personality"] != "陽気"]
+        check("因縁: 新しく書かれたその町の人だけに付く", len(changed) == 4 and not {"0", "50"} & set(changed), changed)
+        check("例外なし（全部通した後）", not ctx.errors, ctx.errors)
+    finally:
+        ui.find_app, mod.WORLD_FIT, mod.TALK_RATE = old
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+for test in (test_tables, test_draw, test_prompt, test_finish, test_ties, test_answers, test_world, test_route):
+    test()
+print("\n{} check(s), {} failure(s)".format(len(passed) + len(failures), len(failures)))
+sys.exit(1 if failures else 0)

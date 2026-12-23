@@ -194,6 +194,17 @@ id が毎回同じ名前になる**。
 `110_` と同じ立場で記録だけして元の名前のまま通す。
 名前を発明する経路は持たない。
 
+## 改名したら、文の中の名前も直す
+
+同じ町の人物の紹介文と性格には、互いの名前が書かれていることがある（主人と使用人・貸し借りの相手など）。
+名前だけを直すと、町に居ない人の名前が文に残る。
+改名した人物と同じ町（`initial_location.area`）の人物の `profile` と `personality` で、古い名前を新しい名前に替える。
+素データと、もう組み立てられた `Character` の両方を直す。
+
+- 名前がほかの語の一部になっている所は替えない（前後に同じ種類の字が続く所。`NAME_RUN`）。敬称が続く所は替える
+- 同じ町に古い名前の人物がほかにも居る時は、どちらを指すか決められないので触らない
+- 平仮名だけの名前は、助詞や別の語と見分けられないので触らない
+
 ## 一括生成で書かれる住人
 
 街の住人は、その街に初めて入ったときに `write_area_data_to_world_dict` が素データに書き、
@@ -234,6 +245,54 @@ import unicodedata
 from instantale_modloader import frames, llm, loads, read_json, ui
 
 LOG_BASENAME = "npc_name.log"
+
+#: 改名した時に、文の中の名前も直す項目。
+TEXT_FIELDS = ("profile", "personality")
+#: 名前の端の字の種類。同じ種類の字が続いていれば、別の語の一部とみなす。
+NAME_RUN = ("\u30a0-\u30fa\u30fc-\u30ff", "\u3400-\u9fff\u3005", "A-Za-z0-9\u00c0-\u024f\u0400-\u04ff")
+#: 名前の後ろに続いていても、名前の一部とはみなさない語。
+HONORIFICS = "(?:様|殿|氏|家|達|先生|親方|自身|本人|以外)"
+
+
+def name_pattern(name):
+    """文の中の `name` を探す正規表現。探せない名前（1字・平仮名で始まるか終わる）は None。"""
+    name = (name or "").strip()
+    if len(name) < 2:
+        return None
+    first = next((run for run in NAME_RUN if re.match("[{}]".format(run), name[0])), None)
+    last = next((run for run in NAME_RUN if re.match("[{}]".format(run), name[-1])), None)
+    if first is None or last is None:
+        return None
+    return re.compile("(?<![{}]){}(?={}|(?![{}]))".format(first, re.escape(name), HONORIFICS, last))
+
+
+def area_of(entry):
+    """素データの人物が住む町の id（文字列）。読めなければ None。"""
+    place = entry.get("initial_location") if isinstance(entry, dict) else None
+    area = place.get("area") if isinstance(place, dict) else None
+    return None if area is None else str(area)
+
+
+def rename_in_texts(npcs, cid, old, new):
+    """`npcs`（id を鍵に持つ素データ）で、`cid` と同じ町の人物の文の中の `old` を `new` に替える。替えた人物の id。"""
+    pattern = name_pattern(old)
+    me = npcs.get(cid, npcs.get(str(cid)))
+    area = area_of(me)
+    if pattern is None or area is None:
+        return []
+    rows = [(other, entry) for other, entry in list(npcs.items()) if area_of(entry) == area]
+    if any(entry.get("name") == old and str(other) != str(cid) for other, entry in rows):
+        return []
+    touched = []
+    for other, entry in rows:
+        for field in TEXT_FIELDS:
+            text = entry.get(field)
+            if isinstance(text, str) and old in text:
+                fixed = pattern.sub(lambda _found: new, text)
+                if fixed != text:
+                    entry[field] = fixed
+                    touched.append(str(other))
+    return sorted(set(touched))
 
 # MOD 専用の乱数。
 # グローバルの `random` から引くとゲーム自身の乱数列がずれる（GAME.md §2.11）。
@@ -759,6 +818,34 @@ def apply(ctx):
                 touched += 1
         return touched
 
+    def rewrite_texts(app, cid, old, new):
+        """同じ町の人物の文の中の古い名前を直す（docstring の節）。組み立て済みの人物も直す。直した人数。"""
+        touched = set()
+        for npcs in npc_tables(app):
+            touched.update(rename_in_texts(npcs, cid, old, new))
+        if not touched:
+            return 0
+        world = frames.attr(app, "world", None)
+        people = frames.attr(world, "characters", None) if world is not None else None
+        people = list(people.values()) if isinstance(people, dict) else list(people or ())
+        for person in people:
+            if str(frames.attr(person, "id", None)) in touched:
+                rewrite_own_texts(person, old, new)
+        return len(touched)
+
+    def rewrite_own_texts(target, old, new):
+        """1人の `Character` か、ゲームから渡された素データの写しの文を直す。"""
+        pattern = name_pattern(old)
+        for field in TEXT_FIELDS if pattern is not None else ():
+            text = target.get(field) if isinstance(target, dict) else frames.attr(target, field, None)
+            if not isinstance(text, str) or old not in text:
+                continue
+            fixed = pattern.sub(lambda _found: new, text)
+            if isinstance(target, dict):
+                target[field] = fixed
+            else:
+                setattr(target, field, fixed)
+
     def clash_with(key, cid, roster=None):
         """名簿（既定は今の世界の控え `known`）の中で `key` と同じ人に見える相手。無ければ None。
 
@@ -837,12 +924,13 @@ def apply(ctx):
 
         remember(cid, canonical(fresh), fresh)
         touched = rewrite_raw(app, cid, name, fresh) if app is not None else 0
+        told = rewrite_texts(app, cid, name, fresh) if app is not None else 0
         if mark not in seen:
             seen.add(mark)
-            write("{}: id={!r} {!r} -> {!r}  ({}; {} raw table(s))".format(
+            write("{}: id={!r} {!r} -> {!r}  ({}; {} raw table(s); texts of {} resident(s))".format(
                 where, cid, name, fresh,
                 "clashed with id={!r} {!r}".format(*found) if found is not None
-                else "always renaming", touched))
+                else "always renaming", touched, told))
         return fresh
 
     def seed(app, where):
@@ -1019,11 +1107,12 @@ def apply(ctx):
                           "(no free name in the roster)".format(area_id, cid, name, found[0], found[1]))
                 continue
             entry["name"] = fresh
+            told = rename_in_texts(npcs, cid, name, fresh)
             roster[str(cid)] = (canonical(fresh), fresh)
             fixed += 1
-            write("bulk area {}: id={!r} {!r} -> {!r}  ({})".format(
+            write("bulk area {}: id={!r} {!r} -> {!r}  ({}; texts of {} resident(s))".format(
                 area_id, cid, name, fresh,
-                "clashed with id={!r} {!r}".format(*found) if found is not None else "always renaming"))
+                "clashed with id={!r} {!r}".format(*found) if found is not None else "always renaming", len(told)))
         return fixed
 
     @ctx.wrap("save_area_json:write_area_data_to_world_dict", required=False)

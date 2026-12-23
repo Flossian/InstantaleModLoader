@@ -50,6 +50,9 @@ Default OFF).
 Names written by the LLM are discarded and drawn from the roster, so the roster decides the tendency of names that appear in the world.
 NPCs already in the world do not change even when it is ON (only newly born NPCs are affected).
 
+When an NPC is renamed, the old name written in the descriptions and personalities of residents of the same town is changed to the new one too (version 12).
+If another resident of that town has the same name, the text is left as it is, because it cannot be decided who is meant.
+
 Residents created before you play with the world's bulk generation are also matched against the residents of the same world and fixed when they are created.
 
 Enemies and monsters are excluded (three `ゴブリン` (goblins) in the same battle are not duplicates).
@@ -75,4 +78,4 @@ Renames are recorded in `out\npc_name.log`.
 | You do not like the names the LLM gives in the first place | Turn "Name every new NPC from the roster" ON. All NPCs born afterward are named from the roster |
 | A duplicate is not renamed | If `no roster` appears in `out\modloader.log`, the roster cannot be read (check the format of `npc.json`). If `no free name in the roster` appears, the roster is used up |
 
-<!-- ja-source: 0=da39a3ee5e 1=04b7dd38b7 2=4dde0abf06 -->
+<!-- ja-source: 0=da39a3ee5e 1=6175aed250 2=4dde0abf06 -->

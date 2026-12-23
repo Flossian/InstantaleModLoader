@@ -720,6 +720,9 @@ Default OFF).
 Names written by the LLM are discarded and drawn from the roster, so the roster decides the tendency of names that appear in the world.
 NPCs already in the world do not change even when it is ON (only newly born NPCs are affected).
 
+When an NPC is renamed, the old name written in the descriptions and personalities of residents of the same town is changed to the new one too (version 12).
+If another resident of that town has the same name, the text is left as it is, because it cannot be decided who is meant.
+
 Residents created before you play with the world's bulk generation are also matched against the residents of the same world and fixed when they are created.
 
 Enemies and monsters are excluded (three `ゴブリン` (goblins) in the same battle are not duplicates).
@@ -1572,6 +1575,47 @@ The effect was measured with a local LLM (Gemma4 26B) (`tools\npc_variety_probe.
 The specifications appear in the text 94 to 99% of the time, the rate of mentioning hair color, eyes, skin and build rose from 18% / 3% / 3% / 9% to 97% / 96% / 96% / 97%, words of the occupation's stereotype fell from 59% to 15%, and "sharp gaze" from 17% to 3%.
 In this MOD's form too, words of the occupation's stereotype are 10% and "sharp gaze" 5%, the cases where the format came out as it is are 0, and the elderly and children have the same spread as without the MOD (25 of 108 people had a distinctive feature).
 
+#### Another side
+
+Some characters get another side on top of their traits (version 8).
+The description only hints at it, and the truth they hide is written into the personality, so it comes out in conversation and in what they do.
+
+| Another side | Who gets it |
+| --- | --- |
+| Fanaticism (pushes on others what they believe without question) or danger (behavior that makes them unsafe to be around) | The owner of an underworld office always has one of the two. Among other residents, 20% in total, and 20% of adventurers |
+| Something to hide (hunted, living under a dead companion's name and so on) | One in three adventurers |
+| A lie and the truth (the past they tell people is false) | 20% of those with none of the above |
+| Fighting habit | 70% of adventurers |
+| Attitude to the strong | One in four of those without fanaticism, danger or something to hide |
+| Mood of the town (an unspoken rule everyone in that town knows) | One kind per town. Three people have it, each taking it differently |
+| Ties (a debt, a grudge, a secret love and so on) | Up to two pairs per town. Each has the other's name in their personality |
+| Habit of speech | One in three characters you talk to for the first time. Added to their manner of speaking |
+
+Characters with another side or a lie do not get traits that cancel it out, such as "too trusting" or "cannot refuse a request".
+The same phrase never appears twice in one town.
+Randomly created protagonists do not get another side.
+
+If the model leaves something out, the MOD adds it after the answer arrives.
+
+#### Fitting the world
+
+Once per world, the MOD gives the world overview to the AI and has it make the following two things (version 8. They are kept in `state\npc_variety` and reused from then on).
+
+- The kinds of residents and their shares. In a world where beastfolk or clockwork dolls live, the residents of a town are assigned those kinds in that proportion
+- The phrases for backgrounds and for another side. Jobs, things, places and organizations are replaced with those of the world
+
+This takes about 18 requests in total.
+The kinds of residents are asked for once before the first town is made, so generating that town takes a little longer (if there is no answer in 45 seconds, the town is made without assigning kinds).
+The phrases are made one group at a time in the background, and the bundled ones are used until they are ready.
+With a local LLM, other generation may have to wait while the phrases are being made.
+If you rewrite the world overview, they are made again.
+If the overview has a dividing line such as "everything below is a secret, do not reveal it", nothing below that line is used as material for the phrases.
+
+There is no content restriction, so in worlds with sexual themes the phrases follow those themes.
+However, residents of a kind the overview defines as adults are always written as adults, and characters in worlds with sexual themes do not get traits that make them look like children or teenagers (this cannot be changed in the settings).
+
+#### What it applies to
+
 It applies to single generation (`master_ai_npc_generater`) and town generation (`create_settlement_detail`).
 Guards and colosseum enemies are not touched even though they have the same `【生成するNPC】` (NPC to generate) form (they are told apart by the one that lacks `- 名前:` (name) and `- 概要:` (overview) and has the words `衛兵NPC` (guard NPC) and `闘技場で戦う` (fights in the colosseum)).
 The recruiting of `320_` uses its own prompt, so it is out of scope.
@@ -1596,6 +1640,8 @@ Both the protagonist and NPCs get this note: `句のうち、この世界の概�
 Without the last sentence, even in a fantasy world `雇われの戦い手` (hired fighter) and `信仰の組織` (an organization of faith) appear in the text as they are. After it is added, they are written with that world's names, such as "a mercenary company" and "a temple's touring priest".
 For the protagonist, `スキルと特質も、置き換えた後の内容に合わせる` (match the skills and traits to the content after replacement) is also added.
 
+#### Changing the tables
+
 The table is `runtime\mods\132_npc_variety\seeds.default.json`.
 To replace it, copy it to `seeds.json` in the same folder and edit that (it takes priority and is not lost when the MOD is updated. If you edited the default file, an update through the GUI renames it to `seeds.json` and keeps it. It takes effect from the next generation).
 The format is `{"look": {"axis": ["phrase", ...]}, "personality": {...}, "description": {...}}`. Axis names are free.
@@ -1617,6 +1663,14 @@ With the English display, it adds English headings and notes to the English prom
 To replace the English table, copy it to `seeds.en.json` in the same folder and edit that (with the English display this takes top priority. If there is no English table, the Japanese table is used).
 The English table is written with the same axes and the same rules as the Japanese table, and axes whose names contain `hair` are placed next to each other.
 
+The table for another side is `twists.default.json` (`twists.default.en.json` for English).
+Copy it in the same way to `twists.json` (`twists.en.json` for English) and edit the copy.
+The chances can also be changed in `rates` in this table.
+The format is explained in `_note` at the top of the table.
+Phrases you write yourself are not rewritten to fit the world and are used exactly as written.
+
+#### Settings
+
 | Setting | Meaning |
 | --- | --- |
 | Chance of seeding a character (%) | Default 100. Drawn per person. With 0, same as the game without MODs |
@@ -1626,7 +1680,13 @@ The English table is written with the same axes and the same rules as the Japane
 | Owners of other facilities seeded per town | Default 4. Up to 2 in a village, 3 in a town and 4 in a city, never more than this number. 0 attaches none |
 | Residents seeded per town | Default 4 |
 | Adventurers seeded per town | Default 3 (the number the game without MODs makes) |
-| Log the seeds | Default ON. `[SEED]` in `out\npc_variety.log` |
+| How many characters have another side (%) | Default 100 (the proportions in the table above). 200 doubles it, 0 turns it off |
+| Ties between residents per town | Default 2. At most one pair per four residents. 0 makes none |
+| Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
+| Fit the table to the world | Default ON. When OFF, no requests are made and the bundled phrases are used as they are |
+| Log the seeds | Default ON. `[SEED]`, `[TWIST]`, `[TIE]` and `[TALK]` in `out\npc_variety.log` |
+
+#### When something goes wrong
 
 | Symptom | What to do |
 | --- | --- |
@@ -1636,6 +1696,9 @@ The English table is written with the same axes and the same rules as the Japane
 | A child official appears | It does not with the bundled table (`not_for`). A teenage shopkeeper does. If you do not want it for adventurers and residents either, add that role to `not_for` |
 | Too many or too few people with scars or eyepatches | Change the `chance` of "distinctive feature" (default 25) |
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
+| Too many or too few dangerous characters | Change "How many characters have another side". To change each kind, edit `rates` in `twists.en.json` |
+| Phrases or kinds that do not fit the world appear | Check in the `[WORLD]` lines of `out\npc_variety.log` whether they were rewritten. To make them again, close the game and delete that world's file in `state\npc_variety` |
+| Characters already in the world do not change | It only affects newly born characters. In a world whose residents are already made, only characters added from now on change |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
 ### `144_fix_hardcoded_worldview`: Hardcoded worldview removal

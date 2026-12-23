@@ -42,6 +42,17 @@ VERIFICATION_LOG.md §2.82）。
 仲間と見分けの付かない敵が出た（VERIFICATION.md §3.77 の `132_` の行）。
 語で見るので、「人形師」「竜騎士」のような人にも付かないことがある（素のゲームと同じになるだけ）。
 
+版8で、町と単体の人物に裏の顔（狂信・危うさ・訳ありほか。`twists.py`）と、ワールドに合わせた句と住人の種類（`worldfit.py`）を足した。
+ここがするのは配線だけ:
+
+  送る前   `run` が抽選し（`inject`）、誰に何を付けたかを `req.memo` に残す
+  返答の後 `answer` が、書かれていない句と隠している本当のことを足す
+  口調     `npc_detail_generater`（初めて話す時）の返答の `speech_style` に話し方の癖を足す
+  因縁     町の住人がワールドのデータに書かれた後（`write_area_data_to_world_dict`）に、2人の双方へ足す。
+           `120_` の改名より後に走る一括生成では新しい名前が入り、遊んでいる間の改名は `120_` が文の中の名前も直す
+
+裏の顔の多さ 0・ワールドに合わせる設定オフなら、送るプロンプトは版7と同じ。
+
 表は MOD フォルダの `seeds.default.json`。
 同じフォルダに `seeds.json` を置けばそちらが優先される（`120_` の名簿と同じ）。
 効くのは新しく生まれる NPC だけ。既に世界に居る NPC は変わらない。
@@ -69,7 +80,9 @@ import re
 import threading
 import time
 
-from instantale_modloader import i18n, llm, prompts, read_json
+from instantale_modloader import frames, i18n, llm, prompts, read_json, state, ui
+
+from . import twists as twist_rules, worldfit
 
 #: プロンプトに足す見出しと添え書きの訳（`lang/<言語>.json`。TECH.md §5.17）。
 t = i18n.translator(__file__)
@@ -85,7 +98,14 @@ DESCRIPTION_AXES = 3         # 来歴の種をいくつ渡すか（9で全部）
 TOWN_OTHER_OWNERS = 4        # 町生成で種を付ける、必須施設以外の主の人数の上限
 TOWN_RESIDENTS = 4           # 町生成で種を付ける住民の人数
 TOWN_ADVENTURERS = 3         # 町生成で種を付ける冒険者の人数
+TWIST_RATE = 100             # 裏の顔（狂信・危うさ・訳ありほか）の多さ（%）。100 で表の割合どおり、0 で付けない
+TIES = 2                     # 1つの町に作る因縁の組数の上限
+TALK_RATE = 33               # 初めて話す人物に、話し方の癖を付ける割合（%）
+WORLD_FIT = True             # 住人の種類と句を、ワールドの概要に合わせて作るか
 LOG_SEEDS = True             # [SEED] を残すか
+
+STORE_ATTR = "_instantale_npc_variety"      # ワールドごとの表の出し入れと裏のスレッド（注入し直しをまたぐ）
+MEMO = "132_npc_variety"                    # 送る前の抽選を、返答の後へ渡す鍵
 
 # ---------------------------------------------------------------- 表
 SEEDS_FILE_NAME = "seeds.json"
@@ -127,6 +147,24 @@ FOOT_PLAYER_TAIL = i18n.mark("スキルと特質も、置き換えた後の内�
 FOOT_TOWN_HEAD = i18n.mark("次の人物は、それぞれ決まっていることを description・personality・look_description "
                            "の文章に溶かして書くこと。見出しや「=」の形は書かない。")
 FOOT_TOWN_TAIL = i18n.mark("ここに無い人物は自由でよい。")
+#: 裏の顔の書き方。打ち消す一文を添えるモデルがあるので、弱めないように言う（VERIFICATION.md §3.178）。
+FOOT_TWIST = i18n.mark("「personality に必ず書く」とある内容は personality に具体的に書き、description と look_description には出さない。"
+                       "「description に必ず書く」とある内容は description に書く。"
+                       "書いてある度合いを弱めず、優しい一面や良い理由を足して打ち消さない。その人物は自分をおかしいと思っていない。")
+#: 句より、ワールドの決まりと住人の種類を優先させる。
+FOOT_WORLD = i18n.mark("世界の概要に人物の書き方や、人の種類ごとの性格の決まりがあるなら、それも守る。"
+                       "決まりに反する内容が付いた人物は、その決まりの当てはまらない種類の人にする。"
+                       "「種類は」とある人物は、その種類の住人として description と look_description を書く。"
+                       "「成人」とある人物は、category も外見も大人にする。")
+#: 単体生成では種類を割り当てない（名前と概要が先に決まっている）。
+FOOT_SINGLE_KINDS = i18n.mark("この世界には、次の種類の住人が暮らしている: {kinds}。名前と概要に合う種類の住人として書く。"
+                              "人の姿でない種類なら、髪・肌・体格の句は使わない。")
+MUST_DESCRIPTION = i18n.mark("description に必ず書く: {phrases}")
+MUST_PERSONALITY = i18n.mark("personality に必ず書く: {phrases}")
+SPECIES = i18n.mark("種類は{name}")
+ADULT = i18n.mark("成人")
+#: 種類が書かれていなかった人物の紹介文に足す文。
+SPECIES_LINE = i18n.mark("{name}の一人")
 FOOT_SINGLE = FOOT_SINGLE_HEAD + FOOT_FIT
 FOOT_PLAYER = FOOT_PLAYER_HEAD + FOOT_FIT + FOOT_PLAYER_TAIL
 #: 町の頼み文は image_generation_prompt を英語で書かせる。種を付けた町では、Gemma4 26B A4B 系が
@@ -182,6 +220,11 @@ TOWN_ROLE_FORMATS = {"ja": ("{label}({kind})の owner", "residents の{}人目",
                             "・".join(OTHER_KINDS) + " の施設のうち{}つ目の owner（あれば）"),
                      "en": ("owner of the {kind}", "person {} in residents", "person {} in adventurers",
                             "owner of facility no. {} among " + ", ".join(OTHER_KINDS) + " (if any)")}
+#: 裏の事務所の主の呼び方。裏の顔を付ける時だけ、ほかの施設と分けて名指しする。
+UNDERWORLD_ROLE = {"ja": "underworld_office の owner（あれば）", "en": "owner of the underworld_office (if any)"}
+#: 口調の決まりが書いてある人物には、話し方の癖を足さない。
+FIXED_SPEECH = {"ja": re.compile(r"一人称|二人称|口調|語尾|話し方|敬語"),
+                "en": re.compile(r"first[- ]person|speech|speaks|tone of voice|manner of speaking", re.I)}
 #: 句の繋ぎ `(間, 終わり)`。同じ「。」が英語では間と終わりで違うので、組の表のまま `t.pick` で引く。
 JOINERS = {"ja": ("。", "。"), "en": (". ", ".")}
 #: 同じ物を指す軸の名前に含まれる語（`cluster`）。表の軸の名前で見るので言語を分けない。
@@ -458,9 +501,24 @@ def compose_person(tables, rng, *, look_axes=None, personality_axes=None,
                    description_axes=None, role=None, lang=None):
     """人物1人ぶんの決まりごとを、句点で繋いだ1本の文にする。空なら ""。
 
+    引き方は `draw_person`。
     繋ぎ方は `lang`（省けば `llm.prompt_language()`）の `JOINERS`。表に無い言語は英語の繋ぎ。
 
     鍵=値の形にしない（本文に写る）。軸の名前も載せない。
+    """
+    return join_phrases([row for _axis, row in draw_person(
+        tables, rng, look_axes=look_axes, personality_axes=personality_axes,
+        description_axes=description_axes, role=role)], lang)
+
+
+def join_phrases(phrases, lang=None):
+    between, end = t.pick(JOINERS, _lang=lang or llm.prompt_language())
+    return between.join(phrases) + (end if phrases else "")
+
+
+def draw_person(tables, rng, *, look_axes=None, personality_axes=None, description_axes=None, role=None):
+    """人物1人ぶんの句を引く。`[(軸の名前, 句), ...]`。
+
     外見 → 性格 → 来歴の順は固定で、それぞれの中の順だけ混ぜる
     （外見が先に来るほうが look_description に落ちやすい）。
     `drops` は**後ろに来る軸にだけ**効く（髪は表の順に寄せるので長さ → 髪型の順になる）。
@@ -487,10 +545,43 @@ def compose_person(tables, rng, *, look_axes=None, personality_axes=None,
                 if not rows:
                     continue
             row = rng.choice(rows)
-            phrases.append(row)
+            phrases.append((axis, row))
             dropped.update((drops_of.get(section) or {}).get((axis, row), ()))
-    between, end = t.pick(JOINERS, _lang=lang or llm.prompt_language())
-    return between.join(phrases) + (end if phrases else "")
+    return phrases
+
+
+def planned_line(tables, table, plan, rng, *, look_axes=None, personality_axes=None, description_axes=None,
+                 role=None, lang=None, fit=None, used=None):
+    """裏の顔（`twists.Plan`）を持つ人物1人ぶんの文。`compose_person` の後ろに「必ず書く」句を足した形。
+
+    性格と来歴の本数は、足した句の分だけ減らす（少なくとも1本は残す）。
+    性格に書かせる軸（隠し事）は `plan.personality` へ移す。紹介文は遊ぶ側が最初に読むため。
+    移した句は `used`（同じ町で引いた句の集合）に足し、次の人物には引かない。
+    """
+    fit = fit or (lambda value: value)
+    lang = lang or llm.prompt_language()
+    used = set() if used is None else used
+    left = lambda count, used: max(1, count - used) if count > 0 else 0       # noqa: E731
+    drawn = draw_person(
+        twist_rules.trim(tables, table, plan, used), rng, look_axes=look_axes, role=role,
+        personality_axes=left(PERSONALITY_AXES if personality_axes is None else personality_axes, len(plan.personality)),
+        description_axes=left(DESCRIPTION_AXES if description_axes is None else description_axes, len(plan.description)))
+    phrases = []
+    if plan.species:
+        phrases.append(t(SPECIES, _lang=lang, name=plan.species["name"]))
+        if plan.species.get("adult"):
+            phrases.append(t(ADULT, _lang=lang))
+    for axis, row in drawn:
+        if axis in table["to_personality"]:
+            used.add(row)
+            plan.personality.append(fit(row))
+        else:
+            phrases.append(fit(row))
+    parts = [join_phrases(phrases, lang)]
+    for text, rows in ((MUST_DESCRIPTION, plan.description), (MUST_PERSONALITY, plan.personality)):
+        if rows:
+            parts.append(t(text, _lang=lang, phrases=join_phrases(rows, lang)))
+    return " ".join(part for part in parts if part)
 
 
 def wants_seed(rng, chance=None):
@@ -509,10 +600,11 @@ def other_owner_count(text, limit=None):
     return min(limit, OTHER_OWNERS_BY_SIZE.get(found.group(1).lower(), limit)) if found else limit
 
 
-def town_roles(residents=None, adventurers=None, lang=None, others=None):
+def town_roles(residents=None, adventurers=None, lang=None, others=None, underworld=False):
     """町で名指しする人物の呼び方。`[(鍵, 呼び方), ...]`。
 
     `others` は必須施設以外の主の人数（省けば設定の上限）。
+    `underworld` なら、そのうちの1人を裏の事務所の主（鍵は `underworld`）として分けて名指しする。
 
     呼び方は `lang`（省けば `llm.prompt_language()`）の `TOWN_ROLE_FORMATS`。表に無い言語は英語。
     """
@@ -521,6 +613,11 @@ def town_roles(residents=None, adventurers=None, lang=None, others=None):
     others = TOWN_OTHER_OWNERS if others is None else others
     owner, resident, adventurer, other = t.pick(TOWN_ROLE_FORMATS, _lang=lang or llm.prompt_language())
     roles = [(kind, owner.format(label=label, kind=kind)) for kind, label in TOWN_OWNERS]
+    if underworld and others > 0:
+        roles.append(("underworld", t.pick(UNDERWORLD_ROLE, _lang=lang or llm.prompt_language())))
+        others -= 1
+        for sep in ("・", ", "):
+            other = other.replace("underworld_office" + sep, "")
     roles += [("other{}".format(i), other.format(i))
               for i in range(1, max(0, others) + 1)]
     roles += [("resident{}".format(i), resident.format(i))
@@ -617,11 +714,36 @@ def skipped_word(texts, lang=None):
     return non_human_word(texts[found[1]], lang)
 
 
+def add_foot(foot, more, lang=None):
+    """添え書きに文を足す。日本語はそのまま、ほかの言語は空白1つでつなぐ（`foots` と同じ）。"""
+    if not more:
+        return foot
+    return foot + ("" if (lang or llm.prompt_language()) == t.source else " ") + more
+
+
+def twist_foot(plans, fit, lang=None, single=False):
+    """裏の顔と住人の種類についての添え書き。どちらも付いていなければ ""。"""
+    lang = lang or llm.prompt_language()
+    rows = []
+    if any(plan.personality or plan.description for plan in plans.values()):
+        rows.append(t(FOOT_TWIST, _lang=lang))
+    if single and fit.kinds:
+        rows.append(t(FOOT_SINGLE_KINDS, _lang=lang, kinds=("、" if lang == t.source else ", ").join(
+            kind["name"] for kind in fit.kinds)))
+    if rows or any(plan.species for plan in plans.values()):
+        rows.append(t(FOOT_WORLD, _lang=lang))
+    return ("" if lang == t.source else " ").join(rows)
+
+
 def inject(texts, tables, rng=None, *, chance=None, residents=None, adventurers=None, other_owners=None,
-           look_axes=None, personality_axes=None, description_axes=None, lang=None):
+           look_axes=None, personality_axes=None, description_axes=None, lang=None,
+           table=None, fit=None, scale=100, plans=None):
     """本文の並びに種を足す。`(新しい並び or None, 付けた種の [(呼び方, 文)])`。
 
     変えないときは None（ローダの `rewrite` の約束）。
+    `table`（`twists.read` の表）を渡すと、町と単体の人物に裏の顔と住人の種類も付ける（主人公には付けない）。
+    `fit` はワールドに合わせた表（`worldfit.Fit`）、`scale` は裏の顔の多さ。
+    付けたものは `plans`（辞書）に `{人物の鍵: twists.Plan}` で入る（返答の後の書き足しに使う）。
     `lang` は印・見出し・添え書き・呼び方を引く言語（省けば `llm.prompt_language()`）。
     """
     rng = RNG if rng is None else rng
@@ -636,12 +758,27 @@ def inject(texts, tables, rng=None, *, chance=None, residents=None, adventurers=
     compose = lambda role: compose_person(       # noqa: E731
         tables, rng, look_axes=look_axes, personality_axes=personality_axes,
         description_axes=description_axes, role=role, lang=lang)
+    fit = worldfit.Fit() if fit is None else fit
+    used = set()
+
+    def planned(key, plan, role):
+        if plans is not None:
+            plans[key] = plan
+        return planned_line(tables, table, plan, rng, look_axes=look_axes, personality_axes=personality_axes,
+                            description_axes=description_axes, role=role, lang=lang, fit=fit, used=used)
+
     seeds = []
     if kind == "single":
         if non_human_word(texts[index], lang):
             return None, []
         if wants_seed(rng, chance):
-            line = compose("single")
+            if table is None:
+                line = compose("single")
+            else:
+                plan = twist_rules.plan_person(table, twist_rules.Deck(table, rng), rng, role="single",
+                                               scale=scale, mature=fit.mature, fit=fit)
+                line = planned("single", plan, "single")
+                foot_single = add_foot(foot_single, twist_foot({"single": plan}, fit, lang, single=True), lang)
             if line:
                 seeds.append(("この人物", line))
         if not seeds:
@@ -656,15 +793,22 @@ def inject(texts, tables, rng=None, *, chance=None, residents=None, adventurers=
             return None, []
         block = "{}\n{}\n{}\n".format(head_single, seeds[0][1], foot_player)
     else:
-        for key, label in town_roles(residents, adventurers, lang,
-                                     other_owner_count(texts[index], other_owners)):
-            if not wants_seed(rng, chance):
-                continue
-            line = compose(role_class(key))
+        roles = [row for row in town_roles(residents, adventurers, lang, other_owner_count(texts[index], other_owners),
+                                           underworld=table is not None and scale > 0) if wants_seed(rng, chance)]
+        town = {} if table is None else twist_rules.plan_town(
+            table, [(key, label, key if key == "underworld" else role_class(key)) for key, label in roles], rng,
+            scale=scale, kinds=fit.kinds, mature=fit.mature, fit=fit,
+            join=t.pick(JOINERS, _lang=lang or llm.prompt_language())[0])
+        for key, label in roles:
+            line = planned(key, town[key], role_class(key)) if key in town else compose(role_class(key))
             if line:
                 seeds.append((label, line))
         if not seeds:
             return None, []
+        if town:
+            tail = t(FOOT_TOWN_TAIL, _lang=lang or llm.prompt_language())
+            foot_town = add_foot(foot_town[:-len(tail)].rstrip(), twist_foot(town, fit, lang), lang)
+            foot_town = add_foot(foot_town, tail, lang)
         block = "{}\n{}\n{}\n".format(
             head_town, foot_town,
             "\n".join("- {}: {}".format(label, line) for label, line in seeds))
@@ -675,27 +819,107 @@ def inject(texts, tables, rng=None, *, chance=None, residents=None, adventurers=
 
 # ================================================================== 本体
 
+class Tables(object):
+    """裏の顔の表（`twists.default.json`）と、同梱の来歴の表。ファイルが変わっていたら読み直す。"""
+
+    def __init__(self, mod_dir, report):
+        self.mod_dir = mod_dir
+        self.report = report
+        self.lock = threading.Lock()
+        self.kept = {}
+
+    def _read(self, name, reader):
+        path = os.path.join(self.mod_dir, name)
+        try:
+            stamp = os.stat(path).st_mtime
+        except OSError:
+            return None
+        with self.lock:
+            kept = self.kept.get(name)
+            if kept is None or kept[0] != stamp:
+                kept = self.kept[name] = (stamp, reader(path))
+                if kept[1] is None:
+                    self.report("[TABLE] {} が読めない".format(name))
+            return kept[1]
+
+    def twists(self, lang, bundled=False):
+        """裏の顔の表。手元 → 同梱 → 日本語の順で探す。`bundled` なら同梱だけ。無ければ None。"""
+        if not self.mod_dir:
+            return None
+        names = [] if lang == t.source else [twist_rules.FILE_NAMES.get(lang) or twist_rules.FILE_NAMES["en"]]
+        for user_name, bundled_name in names + [(twist_rules.FILE_NAME, twist_rules.DEFAULT_FILE_NAME)]:
+            for name in (bundled_name,) if bundled else (user_name, bundled_name):
+                got = self._read(name, lambda path: twist_rules.read(path, lang))
+                if got is not None:
+                    return got
+        return None
+
+    def axes(self, lang):
+        """ワールドに合わせて作り直す軸（同梱の表の句だけ）。"""
+        seeds = None
+        for _user, name in seed_file_names(lang) if self.mod_dir else ():
+            seeds = self._read(name, lambda path: read_seeds(path, lang))
+            if seeds is not None:
+                break
+        return worldfit.axes_of(self.twists(lang, bundled=True), seeds)
+
+
+def summary(plans):
+    """記録用の、誰に何が付いたか。"""
+    rows = []
+    for plan in plans.values():
+        names = list(plan.kinds) + ([plan.species["name"]] if plan.species else [])
+        if names:
+            rows.append("{}={}".format(plan.label or "この人物", "+".join(names)))
+    return " / ".join(rows)
+
+
 def apply(ctx):
     log_path = ctx.out_path(LOG_BASENAME)
     # 表は MOD のフォルダの中。
     # `ctx.mod_dir` は apply() の外では None になるので、ここで控える。
     mod_dir = ctx.mod_dir
+    owner = getattr(ctx, "mod_name", None) or "132_npc_variety"
     write = ctx.logger(LOG_BASENAME)
     seeds = SeedFile(mod_dir, write)
+    extra = Tables(mod_dir, write)
+    worlds = worldfit.WorldFit(ctx, state.process_store(STORE_ATTR, worldfit.new_store()), extra.axes,
+                               lambda lang: twist_rules.LIMITS.get(lang, twist_rules.LIMITS["en"]), write)
 
-    def run(texts, site, lang):
+    def world_of(kind, text, lang, app):
+        """この頼みのワールドの表。概要は町ならプロンプトから、単体なら遊んでいるワールドから読む。"""
+        overview = worldfit.overview_of(text, lang) if kind == "town" else ""
+        try:
+            return worlds.fit(overview or (ui.world_overview(app) if app is not None else ""), lang, app,
+                              enabled=WORLD_FIT, wait=kind == "town")
+        except Exception:
+            # ワールドの表のために NPC の生成を落とさない
+            ctx.log_exc("npc variety: could not read the table for this world; using the bundled phrases")
+            return worldfit.Fit(None, overview)
+
+    def run(texts, site, lang, req=None):
         """1回の頼みの本文の並び（空でない本文だけ）に種を足した並び。変えなければ None。
 
         `lang` は印・表・足す文の言語（窓口の `p.lang`。前の版は `llm.prompt_language()` だった）。
         """
         tables = seeds.current(lang)
+        found = classify(texts, lang)
+        table, fit, plans = None, None, {}
+        if found is not None and found[0] != "player" and not (found[0] == "single" and non_human_word(texts[found[1]], lang)):
+            table = extra.twists(lang)
+            if table is not None:
+                fit = world_of(found[0], texts[found[1]], lang, getattr(req, "app", None))
+                if TWIST_RATE <= 0 and not WORLD_FIT and not fit.mature:
+                    table = None                # 前の版と同じプロンプト
         started = time.monotonic()
-        new_texts, made = inject(texts, tables, lang=lang)
+        new_texts, made = inject(texts, tables, lang=lang, table=table, fit=fit, scale=TWIST_RATE, plans=plans)
         if new_texts is None:
             word = skipped_word(texts, lang)
             if word and LOG_SEEDS:
                 write("[SKIP] {} single | 人でない（{}）ので種を付けない".format(site, word))
             return None
+        if plans and req is not None:
+            req.memo[MEMO] = {"plans": plans, "lang": lang, "kind": found[0]}
         kind = {"この人物": "single", "主人公": "player"}.get(
             made[0][0], "town") if len(made) == 1 else "town"
         if LOG_SEEDS:
@@ -703,19 +927,100 @@ def apply(ctx):
                 site, kind, len(made), (time.monotonic() - started) * 1000))
             for label, line in made:
                 write("    {}: {}".format(label, line))
+            if summary(plans):
+                write("[TWIST] {}".format(summary(plans)))
         return new_texts
 
     # 窓口の後の段（TECH.md §5.18）。本文は頼み全体で見分けるので、空でない本文を並びのまま `run` に渡す（`p.batch`）。
-    window = prompts.window(getattr(ctx, "mod_name", None) or "132_npc_variety", ctx, None, write=write, late=True)
+    window = prompts.window(owner, ctx, None, write=write, late=True)
 
     @window.edit
     def edit(p):
-        p.batch(lambda texts: run(texts, p.site, p.lang))
+        if p.manager in worldfit.MANAGERS:
+            return                              # 自分の頼み。世界の概要に印の語があっても触らない
+        p.batch(lambda texts: run(texts, p.site, p.lang, p.req))
+
+    @window.answer
+    def answer(req):
+        """返答に書かれていない句と、隠している本当のことを足す（`twists.finish`）。"""
+        memo = req.memo.get(MEMO)
+        if not memo:
+            return
+        result = req.result
+        if result is None or isinstance(result, str):
+            write("[TWIST] 返答が読める形でないので書き足さない（{}）".format(type(result).__name__))
+            return
+        try:
+            people = ([("single", result)] if twist_rules.is_person(result) else []) if memo["kind"] == "single" else \
+                twist_rules.town_people(result, dict(TOWN_OWNERS), "underworld" in memo["plans"])
+            notes = twist_rules.finish(people, memo["plans"], memo["lang"],
+                                       lambda name: t(SPECIES_LINE, _lang=memo["lang"], name=name))
+        except Exception:
+            ctx.log_exc("npc variety: could not complete the answer; leaving it as it is")
+            return
+        if LOG_SEEDS and notes:
+            write("[TWIST] 返答 {}人 | 書き足した句 {} / 別の人物に書かれていた句 {} / 本当のこと {} / 種類 {} / 大人に直した人物 {}".format(
+                len(people), *(sum(1 for _key, what in notes if what == name)
+                               for name in ("added", "moved", "truth", "species", "grown"))))
+
+    # 初めて話す人物の口調（`speech_style`）の後ろに、話し方の癖を足す。
+    talk = prompts.window(owner, ctx, "npc_detail_generater", write=write)
+
+    @talk.answer
+    def talk_answer(req):
+        table = extra.twists(req.lang) if TALK_RATE > 0 and RNG.randrange(100) < TALK_RATE else None
+        result = req.result
+        if not table or not table["talk"] or result is None or isinstance(result, str):
+            return
+        style = twist_rules.field(result, "speech_style")
+        about = next((turn.get("content") for turn in reversed(req.message or []) if isinstance(turn, dict)
+                      and turn.get("role") == "user" and isinstance(turn.get("content"), str)), "")
+        if not isinstance(style, str) or not style.strip() or t.pick(FIXED_SPEECH, _lang=req.lang).search(about):
+            return
+        phrase = RNG.choice(table["talk"])
+        try:
+            twist_rules.add(result, "speech_style", phrase, req.lang)
+        except Exception:
+            ctx.log_exc("npc variety: could not add the manner of speaking")
+            return
+        if LOG_SEEDS:
+            write("[TALK] {} + {}".format(style.strip(), phrase))
+
+    # 因縁は、町の住人がワールドのデータに書かれた後に2人を選んで双方の性格に足す（どちらかだけが知っている形にならないように）。
+    @ctx.wrap("save_area_json:write_area_data_to_world_dict", required=False)
+    def write_area_data_to_world_dict(orig, world_dict, *args, **kwargs):
+        npcs = world_dict.get("npcs") if isinstance(world_dict, dict) else None
+        before = set(npcs) if isinstance(npcs, dict) else set()
+        result = orig(world_dict, *args, **kwargs)
+        try:
+            npcs = world_dict.get("npcs") if isinstance(world_dict, dict) else None
+            if TIES > 0 and isinstance(npcs, dict):
+                tie_residents(world_dict, npcs, before, frames.arg(args, kwargs, "area_id", 0))
+        except Exception:
+            ctx.log_exc("npc variety: could not write the ties between the residents")
+        return result
+
+    def tie_residents(world_dict, npcs, before, area_id):
+        lang = llm.prompt_language()
+        table = extra.twists(lang)
+        if not table or not table["tie"]:
+            return
+        # 一括生成は町を並べて作るので、この町の人物だけを見る
+        here = lambda entry: str(((entry.get("initial_location") or {}).get("area"))) == str(area_id)   # noqa: E731
+        fresh = [cid for cid, entry in list(npcs.items()) if cid not in before and isinstance(entry, dict) and here(entry)]
+        if len(fresh) < 4:
+            return
+        overview = ((world_dict.get("world_data") or {}).get("overview") or "") if isinstance(
+            world_dict.get("world_data"), dict) else ""
+        fit = worlds.fit(overview, lang, ui.find_app(), enabled=WORLD_FIT)
+        for one, other, phrase in twist_rules.tie_people(npcs, fresh, table, RNG, TIES, fit=fit, lang=lang):
+            if LOG_SEEDS:
+                write("[TIE] area {}: {!r} と {!r} | {}".format(area_id, npcs[one]["name"], npcs[other]["name"], phrase))
 
     # 見分けと差し込みの確かめは固定の入力なので tools/tests/test_npc_variety.py にある（TECH.md §6.1）。
     tables = seeds.current(llm.prompt_language())
     axes, phrases = table_size(tables)
-    ctx.log("npc variety: armed on the late prompt window (all requests) | {} | log {}".format(
+    ctx.log("npc variety: armed on the late prompt window (all requests) | {} | twists {}% ties {} talk {}% world {} | log {}".format(
         "{}軸 {}句 from {}".format(axes, phrases, os.path.basename(seeds.path))
         if axes else "no table (nothing will be added)",
-        log_path))
+        TWIST_RATE, TIES, TALK_RATE, "on" if WORLD_FIT else "off", log_path))

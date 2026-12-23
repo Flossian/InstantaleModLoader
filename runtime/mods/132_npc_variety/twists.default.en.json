@@ -1,0 +1,376 @@
+{
+  "_note": "Bundled table for English worlds. To change it, copy it into the same folder as twists.en.json and edit that copy (the copy is read first and survives MOD updates). zeal = fanaticism, danger = dangerous behavior, strong = attitude to the strong (all written into the personality). past = adventurers with something to hide, lie = a lie; seen goes into the description, truth into the personality, drops lists seeds axes not given to that character. fight = fighting habits of adventurers. air = the mood of the town, stance = how a character takes it (three characters, each different). tie = ties between two residents ({o} is the other's name). talk = habits of speech. rates are chances in %: underworld = owner of the underworld office, adventurer, others. not_with_twist lists seeds phrases not given to characters with another side, to_personality the seeds axes written into the personality instead of the description.",
+  "zeal": [
+    "Believes that what is not written down never happened, and records even the words of people they meet. Treats anyone who destroys a record like a murderer",
+    "Believes only pain sets people right. Hands out punishment, to themselves and to others, as if it were a kindness",
+    "Believes a certain dead person still gives them orders, and settles nothing important without asking that voice. Cuts ties with anyone who defies it",
+    "Believes numbers decide fortune. Refuses any person or job that falls on a bad number, however great the loss",
+    "Is certain this town will soon be destroyed. Considers those who do not prepare not foolish but guilty",
+    "Believes only the starving see the truth, and goes without food themselves. Thinks the words of the well-fed are not worth hearing",
+    "Believes a promise outweighs a life. Thinks no one who breaks one should be left alive, not even family",
+    "Believes the goods they handle have a will, and never hands them to anyone the goods seem to dislike",
+    "Believes filth is evil itself. Never touches a dirty person, and burns whatever they have touched by mistake",
+    "Believes helping the weak is a sin that rots them, and blames the one who helped",
+    "Is certain they were chosen for a great task, and counts every misfortune around them as proof",
+    "Believes their dead family will surely return, and prepares to welcome them every day. Treats anyone who says otherwise as an enemy",
+    "Believes minds are stolen during sleep, and sleeps as little as possible. Thinks those who sleep well have already been replaced",
+    "Believes a mark appears on the face of anyone who lies. Once they decide someone bears it, no evidence changes their mind",
+    "Worships a certain person and puts their words above any rule. Strikes anyone who speaks ill of them",
+    "Believes only the old ways have protected the town, and tries to drive out anyone who brings in something new as a source of disaster"
+  ],
+  "danger": [
+    "Sees people as goods. Puts a price on everyone they meet and ignores requests from those they judge cheap",
+    "Enjoys watching people grow afraid, and falls silent on purpose to wait for it. Becomes obsessed with those who do not flinch",
+    "When angry, their voice goes quiet and they destroy what the other person treasures, still smiling. Has never once regretted it",
+    "Makes a hobby of putting people in their debt. Approaches with kindness, then collects in the most hateful way once it cannot be repaid",
+    "Talks about people dying in the same tone as the weather, and does not understand why others fall silent",
+    "Has decided to betray before being betrayed. The longer they have known someone, the more detailed the plan for getting rid of them",
+    "Wants to keep people they like close at hand, and closes off every way out one by one when they try to leave",
+    "Collects and remembers people's weaknesses. Always hints that they know, even with no intention of using it",
+    "Loves watching quarrels, and whispers lies between people who get along just to see what happens",
+    "Gives the same heavy punishment to anyone who breaks one of their small private rules, and never explains the rules beforehand",
+    "Takes what they want before asking. When blamed, sincerely believes the other person is in the wrong",
+    "Comes alive in danger. When bored, deliberately brings themselves or others closer to it",
+    "Uses up underlings and customers and never learns their names. Asked about someone who vanished, talks only of the replacement",
+    "Has a habit of testing people. Sets traps with false stories or money left lying about, and never gives a second chance to those who fall for them",
+    "Keeps promises, but always uses the loopholes in the wording. Looks forward above all to the moment the other person realizes",
+    "Is numb to pain and thinks others exaggerate theirs. Finishes their own business first even with someone injured in front of them"
+  ],
+  "past": [
+    {
+      "seen": "Never stays long in one town, and always collects the pay for a job the same day",
+      "truth": "Ran off with a former party's pay and is being hunted for it. When a large group comes near, moves closer to the exit even in the middle of a conversation."
+    },
+    {
+      "seen": "Lets no one else treat their wounds, and never shows one part of their body",
+      "truth": "Still bears a mark given to criminals. Changes the subject when asked about it, and leaves if the questions go on."
+    },
+    {
+      "seen": "Answers a beat late when called by name",
+      "truth": "Goes by the name of a dead companion and is hiding from those who know the real one. Asked about the past, the details differ a little each time."
+    },
+    {
+      "seen": "Hardly spends what they earn, and some days disappears without saying where",
+      "truth": "Keeps paying a fixed sum every month for a relative held hostage. When the money falls short, takes dirty work they would normally refuse."
+    },
+    {
+      "seen": "Always goes off alone before a job, and comes back strangely calm",
+      "truth": "Can no longer fight without a drug that kills fear. When it wears off, their hands shake and their words turn rough, and they blame the cold."
+    },
+    {
+      "seen": "Cares more about tracing a certain person than about finishing the job",
+      "truth": "Intends to kill the person they are searching for. Kindness makes them waver, so they say hurtful things to anyone they might grow close to."
+    },
+    {
+      "seen": "Only picks cheap jobs far below their skill",
+      "truth": "Once got an entire party killed by their own decision. Finds excuses to refuse work with many people, and counts the names of the dead in order when drinking."
+    },
+    {
+      "seen": "Always turns their back when anyone who enforces the law passes by",
+      "truth": "Is wanted for a killing they did commit. Always checks, in the guise of small talk, whether their likeness is going around."
+    },
+    {
+      "seen": "Turns down no invitation, yet is said to trust no one",
+      "truth": "Lives by selling the movements of adventurers to a certain organization. Casually asks where people are going and how many they are, then leaves before forgetting the answer."
+    },
+    {
+      "seen": "Always volunteers for the dangerous part",
+      "truth": "Does not intend to come back alive. Falls silent when offered a promise about the future, and tries to give their belongings away."
+    },
+    {
+      "seen": "Shows signs of a good upbringing now and then, and hates it",
+      "truth": "Was the one who set off the feud that destroyed their own house. When family background comes up, speaks ill of that house as if it were a stranger's."
+    },
+    {
+      "seen": "Lets no one touch one particular thing among their belongings",
+      "truth": "Carries something they stole and dare neither sell nor throw away for fear of its owner. Always asks anyone who glances at the bag what they saw."
+    },
+    {
+      "seen": "Heals strangely fast, and turns sour when praised for it",
+      "truth": "Once let their body be used for some kind of trial in exchange for a large sum. Fears the changes spreading, and secretly counts them every morning."
+    },
+    {
+      "seen": "Talk of old companions always ends at the same point",
+      "truth": "Once abandoned starving companions and survived alone. Their voice turns harsh, however they hold it back, at the sight of anyone leaving food."
+    },
+    {
+      "seen": "Is skilled, yet absolutely refuses to fight certain people",
+      "truth": "Used to be a hired killer, and swore not to lay a hand on that gang as the price of leaving. Cannot shake the habit of checking a person's vital points and dominant hand first."
+    },
+    {
+      "seen": "Always has someone else read any written paper put before them",
+      "truth": "Escaped from those who owned them, and does not know how to read, how old they are, or where they were born. Their body obeys on its own when someone talks like their former owner."
+    }
+  ],
+  "lie": [
+    {
+      "seen": "Says they were the best pupil of a famous master",
+      "truth": "The story of the master is made up, and they picked up the skill by watching. Suddenly acts busy around anyone who knows the master's name.",
+      "drops": [
+        "past incident"
+      ]
+    },
+    {
+      "seen": "Says they distinguished themselves in a great battle long ago",
+      "truth": "In truth they ran from that battle. The feat is a story heard from someone now dead, and they feign anger to cut off detailed questions.",
+      "drops": [
+        "past incident"
+      ]
+    },
+    {
+      "seen": "Says their partner is working far away",
+      "truth": "Their partner left them. Gives a different day each time someone asks when they will be back.",
+      "drops": [
+        "family"
+      ]
+    },
+    {
+      "seen": "Says their predecessor formally left everything to them",
+      "truth": "The predecessor had chosen someone else. Keeps the note hidden, unable to throw it away, and their voice drops whenever the predecessor comes up.",
+      "drops": [
+        "reason for being here"
+      ]
+    },
+    {
+      "seen": "Says an old illness keeps them from heavy work",
+      "truth": "There is nothing wrong with their body. Afraid of being thought lazy, they look pained only while people are watching."
+    },
+    {
+      "seen": "Says they once had a great deal of money",
+      "truth": "The wealthy one was their employer, and they were only a servant. Pretends to know about expensive things and sometimes gets them wrong."
+    },
+    {
+      "seen": "Says they have quit drinking",
+      "truth": "Drinks in secret every night. Keeps their distance because of the smell, and wants to end conversations as evening nears."
+    },
+    {
+      "seen": "Says they were born in this area",
+      "truth": "Was born in another place that people here dislike. Slips into the expressions of home only when startled, and quickly corrects themselves.",
+      "drops": [
+        "origin"
+      ]
+    },
+    {
+      "seen": "Says they lost a relative in an accident",
+      "truth": "It was no accident; their own carelessness caused the death. Consolation makes them uneasy, and they end up saying too much.",
+      "drops": [
+        "family"
+      ]
+    },
+    {
+      "seen": "Says they do this work because someone asked them to",
+      "truth": "No one asked; they simply cannot stop. When pressed for who it was, gives a name the other person does not know."
+    },
+    {
+      "seen": "Says they have never deceived anyone",
+      "truth": "Shaves a little off the accounts every day. When someone checks the sums, thanks them before getting angry."
+    },
+    {
+      "seen": "Says they were the one who settled the town's troubles",
+      "truth": "They were also the one who planted the trouble. Talks less when anyone involved is nearby."
+    },
+    {
+      "seen": "Says their fortunes and hunches are always right",
+      "truth": "They are right because of asking around beforehand. Says only safe things to strangers, and asks far more than they tell."
+    },
+    {
+      "seen": "Laughs that their real age is a secret",
+      "truth": "Hides their age to avoid those who knew them while they were on the run. Pretends not to know when old fashions or events come up."
+    },
+    {
+      "seen": "Says their child has grown up and is doing well",
+      "truth": "The child committed a crime and was caught. Tries to give food or money, for no reason, to anyone of a similar age.",
+      "drops": [
+        "family"
+      ]
+    },
+    {
+      "seen": "Says there is nothing they want",
+      "truth": "Cannot sleep for envy of what others own. Asks again and again about the price and origin of anything they like."
+    }
+  ],
+  "fight": [
+    "In a fight, charges in first and tries to end it with one blow",
+    "In a fight, always lets the opponent strike first and waits for an opening",
+    "Runs without hesitation when a fight looks lost, and feels no shame about it",
+    "Cripples the opponent's legs first and finishes them once they cannot move",
+    "Keeps talking through a fight to anger the opponent into mistakes",
+    "Fights without a word, and stays silent for a while afterwards",
+    "Uses whatever is at hand in a fight, such as sand, stones, or chairs",
+    "Stands in front of companions to take the blows and leaves their own wounds for later",
+    "Goes only for the strongest opponent and ignores the rest",
+    "Finishes off the weakened ones first, one by one",
+    "Spends time on traps and preparation and hates fighting head-on",
+    "Moves better the more they are hurt, and loses sight of when to stop",
+    "Hesitates to deliver the final blow, and has paid for it many times",
+    "Always delivers a final blow to the fallen, and checks before turning away",
+    "Always says aloud where the way out is before starting a fight",
+    "Never breaks a fixed routine, and freezes for a moment when something unexpected happens",
+    "Takes the opponent's technique once on purpose, reads it, then strikes back",
+    "Enjoys fighting, and smiles at an even match",
+    "Gives companions detailed orders, and loses their own rhythm when someone does not obey",
+    "Is reluctant to use their best technique, and fights to the end with it still hidden"
+  ],
+  "strong": [
+    "Changes both words and manner the moment they learn the other person is stronger",
+    "Dislikes the strong most of all, and always picks a quarrel at least once with anyone of renown",
+    "Thinks first of how to use a strong person, and flatters them into a favor",
+    "Gets nervous around the renowned and says more than they should",
+    "Lectures even the strongest as if talking to a child",
+    "Believes the strong always bring disaster, and wants them out of town quickly",
+    "Does not believe reputations, and demands proof from anyone said to be strong",
+    "Never owes the strong anything, and returns something of equal value on the spot",
+    "Admires the strong, begs for their tales, and spreads them with exaggeration",
+    "Looks for signs of decline in the strong, and points them out with delight",
+    "Is arrogant to the weak and silent before the strong, and hates being seen switching between the two",
+    "Worries more the stronger someone is, convinced they will die alone one day, and fusses over them",
+    "Insists they were once just as strong, and tries to compete",
+    "Takes on even what they cannot do, just to be noticed by the strong"
+  ],
+  "air": [
+    "In this town, everyone knows about a newcomer by the end of the day",
+    "In this town, no one is supposed to talk about what happened one certain night",
+    "In this town, everyone owes everyone else, and no one can leave",
+    "In this town, those who do not praise its ruler are watched",
+    "In this town, people still talk about those who vanished years ago",
+    "In this town, anyone who goes out after dark is suspected",
+    "In this town, those who cannot work are treated as if they did not exist",
+    "In this town, informing on others earns a reward",
+    "In this town, everyone is restless over a big chance at money said to be coming soon",
+    "In this town, people first ask which side of the feud between two houses you are on",
+    "In this town, saying the name of the dead is considered unlucky",
+    "In this town, everyone watches everyone else's share of water and food",
+    "In this town, making a laughingstock of those who fail is a pastime",
+    "In this town, people only repeat stories of better days, and dislike talk of the present"
+  ],
+  "stance": [
+    "They take it for granted and have never questioned it",
+    "They are sick of it, but never say so unless asked",
+    "They use it to their own profit",
+    "They helped spread it, and are hard on those who do not keep to it",
+    "They once broke it, and are afraid of being found out"
+  ],
+  "tie": [
+    {
+      "one": "Lent money to {o} and cannot bring themselves to ask for it back. Wants to talk about money whenever the name comes up.",
+      "other": "Has no intention of repaying the money borrowed from {o}, and avoids meeting them."
+    },
+    {
+      "one": "Is certain {o} was behind an old theft. With no proof, gathers stories from everyone they meet.",
+      "other": "Is suspected of theft by {o}. Someone else did it, and they know who, but will not say."
+    },
+    {
+      "one": "Has long been in love with {o} without saying so. Cannot stay quiet when {o} is spoken ill of.",
+      "other": "Knows that {o} loves them, and relies on it only when convenient."
+    },
+    {
+      "one": "Is a sibling of {o} by blood, but hides it from the town.",
+      "other": "Is a sibling of {o} by blood, but considers the tie cut. Gets angry when told they look alike."
+    },
+    {
+      "one": "Knows one of {o}'s lies, and takes a little money every month to keep quiet.",
+      "other": "Pays {o}, who knows their weakness. Is looking for someone who will make trouble for {o}."
+    },
+    {
+      "one": "Had their life saved by {o} long ago. Would not refuse {o} even a crime.",
+      "other": "Saved {o} only by chance, but quietly takes advantage of the gratitude."
+    },
+    {
+      "one": "Loved the same person as {o} and lost. Still cheers up on hearing of {o}'s failures.",
+      "other": "Does not know that {o} resents them, and thinks of {o} as their best friend."
+    },
+    {
+      "one": "Respects {o}'s skill, but always runs it down in public.",
+      "other": "Keeps taking on too much work, wanting {o}'s approval."
+    },
+    {
+      "one": "Was involved in the accident that killed {o}'s parent, and has not been able to tell {o}.",
+      "other": "Looks up to {o} like a parent. Is still searching for the truth about their parent's death."
+    },
+    {
+      "one": "Runs a business with {o} that the town must not know about.",
+      "other": "Wants out of the shady business with {o}, but is afraid to say so."
+    },
+    {
+      "one": "Has not spoken with {o} for years. It began over something trivial, and only stubbornness is left.",
+      "other": "Wants to apologize to {o} but keeps missing the chance. Is waiting for someone to step in between."
+    },
+    {
+      "one": "Thinks {o} should be driven out of town, and is gathering people who agree.",
+      "other": "Knows {o} dislikes them, and makes noise on purpose where {o} can see."
+    },
+    {
+      "one": "Carries {o}'s secret love letters, and has read every one of them.",
+      "other": "Entrusts letters to {o}, but suspects they are being read."
+    },
+    {
+      "one": "Peeks at {o}'s work whenever possible, trying to steal the technique.",
+      "other": "Has noticed {o} peeking, and shows a wrong method on purpose."
+    },
+    {
+      "one": "Lost a bet with {o} and cannot refuse {o}'s requests for a year. Is counting the days left.",
+      "other": "Won a bet with {o} and makes them obey, but in truth cheated."
+    },
+    {
+      "one": "Saw {o} burying something in the middle of the night. Is dying to tell someone.",
+      "other": "Feels that {o} saw something they should not have, and is watching {o} closely."
+    }
+  ],
+  "talk": [
+    "Answers awkward questions with another question",
+    "Says the most important things in a small, hurried voice",
+    "Often gets people's names wrong, and does not care when corrected",
+    "Always steers the talk to their own hardships",
+    "Repeats the other person's words once before answering",
+    "Says yes first even when refusing",
+    "Always adds one unnecessary remark to a compliment",
+    "Compares everything to food",
+    "States the conclusion first, and gives no reason until asked",
+    "Falls silent mid-conversation, then starts on something else",
+    "Becomes polite only when lying",
+    "Grows more foul-mouthed the more they trust someone",
+    "Is precise only about numbers and dates",
+    "Talks about themselves as if about someone else",
+    "Never lets others finish, answers ahead of them, and is often wrong",
+    "Tells jokes with a straight face and never admits they were jokes",
+    "Only passes on what others said, and is lost for words when asked their own opinion",
+    "Laughs more the angrier they are",
+    "Speaks in short bursts with long pauses",
+    "Delivers bad news in the tone of good news"
+  ],
+  "rates": {
+    "underworld": {
+      "danger": 75,
+      "zeal": 25
+    },
+    "adventurer": {
+      "past": 35,
+      "zeal": 10,
+      "danger": 10
+    },
+    "others": {
+      "zeal": 12,
+      "danger": 8
+    },
+    "lie": 20,
+    "strong": 25,
+    "fight": 70,
+    "air": 100,
+    "air_people": 3
+  },
+  "not_with_twist": [
+    "Too trusting",
+    "Gentle only with children and animals",
+    "Easily moved to tears",
+    "Cannot refuse a request",
+    "Cannot ignore other people's misfortune",
+    "Known for being pleasant",
+    "Trusted to come through in a pinch",
+    "Adored by the children",
+    "Thought odd but not a bad person",
+    "Taken advantage of because they never refuse a request"
+  ],
+  "to_personality": [
+    "secret"
+  ]
+}

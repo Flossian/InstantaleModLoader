@@ -54,6 +54,7 @@ def load_mod():
     spec = importlib.util.spec_from_file_location(
         "mod_npc_variety", MOD_PATH, submodule_search_locations=[MOD_DIR])
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module           # 同じフォルダの twists・worldfit を読めるように
     spec.loader.exec_module(module)
     return module
 
@@ -218,8 +219,8 @@ class FakeCtx(BaseCtx):
 
     def wrap(self, target, required=True):
         name = target.partition(":")[2].rsplit(".", 1)[-1]
-        if "llm_manager" in target:
-            return lambda fn: fn          # クラウド別名は無い（ローカル経路だけ見る）
+        if "llm_manager" in target or target.startswith("save_area_json:"):
+            return lambda fn: fn          # クラウド別名は無い（ローカル経路だけ見る）。因縁は test_npc_variety_twists.py
 
         def decorate(fn):
             original = getattr(type(self.client), name)

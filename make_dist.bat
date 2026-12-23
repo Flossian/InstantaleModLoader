@@ -36,7 +36,7 @@ rem
 rem  Never shipped: out\, state\ and settings\ (all three made at
 rem  runtime), __pycache__ / *.pyc, tools\tests\test_*.py and the one-off save fixers, and
 rem  llm_replacements.txt / llm_replacements.en.txt / npc.json / npc.en.json /
-rem  seeds.json / seeds.en.json / incidents.json / incidents.en.json -- those are the
+rem  seeds.json / seeds.en.json / twists.json / twists.en.json / incidents.json / incidents.en.json -- those are the
 rem  player's own copy of a mod's data file, so only the shipped *.default.*
 rem  versions go in. The names are the *.default.* ones with ".default"
 rem  dropped (SHIPPED_DEFAULTS and user_name() in tools\gui_update.py);
@@ -227,7 +227,7 @@ rem ===========================================================================
 rem  full: mods
 rem ===========================================================================
 echo   [mods] copying ...
-robocopy "runtime\mods" "%MODS%" /E /XD "__pycache__" "_template" "%CD%\runtime\mods\338_town_incidents\kinds" /XF "*.pyc" "llm_replacements.txt" "llm_replacements.en.txt" "npc.json" "npc.en.json" "seeds.json" "seeds.en.json" "incidents.json" "incidents.en.json" "load_order.json" "load_order.local.json" /NFL /NDL /NJH /NJS /NP >nul
+robocopy "runtime\mods" "%MODS%" /E /XD "__pycache__" "_template" "%CD%\runtime\mods\338_town_incidents\kinds" /XF "*.pyc" "llm_replacements.txt" "llm_replacements.en.txt" "npc.json" "npc.en.json" "seeds.json" "seeds.en.json" "twists.json" "twists.en.json" "incidents.json" "incidents.en.json" "load_order.json" "load_order.local.json" /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 (
   echo   ERROR: robocopy failed on runtime\mods ^(code %ERRORLEVEL%^).
   goto :fail
