@@ -19,6 +19,8 @@
   ボタン     … 選択肢のいちばん上に出す。既定は地点の名前なし、設定 SHOW_PLACE で名前つき
   包み       … 現在地を読んで書き換える・GM コールと依頼の食い違いは通す・ボタンの出し方・戦闘の開始
   無限ループ … どんな返答が続いても、進むボタンだけ押せば地点の数の手で最後の地点に着く
+  進む選択肢の文 … 返答の型に欄を足して AI に書かせ、進むボタンに出す。押下は目印で見分ける。
+               欄が空・地点の名前入り・保留した回・別の依頼では使わない
   言語・並び … 文言は世界の言語。訳の表に原文が在る。`412_` より先に適用する
 """
 import importlib.util
@@ -601,6 +603,34 @@ class View(object):
         return None
 
 
+def with_place(text, place):
+    return mod.LABEL_WITH_PLACE.format(label=text, place=place)
+
+
+def field_spec(default, description=None):
+    """pydantic の `Field` の代わり。"""
+    return Info(description)
+
+
+def create_model(name, __base__=None, **fields):
+    """pydantic の `create_model` の代わり。欄を足した子の型を返す。"""
+    have = dict(__base__.model_fields)
+    have.update({key: Info(spec[0]) for key, spec in fields.items()})
+    return type(name, (__base__,), {"model_fields": have, "specs": fields})
+
+
+PYDANTIC = types.ModuleType("pydantic")
+PYDANTIC.Field, PYDANTIC.create_model = field_spec, create_model
+
+
+class Structure(Model):
+    """選択肢を書かせる頼みの返却型の代わり。"""
+    model_fields = {"narration": Info(str), "choices": Info(typing.List[str])}
+
+    def model_dump(self):
+        return dict(self.__dict__)
+
+
 class Call(object):
     def __init__(self, app):
         self.app = app
@@ -651,7 +681,7 @@ try:
 
     quest = Quest()
     state["app"] = App(quest, "二の間")
-    label = mod.ADVANCE.format(place="三の間")
+    label = with_place(mod.ADVANCE_PLAIN, "三の間")
     calls = []
 
     def orig_of(result):
@@ -674,7 +704,7 @@ try:
     check("地点の名前の無い文が入力でも押したと数える（撤退は替えて次へ）",
           shape(out) == ("nothing_happens", "三の間"), shape(out))
     plain = answer(m, "take_a_rest")
-    out = hook(orig_of(plain), quest_data=quest, player_action=mod.ADVANCE.format(place="一の間"))
+    out = hook(orig_of(plain), quest_data=quest, player_action=with_place(mod.ADVANCE_PLAIN, "一の間"))
     check("別の地点の名前が付いた文でも、押したと数えて順路の次へ", shape(out) == ("take_a_rest", "三の間"),
           shape(out))
     out = hook(orig_of(answer(m, "take_a_rest")), quest_data=quest, player_action="先へ進む")
@@ -748,7 +778,7 @@ try:
     state["app"] = App(quest, "奥の間")
     out = hook(orig_of(gm), quest_data=quest, player_action="奥へ")
     check("最後の地点は通す", out is gm)
-    fake = answer(m, "nothing_happens", next_choices=[mod.ADVANCE.format(place="一の間"), "調べる"])
+    fake = answer(m, "nothing_happens", next_choices=[with_place(mod.ADVANCE_PLAIN, "一の間"), "調べる"])
     out = hook(orig_of(fake), quest_data=quest, player_action="奥へ")
     check("最後の地点で審判が真似た選択肢を外す",
           out.game_master_statement.turn_resolution.next_choices == ["調べる"])
@@ -773,11 +803,12 @@ try:
         check("設定を入れると地点の名前つき", offer(app, View([base]))[0].text == label)
         check("名前つきでもいちばん上", offer(app, View([base]))[0].place == mod.choices.FIRST)
         check("入口では最初の地点の名前",
-              offer(App(quest, "迷宮 - 入口"), View([base]))[0].text == mod.ADVANCE.format(place="一の間"))
+              offer(App(quest, "迷宮 - 入口"), View([base]))[0].text == with_place(mod.ADVANCE_PLAIN, "一の間"))
     finally:
         mod.SHOW_PLACE = False
     check("ボタンはゲームの選択肢の写し・押下はゲームへ流す",
           made[0].base is base and made[0].on_press is None and made[0].replace is False)
+    check("進むボタンに目印を付ける", made[0].marks == {mod.MARK: True}, made[0].marks)
     # ---- ただ進むだけの選択肢をまとめる
     tidy = provided["refresh"]
 
@@ -790,9 +821,12 @@ try:
     check("ただ進むだけの選択肢は1つにして先頭へ",
           [b["text"] for b in buttons] == ["先へ進む", "周囲を調べる", "漁る"] and buttons[0] is plain, buttons)
     made = offer(app, View(buttons))
-    check("先頭のただ進むだけの選択肢を進むボタンに置き換える",
+    check("先頭のただ進むだけの選択肢を進むボタンに置き換える（文は AI の書いたまま）",
           len(made) == 1 and made[0].replace is True and made[0].base is plain
-          and made[0].text == mod.ADVANCE_PLAIN, made)
+          and made[0].text == "先へ進む" and made[0].marks == {mod.MARK: True}, made)
+    made = offer(app, View(quest_buttons(with_place(mod.ADVANCE_PLAIN, "一の間"), "漁る")))
+    check("審判が真似た文を置き換えるときは固定の文", made[0].replace is True and made[0].text == mod.ADVANCE_PLAIN,
+          made[0].text)
     buttons = quest_buttons("先へ進む")
     tidy(app, buttons)
     check("ただ進むだけの選択肢しか無くても1つは残す", [b["text"] for b in buttons] == ["先へ進む"])
@@ -1013,6 +1047,117 @@ try:
     out, _ = request("conversation_facilitator", BATTLE_JA)
     check("ほかの頼みは触らない", out == BATTLE_JA)
 
+    # ---- 進む選択肢の文: 返答の型に足した欄を AI に書かせ、進むボタンに出す
+    def ask(manager, text, send=None, structure=Structure, **answered):
+        """(送られた型, 送られた本文)。AI は `answered` を欄に書いて返す。"""
+        seen = []
+
+        def sender(name, msgs, structure, *a, **k):
+            seen.append((structure, msgs[-1]["content"]))
+            values = {"narration": "語り", "choices": ["調べる"]}
+            values.update(answered)
+            return structure(**{key: values[key] for key in structure.model_fields})
+        message = [{"role": "system", "content": "あなたはTRPGの内部システムである。"},
+                   {"role": "user", "content": text}]
+        (send or SEND)(sender, manager, message, structure)
+        return seen[-1]
+
+    FIELD = mod.LABEL_FIELD
+    view = View([dict(base)])
+    had, sys.modules["pydantic"] = sys.modules.get("pydantic"), PYDANTIC
+    try:
+        state["app"] = app = App(quest, "二の間")
+        for manager, text in ((mod.REFEREE_MANAGER, REFEREE_JA), (mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA),
+                              (mod.EVENT_EVALUATE_MANAGER, EVALUATE_JA), (mod.EVENT_RESOLVE_MANAGER, RESOLVE_JA),
+                              (mod.START_MANAGER, START_JA)):
+            sent, body = ask(manager, text, next_location_choice="穴の奥へ" + manager)
+            check("欄を足し、説明を型とプロンプトの両方に置き、文をボタンに出す: " + manager,
+                  FIELD in sent.model_fields and issubclass(sent, Structure)
+                  and sent.specs[FIELD][1].annotation == mod.LABEL_RULE and body.count(mod.LABEL_RULE) == 1
+                  and offer(app, view)[0].text == "穴の奥へ" + manager, (body, offer(app, view)[0].text))
+        ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice=" 穴の奥へ\n進む ")
+        made = offer(app, view)[0]
+        check("改行と前後の空白は1つの空白にまとめる", made.text == "穴の奥へ 進む", made.text)
+        ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice="穴の奥へ進む")
+        made = offer(app, view)[0]
+        check("目印つきで、いちばん上に、ゲームの選択肢の写しとして出す",
+              made.text == "穴の奥へ進む" and made.marks == {mod.MARK: True} and made.place == mod.choices.FIRST
+              and made.base is view.buttons[0], made.text)
+        mod.SHOW_PLACE = True
+        try:
+            check("設定を入れると、AI の文の後ろに地点の名前",
+                  offer(app, view)[0].text == "穴の奥へ進む（三の間）", offer(app, view)[0].text)
+        finally:
+            mod.SHOW_PLACE = False
+
+        pressed = {"text": "穴の奥へ進む", "spec": "QuestPhaseManager", mod.MARK: True}
+        saw(app, pressed, 0)
+        out = hook(orig_of(answer(m, "take_a_rest")), quest_data=quest, player_action="穴の奥へ進む")
+        check("押した回は、文によらず順路の次へ", shape(out) == ("take_a_rest", "三の間"), shape(out))
+        saw(app, pressed, 0)
+        out = hook(orig_of(answer(m, "retire_from_the_quest")), quest_data=quest, player_action="穴の奥へ進む")
+        check("押した回の撤退は替えて次へ", shape(out) == ("nothing_happens", "三の間"), shape(out))
+        check("保留した回の後は固定の文に戻す", offer(app, view)[0].text == mod.ADVANCE_PLAIN, offer(app, view)[0].text)
+        rest = answer(m, "take_a_rest")
+        saw(app, {"text": "穴の奥へ進む", "spec": "QuestPhaseManager"}, 0)
+        check("同じ文でも、目印の無い選択肢は押した回と数えない",
+              hook(orig_of(rest), quest_data=quest, player_action="穴の奥へ進む") is rest)
+        saw(app, pressed, 0)
+        check("目印の覚えも、違う入力の回には効かない",
+              hook(orig_of(rest), quest_data=quest, player_action="休む") is rest
+              and hook(orig_of(rest), quest_data=quest, player_action="穴の奥へ進む") is rest)
+
+        def asking(*args, **kwargs):
+            bodies.append(ask(mod.REFEREE_MANAGER, REFEREE_JA, next_location_choice="闇の先へ向かう")[1])
+            return rest
+        bodies = []
+        note = mod.PRESSED_NOTE.format(next="三の間")
+        saw(app, pressed, 0)
+        out = hook(asking, quest_data=quest, player_action="穴の奥へ進む")
+        check("押した回は、移動であることを審判に伝える", bodies[-1].count(note) == 1, bodies[-1])
+        check("審判が書いた文は次の画面のボタンに出る", offer(app, view)[0].text == "闇の先へ向かう")
+        hook(asking, quest_data=quest, player_action="休む")
+        check("押していない回は伝えない", note not in bodies[-1], bodies[-1])
+        hook(asking, quest_data=quest, player_action="次の地点へ進む GMコール")
+        check("GM コールの回は伝えない", note not in bodies[-1], bodies[-1])
+
+        buttons = quest_buttons("周囲を調べる", "闇の先へ向かう", "壁の奥へ進む")
+        tidy(app, buttons)
+        made = offer(app, View(buttons))[0]
+        check("欄と同じ文の選択肢は進むボタンに置き換え、違う文は残す",
+              [b["text"] for b in buttons] == ["闇の先へ向かう", "周囲を調べる", "壁の奥へ進む"]
+              and made.replace is True and made.text == "闇の先へ向かう", (buttons, made.text))
+        buttons = quest_buttons("周囲を調べる", "先へ進む")
+        tidy(app, buttons)
+        made = offer(app, View(buttons))[0]
+        check("ただ進むだけの選択肢は、欄の文のボタンに置き換える",
+              made.replace is True and made.text == "闇の先へ向かう", made.text)
+
+        other = App(Quest(), "二の間")
+        check("別の依頼（読み直した後の依頼も）では固定の文", offer(other, view)[0].text == mod.ADVANCE_PLAIN)
+        for name, value in (("空", ""), ("空白だけ", " \n"), ("地点の名前入り", "奥の間へ進む"),
+                            ("次の地点の名前入り", "三の間へ")):
+            ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice="前の文")
+            ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice=value)
+            check("欄が{}なら固定の文（前の文も使わない）".format(name), offer(app, view)[0].text == mod.ADVANCE_PLAIN,
+                  offer(app, view)[0].text)
+        sent, _body = ask(mod.EVENT_RESOLVE_MANAGER, "別の文面")
+        check("指示を替えていない回は欄を足さない", sent is Structure)
+        state["app"] = App(quest, "奥の間")
+        sent, _body = ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA)
+        check("最後の地点では欄を足さない", sent is Structure)
+        state["app"] = app
+        sent, body = ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_EN, send=EN_SEND, next_location_choice="Go deeper")
+        check("英語: 欄の説明も英語", "In next_location_choice, write one option" in body
+              and sent.specs[FIELD][1].annotation in body, body)
+    finally:
+        if had is None:
+            sys.modules.pop("pydantic", None)
+        else:
+            sys.modules["pydantic"] = had
+    sent, _body = ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA)
+    check("pydantic が無ければ型は替えない", sent is Structure)
+
     # 英語の表示: 言語別の送り口。足す文は英語
     out, _ = request(mod.REFEREE_MANAGER, REFEREE_EN, send=EN_SEND)
     check("英語: 審判に順路と次の地点",
@@ -1064,15 +1209,16 @@ finally:
 print("lang / order:")
 with io.open(os.path.join(FOLDER, "lang", "en.json"), encoding="utf-8") as fh:
     table = json.load(fh)
-for text in (mod.ADVANCE, mod.ADVANCE_PLAIN, mod.HOLD_NARRATION, mod.MOVE_NARRATION, mod.LOOK_AROUND):
+for text in (mod.LABEL_WITH_PLACE, mod.ADVANCE_PLAIN, mod.HOLD_NARRATION, mod.MOVE_NARRATION, mod.LOOK_AROUND):
     check("訳の表に在る: " + text, text in table and table[text].strip())
 for text in (mod.START_CHOICES_RULE, mod.EVENT_END_CHOICES, mod.BATTLE_CHOICES_RULE, mod.EVENT_END_CHOICES_RULE, mod.EVENT_CHOICES_RULE,
-             mod.ROUTE_NOTE, mod.REFEREE_CHOICES_RULE):
+             mod.ROUTE_NOTE, mod.REFEREE_CHOICES_RULE, mod.LABEL_RULE, mod.PRESSED_NOTE):
     key = i18n.context_key(text, "prompt")
     check("プロンプトの訳が表に在る: " + text[:24], key in table and table[key].strip())
 check("順路の行の埋め所は英語でも同じ",
       all(mark in table[i18n.context_key(mod.ROUTE_NOTE, "prompt")] for mark in ("{route}", "{next}")))
-check("英語のボタンの文にも地点の埋め所", "{place}" in table[mod.ADVANCE])
+check("地点の名前を付ける形の埋め所は英語でも同じ",
+      all(mark in table[mod.LABEL_WITH_PLACE] for mark in ("{label}", "{place}")))
 setting = MANIFEST.get("settings", {}).get("SHOW_PLACE", {})
 check("設定の既定はコードの定数と同じで、名前を出さない",
       setting.get("type") == "bool" and setting.get("default") is False and mod.SHOW_PLACE is False, setting)

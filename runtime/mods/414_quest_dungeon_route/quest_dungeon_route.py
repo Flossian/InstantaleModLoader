@@ -11,15 +11,20 @@
 ----------
 入口を除く地点が2つ以上の依頼で、最後の地点に着くまでの間だけ働く。
 
-    進むボタン   … 順路に次の地点が残っている間、選択肢のいちばん上に「次の地点へ進む」を1つ足す。
-                    設定 SHOW_PLACE を入れると「次の地点へ進む（地点の名前）」になる（既定は名前を出さない）。
-                    ゲームの選択肢のうち、ただ進むだけの文（「先へ進む」「奥へ進む」など。`PLAIN_ADVANCE`）は
-                    進むボタンに置き換える（同じ意味の選択肢を2つ並べない）。
+    進むボタン   … 順路に次の地点が残っている間、選択肢のいちばん上に進む選択肢を1つ足す。
+                    文は AI が場面に合わせて書いたもの（下の「進む選択肢の文」）。無ければ「次の地点へ進む」。
+                    設定 SHOW_PLACE を入れると、文の後ろに「（地点の名前）」を付ける（既定は付けない）。
+                    どのボタンを押したかは目印（`MARK`）で見分け、文は見ない。
                     押した回は、審判の返答によらず移動先を順路の次の地点にする。
-                    審判がボタンを真似て出した選択肢（ボタンの文か、それに地点の名前の括弧が付いた文）は外し、それが入力の回も押した回と数える
+                    ゲームの選択肢のうち、進むボタンと同じ文と、ただ進むだけの文（「先へ進む」「奥へ進む」など。
+                    `PLAIN_ADVANCE`）は進むボタンに置き換える（同じ意味の選択肢を2つ並べない）。
+                    審判が「次の地点へ進む」を真似て出した選択肢（その文か、それに地点の名前の括弧が付いた文）は外し、
+                    それが入力の回も押した回と数える
+    進む選択肢の文 … 選択肢を書かせるプロンプトの返答の型に欄（`LABEL_FIELD`）を1つ足し、進む選択肢の文をそこに書かせる。
+                    ほかの選択肢と欄が分かれているので、文から進む選択肢を探さない
     選択肢の指示 … 順路に次の地点が残っている間、依頼中の選択肢を書かせるプロンプト（依頼の開始・審判・戦闘の後・出来事の結末）の
                     指示を「その場でできる行動だけを書く。移動や前進は書かない」に替え、審判には順路と次の地点を伝える。
-                    進む選択肢を AI に書かせない（進む手段は進むボタンの1つ）。守られなかった回は上の置き換えが受ける
+                    進む選択肢は上の欄にだけ書かせる。進むボタンを押した回は、次の地点への移動であることも審判に伝える
     移動の行き先 … 審判が移動を返した回（`move_to` が現在地と違う）は、行き先を順路の次の地点に直す
     早すぎる結末 … 最後の地点より前で最終ボスへ進む返答（邂逅・最終ボスを含む戦闘・最終ボスを残した帰還）は、
                     何も起きない回に替えて保留する。最後の地点へ移る回の邂逅と最終ボス戦は通す
@@ -32,6 +37,7 @@
 審判が移動を返さず、進むボタンも押していない回は、移動先に触らない（同じ地点で調べる・漁るを続けられる）。
 進むボタンはゲームの選択肢（`QuestPhaseManager`）の写しで、文言だけが違う。
 押した文がそのまま審判への入力になる（GAME.md §2.9）ので、自前の spec は作らない。
+進む選択肢の文はメモリにだけ持つ。セーブを読み直した直後は、次に AI が書くまで「次の地点へ進む」を出す。
 
 触らない場合
 ------------
@@ -49,6 +55,7 @@
 
 import dataclasses
 import re
+import sys
 import typing
 import unicodedata
 
@@ -76,9 +83,13 @@ KIND_NOTHING = "nothing_happens"
 #: 進むボタンに行き先の地点の名前を出すか（設定。既定は出さない）。
 SHOW_PLACE = False
 
-#: 進むボタンの文言（地点の名前を出す形）。押すとこの文が審判への入力になる。
-ADVANCE = i18n.mark("次の地点へ進む（{place}）")
-#: 地点の名前を出さない形（既定の文言）。
+#: 進むボタンの目印。押されたボタンが進むボタンかを、文でなくこれで見分ける。
+MARK = "mod_quest_route_advance"
+#: 選択肢を書かせる返答の型に足す欄。進む選択肢の文を AI に書かせる。
+LABEL_FIELD = "next_location_choice"
+#: 地点の名前を出す形（設定 SHOW_PLACE）。押すとこの文が審判への入力になる。
+LABEL_WITH_PLACE = i18n.mark("{label}（{place}）")
+#: AI が進む選択肢の文を書いていないときの文言。
 #: 審判がボタンの文言を真似て、この文だけか、地点の名前の括弧を付けた選択肢を出すことがある（VERIFICATION.md §3.168）。
 #: その形の入力（`like_advance`）の回は進むボタンを押した回として扱い、審判が出した選択肢からは外す（最後の地点でも）。
 ADVANCE_PLAIN = i18n.mark("次の地点へ進む")
@@ -121,19 +132,19 @@ EVENT_END_CHOICES = i18n.mark("次の行動として1から2個、数文字の�
 #: （VERIFICATION.md §3.168）。
 BATTLE_CHOICES_RULE = i18n.mark(
     "3. これからプレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定する(例: 周囲を調べる)。"
-    "移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。",
+    "移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。",
     _ctx="prompt")
 START_CHOICES_RULE = i18n.mark(
     "また、それに対してプレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定しろ(例: 周囲を調べる)。"
-    "移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。",
+    "移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。",
     _ctx="prompt")
 EVENT_END_CHOICES_RULE = i18n.mark(
     "次の行動として1から2個、その場でできる行動の数文字の選択肢(周囲を調べるなど)を生成する。"
-    "移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。",
+    "移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。",
     _ctx="prompt")
 EVENT_CHOICES_RULE = i18n.mark(
     "  - choices: 本イベントの終了後、プレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定。"
-    "移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。",
+    "移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。",
     _ctx="prompt")
 #: 審判の現在地の行の後に足す2行。
 ROUTE_NOTE = i18n.mark(
@@ -141,9 +152,17 @@ ROUTE_NOTE = i18n.mark(
     _ctx="prompt")
 REFEREE_CHOICES_RULE = i18n.mark(
     "- 選択肢(next_choices など)にはその場でできる行動だけを書く。"
-    "移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。"
+    "移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。"
     "field_eventの選択肢はこの限りでない。",
     _ctx="prompt")
+#: 進む選択肢の文を書く欄の説明。返答の型の欄と、プロンプトの選択肢の指示の後ろの両方に置く
+#: （OpenAI 互換サーバーの経路では、型の説明がモデルに届かない）。
+LABEL_RULE = i18n.mark(
+    "next_location_choiceには、この後に次の地点へ進む行動を表す選択肢の文を、場面の続きとして自然な数文字で1つ書く。"
+    "地点の名前は書かない。",
+    _ctx="prompt")
+#: 進むボタンを押した回に、審判へ伝える行。文は場面に合わせたもの（「穴の奥へ進む」など）なので、移動の意味を添える。
+PRESSED_NOTE = i18n.mark("- 今回のプレイヤーの行動は、次の地点'{next}'への移動である。", _ctx="prompt")
 #: 順路の地点の区切り。
 ROUTE_ARROW = " → "
 
@@ -342,6 +361,11 @@ def turn_model(statement, kind, *needs):
     return None
 
 
+def turn_kind(result):
+    """審判の返答の種類（`battle` など）。読めなければ None。"""
+    return field(parts_of(result)[1], "type")
+
+
 def build_turn(statement, resolution, kind, **values):
     """種類が `kind` の回。戻りは (回, 理由)。その回の型で組めなければ (None, 理由)。"""
     if isinstance(resolution, dict):
@@ -376,6 +400,28 @@ def same_as_advance(text, stem):
         return False
     text = unicodedata.normalize("NFKC", text).strip()
     return any(pattern.match(text) for pattern in PLAIN_ADVANCE)
+
+
+def label_text(value, route):
+    """AI が書いた進む選択肢の文を、ボタンに出せる形にする。使えなければ None。
+
+    順路の地点の名前を含む文は使わない。行き先は順路の次に決まっているので、別の地点の名前だと行き先と合わず、
+    次の地点の名前でも、名前を出すかは設定（SHOW_PLACE）が決める。
+    """
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    if not text or any(place in text for place in route):
+        return None
+    return text
+
+
+def same_text(left, right):
+    """見た目の同じ文か（全角と半角、前後の空白の違いだけを無視する）。"""
+    if not isinstance(left, str) or not isinstance(right, str):
+        return False
+    left, right = (unicodedata.normalize("NFKC", value).strip() for value in (left, right))
+    return bool(left) and left == right
 
 
 def without_places(resolution, route, fallback, stem=None, plain=False):
@@ -576,8 +622,12 @@ def apply(ctx):
     write = ctx.logger(LOG_BASENAME)
     noted = set()
 
-    #: 直前に押された選択肢の文。審判の入力と同じなら、その回は選択肢の押下（自由入力ではない）
-    last_press = {"text": None}
+    #: 直前に押された選択肢の文と、それが進むボタンだったか。文が審判の入力と同じなら、その回は選択肢の押下（自由入力ではない）
+    last_press = {"text": None, "advance": False}
+    #: AI が最後に書いた進む選択肢の文と、その依頼。依頼が替わったら使わない
+    label = {"quest": None, "text": None}
+    #: 審判を呼んでいる間だけ真。進むボタンを押した回か（プロンプトの書き換えが読む）
+    turn = {"advance": False}
 
     def note_once(key, line):
         if key not in noted:
@@ -587,10 +637,12 @@ def apply(ctx):
     def world_text(text, **values):
         return t(text, _lang=i18n.context().world, **values)
 
-    def advance_label(place):
-        if SHOW_PLACE:
-            return world_text(ADVANCE, place=place)
-        return world_text(ADVANCE_PLAIN)
+    def ai_label(quest):
+        """AI が書いた進む選択肢の文。この依頼の物が無ければ None。"""
+        return label["text"] if quest is not None and label["quest"] is quest else None
+
+    def advance_label(text, place):
+        return world_text(LABEL_WITH_PLACE, label=text, place=place) if SHOW_PLACE else text
 
     def where(app, quest):
         """(順路, 順路の中の現在地)。働かない場面なら (None, None)。"""
@@ -613,12 +665,21 @@ def apply(ctx):
     @llm.wrap_prompt(ctx, TARGET, required=False, safe=True)
     def referee(orig, *args, **kwargs):
         # 押下の覚えは、この回が通す回でも失敗する回でも、ここで使い切る（次の自由入力の回へ持ち越さない）
-        chosen_text, last_press["text"] = last_press["text"], None
-        result = orig(*args, **kwargs)
+        chosen_text, advance = last_press["text"], last_press["advance"]
+        last_press["text"], last_press["advance"] = None, False
+        action = frames.arg(args, kwargs, "player_action", REFEREE_ARGS)
+        stem = world_text(ADVANCE_PLAIN)
+        chosen = isinstance(action, str) and chosen_text == action.strip()
+        # 進むボタンは目印で見分ける。ただ進むだけの文（自由入力で書いた「先へ進む」など）も、押した回として扱う
+        pressed = (chosen and advance) or same_as_advance(action, stem)
+        turn["advance"] = pressed and not is_gm_call(action)
+        try:
+            result = orig(*args, **kwargs)
+        finally:
+            turn["advance"] = False
         quest = frames.arg(args, kwargs, "quest_data", REFEREE_ARGS)
         if result is None or quest is None:
             return result
-        action = frames.arg(args, kwargs, "player_action", REFEREE_ARGS)
         if is_gm_call(action):
             write("GM call; passed")
             return result
@@ -630,13 +691,11 @@ def apply(ctx):
             note_once(("no route", id(quest)), "no route to follow here; passed (locations={!r})".format(
                 field(field(quest, "area"), "locations")))
             return result
-        stem = world_text(ADVANCE_PLAIN)
-        # ただ進むだけの文（自由入力で書いた「先へ進む」など）も、進むボタンを押した回として扱う
-        pressed = same_as_advance(action, stem)
         texts = {"hold": world_text(HOLD_NARRATION), "move": world_text(MOVE_NARRATION),
                  "look": world_text(LOOK_AROUND), "advance": stem}
-        chosen = isinstance(action, str) and chosen_text == action.strip()
         new_result, detail = rewrite(result, quest, index, route, pressed, texts, chosen)
+        if turn_kind(new_result) != turn_kind(result):
+            label["text"] = None        # 保留した回。AI の文は、替える前の展開の続きとして書かれている
         if detail:
             write("{} | step {}/{}".format(detail, index + 1, len(route)))
         return new_result
@@ -649,9 +708,9 @@ def apply(ctx):
         """
         text = field(entry, "text")
         if live_quest(app) is None or ui.spec_cls_name(entry) != QUEST_SPEC or not isinstance(text, str):
-            last_press["text"] = None
+            last_press["text"], last_press["advance"] = None, False
         else:
-            last_press["text"] = text.strip()
+            last_press["text"], last_press["advance"] = text.strip(), bool(field(entry, MARK))
         return None
 
     def ahead(app):
@@ -664,8 +723,10 @@ def apply(ctx):
             return None, None
         return route, index
 
-    def is_plain(entry, stem):
-        return ui.spec_cls_name(entry) == QUEST_SPEC and same_as_advance(field(entry, "text"), stem)
+    def is_plain(entry, stem, written=None):
+        """進むボタンに置き換えるゲームの選択肢か。ただ進むだけの文か、進むボタンに出す文 `written` と同じ文。"""
+        text = field(entry, "text")
+        return ui.spec_cls_name(entry) == QUEST_SPEC and (same_as_advance(text, stem) or same_text(text, written))
 
     def tidy(app, buttons):
         """ゲームの選択肢のうち、ただ進むだけの文を1つにして先頭へ寄せる（`offer` が進むボタンに置き換える）。
@@ -687,7 +748,8 @@ def apply(ctx):
             if fake and any(ui.spec_cls_name(entry) == QUEST_SPEC for entry in rest):
                 buttons[:] = rest
             return
-        same = [entry for entry in buttons if is_plain(entry, stem)]
+        written = ai_label(live_quest(app))
+        same = [entry for entry in buttons if is_plain(entry, stem, written)]
         if not same or (len(same) == 1 and buttons[0] is same[0]):
             return
         buttons[:] = [same[0]] + [entry for entry in buttons if not any(entry is one for one in same)]
@@ -696,20 +758,36 @@ def apply(ctx):
         route, index = ahead(app)
         if route is None:
             return None
-        label = advance_label(route[index + 1])
+        place, stem, written = route[index + 1], world_text(ADVANCE_PLAIN), ai_label(live_quest(app))
         first = view.buttons[0] if view.buttons else None
-        if first is not None and is_plain(first, world_text(ADVANCE_PLAIN)):
-            # ただ進むだけの選択肢が在る。並べずに、その場所（先頭）で進むボタンに置き換える
-            return [choices.Choice(label, base=first, replace=True)]
+        if first is not None and is_plain(first, stem, written):
+            # ただ進むだけの選択肢が在る。並べずに、その場所（先頭）で進むボタンに置き換える。
+            # 欄に書かれた文が無ければ、その選択肢の文のまま出す（審判が真似た「次の地点へ進む（地点の名前）」は固定の文に）
+            text = written or (stem if like_advance(field(first, "text"), stem) else field(first, "text"))
+            return [choices.Choice(advance_label(text, place), base=first, replace=True, marks={MARK: True})]
         base = view.find(QUEST_SPEC)
         if base is None:
             return None
-        return [choices.Choice(label, base=base, place=choices.FIRST)]
+        return [choices.Choice(advance_label(written or stem, place), base=base, place=choices.FIRST,
+                               marks={MARK: True})]
 
     choices.provide(ctx, None, offer=offer, refresh=tidy, intercept=pressed_button, owner=OWNER)
 
     # ---- 選択肢の指示
     window = prompts.window(OWNER, ctx, CHOICE_MANAGERS, write=write)
+
+    def ask_label(p, rule):
+        """返答の型に、進む選択肢の文の欄を足す。足せたら真。足せない回は、進むボタンが固定の文になるだけ。"""
+        pydantic_module = sys.modules.get("pydantic")
+        make = getattr(pydantic_module, "Field", None)
+        if p.req.structure is None or not callable(make):
+            return False
+        child = llm.extend_structure(p.req.structure, {LABEL_FIELD: (str, make(..., description=rule))})
+        if child is None:
+            return False
+        p.req.structure = child
+        p.req.memo[OWNER] = live_quest(ui.find_app())
+        return True
 
     @window.edit
     def choice_rules(p):
@@ -728,29 +806,46 @@ def apply(ctx):
             return t(source, _ctx="prompt", _lang=p.lang, **values)
 
         done = False
+        rule = text(LABEL_RULE)
         if p.manager == REFEREE_MANAGER:
-            note = text(ROUTE_NOTE, route=ROUTE_ARROW.join("'{}'".format(place) for place in route),
-                        next=route[index + 1])
-            done = bool(p.line(HERE_LINE, role="user").after(note + "\n" + text(REFEREE_CHOICES_RULE)))
+            lines = [text(ROUTE_NOTE, route=ROUTE_ARROW.join("'{}'".format(place) for place in route),
+                          next=route[index + 1])]
+            if turn["advance"]:
+                lines.append(text(PRESSED_NOTE, next=route[index + 1]))
+            lines += [text(REFEREE_CHOICES_RULE), "- " + rule]
+            done = bool(p.line(HERE_LINE, role="user").after("\n".join(lines)))
         elif p.manager == BATTLE_SUMMARY_MANAGER:
-            done = bool(p.line(BATTLE_CHOICES_LINE, role="user").replace(text(BATTLE_CHOICES_RULE)))
+            done = bool(p.line(BATTLE_CHOICES_LINE, role="user").replace(text(BATTLE_CHOICES_RULE) + " " + rule))
         elif p.manager == START_MANAGER:
-            done = bool(p.line(START_CHOICES_LINE, role="user").replace(text(START_CHOICES_RULE)))
+            done = bool(p.line(START_CHOICES_LINE, role="user").replace(text(START_CHOICES_RULE) + "\n" + rule))
         elif p.manager == EVENT_RESOLVE_MANAGER:
             # ほかの言語では、地図が別の行（要約の行）を候補に挙げることがある。選択肢の行だけを替える
             # 出来事が続く回のプロンプトにはこの行が無い（見落としに数えない）
             spot = p.line(EVENT_CHOICES_LINE, role="user") if p.find(EVENT_CHOICES_LINE, role="user") else None
-            done = bool(spot and "choices" in spot.text and spot.replace(text(EVENT_CHOICES_RULE)))
+            done = bool(spot and "choices" in spot.text and spot.replace(text(EVENT_CHOICES_RULE) + "\n  - " + rule))
         elif p.manager == EVENT_EVALUATE_MANAGER:
             done = bool(p.sub(re.escape(text(EVENT_END_CHOICES)),
-                              lambda _m: text(EVENT_END_CHOICES_RULE), role="user", count=1))
+                              lambda _m: text(EVENT_END_CHOICES_RULE) + " " + rule, role="user", count=1))
             if not done:
                 note_once(("no mark", p.manager, p.lang),
                           "WARN the choices instruction of {} ({}) was not found (game text changed?)".format(
                               p.manager, p.lang))
         if done:
-            write("choices instruction replaced: {} ({}) | step {}/{}".format(
-                p.manager, p.lang, index + 1, len(route)))
+            asked = ask_label(p, rule)
+            write("choices instruction replaced: {} ({}) | step {}/{}{}".format(
+                p.manager, p.lang, index + 1, len(route), "" if asked else " | no label field"))
+
+    @window.answer
+    def read_label(req):
+        """AI が書いた進む選択肢の文を控える。使えない回は控えを消す（前の場面の文を出さない）。"""
+        quest = req.memo.get(OWNER)
+        if quest is None:
+            return
+        raw = (llm.as_dict(req.result) or {}).get(LABEL_FIELD)
+        text = label_text(raw, route_of(quest) or ())
+        label["quest"], label["text"] = quest, text
+        write("advance label: {!r}{} | {}".format(
+            text, "" if text else " (answered {!r})".format(raw), req.manager_name))
 
     # ---- 最後の地点の最終ボス戦
     def at_last_boss_battle(app):

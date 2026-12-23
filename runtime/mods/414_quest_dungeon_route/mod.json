@@ -7,10 +7,10 @@
     "ja": "依頼の地点を順に進め、最終ボスを最後の地点で出す"
   },
   "description": {
-    "en": "A quest area has an ordered list of locations, but nothing tells the AI to follow it, so quests skip locations, go back, stall, or reach the final boss before the last location. While a next location remains, a choice \"Go on to the next location\" is added at the top, and choosing it always moves there. When the AI moves the party on its own, the destination becomes the next location in order. A final boss or an early ending that comes before the last location is held back, and duplicate copies of the final boss at the last location become one",
-    "ja": "依頼のエリアは地点の並びを持つが、AI にその順で進める決まりが無く、地点を飛ばす・戻る・進まない・最後の地点より前で最終ボスが出る、ということが起きる。次の地点が残っている間、選択肢のいちばん上に「次の地点へ進む」を足し、選べば必ずそこへ移る。AI が自分で移動させた回は、行き先を順路の次の地点に直す。最後の地点より前の最終ボスと早すぎる帰還は保留し、最後の地点で最終ボスが複数体出たら1体にする"
+    "en": "A quest area has an ordered list of locations, but nothing tells the AI to follow it, so quests skip locations, go back, stall, or reach the final boss before the last location. While a next location remains, a choice that moves on, worded by the AI to fit the scene, is added at the top, and choosing it always moves there. When the AI moves the party on its own, the destination becomes the next location in order. A final boss or an early ending that comes before the last location is held back, and duplicate copies of the final boss at the last location become one",
+    "ja": "依頼のエリアは地点の並びを持つが、AI にその順で進める決まりが無く、地点を飛ばす・戻る・進まない・最後の地点より前で最終ボスが出る、ということが起きる。次の地点が残っている間、選択肢のいちばん上に、AI が場面に合わせて書いた進む選択肢を足し、選べば必ずそこへ移る。AI が自分で移動させた回は、行き先を順路の次の地点に直す。最後の地点より前の最終ボスと早すぎる帰還は保留し、最後の地点で最終ボスが複数体出たら1体にする"
   },
-  "version": "1",
+  "version": "2",
   "author": "ANDO SUMMER, R01/Flossian",
   "before": [
     "412_miniboss_before_boss"
@@ -24,8 +24,8 @@
         "en": "Show the destination on the go-on choice"
       },
       "note": {
-        "ja": "入れると「次の地点へ進む（地点の名前）」、切ると「次の地点へ進む」になる",
-        "en": "On: \"Go on to the next location (name)\". Off: \"Go on to the next location\""
+        "ja": "入れると、進むボタンの文の後ろに「（地点の名前）」が付く",
+        "en": "On: \"(name)\" is added after the text of the go-on choice"
       }
     }
   }

@@ -1,14 +1,16 @@
 {
-  "次の地点へ進む（{place}）": "Go on to the next location ({place})",
+  "{label}（{place}）": "{label} ({place})",
   "次の地点へ進む": "Go on to the next location",
   "周囲を警戒し、道の先を見据えた。": "Staying alert, you look to the way ahead.",
   "周囲を警戒しながら、先へ進んだ。": "Staying alert, you press on.",
   "周囲を調べる": "Look around",
   "次の行動として1から2個、数文字の選択肢(先へ進むなど)を生成する。\n#prompt": "generate 1–2 next options, each only a few words long (such as 'move on').",
-  "3. これからプレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定する(例: 周囲を調べる)。移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。\n#prompt": "3. Set 1–2 options, each only a few words long, for actions the player could take on the spot (e.g. look around). Do not write options that mean moving or going on (an option for moving is provided separately).",
-  "次の行動として1から2個、その場でできる行動の数文字の選択肢(周囲を調べるなど)を生成する。移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。\n#prompt": "generate 1–2 next options, each only a few words long, for actions on the spot (such as 'look around'). Do not write options that mean moving or going on (an option for moving is provided separately).",
-  "  - choices: 本イベントの終了後、プレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定。移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。\n#prompt": "  - choices: After this event ends, set 1–2 options, each only a few words long, for actions the player could take on the spot. Do not write options that mean moving or going on (an option for moving is provided separately).",
+  "3. これからプレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定する(例: 周囲を調べる)。移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。\n#prompt": "3. Set 1–2 options, each only a few words long, for actions the player could take on the spot (e.g. look around). Do not write options that mean moving or going on (the option for moving is handled in a separate field).",
+  "次の行動として1から2個、その場でできる行動の数文字の選択肢(周囲を調べるなど)を生成する。移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。\n#prompt": "generate 1–2 next options, each only a few words long, for actions on the spot (such as 'look around'). Do not write options that mean moving or going on (the option for moving is handled in a separate field).",
+  "  - choices: 本イベントの終了後、プレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定。移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。\n#prompt": "  - choices: After this event ends, set 1–2 options, each only a few words long, for actions the player could take on the spot. Do not write options that mean moving or going on (the option for moving is handled in a separate field).",
   "- 地点の順路: {route}。地点はこの順に1つずつ進む。ここから移動する場合の移動先は'{next}'。\n#prompt": "- Route of locations: {route}. Locations are visited one at a time in this order. If the player moves from here, the destination is '{next}'.",
-  "- 選択肢(next_choices など)にはその場でできる行動だけを書く。移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。field_eventの選択肢はこの限りでない。\n#prompt": "- In options (next_choices and the like), write only actions the player can take on the spot. Do not write options that mean moving or going on (an option for moving is provided separately). The options of a field_event are exempt.",
-  "また、それに対してプレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定しろ(例: 周囲を調べる)。移動や前進を表す選択肢は書かない(移動の選択肢は別に用意されている)。\n#prompt": "Also, set 1–2 options, each only a few words long, for actions the player could take on the spot in response to it (e.g. look around). Do not write options that mean moving or going on (an option for moving is provided separately)."
+  "- 選択肢(next_choices など)にはその場でできる行動だけを書く。移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。field_eventの選択肢はこの限りでない。\n#prompt": "- In options (next_choices and the like), write only actions the player can take on the spot. Do not write options that mean moving or going on (the option for moving is handled in a separate field). The options of a field_event are exempt.",
+  "また、それに対してプレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定しろ(例: 周囲を調べる)。移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。\n#prompt": "Also, set 1–2 options, each only a few words long, for actions the player could take on the spot in response to it (e.g. look around). Do not write options that mean moving or going on (the option for moving is handled in a separate field).",
+  "next_location_choiceには、この後に次の地点へ進む行動を表す選択肢の文を、場面の続きとして自然な数文字で1つ書く。地点の名前は書かない。\n#prompt": "In next_location_choice, write one option, only a few words long, for the action of going on to the next location after this, worded naturally for the scene. Do not write the name of a location.",
+  "- 今回のプレイヤーの行動は、次の地点'{next}'への移動である。\n#prompt": "- The player's action this turn is to move to the next location, '{next}'."
 }
