@@ -27,9 +27,10 @@ import threading
 import time
 import types
 
+from modkit import BaseCtx, mod_folder
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.join(tempfile.gettempdir(), "instantale_test_town_quest_bands")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
@@ -47,16 +48,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    return os.path.join(MODS_DIR, matches[0])
-
-
-FOLDER = find_mod("_area_difficulty_growth")
+FOLDER = mod_folder("_area_difficulty_growth")
 sys.path.insert(0, FOLDER)
 import bands  # noqa: E402
 
@@ -65,7 +57,7 @@ BUILD = "save_area_json:write_area_data_to_world_dict"
 SEARCH = "__main__:DisplayQuestChoice.generate_random_quest"
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _mod = "318_area_difficulty_growth"
 
     def __init__(self, out_dir, state_dir):
@@ -76,31 +68,14 @@ class FakeCtx:
         self.logs = []
         self.gone = False
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg, level="INFO"):
         self.logs.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def read_json(self, path, default=None):
         return ml.read_json(path, default)
 
     def superseded(self):
         return self.gone
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def load_mod():

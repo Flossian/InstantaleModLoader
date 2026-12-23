@@ -15,35 +15,20 @@
   切り     … 実際に切った回だけ、呼び出し元と引数の組ごとに1回
 """
 import importlib.util
-import io
-import json
 import os
 import random
 import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml       # noqa: E402
 from instantale_modloader import gates  # noqa: E402
-
-
-def find_mod(suffix):
-    """mod は **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find exactly one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
 
 
 failures = []
@@ -124,7 +109,7 @@ shutil.rmtree(OUT_DIR, ignore_errors=True)
 os.makedirs(OUT_DIR, exist_ok=True)
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self):
         self.hooks, self.rows, self.lines, self.errors = {}, [], [], []
 
@@ -137,27 +122,12 @@ class Ctx(object):
     def out_path(self, *parts):
         return os.path.join(OUT_DIR, *parts)
 
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
-
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
     def log(self, msg, level="INFO"):
         self.lines.append(msg)
 
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
-
 
 spec = importlib.util.spec_from_file_location("probe_value_curves_under_test",
-                                              find_mod("_probe_value_curves"))
+                                              find_entry("_probe_value_curves"))
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 mod.REPEAT = 4

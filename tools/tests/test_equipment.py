@@ -72,6 +72,14 @@ assert combat.attack(app, npc) == 10.0
 assert combat.forget("912") == [combat.ATTACK]
 assert not hasattr(combat, "gear") and not hasattr(combat, "toggle")
 
+# 装備の辞書にある品の id(): ロード直後の id の文字列は持ち物から引き当て、引けない値・真偽値・None は数えない
+worn_sword, worn_armor, spare = types.SimpleNamespace(), types.SimpleNamespace(), types.SimpleNamespace()
+wearer = types.SimpleNamespace(
+    equipments={"weapon": "12", "wearable": worn_armor, "a": True, "b": None, "c": "999", "d": worn_armor},
+    inventory=types.SimpleNamespace(inventory={"12": worn_sword, "13": worn_armor, "14": spare}))
+assert equipment.worn_ids(wearer) == {id(worn_sword), id(worn_armor)}
+assert equipment.worn_ids(types.SimpleNamespace(equipments=None)) == set() == equipment.worn_ids(None)
+
 # ---- 貸し（その場面のあいだだけ別の品で戦わせる。336_ の脱獄の決行） ----
 from instantale_modloader import items, ui  # noqa: E402
 

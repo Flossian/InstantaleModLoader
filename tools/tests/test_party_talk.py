@@ -19,9 +19,10 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
@@ -53,18 +54,7 @@ from instantale_modloader import llm         # noqa: E402
 from instantale_modloader import choices, ui  # noqa: E402
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot pick *{}: {}".format(suffix, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        return os.path.join(folder, json.load(fh)["entry"])
-
-
-MOD_PATH = find_mod("_party_talk")
+MOD_PATH = find_entry("_party_talk")
 MANIFEST_PATH = os.path.join(os.path.dirname(MOD_PATH), "mod.json")
 failures = []
 
@@ -254,7 +244,7 @@ class InstantaleApp(object):
         pass
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     """ローダの `ctx` の代わり。`wrap` は対象ごとに関数を控えるだけ。"""
 
     def __init__(self, out_dir):
@@ -265,14 +255,6 @@ class Ctx(object):
         self.notes = []
         # 本物の ctx.mod_name と同じく MOD のフォルダ名（窓口に名乗る持ち主名）
         self.mod_name = os.path.basename(os.path.dirname(MOD_PATH))
-
-    _mod = None
-
-    def out_path(self, *parts):
-        return self._under(self.out_dir, parts)
-
-    def state_path(self, *parts):
-        return self._under(self.state_dir, parts)
 
     @staticmethod
     def _under(root, parts):
@@ -287,21 +269,6 @@ class Ctx(object):
             self.notes.append(str(message))
             return real(message)
         return write
-
-    def log(self, message, level="INFO"):
-        pass
-
-    def log_exc(self, message):
-        self.errors.append(message)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
-
-    def wrap(self, target, required=True, safe=False, alias_scan=True):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
 
 class Model(object):

@@ -39,29 +39,15 @@ import tempfile
 import threading
 import time
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir))
 RUNTIME_DIR = os.path.join(ROOT, "runtime")
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 STATE_DIR = os.path.join(ROOT, "state")   # 手元のルールの置き場（ゲームと同じ判定にするため）
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
-
-
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD_PATH = find_mod("_llm_prompt_replace")
@@ -178,7 +164,7 @@ class FakeLlmManager(object):
         self.send_request_with_no_structure = send_request_with_no_structure
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """`apply(ctx)` が使うぶんだけの ctx。`wrap` は偽クライアントに当てる。
 
     `mod_dir` も `state_dir` も**本物を指さない**。
@@ -216,20 +202,6 @@ class FakeCtx(object):
     def log_exc(self, msg):
         import traceback
         self.errors.append(msg + "\n" + traceback.format_exc())
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
 
     # 閉じるときの `on_stop` をつなぐ処理（版8）。ゲームが無いので控えるだけで走らせない。
     def on_ready(self, fn, key=None, **kw):
@@ -274,9 +246,6 @@ class FakeCtx(object):
             manager = self.manager_for(target)
             return manager, name, getattr(manager, name, None)
         return type(self.client), name, getattr(type(self.client), name, None)
-
-    def superseded(self):
-        return False              # テスト中に注入し直しは起きない
 
 
 def revert_client():
@@ -967,14 +936,14 @@ def test_not_shipped():
     `make_dist.bat` が `llm_replacements.txt` を除外していることを見る（配布物に入ってしまうと、
     次の更新でそのルールを上書きしてしまう）。
     同じ形の手元版は 111 のほかにもある（120 の `npc.json`、132 の `seeds.json`）ので、
-    名前は `gui.py` の `SHIPPED_DEFAULTS` から導いて全部を見る。コミットに紛れないよう `.gitignore` も見る。
-    `gui.py` は tkinter と Win32 を読むので import せず、構文木から辞書の鍵だけ取る。
+    名前は `gui_update.py` の `SHIPPED_DEFAULTS` から導いて全部を見る。コミットに紛れないよう `.gitignore` も見る。
+    ローダを読まずに済むよう import せず、構文木から辞書の鍵だけ取る。
     """
     import ast
     with io.open(os.path.join(ROOT, "make_dist.bat"), encoding="utf-8",
                  errors="replace") as fh:
         script = fh.read()
-    with io.open(os.path.join(ROOT, "tools", "gui.py"), encoding="utf-8") as fh:
+    with io.open(os.path.join(ROOT, "tools", "gui_update.py"), encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
     shipped = []
     for node in tree.body:

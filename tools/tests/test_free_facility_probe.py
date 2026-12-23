@@ -17,13 +17,14 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml  # noqa: E402
 
 folder = os.path.join(MODS_DIR, [n for n in os.listdir(MODS_DIR)
                                  if n.endswith("_probe_free_facility")][0])
@@ -43,34 +44,12 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-class FakeCtx:
-    _mod = None
-
-    def __init__(self, out_dir):
-        self.out_dir = out_dir
-        self.hooks = {}
-        self.errors = []
-
+class FakeCtx(BaseCtx):
     def out_path(self, *parts):
         return os.path.join(self.out_dir, *parts)
 
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
     def on_ready(self, func):
         pass
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def read_log(ctx):

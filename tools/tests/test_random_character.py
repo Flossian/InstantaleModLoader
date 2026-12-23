@@ -38,26 +38,14 @@ import shutil
 import sys
 import tempfile
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import i18n, llm, saves      # noqa: E402
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("*{} が1つに決まらない: {}".format(suffix, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD_PATH = find_mod("_fix_random_character")
@@ -214,7 +202,7 @@ class FakeStoryApp(object):
         self.character_vm = FakeVM(33)
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """LLM の3点は偽の client へ当て、それ以外（作成画面・続きから・絵の関数）は控えて手で呼ぶ。"""
 
     def __init__(self, client, out_dir, mod_dir):
@@ -235,14 +223,6 @@ class FakeCtx(object):
     def log_exc(self, msg):
         import traceback
         self.errors.append(msg + "\n" + traceback.format_exc())
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
 
     def wrap(self, target, required=True, **kw):
         name = target.partition(":")[2].rsplit(".", 1)[-1]
@@ -268,9 +248,6 @@ class FakeCtx(object):
         if "llm_manager" in target:
             return None, name, None
         return type(self.client), name, getattr(type(self.client), name, None)
-
-    def superseded(self):
-        return False
 
 
 def write_world(base, folder, world_dict, obfuscate=True):

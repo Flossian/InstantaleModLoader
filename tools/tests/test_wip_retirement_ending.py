@@ -17,6 +17,8 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "932_retirement_ending")
@@ -74,7 +76,7 @@ class Spec(object):
         self.cls_name = name
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     generation = 1
 
     def __init__(self):
@@ -86,9 +88,6 @@ class Ctx(object):
     def log_exc(self, text):
         import traceback
         self.errors.append(text + "\n" + traceback.format_exc())
-
-    def superseded(self):
-        return False
 
 
 class Window(object):

@@ -17,6 +17,8 @@ import importlib.util
 import os
 import sys
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -26,7 +28,6 @@ OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 
 failures = []
 
@@ -80,34 +81,11 @@ class App:
         self.events.append(("text", context))
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _mod = "141_ui_free_input_echo"
-
-    def __init__(self, out_dir):
-        self.out_dir = out_dir
-        self.hooks = {}
-        self.errors = []
-        self.logs = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
 
     def log(self, msg, level="INFO"):
         self.logs.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 path = os.path.join(MODS_DIR, "141_ui_free_input_echo", "ui_free_input_echo.py")

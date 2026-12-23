@@ -37,9 +37,10 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 #: 控えの置き場（本番は配布フォルダ直下の `state/`）。
 STATE_DIR = os.path.join(OUT_DIR, "state")
@@ -92,22 +93,8 @@ def install_fake_llm_manager():
 install_fake_llm_manager()
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return matches[0], folder, os.path.join(folder, entry)
-
-
-MOD_FOLDER, MOD_DIR, MOD = find_mod("_reputation")
+MOD_DIR, MOD = find_mod("_reputation")
+MOD_FOLDER = os.path.basename(MOD_DIR)
 
 failures = []
 
@@ -227,7 +214,7 @@ class FakeLLM(object):
         return self.replies.pop(0) if self.replies else None
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     _mod = MOD_FOLDER
     # 窓口に名乗る持ち主の名前（本物は apply() の間フォルダ名を返す）。
     mod_name = MOD_FOLDER
@@ -238,43 +225,6 @@ class FakeCtx(object):
         self.hooks = {}
         self.errors = []
         self.logs = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # 読み書きは**本物**を借りる。控えの並びを実ファイルで見たいので、
-    # 辞書に溜める偽物にしない（TECH.md §3.11.1）。
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
-
-    def write_json(self, path, data):
-        return ml.write_json(path, data, report=self.log_exc)
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    # 1回だけ書く関数も本物を借りる（`logger` と同じ理由）。
-    def once(self, write, *args, **kw):
-        return ml.ModContext.once(self, write, *args, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def load_mod(name="reputation_mod"):

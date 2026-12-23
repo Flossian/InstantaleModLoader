@@ -777,12 +777,16 @@ def apply(ctx):
     window = prompts.window(OWNER, ctx, CHOICE_MANAGERS, write=write)
 
     def ask_label(p, rule):
-        """返答の型に、進む選択肢の文の欄を足す。足せたら真。足せない回は、進むボタンが固定の文になるだけ。"""
+        """返答の型に、進む選択肢の文の欄を足す。足せたら真。足せない回は、進むボタンが固定の文になるだけ。
+
+        欄を書かない LLM（スキーマを守らない互換サーバー）でも、審判の返答は通す（`missing`。固定の文になる）。
+        """
         pydantic_module = sys.modules.get("pydantic")
         make = getattr(pydantic_module, "Field", None)
         if p.req.structure is None or not callable(make):
             return False
-        child = llm.extend_structure(p.req.structure, {LABEL_FIELD: (str, make(..., description=rule))})
+        child = llm.extend_structure(p.req.structure, {LABEL_FIELD: (str, make(..., description=rule))},
+                                     missing={LABEL_FIELD: ""})
         if child is None:
             return False
         p.req.structure = child
@@ -795,7 +799,10 @@ def apply(ctx):
 
         替える文を持つ言語（日本語と `lang/` の表の言語）のプロンプトだけを触る。
         目印が無いプロンプトは触らない（窓口が `modloader.log` に1回書く）。
+        ここを通るのは選択肢を書かせる生成だけなので、控えた進む選択肢の文は先に捨てる。欄を足せなかった回と
+        生成が失敗した回に、前の場面の文を出さない（書けた回は `read_label` が控え直す）。
         """
+        label["text"] = None
         if p.lang != "ja" and p.lang not in t.languages():
             return
         route, index = ahead(ui.find_app())

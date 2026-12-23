@@ -14,6 +14,8 @@ import json
 import os
 import sys
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -71,7 +73,7 @@ for key in GAME_LISTS:
     assert not set(manifest["settings"][key]["values"]) & RETIRED, key
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     generation = "gen1"
     mod_dir = folder
     # 本物の `ctx.mod_name` と同じく mod のフォルダ名（窓口に名乗る持ち主）
@@ -88,12 +90,6 @@ class Ctx(object):
 
     def log(self, text):
         self.lines.append(text)
-
-    def wrap(self, target, **kwargs):
-        def deco(fn):
-            self.hooks[target] = fn
-            return fn
-        return deco
 
 
 class Client(object):

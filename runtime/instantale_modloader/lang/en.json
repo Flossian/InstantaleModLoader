@@ -100,5 +100,5 @@
   "世界の生成を中断した（{manager}）: {summary}": "World generation was interrupted ({manager}): {summary}",
   "世界の生成が途中で止まった: {summary}{via}": "World generation stopped partway: {summary}{via}",
   "\n「生成する」を押し直せる。": "\nYou can press \"Generate\" again.",
-  "LLM への依頼が失敗した（{manager}）: {summary}": "The LLM request failed ({manager}): {summary}"
+  "AI の応答を受け取れなかった（{manager}）: {summary}": "Could not get the AI's response ({manager}): {summary}"
 }

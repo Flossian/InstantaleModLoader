@@ -182,7 +182,9 @@ def install(env):
 
     def extended(structure):
         # 理由（金をどう受け取ったか）を規模より先に書かせる。売買を盗みと取り違えにくくなる（VERIFICATION.md §3.84）
-        return llm.extend_structure(structure, {REASON_FIELD: (str, ...), SCALE_FIELD: (int, ...)})
+        # 判定を書かなかった答えは「不法に得ていない」と読む。欠けたまま検証に落とすと、要約を何度も送り直す
+        return llm.extend_structure(structure, {REASON_FIELD: (str, ...), SCALE_FIELD: (int, ...)},
+                                    missing={REASON_FIELD: "", SCALE_FIELD: 0})
 
     def prepare(args, kwargs, structure, instruction=INSTRUCTION):
         """足した形の `(args, kwargs)`。足せなければ None（元のまま送る）。`instruction` は送信関数の言語の文。"""

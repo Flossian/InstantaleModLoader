@@ -12,6 +12,8 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 
@@ -27,16 +29,11 @@ def check(label, condition):
         failed.append(label)
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     """控え（`state.WorldStore`）が要るものだけ。`out/test/state` に書く。"""
 
     def __init__(self, root):
         self.state_dir = root
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
 
     def read_json(self, path, default=None):
         try:

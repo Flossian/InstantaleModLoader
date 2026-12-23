@@ -14,34 +14,21 @@
                主人公の立ち絵が出ているときだけ見せる。描いている間は隠す
 """
 import importlib.util
-import io
-import json
 import os
 import sys
 import threading
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot pin *{}: {}".format(suffix, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD_PATH = find_mod("_player_portrait_regenerate")
+MOD_PATH = find_entry("_player_portrait_regenerate")
 
 
 def load_module(name):
@@ -300,7 +287,7 @@ setattr(sys, mod.RUNTIME_ATTR, None)        # 前の読み込みの数えを持�
 del logs[:]
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self):
         self.wraps = {}
         # 窓口の持ち主名は本物の ctx と同じくフォルダ名（mod_dir の basename）。
@@ -325,9 +312,6 @@ class Ctx(object):
     def resolve(self, target):
         # 送り口は最初から在る形（`watch_aliases` がその場で包む）。
         return None, None, (lambda *a, **k: None)
-
-    def superseded(self):
-        return False
 
 
 hook_store = FakeStore()

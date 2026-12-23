@@ -50,6 +50,10 @@ bare = [item for _region, item in equipment.worn(app, holder)]    # when only th
 
 To apply processing only when there is an equipment-slot MOD, use `gear` directly.
 
+To leave equipped items out of an inventory list, use `equipment.worn_ids(holder)`.
+It returns the set of `id()` of the items in the game's `equipments`.
+It does not ask the equipment-slot MOD, and it includes items under keys other than weapon / wearable.
+
 ## Constraints
 
 - A MOD that equips companions calls `equip`. The game does not save companions' `equipments` (GAME.md [§2.13.3](../game/items.md#2133-equipment-and-equipment-slots)), so what remains after a load is only the saved data of the equipment-slot MOD
@@ -87,4 +91,4 @@ equipment.lender(app, holder)    # the name of the MOD that lent / None
 
 The test is `test_equipment.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.3.6=a49c1cb71c 2=e8a817f2c3 3=03f6b993d5 4=6bbb7ff992 5=502be64593 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.3.6=a49c1cb71c 2=e8a817f2c3 3=5173be3e59 4=6bbb7ff992 5=502be64593 -->

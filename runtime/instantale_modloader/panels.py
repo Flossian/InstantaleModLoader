@@ -11,6 +11,8 @@
 Kivy はゲームの中でだけ読む（関数の中で import する）。
 """
 import math
+import os
+import sys
 import weakref
 
 from . import frames, i18n, ui
@@ -31,6 +33,16 @@ TEXT = (0.92, 0.92, 0.92, 1)
 DIM = (0.55, 0.55, 0.55, 1)
 FAINT = (0.37, 0.37, 0.37, 1)
 QUOTE = (0.43, 0.43, 0.43, 1)
+#: 強調の金（選んだもの・段階・報酬など）。
+GOLD = (0.87, 0.75, 0.35, 1)
+#: 項目名の枠（`Kit.chip`）の塗り。
+CHIP_FILL = (0.16, 0.16, 0.18, 1)
+#: 品のマス目（`cell_grid`）の塗りと枠。ゲームの所持品のマスに揃える。`CELL_SPILL` は、ゲームのマスに無い列の枠。
+CELL_FILL = (0.015, 0.012, 0.012, 1)
+CELL_LINE = (0.18, 0.18, 0.17, 1)
+CELL_SPILL = (0.11, 0.11, 0.10, 1)
+#: 所持品の1マス（画面の px）。ゲームのマスは拡縮を受けない。横縦の比が `NARROW_ASPECT` 未満（4:3 など）では小さいほう。
+CELL_PX, CELL_PX_NARROW, NARROW_ASPECT = 64, 48, 1.6
 #: 字の大きさ（ゲームの本文の大きさに掛ける）。
 TITLE, NAME, BODY, META, TICK = 1.5, 1.25, 1.0, 0.85, 0.75
 SIZE_HINT = (0.8, 0.86)
@@ -71,6 +83,20 @@ def border(widget, color=LINE, width=BORDER):
     return widget
 
 
+def fill(widget, color):
+    """`widget` の下に塗りだけを敷く（枠は付けない）。`widget` を返す。"""
+    from kivy.graphics import Color, Rectangle
+    with widget.canvas.before:
+        Color(*color)
+        rect = Rectangle(pos=widget.pos, size=widget.size)
+    widget.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
+    return widget
+
+
+#: `Kit.framed` の中では、引数の `fill`（塗りの色）と名前が重なる。
+_paint_under = fill
+
+
 class Kit:
     """窓の部品。字体と字の大きさは、作ったときの HUD から読む。"""
 
@@ -103,14 +129,68 @@ class Kit:
             widget.bind(texture_size=lambda w, value: setattr(w, "size", value))
         return widget
 
+    def line(self, text, scale=BODY, color=TEXT, *, halign="left", height=None, use_markup=False, fit=False):
+        """1行の字。幅は親に合わせ、はみ出す分は末尾を「…」にして切る。高さは字の 1.5 倍（`height` で変えられる）。
+
+        `fit` を真にすると幅を字に合わせ、切らない。`use_markup` は色分けする行だけで真にする
+        （品や人物の名前に `[b]` などがあると、書式として消える）。
+        """
+        from kivy.uix.label import Label
+        settle_soon()       # `label` と同じく、字の描画の予約より先に並べる
+        widget = self._font(Label(text=text or "", color=color, font_size=self.base * scale, halign=halign,
+                                  valign="middle", size_hint_y=None, height=height or self.base * scale * 1.5,
+                                  shorten=not fit, shorten_from="right", markup=use_markup))
+        widget.bind(size=lambda w, value: setattr(w, "text_size", value))
+        if fit:
+            widget.texture_update()
+            widget.size_hint_x = None
+            widget.width = widget.texture_size[0] + self.px(2)
+        return widget
+
+    def rule(self, color=FAINT, *, upright=False):
+        """区切りの細い線。横に引く。`upright` を真にすると縦に引く。"""
+        from kivy.uix.widget import Widget
+        thick = max(1, int(round(self.px(1))))
+        widget = Widget(size_hint_x=None, width=thick) if upright else Widget(size_hint_y=None, height=thick)
+        return settle_soon(fill(widget, color))
+
+    def chip(self, text, width, height, color=DIM):
+        """項目名の枠（薄い地に、字を真ん中に置く）。"""
+        from kivy.uix.label import Label
+        widget = self._font(Label(text=text or "", color=color, font_size=self.base * META, halign="center",
+                                  valign="middle", size_hint=(None, None), size=(width, height)))
+        widget.bind(size=lambda w, value: setattr(w, "text_size", value))
+        return fill(widget, CHIP_FILL)
+
+    def _extents(self, text, scale):
+        """字の大きさ `scale` で1行に書いたときの `(幅, 高さ)`。テクスチャは作らない。"""
+        from kivy.core.text import Label as CoreLabel
+        options = {"font_size": self.base * scale}
+        if self.font_name:
+            options["font_name"] = self.font_name
+        return CoreLabel(**options).get_extents(text)
+
+    def text_width(self, text, scale=BODY, *, use_markup=False):
+        """字の大きさ `scale` で1行に書いたときの幅（px）。"""
+        if not text:
+            return 0.0
+        if not use_markup:
+            return float(self._extents(text, scale)[0])
+        from kivy.uix.label import Label
+        widget = Label(text=text, markup=True, font_size=self.base * scale)
+        if self.font_name:
+            widget.font_name = self.font_name
+        widget.texture_update()
+        return float(widget.texture_size[0])
+
+    def line_height(self, scale=BODY):
+        """字の大きさ `scale` の1行の高さ（px）。"""
+        return float(self._extents("あ", scale)[1])
+
     def framed(self, widget, color=LINE, width=BORDER, fill=None):
         """枠（と塗り）を付ける。枠の太さは px（`border` と同じ）。"""
         if fill is not None:
-            from kivy.graphics import Color, Rectangle
-            with widget.canvas.before:
-                Color(*fill)
-                rect = Rectangle(pos=widget.pos, size=widget.size)
-            widget.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
+            _paint_under(widget, fill)
         return settle_soon(border(widget, color, width))
 
     def column(self, spacing=10):
@@ -761,13 +841,116 @@ class Toggle(object):
         return press
 
 
+# ------------------------------------------------------------ 押せる箱・絵・品のマス
+_BOX_CLASSES = {}
+
+
+def press_box(**options):
+    """押せる箱（`ButtonBehavior` と `BoxLayout`）。`options` は `BoxLayout` と同じ。押したら `on_press` / `on_release`。"""
+    found = _BOX_CLASSES.get("press")
+    if found is None:
+        from kivy.uix.behaviors import ButtonBehavior
+        from kivy.uix.boxlayout import BoxLayout
+
+        class PressBox(ButtonBehavior, BoxLayout):
+            pass
+
+        found = _BOX_CLASSES["press"] = PressBox
+    return found(**options)
+
+
+def _shown_path(path):
+    """画面に出す絵のパス（`items.shown_image` を通した後）。ファイルにも Kivy の探し先にも無ければ None。"""
+    from . import items
+    if not isinstance(path, str) or not path:
+        return None
+    path = items.shown_image(path)
+    if not isinstance(path, str) or not path:
+        return None
+    if os.path.isfile(path):
+        return path
+    try:
+        from kivy.resources import resource_find
+        return path if resource_find(path) is not None else None
+    except Exception:
+        return None
+
+
+def has_image(path):
+    """絵が引けるか。ゲームの外の絵は Kivy の探し先（`resource_add_path`）で見る。
+
+    品の絵は、所持品と同じ見せる絵（`items.shown_image`）に直してから見る。
+    """
+    return _shown_path(path) is not None
+
+
+def image(path, size=None, *, nearest=True, tint=None):
+    """絵の部品。縦横比を保って収める。引けなければ None。
+
+    品の絵は、所持品と同じ見せる絵（`items.shown_image`）に直してから読む。
+    `size` は `(幅, 高さ)`（px）。渡さなければ親の大きさに従う。
+    `nearest` が真なら、ドット絵が滲まないように最近傍で拡大する。`tint` は掛ける色。
+    """
+    from kivy.uix.image import Image
+    path = _shown_path(path)
+    if path is None:
+        return None
+    options = {"size_hint": (None, None), "size": size} if size is not None else {}
+    if tint is not None:
+        options["color"] = tint
+    widget = Image(source=path, fit_mode="contain", **options)
+    if nearest:
+        def sharpen(_w, texture):
+            if texture is not None:
+                texture.mag_filter = "nearest"
+        widget.bind(texture=sharpen)
+        sharpen(widget, widget.texture)
+    return widget
+
+
+def item_box(path, rarity, size, mark=None):
+    """レア度の地（`ui.paint_rarity`）に品の絵を置いた箱。絵が引けなければ地だけになる。`mark` は重ねる枠の色。"""
+    from kivy.uix.floatlayout import FloatLayout
+    box = FloatLayout(size_hint=(None, None), size=size)
+    ui.paint_rarity(box, rarity, mark)
+    picture = image(path, box.size)
+    if picture is not None:
+        picture.pos = box.pos
+        box.bind(pos=lambda _w, value: setattr(picture, "pos", value))
+        box.add_widget(picture)
+    return box
+
+
+def cell_px():
+    """所持品の1マス（画面の px）。ふだんは 64、横縦の比が 1.6 未満のウィンドウ（4:3 など）では 48。"""
+    width, height = ui.window_size()
+    if width and height and width / height < NARROW_ASPECT:
+        return CELL_PX_NARROW
+    return CELL_PX
+
+
+def cell_grid(cols, rows, cell, spill_from=None):
+    """品のマス目の入れ物（`RelativeLayout`）。`spill_from` 列目（0から）より右は、ゲームのマスに無い列として枠を暗くする。"""
+    from kivy.graphics import Color, Rectangle
+    from kivy.uix.relativelayout import RelativeLayout
+    layout = RelativeLayout(size_hint=(None, None), size=(cols * cell, rows * cell))
+    with layout.canvas.before:
+        for x in range(cols):
+            for y in range(rows):
+                Color(*(CELL_SPILL if spill_from is not None and x >= spill_from else CELL_LINE))
+                Rectangle(pos=(x * cell, y * cell), size=(cell, cell))
+                Color(*CELL_FILL)
+                Rectangle(pos=(x * cell + 1, y * cell + 1), size=(cell - 2, cell - 2))
+    return layout
+
+
 # ------------------------------------------------------------ 品を掴んで置き場へ運ぶ（ドラッグ&ドロップ）
 #: 掴んでから運びはじめと見なす動き（upx。縦横の動きの和）。これより小さい動きは押しただけ。
 DRAG_START = 6.0
 #: 運んでいる品の絵の不透明度。
 GHOST_OPACITY = 0.8
 #: 運んでいる間に置ける置き場の枠を塗る既定の色（金）。
-DRAG_LIT = (0.87, 0.75, 0.35, 1)
+DRAG_LIT = GOLD
 
 _DRAG_CLASSES = {}
 
@@ -1011,6 +1194,123 @@ class DragDrop(object):
         for name, (_widget, color, lit) in self.zones.items():
             if color is not None:
                 color.rgba = lit if name in accepts else (0, 0, 0, 0)
+
+
+# ------------------------------------------------------------ マウスを乗せた品の詳細の箱
+#: ゲームの所持品の画面の、品の詳細の箱（モジュール, クラス）。
+ITEM_DETAIL = ("scripts.hud.new_hud", "ItemDetailBox")
+
+
+class _DetailItem(object):
+    """ゲームの詳細の箱に渡す、所持品の品のウィジェットの代わり。箱は `item_instance` と品の属性を読む。"""
+
+    def __init__(self, item):
+        self.item_instance = item
+
+    def __getattr__(self, name):
+        return getattr(self.item_instance, name)
+
+
+def item_detail(item):
+    """品 `item` の詳細の箱。ゲームの所持品の画面と同じ部品を作る。ゲームにそのクラスが無ければ None。
+
+    箱を作る途中の例外は呼ぶ側へ出す。
+    """
+    cls = getattr(sys.modules.get(ITEM_DETAIL[0]), ITEM_DETAIL[1], None)
+    if cls is None:
+        return None
+    box = cls()
+    box.update_content(_DetailItem(item))
+    return box
+
+
+def beside(at, size, window):
+    """品の横に置く箱の左下の位置。`at` は品の (左, 下, 右, 上)。
+
+    品の右に上端をそろえて置き、右にはみ出すなら品の左へ、下にはみ出すなら上へずらす。
+    """
+    x = at[2] if at[2] + size[0] <= window[0] else at[0] - size[0]
+    return max(0, min(x, window[0] - size[0])), max(0, min(at[3] - size[1], window[1] - size[1]))
+
+
+class HoverBox(object):
+    """マウスを乗せた品の横に箱を出す。画面1枚に1つ持つ。
+
+        hover = panels.HoverBox(make, mover=mover, on_error=fn)
+        hover.watch()                   # 画面を開いたとき。マウスの見張りを始める
+        hover.add(widget, 鍵, …)        # 品を描くたびに登録する。乗ったら make(鍵, …) の返す箱を出す
+        hover.clear()                   # 描き直す前に、箱を消して登録も消す
+        hover.close()                   # 画面を閉じるとき。見張りを外して箱を消す
+
+    `make` は箱のウィジェットか None（出さない）を返す。ゲームの詳細の箱なら `item_detail` で作る。
+    `mover` に `DragDrop` を渡すと、運んでいる間は出さない。
+    例外は握って箱を消し、`on_error(例外)` に渡す。
+    """
+
+    def __init__(self, make, *, mover=None, on_error=None):
+        self.make = make
+        self.mover = mover
+        self.on_error = on_error
+        #: 登録した品 [(ウィジェット, make に渡す値)]。
+        self.targets = []
+        #: 今乗っているウィジェットと、出している箱。
+        self.at = None
+        self.box = None
+
+    def watch(self):
+        from kivy.core.window import Window
+        Window.bind(mouse_pos=self.on_mouse)
+
+    def close(self):
+        from kivy.core.window import Window
+        Window.unbind(mouse_pos=self.on_mouse)
+        self.hide()
+
+    def add(self, widget, *key):
+        self.targets.append((widget, key))
+
+    def clear(self):
+        self.hide()
+        self.targets = []
+
+    def on_mouse(self, _window, pos):
+        try:
+            if self.mover is not None and self.mover.moving:
+                self.hide()
+                return
+            for widget, key in self.targets:
+                if hit(widget, pos):
+                    if widget is not self.at:
+                        self.show(widget, key)
+                    return
+            self.hide()
+        except Exception as exc:
+            self.hide()
+            if callable(self.on_error):
+                self.on_error(exc)
+
+    def show(self, widget, key):
+        from kivy.core.window import Window
+        self.hide()
+        self.at = widget
+        box = self.make(*key)
+        if box is None:
+            return
+        at = widget.to_window(widget.x, widget.y) + widget.to_window(widget.right, widget.top)
+
+        def place(*_args):
+            pos = beside(at, (box.width, box.height), (Window.width, Window.height))
+            if tuple(box.pos) != pos:
+                box.pos = pos
+        box.bind(size=place)
+        place()
+        Window.add_widget(box)
+        self.box = box
+
+    def hide(self):
+        box, self.box, self.at = self.box, None, None
+        if box is not None and box.parent is not None:
+            box.parent.remove_widget(box)
 
 
 # ------------------------------------------------------------ マウスを乗せたときの説明の窓

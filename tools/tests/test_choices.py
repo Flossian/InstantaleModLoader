@@ -21,6 +21,8 @@ import threading
 import time
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 
@@ -84,7 +86,7 @@ def check(label, ok, detail=""):
 STATE = tempfile.mkdtemp(prefix="choices_test_")
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self, mod, generation):
         self._mod = mod
         self.generation = generation
@@ -92,12 +94,6 @@ class Ctx(object):
         self.dead = False
         self.state_dir = STATE
         self.logs = []
-
-    def wrap(self, target, **kw):
-        def deco(fn):
-            self.hooks[target] = fn
-            return fn
-        return deco
 
     def superseded(self):
         return self.dead

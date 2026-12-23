@@ -22,6 +22,8 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 
@@ -160,7 +162,7 @@ def install_fake_game():
 
 
 # ---------------------------------------------------------------- 偽ローダ
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """`ctx.wrap` は本物と同じ形（第1引数 orig、第2引数 self）で当てる。"""
 
     def __init__(self, generation="gen1"):
@@ -188,12 +190,6 @@ class FakeCtx(object):
 
     def patch(self, target, **kw):
         raise AssertionError("title_version should not use ctx.patch")
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def on_ready(self, fn, *, key=None, delay=0.0, force=False):
         self.ready.append((key, fn))

@@ -32,6 +32,8 @@ import sys
 import types
 import typing
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -41,7 +43,6 @@ OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import i18n                  # noqa: E402
 
 failures = []
@@ -101,8 +102,12 @@ def validate(annotation, value):
 class Model(object):
     """v2 風。`model_fields` と `model_copy(update=)`。"""
     model_fields = {}
+    before = ()
 
     def __init__(self, **values):
+        for fill in self.before:
+            # 本物と同じ渡し方。classmethod にはクラスを、素の関数には ValidationInfo を2つ目に渡す
+            values = fill.__get__(None, type(self))(values) if isinstance(fill, classmethod) else fill(values, object())
         for name, info in self.model_fields.items():
             if name not in values:
                 raise ValueError("missing " + name)
@@ -528,7 +533,7 @@ w = Widget({"x": 0.1, "y": 0.2})
 check("絵を中央に置く", mod.center(w) and w.pos_hint == {"y": 0.2, "center_x": 0.5}, w.pos_hint)
 
 # ------------------------------------------------------------------ 包み
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     _mod = FOLDER_NAME
     mod_name = FOLDER_NAME
     # 送り口の持ち主（ローダの窓口 prompts が包む先）
@@ -542,14 +547,6 @@ class FakeCtx(object):
         self.kw = {}
         self.logs = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg, level="INFO"):
         self.logs.append(msg)
 
@@ -560,9 +557,6 @@ class FakeCtx(object):
         name = target.rpartition(":")[2].rsplit(".", 1)[-1]
         owner = self.manager if "llm_manager" in target else None
         return owner, name, getattr(owner, name, None)
-
-    def superseded(self):
-        return False
 
     def wrap(self, target, **kw):
         def decorator(func):
@@ -612,15 +606,17 @@ def field_spec(default, description=None):
     return Info(description)
 
 
-def create_model(name, __base__=None, **fields):
-    """pydantic の `create_model` の代わり。欄を足した子の型を返す。"""
+def create_model(name, __base__=None, __validators__=None, **fields):
+    """pydantic の `create_model` の代わり。欄を足した子の型を返す。検証は `mode="before"` の形だけ。"""
     have = dict(__base__.model_fields)
     have.update({key: Info(spec[0]) for key, spec in fields.items()})
-    return type(name, (__base__,), {"model_fields": have, "specs": fields})
+    return type(name, (__base__,), {"model_fields": have, "specs": fields,
+                                     "before": tuple((__validators__ or {}).values())})
 
 
 PYDANTIC = types.ModuleType("pydantic")
 PYDANTIC.Field, PYDANTIC.create_model = field_spec, create_model
+PYDANTIC.model_validator = lambda mode: lambda fill: fill
 
 
 class Structure(Model):
@@ -1056,7 +1052,7 @@ try:
             seen.append((structure, msgs[-1]["content"]))
             values = {"narration": "語り", "choices": ["調べる"]}
             values.update(answered)
-            return structure(**{key: values[key] for key in structure.model_fields})
+            return structure(**{key: values[key] for key in structure.model_fields if key in values})
         message = [{"role": "system", "content": "あなたはTRPGの内部システムである。"},
                    {"role": "user", "content": text}]
         (send or SEND)(sender, manager, message, structure)
@@ -1141,8 +1137,34 @@ try:
             ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice=value)
             check("欄が{}なら固定の文（前の文も使わない）".format(name), offer(app, view)[0].text == mod.ADVANCE_PLAIN,
                   offer(app, view)[0].text)
+        ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice="前の文")
+        ask(mod.REFEREE_MANAGER, REFEREE_JA)
+        check("欄を書かない返答も通り、固定の文になる（前の文も使わない）",
+              offer(app, view)[0].text == mod.ADVANCE_PLAIN, offer(app, view)[0].text)
+        ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice="前の文")
         sent, _body = ask(mod.EVENT_RESOLVE_MANAGER, "別の文面")
-        check("指示を替えていない回は欄を足さない", sent is Structure)
+        check("指示を替えていない回は欄を足さず、前の場面の文も出さない",
+              sent is Structure and offer(app, view)[0].text == mod.ADVANCE_PLAIN, offer(app, view)[0].text)
+        ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice="前の文")
+        extend, mod.llm.extend_structure = mod.llm.extend_structure, lambda *a, **k: None
+        try:
+            sent, _body = ask(mod.REFEREE_MANAGER, REFEREE_JA)
+        finally:
+            mod.llm.extend_structure = extend
+        check("型を広げられない回も、前の場面の文を出さない",
+              sent is Structure and offer(app, view)[0].text == mod.ADVANCE_PLAIN, offer(app, view)[0].text)
+        ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice="前の文")
+        try:
+            SEND(lambda *a, **k: 1 / 0, mod.REFEREE_MANAGER,
+                 [{"role": "system", "content": "s"}, {"role": "user", "content": REFEREE_JA}], Structure)
+        except ZeroDivisionError:
+            pass
+        check("生成が失敗した回も、前の場面の文を出さない", offer(app, view)[0].text == mod.ADVANCE_PLAIN,
+              offer(app, view)[0].text)
+        ask("conversation_facilitator", BATTLE_JA)
+        ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA, next_location_choice="今の文")
+        ask("conversation_facilitator", BATTLE_JA)
+        check("選択肢を書かせない生成では、控えた文を捨てない", offer(app, view)[0].text == "今の文")
         state["app"] = App(quest, "奥の間")
         sent, _body = ask(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA)
         check("最後の地点では欄を足さない", sent is Structure)

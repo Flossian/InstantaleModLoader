@@ -26,6 +26,8 @@ import tempfile
 import threading
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 if RUNTIME_DIR not in sys.path:
@@ -50,7 +52,7 @@ def reset():
 
 # 画面への出し方はその場で呼ぶ（Clock の代わり）。
 shown_texts = []
-stalls._on_main = lambda fn: (fn(), True)[1]
+stalls._on_main = lambda fn, delay=0: (fn(), True)[1]
 stalls.log = lambda *a, **k: None
 stalls.log_exc = lambda *a, **k: None
 
@@ -242,7 +244,7 @@ check("response_from_llm に失敗の印を書く", stalls.is_failed(written)
       and written.manager_name == "random_quest" and "grammar" in written.summary, written)
 check("待っている呼び出しに失敗を渡す", token["failure"] and "grammar" in token["failure"],
       token["failure"])
-check("本文に出す", APP["app"].texts and "LLM への依頼が失敗した（random_quest）"
+check("本文に出す", APP["app"].texts and "AI の応答を受け取れなかった（random_quest）"
       in APP["app"].texts[-1], APP["app"].texts)
 check("送信の死だけでは待機を終えない", not finished)
 stalls.end_call(token)
@@ -282,7 +284,7 @@ stalls.end_call(other)
 print("呼んだ側と諦め")
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     generation = "gen"
     runtime_dir = ""
 
@@ -294,9 +296,6 @@ class Ctx(object):
             self.wrapped[target] = func
             return func
         return decorator
-
-    def superseded(self):
-        return False
 
 
 ctx = Ctx()
@@ -466,6 +465,41 @@ crash_in("Thread-7 (send_request_on_id)", anthropic_400, send_traceback(body))
 check("送信スレッドの死は送信の扱いへ", stalls.is_failed(response_of(body)) and not finished)
 
 
+reset()
+finished[:] = []
+APP["app"] = App(enabled=False)
+def spec_button(text, cls_name):
+    return {"text": text, "spec": types.SimpleNamespace(cls_name=cls_name, args=[])}
+
+
+START, CANCEL = spec_button("受ける", "QuestStartManager"), spec_button("やめとく", "JustSetButtonToNormalPhase")
+APP["app"].buttons = [START, CANCEL]
+crash_in("Thread-8 (start_narration)", stalls.LLMRequestFailed("quest_starter", "x"))
+check("依頼の開始の語りの死も待機を終える",
+      finished == [APP["app"]] and "選択肢を戻した" in APP["app"].texts[-1], APP["app"].texts)
+check("やり直しの「受ける」だけを残す（依頼先で「やめとく」を押すと選択肢の無い画面になる）",
+      APP["app"].buttons == [START], APP["app"].buttons)
+
+reset()
+APP["app"] = App(enabled=False)
+APP["app"].buttons = [CANCEL]
+crash_in("Thread-8 (start_narration)", KeyError("1"))
+check("「受ける」が無ければ選択肢はそのまま", APP["app"].buttons == [CANCEL] and APP["app"].is_button_enabled)
+
+reset()
+APP["app"] = App(enabled=False)
+APP["app"].buttons = [START, CANCEL]
+crash_in("Thread-8 (execute)", KeyError("1"))
+check("ほかの行動の死では選択肢を減らさない", APP["app"].buttons == [START, CANCEL])
+
+reset()
+finished[:] = []
+APP["app"] = App(enabled=False)
+crash_in("Thread-9 (generate_images)", stalls.LLMRequestFailed("portrait", "x"))
+check("待機を終えないスレッドの頼みの失敗では、選択肢を戻したと書かない",
+      not finished and not APP["app"].texts, APP["app"].texts)
+
+
 # --------------------------------------------------------------------------
 print("世界作成の画面")
 
@@ -540,7 +574,7 @@ stalls.begin_call("create_settlement_detail")
 crash_in("Thread-64 (send_request_on_id)", anthropic_400,
          send_traceback(body, manager="create_settlement_detail"))
 check("世界作成の画面での送信の死は文の欄に出す（add_text で落ちない）",
-      "LLM への依頼が失敗した" in screen.world_generate_check_label.text and not screen.finished,
+      "AI の応答を受け取れなかった" in screen.world_generate_check_label.text and not screen.finished,
       screen.world_generate_check_label.text)
 
 reset()

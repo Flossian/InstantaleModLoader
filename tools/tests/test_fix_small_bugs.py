@@ -25,6 +25,8 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 if RUNTIME_DIR not in sys.path:
@@ -52,7 +54,7 @@ def load():
     return module
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     def __init__(self):
         self.hooks = {}
         self.options = {}
@@ -63,16 +65,7 @@ class FakeCtx(object):
     def logger(self, _name, **_options):
         return self.lines.append
 
-    def log(self, text, level="INFO"):
-        self.logs.append((level, text))
-
     mod_name = "152_fix_small_bugs"
-
-    def log_exc(self, text):
-        self.errors.append(text)
-
-    def superseded(self):
-        return False
 
     def wrap(self, target, **options):
         def decorate(fn):

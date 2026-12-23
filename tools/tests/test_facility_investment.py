@@ -37,9 +37,10 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 
 if RUNTIME_DIR not in sys.path:
@@ -52,19 +53,7 @@ from instantale_modloader import holdings as holdings_window, hudicons  # noqa: 
 from instantale_modloader import state as loader_state          # noqa: E402
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot pick *{}: {}".format(suffix, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_facility_investment")
+MOD = find_entry("_facility_investment")
 failures = []
 
 
@@ -418,7 +407,6 @@ class InstantaleApp:
         return self.facility_screen()
 
 
-
 class FakeLLM(object):
     """`scripts.llm.llm_manager` の代わり（`create_model` + `send_request`）。
 
@@ -458,47 +446,13 @@ class FakeLLM(object):
         cls.answers = []
         cls.calls = []
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self, out_dir):
         self.out_dir = out_dir
         self.state_dir = os.path.join(out_dir, "state")
         self.hooks = {}
         self.errors = []
         self.logs = []
-
-    _mod = None
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    # 鍵ごとに1回だけ書く関数も本物を借りる
-    def once(self, write, *args, **kw):
-        return ml.ModContext.once(self, write, *args, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
-
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def write_text(self, path, text):
-        return ml.write_text(path, text, report=self.log_exc)
 
     def wrap(self, target, **kw):
         """同じ対象に何本でも積む（この MOD と2つの関所が同じ場面を包む）。"""

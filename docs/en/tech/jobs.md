@@ -51,10 +51,11 @@ There is no function for MODs to call.
 
 | Thread that terminated | What is done |
 |---|---|
-| LLM sending (`send_request_on_id` / `send_request_with_no_structure_on_id`) | Shows "The LLM request failed (name of the request): error", and ends the wait by making the waiting `send_request` raise an exception |
+| LLM sending (`send_request_on_id` / `send_request_with_no_structure_on_id`) | Shows "Could not get the AI's response (name of the request): error", and ends the wait by making the waiting `send_request` raise an exception |
 | An action (`execute` / `generate_npc_detail_and_ready`) | Shows "Processing stopped partway: exception (the MOD it went through)", and ends the wait with `scripts.functions.finish_button_load(app)`. If a failed send was the cause, shows "This action was interrupted" |
+| The narration at the start of a quest (`start_narration`, started by `QuestStartManager`) | Same as an action, except that only choices calling `QuestStartManager` (`受ける`, Accept) are kept (1.25.0). The protagonist has already been moved to the quest site at this point, and pressing `やめとく` (Decline) leads to a screen with no choices |
 | World creation (`generate_world` / `check_violation_thread`) | Shows the reason in the text field of the world creation screen, and makes Generate (`生成する`) pressable again |
-| Anything else (image generation and so on) | Only shows "Background processing stopped: …" |
+| Anything else (image generation and so on) | Only shows "Background processing stopped: …". If a failed send was the cause, nothing is shown beyond the message for the send |
 
 - Every line in the story text starts with `［MOD ローダ］` (`[MOD Loader]` in English)
 - "The MOD it went through" is the innermost MOD in the traceback
@@ -83,4 +84,4 @@ The verification is in VERIFICATION.md [§3.92](../../verification/3.92.md), and
 | The wait is ended only when `is_button_enabled` is falsy | If the buttons are enabled, nothing is waiting |
 | The hook on `should_give_up` checks at every request whether it has been applied | The send module is not imported until the first request |
 
-<!-- ja-source: 0=da39a3ee5e 1=9df6ae10a0 2:5.5=0860cb2cd0 3:5.12=8ee527b31d 4=0b5561fee6 5=ba08f3cefd -->
+<!-- ja-source: 0=da39a3ee5e 1=9df6ae10a0 2:5.5=0860cb2cd0 3:5.12=d144dd5341 4=0b5561fee6 5=ba08f3cefd -->

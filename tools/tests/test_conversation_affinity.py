@@ -28,16 +28,16 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 STATE_DIR = os.path.join(OUT_DIR, "state_conversation_affinity")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import talk_affinity         # noqa: E402
 
 MOD_NAME = "conversation_affinity_mod"
@@ -47,19 +47,7 @@ EN_RESOLVER = "scripts.llm.english.llm_manager:conversation_resolver"
 SEND = "scripts.llm.llm_manager:send_request"
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find exactly one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_conversation_affinity")
+MOD = find_entry("_conversation_affinity")
 failures = []
 
 
@@ -138,22 +126,12 @@ class InstantaleApp:
 APP = None
 
 
-class FakeCtx:
-    _mod = None
-
+class FakeCtx(BaseCtx):
     def __init__(self):
         self.out_dir = OUT_DIR
         self.state_dir = STATE_DIR
         self.hooks = {}
         self.errors = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
 
     def state_path(self, *parts):
         path = os.path.join(self.state_dir, *parts)
@@ -163,26 +141,8 @@ class FakeCtx:
     def log(self, *a, **k):
         pass
 
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
     def resolve(self, target):
         return None, None, object()         # 別名はもう生えている
-
-    def superseded(self):
-        return False
-
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 #: 送信の境目に来た `(manager_name, message, structure)`。

@@ -14,16 +14,15 @@
                戦闘の1手（会心・貫通・特効・吸収・毒刃・怯み）。319 の有無に依らない形（get_instant_damage の戻りに足す）
 """
 import importlib.util
-import io
-import json
 import os
 import random
 import sys
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test",
                                         "equipment_bonuses"))
 
@@ -41,18 +40,6 @@ def check(name, cond, detail=""):
           + ((" -- " + str(detail)) if detail and not cond else ""))
     if not cond:
         failures.append(name)
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 def load(name, folder, path):
@@ -81,7 +68,7 @@ class Person(object):
         self.equipments = {}
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _mod = "411_equipment_bonuses"
     mod_name = _mod      # 本物の ctx.mod_name と同じく MOD のフォルダ名（窓口に名乗る持ち主名）
 
@@ -92,19 +79,8 @@ class FakeCtx:
         self.errors = []
         self.logs = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg, level="INFO"):
         self.logs.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def wrap(self, target, **kw):
         def decorator(func):
@@ -315,7 +291,6 @@ check("吸収の出どころを 308 へ控える", ui.take_damage_notes("主人�
 check("毒刃と怯みが敵の status に付く", set(foe.status) == {"毒刃", "怯み"}, foe.status)
 check("画面に会心・特効が出て、吸収の行は 411 から出さない",
       said and "会心" in said[-1] and "特効: 無傷" in said[-1] and "吸収" not in said[-1], said)
-
 
 
 def guard_turn(self, key, side, action):

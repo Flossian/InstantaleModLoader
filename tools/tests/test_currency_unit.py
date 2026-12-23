@@ -31,31 +31,17 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx, find_mod
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 RUNTIME_DIR = os.path.join(ROOT, "runtime")
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 from instantale_modloader import status_text, ui        # noqa: E402
-
-
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD_PATH = find_mod("_currency_unit")
@@ -269,7 +255,7 @@ def revert_hud():
     FakeHUD.USES_VALUE = True
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """`apply(ctx)` が使うぶんだけの ctx。"""
 
     def __init__(self, languages, client, manager, out_dir):
@@ -290,42 +276,10 @@ class FakeCtx(object):
         import traceback
         self.errors.append(msg + "\n" + traceback.format_exc())
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # 読みは本物の `read_json` をそのまま借りる（`WorldStore.load` が呼ぶ）。
-    def read_json(self, path, default=None):
-        import instantale_modloader as ml
-        return ml.read_json(path, default, report=self.log_exc)
-
-    _mod = None
-
     # 本物の `ctx.mod_name` は mod のフォルダ名。偽物は mod_dir から作る。
     @property
     def mod_name(self):
         return os.path.basename(self.mod_dir)
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、検査だけが別のログ処理を通ることになる。
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def once(self, write, *args, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.once(self, write, *args, **kw)
-
-    # 警告も本物の `ctx.warner` を借りる（1度しか出さない側の作りを検査に通すため）。
-    def warner(self, tag):
-        import instantale_modloader as _ml
-        return _ml.ModContext.warner(self, tag)
 
     def _owner_of(self, target):
         """`(持ち主, メソッドか)` を返す。"""
@@ -360,9 +314,6 @@ class FakeCtx(object):
         owner, _is_method = self._owner_of(target)
         name = target.partition(":")[2].rsplit(".", 1)[-1]
         return owner, name, getattr(owner, name, None)
-
-    def superseded(self):
-        return False
 
 
 def arm(out_dir, long_name="円", short_name="円", prompts=True,

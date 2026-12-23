@@ -33,9 +33,10 @@ import os
 import sys
 from typing import List, Union
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
@@ -46,18 +47,7 @@ SEND = "scripts.llm.llm_manager_world_generate:send_request"
 LOG_NAME = "prompt_errors.log"
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        return os.path.join(folder, json.load(fh)["entry"])
-
-
-MOD = find_mod("_fix_prompt_errors")
+MOD = find_entry("_fix_prompt_errors")
 failures = []
 
 
@@ -165,43 +155,18 @@ def slot(ward, name):
 
 
 # ---------------------------------------------------------------- 偽の ctx
-class FakeCtx:
-    _mod = None
-
+class FakeCtx(BaseCtx):
     def __init__(self):
         self.out_dir = OUT_DIR
         self.hooks = {}
         self.errors = []
         self.lines = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def once(self, write, *args, **kw):
-        return ml.ModContext.once(self, write, *args, **kw)
-
     def log(self, message, level="INFO"):
         self.lines.append((level, message))
 
-    def log_exc(self, message):
-        self.errors.append(message)
-
     def resolve(self, target):
         return None, None, object()         # 別名はもう生えている
-
-    def superseded(self):
-        return False
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def fresh():

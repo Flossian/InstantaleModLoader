@@ -144,10 +144,6 @@ check("武器は攻撃力・防具は防御力", rules.stat_key("weapon") == "�
 check("回復薬は鍛えられない", not rules.forgeable({"item_type": "healing_item"}))
 check("補正の行に攻撃力と値段を出さない",
       rules.bonus_rows({"item_detail": "x", "攻撃力": 3, "売価": 9, "器用": "+4"}) == ["器用 +4"])
-sword, armor = object(), object()
-worn = rules.worn_ids({"weapon": "12", "wearable": armor, "a": True, "b": None, "c": "999"}, {"12": sword, "13": armor})
-check("装備中: ロード直後の id の文字列は持ち物から引き当てる", worn == {id(sword), id(armor)}, worn)
-check("装備中: 辞書でなければ空", rules.worn_ids(None, {"12": sword}) == set())
 
 print("品の鍵（英語の世界）")
 ja_attrs = {"item_detail": "small_weapon", "攻撃力": 30, "売価": 90, "器用": "+2"}
@@ -298,6 +294,73 @@ for function_name in ("ask_favorite", "finish_line"):
 names = calls_in("ask_favorite", "ui", "facility_name")
 check("ask_favorite: 店の名前を切らない", names and all(
     any(kw.arg == "limit" and is_none(kw.value) for kw in call.keywords) for call in names), len(names))
+
+print("主の立ち絵")
+import tempfile  # noqa: E402
+
+with tempfile.TemporaryDirectory() as _folder:
+    _file = os.path.join(_folder, "face.png")
+    open(_file, "wb").close()
+    _smith = types.SimpleNamespace(image_src={"face": _file, "fullbody": os.path.join(_folder, "gone.png")})
+    check("ファイルが在る絵はパスを返す", mod.image_of(_smith, "face") == _file)
+    check("パスがあってもファイルが無ければ None（白い四角を出さない）", mod.image_of(_smith, "fullbody") is None)
+check("描かれていない人物は None", mod.image_of(types.SimpleNamespace(image_src={"face": None}), "face") is None
+      and mod.image_of(types.SimpleNamespace(image_src=None), "face") is None and mod.image_of(None, "face") is None)
+
+print("ゲームが強化のウィンドウを直に開くとき")
+from modkit import BaseCtx  # noqa: E402
+
+with tempfile.TemporaryDirectory() as _folder:
+    class Ctx(BaseCtx):
+        generation = "test"
+        out_dir = state_dir = _folder
+        mod_dir = FOLDER
+
+        def logger(self, _name):
+            return self.logs.append
+
+        def superseded(self):
+            return False
+
+    ctx = Ctx()
+    _kept = {name: getattr(mod.ui, name) for name in ("facility_type_of", "current_facility", "facility_owner", "find_hud")}
+    _toggle_open = mod.panels.Toggle.open
+    opened = []
+    try:
+        mod.panels.Toggle.open = lambda _self, app_, _make: opened.append(app_) or True
+        mod.apply(ctx)
+        toggle = ctx.hooks[mod.GAME_WINDOW_TARGET]
+        calls = []
+
+        def game(app, *args):
+            calls.append(args)
+            return "game"
+
+        here = {"type": mod.BLACKSMITH_TYPE}
+        owner = types.SimpleNamespace(name="ブラム", experience_level=10, image_src=None, relationship=None, config={})
+        mod.ui.current_facility = lambda _app: types.SimpleNamespace(id="1", name="店")
+        mod.ui.facility_type_of = lambda _facility: here["type"]
+        mod.ui.facility_owner = lambda _app, _facility: ("7", owner)
+        app = types.SimpleNamespace(is_popup_window_opened=False)
+        hud = types.SimpleNamespace(visible_reinforcement_inventory_data={"TorF": False})
+        mod.ui.find_hud = lambda _app: hud
+        got = toggle(game, app, 0.01)
+        check("鍛冶屋で開くときは、ゲームのウィンドウを出さず鍛冶場を開く",
+              got is None and calls == [] and opened == [app] and ctx.errors == [], (got, calls, opened, ctx.errors))
+        app.is_popup_window_opened = True
+        hud.visible_reinforcement_inventory_data = {"TorF": True, "inventory": {}}
+        check("閉じるときはゲームの処理のまま", toggle(game, app) == "game" and calls == [()] and len(opened) == 1, calls)
+        hud.visible_reinforcement_inventory_data = {"TorF": False, "inventory": {}}
+        check("ほかのウィンドウの印が立ったまま残っていても、開くときは鍛冶場を開く",
+              toggle(game, app, 0.01) is None and calls == [()] and len(opened) == 2, (calls, opened))
+        app.is_popup_window_opened = False
+        opened.pop()
+        here["type"] = "general_store"
+        check("鍛冶屋でなければゲームの処理のまま", toggle(game, app, 0.01) == "game" and len(opened) == 1, calls)
+    finally:
+        mod.panels.Toggle.open = _toggle_open
+        for name, fn in _kept.items():
+            setattr(mod.ui, name, fn)
 
 print()
 if failures:

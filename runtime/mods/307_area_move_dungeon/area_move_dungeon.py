@@ -460,7 +460,7 @@ def apply(ctx):
             choices.repaint(app)
             return
 
-        options = state["options"] or world.move_options(getattr(app, "buttons", None))
+        options = state["options"] or ui.area_move_options(getattr(app, "buttons", None))
         state["options"] = None
         if not options:
             write("start: no AreaMoveManager button on this screen; aborting")
@@ -760,7 +760,7 @@ def apply(ctx):
         ゲームが作った移動のボタンには一切触らない。
         読むだけ（`args` を控える）。置くのは「やめる」の手前。無ければ末尾。
         """
-        options = world.move_options(view.buttons)
+        options = ui.area_move_options(view.buttons)
         if not options:
             return None             # 移動の確認画面ではない（or 構成が変わった）
         seen = [(entry.get("text"), opts) for entry, opts in options]

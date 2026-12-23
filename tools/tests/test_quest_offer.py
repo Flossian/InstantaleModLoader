@@ -27,9 +27,10 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 # mod は `instantale_modloader.ui` を使う（ゲームの中では runtime/ が
 # sys.path に入っている）。
@@ -42,23 +43,8 @@ from instantale_modloader import ui as mlui            # noqa: E402
 from instantale_modloader import gates, modnpc         # noqa: E402
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_quest_from_conversation")
-PARTY_MOD = find_mod("_leave_party_in_conversation")
+MOD = find_entry("_quest_from_conversation")
+PARTY_MOD = find_entry("_leave_party_in_conversation")
 
 failures = []
 
@@ -335,7 +321,7 @@ def install_fake_kivy():
     return clock
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self, out_dir):
         self.out_dir = out_dir
         # 本番と同じく**別のフォルダ**にする（ローダの `state_dir`）。
@@ -349,49 +335,12 @@ class FakeCtx:
         # 本物の ctx.mod_name と同じく MOD のフォルダ名（窓口に名乗る持ち主名）
         self.mod_name = os.path.basename(os.path.dirname(MOD))
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
     def log(self, msg):
         pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    # 本物の `ctx.write_json` / `write_text` と同じものを使う。
-    # ここを自前の open(..., "w") にすると、
-    # テストだけが「壊れない書き方」を通らなくなる。
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def write_text(self, path, text):
-        return ml.write_text(path, text, report=self.log_exc)
 
     def read_json(self, path, default=None):
         self.reads.append(os.path.basename(path))
         return ml.read_json(path, default, report=self.log_exc)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def load_mod(path=MOD, name="quest_offer_mod"):

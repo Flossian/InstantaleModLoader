@@ -177,6 +177,8 @@ MOD が所有する NPC と施設は `modnpc`（[§5.7](modnpc.md)）と `modfac
 | 寸法を取得する・比較する | `rect_of` / `same_rect` / `numbers` / `close_enough` |
 | 文字列をレイアウトした高さと行数 | `text_height` / `text_lines` |
 | 同じファイル名で上書きされた画像を読み直す | `reload_image` |
+| 左右の選択肢の列の間にウィジェットを置く | `choice_area` |
+| 会話の外で、キャラクターの立ち絵を表示する・消す | `Portrait` |
 
 LLM（[§5.3](llm.md#53-llm-の共通モジュールllm)）:
 
@@ -195,6 +197,7 @@ LLM（[§5.3](llm.md#53-llm-の共通モジュールllm)）:
 | 好感度 | `npcs.affinity_value` / `affinity_of` / `set_affinity` | GAME.md [§2.25](../game/conversation.md#225-会話の記憶current_log--relationship--life_log) |
 | 生死・人生の記録・好感度の項目 | `npcs.is_dead` / `life_log` / `life_log_text` / `player_row` | [§5.15](game-data.md#515-キャラクターの情報の取得instantale_modloadernpcs) |
 | 装備中のアイテム | `equipment.worn` | [§3.3.6](equipment.md) |
+| 持ち物の一覧から除外する、装備中のアイテム | `equipment.worn_ids` | [§3.3.6](equipment.md) |
 | 曲の保存場所と戦闘曲の判別 | `sounds` | [§5.10](game-data.md#510-bgminstantale_modloadersounds) |
 | 画像生成の方式 | `imagegen` | [§5.11](images.md#511-画像生成imagegen) |
 | 画面の言語・世界の言語に応じた文の選択 | `i18n` | [§5.17](i18n.md) |

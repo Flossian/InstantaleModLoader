@@ -76,6 +76,7 @@ assets/                   画像の元データ。リポジトリにだけ含め
 | ファイル | 役割 | 配布 |
 |---|---|---|
 | `gui.py` | MOD の一覧・適用順・ON/OFF・設定・更新、ゲームの起動と注入 | ○ |
+| `gui_theme.py` / `gui_update.py` | `gui.py` の配色とフォント / 更新の確認・リリースノート・zip の展開 | ○ |
 | `injector.py` | 注入（`--unload` で解除。[§3.10](lifecycle.md#310-パッチを解除するunload)） | ○ |
 | `watcher.py` / `watch.bat` | ゲームの起動を監視して自動で注入する。GUI は無い（§1.4） | ○ |
 | `logrotate.py` | ログの世代管理（§1.5） | ○ |
@@ -96,6 +97,7 @@ assets/                   画像の元データ。リポジトリにだけ含め
 | `draw_hud_icons.py` / `make_*_icon*.py` | アイコンの画像を生成する | |
 | `rebalance_saved_bgm.py` | 既存のセーブの BGM の偏りを修正する（`104_` 用） | |
 | `drive/` | 実行中のゲームを外部から操作する（[§2.2](workflow.md#22-編集ループ)） | |
+| `tests/modkit.py` | テストが共有する関数と、`ctx` の代わりのクラス | |
 | `tests/test_*.py` | ゲームを使わずに実行できるテスト（[§2.1](workflow.md#21-手順)） | |
 
 ### ローダ本体（`runtime/instantale_modloader/`）
@@ -114,6 +116,9 @@ assets/                   画像の元データ。リポジトリにだけ含め
 | `drift.py` | ゲームの更新で MOD が動作しなくなったことを検出する | [§5.13](game-data.md#513-ゲームの更新の監視instantale_modloaderdrift) |
 | `stalls.py` | ワーカースレッドが例外で終了したときに、ゲームの待機状態を終了する | [§5.12](jobs.md#512-ワーカースレッドが異常終了したときの待機instantale_modloaderstalls) |
 | `title_version.py` | タイトル画面にバージョンを表示する | [§5.14](game-data.md#514-タイトル画面のバージョン表示instantale_modloadertitle_version) |
+| `_discovery.py` / `_lifecycle.py` | `__init__.py` の一部。MOD の検索・適用順・`mod.json` の読み取り / 起動・再適用・取り外し | |
+| `_ui_screen.py` / `_ui_title.py` / `_ui_party.py` | `ui.py` の一部。`Screen` / タイトル画面 / パーティの名簿。MOD は `ui` から使う | |
+| `_llm_send.py` / `_modnpc_talk.py` | `llm.py` の一部（送信関数の差し替え） / `modnpc.py` の一部（会話中のセーブ）。MOD は `llm`・`modnpc` から使う | |
 | `_kinds.py` / `_layered.py` / `_savecopy.py` | 内部用。MOD は使わない | |
 
 MOD が呼ぶモジュール（[§5](../TECH.md#5-共通モジュール)）:

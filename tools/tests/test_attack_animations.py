@@ -14,8 +14,6 @@
              RGBA で frame_000.png から並ぶ。設定の画風が知らない値なら控えめに倒す
 """
 import importlib.util
-import io
-import json
 import os
 import shutil
 import struct
@@ -24,27 +22,15 @@ import tempfile
 import typing
 import weakref
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml            # noqa: E402
-
-
-def find_mod(suffix):
-    """mod は番号を除いた名前で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot pin *{}: {}".format(suffix, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD_PATH = find_mod("_attack_animations")
@@ -62,7 +48,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     """ローダの `ctx` の代わり。`wrap` は対象ごとに関数を控えるだけ。"""
 
     def __init__(self, out_dir, mod_dir, game_dir):
@@ -76,15 +62,6 @@ class Ctx(object):
         self.errors = []
         self.notes = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        parent = os.path.dirname(path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        return path
-
-    _mod = None
-
     def logger(self, name, **kw):
         real = ml.ModContext.logger(self, name, **kw)
 
@@ -93,20 +70,8 @@ class Ctx(object):
             return real(message)
         return write
 
-    def log(self, message, level="INFO"):
-        pass
-
-    def log_exc(self, message):
-        self.errors.append(message)
-
     def resolve(self, target):
         return (None, None, object())
-
-    def wrap(self, target, required=True, safe=False, alias_scan=True):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
 
 class Clock(object):
@@ -328,7 +293,6 @@ if pydantic is not None:
     gc.collect()
     check("使い終えた型は控えから押し出されたら回収される", turn_ref() is None and wide_ref() is None,
           (turn_ref(), wide_ref()))
-
 
 
 class Recorder(object):

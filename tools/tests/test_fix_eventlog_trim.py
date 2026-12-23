@@ -14,6 +14,8 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MOD_PATH = os.path.join(RUNTIME_DIR, "mods", "103_fix_eventlog_trim", "fix_eventlog_trim.py")
@@ -31,26 +33,12 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-class FakeCtx(object):
-    def __init__(self, out_dir):
-        self.out_dir = out_dir
-        self.hooks = {}
-        self.errors = []
-
-    def wrap(self, target, **_kw):
-        def decorator(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorator
-
+class FakeCtx(BaseCtx):
     def logger(self, _name):
         return lambda line: None
 
     def log(self, *_a, **_k):
         pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
 
 def main():

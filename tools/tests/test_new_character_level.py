@@ -26,14 +26,14 @@
 """
 import importlib.util
 import io
-import json
 import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 # 失敗したときは記録の中身をそのまま出す。
 # cp932 のコンソールに出せない文字が混ざっていても試験自体は落とさない（落とすと本当の失敗が読めなくなる）。
@@ -46,22 +46,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_fix_new_character_level")
+MOD = find_entry("_fix_new_character_level")
 
 failures = []
 
@@ -153,38 +138,15 @@ def install_fakes(with_functions=True):
 
 
 # ------------------------------------------------------- 偽の ctx とフック
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self, out_dir):
         self.out_dir = out_dir
         self.hooks = {}
         self.errors = []
         self.notes = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg, level="INFO"):
         self.notes.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def load_mod():

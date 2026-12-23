@@ -23,6 +23,8 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "251_probe_language")
@@ -34,7 +36,6 @@ if RUNTIME_DIR not in sys.path:
 # ゲームの設定（config.json）を読みに行く先を、検査の置き場へ向ける
 os.environ["IML_INSTANTALE_DATA"] = os.path.join(OUT_DIR, "data")
 
-import instantale_modloader as ml                      # noqa: E402
 
 failures = []
 
@@ -131,7 +132,7 @@ class Spec(object):
 
 
 # ------------------------------------------------------------ 偽の ctx
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     _mod = "251_probe_language"
     generation = 7
 
@@ -145,29 +146,9 @@ class FakeCtx(object):
     def superseded(self):
         return self.stop
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def jsonl(self, name, **kw):
-        return ml.ModContext.jsonl(self, name, **kw)
-
-    def write_json(self, path, data, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
     def on_ready(self, fn, key=None, **kw):
         self.ready.append((key, fn))
         return True
-
-    def log(self, msg, level="INFO"):
-        pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def wrap(self, target, **kw):
         """本物と同じく、対象を差し替えて `func(orig, ...)` を呼ばせる（無い対象は飛ばす）。"""

@@ -18,6 +18,8 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -77,8 +79,7 @@ def check(name, cond, detail=""):
 
 
 # ---------------------------------------------------------------- 偽物
-class Ctx(object):
-    _mod = None
+class Ctx(BaseCtx):
     # 本物の `ctx.mod_name` と同じく mod のフォルダ名（窓口に名乗る持ち主）
     mod_name = "347_conversation_expressions"
 
@@ -89,11 +90,6 @@ class Ctx(object):
         self.notes = []
         self.generation = "test"
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
     def logger(self, name, **kw):
         real = ml.ModContext.logger(self, name, **kw)
 
@@ -101,21 +97,6 @@ class Ctx(object):
             self.notes.append(str(message))
             return real(message)
         return write
-
-    def log(self, message, level="INFO"):
-        pass
-
-    def log_exc(self, message):
-        self.errors.append(message)
-
-    def superseded(self):
-        return False
-
-    def wrap(self, target, required=True, safe=False, alias_scan=True):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
 
 registered = {}
@@ -147,8 +128,15 @@ pydantic = types.ModuleType("pydantic")
 pydantic.Field = FakeField
 
 
-def create_model(name, __base__=None, **fields):
+#: 欄が欠けたときに埋める検証（`llm.extend_structure` の `missing`）。本物は classmethod にはクラスを渡し、
+#: 素の関数には (答え, ValidationInfo) を渡すので、classmethod だけを受ける。
+fills = []
+pydantic.model_validator = lambda mode: lambda fn: fn.__get__(None, object) if isinstance(fn, classmethod) else None
+
+
+def create_model(name, __base__=None, __validators__=None, **fields):
     made.append((name, __base__, fields))
+    fills[:] = list((__validators__ or {}).values())
     return type(name, (__base__,), {"model_fields": dict(__base__.model_fields, **fields)})
 
 
@@ -269,6 +257,10 @@ try:
     field = made[-1][2]["expression"]
     check("表情の欄は str で受け（一覧に無い値で返事ごと検証に落とさない）、説明つき",
           field[0] is str and field[1].description == MOD.GUIDE, field)
+    lacking = {"content_violation": False, "action": {}}
+    check("欄の無い返事は空で埋め、ふだんの顔になる（返事ごと検証に落とさない）",
+          [fill(lacking) for fill in fills] == [dict(lacking, expression="")]
+          and MOD.expression_of(fills[0](lacking)) == expressions.NEUTRAL, fills)
     on_prompt({"site": "conversation_facilitator", "npc_id": "8", "args": {"response_prompt_instruction": ""}})
     send(orig, "conversation_facilitator", [], Response)
     check("同じ型は作り直さない", passed[-1] is widened and len(made) == 1, len(made))

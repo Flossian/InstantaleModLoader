@@ -41,6 +41,8 @@ import sys
 import tempfile
 import traceback
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir))
 RUNTIME_DIR = os.path.join(ROOT, "runtime")
@@ -161,46 +163,12 @@ class App:
         self.saves += 1
 
 
-class FakeCtx:
-    def __init__(self, out_dir, state_dir):
-        self.out_dir = out_dir
-        self.state_dir = state_dir
-        self.hooks = {}
-        self.errors = []
-        self.logs = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    _mod = None
+class FakeCtx(BaseCtx):
     # 本物の ctx は apply() の間、フォルダ名を返す（窓口に名乗る名前）。
     mod_name = os.path.basename(MOD_DIR)
 
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def read_json(self, path, default=None):
-        import instantale_modloader as _ml
-        return _ml.read_json(path, default, report=self.log_exc)
-
-    def write_json(self, path, data):
-        import instantale_modloader as _ml
-        return _ml.write_json(path, data, report=self.log_exc)
-
     def resolve(self, target):
         return None, None, None
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
 
     def log_exc(self, msg):
         # 例外の中身まで控える。名前だけだと、落ちた検査から原因へ辿れない。

@@ -23,26 +23,14 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "labor_overhaul"))
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
-
-
-def find_mod(suffix):
-    """mod を番号を除いた名前で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot pick *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD = find_mod("_labor_overhaul")
@@ -291,7 +279,7 @@ def install_fake_functions():
     sys.modules["scripts.functions"] = module
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self, out_dir):
         self.out_dir = out_dir
         self.hooks = {}
@@ -299,32 +287,9 @@ class FakeCtx:
         self.logs = []
         self.generation = object()
 
-    _mod = None
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
     def log_exc(self, msg):
         import traceback
         self.errors.append(msg + "\n" + traceback.format_exc())
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
-
-    def superseded(self):
-        return False
 
     @property
     def state_dir(self):
@@ -2067,30 +2032,34 @@ check("日本語: 仕事の説明は原文のまま", view.t(rules.OFFICE_JOBS[0
 print("\n[英語] 札の題と行の値は、欄に収まらなければ下限まで字を縮める（日本語は縮めない）")
 window = load_mod().window
 panels_mod = window.panels
-saved_width = window._text_width
-#: 字の幅の代わり（1字 10px に字の大きさの倍率を掛ける。Kivy 抜きで縮め方だけを見る）
-window._text_width = lambda kit, text, scale, **_kw: len(text or "") * 10.0 * scale
-try:
-    check("日本語: 縮める下限は無い", window._shrink_floor(0) is None and window._shrink_floor(1) is None)
-    check("日本語: 収まらなくても字の大きさはそのまま",
-          window._fitting_scale(None, "x" * 50, panels_mod.NAME, 300, window._shrink_floor(0)) == panels_mod.NAME)
-    with i18n.override("en"):
-        title_floor, value_floor = window._shrink_floor(0), window._shrink_floor(1)
-        check("英語: 縮める下限は題が META・行の値が TICK",
-              (title_floor, value_floor) == (panels_mod.META, panels_mod.TICK), (title_floor, value_floor))
-        check("英語: 収まる文は縮めない",
-              window._fitting_scale(None, "x" * 20, panels_mod.NAME, 300, title_floor) == panels_mod.NAME)
-        fitted = window._fitting_scale(None, "x" * 30, panels_mod.NAME, 300, title_floor)
-        check("英語: 少しはみ出す文は欄に収まる大きさへ縮める",
-              title_floor < fitted < panels_mod.NAME and 30 * 10.0 * fitted <= 300, fitted)
-        check("英語: 大きくはみ出す文は下限で止める（残りは「…」で詰める）",
-              window._fitting_scale(None, "x" * 80, panels_mod.META, 300, value_floor) == value_floor)
-    # 表に無い言語は MOD の画面の文が英語の訳で出るので英語の下限（前の版は縮めなかった）
-    with i18n.override("zh-Hant"):
-        check("表に無い言語: 縮める下限は英語と同じ",
-              (window._shrink_floor(0), window._shrink_floor(1)) == (panels_mod.META, panels_mod.TICK))
-finally:
-    window._text_width = saved_width
+
+
+class WidthKit(object):
+    """字の幅の代わり（1字 10px に字の大きさの倍率を掛ける。Kivy 抜きで縮め方だけを見る）。"""
+
+    @staticmethod
+    def text_width(text, scale):
+        return len(text or "") * 10.0 * scale
+
+
+check("日本語: 縮める下限は無い", window._shrink_floor(0) is None and window._shrink_floor(1) is None)
+check("日本語: 収まらなくても字の大きさはそのまま",
+      window._fitting_scale(WidthKit, "x" * 50, panels_mod.NAME, 300, window._shrink_floor(0)) == panels_mod.NAME)
+with i18n.override("en"):
+    title_floor, value_floor = window._shrink_floor(0), window._shrink_floor(1)
+    check("英語: 縮める下限は題が META・行の値が TICK",
+          (title_floor, value_floor) == (panels_mod.META, panels_mod.TICK), (title_floor, value_floor))
+    check("英語: 収まる文は縮めない",
+          window._fitting_scale(WidthKit, "x" * 20, panels_mod.NAME, 300, title_floor) == panels_mod.NAME)
+    fitted = window._fitting_scale(WidthKit, "x" * 30, panels_mod.NAME, 300, title_floor)
+    check("英語: 少しはみ出す文は欄に収まる大きさへ縮める",
+          title_floor < fitted < panels_mod.NAME and 30 * 10.0 * fitted <= 300, fitted)
+    check("英語: 大きくはみ出す文は下限で止める（残りは「…」で詰める）",
+          window._fitting_scale(WidthKit, "x" * 80, panels_mod.META, 300, value_floor) == value_floor)
+# 表に無い言語は MOD の画面の文が英語の訳で出るので英語の下限（前の版は縮めなかった）
+with i18n.override("zh-Hant"):
+    check("表に無い言語: 縮める下限は英語と同じ",
+          (window._shrink_floor(0), window._shrink_floor(1)) == (panels_mod.META, panels_mod.TICK))
 
 print("\n失敗 {} 件".format(len(failures)))
 if failures:

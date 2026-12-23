@@ -45,6 +45,8 @@ import threading
 import time
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir))
 sys.path.insert(0, os.path.join(ROOT, "runtime"))
@@ -65,18 +67,13 @@ def check(label, ok, detail=""):
         print("  FAIL " + label + ((" :: " + str(detail)) if detail else ""))
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """`ctx` のうち `WorldStore` / `Worker` が使う分だけ。"""
 
     def __init__(self, root):
         self.state_dir = os.path.join(root, "state")
         self.errors = []
         self.reads = []
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
 
     def read_json(self, path, default=None):
         self.reads.append(path)
@@ -97,9 +94,6 @@ class FakeCtx(object):
             return True
         except Exception:
             return False
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
 
 # ---------------------------------------------------------------- WorldStore

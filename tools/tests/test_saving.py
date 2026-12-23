@@ -11,6 +11,8 @@ import os
 import sys
 import threading
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 from instantale_modloader import saving  # noqa: E402
@@ -24,19 +26,10 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self):
         self.generation = 1
         self.hooks = {}
-
-    def superseded(self):
-        return False
-
-    def wrap(self, target, **kw):
-        def decorator(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorator
 
 
 class App(object):

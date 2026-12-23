@@ -18,6 +18,8 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -42,7 +44,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self):
         self.hooks, self.rows, self.lines, self.errors = {}, [], [], []
 
@@ -54,18 +56,6 @@ class FakeCtx:
 
     def jsonl(self, name, **kw):
         return self.rows.append
-
-    def log(self, msg, level="INFO"):
-        pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def reset_marks():

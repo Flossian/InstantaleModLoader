@@ -22,6 +22,8 @@ import os
 import shutil
 import sys
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "334_colosseum_custom")
@@ -111,7 +113,7 @@ class FakeLLM(object):
         return getattr(ml.llm, name)
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     _seq = 0
 
     _mod = "334_colosseum_custom"
@@ -128,19 +130,8 @@ class FakeCtx(object):
         self.errors = []
         self.logs = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg, level="INFO"):
         self.logs.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def wrap(self, target, **kw):
         """同じ対象を2度包んだら、後の包みを外側に重ねる（ローダの窓口 `defeat` も同じ対象を包む）。"""

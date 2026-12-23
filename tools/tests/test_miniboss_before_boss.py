@@ -22,16 +22,16 @@ import os
 import sys
 import typing
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test",
                                         "miniboss_before_boss"))
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import i18n                  # noqa: E402
 
 failures = []
@@ -42,18 +42,6 @@ def check(name, cond, detail=""):
           + ((" -- " + str(detail)) if detail and not cond else ""))
     if not cond:
         failures.append(name)
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 FOLDER, ENTRY = find_mod("_miniboss_before_boss")
@@ -325,7 +313,7 @@ check("一覧の無い依頼は中ボス無しとして読む",
 
 
 # ------------------------------------------------------------------ 包み
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _mod = os.path.basename(FOLDER)
     mod_name = _mod
 
@@ -334,14 +322,6 @@ class FakeCtx:
         self.hooks = {}
         self.kw = {}
         self.logs = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
 
     def log(self, msg, level="INFO"):
         self.logs.append(msg)

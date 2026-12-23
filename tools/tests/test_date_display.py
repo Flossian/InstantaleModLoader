@@ -11,6 +11,8 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "345_date_display")
@@ -135,14 +137,10 @@ class FakeStore(object):
         pass
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     mod_dir = MOD_DIR
     # 本物の ctx は apply() の間、フォルダ名を返す（窓口に名乗る名前）。
     mod_name = os.path.basename(MOD_DIR)
-
-    def __init__(self):
-        self.hooks = {}
-        self.logs = []
 
     def log(self, text):
         self.logs.append(text)
@@ -155,12 +153,6 @@ class FakeCtx(object):
 
     def out_path(self, name):
         return name
-
-    def wrap(self, target, **_options):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
 
 app = types.SimpleNamespace(world=types.SimpleNamespace(days_elapsed=31))

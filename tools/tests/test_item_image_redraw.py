@@ -24,6 +24,8 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "128_item_image_variety")
@@ -199,7 +201,7 @@ STATE = tempfile.mkdtemp()
 OUT = tempfile.mkdtemp()
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self):
         self.mod_dir = FAKE_MOD
         # 窓口に名乗る持ち主の名前（本物は apply() の間だけフォルダ名）。
@@ -223,15 +225,6 @@ class FakeCtx:
 
     def logger(self, name, **kw):
         return lambda msg: io.open(os.path.join(OUT, name), "a", encoding="utf-8").write(msg + "\n")
-
-    def log(self, msg, level="INFO"):
-        pass
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def load(keep_state=False, **settings):

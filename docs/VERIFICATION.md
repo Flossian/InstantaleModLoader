@@ -447,6 +447,8 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.173 世界の生成とランダム作成の計測](verification/3.173.md)
 - [3.174 画像と世界の一覧の計測](verification/3.174.md)
 - [3.175 ゲームの更新の監視の計測](verification/3.175.md)
+- [3.176 画面の部品を `panels` へまとめた前後の比較](verification/3.176.md)
+- [3.177 重複した処理の統合とローダの分割の前後の比較](verification/3.177.md)
 <!-- verification-index: end -->
 
 ---

@@ -12,6 +12,8 @@
 import os
 import sys
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 if RUNTIME_DIR not in sys.path:
@@ -49,17 +51,8 @@ class App:
         self.player = Player()
 
 
-class Ctx:
+class Ctx(BaseCtx):
     generation = 7
-
-    def __init__(self):
-        self.hooks = {}
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def main():

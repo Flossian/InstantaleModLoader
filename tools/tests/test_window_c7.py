@@ -17,6 +17,8 @@ import os
 import sys
 import threading
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 from instantale_modloader import gates, items, twin_windows, ui  # noqa: E402
@@ -30,7 +32,7 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     seq = 0
 
     def __init__(self, mod_name=None):
@@ -42,12 +44,6 @@ class Ctx(object):
 
     def superseded(self):
         return self.gone
-
-    def wrap(self, target, **kw):
-        def decorator(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorator
 
 
 class App(object):
@@ -465,26 +461,22 @@ try:
     except TypeError:
         check("関数でなければ TypeError", True)
 
-    # 自前の画面（351・352）は、絵が在るかも見せる絵に直してから見る（外した鍵のままの品でも、直した先が在れば描く）
-    import importlib.util
+    # MOD の画面（`panels.has_image`）は、絵が在るかも見せる絵に直してから見る
+    # （外した鍵のままの品でも、直した先が在れば描く）
     import shutil
     import tempfile
-    mods_dir = os.path.join(HERE, os.pardir, os.pardir, "runtime", "mods")
+    from instantale_modloader import panels
     folder = tempfile.mkdtemp()
     try:
         there = os.path.join(folder, "55.png")
         open(there, "wb").write(b"png")
         gone = "Assets/images/item_candidates_dark/shield/gone_55.png"
-        for name in ("351_blacksmith_overhaul", "352_craft_overhaul"):
-            spec = importlib.util.spec_from_file_location("window_c7_" + name, os.path.join(mods_dir, name, "window.py"))
-            window = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(window)
-            items.reset()
-            check("{}: 付け替えが無ければ、無い絵は無い".format(name), not window._exists(gone))
-            items.declare_shown_image("128_x", lambda s: there if s == gone else None)
-            check("{}: 見せる絵の先が在れば在る".format(name), window._exists(gone))
-            check("{}: 品の絵でないパスはそのまま見る".format(name), window._exists(there)
-                  and not window._exists(os.path.join(folder, "none.png")))
+        items.reset()
+        check("付け替えが無ければ、無い絵は無い", not panels.has_image(gone))
+        items.declare_shown_image("128_x", lambda s: there if s == gone else None)
+        check("見せる絵の先が在れば在る", panels.has_image(gone))
+        check("品の絵でないパスはそのまま見る", panels.has_image(there)
+              and not panels.has_image(os.path.join(folder, "none.png")))
     finally:
         shutil.rmtree(folder, ignore_errors=True)
         items.reset()

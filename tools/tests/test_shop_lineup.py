@@ -27,6 +27,8 @@ import sys
 import types
 import weakref
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -35,7 +37,6 @@ OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import llm                   # noqa: E402
 
 failures = []
@@ -111,40 +112,17 @@ class Area:
         self.nodes = {"0": Node(facilities)}
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _mod = "340_shop_lineup"
     # 窓口に名乗る持ち主の名前（本物は apply() の間だけフォルダ名）。
     mod_name = _mod
 
-    def __init__(self, out_dir):
-        self.out_dir = out_dir
-        self.hooks = {}
-        self.errors = []
-        self.logs = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg, level="INFO"):
         self.logs.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def resolve(self, target):
         """ローダの窓口が送り口を包むときに引く（偽の ctx では何も引かない）。"""
         return None, None, object()
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 #: 品揃えの頼みの送り口（日本語用と英語）。差し替えはローダの窓口の後の段（`prompts.window(late=True)`）に預けてある。

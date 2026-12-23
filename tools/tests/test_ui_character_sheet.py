@@ -40,30 +40,16 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_ui_character_sheet")
+MOD = find_entry("_ui_character_sheet")
 
 failures = []
 
@@ -277,7 +263,7 @@ class FakeApp(object):
             self.world_dict = world_dict
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     #: 控えの置き場（本番は配布フォルダ直下の `state/`）。
     STATE_DIR = os.path.normpath(
         os.path.join(HERE, os.pardir, os.pardir, "out", "test", "state"))
@@ -291,26 +277,8 @@ class FakeCtx(object):
         self.errors = []
         self.state_dir = self.STATE_DIR
 
-    # 読み書きは本物を借りる（評判 MOD の控えを実ファイルで扱う経路の検査のため）。
-    def read_json(self, path, default=None):
-        import instantale_modloader as ml
-        return ml.read_json(path, default, report=self.log_exc)
-
-    def write_json(self, path, data):
-        import instantale_modloader as ml
-        return ml.write_json(path, data, report=self.log_exc)
-
-    def wrap(self, target, **kwargs):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
-
     def log(self, message, level="INFO"):
         self.messages.append(message)
-
-    def log_exc(self, message):
-        self.errors.append(message)
 
 
 def load_mod(name="character_sheet_mod"):

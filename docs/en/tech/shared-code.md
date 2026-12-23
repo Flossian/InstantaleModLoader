@@ -177,6 +177,8 @@ Screen widgets (`ui`. [§5.1.3](ui.md#513-list-by-use)):
 | Get and compare dimensions | `rect_of` / `same_rect` / `numbers` / `close_enough` |
 | The height and number of lines of laid-out text | `text_height` / `text_lines` |
 | Reload an image overwritten under the same file name | `reload_image` |
+| Place a widget between the left and right columns of choices | `choice_area` |
+| Show and remove a character's portrait outside a conversation | `Portrait` |
 
 The LLM ([§5.3](llm.md#53-the-shared-llm-module-llm)):
 
@@ -195,6 +197,7 @@ Characters, items, images, music, and language:
 | Affinity | `npcs.affinity_value` / `affinity_of` / `set_affinity` | GAME.md [§2.25](../game/conversation.md#225-conversation-memory-current_log--relationship--life_log) |
 | Whether a character is dead, the life record, the affinity entry | `npcs.is_dead` / `life_log` / `life_log_text` / `player_row` | [§5.15](game-data.md#515-getting-character-information-instantale_modloadernpcs) |
 | Items a character has equipped | `equipment.worn` | [§3.3.6](equipment.md) |
+| Equipped items to leave out of an inventory list | `equipment.worn_ids` | [§3.3.6](equipment.md) |
 | Where tracks are stored, and identifying battle tracks | `sounds` | [§5.10](game-data.md#510-bgm-instantale_modloadersounds) |
 | The image-generation method | `imagegen` | [§5.11](images.md#511-image-generation-imagegen) |
 | Choose text by the screen's language or the world's language | `i18n` | [§5.17](i18n.md) |
@@ -302,4 +305,4 @@ In particular, changing the output of `state.world_filename()` makes every MOD u
 Only when converting the key to characters usable in a file name changes it does it append a hash computed from the key (to distinguish `"a/b"` from `"a\b"`).
 The test is `test_state.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=19dd9c8278 4=2632fbdafb 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=19dd9c8278 4=1ae0893f9c 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->

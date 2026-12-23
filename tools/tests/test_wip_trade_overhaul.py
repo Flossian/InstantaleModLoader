@@ -24,6 +24,8 @@ import sys
 import threading
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "930_trade_overhaul")
@@ -200,7 +202,7 @@ class FakeGame(object):
             prices._apply_one(item, "window", from_game=True)
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     #: 包んだ関数。ローダの窓口は世代ごとに1回しか包まないので、`apply` し直しても同じものを使う。
     hooks = {}
 
@@ -208,12 +210,6 @@ class FakeCtx(object):
         #: 検査がわざと起こした例外のログを受ける並び。None なら、例外のログを失敗とみなす。
         self.errors = None
         self.mod_dir, self.mod_name, self.generation = MOD_DIR, "930_trade_overhaul", 1
-
-    def wrap(self, target, **_options):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
     def logger(self, _name):
         return log.append
@@ -225,9 +221,6 @@ class FakeCtx(object):
         if self.errors is None:
             raise AssertionError(message)
         self.errors.append(message)
-
-    def superseded(self):
-        return False
 
 
 class Worlds(object):

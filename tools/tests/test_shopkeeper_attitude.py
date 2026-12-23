@@ -17,6 +17,8 @@ import sys
 import threading
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -99,17 +101,11 @@ check("手配中の頼みに手配度と重さ", "手配度 -30" in wanted_promp
 
 
 # ------------------------------------------------------------------ 組み立て
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     def __init__(self):
         self.hooks = {}
         self.mod_dir = os.path.join(MODS_DIR, "341_shopkeeper_attitude")
         self.mod_name = os.path.basename(self.mod_dir)
-
-    def wrap(self, target, **options):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
     def logger(self, name):
         return lines.append
@@ -119,9 +115,6 @@ class FakeCtx(object):
 
     def log_exc(self, msg):
         raise AssertionError(msg)
-
-    def superseded(self):
-        return False
 
 
 class Person(object):

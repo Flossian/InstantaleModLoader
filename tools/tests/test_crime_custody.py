@@ -16,6 +16,8 @@ import sys
 import threading
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -47,16 +49,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-class FakeCtx(object):
-    def __init__(self):
-        self.hooks = {}
-
-    def wrap(self, target, **options):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
-
+class FakeCtx(BaseCtx):
     def log_exc(self, msg):
         raise AssertionError(msg)
 

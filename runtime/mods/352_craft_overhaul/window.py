@@ -29,18 +29,14 @@
 Kivy は関数の中でだけ読む。
 入口が組む中身の文は入口で訳してある。ここで訳すのは、この画面が自分で書く見出しと札だけ（TECH.md §5.17）。
 """
-import os
-
-from instantale_modloader import i18n, items, panels, ui
+from instantale_modloader import i18n, panels, ui
 
 t = i18n.translator(__file__)
 
-GOLD = (0.87, 0.75, 0.35, 1)
+GOLD = panels.GOLD
 GREEN = (0.40, 0.73, 0.42, 1)
 DOWN = (0.78, 0.38, 0.33, 1)
 TRACK = (0.22, 0.22, 0.22, 1)
-CELL_FILL = (0.015, 0.012, 0.012, 1)
-CELL_LINE = (0.18, 0.18, 0.17, 1)
 INPUT_FILL = (0.03, 0.03, 0.04, 1)
 CLEAR = (0, 0, 0, 0)
 DIMMED = 0.35
@@ -65,35 +61,10 @@ TOP_TICK = i18n.mark("到達点 {top}")
 MARK_COLORS = {"◎": GOLD, "○": GREEN}
 BADGE_FILL = (0.04, 0.04, 0.06, 0.92)
 
-_CLASSES = {}
-
-
-def _classes():
-    found = _CLASSES.get("press")
-    if found is None:
-        from kivy.uix.behaviors import ButtonBehavior
-        from kivy.uix.boxlayout import BoxLayout
-
-        class BenchPressBox(ButtonBehavior, BoxLayout):
-            pass
-
-        found = _CLASSES["press"] = {"box": BenchPressBox}
-    return found
-
-
-def cell_px():
-    """所持品の1マス（px）。ゲームの所持品のマスは拡縮されない（1920×1080 でも 64px）。4:3 のウィンドウでは 48px。"""
-    try:
-        from kivy.core.window import Window
-        ratio = float(Window.width) / max(1.0, float(Window.height))
-    except Exception:
-        ratio = 16 / 9.0
-    return 64 if ratio >= 1.6 else 48
-
 
 def zone_cell(kit):
     """置き場の1マス（px）。所持品と同じ大きさ。真ん中の列に3つの置き場が並ばない狭いウィンドウでは縮める。"""
-    cell = cell_px()
+    cell = panels.cell_px()
     try:
         from kivy.core.window import Window
         room = (Window.width * panels.SIZE_HINT[0] - kit.px(40) - kit.px(GAP) * 2) * COLUMNS[1] / float(sum(COLUMNS))
@@ -108,76 +79,12 @@ def zone_cell(kit):
 WIDTHS = {"base": 2, "material": 4, "tool": 1}
 
 
-def _image(source, size=None):
-    """絵（ドット絵が滲まないよう拡大は最近傍）。`size` を渡すとその大きさの箱。
-    品の絵は所持品と同じ見せる絵に直してから読む（ローダの `items.shown_image`。品の絵でなければそのまま）。"""
-    from kivy.uix.image import Image
-    source = items.shown_image(source)
-    kwargs = {"size_hint": (None, None), "size": size} if size else {}
-    try:
-        image = Image(source=source, fit_mode="contain", **kwargs)
-    except TypeError:
-        image = Image(source=source, allow_stretch=True, keep_ratio=True, **kwargs)
-
-    def nearest(_w, texture):
-        if texture is not None:
-            try:
-                texture.mag_filter = "nearest"
-            except Exception:
-                pass
-    image.bind(texture=nearest)
-    nearest(image, image.texture)
-    return image
-
-
-def _exists(path):
-    """絵が引けるか。ゲームの外の絵は Kivy の探し先（`resource_add_path`）で見る。
-    品の絵は `_image` と同じく見せる絵（ローダの `items.shown_image`）に直してから見る。
-    外した絵の鍵のままの品も、直した先が在れば描ける。"""
-    if not isinstance(path, str) or not path:
-        return False
-    path = items.shown_image(path)
-    if not isinstance(path, str) or not path:
-        return False
-    if os.path.isfile(path):
-        return True
-    try:
-        from kivy.resources import resource_find
-        return resource_find(path) is not None
-    except Exception:
-        return False
-
-
-def _fill(widget, color):
-    from kivy.graphics import Color, Rectangle
-    with widget.canvas.before:
-        Color(*color)
-        rect = Rectangle(pos=widget.pos, size=widget.size)
-    widget.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
-    return widget
-
-
-def _line(kit, text, scale, color, halign="left", height=None):
-    """1行の字（幅は親に合わせ、はみ出したら切る）。"""
-    from kivy.uix.label import Label
-    label = kit._font(Label(text=text, color=color, font_size=kit.base * scale, halign=halign, valign="middle",
-                            size_hint_y=None, height=height or kit.base * scale * 1.5, shorten=True,
-                            shorten_from="right", markup=True))
-    label.bind(size=lambda w, value: setattr(w, "text_size", value))
-    return label
-
-
 def _name_width(kit, names, scale, least):
     """名前の欄の幅。いちばん長い名前が切れずに入る幅で、`least` より狭くはしない。
 
     英語の名前（Standard など）は日本語の2字より長い。
     """
-    from kivy.uix.label import Label
-    widest = 0
-    for text in names:
-        probe = kit._font(Label(text=text or "", font_size=kit.base * scale, markup=True))
-        probe.texture_update()
-        widest = max(widest, probe.texture_size[0])
+    widest = max([kit.text_width(text, scale) for text in names] or [0])
     return max(least, widest + kit.px(2))
 
 
@@ -218,11 +125,6 @@ def _clipped(kit, text, scale, color, max_lines):
     label.max_lines = max_lines
     label.bind(width=lambda w, value: setattr(w, "text", clip_lines(w, text, value, max_lines)))
     return label
-
-
-def _divider(kit):
-    from kivy.uix.widget import Widget
-    return _fill(Widget(size_hint_y=None, height=max(1, int(round(kit.px(1))))), panels.FAINT)
 
 
 def _chip(kit, rarity, size=10):
@@ -298,13 +200,6 @@ def _walk(widget):
             yield found
 
 
-def _to_window(widget):
-    """ウィジェットの左下と右上（ウィンドウの座標）。"""
-    x0, y0 = widget.to_window(widget.x, widget.y)
-    x1, y1 = widget.to_window(widget.right, widget.top)
-    return x0, y0, x1, y1
-
-
 class BenchWindow(object):
     """作業台の画面を1枚持つ。`render` で中身を描き直す。"""
 
@@ -318,12 +213,11 @@ class BenchWindow(object):
         self.on_make = on_make
         self.on_again = on_again
         self.on_choose = on_choose
-        self.on_hover = on_hover
         self.write = write
         self.body = None
         self.kit = None
-        #: マウスを乗せた品。`targets` は (ウィジェット, 持ち物の鍵)、`at` は今乗っているウィジェット、`box` は出している箱。
-        self.hover = {"targets": [], "at": None, "box": None}
+        #: マウスを乗せた品の詳細の箱。`on_hover(持ち物の鍵)` が返す箱を出す。
+        self.hover = panels.HoverBox(on_hover, on_error=lambda exc: self.warn("hover: {}".format(exc)))
         #: 品の引きずり（置き場の登録も持つ）。`build_root` で作る。
         self.mover = None
         #: 今出している案。`cards` は案の並び、`rows` は {案の鍵: 行}、`shown` は下の欄に出している案の鍵、
@@ -376,73 +270,26 @@ class BenchWindow(object):
     # ------------------------------------------------------------ マウスを乗せた品
     def watch(self):
         try:
-            from kivy.core.window import Window
-            Window.bind(mouse_pos=self.on_mouse)
+            self.hover.watch()
         except Exception:
             pass
 
     def unwatch(self):
         try:
-            from kivy.core.window import Window
-            Window.unbind(mouse_pos=self.on_mouse)
+            self.hover.close()
         except Exception:
             pass
-        self.hide_box()
         if self.mover is not None:
             self.mover.close()
 
-    def on_mouse(self, _window, pos):
-        """マウスが品の上に来たら、品の右に詳細の箱を出す。品の外へ出たら消す。引きずっている間は出さない。"""
-        try:
-            if self.mover is not None and self.mover.moving:
-                self.hide_box()
-                return
-            for widget, key in self.hover["targets"]:
-                if panels.hit(widget, pos):
-                    if widget is not self.hover["at"]:
-                        self.show_box(widget, key)
-                    return
-            self.hide_box()
-        except Exception:
-            self.hide_box()
-            self.warn("hover failed")
-
     def hover_target(self, widget, key):
         if key is not None:
-            self.hover["targets"].append((widget, key))
-
-    def show_box(self, widget, key):
-        from kivy.core.window import Window
-        self.hide_box()
-        self.hover["at"] = widget
-        box = self.on_hover(key) if callable(self.on_hover) else None
-        if box is None:
-            return
-        x0, _y0, x1, y1 = _to_window(widget)
-
-        def place(*_args):
-            # 品の右に、上端をそろえて置く。右にはみ出すなら品の左へ、下にはみ出すなら上へずらす
-            x = x1 if x1 + box.width <= Window.width else x0 - box.width
-            x = max(0, min(x, Window.width - box.width))
-            y = max(0, min(y1 - box.height, Window.height - box.height))
-            if (box.x, box.y) != (x, y):
-                box.pos = (x, y)
-        box.bind(size=place)
-        place()
-        Window.add_widget(box)
-        self.hover["box"] = box
-
-    def hide_box(self):
-        box = self.hover["box"]
-        self.hover["box"] = None
-        self.hover["at"] = None
-        if box is not None and box.parent is not None:
-            box.parent.remove_widget(box)
+            self.hover.add(widget, key)
 
     # ------------------------------------------------------------ 押す・引きずる（ローダの `panels.DragDrop`）
     def pressed(self, info, _source):
         """品を押した。詳細に出す（画面を描き直す）。置ける品なら、そのまま引きずれる。"""
-        self.hide_box()
+        self.hover.hide()
         self.on_select(info["key"])
 
     def dropped(self, info, _source, role, cell):
@@ -450,8 +297,8 @@ class BenchWindow(object):
 
     def ghost(self, info):
         """引きずっている間に指の下に出す品の絵。"""
-        cell = cell_px()
-        return self.picture(info.get("image"), info.get("rarity"), info["w"] * cell, info["h"] * cell)
+        cell = panels.cell_px()
+        return panels.item_box(info.get("image"), info.get("rarity"), (info["w"] * cell, info["h"] * cell))
 
     # ------------------------------------------------------------ 組み立て
     def build_root(self, kit):
@@ -459,19 +306,19 @@ class BenchWindow(object):
         self.kit = kit
         self.mover = panels.DragDrop(kit, ghost=self.ghost, on_press=self.pressed, on_drop_at=self.dropped,
                                      home=("grid",), lit=GOLD)
+        self.hover.mover = self.mover
         self.body = BoxLayout(orientation="horizontal")
         return self.body
 
     def render(self, model):
         if self.body is None:
             return
-        self.hide_box()
+        self.hover.clear()
         if self.sub_label is not None:
             text = self.subtitle_text(model.get("subtitle"))
             if text and self.sub_label.text != text:
                 self.sub_label.text = text
         self.body.clear_widgets()
-        self.hover["targets"] = []
         self.ideas = {"cards": [], "rows": {}, "shown": None, "make": None}
         self.badges = {}
         self.mover.clear()
@@ -490,7 +337,7 @@ class BenchWindow(object):
             from kivy.clock import Clock
             from kivy.core.window import Window
             # 並べ直しが済んでから、マウスの下の品の箱を出し直す
-            Clock.schedule_once(lambda _dt: self.on_mouse(None, Window.mouse_pos), 0.05)
+            Clock.schedule_once(lambda _dt: self.hover.on_mouse(None, Window.mouse_pos), 0.05)
         except Exception:
             pass
 
@@ -522,29 +369,18 @@ class BenchWindow(object):
         from kivy.uix.boxlayout import BoxLayout
         kit = self.kit
         head = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * panels.META * 1.6)
-        head.add_widget(_line(kit, left, panels.META, panels.DIM, height=head.height))
+        head.add_widget(kit.line(left, panels.META, panels.DIM, height=head.height))
         if right:
-            head.add_widget(_line(kit, right, right_scale, right_color, halign="right", height=head.height))
+            head.add_widget(kit.line(right, right_scale, right_color, halign="right", height=head.height,
+                                     use_markup=True))
         return head
-
-    def picture(self, source, rarity, width, height, mark=None):
-        """レア度の地に品の絵を置いた箱。"""
-        from kivy.uix.floatlayout import FloatLayout
-        holder = FloatLayout(size_hint=(None, None), size=(width, height))
-        ui.paint_rarity(holder, rarity, mark)
-        if _exists(source):
-            image = _image(source, holder.size)
-            image.pos = holder.pos
-            holder.bind(pos=lambda wid, v, p=image: setattr(p, "pos", v))
-            holder.add_widget(image)
-        return holder
 
     def item(self, info, source, cell, mark=None):
         """押せて引きずれる品。`info` は {key, image, rarity, w, h, accepts}。"""
         widget = self.mover.item(info, source, size=(info["w"] * cell, info["h"] * cell))
         ui.paint_rarity(widget, info.get("rarity"), mark)
-        if _exists(info.get("image")):
-            image = _image(info["image"], widget.size)
+        image = panels.image(info.get("image"), widget.size)
+        if image is not None:
             image.pos = widget.pos
             widget.bind(pos=lambda wid, v, p=image: setattr(p, "pos", v))
             widget.add_widget(image)
@@ -573,20 +409,6 @@ class BenchWindow(object):
         widget.add_widget(label)
         return label
 
-    def cells(self, cols, rows, cell):
-        """マス目の入れ物。"""
-        from kivy.graphics import Color, Rectangle
-        from kivy.uix.relativelayout import RelativeLayout
-        layout = RelativeLayout(size_hint=(None, None), size=(cols * cell, rows * cell))
-        with layout.canvas.before:
-            for gx in range(cols):
-                for gy in range(rows):
-                    Color(*CELL_LINE)
-                    Rectangle(pos=(gx * cell, gy * cell), size=(cell, cell))
-                    Color(*CELL_FILL)
-                    Rectangle(pos=(gx * cell + 1, gy * cell + 1), size=(cell - 2, cell - 2))
-        return layout
-
     # ------------------------------------------------------------ 左: 所持品
     def left(self, model):
         from kivy.uix.anchorlayout import AnchorLayout
@@ -599,11 +421,11 @@ class BenchWindow(object):
         holder = AnchorLayout(size_hint_y=None, height=grid.height)
         holder.add_widget(grid)
         box.add_widget(holder)
-        box.add_widget(_divider(kit))
+        box.add_widget(kit.rule())
         box.add_widget(self.head_row(t("品の詳細")))
         box.add_widget(self.detail_lines(model.get("detail")))
         box.add_widget(Widget())
-        box.add_widget(_divider(kit))
+        box.add_widget(kit.rule())
         shares = model.get("shares") or {}
         ghost = shares.get("ghost")
         total = ""
@@ -626,13 +448,12 @@ class BenchWindow(object):
         height = kit.base * panels.BODY * 1.5
         row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=kit.px(8))
         row.add_widget(_chip(kit, info.get("rarity"), 11))
-        row.add_widget(_line(kit, info.get("name") or "", panels.BODY, panels.TEXT, height=height))
+        row.add_widget(kit.line(info.get("name") or "", panels.BODY, panels.TEXT, height=height))
         box.add_widget(row)
-        box.add_widget(_line(kit, info.get("kind") or "", panels.TICK, panels.DIM))
+        box.add_widget(kit.line(info.get("kind") or "", panels.TICK, panels.DIM))
         description = info.get("description") or ""
-        text = _line(kit, description, panels.TICK, panels.DIM, height=kit.base * panels.TICK * 1.5 * 2)
+        text = kit.line(description, panels.TICK, panels.DIM, height=kit.base * panels.TICK * 1.5 * 2)
         text.shorten = False
-        text.markup = False
         text.valign = "top"
         text.max_lines = 2
         text.bind(width=lambda w, value: setattr(w, "text", clip_lines(w, description, value, 2)))
@@ -656,7 +477,7 @@ class BenchWindow(object):
             faint = entry["ghost"]
             row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=kit.px(8))
             color = GOLD if faint else (panels.TEXT if entry.get("top") else panels.DIM)
-            name = _line(kit, entry.get("name") or "", panels.TICK, color, height=height)
+            name = kit.line(entry.get("name") or "", panels.TICK, color, height=height)
             name.size_hint_x = 1.3
             row.add_widget(name)
             bar = Widget()
@@ -681,17 +502,17 @@ class BenchWindow(object):
             bar.bind(pos=place, size=place)
             row.add_widget(bar)
             amount = _num(entry.get("add" if faint else "used"))
-            side = _line(kit, ("+{}" if faint else "{}").format(amount), panels.TICK, GOLD if faint else panels.TEXT,
-                         halign="right", height=height)
+            side = kit.line(("+{}" if faint else "{}").format(amount), panels.TICK, GOLD if faint else panels.TEXT,
+                            halign="right", height=height)
             side.size_hint_x = 0.35
             row.add_widget(side)
             block.add_widget(row)
         return block
 
     def grid(self, grid):
-        cell = grid.get("cell") or cell_px()
+        cell = grid.get("cell") or panels.cell_px()
         cols, rows = int(grid.get("cols") or 4), int(grid.get("rows") or 6)
-        layout = self.cells(cols, rows, cell)
+        layout = panels.cell_grid(cols, rows, cell)
         for info in grid.get("items") or []:
             # 置いた道具はなくならないので、白い枠だけ付けて明るいまま
             mark = GOLD if info.get("selected") else (panels.LINE if info.get("role") == "tool" else None)
@@ -722,7 +543,7 @@ class BenchWindow(object):
                                        bool(model.get("editable", True))))
         forecast = model.get("forecast") or model.get("outcome")
         if forecast:
-            box.add_widget(_divider(kit))
+            box.add_widget(kit.rule())
             box.add_widget(self.forecast_block(forecast))
         box.add_widget(Widget())
         box.add_widget(self.wide_button(model.get("ask") or {}, self.on_ask))
@@ -746,7 +567,7 @@ class BenchWindow(object):
             head.add_widget(_pips(kit, len(zone.get("items") or []), int(zone["slots"])))
         head.add_widget(Widget())
         block.add_widget(head)
-        layout = self.cells(cols, rows, cell)
+        layout = panels.cell_grid(cols, rows, cell)
         for info in zone.get("items") or []:
             widget = self.item(info, role, cell, GOLD if info.get("selected") else None)
             widget.pos = (info["x"] * cell, (rows - info["y"] - info["h"]) * cell)
@@ -789,7 +610,7 @@ class BenchWindow(object):
             data = dict(entry, scale_lo=info["scale_lo"], scale_hi=info["scale_hi"], head=index == 0)
             bar = RangeBar(kit, data)
             row = BoxLayout(orientation="horizontal", size_hint_y=None, height=bar.height, spacing=kit.px(8))
-            name = _line(kit, entry.get("name") or "", panels.META, panels.TEXT, height=kit.base * panels.META * 1.5)
+            name = kit.line(entry.get("name") or "", panels.META, panels.TEXT, height=kit.base * panels.META * 1.5)
             name.size_hint = (None, None)
             name.width = name_width
             # 帯は下に寄っているので、名前とレア度の四角も帯の高さに合わせて下へ置く
@@ -811,14 +632,14 @@ class BenchWindow(object):
         from kivy.uix.boxlayout import BoxLayout
         kit = self.kit
         enabled = bool(info.get("enabled"))
-        button = _classes()["box"](orientation="horizontal", size_hint_y=None, height=kit.base * panels.BODY * 2.2,
-                                   padding=(kit.px(14), 0))
+        button = panels.press_box(orientation="horizontal", size_hint_y=None, height=kit.base * panels.BODY * 2.2,
+                                  padding=(kit.px(14), 0))
         kit.framed(button, color=panels.LINE if enabled else panels.FAINT)
         text = info.get("text") or ""
         if not enabled and info.get("note"):
             text = info["note"]
-        button.add_widget(_line(kit, text, panels.BODY, panels.TEXT if enabled else panels.DIM, halign="center",
-                                height=button.height))
+        button.add_widget(kit.line(text, panels.BODY, panels.TEXT if enabled else panels.DIM, halign="center",
+                                   height=button.height))
         if enabled:
             button.bind(on_release=(lambda *_a: on_press(key)) if key is not None else (lambda *_a: on_press()))
         holder = BoxLayout(size_hint_y=None, height=button.height)
@@ -848,13 +669,13 @@ class BenchWindow(object):
                 box.add_widget(kit.label(model["cards_note"], panels.META, panels.DIM))
             box.add_widget(Widget())
             return box
-        if self.details["cell"] != cell_px() or not _same_cards(self.details["cards"], cards):
-            self.details = {"cards": cards, "cell": cell_px(), "blocks": {}}
+        if self.details["cell"] != panels.cell_px() or not _same_cards(self.details["cards"], cards):
+            self.details = {"cards": cards, "cell": panels.cell_px(), "blocks": {}}
         rows = {}
         for card in cards:
             rows[card["key"]] = self.idea_row(card)
             box.add_widget(rows[card["key"]])
-        box.add_widget(_divider(kit))
+        box.add_widget(kit.rule())
         chosen = next((card for card in cards if card.get("chosen")), cards[0])
         box.add_widget(self.idea_detail(chosen))
         box.add_widget(Widget())
@@ -932,28 +753,24 @@ class BenchWindow(object):
         line_h = kit.base * panels.TICK * 1.5
         name_h = kit.base * panels.BODY * 1.5
         bar_h = kit.px(10)
-        row = _classes()["box"](orientation="vertical", size_hint_y=None, padding=(kit.px(12), kit.px(6)),
-                                spacing=kit.px(2), height=line_h + name_h + bar_h + kit.px(6) * 2 + kit.px(2) * 2)
+        row = panels.press_box(orientation="vertical", size_hint_y=None, padding=(kit.px(12), kit.px(6)),
+                               spacing=kit.px(2), height=line_h + name_h + bar_h + kit.px(6) * 2 + kit.px(2) * 2)
         kit.framed(row, color=GOLD if on else panels.FAINT)
         head = BoxLayout(orientation="horizontal", size_hint_y=None, height=line_h)
         slant = "[color={}]{}[/color]".format(panels.hex_of(GOLD if on else panels.DIM), card.get("slant") or "")
         if card.get("marks"):
             slant += "  " + _marks_markup(card["marks"])
-        head.add_widget(_line(kit, slant, panels.TICK, panels.DIM, height=line_h))
-        head.add_widget(_line(kit, card.get("type") or "", panels.TICK, GOLD if card.get("changed") else panels.DIM,
-                              halign="right", height=line_h))
+        head.add_widget(kit.line(slant, panels.TICK, panels.DIM, height=line_h, use_markup=True))
+        head.add_widget(kit.line(card.get("type") or "", panels.TICK, GOLD if card.get("changed") else panels.DIM,
+                                 halign="right", height=line_h))
         row.add_widget(head)
         middle = BoxLayout(orientation="horizontal", size_hint_y=None, height=name_h, spacing=kit.px(8))
         middle.add_widget(_chip(kit, card.get("rarity"), 10))
-        middle.add_widget(_line(kit, card.get("name") or "", panels.BODY, panels.TEXT if on else panels.DIM,
-                                height=name_h))
+        middle.add_widget(kit.line(card.get("name") or "", panels.BODY, panels.TEXT if on else panels.DIM,
+                                   height=name_h))
         # 見込みの数は案どうしを比べる数なので切らない（狭いウィンドウでは名前の側が縮む）
-        span = _line(kit, card.get("range_text") or "", panels.TICK, panels.TEXT, halign="right", height=name_h)
-        span.shorten = False
-        span.texture_update()
-        span.size_hint_x = None
-        span.width = span.texture_size[0] + kit.px(2)
-        middle.add_widget(span)
+        middle.add_widget(kit.line(card.get("range_text") or "", panels.TICK, panels.TEXT, halign="right",
+                                   height=name_h, fit=True))
         row.add_widget(middle)
         row.add_widget(self.thin_bar(card, bar_h))
         row.bind(on_press=lambda *_a, key=card.get("key"): self.on_choose(key))
@@ -1007,9 +824,9 @@ class BenchWindow(object):
         kit = self.kit
         side = kit.px(28)
         row = BoxLayout(orientation="horizontal", size_hint_y=None, height=side, spacing=kit.px(8))
-        if _exists(image):
-            row.add_widget(self.picture(image, None, side, side))
-        row.add_widget(_line(kit, name, panels.TICK, panels.DIM, height=side))
+        if panels.has_image(image):
+            row.add_widget(panels.item_box(image, None, (side, side)))
+        row.add_widget(kit.line(name, panels.TICK, panels.DIM, height=side))
         return row
 
     def skill_rows(self, skill):
@@ -1024,7 +841,7 @@ class BenchWindow(object):
         need = max(1, int(skill.get("need") or 1))
         done = max(0, min(need, int(skill.get("done") or 0)))
         row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=kit.px(10))
-        name = _line(kit, t("熟練"), panels.TICK, panels.DIM, height=height)
+        name = kit.line(t("熟練"), panels.TICK, panels.DIM, height=height)
         name.size_hint_x = None
         name.width = _name_width(kit, [name.text], panels.TICK, kit.base * panels.TICK * 2.6)
         row.add_widget(name)
@@ -1045,12 +862,7 @@ class BenchWindow(object):
         if skill.get("note"):
             text += " " + skill["note"]
         # 字は切らずに全部出し、帯が残りの幅を取る
-        note = _line(kit, text, panels.TICK, panels.DIM, height=height)
-        note.shorten = False
-        note.texture_update()
-        note.size_hint_x = None
-        note.width = note.texture_size[0] + kit.px(2)
-        row.add_widget(note)
+        row.add_widget(kit.line(text, panels.TICK, panels.DIM, height=height, use_markup=True, fit=True))
         rows = [row]
         if skill.get("top"):
             before, after = skill["top"]
@@ -1064,7 +876,7 @@ class BenchWindow(object):
         from kivy.uix.anchorlayout import AnchorLayout
         from kivy.uix.boxlayout import BoxLayout
         kit = self.kit
-        cell = cell_px()
+        cell = panels.cell_px()
         block = kit.stack(spacing=6)
         w = max(1, min(WELL[0], int(info.get("w") or 1)))
         h = max(1, min(WELL[1], int(info.get("h") or 1)))
@@ -1072,7 +884,7 @@ class BenchWindow(object):
         top = BoxLayout(orientation="horizontal", size_hint_y=None, height=well_h, spacing=kit.px(16))
         well = AnchorLayout(anchor_x="center", anchor_y="top", size_hint=(None, None), size=(WELL[0] * cell, well_h))
         well.pos_hint = {"top": 1}
-        picture = self.picture(info.get("image"), info.get("rarity"), w * cell, h * cell, GOLD if made else None)
+        picture = panels.item_box(info.get("image"), info.get("rarity"), (w * cell, h * cell), GOLD if made else None)
         if made:
             self.hover_target(picture, info.get("key"))
         well.add_widget(picture)
@@ -1080,7 +892,7 @@ class BenchWindow(object):
         side = kit.stack(spacing=4)
         side.pos_hint = {"top": 1}
         if not made:
-            side.add_widget(_line(kit, info.get("slant") or "", panels.TICK, GOLD))
+            side.add_widget(kit.line(info.get("slant") or "", panels.TICK, GOLD))
         side.add_widget(kit.label(info.get("name") or "", panels.NAME, wrap=True))
         side.add_widget(kit.label(info.get("kind") or "", panels.TICK, panels.DIM))
         if made:
@@ -1088,10 +900,10 @@ class BenchWindow(object):
                 side.add_widget(kit.labeled(label, value))
         else:
             if info.get("lo") is not None:
-                side.add_widget(_line(kit, info.get("label") or "", panels.TICK, panels.DIM))
+                side.add_widget(kit.line(info.get("label") or "", panels.TICK, panels.DIM))
                 side.add_widget(RangeBar(kit, info))
                 if info.get("stat_text"):
-                    side.add_widget(_line(kit, info["stat_text"], panels.TICK, panels.TEXT))
+                    side.add_widget(kit.line(info["stat_text"], panels.TICK, panels.TEXT))
             side.add_widget(_clipped(kit, info.get("method") or "", panels.META, panels.TEXT, 2))
         if info.get("left"):
             side.add_widget(self.left_row(info["left"], info.get("left_image")))

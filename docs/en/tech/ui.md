@@ -136,6 +136,7 @@ When `process_choice` raises an exception, `fn` is called immediately, and `acti
 | `pressed_entry(app, index)` | The pressed button. None for page turning |
 | `spec_cls_name(entry)` / `spec_args(entry)` | The class name / arguments of the button's spec |
 | `find_spec_button(buttons, class name)` | The button whose spec has that class name |
+| `area_move_options(buttons)` | Pairs of a button and its arguments on the area-move confirmation screen, `[(entry, [target_area_id, mode]), ...]`. `[]` if there are none |
 | `conversation_partner(buttons)` | A pair of the conversation partner's id and the `会話を終了する` (end conversation) button. `(None, None)` if it is not a conversation screen |
 | `guard_encounter(buttons)` | The `抵抗する！` (resist) button on the screen where guards have found you. None on any other screen |
 | `screen.back_button_index(buttons)` | The index of the game's `やめる` (cancel). MOD buttons are excluded |
@@ -264,6 +265,17 @@ Only `130_` decides the notation, and other MODs refer to the decided notation (
 Each MOD decides the lawfulness value at which a character is treated as wanted.
 The standard shared between MODs is in the integration API `wanted` ([§3.3.9](crime.md#339-wanted-weight-and-pursuers-wanted)) (lawfulness is in GAME.md [§2.20](../game/crime.md)).
 
+`Portrait` shows a character's portrait outside a conversation, in the same place as the game's conversations.
+
+```python
+portrait = ui.Portrait(store, later)     # store: a dict kept in sys. later: a function that runs its argument on the main thread
+portrait.show(app, character_id)         # True if shown. False if the game has no function to show it
+portrait.shown                           # the id being shown, or None
+portrait.hide(app)                       # removes only a portrait shown by show. Does nothing to the screen during a conversation
+```
+
+The caller checks whether the image exists and whether a conversation is in progress.
+
 #### The party
 
 | Function | What it does |
@@ -320,6 +332,7 @@ ui.remove_corner_label(screen, attr)   # removes the line already added when the
 | Function / constant | What it does |
 |---|---|
 | `children_of(widget)` | A copy of the list of children, most recently added first |
+| `choice_area(app)` | Where to add a widget between the left and right columns of choices, `(parent, left, right, top)`. None if it cannot be obtained |
 | `walk_widgets(root, max_depth=None, seen=None, oldest_first=False)` | Traverses depth-first. With `oldest_first=True`, starts from the oldest child. Passing the same `seen` avoids yielding the overlap of two trees twice |
 | `is_label(widget, needs=LABEL_ATTRS)` / `is_scroller(widget)` | Whether it is a label / a scrolling panel. They cannot be identified by type (GAME.md [§1.3](../game/recon.md#13-what-the-lists-do-not-show)) |
 | `rect_of(widget)` / `same_rect(rect, target, slack, ratio)` | The rectangle / whether two rectangles match within the tolerance |
@@ -349,4 +362,4 @@ ui.remove_corner_label(screen, attr)   # removes the line already added when the
 | `when_idle` checks the state once more right before calling `then` | The player can press buttons during the wait. A conversation that starts while the trade window is open could not be closed |
 | Booleans are not treated as money or lawfulness | In Python, `True` is treated as the integer 1 |
 
-<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=bdfecdb421 7=70a0daf8cc 8=fa6ff5b91e 9=96d3ac626e 10=6e62d55b0b 11=8d69a87102 12=8900fb82b7 13=609ccd091a 14=8e1e91779c 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=ea706ac732 19=b8d3b273ee 20=2db7c3138c -->
+<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=bdfecdb421 7=7ff0f5ba14 8=fa6ff5b91e 9=96d3ac626e 10=6e62d55b0b 11=8d69a87102 12=8900fb82b7 13=609ccd091a 14=ff5f614964 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->

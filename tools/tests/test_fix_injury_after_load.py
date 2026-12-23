@@ -8,6 +8,8 @@ import importlib.util
 import os
 import sys
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 if RUNTIME_DIR not in sys.path:
@@ -68,7 +70,7 @@ class FakeApp(object):
         return "loaded"
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     def __init__(self):
         self.hooks = {}
         self.errors = []
@@ -82,21 +84,6 @@ class FakeCtx(object):
     def own(self):
         """この MOD が書いた行（ローダの関所の行を除く）。"""
         return [line for line in self.lines if not line.startswith("loads.")]
-
-    def log(self, _text, level="INFO"):
-        pass
-
-    def log_exc(self, text):
-        self.errors.append(text)
-
-    def superseded(self):
-        return False
-
-    def wrap(self, target, **_options):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
 
 def setup(player):

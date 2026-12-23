@@ -249,8 +249,8 @@ LLM の応答の `sub_type` とアイテムの `item_detail` は、綴りが違�
 
 | 段階 | 内容 |
 | --- | --- |
-| 入口 | 施設の「装備の強化」は、施設の所有者との会話を始めるだけ。会話の「装備の強化を」（`EquipmentReinforcementStart`）がウィンドウを開く。開いたときに保存が1回実行される |
-| ウィンドウ | 左が主人公の持ち物、右が「強化」の 4×4 のグリッド、下が値段のボタン。ウィジェットは `hud.reinforcement_inventory_layout` / `reinforcement_inventory`（左のグリッド）/ `reinforcement_inventory_button` |
+| 入口 | 施設の「装備の強化」は、施設の所有者との会話を始めるだけ。会話の「装備の強化を」（`EquipmentReinforcementStart`）がウィンドウを開く。開いたときに保存が1回実行される。主の返答の種類が `upgrade_response` のときは、ボタンを押さなくても同じ `EquipmentReinforcementStart.execute` が実行される |
+| ウィンドウ | 左が主人公の持ち物、右が「強化」の 4×4 のグリッド、下が値段のボタン。ウィジェットは `hud.reinforcement_inventory_layout` / `reinforcement_inventory`（左のグリッド）/ `reinforcement_inventory_button`。表示中かどうかは `hud.visible_reinforcement_inventory_data` の `TorF`。開閉は `InstantaleApp.toggle_reinforcement_inventory_window` で、`app.is_popup_window_opened` が True のままウィンドウが消えていると、呼んでも開かない |
 | 値段 | 強化のグリッドにアイテムを置く・取り除くたびに、`try_place_item` が `InstantaleApp.get_upgrade_equipment_price` を呼ぶ。戻り値は None で、値段は `app.equipment_upgrade_price` に保存される |
 | 強化 | `InstantaleApp.reinforce_equipment` → `EquipmentReinforcementManager.execute` → `method_1`（別スレッド）。支払い → アイテムの書き換え → 値段の再計算 → 保存の順に処理する。日数は進まない |
 

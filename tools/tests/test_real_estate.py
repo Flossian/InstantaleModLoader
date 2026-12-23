@@ -37,9 +37,10 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 
 if RUNTIME_DIR not in sys.path:
@@ -57,21 +58,7 @@ from instantale_modloader import modnpc                 # noqa: E402
 from instantale_modloader import state as loader_state  # noqa: E402
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_real_estate")
+MOD = find_entry("_real_estate")
 
 #: 滞在の描写の頼みに足すのはローダの窓口の後の段（`prompts.window(late=True)`。TECH.md §5.18）。
 #: 偽の環境には送り口が無いので、窓口の中身（`llm.send_through`）にゲームの送信を1本ずつ通す。
@@ -724,46 +711,13 @@ def install_fake_kivy():
     return clock
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self, out_dir):
         self.out_dir = out_dir
         self.state_dir = os.path.join(out_dir, "state")
         self.hooks = {}
         self.errors = []
         self.logs = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    _mod = None
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def once(self, write, *args, **kw):
-        return ml.ModContext.once(self, write, *args, **kw)
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
-
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def write_text(self, path, text):
-        return ml.write_text(path, text, report=self.log_exc)
 
     def resolve(self, target):
         """ローダの窓口が送り口を包むときに引く（偽の ctx では何も引かない）。"""

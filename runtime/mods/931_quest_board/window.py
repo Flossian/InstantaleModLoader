@@ -23,7 +23,7 @@ from . import pictures, rules
 
 t = i18n.translator(__file__)
 
-GOLD = (0.87, 0.75, 0.35, 1)
+GOLD = panels.GOLD
 GREEN = (0.45, 0.78, 0.47, 1)
 RED = (0.86, 0.45, 0.40, 1)
 NOTE = (0.78, 0.59, 0.56, 1)
@@ -65,50 +65,6 @@ EMPTY_TEXT = i18n.mark("いまは依頼が貼られていない。")
 DANGER_NAMES = {rules.EASY: i18n.mark("易しい"), rules.EVEN: i18n.mark("互角"),
                 rules.HARD: i18n.mark("手ごわい"), rules.DEADLY: i18n.mark("危険")}
 
-_CLASSES = {}
-
-
-def _classes():
-    """Kivy の部品の派生（読むのは1回）。"""
-    if not _CLASSES:
-        from kivy.uix.behaviors import ButtonBehavior
-        from kivy.uix.boxlayout import BoxLayout
-
-        class BoardPressBox(ButtonBehavior, BoxLayout):
-            pass
-
-        _CLASSES["press"] = BoardPressBox
-    return _CLASSES
-
-
-def _fill(widget, color):
-    from kivy.graphics import Color, Rectangle
-    with widget.canvas.before:
-        Color(*color)
-        rect = Rectangle(pos=widget.pos, size=widget.size)
-    widget.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
-    return widget
-
-
-def _line(kit, text, scale, color, halign="left", height=None):
-    """1行の字（幅は親に合わせ、はみ出したら切る）。"""
-    from kivy.uix.label import Label
-    label = kit._font(Label(text=text or "", color=color, font_size=kit.base * scale, halign=halign, valign="middle",
-                            size_hint_y=None, height=height or kit.base * scale * 1.5, shorten=True,
-                            shorten_from="right"))
-    label.bind(size=lambda w, value: setattr(w, "text_size", value))
-    return label
-
-
-def _fit(kit, text, scale, color, height=None):
-    """幅が字に合う1行の字（切らない）。"""
-    label = _line(kit, text, scale, color, height=height)
-    label.shorten = False
-    label.texture_update()
-    label.size_hint_x = None
-    label.width = label.texture_size[0] + kit.px(2)
-    return label
-
 
 def _row(height, spacing=0):
     from kivy.uix.boxlayout import BoxLayout
@@ -118,11 +74,6 @@ def _row(height, spacing=0):
 def _middle(widget):
     """部品の真ん中。`center_x` / `center_y` は、大きさが変わった合図の中ではまだ前の値のことがある（実機で印が上へずれた）。"""
     return widget.x + widget.width / 2.0, widget.y + widget.height / 2.0
-
-
-def _divider(kit):
-    from kivy.uix.widget import Widget
-    return _fill(Widget(size_hint_y=None, height=max(1, int(round(kit.px(1))))), panels.FAINT)
 
 
 def _space(kit, height):
@@ -239,7 +190,7 @@ class BoardWindow(object):
         kit, box = self.kit, self.notice_box
         box.clear_widgets()
         for text in lines:
-            box.add_widget(_line(kit, text, panels.BODY, panels.TEXT))
+            box.add_widget(kit.line(text, panels.BODY, panels.TEXT))
         box.height = sum(child.height for child in box.children)
 
     # ------------------------------------------------------------ 左: 貼り紙
@@ -260,9 +211,9 @@ class BoardWindow(object):
         from kivy.uix.boxlayout import BoxLayout
         got = self.shelf.cover(info["picture"], PICTURE_SHADE) if info.get("picture") else None
         if got is None:
-            got = _fill(BoxLayout(), PAPER)
-            note = _line(self.kit, t(DRAWING_TEXT if info.get("drawing") else NO_PICTURE_TEXT), scale, panels.DIM,
-                         halign="center")
+            got = panels.fill(BoxLayout(), PAPER)
+            note = self.kit.line(t(DRAWING_TEXT if info.get("drawing") else NO_PICTURE_TEXT), scale, panels.DIM,
+                                 halign="center")
             note.size_hint_y = 1
             got.add_widget(note)
         return got
@@ -272,7 +223,7 @@ class BoardWindow(object):
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.widget import Widget
         kit = self.kit
-        box = _fill(_classes()["press"](orientation="horizontal", size_hint_y=None), CARD)
+        box = panels.fill(panels.press_box(orientation="horizontal", size_hint_y=None), CARD)
         picture = self.picture(info, panels.META)
         picture.size_hint_x = None
         self.framed["left"].append(picture)
@@ -280,7 +231,7 @@ class BoardWindow(object):
         title = kit.label(info["title"], panels.BODY, panels.TEXT)
         title.max_lines = TITLE_LINES
         words.add_widget(title)
-        words.add_widget(_line(kit, info.get("place") or "", panels.META, panels.DIM))
+        words.add_widget(kit.line(info.get("place") or "", panels.META, panels.DIM))
         words.add_widget(Widget())
         if info.get("tags"):
             tags = _row(kit.base * 1.5, kit.px(8))
@@ -290,14 +241,14 @@ class BoardWindow(object):
             words.add_widget(tags)
         low = _row(kit.base * 1.7, kit.px(10))
         if info.get("difficulty") is not None:
-            low.add_widget(_fit(kit, t(DIFFICULTY_TEXT, value=info["difficulty"]), panels.META, panels.DIM,
-                                height=low.height))
+            low.add_widget(kit.line(t(DIFFICULTY_TEXT, value=info["difficulty"]), panels.META, panels.DIM,
+                                    height=low.height, fit=True))
         if info.get("danger"):
-            low.add_widget(_fit(kit, t(DANGER_NAMES[info["danger"]]), panels.META, DANGER_TONES[info["danger"]],
-                                height=low.height))
+            low.add_widget(kit.line(t(DANGER_NAMES[info["danger"]]), panels.META, DANGER_TONES[info["danger"]],
+                                    height=low.height, fit=True))
         low.add_widget(Widget())
         if info.get("reward"):
-            low.add_widget(_fit(kit, info["reward"], panels.NAME, GOLD, height=low.height))
+            low.add_widget(kit.line(info["reward"], panels.NAME, GOLD, height=low.height, fit=True))
         words.add_widget(low)
         box.add_widget(picture)
         box.add_widget(words)
@@ -312,7 +263,7 @@ class BoardWindow(object):
         """枠で囲んだ札。`inside` は右の詳細の中の札。"""
         from kivy.uix.boxlayout import BoxLayout
         kit = self.kit
-        label = _fit(kit, text, panels.TICK, color, height=kit.base * 1.5)
+        label = kit.line(text, panels.TICK, color, height=kit.base * 1.5, fit=True)
         label.shorten = True
         box = kit.framed(BoxLayout(size_hint=(None, None), padding=(kit.px(8), 0)), color=color, fill=TAG_FILL)
         box.add_widget(label)
@@ -324,12 +275,12 @@ class BoardWindow(object):
         """依頼ではないボタン（探すなど）。低い点線の枠の中に「＋」と文言。"""
         from kivy.uix.widget import Widget
         kit = self.kit
-        box = _classes()["press"](orientation="horizontal", size_hint_y=None, height=kit.base * 3.6,
-                                  spacing=kit.px(14))
+        box = panels.press_box(orientation="horizontal", size_hint_y=None, height=kit.base * 3.6,
+                               spacing=kit.px(14))
         box.add_widget(Widget())
         if info.get("plus"):
             box.add_widget(self.plus())
-        label = _fit(kit, info["text"], panels.BODY, panels.TEXT)
+        label = kit.line(info["text"], panels.BODY, panels.TEXT, fit=True)
         label.size_hint_y = 1
         box.add_widget(label)
         box.add_widget(Widget())
@@ -357,12 +308,12 @@ class BoardWindow(object):
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.widget import Widget
         kit = self.kit
-        box = _fill(BoxLayout(orientation="horizontal", size_hint_y=None), PAPER)
+        box = panels.fill(BoxLayout(orientation="horizontal", size_hint_y=None), PAPER)
         self.dashed(box, GOLD)
         self.framed["cards"].append(box)
         full = t(MAKING_TEXT)
         words = full.rstrip("….")
-        label = _fit(kit, words + "...", panels.BODY, panels.TEXT)      # 幅は点3つで決め、動いても字がずれないようにする
+        label = kit.line(words + "...", panels.BODY, panels.TEXT, fit=True)      # 幅は点3つで決め、動いても字がずれないようにする
         label.size_hint_y = 1
         label.text = words + "."
         for widget in (Widget(), label, Widget()):
@@ -401,7 +352,7 @@ class BoardWindow(object):
         frame = kit.framed(BoxLayout(orientation="vertical"))
         info = next((quest for quest in model["quests"] if quest.get("selected")), None)
         if info is None:
-            note = _line(kit, t(EMPTY_TEXT), panels.BODY, panels.DIM, halign="center")
+            note = kit.line(t(EMPTY_TEXT), panels.BODY, panels.DIM, halign="center")
             note.size_hint_y = 1
             frame.add_widget(note)
             return frame
@@ -409,7 +360,7 @@ class BoardWindow(object):
         hero.size_hint_y = None
         self.framed["hero"] = hero
         frame.add_widget(hero)
-        frame.add_widget(_fill(_space(kit, panels.BORDER), panels.LINE))
+        frame.add_widget(panels.fill(_space(kit, panels.BORDER), panels.LINE))
         box = BoxLayout(orientation="vertical", padding=(kit.px(22), kit.px(14), kit.px(22 - BAR_ROOM), kit.px(20)),
                         spacing=kit.px(6))
         frame.add_widget(box)
@@ -424,7 +375,7 @@ class BoardWindow(object):
             words.add_widget(kit.label(info["summary"], panels.META, panels.TEXT))
         if info.get("client") or info.get("statements"):
             words.add_widget(_space(kit, 4))
-            words.add_widget(_divider(kit))
+            words.add_widget(kit.rule())
             words.add_widget(_space(kit, 2))
         if info.get("client"):
             words.add_widget(self.named(t(HEAD_CLIENT), info["client"], GOLD))
@@ -434,7 +385,7 @@ class BoardWindow(object):
         box.add_widget(self.words)
         low = kit.stack(6)
         low.padding = (0, 0, kit.px(BAR_ROOM), 0)
-        low.add_widget(_divider(kit))
+        low.add_widget(kit.rule())
         if info.get("difficulty") is not None:
             low.add_widget(self.difficulty(info))
         low.add_widget(self.terms(info))
@@ -455,15 +406,15 @@ class BoardWindow(object):
         box.bind(minimum_height=box.setter("height"))
         box.add_widget(self.tag(info["tag"], RED, inside=True))
         if info["note"]:
-            box.add_widget(_fit(kit, info["note"], panels.META, NOTE, height=kit.base * 1.5))
+            box.add_widget(kit.line(info["note"], panels.META, NOTE, height=kit.base * 1.5, fit=True))
         return box
 
     def named(self, head, value, color):
         """見出しと値の1行。"""
         kit = self.kit
         row = _row(kit.base * 1.4, kit.px(12))
-        row.add_widget(_fit(kit, head, panels.META, panels.DIM, height=row.height))
-        row.add_widget(_line(kit, value, panels.META, color, height=row.height))
+        row.add_widget(kit.line(head, panels.META, panels.DIM, height=row.height, fit=True))
+        row.add_widget(kit.line(value, panels.META, color, height=row.height))
         return row
 
     def speech(self, text):
@@ -483,15 +434,15 @@ class BoardWindow(object):
         """難易度と手ごわさ、主人公のレベルとの差。"""
         kit = self.kit
         row = _row(kit.base * 1.7, kit.px(12))
-        row.add_widget(_fit(kit, t(HEAD_DIFFICULTY), panels.META, panels.DIM, height=row.height))
-        row.add_widget(_fit(kit, "{}".format(info["difficulty"]), panels.NAME, panels.TEXT, height=row.height))
+        row.add_widget(kit.line(t(HEAD_DIFFICULTY), panels.META, panels.DIM, height=row.height, fit=True))
+        row.add_widget(kit.line("{}".format(info["difficulty"]), panels.NAME, panels.TEXT, height=row.height, fit=True))
         if info.get("danger"):
             gap = info["difficulty"] - info["level"]
             why = SAME_LEVEL if not gap else ABOVE_LEVEL if gap > 0 else BELOW_LEVEL
-            row.add_widget(_fit(kit, t(DANGER_NAMES[info["danger"]]), panels.BODY, DANGER_TONES[info["danger"]],
-                                height=row.height))
-            row.add_widget(_line(kit, t(why, level=info["level"], gap=abs(gap)), panels.META, panels.DIM,
-                                 height=row.height))
+            row.add_widget(kit.line(t(DANGER_NAMES[info["danger"]]), panels.BODY, DANGER_TONES[info["danger"]],
+                                    height=row.height, fit=True))
+            row.add_widget(kit.line(t(why, level=info["level"], gap=abs(gap)), panels.META, panels.DIM,
+                                    height=row.height))
         return row
 
     def terms(self, info):
@@ -507,11 +458,11 @@ class BoardWindow(object):
         for index, (head, value, tone) in enumerate(cells):
             if index:
                 row.add_widget(Widget(size_hint_x=None, width=kit.px(22)))
-            row.add_widget(_fit(kit, head, panels.META, panels.DIM, height=row.height))
-            row.add_widget(_fit(kit, value, panels.NAME, TONES[tone], height=row.height))
+            row.add_widget(kit.line(head, panels.META, panels.DIM, height=row.height, fit=True))
+            row.add_widget(kit.line(value, panels.NAME, TONES[tone], height=row.height, fit=True))
         for head, value, tone in (info.get("rows") or ())[:1]:
-            row.add_widget(_line(kit, head, panels.META, panels.DIM, halign="right", height=row.height))
-            row.add_widget(_fit(kit, value, panels.NAME, TONES.get(tone, panels.TEXT), height=row.height))
+            row.add_widget(kit.line(head, panels.META, panels.DIM, halign="right", height=row.height))
+            row.add_widget(kit.line(value, panels.NAME, TONES.get(tone, panels.TEXT), height=row.height, fit=True))
         if not info.get("rows"):
             row.add_widget(Widget())
         return row
@@ -520,21 +471,21 @@ class BoardWindow(object):
         """MOD が足した2つ目からの条件の1行。値は上の行の最後の条件の下にそろう。"""
         kit, (head, value, tone) = self.kit, line
         row = _row(kit.base * 1.5, kit.px(10))
-        row.add_widget(_line(kit, head, panels.META, panels.DIM, halign="right", height=row.height))
-        row.add_widget(_fit(kit, value, panels.NAME, TONES.get(tone, panels.TEXT), height=row.height))
+        row.add_widget(kit.line(head, panels.META, panels.DIM, halign="right", height=row.height))
+        row.add_widget(kit.line(value, panels.NAME, TONES.get(tone, panels.TEXT), height=row.height, fit=True))
         return row
 
     def option(self, info):
         """受ける前に選べること。四角の印・文言・添え文・報酬から引く額の1行で、行のどこを押しても入れ切りできる。"""
         kit, on = self.kit, info["on"]
-        box = _classes()["press"](orientation="horizontal", size_hint_y=None, height=kit.base * 2.3,
-                                  padding=(kit.px(12), 0), spacing=kit.px(12))
+        box = panels.press_box(orientation="horizontal", size_hint_y=None, height=kit.base * 2.3,
+                               padding=(kit.px(12), 0), spacing=kit.px(12))
         kit.framed(box, color=GOLD if on else panels.FAINT, fill=CARD)
         box.add_widget(self.mark(on))
-        box.add_widget(_fit(kit, info["text"], panels.BODY, panels.TEXT, height=box.height))
-        box.add_widget(_line(kit, info.get("note") or "", panels.META, panels.DIM, height=box.height))
+        box.add_widget(kit.line(info["text"], panels.BODY, panels.TEXT, height=box.height, fit=True))
+        box.add_widget(kit.line(info.get("note") or "", panels.META, panels.DIM, height=box.height))
         if info.get("fee"):
-            box.add_widget(_fit(kit, info["fee"], panels.BODY, RED if on else panels.DIM, height=box.height))
+            box.add_widget(kit.line(info["fee"], panels.BODY, RED if on else panels.DIM, height=box.height, fit=True))
         box.bind(on_release=lambda *_a: self.on["option"](info["press"]))
         return box
 
@@ -561,10 +512,10 @@ class BoardWindow(object):
     def button(self, text, on_press, off=False):
         """枠のボタン。`off` なら押せない（依頼を生成している間）。"""
         kit = self.kit
-        box = _classes()["press"](orientation="horizontal", size_hint_y=None, height=kit.base * 2.5,
-                                  padding=(kit.px(6), 0))
+        box = panels.press_box(orientation="horizontal", size_hint_y=None, height=kit.base * 2.5,
+                               padding=(kit.px(6), 0))
         kit.framed(box, color=panels.FAINT if off else GOLD, fill=CARD)
-        label = _line(kit, text, panels.NAME, panels.DIM if off else panels.TEXT, halign="center")
+        label = kit.line(text, panels.NAME, panels.DIM if off else panels.TEXT, halign="center")
         label.size_hint_y = 1
         box.add_widget(label)
         if not off:

@@ -29,14 +29,14 @@
 """
 import importlib.util
 import io
-import json
 import os
 import sys
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 STATE_DIR = os.path.join(OUT_DIR, "state")
 
@@ -82,26 +82,8 @@ WINDOW_TARGETS = (
 LOG_NAME = "bounty_hunter_send.log"
 
 
-def find_mod(suffix, exclude=None):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。
-
-    `exclude` は名前に含まれていたら外す語。
-    """
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and (exclude is None or exclude not in name)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry), matches[0]
-
-
-MOD_DIR, MOD, MOD_FOLDER = find_mod("_crime_overhaul")
+MOD_DIR, MOD = find_mod("_crime_overhaul")
+MOD_FOLDER = os.path.basename(MOD_DIR)
 #: 追手が窓口に名乗る持ち主（336 の中の機能ごとの名前）。
 HUNTER_OWNER = MOD_FOLDER + ":hunter"
 #: 316 の頃の設定名 → 336 の設定名。
@@ -256,7 +238,7 @@ class FakeUI(object):
         return getattr(app, "choices_shown", True)
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     _mod = MOD_FOLDER
 
     def __init__(self, out_dir):
@@ -265,11 +247,6 @@ class FakeCtx(object):
         self.errors = []
         self.logs = []
         self.files = {}
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
 
     def state_path(self, *parts):
         path = os.path.join(STATE_DIR, *parts)
@@ -282,16 +259,6 @@ class FakeCtx(object):
     def write_json(self, path, data):
         self.files[path] = data
         return True
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def wrap(self, target, **kw):
         """同じ対象を2度包んだら、後の包みを外側に重ねる（ローダの窓口 `guards` も同じ対象を包む）。"""

@@ -51,10 +51,11 @@ MOD が呼び出す関数は無い。
 
 | 異常終了したスレッド | 動作 |
 |---|---|
-| LLM の送信（`send_request_on_id` / `send_request_with_no_structure_on_id`） | 「LLM への依頼が失敗した（リクエストの名前）: エラーの内容」を表示し、待機中の `send_request` に例外を送出させて待機を終了する |
+| LLM の送信（`send_request_on_id` / `send_request_with_no_structure_on_id`） | 「AI の応答を受け取れなかった（リクエストの名前）: エラーの内容」を表示し、待機中の `send_request` に例外を送出させて待機を終了する |
 | 行動（`execute` / `generate_npc_detail_and_ready`） | 「処理が途中で止まった: 例外（経由した MOD）」を表示し、`scripts.functions.finish_button_load(app)` で待機を終了する。送信の失敗が原因なら「この行動は中断した」を表示する |
+| 依頼の開始の語り（`start_narration`。`QuestStartManager` が起動する） | 行動と同じ。ただし、残す選択肢は `QuestStartManager` を呼ぶもの（「受ける」）だけ（1.25.0）。この時点で主人公は依頼先に移動済みで、「やめとく」を押すと選択肢の無い画面になる |
 | 世界の作成（`generate_world` / `check_violation_thread`） | 世界作成画面のテキスト欄に理由を表示し、「生成する」を押せる状態に戻す |
-| それ以外（画像の生成など） | 「裏の処理が止まった: …」を表示するだけ |
+| それ以外（画像の生成など） | 「裏の処理が止まった: …」を表示するだけ。送信の失敗が原因なら、送信の行の表示だけで、追加の表示は無い |
 
 - 本文の欄に表示する行は、すべて `［MOD ローダ］` で始まる
 - 「経由した MOD」は、トレースバックの最も内側に現れる MOD

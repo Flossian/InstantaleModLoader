@@ -115,13 +115,15 @@ def apply(ctx):
 
         欄は `str` で受け、一覧に照らすのは受け取った側（`expression_of`）。型で縛ると、一覧に無い値で
         返事ごとゲームの検証に落ちて台詞が出なくなる（`404_` も同じ）。
+        欄が無い返事も同じ理由で空として受け、ふだんの顔にする（`missing`）。
         """
         description = guide() if description is None else description
         pydantic_module = sys.modules.get("pydantic")
         if pydantic_module is None:
             return None
         return llm.extend_structure(
-            structure, {"expression": (str, pydantic_module.Field(..., description=description))})
+            structure, {"expression": (str, pydantic_module.Field(..., description=description))},
+            missing={"expression": ""})
 
     # ------------------------------------------------------------ 見せる
 

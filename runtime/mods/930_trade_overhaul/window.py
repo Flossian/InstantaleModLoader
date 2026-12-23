@@ -20,18 +20,14 @@ Kivy は関数の中でだけ読む。
 import os
 import time
 
-from instantale_modloader import i18n, items, panels, ui
+from instantale_modloader import i18n, panels, ui
 
 t = i18n.translator(__file__)
 
-GOLD = (0.87, 0.75, 0.35, 1)
+GOLD = panels.GOLD
 GREEN = (0.45, 0.78, 0.47, 1)
 RED = (0.86, 0.45, 0.40, 1)
 TONES = {"gain": GREEN, "loss": RED, "even": panels.TEXT, "gold": GOLD, "dim": panels.DIM}
-CELL_FILL = (0.015, 0.012, 0.012, 1)
-CELL_LINE = (0.18, 0.18, 0.17, 1)
-#: ゲームのマスに入らない品のために、画面の上だけで右に足した列のマスの枠（ゲームのマスより暗い）。
-SPILL_LINE = (0.11, 0.11, 0.10, 1)
 INPUT_FILL = (0.03, 0.03, 0.04, 1)
 TAG_FILL = (0.15, 0.15, 0.17, 1)
 SHADE = (0.03, 0.03, 0.05, 0.82)
@@ -85,14 +81,9 @@ def _blend(tone, light=1):
 def _classes():
     """Kivy の部品の派生（読むのは1回）。"""
     if not _CLASSES:
-        from kivy.uix.behaviors import ButtonBehavior
-        from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.floatlayout import FloatLayout
         from kivy.uix.stencilview import StencilView
         from kivy.uix.widget import Widget
-
-        class DeskPressBox(ButtonBehavior, BoxLayout):
-            pass
 
         class DeskScene(StencilView, FloatLayout):
             pass
@@ -120,7 +111,7 @@ def _classes():
                 touch.ungrab(self)
                 return True
 
-        _CLASSES.update(press=DeskPressBox, scene=DeskScene, slider=DeskSlider)
+        _CLASSES.update(scene=DeskScene, slider=DeskSlider)
     return _CLASSES
 
 
@@ -129,12 +120,8 @@ def cell_px():
 
     低いウィンドウでは、グリッドの下に詳細が入るように縮める（6段で高さの 4 割まで）。
     """
-    try:
-        from kivy.core.window import Window
-        width, height = float(Window.width), max(1.0, float(Window.height))
-    except Exception:
-        return 64
-    return int(min(64 if width / height >= 1.6 else 48, height * 0.4 / 6))
+    height = ui.window_size()[1]
+    return int(min(panels.cell_px(), height * 0.4 / 6)) if height else panels.cell_px()
 
 
 def side_room(kit):
@@ -156,19 +143,6 @@ def tray_cell(kit, cols):
     except Exception:
         return cell
     return int(max(16, min(cell, (room - kit.px(12) * 2 - kit.px(GAP)) // (cols * 2))))
-
-
-def _exists(path):
-    """絵が引けるか。ゲームの外の絵は Kivy の探し先で見る。"""
-    if not isinstance(path, str) or not path:
-        return False
-    if os.path.isfile(path):
-        return True
-    try:
-        from kivy.resources import resource_find
-        return resource_find(path) is not None
-    except Exception:
-        return False
 
 
 def _picture(path, **options):
@@ -203,22 +177,6 @@ def _figure(path):
         return (0.0, 0.0, 1.0, 1.0)
 
 
-def _item_image(source, size):
-    """品の絵（ドット絵が滲まないよう拡大は最近傍）。引けなければ None。"""
-    from kivy.uix.image import Image
-    source = items.shown_image(source)
-    if not _exists(source):
-        return None
-    image = Image(source=source, fit_mode="contain", size_hint=(None, None), size=size)
-
-    def nearest(_w, texture):
-        if texture is not None:
-            texture.mag_filter = "nearest"
-    image.bind(texture=nearest)
-    nearest(image, image.texture)
-    return image
-
-
 def _shrink(label, size, smallest):
     """1行の字が幅に入らなければ、`smallest` まで字を縮める（それでも入らなければ末尾を切る）。
 
@@ -238,43 +196,9 @@ def _side_pad(label):
     return (pad[0] + pad[2]) if len(pad) == 4 else (pad[0] * 2 if pad else 0)
 
 
-def _fill(widget, color):
-    from kivy.graphics import Color, Rectangle
-    with widget.canvas.before:
-        Color(*color)
-        rect = Rectangle(pos=widget.pos, size=widget.size)
-    widget.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
-    return widget
-
-
-def _line(kit, text, scale, color, halign="left", height=None, markup=False):
-    """1行の字（幅は親に合わせ、はみ出したら切る）。"""
-    from kivy.uix.label import Label
-    label = kit._font(Label(text=text or "", color=color, font_size=kit.base * scale, halign=halign, valign="middle",
-                            size_hint_y=None, height=height or kit.base * scale * 1.5, shorten=True,
-                            shorten_from="right", markup=markup))
-    label.bind(size=lambda w, value: setattr(w, "text_size", value))
-    return label
-
-
-def _fit(kit, text, scale, color, height=None):
-    """幅が字に合う1行の字（切らない）。"""
-    label = _line(kit, text, scale, color, height=height)
-    label.shorten = False
-    label.texture_update()
-    label.size_hint_x = None
-    label.width = label.texture_size[0] + kit.px(2)
-    return label
-
-
 def _row(height, spacing=0):
     from kivy.uix.boxlayout import BoxLayout
     return BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=spacing)
-
-
-def _divider(kit, color=panels.FAINT):
-    from kivy.uix.widget import Widget
-    return _fill(Widget(size_hint_y=None, height=max(1, int(round(kit.px(1))))), color)
 
 
 class DeskWindow(object):
@@ -288,8 +212,8 @@ class DeskWindow(object):
         self.kit = None
         self.mover = None
         self.gold_label = None
-        #: マウスを乗せた品。`targets` は (部品, 鍵, 側)、`at` は今乗っている部品、`widget` は出している箱。
-        self.box = {"targets": [], "at": None, "widget": None}
+        #: マウスを乗せた品の詳細の箱。`handlers["hover"](鍵, 側)` が返す箱を出す。
+        self.hover = panels.HoverBox(lambda key, side: self.on["hover"](key, side), on_error=self.hover_failed)
         self.cell_of = {}                           # (鍵, 側) -> その品を出しているマスの大きさ（運ぶ間の絵に使う）
         self.last_press = None
         #: 値切りの欄を描いている間だけ。つまみの位置と、動かしたとき書き換える字。
@@ -301,7 +225,7 @@ class DeskWindow(object):
         self.view = panels.open_window(app, title, self.build_root, subtitle=model.get("subtitle") or "",
                                        on_dismiss=closed, size_hint=SIZE_HINT, subtitle_inline=True)
         self.add_gold()
-        self.watch()
+        self.hover.watch()
         self.render(model)
 
     def add_gold(self):
@@ -315,59 +239,14 @@ class DeskWindow(object):
         head.add_widget(holder, index=1)
 
     # ------------------------------------------------------------ マウスを乗せた品
-    def watch(self):
-        from kivy.core.window import Window
-        Window.bind(mouse_pos=self.on_mouse)
+    def hover_failed(self, exc):
+        if self.write is not None:
+            self.write("WARN hover: {}".format(exc))
 
     def unwatch(self):
-        from kivy.core.window import Window
-        Window.unbind(mouse_pos=self.on_mouse)
-        self.hide_box()
+        self.hover.close()
         if self.mover is not None:
             self.mover.close()
-
-    def on_mouse(self, _window, pos):
-        """マウスが品の上に来たら、品の右にゲームの詳細の箱を出す。運んでいる間は出さない。"""
-        try:
-            if self.mover is not None and self.mover.moving:
-                self.hide_box()
-                return
-            for widget, key, side in self.box["targets"]:
-                if panels.hit(widget, pos):
-                    if widget is not self.box["at"]:
-                        self.show_box(widget, key, side)
-                    return
-            self.hide_box()
-        except Exception as exc:
-            self.hide_box()
-            if self.write is not None:
-                self.write("WARN hover: {}".format(exc))
-
-    def show_box(self, widget, key, side):
-        from kivy.core.window import Window
-        self.hide_box()
-        self.box["at"] = widget
-        box = self.on["hover"](key, side)
-        if box is None:
-            return
-        x0, _y0 = widget.to_window(widget.x, widget.y)
-        x1, y1 = widget.to_window(widget.right, widget.top)
-
-        def place(*_args):
-            x = x1 if x1 + box.width <= Window.width else x0 - box.width
-            pos = (max(0, min(x, Window.width - box.width)),
-                   max(0, min(y1 - box.height, Window.height - box.height)))
-            if tuple(box.pos) != pos:
-                box.pos = pos
-        box.bind(size=place)
-        place()
-        Window.add_widget(box)
-        self.box["widget"] = box
-
-    def hide_box(self):
-        box, self.box["widget"], self.box["at"] = self.box["widget"], None, None
-        if box is not None and box.parent is not None:
-            box.parent.remove_widget(box)
 
     # ------------------------------------------------------------ 組み立て
     def build_root(self, kit):
@@ -375,24 +254,18 @@ class DeskWindow(object):
         self.kit = kit
         self.mover = panels.DragDrop(kit, ghost=self.ghost, on_press=self.pressed, on_drop_at=self.dropped,
                                      home=("shop", "mine"), lit=GOLD)
+        self.hover.mover = self.mover
         self.body = BoxLayout(orientation="horizontal", spacing=kit.px(GAP))
         return self.body
 
     def ghost(self, info):
         """運んでいる間に指の下に出す品の絵。大きさは、品を出しているマスの大きさに合わせる。"""
-        from kivy.uix.floatlayout import FloatLayout
         cell = self.cell_of.get((info.get("key"), info.get("side")), cell_px())
-        holder = FloatLayout(size_hint=(None, None), size=(info["w"] * cell, info["h"] * cell))
-        ui.paint_rarity(holder, info.get("rarity"))
-        image = _item_image(info.get("image"), holder.size)
-        if image is not None:
-            holder.bind(pos=lambda w, v: setattr(image, "pos", v))
-            holder.add_widget(image)
-        return holder
+        return panels.item_box(info.get("image"), info.get("rarity"), (info["w"] * cell, info["h"] * cell))
 
     def pressed(self, info, _source):
         """押した。同じ品を続けて2回押したら、台へ載せる（台の上なら戻す）。"""
-        self.hide_box()
+        self.hover.hide()
         now = time.monotonic()
         before, self.last_press = self.last_press, None
         if before is not None and before[:2] == (info["key"], info["side"]) and now - before[2] < DOUBLE_PRESS \
@@ -410,8 +283,7 @@ class DeskWindow(object):
     def render(self, model):
         if self.body is None:
             return
-        self.hide_box()
-        self.box["targets"] = []
+        self.hover.clear()
         self.cell_of = {}
         self.mover.clear()
         self.slider = None
@@ -430,33 +302,19 @@ class DeskWindow(object):
     def head(self, text, right="", color=panels.DIM):
         kit = self.kit
         row = _row(kit.base * 1.7)
-        row.add_widget(_line(kit, text, panels.BODY, panels.TEXT, height=row.height))
+        row.add_widget(kit.line(text, panels.BODY, panels.TEXT, height=row.height))
         if right:
-            row.add_widget(_fit(kit, right, panels.META, color, height=row.height))
+            row.add_widget(kit.line(right, panels.META, color, height=row.height, fit=True))
         return row
 
     # ------------------------------------------------------------ 品のマス
-    def cells(self, cols, rows, cell, game_cols=None):
-        """マス目。`game_cols` より右の列（ゲームのマスに無い、画面の上だけの列）は枠を暗くする。"""
-        from kivy.graphics import Color, Rectangle
-        from kivy.uix.relativelayout import RelativeLayout
-        layout = RelativeLayout(size_hint=(None, None), size=(cols * cell, rows * cell))
-        with layout.canvas.before:
-            for gx in range(cols):
-                for gy in range(rows):
-                    Color(*(SPILL_LINE if game_cols is not None and gx >= game_cols else CELL_LINE))
-                    Rectangle(pos=(gx * cell, gy * cell), size=(cell, cell))
-                    Color(*CELL_FILL)
-                    Rectangle(pos=(gx * cell + 1, gy * cell + 1), size=(cell - 2, cell - 2))
-        return layout
-
     def item(self, info, source, cell, tag_cell=None):
         """押せて運べる品。下端に値札、左上に目玉の札。`tag_cell` は札の字の大きさの基にするマスの幅（既定は `cell_px()`）。"""
         widget = self.mover.item(info, source, size=(info["w"] * cell, info["h"] * cell))
         self.cell_of[(info.get("key"), info.get("side"))] = cell
         mark = GOLD if info.get("wanted") else (panels.TEXT if info.get("selected") else None)
         ui.paint_rarity(widget, info.get("rarity"), mark)
-        image = _item_image(info.get("image"), widget.size)
+        image = panels.image(info.get("image"), widget.size)
         if image is not None:
             widget.bind(pos=lambda w, v: setattr(image, "pos", v))
             widget.add_widget(image)
@@ -467,7 +325,7 @@ class DeskWindow(object):
                      cell=tag_cell)
         if info.get("dim"):
             widget.opacity = DIMMED
-        self.box["targets"].append((widget, info["key"], info["side"]))
+        self.hover.add(widget, info["key"], info["side"])
         return widget
 
     def tag(self, widget, text, color, fill=(0.02, 0.02, 0.03, 0.78), bottom=True, scale=0.24, cell=None):
@@ -504,7 +362,7 @@ class DeskWindow(object):
         if grid["cols"] > grid.get("game_cols", grid["cols"]):
             # 右に列を足したグリッドは、横の欄の幅に入るまでマスを縮める。札の字もマスに合わせて縮める
             cell = tag_cell = int(max(16, min(cell, side_room(self.kit) // grid["cols"])))
-        layout = self.cells(grid["cols"], grid["rows"], cell, grid.get("game_cols"))
+        layout = panels.cell_grid(grid["cols"], grid["rows"], cell, grid.get("game_cols"))
         for info in grid["items"]:
             widget = self.item(info, name, cell, tag_cell)
             widget.pos = (info["x"] * cell, info["y"] * cell)
@@ -522,7 +380,7 @@ class DeskWindow(object):
         cols, rows = tray["cells"]
         box = BoxLayout(orientation="vertical", size_hint=(None, None), width=cols * cell, spacing=kit.px(2))
         head = self.head(title, tray.get("total") or "", panels.TEXT)
-        layout = self.cells(cols, rows, cell)
+        layout = panels.cell_grid(cols, rows, cell)
         for info in tray["items"]:
             widget = self.item(info, name, cell)
             widget.pos = (info["x"] * cell, (rows - info["y"] - info["h"]) * cell)
@@ -545,7 +403,7 @@ class DeskWindow(object):
         box = self.column_box()
         box.add_widget(self.head(t(HEAD_SHOP), model.get("restock") or ""))
         box.add_widget(self.grid(model["shop"], "shop"))
-        box.add_widget(_divider(self.kit))
+        box.add_widget(self.kit.rule())
         if model.get("shop_detail"):
             self.detail(box, model["shop_detail"])
         else:
@@ -559,7 +417,7 @@ class DeskWindow(object):
         box = self.column_box()
         box.add_widget(self.head(i18n.game("所持品")))          # ゲームの所持品の見出しと同じ訳
         box.add_widget(self.grid(model["mine"], "mine"))
-        box.add_widget(_divider(self.kit))
+        box.add_widget(self.kit.rule())
         if model.get("mine_detail"):
             self.detail(box, model["mine_detail"])
         else:
@@ -573,13 +431,13 @@ class DeskWindow(object):
         """
         from kivy.uix.widget import Widget
         kit = self.kit
-        name = _line(kit, info["name"], panels.NAME, ui.rarity_text_color(info.get("rarity")))
+        name = kit.line(info["name"], panels.NAME, ui.rarity_text_color(info.get("rarity")))
         # 長い名前は字を縮めて全部見せる（4:3 では切れていた）
         name.bind(width=lambda w, _v: _shrink(w, kit.base * panels.NAME, kit.base * panels.META))
         box.add_widget(name)
-        box.add_widget(_line(kit, info["kind"], panels.TICK, panels.DIM))
+        box.add_widget(kit.line(info["kind"], panels.TICK, panels.DIM))
         if info.get("ask"):
-            box.add_widget(_divider(kit))
+            box.add_widget(kit.rule())
             box.add_widget(kit.label(info["ask"]["text"], panels.META))
             buttons = _row(kit.base * 2.0, kit.px(8))
             buttons.add_widget(self.button(info["ask"]["yes"], lambda: self.on["confirm"](True), color=GOLD))
@@ -587,7 +445,7 @@ class DeskWindow(object):
             box.add_widget(buttons)
             box.add_widget(Widget())
             return
-        text = _line(kit, info["description"], panels.TICK, panels.DIM)
+        text = kit.line(info["description"], panels.TICK, panels.DIM)
         text.shorten, text.valign, text.size_hint_y = False, "top", 1
         box.add_widget(panels.kinsoku(text))
         if info.get("actions"):
@@ -605,20 +463,20 @@ class DeskWindow(object):
         if info.get("note"):
             box.add_widget(kit.label(info["note"], panels.TICK, RED))
         if info.get("total"):
-            box.add_widget(_divider(kit))
+            box.add_widget(kit.rule())
             total = _row(kit.base * 2.0, kit.px(8))
-            total.add_widget(_fit(kit, info["total_label"], panels.META, panels.DIM, height=total.height))
-            total.add_widget(_line(kit, info["total"], panels.NAME, panels.TEXT, halign="right", height=total.height))
+            total.add_widget(kit.line(info["total_label"], panels.META, panels.DIM, height=total.height, fit=True))
+            total.add_widget(kit.line(info["total"], panels.NAME, panels.TEXT, halign="right", height=total.height))
             box.add_widget(total)
 
     def price_row(self, row):
         """内訳の1行。見出しの札・理由（長ければ折り返して行を伸ばす）・動いた割合。"""
         kit = self.kit
         line = _row(kit.base * 1.5, kit.px(8))
-        name = _fill(_line(kit, row["label"], panels.TICK, panels.DIM, halign="center", height=line.height), TAG_FILL)
+        name = panels.fill(kit.line(row["label"], panels.TICK, panels.DIM, halign="center", height=line.height), TAG_FILL)
         name.size_hint_x, name.width = None, kit.base * 4.8
         line.add_widget(name)
-        value = _fit(kit, row["value"], panels.META, TONES.get(row.get("tone"), panels.TEXT), height=line.height)
+        value = kit.line(row["value"], panels.META, TONES.get(row.get("tone"), panels.TEXT), height=line.height, fit=True)
         detail = panels.kinsoku(kit.label(row.get("detail") or "", panels.TICK))
         name.pos_hint = value.pos_hint = detail.pos_hint = {"center_y": 0.5}
         least = line.height
@@ -652,11 +510,11 @@ class DeskWindow(object):
             kit.framed(card, color=GOLD if row.get("held") else panels.FAINT)
             side = kit.stack(spacing=1)
             side.pos_hint = {"center_y": 0.5}
-            side.add_widget(_line(kit, row["name"], panels.BODY, panels.TEXT))
+            side.add_widget(kit.line(row["name"], panels.BODY, panels.TEXT))
             if row.get("reason"):
                 side.add_widget(panels.kinsoku(kit.label(row["reason"], panels.TICK, panels.DIM)))
             card.add_widget(side)
-            rate = _fit(kit, row["rate"], panels.NAME, GREEN if row.get("held") else panels.DIM)
+            rate = kit.line(row["rate"], panels.NAME, GREEN if row.get("held") else panels.DIM, fit=True)
             rate.pos_hint = {"center_y": 0.5}
             card.add_widget(rate)
             side.bind(height=lambda _w, value, card=card: setattr(card, "height", value + kit.px(12)))
@@ -674,7 +532,7 @@ class DeskWindow(object):
         kit = self.kit
         box = kit.framed(BoxLayout(orientation="vertical"))
         box.add_widget(self.scene(model["keeper"]))
-        box.add_widget(_divider(kit, panels.LINE))
+        box.add_widget(kit.rule(panels.LINE))
         cols, rows = model["buy"]["cells"]
         cell = tray_cell(kit, cols)
         # 値切りの欄と台を同じ高さにし、切り替えても上の絵が動かないようにする
@@ -692,11 +550,11 @@ class DeskWindow(object):
         """店の背景（ゲームが描いた絵）に店主の上半身を重ね、下に名前・好感度・応じ方・台詞。"""
         kit = self.kit
         scene = _classes()["scene"]()
-        if _exists(keeper.get("background")):
+        if panels.has_image(keeper.get("background")):
             back = _picture(keeper["background"], fit_mode="cover", color=(0.6, 0.6, 0.6, 1))
             scene.bind(pos=lambda w, v: setattr(back, "pos", v), size=lambda w, v: setattr(back, "size", v))
             scene.add_widget(back)
-        if _exists(keeper.get("portrait")):
+        if panels.has_image(keeper.get("portrait")):
             face = _picture(keeper["portrait"], fit_mode="contain")
             left, top, right, bottom = _figure(keeper["portrait"])
 
@@ -709,14 +567,14 @@ class DeskWindow(object):
                             scene.y + scene.height * (1 - FIGURE_GAP) - tall * (1 - top))
             scene.bind(pos=stand, size=stand)
             scene.add_widget(face)
-        band = _fill(kit.stack(spacing=2, padding=12), SHADE)
+        band = panels.fill(kit.stack(spacing=2, padding=12), SHADE)
         band.size_hint_x = None
         row = _row(kit.base * 1.6, kit.px(12))
-        row.add_widget(_fit(kit, keeper.get("name") or "", panels.BODY, panels.TEXT, height=row.height))
+        row.add_widget(kit.line(keeper.get("name") or "", panels.BODY, panels.TEXT, height=row.height, fit=True))
         if keeper.get("affinity"):
-            row.add_widget(_fit(kit, keeper["affinity"], panels.TICK, panels.DIM, height=row.height))
-        row.add_widget(_line(kit, keeper.get("mood") or "", panels.META, TONES.get(keeper.get("mood_tone"), panels.DIM),
-                             halign="right", height=row.height))
+            row.add_widget(kit.line(keeper["affinity"], panels.TICK, panels.DIM, height=row.height, fit=True))
+        row.add_widget(kit.line(keeper.get("mood") or "", panels.META, TONES.get(keeper.get("mood_tone"), panels.DIM),
+                                halign="right", height=row.height))
         band.add_widget(row)
         line = panels.kinsoku(kit.label(keeper.get("line") or "", panels.BODY))
         # 台詞が短くても3行分の高さを取り、名前の行の位置を変えない（長ければ伸びる）
@@ -749,15 +607,15 @@ class DeskWindow(object):
         side = kit.stack(spacing=0)
         side.pos_hint = {"center_y": 0.5}
         top = _row(kit.base * 2.2, kit.px(10))
-        top.add_widget(_fit(kit, net.get("head") or t(HEAD_NET), panels.META, panels.DIM, height=top.height))
-        top.add_widget(_line(kit, net["text"], 1.6, TONES.get(net.get("tone"), panels.TEXT), height=top.height))
+        top.add_widget(kit.line(net.get("head") or t(HEAD_NET), panels.META, panels.DIM, height=top.height, fit=True))
+        top.add_widget(kit.line(net["text"], 1.6, TONES.get(net.get("tone"), panels.TEXT), height=top.height))
         side.add_widget(top)
         after = _row(kit.base * 1.4, kit.px(10))
         if net.get("note"):
-            after.add_widget(_line(kit, net["note"], panels.TICK, RED, height=after.height))
+            after.add_widget(kit.line(net["note"], panels.TICK, RED, height=after.height))
         else:
-            after.add_widget(_fit(kit, t(HEAD_AFTER), panels.TICK, panels.DIM, height=after.height))
-            after.add_widget(_line(kit, net["after"], panels.META, panels.TEXT, height=after.height))
+            after.add_widget(kit.line(t(HEAD_AFTER), panels.TICK, panels.DIM, height=after.height, fit=True))
+            after.add_widget(kit.line(net["after"], panels.META, panels.TEXT, height=after.height))
         side.add_widget(after)
         foot.add_widget(side)
         for info, name, color in ((model["haggle_button"], "haggle", panels.LINE), (model["deal_button"], "deal", GOLD)):
@@ -776,18 +634,18 @@ class DeskWindow(object):
         1行に詰めると、狭い画面や長い言語で途中から切れていた。
         """
         kit = self.kit
-        box = _classes()["press"](orientation="vertical" if sub is not None else "horizontal",
-                                  padding=(kit.px(6), kit.px(3) if sub is not None else 0))
+        box = panels.press_box(orientation="vertical" if sub is not None else "horizontal",
+                               padding=(kit.px(6), kit.px(3) if sub is not None else 0))
         kit.framed(box, color=color if enabled else panels.FAINT)
-        box.label = _line(kit, text, panels.BODY, panels.TEXT if enabled else panels.DIM, halign="center")
+        box.label = kit.line(text, panels.BODY, panels.TEXT if enabled else panels.DIM, halign="center")
         box.label.size_hint_y = 1
         box.add_widget(box.label)
         box.sub = None
         if sub is not None:
             box.label.valign = "bottom"
             # 下の行は字の高さだけ取り、残りを上の行に回す（割合で分けると、低いボタンで下の字が欠けた）
-            box.sub = _line(kit, sub, panels.TICK, sub_color if enabled else panels.DIM, halign="center",
-                            height=kit.base * panels.TICK * 1.3)
+            box.sub = kit.line(sub, panels.TICK, sub_color if enabled else panels.DIM, halign="center",
+                               height=kit.base * panels.TICK * 1.3)
             box.sub.bind(width=lambda w, _v: _shrink(w, kit.base * panels.TICK, kit.base * 0.55))
             box.add_widget(box.sub)
         if enabled:
@@ -802,14 +660,14 @@ class DeskWindow(object):
         kit = self.kit
         open_now = bool(info["can_ask"])
         head = _row(kit.base * 1.7, kit.px(10))
-        head.add_widget(_line(kit, t(HEAD_HAGGLE), panels.BODY, panels.TEXT, height=head.height))
+        head.add_widget(kit.line(t(HEAD_HAGGLE), panels.BODY, panels.TEXT, height=head.height))
         left = info["patience"]
-        head.add_widget(_fit(kit, t(LEFT_TEXT, count=left) if left > 0 else t(LEFT_NONE), panels.META,
-                             panels.DIM if left > 1 else RED, height=head.height))
+        head.add_widget(kit.line(t(LEFT_TEXT, count=left) if left > 0 else t(LEFT_NONE), panels.META,
+                                 panels.DIM if left > 1 else RED, height=head.height, fit=True))
         box.add_widget(head)
         chance = _row(kit.base * 2.2, kit.px(16))
-        chance.add_widget(_fit(kit, t(HEAD_CHANCE), panels.META, panels.DIM, height=chance.height))
-        odds = _line(kit, "", 1.6, panels.TEXT, height=chance.height)
+        chance.add_widget(kit.line(t(HEAD_CHANCE), panels.META, panels.DIM, height=chance.height, fit=True))
+        odds = kit.line("", 1.6, panels.TEXT, height=chance.height)
         odds.size_hint_x, odds.width = None, kit.base * 4
         chance.add_widget(odds)
         if info["patience"] <= 0:
@@ -819,7 +677,7 @@ class DeskWindow(object):
             pieces += [(label + " ", panels.DIM), (amount + "  ", TONES.get(tone, panels.DIM))]
         # 内訳は2行まで折り返す（1行に詰めると、狭い画面や長い言語で途中から切れていた。
         # この欄の高さは台に揃えてあり、段は足せない）
-        parts = _line(kit, panels.markup(pieces), panels.TICK, panels.DIM, height=chance.height, markup=True)
+        parts = kit.line(panels.markup(pieces), panels.TICK, panels.DIM, height=chance.height, use_markup=True)
         parts.shorten, parts.max_lines = False, 2
         chance.add_widget(parts)
         ask = self.button("", lambda: self.on["ask"](self.slider["ratio"]), enabled=open_now)

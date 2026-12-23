@@ -21,9 +21,10 @@ import sys
 import tempfile
 import threading
 
+from modkit import BaseCtx, mod_folder
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "outfits"))
 
 if RUNTIME_DIR not in sys.path:
@@ -63,10 +64,8 @@ class Box(object):
         self.children = list(children)
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     mod_name = "413_quest_outfit_portraits"
-    _mod = None
-
     def __init__(self):
         self.old = False
         self.hooks = {}
@@ -90,32 +89,14 @@ class Ctx(object):
             return real(message)
         return note
 
-    def log(self, message, level="INFO"):
-        pass
-
-    def log_exc(self, message):
-        self.errors.append(message)
-
-    def wrap(self, target, required=True, safe=False, alias_scan=True):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
-
 
 def same(a, b):
     return a is not None and b is not None and os.path.normcase(os.path.normpath(a)) == os.path.normcase(
         os.path.normpath(b))
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix) and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    return os.path.join(MODS_DIR, matches[0])
-
-
 def load_mod():
-    folder = find_mod("_quest_outfit_portraits")
+    folder = mod_folder("_quest_outfit_portraits")
     spec = importlib.util.spec_from_file_location("quest_outfit_portraits_under_test",
                                                   os.path.join(folder, "quest_outfit_portraits.py"))
     module = importlib.util.module_from_spec(spec)

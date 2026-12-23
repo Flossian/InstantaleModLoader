@@ -14,22 +14,21 @@
 """
 import importlib.util
 import io
-import json
 import os
 import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test",
                                         "fix_shop_inventory_overflow"))
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 
 failures = []
 
@@ -39,21 +38,6 @@ def check(name, cond, detail=""):
           + ((" -- " + str(detail)) if detail and not cond else ""))
     if not cond:
         failures.append(name)
-
-
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD = find_mod("_fix_shop_inventory_overflow")
@@ -113,26 +97,12 @@ class InventoryGrid:
 _PRISTINE = InventoryGrid.place_existing_item
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self, out_dir):
         self.out_dir = out_dir
         self.mod_dir = MOD_DIR
         self.logs = []
         self.errors = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    _mod = None
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
 
     def log_exc(self, msg):
         import traceback

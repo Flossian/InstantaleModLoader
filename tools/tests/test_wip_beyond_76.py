@@ -19,14 +19,14 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx, mod_folder
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "beyond_76"))
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml  # noqa: E402
 from instantale_modloader import value_limits  # noqa: E402
 
 failures = []
@@ -37,14 +37,6 @@ def check(name, cond, detail=""):
           + ((" -- " + str(detail)) if detail and not cond else ""))
     if not cond:
         failures.append(name)
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix) and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    return os.path.join(MODS_DIR, matches[0])
 
 
 # ----------------------------------------------------------------- 偽のゲーム
@@ -103,7 +95,7 @@ def make_functions():
     return fn
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _mod = "923_beyond_76"
 
     def __init__(self, out_dir, functions):
@@ -113,19 +105,8 @@ class FakeCtx:
         self.logs = []
         self.gone = False
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg, level="INFO"):
         self.logs.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def superseded(self):
         return self.gone
@@ -142,7 +123,7 @@ class FakeCtx:
 
 
 def load(functions, **settings):
-    path = os.path.join(find_mod("_beyond_76"), "beyond_76.py")
+    path = os.path.join(mod_folder("_beyond_76"), "beyond_76.py")
     spec = importlib.util.spec_from_file_location("beyond_76_mod", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -239,7 +220,7 @@ def test_window():
 
 
 def test_prompt_errors():
-    path = os.path.join(find_mod("_fix_prompt_errors"), "fix_prompt_errors.py")
+    path = os.path.join(mod_folder("_fix_prompt_errors"), "fix_prompt_errors.py")
     spec = importlib.util.spec_from_file_location("fix_prompt_errors_for_beyond", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

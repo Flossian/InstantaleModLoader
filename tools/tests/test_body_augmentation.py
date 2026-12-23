@@ -24,6 +24,8 @@ import os
 import sys
 import types
 
+from modkit import mod_folder
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODS_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime", "mods"))
 RUNTIME_DIR = os.path.dirname(MODS_DIR)
@@ -31,15 +33,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)     # rules.py はローダの `battle_effects` の値（毒の割合など）を読む
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix) and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find the mod *{}: {}".format(suffix, matches))
-    return os.path.join(MODS_DIR, matches[0])
-
-
-MOD_DIR = find_mod("_body_augmentation")
+MOD_DIR = mod_folder("_body_augmentation")
 PACKAGE = "instantale_mod_test_body_augmentation"
 
 

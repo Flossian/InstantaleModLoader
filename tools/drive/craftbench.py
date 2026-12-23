@@ -26,7 +26,7 @@ def main(say):
 
     def widget_of(name, placed=False):
         k = key_of(name)
-        hit = [w for w, key in win.hover["targets"] if key == k and w.get_root_window() is not None]
+        hit = [w for w, key in win.hover.targets if key == (k,) and w.get_root_window() is not None]
         if not hit:
             return None
         return hit[-1] if placed else hit[0]
@@ -135,8 +135,8 @@ def main(say):
             widget = widget_of(ARGS["hover"])
             say("hover {!r} -> {}".format(ARGS["hover"], widget is not None))
             if widget is not None:
-                win.on_mouse(None, center(widget))
-                box = win.hover["box"]
+                win.hover.on_mouse(None, center(widget))
+                box = win.hover.box
                 say("box {} parent {}".format(None if box is None else (list(box.pos), list(box.size)),
                                               None if box is None else type(box.parent).__name__))
             return 0.4

@@ -15,13 +15,14 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml  # noqa: E402
 from instantale_modloader import gates, ui  # noqa: E402
 
 folder = os.path.join(MODS_DIR, [n for n in os.listdir(MODS_DIR)
@@ -33,33 +34,9 @@ MOD = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(MOD)
 
 
-class FakeCtx:
-    _mod = None
-    # mod_dir を持たない偽物なので、持ち主名は MOD の予備の名前になる（本物の ctx.mod_name は apply の外で None）
-    mod_name = None
-
-    def __init__(self, out_dir):
-        self.out_dir = out_dir
-        self.hooks = {}
-        self.errors = []
-
+class FakeCtx(BaseCtx):
     def out_path(self, *parts):
         return os.path.join(self.out_dir, *parts)
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 class Character:

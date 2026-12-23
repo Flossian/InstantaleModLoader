@@ -17,13 +17,13 @@ LLM もゲームも要らない部分だけを見る。
 """
 import importlib.util
 import io
-import json
 import os
 import sys
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir,
                                         "out", "test"))
 
@@ -38,19 +38,6 @@ def check(name, cond, detail=""):
           + ((" -- " + str(detail)) if detail and not cond else ""))
     if not cond:
         failures.append(name)
-
-
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD = find_mod("_regional_economy")
@@ -429,17 +416,13 @@ def main():
     # 色は**向き**で決める。スコアで決めると、表記が反転する店主側だけ
     # 色と向きが食い違う（緑の下向き矢印が出る）。
 
-    class Ctx:
+    class Ctx(BaseCtx):
         """色付けに要るぶんだけの偽 ctx。"""
         generation = 1
         _mod = "405_regional_economy"
         mod_dir = MOD_DIR
         # 本物の ctx.mod_name と同じく MOD のフォルダ名（窓口に名乗る持ち主名）
         mod_name = os.path.basename(MOD_DIR)
-
-        def __init__(self):
-            self.hooks = {}
-            self.errors = []
 
         def out_path(self, *p):
             path = os.path.join(OUT_DIR, *p)
@@ -448,39 +431,9 @@ def main():
 
         state_path = out_path
 
-        def logger(self, name, **kw):
-            import instantale_modloader as _ml
-            return _ml.ModContext.logger(self, name, **kw)
-
-        def log(self, m, level="INFO"):
-            pass
-
-        def log_exc(self, m):
-            self.errors.append(m)
-
-        def write_json(self, p, d, indent=1):
-            import instantale_modloader as _ml
-            return _ml.write_json(p, d, indent=indent, report=self.log_exc)
-
-        def read_json(self, p, default=None):
-            import instantale_modloader as _ml
-            return _ml.read_json(p, default, report=self.log_exc)
-
-        def write_text(self, p, t):
-            import instantale_modloader as _ml
-            return _ml.write_text(p, t, report=self.log_exc)
-
-        def superseded(self):
-            return False
-
         def on_ready(self, fn, **kw):
             return None
 
-        def wrap(self, target, **kw):
-            def deco(fn):
-                self.hooks[target] = fn
-                return fn
-            return deco
 
     holder = {}
     original_wrap = Ctx.wrap

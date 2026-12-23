@@ -31,6 +31,8 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 if RUNTIME_DIR not in sys.path:
@@ -71,17 +73,12 @@ class JustSetButtonToNormalPhase:
         pass
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     """控え（`state.WorldStore`）と `Screen` が要るものだけ。"""
 
     def __init__(self, root):
         self.state_dir = root
         self.logs = []
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
 
     def read_json(self, path, default=None):
         try:
@@ -95,9 +92,6 @@ class FakeCtx:
         with io.open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
         return True
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
 
     def log_exc(self, msg):
         self.logs.append(("ERROR", msg))

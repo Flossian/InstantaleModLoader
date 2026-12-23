@@ -33,9 +33,10 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
@@ -43,22 +44,7 @@ if RUNTIME_DIR not in sys.path:
 import instantale_modloader as ml                      # noqa: E402
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_ui_conversation_log")
+MOD = find_entry("_ui_conversation_log")
 
 failures = []
 
@@ -473,7 +459,7 @@ PRISTINE = (FakeHUD.update_display_text, FakeHUD.update_button_texts,
 
 
 # ---------------------------------------------------------------- 偽ローダ
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """`ctx.wrap` だけ本物と同じ形にする（第1引数 orig、第2引数 self）。"""
 
     def __init__(self, out_dir, state_dir):
@@ -506,29 +492,6 @@ class FakeCtx(object):
     def patch(self, target, **kw):
         raise AssertionError("this mod should not use ctx.patch")
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def warner(self, tag):
-        import instantale_modloader as _ml
-        return _ml.ModContext.warner(self, tag)
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
     def log(self, msg, level="INFO"):
         if level == "WARN":
             self.warnings.append(msg)
@@ -536,15 +499,6 @@ class FakeCtx(object):
     def log_exc(self, msg):
         import traceback
         self.errors.append(msg + "\n" + traceback.format_exc())
-
-    # 本物の `ctx.write_json` / `write_text` と同じものを使う。
-    # ここを自前の open(..., "w") にすると、
-    # テストだけが「壊れない書き方」を通らなくなる。
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def write_text(self, path, text):
-        return ml.write_text(path, text, report=self.log_exc)
 
 
 def load_mod():

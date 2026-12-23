@@ -221,11 +221,14 @@ Read this when you change this part of the loader.
 
 ```text
 Save    snapshot_all → hide → (the game writes; strip_talk_from just before, keep_talk just after) → restore
-Load    World.__init__ → on["world"] → restore_world → put_talk_back
+Load    forget → World.__init__ → on["world"] → restore_world → put_talk_back
 ```
 
 The record is `state\modnpc\<world×protagonist>.json`, holding `{id: {snapshot, spawned, place}}` per registering MOD (`owner`).
 `restore_world` rebuilds and places only the NPCs whose registering MOD has registered a layer.
+`forget` (dropping the instances and the copied records of the previous world) runs before `World.__init__`.
+A MOD's post-load handler (`after` of `loads.WORLD`) can run inside the hook on `World.__init__`; if the drop came later, `spawn` in that handler would use an instance or an old record of the previous world (VERIFICATION.md [§3.177](../../verification/3.177.md)).
+If `World.__init__` raises, the dropped records are put back.
 A MOD's own continuing data (a ledger and so on) goes in `state.WorldStore` ([§5.4](state.md)).
 
 | Design | Reason |
@@ -251,4 +254,4 @@ A MOD's own continuing data (a ledger and so on) goes in `state.WorldStore` ([§
 
 The test is `test_modnpc.py`, and what has been confirmed in the real game is in VERIFICATION.md [§3.59](../../verification/3.59.md).
 
-<!-- ja-source: 0=da39a3ee5e 1:5.7=d8feafe88d 2=a75d0f4183 3=ab70d8fe68 4=e5907446b3 5=c7acea4db8 6=2836ff6ef6 7=bf33e3c6aa 8=a207eab6f2 9=58ad03819d 10=75dfcd97c4 11=4ea72791b2 12=4d0775f516 13=eccdddc38e 14=5aee869745 15=8df7dfa08c 16=26b9cafe9a 17=89ada958bb 18=b7543c8d39 19=f9df98a46d -->
+<!-- ja-source: 0=da39a3ee5e 1:5.7=d8feafe88d 2=a75d0f4183 3=ab70d8fe68 4=e5907446b3 5=c7acea4db8 6=2836ff6ef6 7=bf33e3c6aa 8=a207eab6f2 9=58ad03819d 10=75dfcd97c4 11=4ea72791b2 12=4d0775f516 13=eccdddc38e 14=5aee869745 15=8df7dfa08c 16=26b9cafe9a 17=89ada958bb 18=b7543c8d39 19=0dab1e6b0f -->

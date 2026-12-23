@@ -354,7 +354,77 @@ def test_text_size():
     _with_fake_kivy(with_kivy)
 
 
+# ------------------------------------------------------------ エリア移動の確認画面・選択肢の列の間・立ち絵
+def test_area_move_options():
+    print("[エリア移動の確認画面のボタン]")
+    real_name, real_args = ui.spec_cls_name, ui.spec_args
+    ui.spec_cls_name, ui.spec_args = lambda entry: entry[0], lambda entry: entry[1]
+    try:
+        walk, coach = ("AreaMoveManager", ["3", "w"]), ("AreaMoveManager", ["3", "c", 1])
+        others = [("ConversationEndManager", ["3", "w"]), ("AreaMoveManager", ["3"]), ("AreaMoveManager", None)]
+        found = ui.area_move_options([walk] + others + [coach])
+        check("移動のボタンだけを、引数つきで並び順に返す", found == [(walk, ["3", "w"]), (coach, ["3", "c", 1])], found)
+        check("一覧でなければ空", ui.area_move_options(None) == [] and ui.area_move_options("ab") == [])
+    finally:
+        ui.spec_cls_name, ui.spec_args = real_name, real_args
+
+
+def test_choice_area():
+    print("[選択肢の列の間]")
+    real_hud, real_upx = ui.find_hud, ui.upx
+    layer = Obj(width=1000)
+    first = Obj(parent=layer, right=250, top=700)
+    hud = Obj(buttons=[first, Obj()], right_button_layout=Obj(x=800))
+    ui.find_hud, ui.upx = lambda app: hud, lambda value: float(value)
+    try:
+        check("左の列の右端から右の列の左端まで", ui.choice_area(None) == (layer, 250.0, 800.0, 700.0), ui.choice_area(None))
+        hud.right_button_layout = None
+        check("右の列が無ければ左右対称", ui.choice_area(None) == (layer, 250.0, 750.0, 700.0), ui.choice_area(None))
+        hud.right_button_layout = Obj(x=300)
+        check("狭すぎる答えは使わない", ui.choice_area(None) == (layer, 250.0, 750.0, 700.0), ui.choice_area(None))
+        first.parent = None
+        check("画面に付いていなければ None", ui.choice_area(None) is None)
+        hud.buttons = []
+        check("ボタンが無ければ None", ui.choice_area(None) is None)
+        hud = None
+        check("HUD が無ければ None", ui.choice_area(None) is None)
+    finally:
+        ui.find_hud, ui.upx = real_hud, real_upx
+
+
+def test_portrait():
+    print("[会話の外の立ち絵]")
+    calls, waiting, store = [], [], {}
+    portrait = ui.Portrait(store, waiting.append)
+
+    def flush():
+        while waiting:
+            waiting.pop(0)()
+
+    check("出す関数が無ければ False で、記録も残さない", portrait.show(Obj(), "5") is False and portrait.shown is None and not waiting)
+    app = Obj(in_conversation=None, update_character_image=lambda cid: calls.append(("show", cid)),
+              remove_character_image=lambda: calls.append(("hide",)))
+    portrait.hide(app)
+    check("出していなければ下げない", not waiting and not calls)
+    check("出したら True。呼ぶのは later に渡してから", portrait.show(app, "5") is True and not calls and portrait.shown == "5")
+    flush()
+    check("人物の id を渡す", calls == [("show", "5")], calls)
+    ui.Portrait(store, waiting.append).hide(app)
+    flush()
+    check("同じ store の別の実体からも下げられる", calls[-1] == ("hide",) and portrait.shown is None, calls)
+    portrait.show(app, "5")
+    flush()
+    app.in_conversation = "7"
+    del calls[:]
+    portrait.hide(app)
+    flush()
+    check("会話が始まっていたら、記録だけ消して部品に触らない", calls == [] and portrait.shown is None, calls)
+
+
 def main():
+    test_area_move_options()
+    test_choice_area()
+    test_portrait()
     test_player_name()
     test_flags()
     test_area_size()

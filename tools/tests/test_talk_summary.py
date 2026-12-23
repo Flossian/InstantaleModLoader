@@ -17,6 +17,8 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 if RUNTIME_DIR not in sys.path:
@@ -87,9 +89,7 @@ class App:
 APP = App()
 
 
-class FakeCtx:
-    _mod = None
-
+class FakeCtx(BaseCtx):
     def __init__(self, generation="g1"):
         self.generation = generation
         self.hooks = {}
@@ -99,20 +99,11 @@ class FakeCtx:
     def log(self, *a, **k):
         pass
 
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
     def resolve(self, target):
         return None, None, object()
 
     def superseded(self):
         return self.old
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 SENT = []

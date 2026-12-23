@@ -32,6 +32,8 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 if RUNTIME_DIR not in sys.path:
@@ -91,17 +93,12 @@ class FakeCharacter:
         self.inventory = FakeItemContainer()
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     """控え（`state.WorldStore`）が要るものだけ。`out/test/state` に書く。"""
 
     def __init__(self, root):
         self.state_dir = root
         self.logs = []
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
 
     def read_json(self, path, default=None):
         try:
@@ -115,9 +112,6 @@ class FakeCtx:
         with io.open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
         return True
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
 
     def log_exc(self, msg):
         self.logs.append(("ERROR", msg))
@@ -570,6 +564,92 @@ def check_saving():
     ok &= check("控えからも消える", modnpc._persisted_entry(app, owner, one) is None)
     getattr(sys, modnpc.ADOPT_ATTR).clear()
     modnpc.purge()
+    return ok
+
+
+def check_load_order(state_root):
+    """MOD の読み込み後の処理が、`World.__init__` のフックの内側でも外側でも、その周回の人物が立つ（VERIFICATION.md §3.177）。"""
+    ok = True
+    owner = "331_order"
+    hooks = {}
+    modnpc._install(types.SimpleNamespace(wrap=lambda target, **k: (lambda func: hooks.setdefault(target, func))), None)
+    generation = getattr(patch, "_generation", None)
+
+    def register():
+        return modnpc.register(owner, key="keeper-5-1", fields={"name": "主人"})
+
+    def load(player, inside, before=None, fail=False):
+        """`player` の周回を読む。`inside` なら MOD の `spawn` は `orig` の中で走る。"""
+        save = {"npcs": {"7": {"name": "宿の主"}}, "world_data": {"name": "順番の世界"}, "player_data": {"name": player},
+                "game_variables": {"party": ["player"], "original_party": ["player"]}}
+        app = make_hire_app(save)
+        app.player.name, app.world_dict["world_data"]["name"] = player, "順番の世界"
+        world, app.world = app.world, before.world if before is not None else None
+
+        def after_load():
+            with modnpc.keyed(modnpc.state.playthrough_key_of_dict(save, None)):
+                if register() not in world.characters:
+                    modnpc.spawn(app, npc_id, world=world)
+
+        def orig(self, save_data, app_, *args, **kwargs):
+            modnpc.get(app, npc_id).character        # `world` を渡さずに引く MOD。`app.world` はまだ前の世界
+            if inside:
+                after_load()
+            if fail:
+                raise RuntimeError("broken save")
+
+        register()
+        hooks[modnpc.WORLD_TARGET](orig, world, save, app)
+        if not inside:
+            after_load()
+        app.world = world
+        return app
+
+    def put(app, text):
+        app.world.characters[npc_id].profile = text
+        modnpc.snapshot_all(app)
+
+    print("読み込みの順番: MOD の処理が内側でも外側でも、その周回の新しい記録から組む")
+    try:
+        for inside in (False, True):
+            for reinjected in (False, True):
+                for other in (False, True):
+                    modnpc.registry().clear()
+                    shutil.rmtree(os.path.join(state_root, "modnpc"), ignore_errors=True)
+                    modnpc.bind_store(FakeCtx(state_root))
+                    npc_id = register()
+                    put(load("B", inside), "Bの主人")
+                    modnpc.registry().clear()            # ゲームを起動し直した
+                    put(load("A", inside), "Aの主人（前）")
+                    modnpc.registry().clear()
+                    now = load("A", inside)
+                    if reinjected:
+                        patch._generation = (getattr(patch, "_generation", None) or 0) + 1
+                        register()
+                    put(now, "Aの主人")
+                    back = load("B" if other else "A", inside, before=now)
+                    ok &= check("内側={} 注入し直し={} 別の周回={}".format(inside, reinjected, other),
+                                back.world.characters[npc_id].profile == ("Bの主人" if other else "Aの主人")
+                                and back.world.characters[npc_id] is not now.world.characters[npc_id])
+        print("読み込みの順番: 組み立てに失敗したら、前の世界の記録を戻す")
+        modnpc.registry().clear()
+        now = load("A", True)
+        modnpc.place(now, npc_id, "0", "27", owner=True)
+        kept = {key: value for key, value in modnpc.registry()[npc_id].items() if key not in ("layers", "logged")}
+        try:
+            load("B", True, before=now, fail=True)
+            raised = False
+        except RuntimeError:
+            raised = True
+        record = modnpc.registry()[npc_id]
+        ok &= check("例外はそのまま出て、実体・素データ・置き場所が元のまま", raised
+                    and all(record.get(key) is value for key, value in kept.items())
+                    and kept["character"] is now.world.characters[npc_id] and kept["placed"])
+        ok &= check("組み立て中の世界の印が残らない", modnpc._BUILDING["world"] is None)
+    finally:
+        patch._generation = generation
+        modnpc.registry().clear()
+        modnpc.bind_store(FakeCtx(state_root))
     return ok
 
 
@@ -1236,6 +1316,7 @@ def main():
     ok &= check_kept()
     ok &= check_saving()
     ok &= check_talk(state_root)
+    ok &= check_load_order(state_root)
 
     print("片付け: purge で登録簿が空になる")
     modnpc.register("229_probe", key="clerk", fields={"name": "受付"})

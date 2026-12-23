@@ -221,11 +221,14 @@ MOD を入れたままなら、保存の前と同じ画面から再開する。
 
 ```text
 保存    snapshot_all → hide → （ゲームが書き込む。その直前に strip_talk_from、直後に keep_talk）→ restore
-ロード  World.__init__ → on["world"] → restore_world → put_talk_back
+ロード  forget → World.__init__ → on["world"] → restore_world → put_talk_back
 ```
 
 記録は `state\modnpc\<世界×主人公>.json` で、登録元（`owner`）ごとに `{id: {snapshot, spawned, place}}` を持つ。
 `restore_world` は、登録元がレイヤーを登録している NPC だけを再構築して配置する。
+`forget`（前の世界のインスタンスと記録のコピーの破棄）は、`World.__init__` より前に実行する。
+MOD のロード後の処理（`loads.WORLD` の `after`）は `World.__init__` のフックの内側で動くことがあり、後で破棄すると、その処理の `spawn` が前の世界のインスタンスや古い記録を使う（VERIFICATION.md [§3.177](../verification/3.177.md)）。
+`World.__init__` が例外を送出したときは、破棄した記録を元に戻す。
 MOD 固有の継続データ（帳簿など）は `state.WorldStore` に保存する（[§5.4](state.md)）。
 
 | 設計 | 理由 |

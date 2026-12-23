@@ -17,6 +17,8 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -48,13 +50,10 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self):
         self.generation = "g1"
         self.hooks = {}
-
-    def superseded(self):
-        return False
 
     def wrap(self, target, **kw):
         def deco(fn):

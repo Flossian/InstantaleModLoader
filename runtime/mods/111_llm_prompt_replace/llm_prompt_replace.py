@@ -44,7 +44,7 @@
 
 こちらに残るのは**この MOD 固有の歯止め**1つだけ:
 
-  * 1回の推論で抽選は1回だけ。本文の並び全体に1回抽選し、書き換えは1つずつに当てる（`rewrite_prompt`）。
+  * 1回の推論で抽選は1回だけ。本文の並び全体に1回抽選し、書き換えは1つずつに当てる（窓口の `p.batch`）。
     前の版の送り口の内側では複数の地点を通ったので、「自分が作った文章」のハッシュで二度目を止めていた
     （`306_` と同じ手口）。その受け皿（`Seen`）は残してある。
 
@@ -779,26 +779,6 @@ def language_variant(path, lang=None):
     return "{}.{}{}".format(stem, code, ext)
 
 
-def rewrite_prompt(prompt, rewrite, site):
-    """窓口のプロンプト `prompt`（`prompts.Prompt`）の本文の並びを `rewrite(texts, site)` に1回通し、返った並びで替える。
-
-    `texts` は空でない本文だけ（前の版の `wrap_outgoing` の `rewrite` と同じ形）。並びの長さが違えば替えない。
-    抽選は並び全体に1回なので、本文を1つずつ別々に通さない（docstring の「どこに仕掛けるか」）。替えた発言の数を返す。
-    """
-    texts = [turn["content"] for turn in prompt.messages
-             if isinstance(turn, dict) and isinstance(turn.get("content"), str) and turn["content"]]
-    if not texts:
-        return 0
-    result = rewrite(texts, site)
-    if result is None:
-        return 0
-    result = list(result)
-    if len(result) != len(texts):
-        return 0
-    replies = iter(result)
-    return prompt.each(lambda text: next(replies) if text else None)
-
-
 def resolve_path(custom, state_dir="", mod_dir="", lang=None):
     r"""設定（`RULES_PATH`）が指す1つのファイル。指定が無ければ空文字。
 
@@ -1159,7 +1139,8 @@ def apply(ctx):
     # ほかの MOD の書き換えとの重なりは前と同じ（docstring の「どこに仕掛けるか」）。
     @prompts.window(OWNER, ctx, None, write=write, late=True).edit
     def edit(p):
-        changed = rewrite_prompt(p, lambda texts, site: run(texts, site, p.lang), p.manager or "*")
+        # 抽選は並び全体に1回なので、本文を1つずつ別々に通さない
+        changed = p.batch(lambda texts: run(texts, p.manager or "*", p.lang))
         # 当たった数を版ごとに控える（ゲームの文面が変わってルールが当たらなくなったのを見つける。drift.py）。
         # 前の版は `wrap_outgoing` がラベル「prompt replace」で数えていた。日本語でない頼みは言語で分ける（同じ分け方）
         try:

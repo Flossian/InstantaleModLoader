@@ -22,26 +22,14 @@ import shutil
 import sys
 import tempfile
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot pin *{}: {}".format(suffix, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
 
 
 def load_module(path):
@@ -51,7 +39,7 @@ def load_module(path):
     return module
 
 
-mod = load_module(find_mod("_place_bgm"))
+mod = load_module(find_entry("_place_bgm"))
 
 failures = []
 
@@ -259,9 +247,8 @@ try:
     check("memory entry: unknown group -> None", mod.memory_entry(b, "planet:1", create=True) is None)
 
     # ------------------------------------------------------------ フック
-    class FakeCtx:
+    class FakeCtx(BaseCtx):
         generation = "g1"
-        _mod = None      # 本物の logger が MOD 名に使う
         # 窓口に名乗る持ち主の名前（本物は apply() の間フォルダ名を返す）。
         mod_name = os.path.basename(os.path.dirname(mod.__file__))
 
@@ -273,14 +260,6 @@ try:
             self.logs = []
             os.makedirs(self.out_dir, exist_ok=True)
 
-        def out_path(self, *parts):
-            path = os.path.join(self.out_dir, *parts)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            return path
-
-        def logger(self, name, **kw):
-            return ml.ModContext.logger(self, name, **kw)
-
         def warner(self, tag):
             seen = set()
 
@@ -290,35 +269,10 @@ try:
                     self.logs.append(("WARN", message))
             return warn_once
 
-        def state_path(self, *parts):
-            path = os.path.join(self.state_dir, *parts)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            return path
-
-        def log(self, msg, level="INFO"):
-            self.logs.append((level, msg))
-
-        def log_exc(self, msg):
-            self.errors.append(msg)
-
-        def write_json(self, path, data, *, indent=1):
-            return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-        def read_json(self, path, default=None):
-            return ml.read_json(path, default, report=self.log_exc)
-
         def on_ready(self, fn, **kw):
             fn()
             return True
 
-        def superseded(self):
-            return False
-
-        def wrap(self, target, **kw):
-            def decorator(func):
-                self.hooks[target] = func
-                return func
-            return decorator
 
     inn = Facility("106", "inn", "宿")
     guild = Facility("107", "guild", "ギルド")

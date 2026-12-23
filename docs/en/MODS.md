@@ -8505,6 +8505,7 @@ To erase all the augmentations, delete that playthrough's file.
 ### `351_blacksmith_overhaul`: Blacksmith overhaul
 
 "Upgrade Gear" (`装備の強化を`) in a conversation with the blacksmith's owner opens the "Forge" (`鍛冶場`) screen instead of the unmodded upgrade screen.
+The same screen opens when you ask for an upgrade in the conversation and the owner agrees.
 
 | Panel | Content |
 | --- | --- |

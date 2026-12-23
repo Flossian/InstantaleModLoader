@@ -27,30 +27,16 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_battle_damage_display")
+MOD = find_entry("_battle_damage_display")
 MANIFEST = os.path.join(os.path.dirname(MOD), "mod.json")
 
 
@@ -224,34 +210,15 @@ def install_fake_kivy():
 
 
 # ------------------------------------------------------- 偽の ctx とフック
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self, out_dir):
         self.out_dir = out_dir
         self.hooks = []
         self.errors = []
         self.logs = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-    # 窓口に名乗る持ち主の名前（本物は apply() の間だけフォルダ名）。偽物は mod_dir を持たないので None。
-    mod_name = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg):
         self.logs.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def wrap(self, target, **kw):
         def decorator(func):
@@ -761,7 +728,7 @@ check("ダメージの式（get_instant_damage）は読まない",
 
 # 319 は戦闘の開始（orig の後）で敵の体力を伸ばす。内側に居ると伸ばす前の値で台帳を取り、
 # 最初の報告で伸ばしたぶんを「回復」と出す（版3の実機）。外側（after）に入ること
-with io.open(os.path.join(os.path.dirname(find_mod("_battle_damage_display")), "mod.json"),
+with io.open(os.path.join(os.path.dirname(find_entry("_battle_damage_display")), "mod.json"),
              encoding="utf-8") as _fh:
     _after = json.load(_fh).get("after") or []
 check("319_battle_tactics より外側で包む",

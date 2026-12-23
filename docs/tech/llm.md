@@ -88,7 +88,7 @@ llm.edit_turn(message, lambda text: text + NOTE, role="user", last=True, unless=
 
 ### 返却型にフィールドを追加する（`llm.extend_structure`）
 
-`llm.extend_structure(structure, fields, *, replace=False, name=None)` は、フィールドを追加したサブクラスを返す。
+`llm.extend_structure(structure, fields, *, replace=False, name=None, missing=None)` は、フィールドを追加したサブクラスを返す。
 追加できなければ None を返す（型の作成に失敗したときは、ローダのログに記録する）。
 
 ```python
@@ -100,6 +100,7 @@ child = llm.extend_structure(structure, {"expression": (str, Field(..., descript
 | `fields` | `{"フィールド名": 型}`（必須のフィールド）か `{"フィールド名": (型, 既定値か Field)}` |
 | `replace` | `False`（既定）なら、元の型に同名のフィールドがあるとき None を返す。`True` なら上書きする。元の説明と既定値を残すには、`Field` に指定する |
 | `name` | サブクラスの名前。省略すると元の型と同じ |
+| `missing` | `{"フィールド名": 値}`。応答にフィールドが無いとき、または null のときに代入する値（1.25.0）。指定しないと、追加したフィールドが1つ欠けただけで応答全体が検証エラーになる。送信するスキーマは変わらず、フィールドは必須のまま |
 
 - 元の型のサブクラスなので、ゲームは追加したフィールドを無視し、元の型と同じように扱える
 - 追加したフィールドは、スキーマの文と grammar の両方に反映される

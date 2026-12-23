@@ -5,37 +5,21 @@
 """
 
 import importlib.util
-import io
-import json
 import math
 import os
 import re
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD_PATH = find_mod("_batch_message_render")
+MOD_PATH = find_entry("_batch_message_render")
 
 FAILURES = []
 COLORS = []
@@ -486,7 +470,7 @@ PRISTINE = InstantaleApp.add_text_display
 PRISTINE_UPDATE = HUD.update_display_text
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     # 包む相手は1つではないので、対象名から持ち主を引く（対象名の綴りを間違えた MOD がテストを全通しないように、
     # 知らない名前は落とす）。
     TARGETS = {
@@ -524,12 +508,6 @@ class FakeCtx(object):
             self.wrapped[target] = wrapper
             return func
         return decorate
-
-    def log(self, message, level="INFO"):
-        self.logs.append((level, message))
-
-    def log_exc(self, message):
-        self.errors.append(message)
 
 
 def load_mod():

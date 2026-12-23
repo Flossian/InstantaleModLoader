@@ -13,6 +13,8 @@ import json
 import os
 import sys
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -38,7 +40,7 @@ assert MOD.roll(30, rnd=lambda: 0.29)
 assert not MOD.roll(30, rnd=lambda: 0.30)
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self):
         self.hooks = {}
         self.lines = []
@@ -50,12 +52,6 @@ class Ctx(object):
 
     def log(self, line):
         self.lines.append(line)
-
-    def wrap(self, target, **kw):
-        def deco(fn):
-            self.hooks[target] = fn
-            return fn
-        return deco
 
 
 ARGS = ("world", "town", "overview", "structure", "area", 7)

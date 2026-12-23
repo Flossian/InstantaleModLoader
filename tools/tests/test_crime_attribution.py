@@ -19,38 +19,23 @@
 
 import importlib.util
 import io
-import json
 import os
 import shutil
 import sys
 import tempfile
 import types
 
+from modkit import BaseCtx, find_mod
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 RUNTIME_DIR = os.path.join(ROOT, "runtime")
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 from instantale_modloader import llm as ml_llm          # noqa: E402
-
-
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD_PATH = find_mod("_fix_crime_attribution")
@@ -152,7 +137,7 @@ class FakeManager(object):
         self.master_ai_process_summarizer = master_ai_process_summarizer
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """`apply(ctx)` が使うぶんだけの ctx。"""
 
     def __init__(self, client, manager, out_dir, en_manager=None):
@@ -171,24 +156,6 @@ class FakeCtx(object):
     def log_exc(self, msg):
         import traceback
         self.errors.append(msg + "\n" + traceback.format_exc())
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def once(self, write, *args, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.once(self, write, *args, **kw)
 
     def manager_for(self, target):
         if self.en_manager is not None and target.startswith("scripts.llm.english."):
@@ -236,9 +203,6 @@ class FakeCtx(object):
             manager = self.manager_for(target)
             return manager, name, getattr(manager, name, None)
         return type(self.client), name, getattr(type(self.client), name, None)
-
-    def superseded(self):
-        return False
 
 
 def arm(out_dir, manager=None, en_manager=None):

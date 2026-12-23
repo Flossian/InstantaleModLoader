@@ -309,6 +309,21 @@ def find_spec_button(buttons, cls_name):
     return None
 
 
+def area_move_options(buttons):
+    """エリア移動の確認画面に並ぶ `AreaMoveManager` のボタンを `[(entry, args)]` で返す。無ければ空。
+
+    `args` は `[target_area_id, mode]` の写し。読むだけで、値の意味は解釈しない。
+    """
+    found = []
+    for entry in buttons if isinstance(buttons, (list, tuple)) else ():
+        if spec_cls_name(entry) != "AreaMoveManager":
+            continue
+        args = spec_args(entry)
+        if args and len(args) >= 2:
+            found.append((entry, args))
+    return found
+
+
 #: 施設から出るボタンが呼ぶクラス。施設の選択肢の画面にだけ並ぶ。
 MOVE_PHASE_CLS = "MovePhaseManager"
 
@@ -492,6 +507,26 @@ def overlay_host(hud):
             continue        # 他の MOD のウィジェット。この中には入らない
         return child
     return hud            # 子を持たない画面なら HUD 自身に（従来どおり）
+
+
+def choice_area(app):
+    """左右の選択肢の列の間に部品を置くときの、層と範囲 `(層, 左, 右, 上端)`。引けなければ None。
+
+    層は選択肢のボタンの親。左右は左の列の右端から右の列の左端まで、上端は左の1つ目のボタンの上端で、
+    ウィンドウの大きさに関わらず背景の欄の内側に収まる。値は層の座標。
+    """
+    hud = find_hud(app)
+    buttons = getattr(hud, "buttons", None) if hud is not None else None
+    first = buttons[0] if isinstance(buttons, (list, tuple)) and buttons else None
+    layer = getattr(first, "parent", None)
+    if first is None or layer is None:
+        return None
+    left = float(first.right)
+    right_layout = getattr(hud, "right_button_layout", None)
+    right = float(right_layout.x) if right_layout is not None else float(layer.width) - left
+    if right - left < upx(200):
+        right = float(layer.width) - left
+    return layer, left, right, float(first.top)
 
 
 def children_of(widget):
@@ -1298,164 +1333,22 @@ def on_character_create(app=None):
     return screen_name(app) == CHARACTER_CREATE_SCREEN
 
 
-# --------------------------------------------------------------------------
-# タイトル画面の隅に出す1行（ローダの `title_version` と `136_` が共有する）
-# --------------------------------------------------------------------------
-#: タイトル画面。`StartScreen.__init__` で組み上がる。
-TITLE_MODULE = "scripts.hud.hud_start"
-TITLE_CLASS = "StartScreen"
-TITLE_INIT = TITLE_MODULE + ":" + TITLE_CLASS + ".__init__"
+# タイトル画面と隅の1行は `_ui_title.py` に在る。名前はここから引く。
+from . import _ui_title  # noqa: E402
 
-#: 隅のラベルを縦に積む箱の印。値は隅の名前（`CORNERS` の鍵）。
-CORNER_STACK_ATTR = MOD_WIDGET_PREFIX + "corner_stack"
-
-#: 積んだラベルの並び順の印（小さいほど縁に近い）。
-CORNER_ORDER_ATTR = MOD_WIDGET_PREFIX + "corner_order"
-
-#: Kivy の既定フォント。日本語を持たないので、写す相手には選ばない。
-KIVY_DEFAULT_FONT = "Roboto"
-
-
-def title_screens(max_depth=12):
-    """今出ているタイトル画面。型で見分ける（まだ import されていなければ空）。"""
-    module = sys.modules.get(TITLE_MODULE)
-    cls = frames.attr(module, TITLE_CLASS, None) if module is not None else None
-    if not isinstance(cls, type):
-        return []
-    try:
-        from kivy.core.window import Window
-
-        roots = list(Window.children)
-    except Exception:
-        return []          # Kivy が引けない環境（オフライン検証）
-    found = []
-    for root in roots:
-        found.extend(widget for widget in walk_widgets(root, max_depth=max_depth)
-                     if isinstance(widget, cls))
-    return found
-
-
-def font_from(screen, max_depth=4):
-    """画面のウィジェットからフォント名を写す。日本語を出すため（既定の Roboto は豆腐になる）。
-
-    取れなければ None（既定のままにする）。
-    """
-    import os
-
-    for widget in walk_widgets(screen, max_depth=max_depth):
-        name = frames.text_of(widget, "font_name")
-        if name and os.path.basename(name).split(".")[0] != KIVY_DEFAULT_FONT:
-            return name
-    return None
-
-
-def on_title_screen(ctx, decorate, *, key):
-    """タイトル画面に飾りを付ける。`decorate(画面)` を、今出ている画面と、後で組まれる画面の両方へ呼ぶ。
-
-    注入はウィンドウが出てから行われるので、注入した時点のタイトル画面はもう組み上がっている
-    （TECH.md §1.4）。`StartScreen.__init__` を包むだけでは目の前の画面に出ないので、
-    `on_ready` で開いている画面も探して呼ぶ。
-    `key` は MOD ごとに違う名前にする。世代を混ぜて `on_ready` の鍵にするので、
-    注入し直すと目の前の飾りも新しい版へ置き直される（TECH.md §3.6.1）。
-    `decorate` は何度呼ばれても1枚に置き直す作りにすること（`corner_label` はそうなっている）。
-    戻りは `on_ready` に積めたか（同じ世代で2回目なら False）。
-    """
-    @ctx.wrap(TITLE_INIT, safe=True)
-    def title_init(orig, self, *args, **kwargs):
-        result = orig(self, *args, **kwargs)
-        decorate(self)      # ここで壊れても safe=True が画面を守る
-        return result
-
-    def decorate_open():
-        screens = title_screens()
-        for screen in screens:
-            decorate(screen)
-        ctx.log("{}: {} title screen(s) already open".format(key, len(screens)))
-
-    return ctx.on_ready(decorate_open, key="{}:title:{}".format(key, ctx.generation))
-
-
-def _corner_stack(screen, corner, BoxLayout):
-    """画面のその隅の箱。無ければ作って足す。"""
-    for child in children_of(screen):
-        if frames.attr(child, CORNER_STACK_ATTR, None) == corner:
-            return child
-    stack = BoxLayout(orientation="vertical", size_hint=(None, None),
-                      pos_hint=dict(CORNERS.get(corner, CORNERS["右上"])))
-    setattr(stack, CORNER_STACK_ATTR, corner)
-    screen.add_widget(stack)
-    return stack
-
-
-def _refit_stack(stack, *_args):
-    """箱の大きさを、積んだラベルの文字の箱に合わせる（隅からはみ出させない）。"""
-    width = height = 0.0
-    for label in children_of(stack):
-        size = frames.attr(label, "texture_size", None) or (0, 0)
-        try:
-            label.size = size
-        except Exception:
-            pass
-        width = max(width, float(size[0]))
-        height += float(size[1])
-    try:
-        stack.size = (width, height)
-    except Exception:
-        pass
-
-
-def remove_corner_label(screen, attr):
-    """自分が前に置いたラベル（`attr` の印が付いたもの）を外す。画面の直下と隅の箱の中の両方から。"""
-    for holder in [screen] + [child for child in children_of(screen)
-                              if frames.attr(child, CORNER_STACK_ATTR, None) is not None]:
-        for child in list(children_of(holder)):
-            if frames.attr(child, attr, None) is None:
-                continue
-            try:
-                holder.remove_widget(child)
-            except Exception:
-                pass
-        if holder is not screen:
-            _refit_stack(holder)
-
-
-def corner_label(screen, attr, text, *, corner="右上", order=0, font_size=14, alpha=0.55):
-    """画面の隅に1行のラベルを置く。前に置いた同じ印のラベルは外してから置く（重ね置きしない）。
-
-    同じ隅に置いたラベルは縦に積み、`order` の小さいものほど縁に近くなる
-    （右上なら上、右下なら下）。右の隅は右寄せ、左の隅は左寄せ。
-    Kivy が引けない環境では何もしない（None を返す）。
-    """
-    try:
-        from kivy.uix.boxlayout import BoxLayout
-        from kivy.uix.label import Label
-    except Exception:
-        return None
-    remove_corner_label(screen, attr)
-    corner = corner if corner in CORNERS else "右上"
-    label = Label(text=text, size_hint=(None, None), color=(1.0, 1.0, 1.0, float(alpha)),
-                  pos_hint={"right": 1} if "右" in corner else {"x": 0})
-    font = font_from(screen)
-    if font:
-        label.font_name = font
-    label.font_size = upx(font_size)
-    setattr(label, attr, True)
-    setattr(label, CORNER_ORDER_ATTR, order)
-    stack = _corner_stack(screen, corner, BoxLayout)
-    # 縦の BoxLayout は先に足したものほど上に置く。下の隅は縁（下）に近い方を後に足す。
-    from_edge = "上" in corner
-    labels = sorted(children_of(stack) + [label],
-                    key=lambda widget: frames.attr(widget, CORNER_ORDER_ATTR, 0) or 0,
-                    reverse=not from_edge)
-    for child in list(children_of(stack)):
-        stack.remove_widget(child)
-    for child in labels:
-        stack.add_widget(child)
-    # 文字が描き直されたら箱を合わせ直す。前から居たラベルは置いたときに結んである。
-    label.bind(texture_size=lambda *_a, box=stack: _refit_stack(box))
-    label.texture_update()
-    _refit_stack(stack)
-    return label
+TITLE_MODULE = _ui_title.TITLE_MODULE
+TITLE_CLASS = _ui_title.TITLE_CLASS
+TITLE_INIT = _ui_title.TITLE_INIT
+CORNER_STACK_ATTR = _ui_title.CORNER_STACK_ATTR
+CORNER_ORDER_ATTR = _ui_title.CORNER_ORDER_ATTR
+KIVY_DEFAULT_FONT = _ui_title.KIVY_DEFAULT_FONT
+title_screens = _ui_title.title_screens
+font_from = _ui_title.font_from
+on_title_screen = _ui_title.on_title_screen
+_corner_stack = _ui_title._corner_stack
+_refit_stack = _ui_title._refit_stack
+remove_corner_label = _ui_title.remove_corner_label
+corner_label = _ui_title.corner_label
 
 
 def popup_button(text, template=None):
@@ -2339,129 +2232,22 @@ def element_id(value):
     return str(value)
 
 
-def party_stores(app):
-    """メンバーの名簿になりうる入れ物を、心当たりのある場所から全部集める。
+# パーティの名簿の読み書きは `_ui_party.py` に在る。名前はここから引く。
+from . import _ui_party  # noqa: E402
 
-    `(どこから取ったか, その入れ物)` の一覧で返す。
-    書くときは同じ
-    id を持つ入れ物**すべて**を直す（片方だけ直すと画面とセーブがずれる）。
-    """
-    stores, seen = [], set()
-
-    def add(label, value):
-        if not isinstance(value, (list, dict)) or id(value) in seen:
-            return
-        seen.add(id(value))
-        stores.append((label, value))
-
-    add("app.party", getattr(app, "party", None))
-    variables = getattr(app, "game_variables", None)
-    if isinstance(variables, dict):
-        add("app.game_variables['party']", variables.get("party"))
-    world_dict = getattr(app, "world_dict", None)
-    if isinstance(world_dict, dict):
-        add("world_dict['party']", world_dict.get("party"))
-        inner = world_dict.get("game_variables")
-        if isinstance(inner, dict):
-            add("world_dict['game_variables']['party']", inner.get("party"))
-    world = getattr(app, "world", None)
-    if world is not None:
-        add("world.party", getattr(world, "party", None))
-    player = getattr(app, "player", None)
-    if player is not None:
-        add("player.party", getattr(player, "party", None))
-
-    # 心当たりが全部空振りしたときの最後の網。
-    # **名前に party が入っている属性・キーだけ**を見る。
-    # 何でも拾うと `escaped_member_in_battle` や
-    # `surrendered_characters` のような「'player' が入りうる別の配列」を名簿と誤認する。
-    # `original_party`（差し替えの控え）と
-    # `accompany`（クエスト同行者）は名簿ではないので外す。
-    def sweep(container, label_for):
-        if not isinstance(container, dict):
-            return
-        for key, value in list(container.items()):
-            if not isinstance(key, str) or "party" not in key:
-                continue
-            if "original" in key or "accompany" in key:
-                continue
-            add(label_for(key), value)
-
-    sweep(getattr(app, "__dict__", None), lambda key: "app." + key)
-    sweep(variables if isinstance(variables, dict) else None,
-          lambda key: "game_variables[{!r}]".format(key))
-    return stores
-
-
-def whole_store(store):
-    """名簿の辞書の中身を全部。ふだんは `store` そのもの。
-
-    保存の間、`app.party` などは反復で MOD の人物を隠す辞書（`modnpc._RosterView`）に替わっている。
-    並べ替えや数え上げで隠した分まで要る側は、ここを通して元の辞書を読む。
-    """
-    source = getattr(store, "source", None)
-    return source if isinstance(store, dict) and isinstance(source, dict) else store
-
-
-def empty_store(store):
-    """名簿の辞書を、保存の間に隠している分も含めて空にする。"""
-    getattr(store, "clear_all", store.clear)()
-
-
-def store_ids(store):
-    """名簿の中身を id の一覧にする。配列でも辞書でも同じ形で返す。
-
-    辞書のときは**キー**が id（`{id: Character}` の形を想定）。
-    キーが id に見えないときだけ値から引く。
-    """
-    if isinstance(store, dict):
-        ids = []
-        for key, value in whole_store(store).items():
-            found = element_id(key)
-            if not found or found.startswith("<"):
-                found = element_id(value)
-            ids.append(found)
-        return ids
-    return [element_id(value) for value in store]
-
-
-def drop_from_store(store, member_id):
-    """名簿から1人落とす。配列でも辞書でも扱えるようにする。"""
-    if isinstance(store, dict):
-        for key in [k for k in list(whole_store(store)) if element_id(k) == member_id]:
-            store.pop(key, None)
-        return
-    store[:] = [value for value in store if element_id(value) != member_id]
-
-
-def pick_store(app):
-    """本物の名簿を選ぶ。`(どこから, id の一覧)`。無ければ `(None, [])`。
-
-    セーブの `party` は必ず `'player'` を含む
-    `['player', '83']` の形なので、**`'player'` を含む入れ物を本物とみなす**。
-    それが無ければ中身のある入れ物、それも無ければ空を返す。
-    """
-    candidates = party_stores(app)
-    for label, store in candidates:
-        ids = store_ids(store)
-        if PLAYER_ID in ids:
-            return label, ids
-    for label, store in candidates:
-        ids = store_ids(store)
-        if ids:
-            return label, ids
-    return None, []
-
-
-def party_ids(app):
-    """名簿の id の一覧（プレイヤーを含む）。"""
-    return pick_store(app)[1]
-
-
-def party_member_ids(app):
-    """プレイヤーを除いた同行者の id。順序は名簿のまま。"""
-    return [member_id for member_id in party_ids(app)
-            if member_id and member_id != PLAYER_ID]
+party_stores = _ui_party.party_stores
+whole_store = _ui_party.whole_store
+empty_store = _ui_party.empty_store
+store_ids = _ui_party.store_ids
+drop_from_store = _ui_party.drop_from_store
+pick_store = _ui_party.pick_store
+party_ids = _ui_party.party_ids
+party_member_ids = _ui_party.party_member_ids
+describe_stores = _ui_party.describe_stores
+ESCAPED_ATTR = _ui_party.ESCAPED_ATTR
+put_back_party = _ui_party.put_back_party
+player_to_front = _ui_party.player_to_front
+return_escaped = _ui_party.return_escaped
 
 
 def right_panel_left_open(app):
@@ -2732,12 +2518,6 @@ def refresh_choices_after_load(ctx, write=None, tries=12, interval=0.25):
         return result
 
 
-def describe_stores(app):
-    """名簿の在り処と中身を1行で。切り分けのときこれが頼りになる。"""
-    return "; ".join("{}={}".format(label, store_ids(store))
-                     for label, store in party_stores(app)) or "(no party store found)"
-
-
 def reload_image(widget):
     """Kivy の画像の部品のキャッシュを捨てて読み直す。`reload` の無い版では source を付け直す。
 
@@ -2758,6 +2538,45 @@ def reload_image(widget):
     source = widget.source
     widget.source = ""
     widget.source = source
+
+
+class Portrait(object):
+    """会話の外で、人物の立ち絵をゲームの会話と同じ部品に出す・下げる。
+
+        portrait = ui.Portrait(store, later)     # store は sys に置いた辞書、later はメインスレッドで呼ぶ関数
+        portrait.show(app, character_id)         # 出したら True。ゲームに出す関数が無ければ False
+        portrait.shown                           # 出している人物の id。出していなければ None
+        portrait.hide(app)                       # 自分が出したときだけ下げる
+
+    出している id は `store[key]` に置くので、注入し直しをまたいで下げられる。
+    会話が始まっていたら会話の立ち絵なので、`hide` は記録だけ消してゲームの部品に触らない。
+    絵が在るかと、会話中に出すかは呼ぶ側が決める。
+    """
+
+    def __init__(self, store, later, key="portrait"):
+        self.store = store
+        self.later = later
+        self.key = key
+
+    @property
+    def shown(self):
+        return self.store.get(self.key)
+
+    def show(self, app, character_id):
+        show = getattr(app, "update_character_image", None)
+        if not callable(show):
+            return False
+        self.store[self.key] = character_id
+        self.later(lambda: show(character_id))
+        return True
+
+    def hide(self, app):
+        if self.shown is None:
+            return
+        self.store[self.key] = None
+        remove = getattr(app, "remove_character_image", None)
+        if callable(remove) and not getattr(app, "in_conversation", None):
+            self.later(remove)
 
 
 def character_of(app, character_id):
@@ -2796,81 +2615,6 @@ def player_name(app, fallback="", limit=None):
     if not isinstance(name, str) or not name.strip():
         return fallback
     return frames.short(name, limit)
-
-
-#: 戦闘で逃げた者の預かり。逃げる手で `app.party` から外した者を、ゲームはここへ入れる（GAME.md §2.10）。
-ESCAPED_ATTR = "escaped_member_in_battle"
-
-
-def put_back_party(app, members):
-    """一覧（`app.party`）に居ない者を戻す。`(戻した id, 引けなかった id)` を返す。
-
-    `members` は `(id, 実体)` の並び。実体が None か id のままなら、主人公は `app.player`、
-    仲間は `character_of` で引く。
-    戻した者は預かり（`ESCAPED_ATTR`。実行中は `{id: Character}`）から外す。
-    主人公を戻したら一覧の先頭へ置く（セーブの並びを崩さない）。
-
-    逃げる手で敵も倒し切ると、ゲームは勝ちの終わり方へ進み、預かりを一覧へ戻さない（GAME.md §2.10）。
-    戦闘の終わりに預かりを使う MOD（`107_` / `147_` / `334_`）と窓口 `defeat` が、この1つで戻す。
-    """
-    party = getattr(app, "party", None) if app is not None else None
-    if not isinstance(party, dict):
-        return [], []
-    escaped = getattr(app, ESCAPED_ATTR, None)
-    back, missing = [], []
-    for member_id, value in members:
-        if member_id in party:
-            continue
-        if value is None or isinstance(value, (str, int)):
-            value = (getattr(app, "player", None) if member_id == PLAYER_ID
-                     else character_of(app, member_id))
-        if value is None:
-            missing.append(member_id)
-            continue
-        party[member_id] = value
-        if isinstance(escaped, dict):
-            escaped.pop(member_id, None)
-        back.append(member_id)
-    if PLAYER_ID in back:
-        player_to_front(app)
-    return back, missing
-
-
-def player_to_front(app):
-    """主人公を一覧（`app.party`）の先頭へ置く。動かしたら True。
-
-    ゲームは預かりから戻すときも一覧の末尾へ足す（GAME.md §2.10）。
-    画面の並びもセーブの並びも一覧の順なので、戻した後はここで揃える。
-    """
-    party = getattr(app, "party", None) if app is not None else None
-    if not isinstance(party, dict) or PLAYER_ID not in party \
-            or next(iter(whole_store(party))) == PLAYER_ID:
-        return False
-    ordered = [(PLAYER_ID, party[PLAYER_ID])] + [
-        (key, value) for key, value in whole_store(party).items() if key != PLAYER_ID]
-    empty_store(party)
-    party.update(ordered)
-    return True
-
-
-def return_escaped(app):
-    """預かりに残っている者を全部一覧へ戻し、預かりを空にする。`(戻した id, 引けなかった id)`。
-
-    預かりは実行中は `{id: Character}`、セーブから戻ったときは id の並びなので、どちらも受ける。
-    空にできなかったときは例外をそのまま投げる（戻した者は一覧に入ったまま。呼ぶ側が記録する）。
-    """
-    escaped = getattr(app, ESCAPED_ATTR, None) if app is not None else None
-    if not isinstance(getattr(app, "party", None), dict) or not whole_store(escaped):
-        return [], []
-    if isinstance(escaped, dict):
-        held = list(whole_store(escaped).items())
-    elif isinstance(escaped, (list, tuple)):
-        held = [(member_id, None) for member_id in escaped]
-    else:
-        return [], []
-    result = put_back_party(app, held)
-    empty_store(escaped)
-    return result
 
 
 # --------------------------------------------------------------------------
@@ -3024,726 +2768,11 @@ def window_watcher(ctx, handler, attr, tag="mod"):
     return watch_window
 
 
-class _RunPhase(object):
-    """`Screen.run_phase` が作る使い捨てのフェーズ。**`PhaseSpec` には決して載せない。**
-
-    `process_choice` はインスタンスを受け取るので、`__main__` に名前が無くてよい。
-    """
-
-    def __init__(self, run):
-        self._run = run
-
-    def execute(self, choice_text):
-        return self._run()
-
-
-class Screen(object):
-    """1つの mod から見た「選択肢と画面」。
-
-        screen = ui.Screen(ctx, write, tag="quest offer", mark=MARK)
-
-    `write` は mod 自身のログ関数。
-    何が起きたかは mod のログに残したいので、
-    ローダのログ（`ctx.log`）とは分けてある。
-    `mark` はボタン辞書に付ける印のキーで、**mod ごとに別の文字列**にすること。
-    """
-
-    def __init__(self, ctx, write, tag="mod", mark=None, safe_cls=SAFE_CLS):
-        self.ctx = ctx
-        self.write = write
-        self.tag = tag
-        self.mark = mark
-        self.safe_cls = safe_cls
-        self._busy = {"on": False, "enabled": None}
-
-    # -- 例外を外へ出さないための土台 ---------------------------------------
-    def _oops(self, what):
-        self.ctx.log_exc("{}: {}".format(self.tag, what))
-
-    def guarded(self, fn):
-        """Clock から呼ばれる処理を包む。ここで投げるとゲームを巻き込む。"""
-        try:
-            return fn()
-        except Exception:
-            self._oops("scheduled call failed")
-            return None
-
-    def schedule(self, fn, delay=0.0):
-        """メインスレッドの次のフレーム（以降）で走らせる。
-
-        `Clock.schedule_once(..., 0)` は「次のフレーム」かつ「メインスレッド」。
-        順序とスレッドの両方が同時に片付くので、UI を触る処理は必ずここを通す。
-        """
-        try:
-            from kivy.clock import Clock
-        except Exception:
-            self._oops("kivy Clock unavailable")
-            return False
-        Clock.schedule_once(lambda _dt: self.guarded(fn), delay)
-        return True
-
-    def _interval(self, fn, poll):
-        try:
-            from kivy.clock import Clock
-        except Exception:
-            self._oops("kivy Clock unavailable")
-            return False
-        Clock.schedule_interval(fn, poll)
-        return True
-
-    # -- ボタンを作る -------------------------------------------------------
-    def make_spec(self, cls_name, args=()):
-        spec_cls = cls_of("PhaseSpec")
-        if spec_cls is None:
-            return None
-        try:
-            return spec_cls(cls_name, list(args))
-        except Exception:
-            self._oops("PhaseSpec({!r}) failed".format(cls_name))
-            return None
-
-    def button(self, text, mark=None, cls_name=None, args=(), extra=None):
-        """自前のボタンを1つ作る。作れなければ None（呼び出し側が諦める）。
-
-        `cls_name` を省略すると無害な `JustSetButtonToNormalPhase` になる（自前クラス名を spec に書かない、
-        の実装）。
-        `mark` は `on_button_press` での横取りに使う印。
-        """
-        spec = self.make_spec(cls_name or self.safe_cls, args)
-        if spec is None:
-            return None
-        entry = {"text": text, "spec": spec}
-        if mark is not None and self.mark:
-            entry[self.mark] = mark
-        if isinstance(extra, dict):
-            entry.update(extra)
-        return entry
-
-    def mark_of(self, entry):
-        """このボタンが自分のものならその action、違えば None。
-
-        判定は文字列ではなく印。
-        同じ文字列のゲーム側ボタンを巻き込まないため。
-        """
-        if not self.mark or not isinstance(entry, dict):
-            return None
-        return entry.get(self.mark)
-
-    def prune_stale(self, buttons, labels):
-        """**印を失った自前ボタンの残骸**を取り除く。差し込む前に必ず通すこと。
-
-        `PhaseSpec.to_dict()` がボタンをセーブに焼くとき、**書かれるのは `text` と
-        `spec` だけで、こちらが足した印（`mod_action` 等）は落ちる**（実セーブで確認。GAME.md §2.16 ―
-        `'依頼を受ける'` は入っているのに `'mod_action'` は無い）。
-
-        するとタイトルへ戻る・ロード・再注入のあと、**印の無い自分のボタンが復元されている**。
-        `mark_of()` はそれを自分のものと見なせないので重複判定をすり抜け、
-        同じボタンが2つ並ぶ。
-        しかも復元された方は spec が `JustSetButtonToNormalPhase` なので押しても無反応 ― 見た目は同じなのに片方だけ効かない、
-        という最も分かりにくい壊れ方になる。
-
-        取り除く条件は **「自分のラベル」かつ「印がどれも無い」かつ「無害
-        spec」** の3つ揃ったときだけ。
-        ゲーム側・他 MOD の同名ボタンを巻き込まないための保険で、
-        `labels` は完全一致か前後の括弧付き（`'この話から依頼を作る（誰か）'`）を見るため**前方一致**で照合する。
-
-        「印がどれも無い」の判定に**自分の印だけを見てはいけない**。
-        `302_` の `やめておく` と `309_` の `やめておく` のように、
-        別々の MOD が同じ文言のボタンを出すことがある ―
-        `mark_of()` は自分の印しか見ないので、
-        他 MOD の生きているボタンが「印が無い」に見えて消える（VERIFICATION_LOG.md
-        §2.31。`309_` の確認画面からキャンセルが最初から消える壊れ方をする）。
-        セーブから復元された残骸は印を1つも持たないので、
-        `MARK_PREFIX` で始まるキーが1つでもあれば残骸ではないと分かる。
-
-        取り除いた分は呼び出し側が新しい印つきで差し直すので、
-        残骸は「消える」のではなく「生き返る」。
-        """
-        if not isinstance(buttons, list) or not labels:
-            return []
-        if not self.mark:
-            # 印を持たない Screen（`300_` のようにボタンを作らない
-            # MOD）では「自分のもの」を見分けられない。
-            # ラベルだけで消すとゲーム側の同名ボタンまで巻き込むので、**何もしない**のが正しい。
-            self.write("{}: prune_stale skipped (this Screen has no mark)"
-                       .format(self.tag))
-            return []
-        removed, kept = [], []
-        for entry in buttons:
-            if self._is_stale(entry, labels):
-                removed.append(entry.get("text"))
-                continue
-            kept.append(entry)
-        if removed:
-            buttons[:] = kept
-            self.write("{}: dropped {} stale button(s) without our mark: {}".format(
-                self.tag, len(removed), removed))
-        return removed
-
-    def _is_stale(self, entry, labels):
-        if not isinstance(entry, dict) or self.mark_of(entry) is not None:
-            return False
-        if self.marked_by_a_mod(entry):
-            return False        # 他の MOD が今この場で挿したもの。残骸ではない
-        if spec_cls_name(entry) != self.safe_cls:
-            return False
-        text = entry.get("text")
-        if not isinstance(text, str):
-            return False
-        return any(text == label or text.startswith(label) for label in labels)
-
-    @staticmethod
-    def marked_by_a_mod(entry):
-        """どれかの MOD の印が付いているか（自分のものとは限らない）。
-
-        セーブに焼かれるのは text と spec だけ ＝ **復元された残骸に印は
-        1つも残らない**。
-        逆に印があれば、いまこの場で誰かが挿したものなので触ってはいけない。
-        `MARK_PREFIX` の約束が効くのはここ。
-        """
-        if not isinstance(entry, dict):
-            return False
-        return any(isinstance(key, str) and key.startswith(MARK_PREFIX)
-                   for key in entry)
-
-    @staticmethod
-    def back_button_index(buttons):
-        """ゲーム側の「やめる」の位置。無ければ None（＝一覧ではない／まだ組み上がっていない）。
-
-        無害 spec（`SAFE_CLS`）で、どの MOD の印も付いていないもの。
-        自前のボタンも同じ spec を使うので、印で除く。
-        `320_` / `326_` / `404_` に同じ本体が写されていた。
-        """
-        for index, entry in enumerate(buttons):
-            if spec_cls_name(entry) == SAFE_CLS and not Screen.marked_by_a_mod(entry):
-                return index
-        return None
-
-    def instantiate_spec(self, app, entry_or_spec):
-        """ボタンの `PhaseSpec` から、それが呼ぶはずのマネージャを組み立てる。
-
-        **引数を自分で考えない**のが要点。
-        `QuestChoiceManager` の `quest_type` は推測して組み立てるとゲームが落ちる（GAME.md
-        §2.2）。
-        ゲームが既にボタンへ載せている `cls_name` と `args` をそのまま使えば、
-        値の意味を知らなくても正しく起こせる。
-        """
-        spec = entry_or_spec
-        if isinstance(entry_or_spec, dict):
-            spec = spec_of(entry_or_spec)
-        data = spec_data(spec)
-        if not isinstance(data, dict):
-            return None
-        cls = cls_of(data.get("cls_name"))
-        if cls is None:
-            return None
-        try:
-            return cls(app, *list(data.get("args") or []))
-        except Exception:
-            self._oops("cannot instantiate {!r}".format(data.get("cls_name")))
-            return None
-
-    # -- 画面に反映させる ---------------------------------------------------
-    def say(self, app, text):
-        try:
-            app.add_text(text)
-        except Exception:
-            self._oops("add_text failed")
-
-    def refresh(self, app):
-        try:
-            app.refresh_choice_buttons(reset_page=True)
-            return True
-        except Exception:
-            self._oops("refresh_choice_buttons failed")
-            return False
-
-    def paint(self, app, texts):
-        """選択肢の文字列を実際に画面へ塗る。効いた手段の一覧を返す。
-
-        `refresh_choice_buttons` は `to_display_buttons` と
-        `display_button_map` を組み直すところまでで、**そこまで正しくても画面は塗り替わらない**。
-
-        塗っているのは HUD 側の
-        `InstanTaleHUD.update_button_texts(self, instance, value)`。
-        **監視されているプロパティは HUD 側にあり、
-        `app.to_display_buttons` は監視対象ではない**ので、
-        そこをどう触っても画面は変わらない。
-        塗るときは HUD の `button_texts` に入れて、見張りの `update_button_texts` に塗らせる
-        （`paint_choices`。直に呼ぶのは、値が今と同じとき・見張りを確かめられないときだけ。
-        直に呼ぶだけだと `button_texts` が古いまま残る。GAME.md §2.3、VERIFICATION.md §3.134）。
-
-        ついでに `display_button_load(self, dt)`（ゲーム自身のボタン読み込み。
-        Clock コールバックの形なので `dt` を渡せば直接呼べる）も通す。
-        描画のためにゲームを落とさないよう、例外はどれも外へ出さない。
-        """
-        return paint_choices(app, texts, self._oops)
-
-    def paint_party(self, app):
-        """HUD の仲間欄を塗り直す。効いた手段の一覧を返す。
-
-        パーティの増減は `app.party` を書き換えるだけでは画面に出ない
-        ― 選択肢ボタンと同じ構図で、塗るのは別の関数。
-        ゲーム自身が持っている
-        2つをそのまま通す（引数を作らずに済む形になっている）:
-
-            InstantaleApp.update_party_member(self, dt)   Clock コールバックの形
-            InstanTaleHUD.update_party_display(self, *args)
-
-        `dt` は Clock が渡す経過秒なので `0` でよい。
-        HUD は属性名ではなく **型**で探す。
-        例外はどれも外へ出さない。
-        """
-        done = []
-
-        updater = getattr(app, "update_party_member", None)
-        if callable(updater):
-            try:
-                updater(0)
-                done.append("update_party_member")
-            except Exception:
-                self._oops("update_party_member failed")
-
-        hud = find_hud(app)
-        display = getattr(hud, "update_party_display", None) if hud is not None else None
-        if callable(display):
-            try:
-                display()
-                done.append("hud.update_party_display")
-            except Exception:
-                self._oops("hud.update_party_display failed")
-        elif hud is None:
-            done.append("hud not found")
-
-        return done
-
-    # -- 待機表示（「.」→「..」→「...」）-----------------------------------
-    #
-    # **点を送っているのはゲーム自身**（GAME.md §2.4。`234_probe_busy_display` の実測）:
-    #
-    #   * `is_button_enabled` が False のあいだ、Clock に載った
-    #     `InstantaleApp.display_button_load` が約0.3秒ごとに `.` → `..` → `...` を
-    #     `to_display_buttons` に書いて塗り、次のコマを自分で予約し直す
-    #   * 待機中に `display_button_load` を呼ぶと、その呼び出しからも予約が始まる
-    #     （**回し手が1本増える**）。True に戻ると、どの回し手も今の一覧を塗って止まる
-    #   * `text_send_button.disabled = True`（自由入力を塞ぐ）
-    #   * `app.text_input_disabled` は False のまま ＝ **これは機構ではない**
-    #
-    # だからこちらは旗を下ろすだけにし、回っていなければ1回だけ回し始める。
-    # 以前は自前でコマを送っていて、ゲームの回し手と二重に回ったうえ、
-    # 塗るたびに `display_button_load` を呼んで回し手を増やしていた（点が飛び、
-    # 解いた後にも点が一瞬戻った。実機 2026-09-25）。
-    #
-    # **`app.buttons`（spec の一覧）には触らない。** ゲームも表示だけ差し替えて
-    # いるので、こちらも表示だけにすれば後始末が要らない。
-
-    def busy_slots(self, app):
-        """待機表示を出す枠の数。実物のボタンウィジェット数に合わせる。"""
-        hud = find_hud(app)
-        widgets = getattr(hud, "buttons", None) if hud is not None else None
-        if isinstance(widgets, (list, tuple)) and widgets:
-            return len(widgets)
-        return max(1, len(list(getattr(app, "to_display_buttons", []) or [])))
-
-    def set_send_button(self, app, enabled):
-        """自由入力の送信ボタンを塞ぐ／戻す。効かなくても処理は続ける。"""
-        hud = find_hud(app)
-        name = "enable_text_send_button" if enabled else "disable_text_send_button"
-        toggle = getattr(hud, name, None) if hud is not None else None
-        if callable(toggle):
-            # HUD のウィジェットを触るのでメインスレッドへ回す。
-            self.schedule(toggle, 0)
-
-    def busy_state(self, app):
-        """待機表示になっているかを見るための一行。前後で記録する用。"""
-        return "is_button_enabled={!r} text_input_disabled={!r} buttons={!r}".format(
-            getattr(app, "is_button_enabled", "<missing>"),
-            getattr(app, "text_input_disabled", "<missing>"),
-            list(getattr(app, "to_display_buttons", []) or [])[:6])
-
-    def is_busy(self):
-        """いま待機表示を出しているか。"""
-        return bool(self._busy["on"])
-
-    def busy_on(self, app):
-        """待機表示を出す。ゲーム自身と同じ出し方（上の説明。GAME.md §2.4）。
-
-        LLM を待つ間これを出さないと、**画面が固まったように見える**（GAME.md
-        §2.4）。
-
-        ワーカースレッドからも呼べる。ここで直に触るのは旗と一覧（`to_display_buttons`）
-        だけで、画面に触る手（送信ボタン・点送りの始動）は Clock へ回す。
-        ゲームが選択肢を組んだその場で覆いたいとき（組んだ次のフレームでゲームが塗る）に使う。
-
-        枠に点が出ていれば（ゲームの待機の直後）、その点を一覧に書いておく。
-        ゲームは待機を終えた次のフレームで今の一覧を塗るので、書いておかないと
-        そのフレームだけ選択肢が見える。点送りは一覧の文字から次のコマを決めるので、
-        続きから進む（実機 2026-09-25）。
-
-        出している間にもう一度呼ばれても、戻す値（`is_button_enabled`）は
-        取り直さない。取り直すと自分が立てた `False` を覚えてしまい、
-        `busy_off` の後も選択肢が押せないまま残る。
-        入れ子は数えない（先に来た `busy_off` で解く）。`busy_on` と対でなく
-        `busy_off` だけを呼ぶ経路があるので、数えると解けなくなる側に倒れる。
-        """
-        busy = self._busy
-        again = bool(busy["on"])
-        if not again:
-            busy["enabled"] = getattr(app, "is_button_enabled", None)
-        busy["on"] = True
-        slots = self.busy_slots(app)
-
-        try:
-            app.is_button_enabled = False
-        except Exception:
-            self._oops("cannot clear is_button_enabled")
-        frame = shown_dots(app)
-        if frame is not None:
-            try:
-                app.to_display_buttons = [frame] * slots
-            except Exception:
-                self._oops("cannot hold the dots")
-        self.set_send_button(app, False)
-
-        if again:
-            self.write("{}: busy on again ({} slots)".format(self.tag, slots))
-            return slots
-
-        def start():
-            # 待っている間に解かれていたら何もしない。
-            if not busy["on"]:
-                return
-            pending = button_load_pending(app)
-            if pending:
-                # ゲームの点送りが回っている（ゲーム自身の待機の直後など）。増やさない。
-                self.write("{}: the game is already turning the dots".format(self.tag))
-                return
-            loader = getattr(app, "display_button_load", None)
-            if callable(loader):
-                loader(0)       # 1コマ目を塗り、以後はゲームが自分で予約し直す
-
-        self.schedule(start, 0)
-        self.write("{}: busy on ({} slots) -> {}".format(
-            self.tag, slots, self.busy_state(app)))
-        return slots
-
-    def busy_off(self, app, restore=True):
-        """待機表示を解く。
-
-        `restore=False` は「この後すぐ別の画面を出すので、
-        選択肢は塗らない」（掲示板を開き直す経路。
-        ここで元に戻すと一瞬だけ古い画面が見える）。
-        """
-        busy = self._busy
-        busy["on"] = False
-        try:
-            app.is_button_enabled = (True if busy["enabled"] is None
-                                     else busy["enabled"])
-        except Exception:
-            self._oops("cannot restore is_button_enabled")
-        self.set_send_button(app, True)
-        if restore:
-            # `app.buttons` は触っていないので、いまの中身を塗り直すだけでよい。
-            self.apply_buttons(app, None, "busy off")
-        self.write("{}: busy off (restore={})".format(self.tag, restore))
-
-    def apply_buttons(self, app, entries, tag):
-        """選択肢を差し替えて画面に反映する。**必ず次のフレーム**で行う。
-
-        押下と同じ流れの中で差し替えると
-        `app.buttons` は変わるのに**画面は古いまま**になる。
-        見えているものと押されるものが食い違うので、
-        確認画面が出ていないように見えて裏では新しい選択肢が押せてしまう。
-
-        ゲーム自身は押下の処理の中で描画しているので、
-        こちらの差し替えはその **後**に置く必要がある。
-        `Clock.schedule_once(..., 0)` なら次のフレーム、
-        かつメインスレッドなので順序とスレッドが同時に片付く（選択肢を組むゲーム側の
-        `execute` は別スレッドで走ることがある）。
-
-        `entries` に None を渡すと差し替えはせず、
-        いま
-        `app.buttons` に入っているものを塗り直すだけ（ゲームが組んだ一覧に手を入れた場合用）。
-        """
-        def commit():
-            before = list(getattr(app, "to_display_buttons", []) or [])
-            if entries is not None:
-                app.buttons = entries
-            self.refresh(app)
-            after = list(getattr(app, "to_display_buttons", []) or [])
-            done = self.paint(app, after)
-            self.write("{}: to_display_buttons {} -> {} via {}".format(
-                tag, before, after, "+".join(done) if done else "(nothing)"))
-
-        return self.schedule(commit, 0)
-
-    # -- ゲームと同じ経路で自前のフェーズを起こす ---------------------------
-    def start_phase(self, app, phase, choice_text, fallback=None):
-        """`app.process_choice` に自前のフェーズを渡す。
-
-        ゲーム自身は選択肢を変えるとき必ず
-        `process_choice(マネージャ, 文字列)` を通し、
-        その中で `execute` が別スレッドへ渡される。
-        描画の面倒はその経路が見ているので、同じ経路に乗せる。
-        フェーズは `execute(choice_text)` だけを持つ自前クラスでよい。
-        **`PhaseSpec` には決して載せない。**
-
-        待機中（点送りが回っている）なら外してから起こす。
-        `process_choice` は自分で点送りを始めるので、残すと2本になって点が速くなる
-        （実機 2026-09-25。締めの場面の間だけ 0.1 秒刻みになった。GAME.md §2.4）。
-        """
-        if getattr(app, "is_button_enabled", None) is False and stop_button_load(app):
-            self.write("{}: stopped the running dots before {}".format(
-                self.tag, type(phase).__name__))
-        try:
-            app.process_choice(phase, choice_text)
-            return True
-        except Exception:
-            self._oops("process_choice failed; falling back")
-        if fallback is not None:
-            try:
-                fallback()
-            except Exception:
-                self._oops("direct dispatch failed")
-        return False
-
-    def run_phase(self, app, choice_text, fn, *args, label=None, acting=None,
-                  busy_off_on_error=False, on_error=None):
-        """押されたボタンの処理 `fn(app, *args)` を、ゲームと同じ経路（`start_phase`）で走らせる。
-
-        MOD が各自で書いていた「`execute(choice_text)` だけを持つ自前のフェーズ」
-        （`301_` / `307_` / `320_` / `325_` / `330_` / `331_` / `336_` / `348_` / `349_` / `350_`）の代わり。
-        フェーズはこちらで作るので、`PhaseSpec` に載せない注意もここだけで済む。
-
-          * `fn` はゲームの別スレッド（`execute` の中）で呼ばれる。例外はゲームへ抜けさせず、
-            `ctx.log_exc("<tag>: phase <label> failed")` に残す（`label` を省くと `fn` の名前）
-          * `acting=(dict, 鍵)` を渡すと、`fn` の間だけ `dict[鍵] = True` にし、終わったら（投げても）
-            False に戻す（`325_` / `330_` / `331_` の連打よけ。2発目を捨てる判断は押下の側に残る）
-          * `busy_off_on_error=True` なら、投げたときに待機表示（`busy_on`）が出ていれば解く（`336_`）
-          * `on_error(app)` は投げたときに呼ぶ（その中の例外も残して握る）
-          * `process_choice` が使えなければ `fn(app, *args)` を直に呼ぶ（写しの `fallback` と同じく、
-            直に呼ぶ道では `acting` と失敗の手当てを通さない）
-
-        `choice_text` を `fn` に渡したい側は `args` に入れる
-        （`execute` が受ける文字列は `process_choice` に渡した `choice_text` そのもの）。
-        `fn` の戻り値は `execute` の戻り値になる（投げたときは None）。
-        処理が偽を返したときの手当て（`350_` の塗り直し）は `fn` の中に書く。
-        戻り値は `start_phase` と同じ（`process_choice` に渡せたら True）。
-        """
-        name = label if label is not None else getattr(fn, "__name__", "phase")
-
-        def run():
-            if acting is not None:
-                acting[0][acting[1]] = True
-            try:
-                return fn(app, *args)
-            except Exception:
-                self.ctx.log_exc("{}: phase {!r} failed".format(self.tag, name))
-                try:
-                    if busy_off_on_error and self.is_busy():
-                        self.busy_off(app)
-                    if on_error is not None:
-                        on_error(app)
-                except Exception:
-                    self._oops("cleanup after phase {!r} failed".format(name))
-                return None
-            finally:
-                if acting is not None:
-                    acting[0][acting[1]] = False
-
-        return self.start_phase(app, _RunPhase(run), choice_text,
-                                fallback=lambda: fn(app, *args))
-
-    # -- 手が空くのを待つ ---------------------------------------------------
-    def _others_busy(self, app):
-        """手が空いていない理由。ただし**自分が出している待機表示は数えない。**
-
-        `busy_on` は `is_button_enabled=False` にする。
-        これは「ゲームが忙しい」印ではなく「こちらが待たせている」印なので、
-        そのまま
-        `busy_signals` に通すと**自分の出した印が消えるのを自分で待つ**ことになる。
-        誰も消さないので必ずタイムアウトまで進まない。
-
-        実際に踏んだ: `301_` の「会話を閉じてから掲示板を開く」経路は、
-        NPC 一覧が一瞬見えるのを隠すため `busy_on` してから
-        `end_conversation` を呼ぶ。
-        その中の `when_idle` がこの印を見て待ち続け、
-        掲示板が開くのが
-        `proceed_on_timeout` の分だけ遅れていた（`tools/tests/test_quest_offer.py` が捕まえていた失敗）。
-
-        他の2つ（`is_adding_text` / `is_popup_window_opened`）はゲーム側が立てるものなので、
-        そのまま数える。
-        """
-        reasons = busy_signals(app)
-        if self.is_busy():
-            reasons = [r for r in reasons if r != "is_button_enabled=False"]
-        return reasons
-
-    def when_idle(self, app, then, timeout=IDLE_TIMEOUT, settle=IDLE_SETTLE,
-                  poll=IDLE_POLL, cancel_if=None, proceed_on_timeout=False,
-                  tag="idle"):
-        """手が空いてから `then` を走らせる。
-
-        移動の後始末（テキストの流し込み・ボタンの張り替え）の最中に割り込むと噛み合わない（`300_` の実測）。
-        **会話の終了処理も同じ**で、要約の流し込みが続いている間に掲示板を開いたり `add_text` したりすると、
-        こちらの出力が押し流される。
-
-        `cancel_if` は理由の文字列（または None）を返す関数。
-        前提が崩れたら取り消す（待っている間に施設を出た、戦闘に入った等）。
-        `proceed_on_timeout` は「待ちきれなくても実行する」。
-        既に確定した行動の後始末では、遅れても実行する方が正しい。
-
-        既に手が空いているなら見張りは立てず、
-        その場で予約する（無駄に 1ポーリング分待たないため）。
-
-        `settle` の間もプレイヤーは押せるので、`then` の直前にもう一度見る。
-        塞がっていれば見張りに戻り、`cancel_if` が理由を返せば取り消す。
-        見ずに走らせていた頃、`300_` が「売買する」で開いた売買の窓の上から会話を始め、
-        窓を閉じると窓を開く前の選択肢が戻って、会話が閉じられないまま立ち絵が付いてきた（実機）。
-        """
-        deadline = time.monotonic() + timeout
-
-        def settled():
-            if not self._others_busy(app) and not (cancel_if is not None and cancel_if()):
-                then()
-                return
-            if tick(0.0) is not False:
-                self._interval(tick, poll)
-
-        def tick(_dt):
-            try:
-                if cancel_if is not None:
-                    reason = cancel_if()
-                    if reason:
-                        self.write("{}: cancelled ({})".format(tag, reason))
-                        return False
-                busy = self._others_busy(app)
-                if not busy:
-                    self.schedule(settled, settle)
-                    return False
-                if time.monotonic() > deadline:
-                    if proceed_on_timeout:
-                        self.write("{}: still busy {} after {:.0f}s; going ahead"
-                                   .format(tag, busy, timeout))
-                        self.schedule(then, 0)
-                    else:
-                        self.write("{}: gave up waiting for idle ({:.0f}s) {}"
-                                   .format(tag, timeout, busy))
-                    return False
-                return True
-            except Exception:
-                self._oops("{}: idle watch failed".format(tag))
-                return False
-
-        # 1回目はその場で見る。
-        # False が返ったなら片が付いている（実行を予約した、
-        # または取り消した）ので見張りは要らない。
-        if tick(0.0) is False:
-            return True
-        return self._interval(tick, poll)
-
-    # -- 会話を閉じる -------------------------------------------------------
-    def end_conversation(self, app, end_entry, follow_up, end_text=None,
-                         on_abort=None, poll=END_POLL, timeout=END_TIMEOUT,
-                         tag="end conversation"):
-        """会話をゲーム自身の経路で閉じてから `follow_up(app)` を走らせる。
-
-        閉じずに画面を変えると **NPC の立ち絵が消えずに移動しても付いてくる**（`301_` で実際に起きた）。
-        会話は「状態」であって画面ではない。
-        立ち絵の片付けも関係値の更新も会話の要約も終了処理の中にある。
-
-        起こし方は「画面にある『会話を終了する』ボタンの
-        spec をそのまま使い、**`end_text` だけ差し替える**」。
-        `end_text` は `'<行動: 会話を終了する>'` という自由記述なので、
-        そこに事情を書いておけば会話の要約とライフログにその通り残る。
-        引数の意味を推測せずに済むうえ、記録も正しくなる（`302_` で確立）。
-
-        終了処理は要約で LLM を回すことがあるので、
-        `in_conversation` が落ちるのを見張り、
-        落ちてから**手が空くのを待って** `follow_up` を呼ぶ。
-
-        `on_abort(理由)` は閉じられなかったときに呼ばれる。
-        **待ちが打ち切られる経路が必ずあるので、
-        呼び出し側は「実行中」の印をここで戻すこと**（でないと以後ずっとボタンが効かなくなる）。
-        戻り値は同期的に失敗しなかったか。
-        """
-        def abort(reason):
-            self.write("{}: aborted ({})".format(tag, reason))
-            if on_abort is not None:
-                try:
-                    on_abort(reason)
-                except Exception:
-                    self._oops("{}: on_abort failed".format(tag))
-
-        if not getattr(app, "in_conversation", False):
-            # もう会話が終わっている（施設側から入った等）。
-            # そのまま進む。
-            self.write("{}: not in a conversation; continuing".format(tag))
-            return self.when_idle(app, lambda: follow_up(app),
-                                  proceed_on_timeout=True, tag=tag)
-
-        manager = self._end_manager(app, end_entry, end_text)
-        if manager is None:
-            abort("could not build ConversationEndManager")
-            return False
-
-        text = (end_entry or {}).get("text") or i18n.game("会話を終了する")
-        self.write("{}: process_choice(ConversationEndManager, {!r})".format(tag, text))
-        try:
-            app.process_choice(manager, text)
-        except Exception:
-            self._oops("ending the conversation failed")
-            abort("process_choice raised")
-            return False
-
-        deadline = time.monotonic() + timeout
-
-        def wait_for_end(_dt):
-            try:
-                if getattr(app, "in_conversation", False):
-                    if time.monotonic() > deadline:
-                        abort("timed out after {:.0f}s".format(timeout))
-                        return False
-                    return True
-                self.write("{}: closed; continuing".format(tag))
-                # 要約の流し込みが続いていることがあるので、手が空くまで待つ。
-                # 行動は既に確定しているので、待ちきれなくても実行する。
-                self.when_idle(app, lambda: follow_up(app),
-                               proceed_on_timeout=True, tag=tag)
-                return False
-            except Exception:
-                self._oops("{}: watch failed".format(tag))
-                abort("watch failed")
-                return False
-
-        if not self._interval(wait_for_end, poll):
-            # 見張りを立てられなかった（Clock が無い）。
-            # 閉じる指示は既に出しているので、呼び出し側の「実行中」の印は必ず戻す。
-            abort("cannot watch for the conversation to close")
-            return False
-        return True
-
-    def _end_manager(self, app, end_entry, end_text):
-        """画面のボタンの args を写し、`end_text` だけ差し替えて組み立てる。"""
-        end_cls = cls_of("ConversationEndManager")
-        if end_cls is None:
-            return None
-        args = spec_args(end_entry) or []
-        if end_text is not None and len(args) >= 3:
-            new_args = list(args)
-            new_args[2] = end_text
-            try:
-                return end_cls(app, *new_args)
-            except Exception:
-                self._oops("ConversationEndManager({!r}) failed".format(new_args))
-        # 差し替えに失敗したら、ボタンの spec をそのまま起こす。
-        # 記録は普通の会話終了と同じになるが、閉じられることの方が大事。
-        if args:
-            try:
-                return end_cls(app, *args)
-            except Exception:
-                self._oops("ConversationEndManager({!r}) failed".format(args))
-        return None
+# MOD から見た選択肢と画面（`Screen`）は `_ui_screen.py` に在る。名前はここから引く。
+from . import _ui_screen  # noqa: E402
+
+_RunPhase = _ui_screen._RunPhase
+Screen = _ui_screen.Screen
 
 
 # ---------------------------------------------------------------- ダメージの出どころ

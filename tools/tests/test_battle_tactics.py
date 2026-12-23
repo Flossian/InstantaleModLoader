@@ -23,29 +23,17 @@ VERIFICATION.md の 3xx の表）。フック越しに通すのは、後始末�
 """
 import importlib.util
 import io
-import json
 import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot pin *{}: {}".format(suffix, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
 
 
 def load_module(path):
@@ -55,7 +43,7 @@ def load_module(path):
     return module
 
 
-mod = load_module(find_mod("_battle_tactics"))
+mod = load_module(find_entry("_battle_tactics"))
 
 failures = []
 
@@ -279,40 +267,14 @@ import instantale_modloader as _ml                             # noqa: E402
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 
 
-class _Ctx(object):
+class _Ctx(BaseCtx):
     """`apply()` を通すだけの ctx。ログの書き方は本物を借りる。"""
     _mod = "319_battle_tactics"
-
-    def __init__(self):
-        self.hooks = {}
-        self.errors = []
-        self.logs = []
 
     def out_path(self, *parts):
         path = os.path.join(OUT_DIR, *parts)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         return path
-
-    def logger(self, name, **kw):
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def warner(self, tag):
-        return _ml.ModContext.warner(self, tag)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def superseded(self):
-        return False              # テスト中に注入し直しは起きない（ローダの窓口が聞く）
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 def _fresh():
@@ -879,7 +841,6 @@ check("evasion: enemies do not dodge by default", "evasion rolled" not in _log()
 # 防御ボタンの連打。2発目は捨て、次のスキル一覧が出たらまた押せる（実機で 0.18 秒差の2発が1巡を2回走らせた）。
 # 防御のボタンは窓口 `choices` の宣言型の口（`offer`）が組み、押下は窓口がボタンに持たせた処理を呼ぶ。
 from instantale_modloader import choices as _choices          # noqa: E402
-
 
 
 class _PhaseSpec(object):

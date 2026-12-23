@@ -33,6 +33,8 @@ import tempfile
 import time
 import types
 
+from modkit import BaseCtx, find_entry
+
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(_ROOT, "runtime"))
 
@@ -40,22 +42,6 @@ import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import modnpc                # noqa: E402
 from instantale_modloader import talks                 # noqa: E402
 
-MODS_DIR = os.path.join(_ROOT, "runtime", "mods")
-
-
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
 
 
 def load_neighbour(suffix):
@@ -66,7 +52,7 @@ def load_neighbour(suffix):
     `instantale_mod_<フォルダ名>` で登録するので、
     番号を振り直した瞬間に名前で掴む側が壊れる。
     """
-    path = find_mod(suffix)
+    path = find_entry(suffix)
     folder = os.path.dirname(path)
     spec = importlib.util.spec_from_file_location(
         "neighbour" + suffix, path, submodule_search_locations=[folder])
@@ -75,7 +61,7 @@ def load_neighbour(suffix):
     return module
 
 
-MOD_PATH = find_mod("_npc_profile_memory")
+MOD_PATH = find_entry("_npc_profile_memory")
 # 会話のプロンプトに足す英語の文は MOD の lang/en.json（原文がキー。TECH.md §5.17）。
 with io.open(os.path.join(os.path.dirname(MOD_PATH), "lang", "en.json"), encoding="utf-8") as _fh:
     EN = json.load(_fh)
@@ -336,7 +322,7 @@ def install_modules():
 APP_HOLDER, llm_manager = install_modules()
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     """ローダの `ctx` の代わり。`wrap` は対象ごとに関数を控えるだけ。"""
 
     def __init__(self, out_dir):
@@ -350,21 +336,6 @@ class Ctx(object):
         # 窓口に名乗る持ち主の名前（本物は apply() の間だけフォルダ名）。
         self.mod_name = os.path.basename(os.path.dirname(MOD_PATH))
 
-    def out_path(self, *parts):
-        return self._under(self.out_dir, parts)
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def state_path(self, *parts):
-        return self._under(self.state_dir, parts)
-
     @staticmethod
     def _under(root, parts):
         path = os.path.join(root, *parts)
@@ -372,24 +343,6 @@ class Ctx(object):
         if parent:
             os.makedirs(parent, exist_ok=True)
         return path
-
-    def log(self, message, level="INFO"):
-        pass
-
-    def log_exc(self, message):
-        self.errors.append(message)
-
-    # 本物の `ctx.write_json` と同じものを使う。
-    # ここを自前の open(..., "w") にすると、
-    # テストだけが「壊れない書き方」を通らなくなる。
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def write_text(self, path, text):
-        return ml.write_text(path, text, report=self.log_exc)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
 
     def wrap(self, target, required=True, **kw):
         # ローダの `modnpc` の関所は `safe=True` を渡して包む

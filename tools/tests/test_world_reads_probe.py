@@ -19,6 +19,8 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -27,7 +29,6 @@ OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import ui                    # noqa: E402
 
 failures = []
@@ -64,47 +65,19 @@ class InstantaleApp:
     pass
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _mod = "242_probe_world_reads"
-
-    def __init__(self, out_dir):
-        self.out_dir = out_dir
-        self.hooks = {}
-        self.errors = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     alive = True
 
     def superseded(self):
         return not self.alive
 
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
     readies = []
 
     def on_ready(self, fn, *, key=None, **kw):
         FakeCtx.readies.append(key)
         return True
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 shutil.rmtree(OUT_DIR, ignore_errors=True)

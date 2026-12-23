@@ -37,7 +37,7 @@
 形が1つも引けない言語は書き換えない。
 置き換える本文は日本語を原文にし、ほかの言語の文は `lang/<言語>.json` から引く（表に無い言語は英語。TECH.md §5.17）。
 前の版は英語の目印と本文を言語ごとの表に持っていた。
-目印の言語は窓口の頼みのプロンプトの言語（`p.lang`）。本文の並び全体で目印を数える見分けは前と同じ（`rewrite_prompt`）。
+目印の言語は窓口の頼みのプロンプトの言語（`p.lang`）。本文の並び全体で目印を数える見分けは前と同じ（窓口の `p.batch`）。
 戻り値を直す包みは `llm.wrap_prompt` で言語別のモジュールの同じ関数にも当てる。
 LLM に付けさせるマーカー（`MARK_PLAYER` / `MARK_OTHER`）は言語によらず同じなので、戻り値の直し方は1つ。
 """
@@ -396,26 +396,6 @@ def rewrite_texts(texts, lang=None):
     return rewritten, kind, "rewritten"
 
 
-def rewrite_prompt(prompt, rewrite, site):
-    """窓口のプロンプト `prompt`（`prompts.Prompt`）の本文の並びを `rewrite(texts, site)` に1回通し、返った並びで替える。
-
-    `texts` は空でない本文だけ（前の版の `wrap_outgoing` の `rewrite` と同じ形）。並びの長さが違えば替えない。
-    目印の数は並び全体で数えるので、本文を1つずつ別々に通さない（`rewrite_texts`）。替えた発言の数を返す。
-    """
-    texts = [turn["content"] for turn in prompt.messages
-             if isinstance(turn, dict) and isinstance(turn.get("content"), str) and turn["content"]]
-    if not texts:
-        return 0
-    result = rewrite(texts, site)
-    if result is None:
-        return 0
-    result = list(result)
-    if len(result) != len(texts):
-        return 0
-    replies = iter(result)
-    return prompt.each(lambda text: next(replies) if text else None)
-
-
 def apply(ctx):
     log_path = ctx.out_path(LOG_BASENAME)
     # 起動時の自己検査。
@@ -475,7 +455,8 @@ def apply(ctx):
     # ほかの MOD の書き換えとの重なりは前と同じ。
     @prompts.window(OWNER, ctx, None, write=write, late=True).edit
     def edit(p):
-        rewrite_prompt(p, lambda texts, site: rewrite(texts, site, p.lang), p.manager or "*")
+        # 目印の数は並び全体で数えるので、本文を1つずつ別々に通さない（`rewrite_texts`）
+        p.batch(lambda texts: rewrite(texts, p.manager or "*", p.lang))
 
     def wrap_facilitator(name):
         """`name` の戻り値を後から直す包みを1つ掛ける。

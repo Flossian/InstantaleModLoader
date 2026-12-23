@@ -19,35 +19,23 @@ Area / Facility / Clock を差し込み、次を確認する。
 """
 import importlib.util
 import io
-import json
 import os
 import sys
 import tempfile
 import time
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 
-def find_mod(suffix):
-    """MOD を番号を除いた名前で探す。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find exactly one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return matches[0], os.path.join(folder, entry)
-
-
-FOLDER, MOD = find_mod("_party_departure")
+MOD_DIR, MOD = find_mod("_party_departure")
+FOLDER = os.path.basename(MOD_DIR)
 
 failures = []
 
@@ -382,7 +370,7 @@ def install_fake_kivy():
     return clock
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     """`ctx.wrap` を当てた順に控える。世代は apply() ごとに変える（窓口の包みは世代ごとに1枚）。"""
 
     _seq = 0
@@ -394,22 +382,8 @@ class FakeCtx:
         self.hooks = []
         self.errors = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    _mod = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
     def log(self, msg):
         pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def wrap(self, target, **kw):
         def decorator(func):

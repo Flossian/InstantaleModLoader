@@ -136,6 +136,7 @@ screen.busy_on(app) / screen.busy_off(app, restore=False)   # 「…」の待機
 | `pressed_entry(app, index)` | 押されたボタン。ページ送りなら None |
 | `spec_cls_name(entry)` / `spec_args(entry)` | ボタンの spec のクラス名 / 引数 |
 | `find_spec_button(buttons, クラス名)` | そのクラス名の spec を持つボタン |
+| `area_move_options(buttons)` | エリア移動の確認画面のボタンと引数の組 `[(entry, [target_area_id, mode]), ...]`。無ければ `[]` |
 | `conversation_partner(buttons)` | 会話の相手の id と「会話を終了する」ボタンの組。会話の画面でなければ `(None, None)` |
 | `guard_encounter(buttons)` | 衛兵に見つかった画面の「抵抗する！」のボタン。ほかの画面なら None |
 | `screen.back_button_index(buttons)` | ゲームの「やめる」の添字。MOD のボタンは対象にしない |
@@ -264,6 +265,17 @@ save_soon(app, "sign")                            # 短い待ち時間の後に�
 手配中とみなす手配度の値は、MOD ごとに決める。
 複数の MOD で共通に使う基準は、連携 API の `wanted`（[§3.3.9](crime.md#339-手配の重さと追手wanted)）にある（手配度は GAME.md [§2.20](../game/crime.md)）。
 
+`Portrait` は、会話の外で、ゲームの会話と同じ位置にキャラクターの立ち絵を表示する。
+
+```python
+portrait = ui.Portrait(store, later)     # store は sys に保存した辞書。later は引数の関数をメインスレッドで実行する関数
+portrait.show(app, character_id)         # 表示したら True。ゲームに表示する関数が無ければ False
+portrait.shown                           # 表示中の id。無ければ None
+portrait.hide(app)                       # show で表示した立ち絵だけを消す。会話中は画面を変更しない
+```
+
+画像が存在するかと、会話中かは、呼び出す側で確認する。
+
 #### パーティ
 
 | 関数 | 動作 |
@@ -320,6 +332,7 @@ ui.remove_corner_label(screen, attr)   # 表示しない設定に変わったと
 | 関数・定数 | 動作 |
 |---|---|
 | `children_of(widget)` | 子の一覧のコピー。追加の新しい順 |
+| `choice_area(app)` | 左右の選択肢の列の間にウィジェットを置くときの、追加先と範囲 `(追加先, 左, 右, 上端)`。取得できなければ None |
 | `walk_widgets(root, max_depth=None, seen=None, oldest_first=False)` | 深さ優先で走査する。`oldest_first=True` なら古い子から走査する。同じ `seen` を渡すと、2つのツリーの重複部分を二重に返さない |
 | `is_label(widget, needs=LABEL_ATTRS)` / `is_scroller(widget)` | ラベルか / スクロールする欄か。型では判別できない（GAME.md [§1.3](../game/recon.md#13-一覧に含まれないもの)） |
 | `rect_of(widget)` / `same_rect(rect, target, slack, ratio)` | 矩形 / 2つの矩形が許容差の範囲で一致するか |

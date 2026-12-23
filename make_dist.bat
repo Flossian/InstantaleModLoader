@@ -18,7 +18,7 @@ rem  full and assets packages and is left out of the lite one, so an install
 rem  keeps the digest of the assets it actually holds. The digest is also part
 rem  of the assets zip name. The manager's update button compares the two:
 rem  the same digest downloads the lite package, anything else the full one
-rem  (tools\gui.py newer_release). Older managers only look for "-full.zip",
+rem  (tools\gui_update.py newer_release). Older managers only look for "-full.zip",
 rem  so that name must not change.
 rem
 rem  The loader and the mods are not packaged separately any more: a fix that
@@ -39,7 +39,7 @@ rem  llm_replacements.txt / llm_replacements.en.txt / npc.json / npc.en.json /
 rem  seeds.json / seeds.en.json / incidents.json / incidents.en.json -- those are the
 rem  player's own copy of a mod's data file, so only the shipped *.default.*
 rem  versions go in. The names are the *.default.* ones with ".default"
-rem  dropped (SHIPPED_DEFAULTS and user_name() in tools\gui.py);
+rem  dropped (SHIPPED_DEFAULTS and user_name() in tools\gui_update.py);
 rem  tools\tests\test_llm_prompt_replace.py checks the /XF list against them.
 rem  338_town_incidents\kinds\ holds incidents the player added, so it is not
 rem  shipped either. /XD takes it as a full path (%CD%\...): a relative path there
@@ -178,7 +178,7 @@ rem  tools\tests\ and the one-off save fixers are development harnesses and
 rem  stay out.
 echo   [loader] tools ...
 md "%FULL%\tools" 2>nul
-for %%f in (gui.py injector.py watcher.py logrotate.py watch.bat check_mods.py
+for %%f in (gui.py gui_theme.py gui_update.py injector.py watcher.py logrotate.py watch.bat check_mods.py
            mods_meta.py i18n_extract.py modtool.py llm_ctx_probe.py llm_ctx_probe.bat) do (
   if not exist "tools\%%f" (
     echo   ERROR: tools\%%f is missing.

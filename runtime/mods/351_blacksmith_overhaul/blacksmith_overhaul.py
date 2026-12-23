@@ -13,6 +13,8 @@
 
 - 会話の「装備の強化を」（`EquipmentReinforcementStart`）を、窓口 `choices` の `replace` で自前のボタンに差し替える。
   ゲームの強化のクラスは呼ばない
+- 主の返事が `upgrade_response` のときは、ゲームが強化のクラスを直に動かす（GAME.md §2.13.4）。
+  クラスは通し、素の強化のウィンドウを開く `toggle_reinforcement_inventory_window` だけを鍛冶場に替える
 - 攻撃力・防御力はゲームの `get_weapon_spec`、値段はゲームの `get_equipment_price` から作る
 - 品の `attributes` の攻撃力・防御力と、`value`・`upgrade_level` を書く（素の強化と同じ欄。セーブに残る）。
   値段の欄（`売価` / `買価`）は素の強化と同じく外す
@@ -26,6 +28,7 @@ LLM へ送る文（`FAVORITE_PROMPT` / `FINISH_PROMPT` と、その中に埋め�
 品の鍵（攻撃力・防御力）・控えに残る打ち込みの名前・主と店の既定の呼び名は原文のまま持ち、画面に出す所でだけ引く。
 """
 
+import os
 import random
 import sys
 import threading
@@ -170,6 +173,10 @@ STORE_ATTR = "_instantale_blacksmith_overhaul"
 MARK = "mod_blacksmith_overhaul"
 BLACKSMITH_TYPE = "blacksmith"
 GAME_CLS = "EquipmentReinforcementStart"
+#: 素の強化のウィンドウを開け閉めする関数。
+GAME_WINDOW_TARGET = "__main__:InstantaleApp.toggle_reinforcement_inventory_window"
+#: そのウィンドウの表示の辞書（HUD の属性。`{'TorF': True, …}`）。
+GAME_WINDOW_DATA = "visible_reinforcement_inventory_data"
 STRIKE_SCREEN = "strike"
 FINISH_SCREEN = "finish"
 GRID_COLS, GRID_ROWS = 4, 6
@@ -192,6 +199,26 @@ def _store():
 def display_name(text, fallback):
     """既定の呼び名（原文）のときだけ画面の言語に引く。人名・店の名前はゲームの名前のまま出す。"""
     return t(fallback) if text == fallback else text
+
+
+def game_window_shown(app):
+    """素の強化のウィンドウが見えているか（`hud.visible_reinforcement_inventory_data['TorF']`。GAME.md §2.13.4）。
+
+    `app.is_popup_window_opened` では見ない。ほかのウィンドウが後始末を通らずに消えると立ったまま残り
+    （GAME.md §2.13.1）、開く操作を閉じる操作と取り違える。
+    """
+    data = frames.attr(ui.find_hud(app), GAME_WINDOW_DATA, None)
+    return bool(data.get("TorF")) if isinstance(data, dict) else False
+
+
+def image_of(character, key):
+    """人物の絵のパス（`image_src` の `face` / `fullbody`）。描かれていない・ファイルが無いなら None。
+
+    無いファイルを立ち絵に出すと、部品が白い四角になって背景を覆う。
+    """
+    src = getattr(character, "image_src", None)
+    path = src.get(key) if isinstance(src, dict) else None
+    return path if isinstance(path, str) and path.strip() and os.path.isfile(path) else None
 
 
 def strike_words(names):
@@ -235,6 +262,9 @@ def apply(ctx):
             Clock.schedule_once(lambda _dt: screen.guarded(fn), 0)
         except Exception:
             fn()
+
+    #: 鍛えている間に出す主の立ち絵。
+    portrait = ui.Portrait(store, later)
 
     # ------------------------------------------------------------ 世界を読む
     def player_of(app):
@@ -281,8 +311,7 @@ def apply(ctx):
         return items.inventory_of(player_of(app)) or {}
 
     def equipped_ids(app):
-        player = player_of(app)
-        return rules.worn_ids(getattr(player, "equipments", None), items.inventory_of(player))
+        return equipment.worn_ids(player_of(app))
 
     def slot_ids(app):
         """装備欄（`333_`）に入っている品。持ち物の辞書に残っていても、位置は装備欄の座標なので並べない。"""
@@ -295,11 +324,6 @@ def apply(ctx):
     def info_of(item):
         data = items.to_dict(item)
         return data if isinstance(data, dict) else None
-
-    def image_of(character, key):
-        src = getattr(character, "image_src", None)
-        path = src.get(key) if isinstance(src, dict) else None
-        return path if isinstance(path, str) and path.strip() else None
 
     def facility_key(app):
         return "{}:{}".format(ui.area_id_of(ui.current_area(app)), getattr(ui.current_facility(app), "id", ""))
@@ -613,7 +637,7 @@ def apply(ctx):
             head[1].insert(0, (t(HEAD_GOLD, gold=coins("{}G".format(money(gold)))), "text"))
         return {"title": t(TITLE), "head": head, "grid_hint": t(GRID_HINT), "empty_note": t(EMPTY_NOTE),
                 "auto": auto_model(ways) if STRIKE else None,
-                "grid": {"cols": GRID_COLS, "rows": GRID_ROWS, "cell": window.cell_px(), "items": grid_items},
+                "grid": {"cols": GRID_COLS, "rows": GRID_ROWS, "cell": panels.cell_px(), "items": grid_items},
                 "selected": detail or selected, "stage": stage, "furnace": furnace, "ways": ways,
                 "stat_label": t(stat_label),
                 "outlook_way": rules.NORMAL, "smith": smith_view}
@@ -771,20 +795,7 @@ def apply(ctx):
         owner_id = (smith or {}).get("id")
         if not owner_id or getattr(app, "in_conversation", None) or not (smith or {}).get("fullbody"):
             return
-        show = getattr(app, "update_character_image", None)
-        if not callable(show):
-            return
-        store["portrait"] = owner_id
-        later(lambda: show(owner_id))
-
-    def hide_portrait(app):
-        """出した立ち絵を下げる。会話が始まっていたら会話の立ち絵なので触らない。"""
-        if store.get("portrait") is None:
-            return
-        store["portrait"] = None
-        remove = getattr(app, "remove_character_image", None)
-        if callable(remove) and not getattr(app, "in_conversation", None):
-            later(remove)
+        portrait.show(app, owner_id)
 
     def strike_screen(app, _view, data):
         if not isinstance(data, dict) or smith_here(app) is None:
@@ -811,7 +822,7 @@ def apply(ctx):
             return None
         later(band.hide)
         store["band_model"] = None
-        hide_portrait(app)
+        portrait.hide(app)
         choices.close_screen(app, state["owner"])
         write("back: {} {}".format(data.get("name"), data.get("way")))
 
@@ -884,7 +895,7 @@ def apply(ctx):
             opened = choices.opened(app)
             if not (isinstance(opened, dict) and opened.get("owner") == state["owner"]
                     and opened.get("name") == FINISH_SCREEN):
-                hide_portrait(app)
+                portrait.hide(app)
 
     def stop_forge(app, text):
         """払う前にやめる。訳を出し、打ち込みの帯と画面を片付ける。"""
@@ -1076,7 +1087,7 @@ def apply(ctx):
     def receive(app):
         later(band.hide)
         later(standing.hide)
-        hide_portrait(app)
+        portrait.hide(app)
         store["band_model"] = None
         if not choices.close_screen(app, state["owner"]):
             choices.repaint(app)
@@ -1103,9 +1114,8 @@ def apply(ctx):
             mine = isinstance(opened, dict) and opened.get("owner") == state["owner"]
             name = opened.get("name") if mine else None
             data = opened.get("data") if mine else None
-            if name not in (STRIKE_SCREEN, FINISH_SCREEN) and store.get("portrait") is not None \
-                    and not store.get("finishing"):
-                hide_portrait(app)
+            if name not in (STRIKE_SCREEN, FINISH_SCREEN) and not store.get("finishing"):
+                portrait.hide(app)
             model, item = None, None
             if name == STRIKE_SCREEN and isinstance(data, dict):
                 model = strike_band(data)
@@ -1145,6 +1155,15 @@ def apply(ctx):
             return None
         # ゲームのボタンの字（ゲームが自分の表で訳す）を優先し、無いときだけこちらの訳
         return [choices.Choice(base.get("text") or t(BUTTON_TEXT), on_press=on_press, base=base, replace=True)]
+
+    @ctx.wrap(GAME_WINDOW_TARGET, required=False, safe=True)
+    def toggle_game_window(orig, self, *args, **kwargs):
+        """素の強化のウィンドウの開け閉め。鍛冶屋で開くときは鍛冶場を開く。閉じるときはゲームのまま。"""
+        if game_window_shown(self) or smith_here(self) is None:
+            return orig(self, *args, **kwargs)
+        write("the game asked for its reinforcement window; opening the forge")
+        later(lambda: open_forge(self))
+        return None
 
     state["owner"] = choices.provide(ctx, screen, offer=offer, after=refreshed,
                                      screens={STRIKE_SCREEN: strike_screen, FINISH_SCREEN: finish_screen})

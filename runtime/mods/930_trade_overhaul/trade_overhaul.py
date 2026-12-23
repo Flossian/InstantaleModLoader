@@ -22,7 +22,6 @@
 """
 import os
 import random
-import sys
 import threading
 import time
 
@@ -110,7 +109,6 @@ HAGGLE_MANAGER = "mod_trade_overhaul_haggle"
 SEEK_MANAGER = "mod_trade_overhaul_seek"
 SHOP_CHOICE = "売買する"
 SITUATION = "shop"
-DETAIL_BOX = ("scripts.hud.new_hud", "ItemDetailBox")
 LLM_TIMEOUT = 90
 #: 商談台を重ねる見直しを続ける秒数。ゲームの画面が出るまで（値段の MOD が品を調べる間、画面は遅れて出る）と、
 #: 出てから品が並ぶまで。
@@ -119,16 +117,6 @@ OPEN_WAIT, GRID_WAIT = 180, 2
 BAR_PIECES = 40
 #: つまみの始めの位置（今の額からつまみの右の端までの割合）。
 FIRST_RATIO = 0.4
-
-
-class _BoxItem(object):
-    """ゲームの詳細の箱に渡す、品の部品の代わり。箱は `item_instance` と品の属性を読む。"""
-
-    def __init__(self, item):
-        self.item_instance = item
-
-    def __getattr__(self, name):
-        return getattr(self.item_instance, name)
 
 
 def money(amount):
@@ -777,12 +765,7 @@ def apply(ctx):
     def hover(key, side):
         """マウスを乗せた品の、ゲームの詳細の箱。作れなければ None。"""
         item = item_of(key, side)
-        cls = getattr(sys.modules.get(DETAIL_BOX[0]), DETAIL_BOX[1], None)
-        if item is None or cls is None:
-            return None
-        box = cls()
-        box.update_content(_BoxItem(item))
-        return box
+        return panels.item_detail(item) if item is not None else None
 
     def action(index):
         """店の品にする、買う以外のこと。確かめの文があれば先に出す。"""

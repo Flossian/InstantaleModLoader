@@ -17,17 +17,16 @@
 ゲームが起動していなくても走るので、mod を編集したらまずこれを通すこと。
 """
 import importlib.util
-import io
-import json
 import os
 import shutil
 import sys
 import tempfile
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
@@ -60,22 +59,7 @@ sys.modules.setdefault("kivy", kivy)
 sys.modules["kivy.clock"] = clock
 
 
-def find_mod(suffix):
-    """mod は **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD_PATH = find_mod("_probe_party_equipment")
+MOD_PATH = find_entry("_probe_party_equipment")
 
 failures = []
 
@@ -132,7 +116,7 @@ class InventoryItem(object):
         return "shown"
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     """ローダの `ctx` の代わり。`wrap` は対象ごとに関数を控えるだけ。"""
 
     def __init__(self, out_dir):
@@ -142,15 +126,6 @@ class Ctx(object):
         self.errors = []
         self.notes = []
 
-    _mod = None
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        parent = os.path.dirname(path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        return path
-
     def logger(self, name, **kw):
         real = ml.ModContext.logger(self, name, **kw)
 
@@ -158,18 +133,6 @@ class Ctx(object):
             self.notes.append(str(message))
             return real(message)
         return write
-
-    def log(self, message, level="INFO"):
-        pass
-
-    def log_exc(self, message):
-        self.errors.append(message)
-
-    def wrap(self, target, required=True, safe=False, alias_scan=True):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
 
 def load_mod():

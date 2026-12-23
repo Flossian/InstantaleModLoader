@@ -249,8 +249,8 @@ The cap is 5 upgrades (VERIFICATION.md [§3.142](../../verification/3.142.md)).
 
 | Stage | What happens |
 | --- | --- |
-| Entry | The facility's `装備の強化` (Equipment Upgrade) only starts a conversation with the owner. `装備の強化を` (Upgrade Gear, `EquipmentReinforcementStart`) in the conversation opens the window. One save when it opens |
-| Window | The protagonist's belongings on the left, a 4×4 `強化` (Enhance) grid on the right, and the price button at the bottom. The widgets are `hud.reinforcement_inventory_layout` / `reinforcement_inventory` (the left grid) / `reinforcement_inventory_button` |
+| Entry | The facility's `装備の強化` (Equipment Upgrade) only starts a conversation with the owner. `装備の強化を` (Upgrade Gear, `EquipmentReinforcementStart`) in the conversation opens the window. One save when it opens. When the owner's response type is `upgrade_response`, the same `EquipmentReinforcementStart.execute` runs without the button being pressed |
+| Window | The protagonist's belongings on the left, a 4×4 `強化` (Enhance) grid on the right, and the price button at the bottom. The widgets are `hud.reinforcement_inventory_layout` / `reinforcement_inventory` (the left grid) / `reinforcement_inventory_button`. Whether it is shown is `TorF` in `hud.visible_reinforcement_inventory_data`. `InstantaleApp.toggle_reinforcement_inventory_window` opens and closes it; if `app.is_popup_window_opened` is still True after the window has disappeared, calling it does not open the window |
 | Price | Each time an item is placed in or removed from the upgrade grid, `try_place_item` calls `InstantaleApp.get_upgrade_equipment_price`. It returns None; the price is stored in `app.equipment_upgrade_price` |
 | Upgrade | `InstantaleApp.reinforce_equipment` → `EquipmentReinforcementManager.execute` → `method_1` (a separate thread). It processes payment → rewriting the item → recalculating the price → save, in this order. The days do not advance |
 
@@ -388,4 +388,4 @@ Results of this formula:
 - How the product's rarity is decided. It sometimes differs from both the rarity in the LLM response and the highest material rarity (a byproduct has the rarity in the response)
 - Whether a Dex modifier from equipment (the value a MOD adds when the ability value is read) is included in the multiplier
 
-<!-- ja-source: 0=da39a3ee5e 1=96ed189ed2 2:2.13=58e5f56b47 3=b2433a92b7 4=6b40aa87be 5=0887f95da6 6=dfc8890a3c 7:2.13.2=64f2980afd 8=c484a00113 9=1a8b003b22 10=5de4030e3c 11=bd322becbc 12=c434075a37 13=1d110fd7b8 14=32732d23ae 15:2.13.3=20b376d8c3 16=310e2d3fd2 17=172cceb6da 18=bf158d855d 19=db520fab38 20:2.13.4=31a6866ea9 21=3e1400c4bb 22=a28d628124 23=09fad24098 24:2.14=61a8993863 25:2.14.1=803075dcd2 26:2.14.2=f9f15caf2f 27=593d09d7f5 28=d8717aac65 29=cd36d5a490 30=775a3d0fc7 -->
+<!-- ja-source: 0=da39a3ee5e 1=96ed189ed2 2:2.13=58e5f56b47 3=b2433a92b7 4=6b40aa87be 5=0887f95da6 6=dfc8890a3c 7:2.13.2=64f2980afd 8=c484a00113 9=1a8b003b22 10=5de4030e3c 11=bd322becbc 12=c434075a37 13=1d110fd7b8 14=32732d23ae 15:2.13.3=20b376d8c3 16=310e2d3fd2 17=172cceb6da 18=bf158d855d 19=db520fab38 20:2.13.4=3cf87acf4f 21=3e1400c4bb 22=a28d628124 23=09fad24098 24:2.14=61a8993863 25:2.14.1=803075dcd2 26:2.14.2=f9f15caf2f 27=593d09d7f5 28=d8717aac65 29=cd36d5a490 30=775a3d0fc7 -->

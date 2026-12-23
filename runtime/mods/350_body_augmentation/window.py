@@ -64,7 +64,6 @@ SLOT_SIDE, SLOT_GAP = 2, 6
 CANDIDATE_MARGIN = 8
 #: 部位の札の見出しの帯と、詳しい欄の項目名の枠の塗り。
 BAND_FILL = (0.12, 0.12, 0.14, 1)
-CHIP_FILL = (0.16, 0.16, 0.18, 1)
 #: 項目名の枠の字の両脇の余白の合計・枠と中身の間・代償の行の字下げ・部位の見出しの帯の左の余白（upx）。
 CHIP_PAD, CHIP_GAP, SUB_INDENT, BAND_PAD = 16, 10, 18, 6
 #: 人体の図の下の凡例の段の高さ（字の大きさに対する倍率）。字の下端を左右の札の下端に揃える高さ。
@@ -104,8 +103,6 @@ SANITY = (0, 38, 52)
 LINE_WIDTH = 1.2
 ILLEGAL_WIDTH = 2.0
 TARGET_WIDTH = 2.4
-
-_CLASSES = {}
 
 
 def triangulate(points):
@@ -148,20 +145,6 @@ def triangulate(points):
     return triangles
 
 
-def _classes():
-    """押せる箱（Kivy の部品を組み合わせた型）。ゲームの中でだけ作る。"""
-    if _CLASSES:
-        return _CLASSES
-    from kivy.uix.behaviors import ButtonBehavior
-    from kivy.uix.boxlayout import BoxLayout
-
-    class PressBox(ButtonBehavior, BoxLayout):
-        pass
-
-    _CLASSES["PressBox"] = PressBox
-    return _CLASSES
-
-
 #: 色を markup の16進にする（ローダの `panels.hex_of`）。
 _hex = panels.hex_of
 
@@ -201,37 +184,6 @@ def _rows_markup(pieces, size):
     return "  ".join("[color={}]{}[/color]".format(_hex(color.get(kind, panels.TEXT)),
                                                   _paren_markup(text.replace(" ", " "), size))
                      for text, kind in pieces)
-
-
-def _rule(kit, color=panels.FAINT):
-    """細い横の線（欄の区切り）。"""
-    from kivy.graphics import Color, Rectangle
-    from kivy.uix.widget import Widget
-    line = Widget(size_hint_y=None, height=max(1, int(round(kit.px(1)))))
-    with line.canvas:
-        Color(*color)
-        rect = Rectangle(pos=line.pos, size=line.size)
-    line.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
-    return line
-
-
-def _filled(widget, color):
-    """`widget` の下に塗りだけを敷く（`kit.framed` は枠の線を字の上に描くので、字の端が塗りの色の線に隠れた）。"""
-    from kivy.graphics import Color, Rectangle
-    with widget.canvas.before:
-        Color(*color)
-        rect = Rectangle(pos=widget.pos, size=widget.size)
-    widget.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
-    return widget
-
-
-def _chip(kit, text, width, height, color):
-    """項目名の枠（薄い地に字を真ん中）。"""
-    from kivy.uix.label import Label
-    label = kit._font(Label(text=text, color=color, font_size=kit.base * panels.META, halign="center",
-                            valign="middle", size_hint=(None, None), size=(width, height)))
-    label.bind(size=lambda w, value: setattr(w, "text_size", value))
-    return _filled(label, CHIP_FILL)
 
 
 class AugmentWindow(object):
@@ -306,7 +258,7 @@ class AugmentWindow(object):
         words = model["words"]
         # 左に題、右（閉じるの左）に主人公と数の行と、所持金・現在地の行の2行を右揃えで重ねる
         # （見出しは1段で、空いた高さは下の段へ回る）
-        line = self.line_height(panels.META)
+        line = self.kit.line_height(panels.META)
         height = max(kit.base * panels.TITLE * 1.5, line * 2 + kit.px(2))
         head = BoxLayout(orientation="horizontal", spacing=kit.px(16), size_hint_y=None, height=height)
         title = kit.label(words["title"], panels.TITLE, wrap=False)
@@ -378,18 +330,10 @@ class AugmentWindow(object):
             return float(ITEM_ICON_NARROW)
         return float(ITEM_ICON)
 
-    def line_height(self, scale):
-        """字の大きさ `scale` の1行の高さ（Kivy の字の測り方で測る）。"""
-        from kivy.core.text import Label as CoreLabel
-        options = {"font_size": self.kit.base * scale}
-        if self.kit.font_name:
-            options["font_name"] = self.kit.font_name
-        return float(CoreLabel(**options).get_extents("あ")[1])
-
     def slot_height(self):
         """札の改造の枠の高さ。64px の絵と、名前1行＋効果 `SLOT_LINES` 行の高いほう（上下の余白込み）。"""
         kit = self.kit
-        words = self.line_height(panels.META) + self.line_height(panels.TICK) * SLOT_LINES + kit.px(2)
+        words = self.kit.line_height(panels.META) + self.kit.line_height(panels.TICK) * SLOT_LINES + kit.px(2)
         return max(self.icon_px(), words) + kit.px(SLOT_PAD) * 2
 
     def card_height(self):
@@ -415,7 +359,7 @@ class AugmentWindow(object):
                          color=color)
         head = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * panels.NAME * 1.15,
                          padding=(kit.px(BAND_PAD), 0, kit.px(BAND_PAD), 0))
-        _filled(head, BAND_FILL)
+        panels.fill(head, BAND_FILL)
         name = kit.label(data["name"], panels.NAME, wrap=False)
         name.pos_hint = {"center_y": 0.5}
         head.add_widget(name)
@@ -487,8 +431,8 @@ class AugmentWindow(object):
         from kivy.graphics import Color, Rectangle
         from kivy.uix.boxlayout import BoxLayout
         kit = self.kit
-        cell = _classes()["PressBox"](orientation="horizontal", spacing=kit.px(SLOT_GAP),
-                                      padding=(kit.px(SLOT_SIDE), kit.px(SLOT_PAD)))
+        cell = panels.press_box(orientation="horizontal", spacing=kit.px(SLOT_GAP),
+                                padding=(kit.px(SLOT_SIDE), kit.px(SLOT_PAD)))
         size = self.icon_px()
         if record is None:
             empty = self.icon(None, size, self.palette["accent"] if target else panels.FAINT)
@@ -629,15 +573,15 @@ class AugmentWindow(object):
             box.add_widget(kit.label(model.get("candidate_empty") or "", panels.META, panels.DIM))
         box.add_widget(kit.scroller(grid))
         if model.get("candidate_note"):
-            box.add_widget(_rule(kit))
+            box.add_widget(kit.rule())
             box.add_widget(kit.label(model["candidate_note"], panels.TICK, panels.FAINT))
         return box
 
     def candidate(self, row):
         kit = self.kit
         size = self.icon_px()
-        cell = _classes()["PressBox"](orientation="vertical", size_hint_y=None,
-                                      height=size + kit.base * panels.TICK * 1.6, spacing=kit.px(2))
+        cell = panels.press_box(orientation="vertical", size_hint_y=None,
+                                height=size + kit.base * panels.TICK * 1.6, spacing=kit.px(2))
         chosen = row.get("selected")
         forbidden = row["kind"] == "forbidden"
         # ゲームのアイテム欄と同じレア度の見せ方（下からのにじみと枠）。ゲームが装備中の品に金の枠を重ねる位置に、
@@ -725,7 +669,7 @@ class AugmentWindow(object):
             for text, kind in subs:
                 name, words_text = _split_paren(text)
                 lines.append((1 if main else 0, name, [(words_text, kind)], panels.DIM))
-        chip = max([self.text_width(line[1], panels.META) for line in lines if line and line[1]] or [0]) \
+        chip = max([self.kit.text_width(line[1], panels.META) for line in lines if line and line[1]] or [0]) \
             + kit.px(CHIP_PAD)
         small = kit.base * panels.BODY * PAREN_SCALE
 
@@ -741,7 +685,7 @@ class AugmentWindow(object):
         for line in lines:
             if line is None:
                 body.add_widget(Widget(size_hint_y=None, height=kit.px(2)))
-                body.add_widget(_rule(kit, BLOCK_LINE))
+                body.add_widget(kit.rule(BLOCK_LINE))
                 body.add_widget(Widget(size_hint_y=None, height=kit.px(2)))
                 continue
             indent, label, pieces, color = line
@@ -755,7 +699,7 @@ class AugmentWindow(object):
         # スクロールする欄とボタンの段の間に、すき間と線を入れる（切れた行がボタンにかかって見えた）
         buttons_here = data.get("buttons") or data.get("button")
         if buttons_here:
-            box.add_widget(_rule(kit, BLOCK_LINE))
+            box.add_widget(kit.rule(BLOCK_LINE))
         # ボタンは1つか2つ（裏の事務所の正規のアイテムは通常施術と限界施術）。どちらも欄の半分の幅。
         # 料金と期間・失敗したときの怪我（`lines`。古い形は `side` の1行）は、名前の下に小さい字で重ねる
         buttons = data.get("buttons") or ([data["button"]] if data.get("button") else [])
@@ -783,20 +727,12 @@ class AugmentWindow(object):
             box.add_widget(row)
         return box
 
-    def text_width(self, text, scale):
-        """字の大きさ `scale` で1行に書いたときの幅（Kivy の字の測り方で測る）。"""
-        from kivy.core.text import Label as CoreLabel
-        options = {"font_size": self.kit.base * scale}
-        if self.kit.font_name:
-            options["font_name"] = self.kit.font_name
-        return float(CoreLabel(**options).get_extents(text or "")[0])
-
     def detail_row(self, label, markup, chip, color, indent):
         """詳しい欄の1行。左に項目名の枠、右に効果（折り返すと行が高くなる。枠は上に揃える）。"""
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.widget import Widget
         kit = self.kit
-        height = self.line_height(panels.BODY)
+        height = self.kit.line_height(panels.BODY)
         row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=kit.px(CHIP_GAP))
         if indent:
             row.add_widget(Widget(size_hint_x=None, width=kit.px(SUB_INDENT)))
@@ -804,7 +740,7 @@ class AugmentWindow(object):
             # 前の行の続き（代償の行）。枠は置かず、枠の幅だけ空けて字の書き出しを揃える
             row.add_widget(Widget(size_hint_x=None, width=chip))
         else:
-            box = _chip(kit, label, chip, height, color)
+            box = kit.chip(label, chip, height, color)
             box.pos_hint = {"top": 1}
             row.add_widget(box)
         text = kit.label(markup, panels.BODY, use_markup=True)
@@ -854,7 +790,7 @@ class AugmentWindow(object):
         if battle:
             if stats:
                 content.add_widget(Widget(size_hint_y=None, height=kit.px(4)))
-                content.add_widget(_rule(kit))
+                content.add_widget(kit.rule())
                 content.add_widget(Widget(size_hint_y=None, height=kit.px(2)))
             content.add_widget(kit.label(t(BATTLE_TITLE), panels.BODY, panels.DIM))
             lines = GridLayout(cols=2, size_hint_y=None, spacing=kit.px(4))

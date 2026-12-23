@@ -6,6 +6,7 @@
   閉じ忘れ … 要約まで届かずに開いたままの行動を、店に入るとき・ロードのときに閉じる
              （行動の始めの所持金を次の行動へ持ち越さない）
   閉じた後 … 閉じている行動には何もしない（行を書かない）
+  欠けた欄 … 判定を書かなかった要約は「不法に得ていない」で埋めて1回で受け取り、所持金に触らない
 """
 import importlib
 import io
@@ -13,6 +14,8 @@ import json
 import os
 import sys
 import types
+
+from modkit import BaseCtx
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
@@ -45,16 +48,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-class FakeCtx(object):
-    def __init__(self):
-        self.hooks = {}
-
-    def wrap(self, target, **options):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
-
+class FakeCtx(BaseCtx):
     def log_exc(self, msg):
         raise AssertionError(msg)
 
@@ -81,7 +75,8 @@ saved = (ui.find_app, ui.gold_of, llm.watch_aliases)
 ui.find_app = lambda: app
 ui.gold_of = lambda a: a.gold
 watched = []
-llm.watch_aliases = lambda ctx_, targets, install, **k: watched.append(list(targets)) or []
+senders = []
+llm.watch_aliases = lambda ctx_, targets, install, **k: (watched.append(list(targets)), senders.append(install)) and []
 try:
     loot.install(env)
     print("言語別のモジュール")
@@ -122,6 +117,48 @@ try:
           any("a save was loaded" in line for line in lines), lines)
     check("包みは元の処理を素通しする", shop(lambda *a, **k: "shop", None) == "shop"
           and load(lambda *a, **k: "loaded", None) == "loaded")
+
+    print("欠けた欄")
+
+    class Summary(object):
+        model_fields = {"summary": str, "lawfulness_loss": int}
+
+    def create_model(name, __base__=None, __validators__=None, **fields):
+        # 本物は classmethod にはクラスを渡し、素の関数には (答え, ValidationInfo) を渡す。classmethod だけを受ける
+        fills = [fn.__get__(None, __base__) for fn in (__validators__ or {}).values() if isinstance(fn, classmethod)]
+        return type(name, (__base__,), {"model_fields": dict(__base__.model_fields, **fields), "fills": fills})
+
+    saved_pydantic = sys.modules.get("pydantic")
+    sys.modules["pydantic"] = types.ModuleType("pydantic")
+    sys.modules["pydantic"].create_model = create_model
+    sys.modules["pydantic"].model_validator = lambda mode: lambda fn: fn
+    try:
+        senders[0](loot.SEND_TARGET)
+        sent = []
+
+        def backend(manager_name, message, structure):
+            """判定の欄を書かない LLM。型の検証と同じく、埋めても欄が足りなければ落ちる。"""
+            sent.append(structure)
+            answer = {"summary": "財布をすった", "lawfulness_loss": 0}
+            for fill in getattr(structure, "fills", ()):
+                answer = fill(answer)
+            if set(structure.model_fields) - set(answer):
+                raise ValueError("missing")
+            return answer
+
+        summarizer = ctx.hooks[next(t for t in ctx.hooks if t.endswith(":" + loot.SUMMARIZER_TARGETS[0]))]
+        message = [{"role": "system", "content": "要約しろ"}]
+        del lines[:]
+        got = summarizer(lambda *a, **k: ctx.hooks[loot.SEND_TARGET](backend, "summary", message, Summary))
+        check("判定の無い要約も1回の送信で受け取り、足した欄は返さない",
+              got == {"summary": "財布をすった", "lawfulness_loss": 0} and len(sent) == 1
+              and loot.SCALE_FIELD in sent[0].model_fields, (got, len(sent), lines))
+        check("所持金に触らない", app.gold == 1000 and not any(line.startswith("loot:") for line in lines), lines)
+    finally:
+        if saved_pydantic is None:
+            del sys.modules["pydantic"]
+        else:
+            sys.modules["pydantic"] = saved_pydantic
 finally:
     ui.find_app, ui.gold_of, llm.watch_aliases = saved
 

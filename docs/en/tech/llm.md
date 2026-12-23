@@ -88,7 +88,7 @@ llm.edit_turn(message, lambda text: text + NOTE, role="user", last=True, unless=
 
 ### Adding fields to the return type (`llm.extend_structure`)
 
-`llm.extend_structure(structure, fields, *, replace=False, name=None)` returns a subclass with the fields added.
+`llm.extend_structure(structure, fields, *, replace=False, name=None, missing=None)` returns a subclass with the fields added.
 It returns None if they cannot be added (a failure to create the type is recorded in the loader's log).
 
 ```python
@@ -100,6 +100,7 @@ child = llm.extend_structure(structure, {"expression": (str, Field(..., descript
 | `fields` | `{"field name": type}` (a required field) or `{"field name": (type, default or Field)}` |
 | `replace` | If `False` (default), returns None when the original type already has a field of that name. If `True`, overwrites it. Specify the original description and default in `Field` to keep them |
 | `name` | The name of the subclass. The same as the original type if omitted |
+| `missing` | `{"field name": value}`. The value assigned when the response lacks the field or has null for it (1.25.0). Without it, one missing added field makes the whole response fail validation. The schema sent does not change, and the field stays required |
 
 - It is a subclass of the original type, so the game ignores the added fields and can handle it like the original type
 - Added fields are reflected in both the schema text and the grammar
@@ -443,4 +444,4 @@ text_filters.on_shown(owner, ctx, fn, write=write)   # read-only registration. f
 
 The test is `test_text_filters.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=8b9e9e4c3f 2:3.3.42=d8a90ada4c 3=0ef702125c 4=7e1cd6bb14 5=3e660f5238 6=770dbdc6a4 7=23f86ac0ec 8=a3be1fe65d 9=58ecd485d3 10:5.3=50900a59e2 11=5fa14d7d82 12=7f3c1d6f3d 13=854cffef74 14=305bd3daa9 15=3fa42e893e 16=1560a9ed46 17=262fad789a 18=65e09ff9bc 19=963bcf73af 20=59948d753b 21:3.3.31=b8d8eeadea -->
+<!-- ja-source: 0=da39a3ee5e 1=8b9e9e4c3f 2:3.3.42=d8a90ada4c 3=0ef702125c 4=7e1cd6bb14 5=3e660f5238 6=770dbdc6a4 7=02fa27dcff 8=a3be1fe65d 9=58ecd485d3 10:5.3=50900a59e2 11=5fa14d7d82 12=7f3c1d6f3d 13=854cffef74 14=305bd3daa9 15=3fa42e893e 16=1560a9ed46 17=262fad789a 18=65e09ff9bc 19=963bcf73af 20=59948d753b 21:3.3.31=b8d8eeadea -->

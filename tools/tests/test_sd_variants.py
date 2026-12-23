@@ -26,6 +26,8 @@ import threading
 import time
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -397,9 +399,7 @@ else:
 
     ON_MAIN = {"now": False}
 
-    class Ctx(object):
-        _mod = None
-
+    class Ctx(BaseCtx):
         def __init__(self, out_dir, settings):
             self.out_dir = out_dir
             self.state_dir = os.path.join(out_dir, "state")
@@ -418,11 +418,6 @@ else:
             # 本物の ctx はフォルダ名を返す
             return os.path.basename(self.mod_dir) if self.mod_dir else None
 
-        def out_path(self, *parts):
-            path = os.path.join(self.out_dir, *parts)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            return path
-
         def setting(self, name):
             return self.settings[name]
 
@@ -439,18 +434,12 @@ else:
                 self.warnings.append((key, message))
             return warn
 
-        def log(self, message, level="INFO"):
-            pass
-
         def log_exc(self, message):
             import traceback
             self.errors.append(message + "\n" + traceback.format_exc())
 
         def refresh_status(self):
             pass
-
-        def superseded(self):
-            return False
 
         def wait_booted(self, timeout=60.0):
             return ml.ModContext.wait_booted(self, timeout)
@@ -465,11 +454,6 @@ else:
             finally:
                 ON_MAIN["now"] = False
 
-        def wrap(self, target, required=True, safe=False, alias_scan=True):
-            def decorate(fn):
-                self.hooks[target] = fn
-                return fn
-            return decorate
 
     class Owner(object):
         def superseded(self):

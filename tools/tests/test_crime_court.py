@@ -15,6 +15,8 @@ import sys
 import threading
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -89,7 +91,7 @@ ui.world_areas = lambda app: {}
 llm.watch_aliases = lambda ctx, targets, install, label=None: [install(t) for t in targets]
 
 
-class Ctx:
+class Ctx(BaseCtx):
     _seq = 0
 
     def __init__(self):
@@ -117,9 +119,6 @@ class Ctx:
 
     def on_ready(self, fn):
         pass
-
-    def superseded(self):
-        return False
 
 
 class Worlds:

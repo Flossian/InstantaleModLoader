@@ -27,40 +27,24 @@ QuestStart・End・RetireManager / HUD / Clock を差し込み、次を確認す
   共存   … `301_` / `302_` / `305_` と印のキーが衝突していない
 """
 import importlib.util
-import io
 import json
 import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import choices              # noqa: E402
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_area_move_dungeon")
+MOD = find_entry("_area_move_dungeon")
 
 failures = []
 
@@ -471,7 +455,7 @@ def install_fake_functions(levels):
     return module
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _seq = 0
 
     def __init__(self, out_dir):
@@ -485,43 +469,6 @@ class FakeCtx:
         # ここが同じ値だと 2本目以降の apply() で関所が立たない（durations.install）。
         FakeCtx._seq += 1
         self.generation = FakeCtx._seq
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-    # mod_dir を持たない偽物なので、本物の apply() の外と同じく None（持ち主は MOD の予備の名前になる）。
-    mod_name = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def state_path(self, *parts):
-        """永続データの置き場。本番と同じく out/ とは**別のフォルダ**にする。"""
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    # 本物の `ctx.write_json` / `write_text` と同じものを使う。
-    # ここを自前の open(..., "w") にすると、
-    # テストだけが「壊れない書き方」を通らなくなる。
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def write_text(self, path, text):
-        return ml.write_text(path, text, report=self.log_exc)
 
     def wrap(self, target, **kw):
         """同じ対象に2枚当たったら層にする（本物は後から当てたほうが外側。TECH.md §3.3）。

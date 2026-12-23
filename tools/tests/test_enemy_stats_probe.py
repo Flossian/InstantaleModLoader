@@ -15,36 +15,22 @@
   素通し   … 写しで例外が出ても本体の戻り値は変えない
 """
 import importlib.util
-import io
-import json
 import os
 import random
 import sys
 import threading
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 
-def find_mod(suffix):
-    """mod は **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find exactly one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
 spec = importlib.util.spec_from_file_location("probe_enemy_stats_under_test",
-                                              find_mod("_probe_enemy_stats"))
+                                              find_entry("_probe_enemy_stats"))
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
@@ -58,7 +44,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self):
         self.hooks, self.rows, self.lines, self.errors = {}, [], [], []
 
@@ -73,15 +59,6 @@ class Ctx(object):
 
     def log(self, msg, level="INFO"):
         self.lines.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 class Character(object):

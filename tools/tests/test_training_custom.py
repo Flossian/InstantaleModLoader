@@ -34,38 +34,23 @@ TrainingPhaseManager を差し込み、次を確認する。
 """
 import importlib.util
 import io
-import json
 import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import durations             # noqa: E402
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_training_custom")
+MOD = find_entry("_training_custom")
 
 failures = []
 
@@ -361,7 +346,7 @@ def install_fake_kivy():
     return clock
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _seq = 0
 
     def __init__(self, out_dir):
@@ -376,34 +361,6 @@ class FakeCtx:
         FakeCtx._seq += 1
         self.generation = FakeCtx._seq
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる（`314_` のテストと同じ理由）。
-    _mod = None
-    # 窓口に名乗る持ち主の名前（本物は apply() の間だけフォルダ名）。偽物は mod_dir を持たないので None。
-    mod_name = None
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
-
     # `llm.wrap_outgoing` はクラウド（APIキー）側の別名も包む。
     # **その別名が引ければ見張りスレッドは立たない**ので、偽の `llm_manager` を
     # 返してその場で当てさせる（`315_` の検査と同じ理由）。
@@ -415,9 +372,6 @@ class FakeCtx:
         name = target.rpartition(":")[2].rsplit(".", 1)[-1]
         owner = self.manager if "llm_manager" in target else None
         return owner, name, getattr(owner, name, None)
-
-    def superseded(self):
-        return False              # テスト中に注入し直しは起きない
 
     def wrap(self, target, **kw):
         """同じ対象に2枚当たったら層にする（本物は後から当てたほうが外側）。"""

@@ -906,6 +906,9 @@ def apply(ctx):
             return
         Clock.schedule_once(lambda _dt: screen.guarded(fn), 0)
 
+    #: 務め終えた場面に出す雇い主の立ち絵。
+    portrait = ui.Portrait(store, later)
+
     def coin_text(value):
         return coins(money(value) + "G")
 
@@ -1786,7 +1789,7 @@ def apply(ctx):
         return [choices.Choice(label, on_press=_press("finish_ok", label, None))]
 
     def finish_ok(app, _payload):
-        hide_portrait(app)
+        portrait.hide(app)
         close(app, "finish scene")
 
     def show_portrait(app, owner_id):
@@ -1794,21 +1797,7 @@ def apply(ctx):
         if image_of(app, owner_id, "fullbody") is None:
             write("finish: {} has no portrait yet".format(owner_id))
             return False
-        show = getattr(app, "update_character_image", None)
-        if not callable(show):
-            return False
-        store["portrait"] = owner_id
-        later(lambda: show(owner_id))
-        return True
-
-    def hide_portrait(app):
-        """出した立ち絵を下げる（`remove_character_image`）。会話が始まっていたら会話の立ち絵なので触らない。"""
-        if store.get("portrait") is None:
-            return
-        store["portrait"] = None
-        remove = getattr(app, "remove_character_image", None)
-        if callable(remove) and not getattr(app, "in_conversation", None):
-            later(remove)
+        return portrait.show(app, owner_id)
 
     def finish_line(app, contract, tenure):
         """雇い主の一言。LLM に書かせ、書けなければ決まった一言。"""
@@ -1895,8 +1884,8 @@ def apply(ctx):
             opened = choices.opened(app)
             mine = isinstance(opened, dict) and opened.get("owner") == state["owner"]
             name = opened.get("name") if mine else None
-            if name != FINISH_SCREEN and store.get("portrait") is not None:
-                hide_portrait(app)
+            if name != FINISH_SCREEN:
+                portrait.hide(app)
             model = None
             if PROGRESS_STRIP and name == WORK_SCREEN:
                 contract = contract_of(app)

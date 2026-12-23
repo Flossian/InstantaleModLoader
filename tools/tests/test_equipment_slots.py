@@ -19,6 +19,8 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -166,7 +168,7 @@ class Player(object):
         return items
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self, root):
         self.hooks = {}
         self.lines = []
@@ -192,12 +194,6 @@ class Ctx(object):
             self.lines.append(line)
             return
         raise AssertionError(line)
-
-    def wrap(self, target, **kw):
-        def deco(fn):
-            self.hooks[target] = fn
-            return fn
-        return deco
 
     def state_path(self, *parts):
         path = os.path.join(self.root, *parts)

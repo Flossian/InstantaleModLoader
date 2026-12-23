@@ -203,6 +203,20 @@ def worn(app, holder, *, free=True):
     return unique
 
 
+def worn_ids(holder):
+    """ゲームの装備の辞書（`equipments`）にある品の `id()` の集合。何も無ければ空。
+
+    持ち物の一覧から装備中の品を除くときに使う。`worn` と違って装備欄の MOD の答えは見ず、
+    weapon / wearable 以外の鍵の品も数える。
+    セーブから読んだ直後の id の文字列は持ち物から引き当て、引けない値・真偽値・None は数えない。
+    """
+    equipments = frames.attr(holder, "equipments", None)
+    if not isinstance(equipments, dict):
+        return set()
+    found = (_resolve(holder, ref) for ref in equipments.values() if not isinstance(ref, bool))
+    return {id(item) for item in found if item is not None}
+
+
 # ------------------------------------------------------------ 貸し
 def _loans():
     """`[{"holder", "owner", "items": {種類: 品}, "kept": {種類: 元の値}}]`。`sys` に置いて注入し直しをまたぐ。"""

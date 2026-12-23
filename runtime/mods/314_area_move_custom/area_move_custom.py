@@ -320,25 +320,6 @@ def scaled(base, hops, add_per_hop, mode=None, factor=None):
     return max(0, int(base))
 
 
-def move_options(buttons):
-    """確認画面に並ぶ `AreaMoveManager` のボタンを `(entry, args)` で返す。
-
-    `args` は読むだけ。
-    `[target_area_id, mode]` という並びは `targets.txt` のシグネチャそのもので、
-    値の意味は解釈しない（`307_` の `world.move_options`）。
-    """
-    found = []
-    if not isinstance(buttons, (list, tuple)):
-        return found
-    for entry in buttons:
-        if ui.spec_cls_name(entry) != "AreaMoveManager":
-            continue
-        args = ui.spec_args(entry)
-        if args and len(args) >= 2:
-            found.append((entry, list(args)))
-    return found
-
-
 def apply(ctx):
     log_path = ctx.out_path(LOG_BASENAME)
     write = ctx.logger(LOG_BASENAME)
@@ -569,7 +550,7 @@ def apply(ctx):
         素の運賃は、文言がゲームの書式（`馬車(1000G)`）のときだけ読む。
         前の版がセーブに焼いた自分の文言（`馬車(50G・7日)`）からは読まず、素のゲームの文言（`game_label`）から付け直す。
         """
-        options = move_options(view.buttons)
+        options = ui.area_move_options(view.buttons)
         if not options:
             return None
         refresh_world(app)

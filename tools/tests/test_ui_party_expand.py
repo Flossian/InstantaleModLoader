@@ -39,36 +39,20 @@ Kivy（Button・Clock・Window・App）を差し込んで、次を確認する�
 `party_cells` は 3 枠で size_hint=(1, 0.33)。
 """
 import importlib.util
-import io
-import json
 import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 
-def find_mod(suffix):
-    """mod を **番号を除いた名前** で探す（番号は振り直されることがある）。"""
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_ui_party_expand")
+MOD = find_entry("_ui_party_expand")
 
 failures = []
 
@@ -594,7 +578,7 @@ def install_fake_kivy():
 
 
 # ---------------------------------------------------------------- 偽ローダ
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """`ctx.wrap` だけ本物と同じ形にする（第1引数 orig、第2引数 self）。"""
 
     def __init__(self, out_dir):
@@ -622,25 +606,8 @@ class FakeCtx(object):
     def patch(self, target, **kw):
         raise AssertionError("this mod should not use ctx.patch")
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
     # 本物の `ctx.mod_name` と同じく mod のフォルダ名（窓口に名乗る持ち主）
     mod_name = "116_ui_party_expand"
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def warner(self, tag):
-        import instantale_modloader as _ml
-        return _ml.ModContext.warner(self, tag)
 
     def log(self, msg, level="INFO"):
         if level == "WARN":

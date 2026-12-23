@@ -35,9 +35,10 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test",
                                         "inn_quality"))
 
@@ -45,16 +46,6 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    assert len(matches) == 1, matches
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        return os.path.join(folder, json.load(fh)["entry"])
 
 
 failures = []
@@ -364,10 +355,9 @@ class InstantaleApp:
         return seen.get("last") or ""
 
 
-class FakeCtx:
-    _mod = None
+class FakeCtx(BaseCtx):
     # 窓口に名乗る持ち主の名前（本物は apply() の間フォルダ名を返す）。
-    mod_name = os.path.basename(os.path.dirname(find_mod("_inn_quality")))
+    mod_name = os.path.basename(os.path.dirname(find_entry("_inn_quality")))
     manager = types.SimpleNamespace(
         send_request=lambda *a, **k: None,
         send_request_with_no_structure=lambda *a, **k: None)
@@ -377,28 +367,6 @@ class FakeCtx:
         self.state_dir = os.path.join(out_dir, "state")
         self.hooks = {}
         self.errors = []
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
 
     def write_json(self, path, data, *, indent=1):
         return ml.write_json(path, data, indent=indent)
@@ -424,9 +392,6 @@ class FakeCtx:
         name = target.rpartition(":")[2].rsplit(".", 1)[-1]
         owner = self.manager if "llm_manager" in target else None
         return owner, name, getattr(owner, name, None)
-
-    def superseded(self):
-        return False
 
 
 def install(hooks, targets):
@@ -458,7 +423,7 @@ def setup():
     sys.modules["__main__"].JustSetButtonToNormalPhase = JustSetButtonToNormalPhase
     sys.modules["__main__"].PhaseSpec = PhaseSpec
 
-    path = find_mod("_inn_quality")
+    path = find_entry("_inn_quality")
     spec = importlib.util.spec_from_file_location("inn_quality_mod", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["inn_quality_mod"] = module

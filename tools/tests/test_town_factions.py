@@ -25,6 +25,8 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -34,20 +36,7 @@ STATE_DIR = os.path.join(OUT_DIR, "state_town_factions")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import durations, hudicons, llm, loads, modfacility, modnpc, talk_summary, ui  # noqa: E402
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find exactly one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 MOD_DIR, MOD = find_mod("_town_factions")
@@ -470,7 +459,7 @@ class InstantaleApp:
         self.save_data_dict["world_data"]["days_elapsed"] = self.world.days_elapsed
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self):
         # 窓口の持ち主名は本物の ctx と同じくフォルダ名（mod_dir の basename）。
         self.mod_dir = MOD_DIR
@@ -483,33 +472,14 @@ class FakeCtx:
         self.generation = object()
         self.ready = []
 
-    _mod = None
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
     def state_path(self, *parts):
         path = os.path.join(self.state_dir, *parts)
         os.makedirs(os.path.dirname(path) if os.path.splitext(path)[1] else path, exist_ok=True)
         return path
 
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
     def log_exc(self, msg):
         import traceback
         self.errors.append(msg + "\n" + traceback.format_exc())
-
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
 
     def resolve(self, target):
         return None, None, object()
@@ -525,9 +495,6 @@ class FakeCtx:
 
     def on_ready(self, fn):
         self.ready.append(fn)
-
-    def superseded(self):
-        return False
 
 
 # ---- LLM の代わり

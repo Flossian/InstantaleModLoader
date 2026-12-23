@@ -28,42 +28,27 @@
 仮定が外れていた場合に直すのは mod 側で、このテストの偽物は実測に合わせて書き直す。
 """
 import importlib.util
-import io
 import json
 import os
 import sys
 import types
 
+from modkit import BaseCtx, find_entry
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test"))
 
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import state as mstate       # noqa: E402
 from instantale_modloader import durations            # noqa: E402
 from instantale_modloader import choices              # noqa: E402
 from instantale_modloader import ui                   # noqa: E402
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if not matches:
-        raise SystemExit("cannot find *{} in {}".format(suffix, MODS_DIR))
-    if len(matches) > 1:
-        raise SystemExit("ambiguous: {} in {}".format(matches, MODS_DIR))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return os.path.join(folder, entry)
-
-
-MOD = find_mod("_area_move_custom")
+MOD = find_entry("_area_move_custom")
 
 failures = []
 
@@ -301,7 +286,7 @@ def install_fake_kivy():
     return clock
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _seq = 0
 
     def __init__(self, out_dir):
@@ -318,34 +303,8 @@ class FakeCtx:
         FakeCtx._seq += 1
         self.generation = FakeCtx._seq
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    # ログは本物の `ctx.logger` をそのまま借りる（`307_` のテストと同じ理由）。
-    _mod = None
     # 窓口に名乗る持ち主の名前（本物は apply() の間フォルダ名を返す）。
     mod_name = os.path.basename(os.path.dirname(MOD))
-
-    def logger(self, name, **kw):
-        import instantale_modloader as _ml
-        return _ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    # 読みは本物の `read_json` をそのまま借りる（`write_json` と同じ理由）。
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
 
     def wrap(self, target, **kw):
         """同じ対象に2枚当たったら層にする（本物は後から当てたほうが外側。TECH.md §3.3）。

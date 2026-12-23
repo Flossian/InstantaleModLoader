@@ -11,6 +11,8 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 
@@ -52,20 +54,11 @@ hud_module.InstanTaleHUD = InstanTaleHUD
 sys.modules[ui.HUD_MODULE] = hud_module
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self, mod=None):
         self.hooks = {}
         self._mod = mod
         self.logs = []
-
-    def log(self, line, level="INFO"):
-        self.logs.append((level, line))
-
-    def wrap(self, target, **kw):
-        def deco(fn):
-            self.hooks[target] = fn
-            return fn
-        return deco
 
     def log_exc(self, line):
         raise AssertionError(line)

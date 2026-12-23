@@ -22,6 +22,8 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -56,10 +58,8 @@ SZ = MOD.sizes          # 寸法と系統の計算は本体と道具で共有し
 
 
 # ---------------------------------------------------------------- 偽ゲーム
-class Ctx(object):
+class Ctx(BaseCtx):
     """ローダの `ctx` の代わり。`wrap` は対象ごとに関数を控えるだけ。"""
-
-    _mod = None
 
     def __init__(self, out_dir, settings):
         self.out_dir = out_dir
@@ -79,11 +79,6 @@ class Ctx(object):
         # 本物の ctx はフォルダ名を返す
         return os.path.basename(self.mod_dir) if self.mod_dir else None
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
     def setting(self, name):
         return self.settings[name]
 
@@ -100,26 +95,11 @@ class Ctx(object):
             self.warnings.append((key, message))
         return warn
 
-    def log(self, message, level="INFO"):
-        pass
-
-    def log_exc(self, message):
-        self.errors.append(message)
-
     def refresh_status(self):
         pass
 
-    def superseded(self):
-        return False
-
     def on_ready(self, fn, key=None, delay=0):
         return True            # Clock は無いので積むだけ
-
-    def wrap(self, target, required=True, safe=False, alias_scan=True):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
 
 class Pipe(object):

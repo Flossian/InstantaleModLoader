@@ -56,8 +56,12 @@ THREAD_TITLE = "THREAD CRASH"
 
 #: 送信スレッドの target の名前（スレッド名の括弧の中）。
 SEND_THREADS = ("send_request_on_id", "send_request_with_no_structure_on_id")
-#: 死ぬと待機が残るスレッド。行動1つ（`execute`）と、会話の直前の人物の詳細生成。
-WAIT_THREADS = ("execute", "generate_npc_detail_and_ready")
+#: 死ぬと待機が残るスレッド。行動1つ（`execute`）、会話の直前の人物の詳細生成、依頼の開始の語り（`QuestStartManager`）。
+WAIT_THREADS = ("execute", "generate_npc_detail_and_ready", "start_narration")
+#: 待機を終えるときに残す選択肢（スレッドの target: spec のクラス名）。
+#: 依頼の開始は、語りを頼む前に主人公を依頼先へ移している。ここで「やめとく」（街の選択肢に戻す）を押すと、
+#: 選択肢が1つも無い画面になって動けない。やり直し（「受ける」）だけを残す。
+KEEP_CHOICES = {"start_narration": "QuestStartManager"}
 #: 世界作成の画面で回るスレッド。生成（`generate_world`）と概要の審査（`check_violation_thread`）。
 #: 死ぬと画面が「世界を生成しています…」のまま「生成する」が押せない。
 WORLD_THREADS = ("generate_world", "check_violation_thread")
@@ -95,7 +99,7 @@ BACKGROUND_DIED_TEXT = i18n.mark("裏の処理が止まった: {summary}{via}。
 WORLD_ABORTED_TEXT = i18n.mark("世界の生成を中断した（{manager}）: {summary}")
 WORLD_DIED_TEXT = i18n.mark("世界の生成が途中で止まった: {summary}{via}")
 WORLD_RETRY_TEXT = i18n.mark("\n「生成する」を押し直せる。")
-SEND_FAILED_TEXT = i18n.mark("LLM への依頼が失敗した（{manager}）: {summary}")
+SEND_FAILED_TEXT = i18n.mark("AI の応答を受け取れなかった（{manager}）: {summary}")
 
 #: `LLMRequestFailed` の印。注入し直すとクラスが別物になるので、isinstance ではなくこれで見る。
 FAILED_MARK = "_instantale_llm_request_failed"
@@ -405,9 +409,21 @@ def _fresh(text) -> bool:
     return True
 
 
-def show(text, *, end_wait=False, world=False):
+def _keep_choices(app, cls_name):
+    """選択肢を `cls_name` を呼ぶ物だけにする。1つも無ければ触らない。"""
+    buttons = getattr(app, "buttons", None)
+    if not isinstance(buttons, list):
+        return
+    kept = [entry for entry in buttons if ui.spec_cls_name(entry) == cls_name]
+    if kept and len(kept) < len(buttons):
+        log("stall guard: kept {} of {} choice(s) ({})".format(len(kept), len(buttons), cls_name))
+        buttons[:] = kept
+
+
+def show(text, *, end_wait=False, world=False, keep=None):
     """本文の欄に出す。`end_wait` なら、待機中のときだけゲームの待機の終わりも呼ぶ。
 
+    `keep` は、待機を終える前に選択肢をこのクラスを呼ぶ物だけにする（`KEEP_CHOICES`）。
     `world` か、いま世界作成の画面が出ていれば、そちらの文の欄に出して画面の待機を終える。
     """
     # 一文一行で出すので、どの行もゲームの文と見分けられるよう行ごとに印を付ける。
@@ -440,6 +456,11 @@ def show(text, *, end_wait=False, world=False):
                 FINISH_MODULE, FINISH_NAME), level="WARN")
             return
         try:
+            if keep:
+                _keep_choices(app, keep)
+        except Exception:
+            log_exc("stall guard: cannot narrow the choices")
+        try:
             finish(app)
         except Exception:
             log_exc("stall guard: {} failed".format(FINISH_NAME))
@@ -469,13 +490,15 @@ def on_thread_crash(exc_type, exc_value, exc_traceback):
     if getattr(exc_value, FAILED_MARK, False):
         log("stall guard: {} stopped after the failed llm request {}".format(
             thread, getattr(exc_value, "manager_name", "?")))
-        show(t(ABORTED_TEXT), end_wait=target in WAIT_THREADS)
+        # 失敗の理由は `on_send_crash` が出している。待機を終えないスレッドで「選択肢を戻した」とは書かない
+        if target in WAIT_THREADS:
+            show(t(ABORTED_TEXT), end_wait=True, keep=KEEP_CHOICES.get(target))
         return
     summary = summary_of(exc_value)
     log("stall guard: {} died: {}{}".format(thread, summary, " via " + via if via else ""),
         level="WARN")
     if target in WAIT_THREADS:
-        show(t(WAIT_DIED_TEXT, summary=summary, via=via_text), end_wait=True)
+        show(t(WAIT_DIED_TEXT, summary=summary, via=via_text), end_wait=True, keep=KEEP_CHOICES.get(target))
     else:
         show(t(BACKGROUND_DIED_TEXT, summary=summary, via=via_text))
 

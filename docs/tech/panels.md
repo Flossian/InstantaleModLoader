@@ -26,6 +26,10 @@ view = panels.open_window(app, "題", build, subtitle="現在地　…", on_dism
 | 関数 | 内容 |
 |---|---|
 | `kit.label(文, 大きさ, 色, wrap=True, use_markup=False)` | 文字列のラベル。大きさは `TITLE` 1.5 / `NAME` 1.25 / `BODY` 1.0 / `META` 0.85 / `TICK` 0.75（ゲームの本文が 1.0） |
+| `kit.line(文, 大きさ, 色, halign="left", height=None, use_markup=False, fit=False)` | 1行だけの文字列。親の幅に合わせ、はみ出す部分は末尾を「…」にして切る。`fit=True` なら、幅を文字列に合わせて切らない |
+| `kit.rule(色, upright=False)` | 区切りの細い線。`upright=True` なら縦に引く |
+| `kit.chip(文, 幅, 高さ, 色)` | 項目名の枠。薄い背景の中央に文字列を表示する |
+| `kit.text_width(文, 大きさ, use_markup=False)` / `kit.line_height(大きさ)` | 1行で描画したときの幅 / 1行の高さ（px） |
 | `kit.card()` | 枠で囲んだカード。追加したウィジェットを縦に並べる |
 | `kit.head(名前, sub=補足, badge=(文字列, 色), caption=バッジの見出し, wrap_sub=False)` | カードの上段。`wrap_sub=True` なら、長い補足を右のバッジの手前で折り返す |
 | `kit.labeled(見出し, 内容, 色)` | 薄い色の見出しと内容の1行 |
@@ -43,6 +47,13 @@ view = panels.open_window(app, "題", build, subtitle="現在地　…", on_dism
 | 関数 | 動作 |
 |---|---|
 | `border(ウィジェット)` | 2px の枠だけを付ける |
+| `fill(ウィジェット, 色)` | 背景の塗りだけを付ける |
+| `press_box(**BoxLayout の引数)` | 押せる `BoxLayout` を返す。`on_press` / `on_release` をバインドする |
+| `image(パス, 大きさ, nearest=True, tint=None)` | 画像のウィジェットを返す。アイテムの画像は `items.shown_image` で表示用の画像に置き換えてから読み込む。画像が見つからなければ None。`nearest=False` なら補間して拡大する |
+| `has_image(パス)` | 画像が見つかるか。ファイルと、Kivy の検索先（`resource_add_path`）を調べる |
+| `item_box(パス, レア度, 大きさ, mark=None)` | レア度の背景（`ui.paint_rarity`）にアイテムの画像を重ねたコンテナ。`mark` は重ねる枠の色 |
+| `cell_px()` | 所持品の1セルの px。通常は 64、縦横比が 1.6 未満のウィンドウ（4:3 など）では 48 |
+| `cell_grid(列数, 行数, 1セルの px, spill_from=None)` | アイテムのグリッドのコンテナ（`RelativeLayout`）。`spill_from` 以降の列は、ゲームのグリッドに無い列として枠を暗くする |
 | `markup([(文, 色 or キー)], キー→色)` | 語ごとに色を付けた markup の文字列を返す |
 | `hover_tip(kit, ウィジェット, 文を返す関数)` | マウスカーソルが重なっている間、markup の文を説明の小ウィンドウに表示する。幅は画面の 32% まで |
 | `hide_tip()` | 説明の小ウィンドウを消す。ウィンドウを閉じるときと再描画するときに呼び出す |
@@ -53,6 +64,8 @@ view = panels.open_window(app, "題", build, subtitle="現在地　…", on_dism
 | `touch_pos(touch)` / `hit(ウィジェット, 位置)` | grab したタッチの、ウィンドウ座標での位置 / その位置がウィジェットの範囲内か |
 
 - Kivy は関数の中でだけ import する。内容を構築するための計算は Kivy に依存しない関数に分け、検査の対象にする
+- `use_markup=True` は、語ごとに色を付ける行だけに指定する。アイテムや人物の名前に `[b]` や `[s]` が含まれていると、書式として解釈されて名前から消える。名前を含む行に色を付けるときは `panels.markup` で文字列を作る
+- 強調の金色は `panels.GOLD`、グリッドと項目名の枠の色は `CELL_FILL`・`CELL_LINE`・`CELL_SPILL`・`CHIP_FILL`
 - 段階の色は MOD が決めて渡す。アイコンは追加せず、文字の大きさ・色・ゲージ・枠で区別できるようにする
 
 ### アイテムのドラッグ&ドロップ（`panels.DragDrop`）
@@ -83,6 +96,22 @@ mover.moving                                     # ドラッグ中か
 セルは `(列, 上からの行)` で、アイテムがドロップ先からはみ出さない位置に補正される。
 アイテムの大きさは辞書の `w`・`h`（無ければ 1）。
 グリッドとして登録していないドロップ先では、セルは None になる。
+
+### マウスカーソルを重ねたアイテムの詳細（`panels.HoverBox`）
+
+```python
+hover = panels.HoverBox(make, mover=mover, on_error=fn)   # 画面ごとに1つ。mover に DragDrop を渡すと、ドラッグ中は表示しない
+hover.watch()                                    # 画面を開いたときに呼ぶ
+hover.add(ウィジェット, キー, ...)                # 再描画のたびに登録する。重なると make(キー, ...) が返すボックスを表示する
+hover.clear()                                    # 再描画の前に呼ぶ。ボックスと登録を消す
+hover.close()                                    # 画面を閉じるときに呼ぶ
+```
+
+ボックスは、ウィジェットの右側に上端をそろえて表示する。右側に収まらなければ左側に表示する。
+`make` が None を返したら、何も表示しない。
+`make` の例外は送出せず、ボックスを消して `on_error(例外)` を呼ぶ。
+`panels.item_detail(アイテム)` は、ゲームの所持品と同じ詳細のボックスを作る。ゲームにそのクラスが無ければ None を返す。
+実装例は `352_` の作業台。
 
 ### 押すたびに開閉する画面（`panels.Toggle`）
 
@@ -123,7 +152,7 @@ view.close()                                             # 開いていれば閉
 | 説明の表示を判定するハンドラを `Window` に1つだけバインドする | 再注入したときは、前の世代のハンドラを解除してからバインドし直す |
 | `DragDrop` が、押されたアイテムへの参照を離すまで保持する | Kivy は grab したタッチの宛先を弱参照で保持するので、再描画すると、離したイベントが届かなくなる |
 
-検査は `test_panels_settle.py` と `test_panels_kinsoku.py`。
+検査は `test_panels_settle.py`・`test_panels_kinsoku.py`・`test_panels_parts.py`。
 
 ## 3.3.19 家と施設のウィンドウ（`holdings`）
 

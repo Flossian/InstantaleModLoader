@@ -26,6 +26,8 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir))
 RUNTIME_DIR = os.path.join(ROOT, "runtime")
@@ -35,22 +37,9 @@ STATE_DIR = os.path.join(OUT_DIR, "state_npc_starting_equipment")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import equipment             # noqa: E402
 from instantale_modloader import gates                 # noqa: E402
 
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix)
-                     and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot pin *{}: {}".format(suffix, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        return folder, os.path.join(folder, json.load(fh)["entry"])
 
 
 MOD_DIR, MOD = find_mod("_npc_starting_equipment")
@@ -234,7 +223,7 @@ def wearable(sub="body_armor", name="傷だらけの革鎧"):
             "item_appearance": "A scarred leather armor."}
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     def __init__(self, out_dir, state_dir):
         self.out_dir = out_dir
         self.state_dir = state_dir
@@ -244,39 +233,11 @@ class FakeCtx:
         self.errors = []
         self.logs = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    _mod = None
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
     def state_path(self, *parts):
         path = os.path.join(self.state_dir, *parts)
         os.makedirs(os.path.dirname(path) if os.path.splitext(path)[1]
                     else path, exist_ok=True)
         return path
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def superseded(self):
-        return False
-
-    def write_json(self, path, data, *, indent=1):
-        return ml.write_json(path, data, indent=indent, report=self.log_exc)
-
-    def write_text(self, path, text):
-        return ml.write_text(path, text, report=self.log_exc)
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
 
     def wrap(self, target, **kw):
         """偽のクラスへ実際に差し込む（本体の呼び出しがフックを通るように）。"""

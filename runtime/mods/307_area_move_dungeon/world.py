@@ -156,25 +156,6 @@ def set_quest_value(app, quest_id, name, value, on_error=None):
 
 
 # --------------------------------------------------- 移動の確認画面のボタン
-def move_options(buttons):
-    """確認画面に並ぶ `AreaMoveManager` のボタンを `(entry, args)` で返す。
-
-    `args` は読むだけ。
-    `[target_area_id, mode]` という並びは `targets.txt` のシグネチャそのもので、
-    値の意味は解釈しない。
-    """
-    found = []
-    if not isinstance(buttons, (list, tuple)):
-        return found
-    for entry in buttons:
-        if ui.spec_cls_name(entry) != "AreaMoveManager":
-            continue
-        args = ui.spec_args(entry)
-        if args and len(args) >= 2:
-            found.append((entry, list(args)))
-    return found
-
-
 def pick_option(options, known_modes, words, first):
     """到着に使うボタンを選ぶ。実測値 → 文字列 → 並び順 の順に下がる。
 

@@ -50,6 +50,10 @@ bare = [item for _region, item in equipment.worn(app, holder)]    # アイテム
 
 装備欄の MOD があるときだけ処理を適用する場合は、`gear` を直接使う。
 
+持ち物の一覧から装備中のアイテムを除外するときは、`equipment.worn_ids(holder)` を使う。
+ゲームの `equipments` に入っているアイテムの `id()` の集合を返す。
+装備欄の MOD の値は参照せず、weapon / wearable 以外のキーのアイテムも含める。
+
 ## 制約
 
 - 仲間に装備させる MOD は `equip` を呼ぶ。ゲームは仲間の `equipments` を保存しないので（GAME.md [§2.13.3](../game/items.md#2133-装備と装備欄)）、ロードの後に残るのは装備欄の MOD の保存データだけ

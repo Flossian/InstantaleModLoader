@@ -26,6 +26,10 @@ With `subtitle_inline=True` it is shown on the same line, to the right of the he
 | Function | Contents |
 |---|---|
 | `kit.label(text, size, color, wrap=True, use_markup=False)` | A text label. The size is `TITLE` 1.5 / `NAME` 1.25 / `BODY` 1.0 / `META` 0.85 / `TICK` 0.75 (the game's body text is 1.0) |
+| `kit.line(text, size, color, halign="left", height=None, use_markup=False, fit=False)` | A single line of text. It takes the width of its parent, and text that does not fit is cut with "…" at the end. With `fit=True`, the width follows the text and nothing is cut |
+| `kit.rule(color, upright=False)` | A thin separator line. With `upright=True` it is vertical |
+| `kit.chip(text, width, height, color)` | A box for a field name. The text is centered on a faint background |
+| `kit.text_width(text, size, use_markup=False)` / `kit.line_height(size)` | The width of the text drawn on one line / the height of one line (px) |
 | `kit.card()` | A framed card. Widgets added to it are stacked vertically |
 | `kit.head(name, sub=caption, badge=(text, color), caption=badge heading, wrap_sub=False)` | The top row of a card. With `wrap_sub=True`, a long `sub` wraps before the badge on the right |
 | `kit.labeled(heading, contents, color)` | One line of a faint heading and its contents |
@@ -43,6 +47,13 @@ With `subtitle_inline=True` it is shown on the same line, to the right of the he
 | Function | What it does |
 |---|---|
 | `border(widget)` | Adds only a 2px frame |
+| `fill(widget, color)` | Adds only a background fill |
+| `press_box(**BoxLayout arguments)` | Returns a `BoxLayout` that can be pressed. Bind `on_press` / `on_release` |
+| `image(path, size, nearest=True, tint=None)` | Returns an image widget. An item image is replaced with the image to display through `items.shown_image` before it is loaded. Returns None if the image is not found. With `nearest=False`, scaling is interpolated |
+| `has_image(path)` | Whether the image can be found. Looks for a file and in Kivy's search paths (`resource_add_path`) |
+| `item_box(path, rarity, size, mark=None)` | A container with the item image over the rarity background (`ui.paint_rarity`). `mark` is the color of an extra frame |
+| `cell_px()` | The size of one inventory cell in px. Normally 64, and 48 in a window with an aspect ratio below 1.6 (such as 4:3) |
+| `cell_grid(columns, rows, cell size in px, spill_from=None)` | A container for an item grid (`RelativeLayout`). Columns from `spill_from` on are drawn with a darker frame, as columns the game's grid does not have |
 | `markup([(text, color or key)], key->color)` | Returns a markup string with a color for each word |
 | `hover_tip(kit, widget, function returning text)` | While the mouse cursor is over the widget, shows markup text in a small explanation window. Its width is up to 32% of the screen |
 | `hide_tip()` | Hides the explanation. Call it when closing or redrawing the window |
@@ -53,6 +64,8 @@ With `subtitle_inline=True` it is shown on the same line, to the right of the he
 | `touch_pos(touch)` / `hit(widget, position)` | The position of a grabbed touch in the window / whether that position is on the widget |
 
 - Import Kivy only inside functions. Put the calculations for building the contents in functions that do not depend on Kivy so that tests can cover them
+- Set `use_markup=True` only on lines that color individual words. If the name of an item or a character contains `[b]` or `[s]`, it is taken as formatting and disappears from the name. To color a line that contains a name, build the string with `panels.markup`
+- The gold used for emphasis is `panels.GOLD`. The colors of the grid and of the field name box are `CELL_FILL`, `CELL_LINE`, `CELL_SPILL`, and `CHIP_FILL`
 - The MOD decides and passes the colors of stages. Do not add icons; distinguish by text size, color, gauge, and frame
 
 ### Dragging and dropping items (`panels.DragDrop`)
@@ -83,6 +96,22 @@ It is called as `fn(item, original place, drop zone or None, cell or None)`.
 The cell is `(column, row from the top)`, adjusted so that the item stays inside the drop zone.
 The size of the item is `w` and `h` in the dict (1 if absent).
 For drop zones not registered as a grid, the cell is None.
+
+### Item details shown under the mouse cursor (`panels.HoverBox`)
+
+```python
+hover = panels.HoverBox(make, mover=mover, on_error=fn)   # one per window. Pass the DragDrop as mover to hide the box while dragging
+hover.watch()                                    # call when opening the window
+hover.add(widget, key, ...)                      # register at every redraw. When the cursor enters the widget, the box returned by make(key, ...) is shown
+hover.clear()                                    # call before redrawing. Removes the box and the registrations
+hover.close()                                    # call when closing the window
+```
+
+The box is shown to the right of the widget with their tops aligned, or to the left if it does not fit.
+If `make` returns None, nothing is shown.
+An exception in `make` is not propagated: the box is removed and `on_error(exception)` is called.
+`panels.item_detail(item)` creates the same detail box as the game's inventory. It returns None if the game does not have that class.
+For implementation examples, see the workbench of `352_`.
 
 ### A window that opens and closes with each press (`panels.Toggle`)
 
@@ -123,7 +152,7 @@ view.close()                                             # closes it if open, su
 | Only one handler that controls the explanation window is bound to `Window` | On re-injection, the previous generation's handler is removed and a new one is bound |
 | `DragDrop` holds a reference to the pressed item until release | Kivy holds the target of a grabbed touch as a weak reference, so after a redraw the release event would not be delivered |
 
-The tests are `test_panels_settle.py` and `test_panels_kinsoku.py`.
+The tests are `test_panels_settle.py`, `test_panels_kinsoku.py`, and `test_panels_parts.py`.
 
 ## 3.3.19 The houses and facilities window (`holdings`)
 
@@ -210,4 +239,4 @@ For how to write `before` / `after`, see [§3.3.21](loads.md#3321-adding-process
 
 The test is `test_window_c8.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=9a888dc840 4=f189255eb5 5=6ea24a3b06 6=41b5c271e6 7=da215973d2 8:3.3.19=6cfad2444e 9:3.3.39=9942ef3838 10=4d792d4ad5 -->
+<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=c98d492021 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 -->

@@ -76,6 +76,7 @@ Only the files marked ○ under "Shipped" are included in the distribution.
 | File | Role | Shipped |
 |---|---|---|
 | `gui.py` | MOD list, application order, ON/OFF, settings, updates, launching the game and injecting | ○ |
+| `gui_theme.py` / `gui_update.py` | Colors and fonts of `gui.py` / checking for updates, release notes, extracting the zip | ○ |
 | `injector.py` | Injection (`--unload` removes it. [§3.10](lifecycle.md#310-reverting-patches-unload)) | ○ |
 | `watcher.py` / `watch.bat` | Watches for the game to start and injects automatically. No GUI (§1.4) | ○ |
 | `logrotate.py` | Log rotation (§1.5) | ○ |
@@ -96,6 +97,7 @@ Only the files marked ○ under "Shipped" are included in the distribution.
 | `draw_hud_icons.py` / `make_*_icon*.py` | Generate the icon images | |
 | `rebalance_saved_bgm.py` | Fixes the BGM bias in existing saves (for `104_`) | |
 | `drive/` | Operates the running game from outside ([§2.2](workflow.md#22-the-edit-loop)) | |
+| `tests/modkit.py` | Functions the tests share, and a class used in place of `ctx` | |
 | `tests/test_*.py` | Tests that run without the game ([§2.1](workflow.md#21-steps)) | |
 
 ### The loader itself (`runtime/instantale_modloader/`)
@@ -114,6 +116,9 @@ The foundation:
 | `drift.py` | Detects that MODs stopped working because of a game update | [§5.13](game-data.md#513-watching-for-game-updates-instantale_modloaderdrift) |
 | `stalls.py` | Ends the game's waiting state when a worker thread exits with an exception | [§5.12](jobs.md#512-waiting-when-a-worker-thread-has-terminated-abnormally-instantale_modloaderstalls) |
 | `title_version.py` | Shows the version on the title screen | [§5.14](game-data.md#514-the-version-on-the-title-screen-instantale_modloadertitle_version) |
+| `_discovery.py` / `_lifecycle.py` | Parts of `__init__.py`. Finding MODs, their application order, and reading `mod.json` / starting, reapplying, and removing | |
+| `_ui_screen.py` / `_ui_title.py` / `_ui_party.py` | Parts of `ui.py`. `Screen` / the title screen / the party lists. MODs use them through `ui` | |
+| `_llm_send.py` / `_modnpc_talk.py` | A part of `llm.py` (replacing the sending functions) / a part of `modnpc.py` (saving during a conversation). MODs use them through `llm` and `modnpc` | |
 | `_kinds.py` / `_layered.py` / `_savecopy.py` | Internal. MODs do not use them | |
 
 Modules that MODs call ([§5](../TECH.md#5-shared-parts)):
@@ -249,4 +254,4 @@ Keep the base classes in a dictionary such as `BASES`.
 A button added without `choices` ([§3.3.14](choices.md)) can remain in the save.
 If the button's `spec` specifies an existing game class, no error occurs, but pressing it without the MOD does nothing.
 
-<!-- ja-source: 0=da39a3ee5e 1=bae533e66d 2:1.1=de073f7905 3:1.2=e69c1ae4f6 4=69ae157e85 5=b6c9aafcb3 6=8f9ddb8d4a 7:1.3=4921b26c40 8=763429c2c6 9:1.4=8b7e569932 10:1.5=4208eace2d 11:4.1=ef2c3b559f 12:4.2=9bd3a49816 13:4.3=bd5a76566a 14:8=77ba1f630e -->
+<!-- ja-source: 0=da39a3ee5e 1=bae533e66d 2:1.1=de073f7905 3:1.2=e69c1ae4f6 4=69ae157e85 5=72f3fb36e6 6=17c73a0a28 7:1.3=4921b26c40 8=763429c2c6 9:1.4=8b7e569932 10:1.5=4208eace2d 11:4.1=ef2c3b559f 12:4.2=9bd3a49816 13:4.3=bd5a76566a 14:8=77ba1f630e -->

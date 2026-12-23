@@ -25,6 +25,8 @@ import sys
 import time
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -456,7 +458,7 @@ window_mod = sys.modules["city_case_mod.window"]
 BOOK = patterns_mod.load(MOD_DIR, defaults=mod.BUILT_IN)
 CAST_POOL = BOOK["cast"]
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     api = 1
     version = "test"
     _seq = 0
@@ -477,11 +479,6 @@ class FakeCtx:
         os.makedirs(OUT_DIR, exist_ok=True)
         return os.path.join(OUT_DIR, name)
 
-    # ログは本物の `ctx.logger` をそのまま借りる。
-    # ここを自前で書くと、
-    # 検査だけが別のログ処理を通ることになる（`write_json` と同じ理由）。
-    _mod = None
-
     def logger(self, name, *, tag=None, stamp=True, label=None):
         import instantale_modloader as _ml
         return _ml.ModContext.logger(self, name, tag=tag, stamp=stamp,
@@ -499,15 +496,6 @@ class FakeCtx:
         path = os.path.join(STATE_DIR, *parts)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         return path
-
-    # JSON の出し入れも本物をそのまま借りる（`logger` と同じ理由）。
-    def read_json(self, path, default=None):
-        import instantale_modloader as _ml
-        return _ml.read_json(path, default, report=self.log_exc)
-
-    def write_json(self, path, data, *, indent=1):
-        import instantale_modloader as _ml
-        return _ml.write_json(path, data, indent=indent, report=self.log_exc)
 
     def wrap(self, target, **kwargs):
         def decorator(fn):
@@ -760,7 +748,6 @@ def clean_record(ctx):
         os.remove(path)
     if hasattr(sys, mod.STORE_ATTR):
         delattr(sys, mod.STORE_ATTR)
-
 
 
 def book_of_playthrough(ctx):

@@ -21,9 +21,10 @@ import sys
 import time
 import types
 
+from modkit import BaseCtx, mod_folder
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "trait_effects"))
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
@@ -41,14 +42,6 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix) and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    return os.path.join(MODS_DIR, matches[0])
-
-
 def load(name, folder, path):
     sys.modules.pop(name, None)
     spec = importlib.util.spec_from_file_location(name, path, submodule_search_locations=[folder])
@@ -58,7 +51,7 @@ def load(name, folder, path):
     return module
 
 
-class FakeCtx:
+class FakeCtx(BaseCtx):
     _mod = "346_player_trait_effects"
 
     def __init__(self, out_dir, mod_dir):
@@ -69,41 +62,13 @@ class FakeCtx:
         self.errors = []
         self.logs = []
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def read_json(self, path, default=None):
-        return ml.read_json(path, default, report=self.log_exc)
-
-    def write_json(self, path, data):
-        return ml.write_json(path, data, report=self.log_exc)
-
     # 本物の `ctx.mod_name` は mod のフォルダ名。偽物は mod_dir から作る。
     @property
     def mod_name(self):
         return os.path.basename(self.mod_dir)
 
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def once(self, write, *args, **kw):
-        return ml.ModContext.once(self, write, *args, **kw)
-
     def log(self, msg, level="INFO"):
         self.logs.append(msg)
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def superseded(self):
-        return False              # 検査の中で注入し直しは起きない（窓口 `prompts` の送り口の見張りが聞く）
 
     def wrap(self, target, **kw):
         def decorator(func):
@@ -139,7 +104,7 @@ REPLY = {"traits": [
 
 
 # ================================================================== 決まり
-folder = find_mod("_player_trait_effects")
+folder = mod_folder("_player_trait_effects")
 package = os.path.basename(folder)
 sys.modules["scripts.languages"] = types.SimpleNamespace(language="ja")
 pkg = types.ModuleType("mod346")

@@ -104,6 +104,26 @@ try:
     check("name で子の型の名前", llm.extend_structure(Base, {"x": int}, name="Wide").__name__ == "Wide")
     check("型でなければ None", llm.extend_structure(Base(), {"x": int}) is None
           and llm.extend_structure(dict, {"x": int}) is None and llm.extend_structure(Base, {}) is None)
+    # missing: 答えに無い欄を埋める検証を付ける
+    plain = llm.extend_structure(Base, {"label": (str, "Field")}, missing={"label": ""})
+    check("model_validator が引けなければ、検証なしで欄だけ足す", plain is not None and "__validators__" not in MADE[-1][1])
+    # 本物は classmethod にはクラスを渡し、素の関数には (答え, ValidationInfo) を渡す（最初の引数の名前が `cls` のときは別）。
+    # classmethod だけを受けて、引数がずれる書き方を通さない
+    fake_pydantic.model_validator = lambda mode: lambda fn: (mode, fn.__get__(None, Base) if isinstance(fn, classmethod) else None)
+    llm._EXTENDED.clear()
+    made = llm.extend_structure(Base, {"label": (str, "Field"), "mood": int}, missing={"label": [], "other": 1})
+    (key, (mode, fill)), = MADE[-1][1]["__validators__"].items()
+    answer = {"mood": 1}
+    check("missing の欄だけ、無いときと null のときに埋める（元の答えは書き換えない）",
+          made is not None and mode == "before" and callable(fill) and fill(answer) == {"mood": 1, "label": []} and answer == {"mood": 1}
+          and fill({"label": None}) == {"label": []} and fill({"label": ["x"]}) == {"label": ["x"]}
+          and fill("text") == "text" and key == "fill_label", (key, mode))
+    first, second = fill({}), fill({})
+    check("埋める値は毎回写す", first["label"] is not second["label"])
+    check("missing が違えば別の型、同じなら使い回す",
+          llm.extend_structure(Base, {"label": (str, "Field"), "mood": int}) is not made
+          and llm.extend_structure(Base, {"label": (str, "Field"), "mood": int}, missing={"label": []}) is made)
+    del fake_pydantic.model_validator
     # 控えは数で止める（作り直される型が溜まらない）
     before = len(MADE)
     for n in range(llm.EXTENDED_LIMIT + 5):

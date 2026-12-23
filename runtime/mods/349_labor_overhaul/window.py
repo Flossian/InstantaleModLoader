@@ -8,8 +8,6 @@
 - 契約の帯: HUD の全面の層（選択肢のボタンと同じ親）の一番上に置く。押下は受け取らず、下のボタンへ素通しする。
   置く範囲は左の選択肢の列の右端から右の列の左端まで（ボタンには重ねない）
 """
-import os
-
 from instantale_modloader import i18n, panels, ui
 
 from . import view as words
@@ -21,7 +19,7 @@ COLORS = {
     words.GOOD: (0.40, 0.73, 0.42, 1),
     words.BAD: (0.90, 0.49, 0.45, 1),
     words.DANGER: (0.90, 0.49, 0.45, 1),
-    words.GOLD: (0.87, 0.75, 0.35, 1),
+    words.GOLD: panels.GOLD,
     words.ACCENT: (0.91, 0.63, 0.19, 1),
     words.PLAIN: panels.DIM,
 }
@@ -50,7 +48,6 @@ HOVER_ATTR = "_instantale_labor_overhaul_hover"
 TENURE_LABEL = i18n.mark("勤続")
 #: 札の題の帯と、項目名の枠の塗り。項目名の枠の幅はウィンドウの中で一番長い項目名に合わせ、値の書き出しを全札でそろえる。
 BAND_FILL = (0.12, 0.12, 0.14, 1)
-CHIP_FILL = (0.16, 0.16, 0.18, 1)
 #: 項目名の枠の、字の両脇の余白の合計・枠と値の間・題の帯の左右の余白・種類の札の余白（upx）。
 CHIP_PAD = 20
 CHIP_GAP = 12
@@ -76,31 +73,6 @@ def color_of(key, default=panels.TEXT):
     return COLORS.get(key, default)
 
 
-def _exists(path):
-    return isinstance(path, str) and path and os.path.isfile(path)
-
-
-def _image(source, size, tint=None):
-    from kivy.uix.image import Image
-    try:
-        picture = Image(source=source, fit_mode="contain")
-    except Exception:
-        picture = Image(source=source, allow_stretch=True, keep_ratio=True)
-    picture.size_hint = (None, None)
-    picture.size = (size, size)
-    if tint is not None:
-        picture.color = tint
-    return picture
-
-
-def _text_width(kit, text, scale, *, use_markup=False):
-    """その字の大きさで1行に書いたときの幅（px）。"""
-    from kivy.uix.label import Label
-    label = kit._font(Label(text=text or "", markup=use_markup, font_size=kit.base * scale))
-    label.texture_update()
-    return float(label.texture_size[0])
-
-
 def _fit_keep(kit, text, keep, scale, room):
     """`text` を幅 `room` の1行に収める。収まらなければ末尾の `keep` を残し、その前を「…」で詰める。
 
@@ -108,13 +80,13 @@ def _fit_keep(kit, text, keep, scale, room):
     `keep` だけでも入らなければそのまま返し、ラベルの後ろからの詰めに任せる。
     """
     text = text or ""
-    if not keep or not text.endswith(keep) or _text_width(kit, text, scale) <= room:
+    if not keep or not text.endswith(keep) or kit.text_width(text, scale) <= room:
         return text
     head = text[:-len(keep)]
     low, high = 0, len(head)
     while low < high:
         middle = (low + high + 1) // 2
-        if _text_width(kit, head[:middle] + "…" + keep, scale) <= room:
+        if kit.text_width(head[:middle] + "…" + keep, scale) <= room:
             low = middle
         else:
             high = middle - 1
@@ -137,12 +109,12 @@ def _fitting_scale(kit, text, scale, room, floor):
     """
     if floor is None or floor >= scale or room <= 0 or not text:
         return scale
-    natural = _text_width(kit, text, scale)
+    natural = kit.text_width(text, scale)
     if natural <= room:
         return scale
     fitted = max(floor, scale * room / natural)
     for _ in range(SHRINK_RETRIES):
-        if fitted <= floor or _text_width(kit, text, fitted) <= room:
+        if fitted <= floor or kit.text_width(text, fitted) <= room:
             break
         fitted = max(floor, fitted * SHRINK_STEP)
     return fitted
@@ -167,25 +139,6 @@ def _label_names(cards):
         if card.get("tenure") is not None:
             names.append(t(TENURE_LABEL))
     return names
-
-
-def _filled(widget, color):
-    """`widget` の下に塗りだけを敷く（`kit.framed` は枠の線を字の上に描くので、字の端が塗りの色の線に隠れた）。"""
-    from kivy.graphics import Color, Rectangle
-    with widget.canvas.before:
-        Color(*color)
-        rect = Rectangle(pos=widget.pos, size=widget.size)
-    widget.bind(pos=lambda w, v: setattr(rect, "pos", v), size=lambda w, v: setattr(rect, "size", v))
-    return widget
-
-
-def _chip(kit, text, width, height, color):
-    """項目名の枠（薄い地に字を真ん中）。"""
-    from kivy.uix.label import Label
-    label = kit._font(Label(text=text, color=color, font_size=kit.base * panels.META, halign="center",
-                            valign="middle", size_hint=(None, None), size=(width, height)))
-    label.bind(size=lambda w, value: setattr(w, "text_size", value))
-    return _filled(label, CHIP_FILL)
 
 
 def _tag(kit, text, color, height):
@@ -238,7 +191,7 @@ def _gauge(kit, names, current, color):
     box.add_widget(bar)
     row = BoxLayout(orientation="horizontal")
     for index, name in enumerate(names):
-        row.add_widget(_line(kit, name, panels.META, color if index == current else panels.FAINT, halign="center"))
+        row.add_widget(kit.line(name, panels.META, color if index == current else panels.FAINT, halign="center"))
     box.add_widget(row)
     return box
 
@@ -297,16 +250,6 @@ def _watch_hover(button):
     button.bind(state=lambda w, _v: _paint(w, Window.mouse_pos))
 
 
-def _line(kit, text, scale, color=panels.TEXT, *, use_markup=False, halign="left"):
-    """1行の字。欄の幅に収まらなければ後ろを「…」で詰める。"""
-    from kivy.uix.label import Label
-    label = kit._font(Label(text=text, color=color, markup=use_markup, halign=halign, valign="middle",
-                            font_size=kit.base * scale, shorten=True, shorten_from="right", max_lines=1,
-                            size_hint_y=None, height=kit.base * scale * 1.5))
-    label.bind(size=lambda w, value: setattr(w, "text_size", value))
-    return label
-
-
 # ---------------------------------------------------------------- 募集のウィンドウ
 class LaborWindow(object):
     def __init__(self, app, model, *, on_pick, on_dismiss=None, write=None):
@@ -359,7 +302,7 @@ class LaborWindow(object):
         grid.bind(minimum_height=grid.setter("height"))
         cards = model.get("cards") or []
         names = _label_names(cards)
-        self.chip_width = max([_text_width(kit, name, panels.META) for name in names] or [0]) + kit.px(CHIP_PAD)
+        self.chip_width = max([kit.text_width(name, panels.META) for name in names] or [0]) + kit.px(CHIP_PAD)
         # 札の高さは全部そろえる（短い札が行の中で上下の真ん中に浮かないように）
         height = max([self.card_height(card) for card in cards] or [0])
         for index, card in enumerate(cards):
@@ -427,7 +370,7 @@ class LaborWindow(object):
         kit = self.kit
         size = kit.px(FACE)
         holder = RelativeLayout(size_hint=(None, None), size=(size, size))
-        picture = _image(source, size)
+        picture = panels.image(source, (size, size), nearest=False)
         picture.pos = (0, 0)
         holder.add_widget(picture)
         text, key = corner
@@ -457,10 +400,11 @@ class LaborWindow(object):
         kit.framed(box, color=panels.FAINT if grey else panels.LINE)
 
         left = BoxLayout(orientation="vertical", size_hint_x=None, width=kit.px(FACE), spacing=kit.px(8))
-        if _exists(card.get("face")) and card.get("corner"):
+        if panels.has_image(card.get("face")) and card.get("corner"):
             left.add_widget(self.cornered(card["face"], card["corner"]))
-        elif _exists(card.get("face")):
-            left.add_widget(_image(card["face"], kit.px(FACE), GREY_TINT if grey else None))
+        elif panels.has_image(card.get("face")):
+            left.add_widget(panels.image(card["face"], (kit.px(FACE), kit.px(FACE)), nearest=False,
+                                         tint=GREY_TINT if grey else None))
         else:
             holder = kit.framed(BoxLayout(orientation="vertical", size_hint=(None, None),
                                           size=(kit.px(FACE), kit.px(FACE)), padding=kit.px(10)),
@@ -468,16 +412,16 @@ class LaborWindow(object):
             top, bottom = card.get("placeholder") or ("", "")
             color = color_of(card["placeholder_tone"]) if card.get("placeholder_tone") else panels.DIM
             holder.add_widget(Widget())
-            holder.add_widget(_line(kit, top, panels.NAME, color, halign="center"))
+            holder.add_widget(kit.line(top, panels.NAME, color, halign="center"))
             if bottom:
-                holder.add_widget(_line(kit, bottom, panels.TICK, panels.FAINT, halign="center"))
+                holder.add_widget(kit.line(bottom, panels.TICK, panels.FAINT, halign="center"))
             holder.add_widget(Widget())
             left.add_widget(holder)
         if not card.get("compact") and card.get("per"):
             # 1回の額は絵のすぐ下に、絵と同じ幅の枠で
             per = BoxLayout(orientation="vertical", size_hint=(None, None), size=(kit.px(FACE), self.per_height()))
             per.add_widget(Widget())
-            per.add_widget(_line(kit, card["per"], panels.META, main, halign="center"))
+            per.add_widget(kit.line(card["per"], panels.META, main, halign="center"))
             per.add_widget(Widget())
             left.add_widget(kit.framed(per, color=panels.FAINT if grey else panels.DIM))
         left.add_widget(Widget())
@@ -486,12 +430,12 @@ class LaborWindow(object):
         right = BoxLayout(orientation="vertical", spacing=kit.px(6))
         head = BoxLayout(orientation="horizontal", size_hint_y=None, height=self.head_height(),
                          spacing=kit.px(6), padding=(kit.px(BAND_PAD), 0, kit.px(BAND_PAD) / 2.0, 0))
-        _filled(head, BAND_FILL)
+        panels.fill(head, BAND_FILL)
         # 題は字の幅どおり。収まらなければ題を「…」で詰め、種類と印は札の中に残す（長い施設名で印が隣の札へはみ出した）
-        title = _line(kit, card["title"], panels.NAME, main)
+        title = kit.line(card["title"], panels.NAME, main)
         title.size_hint_x = None
         title.pos_hint = {"center_y": 0.5}
-        natural = _text_width(kit, card["title"], panels.NAME)
+        natural = kit.text_width(card["title"], panels.NAME)
         head.add_widget(title)
         head.add_widget(Widget())
         fixed = []
@@ -518,7 +462,7 @@ class LaborWindow(object):
             room = head.width - others
             # 英語では収まらない題の字を縮める（`SHRINK_FLOORS`）。日本語は縮めず、大きさも幅も前と同じ
             scale = _fitting_scale(kit, card["title"], panels.NAME, room - 2, title_floor)
-            width = natural if scale == panels.NAME else _text_width(kit, card["title"], scale)
+            width = natural if scale == panels.NAME else kit.text_width(card["title"], scale)
             title.font_size = kit.base * scale
             title.width = max(0, min(width + 2, room))
             title.text = _fit_keep(kit, card["title"], card.get("keep"), scale, title.width - 2)
@@ -532,13 +476,13 @@ class LaborWindow(object):
 
         def value_line(text, color, halign="left"):
             """行の値の1行。英語では欄に収まらない字を縮める（`SHRINK_FLOORS`）。"""
-            return _shrink_to_fit(kit, _line(kit, text, panels.META, color, halign=halign), text, panels.META,
+            return _shrink_to_fit(kit, kit.line(text, panels.META, color, halign=halign), text, panels.META,
                                   value_floor)
 
         def labeled(label, value, color):
             row = BoxLayout(orientation="horizontal", size_hint_y=None, height=self.row_height(),
                             spacing=kit.px(CHIP_GAP))
-            row.add_widget(_chip(kit, label, self.chip_width, self.row_height(), label_color))
+            row.add_widget(kit.chip(label, self.chip_width, self.row_height(), label_color))
             row.add_widget(value_line(value, color))
             return row
         for label, value in card["rows"]:
@@ -553,7 +497,7 @@ class LaborWindow(object):
                 # 段の名前は左寄せ・日数は右寄せなので、どちらも切れていなければ字の位置は前と同じ
                 rank = row.children[0]
                 rank.size_hint_x = None
-                rank.width = _text_width(kit, tenure["name"], panels.META) + 2
+                rank.width = kit.text_width(tenure["name"], panels.META) + 2
                 row.add_widget(value_line(tenure["next"], panels.DIM, halign="right"))
             right.add_widget(row)
             names = words.rank_names()
@@ -591,7 +535,7 @@ class LaborWindow(object):
                 row.add_widget(kit.framed(button))
             right.add_widget(row)
         elif card.get("note"):
-            right.add_widget(_line(kit, card["note"], panels.META, panels.DIM))
+            right.add_widget(kit.line(card["note"], panels.META, panels.DIM))
         box.add_widget(right)
         return box
 
@@ -620,26 +564,6 @@ def _passthrough_cls():
     return cls
 
 
-def layer_of(app):
-    """帯を置く層（選択肢のボタンの親）と、置く範囲 `(左, 右, 上端)`。引けなければ None。
-
-    左右は左の選択肢の列の右端から右の列の左端まで、上端は左の1つ目のボタンの上端（窓の大きさに関わらず
-    背景の欄の内側に収まる）。
-    """
-    hud = ui.find_hud(app)
-    buttons = getattr(hud, "buttons", None) if hud is not None else None
-    first = buttons[0] if isinstance(buttons, (list, tuple)) and buttons else None
-    layer = getattr(first, "parent", None)
-    if first is None or layer is None:
-        return None
-    left = float(first.right)
-    right_layout = getattr(hud, "right_button_layout", None)
-    right = float(right_layout.x) if right_layout is not None else float(layer.width) - left
-    if right - left < ui.upx(200):
-        right = float(layer.width) - left
-    return layer, left, right, float(first.top)
-
-
 class Strip(object):
     """契約の帯を1枚だけ持つ。出す・描き直す・片付けるはメインスレッドから呼ぶ。"""
 
@@ -659,7 +583,7 @@ class Strip(object):
         return widget is not None
 
     def show(self, app, model):
-        found = layer_of(app)
+        found = ui.choice_area(app)
         if found is None:
             if self.write:
                 self.write("WARN strip: the choice layer was not found; no strip")
@@ -699,21 +623,21 @@ class Strip(object):
 
         # 見出し: [顔] 題 添え / 主人・勤続 …… 稼ぎ / 残り
         head = BoxLayout(orientation="horizontal", size_hint_y=None, height=head_h, spacing=px(10))
-        if _exists(model.get("face")):
-            face = _image(model["face"], head_h)
+        if panels.has_image(model.get("face")):
+            face = panels.image(model["face"], (head_h, head_h), nearest=False)
             face.pos_hint = {"center_y": 0.5}
             head.add_widget(kit.framed(face))
         middle = BoxLayout(orientation="vertical")
         # 右の欄は字の幅どおり。題と契約の添え書きが入りきらなければ、右の下の段の括弧（「（割増込み）」）を外す
         # （右の欄を見出しの約4割に決め打ちしていたので、4:3 の窓で添え書きの危険度が切れた）
         right, right2 = model.get("right") or "", model.get("right2") or ""
-        room = width - px(STRIP_PAD) * 2 - px(10) - ((head_h + px(10)) if _exists(model.get("face")) else 0)
+        room = width - px(STRIP_PAD) * 2 - px(10) - ((head_h + px(10)) if panels.has_image(model.get("face")) else 0)
         title_text = model.get("title") or ""
-        title_need = (_text_width(kit, title_text, panels.BODY)
-                      + _text_width(kit, t(GAP) + (model.get("sub") or ""), panels.TICK))
+        title_need = (kit.text_width(title_text, panels.BODY)
+                      + kit.text_width(t(GAP) + (model.get("sub") or ""), panels.TICK))
 
         def side_need(text):
-            return max(_text_width(kit, right, panels.BODY), _text_width(kit, text, panels.TICK)) + 2
+            return max(kit.text_width(right, panels.BODY), kit.text_width(text, panels.TICK)) + 2
         if "（" in right2 and title_need + side_need(right2) > room:
             right2 = right2.split("（", 1)[0].rstrip()
         side_w = min(side_need(right2), room * 0.5)
@@ -721,16 +645,16 @@ class Strip(object):
         fitted = _fit_keep(kit, title_text, model.get("keep"), panels.BODY, room - side_w - 2)
         sub = "" if fitted != title_text else "[size={}]{}[/size]".format(
             int(kit.base * panels.TICK), panels.markup([(t(GAP) + (model.get("sub") or ""), panels.DIM)]))
-        middle.add_widget(_line(kit, panels.markup([(fitted, panels.TEXT)]) + sub, panels.BODY, use_markup=True))
-        middle.add_widget(_line(kit, model.get("line") or "", panels.TICK, panels.DIM))
+        middle.add_widget(kit.line(panels.markup([(fitted, panels.TEXT)]) + sub, panels.BODY, use_markup=True))
+        middle.add_widget(kit.line(model.get("line") or "", panels.TICK, panels.DIM))
         head.add_widget(middle)
         side = BoxLayout(orientation="vertical", size_hint_x=None, width=side_w)
-        side.add_widget(_line(kit, right, panels.BODY, panels.TEXT, halign="right"))
-        side.add_widget(_line(kit, right2, panels.TICK, panels.DIM, halign="right"))
+        side.add_widget(kit.line(right, panels.BODY, panels.TEXT, halign="right"))
+        side.add_widget(kit.line(right2, panels.TICK, panels.DIM, halign="right"))
         head.add_widget(side)
         box.add_widget(head)
         if banner:
-            box.add_widget(_line(kit, model["banner"], panels.META, color_of(words.GOOD)))
+            box.add_widget(kit.line(model["banner"], panels.META, color_of(words.GOOD)))
         if compact:
             return holder
 
@@ -763,9 +687,9 @@ class Strip(object):
             return {"cells": [], "stacked": False, "inner": inner}
         measured = []
         for cell in cells:
-            number = _text_width(kit, cell.get("n") or "", panels.TICK)
-            pay = _text_width(kit, cell.get("pay") or "", panels.BODY)
-            tag = _text_width(kit, cell["tag"], panels.TICK) + px(12) if cell.get("tag") else 0
+            number = kit.text_width(cell.get("n") or "", panels.TICK)
+            pay = kit.text_width(cell.get("pay") or "", panels.BODY)
+            tag = kit.text_width(cell["tag"], panels.TICK) + px(12) if cell.get("tag") else 0
             measured.append((number, pay, tag))
 
         def need(stacked):
@@ -800,10 +724,10 @@ class Strip(object):
         box = kit.framed(BoxLayout(orientation="vertical", padding=(px(STRIP_CELL_PAD), px(3))),
                          color=line, width=3 if state in ("now", "danger") else 2, fill=fill)
         head = panels.TEXT if state in ("now", "danger") else (panels.DIM if state == "done" else panels.FAINT)
-        number = _line(kit, cell.get("n") or "", panels.TICK, head)
+        number = kit.line(cell.get("n") or "", panels.TICK, head)
         pay_color = color_of(cell["pay_tone"]) if cell.get("pay_tone") else (
             panels.FAINT if state == "next" else panels.TEXT)
-        pay = _line(kit, cell.get("pay") or "", panels.BODY, pay_color, halign="right")
+        pay = kit.line(cell.get("pay") or "", panels.BODY, pay_color, halign="right")
         if layout["stacked"]:
             number.height = kit.base * panels.TICK * 1.4
             box.add_widget(number)
@@ -813,7 +737,7 @@ class Strip(object):
             top = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * panels.BODY * 1.4,
                             spacing=px(6))
             number.size_hint_x = None
-            number.width = _text_width(kit, cell.get("n") or "", panels.TICK) + 2
+            number.width = kit.text_width(cell.get("n") or "", panels.TICK) + 2
             top.add_widget(number)
             top.add_widget(pay)
             box.add_widget(top)
@@ -830,9 +754,9 @@ class Strip(object):
             bottom.add_widget(kit.framed(mark, color=color))
         elif note:
             # 添え書きが入りきらなければ括弧の前まで（「危険 9.6%」）にする
-            if "（" in note and _text_width(kit, note, panels.TICK) > layout["inner"]:
+            if "（" in note and kit.text_width(note, panels.TICK) > layout["inner"]:
                 note = note.split("（", 1)[0].rstrip()
-            bottom.add_widget(_line(kit, note, panels.TICK, color_of(cell.get("tone"), panels.DIM), halign="center"))
+            bottom.add_widget(kit.line(note, panels.TICK, color_of(cell.get("tone"), panels.DIM), halign="center"))
         box.add_widget(bottom)
         box.add_widget(Widget())        # 余った高さは下へ（上の段を上に寄せる）
         return box

@@ -9,6 +9,8 @@ import os
 import sys
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 if RUNTIME_DIR not in sys.path:
@@ -40,7 +42,7 @@ class FakeClock(object):
         self.ticks = [fn for fn in self.ticks if fn(0.25) is not False]
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     def __init__(self):
         self.hooks = {}
         self.old = False
@@ -49,17 +51,8 @@ class FakeCtx(object):
     def logger(self, _name):
         return lambda _text: None
 
-    def log_exc(self, text):
-        self.errors.append(text)
-
     def superseded(self):
         return self.old
-
-    def wrap(self, target, **_options):
-        def decorate(fn):
-            self.hooks[target] = fn
-            return fn
-        return decorate
 
 
 clock = FakeClock()

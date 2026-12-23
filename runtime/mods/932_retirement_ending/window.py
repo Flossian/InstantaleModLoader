@@ -18,7 +18,7 @@ from . import rules
 
 t = i18n.translator(__file__)
 
-GOLD = (0.87, 0.75, 0.35, 1)
+GOLD = panels.GOLD
 RED = (0.88, 0.43, 0.39, 1)
 CARD = (0.03, 0.027, 0.02, 1)
 SIZE_HINT = (0.8, 0.86)
@@ -41,44 +41,6 @@ RETIRE_TEXT = i18n.mark("引退する")
 SENTENCE = i18n.mark("{text}。")
 PRESETS = (i18n.mark("自由に生きる"), i18n.mark("平凡に暮らす"), i18n.mark("故郷へ帰る"),
            i18n.mark("店を開く"), i18n.mark("弟子を育てる"), i18n.mark("旅を続ける"))
-
-_CLASSES = {}
-
-
-def _press_box():
-    """押せる箱（作るのは1回）。"""
-    if not _CLASSES:
-        from kivy.uix.behaviors import ButtonBehavior
-        from kivy.uix.boxlayout import BoxLayout
-
-        class RetirePressBox(ButtonBehavior, BoxLayout):
-            pass
-
-        _CLASSES["press"] = RetirePressBox
-    return _CLASSES["press"]
-
-
-def _line(kit, text, scale, color, halign="left", height=None):
-    """1行の字（幅は親に合わせ、はみ出したら切る）。"""
-    from kivy.uix.label import Label
-    label = kit._font(Label(text=text or "", color=color, font_size=kit.base * scale, halign=halign, valign="middle",
-                            size_hint_y=None, height=height or kit.base * scale * 1.5, shorten=True,
-                            shorten_from="right"))
-    label.bind(size=lambda w, value: setattr(w, "text_size", value))
-    return label
-
-
-def _rule(kit, upright=False):
-    """区切りの細い線。"""
-    from kivy.graphics import Color, Rectangle
-    from kivy.uix.widget import Widget
-    thick = max(1, int(round(kit.px(1))))
-    line = Widget(size_hint_x=None, width=thick) if upright else Widget(size_hint_y=None, height=thick)
-    with line.canvas:
-        Color(*panels.FAINT)
-        rect = Rectangle(pos=line.pos, size=line.size)
-    line.bind(pos=lambda _w, v: setattr(rect, "pos", v), size=lambda _w, v: setattr(rect, "size", v))
-    return line
 
 
 def _face(path):
@@ -146,9 +108,9 @@ class RetireWindow(object):
         body = BoxLayout(orientation="horizontal", spacing=kit.px(24))
         left, right = self.left(), self.right()
         left.size_hint_x, right.size_hint_x = (share / float(sum(COLUMNS)) for share in COLUMNS)
-        for widget in (left, _rule(kit, upright=True), right):
+        for widget in (left, kit.rule(upright=True), right):
             body.add_widget(widget)
-        for widget in (_rule(kit), body, _rule(kit), self.foot()):
+        for widget in (kit.rule(), body, kit.rule(), self.foot()):
             root.add_widget(widget)
         self.changed()
         return root
@@ -172,14 +134,14 @@ class RetireWindow(object):
         box.add_widget(head)
         for name, value in model.get("facts") or ():
             row = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.base * panels.BODY * 1.6)
-            label = _line(kit, name, panels.BODY, panels.DIM, height=row.height)
+            label = kit.line(name, panels.BODY, panels.DIM, height=row.height)
             label.size_hint_x = 0.36
             row.add_widget(label)
-            data = _line(kit, value, panels.BODY, panels.TEXT, height=row.height)
+            data = kit.line(value, panels.BODY, panels.TEXT, height=row.height)
             data.size_hint_x = 0.64
             row.add_widget(data)
             box.add_widget(row)
-        box.add_widget(_line(kit, t(WITH_TEXT), panels.NAME, panels.TEXT, height=kit.base * panels.NAME * 1.8))
+        box.add_widget(kit.line(t(WITH_TEXT), panels.NAME, panels.TEXT, height=kit.base * panels.NAME * 1.8))
         column = kit.column(10)
         column.padding = (0, 0, kit.px(10), 0)
         for info in model.get("people") or ():
@@ -202,7 +164,7 @@ class RetireWindow(object):
         kit, (holder, info, face) = self.kit, self.cards[key]
         on = key in self.chosen
         holder.clear_widgets()
-        box = _press_box()(orientation="horizontal", spacing=kit.px(16), padding=(kit.px(3), kit.px(3), kit.px(16), kit.px(3)))
+        box = panels.press_box(orientation="horizontal", spacing=kit.px(16), padding=(kit.px(3), kit.px(3), kit.px(16), kit.px(3)))
         if face is not None:
             if face.parent is not None:
                 face.parent.remove_widget(face)
@@ -211,7 +173,7 @@ class RetireWindow(object):
         words = BoxLayout(orientation="vertical", padding=(0 if face is not None else kit.px(13), kit.px(6), 0, kit.px(6)))
         for text, scale, color in ((info["name"], panels.NAME, panels.TEXT), (info.get("feeling"), panels.META, panels.DIM)):
             if text:
-                line = _line(kit, text, scale, color)
+                line = kit.line(text, scale, color)
                 line.size_hint_y = 1
                 words.add_widget(line)
         box.add_widget(words)
@@ -228,7 +190,7 @@ class RetireWindow(object):
         from kivy.uix.stacklayout import StackLayout
         kit = self.kit
         box = BoxLayout(orientation="vertical", spacing=kit.px(14))
-        box.add_widget(_line(kit, t(ASK_TEXT), panels.NAME, panels.TEXT))
+        box.add_widget(kit.line(t(ASK_TEXT), panels.NAME, panels.TEXT))
         chips = StackLayout(orientation="lr-tb", size_hint_y=None, spacing=kit.px(12))
         chips.bind(minimum_height=chips.setter("height"))
         for text in PRESETS:
@@ -264,7 +226,7 @@ class RetireWindow(object):
         kit = self.kit
         height = kit.base * panels.NAME * 2.4
         row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=kit.px(18))
-        row.add_widget(_line(kit, t(WARNING_TEXT), panels.BODY, RED, height=height))
+        row.add_widget(kit.line(t(WARNING_TEXT), panels.BODY, RED, height=height))
         stay = self.button(t(STAY_TEXT), self.dismiss, height=height)
         self.retire_holder = BoxLayout()
         for widget in (stay, self.retire_holder):
@@ -275,9 +237,9 @@ class RetireWindow(object):
     def button(self, text, on_press, *, scale=panels.NAME, color=panels.LINE, word=panels.TEXT, height=None):
         """枠のボタン。`on_press` が None なら押せない（薄い字）。"""
         kit = self.kit
-        box = _press_box()(orientation="horizontal", size_hint_y=None, height=height or kit.base * scale * 2.2)
+        box = panels.press_box(orientation="horizontal", size_hint_y=None, height=height or kit.base * scale * 2.2)
         kit.framed(box, color=color if on_press else panels.FAINT, fill=CARD)
-        label = _line(kit, text, scale, word if on_press else panels.DIM, halign="center")
+        label = kit.line(text, scale, word if on_press else panels.DIM, halign="center")
         label.size_hint_y = 1
         box.add_widget(label)
         if on_press:

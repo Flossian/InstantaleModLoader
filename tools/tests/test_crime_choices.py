@@ -20,6 +20,8 @@ import sys
 import tempfile
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
@@ -71,7 +73,7 @@ matches = sorted(name for name in os.listdir(MODS_DIR) if name.endswith("_crime_
 MOD_DIR = os.path.join(MODS_DIR, matches[0])
 
 
-class Ctx(object):
+class Ctx(BaseCtx):
     def __init__(self):
         self._mod = matches[0]
         self.mod_dir = MOD_DIR
@@ -112,9 +114,6 @@ class Ctx(object):
     def log_exc(self, line):
         import traceback
         self.errors.append(line + "\n" + traceback.format_exc())
-
-    def superseded(self):
-        return False
 
     def on_ready(self, fn):
         pass

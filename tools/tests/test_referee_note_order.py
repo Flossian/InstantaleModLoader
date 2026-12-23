@@ -16,12 +16,12 @@
 334 は `apply()` が重いので、同じ形の窓口（late でない・最後の user の末尾に空行1つで足す）を置いて代わりにする。
 """
 import importlib.util
-import io
-import json
 import os
 import shutil
 import sys
 import types
+
+from modkit import BaseCtx, find_mod
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
@@ -42,17 +42,6 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix) and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
-
-
 def load(package, folder, entry, extra=()):
     """`folder` を包み `package` として読み、入口のモジュールを返す（`extra` は先に読む同じ包みのモジュール）。"""
     pkg = types.ModuleType(package)
@@ -68,7 +57,7 @@ def load(package, folder, entry, extra=()):
     return module
 
 
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     """3本の `apply()` を通すだけの ctx。ログ・控えの書き方は本物を借りる。"""
 
     def __init__(self, folder):
@@ -81,36 +70,8 @@ class FakeCtx(object):
         self.out_dir = OUT_DIR
         self.state_dir = os.path.join(OUT_DIR, "state")
 
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def state_path(self, *parts):
-        path = os.path.join(self.state_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
     read_json = ml.ModContext.read_json
     write_json = ml.ModContext.write_json
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def warner(self, tag):
-        return ml.ModContext.warner(self, tag)
-
-    def once(self, write, *args, **kw):
-        return ml.ModContext.once(self, write, *args, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def superseded(self):
-        return False              # 検査の中で注入し直しは起きない（窓口の送り口の見張りが聞く）
 
     def wrap(self, target, **kw):
         def decorator(func):

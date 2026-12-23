@@ -141,7 +141,6 @@ ORDER_LIMIT = 1 + rules.MATERIAL_SLOTS
 STATE_DIRNAME = "craft_overhaul"
 IMAGE_MODULES = ("Embedding.get_similar_id", "__main__")
 IMAGE_FN = "get_similar_embedding_id"
-DETAIL_BOX = ("scripts.hud.new_hud", "ItemDetailBox")
 ABILITY_KEYS = {"dex": ("dexterity", "dex", "器用"), "int": ("intelligence", "int", "知力")}
 #: できた品の行に出さない属性。
 HIDDEN_ATTRIBUTES = ("item_detail", "売価", "買価")
@@ -171,16 +170,6 @@ def stat_text(stat):
     if stat.get("now") is not None:
         return t(STAT_FROM, label=label, now=stat["now"], lo=stat["lo"], hi=stat["hi"])
     return t(STAT_TEXT, label=label, lo=stat["lo"], hi=stat["hi"])
-
-
-class _BoxItem(object):
-    """ゲームの詳細の箱に渡す、所持品の品のウィジェットの代わり。箱は `item_instance` と品の属性を読む。"""
-
-    def __init__(self, item):
-        self.item_instance = item
-
-    def __getattr__(self, name):
-        return getattr(self.item_instance, name)
 
 
 def _items_of(inv, tries=5):
@@ -286,8 +275,7 @@ def apply(ctx):
 
     def worn_ids(app):
         """ゲームの装備の辞書にある品。作業台には置かせない（装備欄の MOD の品は `slot_ids`）。"""
-        player = player_of(app)
-        return rules.worn_ids(getattr(player, "equipments", None), items.inventory_of(player))
+        return equipment.worn_ids(player_of(app))
 
     def slot_ids(app):
         """装備欄（`333_`）に入っている品。持ち物の辞書に残っていても、位置は装備欄の座標なので並べない。"""
@@ -717,7 +705,7 @@ def apply(ctx):
         subtitle = [(t(SUBTITLE, dex=int(ability(app, "dex")), int=int(ability(app, "int"))), None),
                     (STARS.format(stars=stars_of(app)), window.GOLD)]
         return {"subtitle": subtitle, "flow": (any_placed and not view["result"], bool(cards)),
-                "grid": {"cols": GRID_COLS, "rows": GRID_ROWS, "cell": window.cell_px(), "items": grid_items},
+                "grid": {"cols": GRID_COLS, "rows": GRID_ROWS, "cell": panels.cell_px(), "items": grid_items},
                 "zones": zones, "text": view["text"], "text_hint": t(TEXT_HINT), "editable": not busy,
                 "forecast": forecast_model(app, put),
                 # 作った後、次の品を置くまで（置くと `result` が消えて見込みの帯に替わる）
@@ -833,21 +821,19 @@ def apply(ctx):
         """マウスを乗せた品の詳細の箱。ゲームの所持品の画面と同じ箱を作って返す。作れなければ None。"""
         app = ui.find_app()
         item = inventory(app).get(key) if app is not None else None
-        cls = getattr(sys.modules.get(DETAIL_BOX[0]), DETAIL_BOX[1], None)
-        if item is None or cls is None:
-            if cls is None and not view["box_failed"]:
-                view["box_failed"] = True
-                write("WARN hover: {} not found".format(DETAIL_BOX[1]))
+        if item is None:
             return None
         try:
-            box = cls()
-            box.update_content(_BoxItem(item))
-            return box
+            box = panels.item_detail(item)
         except Exception:
             if not view["box_failed"]:
                 view["box_failed"] = True
                 ctx.log_exc("craft: cannot make the item detail box")
             return None
+        if box is None and not view["box_failed"]:
+            view["box_failed"] = True
+            write("WARN hover: {} not found".format(panels.ITEM_DETAIL[1]))
+        return box
 
     def set_text(text):
         view["text"] = text if isinstance(text, str) else ""

@@ -305,10 +305,6 @@ check("位置の無い並びは pack と同じ",
       rules.arrange([((1, 4), None), ((2, 2), None), ((1, 1), None)], 4, 4) == rules.pack([(1, 4), (2, 2), (1, 1)], 4, 4))
 check("空は空", rules.arrange([], 4, 4) == [])
 check("方向の名前", rules.SLANT_NAMES == {rules.SAFE: "堅実", rules.KEEN: "標準", rules.BOLD: "大胆"})
-sword, armor = object(), object()
-worn = rules.worn_ids({"weapon": "12", "wearable": armor, "a": True, "b": None, "c": "999"}, {"12": sword, "13": armor})
-check("身に着けている品: ロード直後の id の文字列は持ち物から引き当てる", worn == {id(sword), id(armor)}, worn)
-check("身に着けている品: 辞書でなければ空", rules.worn_ids(None, {"12": sword}) == set())
 
 print("言語")
 # 入口は相対 import で同居のファイルを読むので、パッケージの名前を付け直して読む（ゲームは要らない）

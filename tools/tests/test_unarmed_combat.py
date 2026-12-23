@@ -20,9 +20,10 @@ import shutil
 import sys
 import types
 
+from modkit import BaseCtx, find_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-MODS_DIR = os.path.join(RUNTIME_DIR, "mods")
 OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "unarmed_combat"))
 STATE_DIR = os.path.join(OUT_DIR, "state")
 
@@ -39,17 +40,6 @@ def check(name, cond, detail=""):
     print(("  ok   " if cond else "  FAIL ") + name + ((" -- " + str(detail)) if detail and not cond else ""))
     if not cond:
         failures.append(name)
-
-
-def find_mod(suffix):
-    matches = sorted(name for name in os.listdir(MODS_DIR)
-                     if name.endswith(suffix) and os.path.isfile(os.path.join(MODS_DIR, name, "mod.json")))
-    if len(matches) != 1:
-        raise SystemExit("cannot find one *{} in {}: {}".format(suffix, MODS_DIR, matches))
-    folder = os.path.join(MODS_DIR, matches[0])
-    with io.open(os.path.join(folder, "mod.json"), encoding="utf-8") as fh:
-        entry = json.load(fh)["entry"]
-    return folder, os.path.join(folder, entry)
 
 
 def load(name, folder, path):
@@ -116,7 +106,7 @@ check("審判への一言は目印のある送信の末尾へ1度だけ",
 
 
 # ---------------------------------------------------------------- フック
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     _mod = "353_unarmed_combat"
     mod_name = _mod
 
@@ -139,24 +129,6 @@ class FakeCtx(object):
 
     read_json = ml.ModContext.read_json
     write_json = ml.ModContext.write_json
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        self.logs.append((level, msg))
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
-
-    def superseded(self):
-        return False
-
-    def wrap(self, target, **kw):
-        def decorator(func):
-            self.hooks[target] = func
-            return func
-        return decorator
 
 
 #: 英語の審判に足す籠手つきの1行（lang/en.json の文。前は MOD の言語ごとの表 NOTES に在った）。

@@ -22,6 +22,8 @@ import threading
 import time
 import types
 
+from modkit import BaseCtx
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
 MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "241_probe_world_bulk")
@@ -33,7 +35,6 @@ LOG_NAME = "world_bulk.log"
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-import instantale_modloader as ml                      # noqa: E402
 
 failures = []
 
@@ -202,33 +203,13 @@ def run_bulk(world_path, backend, stop=None):
 
 
 # ------------------------------------------------------------ 偽の ctx
-class FakeCtx(object):
+class FakeCtx(BaseCtx):
     _mod = "241_probe_world_bulk"
 
     def __init__(self, out_dir):
         self.out_dir = out_dir
         self.errors = []
         self.targets = []
-
-    def superseded(self):
-        return False
-
-    def out_path(self, *parts):
-        path = os.path.join(self.out_dir, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return path
-
-    def logger(self, name, **kw):
-        return ml.ModContext.logger(self, name, **kw)
-
-    def jsonl(self, name, **kw):
-        return ml.ModContext.jsonl(self, name, **kw)
-
-    def log(self, msg, level="INFO"):
-        pass
-
-    def log_exc(self, msg):
-        self.errors.append(msg)
 
     def wrap(self, target, **kw):
         """本物と同じく、対象を差し替えて `func(orig, ...)` を呼ばせる（無い対象は飛ばす）。"""
