@@ -63,7 +63,7 @@ scripts.llm.llm_manager:*                                                    プ
 | 送信関数 | `send_request(manager_name, message, structure, model=None, max_tokens=30000, timeout=None)` | 同じ |
 | クライアント | `google.genai` の `Client` | `openai.OpenAI` / `anthropic.Anthropic` |
 | 既定のモデル | `gemini-3.5-flash` | `gpt-5.4-nano` / `claude-sonnet-5` |
-| 応答の受信 | ストリーミング（`_stream_and_collect`）。スキーマに合わない部分だけを最大3回まで修復する | API の構造化出力を使う。修復はしない |
+| 応答の受信 | ストリーミング（`_stream_and_collect`）。スキーマに合わない部分だけを最大3回まで修復する | API の構造化出力を使う。Claude だけは、検証を通らない応答を合計3回まで送り直す（「送信と待ち」） |
 | スキーマの説明 | プロンプトにも追加する（`SCHEMA_IN_PROMPT = True`） | 追加しない |
 
 - 任意の OpenAI 互換サーバー: `config.json` の `cloud_model_setting.any_server` の `base_url` と `models` へ、`openai.OpenAI` の `beta.chat.completions.parse` で送信する。既定の送信先は `http://localhost:1234/v1`。スキーマは `response_format` で渡され、プロンプトには含まれない
@@ -112,6 +112,13 @@ scripts.llm.llm_manager:*                                                    プ
 - 送信スレッドが例外で終了すると、再実行のボタンを押すまで待機が続く。ボタンは同じ内容を再送するので、再送で解消しないエラーでは再び待機したままになる
 - `should_give_up` は 4xx でも `False` を返し、最大32回まで再送する。ローダの `stalls` は、4xx なら3回目で再送を打ち切り、行動を中断させる（TECH.md [§5.12](../tech/jobs.md#512-ワーカースレッドが異常終了したときの待機instantale_modloaderstalls)）
 - `timeout` を渡しても待機は打ち切られない。制限時間を過ぎても、応答が完了するまで待つ（VERIFICATION.md [§3.101](../verification/3.101.md)）
+
+Claude の構造化出力は `scripts.llm.claude_structured:request_structured` が送る。`max_tokens` は 16384（VERIFICATION.md [§3.178](../verification/3.178.md)）。
+
+| 応答 | 動作 |
+|---|---|
+| `stop_reason` が `refusal` / `max_tokens` | 再送せずに `StructuredOutputError` を送出する。ワールドの生成中なら、生成ごと失敗する。`max_tokens` は `136_` が上限を広げ、1回だけ再送する（VERIFICATION.md [§3.71](../verification/3.71.md)） |
+| JSON が返却型の検証を通らない（`schema_enforcement_failed` で途切れた応答を含む） | 検証の誤りをプロンプトに添えて再送する。送信は合計3回までで、3回とも通らなければ `StructuredOutputError` |
 
 ## 依頼1件に関わるリクエスト
 

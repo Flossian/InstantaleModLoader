@@ -165,6 +165,23 @@ so if a returned number is outside the range, it is moved to the edge of the ran
 It works even when the swap target is `off`.
 The log shows lines `const->enum` and `clamped to the type's range`.
 
+### Reducing failures from Claude replies being cut off
+
+With models that cannot turn thinking off (Opus 5.6, Sonnet 5.6 and others), a long reply such as town generation can be cut off midway.
+The game does not resend a reply cut off at the length limit (`max_tokens`), so during world generation the whole generation fails.
+Thinking, and output that is rewritten inside the API and never returned, also count toward the limit, so this happens even when the reply is shorter than the limit.
+
+This MOD does two things.
+
+- When sending to a model that cannot turn thinking off, it raises the limit from 16384 to 32768
+- If the reply is still cut off, it sends the same request once more with a limit of 32768 (this one applies to every Claude model)
+
+Both apply only to requests that ask for an answer in JSON form.
+They work even when the swap target is `off`.
+Raising the limit alone does not cost more.
+When a request is sent again, the cut-off reply is also billed (the in-game cost display does not include it).
+The log shows lines `max_tokens 16384->32768` and `reply cut at max_tokens`.
+
 ### Fixing missing replies for shop stock and the epilogue with Gemini and Claude
 
 The game without the MOD has four requests that are built and sent with only a system role.
@@ -267,6 +284,7 @@ The game's in-game cost display includes the discount for hits but does not incl
 | The model is not swapped | Whether the log has lines `cloud model override: [...]`. If not, the game's provider and the side you set in this MOD do not match (see "What to choose in the game"), or the game is running on a local LLM |
 | The API says it does not know the model name | The spelling in the "Model not in the list" field. Also check whether the API key's side can use that model |
 | Retry Request stays on screen with Claude and quests are not created | Whether the log has a line `grammar too large; sent with`. If `grammar still too large` appears, the grammar was still too large even after the replacement. Report it with the prompt kind (such as `random_quest_generator` in the log) |
+| World generation with Claude fails with `Claude JSON generation stopped: max_tokens` | Whether the log has a line `reply cut at max_tokens again`. If it does, the second reply was cut off too. Generate again, lower the effort, or use a model that can turn thinking off, such as Haiku 5.5 |
 | With Gemini and Claude, shop stock, the epilogue or the free facility summary does not come back | Whether the log has a line `inserted user role`. If not, the sending module's name contains neither `gemini` nor `claude`. Requests other than the four above are out of scope (in the game's `output_data` records, those four were the only ones without a user role; 85 kinds were checked) |
 | No reply to "Let's be family", and a 400 with `Requests ending with a model turn` or `assistant message prefill` appears | Whether the log has a line `appended user turn`. If not, this MOD is disabled |
 | You used `406_user_role_fix` in an earlier version | It was merged into this MOD. 406 is disabled as merged. If you had turned this MOD off and used only 406, enable this MOD |
@@ -278,4 +296,4 @@ The game's in-game cost display includes the discount for hits but does not incl
 | With Gemini, `429 You exceeded your current quota` appears and Retry Request comes up | The Gemini API key's quota is used up. The free tier has a daily limit on requests per model (20 for Gemini 4 Hydrogen), and Gemini 4 Carbon cannot be used on the free tier. The error message appears on the `stall guard` line in the log. Wait until the next day, swap to a different model, or use a key on a paid tier |
 | The in-game cost display is wrong | This is by design. The price is calculated with the unit price of the model the game chose (it is display only and does not affect actual billing) |
 
-<!-- ja-source: 0=da39a3ee5e 1=d6e48609b7 2=dc2021932c 3=e0050b8d5e 4=b3cd4b034a 5=a510348983 6=b79ea4a2ad 7=1570fafab8 8=31d5a4e3b5 9=11d62dc768 10=2c9a61f0f4 11=6f5d7b9bcd 12=ce261814b2 13=c91358fd81 14=b2b98fe072 15=cfb1537beb 16=3bb9d6396f 17=032cf428aa 18=5960a3738f 19=435adc9437 -->
+<!-- ja-source: 0=da39a3ee5e 1=d6e48609b7 2=dc2021932c 3=e0050b8d5e 4=b3cd4b034a 5=a510348983 6=b79ea4a2ad 7=1570fafab8 8=31d5a4e3b5 9=11d62dc768 10=2c9a61f0f4 11=6f5d7b9bcd 12=544bcdf2b7 13=ce261814b2 14=c91358fd81 15=b2b98fe072 16=cfb1537beb 17=3bb9d6396f 18=032cf428aa 19=5960a3738f 20=d34ebdc600 -->

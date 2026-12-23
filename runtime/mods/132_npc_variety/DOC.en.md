@@ -14,9 +14,10 @@ This MOD draws values from a table for each person and passes them.
 - The order of the axes is shuffled, and 3 each are passed for personality and background (if all are passed, the opening comes to lean toward the words in the table)
 - The distinctive feature (a scar across the face, an eyepatch, a tattoo, a missing arm) is given to only 25% of people. Details such as a chipped front tooth or short fingers cannot be drawn differently by the LLM or the image generation, so they are not in the table
 - It is passed as sentences joined with full stops, with a note that says not to write headings or `=` (if passed in key=value form, `髪=…` (hair=...) appears in the text as it is)
-- Town generation names and passes the 5 owners of the required facilities, the owners of other facilities (blacksmith, specialty shop, underworld office, free facility and so on), 4 residents and 3 adventurers by number.
+- Town generation names and passes the 5 owners of the required facilities, the owners of other facilities (blacksmith, specialty shop, underworld office, free facility and so on) and 3 adventurers by number.
   For the owners of other facilities, that is 2 in a village, 3 in a town and 4 in a city (version 7).
-  Any surplus is discarded
+  Any surplus is discarded.
+  The "residents" the AI writes (people who are neither facility owners nor adventurers) are not named, because the game never adds them to the world (version 8)
 
 ```text
 【この人物について決まっていること】
@@ -103,7 +104,7 @@ The format is `{"look": {"axis": ["phrase", ...]}, "personality": {...}, "descri
 - `{"rows": [...], "drops": {"phrase": ["axis name"]}}`: if that phrase is drawn, the axes after it are omitted. It can cross sections
   (the bundled table omits "hairstyle" for `髪は短く刈っている` (hair cropped short), and "family", "former occupation" and "current worry" of the background for `まだ子どもと言ってよい年頃` (an age you could still call a child))
 - `{"rows": [...], "not_for": {"owner": ["phrase"]}}`: that role is not given that phrase.
-  The roles are `owner` (owner of a facility) / `resident` / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
+  The roles are `owner` (owner of a facility) / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
   (the bundled table does not show children's ages for facility owners, and does not attach the age axis to single generation, because it would conflict with an overview such as "middle-aged man").
   If you have copied a table from version 2 or earlier into `seeds.json` and are editing it, it has no `player` line, so the protagonist also gets age and reputation in town
 
@@ -131,10 +132,9 @@ Phrases you write yourself are not rewritten to fit the world and are used exact
 | Number of personality axes | Default 3. 6 is all |
 | Number of background seeds | Default 3. 9 is all |
 | Owners of other facilities seeded per town | Default 4. Up to 2 in a village, 3 in a town and 4 in a city, never more than this number. 0 attaches none |
-| Residents seeded per town | Default 4 |
 | Adventurers seeded per town | Default 3 (the number the game without MODs makes) |
 | How many characters have another side (%) | Default 100 (the proportions in the table above). 200 doubles it, 0 turns it off |
-| Ties between residents per town | Default 2. At most one pair per four residents. 0 makes none |
+| Ties between residents per town | Default 2. At most one pair per four facility owners and adventurers. 0 makes none |
 | Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
 | Fit the table to the world | Default ON. When OFF, no requests are made and the bundled phrases are used as they are |
 | Log the seeds | Default ON. `[SEED]`, `[TWIST]`, `[TIE]` and `[TALK]` in `out\npc_variety.log` |
@@ -146,7 +146,7 @@ Phrases you write yourself are not rewritten to fit the world and are used exact
 | Nothing changes | Does `[SEED]` appear in `out\npc_variety.log`? If not, check in the `[TABLE]` line whether the table can be read, and in `armed on` in `modloader.log` whether the hook is applied |
 | A format such as `髪=` (hair=) appears in the text as it is | Check that no `=` or heading words are in the table's phrases. It does not happen with the bundled table |
 | Only old people or children come out | Thin out the "apparent age" axis in `seeds.json` (reduce the phrases, or thin them with `chance`) |
-| A child official appears | It does not with the bundled table (`not_for`). A teenage shopkeeper does. If you do not want it for adventurers and residents either, add that role to `not_for` |
+| A child official appears | It does not with the bundled table (`not_for`). A teenage shopkeeper does. If you do not want it for adventurers either, add that role to `not_for` |
 | Too many or too few people with scars or eyepatches | Change the `chance` of "distinctive feature" (default 25) |
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
 | Too many or too few dangerous characters | Change "How many characters have another side". To change each kind, edit `rates` in `twists.en.json` |
@@ -154,4 +154,4 @@ Phrases you write yourself are not rewritten to fit the world and are used exact
 | Characters already in the world do not change | It only affects newly born characters. In a world whose residents are already made, only characters added from now on change |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
-<!-- ja-source: 0=da39a3ee5e 1=624d8774f7 2=100d9183fe 3=c9ee56e485 4=6965dc991a 5=4ac45e1339 6=61e7633fd0 7=453ed7e3d2 -->
+<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=100d9183fe 3=c9ee56e485 4=6965dc991a 5=3f895983d0 6=b1eab19cd9 7=6e7ebb3a53 -->

@@ -1563,9 +1563,10 @@ This MOD draws values from a table for each person and passes them.
 - The order of the axes is shuffled, and 3 each are passed for personality and background (if all are passed, the opening comes to lean toward the words in the table)
 - The distinctive feature (a scar across the face, an eyepatch, a tattoo, a missing arm) is given to only 25% of people. Details such as a chipped front tooth or short fingers cannot be drawn differently by the LLM or the image generation, so they are not in the table
 - It is passed as sentences joined with full stops, with a note that says not to write headings or `=` (if passed in key=value form, `髪=…` (hair=...) appears in the text as it is)
-- Town generation names and passes the 5 owners of the required facilities, the owners of other facilities (blacksmith, specialty shop, underworld office, free facility and so on), 4 residents and 3 adventurers by number.
+- Town generation names and passes the 5 owners of the required facilities, the owners of other facilities (blacksmith, specialty shop, underworld office, free facility and so on) and 3 adventurers by number.
   For the owners of other facilities, that is 2 in a village, 3 in a town and 4 in a city (version 7).
-  Any surplus is discarded
+  Any surplus is discarded.
+  The "residents" the AI writes (people who are neither facility owners nor adventurers) are not named, because the game never adds them to the world (version 8)
 
 ```text
 【この人物について決まっていること】
@@ -1652,7 +1653,7 @@ The format is `{"look": {"axis": ["phrase", ...]}, "personality": {...}, "descri
 - `{"rows": [...], "drops": {"phrase": ["axis name"]}}`: if that phrase is drawn, the axes after it are omitted. It can cross sections
   (the bundled table omits "hairstyle" for `髪は短く刈っている` (hair cropped short), and "family", "former occupation" and "current worry" of the background for `まだ子どもと言ってよい年頃` (an age you could still call a child))
 - `{"rows": [...], "not_for": {"owner": ["phrase"]}}`: that role is not given that phrase.
-  The roles are `owner` (owner of a facility) / `resident` / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
+  The roles are `owner` (owner of a facility) / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
   (the bundled table does not show children's ages for facility owners, and does not attach the age axis to single generation, because it would conflict with an overview such as "middle-aged man").
   If you have copied a table from version 2 or earlier into `seeds.json` and are editing it, it has no `player` line, so the protagonist also gets age and reputation in town
 
@@ -1680,10 +1681,9 @@ Phrases you write yourself are not rewritten to fit the world and are used exact
 | Number of personality axes | Default 3. 6 is all |
 | Number of background seeds | Default 3. 9 is all |
 | Owners of other facilities seeded per town | Default 4. Up to 2 in a village, 3 in a town and 4 in a city, never more than this number. 0 attaches none |
-| Residents seeded per town | Default 4 |
 | Adventurers seeded per town | Default 3 (the number the game without MODs makes) |
 | How many characters have another side (%) | Default 100 (the proportions in the table above). 200 doubles it, 0 turns it off |
-| Ties between residents per town | Default 2. At most one pair per four residents. 0 makes none |
+| Ties between residents per town | Default 2. At most one pair per four facility owners and adventurers. 0 makes none |
 | Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
 | Fit the table to the world | Default ON. When OFF, no requests are made and the bundled phrases are used as they are |
 | Log the seeds | Default ON. `[SEED]`, `[TWIST]`, `[TIE]` and `[TALK]` in `out\npc_variety.log` |
@@ -1695,7 +1695,7 @@ Phrases you write yourself are not rewritten to fit the world and are used exact
 | Nothing changes | Does `[SEED]` appear in `out\npc_variety.log`? If not, check in the `[TABLE]` line whether the table can be read, and in `armed on` in `modloader.log` whether the hook is applied |
 | A format such as `髪=` (hair=) appears in the text as it is | Check that no `=` or heading words are in the table's phrases. It does not happen with the bundled table |
 | Only old people or children come out | Thin out the "apparent age" axis in `seeds.json` (reduce the phrases, or thin them with `chance`) |
-| A child official appears | It does not with the bundled table (`not_for`). A teenage shopkeeper does. If you do not want it for adventurers and residents either, add that role to `not_for` |
+| A child official appears | It does not with the bundled table (`not_for`). A teenage shopkeeper does. If you do not want it for adventurers either, add that role to `not_for` |
 | Too many or too few people with scars or eyepatches | Change the `chance` of "distinctive feature" (default 25) |
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
 | Too many or too few dangerous characters | Change "How many characters have another side". To change each kind, edit `rates` in `twists.en.json` |
@@ -2252,6 +2252,23 @@ so if a returned number is outside the range, it is moved to the edge of the ran
 It works even when the swap target is `off`.
 The log shows lines `const->enum` and `clamped to the type's range`.
 
+##### Reducing failures from Claude replies being cut off
+
+With models that cannot turn thinking off (Opus 5.6, Sonnet 5.6 and others), a long reply such as town generation can be cut off midway.
+The game does not resend a reply cut off at the length limit (`max_tokens`), so during world generation the whole generation fails.
+Thinking, and output that is rewritten inside the API and never returned, also count toward the limit, so this happens even when the reply is shorter than the limit.
+
+This MOD does two things.
+
+- When sending to a model that cannot turn thinking off, it raises the limit from 16384 to 32768
+- If the reply is still cut off, it sends the same request once more with a limit of 32768 (this one applies to every Claude model)
+
+Both apply only to requests that ask for an answer in JSON form.
+They work even when the swap target is `off`.
+Raising the limit alone does not cost more.
+When a request is sent again, the cut-off reply is also billed (the in-game cost display does not include it).
+The log shows lines `max_tokens 16384->32768` and `reply cut at max_tokens`.
+
 ##### Fixing missing replies for shop stock and the epilogue with Gemini and Claude
 
 The game without the MOD has four requests that are built and sent with only a system role.
@@ -2354,6 +2371,7 @@ The game's in-game cost display includes the discount for hits but does not incl
 | The model is not swapped | Whether the log has lines `cloud model override: [...]`. If not, the game's provider and the side you set in this MOD do not match (see "What to choose in the game"), or the game is running on a local LLM |
 | The API says it does not know the model name | The spelling in the "Model not in the list" field. Also check whether the API key's side can use that model |
 | Retry Request stays on screen with Claude and quests are not created | Whether the log has a line `grammar too large; sent with`. If `grammar still too large` appears, the grammar was still too large even after the replacement. Report it with the prompt kind (such as `random_quest_generator` in the log) |
+| World generation with Claude fails with `Claude JSON generation stopped: max_tokens` | Whether the log has a line `reply cut at max_tokens again`. If it does, the second reply was cut off too. Generate again, lower the effort, or use a model that can turn thinking off, such as Haiku 5.5 |
 | With Gemini and Claude, shop stock, the epilogue or the free facility summary does not come back | Whether the log has a line `inserted user role`. If not, the sending module's name contains neither `gemini` nor `claude`. Requests other than the four above are out of scope (in the game's `output_data` records, those four were the only ones without a user role; 85 kinds were checked) |
 | No reply to "Let's be family", and a 400 with `Requests ending with a model turn` or `assistant message prefill` appears | Whether the log has a line `appended user turn`. If not, this MOD is disabled |
 | You used `406_user_role_fix` in an earlier version | It was merged into this MOD. 406 is disabled as merged. If you had turned this MOD off and used only 406, enable this MOD |

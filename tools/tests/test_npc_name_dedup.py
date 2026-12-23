@@ -743,6 +743,24 @@ write_hook(write_area, live_world, "12")
 check("一括生成の外の書き込みは触らない", live_world["npcs"]["11"]["name"] == "セリム",
       live_world["npcs"]["11"])
 
+# ゲームは一括生成の開始の後にモジュールを読み込み、ローダが MOD を適用し直す。
+# 本体のフックは前の世代のまま走り、書き込みは新しい世代のフックが受ける
+renewed = {"npcs": {"4": {"name": "セリム・オーウェン", "id": "4", "category": "young man"}}}
+
+
+def run_renewed(self, *args, **kwargs):
+    fresh_ctx = setup({"EPITHET_CHANCE": 0})[1]
+    fresh_ctx.hooks["save_area_json:write_area_data_to_world_dict"](write_area, renewed, "12")
+
+
+bulk_hook(run_renewed, app, "path", None, None)
+check("一括生成の途中で MOD が適用し直されても、新しい住人を直す",
+      renewed["npcs"]["11"]["name"] in ROSTER_NAMES, renewed["npcs"]["11"])
+after_world = {"npcs": {"4": {"name": "セリム・オーウェン", "id": "4"}}}
+setup({"EPITHET_CHANCE": 0})[1].hooks["save_area_json:write_area_data_to_world_dict"](write_area, after_world, "12")
+check("一括生成が終わった後の書き込みは触らない", after_world["npcs"]["11"]["name"] == "セリム",
+      after_world["npcs"]["11"])
+
 # ============================================================ 名簿は言語ごと（版11）
 print("\n-- 英語の世界の名簿 --")
 from instantale_modloader import i18n  # noqa: E402

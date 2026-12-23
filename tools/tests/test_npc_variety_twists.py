@@ -204,7 +204,7 @@ def test_prompt():
     texts, seeds, plans = town(3)
     labels = [label for label, _line in seeds]
     before = [label for label, _l in mod.inject(TOWN, SEEDS["ja"], random.Random(3), lang="ja")[1]]
-    check("人数は前の版と同じ", len(labels) == len(before) == 16, (len(labels), len(before)))
+    check("裏の顔の有無で人数は変わらない", len(labels) == len(before) == 12, (len(labels), len(before)))
     check("裏の事務所の主を分けて名指しし、それ以外の並びから外す", labels[5].startswith("underworld_office の owner")
           and not any("underworld_office" in label for label in labels[6:]), labels[5:9])
     check("添え書きは「ここに無い人物は自由でよい」で終わる", (mod.FOOT_TWIST + mod.FOOT_WORLD + mod.FOOT_TOWN_TAIL) in texts[2])
@@ -251,7 +251,7 @@ def test_finish():
     for name, build in (("辞書", lambda v: v), ("実体", obj)):
         result = build(answer_for(None, json.loads(json.dumps(people))))
         keys = [k for k, _p in T.town_people(result, dict(mod.TOWN_OWNERS))]
-        check("{}: 人物の対応付け".format(name), keys == ["inn", "underworld", "other1", None, "other2", "resident1", "resident2",
+        check("{}: 人物の対応付け".format(name), keys == ["inn", "underworld", "other1", None, "other2",
                                                   "adventurer1", "adventurer2"], keys)
     check("裏の事務所を分けない時は、それ以外の主に数える",
           [k for k, _p in T.town_people(answer_for(None, people), dict(mod.TOWN_OWNERS), False)][1:3] == ["other1", "other2"])
@@ -275,6 +275,14 @@ def test_finish():
     me, you = person("甲", "若い冒険者"), person("乙", "機械人形の給仕")
     T.finish([("a", me), ("b", you)], {"a": plan, "b": plan}, "ja", line)
     check("種類が書かれていない人物の紹介文にだけ種類を補う", me["description"] == "若い冒険者。機械人形の一人。" and you["description"] == "機械人形の給仕", (me, you))
+    names = ["人間", "獣人", "機械人形"]
+    for text, more in (("店を営む猫の獣人", 0), ("騒ぎを嫌う人間の女性", 0), ("人間の若い男の姿をした給仕", 0), ("人間嫌いの店主", 1), ("無口な店主", 1)):
+        me = person("甲", text)
+        T.finish([("a", me)], {"a": plan}, "ja", line, names)
+        check("別の種類で書かれた人物に種類を補わない: {}".format(text), me["description"].count("機械人形の一人") == more, me)
+    me = person("A", "A human woman who runs the inn", "Calm")
+    T.finish([("a", me)], {"a": plan}, "en", "One of the {}".format, ["Human", "Doll"])
+    check("英語: 別の種類で書かれた人物に種類を補わない", me["description"] == "A human woman who runs the inn", me)
     me = dict(person("甲", "機械人形の少女。幼い頃に捨てられた"), category="teenage girl", look_description="十代半ばに見える少年のような体",
               image_generation_prompt="1girl, teenage girl, red hair")
     T.finish([("a", me)], {"a": plan}, "ja", line)
@@ -300,7 +308,7 @@ def test_finish():
 
 
 def npc(name, category="young man", area="7"):
-    return {"name": name, "category": category, "personality": "陽気", "profile": "", "initial_location": {"area": area}}
+    return {"name": name, "category": category, "personality": "陽気", "description": "", "initial_location": {"area": area}}
 
 
 def test_ties():
@@ -386,12 +394,17 @@ def test_world():
             if fail["kinds"]:
                 fail["kinds"] -= 1
                 return None
-            return {"mature": "no", "kinds": [dict(kind("人間", 50), human_look="yes", adventurer="yes", gentle="no", adult="no"),
-                                              dict(kind("玩具", 50), human_look="no", adventurer="no", gentle="no", adult="no")]}
+            return {"mature": False, "kinds": [kind("人間", 50), kind("玩具", 50, human=False, adventurer=False)]}
         rows = [json.loads(line) for line in message[1]["content"].splitlines() if line.startswith("{")]
         return {"rows": [dict(r, a=r["a"] + "改", b=r.get("b", "") + "改", only="") for r in rows]}
 
-    llm.ask, llm.create_structure = ask, lambda ctx, name, fields, **kw: type(name, (), {})
+    shapes = {}
+
+    def create(ctx, name, fields, **kw):
+        shapes[name] = {key: value[0] for key, value in fields.items()}
+        return type(name, (), {})
+
+    llm.ask, llm.create_structure = ask, create
     try:
         ctx, notes = Ctx(folder), []
         extra = mod.Tables(MOD_DIR, notes.append)
@@ -407,6 +420,9 @@ def test_world():
         check("住人の種類の答えを待ってから町を作る", [k["name"] for k in got["fit"].kinds] == ["人間", "玩具"], notes)
         store["rows_worker"].drain(20)
         axes = extra.axes("ja")
+        kinds = dict(shapes.get("NpcVarietyKind") or {}, mature=(shapes.get("NpcVarietyKinds") or {}).get("mature"))
+        check("はい・いいえは真偽値で受ける（文字列だとローカルのモデルが書き続ける）",
+              all(kinds.get(k) is bool for k in ("human_look", "adventurer", "gentle", "adult", "mature")), kinds)
         check("軸ごとに1回ずつ聞く（裏の顔8・来歴9）", len(axes) == 17 and sum(m == W.MANAGER_ROWS for m, *_ in asked) == 17,
               (len(axes), len(asked)))
         check("概要を渡し、埋め所が残っていない", all(OVERVIEW in m[0]["content"] and not re.search(r"\{(overview|language|samples)\}", m[0]["content"])
@@ -489,17 +505,20 @@ def test_route():
         reply = Obj(speech_style="粗野", skills=[])
         send("npc_detail_generater", [about[0], {"role": "user", "content": "【甲の情報】\n- 性格: 一人称は「余」\n"}], reply=reply)
         check("口調の決めてある人物には付けない", reply.speech_style == "粗野")
-        hook = ctx.hooks["save_area_json:write_area_data_to_world_dict"]
-        world = {"world_data": {"name": "箱庭", "overview": "x"}, "npcs": {"0": npc("前から居る人")}}
-
-        def write(world_dict, area_id):
-            world_dict["npcs"].update({str(i): npc("人{}".format(i)) for i in range(1, 10)})
-            world_dict["npcs"]["50"] = npc("別の町の人", area="8")
-            return "ok"
-
-        check("因縁: 元の戻り値を返す", hook(write, world, "7") == "ok")
-        changed = [c for c, e in world["npcs"].items() if e["personality"] != "陽気"]
-        check("因縁: 新しく書かれたその町の人だけに付く", len(changed) == 4 and not {"0", "50"} & set(changed), changed)
+        for kind in ("実体", "辞書"):
+            named = lambda name: dict(person(""), name=name, category="young man", personality="陽気")      # noqa: E731
+            result = answer_for(None, {"wards": [("inn", named("宿")), ("guild", named("ギ")), ("general_store", named("雑"))],
+                                       "residents": [named("住{}".format(i)) for i in range(4)],
+                                       "adventurers": [named("冒{}".format(i)) for i in range(3)]})
+            result = obj(result) if kind == "実体" else result
+            send("create_settlement_detail", turns(TOWN), reply=result)
+            people = dict((T.field(p, "name"), T.field(p, "personality")) for _k, p in T.town_people(result, dict(mod.TOWN_OWNERS)))
+            tied = [name for name, text in people.items() if any(other in text for other in people if other != name)]
+            check("{}: 最初の町でも、返答の段階で因縁が双方に付く".format(kind), len(tied) == 2, people)
+            residents = [T.field(p, "personality") for p in T.field(result, "residents")]
+            check("{}: ワールドに入らない住人には何も足さない".format(kind), residents == ["陽気"] * 4, residents)
+        check("ワールドに入らない住人をプロンプトで名指ししない", "residents の" not in sent[-1][-1]["content"]
+              and "adventurers の3人目" in sent[-1][-1]["content"])
         check("例外なし（全部通した後）", not ctx.errors, ctx.errors)
     finally:
         ui.find_app, mod.WORLD_FIT, mod.TALK_RATE = old

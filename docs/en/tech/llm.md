@@ -313,6 +313,7 @@ It returns None if no response can be obtained, for example because of a communi
 | `write` | The MOD's log function. Writes one line with the elapsed time (seconds) and the result |
 
 - Do not use `Literal` in the type. A `Literal[]` with no choices raises `AssertionError` when the type is created, and the game crashes if it is not caught. Receive `str`, and check on the receiving side whether it is a valid choice
+- Receive yes/no fields as `bool`. If they are received as `str`, a local model may keep writing text until it is cut off by `max_tokens` (VERIFICATION.md [§3.178](../../verification/3.178.md))
 - It does not abort because local generation speed differs several times depending on the GPU. Aborting would keep the MOD's feature from ever working in a slow environment (VERIFICATION.md [§3.101](../../verification/3.101.md))
 - A MOD that calls the send function directly must not abort either
 
@@ -444,4 +445,4 @@ text_filters.on_shown(owner, ctx, fn, write=write)   # read-only registration. f
 
 The test is `test_text_filters.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=8b9e9e4c3f 2:3.3.42=d8a90ada4c 3=0ef702125c 4=7e1cd6bb14 5=3e660f5238 6=770dbdc6a4 7=02fa27dcff 8=a3be1fe65d 9=58ecd485d3 10:5.3=50900a59e2 11=5fa14d7d82 12=7f3c1d6f3d 13=854cffef74 14=305bd3daa9 15=3fa42e893e 16=1560a9ed46 17=262fad789a 18=65e09ff9bc 19=963bcf73af 20=59948d753b 21:3.3.31=b8d8eeadea -->
+<!-- ja-source: 0=da39a3ee5e 1=8b9e9e4c3f 2:3.3.42=d8a90ada4c 3=0ef702125c 4=7e1cd6bb14 5=3e660f5238 6=770dbdc6a4 7=02fa27dcff 8=a3be1fe65d 9=58ecd485d3 10:5.3=50900a59e2 11=5fa14d7d82 12=7f3c1d6f3d 13=854cffef74 14=305bd3daa9 15=3fa42e893e 16=1560a9ed46 17=6c721545fb 18=65e09ff9bc 19=963bcf73af 20=59948d753b 21:3.3.31=b8d8eeadea -->

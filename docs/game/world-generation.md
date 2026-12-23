@@ -80,6 +80,7 @@ scripts.llm.batch_worker（RequestWorker / batch_requests）   送信の失敗�
 - 「中断する」は `stop_event` を設定する。次に実行すると、残りのタスクから再開する
 - タスクは1件ずつ順に実行される。生成したものに応じて、残りのタスクが増える
 - 住人は `save_area_json:write_area_data_to_world_dict` が生データへ書き込む。キャラクターのオブジェクトの生成（`World.generate_character`）は呼ばれない
+- ワールドの生成で作られる最初の町は `write_area_data_to_world_dict` を通らない（`save_world_json:generate_new_world` が直接書き込む。VERIFICATION.md [§3.178](../verification/3.178.md)）
 - MOD によるプロンプトの書き換えは適用される（VERIFICATION.md [§3.100](../verification/3.100.md)）
 
 `progress(state)` はどのスレッドから呼んでもよい。

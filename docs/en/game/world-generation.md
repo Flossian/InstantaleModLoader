@@ -80,6 +80,7 @@ scripts.llm.batch_worker (RequestWorker / batch_requests)   raises send failures
 - "Stop" (`中断する`) sets `stop_event`. The next run resumes from the remaining tasks
 - Tasks are executed one at a time, in order. Depending on what is generated, the number of remaining tasks increases
 - Residents are written into the raw data by `save_area_json:write_area_data_to_world_dict`. Creation of the character objects (`World.generate_character`) is not called
+- The first town, made during world generation, does not go through `write_area_data_to_world_dict` (`save_world_json:generate_new_world` writes it directly. VERIFICATION.md [§3.178](../../verification/3.178.md))
 - Prompt rewrites by MODs are applied (VERIFICATION.md [§3.100](../../verification/3.100.md))
 
 `progress(state)` may be called from any thread.
@@ -247,4 +248,4 @@ The openings of the role sentence:
 - An `- エリア:` (area) item follows `【共通世界観】` only in `create_settlement_detail`. In the other two, `【予め指定済みの設定】` (preset settings) and `【手順】` (procedure) come right after. In `create_story` there are also line breaks inside the item
 - The area item (one base per area) is an explanation of the game's mechanics, not of the world setting
 
-<!-- ja-source: 0=da39a3ee5e 1=fd2ed84d61 2:2.27=56d4569612 3=c6776fceb4 4=df9801faba 5=8467fc27a5 6=a2e0708581 7:2.35=ef9da0a0a5 8=f06ed8fde5 9=95e79b91b5 10=85bb8f65cb 11=ab17c5b5f9 12=b2f81a1c4a 13=5950f25707 14=c0a8644738 15:2.36=05848eb769 -->
+<!-- ja-source: 0=da39a3ee5e 1=fd2ed84d61 2:2.27=56d4569612 3=c6776fceb4 4=df9801faba 5=8467fc27a5 6=fa3a7464f8 7:2.35=ef9da0a0a5 8=f06ed8fde5 9=95e79b91b5 10=85bb8f65cb 11=ab17c5b5f9 12=b2f81a1c4a 13=5950f25707 14=c0a8644738 15:2.36=05848eb769 -->

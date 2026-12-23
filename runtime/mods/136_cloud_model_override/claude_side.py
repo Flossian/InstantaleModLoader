@@ -28,6 +28,19 @@ SDK が説明文へ書き移した `const` も、送る前に `enum` へ戻す�
 同じく書き移された数の範囲（`minimum` / `maximum` / `maxItems`）は API が縛らないので、
 応答をゲームの型で読む前に範囲へ寄せる（`claude_bounds.py`）。
 差し替えもキャッシュも切っていても、この3つは効かせる。
+
+## 返答が途中で切れるとき
+
+ゲームは型のある頼みを `max_tokens` 16384 で送り、`stop_reason` が `max_tokens` なら送り直さずに失敗させる
+（世界の生成なら生成ごと。VERIFICATION.md §3.178）。
+思考を切れないモデルでは、思考と、型に合わず API の中で捨てられた出力も上限に数えられるので、
+返答が短くても切れることがある。手当ては2段。
+
+  * 思考を切れないモデルへ送るときは、上限を `ROOM_TOKENS` まで広げる（`widen`）
+  * それでも切れたら、上限を広げて1回だけ送り直す（`CutWatch`。どのモデルでも）
+
+`schema_enforcement_failed` はゲームが合計3回まで送るので触らない。
+どちらも、差し替えを切っていても効かせる。
 """
 
 from instantale_modloader import frames, i18n
@@ -81,6 +94,10 @@ TRAITS = (
                           "between_tools": False, "off_upto_high": False,
                           "no_forced": False, "effort": False}),
 )
+
+#: 型のある頼みの `max_tokens` をここまで広げる（ゲームは 16384）。
+#: SDK の待ちの上限（ストリームでない送信は10分）に収まる大きさにしてある。
+ROOM_TOKENS = 32768
 
 #: キャッシュの設定値 -> cache_control の ttl（None は API の既定の5分）。
 CACHE_TTL = {"5m": None, "1h": "1h"}
@@ -156,6 +173,8 @@ def fix(body, target, effort):
         body["tool_choice"] = new
         changed.append("tool_choice {}->auto".format(choice.get("type")))
 
+    changed += widen(body, target)
+
     config = body.get("output_config")
     if found["effort"]:
         if effort != "keep":
@@ -173,6 +192,47 @@ def fix(body, target, effort):
             del body["output_config"]
         changed.append("-effort")
     return changed
+
+
+def widen(body, model, always=False):
+    """型のある頼みの `max_tokens` を `ROOM_TOKENS` まで広げる。書き換えた項目名の列を返す。
+
+    広げるのは思考を切れないモデルだけ（`always` ならどのモデルでも）。もう足りていれば触らない。
+    """
+    limit = body.get("max_tokens")
+    if not frames.is_number(limit) or limit >= ROOM_TOKENS or claude_grammar.schema_of(body) is None:
+        return []
+    if not always and not traits(model)["no_disable"]:
+        return []
+    body["max_tokens"] = ROOM_TOKENS
+    return ["max_tokens {}->{}".format(limit, ROOM_TOKENS)]
+
+
+class CutWatch(object):
+    """返答が `max_tokens` で切れたかを、ゲームの型で読む前に見る（1回の送信ごとに1つ作る）。
+
+    切れた JSON をゲームの型で読ませると、送り直す前に例外になりうる。
+    1回目は切れていたら読ませずに返し、送り直した分（`last`）は切れていてもゲームに任せる。
+    """
+
+    def __init__(self):
+        self.cut = self.last = False
+        self.output = None
+
+    def watch(self, kwargs):
+        """`options` の `post_parser` の前に見る手を挟んだ kwargs の写しを返す。"""
+        options = dict(kwargs.get("options") or {})
+        parser = options.get("post_parser")
+
+        def post_parser(response):
+            self.cut = getattr(response, "stop_reason", None) == "max_tokens"
+            self.output = getattr(getattr(response, "usage", None), "output_tokens", None)
+            if self.cut and not self.last:
+                return response
+            return parser(response) if callable(parser) else response
+
+        options["post_parser"] = post_parser
+        return dict(kwargs, options=options)
 
 
 def segments(body):
@@ -304,7 +364,7 @@ def install(ctx, target, effort, cache, log):
     """送信の1点を包む。
 
     `cache` は設定の値（`off` / `5m` / `1h`）。`CACHE_TTL` に無い値は `off` と同じ。
-    差し替えもキャッシュも切っていても包む（文法が大きすぎるときの迂回のため）。
+    差し替えもキャッシュも切っていても包む（文法が大きすぎるときの迂回と、途中で切れた返答の送り直しのため）。
     required / safe の理由は `openai_side.install` と同じ。
     """
     caching = cache in CACHE_TTL
@@ -324,8 +384,8 @@ def install(ctx, target, effort, cache, log):
         sent_to = target or source
         body = dict(body)
         changed = []
-        if target:
-            changed += fix(body, target, effort)
+        # 上限を広げるのは差し替えないときも（ゲームの一覧にも思考を切れないモデルがある）
+        changed += fix(body, target, effort) if target else widen(body, source)
         if caching:
             changed += mark_shared_prefix(body, prefixes, CACHE_TTL[cache])
         schema = claude_grammar.schema_of(body)
@@ -336,22 +396,18 @@ def install(ctx, target, effort, cache, log):
                 changed.append("const->enum {}".format(restored))
         key = claude_grammar.schema_key(schema) if schema is not None else None
         known = loosened.get(key) if key is not None else None
-        if schema is not None and claude_bounds.has_bounds(schema):
-            kwargs = claude_bounds.with_clamp(kwargs, schema, report_clamp)
-        call_kwargs = kwargs
+        watch = CutWatch()
+        if schema is not None:
+            kwargs = watch.watch(kwargs)
+            if claude_bounds.has_bounds(schema):
+                kwargs = claude_bounds.with_clamp(kwargs, schema, report_clamp)
         if known:
-            narrow = claude_grammar.loosen(schema, known)
-            body = claude_grammar.with_schema(body, narrow)
-            call_kwargs = claude_grammar.with_decoder(kwargs, narrow)
             changed.append("grammar: {} choice(s) as string".format(len(known)))
         if source != sent_to or changed:
             log.swap("claude", source, sent_to, path, changed)
-        try:
-            result = orig(self, *args, **dict(call_kwargs, body=body))
-        except Exception as exc:
-            if schema is None or known or not claude_grammar.too_large(exc):
-                raise
-            result = resend_loosened(orig, self, args, kwargs, body, schema, key, exc)
+        result = send(orig, self, args, kwargs, body, schema, key)
+        if watch.cut:
+            result = resend_cut(orig, self, args, kwargs, body, schema, key, sent_to, watch)
         if caching and log.wants("usage"):
             # 当たったかは応答の usage でしか分からない。
             # ここで投げると safe=True が素の送信をやり直し、同じ頼みを2回払うので握る。
@@ -361,6 +417,34 @@ def install(ctx, target, effort, cache, log):
                 line = None
             if line:
                 log.write("usage", "[claude] usage: " + line)
+        return result
+
+    def send(orig, self, args, kwargs, body, schema, key):
+        """1回送る。文法が大きすぎて断られたら、選択肢を文字列の欄にして送り直す。"""
+        known = loosened.get(key) if key is not None else None
+        if known:
+            narrow = claude_grammar.loosen(schema, known)
+            return orig(self, *args, **dict(claude_grammar.with_decoder(kwargs, narrow),
+                                            body=claude_grammar.with_schema(body, narrow)))
+        try:
+            return orig(self, *args, **dict(kwargs, body=body))
+        except Exception as exc:
+            if schema is None or not claude_grammar.too_large(exc):
+                raise
+            return resend_loosened(orig, self, args, kwargs, body, schema, key, exc)
+
+    def resend_cut(orig, self, args, kwargs, body, schema, key, model, watch):
+        """`max_tokens` で切れた返答を捨て、上限を広げて1回だけ送り直す。また切れたらゲームに任せる。"""
+        body = dict(body)
+        output, limit = watch.output, body.get("max_tokens")
+        widen(body, model, always=True)
+        ctx.log("cloud model override: [claude] reply cut at max_tokens (output {} / limit {});"
+                " sending once more (limit {})".format(output, limit, body.get("max_tokens")))
+        watch.last = True
+        result = send(orig, self, args, kwargs, body, schema, key)
+        if watch.cut:
+            ctx.log("cloud model override: [claude] reply cut at max_tokens again (output {})".format(
+                watch.output), level="WARN")
         return result
 
     def report_clamp(changes):

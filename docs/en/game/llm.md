@@ -63,7 +63,7 @@ The provider name can be obtained from the `__module__` of the wrapped original 
 | Sending function | `send_request(manager_name, message, structure, model=None, max_tokens=30000, timeout=None)` | Same |
 | Client | `Client` of `google.genai` | `openai.OpenAI` / `anthropic.Anthropic` |
 | Default model | `gemini-3.5-flash` | `gpt-5.4-nano` / `claude-sonnet-5` |
-| Receiving the response | Streaming (`_stream_and_collect`). Repairs only the parts that do not match the schema, up to 3 times | Uses the API's structured output. No repair |
+| Receiving the response | Streaming (`_stream_and_collect`). Repairs only the parts that do not match the schema, up to 3 times | Uses the API's structured output. Only Claude resends a response that fails validation, 3 sends at most ("Sending and waiting") |
 | Schema description | Also added to the prompt (`SCHEMA_IN_PROMPT = True`) | Not added |
 
 - Any OpenAI-compatible server: requests go to the `base_url` and `models` of `cloud_model_setting.any_server` in `config.json`, through `beta.chat.completions.parse` of `openai.OpenAI`. The default destination is `http://localhost:1234/v1`. The schema is passed as `response_format` and is not included in the prompt
@@ -112,6 +112,13 @@ The implementation is the same for every provider (VERIFICATION.md [§3.92](../.
 - If the sending thread terminates with an exception, the wait continues until the retry button is pressed. The button resends the same content, so an error that a resend does not resolve leaves it waiting again
 - `should_give_up` returns `False` even for 4xx, and the request is resent up to 32 times. For 4xx, the loader's `stalls` cuts off the resending at the 3rd attempt and aborts the action (TECH.md [§5.12](../tech/jobs.md#512-waiting-when-a-worker-thread-has-terminated-abnormally-instantale_modloaderstalls))
 - Passing `timeout` does not cut off the wait. Even after the time limit, it waits until the response is complete (VERIFICATION.md [§3.101](../../verification/3.101.md))
+
+Structured output from Claude is sent by `scripts.llm.claude_structured:request_structured`. `max_tokens` is 16384 (VERIFICATION.md [§3.178](../../verification/3.178.md)).
+
+| Response | Behavior |
+|---|---|
+| `stop_reason` is `refusal` / `max_tokens` | Raises `StructuredOutputError` without resending. During world generation, the whole generation fails. For `max_tokens`, `136_` raises the limit and resends once (VERIFICATION.md [§3.71](../../verification/3.71.md)) |
+| The JSON does not pass validation against the return type (including a response cut off with `schema_enforcement_failed`) | Resends with the validation errors added to the prompt. It sends 3 times at most, and raises `StructuredOutputError` if none passes |
 
 ## Requests involved in one quest
 
@@ -222,4 +229,4 @@ The game's code refers to these 3 in English display too.
 - Whether the functions missing in English other than the 3 above are called in English display
 - Whether the Traditional Chinese modules have the 3 functions above
 
-<!-- ja-source: 0=da39a3ee5e 1:2.12=d7e5317ce6 2=86b5f7a299 3=25370eded3 4=1fe881bfd7 5=cd43f2a547 6=4c116e4978 7=98919406b7 8=25effc780e 9=250a4428c9 10=ce80ceb0b3 11=85eefb04c2 12:2.12.1=3c8c3b35da 13:2.12.2=0f53a3c4d5 14:2.12.3=c345109c84 15=6d5a8b6f8c 16=ce4798675e -->
+<!-- ja-source: 0=da39a3ee5e 1:2.12=d7e5317ce6 2=86b5f7a299 3=25370eded3 4=1fe881bfd7 5=cd43f2a547 6=a19e7a92b5 7=98919406b7 8=25effc780e 9=b7ddcbe136 10=ce80ceb0b3 11=85eefb04c2 12:2.12.1=3c8c3b35da 13:2.12.2=0f53a3c4d5 14:2.12.3=c345109c84 15=6d5a8b6f8c 16=ce4798675e -->

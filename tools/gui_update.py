@@ -81,10 +81,12 @@ SHIPPED_DEFAULTS = {
         "64ce554b1a4556b3386a643494e7fb05b7f33128",     # v1.24.0
     },
     "twists.default.json": {                            # 132_（裏の顔の表）
-        "b437f4d536fb484f519f2d4fa2bea860c9dbf43d",     # v1.25.0
+        "b437f4d536fb484f519f2d4fa2bea860c9dbf43d",     # v1.25.0（最初のコミット）
+        "e41509a68cd1c1346af5c7bba45a15d18003e4fe",     # v1.25.0
     },
     "twists.default.en.json": {                         # 132_（裏の顔の表。英語の世界）
-        "40c85413813797b1801913fdb488d6a56c1abd37",     # v1.25.0
+        "40c85413813797b1801913fdb488d6a56c1abd37",     # v1.25.0（最初のコミット）
+        "b31672bceb7488bc0386cb3922a76209539a283c",     # v1.25.0
     },
     "incidents.default.json": {                         # 338_
         "76a134d36f37e00dae3b1d51f9cc78ea53b3a253",     # v1.16.0

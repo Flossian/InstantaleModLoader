@@ -69,11 +69,11 @@ KINDS_SYSTEM = """次の世界の町に、どんな種類の住人が暮らし�
 - name は種類の呼び名。人間も1つの種類として書く。書く言葉は{language}。
 - share は町の住人に占める割合（%）。合計を100にする。いま居る人物の見本があるなら、その割合に合わせる。
 - 生まれつきの種族や体の作りの違いだけを種類とする。職業・所属・身分・思想の違いは種類にしない。力や契約を後から得た人間、敵として現れる者、怪物になりかけた者も種類にせず、人間に含める。
-- human_look は、髪・肌・体つきを人間と同じ言葉で書けるなら yes。獣・玩具・菓子など人間の姿でないなら no。
-- adventurer は、その種類が冒険者（この世界でそれに当たる仕事）にもなるなら yes、ならないなら no。
-- gentle は、概要がその種類の人々を、誰にでも親切・穏やかだと決めているなら yes、決めていないなら no。
-- adult は、概要がその種類を成人だけだと決めているか、性的な役目を持つ種類なら yes、どちらでもないなら no。
-- mature は、性産業・売春・性行為・性的な役目を持つ住人のどれかを概要が題材にしているなら yes、していないなら no。
+- human_look は、髪・肌・体つきを人間と同じ言葉で書けるなら true。獣・玩具・菓子など人間の姿でないなら false。
+- adventurer は、その種類が冒険者（この世界でそれに当たる仕事）にもなるなら true、ならないなら false。
+- gentle は、概要がその種類の人々を、誰にでも親切・穏やかだと決めているなら true、決めていないなら false。
+- adult は、概要がその種類を成人だけだと決めているか、性的な役目を持つ種類なら true、どちらでもないなら false。
+- mature は、性産業・売春・性行為・性的な役目を持つ住人のどれかを概要が題材にしているなら true、していないなら false。
 JSON だけを返す。"""
 KINDS_USER = "この世界の住人の種類を表にしてください。"
 SAMPLES_HEAD = "\n【いま居る人物の見本】\n"
@@ -367,11 +367,12 @@ class WorldFit(object):
     def _kinds_job(self, job):
         mark, lang, overview, samples, done = job
         try:
+            # はい・いいえを文字列で受けると、ローカルのモデルが文を書き続けて上限で切れる（VERIFICATION.md §3.178）
             item = llm.create_structure(self.ctx, "NpcVarietyKind", {
-                "name": (str, ...), "share": (int, ...), "human_look": (str, ...), "adventurer": (str, ...),
-                "gentle": (str, ...), "adult": (str, ...)}, label="npc variety")
+                "name": (str, ...), "share": (int, ...), "human_look": (bool, ...), "adventurer": (bool, ...),
+                "gentle": (bool, ...), "adult": (bool, ...)}, label="npc variety")
             shape = item and llm.create_structure(self.ctx, "NpcVarietyKinds", {
-                "kinds": (typing.List[item], ...), "mature": (str, ...)}, label="npc variety")
+                "kinds": (typing.List[item], ...), "mature": (bool, ...)}, label="npc variety")
             if not shape:
                 return
             system = KINDS_SYSTEM.replace("{language}", llm.language_name(lang)).replace(

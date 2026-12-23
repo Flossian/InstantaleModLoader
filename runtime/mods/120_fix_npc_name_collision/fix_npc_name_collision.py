@@ -216,6 +216,8 @@ id が毎回同じ名前になる**。
 一括生成が走っている間（`run_world_bulk_generation` の中）の書き込みでは、書いた後の素データから
 新しく増えた住人を見つけ、その世界の住人（書く前から居た人と、先に裁いた新しい人）と突き合わせて直す。
 並べて走るので、突き合わせは1つずつ順に行う。
+一括生成の開始の後にローダが MOD を適用し直すので、走っている印は `state.process_store` に置く
+（版11 までは世代ごとに持っていて、適用し直した後の書き込みを一括生成の外と見ていた。VERIFICATION.md §3.178）。
 遊んでいる間の書き込みは今までどおり `generate_character` で裁く（二重に裁かない）。
 主人公は一括生成の世界の素データに居ないので、突き合わせの相手に入らない。
 
@@ -242,7 +244,7 @@ import re
 import threading
 import unicodedata
 
-from instantale_modloader import frames, llm, loads, read_json, ui
+from instantale_modloader import frames, llm, loads, read_json, state, ui
 
 LOG_BASENAME = "npc_name.log"
 
@@ -321,6 +323,9 @@ NAMES_FILE_NAME = "npc.json"
 DEFAULT_NAMES_FILE_NAME = "npc.default.json"
 #: 言語ごとの名簿の名前（言語コード → (手元, 同梱)）。日本語は上の名簿、表に無い言語は英語の名簿（docstring の「名簿は言語ごと」）。
 NAMES_FILE_NAMES = {"en": ("npc.en.json", "npc.default.en.json")}
+
+#: 一括生成が走っている数を置く `sys` の属性（適用し直しをまたぐ。`state.process_store`）。
+BULK_ATTR = "_mod120_bulk"
 #: 表に無い言語が引く名簿の言語。
 FALLBACK_NAMES_LANGUAGE = "en"
 #: 二つ名の付け方（言語コード → 書式）。日本語は二つ名をそのまま名前の前に付ける（`「死神」ドルレイン`）。
@@ -1067,7 +1072,8 @@ def apply(ctx):
              before=before_load, after=after_load, always=True, write=write)
 
     # ------------------------------------- 一括生成で書かれる住人（docstring の節）
-    bulk = {"depth": 0}
+    # 開始の後にローダが MOD を適用し直し、書き込みは新しい世代のフックが受けるので、`sys` に置いて引き継ぐ。
+    bulk = state.process_store(BULK_ATTR, {"depth": 0})
     bulk_lock = threading.Lock()
 
     @ctx.wrap("__main__:InstantaleApp.run_world_bulk_generation", required=False)

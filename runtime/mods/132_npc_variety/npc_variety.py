@@ -46,10 +46,10 @@ VERIFICATION_LOG.md §2.82）。
 ここがするのは配線だけ:
 
   送る前   `run` が抽選し（`inject`）、誰に何を付けたかを `req.memo` に残す
-  返答の後 `answer` が、書かれていない句と隠している本当のことを足す
+  返答の後 `answer` が、書かれていない句と隠している本当のことを足し、因縁を2人の双方の性格に足す。
+           返答の段階で足すので、世界の生成で作られる最初の町（`write_area_data_to_world_dict` を通らない）・
+           遊んでいる間の町・一括生成の町のどれにも付く。後から改名された相手の名前は `120_` が文の中も直す
   口調     `npc_detail_generater`（初めて話す時）の返答の `speech_style` に話し方の癖を足す
-  因縁     町の住人がワールドのデータに書かれた後（`write_area_data_to_world_dict`）に、2人の双方へ足す。
-           `120_` の改名より後に走る一括生成では新しい名前が入り、遊んでいる間の改名は `120_` が文の中の名前も直す
 
 裏の顔の多さ 0・ワールドに合わせる設定オフなら、送るプロンプトは版7と同じ。
 
@@ -80,7 +80,7 @@ import re
 import threading
 import time
 
-from instantale_modloader import frames, i18n, llm, prompts, read_json, state, ui
+from instantale_modloader import i18n, llm, prompts, read_json, state, ui
 
 from . import twists as twist_rules, worldfit
 
@@ -96,7 +96,6 @@ LOOK_AXES = 9                # 外見の軸をいくつ渡すか（9で全部）
 PERSONALITY_AXES = 3         # 性格の軸をいくつ渡すか（6で全部）
 DESCRIPTION_AXES = 3         # 来歴の種をいくつ渡すか（9で全部）
 TOWN_OTHER_OWNERS = 4        # 町生成で種を付ける、必須施設以外の主の人数の上限
-TOWN_RESIDENTS = 4           # 町生成で種を付ける住民の人数
 TOWN_ADVENTURERS = 3         # 町生成で種を付ける冒険者の人数
 TWIST_RATE = 100             # 裏の顔（狂信・危うさ・訳ありほか）の多さ（%）。100 で表の割合どおり、0 で付けない
 TIES = 2                     # 1つの町に作る因縁の組数の上限
@@ -600,15 +599,16 @@ def other_owner_count(text, limit=None):
     return min(limit, OTHER_OWNERS_BY_SIZE.get(found.group(1).lower(), limit)) if found else limit
 
 
-def town_roles(residents=None, adventurers=None, lang=None, others=None, underworld=False):
+def town_roles(residents=0, adventurers=None, lang=None, others=None, underworld=False):
     """町で名指しする人物の呼び方。`[(鍵, 呼び方), ...]`。
 
     `others` は必須施設以外の主の人数（省けば設定の上限）。
+    `residents`（町の返答の住人）は既定で名指ししない。ゲームは住人をワールドに入れないので
+    （GAME.md §2.9）、句を付けてもプロンプトと思考が長くなるだけになる（VERIFICATION.md §3.178）。
     `underworld` なら、そのうちの1人を裏の事務所の主（鍵は `underworld`）として分けて名指しする。
 
     呼び方は `lang`（省けば `llm.prompt_language()`）の `TOWN_ROLE_FORMATS`。表に無い言語は英語。
     """
-    residents = TOWN_RESIDENTS if residents is None else residents
     adventurers = TOWN_ADVENTURERS if adventurers is None else adventurers
     others = TOWN_OTHER_OWNERS if others is None else others
     owner, resident, adventurer, other = t.pick(TOWN_ROLE_FORMATS, _lang=lang or llm.prompt_language())
@@ -735,7 +735,7 @@ def twist_foot(plans, fit, lang=None, single=False):
     return ("" if lang == t.source else " ").join(rows)
 
 
-def inject(texts, tables, rng=None, *, chance=None, residents=None, adventurers=None, other_owners=None,
+def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=None, other_owners=None,
            look_axes=None, personality_axes=None, description_axes=None, lang=None,
            table=None, fit=None, scale=100, plans=None):
     """本文の並びに種を足す。`(新しい並び or None, 付けた種の [(呼び方, 文)])`。
@@ -919,7 +919,7 @@ def apply(ctx):
                 write("[SKIP] {} single | 人でない（{}）ので種を付けない".format(site, word))
             return None
         if plans and req is not None:
-            req.memo[MEMO] = {"plans": plans, "lang": lang, "kind": found[0]}
+            req.memo[MEMO] = {"plans": plans, "lang": lang, "kind": found[0], "fit": fit}
         kind = {"この人物": "single", "主人公": "player"}.get(
             made[0][0], "town") if len(made) == 1 else "town"
         if LOG_SEEDS:
@@ -954,7 +954,8 @@ def apply(ctx):
             people = ([("single", result)] if twist_rules.is_person(result) else []) if memo["kind"] == "single" else \
                 twist_rules.town_people(result, dict(TOWN_OWNERS), "underworld" in memo["plans"])
             notes = twist_rules.finish(people, memo["plans"], memo["lang"],
-                                       lambda name: t(SPECIES_LINE, _lang=memo["lang"], name=name))
+                                       lambda name: t(SPECIES_LINE, _lang=memo["lang"], name=name),
+                                       [kind["name"] for kind in memo["fit"].kinds])
         except Exception:
             ctx.log_exc("npc variety: could not complete the answer; leaving it as it is")
             return
@@ -962,6 +963,23 @@ def apply(ctx):
             write("[TWIST] 返答 {}人 | 書き足した句 {} / 別の人物に書かれていた句 {} / 本当のこと {} / 種類 {} / 大人に直した人物 {}".format(
                 len(people), *(sum(1 for _key, what in notes if what == name)
                                for name in ("added", "moved", "truth", "species", "grown"))))
+
+        if memo["kind"] == "town" and TIES > 0:
+            try:
+                tie(people, memo["fit"], memo["lang"])
+            except Exception:
+                ctx.log_exc("npc variety: could not write the ties between the residents")
+
+    def tie(people, fit, lang):
+        """町の人物2人ずつに因縁を足す（どちらかだけが知っている形にならないように、双方の性格へ）。"""
+        table = extra.twists(lang)
+        if not table or not table["tie"]:
+            return
+        npcs = dict(enumerate(person for _key, person in people))
+        for one, other, phrase in twist_rules.tie_people(npcs, list(npcs), table, RNG, TIES, fit=fit, lang=lang):
+            if LOG_SEEDS:
+                write("[TIE] {!r} と {!r} | {}".format(
+                    twist_rules.field(npcs[one], "name"), twist_rules.field(npcs[other], "name"), phrase))
 
     # 初めて話す人物の口調（`speech_style`）の後ろに、話し方の癖を足す。
     talk = prompts.window(owner, ctx, "npc_detail_generater", write=write)
@@ -985,37 +1003,6 @@ def apply(ctx):
             return
         if LOG_SEEDS:
             write("[TALK] {} + {}".format(style.strip(), phrase))
-
-    # 因縁は、町の住人がワールドのデータに書かれた後に2人を選んで双方の性格に足す（どちらかだけが知っている形にならないように）。
-    @ctx.wrap("save_area_json:write_area_data_to_world_dict", required=False)
-    def write_area_data_to_world_dict(orig, world_dict, *args, **kwargs):
-        npcs = world_dict.get("npcs") if isinstance(world_dict, dict) else None
-        before = set(npcs) if isinstance(npcs, dict) else set()
-        result = orig(world_dict, *args, **kwargs)
-        try:
-            npcs = world_dict.get("npcs") if isinstance(world_dict, dict) else None
-            if TIES > 0 and isinstance(npcs, dict):
-                tie_residents(world_dict, npcs, before, frames.arg(args, kwargs, "area_id", 0))
-        except Exception:
-            ctx.log_exc("npc variety: could not write the ties between the residents")
-        return result
-
-    def tie_residents(world_dict, npcs, before, area_id):
-        lang = llm.prompt_language()
-        table = extra.twists(lang)
-        if not table or not table["tie"]:
-            return
-        # 一括生成は町を並べて作るので、この町の人物だけを見る
-        here = lambda entry: str(((entry.get("initial_location") or {}).get("area"))) == str(area_id)   # noqa: E731
-        fresh = [cid for cid, entry in list(npcs.items()) if cid not in before and isinstance(entry, dict) and here(entry)]
-        if len(fresh) < 4:
-            return
-        overview = ((world_dict.get("world_data") or {}).get("overview") or "") if isinstance(
-            world_dict.get("world_data"), dict) else ""
-        fit = worlds.fit(overview, lang, ui.find_app(), enabled=WORLD_FIT)
-        for one, other, phrase in twist_rules.tie_people(npcs, fresh, table, RNG, TIES, fit=fit, lang=lang):
-            if LOG_SEEDS:
-                write("[TIE] area {}: {!r} と {!r} | {}".format(area_id, npcs[one]["name"], npcs[other]["name"], phrase))
 
     # 見分けと差し込みの確かめは固定の入力なので tools/tests/test_npc_variety.py にある（TECH.md §6.1）。
     tables = seeds.current(llm.prompt_language())

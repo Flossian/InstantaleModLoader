@@ -325,6 +325,7 @@ def town_people(result, required, underworld=True):
 
     `required` は必須施設の種別。それ以外の施設は出てくる順に `other1`・`other2`…。
     `underworld` なら裏の事務所の最初の主は `underworld`。同じ種別の2つ目と、名指ししていない人物の鍵は None。
+    `residents` は入れない。ゲームがワールドに入れないので、句や因縁を付けても町に現れない（GAME.md §2.9）。
     """
     rows, seen, others = [], set(), 0
     for kind, owner in facilities(field(result, "settlement_structure")):
@@ -339,11 +340,10 @@ def town_people(result, required, underworld=True):
             key = "other{}".format(others)
         seen.add(kind)
         rows.append((key, owner))
-    for group, prefix in (("residents", "resident"), ("adventurers", "adventurer")):
-        people = field(result, group)
-        for index, person in enumerate(people if isinstance(people, (list, tuple)) else (), start=1):
-            if is_person(person):
-                rows.append(("{}{}".format(prefix, index), person))
+    people = field(result, "adventurers")
+    for index, person in enumerate(people if isinstance(people, (list, tuple)) else (), start=1):
+        if is_person(person):
+            rows.append(("adventurer{}".format(index), person))
     return rows
 
 
@@ -395,13 +395,30 @@ def grow_up(person):
     return changed
 
 
-def finish(people, plans, lang="ja", species_line=None):
+def written_kind(person, kinds):
+    """人物の文に、`kinds` のどれかの種類として書かれているか。
+
+    人間は「人間嫌い」のように種類でない所にも出てくるので、「人間の女性」の形だけを見る。
+    """
+    texts = [str(field(person, part) or "") for part in ("name", "description", "personality", "look_description")]
+    for kind in kinds:
+        if PLAIN_HUMAN.search(kind):
+            shape = re.compile(re.escape(kind) + r"(?:の(?:中年の|若い|老いた)?(?:男|女|老|少|若|青)| (?:man|woman|boy|girl)\b)", re.I)
+            if any(shape.search(text) for text in texts):
+                return True
+        elif any(kind.lower() in text.lower() for text in texts):
+            return True
+    return False
+
+
+def finish(people, plans, lang="ja", species_line=None, kinds=()):
     """返答の人物に、欄に書かれていない句と、隠している本当のことを足す。`[(鍵, した事), ...]`（記録用）。
 
     別の人物に書かれていた句は書き足さない（同じ設定の人物が2人になる）。
     「人から見える様子」が別の人物に書かれていたら、本当のこともその人物に付ける。
     `species_line(名前)` は、割り当てた種類がどこにも書かれていない時に紹介文へ足す文を返す関数
-    （種類を書き落とすモデルがある）。ふつうの人間には足さない。
+    （種類を書き落とすモデルがある）。ふつうの人間には足さない。`kinds`（このワールドの種類の名前）のうち
+    別の種類の人物として書かれている時も足さない（猫の獣人が「機械人形の一人」になる）。
     """
     notes = []
     for key, person in people:
@@ -411,9 +428,7 @@ def finish(people, plans, lang="ja", species_line=None):
         if plan.species and plan.species.get("adult") and grow_up(person):
             notes.append((key, "grown"))
         name = plan.species["name"] if plan.species else ""
-        if name and species_line and not PLAIN_HUMAN.search(name) and not any(
-                name.lower() in str(field(person, part) or "").lower()
-                for part in ("name", "description", "personality", "look_description")):
+        if name and species_line and not PLAIN_HUMAN.search(name) and not written_kind(person, [name] + list(kinds)):
             add(person, "description", species_line(name), lang)
             notes.append((key, "species"))
         owner_of_truth = person
@@ -445,15 +460,14 @@ def finish(people, plans, lang="ja", species_line=None):
 def tie_people(npcs, ids, table, rng, count, *, fit=None, lang="ja"):
     """新しく書かれた住人 `ids` から2人ずつ選び、双方の性格に因縁を足す。`[(id, id, 句), ...]`。
 
-    `npcs` は素データの辞書（`name`・`category`・`personality` を持つ）。4人に1組まで。
+    `npcs` は `{id: 人物}`（人物は返答の実体か辞書。`name`・`category`・`personality` を持つ）。4人に1組まで。
     """
     fit = fit or (lambda value: value)
-    ready = [cid for cid in ids if isinstance(npcs.get(cid), dict)
-             and isinstance(npcs[cid].get("name"), str) and npcs[cid]["name"]
-             and isinstance(npcs[cid].get("personality"), str)
-             and not YOUNG_CATEGORY.search(str(npcs[cid].get("category") or ""))]
-    names = [npcs[cid]["name"] for cid in ready]
-    ready = [cid for cid in ready if names.count(npcs[cid]["name"]) == 1]
+    ready = [cid for cid in ids if is_person(npcs.get(cid)) and isinstance(field(npcs[cid], "personality"), str)
+             and isinstance(field(npcs[cid], "name"), str) and field(npcs[cid], "name")
+             and not YOUNG_CATEGORY.search(str(field(npcs[cid], "category") or ""))]
+    names = [field(npcs[cid], "name") for cid in ready]
+    ready = [cid for cid in ready if names.count(field(npcs[cid], "name")) == 1]
     rng.shuffle(ready)
     made = []
     deck = Deck(table, rng)
@@ -463,6 +477,6 @@ def tie_people(npcs, ids, table, rng, count, *, fit=None, lang="ja"):
             break
         one, other = ready.pop(), ready.pop()
         for me, you, phrase in zip((one, other), (other, one), fit(row["pair"])):
-            add(npcs[me], "personality", phrase.replace("{o}", npcs[you]["name"]), lang)
+            add(npcs[me], "personality", phrase.replace("{o}", field(npcs[you], "name")), lang)
         made.append((one, other, row["pair"][0]))
     return made

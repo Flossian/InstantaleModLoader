@@ -313,6 +313,7 @@ data = llm.ask(ctx, "mod_my_question", message, timeout=30, structure=structure)
 | `write` | MOD のログ関数。所要時間（秒）と結果を1行で出力する |
 
 - 型に `Literal` を使わない。選択肢が空の `Literal[]` は型の作成時に `AssertionError` になり、捕捉されなければゲームが異常終了する。`str` で受け取り、選択肢に含まれる値かを受け取った側で確認する
+- 真偽値の項目は `bool` で受け取る。`str` で受け取ると、ローカルのモデルが文章を書き続けて `max_tokens` で途切れることがある（VERIFICATION.md [§3.178](../verification/3.178.md)）
 - 打ち切らないのは、ローカルの生成速度が GPU によって何倍も異なるため。打ち切ると、処理の遅い環境では MOD の機能が毎回動作しなくなる（VERIFICATION.md [§3.101](../verification/3.101.md)）
 - 送信関数を直接呼ぶ MOD も、同様に打ち切らない
 

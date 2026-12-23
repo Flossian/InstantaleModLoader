@@ -778,7 +778,8 @@ def create_structure(ctx, name: str, fields: dict, *, label: str = "llm"):
     `fields` は `{"項目名": (型, ...)}`。
     **`Literal` を使わないこと** ― 候補が空の `Literal[]` は
     pydantic が拒否してゲームごと落ちる（`203_probe_create_model` が実際の落ち方を押さえている）。
-    真偽も `bool` ではなく `str` で受けて、読み取りは呼び側で行う。
+    真偽は `bool` で受けてよい（ゲーム自身の型も使う）。`str` で受けると、ローカルのモデルが文を書き続けて
+    `max_tokens` で切れることがある（VERIFICATION.md §3.178）。読み取りはどちらでも `truthy` でできる。
     """
     module = manager()
     factory = getattr(module, "create_model", None) if module is not None else None

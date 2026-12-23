@@ -88,7 +88,7 @@ class Ctx(BaseCtx):
         self.ready.append((key, fn))
         return True
 
-    def log(self, text):
+    def log(self, text, level="INFO"):
         self.lines.append(text)
 
 
@@ -747,6 +747,117 @@ ctx.hooks[CL.POST](skill_api, OPENAI, "/v1/messages",
 assert skill_api.calls == 2, skill_api.calls
 assert parsed[0]["skills"][0] == {"max_uses": 1, "effects": [{"type": "status", "duration": 5}]}, parsed
 assert any("clamped to the type's range: 0->1, 9->5" in line for line in ctx.lines), ctx.lines
+
+# ---------------------------------------------------------------- 途中で切れた返答（max_tokens）
+FORM = {"format": {"type": "json_schema", "schema": {"type": "object", "properties": {}}}}
+
+
+def limited(model, limit=16384, **more):
+    return dict({"model": model, "max_tokens": limit, "messages": [], "output_config": FORM}, **more)
+
+
+# 広げるのは、思考を切れないモデルへの型のある頼みだけ。足りていれば触らない
+for model, want in (("claude-sonnet-5-6", 32768), ("claude-opus-5-6", 32768), ("claude-fable-5-2", 32768),
+                    ("my-new-claude", 32768), ("claude-haiku-5-5", 16384), ("claude-opus-5", 16384)):
+    body = limited(model)
+    assert bool(CL.widen(body, model)) == (want != 16384) and body["max_tokens"] == want, (model, body)
+body = limited("claude-sonnet-5-6", 64000)
+assert CL.widen(body, "claude-sonnet-5-6") == [] and body["max_tokens"] == 64000
+body = {"model": "claude-sonnet-5-6", "max_tokens": 32, "messages": []}
+assert CL.widen(body, "claude-sonnet-5-6", always=True) == [] and body["max_tokens"] == 32, "型の無い頼みは触らない"
+body = limited("claude-haiku-5-5")
+assert CL.widen(body, "claude-haiku-5-5", always=True) and body["max_tokens"] == 32768
+# ローカルの振り分けの MOD は fix() だけを呼ぶので、fix() の中でも広がる
+body = limited("claude-haiku-5-5")
+assert "max_tokens 16384->32768" in CL.fix(body, "claude-sonnet-5-6", "low"), body
+
+
+class CutApi(object):
+    """`stops` の順に、その stop_reason で返す。切れた返答の本文は途中までの JSON。"""
+
+    def __init__(self, *stops):
+        self.stops, self.bodies = list(stops), []
+
+    def __call__(self, self_, path, *args, **kwargs):
+        self.bodies.append(kwargs["body"])
+        stop = self.stops[len(self.bodies) - 1]
+        if isinstance(stop, Exception):
+            raise stop
+        reply = Message('{"a": 1}' if stop == "end_turn" else '{"a": ')
+        reply.stop_reason = stop
+        parser = kwargs.get("options", {}).get("post_parser")
+        return parser(reply) if callable(parser) else reply
+
+
+def cut_post(api, request, **options):
+    ctx = Ctx()
+    MOD.apply(ctx)
+    return ctx, ctx.hooks[CL.POST](api, OPENAI, "/v1/messages", body=request, options=options)
+
+
+def read_json(message):
+    return json.loads(message.content[0].text)
+
+
+# 差し替えない Sonnet 5.6: 最初から広げて送る。切れたら1回だけ送り直し、途中の JSON は読ませない
+api, request = CutApi("max_tokens", "end_turn"), limited("claude-sonnet-5-6")
+ctx, got = cut_post(api, request, post_parser=read_json)
+assert got == {"a": 1} and [b["max_tokens"] for b in api.bodies] == [32768, 32768], (got, api.bodies)
+assert sum("reply cut at max_tokens (" in line for line in ctx.lines) == 1, ctx.lines
+assert request == limited("claude-sonnet-5-6"), "呼び出し側の本文は変えない"
+# 思考を切れるモデル: 1回目はゲームの上限のまま、送り直す回だけ広げる。ほかの欄は同じ
+api = CutApi("max_tokens", "end_turn")
+ctx, got = cut_post(api, limited("claude-haiku-5-5", thinking={"type": "disabled"}))
+assert got.stop_reason == "end_turn" and [b["max_tokens"] for b in api.bodies] == [16384, 32768], api.bodies
+assert dict(api.bodies[1], max_tokens=16384) == api.bodies[0], api.bodies
+# 2回とも切れたら、ゲームに任せる（3回目は送らない）
+api = CutApi("max_tokens", "max_tokens")
+ctx, got = cut_post(api, limited("claude-sonnet-5-6"))
+assert got.stop_reason == "max_tokens" and len(api.bodies) == 2, api.bodies
+assert any("cut at max_tokens again" in line for line in ctx.lines), ctx.lines
+# 送り直した分が切れていても、ゲームの型で読む手は呼ぶ（例外はそのまま通す）
+try:
+    cut_post(CutApi("max_tokens", "max_tokens"), limited("claude-sonnet-5-6"), post_parser=read_json)
+    raise AssertionError("読めない JSON を握った")
+except ValueError:
+    pass
+# ほかの止まり方は送り直さない（schema_enforcement_failed はゲームが送り直す）
+for stop in ("end_turn", "refusal", "schema_enforcement_failed", None):
+    api = CutApi(stop)
+    ctx, got = cut_post(api, limited("claude-sonnet-5-6"))
+    assert len(api.bodies) == 1 and got.stop_reason == stop, (stop, api.bodies)
+# 型の無い頼みは、切れていても送り直さない
+api = CutApi("max_tokens")
+cut_post(api, {"model": "claude-sonnet-5-6", "max_tokens": 32, "messages": []})
+assert [b["max_tokens"] for b in api.bodies] == [32], api.bodies
+# 送り直しが API に断られたら、その例外が通る
+try:
+    cut_post(CutApi("max_tokens", RuntimeError("529 overloaded")), limited("claude-sonnet-5-6"))
+    raise AssertionError("送り直しの例外を握った")
+except RuntimeError as exc:
+    assert "529" in str(exc)
+
+
+# 文法が大きすぎて置き換えた頼みが切れたら、置き換えたまま送り直す
+class CutGrammarApi(Api):
+    def __call__(self, self_, path, *args, **kwargs):
+        options = dict(kwargs.get("options") or {})
+        parser = options.get("post_parser")
+
+        def stamp(message):
+            message.stop_reason = "max_tokens" if len(self.calls) == 2 else "end_turn"
+            return parser(message)
+        return Api.__call__(self, self_, path, *args, **dict(kwargs, options=dict(options, post_parser=stamp)))
+
+
+api = CutGrammarApi()
+answer = {"title": "x", "enemies": [{"skills": [{"effects": ["{\"type\": \"buff\"}"]}]}]}
+ctx, got = cut_post(api, dict(request, model="claude-haiku-5-5",
+                              output_config={"format": {"type": "json_schema", "schema": QUEST}}),
+                    post_parser=read_json)
+assert len(api.calls) == 3, len(api.calls)   # 断られる・切れる・通る
+assert "anyOf" not in json.dumps(api.calls[2]["$defs"]["Skill"])
+assert got["enemies"][0]["skills"][0]["effects"] == [{"type": "buff"}], got
 MOD.CLAUDE_MODEL, MOD.CLAUDE_CACHE = "claude-opus-5-5", "5m"
 
 # ---------------------------------------------------------------- Gemini

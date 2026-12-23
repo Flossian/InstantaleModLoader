@@ -86,20 +86,6 @@
         "en": "Blacksmiths, specialty shops, underworld offices, free facilities and so on. Up to 2 in a village, 3 in a town and 4 in a city, never more than this number"
       }
     },
-    "TOWN_RESIDENTS": {
-      "type": "int",
-      "default": 4,
-      "min": 0,
-      "max": 8,
-      "label": {
-        "ja": "町生成で種を付ける住民の人数",
-        "en": "Residents seeded per town"
-      },
-      "note": {
-        "ja": "施設の主と冒険者は別に付く。町に作られる住民がこの人数より少なければ、余った種は使われない",
-        "en": "Facility owners and adventurers are seeded separately. Seeds left over when a town makes fewer residents go unused"
-      }
-    },
     "TOWN_ADVENTURERS": {
       "type": "int",
       "default": 3,
@@ -138,8 +124,8 @@
         "en": "Ties between residents per town"
       },
       "note": {
-        "ja": "借金・恨み・片思いなどで繋がった2人の、双方の性格に相手の名前を書く。住人4人につき1組まで。0 で作らない",
-        "en": "Two residents linked by a debt, a grudge or a secret love, each with the other's name in their personality. At most one pair per four residents. 0 turns it off"
+        "ja": "借金・恨み・片思いなどで繋がった2人の、双方の性格に相手の名前を書く。施設の主と冒険者の4人につき1組まで。0 で作らない",
+        "en": "Two residents linked by a debt, a grudge or a secret love, each with the other's name in their personality. At most one pair per four owners and adventurers. 0 turns it off"
       }
     },
     "TALK_RATE": {

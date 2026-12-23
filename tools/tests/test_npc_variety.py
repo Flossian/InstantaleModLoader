@@ -366,7 +366,7 @@ def main():
     check("住民 0・冒険者 0・それ以外の主 0 なら主5人だけ", len(made) == 5, made)
     got, made = mod.inject(TOWN, TABLES, random.Random(5), chance=50, residents=4, adventurers=3)
     check("割合 50 は人数が減る（0 でも 14 でもない）", got is not None and 0 < len(made) < 14, len(made))
-    check("既定の人数は 5+4+4+3", len(mod.town_roles()) == 16)
+    check("既定の人数は 5+4+3（ワールドに入らない住人は名指ししない）", len(mod.town_roles()) == 12)
     sizes = [mod.other_owner_count("- settlement_size: {}\n".format(size)) for size in ("village", "town", "city", "hamlet")]
     check("それ以外の主の人数は規模で決まり、知らない規模と規模の無い本文は上限のまま",
           sizes == [2, 3, 4, 4] and mod.other_owner_count("本文") == 4, sizes)
@@ -740,7 +740,7 @@ def main():
         town_messages = [{"role": "system", "content": TOWN[0]}, {"role": "system", "content": TOWN[1]},
                          {"role": "user", "content": TOWN[2]}]
         client.chat("m", town_messages)
-        check("chat: 町は12人ぶん", client.sent[-1][2]["content"].count("\n- ") >= 12 + 2,
+        check("chat: 町は8人ぶん", client.sent[-1][2]["content"].count("\n- ") >= 8 + 2,
               client.sent[-1][2]["content"][-300:])
         client.chat("m", [{"role": "system", "content": PLAYER[0]}, {"role": "user", "content": PLAYER[1]}])
         check("chat: さいころの主人公に種が載る", mod.FOOT_PLAYER in client.sent[-1][1]["content"],
@@ -781,7 +781,7 @@ def main():
                   head_single in sent[2]["content"] and sent[1]["content"] == EN_SINGLE[1]
                   and not any("぀" <= ch <= "鿿" for ch in sent[2]["content"]), sent[2]["content"][-300:])
             client.chat("m", [{"role": "system", "content": EN_TOWN[1]}, {"role": "user", "content": EN_TOWN[2]}])
-            check("英語の chat: 町は12人ぶん", client.sent[-1][1]["content"].count("\n- ") >= 12 + 2
+            check("英語の chat: 町は8人ぶん", client.sent[-1][1]["content"].count("\n- ") >= 8 + 2
                   and head_town in client.sent[-1][1]["content"], client.sent[-1][1]["content"][-300:])
             client.chat("m", [{"role": "system", "content": EN_DOLL[1]}, {"role": "user", "content": EN_DOLL[2]}])
             check("英語の chat: 人でない単体はそのまま", client.sent[-1][1]["content"] == EN_DOLL[2])
