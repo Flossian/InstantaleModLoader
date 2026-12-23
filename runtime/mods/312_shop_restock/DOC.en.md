@@ -35,6 +35,7 @@ What is sent to the LLM is the names and descriptions of the shop and the land, 
 and the goods that come back are put on the shelf through the game's generation entry point (images, prices, and effects as usual).
 While waiting for the LLM, the same waiting display as the game (an animation of dots) is shown, and choices and free input are blocked.
 When OFF (or when the LLM returned nothing), goods are remade with the same item names as the original lineup.
+When the LLM returns fewer goods than requested, only the missing number is filled with goods from the original lineup.
 When the game refills a shop it emptied, it does not make equipment, so this MOD fills that part by calling the game's generation.
 
 If `340_shop_lineup` is installed, a swap also builds the lineup by the tendency of each shop type (blacksmiths get weapons and armor, inns get dishes, drinks, alcohol, and so on).
@@ -66,4 +67,4 @@ If that world has a record of another protagonist's playthrough, it might have b
 | It says the owner cannot be resolved | `skip: cannot resolve the shop owner`. Nothing is done at a facility with no owner (a corridor or an entrance). If it appears at a shop, no `owner` is set for that facility |
 | I want to buy back goods I sold | They disappear once the swap day passes. Lengthen the days, or buy them back right after selling |
 
-<!-- ja-source: 0=da39a3ee5e 1=fae136a7db 2=af0b34e2c2 3=2d84751479 -->
+<!-- ja-source: 0=da39a3ee5e 1=fae136a7db 2=c482db56f6 3=2d84751479 -->

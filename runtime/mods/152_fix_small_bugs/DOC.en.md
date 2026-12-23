@@ -1,6 +1,6 @@
 # `152_fix_small_bugs`: Small bug fixes
 
-Fixes eight small bugs in the game.
+Fixes nine small bugs in the game.
 None of them changes how the game plays, so there are no settings.
 
 | What is fixed | Without the MOD | This MOD |
@@ -13,6 +13,7 @@ None of them changes how the game plays, so there are no settings.
 | Unreadable worlds | If the data or the save of even one world cannot be read, the game crashes on "Start" on the title screen and no other world can be chosen. It happens even with the files of a world you never played | It does not crash. Unreadable worlds are left out of the list, and the files that could not be read are shown at the bottom right of the world list |
 | What you do in a generated town gets into `world_data.json` | After you arrive at a town for the first time, what you do there until you reload (conversation records, relationships and so on) gets into `world_data.json` as well as `savedata.json`. A new protagonist made in the same world starts from it | It does not. `world_data.json` keeps only what the town was when it was generated |
 | The screen after an epilogue | If you finish a citizenship epilogue, return to the title and start another life without closing the game, the previous protagonist's screen stays in front | The new protagonist's screen is shown |
+| A person with no portrait | If the game shows a person whose portrait is not ready yet, it can crash | It does not crash. The portrait area is empty, and the portrait appears when the person is shown after it is ready |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
 
@@ -79,6 +80,7 @@ A file ends up empty when, for example, the PC loses power in the middle of a sa
 | The game still crashes on "Start" | Is there a `left … out of the list` line in `out\world_list.log`? If not, report it with the end of `crash_log.txt` and `out\modloader.log` attached |
 | Records of talking in a first-visit town show up for a remade protagonist | Is there a `separated` line in `out\world_alias.log`? What got in before you installed this MOD stays |
 | The previous protagonist's screen is shown in the life after an epilogue | Is there a `removed … old play screen(s)` line in `out\epilogue_screen.log`? Restarting the game also fixes it, even without the MOD |
+| The game still crashes when a person is shown | Does the end of `crash_log.txt` show `ValueError: None is not allowed` in `update_character_image`? Is there a line in `out\missing_portrait.log`? |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
-<!-- ja-source: 0=da39a3ee5e 1=a80e40c9a1 2=89f0059229 3=40a0926645 4=dcc6741e24 5=37ec124f44 6=4305869a93 -->
+<!-- ja-source: 0=da39a3ee5e 1=c11ccbc745 2=89f0059229 3=40a0926645 4=dcc6741e24 5=37ec124f44 6=7c4054b070 -->

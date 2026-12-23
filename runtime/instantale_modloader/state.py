@@ -257,6 +257,36 @@ def _playthrough_prefix(world) -> str:
     return prefix[:MAX_STEM - 9]
 
 
+#: 周回の鍵の後ろに付く、拡張子の前に語を挟む名前（`<鍵>.cast.json`）と拡張子の無い名前（`<鍵>.place`）。
+#: `WorldStore` が使う分は作られたときに足す（`_side_suffixes`）。ここに書くのは、その MOD を切っている間も
+#: ファイルが残りうる分。
+SIDE_SUFFIXES = (".cast.json", ".reroll.json", ".record.json", ".place", ".talk")
+_SIDE_SUFFIXES_ATTR = "_instantale_state_side_suffixes"
+
+
+def _side_suffixes() -> set:
+    """このプロセスの `WorldStore` が使っている名前の後ろ。当て直しをまたぐので `sys` に置く。"""
+    found = getattr(sys, _SIDE_SUFFIXES_ATTR, None)
+    if not isinstance(found, set):
+        found = set()
+        setattr(sys, _SIDE_SUFFIXES_ATTR, found)
+    return found
+
+
+def _is_own_file(name, own) -> bool:
+    """ファイル名 `name` が、周回 `own`（鍵から作った名前。拡張子なし）の控えか。
+
+    主人公の名前には `.` が入りうるので、`own` で始まるだけでは決めない
+    （`Al` から見た `Al.Bob.json` は別の主人公）。後ろが知っている名前のときだけ自分のものとする。
+    書きかけの一時ファイルと手で取った写し（`<鍵>.json.bak`）も、後ろに `.` で続くので自分のもの。
+    """
+    if not name.startswith(own):
+        return False
+    tail = name[len(own):]
+    known = {".json", ".jsonl"} | set(SIDE_SUFFIXES) | _side_suffixes()
+    return any(tail == suffix or tail.startswith(suffix + ".") for suffix in known)
+
+
 def other_playthroughs(state_dir, key) -> list:
     """同じ世界の、別の主人公の周回の控え（`state/` のどの MOD のものでも）。ファイル名の語幹を返す。
 
@@ -294,8 +324,7 @@ def other_playthroughs(state_dir, key) -> list:
             stem = os.path.splitext(name)[0]
             # 同じ周回の副ファイル（`<鍵>.cast.json` / `<鍵>.reroll.json`）は語幹が `<鍵>.cast` になる。
             # 別の主人公と読むと、その周回の世界名だけの控えがどの MOD でも移らなくなる。
-            if stem.startswith(prefix) and stem != own \
-                    and not stem.startswith(own + ".") \
+            if name.startswith(prefix) and not _is_own_file(name, own) \
                     and os.path.isfile(os.path.join(path, name)):
                 found.add(stem)
     return sorted(found)
@@ -639,6 +668,8 @@ class WorldStore(object):
         self.ctx = ctx
         self.dirname = dirname
         self.suffix = suffix
+        if suffix:
+            _side_suffixes().add(suffix)
         self.own = own
         self.default = default
         self.normalize = normalize

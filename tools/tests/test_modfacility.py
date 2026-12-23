@@ -1059,8 +1059,18 @@ def main():
 
     print("関所: 立っていない世代では建てない")
     modfacility.gate_is_live = lambda: False
-    ok &= check("建てない", modfacility.spawn(app2, fid, "1") is None)
+    said = []
+    ok &= check("建てない", modfacility.spawn(app2, fid, "1", write=said.append) is None)
+    ok &= check("建てなかったことを知らせる", any("the gate is not live" in line for line in said))
     modfacility.gate_is_live = lambda: True
+    standing = modfacility.spawn(app2, fid, "1")
+    modfacility.gate_is_live = lambda: False
+    del said[:]
+    ok &= check("既に建っていれば、その建物を返して知らせない",
+                standing is not None and modfacility.spawn(app2, fid, "1", write=said.append) is standing
+                and not said)
+    modfacility.gate_is_live = lambda: True
+    modfacility.despawn(app2, fid)
 
     print("ノードが2つある街: プレイヤーの居る側に建てる")
     two = modfacility.register("914_home", key="two",

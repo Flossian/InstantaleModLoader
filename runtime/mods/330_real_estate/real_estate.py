@@ -2123,6 +2123,26 @@ def apply(ctx):
     state["owner"] = choices.provide(ctx, screen, refresh=refresh_choices, after=after_refresh, offer=offer,
                                      screens={OFFICE_SCREEN: office_screen}, labels=our_labels)
 
+    def world_loading(call):
+        """世界を組み立てる前（ローダの窓口 `loads`）。契約中の建物の層だけを先に積む。
+
+        ローダは `World.__init__` の後で控えから建て直し、中で保存した立ち位置を戻すが、
+        建て直すのは層の在る id だけ（`modfacility.restore_world`）。
+        起動して最初のロードでは登録簿が空なので、層を後で積むと立ち位置を戻す時点で家が街に無く、
+        家の中で保存したセーブが入口から始まる。`331_` の `register_before_load` と同じ。
+        切れた契約は建て直さないので積まない（`world_loaded` の `sweep_lapsed` が片付ける）。
+        """
+        try:
+            key = playthrough_key_of_dict(call.save_data, None)
+            if call.app is None or not key or key == UNKNOWN_WORLD:
+                return
+            worlds.forget(key)
+            for record in contracts_of(key):
+                if not record.get("lapsed") and modfacility.is_mod_facility(record.get("facility") or ""):
+                    register_home(record)
+        except Exception:
+            ctx.log_exc("real estate: cannot register the homes before the load")
+
     def world_loaded(call):
         """セーブを読み込んだ直後、契約中の建物をこの世界へ建て直す。"""
         self, save_data_dict, app = call.obj, call.save_data, call.app
@@ -2141,8 +2161,11 @@ def apply(ctx):
                 # 同じ id（`keeper-<土地>`）に別の人が立つ。
                 keepers_registered.clear()
                 try:
-                    sweep_lapsed(app, key, "load")
-                    apply_contracts(app, self, key, "load")
+                    # ローダの関所が立てる控えの鍵は内側の orig の中で消えている。
+                    # 建てた記録を読んでいる周回へ書かせるため、同じ鍵をここでも立てる。
+                    with modfacility.keyed(key), modnpc.keyed(key):
+                        sweep_lapsed(app, key, "load")
+                        apply_contracts(app, self, key, "load")
                 finally:
                     state["key_override"] = None
                 write("load: the ledger of {!r} has {} contract(s)".format(
@@ -2150,7 +2173,7 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("real estate: cannot rebuild the buildings on load")
 
-    loads.on(OWNER, ctx, (loads.WORLD,), after=world_loaded, write=write)
+    loads.on(OWNER, ctx, (loads.WORLD,), before=world_loading, after=world_loaded, write=write)
 
     def quiet_shopping_flag(app):
         """保管庫を開いたまま保存するときは、売買中の旗を下ろして保存する。

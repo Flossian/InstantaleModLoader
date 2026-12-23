@@ -424,7 +424,7 @@ In the story text, the following line appears after the referee's text.
 
 ### `152_fix_small_bugs`: Small bug fixes
 
-Fixes eight small bugs in the game.
+Fixes nine small bugs in the game.
 None of them changes how the game plays, so there are no settings.
 
 | What is fixed | Without the MOD | This MOD |
@@ -437,6 +437,7 @@ None of them changes how the game plays, so there are no settings.
 | Unreadable worlds | If the data or the save of even one world cannot be read, the game crashes on "Start" on the title screen and no other world can be chosen. It happens even with the files of a world you never played | It does not crash. Unreadable worlds are left out of the list, and the files that could not be read are shown at the bottom right of the world list |
 | What you do in a generated town gets into `world_data.json` | After you arrive at a town for the first time, what you do there until you reload (conversation records, relationships and so on) gets into `world_data.json` as well as `savedata.json`. A new protagonist made in the same world starts from it | It does not. `world_data.json` keeps only what the town was when it was generated |
 | The screen after an epilogue | If you finish a citizenship epilogue, return to the title and start another life without closing the game, the previous protagonist's screen stays in front | The new protagonist's screen is shown |
+| A person with no portrait | If the game shows a person whose portrait is not ready yet, it can crash | It does not crash. The portrait area is empty, and the portrait appears when the person is shown after it is ready |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
 
@@ -503,6 +504,7 @@ A file ends up empty when, for example, the PC loses power in the middle of a sa
 | The game still crashes on "Start" | Is there a `left … out of the list` line in `out\world_list.log`? If not, report it with the end of `crash_log.txt` and `out\modloader.log` attached |
 | Records of talking in a first-visit town show up for a remade protagonist | Is there a `separated` line in `out\world_alias.log`? What got in before you installed this MOD stays |
 | The previous protagonist's screen is shown in the life after an epilogue | Is there a `removed … old play screen(s)` line in `out\epilogue_screen.log`? Restarting the game also fixes it, even without the MOD |
+| The game still crashes when a person is shown | Does the end of `crash_log.txt` show `ValueError: None is not allowed` in `update_character_image`? Is there a line in `out\missing_portrait.log`? |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
 ### `148_fix_enemy_panel_crash`: Enemy panel crash fix
@@ -3409,6 +3411,7 @@ What is sent to the LLM is the names and descriptions of the shop and the land, 
 and the goods that come back are put on the shelf through the game's generation entry point (images, prices, and effects as usual).
 While waiting for the LLM, the same waiting display as the game (an animation of dots) is shown, and choices and free input are blocked.
 When OFF (or when the LLM returned nothing), goods are remade with the same item names as the original lineup.
+When the LLM returns fewer goods than requested, only the missing number is filled with goods from the original lineup.
 When the game refills a shop it emptied, it does not make equipment, so this MOD fills that part by calling the game's generation.
 
 If `340_shop_lineup` is installed, a swap also builds the lineup by the tendency of each shop type (blacksmiths get weapons and armor, inns get dishes, drinks, alcohol, and so on).
@@ -6451,6 +6454,7 @@ Dexterity check ── success → the item enters your inventory
 - Stolen items cannot be sold at the shop you stole them from. When you press `Sell` (`売る`), the protagonist notices and calls it off, and the item stays in your inventory
   (the line shown is "...No, (item) is something I stole from this shop. If I sell it here, they'll know I stole it.").
   At other shops, the buying price for stolen goods is half the regular amount
+- A stolen item put in storage or handed to a companion is still stolen when it comes back to you
 
 #### Fence
 

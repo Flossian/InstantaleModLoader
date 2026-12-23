@@ -540,7 +540,7 @@ def apply(ctx):
             return None
         return item_key
 
-    def refill_missing(pending, inventory):
+    def refill_missing(pending, inventory, limit=None):
         """雛形にあるのに作り直されなかった品を、ゲームの生成で埋める。
 
         ゲームは空にした店を埋め直すとき、**装備（`weapon` / `wearable`）を作らない**
@@ -550,6 +550,7 @@ def apply(ctx):
         埋めるのは**雛形にある品**だけ。プレイヤーが売った品は雛形に無いので、
         今までどおり入れ替えで流れる（この MOD の元の目的）。
         作れなかったぶんは控えの現物を戻す（品揃えが減るよりまし）。
+        `limit` を渡すと、埋めるのはその数まで（新しい品揃えの数が足りない回に使う）。
         """
         entries = goods_entries(pending["facility"])
         if not entries:
@@ -563,6 +564,8 @@ def apply(ctx):
         present = {item_name(item) for item in inventory.values()}
         built, restored = [], []
         for entry in entries:
+            if limit is not None and len(built) + len(restored) >= limit:
+                break
             name = entry.get("name")
             if not name or name in present:
                 continue
@@ -694,6 +697,7 @@ def apply(ctx):
         owner = pending["owner"]
         maker = frames.attr(app, "generate_item_from_item_data")
         values = stock_values(pending)
+        pending["wanted"] = len(values)
         if maker is frames.MISSING or not values:
             return 0
         structure = stock_structure()
@@ -859,8 +863,17 @@ def apply(ctx):
             # 新しい品揃えを作る。作れたら、この後ゲームが雛形から作り直す
             # ぶん（同じ品名）は画面を開く側で外す（`held` に今の鍵を控える）。
             try:
-                if generate_lineup(store["pending"]) > 0:
-                    store["pending"]["generated"] = True
+                pending = store["pending"]
+                made = generate_lineup(pending)
+                if made > 0:
+                    pending["generated"] = True
+                    # LLM の返した数が足りない（使えない行を飛ばした）分は、雛形の品で埋める。
+                    # 鍵を控える前に入れるので、画面を開く側で作り直しとして外されない。
+                    short = pending["wanted"] - made
+                    if short > 0:
+                        write("new stock: {} short of {}; filling from the original lineup".format(
+                            short, pending["wanted"]))
+                        refill_missing(pending, inventory_of(pending["owner"]) or {}, limit=short)
                     store["held"] = held_keys(call.obj, always=True)
             except Exception:
                 ctx.log_exc("shop restock: cannot generate the new stock")

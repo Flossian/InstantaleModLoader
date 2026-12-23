@@ -87,6 +87,7 @@ boot のたびに空に戻すと、作られた瞬間の包みを通らずに増
 
 import os
 import random
+import sys
 
 from instantale_modloader import frames, sounds, ui
 from instantale_modloader.state import process_store, world_key_of_dict
@@ -595,6 +596,7 @@ def apply(ctx):
 
     # どのフックが実際に設置できたかを記録しておく。
     # 3つのうちどれが呼ばれるかは分からないので、生きている数を把握しておきたい。
+    # モジュールがまだ読み込まれていないだけなら、届いた後の当て直しで包む。欠けているのとは書き分ける。
     for target in ("save_area_json:write_area_data_to_world_dict",
                    "save_area_json:generate_quest_area",
                    "save_world_json:write_obfuscated_json_file"):
@@ -602,7 +604,10 @@ def apply(ctx):
             ctx.resolve(target)
             installed.append(target.split(":")[1])
         except Exception:
-            ctx.log("bgm: target missing: {}".format(target), level="WARN")
+            if target.split(":")[0] in sys.modules:
+                ctx.log("bgm: target missing: {}".format(target), level="WARN")
+            else:
+                ctx.log("bgm: {} is not imported yet; the hook waits for it".format(target))
 
     ctx.log("bgm: hooks live on {}".format(", ".join(installed) or "nothing"))
     _report_pool(ctx, root, pool)

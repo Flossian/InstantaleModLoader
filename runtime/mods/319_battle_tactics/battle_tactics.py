@@ -826,7 +826,7 @@ def apply(ctx):
         # スキル一覧を組んでいる最中か（防御を差し込む場面の印）。
         "skill_screen": False,
         # 回避の判定。審判を呼ぶ前に対象になりうる全員ぶん振り、その者の1手で使う。
-        # {"actor": 手番の者, "rolls": {表示名: (u_回避, u_見切り, 回避率, 見切り率)}}
+        # {"actor": 手番の者, "rolls": {帳簿の持ち主の鍵（`owner_key`）: (u_回避, u_見切り, 回避率, 見切り率)}}
         "evasion": None,
         # 審判へ足す文。{頼み文の目印: 文}。目印はその手番の者の名前を含む一文
         # （審判の送信は審判を呼んだのとは別のスレッドで走るので、スレッドでは見分けられない。実機）
@@ -873,6 +873,17 @@ def apply(ctx):
             name = frames.attr(member, "name", None) or str(member_id)
             found.append((ALLY_SIDE, str(member_id), str(name), member))
         return found
+
+    def label_of(side, key, name):
+        """文に出す名前。同じ名前の敵が並ぶと、ゲームの画面も審判の文も連番付きの鍵（`<名前>2`）で呼ぶ。"""
+        return key if side == ENEMY_SIDE and name and key.startswith(name) else name
+
+    def shown_name(app, holder, fallback):
+        """戦闘に居る `holder` の、文に出す名前。居なければ `fallback`。"""
+        for side, key, display, found in combatants(app):
+            if found is holder:
+                return label_of(side, key, display)
+        return fallback
 
     def holders_named(app, name):
         """表示名で持ち主を引く。同名の敵が並ぶことがあるので複数返す。"""
@@ -1033,16 +1044,18 @@ def apply(ctx):
         if not actor_is_enemy and not ENEMY_EVASION:
             return
         wanted = ALLY_SIDE if actor_is_enemy else ENEMY_SIDE
-        rolls, lines = {}, []
-        for side, _key, name, holder in combatants(app):
-            if side != wanted or name in rolls:
+        rolls, labels, lines = {}, {}, []
+        for side, key, name, holder in combatants(app):
+            # 敵は1体ずつ振る（名前で持つと、同じ名前の敵が1つの判定を分け合う）
+            owner = owner_key(side, name, holder)
+            if side != wanted or owner in rolls:
                 continue
             level, own = frames.attr(holder, "experience_level", None), frames.attr(actor, "experience_level", None)
             roll = (_RNG.random(), _RNG.random(),
                     evasion_chance(ability(holder, "dexterity"), ability(actor, "dexterity"), level, own),
                     evasion_chance(ability(holder, "wisdom"), ability(actor, "wisdom"), level, own))
-            rolls[name] = roll
-            line = evasion_hint(name, roll, lang)
+            rolls[owner], labels[owner] = roll, label_of(side, key, name)
+            line = evasion_hint(labels[owner], roll, lang)
             if line:
                 lines.append(line)
         state["evasion"] = {"actor": actor, "rolls": rolls}
@@ -1051,15 +1064,15 @@ def apply(ctx):
         if rolls:
             # 誰もかわさない回も書く（書かないと「振って外れた」と「振っていない」が見分けられない）
             write("evasion rolled for {}'s turn: {}{}".format(name_of(actor), "; ".join(
-                "{} evade {:.0%} graze {:.0%}".format(n, r[2], r[3]) for n, r in rolls.items()),
+                "{} evade {:.0%} graze {:.0%}".format(labels[o], r[2], r[3]) for o, r in rolls.items()),
                 "" if lines else " (nobody dodges)"))
 
-    def evasion_for(attacker, defender_name):
+    def evasion_for(app, attacker, holder, defender_name):
         """この手の攻め手に振ってあった、受け側の判定。無ければ None。"""
         evasion = state["evasion"]
         if not evasion or evasion["actor"] is not attacker:
             return None
-        return evasion["rolls"].get(defender_name)
+        return evasion["rolls"].get(recipe_owner(app, holder) or (ALLY_SIDE, defender_name))
 
     # ------------------------------------------------------------ 1手の文脈
     def open_action(app, character_key, character_side):
@@ -1252,15 +1265,17 @@ def apply(ctx):
             if guard_turn:
                 final = 0
                 gear_note += " GUARD-TURN"
-            roll = None if guard_turn else evasion_for(attacker, defender_name)
+            roll = None if guard_turn else evasion_for(app, attacker, holder, defender_name)
             dodge = evasion_outcome(roll) if roll else None
             if dodge == "evade":
                 final = 0
-                state["notes"].append(t("（{name}は攻撃をかわした）", name=defender_name))
+                state["notes"].append(t("（{name}は攻撃をかわした）",
+                                        name=shown_name(app, holder, defender_name)))
                 gear_note += " EVADED"
             elif dodge == "graze":
                 final = max(1, int(round(final * GRAZE_KEEP)))
-                state["notes"].append(t("（{name}は攻撃を見切り、傷を浅くした）", name=defender_name))
+                state["notes"].append(t("（{name}は攻撃を見切り、傷を浅くした）",
+                                        name=shown_name(app, holder, defender_name)))
                 gear_note += " grazed"
             if enemy:
                 # 敵の手の味方側の被弾。かわしたかを揺れの判断に使う（`shake_window` の包み）

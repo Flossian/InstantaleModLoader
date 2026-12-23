@@ -869,6 +869,26 @@ def test_refresh_status():
             raised = exc
         check("update_ui の失敗は呼ぶ側へ投げない", raised is None, raised)
 
+        import instantale_modloader as loader
+        logged, saved = [], loader.log_exc
+        loader.log_exc = logged.append
+
+        class Loading(App):
+            def update_ui(self, *args):
+                return self.to_display_buttons
+        try:
+            ui.refresh_status(Loading())
+            check("読み込みの途中（to_display_buttons がまだ無い）の失敗は記録しない", logged == [], logged)
+            ui.refresh_status(Broken())
+            check("ほかの失敗は記録する", len(logged) == 1, logged)
+            loading = Loading()
+            loading.to_display_buttons = []
+            loading.update_ui = lambda *a: [].to_display_buttons
+            ui.refresh_status(loading)
+            check("読み終えた後の AttributeError は記録する", len(logged) == 2, logged)
+        finally:
+            loader.log_exc = saved
+
     with_fake_kivy(body)
 
 

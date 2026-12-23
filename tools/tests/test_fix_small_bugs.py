@@ -532,6 +532,36 @@ def epilogue_screen_checks():
     check("外したときだけ1行書く", names_of(app) == ["start"] and len(ctx.lines) == 1, ctx.lines)
 
 
+def missing_portrait_checks():
+    """立ち絵の無い人物を映そうとした例外だけを受け止め、立ち絵を消す。"""
+    print("立ち絵の無い人物")
+    portrait = sys.modules[PACKAGE + ".missing_portrait"]
+    ctx = FakeCtx()
+    portrait.apply(ctx)
+    hook = ctx.hooks[portrait.IMAGE_TARGET]
+    removed = []
+    app = types.SimpleNamespace(remove_character_image=lambda: removed.append(True))
+
+    def failing(error):
+        def orig(_self, *_args, **_kwargs):
+            raise error
+        return orig
+    none = ValueError("None is not allowed for InstanTaleHUD.image_portrait")
+    check("ゲームの例外を受け止める", hook(failing(none), app, "12") is None and removed == [True], removed)
+    check("誰の立ち絵かを1行書く", len(ctx.lines) == 1 and "'12'" in ctx.lines[0], ctx.lines)
+    check("キーワードで渡されても読む", hook(failing(none), app, character_id="13") is None and "'13'" in ctx.lines[-1],
+          ctx.lines)
+    for name, error in (("ほかの ValueError", ValueError("None is not allowed for InstanTaleHUD.image_background")),
+                        ("ほかの例外", KeyError("12"))):
+        raised = None
+        try:
+            hook(failing(error), app, "12")
+        except Exception as exc:
+            raised = exc
+        check("{}はそのまま上げる".format(name), raised is error, raised)
+    check("映せたときは何もしない", hook(lambda _self, *_args: "shown", app, "12") == "shown" and len(removed) == 2, removed)
+
+
 def main():
     mod = load()
     numbering = sys.modules[PACKAGE + ".facility_numbering"]
@@ -631,6 +661,7 @@ def main():
     world_list_checks()
     world_alias_checks()
     epilogue_screen_checks()
+    missing_portrait_checks()
 
     for name in [name for name in sys.modules if name == PACKAGE or name.startswith(PACKAGE + ".")]:
         sys.modules.pop(name)

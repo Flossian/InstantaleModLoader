@@ -98,6 +98,7 @@ Only `can_add_here` decides whether choices may be added.
 
 ## Constraints
 
+- Register a `keep_inside` facility before `World.__init__` (`before=` of `loads.on`). On the first load after startup, `restore_world` rebuilds only the registered ids and then puts the standing position back, so registering later makes the save start at the entrance
 - `keep_inside` may be `True` only when the facility is always rebuilt on load. While its removal is planned, use a function that returns `False`
 - Do not determine the screen from the MOD's in-progress flags (staying and so on). The game rebuilds the screen inside the processing that ends a phase, and no rebuild occurs after the phase ends
 - To put a MOD's NPC in a facility you built, the MOD places it in `on["world"]`. The automatic re-placement of `modnpc` ([§5.7](modnpc.md)) does not guarantee that the facility has already been built
@@ -186,4 +187,4 @@ Compared with `modnpc`, whether the game refers to runtime additions when saving
 
 The test is `test_modfacility.py`, and what has been confirmed in the real game is in VERIFICATION.md [§3.62](../../verification/3.62.md) and VERIFICATION.md [§3.63](../../verification/3.63.md).
 
-<!-- ja-source: 0=da39a3ee5e 1:5.8=4597e3bb30 2=ea9e822e5b 3=be48026e9f 4=c236c6a6fc 5=d0f261480f 6=776aa8750f 7=eb9e83de78 8=c89a283be9 9=17673d7362 10=8f95fda640 11=314b8491fa 12=e1fffcec51 13=c52e6e0493 -->
+<!-- ja-source: 0=da39a3ee5e 1:5.8=4597e3bb30 2=ea9e822e5b 3=be48026e9f 4=c236c6a6fc 5=d0f261480f 6=776aa8750f 7=0a670bae8d 8=c89a283be9 9=17673d7362 10=8f95fda640 11=314b8491fa 12=e1fffcec51 13=c52e6e0493 -->

@@ -439,6 +439,18 @@ def test_adopt_world_file():
         check(st.other_playthroughs(os.path.join(sandbox, "state"), "岩の里" + sep + "ミツバ")
               == ["岩の里" + sep + "ムツハ"],
               "同じ周回の副ファイル（.cast.json / .reroll.json）は別の主人公と読まない")
+        # 主人公の名前の `.` を副ファイルの区切りと読まない
+        for name in ("Al.json", "Al.place", "Al.json.bak", "Al.cast.json", "Al.notes.json", "Al.Bob.json", "Al.Bob.place"):
+            with open(os.path.join(side, "点の里" + sep + name), "w", encoding="utf-8") as handle:
+                handle.write("{}")
+        st.WorldStore(ctx, "side_files", suffix=".notes.json")
+        check(st.other_playthroughs(os.path.join(sandbox, "state"), "点の里" + sep + "Al")
+              == ["点の里" + sep + "Al.Bob"],
+              "名前が `Al.Bob` の主人公を、`Al` の副ファイルと読まない")
+        check(st.other_playthroughs(os.path.join(sandbox, "state"), "点の里" + sep + "Al.Bob")
+              == ["点の里" + sep + "Al", "点の里" + sep + "Al.cast", "点の里" + sep + "Al.json",
+                  "点の里" + sep + "Al.notes"],
+              "`Al.Bob` から見た `Al` は別の主人公")
 
         old = fresh_store()
         old.save("灰の街", {})

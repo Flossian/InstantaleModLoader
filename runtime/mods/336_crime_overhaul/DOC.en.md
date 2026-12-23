@@ -178,6 +178,7 @@ Dexterity check ── success → the item enters your inventory
 - Stolen items cannot be sold at the shop you stole them from. When you press `Sell` (`売る`), the protagonist notices and calls it off, and the item stays in your inventory
   (the line shown is "...No, (item) is something I stole from this shop. If I sell it here, they'll know I stole it.").
   At other shops, the buying price for stolen goods is half the regular amount
+- A stolen item put in storage or handed to a companion is still stolen when it comes back to you
 
 ## Fence
 
@@ -341,4 +342,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=72449fb964 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=ca011331d5 9=1a049513e1 10=c7e6c16a91 11=0e5d52b7c9 12=71a3341b36 13=c42ba9fc10 14=1cc62f1901 15=fea4186a50 16=ffa6c4e028 17=b6a545f730 -->
+<!-- ja-source: 0=da39a3ee5e 1=72449fb964 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=14e68a2326 9=1a049513e1 10=c7e6c16a91 11=0e5d52b7c9 12=71a3341b36 13=c42ba9fc10 14=1cc62f1901 15=fea4186a50 16=ffa6c4e028 17=b6a545f730 -->

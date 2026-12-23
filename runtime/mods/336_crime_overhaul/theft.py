@@ -5,7 +5,7 @@
   気づけなければゲーム自身の衛兵戦。回数の制限は無く、同じ店で同じ日に続けるほど、
   大きい品・高い品・レア度の高い品ほど抜き取りにくい
 - 盗んだ品は、盗んだ店では売れない（売ろうとすると主人公が自分で気づいて取りやめる）。どの店から盗んだかは、
-  手持ちの品の鍵（ゲームの採番の数。GAME.md §2.13.1）ごとに控える（`stolen`）。手放した品の控えは売り買いのときに捨てる
+  手持ちの品の鍵（ゲームの採番の数。GAME.md §2.13.1）ごとに控える（`stolen`）。売れた品の控えはその場で捨てる
 - よその店では盗品の買い取り額が正規の半分、裏の事務所の盗品買取商（`fence`）では7割。
   額は 336 の値段の段（`law` が置く1枚の中。`env.price_layers`）で `売価` に掛ける。盗品買取商は盗品しか買わない
 - 版1の途中までは施設の選択肢の「盗みを働く」だった（棚から無作為に1つ、同じ店は1日1回）。
@@ -53,6 +53,32 @@ CELL_PX = 65
 TWIN_WINDOW_DATA = "visible_twin_inventory_data"
 #: 借りる確認の窓を探す間隔（秒）。ゲームは落とした後のフレームで窓を出す。
 PANEL_WAITS = (0.05, 0.1, 0.2, 0.4)
+
+
+#: 手持ちに無い盗品の控えを残す数の上限。預けた品は戻りうるが、使った品・捨てた品は戻らないので増え続ける。
+AWAY_KEEP = 60
+
+
+def review(stolen, held):
+    """盗品の控えを手持ちと突き合わせた写しを返す。`held` は {鍵の文字列: 品の名前}。
+
+    手持ちに無い品は捨てず、離れている印（`away`）を付ける。家の保管庫に預けたか仲間に渡した品は、
+    同じ鍵で手持ちに戻る。戻った鍵の品の名前が控えと違えば、番号を使い回した別の品なので捨てる。
+    """
+    kept = {}
+    for key, entry in stolen.items():
+        if not isinstance(entry, dict):
+            continue
+        entry = dict(entry)
+        if key not in held:
+            entry["away"] = True
+        elif entry.pop("away", False) and held[key] != entry.get("name"):
+            continue
+        kept[key] = entry
+    away = [key for key, entry in kept.items() if entry.get("away")]
+    for key in away[:max(0, len(away) - AWAY_KEEP)]:
+        del kept[key]
+    return kept
 
 
 def install(env):
@@ -585,17 +611,22 @@ def install(env):
         with worlds.lock:
             stolen = worlds.load(worlds.playthrough(app)).get("stolen") or {}
             entry = stolen.get(str(key))
-        return dict(entry) if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            return None
+        if entry.get("away") and entry.get("name") != getattr(item, "name", None):
+            return None                 # 離れていた間に番号を使い回した別の品（`review`）
+        return dict(entry)
 
-    def prune_stolen(app):
-        """手放した品の控えを捨てる。"""
-        held = {str(key) for key in (items.inventory_of(getattr(app, "player", None)) or {})}
+    def review_stolen(app, sold=None):
+        """盗品の控えを手持ちと突き合わせる（`review`）。`sold` は売れた品の鍵で、その控えは捨てる。"""
+        held = {str(key): getattr(item, "name", None)
+                for key, item in (items.inventory_of(getattr(app, "player", None)) or {}).items()}
         playthrough = worlds.playthrough(app)
         with worlds.lock:
             bucket = worlds.load(playthrough)
             stolen = bucket.get("stolen") or {}
-            kept = {k: v for k, v in stolen.items() if k in held}
-            if len(kept) != len(stolen):
+            kept = review({k: v for k, v in stolen.items() if sold is None or k != str(sold)}, held)
+            if kept != stolen:
                 if kept:
                     bucket["stolen"] = kept
                 else:
@@ -633,8 +664,9 @@ def install(env):
             app = ui.find_app()
             item = getattr(self, "item_instance", None)
             broker_id = env.fence.get("broker")
-            if app is not None and item is not None:
-                prune_stolen(app)
+            key = player_key(app, item) if app is not None and item is not None else None
+            if key is not None:
+                review_stolen(app)
             if broker_id:
                 entry = stolen_entry(app, item)
                 refuse = "fence" if entry is None and item is not None else None
@@ -643,7 +675,7 @@ def install(env):
                 refuse = "shop" if entry is not None else None
         except Exception:
             ctx.log_exc("crime incentive: cannot check the stolen goods")
-            refuse = None
+            refuse = key = None
         name = getattr(item, "name", None) or THAT_ITEM
         if refuse is None:
             if env.fence.get("broker"):
@@ -652,10 +684,10 @@ def install(env):
             # 売れた品の控えはその場で捨てる（次の売り買いまで残さない）。
             try:
                 app = ui.find_app()
-                if app is not None:
-                    prune_stolen(app)
+                if app is not None and key is not None and player_key(app, item) is None:
+                    review_stolen(app, sold=key)
             except Exception:
-                ctx.log_exc("crime incentive: cannot prune the stolen goods")
+                ctx.log_exc("crime incentive: cannot forget the sold goods")
             return result
         cancel_sale(self)
         if refuse == "fence":
@@ -699,13 +731,25 @@ def install(env):
     shop_info.provide(shop_info.ACTIONS, env.owner, ctx, shelf_actions)
     shop_info.provide(shop_info.REFUSAL, env.owner, ctx, refusal)
 
-    def after_move(call, _result=None):
-        """売り買いの確認を通らずに売れた品（売買の画面を作る MOD がまとめて売った）の控えも、その場で捨てる。"""
+    def before_move(call):
+        """動かす前の、手持ちの中でのこの品の鍵。手持ちの品でなければ None。"""
         app = call.app or ui.find_app()
-        if app is not None and shop_of(app) is not None:
-            prune_stolen(app)
+        return player_key(app, call.item) if app is not None and call.item is not None else None
 
-    twin_windows.on(env.owner + ":stolen", ctx, (twin_windows.MOVE,), after=after_move, write=write)
+    def with_companion(app, item):
+        """仲間の持ち物に在るか（店の中でも、受け渡しの画面で渡した品は売れていない）。"""
+        return any(key_in(items.inventory_of(ui.character_of(app, member)), item) is not None
+                   for member in ui.party_member_ids(app))
+
+    def after_move(call):
+        """売り買いの確認を通らずに売れた品（売買の画面を作る MOD がまとめて売った）の控えも、その場で捨てる。"""
+        app, key = call.app or ui.find_app(), call.memo
+        if app is None or key is None or shop_of(app) is None or player_key(app, call.item) is not None:
+            return
+        review_stolen(app, sold=None if with_companion(app, call.item) else key)
+
+    twin_windows.on(env.owner + ":stolen", ctx, (twin_windows.MOVE,), before=before_move, after=after_move,
+                    write=write)
 
     env.stolen_entry = stolen_entry
     env.price_layers.append(stolen_price)

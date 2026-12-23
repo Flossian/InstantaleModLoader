@@ -859,6 +859,8 @@ def refresh_status(app, later=False):
     塗るのはメインスレッドで行う。ゲームの段（`execute`）はワーカーのスレッドで走るので、
     そこから呼ばれたら次のフレームへ回す。メインスレッドからはその場で塗る（`later` が真なら次のフレーム）。
     Kivy の無いところ（ゲームの外の検査）ではその場で塗る。`update_ui` の失敗はローダのログへ残し、呼ぶ側へは投げない。
+    読み込みの途中（ゲームが選択肢の並び `to_display_buttons` を作る前）は `update_ui` が必ず `AttributeError` になる。
+    この間は塗るものがまだ無く、読み終えればゲームが塗るので、何もしないで記録も残さない。
     """
     updater = frames.attr(app, "update_ui", None)
     if not callable(updater):
@@ -867,7 +869,10 @@ def refresh_status(app, later=False):
     def run(_dt=None):
         try:
             updater()
-        except Exception:
+        except Exception as error:
+            if isinstance(error, AttributeError) and "to_display_buttons" in str(error) \
+                    and not hasattr(app, "to_display_buttons"):
+                return
             from . import log_exc       # ui はローダ本体より先に読まれるので、使うときに取り込む
             log_exc("ui: update_ui failed")
 

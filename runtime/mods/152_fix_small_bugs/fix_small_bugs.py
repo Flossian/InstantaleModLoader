@@ -15,8 +15,8 @@
 ゲーム本体が直したら、その行の `retired` に取り込まれた版（`"main_027"` など）を書く。
 その修正だけ当てなくなる（MOD ごとの `"superseded"` に当たる。TECH.md §3.2.5）。
 """
-from . import (busy_dots, enemy_panel, epilogue_screen, facility_numbering, injury_after_load, shop_shelf,
-               world_alias, world_list)
+from . import (busy_dots, enemy_panel, epilogue_screen, facility_numbering, injury_after_load, missing_portrait,
+               shop_shelf, world_alias, world_list)
 
 #: 当てる順の (ログに出す名前, モジュール, ゲーム本体が取り込んだ版。まだなら None)。
 FIXES = (
@@ -28,6 +28,7 @@ FIXES = (
     ("world list", world_list, None),
     ("world alias", world_alias, None),
     ("epilogue screen", epilogue_screen, None),
+    ("missing portrait", missing_portrait, None),
 )
 
 

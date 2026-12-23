@@ -680,23 +680,25 @@ def spawn(app, facility_id, area_id, *, node_id=None, hub_id=None, world=None,
     繋ぎ先は控えに在ればそれ（建て直し）、無ければ層の `hub` の宣言で決める（`hub_for`）。
     """
     facility_id = str(facility_id)
-    if not gate_is_live():
+    area = area_of(app, area_id, world)
+    found, found_node = ui.find_facility(area, facility_id) if area is not None else (None, None)
+    standing = found is not None and not misplaced(app, area, found_node, facility_id)
+    if not standing and not gate_is_live():
         # 関所の無い世代で建てると、立ち位置の直しもボタンの掃除も効かない。
         # 建物の中で保存された世界は**二度と開けなくなる**ので、建てない。
+        # 既に建っているなら知らせない（当て直しの始まりに選択肢が組み直されると、前の世代から呼ばれる）。
         if write:
             write("WARN modfacility: the gate is not live; {} was not built".format(
                 facility_id))
         return None
     record = _record(facility_id)
-    area = area_of(app, area_id, world)
     if area is None:
         if write:
             write("WARN modfacility: area {!r} is not in this world".format(area_id))
         return None
     # 既に街に在るなら建て直さない（塗り直しで二重に建てない）。
     # ただし**プレイヤーの行けないノードに在る**なら、そこは無いのと同じ。
-    found, found_node = ui.find_facility(area, facility_id)
-    if found is not None and not misplaced(app, area, found_node, facility_id):
+    if standing:
         record["facility"] = found
         record["built_in"] = getattr(patch, "_generation", None)
         record["placed"] = (str(area_id), node_id_of(found_node),

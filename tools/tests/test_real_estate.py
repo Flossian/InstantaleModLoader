@@ -2867,6 +2867,44 @@ check("英語の答えが立場に触れていれば立場の一文を足さな�
                                    "rent", None, None, "s", lang="en")["profile"]
       == "Looks after This House for the tenant.")
 
+print("[家の中で保存し、起動し直して最初のロード]")
+# 起動した直後は登録簿が空。契約の層を `World.__init__` の後で積むと、ローダが立ち位置を戻す時点で
+# 家が街に無く、家の中で保存したセーブが入口から始まる。
+module, ctx, app, places, classes = setup()
+rent(app, module)
+home_id = str(contract_of(module, app).get("facility"))
+app.go(home_of(app, module, places))
+
+
+def town_save(location):
+    """1つ目の街だけのセーブの辞書（`World` の偽物が `areas` から街を組む）。"""
+    rows = {}
+    for fid, name, kind, conn in (("0", "泥濘の門", "entrance", ["1"]),
+                                  ("1", "中央居住区", "ward", ["0", "2", "3"]),
+                                  ("2", "泥濘の休み処", INN_TYPE, ["1"]),
+                                  ("3", "泥濘の徴収所", OFFICE_TYPE, ["1"])):
+        rows[fid] = {"name": name, "id": fid, "description": "", "facility_type": kind, "tier": None,
+                     "owner": None, "connections": list(conn), "config": {"level_of_detail": 0}}
+    return {"world_data": {"name": WORLD_NAME, "days_elapsed": 100},
+            "player_data": {"name": PLAYER_NAME, "current_area": "0", "current_node": "0", "location": location},
+            "game_variables": {"buttons": [], "function_dict_correspond_to_input": {}},
+            "areas": {"0": {"name": "始まりの泥濘", "nodes": {
+                "0": {"entrance_facility": "0", "facilities": rows}}}}}
+
+
+written, kept = modfacility.strip_place_from(town_save(home_id), app)
+modfacility.keep_place(written, kept)
+check("前提: ファイルには入口に立つ形で書かれる",
+      written["player_data"]["location"] == "0" and kept.get("inside") == home_id, (written["player_data"], kept))
+module, ctx, app, places, classes = setup(keep_state=True)
+modfacility.registry().clear()                         # タイトル画面には世界が無く、層は積まれていない
+modnpc.registry().clear()
+app.world = first = classes["world"](written, app)
+check("最初のロードでも家が建つ", home_id in first.areas["0"].nodes["0"].facilities,
+      list(first.areas["0"].nodes["0"].facilities))
+check("最初のロードでも家の中から始まる", written["player_data"]["location"] == home_id, written["player_data"])
+check("ctx.log_exc に例外が出ていない（最初のロード）", not ctx.errors, ctx.errors[:3])
+
 print("[例外]")
 check("ctx.log_exc に例外が出ていない", not ctx.errors, ctx.errors)
 check("ログに WARN が無い", "WARN" not in read_log(),

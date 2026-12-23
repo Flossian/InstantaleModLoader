@@ -174,7 +174,7 @@ try:
     got = ask_referee("scripts.llm.llm_manager_battle:send_request", "【前提】審判", ja_user)
     note353 = mod353.NOTE.format(name="エリス", stars=0)
     block346 = rules346.note_block([(TRAIT["name"], record)], "ja")
-    hint319 = mod319.EVASION_HEADER + "\n- ゴブリン: この手番に受ける攻撃は" + mod319.EVASION_WORDS["evade"]
+    hint319 = mod319.EVASION_HEADER + "\n- ゴブリン1: この手番に受ける攻撃は" + mod319.EVASION_WORDS["evade"]
     expected = "\n\n".join([ja_user, COLOSSEUM_TEXT, note353, block346, hint319])
     check("日本語: 末尾は 334 → 353 → 346 → 319 の順（前の版の wrap_outgoing の層と同じ字）",
           got[-1].get("content") == expected, got[-1].get("content"))
@@ -188,7 +188,7 @@ try:
         en_note353 = mod353.t(mod353.NOTE, _lang="en").format(name="エリス", stars=0)
         en_block346 = rules346.note_block([(TRAIT["name"], record)], "en")
         en_hint319 = (mod319.t(mod319.EVASION_HEADER, _lang="en") + "\n"
-                      + mod319.evasion_hint("ゴブリン", (0.1, 0.9, 1.0, 0.0), "en"))
+                      + mod319.evasion_hint("ゴブリン1", (0.1, 0.9, 1.0, 0.0), "en"))
     content = got[-1].get("content") or ""
     check("英語: 英語の目印で英語の文を同じ順に足す",
           content == "\n\n".join([en_user, COLOSSEUM_TEXT, en_note353, en_block346, en_hint319])

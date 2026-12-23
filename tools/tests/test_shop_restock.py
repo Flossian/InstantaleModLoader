@@ -655,11 +655,16 @@ def main():
     shop(ctx, manager)                              # 初回（基準）
     LLM.asked.clear()
     app.world.days_elapsed = 200
-    shop(ctx, manager)
+    saved_reply = LLM.reply                         # 頼むのは4品（雛形の3件を最小数まで増やす）
+    LLM.reply = {"items": saved_reply["items"] + [dict(saved_reply["items"][-1], item_name="新作の軟膏")]}
+    try:
+        shop(ctx, manager)
+    finally:
+        LLM.reply = saved_reply
     names = sorted(v.get("name") for v in owner.inventory.values())
     check("新規生成: 入れ替えの日に LLM を1回呼ぶ", len(LLM.asked) == 1, LLM.asked)
     check("新規生成: 品揃えが新しい品名になる",
-          names == sorted(["新作の短剣", "新作の胸当て", "新作の薬"]), names)
+          names == sorted(["新作の短剣", "新作の胸当て", "新作の薬", "新作の軟膏"]), names)
     check("新規生成: 雛形の作り直しも売った品も残らない",
           "作り直された薬" not in names and "売った品" not in names
           and "剣" not in names, names)
@@ -680,6 +685,31 @@ def main():
     check("新規生成: 日本語の頼みは名前を日本語で頼み、出力の言語の指示を足さない",
           "- item_name: 日本語で。" in prompt and "- description: 日本語で1〜2文。" in prompt
           and loader_llm.language_rule("en") not in prompt, prompt)
+
+    # LLM の返した数が足りない回は、足りない数だけ雛形の品で埋める。画面を開いても外されない。
+    reset_state()
+    module, ctx = fresh_mod(new_stock=True)
+    app, owner, facility = make_world(
+        days=100, goods=("剣", "薬", "作り直された薬", "盾"),
+        stock={"item_1": {"name": "剣"}, "item_2": {"name": "薬"}, "item_3": {"name": "売った品"}})
+    for entry, value in zip(facility.config["goods"], (30, 31, 32, 33)):
+        entry["value"] = value
+    manager = ShoppingStartManagerRemake(app, rebuilds=("薬",), tops_up=True)
+    shop(ctx, manager)
+    app.world.days_elapsed = 200
+    saved_reply, LLM.reply = LLM.reply, {"items": LLM.reply["items"][:2]}
+    try:
+        shop(ctx, manager)
+    finally:
+        LLM.reply = saved_reply
+    names = sorted(v.get("name") for v in owner.inventory.values())
+    check("足りない回: 頼んだ4品のうち2品だけ返ったら、残り2品を雛形で埋める",
+          names == sorted(["新作の短剣", "新作の胸当て", "剣", "薬"]), names)
+    check("足りない回: 売った品と、雛形からの余分な作り直しは残らない",
+          "売った品" not in names and "作り直された薬" not in names, names)
+    check("足りない回: 記録に残る", "short of 4; filling from the original lineup" in read_log(module),
+          read_log(module))
+    check("足りない回: 例外を出していない", not ctx.errors, ctx.errors)
 
     # 英語の世界: 頼みは日本語のまま、名前と説明を英語で頼み、出力の言語の指示を足す。名前は英語の上限で切る
     reset_state()

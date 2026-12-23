@@ -20,6 +20,7 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 
 from modkit import BaseCtx, find_mod
 
@@ -201,6 +202,23 @@ def main():
         check("apply で ERROR を書かない", not any(level == "ERROR" for level, _msg in ctx.logs),
               ctx.logs)
         check_rules(module, module.scan_pool(root))
+
+        def missing(self, target):
+            raise AttributeError(target)
+        original, FakeCtx.resolve = FakeCtx.resolve, missing
+        sys.modules["save_world_json"] = types.ModuleType("save_world_json")
+        try:
+            _module, waiting = apply_mod(out_dir, root)
+        finally:
+            FakeCtx.resolve = original
+            del sys.modules["save_world_json"]
+        warned = [msg for level, msg in waiting.logs if level == "WARN"]
+        check("まだ読み込まれていないモジュールは WARN にしない",
+              not any("save_area_json" in msg for msg in warned)
+              and any("save_area_json:generate_quest_area is not imported yet" in msg
+                      for _level, msg in waiting.logs), waiting.logs)
+        check("読み込み済みのモジュールに関数が無いときは WARN",
+              warned == ["bgm: target missing: save_world_json:write_obfuscated_json_file"], warned)
 
         for _ in range(3):
             apply_mod(out_dir, root)             # 遅れて当て直す boot

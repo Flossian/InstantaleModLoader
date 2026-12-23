@@ -197,6 +197,7 @@ Decide the key from the argument `save_data_dict` (see `world_loaded` of `331_` 
 | While a new protagonist is being started, the key uses the name on the creation screen (`state.new_game_player`) | The save passed to `World.__init__` has no name yet, and `app.player` is still the previous protagonist. The name is taken from the return value of `CharacterVM.to_dict` and kept |
 | The result of `other_playthroughs` also includes set-aside protagonists | Otherwise files with only the world name that remain afterwards would be moved to the new protagonist |
 | `<key>.cast.json` / `<key>.reroll.json` are not treated as another protagonist's data | They are auxiliary files of the same protagonist |
+| What follows the key is matched against the `suffix` values used by `WorldStore` | A protagonist's name can contain `.`, and matching only the start of the key would make `Al` take a file of `Al.Bob` as its own auxiliary file |
 | `WorldSettings` does not create a folder in `state\` and cannot be obtained with `owner_of` | It is read-only |
 
-<!-- ja-source: 0=da39a3ee5e 1:5.4=03737eb169 2=68302c0435 3=b40cde4675 4=0d5be378ea 5=de73756a24 6=f6c2b0bf77 7=5ad209d480 8=5643f392d7 9=ac6795dcc4 10=0a9a84b723 -->
+<!-- ja-source: 0=da39a3ee5e 1:5.4=03737eb169 2=68302c0435 3=b40cde4675 4=0d5be378ea 5=de73756a24 6=f6c2b0bf77 7=5ad209d480 8=5643f392d7 9=ac6795dcc4 10=a9d634336e -->

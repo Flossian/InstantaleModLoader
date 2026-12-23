@@ -838,6 +838,42 @@ finally:
     mod._RNG, _ui.find_app = _saved_rng, _saved_find_app
 check("evasion: enemies do not dodge by default", "evasion rolled" not in _log(), _log())
 
+# 同じ名前の敵は1体ずつ判定し、文は連番付きの鍵の名前で書く。
+_twins = [types.SimpleNamespace(name="衛兵", experience_level=20, max_hp=300, current_hp=300, status={},
+                                ability_scores={"dexterity": 40, "wisdom": 10}, get_npc_defense=None) for _ in range(2)]
+_twin_app = types.SimpleNamespace(current_enemy_dict={"衛兵1": _twins[0], "衛兵2": _twins[1]}, player=_hero,
+                                  add_text=_said.append)
+_said[:] = []
+_ctx = _fresh()
+_saved_enemy_evasion, mod.ENEMY_EVASION = mod.ENEMY_EVASION, True
+mod._RNG = _Rolls([0.0, 0.99, 0.99, 0.99])            # 衛兵1 はかわす、衛兵2 は当たる
+_ui.find_app = lambda: _twin_app
+_twin_hits = []
+
+
+def _player_turn(*args, **kwargs):
+    action = {"instant_damage": [{"target": key, "power": "normal", "multiplier": 1, "category": "physical"}
+                                 for key in ("衛兵1", "衛兵2")]}
+    _ctx.hooks["__main__:BattlePhaseManager.calculate_battle_effect"](
+        lambda self, a: [{"衛兵1": 137, "衛兵2": 138}] + [{}] * 7, None, action)
+    for raw in (137, 138):
+        _twin_hits.append(_ctx.hooks["scripts.functions:get_instant_damage"](lambda a, d: a - d, raw, 10))
+
+
+try:
+    _ctx.hooks["scripts.llm.llm_manager_battle:referee_player_attack_new_new"](
+        lambda *a, **k: "attacked", "log", _hero, {}, {})
+    _ctx.hooks["__main__:BattlePhaseManager.handle_battle_situation"](
+        _player_turn, types.SimpleNamespace(app=_twin_app), "エリス", "味方陣営", None)
+finally:
+    mod._RNG, _ui.find_app, mod.ENEMY_EVASION = _saved_rng, _saved_find_app, _saved_enemy_evasion
+check("evasion: enemies with the same name roll one by one",
+      len(_twin_hits) == 2 and _twin_hits[0] == 0 and _twin_hits[1] > 0, _twin_hits)
+check("evasion: the line names the enemy with its number", _said == ["（衛兵1は攻撃をかわした）"], _said)
+check("evasion: both enemies are in the log with their numbers",
+      "衛兵1 evade" in _log() and "衛兵2 evade" in _log(), _log())
+check("evasion: nothing was swallowed (twins)", not _ctx.errors, _ctx.errors)
+
 # 防御ボタンの連打。2発目は捨て、次のスキル一覧が出たらまた押せる（実機で 0.18 秒差の2発が1巡を2回走らせた）。
 # 防御のボタンは窓口 `choices` の宣言型の口（`offer`）が組み、押下は窓口がボタンに持たせた処理を呼ぶ。
 from instantale_modloader import choices as _choices          # noqa: E402
