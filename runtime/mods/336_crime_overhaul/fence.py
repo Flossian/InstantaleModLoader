@@ -11,6 +11,9 @@
   `ShoppingNegotiateManager` へ差し替え、閉じたら開く前の行き先へ戻す（GAME.md §2.13.1.4。窓を直に開くだけでは自由行動へ流れた。
   2026-11-03 の実機）。値切った額はローダの値段の関所が固定する
 - 盗品でない品は主が押し返す（`theft.sell_item`）。主の棚から買うことはできない
+- 窓が開いたかは、ゲームの関数が戻ったことでなく、2列の画面が見えた合図（ローダの `twin_windows.SHOWN`）で決める。
+  `405_` は初めて見る品を LLM で分類する間（実機で約8秒）、窓を開くのを遅らせる。戻ったときに開いたとみなすと、
+  その間の選択肢の組み直しで「閉じた」と判断し、売った品が主の持ち物に残った（VERIFICATION.md §3.181）
 - 売った品はゲームが主の持ち物へ積む。窓を閉じたら（ゲームの後始末 `on_close_window` の後）、開く前に無かった品を主の持ち物から外す（セーブに積もらない）。
   閉じる前にゲームが落ちたときのために、開く前の主の持ち物の鍵を控えの `fence` に持ち、窓の開いていないときに選択肢を組んだら片付ける
 - 「盗品を売る」は事務所の最初の画面にだけ出し、会話の間は開かない（入ったときの話しかけの選択肢に足され、会話の上に窓が開いた。実機）
@@ -23,7 +26,7 @@
 """
 from instantale_modloader import choices, i18n, twin_windows, ui
 
-from . import common, office
+from . import common, office, outlaw_rules
 
 t = i18n.translator(__file__)
 
@@ -115,6 +118,8 @@ def install(env):
 
     def on_refresh(app, buttons):
         """窓が閉じていれば、売った品を主の持ち物から片付ける（閉じる前にゲームが落ちた回の控えも）。"""
+        if env.fence.get("opening") and not in_office(app):
+            env.fence["opening"] = False        # 窓が開かないまま事務所を離れた（開く処理が途中で落ちた回）
         if not window_open(app) and not env.fence.get("opening"):
             with worlds.lock:
                 pending = worlds.load(worlds.playthrough(app)).get("fence")
@@ -153,7 +158,8 @@ def install(env):
                 ctx.log_exc("crime incentive: cannot price the goods for the fence")
             try:
                 screen.say(app, t(OPEN_TEXT, broker=getattr(broker, "name", None) or t(BROKER_FALLBACK),
-                                  rate=rate_label(cfg.FENCE_PCT)))
+                                  rate=rate_label(outlaw_rules.fence_pct(
+                                      cfg.FENCE_PCT, outlaw_rules.along(env, app), cfg))))
                 # ゲームのマネージャと同じく、終わりに選択肢を組み直す合図を出す。出さないと画面へ塗る一覧
                 # （`to_display_buttons`）が絞る前の6つのまま残り、売った後の塗り直しで右の欄に「出る」「会話する」が出た（実機）。
                 screen.refresh(app)
@@ -171,9 +177,24 @@ def install(env):
             clear_bought(app)
             restore_choices(app)
             return
+        if twin_windows.is_open(app):
+            opened(app)
+        else:
+            write("fence: waiting for the window to show")      # `405_` が分類を待っている。続きは `shown`
+
+    def opened(app):
+        """窓が見えた。ここから「閉じた」を見始め、入力欄を値切りへ向ける。"""
+        if not env.fence.get("broker") or not env.fence.get("opening"):
+            return
         env.fence["opening"] = False
-        write("fence: opened with {!r} ({})".format(getattr(broker, "name", None), broker_id))
+        write("fence: opened with {!r} ({})".format(
+            getattr(ui.character_of(app, env.fence["broker"]), "name", None), env.fence["broker"]))
         allow_haggle(app)
+
+    def shown(call):
+        """2列の画面が見えた（ローダの窓口 `twin_windows.SHOWN`）。盗品買取商の窓なら `opened`。"""
+        if call.situation == WINDOW_SITUATION and call.label_text == t(WINDOW_LABEL):
+            opened(call.app)
 
     def spec_name(spec):
         data = ui.spec_data(spec)
@@ -260,6 +281,7 @@ def install(env):
 
     twin_windows.on(env.owner + ":fence", ctx, (twin_windows.BACKDROP,), after=turnoff_window_visibility,
                     write=write)
+    twin_windows.on(env.owner + ":fence", ctx, (twin_windows.SHOWN,), after=shown, write=write)
 
     def after_close(app):
         """盗品買取商の窓が閉じていれば、主の持ち物を片付けて事務所の選択肢へ戻す（入力欄も `clear_bought` が戻す）。"""

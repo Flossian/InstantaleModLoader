@@ -216,6 +216,9 @@ def method_now():
 TURN_ATTR = "_instantale_imagegen_turn"
 #: 1枚を描く間、順番を持つ入口（その中で縮小や減色まで済む）。
 BACKGROUND_ENTRANCE = "generate_background_image"
+PORTRAIT_ENTRANCE = "generate_character_image"
+#: ゲームが会話に出す立ち絵と、仲間の欄に出す顔の絵のファイル名。
+PORTRAIT_FILE, FACE_FILE = "reduced_color_image.png", "face_image.png"
 CREATURE_ENTRANCES = ("generate_character_image", "generate_character_image_from_enemy",
                       "generate_enemy_image", "generate_enemy_image_from_character")
 #: 背景のプロンプトを作る頼みの名前。
@@ -223,8 +226,8 @@ BACKGROUND_PROMPT = "background_image_creator"
 
 
 def _turn():
-    """描く順番の錠と、いちばん新しく描いた背景 `((世界, 場所), 戻り値)`。プロセスに1つ。"""
-    return state.process_store(TURN_ATTR, {"lock": threading.RLock(), "last": None})
+    """描く順番の錠と、いちばん新しく描いた背景と立ち絵 `((世界, 名前), 戻り値)`。プロセスに1つ。"""
+    return state.process_store(TURN_ATTR, {"lock": threading.RLock(), "last": None, "portrait": None})
 
 
 def background_module(name=_READ):
@@ -237,7 +240,7 @@ def background_module(name=_READ):
 
 
 def take_turns(ctx, name=_READ):
-    """ゲームと MOD の描画を1枚ずつにする。`draw_background` を使う MOD が `apply()` の中で呼ぶ。
+    """ゲームと MOD の描画を1枚ずつにする。`draw_background` / `draw_portrait` を使う MOD が `apply()` の中で呼ぶ。
 
     描く部品（モデルと GPU）は1つなので、裏で描いている間にゲームが次の絵を描き始めると重なる。
     ゲームの描画は別スレッドで走り、ここで待っても画面は止まらない。
@@ -247,23 +250,29 @@ def take_turns(ctx, name=_READ):
         with _turn()["lock"]:
             return orig(*args, **kwargs)
 
-    def background(orig, *args, **kwargs):
+    def shared(slot, second, orig, args, kwargs):
         turn = _turn()
-        key = (frames.arg(args, kwargs, "world_name", 0), frames.arg(args, kwargs, "location", 1))
-        before = turn["last"]                   # 待つ前に描けていた分。これは使い回さない（再生成のボタン）
+        key = (frames.arg(args, kwargs, "world_name", 0), frames.arg(args, kwargs, second, 1))
+        before = turn[slot]                     # 待つ前に描けていた分。これは使い回さない（再生成のボタン）
         with turn["lock"]:
-            last = turn["last"]
+            last = turn[slot]
             if last is not None and last is not before and last[0] == key:
-                return last[1]                  # 待っている間に同じ場所が描けた
-            turn["last"] = None
+                return last[1]                  # 待っている間に同じ場所・人物が描けた
+            turn[slot] = None
             got = orig(*args, **kwargs)
-            turn["last"] = (key, got)
+            turn[slot] = (key, got)
             return got
+
+    def background(orig, *args, **kwargs):
+        return shared("last", "location", orig, args, kwargs)
+
+    def portrait(orig, *args, **kwargs):
+        return shared("portrait", "name", orig, args, kwargs)
 
     for family in families(name):
         ctx.wrap("{}:{}".format(BACKGROUND_FORMAT.format(family), BACKGROUND_ENTRANCE), required=False)(background)
     for func in CREATURE_ENTRANCES:
-        wrap_creature(ctx, func, name, required=False)(creature)
+        wrap_creature(ctx, func, name, required=False)(portrait if func == PORTRAIT_ENTRANCE else creature)
 
 
 def draw_background(world_name, area_name, location_name, area_description=None, location_description=""):
@@ -292,3 +301,27 @@ def draw_background(world_name, area_name, location_name, area_description=None,
     with _turn()["lock"]:                       # プロンプトを待っている間に、ゲームが描いたかもしれない
         path = ready if os.path.isfile(ready) else draw(world_name, location_name, words)
     return path if isinstance(path, str) and path else None
+
+
+def portrait_files(world_name, name):
+    """人物の立ち絵と顔の絵 `{"fullbody": パス, "face": パス}`。どちらかが無ければ None。描いている途中は呼ばない。"""
+    folder = os.path.join(saves.worlds_dir(), str(world_name), "characters", str(name))
+    found = {"fullbody": os.path.join(folder, PORTRAIT_FILE), "face": os.path.join(folder, FACE_FILE)}
+    return found if all(os.path.isfile(path) for path in found.values()) else None
+
+
+def draw_portrait(world_name, name, category, words):
+    """人物の立ち絵を1枚描き、`portrait_files` の形で返す。描けなければ None。**裏のスレッドで呼ぶ**。
+
+    ゲームが立ち絵を描くのは、その人物と初めて話した時。話す前に顔を見せたい MOD が先に描く。
+    `category` は見た目の種類（`Character.category`）、`words` は外見の語の並び（`Character.look`）。
+    絵はゲームと同じ `worlds\\<世界>\\characters\\<名前>` に置かれ、ゲームは次からその絵を使う。
+    もう在れば描かない。画像生成の例外はそのまま投げる。
+    """
+    draw = getattr(creature_module(), PORTRAIT_ENTRANCE, None)
+    if not callable(draw) or not name or not words:
+        return None
+    with _turn()["lock"]:                       # 描いている途中のファイルを見ないよう、順番を持ってから確かめる
+        if portrait_files(world_name, name) is None:
+            draw(world_name, name, category, [str(word) for word in words])
+        return portrait_files(world_name, name)

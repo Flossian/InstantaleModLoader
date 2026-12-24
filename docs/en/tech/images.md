@@ -3,7 +3,7 @@
 | Goal | API to use | Section |
 |---|---|---|
 | Hook a function that generates images of characters or enemies | `imagegen.wrap_creature` | §5.11 |
-| Generate the image of a place in advance | `imagegen.draw_background` | §5.11 |
+| Generate the image of a place or a portrait in advance | `imagegen.draw_background` / `imagegen.draw_portrait` | §5.11 |
 | Choose the generation method (txt2img, img2img, two stages) | `imagegen.methods` | §3.3.24 |
 | Switch a conversation portrait by expression | `expressions` | §3.3.29 |
 | Switch to outfit images depending on the situation | `outfits` | §3.3.46 |
@@ -53,6 +53,17 @@ imagegen.draw_background(world_name, area_name, location_name)   # Call on a bac
 If an image of the same place is generated while a call waits for its turn, the wrapper registered by `take_turns` returns the path of that image without generating again.
 An image that already existed before the wait started is not reused, so pressing `画像の再生成` (regenerate image) does generate a new one.
 Only when the background generation finishes while the game is generating its prompt does the game generate the image of the same place once more.
+
+The portrait of a person can be generated in advance in the same way.
+The game generates a portrait when the first conversation with that person starts.
+
+```python
+imagegen.draw_portrait(world_name, name, character.category, character.look)   # Call on a background thread. Returns {"fullbody": path, "face": path}. None if it could not be generated
+imagegen.portrait_files(world_name, name)   # The paths of the images that already exist. None if there are none
+```
+
+- It does not call the LLM. The time it takes depends on the image quality setting (10 to 40 seconds)
+- When the conversation starts, the game uses that image. Even if the conversation starts during generation, the wrapper of `take_turns` does not generate the image of the same person twice
 
 The test is `test_imagegen.py`.
 
@@ -230,4 +241,4 @@ Reasons for the design:
 
 The test is `test_outfits.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=fa38f2dab6 2:5.11=8bb2392f99 3=0c9e77de9e 4:3.3.24=236b349e37 5:3.3.29=235cde3235 6=85d27558d6 7=939d1b97cf 8=d13f9afbb9 9=e2521d9cb8 10:3.3.46=5670e0a3aa -->
+<!-- ja-source: 0=da39a3ee5e 1=9850487435 2:5.11=8bb2392f99 3=4bbee57e2c 4:3.3.24=236b349e37 5:3.3.29=235cde3235 6=85d27558d6 7=939d1b97cf 8=d13f9afbb9 9=e2521d9cb8 10:3.3.46=5670e0a3aa -->

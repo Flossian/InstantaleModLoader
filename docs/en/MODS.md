@@ -6309,6 +6309,7 @@ Each feature can be turned OFF individually in the settings.
 | Steal in shops | You can steal a shop's goods on the trade screen. Stolen goods cannot be sold at the shop you stole them from, and sell for half at other shops |
 | Fence | At an underworld office, you can sell stolen goods for 70% of the regular price |
 | Underworld jobs | Take underworld jobs paying 5 to 10 times as much from the `Underground Request Board` (`裏の依頼掲示板`) at an underworld office |
+| Outlaws for hire | At an underworld office, hire runaways, syndicate members, and professionals. On the underworld jobs they specialize in, you are wanted less |
 | Bribing guards | When a guard spots you, you can press money into their hand and get let go |
 | When you are caught | Before the trial, you are separated from your companions, and the party disbands |
 | Trial overhaul | A plea message, a lawyer, a plea deal, a bribe, mitigating circumstances, and acquittal depending on your plea |
@@ -6481,6 +6482,7 @@ When you press it, the trade screen opens (the heading on the left is `Fence` (`
 As at a shop, you can haggle in the input box (you can sell at the amount the keeper agreed to).
 
 - The regular amount is the amount when selling the item as a non-stolen item at a shop in that land
+- With a syndicate member among your outlaws, the fence pays 85%
 - Items that are not stolen are pushed back, and you cannot buy back what was bought
 - It does not appear during the lockout caused by selling out an underworld office in a plea deal
 
@@ -6512,11 +6514,48 @@ The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfu
   - In a world where `339_town_factions` is enabled, how that town's faction regards you falls by half of the lawfulness you avoided losing (5 for smuggling and grave robbing, 10 for sabotage, jailbreak assistance, and robbery, 15 for assassination).
   - In `317_reputation`, you gain the same amount of notoriety, and the rumor becomes material for your reputation in that town
 - You switch the cover-up by pressing `Cover-up: no` below the accept button
+- With outlaws in your party, the lawfulness you lose and the reward change (see the next section). The acceptance screen shows the values with your current companions counted in
 - `Look for a job` appears only when you have fewer than 2 unfinished underworld jobs (the same rule as the guild board)
 - An underworld job is withdrawn 30 days after it is brought in, and disappears from the list (one stay at an inn advances 30 days). If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
 - It does not appear on the guild board
 - If `301_quest_from_conversation` is installed, an underworld job you finished reaches the conversation with the office's keeper. The townspeople do not learn who did it, and it reaches them as a rumor that something like that happened (the same for the escape from the execution ground, and the person who guided you knows)
 - The `Underground Request Board` is a slot the official game has not implemented. If the official game implements it, this MOD does not touch the slot, and underworld jobs no longer appear
+
+#### Outlaws for hire
+
+From `Outlaws for hire` (`裏稼業の冒険者`) at an underworld office, you can hire adventurers who specialize in criminal work.
+They are not registered at the guild, and they never turn a job down because it is a crime.
+
+```text
+[Outlaws for hire]  〈name〉 Lv24            〈name〉 Lv27            Ask for an introduction / Cancel
+                    Specialty: Jailbreak    Specialty: Smuggling
+        ↓ Press one and a conversation starts
+Runaway (specialty: Jailbreak): On their specialty, half the lawfulness loss / Costs half the usual price to hire / ...
+        ↓
+Hire them by the same procedure as the guild's adventurers
+```
+
+There are three backgrounds, each with different effects.
+
+| Background | Who they are | Benefit | Cost |
+|---|---|---|---|
+| Runaway | Someone on the run who can no longer take honest work | Costs half the usual price to hire. Half the lawfulness loss on underworld jobs of their specialty | While they are with you, bounty hunters are 1.5 times as likely to come |
+| Syndicate | One of an underworld organization that runs on turf and loyalty | The fence pays 85% instead of 70%. Half the lawfulness loss on underworld jobs of their specialty | 10% of the reward of underworld jobs goes to the syndicate |
+| Professional | Someone who chose crime as a trade and lives by skill alone | You are not wanted for underworld jobs of their specialty | Costs twice the usual price to hire |
+
+- The specialty is one of the six types of underworld jobs
+- The effects work only while they are with you. Having several people of the same background does not add up
+- Up to three people per office. While there is room, `Ask for an introduction` (`口利きを頼む`) brings in one more (a person created on the spot. The LLM writes the name, the background, and the personality). Names follow those of the people already in that land. Those you have hired also count toward the three
+- If you do not like someone, `Dismiss` (`帰ってもらう`) in the conversation frees the seat. You never meet them again, and anything you gave them is gone too
+- Someone you part with after hiring is back among the people at their office the next time you visit it, and you can hire them again
+- They do not appear during the lockout caused by selling out an underworld office in a plea deal
+
+If you choose `Detailed window` for `How outlaws are shown` in the settings, a screen that lines up faces, backgrounds, codes, estimated hire prices, and effects in three columns opens instead of the list of choices.
+The people, the effects, and the way of hiring are the same either way.
+Portraits of people you have not talked to yet are made one at a time while the screen is open.
+
+Outlaws are not written to the save or to the world's data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
+Remove the MOD and they are gone, along with the items you gave them, even if they are in your party. Put it back and they return.
 
 #### Bribing guards
 
@@ -6602,6 +6641,7 @@ During each year's screen while serving a sentence, `Attempt a jailbreak` (`脱�
 #### Cellmate
 
 When a sentence begins, there is a 50% chance a new prisoner enters the same cell (a person created on the spot. The LLM writes the name, the crime, and the personality).
+Names follow those of the people already in that land.
 `Talk to 〈name〉` appears on each year's screen, and you can talk through the game's conversation (the year does not advance).
 
 - Each year spent in the same cell raises affinity by 10
@@ -6628,7 +6668,7 @@ When you press it, an escape dungeon set in that town's prison and execution gro
 #### Settings
 
 The settings are changed on the bundled screen opened from `Settings…` on the loader's settings screen.
-The 15 features above are listed on the left, and the items of the selected feature (ON/OFF, amounts, chances, and so on) appear on the right with their defaults and descriptions. They apply in every world.
+The 16 features above are listed on the left, and the items of the selected feature (ON/OFF, amounts, chances, and so on) appear on the right with their defaults and descriptions. They apply in every world.
 
 Clearing a bounty at the office and the bounty hunters used to be separate MODs (`309_office_pardon` and `316_bounty_hunter`).
 When you update to this version, the values chosen in those two are carried over to the same items of this MOD, and the one you had turned off also starts turned off in this MOD.

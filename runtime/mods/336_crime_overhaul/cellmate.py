@@ -9,6 +9,7 @@
 - 主人公が牢を出たら（釈放・脱獄・処刑場からの脱出）、街のギルドの冒険者に加わり、雇える
 
 作り方は `320_` と同じ（LLM に人物を書かせ、ローダの `modnpc.create` で雇える ModNPC にする。TECH.md §5.7）。
+名前は `naming` がその土地の人名に合わせて先に決め、年恰好は `naming.LOOKS` から引く（名前の男女と食い違わないように）。
 セーブにも世界の骨格にも書かない。MOD を外すと居なくなり、入れ直すと戻る。
 版9までは `npcs.make_npc` でセーブに残る本物として作っていた。その人たちはそのまま扱う（`enroll` / `place_at_guild` の分岐）。
 牢の場所は無いので、服役の間は街のギルドに置き、冒険者の一覧（`adventurer_npcs`）には載せない。
@@ -22,7 +23,7 @@
 
 from instantale_modloader import choices, confinement, frames, i18n, llm, modnpc, npcs, ui
 
-from . import jailbreak
+from . import jailbreak, naming
 
 t = i18n.translator(__file__)
 
@@ -31,12 +32,10 @@ MANAGER_NAME = "mod_crime_cellmate"
 OWNER = "336_crime_overhaul"        # ModNPC の持ち主の名乗り。id と控えに入るので変えない
 COMPOSE_TIMEOUT = 90.0
 COMPOSE_MAX_TOKENS = 900
-TAKEN_NAMES_MAX = 15
 DIFFICULTY_MAX = 76                 # get_npc_employ_price の定義域（`320_` と同じ）
 CONVERSATION_SPEC = "ConversationStartManager"
 #: 作るときの関係の印（`relationship.player.relationship` の並び。ゲームは「家族」「同行中」などをここに足す）。
 RELATION_TAG = "同房の囚人"
-CATEGORIES = npcs.LOOK_CATEGORIES   # 立ち絵の見た目の種類（ローダの npcs が持つ）
 
 ARRIVE_TEXT = i18n.mark("同じ房に、もう一人の囚人がいた。{name}。{crime}で捕まったという。")
 YEAR_TEXT = i18n.mark("{name}と同じ房で一年を過ごした。（好感度 {before} → {after}）")
@@ -92,31 +91,27 @@ def crime_for_note(crime, lang=None):
 PROMPT = (
     "あなたはRPGの世界で、牢に入っている囚人NPCを1人考える係です。\n"
     "この囚人は、捕まった主人公と同じ房に入れられています。\n"
+    "\n"
+    "【この世界の概要】\n"
+    "{overview}\n"
+    "\n"
     "舞台となる土地: {area}\n"
     "土地の様子: {notes}\n"
     "この土地の強さの目安: 難易度{difficulty}（0〜76。大きいほど強い）\n"
-    "既にいる人物（名前をかぶらせない）: {taken}\n"
+    "この人物の名前: {name}\n"
+    "この人物の年恰好: {look_ja}\n"
     "\n"
     "次の項目を考えてください。\n"
-    "- name: {language}。通り名と名前を合わせた短い呼び名（例の形式:「鉄拳のグレン」）\n"
-    "- crime: {language}。捕まった罪状。短い句（例:「関所破り」「貴族の屋敷への押し込み」）\n"
+    "- crime: {language}。捕まった罪状。この世界にある物・場所・決まりに即した短い句\n"
     "- profile: {language}。経歴と捕まった経緯。2〜3文。腕に覚えがあり、牢を出たら冒険者として身を立てるつもりでいる\n"
     "- personality: {language}。性格。1〜2文\n"
     "- speech_style: {language}。口調の特徴。1文\n"
-    "- look_description: {language}。見た目。1〜2文\n"
-    "- category: 英語。次のどれか1つ: {categories}\n"
-    "- look: 英語。外見を表す短い句を5つ、カンマ区切り。"
-    "1つ目は category と同じ語にする（例: middle-aged man, shaved head, prison rags, scarred knuckles, wary eyes）\n"
+    "- look_description: {language}。見た目。1〜2文。牢の中での身なりで書く\n"
+    "- look: 英語。外見を表す短い句を5つ、カンマ区切り。1つ目は {look}\n"
 )
 
 
 clean_text = npcs.clean_text
-
-
-clean_name = npcs.clean_name
-
-
-clean_category = npcs.clean_category
 
 
 clean_look = npcs.clean_look
@@ -193,41 +188,33 @@ def install(env):
                 worlds.save(playthrough)
 
     # ---------------------------------------------------- 作る
-    area_notes = npcs.area_notes
-
-    def taken_names(app):
-        """既にいる人物の名前（後ろから `TAKEN_NAMES_MAX` 人）。集めるのはローダの `modnpc.names_in_use`
-        （名簿のほか、セーブにだけ居る人物・今の世界に居る MOD の NPC・主人公も数える）。"""
-        return modnpc.names_in_use(app)[-TAKEN_NAMES_MAX:]
-
     exp_level_for = npcs.exp_level
 
     guild_of = ui.guild_of
 
     def compose(app, area, difficulty):
         """囚人1人ぶんの項目と罪状。書けなければ `(None, None)`。"""
+        lang = llm.output_language()        # 項目は世界の言語で書かせる（TECH.md §5.3）
+        category, look_ja, _young = cfg._RNG.choice(naming.LOOKS)
+        name = naming.choose(ctx, app, area, look_ja, rng=cfg._RNG, lang=lang, limit=text_limit("name"),
+                             manager_name=MANAGER_NAME, label="cellmate", write=write)
+        if not name:
+            return None, None
         structure = llm.create_structure(
             ctx, "ModCellmate",
-            {"name": (str, ...), "crime": (str, ...), "profile": (str, ...),
-             "personality": (str, ...), "speech_style": (str, ...),
-             "look_description": (str, ...), "category": (str, ...), "look": (str, ...)},
+            {"crime": (str, ...), "profile": (str, ...), "personality": (str, ...), "speech_style": (str, ...),
+             "look_description": (str, ...), "look": (str, ...)},
             label="cellmate")
-        # 土地の様子は材料なので切らない（空白を畳むだけ）
-        prompt = PROMPT.format(area=ui.area_name(app, area, limit=None), notes=clean_text(area_notes(area), None),
-                               difficulty=difficulty, taken="、".join(taken_names(app)) or "なし",
-                               categories=", ".join(CATEGORIES),
-                               # 項目は世界の言語で書かせる（日本語の世界は「日本語」のまま。TECH.md §5.3）
-                               language=llm.language_name())
-        data = llm.ask(ctx, MANAGER_NAME, llm.add_language_rule([{"role": "user", "content": prompt}]),
+        prompt = PROMPT.format(name=name, look=category, look_ja=look_ja, difficulty=difficulty,
+                               **naming.place_of(app, area, lang))
+        data = llm.ask(ctx, MANAGER_NAME, llm.add_language_rule([{"role": "user", "content": prompt}], lang),
                        timeout=COMPOSE_TIMEOUT, structure=structure, max_tokens=COMPOSE_MAX_TOKENS,
                        label="cellmate", write=write)
         if not isinstance(data, dict):
             return None, None
-        name = clean_name(data.get("name"), text_limit("name"))
         crime = clean_text(data.get("crime"), None)     # 控えには全文（会話の文脈に入れるときに切る）
-        if not name or not crime:
+        if not crime:
             return None, None
-        category = clean_category(data.get("category"))
         fields = {"name": name,
                   "profile": clean_text(data.get("profile"), text_limit("profile")),
                   "personality": clean_text(data.get("personality"), text_limit("personality")),

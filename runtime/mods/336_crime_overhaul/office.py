@@ -21,7 +21,7 @@
 from instantale_modloader import (board, choices, durations, i18n, quest_clients, quest_ends, quest_generation,
                                   rumors, ui)
 
-from . import common, theft, underworld
+from . import common, outlaw_rules, theft, underworld
 
 t = i18n.translator(__file__)
 
@@ -57,6 +57,11 @@ NO_JOB_TEXT = i18n.mark("「今は回せる仕事が無い」")
 JOB_DONE_TEXT = i18n.mark("{town}の官憲が、{name}の下手人を追い始めた。（手配度 {before} → {after}）")
 #: 掲示板の画面（窓口 `board`）へ渡す、片付けたときに下がる手配度の行。
 LOSS_LABEL = i18n.mark("手配度")
+#: 掲示板の画面へ渡す、組織に納める分の行（組織の者を連れているとき。`outlaws`）。
+TITHE_LABEL = i18n.mark("組織への上納")
+TITHE_TEXT = i18n.mark("報酬のうち{fee}ゴールドが、{name}の組織へ渡った。")
+#: 得意な仕事だったので手配されなかったとき（玄人を連れているとき。`outlaws`）。
+SPARED_TEXT = i18n.mark("{name}の手際で、{town}の官憲は何も掴めなかった。")
 #: 証拠隠滅の入れ切り（掲示板の画面のチェック欄と、ゲームの受注の選択肢）。
 COVERUP_LABEL = i18n.mark("証拠隠滅を頼む")
 COVERUP_NOTE = i18n.mark("片付けても手配されない")
@@ -233,6 +238,19 @@ def install(env):
     def loss_of(job):
         return max(0, int(job.get("loss") or 0))
 
+    def with_party(app, job):
+        """控え `job` に、いま連れている裏稼業の冒険者（`outlaws`）の効果を載せた写し。
+
+        `loss` は得意な仲間が居れば減らした値、`base_loss` は元の値、`spared_by` はその仲間の名前、
+        `tithe` は組織に納める割合（%）、`tithe_to` は納める相手の名前。控えには書かない。
+        """
+        along = outlaw_rules.along(env, app)
+        base = loss_of(job)
+        loss, skilled = outlaw_rules.job_loss(base, job.get("kind"), along, cfg)
+        tithe, member = outlaw_rules.tithe_of(along, cfg)
+        return dict(job, loss=loss, base_loss=base, spared_by=(skilled or {}).get("name"),
+                    tithe=tithe, tithe_to=(member or {}).get("name"))
+
     def covered(job):
         """この仕事に証拠隠滅を頼んであるか。"""
         return bool(cfg.UNDERWORLD_COVERUP_ENABLED and loss_of(job) and job.get("coverup"))
@@ -268,6 +286,7 @@ def install(env):
         quest_id = str(args[1])
         with worlds.lock:
             job = dict(jobs_of(app)[1].get(quest_id) or {})
+        job = with_party(app, job) if job else job
         if not job or not loss_of(job):
             return None
         base = env.quest_reward(ui.quest_value(ui.quest_of(app, quest_id), "difficulty"))
@@ -330,9 +349,16 @@ def install(env):
             job = dict(jobs_of(app)[1].get(str(quest_id)) or {})
         if not job:
             return None
+        job = with_party(app, job)
         kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
         day, made = ui.game_day(app), job.get("day")
         loss, coverup = loss_of(job), covered(job)
+        rows = []
+        if job["base_loss"]:
+            safe = coverup or not loss
+            rows.append((t(LOSS_LABEL), "±0" if safe else "-{}".format(loss), "gain" if safe else "loss"))
+        if job["tithe"]:
+            rows.append((t(TITHE_LABEL), "-{}%".format(job["tithe"]), "loss"))
         talked = rumors.preview(app, *rumor_args(job)) if loss and cfg.UNDERWORLD_COVERUP_ENABLED else None
         options = [{"text": t(COVERUP_LABEL), "note": t(COVERUP_NOTE if talked is None else COVERUP_RUMOR_NOTE), "pct": coverup_pct(job), "on": coverup,
                     "press": lambda app: turn_coverup(app, quest_id)}] if loss and cfg.UNDERWORLD_COVERUP_ENABLED else []
@@ -340,8 +366,7 @@ def install(env):
                 "days": max(0, made + DEADLINE_DAYS - day) if isinstance(made, int) and day is not None else None,
                 "summary": underworld.without_note(ui.quest_value(ui.quest_of(app, str(quest_id)),
                                                                   "request_summary", "")),
-                "rows": [(t(LOSS_LABEL), "±0" if coverup else "-{}".format(loss), "gain" if coverup else "loss")]
-                + (list(talked or ()) if coverup else []) if loss else []}
+                "rows": rows + (list(talked or ()) if coverup else [])}
 
     def close_board(app):
         write("underworld: closed the board")
@@ -471,6 +496,7 @@ def install(env):
             job = dict(jobs_of(app)[1].get(quest_id) or {}) or None
         if job is None:
             return None
+        job = with_party(app, job)      # 帰還の中でパーティは解散するので、連れているうちに決める
         memo = {"quest_id": quest_id, "job": job, "gold": ui.gold_of(app), "done": done_count(app)}
         reward["pending"] = {"mult": float(job.get("mult") or 1.0), "base": None, "want": None}
         return memo
@@ -494,7 +520,8 @@ def install(env):
         want = pending.get("want") if pending else None
         paid_up = want is not None and moved is not None and moved > 0
         fee = board.fee(want if paid_up else moved, coverup_pct(job)) if covered(job) else 0
-        change = (want - moved if paid_up else 0) - fee
+        tithe = board.fee(want if paid_up else moved, job.get("tithe"))
+        change = (want - moved if paid_up else 0) - fee - tithe
         if change:
             ui.add_gold(app, change, refresh=True)
         write("underworld: job {} ({}) done; reward {} -> {} (x{}), the game paid {}".format(
@@ -513,10 +540,16 @@ def install(env):
             write("underworld: rumor of {} in {} heard by {}".format(kind["name"], area_id, heard or "no one"))
             lines.append(ui.rewrite_coins(t(COVERUP_RUMOR_TEXT if heard else COVERUP_DONE_TEXT,
                                             fee=ui.money(fee), town=town)))
+        elif not loss and job.get("spared_by"):
+            write("underworld: {!r} kept the lawfulness of {} at {}".format(job["spared_by"], area_id, before))
+            lines.append(t(SPARED_TEXT, name=job["spared_by"], town=town))
         elif before is not None and loss and ui.set_lawfulness(entry, before - loss):
             write("underworld: lawfulness of {} {} -> {}".format(area_id, before, before - loss))
             lines.append(t(JOB_DONE_TEXT, town=town, name=t(kind["name"]), before=before,
                            after=before - loss))
+        if tithe:
+            write("underworld: {} goes to the syndicate of {!r}".format(tithe, job.get("tithe_to")))
+            lines.append(ui.rewrite_coins(t(TITHE_TEXT, fee=ui.money(tithe), name=job.get("tithe_to"))))
         with worlds.lock:
             playthrough, jobs = jobs_of(app)
             jobs.pop(quest_id, None)

@@ -17,6 +17,8 @@
 | `theft` | 店で盗む（売買画面の右クリック）。盗んだ店には売れず、よその店では買い取り額が半分 |
 | `fence` | 盗品買取商（裏の事務所で盗品を売る） |
 | `office` | 裏の仕事（裏の事務所の違法な依頼）。種類の表は `underworld` |
+| `outlaws` | 裏稼業の冒険者（裏の事務所で雇う）。決まりは `outlaw_rules`、詳細の画面は `outlaw_window` |
+| `naming` | 作る人物（同房の囚人・裏稼業の冒険者）の名前 |
 | `prison` | 脱獄（服役中の毎年の画面）。決まりは `jailbreak` |
 | `cellmate` | 同房の囚人（服役の始まりに新しく作り、牢の中で話し、決行に加勢し、出所後はギルドで雇える） |
 | `court` | 裁判の改修（釈明の知らせ・弁護人・司法取引・判事の買収・情状）。決まりは `trial` |
@@ -35,8 +37,8 @@ import random
 
 from instantale_modloader import choices, text_filters, wanted
 
-from . import (cellmate, common, court, custody, encounter, fence, hunter, law, loot, office, pardon, prison,
-               rescue, sanctuary, theft)
+from . import (cellmate, common, court, custody, encounter, fence, hunter, law, loot, office, outlaws, pardon,
+               prison, rescue, sanctuary, theft)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -102,6 +104,14 @@ UNDERWORLD_COVERUP_ENABLED = True  # 受ける前に「証拠隠滅を頼む」�
 UNDERWORLD_COVERUP_PCT = 10      # 証拠隠滅の費用の割合。下がるはずの手配度 10 につき、報酬の何 % を回すか
 UNDERWORLD_UNLOCK_PCT = 100   # 種類ごとの解禁に要る、片付けた件数に掛ける調整（%）
 UNDERWORLD_SEARCH_BELOW = 2   # 片付けていない裏の仕事がこの数より少ないと「裏の仕事を探す」が出る（素の掲示板と同じ）
+OUTLAW_ENABLED = True         # 裏の事務所で裏稼業の冒険者を雇える
+OUTLAW_VIEW = "list"          # 表示方法。list はギルドの冒険者と同じ選択肢の一覧、window は詳細の画面
+OUTLAW_RUNAWAY_HIRE_PCT = 50  # 訳ありの雇い賃（相場に対する %）
+OUTLAW_HUNTER_PCT = 150       # 訳ありを連れている間、追手の発生率に掛ける割合（%）
+OUTLAW_FENCE_PCT = 85         # 組織の者を連れている間の、盗品買取商の買い取り額（正規の買い取り額に対する %）
+OUTLAW_TITHE_PCT = 10         # 組織の者を連れて片付けた裏の仕事で、報酬から組織に納める割合（%）
+OUTLAW_EXPERT_HIRE_PCT = 200  # 玄人の雇い賃（相場に対する %）
+OUTLAW_SPECIALTY_PCT = 50     # 訳ありと組織の者の得意な仕事で下がる手配度（元の下がり幅に対する %。玄人は常に 0）
 JAILBREAK_ENABLED = True      # 服役中の毎年の画面で脱獄に備え、決行できる
 JAILBREAK_PREP_MAX = 5        # 備えの上限
 JAILBREAK_PREP_BASE_PCT = 50  # 能力値 15 のときに備えが実る確率（壁を削る＝器用・抜け道を探る＝判断）
@@ -170,8 +180,9 @@ class _Settings(object):
 def apply(ctx):
     env = common.Env(ctx, _Settings())
     # 追手（`hunter`）を先に入れる。316 の頃は 336 より前に適用され、同じゲームの関数を包む層が内側だった。
-    for feature in (hunter, custody, loot, law, pardon, theft, office, fence, prison, cellmate, court, rescue,
-                    encounter, sanctuary):
+    # 裏稼業の冒険者（`outlaws`）は `cellmate` の後。ロードで人物を戻す `modnpc.adopt` は `cellmate` が呼ぶ。
+    for feature in (hunter, custody, loot, law, pardon, theft, office, fence, prison, cellmate, outlaws, court,
+                    rescue, encounter, sanctuary):
         feature.install(env)
 
     # ---- ゲームの入口は1枚だけ包み、機能へ配る ------------------------------------------

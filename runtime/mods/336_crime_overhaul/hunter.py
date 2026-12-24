@@ -107,7 +107,7 @@ from instantale_modloader import (arrivals, battles, choices, confinement, durat
                                   loads, ui, wanted)
 from instantale_modloader.state import WorldStore, world_key
 
-from . import hunt
+from . import hunt, outlaw_rules
 
 t = i18n.translator(__file__)
 
@@ -484,9 +484,11 @@ def install(env):
             # `1-(1-p)^n` になって設定より高くなる。画面が変わるまで1回だけ。
             return
         memo["rolled"] = True
-        if cfg._RNG.random() * 100.0 >= cfg.HUNTER_CHANCE_PCT:
+        # 訳ありの裏稼業の冒険者を連れていると上がる（`outlaws`）
+        chance = outlaw_rules.hunter_chance(cfg.HUNTER_CHANCE_PCT, outlaw_rules.along(env, app), cfg)
+        if cfg._RNG.random() * 100.0 >= chance:
             write("{}: 手配 ここ{} 合計{} で抽選に外れた（発生率{}%）".format(
-                trigger, here, total, cfg.HUNTER_CHANCE_PCT))
+                trigger, here, total, chance))
             return
         level = difficulty(total)
         memo["due"] = {"trigger": trigger, "here": here, "total": total,

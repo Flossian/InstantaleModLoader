@@ -143,7 +143,7 @@ Adds gameplay the game did not have.
 | [`333_equipment_slots`](MODS.md#333_equipment_slots-add-equipment-slots-to-the-inventory) | Add equipment slots to the inventory | Add equipment slots to the inventory | 4 |  |
 | [`334_colosseum_custom`](MODS.md#334_colosseum_custom-set-the-arena-opponents-strength-and-the-prize-money) | Customize the colosseum | Set the arena opponents' strength and the prize money | 13 |  |
 | [`335_player_portrait_regenerate`](MODS.md#335_player_portrait_regenerate-redraw-the-protagonists-portrait-from-the-character-sheet) | Redraw the player's portrait from the character sheet | Redraw the protagonist's portrait from the character sheet | - |  |
-| [`336_crime_overhaul`](MODS.md#336_crime_overhaul-crime-overhaul) | Crime overhaul | Crime overhaul | 105 |  |
+| [`336_crime_overhaul`](MODS.md#336_crime_overhaul-crime-overhaul) | Crime overhaul | Crime overhaul | 113 |  |
 | [`337_conversation_affinity`](MODS.md#337_conversation_affinity-affinity-changes-through-conversation) | Affinity from conversation | Affinity changes through conversation | 4 |  |
 | [`338_town_incidents`](MODS.md#338_town_incidents-troubles-such-as-bandits-and-plagues-and-good-events-such-as-festivals-and-bountiful-harvests-occur-in-towns-and-change-day-by-day) | Town incidents | Troubles such as bandits and plagues, and good events such as festivals and bountiful harvests, occur in towns and change day by day | 18 |  |
 | [`339_town_factions`](MODS.md#339_town_factions-how-the-protagonist-is-regarded-changes-per-faction-and-shows-in-that-factions-npcs-attitudes) | Town factions | How the protagonist is regarded changes per faction, and shows in that faction's NPCs' attitudes | 23 |  |

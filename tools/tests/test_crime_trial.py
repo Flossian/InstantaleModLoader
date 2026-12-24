@@ -308,8 +308,8 @@ def scene_cellmate():
     check("読めない好感度は 0 から", cellmate.raised_affinity(None, 10) == 10)
     check("真偽値は好感度に数えない", cellmate.raised_affinity(True, 10) == 10)
     check("上がり幅が負でも下げない", cellmate.raised_affinity(35, -5) == 35)
-    check("名前からファイルに使えない字を落とす", cellmate.clean_name("鉄/拳:のグレン") == "鉄拳のグレン")
-    check("見た目の種類を語彙に均す", cellmate.clean_category("A Young Woman") == "young woman")
+    check("名前からファイルに使えない字を落とす", cellmate.npcs.clean_name("鉄/拳:のグレン") == "鉄拳のグレン")
+    check("見た目の種類を語彙に均す", cellmate.npcs.clean_category("A Young Woman") == "young woman")
     check("見た目の句の先頭は種類", cellmate.clean_look("young woman, red hair, scar", "young woman")
           == ["young woman", "red hair", "scar"])
 
@@ -475,7 +475,7 @@ def scene_cellmate_limits():
 
     def ask(ctx, manager, messages, **kwargs):
         asked.append(messages)
-        return dict(answer)
+        return {"names": answer["name"]} if kwargs.get("structure") == "ModPersonNames" else dict(answer)
 
     env = types.SimpleNamespace(
         ctx=types.SimpleNamespace(wrap=lambda target, **k: (lambda fn: wrapped.setdefault(target, fn)),
@@ -486,7 +486,8 @@ def scene_cellmate_limits():
         worlds=types.SimpleNamespace(playthrough=lambda a: "w", load=lambda key: bucket,
                                      save=lambda key: None, lock=threading.RLock()),
         cfg=types.SimpleNamespace(CELLMATE_ENABLED=True, CELLMATE_PCT=100,
-                                  _RNG=types.SimpleNamespace(random=lambda: 0.0)),
+                                  _RNG=types.SimpleNamespace(random=lambda: 0.0, sample=lambda found, n: found[:n],
+                                                            choice=lambda found: found[0])),
         owner="336", area_difficulty=lambda a: 20,
         on_refresh=lambda h: None, on_offer=lambda h: None, on_labels=lambda h: None,
         on_prison=lambda kind, h: None)
@@ -502,7 +503,9 @@ def scene_cellmate_limits():
         (modnpc, "adopt", lambda owner, ctx, hireable=True, write=None: adopted.append((owner, hireable))),
         (modnpc, "names_in_use", lambda a: []), (modnpc, "install", lambda *a, **k: None),
         (modnpc, "register", lambda owner, kind, notes=None, write=None: registered.setdefault("notes", notes)),
-        (llm, "create_structure", lambda *a, **k: None), (llm, "ask", ask),
+        (npcs, "save_npcs", lambda a: {"1": {"name": "マルテ", "current_area": "3"}}),
+        (ui, "world_overview", lambda a: "霧の世界"),
+        (llm, "create_structure", lambda ctx, name, *a, **k: name), (llm, "ask", ask),
         (cellmate.confinement, "declare", lambda *a, **k: None),
     ]
     real = [(holder, name, getattr(holder, name)) for holder, name, _fn in patches]
@@ -532,7 +535,12 @@ def scene_cellmate_limits():
               len(fields.get("name", "")) == 24 and len(fields.get("profile", "")) == 400
               and len(fields.get("personality", "")) == 400 and len(fields.get("look_description", "")) == 400
               and len(fields.get("speech_style", "")) == 120, {k: len(str(v)) for k, v in fields.items()})
-        check("土地の様子は切らずにプロンプトへ入れる", asked and long_notes in asked[0][0]["content"])
+        texts = [messages[0]["content"] for messages in asked]
+        check("土地の様子は切らず、世界の概要と一緒にプロンプトへ入れる",
+              len(texts) == 2 and all(long_notes in text and "霧の世界" in text for text in texts), len(texts))
+        check("名前は土地の人名を見本に先に決め、人物を書くプロンプトに渡す", "この土地に居る人物の名前: マルテ" in texts[0]
+              and "この人物の名前: " + fields.get("name", "?") in texts[1] and "{" not in texts[1], texts)
+        check("年恰好はコードが決める", fields.get("category") == "young man" and "若い男" in texts[1], fields.get("category"))
         check("日本語: 関係の印は原文（前の版のまま）",
               fields.get("relationship", {}).get("player", {}).get("relationship") == [cellmate.RELATION_TAG],
               fields.get("relationship"))

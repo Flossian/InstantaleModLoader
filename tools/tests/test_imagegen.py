@@ -7,6 +7,7 @@
     実体            読み込まれている方のモジュールを返す
     描き方の窓口    出す MOD の登録を合わせ、用済みは数えない。選んだ描き方はスレッドごと
     背景を裏で描く  ゲームと同じ引数でプロンプトを作り、語をつないで描く。描画は1枚ずつ、待つ間に描けた同じ場所は描かない
+    立ち絵を裏で描く  ゲームと同じ引数で描き、もう在れば描かない。待つ間に描けた同じ人物は描かない
 """
 import json
 import os
@@ -256,6 +257,53 @@ try:
               and not calls, calls)
     finally:
         imagegen.saves.worlds_dir = real_worlds
+    print("[立ち絵を裏で描く]")
+    imagegen.saves.worlds_dir = lambda *_a: worlds
+    creature_name = imagegen.creature_targets("generate_character_image", "sdcpp_cuda")[0].split(":")[0]
+    folder = os.path.join(worlds, "世界", "characters", "人")
+
+    def fake_portrait(world_name, name, category, prompt):
+        calls.append(("portrait", world_name, name, category, prompt))
+        entered.set()
+        gate.wait(5)
+        os.makedirs(folder, exist_ok=True)
+        for file_name in (imagegen.PORTRAIT_FILE, imagegen.FACE_FILE):
+            open(os.path.join(folder, file_name), "w").close()
+        return "game"
+    real_creature = sys.modules.get(creature_name)
+    sys.modules[creature_name] = types.SimpleNamespace(
+        generate_character_image=lambda *args: portrait(fake_portrait, *args))
+    try:
+        calls[:] = []
+        gate.clear()
+        entered.clear()
+        drawing = _threading.Thread(target=lambda: results.update(
+            mine=imagegen.draw_portrait("世界", "人", "old man", ("old man", "scar"))))
+        drawing.start()
+        entered.wait(5)
+        talk = _threading.Thread(target=lambda: results.update(
+            game=portrait(fake_portrait, "世界", "人", "old man", ["old man", "scar"])))
+        talk.start()
+        talk.join(0.2)
+        gate.set()
+        drawing.join(5)
+        talk.join(5)
+        check("ゲームと同じ引数で描く", calls == [("portrait", "世界", "人", "old man", ["old man", "scar"])], calls)
+        check("描けた立ち絵と顔のパスを返す", results["mine"] == imagegen.portrait_files("世界", "人")
+              and results["mine"]["face"].endswith("face_image.png"), results.get("mine"))
+        check("描いている間に会話が始まっても、2枚目は描かない", results["game"] == "game" and len(calls) == 1, results)
+        imagegen.draw_portrait("世界", "人", "old man", ["x"])
+        check("もう在れば描かない", len(calls) == 1, calls)
+        portrait(fake_portrait, "世界", "人", "old man", ["y"])
+        check("再生成のボタンは描く", len(calls) == 2, calls)
+        check("外見の語が無ければ描かない", imagegen.draw_portrait("世界", "別の人", "old man", None) is None
+              and len(calls) == 2, calls)
+    finally:
+        imagegen.saves.worlds_dir = real_worlds
+        if real_creature is None:
+            sys.modules.pop(creature_name, None)
+        else:
+            sys.modules[creature_name] = real_creature
     calls[:] = [None, None]
     try:
         hook(lambda *_a: 1 / 0, "世界", "森", "d")

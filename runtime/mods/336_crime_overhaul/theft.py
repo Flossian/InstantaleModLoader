@@ -13,7 +13,7 @@
 """
 from instantale_modloader import frames, i18n, items, modnpc, shop_info, twin_windows, ui
 
-from . import rules
+from . import outlaw_rules, rules
 
 t = i18n.translator(__file__)
 
@@ -642,11 +642,15 @@ def install(env):
         return entry if entry.get("shop") == shop_key(app, found[0]) else None
 
     def stolen_price(item, key, price):
-        """値段の段。手持ちの盗品の `売価` を、盗品買取商なら7割・それ以外の店なら半分にする（既定）。"""
+        """値段の段。手持ちの盗品の `売価` を、盗品買取商なら7割・それ以外の店なら半分にする（既定）。
+
+        組織の者（`outlaws`）を連れていれば、盗品買取商の額が上がる。
+        """
         app = ui.find_app()
         if key != rules.SELL or app is None or stolen_entry(app, item) is None:
             return None
-        pct = cfg.FENCE_PCT if env.fence.get("broker") else cfg.STOLEN_SELL_PCT
+        pct = outlaw_rules.fence_pct(cfg.FENCE_PCT, outlaw_rules.along(env, app), cfg) \
+            if env.fence.get("broker") else cfg.STOLEN_SELL_PCT
         return rules.stolen_sell_price(key, price, pct)
 
     def cancel_sale(widget):

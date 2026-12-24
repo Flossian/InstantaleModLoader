@@ -3,7 +3,7 @@
 | 目的 | 使用する API | 節 |
 |---|---|---|
 | キャラクター・敵の画像を生成する関数をフックする | `imagegen.wrap_creature` | §5.11 |
-| 場所の画像を事前に生成する | `imagegen.draw_background` | §5.11 |
+| 場所の画像・立ち絵を事前に生成する | `imagegen.draw_background` / `imagegen.draw_portrait` | §5.11 |
 | 生成方法（txt2img・img2img・2段階）を選択する | `imagegen.methods` | §3.3.24 |
 | 会話の立ち絵を表情に応じて切り替える | `expressions` | §3.3.29 |
 | 状況に応じた服装の画像に切り替える | `outfits` | §3.3.46 |
@@ -53,6 +53,17 @@ imagegen.draw_background(world_name, area_name, location_name)   # バックグ�
 順番を待つ間に同じ場所の画像が生成された場合、`take_turns` が登録したラッパーは、再び生成せずにその画像のパスを返す。
 待ち始める前に生成済みだった画像は再利用しないので、「画像の再生成」を押せば新しく生成される。
 ゲームがプロンプトを生成している間にバックグラウンドの画像生成が終わった場合だけ、ゲームは同じ場所の画像をもう1回生成する。
+
+人物の立ち絵も同じように先に生成できる。
+ゲームが立ち絵を生成するのは、その人物と初めて会話を開始したとき。
+
+```python
+imagegen.draw_portrait(world_name, name, character.category, character.look)   # バックグラウンドのスレッドで呼ぶ。{"fullbody": パス, "face": パス} を返す。生成できなければ None
+imagegen.portrait_files(world_name, name)   # すでにある画像のパス。無ければ None
+```
+
+- LLM は呼び出さない。所要時間は画質の設定による（10〜40秒）
+- 会話の開始時には、ゲームがその画像を使う。生成中に会話を開始しても、`take_turns` のラッパーが同じ人物の画像を2回生成しない
 
 検査は `test_imagegen.py`。
 
