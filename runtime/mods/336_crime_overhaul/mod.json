@@ -528,6 +528,10 @@
         "list": {"ja": "通常の一覧", "en": "The usual list"},
         "window": {"ja": "詳細の画面", "en": "Detailed window"}
       },
+      "value_images": {
+        "list": {"ja": "images/outlaw_list.png", "en": "images/outlaw_list.en.png"},
+        "window": {"ja": "images/outlaw_window.png", "en": "images/outlaw_window.en.png"}
+      },
       "default": "list",
       "label": {"ja": "裏稼業の冒険者の表示方法", "en": "How outlaws are shown"},
       "note": {"ja": "通常の一覧は、ギルドの冒険者と同じ選択肢に得意分野を足したもの。詳細の画面は、顔・経歴・雇い賃の目安・効果を並べて出す。雇い方と効果は同じ",

@@ -462,6 +462,16 @@ try:
     opened[-1][1]["on_dismiss_person"]("mod:x:2")
     check("雇っている人には帰ってもらえない", sent == [] and "mod:x:2" in book(), sent)
 
+    # 待機表示は選択肢を「...」に塗る。詳細の画面は後ろの選択肢を組み直さないので、開き直す前に塗り直す。
+    order = []
+    saved_repaint, choices.repaint = choices.repaint, lambda a: order.append("repaint")
+    saved_open, window.open_window = window.open_window, lambda a, model, **kw: order.append("window")
+    llm.ask = lambda *a, **k: None
+    opened[-1][1]["on_search"]()
+    FakeClock.tick()
+    check("口利きの後は、選択肢を塗り直してから詳細の画面を開き直す", order == ["repaint", "window"], order)
+    choices.repaint, window.open_window, llm.ask = saved_repaint, saved_open, fake_ask
+
     faces, drew = [], []
     saved_draw = (imagegen.creature_module, imagegen.draw_portrait, env.screen.schedule, imagegen.saves.worlds_dir)
     worlds_dir = tempfile.mkdtemp(prefix="crime_outlaws_worlds_")

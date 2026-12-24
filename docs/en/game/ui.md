@@ -128,7 +128,7 @@ If a parting text is shown, call it after the text has been fully displayed.
 | Item | Reference |
 | --- | --- |
 | Choice text | `hud.buttons[i].text` on the left (`button_layout`) and `hud.right_buttons[i].text` on the right (`right_button_layout`). 4 slots each. Which index goes to which side is not confirmed |
-| Whether free input is allowed | `hud.text_send_button.disabled` |
+| Whether free input is allowed | `hud.text_send_button.disabled` and `app.text_input_disabled`. Both are `True` on screens with choices only (serving a sentence, signing up at the arena). Starting a conversation with `process_choice` does not reset them, so a MOD that starts one from such a screen resets both first |
 | Story text (scene description, LLM response) | `hud.text_display` (`kivy.uix.label.Label`) |
 
 The story text label has `font_size=27`, `line_height=1.8` (Kivy's default is 1.0) and `text_size=[1340.8, None]` (only the width is fixed).
@@ -158,8 +158,8 @@ A MOD shows the same waiting display with `ui.Screen.busy_on` / `busy_off`.
 | --- | --- |
 | `app.is_button_enabled` | `False` |
 | `hud.buttons[i].text` | `.` → `..` → `...` in all slots (about every 0.3 seconds) |
-| `hud.text_send_button.disabled` | `True` (`disable_text_send_button` / `enable_text_send_button` in `scripts.functions`) |
-| `app.text_input_disabled` | Stays `False`. It is not used for the waiting display |
+| `hud.text_send_button.disabled` | `True` (`InstanTaleHUD.disable_text_send_button` / `enable_text_send_button`) |
+| `app.text_input_disabled` | Does not change. It is not used for the waiting display |
 | `app.buttons` | Does not change. Only the display is replaced |
 
 The game's `display_button_load` advances the dot animation.
@@ -268,4 +268,4 @@ A new one is created every time a new life starts or a save is loaded.
 - The press of `終わる` is registered when the game starts, so a hook applied to the function later is not called
 - The behavior without any MOD has not been checked (VERIFICATION.md [§3.92](../../verification/3.92.md))
 
-<!-- ja-source: 0=da39a3ee5e 1=f260be6832 2:2.1=7de98c42fd 3:2.2=d811c7c6a8 4=cda3db464e 5=734844e8bc 6=46722d642f 7=5778aa71bb 8=cf47fbc4a8 9:2.3=5a4be185d6 10=f490669eab 11=a19bfb3142 12=a32a82463d 13=f1c6ebfa43 14:2.4=28eff6c66f 15=ce659e6e5a 16:2.6=498929bcd7 17=31a1811b5f 18=6ab5dc51c8 19:2.34=f7a792da02 20:2.37=980ee41767 -->
+<!-- ja-source: 0=da39a3ee5e 1=f260be6832 2:2.1=7de98c42fd 3:2.2=d811c7c6a8 4=cda3db464e 5=734844e8bc 6=46722d642f 7=5778aa71bb 8=cf47fbc4a8 9:2.3=5a4be185d6 10=f490669eab 11=a19bfb3142 12=1406621673 13=f1c6ebfa43 14:2.4=9ec9373c9f 15=ce659e6e5a 16:2.6=498929bcd7 17=31a1811b5f 18=6ab5dc51c8 19:2.34=f7a792da02 20:2.37=980ee41767 -->

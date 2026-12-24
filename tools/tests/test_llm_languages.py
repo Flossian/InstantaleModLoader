@@ -289,6 +289,11 @@ check("late の登録は、そうでない登録の後に新しい順で呼ぶ",
 check("送り口の内側で送っている頼みと言語が引ける", inner_seen == [("talk", "ja")], inner_seen)
 check("送り口の外では頼みが無く、言語は prompt_language", llm.current_request() is None
       and llm.request_language() == llm.prompt_language())
+after_order = []
+for name, extra in (("310_a", {}), ("311_b", {}), ("312_first", {"first": True})):
+    llm.on_request(name, ctx, managers="after_only", after=lambda req, name=name: after_order.append(name), **extra)
+sys.modules[JA].send_request("after_only", [{"role": "system", "content": "S"}], dict)
+check("after は登録の古い順。first の登録はそれより先", after_order == ["312_first", "310_a", "311_b"], after_order)
 ctx.dead = True
 
 # 言語別のモジュールは読み込まれているが送信関数が None（日本語表示で使われない言語の形）

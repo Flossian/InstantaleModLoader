@@ -565,14 +565,23 @@ def check_settings(name, raw, manifest, entry_path):
                              t('設定 {key!r} の宣言が読めない（type / values を確認）', key=key)))
             continue
         # 選択肢に無い値への表示名は均すときに落ちる＝画面には値の綴りのまま出る。
-        labels = (declared_raw[key] or {}).get("value_labels")
-        if isinstance(labels, dict):
-            known = set(str(v) for v in (decls[key]["values"] or []))
-            for value in labels:
-                if str(value) not in known:
-                    problems.append((path, MANIFEST_NAME,
-                                     t('設定 {key!r} の value_labels に選択肢に無い値 {value!r}',
-                                       key=key, value=value)))
+        for field in ("value_labels", "value_images"):
+            labels = (declared_raw[key] or {}).get(field)
+            if isinstance(labels, dict):
+                known = set(str(v) for v in (decls[key]["values"] or []))
+                for value in labels:
+                    if str(value) not in known:
+                        problems.append((path, MANIFEST_NAME,
+                                         t('設定 {key!r} の {field} に選択肢に無い値 {value!r}',
+                                           key=key, field=field, value=value)))
+        # 例の画像は、大きい画像と `<名前>_small.png` の両方が要る。無い画像は設定画面に黙って出ない。
+        missing = set()
+        for value in decls[key].get("value_images") or {}:
+            for lang in ("ja", "en"):
+                missing.update(image for image in C.choice_images(decls[key], value, lang)
+                               if not os.path.isfile(os.path.join(MODS_DIR, name, *image.split("/"))))
+        for image in sorted(missing):
+            problems.append((path, MANIFEST_NAME, t('設定 {key!r} の画像が無い: {image}', key=key, image=image)))
 
     if not entry_path or not os.path.isfile(entry_path):
         return problems      # 入口が無いことは既に報告済み

@@ -66,6 +66,7 @@ ConversationStartManager.generate_npc_detail_and_ready（別スレッド）
 ```
 
 - LLM の応答（`speech_style` / `archetype` / `skills`）を `save_data_dict['npcs'][id]` に書き込み、スキル（`通常攻撃` / `逃げる`）・HP・立ち絵を設定して `level_of_detail` を 2 にする
+- `speech_style` は10文字以内で生成され、生成前に入っていた値を上書きする。ローダの `modnpc` で生成した NPC では、MOD が書いた口調を残す（TECH.md [§5.7](../tech/modnpc.md)）
 - 生データの無い id では `KeyError` でスレッドが終了し、画面が待機表示のまま止まる
 - **戦闘の前には生成されない**。スキルが空のまま敵のターンになると、選択肢が空の `Literal[]` が作られて例外が発生する（VERIFICATION_LOG.md [§2.40](../verification/2.40.md)）。`image_src` が `None` だと `StringProperty` への代入で例外が発生する（VERIFICATION_LOG.md [§2.42](../verification/2.42.md)）
 - 戦闘に参加する可能性のある NPC は、先に会話を1度実行するか、`skills` と `image_src` に値を設定しておく

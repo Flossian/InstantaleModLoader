@@ -448,6 +448,57 @@ def scene_cellmate_mod_npc():
             setattr(holder, name, fn)
 
 
+def scene_cellmate_input():
+    print("== 囚人との会話の間だけ自由入力を開ける（cellmate）")
+    import threading
+    bucket = {"cellmates": {"88": {"name": "グレン", "area": "3", "guild": "g3", "status": "jailed", "years": 0}}}
+    offers, hooks, calls = [], {}, []
+    app = types.SimpleNamespace(text_input_disabled=True, world_dict={}, save_data_dict={}, in_conversation=False)
+    button = types.SimpleNamespace(disabled=True)
+
+    def set_send_button(a, enabled):
+        button.disabled = not enabled
+
+    env = types.SimpleNamespace(
+        ctx=types.SimpleNamespace(wrap=lambda target, **k: (lambda fn: fn), log_exc=lambda *a: None),
+        write=lambda line: None,
+        screen=types.SimpleNamespace(set_send_button=set_send_button, start_phase=lambda a, phase, text: calls.append(
+            (text, a.text_input_disabled, button.disabled))),
+        worlds=types.SimpleNamespace(playthrough=lambda a: "w", load=lambda key: bucket, save=lambda key: None,
+                                     lock=threading.RLock()),
+        cfg=types.SimpleNamespace(CELLMATE_ENABLED=True), owner="336",
+        on_refresh=lambda h: None, on_offer=offers.append, on_labels=lambda h: None, on_prison=lambda kind, h: None)
+    ui, modnpc = cellmate.ui, cellmate.modnpc
+    patches = [
+        (ui, "character_of", lambda a, npc_id: types.SimpleNamespace(name="グレン") if str(npc_id) == "88" else None),
+        (ui, "cls_of", lambda name: lambda a, npc_id: object()),
+        (ui, "spec_cls_name", lambda entry: entry),
+        (ui, "find_hud", lambda a: types.SimpleNamespace(text_send_button=button)),
+        (modnpc, "install", lambda *a, **k: None), (modnpc, "adopt", lambda *a, **k: None),
+        (modnpc, "register", lambda *a, **k: hooks.update(k.get("on") or {})),
+        (cellmate.confinement, "declare", lambda *a, **k: None),
+    ]
+    real = [(holder, name, getattr(holder, name)) for holder, name, _fn in patches]
+    for holder, name, fn in patches:
+        setattr(holder, name, fn)
+    try:
+        cellmate.install(env)
+        press = offers[0](app, types.SimpleNamespace(buttons=[cellmate.jailbreak.SERVE_SPEC]))[0].on_press
+        press(app)
+        check("会話を始める前に、入力の塞がりと送信ボタンを開ける", calls == [("グレン", False, False)], calls)
+        hooks["conversation_end"]({"app": app, "npc_id": "5"})
+        check("ほかの人物の会話の終わりでは戻さない", app.text_input_disabled is False and button.disabled is False)
+        hooks["conversation_end"]({"app": app, "npc_id": "88"})
+        check("囚人との会話が終われば元の塞がり方に戻す", app.text_input_disabled is True and button.disabled is True)
+        app.text_input_disabled, button.disabled = False, False
+        press(app)
+        hooks["conversation_end"]({"app": app, "npc_id": "88"})
+        check("もともと開いていれば、終わっても塞がない", app.text_input_disabled is False and button.disabled is False)
+    finally:
+        for holder, name, fn in real:
+            setattr(holder, name, fn)
+
+
 def scene_cellmate_limits():
     """作るときの欄の字数（言語ごとの表）と、罪状は控えに全文・会話の文脈でだけ切ること。"""
     print("== 同房の囚人の欄の字数と罪状（cellmate）")
@@ -456,7 +507,7 @@ def scene_cellmate_limits():
     bucket = {"cellmates": {}}
     people = {}
     made, said, asked, registered = [], [], [], {}
-    created, adopted = [], []
+    created, adopted, busy = [], [], []
     wrapped = {}
 
     class App:
@@ -482,6 +533,8 @@ def scene_cellmate_limits():
                                   log_exc=lambda *a: None),
         write=lambda line: None,
         screen=types.SimpleNamespace(paint_party=lambda a: None, say=lambda a, text: said.append(text),
+                                     busy_on=lambda a: busy.append("on"),
+                                     busy_off=lambda a, restore=True: busy.append("off"),
                                      when_idle=lambda *a, **k: None),
         worlds=types.SimpleNamespace(playthrough=lambda a: "w", load=lambda key: bucket,
                                      save=lambda key: None, lock=threading.RLock()),
@@ -502,7 +555,7 @@ def scene_cellmate_limits():
         (npcs, "area_notes", lambda x: long_notes), (modnpc, "create", create),
         (modnpc, "adopt", lambda owner, ctx, hireable=True, write=None: adopted.append((owner, hireable))),
         (modnpc, "names_in_use", lambda a: []), (modnpc, "install", lambda *a, **k: None),
-        (modnpc, "register", lambda owner, kind, notes=None, write=None: registered.setdefault("notes", notes)),
+        (modnpc, "register", lambda owner, kind, notes=None, on=None, write=None: registered.setdefault("notes", notes)),
         (npcs, "save_npcs", lambda a: {"1": {"name": "マルテ", "current_area": "3"}}),
         (ui, "world_overview", lambda a: "霧の世界"),
         (llm, "create_structure", lambda ctx, name, *a, **k: name), (llm, "ask", ask),
@@ -550,6 +603,26 @@ def scene_cellmate_limits():
         note = notes({"app": app, "npc_id": "88", "lang": "ja"}) or ""
         check("日本語: 会話の文脈の罪状は 60 字で切る", "罪状は{}。".format(ja_crime[:60]) in note
               and ja_crime[:61] not in note, note)
+        # -- 作っている間にもう一度「はい」を押す
+        started = []
+        start = wrapped["__main__:ImprisonmentStartManager.execute"]
+
+        def pressed_again(*a, **k):
+            if not started:
+                started.append("again")
+                start(lambda self: started.append("second game"), types.SimpleNamespace(app=app))
+            return ask(*a, **k)
+
+        llm.ask = pressed_again
+        bucket["cellmates"].clear()
+        del made[:], busy[:]
+        start(lambda self: started.append("game"), types.SimpleNamespace(app=app))
+        llm.ask = ask
+        check("囚人を作っている間の2回目の「はい」では、囚人も刑期も始めない",
+              started == ["again", "game"] and len(made) == 1, (started, len(made)))
+        check("作る間は待機表示を出し、終われば解く", busy == ["on", "off"], busy)
+        bucket["cellmates"].clear()
+        check("終われば次の刑期は始まる", bool(imprison()) and len(made) == 1)
         answer["crime"] = ""
         check("罪状が空なら囚人を作らない", imprison() == {} and not made)
         # -- 英語の世界: 英語の値で切る
@@ -811,6 +884,7 @@ def main():
     scene_cellmate()
     scene_cellmate_abort()
     scene_cellmate_mod_npc()
+    scene_cellmate_input()
     scene_cellmate_limits()
     scene_english()
     scene_english_world()

@@ -311,9 +311,15 @@ DETAIL_TARGET = "__main__:InstantaleApp.ensure_npc_detail_generated"
 #: （別スレッド）がここを直に呼ぶ（実機。`ensure_npc_detail_generated` は通らなかった）。
 #: LLM の答えを `save_data_dict['npcs'][id]` へ書くので、素データの写しが無いと `KeyError`。
 DETAIL_GEN_TARGET = "__main__:InstantaleApp.generate_npc_detail"
+#: 詳細生成の頼みの名前（`send_request` の `manager_name`）。
+DETAIL_MANAGER = "npc_detail_generater"
 IMAGE_TARGET = "__main__:InstantaleApp.update_character_image"
 #: 仲間に加える入口。MOD の NPC はここで断る（`_install` の `add_party_member`）。
 PARTY_TARGET = "__main__:InstantaleApp.add_party_member"
+
+
+#: 詳細生成の間、その人物の口調（MOD が書いた `speech_style`）を置く。答えの差し替えが読む（`_keep_speech`）。
+_DETAILING = threading.local()
 
 
 # --------------------------------------------------------------------------
@@ -2626,7 +2632,12 @@ def _install(ctx, write, language=None):
                 if spot and isinstance(data, dict):
                     data.update(current_area=spot[0], current_location=spot[1])
             install_plain(self, npc_id, write=write)
-        result = orig(self, character_instance, *args, **kwargs)
+        kept = getattr(_DETAILING, "speech", None)
+        _DETAILING.speech = _speech_of(npc_id, character_instance)
+        try:
+            result = orig(self, character_instance, *args, **kwargs)
+        finally:
+            _DETAILING.speech = kept
         if is_mod_npc(npc_id):
             # 本体は埋めた後に `Character` を作り直して名簿を差し替えることがある。
             # 置き場所は前の実体に付いているので、新しい実体へ据え直す。
@@ -2648,6 +2659,7 @@ def _install(ctx, write, language=None):
     def detail_gen(orig, self, character_instance=None, *args, **kwargs):
         return detailing(orig, self, character_instance, args, kwargs, "generate")
     targets.append(DETAIL_GEN_TARGET)
+    _keep_speech(ctx, write)
 
     @ctx.wrap(PARTY_TARGET, required=False, safe=True)
     def add_party_member(orig, self, character_id=None, *args, **kwargs):
@@ -2700,6 +2712,39 @@ def _install(ctx, write, language=None):
             if language is not None:
                 language.append(each)
     return targets
+
+
+def _speech_of(npc_id, character):
+    """MOD の NPC に MOD が書いた口調。正規 NPC と、口調を書いていない人物は None。"""
+    if not is_mod_npc(npc_id):
+        return None
+    for holder in (character, _record(npc_id).get("data")):
+        text = frames.field(holder, "speech_style")
+        if isinstance(text, str) and text.strip():
+            return text.strip()
+    return None
+
+
+def _keep_speech(ctx, write):
+    """詳細生成の答えの口調を、MOD が書いた口調に差し替える。
+
+    ゲームは詳細生成で口調も10文字以内で作り直し、人物に書かれていた口調を上書きする
+    （GAME.md §2.23）。書き込みの後に戻すのでなく答えを差し替えるので、答えの口調に話し方の癖を足す MOD（`132_`）の
+    分は残る。`first` で受けるのは、その MOD より先に差し替えるため。
+    """
+    from . import llm
+
+    def answer(req):
+        speech = getattr(_DETAILING, "speech", None)
+        if not speech or req.result is None or isinstance(req.result, str):
+            return
+        before = frames.field(req.result, "speech_style")
+        done = frames.set_field(req.result, "speech_style", speech)
+        if write:
+            write("{}modnpc: the speech style of the detail generation {!r} -> {!r}".format(
+                "" if done else "WARN (could not write) ", before, speech))
+
+    llm.on_request("modnpc:speech", ctx, managers=DETAIL_MANAGER, after=answer, write=write, first=True)
 
 
 def _wrap_prompt(ctx, target, site, write):

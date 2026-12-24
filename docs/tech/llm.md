@@ -37,6 +37,7 @@ llm.off_request(OWNER)
 | `after(req)` | 応答を受け取った後に呼ばれる（例外のときは呼ばれない）。`req.result` が応答。応答の参照と、オブジェクトの内容の変更はできるが、戻り値を別のオブジェクトに差し替えることはできない |
 | `write` | MOD のログ関数。`fn` / `after` で発生した例外を WARN として出力する |
 | `late` | `True` なら、`late` でない登録の `fn` をすべて呼んだ後に呼ぶ（[§5.18](prompts.md)） |
+| `first` | `True` なら、`after` をほかの登録の `after` より先に呼ぶ。応答の値を差し替え、後の MOD にその値へ追記させるときに使う（1.25.0） |
 
 ### `req`（`llm.Request`）
 
@@ -119,7 +120,7 @@ child = llm.extend_structure(structure, {"expression": (str, Field(..., descript
 
 | 実装 | 理由 |
 |---|---|
-| `fn` は登録の新しい順、`after` は古い順に呼ぶ。`late` の `fn` は最後に、登録の新しい順で呼ぶ | MOD が個別にフックを重ねたときと同じ順になる（[§3.3.21](loads.md#3321-ゲームのイベントの前後に処理を追加するloads--durationson_days--arrivalson--quest_ends--saving)） |
+| `fn` は登録の新しい順、`after` は古い順に呼ぶ。`late` の `fn` は最後に、登録の新しい順で呼ぶ。`first` の `after` は最初に呼ぶ | MOD が個別にフックを重ねたときと同じ順になる（[§3.3.21](loads.md#3321-ゲームのイベントの前後に処理を追加するloads--durationson_days--arrivalson--quest_ends--saving)） |
 | 全 MOD の適用後に、最も外側のラッパーとしてフックする | ゲームが送信関数を作り直しても、登録した順にフックし直すので、最も外側のままになる |
 | 1回のリクエストに1度だけ適用する | 送信関数は、言語のラッパーと別名によって入れ子に呼ばれることがある |
 | `fn` / `after` の例外は記録して処理を続け、例外が発生した `fn` の変更は取り消す | 1つの MOD の例外で、リクエスト全体を失敗させない |

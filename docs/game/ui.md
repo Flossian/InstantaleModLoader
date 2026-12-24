@@ -128,7 +128,7 @@ MOD が書き換えた文字列から、元の値（運賃など）を読み取�
 | 対象 | 参照先 |
 | --- | --- |
 | 選択肢の文字列 | 左の `hud.buttons[i].text`（`button_layout`）と右の `hud.right_buttons[i].text`（`right_button_layout`）。4枠ずつ。どの添字がどちらに表示されるかは未確認 |
-| 自由入力の可否 | `hud.text_send_button.disabled` |
+| 自由入力の可否 | `hud.text_send_button.disabled` と `app.text_input_disabled`。選択肢だけの画面（服役・闘技場の申し込み）では、どちらも `True` になる。`process_choice` で会話を始めても戻らないので、MOD がその画面から会話を始めるときは、両方を戻してから始める |
 | 本文（情景描写・LLM の応答） | `hud.text_display`（`kivy.uix.label.Label`） |
 
 本文のラベルは `font_size=27`、`line_height=1.8`（Kivy の既定は 1.0）、`text_size=[1340.8, None]`（幅だけ固定）。
@@ -158,8 +158,8 @@ MOD は `ui.Screen.busy_on` / `busy_off` で同じ待機表示を出す。
 | --- | --- |
 | `app.is_button_enabled` | `False` |
 | `hud.buttons[i].text` | 全枠が `.` → `..` → `...`（約0.3秒ごと） |
-| `hud.text_send_button.disabled` | `True`（`scripts.functions` の `disable_text_send_button` / `enable_text_send_button`） |
-| `app.text_input_disabled` | `False` のまま。待機表示には使われない |
+| `hud.text_send_button.disabled` | `True`（`InstanTaleHUD.disable_text_send_button` / `enable_text_send_button`） |
+| `app.text_input_disabled` | 変わらない。待機表示には使われない |
 | `app.buttons` | 変わらない。表示だけが変わる |
 
 点のアニメーションを進めるのは、ゲームの `display_button_load`。

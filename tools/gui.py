@@ -654,6 +654,11 @@ class SettingsDialog(tk.Toplevel):
             ttk.Label(frame, text=t("既定: {value}", value=modtool.shown(self._default_text(decl), decl)),
                       style="Faint.TLabel").grid(row=row, column=1, sticky="w", pady=(0, 8))
             row += 1
+            if decl.get("value_images"):
+                images = modtool.ChoiceImages(frame, decl, var, mod.get("path"), fit=True)
+                if images.box is not None:
+                    images.box.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+                    row += 1
 
         frame.columnconfigure(1, weight=1)
         bar = ttk.Frame(outer)

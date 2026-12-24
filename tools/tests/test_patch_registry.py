@@ -1221,6 +1221,20 @@ def main():
           "画面の表示名は値に戻り、そのまま coerce を通る（保存するのは値）")
     check(decls["MODE"]["value_labels"] == {} and decls["COUNT"]["value_labels"] == {},
           "value_labels を書かなければ空")
+    pictured = C.normalize_decls({
+        "VIEW": {"type": "choice", "values": ["list", "window"], "default": "list",
+                 "value_images": {"list": {"ja": "images/a.png", "en": "images/a.en.png"},
+                                  "window": "images/b.png", "typo": "images/c.png"}},
+    })["VIEW"]
+    check(sorted(pictured["value_images"]) == ["list", "window"]
+          and C.choice_images(pictured, "list") == ("images/a_small.png", "images/a.png")
+          and C.choice_images(pictured, "list", "en") == ("images/a.en_small.png", "images/a.en.png")
+          and C.choice_images(pictured, "window", "en") == ("images/b_small.png", "images/b.png"),
+          "選択肢の例の画像は言語ごとに引き、小さい画像は `_small` を付けた名前。選択肢に無い値の画像は落とす: {}"
+          .format(pictured["value_images"]))
+    check(C.choice_images(pictured, "typo") is None and decls["MODE"]["value_images"] == {}
+          and C.choice_images(named, "off") is None,
+          "画像を書いていない値・設定は None")
     check(C.coerce(decls["COUNT"], "7") == (True, 7, ""),
           "文字列から拾う（GUI の入力欄も手書きの JSON も同じ経路）")
     check(C.coerce(decls["COUNT"], "99")[0] is False, "上限を外れた値は撥ねる")

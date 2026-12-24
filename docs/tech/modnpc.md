@@ -243,6 +243,7 @@ MOD 固有の継続データ（帳簿など）は `state.WorldStore` に保存�
 | 「レイヤーが無いときだけ登録する」実装にしない | レジストリは再注入の後も残るので、前のバージョンの `notes` や `fields` が適用され続ける。ログを減らすには、`apply()` ごとに空で初期化する集合を使い、1回だけ登録する |
 | 詳細生成の後に `replace_if_stale` で再配置する | ゲームは詳細生成の後に `Character` を再生成し、`world.characters[id]` を差し替える |
 | `spawn` が `plain_data` の辞書を `save_data_dict['npcs']` と `world_dict['npcs']` に登録する | 詳細生成が LLM の応答をこの辞書に書き込む。辞書が無いと、`KeyError` で会話のスレッドが停止する |
+| 詳細生成の応答の `speech_style` を、MOD が書いた口調に差し替える（`llm.on_request` の `first`） | ゲームは口調も10文字以内で生成し、上書きする。書き込み後に戻すと、応答の口調に追記する MOD（`132_`）の分が失われる。口調を書いていない NPC は、ゲームの口調のまま |
 | `level_of_detail` を 1 として構築する | 2 だと、ゲームは詳細生成が済んだと判定する |
 | 関係の初期値は `default_relationship()` | `DEFAULT_RELATIONSHIP`（値は日本語の原文）のコピーで、語を `i18n.game` でゲームの言語に変換したもの。英語の世界では `Wary` / `Stranger` |
 | `generate_character` の直後に、雇用できない NPC を記録の場所へ再配置する | ロードの後のフレームでも、ゲームは NPC を1人ずつ再構築する。生データに居場所が無いので、再配置しないと最初の街の入口に配置される |

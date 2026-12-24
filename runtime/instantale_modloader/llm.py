@@ -1330,7 +1330,8 @@ def _manager_filter(managers):
     return names
 
 
-def on_request(owner, ctx, fn=None, *, managers=None, targets=None, after=None, write=None, late=False):
+def on_request(owner, ctx, fn=None, *, managers=None, targets=None, after=None, write=None, late=False,
+               first=False):
     """送り口（`MANAGER_SEND_TARGETS`）を通る頼みの messages と返却型を、頼みの名前で振り分けて書き換える。
 
         def add_rule(req):                       # 送る前。req は Request
@@ -1345,6 +1346,7 @@ def on_request(owner, ctx, fn=None, *, managers=None, targets=None, after=None, 
     | `after(req)` | `orig` が返った後（投げたときは来ない）。`req.result` が答え。戻り値は変えられない（答えの中身を読む・その場で直すまで） |
     | `write` | MOD のログ関数。`fn` / `after` が投げたときの WARN を書く |
     | `late` | True なら、`late` でない登録の `fn` を全部呼んだ後に呼ぶ段に入れる（1.24.0）。前に `wrap_outgoing` で本文を書き換えていた MOD が窓口へ移るときに使い、書き換えの重なりを前と同じにする |
+    | `first` | True なら、`after` をほかの登録の `after` より先に呼ぶ（1.25.0）。答えの項目を差し替え、後の MOD にその値へ足させるときに使う |
 
     呼ぶ順は、MOD が自分で送り口を包んでいたときの重なりと同じにする（gates の決まり。TECH.md §3.3.21）。
     `fn` は登録の新しい順で、前の MOD が書き換えた messages と型を次の MOD が見る。`after` は登録の古い順。
@@ -1377,7 +1379,7 @@ def on_request(owner, ctx, fn=None, *, managers=None, targets=None, after=None, 
         if unknown or not targets:
             raise ValueError("llm.on_request: unknown targets {} (use MANAGER_SEND_TARGETS)".format(unknown))
     entry = {"ctx": ctx, "fn": fn, "after": after, "managers": _manager_filter(managers),
-             "targets": targets, "write": write, "late": bool(late)}
+             "targets": targets, "write": write, "late": bool(late), "first": bool(first)}
     from . import window_put
     with _REQUESTS_LOCK:
         store = _requests_store()
@@ -1496,7 +1498,8 @@ def send_through(target, ns, orig, args, kwargs, provider=None):
         req.result = orig(*args, **kwargs)
     finally:
         stack.pop()
-    for owner, entry in picked:
+    # 登録の古い順。`first` の登録は、そうでない登録より前（`on_request` の `first`）
+    for owner, entry in sorted(picked, key=lambda row: not row[1].get("first")):
         if entry["after"] is None:
             continue
         try:

@@ -243,6 +243,7 @@ A MOD's own continuing data (a ledger and so on) goes in `state.WorldStore` ([§
 | Do not implement "register only when there is no layer" | The registry persists across re-injection, so the previous version's `notes` and `fields` would stay in effect. To reduce logging, register only once by using a set that is initialized empty on every `apply()` |
 | `replace_if_stale` places the NPC again after detail generation | The game recreates the `Character` after detail generation and replaces `world.characters[id]` |
 | `spawn` registers the `plain_data` dict in `save_data_dict['npcs']` and `world_dict['npcs']` | Detail generation writes the LLM's response into this dict. Without it, a `KeyError` stops the conversation thread |
+| Replace `speech_style` in the detail-generation response with the one the MOD wrote (`first` of `llm.on_request`) | The game also generates a speech style of up to 10 characters and overwrites the existing one. Restoring it after the write would lose what MODs append to the response (`132_`). NPCs without a speech style keep the game's |
 | Built with `level_of_detail` at 1 | At 2, the game judges detail generation to be done |
 | The initial relationship is `default_relationship()` | A copy of `DEFAULT_RELATIONSHIP` (its values are the Japanese originals) with the words converted into the game's language by `i18n.game`. In an English world they are `Wary` / `Stranger` |
 | Right after `generate_character`, non-hireable NPCs are placed again at the location in the record | The game keeps rebuilding NPCs one at a time in frames after the load. The raw data has no location, so without this they would be placed at the entrance of the first town |
@@ -254,4 +255,4 @@ A MOD's own continuing data (a ledger and so on) goes in `state.WorldStore` ([§
 
 The test is `test_modnpc.py`, and what has been confirmed in the real game is in VERIFICATION.md [§3.59](../../verification/3.59.md).
 
-<!-- ja-source: 0=da39a3ee5e 1:5.7=d8feafe88d 2=a75d0f4183 3=ab70d8fe68 4=e5907446b3 5=c7acea4db8 6=2836ff6ef6 7=bf33e3c6aa 8=a207eab6f2 9=58ad03819d 10=75dfcd97c4 11=4ea72791b2 12=4d0775f516 13=eccdddc38e 14=5aee869745 15=8df7dfa08c 16=26b9cafe9a 17=89ada958bb 18=b7543c8d39 19=0dab1e6b0f -->
+<!-- ja-source: 0=da39a3ee5e 1:5.7=d8feafe88d 2=a75d0f4183 3=ab70d8fe68 4=e5907446b3 5=c7acea4db8 6=2836ff6ef6 7=bf33e3c6aa 8=a207eab6f2 9=58ad03819d 10=75dfcd97c4 11=4ea72791b2 12=4d0775f516 13=eccdddc38e 14=5aee869745 15=8df7dfa08c 16=26b9cafe9a 17=89ada958bb 18=b7543c8d39 19=1baf5bd4a0 -->

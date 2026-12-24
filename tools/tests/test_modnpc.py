@@ -18,6 +18,7 @@
   飲む   … 層のフックが投げても関所は止まらない
   雇う   … `hireable` の人だけ仲間になれ、保存の間はパーティと名簿からも消え、
            ロード（`World.__init__` の途中）と注入し直しで控えから元の場所へ戻る
+  口調   … 詳細生成が口調を作り直しても MOD の口調が残り、後の MOD が足す癖も付く
   控える … `adopt(hireable=False)` の人も控えから戻り、ゲームが実体を組み直しても元の施設に立つ
 
 背景: セーブに残さないことを守っているのは保存の直前に隠す1箇所だけ
@@ -241,7 +242,7 @@ def check_hireable():
     owner = "320_hire"
     ctx = types.SimpleNamespace(wrap=lambda *a, **k: (lambda func: func), log=lambda *a, **k: None,
                                 log_exc=lambda *a, **k: None, on_ready=lambda *a, **k: (lambda func: func),
-                                resolve=lambda target: (None, None, None))
+                                resolve=lambda target: (None, None, None), superseded=lambda: False)
     modnpc.purge()
     print("雇う: 既定は雇えない")
     plain_id = modnpc.register(owner, key="clerk", fields={"name": "受付"})
@@ -367,7 +368,7 @@ def check_kept():
     owner = "339_kept"
     ctx = types.SimpleNamespace(wrap=lambda *a, **k: (lambda func: func), log=lambda *a, **k: None,
                                 log_exc=lambda *a, **k: None, on_ready=lambda *a, **k: (lambda func: func),
-                                resolve=lambda target: (None, None, None))
+                                resolve=lambda target: (None, None, None), superseded=lambda: False)
     modnpc.purge()
     print("控える: 作る")
     modnpc.adopt(owner, ctx, hireable=False)
@@ -407,7 +408,8 @@ def check_kept():
                     and guild.characters.count(made) == 1)
     print("控える: ロードが返った後の組み直しでも、その場で据え直す")
     hooks = {}
-    modnpc._install(types.SimpleNamespace(wrap=lambda target, **k: (lambda func: hooks.setdefault(target, func))), None)
+    modnpc._install(types.SimpleNamespace(wrap=lambda target, **k: (lambda func: hooks.setdefault(target, func)),
+                                          superseded=lambda: False), None)
     find_app, ui.find_app = ui.find_app, lambda: back
 
     def rebuild(world, npc_id, data=None):
@@ -450,13 +452,66 @@ def check_kept():
     return ok
 
 
+def check_speech():
+    """詳細生成をくぐっても、MOD が書いた口調が残る。"""
+    from instantale_modloader import llm
+    ok = True
+    owner = "336_speech"
+    ctx = BaseCtx()
+    ctx.runtime_dir, ctx.generation, ctx.state_dir = None, "speech", None
+    ctx.resolve = lambda target: (None, None, None)
+    ctx.on_ready = lambda *a, **k: (lambda func: func)
+    modnpc.purge()
+    llm.reset_requests()
+    installed = getattr(sys, modnpc.INSTALLED_ATTR, None)
+    # `132_` の代わり。先に登録され、答えの口調の後ろに癖を足す
+    llm.on_request("132_like", ctx, managers=modnpc.DETAIL_MANAGER, after=lambda req: req.result.__setitem__(
+        "speech_style", req.result["speech_style"] + "。語尾を伸ばす"))
+    modnpc._install(ctx, None)
+    detail = ctx.hooks[modnpc.DETAIL_GEN_TARGET]
+    app = make_hire_app()
+
+    def game(self, character):
+        """ゲームの詳細生成の代わり。答えの口調を素データと実体に書く。"""
+        answer = llm.send_through("scripts.llm.llm_manager:send_request", False,
+                                  lambda *a, **k: {"speech_style": "丁寧語"},
+                                  (modnpc.DETAIL_MANAGER, [{"role": "user", "content": "u"}], dict), {}, "x")
+        character.speech_style = answer["speech_style"]
+
+    modnpc.adopt(owner, ctx)
+    print("口調: 詳細生成が作り直しても MOD の口調が残る")
+    spoken, silent = [modnpc.create(app, owner, dict({"name": name, "job": "adventure"}, **extra), "0", "27")
+                      for name, extra in (("剣士", {"speech_style": "一人称は俺"}), ("弓手", {}))]
+    people = app.world.characters
+    detail(game, app, people[spoken])
+    ok &= check("MOD の口調に、後の MOD が足す癖だけが付く", people[spoken].speech_style == "一人称は俺。語尾を伸ばす")
+    detail(game, app, people[silent])
+    ok &= check("口調を書いていない人物は、ゲームの口調のまま", people[silent].speech_style == "丁寧語。語尾を伸ばす")
+    people["8"].speech_style = "無口"
+    detail(game, app, people["8"])
+    ok &= check("本物の人物には触らない", people["8"].speech_style == "丁寧語。語尾を伸ばす")
+
+    def broken(self, character):
+        raise KeyError("8")
+
+    try:
+        detail(broken, app, people[spoken])
+    except KeyError:
+        pass
+    ok &= check("ゲームが投げても、次の人物に口調を持ち越さない", getattr(modnpc._DETAILING, "speech", None) is None)
+    setattr(sys, modnpc.INSTALLED_ATTR, installed)
+    llm.reset_requests()
+    modnpc.purge()
+    return ok
+
+
 def check_saving():
     """保存は別スレッドで走る。その間の読み書きと、重なった保存。"""
     ok = True
     owner = "320_hire"
     ctx = types.SimpleNamespace(wrap=lambda *a, **k: (lambda func: func), log=lambda *a, **k: None,
                                 log_exc=lambda *a, **k: None, on_ready=lambda *a, **k: (lambda func: func),
-                                resolve=lambda target: (None, None, None))
+                                resolve=lambda target: (None, None, None), superseded=lambda: False)
     modnpc.purge()
     heard = []
     modnpc.adopt(owner, ctx, on={"conversation_end": lambda info: heard.append(info["npc_id"])})
@@ -572,7 +627,8 @@ def check_load_order(state_root):
     ok = True
     owner = "331_order"
     hooks = {}
-    modnpc._install(types.SimpleNamespace(wrap=lambda target, **k: (lambda func: hooks.setdefault(target, func))), None)
+    modnpc._install(types.SimpleNamespace(wrap=lambda target, **k: (lambda func: hooks.setdefault(target, func)),
+                                          superseded=lambda: False), None)
     generation = getattr(patch, "_generation", None)
 
     def register():
@@ -1314,6 +1370,7 @@ def main():
 
     ok &= check_hireable()
     ok &= check_kept()
+    ok &= check_speech()
     ok &= check_saving()
     ok &= check_talk(state_root)
     ok &= check_load_order(state_root)

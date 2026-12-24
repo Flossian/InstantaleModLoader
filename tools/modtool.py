@@ -1097,6 +1097,138 @@ def scrollable(parent):
     return inner
 
 
+#: 例の画像の欄の一言。
+IMAGES_NOTE = mark("画像を押すと、大きい画像が開きます")
+
+
+class ChoiceImages(object):
+    """選択式の設定の、選択肢ごとの例の画像の列（`mod.json` の `"value_images"`。TECH.md §3.8）。
+
+        images = ChoiceImages(parent, decl, var, mod_dir)     # `var` は欄の StringVar（表示名）
+        if images.box: images.box.grid(..., sticky="ew")
+
+    選んでいる値の画像を色の枠で囲み、欄を選び直すと追う。画像を押すと大きい画像を別のウィンドウで開く。
+    画像が1枚も読めなければ `box` は None。`fit=True` は、横に並べた幅を親に要求する（中身から幅を決めるウィンドウ用）。
+    """
+
+    GAP = 10
+
+    def __init__(self, parent, decl, var, mod_dir, fit=False):
+        import tkinter as tk
+        from tkinter import ttk
+        from instantale_modloader import config
+
+        self.decl, self.var = decl, var
+        self.box = None
+        self.cells = []
+        self.opened = {}
+        self.columns = 0
+        lang = label_lang()
+        found = []
+        for value in (decl["values"] or ()) if mod_dir else ():
+            pair = config.choice_images(decl, value, lang)
+            if pair is None:
+                continue
+            try:
+                small = tk.PhotoImage(master=parent, file=os.path.join(mod_dir, *pair[0].split("/")))
+            except tk.TclError:
+                continue            # 無い・読めない画像は出さない（`tools/check_mods.py` が報告する）
+            found.append((value, small, os.path.join(mod_dir, *pair[1].split("/"))))
+        if not found:
+            return
+        look = ttk.Style(parent)
+        self.colors = {True: look.lookup("Accent.TButton", "background") or "#2f6feb",
+                       False: look.lookup("TEntry", "bordercolor") or "#b0b8c4"}
+        ground = look.lookup("TFrame", "background") or None
+        self.box = ttk.Frame(parent)
+        # 中身の幅を親に伝えない。伝えると、狭めた親より広いままになり、縦に並べ直せない。
+        self.box.grid_propagate(False)
+        for value, small, path in found:
+            cell = ttk.Frame(self.box)
+            edge = tk.Frame(cell, borderwidth=0)
+            edge.pack(anchor="w")
+            picture = tk.Label(edge, image=small, borderwidth=0, cursor="hand2")
+            picture.image = small           # 参照が切れると画像が消える
+            picture.pack(padx=2, pady=2)
+            picture.bind("<Button-1>", lambda _e, v=value, p=path: self.open(v, p))
+            name = tk.Label(cell, text=choice_text(decl, value), background=ground)
+            name.pack(anchor="w")
+            self.cells.append((value, cell, edge, name))
+        self.note = ttk.Label(self.box, text=t(IMAGES_NOTE), style="Faint.TLabel")
+        self.plain = look.lookup("Sub.TLabel", "foreground") or "#57606a"
+        self.box.update_idletasks()
+        self.step = max(cell.winfo_reqwidth() for _v, cell, _e, _n in self.cells) + self.GAP
+        self._arrange(len(self.cells))
+        self.box.configure(width=self.step * len(self.cells) if fit else 1)
+        self.box.bind("<Configure>", lambda e: self._arrange((e.width + self.GAP) // self.step))
+        var.trace_add("write", self._mark)
+        self._mark()
+
+    def _arrange(self, columns):
+        """`columns` 枚ずつ並べる。枠の高さは並べた段の数で決める。"""
+        columns = max(1, min(len(self.cells), columns))
+        if columns == self.columns:
+            return
+        self.columns = columns
+        for index, (_value, cell, _edge, _name) in enumerate(self.cells):
+            cell.grid(row=index // columns, column=index % columns, sticky="nw", padx=(0, self.GAP), pady=(0, 6))
+        rows = -(-len(self.cells) // columns)
+        self.note.grid(row=rows, column=0, columnspan=columns, sticky="w")
+        tallest = max(cell.winfo_reqheight() for _v, cell, _e, _n in self.cells) + 6
+        self.box.configure(height=rows * tallest + self.note.winfo_reqheight())
+
+    def _mark(self, *_args):
+        chosen = str(choice_value(self.decl, self.var.get()))
+        for value, _cell, edge, name in self.cells:
+            on = str(value) == chosen
+            edge.configure(background=self.colors[on])
+            name.configure(foreground=self.colors[True] if on else self.plain)
+
+    def open(self, value, path):
+        """大きい画像を別のウィンドウで開く。同じ画像が開いていれば手前に出す。画像を押すか Esc で閉じる。"""
+        import tkinter as tk
+
+        window = self.opened.get(value)
+        if window is not None and window.winfo_exists():
+            window.lift()
+            window.focus_set()
+            return window
+        master = self.box.winfo_toplevel()
+        try:
+            image = tk.PhotoImage(master=master, file=path)
+        except tk.TclError:
+            return None
+        window = self.opened[value] = tk.Toplevel(master)
+        window.title("{}: {}".format(self.decl["label"][label_lang()], choice_text(self.decl, value)))
+        window.transient(master)
+        window.resizable(False, False)
+        picture = tk.Label(window, image=image, borderwidth=0, cursor="hand2")
+        picture.image = image
+        picture.pack()
+        # 親がほかのウィンドウの操作を止めている（`gui.SettingsDialog` の `grab_set`）と、この画像も押せない。
+        # 開いている間だけ受け取り、閉じたら返す。
+        holder = master.grab_current()
+
+        def close(_event=None):
+            window.destroy()
+            if holder is not None and holder.winfo_exists():
+                holder.grab_set()
+
+        picture.bind("<Button-1>", close)
+        window.bind("<Escape>", close)
+        window.protocol("WM_DELETE_WINDOW", close)
+        # 設定画面の中央に重ね、画面の外には出さない。
+        width, height = image.width(), image.height()
+        x = master.winfo_rootx() + (master.winfo_width() - width) // 2
+        y = master.winfo_rooty() + (master.winfo_height() - height) // 2
+        window.geometry("+{}+{}".format(max(0, min(x, master.winfo_screenwidth() - width)),
+                                        max(0, min(y, master.winfo_screenheight() - height - 80))))
+        if holder is not None:
+            window.grab_set()
+        window.focus_set()
+        return window
+
+
 class Form(object):
     """宣言から作る入力欄の一組。bool は Checkbutton、choice は Combobox、他は Entry。
 
@@ -1124,6 +1256,7 @@ class Form(object):
         self.decls = found
         self.mod_dir = mod_dir
         self.vars = {}
+        self.images = {}
         editors = editors or {}
         # 説明の折り返しは枠の幅に合わせる（入力欄の列の幅）。
         # 幅を決め打つと、ウィンドウを広げても細く折れ、狭い枠では右端で切れる。
@@ -1134,6 +1267,7 @@ class Form(object):
         # 1列目（入力欄）だけ伸ばす。0列目のラベルは字の幅のまま。
         parent.columnconfigure(1, weight=1)
         # 1項目で2行使う（入力欄の行と、その下の説明の行）。だから row は 2 ずつ進む。
+        # 例の画像のある選択肢（`"value_images"`）は、その下にもう1行。
         # 見出し（`"group"`）が変わる所では、その前に見出しの1行を挟む。
         row = 0
         group = ""
@@ -1182,6 +1316,11 @@ class Form(object):
                 label.grid(row=row + 1, column=1, sticky="w", padx=(0, 8), pady=(0, 6))
                 notes.append(label)
             row += 2
+            if decl.get("value_images"):
+                images = self.images[key] = ChoiceImages(parent, decl, var, mod_dir)
+                if images.box is not None:
+                    images.box.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(2, 8))
+                    row += 1
 
     def get(self):
         """入力欄のいまの値。`bool` 以外は文字列（`coerce_all` に渡す形）。choice は表示名を値に戻す。

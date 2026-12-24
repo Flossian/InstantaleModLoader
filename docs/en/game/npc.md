@@ -66,6 +66,7 @@ ConversationStartManager.generate_npc_detail_and_ready (another thread)
 ```
 
 - It writes the LLM's response (`speech_style` / `archetype` / `skills`) to `save_data_dict['npcs'][id]`, sets the skills (`通常攻撃` (Normal Attack) / `逃げる` (Escape)), HP and portrait, and sets `level_of_detail` to 2
+- `speech_style` is generated in up to 10 characters and overwrites the value set before. For NPCs created with the loader's `modnpc`, the speech style the MOD wrote is kept (TECH.md [§5.7](../tech/modnpc.md))
 - For an id with no raw data, the thread ends with `KeyError` and the screen stops in the waiting display
 - **Nothing is generated before a battle**. If the enemy's turn comes with empty skills, a `Literal[]` with no options is created and raises an exception (VERIFICATION_LOG.md [§2.40](../../verification/2.40.md)), and an `image_src` of `None` raises an exception on assignment to a `StringProperty` (VERIFICATION_LOG.md [§2.42](../../verification/2.42.md))
 - For an NPC that may take part in a battle, run one conversation first or set values for `skills` and `image_src`
@@ -106,4 +107,4 @@ If the order changes, the display breaks even when every field is present.
 - To keep the order, only overwrite the values of a template that has every field. `dict.update` does not change the position of an existing key
 - A field in `fields` that the template lacks is appended at the end and breaks the order. In that case `make_npc` writes a log entry
 
-<!-- ja-source: 0=da39a3ee5e 1=4395d2b7aa 2:2.22=00d59d4661 3:2.23=47b5d77c84 4=e3ba1e3bc7 5=853f759dd5 6=cfdb2dc35c 7=6d259df785 -->
+<!-- ja-source: 0=da39a3ee5e 1=4395d2b7aa 2:2.22=00d59d4661 3:2.23=47b5d77c84 4=e3ba1e3bc7 5=e471dffe62 6=cfdb2dc35c 7=6d259df785 -->

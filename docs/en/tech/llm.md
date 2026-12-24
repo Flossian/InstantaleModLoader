@@ -37,6 +37,7 @@ Pass at least one of `fn` and `after`.
 | `after(req)` | Called after the response is received (not on an exception). `req.result` is the response. It can read the response object or modify its contents, but cannot replace the return value with another object |
 | `write` | The MOD's log function. Exceptions raised in `fn` / `after` are logged as a WARN |
 | `late` | If `True`, `fn` is called after all the `fn` of registrations that are not `late` ([§5.18](prompts.md)) |
+| `first` | If `True`, `after` is called before the `after` of other registrations. Use it to replace a value in the response so that later MODs append to the new value (1.25.0) |
 
 ### `req` (`llm.Request`)
 
@@ -119,7 +120,7 @@ child = llm.extend_structure(structure, {"expression": (str, Field(..., descript
 
 | Implementation | Reason |
 |---|---|
-| `fn` is called newest registration first, `after` oldest first. `late` `fn` are called last, newest registration first | The same order as when MODs stack their own hooks ([§3.3.21](loads.md#3321-adding-processing-before-and-after-the-games-events-loads--durationson_days--arrivalson--quest_ends--saving)) |
+| `fn` is called newest registration first, `after` oldest first. `late` `fn` are called last, newest registration first. `first` `after` are called first | The same order as when MODs stack their own hooks ([§3.3.21](loads.md#3321-adding-processing-before-and-after-the-games-events-loads--durationson_days--arrivalson--quest_ends--saving)) |
 | Installed as the outermost wrapper after all MODs are applied | When the game recreates the send functions, hooks are re-applied in registration order, so it stays outermost |
 | Applied only once per request | Send functions can be called in a nested way, through the language wrapper and aliases |
 | Exceptions in `fn` / `after` are logged and processing continues, and the changes made by the `fn` that raised are discarded | An exception in one MOD must not make the whole request fail |
@@ -445,4 +446,4 @@ text_filters.on_shown(owner, ctx, fn, write=write)   # read-only registration. f
 
 The test is `test_text_filters.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=8b9e9e4c3f 2:3.3.42=d8a90ada4c 3=0ef702125c 4=7e1cd6bb14 5=3e660f5238 6=770dbdc6a4 7=02fa27dcff 8=a3be1fe65d 9=58ecd485d3 10:5.3=50900a59e2 11=5fa14d7d82 12=7f3c1d6f3d 13=854cffef74 14=305bd3daa9 15=3fa42e893e 16=1560a9ed46 17=6c721545fb 18=65e09ff9bc 19=963bcf73af 20=59948d753b 21:3.3.31=b8d8eeadea -->
+<!-- ja-source: 0=da39a3ee5e 1=8b9e9e4c3f 2:3.3.42=d8a90ada4c 3=e0f96b70b4 4=7e1cd6bb14 5=3e660f5238 6=770dbdc6a4 7=02fa27dcff 8=a3be1fe65d 9=3c4b47e3da 10:5.3=50900a59e2 11=5fa14d7d82 12=7f3c1d6f3d 13=854cffef74 14=305bd3daa9 15=3fa42e893e 16=1560a9ed46 17=6c721545fb 18=65e09ff9bc 19=963bcf73af 20=59948d753b 21:3.3.31=b8d8eeadea -->

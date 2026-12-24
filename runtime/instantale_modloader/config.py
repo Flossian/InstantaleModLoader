@@ -122,8 +122,8 @@ def full_label(decl: dict, lang: str = "ja") -> str:
     return "{} / {}".format(group, label) if group else label
 
 
-def _value_labels(raw, values, name) -> dict:
-    """choice の `"value_labels"`（値 -> 表示名）を `{str(値): {"en", "ja"}}` に均す。
+def _value_labels(raw, values, name, field="value_labels") -> dict:
+    """choice の `"value_labels"`（値 -> 表示名）を `{str(値): {"en", "ja"}}` に均す。`"value_images"`（値 -> 画像）も同じ形。
 
     選択肢に無い値への表示名は落とす（綴りの誤りは `tools/check_mods.py` が報告する）。
     """
@@ -133,7 +133,7 @@ def _value_labels(raw, values, name) -> dict:
     out = {}
     for key, label in raw.items():
         if str(key) not in known:
-            log("settings: value_labels of {!r} has a value that is not a choice: {!r}".format(name, key),
+            log("settings: {} of {!r} has a value that is not a choice: {!r}".format(field, name, key),
                 level="WARN")
             continue
         out[str(key)] = _label(label, str(key))
@@ -156,6 +156,19 @@ def choice_value(decl: dict, text, lang: str = "ja"):
         if label[lang] == text:
             return key
     return text
+
+
+def choice_images(decl: dict, value, lang: str = "ja"):
+    """choice の値の例の画像 `(小さい画像, 大きい画像)`。MOD のフォルダからの相対パス。画像が無ければ None。
+
+    宣言（`"value_images"`）に書くのは大きい画像だけで、小さい画像は同じ場所の `<名前>_small.png`。
+    設定画面（tkinter）は画像をなめらかに縮められないので、縮めたものを別に置く。
+    """
+    entry = (decl.get("value_images") or {}).get("" if value is None else str(value))
+    if not entry:
+        return None
+    head, dot, suffix = entry[lang].rpartition(".")
+    return "{}_small{}{}".format(head, dot, suffix), entry[lang]
 
 
 def normalize_decls(raw) -> dict:
@@ -202,6 +215,8 @@ def normalize_decls(raw) -> dict:
             "group": _label(spec.get("group"), ""),
             # choice の選択肢の表示名。保存するのは値のまま（画面だけ読みやすくする）。
             "value_labels": _value_labels(spec.get("value_labels"), values, name),
+            # choice の選択肢の例の画像（`choice_images`）。設定画面が欄の下に並べる。
+            "value_images": _value_labels(spec.get("value_images"), values, name, "value_images"),
         }
     return decls
 

@@ -203,6 +203,50 @@ try:
         values, bad = modtool.coerce_all(third, form.get(), root)
         check("欄に入れた値をそのまま保存できる",
               values == {"CHANCE": None, "SCALE": 0.8} and not bad, (values, bad))
+
+        print("[選択肢の例の画像]")
+        from instantale_modloader import config
+        os.makedirs(os.path.join(tmp, "images"), exist_ok=True)
+        for name, size in (("a_small", (60, 30)), ("a", (200, 100)), ("b_small", (60, 30)), ("b", (200, 100))):
+            tk.PhotoImage(master=form_root, width=size[0], height=size[1]).write(
+                os.path.join(tmp, "images", name + ".png"), format="png")
+        view_decls = config.normalize_decls({"VIEW": {
+            "type": "choice", "values": ["list", "window", "none"], "default": "list",
+            "value_labels": {"list": "一覧", "window": "詳細"},
+            "value_images": {"list": "images/a.png", "window": "images/b.png", "none": "images/missing.png"}}})
+        page = tk.Frame(form_root)
+        page.pack()
+        form = modtool.Form(page, view_decls, lambda _key: "", mod_dir=tmp)
+        form.set({"VIEW": "list"})
+        pictures = form.images["VIEW"]
+        edges = {value: edge for value, _cell, edge, _name in pictures.cells}
+        check("画像のある選択肢だけ並べ、ファイルの無い画像は飛ばす", sorted(edges) == ["list", "window"], sorted(edges))
+        chosen = pictures.colors[True]
+        check("選んでいる値の画像を囲む",
+              str(edges["list"]["background"]) == chosen and str(edges["window"]["background"]) != chosen)
+        form.set({"VIEW": "window"})
+        check("選び直すと囲みが移る",
+              str(edges["window"]["background"]) == chosen and str(edges["list"]["background"]) != chosen)
+        pictures._arrange(1)
+        stacked = int(pictures.box["height"])
+        pictures._arrange(2)
+        check("幅が足りないときは縦に並べ、枠の高さも合わせる", stacked > int(pictures.box["height"]),
+              (stacked, int(pictures.box["height"])))
+        form_root.deiconify()
+        form_root.update()
+        value, path = "window", os.path.join(tmp, "images", "b.png")
+        form_root.grab_set()
+        big = pictures.open(value, path)
+        check("大きい画像は別のウィンドウで開き、押しても選んだ値は変わらない",
+              big.winfo_toplevel() is big and form.get() == {"VIEW": "window"} and big.title().endswith(": 詳細"),
+              big.title())
+        check("親が操作を止めていても押せる", form_root.grab_current() is big)
+        check("同じ画像を2枚開かない", pictures.open(value, path) is big)
+        big.event_generate("<Escape>")
+        form_root.update()
+        check("Esc で閉じ、操作の受け取りを親へ返す",
+              not big.winfo_exists() and form_root.grab_current() is form_root)
+        form_root.grab_release()
     finally:
         form_root.destroy()
 

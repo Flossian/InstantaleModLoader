@@ -229,7 +229,13 @@ def install(env):
         else:
             screen.say(app, t(CAME_TEXT, name=member["name"], pitch=member["pitch"]) if member.get("pitch")
                        else t(CAME_PLAIN, name=member["name"]))
-        screen.when_idle(app, lambda: show(app), proceed_on_timeout=True, tag="outlaws")
+        screen.when_idle(app, lambda: show_again(app), proceed_on_timeout=True, tag="outlaws")
+
+    def show_again(app):
+        """呼び終えた後に出し直す。詳細の画面は後ろの選択肢を組み直さないので、待機表示の「...」をここで塗り直す。"""
+        if windowed():
+            choices.repaint(app)
+        show(app)
 
     def press_search(app):
         if memory["recruiting"]:

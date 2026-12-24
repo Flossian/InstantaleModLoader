@@ -44,6 +44,7 @@ They are not reflected in a dict or list built from the constants at module top 
 | `label` / `note` | Display name and description. `{"ja": …, "en": …}` |
 | `group` | An optional heading (same format as `label`). Consecutive items with the same heading become one group. In error messages, `config.full_label` shows `heading / name` |
 | `value_labels` | Display names for the choices of a `choice`. `{value: display name}`. What is saved is the value, not the display name (converted in both directions with `config.choice_text` / `config.choice_value`). Names for values not among the choices are ignored, and `check_mods.py` reports them |
+| `value_images` | Example images for the choices of a `choice`. `{value: image}`. An image is a path relative to the MOD's folder; use `{"ja": …, "en": …}` to separate them by language. The settings screen lines them up under the field and frames the selected value, and clicking an image opens the large one in a separate window. Write the large image (a 1120×630 PNG), and put a reduced one (312×176) in the same place as `<name>_small.png` (tkinter cannot reduce images smoothly). `check_mods.py` reports missing images |
 
 | Situation | Behavior |
 |---|---|
@@ -170,4 +171,4 @@ While the game is running, `state.WorldSettings` ([§5.4](state.md)) returns the
 
 The tests are `test_world_settings_tool.py` and `test_modtool.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=4b27605af5 2:3.8=06ad8f6f39 3:3.8.1=07922b106f 4:3.8.2=93eaa74705 5:3.8.3=43aa9c6f66 6:3.12=3944c9d790 7=bdfae438c6 8=bf9444603c 9=674691e56b 10:3.12.1=1f797902da -->
+<!-- ja-source: 0=da39a3ee5e 1=4b27605af5 2:3.8=06ad8f6f39 3:3.8.1=06e33dd0fe 4:3.8.2=93eaa74705 5:3.8.3=43aa9c6f66 6:3.12=3944c9d790 7=bdfae438c6 8=bf9444603c 9=674691e56b 10:3.12.1=1f797902da -->

@@ -271,22 +271,52 @@ def install(env):
             npc_id, name, crime, area_id, difficulty, fields["experience_level"]))
         return str(npc_id), mate
 
-    @ctx.wrap("__main__:ImprisonmentStartManager.execute", required=False, safe=True)
-    def imprisonment_start(orig, self, *args, **kwargs):
-        """新しい刑期。確率で同房の囚人を作る（LLM を待つのはこのスレッド。ゲームは待機表示のまま）。"""
-        made = None
+    making = {"on": False}
+
+    def arrive(manager):
+        """刑の始まりの抽選。囚人を作れたら `(id, 控え)`。"""
         try:
-            app = getattr(self, "app", None) or ui.find_app()
-            if app is not None:
-                drop_absent(app)
-            if cfg.CELLMATE_ENABLED and app is not None and jailed(app, ("jailed", "breaking")) is None:
-                roll = cfg._RNG.random() * 100
-                write("cellmate: roll {:.0f} < {}%?".format(roll, cfg.CELLMATE_PCT))
-                if roll < cfg.CELLMATE_PCT:
-                    made = make_cellmate(app)
+            app = getattr(manager, "app", None) or ui.find_app()
+            if app is None:
+                return None
+            drop_absent(app)
+            if not cfg.CELLMATE_ENABLED or jailed(app, ("jailed", "breaking")) is not None:
+                return None
+            roll = cfg._RNG.random() * 100
+            write("cellmate: roll {:.0f} < {}%?".format(roll, cfg.CELLMATE_PCT))
+            if roll >= cfg.CELLMATE_PCT:
+                return None
+            # この時点でゲームは判決の「はい」を押せる状態に戻しているので、待つ間は待機表示を出す
+            screen.busy_on(app)
+            try:
+                return make_cellmate(app)
+            finally:
+                screen.busy_off(app, restore=False)
         except Exception:
             ctx.log_exc("crime incentive: cannot make the cellmate")
-        result = orig(self, *args, **kwargs)
+            return None
+
+    @ctx.wrap("__main__:ImprisonmentStartManager.execute", required=False, safe=True)
+    def imprisonment_start(orig, self, *args, **kwargs):
+        """新しい刑期。確率で同房の囚人を作る（LLM を待つのはこのスレッド）。
+
+        待機表示が出る前に「はい」をもう一度押すと、ここへ重ねて来る。始めている間の2回目からは何もしない
+        （通すと囚人が押した数だけでき、服役の画面も重ねて出る）。刑期は1回目が始める。
+        """
+        with worlds.lock:
+            if making["on"]:
+                write("cellmate: the sentence is already starting; ignored another start")
+                return None
+            making["on"] = True
+        try:
+            made = arrive(self)
+            result = orig(self, *args, **kwargs)
+        finally:
+            making["on"] = False
+        app = getattr(self, "app", None) or ui.find_app()
+        if getattr(app, "text_input_disabled", None) is True:
+            # ゲームが塞いだ自由入力を、待機表示の後始末（次のフレームで送信ボタンを開ける）が開けないように
+            screen.set_send_button(app, False)
         if made is not None:
             screen.say(app, t(ARRIVE_TEXT, name=made[1]["name"], crime=made[1]["crime"]))
         return result
@@ -370,6 +400,34 @@ def install(env):
         found = jailed(app) if app is not None else None
         return (TALK_LABEL.format(name=found[1].get("name")),) if found is not None else ()
 
+    typing = {}     # 会話を始める前の、自由入力の塞がり方（`open_input`）
+
+    def open_input(app):
+        """自由入力を開ける。
+
+        ゲームは選ぶだけの画面（服役の画面・闘技場の申し込み）で自由入力を塞ぐ（GAME.md §2.3）。
+        会話の開始では開けないので、そのままだと囚人に文を送れない。会話が終わったら `conversation_end` で元に戻す。
+        """
+        button = getattr(ui.find_hud(app), "text_send_button", None)
+        typing.update(blocked=getattr(app, "text_input_disabled", None) is True,
+                      button=getattr(button, "disabled", None) is True)
+        if typing["blocked"]:
+            app.text_input_disabled = False
+        if typing["button"]:
+            screen.set_send_button(app, True)
+        write("cellmate: opened the text input (was {})".format(typing))
+
+    def conversation_end(info):
+        """囚人との会話が終わったら、自由入力を会話の前の塞がり方に戻す。"""
+        app = info["app"]
+        found = jailed(app)
+        if not typing or found is None or str(info.get("npc_id")) != found[0]:
+            return
+        if typing.pop("blocked", False):
+            app.text_input_disabled = True
+        if typing.pop("button", False):
+            screen.set_send_button(app, False)
+
     def press(app):
         found = jailed(app)
         cls = ui.cls_of(CONVERSATION_SPEC)
@@ -385,6 +443,7 @@ def install(env):
             ctx.log_exc("crime incentive: cannot build the conversation with the cellmate")
             choices.repaint(app)
             return None
+        open_input(app)
         screen.start_phase(app, phase, mate.get("name") or "")
         return None
 
@@ -421,7 +480,8 @@ def install(env):
 
     modnpc.install(ctx, write=write)
     modnpc.adopt(OWNER, ctx, hireable=True, write=write)    # ロードと注入し直しで控えから戻す
-    modnpc.register(env.owner + ":cellmate", modnpc.ANY, notes=notes, write=write)
+    modnpc.register(env.owner + ":cellmate", modnpc.ANY, notes=notes,
+                    on={"conversation_end": conversation_end}, write=write)
 
     # ---------------------------------------------------- 決行・出所
     def enroll(app, npc_id, mate):
