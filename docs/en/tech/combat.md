@@ -59,7 +59,7 @@ by = value_limits.raised_by()           # the registering MOD that raised it abo
 - The scale of value shown to the LLM ("the maximum is 76") is not changed. Raising it would increase the value of generated items across the board
 - There is one registration per registering MOD (`owner`). A registration whose `ctx` is no longer valid (the MOD's generation has ended) is not included. An exception from `fn` is recorded in `errors` and treated as no registration
 
-The test is `test_wip_beyond_76.py`.
+The test is `test_value_limits.py`.
 
 ## 3.3.27 Ability score modifiers (`abilities`)
 
@@ -173,4 +173,4 @@ How each effect is applied is described at the top of `battle_effects.py`.
 Lines for effects that were applied are written to `out\battle_effects.log`.
 The tests are `test_battle_effects.py`, `test_equipment_bonuses.py`, and `test_player_trait_effects.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=8bf23d29cf 2:3.3.5=6a8b46aa77 3:3.3.26=2c5debe941 4:3.3.27=563f2aca86 5=c8b88e86a5 6:3.3.28=407b5c878c -->
+<!-- ja-source: 0=da39a3ee5e 1=8bf23d29cf 2:3.3.5=6a8b46aa77 3:3.3.26=c8ea8ce572 4:3.3.27=563f2aca86 5=c8b88e86a5 6:3.3.28=407b5c878c -->

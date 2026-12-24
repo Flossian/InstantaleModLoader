@@ -208,7 +208,7 @@ def fix_value_request(text, lang="ja"):
     """「価値として「N」を指定」の N を、品の値段と強さに効く上限で切る。
 
     上限は窓口 `value_limits`（素は 76。ゲームは品の値段と強さを 76 の値で止める。
-    `923_beyond_76` が入っていれば 100。TECH.md §3.3.26）。
+    上限を上げる MOD が入っていれば 100。TECH.md §3.3.26）。
     """
     for code in langs_of(lang):
         pattern, shape = pick(VALUE_REQUESTS, code)
@@ -228,7 +228,7 @@ VALUE_MAX_TEXTS = {"ja": (VALUE_MAX_TEXT, "この世界における最低が1で
 def fix_value_max(text, lang="ja"):
     """価値の目盛りの「最高が70」を、`fix_value_request` と同じ上限（窓口 `value_limits`）に。
 
-    同じ頼みの中で「価値として「N」を指定」と上限が食い違わないようにする（`923_beyond_76` で 100 になる）。
+    同じ頼みの中で「価値として「N」を指定」と上限が食い違わないようにする（上限を上げる MOD が入っていれば 100 になる）。
     """
     for code in langs_of(lang):
         old, shape = pick(VALUE_MAX_TEXTS, code)

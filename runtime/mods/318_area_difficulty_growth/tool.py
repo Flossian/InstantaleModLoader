@@ -161,12 +161,17 @@ def beyond_enabled(root):
     """`*_beyond_76` の MOD が置かれていて、読み込み順の無効の一覧に無いか。
 
     道具は別のプロセスなので窓口 `value_limits` は引けない。置き場と読み込み順から見る。
+    置き場は `runtime/mods` と、配らない MOD の `local/`（TECH.md §2.6.2）。
     """
     mods = os.path.join(root, "runtime", "mods")
-    try:
-        names = [name for name in os.listdir(mods) if name.endswith("_beyond_76")
-                 and os.path.isfile(os.path.join(mods, name, "mod.json"))]
-    except OSError:
+    names = []
+    for folder in (mods, os.path.join(root, "local")):
+        try:
+            names.extend(name for name in os.listdir(folder) if name.endswith("_beyond_76")
+                         and os.path.isfile(os.path.join(folder, name, "mod.json")))
+        except OSError:
+            continue        # 置き場が無い（`local/` は無いのが普通）
+    if not names:
         return False
     disabled = set()
     for order in ("load_order.json", "load_order.local.json"):

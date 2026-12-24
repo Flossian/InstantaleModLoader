@@ -224,7 +224,7 @@ RARITIES = items.RARITIES
 # 頼みに書く価値の目盛りの上限は、ゲームの難易度の上限（`QUEST_DIFFICULTY_VALUE_MAX`。ローダの `value_limits.game_max`。素は 76）。
 # ゲームの頼みは「最高が70」と書くが、雛形の価値は終盤の街で 76 まで出る。
 # 返ってきた価値を切る上限は窓口 `value_limits` から引く（素は 76。76 を超えた価値はゲームが値段と強さを
-# 76 の値で止める。VERIFICATION.md §3.112。`923_beyond_76` が入っていれば 100。TECH.md §3.3.26）。
+# 76 の値で止める。VERIFICATION.md §3.112。上限を上げる MOD が入っていれば 100。TECH.md §3.3.26）。
 
 #: 品揃えの間の目印がこれより古ければ、差し替えない（`execute` が戻らなかった回の取り残し）。
 BATCH_STALE_SECONDS = 600
