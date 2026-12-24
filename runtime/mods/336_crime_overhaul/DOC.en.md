@@ -245,8 +245,8 @@ There are three backgrounds, each with different effects.
 
 | Background | Who they are | Benefit | Cost |
 |---|---|---|---|
-| Runaway | Someone on the run who can no longer take honest work | Costs half the usual price to hire. Half the lawfulness loss on underworld jobs of their specialty | While they are with you, bounty hunters are 1.5 times as likely to come |
-| Syndicate | One of an underworld organization that runs on turf and loyalty | The fence pays 85% instead of 70%. Half the lawfulness loss on underworld jobs of their specialty | 10% of the reward of underworld jobs goes to the syndicate |
+| Runaway | Someone on the run for what their own greed or anger made them do, who can no longer take honest work | Costs half the usual price to hire. Half the lawfulness loss on underworld jobs of their specialty | While they are with you, bounty hunters are 1.5 times as likely to come |
+| Syndicate | One of an underworld organization that runs on turf and saving face | The fence pays 85% instead of 70%. Half the lawfulness loss on underworld jobs of their specialty | 10% of the reward of underworld jobs goes to the syndicate |
 | Professional | Someone who chose crime as a trade and lives by skill alone | You are not wanted for underworld jobs of their specialty | Costs twice the usual price to hire |
 
 - The specialty is one of the six types of underworld jobs
@@ -382,4 +382,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=775d0251d2 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=14e68a2326 9=08b114f547 10=ec5a1d24fe 11=ce89a8d34c 12=0e5d52b7c9 13=71a3341b36 14=c42ba9fc10 15=1cc62f1901 16=d971988472 17=ffa6c4e028 18=85ca6bec60 -->
+<!-- ja-source: 0=da39a3ee5e 1=775d0251d2 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=14e68a2326 9=08b114f547 10=ec5a1d24fe 11=f0feabc211 12=0e5d52b7c9 13=71a3341b36 14=c42ba9fc10 15=1cc62f1901 16=d971988472 17=ffa6c4e028 18=85ca6bec60 -->

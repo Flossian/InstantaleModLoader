@@ -150,7 +150,15 @@
       "Takes a long time to choose their words",
       "Acts before speaking",
       "Speaks quickly",
-      "Speaks slowly"
+      "Speaks slowly",
+      "Stays silent until their thoughts are in order",
+      "Finishes other people's sentences",
+      "Never skips a greeting",
+      "Explains things too thoroughly",
+      "Says one word, then adds the rest later",
+      "Quiet around strangers",
+      "Likes to sum up what others say",
+      "Starts talking whenever it gets quiet"
     ],
     "distance from others": [
       "Overly familiar",
@@ -164,7 +172,15 @@
       "Treats customers and their own people differently",
       "The same with everyone",
       "Steps back when approached",
-      "Quick to clap people on the shoulder"
+      "Quick to clap people on the shoulder",
+      "Quick to remember everyone's name",
+      "Polite even to those younger",
+      "Slow to open up",
+      "Approaches people in trouble on their own",
+      "Pays no mind to rank",
+      "Perks up when relied upon",
+      "Reluctant to say goodbye",
+      "Gives no advice until asked"
     ],
     "values": [
       "Loyalty over money",
@@ -180,7 +196,15 @@
       "Always repays a kindness",
       "Wants a quiet life",
       "Refuses to owe anyone anything",
-      "Sides with the strong"
+      "Sides with the strong",
+      "Lives for a full meal",
+      "Hates to be a bother to anyone",
+      "Takes care to finish work properly",
+      "Values a good night's sleep",
+      "Never puts the weak last",
+      "Treasures old friends",
+      "Insists on being fair",
+      "Values time to themselves"
     ],
     "weakness": [
       "Cannot hold their drink",
@@ -198,7 +222,15 @@
       "Cannot resist gambling",
       "Clams up when the talk turns to themselves",
       "Weak before authority",
-      "Easily moved to tears"
+      "Easily moved to tears",
+      "Not a morning person",
+      "Easily gets lost",
+      "Cannot remember faces",
+      "Backs off at the first refusal",
+      "Cannot resist sweets",
+      "Bad at tidying up",
+      "Easily talked into things",
+      "Bad at waiting"
     ],
     "habit": [
       "Snaps their fingers while talking",
@@ -214,7 +246,15 @@
       "Puts a price on everything",
       "Hums to themselves",
       "Fiddles with their sleeves",
-      "Nods along loudly"
+      "Nods along loudly",
+      "Straightens things into neat rows",
+      "Paces while thinking",
+      "Writes everything down",
+      "Offers people food",
+      "Covers their mouth when laughing",
+      "Cries out loudly when startled",
+      "Opens with talk of the weather",
+      "Looks for something to praise in people"
     ],
     "mood": [
       "Cheerful",
@@ -228,7 +268,15 @@
       "Suspicious",
       "Too trusting",
       "Easygoing",
-      "Impatient"
+      "Impatient",
+      "Even-tempered",
+      "Curious",
+      "Shy",
+      "Hates to lose",
+      "Prone to loneliness",
+      "Meticulous",
+      "Attentive",
+      "Hard to rattle"
     ]
   },
   "description": {

@@ -229,6 +229,7 @@ check("年恰好に合わないいきさつは引かない", unfit and not any(
 place = {"overview": "世界の概要", "area": "土地", "notes": "様子", "language": "日本語"}
 prompt = rules.build_prompt(rows[0], name="トール", difficulty=20, **place)
 check("プロンプトに穴が残らない", "{" not in prompt and "}" not in prompt and rows[0]["creed"] in prompt
+      and rows[0]["stance"] in prompt
       and "名前: トール" in prompt and "世界の概要" in prompt, prompt)
 people = {"1": {"name": "マルテ", "current_area": 6}, "2": {"name": "オスカ", "current_area": "7"},
           "3": {"name": "マルテ", "current_area": "7"}, "4": {"name": None}, "mod:y:1": {"name": "鉄靴のヨルグ", "current_area": "6"}}
@@ -252,6 +253,10 @@ check("候補から重ならない名前を選ぶ", all(
 check("姓か名は全部重なるなら、同じ名前でないもの", naming.pick_name(rng, "アン、ガレス", used, 24) == "ガレス")
 check("使える候補が無ければ空", [naming.pick_name(rng, value, used, 24) for value in ("アン", "", None)] == ["", "", ""])
 check("一言の両端のかぎ括弧と終わりの「。」を落とす", rules.tidy_line("「任せろ。」") == "任せろ")
+told = [rules.note(dict({"kind": rules.EXPERT, "job": "smuggling"}, **extra), False, "主人公", lang)
+        for extra, lang in (({"selfish": True}, "ja"), ({"selfish": True}, "en"), ({}, "ja"))]
+check("会話の文脈に、情で動かないことを入れる。前に作った人物には入れない",
+      "損得と自分の都合で動く" in told[0] and "You act on profit" in told[1] and "損得と自分の都合" not in told[2], told)
 RUN, SYN, PRO = ({"kind": kind, "job": "smuggling", "name": kind} for kind in (rules.RUNAWAY, rules.SYNDICATE, rules.EXPERT))
 check("雇い賃", [rules.hire_price(1000, m["kind"], cfg) for m in (RUN, SYN, PRO)] == [500, 1000, 2000])
 check("雇い賃は 1 を下回らない", rules.hire_price(0, rules.RUNAWAY, cfg) == 1)

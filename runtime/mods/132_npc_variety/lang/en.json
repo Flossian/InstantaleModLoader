@@ -14,5 +14,7 @@
   "種類は{name}": "Kind: {name}",
   "成人": "Adult",
   "{name}の一人": "Is of the {name} kind",
-  "世界の概要に人物の書き方や、人の種類ごとの性格の決まりがあるなら、それも守る。決まりに反する内容が付いた人物は、その決まりの当てはまらない種類の人にする。「種類は」とある人物は、その種類の住人として description と look_description を書く。「成人」とある人物は、category も外見も大人にする。": "If the world overview has rules for how characters are written, or for the personality of each kind of resident, follow those as well. If what is decided for a character breaks such a rule, make that character a kind of resident the rule does not cover. When a character has \"Kind:\", write description and look_description as a resident of that kind. When a character is marked \"Adult\", make both the category and the appearance those of an adult."
+  "世界の概要に人物の書き方や、人の種類ごとの性格の決まりがあるなら、それも守る。決まりに反する内容が付いた人物は、その決まりの当てはまらない種類の人にする。「種類は」とある人物は、その種類の住人として description と look_description を書く。「成人」とある人物は、category も外見も大人にする。": "If the world overview has rules for how characters are written, or for the personality of each kind of resident, follow those as well. If what is decided for a character breaks such a rule, make that character a kind of resident the rule does not cover. When a character has \"Kind:\", write description and look_description as a resident of that kind. When a character is marked \"Adult\", make both the category and the appearance those of an adult.",
+  "この人物": "this character",
+  "{who}は、「personality に必ず書く」とある振る舞いを控えめにせず、誰が見てもひと目で分かる言動で書く。理由や反対の面を足して和らげない。": "Do not tone down what is marked \"must be in personality\" for {who}: write words and actions that anyone would recognize at a glance. Do not soften it by adding a reason or an opposite side."
 }

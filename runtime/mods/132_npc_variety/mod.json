@@ -7,8 +7,8 @@
     "ja": "NPC の多様化"
   },
   "description": {
-    "en": "Gives each NPC the game generates concrete, randomly drawn traits (hair, eyes, build, age, clothes, personality, past), so people of the same trade stop looking and sounding alike. Some of them also have another side: fanatics, dangerous people, adventurers with something to hide, liars, and residents tied to each other by debts or grudges. The phrases and the kinds of residents are fitted to the world you play. Characters created at random on the creation screen get traits from the same table",
-    "ja": "ゲームが生成する NPC に、表から引いた具体の特徴（髪・瞳・体格・年齢・服・性格・来歴）を付け、同じ仕事の人物が似た姿と性格になるのを防ぐ。一部の人物には裏の顔も付ける（狂信的な人、危うい人、訳ありの冒険者、嘘をついている人、貸し借りや恨みで繋がった住人）。句と住人の種類は、遊んでいるワールドに合わせて作る。キャラを作る画面でランダムに作る主人公にも同じ表から特徴を付ける"
+    "en": "Gives each NPC the game generates concrete, randomly drawn traits (hair, eyes, build, age, clothes, personality, past), so people of the same trade stop looking and sounding alike. Some of them also have another side: fanatics, dangerous people, adventurers with something to hide, liars, and residents tied to each other by debts or grudges. Now and then someone truly extreme appears: a villain, an eccentric, or a person good to a fault. The phrases and the kinds of residents are fitted to the world you play. Characters created at random on the creation screen get traits from the same table",
+    "ja": "ゲームが生成する NPC に、表から引いた具体の特徴（髪・瞳・体格・年齢・服・性格・来歴）を付け、同じ仕事の人物が似た姿と性格になるのを防ぐ。一部の人物には裏の顔も付ける（狂信的な人、危うい人、訳ありの冒険者、嘘をついている人、貸し借りや恨みで繋がった住人）。稀に、誰が見ても分かる極端な人物も現れる（悪役・変わり者・度を越した善人）。句と住人の種類は、遊んでいるワールドに合わせて作る。キャラを作る画面でランダムに作る主人公にも同じ表から特徴を付ける"
   },
   "version": "8",
   "author": "R01/Flossian",
@@ -114,6 +114,34 @@
         "en": "Fanaticism, danger, a hidden past or a lie, plus fighting habits, attitude to the strong and the mood of the town. At 100, about one in five residents and half of the adventurers are fanatical, dangerous or hiding something. 200 doubles that, 0 turns it off"
       }
     },
+    "DUTY_RATE": {
+      "type": "int",
+      "default": 60,
+      "min": 0,
+      "max": 100,
+      "label": {
+        "ja": "役人や悪党に冷たい性格を付ける割合（%）",
+        "en": "Chance of a cold nature for officials and criminals (%)"
+      },
+      "note": {
+        "ja": "役所の主・衛兵・徴税人・金貸し・盗賊など、力を持つ側と裏社会の人物だけが対象。外れた人物は、根が善人になることもある。0 で付けない",
+        "en": "Only for people in power and criminals: the head of the administrative office, guards, tax collectors, moneylenders, bandits and so on. The rest may still turn out kind at heart. 0 turns it off"
+      }
+    },
+    "WILD_RATE": {
+      "type": "int",
+      "default": 100,
+      "min": 0,
+      "max": 300,
+      "label": {
+        "ja": "極端な人物の多さ（%）",
+        "en": "How often extreme characters appear (%)"
+      },
+      "note": {
+        "ja": "暴れ者や悪代官のような悪役、ほら吹きや自称天才のような変わり者、底抜けのお人好しのような善人。100 で町の3つに1つに1人、ほかで生まれる人物の3%。300 で3倍、0 で出ない",
+        "en": "Villains such as rampagers and corrupt officials, eccentrics such as braggarts and self-proclaimed geniuses, and people who are good to a fault. At 100, one in every third town, and 3% of characters born elsewhere. 300 triples that, 0 turns it off"
+      }
+    },
     "TIES": {
       "type": "int",
       "default": 2,
@@ -150,8 +178,8 @@
         "en": "Fit the table to the world"
       },
       "note": {
-        "ja": "ワールドごとに1度だけ、住人の種類と句を AI に作らせる（18回ほどの呼び出し）。最初の町の生成が少し長くなる。オフにすると同梱の句をそのまま使う",
-        "en": "Once per world, the AI writes the kinds of residents and the phrases (about 18 requests). The first town takes a little longer to generate. When off, the bundled phrases are used as they are"
+        "ja": "ワールドごとに1度だけ、住人の種類と句を AI に作らせる（19回ほどの呼び出し）。最初の町の生成が少し長くなる。オフにすると同梱の句をそのまま使う",
+        "en": "Once per world, the AI writes the kinds of residents and the phrases (about 19 requests). The first town takes a little longer to generate. When off, the bundled phrases are used as they are"
       }
     },
     "LOG_SEEDS": {

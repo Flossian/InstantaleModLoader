@@ -1586,19 +1586,45 @@ The description only hints at it, and the truth they hide is written into the pe
 | Another side | Who gets it |
 | --- | --- |
 | Fanaticism (pushes on others what they believe without question) or danger (behavior that makes them unsafe to be around) | The owner of an underworld office always has one of the two. Among other residents, 20% in total, and 20% of adventurers |
+| How they use their position (taking all they can get, inventing crimes for people they dislike and so on) | 60% of people in power and criminals (explained below) |
 | Something to hide (hunted, living under a dead companion's name and so on) | One in three adventurers |
-| A lie and the truth (the past they tell people is false) | 20% of those with none of the above |
+| A lie and the truth (the past they tell people is false) | 20% of those without fanaticism, danger or something to hide |
 | Fighting habit | 70% of adventurers |
-| Attitude to the strong | One in four of those without fanaticism, danger or something to hide |
+| Attitude to the strong | One in four of those without fanaticism, danger, something to hide or a phrase about their position |
 | Mood of the town (an unspoken rule everyone in that town knows) | One kind per town. Three people have it, each taking it differently |
 | Ties (a debt, a grudge, a secret love and so on) | Up to two pairs per town. Each has the other's name in their personality |
 | Habit of speech | One in three characters you talk to for the first time. Added to their manner of speaking |
 
 Characters with another side or a lie do not get traits that cancel it out, such as "too trusting" or "cannot refuse a request".
 The same phrase never appears twice in one town.
+
+To keep officials and criminals from all turning out warm-hearted, 60% of people in power and criminals get a phrase in their personality about how they use their position against the weak.
+This covers the head of a town's administrative office, and characters whose name or overview contains a word such as official, guard, tax collector, moneylender or bandit.
+Those who get one are not given warm traits such as "loyalty over money" or "always repays a kindness" either.
+The remaining 40% are decided in the same way as everyone else, so an official who is kind at heart can still appear.
+Ordinary residents, such as the owner of an inn or a general store, do not get one.
+
 Randomly created protagonists do not get another side.
 
 If the model leaves something out, the MOD adds it after the answer arrives.
+
+#### Extreme characters
+
+Now and then a character appears who anyone can see is extreme (version 8).
+One in three towns has one, and never more than one.
+Among characters generated one at a time elsewhere, it is 3%.
+
+| Side | How often | Examples (64 kinds in total) |
+| --- | --- | --- |
+| Villains (19 kinds) | 40% | Rampager, duel maniac, crooked merchant, corrupt official, mad researcher, self-styled savior, grudge keeper |
+| Eccentrics (30 kinds) | 35% | Braggart, self-proclaimed genius, miser, prisoner of superstition, gossip in chief, dedicated idler, celebrates everything |
+| Good to a fault (15 kinds) | 25% | Bottomless good heart, shield of the party, incorruptible official, too honest to sell, healer of all |
+
+Adventurers, shop owners, and the heads of administrative offices and medical facilities tend to get a kind that suits their role.
+The manner of speaking is decided along with it, so they talk like that character in conversation too.
+Other personality traits, another side and habits of speech are not added on top, so that they stay extreme (ties can still be added).
+Only the personality and the manner of speaking change. Shop prices and the quests you can take stay the same.
+The owner of an underworld office, and characters whose name or overview already states a personality or a young age, never become one.
 
 #### Fitting the world
 
@@ -1607,7 +1633,7 @@ Once per world, the MOD gives the world overview to the AI and has it make the f
 - The kinds of residents and their shares. In a world where beastfolk or clockwork dolls live, the residents of a town are assigned those kinds in that proportion
 - The phrases for backgrounds and for another side. Jobs, things, places and organizations are replaced with those of the world
 
-This takes about 18 requests in total.
+This takes about 19 requests in total.
 The kinds of residents are asked for once before the first town is made, so generating that town takes a little longer (if there is no answer in 45 seconds, the town is made without assigning kinds).
 The phrases are made one group at a time in the background, and the bundled ones are used until they are ready.
 With a local LLM, other generation may have to wait while the phrases are being made.
@@ -1670,7 +1696,9 @@ The table for another side is `twists.default.json` (`twists.default.en.json` fo
 Copy it in the same way to `twists.json` (`twists.en.json` for English) and edit the copy.
 The chances can also be changed in `rates` in this table.
 The format is explained in `_note` at the top of the table.
-Phrases you write yourself are not rewritten to fit the world and are used exactly as written.
+Extreme characters are in `wild`, each with a name, a side, roles, a personality and a manner of speaking.
+The ratio of the three sides and the chances are `wild_sides`, `wild_town` and `wild_single` in `rates`.
+Extreme characters and phrases you write yourself are not rewritten to fit the world and are used exactly as written.
 
 #### Settings
 
@@ -1683,6 +1711,8 @@ Phrases you write yourself are not rewritten to fit the world and are used exact
 | Owners of other facilities seeded per town | Default 4. Up to 2 in a village, 3 in a town and 4 in a city, never more than this number. 0 attaches none |
 | Adventurers seeded per town | Default 3 (the number the game without MODs makes) |
 | How many characters have another side (%) | Default 100 (the proportions in the table above). 200 doubles it, 0 turns it off |
+| Chance of a cold nature for officials and criminals (%) | Default 60. 0 turns it off. It works on its own even when "How many characters have another side" is 0 |
+| How often extreme characters appear (%) | Default 100 (one in three towns, and 3% of characters born elsewhere). 300 triples it, 0 turns it off. It works separately from "How many characters have another side" |
 | Ties between residents per town | Default 2. At most one pair per four facility owners and adventurers. 0 makes none |
 | Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
 | Fit the table to the world | Default ON. When OFF, no requests are made and the bundled phrases are used as they are |
@@ -1698,6 +1728,8 @@ Phrases you write yourself are not rewritten to fit the world and are used exact
 | A child official appears | It does not with the bundled table (`not_for`). A teenage shopkeeper does. If you do not want it for adventurers either, add that role to `not_for` |
 | Too many or too few people with scars or eyepatches | Change the `chance` of "distinctive feature" (default 25) |
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
+| Officials and criminals are too cold or too kind | Change "Chance of a cold nature for officials and criminals" |
+| Too many or too few extreme characters | Change "How often extreme characters appear". To reduce only the villains, edit `wild_sides` in `twists.en.json` |
 | Too many or too few dangerous characters | Change "How many characters have another side". To change each kind, edit `rates` in `twists.en.json` |
 | Phrases or kinds that do not fit the world appear | Check in the `[WORLD]` lines of `out\npc_variety.log` whether they were rewritten. To make them again, close the game and delete that world's file in `state\npc_variety` |
 | Characters already in the world do not change | It only affects newly born characters. In a world whose residents are already made, only characters added from now on change |
@@ -6539,8 +6571,8 @@ There are three backgrounds, each with different effects.
 
 | Background | Who they are | Benefit | Cost |
 |---|---|---|---|
-| Runaway | Someone on the run who can no longer take honest work | Costs half the usual price to hire. Half the lawfulness loss on underworld jobs of their specialty | While they are with you, bounty hunters are 1.5 times as likely to come |
-| Syndicate | One of an underworld organization that runs on turf and loyalty | The fence pays 85% instead of 70%. Half the lawfulness loss on underworld jobs of their specialty | 10% of the reward of underworld jobs goes to the syndicate |
+| Runaway | Someone on the run for what their own greed or anger made them do, who can no longer take honest work | Costs half the usual price to hire. Half the lawfulness loss on underworld jobs of their specialty | While they are with you, bounty hunters are 1.5 times as likely to come |
+| Syndicate | One of an underworld organization that runs on turf and saving face | The fence pays 85% instead of 70%. Half the lawfulness loss on underworld jobs of their specialty | 10% of the reward of underworld jobs goes to the syndicate |
 | Professional | Someone who chose crime as a trade and lives by skill alone | You are not wanted for underworld jobs of their specialty | Costs twice the usual price to hire |
 
 - The specialty is one of the six types of underworld jobs

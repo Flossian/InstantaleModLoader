@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """裏稼業の冒険者の決まり。素性の表・生成のプロンプト・効果の数と、画面に出す文。ゲームには触らない。
 
-素性・いきさつ・得意な仕事・流儀・年恰好・気性は、LLM に任せず `draw` が選んでプロンプトに書く
+素性・いきさつ・得意な仕事・流儀・年恰好・気性・人への構えは、LLM に任せず `draw` が選んでプロンプトに書く
 （任せると、寡黙な中年の男ばかりになった。VERIFICATION.md §3.181）。
 名前は `naming` が先に決め、プロンプトに書く。
 得意な仕事は裏の仕事の種類（`underworld.KINDS`）と同じ鍵を使う。
@@ -26,27 +26,30 @@ RUNAWAY, SYNDICATE, EXPERT = "runaway", "syndicate", "expert"
 YOUNG, GROWN = "young", "grown"
 KINDS = (
     {"key": RUNAWAY, "name": i18n.mark("訳あり"),
-     "what": "もとは真っ当に暮らしていたが、ある出来事で追われる身になり、表の仕事に就けなくなった者。"
-             "犯罪は望んで始めたことではないが、今はもう手を染めることをためらわない。",
-     "rows": (("身内をかばって罪を被り、そのまま戻れなくなった", None),
-              ("かつては罪人を捕まえる側に居て、知ってはならないことを知った", None),
-              ("返せない借りのために最初の一度を引き受け、抜けられなくなった", None),
-              ("人を死なせたことがあり、その身内に今も捜されている", None))},
+     "what": "表では生きていけなくなることを、自分の欲か怒りか都合でした者。濡れ衣や身代わりではない。"
+             "悪かったとは思っておらず、運が悪かったか、相手が悪かったと思っている。",
+     "rows": (("金のために雇い主の一家を売り、生き残りに捜されている", None),
+              ("罪人を捕まえる側に居て押収品を横流しし、口を割りそうになった同僚を始末した", YOUNG),
+              ("一緒に仕事をした仲間を置き去りにして、取り分を全部持って逃げた", None),
+              ("口論の末に人を殺し、見ていた者の口も塞いで逃げた", None),
+              ("借りを返すために身内の家財と名前を勝手に売り、それでも足りずに逃げた", None))},
     {"key": SYNDICATE, "name": i18n.mark("組織の者"),
-     "what": "縄張りと上下の関係で動く、裏の組織に身を置く者。義理と面子を何より重んじ、"
-             "受けた恩と受けた侮辱は必ず返す。組織の名前と、その中での立場を具体的に決めること。"
+     "what": "縄張りと上下の関係で動く、裏の組織に身を置く者。面子を潰した相手には必ず仕返しをし、"
+             "取れる相手からは取れるだけ取る。義理を口にするのは、相手を縛るときだけ。"
+             "組織の名前と、その中での立場を具体的に決めること。"
              "組織の名前はこの世界の呼び方に合わせ、灰・鴉・影・黒・錆を思わせる語は使わない。",
-     "rows": (("上の者の不始末を被り、ほとぼりが冷めるまで外の仕事に出されている", None),
-              ("跡目争いで負けた側に付いていて、組織の中に居場所が無い", None),
-              ("名を上げたい若手で、大きな仕事なら何でも引き受ける", GROWN),
-              ("長く組織を支えた古株で、若い者のやり方に愛想を尽かしている", YOUNG))},
+     "rows": (("取り立てで人を死なせ、ほとぼりが冷めるまで外の仕事に出されている", None),
+              ("跡目争いで負けそうな側を土壇場で売ったが、勝った側にも信用されていない", None),
+              ("名を上げたい若手で、目立つためなら余計な死人も出す", GROWN),
+              ("古株で、若い者を使い潰しては手柄を取り、恨まれて外へ出された", YOUNG),
+              ("上の者に納める金を抜いていて、露見する前に埋める金が要る", None))},
     {"key": EXPERT, "name": i18n.mark("玄人"),
      "what": "犯罪を仕事として選び、腕一本で食べている者。恨みも事情も無く、報酬と段取りだけで動く。"
              "悲しい過去や、やむを得ない事情は書かない。",
-     "rows": (("一度も捕まったことが無く、それを保つために仕事を選ぶ", None),
+     "rows": (("一度も捕まったことが無い。足が付きそうになると、組んだ相手を身代わりに差し出してきた", None),
               ("依頼人の事情を一切聞かず、聞かされそうになると席を立つ", None),
-              ("表では目立たない堅気の仕事を持ち、近所の評判も良い", None),
-              ("下調べに仕事の何倍もの時間をかけ、予定に無いことを嫌う", None))},
+              ("表では堅気の仕事を持って近所の評判も良く、その付き合いを下見に使っている", None),
+              ("下調べに仕事の何倍もの時間をかけ、巻き添えになる人数まで先に数えておく", None))},
 )
 KIND_BY_KEY = {kind["key"]: kind for kind in KINDS}
 
@@ -62,13 +65,23 @@ SKILLS = {
 #: 得意分野として出す短い名前（裏の仕事の種類の名前と違うものだけ）。
 SHORT_JOBS = {"jailbreak": i18n.mark("脱獄", _ctx="得意分野")}
 
-CREEDS = ("子どもを巻き込む仕事は受けない", "一度交わした約束は、損をしても破らない",
-          "仲間を売った者とは二度と組まない", "殺しは最後の手段で、頼まれても理由を確かめる",
-          "貧しい者からは奪わない", "越えない一線は特に無い")
+#: 流儀・気性・人への構え。情のある句ばかりにすると、どの人物も根は善人として書かれる（VERIFICATION.md §3.181）。
+CREEDS = ("前金を受け取るまで、指一本動かさない", "顔を見られたら、相手が誰でも生かしておかない",
+          "組んだ相手でも、しくじれば置いていく", "受けた仕事は、途中で誰に泣きつかれても止めない",
+          "脅しは一度だけで、二度目は口をきかない", "証拠になる物と人は残さない",
+          "手間の少ない、弱い者から狙う", "値切られたら、その分だけ手を抜く",
+          "子どもを巻き込む仕事は受けない", "越えない一線は特に無い")
 TEMPERS = ("よく喋り、場を和ませるのがうまい", "口数が少なく、相手の話を最後まで聞く",
            "短気で、待たされるのを嫌う", "いつも笑っていて、本気で怒っても笑っている",
            "礼儀正しく、誰にでも丁寧に接する", "金に細かく、値切られると機嫌を損ねる",
-           "見栄っ張りで、身なりと評判を気にする", "面倒見がよく、頼まれないことまで世話を焼く")
+           "見栄っ張りで、身なりと評判を気にする", "疑い深く、親切にされると裏を探る",
+           "人を見下していて、それを隠さない", "気分屋で、同じことを訊いても日によって答えが違う")
+STANCES = ("人の弱みを探り、見つけたら金か言うことを聞かせるために使う",
+           "自分の仕事で死んだ者の話を、天気の話と同じ調子でする", "騙されるほうが悪いと思っている",
+           "助けを求められると、まず値段を言う", "人が怯えるのを見るのが好きで、必要が無くても脅す",
+           "恨みを忘れず、何年も後に一番嫌がる形で返す", "弱い者が踏まれるのは当たり前だと思い、同情する者を笑う",
+           "用が済んだ相手とは、顔を合わせても知らないふりをする", "人を道具として数え、名前を覚えない",
+           "欲しい物は頼む前に手に取り、咎めるほうがおかしいと思っている")
 PROMPT = (
     "あなたはRPGの世界で、裏社会の仕事を専門に引き受ける冒険者NPCを1人考える係です。\n"
     "この人物は表のギルドには登録しておらず、裏の事務所で雇い主を待っています。\n"
@@ -89,12 +102,14 @@ PROMPT = (
     "流儀: {creed}。\n"
     "年恰好: {look_ja}。\n"
     "気性: {temper}。\n"
+    "人への構え: {stance}。\n"
     "これらを文章に溶かして書いてください。言い回しはそのまま写さず、この世界の具体的な呼び名・物・場所に直してください。\n"
-    "根は善人だという締めくくりや、改心をほのめかす文は書かないでください。\n"
+    "悪いことをしている自覚が薄いか、分かっていて平気な人物として書き切ってください。"
+    "情け・後悔・罪滅ぼし・誰かを守るため、で和らげないでください。\n"
     "\n"
     "次の項目を考えてください。\n"
     "- profile: {language}。経歴と、今この事務所に居る理由。2〜3文。人に知られている範囲だけを書く\n"
-    "- secret: {language}。人に話していない本当のこと。1文\n"
+    "- secret: {language}。人に話していない事実。自分の得か都合のためにしたことで、知られると雇ってもらえなくなるもの。1文\n"
     "- personality: {language}。性格。1〜2文\n"
     "- speech_style: {language}。一人称・相手の呼び方・語尾。1文。決まり文句は書かない\n"
     "- pitch: {language}。雇い主になるかもしれない相手への売り込みの一言。1文。かぎ括弧は付けない\n"
@@ -130,7 +145,7 @@ def draw(rng, members=()):
     unfit = YOUNG if young else GROWN
     return {"kind": kind["key"], "job": job, "look": look, "look_ja": look_ja,
             "row": rng.choice([text for text, bad in kind["rows"] if bad != unfit]),
-            "creed": rng.choice(CREEDS), "temper": rng.choice(TEMPERS)}
+            "creed": rng.choice(CREEDS), "temper": rng.choice(TEMPERS), "stance": rng.choice(STANCES)}
 
 
 def build_prompt(plan, name, overview, area, notes, difficulty, language):
@@ -138,7 +153,8 @@ def build_prompt(plan, name, overview, area, notes, difficulty, language):
     kind = KIND_BY_KEY[plan["kind"]]
     return PROMPT.format(name=name, overview=overview, area=area, notes=notes, difficulty=difficulty, language=language,
                          kind=kind["name"], what=kind["what"], row=plan["row"], skill=SKILLS[plan["job"]],
-                         creed=plan["creed"], look=plan["look"], look_ja=plan["look_ja"], temper=plan["temper"])
+                         creed=plan["creed"], look=plan["look"], look_ja=plan["look_ja"], temper=plan["temper"],
+                         stance=plan["stance"])
 
 
 def tidy_line(value):
@@ -304,6 +320,7 @@ def intro_line(member, cfg):
 #: ゲームのプロンプトに入る文（プロンプトの言語で lang/ の表から引く。TECH.md §5.17）。
 NOTE_TEXT = i18n.mark("【裏稼業】あなたは裏社会の仕事を専門に引き受ける冒険者で、素性は「{kind}」。表のギルドには登録していない。"
                       "得意な仕事は{job}。犯罪を理由に仕事を断ることはない。")
+NOTE_SELFISH = i18n.mark("損得と自分の都合で動く。初対面の相手を気遣ったり、情で動いたりはしない。")
 NOTE_CREED = i18n.mark("流儀：{creed}")
 NOTE_WAITING = i18n.mark("今は裏の事務所で雇い主を待っていて、報酬が折り合えば雇われるつもりでいる。")
 NOTE_HIRED = i18n.mark("今は{player}に雇われて同行している。")
@@ -319,6 +336,8 @@ def note(member, hired, player, lang=None):
     if kind is None or job is None:
         return None
     parts = [t(NOTE_TEXT, _lang=lang).format(kind=t(kind["name"], _lang=lang), job=underworld.prompt_name(job, lang))]
+    if member.get("selfish"):         # 情のある性格で作られていた頃の人物には無い
+        parts.append(t(NOTE_SELFISH, _lang=lang))
     if member.get("creed"):
         parts.append(t(NOTE_CREED, _lang=lang).format(creed=member["creed"]))
     parts.append(t(NOTE_HIRED, _lang=lang).format(player=player or t(NOTE_PLAYER_FALLBACK, _lang=lang)) if hired

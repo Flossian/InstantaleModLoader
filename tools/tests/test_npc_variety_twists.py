@@ -118,7 +118,7 @@ def test_tables():
         drops = {d for n in ("past", "lie") for r in TABLE[lang][n] for d in r["drops"]}
         check("{}: drops と性格に移す軸が seeds に在る".format(lang), drops and drops | TABLE[lang]["to_personality"] <= axes,
               (drops, axes))
-        check("{}: 打ち消しの句が seeds に在る".format(lang), len(TABLE[lang]["not_with_twist"]) == 10
+        check("{}: 打ち消しの句が seeds に在る".format(lang), len(TABLE[lang]["not_with_twist"]) == 13
               and TABLE[lang]["not_with_twist"] <= rows, TABLE[lang]["not_with_twist"] - rows)
         check("{}: 子どもに見える句が在る（除く検査が空振りしない）".format(lang),
               any(T.YOUNG.search(r) for _a, got, _c in SEEDS[lang]["look"] for r in got))
@@ -197,6 +197,142 @@ def test_draw():
         check("性的な題材を扱うワールドでは子どもや十代に見える句を引かない（{}・裏の顔 0 でも）".format(name),
               fitted.mature and not any(looks_young(line) for line in lines))
     check("ふつうのワールドでは引く", any(looks_young(line) for s in range(120) for _l, line in town(s, scale=0)[1]))
+
+
+def one(name, about, seed, lang="ja", **kw):
+    plans = {}
+    marks = mod.MARKS_SINGLE[lang]
+    text = "{}\n{} {}\n{} {}\n- 強さのランク: 8\n".format(marks[0], marks[1], name, marks[2], about)
+    texts, _seeds = mod.inject(SINGLE[:2] + [text], SEEDS[lang], random.Random(seed), lang=lang, table=TABLE[lang], plans=plans, **kw)
+    return texts[2], plans["single"]
+
+
+def test_duty():
+    print("[立場の使い方]")
+    for lang in ("ja", "en"):
+        rows = {r for section in ("personality", "description") for _a, got, _c in SEEDS[lang][section] for r in got}
+        check("{}: 付いた人物に引かない句が seeds に在る".format(lang), len(TABLE[lang]["not_with_duty"]) == 7
+              and TABLE[lang]["not_with_duty"] <= rows, TABLE[lang]["not_with_duty"] - rows)
+    hits = {"ja": (("ハルト", "町の徴税官。重い税を取り立てる"), ("巡回衛兵", "城壁の周りを見回る"), ("ゼド", "港で金貸しを営む"),
+                   ("役所の書記官", "通行証を扱う"), ("灰狼", "街道で旅人を襲う盗賊たちの頭目"), ("ノラ", "盗賊を捕らえる衛兵隊の隊長")),
+            "en": (("Hart", "A tax collector of the port"), ("Patrol guard", "Walks the walls"), ("Zed", "Lends money as a loan shark"))}
+    misses = {"ja": (("ミナ", "盗賊に襲われて家を失った農夫"), ("宿屋の主人", "宿を切り盛りしている"), ("オド", "元衛兵の酒場の主人"),
+                     ("リタ", "衛兵たちから逃げている少女"), ("ジン", "山賊を討つ冒険者"), ("セナ", "領主の娘"), ("トト", "衛兵に憧れる少年"),
+                     ("ウノ", "領主に仕える料理人")),
+              "en": (("Mina", "Runs the old inn"), ("Odd", "A former guard who runs a tavern"), ("Sena", "The governor's daughter"),
+                     ("Uno", "A farmer robbed by bandits"), ("Dos", "Mends every fence in the village"))}
+    for lang in ("ja", "en"):
+        for want, people in ((True, hits), (False, misses)):
+            for name, about in people[lang]:
+                text = "{}\n{} {}\n{} {}\n".format(mod.MARKS_SINGLE[lang][0], mod.MARKS_SINGLE[lang][1], name, mod.MARKS_SINGLE[lang][2], about)
+                got = mod.duty_word(text, lang)
+                check("{}: {}（{}）は対象{}".format(lang, name, about, "" if want else "でない"), bool(got) is want, got)
+    plans = [one("徴税官", "重い税を取り立てる", s, duty=60) for s in range(1000)]
+    held = [(text, plan) for text, plan in plans if plan.duty]
+    check("対象の人物の6割に付く", abs(len(held) / 10.0 - 60) < 5, len(held))
+    must = lambda text: text.split("personality に必ず書く: ")[1]         # noqa: E731
+    check("句は性格に必ず書かせる", all(any(d in must(text) for d in TABLE["ja"]["duty"]) for text, _p in held))
+    warm = TABLE["ja"]["not_with_twist"] | TABLE["ja"]["not_with_duty"]
+    line = lambda text: text.split("【この人物について決まっていること】")[1].split("これらを description")[0]     # noqa: E731
+    check("付いた人物に情のある句を渡さない", not any(w in line(text) for text, _p in held for w in warm))
+    check("外れた人物には情のある句も出る（根が善人の役人）", any(w in line(text) for text, p in plans if not p.duty and not p.twisted for w in warm))
+    check("狂信・危うさ・強い者への態度と重ならない", not any(p.twisted or "strong" in p.kinds for _t, p in held))
+    check("外れた人物には狂信・危うさも付く", any(p.twisted for _t, p in plans))
+    check("裏の顔 0 でも単独で効き、0 なら付かない", any(one("徴税官", "取り立て", s, duty=60, scale=0)[1].duty for s in range(20))
+          and not any(one("徴税官", "取り立て", s)[1].duty for s in range(100)))
+    check("ふつうの住人のプロンプトは変わらない", all(one("宿屋の主人", "古い宿の主", s, duty=100)[0] == one("宿屋の主人", "古い宿の主", s)[0]
+                                                 for s in range(60)))
+    towns = [town(s, duty=60)[2] for s in range(500)]
+    share = sum(p["administrative_office"].duty for p in towns) / 5.0
+    check("町では役所の主の6割にだけ付く", abs(share - 60) < 7 and not any(
+        plan.duty for p in towns for key, plan in p.items() if key != "administrative_office"), share)
+    check("町の空気は立場の句と両方書かせる", any({"duty", "air"} <= set(p["administrative_office"].kinds) for p in towns))
+    check("概要が穏やかだと決めている種類には付けない", not any(
+        p.duty for s in range(200) for p in town(s, duty=100, fit=W.Fit({"kinds": KINDS}))[2].values() if p.species["gentle"]))
+    text, plan = next(got for got in (one("Hart", "A tax collector", s, lang="en", duty=100) for s in range(5)))
+    check("英語: 英語の句が付く", plan.duty and plan.personality[0] in TABLE["en"]["duty"] and plan.personality[0] in text)
+    with tempfile.TemporaryDirectory() as folder:
+        shutil.copy(os.path.join(MOD_DIR, T.DEFAULT_FILE_NAME), folder)
+        old = json.load(open(os.path.join(MOD_DIR, T.DEFAULT_FILE_NAME), encoding="utf-8"))
+        path = os.path.join(folder, T.FILE_NAME)
+        del old["duty"], old["not_with_duty"]
+        json.dump(dict(old, zeal=["手元の句"]), open(path, "w", encoding="utf-8"), ensure_ascii=False)
+        got = mod.Tables(folder, print).twists("ja")
+        check("手元の表に節が無ければ同梱の句で補い、ほかは手元のまま", got["duty"] == TABLE["ja"]["duty"]
+              and got["not_with_duty"] == TABLE["ja"]["not_with_duty"] and got["zeal"] == ["手元の句"], got["duty"])
+        json.dump(dict(old, duty=[]), open(path, "w", encoding="utf-8"), ensure_ascii=False)
+        check("空の節を書いた表には補わない", mod.Tables(folder, print).twists("ja")["duty"] == [])
+
+
+def test_wild():
+    print("[極端な人物]")
+    roles = ("adventurer", "trade", "office", "medical", "any")
+    ja, en = TABLE["ja"], TABLE["en"]
+    raw = json.load(open(os.path.join(MOD_DIR, T.DEFAULT_FILE_NAME), encoding="utf-8"))
+    check("句が1つも捨てられず、名前が重ならない", len(ja["wild"]) == len(raw["wild"]) == len(en["wild"]) == 64
+          and all(len({r[k] for r in table["wild"]}) == 64 for table in (ja, en) for k in ("name", "person", "talk")))
+    check("日英で側と役の並びが同じで、知らない役が無い", [(r["side"], r["roles"]) for r in ja["wild"]] == [
+        (r["side"], r["roles"]) for r in en["wild"]] and all(set(r["roles"]) <= set(roles) for r in ja["wild"]))
+    check("どの側にも、どの役に合う人物も居る", all(any(r["side"] == side and role in r["roles"] for r in ja["wild"])
+                                         for side in ("bad", "odd", "good") for role in roles))
+    check("台詞・年若い者・性別の語が入っていない", not any(re.search(r"[「」]|娘|息子|男|女", r["person"] + r["talk"])
+                                             or T.YOUNG.search(r["person"]) for r in ja["wild"]))
+    for lang in ("ja", "en"):
+        axes = {axis for axis, _r, _c in SEEDS[lang]["description"]}
+        check("{}: 付けない来歴の軸が seeds に在る".format(lang), len(TABLE[lang]["not_with_wild"]) == 4
+              and TABLE[lang]["not_with_wild"] <= axes, TABLE[lang]["not_with_wild"] - axes)
+    sides = collections.Counter(T.draw_wild(ja, random.Random(s), "office")["side"] for s in range(2000))
+    check("側の比は 40・35・25", abs(sides["bad"] / 20.0 - 40) < 4 and abs(sides["good"] / 20.0 - 25) < 4, sides)
+    drawn = [T.draw_wild(ja, random.Random(s), "trade") for s in range(500)]
+    check("役に合うものか、誰にでも合うものだけを引く", all({"trade", "any"} & set(r["roles"]) for r in drawn)
+          and 0.45 < sum("trade" in r["roles"] for r in drawn) / 500.0 < 0.85)
+    towns = [town(s, wild=100) for s in range(900)]
+    held = [[key for key, p in plans.items() if p.wild] for _t, _s, plans in towns]
+    check("町では3つに1つに、1人だけ現れる", max(map(len, held)) == 1 and abs(sum(map(len, held)) / 9.0 - 33) < 5, sum(map(len, held)))
+    check("裏の事務所の主は選ばず、主も冒険者も選ばれる", {"administrative_office", "inn", "adventurer1"} <= {k for h in held for k in h}
+          and ["underworld"] not in held)
+    picked = [(p, dict(seeds)[p.label], texts[2]) for texts, seeds, plans in towns for p in plans.values() if p.wild]
+    talks = {r["person"]: r["talk"] for r in ja["wild"]}
+    check("性格に必ず書かせ、書き方も添える", all(
+        p.personality[0] in line and mod.FOOT_WILD.format(who=p.label) in text and "極端" not in text for p, line, text in picked))
+    check("口調はプロンプトに載せない", not any(p.talk in text for p, _l, text in picked) and all(talks[p.personality[0]] == p.talk for p, _l, _t in picked))
+    lost = {r for axis, rows, _c in SEEDS["ja"]["personality"] for r in rows}
+    check("ほかの性格・裏の顔・町の空気・幼い見た目を重ねない", not any(len(p.kinds) != 1 or len(p.personality) != 1 or p.truth
+          or set(line.split(" personality に")[0].split("。")) & lost or looks_young(line) for p, line, _t in picked))
+    check("極端な人物が居ない町には書き方を添えない", all(mod.FOOT_WILD.split("}")[1] not in texts[2] for texts, _s, plans in towns
+                                                 if not any(p.wild for p in plans.values())))
+    check("町の空気は、ほかの3人に付く", all(sum("air" in p.kinds for p in plans.values()) == 3 for _t, _s, plans in towns))
+    check("裏の顔 0 でも単独で効き、0 なら付かない", any(p.wild for s in range(30) for p in town(s, wild=300, scale=0)[2].values())
+          and not any(p.wild for s in range(100) for p in town(s)[2].values()))
+    check("概要が穏やかだと決めている種類は、善人だけ", all(
+        next(r for r in ja["wild"] if r["person"] == p.personality[0])["side"] == "good"
+        for s in range(600) for p in town(s, wild=300, fit=W.Fit({"kinds": KINDS}))[2].values() if p.wild and p.species["gentle"]))
+    share = sum(one("冒険者", "ギルドで仕事を受けている", s, wild=100)[1].wild for s in range(3000)) / 30.0
+    check("単体では3%", 2 < share < 4.2, share)
+    known = lambda name, about, lang="ja": mod.wild_role("{}\n{} {}\n{} {}\n".format(         # noqa: E731
+        mod.MARKS_SINGLE[lang][0], mod.MARKS_SINGLE[lang][1], name, mod.MARKS_SINGLE[lang][2], about), lang)
+    got = [known(*row) for row in (("ギド", "駆け出しの冒険者"), ("店主", "雑貨を売る"), ("徴税官", "税を集める"), ("研究者", "町の外れに住む"),
+                                   ("旅人", "道を行く"), ("エル", "落ち着いた物腰の治療師"), ("ミナ", "店を手伝う少女"))]
+    check("単体は語から役を見分け、人柄や年若さが書かれていれば選ばない", got == ["adventurer", "trade", "office", "medical", "any", None, None], got)
+    text, plan = next(g for g in (one("X", "Y", s, wild=3400) for s in range(9)) if g[1].wild)
+    check("単体では「この人物は」と名指しする", mod.FOOT_WILD.format(who="この人物") in text)
+    got = [known(*row, lang="en") for row in (("Gid", "A rookie adventurer"), ("Ann", "A kind healer"), ("Bo", "A tax collector"), ("Cy", "Walks the road"))]
+    check("英語も同じ", got == ["adventurer", None, "office", "any"], got)
+    for lang, mark in (("ja", "口調は、"), ("en", "Manner of speaking: ")):
+        _text, plan = next(g for g in (one("X", "Y", s, lang=lang, wild=3400) for s in range(9)) if g[1].wild)
+        who = person("X", personality="別の文。" if lang == "ja" else "Something else.")
+        notes = T.finish([("single", who)], {"single": plan}, lang)
+        check("{}: 返答の後に、書き落とした性格と口調が足される".format(lang), plan.personality[0] in who["personality"]
+              and mark + plan.talk in who["personality"] and ("single", "talk") in notes, who)
+        check("{}: 口調の決めてある人物になり、話し方の癖は足されない".format(lang), bool(mod.FIXED_SPEECH[lang].search(who["personality"])))
+    with tempfile.TemporaryDirectory() as folder:
+        shutil.copy(os.path.join(MOD_DIR, T.DEFAULT_FILE_NAME), folder)
+        old = {k: v for k, v in raw.items() if k not in ("wild", "not_with_wild")}
+        json.dump(dict(old, duty=["手元の立場の句"]), open(os.path.join(folder, T.FILE_NAME), "w", encoding="utf-8"), ensure_ascii=False)
+        got = mod.Tables(folder, print).twists("ja")
+        check("手元の表に無い節だけを補う", got["wild"] == ja["wild"] and got["duty"] == ["手元の立場の句"], got["duty"])
+    bad = T.read(None)
+    check("表が無ければ None のまま", bad is None)
 
 
 def test_prompt():
@@ -423,7 +559,7 @@ def test_world():
         kinds = dict(shapes.get("NpcVarietyKind") or {}, mature=(shapes.get("NpcVarietyKinds") or {}).get("mature"))
         check("はい・いいえは真偽値で受ける（文字列だとローカルのモデルが書き続ける）",
               all(kinds.get(k) is bool for k in ("human_look", "adventurer", "gentle", "adult", "mature")), kinds)
-        check("軸ごとに1回ずつ聞く（裏の顔8・来歴9）", len(axes) == 17 and sum(m == W.MANAGER_ROWS for m, *_ in asked) == 17,
+        check("軸ごとに1回ずつ聞く（裏の顔9・来歴9）", len(axes) == 18 and sum(m == W.MANAGER_ROWS for m, *_ in asked) == 18,
               (len(axes), len(asked)))
         check("概要を渡し、埋め所が残っていない", all(OVERVIEW in m[0]["content"] and not re.search(r"\{(overview|language|samples)\}", m[0]["content"])
               and not re.search(r"\{(what|count|rows)\}", m[1]["content"]) for _n, m, _t in asked))
@@ -448,7 +584,7 @@ def test_world():
         check("画面を描くスレッドでは待たない（最初は元の句・種類なし）", not fit.kinds or len(asked) > count)
         store["kinds_worker"].drain(20)
         store["rows_worker"].drain(20)
-        check("概要が変わったら作り直す", len(asked) == count + 18, len(asked) - count)
+        check("概要が変わったら作り直す", len(asked) == count + 19, len(asked) - count)
         check("いま居る人物の見本を渡す", any("見本の人: ここに居る人" in m[0]["content"] for n, m, _t in asked if n == W.MANAGER_KINDS))
         store, fail["kinds"] = W.new_store(), 9
         worlds, count = make(), sum(m == W.MANAGER_KINDS for m, *_ in asked)
@@ -525,7 +661,7 @@ def test_route():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-for test in (test_tables, test_draw, test_prompt, test_finish, test_ties, test_answers, test_world, test_route):
+for test in (test_tables, test_draw, test_duty, test_wild, test_prompt, test_finish, test_ties, test_answers, test_world, test_route):
     test()
 print("\n{} check(s), {} failure(s)".format(len(passed) + len(failures), len(failures)))
 sys.exit(1 if failures else 0)

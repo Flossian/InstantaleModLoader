@@ -170,7 +170,7 @@ def install(env):
         fields.update(name=name, category=plan["look"], look=npcs.clean_look(data.get("look"), plan["look"]),
                       job="adventure", age=20, experience_level=npcs.exp_level(difficulty),
                       relationship=modnpc.default_relationship())
-        kept = {"kind": plan["kind"], "job": plan["job"], "look": plan["look"],
+        kept = {"kind": plan["kind"], "job": plan["job"], "look": plan["look"], "selfish": True,
                 "pitch": rules.tidy_line(data.get("pitch")), "creed": rules.tidy_line(data.get("creed")),
                 "secret": npcs.clean_text(data.get("secret"), limits["secret"])}
         return fields, kept

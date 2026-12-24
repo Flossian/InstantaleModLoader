@@ -75,7 +75,7 @@ Fixes the game's bugs and inconveniences.
 | [`129_balance_item_price`](MODS.md#129_balance_item_price-reprice-items) | Item price rebalance | Reprice items | 19 |  |
 | [`130_currency_unit`](MODS.md#130_currency_unit-change-the-currency-name-and-the-way-money-is-displayed) | Change the currency format | Change the currency name and the way money is displayed | 4 |  |
 | [`131_sharp_portrait`](MODS.md#131_sharp_portrait-sharper-generated-images) | Sharper generated images | Sharper generated images | 10 |  |
-| [`132_npc_variety`](MODS.md#132_npc_variety-npc-variety) | NPC variety | NPC variety | 11 |  |
+| [`132_npc_variety`](MODS.md#132_npc_variety-npc-variety) | NPC variety | NPC variety | 13 |  |
 | [`133_ui_area_difficulty`](MODS.md#133_ui_area_difficulty-show-the-recommended-level-band-on-destinations) | Show the level band of each destination | Show the recommended level band on destinations | 9 |  |
 | [`134_balance_item_effects`](MODS.md#134_balance_item_effects-rebuild-item-effects-per-category) | Item effect rebalance | Rebuild item effects per category | 21 |  |
 | [`135_fix_inn_button_order`](MODS.md#135_fix_inn_button_order-inn-choice-order) | Inn choice order | Inn choice order | - |  |

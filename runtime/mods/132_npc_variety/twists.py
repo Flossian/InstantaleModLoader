@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""132_npc_variety の「裏の顔」: 狂信・危うさ・訳ありと、嘘・戦い方・強い者への態度・町の空気・因縁・話し方の癖。
+"""132_npc_variety の「裏の顔」: 狂信・危うさ・訳ありと、嘘・立場の使い方・戦い方・強い者への態度・町の空気・因縁・話し方の癖。
+それとは別に、稀に現れる極端な人物（悪役・変わり者・善人）。
 
 ここには表の読み込みと、誰に何を付けるかの抽選、返答の後の書き足しだけを置く（LLM もローダの窓口も触らない）。
 送る前後の配線は `npc_variety.py`、ワールドに合わせた句の作り直しは `worldfit.py`。
@@ -7,17 +8,22 @@
 表は `twists.default.json`（英語は `twists.default.en.json`）。同じフォルダの `twists.json` / `twists.en.json` を優先する。
 
   zeal / danger / strong   性格に書く句
+  duty                     人を支配する側と裏社会の人物の、立場の使い方（性格）
   past / lie               `seen`（紹介文に書く、人から見える様子）と `truth`（性格に書く、隠している本当のこと）の組
   fight                    冒険者の紹介文に書く句
   air / stance             町の空気と、その人の受け止め方（性格）
   tie                      `one` と `other`（2人それぞれの性格に書く句。`{o}` は相手の名前）
   talk                     口調の後ろに足す句
+  wild                     極端な人物。`side`（bad / odd / good）・`person`（性格）・`talk`（口調）・`roles`（似合う役）
   rates                    付く割合（%）。`underworld`＝裏の事務所の主、`adventurer`＝冒険者、`others`＝ほか
   not_with_twist           狂信・危うさ・訳ありの人物には引かない、`seeds` の句
+  not_with_duty            `duty` の付いた人物に、`not_with_twist` に加えて引かない `seeds` の句
+  not_with_wild            `wild` の人物に付けない、`seeds` の来歴の軸
   to_personality           `seeds` の来歴のうち、紹介文でなく性格に書く軸（隠し事。紹介文は遊ぶ側に見える）
 
 `truth` はプロンプトに載せず、返答の後にこちらで性格へ足す。
 プロンプトに載せると、紹介文に書いてしまうモデルがある（VERIFICATION.md §3.178）。
+`wild` の口調も同じ所で足す。会話のプロンプトとゲームの口調の生成は、性格を読む。
 """
 
 import re
@@ -27,12 +33,19 @@ from instantale_modloader import read_json
 FILE_NAMES = {"en": ("twists.en.json", "twists.default.en.json")}
 FILE_NAME, DEFAULT_FILE_NAME = "twists.json", "twists.default.json"
 
-ROW_SECTIONS = ("zeal", "danger", "fight", "strong", "air", "stance", "talk")
+ROW_SECTIONS = ("zeal", "danger", "duty", "fight", "strong", "air", "stance", "talk")
 PAIR_SECTIONS = {"past": ("seen", "truth"), "lie": ("seen", "truth"), "tie": ("one", "other")}
 #: 1句の字数の上限。壊れた句（改行・制御文字・`=`）と長すぎる句は、その1件だけ捨てる。
 LIMITS = {"ja": 120, "en": 260}
 DEFAULT_RATES = {"underworld": {"danger": 75, "zeal": 25}, "adventurer": {"past": 35, "zeal": 10, "danger": 10},
-                 "others": {"zeal": 12, "danger": 8}, "lie": 20, "strong": 25, "fight": 70, "air": 100, "air_people": 3}
+                 "others": {"zeal": 12, "danger": 8}, "lie": 20, "strong": 25, "fight": 70, "air": 100, "air_people": 3,
+                 "wild_town": 33, "wild_single": 3, "wild_sides": {"bad": 40, "odd": 35, "good": 25}}
+#: `rates` の辞書の中で読む鍵。
+RATE_KEYS = ("zeal", "danger", "past", "bad", "odd", "good")
+#: 後から増えた節と、それに付く並び。手元の表に節そのものが無ければ、同梱の表から補う（`npc_variety.Tables`）。
+ADDED_SECTIONS = {"duty": ("not_with_duty",), "wild": ("not_with_wild",)}
+#: 極端な人物の口調を性格に足す時の形。表に無い言語は英語。
+TALK_FORMS = {"ja": "口調は、{}", "en": "Manner of speaking: {}"}
 #: 渡した句が欄に書かれていると見る重なり。言い換えて書かれた句は .29 から、書かれていない句は .20 まで（§3.178）。
 WRITTEN = 0.25
 #: 別の人物に書かれたと見る重なり。似た句の偶然の重なり（.35 前後まで）より上に置く。
@@ -75,7 +88,7 @@ def read(path, lang=None):
     if not isinstance(data, dict):
         return None
     limit = LIMITS.get(lang or "ja", LIMITS["en"])
-    table = {}
+    table = {"missing": [name for name in ADDED_SECTIONS if name not in data]}
     for name in ROW_SECTIONS:
         rows = data.get(name)
         table[name] = [r.strip() for r in rows if usable(r, limit)] if isinstance(rows, list) else []
@@ -90,16 +103,23 @@ def read(path, lang=None):
             drops = row.get("drops")
             table[name].append({"pair": tuple(row[k].strip() for k in keys),
                                 "drops": [str(d) for d in drops] if isinstance(drops, list) else []})
+    rows = data.get("wild")
+    table["wild"] = [
+        {"name": str(row.get("name") or "wild"), "side": row.get("side"), "person": row["person"].strip(),
+         "talk": row["talk"].strip(), "roles": [r for r in row.get("roles") or () if isinstance(r, str)] or ["any"]}
+        for row in (rows if isinstance(rows, list) else ())
+        if isinstance(row, dict) and row.get("side") in DEFAULT_RATES["wild_sides"]
+        and usable(row.get("person"), limit) and usable(row.get("talk"), limit)]
     rates = data.get("rates") if isinstance(data.get("rates"), dict) else {}
     table["rates"] = {}
     for name, value in DEFAULT_RATES.items():
         got = rates.get(name)
         if isinstance(value, dict):
             got = got if isinstance(got, dict) else value
-            table["rates"][name] = {k: number(v) for k, v in got.items() if k in ("zeal", "danger", "past")}
+            table["rates"][name] = {k: number(v) for k, v in got.items() if k in RATE_KEYS}
         else:
             table["rates"][name] = number(got, value)
-    for name in ("not_with_twist", "to_personality"):
+    for name in ("not_with_twist", "not_with_duty", "not_with_wild", "to_personality"):
         rows = data.get(name)
         table[name] = {r for r in rows if isinstance(r, str)} if isinstance(rows, list) else set()
     return table
@@ -140,13 +160,16 @@ class Plan(object):
 
     def __init__(self, label=""):
         self.label = label
-        self.kinds = []            # 記録用の名前（zeal / danger / past / lie / fight / strong / air）
+        self.kinds = []            # 記録用の名前（zeal / danger / duty / past / lie / fight / strong / air）
         self.personality = []
         self.description = []
         self.truth = ""
         self.species = None        # 住人の種類（`worldfit` の1件）。割り当てなければ None
         self.drops = set()         # 引かない `seeds` の軸
         self.twisted = False       # 狂信・危うさ・訳あり
+        self.duty = False          # 立場の句
+        self.wild = False          # 極端な人物
+        self.talk = ""             # 極端な人物の口調。返答の後に性格へ足す
         self.no_young = False      # 子どもや十代に見える句を引かない
 
 
@@ -162,23 +185,59 @@ def pick_twist(rates, rng, scale, allowed):
     return None
 
 
-def plan_person(table, deck, rng, *, role, label="", scale=100, species=None, mature=False, air=None, fit=None):
+def draw_wild(table, rng, role):
+    """極端な人物を1つ引く。無ければ None。`role` は `adventurer` / `trade` / `office` / `medical` / `any`。
+
+    先に側（悪役・変わり者・善人）を比で決め、その中で、役に合うものと誰にでも合うものを半々に引く。
+    """
+    rows = table.get("wild") or []
+    sides = {side: share for side, share in table["rates"]["wild_sides"].items() if share > 0 and any(
+        r["side"] == side and (role in r["roles"] or "any" in r["roles"]) for r in rows)}
+    if not sides:
+        return None
+    names = sorted(sides)
+    side = rng.choices(names, weights=[sides[name] for name in names])[0]
+    rows = [r for r in rows if r["side"] == side]
+    own = [r for r in rows if role in r["roles"]]
+    free = [r for r in rows if "any" in r["roles"]]
+    return rng.choice(own if own and (not free or rng.random() < 0.5) else free)
+
+
+def plan_person(table, deck, rng, *, role, label="", scale=100, species=None, mature=False, air=None, fit=None,
+                duty=0, wild=None):
     """1人ぶんの抽選。`role` は `underworld` / `adventurer` / `owner` / `resident` / `single`。
 
     `fit(句)` は、ワールドに合わせて作り直した句を返す関数（無ければ元の句）。
+    `duty` は立場の句を付ける割合（%）。人を支配する側と裏社会の人物にだけ渡す。
+    付いた人物には狂信・危うさ・訳ありと、強い者への態度を重ねない。外れた人物はほかと同じ抽選になる
+    （情のある句も引けるので、根が善人の役人も出る）。
+    `wild` は極端な人物の1件（`draw_wild`）。ほかの句は重ねない。どのワールドでも通じる句なので作り直さない。
     """
     fit = fit or (lambda value: value)
     plan = Plan(label)
     plan.species = species
     plan.no_young = bool(mature or (species and species.get("adult")))
+    gentle = bool(species and species.get("gentle"))       # 概要が穏やかだと決めている種類
+    if wild and (not gentle or wild["side"] == "good"):
+        plan.personality.append(wild["person"])
+        plan.talk = wild["talk"]
+        plan.kinds.append("wild:" + wild["name"])
+        plan.wild = plan.no_young = True
+        return plan
+    if duty > 0 and not gentle and rng.random() * 100 < duty:
+        row = deck.draw("duty")
+        if row:
+            plan.personality.append(fit(row))
+            plan.kinds.append("duty")
+            plan.duty = True
     if scale <= 0:
-        return plan                         # 裏の顔は付けない（住人の種類だけ）
+        return plan                         # 裏の顔は付けない（住人の種類と立場の句だけ）
     rates = table["rates"]
     allowed = {"zeal", "danger", "past"}
-    if species and species.get("gentle"):
-        allowed -= {"zeal", "danger"}       # 概要が穏やかだと決めている種類
+    if gentle:
+        allowed -= {"zeal", "danger"}
     group = role if role in ("underworld", "adventurer") else "others"
-    kind = pick_twist(rates[group], rng, scale, allowed)
+    kind = None if plan.duty else pick_twist(rates[group], rng, scale, allowed)
     pair = None
     if kind in ("zeal", "danger"):
         row = deck.draw(kind)
@@ -207,7 +266,7 @@ def plan_person(table, deck, rng, *, role, label="", scale=100, species=None, ma
     if air:
         plan.personality.append(air)
         plan.kinds.append("air")
-    elif not plan.twisted and rng.random() * 100 < rates["strong"]:
+    elif not plan.twisted and not plan.duty and rng.random() * 100 < rates["strong"]:
         row = deck.draw("strong")
         if row:
             plan.personality.append(fit(row))
@@ -232,21 +291,30 @@ def pick_species(kinds, rng, role):
     return rows[-1]
 
 
-def plan_town(table, roles, rng, *, scale=100, kinds=None, mature=False, fit=None, join="。"):
+def plan_town(table, roles, rng, *, scale=100, kinds=None, mature=False, fit=None, join="。", duty=None,
+              wild=0, places=None):
     """町の人物の抽選。`roles` は `[(鍵, 呼び方, 役), ...]`。`{鍵: Plan}` を返す。
 
     町の空気は1つの町に1種だけ、`air_people` 人に、受け止め方を変えて付ける。
+    `duty` は立場の句を付ける人物の `{鍵: 割合（%）}`。
+    `wild` は極端な人物が1人現れる割合（%）、`places` は施設の主の役（`{鍵: trade など}`。無い鍵は any）。
+    裏の事務所の主は危うさか狂信が必ず付くので、極端な人物には選ばない。
     """
     fit = fit or (lambda value: value)
     deck = Deck(table, rng)
     airs = {}
-    people = [key for key, _label, role in roles if role in ("owner", "resident")]
+    chosen, extreme = None, None
+    if wild > 0 and rng.random() * 100 < wild:
+        chosen, role = rng.choice([(key, role) for key, _label, role in roles if role != "underworld"] or [(None, None)])
+        extreme = draw_wild(table, rng, role if role == "adventurer" else (places or {}).get(chosen, "any"))
+    people = [key for key, _label, role in roles if role in ("owner", "resident") and not (extreme and key == chosen)]
     row = deck.draw("air") if scale > 0 and rng.random() * 100 < table["rates"]["air"] else None
     if row and table["stance"]:
         for key in rng.sample(people, min(len(people), table["rates"]["air_people"], len(table["stance"]))):
             airs[key] = fit(row) + join + deck.draw("stance")
     return {key: plan_person(table, deck, rng, role=role, label=label, scale=scale, mature=mature, fit=fit,
-                             species=pick_species(kinds, rng, role), air=airs.get(key))
+                             species=pick_species(kinds, rng, role), air=airs.get(key), duty=(duty or {}).get(key, 0),
+                             wild=extreme if key == chosen else None)
             for key, label, role in roles}
 
 
@@ -267,6 +335,14 @@ def trim(tables, table, plan, used=()):
             look.append((axis, rows, chance))
     got["look"] = look
     drops = set(plan.drops)
+    unfit = set()                               # この人物に引かない句
+    if plan.wild:
+        # ほかの性格や悩みが混ざると、極端さが薄まる
+        drops |= table["not_with_wild"] | table["to_personality"] | {a for a, _r, _c in tables.get("personality") or []}
+    if plan.twisted or plan.truth or plan.duty or plan.wild:
+        unfit |= table["not_with_twist"]
+    if plan.duty:
+        unfit |= table["not_with_duty"]
     if plan.twisted or plan.truth or (plan.species and plan.species.get("gentle")):
         drops |= table["to_personality"]        # 隠し事はもう持っている。穏やかだと決まっている種類にも付けない
     for section in ("personality", "description"):
@@ -274,8 +350,7 @@ def trim(tables, table, plan, used=()):
         for axis, rows, chance in tables.get(section) or []:
             if axis in drops:
                 continue
-            if plan.twisted or plan.truth:
-                rows = [r for r in rows if r not in table["not_with_twist"]]
+            rows = [r for r in rows if r not in unfit]
             if axis in table["to_personality"]:
                 rows = [r for r in rows if r not in used]
             if rows:
@@ -431,7 +506,7 @@ def finish(people, plans, lang="ja", species_line=None, kinds=()):
         if name and species_line and not PLAIN_HUMAN.search(name) and not written_kind(person, [name] + list(kinds)):
             add(person, "description", species_line(name), lang)
             notes.append((key, "species"))
-        owner_of_truth = person
+        owner_of_truth = owner_of_talk = person
         for name, phrases in (("description", plan.description), ("personality", plan.personality)):
             for index, phrase in enumerate(phrases):
                 holder = person
@@ -449,6 +524,11 @@ def finish(people, plans, lang="ja", species_line=None, kinds=()):
                         notes.append((key, "added"))
                 if name == "description" and index == 0:
                     owner_of_truth = holder         # 先頭は、本当のことと組になる「人から見える様子」
+                if name == "personality" and index == 0:
+                    owner_of_talk = holder
+        if plan.talk:
+            add(owner_of_talk, "personality", (TALK_FORMS.get(lang) or TALK_FORMS["en"]).format(plan.talk), lang)
+            notes.append((key, "talk"))
         if plan.truth:
             add(owner_of_truth, "personality", plan.truth, lang)
             notes.append((key, "truth"))
