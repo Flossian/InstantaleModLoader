@@ -62,7 +62,7 @@
 import os
 import sys
 
-from instantale_modloader import abilities, battle_effects, frames, i18n, sheet_text, ui
+from instantale_modloader import abilities, battle_effects, frames, i18n, loads, sheet_text, ui
 from instantale_modloader import hud as hud_window   # 中の hud という名前の変数に隠れないよう別名で
 from instantale_modloader.state import playthrough_key, world_filename
 
@@ -838,6 +838,15 @@ def apply(ctx):
 
     hud_window.on(ctx.mod_name or "121_ui_character_sheet", ctx, (hud_window.SHEET,),
                   after=after_toggle)
+
+    def forget(_call):
+        """前の画面の部品と人物を手放す。持ったままだと、読み直しても前の `InstanTaleHUD` がメモリに残る。"""
+        hide_detail()
+        state.update(hud=None, character=None, details={}, rows=[], boxes={}, detail=None, truncated={})
+
+    # orig の後に行う（タイトルへ戻る処理の中で人物欄が閉じられると、`decorate` が前の画面を控え直す）
+    loads.on(ctx.mod_name or "121_ui_character_sheet", ctx, (loads.LOAD, loads.NEW_GAME, loads.TITLE),
+             after=forget, always=True)
 
     ctx.log("character sheet: panel at ({}, {})-({}, {}) of the window"
             .format(PANEL_LEFT, PANEL_TOP, PANEL_RIGHT, PANEL_BOTTOM))

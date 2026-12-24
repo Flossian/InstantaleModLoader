@@ -14,12 +14,14 @@
 
 差分のファイルは、描く側が書いたものとして印つきの png で置く（`drawn`）。印の無いものは `write` で置く。
 """
+import gc
 import io
 import os
 import shutil
 import sys
 import tempfile
 import time
+import weakref
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
@@ -470,6 +472,35 @@ def main():
         expressions.show(right, folder, "angry", portrait)
         check("同じ差分を出す2つ目の部品も、描き直しの後に読み直す",
               left.reloads == 1 and right.reloads == 1, (left.reloads, right.reloads))
+        # 部品を持ち続けない（持つと、読み直した後も前の画面が丸ごと残る）
+        gone = weakref.ref(left)
+        del left
+        gc.collect()
+        check("使い終わった部品を持ち続けない", gone() is None)
+        # 消えた部品の id が別の部品に使い回されても、前の部品の記録で判断しない
+        fresh = Widget(expressions.variant_path(folder, "angry"))
+        expressions._store()["widget_refs"][id(fresh)] = (gone, expressions._norm(fresh.source), 1)
+        check("id を使い回した部品は読み直さない",
+              expressions.show(fresh, folder, "angry", portrait) is None and fresh.reloads == 0, fresh.reloads)
+
+        class NoRef(object):
+            """弱い参照を作れない部品（Kivy の `WeakProxy` にあたる）。"""
+            __slots__ = ("source",)
+        proxy = NoRef()
+        proxy.source = portrait
+        other = NoRef()
+        other.source = portrait
+        reloaded = []
+        reload_image, expressions.ui.reload_image = expressions.ui.reload_image, reloaded.append
+        check("弱い参照を作れない部品でも絵を替える",
+              [expressions.show(one, folder, "angry", portrait) == one.source for one in (proxy, other)] == [True, True]
+              and not reloaded)
+        drawn(expressions.variant_path(folder, "angry"), b"angry again")
+        os.utime(expressions.variant_path(folder, "angry"), ns=(time.time_ns(), time.time_ns() + 4 * 10 ** 9))
+        for one in (proxy, other):
+            expressions.show(one, folder, "angry", portrait)
+        expressions.ui.reload_image = reload_image
+        check("弱い参照を作れない部品も、2つとも描き直しの後に読み直す", reloaded == [proxy, other], len(reloaded))
         other_widget = Widget(os.path.join(base, "w", "characters", "someone", "reduced_color_image.png"))
         check("部品がほかの人物の絵を出しているときは触らない",
               expressions.show(other_widget, folder, "smile", portrait) is None

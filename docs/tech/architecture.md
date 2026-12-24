@@ -115,6 +115,7 @@ assets/                   画像の元データ。リポジトリにだけ含め
 | `recon.py` | ゲームの関数やデータの構造を調べて、ファイルに書き出す | GAME.md [§1.1](../game/recon.md#11-リコンの一覧outrecon) |
 | `drift.py` | ゲームの更新で MOD が動作しなくなったことを検出する | [§5.13](game-data.md#513-ゲームの更新の監視instantale_modloaderdrift) |
 | `stalls.py` | ワーカースレッドが例外で終了したときに、ゲームの待機状態を終了する | [§5.12](jobs.md#512-ワーカースレッドが異常終了したときの待機instantale_modloaderstalls) |
+| `gctuning.py` | Python のフル GC による停止を短くする | [§5.19](jobs.md#519-フル-gc-による停止の短縮instantale_modloadergctuning) |
 | `title_version.py` | タイトル画面にバージョンを表示する | [§5.14](game-data.md#514-タイトル画面のバージョン表示instantale_modloadertitle_version) |
 | `_discovery.py` / `_lifecycle.py` | `__init__.py` の一部。MOD の検索・適用順・`mod.json` の読み取り / 起動・再適用・取り外し | |
 | `_ui_screen.py` / `_ui_title.py` / `_ui_party.py` | `ui.py` の一部。`Screen` / タイトル画面 / パーティの名簿。MOD は `ui` から使う | |

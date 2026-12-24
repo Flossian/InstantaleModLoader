@@ -96,6 +96,7 @@ OFF の間も `discover()` の `listed` には含まれるので、GUI で保存
 | `log_rotate` | ログの世代管理（[§1.5](architecture.md#15-ログの世代管理)） | ON |
 | `modnpc_lift_roster` | ゲームの保存中、MOD の NPC を `world.characters` の反復の対象から除外する（[§5.7](modnpc.md)） | ON |
 | `stall_guard` | ワーカースレッドが例外で終了したときに、ゲームの待機状態を終了する（[§5.12](jobs.md#512-ワーカースレッドが異常終了したときの待機instantale_modloaderstalls)） | ON |
+| `gc_tuning` | Python のフル GC による停止を短くする（[§5.19](jobs.md#519-フル-gc-による停止の短縮instantale_modloadergctuning)） | ON |
 | `drift_watch` / `drift_heal` | ゲームの更新の監視 / 外れたフックの再適用（[§5.13](game-data.md#513-ゲームの更新の監視instantale_modloaderdrift)） | ON |
 
 ローダ全体に影響する値を、個別の MOD の設定にしない。

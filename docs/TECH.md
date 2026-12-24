@@ -339,6 +339,7 @@ type out\modloader.log         # applied / wrapped の行、失敗のトレー�
 - [5.16 セーブと `world_data.json`（`instantale_modloader.saves`）](tech/game-data.md#516-セーブと-world_datajsoninstantale_modloadersaves)
 - [5.17 MOD の文の翻訳（`i18n`）](tech/i18n.md)
 - [5.18 ゲームのプロンプトの書き換え（`prompts`）](tech/prompts.md)
+- [5.19 フル GC による停止の短縮（`instantale_modloader.gctuning`）](tech/jobs.md#519-フル-gc-による停止の短縮instantale_modloadergctuning)
 <!-- section-index: end -->
 
 ### 7. 実装例

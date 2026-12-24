@@ -246,6 +246,7 @@ save_soon(app, "sign")                            # 短い待ち時間の後に�
 | `busy_flags(app, flags=None, on_quest=False)` | 処理中を示すフラグ（`BUSY_FLAGS`。戦闘中・会話中など）のうち、`True` であるものの名前の一覧。空ならどの処理中でもない。`on_quest=True` なら、依頼中に `ON_QUEST` を追加する |
 | `battle_flags(app)` | 戦闘のフラグ（`BATTLE_FLAGS`）のうち、`True` であるものの名前の一覧 |
 | `busy_signals(app)` | 画面が操作を受け付けない理由の一覧（`IDLE_SIGNALS`。本文の表示処理・選択肢の無効化・ウィンドウの表示） |
+| `shown_windows(app)` | 画面に見えているウィンドウの名前の一覧（ゲームのウィンドウと、MOD や確認の画面の `ModalView`）。`is_popup_window_opened` は、MOD の画面では `True` にならず、ウィンドウが消えた後に `True` のまま残ることもあるので、見えているかどうかはこちらで判定する |
 
 - `in_shopping` は `BUSY_FLAGS` に含まれない。店を出ても `False` に戻らず、セーブにも残る（GAME.md [§2.6](../game/ui.md#26-割り込みのタイミング)）。売買のウィンドウが開いているかは `busy_signals` で判定する
 - 戦闘のフラグは、戦闘の終了後も `True` のまま残ることがある。戦闘中かを確実に判定するには、`app.current_enemy_dict` も確認する

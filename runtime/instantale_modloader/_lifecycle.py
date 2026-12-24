@@ -635,6 +635,16 @@ def _boot(out_dir: str) -> dict:
             _registry.end_mod()
     except BaseException:
         loader.log_exc("cannot install the stall guard")
+    # フル GC でゲームが止まる時間を縮める（gctuning.py）。
+    try:
+        from . import gctuning as _gctuning
+        _registry.begin_mod("(loader)")
+        try:
+            _gctuning.install(ctx)
+        finally:
+            _registry.end_mod()
+    except BaseException:
+        loader.log_exc("cannot install the gc tuning")
     # 戦闘の効果（battle_effects.py）。MOD の層より後、能力値の窓口より前に当てる（`319_` が差し替えた後の
     # ダメージに足し、能力値の補正はその内側で見える）。答える MOD が居なくても包む（効果が空なら何もしない）。
     try:
@@ -884,6 +894,12 @@ def _unload(out_dir: str | None) -> dict:
             _drift.stop()
         except Exception:
             loader.log_exc("unload: cannot stop the drift watch")
+        try:
+            # 固定した GC の対象を戻す。包みを剥がす前に（剥がす途中で失敗しても、固定を残さない）
+            from . import gctuning as _gctuning
+            _gctuning.remove()
+        except Exception:
+            loader.log_exc("unload: cannot undo the gc tuning")
         reverted = _patch.revert_all()
         _rebind_cloud_resources()
         return reverted

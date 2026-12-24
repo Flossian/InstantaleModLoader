@@ -62,6 +62,7 @@ import datetime
 import sys
 import threading
 import time
+import weakref
 
 from instantale_modloader import frames, ui
 
@@ -629,16 +630,18 @@ def apply(ctx):
     # 枠の前後を読む段が使う HUD の控え（版4）。
     # 受け手が前回と同じ app、または控えた HUD そのものなら探し直さない。
     # HUD が作り直されたときは、HUD の段（`update_button_texts` など）の受け手が変わるので、そこで探し直す。
+    # HUD は弱い参照で持つ（そのまま持つと、読み直した後も前の画面が残る）。
     panel_cache = {"app": None, "hud": None}
 
     def hud_for(receiver):
         """`(app, hud)`。前回と同じ受け手なら控えを返し、違えば探して控え直す。"""
-        hud = panel_cache["hud"]
+        hud = panel_cache["hud"]() if panel_cache["hud"] is not None else None
         if hud is not None and (receiver is hud or receiver is panel_cache["app"]):
             return panel_cache["app"], hud
         app = ui.find_app()
         hud = ui.find_hud(app)
-        panel_cache["app"], panel_cache["hud"] = app, hud
+        panel_cache["app"] = app
+        panel_cache["hud"] = weakref.ref(hud) if hud is not None else None
         return app, hud
 
     def panel_reads_left():

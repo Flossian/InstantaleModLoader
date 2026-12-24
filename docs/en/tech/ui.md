@@ -246,6 +246,7 @@ Only `130_` decides the notation, and other MODs refer to the decided notation (
 | `busy_flags(app, flags=None, on_quest=False)` | A list of the names of the flags that are `True` among those that indicate processing in progress (`BUSY_FLAGS`: in battle, in conversation and so on). Empty if none is in progress. With `on_quest=True`, adds `ON_QUEST` during a quest |
 | `battle_flags(app)` | A list of the names of the battle flags (`BATTLE_FLAGS`) that are `True` |
 | `busy_signals(app)` | A list of the reasons the screen does not accept input (`IDLE_SIGNALS`: story text output, disabled choices, a window shown) |
+| `shown_windows(app)` | A list of the names of the windows visible on the screen (the game's windows, and the `ModalView` of MODs and confirmation screens). `is_popup_window_opened` does not become `True` for MOD screens and can stay `True` after a window disappears, so use this to determine whether a window is visible |
 
 - `in_shopping` is not in `BUSY_FLAGS`. It does not return to `False` on leaving a shop and also stays in the save (GAME.md [§2.6](../game/ui.md#26-timing-of-interruptions)). Use `busy_signals` to determine whether the trade window is open
 - A battle flag can stay `True` after the battle has ended. To determine reliably whether a battle is in progress, also check `app.current_enemy_dict`
@@ -362,4 +363,4 @@ ui.remove_corner_label(screen, attr)   # removes the line already added when the
 | `when_idle` checks the state once more right before calling `then` | The player can press buttons during the wait. A conversation that starts while the trade window is open could not be closed |
 | Booleans are not treated as money or lawfulness | In Python, `True` is treated as the integer 1 |
 
-<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=bdfecdb421 7=7ff0f5ba14 8=fa6ff5b91e 9=96d3ac626e 10=6e62d55b0b 11=8d69a87102 12=8900fb82b7 13=609ccd091a 14=ff5f614964 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->
+<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=bdfecdb421 7=7ff0f5ba14 8=fa6ff5b91e 9=96d3ac626e 10=6e62d55b0b 11=8d69a87102 12=8900fb82b7 13=493d5820c2 14=ff5f614964 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->

@@ -29,7 +29,7 @@
 import re
 import sys
 
-from instantale_modloader import (battles, choices, combat, equipment, frames, i18n, loads, state,
+from instantale_modloader import (battles, choices, combat, equipment, frames, gctuning, i18n, loads, state,
                                   status_text, twin_windows, ui)
 # 関数の中で品の辞書を `items` と呼んでいるので、ローダの部品は別名で読む。
 from instantale_modloader import items as item_api
@@ -1022,10 +1022,9 @@ def apply(ctx):
         if sc["player"] and not getattr(sys, CONTAINER_ATTR + "_swept", False):
             setattr(sys, CONTAINER_ATTR + "_swept", True)
             try:
-                import gc
                 known = set(map(id, inv.values())) | set(map(id, container.values()))
-                for obj in gc.get_objects():
-                    if (type(obj).__name__ == "Item" and getattr(obj, "obtainer", None) is player
+                for obj in gctuning.objects(lambda obj: type(obj).__name__ == "Item"):
+                    if (getattr(obj, "obtainer", None) is player
                             and id(obj) not in known and getattr(obj, "id", None) is not None
                             and str(obj.id) not in inv):
                         inv[str(obj.id)] = obj

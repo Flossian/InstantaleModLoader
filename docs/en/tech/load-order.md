@@ -96,6 +96,7 @@ While it is OFF they are still included in `listed` of `discover()`, so saving i
 | `log_rotate` | Log rotation ([§1.5](architecture.md#15-log-rotation)) | ON |
 | `modnpc_lift_roster` | Excludes MOD NPCs from iteration over `world.characters` while the game is saving ([§5.7](modnpc.md)) | ON |
 | `stall_guard` | Ends the game's waiting state when a worker thread exits with an exception ([§5.12](jobs.md#512-waiting-when-a-worker-thread-has-terminated-abnormally-instantale_modloaderstalls)) | ON |
+| `gc_tuning` | Shortens the pauses caused by Python's full GC ([§5.19](jobs.md#519-shortening-the-pauses-caused-by-the-full-gc-instantale_modloadergctuning)) | ON |
 | `drift_watch` / `drift_heal` | Watches for game updates / reapplies hooks that were removed ([§5.13](game-data.md#513-watching-for-game-updates-instantale_modloaderdrift)) | ON |
 
 Do not make a value that affects the whole loader a setting of an individual MOD.
@@ -130,4 +131,4 @@ prices.adjust(owner, fn, temporary=True)        # adjustments. Several MODs can 
 Do not link MODs through a function stored in an attribute of `sys`.
 If the other MOD changes and the function is no longer called, no error is raised, so it goes undetected.
 
-<!-- ja-source: 0=da39a3ee5e 1=ae29a863af 2:3.2=7d35f7698b 3:3.2.1=796db1e421 4:3.2.2=c9f77dd8c1 5:3.2.4=c8cb69fd01 6:3.2.5=9960c4e489 7=324c00e549 8=f4074c521b 9:3.3=a44d898757 10:3.3.1=7f74c72746 -->
+<!-- ja-source: 0=da39a3ee5e 1=ae29a863af 2:3.2=7d35f7698b 3:3.2.1=796db1e421 4:3.2.2=c9f77dd8c1 5:3.2.4=c8cb69fd01 6:3.2.5=9960c4e489 7=324c00e549 8=03c7ab3fe6 9:3.3=a44d898757 10:3.3.1=7f74c72746 -->

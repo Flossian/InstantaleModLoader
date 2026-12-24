@@ -202,6 +202,7 @@ A MOD starts its own processing only after the post-processing of a move, the en
 - A move is complete when `MovePhaseManager.move_phase` has returned
 - The scene description (`llm_manager:narrator`) is called inside `move_phase`. To add text to it, set your own flag in the `move_phase` hook before calling `orig`. If you set it after `orig` returns, it takes effect at the next move
 - Use `is_popup_window_opened` to see whether the shopping window is open
+- `is_popup_window_opened` does not become `True` for MOD screens and confirmation screens (`ModalView`). It stays `True` if a window disappears without the cleanup ([§2.13.1](shops.md))
 
 ### The background image (`location_image`)
 
@@ -267,4 +268,4 @@ A new one is created every time a new life starts or a save is loaded.
 - The press of `終わる` is registered when the game starts, so a hook applied to the function later is not called
 - The behavior without any MOD has not been checked (VERIFICATION.md [§3.92](../../verification/3.92.md))
 
-<!-- ja-source: 0=da39a3ee5e 1=f260be6832 2:2.1=7de98c42fd 3:2.2=d811c7c6a8 4=cda3db464e 5=734844e8bc 6=46722d642f 7=5778aa71bb 8=cf47fbc4a8 9:2.3=5a4be185d6 10=f490669eab 11=a19bfb3142 12=a32a82463d 13=f1c6ebfa43 14:2.4=28eff6c66f 15=ce659e6e5a 16:2.6=1a923dcade 17=31a1811b5f 18=6ab5dc51c8 19:2.34=f7a792da02 20:2.37=980ee41767 -->
+<!-- ja-source: 0=da39a3ee5e 1=f260be6832 2:2.1=7de98c42fd 3:2.2=d811c7c6a8 4=cda3db464e 5=734844e8bc 6=46722d642f 7=5778aa71bb 8=cf47fbc4a8 9:2.3=5a4be185d6 10=f490669eab 11=a19bfb3142 12=a32a82463d 13=f1c6ebfa43 14:2.4=28eff6c66f 15=ce659e6e5a 16:2.6=498929bcd7 17=31a1811b5f 18=6ab5dc51c8 19:2.34=f7a792da02 20:2.37=980ee41767 -->

@@ -8,8 +8,10 @@
   掴み直し … 資源が作られた後にクラスの `post` を包み直すと、資源は前の包みを呼ぶ。
              掴み直させると今の包みを呼ぶ。数えた数は掴み直した手の数
   そのまま … 今の手を掴んでいる資源・SDK の資源でないもの・`_client` の無いものは触らない
+  固定   … フル GC の対象から外した資源（`gctuning`）も掴み直し、固定は残る
   SDK 無し … SDK を読み込んでいなければ 0
 """
+import gc
 import os
 import sys
 import types
@@ -19,7 +21,7 @@ RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import llm                    # noqa: E402
+from instantale_modloader import gctuning, llm          # noqa: E402
 
 failures = []
 
@@ -113,10 +115,23 @@ try:
     Client.post = plain_post                     # ローダを外して素に戻した
     check("素に戻したら素の手を掴み直す", llm.rebind_cloud_resources() == 1
           and messages._post() == "plain", messages._post())
+    print("固定")
+    gctuning.log = lambda *a, **k: None
+    check("資源ごと固定する", gctuning.settle("test") and not any(obj is messages for obj in gc.get_objects()))
+    Client.post = new_layer
+    asked, real_objects = [], gctuning.objects
+    gctuning.objects = lambda match=None: asked.append(match) or real_objects(match)
+    check("固定した資源も掴み直す", llm.rebind_cloud_resources() == 1 and messages._post() == "new", messages._post())
+    gctuning.objects = real_objects
+    check("資源の種類で絞って数える（全部の並びを持ったまま、ほかのスレッドに GC を回させない）",
+          len(asked) == 1 and callable(asked[0]) and asked[0](messages) and not asked[0](object()), asked)
+    check("固定は残る", gc.get_freeze_count() > 0 and not any(obj is messages for obj in gc.get_objects()))
+    gctuning.thaw()
     bare = Messages.__new__(Messages)
     check("_client の無い資源でも落ちない", llm.rebind_cloud_resources() == 0)
     del bare
 finally:
+    gctuning.thaw()
     for name, mod in saved.items():
         if mod is None:
             sys.modules.pop(name, None)

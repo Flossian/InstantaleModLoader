@@ -70,6 +70,10 @@ jobs:
           python -m pip install --quiet vermin==1.8.0
           vermin --target=3.10- --no-tips --violations --exclude-regex "mods[\\/]9[0-9][0-9]_" runtime
 
+      # 検査は 3.13 のジョブで流すが、GC の動きは版で違うので、これだけはゲームと同じ 3.10 でも通す。
+      - name: test_gctuning (3.10)
+        run: python tools/tests/test_gctuning.py
+
   # ------------------------------------------------------------------
   # 配った先の環境（3.13）で、静的検査とオフライン検証を通す。
   # ------------------------------------------------------------------

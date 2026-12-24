@@ -125,6 +125,7 @@ python tools/drive/drive.py <ファイル> --args '<JSON>' --wait <秒>
 | `settingwindow.py` | `press` | ゲームの設定の画面（歯車）を開いて中のボタンを並べ、`press` の文字のボタンを押す（「画像の再生成(img2img)」など） |
 | `screenwait.py` | `leave`・`texts`・`enabled`・`timeout` | 遊ぶ画面の手待ちで見分けられない段階を待つ。画面の名前が変わる・文字が見える・ボタンが押せるようになる、のどれか |
 | `closemodals.py` | | 開いている画面（ModalView）をすべて閉じる |
+| `screensleft.py` | `do`（open / check） | 世界を読み直した後に、前の画面をメモリに持ち続けている MOD を探す。`open` で画面を一通り開き、`reload.sh` で読み直し、`check` で画面の数と持ち主を見る。画面の部品を持つ MOD を足した・直したときに使う |
 | `modwindows.py` | `keys`・`prefix`・`out` | MOD の一覧の画面を `keys` の順に開いて撮る |
 | `facilities.py` | | 今いる土地の区画と施設を並べる |
 | `equipped.py` | | 主人公の持ち物と装備を鍵つきで並べる |

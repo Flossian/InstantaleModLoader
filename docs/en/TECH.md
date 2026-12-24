@@ -339,6 +339,7 @@ Use these parts for code that has to follow how the game behaves, instead of wri
 - [5.16 Saves and `world_data.json` (`instantale_modloader.saves`)](tech/game-data.md#516-saves-and-world_datajson-instantale_modloadersaves)
 - [5.17 Translation of MOD text (`i18n`)](tech/i18n.md)
 - [5.18 Rewriting the game's prompts (`prompts`)](tech/prompts.md)
+- [5.19 Shortening the pauses caused by the full GC (`instantale_modloader.gctuning`)](tech/jobs.md#519-shortening-the-pauses-caused-by-the-full-gc-instantale_modloadergctuning)
 <!-- section-index: end -->
 
 ### 7. Examples
@@ -355,4 +356,4 @@ Use these parts for code that has to follow how the game behaves, instead of wri
 
 What this loader cannot do is in [§8](tech/architecture.md#8-limitations).
 
-<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=4c2754985a 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=a4f1c80c8a 20:4=f04f9234b4 21:5=4bea78f75e 22:7=8e2d6dd592 23=64ed0c6a01 -->
+<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=4c2754985a 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=a4f1c80c8a 20:4=f04f9234b4 21:5=d5fd3ff0a9 22:7=8e2d6dd592 23=64ed0c6a01 -->

@@ -1,7 +1,7 @@
 # Background work and waiting
 
-MODs call only `jobs` (§5.5).
-The loader runs `stalls` (§5.12) automatically.
+MODs call only `jobs` (§5.5) and `gctuning.objects` (§5.19).
+The loader runs `stalls` (§5.12) and `gctuning` (§5.19) automatically.
 
 ## 5.5 A background worker (`instantale_modloader.jobs`)
 
@@ -118,4 +118,73 @@ The verification is in VERIFICATION.md [§3.92](../../verification/3.92.md), and
 | The wait is ended only when `is_button_enabled` is falsy | If the buttons are enabled, nothing is waiting |
 | The hook on `should_give_up` checks at every request whether it has been applied | The send module is not imported until the first request |
 
-<!-- ja-source: 0=da39a3ee5e 1=9df6ae10a0 2:5.5=0860cb2cd0 3:5.12=c0359e4801 4=0e2d55e344 5=b5939c8aab 6=198d2bc447 7=ba08f3cefd -->
+## 5.19 Shortening the pauses caused by the full GC (`instantale_modloader.gctuning`)
+
+Python examines every object in the process each time a certain number of objects has been added (the generation 2 GC; "full GC" below).
+The game's process holds about 900,000 to 1,500,000 objects tracked by the GC, and every thread stops for 0.2 to 0.9 seconds during one full GC.
+Almost all of them stay in use until the game is closed and are never collected.
+After a world is loaded, the loader runs the full GC once and removes the remaining objects from later GCs with `gc.freeze()` ("freezing" below).
+
+| When | Processing |
+|---|---|
+| At the start of loading, starting a new game or returning to the title | Unfreeze, so that the normal GC can collect the previous world |
+| After loading or starting a new game ([`loads.on_settled`](loads.md)) | Full GC → freeze |
+| A world is open but nothing is frozen (first injection during play, or the processing above could not freeze) | Full GC → freeze |
+| The second-generation objects that are not frozen reached 300,000 (`MANY`; the number at which one full GC takes about 80 milliseconds) | Unfreeze → full GC → freeze while waiting for an LLM response, at least 5 minutes (`REDO_GAP`) after the previous one. They are counted every 60 seconds (`COUNT_GAP`) |
+| 30 minutes (`STALE`) have passed since the last freeze | Unfreeze → full GC → freeze while waiting for an LLM response, to collect the frozen objects in reference cycles that are no longer needed |
+| MODs were re-applied while a world was open | Unfreeze → full GC → freeze while waiting for an LLM response, to collect the hooks and modules of the previous generation. If the game returned to the title during the re-application, only unfreeze |
+| `gctuning.objects()` was called while objects were frozen | Unfreeze → full GC → freeze while waiting for an LLM response, because the temporary objects that existed at the time of the call were frozen too |
+| The loader was unloaded or this was turned OFF | Unfreeze |
+
+The third to seventh rows are checked every second on the main thread and run when the condition holds twice in a row.
+The loader judges that the game is waiting for an LLM response when all of the following hold.
+
+- The play screen (`InstanTaleHUD`) is displayed. The choices also stay disabled on the game over screen and on the title after it
+- The choices are disabled and no body text is being displayed
+- No window is open
+- There has been no click, drag, wheel or key input for 1 second (`INPUT_QUIET`). Moving the mouse alone does not count
+
+Windows, including MOD screens, are judged by whether they are actually visible ([`ui.shown_windows`](ui.md)). The game's flag `is_popup_window_opened` is not used.
+During loading it waits for `loads.on_settled` up to 60 seconds (`SETTLED_WAIT`) from the start of the load. `loads.on_settled` is not called in a world with fewer than two characters.
+When `loads.on_settled` is called after the objects were frozen at the 60-second limit, freezing is repeated the next time the game waits for an LLM response.
+It judges that a world is open when the play screen (`InstanTaleHUD`) is displayed. The protagonist and the world remain in `app` even after returning to the title.
+
+### Finding objects in the process (`gctuning.objects`)
+
+The return value of `gc.get_objects()` does not include frozen objects.
+Use `gctuning.objects()` instead.
+
+```python
+from instantale_modloader import gctuning
+
+for obj in gctuning.objects(lambda obj: isinstance(obj, MyClass)):       # includes frozen objects
+    ...
+```
+
+It returns a list of the objects for which the argument `match(obj)` is true. Objects for which `match` raises an exception are left out.
+`match` is called for every object inside the lock, so it must only do light checks such as checking the type. Waiting for another thread in it causes a deadlock.
+Without the argument it returns every object. Always pass it when calling from outside the main thread. Nothing can be collected while the list of all objects is held, and freezing at that time would also freeze objects that are no longer needed.
+
+`objects()` unfreezes, collects the list, and freezes again.
+Temporary objects that exist at that moment are frozen too, so freezing is repeated the next time the game waits for an LLM response.
+Until then they remain even when no longer needed, so do not call it repeatedly.
+
+`gc.get_referrers()` does not examine frozen objects either.
+When you use it for debugging, unfreeze first with `gctuning.thaw()` and finish examining within the same function.
+While a world is open, the objects are frozen again about 2 seconds later.
+
+| Design | Reason |
+|---|---|
+| The full GC always runs before freezing | Frozen objects are not collected when they refer to each other in a cycle. Without unfreezing at every load, the previous world would remain |
+| The automatic GC is not stopped | If it were, objects in reference cycles would keep accumulating |
+| Repeating happens every 30 minutes even when there are few objects | A frozen object that is no longer needed is not collected until the next unfreeze when it is part of a reference cycle. With the count condition alone, there would be no upper limit on how long it remains while the same world is played for a long time |
+| Repeating is done while waiting for an LLM response | Repeating also takes 0.2 to 0.5 seconds. During play, it would bring back the pause that was shortened |
+| Freezing happens only after confirming that the full GC actually ran | `gc.collect()` does nothing and returns 0 when called in the middle of another thread's GC. Freezing at that point would freeze the previous world too. The loader drops one object with a reference cycle just before the call, so the return value is always 1 or more if the GC ran. If it is 0, nothing is frozen and it is retried 0.1 seconds later (up to 20 times; after that the check every second takes over) |
+| When the full GC of a repeat did not run, the previous freeze is restored | Leaving the objects unfrozen would mean freezing during play after the response arrives. The previous freeze is restored and the repeat is done the next time the game waits for a response. Once the response has arrived, the retry 0.1 seconds later is not run either |
+| Freezing, unfreezing and `objects()` run inside a lock | When called from several threads at once, objects could be missed or remain frozen after an unfreeze. The lock is not held during the full GC |
+| No function is registered in `gc.callbacks` | If one were, a Python function would be called before and after every GC, and execution would switch to another thread there, making the "does nothing and returns 0" case above more likely |
+
+To turn it OFF, set `settings/loader.json` to `{"gc_tuning": false}` ([§3.2.5](load-order.md#325-mods-that-are-normally-not-loaded-debug-mode). From the next injection).
+The verification is in VERIFICATION.md [§3.156](../../verification/3.156.md) / [§3.180](../../verification/3.180.md), and the test is `test_gctuning.py`.
+
+<!-- ja-source: 0=da39a3ee5e 1=7252a66920 2:5.5=0860cb2cd0 3:5.12=c0359e4801 4=0e2d55e344 5=b5939c8aab 6=198d2bc447 7=ba08f3cefd 8:5.19=912740ec72 9=e81232b91f -->

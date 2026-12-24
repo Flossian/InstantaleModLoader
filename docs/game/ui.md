@@ -202,6 +202,7 @@ MOD の処理は、移動・依頼の終了・会話の終了の後処理が完�
 - 移動は `MovePhaseManager.move_phase` が返った時点で完了している
 - 情景描写（`llm_manager:narrator`）は `move_phase` の内側で呼ばれる。情景描写に文を追加するなら、`move_phase` のフックで `orig` を呼ぶ前に自前のフラグを設定する。`orig` が返った後に設定すると、反映されるのは次の移動になる
 - 買い物のウィンドウが開いているかは `is_popup_window_opened` で判定する
+- `is_popup_window_opened` は、MOD の画面と確認の画面（`ModalView`）では `True` にならない。ウィンドウが後処理を通らずに消えると `True` のまま残る（[§2.13.1](shops.md)）
 
 ### 背景の画像（`location_image`）
 

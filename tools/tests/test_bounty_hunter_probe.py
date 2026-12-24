@@ -22,12 +22,14 @@
   壊れても … 記録が失敗しても本体は呼ばれ、戻り値は変わらない
   経路     … 対象が全部登録される
 """
+import gc
 import importlib.util
 import io
 import json
 import os
 import sys
 import types
+import weakref
 
 from modkit import BaseCtx, find_mod
 
@@ -104,6 +106,10 @@ class Area(object):
         self.name = name
 
 
+class Hud(types.SimpleNamespace):
+    """HUD の代わり。MOD が弱い参照で持つので、素の `SimpleNamespace`（弱い参照を作れない）は使わない。"""
+
+
 class App(object):
     """`app` の代わり。手配度は `player.area_history` に持つ（本物と同じ形）。"""
 
@@ -116,7 +122,7 @@ class App(object):
         self.current_enemy_dict = dict(enemies or {})
         self.busy = list(busy)
         # HUD の代わり。ウィジェットの目印は `pos` と `size` の両方を持つこと。
-        self.hud = types.SimpleNamespace(
+        self.hud = Hud(
             right_button_layout=types.SimpleNamespace(
                 pos=[10, 20], size=[300, 400], opacity=1.0, disabled=False,
                 children=[]),
@@ -563,6 +569,20 @@ def main():
     check("手配度の読み取りはローダの語彙を通っている",
           callable(getattr(real_ui, "lawfulness_by_area", None))
           and real_ui.lawfulness_by_area(App({"0": -3}).player) == {"0": -3})
+
+    print("前の画面")
+    app3 = App({"0": -5})
+    module, ctx = fresh_mod(app3)
+    orig, calls = counting(None)
+    ctx.hooks[panel_target](orig, app3.hud)
+    gone, passed = weakref.ref(app3.hud), len(calls)
+    app3.hud = None
+    del orig, calls                         # 素通しの記録が引数（画面）を持っている
+    gc.collect()
+    check("枠を読んだ後も、画面の部品を持ち続けない", passed == 1 and gone() is None)
+    orig, calls = counting(None)
+    ctx.hooks[panel_target](orig, None)
+    check("画面が無い間も素通しする", len(calls) == 1 and not ctx.errors, ctx.errors)
 
     print()
     if failures:

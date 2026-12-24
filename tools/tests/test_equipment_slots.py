@@ -886,4 +886,27 @@ assert stale_slot.occupied is False and stale_slot.item is None                #
 MOD.RELEASE_GRID(keep_metrics)
 assert keep_metrics["widgets"] == [w_same] and list(keep_metrics["signatures"]) == ["k1"]
 
+# 持ち物にも装備欄にも無い主人公の品は、プロセスに残っていれば持ち物へ返す（プロセスで1回だけ）。
+# ローダが GC の対象から外した品（`gctuning`。`gc.get_objects()` には出ない）も拾う
+import gc                                                     # noqa: E402
+from instantale_modloader import gctuning                     # noqa: E402
+gctuning.log = lambda *a, **k: None
+lost = Item("lost1", "wearable", "head", 1)
+lost.obtainer = player
+strangers = Item("lost2", "wearable", "head", 1)
+strangers.obtainer = object()
+assert gctuning.settle("test") and not any(obj is lost for obj in gc.get_objects())
+try:
+    setattr(sys, MOD.CONTAINER_ATTR + "_swept", False)
+    toggle(lambda self: None, hud)
+    assert player.inventory.inventory.get("lost1") is lost, sorted(player.inventory.inventory)
+    assert "lost2" not in player.inventory.inventory            # 他人の品は拾わない
+    assert gc.get_freeze_count() > 0                            # 固定は残る
+    later = Item("lost3", "wearable", "head", 1)
+    later.obtainer = player
+    toggle(lambda self: None, hud)
+    assert "lost3" not in player.inventory.inventory            # 2回目は探さない
+finally:
+    gctuning.thaw()
+
 print("ok")

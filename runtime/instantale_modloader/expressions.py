@@ -51,6 +51,7 @@ import json
 import os
 import re
 import sys
+import weakref
 
 from . import alive
 from . import outfits
@@ -691,9 +692,11 @@ def put(widget, want):
     # 部品ごとだけだと、初めてその絵を出す部品がキャッシュに残った古い版を受け取る
     store = _store()
     seen = store.setdefault("shown", {})
-    marks = store.setdefault("widget_marks", {})
+    # 部品は弱い参照で覚える。部品そのものを持つと、世界を読み直しても前の画面が丸ごと残る（VERIFICATION.md §3.180）
+    store.pop("widget_marks", None)     # 前の版が部品そのものを入れていた表
+    marks = store.setdefault("widget_refs", {})
     mark = marks.get(id(widget))
-    if mark is not None and mark[0] is not widget:
+    if mark is not None and mark[0]() is not widget:
         mark = None                     # id が別の部品に使い回された
     stale = ((key in seen and seen[key] != mtime)
              or (mark is not None and mark[1] == key and mark[2] != mtime))
@@ -701,7 +704,12 @@ def put(widget, want):
         if len(table) > 512:
             table.clear()
     seen[key] = mtime
-    marks[id(widget)] = (widget, key, mtime)
+    try:
+        ref = weakref.ref(widget)
+    except TypeError:                   # Kivy の `WeakProxy`。元の部品を弱く指すだけなので、そのまま持っても画面は残らない
+        def ref():
+            return widget
+    marks[id(widget)] = (ref, key, mtime)
     same = _norm(source) == key
     if same and not stale:
         return None
@@ -714,5 +722,5 @@ def put(widget, want):
 
 def reset():
     """全部忘れる（検査用）。"""
-    setattr(sys, STORE_ATTR, {"wants": {}, "stamps": {}, "shown": {}, "widget_marks": {}, "records": {},
+    setattr(sys, STORE_ATTR, {"wants": {}, "stamps": {}, "shown": {}, "widget_refs": {}, "records": {},
                               "defines": {}})

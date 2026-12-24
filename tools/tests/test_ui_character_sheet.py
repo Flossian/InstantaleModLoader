@@ -310,6 +310,8 @@ def install(mod, ctx, hud, app):
     # 前の install の包みを済んだものと見て立て直さないよう、窓口の控えを空にしてから当てる。
     from instantale_modloader import hud as hud_window
     hud_window.reset()
+    from instantale_modloader import loads
+    loads.reset()
     mod.apply(ctx)
     check("窓口 hud の SHEET に登録する",
           FakeCtx.mod_name in hud_window.owners(hud_window.SHEET),
@@ -1056,6 +1058,20 @@ def run():
           and sheet.health_fine_text() == "健康状態:\n特に問題はない。"
           and sheet.wanted_text([("灰の街", 10)]) == "手配度: (0未満で犯罪者)\n灰の街：10",
           hud.character_sheet_empty.text)
+
+    # 読み直した後に前の画面を持ち続けない
+    from instantale_modloader import loads
+    forget = loads.GATES[loads.TITLE].entries()[-1][1]["after"]
+    held = next(cell.cell_contents for cell in forget.__closure__
+                if isinstance(cell.cell_contents, dict) and "hud" in cell.cell_contents)
+    for kind in (loads.LOAD, loads.NEW_GAME, loads.TITLE):
+        while held["hud"] is None or held["character"] is None:
+            toggle2()
+        # 処理の途中で人物欄が閉じられても、その後に手放す
+        ctx2.hooks[loads.TARGETS[kind]](lambda *a: toggle2() and None, app2)
+        check("{} の後は前の画面と人物を手放す".format(kind),
+              held["hud"] is None and held["character"] is None and not held["boxes"] and not held["rows"]
+              and not held["details"] and held["detail"] is None, held)
 
     check("握り潰した例外が無い（通し）", not ctx.errors and not ctx2.errors,
           "\n".join((ctx.errors + ctx2.errors)[:2]))

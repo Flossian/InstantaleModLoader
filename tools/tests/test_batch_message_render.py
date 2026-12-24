@@ -4,12 +4,14 @@
     python tools/tests/test_batch_message_render.py
 """
 
+import gc
 import importlib.util
 import math
 import os
 import re
 import sys
 import types
+import weakref
 
 from modkit import BaseCtx, find_entry
 
@@ -1136,6 +1138,115 @@ def run():
           and FakeAnimation.starts[0][2] == mod.FADE_FROM,
           FakeAnimation.starts)
 
+    # 世界を読み直すと、ゲームは画面を作り直す。状態は `app` に付いて残るが、前の画面は持ち続けない
+    for mode in ("click", "always"):
+        install(mod, ctx, mode)
+        app = InstantaleApp()
+        for text in ("前の画面の本文1", "前の画面の本文2", "前の画面の本文3"):
+            app.add_text(text)
+            app.process_text_queue(0)
+            CLOCK.drain()
+            CLOCK.advance(20)
+        state = getattr(sys, mod.STATE_STORE_ATTR)["states"][app]
+        colored = state["markup_ref"] is not None and state["cover" if mode == "always" else "stream_cache"] is not None
+        gone = [weakref.ref(app.hud.text_display), weakref.ref(app.hud.scroll_view)]
+        app.hud = None
+        del FakeAnimation.starts[:], FakeAnimation.cancelled[:]
+        gc.collect()
+        check("the previous screen is released ({})".format(mode),
+              colored and [ref() for ref in gone] == [None, None], (colored, [ref() for ref in gone]))
+        app.hud = HUD()
+        app.add_text("次の画面の本文")
+        app.process_text_queue(0)
+        CLOCK.drain()
+        check("the next screen shows its text ({})".format(mode),
+              app.hud.text_display.text.endswith("次の画面の本文"), app.hud.text_display.text)
+    # 前の版が部品そのものを入れていた状態は、注入し直したときに弱い参照へ移す
+    label, scroll = app.hud.text_display, app.hud.scroll_view
+    state = getattr(sys, mod.STATE_STORE_ATTR)["states"][app]
+    old_board = {"color": Color(0, 0, 0, 1), "rectangle": Rectangle((0, 0), (40, 10))}
+    state.update(markup_label=label, stream_cache={"label": label}, overlay=dict(old_board, scroll=scroll))
+    install(mod, ctx, "click")
+    check("strong references left by an older version are replaced",
+          "markup_label" not in state and state["markup_ref"]() is label and state["stream_cache"] is None
+          and "overlay" not in state and state["cover"]() is scroll
+          and getattr(scroll, mod.COVER_ATTR) == old_board, state)
+    # 前の版の続きは、この板を見失って2枚目を作る。黒いままだと次の本文まで残る
+    check("the moved cover is not left on the screen",
+          tuple(old_board["color"].rgba) == (0, 0, 0, 0) and tuple(old_board["rectangle"].size) == (0, 0),
+          (old_board["color"].rgba, old_board["rectangle"].size))
+    # 移した後、包みを差し替えるまでの間に、前の版の包みが前の形の控えを作り直すことがある
+    app.add_text("途中で差し替わった本文")
+    app.process_text_queue(0)
+    state["stream_cache"] = {"label": label, "prefix": "", "head": None, "pending": ""}
+    getattr(sys, mod.STATE_STORE_ATTR)["stream"]["owner"] = app.hud
+    CLOCK.drain()
+    check("a cache rebuilt by the older version is not an error",
+          not ctx.errors and app.hud.text_display.text.endswith("途中で差し替わった本文"), ctx.errors)
+    # 板は描画命令で、親の canvas を掴む。状態から直に指さない
+    check("the state does not hold the cover's drawing instructions",
+          not any(isinstance(v, (dict, Color, Rectangle)) for k, v in state.items() if k != "stream_cache"), state)
+    # 前の版が予約した続きは、移した後にも走って、板をもう1枚作って前の形で書き戻す
+    install(mod, ctx, "always")
+    moved = getattr(scroll, mod.COVER_ATTR)
+    moved["color"].rgba = (0, 0, 0, 1)
+    moved["rectangle"].size = (40, 49)
+    late_board = {"color": Color(0, 0, 0, 1), "rectangle": Rectangle((0, 0), (40, 20))}
+    state["overlay"] = dict(late_board, scroll=scroll)
+    state["markup_label"] = label
+    app.add_text("前の版の続きの後の本文")
+    app.process_text_queue(0)
+    check("fields rebuilt by the older version are moved again",
+          "overlay" not in state and "markup_label" not in state
+          and getattr(scroll, mod.COVER_ATTR)["rectangle"] is late_board["rectangle"]
+          and tuple(moved["color"].rgba) == (0, 0, 0, 0) and tuple(moved["rectangle"].size) == (0, 0),
+          (sorted(state), moved["color"].rgba, moved["rectangle"].size))
+    CLOCK.drain()
+    CLOCK.advance(20)
+    # 板の持ち主を忘れても、その scroll に在る板を使い回す（作り直すと、前の板が canvas に残る）
+    board = getattr(scroll, mod.COVER_ATTR)
+    state["cover"] = None
+    app.add_text("板を使い回す本文")
+    app.process_text_queue(0)
+    check("the cover on the scroll view is reused", getattr(scroll, mod.COVER_ATTR) is board
+          and state["cover"]() is scroll, state["cover"])
+    CLOCK.drain()
+    CLOCK.advance(20)
+    # 画面が入れ替わっても前の scroll が生きていれば、そこの板は消してから次へ移る
+    board["color"].rgba = (0, 0, 0, 1)
+    board["rectangle"].size = (40, 30)
+    old_hud, app.hud = app.hud, HUD()
+    app.add_text("入れ替わった画面の本文")
+    app.process_text_queue(0)
+    check("the cover on the replaced scroll view is hidden",
+          tuple(board["color"].rgba) == (0, 0, 0, 0) and tuple(board["rectangle"].size) == (0, 0)
+          and state["cover"]() is app.hud.scroll_view, (board["color"].rgba, board["rectangle"].size))
+    CLOCK.drain()
+    CLOCK.advance(20)
+    app.hud = old_hud
+
+    # 弱い参照を作れない部品（Kivy の WeakProxy）は関数で包んで持つ。相手が消えた代理は、属性を読むだけで投げる
+    class DeadProxy(object):
+        def __getattr__(self, name):
+            raise ReferenceError("weakly-referenced object no longer exists")
+
+    check("a widget that cannot be weakly referenced is kept as is", mod.weak(5)() == 5)
+    check("another live widget is not the remembered one",
+          mod.is_same(mod.weak(label), label) and not mod.is_same(mod.weak(label), scroll)
+          and not mod.is_same(None, label) and not mod.is_same(mod.weak(label), None))
+    dead = DeadProxy()
+    state["cover"] = lambda: dead
+    app.add_text("消えた代理の後の本文")
+    app.process_text_queue(0)
+    CLOCK.drain()
+    check("a dead proxy left as the cover's owner is dropped",
+          not ctx.errors and state["cover"]() is scroll
+          and app.hud.text_display.text.endswith("消えた代理の後の本文"), ctx.errors)
+    CLOCK.advance(20)
+    state["overlay"] = {"color": None, "rectangle": None, "scroll": dead}
+    install(mod, ctx, "click")
+    check("an older version's cover on a dead proxy is discarded", "overlay" not in state and not ctx.errors,
+          ctx.errors)
     check("no exception was swallowed", not ctx.errors, ctx.errors)
     check("no color tag is ever drawn as text", not TAG_LEAKS, TAG_LEAKS[:3])
 

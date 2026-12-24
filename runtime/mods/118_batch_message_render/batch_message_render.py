@@ -61,6 +61,9 @@ STATE_STORE_ATTR = "__instantale_batch_message_render_states__"
 # 結び直す前にこれで外す（`113_` の `on_resize` と同じ作法）。
 WINDOW_ATTR = "_instantale_batch_render_touch"
 
+# 本文の覆いの板（`set_cover`）を、置いた先の scroll に持たせる属性。
+COVER_ATTR = ui.MOD_WIDGET_PREFIX + "batch_render_cover"
+
 # 「この本文はもう画面に出ているか」を見るのに使う先頭の文字数（`watch_after_skip`）。
 PROBE_CHARS = 8
 
@@ -92,6 +95,23 @@ def segment_parts(segment):
     return segment[0], segment[1], segment[2]
 
 
+def weak(widget):
+    """画面の部品を持ち続けないための参照。呼ぶと部品（消えていれば None）を返す。
+
+    状態は `app` に付いてゲームを閉じるまで残る。部品をそのまま入れると、世界を読み直しても、
+    次に本文が出るまで前の画面が丸ごと残る（VERIFICATION.md §3.180）。
+    """
+    try:
+        return weakref.ref(widget)
+    except TypeError:                   # 弱い参照を作れない物は、そのまま持つ
+        return lambda: widget
+
+
+def is_same(ref, widget):
+    """`weak` で覚えた部品が `widget` か。"""
+    return widget is not None and callable(ref) and ref() is widget
+
+
 def apply(ctx):
     # 注入し直しをまたいで同じ辞書を使う（`process_store` が足りない鍵だけを埋める）。
     store = process_store(STATE_STORE_ATTR, {
@@ -115,14 +135,54 @@ def apply(ctx):
     states = store["states"]
     fallback_states = store["fallback_states"]
     warned = {}     # 一度きりの警告の控え（種類ごと）
+    # 前の版が部品そのものを入れていた欄を、弱い参照へ移す
+    stream = store.get("stream")
+    if isinstance(stream, dict) and stream.get("owner") is not None and not callable(stream["owner"]):
+        stream["owner"] = weak(stream["owner"])
+
+    def blank(overlay):
+        """板を見えなくする。できたら True。"""
+        try:
+            overlay["color"].rgba = (0, 0, 0, 0)
+            overlay["rectangle"].size = (0, 0)
+            return True
+        except Exception:
+            return False
+
+    def migrate(known):
+        """前の版が部品そのものを入れていた欄を、弱い参照へ移す。移せない欄は捨てる。
+
+        前の版が予約した続きは、当て直しの後にも走って前の形の欄を作り直すので、状態を引くたびに見る。
+        """
+        if "markup_label" in known:
+            label = known.pop("markup_label")
+            if label is not None:
+                known["markup_ref"] = weak(label)
+        if isinstance(known.get("stream_cache"), dict) and "label" in known["stream_cache"]:
+            known["stream_cache"] = None
+        if "overlay" in known:
+            board = known.pop("overlay")
+            blank(board)        # 前の版の続きは、この板を見失って2枚目を作る。黒いままだと次の本文まで残る
+            try:
+                scroll = board["scroll"]
+                mine = getattr(scroll, COVER_ATTR, None)
+                if isinstance(mine, dict) and mine.get("rectangle") is not board["rectangle"]:
+                    blank(mine)                 # 先に移した板。上書きすると、黒いまま誰も消せなくなる
+                setattr(scroll, COVER_ATTR, {"color": board["color"], "rectangle": board["rectangle"]})
+                known["cover"] = weak(scroll)
+            except Exception:
+                pass                            # 板が無い・相手の scroll がもう消えている
+
+    for known in list(states.values()) + list(fallback_states.values()):
+        migrate(known)
 
     def new_state():
         return {
             # 走っている一括表示を降ろすための世代番号。
             # 新しい本文が始まるたびに進め、予約は自分の番号と違えば何もせず戻る。
             "generation": 0,
-            "overlay": None,        # 覆いの Color と Rectangle（`set_cover` が作る）
-            "markup_label": None,   # こちらが色を書いたラベル（`drop_markup` で戻す相手）
+            "cover": None,          # 覆いを置いた scroll（`weak`。板は scroll の `COVER_ATTR` に持たせる）
+            "markup_ref": None,     # こちらが色を書いたラベル（`weak`。`drop_markup` で戻す相手）
             "tagged": None,         # そのとき書いた色付きの文字列
             "plain": None,          # その素の形
             "segments": [],         # 本文ごとの (本文, 追加時刻, セッション番号)
@@ -139,6 +199,8 @@ def apply(ctx):
                 states[app] = state
         except TypeError:
             state = fallback_states.setdefault(id(app), new_state())
+        if "overlay" in state or "markup_label" in state:
+            migrate(state)
         return state
 
     def note_segment(state, context):
@@ -160,14 +222,15 @@ def apply(ctx):
     # -- 覆いと寸法 ----------------------------------------------------------
     def hide_overlay(state):
         """覆いを消す。作り直しはしない（次の `set_cover` が使い回す）。"""
-        overlay = state.get("overlay")
-        if not isinstance(overlay, dict):
-            return
+        ref = state.get("cover")
         try:
-            overlay["color"].rgba = (0, 0, 0, 0)
-            overlay["rectangle"].size = (0, 0)
+            # 弱い参照の代理（WeakProxy）は、相手が消えていると属性を読むだけで ReferenceError を投げる
+            overlay = getattr(ref() if callable(ref) else None, COVER_ATTR, None)
         except Exception:
-            state["overlay"] = None
+            state["cover"] = None
+            return
+        if isinstance(overlay, dict) and not blank(overlay):
+            state["cover"] = None
 
     def set_cover(state, scroll, height):
         """本文の上へ、下から `height` の高さだけ黒い板を置く。
@@ -175,24 +238,29 @@ def apply(ctx):
         板は `scroll.canvas.after` に描く。
         本文より後に描かれるので、本文を消さずに隠せる。
         高さが 0 なら何も隠さない。
-        相手の `scroll` が入れ替わっていたら板を作り直す。
+        相手の `scroll` が入れ替わっていたら、前の板を消して、その `scroll` の板を使う（無ければ作る）。
+        板は `scroll` に持たせる。描画命令は親の canvas を掴むので、`state` に置くと前の画面の描画が残る。
         """
-        overlay = state.get("overlay")
-        if not isinstance(overlay, dict) or overlay.get("scroll") is not scroll:
+        if not is_same(state.get("cover"), scroll):
             hide_overlay(state)
+        try:
+            overlay = getattr(scroll, COVER_ATTR, None)
+        except Exception:
+            return False
+        if not isinstance(overlay, dict):
             try:
                 from kivy.graphics import Color, Rectangle
                 with scroll.canvas.after:
                     color = Color(*OVERLAY_RGBA)
                     rectangle = Rectangle(pos=scroll.pos, size=scroll.size)
                 overlay = {
-                    "scroll": scroll,
                     "color": color,
                     "rectangle": rectangle,
                 }
-                state["overlay"] = overlay
+                setattr(scroll, COVER_ATTR, overlay)
             except Exception:
                 return False
+        state["cover"] = weak(scroll)
         try:
             height = max(0.0, min(float(height), float(scroll.height)))
             overlay["color"].rgba = OVERLAY_RGBA if height else (0, 0, 0, 0)
@@ -201,7 +269,7 @@ def apply(ctx):
             return True
         except Exception:
             hide_overlay(state)
-            state["overlay"] = None
+            state["cover"] = None
             return False
 
     def snapshot(app, state):
@@ -432,7 +500,7 @@ def apply(ctx):
             return
         from kivy.utils import escape_markup
         cache = state.get("stream_cache")
-        if not (isinstance(cache, dict) and cache["label"] is label
+        if not (isinstance(cache, dict) and is_same(cache.get("ref"), label)
                 and shown.startswith(cache["prefix"])
                 and not (cache["pending"] and cache["pending"]
                          in "".join(shown[len(cache["prefix"]):].split()))):
@@ -443,7 +511,7 @@ def apply(ctx):
             # 灰色にするものが無かった回も控える（`head` が None）。控えないと1文字ごとに組み直す。
             # 打っている本文（`pending`）が打ち終わって控えと照らせるようになったら、1度だけ組み直す。
             cache = {
-                "label": label,
+                "ref": weak(label),
                 "prefix": shown[:tail],
                 "head": built["head"] if built is not None and built["has_old"] else None,
                 "pending": "".join(newest.split()) if tail < len(shown) else "",
@@ -464,7 +532,7 @@ def apply(ctx):
 
         色を外すときに素の形へ戻すために要る（`drop_markup`）。
         """
-        state["markup_label"] = label
+        state["markup_ref"] = weak(label)
         state["tagged"] = tagged
         state["plain"] = plain
 
@@ -475,7 +543,7 @@ def apply(ctx):
         ゲームが本文を塗り直すまでの間、`[color=#808080]` がそのまま画面に出る（場面転換のときに一瞬タグが出る）。
         塗り直しがいつ来るかはこちらの都合では決まらないので、その瞬間を作らない。
         """
-        if state.get("markup_label") is not label:
+        if not is_same(state.get("markup_ref"), label):
             return
         try:
             if (frames.attr(label, "text") == state.get("tagged")
@@ -484,7 +552,7 @@ def apply(ctx):
             label.markup = False
         except Exception:
             ctx.log_exc("batch message render: could not reset text markup")
-        state["markup_label"] = None
+        state["markup_ref"] = None
         state["tagged"] = None
         state["plain"] = None
 
@@ -675,7 +743,7 @@ def apply(ctx):
             "state": state,
             "context": context,
             "skip": False,
-            "owner": None,      # 塗り直しの相手（塗り直し自身が教える）
+            "owner": None,      # 塗り直しの相手（塗り直し自身が教える。`weak`）
             # 同じ文の前の本文を打ち切った直後に始まった本文（`guard`）は、鎖が次に受けるはずの位置
             # （`next`）と違う呼び出しを前の本文の残りとして捨てる（`continue_stream`）
             "guard": guard,
@@ -686,6 +754,11 @@ def apply(ctx):
         except Exception:
             store["stream"] = None
             raise
+
+    def owner_of(stream):
+        """塗り直し自身が教えた、本文の正本の持ち主。教わっていないか、もう消えていれば None。"""
+        ref = stream.get("owner") if isinstance(stream, dict) else None
+        return ref() if callable(ref) else ref      # 注入し直しの途中に、前の版が部品そのものを入れることがある
 
     def canonical_text(app, stream):
         """1文字ずつ伸びている本文の正本と、その持ち主を返す。
@@ -699,8 +772,9 @@ def apply(ctx):
         `isinstance(str)` だけでは「属性が無い」を弾けない（VERIFICATION_LOG.md §2.45）。
         """
         owners = []
-        if isinstance(stream, dict) and stream.get("owner") is not None:
-            owners.append(stream["owner"])
+        told = owner_of(stream)
+        if told is not None:
+            owners.append(told)
         try:
             hud = ui.find_hud(app)
         except Exception:
@@ -878,7 +952,7 @@ def apply(ctx):
         _owner, canonical = canonical_text(app, stream)
         try:
             if isinstance(canonical, str):
-                repaint(app, stream.get("owner"), canonical)
+                repaint(app, owner_of(stream), canonical)
             settle_label(app)
         except Exception:
             ctx.log_exc("batch message render: could not repaint after the skip")
@@ -1017,7 +1091,7 @@ def apply(ctx):
                 if instance is not None and isinstance(value, str):
                     # 本文の正本を持っているのはこの `instance`。
                     # 打ち切りの書き戻し先はここで教わる（名前で探し当てない）。
-                    stream["owner"] = instance
+                    stream["owner"] = weak(instance)
                 label = frames.attr(self, "text_display")
                 if label not in (None, frames.MISSING):
                     stream_colors(stream["state"], label)

@@ -1026,6 +1026,52 @@ def test_clock_guard(root):
     with_fake_kivy(body)
 
 
+def test_shown_windows():
+    print("ui.shown_windows（見えているウィンドウ）")
+
+    class ModalView(object):
+        pass
+
+    class Popup(ModalView):
+        pass
+
+    hud = types.SimpleNamespace(visible_twin_inventory_data={"TorF": False}, visible_setting_window_data=None)
+    app = types.SimpleNamespace(is_popup_window_opened=True)
+    real, ui.find_hud = ui.find_hud, lambda _app: hud
+    try:
+        check("フラグだけが残っていても、見えていなければ空", ui.shown_windows(app) == [], ui.shown_windows(app))
+        for name in ui.WINDOW_DATA:
+            setattr(hud, name, {"TorF": True})
+            check("{} が見えている".format(name), ui.shown_windows(app) == [name], ui.shown_windows(app))
+            setattr(hud, name, {"TorF": False})
+
+        def body(_clock, window):
+            sys.modules["kivy.uix"] = types.ModuleType("kivy.uix")
+            sys.modules["kivy.uix.modalview"] = types.ModuleType("kivy.uix.modalview")
+            sys.modules["kivy.uix.modalview"].ModalView = ModalView
+            app.is_popup_window_opened = False
+            window.children = [object()]
+            check("遊ぶ画面やツールチップは数えない", ui.shown_windows(app) == [], ui.shown_windows(app))
+            window.children = [Popup(), ModalView(), object()]
+            check("MOD の画面は、フラグが立たなくても数える",
+                  ui.shown_windows(app) == ["Popup", "ModalView"], ui.shown_windows(app))
+            ui.find_hud = lambda _app: None
+            check("HUD が無くても、MOD の画面は数える",
+                  ui.shown_windows(app) == ["Popup", "ModalView"], ui.shown_windows(app))
+
+        kept = {name: sys.modules.get(name) for name in ("kivy.uix", "kivy.uix.modalview")}
+        try:
+            with_fake_kivy(body)
+        finally:
+            for name, module in kept.items():
+                if module is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = module
+    finally:
+        ui.find_hud = real
+
+
 def test_when_idle_rechecks(root):
     print("Screen.when_idle（settle の後、走らせる直前にもう一度見る）")
     ctx = FakeCtx(root)
@@ -1463,6 +1509,7 @@ def main():
         test_gold()
         test_clock_guard(root)
         test_refresh_status()
+        test_shown_windows()
         test_when_idle_rechecks(root)
         test_watch_aliases_superseded()
         test_rarity_colors()

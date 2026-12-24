@@ -1583,6 +1583,34 @@ def is_idle(app):
     return not busy_signals(app)
 
 
+#: ゲームのウィンドウの表示の辞書（HUD の属性。見えている間だけ `TorF` が真）。
+WINDOW_DATA = ("visible_center_inventory_data", "visible_character_sheet_data", "visible_craft_inventory_data",
+               "visible_reinforcement_inventory_data", "visible_setting_window_data", "visible_twin_inventory_data")
+
+
+def shown_windows(app):
+    """いま画面に見えているウィンドウの名前を並べる。空なら1つも見えていない。メインスレッドから呼ぶ。
+
+    `is_popup_window_opened` とは次の2つで食い違う（VERIFICATION.md §3.180）。
+
+    - MOD の画面と確認の画面（Kivy の `ModalView`）では、フラグが立たない
+    - ゲームのウィンドウが後処理を通らずに消えると、フラグだけが立ったまま残る（GAME.md §2.13.1）
+    """
+    shown = []
+    hud = find_hud(app)
+    for name in WINDOW_DATA:
+        data = getattr(hud, name, None)
+        if isinstance(data, dict) and data.get("TorF"):
+            shown.append(name)
+    try:
+        from kivy.core.window import Window
+        from kivy.uix.modalview import ModalView
+    except Exception:
+        return shown                   # ゲームの外（検査）には Kivy が無い
+    shown.extend(type(child).__name__ for child in list(Window.children) if isinstance(child, ModalView))
+    return shown
+
+
 def choices_painted(app):
     """いまの選択肢（`app.to_display_buttons`）が HUD に塗り終わっているか。読めなければ True。
 

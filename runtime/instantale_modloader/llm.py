@@ -597,7 +597,7 @@ def rebind_cloud_resources() -> int:
     注入の終わりとローダを外すときに呼ぶ。掴み直した手の数を返す。
     SDK を読み込んでいなければ何もしない。
     """
-    import gc
+    from . import gctuning
 
     classes = []
     for name in SDK_RESOURCE_MODULES:
@@ -609,12 +609,7 @@ def rebind_cloud_resources() -> int:
         return 0
     kinds = tuple(classes)
     count = 0
-    for obj in gc.get_objects():
-        try:
-            if not isinstance(obj, kinds):
-                continue
-        except Exception:
-            continue                       # 消えかけの弱参照の代理など
+    for obj in gctuning.objects(lambda obj: isinstance(obj, kinds)):
         client = getattr(obj, "_client", None)
         held_by = getattr(obj, "__dict__", None)
         if client is None or not isinstance(held_by, dict):
