@@ -1366,6 +1366,9 @@ TIP_GAP = 16.0
 TIP_PAD = 12.0
 #: 見張りと説明の窓の置き場（`Window` の属性）。注入し直しても1つだけ残るように、前の世代の見張りを外して結び直す。
 TIP_ATTR = "_instantale_panels_tip"
+#: 部品の側に置く、説明の文を返す関数と字体と字の大きさ。
+#: 関数は画面を指すことが多いので、`Window` の側に置くと閉じた画面がゲームの終了まで残る。
+TIP_TEXT_ATTR = "_instantale_panels_tip_text"
 
 
 def tip_pos(mouse, size, window, gap):
@@ -1380,6 +1383,7 @@ def tip_pos(mouse, size, window, gap):
 
 
 def _tip_state():
+    import weakref
     from kivy.core.window import Window
     state = getattr(Window, TIP_ATTR, None)
     if not isinstance(state, dict):
@@ -1393,6 +1397,8 @@ def _tip_state():
                 pass
         Window.bind(mouse_pos=_on_mouse)
         state["watch"] = _on_mouse
+        # 前の世代のローダは関数との組で登録していて、閉じた画面を持ち続ける。引き継ぐのは弱い参照の登録だけ
+        state["targets"] = [ref for ref in state["targets"] if isinstance(ref, weakref.ref)]
     return state
 
 
@@ -1401,13 +1407,18 @@ def hover_tip(kit, widget, text_fn):
 
     説明の窓はゲームの画面と同じ黒地と枠で、`kit` の字（ゲームの本文の字）で書く。
     画面に付いていない間（組んでいる途中・窓を閉じた後）は出さない。`widget` が無くなれば登録も消える。
-    `text_fn` が空を返したら出さない。例外は握って出さない。
+    `text_fn` が空を返したら出さない。例外は握って出さない。同じ `widget` にもう一度呼ぶと、文を差し替える。
+    `text_fn` は `widget` に持たせるので、画面を指していても、閉じた画面は残らない。
     """
     import weakref
     state = _tip_state()
+    ref = weakref.ref(widget)
+    setattr(widget, TIP_TEXT_ATTR, (text_fn, kit.font_name, kit.base))
+    if state.get("current") is ref:
+        state["current"] = None
     # 登録した時点ではまだ画面に付いていないことが多いので、消すのはウィジェットが無くなったものだけ
-    state["targets"] = [entry for entry in state["targets"] if entry[0]() is not None]
-    state["targets"].append((weakref.ref(widget), text_fn, kit.font_name, kit.base))
+    state["targets"] = [kept for kept in state["targets"] if kept() is not None and kept is not ref]
+    state["targets"].append(ref)
 
 
 def hide_tip():
@@ -1437,13 +1448,13 @@ def _on_mouse(_window, pos):
             return
         alive = []
         hit = None
-        for entry in state["targets"]:
-            widget = entry[0]()
+        for ref in state["targets"]:
+            widget = ref()
             if widget is None:
                 continue
-            alive.append(entry)
+            alive.append(ref)
             if hit is None and _alive(widget) and widget.collide_point(*widget.to_widget(*pos)):
-                hit = entry
+                hit = ref
         state["targets"] = alive
         if hit is None:
             if state.get("current") is not None:
@@ -1454,7 +1465,7 @@ def _on_mouse(_window, pos):
         hide_tip()
 
 
-def _show_tip(state, entry, pos):
+def _show_tip(state, ref, pos):
     from kivy.core.window import Window
     from kivy.graphics import Color, Rectangle
     from kivy.uix.floatlayout import FloatLayout
@@ -1472,14 +1483,15 @@ def _show_tip(state, entry, pos):
         state["tip"] = tip
     label = tip.label
     pad = ui.upx(TIP_PAD)
-    if state.get("current") is not entry[0]:
-        text = entry[1]()
+    if state.get("current") is not ref:
+        text_fn, font_name, base = getattr(ref(), TIP_TEXT_ATTR)
+        text = text_fn()
         if not text:
             hide_tip()
             return
-        if entry[2]:
-            label.font_name = entry[2]
-        label.font_size = entry[3] * META
+        if font_name:
+            label.font_name = font_name
+        label.font_size = base * META
         width = float(Window.width) * TIP_WIDTH
         label.text = text
         label.text_size = (None, None)
@@ -1488,7 +1500,7 @@ def _show_tip(state, entry, pos):
         height = draw_now(label)[1] + 2 * pad
         tip.size = (width, height)
         label.size = (width - 2 * pad, height - 2 * pad)
-        state["current"] = entry[0]
+        state["current"] = ref
     if tip.parent is None:
         Window.add_widget(tip)          # 開いている窓（ModalView）より上に描く
     tip.pos = tip_pos(pos, tip.size, (Window.width, Window.height), ui.upx(TIP_GAP))

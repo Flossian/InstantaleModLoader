@@ -11,12 +11,15 @@ Kivy は読まない（渡された値を覚えるだけの偽の部品を並べ
   線     … `kit.rule` は横が既定で、`upright` で縦。画面を縮めても 1px より細くしない
   絵     … 見せる絵（`items.shown_image`）に直してから探す。引けなければ None で、`item_box` は地だけになる
   詳細   … 品の横に箱を1つだけ出す。運んでいる間は出さず、例外は握って知らせる。描き直しと閉じるときに消す
+  説明   … マウスを乗せると文を出し、外れたら消す。文の関数が画面を指していても、閉じた画面は残らない
   マス   … 横縦の比が 1.6 未満のウィンドウだけ 48px。ゲームのマスに無い列だけ枠を暗くする
 """
+import gc
 import os
 import re
 import sys
 import types
+import weakref
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
@@ -372,8 +375,80 @@ def run_hover():
         del sys.modules[panels.ITEM_DETAIL[0]]
 
 
+def run_tip():
+    print("[マウスを乗せたときの説明]")
+
+    class Tip(Widget):
+        parent, x, y = None, 0, 0
+    sys.modules["kivy.uix.floatlayout"].FloatLayout = Tip
+    window = Mouse()
+    window.width, window.height = 1000, 600
+    sys.modules["kivy.core.window"] = types.ModuleType("kivy.core.window")
+    sys.modules["kivy.core.window"].Window = window
+    kit = panels.Kit(None)
+    kit.font_name, kit.base = "font.ttf", 20.0
+
+    class Cell(Spot):
+        def to_widget(self, x, y):
+            return x, y
+
+    class View(object):
+        """札を持ち、説明の文を自分の値から作る画面。"""
+
+        def __init__(self, left, text):
+            self.text, self.asked = text, 0
+            self.cell = Cell(left, 0, left + 50, 50)
+            panels.hover_tip(kit, self.cell, lambda: self.tell())
+
+        def tell(self):
+            self.asked += 1
+            return self.text
+
+    def shown():
+        return [child.label.text for child in window.children]
+
+    def state():
+        return getattr(window, panels.TIP_ATTR)
+    # 前の世代のローダが残した登録（部品への弱い参照と、画面を指す関数の組）
+    old = View.__new__(View)
+    old.cell = Cell(500, 0, 550, 50)
+    gone = weakref.ref(old)
+    setattr(window, panels.TIP_ATTR, {"targets": [(weakref.ref(old.cell), lambda view=old: view, "", 20.0)],
+                                      "tip": None, "watch": lambda *_a: None, "current": None})
+    del old
+    one, two = View(100, "一つめ"), View(200, "二つめ")
+    gc.collect()
+    check("前の世代の登録は引き継がず、閉じた画面を手放す", gone() is None and len(state()["targets"]) == 2, state())
+    move = window.watchers[-1]
+    move(window, (110, 10))
+    move(window, (111, 10))
+    tip = window.children[0] if window.children else None
+    check("乗っている間は出し、文は1回だけ作る", shown() == ["一つめ"] and one.asked == 1, (shown(), one.asked))
+    check("渡した字体と大きさで書く", tip is not None and tip.label.font_name == "font.ttf"
+          and tip.label.font_size == 20.0 * panels.META)
+    move(window, (210, 10))
+    check("別の部品へ移ったら文を替える", shown() == ["二つめ"], shown())
+    panels.hover_tip(kit, two.cell, lambda: "差し替え")
+    move(window, (211, 10))
+    check("登録し直したら文を差し替え、登録は増えない", shown() == ["差し替え"] and len(state()["targets"]) == 2, shown())
+    move(window, (5, 5))
+    check("外れたら消す", window.children == [])
+    panels.hover_tip(kit, two.cell, lambda: "")
+    move(window, (210, 10))
+    check("文が空なら出さない", window.children == [])
+    move(window, (110, 10))
+    panels.hide_tip()
+    refs = [weakref.ref(one), weakref.ref(one.cell)]
+    del one
+    gc.collect()
+    check("文の関数が画面を指していても、閉じた画面は残らない", [ref() for ref in refs] == [None, None], refs)
+    move(window, (110, 10))
+    check("無くなった部品の登録は消える", window.children == [] and len(state()["targets"]) == 1, state())
+
+
 run()
 run_hover()
+run_tip()
 print("\n失敗 {} 件".format(len(failures)))
 if failures:
     for name in failures:
