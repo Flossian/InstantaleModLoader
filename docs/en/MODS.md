@@ -1585,12 +1585,12 @@ The description only hints at it, and the truth they hide is written into the pe
 
 | Another side | Who gets it |
 | --- | --- |
-| Fanaticism (pushes on others what they believe without question) or danger (behavior that makes them unsafe to be around) | The owner of an underworld office always has one of the two. Among other residents, 20% in total, and 20% of adventurers |
-| How they use their position (taking all they can get, inventing crimes for people they dislike and so on) | 60% of people in power and criminals (explained below) |
+| Fanaticism (pushes on others what they believe without question) or danger (behavior that makes them unsafe to be around) | 60% of underworld office owners. Among other residents, 20% in total, and 20% of adventurers |
+| A cold use of their position (taking all they can get, inventing crimes for people they dislike and so on) | One in four people in power and criminals (explained below) |
 | Something to hide (hunted, living under a dead companion's name and so on) | One in three adventurers |
 | A lie and the truth (the past they tell people is false) | 20% of those without fanaticism, danger or something to hide |
 | Fighting habit | 70% of adventurers |
-| Attitude to the strong | One in four of those without fanaticism, danger, something to hide or a phrase about their position |
+| Attitude to the strong | One in four of those without fanaticism, danger, something to hide or a cold use of their position (never guild heads or those with the mood of the town) |
 | Mood of the town (an unspoken rule everyone in that town knows) | One kind per town. Three people have it, each taking it differently |
 | Ties (a debt, a grudge, a secret love and so on) | Up to two pairs per town. Each has the other's name in their personality |
 | Habit of speech | One in three characters you talk to for the first time. Added to their manner of speaking |
@@ -1598,11 +1598,29 @@ The description only hints at it, and the truth they hide is written into the pe
 Characters with another side or a lie do not get traits that cancel it out, such as "too trusting" or "cannot refuse a request".
 The same phrase never appears twice in one town.
 
-To keep officials and criminals from all turning out warm-hearted, 60% of people in power and criminals get a phrase in their personality about how they use their position against the weak.
+#### Ways of treating people
+
+Characters who got none of another side, a cold use of their position or an attitude to the strong get a phrase in their personality about how they treat people and their job (version 8).
+Caring, indifferent, strict, cheerful, timid, greedy and others are mixed, so people in the same job differ from town to town.
+
+| Role | Kinds | Examples |
+| --- | --- | --- |
+| Inn owners | 16 | Remembers what past guests liked, does not look up once the key and the money have changed hands |
+| Shop owners | 16 | Recommends the cheaper one if it will do, is bad at selling and reveals the flaws |
+| Officials | 16 | Fills in the paperwork for others, decides nothing and puts it off, has a weakness for gifts |
+| Medical workers | 16 | Starts treating before any talk of price, loses interest once a wound heals |
+| Guild heads | 32 | Stays up until a late adventurer returns, does not care who never comes back |
+| The underworld | 16 | Takes in and feeds people who have nothing, talks about petty misdeeds as great jobs |
+| Adventurers | 20 | Lets the inexperienced take the credit, works exactly as much as they are paid for |
+| Everyone else | 24 | Asks first whether you are hungry, forgets you once the business is done |
+
+In a town the role comes from the type of facility, and for characters generated one at a time from the words in their name and overview.
+Owners of facilities other than the required ones, such as blacksmiths and specialty shops, draw from "Everyone else".
+Characters whose name or overview already states a personality or a young age do not get one.
+
+One in four officials and criminals get a cold use of their position instead.
 This covers the head of a town's administrative office, and characters whose name or overview contains a word such as official, guard, tax collector, moneylender or bandit.
 Those who get one are not given warm traits such as "loyalty over money" or "always repays a kindness" either.
-The remaining 40% are decided in the same way as everyone else, so an official who is kind at heart can still appear.
-Ordinary residents, such as the owner of an inn or a general store, do not get one.
 
 Randomly created protagonists do not get another side.
 
@@ -1620,7 +1638,7 @@ Among characters generated one at a time elsewhere, it is 3%.
 | Eccentrics (30 kinds) | 35% | Braggart, self-proclaimed genius, miser, prisoner of superstition, gossip in chief, dedicated idler, celebrates everything |
 | Good to a fault (15 kinds) | 25% | Bottomless good heart, shield of the party, incorruptible official, too honest to sell, healer of all |
 
-Adventurers, shop owners, and the heads of administrative offices and medical facilities tend to get a kind that suits their role.
+Adventurers, shop owners, and the heads of administrative offices, medical facilities and guilds tend to get a kind that suits their role.
 The manner of speaking is decided along with it, so they talk like that character in conversation too.
 Other personality traits, another side and habits of speech are not added on top, so that they stay extreme (ties can still be added).
 Only the personality and the manner of speaking change. Shop prices and the quests you can take stay the same.
@@ -1698,7 +1716,8 @@ The chances can also be changed in `rates` in this table.
 The format is explained in `_note` at the top of the table.
 Extreme characters are in `wild`, each with a name, a side, roles, a personality and a manner of speaking.
 The ratio of the three sides and the chances are `wild_sides`, `wild_town` and `wild_single` in `rates`.
-Extreme characters and phrases you write yourself are not rewritten to fit the world and are used exactly as written.
+The ways of treating people are in `work`, separated by role.
+Extreme characters, the ways of treating people and phrases you write yourself are not rewritten to fit the world and are used exactly as written.
 
 #### Settings
 
@@ -1711,7 +1730,8 @@ Extreme characters and phrases you write yourself are not rewritten to fit the w
 | Owners of other facilities seeded per town | Default 4. Up to 2 in a village, 3 in a town and 4 in a city, never more than this number. 0 attaches none |
 | Adventurers seeded per town | Default 3 (the number the game without MODs makes) |
 | How many characters have another side (%) | Default 100 (the proportions in the table above). 200 doubles it, 0 turns it off |
-| Chance of a cold nature for officials and criminals (%) | Default 60. 0 turns it off. It works on its own even when "How many characters have another side" is 0 |
+| Chance of a way of treating people (%) | Default 100. For characters without another side and the like. 0 adds none. It works on its own even when "How many characters have another side" is 0 |
+| Chance of a cold nature for officials and criminals (%) | Default 25. 0 turns it off. It works on its own even when "How many characters have another side" is 0 |
 | How often extreme characters appear (%) | Default 100 (one in three towns, and 3% of characters born elsewhere). 300 triples it, 0 turns it off. It works separately from "How many characters have another side" |
 | Ties between residents per town | Default 2. At most one pair per four facility owners and adventurers. 0 makes none |
 | Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
@@ -6673,6 +6693,7 @@ During each year's screen while serving a sentence, `Attempt a jailbreak` (`脱�
 #### Cellmate
 
 When a sentence begins, there is a 50% chance a new prisoner enters the same cell (a person created on the spot. The LLM writes the name, the crime, and the personality).
+There are 16 ways they treat a cellmate: some share what they have, some are indifferent, some are show-offs, some are suspicious, and so on.
 Names follow those of the people already in that land.
 `Talk to 〈name〉` appears on each year's screen, and you can talk through the game's conversation (the year does not advance).
 

@@ -76,17 +76,23 @@ SHIPPED_DEFAULTS = {
         "285b98a366715f380345f9de53a9da29357187b0",     # v1.10.0
         "953f661242a0386c611af7ffc92a3c4b8f08398e",     # v1.16.0（説明欄を直す前）
         "32365bacaed81311de5166f4eefaa14d245843aa",     # v1.16.0
+        "294bf6eaa3d6b01a9c9a3b7beb184abeb13a5e95",     # v1.25.0
     },
     "seeds.default.en.json": {                          # 132_（英語の世界の表）
         "64ce554b1a4556b3386a643494e7fb05b7f33128",     # v1.24.0
+        "38f00aff93ecc6dd9f5bcbab112c2955669e2248",     # v1.25.0
     },
     "twists.default.json": {                            # 132_（裏の顔の表）
         "b437f4d536fb484f519f2d4fa2bea860c9dbf43d",     # v1.25.0（最初のコミット）
-        "e41509a68cd1c1346af5c7bba45a15d18003e4fe",     # v1.25.0
+        "e41509a68cd1c1346af5c7bba45a15d18003e4fe",     # v1.25.0（極端な人物を足す前）
+        "70b0e2608e868520793ec16ac8fbb993be3cbee7",     # v1.25.0（接し方の句を足す前）
+        "ffefcec06c13423ccf65c2dcd6a43dc9c8501e63",     # v1.25.0
     },
     "twists.default.en.json": {                         # 132_（裏の顔の表。英語の世界）
         "40c85413813797b1801913fdb488d6a56c1abd37",     # v1.25.0（最初のコミット）
-        "b31672bceb7488bc0386cb3922a76209539a283c",     # v1.25.0
+        "b31672bceb7488bc0386cb3922a76209539a283c",     # v1.25.0（極端な人物を足す前）
+        "659dc8cfbedd5c1f39693e6fa9223efa113f2c49",     # v1.25.0（接し方の句を足す前）
+        "51a7719e41184bcf38b8ab7db4256b185fe36f9a",     # v1.25.0
     },
     "incidents.default.json": {                         # 338_
         "76a134d36f37e00dae3b1d51f9cc78ea53b3a253",     # v1.16.0

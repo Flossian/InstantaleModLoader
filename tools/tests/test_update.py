@@ -337,18 +337,18 @@ def git(*args):
     return subprocess.run(["git"] + list(args), cwd=ROOT, capture_output=True).stdout
 defaults = git("ls-files", "runtime/mods/*.default.*").decode().split()
 # まだコミットしていない新しい default も数える（足した直後とコミットの後のどちらでも同じ答えにする）。
-# 未追跡のものは、いまの中身の指紋が SHIPPED_DEFAULTS に在るかを見る（コミットの後は git の履歴で見る）。
+# いまの中身の指紋も SHIPPED_DEFAULTS に在るかを見る（default を変えた時の足し忘れに、コミットの前に気づくため）。
 tracked = set(defaults)
 untracked = sorted(rel for rel in (os.path.relpath(path, ROOT).replace(os.sep, "/") for path in
                                    glob.glob(os.path.join(ROOT, "runtime", "mods", "*", "*.default.*")))
                    if rel not in tracked)
 names = sorted(os.path.basename(rel) for rel in defaults + untracked)
 assert names == sorted(gui.SHIPPED_DEFAULTS), (names, sorted(gui.SHIPPED_DEFAULTS))
-for rel in untracked:
+for rel in defaults + untracked:
     with open(os.path.join(ROOT, rel), "rb") as f:
         h = gui.default_hash(f.read())
     assert h in gui.SHIPPED_DEFAULTS[os.path.basename(rel)], \
-        "未追跡の default の中身が SHIPPED_DEFAULTS に無い: {} {}".format(rel, h)
+        "いまの default の中身が SHIPPED_DEFAULTS に無い: {} {}".format(rel, h)
 for rel in defaults:
     name = os.path.basename(rel)
     for rev in git("log", "--format=%H", "--", rel).decode().split():

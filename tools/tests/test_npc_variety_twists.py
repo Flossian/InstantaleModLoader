@@ -159,11 +159,10 @@ def test_draw():
             if (plan.twisted or plan.truth) and looks_young(lines[plan.label]):
                 young += 1
     near = lambda group, name, want: abs(count[group, name] * 100.0 / total[group] - want) < 4       # noqa: E731
-    check("裏の事務所の主は危うさ 75・狂信 25", near("underworld", "danger", 75) and near("underworld", "zeal", 25), count)
+    check("裏の事務所の主は危うさ 45・狂信 15", near("underworld", "danger", 45) and near("underworld", "zeal", 15), count)
     check("冒険者は訳あり 35・狂信 10・危うさ 10・戦い方 70", near("adventurer", "past", 35) and near("adventurer", "zeal", 10)
           and near("adventurer", "danger", 10) and near("adventurer", "fight", 70), count)
     check("ほかは狂信 12・危うさ 8", near("others", "zeal", 12) and near("others", "danger", 8), count)
-    check("裏の事務所の主は歪みを1つだけ持つ", count["underworld", "zeal"] + count["underworld", "danger"] == total["underworld"])
     check("同じ町で同じ句が2度出ない", repeated == 0, repeated)
     check("隠し事も同じ町で重ならない", secrets == 0, secrets)
     check("裏の顔や嘘を持つ人物は子どもや十代に見えない", young == 0, young)
@@ -264,9 +263,68 @@ def test_duty():
         check("空の節を書いた表には補わない", mod.Tables(folder, print).twists("ja")["duty"] == [])
 
 
+def test_work():
+    print("[人と仕事への向き合い方]")
+    raw = {lang: json.load(open(os.path.join(MOD_DIR, name), encoding="utf-8"))["work"]
+           for lang, name in (("ja", T.DEFAULT_FILE_NAME), ("en", T.FILE_NAMES["en"][1]))}
+    for lang in ("ja", "en"):
+        rows = [row for got in TABLE[lang]["work"].values() for row in got]
+        check("{}: 句が1つも捨てられず、重ならない".format(lang), TABLE[lang]["work"] == raw[lang] and len(rows) == len(set(rows))
+              and set(raw[lang]) == set(T.WORK_ROLES), len(rows))
+        axes = {axis for axis, _r, _c in SEEDS[lang]["personality"]}
+        check("{}: 付けない性格の軸が seeds に在る".format(lang), len(TABLE[lang]["not_with_work"]) == 1
+              and TABLE[lang]["not_with_work"] <= axes, TABLE[lang]["not_with_work"] - axes)
+    check("日英で役ごとの句の数が同じで、どの役も16句以上", all(
+        len(TABLE["ja"]["work"][role]) == len(TABLE["en"]["work"][role]) >= 16 for role in T.WORK_ROLES))
+    check("台詞・年若い者・性別の語が入っていない", not any(
+        re.search(r"[「」]|娘|息子|男|女", row) or T.YOUNG.search(row) for rows in TABLE["ja"]["work"].values() for row in rows))
+    towns = [town(s, duty=25, work=100) for s in range(600)]
+    plans = [got[2] for got in towns]
+    want = {"inn": "inn", "guild": "guild", "administrative_office": "office", "medical_facility": "medical",
+            "general_store": "store", "underworld": "outlaw"}
+    check("役に合う句だけが付く", all(p.work == want.get(key, "adventurer" if key.startswith("adventurer") else "any")
+                                and p.personality[0] in TABLE["ja"]["work"][p.work] for got in plans for key, p in got.items() if p.work))
+    check("裏の顔・立場の句・強い者への態度の無い人物の全員に付く", all(
+        bool(p.work) is not (p.twisted or p.duty or "strong" in p.kinds) for got in plans for p in got.values()))
+    check("全部の句が出る", {row for got in plans for p in got.values() for row in p.personality} >= {
+        row for rows in TABLE["ja"]["work"].values() for row in rows})
+    for key, low, high in (("administrative_office", 20, 30), ("underworld", 0, 0)):
+        cold = sum(p[key].duty for p in plans) / 6.0
+        check("{}: 冷たい立場の句は {}〜{}%".format(key, low, high), low <= cold <= high, cold)
+    check("裏の事務所の主の4割ほどは、狂信でも危うくもない", abs(sum(not p["underworld"].twisted for p in plans if "underworld" in p)
+                                                 / float(sum("underworld" in p for p in plans)) - 0.4) < 0.07)
+    check("強い者への態度も残る", any("strong" in p.kinds for got in plans for p in got.values())
+          and not any("strong" in got["guild"].kinds for got in plans))
+    check("町の空気とは両方付く", any({"work", "air"} <= set(p.kinds) for got in plans for p in got.values()))
+    distant = next(rows for axis, rows, _c in SEEDS["ja"]["personality"] if axis in TABLE["ja"]["not_with_work"])
+    lines = ["\n".join(got[0]).split("ギルド(guild)の owner: ")[1].splitlines()[0] for got in towns if got[2]["guild"].work]
+    check("接し方と食い違う軸を渡さない", lines and not any("。{}。".format(word) in line for line in lines for word in distant))
+    check("裏の顔 0 でも単独で効き、0 なら付かない", all(p.work for p in town(1, scale=0, work=100)[2].values())
+          and not any(p.work for s in range(50) for p in town(s)[2].values()))
+    check("概要が穏やかだと決めている種類には付けない", not any(
+        p.work for s in range(100) for p in town(s, work=100, fit=W.Fit({"kinds": KINDS}))[2].values() if p.species and p.species["gentle"]))
+    roles = {"ja": (("冒険者ギルドの長", "guild"), ("港町のギルド長", "guild"), ("ギルドの支部長", "guild"), ("元ギルド長の老人", "any"),
+                    ("ギルド長の娘", "any"), ("冒険者ギルドの受付", "any"), ("ギルド長に憧れる新人", "any"), ("穏やかなギルド長", ""),
+                    ("古い宿屋の主人", "inn"), ("酒場を切り盛りする女将", "inn"), ("宿屋に泊まる旅人", "any"), ("宿屋の主人の娘", "any"),
+                    ("町の医者", "medical"), ("薬師の弟子", "any"), ("旅の行商人", "store"), ("雑貨屋の店主", "store"),
+                    ("商人を襲う盗賊", "outlaw"), ("港の金貸し", "outlaw"), ("裏社会の顔役", "outlaw"), ("役所の書記官", "office"),
+                    ("城壁を見回る衛兵", "office"), ("腕の立つ傭兵", "adventurer"), ("新米の冒険者", "adventurer"),
+                    ("畑を耕す農夫", "any"), ("元気な少年", ""), ("優しい宿屋の主人", "")),
+             "en": (("Guild master of the port", "guild"), ("The head of the adventurers' guild", "guild"), ("A former guild master", "any"),
+                    ("The guild master's daughter", "any"), ("A clerk at the guild", "any"), ("A gentle guild master", ""),
+                    ("Runs the old inn", "inn"), ("The innkeeper's son", "any"), ("The town doctor", "medical"), ("A traveling merchant", "store"),
+                    ("A bandit on the highway", "outlaw"), ("A tax collector", "office"), ("A seasoned mercenary", "adventurer"), ("A farmer", "any"))}
+    for lang in ("ja", "en"):
+        marks = mod.MARKS_SINGLE[lang]
+        got = {about: mod.work_role("{}\n{} X\n{} {}\n".format(marks[0], marks[1], marks[2], about), lang) or "" for about, _r in roles[lang]}
+        check("{}: 名前と概要から役を見分ける".format(lang), got == dict(roles[lang]), {k: v for k, v in got.items() if v != dict(roles[lang])[k]})
+    text, plan = next(got for got in (one("ノルド", "古い宿屋の主人", s, work=100) for s in range(60)) if got[1].work)
+    check("単体の人物にも性格に必ず書かせる", plan.work == "inn" and plan.personality[0] in text.split("personality に必ず書く: ")[1])
+
+
 def test_wild():
     print("[極端な人物]")
-    roles = ("adventurer", "trade", "office", "medical", "any")
+    roles = ("adventurer", "trade", "office", "medical", "guild", "any")
     ja, en = TABLE["ja"], TABLE["en"]
     raw = json.load(open(os.path.join(MOD_DIR, T.DEFAULT_FILE_NAME), encoding="utf-8"))
     check("句が1つも捨てられず、名前が重ならない", len(ja["wild"]) == len(raw["wild"]) == len(en["wild"]) == 64
@@ -661,7 +719,7 @@ def test_route():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-for test in (test_tables, test_draw, test_duty, test_wild, test_prompt, test_finish, test_ties, test_answers, test_world, test_route):
+for test in (test_tables, test_draw, test_duty, test_work, test_wild, test_prompt, test_finish, test_ties, test_answers, test_world, test_route):
     test()
 print("\n{} check(s), {} failure(s)".format(len(passed) + len(failures), len(failures)))
 sys.exit(1 if failures else 0)

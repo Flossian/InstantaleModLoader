@@ -88,6 +88,16 @@ def crime_for_note(crime, lang=None):
     """会話の文脈に入れる罪状（言語 `lang` の `CRIME_LIMITS` の字数で切る。表に無い言語は英語の値）。"""
     return str(crime or "")[:t.pick(CRIME_LIMITS, _lang=lang or llm.prompt_language())]
 
+#: 人への構え。任せると、情に厚い囚人ばかりになる（VERIFICATION.md §3.181）。
+STANCES = ("同じ房の者の寝床や食べ物を気にかけ、自分の分を分ける", "牢の決まりや看守の癖を、訊かれる前から教えたがる",
+           "面倒見は良いが口うるさく、寝起きや行儀まで直させようとする",
+           "他人に興味が無く、同じ房の者が替わっても気にしない", "必要なこと以外は話さず、一人の時間を邪魔されるのを嫌う",
+           "罪を認めていて、言い訳も自慢もせず淡々と過ごす", "陽気で、牢の中でも冗談と作り話が絶えない",
+           "見栄っ張りで、小さな罪を大仕事のように話す", "気が小さく、物音や足音にいちいち身を固くする",
+           "負けず嫌いで、暇さえあれば力比べや賭けを持ちかける", "疑い深く、親切にされると何が目当てかを訊く",
+           "貸し借りに細かく、もらった物は必ず同じだけ返し、返さない者を嫌う",
+           "自分は悪くないと言い続け、誰にでも身の上の不満を聞かせる", "抜け目が無く、誰と親しくすれば得かを考えてから口をきく",
+           "気に入らない相手には口が悪く、弱いと見れば雑用を押し付ける", "騙されるほうが悪いと思っていて、人をかついだ話を得意げにする")
 PROMPT = (
     "あなたはRPGの世界で、牢に入っている囚人NPCを1人考える係です。\n"
     "この囚人は、捕まった主人公と同じ房に入れられています。\n"
@@ -100,11 +110,12 @@ PROMPT = (
     "この土地の強さの目安: 難易度{difficulty}（0〜76。大きいほど強い）\n"
     "この人物の名前: {name}\n"
     "この人物の年恰好: {look_ja}\n"
+    "この人物の人への構え: {stance}\n"
     "\n"
     "次の項目を考えてください。\n"
     "- crime: {language}。捕まった罪状。この世界にある物・場所・決まりに即した短い句\n"
     "- profile: {language}。経歴と捕まった経緯。2〜3文。腕に覚えがあり、牢を出たら冒険者として身を立てるつもりでいる\n"
-    "- personality: {language}。性格。1〜2文\n"
+    "- personality: {language}。性格。1〜2文。人への構えを必ず含め、書かれていない優しさや冷酷さを足さない\n"
     "- speech_style: {language}。口調の特徴。1文\n"
     "- look_description: {language}。見た目。1〜2文。牢の中での身なりで書く\n"
     "- look: 英語。外見を表す短い句を5つ、カンマ区切り。1つ目は {look}\n"
@@ -206,6 +217,7 @@ def install(env):
              "look_description": (str, ...), "look": (str, ...)},
             label="cellmate")
         prompt = PROMPT.format(name=name, look=category, look_ja=look_ja, difficulty=difficulty,
+                               stance=cfg._RNG.choice(STANCES),
                                **naming.place_of(app, area, lang))
         data = llm.ask(ctx, MANAGER_NAME, llm.add_language_rule([{"role": "user", "content": prompt}], lang),
                        timeout=COMPOSE_TIMEOUT, structure=structure, max_tokens=COMPOSE_MAX_TOKENS,

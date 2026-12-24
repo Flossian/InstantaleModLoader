@@ -347,6 +347,7 @@ During each year's screen while serving a sentence, `Attempt a jailbreak` (`脱�
 ## Cellmate
 
 When a sentence begins, there is a 50% chance a new prisoner enters the same cell (a person created on the spot. The LLM writes the name, the crime, and the personality).
+There are 16 ways they treat a cellmate: some share what they have, some are indifferent, some are show-offs, some are suspicious, and so on.
 Names follow those of the people already in that land.
 `Talk to 〈name〉` appears on each year's screen, and you can talk through the game's conversation (the year does not advance).
 
@@ -382,4 +383,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=775d0251d2 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=14e68a2326 9=08b114f547 10=ec5a1d24fe 11=f0feabc211 12=0e5d52b7c9 13=71a3341b36 14=c42ba9fc10 15=1cc62f1901 16=d971988472 17=ffa6c4e028 18=85ca6bec60 -->
+<!-- ja-source: 0=da39a3ee5e 1=775d0251d2 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=14e68a2326 9=08b114f547 10=ec5a1d24fe 11=f0feabc211 12=0e5d52b7c9 13=71a3341b36 14=c42ba9fc10 15=1cc62f1901 16=578246899e 17=ffa6c4e028 18=85ca6bec60 -->

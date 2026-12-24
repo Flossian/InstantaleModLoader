@@ -114,9 +114,23 @@
         "en": "Fanaticism, danger, a hidden past or a lie, plus fighting habits, attitude to the strong and the mood of the town. At 100, about one in five residents and half of the adventurers are fanatical, dangerous or hiding something. 200 doubles that, 0 turns it off"
       }
     },
+    "WORK_RATE": {
+      "type": "int",
+      "default": 100,
+      "min": 0,
+      "max": 100,
+      "label": {
+        "ja": "相手への接し方を付ける割合（%）",
+        "en": "Chance of a way of treating people (%)"
+      },
+      "note": {
+        "ja": "親身・無関心・厳格・陽気・気弱など、人や仕事への向き合い方。宿・店・役所・医療施設・ギルド・裏社会・冒険者には、それぞれ専用のものがある。裏の顔を持つ人物には付かない。0 で付けない",
+        "en": "How they treat people and their job: caring, indifferent, strict, cheerful, timid and so on. Inns, shops, offices, medical facilities, guilds, the underworld and adventurers each have their own. Characters with another side do not get one. 0 turns it off"
+      }
+    },
     "DUTY_RATE": {
       "type": "int",
-      "default": 60,
+      "default": 25,
       "min": 0,
       "max": 100,
       "label": {
@@ -124,8 +138,8 @@
         "en": "Chance of a cold nature for officials and criminals (%)"
       },
       "note": {
-        "ja": "役所の主・衛兵・徴税人・金貸し・盗賊など、力を持つ側と裏社会の人物だけが対象。外れた人物は、根が善人になることもある。0 で付けない",
-        "en": "Only for people in power and criminals: the head of the administrative office, guards, tax collectors, moneylenders, bandits and so on. The rest may still turn out kind at heart. 0 turns it off"
+        "ja": "役所の主・衛兵・徴税人・金貸し・盗賊など、力を持つ側と裏社会の人物だけが対象。外れた人物には、親身・無関心・気弱などの接し方が付く。0 で付けない",
+        "en": "Only for people in power and criminals: the head of the administrative office, guards, tax collectors, moneylenders, bandits and so on. The rest get another way of treating people, such as caring, indifferent or timid. 0 turns it off"
       }
     },
     "WILD_RATE": {

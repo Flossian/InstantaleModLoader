@@ -102,7 +102,7 @@
   "／\n#裏稼業の冒険者の1行": " / ",
   "得意な仕事で{note}": "On their specialty, {note}",
   "【裏稼業】あなたは裏社会の仕事を専門に引き受ける冒険者で、素性は「{kind}」。表のギルドには登録していない。得意な仕事は{job}。犯罪を理由に仕事を断ることはない。": "[Outlaw] You are an adventurer who specializes in underworld work. Your background: {kind}. You are not registered with the adventurers' guild. Your specialty is {job}. You never turn a job down because it is a crime.",
-  "損得と自分の都合で動く。初対面の相手を気遣ったり、情で動いたりはしない。": "You act on profit and your own convenience. You do not worry about people you have just met, and you are not moved by sympathy.",
+  "犯罪を仕事にしていることは悔いていない。相手への接し方は、性格に書かれたとおりにする。": "You do not regret making a living from crime. Treat the other person exactly the way your personality describes.",
   "流儀：{creed}": "Your code: {creed}",
   "今は裏の事務所で雇い主を待っていて、報酬が折り合えば雇われるつもりでいる。": "You are waiting for an employer at the underworld office, and you intend to be hired if the pay is right.",
   "今は{player}に雇われて同行している。": "You have been hired by {player} and are traveling with them.",

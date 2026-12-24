@@ -255,8 +255,8 @@ check("使える候補が無ければ空", [naming.pick_name(rng, value, used, 2
 check("一言の両端のかぎ括弧と終わりの「。」を落とす", rules.tidy_line("「任せろ。」") == "任せろ")
 told = [rules.note(dict({"kind": rules.EXPERT, "job": "smuggling"}, **extra), False, "主人公", lang)
         for extra, lang in (({"selfish": True}, "ja"), ({"selfish": True}, "en"), ({}, "ja"))]
-check("会話の文脈に、情で動かないことを入れる。前に作った人物には入れない",
-      "損得と自分の都合で動く" in told[0] and "You act on profit" in told[1] and "損得と自分の都合" not in told[2], told)
+check("会話の文脈に、犯罪を悔いていないことを入れる。前に作った人物には入れない",
+      "悔いていない" in told[0] and "You do not regret" in told[1] and "悔いていない" not in told[2], told)
 RUN, SYN, PRO = ({"kind": kind, "job": "smuggling", "name": kind} for kind in (rules.RUNAWAY, rules.SYNDICATE, rules.EXPERT))
 check("雇い賃", [rules.hire_price(1000, m["kind"], cfg) for m in (RUN, SYN, PRO)] == [500, 1000, 2000])
 check("雇い賃は 1 を下回らない", rules.hire_price(0, rules.RUNAWAY, cfg) == 1)

@@ -98,7 +98,8 @@ DESCRIPTION_AXES = 3         # 来歴の種をいくつ渡すか（9で全部）
 TOWN_OTHER_OWNERS = 4        # 町生成で種を付ける、必須施設以外の主の人数の上限
 TOWN_ADVENTURERS = 3         # 町生成で種を付ける冒険者の人数
 TWIST_RATE = 100             # 裏の顔（狂信・危うさ・訳ありほか）の多さ（%）。100 で表の割合どおり、0 で付けない
-DUTY_RATE = 60               # 支配する側と裏社会の人物に、立場の使い方の句を付ける割合（%）。0 で付けない
+WORK_RATE = 100              # 人と仕事への向き合い方（親身・無関心・厳格など）を付ける割合（%）。0 で付けない
+DUTY_RATE = 25               # 支配する側と裏社会の人物に、冷たい立場の使い方の句を付ける割合（%）。0 で付けない
 WILD_RATE = 100              # 極端な人物の多さ（%）。100 で表の割合（町の3つに1つ・単体の3%）、0 で付けない
 TIES = 2                     # 1つの町に作る因縁の組数の上限
 TALK_RATE = 33               # 初めて話す人物に、話し方の癖を付ける割合（%）
@@ -231,12 +232,40 @@ DUTY_WORDS = {
         r"inquisitor|guards?man|guard|watchman|warden|jailer|executioner|secret police|overseer|informant|spy|"
         r"loan ?shark|moneylender|ringleader|crime boss|gang leader|gangster|mobster|bandit|brigand|pirate|thief|smuggler|"
         r"assassin|hitman|slaver|slave trader|kidnapper|swindler|con artist|thug|criminal)s?\b(?!'s (?:daughter|son|wife|husband|widow|child|mother|father))", re.I)}
-#: 町の人物のうち、支配する側とみなす施設の主。裏の事務所の主には、危うさか狂信が必ず付く（`twists` の表）。
+#: 町の人物のうち、支配する側とみなす施設の主。裏の事務所の主には、危うさか狂信が6割で付く（`twists` の表）。
 DUTY_OWNERS = ("administrative_office",)
 #: 極端な人物を役に合わせるための、町の施設の主の役（無い施設は誰にでも合うものから引く）。
-WILD_PLACES = {"administrative_office": "office", "medical_facility": "medical", "general_store": "trade"}
+WILD_PLACES = {"administrative_office": "office", "medical_facility": "medical", "general_store": "trade",
+               "guild": "guild"}
+#: 向き合い方の句（`twists` の `work`）を引く、町の人物の役。ほかの施設の主は any（どの施設かは返答まで決まらない）。
+WORK_PLACES = {"inn": "inn", "guild": "guild", "administrative_office": "office", "medical_facility": "medical",
+               "general_store": "store", "underworld": "outlaw"}
+#: `DUTY_WORDS` で見つけた語のうち、裏社会の人物の語（ほかは役人）。
+OUTLAW_WORDS = {
+    "ja": re.compile(r"元締め|貸し|頭目|首領|賊|野盗|密輸|密売|闇|殺し屋|暗殺者|奴隷商|人買い|人さらい|詐欺師|ギャング|マフィア|ならず者|裏|犯罪"),
+    "en": re.compile(r"shark|lender|leader|boss|gang|mob|bandit|brigand|pirate|thief|smuggler|assassin|hitman|slave|kidnap|swindler|con artist|thug|criminal", re.I)}
+#: 前にその仕事をしていた人物と、その家族や使いには当てない（`WORK_WORDS`）。
+NOT_NOW = {"ja": r"(?<!元)(?<!もと)(?<!前)", "en": r"(?<!former )(?<!ex-)(?<!by the )(?<!for the )(?<!from the )(?<!to the )"}
+NOT_KIN = {"ja": r"(?!\w{0,3}?(?:に|から|を|と)(?:追|襲|憎|恨|戦|守|脅|騙|憧|仕え|雇|救|助け))"
+                 r"(?!\w{0,3}?の(?:娘|息子|妻|夫|母|父|子|孫|弟|妹|兄|姉|家族|秘書|補佐|代理|使い|部下|弟子|見習い))",
+           "en": r"\b(?!'s )"}
+#: 単体生成の名前と概要から、向き合い方の句の役を見分ける語。上から順に見る。役人と裏社会の人物は `DUTY_WORDS` で先に見る。
+WORK_WORDS = tuple((role, {lang: re.compile(NOT_NOW[lang] + words + NOT_KIN[lang], re.I) for lang, words in rows.items()})
+                   for role, rows in (
+    ("inn", {"ja": r"(?:(?:宿屋?|旅籠|酒場)の(?:主|女将|亭主|店主|マスター|経営)|宿主|女将|(?:宿屋?|旅籠|酒場)を(?:営|切り盛り|経営))",
+             "en": r"\b(?:innkeeper|tavern ?keeper|landlord|landlady|bartender|(?:owner|keeper) of (?:the |an? )?(?:\w+ )?(?:inn|tavern)|(?:runs|owns) (?:the |an? )?(?:\w+ )?(?:inn|tavern))"}),
+    ("medical", {"ja": r"(?:医者|医師|女医|軍医|船医|町医|治療師|治癒師|癒し手|薬師|看護)",
+                 "en": r"\b(?:doctor|physician|surgeon|healer|medic|apothecary|nurse)"}),
+    ("store", {"ja": r"(?:商人|店主|行商|露天商|雑貨屋|道具屋|(?:店|商店|露店)を(?:営|切り盛り|経営))",
+               "en": r"\b(?:merchant|shopkeeper|storekeeper|trader|peddler|vendor)"}),
+    ("adventurer", {"ja": r"(?:冒険者(?!ギルド|の宿|たち)|傭兵|賞金稼ぎ)", "en": r"\b(?:adventurer|mercenary|bounty hunter)"})))
+#: ギルドの主を指す語。役人の語（「長官」など）より先に見る。
+GUILD_WORDS = {
+    "ja": re.compile(NOT_NOW["ja"] + r"(?:ギルド(?:の?(?:長|主|マスター)|支部長|の支部長)|組合長)" + NOT_KIN["ja"]),
+    "en": re.compile(NOT_NOW["en"] + r"\b(?:guild ?(?:master|leader|head|chief)|(?:head|master|leader) of (?:the |an? )?(?:[\w']+ )?guild)" + NOT_KIN["en"], re.I)}
 #: 同じく、単体生成の名前と概要から役を見分ける語。上から順に見る。`DUTY_WORDS` はこの後に見る。
 WILD_ROLE_WORDS = (
+    ("guild", GUILD_WORDS),
     ("adventurer", {"ja": re.compile(r"冒険者|傭兵|剣士|戦士|狩人|賞金稼ぎ"),
                     "en": re.compile(r"\b(?:adventurer|mercenary|swordsman|warrior|fighter|hunter)s?\b", re.I)}),
     ("medical", {"ja": re.compile(r"医|治療|治癒|薬師|薬草|研究|学者|科学|錬金"),
@@ -757,6 +786,18 @@ def duty_word(text, lang=None):
     return subject_word(text, DUTY_WORDS, lang)
 
 
+def work_role(text, lang=None):
+    """単体生成の人物に向き合い方の句を引く役（`twists.WORK_ROLES`）。人柄や年若さが書かれていて句と食い違うなら None。"""
+    if subject_word(text, WILD_UNFIT, lang):
+        return None
+    if subject_word(text, GUILD_WORDS, lang):
+        return "guild"
+    found = duty_word(text, lang)
+    if found:
+        return "outlaw" if find_word(found, t.pick(OUTLAW_WORDS, _lang=lang or llm.prompt_language())) else "office"
+    return next((role for role, words in WORK_WORDS if subject_word(text, words, lang)), "any")
+
+
 def wild_role(text, lang=None):
     """単体生成の人物を極端な人物にする時の役。人柄や年若さが書かれていて合わないなら None。"""
     if subject_word(text, WILD_UNFIT, lang):
@@ -799,13 +840,14 @@ def twist_foot(plans, fit, lang=None, single=False):
 
 def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=None, other_owners=None,
            look_axes=None, personality_axes=None, description_axes=None, lang=None,
-           table=None, fit=None, scale=100, plans=None, duty=0, wild=0):
+           table=None, fit=None, scale=100, plans=None, duty=0, wild=0, work=0):
     """本文の並びに種を足す。`(新しい並び or None, 付けた種の [(呼び方, 文)])`。
 
     変えないときは None（ローダの `rewrite` の約束）。
     `table`（`twists.read` の表）を渡すと、町と単体の人物に裏の顔と住人の種類も付ける（主人公には付けない）。
     `fit` はワールドに合わせた表（`worldfit.Fit`）、`scale` は裏の顔の多さ、
-    `duty` は支配する側と裏社会の人物に立場の句を付ける割合（%）、`wild` は極端な人物の多さ（%。100 で表の割合）。
+    `duty` は支配する側と裏社会の人物に立場の句を付ける割合（%）、`wild` は極端な人物の多さ（%。100 で表の割合）、
+    `work` は人と仕事への向き合い方を付ける割合（%）。
     付けたものは `plans`（辞書）に `{人物の鍵: twists.Plan}` で入る（返答の後の書き足しに使う）。
     `lang` は印・見出し・添え書き・呼び方を引く言語（省けば `llm.prompt_language()`）。
     """
@@ -844,7 +886,8 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
                     extreme = role and twist_rules.draw_wild(table, rng, role)
                 plan = twist_rules.plan_person(table, twist_rules.Deck(table, rng), rng, role="single",
                                                scale=scale, mature=fit.mature, fit=fit,
-                                               duty=duty if duty_word(texts[index], lang) else 0, wild=extreme)
+                                               duty=duty if duty_word(texts[index], lang) else 0, wild=extreme,
+                                               job=work_role(texts[index], lang) if work > 0 else None, work=work)
                 line = planned("single", plan, "single")
                 foot_single = add_foot(foot_single, twist_foot({"single": plan}, fit, lang, single=True), lang)
             if line:
@@ -866,7 +909,8 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
         town = {} if table is None else twist_rules.plan_town(
             table, [(key, label, key if key == "underworld" else role_class(key)) for key, label in roles], rng,
             scale=scale, kinds=fit.kinds, mature=fit.mature, fit=fit, duty=dict.fromkeys(DUTY_OWNERS, duty),
-            wild=table["rates"]["wild_town"] * wild / 100.0, places=WILD_PLACES,
+            wild=table["rates"]["wild_town"] * wild / 100.0, places=WILD_PLACES, work=work,
+            jobs={key: WORK_PLACES.get(key) or ("adventurer" if role_class(key) == "adventurer" else "any") for key, _label in roles},
             join=t.pick(JOINERS, _lang=lang or llm.prompt_language())[0])
         for key, label in roles:
             line = planned(key, town[key], role_class(key)) if key in town else compose(role_class(key))
@@ -986,11 +1030,11 @@ def apply(ctx):
             table = extra.twists(lang)
             if table is not None:
                 fit = world_of(found[0], texts[found[1]], lang, getattr(req, "app", None))
-                if TWIST_RATE <= 0 and DUTY_RATE <= 0 and WILD_RATE <= 0 and not WORLD_FIT and not fit.mature:
+                if TWIST_RATE <= 0 and DUTY_RATE <= 0 and WILD_RATE <= 0 and WORK_RATE <= 0 and not WORLD_FIT and not fit.mature:
                     table = None                # 前の版と同じプロンプト
         started = time.monotonic()
         new_texts, made = inject(texts, tables, lang=lang, table=table, fit=fit, scale=TWIST_RATE, plans=plans,
-                                 duty=DUTY_RATE, wild=WILD_RATE)
+                                 duty=DUTY_RATE, wild=WILD_RATE, work=WORK_RATE)
         if new_texts is None:
             word = skipped_word(texts, lang)
             if word and LOG_SEEDS:
@@ -1085,7 +1129,7 @@ def apply(ctx):
     # 見分けと差し込みの確かめは固定の入力なので tools/tests/test_npc_variety.py にある（TECH.md §6.1）。
     tables = seeds.current(llm.prompt_language())
     axes, phrases = table_size(tables)
-    ctx.log("npc variety: armed on the late prompt window (all requests) | {} | twists {}% duty {}% wild {}% ties {} talk {}% world {} | log {}".format(
+    ctx.log("npc variety: armed on the late prompt window (all requests) | {} | twists {}% work {}% duty {}% wild {}% ties {} talk {}% world {} | log {}".format(
         "{}軸 {}句 from {}".format(axes, phrases, os.path.basename(seeds.path))
         if axes else "no table (nothing will be added)",
-        TWIST_RATE, DUTY_RATE, WILD_RATE, TIES, TALK_RATE, "on" if WORLD_FIT else "off", log_path))
+        TWIST_RATE, WORK_RATE, DUTY_RATE, WILD_RATE, TIES, TALK_RATE, "on" if WORLD_FIT else "off", log_path))
