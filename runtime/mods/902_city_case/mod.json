@@ -4,13 +4,13 @@
   "kind": "feature",
   "name": {
     "en": "City case",
-    "ja": "街の事件の捜査と告発"
+    "ja": "街の事件の捜査と名指し"
   },
   "description": {
-    "en": "A case to investigate around town: hear the suspects' statements, break the lies with what facility owners tell you, then get a confession or accuse at the guild",
-    "ja": "街を回って調べる事件。容疑者の供述の嘘を、施設の主から聞いた話で崩し、自白させるかギルドで告発する"
+    "en": "A case to investigate around town: hear the suspects' statements, break the lies with what facility owners tell you, then gather everyone at the guild and name the culprit",
+    "ja": "街を回って調べる事件。容疑者の供述の嘘を、施設の主から聞いた話で崩し、ギルドに全員を集めて犯人を名指しする"
   },
-  "version": "6",
+  "version": "7",
   "author": "R01/Flossian",
   "state": [
     "city_case"
@@ -24,8 +24,8 @@
         "en": "Facility that offers the case"
       },
       "note": {
-        "ja": "facility_type。告発もここで行う",
-        "en": "facility_type; the accusation happens here too"
+        "ja": "facility_type。犯人の名指しもここで行う",
+        "en": "facility_type; you name the culprit here too"
       }
     },
     "REWARD_GOLD": {

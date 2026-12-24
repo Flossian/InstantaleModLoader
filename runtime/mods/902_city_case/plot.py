@@ -7,33 +7,45 @@
 
 ##### 供述と嘘
 
-人物ごとに供述が3本ある（`SLOTS`）。
+人物ごとに供述が3本ある（`SLOTS`）。それぞれが、名指しの3つの証しにつながる。
 
-    place  その晩のどの刻に、どの施設に居たか。居合わせた相手を特徴1つで言うことがある
-    tie    被害者との関わり。人物ごとに別の種類（借金・口論…）を否定する
-    means  手口に使われた品
+    place  その晩のどの刻に、どの施設に居たか（機会）。居合わせた相手を特徴1つで言うことがある
+    tie    被害者との関わり（動機）。人物ごとに別の種類（借金・口論…）を否定する
+    means  手口に使われた品（品）
 
 嘘の本数は役で決まる。犯人は3本とも、濃い容疑者（無実の1人）は2本、ほかの無実の者は1本。
-3本とも崩れた者が犯人で、2本崩れた者は犯人か濃い容疑者のどちらかになる。
+
+##### 居場所の嘘
+
+嘘をつく者も刻は偽らない。偽るのは施設だけで、同じ刻に別の施設に居たか、どこにも居なかった。
+事件のあった刻（`CRIME`）に、犯人はどの施設にも居ない。
+濃い容疑者が居場所で嘘をついているときは、必ず別の施設に居る（裏が取れて、機会が無いと分かる）。
+崩れた居場所の供述は、言い直しで別の居場所を言う（`back`）。無実の者は本当のことを言う。
+犯人は、どこにも居なかったと認めるか、もう1つ別の施設を騙る。騙った先の人数は、その分だけ合わない。
 
 ##### 嘘を崩す話
 
-    venue  施設の主が語る、あの晩の刻ごとの客の数。名前は言わない。
-           その施設を挙げた place の嘘を全部崩す。誰が嘘かは、言い分の人数と見比べて読む
+    venue  施設の主が語る、あの晩の刻ごとの客の数。名前は言わない。本当に居た者を全員数えるので、
+           居たと偽った者が居れば言い分より少なく、黙っている者が居れば言い分より多い。
+           その施設を挙げた place の嘘を全部崩す
     sale   店の主が語る、品を渡した相手。特徴1つで言い、人物の中で1人に決まる。means の嘘を1本崩す
     word   崩れた供述の言い直しから出る話。別の人物の嘘を1本崩す。名前は言わない。
            tie を崩す話は関わりの種類で、means を崩す話は特徴1つで相手を言う
 
-tie の嘘は word でしか崩れない。犯人は tie でも嘘をつくので、
-言い直しを1つはたどらないと3本目に届かない。
+tie の嘘は word でしか崩れない。
 どの話も名指しをしないので、誰のどの供述に当てるかは、聞いた供述と見た目から決める。
 
-##### 役が割れない条件
+##### 早く割れない条件
 
-言い直しが話を出すかどうかで役が割れると、崩した時点で犯人が分かる。
-犯人の嘘も1本は話を出し、無実の嘘にも話を出さないものを残す。
-言い直しで別の事情を語るか濁すかも、役と関わりなく引く。
+- 居場所の嘘は、挙げた刻のどれかで言い分が主の人数を上回る（主の話と食い違うと言える）。
+  ほかの嘘がどの順に崩れても、残った嘘の誰かで食い違いが見えている
+- 挙げた刻に誰も居なかった、という嘘は組まない（主の話を聞いただけで1人に決まる）
+- 全員の供述と主の話を聞いた時点で、犯人でありうる者が2人以上残る（`suspects_left`）
+- 犯人の嘘も1本は話を出し、無実の嘘にも話を出さないものを残す
+- 言い直しで別の事情を語るか濁すかは、役と関わりなく引く
 """
+
+import itertools
 
 SLOTS = ("place", "tie", "means")
 
@@ -58,62 +70,84 @@ WORD = "word"
 
 #: あの晩の刻の数（宵・夜半・明け方）。呼び方は候補の束（`venues.json`）が持つ。
 BANDS = 3
+#: 事件のあった刻（夜半）。
+CRIME = 1
 #: 居場所の供述が言う刻の範囲 `(始め, 終わり)`。
 SPANS = ((0, 0), (0, 1), (1, 2), (0, 2), (1, 1), (2, 2))
 #: 嘘をつく者が誰かを「見た」と言う割合を、その事件の正直な者の割合に寄せる倍率と、正直な者が居ないときの割合。
 #: 見たと言うかどうかで嘘が読めないようにする（言い分の重なる相手が居ない分だけ、倍率を1より上に置く）。
-FALSE_SIGHT_SCALE = 1.4
-FALSE_SIGHT_CHANCE = 0.3
+FALSE_SIGHT_SCALE = 1.2
+FALSE_SIGHT_CHANCE = 0.1
+#: 居場所で嘘をついた無実の者が、どの施設にも居なかった割合（濃い容疑者は除く）。
+ALONE_CHANCE = 1.0 / 3
+#: 犯人が言い直しで、もう1つ別の施設を騙る割合（騙れる施設が在るとき）。
+#: いつも「どこにも居なかった」と言わせると、別の施設を言った者の裏を取る意味が無くなる。
+SECOND_LIE_CHANCE = 0.5
 
 
 def covers(span, band):
     return span[0] <= band <= span[1]
 
 
+#: 事件のあった刻にかかる範囲。犯人と濃い容疑者の供述はここから引く。
+CRIME_SPANS = tuple(span for span in SPANS if covers(span, CRIME))
+
+
 def meets(place_a, place_b):
-    """2人の言い分が、同じ施設の同じ刻に重なるか。`place` は `(施設, 範囲)`。"""
-    return place_a[0] == place_b[0] and place_a[1][0] <= place_b[1][1] and place_b[1][0] <= place_a[1][1]
+    """2人が、同じ施設の同じ刻に重なるか。`place` は `(施設, 範囲)`。施設が None（どこにも居ない）なら重ならない。"""
+    return place_a[0] is not None and place_a[0] == place_b[0] \
+        and place_a[1][0] <= place_b[1][1] and place_b[1][0] <= place_a[1][1]
 
 
-def head_counts(places, liars, venue):
-    """その施設に、刻ごとに本当に居た人数。嘘をつく者は、挙げた施設に一度も居なかった。"""
-    return [sum(1 for who, (named, span) in sorted(places.items())
-                if who not in liars and named == venue and covers(span, band)) for band in range(BANDS)]
+def head_counts(places, venue):
+    """その施設を挙げた（または居た）人数を、刻ごとに数える。"""
+    return [sum(1 for named, span in places.values() if named == venue and covers(span, band))
+            for band in range(BANDS)]
 
 
-def readings(places, counts, sights):
-    """聞ける話だけから読める「居場所で嘘をついている者の組」の並び。
+def suspects_left(claims, counts, sights, enough=None):
+    """聞ける話だけから、犯人でありうる者の集合。
 
-    使うのは3つ。全員の言い分（施設と刻の範囲）、施設の主の言う刻ごとの人数、
-    言い分に添えた「誰を見たか」（正直な者の言う分は本当。嘘をつく者の言う分は当てにならない）。
-    1通りに決まるなら、突きつける前に相手を読み切れる。
+    使うのは、全員の言い分（施設と刻の範囲）、施設の主の言う刻ごとの人数、言い分に添えた「誰を見たか」。
+    正直な者の言う「見た」「見知った顔は無かった」は本当で、嘘をつく者の言う分は当てにしない。
+    犯人は事件の刻にどこにも居ない。ほかの者は、言い分どおりか、同じ刻に別の施設に居たか、どこにも居なかった。
+    `enough` 人見つかったところで止める。
     """
-    import itertools
-    people = sorted(places)
-    found = []
-    for size in range(len(people) + 1):
-        for picked in itertools.combinations(people, size):
-            liars = set(picked)
-            if any(head_counts(places, liars, venue) != list(said) for venue, said in sorted(counts.items())):
+    people = sorted(claims)
+    found = set()
+    for culprit in people:
+        if not covers(claims[culprit][1], CRIME):
+            continue
+        rooms = [[None] if who == culprit else
+                 [claims[who][0]] + [venue for venue in sorted(counts) if venue != claims[who][0]] + [None]
+                 for who in people]
+        for picked in itertools.product(*rooms):
+            real = {who: (picked[index], claims[who][1]) for index, who in enumerate(people)}
+            if any(head_counts(real, venue) != list(said) for venue, said in counts.items()):
                 continue
-            fine = True
-            for who in people:
-                if who in liars:
-                    continue
-                seen = sights.get(who)
-                if seen is None:
-                    fine = not any(other != who and other not in liars and meets(places[who], places[other])
-                                   for other in people)
-                else:
-                    fine = seen not in liars and meets(places[who], places[seen])
-                if not fine:
-                    break
-            if fine:
-                found.append(liars)
+            if all(real[who][0] != claims[who][0] or honest_sight(real, who, sights.get(who)) for who in people):
+                found.add(culprit)
+                break
+        if enough is not None and len(found) >= enough:
+            break
     return found
 
 
-def _roles(rng, count):
+def honest_sight(real, who, seen):
+    """正直な者の「見た」の一言が、本当の居場所と合うか。`seen` が None なら、誰とも重なっていないこと。"""
+    if seen is not None:
+        return meets(real[who], real[seen])
+    return not any(other != who and meets(real[who], real[other]) for other in real)
+
+
+def short_bands(claims, counts, who):
+    """その者が挙げた刻のうち、言い分の人数が主の言う人数を上回る刻。"""
+    venue, span = claims[who]
+    said = head_counts(claims, venue)
+    return [band for band in range(BANDS) if covers(span, band) and said[band] > counts[venue][band]]
+
+
+def _roles(rng, count, venues):
     culprit = rng.randrange(count)
     heavy = rng.choice([i for i in range(count) if i != culprit])
     lies = {}
@@ -121,7 +155,8 @@ def _roles(rng, count):
         if who == culprit:
             slots = list(SLOTS)
         elif who == heavy:
-            slots = rng.sample(SLOTS, LIES_HEAVY)
+            # 濃い容疑者の居場所の嘘は、別の施設で裏が取れるものに限る。施設が1つの町では居場所を偽らせない
+            slots = rng.sample(SLOTS, LIES_HEAVY) if venues > 1 else [slot for slot in SLOTS if slot != "place"]
         else:
             slots = rng.sample(SLOTS, LIES_OTHER)
         for slot in slots:
@@ -129,23 +164,32 @@ def _roles(rng, count):
     return culprit, heavy, lies
 
 
-#: 特徴を振り直す回数の上限。
-TRAIT_ATTEMPTS = 200
-
-
 def _traits(rng, count, axes):
     """特徴を振る。役は見ない（役で配り方を縛ると、配り方から役が読める）。
 
-    全員が「その人物だけの特徴」を1つは持つまで振り直す。
+    全員に「その人物だけの特徴」を1つずつ先に決め、残りはほかの者のための値から引く。
     特徴1つで相手を言う話（店の話・品を見たという話）を、誰についても作れるようにしておく。
     嘘をつく者にだけ求めると、1人に決まる特徴の無い者は品で嘘をついていないと読める。
+    軸ごとに値を1つは残すので、配れるのは「値の数 - 1」の合計まで。足りなければ、決まらない人物が残る。
     """
+    marks = []
+    for axis in axes:
+        values = [value["id"] for value in axis["values"]]
+        marks += [(axis["id"], value) for value in rng.sample(values, len(values) - 1)]
+    # 軸が偏らないように混ぜてから配る
+    rng.shuffle(marks)
+    own = dict(zip(rng.sample(range(count), count), marks))
+    taken = set(own.values())
     traits = []
-    for _attempt in range(TRAIT_ATTEMPTS):
-        traits = [{axis["id"]: rng.choice([v["id"] for v in axis["values"]]) for axis in axes}
-                  for _who in range(count)]
-        if all(unique_trait(traits, who) for who in range(count)):
-            break
+    for who in range(count):
+        row = {}
+        for axis in axes:
+            if own.get(who, (None,))[0] == axis["id"]:
+                row[axis["id"]] = own[who][1]
+            else:
+                row[axis["id"]] = rng.choice([value["id"] for value in axis["values"]
+                                              if (axis["id"], value["id"]) not in taken])
+        traits.append(row)
     return traits
 
 
@@ -158,28 +202,72 @@ def unique_trait(traits, who):
     return found
 
 
-def _places(rng, count, lies, venues):
-    """place の供述を配る。戻り値は `(人物ごとの (施設, 刻の範囲), 人物ごとの見たと言う相手 か None)`。
+def _places(rng, count, culprit, heavy, lies, venues):
+    """居場所を配る。戻り値は `(言い分, 本当の居場所, 言い直しの居場所, 見たと言う相手)`。どれも人物ごとの表。
 
+    居場所は `(施設, 刻の範囲)` で、どこにも居なければ施設が None。
     正直な者は、同じ施設の同じ刻に本当に居合わせた相手を1人言う（居なければ言わない）。
+    その相手が別の施設に居たと言っていることもある。
     嘘をつく者は、言い分が重なる相手を見たと言うことがある。
     """
     if venues < 1:
         return None
+    claims = {who: (rng.randrange(venues), rng.choice(CRIME_SPANS if who in (culprit, heavy) else SPANS))
+              for who in range(count)}
+    named = sorted({venue for venue, _span in claims.values()})
+    if venues > 1 and len(named) < 2:
+        return None
     liars = {who for who in range(count) if (who, "place") in lies}
-    places = {who: (rng.randrange(venues), rng.choice(SPANS)) for who in range(count)}
+    real = {}
+    for who in range(count):
+        venue, span = claims[who]
+        if who in liars:
+            others = [other for other in named if other != venue]
+            alone = who == culprit or not others or (who != heavy and rng.random() < ALONE_CHANCE)
+            venue = None if alone else rng.choice(others)
+        real[who] = (venue, span)
+    back = {who: real[who][0] for who in liars}
+    # 犯人が騙る先は、事件の刻に黙っている者の居ない施設に限る。居ると人数が合ってしまい、嘘だと言えなくなる
+    open_to = [venue for venue in named if venue != claims[culprit][0] and not any(
+        who in liars and real[who][0] == venue and covers(real[who][1], CRIME) for who in range(count))]
+    if open_to and rng.random() < SECOND_LIE_CHANCE:
+        back[culprit] = rng.choice(open_to)
     sights = {}
     honest = [who for who in range(count) if who not in liars]
     for who in honest:
-        near = [other for other in honest if other != who and meets(places[who], places[other])]
+        near = [other for other in range(count) if other != who and meets(real[who], real[other])]
         sights[who] = rng.choice(near) if near else None
     chance = FALSE_SIGHT_CHANCE
     if honest:
-        chance = max(chance, min(1.0, FALSE_SIGHT_SCALE * sum(1 for who in honest if sights[who] is not None) / len(honest)))
+        chance = min(1.0, FALSE_SIGHT_SCALE * sum(1 for who in honest if sights[who] is not None) / len(honest))
     for who in sorted(liars):
-        near = [other for other in range(count) if other != who and meets(places[who], places[other])]
+        near = [other for other in range(count) if other != who and meets(claims[who], claims[other])]
         sights[who] = rng.choice(near) if near and rng.random() < chance else None
-    return places, sights
+    return claims, real, back, sights
+
+
+def _place_problems(claims, real, back, sights, liars):
+    """居場所の組が条件を満たしているか。満たしていない点の並び（空なら良い）。
+
+    食い違いは、どの順に崩していっても残っていること。
+    2人が互いの居た施設を挙げていると、ほかの嘘が崩れた後に人数が合い、残りの2人を疑う手がかりが無くなる。
+    """
+    counts = {venue: head_counts(real, venue) for venue in {named for named, _span in claims.values()}}
+    for who in sorted(liars):
+        venue, span = claims[who]
+        if not short_bands(claims, counts, who):
+            return ["居場所の嘘が、主の話と食い違わない"]
+        if not any(counts[venue][band] for band in range(BANDS) if covers(span, band)):
+            return ["誰も居なかった刻だけを挙げた嘘が在る"]
+    for size in range(1, len(liars)):
+        for left in itertools.combinations(sorted(liars), size):
+            told = {who: (back[who], claims[who][1]) if who in liars and who not in left else claims[who]
+                    for who in claims}
+            if not any(short_bands(told, counts, who) for who in left):
+                return ["ほかの嘘が崩れると、残りの嘘の食い違いが消える"]
+    if len(suspects_left(claims, counts, sights, enough=2)) < 2:
+        return ["話を聞いただけで犯人が決まる"]
+    return []
 
 
 def lay(rng, count, venues, shop, book):
@@ -193,7 +281,7 @@ def lay(rng, count, venues, shop, book):
         return None, "人数が足りない"
     ties, secrets = book.get("ties") or [], book.get("secrets") or {}
     axes = book.get("axes") or []
-    culprit, heavy, lies = _roles(rng, count)
+    culprit, heavy, lies = _roles(rng, count, venues)
     traits = _traits(rng, count, axes)
     if any(not unique_trait(traits, who) for who in range(count)):
         return None, "特徴1つで決まらない人物が居る"
@@ -203,20 +291,16 @@ def lay(rng, count, venues, shop, book):
         return None, "関わりの候補が足りない"
     tie_of = rng.sample([tie["id"] for tie in ties], count)
 
-    placed = _places(rng, count, lies, venues)
+    placed = _places(rng, count, culprit, heavy, lies, venues)
     if placed is None:
-        return None, "place の供述を配れない"
-    place_of, sight_of = placed
+        return None, "挙げられた施設が1つしか無い"
+    place_of, real_of, back_of, sight_of = placed
     place_liars = {who for who in range(count) if (who, "place") in lies}
+    problems = _place_problems(place_of, real_of, back_of, sight_of, place_liars)
+    if problems:
+        return None, problems[0]
     named = sorted({venue for venue, _span in place_of.values()})
-    count_of = {venue: head_counts(place_of, place_liars, venue) for venue in named}
-    # 居場所の嘘は、突きつける前に読み切れること。読みが割れる筋は、当てずっぽうで刻を使わせるだけになる
-    if readings(place_of, count_of, sight_of) != [place_liars]:
-        return None, "居場所の読みが1通りに決まらない"
-    # 嘘をつく者だけが挙げた枠ばかりだと、主の「誰も居なかった」と見比べるだけで全部決まる
-    if not any(any(count_of[place_of[who][0]][band] for band in range(BANDS) if covers(place_of[who][1], band))
-               for who in place_liars):
-        return None, "人数を見比べるだけで居場所の嘘が全部決まる"
+    count_of = {venue: head_counts(real_of, venue) for venue in named}
     cards = []
 
     def card(kind, breaks, **extra):
@@ -278,6 +362,8 @@ def lay(rng, count, venues, shop, book):
             entry = {"lie": lying, "by": lies.get((who, slot)), "yields": yields.get((who, slot))}
             if slot == "place":
                 entry["venue"], entry["span"] = place_of[who][0], list(place_of[who][1])
+                # `real` は本当に居た施設、`back` は言い直しで言う施設（None はどこにも居なかった）
+                entry["real"], entry["back"] = real_of[who][0], back_of.get(who)
                 seen = sight_of.get(who)
                 entry["saw"] = None
                 if seen is not None:
@@ -287,7 +373,9 @@ def lay(rng, count, venues, shop, book):
                 entry["tie"] = tie_of[who]
             if lying:
                 # 犯人も無実の者も同じ引き方にする。役で分けると、1本崩した時点で犯人かどうかが分かる
-                pool = [s["id"] for s in (secrets.get(slot) or [])]
+                # 居場所の事情は、別の施設に居たと言うものと、どこにも居なかったと言うものに分かれる
+                pool = [s["id"] for s in (secrets.get(slot) or [])
+                        if slot != "place" or bool(s.get("venue")) == (entry["back"] is not None)]
                 evades = not pool or rng.random() < EVADE_CHANCE
                 entry["secret"] = None if evades else rng.choice(pool)
             row[slot] = entry
@@ -345,7 +433,6 @@ def needs(plot, key, seen=None):
 
 def breaks_for(plot, who, count):
     """その人物の嘘を `count` 本崩すのに要る、崩す嘘の最少の本数。届かなければ None。"""
-    import itertools
     own = lies_of(plot, who)
     best = None
     for picked in itertools.combinations(own, count):
@@ -386,32 +473,51 @@ def check(plot, book):
             problems.append("関わりの嘘 {} が言い直し以外で崩れる".format(key))
     if any(not unique_trait(plot["traits"], who) for who in range(count)):
         problems.append("特徴1つで決まらない人物が居る")
-    places = {who: (row["place"]["venue"], tuple(row["place"]["span"]))
-              for who, row in enumerate(plot["statements"])}
-    place_liars = {who for who, row in enumerate(plot["statements"]) if row["place"]["lie"]}
-    sights = {who: (row["place"].get("saw") or {}).get("who") for who, row in enumerate(plot["statements"])}
+    rows = [row["place"] for row in plot["statements"]]
+    claims = {who: (row["venue"], tuple(row["span"])) for who, row in enumerate(rows)}
+    real = {who: (row["real"], tuple(row["span"])) for who, row in enumerate(rows)}
+    place_liars = {who for who, row in enumerate(rows) if row["lie"]}
+    sights = {who: (row.get("saw") or {}).get("who") for who, row in enumerate(rows)}
+    named = {venue for venue, _span in claims.values()}
+    if real[culprit][0] is not None or not covers(real[culprit][1], CRIME):
+        problems.append("犯人が、事件の刻にどこかの施設に居る")
+    if heavy in place_liars and not (real[heavy][0] in named and covers(real[heavy][1], CRIME)):
+        problems.append("濃い容疑者の居場所の裏が取れない")
+    for who, row in enumerate(rows):
+        if row["lie"] == (row["real"] == row["venue"]):
+            problems.append("人物 {} の居場所の嘘と、本当の居場所が合わない".format(who))
+        if row["real"] is not None and row["real"] not in named:
+            problems.append("人物 {} が、誰も挙げていない施設に居る".format(who))
+        if row["lie"] and who != culprit and row["back"] != row["real"]:
+            problems.append("人物 {} の言い直しが、本当の居場所と違う".format(who))
+    fake = rows[culprit]["back"]
+    if fake is not None and (fake == rows[culprit]["venue"] or fake not in named or any(
+            who in place_liars and real[who][0] == fake and covers(real[who][1], CRIME) for who in real)):
+        problems.append("犯人の騙る先で、人数の食い違いが出ない")
     counts = {}
     for card in plot["cards"]:
         if card["kind"] != VENUE:
             continue
         counts[card["venue"]] = card["counts"]
-        if list(card["counts"]) != head_counts(places, place_liars, card["venue"]):
-            problems.append("話 {} の人数が、正直な者の言い分と合わない".format(card["id"]))
+        if list(card["counts"]) != head_counts(real, card["venue"]):
+            problems.append("話 {} の人数が、本当に居た人数と合わない".format(card["id"]))
         if sorted(card["breaks"]) != [(who, "place") for who in sorted(place_liars)
-                                      if places[who][0] == card["venue"]]:
+                                      if claims[who][0] == card["venue"]]:
             problems.append("話 {} が崩す供述が、その施設を挙げた嘘と違う".format(card["id"]))
-    if sorted(counts) != sorted({venue for venue, _span in places.values()}):
+    if set(counts) != named:
         problems.append("挙げられた施設と、主の話の在る施設が違う")
     for who, seen in sorted(sights.items()):
-        saw = plot["statements"][who]["place"].get("saw")
-        if seen is None:
-            continue
-        if not meets(places[who], places[seen]) or (who not in place_liars and seen in place_liars):
-            problems.append("人物 {} の見たと言う相手が、居合わせていない".format(who))
-        if (saw["axis"], saw["value"]) not in unique_trait(plot["traits"], seen):
+        saw = rows[who].get("saw")
+        if who in place_liars:
+            if seen is not None and not meets(claims[who], claims[seen]):
+                problems.append("人物 {} の見たと言う相手と、言い分が重ならない".format(who))
+        elif not honest_sight(real, who, seen):
+            problems.append("人物 {} の見たという一言が、本当の居場所と合わない".format(who))
+        if seen is not None and (saw["axis"], saw["value"]) not in unique_trait(plot["traits"], seen):
             problems.append("人物 {} の見たと言う相手が、特徴1つで決まらない".format(who))
-    if not problems and readings(places, counts, sights) != [place_liars]:
-        problems.append("居場所の読みが1通りに決まらない")
+    if not problems:
+        back = {who: rows[who]["back"] for who in place_liars}
+        problems += _place_problems(claims, real, back, sights, place_liars)
     kinds = [row["tie"].get("tie") for row in plot["statements"]]
     if None in kinds or len(set(kinds)) != len(kinds):
         problems.append("関わりの種類が人物ごとに別でない")

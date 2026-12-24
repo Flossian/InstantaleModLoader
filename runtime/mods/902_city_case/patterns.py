@@ -20,7 +20,7 @@
 | ファイル | 何の候補か |
 |---|---|
 | `incidents.json` | 何が起きたか（盗み・付け火・毒盛り…）。文言と、AI に渡す説明 |
-| `traits.json` | 目撃される特徴の軸（髪・体格・服の色…）。1件ごとに何本か引いて使う |
+| `traits.json` | 目撃される特徴の軸（髪・体格・服の色…）。1件ごとに何本か引き、品を渡した相手の見分けに使う |
 | `venues.json` | あの晩の刻の呼び方と、居場所の供述・施設の主の話（刻ごとの客の数）の定型文 |
 | `talk.json` | 供述・それを崩す話・言い直しの定型文 |
 | `cast.json` | 下地の人物（AI を切ったときに使う顔ぶれ） |
@@ -76,8 +76,11 @@ def axes_wanted(suspects, cap=AXES_PER_CASE):
 
     （かつては双子。犯人と特徴が完全に一致する者。
     を1人置いていたので `人数 - 2` だった。双子は面白さに寄与しないので外した）
+
+    6人からは上限を1本増やす。全員に「その人物だけの特徴」を配る（`plot._traits`）ので、
+    値が2つしかない軸を引くと3本では足りない。
     """
-    return max(1, min(cap, int(suspects) - 1))
+    return max(1, min(cap + max(0, int(suspects) - 5), int(suspects) - 1))
 
 
 def _read(path, write=None):
@@ -219,7 +222,9 @@ NIGHT_LINES = (("only", ("{band}", "{place}")), ("range", ("{first}", "{last}", 
                ("saw", ("{trait}",)), ("saw_none", ()),
                ("counts", ("{place}", "{b0}", "{b1}", "{b2}", "{n0}", "{n1}", "{n2}")),
                ("counts_none", ("{place}",)))
-NIGHT_HINTS = ("saw_none_hints", "counts_none_hints")
+NIGHT_HINTS = ("saw_none_hints", "counts_none_hints", "alone_hints")
+#: 事件のあった刻。筋（`plot.CRIME`）と同じ。
+CRIME = 1
 
 
 def read_night(data, write=None):
@@ -238,8 +243,9 @@ def read_night(data, write=None):
         out[key] = [line for line in _texts(data.get(key), 120) if all(w in line for w in wanted)]
     for key in NIGHT_HINTS:
         out[key] = _texts(data.get(key), 24)
-    if not isinstance(out["crime"], int) or isinstance(out["crime"], bool) or not 0 <= out["crime"] < BANDS:
-        out["crime"] = None
+    if out["crime"] != CRIME and write:
+        write("patterns: venues.json crime is {!r}; the plot is laid around band {}".format(out["crime"], CRIME))
+    out["crime"] = CRIME
     # 刻の語が別の刻の語を含むと、文の中でどの刻かを見分けられない
     words = [band["word"] for band in bands]
     tangled = any(a != b and a in b for a in words for b in words)
@@ -281,13 +287,19 @@ def read_talk(data, write=None):
     out["secrets"], out["evasions"] = {}, {}
     for slot in TALK_BY_SLOT:
         out["secrets"][slot] = [
-            {"id": _text(row.get("id"), 40), "retort": _text(row.get("retort"), 120)}
+            {"id": _text(row.get("id"), 40), "retort": _text(row.get("retort"), 120),
+             "venue": "{place}" in row["retort"]}
             for row in (secrets.get(slot) or []) if isinstance(row, dict)
             and _text(row.get("id"), 40) and _text(row.get("retort"), 120)]
         out["evasions"][slot] = _texts(evasions.get(slot), 120)
     empty = [key for key, value in out.items() if not value] + [
         "{}.{}".format(key, slot) for key in ("secrets", "evasions") for slot in TALK_BY_SLOT
         if not out[key].get(slot)]
+    # 居場所の言い直しは、別の施設に居たと言う文と、どこにも居なかったと言う文の両方が要る
+    for key, texts in (("secrets", [row["retort"] for row in out["secrets"]["place"]]),
+                       ("evasions", out["evasions"]["place"])):
+        if len({"{place}" in text for text in texts}) == 1:
+            empty.append("{}.place ({} in some lines but not in others)".format(key, "{place}"))
     if empty:
         if write and any(data.get(key) for key in out):
             write("patterns: talk.json is missing {}".format(empty))

@@ -75,7 +75,8 @@ def compose(plot, book, rng, names, venue_names, victim, item, trait_words):
     `names` は人物の番号順の名前、`venue_names` は施設の番号から呼び方への表、
     `trait_words` は `(軸, 値)` から連体形の語（「黒髪の」）への表。
 
-    戻り値は `{"statements": 人物ごとの {種類: {"text", "retort"}}（居場所には `saw` も）, "cards": {話の id: 文},
+    戻り値は `{"statements": 人物ごとの {種類: {"text", "retort", "why"}}（居場所には `saw` も）, "cards": {話の id: 文},
+    `why` は言い直しのうち、ほかの者の話を継ぐ前の部分（決着の後の真相の画面に出す）。
     "miss": 人物ごとの一言, "confession": 人物ごとの一言}`。
     """
     talk = book["talk"]
@@ -104,7 +105,8 @@ def compose(plot, book, rng, names, venue_names, victim, item, trait_words):
                 text = ties[entry["tie"]]["deny"].format(victim=victim)
             else:
                 text = rng.choice(talk["deny_means"]).format(item=item)
-            out[slot] = {"text": text, "retort": retort_of(plot, book, rng, who, slot, cards)}
+            plain, retort = retort_of(plot, book, rng, who, slot, cards, venue_names)
+            out[slot] = {"text": text, "retort": retort, "why": plain}
             if sight is not None:
                 out[slot]["saw"] = sight
         statements.append(out)
@@ -113,16 +115,27 @@ def compose(plot, book, rng, names, venue_names, victim, item, trait_words):
             "confession": [rng.choice(talk["confess"]) for _who in names]}
 
 
-def retort_of(plot, book, rng, who, slot, card_texts):
-    """崩れたときの言い直し。正直な供述にも入れる（使われないが、AI への指定の形を揃える元になる）。"""
+def retort_of(plot, book, rng, who, slot, card_texts, venue_names):
+    """崩れたときの言い直し。正直な供述にも入れる（使われないが、AI への指定の形を揃える元になる）。
+
+    居場所の言い直しは、別の施設に居た（`back`）か、どこにも居なかったかを必ず言う。
+    戻り値は `(言い直しだけの文, 話の継ぎまで入れた文)`。
+    """
     talk = book["talk"]
     entry = plot["statements"][who][slot]
     secret = _by_id(talk["secrets"][slot]).get(entry.get("secret"))
-    line = secret["retort"] if secret else rng.choice(talk["evasions"][slot])
+    back = entry.get("back") if slot == "place" else None
+    pool = talk["evasions"][slot]
+    if slot == "place":
+        pool = [line for line in pool if ("{place}" in line) == (back is not None)]
+    line = secret["retort"] if secret else rng.choice(pool)
+    if back is not None:
+        line = line.format(place=venue_names[back])
+    plain = line
     if entry.get("yields"):
         joint = "" if line.endswith(("。", "！", "？", "…")) else "。"
         line = "{}{}{}".format(line, joint, rng.choice(talk["lead"]).format(fact=card_texts[entry["yields"]]))
-    return line
+    return plain, line
 
 
 def orders_for(plot, book, who, names, venue_names, victim, item, composed, trait_hints=None,
@@ -174,14 +187,24 @@ def orders_for(plot, book, who, names, venue_names, victim, item, composed, trai
                                  for hint in other.get("hints") or []
                                  if hint not in mine["text"] and hint not in say["also"]]
         # 言い直しから出る話は名前を言わない。関わりは種類の語、品は特徴の語で相手を言う
-        back = {"mean": mine["retort"], "must": [], "any": [], "avoid": list(others)}
+        back = {"mean": mine["retort"], "must": [], "any": [], "also": [], "avoid": list(others)}
+        if slot == "place":
+            # 言い直した居場所は、施設の主の話と見比べる。別の施設の名前や、言っていない刻が混ざると裏が取れない
+            first, last = entry["span"]
+            if entry.get("back") is not None:
+                back["must"] = [venue_names[entry["back"]]]
+            else:
+                back["also"] = list(night["alone_hints"])
+            back["avoid"] += [name for index, name in sorted(venue_names.items())
+                              if index not in (entry["venue"], entry.get("back")) and name not in mine["retort"]]
+            back["avoid"] += [word for index, word in enumerate(words) if not first <= index <= last]
         if entry.get("yields"):
             card = plot_mod.card_by_id(plot, entry["yields"])
             if card.get("tie"):
                 back["any"] = list(ties[card["tie"]].get("hints") or [])
             else:
                 key = (card["axis"], card["value"])
-                back["must"] = [item]
+                back["must"] = back["must"] + [item]
                 back["any"] = [word for word in trait_hints.get(key, ())
                                if not any(sex in word for sex in sex_words)]
                 back["avoid"] += list(sex_words) + [hint for other, hints in sorted(trait_hints.items())

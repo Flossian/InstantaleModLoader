@@ -7,9 +7,9 @@
 
   筋       … 役ごとの嘘の本数、嘘を崩す話が1つずつ在ること、犯人は3本・濃い容疑者は2本まで崩せること
   文       … 定型文が自分の検査を通ること、AI への指定に嘘かどうかが載らないこと
-  控え     … 聞く・手に入れる・突きつける・口を閉ざす・告発の判定・期限
+  控え     … 聞く・手に入れる・突きつける・口を閉ざす・覚え書き・名指しの判定・期限
   事件簿   … 信用の段と報酬、外した事件の真相が後から漏れること
-  通し     … 偽のゲームで、依頼を受けてから自白・誤認・打ち切りまで。人物と台帳が片付くこと
+  通し     … 偽のゲームで、依頼を受けてから名指し（自白・誤認）・打ち切りまで。人物と台帳が片付くこと
   LLM      … リクエストが分かれること、検査に落ちた1本だけ定型文になること、途切れた書き込みの続き
   名乗り   … mod.json の既定値とコードの定数が一致すること
 """
@@ -766,7 +766,7 @@ def rules_for(axes):
 print("[筋] 役ごとの嘘の本数と、嘘を崩す話が条件どおりに組まれる")
 rng = random.Random(902)
 TRIED = 0
-for count, venues, shop in ((4, 3, True), (4, 2, False), (3, 2, True), (3, 1, False), (5, 3, True)):
+for count, venues, shop in ((4, 3, True), (4, 2, False), (3, 2, True), (3, 1, False), (5, 3, True), (6, 3, True)):
     bad, unreachable, short = [], 0, 0
     for _round in range(200):
         axes = patterns_mod.draw_axes(BOOK, rng, patterns_mod.axes_wanted(count))
@@ -892,7 +892,7 @@ check("関わりの種類は否定の文に見分ける語を持つ",
           for tie in tie_ids.values()), tie_ids)
 
 # ================================================================== 控え
-print("\n[控え] 聞く・手に入れる・突きつける・告発する")
+print("\n[控え] 聞く・手に入れる・突きつける・名指しする")
 
 
 def mini_case():
@@ -939,15 +939,48 @@ out = case_mod.present(c1, "k1", "b", "place", day=1)
 check("嘘の供述は崩れ、言い直しから話が出る",
       out["result"] == "broken" and out["retort"] == "rp" and out["gained"]["id"] == "k3", out)
 check("崩れた供述にはもう突きつけられない", case_mod.present(c1, "k1", "b", "place", day=1)["result"] == "void")
-check("1本では告発が通らない", case_mod.judge(c1, "b") == case_mod.THIN)
+own = case_mod.OWN
+check("話を1つ置いただけでは、相手が誰でも名指しは通らない",
+      case_mod.judge(c1, "b", {"place": own}) == case_mod.THIN and case_mod.judge(c1, "a", {"tie": "k3"}) == case_mod.THIN)
+check("持っていない話・別の枠の話・施設の主の人数の話は、置いた数に入らない",
+      case_mod.placed_well(c1, "b", {"place": own, "tie": "k5", "means": "k3"}) == {"place": own}
+      and case_mod.placed_well(c1, "b", {"means": "k1"}) == {} and case_mod.proof_slot(case_mod.card_by_id(c1, "k1")) is None)
 case_mod.present(c1, "k2", "b", "means", day=1)
-check("2本崩した無実の者を告発すると誤認", case_mod.judge(c1, "b") == case_mod.MISTAKEN)
-check("崩していない犯人を告発しても通らない", case_mod.judge(c1, "a") == case_mod.THIN)
-case_mod.present(c1, "k1", "a", "place", day=1)
+check("2本崩した無実の者を名指しすると誤認",
+      case_mod.judge(c1, "b", {"place": own, "means": "k2"}) == case_mod.MISTAKEN
+      and case_mod.right_ones(c1, "b", {"place": own, "means": "k2"}) == [])
+out = case_mod.present(c1, "k1", "a", "place", day=1)
+check("犯人の供述も、無実の者の供述と同じ形で崩れる", set(out) == {"result", "slot", "retort", "gained", "silenced"}, out)
+check("犯人でも、合っている話が1つでは言い逃れられる",
+      case_mod.judge(c1, "a", {"place": own, "means": "k2"}) == case_mod.MISTAKEN)
+check("供述を崩していなくても、合う話を2つ置けば当たる",
+      case_mod.judge(c1, "a", {"place": own, "tie": "k3"}) == case_mod.SOLVED)
 case_mod.present(c1, "k3", "a", "tie", day=1)
-check("犯人を2本崩して告発すると解決", case_mod.judge(c1, "a") == case_mod.SOLVED)
 out = case_mod.present(c1, "k4", "a", "means", day=1)
-check("3本崩すと自白する", out["confessed"] and out["retort"] == "やった", out)
+check("3本崩しても、問い詰めの場では自白しない", out["result"] == "broken" and out["retort"] == "rm", out)
+FULL = {"place": own, "tie": "k3", "means": "k4"}
+check("3つとも合うのは犯人だけ", case_mod.right_ones(c1, "a", FULL) == ["place", "tie", "means"]
+      and case_mod.right_ones(c1, "b", FULL) == [])
+c_o = mini_case()
+c_o["crime_band"] = 1
+for who_o, span_o in (("a", [0, 1]), ("b", [1, 1]), ("c", [0, 0])):
+    case_mod.statement(c_o, who_o, "place")["span"] = span_o
+check("聞いていない相手の言い分は「機会」に置けない", not case_mod.open_at_crime(c_o, "c"))
+for who_o in ("a", "b", "c"):
+    case_mod.hear(c_o, who_o)
+check("事件の刻に居たと言う施設が崩れていなければ、「機会」に置けない", not case_mod.open_at_crime(c_o, "a"))
+check("事件の刻のことを言っていない者は、崩さなくても置ける", case_mod.open_at_crime(c_o, "c"))
+case_mod.obtain(c_o, "k1")
+case_mod.present(c_o, "k1", "b", "place", day=1)
+check("崩した居場所の供述は、無実の者のものでも置ける", case_mod.open_at_crime(c_o, "b"))
+check("覚え書きは押すたびに ？・○・×・無し と変わる",
+      [case_mod.next_mark(c_o, "a") for _n in range(5)] == ["?", "o", "x", None, "?"] and c_o["marks"] == {"a": "?"})
+c_b = mini_case()
+case_mod.hear(c_b, "a")
+case_mod.statement(c_b, "a", "place")["back"] = "bar"
+check("言い直しで言った施設は、崩れるまで行き先に出ない", "bar" not in case_mod.named_venues(c_b))
+case_mod.statement(c_b, "a", "place")["broken"] = True
+check("崩れたら、言い直しで言った施設も行き先に入る", case_mod.named_venues(c_b) == {"inn", "bar"})
 check("無実の者は3本に届かない", all(sum(1 for e in s["statements"] if e["lie"]) < 3
                                for s in c1["suspects"] if s["id"] != "a"))
 c2 = mini_case()
@@ -957,8 +990,8 @@ for _n in range(case_mod.ALARM_LIMIT - 1):
     case_mod.present(c2, "k2", "c", "tie", day=3)
 check("上限の手前では口を閉ざさない", case_mod.can_confront(c2, "c", 3))
 out = case_mod.present(c2, "k2", "c", "tie", day=3)
-check("的外れを重ねると口を閉ざす", out["silenced"] and not case_mod.can_confront(c2, "c", 4), out)
-check("日数が経てばまた話す", case_mod.can_confront(c2, "c", 3 + case_mod.SILENT_DAYS))
+check("的外れを重ねると、その日は口を閉ざす", out["silenced"] and not case_mod.can_confront(c2, "c", 3), out)
+check("日が替わればまた話す", case_mod.SILENT_DAYS == 1 and case_mod.can_confront(c2, "c", 4))
 check("期限の前は動かない", not case_mod.strike_due(c2, 10) and case_mod.days_left(c2, 4) == 7)
 check("期限が来たら犯人がもう一度動く",
       case_mod.strike_due(c2, 11) and case_mod.strike(c2, 11, 10) == 1 and c2["deadline"] == 21)
@@ -972,7 +1005,8 @@ rb = record_mod.empty()
 check("最初はよそ者で等倍", record_mod.rank_of(rb)["name"] == "よそ者" and record_mod.reward_for(500, rb) == 500)
 check("期限を過ぎるたびに報酬が減り、下限で止まる",
       record_mod.reward_for(500, rb, 1) == 400 and record_mod.reward_for(500, rb, 9) == 200)
-case_mod.close(c1, "a", case_mod.SOLVED, case_mod.CONFESSED)
+case_mod.close(c1, "a", case_mod.SOLVED, case_mod.CONFESSED, FULL)
+check("決着の控えに、置いた話と合っていた枠が残る", c1["placed"] == FULL and len(c1["right"]) == 3)
 entry, change = record_mod.add(rb, c1, {"a": "甲", "b": "乙", "c": "丙"}, day=5, reward=500, town="町")
 check("自白させると信用が上がる", change == record_mod.GAIN_CONFESSED and rb["trust"] == change, rb)
 check("段が上がると報酬に倍率が掛かる", record_mod.rank_of(rb)["index"] == 1 and record_mod.reward_for(500, rb) == 550)
@@ -989,8 +1023,16 @@ check("画面の中身も、漏れる前は真犯人を出さない",
 check("信用は 0 より下がらない",
       record_mod.add(record_mod.empty(), c3, {}, day=1)[1] < 0 and record_mod.trust_of({"trust": -5}) == 0)
 shown = view_mod.build(c2, rb, names={"a": "甲", "b": "乙", "c": "丙"}, day=4)
-check("画面の中身に、嘘かどうかと崩す先が入らない",
-      "lie" not in json.dumps(shown) and "breaks" not in json.dumps(shown))
+HIDDEN_WORDS = ('"lie"', "breaks", "real", "culprit\": true")
+def leaks(model):
+    """画面の中身のうち、進行中の事件の部分に混ざってはならない語。"""
+    said = json.dumps({key: value for key, value in model.items() if key != "records"}, ensure_ascii=False)
+    return [word for word in HIDDEN_WORDS if word in said]
+
+
+check("画面の中身に、嘘かどうかと崩す先と本当の居場所が入らない", leaks(shown) == [], leaks(shown))
+check("名指しの画面の中身にも入らない",
+      leaks(view_mod.build(c2, rb, names={"a": "甲", "b": "乙", "c": "丙"}, day=4, naming=True)) == [])
 check("聞いていない相手の供述は画面に出さない",
       [len(row["statements"]) for row in shown["suspects"]] == [0, 0, 3], shown["suspects"])
 
@@ -1018,7 +1060,8 @@ class FakeWidget:
         self.x = self.y = 0
         self.width = self.height = 100
         self.pos, self.size, self.texture_size = (0, 0), (100, 100), (10, 10)
-        self.text = ""
+        self.text, self.text_size, self.padding = "", (None, None), 0
+        self.font_name, self.font_size = "", 1
         self.__dict__.update(kwargs)
 
     def add_widget(self, widget):
@@ -1078,7 +1121,10 @@ def install_fake_widgets():
     clock = types.ModuleType("kivy.clock")
     clock.Clock = types.SimpleNamespace(create_trigger=lambda fn, _delay=0: (lambda *a: fn()),
                                         schedule_once=lambda fn, _delay=0: fn(0))
-    for module in (behaviors, graphics, utils, clock):
+    core, core_text = types.ModuleType("kivy.core"), types.ModuleType("kivy.core.text")
+    # 折り返しの組み（`panels.kinsoku`）が字の幅を測る部品。幅 0 と答えるので、文は折り返されない。
+    core_text.Label = type("Label", (), {"__init__": lambda self, **_kw: None, "get_extents": lambda self, _text: (0, 0)})
+    for module in (behaviors, graphics, utils, clock, core, core_text):
         sys.modules[module.__name__] = module
         made.append(module.__name__)
     return made
@@ -1159,7 +1205,7 @@ try:
     check("崩れた供述はもう押せない", not any("「p」" in texts_in(row) for row in press_rows(shown)))
     row_with(shown, "宿の様子").fire()
     row_with(shown, "「t」").fire()
-    check("入口が None を返したら（決着）画面を閉じる", shown.opened is False and len(calls) == 3, calls)
+    check("入口が None を返したら（事件がもう無い）画面を閉じる", shown.opened is False and len(calls) == 3, calls)
     nc = mini_case()
     nc["bands"], nc["crime_band"] = ["宵", "夜半", "明け方"], 1
     NC_SPANS = {"a": [0, 1], "b": [1, 1], "c": [1, 2]}
@@ -1167,27 +1213,50 @@ try:
         said = suspect["statements"][0]
         said.update({"at": "宿屋" if said["venue"] == "inn" else "酒場", "span": NC_SPANS[suspect["id"]],
                      "saw": "見た" + suspect["id"]})
+    # 本当の居場所: a はどこにも居ない（言い直しでは酒場を騙る）、b は酒場、c は言い分どおり酒場
+    case_mod.statement(nc, "a", "place").update({"real": None, "real_at": "", "back": "bar", "back_at": "酒場", "why": "嘘の訳a"})
+    case_mod.statement(nc, "b", "place").update({"real": "bar", "real_at": "酒場", "back": "bar", "back_at": "酒場", "why": "嘘の訳b"})
+    case_mod.statement(nc, "c", "place").update({"real": "bar", "real_at": "酒場", "back": None, "back_at": "", "why": ""})
     nc["cards"][0].update({"place": "宿屋", "counts": [0, 0, 0]})
+    nc["cards"].append({"id": "k9", "kind": "venue", "text": "酒場の様子", "source": "酒場　主", "owner": "13", "venue": "bar",
+                        "breaks": [], "giver": None, "have": False, "place": "酒場", "counts": [0, 2, 1]})
     table = view_mod.night_of(nc, SC_NAMES, {})
     check("供述を聞く前は、言い分も施設も表に出ない",
           all(row["span"] is None for row in table["people"]) and table["venues"] == [])
-    for npc in ("a", "b", "c"):
+    case_mod.hear(nc, "c")
+    case_mod.obtain(nc, "k9")
+    check("全員の話を聞くまでは、黙っている者の居る枠を出さない",
+          view_mod.night_of(nc, SC_NAMES, {})["clashes"] == [] and not view_mod.night_of(nc, SC_NAMES, {})["everyone"])
+    for npc in ("a", "b"):
         case_mod.hear(nc, npc)
     table = view_mod.night_of(nc, SC_NAMES, {})
     check("聞いた言い分が、施設と刻の範囲つきで並ぶ",
           [row["span"] for row in table["people"]] == [[0, 1], [1, 1], [1, 2]]
           and [row["name"] for row in table["venues"]] == ["宿屋", "酒場"], table)
-    check("主の話を聞く前は、人数も食い違いも出ない", not table["venues"][0]["have"] and table["clashes"] == [])
+    check("主の話を聞く前は、その施設の人数も食い違いも出ない",
+          not table["venues"][0]["have"] and [c["place"] for c in table["clashes"]] == ["酒場"], table["clashes"])
     case_mod.obtain(nc, "k1")
     table = view_mod.night_of(nc, SC_NAMES, {})
-    check("言い分の人数が主の言う人数より多い枠が、食い違いに出る",
-          [(c["band"], c["claimed"], c["said"]) for c in table["clashes"]] == [("宵", 1, 0), ("夜半", 2, 0)],
+    check("言い分が多い枠は赤、主の言う人数が多い枠は青の食い違いに出る",
+          [(c["band"], c["place"], c["claimed"], c["said"], c["kind"]) for c in table["clashes"]]
+          == [("宵", "宿屋", 1, 0, "short"), ("夜半", "宿屋", 2, 0, "short"), ("夜半", "酒場", 1, 2, "extra")],
           table["clashes"])
-    check("表の中身に、嘘かどうかと崩す話は載らない", "lie" not in json.dumps(table) and "breaks" not in json.dumps(table))
+    check("表の中身に、嘘かどうかと本当の居場所は載らない",
+          not any(word in json.dumps(table) for word in ('"lie"', "breaks", "real", "back")), table)
+    case_mod.present(nc, "k1", "b", "place", day=1)
+    table = view_mod.night_of(nc, SC_NAMES, {})
+    check("崩れた供述は、言い直した施設で数え直す（黙っていた者が名乗ると青が消える）",
+          [(c["place"], c["claimed"], c["said"], c["kind"]) for c in table["clashes"]]
+          == [("宿屋", 1, 0, "short"), ("宿屋", 1, 0, "short")], table["clashes"])
+    row_b = table["people"][1]
+    check("崩れた者の行は、言い直した施設と取り下げた施設を持つ", (row_b["place"], row_b["dropped"]) == ("酒場", "宿屋"), row_b)
     case_mod.present(nc, "k1", "a", "place", day=1)
     table = view_mod.night_of(nc, SC_NAMES, {})
-    check("崩れた供述は言い分の人数に数えない",
-          [(c["band"], c["claimed"], c["said"]) for c in table["clashes"]] == [("夜半", 1, 0)], table["clashes"])
+    check("犯人が別の施設を騙ると、そこの人数が合わなくなる",
+          ("夜半", "酒場", 3, 2, "short") in [(c["band"], c["place"], c["claimed"], c["said"], c["kind"])
+                                          for c in table["clashes"]], table["clashes"])
+    for npc in ("a",):
+        case_mod.statement(nc, npc, "place")["broken"] = False
     nc["cards"][0]["source"] = "宿屋　主人"
     check("施設の行の出どころは主の名前だけ（施設の名前を重ねない）",
           view_mod.night_of(nc, SC_NAMES, {})["venues"][0]["source"] == "主人")
@@ -1206,8 +1275,80 @@ try:
     row_with(shown, "あの晩").fire()
     seen = texts_in(shown)
     check("「あの晩」の表に、言い分・居合わせた相手の一言・主の言う人数・食い違いが出る",
-          "宿屋" in seen and "見たb" in seen and window_mod.NIGHT_CRIME in seen and "言い分は 1人" in seen
-          and "夜半の宿屋" in seen and window_mod.NIGHT_NOT_ASKED in seen and "rp" not in seen, seen[:400])
+          "宿屋" in seen and "見たa" in seen and window_mod.NIGHT_CRIME in seen and "言い分は 1人" in seen
+          and "夜半の宿屋" in seen and "「宿屋に居た」は取り下げた" in seen and "rp" not in seen, seen[:400])
+    check("表は、夜半の居場所が在るかどうかを言わない", "裏" not in seen and "怪しい" not in seen)
+    shown.dismiss()
+
+    turned = []
+
+    def on_mark(npc_id):
+        turned.append(npc_id)
+        case_mod.next_mark(nc, npc_id)
+        return view_mod.build(nc, rb, names=SC_NAMES, day=2, accuse_at="ギルド", tab=view_mod.NIGHT)
+    shown = window_mod.open_window(fake_app, on_mark(nc["suspects"][0]["id"]), on_mark=on_mark)
+    turned[:] = []
+    next(row for row in press_rows(shown) if texts_in(row).strip() == "？").fire()
+    check("覚え書きを押すと印が進む", turned == ["a"] and "○" in texts_in(shown), (turned, texts_in(shown)[:300]))
+    shown.dismiss()
+
+    named = []
+
+    def on_name(npc_id, placed):
+        named.append((npc_id, placed))
+        return None
+    case_mod.obtain(nc, "k2")
+    case_mod.present(nc, "k1", "a", "place", day=1)
+    shown = window_mod.open_window(fake_app, view_mod.build(nc, rb, names=SC_NAMES, day=2, naming=True), on_mark=on_mark,
+                                   on_name=on_name)
+    seen = texts_in(shown)
+    check("名指しの画面に、3つの枠と結果の表が出る",
+          all(word in seen for word in ("機会", "動機", "品", window_mod.STAKE_ALL, window_mod.STAKE_NONE,
+                                        window_mod.NAMING_PICK)), seen[:400])
+    portraits = [row for row in press_rows(shown) if texts_in(row).strip() == ""]
+    portraits[0].fire()
+    check("相手を選ぶと、置く話の数を促す", "話を 2つ以上置く" in texts_in(shown), texts_in(shown)[-300:])
+    row_with(shown, "甲の言い分").fire()
+    row_with(shown, "a の関わり").fire()
+    seen = texts_in(shown)
+    check("2つ置くと名指しできる。合っているかは出ない",
+          "甲を名指しする（置いた話 2つ）" in seen and window_mod.TRUTH_WRONG not in seen, seen[-300:])
+    row_with(shown, "を名指しする").fire()
+    check("1回目の押下では決めない", named == [] and window_mod.NAMING_SURE in texts_in(shown), named)
+    row_with(shown, window_mod.NAMING_SURE).fire()
+    check("2回目で名指しし、画面を閉じる",
+          named == [("a", {"place": case_mod.OWN, "tie": "k3"})] and shown.opened is False, named)
+
+    tr = json.loads(json.dumps(nc))
+    case_mod.close(tr, "a", case_mod.SOLVED, case_mod.ACCUSED, {"place": case_mod.OWN, "tie": "k3"})
+    tr_book = record_mod.empty()
+    record_mod.add(tr_book, tr, SC_NAMES, day=4, reward=500)
+    truth = tr_book["cases"][0]["truth"]
+    check("真相に、本当の居場所と決め手が残る",
+          [(p["name"], p["said"], p["at"], p["lie"]) for p in truth["people"]]
+          == [("甲", "宿屋", "", True), ("乙", "宿屋", "酒場", True), ("丙", "酒場", "酒場", False)]
+          and [(p["slot"], p["placed"], p["right"]) for p in truth["proofs"]]
+          == [("place", True, True), ("tie", True, True), ("means", False, False)], truth)
+    shown = window_mod.open_window(fake_app, view_mod.build(case_mod.empty(), tr_book, day=4, replay=True))
+    seen = texts_in(shown)
+    check("決着の直後は、真相の画面で開く",
+          window_mod.TRUTH_PROOFS in seen and window_mod.TRUTH_CRIME in seen and "嘘の訳b" in seen
+          and "事件の場に立っていた" in seen, seen[:400])
+    row_with(shown, window_mod.TRUTH_BACK).fire()
+    check("事件簿へ戻れて、事件簿からまた開ける", window_mod.TRUTH_BUTTON in texts_in(shown))
+    row_with(shown, window_mod.TRUTH_BUTTON).fire()
+    check("事件簿から真相を開ける", window_mod.TRUTH_PROOFS in texts_in(shown))
+    shown.dismiss()
+    case_mod.close(tr, "b", case_mod.MISTAKEN, case_mod.ACCUSED, {"place": case_mod.OWN, "means": "k2"})
+    record_mod.add(tr_book, tr, SC_NAMES, day=4)
+    check("外した事件の真相は、漏れるまで画面の中身にも入らない",
+          view_mod.record_rows(tr_book, 4)[0]["truth"] is None
+          and view_mod.record_rows(tr_book, 4 + record_mod.REVEAL_DAYS)[0]["truth"] is not None)
+    old_book = {"cases": [dict(tr_book["cases"][0])], "trust": 1}
+    del old_book["cases"][0]["truth"]
+    shown = window_mod.open_window(fake_app, view_mod.build(case_mod.empty(), old_book, day=9, replay=True))
+    check("前の版の記録（真相を写していない）でも事件簿は開く",
+          window_mod.TRUTH_BUTTON not in texts_in(shown) and "ギルドの信用" in texts_in(shown))
     shown.dismiss()
     idle = window_mod.open_window(fake_app, view_mod.build(case_mod.empty(), record_mod.empty()))
     check("事件も記録も無いときは、その旨だけを出す", window_mod.NO_CASE in texts_in(idle))
@@ -1221,7 +1362,7 @@ try:
               "Evidence" in seen and "Where to ask" in seen and "That Night" in seen and "手に入れた話" not in seen,
               seen[:400])
         check("英語では供述の種類の呼び方と崩した供述の数が英語になる",
-              "Whereabouts that night" in seen and "Accusation" in seen and "from 2 broken statements" in seen,
+              "Whereabouts that night" in seen and "Naming" in seen and "with 2 or more accounts" in seen,
               seen[:400])
         row_with(shown, "Casebook").fire()
         seen = texts_in(shown)
@@ -1236,14 +1377,13 @@ try:
               "No contradiction" in seen and '乙: "r"' in seen and "The day changed" in seen, seen[:400])
         shown.dismiss()
         check("英語ではボタンの文言と接頭辞が揃う",
-              mod.t(mod.ACCUSE_ONE_LABEL, name="甲", count=2) == "Accuse: 甲 (broken statements: 2)"
-              and mod.t(mod.ACCUSE_ONE_LABEL, name="甲", count=2).startswith(mod.t(mod.ACCUSE_ONE_PREFIX))
+              mod.t(mod.NAME_LABEL) == "Name the culprit"
               and mod.t(mod.CONFRONT_LABEL, name="甲").startswith(mod.t(mod.CONFRONT_PREFIX)))
         check("英語の世界でも、会話に差し込む供述の種類の呼び方は原文のまま",
               view_mod.SLOT_LABELS["place"] == "あの晩の居場所")
         check("掃除の文言に原文と英語の訳の両方が入る",
               mod.START_LABEL in mod.our_labels() and "Hear an intriguing rumor" in mod.our_labels()
-              and "Accuse: " in mod.our_labels())
+              and "Name the culprit" in mod.our_labels())
     check("日本語では原文のまま", mod.t(mod.CONFRONT_LABEL, name="甲") == "問い詰める ― 甲"
           and "Hear an intriguing rumor" in mod.our_labels())
 finally:
@@ -1252,13 +1392,14 @@ finally:
     window_mod._CLASSES.clear()
 
 # ================================================================== 通し（LLM なし）
-print("\n[通し] ギルドで受けて、聞き込み、突きつけて自白させる（定型文）")
+print("\n[通し] ギルドで受けて、聞き込み、突きつけて、名指しする（定型文）")
 OPENED = []
 
 
 class FakeView:
-    def __init__(self, model, on_present, on_dismiss):
+    def __init__(self, model, on_present, on_dismiss, on_mark=None, on_name=None):
         self.model, self.on_present, self.on_dismiss, self.open = model, on_present, on_dismiss, True
+        self.on_mark, self.on_name = on_mark, on_name
 
     def dismiss(self):
         if self.open:
@@ -1267,8 +1408,8 @@ class FakeView:
                 self.on_dismiss()
 
 
-def fake_open_window(app, model, *, on_present=None, on_dismiss=None, write=None):
-    view = FakeView(model, on_present, on_dismiss)
+def fake_open_window(app, model, *, on_present=None, on_mark=None, on_name=None, on_dismiss=None, write=None):
+    view = FakeView(model, on_present, on_dismiss, on_mark, on_name)
     OPENED.append(view)
     return view
 
@@ -1308,7 +1449,7 @@ def ask(ctx, app, npc_id):
 
 
 def confront(ctx, app, places, case, card_id, npc_id, slot):
-    """相手の居る施設で「問い詰める」を押し、話を突きつける。戻り値は描き直しの中身（決着なら None）。"""
+    """相手の居る施設で「問い詰める」を押し、話を突きつける。戻り値は描き直しの中身。"""
     visit(ctx, app, where_is(places, npc_id))
     label = mod.CONFRONT_LABEL.format(name=app.world.characters[str(npc_id)].name)
     press(ctx, app, label)
@@ -1317,10 +1458,37 @@ def confront(ctx, app, places, case, card_id, npc_id, slot):
     return out
 
 
-def play_to(ctx, app, places, stop=None, spare=None):
+def proofs_for(case, npc_id):
+    """その相手の供述を崩す話を、名指しの枠に当てはめたもの（持っている分だけ）。"""
+    placed = {"place": case_mod.OWN} if case_mod.open_at_crime(case, npc_id) else {}
+    for card in case_mod.held(case):
+        for who, slot in card["breaks"]:
+            if who == str(npc_id) and slot != "place":
+                placed[slot] = card["id"]
+    return placed
+
+
+def name_at_guild(ctx, app, places, npc_id, placed):
+    """ギルドで「犯人を名指しする」を押し、枠に話を置いて名指しする。"""
+    visit(ctx, app, places["guild"])
+    press(ctx, app, mod.NAME_LABEL)
+    out = OPENED[-1].on_name(str(npc_id), placed)
+    settle_clock()
+    return out
+
+
+def quit_case(ctx, app, places):
+    """ギルドで手を引く（確かめの画面を通る）。"""
+    visit(ctx, app, places["guild"])
+    press(ctx, app, mod.QUIT_LABEL)
+    refresh_for(ctx, app)
+    press(ctx, app, mod.GIVE_UP_LABEL)
+
+
+def play_to(ctx, app, places, stop=None):
     """控えの答えを見ながら最後まで遊ぶ。`stop(case)` が真になったらそこで止める。
 
-    `spare` を渡すと、その相手の3本目は崩さない（自白させずに進める）。進めなくなったら、そこで返す。
+    全部の嘘を崩したら、ギルドで犯人を名指しする。
     """
     for _step in range(60):
         case = case_of(ctx)
@@ -1336,17 +1504,18 @@ def play_to(ctx, app, places, stop=None, spare=None):
         moved = False
         for card in case_mod.held(case):
             for npc_id, slot in card["breaks"]:
-                if not case_mod.statement(case, npc_id, slot)["broken"] and not (
-                        npc_id == spare and case_mod.broken_count(case, npc_id) >= 2):
+                if not case_mod.statement(case, npc_id, slot)["broken"]:
                     confront(ctx, app, places, case, card["id"], npc_id, slot)
                     moved = True
                     break
             if moved:
                 break
         if not moved and not case_mod.waiting_owners(case_of(ctx)):
-            if spare is not None:
-                return case_of(ctx)
-            raise AssertionError("stuck: nothing left to present")
+            case = case_of(ctx)
+            placed = proofs_for(case, case["culprit"])
+            if len(placed) != 3:
+                raise AssertionError("stuck: the culprit is not proven: {}".format(placed))
+            name_at_guild(ctx, app, places, case["culprit"], placed)
     raise AssertionError("the case did not end")
 
 
@@ -1388,8 +1557,8 @@ check("事件の開始でゲームを保存する", app.saves >= 1, app.saves)
 check("あらましと容疑者の居場所を本文に出す",
       any(mod.ROSTER_HEAD_TEXT in str(t) for t in app.texts) and any(mod.NOTED_TEXT in str(t) for t in app.texts))
 visit(ctx, app, places["guild"])
-check("進行中はギルドに告発と手帳が出て、噂は出ない",
-      mod.ACCUSE_LABEL in app.labels() and mod.NOTEBOOK_LABEL in app.labels()
+check("進行中はギルドに名指し・手帳・手を引くが出て、噂は出ない",
+      all(label in app.labels() for label in (mod.NAME_LABEL, mod.NOTEBOOK_LABEL, mod.QUIT_LABEL))
       and mod.START_LABEL not in app.labels(), app.labels())
 
 first = case["suspects"][0]
@@ -1417,8 +1586,17 @@ named = owner_card["venue"] in case_mod.named_venues(case)
 check("施設の主は、その施設を挙げた供述を聞いた後にだけ様子を語る",
       (owner_card["text"].rstrip("。") in str(told[-1] if isinstance(told, list) else told)) == named, told)
 
+before_mark = case_of(ctx)
+visit(ctx, app, places["guild"])
+press(ctx, app, mod.NOTEBOOK_LABEL)
+marked = OPENED[-1].on_mark(first["id"])
+check("手帳で付けた覚え書きが控えに残り、刻は過ぎない",
+      case_of(ctx)["marks"] == {first["id"]: "?"} and marked["suspects"][0]["mark"] == "?"
+      and case_of(ctx).get("ticks") == before_mark.get("ticks"), case_of(ctx)["marks"])
+broke_all = play_to(ctx, app, places, stop=lambda found: case_mod.broken_count(found, found["culprit"]) >= 3)
+check("犯人の3本を崩しただけでは決着しない", case_mod.is_active(broke_all) and "confessed" not in str(broke_all["stage"]))
 final = play_to(ctx, app, places)
-check("最後まで崩すと事件が閉じる", not case_mod.is_active(final), final.get("stage"))
+check("名指しすると事件が閉じる", not case_mod.is_active(final), final.get("stage"))
 check("控えは空に戻る", final == case_mod.empty(), final)
 book = book_of_playthrough(ctx)
 check("事件簿に解決（自白）として残る",
@@ -1437,78 +1615,67 @@ check("調べた刻のぶんだけ暦が進む", sum(app.elapsed) == app.world.d
 check("容疑者は全員、世界から消える", set(app.world.characters) == before_npcs,
       set(app.world.characters) - before_npcs)
 check("台帳も空に戻る", cast_of(ctx) == [], cast_of(ctx))
-check("決着の画面は閉じる", not OPENED[-1].open)
+check("名指しの画面は閉じ、あの晩の真相が開く",
+      not OPENED[-2].open and OPENED[-1].open and OPENED[-1].model["replay"] == 0
+      and OPENED[-1].model["records"][0]["truth"] is not None, OPENED[-1].model.get("replay"))
+OPENED[-1].dismiss()
 check("例外が出ていない", not ctx.errors, ctx.errors)
 visit(ctx, app, places["guild"])
 check("決着の後は、また噂を聞ける", mod.START_LABEL in app.labels(), app.labels())
 
-# ---------------------------------------------------------------- 誤認・足りない告発・打ち切り・期限
-print("\n[告発] 2本崩した無実の者を告発すると誤認になる")
+# ---------------------------------------------------------------- 誤認・足りない名指し・打ち切り・期限
+print("\n[名指し] 無実の者を名指しすると誤認になる")
 press(ctx, app, mod.START_LABEL)
-case = case_of(ctx)
-heavy = next(s["id"] for s in case["suspects"]
-             if s["id"] != case["culprit"] and sum(1 for e in s["statements"] if e["lie"]) == 2)
-visit(ctx, app, places["guild"])
-press(ctx, app, mod.ACCUSE_LABEL)
-refresh_for(ctx, app)
-check("告発の画面に容疑者が並ぶ",
-      sum(1 for label in app.labels() if str(label).startswith(mod.ACCUSE_ONE_PREFIX)) == mod.SUSPECT_COUNT,
-      app.labels())
-press_mark(ctx, app, mod.ACCUSE_PREFIX + heavy)
-check("崩していない相手の告発は通らず、事件は続く",
-      case_mod.is_active(case_of(ctx)) and case_of(ctx)["thin"] == 1
+out_n = name_at_guild(ctx, app, places, case_of(ctx)["culprit"], {})
+check("話を置かない名指しは通らず、事件は続く",
+      case_mod.is_active(case_of(ctx)) and case_of(ctx)["thin"] == 1 and out_n["naming"]
       and any(mod.THIN_TEXT in str(t) for t in app.texts))
-press(ctx, app, mod.LEAVE_LABEL)
-refresh_for(ctx, app)
-app.world.days_elapsed = 3 + 3 + mod.DEADLINE_DAYS + 1
+app.world.days_elapsed = 3 + 3 + mod.DEADLINE_DAYS + 20
 visit(ctx, app, places["guild"])
 case = case_of(ctx)
 check("期限を過ぎると犯人がもう一度動く",
       case["strikes"] == 1 and any("また起きた" in str(t) for t in app.texts), case.get("strikes"))
 visit(ctx, app, places["guild"])
 check("同じ期限では二度数えない", case_of(ctx)["strikes"] == 1)
-def heavy_of(found):
-    return next(s["id"] for s in found["suspects"]
-                if s["id"] != found["culprit"] and sum(1 for e in s["statements"] if e["lie"]) == 2)
-
-
-# 濃い容疑者の2本目が犯人の3本目の言い直しからしか出ない筋では、自白のほうが先になる。
-# そういう筋に当たったら打ち切って、次の事件で試す
-for _try in range(40):
-    case = case_of(ctx)
-    heavy = heavy_of(case)
-    play_to(ctx, app, places, stop=lambda found: case_mod.broken_count(found, heavy) >= 2, spare=case["culprit"])
-    if case_mod.broken_count(case_of(ctx), heavy) >= 2:
-        break
-    visit(ctx, app, places["guild"])
-    press(ctx, app, mod.ACCUSE_LABEL)
-    refresh_for(ctx, app)
-    press(ctx, app, mod.GIVE_UP_LABEL)
-    visit(ctx, app, places["guild"])
-    press(ctx, app, mod.START_LABEL)
-check("濃い容疑者は2本まで崩せる", case_mod.broken_count(case_of(ctx), heavy) == 2)
+heavy = next(s["id"] for s in case["suspects"]
+             if s["id"] != case["culprit"] and sum(1 for e in s["statements"] if e["lie"]) == 2)
+play_to(ctx, app, places, stop=lambda found: case_mod.broken_count(found, heavy) >= 2)
+case = case_of(ctx)
+placed_h = proofs_for(case, heavy)
+for card in case_mod.held(case):         # 居場所が崩れていない筋では、ほかの者の話を置いて2つにする
+    if len(placed_h) < 2 and case_mod.proof_slot(card):
+        placed_h.setdefault(case_mod.proof_slot(card), card["id"])
+check("濃い容疑者は2本まで崩せて、名指しもできる",
+      case_mod.broken_count(case, heavy) == 2 and len(placed_h) >= 2, placed_h)
 trust_then = book_of_playthrough(ctx)["trust"]
 gold_before = app.player.gold
 visit(ctx, app, places["guild"])
 strikes_then = case_of(ctx)["strikes"]     # ギルドへ戻った時点で日が替わり、期限を過ぎることがある
-press(ctx, app, mod.ACCUSE_LABEL)
-refresh_for(ctx, app)
-press_mark(ctx, app, mod.ACCUSE_PREFIX + heavy)
+opened_then = len(OPENED)
+name_at_guild(ctx, app, places, heavy, placed_h)
 book = book_of_playthrough(ctx)
 check("誤認として閉じる",
       not case_mod.is_active(case_of(ctx)) and book["cases"][-1]["verdict"] == case_mod.MISTAKEN, book["cases"][-1])
 check("誤認では報酬が出ず、信用が下がる",
       app.player.gold == gold_before and book["trust"] == max(0, trust_then - record_mod.LOSS_MISTAKEN), book)
+check("誤認では真相の画面を開かない", len(OPENED) == opened_then + 1 and not OPENED[-1].open)
 check("誤認でも容疑者は全員消える", set(app.world.characters) == before_npcs)
 check("重ねられた事件の数が記録に残る", book["cases"][-1]["strikes"] == strikes_then)
 
-print("\n[打ち切り] 諦めると事件が消え、人物も消える")
+print("\n[打ち切り] 手を引くと事件が消え、人物も消える")
 visit(ctx, app, places["guild"])
 press(ctx, app, mod.START_LABEL)
 visit(ctx, app, places["guild"])
-press(ctx, app, mod.ACCUSE_LABEL)
+press(ctx, app, mod.QUIT_LABEL)
 refresh_for(ctx, app)
-press(ctx, app, mod.GIVE_UP_LABEL)
+check("手を引く前に確かめる",
+      mod.GIVE_UP_LABEL in app.labels() and mod.NAME_LABEL not in app.labels() and case_mod.is_active(case_of(ctx)),
+      app.labels())
+press(ctx, app, mod.LEAVE_LABEL)
+refresh_for(ctx, app)
+visit(ctx, app, places["guild"])
+check("やめれば事件は続く", case_mod.is_active(case_of(ctx)) and mod.QUIT_LABEL in app.labels(), app.labels())
+quit_case(ctx, app, places)
 book = book_of_playthrough(ctx)
 check("打ち切りとして記録に残る",
       not case_mod.is_active(case_of(ctx)) and book["cases"][-1]["ending"] == case_mod.ABANDONED)
@@ -1537,10 +1704,7 @@ check("口を閉ざした相手には問い詰めるボタンが出ない",
       mod.CONFRONT_LABEL.format(name=app.world.characters[target["id"]].name) not in app.labels(), app.labels())
 check("口を閉ざした相手は、会話でもその件を話さない",
       "何も話さない" in str(ask(ctx, app, target["id"])))
-visit(ctx, app, places["guild"])
-press(ctx, app, mod.ACCUSE_LABEL)
-refresh_for(ctx, app)
-press(ctx, app, mod.GIVE_UP_LABEL)
+quit_case(ctx, app, places)
 
 print("\n[前の形] 特徴の照合で絞る形の控えは打ち切る")
 clean_record(ctx)
@@ -1970,42 +2134,64 @@ check("案内先も同じ宿", world_mod.place_name(app_s, "0", INN) == "主の�
 check("主の居ない種類は挙げる施設にしない",
       MARKET not in world_mod.facility_types_in(app_s, "0") and INN in world_mod.facility_types_in(app_s, "0"))
 
-print("\n[あの晩] 居場所の嘘は、刻ごとの人数と居合わせた相手の言い分から読み切れる")
+print("\n[あの晩] 主の人数は本当に居た者を数え、聞いただけでは犯人が決まらない")
 rng_s = random.Random(11)
 seen_s = {True: [0, 0], False: [0, 0]}
-bad_s, shared_s, empty_s = [], 0, 0
+bad_s, fakes_s, extra_s, empty_s = [], 0, 0, 0
 for _round in range(300):
     axes_s = patterns_mod.draw_axes(BOOK, rng_s, patterns_mod.axes_wanted(4))
     drawn_s, _why = plot_mod.draw(rng_s, 4, 3, True, rules_for(axes_s))
-    places_s = {who: (row["place"]["venue"], tuple(row["place"]["span"]))
-                for who, row in enumerate(drawn_s["statements"])}
-    liars_s = {who for who, row in enumerate(drawn_s["statements"]) if row["place"]["lie"]}
-    sights_s = {who: (row["place"]["saw"] or {}).get("who") for who, row in enumerate(drawn_s["statements"])}
+    rows_s = [row["place"] for row in drawn_s["statements"]]
+    claims_s = {who: (row["venue"], tuple(row["span"])) for who, row in enumerate(rows_s)}
+    real_s = {who: (row["real"], tuple(row["span"])) for who, row in enumerate(rows_s)}
+    sights_s = {who: (row["saw"] or {}).get("who") for who, row in enumerate(rows_s)}
     counts_s = {card["venue"]: card["counts"] for card in drawn_s["cards"] if card["kind"] == plot_mod.VENUE}
-    if plot_mod.readings(places_s, counts_s, sights_s) != [liars_s]:
-        bad_s.append("reading")
-    for who, row in enumerate(drawn_s["statements"]):
-        tally = seen_s[row["place"]["lie"]]
+    left_s = plot_mod.suspects_left(claims_s, counts_s, sights_s)
+    if len(left_s) < 2 or drawn_s["culprit"] not in left_s:
+        bad_s.append("left")
+    for who, row in enumerate(rows_s):
+        tally = seen_s[row["lie"]]
         tally[0] += 1
-        tally[1] += 1 if row["place"]["saw"] else 0
-        if not row["place"]["lie"] and sights_s[who] is not None and (
-                sights_s[who] in liars_s or not plot_mod.meets(places_s[who], places_s[sights_s[who]])):
+        tally[1] += 1 if row["saw"] else 0
+        if not row["lie"] and not plot_mod.honest_sight(real_s, who, sights_s[who]):
             bad_s.append("honest sight")
-    shared_s += any(counts_s[places_s[who][0]][band] for who in liars_s for band in range(plot_mod.BANDS)
-                    if plot_mod.covers(places_s[who][1], band))
+        if row["lie"]:
+            if not plot_mod.short_bands(claims_s, counts_s, who):
+                bad_s.append("no shortage")
+            if not any(counts_s[row["venue"]][band] for band in range(plot_mod.BANDS)
+                       if plot_mod.covers(row["span"], band)):
+                bad_s.append("empty bands")
+    culprit_s, heavy_s = drawn_s["culprit"], drawn_s["heavy"]
+    if real_s[culprit_s][0] is not None or not plot_mod.covers(real_s[culprit_s][1], plot_mod.CRIME):
+        bad_s.append("culprit seen")
+    if rows_s[heavy_s]["lie"] and real_s[heavy_s][0] is None:
+        bad_s.append("heavy alone")
+    back_s = rows_s[culprit_s]["back"]
+    # 全員が言い直した後の名乗り。犯人が別の施設を騙った事件では、そこの事件の刻の人数が合わない
+    told_s = {who: (row["back"] if row["lie"] else row["venue"], tuple(row["span"])) for who, row in enumerate(rows_s)}
+    over_s = [venue for venue in counts_s if plot_mod.head_counts(told_s, venue) != counts_s[venue]]
+    if over_s != ([] if back_s is None else [back_s]):
+        bad_s.append("second lie")
+    fakes_s += back_s is not None
+    extra_s += any(counts_s[venue][band] > plot_mod.head_counts(claims_s, venue)[band]
+                   for venue in counts_s for band in range(plot_mod.BANDS))
     empty_s += sum(1 for card in drawn_s["cards"] if card["kind"] == plot_mod.VENUE and not card["breaks"])
-check("300件とも、嘘をついている者の組が1通りに読める", "reading" not in bad_s, bad_s[:3])
-check("正直な者が見たと言う相手は、本当に居合わせた正直な者", "honest sight" not in bad_s)
-check("300件とも、嘘をつく者と正直な者が同じ刻に重なる枠が在る（人数を見比べるだけでは済まない）", shared_s == 300, shared_s)
+check("300件とも、話を全部聞いた時点では犯人でありうる者が2人以上残る（本当の犯人を含む）", "left" not in bad_s, bad_s[:3])
+check("正直な者の「見た」は、本当の居場所と合う", "honest sight" not in bad_s)
+check("居場所の嘘は、挙げた刻のどれかで主の人数と食い違う", "no shortage" not in bad_s)
+check("誰も居なかった刻だけを挙げた嘘は無い（見た瞬間に分からない）", "empty bands" not in bad_s)
+check("犯人は事件の刻にどの施設にも居ない", "culprit seen" not in bad_s)
+check("濃い容疑者の居場所の嘘は、別の施設で裏が取れる", "heavy alone" not in bad_s)
+check("全員が言い直した後に人数の合わない施設は、犯人の騙った先だけ", "second lie" not in bad_s)
+check("犯人が別の施設を騙る事件と、認める事件の両方が出る", 40 < fakes_s < 200, fakes_s)
+check("居たのに黙っている者の居る枠（青）が出る事件が在る", extra_s > 60, extra_s)
 check("正直な者しか挙げていない施設にも主の話が在る", empty_s > 0, empty_s)
 rate_s = {key: tally[1] / float(tally[0]) for key, tally in seen_s.items()}
 check("誰かを見たと言う割合は、嘘をつく者と正直な者で近い（差 0.15 未満）",
       abs(rate_s[True] - rate_s[False]) < 0.15, rate_s)
-check("読みは人数だけでは割れることがあり、見たと言う相手で決まる",
-      len(plot_mod.readings({0: (0, (1, 1)), 1: (0, (1, 1)), 2: (0, (1, 1))}, {0: [0, 2, 0]},
-                            {0: None, 1: None, 2: None})) == 0
-      and plot_mod.readings({0: (0, (1, 1)), 1: (0, (1, 1)), 2: (0, (1, 1))}, {0: [0, 2, 0]},
-                            {0: 1, 1: 0, 2: None}) == [{2}])
+check("1人しか残らない組は、候補の絞り込みが1人と答える",
+      plot_mod.suspects_left({0: (0, (1, 1)), 1: (0, (1, 1)), 2: (0, (0, 0))}, {0: [1, 1, 0]},
+                             {0: 1, 1: None, 2: None}) == {0})
 swapped_s = json.loads(json.dumps(drawn_s))
 venue_card_s = next(card for card in swapped_s["cards"] if card["kind"] == plot_mod.VENUE)
 venue_card_s["counts"][1] += 1
@@ -2069,13 +2255,24 @@ press(ctx_t, app_t, mod.START_LABEL)
 case_t = case_of(ctx_t)
 first_t = case_t["suspects"][0]["id"]
 ask(ctx_t, app_t, first_t)
-check("供述を1人ぶん聞くと1刻過ぎる", case_of(ctx_t).get("ticks") == 1, case_of(ctx_t).get("ticks"))
-ask(ctx_t, app_t, first_t)
-check("同じ相手にもう一度話しても刻は過ぎない", case_of(ctx_t).get("ticks") == 1, case_of(ctx_t).get("ticks"))
 for suspect_t in case_t["suspects"][1:]:
     ask(ctx_t, app_t, suspect_t["id"])
+check("容疑者の供述を聞くのは刻を使わない",
+      len(case_mod.heard(case_of(ctx_t))) == mod.SUSPECT_COUNT and not case_of(ctx_t).get("ticks"),
+      case_of(ctx_t).get("ticks"))
+owner_t = case_mod.waiting_owners(case_of(ctx_t))[0]
+ask(ctx_t, app_t, owner_t)
+check("施設の主から話を聞くと1刻過ぎる", case_of(ctx_t).get("ticks") == 1, case_of(ctx_t).get("ticks"))
+ask(ctx_t, app_t, owner_t)
+check("同じ主にもう一度話しても刻は過ぎない", case_of(ctx_t).get("ticks") == 1, case_of(ctx_t).get("ticks"))
+case_t = case_of(ctx_t)
+card_t = case_mod.held(case_t)[0]
+honest_t = next(s["id"] for s in case_t["suspects"]
+                if [s["id"], "tie"] not in [list(b) for b in card_t["breaks"]])
+for _n in range(case_mod.TICKS_PER_DAY - 1):
+    confront(ctx_t, app_t, places_t, case_t, card_t["id"], honest_t, "tie")
 visit(ctx_t, app_t, places_t["guild"])
-check("4人ぶん聞くと日が替わる（ゲームの日送りを1日ぶん呼ぶ）",
+check("4刻使うと日が替わる（ゲームの日送りを1日ぶん呼ぶ）",
       app_t.elapsed == [1] and app_t.world.days_elapsed == 4 and not case_of(ctx_t).get("days_due"),
       (app_t.elapsed, app_t.world.days_elapsed, case_of(ctx_t).get("days_due")))
 check("日が替わったことを本文に出す", any(mod.DAY_PASSED_TEXT in str(t) for t in app_t.texts))
@@ -2139,10 +2336,7 @@ for _round in range(6):
         check("話の持ち主は同じ区画の主",
               all(card["owner"] in ("10", "11", "13") for card in case_q["cards"] if card.get("owner")),
               [card.get("owner") for card in case_q.get("cards", [])])
-    visit(ctxq, app_n, near_guild)
-    press(ctxq, app_n, mod.ACCUSE_LABEL)
-    refresh_for(ctxq, app_n)
-    press(ctxq, app_n, mod.GIVE_UP_LABEL)
+    quit_case(ctxq, app_n, {"guild": near_guild})
 mod.USE_LLM = saved_llm_q
 check("立つ場所の並びは事件ごとに変わる", len(seen_spots) > 1, seen_spots)
 check("フックの中で例外が出ていない（区画）", not ctxq.errors, ctxq.errors)

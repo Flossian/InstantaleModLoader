@@ -4,7 +4,7 @@
 ギルドで噂を聞くと事件が1件始まり、容疑者が数人、街に現れる。
 容疑者は3つのこと（その晩の居場所・被害に遭った者との関わり・手口の品）を語り、そのいくつかは嘘。
 施設の主から聞いた話を供述に突きつけ、食い違っていれば供述が崩れる。
-3本崩れた者は自白し、2本崩した時点でギルドに告発もできる（2本崩れる無実の者が1人居るので、外れうる）。
+最後にギルドへ全員を集め、機会・動機・品の3つの枠に話を置いて名指しする。一度きりで、当たったかは名指しの後に分かる。
 
 ##### 役割の分け方
 
@@ -13,9 +13,9 @@
 | `plot` | 誰がどの供述で嘘をつき、どの話がそれを崩すか（番号だけの筋） |
 | `lines` | 筋に載せる定型文と、AI に書かせるときの指定・検査 |
 | `writer` | AI へのリクエスト（あらましと人となり・容疑者1人ずつ・施設の主の話に分ける） |
-| `case` | 事件の控え（聞いた供述・手に入れた話・崩した供述・告発） |
+| `case` | 事件の控え（聞いた供述・手に入れた話・崩した供述・覚え書き・名指し） |
 | `record` | 事件簿とギルドの信用 |
-| `view` / `window` | 手帳・問い詰め・事件簿の画面 |
+| `view` / `window` | 手帳・あの晩・問い詰め・名指し・事件簿・真相の画面 |
 | ここ | ゲームとの出入り（選択肢・会話への差し込み・人物の生成と片付け・保存） |
 
 ##### 設計の柱
@@ -37,8 +37,8 @@ import random
 import threading
 import time
 
-from instantale_modloader import (choices, frames, hudicons, i18n, jobs, loads, modnpc, panels, quest_clients,
-                                  talks, ui)
+from instantale_modloader import (choices, expressions, frames, hudicons, i18n, imagegen, jobs, loads, modnpc,
+                                  panels, quest_clients, talks, ui)
 from instantale_modloader import state as loader_state
 
 from . import case as case_mod
@@ -84,7 +84,7 @@ ICON_ORDER = 30
 
 # ---------------------------------------------------------------- 設定（mod.json）
 
-#: 事件を受けられる施設。告発もここで行う。
+#: 事件を受けられる施設。名指しもここで行う。
 START_FACILITY_TYPE = "guild"
 #: 解決したときの報酬（ギルドの信用の段で増え、期限を過ぎた回数で減る）。
 REWARD_GOLD = 500
@@ -122,20 +122,20 @@ WRITER_QUEUE = 16
 # ---------------------------------------------------------------- 画面に出す文言
 #: ボタンの文言の原文。出す所で `t()` を通す（言語は呼ぶたびに読まれる）。
 START_LABEL = i18n.mark("気になる噂を聞く")
-ACCUSE_LABEL = i18n.mark("犯人を告発する")
+NAME_LABEL = i18n.mark("犯人を名指しする")
 NOTEBOOK_LABEL = i18n.mark("捜査手帳を開く")
-LEAVE_LABEL = i18n.mark("やめる（もう少し考える）")
-GIVE_UP_LABEL = i18n.mark("諦める（調べを打ち切る）")
+QUIT_LABEL = i18n.mark("この件から手を引く")
+LEAVE_LABEL = i18n.mark("調べを続ける")
+GIVE_UP_LABEL = i18n.mark("手を引く")
 #: 決まった接頭辞を付ける（名前は事件ごとに変わるので、窓口の掃除が前方一致で拾えるように）。
 #: 文言は接頭辞を含めた1つの原文にしてある（訳でも接頭辞の訳で始まるようにすること）。
-ACCUSE_ONE_PREFIX = i18n.mark("告発する ― ")
-ACCUSE_ONE_LABEL = i18n.mark("告発する ― {name}（崩した供述 {count}）")
 CONFRONT_PREFIX = i18n.mark("問い詰める ― ")
 CONFRONT_LABEL = i18n.mark("問い詰める ― {name}")
 #: 前の版が出していたボタンの文言（セーブに焼かれた残骸の掃除に使う。前の版は日本語でしか焼いていない）。
-OLD_LABELS = ("調べの進み具合を確かめる", "根拠 ― ", "この根拠で告発する", "告発する相手を選び直す")
+OLD_LABELS = ("調べの進み具合を確かめる", "根拠 ― ", "この根拠で告発する", "告発する相手を選び直す",
+              "犯人を告発する", "告発する ― ", "やめる（もう少し考える）", "諦める（調べを打ち切る）")
 #: 今の版が出すボタンの文言と接頭辞（原文）。掃除では今の言語と英語の訳も足す（`our_labels`）。
-CURRENT_LABELS = (START_LABEL, ACCUSE_LABEL, NOTEBOOK_LABEL, ACCUSE_ONE_PREFIX, CONFRONT_PREFIX,
+CURRENT_LABELS = (START_LABEL, NAME_LABEL, NOTEBOOK_LABEL, QUIT_LABEL, CONFRONT_PREFIX,
                   LEAVE_LABEL, GIVE_UP_LABEL)
 OUR_LABELS = CURRENT_LABELS + OLD_LABELS
 FAREWELL = i18n.mark("（その場を離れた）")
@@ -166,9 +166,9 @@ HEARD_TEXT = i18n.mark("【供述】{name}")
 #: 埋め所に `text` の名前は使わない（`t()` の第1引数の名前とぶつかる）。
 HEARD_LINE_TEXT = i18n.mark("  ・{label}: 「{words}」")
 GAINED_TEXT = i18n.mark("【聞いた話】{source}: {words}")
-ACCUSE_TEXT = i18n.mark("誰の仕業だったのかを告げる。")
-#: 誰を名指ししたかには触れない（本数は手帳に出ているので、この文は何も教えない）。
-THIN_TEXT = i18n.mark("「それだけでは、その者だと決められん」――話は取り合ってもらえなかった。")
+QUIT_TEXT = i18n.mark("手を引けば、この件はここで終わる。報酬は無く、ギルドの信用も下がる。")
+#: 誰を名指ししたかには触れない（置いた数は画面に出ているので、この文は何も教えない）。
+THIN_TEXT = i18n.mark("「それだけでは、その者だと決められん」　話は取り合ってもらえなかった。")
 PRESENT_TEXT = i18n.mark("{name}に「{source}」の話を突きつけた。")
 BROKEN_TEXT = i18n.mark("{name}の供述が崩れた。「{retort}」")
 MISS_TEXT = i18n.mark("{name}は動じない。「{retort}」")
@@ -176,15 +176,17 @@ SILENCED_TEXT = i18n.mark("{name}は警戒して口を閉ざした。")
 CONFESSED_TEXT = i18n.mark("{name}「{line}」")
 RIGHT_TEXT = i18n.mark("{name}は言い逃れをやめた。町の者に引き渡される。")
 WRONG_TEXT = i18n.mark("{name}は連れて行かれた。だが、その後も町の者の顔は晴れない。")
+#: 名指しの直後に、当否より先に出す文。
+NAMED_TEXT = i18n.mark("集まった者たちの前で、{name}を名指しした。")
 REWARD_TEXT = i18n.mark("報酬として{gold}ゴールドを受け取った。")
 RANK_UP_TEXT = i18n.mark("ギルドの信用が上がった（{rank}）。")
 RANK_DOWN_TEXT = i18n.mark("ギルドの信用が下がった（{rank}）。")
 NO_CASE_TEXT = i18n.mark("（いまは調べていることは無い）")
 DAY_PASSED_TEXT = i18n.mark("聞いて回るうちに、日が替わった。")
-STRIKE_TEXT = i18n.mark("町で{crime}がまた起きた。下手人はまだ捕まっていない。")
+STRIKE_TEXT = i18n.mark("町で{crime}がまた起きた。犯人はまだ捕まっていない。")
 #: 決着したあと、容疑者が町を去る文。黙って消すと「居たはずの人が消えた」という不具合に見える。
 DEPARTED_TEXT = i18n.mark("騒ぎが収まると、事件で名の挙がった者たちは町を離れていった。")
-ABANDON_TEXT = i18n.mark("「すまない、この件からは手を引く」――調べはそこで途切れた。")
+ABANDON_TEXT = i18n.mark("「すまない、この件からは手を引く」　調べはそこで途切れた。")
 WRITING_TEXT = i18n.mark("（噂の出どころを当たっている……）")
 WRITING_SLOW_TEXT = i18n.mark("（今日は誰も口を割らなかった。出直すことにする）")
 #: 断る理由ごとに文を分ける（同じ文が別々の理由で出ると切り分けられない）。
@@ -193,6 +195,8 @@ NO_CAST_TEXT = i18n.mark("（噂は立ち消えになった ― out/city_case.lo
 
 #: ここが真の間は選択肢を足さない（表はローダが持つ）。
 BUSY_FLAGS = ui.BUSY_FLAGS
+#: 供述が崩れたときに見せる表情。先に在るほうを使う（`expressions` の基本表情）。
+SHAKEN_FACES = ("surprised", "sad")
 #: 施設の選択肢だと見なす目印（spec のクラス名）。
 FACILITY_MARK = "MovePhaseManager"
 
@@ -223,7 +227,6 @@ STARTER_SITES = ("conversation_starter",)
 #: 受け答えを組むもの（語らせる中身を `retrieved_knowledge` に足す）。
 KNOWLEDGE_SITES = ("conversation_facilitator", "conversation_facilitator_after_retrieval")
 
-ACCUSE_PREFIX = "accuse_"
 CONFRONT_MARK_PREFIX = "confront_"
 
 
@@ -277,9 +280,9 @@ def apply(ctx):
     # MOD のボタンではゲームは保存しない。事件の控え・台帳とセーブ（NPC・報酬）を揃えるため、自分で保存を呼ぶ
     save_soon = ui.saver(ctx, write, "city case")
     view_toggle = panels.Toggle(shelf, "view", log_exc=lambda text: ctx.log_exc("city case: " + text))
-    # `accusing` は告発の画面に居るか、`writing` は最初のリクエストを待っているか、
+    # `quitting` は手を引くかを確かめる画面に居るか、`writing` は最初のリクエストを待っているか、
     # `bg` は残りの文を裏で書かせているか。どれも画面と進行の状態で、控え（`state/`）には持たない。
-    state = {"accusing": False, "asking": None, "app": None, "swept": None,
+    state = {"quitting": False, "asking": None, "app": None, "swept": None,
              "deadline": None, "patterns": None, "declined": None, "ignored": None,
              "incident": None, "writing": False}
     # 容疑者はローダの `modnpc` の人物。保存の関所はローダが1つだけ立てる
@@ -669,12 +672,17 @@ def apply(ctx):
             for slot in lines.SLOTS:
                 entry, text = drawn["statements"][who][slot], composed["statements"][who][slot]
                 said = {"slot": slot, "text": text["text"], "lie": bool(entry["lie"]),
-                        "retort": text["retort"],
+                        "retort": text["retort"], "why": text["why"],
                         "venue": venues[entry["venue"]] if slot == "place" else None}
                 if slot == "place":
                     # 「あの晩」の表に置くもの: 施設の呼び方・刻の範囲・居合わせた相手を言う一言
+                    # 本当の居場所（`real`）と、言い直しで言う居場所（`back`）は、どこにも居なければ None と空文字
                     said.update({"at": venue_names[entry["venue"]], "span": list(entry["span"]),
                                  "saw": text.get("saw", "")})
+                    for key in ("real", "back"):
+                        index = entry.get(key)
+                        said[key] = None if index is None else venues[index]
+                        said[key + "_at"] = "" if index is None else venue_names[index]
                 statements.append(said)
             traits = members[who]["traits"]
             # 置いた施設と人物の初期値は、世界を読み直した後に立て直すために控える（`ensure_cast`）
@@ -949,11 +957,31 @@ def apply(ctx):
         path = src.get("face") if isinstance(src, dict) else None
         return path if isinstance(path, str) and path.strip() else None
 
-    def model_of(app, confront=None, flash=None):
+    def portrait_of(app, npc_id):
+        """立ち絵。まだ描かれていない人物（会っていない相手）では None。"""
+        return expressions.portrait_path(game.character_of(app, npc_id))
+
+    def shaken_of(app, npc_id):
+        """供述が崩れたときの顔（表情の差分。TECH.md §3.3.29）。描かれていなければ None で、普段の立ち絵のまま出す。"""
+        folder = expressions.character_dir(game.world_name(app), game.name_of(app, npc_id) or "")
+        return next((path for path in (expressions.image(folder, name) for name in SHAKEN_FACES) if path), None) \
+            if folder else None
+
+    def past_faces(app):
+        """決着した事件の人物の顔。人物は世界から消えているが、立ち絵は名前のフォルダに残っている。"""
+        world, out = game.world_name(app), {}
+        for entry in notebook(app).get("cases", []):
+            for person in (entry.get("truth") or {}).get("people", []):
+                name = person.get("name")
+                if world and name and name not in out:
+                    out[name] = (imagegen.portrait_files(world, name) or {}).get("face")
+        return out
+
+    def model_of(app, confront=None, flash=None, naming=False, replay=False):
         found = current(app)
         day = ui.game_day(app)
         if not case_mod.is_active(found):
-            return view_mod.build(found, notebook(app), day=day)
+            return view_mod.build(found, notebook(app), day=day, past_faces=past_faces(app), replay=replay)
         area = found.get("area")
         ids = case_mod.suspect_ids(found)
         waiting = case_mod.waiting_owners(found)
@@ -967,29 +995,46 @@ def apply(ctx):
             found, notebook(app), names=names_of(app, found),
             places={i: game.facility_of(app, area, i) for i in ids},
             faces={i: face_of(app, i) for i in ids}, leads=leads, day=day,
+            portraits={i: portrait_of(app, i) for i in ids} if naming or confront is not None else None,
+            shaken=shaken_of(app, confront) if confront is not None and flash else None,
+            naming=naming, past_faces=past_faces(app),
             accuse_at=game.place_name(app, area, START_FACILITY_TYPE, node=found.get("node") or "") or "",
             confront=confront, flash=flash, pending=pending(found))
 
-    def open_book(app, confront=None):
-        """手帳を開く。`confront` を渡すと、その相手を問い詰める形で開く。"""
+    def open_book(app, confront=None, naming=False, replay=False):
+        """手帳を開く。`confront` を渡すと相手を問い詰める形、`naming` は名指し、`replay` は決着したばかりの真相。"""
         def opener(app_, on_dismiss):
-            return window.open_window(
-                app_, model_of(app_, confront=confront),
-                on_present=(lambda card_id, npc_id, slot: present(app_, card_id, npc_id, slot))
-                if confront is not None else None,
-                on_dismiss=on_dismiss, write=write)
+            return open_view(app_, on_dismiss, confront=confront, naming=naming, replay=replay)
         hudicons.notify(ICON_KEY, False, playthrough=key_of(app))
         return view_toggle.open(app, opener)
 
+    def open_view(app, on_dismiss, confront=None, naming=False, replay=False):
+        return window.open_window(
+            app, model_of(app, confront=confront, naming=naming, replay=replay),
+            on_present=(lambda card_id, npc_id, slot: present(app, card_id, npc_id, slot))
+            if confront is not None else None,
+            on_mark=lambda npc_id: turn_mark(app, npc_id, naming),
+            on_name=(lambda npc_id, placed: name_culprit(app, npc_id, placed)) if naming else None,
+            on_dismiss=on_dismiss, write=write)
+
+    def turn_mark(app, npc_id, naming=False):
+        """覚え書きの印を1つ進める（画面から）。刻は使わない。戻り値は描き直す中身。"""
+        found = current(app)
+        if not case_mod.is_active(found) or case_mod.suspect_by_id(found, npc_id) is None:
+            return None
+        case_mod.next_mark(found, npc_id)
+        store(app)
+        return model_of(app, naming=naming)
+
     def present(app, card_id, npc_id, slot):
-        """話を供述に突きつける（画面から）。戻り値は描き直す中身。決着したら None。"""
+        """話を供述に突きつける（画面から）。戻り値は描き直す中身。事件がもう無ければ None。"""
         found = current(app)
         if not case_mod.is_active(found):
             return None
         name = game.name_of(app, npc_id) or ""
         card = case_mod.card_by_id(found, card_id) or {}
         out = case_mod.present(found, card_id, npc_id, slot, day=ui.game_day(app))
-        day_passed = out["result"] != "void" and not out["confessed"] and bool(case_mod.spend(found))
+        day_passed = out["result"] != "void" and bool(case_mod.spend(found))
         if day_passed:
             # 日送りは施設の画面の塗り直しの中（`settle_state`）。画面を開いたままでも、うしろで暦が進む
             repaint(app, "a day is due")
@@ -997,13 +1042,9 @@ def apply(ctx):
         write("[{}] presented {} to {} ({}) {} -> {}{}{}".format(
             stamp(), card_id, npc_id, name, slot, out["result"],
             " gained {}".format(out["gained"]["id"]) if out["gained"] else "",
-            " CONFESSED" if out["confessed"] else " silenced" if out["silenced"] else ""))
+            " silenced" if out["silenced"] else ""))
         if out["result"] != "void":
             screen.say(app, t(PRESENT_TEXT, name=name, source=card.get("source", "")))
-        if out["confessed"]:
-            screen.say(app, t(CONFESSED_TEXT, name=name, line=quoted(out["retort"])))
-            resolve(app, found, npc_id, case_mod.SOLVED, case_mod.CONFESSED)
-            return None
         if out["result"] == "broken":
             screen.say(app, t(BROKEN_TEXT, name=name, retort=quoted(out["retort"])))
             if out["gained"]:
@@ -1022,42 +1063,57 @@ def apply(ctx):
         roster = frames.attr(ui.current_facility(app), "characters")
         return {str(ui.element_id(member)) for member in (roster if isinstance(roster, list) else [])}
 
-    # ------------------------------------------------------------ 告発
+    # ------------------------------------------------------------ 名指し
     def launch(app):
-        """告発する相手を選ばせる（ギルド）。自前のボタンだけで組む。"""
+        """ギルドに全員を集めて、名指しの画面を開く。"""
         found = current(app)
         if not case_mod.is_active(found):
             screen.say(app, t(NO_CASE_TEXT))
             return
-        state["accusing"] = True
-        screen.say(app, t(ACCUSE_TEXT))
-        write("[{}] accusation opened at {} ({} suspect(s))".format(
-            stamp(), game.facility_type(app), len(found.get("suspects", []))))
-        repaint(app, "accuse")
+        write("[{}] naming opened at {} ({} suspect(s), {} heard)".format(
+            stamp(), game.facility_type(app), len(found.get("suspects", [])), len(case_mod.heard(found))))
+        open_book(app, naming=True)
 
-    def cancel_accusation(app):
-        """告発をやめて調べに戻る。事件は続く。"""
-        state["accusing"] = False
+    def name_culprit(app, npc_id, placed):
+        """名指しする（画面から）。決着したら None、置いた話が足りなければ描き直す中身を返す。"""
+        found = current(app)
+        if not case_mod.is_active(found) or case_mod.suspect_by_id(found, npc_id) is None:
+            return None
+        verdict = case_mod.judge(found, npc_id, placed)
+        right = case_mod.right_ones(found, npc_id, placed)
+        write("[{}] named {} with {}: {} (right: {})".format(stamp(), npc_id, placed, verdict, right))
+        if verdict == case_mod.THIN:
+            # 決着させない。置いた数は画面に出ているので、この結果は何も教えない
+            case_mod.note_thin(found)
+            store(app)
+            screen.say(app, t(THIN_TEXT))
+            return model_of(app, naming=True)
+        name = game.name_of(app, npc_id) or ""
+        screen.say(app, t(NAMED_TEXT, name=name))
+        confessed = verdict == case_mod.SOLVED and len(right) >= case_mod.CONFESS_AT
+        if confessed:
+            suspect = case_mod.suspect_by_id(found, npc_id)
+            screen.say(app, t(CONFESSED_TEXT, name=name, line=quoted(suspect.get("confession", ""))))
+        resolve(app, found, npc_id, verdict, case_mod.CONFESSED if confessed else case_mod.ACCUSED, placed)
+        if verdict == case_mod.SOLVED:
+            # 当てたときだけ、その場で真相を見せる（外した事件は日数が経ってから事件簿に出る）
+            open_book(app, replay=True)
+        return None
+
+    def ask_quit(app):
+        """手を引くかを確かめる（ギルド）。"""
+        if not case_mod.is_active(current(app)):
+            screen.say(app, t(NO_CASE_TEXT))
+            return
+        state["quitting"] = True
+        screen.say(app, t(QUIT_TEXT))
+        repaint(app, "quit")
+
+    def keep_going(app):
+        """手を引くのをやめて調べに戻る。事件は続く。"""
+        state["quitting"] = False
         screen.say(app, t(FAREWELL))
-        repaint(app, "accuse cancel")
-
-    def accuse_action(npc_id):
-        def run(app):
-            found = current(app)
-            if not case_mod.is_active(found) or case_mod.suspect_by_id(found, npc_id) is None:
-                return
-            verdict = case_mod.judge(found, npc_id)
-            if verdict == case_mod.THIN:
-                # 決着させない。崩した本数は手帳に出ているので、この結果は何も教えない
-                case_mod.note_thin(found)
-                store(app)
-                write("[{}] accused {} with {} broken statement(s): thin".format(
-                    stamp(), npc_id, case_mod.broken_count(found, npc_id)))
-                screen.say(app, t(THIN_TEXT))
-                repaint(app, "thin accusation")
-                return
-            resolve(app, found, npc_id, verdict, case_mod.ACCUSED)
-        return run
+        repaint(app, "quit cancel")
 
     def confront_action(npc_id):
         def run(app):
@@ -1069,26 +1125,26 @@ def apply(ctx):
     def abandon(app):
         """調べを打ち切る。事件そのものを終わりにする。真相はその場では明かさない。"""
         found = current(app)
-        state["accusing"] = False
+        state["quitting"] = False
         if not case_mod.is_active(found):
             repaint(app, "nothing to abandon")
             return
         screen.say(app, t(ABANDON_TEXT))
         settle(app, found, None, None, case_mod.ABANDONED)
 
-    def resolve(app, found, npc_id, verdict, ending):
-        """告発か自白の決着。一度きり。"""
+    def resolve(app, found, npc_id, verdict, ending, placed=None):
+        """名指しの決着。一度きり。"""
         name = game.name_of(app, npc_id) or ""
         template = RIGHT_TEXT if verdict == case_mod.SOLVED else WRONG_TEXT
         screen.say(app, t(template, name=name))
-        settle(app, found, npc_id, verdict, ending)
+        settle(app, found, npc_id, verdict, ending, placed)
 
-    def settle(app, found, npc_id, verdict, ending):
+    def settle(app, found, npc_id, verdict, ending, placed=None):
         """決着の後始末: 報酬・事件簿・信用・人物の片付け・控えを空に戻す。"""
-        state["accusing"] = False
+        state["quitting"] = False
         key = key_of(app)
         names = names_of(app, found)             # 人物を消す前に名前を引く
-        solved = case_mod.close(found, npc_id, verdict, ending)
+        solved = case_mod.close(found, npc_id, verdict, ending, placed)
         book = notebook(app)
         before = record_mod.rank_of(book)
         reward = record_mod.reward_for(found.get("reward"), book, found.get("strikes")) if solved else 0
@@ -1111,7 +1167,7 @@ def apply(ctx):
             template = RANK_UP_TEXT if rank["index"] > before["index"] else RANK_DOWN_TEXT
             # 段の呼び方は原文のまま持ち（ログにも原文）、画面でだけ引く
             screen.say(app, t(template, rank=t(rank["name"])))
-        view_toggle.close()             # 問い詰めの画面が開いたままなら閉じる（相手はもう居ない）
+        view_toggle.close()             # 名指しの画面が開いたままなら閉じる（相手はもう居ない）
         close_cast(app, found)
         cases.save(key, case_mod.empty())
         hudicons.notify(ICON_KEY, playthrough=key)
@@ -1124,7 +1180,7 @@ def apply(ctx):
         押下と同じ流れの中で差し替えると `app.buttons` は変わるのに画面は古いままになり、
         見えているものと押せるものが食い違う（GAME.md §2.3）。
         窓口の `choices.repaint` は次のフレーム・メインスレッドで「組み直す→塗る」までやる。
-        組み直しの中で、窓口が `claim` / `offer` を呼び、`state['accusing']` を見て並べ直す。
+        組み直しの中で、窓口が `claim` / `offer` を呼び、`state['quitting']` を見て並べ直す。
 
         `Clock` の無い環境（`tools/` のオフライン検証）では予約が効かないので、
         その場で組み直す。
@@ -1232,13 +1288,13 @@ def apply(ctx):
         # 解けた瞬間に古い並びが見えない。押下はゲームの待機表示と `start` の旗が止める
         return True
 
-    def accusing_here(app, found, kind):
-        """告発の画面を出す場面か（事件の町の、告発を受け付ける施設で、告発の途中）。"""
-        return bool(state.get("accusing")) and kind == START_FACILITY_TYPE \
+    def quitting_here(app, found, kind):
+        """手を引くかを確かめる画面を出す場面か（事件の町の、依頼を受けた施設で、確かめている途中）。"""
+        return bool(state.get("quitting")) and kind == START_FACILITY_TYPE \
             and case_mod.is_active(found) and found.get("area") == game.area_id(app)
 
     def settle_state(app, buttons):
-        """組み直しの前（窓口 `choices` の `refresh`）。掃除・待ちの点検・期限・告発の畳み。
+        """組み直しの前（窓口 `choices` の `refresh`）。掃除・待ちの点検・期限・手を引く確認の畳み。
 
         ボタンは足さない（`claim` / `offer` が状態から組む）。
         """
@@ -1267,9 +1323,9 @@ def apply(ctx):
         if not ui.is_facility_screen(buttons) or busy_reasons(app, buttons) or state.get("writing"):
             return
         found = current(app)
-        # 施設を移ったら告発は畳む。別の場所で告発の途中が生き残ると、戻ったときに何をしていたか分からない
-        if state.get("accusing") and not accusing_here(app, found, game.facility_type(app)):
-            state["accusing"] = False
+        # 施設を移ったら確認は畳む。途中が生き残ると、戻ったときに何をしていたか分からない
+        if state.get("quitting") and not quitting_here(app, found, game.facility_type(app)):
+            state["quitting"] = False
         pass_days(app, found)
         day = ui.game_day(app)
         if case_mod.strike_due(found, day):
@@ -1305,30 +1361,22 @@ def apply(ctx):
         return on_press
 
     def claim(app, view):
-        """告発は専用の画面にする（窓口 `choices` の `claim`。ゲームの選択肢は窓口が下に残す）。"""
+        """手を引くかの確認は専用の画面にする（窓口 `choices` の `claim`。ゲームの選択肢は窓口が下に残す）。"""
         found = current(app)
-        if not accusing_here(app, found, game.facility_type(app)) or not gate(app, view.buttons):
+        if not quitting_here(app, found, game.facility_type(app)) or not gate(app, view.buttons):
             return None
-        wanted = []
-        for suspect in found.get("suspects", []):
-            wanted.append((t(ACCUSE_ONE_LABEL,
-                             name=game.name_of(app, suspect["id"]),
-                             count=case_mod.broken_count(found, suspect["id"])),
-                           ACCUSE_PREFIX + str(suspect["id"])))
-        wanted.append((t(LEAVE_LABEL), "cancel"))
-        wanted.append((t(GIVE_UP_LABEL), "abandon"))
-        return as_choices(wanted)
+        return as_choices([(t(LEAVE_LABEL), "cancel"), (t(GIVE_UP_LABEL), "abandon")])
 
     def offer(app, view):
         """条件が揃っていれば施設の選択肢に足す（窓口 `choices` の `offer`。組み直しのたびに呼ばれる）。
 
-        ゲームの「出る」（`FACILITY_MARK`）の手前に置く。告発の途中は `claim` が画面を持つ。
+        ゲームの「出る」（`FACILITY_MARK`）の手前に置く。手を引く確認の途中は `claim` が画面を持つ。
         """
         if not gate(app, view.buttons):
             return None
         found = current(app)
         kind = game.facility_type(app)
-        if accusing_here(app, found, kind):
+        if quitting_here(app, found, kind):
             return None
         wanted = []
         if not case_mod.is_active(found):
@@ -1344,8 +1392,9 @@ def apply(ctx):
                     wanted.append((t(CONFRONT_LABEL, name=game.name_of(app, suspect["id"])),
                                    CONFRONT_MARK_PREFIX + str(suspect["id"])))
             if kind == START_FACILITY_TYPE:
-                wanted.append((t(ACCUSE_LABEL), "accuse"))
+                wanted.append((t(NAME_LABEL), "name"))
                 wanted.append((t(NOTEBOOK_LABEL), "notebook"))
+                wanted.append((t(QUIT_LABEL), "quit"))
         return as_choices(wanted, place=choices.before(FACILITY_MARK))
 
     def start(app):
@@ -1464,8 +1513,8 @@ def apply(ctx):
         open_case(app, planned, material)
         repaint(app, "case opened")
 
-    ACTIONS = {"start": start, "accuse": launch, "notebook": open_book,
-               "cancel": cancel_accusation, "abandon": abandon}
+    ACTIONS = {"start": start, "name": launch, "notebook": open_book, "quit": ask_quit,
+               "cancel": keep_going, "abandon": abandon}
 
     def action_for(mark):
         """印から処理を引く。相手ごとの処理は接頭辞で見分けて、その場で作る。"""
@@ -1473,8 +1522,6 @@ def apply(ctx):
             return None
         if mark in ACTIONS:
             return ACTIONS[mark]
-        if mark.startswith(ACCUSE_PREFIX):
-            return accuse_action(mark[len(ACCUSE_PREFIX):])
         if mark.startswith(CONFRONT_MARK_PREFIX):
             return confront_action(mark[len(CONFRONT_MARK_PREFIX):])
         return None
@@ -1485,7 +1532,7 @@ def apply(ctx):
 
     def toggle_opener(app, on_dismiss):
         hudicons.notify(ICON_KEY, False, playthrough=key_of(app))
-        return window.open_window(app, model_of(app), on_dismiss=on_dismiss, write=write)
+        return open_view(app, on_dismiss)
 
     # 絵のパスは apply() の間に組む（`ctx.mod_dir` はフックの中では読めない）。
     icon_dir = getattr(ctx, "mod_dir", None) or os.path.dirname(os.path.abspath(__file__))
@@ -1628,7 +1675,7 @@ def apply(ctx):
         found = current(app)
         if not case_mod.is_active(found):
             return
-        changed = False
+        changed, asked_owner = False, False
         npc_id = asking.get("npc")
         if asking.get("hear") and case_mod.hear(found, npc_id):
             changed = True
@@ -1641,12 +1688,15 @@ def apply(ctx):
                                   words=quoted(entry["text"])))
         for card_id in asking.get("cards") or []:
             if case_mod.obtain(found, card_id):
-                changed = True
+                changed = asked_owner = True
                 card = case_mod.card_by_id(found, card_id)
                 write("[{}] obtained {} from {}".format(stamp(), card_id, npc_id))
                 screen.say(app, t(GAINED_TEXT, source=card.get("source", ""), words=card.get("text", "")))
         if changed:
-            case_mod.spend(found)        # 話を1回聞くごとに1刻。日送りは塗り直しの中（`settle_state`）
+            if asked_owner:
+                # 施設の主から話を1回聞くごとに1刻。日送りは塗り直しの中（`settle_state`）。
+                # 容疑者の言い分を聞くのは刻を使わない（全員に会うまでは、選ぶことが無い）
+                case_mod.spend(found)
             store(app)
             noted(app)
             repaint(app, "notebook changed")
@@ -1808,7 +1858,8 @@ BUILT_IN = {
                     ["三人", "3人"], ["四人", "4人"], ["五人", "5人"], ["六人", "6人"]],
         "counts": ["あの晩、{place}に居た客は、{b0}が{n0}、{b1}が{n1}、{b2}が{n2}だ"],
         "counts_none": ["あの晩、{place}に客は一人も居なかった"],
-        "counts_none_hints": ["一人も", "誰も"]
+        "counts_none_hints": ["一人も", "誰も"],
+        "alone_hints": ["ひとり", "一人", "独り"]
     },
     "talk": {
         "deny_means": ["{item}なんて持っていない。ここ何年も手にしていない"],
@@ -1822,17 +1873,20 @@ BUILT_IN = {
             {"id": "rival", "deny": "{victim}に得意先を横取りされたことは無い",
              "fact": "{victim}に得意先を横取りされた者が居る", "hints": ["横取り"]},
             {"id": "grudge", "deny": "{victim}を恨む理由は無い",
-             "fact": "身内のことで{victim}を恨んでいる者が居る", "hints": ["恨"]}
+             "fact": "身内のことで{victim}を恨んでいる者が居る", "hints": ["恨"]},
+            {"id": "swindled", "deny": "{victim}に騙し取られたものなど無い",
+             "fact": "{victim}に騙されて、蓄えを失った者が居る", "hints": ["騙"]}
         ],
         "seen": ["{trait}者が{item}を抱えて歩いているのを見た"],
         "sale": ["{item}は少し前に一つ出たきりだ。受け取っていったのは{trait}者だった"],
         "secrets": {
-            "place": [{"id": "hide", "retort": "……取り立てから隠れていた。居場所を知られたくなかった"}],
+            "place": [{"id": "trade", "retort": "……本当は{place}に居た。届けの無い商いをしていた"},
+                      {"id": "hide", "retort": "……ひとりで隠れていた。居場所を知られたくなかった"}],
             "tie": [{"id": "fear", "retort": "……関わりはあった。言えば疑われると思って黙っていた"}],
             "means": [{"id": "errand", "retort": "……頼まれて運んだだけだ。何に使うのかは聞いていない"}]
         },
         "evasions": {
-            "place": ["……ひとりで歩いていただけだ。誰にも会っていない"],
+            "place": ["……ひとりで歩いていただけだ。誰にも会っていない", "……言い間違えた。居たのは{place}だ"],
             "tie": ["……確かにあった話だ。だが、それとこれとは別だ"],
             "means": ["……手に入れはした。だが使ってはいない"]
         },
