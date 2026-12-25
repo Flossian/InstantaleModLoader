@@ -58,6 +58,18 @@ InstantaleApp.on_member_label_press(label_index)   -> party_cells[i].member_id
 - To determine which slot belongs to which companion, compare the slots in use with `party_members`
 - Do not save the value of the choice buttons' `disabled` and write it back later. If the value was saved while waiting for a response, the buttons stay disabled after the wait ends
 
+## Whether an adventurer accepts an invitation
+
+Whether they agree when you say `雇いたい` is decided in the conversation's reply (`conversation_facilitator`). No separate request is sent.
+
+```json
+"action": {"type": "recruitment_response", "accepted": true, "statement": "…"}
+```
+
+- The prompt instructs them to agree unless they really dislike it, so a refusal is rare
+- If `accepted` is `false`, the choices to hire are not shown
+- The family's `パーティに入れる` (`FamilyPartyJoinManager`) sends no request to the LLM, and they always join
+
 ## Removing a companion from the party
 
 ```text
@@ -69,6 +81,7 @@ InstantaleApp.move_npc_to_facility(character_id, character_instance,
 
 - `remove_party_member` rewrites the party list. A MOD that controls whether someone leaves only has to hook this function and decide whether to call `orig`
 - `remove_party_member` does not place the NPC in a facility. The caller places them after the removal
+- When a companion says in a conversation's reply that they are leaving (`action.type` is `leave_party_response` and `accepted` is `true`), the game removes them from the party on the spot and refunds part of the hiring fee. The conversation continues
 - Decide the destination facility before removing. In an area where no destination can be obtained, such as a dungeon, the NPC ends up not placed in any facility
 - `get_party_leave_facility` returns a tuple. If you pass the tuple to `move_npc_to_facility` without unpacking it, the NPC leaves the party but the placement in a facility fails with an exception
 
@@ -95,4 +108,4 @@ To determine whether a call came from the dissolution, get the caller's class wi
 - Do not decide by function name. Many managers define `method_1` / `execute`
 - `move_npc_to_facility` is also called for an NPC's daily moves. Do not read the stack; check whether the id is in a dictionary that records the NPCs removed by the dissolution
 
-<!-- ja-source: 0=da39a3ee5e 1:2.8=43548a5bb1 2=298b6722c1 3=35e902cac9 4=5466f677e1 5=e886f3fa62 6=d1cc90908d 7=b3e24ecf13 -->
+<!-- ja-source: 0=da39a3ee5e 1:2.8=43548a5bb1 2=298b6722c1 3=35e902cac9 4=5466f677e1 5=e886f3fa62 6=563a1bb771 7=b4a391771f 8=b3e24ecf13 -->

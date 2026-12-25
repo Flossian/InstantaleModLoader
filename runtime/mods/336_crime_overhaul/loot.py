@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""盗みの稼ぎ。自由行動の盗みの額に床と天井を付ける。仕様は DOC.md「盗みの稼ぎ」。
+"""盗みの稼ぎと、自由行動の罪の記録。仕様は DOC.md「盗みの稼ぎ」「罪の記録」。
 
 - 行動の締めの要約（`master_ai_process_summarizer*`。`lawfulness_loss` を返す側）の頼みに、
   「プレイヤーが不法に得た金銭の規模」を 0〜4 で答える項目を相乗りさせる（`337_` と同じ形。LLM を別に呼ばない）
@@ -7,10 +7,13 @@
 - 行動の最初の facilitator の前に所持金を控え、要約の後の所持金との差を「LLM が渡した額」とする。
   0 なら目安を渡し、幅（目安の下限%〜上限%）の外なら幅の端へ寄せる
 - 発覚したか（`lawfulness_loss`）は問わない。隠しおおせた盗みがいちばん得になる
+- 同じ相乗りで、この行動で犯した罪（行い・相手・段階・知れ渡り方）も聞き、罪の記録に書く（`misdeeds`）。
+  手配度が下がっていれば、答えによらず発覚した罪にする。
+  こちらは盗みの稼ぎの設定（`LOOT_ENABLED`）を切っていても聞く
 """
 import threading
 
-from instantale_modloader import frames, i18n, llm, loads, shopping, state, talk_summary, ui
+from instantale_modloader import crimes, frames, i18n, llm, loads, shopping, state, talk_summary, ui
 
 from . import rules
 
@@ -39,7 +42,14 @@ SUMMARIZER_TARGETS = (
 LAW_FIELD = "lawfulness_loss"
 SCALE_FIELD = "loot_scale"
 REASON_FIELD = "loot_reason"
-ADDED_FIELDS = (SCALE_FIELD, REASON_FIELD)
+#: 自由行動の罪（行い・相手・0〜5）。0 は罪なしで、1〜5 が `crimes` の段階 0〜4 に当たる。
+CRIME_FIELD = "crime_what"
+TARGET_FIELD = "crime_target"
+LEVEL_FIELD = "crime_level"
+#: 知れ渡り方（0〜2）。並びは `NOTICED` と同じ。
+NOTICED_FIELD = "crime_noticed"
+NOTICED = (crimes.SECRET, crimes.RUMOR, crimes.FOUND)
+ADDED_FIELDS = (SCALE_FIELD, REASON_FIELD, CRIME_FIELD, TARGET_FIELD, LEVEL_FIELD, NOTICED_FIELD)
 #: ほかの言語の文は送信関数の言語（`llm.target_language`）で lang/ の表から引く（表に無い言語は英語。TECH.md §5.17）。
 #: 英語の表の見出しはゲームの英語のプロンプトの角括弧の形にしてある。
 INSTRUCTION = i18n.mark("""【追加の判定】
@@ -58,13 +68,49 @@ loot_scale: 0〜4 の整数。1〜4 にするのは、この行動の中で、�
 - 4: 財産（銀行や領主の宝物庫、大商会の蓄え）
 発覚したかどうかは問わない。隠しおおせた盗みも数える。
 summary にはこの判定のことを書かないこと。""")
+CRIME_INSTRUCTION = i18n.mark("""【追加の判定：罪】
+要約とは別に、この行動でプレイヤー本人が犯した罪を判定し、crime_what・crime_target・crime_level・crime_noticed に答えること。
+crime_what: 犯した罪を20文字ほどの名詞句で書くこと。罪を犯していなければ空文字
+crime_target: 被害を受けた相手か物の名前。居なければ空文字
+crime_level: 0〜5 の整数。複数の罪を犯したなら、いちばん重いもの
+- 0: 罪を犯していない。次はすべて 0 とすること
+  - 試みただけで何も起きなかった場合、口で脅しただけ、嘘をついただけの場合
+  - 襲ってきた相手から身を守った場合、魔物や、依頼で戦う相手を倒した場合
+  - 受けている依頼の目的そのものを果たした場合
+  - NPC や第三者が犯した罪
+- 1: 軽い罪（無銭飲食、物を壊した、軽い乱暴）
+- 2: 盗み（すり、万引き、空き巣、密輸、墓荒らし）
+- 3: 破壊工作（放火、爆破、施設を使い物にならなくした、囚人を逃がした）
+- 4: 強盗（武器や暴力で奪った、押し入った）、相手に重い傷を負わせた
+- 5: 殺し
+crime_noticed: 0〜2 の整数。同行者のほかに、この罪を誰かに知られたか
+- 0: 誰にも気づかれていない。罪を犯していない場合も 0
+- 1: 証拠は無いが疑われている、人の口にのぼりそうだ
+- 2: 見られた、とがめられた、衛兵や被害者に知られた
+誰にも見られていない罪も、crime_level には数える。
+summary にはこの判定のことを書かないこと。""")
 LOOT_TOTAL_TEXT = i18n.mark("盗みの稼ぎは合わせて{total}ゴールドになった。")
 LOOT_CUT_TEXT = i18n.mark("奪った金のうち、手元に残ったのは{total}ゴールドだった。")
 
 
-def instruction_for(target):
-    """送信関数 `target` に足す判定の文。送信関数の言語で選ぶ（英語のモジュールには英語の文。表に無い言語は英語）。"""
-    return t(INSTRUCTION, _lang=llm.target_language(target) or "ja")
+def instruction_for(target, loot=True):
+    """送信関数 `target` に足す判定の文。送信関数の言語で選ぶ（英語のモジュールには英語の文。表に無い言語は英語）。
+
+    `loot` が偽なら（盗みの稼ぎを切っている）、罪の判定だけ。
+    """
+    lang = llm.target_language(target) or "ja"
+    return "\n\n".join(t(text, _lang=lang) for text in ((INSTRUCTION, CRIME_INSTRUCTION) if loot
+                                                        else (CRIME_INSTRUCTION,)))
+
+
+def crime_of(answer):
+    """答えの罪 `(行い, 相手, 段階, 知れ渡り方)`。罪なし・読めない答えは None。"""
+    level = llm.whole(answer.get(LEVEL_FIELD), 0, 5)
+    what = str(answer.get(CRIME_FIELD) or "").strip()
+    if not level or not what:
+        return None
+    return what[:60], str(answer.get(TARGET_FIELD) or "").strip()[:40], level - 1, \
+        NOTICED[llm.whole(answer.get(NOTICED_FIELD), 0, 2) or 0]
 
 
 def send_targets():
@@ -183,8 +229,13 @@ def install(env):
     def extended(structure):
         # 理由（金をどう受け取ったか）を規模より先に書かせる。売買を盗みと取り違えにくくなる（VERIFICATION.md §3.84）
         # 判定を書かなかった答えは「不法に得ていない」と読む。欠けたまま検証に落とすと、要約を何度も送り直す
-        return llm.extend_structure(structure, {REASON_FIELD: (str, ...), SCALE_FIELD: (int, ...)},
-                                    missing={REASON_FIELD: "", SCALE_FIELD: 0})
+        fields = {CRIME_FIELD: (str, ...), TARGET_FIELD: (str, ...), LEVEL_FIELD: (int, ...),
+                  NOTICED_FIELD: (int, ...)}
+        missing = {CRIME_FIELD: "", TARGET_FIELD: "", LEVEL_FIELD: 0, NOTICED_FIELD: 0}
+        if cfg.LOOT_ENABLED:
+            fields = dict({REASON_FIELD: (str, ...), SCALE_FIELD: (int, ...)}, **fields)
+            missing = dict({REASON_FIELD: "", SCALE_FIELD: 0}, **missing)
+        return llm.extend_structure(structure, fields, missing=missing)
 
     def prepare(args, kwargs, structure, instruction=INSTRUCTION):
         """足した形の `(args, kwargs)`。足せなければ None（元のまま送る）。`instruction` は送信関数の言語の文。"""
@@ -204,8 +255,6 @@ def install(env):
     def install_send(target):
         # 足した型で答えを受けて元の型に戻し、失敗したら素の型で送り直す（戻り値を変える）ので、
         # 窓口 `llm.on_request`（戻り値を変えない）に乗らない。自分で包むまま。
-        instruction = instruction_for(target)
-
         @ctx.wrap(target, required=False)
         def send_request(orig, *args, **kwargs):
             request = getattr(pending, "request", None)
@@ -216,7 +265,7 @@ def install(env):
                 return orig(*args, **kwargs)
             request["sent"] = True              # 要約1回に1度だけ
             try:
-                prepared = prepare(args, kwargs, structure, instruction)
+                prepared = prepare(args, kwargs, structure, instruction_for(target, cfg.LOOT_ENABLED))
             except Exception:
                 ctx.log_exc("crime incentive: cannot extend the summary request")
                 prepared = None
@@ -234,6 +283,35 @@ def install(env):
             except Exception:
                 ctx.log_exc("crime incentive: cannot restore the summary answer")
                 return raw
+
+    def note_crime(name, request):
+        """要約が返った後。この行動で犯した罪を記録に書く。
+
+        知れ渡り方は答えから取り、手配度が下がっていれば必ず「発覚」にする。
+        `lawfulness_loss` は使わない。気づかれていない盗みでも正の値が返り、正でも手配度が下がらないことがある（GAME.md §2.20）。
+        手配度を下げるのは要約の後のゲームなので、画面が整ってから見る。
+        """
+        found = crime_of(request["answer"]) if request["sent"] and isinstance(request["answer"], dict) else None
+        app = ui.find_app()
+        if found is None or app is None:
+            return
+        what, target, stage, spread = found
+        area_id, seen = ui.area_id_of(ui.current_area(app)), ui.party_member_ids(app)
+        playthrough = state.playthrough_key(app)
+
+        def law():
+            return ui.lawfulness_of(ui.area_record(getattr(app, "player", None), area_id))
+        before = law()
+
+        def write_down():
+            if state.playthrough_key(app) != playthrough:
+                write("crime: {!r} belongs to another playthrough ({!r}); not recorded".format(what, playthrough))
+                return
+            after = law()
+            found_out = frames.is_number(before) and frames.is_number(after) and after < before
+            env.misdeed(app, what, stage, crimes.FOUND if found_out else spread,
+                        area=area_id, target=target, seen=seen, written=True)
+        env.screen.when_idle(app, write_down, proceed_on_timeout=True, tag="misdeed")
 
     def settle(name, request, taken, result):
         """要約が返った後。規模を読んで所持金を整える。"""
@@ -290,8 +368,6 @@ def install(env):
     def wrap_summarizer(name):
         @llm.wrap_prompt(ctx, "{}:{}".format(MANAGER, name), required=False, safe=True)
         def summarizer(orig, *args, **kwargs):
-            if not cfg.LOOT_ENABLED:
-                return orig(*args, **kwargs)
             request = {"sent": False, "answer": None}
             previous = getattr(pending, "request", None)
             pending.request = request
@@ -303,9 +379,14 @@ def install(env):
             finally:
                 pending.request = previous
             try:
-                settle(name, request, close_action(), result)
+                note_crime(name, request)
             except Exception:
-                ctx.log_exc("crime incentive: cannot settle the loot")
+                ctx.log_exc("crime incentive: cannot note the crime")
+            if cfg.LOOT_ENABLED:
+                try:
+                    settle(name, request, close_action(), result)
+                except Exception:
+                    ctx.log_exc("crime incentive: cannot settle the loot")
             return result
         return summarizer
 

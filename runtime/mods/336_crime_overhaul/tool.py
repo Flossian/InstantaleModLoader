@@ -72,6 +72,8 @@ GROUPS = (
      i18n.mark("裏の事務所で、訳あり・組織の者・玄人を雇う。得意な裏の仕事では手配が軽く済む")),
     ("guard", i18n.mark("衛兵の買収"), "GUARD_BRIBE_ENABLED", ("GUARD_BRIBE_",),
      i18n.mark("衛兵に見つかったとき、金を握らせて見逃してもらう")),
+    ("companion", i18n.mark("仲間の反応"), None, ("COMPANION_",),
+     i18n.mark("罪を犯すと、居合わせた仲間が後で考えを話してくる。折り合えなければ離れることがある")),
     ("custody", i18n.mark("捕まったとき"), "CUSTODY_DISBAND", ("CUSTODY_",),
      i18n.mark("捕まったら裁判の前に仲間と引き離し、パーティを解散させる")),
     ("trial", i18n.mark("裁判の改修"), None, ("TRIAL_",),

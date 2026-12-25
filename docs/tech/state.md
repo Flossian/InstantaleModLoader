@@ -134,6 +134,19 @@ bucket = worlds.load(key)
 | `state.key_in_world(key, world)` | キーがその世界のものかを返す |
 | `state.retire_entries(state_dir, world, name, payload)` | 破棄するデータを、退避先のフォルダにファイルとして書く |
 
+## 待機の間に別のセーブデータが読み込まれたかを確認する
+
+LLM の応答や画面が空くのを待つ処理は、待機の前に `state.other_save(app)` を呼び、返された関数を待機の後で呼ぶ。
+別のセーブデータが読み込まれていれば理由の文字列、同じプレイの続きなら None を返す。
+理由が返ったときは、記録も表示も行わずに処理を終える。
+
+```python
+changed = state.other_save(app)
+line = ask_llm()
+if changed():
+    return
+```
+
 ## `WorldSettings`: ワールド個別の設定を適用する
 
 設定画面の「ワールド個別設定」（[§3.12.1](settings.md#3121-設定の2段階化一括とワールド個別)）で保存した値を、その世界をプレイしている間だけ、一括設定の値より優先して適用する。

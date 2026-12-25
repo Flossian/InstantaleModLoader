@@ -96,7 +96,7 @@ import random
 import re
 import time
 
-from instantale_modloader import (arrivals, durations, frames, hudicons, i18n, jobs, llm, loads,
+from instantale_modloader import (arrivals, crimes, durations, frames, hudicons, i18n, jobs, llm, loads,
                                   modnpc, panels, rumors, ui, wanted)
 # `hud` は人物欄の引数名と紛れるので別名で読む。
 from instantale_modloader import hud as hud_window
@@ -249,6 +249,9 @@ GUIDE = i18n.mark("これはこの土地に広まっている噂で、あなた�
 
 #: 土地の名前が引けなかったときの言い方。編纂のプロンプト（日本語のまま）の中ではこの原文のまま使う。
 AREA_FALLBACK = i18n.mark("この土地")
+#: 罪の記録（窓口 `crimes`）が始まる前の悪名を引き継ぐときの行いの名前。
+#: 何をしたかは残っていない。
+OLD_MISDEED = i18n.mark("何らかの悪事")
 
 #: 呼び名と二つ名の行の、言語ごとの形（`t.pick` で引く。表に無い言語は英語）。
 #: 英語の文は主語を省けないので `{player}` を使い、埋め所が原文と違うので `lang/` の表には置かない。
@@ -1784,6 +1787,25 @@ def apply(ctx):
     # 起動直後は注入のやり直し（約6秒後）と読み込みが重なり、読み込みの包みが効く前に世界が読み込まれることがある
     # （実機。起動から14秒で世界を選んだ回に読み込みの後の照合が来なかった）。
     # その拾い直しはローダの窓口 loads の catch_up（注入が済んだ時点で世界が読み込まれていれば1回、call.label が "inject"）。
+    def old_notoriety(app):
+        """罪の記録が始まる前の悪名。手配が解けた土地の分だけを、償い終えた噂として渡す。
+
+        手配中の土地は `336_` が手配として引き継ぐ。罪がもう記録されている土地は、悪名もその罪の分なので渡さない。
+        """
+        laws = ui.lawfulness_by_area(getattr(app, "player", None)) or {}
+        written = {row.get("area") for row in crimes.rows(app)}
+        for area_id, record in notoriety_of(worlds.playthrough(app)).items():
+            if not int(record.get("total") or 0) or area_id in written or wanted.weight_of(laws.get(area_id)):
+                continue
+            yield {"what": t(OLD_MISDEED, _lang=llm.prompt_language()), "stage": crimes.PETTY,
+                   "spread": crimes.RUMOR, "area": area_id, "day": crimes.UNKNOWN_DAY,
+                   "settled": ui.game_day(app)}
+
+    def carry_notoriety(call):
+        count = crimes.import_once(call.app, owner, old_notoriety)
+        if count:
+            write("悪名: 罪の記録に {} 件を引き継いだ".format(count))
+
     def after_load(call):
         injected = getattr(call, "label", None) == "inject"
         try:
@@ -1793,6 +1815,9 @@ def apply(ctx):
             ctx.log_exc("reputation: {}の後の照合で失敗した".format("注入" if injected else "読み込み"))
 
     loads.on(owner, ctx, (loads.LOAD, loads.NEW_GAME), after=after_load, write=write, catch_up=True)
+    crimes.install(ctx, write)
+    loads.on_settled(owner + ":crimes", ctx, carry_notoriety, kinds=(loads.LOAD, loads.NEW_GAME), write=write,
+                     catch_up=True)
 
     ctx.log("reputation: installed (会話={} 情景描写={} 二つ名={} 最低件数={} 長さ={}"
             " 二つ名の名声={} 土地={})"

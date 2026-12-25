@@ -497,7 +497,8 @@ def install(env):
         if job is None:
             return None
         job = with_party(app, job)      # 帰還の中でパーティは解散するので、連れているうちに決める
-        memo = {"quest_id": quest_id, "job": job, "gold": ui.gold_of(app), "done": done_count(app)}
+        memo = {"quest_id": quest_id, "job": job, "gold": ui.gold_of(app), "done": done_count(app),
+                "seen": [npc_id for npc_id in ui.party_member_ids(app) if str(npc_id) != "player"]}
         reward["pending"] = {"mult": float(job.get("mult") or 1.0), "base": None, "want": None}
         return memo
 
@@ -507,12 +508,12 @@ def install(env):
         if memo is None:
             return
         pending, reward["pending"] = reward["pending"], None
-        settle_job(call.app, memo["quest_id"], memo["job"], pending, memo["gold"], memo["done"])
+        settle_job(call.app, memo["quest_id"], memo["job"], pending, memo["gold"], memo["done"], memo["seen"])
 
     quest_ends.on(env.owner + ":underworld", ctx, before=quest_end_before, after=quest_end_after,
                   always=True, write=write)
 
-    def settle_job(app, quest_id, job, pending, before_gold, before_done):
+    def settle_job(app, quest_id, job, pending, before_gold, before_done, seen):
         kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
         after_gold = ui.gold_of(app)
         moved = (after_gold - before_gold) if isinstance(after_gold, int) and \
@@ -533,6 +534,7 @@ def install(env):
         before = ui.lawfulness_of(entry)
         loss = loss_of(job)
         lines = []
+        lowered = False
         town = ui.area_name(app, area_id, fallback=t(TOWN_FALLBACK), limit=None)
         if covered(job):
             write("underworld: cover-up {} kept the lawfulness of {} at {}".format(fee, area_id, before))
@@ -544,9 +546,11 @@ def install(env):
             write("underworld: {!r} kept the lawfulness of {} at {}".format(job["spared_by"], area_id, before))
             lines.append(t(SPARED_TEXT, name=job["spared_by"], town=town))
         elif before is not None and loss and ui.set_lawfulness(entry, before - loss):
+            lowered = True
             write("underworld: lawfulness of {} {} -> {}".format(area_id, before, before - loss))
             lines.append(t(JOB_DONE_TEXT, town=town, name=t(kind["name"]), before=before,
                            after=before - loss))
+        env.job_done(app, job, area_id, seen, covered=covered(job), lowered=lowered)
         if tithe:
             write("underworld: {} goes to the syndicate of {!r}".format(tithe, job.get("tithe_to")))
             lines.append(ui.rewrite_coins(t(TITHE_TEXT, fee=ui.money(tithe), name=job.get("tithe_to"))))

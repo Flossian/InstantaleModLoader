@@ -53,6 +53,7 @@ TREND_DAYS = 30               # 情勢を進める間隔（日）。0 で進め�
 TREND_SPREAD_DAYS = 15        # 間隔を前後にずらすランダムな日数の幅（情勢が動くたびに -これ〜+これを引き直す）
 HUNTER_HOSTILE_RATE = 10       # 敵対の勢力の街の中で移動するたび（着く・施設に入る・出る）に、刺客が現れる確率（％）
 HUNTER_WARY_RATE = 0          # 緊張の勢力の街での同じ確率（％）。0 で現れない
+HUNTER_ADVENTURER_PCT = 50    # 刺客を、世界に居る冒険者（かつての仲間も含む）から選ぶ割合（％）。外れたら・合う人物が居なければ新しく作る
 HUNTER_GAP_DAYS = 90          # 刺客が現れてから、次の刺客が現れうるまでの日数の基準
 HUNTER_GAP_SPREAD_DAYS = 30   # その基準を前後にずらすランダムな日数の幅（刺客が現れるたびに引き直す）
 HUNTER_GAP_MIN_DAYS = 60      # ずらしても空ける最低の日数（宿屋の1泊で30日進むので、2泊ぶんは空ける。10-25）
@@ -71,6 +72,7 @@ ADD_ORGANIZATIONS = False     # 設定に勢力が無い既存の世界に組織
 SETTING_NAMES = ("ENABLED", "ADD_ORGANIZATIONS", "GAIN_PER_STEP", "LOSS_PER_STEP", "INCIDENT_GAIN",
                  "RUMOR_LOSS_PERCENT",
                  "TREND_DAYS", "TREND_SPREAD_DAYS", "RUMOR_DAYS", "HUNTER_HOSTILE_RATE", "HUNTER_WARY_RATE",
+                 "HUNTER_ADVENTURER_PCT",
                  "HUNTER_GAP_DAYS", "HUNTER_GAP_SPREAD_DAYS", "HUNTER_GAP_MIN_DAYS", "HUNTER_LEVEL_OFFSET",
                  "HUNTER_WANTED_LEVEL", "HUNTER_LEVEL_MAX_ABOVE", "HUNTER_PARTY_HP_PERCENT", "HUNTER_HP_PERCENT",
                  "HUNTER_DAMAGE_PERCENT", "HUNTER_STANDING_LOSS",

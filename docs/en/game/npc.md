@@ -14,6 +14,10 @@ The NPC stays in the facility's list of characters (`Facility.characters`), and 
 References to the NPC are kept, so no inconsistency occurs, and setting it back to False makes them appear again.
 There is no need to move them to another facility with `move_npc_to_facility`.
 
+The game writes `True` when a character's HP reaches 0 in battle (`BattlePhaseManager.check_character_death`).
+To keep an opponent alive, set it back to `False` before `BattleEndManager.execute`.
+`execute` calls `save_game` inside, so setting it back later leaves a save with `True`.
+
 - Do not use it on the owner of a facility (`Facility.owner`). The facility would have nobody to talk to
 - `state` has nothing to do with death (it is always `''`)
 - HP is `current_hp` / `max_hp` / `original_max_hp`. It is a separate value from `physical_integrity` ([§2.19](growth.md#219-stamina))
@@ -107,4 +111,4 @@ If the order changes, the display breaks even when every field is present.
 - To keep the order, only overwrite the values of a template that has every field. `dict.update` does not change the position of an existing key
 - A field in `fields` that the template lacks is appended at the end and breaks the order. In that case `make_npc` writes a log entry
 
-<!-- ja-source: 0=da39a3ee5e 1=4395d2b7aa 2:2.22=00d59d4661 3:2.23=47b5d77c84 4=e3ba1e3bc7 5=e471dffe62 6=cfdb2dc35c 7=6d259df785 -->
+<!-- ja-source: 0=da39a3ee5e 1=4395d2b7aa 2:2.22=473531ac79 3:2.23=47b5d77c84 4=e3ba1e3bc7 5=e471dffe62 6=cfdb2dc35c 7=6d259df785 -->

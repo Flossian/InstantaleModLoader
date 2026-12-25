@@ -7,8 +7,8 @@
     "ja": "ライバル冒険者の追加"
   },
   "description": {
-    "en": "After you clear a couple of quests, one guild adventurer may become your rival (an LLM-written entrance; uses the 317 epithet if any). The rival marks a quest on the board: clear it first or it is gone when the days run out. At the guild the rival proposes contests: first to clear three quests wins a belonging of the rival, or you pay gold. The rival starts out scornful and softens as you beat them or grow closer",
-    "ja": "依頼をいくつか片付けると、ギルドの冒険者の1人がライバルとして現れることがある（登場の語りは LLM。317 の二つ名があれば使う）。ライバルは掲示板の依頼に狙いを付け、期限までに先に片付けなければ掲示板から消える。ギルドでは「依頼を先に3件片付けた方の勝ち」の勝負を持ちかけてくる。勝てばライバルの持ち物を受け取り、負ければ金を払う。最初は見下しているが、勝負に勝ったり親しくなったりすると態度が和らぐ"
+    "en": "After you clear a couple of quests, one guild adventurer may become your rival (an LLM-written entrance; uses the 317 epithet if any). The rival marks a quest on the board: clear it first or it is gone when the days run out. At the guild the rival proposes contests: first to clear three quests wins a belonging of the rival, or you pay gold. The rival starts out scornful and softens as you beat them or grow closer. With 336_crime_overhaul installed, the rival comes to stop you when your known crimes pile up: losing once puts you on trial, and the second showdown, however the first one went, is to the death: lose and it is game over, win and the rival dies. The rival's level and ability scores catch up with yours as days pass",
+    "ja": "依頼をいくつか片付けると、ギルドの冒険者の1人がライバルとして現れることがある（登場の語りは LLM。317 の二つ名があれば使う）。ライバルは掲示板の依頼に狙いを付け、期限までに先に片付けなければ掲示板から消える。ギルドでは「依頼を先に3件片付けた方の勝ち」の勝負を持ちかけてくる。勝てばライバルの持ち物を受け取り、負ければ金を払う。最初は見下しているが、勝負に勝ったり親しくなったりすると態度が和らぐ。336_crime_overhaul が入っていれば、主人公の罪が知れ渡って重なったとき、自分の意志で止めに来る。1度目に負けると裁判。2度目の対決は1度目の勝ち負けによらず命懸けで、負ければゲームオーバー、勝てばライバルが死ぬ。レベルと能力値は、日が経つほど主人公に近づく"
   },
   "version": "7",
   "author": "R01/Flossian",
@@ -656,6 +656,100 @@
       "note": {
         "ja": "その土地で話す相手の会話の文脈に足す（画面には出ない。最大2件）。使える変数: {name} {title} {days}",
         "en": "Added to conversations in that town (not shown, up to 2). Variables: {name} {title} {days}"
+      }
+    },
+    "RIVAL_STOP_ENABLED": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "罪を重ねるとライバルが止めに来る",
+        "en": "The rival comes to stop your crimes"
+      },
+      "note": {
+        "ja": "知れ渡った罪が重なると、ライバルが行く手を塞ぐ。1度目に負けると裁判。2度目の対決は1度目の勝ち負けによらず命懸けで、負ければゲームオーバー、勝てばライバルが死ぬ（戦う前に知らせる）",
+        "en": "When your known crimes pile up, the rival blocks your way. Losing once means a trial. The second showdown, however the first one went, is to the death: lose and it is game over, win and the rival dies (you are warned before that fight)"
+      }
+    },
+    "RIVAL_STOP_WEIGHT": {
+      "type": "int",
+      "default": 15,
+      "min": 1,
+      "max": 1000,
+      "label": {
+        "ja": "止めに来る罪の重さ",
+        "en": "Weight of crimes that brings the rival"
+      },
+      "note": {
+        "ja": "知られていて、まだ償っていない罪の合計。軽い罪1・盗み3・破壊工作5・強盗8・殺し12 で数える。一度来たら、その後の罪だけを数え直す",
+        "en": "Total of known crimes you have not paid for: petty 1, theft 3, sabotage 5, robbery 8, killing 12. After a visit only newer crimes count"
+      }
+    },
+    "RIVAL_REST_DAYS": {
+      "type": "int",
+      "default": 30,
+      "min": 1,
+      "max": 3650,
+      "label": {
+        "ja": "負かしたライバルが休む日数",
+        "en": "Days a beaten rival is away"
+      },
+      "note": {
+        "ja": "1度目の対決で負かしたライバルは死なず、この日数（ゲーム内）だけ姿を見せない",
+        "en": "A rival beaten in the first showdown does not die but stays away for this many in-game days"
+      }
+    },
+    "RIVAL_GROWS": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "ライバルが主人公に合わせて強くなる",
+        "en": "The rival keeps up with you"
+      },
+      "note": {
+        "ja": "日が経つほど、レベルと能力値が主人公に近づく（120日ほどで追いつく）。主人公より強ければ変わらない。対決のときは、この設定によらず主人公と同じ強さになる",
+        "en": "Level and ability scores close in on yours over about 120 days. A stronger rival stays as is. In a showdown the rival matches you regardless of this setting"
+      }
+    },
+    "RIVAL_HP_PERCENT": {
+      "type": "int",
+      "default": 125,
+      "min": 10,
+      "max": 1000,
+      "label": {
+        "ja": "対決でのライバルの体力（%）",
+        "en": "Rival HP in a showdown (%)"
+      },
+      "note": {
+        "ja": "主人公と同じ強さに揃えた体力に対する割合",
+        "en": "Relative to the HP the rival has once matched to your strength"
+      }
+    },
+    "RIVAL_PARTY_HP_PERCENT": {
+      "type": "int",
+      "default": 75,
+      "min": 0,
+      "max": 1000,
+      "label": {
+        "ja": "仲間1人ごとに増える体力（%）",
+        "en": "Extra rival HP per companion (%)"
+      },
+      "note": {
+        "ja": "対決の間だけ、連れている仲間1人につき増やす",
+        "en": "Added during the showdown for each companion with you"
+      }
+    },
+    "RIVAL_DAMAGE_PERCENT": {
+      "type": "int",
+      "default": 20,
+      "min": 1,
+      "max": 1000,
+      "label": {
+        "ja": "対決でのライバルの一撃（%）",
+        "en": "Rival damage in a showdown (%)"
+      },
+      "note": {
+        "ja": "「319 戦闘の戦術」を使っているときだけ効く。敵の一撃の強さの代わりに使う",
+        "en": "Only used together with \"319 Battle tactics\", in place of its enemy damage rate"
       }
     }
   }

@@ -66,6 +66,10 @@ TABS = (
                   "CONTEST_CHANCE_MAX", "CONTEST_STAKE_PERCENT", "CONTEST_USE_LLM"), (),
      i18n.mark("ギルドで会うと「依頼を先に〇件片付けた方の勝ち」と持ちかけてくる。\n"
                "ライバルは、主人公が依頼を1件片付けるか、日を過ごす（宿泊・街の移動など）たびに1回挑む。")),
+    (i18n.mark("対決"), ("RIVAL_STOP_ENABLED", "RIVAL_STOP_WEIGHT", "RIVAL_REST_DAYS", "RIVAL_GROWS",
+                  "RIVAL_HP_PERCENT", "RIVAL_PARTY_HP_PERCENT", "RIVAL_DAMAGE_PERCENT"), (),
+     i18n.mark("主人公の罪が知れ渡って重なると、ライバルが止めに来る。1度目に負けると裁判、2度目の対決は1度目の勝ち負けによらず命懸けで、負ければゲームオーバー、勝てばライバルが死ぬ。\n"
+               "罪は、罰金を納めるか刑期を務めると償ったことになり、数えなくなる。")),
     (i18n.mark("態度"), ("WINS_PER_STANCE", "CLEANUP_SOFTENS", "AFFINITY_PER_STANCE",
               "TALK_AFFINITY_CEILING"), (),
      i18n.mark("態度は「見下す→一目置く→認める→慕う」の4段で、上がるだけで下がらない。\n"

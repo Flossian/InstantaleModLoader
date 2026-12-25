@@ -18,7 +18,8 @@
      "contest":    勝負 か None,   「先に3件」の勝負（`contest.py`）
      "contests":   [終わった勝負],  新しい順
      "record":     {"win", "loss"}, 勝負の勝ち負けの数（主人公から見て）
-     "next_contest_day": 日 か None}
+     "next_contest_day": 日 か None,
+     "stop":       罪を重ねた主人公を止めに来る筋の控え（`reckoning.stop_of`）か None}
 
 設計の経緯は DOC.md。
 """
@@ -26,7 +27,7 @@
 #: 台帳の鍵の並び（`state\` の差分を読めるように固定する）。
 BUCKET_KEYS = ("rival", "target", "taken", "failure", "score", "history", "topics",
                "away_until", "next_day", "declined", "redraw",
-               "contest", "contests", "record", "next_contest_day")
+               "contest", "contests", "record", "next_contest_day", "stop")
 SCORE_KEYS = ("rival", "player", "failed")
 RIVAL_KEYS = ("id", "name", "chosen_day", "stance", "stance_told", "reason",
               "intro", "intro_told")
@@ -49,7 +50,7 @@ def new_bucket():
     return {"rival": None, "target": None, "taken": {}, "failure": None,
             "score": {key: 0 for key in SCORE_KEYS}, "history": [], "topics": [],
             "away_until": None, "next_day": None, "declined": [], "redraw": False,
-            "contest": None, "contests": [], "record": {"win": 0, "loss": 0}, "next_contest_day": None}
+            "contest": None, "contests": [], "record": {"win": 0, "loss": 0}, "next_contest_day": None, "stop": None}
 
 
 def order_bucket(bucket):
@@ -398,6 +399,43 @@ def untold_in(bucket, area_id):
 
 
 # ---------------------------------------------------------------- 古いセーブ
+#: 対決の控え（`stop`）のうち、日付をさかのぼったら戻す項目と、覚えておく回数。
+STOP_FIELDS = ("losses", "wins", "mark", "day", "promise", "broken")
+STOP_PAST = 12
+
+
+def keep_stop(bucket, day):
+    """`stop` を変える直前に呼ぶ。変える前の値を、変えた日と一緒に控える（`rewind_stop` が戻す）。"""
+    stop = bucket.get("stop")
+    if not isinstance(stop, dict) or not isinstance(day, int):
+        return
+    was = {name: stop.get(name) for name in STOP_FIELDS}
+    past = stop.get("past") if isinstance(stop.get("past"), list) else []
+    stop["past"] = (past + [{"day": day, "was": was, "away_until": bucket.get("away_until")}])[-STOP_PAST:]
+
+
+def rewind_stop(bucket, day):
+    """セーブの日付より後の対決・約束・成長を忘れる。何か変えたら True。"""
+    stop = bucket.get("stop")
+    if not isinstance(stop, dict):
+        return False
+    changed = False
+    past = [row for row in stop.get("past") or [] if isinstance(row, dict)]
+    later = [row for row in past if _int(row.get("day"), 0) > day]
+    if later:
+        stop.update(later[0]["was"])
+        bucket["away_until"] = later[0].get("away_until")
+        stop["past"] = past[:len(past) - len(later)]
+        changed = True
+    if _int(stop.get("grow_day"), 0) > day or _int((stop.get("grow") or {}).get("day"), 0) > day:
+        stop["grow_day"], stop["grow"] = None, None
+        changed = True
+    if _int(stop.get("grow_told"), 0) > day:
+        stop["grow_told"] = None
+        changed = True
+    return changed
+
+
 def rewind(bucket, day):
     """セーブの日付より後の出来事を忘れる。何か変えたら True。
 
@@ -406,7 +444,7 @@ def rewind(bucket, day):
     """
     if day is None:
         return False
-    changed = False
+    stop_changed, changed = rewind_stop(bucket, day), False
     taken = taken_of(bucket)
     for quest_id in list(taken):
         row = taken[quest_id]
@@ -441,7 +479,7 @@ def rewind(bucket, day):
     if isinstance(rival, dict) and _int(rival.get("chosen_day"), 0) > day:
         reset_rival(bucket)          # セーブの日付までに片付けた依頼（taken）は掲示板へ戻さない
         changed = True
-    return changed
+    return changed or stop_changed
 
 
 # ---------------------------------------------------------------- 文型

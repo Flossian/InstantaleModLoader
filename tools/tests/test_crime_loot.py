@@ -86,13 +86,17 @@ try:
         EN = json.load(fh)
     check("送信関数は日本語用と英語のモジュールの両方を見張る",
           watched and loot.SEND_TARGET in watched[0] and EN_SEND in watched[0], watched)
-    check("日本語用の送信関数には日本語の判定の文", loot.instruction_for(loot.SEND_TARGET) == loot.INSTRUCTION)
+    check("日本語用の送信関数には日本語の判定の文", loot.instruction_for(loot.SEND_TARGET)
+          == loot.INSTRUCTION + "\n\n" + loot.CRIME_INSTRUCTION)
+    check("盗みの稼ぎを切っていれば罪の判定だけ",
+          loot.instruction_for(loot.SEND_TARGET, loot=False) == loot.CRIME_INSTRUCTION)
     check("英語のモジュールの送信関数には英語の判定の文（項目名は同じ）",
-          loot.instruction_for(EN_SEND) == EN[loot.INSTRUCTION]
+          loot.instruction_for(EN_SEND) == EN[loot.INSTRUCTION] + "\n\n" + EN[loot.CRIME_INSTRUCTION]
           and EN[loot.INSTRUCTION].startswith("[Additional Judgment]")
           and all(word in EN[loot.INSTRUCTION] for word in ("loot_reason", "loot_scale", "summary")))
     check("表に無い言語のモジュールは英語の文（前の版は日本語の原文だった）",
-          loot.instruction_for("scripts.llm.traditional_chinese.llm_manager:send_request") == EN[loot.INSTRUCTION])
+          loot.instruction_for("scripts.llm.traditional_chinese.llm_manager:send_request")
+          == EN[loot.INSTRUCTION] + "\n\n" + EN[loot.CRIME_INSTRUCTION])
     facilitator = next(fn for target, fn in ctx.hooks.items()
                        if target.endswith(loot.FACILITATOR_TARGETS[0]))
     shop = ctx.hooks["__main__:ShoppingStartManagerRemake.execute"]

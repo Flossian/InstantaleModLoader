@@ -38,7 +38,7 @@ player_data["area_history"] = {
 | 衛兵との戦闘（勝っても逃げても） | -10。手配されていないエリアでも同じ |
 | 特定のキャラクターとの戦闘（勝っても逃げても） | -10 |
 | 闘技場 | 勝つと +5、逃げると -10 |
-| 自由行動での悪事 | 行動の最後の要約が返す `lawfulness_loss` によって下がる。返された値と下がる量は一致しない（5 が返って 20 下がった例がある） |
+| 自由行動での悪事 | 行動の最後の要約が返す `lawfulness_loss` によって下がる。返された値と下がる量は一致しない（5 が返って 20 下がった例と、3 が返って下がらなかった例がある） |
 | 釈放 | そのエリアだけ 10 に戻る |
 
 戦闘では、終了処理（`BattleEndManager.execute` / `end_phase`）の完了後に手配度が下がる。
@@ -157,7 +157,7 @@ BattleStartManager(app, 'specific', [<キャラクターの id>])
 
 - 敵は、`world.characters` にあるキャラクターのオブジェクトそのもの。戦闘の後も、HP は 0 を下回ったまま残る
 - 戦闘の途中のセーブを読み直すと、敵は `current_enemy_data` から生成された別の `Character` になり、`id` は None
-- 勝っても相手は死亡扱いにならない。退場させるには、MOD が `config['is_dead']` を `True` にする（[§2.22](npc.md#222-npc-の退場は-configis_dead)）
+- 体力が 0 になった相手には、ゲームの `BattlePhaseManager.check_character_death` が `config['is_dead'] = True` を書く（[§2.22](npc.md#222-npc-の退場は-configis_dead)）。生かしておくには、MOD が `BattleEndManager.execute` の前に `False` へ戻す（`execute` は中で `save_game` を呼ぶ）
 
 使われる終了処理は、戦闘の開始方法で変わる。
 

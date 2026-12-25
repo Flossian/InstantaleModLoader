@@ -257,4 +257,13 @@ There are 14 kinds of operation that can be written in `process`.
 The candidate names are generated from the argument `npc_list` and include companions traveling with the player.
 The LLM sometimes writes a companion's name in `player_opponents`.
 
-<!-- ja-source: 0=da39a3ee5e 1=c6ca90c181 2:2.5=49c26a4527 3=cbadcbd340 4=459ec7d214 5=930f8606a5 6=8b384e1326 7=5e8a6484d7 8=c807a9c987 9:2.24=f3ee13db24 10=1f589d7ca7 11=ea7b43caac 12:2.25=fd59ca4de6 13=39003a4a9a 14=9f71c4051d 15=e2267664e5 16=63dc378ee2 17=5484965da8 18:2.25.1=a4294a30df 19:2.25.2=598dd77705 20:2.26=b0e9bd1512 -->
+A battle started from free input during a conversation (`start_battle` of `master_ai_facilitator_from_conversation`) begins without closing the conversation.
+
+- Even when the player attacks the conversation partner, the LLM may generate another character with `generate_npc` and make that character the enemy
+- `app.in_conversation` remains, so loading a save made during the battle shows the conversation portrait on top of the enemy image
+- After the battle, companions are restored from `original_party`. Companions removed from the party during the battle also return
+- After the battle, the same judgment request is sent as a continuation. If no answer is obtained, because of a refusal for example, the choices stay empty
+
+If `start_battle` is removed from the answer and `finished` is set to true, no battle starts, and `FreeInputStart` runs `ConversationEndManager` and closes the conversation.
+
+<!-- ja-source: 0=da39a3ee5e 1=c6ca90c181 2:2.5=49c26a4527 3=cbadcbd340 4=459ec7d214 5=930f8606a5 6=8b384e1326 7=5e8a6484d7 8=c807a9c987 9:2.24=f3ee13db24 10=1f589d7ca7 11=ea7b43caac 12:2.25=fd59ca4de6 13=39003a4a9a 14=9f71c4051d 15=e2267664e5 16=63dc378ee2 17=5484965da8 18:2.25.1=a4294a30df 19:2.25.2=598dd77705 20:2.26=f16f5ad9ef -->

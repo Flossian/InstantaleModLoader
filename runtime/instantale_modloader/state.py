@@ -244,6 +244,16 @@ def playthrough_key(app):
     return world + PLAYTHROUGH_SEP + name if name else world
 
 
+def other_save(app):
+    """いまの周回を控え、そこから離れたら理由（文字列）、同じなら None を返す関数を返す。
+
+    LLM や手が空くのを待つ処理が、待つ前に作り、待った後に確かめる（待つ間に別のセーブを読み込めるため）。
+    `Screen.when_idle` の `cancel_if` にそのまま渡せる。
+    """
+    key = playthrough_key(app)
+    return lambda: None if playthrough_key(app) == key else "another save was loaded"
+
+
 def _playthrough_prefix(world) -> str:
     """その世界の周回の鍵（`<世界>×<主人公>`）から `world_filename` が作るファイル名の頭。
 
@@ -341,7 +351,7 @@ RETIRED_DIRNAME = "_retired"
 WORLD_SUFFIXES = (".json", ".jsonl", ".cast.json", ".reroll.json")
 
 #: ローダのモジュールが持つ、セーブと同じ寿命の控えのフォルダ。
-LOADER_SAVE_DIRS = ("abilities", "choices", "modfacility", "modnpc", "prices")
+LOADER_SAVE_DIRS = ("abilities", "absences", "bonds", "choices", "crimes", "modfacility", "modnpc", "prices", "showdowns")
 
 #: `mod.json` の `"state_lifetime"` で `"save"` と宣言されたフォルダの台帳を置く `sys` の属性。
 _SAVE_DIRS_ATTR = "_instantale_state_save_dirs"

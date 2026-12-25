@@ -1067,7 +1067,7 @@ def scene_store():
         data = json.load(fh)
     check("鍵の並び", list(data) == ["rival", "target", "taken", "failure", "score", "history",
                                     "topics", "away_until", "next_day", "declined", "redraw",
-                                    "contest", "contests", "record", "next_contest_day"], list(data))
+                                    "contest", "contests", "record", "next_contest_day", "stop"], list(data))
     check("ライバルの鍵の並び", list(data["rival"])[:4] == ["id", "name", "chosen_day", "stance"],
           list(data["rival"]))
 

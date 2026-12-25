@@ -104,10 +104,10 @@
 import sys
 
 from instantale_modloader import (arrivals, battles, choices, confinement, durations, frames, guards, i18n, llm,
-                                  loads, ui, wanted)
+                                  loads, showdown, ui, wanted)
 from instantale_modloader.state import WorldStore, world_key
 
-from . import hunt, outlaw_rules
+from . import bounty, hunt, outlaw_rules
 
 t = i18n.translator(__file__)
 
@@ -496,6 +496,18 @@ def install(env):
         write("{}: 追手が決まった。手配 ここ{} 合計{} 難易度{}。"
               "画面が整うのを待つ".format(trigger, here, total, level))
 
+    def sheltered(app):
+        """衛兵と追手が来ない施設（裏の事務所）に居るなら、その名前。"""
+        sanctuary = getattr(env, "sanctuary", None)
+        return sanctuary(app) if callable(sanctuary) else None
+
+    def adventurer_stays_away(app):
+        """冒険者の追手が現れるのを待つ間に、来る理由が無くなったら、その理由。"""
+        reason = imprisoned(app) or sheltered(app)
+        if reason:
+            return reason
+        return None if cfg.HUNTER_ENABLED and should_send(*measure(app)) else "手配が軽くなった"
+
     def standing_down(app):
         """起こすのをやめる理由。無ければ `None`。"""
         reasons = blocked_by(app)
@@ -521,12 +533,16 @@ def install(env):
             memo["due"] = None
             write("{}: {}。追手は出さない".format(due["trigger"], jailed))
             return
+        if showdown.engaged(app):
+            # 世界に居る人物との対決が進んでいる・待っている。控えを残すと続けて2人に襲われるので、今回は見送る。
+            memo["due"] = None
+            write("{}: ほかの対決があるので、今回は出さない".format(due["trigger"]))
+            return
         reason = standing_down(app)
         if reason:
             # まだ場面の中。控えは残すので、次に画面が整ったときに出る。
             return
-        sanctuary = getattr(env, "sanctuary", None)
-        place = sanctuary(app) if callable(sanctuary) else None
+        place = sheltered(app)
         if place:
             # 衛兵と追手が来ない施設（裏の事務所）の中。控えは残し、出て画面が整ったところで出る（`sanctuary`）。
             if not due.get("held"):
@@ -541,6 +557,11 @@ def install(env):
                 due["trigger"], here, total))
             return
         due = dict(due, here=here, total=total, difficulty=difficulty(total))
+        # 世界に居る冒険者が賞金を目当てに来ることがある（`bounty`）。合う人物が居なければ、いつもの追手。
+        # 追手の間は、冒険者が現れたとき（`adventurer_began`）に数える。待つ間に取りやめたら数えない。
+        if send_adventurer(app, {"difficulty": due["difficulty"], "here": here, "total": total},
+                           lambda: adventurer_stays_away(app)):
+            return
         memo["building"] = True
         try:
             phase = guards.build(app)
@@ -722,6 +743,20 @@ def install(env):
             ui.refresh_status(app)
             screen.say(app, ui.rewrite_coins(t(BOUNTY_TEXT, amount=ui.money(amount))))
         schedule(show)
+
+    def adventurer_began(app):
+        """冒険者の追手が現れた。いつもの追手と同じく、ここから次までの間を数える。"""
+        load_memo(app)
+        memo["last"] = memo["days"]
+        save_memo(app)
+
+    def adventurer_ended(app, plan, end_type):
+        """冒険者の追手との戦闘が終わった。前金と窓口への知らせは、いつもの追手と同じ。"""
+        wanted.hunt_ended(app, {"difficulty": plan.get("difficulty"), "here": plan.get("here"),
+                                "total": plan.get("total"), "by": owner, "outcome": end_type})
+        pay_purse(app, plan, end_type)
+
+    send_adventurer = bounty.install(env, env.owner + ":bounty", adventurer_began, adventurer_ended, write)
 
     def refresh_choice_buttons(self):
         """**画面が整った合図**。追手を起こすのはここだけ（VERIFICATION_LOG.md §2.56）。

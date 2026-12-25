@@ -33,6 +33,7 @@
   設定の文は既定のままのときだけ替える。登場の語りのプロンプトは日本語のまま、出力の言語の指示だけを足す
 - 「依頼を先に3件片付けた方の勝ち」の勝負は `duel.py`（台帳と判定は `contest.py`、画面は `view.py` と `window.py`）。
   勝負の間は、期限つきの狙いを付けない
+- 主人公の罪が重なると、ライバルが止めに来る（`reckoning.py`）。ふだんの日もライバルを主人公に寄せて育てる
 """
 
 import os
@@ -40,13 +41,14 @@ import random
 import re
 import types
 
-from instantale_modloader import (arrivals, choices, durations, frames, i18n, jobs, llm, loads, modfacility, modnpc,
+from instantale_modloader import (absences, arrivals, choices, durations, frames, i18n, jobs, llm, loads, modfacility, modnpc,
                                   npcs, quest_claims, quest_ends, state as loader_state, talk_affinity, ui)
 from instantale_modloader import board as quest_board   # 包みの関数 `board`（掲示板を開く）と名前が重なるので別名
 from instantale_modloader.npcs import save_npcs, save_stores
 
 from . import contest as contests
 from . import duel as duels
+from . import reckoning as reckonings
 from . import rivalry
 
 t = i18n.translator(__file__)
@@ -79,6 +81,13 @@ CONTEST_GAP_DAYS = 30         # 勝負が終わってから次を持ちかける
 CONTEST_CHANCE_MIN = 40       # 勝負の間、ライバルが1回で片付ける確率の下限（%）
 CONTEST_CHANCE_MAX = 75       # 同 上限（%）
 CONTEST_STAKE_PERCENT = 50    # 賭ける金（主人公の Lv と同じ難易度の依頼1件の報酬に対する割合。%）
+RIVAL_STOP_ENABLED = True     # 主人公の罪が重なると、ライバルが止めに来る
+RIVAL_STOP_WEIGHT = 15        # 止めに来る罪の重さ（知られていて償っていない罪。盗み3・破壊工作5・強盗8・殺し12 の合計）
+RIVAL_REST_DAYS = 30          # 負かしたライバルが姿を見せない日数
+RIVAL_GROWS = True            # ライバルのレベルと能力値が、日が経つほど主人公に近づく
+RIVAL_HP_PERCENT = 125        # 対決でのライバルの体力（主人公と同じ強さに揃えた値に対する割合。%）
+RIVAL_PARTY_HP_PERCENT = 75   # 主人公の仲間1人につき増やす体力（%）
+RIVAL_DAMAGE_PERCENT = 20     # 敵の一撃に率を掛ける MOD（319_）が居るとき、その敵の一撃の率の代わりに使う値（%）
 CONTEST_USE_LLM = True        # 賭けの品とライバルの一言を LLM に書かせる
 APPROACH_INTRO = "張り合う相手として{player}の前に初めて現れ、名乗りを上げに来た"
 APPROACH_TAKEN = "「{title}」を先に片付けたことを、{player}に見せつけに来た"
@@ -536,6 +545,7 @@ def apply(ctx):
         declined = set(rivalry.declined_of(bucket))
         candidates = [(npc_id, level_of(app, npc_id)) for npc_id in adventurers(app)
                       if npc_id not in party and npc_id not in declined and exists(app, npc_id)
+                      and not absences.is_away(app, npc_id)
                       and not is_dead(app, npc_id)]
         here = ui.area_id_of(ui.current_area(app))
         chosen = rivalry.pick_rival(candidates, player_level(app), rng,
@@ -1150,6 +1160,12 @@ def apply(ctx):
         soften=soften, busy_reason=busy_reason, stance_note=stance_note, joiners=NOTE_JOINERS,
         topic_limit=TOPIC_LIMIT))
 
+    # ------------------------------------------------------------ 罪を重ねた主人公を止めに来る
+    absences.install(ctx, write)
+    reckoning = reckonings.build(ctx, types.SimpleNamespace(
+        owner=OWNER, write=write, worlds=worlds, ledger=ledger, screen=screen,
+        setting=lambda name: globals()[name], rival_name=rival_name, rival_alive=rival_alive, in_party=in_party))
+
     # ------------------------------------------------------------ ギルドでの声かけ
     # 話の種ごとの設定の名前（文は第一声を組むときに `prompt_setting` で引く。英語表示では英語の文）
     topic_texts = {rivalry.TOPIC_INTRO: "APPROACH_INTRO", rivalry.TOPIC_TAKEN: "APPROACH_TAKEN",
@@ -1194,7 +1210,7 @@ def apply(ctx):
             if duel.prepare(app, key, bucket, ui.game_day(app)):
                 worlds.save(key)
             topic = topic_of(bucket)
-            if topic is None or in_party(app, rival_id):
+            if topic is None or in_party(app, rival_id) or absences.is_away(app, rival_id):
                 return
             if not bucket["rival"].get("intro"):
                 # 登場の語りが書き上がるまで声をかけない（声かけの後に語りが出ると順番が逆になる）。
@@ -1321,6 +1337,7 @@ def apply(ctx):
         try:
             tick(call.app, "days")
             duel.days_passed(call.app, call.moved)
+            reckoning["days"](call.app)
         except Exception:
             ctx.log_exc("rival adventurer: tick after elapse_days failed")
 
@@ -1433,7 +1450,12 @@ def apply(ctx):
     quest_ends.on(OWNER, ctx, before=lambda call: duel.quest_ending(), after=quest_end, write=write)
 
     def after_move(call):
-        """施設に着いた後（ローダの窓口 `arrivals`）。ギルドならライバルの声かけを段取りする。"""
+        """施設に着いた後（ローダの窓口 `arrivals`）。止めに来るなら対決を、ギルドなら声かけを段取りする。"""
+        try:
+            if reckoning["arrived"](call.app):
+                return
+        except Exception:
+            ctx.log_exc("rival adventurer: cannot arrange the showdown")
         try:
             decide_approach(call.app)
         except Exception:

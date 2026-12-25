@@ -81,7 +81,7 @@ import random
 import re
 import sys
 
-from instantale_modloader import (arrivals, choices, durations, i18n, llm, loads, modnpc, npcs, save_lookup,
+from instantale_modloader import (absences, arrivals, choices, durations, i18n, llm, loads, modnpc, npcs, save_lookup,
                                   state as loader_state, ui)
 
 from . import travel
@@ -447,7 +447,7 @@ def apply(ctx):
             if isinstance(trip, dict) and trip.get("kind") != travel.LOCAL:
                 continue
             character = ui.character_of(app, npc_id)
-            if character is None or npcs.is_dead(character):
+            if character is None or npcs.is_dead(character) or absences.is_away(app, npc_id):
                 continue
             if npc_id in present:
                 continue
@@ -1094,7 +1094,8 @@ def apply(ctx):
         for npc_id in sorted(trips, key=ui.id_sort_key):
             trip = trips[npc_id]
             character = ui.character_of(app, npc_id)
-            if npc_id in party or (character is not None and npcs.is_dead(character)):
+            if npc_id in party or (character is not None and npcs.is_dead(character)) \
+                    or absences.is_away(app, npc_id):
                 continue
             label = list_label(app, npc_id, trip)
             if npc_id in listed:

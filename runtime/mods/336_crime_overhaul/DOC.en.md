@@ -10,13 +10,14 @@ Each feature can be turned OFF individually in the settings.
 | Shops cower and lower prices | In shops in a land where you are wanted, buy prices go down and sell prices go up. Shopkeepers who are close to you do not cower |
 | Statute of limitations | The lawfulness of lands you are away from returns to normal over time |
 | Clear a bounty at the office | At the office of a land where you are wanted, paying a fine clears the bounty in that land |
-| Bounty hunters | While you are wanted, bounty hunters come after you across lands. Defeating them gets you an advance on the bounty |
+| Bounty hunters | While you are wanted, bounty hunters come after you across lands. Defeating them gets you an advance on the bounty. Guild adventurers and former companions may come too |
 | No guards or bounty hunters at underworld offices | Even while wanted, guards do not spot you when you enter an underworld office. Bounty hunters do not come inside either |
 | Steal in shops | You can steal a shop's goods on the trade screen. Stolen goods cannot be sold at the shop you stole them from, and sell for half at other shops |
 | Fence | At an underworld office, you can sell stolen goods for 70% of the regular price |
 | Underworld jobs | Take underworld jobs paying 5 to 10 times as much from the `Underground Request Board` (`裏の依頼掲示板`) at an underworld office |
 | Outlaws for hire | At an underworld office, hire runaways, syndicate members, and professionals. On the underworld jobs they specialize in, you are wanted less |
 | Bribing guards | When a guard spots you, you can press money into their hand and get let go |
+| Companion reactions | When you commit a crime, companions who were there tell you what they think later. If you cannot come to terms, they may leave |
 | When you are caught | Before the trial, you are separated from your companions, and the party disbands |
 | Trial overhaul | A plea message, a lawyer, a plea deal, a bribe, mitigating circumstances, and acquittal depending on your plea |
 | Jailbreak | While serving a sentence, build up preparations and break out of the cell by fighting the guards |
@@ -146,6 +147,26 @@ If you start a new protagonist in the same world, the previous protagonist's par
 | They come even after clearing the bounty | The bounty of another land remains in the total. Clear each land at its office, or raise the total's threshold |
 | The bounty got heavier after defeating them | Check whether the record has `手配度を戻した` (lawfulness restored). If `書き戻せなかった` (could not write back) appears, your build holds the lawfulness differently |
 | The name is still `衛兵` | `（N体を賞金稼ぎに改名）` (N renamed to bounty hunters) in the record. A guard that the game itself sent stays `衛兵` (Guard), which is correct |
+
+### Adventurers as bounty hunters
+
+When bounty hunters come, there is a 50% chance that an adventurer living in the world comes alone in place of the usual hunters.
+
+```text
+〈Name〉, a former companion, steps into your path. They say they came for the bounty on your head.
+                ↓ A conversation with 〈Name〉
+Accept the challenge / Talk them out of it / Pay more than the bounty (9,436G)
+```
+
+- Those chosen are adventurers within 10 levels of the protagonist, and former companions (of any level).
+  If no one fits, the usual hunters come. Companions with you now, your family, and outlaws are not chosen
+- They appear with the same strength as the protagonist (or their own, if they were already stronger)
+- `Talk them out of it` and `Pay more than the bounty` appear only for a former companion.
+  The chance of talking them out of it depends on that person's affinity and how you parted (5 to 80%), and you can try it only once
+- Someone who left with a grievance is not moved by money
+- They do not die when you win. They are not seen for 90 days, and then return to their former life. You get the advance on the bounty as with the usual hunters
+- If you lose, it is game over. However, each former companion leaves once without finishing you off
+- Whether your companions fight beside you, leave, or take the other side follows "Companion reactions"
 
 ## No guards or bounty hunters at underworld offices
 
@@ -281,6 +302,62 @@ Bribe them (24,216G, 28% chance)
 - Even if you are let go, the bounty remains
 - Even if you reload after being pushed back, the bribe no longer appears
 
+## Crime record
+
+All that the game without MODs keeps is the lawfulness of each land, and misdeeds that did not get you wanted are kept nowhere.
+This MOD records each crime the protagonist commits.
+The record itself is not shown on the screen.
+
+- It records crimes committed in a free action, theft in shops, finished underworld jobs, jailbreaks, and escapes from the execution ground
+- A crime has a grade (petty, theft, sabotage, robbery, killing) and a degree to which it is known
+
+| How far it is known | When | Who knows |
+|---|---|---|
+| Found out | You became wanted, were seen, or were confronted | Anyone |
+| Rumor | An underworld job with the evidence covered up, a crime you are suspected of | Anyone |
+| Secret | No one noticed | Only the companions who were there |
+
+- The person you talk to is told only of the crimes that person knows about
+- When you pay a fine, serve your term, or are acquitted, the crimes known in that land count as atoned for. Those who remember an atoned crime still remember it
+- When a companion who knows a secret leaves with a grievance, that crime becomes a rumor
+- Of the crimes from before this feature was added, only those of the lands where you are wanted now and those behind the notoriety of `317_reputation` are carried over
+
+The record stays in `state\crimes\<世界名>×<主人公>.json`.
+
+## Companion reactions
+
+When you commit a crime, companions who were there tell you what they think later.
+
+```text
+[You arrived at a facility]
+〈Companion〉: Could you spare me a moment? ...It's about the innkeeper, a month ago.
+                ↓ When the conversation ends
+〈Companion〉 seems to have accepted it. / 〈Companion〉 still doesn't seem to accept it.
+```
+
+- Once 30 days have passed since the crime, there is a 50% chance they speak to you as you enter or leave a facility. If the draw misses, it is drawn again 30 days later
+- Each companion speaks once per grade of crime (theft, sabotage, robbery, killing). A companion who accepted a heavy crime does not bring up lighter ones. They do not speak to you about petty crimes
+- Whether they accept it or still resent it is decided from what was said and the companion's personality
+- For crimes heavier than theft, a companion may leave on their own if you talk it over and still cannot come to terms
+- Outlaws only give their impressions of the job and hold no grievance
+- A companion who belongs to a faction of `339_town_factions` confides that they are torn between the two when that faction is sending assassins after the protagonist
+
+When a rival or a former companion blocks your way, each of the companions with you also decides where they stand.
+
+| Companion | What they may do |
+|---|---|
+| Has accepted it, or has not talked about it yet | Fight beside you |
+| Still resents it (theft, sabotage), or learned of the crime for the first time there | Fight beside you, leave |
+| Still resents it (robbery, killing) | Fight beside you, leave, take the other side (one companion at most) |
+
+Companions do not leave in battles with the usual bounty hunters or guards.
+
+You can hire someone who left with a grievance again.
+However, that person decides whether to agree by their own personality and feelings.
+After a refusal, the answer stays the same until something changes, such as atoning for the crime, a rise in affinity, or the passing of days.
+
+With "How companions react to your crimes" in the settings, you can choose "Off", "May leave", or "May turn on you" (default).
+
 ## When you are caught
 
 When you are caught, you are separated from your companions before the trial, and the party disbands (in the game without MODs, companions follow you to the trial and to prison).
@@ -375,7 +452,7 @@ When you press it, an escape dungeon set in that town's prison and execution gro
 ## Settings
 
 The settings are changed on the bundled screen opened from `Settings…` on the loader's settings screen.
-The 16 features above are listed on the left, and the items of the selected feature (ON/OFF, amounts, chances, and so on) appear on the right with their defaults and descriptions. They apply in every world.
+The 17 features above are listed on the left, and the items of the selected feature (ON/OFF, amounts, chances, and so on) appear on the right with their defaults and descriptions. They apply in every world.
 
 Clearing a bounty at the office and the bounty hunters used to be separate MODs (`309_office_pardon` and `316_bounty_hunter`).
 When you update to this version, the values chosen in those two are carried over to the same items of this MOD, and the one you had turned off also starts turned off in this MOD.
@@ -383,4 +460,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=775d0251d2 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=c8548acdfc 8=14e68a2326 9=08b114f547 10=ec5a1d24fe 11=f0feabc211 12=0e5d52b7c9 13=71a3341b36 14=c42ba9fc10 15=1cc62f1901 16=578246899e 17=ffa6c4e028 18=85ca6bec60 -->
+<!-- ja-source: 0=da39a3ee5e 1=e5738b2d78 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=1208f66ac1 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=ec5a1d24fe 12=f0feabc211 13=0e5d52b7c9 14=6fac861d94 15=56e78584f3 16=71a3341b36 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->

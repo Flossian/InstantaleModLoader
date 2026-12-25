@@ -32,6 +32,7 @@ How this loader injects Python from outside into Instantale (Epic version / Nuit
 | Save values per world and protagonist | [§5.4](tech/state.md) |
 | Change prices, durations, abilities or combat numbers | [§3.3.4](tech/prices.md#334-inn-prices-inn_room-of-prices), [§3.3.2](tech/durations.md#332-durations-the-game-decides-durations), [§3.3.27](tech/combat.md#3327-ability-score-modifiers-abilities), [§3.3.28](tech/combat.md#3328-battle-effects-battle_effects) |
 | Add NPCs or facilities to the world | [§5.7](tech/modnpc.md), [§5.8](tech/modfacility.md) |
+| Bring a character living in the world as an enemy | [§3.3.50](tech/people.md#3350-running-a-showdown-showdown) |
 | Add or restrict quests | [§3.3.12](tech/quests.md#3312-quests-not-shown-on-the-board-and-additional-quest-information-board), [§3.3.30](tech/quests.md#3330-adding-instructions-to-quest-generation-and-replacing-the-difficulty-quest_generation) |
 | Run code when items are generated, read and write item attributes | [§3.3.40](tech/items.md) |
 | Run code on load, date change, save, battle and conversation events | [§3.3.21](tech/loads.md#3321-adding-processing-before-and-after-the-games-events-loads--durationson_days--arrivalson--quest_ends--saving), [§3.3.33](tech/battle.md#3333-hooks-on-battle-events-battles), [§3.3.36](tech/talk.md#3336-adding-processing-before-and-after-conversation-events-talks) |
@@ -284,6 +285,10 @@ Everything under [§3.3](tech/load-order.md#33-when-several-mods-modify-the-same
   - [3.3.44 Passing shop information to the trading screen (`shop_info`)](tech/shops.md#3344-passing-shop-information-to-the-trading-screen-shop_info)
   - [3.3.45 Rumors of deeds without proof (`rumors`)](tech/crime.md#3345-rumors-of-deeds-without-proof-rumors)
   - [3.3.46 Outfits per situation (`outfits`)](tech/images.md#3346-outfits-per-situation-outfits)
+  - [3.3.47 The record of the protagonist's crimes (`crimes`)](tech/crime.md#3347-the-record-of-the-protagonists-crimes-crimes)
+  - [3.3.48 Keeping a character away for a set number of days (`absences`)](tech/people.md#3348-keeping-a-character-away-for-a-set-number-of-days-absences)
+  - [3.3.49 How companions feel, and partings (`bonds`)](tech/people.md#3349-how-companions-feel-and-partings-bonds)
+  - [3.3.50 Running a showdown (`showdown`)](tech/people.md#3350-running-a-showdown-showdown)
 - [3.4 Waiting for targets that do not exist yet (deferral and reapplication)](tech/lifecycle.md#34-waiting-for-targets-that-do-not-exist-yet-deferral-and-reapplication)
 - [3.5 Wrappers are not duplicated on re-injection (generation management)](tech/lifecycle.md#35-wrappers-are-not-duplicated-on-re-injection-generation-management)
 - [3.6 One-time initialization (`ctx.on_ready`)](tech/lifecycle.md#36-one-time-initialization-ctxon_ready)
@@ -356,4 +361,4 @@ Use these parts for code that has to follow how the game behaves, instead of wri
 
 What this loader cannot do is in [§8](tech/architecture.md#8-limitations).
 
-<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=4c2754985a 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=a4f1c80c8a 20:4=f04f9234b4 21:5=d5fd3ff0a9 22:7=8e2d6dd592 23=64ed0c6a01 -->
+<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=b3b80b45cc 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=7e74314e9e 20:4=f04f9234b4 21:5=d5fd3ff0a9 22:7=8e2d6dd592 23=64ed0c6a01 -->

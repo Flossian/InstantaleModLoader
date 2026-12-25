@@ -8,6 +8,7 @@ Integration APIs through which crime-related MODs pass values and events without
 | Start a guard battle with a specified strength | `guards` | §3.3.10 |
 | Determine whether the protagonist is confined in a cell | `confinement` | §3.3.13 |
 | Send and receive rumors of deeds without proof | `rumors` | §3.3.45 |
+| Record and read the crimes the protagonist committed | `crimes` | §3.3.47 |
 
 All registrations are made inside `apply()`, one per registering MOD (`owner`).
 Registrations are ignored if the generation of their `ctx` has ended.
@@ -133,4 +134,45 @@ rumors.preview(app, area_id, weight, what, by)       # rows describing the resul
 
 The test is `test_rumors.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=461154f1b2 2:3.3.9=6eae7e2058 3=8d8a474433 4=739e1cd239 5=7ab940a69d 6=190709f69f 7:3.3.10=fe7fc0a18f 8:3.3.13=ae4d3449e4 9:3.3.45=a7e498c4f9 -->
+## 3.3.47 The record of the protagonist's crimes (`crimes`)
+
+All the game keeps is the lawfulness of each area, and a crime that did not get the protagonist wanted is kept nowhere.
+MODs that cause crimes record them here, and MODs that change their behavior by crimes read them here.
+
+```python
+crimes.install(ctx, write)                                       # inside apply()
+crimes.record(app, what, stage, spread=crimes.SECRET, area=None, target="", seen=None, by=OWNER)
+crimes.settle(app, area=None, how="fine")                        # marks them as atoned for. Returns the number changed
+crimes.leak(app, npc_id)                                         # turns secret crimes that character witnessed into rumors
+crimes.rows(app) / crimes.known_to(app, npc_id) / crimes.public(app, area=None)
+crimes.weight(app, since_id=0)                                   # the total weight of known crimes not yet atoned for
+crimes.rumor_weight(row)                                         # the weight to pass to rumors.spread
+crimes.story(app, rows, lang)                                    # text for a prompt
+```
+
+| Stage | Crimes | Weight (`weight`) | Weight as a rumor (`rumor_weight`) |
+|---|---|---|---|
+| `PETTY` | Leaving without paying, minor violence, and so on | 1 | 5 |
+| `THEFT` | Theft, smuggling, grave robbing | 3 | 10 |
+| `SABOTAGE` | Sabotage, helping a jailbreak | 5 | 20 |
+| `ROBBERY` | Robbery | 8 | 20 |
+| `KILLING` | Killing | 12 | 30 |
+
+The weight in `rumors` uses the same unit as the drop in lawfulness, so the value of `weight` is not passed to it.
+
+| `spread` | Meaning | Characters who know |
+|---|---|---|
+| `FOUND` | It was found out | Everyone |
+| `RUMOR` | It has become a rumor | Everyone |
+| `SECRET` | No one noticed | The companions who were there, listed in `seen` |
+
+- `what` and `target` are passed by the recording side in the language of the prompts
+- With `unsettled=True`, `known_to`, `public`, `witnessed`, and `rows` return only crimes not yet atoned for
+- Crimes atoned for also stay in the record. `weight` does not count them
+- Crimes from before the record began are carried over with `crimes.import_once(app, owner, build)`. It calls `build` only once per save data and `owner`
+- The record is `state/crimes/<世界>×<主人公>.json`. Nothing is written to the game's `memory` or `knowledge`
+- It is a record, not a registration, so it stays even if the MOD that wrote it is disabled
+
+The test is `test_crimes_bonds.py`.
+
+<!-- ja-source: 0=da39a3ee5e 1=c11fff0900 2:3.3.9=6eae7e2058 3=8d8a474433 4=739e1cd239 5=7ab940a69d 6=190709f69f 7:3.3.10=fe7fc0a18f 8:3.3.13=ae4d3449e4 9:3.3.45=a7e498c4f9 10:3.3.47=42142bb81c -->

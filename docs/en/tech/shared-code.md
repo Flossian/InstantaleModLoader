@@ -96,6 +96,10 @@ Characters, quests, and the world:
 | Ending a battle in which the protagonist fell, without a game over | `defeat` | [§3.3.11](battle.md#3311-battles-where-defeat-is-not-a-game-over-defeat) |
 | Whether the protagonist is confined | `confinement` | [§3.3.13](crime.md#3313-determining-whether-the-protagonist-is-confined-confinement) |
 | Rumors of deeds without proof | `rumors` | [§3.3.45](crime.md#3345-rumors-of-deeds-without-proof-rumors) |
+| The record of the protagonist's crimes | `crimes` | [§3.3.47](crime.md#3347-the-record-of-the-protagonists-crimes-crimes) |
+| Characters who do not appear for a set number of days | `absences` | [§3.3.48](people.md#3348-keeping-a-character-away-for-a-set-number-of-days-absences) |
+| How companions feel, and the record of partings | `bonds` | [§3.3.49](people.md#3349-how-companions-feel-and-partings-bonds) |
+| Showdowns with characters living in the world | `showdown` | [§3.3.50](people.md#3350-running-a-showdown-showdown) |
 | Quests not shown on the board, and additional information on quests | `board` | [§3.3.12](quests.md#3312-quests-not-shown-on-the-board-and-additional-quest-information-board) |
 | Quests completed by someone other than the protagonist, and urgent quests | `quest_claims` | [§3.3.18](quests.md#3318-quests-targeted-or-completed-by-someone-other-than-the-protagonist-quest_claims) |
 | A quest's client | `quest_clients` | [§3.3.23](quests.md#3323-quest-clients-quest_clients) |
@@ -306,4 +310,4 @@ In particular, changing the output of `state.world_filename()` makes every MOD u
 Only when converting the key to characters usable in a file name changes it does it append a hash computed from the key (to distinguish `"a/b"` from `"a\b"`).
 The test is `test_state.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=19dd9c8278 4=611b42e01a 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=d1058f7956 4=611b42e01a 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->

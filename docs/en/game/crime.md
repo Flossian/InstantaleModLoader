@@ -38,7 +38,7 @@ The relationship to the citizenship classes (`DisplayCitizenshipChoice` / `GetCi
 | Fighting guards (win or flee) | -10. The same in an area where you are not wanted |
 | Fighting a specific character (win or flee) | -10 |
 | Colosseum | +5 for a win, -10 for fleeing |
-| A misdeed in a free action | Lowered according to `lawfulness_loss`, returned by the summary at the end of the action. The returned value and the drop do not match (in one case 5 was returned and it fell by 20) |
+| A misdeed in a free action | Lowered according to `lawfulness_loss`, returned by the summary at the end of the action. The returned value and the drop do not match (in one case 5 was returned and it fell by 20; in another 3 was returned and it did not fall) |
 | Being released | Only that area returns to 10 |
 
 For a battle, lawfulness drops after the ending (`BattleEndManager.execute` / `end_phase`) is done.
@@ -157,7 +157,7 @@ BattleStartManager(app, 'specific', [<character id>])
 
 - The enemy is the character object in `world.characters` itself. After the battle, its HP stays below 0
 - When you reload a save made mid-battle, the enemy is a different `Character` built from `current_enemy_data`, and its `id` is None
-- The opponent is not treated as dead even if you win. To remove them from play, the MOD sets `config['is_dead']` to `True` ([§2.22](npc.md#222-an-npc-leaves-through-configis_dead))
+- For an opponent whose HP reaches 0, the game's `BattlePhaseManager.check_character_death` writes `config['is_dead'] = True` ([§2.22](npc.md#222-an-npc-leaves-through-configis_dead)). To keep them alive, the MOD sets it back to `False` before `BattleEndManager.execute` (`execute` calls `save_game` inside)
 
 The manager that ends the battle depends on how the battle started.
 
@@ -230,4 +230,4 @@ Partway through the 32-month contract, the button text changes to `働く...` (W
 - Only age decides a refusal; stamina and injuries are not used as conditions. The refusal screen shows `乞食をする` (Beg on the street; `BeggingStartManager`)
 - Calling `elapse_days` alone does not run the processing for death from old age (`DieFromOldAgeManager` and others). The processing that continues from `乞食をする` has `DieFromOldAgeBegging`
 
-<!-- ja-source: 0=da39a3ee5e 1:2.20=7a60f44816 2=82eb2e96cb 3=c852713947 4=18aba986be 5=f121fd6e10 6=75c7456cc6 7=4eeb29017a 8=454ae91e0d 9=bde0db152e 10=751d0a7691 11=c8c3ca82dc 12=768e851684 13=62f5e82384 14=0dd3b81b51 -->
+<!-- ja-source: 0=da39a3ee5e 1:2.20=7a60f44816 2=82eb2e96cb 3=c852713947 4=3f50e174ee 5=f121fd6e10 6=75c7456cc6 7=4eeb29017a 8=454ae91e0d 9=bde0db152e 10=751d0a7691 11=3caa1973e1 12=768e851684 13=62f5e82384 14=0dd3b81b51 -->

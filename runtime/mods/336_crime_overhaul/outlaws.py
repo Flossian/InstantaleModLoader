@@ -569,6 +569,7 @@ def install(env):
                                                    write=write, key=lambda _job: "faces"),
         ctx, draw_faces, write)
     env.outlaws_along = along
+    env.outlaw_of = member_of
     env.on_refresh(hide_from_guild)
     env.on_offer(offer)
     env.on_screen(LIST_SCREEN, list_screen)

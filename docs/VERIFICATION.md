@@ -36,6 +36,7 @@
 - [§3.179](verification/3.179.md): 既知の不具合7件の修正
 - [§3.180](verification/3.180.md): フル GC による停止の短縮と、読み直しても残る前の画面
 - [§3.181](verification/3.181.md): 裏稼業の冒険者
+- [§3.183](verification/3.183.md): 敵に回る冒険者・仲間の反応・罪の記録
 
 ### 修正（100番台）
 
@@ -139,10 +140,10 @@
 | `333_equipment_slots` | 成立（版27 まで、自由枠も。版32 の装備欄の使い回しも）。残るのは所持品が満杯のとき（[§3.70](verification/3.70.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `334_colosseum_custom` | 15項目とも成立。残るのは窓口への移し替え（[§3.113](verification/3.113.md)）と本文の1行（闘技場のある世界で未。[§3.133](verification/3.133.md)） |
 | `335_player_portrait_regenerate` | 一通り成立（描き方の一覧・Shift でタグを作り直すも。[§2.94](verification/2.94.md)） |
-| `336_crime_overhaul` | 大半が成立。残るのは [§3.84](verification/3.84.md) の冒頭・窓口への移し替え（[§3.113](verification/3.113.md)）・脱出の依頼人（[§3.115](verification/3.115.md)）・受注期限（版4。[§3.84](verification/3.84.md) の 71）・字数切りの撤去（[§3.128](verification/3.128.md)）・脱出と同房者の窓口（[§3.133](verification/3.133.md)）・`309_` / `316_` の取り込み（[§3.136](verification/3.136.md)）・裏の事務所の衛兵と追手の停止（[§3.137](verification/3.137.md)）・件数での解禁の残り（版10。[§3.84](verification/3.84.md) の 29）・裏稼業の冒険者の一部と、盗品買取商が開く前に閉じたと判断する不具合（版11。[§3.181](verification/3.181.md)） |
+| `336_crime_overhaul` | 大半が成立。残るのは [§3.84](verification/3.84.md) の冒頭・窓口への移し替え（[§3.113](verification/3.113.md)）・脱出の依頼人（[§3.115](verification/3.115.md)）・受注期限（版4。[§3.84](verification/3.84.md) の 71）・字数切りの撤去（[§3.128](verification/3.128.md)）・脱出と同房者の窓口（[§3.133](verification/3.133.md)）・`309_` / `316_` の取り込み（[§3.136](verification/3.136.md)）・裏の事務所の衛兵と追手の停止（[§3.137](verification/3.137.md)）・件数での解禁の残り（版10。[§3.84](verification/3.84.md) の 29）・裏稼業の冒険者の一部と、盗品買取商が開く前に閉じたと判断する不具合（版11。[§3.181](verification/3.181.md)）・仲間の反応と冒険者の追手の残り（版11。[§3.183](verification/3.183.md)） |
 | `337_conversation_affinity` | 10項目とも成立。版2 の連携 API `talk_summary` も成立（[§3.89](verification/3.89.md) / [§2.91](verification/2.91.md)） |
 | `338_town_incidents` | 版2 まで成立。残るのは #10 の引き直しと #1 の手のマウス（[§3.97](verification/3.97.md)）・窓口への移し替え（[§3.113](verification/3.113.md)） |
-| `339_town_factions` | 13項目・ウィンドウ・住人の立場 #17・刺客 #21〜#26 は成立。版12で刺客を雇えない ModNPC にし、会話・戦闘・逃げ・勝ち・読み直しまで実機で済。残るのは #16・#18 の口ぶり（[§3.98](verification/3.98.md)）・追手を作る場面（[§3.133](verification/3.133.md)）・OpenAI 互換サーバーの件数の上限（オフラインまで。[§3.135](verification/3.135.md)） |
+| `339_town_factions` | 13項目・ウィンドウ・住人の立場 #17・刺客 #21〜#26 は成立。版12で刺客を雇えない ModNPC にし、会話・戦闘・逃げ・勝ち・読み直しまで実機で済。版13の冒険者の刺客も成立（[§3.183](verification/3.183.md)）。残るのは #16・#18 の口ぶり（[§3.98](verification/3.98.md)）・追手を作る場面（[§3.133](verification/3.133.md)）・OpenAI 互換サーバーの件数の上限（オフラインまで。[§3.135](verification/3.135.md)） |
 | `340_shop_lineup` | 宿屋と鍛冶屋の売買と、鍛冶屋・診療所・312 の入れ替えの傾向は成立。残るのは雑貨屋と専門店と一括生成（[§3.114](verification/3.114.md)）・主との会話の売買の返答（版2）・売買のたびに足す品（[§3.105](verification/3.105.md)）・字数切りの撤去（[§3.128](verification/3.128.md)）・鍛冶屋が自由に足す武器・防具を1つか2つに（版7。[§3.158](verification/3.158.md)） |
 | `341_shopkeeper_attitude` | 平時の判定・値段・通知・待ち・手配中・`336_` からの受け渡しは成立。残るのは宿屋に着いた時（[§3.108](verification/3.108.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `342_attack_animations` | 型が届く・銃撃・差し替え・効果音・自由入力の審判・ローカル LLM は成立。残るのは 10-20 夕方に足した6種・控えめの画像・`water` の画面（[§3.111](verification/3.111.md)）と、審判のプロンプトの手引き（オフラインまで。[§3.135](verification/3.135.md)） |
@@ -457,6 +458,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.180 フル GC による停止の短縮（ローダ `gctuning`）と、読み直しても残る前の画面](verification/3.180.md)
 - [3.181 裏稼業の冒険者（`336_` 版11・ローダ `imagegen.draw_portrait`）](verification/3.181.md)
 - [3.182 既存の MOD の見直しで直したもの](verification/3.182.md)
+- [3.183 敵に回る冒険者・仲間の反応・罪の記録](verification/3.183.md)
 <!-- verification-index: end -->
 
 ---

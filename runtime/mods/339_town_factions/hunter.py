@@ -28,9 +28,12 @@
 import random
 import sys
 import time
+import types
 
 from instantale_modloader import (arrivals, battles, choices, combat, frames, i18n, llm, loads, modfacility, modnpc, npcs,
-                                  prompts, ui)
+                                  prompts, showdown, ui)
+
+from . import adventurers
 
 #: 画面の文（ボタン・押した字・物語欄の行）の翻訳関数（TECH.md §5.17）。プロンプトと照合の文は通さない。
 t = i18n.translator(__file__)
@@ -195,6 +198,34 @@ def install(env):
     # 刺客が起こした会話の第一声の差し替えは、ローダの第一声の予約（`arrivals.opening`）に預ける（TECH.md §3.3.21）。
     arrivals.install_opening(ctx, write)
 
+    # 世界に居る冒険者の刺客と、作った刺客の前での仲間の反応（`adventurers.py`。進行はローダの窓口 `showdown`）
+    def appeared(app):
+        """刺客が現れた。次の刺客までの日数は現れた日から数え、ここで引き直す（基準から増減し、最低の日数は空ける）。"""
+        key, cfg = worlds.playthrough(app), env.cfg()
+        with worlds.lock:
+            ledger = worlds.load(key)
+            ledger["hunter_day"] = ui.game_day(app)
+            ledger["hunter_gap"] = rules.roll_hunter_gap(cfg["HUNTER_GAP_DAYS"], cfg["HUNTER_GAP_SPREAD_DAYS"],
+                                                         cfg["HUNTER_GAP_MIN_DAYS"], rng)
+            worlds.save(key)
+
+    def met(app, npc_id):
+        """作った刺客が呼び止めた。会話の中と控え、次の刺客までの日数を引き直す。"""
+        key = worlds.playthrough(app)
+        with worlds.lock:
+            row = rules.hunter_of(worlds.load(key), npc_id)
+            if row is not None:
+                row["status"] = rules.HUNTER_MET
+                worlds.save(key)
+        appeared(app)
+
+    env.appeared, env.met, env.pick_rng, env.prompt_text = appeared, met, rng, prompt_text
+    env.opening = lambda app, mark, lang: opening_text(
+        types.SimpleNamespace(app=app, lang=lang), dict(mark, faction=mark["faction_name"]))
+    env.situation = lambda app, npc_id, lang: note(
+        app, env.ensure(app) or {}, npc_id, ui.player_name(app, prompt_text(PLAYER_FALLBACK, lang)), lang) or ""
+    sent = adventurers.install(env)
+
     # ------------------------------------------------------------ 読む
     def character(app, npc_id):
         return ui.character_of(app, npc_id)
@@ -266,6 +297,8 @@ def install(env):
             return
         if waiting_now() is not None:
             return                  # 前の到着で呼び止めを待っている
+        if showdown.engaged(app):
+            return                  # ほかの対決（ライバルなど）がある。続けて2人に襲われないよう、この回は見送る
         key = worlds.playthrough(app)
         day = ui.game_day(app)
         with worlds.lock:
@@ -293,6 +326,15 @@ def install(env):
             launch(app, waiting)
             return
         found = place_of(app)
+        if rng.randint(1, 100) <= cfg["HUNTER_ADVENTURER_PCT"]:
+            here = faction["id"]
+
+            def left_town():
+                now, _stage = faction_here(app, env.ensure(app) or {})
+                return None if now is not None and now["id"] == here else "left the town of the faction"
+            if sent["send"](app, ledger, faction, ARRIVAL_PRIORITY, left_town):
+                write("hunter: {} roll {} <= {}%; an adventurer comes for {}".format(key, roll, rate, faction["name"]))
+                return
         write("hunter: {} roll {} <= {}%; making a hunter of {} in area {}".format(
             key, roll, rate, faction["name"], found[1]))
         # 作る前に申し出る。作る間に、同じ到着で `300_` が店の主に話しかけさせていた（実機）
@@ -499,19 +541,21 @@ def install(env):
                 row = rules.hunter_of(ledger, npc_id)
                 faction = rules.faction_by_id(ledger, row.get("faction")) or {}
                 again = row.get("status") == rules.HUNTER_ESCAPED
-                row["status"] = rules.HUNTER_MET
-                # 次の刺客までの日数は現れた日から数える。日数はここで引き直す（基準から増減し、最低の日数は空ける）
-                cfg = env.cfg()
-                ledger["hunter_day"] = ui.game_day(app)
-                ledger["hunter_gap"] = rules.roll_hunter_gap(cfg["HUNTER_GAP_DAYS"], cfg["HUNTER_GAP_SPREAD_DAYS"],
-                                                             cfg["HUNTER_GAP_MIN_DAYS"], rng)
-                worlds.save(key)
             name = row.get("name") or ui.character_name(app, npc_id)
             area = ui.current_area(app)
             mark = {"npc": npc_id, "town": getattr(area, "name", "") or "",
                     "faction": faction.get("name", ""), "title": row.get("title") or "刺客", "again": again}
-            screen.say(app, t(APPEAR_TEXT, faction=faction.get("name", ""),
-                              title=shown_title(row.get("title") or DEFAULT_TITLE), name=name))
+            appear = t(APPEAR_TEXT, faction=faction.get("name", ""),
+                       title=shown_title(row.get("title") or DEFAULT_TITLE), name=name)
+            if sent["split"](app, row.get("faction")):
+                # 同じ勢力に属する仲間が不服のまま同行している。仲間の反応を見せるので `showdown` に進めてもらう
+                arrivals.withdraw(app, owner)
+                # 現れたと控えるのも登場の文も、会話が始まるときに任せる（待つ間に取りやめたら、次の到着でまた来る）
+                sent["launch_made"](app, npc_id, dict(mark, faction=row.get("faction"), faction_name=mark["faction"]),
+                                    appear, ARRIVAL_PRIORITY, why_gone)
+                return
+            met(app, npc_id)
+            screen.say(app, appear)
             # 第一声は、この刺客との会話（相手の id が同じ）のときだけ「呼び止めて勝負を挑む」に差し替える。
             # 始まらなかった会話の予約は、次の会話の始まりで窓口が捨てる（別の相手の第一声を書き替えない）
             arrivals.opening(app, owner, npc_id, lambda call: opening_text(call, mark), ttl=OPENING_TTL,

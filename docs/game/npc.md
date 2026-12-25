@@ -14,6 +14,10 @@ character.config = {"level_of_detail": 2, "is_player": False,
 NPC への参照は維持されるので不整合は起きず、False に戻すと再び表示される。
 `move_npc_to_facility` で別の施設へ移動させる必要は無い。
 
+ゲームが `True` を書くのは、戦闘で体力が 0 になったとき（`BattlePhaseManager.check_character_death`）。
+戦った相手を生かしておくには、`BattleEndManager.execute` の前に `False` へ戻す。
+`execute` は中で `save_game` を呼ぶので、後から戻すと `True` のセーブが残る。
+
 - 施設の所有者（`Facility.owner`）には使わない。その施設で会話できる相手がいなくなる
 - `state` は死亡と無関係（常に `''`）
 - HP は `current_hp` / `max_hp` / `original_max_hp`。`physical_integrity`（[§2.19](growth.md#219-体力スタミナ)）とは別の値

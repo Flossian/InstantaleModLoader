@@ -310,6 +310,7 @@ def install(env):
         if price > 0:
             screen.say(app, coins(t(PAID_TEXT, price=money(price))))
         screen.say(app, t(CLEARED_TEXT, area=area_name))
+        env.atone(app, ui.area_id_of(ui.current_area(app)), "fine")
         restore(app, "paid")
 
     def cancel(app):

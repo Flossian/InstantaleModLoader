@@ -134,6 +134,19 @@ The following MODs discard the data of the world `call.world` themselves, in the
 | `state.key_in_world(key, world)` | Returns whether the key belongs to that world |
 | `state.retire_entries(state_dir, world, name, payload)` | Writes the data being discarded as a file in the folder of set-aside data |
 
+## Checking whether another save data was loaded during a wait
+
+Processing that waits for the LLM's answer or for the screen to become idle calls `state.other_save(app)` before the wait, and calls the function it returned after the wait.
+The function returns a reason string if another save data has been loaded, or None if the same playthrough is continuing.
+When it returns a reason, end the processing without recording or displaying anything.
+
+```python
+changed = state.other_save(app)
+line = ask_llm()
+if changed():
+    return
+```
+
 ## `WorldSettings`: applying per-world settings
 
 Applies the values saved in the "Per World" (`ワールド個別設定`) tab of the settings screen ([§3.12.1](settings.md#3121-two-levels-of-settings-all-worlds-and-per-world)) in preference to the all-world settings, only while that world is being played.
@@ -200,4 +213,4 @@ Decide the key from the argument `save_data_dict` (see `world_loaded` of `331_` 
 | What follows the key is matched against the `suffix` values used by `WorldStore` | A protagonist's name can contain `.`, and matching only the start of the key would make `Al` take a file of `Al.Bob` as its own auxiliary file |
 | `WorldSettings` does not create a folder in `state\` and cannot be obtained with `owner_of` | It is read-only |
 
-<!-- ja-source: 0=da39a3ee5e 1:5.4=03737eb169 2=68302c0435 3=b40cde4675 4=0d5be378ea 5=de73756a24 6=f6c2b0bf77 7=5ad209d480 8=5643f392d7 9=ac6795dcc4 10=a9d634336e -->
+<!-- ja-source: 0=da39a3ee5e 1:5.4=03737eb169 2=68302c0435 3=b40cde4675 4=0d5be378ea 5=de73756a24 6=f6c2b0bf77 7=5ad209d480 8=637db8c489 9=5643f392d7 10=ac6795dcc4 11=a9d634336e -->

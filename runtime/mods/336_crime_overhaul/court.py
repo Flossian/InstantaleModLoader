@@ -206,6 +206,7 @@ def install(env):
         write("court: released; area {} lawfulness {} -> {}".format(area_id, before, after))
         court["acquit"] = None
         store_court(app)
+        env.atone(app, area_id, "acquitted")
         # 司法取引を持ちかけていれば、締め出しは放免の日から数える（服役の後と同じ。`prison.start_ban`）
         start_ban = getattr(env, "start_ban", None)
         if callable(start_ban):

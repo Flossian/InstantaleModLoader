@@ -115,7 +115,7 @@ import random
 import sys
 import time
 
-from instantale_modloader import arrivals, frames, i18n, llm, modfacility, talks, ui
+from instantale_modloader import absences, arrivals, frames, i18n, llm, modfacility, talks, ui
 from instantale_modloader.state import WorldStore, playthrough_key, process_store, world_key
 
 #: ゲームのプロンプトに入れる文の訳（`lang/<言語>.json`。表に無い言語は英語。TECH.md §5.17）。
@@ -377,7 +377,7 @@ def apply(ctx):
             return None, None
         npc_id, npc = ui.facility_owner(app, facility)
         if npc_id is not None and npc is not None and is_at(npc, facility) \
-                and not is_muted(app, npc_id):
+                and not is_muted(app, npc_id) and not absences.is_away(app, npc_id):
             return npc_id, npc
         # 施設に居合わせた NPC（重複することがあるので一意化してから選ぶ）。
         present = getattr(facility, "characters", None)
@@ -385,7 +385,7 @@ def apply(ctx):
             ids = sorted({
                 str(cid) for cid in present
                 if str(cid) in characters and is_at(characters[str(cid)], facility)
-                and not is_muted(app, str(cid))
+                and not is_muted(app, str(cid)) and not absences.is_away(app, str(cid))
             })
             if ids:
                 npc_id = rng.choice(ids)

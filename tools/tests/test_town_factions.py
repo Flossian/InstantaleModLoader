@@ -1644,6 +1644,53 @@ try:
         store.save(key)
     move(lambda self, *a, **k: None, Phase(app))
     check("現れてから日数が経つまでは、逃げた刺客も現れない", len(waits) == 2)
+    # 同じ勢力の不服の仲間が居ると、呼び止めは窓口 `showdown` が進める
+    from instantale_modloader import bonds, combat, showdown  # noqa: E402
+    with store.lock:
+        book = store.load(key)
+        book["hunters"]["95"]["status"] = "ready"
+        book.pop("hunter_day", None)
+        store.save(key)
+    kept_showdown = showdown.launch, showdown.engaged, bonds.party, bonds.topic_view
+    launches, engaged = [], {"on": True}
+    showdown.launch = lambda app_, owner, npc_id, data=None, **kw: launches.append((npc_id, data, kw)) or True
+    showdown.engaged = lambda app_: engaged["on"]
+    bonds.party, bonds.topic_view = lambda app_: ["31"], lambda app_, npc_id, key_: bonds.RESENT
+    with store.lock:
+        book = store.load(key)
+        book.setdefault("people", {})["31"] = {"faction": "f1", "role": rules.MEMBER, "town": "7"}
+        store.save(key)
+    said = []
+    kept_say, ui.Screen.say = ui.Screen.say, lambda self, app_, text: said.append(text)
+    try:
+        count = len(waits)
+        move(lambda self, *a, **k: None, Phase(app))
+        check("ほかの対決があれば、刺客はこの回を見送る", len(waits) == count)
+        engaged["on"] = False
+        move(lambda self, *a, **k: None, Phase(app))
+        waits[-1][0]()
+        check("不服の仲間が居れば showdown に任せる", len(waits) == count + 1 and [row[0] for row in launches] == ["95"],
+              (len(waits), launches))
+        check("会話が始まるまでは、現れたと控えず、登場の文も出さない", ledger_of(app)["hunters"]["95"]["status"] == "ready"
+              and "hunter_day" not in ledger_of(app) and not said and "ゼルダ" in launches[0][2]["appear"],
+              (ledger_of(app)["hunters"]["95"], said))
+        check("街を離れたら取りやめる理由を渡す", launches[0][2]["cancel_if"]() is None)
+        showdown._story(module.OWNER + ":made").started(app, {"npc": "95", "data": launches[0][1]})
+        check("会話が始まったら現れたと控える", ledger_of(app)["hunters"]["95"]["status"] == "met"
+              and ledger_of(app).get("hunter_day") == app.world.days_elapsed, ledger_of(app)["hunters"]["95"])
+        story = showdown._story(module.OWNER + ":adventurer")
+        kept_scaler = combat.enemy_scaler
+        bonds.party = lambda app_: []
+        try:
+            combat.enemy_scaler = lambda: ""
+            check("319 が無ければ、冒険者の刺客にも体力の率を掛けない", story.scale(app, {"data": {}})[0] == 100)
+            combat.enemy_scaler = lambda: "319"
+            check("319 があれば、設定の率を使う", story.scale(app, {"data": {}})[0] == 125)
+        finally:
+            combat.enemy_scaler = kept_scaler
+    finally:
+        showdown.launch, showdown.engaged, bonds.party, bonds.topic_view = kept_showdown
+        ui.Screen.say = kept_say
 finally:
     ui.Screen.when_idle, ui.cls_of, modfacility.is_top_screen = saved_ui
 check("例外が無い（日数）", not ctx.errors, ctx.errors)

@@ -256,3 +256,12 @@ ConversationEndManager.execute → finish_conversation
 `start_battle` は `{"type": "start_battle", "player_opponents": [<NPC名>], "player_allies": [<NPC名>]}` の形で、敵は最大3人、味方は最大2人。
 名前の候補は引数の `npc_list` から生成され、同行中の仲間も含まれる。
 LLM が `player_opponents` に仲間の名前を書くことがある。
+
+会話中の自由入力から始まった戦闘（`master_ai_facilitator_from_conversation` の `start_battle`）は、会話を閉じずに始まる。
+
+- 会話の相手を攻撃しても、LLM が `generate_npc` で別のキャラクターを生成し、そちらを敵にすることがある
+- `app.in_conversation` が残るので、戦闘中のセーブデータを読み込むと、会話の立ち絵が敵の画像と重なって表示される
+- 戦闘の後に `original_party` から同行者が復元される。戦闘中にパーティから外した同行者も戻る
+- 戦闘の後、同じ判定のリクエストが続きとして送信される。拒否などで応答が得られないと、選択肢が空のまま残る
+
+応答から `start_battle` を取り除き、`finished` を真にして返すと、戦闘は始まらず、`FreeInputStart` が `ConversationEndManager` を実行して会話を閉じる。

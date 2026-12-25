@@ -58,6 +58,18 @@ InstantaleApp.on_member_label_press(label_index)   -> party_cells[i].member_id
 - どの枠がどの仲間に対応するかは、使用中の枠と `party_members` を照合して判定する
 - 選択肢ボタンの `disabled` の値を保存して後で書き戻さない。応答待ちの間の値を保存すると、待機が終わった後もボタンが無効のまま残る
 
+## 冒険者が誘いに応じるか
+
+「雇いたい」と伝えたときの可否は、会話の返事（`conversation_facilitator`）の中で決まる。別のリクエストは送信されない。
+
+```json
+"action": {"type": "recruitment_response", "accepted": true, "statement": "…"}
+```
+
+- プロンプトは「よほど嫌でない限り応じる」と指示しているので、断る返事はまれ
+- `accepted` が `false` なら、雇用の選択肢は表示されない
+- 家族の「パーティに入れる」（`FamilyPartyJoinManager`）は LLM へリクエストを送信せず、必ず加わる
+
 ## 仲間をパーティから外す
 
 ```text
@@ -69,6 +81,7 @@ InstantaleApp.move_npc_to_facility(character_id, character_instance,
 
 - パーティの一覧を書き換えるのは `remove_party_member`。外すかどうかを制御する MOD は、この関数をフックして `orig` を呼ぶか呼ばないかを決めるだけでよい
 - `remove_party_member` は NPC を施設に配置しない。呼び出し元が、パーティから外した後に配置する
+- 会話の返事で仲間が離脱を告げると（`action.type` が `leave_party_response` で `accepted` が `true`）、ゲームがその場でパーティから外し、雇い賃の一部を払い戻す。会話は続く
 - 配置先の施設を決めてからパーティから外す。ダンジョンのように配置先を取得できないエリアで外すと、NPC はどの施設にも配置されない状態になる
 - `get_party_leave_facility` はタプルを返す。タプルを展開せずに `move_npc_to_facility` へ渡すと、パーティからは外れるが、施設への配置が例外で失敗する
 

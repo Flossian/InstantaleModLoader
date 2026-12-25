@@ -66,6 +66,10 @@ TARGETS = (
     "__main__:InstantaleApp.save_game",
     # 新しい主人公を始めたら控えを読み直す（ローダの窓口 `loads.NEW_GAME`）。
     "__main__:InstantaleApp.start_game",
+    # 冒険者の追手の対決（ローダの窓口 `showdown`。第一声の差し替え、1手の前に敵を控える所と、自由入力から始まった戦闘の終わり）。
+    "scripts.llm.llm_manager:conversation_starter",
+    "__main__:BattleEndInFreeAction.end_phase",
+    "__main__:BattlePhaseManager.handle_battle_situation",
 )
 #: TARGETS のうち、この MOD ではなくローダの窓口が包む対象
 #: 戦闘の組み立て・始まり・終わりは窓口 `battles`（始まりは窓口 `guards` も包む）。
@@ -77,6 +81,9 @@ WINDOW_TARGETS = (
     "__main__:AreaMoveManager.__init__",
     "__main__:MovePhaseManager.move_phase",
     "__main__:InstantaleApp.elapse_days",
+    "scripts.llm.llm_manager:conversation_starter",
+    "__main__:BattleEndInFreeAction.end_phase",
+    "__main__:BattlePhaseManager.handle_battle_situation",
 )
 
 LOG_NAME = "bounty_hunter_send.log"
@@ -329,13 +336,14 @@ def fresh_mod(app, screen_cls=FakeScreen, sanctuary=None, **settings):
     guards.reset()
     guards.ui = module.ui
     handle = Handle(crime, module)
-    handle._RNG = types.SimpleNamespace(random=lambda: 0.0)   # 抽選は必ず当たる
+    handle._RNG = types.SimpleNamespace(random=lambda: 0.0, choice=lambda pool: pool[0])   # 抽選は必ず当たる
     for name, value in settings.items():
         setattr(handle, name, value)
     ctx = FakeCtx(OUT_DIR)
     # 窓口（arrivals / durations）の包みは1つの世代に1枚。偽の ctx を作り直すたびに忘れさせる
     gates.reset_all()
-    env = types.SimpleNamespace(ctx=ctx, cfg=crime._Settings(), owner=MOD_FOLDER)
+    env = types.SimpleNamespace(ctx=ctx, cfg=crime._Settings(), owner=MOD_FOLDER,
+                                outlaw_of=lambda _app, _npc_id: None)
     if sanctuary is not None:
         env.sanctuary = sanctuary          # 336 の `sanctuary` が置く口（裏の事務所に居れば施設の名前）
     module.install(env)
@@ -1217,6 +1225,54 @@ def main():
     ready_screen(ctx, app)
     check("出て画面が整ったら出る", len(app.choices) == 1 and BattleStartManager.built == [("guard", None)],
           (app.choices, BattleStartManager.built))
+
+    print("冒険者の追手")
+    from instantale_modloader import showdown
+    real = showdown.candidates, showdown.launch, showdown.engaged
+    launched, busy = [], {"on": False}
+    showdown.candidates = lambda _app, **kw: [{"id": "9", "former": False, "level": 60}]
+    showdown.launch = lambda _app, _owner, npc_id, data, **kw: launched.append((npc_id, kw)) or True
+    showdown.engaged = lambda _app: busy["on"]
+    try:
+        place = {"name": None}
+        app = App({"0": -25})
+        module, ctx = fresh_mod(app, CHANCE_PERCENT=100, sanctuary=lambda _app: place["name"])
+        module._crime.HUNTER_ADVENTURER_PCT = 100
+        arrive(ctx, app)
+        check("冒険者が選ばれたら、いつもの追手は出ない", [row[0] for row in launched] == ["9"] and not app.choices,
+              (launched, app.choices))
+        last = lambda: [v.get("last") for v in ctx.files.values() if "last" in v]  # noqa: E731
+        check("待ちに入れただけでは、追手の間を数えない", not any(v is not None for v in last()), ctx.files)
+        cancel = launched[-1][1]["cancel_if"]
+        check("来る理由があるうちは取りやめない", cancel() is None, cancel())
+        place["name"] = "闇の窓口"
+        check("待つ間に裏の事務所へ入ったら取りやめる", cancel() == "闇の窓口", cancel())
+        place["name"] = None
+        app.player.area_history["0"]["lawfulness"] = 10
+        check("待つ間に手配が軽くなったら取りやめる", bool(cancel()))
+        app.player.area_history["0"]["lawfulness"] = -25
+        showdown._story(MOD_FOLDER + ":bounty").started(app, {"data": {}})
+        check("現れたら、そこから追手の間を数える", last() == [0.0], ctx.files)
+        del launched[:]
+        app = App({"0": -25})
+        app.current_quest_data = {"id": "5"}
+        module, ctx = fresh_mod(app, CHANCE_PERCENT=100)
+        module._crime.HUNTER_ADVENTURER_PCT = 100
+        arrive(ctx, app)
+        check("依頼の最中は冒険者を選ばず、いつもの追手が来る", not launched and len(app.choices) == 1, (launched, app.choices))
+        app = App({"0": -25})
+        module, ctx = fresh_mod(app, CHANCE_PERCENT=100)
+        module._crime.HUNTER_ADVENTURER_PCT = 100
+        busy["on"] = True
+        arrive(ctx, app)
+        busy["on"] = False
+        ready_screen(ctx, app)
+        check("ほかの対決があれば、冒険者もいつもの追手も出さず、後にも残さない", not launched and not app.choices,
+              (launched, app.choices))
+        arrive(ctx, app)
+        check("見送った回は、追手の間を数えない", len(launched) == 1, launched)
+    finally:
+        showdown.candidates, showdown.launch, showdown.engaged = real
 
     print("変えない")
     app = App({"0": 10})

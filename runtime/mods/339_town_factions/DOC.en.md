@@ -59,6 +59,27 @@ If you remove the MOD, an assassin you fled from is gone too, and comes back whe
 If you save in the middle of a conversation with an assassin and remove the MOD, you continue from the screen before the conversation.
 Assassins who appeared up to version 11 remain in the save as the game's own people, and do not disappear even if you remove the MOD.
 
+### Adventurers as assassins
+
+When an assassin appears, there is a 50% chance that an adventurer living in the world is sent instead of a newly created person (you can change it in the settings).
+
+```text
+〈Name〉, a former companion, steps into your path. They say 〈faction〉 hired them.
+                ↓ A conversation with 〈Name〉
+Accept the challenge / Talk them out of it / Pay more than their fee (9,436G)
+```
+
+- Those chosen are adventurers within 10 levels of the protagonist, and former companions (of any level). Besides members of that faction, adventurers who merely obey it or do not care about it also come as hired hands. If no one fits, a new assassin is created as usual
+- Adventurers who secretly resent that faction, members of other factions, companions with you now, your family, and the rival of `911_rival_adventurer` do not come
+- They appear with the same strength as the protagonist (or their own, if they were already stronger). HP and blow follow the same settings as the usual assassins
+- `Talk them out of it` and `Pay more than their fee` appear only for a former companion. The chance of talking them out of it depends on that person's affinity and how you parted (5 to 80%), and you can try it only once
+- Someone who left with a grievance under `336_crime_overhaul` is not moved by money
+- They do not die when you win. They are not seen for 90 days, and then return to their former life. How that faction regards you drops by the same amount as when you defeat the usual assassin. The lawfulness does not change
+- If you lose, it is game over. However, each former companion leaves once without finishing you off
+
+With `336_crime_overhaul` installed, a companion who belongs to a Hostile faction confides that they are torn between the two.
+If they still resent it after you talk it over, they may leave or take the assassin's side when that faction's assassin comes.
+
 ## Viewing factions and affairs
 
 When you press the MOD button (a gear) to the right of the icons at the lower left of the screen (Inventory, Settings, Character info, Crafting), the list of MOD features opens.
@@ -78,7 +99,7 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 | MOD | What happens |
 |---|---|
 | `338_town_incidents` | When the protagonist resolves a town incident, how that town's faction regards you rises. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
-| `336_crime_overhaul` | An underworld job finished with the evidence covered up becomes a rumor, and how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies |
+| `336_crime_overhaul` | An underworld job finished with the evidence covered up becomes a rumor, and how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
 | `321_area_chronicle` | Factions are read from the original guide text in the save, not from the guide text 321 rewrote |
 | `145_fix_world_overview` | If installed, factions can be read from the world overview exactly as you entered it. If not installed, they are read from the overview the game rewrote (factions written in detail may be missing) |
@@ -91,7 +112,7 @@ There are tabs for settings common to all worlds and for per-world settings, and
 - "Enable factions" and "Create organizations in this world" are turned ON in the per-world tab (default OFF)
 - "Create organizations in newly created worlds" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
 - You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
-- You can change the probability that an assassin appears (Hostile and Tense), the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
+- You can change the probability that an assassin appears (Hostile and Tense), the share of assassins chosen from adventurers living in the world, the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
 
 ## Editing factions by hand
@@ -116,4 +137,4 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=751ff534e6 4=3181e45b2f 5=ba09145813 6=a55baa4957 7=9736014bc7 8=34647ef447 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=751ff534e6 4=ee5bd4f4f2 5=3181e45b2f 6=e4e8ef05e2 7=3cbca6ba08 8=9736014bc7 9=34647ef447 -->

@@ -57,7 +57,10 @@ import copy
 import math
 import sys
 
-from . import frames, ids, ui
+from . import frames, i18n, ids, ui
+
+#: 主人公の家族に付く関係の印（ゲームの日本語の原文）。
+FAMILY_MARK = "家族"
 
 #: 生成直後の NPC の素データのひな型。
 #:
@@ -307,6 +310,21 @@ def player_row(holder):
                     else getattr(holder, "relationship", None))
     row = relationship.get("player") if isinstance(relationship, dict) else None
     return row if isinstance(row, dict) else None
+
+
+def has_mark(holder, *marks):
+    """主人公との関係の印（`["relationship"]["player"]["relationship"]`）に `marks` のどれかが在るか。
+
+    `marks` はゲームの日本語の原文。どの言語で書かれた印でも見分ける。
+    """
+    row = player_row(holder)
+    known = row.get("relationship") if row is not None else None
+    return isinstance(known, (list, tuple)) and any(form in known for mark in marks for form in i18n.game_forms(mark))
+
+
+def is_family(holder):
+    """主人公の家族か（「家族になろう」で付く印。docs/game/conversation.md）。"""
+    return has_mark(holder, FAMILY_MARK)
 
 
 #: 公開名 `player_row` の前の名前。中で使っている所と、名前で引いていた MOD のために残す。

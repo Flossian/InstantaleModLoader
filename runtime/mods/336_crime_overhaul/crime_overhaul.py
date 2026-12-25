@@ -37,8 +37,8 @@ import random
 
 from instantale_modloader import choices, text_filters, wanted
 
-from . import (cellmate, common, court, custody, encounter, fence, hunter, law, loot, office, outlaws, pardon,
-               prison, rescue, sanctuary, theft)
+from . import (cellmate, common, conscience, court, custody, encounter, fence, hunter, law, loot, misdeeds, office, outlaws,
+               pardon, prison, rescue, sanctuary, theft)
 
 # ---- 設定（既定値は mod.json の "settings" と一致させること。
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
@@ -70,6 +70,7 @@ HUNTER_ENABLED = True         # 手配されていると、土地を跨いで追
 HUNTER_START_WANTED = 20      # 追手が来る手配の重さ（今いる土地）
 HUNTER_START_TOTAL = 40       # 追手が来る手配の重さの合計（全ての土地）
 HUNTER_CHANCE_PCT = 30        # 条件を満たした場面1回あたりの発生率（%）
+HUNTER_ADVENTURER_PCT = 50    # 追手が来るとき、世界に居る冒険者（かつての仲間も含む）が来る割合（%）。外れたら・合う人物が居なければいつもの追手
 HUNTER_COOLDOWN_DAYS = 10     # 次の追手までに空ける日数（ゲーム内）
 HUNTER_DIFFICULTY_BASE = 20   # 追手の難易度の下限（ゲーム自身の衛兵と同じ）
 HUNTER_DIFFICULTY_PER_WANTED = 1.0  # 手配の重さ1あたりの難易度
@@ -154,6 +155,9 @@ RESCUE_ENABLED = True         # 死刑の判決の後、好感度の高い人物
 RESCUE_AFFINITY = 60          # 手引きしてくれる好感度（60 は「仲間だと感じている」）
 RESCUE_DIFFICULTY_PLUS = 10   # 脱出の難易度。土地の難易度とパーティの平均レベルの高いほうに足す
 RESCUE_LOSS = 30              # 脱出したとき、捕まった土地で下がる手配度
+COMPANION_REACTION = "turn"   # 仲間の反応。off は無し、leave は離れるまで、turn は対決で敵に回ることもある
+COMPANION_TALK_DAYS = 30      # 罪の後、仲間が考えを話してくるまでの日数（次の抽選までの間隔も同じ）
+COMPANION_TALK_PCT = 50       # その日数が過ぎるごとに、仲間が考えを話してくる確率（%）
 CUSTODY_DISBAND = True        # 捕まったら（裁判の前に）仲間と引き離し、パーティを解散させる
 
 #: 窓口 `choices` の `claim`（無罪放免の判決の画面）の優先度。`339_` の刺客の会話（50）より低い。
@@ -181,7 +185,8 @@ def apply(ctx):
     env = common.Env(ctx, _Settings())
     # 追手（`hunter`）を先に入れる。316 の頃は 336 より前に適用され、同じゲームの関数を包む層が内側だった。
     # 裏稼業の冒険者（`outlaws`）は `cellmate` の後。ロードで人物を戻す `modnpc.adopt` は `cellmate` が呼ぶ。
-    for feature in (hunter, custody, loot, law, pardon, theft, office, fence, prison, cellmate, outlaws, court,
+    # 罪の記録（`misdeeds`）は書く側の機能より先。仲間が話す場面（`conscience`）は裏稼業の冒険者（`outlaws`）の後。
+    for feature in (misdeeds, hunter, custody, loot, law, pardon, theft, office, fence, prison, cellmate, outlaws, conscience, court,
                     rescue, encounter, sanctuary):
         feature.install(env)
 

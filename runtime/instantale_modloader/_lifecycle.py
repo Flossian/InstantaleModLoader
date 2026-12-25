@@ -282,7 +282,8 @@ def _forget_unapplied(results: dict, manifests: dict) -> list[str]:
     # durations は注入のたびに読み直されるので、prices がまだ読まれていない世代では
     # 値段の片付けが繋がっていない。combat と equipment も同じ。
     ok = {name for name, verdict in results.items() if verdict == "ok"}
-    owners = set(manifests) | _window_owners()
+    # ローダの部品が置いた登録（`loader:` で始まる名前）は MOD ではないので外さない。
+    owners = {owner for owner in set(manifests) | _window_owners() if not str(owner).startswith("loader:")}
     gone = []
     for owner in sorted(owners - ok - {""}):
         if _durations.forget(owner, write=loader.log):

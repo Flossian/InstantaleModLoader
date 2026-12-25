@@ -11,7 +11,7 @@
 - 版1の途中までは施設の選択肢の「盗みを働く」だった（棚から無作為に1つ、同じ店は1日1回）。
   売買画面の右クリックへ移すので外した（セーブに焼かれた残骸を消すためラベルだけ残す。`office.OUR_LABELS`）
 """
-from instantale_modloader import abilities, frames, i18n, items, modnpc, shop_info, twin_windows, ui
+from instantale_modloader import abilities, crimes, frames, i18n, items, modnpc, shop_info, twin_windows, ui
 
 from . import outlaw_rules, rules
 
@@ -24,6 +24,8 @@ THEFT_LABEL = "盗みを働く"
 SHOP_CHOICE = "売買する"
 THEFT_SUCCESS_TEXT = i18n.mark("店主の目を盗み、{item}を懐に滑り込ませた。")
 THEFT_ABORT_TEXT = i18n.mark("店主の視線がこちらへ向いた。気取られる前に手を引っ込めた。")
+#: 罪の記録に残す行いの名前（`misdeeds`）。
+SHOPLIFTING = i18n.mark("店の品「{item}」の盗み")
 THEFT_CAUGHT_TEXT = i18n.mark("「泥棒だ！」店主の叫びを聞きつけ、衛兵が駆けつけてきた。")
 THEFT_NO_ROOM_TEXT = i18n.mark("めぼしい品はあるが、これ以上は持ちきれない。")
 THEFT_FAILED_TEXT = i18n.mark("（品を懐へ移せなかった）")
@@ -301,6 +303,7 @@ def install(env):
             remember_stolen(app, item, key, name)
             save_soon(app, "stole")
             screen.say(app, t(THEFT_SUCCESS_TEXT, item=shown_name(name, ITEM_FALLBACK)))
+            env.misdeed(app, SHOPLIFTING, crimes.THEFT, crimes.SECRET, item=name)
             return "stole"
         count_attempt(app, key)
         roll2 = cfg._RNG.random() * 100
@@ -312,6 +315,7 @@ def install(env):
         write(head + " -> fumbled; wis {} -> {}% roll {:.0f} -> caught".format(
             chances["wis"], chances["sense"], roll2))
         screen.say(app, t(THEFT_CAUGHT_TEXT))
+        env.misdeed(app, SHOPLIFTING, crimes.THEFT, crimes.FOUND, item=chances["name"])
         return "caught"
 
     def close_trade_window(app):

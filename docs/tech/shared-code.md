@@ -96,6 +96,10 @@ wrap_outgoing(ctx, rewrite, label="my mod")     # rewrite(texts, site) -> 同じ
 | 主人公が倒れた戦闘を、ゲームオーバーにせずに終了する処理 | `defeat` | [§3.3.11](battle.md#3311-敗北してもゲームオーバーにしない戦闘defeat) |
 | 主人公が拘束中かどうか | `confinement` | [§3.3.13](crime.md#3313-拘束中かどうかの判定confinement) |
 | 証拠の無い行為の噂 | `rumors` | [§3.3.45](crime.md#3345-証拠の無い行いの噂rumors) |
+| 主人公が犯した罪の記録 | `crimes` | [§3.3.47](crime.md#3347-主人公が犯した罪の記録crimes) |
+| 一定の日数だけ登場しないキャラクター | `absences` | [§3.3.48](people.md#3348-一定の日数だけ登場させないabsences) |
+| 仲間の気持ちと、決別の記録 | `bonds` | [§3.3.49](people.md#3349-仲間の気持ちと決別bonds) |
+| 世界に居るキャラクターとの対決 | `showdown` | [§3.3.50](people.md#3350-対決の進行showdown) |
 | 掲示板に表示しない依頼と、依頼の付加情報 | `board` | [§3.3.12](quests.md#3312-掲示板に表示しない依頼と依頼の付加情報board) |
 | 主人公以外が達成する依頼、緊急の依頼 | `quest_claims` | [§3.3.18](quests.md#3318-主人公以外が対象にする達成する依頼quest_claims) |
 | 依頼の依頼人 | `quest_clients` | [§3.3.23](quests.md#3323-依頼人quest_clients) |

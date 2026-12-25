@@ -8,6 +8,7 @@
 | 強さを指定して衛兵の戦闘を開始する | `guards` | §3.3.10 |
 | 主人公が牢に拘束されているかを判定する | `confinement` | §3.3.13 |
 | 証拠の無い行いの噂を送信する・受信する | `rumors` | §3.3.45 |
+| 主人公が犯した罪を記録する・参照する | `crimes` | §3.3.47 |
 
 どの API も `apply()` の中で登録し、登録は登録元（`owner`）ごとに1つ。
 `ctx` の世代が終了した登録は対象にしない。
@@ -132,3 +133,44 @@ rumors.preview(app, area_id, weight, what, by)       # 送信した場合の結�
 - エリアが不明な噂と、重さが 1 以上の整数でない噂は、どの受信側にも渡されない
 
 検査は `test_rumors.py`。
+
+## 3.3.47 主人公が犯した罪の記録（`crimes`）
+
+ゲームに残るのはエリアごとの手配度だけで、手配されなかった罪はどこにも残らない。
+罪を起こす MOD がここへ記録し、罪によって動作を変える MOD がここから参照する。
+
+```python
+crimes.install(ctx, write)                                       # apply() の中
+crimes.record(app, what, stage, spread=crimes.SECRET, area=None, target="", seen=None, by=OWNER)
+crimes.settle(app, area=None, how="fine")                        # 償ったことにする。変えた件数を返す
+crimes.leak(app, npc_id)                                         # そのキャラクターが居合わせた秘密の罪を噂にする
+crimes.rows(app) / crimes.known_to(app, npc_id) / crimes.public(app, area=None)
+crimes.weight(app, since_id=0)                                   # 知られていて償っていない罪の重さの合計
+crimes.rumor_weight(row)                                         # rumors.spread に渡す重さ
+crimes.story(app, rows, lang)                                    # プロンプトに入れる文
+```
+
+| 段階 | 罪 | 重さ（`weight`） | 噂の重さ（`rumor_weight`） |
+|---|---|---|---|
+| `PETTY` | 無銭飲食・小さな乱暴など | 1 | 5 |
+| `THEFT` | 盗み・密輸・盗掘 | 3 | 10 |
+| `SABOTAGE` | 破壊工作・脱獄の手引き | 5 | 20 |
+| `ROBBERY` | 強盗 | 8 | 20 |
+| `KILLING` | 殺し | 12 | 30 |
+
+`rumors` の重さは手配度の下がり幅と同じ単位なので、`weight` の値は渡さない。
+
+| `spread` | 意味 | 知っているキャラクター |
+|---|---|---|
+| `FOUND` | 発覚した | 全員 |
+| `RUMOR` | 噂になっている | 全員 |
+| `SECRET` | 誰にも気づかれていない | `seen` に含まれる、その場に居た仲間 |
+
+- `what` と `target` は、記録する側がプロンプトの言語で渡す
+- `known_to`・`public`・`witnessed`・`rows` に `unsettled=True` を渡すと、償っていない罪だけを返す
+- 償った罪も記録には残る。`weight` は数えない
+- 記録が始まる前の罪は `crimes.import_once(app, owner, build)` で引き継ぐ。セーブデータと `owner` ごとに1回だけ `build` を呼ぶ
+- 記録は `state/crimes/<世界>×<主人公>.json`。ゲームの `memory`・`knowledge` には書かない
+- 登録ではなく記録なので、書いた MOD を無効にしても残る
+
+検査は `test_crimes_bonds.py`。

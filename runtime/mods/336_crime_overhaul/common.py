@@ -142,6 +142,12 @@ class Env(object):
         self.stolen_entry = lambda app, item: None
         self.underworld_banned = lambda app: False
         self.sanctuary = lambda app: None
+        #: 裏稼業の冒険者の控え（`outlaws`）。違えば None。
+        self.outlaw_of = lambda app, npc_id: None
+        #: 罪の記録（`misdeeds`）。罪を1つ書く・裏の仕事を書く・その土地の罪を償ったことにする。
+        self.misdeed = lambda app, what, stage, spread, **fields: None
+        self.job_done = lambda app, job, area_id, seen, **fields: None
+        self.atone = lambda app, area_id, how: None
         #: 牢の出来事を受ける関数（`cellmate` が受ける）。`prison` / `rescue` が `prison_event` で知らせる。
         #: "break"（決行の戦闘を起こす直前）/
         #: "abort"（決行が始まらなかった。戦闘を起こせなかった・ロードで戦闘の続きに戻らなかった）/

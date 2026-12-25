@@ -32,6 +32,7 @@ Instantale（Epic版 / Nuitka standalone / CPython 3.10）に外から Python �
 | 世界と主人公ごとに値を保存する | [§5.4](tech/state.md) |
 | 価格・期間・能力値・戦闘の数値を変更する | [§3.3.4](tech/prices.md#334-宿代prices-の-inn_room)・[§3.3.2](tech/durations.md#332-ゲームが決めている期間durations)・[§3.3.27](tech/combat.md#3327-能力値の補正abilities)・[§3.3.28](tech/combat.md#3328-戦闘の効果battle_effects) |
 | NPC・施設を世界に追加する | [§5.7](tech/modnpc.md)・[§5.8](tech/modfacility.md) |
+| 世界に居るキャラクターを敵として登場させる | [§3.3.50](tech/people.md#3350-対決の進行showdown) |
 | 依頼を追加する・制限する | [§3.3.12](tech/quests.md#3312-掲示板に表示しない依頼と依頼の付加情報board)・[§3.3.30](tech/quests.md#3330-依頼の生成への指示の追加と難易度の差し替えquest_generation) |
 | アイテムの生成時に処理する・属性を読み書きする | [§3.3.40](tech/items.md) |
 | ロード・日数経過・保存・戦闘・会話のイベントで処理を実行する | [§3.3.21](tech/loads.md#3321-ゲームのイベントの前後に処理を追加するloads--durationson_days--arrivalson--quest_ends--saving)・[§3.3.33](tech/battle.md#3333-戦闘のイベントのフックbattles)・[§3.3.36](tech/talk.md#3336-会話のイベントの前後に処理を追加するtalks) |
@@ -284,6 +285,10 @@ type out\modloader.log         # applied / wrapped の行、失敗のトレー�
   - [3.3.44 店の情報を売買画面へ渡す（`shop_info`）](tech/shops.md#3344-店の情報を売買画面へ渡すshop_info)
   - [3.3.45 証拠の無い行いの噂（`rumors`）](tech/crime.md#3345-証拠の無い行いの噂rumors)
   - [3.3.46 状況ごとの服装（`outfits`）](tech/images.md#3346-状況ごとの服装outfits)
+  - [3.3.47 主人公が犯した罪の記録（`crimes`）](tech/crime.md#3347-主人公が犯した罪の記録crimes)
+  - [3.3.48 一定の日数だけ登場させない（`absences`）](tech/people.md#3348-一定の日数だけ登場させないabsences)
+  - [3.3.49 仲間の気持ちと決別（`bonds`）](tech/people.md#3349-仲間の気持ちと決別bonds)
+  - [3.3.50 対決の進行（`showdown`）](tech/people.md#3350-対決の進行showdown)
 - [3.4 まだ存在しない対象を待つ（保留と再適用）](tech/lifecycle.md#34-まだ存在しない対象を待つ保留と再適用)
 - [3.5 注入し直してもラッパーが重複しない（世代管理）](tech/lifecycle.md#35-注入し直してもラッパーが重複しない世代管理)
 - [3.6 1回だけの初期化（`ctx.on_ready`）](tech/lifecycle.md#36-1回だけの初期化ctxon_ready)

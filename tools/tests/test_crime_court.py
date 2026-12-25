@@ -189,6 +189,8 @@ def make_env():
     env.area_label = lambda app, area_id: "検査の町"
     env.owner = matches[0]
     env.prison_event = lambda *a, **k: None
+    env.atoned = []
+    env.atone = lambda app, area_id, how: env.atoned.append((str(area_id), how))
     return env
 
 
