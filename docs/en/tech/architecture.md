@@ -94,7 +94,7 @@ Only the files marked ○ under "Shipped" are included in the distribution.
 | `prompt_map.py` | Builds the prompt map from the game's exe ([§5.18](prompts.md)). When the game's version goes up, run it after recon | |
 | `check_tool_screens.py` | Actually opens the bundled settings screens and takes screenshots of them ([§3.12](settings.md#312-a-settings-screen-bundled-with-a-mod-tool)) | |
 | `*_probe.py` (other than `llm_ctx_probe.py`) | Measure bias in LLM output or in the choice of images, without the game | |
-| `draw_hud_icons.py` / `make_*_icon*.py` | Generate the icon images | |
+| `draw_hud_icons.py` / `make_labor_icons.py` | Generate the icon images | |
 | `rebalance_saved_bgm.py` | Fixes the BGM bias in existing saves (for `104_`) | |
 | `drive/` | Operates the running game from outside ([§2.2](workflow.md#22-the-edit-loop)) | |
 | `tests/modkit.py` | Functions the tests share, and a class used in place of `ctx` | |
@@ -256,4 +256,4 @@ Keep the base classes in a dictionary such as `BASES`.
 A button added without `choices` ([§3.3.14](choices.md)) can remain in the save.
 If the button's `spec` specifies an existing game class, no error occurs, but pressing it without the MOD does nothing.
 
-<!-- ja-source: 0=da39a3ee5e 1=bae533e66d 2:1.1=de073f7905 3:1.2=e69c1ae4f6 4=69ae157e85 5=72f3fb36e6 6=7d9a3ff66a 7:1.3=4921b26c40 8=763429c2c6 9:1.4=8b7e569932 10:1.5=4208eace2d 11:4.1=ef2c3b559f 12:4.2=9bd3a49816 13:4.3=bd5a76566a 14:8=77ba1f630e -->
+<!-- ja-source: 0=da39a3ee5e 1=bae533e66d 2:1.1=de073f7905 3:1.2=e69c1ae4f6 4=69ae157e85 5=4ccd048936 6=7d9a3ff66a 7:1.3=4921b26c40 8=763429c2c6 9:1.4=8b7e569932 10:1.5=4208eace2d 11:4.1=ef2c3b559f 12:4.2=9bd3a49816 13:4.3=bd5a76566a 14:8=77ba1f630e -->

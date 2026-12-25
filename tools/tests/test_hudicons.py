@@ -10,6 +10,7 @@ Kivy は読まない。偽の HUD（アイコンの列とゲームの4つのボ�
   置き方   … 登録があれば MOD 用のボタンを1つだけ、ゲームの4つの右に置く。v1.15.1 の形で MOD ごとに
               置いたボタンが残っていれば外す。登録が無くなれば外し、ゲームの4つを元の位置へ戻す
   枠       … 一覧の枠の大きさと、ボタンの真上に出して窓からはみ出さない位置
+  画像     … 同梱のアイコンが3枚（通常時・ホバー時・押下時）揃い、大きさが同じ
 
 並べる比率（`positions` / `optical_positions` / `ink_columns`）の検査は `test_town_incidents.py` にある。
 """
@@ -350,6 +351,31 @@ check("右にはみ出すなら左へ寄せる", hudicons.list_position((1900, 1
       == (1752, 126))
 check("上にはみ出すなら下へ寄せる", hudicons.list_position((300, 1050), (224, 98), (1980, 1080), 4, 6)
       == (300, 978))
+
+print("[画像]")
+
+
+def png_size(path):
+    """PNG の (幅, 高さ)。無ければ None。"""
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as f:
+        head = f.read(24)
+    return (int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big"))
+
+
+found = [os.path.join(hudicons.ASSETS_DIR, name) for name in ("hud_mods", "holdings")]
+mods_dir = os.path.join(RUNTIME_DIR, "mods")
+for folder in sorted(os.listdir(mods_dir)):
+    where = os.path.join(mods_dir, folder)
+    if os.path.isdir(where):
+        found += [os.path.join(where, name[:-len("_hover.png")]) for name in sorted(os.listdir(where))
+                  if name.startswith("icon_") and name.endswith("_hover.png")]
+check("MOD のアイコンが見つかる", len(found) >= 6, found)
+for head in found:
+    sizes = [png_size(head + suffix + ".png") for suffix in ("", "_hover", "_click")]
+    check("{} は3枚とも同じ大きさ".format(os.path.basename(head)),
+          sizes[0] in ((32, 32), (40, 40)) and len(set(sizes)) == 1, sizes)
 
 print()
 if failures:

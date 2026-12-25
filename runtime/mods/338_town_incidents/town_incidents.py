@@ -120,7 +120,7 @@ COMPLETED = ui.QUEST_COMPLETED
 #: ロードの入口（ローダの窓口 `loads`。TECH.md §3.3.21）。
 LOAD_KINDS = (loads.LOAD,)
 BUSY_FLAGS = ("in_battle", "in_boss_battle", "in_colosseum_battle", "in_conversation")
-#: 窓のアイコン（注意の標識）。普段・乗せた時・押した時。描き方は `tools\make_town_incidents_icon.py`。
+#: 窓のアイコン（注意の標識）。普段・乗せた時・押した時。`tools\draw_hud_icons.py` が描き出す。
 ICON_FILES = ("icon_caution.png", "icon_caution_hover.png", "icon_caution_click.png")
 #: 左下の一覧での並び（`339_` の勢力と情勢より前）。
 ICON_ORDER = 10

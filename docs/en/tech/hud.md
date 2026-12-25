@@ -27,7 +27,7 @@ hudicons.withdraw(key)                            # remove the registration of t
 |---|---|
 | `key` | The name of the registration. Registering the same `key` replaces the earlier registration and keeps its mark |
 | `on_press(app)` | The function called when the row is pressed. It is called after the list is closed and the mark is cleared. The MOD decides the sound effect after the press |
-| `images` | Image paths of `(normal, on hover, when pressed)`. The first is shown small at the head of the row |
+| `images` | Image paths of `(normal, on hover, when pressed)`. The first is shown at the head of the row, at the same size as the game's icons |
 | `label` | The name of the row. `key` if absent |
 | `order` | The order of rows. Smaller is higher; if equal, `key` order |
 | `visible(app)` | The row is not shown while this returns a falsy value. It is called when the button is arranged and when the list is opened |
@@ -36,7 +36,7 @@ hudicons.withdraw(key)                            # remove the registration of t
 - Pass a translated name as a function (`label=lambda: t(TITLE)`). The function is called each time the list is opened, so the name is in the language at that time ([§5.17](i18n.md)). A string is fixed to the language at the time of `apply()`. If the function raises an exception, the last string obtained (empty if none) is shown
 - `notify` may be called from a background thread. While there is a mark, a red dot appears on the button for MODs and on the row. Pressing the row clears it
 - Pass `playthrough=state.playthrough_key(app)` to `notify`. The dot then appears only while that playthrough is being played. If omitted, it appears in every playthrough, so world A's notification shows up in world B
-- Match images to the art style of the game's icons: 32x32 colored pixel art with muted colors and dark borders, a white border on hover, and a white silhouette when pressed. Black-and-white line art does not match the style of the game's icons. An example of a tool that generates the images is `tools\make_town_incidents_icon.py`
+- Match images to the art style of the game's icons: 32x32 colored pixel art with muted colors and dark borders, a white border on hover, and a white silhouette when pressed. The list rows show them at 26 px on a 1280-wide screen, so draw the subject about 28 pixels across and do not rely on thin lines. Black-and-white line art does not match the style of the game's icons. The tool that generates the images is `tools\draw_hud_icons.py`
 
 The following functions are mainly for the loader and tests.
 
@@ -163,4 +163,4 @@ sheet_text.off(owner)                                           # SKILLS if sect
 
 The tests are `test_sheet_text.py` (registration) and `test_ui_character_sheet.py` (the drawing side).
 
-<!-- ja-source: 0=da39a3ee5e 1=cc462e4653 2:3.3.15=b28e73e0ba 3=c29e9e3fd4 4=af5a07fdd8 5=86a5f6637b 6:3.3.37=68bf1b4975 7:3.3.38=e16c20e28b 8:3.3.43=35ab9f75c6 -->
+<!-- ja-source: 0=da39a3ee5e 1=cc462e4653 2:3.3.15=b28e73e0ba 3=c29e9e3fd4 4=0ea81471fa 5=86a5f6637b 6:3.3.37=68bf1b4975 7:3.3.38=e16c20e28b 8:3.3.43=35ab9f75c6 -->

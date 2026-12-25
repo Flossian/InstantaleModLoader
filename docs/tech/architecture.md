@@ -94,7 +94,7 @@ assets/                   画像の元データ。リポジトリにだけ含め
 | `prompt_map.py` | ゲームの exe からプロンプトの地図を生成する（[§5.18](prompts.md)）。ゲームのバージョンが上がったら、リコンの後に実行する | |
 | `check_tool_screens.py` | 同梱の設定画面を実際に開き、スクリーンショットを撮る（[§3.12](settings.md#312-mod-同梱の設定画面tool)） | |
 | `*_probe.py`（`llm_ctx_probe.py` 以外） | LLM の出力や画像の選択の偏りを、ゲームを使わずに測定する | |
-| `draw_hud_icons.py` / `make_*_icon*.py` | アイコンの画像を生成する | |
+| `draw_hud_icons.py` / `make_labor_icons.py` | アイコンの画像を生成する | |
 | `rebalance_saved_bgm.py` | 既存のセーブの BGM の偏りを修正する（`104_` 用） | |
 | `drive/` | 実行中のゲームを外部から操作する（[§2.2](workflow.md#22-編集ループ)） | |
 | `tests/modkit.py` | テストが共有する関数と、`ctx` の代わりのクラス | |

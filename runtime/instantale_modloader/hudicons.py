@@ -86,7 +86,8 @@ ROOT_IMAGES = tuple(os.path.join(ASSETS_DIR, "hud_mods{}.png".format(suffix))
 LIST_BG = (0.06, 0.06, 0.08, 1)        # 下の字が 4% 透けて読めたので不透明に（2026-10-13 の実機）
 LIST_PAD = 8
 LIST_ROW_HEIGHT = 40
-LIST_ICON = 28
+#: 行の絵の大きさ。どの大きさの画面でも、ゲームの左下のアイコンと同じ px になる。
+LIST_ICON = 32
 LIST_GAP = 6                 # ボタンの上端と一覧の下端の間
 LIST_MIN_WIDTH = 200
 ROW_HOVER = (1, 1, 1, 0.12)
@@ -776,7 +777,8 @@ def open_list(app, hud, button):
                  size=lambda _w, value, r=row_bg: setattr(r, "size", value))
         images = tuple(entry.get("images") or ())
         if images:
-            picture = Image(source=images[0], size_hint=(None, None), size=(icon, icon),
+            # `fit_mode` を省くと拡大せず、32 ドットの絵が 40 ドットの絵（338）より小さく出る
+            picture = Image(source=images[0], fit_mode="contain", size_hint=(None, None), size=(icon, icon),
                             pos_hint={"center_y": 0.5})
             try:
                 picture.texture.mag_filter = "nearest"      # ドット絵をぼかさない
