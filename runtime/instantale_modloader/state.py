@@ -245,13 +245,19 @@ def playthrough_key(app):
 
 
 def other_save(app):
-    """いまの周回を控え、そこから離れたら理由（文字列）、同じなら None を返す関数を返す。
+    """いまの周回を控え、別のセーブか同じセーブが読み込まれたら理由（文字列）、そのままなら None を返す関数を返す。
 
     LLM や手が空くのを待つ処理が、待つ前に作り、待った後に確かめる（待つ間に別のセーブを読み込めるため）。
+    同じ世界を開き直しても周回の鍵は変わらないので、読み込みのたびに作り直される世界の実体（`app.world`）も比べる。
     `Screen.when_idle` の `cancel_if` にそのまま渡せる。
     """
-    key = playthrough_key(app)
-    return lambda: None if playthrough_key(app) == key else "another save was loaded"
+    key, world = playthrough_key(app), getattr(app, "world", None)
+
+    def changed():
+        if playthrough_key(app) != key:
+            return "another save was loaded"
+        return None if getattr(app, "world", None) is world else "the save was loaded again"
+    return changed
 
 
 def _playthrough_prefix(world) -> str:
@@ -490,7 +496,8 @@ def retire_world(state_dir, world, *, dirs=None, write=None, now=None) -> list:
         except OSError as exc:
             if write is not None:
                 write("WARN state: 前の周回の控えを退避できなかった: {} ({})".format(rel, exc))
-    for store in list(_owners().values()):
+    # 同じフォルダに拡張子の違う控えを持つ MOD もあるので、フォルダごとの台帳だけでは足りない。
+    for store in {id(one): one for one in list(_owners().values()) + list(_stores().values())}.values():
         if _is_store(store):
             try:
                 store.forget()
@@ -692,6 +699,7 @@ class WorldStore(object):
         self._stamps = {}
         if own:
             _owners()[dirname] = self
+            _stores()[(dirname, suffix)] = self
 
     # -- 場所 ---------------------------------------------------------------
 
@@ -966,6 +974,18 @@ def _owners() -> dict:
     return found
 
 
+#: 自分の控えの全部を `(フォルダ名, 拡張子)` で引く台帳を置く `sys` の属性。退避のときに記憶を捨てる相手を数える。
+_STORES_ATTR = "_instantale_state_stores"
+
+
+def _stores() -> dict:
+    found = getattr(sys, _STORES_ATTR, None)
+    if not isinstance(found, dict):
+        found = {}
+        setattr(sys, _STORES_ATTR, found)
+    return found
+
+
 def owner_of(dirname):
     """そのフォルダを持つ MOD が、このプロセスで作った `WorldStore`。無ければ None。
 
@@ -1008,7 +1028,7 @@ def ordered(record, keys) -> dict:
     書く前に並びを固定するのは、`state/` の差分を読めるようにするため（`WorldStore` の `order=`）。
 
     `311_` / `317_` / `321_` / `324_` / `325_` / `330_` / `331_` に写されていた。揃えたのは `311_` の
-    `ordered_record`。`911_` の `rival`（無い鍵を None で足す）や、知らない鍵を捨てる写し
+    `ordered_record`。`354_` の `rival`（無い鍵を None で足す）や、知らない鍵を捨てる写し
     （`338_` の `order_event`・`349_` の雇い主）とは答えが違う。
     中の値は写さない（同じ物を指す）。
     """

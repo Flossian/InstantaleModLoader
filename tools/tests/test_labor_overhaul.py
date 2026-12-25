@@ -578,7 +578,7 @@ rules.employer_row(bucket, "0/2", "77")
 check("雇い主の人物が替わると勤続が消える", rules.tenure_days(bucket, "0/2") == 0)
 bucket["contract"] = {"kind": "office", "junk": 1, "place": "場"}
 ordered = rules.order_bucket(bucket)
-check("書く前に並びを固定する", list(ordered) == list(rules.BUCKET_KEYS)
+check("書く前に並びを固定する", list(ordered) == list(rules.new_bucket())
       and list(ordered["contract"]) == list(rules.CONTRACT_KEYS) and "junk" not in ordered["contract"])
 
 # ================================================================== 入口
@@ -886,7 +886,7 @@ app.press("荷運び")
 app.press("9ヵ月")
 for _ in range(3):
     app.press("仕事に出る")
-check("闇労働でも勤続の段が上がったら知らせる", "荷運びで「一人前」と認められた。" in app.texts, app.texts[-6:])
+check("闇労働でも勤続の段が上がったら知らせる", "裏の口で「一人前」と認められた。" in app.texts, app.texts[-6:])
 
 # 危険が起きた期は選択肢が出る。乱数は 危険の判定 → 危険の種類 → 避ける判定 の順に使う
 # 取り締まり: 危険(0.0) → 先頭の種類(0.0) → 逃げ損ねる(0.99)
@@ -1653,6 +1653,41 @@ check("一言の頼みに人物の欄を切らずに渡す（職業・話し方�
 check("一言の頼みの書き方の行（頼む長さ）は残す", module.FINISH_RULE_LINE in long_text, long_text[-200:])
 check("長い一言も切らずに物語欄に出す", "ガルド:「{}」".format(LONG_LINE) in app.texts, app.texts[-3:])
 
+# 一言を待つ間に別のセーブが開かれたら、開いた先に文・画面・保存を出さない
+module, ctx, app = setup(scene)
+module.FINISH_LINE = True
+with io.open(portrait, "wb") as fh:
+    fh.write(b"png")
+garde = app.world.characters["5"]
+garde.image_src = {"fullbody": portrait, "face": portrait}
+shown_images, removed, at_load = [], [], []
+app.update_character_image = lambda character_id: shown_images.append(character_id)
+app.remove_character_image = lambda: removed.append(True)
+
+
+def loading_finish_ask(ctx_, manager, messages, **kwargs):
+    sys.modules["kivy.clock"].Clock.run_onces()     # 待つ間もゲームの時計は進む（予約した保存はここで走る）
+    app.player.name = "別の主人公"
+    at_load.append((list(app.texts), app.saves))
+    return "前の周回の一言"
+
+
+module.llm.ask = loading_finish_ask
+try:
+    app.press(LABOR_TEXT)
+    app.press("鉄の工房の")
+    app.press("12ヵ月")
+    for _ in range(4):
+        before_last = app.saves
+        app.press("働く")
+finally:
+    module.llm.ask = saved_long
+check("一言を待つ前に、賃金を受け取った形で保存しておく", at_load and at_load[0][1] > before_last, (before_last, at_load))
+check("別のセーブ: 一言も保存も開いた先に出さない", at_load and app.texts == at_load[0][0] and app.saves == at_load[0][1],
+      (app.texts[-2:], app.saves))
+check("別のセーブ: 「やった」の画面を開かず、立ち絵を下げる", app.labels() != ["やった"] and removed == [True],
+      (app.labels(), removed))
+
 print("\n[品] 手伝いの礼に品を1つ作って受け取る")
 
 
@@ -1786,6 +1821,39 @@ check("作った品が持ち物に入り、本文に出る", "item_77" in app.pl
 check("日本語: 品の頼みは名前と説明を日本語で・言語の指示なし", "- item_name: 日本語で。" in written[0][1][0]["content"]
       and "- description: 日本語で1〜2文。" in written[0][1][0]["content"]
       and module.llm.language_rule("en") not in written[0][1][0]["content"], written[0][1][0]["content"])
+
+# 品を書かせる間に別のセーブが開かれたら、開いた先の主人公に品も賃金も渡さない
+module, ctx, app = setup(gift, rng=Scripted(0.0, 0.99, 0.0))
+give_inventory(app)
+del calls[:]
+app.generate_item_from_item_data = generate_item_from_item_data
+
+
+def loading_ask(ctx_, manager, messages, **kwargs):
+    app.player = Player(app.world.areas["0"], app.player.location, 7, 11)
+    app.player.name = "別の主人公"
+    give_inventory(app)
+    del app.texts[:]
+    return fake_ask(ctx_, manager, messages, **kwargs)
+
+
+module.llm.ask = loading_ask
+module.llm.create_structure = lambda *args, **kwargs: object()
+try:
+    app.press(LABOR_TEXT)
+    app.press("渡り鳥の宿の")
+    app.press("12ヵ月")
+    app.press("働く")
+    app.press("質の良い物を選び抜く")
+finally:
+    module.llm.ask = real_ask
+    module.llm.create_structure = real_structure
+check("別のセーブ: 品も賃金も文も渡さない", app.player.name == "別の主人公" and calls == []
+      and app.player.inventory == {} and app.player.gold == 7 and app.texts == [],
+      (calls, app.player.gold, app.texts))
+app.player.name = "検査の主人公"
+check("別のセーブ: 元の周回の契約は出来事の途中のまま", bucket_of(module, app)["contract"]["pending"]
+      and not bucket_of(module, app)["contract"]["done"], bucket_of(module, app)["contract"])
 
 # 英語のプロンプト（llm.prompt_language を英語にする）: 名前と説明を英語で頼み、名前は 80 字まで残す
 EN_GIFT_NAME = "Ring of tarnished brass keys from the old east wing"

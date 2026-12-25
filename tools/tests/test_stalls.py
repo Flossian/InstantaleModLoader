@@ -530,7 +530,7 @@ check("エピローグの途中の失敗で遊ぶ画面に戻る", APP["app"].ro
 
 recovered = []
 original_recover, stalls.stall_charamake.recover = (
-    stalls.stall_charamake.recover, lambda app, target, reason: recovered.append((target, reason)))
+    stalls.stall_charamake.recover, lambda app, target, reason, story: recovered.append((target, reason)))
 try:
     reset()
     finished[:] = []

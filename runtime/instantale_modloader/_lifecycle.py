@@ -291,6 +291,21 @@ def _forget_unapplied(results: dict, manifests: dict) -> list[str]:
     return gone
 
 
+def _forget_stale_showdown(generation) -> bool:
+    """対決の部品（`showdown`）を今の世代で使う MOD が無ければ、敵の率の登録を外す。外したら True。
+
+    持ち主の名前が `loader:` で始まるので `_forget_unapplied` は外さない。残すと、前の世代の処理が答え続ける。
+    部品は `sys` の入れ物から見る（使う MOD が無い世代で import しないため）。
+    """
+    window = getattr(sys, "_instantale_showdown", None)
+    tools = window.get("tools") if isinstance(window, dict) else None
+    if tools is None or getattr(tools, "generation", None) == generation:
+        return False
+    from . import combat as _combat
+    window["tools"] = None
+    return bool(_combat.forget("loader:showdown", write=loader.log))
+
+
 def _rebind_cloud_resources() -> None:
     """クラウドの SDK の資源に、クライアントの今の送りの手を掴み直させる（`llm.rebind_cloud_resources`）。
 
@@ -688,6 +703,10 @@ def _boot(out_dir: str) -> dict:
     except BaseException:
         loader.log_exc("cannot forget the durations of the mods not applied")
     try:
+        _forget_stale_showdown(generation)
+    except BaseException:
+        loader.log_exc("cannot forget the showdown of the earlier injection")
+    try:
         # 左下の MOD 用のボタンの一覧から、今回適用されなかった MOD の行を外す（1つも無ければボタンごと外す）
         from . import hudicons as _hudicons
         _hudicons.settle()
@@ -905,7 +924,7 @@ def _unload(out_dir: str | None) -> dict:
         _rebind_cloud_resources()
         return reverted
 
-    ran, count = _run_on_main_thread(take_down, UNLOAD_WAIT, UNLOAD_GIVE_UP)
+    ran, count = _run_on_main_thread(take_down, loader.UNLOAD_WAIT, loader.UNLOAD_GIVE_UP)
     if not ran:
         # 何も剥がしていない（メインループが止まっている・手が空かないまま上限を過ぎた）。
         # 窓口の登録簿や台帳も今のまま残す。投げて `bootstrap.log` に失敗を残す（GUI はそれを読む）。

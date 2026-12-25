@@ -102,6 +102,20 @@ def test_playthrough_key():
           "区切りの文字はファイル名にそのまま使える（印が付かない）")
 
 
+def test_other_save():
+    """待つ間に別のセーブか同じセーブを読み込んだことが分かるか。"""
+    print()
+    print("=== other_save: 待つ間の読み込み ===")
+    app = _App(world=_World("灰の街"))
+    changed = st.other_save(app)
+    check(changed() is None, "読み込みが無ければ None")
+    app.world = _World("灰の街")
+    check(bool(changed()), "同じ世界を開き直しても理由が返る")
+    changed = st.other_save(app)
+    app.world = _World("砂の港")
+    check("another" in str(changed()), "別の世界を開けば、別のセーブだと分かる")
+
+
 def test_world_filename_is_stable():
     """**同じ鍵からは必ず同じ名前。** 複数の MOD が同じファイルを指すため。"""
     print("=== world_filename: 同じ鍵からは同じ名前 ===")
@@ -522,6 +536,9 @@ def test_retire_world():
         store = st.WorldStore(ctx, "marks")
         key = "灰の街" + sep + "ミツバ"
         check(store.load(key) == {"105": {"generated": True}}, "（前提）控えを読んで覚えている")
+        side = st.WorldStore(ctx, "marks", suffix=".cast.json")
+        check(side.load(key) == {} and side.save(key, {"1": 1}), "（前提）同じフォルダの、拡張子の違う控えも覚えている")
+        latest = st.owner_of("marks")
         logged = []
         moved = st.retire_world(state_dir, "灰の街", dirs=["memory", "musics/place"],
                                 write=logged.append, now="20260101-000000")
@@ -540,6 +557,8 @@ def test_retire_world():
         check(there("marks/砂の港" + sep + "ミツバ.json"), "別の世界のファイルは移さない")
         check(store.cached(key) is None and store.load(key) == {},
               "控えのキャッシュを捨て、同じ鍵を読み直すと空になる")
+        check(side.cached(key) is None and side.load(key) == {}, "同じフォルダの控えは、拡張子が違っても全部捨てる")
+        check(latest is side, "owner_of は、そのフォルダで後に作った控えを返す（前と同じ）")
         check(any("退避した" in line for line in logged), "退避したことをログに残す")
 
         check(st.other_playthroughs(state_dir, key) == ["_retired/灰の街/20260101-000000"],
@@ -666,6 +685,7 @@ def main():
     test_world_key()
     test_playthrough_key()
     test_world_key_of_dict()
+    test_other_save()
     test_world_filename_is_stable()
     test_world_filename_is_injective()
     test_plain_names_keep_their_file()

@@ -536,7 +536,7 @@ def on_thread_crash(exc_type, exc_value, exc_traceback):
         on_world_crash(thread, exc_value, via, via_text)
         return
     if target in stall_charamake.THREADS:
-        on_creation_crash(thread, target, exc_value, via, via_text)
+        on_creation_crash(thread, target, exc_value, via, via_text, stall_charamake.story_of(tb))
         return
     if is_failed_request(exc_value):
         log("stall guard: {} stopped after the failed llm request {}".format(
@@ -573,7 +573,7 @@ def on_world_crash(thread, exc, via, via_text):
     show(text + t(WORLD_RETRY_TEXT), end_wait=True, world=True)
 
 
-def on_creation_crash(thread, target, exc, via, via_text):
+def on_creation_crash(thread, target, exc, via, via_text, story=None):
     """キャラを作る画面のスレッドが死んだ。欄を戻し、理由を絵の欄に出す（`stall_charamake`）。"""
     if is_failed_request(exc):
         log("stall guard: {} stopped after the failed llm request {}".format(
@@ -587,7 +587,7 @@ def on_creation_crash(thread, target, exc, via, via_text):
 
     def run():
         try:
-            stall_charamake.recover(ui.find_app(), target, reason)
+            stall_charamake.recover(ui.find_app(), target, reason, story)
         except Exception:
             log_exc("stall guard: cannot recover the character creation screen")
 

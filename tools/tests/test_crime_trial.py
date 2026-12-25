@@ -535,6 +535,7 @@ def scene_cellmate_limits():
         screen=types.SimpleNamespace(paint_party=lambda a: None, say=lambda a, text: said.append(text),
                                      busy_on=lambda a: busy.append("on"),
                                      busy_off=lambda a, restore=True: busy.append("off"),
+                                     busy_leave=lambda a: busy.append("off"),
                                      when_idle=lambda *a, **k: None),
         worlds=types.SimpleNamespace(playthrough=lambda a: "w", load=lambda key: bucket,
                                      save=lambda key: None, lock=threading.RLock()),
@@ -621,6 +622,38 @@ def scene_cellmate_limits():
         check("囚人を作っている間の2回目の「はい」では、囚人も刑期も始めない",
               started == ["again", "game"] and len(made) == 1, (started, len(made)))
         check("作る間は待機表示を出し、終われば解く", busy == ["on", "off"], busy)
+        # -- 作っている間に別のセーブが開かれる
+        def switched(during):
+            """開いた先で刑が始まったか・作った人数・出た文・待機表示・前のセーブの控え。"""
+            app.save_data_dict = {"player_data": {"name": "主人公"}}
+            app.world = types.SimpleNamespace(name="前の世界")
+            bucket["cellmates"].clear()
+            del made[:], busy[:], said[:], started[:]
+
+            def leave(*a, **k):
+                app.save_data_dict = {"player_data": {"name": "別の主人公"}}
+
+            def asking(*a, **k):
+                if during == "ask" and k.get("structure") != "ModPersonNames":
+                    leave()
+                return ask(*a, **k)
+            llm.ask = asking
+            app.generate_npc_detail = leave if during == "detail" else (lambda character: None)
+            try:
+                start(lambda self: started.append("game"), types.SimpleNamespace(app=app))
+            finally:
+                llm.ask = ask
+                del app.generate_npc_detail, app.save_data_dict, app.world
+            return list(started), len(made), list(said), list(busy), dict(bucket["cellmates"])
+
+        check("（前提）変わらなければ刑が始まり、囚人が居る", (lambda r: r[0] == ["game"] and r[1] == 1 and len(r[2]) == 1)(
+            switched(None)))
+        result = switched("ask")
+        check("書かせる間に別のセーブが開かれたら、囚人を作らず、開いた先で刑を始めない",
+              result == ([], 0, [], ["on", "off"], {}), result)
+        result = switched("detail")
+        check("詳細生成の間なら、刑も文も出さず、作った人は前のセーブの控えに残す",
+              result[:4] == ([], 1, [], ["on", "off"]) and result[4].get("88", {}).get("status") == "jailed", result)
         bucket["cellmates"].clear()
         check("終われば次の刑期は始まる", bool(imprison()) and len(made) == 1)
         answer["crime"] = ""

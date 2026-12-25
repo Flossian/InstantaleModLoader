@@ -26,9 +26,11 @@
 断られれば、ゲームは雇う選択肢を出さない。前の返事から何も変わっていない間は、聞き直さずに同じ返事を返す。
 「変わった」と数えるのは、新しい罪・償い・好感度の段・90 日の経過のどれか（`_mark`）。
 
+前のセーブに戻したら、そのセーブより後の受け止め方・決別・見逃し・返事は無かったことになる（`_rewind`）。
+
 控えは `state/bonds/<世界>×<主人公>.json`。
 """
-from . import arrivals, choices, crimes, durations, frames, i18n, llm, log_exc, modnpc, npcs, prompts, rumors, state, ui
+from . import _rewind, arrivals, choices, crimes, durations, frames, i18n, llm, log_exc, modnpc, npcs, prompts, rumors, state, ui
 from . import window_call, window_entries, window_put
 
 t = i18n.translator(__file__)
@@ -107,6 +109,13 @@ def _bucket(app):
     return key, bucket, _stores.store()
 
 
+def _changing(app, bucket, npc_id):
+    """これから書き換える控え。前のセーブに戻したときのために、いまの中身の写しを残す。"""
+    row = _person(bucket, npc_id, create=True)
+    _rewind.remember(row, ui.game_day(app))
+    return row
+
+
 def _person(bucket, npc_id, create=False):
     row = bucket["people"].get(str(npc_id))
     if not isinstance(row, dict):
@@ -116,12 +125,47 @@ def _person(bucket, npc_id, create=False):
     return row
 
 
+def _undo(bucket, day):
+    """人物ごとの控えを `day` の終わりに戻す。変えたら真。
+
+    写しの足りない控えは、`day` より後の日付が付いた項目を外す。
+    """
+    people = bucket.get("people") if isinstance(bucket.get("people"), dict) else {}
+    changed = False
+    for npc_id, row in list(people.items()):
+        if not isinstance(row, dict):
+            continue
+        undone = _rewind.rewind(row, day)
+        for name in ("first", "last"):
+            if _rewind.later(row.get(name), day):
+                del row[name]
+                undone = True
+        for name in ("left", "spared", "reply"):
+            if isinstance(row.get(name), dict) and _rewind.later(row[name].get("day"), day):
+                del row[name]
+                undone = True
+        for known in (row.get("views"), row.get("topics")):
+            for key in [key for key, view in (known or {}).items()
+                        if isinstance(view, dict) and _rewind.later(view.get("day"), day)]:
+                del known[key]
+                undone = True
+        if undone and not set(row) - {"name", "views", "topics"} and not row.get("views") and not row.get("topics"):
+            del people[npc_id]
+        changed = changed or undone
+    if _rewind.later(bucket.get("party_day"), day):
+        # 誰が居たかは残していない。無くせば、次の `note_party` がいまの同行者で控え直す
+        bucket.pop("party", None)
+        del bucket["party_day"]
+        changed = True
+    return changed
+
+
 def _write_person(app, npc_id, fields):
     key, bucket, store = _bucket(app)
     if key is None:
         return False
     with store.lock:
-        _person(bucket, npc_id, create=True).update(fields)
+        _changing(app, bucket, npc_id).update(fields)
         store.save(key)
     return True
 
@@ -129,7 +173,9 @@ def _write_person(app, npc_id, fields):
 def person(app, npc_id):
     """その人物の控えの写し（無ければ空の辞書）。"""
     _key, bucket, _store = _bucket(app)
-    return dict(_person(bucket, npc_id)) if bucket is not None else {}
+    if bucket is None:
+        return {}
+    return {name: value for name, value in _person(bucket, npc_id).items() if name != _rewind.PAST}
 
 
 def spoken(app, npc_id, words):
@@ -161,7 +207,7 @@ def note_party(app):
     with store.lock:
         before = bucket.get("party") if isinstance(bucket.get("party"), list) else []
         for npc_id in here:
-            row = _person(bucket, npc_id, create=True)
+            row = _changing(app, bucket, npc_id)
             row.setdefault("first", day)
             row["name"] = ui.character_name(app, npc_id)
             if npc_id not in before:
@@ -173,8 +219,8 @@ def note_party(app):
                 row.pop("reply", None)
         for npc_id in before:
             if npc_id not in here:
-                _person(bucket, npc_id, create=True)["last"] = day
-        bucket["party"] = here
+                _changing(app, bucket, npc_id)["last"] = day
+        bucket["party"], bucket["party_day"] = here, day
         store.save(key)
 
 
@@ -269,7 +315,7 @@ def set_view(app, npc_id, stage, view, words=""):
     if key is None:
         return False
     with store.lock:
-        row = _person(bucket, npc_id, create=True)
+        row = _changing(app, bucket, npc_id)
         row.setdefault("views", {})[str(int(stage))] = {
             "view": view, "day": ui.game_day(app), "words": str(words or "")}
         store.save(key)
@@ -311,7 +357,7 @@ def set_topic_view(app, npc_id, key, view, words=""):
     if bucket_key is None:
         return False
     with store.lock:
-        _person(bucket, npc_id, create=True).setdefault("topics", {})[str(key)] = {
+        _changing(app, bucket, npc_id).setdefault("topics", {})[str(key)] = {
             "view": view, "day": ui.game_day(app), "words": str(words or "")}
         store.save(bucket_key)
     return True
@@ -414,7 +460,8 @@ def _mark(app, npc_id):
     affinity, today = npcs.affinity_of(app, npc_id), ui.game_day(app)
     left = parting(app, npc_id) or {}
     passed = today - left["day"] if frames.is_number(today) and frames.is_number(left.get("day")) else 0
-    return [crimes.last_id(app), sum(row.get("settled") is not None for row in crimes.rows(app)),
+    known = crimes.rows(app)
+    return [max([row["id"] for row in known] or [0]), sum(row.get("settled") is not None for row in known),
             int(affinity // REPLY_AFFINITY_STEP) if frames.is_number(affinity) else 0,
             int(passed // REPLY_STALE_DAYS)]
 
@@ -455,6 +502,7 @@ def install(ctx, write=None):
         write = ctx.logger("bonds.log")
     _stores.bind(ctx, write)
     crimes.install(ctx, write)
+    _rewind.watch(ctx, _stores, _undo, write)
     say = write or (lambda text: None)
     screen = ui.Screen(ctx, say, tag="bonds")
 

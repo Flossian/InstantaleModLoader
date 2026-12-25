@@ -70,6 +70,9 @@ TARGETS = (
     "scripts.llm.llm_manager:conversation_starter",
     "__main__:BattleEndInFreeAction.end_phase",
     "__main__:BattlePhaseManager.handle_battle_situation",
+    # 前のセーブに戻したとき、後の日付の記録を外す（罪・休養・仲間・対決の控え。ローダの窓口 `loads`）。
+    "__main__:World.__init__",
+    "__main__:InstantaleApp.load_game_new",
 )
 #: TARGETS のうち、この MOD ではなくローダの窓口が包む対象
 #: 戦闘の組み立て・始まり・終わりは窓口 `battles`（始まりは窓口 `guards` も包む）。
@@ -84,6 +87,9 @@ WINDOW_TARGETS = (
     "scripts.llm.llm_manager:conversation_starter",
     "__main__:BattleEndInFreeAction.end_phase",
     "__main__:BattlePhaseManager.handle_battle_situation",
+    # 前のセーブに戻したとき、後の日付の記録を外す（罪・休養・仲間・対決の控え。ローダの窓口 `loads`）。
+    "__main__:World.__init__",
+    "__main__:InstantaleApp.load_game_new",
 )
 
 LOG_NAME = "bounty_hunter_send.log"

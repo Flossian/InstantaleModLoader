@@ -16,16 +16,19 @@
 - 休みに入るとき、減った体力を最大まで戻す（戦いで 0 になったまま戻ってこないように）
 - 今の休みより短い休みを重ねても縮めない
 - 同行者は休ませない（先にパーティから外すのは呼ぶ側）
+- 前のセーブに戻したら、そのセーブより後に始まった休みは無かったことになる（`_rewind`）
 
 控えは `state/absences/<世界>×<主人公>.json`。
 """
-from . import choices, frames, state, ui
+from . import _rewind, choices, frames, state, ui
 
 STATE_DIRNAME = "absences"
 STORE_ATTR = "_instantale_absences_store"
 _KEY_OVERRIDE_ATTR = "_instantale_absences_key_override"
 OWNER = choices.LOADER_OWNER_PREFIX + "absences"
 TALK_SPEC = "ConversationStartManager"
+#: 終わった休みを残しておく日数（前のセーブに戻したときに使う）。
+KEEP_DAYS = 90
 
 _stores = state.SysWorldStore(STORE_ATTR, STATE_DIRNAME, _KEY_OVERRIDE_ATTR)
 
@@ -33,6 +36,7 @@ _stores = state.SysWorldStore(STORE_ATTR, STATE_DIRNAME, _KEY_OVERRIDE_ATTR)
 def install(ctx, write=None):
     """控えを繋ぎ、人物の一覧から休んでいる人物を外す処理を登録する。何本の MOD が呼んでもよい。"""
     _stores.bind(ctx, write)
+    _rewind.watch(ctx, _stores, _trim, write)
 
     def refresh(app, buttons):
         if not isinstance(buttons, list) or choices.listing() is None:
@@ -47,8 +51,28 @@ def install(ctx, write=None):
     choices.provide(ctx, refresh=refresh, owner=OWNER)
 
 
-def _is_day(value):
-    return isinstance(value, int) and not isinstance(value, bool)
+_is_day = _rewind.is_day
+
+
+def _trim(bucket, day):
+    """`day` より後に始まった休みと、切り上げを取り消す。変えたら真。"""
+    changed = False
+    for npc_id, row in list(bucket.items()):
+        while isinstance(row, dict) and _rewind.later(row.get("since"), day):
+            row, changed = row.get("before"), True
+        if not isinstance(row, dict):
+            del bucket[npc_id]
+            continue
+        if _rewind.later(row.get("ended"), day):
+            del row["ended"]
+            changed = True
+        bucket[npc_id] = row
+    return changed
+
+
+def _expired(row, today):
+    """もう残しておかなくてよい休みか。"""
+    return isinstance(row, dict) and _is_day(row.get("until")) and row["until"] + KEEP_DAYS <= today
 
 
 def rest(app, npc_id, days, *, why="", by=""):
@@ -62,12 +86,16 @@ def rest(app, npc_id, days, *, why="", by=""):
     with store.lock:
         until = today + int(days)
         known = bucket.get(npc_id)
-        if isinstance(known, dict) and _is_day(known.get("until")):
+        if _left(known, today):
             until = max(until, known["until"])
-        bucket[npc_id] = {"until": until, "since": today, "why": str(why or ""), "by": str(by or "")}
-        for other in [k for k, row in bucket.items()
-                      if isinstance(row, dict) and _is_day(row.get("until")) and row["until"] <= today]:
+        for other in [k for k, row in bucket.items() if _expired(row, today)]:
             del bucket[other]
+        known = bucket.get(npc_id)
+        if isinstance(known, dict) and known.get("since") == today:
+            known = known.get("before")
+        bucket[npc_id] = {"until": until, "since": today, "why": str(why or ""), "by": str(by or "")}
+        if isinstance(known, dict):
+            bucket[npc_id]["before"] = known
         store.save(key)
     heal(ui.character_of(app, npc_id))
     return until
@@ -80,14 +108,17 @@ def heal(character):
         character.current_hp = top
 
 
+def _left(row, today):
+    if not isinstance(row, dict) or not _is_day(row.get("until")) or not _is_day(today) or "ended" in row \
+            or _rewind.later(row.get("since"), today):
+        return 0
+    return max(0, row["until"] - today)
+
+
 def days_left(app, npc_id):
     """戻るまでの日数。休んでいなければ 0。"""
     _key, bucket = _stores.bucket(app)
-    row = (bucket or {}).get(str(npc_id))
-    today = ui.game_day(app)
-    if not isinstance(row, dict) or not _is_day(row.get("until")) or not _is_day(today):
-        return 0
-    return max(0, row["until"] - today)
+    return _left((bucket or {}).get(str(npc_id)), ui.game_day(app))
 
 
 def is_away(app, npc_id):
@@ -104,10 +135,10 @@ def away_ids(app):
 def end(app, npc_id):
     """休みを切り上げる。休んでいたら真。"""
     key, bucket = _stores.bucket(app)
-    if key is None or str(npc_id) not in bucket:
+    if key is None or days_left(app, npc_id) <= 0:
         return False
     store = _stores.store()
     with store.lock:
-        bucket.pop(str(npc_id), None)
+        bucket[str(npc_id)]["ended"] = ui.game_day(app)
         store.save(key)
     return True

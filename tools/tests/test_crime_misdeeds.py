@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""罪の記録を書く側と、罪を見て動く側をゲーム抜きで通す（336・339・911）。
+"""罪の記録を書く側と、罪を見て動く側をゲーム抜きで通す（336・339・354）。
 
     python tools/tests/test_crime_misdeeds.py
 
   自由行動の罪 … 要約の答えの読み。手配度が下がっていれば、答えによらず発覚
   裏の仕事     … 種類ごとの段階と、知れ渡り方
   仲間の考え   … 離脱が起きうる話と、判定の答えの読み
-  ライバル     … 止めに来る条件・約束の行方・成長の割合（911）
+  ライバル     … 止めに来る条件・約束の行方・成長の割合（354）
   刺客の選び方 … 内心で反感を持つ人・よその勢力の一員は来ない（339）
 """
 import importlib
@@ -256,7 +256,7 @@ def rival_ledger():
     clock, asked, told, book = {"day": 100}, [], [], rivalry.new_bucket()
     book["rival"] = {"id": "9", "name": "好敵手", "chosen_day": 10}
     env = types.SimpleNamespace(
-        owner="911", write=lambda text: None, in_party=lambda app, npc_id: False, rival_name=lambda app, b: "好敵手",
+        owner="354", write=lambda text: None, in_party=lambda app, npc_id: False, rival_name=lambda app, b: "好敵手",
         setting=lambda name: name == "RIVAL_GROWS", ledger=lambda app: ("k", book), rival_alive=lambda app, b: True,
         worlds=types.SimpleNamespace(lock=threading.RLock(), save=lambda key: None),
         screen=types.SimpleNamespace(when_idle=lambda app, then, **k: then()))

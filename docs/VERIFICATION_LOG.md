@@ -110,4 +110,5 @@
 - [2.92 街の出来事（`338_`）](verification/2.92.md)
 - [2.93 街の勢力（`339_`）](verification/2.93.md)
 - [2.94 `408_` の取り込みと `138_` / `335_` の切り出し](verification/2.94.md)
+- [2.95 ライバル冒険者（`354_`）](verification/2.95.md)
 <!-- verification-index: end -->

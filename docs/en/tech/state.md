@@ -137,7 +137,8 @@ The following MODs discard the data of the world `call.world` themselves, in the
 ## Checking whether another save data was loaded during a wait
 
 Processing that waits for the LLM's answer or for the screen to become idle calls `state.other_save(app)` before the wait, and calls the function it returned after the wait.
-The function returns a reason string if another save data has been loaded, or None if the same playthrough is continuing.
+The function returns a reason string if another save data has been loaded or the same save data has been loaded again, or None if neither happened.
+It detects a reload by comparing the `app.world` object, which is created anew on every load.
 When it returns a reason, end the processing without recording or displaying anything.
 
 ```python
@@ -213,4 +214,4 @@ Decide the key from the argument `save_data_dict` (see `world_loaded` of `331_` 
 | What follows the key is matched against the `suffix` values used by `WorldStore` | A protagonist's name can contain `.`, and matching only the start of the key would make `Al` take a file of `Al.Bob` as its own auxiliary file |
 | `WorldSettings` does not create a folder in `state\` and cannot be obtained with `owner_of` | It is read-only |
 
-<!-- ja-source: 0=da39a3ee5e 1:5.4=03737eb169 2=68302c0435 3=b40cde4675 4=0d5be378ea 5=de73756a24 6=f6c2b0bf77 7=5ad209d480 8=637db8c489 9=5643f392d7 10=ac6795dcc4 11=a9d634336e -->
+<!-- ja-source: 0=da39a3ee5e 1:5.4=03737eb169 2=68302c0435 3=b40cde4675 4=0d5be378ea 5=de73756a24 6=f6c2b0bf77 7=5ad209d480 8=00646e9d25 9=5643f392d7 10=ac6795dcc4 11=a9d634336e -->

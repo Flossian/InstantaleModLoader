@@ -855,6 +855,59 @@ check("別の町の人物の文は触らない", table["22"]["personality"] == "
 twins = {"1": resident("ガルド", "3", "x"), "2": resident("ガルド", "3", "x"), "3": resident("ミラ", "3", "ガルドを憎む。")}
 check("同じ町に同じ名前の人がほかにも居れば触らない", mod.rename_in_texts(twins, "2", "ガルド", "アルマン") == []
       and twins["3"]["personality"] == "ガルドを憎む。")
+# 別の人物の名前の一部は替えない。敬称・助詞・かぎ括弧で囲んだ名前は今までどおり替える
+swap = lambda text, old, others=(): mod.replace_name(text, old, "NEW", others)      # noqa: E731
+check("姓名と二つ名の一部は替えない", all(swap(text, "マルタ") == text for text in (
+    "マルタ・ヴェルナーの弟子。", "アンナ・マルタの姉。", "「隻眼の」マルタを恐れる。", "マルタ「赤毛」に従う。", "マルタ＝ローゼの店。")))
+check("敬称・助詞・囲んだ名前・箇条書きの頭は替える", [swap(text, "マルタ") for text in (
+    "マルタ様に仕える。", "「マルタ」と呼ぶ。", "・マルタの友。", "店主のマルタは")]
+    == ["NEW様に仕える。", "「NEW」と呼ぶ。", "・NEWの友。", "店主のNEWは"])
+check("名簿に居る長い名前を避け、ほかの所は替える",
+      swap("隻眼のバルガスはバルガスの師。", "バルガス", {"隻眼のバルガス"}) == "隻眼のバルガスはNEWの師。")
+check("英語: 隣に大文字の語が続く所は替えない",
+      swap("Tends the Rose Garden with Rose Miller and Anna Rose. Loves Rose dearly.", "Rose")
+      == "Tends the Rose Garden with Rose Miller and Anna Rose. Loves NEW dearly.",
+      swap("Tends the Rose Garden with Rose Miller and Anna Rose. Loves Rose dearly.", "Rose"))
+check("英語: 敬称と文頭の語の後ろ・所有格は替える",
+      swap("Owes Ada's father. He serves Lady Ada and Mrs. Ada; Ask Ada.", "Ada")
+      == "Owes NEW's father. He serves Lady NEW and Mrs. NEW; Ask NEW.",
+      swap("Owes Ada's father. He serves Lady Ada and Mrs. Ada; Ask Ada.", "Ada"))
+mixed = {"1": resident("隻眼のガルド", "3", "x"), "2": resident("ガルド", "3", "x"),
+         "3": resident("ミラ", "3", "隻眼のガルドの妹。ガルドを憎む。")}
+check("同じ名簿の「隻眼のガルド」は残し、ガルドだけを替える", mod.rename_in_texts(mixed, "2", "ガルド", "アルマン") == ["3"]
+      and mixed["3"]["personality"] == "隻眼のガルドの妹。アルマンを憎む。", mixed["3"])
+
+# 渡された辞書が素データの写しでも、生まれる人物の文を直す
+mod, ctx, app = setup({"EPITHET_CHANCE": 0})
+born(app, "10", "バルガス", category="middle-aged man")
+raw = resident("ヴァルガス", "3", "ヴァルガスを名乗る。")
+app.save_data_dict["npcs"]["20"] = raw
+given = dict(raw)
+app.world.generate_character("20", given)
+check("素データの写しを渡されても、名前と文の両方を直す", given["name"] == raw["name"] != "ヴァルガス"
+      and given["personality"] == raw["personality"] == raw["name"] + "を名乗る。", (given, raw))
+
+# 一括生成: 付け直す先に、まだ裁いていない新顔の名前を選ばない
+for seed_value in range(30):
+    mod, ctx, app = setup({"EPITHET_CHANCE": 0})
+    men = mod.read_roster(ROSTER)[0]["male"]
+    crowd = {"npcs": {"4": {"name": "セリム", "id": "4", "category": "young man"}}}
+    taken = [n for n in men if mod.canonical(n) != mod.canonical("セリム")][:len(men) // 2]
+
+    def write_crowd(world_dict, area_id):
+        world_dict["npcs"]["11"] = {"name": "セリム", "id": "11", "category": "young man"}
+        for index, name in enumerate(taken):
+            world_dict["npcs"][str(100 + index)] = {"name": name, "id": str(100 + index), "category": "young man"}
+
+    mod.RNG.seed(seed_value)
+    ctx.hooks["__main__:InstantaleApp.run_world_bulk_generation"](
+        lambda self: ctx.hooks["save_area_json:write_area_data_to_world_dict"](write_crowd, crowd, "12"), app)
+    if crowd["npcs"]["11"]["name"] in taken:
+        break
+else:
+    seed_value = None
+check("付け直した名前が、後から裁く新顔の名前と同じにならない", seed_value is None, (seed_value, crowd["npcs"]["11"]))
+
 check("町の分からない人物では何もしない", mod.rename_in_texts({"1": {"name": "ガルド", "profile": "ガルド"}}, "1", "ガルド", "アルマン") == [])
 check("文の直しで例外を出さない", not getattr(ctx, "errors", None), getattr(ctx, "errors", None))
 

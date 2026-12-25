@@ -498,8 +498,6 @@ def image_path(folder, key):
     return "{}/{}/{}.png".format(IMAGE_DIR, folder, key)
 
 
-#: 絵の置き場の大きさ（マス）。ゲームの品でいちばん大きい幅と高さ。
-WELL_CELLS = (2, 4)
 #: 細分ごとの品の大きさ（幅, 高さ。マス）。ここに無い細分は 1×1（GAME.md §2.13）。
 CELLS = {("weapon", "medium"): (1, 2), ("weapon", "large"): (1, 3), ("weapon", "long"): (1, 4),
          ("wearable", "body_armor"): (2, 2), ("wearable", "shield"): (2, 2)}

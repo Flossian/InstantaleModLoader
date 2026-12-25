@@ -270,8 +270,6 @@ check("中型の武器は 1×2、長物は 1×4", rules.cells_of("weapon", "medi
       and rules.cells_of("weapon", "long") == (1, 4))
 check("鎧と盾は 2×2", rules.cells_of("wearable", "body_armor") == (2, 2) and rules.cells_of("wearable", "shield") == (2, 2))
 check("ほかは 1×1", rules.cells_of("weapon", "small") == (1, 1) and rules.cells_of("material", "metal") == (1, 1))
-check("どの大きさも絵の置き場に収まる", all(w <= rules.WELL_CELLS[0] and h <= rules.WELL_CELLS[1]
-                                     for w, h in rules.CELLS.values()))
 sword = {"name": "剣", "item_type": "weapon", "value": 30, "rarity": "rare", "description": "d"}
 check("品の印は、同じ鍵でも中身が違えば別", rules.item_sign("item_10", sword)
       != rules.item_sign("item_10", dict(sword, name="盾")))
@@ -406,6 +404,8 @@ class Node(object):
 spec = importlib.util.spec_from_file_location("craft_window", os.path.join(FOLDER, "window.py"))
 craft_window = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(craft_window)
+check("どの大きさも絵の置き場に収まる", all(w <= craft_window.WELL[0] and h <= craft_window.WELL[1]
+                                     for w, h in rules.CELLS.values()))
 
 
 def cards_of(chosen, **more):

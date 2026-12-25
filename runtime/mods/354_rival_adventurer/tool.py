@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 r"""ライバル冒険者の設定画面。設定を役割ごとのタブに分け、ライバルの様子も見せる。
 
-    python runtime/mods/911_rival_adventurer/tool.py
+    python runtime/mods/354_rival_adventurer/tool.py
 
 TECH.md §3.12 の契約で動く。ローダの設定画面（`tools/gui.py`）が `mod.json` の `"tool"` を見て
 このファイルを別プロセスで開き、場所は環境変数で渡す。直接起動したときは自分で探す。
 
-なぜ独自の画面か: 宣言の設定は 48 項目で、半分以上が文面。1行の入力欄に長い日本語を並べると読めず、
+なぜ独自の画面か: 宣言の設定は 58 項目で、半分以上が文面。1行の入力欄に長い日本語を並べると読めず、
 態度の4段の文が8項目にばらける（34件は既存の設定画面では使いづらい）。
 
 | タブ | 中身 | 書く先 |
 |---|---|---|
-| 登場 / 張り合い / 勝負 / 態度 / 声かけ / 文面 | 宣言の設定。文は複数行の欄に、使える変数と見本を添える | `settings/mod_settings.json`（`modtool.save_settings`） |
+| 登場 / 張り合い / 勝負 / 対決 / 態度 / 声かけ / 文面 | 宣言の設定。文は複数行の欄に、使える変数と見本を添える | `settings/mod_settings.json`（`modtool.save_settings`） |
 | 様子 | `state\rival_adventurer\` の控えを読んで並べる。控えを消すボタン | 読むだけ（消すときだけファイルを消す） |
 
 **一括設定だけ。** MOD 本体がモジュールのグローバルしか読まないので、ワールド個別のタブは出さない。
@@ -78,7 +78,7 @@ TABS = (
     (i18n.mark("声かけ"), ("APPROACH_CHANCE_PERCENT",),
      ("APPROACH_INTRO", "APPROACH_CALLED", "APPROACH_TAKEN", "APPROACH_LOST", "APPROACH_CLEANUP"),
      i18n.mark("ライバルの居る街のギルドに入ったとき、話の種があればライバルの方から声をかけてくる。\n"
-               "話の種は、初対面・先を越した・先を越された・尻拭いされたの4つに、勝負の話と結果を加えたもので、1つにつき1回使う。\n"
+               "話の種は、初対面・指名された・先を越した・先を越された・尻拭いされたの5つに、勝負の話と結果を加えたもので、1つにつき1回使う。\n"
                "下の文は、声をかけてきた用件として第一声のプロンプトに入る。")),
     (i18n.mark("文面"), (), ("TARGET_SUFFIX", "TARGET_ANNOUNCE", "TAKEN_ANNOUNCE", "FAILED_ANNOUNCE",
                   "WIN_ANNOUNCE", "CLEANUP_ANNOUNCE", "RIVAL_NOTE", "RIVAL_AIM_NOTE",

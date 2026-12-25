@@ -105,6 +105,7 @@ screen.busy_on(app) / screen.busy_off(app, restore=False)   # 「…」の待機
 | `end_conversation(app, end_entry, follow_up, end_text=…, on_abort=…)` | 画面の「会話を終了する」ボタンの引数で会話を終了し、終了後に `follow_up` を呼び出す。終了できなければ `on_abort(理由)` を呼び出す。MOD が実行中フラグを `True` にしている場合は、`on_abort` の中で `False` に戻す |
 | `when_idle(app, then, …)` | 本文の表示処理・選択肢の無効化・ウィンドウの表示がすべて終わるのを待って `then` を呼び出す。`cancel_if` が理由を返すと取り消す |
 | `busy_on(app)` / `busy_off(app, restore=True)` | LLM の応答を待つ間の「…」を表示する / 解除する。直後に別の画面を表示するなら `restore=False` |
+| `busy_leave(app)` | 待つ間に別のセーブデータが開かれた（`state.other_save`）ときの解除。開いた先の選択肢を描き直し、自由入力が無効なら送信ボタンも無効のままにする |
 | `say(app, text)` | 本文に1行追加する |
 | `refresh(app)` / `paint(app, texts)` | 選択肢を再構築する / HUD に描画する。通常は `apply_buttons` が両方を呼び出す |
 | `paint_party(app)` | 仲間欄を再描画する。パーティのメンバーを増減したら、最後に呼び出す |

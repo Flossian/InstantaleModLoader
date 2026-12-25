@@ -194,6 +194,8 @@ def build(ctx, env):
     resting = {"on": False}
     #: 依頼を片付けている最中か。帰りにかかる日数（344 や行き先の変わる依頼）は、その依頼の1件に含める。
     returning = {"on": False}
+    #: 決着で金か品が動いて、まだ保存を頼んでいないか。
+    moved = {"on": False}
 
     def named(app, bucket):
         return env.rival_name(app, bucket)
@@ -282,6 +284,9 @@ def build(ctx, env):
         """背景で賭けの品と挑む一言を書かせる。書けなければ金を賭ける。"""
         app, key = job["app"], job["key"]
         with worlds.lock:
+            if env.left_behind(job):
+                write("contest: another playthrough is open; dropped")
+                return
             person = rivalry.person(worlds.load(key), job["rival"])
             contest = contests.of(person)
             if contest is None or contest.get("ready"):
@@ -311,6 +316,9 @@ def build(ctx, env):
                 t.pick(ITEM_NAME_LIMITS, _lang=llm.prompt_language()))
             line = clean_line(raw.get("line"))
         with worlds.lock:
+            if env.left_behind(job):
+                write("contest: another playthrough was opened while writing; dropped")
+                return
             contest = contests.of(rivalry.person(worlds.load(key), job["rival"]))
             if contest is None or contest.get("ready") or contest.get("state") != contests.OFFER:
                 write("contest: the rival or the contest changed while writing; dropped")
@@ -472,12 +480,22 @@ def build(ctx, env):
         if ui.add_gold(app, amount, refresh=True) is None:
             write("WARN contest: cannot write player.gold; {} was not moved".format(amount))
             return 0
+        moved["on"] = True
         return amount
+
+    def save_moved(app):
+        """決着で金か品が動いていたら、手が空いてから保存する（控えだけ進むと、読み直したときに金と品が決着の前へ戻る）。"""
+        if app is None or not moved["on"]:
+            return
+        moved["on"] = False
+        screen.when_idle(app, lambda: save_soon(app, "contest"), proceed_on_timeout=True,
+                         tag="rival adventurer contest save")
 
     def hand_over(app, key, prize):
         """賭けの品を作って主人公に渡す（錠の外で呼ぶ）。作れなければ同じ勝負の金を渡す。出す行を返す。"""
         item = prize["item"]
         if make_item(app, item):
+            moved["on"] = True
             write("contest: handed over {!r} ({} {}, value {})".format(
                 item["name"], item["rarity"], item["item_sub_type"], item["value"]))
             return [t(PRIZE_ITEM_TEXT, item=item["name"], name=prize["name"])]
@@ -579,6 +597,13 @@ def build(ctx, env):
         """日を過ごした。`due(contest)` が真ならライバルが1回挑む。"""
         if app is None or getattr(app, "world", None) is None:
             return
+        try:
+            advance(app, why, due)
+        finally:
+            save_moved(app)
+
+    def advance(app, why, due):
+        """勝負をしているライバルを1回挑ませる（`spent_time` の中身）。"""
         day = ui.game_day(app)
         with worlds.lock:
             key, bucket = env.ledger(app)
@@ -607,11 +632,14 @@ def build(ctx, env):
         spent_time(app, "days", lambda contest: contests.pass_days(contest, moved, IDLE_DAYS))
 
     def quest_ending():
-        """依頼の終わりの処理が始まる。"""
+        """依頼の終わり（放棄も）の処理が始まる。"""
         returning["on"] = True
 
     def quest_ended(app):
         """依頼の終わりの処理を終えた。ほかの MOD が帰りの日数を進めるのはこの後のこともあるので、手が空くまで待つ。"""
+        if app is None:
+            returning["on"] = False
+            return
         screen.when_idle(app, lambda: returning.update(on=False), proceed_on_timeout=True,
                          tag="rival adventurer quest end")
 
@@ -727,7 +755,7 @@ def build(ctx, env):
             key, bucket = env.ledger(app)
             contest = contests.offered(rivalry.person(bucket, looked_at(app, bucket)))
             if contest is not None and not contest.get("told") and contests.may_talk(bucket, ui.game_day(app)):
-                contest["told"] = True
+                mark_told(app, contest)
                 worlds.save(key)
         return model_of(app)
 
@@ -791,6 +819,7 @@ def build(ctx, env):
             worlds.save(key)
         for line in lines:
             screen.say(app, line)
+        moved["on"] = False
         save_soon(app, "contest")
         return model_of(app)
 
@@ -952,10 +981,15 @@ def build(ctx, env):
             return {}
         return {"goal": contest["goal"], "gold": contest["stake"]["gold"], "stake": stake_words(contest["stake"], lang)}
 
-    def told(bucket):
+    def mark_told(app, contest):
+        """持ちかけたことにする。用意した後にライバルが別の街へ移っていることがあるので、勝負の街もここで決める。"""
+        contest["told"] = True
+        contest["area"] = str(ui.area_id_of(ui.current_area(app)) or contest.get("area") or "")
+
+    def told(app, bucket):
         contest = contests.offered(bucket)
         if contest is not None:
-            contest["told"] = True
+            mark_told(app, contest)
 
     def current_quest(bucket):
         """ライバルが勝負で挑んでいる掲示板の依頼。無ければ None。"""
@@ -970,7 +1004,7 @@ def build(ctx, env):
     global BUILT
     BUILT = types.SimpleNamespace(
         prepare=prepare, run_job=run_job, quest_cleared=quest_cleared, hand_over=hand_over, days_passed=days_passed,
-        quest_ending=quest_ending, quest_ended=quest_ended,
+        quest_ending=quest_ending, quest_ended=quest_ended, save_moved=save_moved,
         void_if_joined=void_if_joined, tell=tell, refresh=refresh, offer_buttons=offer_buttons, note=note, rumor=rumor,
         pending_topic=pending_topic, topic_fields=topic_fields, told=told, current_quest=current_quest,
         install=install, close=close, model_of=model_of, hear=hear, accept=accept, decline=decline,

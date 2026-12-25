@@ -51,11 +51,19 @@ MAX_TRIES = 2                # 1つの軸の失敗をゲームの起動ごとに
 OVERVIEW = {"ja": re.compile(r"- 世界の概要: (.*?)\n- 世界のエリア構造:", re.S),
             "en": re.compile(r"- World overview: (.*?)\n- World area structure:", re.S)}
 #: 性的な題材を扱うと概要から分かる語。LLM の答えとどちらかで当たれば `mature`。
-MATURE = re.compile(r"性的|性産業|売春|娼|風俗|ポルノ|セクサ|性奴隷|淫|エロ|brothel|prostitut|porn|sexaroid|sexual|"
-                    r"\bsex\b|erotic", re.I)
+#: 「個性的」「理性的」のように「〜性」に「的」の付いた語、しきたりの意味の「風俗」、「ピエロ」には当てない。
+MATURE = re.compile(r"(?<![個理野知感男女中活異母父属特慢急陽陰悪天本根習惰品心弾毒神霊魔])性的|性産業|売春|娼|"
+                    r"性風俗|風俗(?:店|嬢|街|業|営業|産業)|ポルノ|セクサ|性奴隷|淫|(?<![ァ-ヶー])エロ(?!イーズ|イカ)|"
+                    r"brothel|prostitut|porn|sexaroid|sexual|\bsex\b|erotic", re.I)
 #: 「ここから下は遊ぶ側に明かさない」と区切っている行。句を作り直す時は、この行から下を渡さない。
-SECRET_BELOW = re.compile(r"^.*(以下|下記|これより下|ここから|以降|below|following).*"
-                          r"(核心|開示し|明かさ|明かす|ネタバレ|秘匿|伏せ|spoiler|reveal|secret).*$", re.I | re.M)
+#: 「秘密」「伏せられた」のような、内容を述べる語は同じ文の中で近くにある時だけ（離れて出てくるだけの概要を切らない）。
+#: 「明かさないこと」のような指示の形は、次の文に在っても区切りとみなす。
+_BELOW = r"^.*(以下|下記|これより下|ここから|以降|below|following)"
+SECRET_BELOW = re.compile(_BELOW + r"[^。.!?！？\n]{0,60}"
+                          r"(核心|開示し|明かさ|明かす|ネタバレ|秘匿|伏せ|spoiler|reveal|secret).*$|" +
+                          _BELOW + r"[^\n]{0,60}"
+                          r"(明かさない|明かさず|開示しない|開示せず|秘匿せよ|秘匿する|伏せて|伏せること|ネタバレ|"
+                          r"(?:not|n['\u2019]t|never) (?:be )?(?:reveal|disclose|tell)|spoiler).*$", re.I | re.M)
 YES = re.compile(r"^\s*(yes|true|はい|1)", re.I)
 #: `only`（この句が当てはまる種類）の、「誰にでも当てはまる」という答え。
 ANYONE = re.compile(r"^\W*(なし|無し|無|空|誰でも|誰にでも|全員|none|anyone|all|no|n/?a)?\W*$", re.I)

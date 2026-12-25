@@ -5,13 +5,14 @@
 
   決まり … 割り当て（同じ事務所で素性・得意な仕事・年恰好を重ねない）、名前の候補の選び方、一言の後始末、効果の数と文
   一覧   … 事務所の入口、通常の一覧（名前の下に得意分野）、口利きの出る条件、詳細の画面の中身
-  作る   … LLM の答えから人物の項目と控えを組む。書けなければ何も置かない
-  会話   … 始まりの1行、会話の文脈、帰ってもらう
+  作る   … LLM の答えから人物の項目と控えを組む。書けなければ何も置かない。待つ間に別のセーブが開かれたら捨てる
+  会話   … 始まりの1行、会話の文脈、帰ってもらう、死んだ人の片付け、仲間の話で板挟みを打ち明けない
   買取   … 盗品のウィンドウが遅れて開いた回（`405_` が品の分類を待つ間）に「閉じた」と取り違えない
   効果   … 雇い賃・盗品の買い取り額・裏の仕事の手配度と上納・追手の発生率
 """
 import gc
 import importlib
+import importlib.util
 import random
 import os
 import shutil
@@ -55,7 +56,7 @@ sys.modules.setdefault("kivy", kivy)
 sys.modules["kivy.clock"] = kivy_clock
 
 import instantale_modloader as ml  # noqa: E402
-from instantale_modloader import (board, choices, confinement, gates, imagegen, llm, modnpc, quest_ends, state,  # noqa: E402
+from instantale_modloader import (board, bonds, choices, confinement, gates, imagegen, llm, modnpc, quest_ends, state,  # noqa: E402
                                   twin_windows, ui)
 
 failures = []
@@ -148,7 +149,7 @@ main.PhaseSpec = Spec
 class World(object):
     def __init__(self):
         self.characters = {"1": types.SimpleNamespace(name="誰か", config={}, relationship={})}
-        self.world_name = "検査の世界"
+        self.name = self.world_name = "検査の世界"
         self.quests = {}
 
 
@@ -402,6 +403,58 @@ try:
     FakeClock.tick()
     check("答えが無ければ誰も増えず、理由の文が出る", len(book()) == 2 and said[-1] == outlaws.NOBODY_TEXT, said[-1])
 
+    print("[作る] 待つ間に別のセーブが開かれたとき")
+    hero = app.save_data_dict["player_data"]
+    released, shots = [], []
+    saved_off, saved_shot = env.screen.busy_off, modnpc.snapshot_all
+    env.screen.busy_off = lambda a, restore=True: released.append(restore)
+    modnpc.snapshot_all = lambda a, write=None: shots.append(hero["name"])
+
+    def call_with(asking, detail=None):
+        """口利きを1回頼む。戻り値は (作った人数, 出た文, 待機表示の解き方, 控えを写した回)。"""
+        choices.close_screen(app)
+        at_office()
+        app.press(index_of(app, outlaws.ENTRY_LABEL))
+        FakeClock.tick()
+        llm.ask = asking
+        if detail is not None:
+            app.generate_npc_detail = detail
+        count = made["n"]
+        del said[:], released[:], shots[:]
+        app.press(index_of(app, outlaws.SEARCH_LABEL))
+        FakeClock.tick()
+        hero["name"] = "主人公"
+        app.__dict__.pop("generate_npc_detail", None)
+        return made["n"] - count, list(said), list(released), list(shots)
+
+    def switched_ask(_ctx, _manager, _message, *a, structure=None, **k):
+        if structure == "ModPersonNames":
+            return {"names": "戊"}
+        hero["name"] = "別の主人公"
+        return dict(answer)
+    made_now, lines, off, _shots = call_with(switched_ask)
+    check("項目を書かせる間に別のセーブが開かれたら、誰も作らず文も出さない",
+          made_now == 0 and len(lines) == 1 and len(book()) == 2, (made_now, lines))
+    check("待機表示は解き、開いた先の選択肢を塗り直す", off == [True], off)
+    hero["name"] = "別の主人公"
+    check("開いた先の控えには何も足さない", book() == {}, book())
+    hero["name"] = "主人公"
+
+    def plain_ask(_ctx, _manager, _message, *a, structure=None, **k):
+        return {"names": "戊"} if structure == "ModPersonNames" else dict(answer)
+
+    def switched_detail(_character):
+        hero["name"] = "別の主人公"
+    made_now, lines, off, taken = call_with(plain_ask, switched_detail)
+    fifth = "mod:x:{}".format(made["n"])
+    check("詳細生成の間に開かれたら、文を出さず、開いた先の人物を控えに写さない",
+          made_now == 1 and len(lines) == 1 and off == [True] and taken == [], (made_now, lines, off, taken))
+    check("作った人は前のセーブの控えに残る", book().get(fifth, {}).get("name") == "戊", book())
+    book().pop(fifth, None)
+    app.world.characters.pop(fifth, None)
+    env.screen.busy_off, modnpc.snapshot_all, llm.ask = saved_off, saved_shot, fake_ask
+    choices.close_screen(app)
+
     print("[買取] ウィンドウが遅れて開く")
     hud = types.SimpleNamespace(visible_twin_inventory_data={"TorF": False})
     saved_fence = (ui.find_hud, ui.facility_owner)
@@ -502,6 +555,32 @@ try:
           and faces == [("mod:x:1", "甲.png"), ("mod:x:2", None)], (drew, faces))
     check("描いている間と分かるようにする", all(card["drawing"] for card in opened[-1][0]["cards"]), opened[-1][0])
 
+    def failing_draw(world, name, category, words):
+        if name == "甲":
+            raise RuntimeError("no portrait")
+        return {"face": name + ".png", "fullbody": "x"}
+    imagegen.draw_portrait = failing_draw
+    del faces[:]
+    app.press(index_of(app, outlaws.ENTRY_LABEL))
+    FakeClock.tick()
+    deadline = time.monotonic() + 5
+    while len(faces) < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    check("1人の立ち絵で例外が出ても、残りの人を描く", faces == [("mod:x:1", None), ("mod:x:2", "乙.png")]
+          and len(ctx.errors) == 1, (faces, ctx.errors))
+    ctx.errors.clear()
+    imagegen.draw_portrait = fake_draw
+
+    spec = importlib.util.spec_from_file_location(package.__name__ + ".real_window", os.path.join(MOD_DIR, "outlaw_window.py"))
+    real_window = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(real_window)
+    try:
+        real_window._Board.set_face(types.SimpleNamespace(faces={}, kit=None), "mod:x:9", "x.png")
+        missing = None
+    except Exception as exc:
+        missing = repr(exc)
+    check("カードの無い人の絵が届いても落ちない", missing is None, missing)
+
     def broken(*a, **k):
         raise RuntimeError("no kivy")
     window.open_window = broken
@@ -576,6 +655,46 @@ try:
     check("帰った人の立ち絵のフォルダだけを消す", not os.path.exists(pictures) and os.path.isdir(other))
     check("世界と控えから外し、一覧へ戻る", sent == ["mod:x:1"] and list(book()) == ["mod:x:2"]
           and texts(app)[0].startswith("乙 Lv") and outlaws.SEARCH_LABEL in texts(app), (sent, texts(app)))
+
+    print("[会話] 死んだ人の片付け")
+
+    def reopen():
+        choices.close_screen(app)
+        at_office()
+        app.press(index_of(app, outlaws.ENTRY_LABEL))
+        FakeClock.tick()
+    ghost = "mod:x:90"
+    app.world.characters[ghost] = types.SimpleNamespace(
+        name="己", config={"is_dead": True}, location=facility, experience_level=10, profile="", image_src={}, is_dead=True)
+    book()[ghost] = dict(book()["mod:x:2"], name="己")
+    grave = os.path.join(worlds_dir, state.world_key(app), "characters", "己")
+    os.makedirs(grave)
+    del sent[:]
+    app.party = ["player", ghost]
+    reopen()
+    check("まだパーティに居る間は外さない（席は空く）", sent == [] and ghost in book() and os.path.isdir(grave)
+          and not any(text.startswith("己") for text in texts(app)), (sent, texts(app)))
+    app.party = ["player"]
+    reopen()
+    check("パーティから外れたら、世界と控えから外し、立ち絵も消す",
+          sent == [ghost] and list(book()) == ["mod:x:2"] and not os.path.exists(grave) and os.path.isdir(other), (sent, book()))
+
+    print("[会話] 仲間が話したいこと")
+    waiting = next(fn for fn in gc.get_objects() if isinstance(fn, types.FunctionType)
+                   and fn.__qualname__ == "install.<locals>.waiting" and fn.__module__ == package.__name__ + ".conscience")
+    saved_bonds = (bonds.party, bonds.topics, bonds.unspoken)
+    bonds.party = lambda a: ["mod:x:2", "1"]
+    bonds.topics = lambda a, npc_id: [{"key": "faction:f1", "scene": lambda lang: ""}]
+    bonds.unspoken = lambda a, npc_id, days=0: None
+    try:
+        rows = waiting(app)
+        check("板挟みを打ち明けるのは、裏稼業の冒険者でない仲間だけ", [row["npc"] for row in rows] == ["1"], rows)
+        bonds.topics = lambda a, npc_id: []
+        bonds.unspoken = lambda a, npc_id, days=0: {"stage": 2, "rows": [{"id": "c1"}]} if npc_id == "mod:x:2" else None
+        rows = waiting(app)
+        check("仕事の感想は今までどおり話す", [row["npc"] for row in rows] == ["mod:x:2"], rows)
+    finally:
+        bonds.party, bonds.topics, bonds.unspoken = saved_bonds
 
     print("[効果] 雇い賃・裏の仕事")
     book()["mod:x:2"].update(kind=rules.RUNAWAY, job="smuggling", name="乙")

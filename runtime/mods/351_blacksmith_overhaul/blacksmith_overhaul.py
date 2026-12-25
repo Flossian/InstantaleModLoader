@@ -165,7 +165,6 @@ def clean_finish_line(raw, owner):
 LLM_TIMEOUT = 60
 
 # ---- コード側の決まり
-OWNER = "351_blacksmith_overhaul"
 LOG_BASENAME = "blacksmith_overhaul.log"
 PLAY_DIRNAME = "blacksmith_overhaul_play"
 WORLD_DIRNAME = "blacksmith_overhaul_world"
@@ -961,13 +960,18 @@ def apply(ctx):
         affinity_line = raise_affinity(app, smith)
         if affinity_line:
             lines.append(affinity_line)
-        remember(app, data, before, result, new_level, smith)
         record_life(app, data, before, result, smith)
         write("finish: {} {} {} -> {} ({}) quality {:.2f} level {} paid {}".format(
             data["name"], data["way"], before, result, tone, quality, new_level, price))
         for text in lines:
             screen.say(app, text)
-        line = finish_line(app, data, before, result, tone)
+        changed = loader_state.other_save(app)
+        line = finish_line(app, data, before, result, tone, changed)
+        if changed():       # 一言を待つ間にセーブが読み込まれた。開いた先に文・画面・保存を出さない
+            write("finish: dropped ({})".format(changed()))
+            return
+        # 控えはすぐファイルになる。品と所持金はメモリにあるので、待つ間に読み込まれても食い違わないようここで書く
+        remember(app, data, before, result, new_level, smith)
         screen.say(app, t(SAY, name=display_name(smith.get("name") or SMITH_FALLBACK, SMITH_FALLBACK), line=line))
         ui.refresh_status(app)
         summary = strike_words([s[0] for s in data["strikes"]])
@@ -1040,7 +1044,7 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("forge: cannot write the life log")
 
-    def finish_line(app, data, before, result, tone):
+    def finish_line(app, data, before, result, tone, changed):
         fallback = t(FINISH_FALLBACK[tone])
         smith = data.get("smith") or {}
         character = ui.character_of(app, smith.get("id")) if smith.get("id") else None
@@ -1069,7 +1073,10 @@ def apply(ctx):
             ctx.log_exc("forge: finish line failed")
             raw = None
         finally:
-            screen.busy_off(app, restore=False)
+            if changed():
+                screen.busy_leave(app)
+            else:
+                screen.busy_off(app, restore=False)
         return clean_line(raw, smith.get("name") or "") or fallback
 
     def clean_line(raw, owner):

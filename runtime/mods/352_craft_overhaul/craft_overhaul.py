@@ -125,7 +125,6 @@ def idea_cuts(lang=None):
     return t.pick(rules.IDEA_CUTS, _lang=lang or llm.prompt_language())
 
 # ---- コード側の決まり
-OWNER = "352_craft_overhaul"
 LOG_BASENAME = "craft_overhaul.log"
 STORE_ATTR = "_instantale_craft_overhaul"
 IDEA_MANAGER = "mod_craft_overhaul_ideas"
@@ -1036,22 +1035,32 @@ def apply(ctx):
             card["name"], slant, value, found["v_lo"], found["v_hi"], rarity, found["mat"], found["top"],
             "".join(marks), rate, found["lift"]))
 
+        changed = loader_state.other_save(app)
+
+        def done(made, left):
+            if changed():       # 作る間にセーブが読み込まれた。開いた先に文も熟練も保存も出さない
+                view["making"] = False
+                write("make: dropped ({})".format(changed()))
+                refresh_window()
+                return
+            finish(app, plan, made, left)
+
         def run():
             made, left = None, None
             try:
                 if not still_there(app, used_items):
                     write("WARN make: the placed items changed before making {!r}".format(card["name"]))
-                    later(lambda: finish(app, plan, None, None))
+                    later(lambda: done(None, None))
                     return
                 made = create(app, maker, card["name"], card.get("description") or "", card["item_type"],
                               card["sub_type"], value, card["appearance"], rarity)
                 extra = card.get("byproduct")
-                if made is not None and extra and left_value:
+                if made is not None and extra and left_value and not changed():
                     left = create(app, maker, extra["name"], extra.get("description") or "", rules.MATERIAL,
                                   extra["sub_type"], int(left_value), extra["appearance"], rules.RARITIES[0])
             except Exception:
                 ctx.log_exc("craft: making the item failed")
-            later(lambda: finish(app, plan, made, left))
+            later(lambda: done(made, left))
 
         threading.Thread(target=run, name="craft_overhaul_make", daemon=True).start()
 

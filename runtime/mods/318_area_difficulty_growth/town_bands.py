@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """街ごとに、これから作られる依頼の難易度の範囲を決める（設定 `TOWN_BANDS_ENABLED`）。
 
-開発中の `922_town_quest_difficulty` を取り込んだもの。
-
 ゲームは街の依頼の難易度を、街の id ごとに決まった範囲から引く（GAME.md §2.9）:
 
     初訪問の3件   random.sample(range(lo, hi), 3)      save_area_json:write_area_data_to_world_dict
@@ -36,7 +34,7 @@ from . import bands
 
 LOG_BASENAME = "town_quest_difficulty.log"
 
-#: `state/` 直下のフォルダ名。設定画面と同じ。922 の頃から変えていない（控えを引き継ぐ）。
+#: `state/` 直下のフォルダ名。設定画面と同じ。前の版の控えを引き継ぐので変えない。
 STATE_DIRNAME = "town_quest_difficulty"
 
 

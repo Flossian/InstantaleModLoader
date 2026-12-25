@@ -806,8 +806,12 @@ def spawn(app, npc_id, *, world=None, write=None):
 
     既に居れば組み直さない（ロードのたびに呼んでよい）。
     層の `place` があれば施設にも置く。
+    `world` を省くと、組み立て中の世界があればその世界、無ければいまの世界に載せる。
     """
     npc_id = str(npc_id)
+    if world is None:
+        # 読み込みの途中の `app.world` はまだ前の世界で、そこから採ると前の世界の実体を持ち越す
+        world = _BUILDING["world"]
     if not is_mod_npc(npc_id):
         if write:
             write("WARN modnpc: {} is not a mod npc; spawn refused".format(npc_id))

@@ -21,7 +21,7 @@
 "dead"（決行の戦闘で倒れた。ゲームは倒れた仲間を死なせる（`config['is_dead']`。GAME.md §2.22）。実機）。
 """
 
-from instantale_modloader import choices, confinement, frames, i18n, llm, modnpc, npcs, ui
+from instantale_modloader import choices, confinement, frames, i18n, llm, modnpc, npcs, state, ui
 
 from . import jailbreak, naming
 
@@ -247,8 +247,12 @@ def install(env):
                       "conversation_count": 0}}}
         return fields, crime
 
-    def make_cellmate(app):
-        """同房の囚人を作り、街のギルドに置く（一覧には載せない）。作れたら `(id, 控え)`。"""
+    def make_cellmate(app, changed):
+        """同房の囚人を作り、街のギルドに置く（一覧には載せない）。作れたら `(id, 控え)`。
+
+        `changed` は `state.other_save`。項目を書かせる間に別のセーブが開かれていたら、何も置かない。
+        詳細生成の間なら、置いた人は前のセーブの控えに残り、その刑を始め直したときに同じ房に居る。
+        """
         area = ui.current_area(app)
         area_id = ui.area_id_of(area)
         guild_id, _guild = guild_of(area)
@@ -257,6 +261,8 @@ def install(env):
             return None
         difficulty = min(DIFFICULTY_MAX, max(0, int(env.area_difficulty(app) or 0)))
         fields, crime = compose(app, area, difficulty)
+        if changed():
+            return None
         if fields is None:
             write("cellmate: the LLM gave no usable cellmate")
             return None
@@ -265,13 +271,6 @@ def install(env):
         if npc_id is None:
             write("cellmate: modnpc.create failed")
             return None
-        character = ui.character_of(app, npc_id)
-        detail = getattr(app, "generate_npc_detail", None)
-        if character is not None and callable(detail):
-            try:
-                detail(character)       # HP・スキル・立ち絵（埋めないまま戦闘に出すと落ちる）
-            except Exception:
-                ctx.log_exc("crime incentive: generate_npc_detail failed for the cellmate")
         name = ui.character_name(app, npc_id, fallback=fields["name"])
         mate = {"name": name, "crime": crime, "area": str(area_id), "guild": guild_id,
                 "status": "jailed", "years": 0}
@@ -279,16 +278,24 @@ def install(env):
             playthrough, found = mates(app)
             found[str(npc_id)] = mate
             worlds.save(playthrough)
+        character = ui.character_of(app, npc_id)
+        detail = getattr(app, "generate_npc_detail", None)
+        if character is not None and callable(detail):
+            try:
+                detail(character)       # HP・スキル・立ち絵（埋めないまま戦闘に出すと落ちる）
+            except Exception:
+                ctx.log_exc("crime incentive: generate_npc_detail failed for the cellmate")
+        if changed():
+            return None
         write("cellmate: {} {!r} ({}) joined the cell in area {} (difficulty {}, Lv {})".format(
             npc_id, name, crime, area_id, difficulty, fields["experience_level"]))
         return str(npc_id), mate
 
     making = {"on": False}
 
-    def arrive(manager):
+    def arrive(app, changed):
         """刑の始まりの抽選。囚人を作れたら `(id, 控え)`。"""
         try:
-            app = getattr(manager, "app", None) or ui.find_app()
             if app is None:
                 return None
             drop_absent(app)
@@ -301,9 +308,12 @@ def install(env):
             # この時点でゲームは判決の「はい」を押せる状態に戻しているので、待つ間は待機表示を出す
             screen.busy_on(app)
             try:
-                return make_cellmate(app)
+                return make_cellmate(app, changed)
             finally:
-                screen.busy_off(app, restore=False)
+                if changed():
+                    screen.busy_leave(app)
+                else:
+                    screen.busy_off(app, restore=False)
         except Exception:
             ctx.log_exc("crime incentive: cannot make the cellmate")
             return None
@@ -314,18 +324,25 @@ def install(env):
 
         待機表示が出る前に「はい」をもう一度押すと、ここへ重ねて来る。始めている間の2回目からは何もしない
         （通すと囚人が押した数だけでき、服役の画面も重ねて出る）。刑期は1回目が始める。
+
+        待つ間に別のセーブが開かれたら、刑を始めない（続けると、開いた先の主人公が服役し、年が進んで保存される）。
+        前のセーブは判決の画面のまま残っているので、開き直せば刑を始められる。
         """
+        app = getattr(self, "app", None) or ui.find_app()
+        changed = state.other_save(app)
         with worlds.lock:
             if making["on"]:
                 write("cellmate: the sentence is already starting; ignored another start")
                 return None
             making["on"] = True
         try:
-            made = arrive(self)
+            made = arrive(app, changed)
+            if changed():
+                write("cellmate: the sentence is not started ({})".format(changed()))
+                return None
             result = orig(self, *args, **kwargs)
         finally:
             making["on"] = False
-        app = getattr(self, "app", None) or ui.find_app()
         if getattr(app, "text_input_disabled", None) is True:
             # ゲームが塞いだ自由入力を、待機表示の後始末（次のフレームで送信ボタンを開ける）が開けないように
             screen.set_send_button(app, False)

@@ -92,11 +92,42 @@ MERGED_MODS = {
 #: `settings/loader.json` の、設定を移し終えた古いフォルダ名の一覧のキー。
 MERGED_FLAG = "merged_mods"
 
+#: 128 が画像の組を分類ごとに選ばせていた頃の設定名（`SET_` の後ろ）。v1.18.0 で大きな分類にまとめた。
+_ITEM_IMAGE_SETS = """
+    CREATURE_MATERIAL CREATURE_MUTANT FOOD_GENERAL FOOD_MEAT FOOD_SEAFOOD FOOD_SEASIA FOOD_SWEETS FOOD_TRAVEL
+    FOOD_WESTERN GUN_CORP_BIO GUN_CORP_BULLPUP GUN_CORP_CHEAP GUN_CORP_HEAVY GUN_CORP_LASER GUN_CORP_LUXURY
+    GUN_CORP_MELEE GUN_CORP_MILITARY GUN_CORP_PRINT GUN_CORP_RAIL GUN_CORP_SPACE GUN_CORP_WHITE GUN_CORP_YAKUZA
+    GUN_CYBER2 MAGIC_ESSENCE MAGIC_RELIC MAG_CYBER MAG_EXTRA MAG_ONEHANDED MAG_POSTAPOC MAG_SF MAG_STAFF_POLEARM
+    MAG_STEAM MAG_TWOHANDED MAG_WA MED_BLUNT_STAFF MED_BOW MED_ONEHANDED MED_POLEARM MED_SHIELD_ARMOR
+    MED_SHORT_THROWING MED_TWOHANDED MODERN_DOCUMENT MODERN_GEAR MODERN_INDUSTRIAL MODERN_MEDICINE
+    MODERN_TREASURE SF_ARMOR SF_MELEE SF_ONEHANDED SF_POLEARM SF_SHORT_THROWING SF_TWOHANDED TOOL_MODERN
+    TOOL_ODDITIES TOOL_POSTAPOC TOOL_SF TOOL_TRAVEL TOOL_WA TOOL_WESTERN TREASURE_COIN TREASURE_CROWN
+    WASTELAND_GEAR WA_ARMOR WA_GOODS WA_SWORDS WA_WEAPONS WEAR_CYBER1 WEAR_CYBER2 WEAR_DARKFANTASY1
+    WEAR_DARKFANTASY2 WEAR_EARLYMODERN_ARMOR WEAR_EARLYMODERN_CLOTHES WEAR_MEDIEVAL_ARMOR WEAR_MEDIEVAL_CLOTHES
+    WEAR_MODERN_ARMOR WEAR_MODERN_CASUAL WEAR_MODERN_HARD WEAR_POSTAPOC_ARMOR WEAR_SCHOOL_BOYS
+    WEAR_SCHOOL_CASUAL WEAR_SCHOOL_COAT WEAR_SCHOOL_DRESS WEAR_SCHOOL_GIRLS WEAR_SCHOOL_UNIFORM WEAR_SF_ARMOR
+    WEAR_WA_ARMOR WEAR_WESTERN_ARMOR WEAR_WIZARD
+""".split()
+
 #: MOD から外した設定（フォルダ名 → 外した設定名のタプル）。
 #: `settings/mod_settings.json` に値が残ると、起動のたびに「宣言されていない」の WARN が出るので、`drop_renamed` が値を外す。
 #: その MOD の `mod.json` がまだ宣言していれば外さない（古い版の zip で戻したとき）。
 DROPPED_SETTINGS = {
+    "127_llm_response_speed": ("LOG_LIMIT",),               # v1.9.0
+    "128_item_image_variety": ("LOG_LIMIT",) + tuple("SET_" + name for name in _ITEM_IMAGE_SETS),   # v1.9.0 と v1.18.0
+    "130_currency_unit": ("LOG_LIMIT",),                    # v1.9.0
+    "132_npc_variety": ("TOWN_RESIDENTS",),                 # v1.25.0
     "136_cloud_model_override": ("USER_ROLE_FIX",),         # v1.24.0（補いはいつも効く。406 の引き継ぎで切れていた）
+    "211_probe_text_speed": ("FPS_DELTA", "HEARTBEAT_SECONDS", "LEN_DELTA", "POLL_SECONDS"),        # v1.14.0
+    "229_probe_mod_npc": ("LIFT_ROSTER",),                  # v1.14.0（`settings/loader.json` の `modnpc_lift_roster` へ）
+    "300_event_facility_arrival": ("COOLDOWN_MOVES",),      # v1.5.0
+    "301_quest_from_conversation": ("MAX_LISTED", "CONVERSATION_CHARS"),     # v1.15.0 と v1.21.0
+    "317_reputation": ("LOG_MATERIAL",),                    # v1.23.0
+    "319_battle_tactics": ("MAX_FRACTION", "WEAPON_IMPACT",                  # v1.10.0
+                           "BAND_WEAK", "BAND_NORMAL", "BAND_STRONG", "BAND_VERY_STRONG", "BAND_EXTREME",
+                           "DAMAGE_WOBBLE", "ENEMY_POWER", "MITIGATION_PIVOT"),      # v1.14.0
+    "321_area_chronicle": ("LOG_MATERIAL",),                # v1.23.0
+    "343_stable_diffusion": ("CUTOUT_MODEL",),              # v1.20.0
 }
 
 #: 選択肢から外した値と、代わりに選ぶ値（フォルダ名 → {設定名: {外した値: 代わりの値}}）。

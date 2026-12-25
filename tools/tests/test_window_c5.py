@@ -207,16 +207,16 @@ def opening_window():
 
     print("期限切れ")
     dropped[:] = []
-    arrivals.opening(app, "911_x", "n3", "よう", ttl=60.0, dropped=dropped.append)
+    arrivals.opening(app, "354_x", "n3", "よう", ttl=60.0, dropped=dropped.append)
     sys_store = getattr(sys, arrivals._OPENING_ATTR)
-    sys_store["911_x"]["at"] -= 61.0
+    sys_store["354_x"]["at"] -= 61.0
     args, kwargs = starter_args("n3")
     wrapper(capture(passed), *args, **kwargs)
     check("期限を過ぎた予約は替えずに捨てる", passed[-1][-1]["content"] == "<行動: 話しかける>"
           and dropped and dropped[0].reason == arrivals.DROP_STALE, dropped)
     dropped[:] = []
-    arrivals.opening(app, "911_x", "n3", "よう", ttl=60.0, dropped=dropped.append)
-    sys_store["911_x"]["at"] -= 61.0
+    arrivals.opening(app, "354_x", "n3", "よう", ttl=60.0, dropped=dropped.append)
+    sys_store["354_x"]["at"] -= 61.0
     arrivals.opening(app, "300_x", "n4", "やあ")
     check("次の予約の時にも期限切れを捨てる", arrivals.openings() == [("300_x", "n4")]
           and dropped and dropped[0].reason == arrivals.DROP_STALE, (arrivals.openings(), dropped))

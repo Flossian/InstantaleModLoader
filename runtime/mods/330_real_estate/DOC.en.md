@@ -185,7 +185,12 @@ If the payment could not be deducted, no contract is signed and the deadline is 
 When you go back to an earlier save, the contracts, the storage, and what the office holds all return to their contents at that save.
 Items you moved within the same day are told apart as well.
 You can also return to the later save after playing on from the earlier one.
-The exception is a save whose contents you edited with an external tool before restoring it; it gets the contents closest to its modification time and day.
+Three cases cannot be told apart:
+
+- A save whose contents you edited with an external tool before restoring it. It gets the contents closest to its modification time and day
+- A run where you turned this MOD off, played on from an earlier save and saved, then turned it back on. Nothing was recorded while it was off, so the same item can end up both in the storage and in your inventory
+- A save older than the history limit (200 entries). It gets the closest contents that remain
+
 The history exists only from when you started playing with a version that has this feature.
 If you go back to a save older than that, only the contracts and deadlines are adjusted to the day, and the storage contents are left as they are.
 
@@ -247,4 +252,4 @@ If you create two worlds with the same name, they share the same record.
 | The house column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
 | You want to redo the contract | Delete `state\real_estate\<世界名×主人公名>.json`. The buildings disappear when you load again (the storage contents disappear with it, so take them out first) |
 
-<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=cb8f14c443 8=c11842f285 9=7b0dcc6943 -->
+<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=abcc21de03 8=c11842f285 9=7b0dcc6943 -->

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 r"""MOD の設定画面（`mod.json` の "tool"）を開き、指定のタブを選んで撮る（ゲームの外で走る）。
 
-    python tools/drive/toolshot.py 911 様子           out/drive/tool_911_様子.png
-    python tools/drive/toolshot.py 911 3 --out a.png   タブは番号（0 から）でもよい
+    python tools/drive/toolshot.py 354 様子           out/drive/tool_354_様子.png
+    python tools/drive/toolshot.py 354 3 --out a.png   タブは番号（0 から）でもよい
     python tools/drive/toolshot.py 343 9 --frame 表情差分 --size 1000x1000
                                                        枠の見出し（の一部）までスクロールし、窓の大きさを決めて撮る
 

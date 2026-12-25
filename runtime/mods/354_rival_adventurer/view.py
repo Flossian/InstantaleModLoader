@@ -44,7 +44,7 @@ def build(bucket, day, *, name, level, player, player_level, portrait=None, perc
              "player_level": player_level, "portrait": portrait, "stance": rivalry.stance_of(bucket),
              "record": dict(contests.record_of(bucket)), "past": [_past_row(row, day) for row in past],
              "line": "", "current": None, "stake": None, "days": None, "lanes": None, "goal": None,
-             "wait": None, "target": None, "away": None, "last": None, "can_ask": False,
+             "wait": None, "target": None, "away": None, "away_failed": False, "last": None, "can_ask": False,
              "can_board": bool(can_board), "home": home or "", "pending": False,
              "id": str(npc_id), "people": list(people), "other": other or "", "rule": rule}
     if now is not None:
@@ -78,6 +78,7 @@ def build(bucket, day, *, name, level, player, player_level, portrait=None, perc
         model["target"] = {"title": target.get("title"), "days": rivalry.days_left(target, day)}
     elif rivalry.is_away(bucket, day):
         model["away"] = int(bucket["away_until"]) - int(day)
+        model["away_failed"] = rivalry.resting_failure(bucket, day) is not None
     # 勝負は全員で1つなので、ほかの人との勝負の途中と、前の決着から間が空くまでは、用意した話を持ちかけない
     model["pending"] = offered is not None and not model["other"] and not model["wait"]
     model["can_ask"] = bool(can_ask and model["pending"])

@@ -170,6 +170,7 @@ crimes.story(app, rows, lang)                                    # プロンプ�
 - `known_to`・`public`・`witnessed`・`rows` に `unsettled=True` を渡すと、償っていない罪だけを返す
 - 償った罪も記録には残る。`weight` は数えない
 - 記録が始まる前の罪は `crimes.import_once(app, owner, build)` で引き継ぐ。セーブデータと `owner` ごとに1回だけ `build` を呼ぶ
+- 前のセーブデータを読み込むと、その日付より後の罪・償い・噂は無かったことになる（[people.md](people.md)）。`last_id` は戻らないので、控えた番号より後の罪を数える処理はそのまま使える
 - 記録は `state/crimes/<世界>×<主人公>.json`。ゲームの `memory`・`knowledge` には書かない
 - 登録ではなく記録なので、書いた MOD を無効にしても残る
 

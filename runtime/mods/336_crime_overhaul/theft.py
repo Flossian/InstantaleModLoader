@@ -11,7 +11,7 @@
 - 版1の途中までは施設の選択肢の「盗みを働く」だった（棚から無作為に1つ、同じ店は1日1回）。
   売買画面の右クリックへ移すので外した（セーブに焼かれた残骸を消すためラベルだけ残す。`office.OUR_LABELS`）
 """
-from instantale_modloader import abilities, crimes, frames, i18n, items, modnpc, shop_info, twin_windows, ui
+from instantale_modloader import abilities, crimes, frames, i18n, items, loads, modnpc, shop_info, twin_windows, ui
 
 from . import outlaw_rules, rules
 
@@ -758,6 +758,14 @@ def install(env):
 
     twin_windows.on(env.owner + ":stolen", ctx, (twin_windows.MOVE,), before=before_move, after=after_move,
                     write=write)
+
+    def after_load(call):
+        """前のセーブに戻すと、盗んだ品の番号がこれから手に入る別の品に付く。ここで離れた印を付けておけば、名前で見分けられる。"""
+        app = call.app or ui.find_app()
+        if app is not None and getattr(app, "player", None) is not None:
+            review_stolen(app)
+
+    loads.on(env.owner + ":stolen", ctx, (loads.LOAD,), after=after_load, write=write)
 
     env.stolen_entry = stolen_entry
     env.price_layers.append(stolen_price)

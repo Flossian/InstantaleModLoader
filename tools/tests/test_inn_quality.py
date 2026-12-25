@@ -629,6 +629,21 @@ seen = socialize("luxury_suite")
 check("social: no party -> best-liked local", seen == [("友人", {})], seen)
 app.press("宿泊を終える")
 
+friend = app.world.characters["10"]
+_away = module.absences.is_away if hasattr(module, "absences") else None
+if _away:
+    module.absences.is_away = lambda a, npc_id: str(npc_id) == "10"
+seen = socialize("luxury_suite")
+check("social: a friend who is away is not met", seen and seen[0][0] != "友人", seen)
+app.press("宿泊を終える")
+if _away:
+    module.absences.is_away = _away
+friend.config = {"is_dead": True}
+seen = socialize("luxury_suite")
+check("social: a dead friend is not met", seen and seen[0][0] != "友人", seen)
+app.press("宿泊を終える")
+friend.config = {}
+
 app.world.characters["10"].relationship["player"]["affinity"] = 5
 seen = socialize("kennel")
 check("social: nobody liked -> random", seen[0][0] in ("友人", "店主", "エリン"), seen)
@@ -848,7 +863,8 @@ stay(app, "luxury_suite")
 app.press("訓練する")
 app.save_game()
 check("resume: the save notes what is left",
-      record_of(ctx)[module.STAY_KEY] == {"quality": "luxury_suite", "left": 2}, record_of(ctx))
+      record_of(ctx)[module.STAY_KEY] == {"quality": "luxury_suite", "left": 2, "day": app.world.days_elapsed},
+      record_of(ctx))
 _store = getattr(sys, module.STORE_ATTR)["state"]
 _store.update(stay=None, menu=None)            # 起動し直した形。`sys` の控えは残らない
 sys.modules["__main__"].World()
@@ -862,6 +878,20 @@ check("resume: no more than the room allows", app.labels() == ["まだ宿泊す�
 app.save_game()
 check("resume: the note is gone when nothing is left", module.STAY_KEY not in record_of(ctx), record_of(ctx))
 app.press("宿泊を終える")
+# 控えより前の日のセーブ（1回しか活動できない部屋の宿泊の途中）に戻すと、控えは使わない。
+stay(app, "luxury_suite")
+app.press("訓練する")
+app.save_game()
+_store.update(stay=None, menu=None)
+app.world.days_elapsed -= 30
+sys.modules["__main__"].World()
+app.refresh_choice_buttons()
+app.press("休養をとる")
+check("resume: the note of another day is not used", app.labels() == ["まだ宿泊する", "宿泊を終える"], app.labels())
+app.save_game()
+check("resume: the unused note is dropped at the next save", module.STAY_KEY not in record_of(ctx), record_of(ctx))
+app.press("宿泊を終える")
+app.world.days_elapsed += 30
 app.autosave = True
 
 # ---------------------------------------------------------------- 周回の鍵

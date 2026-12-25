@@ -828,7 +828,7 @@ def rules_candidates(mod_dir, state_dir="", custom="", lang=None):
     if mod_dir:
         # 旧い置き場。前の版で書いたルールを黙って無効にしないために読む
         # （書く側はもう `state\` だけ。設定画面で保存すると向こうへ移る）。
-        # 更新が書き換えられた同梱の既定を改名して残す先もここ（tools/gui.py の keep_edited_default）。
+        # 更新が書き換えられた同梱の既定を改名して残す先もここ（tools/gui_update.py の keep_edited_default）。
         paths.append(os.path.join(mod_dir, user_name))
         paths.append(os.path.join(mod_dir, default_name))
     return paths

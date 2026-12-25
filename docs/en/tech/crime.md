@@ -170,9 +170,10 @@ The weight in `rumors` uses the same unit as the drop in lawfulness, so the valu
 - With `unsettled=True`, `known_to`, `public`, `witnessed`, and `rows` return only crimes not yet atoned for
 - Crimes atoned for also stay in the record. `weight` does not count them
 - Crimes from before the record began are carried over with `crimes.import_once(app, owner, build)`. It calls `build` only once per save data and `owner`
+- When an earlier save data is loaded, crimes, atonements, and rumors dated after it are treated as never having happened ([people.md](people.md)). `last_id` does not go back, so processing that counts crimes after a saved number keeps working
 - The record is `state/crimes/<世界>×<主人公>.json`. Nothing is written to the game's `memory` or `knowledge`
 - It is a record, not a registration, so it stays even if the MOD that wrote it is disabled
 
 The test is `test_crimes_bonds.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=c11fff0900 2:3.3.9=6eae7e2058 3=8d8a474433 4=739e1cd239 5=7ab940a69d 6=190709f69f 7:3.3.10=fe7fc0a18f 8:3.3.13=ae4d3449e4 9:3.3.45=a7e498c4f9 10:3.3.47=42142bb81c -->
+<!-- ja-source: 0=da39a3ee5e 1=c11fff0900 2:3.3.9=6eae7e2058 3=8d8a474433 4=739e1cd239 5=7ab940a69d 6=190709f69f 7:3.3.10=fe7fc0a18f 8:3.3.13=ae4d3449e4 9:3.3.45=a7e498c4f9 10:3.3.47=757d155ac0 -->

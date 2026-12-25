@@ -121,7 +121,7 @@ assets/                   画像の元データ。リポジトリにだけ含め
 | `_ui_screen.py` / `_ui_title.py` / `_ui_party.py` | `ui.py` の一部。`Screen` / タイトル画面 / パーティの名簿。MOD は `ui` から使う | |
 | `_llm_send.py` / `_modnpc_talk.py` | `llm.py` の一部（送信関数の差し替え） / `modnpc.py` の一部（会話中のセーブ）。MOD は `llm`・`modnpc` から使う | |
 | `stall_answers.py` / `stall_charamake.py` | `stalls.py` の一部。失敗したリクエストの代わりの応答 / キャラクター作成画面の復帰 | [§5.12](jobs.md#512-ワーカースレッドが異常終了したときの待機instantale_modloaderstalls) |
-| `_kinds.py` / `_layered.py` / `_savecopy.py` | 内部用。MOD は使わない | |
+| `_kinds.py` / `_layered.py` / `_savecopy.py` / `_rewind.py` | 内部用。MOD は使わない | |
 
 MOD が呼ぶモジュール（[§5](../TECH.md#5-共通モジュール)）:
 

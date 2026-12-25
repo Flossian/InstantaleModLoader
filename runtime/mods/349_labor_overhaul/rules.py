@@ -1100,7 +1100,6 @@ def risk_words(job, name_of=None, sep=None):
 #   last_event 直前に起きた出来事のキー（役場と闇労働の出来事で同じ欄。キーは重ならない）
 #   last_done  {"<土地id>": 最後に務め終えた雇い主}（一覧の「前回の仕事」の枠）
 #   towns      {"<土地id>": {"growth": その街の労働の実績, "done": 務め終えた契約の数}}
-BUCKET_KEYS = ("employers", "contract", "last_event", "last_done", "towns")
 TOWN_KEYS = ("growth", "done")
 EMPLOYER_KEYS = ("days", "owner", "barred_until")
 #   log        回ごとの結果 [{"pay", "kind", ...}]（契約の帯のマスと、雇い主の一言の頼みに使う）

@@ -484,6 +484,25 @@ def test_finish():
         "機械人形の若い女性。幼い頃に捨てられた") and me["look_description"] == "二十代に見える若い男性のような体" and "teen" not in me["image_generation_prompt"], me)
     plan = T.Plan()
     plan.species = KINDS[0]
+    keep = ("少女の頃に村を失った。", "少年時代は盗みで食べた。", "十代の頃に家を出た。", "拾った少女を育てている。", "少年の父親として働く。",
+            "十代の娘がいる。", "When she was a girl, she lost her village.", "As a child, she sang.", "Orphaned as a child.",
+            "She raises a boy alone.", "She misses her child.", "He has a teenage son.")
+    turn = ("無口な少女。", "少女の頃のままの姿。", "少女の父親は鍛冶屋だ。", "十代の娘。", "少年を思わせる顔。", "A quiet girl.",
+            "Dressed as a girl.", "She hides her child body.", "A teenage girl with a boy's build.")
+
+    def described(text):
+        one = dict(person("甲", text), category="young woman")
+        T.grow_up(one)
+        return one["description"]
+
+    check("紹介文の昔の話と子どものことは直さない", [t for t in keep if described(t) != t] == [], [described(t) for t in keep])
+    check("いまの姿の話と、どちらとも取れる形は直す", [t for t in turn if described(t) == t or re.search("少女|少年|(?<!二)十代|girl|boy", described(t))] == [],
+          [described(t) for t in turn])
+    past = dict(person("甲", "x"), category="young woman", look_description="少女の頃の面影")
+    check("外見の欄は形によらず直す", T.grow_up(past) and "少女" not in past["look_description"], past)
+    human = ("人間", "人族", "人類", "ヒト", "只人", "人", "普通の人間", "Human", "humans", "ordinary human")
+    check("ふつうの人間の呼び名は、名前の全体で見る", all(T.PLAIN_HUMAN.search(n) for n in human)
+          and not any(T.PLAIN_HUMAN.search(n) for n in ("機械人間", "人間型の機械", "半人間", "humanoid", "Half-human", "Superhuman")))
     child = dict(person("乙", "少女"), category="teenage girl")
     T.finish([("a", child)], {"a": plan}, "ja", line)
     check("ほかの種類の子どもは直さない", child["category"] == "teenage girl" and child["description"] == "少女")
@@ -553,6 +572,16 @@ def test_answers():
           and W.open_part(body + "\nBelow this line are spoilers.\nx") == body and W.open_part(body) == body)
     check("区切りが頭に在る概要と、ただの「秘密」は切らない", W.open_part("以下は秘密を明かすな\n" + body).endswith(body)
           and W.open_part(body + "\n秘密結社が居る。\n続き").endswith("続き"))
+    check("指示が次の文に在る区切りの行でも切る", all(W.open_part(body + line + "\n黒幕は王") == body for line in (
+        "\n以下は重要な設定です。明かさないこと。", "\nThe following is important. Do not reveal it to the player.")))
+    check("同じ行でも、別の文や離れた所の語では切らない", all(W.open_part(body + line + "\n続き").endswith("続き") for line in (
+        "\n気温は氷点以下。核心の炉だけが温かい。", "\nThe following winter was cold. The king has a secret.",
+        "\n以下" + "の町と村と港" * 15 + "に核心の炉がある。")))
+    plain = ("個性的", "理性的", "野性的", "知性的", "感性的", "男性的", "女性的", "中性的", "活性的", "異性的", "町の風俗と習慣", "ピエロの一座")
+    adult = ("性的な題材", "過度に性的", "児童性的虐待", "性産業", "売春宿", "娼館", "風俗店", "風俗嬢", "風俗街", "風俗業", "性風俗", "ポルノ",
+             "エロティックな街", "a brothel", "sexual themes", "sex work")
+    check("性的な題材の語に、似た形の語を当てない", [t for t in plain if W.MATURE.search(t)] == [])
+    check("性的な題材の語は、今までどおり拾う", [t for t in adult if not W.MATURE.search(t)] == [])
     text = W.ROWS_SYSTEM + W.KINDS_SYSTEM
     check("作り直しの指示に内容の自主規制が無く、未成年を関わらせない1行だけが在る",
           text.count("性的な内容") == 1 and "性的な内容に、子どもや未成年を関わらせない" in text)
@@ -688,6 +717,19 @@ def test_route():
         check("例外なし", not ctx.errors, ctx.errors)
         send("create_settlement_detail", turns(TOWN), reply="{}")
         check("文字列の返答は触らない", not ctx.errors)
+        # 町のプロンプトから概要を読めない時、遊んでいるワールドの表を引かない
+        fits, real_fit, real_overview = [], W.WorldFit.fit, ui.world_overview
+        W.WorldFit.fit = lambda self, overview, *a, **k: fits.append(overview) or W.Fit(None, overview)
+        ui.world_overview = lambda _app: "遊んでいるワールドの概要"
+        ui.find_app = lambda *a, **k: types.SimpleNamespace()
+        try:
+            send("create_settlement_detail", turns([t.replace("- 世界の概要:", "- 概要:") for t in TOWN]), reply="{}")
+            blind = list(fits)
+            send("create_settlement_detail", turns(TOWN), reply="{}")
+        finally:
+            W.WorldFit.fit, ui.world_overview = real_fit, real_overview
+            ui.find_app = lambda *a, **k: None
+        check("概要を読めない町は、遊んでいるワールドの表を引かず同梱の句で作る", blind == [] and fits == [OVERVIEW], (blind, fits))
         own = turns(TOWN)
         send(W.MANAGER_KINDS, own, reply=None)
         check("自分の頼みには種を付けない", sent[-1][-1]["content"] == TOWN[-1])

@@ -88,6 +88,7 @@ def setup():
     theft.shop_info.provide = lambda *a, **k: None
     theft.twin_windows.on = lambda owner, _ctx, _kinds, before=None, after=None, write=None: moves.update(
         before=before, after=after)
+    theft.loads.on = lambda _owner, _ctx, _kinds, after=None, write=None: moves.update(loaded=after)
     env = types.SimpleNamespace(
         ctx=ctx, write=lambda _line: None, screen=types.SimpleNamespace(schedule=lambda fn: fn()), worlds=worlds,
         cfg=types.SimpleNamespace(THEFT_ENABLED=True, STOLEN_SELL_PCT=50, FENCE_PCT=70), owner="336_crime_overhaul",
@@ -111,7 +112,8 @@ def setup():
             lambda _self, *_a, **_k: move(item, player, keeper), types.SimpleNamespace(item_instance=item))
 
     return types.SimpleNamespace(app=app, env=env, ctx=ctx, worlds=worlds, here=here, move=move, sell=sell, player=player,
-                                 keeper=keeper, mate=mate, knife=knife, ring=ring, bread=bread)
+                                 keeper=keeper, mate=mate, knife=knife, ring=ring, bread=bread,
+                                 load=lambda: moves["loaded"](types.SimpleNamespace(app=app)))
 
 
 def theft_key(who, item):
@@ -171,6 +173,17 @@ check("離れていた間に番号を使い回した別の品は盗品にしな�
       game.worlds.bucket)
 game.sell(game.ring)
 check("その記録は次の売り買いで捨てる", stolen(game) == [], game.worlds.bucket)
+
+game = setup()
+del game.player.inventory.inventory["item_1"]               # 盗む前のセーブに戻した
+game.load()
+game.player.inventory.inventory["item_1"] = other
+check("盗む前のセーブに戻した後、同じ番号で手に入れた別の品は盗品にしない",
+      game.env.stolen_entry(game.app, other) is None and game.env.stolen_entry(game.app, game.ring) is not None,
+      game.worlds.bucket)
+game.player.inventory.inventory["item_1"] = game.knife      # 盗んだ後のセーブへ帰った
+game.load()
+check("盗んだ後のセーブへ帰れば盗品のまま", game.env.stolen_entry(game.app, game.knife) is not None, game.worlds.bucket)
 
 print("数")
 rows = {str(n): {"shop": "9/5", "name": "品"} for n in range(theft.AWAY_KEEP + 5)}

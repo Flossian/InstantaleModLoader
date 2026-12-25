@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """依頼を片付けるたび、その土地の依頼の難易度が上がっていく。街ごとに難易度の範囲も決められる。
 
-街ごとの範囲（開発中の `922_town_quest_difficulty` を取り込んだもの）は `town_bands.py`、その設定画面は `tool.py`、
+街ごとの範囲は `town_bands.py`、その設定画面は `tool.py`、
 範囲の表と式は `bands.py`。このファイルは育ちを持つ。
 
 素のゲームでは、土地の難易度は世界を作った時点で決まったまま動かない。
@@ -663,7 +663,7 @@ def apply(ctx):
                 int(DIFFICULTY_LIMIT), SCOPE,
                 ", ROLLBACK" if ROLLBACK else "", LOG_BASENAME))
 
-    # 街ごとの範囲。育ちのフックより後に当てる（922 の頃と同じく、ゲームの関数を包む層が外側）。
+    # 街ごとの範囲。育ちのフックより後に当てる（ゲームの関数を包む層を外側にする）。
     # 設定はこのモジュールそのものを渡す。ローダは apply() の前に設定を定数へ書き込むので、
     # 部品は値を控えず、使うたびに属性として今の値を読む
     town_bands.install(ctx, sys.modules[__name__], owner)

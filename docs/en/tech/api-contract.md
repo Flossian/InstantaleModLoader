@@ -40,12 +40,13 @@ External MODs may use the following four kinds.
 The integration APIs:
 
 - Battles, items, prices: `battles` / `battle_effects` / `combat` / `defeat` / `abilities` / `equipment` / `items` / `prices` / `value_limits`
-- Conversations and characters: `talks` / `talk_affinity` / `talk_summary` / `expressions` / `npcs`
+- Conversations and characters: `talks` / `talk_affinity` / `talk_summary` / `expressions` / `npcs` / `outfits` / `absences` / `bonds` / `showdown`
 - Quests: `board` / `quest_bands` / `quest_claims` / `quest_clients` / `quest_ends` / `quest_generation`
-- Towns, shops, inns, crime: `arrivals` / `town_events` / `rumors` / `shopping` / `shop_lineup` / `shop_info` / `stays` / `holdings` / `wanted` / `guards` / `confinement`
+- Towns, shops, inns, crime: `arrivals` / `town_events` / `rumors` / `shopping` / `shop_lineup` / `shop_info` / `stays` / `holdings` / `wanted` / `guards` / `confinement` / `crimes`
 - Screens: `choices` / `panels` / `hud` / `hudicons` / `status_text` / `twin_windows`
 - Events, saves, strings: `durations` / `loads` / `saving` / `saves` / `save_lookup` / `ids` / `text_filters`
 - LLM: `on_request` / `send_targets` / `edit_turn` / `extend_structure` of `llm`
+- Memory: `objects` of `gctuning`
 
 Everything else is internal and is changed without notice.
 That includes names starting with `_`, and the functions of `recon.py` and `patch_registry.py` (for investigation).
@@ -87,4 +88,4 @@ As the default, it makes exceptions harder to notice, so it is introduced togeth
 | The range of guaranteed compatibility is defined in writing | Without it, the loader's author changes something as an internal change, and MODs that were using it stop working |
 | MODs declare the loader API number but not the game's version | The game's version cannot be obtained reliably, and whether the targets a MOD depends on exist can be determined at run time (`UNRESOLVED`). The loader API number can be obtained reliably, and a change in meaning, such as a changed default, cannot be detected with `hasattr` |
 
-<!-- ja-source: 0=da39a3ee5e 1:3.9=8f8a703c31 2=0180384986 3=c6955b1b33 4=a32908b38f 5=9cf34e8da1 6=819149d2c3 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.9=8f8a703c31 2=0180384986 3=5c70f522dd 4=a32908b38f 5=9cf34e8da1 6=819149d2c3 -->

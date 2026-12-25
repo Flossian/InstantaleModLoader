@@ -6,7 +6,7 @@ r"""犯罪まわりの全面改修の設定画面。機能を左に並べ、選�
 TECH.md §3.12 の契約で動く。ローダの設定画面（`tools/gui.py`）が `mod.json` の `"tool"` を見て
 このファイルを別プロセスで開き、場所は環境変数で渡す。直接起動したときは自分で探す。
 
-なぜ独自の画面か: 宣言の設定は 113 項目（機能16）で、1列に並べると探せない。
+なぜ独自の画面か: 宣言の設定は 117 項目（機能17）で、1列に並べると探せない。
 機能ごとに入切と項目がまとまっているので、左の一覧で機能を選び、右でその機能の項目だけを見る。
 一覧には機能ごとの入切と、既定から変えた項目の数を出す。
 
@@ -121,10 +121,12 @@ def _truthy(value):
 
 
 def group_state(group, keys, found, values):
-    """一覧の「状態」の列。入切のある機能はその値、無い機能は中の入切の立ち方（ON / 一部 / OFF）。"""
+    """一覧の「状態」の列。入切のある機能はその値、無い機能は中の選択肢の「オフ」か入切の立ち方（ON / 一部 / OFF）。"""
     _gkey, _title, enable, _prefixes, _blurb = group
     if enable:
         return "ON" if _truthy(values.get(enable)) else "OFF"
+    if any(found[key]["type"] == "choice" and values.get(key) == "off" for key in keys):
+        return "OFF"                # 入切を選択肢で持つ機能（仲間の反応）
     switches = [key for key in keys if found[key]["type"] == "bool"]
     on = sum(1 for key in switches if _truthy(values.get(key)))
     if not switches or on == len(switches):

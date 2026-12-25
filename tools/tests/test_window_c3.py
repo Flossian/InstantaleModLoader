@@ -259,7 +259,7 @@ def settled():
     check("NEW_GAME を待つ登録にだけ印", loads.armed_owners() == ["326_x"], loads.armed_owners())
 
     broken = []
-    loads.on_settled("911_x", ctx, lambda call: broken.append(1) or (_ for _ in ()).throw(ValueError("bad")),
+    loads.on_settled("354_x", ctx, lambda call: broken.append(1) or (_ for _ in ()).throw(ValueError("bad")),
                      write=lambda line: broken.append(line))
     load(lambda self: None, app)
     seen[:] = []
@@ -267,7 +267,7 @@ def settled():
     check("前後の処理の例外は握って残りを呼ぶ",
           broken[:1] == [1] and any("WARN loads.settled" in str(row) for row in broken)
           and ("326", "settled", loads.LOAD, app) in seen and ("338", loads.LOAD) in seen, (broken, seen))
-    loads.off_settled("911_x")
+    loads.off_settled("354_x")
 
     newer = Ctx()
     loads.on_settled("338_x", newer, lambda call: seen.append(("338 new", call.kind)))

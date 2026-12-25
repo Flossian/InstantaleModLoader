@@ -34,6 +34,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import types
 
@@ -415,6 +416,8 @@ class FakeLLM(object):
 
     answers = []
     calls = []
+    #: 答えを待つ間に起きること（別のセーブを開く、など）。1回使ったら消える
+    meanwhile = None
 
     @classmethod
     def create_model(cls, model_name, **fields):
@@ -424,6 +427,9 @@ class FakeLLM(object):
     def send_request(cls, manager_name, message, structure, max_tokens=None, timeout=None):
         cls.calls.append({"manager": manager_name, "timeout": timeout,
                           "text": "\n".join(m.get("content", "") for m in message)})
+        meanwhile, cls.meanwhile = cls.meanwhile, None
+        if meanwhile is not None:
+            meanwhile()
         if not cls.answers:
             raise RuntimeError("答えが用意されていない")
         answer = cls.answers.pop(0)
@@ -2351,6 +2357,192 @@ app.elapse_days(10)
 app.go(building_of(newer_world, smithy)[0])
 check("受け取った日より前のセーブでも、その日から売上が溜まる",
       app.has("売上を受け取る(") and not app.has("売上を受け取る(まだ無い)"), app.labels())
+check("例外が無い", not ctx.errors, ctx.errors)
+
+print("[前の日付のセーブに戻し、そのまま遊んで保存する]")
+load_at(50)
+app.save_game()
+check("次の保存で、外した建物が帳簿のファイルからも消える", holdings() == [], holdings())
+check("日付が進んだ後に読み直しても、払っていない建物は建たない",
+      building_of(load_at(130), smithy)[0] is None)
+check("例外が無い", not ctx.errors, ctx.errors)
+
+print("[前のセーブと先のセーブを行き来する]")
+HISTORY_FILE = os.path.join(STATE_DIR, WORLD_NAME + SEP + PLAYER_NAME + ".history.json")
+SAVE_FILE = os.path.join(OUT_DIR, "facility_investment_savedata.json")
+clock = [1000000.0]
+HISTORY_LIMIT = getattr(module, "MAX_HISTORY", 8)
+
+
+def history_rows():
+    if not os.path.isfile(HISTORY_FILE):
+        return []
+    with io.open(HISTORY_FILE, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def fresh_town():
+    """帳簿の空の世界。壁時計と、セーブファイルの場所を差し替える。"""
+    found = setup()
+    found[0].time = types.SimpleNamespace(time=lambda: clock[0])
+    found[0].saves = types.SimpleNamespace(save_path=lambda _folder: SAVE_FILE)
+    return found
+
+
+def keep_save():
+    """ゲームに保存させ、そのセーブの写し `(日付, 更新日時)` を返す。"""
+    clock[0] += 100
+    app.save_game()
+    return app.world.days_elapsed, clock[0]
+
+
+def open_save(slot, readable=True):
+    """写しを戻して読む（`load_game_new` の中で世界を組み立てる）。"""
+    clock[0] += 100
+    if os.path.exists(SAVE_FILE):
+        os.remove(SAVE_FILE)
+    if readable:
+        with io.open(SAVE_FILE, "w", encoding="utf-8") as fh:
+            fh.write("x")
+        os.utime(SAVE_FILE, (slot[1], slot[1]))
+    made = []
+    call = lambda self, world_name, *a, **k: made.append(load_at(slot[0]))      # noqa: E731
+    for hook in ctx.hooks.get("__main__:InstantaleApp.load_game_new", ()):
+        call = (lambda orig, hook: lambda self, *a, **k: hook(orig, self, *a, **k))(call, hook)
+    call(app, "検査のフォルダ")
+    return made[0]
+
+
+def build_inn():
+    """石の町の役場で宿屋を建て、その持ち株を返す。"""
+    app.go(app.world.areas["2"].nodes["10"].facilities["3"])
+    app.press(module.DESK_LABEL)
+    app.press("宿屋を建てる")
+    app.press_like("並(")
+    CLOCK.settle()
+    return holdings()[-1]
+
+
+def standing_ids():
+    return sorted(fid for area in app.world.areas.values() for node in area.nodes.values()
+                  for fid in node.facilities if str(fid).startswith("mod:"))
+
+
+module, ctx, app, world, classes = fresh_town()
+load_at(50)
+at_50 = keep_save()
+load_at(100)
+first = build_inn()
+at_100 = keep_save()
+check("前提: 100日目に建て、戻したことが無いので控えは無い", first["built"] == 100 and history_rows() == [], first)
+file_100 = holdings()
+open_save(at_50)
+check("50日目のセーブには建っていない", standing_ids() == [], standing_ids())
+check("見ただけでは帳簿も控えも書かない", holdings() == file_100 and history_rows() == [], history_rows())
+branch_50 = keep_save()
+check("保存すると帳簿から外れ、戻す前の帳簿が控えに残る", holdings() == []
+      and [row["ledger"]["holdings"] for row in history_rows()] == [file_100], history_rows())
+open_save(at_100)
+check("100日目のセーブへ帰ると建っている", standing_ids() == [first["facility"]], standing_ids())
+check("主人も居る", first["keeper"] in app.world.characters, sorted(app.world.characters))
+check("帰っただけではファイルを変えない", holdings() == [] and len(history_rows()) == 1, history_rows())
+open_save(branch_50)
+app.elapse_days(60)
+branch_110 = keep_save()
+open_save(branch_110)
+check("50日目からの続きを110日まで進めて読み直しても建っていない", branch_110[0] == 110 and standing_ids() == [],
+      (branch_110, standing_ids()))
+
+second = build_inn()
+check("続きで建てた建物は、戻す前の建物と別の番号", second["facility"] != first["facility"], second["facility"])
+branch_built = keep_save()
+back = open_save(at_100)
+check("行き来: 100日目のセーブには初めの建物だけ", standing_ids() == [first["facility"]], standing_ids())
+check("行き来: 初めの建物の名前と種類で建つ", getattr(building_of(back, first)[0], "name", None) == first["name"]
+      and getattr(building_of(back, first)[0], "facility_type", None) == first["kind"])
+app.elapse_days(5)
+again_105 = keep_save()
+check("行き来: 切り替える前の帳簿も控えに残る", second["facility"] in [
+    h["facility"] for h in history_rows()[-1]["ledger"]["holdings"]], history_rows())
+open_save(branch_built)
+check("行き来: 続きのセーブには続きの建物だけ", standing_ids() == [second["facility"]], standing_ids())
+keep_save()
+open_save(again_105)
+check("行き来: もう一度帰っても初めの建物だけ", standing_ids() == [first["facility"]], standing_ids())
+for _ in range(HISTORY_LIMIT + 3):
+    keep_save()
+    open_save(at_50)
+    build_inn()
+check("控えの件数に上限がある", len(history_rows()) == HISTORY_LIMIT, len(history_rows()))
+check("控えは until の順", [row["until"] for row in history_rows()] == sorted(row["until"] for row in history_rows()))
+
+module, ctx, app, world, classes = fresh_town()
+load_at(50)
+at_50 = keep_save()
+load_at(100)
+first = build_inn()
+at_100 = keep_save()
+open_save(at_50, readable=False)
+check("更新日時を読めないセーブ: 日付で外すのは今までどおり", standing_ids() == [], standing_ids())
+second = build_inn()
+check("戻したまま帳簿が動いて書く時も、戻す前の帳簿を残す", [h["facility"] for h in history_rows()[0]["ledger"]["holdings"]]
+      == [first["facility"]] and [h["facility"] for h in holdings()] == [second["facility"]], history_rows())
+keep_save()
+open_save(at_100, readable=False)
+check("更新日時を読めなければ、今の帳簿のまま", standing_ids() == [second["facility"]], standing_ids())
+open_save(at_100)
+check("読めれば、その時の帳簿", standing_ids() == [first["facility"]], standing_ids())
+
+loader_state.retire_world(ctx.state_dir, WORLD_NAME)
+check("新しい主人公: 控えも退避され、残らない", not os.path.exists(HISTORY_FILE), os.listdir(STATE_DIR))
+open_save(at_100)
+check("新しい主人公: 同じ名前でも、前の帳簿を引き継がない", standing_ids() == [] and holdings() == [], standing_ids())
+check("例外が無い", not ctx.errors, ctx.errors)
+shutil.rmtree(os.path.join(ctx.state_dir, loader_state.RETIRED_DIRNAME), ignore_errors=True)
+os.remove(SAVE_FILE)
+
+module, ctx, app, world, classes = fresh_town()
+load_at(50)
+at_50 = keep_save()
+load_at(100)
+build_inn()
+at_100 = keep_save()
+open_save(at_50)
+keep_save()
+os.remove(os.path.join(STATE_DIR, STATE_FILE))
+open_save(at_100)
+check("帳簿のファイルを消した回は、控えから建物を戻さない", standing_ids() == [] and history_rows() == [], standing_ids())
+check("例外が無い", not ctx.errors, ctx.errors)
+os.remove(SAVE_FILE)
+
+print("[主人の答えを待つ間に別のセーブを開く]")
+module, ctx, app, world, classes = setup()
+
+
+def open_other_save():
+    app.save_data_dict = dict(app.save_data_dict, player_data=dict(
+        app.save_data_dict.get("player_data") or {}, name="別の主人公"))
+
+
+FakeLLM.load([{"name": "サリ", "category": "woman", "speech_style": "短い", "personality": "強気",
+               "profile": "宿の主人。", "facility_name": "風待ちの宿"}])
+FakeLLM.meanwhile = open_other_save
+try:
+    app.press(module.DESK_LABEL)
+    app.press("宿屋を建てる")
+    gold_then, texts_then = app.player.gold, len(app.texts)
+    app.press_like("並(")
+finally:
+    FakeLLM.unload()
+CLOCK.settle()
+check("前提: 答えを待つ間に周回が替わった", "is dropped" in read_log(), read_log()[-300:])
+check("代金を引かない", app.player.gold == gold_then, (gold_then, app.player.gold))
+check("開いた先の帳簿に書かない", not getattr(sys, module.STATE_STORE_ATTR)["worlds"].load(
+    loader_state.playthrough_key(app)).get("holdings"))
+check("建物も主人も登録しない", not modfacility.entries(module.OWNER) and not [
+    i for i in modfacility.registry() if module.OWNER in i] and not [
+    i for i in modnpc.registry() if module.OWNER in i], (list(modfacility.registry()), list(modnpc.registry())))
+check("画面に何も足さない", not [x for x in app.texts[texts_then:] if "建" in x], app.texts[texts_then:])
 check("例外が無い", not ctx.errors, ctx.errors)
 
 print()

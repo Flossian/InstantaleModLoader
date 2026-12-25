@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """世界に居る人物との「対決」の進行を、MOD どうしで分け合う窓口。TECH.md §3.3.50。
 
-かつての仲間や雇われた冒険者が刺客として来る（`339_`）・追手として来る（`336_`）・ライバルが止めに来る（`911_`）は、
+かつての仲間や雇われた冒険者が刺客として来る（`339_`）・追手として来る（`336_`）・ライバルが止めに来る（`354_`）は、
 どれも「呼び止める → 選ぶ → 会話を閉じる → 戦う → 決着」と進む。
 同じ流れを MOD ごとに書くと、立ち絵の片付け・手配度の戻し・体力の戻しのどれかが抜けるので、進行はここが受け持ち、
 MOD は「誰が、なぜ来て、どう終わるか」だけを渡す。
@@ -42,7 +42,7 @@ import sys
 import threading
 import time
 
-from . import absences, arrivals, battles, bonds, choices, combat, crimes, defeat, frames, i18n, llm, modfacility
+from . import _rewind, absences, arrivals, battles, bonds, choices, combat, crimes, defeat, frames, i18n, llm, modfacility
 from . import modnpc, npcs, prompts, state, ui, window_entries, window_put
 
 t = i18n.translator(__file__)
@@ -81,6 +81,7 @@ FIGHT_CHOICE = i18n.mark("{name}との対決を受けて立つ")
 END_BODY = i18n.mark("話を終え、{name}と向き合う")
 LEFT_TEXT = i18n.mark("{name}はパーティを離れた。")
 TURNED_TEXT = i18n.mark("{name}は{foe}の側に付いた。")
+TURNED_SPARED = i18n.mark("{name}は倒れた{player}にとどめを刺さず、去っていった。")
 SUMMARY_LINES = (
     ("プレイヤーキャラはこのエリアで犯罪者として指名手配されている。",
      i18n.mark("プレイヤーキャラは{name}に行く手を阻まれた。{reason}")),
@@ -95,6 +96,8 @@ REWRITE_MANAGER = "referee_npc_rewrite"
 #: 自由入力の判定のリクエスト（docs/game/conversation.md。綴りはゲームのまま）。
 FREE_MANAGERS = ("master_ai_facilitator", "master_ai_facilitator_from_conversation",
                  "master_ai_facilitator_in_quest", "master_ai_faciltiator_from_conversation_in_quest")
+#: 自由入力の判定の、人物をパーティに入れる操作（`target` が人物の名前）。
+JOIN_STEP = "join_to_player_party"
 #: 自由入力の行動が終わるのを待つ上限（秒）。
 FREE_TIMEOUT = 120.0
 #: 相手（`{name}`）と主人公の「死亡」の文型。言語ごとに (相手, 主人公, 倒れただけだと伝える言い方)。
@@ -189,14 +192,14 @@ class Story(object):
         """主人公が勝った（相手はもう休みに入っている。`slays` なら死んでいる）。"""
 
     def escaped(self, app, row):
-        """主人公が逃げた。"""
+        """主人公が逃げた。相手を倒した後、敵に回った仲間に負けて生き延びたときも呼ぶ。"""
 
     def spares(self, app, row):
         """いま主人公が負けたら生き延びるか（地の文に「死亡」と書かせないため、戦っている間に尋ねる）。"""
         return False
 
     def lost(self, app, row):
-        """主人公が負けた。None ならゲームオーバー。`{"text", "then"}` なら生き延びる。"""
+        """主人公が相手に負けた。None ならゲームオーバー。`{"text", "then"}` なら生き延びる。"""
         return None
 
 
@@ -409,11 +412,21 @@ def later(app, label, fn, then=None):
                                         cancel_if=changed, proceed_on_timeout=True, tag="showdown")
 
 
+def _undo(bucket, day):
+    """`day` より後に始まった対決を外す。変えたら真。"""
+    row = bucket.get("active")
+    if not isinstance(row, dict) or not _rewind.later(row.get("day"), day):
+        return False
+    bucket["active"] = None
+    return True
+
+
 def install(ctx, write=None):
     """進行の部品を今の世代に立てる。何本の MOD が呼んでもよい。"""
     if callable(getattr(ctx, "logger", None)):
         write = ctx.logger("showdown.log")
     _stores.bind(ctx, write)
+    _rewind.watch(ctx, _stores, _undo, write)
     absences.install(ctx, write)
     bonds.install(ctx, write)
     window = _window()
@@ -745,6 +758,13 @@ class _Tools(object):
         self.leave_talk(app, follow, end_text)
 
     # -------------------------------------------------- 戦う
+    def dismiss(self, app, row):
+        """会話の間に同行者になっていた相手を、敵として戦う前にパーティから外す。"""
+        if row["npc"] in bonds.party(app):
+            self.write("showdown: {} had joined the party; taken out before the battle".format(row["npc"]))
+            bonds.part_company(app, row["npc"])
+            self.screen.paint_party(app)
+
     def fight(self, app):
         def follow(app):
             row = active(app)
@@ -752,6 +772,7 @@ class _Tools(object):
             if row is None or cls is None:
                 self.screen.busy_off(app)
                 return
+            self.dismiss(app, row)
             foes = [row["npc"]] + self.part(app, row, True)
             if not _story(row["owner"]).own_battle:
                 match_strength(app, row["npc"])
@@ -790,8 +811,11 @@ class _Tools(object):
         if made is None:
             self.write("showdown: a battle with someone else {} is left to the game".format(names))
             return
-        # 戦闘と一緒に、敵として出す人物の生成と、続きを待つ判定も抜く
-        keep = [index for index, kind in enumerate(kinds) if kind not in ("start_battle", "generate_npc", "roll_the_dice")]
+        # 戦闘と一緒に、敵として出す人物の生成・続きを待つ判定・相手がパーティに入る操作も抜く
+        foes = {row["name"], ui.character_name(app, row["npc"])} | {
+            str(getattr(ui.character_of(app, npc_id), "name", "") or "").strip() for npc_id in made}
+        keep = [index for index, kind in enumerate(kinds) if kind not in ("start_battle", "generate_npc", "roll_the_dice")
+                and not (kind == JOIN_STEP and str(frames.field(steps[index], "target") or "").strip() in foes)]
         if not edit_answer(req, data, keep):
             self.write("showdown: could not take the battle out of the answer")
             return
@@ -864,6 +888,7 @@ class _Tools(object):
         相手の側に付いた仲間は、ゲームが敵の id を読む並びへ足す（足せなければ、離れるだけにする）。
         """
         lists = self.enemy_lists(call)
+        self.dismiss(app, row)
         for npc_id in self.part(app, row, bool(lists)):
             for value in lists:
                 if npc_id not in value:
@@ -947,12 +972,12 @@ class _Tools(object):
         if row is None or row["phase"] != FIGHT or _story(row["owner"]).own_battle:
             return
         reason = _story(row["owner"]).reason(app, row, p.lang) or ""
-        tail = SUMMARY_SPARED if row.get("spared") else None if not row.get("downed") \
-            else SUMMARY_SLAIN if _story(row["owner"]).slays(app, row) else SUMMARY_BEATEN
+        tails = ([SUMMARY_SLAIN if _story(row["owner"]).slays(app, row) else SUMMARY_BEATEN] if row.get("downed") else []) \
+            + ([SUMMARY_SPARED] if row.get("spared") else [])
         for old, new in SUMMARY_LINES:
             text = t(new, _lang=p.lang, name=row["name"], reason=reason)
-            if tail is not None and old == SUMMARY_LINES[-1][0]:
-                text += t(tail, _lang=p.lang, name=row["name"])
+            if old == SUMMARY_LINES[-1][0]:
+                text += "".join(t(tail, _lang=p.lang, name=row["name"]) for tail in tails)
             p.replace(old, text)
 
     def rewrite_fall(self, p):
@@ -1083,6 +1108,9 @@ class _Tools(object):
         row = active(app)
         if row is None or row["phase"] != FIGHT:
             return None
+        turned = [npc_id for npc_id in row.get("foes") or () if npc_id != row["npc"]]
+        if turned and self.is_downed(app, row, None):
+            return self.fallen_to_turned(app, row, turned[0])
         answer = _story(row["owner"]).lost(app, row)
         if not isinstance(answer, dict):
             self.write("showdown: {} lost for good".format(row["npc"]))
@@ -1099,6 +1127,30 @@ class _Tools(object):
                 answer["then"](app)
 
         return {"hp": answer.get("hp") or 1, "text": answer.get("text"), "then": then}
+
+    def fallen_to_turned(self, app, row, npc_id):
+        """相手を倒した後、敵に回った仲間に負けた。相手はもう居ないので `lost` は呼ばず、勝ったときと同じく休ませる。
+
+        生き延びるかは、相手に負けたときと同じ（戦っている間の地の文が `spares` に合わせて書かれている）。
+        """
+        story, slain = _story(row["owner"]), self.slays(app, row)
+        if not story.spares(app, row):
+            self.write("showdown: lost for good to {}, after {} fell".format(npc_id, row["npc"]))
+            finish(app)
+            return None
+        row["spared"] = row["downed"] = True
+        self.unmark(app, row, slain)        # この後の終了処理の中で保存される
+
+        def then(app):
+            self.restore(app, row, slain)
+            if story.rest_days and not slain and not story.own_battle:
+                absences.rest(app, row["npc"], story.rest_days, why="injury", by=row["owner"])
+            finish(app)
+            self.save_soon(app, "spared")
+            self.write("showdown: {} fell, then lost to {} and spared".format(row["npc"], npc_id))
+            self.screen.say(app, t(TURNED_SPARED, name=ui.character_name(app, npc_id), player=player_name(app, i18n.context().screen)))
+            story.escaped(app, row)
+        return {"hp": 1, "then": then}
 
     # -------------------------------------------------- 台詞
     def compose(self, app, npc_id, scene, extra):

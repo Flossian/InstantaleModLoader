@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ライバルの台帳と判定。ゲームには触らない（`tools/tests/test_wip_rival_adventurer.py` が直に呼ぶ）。
+"""ライバルの台帳と判定。ゲームには触らない（`tools/tests/test_rival_adventurer.py` が直に呼ぶ）。
 
 台帳は `state\\rival_adventurer\\<世界×主人公>.json` に1つ:
 
@@ -7,11 +7,11 @@
                 "reason", "intro", "intro_told"} か None,
      "target": {"quest", "area", "title", "set_day", "due_day", "told"} か None,
      "taken":  {依頼id: {"area", "title", "day", "told", "by"}},   by は片付けたライバルの名前
-     "failure": {"quest", "area", "title", "day", "told"} か None,
+     "failure": {"quest", "area", "title", "day", "told", "until"} か None,   until はこのしくじりで休む日
      "score":  {"rival", "player", "failed"},
      "history": [{"title", "outcome", "day"}],   最近の取り合い（新しい順）
      "topics":  [{"kind", "title", "day"}],      ギルドで声をかけるときの話の種（新しい順）
-     "away_until": 日 か None,     しくじって休んでいる間
+     "away_until": 日 か None,     休んでいる間（しくじった・対決で負けた）
      "next_day":   日 か None,     次に狙いを付けてよい日
      "declined":   [人物の id],    設定画面で選び直した人（二度と選ばない）
      "redraw":     真偽,           次に読み込んだとき、抽選を飛ばしてすぐ選び直す
@@ -27,7 +27,7 @@
 1人ぶんの処理は、その人を平らな所へ出してから呼ぶ（`focused`）。`rival` の `seat` は加えた順の番号、
 `called` は主人公が指名した印（どちらも無ければ、抽選で現れた1人目）。
 
-設計の経緯は DOC.md。
+設計の経緯は VERIFICATION.md §3.184。
 """
 import contextlib
 
@@ -555,6 +555,14 @@ def days_left(target, day):
 def is_away(bucket, day):
     until = bucket.get("away_until")
     return isinstance(until, int) and day is not None and int(day) < until
+
+
+def resting_failure(bucket, day):
+    """いま休んでいる元になったしくじり。休んでいないか、対決で負けた休みなら None。"""
+    failure = bucket.get("failure")
+    if not is_away(bucket, day) or not isinstance(failure, dict):
+        return None
+    return failure if failure.get("until", bucket["away_until"]) == bucket["away_until"] else None
 
 
 def may_aim(bucket, day):

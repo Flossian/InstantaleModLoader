@@ -123,6 +123,7 @@
   "話を終え、{name}と向き合う": "Finish talking and face {name}",
   "{name}はパーティを離れた。": "{name} left the party.",
   "{name}は{foe}の側に付いた。": "{name} sided with {foe}.",
+  "{name}は倒れた{player}にとどめを刺さず、去っていった。": "{name} left without finishing off the fallen {player}.",
   "プレイヤーキャラは{name}に行く手を阻まれた。{reason}": "{name} barred the player character's way. {reason}",
   "先ほど{name}との対決を受けて立って戦闘が始まり、そして終了した。": "The player character took up the challenge against {name}; the battle began and has now ended.",
   "戦闘はプレイヤーキャラの負けで終わった。プレイヤーキャラは打ち倒されて動けないが、とどめは刺されておらず、生きている。死んだとは書かないこと。": " The battle ended in the player character's defeat. The player character has been struck down and cannot move, but was not finished off and is alive. Do not write that they died.",

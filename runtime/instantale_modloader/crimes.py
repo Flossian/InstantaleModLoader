@@ -25,6 +25,7 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
 | `spread` | 知れ渡り方。`FOUND`（発覚した）・`RUMOR`（噂になっている）・`SECRET`（誰にも知られていない） |
 | `seen` | その場に居た仲間の id の並び |
 | `settled` | 償った日。まだなら None |
+| `leaked` | 秘密の罪が噂になった日（なっていなければ無い） |
 
 | 段階 | 罪 | 重さ |
 |---|---|---|
@@ -39,11 +40,12 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
 - その場に居た仲間（`seen`）は、秘密の罪も知っている
 - ほかの人物が知っているのは、発覚した罪と噂になった罪だけ
 - 償った罪も記録には残る（`weight` は数えない）
+- 前のセーブに戻したら、そのセーブより後の罪・償い・噂は無かったことになる（`_rewind`）。番号（`last_id`）は戻さない
 
 記録は `state/crimes/<世界>×<主人公>.json`。セーブの人物の記憶（`memory` / `knowledge`）には書かない。
 登録ではなく記録なので、書いた MOD を切っても残る。
 """
-from . import i18n, log_exc, state, ui
+from . import _rewind, i18n, log_exc, state, ui
 
 t = i18n.translator(__file__)
 
@@ -91,6 +93,29 @@ _stores = state.SysWorldStore(STORE_ATTR, STATE_DIRNAME, _KEY_OVERRIDE_ATTR)
 def install(ctx, write=None):
     """控えを今の世代の `ctx` に繋ぐ。罪を書く・読む MOD は `apply()` の中で必ず呼ぶ。"""
     _stores.bind(ctx, write)
+    _rewind.watch(ctx, _stores, _undo, write)
+
+
+def _undo(bucket, day):
+    """`day` より後の罪を外し、`day` より後の償いと噂を取り消す。変えたら真。
+
+    `last_id` は下げない。下げると、前に控えた目印（`last_id` / `since_id`）より小さい番号を新しい罪に付け直すことがある。
+    """
+    found = bucket.get("rows") if isinstance(bucket.get("rows"), list) else []
+    kept = [row for row in found if not (isinstance(row, dict) and _rewind.later(row.get("day"), day))]
+    changed = len(kept) != len(found)
+    if changed:
+        bucket["rows"] = kept
+    for row in kept:
+        if not isinstance(row, dict):
+            continue
+        if _rewind.later(row.get("settled"), day):
+            row["settled"], changed = None, True
+            row.pop("how", None)
+        if _rewind.later(row.get("leaked"), day):
+            row["spread"], changed = SECRET, True
+            del row["leaked"]
+    return changed
 
 
 def _bucket(app):
@@ -241,7 +266,7 @@ def leak(app, npc_id):
         for row in bucket["rows"]:
             if _valid(row) and row["spread"] == SECRET and row.get("settled") is None \
                     and str(npc_id) in (row.get("seen") or ()):
-                row["spread"] = RUMOR
+                row["spread"], row["leaked"] = RUMOR, ui.game_day(app)
                 out.append(dict(row))
         if out:
             store.save(key)

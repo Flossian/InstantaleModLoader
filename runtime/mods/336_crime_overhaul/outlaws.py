@@ -104,7 +104,7 @@ def install(env):
         return [member for member in found if member is not None]
 
     def members_of(app, area_id, office_id):
-        """その事務所に出入りする人 `[(id, 控え, 人物)]`（雇っている人も）。死んだ人の控えはここで捨てる。
+        """その事務所に出入りする人 `[(id, 控え, 人物)]`（雇っている人も）。死んだ人はここで片付ける（`clear_dead`）。
 
         人物が世界に居ない控えは数えないだけで残す（ロードの途中は人物が揃っていない）。
         """
@@ -118,11 +118,22 @@ def install(env):
             if character is None:
                 continue
             if npcs.is_dead(character):
-                write("outlaws: {} {!r} is dead; the seat is free".format(npc_id, member.get("name")))
-                forget(app, npc_id)
+                clear_dead(app, npc_id, member)
                 continue
             out.append((npc_id, member, character))
         return out
+
+    def clear_dead(app, npc_id, member):
+        """死んだ人を世界から外し、控えと立ち絵を捨てる。
+
+        まだパーティに居る・会話や戦闘の最中なら、画面が使っているので次に開いたときに回す（席は数えないので空く）。
+        """
+        if in_party(app, npc_id) or ui.busy_flags(app):
+            return
+        write("outlaws: {} {!r} is dead; the seat is free".format(npc_id, member.get("name")))
+        modnpc.unregister(OWNER, npc_id, app=app, write=write)
+        forget(app, npc_id)
+        drop_pictures(app, state.world_key(app), member.get("name"))
 
     def office_here(app):
         """いま居る裏の事務所の `(施設, 土地の id, 施設の id)`。事務所でなければ None。"""
@@ -175,13 +186,19 @@ def install(env):
                 "secret": npcs.clean_text(data.get("secret"), limits["secret"])}
         return fields, kept
 
-    def make_one(app, found):
-        """1人作って事務所に置く。作れたら控え、作れなければ None。"""
+    def make_one(app, found, changed):
+        """1人作って事務所に置く。作れたら控え、作れなければ None。
+
+        `changed` は `state.other_save`。項目を書かせる間に別のセーブが開かれていたら、何も置かない。
+        詳細生成の間なら、置いた人は前のセーブの控えに残る（詳細は最初の会話の前にゲームが作る）。
+        """
         _facility, area_id, office_id = found
         area = ui.current_area(app)
         difficulty = min(cellmate.DIFFICULTY_MAX, max(0, int(env.area_difficulty(app) or 0)))
         plan = rules.draw(cfg._RNG, [member for _id, member, _c in members_of(app, area_id, office_id)])
         fields, kept = compose(app, area, difficulty, plan)
+        if changed():
+            return None
         if fields is None:
             write("outlaws: the LLM gave no usable person")
             return None
@@ -202,6 +219,8 @@ def install(env):
         if character is not None and callable(detail):
             try:
                 detail(character)       # HP・スキル・立ち絵（埋めないまま戦闘に出すと落ちる。GAME.md §2.23）
+                if changed():
+                    return None
                 modnpc.snapshot_all(app, write=write)
             except Exception:
                 ctx.log_exc("crime incentive: generate_npc_detail failed for the outlaw")
@@ -216,13 +235,18 @@ def install(env):
         if found is None or len(members_of(app, found[1], found[2])) >= rules.MEMBERS_MAX:
             screen.when_idle(app, lambda: show(app), proceed_on_timeout=True, tag="outlaws")
             return
+        changed = state.other_save(app)
         screen.busy_on(app)
         screen.say(app, t(SEARCHING_TEXT, broker=broker_name(app, found[0])))
         try:
-            member = make_one(app, found)
+            member = make_one(app, found, changed)
         except Exception:
             ctx.log_exc("crime incentive: cannot make the outlaw")
             member = None
+        if changed():
+            write("outlaws: the new outlaw is dropped ({})".format(changed()))
+            screen.busy_leave(app)
+            return
         screen.busy_off(app, restore=False)
         if member is None:
             screen.say(app, t(NOBODY_TEXT))
@@ -336,6 +360,8 @@ def install(env):
             try:
                 if character is not None:
                     files = imagegen.draw_portrait(world, name, character.category, character.look)
+            except Exception:
+                ctx.log_exc("crime incentive: cannot draw the portrait of the outlaw")     # 残りの人は描く
             finally:
                 write("outlaws: the portrait of {!r}: {}".format(name, "ready" if files else "WARN could not draw"))
                 memory["faceless"] = [other for other in memory["faceless"] if other != npc_id]
@@ -349,7 +375,7 @@ def install(env):
             view.set_face(npc_id, path)
 
     def drop_pictures(app, world, name):
-        """帰ってもらった人の立ち絵のフォルダを消す（呼ぶたびに増え続けないように）。同じ名前の人が居れば残す。"""
+        """帰ってもらった人・死んだ人の立ち絵のフォルダを消す（呼ぶたびに増え続けないように）。同じ名前の人が居れば残す。"""
         folder = expressions.character_dir(world, name)
         people = getattr(getattr(app, "world", None), "characters", None) or {}
         if not folder or os.path.basename(folder) != name or not os.path.isdir(folder) \

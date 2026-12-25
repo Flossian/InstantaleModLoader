@@ -6,7 +6,8 @@
 
   * 人生の始まりの語り（`narrator_initial`） … 選択肢がまだ無く、セーブも無いので、キャラを失う
   * 場所の移動の語り（`narrator`） … 移動は済んでいるのに、選択肢が移動前のまま残る
-  * 依頼中の戦闘の後（`quest_battle_log_summarizer` と、ボスの `quest_boss_battle_log_summarizer`）
+  * 依頼中の戦闘の後（`quest_battle_log_summarizer`、ボスの `quest_boss_battle_log_summarizer`、
+    ボスから逃げたときの `quest_boss_battle_escaped_log_summarizer`）
     … 戦闘は終わっていて、戻す選択肢が無い
   * 依頼からの帰還（`quest_summarizer` と、物語の依頼の2つ） … 報酬を払った後なので、押し直すたびにまた払われる
   * 会話の終わり（`conversation_resolver`） … 毎回失敗する会話（内容の拒否など）から出られない。
@@ -24,7 +25,7 @@ from __future__ import annotations
 import sys
 import types
 
-from . import frames, i18n, llm, log
+from . import frames, i18n, llm, log, state, ui
 
 t = i18n.translator(__file__)
 
@@ -48,7 +49,7 @@ TALKED_TEXT = i18n.mark("{player}と言葉を交わした。")
 
 
 def _failures():
-    """会話の要約が続けて失敗した回数（相手の名前 → 回数）。注入をまたいで持つ。"""
+    """会話の要約が続けて失敗した回数（(周回の鍵, 相手の名前) → 回数）。注入をまたいで持つ。"""
     return vars(sys).setdefault(_STATE_ATTR, {})
 
 
@@ -121,7 +122,9 @@ def talk_over(exc, args, kwargs):
 
 
 def _talk_key(args, kwargs):
-    return str(frames.attr(_arg(args, kwargs, "character_instance", 3), "name", None))
+    app = ui.find_app()
+    return (state.playthrough_key(app) if app is not None else "",
+            str(frames.attr(_arg(args, kwargs, "character_instance", 3), "name", None)))
 
 
 def _talk_answered(args, kwargs):
@@ -134,6 +137,8 @@ ANSWERS = {
     "narrator": (narration, None),
     "quest_battle_log_summarizer": (battle_over, None),
     "quest_boss_battle_log_summarizer": (boss_over, None),
+    # 逃げた後は依頼が続くので、選択肢が要る（送信の名前はボスを倒したときと同じ）。
+    "quest_boss_battle_escaped_log_summarizer": (battle_over, None),
     "quest_summarizer": (quest_done, None),
     "quest_summarizer_story": (quest_done, None),
     "quest_summarizer_story_final": (quest_done, None),

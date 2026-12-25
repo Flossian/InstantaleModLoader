@@ -320,8 +320,8 @@
       "type": "bool",
       "default": true,
       "label": {"ja": "追手を倒しても手配度を下げない", "en": "Killing the hunters does not make you more wanted"},
-      "note": {"ja": "ゲームは衛兵との戦闘で手配度を10下げる。追手を出した土地の分は、戦闘の後に戻す。切ると追手を倒すたびに手配が重くなる",
-               "en": "The game lowers lawfulness by 10 after a guard battle, so the mod puts it back afterwards. Turn it off and every hunt makes you more wanted"}
+      "note": {"ja": "ゲームは衛兵との戦闘で手配度を10下げる。追手を出した土地の分は、戦闘の後に戻す。切ると追手を倒すたびに手配が重くなる。冒険者の追手との戦闘では、切っていても戻す",
+               "en": "The game lowers lawfulness by 10 after a guard battle, so the mod puts it back afterwards. Turn it off and every hunt makes you more wanted. After a fight with an adventurer who came as a hunter, it is always put back"}
     },
     "HUNTER_YIELD_TO_GUARDS": {
       "type": "bool",

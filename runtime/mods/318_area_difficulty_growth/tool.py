@@ -10,7 +10,7 @@ TECH.md §3.12 の契約で動く。ローダの設定画面（`tools/gui.py`）
 | タブ | 中身 | 保存先 |
 |---|---|---|
 | 設定 | `mod.json` の宣言の全項目（`modtool.Form`） | `settings\mod_settings.json` |
-| 街ごとの範囲 | 世界を選んで街ごとに依頼の難易度の範囲を決める（開発中の `922_town_quest_difficulty` の画面を取り込んだもの） | `state\town_quest_difficulty\<世界名>.json` |
+| 街ごとの範囲 | 世界を選んで街ごとに依頼の難易度の範囲を決める | `state\town_quest_difficulty\<世界名>.json` |
 
 下の「保存」は両方を書く（`modtool.SettingsFooter` の `before_save` / `extra_dirty`）。
 

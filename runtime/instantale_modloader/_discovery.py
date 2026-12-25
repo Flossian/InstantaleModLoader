@@ -18,7 +18,7 @@ import instantale_modloader as loader
 # mod の探索と読み込み
 # --------------------------------------------------------------------------
 def _mods_dir() -> str:
-    # このファイルは runtime/instantale_modloader/__init__.py にあるので、
+    # このファイルは runtime/instantale_modloader/_discovery.py にあるので、
     # 2階層上がって runtime/ に出て、その下の mods/ を指す。
     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mods")
 

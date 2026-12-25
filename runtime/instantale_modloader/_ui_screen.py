@@ -435,6 +435,16 @@ class Screen(object):
             self.apply_buttons(app, None, "busy off")
         self.write("{}: busy off (restore={})".format(self.tag, restore))
 
+    def busy_leave(self, app):
+        """待つ間に別のセーブが開かれたとき（`state.other_save`）の、待機表示の解き方。
+
+        続きの画面を出さないので、開いた先の選択肢を塗り直す（塗らないと点が残る）。
+        開いた先のゲームが自由入力を塞いでいれば、送信ボタンは開けない。
+        """
+        self.busy_off(app, restore=True)
+        if getattr(app, "text_input_disabled", None) is True:
+            self.set_send_button(app, False)
+
     def apply_buttons(self, app, entries, tag):
         """選択肢を差し替えて画面に反映する。**必ず次のフレーム**で行う。
 

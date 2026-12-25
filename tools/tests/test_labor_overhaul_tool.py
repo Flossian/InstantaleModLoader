@@ -44,7 +44,7 @@ rules = tool.load_rules(MOD_DIR)
 defaults = dict((key, decl["default"]) for key, decl in found.items())
 
 print("[置き方]")
-placed = tool.placed_keys()
+placed = [key for card in tool.CARDS for key in tool.card_keys(card)]
 check("同じ設定を2か所に置いていない", len(placed) == len(set(placed)),
       sorted(key for key in set(placed) if placed.count(key) > 1))
 check("置いた名前はどれも宣言に在る", all(key in found for key in placed),

@@ -20,7 +20,7 @@
       "en": "Rival adventurer settings and status"
     },
     "note": {
-      "ja": "設定を役割ごとのタブ（登場・張り合い・勝負・態度・声かけ・文面）に分け、文は複数行の欄に見本を添える。様子のタブでライバルの控えを読み、消せる",
+      "ja": "設定を役割ごとのタブ（登場・張り合い・勝負・対決・態度・声かけ・文面）に分け、文は複数行の欄に見本を添える。様子のタブでライバルの控えを読み、消せる",
       "en": "Settings split into tabs, with multi-line text fields and samples. The status tab shows (and can delete) the rival record"
     }
   },
@@ -378,7 +378,7 @@
         "en": "Chance the rival speaks first at the guild (%)"
       },
       "note": {
-        "ja": "ライバルの居る街のギルドに入ったとき、話の種（初対面・先を越した・越された・尻拭い）があれば引く。0 で声をかけない",
+        "ja": "ライバルの居る街のギルドに入ったとき、話の種（初対面・指名・先を越した・越された・尻拭い・勝負）があれば引く。0 で声をかけない",
         "en": "Rolled on entering the guild of the rival's town when there is something to talk about. 0 turns it off"
       }
     },

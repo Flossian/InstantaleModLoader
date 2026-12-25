@@ -265,7 +265,8 @@ def install_fake_llm():
         LLM["calls"].append((manager_name, message, timeout, max_tokens))
         if not LLM["queue"]:
             return None
-        return LLM["queue"].pop(0)
+        found = LLM["queue"].pop(0)
+        return found() if callable(found) else found     # 関数なら答えを待つ間の出来事ごと
 
     module.create_model = create_model
     module.send_request = send_request
@@ -621,6 +622,27 @@ def main():
     check("不発: 旗が戻り、次の募集はできる",
           [app.save_data_dict["npcs"][key]["name"] for key in recruited(app)] == ["再挑のダン"],
           sorted(app.save_data_dict["npcs"]))
+
+    # -- 答えを待つ間に別のセーブを開く -----------------------------------
+    module, ctx = fresh_mod()
+    module.RECRUIT_COUNT = 2
+    app, area = make_world()
+    app.world.name = "検査の世界"
+    open_list(ctx, app)
+    other = {"npcs": {}, "player_data": {"name": "別の主人公"}}
+
+    def load_other():
+        app.save_data_dict = other
+        return answer("迷子のロロ")
+
+    LLM["queue"], LLM["calls"], app.said = [load_other, answer("二人目のネル")], [], []
+    members = list(area.adventurer_npcs)
+    press(ctx, app, recruit_index(module, app))
+    check("別のセーブ: 開いた先に人を作らない", other["npcs"] == {} and area.adventurer_npcs == members,
+          (other["npcs"], area.adventurer_npcs))
+    check("別のセーブ: 2人目を頼まず、文も出さない", len(LLM["calls"]) == 1 and app.said == [],
+          (len(LLM["calls"]), app.said))
+    LLM["queue"] = []
 
     # -- 名前の掃除 -------------------------------------------------------
     module, ctx = fresh_mod()

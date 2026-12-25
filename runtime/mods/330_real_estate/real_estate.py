@@ -160,7 +160,7 @@ from instantale_modloader import (choices, confinement, durations, frames, holdi
                                   modnpc, prices, prompts, saves, saving, stays, twin_windows, ui)
 # 関数の中で `items` を控えの辞書の名前に使っているので、別名で読む。
 from instantale_modloader import items as loader_items
-from instantale_modloader.state import (UNKNOWN_WORLD, WorldStore, playthrough_key,
+from instantale_modloader.state import (UNKNOWN_WORLD, WorldStore, other_save, playthrough_key,
                                         playthrough_key_of_dict, world_of_key)
 from instantale_modloader.state import ordered as ordered_keys
 
@@ -967,6 +967,24 @@ def apply(ctx):
         handle = modnpc.get(app, keeper.get("id"), world=world)
         return getattr(handle, "character", None) if handle is not None else None
 
+    def ensure_keeper(app, record):
+        """管理人の居ない契約なら1人決めて控えへ書く。待つ間に別のセーブが開かれたら False（呼ぶ側はそこで止める）。
+
+        **版31 までに結んだ契約には管理人が居ない。** 決めるのは契約のときだけなので、
+        そのままでは役人を借り続ける。建物を使うときに1回だけ聞く。
+        """
+        if keeper_of(record) is not None:
+            return True
+        write("keeper: {!r} was signed before the house had a keeper; "
+              "choosing one now".format(record.get("name")))
+        changed = other_save(app)
+        make_keeper(app, record)
+        if changed():
+            write("keeper: the answer for {!r} is dropped ({})".format(record.get("name"), changed()))
+            return False
+        save(app)
+        return True
+
     def seat_keeper(app, record, facility, world=None):
         """管理人を建物の主に据える。据えた id を返す（駄目なら None）。
 
@@ -978,17 +996,7 @@ def apply(ctx):
         **一覧には出さない**（`listed=False`）。自分の家の `会話する` に大家が並ぶと、
         他人がそこに住んでいるように見える。
         """
-        if facility is None:
-            return None
-        keeper = keeper_of(record)
-        if keeper is None and isinstance(record, dict):
-            # **版31 までに結んだ契約には管理人が居ない。** 決めるのは契約のときだけなので、
-            # そのままでは役人を借り続ける。ここで1人決めて控えへ書く（聞くのは1回だけ）。
-            write("keeper: {!r} was signed before the house had a keeper; "
-                  "choosing one now".format(record.get("name")))
-            keeper = make_keeper(app, record)
-            save(app)
-        if keeper is None:
+        if facility is None or keeper_of(record) is None:
             return None
         # 名前が世界の誰かと重なっていたらここで寄せる（層を積む前。積んだ後だと
         # その世代の頼み文に古い名前が載る）。
@@ -1164,7 +1172,6 @@ def apply(ctx):
             "facility": facility_id,
             "kind": kind,
             "name": name,
-            # 管理人は建物が立ってから作る（`make_keeper`）。
             "keeper": None,
             "rent": price if term else 0,
             "term": term,
@@ -1174,6 +1181,18 @@ def apply(ctx):
             "notified": None,
             "at": datetime.datetime.now().isoformat(timespec="seconds"),
         }
+        if None in modfacility.hub_of(area):
+            write("WARN sign: no place to build in area {!r}".format(area_id))
+            screen.say(app, t("この土地には建てられる場所が無いようだ。"))
+            return False
+        # 管理人を決める（生成 AI に聞くのはここ1回だけ）。控えに書くだけで、
+        # 名簿へ載せて主に据えるのは `seat_keeper`。
+        # 待つ間に別のセーブを開けるので、建てる・引く・控えに載せるのは全部この後。
+        changed = other_save(app)
+        keeper = make_keeper(app, record)
+        if changed():
+            write("sign: the contract in area {!r} is dropped ({})".format(area_id, changed()))
+            return None
         # 層を先に積む（`modfacility` は登録されていない建物を建てない）。
         register_home(record)
         facility = modfacility.spawn(app, facility_id, area_id, write=write)
@@ -1182,9 +1201,6 @@ def apply(ctx):
             write("WARN sign: cannot build in area {!r}".format(area_id))
             screen.say(app, t("この土地には建てられる場所が無いようだ。"))
             return False
-        # 管理人を決める（生成 AI に聞くのはここ1回だけ）。控えに書くだけで、
-        # ここでは控えに書くだけ。名簿へ載せて主に据えるのは `seat_keeper`。
-        keeper = make_keeper(app, record)
         # 代金を先に引き、引けたときだけ契約を控えに載せる。控えは即座にファイルになるので、
         # 逆の順では引けなかった回にも家が残る。
         if ui.add_gold(app, -price, refresh=True,
@@ -1610,6 +1626,8 @@ def apply(ctx):
         except Exception:
             ctx.log_exc("real estate: cannot build {}".format(STAY_CLS))
             return
+        if not ensure_keeper(app, record):
+            return
         state["free_stay"] = {"facility": str(record.get("facility")),
                               "area": str(record.get("area")),
                               "name": record.get("name")}
@@ -1706,6 +1724,8 @@ def apply(ctx):
         player = getattr(app, "player", None)
         if loader_items.inventory_of(player) is None:
             write("WARN storage: cannot read the player's inventory")
+            return
+        if not ensure_keeper(app, record):
             return
         gather_into_shared(app)
         # 窓の右に立つのはその建物の管理人。まだ名簿に居なければここで据える
@@ -2034,8 +2054,9 @@ def apply(ctx):
         elif action == "sign":
             # 契約できてもできなくても、戻す先は同じ役場の選択肢。
             # 建物が増えていれば、塗り直しの中でフックが窓口を足し直す。
-            sign(app, kind)
-            back(app, "signed")
+            # 別のセーブが開かれて捨てたとき（None）は、開いた先の画面に触らない。
+            if sign(app, kind) is not None:
+                back(app, "signed")
         elif action == "status":
             show_status(app)
         elif action == "release":

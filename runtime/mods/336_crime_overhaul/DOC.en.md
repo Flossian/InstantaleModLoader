@@ -132,7 +132,7 @@ There are two conditions for them to come, and they come if either is met.
 - At every scene where the condition is met (by default, when you arrive in a land and when days advance), a 30% draw is made, and once they come, they do not come again for 10 days in the game
 - Strength is decided by the total weight of the bounty. While the bounty is light, it is the same as the game's own guards (level 21), and at a total of -55 it reaches the cap of level 76. The number of enemies is decided by the game (3)
 - If you win, you get 30% of the reward of one quest at the hunters' difficulty as an advance. Times you fled or lost, and the game's own guards, are not covered
-- Defeating hunters does not lower the lawfulness. In the game without MODs, fighting guards lowers the lawfulness of that land by 10, so the part for the land where the hunters appeared is restored
+- Defeating hunters does not lower the lawfulness. In the game without MODs, fighting guards lowers the lawfulness of that land by 10, so the part for the land where the hunters appeared is restored. You can turn this off in the settings, but after a battle with one of the "Adventurers as bounty hunters" below it is always restored
 - They do not interrupt during a battle, a conversation, or a scene made of several stages such as a stay or training, and come after the scene ends. If they cannot appear even after the screen changes 20 times, that attempt is given up
 - They do not come while you are serving a sentence. After release, they come after a 10-day gap
 - A time when the game's own guards appeared also counts as one encounter, so guards and hunters never come in a row
@@ -460,4 +460,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=e5738b2d78 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=00ec7b3ffd 7=1208f66ac1 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=ec5a1d24fe 12=f0feabc211 13=0e5d52b7c9 14=6fac861d94 15=56e78584f3 16=71a3341b36 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->
+<!-- ja-source: 0=da39a3ee5e 1=e5738b2d78 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=ec5a1d24fe 12=f0feabc211 13=0e5d52b7c9 14=6fac861d94 15=6bb4d57ce1 16=71a3341b36 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->

@@ -89,6 +89,8 @@ def answers_checks():
     check("戦闘の記録が空でも要約は空にしない", bool(result.battle_log_summary))
     boss = ask("quest_boss_battle_log_summarizer")(failing(structure("battle_log_summary", "narration")), combat_log="x")
     check("ボスの後は選択肢を持たない", not hasattr(boss, "choices") and boss.battle_log_summary == "x", vars(boss))
+    fled = ask("quest_boss_battle_escaped_log_summarizer")(failing(shape), 1, 2, 3, "ran")
+    check("ボスから逃げた後は選択肢を持つ", fled.choices == ["先へ進む"] and fled.battle_log_summary == "ran", vars(fled))
 
     quest = types.SimpleNamespace(quest_title="Q")
     party = {"0": types.SimpleNamespace(name="A"), "1": types.SimpleNamespace(name="B")}
@@ -118,6 +120,18 @@ def answers_checks():
     check("終わったら数え直す", stalls.is_failed_request(raised(lambda: end(first))))
     talk(lambda *_a: "ok", player, [], None, first)
     check("間に答えが届いたら数え直す", stalls.is_failed_request(raised(lambda: end(first))))
+    play, real = {"key": "W×P"}, (stall_answers.ui.find_app, stall_answers.state.playthrough_key)
+    stall_answers.ui.find_app, stall_answers.state.playthrough_key = lambda: page_app, lambda _app: play["key"]
+    page_app = types.SimpleNamespace()
+    try:
+        vars(sys).pop(stall_answers._STATE_ATTR, None)
+        raised(lambda: end(first))
+        play["key"] = "W×別人"
+        check("別の周回の同じ名前の相手の失敗は、続けての失敗に数えない", stalls.is_failed_request(raised(lambda: end(first))))
+        play["key"] = "W×P"
+        check("  → 同じ周回なら数える", end(first).summary == "Pと言葉を交わした。")
+    finally:
+        stall_answers.ui.find_app, stall_answers.state.playthrough_key = real
     vars(sys).pop(stall_answers._STATE_ATTR, None)
 
     print("訓練の代金")
@@ -186,6 +200,20 @@ def charamake_checks():
     check("審査の失敗で「人生を始める」が押せる", page.start_button.text == "start" and not page.start_button.disabled
           and not story.loading_fields["start_button"])
     check("  → ランダム作成と立ち絵には触らない", story.dice_disabled is True and page.is_image_generating is True)
+
+    class StoryApp(object):
+        def generate_random_character(self):
+            raise KeyError("1")
+    before = raised(StoryApp().generate_random_character)
+    story = begin("name_input", "image_load_text", dice=True, image=True)
+    failed = stall_charamake.story_of(before.__traceback__)
+    check("死んだスレッドの作成画面を引く", type(failed) is StoryApp and stall_charamake.story_of(raised(lambda: {}["x"]).__traceback__) is None)
+    del said[:]
+    check("前に開いた作成画面の失敗では、いまの画面に触らない",
+          not stall_charamake.recover(app, "generate_random_character", "why", failed) and not said
+          and story.loading_fields["name_input"] and story.dice_disabled and page.is_image_generating, story.loading_fields)
+    check("いまの作成画面の失敗なら戻す", stall_charamake.recover(app, "generate_random_character", "why", story)
+          and not any(story.loading_fields.values()))
 
     root.current = "hud"
     check("別の画面なら何もしない", not stall_charamake.recover(app, "generate_look_thread", "why"))

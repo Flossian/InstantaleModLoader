@@ -179,7 +179,7 @@ class App(object):
 app = App()
 keeper = Person("ガルド", 10)
 app.player = types.SimpleNamespace(name="ヨルグ", profile="流れ者。", location=None)
-app.world = types.SimpleNamespace(characters={"7": keeper, "mod:9": Person("影", 0)})
+app.world = types.SimpleNamespace(name="W", characters={"7": keeper, "mod:9": Person("影", 0)})
 here = {"facility": Facility("7"), "lawfulness": 10, "day": 100, "pressure": None}
 lines = []
 screens = []
@@ -190,7 +190,8 @@ layers = []
 
 def fake_ask(ctx_, manager, message, **kwargs):
     asked.append((manager, message[0]["content"], kwargs.get("structure")))
-    return answers.pop(0) if answers else None
+    found = answers.pop(0) if answers else None
+    return found() if callable(found) else found      # 関数なら答えを待つ間の出来事ごと
 
 
 def make_screen(*args, **kwargs):
@@ -307,6 +308,28 @@ try:
           len(asked) == 5 and worlds.data["W/P"]["7"]["day"] == 131, len(asked))
     press_shop()
     check("手配中の動じないは1文を出す", screen.said == ["ガルドは黙って頷いた。"], screen.said)
+
+    print("待つ間に別のセーブを開く")
+    kept = dict(worlds.data["W/P"]["7"])
+
+    def load_other():
+        app.save_data_dict = {"player_data": {"name": "別の主人公"}}
+        return {"reason": "r", "stance": 2, "line": "前の周回の一言。"}
+
+    here["lawfulness"] = -55
+    answers.append(load_other)
+    count = len(asked)
+    come()
+    check("店に着いた時: 開いた先の控えに書かない", len(asked) == count + 1 and worlds.data["W/P"]["7"] == kept,
+          worlds.data["W/P"]["7"])
+    del app.save_data_dict
+    answers.append(load_other)
+    press_shop()
+    check("売買を押した時: 控えに書かず、1行も出さない",
+          len(asked) == count + 2 and worlds.data["W/P"]["7"] == kept and screen.said == [], screen.said)
+    check("売買を押した時: 待機表示は外す", screen.busy == ["on", "off"], screen.busy)
+    del app.save_data_dict
+    del asked[count:]
 
     print("頼まない")
     here["pressure"] = None

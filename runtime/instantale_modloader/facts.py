@@ -8,7 +8,7 @@ LLM は同じ事実を毎回少し違う言い回しで書くので、件数の�
         log.append(...)
 
 落とすのは、溜めてある1件とほとんど同じ字で書かれ、新しい内容（漢字・固有名・数）を1つも足していない文だけ。
-「鉄の剣を買った」と「銀の剣を買った」、「AがBを助けた」と「BがAを助けた」、「行く」と「行かない」は別の事実のまま残す。
+「鉄の剣を買った」と「銀の剣を買った」、「AがBを助けた」と「BがAを助けた」、「行く」と「行かない」、「買った」と「買うつもりだ」は別の事実のまま残す。
 LLM は呼ばない。
 """
 import collections
@@ -22,7 +22,10 @@ _NAMES = re.compile(r"[ァ-ヴー]{2,}|[A-Z][\w'-]*|\d+|[〇一二三四五六�
 _KANJI = re.compile(r"[㐀-鿿々]")
 _WORDS = re.compile(r"[a-z][a-z'-]*")
 _JAPANESE = re.compile(r"[ぁ-ヴ㐀-鿿]")
-_NEGATION = re.compile(r"ない|なか|なく|ませ|ずに|ず、|ぬ|\bnot\b|n't\b|\bnever\b|\bno\b")
+_NEGATION = re.compile(r"ない|なか|なく|ませ|ずに|ず、|ぬ|\bnot\b|\bcannot\b|n't\b|\bnever\b|\bno\b")
+#: まだしていないこと（つもり・望み・予定）を表す言い方。
+_INTENT = re.compile(r"つもり|予定|意向|(?<![冷重眠煙])たい|たがっ|[おこごそぞとのぼもよろ]う(?=と(?:思|おも|考|決|し|す|試)|[。」]|$)"
+                     r"|\b(?:want|intend|plan|hope|wish)(?:s|ed|ned|ning|ing)?\b|\bwill\b|\bgoing to\b|\bwould like\b", re.I)
 
 
 def _units(text):
@@ -48,7 +51,7 @@ def _in_order(names, held):
 
 def same(text, held) -> bool:
     """`text` が `held` の言い換えで、新しい内容を足していないか。"""
-    text, held = str(text or "").strip(), str(held or "").strip()
+    text, held = (str(one or "").strip().replace("\u2019", "'") for one in (text, held))
     if not text or not held:
         return False
     if text == held:
@@ -59,7 +62,8 @@ def same(text, held) -> bool:
         return False
     return (_content(text) <= _content(held)
             and _in_order(_NAMES.findall(text), _NAMES.findall(held))
-            and len(_NEGATION.findall(text)) == len(_NEGATION.findall(held)))
+            and len(_NEGATION.findall(text)) == len(_NEGATION.findall(held))
+            and bool(_INTENT.search(text)) == bool(_INTENT.search(held)))
 
 
 def restates(text, known) -> bool:

@@ -74,7 +74,7 @@ MOD が呼び出す関数は無い。
 |---|---|---|
 | `narrator_initial`（人生の始まりの語り） | 選択肢もセーブもまだ無く、キャラクターを失う | 空の文 |
 | `narrator`（移動の語り） | 移動は済んでいるのに、移動前の選択肢が残る | 空の文 |
-| `quest_battle_log_summarizer` / `quest_boss_battle_log_summarizer`（依頼中の戦闘の後） | 戦闘が終わっていて、戻す選択肢が無い | 要約は戦闘の記録の末尾 1200 字（`BATTLE_LOG_LIMIT`）。選択肢は「先へ進む」 |
+| `quest_battle_log_summarizer` / `quest_boss_battle_log_summarizer` / `quest_boss_battle_escaped_log_summarizer`（依頼中の戦闘の後。最後はボスから逃げたとき） | 戦闘が終わっていて、戻す選択肢が無い | 要約は戦闘の記録の末尾 1200 字（`BATTLE_LOG_LIMIT`）。選択肢は「先へ進む」（ボスを倒した後は選択肢を使わない） |
 | `quest_summarizer` / `quest_summarizer_story` / `quest_summarizer_story_final`（帰還） | 報酬の支払いが済んでいて、やり直すたびに再び支払われる | 「（パーティの名前）は依頼「（依頼名）」を果たした。」 |
 | `conversation_resolver`（会話の終了） | 毎回失敗する会話（内容の拒否など）を終了できない | 同じ相手で2回続けて失敗したときだけ（`RESOLVER_TRIES`）、「（主人公）と言葉を交わした。」 |
 

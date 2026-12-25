@@ -451,8 +451,10 @@ def apply(ctx):
             write("{} {} stood up: hp {} -> {} (not shown)".format(
                 side, name, before["hp"], record["hp"]))
             return None, None
-        if gone and before.get("max") != record.get("max"):
-            # 戦闘の決着で、上乗せした最大体力ごと元の値へ戻した相手（窓口 `showdown`）。差はダメージではない
+        if gone and (before.get("max") != record.get("max")
+                     or (side == ENEMY_SIDE and record["hp"] > before["hp"])):
+            # 戦闘の決着で、上乗せした最大体力ごと元の値へ戻した相手や、手当てした相手（窓口 `showdown`）。
+            # 差はダメージでも回復でもない
             write("{} {} restored: hp {} -> {}, max {} -> {} (not shown)".format(
                 side, name, before["hp"], record["hp"], before.get("max"), record.get("max")))
             return None, None

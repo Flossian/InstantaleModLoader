@@ -9,7 +9,7 @@ Edits made here by hand are lost the next time it is generated.
 Edit each MOD's `mod.json` or the heading of its `DOC.en.md` instead.
 The Japanese original is [MODLIST.md](../MODLIST.md).
 
-173 bundled MODs (Core 2 / Fixes 56 / Features 63 / Probes 52).
+174 bundled MODs (Core 2 / Fixes 56 / Features 64 / Probes 52).
 19 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
 5 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
 
@@ -103,7 +103,7 @@ Fixes the game's bugs and inconveniences.
 
 ---
 
-## Features (63)
+## Features (64)
 
 Adds gameplay the game did not have.
 
@@ -161,6 +161,7 @@ Adds gameplay the game did not have.
 | [`351_blacksmith_overhaul`](MODS.md#351_blacksmith_overhaul-blacksmith-overhaul) | Blacksmith overhaul | Blacksmith overhaul | 10 |  |
 | [`352_craft_overhaul`](MODS.md#352_craft_overhaul-craft-overhaul) | Craft overhaul | Craft overhaul | 4 |  |
 | [`353_unarmed_combat`](MODS.md#353_unarmed_combat-unarmed-combat-expansion) | Unarmed combat expansion | Unarmed combat expansion | 2 |  |
+| [`354_rival_adventurer`](MODS.md#354_rival_adventurer-rival-adventurer) | Rival adventurer | Rival adventurer | 58 |  |
 | [`401_battle_character_context`](MODS.md#401_battle_character_context-show-the-battle-referee-your-companions-characters-and-equipment) | Battle character context | Show the battle referee your companions' characters and equipment | - |  |
 | [`402_party_inventory_transfer`](MODS.md#402_party_inventory_transfer-transfer-items-with-your-companions) | Party Member Item Transfer | Transfer items with your companions | - |  |
 | [`403_npc_social_memory`](MODS.md#403_npc_social_memory-npcs-recognize-each-other-and-remember-their-relationships) | NPC social memory | NPCs recognize each other and remember their relationships | 5 |  |

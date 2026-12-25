@@ -16,7 +16,7 @@ ON/OFF は1つの設定 `DISABLED_KINDS`（起こさない英名のカンマ区�
 | 起こり方 / 進み方 / 値段と文章 / 一覧 / 出来事の種類 | 宣言の設定。一覧のタブには、選んだ出し方で一覧の見本を出す | `settings/mod_settings.json`（`modtool.save_settings`） |
 | 記録 | `state\town_incidents\` の控えを読んで並べる。控えを消すボタン | 読むだけ（消すときだけファイルを消す） |
 
-一括設定だけ（MOD 本体がモジュールのグローバルしか読まない。`911_` と同じ）。
+一括設定だけ（MOD 本体がモジュールのグローバルしか読まない。`354_` と同じ）。
 項目の名前・型・既定値・上下限は `mod.json` の `"settings"` が唯一の出所（`modtool.decls`）。
 """
 import importlib.util
@@ -25,7 +25,7 @@ import sys
 
 MOD_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# 共有の土台（`tools/modtool.py`）を import できるようにする（`911_` の tool.py と同じ探し方）。
+# 共有の土台（`tools/modtool.py`）を import できるようにする（`354_` の tool.py と同じ探し方）。
 _IML_ROOT = os.environ.get("IML_ROOT") or ""
 for _tools in ([os.path.join(_IML_ROOT, "tools")] if _IML_ROOT else []) + [
         os.path.normpath(os.path.join(MOD_DIR, os.pardir, os.pardir, os.pardir, "tools"))]:

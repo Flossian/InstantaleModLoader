@@ -21,7 +21,7 @@ from instantale_modloader import (arrivals, bonds, confinement, crimes, frames, 
 t = i18n.translator(__file__)
 
 STATE_KEY = "conscience"
-#: 着いた所で話しかける MOD どうしの優先度（`arrivals.offer`）。`911_` のライバル（10）より先、刺客（20）より後。
+#: 着いた所で話しかける MOD どうしの優先度（`arrivals.offer`）。`354_` のライバル（10）より先、刺客（20）より後。
 APPROACH_PRIORITY = 15
 OPENING_TTL = 60.0
 #: ふだんの会話に足す罪の数。
@@ -111,10 +111,13 @@ def install(env):
 
     # ---------------------------------------------------- 誰が何を話すか
     def waiting(app):
-        """話したいことのある仲間 `[{"npc", "topic", "stage", "ids"}]`。板挟みがあればそれだけ。"""
+        """話したいことのある仲間 `[{"npc", "topic", "stage", "ids"}]`。板挟みがあればそれだけ。
+
+        裏稼業の冒険者（`bonds.is_exempt`）は不満を持たないので、板挟みの話はしない（仕事の感想だけ）。
+        """
         topics, found = [], []
         for npc_id in bonds.party(app):
-            rows = bonds.topics(app, npc_id)
+            rows = [] if bonds.is_exempt(app, npc_id) else bonds.topics(app, npc_id)
             if rows:
                 topics.append({"npc": npc_id, "topic": rows[0]["key"], "stage": None, "ids": []})
                 continue

@@ -321,8 +321,8 @@ GATE_TARGETS = {
 # - `InstanTaleHUD.update_display_text`（`hud.TEXT`）: 118 の打ち切り
 # - `InstantaleApp.toggle_twin_inventory_window`（`twin_windows.OPEN`）: 405 の検品
 # - `ItemDetailBox.update_content`（`items.DETAIL`）: 109・410 の測り方の層
-# - `llm_manager:conversation_starter`（`arrivals`）: 902
-# - 送信口の `send_request`（`llm.on_request`）: 406・921
+# - `llm_manager:conversation_starter`（`arrivals`）: 開発中の MOD の会話の始まり
+# - 送信口の `send_request`（`llm.on_request`）: 406・153
 
 
 def check_gate_targets(path):

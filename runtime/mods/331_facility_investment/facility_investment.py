@@ -36,6 +36,11 @@ r"""機能追加: 街に施設を建てる（出資する）。
 `received` はこれまでに受け取った売上の合計。積み始める前に受け取った分は額が残っていないので、
 `received` を持たない持ち株は最初に受け取ったときに `received_partial` を立てる（「家と施設」の窓は「以上」と書く）。
 
+帳簿はセーブと別のファイルなので、前のセーブに戻すとセーブと食い違う。
+読んだセーブの日付より後のことを外し（`rewind`）、外す前の帳簿は `<世界名×主人公名>.history.json` に残す。
+
+    控え    = [{until, ledger}, …]     `until` までに書かれたセーブには `ledger` が対になる（`read_ledger`）
+
 主人は施設を建てたときに一緒に生まれ、その施設の主として立つ。
 雇っているわけではない（表現の問題で、実際にどこかで雇うわけではない）。
 宿屋の主が居るので、ゲームの宿泊（`VacationStartManager`）は主を引けて落ちない。
@@ -67,12 +72,15 @@ r"""機能追加: 街に施設を建てる（出資する）。
 写しが無いまま押されたときのために、本体の入口は網で包んで握る（`run_guarded`）。
 """
 
+import copy
 import datetime
+import os
 import sys
+import time
 
 from instantale_modloader import (choices, durations, frames, holdings, i18n, llm, loads,
-                                  modfacility, modnpc, npcs, prices, stays, ui)
-from instantale_modloader.state import (UNKNOWN_WORLD, WorldStore, ordered, playthrough_key,
+                                  modfacility, modnpc, npcs, prices, saves, saving, stays, ui)
+from instantale_modloader.state import (UNKNOWN_WORLD, WorldStore, ordered, other_save, playthrough_key,
                                         playthrough_key_of_dict)
 
 from . import catalog
@@ -87,6 +95,12 @@ OWNER = "331_facility_investment"
 
 #: 周回ごとの控え `state\facility_investment\<世界名×主人公名>.json`。
 STATE_DIRNAME = "facility_investment"
+#: 前のセーブに戻す前の帳簿の控え `<世界名×主人公名>.history.json`。
+HISTORY_SUFFIX = ".history.json"
+#: 控えの件数の上限。超えたら古い方から捨てる。
+MAX_HISTORY = 8
+#: 更新日時の比べ方のゆとり（秒）。zip から戻したファイルの更新日時は2秒の刻みに丸められる。
+SLACK = 2.0
 
 #: 控えの置き場（`sys` の属性名）。注入し直しをまたいで残す。
 STATE_STORE_ATTR = "__instantale_facility_investment_store__"
@@ -385,6 +399,12 @@ def apply(ctx):
                 # 自分の宿屋での宿泊。`{"facility": id, "name": …, "quality": …}`。
                 # 宿代を前払いする部屋を覚える。
                 "own_stay": None,
+                # 前の日付のセーブに戻して、まだファイルへ書いていない帳簿の鍵（`rewind` / `note_saved`）
+                "rewound": None,
+                # 戻す前の帳簿 `{"key", "until", "ledger"}`。戻した帳簿をファイルへ書くときに控えへ移す（`keep_ledger`）
+                "kept": None,
+                # 読んでいるセーブの `(読み始めた時刻, ファイルの更新日時)`。ロードの間だけ
+                "loading": None,
                 # 一度書いた WARN の覚え。
                 "warned": set(),
                 # 主人の姿を書いた建物（訪ねるたびに1度）。
@@ -399,6 +419,9 @@ def apply(ctx):
 
     write = ctx.logger(LOG_BASENAME)
     worlds = store["worlds"].rebind(ctx, write)
+    if "histories" not in store:
+        store["histories"] = WorldStore(ctx, STATE_DIRNAME, suffix=HISTORY_SUFFIX, default=list)
+    histories = store["histories"].rebind(ctx, write)
     screen = ui.Screen(ctx, write, tag="investment", mark=MARK)
     # 所持金を動かして帳簿を進めたら、ゲーム自身の保存を少し後に1回呼ぶ（`ui.saver`）。
     # 帳簿はその場でファイルになるが、所持金がセーブに入るのは次の保存のとき。
@@ -448,8 +471,34 @@ def apply(ctx):
 
     def save(app):
         key = current_key(app)
-        if key and key != UNKNOWN_WORLD:
-            worlds.save(key)
+        if not key or key == UNKNOWN_WORLD:
+            return
+        if state.get("rewound") == key:
+            if state.get("key_override"):
+                return              # ロードの間の手直し。戻した帳簿は次のゲームの保存で書く（`note_saved`）
+            keep_ledger(key)
+        worlds.save(key)
+
+    def history_of(key):
+        """戻す前の帳簿の控え（`until` の順）。形の崩れた行は除く。"""
+        return sorted((e for e in histories.load(key) if isinstance(e, dict) and isinstance(e.get("ledger"), dict)
+                       and frames.is_number(e.get("until"))), key=lambda e: e["until"])
+
+    def keep_ledger(key):
+        """戻す前の帳簿を控えのファイルへ残す（戻した帳簿をファイルへ書く直前）。"""
+        kept = state.get("kept")
+        if not kept or kept["key"] != key:
+            return
+        state["kept"] = None
+        with histories.lock:
+            entries = history_of(key)
+            if entries and entries[-1]["ledger"] == kept["ledger"]:
+                entries[-1]["until"] = max(entries[-1]["until"], kept["until"])     # 中身が同じなら期間を延ばす
+            else:
+                entries.append({"until": kept["until"], "ledger": kept["ledger"]})
+            entries.sort(key=lambda e: e["until"])
+            histories.load(key)[:] = entries[-MAX_HISTORY:]
+            histories.save(key)
 
     # ------------------------------------------------------------ 種類ごとの値
     def setting_of(prefix, kind):
@@ -513,8 +562,20 @@ def apply(ctx):
         return modnpc.make_id(OWNER, "keeper-{}-{}".format(area_id, serial))
 
     def next_serial(app, area_id):
+        """この土地で使っていない番号。
+
+        戻す前の帳簿の建物の番号も避ける。同じ id になると、そのセーブへ帰ったときに
+        ローダの控えの写しから、別の続きで建てた建物と主人が建つ。
+        """
+        key = current_key(app)
+        ledgers = [entry["ledger"] for entry in history_of(key)] if key and key != UNKNOWN_WORLD else []
+        kept = state.get("kept")
+        if kept and kept["key"] == key:
+            ledgers.append(kept["ledger"])
+        others = [h for ledger in ledgers for h in ledger.get("holdings") or []
+                  if isinstance(h, dict) and str(h.get("area")) == str(area_id)]
         used = set()
-        for record in holdings_in(app, area_id):
+        for record in holdings_in(app, area_id) + others:
             tail = str(record.get("facility") or "").rsplit("-", 1)[-1]
             if tail.isdigit():
                 used.add(int(tail))
@@ -1061,7 +1122,12 @@ def apply(ctx):
         }
         # 主人を先に決める（帳簿に控える）。`register_holding` はそれを使う。
         taken = keeper_names(app)
+        # 待つ間に別のセーブを開けるので、建てる・引く・帳簿に載せるのは全部この後。
+        changed = other_save(app)
         made, made_name, made_description = generate_keeper(app, record, taken, places)
+        if changed():
+            write("build: the investment in area {!r} is dropped ({})".format(area_id, changed()))
+            return None
         if made_name:
             # 生成 AI が付けた名前。建物の描写も帳簿もこれで揃える。
             name = made_name
@@ -1364,8 +1430,9 @@ def apply(ctx):
         elif action == "kind":
             show_tiers(app, kind)
         elif action == "tier":
-            build(app, kind, tier)
-            back(app, "built")
+            # 別のセーブが開かれて捨てたとき（None）は、開いた先の画面に触らない。
+            if build(app, kind, tier) is not None:
+                back(app, "built")
         elif action == "status":
             show_status(app)
         elif action == "cancel":
@@ -1434,12 +1501,81 @@ def apply(ctx):
                                      screens={DESK_SCREEN: desk_screen, TIERS_SCREEN: tiers_screen},
                                      labels=our_labels)
 
+    def note_loading(call):
+        """読むセーブファイルの更新日時を控える（`load_game_new` / `start_game` の前）。読めなければ None。"""
+        folder = frames.arg(call.args, call.kwargs, "world_name", 0)
+        written_at = None
+        if isinstance(folder, str) and folder:
+            try:
+                written_at = os.path.getmtime(saves.save_path(folder))
+            except OSError:
+                pass
+        state["loading"] = (time.time(), written_at)
+
+    def forget_loading(_call):
+        state["loading"] = None
+
+    def drop_layers(records):
+        """`records`（読んだセーブの持ち株）に無い建物と主人の層を下ろす。
+
+        同じプロセスでほかのセーブを読んだ後は層が残っている。残すとローダが控えから建て直す。
+        `app` を渡さないので、ローダの控えの写し（主人の記憶・試合の進み）は消えない。
+        """
+        records = [h for h in records if isinstance(h, dict)]
+        for part, stay in ((modfacility, {str(h.get("facility")) for h in records}),
+                           (modnpc, {str(h.get("keeper")) for h in records})):
+            for found in part.entries(OWNER):
+                if found not in stay:
+                    part.unregister(OWNER, found, write=write)
+
+    def read_ledger(key, day):
+        """帳簿を読み直し、読んだセーブと対になる中身にする（ロードのとき）。
+
+        戻した帳簿はメモリに持つだけで、書くのは次にゲームが保存したとき（`note_saved`）か、帳簿が動いたとき（`save`）。
+        見ただけなら元のファイルは変わらない。
+        """
+        worlds.forget(key)
+        histories.forget(key)
+        state["rewound"] = state["kept"] = None
+        read_at, written_at = state.get("loading") or (time.time(), None)
+        bucket = bucket_of(key)
+        before = copy.deepcopy(bucket)
+        turn_back(key, bucket, written_at)
+        rewind(key, day)
+        drop_layers(bucket.get("holdings") or [])
+        if state["rewound"] == key:
+            state["kept"] = {"key": key, "until": read_at, "ledger": before}
+
+    def turn_back(key, bucket, written_at):
+        """セーブの更新日時に対になる控えがあれば、帳簿をその中身に替える。"""
+        entries = history_of(key)
+        if not entries:
+            return
+        if not os.path.isfile(worlds.path(key)):
+            # 帳簿のファイルを消してやり直した回。控えだけ残すと、消した建物が戻る
+            try:
+                os.remove(histories.path(key))
+            except OSError:
+                ctx.log_exc("investment: cannot remove the history left without its ledger")
+            histories.forget(key)
+            return
+        if written_at is None:
+            return
+        found = next((e for e in entries if written_at <= e["until"] + SLACK), None)
+        if found is None or found["ledger"] == bucket:
+            return
+        count = len(bucket.get("holdings") or [])
+        bucket.clear()
+        bucket.update(copy.deepcopy(found["ledger"]))
+        state["rewound"] = key
+        write("history: {!r} goes back to an earlier ledger ({} -> {} holding(s))".format(
+            key, count, len(bucket.setdefault("holdings", []))))
+
     def rewind(key, day):
         """読んだセーブの日付より後のことを帳簿から外す（前の日付のセーブに戻したとき）。
 
         帳簿はセーブと別のファイルなので、前の日付のセーブを読んでも先の日付のまま残る。
         外さないと、まだ払っていない代金の建物が建ち、受け取った日が先なので売上がその日まで 0 になる。
-        外した帳簿はメモリに持つだけで、書くのは次に帳簿が動いたとき（`save`）。見ただけなら元のファイルは変わらない。
         """
         if day is None:
             return
@@ -1449,16 +1585,26 @@ def apply(ctx):
         ahead = [h for h in records if h not in gone and isinstance(h.get("collected"), int) and h["collected"] > day]
         if not gone and not ahead:
             return
-        for record in gone:
-            # 同じプロセスで先の日付のセーブを読んだ後は層が残っている。残すとローダが控えから建て直す
-            modfacility.unregister(OWNER, str(record.get("facility")), write=write)
-            modnpc.unregister(OWNER, str(record.get("keeper")), write=write)
         for record in ahead:
             record["collected"] = day
         if gone:
             bucket["holdings"] = [h for h in records if h not in gone]
+        state["rewound"] = key
         write("rewind: {!r} is at day {}; {} holding(s) built later dropped, {} collected day(s) moved back".format(
             key, day, len(gone), len(ahead)))
+
+    def note_saved(call):
+        """ゲームの保存が通った後。戻した帳簿をファイルへ書く。
+
+        書かずに遊び続けると、日付が進んだ後の読み直しで、払っていない建物が古いファイルから建つ。
+        """
+        key = state.get("rewound")
+        if key and current_key(call.app) == key:
+            keep_ledger(key)
+            state["rewound"] = None
+            worlds.save(key)
+
+    saving.on(OWNER, ctx, after=note_saved, write=write)
 
     def register_before_load(app, key, day=None):
         """読む周回の持ち株の層を、`World.__init__` の orig より前に積む。積んだ鍵を返す。
@@ -1472,8 +1618,7 @@ def apply(ctx):
         """
         if app is None or not key or key == UNKNOWN_WORLD:
             return None
-        worlds.forget(key)
-        rewind(key, day)
+        read_ledger(key, day)
         # 主人の層はロードのたびに積み直す。周回（世界×主人公）が変わると同じ id
         # （`keeper-<土地>-<番>`）に別の主人が立つので、前の周回の層を残せない。
         keepers_registered.clear()
@@ -1503,8 +1648,7 @@ def apply(ctx):
                 if key != early:
                     # 先に積めなかったとき（引数のセーブから鍵が決まらない・途中で落ちた）だけ、
                     # ここで帳簿を読み直して主人の層を積み直す。
-                    worlds.forget(key)
-                    rewind(key, ui.save_day(save_data_dict))
+                    read_ledger(key, ui.save_day(save_data_dict))
                     keepers_registered.clear()
                 state["own_stay"] = None
                 warn_once.forget()          # 覚えの器は sys の同じ集合のまま空にする
@@ -1527,6 +1671,8 @@ def apply(ctx):
             ctx.log_exc("investment: cannot rebuild the holdings on load")
 
     loads.on(OWNER, ctx, (loads.WORLD,), before=world_loading, after=world_loaded, write=write)
+    loads.on(OWNER, ctx, (loads.LOAD, loads.NEW_GAME), before=note_loading, after=forget_loading, always=True,
+             write=write)
 
     @ctx.wrap("__main__:VacationStartManager.execute", required=False)
     def vacation_start(orig, self, *args, **kwargs):

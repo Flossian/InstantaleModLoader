@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ライバルとの勝負の台帳と判定。ゲームには触らない（`tools/tests/test_wip_rival_adventurer.py` が直に呼ぶ）。
+"""ライバルとの勝負の台帳と判定。ゲームには触らない（`tools/tests/test_rival_adventurer.py` が直に呼ぶ）。
 
 勝負は「依頼を先に `goal` 件片付けた方の勝ち」。台帳（`rivalry.py`）の `contest` に1つだけ持つ:
 

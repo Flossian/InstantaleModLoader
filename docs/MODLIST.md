@@ -8,7 +8,7 @@
 手で書き換えても次の生成で消える。
 直す先は各 MOD の `mod.json` か MODS.md の見出し。
 
-同梱 173 本（基盤 2 / 修正 56 / 追加 63 / 計測 52）。
+同梱 174 本（基盤 2 / 修正 56 / 追加 64 / 計測 52）。
 うち 19 本は外部の MOD 作者からの提供（下の「提供を受けた MOD」）。
 ほかに 5 本は自作だが、外部からの提案を取り込んでいる（下の「提案を取り込んだ MOD」）。
 
@@ -102,7 +102,7 @@
 
 ---
 
-## 追加（63本）
+## 追加（64本）
 
 ゲームに無かった遊びを足す。
 
@@ -160,6 +160,7 @@
 | [`351_blacksmith_overhaul`](MODS.md#351_blacksmith_overhaul-鍛冶オーバーホール) | 鍛冶オーバーホール | 鍛冶オーバーホール | 10 |  |
 | [`352_craft_overhaul`](MODS.md#352_craft_overhaul-クラフトオーバーホール) | クラフトオーバーホール | クラフトオーバーホール | 4 |  |
 | [`353_unarmed_combat`](MODS.md#353_unarmed_combat-素手戦闘の拡張) | 素手戦闘の拡張 | 素手戦闘の拡張 | 2 |  |
+| [`354_rival_adventurer`](MODS.md#354_rival_adventurer-ライバル冒険者の追加) | ライバル冒険者の追加 | ライバル冒険者の追加 | 58 |  |
 | [`401_battle_character_context`](MODS.md#401_battle_character_context-戦闘の審判へ同行者の人物と装備を見せる) | 戦闘の審判への仲間の情報補完 | 戦闘の審判へ同行者の人物と装備を見せる | - |  |
 | [`402_party_inventory_transfer`](MODS.md#402_party_inventory_transfer-仲間とアイテムを受け渡しできる) | 仲間とのアイテム受け渡し | 仲間とアイテムを受け渡しできる | - |  |
 | [`403_npc_social_memory`](MODS.md#403_npc_social_memory-npc同士がお互いを認知し関係を覚える) | NPC同士の認知と関係記憶 | NPC同士がお互いを認知し、関係を覚える | 5 |  |

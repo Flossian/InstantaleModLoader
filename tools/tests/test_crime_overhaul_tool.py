@@ -4,7 +4,7 @@
     python tools/tests/test_crime_overhaul_tool.py
 
   振り分け … 宣言の設定がどれも1つの機能にだけ入り、漏れが無い。入切は機能の先頭
-  状態     … 入切のある機能はその値、裁判（入切が無い）は中の入切の立ち方で ON / 一部 / OFF
+  状態     … 入切のある機能はその値、裁判（入切が無い）は中の入切の立ち方で ON / 一部 / OFF、仲間の反応は選択肢の「オフ」で OFF
   変更     … 既定から変えた項目の数。数として同じ値（"5" と "5.0"）は変えていない、打ちかけは変えた
   保存     … 画面の値（文字列）を `coerce_all` がそのまま型に戻せる
   宣言     … mod.json に tool が宣言され、窓を組む口が在る（開くのは check_tool_screens）
@@ -76,6 +76,9 @@ off = dict(values, LOOT_ENABLED=False)
 check("入切を切ると OFF", tool.group_state(by_key["loot"], grouped["loot"], found, off) == "OFF")
 check("入切以外の真偽は状態に効かない",
       tool.group_state(by_key["loot"], grouped["loot"], found, dict(values, LOOT_NOTICE=False)) == "ON")
+check("仲間の反応は選択肢の「オフ」で OFF、ほかは ON",
+      [tool.group_state(by_key["companion"], grouped["companion"], found, dict(values, COMPANION_REACTION=value))
+       for value in ("off", "leave", "turn")] == ["OFF", "ON", "ON"])
 partial = dict(values, TRIAL_LAWYER_ENABLED=False)
 check("裁判は手を1つ切ると一部", tool.group_state(by_key["trial"], grouped["trial"], found, partial) == "一部")
 none = dict(values, **dict((k, False) for k in grouped["trial"] if found[k]["type"] == "bool"))

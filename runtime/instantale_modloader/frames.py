@@ -106,7 +106,7 @@ def field(holder, name, default=None):
     番人を値として返さないので、`isinstance(値, str)` で受けても素通りしない（`text_of` と同じ事情）。
 
     12本の MOD に3通りの書き方で写されていた（素の getattr、`attr()` を通して `MISSING` だけ戻すもの、
-    `attr()` の戻りをそのまま返すもの）。揃えたのは `340_` の `_get` に `910_` の
+    `attr()` の戻りをそのまま返すもの）。揃えたのは `340_` の `_get` に、
     「読めなかった番人も `default` に戻す」を足した形。
     素の getattr の写し（`336_`）とは、property が投げたときに例外にならず `default` が返る点が違う。
     """
@@ -192,7 +192,7 @@ def arg(args, kwargs, name, index=None, default=None):
     並びに `name` が無ければキーワードだけを見る。
     どちらでも届いていなければ `default`。
 
-    `313_` / `215_` / `910_` / `219_` / `104_` に写されていた（添字の渡し方が3通りあった）。
+    `313_` / `215_` / `219_` / `104_` に写されていた（添字の渡し方が3通りあった）。
     """
     if name in kwargs:
         return kwargs[name]
@@ -211,7 +211,7 @@ def replace_arg(args, kwargs, name, index, value, insert=False):
     **どちらにも届いていなかったとき**は `insert` で選ぶ:
 
       * `False`（既定）… 触らず `(args, kwargs, False)`（`327_`）
-      * `True` … キーワードとして足す（`910_`）
+      * `True` … キーワードとして足す
 
     足すと、素の関数がその名前を受けない版では `TypeError` になる。
     足してよいと分かっている相手にだけ `True` を渡す。
@@ -246,7 +246,7 @@ def short(value, limit: "int | None" = 200, *, collapse: bool = False) -> str:
     半角の空白1つに畳む。LLM の答えや説明文を1行に収める用。
     `341_` / `346_` / `143_` / `144_` が `short(" ".join(v.split()), limit)` と同じ処理を写していた。
     「…」は `limit` 字の後ろに足す（字数に数えない）。
-    「…」を付けない写し（`npcs.clean_text`・`350_`・`902_`）とは答えが違う。
+    「…」を付けない写し（`npcs.clean_text`・`350_`）とは答えが違う。
     """
     if value is None:
         return ""
@@ -270,7 +270,7 @@ def safe_format(template, **values) -> str:
     残すのは、打ち間違いを画面で見えるようにするため。
     `ui.fill_template` から通貨の表記の書き換えを除いたもの（日付・人名など通貨と関係のない書式用）。
     `133_` / `325_` の `fmt`（`_SafeDict`）と同じ答え。
-    知らない名前を空にする写し（`911_` の `format_text`）とは答えが違う。
+    知らない名前を空にする写し（`354_` の `format_text`）とは答えが違う。
     """
     try:
         return str(template).format_map(_KeepMissing(values))

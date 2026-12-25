@@ -333,7 +333,7 @@ def apply(ctx):
                         base_for, on_sight=bool(REPRICE_ON_SIGHT), write=note)
     # ---- 決済とのずれ -----------------------------------------------------
 
-    # 所持金の読み方はローダの語彙（`309_` / `902_` と共有）。
+    # 所持金の読み方はローダの語彙（`309_` と共有）。
     gold_of = ui.gold_of
 
     def price_on_show(item, key):

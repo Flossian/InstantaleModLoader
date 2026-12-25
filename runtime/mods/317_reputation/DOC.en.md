@@ -118,7 +118,7 @@ so the longer it is, the more it pushes out other content.
 
 The compiled text goes into `state\reputation\<world name>x<protagonist name>.json` (version 4).
 Both the reputation and the epithet are built from the protagonist's deeds, so if you recreate the protagonist in the same world, the new protagonist starts with no reputation.
-When recreated with the same name, it is regarded as the same protagonist and carried over.
+They are not carried over even when you recreate one with the same name (the previous protagonist's data moves to `state\_retired\`).
 A `<world name>.json` up to version 3 is moved as belonging to the protagonist who next plays that world.
 If the world has also been played with a different protagonist, whose it is cannot be told, so it is not moved.
 `121_ui_character_sheet`, which shows the epithet on the character sheet, reads this file
@@ -166,4 +166,4 @@ The keys and order are an agreement across MODs, so they are fixed on the assump
 | It becomes the same name even after redrawing | The same reputation tends to produce the same associations. Press again, or change the cap or "Randomize epithet length" and it will scatter |
 | Conversations feel heavier | This MOD does not call the LLM during conversations. Compilation runs in a separate thread, and the prompt and response remain in `mod_reputation_compile` / `mod_reputation_epithet` under `output_data\` |
 
-<!-- ja-source: 0=da39a3ee5e 1=beff208526 2=ebb76a2c76 3=513512ec94 4=1344c46a43 5=4e19961814 6=ba548d441f 7=0b31cb36c9 8=fe5645ade5 9=0c659f8482 -->
+<!-- ja-source: 0=da39a3ee5e 1=beff208526 2=ebb76a2c76 3=513512ec94 4=1344c46a43 5=4e19961814 6=ba548d441f 7=0b31cb36c9 8=83b5e4d88f 9=0c659f8482 -->

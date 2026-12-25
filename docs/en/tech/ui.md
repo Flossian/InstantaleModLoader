@@ -105,6 +105,7 @@ screen.busy_on(app) / screen.busy_off(app, restore=False)   # the "…" waiting 
 | `end_conversation(app, end_entry, follow_up, end_text=…, on_abort=…)` | Ends the conversation with the arguments of the on-screen `会話を終了する` (end conversation) button, and calls `follow_up` after it has ended. If it could not be ended, calls `on_abort(理由)` with the reason. If the MOD has set its own running flag to `True`, set it back to `False` in `on_abort` |
 | `when_idle(app, then, …)` | Waits until the story text output has finished, the choices are enabled and no window is shown, then calls `then`. Cancels if `cancel_if` returns a reason |
 | `busy_on(app)` / `busy_off(app, restore=True)` | Shows / clears the "…" while waiting for the LLM's response. If another screen follows right away, use `restore=False` |
+| `busy_leave(app)` | Clears it when another save data was loaded while waiting (`state.other_save`). Redraws the choices of the loaded save data, and keeps the send button disabled if free input is disabled there |
 | `say(app, text)` | Adds one line to the story text |
 | `refresh(app)` / `paint(app, texts)` | Rebuilds the choices / paints them on the HUD. Normally `apply_buttons` calls both |
 | `paint_party(app)` | Repaints the companion panel. Call it last after adding or removing party members |
@@ -363,4 +364,4 @@ ui.remove_corner_label(screen, attr)   # removes the line already added when the
 | `when_idle` checks the state once more right before calling `then` | The player can press buttons during the wait. A conversation that starts while the trade window is open could not be closed |
 | Booleans are not treated as money or lawfulness | In Python, `True` is treated as the integer 1 |
 
-<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=bdfecdb421 7=7ff0f5ba14 8=fa6ff5b91e 9=96d3ac626e 10=6e62d55b0b 11=8d69a87102 12=8900fb82b7 13=493d5820c2 14=6d6f58d989 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->
+<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=0623b54aab 7=7ff0f5ba14 8=fa6ff5b91e 9=96d3ac626e 10=6e62d55b0b 11=8d69a87102 12=8900fb82b7 13=493d5820c2 14=6d6f58d989 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->

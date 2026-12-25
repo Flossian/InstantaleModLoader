@@ -74,7 +74,7 @@ The reason for the failure is shown in the story text as described in the row fo
 |---|---|---|
 | `narrator_initial` (the narration at the start of a life) | There are no choices and no save yet, so the character is lost | Empty text |
 | `narrator` (the narration of a move) | The move is done, but the choices from before the move remain | Empty text |
-| `quest_battle_log_summarizer` / `quest_boss_battle_log_summarizer` (after a battle in a quest) | The battle is over and there are no choices to restore | The summary is the last 1200 characters of the battle log (`BATTLE_LOG_LIMIT`). The choice is "Move on" |
+| `quest_battle_log_summarizer` / `quest_boss_battle_log_summarizer` / `quest_boss_battle_escaped_log_summarizer` (after a battle in a quest; the last one is for escaping from the boss) | The battle is over and there are no choices to restore | The summary is the last 1200 characters of the battle log (`BATTLE_LOG_LIMIT`). The choice is "Move on" (not used after defeating the boss) |
 | `quest_summarizer` / `quest_summarizer_story` / `quest_summarizer_story_final` (the return) | The reward has already been paid, and it is paid again on every retry | "(names of the party) completed the quest "(quest name)"." |
 | `conversation_resolver` (the end of a conversation) | A conversation that fails every time (such as a content refusal) cannot be ended | Only after two failures in a row with the same person (`RESOLVER_TRIES`): "Talked with (protagonist)." |
 
@@ -187,4 +187,4 @@ While a world is open, the objects are frozen again about 2 seconds later.
 To turn it OFF, set `settings/loader.json` to `{"gc_tuning": false}` ([§3.2.5](load-order.md#325-mods-that-are-normally-not-loaded-debug-mode). From the next injection).
 The verification is in VERIFICATION.md [§3.156](../../verification/3.156.md) / [§3.180](../../verification/3.180.md), and the test is `test_gctuning.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=7252a66920 2:5.5=0860cb2cd0 3:5.12=c0359e4801 4=0e2d55e344 5=b5939c8aab 6=198d2bc447 7=ba08f3cefd 8:5.19=912740ec72 9=e81232b91f -->
+<!-- ja-source: 0=da39a3ee5e 1=7252a66920 2:5.5=0860cb2cd0 3:5.12=c0359e4801 4=9623c5c121 5=b5939c8aab 6=198d2bc447 7=ba08f3cefd 8:5.19=912740ec72 9=e81232b91f -->

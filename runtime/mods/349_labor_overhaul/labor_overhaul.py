@@ -1280,7 +1280,12 @@ def apply(ctx):
                                               fill(result.get("text") or "", contract))}
         if result.get("item"):
             owner = shown_owner(contract.get("owner_name"))
+            changed = loader_state.other_save(app)
             got = give_item(app, contract)
+            reason = changed()
+            if reason:      # 品を書かせる間に別のセーブが開かれた。開いた先に賃金も文も渡さない
+                write("option: dropped ({})".format(reason))
+                return
             if got is not None:
                 lines.append(t(ITEM_TEXT, owner=owner, item=got))
                 mark["item"] = got
@@ -1389,6 +1394,13 @@ def apply(ctx):
         value = int(round(value)) if frames.is_number(value) else 1
         return max(1, min(value_limits.value_max(), value))
 
+    def uncover(app, changed):
+        """LLM を待った後に待機表示を解く。別のセーブが開かれていれば、開いた先の選択肢を塗り直す。"""
+        if changed():
+            screen.busy_leave(app)
+        else:
+            screen.busy_off(app, restore=False)
+
     def item_from_llm(app, contract, facility):
         """LLM に施設に合う品を1つ書かせ、ゲームの `generate_item_from_item_data` で主人公の持ち物に作る。"""
         maker = getattr(app, "generate_item_from_item_data", None)
@@ -1410,13 +1422,16 @@ def apply(ctx):
             rarities="/".join(items.RARITIES),
             # 品の名前と説明は世界の言語で書かせる（日本語の世界は「日本語」のまま。TECH.md §5.3）
             language=llm.language_name())
+        changed = loader_state.other_save(app)
         screen.busy_on(app)
         try:
             raw = llm.ask(ctx, ITEM_MANAGER, llm.add_language_rule([{"role": "system", "content": prompt},
                                                                     {"role": "user", "content": ITEM_REQUEST}]),
                           timeout=ITEM_TIMEOUT, structure=structure, label="labor", write=write)
         finally:
-            screen.busy_off(app, restore=False)
+            uncover(app, changed)
+        if changed():
+            return None         # 呼んだ側（`option`）も同じことを見て、その期を締めない
         fields = rules.tidy_item(raw, item_value(app), items.ITEM_TYPES, items.RARITIES,
                                  name_limit=t.pick(ITEM_NAME_LIMITS, _lang=llm.prompt_language()) or ITEM_NAME_LIMIT)
         if fields is None:
@@ -1627,8 +1642,12 @@ def apply(ctx):
         """勤続の段が上がっていれば知らせる。`rank_after` が None なら勤続を数えない雇い主。"""
         if rank_after is None or rank_after <= rank_before:
             return
-        where = contract.get("place") if contract.get("kind") == rules.OFFICE else None
-        where = shown_place(where) if where else shown_name(contract["name"], contract.get("place"))
+        if contract.get("kind") == rules.ILLEGAL:
+            # 闇労働の控えの `place` は事務所の名前ではないので、施設から引く
+            where = getattr(employer_facility(app, contract), "name", None)
+        else:
+            where = shown_place(contract.get("place")) if contract.get("place") else None
+        where = where or shown_name(contract["name"], contract.get("place"))
         screen.say(app, t(RANK_UP_TEXT, where=where, rank=t(rules.RANKS[rank_after][0])))
         prices.refresh("labor rank")
 
@@ -1765,6 +1784,8 @@ def apply(ctx):
         refresh_status(app)
         prices.refresh("labor end")
         if why == "finished" and FINISH_SCENE and contract.get("owner") not in (None, ""):
+            # 控えの契約はもう終わっている。雇い主の一言を待つ間にゲームを終えても、賃金が消えないように先に保存する
+            save_soon(app, "labor pay")
             finish_scene(app, contract, bonus, tenure_now)
             return
         close(app, why)
@@ -1781,7 +1802,13 @@ def apply(ctx):
                                  discount=SHOP_DISCOUNT, finished=True, bonus=bonus, rank_up=rank_up)
         # 立ち絵を出すときは帯を見出しだけにする（マスの段が顔に重なる）
         model["compact"] = show_portrait(app, owner_id)
+        changed = loader_state.other_save(app)
         line = finish_line(app, contract, tenure_now)
+        reason = changed()
+        if reason:          # 一言を待つ間に別のセーブが開かれた。文・画面・保存を開いた先に出さない
+            write("finish: dropped ({})".format(reason))
+            portrait.hide(app)
+            return
         # LLM の一言はそのまま、決まった一言（原文で返る）だけ訳す
         shown_line = t(line) if line in (FINISH_FALLBACK, FINISH_FALLBACK_ILLEGAL) else line
         screen.say(app, t(FINISH_SAY, owner=shown_owner(contract.get("owner_name")), line=shown_line))
@@ -1836,12 +1863,13 @@ def apply(ctx):
         rule_line = finish_rule_line()
         if rule_line != FINISH_RULE_LINE:
             prompt = prompt.replace(FINISH_RULE_LINE, rule_line)
+        changed = loader_state.other_save(app)
         screen.busy_on(app)
         try:
             raw = llm.ask(ctx, FINISH_MANAGER, llm.add_language_rule([{"role": "user", "content": prompt}]),
                           timeout=FINISH_TIMEOUT, label="labor", write=write)
         finally:
-            screen.busy_off(app, restore=False)
+            uncover(app, changed)
         return clean_line(raw, owner) or fallback
 
     def clean_line(raw, owner):

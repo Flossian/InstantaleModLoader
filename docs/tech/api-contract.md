@@ -40,12 +40,13 @@
 連携 API の一覧:
 
 - 戦闘・アイテム・値段: `battles` / `battle_effects` / `combat` / `defeat` / `abilities` / `equipment` / `items` / `prices` / `value_limits`
-- 会話・キャラクター: `talks` / `talk_affinity` / `talk_summary` / `expressions` / `npcs`
+- 会話・キャラクター: `talks` / `talk_affinity` / `talk_summary` / `expressions` / `npcs` / `outfits` / `absences` / `bonds` / `showdown`
 - 依頼: `board` / `quest_bands` / `quest_claims` / `quest_clients` / `quest_ends` / `quest_generation`
-- 街・店・宿・犯罪: `arrivals` / `town_events` / `rumors` / `shopping` / `shop_lineup` / `shop_info` / `stays` / `holdings` / `wanted` / `guards` / `confinement`
+- 街・店・宿・犯罪: `arrivals` / `town_events` / `rumors` / `shopping` / `shop_lineup` / `shop_info` / `stays` / `holdings` / `wanted` / `guards` / `confinement` / `crimes`
 - 画面: `choices` / `panels` / `hud` / `hudicons` / `status_text` / `twin_windows`
 - イベント・セーブ・文字列: `durations` / `loads` / `saving` / `saves` / `save_lookup` / `ids` / `text_filters`
 - LLM: `llm` の `on_request` / `send_targets` / `edit_turn` / `extend_structure`
+- メモリ: `gctuning` の `objects`
 
 これ以外は内部の実装で、予告なく変更する。
 名前の先頭に `_` が付くものと、`recon.py`・`patch_registry.py` の関数（調査用）も内部の実装に含む。

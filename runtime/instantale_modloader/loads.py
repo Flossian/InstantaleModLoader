@@ -3,7 +3,7 @@
 
 ロードの後に前の周回の控えを捨てる・組み直す MOD は十数本あり、
 どれも `load_game_new` / `start_game` / `World.__init__` を自分で包んでいた
-（107/110/120 は同じ形の `on_load` を、323/326/338/911 は同じ `LOAD_TARGETS` の組を各自で持っていた）。
+（107/110/120 は同じ形の `on_load` を、323/326/338/354 は同じ `LOAD_TARGETS` の組を各自で持っていた）。
 包むのはローダの1枚にし、MOD は前後の処理だけを渡す（`gates`）。
 
     loads.on(owner, ctx, (loads.LOAD, loads.NEW_GAME), after=fn)     # ロードと新規開始の後
@@ -20,7 +20,7 @@
 `call.label` は包んだ関数の名前（`load_game_new` / `start_game` / `World.__init__` / `return_to_title`）。ログ用。
 
 `TITLE` は周回の境目のもう一方（タイトルへ戻る）。周回をまたぐ控えを捨てる・隠したボタンを戻す MOD
-（333/401/402/404/910）が各自で包んでいた。`KINDS` は前からの3つのままで、`TITLE` も含めた全部は `ALL_KINDS`。
+（333/401/402/404）が各自で包んでいた。`KINDS` は前からの3つのままで、`TITLE` も含めた全部は `ALL_KINDS`。
 
 ロードの後、人物が揃ってから1回（`on_settled`）:
 
@@ -28,7 +28,7 @@
     fn(call)    # call.app / call.kind（印を立てた種類）/ call.label == "settled"
 
 ロードの後の突き合わせは、ロードの直後には人物（`world.characters`）がまだ揃っていないことがあるので、
-MOD はロードの後に印を立て、選択肢の組み直しで人物が揃っていたら1回だけ突き合わせていた（326/338/911）。
+MOD はロードの後に印を立て、選択肢の組み直しで人物が揃っていたら1回だけ突き合わせていた（326/338/354）。
 ローダが印と見張りを持つ。`kinds` の `orig` が返ったら印を立て、次の組み直し（`choices` の `refresh`）で
 人物が揃っていたら（`choices.ready` かつ人物が2人以上）印を下ろして `fn` を呼ぶ。
 
@@ -275,7 +275,7 @@ def _arm(kind):
 
 
 def _settled(app):
-    """人物が揃ったか。`choices.ready`（会話の相手が人物に居るか）に、人物が2人以上を重ねる（326/338/911 の判断）。"""
+    """人物が揃ったか。`choices.ready`（会話の相手が人物に居るか）に、人物が2人以上を重ねる（326/338/354 の判断）。"""
     from . import choices
     if not choices.ready(app):
         return False

@@ -361,7 +361,7 @@ def run_hover():
     hover.add(a, "a")
     move(window, (110, 210))
     hover.close()
-    check("閉じたら見張りを外して箱を消す", window.watchers == [] and window.children == [])
+    check("閉じたら見張りを外し、箱と登録を消す", window.watchers == [] and window.children == [] and hover.targets == [])
 
     class Detail(Widget):
         def update_content(self, widget):

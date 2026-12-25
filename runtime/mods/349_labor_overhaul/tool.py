@@ -179,11 +179,6 @@ def card_keys(card):
     return keys
 
 
-def placed_keys():
-    """画面に置いた設定名の全部（置いた順）。"""
-    return [key for card in CARDS for key in card_keys(card)]
-
-
 def is_setting(token, found):
     """文の並びの1つが、欄にする設定名か（そうでなければ文字として出す）。"""
     return token in found

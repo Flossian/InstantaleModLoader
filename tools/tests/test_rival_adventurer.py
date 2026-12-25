@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""911_rival_adventurer をゲーム抜きで通す。
+"""354_rival_adventurer をゲーム抜きで通す。
 
-    python tools/tests/test_wip_rival_adventurer.py
+    python tools/tests/test_rival_adventurer.py
 
 偽の app / World / Area / Character / 依頼を差し込み、次を確認する。
 
@@ -29,6 +29,8 @@
              先に着いた方の勝ち。挑んでいる依頼を先に片付けると空振り。品か金を渡し、負ければ払う。
              断る・降りる・仲間になって流れる・古いセーブで忘れる・画面の中身・英語
   3人まで  … 主人公が選んで加える・外す。狙い・勝負・対決は全員で1つずつ動く。外した人の態度と戦績は残る
+  周回     … 背景の仕事の間に別の周回を開いたら捨て、元の周回を読み込んだときに頼み直す
+  保存     … 決着で金か品が動いたら1回だけ保存する
   控え     … state/rival_adventurer/<世界×主人公>.json
 """
 import importlib.util
@@ -37,6 +39,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 import types
 
 from modkit import BaseCtx, find_mod
@@ -1156,7 +1159,7 @@ def scene_approach():
     chosen = arrive(ctx, app, guild, other=("300_event_facility_arrival", 0))
     check("300 の申し出には勝つ", len(chosen) == 1, chosen)
     check("勝った後も申し出は残す（300 が後から確かめても譲る）",
-          arrivals.winner(app) == "911_rival_adventurer", arrivals.offers(app))
+          arrivals.winner(app) == "354_rival_adventurer", arrivals.offers(app))
 
     print("[声かけの取りこぼし]")
     module, ctx, app = ready()
@@ -2092,6 +2095,333 @@ def scene_many_stop():
     check("例外が無い", not ctx.errors, ctx.errors)
 
 
+def swap_world(app, name="別の世界"):
+    """同じ app のまま、別の世界×主人公を開いた形にする。人物の id は同じで、名前が違う。戻す関数を返す。"""
+    kept = {key: getattr(app, key) for key in ("world", "player", "save_data_dict", "world_dict") if hasattr(app, key)}
+    other = make_world(days=900, player_level=80)
+    other.save_data_dict["world_data"]["world_name"] = name
+    other.save_data_dict["player_data"]["name"] = other.player.name = "別の主人公"
+    for character in other.world.characters.values():
+        character.name = "別の世界の" + character.name
+    for key in kept:
+        setattr(app, key, getattr(other, key))
+    return lambda: [setattr(app, key, value) for key, value in kept.items()]
+
+
+def load_again(ctx, app):
+    """いまの世界をゲームのロードで読み直した形にする。"""
+    ctx.hook("__main__:InstantaleApp.load_game_new")(lambda self: None, app)
+    redraw(ctx, app)
+
+
+def held_llm():
+    """返事を止めておける LLM。`(頼まれたプロンプト, 頼まれた合図, 返す合図, 元へ戻す関数)`。"""
+    from instantale_modloader import llm
+    asked, started, gate = [], threading.Event(), threading.Event()
+    real = (llm.ask, llm.create_structure)
+
+    def ask(ctx, manager, message, **kw):
+        asked.append(message[0]["content"])
+        started.set()
+        gate.wait(10.0)
+        return None
+
+    def undo():
+        gate.set()
+        llm.ask, llm.create_structure = real
+    llm.create_structure = lambda ctx, name, fields, **kw: (name,)
+    llm.ask = ask
+    return asked, started, gate, undo
+
+
+def scene_other_playthrough():
+    print("[背景の仕事の間に、別の周回を開く]")
+    for waiting in (False, True):
+        label = "（行列待ち）" if waiting else "（返事待ち）"
+        asked, started, gate, undo = held_llm()
+        try:
+            module, ctx = fresh_mod(INTRO_USE_LLM=True, CONTEST_ENABLED=True)
+            app = make_world()
+            use(app)
+            app.world.quests["80"] = quest("80", "1", "通りがかりの依頼", 10)
+            ctx.hook("__main__:QuestEndManager.execute")(
+                lambda self: app.world.quests["80"]["config"].update(status="completed"), QuestEnd(app))
+            started.wait(10.0)
+            worlds = module._store()["worlds"]
+            key, npc_id = worlds.playthrough(app), "11"
+            if waiting:
+                npc_id = "12"
+                duels_of(module).roster.add(app, npc_id)
+            back = swap_world(app)
+            gate.set()
+            module._store()["worker"].drain(10.0)
+            row = module_part(module, "rivalry").person(worlds.load(key), npc_id)
+            check("語りを元の周回へ書かない" + label, not row["rival"].get("intro") and row.get("contest") is None, row)
+            check("別の周回の人物で頼まない" + label, not any("別の世界の" in text for text in asked), asked[-1])
+            back()
+            load_again(ctx, app)
+            module._store()["worker"].drain(10.0)
+            row = module_part(module, "rivalry").person(worlds.load(key), npc_id)
+            check("元の周回を読み込むと頼み直す" + label, "冒険者" + npc_id in (row["rival"].get("intro") or "")
+                  and "別の世界の" not in row["rival"]["intro"], row["rival"])
+            check("例外が無い" + label, not ctx.errors, ctx.errors)
+        finally:
+            undo()
+
+    for waiting in (False, True):
+        label = "（行列待ち）" if waiting else "（返事待ち）"
+        module, ctx, app, calls, duel = contest_ready(accept=False)
+        asked, started, gate, undo = held_llm()
+        try:
+            module.CONTEST_USE_LLM = True
+            worlds = module._store()["worlds"]
+            key = worlds.playthrough(app)
+            contest = contest_of(module, app)
+            contest.update(ready=False, line="")
+            job = {"kind": "offer", "app": app, "key": key, "rival": "11"}
+            if waiting:
+                back = swap_world(app)
+                gate.set()
+                duel_worker(module, job)
+                check("別の周回では品を頼まない" + label, not asked, asked)
+            else:
+                module._store()["worker"].enqueue(job)
+                started.wait(10.0)
+                back = swap_world(app)
+                gate.set()
+                module._store()["worker"].drain(10.0)
+            contest = worlds.load(key)["contest"]
+            check("賭けを元の周回へ書かない" + label, not contest["ready"] and contest["line"] == "", contest)
+            back()
+            load_again(ctx, app)
+            module._store()["worker"].drain(10.0)
+            check("元の周回を読み込むと、賭けも頼み直す" + label, worlds.load(key)["contest"]["ready"])
+            check("例外が無い" + label, not ctx.errors, ctx.errors)
+        finally:
+            undo()
+
+
+def duel_worker(module, job):
+    worker = module._store()["worker"]
+    worker.enqueue(job)
+    worker.drain(10.0)
+
+
+def scene_contest_saved():
+    print("[決着で金か品が動いたら保存する]")
+    module, ctx, app, calls, duel = contest_ready(roll=0.99)
+    for number in range(2):
+        clear_new(ctx, module, app, number)
+    before = app.saves
+    seen = []
+    app.save_game = lambda: (seen.append(app.player.gold), setattr(app, "saves", app.saves + 1))
+    clear_new(ctx, module, app, 2)
+    check("勝って金を受け取った後に1回", app.saves == before + 1 and seen == [5600], (before, app.saves, seen))
+
+    module, ctx, app, calls, duel = contest_ready(roll=0.99)
+    contest_of(module, app)["stake"]["item"] = {
+        "name": "潮鳴りの短剣", "description": "", "item_type": "weapon", "item_sub_type": "small",
+        "item_appearance": "a dagger", "rarity": "rare", "value": 28}
+
+    def maker(name, description, item_type, sub, value, appearance, rarity, obtainer):
+        obtainer.inventory["item_1"] = Item(name, value)
+        return obtainer.inventory["item_1"], "item_1"
+
+    app.generate_item_from_item_data = maker
+    app.save_game = lambda: (seen.append(sorted(app.player.inventory)), setattr(app, "saves", app.saves + 1))
+    before, seen[:] = app.saves, []
+    for number in range(3):
+        clear_new(ctx, module, app, number)
+    check("品を受け取った後に1回", app.saves == before + 1 and seen == [["item_1"]], (before, app.saves, seen))
+
+    for label, spend in (("宿に泊まって", lambda: stay(ctx, app)), ("日を過ごして", lambda: elapse(ctx, app, 7))):
+        module, ctx, app, calls, duel = contest_ready()
+        before = app.saves
+        for _ in range(2):
+            spend()
+        check(label + "も、決着までは保存しない", app.saves == before, (before, app.saves))
+        spend()
+        check(label + "負けて払った後に1回", app.saves == before + 1 and app.player.gold == 4400,
+              (before, app.saves, app.player.gold))
+        check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, duel = contest_ready(CONTEST_STAKE_PERCENT=0)
+    before = app.saves
+    for _ in range(3):
+        stay(ctx, app)
+    check("何も動かなければ保存しない", app.saves == before and contest_of(module, app) is None, (before, app.saves))
+
+
+def scene_suffix_brackets():
+    print("[括弧の入った名前の添え字]")
+    module, ctx, app = ready()
+    app.world.characters["11"].name = "レオン（影）"
+    open_board(ctx, app)
+    for _ in range(3):
+        redraw(ctx, app)
+    texts = [text for text in board_texts(app) if text.startswith("古城")]
+    check("描き直しても狙いの添え字は1つ", len(texts) == 1 and texts[0].count("レオン（影）") == 1
+          and texts[0].startswith("古城（北）の亡霊（"), texts)
+    bucket_of(module, app)["target"] = None
+    redraw(ctx, app)
+    check("狙いが無くなれば剥がれ、題名の括弧は残る", "古城（北）の亡霊" in board_texts(app), board_texts(app))
+
+    module, ctx, app, calls, duel = contest_ready(accept=False)
+    app.world.characters["11"].name = "レオン（影）"
+    calls.accept(app)
+    contest_of(module, app)["current"] = {"quest": "1", "area": "0", "title": "古城（北）の亡霊", "difficulty": 30}
+    open_board(ctx, app)
+    for _ in range(3):
+        redraw(ctx, app)
+    texts = [text for text in board_texts(app) if text.startswith("古城")]
+    check("勝負で挑んでいる添え字も1つ", texts == ["古城（北）の亡霊（レオン（影）が挑んでいる）"], texts)
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_party_rumors():
+    print("[ライバルを仲間にしている間の噂]")
+    module, ctx, app = ready()
+    bucket_of(module, app)["taken"]["1"] = {"area": "0", "title": "昔の依頼", "day": 95, "told": True, "by": "先代の冒険者"}
+    app.game_variables["party"].append("11")
+    check("ほかの人の片付けた依頼は噂になる", "昔の依頼" in (notes_for(app, "10") or ""), notes_for(app, "10"))
+    bucket_of(module, app)["taken"]["1"]["by"] = "冒険者11"
+    check("仲間の片付けた依頼は噂にしない", notes_for(app, "10") is None, notes_for(app, "10"))
+
+
+def scene_contest_hidden_quest():
+    print("[掲示板に出さない依頼は勝負に数えない]")
+    quest_board.reset()
+    try:
+        module, ctx, app, calls, duel = contest_ready(roll=0.99)
+        hidden = ["300"]
+        quest_board.declare_kept_off("336_test", ctx, lambda a: list(hidden))
+        app.world.quests["300"] = quest("300", "0", "裏の仕事", 30)
+        app.current_quest_data = app.world.quests["300"]
+
+        def finish(self):
+            app.current_quest_data = None
+            app.world.quests["300"]["config"]["status"] = "completed"
+            hidden.clear()              # 出さない側の MOD が、終わりの処理の中で記録を片付ける
+        ctx.hook("__main__:QuestEndManager.execute")(finish, QuestEnd(app))
+        contest = contest_of(module, app)
+        check("どちらの件数も動かない", contest["player"] == [] and contest["rival"] == [], contest)
+        clear_new(ctx, module, app, 1)
+        check("掲示板の依頼は数える", len(contest_of(module, app)["player"]) == 1, contest_of(module, app))
+        check("例外が無い", not ctx.errors, ctx.errors)
+    finally:
+        quest_board.reset()
+
+
+def scene_contest_moved_rival():
+    print("[用意した後にライバルが街を移った勝負]")
+    from instantale_modloader import arrivals
+    for by_view in (False, True):
+        arrivals.reset()
+        module, ctx, app, calls, duel = contest_ready(accept=False)
+        app.world.areas["0"].adventurer_npcs.remove("11")
+        app.world.areas["1"].adventurer_npcs.append("11")
+        check("（前提）用意した街は元の街", contest_of(module, app)["area"] == "0", contest_of(module, app))
+        app.player.current_area = app.world.areas["1"]
+        if by_view:
+            calls.hear(app)
+        else:
+            bucket_of(module, app)["topics"] = []
+            chosen = arrive(ctx, app, Facility("g1", "guild", "灰の会館"), area="1")
+            check("（前提）勝負を持ちかけに来る", len(chosen) == 1 and "勝負" in opening(ctx, app), chosen)
+        contest = contest_of(module, app)
+        check("勝負の街は持ちかけた街（{}）".format("画面で聞く" if by_view else "声かけ"),
+              contest["told"] and contest["area"] == "1", contest)
+        check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_returning_flag():
+    print("[依頼の終わりが途切れても、日数を数える・放棄の帰りは数えない]")
+    from instantale_modloader import quest_ends
+
+    def boom(self):
+        raise RuntimeError("検査の例外")
+
+    module, ctx, app, calls, duel = contest_ready()
+    app.current_quest_data = app.world.quests["3"]
+    try:
+        ctx.hook("__main__:QuestEndManager.execute")(boom, QuestEnd(app))
+    except RuntimeError:
+        pass
+    check("例外で終わった依頼は件数に入れない", contest_of(module, app)["player"] == [], contest_of(module, app))
+    elapse(ctx, app, 7)
+    check("その後の日数は数える", len(contest_of(module, app)["rival"]) == 1, contest_of(module, app))
+
+    # 手が空くのを待つ処理を溜めておく（ゲームでは、終わりの処理が全部済んだ後に来る）
+    waiting, real = [], ui.Screen.when_idle
+    ui.Screen.when_idle = lambda self, app, then, **kw: waiting.append(then)
+
+    def settle_down():
+        while waiting:
+            waiting.pop(0)()
+
+    try:
+        module, ctx, app, calls, duel = contest_ready()
+        settle_down()
+        calls.quest_ending()
+        calls.quest_ended(None)
+        elapse(ctx, app, 7)
+        check("app が読めなくても下りる", len(contest_of(module, app)["rival"]) == 1, contest_of(module, app))
+
+        module, ctx, app, calls, duel = contest_ready()
+        settle_down()
+        quest_ends.on_retire("344_test", ctx, after=lambda call: elapse(ctx, app, 14))
+        ctx.hook("__main__:QuestRetireManager.execute")(lambda self: None, types.SimpleNamespace(app=app))
+        quest_ends.off_retire("344_test")
+        settle_down()
+    finally:
+        ui.Screen.when_idle = real
+    check("放棄の帰りの日数は数えない", contest_of(module, app)["rival"] == [], contest_of(module, app))
+    elapse(ctx, app, 7)
+    check("放棄の後の日数は数える", len(contest_of(module, app)["rival"]) == 1, contest_of(module, app))
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_rest_reason():
+    print("[休んでいる訳]")
+    module, ctx, app, calls, duel = contest_ready(accept=False)
+    window, rivalry = module_part(module, "window"), module_part(module, "rivalry")
+    story = module_part(module, "reckoning").showdown._window()["stories"][module.OWNER + ":reckoning"][1].env
+    bucket = bucket_of(module, app)
+    bucket["rival"]["intro_told"] = True
+    story.beaten(app, "11")
+    model = calls.model_of(app)
+    check("対決で負けた休みは、しくじりと書かない", model["away"] == 30 and model["away_failed"] is False, model)
+    bucket["failure"] = {"quest": "1", "area": "0", "title": "古城", "day": 90, "told": True, "until": 120}
+    check("前のしくじりの記録が残っていても同じ", calls.model_of(app)["away_failed"] is False)
+    check("しくじりの休みと取り違えて本人に渡さない", "しくじって怪我" not in (notes_for(app, "11") or ""), notes_for(app, "11"))
+    bucket["away_until"] = 120
+    check("しくじった休みは今までどおり", calls.model_of(app)["away_failed"] is True
+          and "しくじって怪我" in notes_for(app, "11"), notes_for(app, "11"))
+    check("休む日の無い記録も、しくじりの休みと読む", rivalry.resting_failure(
+        {"away_until": 120, "failure": {"day": 90}}, 100) == {"day": 90})
+    with i18n.override("en"):
+        check("文に訳がある", window.t(window.MOVE_BEATEN, days=3) == "Hurt and resting for about 3 more days.",
+              window.t(window.MOVE_BEATEN, days=3))
+
+    module, ctx, app = ready(roll=0.99)
+    open_board(ctx, app)
+    elapse(ctx, app, 45)
+    bucket = bucket_of(module, app)
+    check("しくじりに休む日を控える", bucket["failure"]["until"] == bucket["away_until"], bucket["failure"])
+
+
+def scene_tool_text():
+    print("[設定画面の説明と設定の数]")
+    with io.open(os.path.join(MOD_DIR, "tool.py"), encoding="utf-8") as fh:
+        source = fh.read()
+    with io.open(os.path.join(MOD_DIR, "mod.json"), encoding="utf-8") as fh:
+        declared = json.load(fh)["settings"]
+    check("冒頭の件数が宣言と同じ", "宣言の設定は {} 項目".format(len(declared)) in source, len(declared))
+    check("話の種の説明に「指名された」がある", "初対面・指名された・先を越した" in source)
+    check("設定の注記にも指名がある", "指名" in declared["APPROACH_CHANCE_PERCENT"]["note"]["ja"],
+          declared["APPROACH_CHANCE_PERCENT"]["note"])
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     scene_pure()
@@ -2117,7 +2447,10 @@ def main():
     scene_redraw()
     for scene in (scene_contest_pure, scene_contest_offer, scene_contest_run, scene_contest_end, scene_contest_llm,
                   scene_contest_english, scene_many_pure, scene_many_older_save, scene_pick,
-                  scene_many_contest, scene_many_view, scene_many_rounds, scene_many_stop):
+                  scene_many_contest, scene_many_view, scene_many_rounds, scene_many_stop,
+                  scene_other_playthrough, scene_contest_saved, scene_suffix_brackets, scene_party_rumors,
+                  scene_contest_hidden_quest, scene_contest_moved_rival, scene_returning_flag, scene_rest_reason,
+                  scene_tool_text):
         scene()
     print()
     if failures:

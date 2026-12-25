@@ -113,7 +113,7 @@ You won the contest with <name> (3 to 1). As promised, <name> handed you "<item>
 
 - The first to clear 3 quests (setting) wins.
   Any board quest counts as one, whatever the town and however easy.
-  Story quests do not count
+  Story quests, and quests that never appear on the board (such as the back-room jobs of `336_crime_overhaul`), do not count
 - The rival proposes it when you enter the guild of the town the rival is in.
   "Talk about the contest" appears in the conversation, and pressing it opens the contest screen.
   The screen also opens from the guild choice "Contest with <name>" and from "Contest with the Rival" in the list at the bottom left
@@ -121,7 +121,7 @@ You won the contest with <name> (3 to 1). As promised, <name> handed you "<item>
   Declining costs nothing
 - The rival makes one attempt each time you clear a quest and each time you stay at an inn.
   Days that pass in other ways, such as traveling between towns, give one attempt per 7 days.
-  The days taken to return from a quest (`344_quest_return_days`) do not count
+  The days taken to return from a quest (`344_quest_return_days`) do not count, whether you finished it or gave it up
 - The quest is chosen from the boards of the town you are in and the town where the contest was proposed.
   If nothing is left there, the rival takes work that is not on the board (escorts, watches and so on).
   The quest being attempted shows "<name> is on it" on the board
@@ -345,4 +345,4 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 | An adventurer who should be in the list does not show under "Choose a rival" | Companions, the dead, and people away on a journey or resting are not shown |
 | No one appears after picking another rival | If all adventurers have been dropped, the log says `no adventurer is left to choose` and you stay without a rival. Name one under "Choose a rival" to bring them back |
 
-<!-- ja-source: 0=da39a3ee5e 1=2e978d1793 2=1de7a0f8ce 3=af375d9f0c 4=d41ba323e8 5=1b9ec74f79 6=afb2f12cc7 7=24c4b6d7c4 8=04dfcd552b 9=f53dfaf316 10=585efe5b31 11=2e3f7d179f 12=4498ee444a -->
+<!-- ja-source: 0=da39a3ee5e 1=2e978d1793 2=1de7a0f8ce 3=af375d9f0c 4=b8eb6ce83e 5=1b9ec74f79 6=afb2f12cc7 7=24c4b6d7c4 8=04dfcd552b 9=f53dfaf316 10=585efe5b31 11=2e3f7d179f 12=4498ee444a -->

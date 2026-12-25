@@ -12,6 +12,8 @@
   自由入力の戦闘 … 受けて立ったときと同じく、相手の強さを揃え、仲間の離脱と敵対を反映する
   去らせる     … 支払いと知らせは会話を閉じた後。待つ間に別のセーブを読み込んだら何も起こさない
   負け         … かつての仲間は1度だけ見逃す。2度目は止めない（ゲームオーバー）
+  寝返りへの負け … 相手を倒した後で寝返った仲間に負けたら、相手に負けたことにしない。相手は休む
+  加入した相手 … 会話中に相手がパーティに入っても、同行者のまま敵になることは無い
   敵の率       … 敵に回った仲間の体力は元のまま
   閉じ方       … 次の場面へ進まない処理の後は、選択肢を描き直す。戦わずに済めば、相手の側に付くと決めた仲間も離れるだけ
   次の場面     … 待機表示を解いてから始め、元の選択肢を描き直さない
@@ -395,6 +397,31 @@ def main():
     req = types.SimpleNamespace(app=app, result={"process": [battle("人物1")], "finished": False})
     tools.take_over(req)
     check("別の相手との会話なら触らない", not fought and len(req.result["process"]) == 1)
+    print("会話中に相手がパーティに入る")
+    app.in_conversation = "1"
+    join = lambda name: {"type": "join_to_player_party", "target": name}  # noqa: E731
+    for form, build in forms.items():
+        row = begin("1")
+        row["last_id"] = 121
+        PEOPLE["122"].config.clear()
+        req = types.SimpleNamespace(app=app, result=build({"think": "", "narration": "", "finished": False, "process": [
+            join("人物1"), join("似せた人物"), join("人物5"), say, battle("似せた人物")]}))
+        tools.take_over(req)
+        got = showdown.llm.as_dict(req.result)["process"]
+        check("{}: 相手の加入だけを抜き、ほかの人物の加入は残す".format(form),
+              [showdown.frames.field(step, "target") for step in got] == ["人物5", None], got)
+        showdown.finish(app)
+    tools.fight = saved_fight
+    began, saved_entry, saved_cls = [], showdown._Tools.end_entry_of, ui.cls_of
+    showdown._Tools.end_entry_of, ui.cls_of = lambda self, a: {}, lambda name: lambda a, kind, foes: list(foes)
+    tools.screen.start_phase = lambda a, phase, text: began.append((phase, list(NOW["party"])))
+    try:
+        NOW["party"] = ["1", "5"]
+        begin("1")
+        tools.fight(app)
+        check("先の返事で加わっていた相手は、隊から外してから戦う", began == [(["1"], ["5"])], began)
+    finally:
+        showdown._Tools.end_entry_of, ui.cls_of = saved_entry, saved_cls
     tools.fight = saved_fight
     showdown.finish(app)
     del PEOPLE["120"], PEOPLE["122"]
@@ -419,6 +446,43 @@ def main():
     tools.battle_built(types.SimpleNamespace(app=app, enemy_type="specific", enemy_content=["4"]))
     check("仲間だったことの無い冒険者は、1度目から止めない", tools.fallen(app) is None)
     check("対決の外の負けには口を出さない", tools.fallen(app) is None)
+
+    print("相手を倒した後、敵に回った仲間に負ける")
+    for spares, last in ((True, False), (False, False), (True, True)):
+        for key in ("3", "4"):
+            absences.end(app, key)
+            PEOPLE[key].config["is_dead"], PEOPLE[key].current_hp = False, 50
+        lost, story.lost = [], lambda a, r: lost.append(1)
+        story.spares, story.slays = lambda a, r: spares, lambda a, r: last
+        row = begin("3")
+        tools.battle_built(types.SimpleNamespace(app=app, enemy_type="specific", enemy_content=["3", "4"]))
+        PEOPLE["3"].current_hp, PEOPLE["3"].config["is_dead"] = 0, True
+        del story.log[:], tools.screen.said[:]
+        answer = tools.fallen(app)
+        name = "生き延びる対決={} 命懸け={}: ".format(spares, last)
+        if spares:
+            check(name + "終了処理が保存する前に、死亡の印を外す", npcs.is_dead(PEOPLE["3"]) is last)
+            answer["then"](app)
+            check(name + "相手に負けたことにせず、相手は休む", not lost and story.log == ["escaped"]
+                  and absences.is_away(app, "3") is not last and npcs.is_dead(PEOPLE["3"]) is last
+                  and not absences.is_away(app, "4") and showdown.active(app) is None, (lost, story.log))
+            check(name + "見逃したのは寝返った仲間", tools.screen.said == ["人物4は倒れた主人公にとどめを刺さず、去っていった。"],
+                  tools.screen.said)
+        else:
+            check(name + "ゲームオーバー", answer is None and not lost and showdown.active(app) is None)
+        del story.lost, story.spares, story.slays
+    PEOPLE["3"].config["is_dead"] = False
+    absences.end(app, "3")
+
+    print("切った後の登録")
+    combat, lifecycle = showdown.combat, showdown.sys.modules["instantale_modloader"]._lifecycle
+    combat.declare_enemy(combat.ENEMY_HP, lambda a, enemy: 300, owner=showdown.OWNER)
+    combat.declare_enemy(combat.ENEMY_HP, lambda a, enemy: 200, owner="319_x")
+    check("今の世代で使っていれば残す", not lifecycle._forget_stale_showdown("g") and showdown.OWNER in combat.owners())
+    check("今の世代で使う MOD が無ければ、敵の率の登録を外す", lifecycle._forget_stale_showdown("h")
+          and combat.owners() == ["319_x"] and showdown._window()["tools"] is None, combat.owners())
+    combat.forget("319_x")
+    showdown._window()["tools"] = tools
 
     print("敵の率")
     row = begin("3")

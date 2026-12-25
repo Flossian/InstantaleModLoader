@@ -38,7 +38,7 @@ from . import adventurers
 #: 画面の文（ボタン・押した字・物語欄の行）の翻訳関数（TECH.md §5.17）。プロンプトと照合の文は通さない。
 t = i18n.translator(__file__)
 
-ARRIVAL_PRIORITY = 20           # 300（0）・911（10）より先に呼び止める
+ARRIVAL_PRIORITY = 20           # 300（0）・354（10）より先に呼び止める
 CLAIM_PRIORITY = 50             # 刺客との会話は「受けて立つ」だけ（窓口 `choices` の `claim`）
 FIGHT_LABEL = i18n.mark("受けて立つ")
 FIGHT_CHOICE = i18n.mark("{name}の挑戦を受けて立つ")

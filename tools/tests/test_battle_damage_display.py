@@ -416,12 +416,14 @@ check("その後の変化は取りこぼさない",
 
 print("=== 戦闘の決着で元の値へ戻した相手 ===")
 # 窓口 showdown は、決着のときに上乗せした最大体力ごと元へ戻してから場から外す
-for title, max_hp, count in (("最大体力ごと戻して場を去った差は出さない", 10, 0),
-                             ("最大体力が同じなら、場を去る前のダメージは出す", 34, 1)):
+for title, hp, max_hp, count in (("最大体力ごと戻して場を去った差は出さない", 10, 10, 0),
+                                 ("最大体力が同じなら、場を去る前のダメージは出す", 10, 34, 1),
+                                 ("手当てをして場を去った分は、回復と出さない", 34, 34, 0)):
     app, ctx, mod = setup()
-    manager = strike(app)
+    manager = strike(app, (enemy(app), 20))
+    app.texts.clear()
     foe = enemy(app)
-    foe.current_hp, foe.max_hp = 10, max_hp
+    foe.current_hp, foe.max_hp = hp, max_hp
     app.current_enemy_dict.pop("0")
     manager.check_battle_end()
     check(title, len(mod_lines(app)) == count, app.texts)

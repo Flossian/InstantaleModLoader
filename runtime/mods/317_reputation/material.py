@@ -149,7 +149,7 @@ def _number(value):
 
 
 def quest_difficulty(quest):
-    """依頼の難易度（GAME.md の初期依頼の表。1〜76、`923_` 併用ならその上も）。読めなければ `None`。"""
+    """依頼の難易度（GAME.md の初期依頼の表。1〜76、品の価値の上限を広げる MOD があればその上も）。読めなければ `None`。"""
     return _number(ui.quest_value(quest, "difficulty"))
 
 

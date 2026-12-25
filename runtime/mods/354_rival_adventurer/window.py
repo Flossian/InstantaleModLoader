@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """ライバルとの勝負の画面を描く（Kivy）。中身は `view.build` が組んだものをそのまま描く。
 
-部品はローダの `panels`（`902_` の捜査手帳と同じ作り）。左に相手の立ち絵と態度、中に両者の進み具合・
+部品はローダの `panels`。左に相手の立ち絵と態度、中に両者の進み具合・
 ライバルの次の動き・一言、右に賭けたもの・これまでの勝負・押せる項目を並べる。
 ライバルが2人以上なら、立ち絵の上に顔を並べ、押した人の中身に切り替える。
 """
@@ -56,6 +56,7 @@ MOVE_FAST = i18n.mark("日を過ごさずに{goal}件続けて片付ければ、
 MOVE_TARGET = i18n.mark("狙っている依頼　")
 MOVE_TARGET_DAYS = i18n.mark("　あと{days}日")
 MOVE_AWAY = i18n.mark("しくじって怪我を負い、あと{days}日ほど休んでいる。")
+MOVE_BEATEN = i18n.mark("怪我を負い、あと{days}日ほど休んでいる。")
 MOVE_NONE = i18n.mark("いまは狙っている依頼は無い。")
 MOVE_WAIT = i18n.mark("次の勝負を持ちかけてくるのは、早くても{days}日後。")
 MOVE_SOON = i18n.mark("次の勝負の話は、{area}のギルドで。")
@@ -369,7 +370,7 @@ def open_window(app, model, *, on_accept, on_decline, on_quit, on_ask, on_board,
                 body.add_widget(pieces(kit, (t(MOVE_TARGET), panels.DIM), (target["title"], panels.TEXT),
                                        (t(MOVE_TARGET_DAYS, days=target["days"]), panels.DIM)))
             elif data["away"]:
-                body.add_widget(prose(kit, t(MOVE_AWAY, days=data["away"]), panels.BODY))
+                body.add_widget(prose(kit, t(MOVE_AWAY if data["away_failed"] else MOVE_BEATEN, days=data["away"]), panels.BODY))
             else:
                 body.add_widget(kit.label(t(MOVE_NONE), panels.BODY))
             area = data["home"] or t(HOME_FALLBACK)

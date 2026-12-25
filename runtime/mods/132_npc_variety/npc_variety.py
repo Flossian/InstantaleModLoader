@@ -1008,11 +1008,18 @@ def apply(ctx):
                                lambda lang: twist_rules.LIMITS.get(lang, twist_rules.LIMITS["en"]), write)
 
     def world_of(kind, text, lang, app):
-        """この頼みのワールドの表。概要は町ならプロンプトから、単体なら遊んでいるワールドから読む。"""
+        """この頼みのワールドの表。概要は町ならプロンプトから、単体なら遊んでいるワールドから読む。
+
+        町のプロンプトから読めない時は、遊んでいるワールドの表を使わない（一括生成では別のワールドの町を作る）。
+        同梱の句で作り、遊んでいるワールドの概要は、子どもに見える句を引かないかの判断にだけ使う。
+        """
         overview = worldfit.overview_of(text, lang) if kind == "town" else ""
         try:
-            return worlds.fit(overview or (ui.world_overview(app) if app is not None else ""), lang, app,
-                              enabled=WORLD_FIT, wait=kind == "town")
+            playing = ui.world_overview(app) if app is not None and not overview else ""
+            if kind == "town" and not overview:
+                write("[WORLD] 町のプロンプトから世界の概要を読めない。同梱の句で作る")
+                return worldfit.Fit(None, playing)
+            return worlds.fit(overview or playing, lang, app, enabled=WORLD_FIT, wait=kind == "town")
         except Exception:
             # ワールドの表のために NPC の生成を落とさない
             ctx.log_exc("npc variety: could not read the table for this world; using the bundled phrases")

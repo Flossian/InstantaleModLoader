@@ -70,7 +70,7 @@ Accept the challenge / Talk them out of it / Pay more than their fee (9,436G)
 ```
 
 - Those chosen are adventurers within 10 levels of the protagonist, and former companions (of any level). Besides members of that faction, adventurers who merely obey it or do not care about it also come as hired hands. If no one fits, a new assassin is created as usual
-- Adventurers who secretly resent that faction, members of other factions, companions with you now, your family, and the rival of `911_rival_adventurer` do not come
+- Adventurers who secretly resent that faction, members of other factions, companions with you now, your family, and the rival of `354_rival_adventurer` do not come
 - They appear with the same strength as the protagonist (or their own, if they were already stronger). HP and blow follow the same settings as the usual assassins
 - `Talk them out of it` and `Pay more than their fee` appear only for a former companion. The chance of talking them out of it depends on that person's affinity and how you parted (5 to 80%), and you can try it only once
 - Someone who left with a grievance under `336_crime_overhaul` is not moved by money
@@ -137,4 +137,4 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=751ff534e6 4=ee5bd4f4f2 5=3181e45b2f 6=e4e8ef05e2 7=3cbca6ba08 8=9736014bc7 9=34647ef447 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=751ff534e6 4=884bd6e1ad 5=3181e45b2f 6=e4e8ef05e2 7=3cbca6ba08 8=9736014bc7 9=34647ef447 -->

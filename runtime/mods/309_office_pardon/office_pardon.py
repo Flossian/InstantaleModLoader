@@ -131,8 +131,8 @@ BUSY_FLAGS = ui.BUSY_FLAGS
 FACILITY_MARK = "MovePhaseManager"
 
 
-money = ui.money          # 金額の表示（`902_` と共有）
-coins = ui.rewrite_coins  # 通貨の表記を今の表記へ（`130_`。`902_` と共有）
+money = ui.money          # 金額の表示
+coins = ui.rewrite_coins  # 通貨の表記を今の表記へ（`130_`）
 
 # 上の文言は素のゲームの言い方（`ゴールド` / `G`）で書いてある。
 # 画面へ出す直前に `coins()` を通すので、`130_` が表記を差し替えていれば

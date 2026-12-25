@@ -202,6 +202,9 @@ id が毎回同じ名前になる**。
 素データと、もう組み立てられた `Character` の両方を直す。
 
 - 名前がほかの語の一部になっている所は替えない（前後に同じ種類の字が続く所。`NAME_RUN`）。敬称が続く所は替える
+- 別の人物の名前の一部になっている所も替えない。同じ名簿に古い名前を含む名前の人物が居れば、その全名の所を避ける。
+  名簿に居なくても、姓名や二つ名に見える形は避ける（前後に `・` `＝` で名前が続く、直前が `」`、直後が `「`、
+  英語で大文字で始まる語が隣にある）。英語の敬称（`TITLES`）と文頭の語は隣にあっても替える
 - 同じ町に古い名前の人物がほかにも居る時は、どちらを指すか決められないので触らない
 - 平仮名だけの名前は、助詞や別の語と見分けられないので触らない
 
@@ -254,6 +257,13 @@ TEXT_FIELDS = ("profile", "personality")
 NAME_RUN = ("\u30a0-\u30fa\u30fc-\u30ff", "\u3400-\u9fff\u3005", "A-Za-z0-9\u00c0-\u024f\u0400-\u04ff")
 #: 名前の後ろに続いていても、名前の一部とはみなさない語。
 HONORIFICS = "(?:様|殿|氏|家|達|先生|親方|自身|本人|以外)"
+#: 名前の前にあっても、別の人物の名前の一部とはみなさない英語の敬称（大文字で始まる）。
+TITLES = frozenset(("Mr", "Mrs", "Ms", "Miss", "Sir", "Madam", "Lady", "Lord", "Dame", "Master", "Mistress", "Captain",
+                    "Father", "Mother", "Brother", "Sister", "Uncle", "Aunt", "Old", "Young", "Elder", "King", "Queen",
+                    "Prince", "Princess", "Doctor", "Dr"))
+#: 名前のすぐ前・すぐ後ろの、空白で区切られた語。
+WORD_BEFORE = re.compile(r"([^\W\d_][\w'\u2019-]*)\.? \Z")
+WORD_AFTER = re.compile(r" ([^\W\d_])")
 
 
 def name_pattern(name):
@@ -265,7 +275,38 @@ def name_pattern(name):
     last = next((run for run in NAME_RUN if re.match("[{}]".format(run), name[-1])), None)
     if first is None or last is None:
         return None
-    return re.compile("(?<![{}]){}(?={}|(?![{}]))".format(first, re.escape(name), HONORIFICS, last))
+    runs = "".join(NAME_RUN)
+    return re.compile("(?<![{first}])(?<![{runs}][・＝])(?<![」』]){name}(?![「『])(?![・＝][{runs}])(?={honor}|(?![{last}]))".format(
+        first=first, runs=runs, name=re.escape(name), honor=HONORIFICS, last=last))
+
+
+def beside_capital(text, start, end):
+    """`text[start:end]` の隣に、大文字で始まる語が空白を挟んで続くか（英語の姓名や地名の一部）。敬称と文頭の語は除く。"""
+    after = WORD_AFTER.match(text, end)
+    if after is not None and after.group(1).isupper():
+        return True
+    before = WORD_BEFORE.search(text[:start])
+    if before is None or not before.group(1)[0].isupper() or before.group(1) in TITLES:
+        return False
+    lead = text[:before.start(1)].rstrip()
+    return bool(lead) and lead[-1] not in ".!?:;\"\u201c\u201d。！？"
+
+
+def replace_name(text, old, new, others=()):
+    """文の中の `old` を `new` に替える。`others`（`old` を含む別の人物の名前）の所は替えない。"""
+    pattern = name_pattern(old)
+    if pattern is None:
+        return text
+    keep = "|".join(re.escape(name) for name in sorted(others, key=len, reverse=True))
+    if keep:
+        pattern = re.compile("(?P<other>{})|{}".format(keep, pattern.pattern))
+
+    def swap(found):
+        if (keep and found.group("other")) or beside_capital(text, found.start(), found.end()):
+            return found.group(0)
+        return new
+
+    return pattern.sub(swap, text)
 
 
 def area_of(entry):
@@ -275,22 +316,33 @@ def area_of(entry):
     return None if area is None else str(area)
 
 
-def rename_in_texts(npcs, cid, old, new):
-    """`npcs`（id を鍵に持つ素データ）で、`cid` と同じ町の人物の文の中の `old` を `new` に替える。替えた人物の id。"""
-    pattern = name_pattern(old)
+def longer_names(npcs, cid, old):
+    """`npcs` の、`cid` 以外の人物の名前のうち `old` を含む長い名前。"""
+    names = (entry.get("name") for other, entry in list(npcs.items()) if isinstance(entry, dict) and str(other) != str(cid))
+    return {name for name in names if isinstance(name, str) and old in name and name != old}
+
+
+def rename_in_texts(npcs, cid, old, new, only=None):
+    """`npcs`（id を鍵に持つ素データ）で、`cid` と同じ町の人物の文の中の `old` を `new` に替える。替えた人物の id。
+
+    `only` を渡すと、その id の人物の文だけを直す。
+    """
     me = npcs.get(cid, npcs.get(str(cid)))
     area = area_of(me)
-    if pattern is None or area is None:
+    if name_pattern(old) is None or area is None:
         return []
     rows = [(other, entry) for other, entry in list(npcs.items()) if area_of(entry) == area]
     if any(entry.get("name") == old and str(other) != str(cid) for other, entry in rows):
         return []
+    others = longer_names(npcs, cid, old)
     touched = []
     for other, entry in rows:
+        if only is not None and str(other) != str(only):
+            continue
         for field in TEXT_FIELDS:
             text = entry.get(field)
             if isinstance(text, str) and old in text:
-                fixed = pattern.sub(lambda _found: new, text)
+                fixed = replace_name(text, old, new, others)
                 if fixed != text:
                     entry[field] = fixed
                     touched.append(str(other))
@@ -825,9 +877,10 @@ def apply(ctx):
 
     def rewrite_texts(app, cid, old, new):
         """同じ町の人物の文の中の古い名前を直す（docstring の節）。組み立て済みの人物も直す。直した人数。"""
-        touched = set()
+        touched, others = set(), set()
         for npcs in npc_tables(app):
             touched.update(rename_in_texts(npcs, cid, old, new))
+            others |= longer_names(npcs, cid, old)
         if not touched:
             return 0
         world = frames.attr(app, "world", None)
@@ -835,21 +888,21 @@ def apply(ctx):
         people = list(people.values()) if isinstance(people, dict) else list(people or ())
         for person in people:
             if str(frames.attr(person, "id", None)) in touched:
-                rewrite_own_texts(person, old, new)
+                rewrite_own_texts(person, old, new, others)
         return len(touched)
 
-    def rewrite_own_texts(target, old, new):
-        """1人の `Character` か、ゲームから渡された素データの写しの文を直す。"""
-        pattern = name_pattern(old)
-        for field in TEXT_FIELDS if pattern is not None else ():
-            text = target.get(field) if isinstance(target, dict) else frames.attr(target, field, None)
-            if not isinstance(text, str) or old not in text:
-                continue
-            fixed = pattern.sub(lambda _found: new, text)
-            if isinstance(target, dict):
-                target[field] = fixed
-            else:
-                setattr(target, field, fixed)
+    def rewrite_own_texts(person, old, new, others):
+        """組み立て済みの1人（`Character`）の文を直す。"""
+        for field in TEXT_FIELDS:
+            text = frames.attr(person, field, None)
+            if isinstance(text, str) and old in text:
+                setattr(person, field, replace_name(text, old, new, others))
+
+    def rewrite_copy(app, cid, value, old, new):
+        """ゲームから渡された辞書が素データの写しなら、その文も直す。素データそのものなら、もう直っている。"""
+        tables = npc_tables(app) if app is not None else []
+        if tables and not any(npcs.get(str(cid)) is value for npcs in tables):
+            rename_in_texts(dict(tables[0], **{str(cid): value}), cid, old, new, only=cid)
 
     def clash_with(key, cid, roster=None):
         """名簿（既定は今の世界の控え `known`）の中で `key` と同じ人に見える相手。無ければ None。
@@ -1013,6 +1066,7 @@ def apply(ctx):
                         # 渡された辞書と、素データの辞書の両方を直す。
                         # 同じ辞書のこともあるが、二重に書いても結果は変わらない。
                         value["name"] = fresh
+                        rewrite_copy(app, character_id, value, name, fresh)
         except Exception:
             # 名前のために NPC の生成を落とさない。
             ctx.log_exc("npc name: could not check {!r}".format(character_id))
@@ -1097,6 +1151,13 @@ def apply(ctx):
             key = canonical(name) if isinstance(name, str) else ()
             if key:
                 roster[str(cid)] = (key, name)
+        # まだ裁いていない新顔の名前。付け直す先に選ぶと、後でその新顔が重複になる
+        waiting = {}
+        for cid in fresh_ids:
+            name = npcs[cid].get("name") if isinstance(npcs.get(cid), dict) else None
+            key = canonical(name) if isinstance(name, str) else ()
+            if key:
+                waiting[str(cid)] = (key, name)
         fixed = 0
         for cid in sorted(fresh_ids, key=lambda value: (len(str(value)), str(value))):
             entry = npcs.get(cid)
@@ -1104,8 +1165,13 @@ def apply(ctx):
             key = canonical(name) if isinstance(name, str) else ()
             if not key:
                 continue
+            waiting.pop(str(cid), None)
             found = clash_with(key, cid, roster)
-            fresh = rename_to(name, cid, entry, roster) if (ALWAYS_RENAME or found is not None) else None
+            fresh = None
+            if ALWAYS_RENAME or found is not None:
+                # 新顔の名前まで避けると残らないときは、裁き終えた人だけを避ける
+                fresh = (rename_to(name, cid, entry, dict(waiting, **roster))
+                         or rename_to(name, cid, entry, roster))
             if fresh is None:
                 roster[str(cid)] = (key, name)
                 if found is not None:

@@ -19,7 +19,6 @@ from instantale_modloader import i18n, items
 #: レア度の倍率。exe の定数の並び（common の後に 1.05 / 1.1 / 1.2 / 1.33 / 1.44）。
 #: 実測で合ったのは common・rare・mythic（GAME.md §2.13.4）。ほかは並びからの推定。
 RARITY_MULT = {"common": 1.0, "rare": 1.05, "magical": 1.1, "epic": 1.2, "legendary": 1.33, "mythic": 1.44}
-RARITIES = ("common", "rare", "magical", "epic", "legendary", "mythic")
 
 #: 鍛えられる品の種類と、書き換える数の名前（品の `attributes` の鍵。画面に出すときだけ `t()` で引く）。
 STAT_KEYS = {"weapon": i18n.mark("攻撃力"), "wearable": i18n.mark("防御力")}

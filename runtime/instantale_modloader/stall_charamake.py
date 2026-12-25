@@ -20,6 +20,7 @@ import sys
 from . import frames, log, log_exc, ui
 
 STORY_APP = "scripts.create_world:StoryApp"
+STORY_APP_CLS = STORY_APP.split(":")[1]
 #: 欄の文を「…」に書き換える動き（一定の間隔で呼ばれる）。
 ANIMATION_TARGET = STORY_APP + "._update_loading_animation"
 
@@ -116,12 +117,29 @@ def hush():
         note.parent.remove_widget(note)
 
 
-def recover(app, target, reason):
-    """死んだスレッドの欄を戻し、理由を絵の欄に出す。戻せたら真。メインスレッドで呼ぶ。"""
+def story_of(tb):
+    """死んだスレッドを走らせていた作成画面（`StoryApp`）。トレースバックに居なければ None。"""
+    while tb is not None:
+        found = tb.tb_frame.f_locals.get("self")
+        if type(found).__name__ == STORY_APP_CLS:
+            return found
+        tb = tb.tb_next
+    return None
+
+
+def recover(app, target, reason, failed=None):
+    """死んだスレッドの欄を戻し、理由を絵の欄に出す。戻せたら真。メインスレッドで呼ぶ。
+
+    `failed` は死んだスレッドの作成画面（`story_of`）。作成画面を開き直した後に前の画面のスレッドが死んだのなら、
+    いまの画面は動いているので触らない。
+    """
     page, state = screen(app), _state()
     story = state["story"]
     if page is None or story is None:
         log("stall guard: no character creation screen to recover ({})".format(target), level="WARN")
+        return False
+    if failed is not None and failed is not story:
+        log("stall guard: {} died on a character creation screen that is already closed".format(target))
         return False
     names = THREADS[target]
     if names is None:

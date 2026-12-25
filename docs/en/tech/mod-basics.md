@@ -53,7 +53,7 @@ The local file may also be placed in `state\<that MOD>\` (`111_`).
 
 When you add a default file or change its contents, also fix the following.
 
-- Add the hash of the contents in the next version you distribute to `SHIPPED_DEFAULTS` in `tools/gui.py`. The GUI update compares against these hashes, and if the default file itself was edited, renames it to the local name before overwriting, so that it is kept. If you forget, `test_update.py` fails
+- Add the hash of the contents in the next version you distribute to `SHIPPED_DEFAULTS` in `tools/gui_update.py`. The GUI update compares against these hashes, and if the default file itself was edited, renames it to the local name before overwriting, so that it is kept. If you forget, `test_update.py` fails
 - Add the local name to `/XF` in `make_dist.bat` and to `.gitignore`. If you forget, `test_llm_prompt_replace.py` fails
 
 ### When renaming the folder of a distributed MOD
@@ -223,4 +223,4 @@ Only `entry` is required.
 Metadata is written in JSON rather than in Python variables so that the GUI can build the list without running any MOD code.
 Disabled MODs and MODs that fail to load are also listed with their names.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.1=d45d5e4d7f 2:3.1.1=45813e3030 3=41350fea4e 4=258406eab0 5=0a11ee35fd 6:3.1.1.1=2c6dc4afbb 7:3.1.2=f70d712b10 8:3.1.3=2747855897 9:3.1.4=2f800e430b 10:3.1.5=3050daa5a9 11:3.1.6=878b09366d -->
+<!-- ja-source: 0=da39a3ee5e 1:3.1=d45d5e4d7f 2:3.1.1=45813e3030 3=41350fea4e 4=6805ab4741 5=0a11ee35fd 6:3.1.1.1=2c6dc4afbb 7:3.1.2=f70d712b10 8:3.1.3=2747855897 9:3.1.4=2f800e430b 10:3.1.5=3050daa5a9 11:3.1.6=878b09366d -->

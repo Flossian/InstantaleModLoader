@@ -187,11 +187,12 @@ A building you have never collected from shows "nothing collected yet", and the 
 ## Not kept in the save
 
 Neither the buildings nor the keeper are written to the save.
-The records are split into three.
+The records are split into four.
 
 | File | Contents |
 | --- | --- |
 | `state\facility_investment\<世界名×主人公名>.json` | The investment ledger (what was built on which land, and when you collected) |
+| `state\facility_investment\<世界名×主人公名>.history.json` | The ledgers from before you went back to an earlier save (up to 8; not created if you never went back) |
 | `state\modfacility\<世界名×主人公名>.json` | The buildings themselves (held by the loader) |
 | `state\modnpc\<世界名×主人公名>.json` | The keeper (held by the loader) |
 
@@ -200,13 +201,19 @@ So when you build and when you collect takings, the game's own save runs right a
 (if you finish without saving, you end up with a building you have not paid for, or takings that vanished while only the collection day advanced).
 If the payment could not be deducted, nothing is built, and if the takings could not be handed over, the collection day does not advance.
 
+When you go back to an earlier save, buildings built after that save's day disappear and the collection days move back too.
+The ledger from before you went back is kept, so the buildings return when you go back to the later save.
+Which ledger is used depends on the modification time of the save file.
+A save copied in a way that changes its modification time cannot be told apart; the current ledger is used, with only what happened after the save's day removed.
+
 If you remove the MOD, the town stays as it was. Neither the buildings, the keeper, nor the roads leading to them remain.
 If you save inside a building and then remove the MOD, play resumes at the town entrance.
 
 There is one record per world × protagonist. If the protagonist dies and you create a new protagonist in the same world,
 the game resets the world and rebuilds it. The previous protagonist's buildings and keepers do not appear for the new protagonist.
-If you restore the previous protagonist's save from a backup, the buildings and the keepers come back (the record was not deleted).
-Only when you recreate a protagonist with the same name do the previous protagonist's buildings carry over.
+They are not carried over even when you recreate one with the same name.
+The previous protagonist's records are not deleted but moved to `state\_retired\`.
+If you restore the previous protagonist's save from a backup, also move those records back to their original folders under `state\`, and the buildings and the keepers come back.
 
 The settings are edited on the bundled screen (`tool.py`) opened from `Settings…` on the loader's settings screen.
 It is a table with the types as rows and the construction cost, daily takings, and smallest size as columns, and the amounts for a City and Finest are shown next to it.
@@ -239,4 +246,4 @@ The five shared items are on the same screen. They apply in every world (there a
 | The red dot did not appear even though the storage limit was reached | The `full:` line in the same log. The dot is checked when the choices are rebuilt (when the screen returns after travel or a stay) and when loading a save finishes |
 | You want to redo the ledger | Delete `state\facility_investment\<世界名×主人公名>.json`. The buildings and keepers disappear when you load again (the loader's records do not go through `unregister`, so also delete the same-named files in `state\modfacility\` and `state\modnpc\`) |
 
-<!-- ja-source: 0=da39a3ee5e 1=ddea15e52f 2=b611e621eb 3=a95c7de2cc 4=4ade7b1cfa 5=f8fd71d51d 6=77ec8bb7fe 7=4242e1f160 8=20153417dd 9=38aab6de55 10=8d19bd2ba9 11=e70f08964a -->
+<!-- ja-source: 0=da39a3ee5e 1=ddea15e52f 2=b611e621eb 3=a95c7de2cc 4=4ade7b1cfa 5=f8fd71d51d 6=77ec8bb7fe 7=4242e1f160 8=20153417dd 9=38aab6de55 10=5d6aa28838 11=e70f08964a -->

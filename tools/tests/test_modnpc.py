@@ -634,8 +634,8 @@ def check_load_order(state_root):
     def register():
         return modnpc.register(owner, key="keeper-5-1", fields={"name": "主人"})
 
-    def load(player, inside, before=None, fail=False):
-        """`player` の周回を読む。`inside` なら MOD の `spawn` は `orig` の中で走る。"""
+    def load(player, inside, before=None, fail=False, given=True):
+        """`player` の周回を読む。`inside` なら MOD の `spawn` は `orig` の中で走る。`given` が偽なら `spawn` に世界を渡さない。"""
         save = {"npcs": {"7": {"name": "宿の主"}}, "world_data": {"name": "順番の世界"}, "player_data": {"name": player},
                 "game_variables": {"party": ["player"], "original_party": ["player"]}}
         app = make_hire_app(save)
@@ -645,7 +645,7 @@ def check_load_order(state_root):
         def after_load():
             with modnpc.keyed(modnpc.state.playthrough_key_of_dict(save, None)):
                 if register() not in world.characters:
-                    modnpc.spawn(app, npc_id, world=world)
+                    modnpc.spawn(app, npc_id, world=world if given else None)
 
         def orig(self, save_data, app_, *args, **kwargs):
             modnpc.get(app, npc_id).character        # `world` を渡さずに引く MOD。`app.world` はまだ前の世界
@@ -687,6 +687,21 @@ def check_load_order(state_root):
                     ok &= check("内側={} 注入し直し={} 別の周回={}".format(inside, reinjected, other),
                                 back.world.characters[npc_id].profile == ("Bの主人" if other else "Aの主人")
                                 and back.world.characters[npc_id] is not now.world.characters[npc_id])
+        print("読み込みの順番: spawn に世界を渡さなくても、組み立て中の世界に載る")
+        for other in (False, True):
+            modnpc.registry().clear()
+            shutil.rmtree(os.path.join(state_root, "modnpc"), ignore_errors=True)
+            modnpc.bind_store(FakeCtx(state_root))
+            npc_id = register()
+            put(load("B", True), "Bの主人")
+            modnpc.registry().clear()
+            now = load("A", True)
+            put(now, "Aの主人")
+            back = load("B" if other else "A", True, before=now, given=False)
+            ok &= check("別の周回={}".format(other),
+                        back.world.characters[npc_id].profile == ("Bの主人" if other else "Aの主人")
+                        and back.world.characters[npc_id] is not now.world.characters[npc_id]
+                        and now.world.characters[npc_id].profile == "Aの主人")
         print("読み込みの順番: 組み立てに失敗したら、前の世界の記録を戻す")
         modnpc.registry().clear()
         now = load("A", True)

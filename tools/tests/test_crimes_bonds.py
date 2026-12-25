@@ -10,7 +10,9 @@
   受け止め方 … 重い段階で納得した人は軽い段階を話さない。不満を持たない人物は不服にならない
   決別       … 知っている秘密の罪が噂になる。戻ってきたら記録を消し、不服も解ける
   再加入     … 償いと好感度で決め方の文が変わる。何も変わらない間は前の断りを使う
+  前のセーブ … そのセーブより後の罪・償い・休み・決別・受け止め方は無かったことになり、日付が追いついても戻らない
 """
+import json
 import os
 import shutil
 import sys
@@ -24,7 +26,7 @@ RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import absences, bonds, crimes, npcs, rumors, ui  # noqa: E402
+from instantale_modloader import absences, bonds, crimes, loads, npcs, rumors, saving, showdown, ui  # noqa: E402
 
 failures = []
 
@@ -250,6 +252,129 @@ def reloads():
             setattr(holder, name, old)
 
 
+def rewinds():
+    """前のセーブを読んだとき、控えに残った後の日付の記録を外す。"""
+    ctx = Ctx(tempfile.mkdtemp(prefix="crimes_bonds_"))
+    windows = (crimes, absences, bonds, showdown)
+    for module in windows:
+        setattr(sys, module._KEY_OVERRIDE_ATTR, "W×R")
+        module._stores.bind(ctx, None)
+        module._stores.store().forget()
+    loads.reset()
+    saving.reset()
+    for module, trim in ((crimes, crimes._undo), (absences, absences._trim), (bonds, bonds._undo), (showdown, showdown._undo)):
+        module._rewind.watch(ctx, module._stores, trim)
+
+    def load(day, player="R"):
+        data = {"world_data": {"name": "W", "days_elapsed": day}, "player_data": {"name": player}}
+        call = loads.gates.Call(loads.WORLD, None, (), {}, app=None, label="World.__init__", save_data=data)
+        loads.GATES[loads.WORLD].run(call, lambda: None)
+        NOW["day"] = day
+
+    def save():
+        saving.GATE.run(loads.gates.Call("save", app, (), {}, app=app, label="save_game"), lambda: None)
+
+    def on_disk(module):
+        with open(module._stores.store().path("W×R"), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def seen():
+        return {"crimes": [(r["id"], r["spread"], r["settled"]) for r in crimes.rows(app)], "weight": crimes.weight(app),
+                "away": sorted(absences.away_ids(app)), "left": bonds.parting(app, "1") is not None,
+                "spared": bonds.spared(app, "3"), "view": bonds.resented(app, "2"), "former": bonds.former(app),
+                "reply": bonds.refusal(app, "1"), "topic": bonds.topic_view(app, "2", "k"),
+                "fight": (showdown._stores.bucket(app)[1].get("active") or {}).get("npc")}
+
+    print("前のセーブに戻す")
+    saved, rumors.spread = rumors.spread, lambda *args: None
+    try:
+        NOW["day"], NOW["party"] = 200, ["1", "2"]
+        bonds.note_party(app)
+        crimes.record(app, "盗み", crimes.THEFT, seen=["1"])
+        crimes.record(app, "昔の罪", crimes.ROBBERY, spread=crimes.FOUND, day=crimes.UNKNOWN_DAY, seen=[])
+        bonds.set_view(app, "2", crimes.ROBBERY, bonds.RESENT, "嫌だ")
+        absences.rest(app, "3", 40)
+        at_200 = seen()
+
+        NOW["day"] = 210
+        bonds.leave(app, "1", "許せない", "さよなら")
+        NOW["party"] = ["2"]
+        bonds.note_party(app)
+        bonds.answered(app, "1", False, "断る")
+        at_210 = seen()
+
+        NOW["day"] = 220
+        crimes.settle(app, how="fine")
+        crimes.record(app, "強盗", crimes.ROBBERY, spread=crimes.FOUND)
+        bonds.set_view(app, "2", crimes.ROBBERY, bonds.ACCEPT, "もういい")
+        bonds.set_topic_view(app, "2", "k", bonds.RESENT)
+        bonds.spare(app, "3")
+        absences.rest(app, "3", 60)
+        absences.rest(app, "2", 60)         # 同行者は休まない
+        NOW["party"] = ["1", "2"]           # 決別した人が戻ってきた
+        bonds.note_party(app)
+        showdown._put(app, {"owner": "m", "npc": "3", "day": 220})
+        at_220, last = seen(), crimes.last_id(app)
+    finally:
+        rumors.spread = saved
+    check("用意した3つの日で、控えの中身が違う", at_200 != at_210 != at_220 and at_210["left"] and not at_220["left"],
+          (at_200, at_210, at_220))
+    files = {module: on_disk(module) for module in windows}
+
+    load(220)
+    check("同じ日のセーブなら何も外さない", seen() == at_220, seen())
+    load(210)
+    NOW["party"] = ["2"]
+    check("後の罪・償い・受け止め方・見逃し・休み・対決が無かったことになり、決別と断りが戻る", seen() == at_210, (seen(), at_210))
+    load(200)
+    NOW["party"] = ["1", "2"]
+    check("さらに前のセーブなら、決別と噂も無かったことになる", seen() == at_200, (seen(), at_200))
+    check("休みは、後から延ばした分だけが消える", absences.days_left(app, "3") == 40, absences.days_left(app, "3"))
+    check("読み込んだだけではファイルを変えない", all(on_disk(module) == files[module] for module in windows))
+    load(220)
+    check("保存せずに元のセーブへ戻れば、記録も元に戻る", seen() == at_220, seen())
+
+    load(200)
+    save()
+    check("保存が通ればファイルからも外れる", all(on_disk(module) != files[module] for module in windows))
+    for module in windows:
+        module._stores.store().forget()
+    NOW["day"] = 230
+    check("日付が追いついても戻ってこない", crimes.weight(app) == at_200["weight"] and not bonds.spared(app, "3")
+          and bonds.parting(app, "1") is None and seen()["fight"] is None, seen())
+    fresh = crimes.record(app, "密輸", crimes.THEFT, spread=crimes.FOUND)
+    check("新しい罪の番号は、外した罪の番号より大きい", fresh["id"] > last
+          and crimes.weight(app, since_id=last) == crimes.WEIGHTS[crimes.THEFT], fresh)
+
+    before = {module: json.dumps(module._stores.bucket(app)[1], ensure_ascii=False) for module in windows}
+    load(100, player="別人")
+    check("別の周回のセーブを読んでも、この周回の記録は減らない",
+          all(json.dumps(module._stores.bucket(app)[1], ensure_ascii=False) == before[module] for module in windows))
+    NOW["day"] = 230
+
+    print("写しの無い控え")
+    bucket = bonds._stores.bucket(app)[1]
+    bucket.clear()
+    bucket.update(party=["1"], people={
+        "1": {"first": 200, "name": "人物1", "views": {"3": {"view": bonds.RESENT, "day": 225, "words": ""}},
+              "left": {"day": 226, "why": "", "words": "", "attacked": False}},
+        "3": {"first": 224, "name": "人物3"}})
+    bonds._stores.store().save("W×R")
+    load(210)
+    check("日付の付いた項目だけを外す", bonds._stores.bucket(app)[1]["people"] == {"1": {"first": 200, "name": "人物1", "views": {}}},
+          bonds._stores.bucket(app)[1])
+    for day in range(300, 340):
+        NOW["day"] = day
+        bonds.set_view(app, "1", crimes.THEFT, bonds.RESENT)
+        bonds.set_view(app, "1", crimes.THEFT, bonds.ACCEPT)
+    past = bonds._stores.bucket(app)[1]["people"]["1"]["past"]
+    check("残す写しは1日に1つで、増え続けない", [one["day"] for one in past] == list(range(330, 340))
+          and "past" not in bonds.person(app, "1"), [one["day"] for one in past])
+    loads.reset()
+    saving.reset()
+    shutil.rmtree(ctx.state_dir, ignore_errors=True)
+
+
 def _no_world():
     for module in (crimes, absences, bonds):
         setattr(sys, module._KEY_OVERRIDE_ATTR, None)
@@ -266,6 +391,7 @@ npcs.affinity_of = lambda a, npc_id: NOW["affinity"].get(str(npc_id), 0)
 try:
     main()
     reloads()
+    rewinds()
 finally:
     npcs.affinity_of = saved_affinity
     for fake_name, real in saved_ui.items():

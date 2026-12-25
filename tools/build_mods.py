@@ -209,6 +209,7 @@ BANDS = (
         "351_blacksmith_overhaul",
         "352_craft_overhaul",
         "353_unarmed_combat",
+        "354_rival_adventurer",
     )),
     #: 提供（4xx）は出どころの帯なので kind を固定しない（TECH.md §3.2.2）。
     (None, CONTRIB_HEAD, (

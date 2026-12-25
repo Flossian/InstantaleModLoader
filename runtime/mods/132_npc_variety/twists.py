@@ -70,8 +70,26 @@ GROWN_UP = tuple((re.compile(pattern, re.I), word) for pattern, word in (
     (r"(?<![一二三四五六七八九])十代(の?(前半|半ば|後半|終わり))?", "二十代")))
 #: 直す項目。`category` はゲームの種別（立ち絵にも使われる）。
 GROWN_UP_FIELDS = ("category", "look_description", "description", "image_generation_prompt")
-#: 種類の語が文に無くても補わない、ふつうの人間の呼び名。
-PLAIN_HUMAN = re.compile(r"人間|人族|人類|ヒト|只人|^人$|human", re.I)
+#: `description` で直さない所。`(前の文, 直す語, 後ろの文)` に当てる正規表現で、全部が当たれば昔の話か、その人物の子どもの話。
+#: はっきり分かる形だけを置く。どちらとも取れる形は直す（大人の種類の人物を子どもに見せない側）。
+_ANY = r""
+_CHILD_EN = r"^(?:(?:young|little|small) )?(?:girl|boy|child|kid|teen|teenager)$"
+_NOT_BODY = r"^(?!['\u2019-]| (?:body|face|form|frame|figure|self|appearance|voice|features|look)\b)"
+NOT_NOW = tuple(tuple(re.compile(part, re.I) for part in row) for row in (
+    (_ANY, _ANY, r"^(?:だった|であった|の)?(?:頃|ころ|時代|時分|時に|時から|ときに|ときから)(?!.{0,8}(?:まま|変わら))"),
+    (_ANY, _ANY, r"^を(?:女手一つで|男手一つで|一人で|ひとりで)?(?:育て|産|養)"),
+    (_ANY, _ANY, r"^の(?:母|父|親|母親|父親)(?:で|だ|として|。|、|$)"),
+    (_ANY, _ANY, r"^の?(?:息子|娘|子ども|子供|子|孫)(?:たち)?(?:が(?:い|居|あ)|を(?:育|養|持|抱|亡|失)|と(?:暮|住|二人)|のため|の(?:母|父|親))"),
+    (r"\b(?:when|since) (?:s?he|they) (?:was|were)(?: still| only| just)? an? $", _CHILD_EN, _NOT_BODY),
+    (r"(?:^|[.;,] )as an? $", _CHILD_EN, r"^, "),
+    (r"\b(?:orphaned|abandoned|adopted|sold|kidnapped|taken in|left behind) as an? $", _CHILD_EN, _NOT_BODY),
+    (r"\b(?:raises|raising|raised|bore|gave birth to|(?:mother|father|parent) (?:of|to)) (?:an?|one|her|his|their) $",
+     _CHILD_EN, _NOT_BODY),
+    (r"\b(?:her|his|their) (?:own )?$", _CHILD_EN, _NOT_BODY),
+    (r"\b(?:her|his|their|an?) $", r"^teenaged?$", r"^ (?:son|daughter|grandson|granddaughter|child)\b")))
+#: 種類の語が文に無くても補わない、ふつうの人間の呼び名。名前の全体で見る（「機械人間」「humanoid」は人間ではない）。
+PLAIN_HUMAN = re.compile(r"^\W*(?:(?:普通|ふつう|ただ|一般|生身)の)?(?:人間|人族|人類|ヒト|ヒューマン|只人|人)\W*$|"
+                         r"^\W*(?:(?:ordinary|normal|plain|common|regular|pure) )?(?:humans?|human beings?|humankind|humanfolk)\W*$", re.I)
 #: 人の姿でない種類の住人にも通じる、外見の軸の名前に含まれる語（年齢と服だけを渡す）。
 ANY_BODY_AXES = ("年齢", "服", "age", "cloth")
 
@@ -479,11 +497,17 @@ def add(person, name, phrase, lang):
     put(person, name, body + gap + close(phrase, lang))
 
 
+def not_now(before, word, after):
+    """紹介文の若い人を指す語が、いまのその人物のことではない（昔の話か、その人物の子どもの話）と分かるか。"""
+    return any(a.search(before) and b.search(word) and c.search(after) for a, b, c in NOT_NOW)
+
+
 def grow_up(person):
     """成人だけの種類の人物を、大人の種別と言い方に直す。直したか。
 
     プロンプトで成人と伝えても、十代の人物として書くモデルがある（VERIFICATION.md §3.178）。
-    「幼い頃に」のような昔の話と、その人物の子どものことは直さない。
+    紹介文（`description`）の「少女の頃に」のような昔の話と、その人物の子どものことは直さない（`NOT_NOW`）。
+    種別と外見はいまの姿の欄なので、全部直す。
     """
     changed = False
     for name in GROWN_UP_FIELDS:
@@ -491,7 +515,11 @@ def grow_up(person):
         if not isinstance(text, str):
             continue
         for pattern, word in GROWN_UP:
-            fixed = pattern.sub(word, fixed)
+            def swap(found, word=word):
+                whole = found.string
+                kept = name == "description" and not_now(whole[:found.start()], found.group(0), whole[found.end():])
+                return found.group(0) if kept else word
+            fixed = pattern.sub(swap, fixed)
         if fixed != text:
             put(person, name, fixed)
             changed = True

@@ -845,7 +845,7 @@ def apply(ctx):
         if world == UNKNOWN_WORLD:
             # 世界名が読めない窓（読み込み中・新規作成中）。実在の世界として
             # 扱うと通った全世界の対応が1ファイルに混ざるので、控えを持たずに
-            # その場をしのぐ（`902_city_case` と同じ判断）。
+            # その場をしのぐ。
             state.update(world=world, file=None, images={}, nouns={}, legacy={}, usage={})
             log("seed: the world name is unreadable; not keeping the table for now")
             return

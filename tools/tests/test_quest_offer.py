@@ -1589,7 +1589,7 @@ app.world.quests["72"].neighboring_settlement_id = "8"
 add_quest(app, 73, "ライバルの獲物", "completed")
 add_quest(app, 74, "まだの依頼", "incomplete")
 loader_board.declare_kept_off("336_test", LiveCtx(), lambda a: ["71"])
-loader_claims.declare("911_test", LiveCtx(), lambda a: [
+loader_claims.declare("354_test", LiveCtx(), lambda a: [
     {"quest": "73", "area": "7", "title": "ライバルの獲物", "by": "ガラン", "state": loader_claims.DONE, "day": 1}])
 town_heading = mod.TOWN_HEADING.format(player="テストプレイヤー")
 

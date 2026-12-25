@@ -35,6 +35,7 @@ import io
 import json
 import os
 import sys
+import time
 import types
 
 from modkit import BaseCtx, find_entry
@@ -668,6 +669,8 @@ class FakeLLM(object):
 
     answers = []
     calls = []
+    #: 答えを待つ間に起きること（別のセーブを開く、など）。1回使ったら消える
+    meanwhile = None
 
     @classmethod
     def create_model(cls, model_name, **fields):
@@ -678,6 +681,9 @@ class FakeLLM(object):
                      timeout=None):
         cls.calls.append({"manager": manager_name, "timeout": timeout,
                           "text": "\n".join(m.get("content", "") for m in message)})
+        meanwhile, cls.meanwhile = cls.meanwhile, None
+        if meanwhile is not None:
+            meanwhile()
         if not cls.answers:
             raise RuntimeError("答えが用意されていない")
         answer = cls.answers.pop(0)
@@ -779,6 +785,16 @@ FACILITY_STATE_DIR = os.path.join(OUT_DIR, "state", modfacility.STATE_DIRNAME)
 #: 管理人の控えもローダが持つ（`modnpc`）。
 NPC_STATE_DIR = os.path.join(OUT_DIR, "state", modnpc.STATE_DIRNAME)
 LOG_PATH = os.path.join(OUT_DIR, "real_estate.log")
+
+
+def touch_ledger():
+    """控えのファイルの更新日時を、履歴の最後の行より後にする。
+
+    検査は保存の直後に書き替える・読み直すので、ファイルの時刻の刻みの分だけ前後が逆になり、
+    履歴の最後の行の方が新しいと読まれる回がある（ゲームでは秒より長く空く）。
+    """
+    later = time.time() + 1
+    os.utime(os.path.join(STATE_DIR, STATE_FILE), (later, later))
 
 
 def read_log():
@@ -2083,6 +2099,7 @@ def facility_state_ids():
 
 check("建物はローダの控えに居る", lapsed_id in facility_state_ids(), facility_state_ids())
 # 出ずに終了した形（`pending_demolish` はメモリだけ）。ロードで片付くこと。
+touch_ledger()
 fresh, node = reload_world(app, classes, module)
 CLOCK.settle()
 check("切れた契約はロードで控えから消える",
@@ -2311,6 +2328,7 @@ os.makedirs(STATE_DIR, exist_ok=True)
 with io.open(os.path.join(STATE_DIR, STATE_FILE), "w", encoding="utf-8") as fh:
     fh.write(json.dumps({"contracts": [legacy_contract], "seized": {}},
                         ensure_ascii=False))
+touch_ledger()
 module, ctx, app, places, classes = setup(keep_state=True)
 old_home = home_of(app, module, places)
 check("管理人が居なくても建物は建つ", old_home is not None,
@@ -3144,6 +3162,59 @@ load_save(old)
 check("消した契約は履歴から戻らない", held() == (0, [], [], []), held())
 check("残った履歴のファイルも片付ける", not os.listdir(STATE_DIR), os.listdir(STATE_DIR))
 check("ctx.log_exc に例外が出ていない（履歴の無い控え）", not ctx.errors, ctx.errors)
+
+print("[管理人の答えを待つ間に別のセーブを開く]")
+KEEPER_ANSWER = {"name": "ドロテ", "category": "old woman", "speech_style": "短い", "personality": "頑固",
+                 "profile": "この通りに長く住む大家。"}
+
+
+def open_other_save():
+    app.save_data_dict = dict(app.save_data_dict, player_data=dict(
+        app.save_data_dict.get("player_data") or {}, name="別の主人公"))
+
+
+def other_ledger():
+    ledger = getattr(sys, module.STATE_STORE_ATTR)["worlds"]
+    return ledger.load(ledger.playthrough(app)).get("contracts") or []
+
+
+module, ctx, app, places, classes = setup()
+FakeLLM.load([dict(KEEPER_ANSWER)])
+FakeLLM.meanwhile = open_other_save
+gold_then = app.player.gold
+try:
+    rent(app, module)
+finally:
+    FakeLLM.unload()
+check("前提: 答えを待つ間に周回が替わった", "is dropped" in read_log(), read_log()[-300:])
+check("代金を引かない", app.player.gold == gold_then, (gold_then, app.player.gold))
+check("開いた先の控えに契約を書かない", other_ledger() == [], other_ledger())
+check("建物を登録しない", not [i for i in modfacility.registry() if module.OWNER in i], list(modfacility.registry()))
+check("ctx.log_exc に例外が出ていない（契約の途中で別のセーブ）", not ctx.errors, ctx.errors)
+
+for _label, _press in (("滞在", lambda m: m.STAY_LABEL), ("保管庫", lambda m: app.label_like("保管庫"))):
+    module, ctx, app, places, classes = setup()
+    rent(app, module)
+    _kept = dict(contract_of(module, app))
+    _kept.pop("keeper", None)
+    with io.open(os.path.join(STATE_DIR, STATE_FILE), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"contracts": [_kept], "seized": {}}, ensure_ascii=False))
+    touch_ledger()
+    module, ctx, app, places, classes = setup(keep_state=True)
+    app.go(home_of(app, module, places))
+    FakeLLM.load([dict(KEEPER_ANSWER)])
+    FakeLLM.meanwhile = open_other_save
+    try:
+        app.press(_press(module))
+        CLOCK.settle()
+    finally:
+        FakeLLM.unload()
+    _state = getattr(sys, module.STATE_STORE_ATTR)["state"]
+    check("{}: 管理人の居ない契約で替わったら、そこで止める".format(_label),
+          "is dropped" in read_log() and not _state.get("free_stay") and not _state.get("storage")
+          and not [i for i in modnpc.registry() if module.OWNER in i],
+          (_state.get("free_stay"), _state.get("storage"), list(modnpc.registry())))
+    check("{}: 例外が無い".format(_label), not ctx.errors, ctx.errors)
 
 print("[履歴の量]")
 hist = sys.modules["real_estate_mod.history"]

@@ -1018,6 +1018,17 @@ def test_clock_guard(root):
             frames.append(app.hud.buttons[0].text)
         check("start_phase: 点は1フレームに1コマ", frames == ["..", "...", "."], frames)
         screen.busy_off(app, restore=False)
+
+        shown, sent = [], []
+        screen.apply_buttons = lambda app_, entries, tag: shown.append(entries)
+        screen.set_send_button = lambda app_, on: sent.append(on)
+        screen.busy_leave(app)
+        check("busy_leave: いまの選択肢を塗り直し、押せる状態へ戻す",
+              shown == [None] and app.is_button_enabled is True and sent == [True], (shown, sent))
+        app.text_input_disabled = True
+        del sent[:]
+        screen.busy_leave(app)
+        check("busy_leave: 自由入力が塞がれていれば送信ボタンは開けない", sent[-1] is False, sent)
         if saved_hud is None:
             sys.modules.pop(ui.HUD_MODULE, None)
         else:

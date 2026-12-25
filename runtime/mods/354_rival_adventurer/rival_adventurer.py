@@ -6,27 +6,27 @@
 日数が進むたびに掲示板の依頼を1件狙わせる。
 期限までにプレイヤーが片付ければプレイヤーの勝ち、
 期限が来ればライバルが挑み、成功すればその依頼は掲示板から消える。
-仕様と決めた経緯は DOC.md。
+仕様は DOC.md、決めた経緯は VERIFICATION.md §3.184。
 
 ##### ゲームのどこに触るか
 
 - **依頼の `status` は書かない。**
-  `317_` は `completed` の依頼をプレイヤーの手柄として評判に編む（DOC.md §2.1）ので、
+  `317_` は `completed` の依頼をプレイヤーの手柄として評判に編む（VERIFICATION.md §3.184）ので、
   片付けた依頼は台帳（`state\\rival_adventurer\\`）に控え、掲示板から隠すだけにする。
   MOD を外せば依頼は掲示板に戻る
 - 掲示板に出さない依頼（他の MOD がローダの窓口 `board` に置いたもの。`336_` の裏の仕事など）は、
   狙わない・隠さない・未完了の数から引かない。窓口が無いころは裏の仕事を狙って片付けたことにし、
   裏の依頼掲示板からも消していた（2026-10-05 の実機）
 - 掲示板は「未完了の依頼が2件以上あると『クエストを探す』を出さない」
-  （206 の記録94回。DOC.md §2.2）。隠した依頼もゲームは未完了として数えるので、
+  （GAME.md §2.9）。隠した依頼もゲームは未完了として数えるので、
   `DisplayQuestChoice.get_active_quest_count` の答えからも引く
 - ライバルの Lv は勝つたびに上げる（実行時の Character と素データの両方）。
-  これだけはセーブに残る。上げた Lv が何に効くかは DOC.md §4 の未確認項目
+  これだけはセーブに残る。上げた Lv が何に効くかは VERIFICATION.md §3.184 の #11
 - 会話には `modnpc` の窓口（`register(owner, ANY, notes=...)`）から文を足す。
   ライバル本人には張り合う理由・態度・勝敗・最近の取り合い・今の狙い、その土地の住人には噂
 - 登場の語りは背景の待ち行列で LLM に1回書かせる（`jobs.Worker`）。
   依頼の終わりは要約などで既に長いので、そこで待たせない
-- ライバルの居る街のギルドに入ると、話の種（初対面・先を越した・越された・尻拭い）があれば
+- ライバルの居る街のギルドに入ると、話の種（初対面・指名・先を越した・越された・尻拭い・勝負）があれば
   ライバルの方から声をかける（`300_` と同じ、ゲーム本来の会話の起こし方）。
   同じ到着で `300_` も話しかけようとしたら、ローダの窓口 `arrivals` で譲ってもらう
 - 英語表示（TECH.md §5.3）では、会話に足す文と第一声の状況を英語の文にする（`PROMPT_SETTING_DEFAULTS` の訳ほか）。
@@ -208,7 +208,7 @@ def prompt_setting(name, lang=None):
 
 
 # ---- 設定にしない定数 ----------------------------------------------------
-OWNER = "911_rival_adventurer"         # modnpc の層の持ち主（フォルダ名）
+OWNER = "354_rival_adventurer"         # modnpc の層の持ち主（フォルダ名）
 LOG_BASENAME = "rival_adventurer.log"
 STATE_DIRNAME = "rival_adventurer"
 STORE_ATTR = "_instantale_rival_adventurer"
@@ -225,7 +225,7 @@ HISTORY_WORDS = {"rival": i18n.mark("「{title}」はあなたが先に片付け
                  "cleanup": i18n.mark("「{title}」はあなたがしくじった後、{player}に片付けられた")}
 HISTORY_NOTE = i18n.mark("最近の取り合い: {items}。")
 #: `301_quest_from_conversation` の控え（周回の鍵（世界×主人公） → {依頼id: 依頼人}）。
-#: 会話から頼んで作ってもらった依頼は狙わない（読むだけ。DOC.md §1）。
+#: 会話から頼んで作ってもらった依頼は狙わない（読むだけ。DOC.md「決まり」）。
 CONVERSATION_QUESTS_FILE = "quest_clients.json"
 #: `317_reputation` の控えのフォルダ（周回の鍵ごと）。二つ名を読むだけ。
 REPUTATION_DIRNAME = "reputation"
@@ -236,8 +236,8 @@ INTRO_TIMEOUT = 90                     # 秒。返らなければ文型の語り
 # （2〜3文の語りは英語でも 1000 字に届かない）。英語の語りが 750 字の上限で捨てられていたため。
 INTRO_RUNAWAY_CHARS = 4000
 REASON_CHARS = 80                      # 理由をプロンプトに入れるときの日本語の上限（`REASON_CHARS_BY_LANGUAGE` の ja と同じ値）
-DEED_CHARS = None                      # 頼み文に渡す功績1件の上限（None は切らない。VERIFICATION.md §3.95）
-PROFILE_CHARS = None                   # 頼み文に渡す人物の素性の上限（同上）
+DEED_CHARS = None                      # プロンプトに渡す功績1件の上限（None は切らない。VERIFICATION.md §3.95）
+PROFILE_CHARS = None                   # プロンプトに渡す人物の素性の上限（同上）
 
 #: ロードの入口（ローダの窓口 `loads`。TECH.md §3.3.21）。
 LOAD_KINDS = (loads.LOAD, loads.NEW_GAME)
@@ -268,7 +268,7 @@ INTRO_PROMPT = """あなたはRPGの語り手です。
 - reason: {name}が{player}と張り合う理由。{name}の経歴・性格と、耳にしていることのどれかを結び付けて、この人だけの理由にする。{name}の内心として1文で言い切る（「から」や「〜」で終えない）
 """
 #: 場面の指定。抽選で現れたときと、主人公が指名したとき。
-#: 理由の見本は置かない（見本の文がそのまま返り、誰の理由も同じになる。DOC.md §3）。
+#: 理由の見本は置かない（見本の文がそのまま返り、誰の理由も同じになる。VERIFICATION.md §3.184）。
 INTRO_SCENE = "冒険者「{name}」が、同じ冒険者「{player}」を張り合う相手と見定めた場面を書いてください。"
 CALLED_SCENE = ("冒険者「{player}」が、同じ冒険者「{name}」を張り合う相手に名指ししました。"
                 "それを聞いた{name}が、受けて立つと決める場面を書いてください。")
@@ -288,16 +288,20 @@ def _int(value):
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def suffix_pattern(template):
+def suffix_pattern(template, names=()):
     """`TARGET_SUFFIX` で付けた添え字を見つける正規表現。値が何でも剥がせるように。
 
     値の部分は括弧をまたがせない。またがせると、題名に全角の括弧がある依頼で
     題名の括弧から末尾までを1つの添え字と読んで、題名を削る。
+    括弧の入った名前は、`names` に渡した名前そのものとだけ照らし合わせる。
     """
-    parts = re.split(r"\{[^{}]*\}", template or "")
-    if not any(parts):
+    parts = re.split(r"(\{[^{}]*\})", template or "")     # 奇数番目が値の欄
+    if not any(parts[::2]):
         return None
-    return re.compile("[^（）()]*?".join(re.escape(part) for part in parts) + r"$")
+    value = "[^（）()]*?"
+    known = "(?:{})".format("|".join([re.escape(name) for name in names] + [value]))
+    return re.compile("".join(re.escape(part) if index % 2 == 0 else known if part == "{name}" else value
+                              for index, part in enumerate(parts)) + r"$")
 
 
 def order_bucket(bucket):
@@ -323,9 +327,8 @@ def apply(ctx):
     reputation = store["reputation"].rebind(ctx)
     rng = store["rng"]
     screen = ui.Screen(ctx, write, tag="rival adventurer")
-    stale_suffix = suffix_pattern(TARGET_SUFFIX)
-    # 訳した添え字を剥がす正規表現（文型ごとに1回だけ組む）。
-    suffix_patterns = {TARGET_SUFFIX: stale_suffix}
+    # 添え字を剥がすための控え。使った文型・添え字に付けた括弧入りの名前・組んだ正規表現（文型と名前の組ごとに1回だけ組む）。
+    suffix_templates, bracketed, suffix_patterns = [TARGET_SUFFIX], set(), {}
     stance_announces = (None, STANCE_ANNOUNCE_1, STANCE_ANNOUNCE_2, STANCE_ANNOUNCE_3)
     stance_defaults = (None, DEFAULT_STANCE_ANNOUNCE_1_TEXT, DEFAULT_STANCE_ANNOUNCE_2_TEXT,
                        DEFAULT_STANCE_ANNOUNCE_3_TEXT)
@@ -333,6 +336,13 @@ def apply(ctx):
     def ledger(app):
         key = worlds.playthrough(app)
         return key, worlds.load(key)
+
+    def left_behind(job):
+        """背景の仕事を頼んだ周回が、もう開かれていないか。人物も世界も `app` から読むので、別の周回の中身で書いてしまう。
+
+        捨てた仕事は、その周回を次に読み込んだとき `reconcile` が頼み直す。
+        """
+        return worlds.playthrough(job["app"]) != job["key"]
 
     # ------------------------------------------------------------ 世界を読む
     def live_quests(app):
@@ -626,6 +636,9 @@ def apply(ctx):
         rival_id = job["rival"]
         narration, reason = "", ""
         with worlds.lock:
+            if left_behind(job):
+                write("intro: another playthrough is open; dropped")
+                return
             row = rivalry.person(worlds.load(job["key"]), rival_id)
             if row is None:
                 write("intro: {} is no longer a rival; dropped".format(rival_id))
@@ -657,6 +670,9 @@ def apply(ctx):
             t(CALLED_REASON_TEXT, _lang=llm.prompt_language()) if called else prompt_setting("REASON_FALLBACK"),
             name=name, player=prompt_player_name(app), known=known_text(app))
         with worlds.lock:
+            if left_behind(job):
+                write("intro: another playthrough was opened while writing; dropped")
+                return
             bucket = worlds.load(job["key"])
             with rivalry.focused(bucket, rival_id) as here:
                 if not here:
@@ -864,7 +880,7 @@ def apply(ctx):
             score["failed"] += 1
             rivalry.push_history(bucket, row["title"], rivalry.RIVAL_FAILED, day,
                                  HISTORY_LIMIT)
-            bucket["away_until"] = day + max(0, int(INJURY_DAYS))
+            bucket["away_until"] = row["until"] = day + max(0, int(INJURY_DAYS))
             # 休むのはしくじった当人だけ（`away_until`）。ほかのライバルは、普段の間を置けば狙える
             bucket["next_day"] = min(bucket["away_until"], day + max(0, int(COOLDOWN_DAYS)))
             write("settle: {} failed quest {} {!r} (Lv{} vs difficulty {}, chance {:.2f}, "
@@ -978,11 +994,15 @@ def apply(ctx):
         設定の文型の形に加え、既定の文型なら今の言語の訳の形も剥がす。
         一度使った訳の形は覚えておき、途中で言語を替えた後も剥がす。
         """
+        names = tuple(sorted(bracketed, key=lambda name: (-len(name), name)))
         current = t(DEFAULT_TARGET_SUFFIX_TEXT) if TARGET_SUFFIX == DEFAULT_TARGET_SUFFIX_TEXT else TARGET_SUFFIX
         for template in (current, t(duels.SUFFIX)):
-            if template not in suffix_patterns:
-                suffix_patterns[template] = suffix_pattern(template)
-        for pattern in list(suffix_patterns.values()):
+            if template not in suffix_templates:
+                suffix_templates.append(template)
+        for template in suffix_templates:
+            if (template, names) not in suffix_patterns:
+                suffix_patterns[template, names] = suffix_pattern(template, names)
+            pattern = suffix_patterns[template, names]
             if pattern is not None:
                 text = pattern.sub("", text)
         return text
@@ -997,7 +1017,12 @@ def apply(ctx):
         with worlds.lock:
             hidden = hidden_here(app, area_id)
             day = ui.game_day(app)
-            for row in rivalry.everyone(ledger(app)[1]):
+            bucket = ledger(app)[1]
+            # 保存した画面のボタンには、外した人の名前も残る
+            bracketed.update(name for name in (rival_name(app, row) for row in
+                                               rivalry.everyone(bucket) + list(rivalry.former_of(bucket).values()))
+                             if re.search("[（）()]", name))
+            for row in rivalry.everyone(bucket):
                 name, target, current = rival_name(app, row), row.get("target"), duel.current_quest(row)
                 if isinstance(target, dict):
                     aimed[str(target.get("quest"))] = {"name": name, "days": rivalry.days_left(target, day)}
@@ -1092,11 +1117,11 @@ def apply(ctx):
             parts.append(rivalry.format_text(t(HISTORY_NOTE, _lang=lang),
                                              items=t.pick(ITEM_JOINERS, _lang=lang).join(items)))
         target = bucket.get("target")
-        failure = bucket.get("failure")
+        failure = rivalry.resting_failure(bucket, day)
         if isinstance(target, dict):
             parts.append(rivalry.format_text(prompt_setting("RIVAL_AIM_NOTE"), title=target.get("title"),
                                              days=rivalry.days_left(target, day)))
-        elif rivalry.is_away(bucket, day) and isinstance(failure, dict):
+        elif failure is not None:
             parts.append(rivalry.format_text(
                 prompt_setting("RIVAL_AWAY_NOTE"), title=failure.get("title"),
                 days=max(0, int(bucket["away_until"]) - int(day))))
@@ -1126,8 +1151,6 @@ def apply(ctx):
             # 仲間にしているライバルの分だけ外す。
             rows = rivalry.everyone(bucket)
             free = [row for row in rows if not in_party(app, rivalry.id_of(row))]
-            if rows and not free:
-                return None
             former = rivalry.former_of(bucket)
             away = [row for npc_id, row in former.items() if npc_id == partner or in_party(app, npc_id)]
             # 話し相手の噂も外す（ライバルから外した人に、当人のことを他人の噂として渡さない）
@@ -1210,7 +1233,7 @@ def apply(ctx):
         setting=lambda name: globals()[name], enqueue=lambda job: worker.enqueue(job), live_quests=live_quests,
         quest_title=quest_title, open_quests=open_quests, level_of=level_of, player_level=player_level,
         rival_name=rival_name, shown_player_name=shown_player_name, prompt_player_name=prompt_player_name,
-        in_party=in_party, home_area=home_area, rival_alive=rival_alive, raise_level=raise_level, raw_of=raw_of,
+        left_behind=left_behind, in_party=in_party, home_area=home_area, rival_alive=rival_alive, raise_level=raise_level, raw_of=raw_of,
         soften=soften, busy_reason=busy_reason, stance_note=stance_note, joiners=NOTE_JOINERS,
         topic_limit=TOPIC_LIMIT, choosable=choosable, nearest=nearest, ask_intro=ask_intro,
         locked=lambda app: reckoning["holds"](app)))
@@ -1349,7 +1372,7 @@ def apply(ctx):
         # 種は第一声を読み替えられたとき（`done`）に下げる。`process_choice` は詳細生成（GAME.md §2.23）を
         # 別スレッドへ回して先に戻るので、戻った時点で下げると、予約が期限切れで捨てられたときに種だけが消える。
         arrivals.opening(app, OWNER, rival_id, line, ttl=APPROACH_TTL,
-                         done=lambda call: spend_topic(mark), write=write)
+                         done=lambda call: spend_topic(app, mark), write=write)
         try:
             app.process_choice(manager_cls(app, rival_id), name)
         except Exception:
@@ -1359,7 +1382,7 @@ def apply(ctx):
             return
         write("approach: {} will speak to the player about {}".format(name, topic.get("kind")))
 
-    def spend_topic(mark):
+    def spend_topic(app, mark):
         """第一声を読み替えて会話を始められた。使った種を下げる（始められなければ次の到着でまた使う）。"""
         try:
             with worlds.lock:
@@ -1367,7 +1390,7 @@ def apply(ctx):
                 if row is None:
                     return
                 if mark["seed"].get("kind") == duels.TOPIC:
-                    duel.told(row)
+                    duel.told(app, row)
                 rivalry.drop_topic_like(row, mark["seed"])
                 worlds.save(mark["key"])
         except Exception:
@@ -1478,10 +1501,11 @@ def apply(ctx):
         どの依頼が終わるのかは窓口が `orig` の前に読んである（終わった後は片付いている）。
         物語の依頼は、id が掲示板の依頼と重なるので、狙い・しくじり・勝負のどれとも突き合わせない
         （ライバルを抽選するきっかけにはなる）。
+        掲示板に出さない依頼（`call.memo`）は、勝負の1件に数えない。
         """
         app, quest_id = call.app, call.quest_id
         try:
-            if app is None:
+            if app is None or call.error is not None:
                 return
             lines, news, prize = [], [], None
             story = is_story(app, call.quest)
@@ -1499,7 +1523,7 @@ def apply(ctx):
                         found = score_quest(app, bucket, quest_id, day)
                         lines.extend(found or [])
                         changed = changed or found is not None
-                        if story:
+                        if story or (call.memo and contests.of(bucket) is not None):
                             continue
                         if contests.of(bucket) is not None:
                             told, won = duel.quest_cleared(app, key, bucket, quest_id, title, day)
@@ -1519,12 +1543,23 @@ def apply(ctx):
                 news = news + duel.hand_over(app, key, prize)
             duel.tell(app, news)
             duel.refresh(app)
-            duel.quest_ended(app)
         except Exception:
             ctx.log_exc("rival adventurer: cannot score the quest end")
+        finally:
+            duel.quest_ended(app)
+            duel.save_moved(app)
 
-    # 依頼の終わりはローダの窓口が1枚だけ包む（TECH.md §3.3.21）。
-    quest_ends.on(OWNER, ctx, before=lambda call: duel.quest_ending(), after=quest_end, write=write)
+    def before_quest_end(call):
+        """依頼が終わる前。掲示板に出さない依頼なら True（終わった後では、出さない側の MOD が記録を片付けていることがある）。"""
+        duel.quest_ending()
+        return call.app is not None and call.quest_id is not None \
+            and str(call.quest_id) in quest_board.kept_off(call.app)
+
+    # 依頼の終わりはローダの窓口が1枚だけ包む（TECH.md §3.3.21）。ゲームの処理が例外で終わっても `quest_ended` を呼ぶ。
+    quest_ends.on(OWNER, ctx, before=before_quest_end, after=quest_end, always=True, write=write)
+    # 放棄した帰りの日数も、終えたときと同じく数えない
+    quest_ends.on_retire(OWNER, ctx, before=lambda call: duel.quest_ending(),
+                         after=lambda call: duel.quest_ended(call.app), always=True, write=write)
 
     def after_move(call):
         """施設に着いた後（ローダの窓口 `arrivals`）。止めに来るなら対決を、ギルドなら声かけを段取りする。"""

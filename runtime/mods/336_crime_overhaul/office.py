@@ -461,7 +461,7 @@ def install(env):
 
     @ctx.wrap("__main__:DisplayQuestChoice.get_active_quest_count", required=False, safe=True)
     def active_quest_count(orig, self, *args, **kwargs):
-        """掲示板から隠した裏の仕事を未完了の数から引く（引かないと『クエストを探す』が出ない。`911_` と同じ）。"""
+        """掲示板から隠した裏の仕事を未完了の数から引く（引かないと『クエストを探す』が出ない。`354_` と同じ）。"""
         result = orig(self, *args, **kwargs)
         if isinstance(result, bool) or not isinstance(result, int):
             return result
@@ -607,7 +607,7 @@ def install(env):
     def kept_off(app):
         """ギルドの掲示板に出さない依頼（裏の仕事と処刑場からの脱出。片付いた分も）。ローダの窓口 `board` に置く。
 
-        掲示板の依頼を拾う MOD（`911_` のライバル）が、裏の仕事を自分の獲物にしないように（実機で起きた）。
+        掲示板の依頼を拾う MOD（`354_` のライバル）が、裏の仕事を自分の獲物にしないように（実機で起きた）。
         """
         with worlds.lock:
             bucket = worlds.load(worlds.playthrough(app))

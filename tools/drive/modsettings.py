@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 r"""`settings/mod_settings.json` の MOD の欄を書き換える（ゲームの外で走る）。
 
-    python tools/drive/modsettings.py 911_rival_adventurer show
-    python tools/drive/modsettings.py 911_rival_adventurer set DUE_DAYS_MIN=1 DUE_DAYS_MAX=2
-    python tools/drive/modsettings.py 911_rival_adventurer reset     この MOD の欄を外す（既定へ戻る）
+    python tools/drive/modsettings.py 354_rival_adventurer show
+    python tools/drive/modsettings.py 354_rival_adventurer set DUE_DAYS_MIN=1 DUE_DAYS_MAX=2
+    python tools/drive/modsettings.py 354_rival_adventurer reset     この MOD の欄を外す（既定へ戻る）
 
 設定画面で値を変えるのと同じ置き場所。効くのは次の注入から（`python tools/injector.py`）。
 `setmod.py`（nav.sh の `m`）は動いている MOD の定数だけを替えるので、注入し直すと消える。

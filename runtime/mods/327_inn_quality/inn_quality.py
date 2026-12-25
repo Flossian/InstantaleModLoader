@@ -72,8 +72,8 @@
 
 import random
 
-from instantale_modloader import (choices, durations, frames, i18n, llm, loads, modnpc, npcs, prices, prompts, saving,
-                                  stays, ui)
+from instantale_modloader import (absences, choices, durations, frames, i18n, llm, loads, modnpc, npcs, prices, prompts,
+                                  saving, stays, ui)
 from instantale_modloader.state import WorldStore, process_store
 
 LOG_BASENAME = "inn_quality.log"
@@ -166,8 +166,8 @@ START_CLASS = "VacationStartManager"
 END_CLASS = "VacationEndManager"
 REST_CLASS = "VacationRestManager"
 
-#: 宿泊の途中で保存したときの、残りの活動の控え `{"quality", "left"}`。宿の主の id と同じ入れ物に置くので、
-#: id には使われない名前にする。ゲームを起動し直してロードしたときに、残りを戻す（`resume_stay`）。
+#: 宿泊の途中で保存したときの、残りの活動の控え `{"quality", "left", "day"}`（`day` は保存した日付）。
+#: 宿の主の id と同じ入れ物に置くので、id には使われない名前にする。ゲームを起動し直してロードしたときに、残りを戻す（`resume_stay`）。
 STAY_KEY = "_stay"
 
 RECORD_KEYS = ("name", "facility_id", "stays", "by_quality", "last_day", "granted")
@@ -279,7 +279,9 @@ def pick_partner(app, rng=RNG):
     if not SOCIAL_PRIORITY:
         return None, "game default"
     party = [m for m in ui.party_member_ids(app) if ui.character_of(app, m) is not None]
-    others = [n for n in area_npc_ids(app) if n not in party and n != ui.PLAYER_ID]
+    # 休んでいて姿を見せない人物と、死んだ人物には会えない
+    others = [n for n in area_npc_ids(app) if n not in party and n != ui.PLAYER_ID
+              and not absences.is_away(app, n) and not npcs.is_dead(ui.character_of(app, n))]
     if party:
         return rng.choice(party), "party"
     scored = [(npcs.affinity_of(app, n), n) for n in others]
@@ -560,7 +562,8 @@ def apply(ctx):
         if window and window["elapsed"]:
             # 宿泊の始まりの中の保存。残りはまだ数えていないが、読み直せばここから活動を選ぶ
             stay = {"quality": window["quality"], "left": actions_for(window["quality"])}
-        note = {"quality": str(stay["quality"]), "left": stay["left"]} if stay and stay["left"] > 0 else None
+        note = {"quality": str(stay["quality"]), "left": stay["left"], "day": ui.game_day(app)} \
+            if stay and stay["left"] > 0 else None
         bucket = worlds.load(key)
         if bucket.get(STAY_KEY) == note:
             return
@@ -575,6 +578,7 @@ def apply(ctx):
 
         宿泊の画面でないセーブに控えだけが残っていても、並べ直すのは「宿泊を終える」の在る画面だけで、
         次の宿泊の始まりで上書きされる。活動の一覧（`menu`）は、読み直した画面のボタンから写し直す。
+        控えの日付が読んだセーブと違えば、別の時点のセーブなので使わない。
         """
         if not state["resume"] or app is None or getattr(app, "world", None) is None:
             return
@@ -582,7 +586,13 @@ def apply(ctx):
         if state["stay"] is not None:
             return
         note = worlds.load(worlds.playthrough(app)).get(STAY_KEY)
-        if isinstance(note, dict) and frames.is_number(note.get("left")) and note["left"] > 0:
+        if not isinstance(note, dict):
+            return
+        day = ui.game_day(app)
+        if day is None or note.get("day") != day:
+            write("stay: the note is of day {!r}, not of this save (day {!r}); not used".format(note.get("day"), day))
+            return
+        if frames.is_number(note.get("left")) and note["left"] > 0:
             state["stay"] = {"quality": note.get("quality"), "left": int(note["left"])}
             write("stay: resumed after loading (quality={!r} left={})".format(
                 note.get("quality"), state["stay"]["left"]))

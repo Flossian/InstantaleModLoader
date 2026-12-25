@@ -1286,7 +1286,7 @@ class HoverBox(object):
         hover.watch()                   # 画面を開いたとき。マウスの見張りを始める
         hover.add(widget, 鍵, …)        # 品を描くたびに登録する。乗ったら make(鍵, …) の返す箱を出す
         hover.clear()                   # 描き直す前に、箱を消して登録も消す
-        hover.close()                   # 画面を閉じるとき。見張りを外して箱を消す
+        hover.close()                   # 画面を閉じるとき。見張りを外し、箱と登録を消す
 
     `make` は箱のウィジェットか None（出さない）を返す。ゲームの詳細の箱なら `item_detail` で作る。
     `mover` に `DragDrop` を渡すと、運んでいる間は出さない。
@@ -1310,7 +1310,7 @@ class HoverBox(object):
     def close(self):
         from kivy.core.window import Window
         Window.unbind(mouse_pos=self.on_mouse)
-        self.hide()
+        self.clear()        # 登録を残すと、閉じた画面の部品がここから参照され続ける
 
     def add(self, widget, *key):
         self.targets.append((widget, key))

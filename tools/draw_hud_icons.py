@@ -343,25 +343,6 @@ def notebook():
     return p
 
 
-def swords():
-    """`911_rival_adventurer` の行（交差した2本の剣。奥の剣を先に描く）。"""
-    p = Paint()
-    for flip in (True, False):
-        f = (lambda pts: [(32 - x, y) for x, y in pts]) if flip else (lambda pts: pts)
-        k = 0.8 if flip else 1.05
-        dim = lambda c: tuple(min(255, int(v * k)) for v in c)
-        steel = dict({n: dim(v) for n, v in STEEL.items()}, light=dim((206, 210, 226)), dark=dim((112, 118, 146)), ink=(26, 24, 36), ink_w=1.1)
-        brass = {n: dim(v) for n, v in BRASS.items()}
-        wood = {n: dim(v) for n, v in WOOD.items()}
-        p.line(f([(23, 23), (28, 28)]), 2.6, **wood)
-        p.ell(f([(28.4, 28.4)])[0][0], 28.4, 1.9, 1.9, **brass)
-        w = 1.35
-        p.poly(f([(2.2, 2.2), (5.4, 2.9), (22 + w, 22 - w), (22 - w, 22 + w), (2.9, 5.4)]), **steel)
-        p.line(f([(5.4, 5.4), (20.4, 20.4)]), 0.6, dim((112, 116, 142)), dim((96, 100, 126)))
-        p.line(f([(17.8, 26.4), (26.4, 17.8)]), 2.6, **brass)
-    return p
-
-
 def _mod(folder, name):
     return os.path.join(ROOT, "runtime", "mods", folder, name)
 
@@ -371,6 +352,7 @@ def _asset(name):
 
 
 #: (書き出す先のパス（拡張子と _hover / _click の前まで）, 描く関数, 乱数の種, 左右対称の絵か)
+#: `354_rival_adventurer` の `icon_rival`（交差した2本の剣）はこのスクリプトで描いた絵ではないので、書き出さない。
 ICONS = (
     (_asset("hud_mods"), gear, 11, False),
     (_mod("338_town_incidents", "icon_caution"), caution, 18, True),
@@ -379,7 +361,6 @@ ICONS = (
     (_mod("317_reputation", "icon_laurel"), laurel, 17, False),
     (_mod("350_body_augmentation", "icon_augment"), augment, 19, False),
     (_mod("902_city_case", "icon_notebook"), notebook, 23, False),
-    (_mod("911_rival_adventurer", "icon_rival"), swords, 29, False),
 )
 
 

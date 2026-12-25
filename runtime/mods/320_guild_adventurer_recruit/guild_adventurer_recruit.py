@@ -94,7 +94,7 @@ MARK = "mod_recruit_action"         # 版4までの募集ボタンの印。前�
 MANAGER_NAME = "mod_adventurer_recruit"   # LLM記録の分かれ目（output_data/）
 RECRUIT_TIMEOUT = 90.0              # LLM 1問の待ち。無期限にしない（GAME.md §2.12）
 RECRUIT_MAX_TOKENS = 800
-DIFFICULTY_FALLBACK = 4             # 土地の水準が読めないときの難易度（902_ と同じ）
+DIFFICULTY_FALLBACK = 4             # 土地の水準が読めないときの難易度
 DIFFICULTY_MAX = 76                 # ゲームが人物の難易度を切る上限（clamp_npc_difficulty_value。VERIFICATION_LOG.md §2.2）
 TAKEN_NAMES_MAX = 15                # プロンプトに並べる既存名の上限
 OWNER = "320_guild_adventurer_recruit"   # ModNPC の持ち主の名乗り。id と控えに入るので変えない
@@ -342,7 +342,8 @@ def apply(ctx):
                 "relationship": modnpc.default_relationship()}
 
     # ================================================== 募集の本体
-    def recruit_all(app):
+    def recruit_all(app, changed):
+        """設定の人数を順に書かせて作る。`changed` は周回が替わった理由を返す関数（替わったら作るのをやめる）。"""
         area = ui.current_area(app)
         if area is None:
             write("recruit: current area unknown")
@@ -359,7 +360,7 @@ def apply(ctx):
         made = []
         for _index in range(max(1, RECRUIT_COUNT)):
             fields = compose(app, area, difficulty, made, key)
-            if fields is None:
+            if fields is None or changed():      # 答えを待つ間に別のセーブが開かれた
                 break
             npc_id = modnpc.create(app, OWNER, fields, area_id, guild_id,
                                    config={"level_of_detail": 1,
@@ -392,16 +393,22 @@ def apply(ctx):
             return
         screen.start_phase(app, manager, i18n.game(LIST_TEXT))
 
-    def settle(app, then):
+    def settle(app, then, changed):
         """LLMを待った後の後始末をメインスレッドで。手が空くのを待つ。"""
-        screen.when_idle(app, then, proceed_on_timeout=True,
+        screen.when_idle(app, then, cancel_if=changed, proceed_on_timeout=True,
                          tag="recruit settle")
 
-    def finish(app, made):
+    def finish(app, made, changed):
+        reason = changed()
+        if reason:
+            # 開いた先の周回には知らせも一覧も出さない
+            write("recruit: dropped ({})".format(reason))
+            screen.busy_leave(app)
+            return
         if not made:
             screen.busy_off(app)
             settle(app, lambda: screen.say(
-                app, t(NONE_CAME)))
+                app, t(NONE_CAME)), changed)
             return
         names = t(NAME_SEP).join(t(NAME_QUOTED, name=name) for _npc_id, name in made)
         write("recruited: {}".format(made))
@@ -411,21 +418,22 @@ def apply(ctx):
             screen.say(app, t(CAME_TO_GUILD, names=names))
             reopen_list(app)
 
-        settle(app, announce)
+        settle(app, announce, changed)
 
     def recruit(app):
         """`execute`（ワーカースレッド）の中で同期でやりきる。"""
         if state["recruiting"]:
             return
         state["recruiting"] = True
+        changed = state_api.other_save(app)
         screen.busy_on(app)
         try:
-            made = recruit_all(app)
+            made = recruit_all(app, changed)
         except Exception:
             ctx.log_exc("adventurer recruit: recruiting failed")
             made = []
         state["recruiting"] = False
-        finish(app, made)
+        finish(app, made, changed)
 
     ctx.log("adventurer recruit: installed (min={}, count={})".format(
         RECRUIT_MIN, RECRUIT_COUNT))

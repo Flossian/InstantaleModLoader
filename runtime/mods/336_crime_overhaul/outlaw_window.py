@@ -219,8 +219,10 @@ class _Board(object):
         return head
 
     def set_face(self, npc_id, path, waiting=False):
+        holder, kit = self.faces.get(npc_id), self.kit
+        if holder is None:
+            return              # 描いている間に画面が開き直され、その人のカードが無い
         from kivy.uix.widget import Widget
-        holder, kit = self.faces[npc_id], self.kit
         face = panels.image(path, holder.size, nearest=False) if path and panels.has_image(path) else None
         if face is None:
             inner = Widget()

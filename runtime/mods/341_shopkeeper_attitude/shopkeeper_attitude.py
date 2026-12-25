@@ -145,10 +145,15 @@ def apply(ctx):
             count=row.get("conversation_count"), life_log=life_log_text(app, keeper, LIFE_LOG_LIMIT))
         structure = llm.create_structure(ctx, "ModShopkeeperAttitude", dict(attitude.FIELDS),
                                          label="shopkeeper attitude")
+        changed = loader_state.other_save(app)
         # 頼みは日本語のまま、日本語表示でないときだけ出力の言語の指示を足す（TECH.md §5.3）
         data = llm.ask(ctx, MANAGER_NAME, llm.add_language_rule([{"role": "user", "content": text}]),
                        timeout=ASK_TIMEOUT, structure=structure, max_tokens=ASK_MAX_TOKENS,
                        label="shopkeeper attitude", write=write)
+        reason = changed()
+        if reason:          # 前の周回の店主への判定を、開いた先の控えに書かない
+            write("dropped the answer for {} ({})".format(keeper_id, reason))
+            return None
         parsed = attitude.parse(data, llm.prompt_language())
         if parsed is None:
             write("no usable answer for {} ({!r})".format(keeper_id, data))
@@ -275,7 +280,10 @@ def apply(ctx):
         if mode is None:
             return
         shop = judgeable_shop(app)
+        changed = loader_state.other_save(app)
         how = await_entry(app, mode, shop[0], shop[1]) if shop is not None else "-"
+        if changed():       # 待つ間に別のセーブが開かれた。開いた先には知らせず、控えにも書かない
+            return
         value, entry = stance_here(app, mode)
         if entry is None:
             how = "fallback"

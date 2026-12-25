@@ -274,6 +274,11 @@ def main():
         still = [name for name in ml.DROPPED_SETTINGS[mod_name] if name in declared]
         check("{} の外した設定は mod.json に無い".format(mod_name), not still, still)
 
+    images = ml.DROPPED_SETTINGS.get("128_item_image_variety", ())
+    check("128 の外した組の名前は重ならず、今の設定と取り違えない", len(images) == len(set(images)) > 80
+          and "SET_WEAR_WIZARD" in images and "SET_WEAR_SCHOOL" not in images, len(images))
+    check("v1.25.0 で外した 132 の設定", ml.DROPPED_SETTINGS.get("132_npc_variety") == ("TOWN_RESIDENTS",))
+
     print("[選択肢から外した値]")
     argon, carbon = "gemini-4-argon", "gemini-4-carbon"
 

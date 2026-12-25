@@ -11,6 +11,11 @@ Integration APIs for MODs that bring characters living in the world as enemies, 
 For each API, call `install(ctx, write)` inside `apply()` before using it.
 Records are saved in `state/`, per pair of world and protagonist.
 
+When an earlier save data is loaded, records dated after that save data are treated as never having happened (the same goes for `crimes`).
+This covers rests, partings, how a companion took a crime, the record of leaving without finishing the protagonist off, and a showdown in progress.
+The record files are rewritten the next time the game saves successfully, so loading the original save data again without saving brings the records back.
+Going back within the same day is not distinguished.
+
 ## 3.3.48 Keeping a character away for a set number of days (`absences`)
 
 A defeated character is not killed but rests, and returns to their former life when the days have passed.
@@ -85,8 +90,8 @@ showdown.match_strength(app, npc_id, share=1.0, start=None)      # brings the st
 | `started` | The conversation began. Record the day they appeared and the like here |
 | `options` | The choices `[(label, fn(app, row))]`. The choice to fight is `showdown.fight` |
 | `scale` | Multipliers of the opponent's HP and blow (%) |
-| `won` / `escaped` | The protagonist won / fled |
-| `lost` | The protagonist lost. `None` is a game over, `{"text", "then"}` means they survive |
+| `won` / `escaped` | The protagonist won / fled. `escaped` is also called when, after defeating the opponent, the protagonist lost to a companion who took the other side and survived |
+| `lost` | The protagonist lost to the opponent. `None` is a game over, `{"text", "then"}` means they survive |
 | `slays` | If true, the opponent dies when the protagonist wins (they do not rest). A companion who took the other side is not affected |
 | `spares` | Whether the protagonist survives a loss. Used to keep the narration during the battle from writing that they died |
 
@@ -99,13 +104,16 @@ It includes the choices to talk a former companion out of it and to pay more tha
 - To raise the strength little by little, save `strength_of` at the start, pass it as `start`, and make `share` the proportion since the start. If it is calculated from the current values each time, the growth of the ability scores is lost to rounding
 - The battle is `BattleStartManager(app, "specific", [id, …])`. The game treats it as a battle with guards and lowers the lawfulness, so it is set back to the value before the fight
 - A defeated opponent is not killed but rests for `rest_days` days through `absences`. Only in a showdown where `Story.slays` is true do they die
+- When the protagonist loses to a companion who took the other side after the opponent was defeated, `lost` is not called. If `spares` is true, the protagonist survives and `escaped` is called; if false, it is a game over. The opponent rests, the same as when the protagonist wins
 - If the player attacks the opponent through free input during the conversation, the battle is removed from the answer of the game's judgment, and once the conversation has closed the battle starts through the same processing as `showdown.fight`. For what happens when the battle is left to the game, see GAME.md [§2.26](../game/conversation.md#226-rolls-outside-quests-the-master-ais-roll_the_dice)
+- If the opponent joined the party during the conversation, they are removed from the party before the fight. The opponent's joining in the same answer as the attack is removed too. Other characters' joining is kept
 - An attack on another character who happens to be there is left alone
 - Do anything that cannot be undone, such as a payment or recording a promise, in the `then` of `close`. If the conversation could not be closed, the player returns to the choices
 - Even if `launch` returns True, it may be canceled while queued (the protagonist left on a quest, `cancel_if` returned a reason, another save data was loaded, and so on)
 - Check `engaged` before choosing an opponent, and skip that occasion if it is true. A False from `launch` also covers a character it cannot start with
 - To move on to the next scene, such as a trial, after the processing, pass what starts it as `then`. If it is started inside `fn`, the previous choices become clickable again
 - The showdown in progress is saved in `state/showdowns/<世界>×<主人公>.json`. If the game is closed during the conversation or the battle, it continues from there
+- It is saved only until the battle ends. If the game is closed during what the `then` of `lost` does after a loss (a line or a trial), the rest is not carried out, because resuming could repeat something that had already started, such as a trial
 
 ### Companions' reactions
 
@@ -124,4 +132,4 @@ Before the choices are shown, one request decides what everyone in the party doe
 
 The test is `test_showdown.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=60dde18c0b 2:3.3.48=512ab41a82 3:3.3.49=3339029057 4=58fbca4b8a 5:3.3.50=1e702934c2 6=981e5b2556 7=ac02ff3a2f -->
+<!-- ja-source: 0=da39a3ee5e 1=69b9bacf6f 2:3.3.48=512ab41a82 3:3.3.49=3339029057 4=58fbca4b8a 5:3.3.50=8b18e7d094 6=0d3279863e 7=ac02ff3a2f -->
