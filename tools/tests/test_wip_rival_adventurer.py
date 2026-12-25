@@ -24,6 +24,10 @@
   居なくなる … 死んだら台帳を空にし、次の片付けで別の冒険者を引く
   会話     … ライバル本人には理由・態度・勝敗・最近の取り合い・狙い、その街の住人には噂を足す
   ロード   … 台帳より古いセーブなら、その後の出来事を忘れる
+  狙いの直し … 主人公の Lv に近い依頼から狙う
+  勝負     … ギルドで持ちかけ、受けると始まる。依頼を片付けるか日を過ごすたびにライバルが1回挑む。
+             先に着いた方の勝ち。挑んでいる依頼を先に片付けると空振り。品か金を渡し、負ければ払う。
+             断る・降りる・仲間になって流れる・古いセーブで忘れる・画面の中身・英語
   控え     … state/rival_adventurer/<世界×主人公>.json
 """
 import importlib.util
@@ -208,7 +212,7 @@ class FixedRng:
 
 
 def load_mod():
-    for name in (MOD_NAME, MOD_NAME + ".rivalry"):
+    for name in [name for name in sys.modules if name == MOD_NAME or name.startswith(MOD_NAME + ".")]:
         sys.modules.pop(name, None)
     spec = importlib.util.spec_from_file_location(
         MOD_NAME, MOD, submodule_search_locations=[os.path.dirname(MOD)])
@@ -225,6 +229,8 @@ def fresh_mod(roll=0.0, keep_state=False, **settings):
     """
     settings.setdefault("RIVAL_CHANCE_PERCENT", 100)
     settings.setdefault("INTRO_USE_LLM", False)
+    settings.setdefault("CONTEST_ENABLED", False)       # 勝負は scene_contest_* で入れる
+    settings.setdefault("CONTEST_USE_LLM", False)
     module = load_mod()
     if not keep_state:
         if hasattr(sys, module.STORE_ATTR):
@@ -372,6 +378,10 @@ def scene_pure():
     rng = FixedRng(0.0)
     check("いちばん Lv の近い人", rivalry.pick_rival([("1", 5), ("2", 28), ("3", 60)], 30, rng) == "2")
     check("Lv が読めない人は選ばない", rivalry.pick_rival([("1", None)], 30, rng) is None)
+    check("同じ街に Lv の近い人が居れば、その人を先に選ぶ",
+          rivalry.pick_rival([("1", 22), ("2", 30)], 30, rng, local=["1"]) == "1")
+    check("同じ街の人の Lv が離れていれば、ほかの街から選ぶ",
+          rivalry.pick_rival([("1", 5), ("2", 30)], 30, rng, local=["1"]) == "2")
     check("手の届く依頼だけ", rivalry.pick_target([("a", 50), ("b", 70)], 40, 10, rng) == "a")
     check("届く依頼が無ければ狙わない", rivalry.pick_target([("b", 70)], 40, 10, rng) is None)
     check("成功率の上限", rivalry.success_chance(99, 1, 60, 3) == 0.95)
@@ -1029,7 +1039,8 @@ def scene_store():
     with io.open(path, encoding="utf-8") as fh:
         data = json.load(fh)
     check("鍵の並び", list(data) == ["rival", "target", "taken", "failure", "score", "history",
-                                    "topics", "away_until", "next_day", "declined", "redraw"], list(data))
+                                    "topics", "away_until", "next_day", "declined", "redraw",
+                                    "contest", "contests", "record", "next_contest_day"], list(data))
     check("ライバルの鍵の並び", list(data["rival"])[:4] == ["id", "name", "chosen_day", "stance"],
           list(data["rival"]))
 
@@ -1248,6 +1259,353 @@ def scene_redraw():
     check("普段の抽選でも外した人は選ばない", rival.get("id") not in (None, "11", "13"), rival)
 
 
+# ---------------------------------------------------------------- 勝負
+class Item:
+    def __init__(self, name, value):
+        self.name, self.value, self.attributes = name, value, {}
+
+
+def contest_ready(accept=True, **settings):
+    """ライバルが現れ、勝負を持ちかけたところまで。`accept` なら受ける。"""
+    settings.setdefault("CONTEST_ENABLED", True)
+    module, ctx, app = ready(**settings)
+    app.player.gold = 5000
+    app.player.inventory = {}
+    app.saves = 0
+    app.save_game = lambda: setattr(app, "saves", app.saves + 1)
+    app.on_button_press = lambda index: setattr(app, "pressed", index)
+    duel = module_part(module, "duel")
+    calls = duels_of(module)
+    if accept:
+        calls.hear(app)
+        calls.accept(app)
+    return module, ctx, app, calls, duel
+
+
+def module_part(module, name):
+    return sys.modules["{}.{}".format(MOD_NAME, name)]
+
+
+def duels_of(module):
+    """`duel.build` が返した束（入口が `apply()` の中で持つもの）。"""
+    return module_part(module, "duel").BUILT
+
+
+def clear_new(ctx, module, app, number, area="0"):
+    qid = str(200 + number)
+    app.world.quests[qid] = quest(qid, area, "主人公の依頼{}".format(number), 30)
+    finish_quest(ctx, module, app, qid)
+
+
+def stay(ctx, app, days=30):
+    """宿に泊まる（`VacationStartManager.execute` の中で日数が進む）。"""
+    class Stay:
+        def __init__(self):
+            self.app = app
+            self.months, self.quality = 1, "bunk"
+
+    ctx.hook("__main__:VacationStartManager.execute")(
+        lambda self, *a: elapse(ctx, app, days) if days else None, Stay())
+
+
+def contest_of(module, app):
+    return bucket_of(module, app).get("contest")
+
+
+def scene_contest_pure():
+    print("[勝負の部品]")
+    load_mod()
+    contests, rivalry = (sys.modules[MOD_NAME + "." + name] for name in ("contest", "rivalry"))
+    rng = FixedRng(0.0)
+    quests = [("a", 3), ("b", 28), ("c", 33), ("d", 60)]
+    check("主人公の Lv に近い依頼から狙う",
+          {rivalry.pick_target(quests, 80, 10, rng, near=30) for _ in range(30)} == {"b", "c"})
+    check("近い依頼が手に届かなければ、届く中で近いもの", rivalry.pick_target(quests, 20, 10, rng, near=70) == "b")
+    check("見込みは幅に収める", [contests.chance(p, 40, 75) for p in (10, 60, 95)] == [0.40, 0.60, 0.75])
+    check("幅が逆さでも均す", contests.chance(95, 75, 40) == 0.75)
+    for goal in range(2, 6):
+        bucket = rivalry.new_bucket()
+        bucket["contest"] = contests.new_contest(goal, "0", 1, 100)
+        contests.start(bucket["contest"], 1)
+        contest, end = bucket["contest"], None
+        while end is None:
+            contest["current"] = {"quest": None, "title": "x"}
+            if contests.player_cleared(contest, "q", "x", 1) == contests.WIN:
+                end = contests.WIN
+            elif contests.attempt(contest, True, 1)[0] == contests.LOSS:
+                end = contests.LOSS
+        check("{}件の勝負: 日を過ごさずに片付け続ければ主人公が先に着く".format(goal), end == contests.WIN)
+    contest = contests.new_contest(3, "0", 1, 100)
+    check("7日溜まるまでは挑まない", [contests.pass_days(contest, n, 7) for n in (3, 3, 1, 90, 6)]
+          == [False, False, True, True, False])
+    kinds = {"weapon": ("small", "large"), "wearable": ("shield",)}
+    made = contests.tidy_item({"item_name": "「古い剣」", "item_type": "staff", "rarity": "mythic"}, 30, kinds, ("rare",), 40)
+    check("語彙から外れた品は寄せる", (made["name"], made["item_type"], made["item_sub_type"], made["rarity"])
+          == ("古い剣", "weapon", "small", "rare"), made)
+    check("名前の無い品・長すぎる名前は品にしない",
+          contests.tidy_item({"item_name": " "}, 1, kinds, ("rare",), 40) is None
+          and contests.tidy_item({"item_name": "あ" * 41}, 1, kinds, ("rare",), 40) is None)
+
+
+def scene_contest_offer():
+    print("[勝負を持ちかける]")
+    module, ctx, app, calls, duel = contest_ready(accept=False)
+    contest = contest_of(module, app)
+    check("ライバルが現れると勝負を用意する", contest and contest["state"] == "offer" and contest["ready"], contest)
+    check("賭ける金は報酬の割合（読めなければ Lv から）", contest["stake"]["gold"] == 600, contest["stake"])
+    model = calls.model_of(app)
+    check("聞くまで画面に持ちかけの話を出さない", model["state"] == "idle" and model["can_ask"], model)
+    check("聞くまで本人の会話にも入れない（前の勝負の品と取り違えない）", "返事を待っている" not in notes_for(app, "11"),
+          notes_for(app, "11"))
+    guild = Facility("g", "guild", "冒険者ギルド")
+    arrive(ctx, app, guild)
+    check("最初は名乗り", len(app.chosen) == 1 and "名乗り" in opening(ctx, app), app.chosen)
+    arrive(ctx, app, guild)
+    said = opening(ctx, app) if app.chosen else ""
+    check("次に入ると勝負を挑まれる", "先に3件片付けた方の勝ち" in said and "600ゴールド" in said, said)
+    check("聞いたことになる", contest_of(module, app)["told"] is True)
+    check("もう一度は挑まない", arrive(ctx, app, guild) == [])
+    check("返事を待っていることを本人が知っている", "返事を待っている" in notes_for(app, "11"), notes_for(app, "11"))
+    model = calls.model_of(app)
+    check("画面に受けるかどうかが出る", model["state"] == "offer" and model["goal"] == 3
+          and model["lanes"]["player"] == [("", "")] * 3, model)
+    before = app.player.gold
+    model = calls.decline(app)
+    bucket = bucket_of(module, app)
+    check("断ると記録に残り、間を置く", bucket["contests"][0]["result"] == "declined"
+          and bucket["next_contest_day"] == 130 and bucket["contest"] is None, bucket["contests"])
+    check("断っても金と勝ち負けは動かない", app.player.gold == before and bucket["record"] == {"win": 0, "loss": 0})
+    check("画面は次までの日数を出す", model["state"] == "idle" and model["wait"] == 30 and not model["can_ask"], model)
+    elapse(ctx, app, 29)
+    check("間が過ぎるまで用意しない", contest_of(module, app) is None)
+    elapse(ctx, app, 1)
+    check("間が過ぎたらまた用意する", (contest_of(module, app) or {}).get("state") == "offer")
+    module.CONTEST_ENABLED = False
+    arrive(ctx, app, Facility("g", "guild", "冒険者ギルド"))
+    check("用意した後に切れば、持ちかけを取り下げる", contest_of(module, app) is None)
+    module, ctx, app, calls, duel = contest_ready(accept=False, CONTEST_ENABLED=False)
+    check("切れば持ちかけない", contest_of(module, app) is None)
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_contest_run():
+    print("[勝負の途中]")
+    module, ctx, app, calls, duel = contest_ready()          # 成否の乱数 0.0: ライバルは必ず片付ける
+    contest = contest_of(module, app)
+    check("受けると始まる", contest["state"] == "on" and contest["start_day"] == 100, contest)
+    check("主人公の Lv に近い依頼に挑む", contest["current"]["quest"] == "1", contest["current"])
+    check("始まりを知らせて保存する", any("勝負が始まった" in text for text in app.texts) and app.saves >= 1, app.texts[-2:])
+    open_board(ctx, app)
+    check("期限つきの狙いは付けない", bucket_of(module, app)["target"] is None)
+    check("掲示板に挑んでいる印", "古城（北）の亡霊（冒険者11が挑んでいる）" in board_texts(app), board_texts(app))
+    redraw(ctx, app)
+    check("描き直しても増えない", "古城（北）の亡霊（冒険者11が挑んでいる）" in board_texts(app), board_texts(app))
+    from instantale_modloader import quest_claims
+    check("挑んでいる依頼を窓口に置く", [(row["quest"], row["state"]) for row in quest_claims.claims(app)]
+          == [("1", quest_claims.AIMING)], quest_claims.claims(app))
+    model = calls.model_of(app)
+    check("画面に見込みと挑んでいる依頼", model["current"] == {"title": "古城（北）の亡霊", "difficulty": 30, "percent": 54,
+                                              "listed": True, "area": ""}, model["current"])
+    elapse(ctx, app, 3)
+    check("3日では挑まない", contest_of(module, app)["rival"] == [])
+    elapse(ctx, app, 5)
+    contest = contest_of(module, app)
+    check("日を過ごすと1回挑む", [row["title"] for row in contest["rival"]] == ["古城（北）の亡霊"], contest["rival"])
+    check("片付けた依頼は掲示板から消える", "1" in bucket_of(module, app)["taken"])
+    open_board(ctx, app)
+    check("消えた依頼を二重に知らせない", not any("剥がされている" in text for text in app.texts), app.texts[-3:])
+    check("掲示板に手の届く依頼が無ければ、掲示板の外の仕事", contest["current"]["quest"] is None
+          and contest["current"]["title"] in duel.UNLISTED, contest["current"])
+    count = len(app.texts)
+    stay(ctx, app)
+    contest = contest_of(module, app)
+    check("宿に泊まると1回だけ挑む（中の日数と二重に数えない）", len(contest["rival"]) == 2, contest["rival"])
+    check("宿の間に進んだことを知らせる", any("0対2" in text for text in app.texts[count:]), app.texts[count:])
+    stay(ctx, app, days=0)
+    check("泊まれなかったら挑まない", len(contest_of(module, app)["rival"]) == 2)
+    text = notes_for(app, "11")
+    check("本人が途中の様子を知っている", "あなたが2件、検査の主人公が0件" in text and "いま挑んでいるのは" in text, text)
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, duel = contest_ready()
+    clear_new(ctx, module, app, 1)
+    contest = contest_of(module, app)
+    check("依頼を片付けると1件進み、ライバルも1回挑む", len(contest["player"]) == 1 and len(contest["rival"]) == 1, contest)
+    app.world.quests["6"] = quest("6", "0", "沼地の毒蛇", 30)
+    contest["current"] = {"quest": "6", "title": "沼地の毒蛇", "difficulty": 30, "area": "0"}
+    finish_quest(ctx, module, app, "6")
+    contest = contest_of(module, app)
+    check("挑んでいる依頼を先に片付けると空振り", len(contest["player"]) == 2 and len(contest["rival"]) == 1, contest)
+    check("空振りを知らせる", any("空振り" in text for text in app.texts), app.texts[-3:])
+    check("次に挑む依頼を選び直す", contest["current"] is not None and contest["current"]["quest"] != "6", contest["current"])
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, duel = contest_ready()
+    held, at_once = [], ui.Screen.when_idle
+    ui.Screen.when_idle = lambda self, app, then, **kw: held.append(then)
+    try:
+        clear_new(ctx, module, app, 1)
+        elapse(ctx, app, 7)
+    finally:
+        ui.Screen.when_idle = at_once
+    check("依頼からの帰りの日数では、もう1回は挑まない", len(contest_of(module, app)["rival"]) == 1, contest_of(module, app))
+    for then in held:
+        then()
+    elapse(ctx, app, 7)
+    check("手が空いた後の日数は数える", len(contest_of(module, app)["rival"]) == 2, contest_of(module, app))
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, duel = contest_ready(roll=0.99)
+    app.world.quests["6"] = quest("6", "0", "沼地の毒蛇", 32)
+    level = app.world.characters["11"].experience_level
+    stay(ctx, app)
+    contest = contest_of(module, app)
+    check("しくじれば進まず、Lv も上がらない", contest["rival"] == []
+          and app.world.characters["11"].experience_level == level, contest)
+    check("しくじった依頼は残り、ほかの依頼へ移る", "1" not in bucket_of(module, app)["taken"]
+          and contest["current"]["quest"] == "6", contest["current"])
+    check("怪我で休まない", bucket_of(module, app)["away_until"] is None)
+
+
+def scene_contest_end():
+    print("[勝負の決着]")
+    module, ctx, app, calls, duel = contest_ready(roll=0.99)
+    for number in range(3):
+        clear_new(ctx, module, app, number)
+    bucket = bucket_of(module, app)
+    row = bucket["contests"][0]
+    check("先に3件で勝ち", row["result"] == "win" and len(row["player"]) == 3 and bucket["contest"] is None, row)
+    check("品が無ければ金を受け取る", app.player.gold == 5600 and row["gold"] == 600, (app.player.gold, row))
+    check("態度が1段和らぐ", bucket["rival"]["stance"] == 1)
+    check("勝ちを数える", bucket["record"] == {"win": 1, "loss": 0}, bucket["record"])
+    check("負けたことで声をかけてくる種", bucket["topics"][0]["kind"] == "beaten", bucket["topics"])
+    check("住人の噂になる", "3対0で勝った" in (notes_for(app, "10") or ""), notes_for(app, "10"))
+    check("本人が勝ち負けを知っている", "検査の主人公が1回勝っている" in notes_for(app, "11"), notes_for(app, "11"))
+    model = calls.model_of(app)
+    check("画面に前回の結果とこれまで", model["state"] == "idle" and model["result"] == "win" and model["past"][0]["me"] == 3
+          and model["lanes"]["player"][0] == ("主人公の依頼0", "done"), model)
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, duel = contest_ready(roll=0.99)
+    stake = {"name": "潮鳴りの短剣", "description": "", "item_type": "weapon", "item_sub_type": "small",
+             "item_appearance": "a dagger", "rarity": "rare", "value": 28}
+    contest_of(module, app)["stake"]["item"] = dict(stake)
+    made = []
+
+    def maker(name, description, item_type, sub, value, appearance, rarity, obtainer):
+        made.append((name, item_type, sub, value, rarity))
+        item = Item(name, value)
+        obtainer.inventory["item_1"] = item
+        return item, "item_1"
+
+    app.generate_item_from_item_data = maker
+    for number in range(3):
+        clear_new(ctx, module, app, number)
+    check("勝てば品を受け取る", made == [("潮鳴りの短剣", "weapon", "small", 28, "rare")] and "item_1" in app.player.inventory, made)
+    check("品なら金は動かない", app.player.gold == 5000, app.player.gold)
+    check("受け取ったことを知らせる", any("約束の「潮鳴りの短剣」" in text for text in app.texts), app.texts[-3:])
+
+    module, ctx, app, calls, duel = contest_ready(roll=0.99)
+    contest_of(module, app)["stake"]["item"] = dict(stake)
+    app.generate_item_from_item_data = lambda *a: None
+    for number in range(3):
+        clear_new(ctx, module, app, number)
+    row = bucket_of(module, app)["contests"][0]
+    check("品が作れなければ金に替える", app.player.gold == 5600 and row["item"] == "" and row["gold"] == 600, row)
+
+    module, ctx, app, calls, duel = contest_ready()
+    app.player.gold = 200
+    for _ in range(3):
+        stay(ctx, app)
+    bucket = bucket_of(module, app)
+    check("先に着かれたら負け", bucket["contests"][0]["result"] == "loss" and bucket["record"]["loss"] == 1, bucket["contests"])
+    check("払うのは手持ちまで", app.player.gold == 0 and bucket["contests"][0]["gold"] == 200, app.player.gold)
+    check("負けても態度は下がらない", bucket["rival"]["stance"] == 0)
+    check("住人の噂になる", "負けた" in (notes_for(app, "10") or ""), notes_for(app, "10"))
+    check("次までは間を置く", bucket["contest"] is None and bucket["next_contest_day"] == 220, bucket["next_contest_day"])
+
+    module, ctx, app, calls, duel = contest_ready()
+    model = calls.give_up(app)
+    bucket = bucket_of(module, app)
+    check("降りると負けになり、払う", bucket["record"]["loss"] == 1 and app.player.gold == 4400
+          and model["past"][0]["result"] == "quit", (bucket["record"], app.player.gold))
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, duel = contest_ready()
+    app.game_variables["party"].append("11")
+    elapse(ctx, app, 10)
+    bucket = bucket_of(module, app)
+    check("仲間になったら流れる", bucket["contest"] is None and bucket["contests"][0]["result"] == "void"
+          and bucket["record"] == {"win": 0, "loss": 0} and app.player.gold == 5000, bucket["contests"])
+
+    module, ctx, app, calls, duel = contest_ready()
+    stay(ctx, app)
+    contests = module_part(module, "contest")
+    bucket = bucket_of(module, app)
+    contests.rewind(bucket, 100)
+    check("古いセーブでは後の1件を忘れる", bucket["contest"]["rival"] == [], bucket["contest"])
+    contests.rewind(bucket, 99)
+    check("始める前のセーブなら勝負ごと忘れる", bucket["contest"] is None)
+
+
+def scene_contest_llm():
+    print("[勝負の品と一言（LLM）]")
+    from instantale_modloader import llm
+    asked, real = [], (llm.ask, llm.create_structure)
+    answers = {"line": "「今夜のうちに抜いてやる」", "item_name": "潮鳴りの短剣", "item_description": "海辺で拾った。",
+               "item_type": "weapon", "item_sub_type": "small", "item_appearance": "a dagger", "rarity": "epic"}
+    llm.create_structure = lambda ctx, name, fields, **kw: (name, sorted(fields))
+    llm.ask = lambda ctx, manager, message, **kw: asked.append((manager, message[0]["content"])) or dict(answers)
+    try:
+        module, ctx, app, calls, duel = contest_ready(accept=False, CONTEST_USE_LLM=True)
+        module._store()["worker"].drain(10.0)
+        rivalry = module_part(module, "rivalry")
+        contest = contest_of(module, app)
+        check("品と一言を1回で書かせる", [m for m, _p in asked] == [duel.MANAGER_OFFER], [m for m, _p in asked])
+        check("素性と決まりを渡す", "負けず嫌い" in asked[0][1] and "先に3件" in asked[0][1] and "600ゴールド" in asked[0][1])
+        check("品が決まる", contest["stake"]["item"]["name"] == "潮鳴りの短剣" and contest["stake"]["item"]["value"] == 28
+              and contest["line"] == "「今夜のうちに抜いてやる」" and contest["ready"], contest)
+        calls.hear(app)
+        for kind in (rivalry.TOPIC_TRIUMPH, rivalry.TOPIC_TAKEN):
+            rivalry.push_topic(bucket_of(module, app), kind, "", 1, 5)
+        calls.accept(app)
+        kinds = [row["kind"] for row in bucket_of(module, app)["topics"]]
+        check("受けると、前の勝負の種だけ下げる", "triumph" not in kinds and "taken" in kinds, kinds)
+        module._store()["worker"].drain(10.0)
+        check("受けたときの一言", contest_of(module, app)["line"] == "「今夜のうちに抜いてやる」"
+              and "勝負を受けた" in asked[-1][1], contest_of(module, app)["line"])
+        clear_new(ctx, module, app, 1)
+        module._store()["worker"].drain(10.0)
+        check("依頼とライバルの1回をまとめて1つの場面に", "主人公の依頼1" in asked[-1][1] and "古城（北）の亡霊" in asked[-1][1]
+              and len(asked) == 3, asked[-1][1])
+        llm.ask = lambda ctx, manager, message, **kw: None
+        stay(ctx, app)
+        module._store()["worker"].drain(10.0)
+        check("返らなければ決まった文", "次へ向かった" in contest_of(module, app)["line"], contest_of(module, app)["line"])
+        check("例外が無い", not ctx.errors, ctx.errors)
+        module, ctx, app, calls, duel = contest_ready(accept=False, CONTEST_USE_LLM=True)
+        module._store()["worker"].drain(10.0)
+        contest = contest_of(module, app)
+        check("品を書けなければ金を賭ける", contest["ready"] and contest["stake"]["item"] is None, contest)
+    finally:
+        llm.ask, llm.create_structure = real
+
+
+def scene_contest_english():
+    print("[勝負の英語]")
+    real = i18n.locale
+    module, ctx, app, calls, duel = contest_ready()
+    try:
+        i18n.locale = lambda: "en"
+        open_board(ctx, app)
+        check("掲示板の印", "古城（北）の亡霊 (冒険者11 is on it)" in board_texts(app), board_texts(app))
+        i18n.locale = real
+        redraw(ctx, app)
+        check("言語を戻しても剥がせる", "古城（北）の亡霊（冒険者11が挑んでいる）" in board_texts(app), board_texts(app))
+    finally:
+        i18n.locale = real
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     scene_pure()
@@ -1270,6 +1628,9 @@ def main():
     scene_approach()
     scene_tool()
     scene_redraw()
+    for scene in (scene_contest_pure, scene_contest_offer, scene_contest_run, scene_contest_end, scene_contest_llm,
+                  scene_contest_english):
+        scene()
     print()
     if failures:
         print("FAILED: {}".format(failures))

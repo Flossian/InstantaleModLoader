@@ -189,6 +189,9 @@ def test_guild():
     ui.find_app = lambda: app
     quest_claims.declare_urgent("events", ctx, lambda a: [
         {"quest": "2", "area": "1", "kind": "街の出来事", "why": "襲来（悪化）", "note": "悪くなる"}, {"quest": "1", "why": "x"}])
+    quest_claims.declare("rival", ctx, lambda a: [
+        {"quest": "2", "area": "1", "by": "剣士", "state": quest_claims.AIMING},
+        {"quest": "1", "area": "1", "by": "剣士", "state": quest_claims.DONE}])
     mod.apply(ctx)
     board.declare_notes("cost", ctx, lambda a, q: {"stamina": 7} if q == "1" else None, story=True)
     app.is_button_enabled = False
@@ -203,7 +206,8 @@ def test_guild():
     wolf, guard, story = win.model["quests"]
     check("題は依頼の題。ボタンに足された文と、何の急ぎかの無い行は札にしない", (wolf["title"], wolf["tags"], wolf["urgent"])
           == ("狼退治", [], None), wolf["tags"])
-    check("街の出来事の札と添え文", guard["tags"] == [("街の出来事: 襲来（悪化）", "loss")]
+    check("街の出来事の札と添え文。主人公のほかに狙っている人物の札",
+          guard["tags"] == [("街の出来事: 襲来（悪化）", "loss"), ("剣士が狙っている", "loss")]
           and guard["urgent"]["note"] == "悪くなる", guard["tags"])
     check("画像生成の部品が無ければ絵は無し", not wolf["picture"] and not wolf["drawing"])
     check("物語の依頼は別の表から引く", story["difficulty"] == 14 and story["tags"] == [("物語", "gold")], story)

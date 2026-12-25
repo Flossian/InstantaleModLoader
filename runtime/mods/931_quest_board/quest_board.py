@@ -16,7 +16,7 @@
   その間は画面を出さない。並ばなければゲームの画面に任せる
 - 依頼を探すボタンは、画面を開いたまま押す。ゲームが生成している間は、押した時の一覧に「依頼を生成中…」の枠を足して見せ、
   一覧が戻ったら描き直す。その間は受ける・探すを受け付けず、行き先の絵も新しくは描き始めない
-- 裏の一覧・報酬の倍率・減るスタミナ・受ける前に選べること（証拠隠滅）は、ローダの窓口 `board` から、街の出来事は `quest_claims` から読む
+- 裏の一覧・報酬の倍率・減るスタミナ・受ける前に選べること（証拠隠滅）は、ローダの窓口 `board` から、街の出来事とほかの冒険者の狙いは `quest_claims` から読む
 - 行き先の絵がまだ無ければ、選んでいる依頼から順に、入口の絵を裏で1枚ずつ描く（ローダの `imagegen.draw_background`）。
   描くのは掲示板を開いている間だけで、置き場はゲームが着いた時に描くのと同じ
 - セーブには書き込まない（控えも持たない）
@@ -41,6 +41,7 @@ TITLE = i18n.mark("依頼掲示板")
 TAKE_LABEL = i18n.mark("受ける")
 TAG_STORY = i18n.mark("物語")
 TAG_DAYS = i18n.mark("あと{days}日")
+TAG_AIMED = i18n.mark("{name}が狙っている")
 HEAD_STAMINA = i18n.mark("スタミナ")
 HEAD_LEVEL = "Lv"
 MONEY = "{}G"
@@ -275,7 +276,7 @@ def apply(ctx):
             painter.enqueue({})
 
     # ------------------------------------------------------------ 中身を組む
-    def quest_row(app, quest_type, quest_id, text, player, urgent):
+    def quest_row(app, quest_type, quest_id, text, player, urgent, aimed):
         quest = quest_of(app, quest_type, quest_id)
         town = quest_type == TOWN_QUEST
         notes = board.notes(app, quest_id, story=not town)
@@ -290,6 +291,8 @@ def apply(ctx):
         hurry = urgent.get(quest_id) if town else None
         if hurry:
             tags.append((hurry["tag"], "loss"))
+        if town and aimed.get(quest_id):
+            tags.append((t(TAG_AIMED, name=aimed[quest_id]), "loss"))
         if notes["days"] is not None:
             tags.append((t(TAG_DAYS, days=int(notes["days"])), None))
         reward = reward_of(difficulty, notes["mult"])
@@ -323,7 +326,9 @@ def apply(ctx):
                   "now": _number(frames.attr(hero, "physical_integrity", None)),
                   "most": _number(frames.attr(hero, "max_physical_integrity", None))}
         urgent = {row["quest"]: urgent_of(row) for row in quest_claims.urgent(app)}
-        quests = [quest_row(app, quest_type, quest_id, text, player, urgent)
+        # 主人公のほかに狙っている冒険者の名前
+        aimed = {row["quest"]: row.get("by") for row in quest_claims.claims(app, quest_claims.AIMING)}
+        quests = [quest_row(app, quest_type, quest_id, text, player, urgent, aimed)
                   for _index, quest_type, quest_id, text in found["quests"]]
         keys = [quest["key"] for quest in quests]
         fresh = [key for key in keys if key not in view["known"]] if view["known"] is not None else []

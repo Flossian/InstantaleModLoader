@@ -14,14 +14,19 @@
      "away_until": 日 か None,     しくじって休んでいる間
      "next_day":   日 か None,     次に狙いを付けてよい日
      "declined":   [人物の id],    設定画面で選び直した人（二度と選ばない）
-     "redraw":     真偽}           次に読み込んだとき、抽選を飛ばしてすぐ選び直す
+     "redraw":     真偽,           次に読み込んだとき、抽選を飛ばしてすぐ選び直す
+     "contest":    勝負 か None,   「先に3件」の勝負（`contest.py`）
+     "contests":   [終わった勝負],  新しい順
+     "record":     {"win", "loss"}, 勝負の勝ち負けの数（主人公から見て）
+     "next_contest_day": 日 か None}
 
 設計の経緯は DOC.md。
 """
 
 #: 台帳の鍵の並び（`state\` の差分を読めるように固定する）。
 BUCKET_KEYS = ("rival", "target", "taken", "failure", "score", "history", "topics",
-               "away_until", "next_day", "declined", "redraw")
+               "away_until", "next_day", "declined", "redraw",
+               "contest", "contests", "record", "next_contest_day")
 SCORE_KEYS = ("rival", "player", "failed")
 RIVAL_KEYS = ("id", "name", "chosen_day", "stance", "stance_told", "reason",
               "intro", "intro_told")
@@ -36,12 +41,15 @@ PLAYER_CLEANED = "cleanup"
 
 #: 声をかけるときの話の種（`topics` の `kind`）。初対面は他より先に使う。
 TOPIC_INTRO, TOPIC_TAKEN, TOPIC_LOST, TOPIC_CLEANUP = "intro", "taken", "lost", "cleanup"
+#: 勝負（`contest.py`）でライバルが負けた・勝った。
+TOPIC_BEATEN, TOPIC_TRIUMPH = "beaten", "triumph"
 
 
 def new_bucket():
     return {"rival": None, "target": None, "taken": {}, "failure": None,
             "score": {key: 0 for key in SCORE_KEYS}, "history": [], "topics": [],
-            "away_until": None, "next_day": None, "declined": [], "redraw": False}
+            "away_until": None, "next_day": None, "declined": [], "redraw": False,
+            "contest": None, "contests": [], "record": {"win": 0, "loss": 0}, "next_contest_day": None}
 
 
 def order_bucket(bucket):
@@ -156,7 +164,7 @@ def push_topic(bucket, kind, title, day, limit):
     """話の種を1つ積む。同じ種類は新しい方だけ残す。`limit` 件より古いものは落とす。
 
     初対面は数に入れず、落とさない。ライバルが現れたときに1度しか積まれないので、
-    ギルドへ行く前にほかの種が `limit` 件積まれると、名乗らないままになる（種類は4つ、既定の `limit` は3）。
+    ギルドへ行く前にほかの種が `limit` 件積まれると、名乗らないままになる（ほかの種は5つ、既定の `limit` は3）。
     """
     topics = [row for row in topics_of(bucket) if row.get("kind") != kind]
     topics.insert(0, {"kind": kind, "title": title, "day": day})
@@ -182,6 +190,14 @@ def next_topic(bucket):
 def drop_topic(bucket, topic):
     """使った話の種を下げる。"""
     bucket["topics"] = [row for row in topics_of(bucket) if row is not topic]
+
+
+def drop_contest_topics(bucket):
+    """前の勝負の勝ち負けの種を下げる。
+
+    次の勝負が始まってから話すと、いま賭けている物を前の勝負の物として語る。
+    """
+    bucket["topics"] = [row for row in topics_of(bucket) if row.get("kind") not in (TOPIC_BEATEN, TOPIC_TRIUMPH)]
 
 
 def drop_topic_like(bucket, topic):
@@ -237,9 +253,15 @@ def may_draw(clears, after):
     return isinstance(clears, int) and clears >= max(0, int(after))
 
 
-def pick_rival(candidates, player_level, rng):
+#: 同じ街の冒険者を先に選ぶ Lv の差の上限。これより離れた人しか居なければ、ほかの街からも選ぶ。
+LOCAL_SPREAD = 10
+
+
+def pick_rival(candidates, player_level, rng, local=()):
     """`[(npc_id, level)]` から、プレイヤーの Lv にいちばん近い1人の id。
 
+    `local`（主人公の居る街の冒険者の id）に Lv の差が `LOCAL_SPREAD` までの人が居れば、その中から選ぶ。
+    ライバルとはギルドで顔を合わせるので、別の街の人だとその街へ行くまで話が進まないため。
     同じ近さが並んだら乱数で選ぶ。Lv が読めない人は選ばない。候補が無ければ None。
     """
     rows = [(str(npc_id), level) for npc_id, level in candidates
@@ -248,26 +270,37 @@ def pick_rival(candidates, player_level, rng):
         return None
     if not isinstance(player_level, int) or isinstance(player_level, bool):
         player_level = 0
+    local = {str(npc_id) for npc_id in local}
+    rows = [row for row in rows if row[0] in local and abs(row[1] - player_level) <= LOCAL_SPREAD] or rows
     best = min(abs(level - player_level) for _npc_id, level in rows)
     nearest = sorted((npc_id for npc_id, level in rows
                       if abs(level - player_level) == best), key=_id_key)
     return nearest[rng.randrange(len(nearest))]
 
 
-def pick_target(quests, level, reach, rng):
+#: 狙いを選ぶとき、主人公の Lv にいちばん近い依頼からこの差までを同じ近さとみなす。
+NEAR_SPREAD = 5
+
+
+def pick_target(quests, level, reach, rng, near=None):
     """`[(quest_id, difficulty)]` から狙う1件の id。
 
-    手の届く依頼（難易度 <= Lv + `reach`）だけを候補にし、その中から乱数で選ぶ。
+    手の届く依頼（難易度 <= Lv + `reach`）だけを候補にする。
+    `near`（主人公の Lv）を渡すと、難易度がそれに近い依頼（いちばん近いものから `NEAR_SPREAD` まで）に絞る。
+    主人公が受けたい依頼を取り合うため。絞った中から乱数で選ぶ。
     手の届く依頼が無ければ None（無理な依頼には目を付けない）。
     """
     if not isinstance(level, int) or isinstance(level, bool):
         return None
     limit = level + max(0, int(reach))
-    rows = sorted((str(qid) for qid, difficulty in quests
-                   if isinstance(difficulty, int) and not isinstance(difficulty, bool)
-                   and difficulty <= limit), key=_id_key)
-    if not rows:
+    reachable = [(str(qid), difficulty) for qid, difficulty in quests
+                 if isinstance(difficulty, int) and not isinstance(difficulty, bool) and difficulty <= limit]
+    if not reachable:
         return None
+    if isinstance(near, int) and not isinstance(near, bool):
+        best = min(abs(difficulty - near) for _qid, difficulty in reachable)
+        reachable = [row for row in reachable if abs(row[1] - near) <= best + NEAR_SPREAD]
+    rows = sorted((qid for qid, _difficulty in reachable), key=_id_key)
     return rows[rng.randrange(len(rows))]
 
 
@@ -314,9 +347,12 @@ def is_away(bucket, day):
 
 
 def may_aim(bucket, day):
-    """次の狙いを付けてよいか（狙い中・休み中・間を置いている間は付けない）。"""
+    """次の狙いを付けてよいか（狙い中・休み中・間を置いている間・勝負の間は付けない）。"""
     if bucket.get("target") or day is None or is_away(bucket, day):
         return False
+    contest = bucket.get("contest")
+    if isinstance(contest, dict) and contest.get("state") == "on":
+        return False            # 勝負の間は、挑む依頼を勝負の側で選ぶ
     next_day = bucket.get("next_day")
     return not isinstance(next_day, int) or int(day) >= next_day
 

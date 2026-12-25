@@ -6,12 +6,12 @@ r"""ライバル冒険者の設定画面。設定を役割ごとのタブに分�
 TECH.md §3.12 の契約で動く。ローダの設定画面（`tools/gui.py`）が `mod.json` の `"tool"` を見て
 このファイルを別プロセスで開き、場所は環境変数で渡す。直接起動したときは自分で探す。
 
-なぜ独自の画面か: 宣言の設定は 41 項目で、半分以上が文面。1行の入力欄に長い日本語を並べると読めず、
+なぜ独自の画面か: 宣言の設定は 48 項目で、半分以上が文面。1行の入力欄に長い日本語を並べると読めず、
 態度の4段の文が8項目にばらける（34件は既存の設定画面では使いづらい）。
 
 | タブ | 中身 | 書く先 |
 |---|---|---|
-| 登場 / 張り合い / 態度 / 声かけ / 文面 | 宣言の設定。文は複数行の欄に、使える変数と見本を添える | `settings/mod_settings.json`（`modtool.save_settings`） |
+| 登場 / 張り合い / 勝負 / 態度 / 声かけ / 文面 | 宣言の設定。文は複数行の欄に、使える変数と見本を添える | `settings/mod_settings.json`（`modtool.save_settings`） |
 | 様子 | `state\rival_adventurer\` の控えを読んで並べる。控えを消すボタン | 読むだけ（消すときだけファイルを消す） |
 
 **一括設定だけ。** MOD 本体がモジュールのグローバルしか読まないので、ワールド個別のタブは出さない。
@@ -62,15 +62,19 @@ TABS = (
                   "REACH_LEVELS", "URGENT_FIRST", "LEVEL_STEP", "LEVEL_MAX", "RUMOR_DAYS"), (),
      i18n.mark("ライバルは掲示板の依頼に狙いを付け、期限が来たら挑む。\n"
                "成功率はLvと難易度の差で決まり、10〜95%に収める。")),
+    (i18n.mark("勝負"), ("CONTEST_ENABLED", "CONTEST_GOAL", "CONTEST_GAP_DAYS", "CONTEST_CHANCE_MIN",
+                  "CONTEST_CHANCE_MAX", "CONTEST_STAKE_PERCENT", "CONTEST_USE_LLM"), (),
+     i18n.mark("ギルドで会うと「依頼を先に〇件片付けた方の勝ち」と持ちかけてくる。\n"
+               "ライバルは、主人公が依頼を1件片付けるか、日を過ごす（宿泊・街の移動など）たびに1回挑む。")),
     (i18n.mark("態度"), ("WINS_PER_STANCE", "CLEANUP_SOFTENS", "AFFINITY_PER_STANCE",
               "TALK_AFFINITY_CEILING"), (),
      i18n.mark("態度は「見下す→一目置く→認める→慕う」の4段で、上がるだけで下がらない。\n"
                "上がる機会は、狙われた依頼を先に片付けたとき・ライバルがしくじった依頼を片付けたとき・"
-               "ライバルの好感度が上がったとき（同行してのクリアなど）。")),
+               "ライバルの好感度が上がったとき（同行してのクリアなど）・勝負に勝ったとき。")),
     (i18n.mark("声かけ"), ("APPROACH_CHANCE_PERCENT",),
      ("APPROACH_INTRO", "APPROACH_TAKEN", "APPROACH_LOST", "APPROACH_CLEANUP"),
      i18n.mark("ライバルの居る街のギルドに入ったとき、話の種があればライバルの方から声をかけてくる。\n"
-               "話の種は、初対面・先を越した・先を越された・尻拭いされたの4つで、1つにつき1回使う。\n"
+               "話の種は、初対面・先を越した・先を越された・尻拭いされたの4つに、勝負の話と結果を加えたもので、1つにつき1回使う。\n"
                "下の文は、声をかけてきた用件として第一声のプロンプトに入る。")),
     (i18n.mark("文面"), (), ("TARGET_SUFFIX", "TARGET_ANNOUNCE", "TAKEN_ANNOUNCE", "FAILED_ANNOUNCE",
                   "WIN_ANNOUNCE", "CLEANUP_ANNOUNCE", "RIVAL_NOTE", "RIVAL_AIM_NOTE",
@@ -103,7 +107,8 @@ STANCE_NAMES = (i18n.mark("見下す"), i18n.mark("一目置く"), i18n.mark("�
 OUTCOME_WORDS = {"rival": i18n.mark("ライバルが先に片付けた"), "player": i18n.mark("プレイヤーが先に片付けた"),
                  "failed": i18n.mark("ライバルがしくじった"), "cleanup": i18n.mark("しくじった後をプレイヤーが片付けた")}
 TOPIC_WORDS = {"intro": i18n.mark("初対面"), "taken": i18n.mark("先を越した"), "lost": i18n.mark("先を越された"),
-               "cleanup": i18n.mark("尻拭いされた")}
+               "cleanup": i18n.mark("尻拭いされた"), "beaten": i18n.mark("勝負に負けた"),
+               "triumph": i18n.mark("勝負に勝った")}
 
 
 def text_keys():
@@ -183,7 +188,9 @@ def describe(bucket):
                        title=target.get("title"), quest=target.get("quest"), area=target.get("area"),
                        set_day=target.get("set_day"), due_day=target.get("due_day")))
     else:
-        lines.append(t("いまの狙い: なし（次に狙ってよい日: {day}）", day=bucket.get("next_day")))
+        day = bucket.get("next_day")
+        lines.append(t("いまの狙い: なし") if day is None
+                     else t("いまの狙い: なし（次に狙ってよい日: {day}）", day=day))
     if bucket.get("away_until") is not None:
         lines.append(t("休み: {day}日目まで", day=bucket.get("away_until")))
     failure = bucket.get("failure")
@@ -191,6 +198,12 @@ def describe(bucket):
         lines.append(t("最後のしくじり: 「{title}」（{day}日目）{cleaned}",
                        title=failure.get("title"), day=failure.get("day"),
                        cleaned=t("  尻拭い済み") if failure.get("cleaned") else ""))
+    contest = bucket.get("contest")
+    record = bucket.get("record") or {}
+    lines.append(t("勝負: プレイヤーの{win}勝{loss}敗", win=record.get("win", 0), loss=record.get("loss", 0)))
+    if isinstance(contest, dict) and contest.get("state") == "on":
+        lines.append(t("  いまの勝負: 先に{goal}件。プレイヤー {me} / ライバル {him}", goal=contest.get("goal"),
+                       me=len(contest.get("player") or []), him=len(contest.get("rival") or [])))
     history = bucket.get("history") or []
     lines.append("")
     lines.append(t("最近の取り合い:"))

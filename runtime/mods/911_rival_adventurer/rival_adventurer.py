@@ -31,17 +31,22 @@
   同じ到着で `300_` も話しかけようとしたら、ローダの窓口 `arrivals` で譲ってもらう
 - 英語表示（TECH.md §5.3）では、会話に足す文と第一声の状況を英語の文にする（`PROMPT_SETTING_DEFAULTS` の訳ほか）。
   設定の文は既定のままのときだけ替える。登場の語りのプロンプトは日本語のまま、出力の言語の指示だけを足す
+- 「依頼を先に3件片付けた方の勝ち」の勝負は `duel.py`（台帳と判定は `contest.py`、画面は `view.py` と `window.py`）。
+  勝負の間は、期限つきの狙いを付けない
 """
 
 import os
 import random
 import re
+import types
 
 from instantale_modloader import (arrivals, choices, durations, frames, i18n, jobs, llm, loads, modfacility, modnpc,
                                   npcs, quest_claims, quest_ends, state as loader_state, talk_affinity, ui)
 from instantale_modloader import board as quest_board   # 包みの関数 `board`（掲示板を開く）と名前が重なるので別名
 from instantale_modloader.npcs import save_npcs, save_stores
 
+from . import contest as contests
+from . import duel as duels
 from . import rivalry
 
 t = i18n.translator(__file__)
@@ -68,10 +73,20 @@ AFFINITY_PER_STANCE = 30      # 態度が1段和らぐ好感度の幅
 TALK_AFFINITY_CEILING = 30    # ライバルとの会話だけで上げられる好感度の上限
 RUMOR_DAYS = 90               # 住人が噂にする日数
 APPROACH_CHANCE_PERCENT = 100 # 話の種があるとき、ギルドでライバルが声をかける確率（%）
+CONTEST_ENABLED = True        # ライバルが「先に〇件」の勝負を持ちかけてくる
+CONTEST_GOAL = 3              # 勝負に勝つまでに片付ける依頼の数
+CONTEST_GAP_DAYS = 30         # 勝負が終わってから次を持ちかけるまでの日数
+CONTEST_CHANCE_MIN = 40       # 勝負の間、ライバルが1回で片付ける確率の下限（%）
+CONTEST_CHANCE_MAX = 75       # 同 上限（%）
+CONTEST_STAKE_PERCENT = 50    # 賭ける金（主人公の Lv と同じ難易度の依頼1件の報酬に対する割合。%）
+CONTEST_USE_LLM = True        # 賭けの品とライバルの一言を LLM に書かせる
 APPROACH_INTRO = "張り合う相手として{player}の前に初めて現れ、名乗りを上げに来た"
 APPROACH_TAKEN = "「{title}」を先に片付けたことを、{player}に見せつけに来た"
 APPROACH_LOST = "狙っていた「{title}」を{player}に先に片付けられ、そのことで声をかけてきた"
 APPROACH_CLEANUP = "自分がしくじった「{title}」を{player}が片付けたと聞き、そのことで声をかけてきた"
+APPROACH_CONTEST = "依頼を先に{goal}件片付けた方の勝ちという勝負を{player}に挑みに来た。自分が負ければ{stake}を渡し、勝てば{gold}ゴールドを受け取ると言う"
+APPROACH_BEATEN = "依頼の数を競う勝負で{player}に負けた（賭けの払いはもう済んでいる）。そのことで声をかけてきた"
+APPROACH_TRIUMPH = "依頼の数を競う勝負で{player}に勝った（賭けの払いはもう済んでいる）。それを見せつけに来た"
 INTRO_FALLBACK = "ギルドの片隅で、冒険者の{name}が{player}を値踏みするように眺めている。{known}を聞きつけ、張り合う気でいるらしい。"
 REASON_FALLBACK = "{known}を聞き、格の違いを見せつけてやろうと思っている"
 TARGET_SUFFIX = "（{name}が狙っている・あと{days}日）"
@@ -146,6 +161,10 @@ PROMPT_SETTING_DEFAULTS = {
     "APPROACH_TAKEN": i18n.mark("「{title}」を先に片付けたことを、{player}に見せつけに来た"),
     "APPROACH_LOST": i18n.mark("狙っていた「{title}」を{player}に先に片付けられ、そのことで声をかけてきた"),
     "APPROACH_CLEANUP": i18n.mark("自分がしくじった「{title}」を{player}が片付けたと聞き、そのことで声をかけてきた"),
+    "APPROACH_CONTEST": i18n.mark("依頼を先に{goal}件片付けた方の勝ちという勝負を{player}に挑みに来た。"
+                                  "自分が負ければ{stake}を渡し、勝てば{gold}ゴールドを受け取ると言う"),
+    "APPROACH_BEATEN": i18n.mark("依頼の数を競う勝負で{player}に負けた（賭けの払いはもう済んでいる）。そのことで声をかけてきた"),
+    "APPROACH_TRIUMPH": i18n.mark("依頼の数を競う勝負で{player}に勝った（賭けの払いはもう済んでいる）。それを見せつけに来た"),
 }
 #: 態度の段ごとの設定の名前（`STANCE_NOTE_0` 〜 `STANCE_NOTE_3`）。
 STANCE_NOTE_NAMES = ("STANCE_NOTE_0", "STANCE_NOTE_1", "STANCE_NOTE_2", "STANCE_NOTE_3")
@@ -215,7 +234,7 @@ APPROACH_TTL = 60.0                    # 第一声の読み替えの予約の寿
 APPROACH_LINE = i18n.mark("<状況: {facility}に入ってきた{player}を見つけ、あなたの方から声をかけた。"
                           "用件: {topic}。呼び止める第一声を述べよ>")
 
-INTRO_PROMPT = """あなたはファンタジーRPGの語り手です。
+INTRO_PROMPT = """あなたはRPGの語り手です。
 冒険者「{name}」が、同じ冒険者「{player}」を張り合う相手と見定めた場面を書いてください。
 
 # 世界
@@ -259,6 +278,15 @@ def suffix_pattern(template):
     return re.compile("[^（）()]*?".join(re.escape(part) for part in parts) + r"$")
 
 
+def order_bucket(bucket):
+    """控えを書く直前に並びを固定する。勝負の3つの鍵は `contest.py` が持つ。"""
+    out = rivalry.order_bucket(bucket)
+    out["contest"] = contests.order_contest(out["contest"])
+    out["contests"] = contests.order_contests(out["contests"])
+    out["record"] = contests.order_record(out["record"])
+    return out
+
+
 # ============================================================ 本体
 def apply(ctx):
     write = ctx.logger(LOG_BASENAME)
@@ -266,7 +294,7 @@ def apply(ctx):
     if store["worlds"] is None:
         store["worlds"] = loader_state.WorldStore(
             ctx, STATE_DIRNAME, default=rivalry.new_bucket,
-            order=rivalry.order_bucket, write=write)
+            order=order_bucket, write=write)
     worlds = store["worlds"].rebind(ctx, write)
     if store["reputation"] is None:
         store["reputation"] = loader_state.WorldStore(ctx, REPUTATION_DIRNAME, own=False)
@@ -491,7 +519,9 @@ def apply(ctx):
         candidates = [(npc_id, level_of(app, npc_id)) for npc_id in adventurers(app)
                       if npc_id not in party and npc_id not in declined and exists(app, npc_id)
                       and not is_dead(app, npc_id)]
-        chosen = rivalry.pick_rival(candidates, player_level(app), rng)
+        here = ui.area_id_of(ui.current_area(app))
+        chosen = rivalry.pick_rival(candidates, player_level(app), rng,
+                                    local=[row[0] for row in candidates if here and home_area(app, row[0]) == str(here)])
         if chosen is None:
             write("draw: hit but no adventurer to choose")
             return False
@@ -569,16 +599,22 @@ def apply(ctx):
                 return
             rival["intro"] = narration
             rival["reason"] = reason
+            duel.prepare(app, job["key"], bucket, ui.game_day(app))     # 名乗りの後に持ちかける勝負を先に用意する
             worlds.save(job["key"])
         write("intro: {!r} / reason {!r}".format(narration[:80], reason))
         screen.when_idle(app, lambda: tell_intro(app), cancel_if=lambda: busy_reason(app),
                          tag="rival adventurer intro")
 
+    def run_job(job):
+        """背景の仕事。勝負の頼み（`duel.py`）でなければ登場の語り。"""
+        if not duel.run_job(job):
+            write_intro(job)
+
     worker = store["worker"] = jobs.rebind(
         store["worker"]
-        or jobs.Worker(ctx, write_intro, name="rival_adventurer",
-                       label="rival adventurer", key=lambda job: job["key"]),
-        ctx, write_intro, write)
+        or jobs.Worker(ctx, run_job, name="rival_adventurer", label="rival adventurer",
+                       key=lambda job: (job.get("kind", "intro"), job["key"], job.get("mark"))),
+        ctx, run_job, write)
 
     def ask_intro(app, key, rival_id):
         worker.enqueue({"app": app, "key": key, "rival": str(rival_id)})
@@ -680,13 +716,13 @@ def apply(ctx):
         if URGENT_FIRST:
             urgent = urgent_targets(app, bucket)
             quest_id = rivalry.pick_target([(qid, diff) for qid, diff, _area in urgent],
-                                           level, REACH_LEVELS, rng)
+                                           level, REACH_LEVELS, rng, near=player_level(app))
             if quest_id is not None:
                 area_id = {qid: area for qid, _diff, area in urgent}[quest_id]
                 why = "{}+urgent".format(why)
         if quest_id is None:
             quests = open_quests(app, area_id, bucket)
-            quest_id = rivalry.pick_target(quests, level, REACH_LEVELS, rng)
+            quest_id = rivalry.pick_target(quests, level, REACH_LEVELS, rng, near=player_level(app))
         if quest_id is None:
             return False
         quest = live_quests(app).get(quest_id)
@@ -822,6 +858,7 @@ def apply(ctx):
                     worlds.save(key)
                 return
             changed = settle(app, bucket, day)
+            changed = duel.prepare(app, key, bucket, day) or changed
             if rivalry.may_aim(bucket, day):
                 here = ui.area_id_of(ui.current_area(app))
                 rival_id = (bucket.get("rival") or {}).get("id")
@@ -869,8 +906,9 @@ def apply(ctx):
         一度使った訳の形は覚えておき、途中で言語を替えた後も剥がす。
         """
         current = t(DEFAULT_TARGET_SUFFIX_TEXT) if TARGET_SUFFIX == DEFAULT_TARGET_SUFFIX_TEXT else TARGET_SUFFIX
-        if current not in suffix_patterns:
-            suffix_patterns[current] = suffix_pattern(current)
+        for template in (current, t(duels.SUFFIX)):
+            if template not in suffix_patterns:
+                suffix_patterns[template] = suffix_pattern(template)
         for pattern in list(suffix_patterns.values()):
             if pattern is not None:
                 text = pattern.sub("", text)
@@ -885,6 +923,7 @@ def apply(ctx):
         hidden = hidden_here(app, area_id)
         _key, bucket = ledger(app)
         target = bucket.get("target") if isinstance(bucket.get("target"), dict) else {}
+        contested = duel.current_quest(bucket) or {}
         day = ui.game_day(app)
         removed = []
         for index, quest_id in reversed(rows):
@@ -906,6 +945,8 @@ def apply(ctx):
                 else:
                     suffix = rivalry.format_text(TARGET_SUFFIX, **fields)
                 base = base + suffix
+            elif contested and quest_id == str(contested.get("quest")):
+                base = base + t(duels.SUFFIX, name=rival_name(app, bucket))
             if base != text:
                 entry["text"] = base
         if removed:
@@ -981,6 +1022,7 @@ def apply(ctx):
             parts.append(rivalry.format_text(
                 prompt_setting("RIVAL_AWAY_NOTE"), title=failure.get("title"),
                 days=max(0, int(bucket["away_until"]) - int(day))))
+        parts.append(duel.note(app, bucket, lang))
         return t.pick(NOTE_JOINERS, _lang=lang, _empty=True).join(part for part in parts if part) or None
 
     def notes(info):
@@ -1011,6 +1053,7 @@ def apply(ctx):
         lines = [rivalry.format_text(prompt_setting("RUMOR_NOTE"), name=row.get("by") or name,
                                      title=row.get("title"), days=ago)
                  for _quest_id, row, ago in rumors]
+        lines.insert(0, duel.rumor(app, bucket, area_id, day))
         return "\n".join(line for line in lines if line) or None
 
     modnpc.install(ctx, write=write)
@@ -1055,6 +1098,11 @@ def apply(ctx):
         rival = bucket.get("rival")
         name = rival_name(app, bucket) if isinstance(rival, dict) else ""
         rows = []
+        contested = duel.current_quest(bucket)
+        if contested and name:
+            rows.append({"quest": contested.get("quest"), "area": contested.get("area"),
+                         "title": contested.get("title"), "by": name, "state": quest_claims.AIMING,
+                         "day": bucket["contest"].get("start_day")})
         target = bucket.get("target")
         if isinstance(target, dict) and name:
             rows.append({"quest": target.get("quest"), "area": target.get("area"),
@@ -1069,10 +1117,31 @@ def apply(ctx):
 
     quest_claims.declare(OWNER, ctx, quest_claim_rows)
 
+    # ------------------------------------------------------------ 勝負
+    def stance_note(app, bucket, lang=None):
+        """態度の段の文（プロンプト用）。"""
+        return rivalry.format_text(prompt_setting(STANCE_NOTE_NAMES[rivalry.stance_of(bucket)], lang),
+                                   player=prompt_player_name(app, lang))
+
+    duel = duels.build(ctx, types.SimpleNamespace(
+        owner=OWNER, write=write, worlds=worlds, ledger=ledger, screen=screen, rng=rng, store=store,
+        setting=lambda name: globals()[name], enqueue=lambda job: worker.enqueue(job), live_quests=live_quests,
+        quest_title=quest_title, open_quests=open_quests, level_of=level_of, player_level=player_level,
+        rival_name=rival_name, shown_player_name=shown_player_name, prompt_player_name=prompt_player_name,
+        in_party=in_party, home_area=home_area, rival_alive=rival_alive, raise_level=raise_level, raw_of=raw_of,
+        soften=soften, busy_reason=busy_reason, stance_note=stance_note, joiners=NOTE_JOINERS,
+        topic_limit=TOPIC_LIMIT))
+
     # ------------------------------------------------------------ ギルドでの声かけ
     # 話の種ごとの設定の名前（文は第一声を組むときに `prompt_setting` で引く。英語表示では英語の文）
     topic_texts = {rivalry.TOPIC_INTRO: "APPROACH_INTRO", rivalry.TOPIC_TAKEN: "APPROACH_TAKEN",
-                   rivalry.TOPIC_LOST: "APPROACH_LOST", rivalry.TOPIC_CLEANUP: "APPROACH_CLEANUP"}
+                   rivalry.TOPIC_LOST: "APPROACH_LOST", rivalry.TOPIC_CLEANUP: "APPROACH_CLEANUP",
+                   rivalry.TOPIC_BEATEN: "APPROACH_BEATEN", rivalry.TOPIC_TRIUMPH: "APPROACH_TRIUMPH",
+                   duels.TOPIC: "APPROACH_CONTEST"}
+
+    def topic_of(bucket):
+        """次に使う話の種。溜めた種が先で、無ければ持ちかける前の勝負。"""
+        return rivalry.next_topic(bucket) or duel.pending_topic(bucket)
 
     def facility_name(app, facility):
         name = ui.facility_name(app, facility) if facility is not None else ""
@@ -1104,7 +1173,9 @@ def apply(ctx):
                 worlds.save(key)        # 居なくなった（台帳を空にした）
                 return
             rival_id = str(bucket["rival"].get("id"))
-            topic = rivalry.next_topic(bucket)
+            if duel.prepare(app, key, bucket, ui.game_day(app)):
+                worlds.save(key)
+            topic = topic_of(bucket)
             if topic is None or in_party(app, rival_id):
                 return
             if not bucket["rival"].get("intro"):
@@ -1147,11 +1218,12 @@ def apply(ctx):
             return
         with worlds.lock:
             key, bucket = ledger(app)
-            topic = rivalry.next_topic(bucket)
+            topic = topic_of(bucket)
             if topic is None:
                 arrivals.withdraw(app, OWNER)
                 return
             name = rival_name(app, bucket)
+            contest_fields = {lang: duel.topic_fields(bucket, lang) for lang in {"ja", "en", llm.prompt_language()}}
         tell_intro(app)                 # 登場の語りがまだなら、声をかける前に出す
         setting = topic_texts.get(topic.get("kind"))
         mark = {"seed": topic, "key": key}
@@ -1165,7 +1237,8 @@ def apply(ctx):
             """
             lang = getattr(call, "lang", None)
             text = rivalry.format_text(prompt_setting(setting, lang) if setting else "",
-                                       player=prompt_player_name(app, lang), title=topic.get("title"))
+                                       player=prompt_player_name(app, lang), title=topic.get("title"),
+                                       **(contest_fields.get(lang or llm.prompt_language()) or contest_fields["en"]))
             player = prompt_player_name(call.app, lang) if call.app is not None \
                 else t(PROMPT_TRAVELER_FALLBACK, _ctx="prompt", _lang=lang or llm.prompt_language())
             return t(APPROACH_LINE, _lang=lang or llm.prompt_language()).format(
@@ -1190,6 +1263,8 @@ def apply(ctx):
         try:
             with worlds.lock:
                 bucket = worlds.load(mark["key"])
+                if mark["seed"].get("kind") == duels.TOPIC:
+                    duel.told(bucket)
                 rivalry.drop_topic_like(bucket, mark["seed"])
                 worlds.save(mark["key"])
         except Exception:
@@ -1204,7 +1279,7 @@ def apply(ctx):
         day = ui.game_day(app)
         with worlds.lock:
             key, bucket = ledger(app)
-            if rivalry.rewind(bucket, day):
+            if rivalry.rewind(bucket, day) | contests.rewind(bucket, day):
                 write("reconcile: forgot what happened after day {} (older save)".format(day))
                 worlds.save(key)
             if bucket.get("redraw"):
@@ -1219,12 +1294,15 @@ def apply(ctx):
             if isinstance(rival, dict) and not rival.get("intro"):
                 # 語りを書き終える前に閉じた（選び直した直後もここで頼む）。もう一度頼む。
                 ask_intro(app, key, rival.get("id"))
+            elif duel.prepare(app, key, bucket, day):
+                worlds.save(key)
 
     # ================================================================ フック
     def after_days(call):
         """日が進んだ後に見回る（ローダの日数の関所 `durations.on_days`）。日数の進め方には触らない。"""
         try:
             tick(call.app, "days")
+            duel.days_passed(call.app, call.moved)
         except Exception:
             ctx.log_exc("rival adventurer: tick after elapse_days failed")
 
@@ -1279,7 +1357,8 @@ def apply(ctx):
         try:
             if app is None:
                 return
-            lines = []
+            lines, news, prize = [], [], None
+            title = quest_title(live_quests(app).get(quest_id), "") or quest_title(call.quest, "")
             with worlds.lock:
                 key, bucket = ledger(app)
                 day = ui.game_day(app)
@@ -1302,6 +1381,11 @@ def apply(ctx):
                             and not failure.get("cleaned"):
                         lines.extend(cleaned_up(app, bucket, failure, day))
                         worlds.save(key)
+                    if contests.of(bucket) is not None:
+                        news, prize = duel.quest_cleared(app, key, bucket, quest_id, title, day)
+                        worlds.save(key)
+                    elif duel.prepare(app, key, bucket, day):
+                        worlds.save(key)
                 elif day is not None and draw_rival(app, bucket, day):
                     worlds.save(key)
                     ask_intro(app, key, bucket["rival"]["id"])
@@ -1311,11 +1395,16 @@ def apply(ctx):
             if lines:
                 screen.when_idle(app, lambda: [screen.say(app, line) for line in lines],
                                  proceed_on_timeout=True, tag="rival adventurer win")
+            if prize is not None:
+                news = news + duel.hand_over(app, key, prize)
+            duel.tell(app, news)
+            duel.refresh(app)
+            duel.quest_ended(app)
         except Exception:
             ctx.log_exc("rival adventurer: cannot score the quest end")
 
     # 依頼の終わりはローダの窓口が1枚だけ包む（TECH.md §3.3.21）。
-    quest_ends.on(OWNER, ctx, after=quest_end, write=write)
+    quest_ends.on(OWNER, ctx, before=lambda call: duel.quest_ending(), after=quest_end, write=write)
 
     def after_move(call):
         """施設に着いた後（ローダの窓口 `arrivals`）。ギルドならライバルの声かけを段取りする。"""
@@ -1328,6 +1417,7 @@ def apply(ctx):
 
     def on_load(call):
         worlds.forget()
+        duel.close()
         write("{}: reconcile armed".format(call.label))
 
     loads.on(OWNER, ctx, LOAD_KINDS, after=on_load, write=write)
@@ -1342,7 +1432,10 @@ def apply(ctx):
             ctx.log_exc("rival adventurer: cannot fix the quest board")
 
     # 選択肢と押下はローダの窓口 `choices`（TECH.md §3.3.14）に預ける。
-    choices.provide(ctx, screen, refresh=refresh_choice_buttons)
+    choices.provide(ctx, screen, refresh=refresh_choice_buttons, offer=duel.offer_buttons)
+    # 絵のパスは apply() の間に組む（`ctx.mod_dir` はフックの中では読めない）
+    icon_dir = getattr(ctx, "mod_dir", None) or os.path.dirname(os.path.abspath(__file__))
+    duel.install(tuple(os.path.join(icon_dir, name) for name in duels.ICON_FILES))
 
     def settled(call):
         """ロードの後、人物が揃った最初の組み直しで1回だけ台帳を突き合わせる（ローダの窓口 `loads.on_settled`）。"""

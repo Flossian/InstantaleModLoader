@@ -7,10 +7,10 @@
     "ja": "ライバル冒険者の追加"
   },
   "description": {
-    "en": "After you clear a couple of quests, one guild adventurer may become your rival (an LLM-written entrance; uses the 317 epithet if any). The rival marks a quest on the board: clear it first or it is gone when the days run out. The rival starts out scornful and softens as you beat them or grow closer",
-    "ja": "依頼をいくつか片付けると、ギルドの冒険者の1人がライバルとして現れることがある（登場の語りは LLM。317 の二つ名があれば使う）。ライバルは掲示板の依頼に狙いを付け、期限までに先に片付けなければ掲示板から消える。最初は見下しているが、先を越したり親しくなったりすると態度が和らぐ"
+    "en": "After you clear a couple of quests, one guild adventurer may become your rival (an LLM-written entrance; uses the 317 epithet if any). The rival marks a quest on the board: clear it first or it is gone when the days run out. At the guild the rival proposes contests: first to clear three quests wins a belonging of the rival, or you pay gold. The rival starts out scornful and softens as you beat them or grow closer",
+    "ja": "依頼をいくつか片付けると、ギルドの冒険者の1人がライバルとして現れることがある（登場の語りは LLM。317 の二つ名があれば使う）。ライバルは掲示板の依頼に狙いを付け、期限までに先に片付けなければ掲示板から消える。ギルドでは「依頼を先に3件片付けた方の勝ち」の勝負を持ちかけてくる。勝てばライバルの持ち物を受け取り、負ければ金を払う。最初は見下しているが、勝負に勝ったり親しくなったりすると態度が和らぐ"
   },
-  "version": "6",
+  "version": "7",
   "author": "R01/Flossian",
   "state": ["rival_adventurer"],
   "tool": {
@@ -20,7 +20,7 @@
       "en": "Rival adventurer settings and status"
     },
     "note": {
-      "ja": "設定を役割ごとのタブ（登場・張り合い・態度・文面）に分け、文は複数行の欄に見本を添える。様子のタブでライバルの控えを読み、消せる",
+      "ja": "設定を役割ごとのタブ（登場・張り合い・勝負・態度・声かけ・文面）に分け、文は複数行の欄に見本を添える。様子のタブでライバルの控えを読み、消せる",
       "en": "Settings split into tabs, with multi-line text fields and samples. The status tab shows (and can delete) the rival record"
     }
   },
@@ -272,6 +272,100 @@
       "note": {
         "ja": "ライバルが片付けた依頼を、その土地の会話相手が知っている期間。0 で噂にしない",
         "en": "How long people in that town know about it. 0 turns gossip off"
+      }
+    },
+    "CONTEST_ENABLED": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "ライバルが勝負を持ちかけてくる",
+        "en": "The rival proposes contests"
+      },
+      "note": {
+        "ja": "「依頼を先に〇件片付けた方の勝ち」の勝負。受けるか断るかは選べる。切ると、期限つきで依頼を狙うだけになる",
+        "en": "\"First to clear N quests wins\". You may accept or decline. Off: the rival only goes after quests with a deadline"
+      }
+    },
+    "CONTEST_GOAL": {
+      "type": "int",
+      "default": 3,
+      "min": 2,
+      "max": 5,
+      "label": {
+        "ja": "勝負に勝つまでの依頼の数",
+        "en": "Quests needed to win a contest"
+      },
+      "note": {
+        "ja": "先にこの数だけ片付けた方の勝ち。始めた後に変えても、途中の勝負には効かない",
+        "en": "The first to clear this many wins. A contest already running keeps its own number"
+      }
+    },
+    "CONTEST_GAP_DAYS": {
+      "type": "int",
+      "default": 30,
+      "min": 0,
+      "max": 3650,
+      "label": {
+        "ja": "次の勝負までの日数",
+        "en": "Days until the next contest"
+      },
+      "note": {
+        "ja": "勝負が終わるか断ってから、次を持ちかけてくるまでの日数",
+        "en": "Days after a contest ends or is declined before the rival proposes another"
+      }
+    },
+    "CONTEST_CHANCE_MIN": {
+      "type": "int",
+      "default": 40,
+      "min": 0,
+      "max": 100,
+      "label": {
+        "ja": "勝負の間の成功率の下限（%）",
+        "en": "Lowest success rate during a contest (%)"
+      },
+      "note": {
+        "ja": "ライバルが1回で依頼を片付ける確率。「張り合い」の成功率をこの幅に収める",
+        "en": "The rival's chance per attempt. The usual success rate is kept within this range"
+      }
+    },
+    "CONTEST_CHANCE_MAX": {
+      "type": "int",
+      "default": 75,
+      "min": 0,
+      "max": 100,
+      "label": {
+        "ja": "勝負の間の成功率の上限（%）",
+        "en": "Highest success rate during a contest (%)"
+      },
+      "note": {
+        "ja": "高くするほど、休んだ分だけ追いつかれやすくなる",
+        "en": "The higher it is, the more each rest lets the rival catch up"
+      }
+    },
+    "CONTEST_STAKE_PERCENT": {
+      "type": "int",
+      "default": 50,
+      "min": 0,
+      "max": 1000,
+      "label": {
+        "ja": "賭ける金（%）",
+        "en": "Gold at stake (%)"
+      },
+      "note": {
+        "ja": "主人公のレベルと同じ難易度の依頼1件の報酬に対する割合。負けたときに払う",
+        "en": "Share of the reward for one quest at your level. You pay it when you lose"
+      }
+    },
+    "CONTEST_USE_LLM": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "賭けの品と一言を LLM に書かせる",
+        "en": "Let the LLM write the stake and the remarks"
+      },
+      "note": {
+        "ja": "ライバルが賭ける持ち物と、勝負が動くたびの一言。切ると金を賭け、一言は決まった文になる",
+        "en": "The belonging the rival stakes, and a remark whenever the contest moves. Off: gold is staked and fixed lines are used"
       }
     },
     "APPROACH_CHANCE_PERCENT": {
