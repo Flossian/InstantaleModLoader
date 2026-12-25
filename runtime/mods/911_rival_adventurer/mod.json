@@ -7,8 +7,8 @@
     "ja": "ライバル冒険者の追加"
   },
   "description": {
-    "en": "After you clear a couple of quests, one guild adventurer may become your rival (an LLM-written entrance; uses the 317 epithet if any). The rival marks a quest on the board: clear it first or it is gone when the days run out. At the guild the rival proposes contests: first to clear three quests wins a belonging of the rival, or you pay gold. The rival starts out scornful and softens as you beat them or grow closer. With 336_crime_overhaul installed, the rival comes to stop you when your known crimes pile up: losing once puts you on trial, and the second showdown, however the first one went, is to the death: lose and it is game over, win and the rival dies. The rival's level and ability scores catch up with yours as days pass",
-    "ja": "依頼をいくつか片付けると、ギルドの冒険者の1人がライバルとして現れることがある（登場の語りは LLM。317 の二つ名があれば使う）。ライバルは掲示板の依頼に狙いを付け、期限までに先に片付けなければ掲示板から消える。ギルドでは「依頼を先に3件片付けた方の勝ち」の勝負を持ちかけてくる。勝てばライバルの持ち物を受け取り、負ければ金を払う。最初は見下しているが、勝負に勝ったり親しくなったりすると態度が和らぐ。336_crime_overhaul が入っていれば、主人公の罪が知れ渡って重なったとき、自分の意志で止めに来る。1度目に負けると裁判。2度目の対決は1度目の勝ち負けによらず命懸けで、負ければゲームオーバー、勝てばライバルが死ぬ。レベルと能力値は、日が経つほど主人公に近づく"
+    "en": "After you clear a couple of quests, one guild adventurer may become your rival (an LLM-written entrance; uses the 317 epithet if any). You can also pick, add and drop rivals yourself, up to three at a time. The rival marks a quest on the board: clear it first or it is gone when the days run out. At the guild the rival proposes contests: first to clear three quests wins a belonging of the rival, or you pay gold. The rival starts out scornful and softens as you beat them or grow closer. With 336_crime_overhaul installed, the rival comes to stop you when your known crimes pile up: losing once puts you on trial, and the second showdown, however the first one went, is to the death: lose and it is game over, win and the rival dies. The rival's level and ability scores catch up with yours as days pass",
+    "ja": "依頼をいくつか片付けると、ギルドの冒険者の1人がライバルとして現れることがある（登場の語りは LLM。317 の二つ名があれば使う）。ライバルは自分で選んで加えたり外したりもでき、3人まで持てる。ライバルは掲示板の依頼に狙いを付け、期限までに先に片付けなければ掲示板から消える。ギルドでは「依頼を先に3件片付けた方の勝ち」の勝負を持ちかけてくる。勝てばライバルの持ち物を受け取り、負ければ金を払う。最初は見下しているが、勝負に勝ったり親しくなったりすると態度が和らぐ。336_crime_overhaul が入っていれば、主人公の罪が知れ渡って重なったとき、自分の意志で止めに来る。1度目に負けると裁判。2度目の対決は1度目の勝ち負けによらず命懸けで、負ければゲームオーバー、勝てばライバルが死ぬ。レベルと能力値は、日が経つほど主人公に近づく"
   },
   "version": "7",
   "author": "R01/Flossian",
@@ -392,6 +392,18 @@
       "note": {
         "ja": "ライバルが声をかけてきた用件として、第一声のプロンプトに入る。使える変数: {player} {title}",
         "en": "Given to the rival's opening line as the reason for speaking. Variables: {player} {title}"
+      }
+    },
+    "APPROACH_CALLED": {
+      "type": "str",
+      "default": "{player}が自分を張り合う相手に名指ししたと聞き、受けて立つと告げに来た",
+      "label": {
+        "ja": "用件: 指名された",
+        "en": "Topic: named by you"
+      },
+      "note": {
+        "ja": "「ライバルを選ぶ」で加えた人が初めて声をかけてきた用件として、第一声のプロンプトに入る。使える変数: {player}",
+        "en": "Given to the opening line of a rival you picked yourself, the first time they speak. Variables: {player}"
       }
     },
     "APPROACH_TAKEN": {

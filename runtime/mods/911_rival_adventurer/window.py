@@ -3,12 +3,14 @@
 
 部品はローダの `panels`（`902_` の捜査手帳と同じ作り）。左に相手の立ち絵と態度、中に両者の進み具合・
 ライバルの次の動き・一言、右に賭けたもの・これまでの勝負・押せる項目を並べる。
+ライバルが2人以上なら、立ち絵の上に顔を並べ、押した人の中身に切り替える。
 """
 import os
 
 from instantale_modloader import i18n, panels, ui
 
 from . import contest as contests
+from . import faces
 from . import view as view_mod
 
 t = i18n.translator(__file__)
@@ -29,6 +31,7 @@ NO_PORTRAIT = i18n.mark("立ち絵はまだ無い。")
 STANCE_NEXT = i18n.mark("勝負に勝つと「{stance}」に変わる")
 LEVELS = i18n.mark("レベル {level}　あなたは {player_level}")
 HOME = i18n.mark("いま居る街　{area}")
+FIGHTING = i18n.mark("勝負中")
 
 NOW_HEAD = i18n.mark("いまの勝負")
 OFFER_HEAD = i18n.mark("持ちかけられた勝負")
@@ -57,6 +60,7 @@ MOVE_NONE = i18n.mark("いまは狙っている依頼は無い。")
 MOVE_WAIT = i18n.mark("次の勝負を持ちかけてくるのは、早くても{days}日後。")
 MOVE_SOON = i18n.mark("次の勝負の話は、{area}のギルドで。")
 MOVE_PENDING = i18n.mark("あなたに勝負を持ちかけるつもりで、{area}のギルドで待っている。")
+MOVE_OTHER = i18n.mark("{name}との勝負が終わるまで、次の話は持ちかけてこない。")
 HOME_FALLBACK = i18n.mark("ライバルの居る街")
 
 STAKE_HEAD = i18n.mark("賭けたもの")
@@ -90,6 +94,7 @@ DECLINE = i18n.mark("断る")
 DECLINE_SURE = i18n.mark("もう一度押すと断る")
 ASK = i18n.mark("勝負を持ちかける")
 BOARD = i18n.mark("掲示板を見る")
+PICK = i18n.mark("ライバルを選ぶ")
 QUIT = i18n.mark("勝負を降りる（負けになる）")
 QUIT_SURE = i18n.mark("もう一度押すと負けになる")
 
@@ -109,14 +114,25 @@ def _tile_class():
     return _CLASSES["tile"]
 
 
-def _button(kit, text, on_press, color=panels.LINE):
+def shrunk(kit, words, scale, color=panels.TEXT, least=panels.TICK * 0.8, **options):
+    """1行の字。幅に入らなければ `least` まで縮め、それでも入らない分は末尾を「…」にする。"""
+    line, full = kit.line(words, scale, color, **options), kit.text_width(words, scale)
+
+    def fit(_widget, width):
+        if width > 0 and full > 0:
+            line.font_size = kit.base * max(least, min(scale, scale * (width * 0.97 - kit.px(2)) / full))
+    line.bind(width=fit)
+    return line
+
+
+def button(kit, text, on_press, color=panels.LINE):
     tile = _tile_class()(size_hint_y=None, height=kit.base * 2.4, padding=kit.px(6))
     tile.bind(on_release=lambda *_args: on_press())
     tile.add_widget(kit.line(text, panels.BODY, color, halign="center"))
     return kit.framed(tile, color=color)
 
 
-def _portrait(path):
+def portrait(path):
     """枠いっぱいに敷く立ち絵。はみ出す分は切る。まだ描かれていない人物では None。"""
     from kivy.graphics import Color, Rectangle
     from kivy.uix.image import Image
@@ -187,8 +203,12 @@ def past_lines(row):
     return color, head, lines
 
 
-def open_window(app, model, *, on_accept, on_decline, on_quit, on_ask, on_board, on_dismiss=None, write=None):
-    """画面を開いて `(画面, 描き直す関数)` を返す。押した処理は新しい中身を返し、None なら画面を閉じる。"""
+def open_window(app, model, *, on_accept, on_decline, on_quit, on_ask, on_board, on_pick, on_turn,
+                on_dismiss=None, write=None):
+    """画面を開いて `(画面, 描き直す関数)` を返す。押した処理は新しい中身を返し、None なら画面を閉じる。
+
+    `on_turn(id)` は顔を押したときに、その人の中身を返す。
+    """
     box = {"model": model, "host": None, "kit": None, "sure": None, "view": None}
 
     def act(fn):
@@ -211,11 +231,39 @@ def open_window(app, model, *, on_accept, on_decline, on_quit, on_ask, on_board,
             render()
         return press
 
+    def strip(kit, data):
+        """ライバル全員の顔。押すとその人に切り替わる。"""
+        from kivy.uix.boxlayout import BoxLayout
+        from kivy.uix.widget import Widget
+        height = kit.base * panels.TICK * 1.6
+        row = BoxLayout(orientation="horizontal", size_hint_y=None, height=kit.px(76) + height, spacing=kit.px(7))
+        found = []
+        for entry in data["people"]:
+            on = entry["id"] == data["id"]
+            cell = panels.press_box(orientation="vertical", padding=kit.px(3))
+            cell.bind(on_release=lambda *_args, npc_id=entry["id"]: act(lambda: on_turn(npc_id))())
+            picture = faces.face(entry["portrait"], dim=not on)
+            found.append(picture)
+            if picture is None:
+                picture = kit.line(entry["name"], panels.TICK * 0.85, panels.TEXT if on else panels.DIM, halign="center")
+                picture.size_hint_y, picture.shorten = 1, False      # 立ち絵が無ければ名前を折り返して出す
+            cell.add_widget(picture)
+            cell.add_widget(shrunk(kit, t(FIGHTING) if entry["running"] else entry["home"], panels.TICK,
+                                   GOLD if entry["running"] else panels.TEXT if on else panels.DIM,
+                                   halign="center", height=height))
+            row.add_widget(kit.framed(cell, color=GOLD if on else panels.FAINT, width=3 if on else panels.BORDER))
+        for _index in range(3 - len(data["people"])):
+            row.add_widget(Widget())
+        faces.fill_in(found)
+        return row
+
     def person(kit, data):
         from kivy.uix.boxlayout import BoxLayout
         side = BoxLayout(orientation="vertical", size_hint_x=0.23, spacing=kit.px(8))
+        if len(data["people"]) > 1:
+            side.add_widget(strip(kit, data))
         frame = kit.framed(BoxLayout(padding=kit.px(2)))
-        picture = _portrait(data["portrait"])
+        picture = portrait(data["portrait"])
         if picture is None:
             picture = kit.line(t(NO_PORTRAIT), panels.META, panels.FAINT, halign="center")
             picture.pos_hint = {"center_y": 0.5}
@@ -325,7 +373,9 @@ def open_window(app, model, *, on_accept, on_decline, on_quit, on_ask, on_board,
             else:
                 body.add_widget(kit.label(t(MOVE_NONE), panels.BODY))
             area = data["home"] or t(HOME_FALLBACK)
-            if data["pending"]:
+            if data["other"]:
+                body.add_widget(prose(kit, t(MOVE_OTHER, name=data["other"]), panels.META, panels.DIM))
+            elif data["pending"]:
                 body.add_widget(prose(kit, t(MOVE_PENDING, area=area), panels.META, GOLD))
             else:
                 body.add_widget(prose(kit, t(MOVE_WAIT, days=data["wait"]) if data["wait"]
@@ -393,17 +443,18 @@ def open_window(app, model, *, on_accept, on_decline, on_quit, on_ask, on_board,
     def buttons(kit, data):
         found = []
         if data["state"] == view_mod.OFFER:
-            found.append(_button(kit, t(ACCEPT), act(on_accept), GOLD))
+            found.append(button(kit, t(ACCEPT), act(on_accept), GOLD))
             sure = box["sure"] == "decline"
-            found.append(_button(kit, t(DECLINE_SURE if sure else DECLINE), twice("decline", on_decline),
+            found.append(button(kit, t(DECLINE_SURE if sure else DECLINE), twice("decline", on_decline),
                                  BAD if sure else panels.DIM))
         elif data["can_ask"]:
-            found.append(_button(kit, t(ASK), act(on_ask), GOLD))
+            found.append(button(kit, t(ASK), act(on_ask), GOLD))
         if data["can_board"] and data["state"] != view_mod.OFFER:
-            found.append(_button(kit, t(BOARD), act(on_board), GOLD if data["state"] == view_mod.ON else panels.LINE))
+            found.append(button(kit, t(BOARD), act(on_board), GOLD if data["state"] == view_mod.ON else panels.LINE))
+        found.append(button(kit, t(PICK), on_pick))
         if data["state"] == view_mod.ON:
             sure = box["sure"] == "quit"
-            found.append(_button(kit, t(QUIT_SURE if sure else QUIT), twice("quit", on_quit),
+            found.append(button(kit, t(QUIT_SURE if sure else QUIT), twice("quit", on_quit),
                                  BAD if sure else panels.DIM))
         return found
 
@@ -437,7 +488,7 @@ def open_window(app, model, *, on_accept, on_decline, on_quit, on_ask, on_board,
         render()
         return box["host"]
 
-    goal = model["goal"]
+    goal = model["rule"]
     box["view"] = panels.open_window(
         app, t(TITLE), build, subtitle=t(RULE, goal=goal) if goal else "", subtitle_inline=True,
         on_dismiss=on_dismiss, log_exc=(lambda msg: write("WARN " + msg)) if write is not None else None)

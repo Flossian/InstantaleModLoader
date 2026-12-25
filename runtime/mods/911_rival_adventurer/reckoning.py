@@ -10,6 +10,9 @@
 - 1度目だけ、罪を清算すると約束して引き取らせることと、大人しく捕まることができる。
   約束は、手配があれば解き、`PROMISE_DAYS` 日のあいだ新しい罪を重ねないこと。破れば次は戦うしかない
 - 依頼の勝負の最中・仲間にしている間・休んでいる間は来ない
+- ライバルが何人か居ても、来るのは一度に1人。約束を破られた人、対決をしたことのある人、加えた順に決める。
+  誰かが来たら、そのときまでの罪は全員が問い終えたものとする（同じ罪で次々に来ない）。
+  罪の重さが届いてから片が付くまでは、ライバルを外せない（`holds`）
 
 進行（呼び止め・仲間の反応・戦闘・決着）はローダの窓口 `showdown` に預け、ここは理由・選択肢・結末だけを持つ。
 
@@ -19,6 +22,7 @@ import threading
 
 from instantale_modloader import absences, bonds, choices, crimes, frames, i18n, llm, modfacility, npcs, showdown, state, ui, wanted
 
+from . import contest as contests
 from . import rivalry
 
 t = i18n.translator(__file__)
@@ -95,8 +99,7 @@ def stop_of(bucket):
     """
     found = bucket.get("stop")
     if not isinstance(found, dict):
-        found = bucket["stop"] = {"losses": 0, "wins": 0, "mark": 0, "day": None, "promise": None, "broken": False,
-                                  "grow_day": None, "grow_told": None, "grow": None, "past": []}
+        found = bucket["stop"] = rivalry.new_stop()
     return found
 
 
@@ -175,7 +178,7 @@ class Reckoning(showdown.Story):
 
     # -------------------------------------------------- 始まり
     def started(self, app, row):
-        self.env.came(app)
+        self.env.came(app, row["npc"])
         if not row["data"].get("last"):
             return
 
@@ -210,7 +213,7 @@ class Reckoning(showdown.Story):
 
         def then(app):
             """約束を控えるのは、会話を閉じた後（閉じられなければ選択肢へ戻る）。"""
-            self.env.promised(app)
+            self.env.promised(app, row["npc"])
             showdown.say(app, t(PROMISED_TEXT, name=row["name"], days=PROMISE_DAYS))
         showdown.run(app, t(PROMISE), work)
 
@@ -244,10 +247,10 @@ class Reckoning(showdown.Story):
 
     def won(self, app, row):
         if npcs.is_dead(ui.character_of(app, row["npc"])):
-            self.env.slain(app)
+            self.env.slain(app, row["npc"])
             showdown.say(app, t(SLAIN_TEXT, name=row["name"]))
             return
-        self.env.beaten(app)
+        self.env.beaten(app, row["npc"])
         showdown.say(app, t(WON_TEXT, name=row["name"]))
 
     def spares(self, app, row):
@@ -270,7 +273,7 @@ class Reckoning(showdown.Story):
 
         def settled(app):
             """負けを数えるのは、戦闘が片付いて保存へ進んだ後。"""
-            self.env.lost(app)
+            self.env.lost(app, row["npc"])
             showdown.later(app, row["name"], work, then)
         return {"then": settled}
 
@@ -278,53 +281,60 @@ class Reckoning(showdown.Story):
 def build(ctx, env):
     """`env` は入口の道具（`owner` / `write` / `worlds` / `ledger` / `screen` / `setting` / `in_party` / `rival_name`）。
 
-    戻り値は入口が呼ぶ処理 `{"arrived", "days"}`。
+    戻り値は入口が呼ぶ処理 `{"arrived", "days", "holds"}`。
     """
     write = env.write
     showdown.install(ctx, write)
     OWNER = env.owner + ":reckoning"
 
-    def edit(app, fn):
-        """台帳の `stop` を書き替える。"""
+    def edit(app, npc_id, fn):
+        """その人の控えの `stop` を書き替える。`fn(控え, stop)`。"""
         with env.worlds.lock:
             key, bucket = env.ledger(app)
-            if isinstance(bucket.get("rival"), dict):
-                stop = stop_of(bucket)
-                rivalry.keep_stop(bucket, ui.game_day(app))
-                fn(bucket, stop)
+            row = rivalry.person(bucket, npc_id)
+            if row is not None:
+                stop = stop_of(row)
+                rivalry.keep_stop(row, ui.game_day(app))
+                fn(row, stop)
                 env.worlds.save(key)
 
-    def came(app):
+    def came(app, npc_id):
+        """止めに来た。ここまでの罪は、ほかのライバルももう問わない。"""
         mark, day = crimes.last_id(app), ui.game_day(app)
-        edit(app, lambda bucket, stop: stop.update(mark=mark, day=day, broken=False, promise=None))
+        with env.worlds.lock:
+            rivalry.note_asked(env.ledger(app)[1], mark, day)
+            for other in rivalry.ids(env.ledger(app)[1]):
+                if other != str(npc_id):
+                    edit(app, other, lambda _row, stop: stop.update(mark=mark))
+        edit(app, npc_id, lambda _row, stop: stop.update(mark=mark, day=day, broken=False, promise=None))
 
-    def promised(app):
+    def promised(app, npc_id):
         mark, day = crimes.last_id(app), ui.game_day(app)
-        edit(app, lambda bucket, stop: stop.update(promise={"day": day, "mark": mark}))
+        edit(app, npc_id, lambda _row, stop: stop.update(promise={"day": day, "mark": mark}))
         write("reckoning: promised on day {} (crimes up to #{})".format(day, mark))
 
-    def lost(app):
-        def change(bucket, stop):
+    def lost(app, npc_id):
+        def change(_row, stop):
             stop["losses"] = int(stop.get("losses") or 0) + 1
             write("reckoning: lost to the rival {} time(s)".format(stop["losses"]))
-        edit(app, change)
+        edit(app, npc_id, change)
 
-    def beaten(app):
+    def beaten(app, npc_id):
         """負かしたライバルは休む。その間は依頼も狙わない。"""
         day = ui.game_day(app)
 
-        def change(bucket, stop):
+        def change(row, stop):
             stop["wins"] = int(stop.get("wins") or 0) + 1
-            bucket["target"] = None
+            row["target"] = None
             if frames.is_number(day):
-                bucket["away_until"] = int(day) + int(env.setting("RIVAL_REST_DAYS"))
-        edit(app, change)
+                row["away_until"] = int(day) + int(env.setting("RIVAL_REST_DAYS"))
+        edit(app, npc_id, change)
 
-    def slain(app):
-        """ライバルが死んだ。台帳を空にする（次に依頼を片付けたときから、新しいライバルを選ぶ）。"""
+    def slain(app, _npc_id):
+        """ライバルが死んだ。その人を台帳から外す（ほかに居なければ、次に依頼を片付けたときから新しいライバルを選ぶ）。"""
         with env.worlds.lock:
             key, bucket = env.ledger(app)
-            if isinstance(bucket.get("rival"), dict) and not env.rival_alive(app, bucket):
+            if env.drop_gone(app, bucket):
                 env.worlds.save(key)
 
     env.came, env.promised, env.lost, env.beaten, env.slain = came, promised, lost, beaten, slain
@@ -333,37 +343,57 @@ def build(ctx, env):
     def the_rival(app):
         """別の筋を持つ人物なので、刺客や追手の候補にはしない。"""
         with env.worlds.lock:
-            rival = env.ledger(app)[1].get("rival")
-        return [rival.get("id")] if isinstance(rival, dict) and rival.get("id") else []
+            return rivalry.ids(env.ledger(app)[1])
 
     showdown.block(OWNER, ctx, the_rival)
 
     def watch_promise(app):
         """約束の行方を見る。破れば次は戦うしかなく、守り通せば知られている罪は清算されたことになる。"""
-        day, found = ui.game_day(app), {}
+        day, found = ui.game_day(app), []
         with env.worlds.lock:
             key, bucket = env.ledger(app)
-            if not isinstance(bucket.get("rival"), dict):
-                return
-            stop = stop_of(bucket)
-            mark = (stop.get("promise") or {}).get("mark") or 0
-            result = promise_result(stop, day, any(row["id"] > mark for row in crimes.public(app)),
-                                    wanted.total_weight(getattr(app, "player", None)) > 0)
-            if result is None:
-                return
-            rivalry.keep_stop(bucket, day)
-            stop["promise"] = None
-            stop["broken"] = result == "broken"
-            found = {"name": env.rival_name(app, bucket), "npc": str(bucket["rival"].get("id"))}
-            env.worlds.save(key)
-        write("reckoning: the promise was {}".format(result))
-        if result == "broken":
-            env.screen.when_idle(app, lambda: showdown.say(app, t(BROKEN_TEXT, name=found["name"])),
-                                 proceed_on_timeout=True, tag="reckoning")
-            return
-        crimes.settle(app, how="promise")
-        env.screen.when_idle(app, lambda: showdown.say(app, t(KEPT_TEXT, name=found["name"])),
-                             proceed_on_timeout=True, tag="reckoning")
+            for row in rivalry.everyone(bucket):
+                stop = stop_of(row)
+                mark = (stop.get("promise") or {}).get("mark") or 0
+                result = promise_result(stop, day, any(crime["id"] > mark for crime in crimes.public(app)),
+                                        wanted.total_weight(getattr(app, "player", None)) > 0)
+                if result is None:
+                    continue
+                rivalry.keep_stop(row, day)
+                stop["promise"] = None
+                stop["broken"] = result == "broken"
+                found.append((result, env.rival_name(app, row)))
+            if found:
+                env.worlds.save(key)
+        for result, name in found:
+            write("reckoning: the promise was {}".format(result))
+            if result != "broken":
+                crimes.settle(app, how="promise")
+            text = t(BROKEN_TEXT if result == "broken" else KEPT_TEXT, name=name)
+            env.screen.when_idle(app, lambda text=text: showdown.say(app, text), proceed_on_timeout=True, tag="reckoning")
+
+    def waiting(app, bucket):
+        """止めに来る条件の揃った人の控えと罪の重さ `[(控え, 重さ)]`。来る順に並べる。"""
+        rows = [(row, crimes.weight(app, since_id=int(stop_of(row).get("mark") or 0)))
+                for row in rivalry.everyone(bucket)]
+        promised_to = [row for row, _weight in rows if stop_of(row).get("promise")]
+        rows = [(row, weight) for row, weight in rows if comes(stop_of(row), weight, env.setting("RIVAL_STOP_WEIGHT"))
+                and (stop_of(row).get("broken") or not promised_to)]       # 約束の間は、ほかの人も待つ
+        return sorted(rows, key=lambda found: (not stop_of(found[0]).get("broken"), not is_last(stop_of(found[0]))))
+
+    def holds(app):
+        """ライバルを外せない間か（対決の最中・誰かが止めに来る条件が揃っている・約束の途中）。
+
+        対決の最中は、設定を切っていても外させない。相手が居なくなると、約束や勝ち負けを控えられない。
+        """
+        row = showdown.active(app)
+        if row is not None and row.get("owner") == OWNER:
+            return True
+        if not env.setting("RIVAL_STOP_ENABLED"):
+            return False
+        with env.worlds.lock:
+            bucket = env.ledger(app)[1]
+            return bool(waiting(app, bucket)) or any(stop_of(row).get("promise") for row in rivalry.everyone(bucket))
 
     def arrived(app):
         """施設に着いた。止めに来る条件が揃っていれば対決を始める。始めたら True。"""
@@ -372,35 +402,29 @@ def build(ctx, env):
         watch_promise(app)
         with env.worlds.lock:
             key, bucket = env.ledger(app)
-            rival = bucket.get("rival")
-            if not isinstance(rival, dict):
-                return False
-            if not env.rival_alive(app, bucket):
-                env.worlds.save(key)        # 居なくなった（台帳を空にした）
-                return False
-            npc_id, name = str(rival.get("id")), env.rival_name(app, bucket)
-            stop, stance = dict(stop_of(bucket)), rivalry.stance_of(bucket)
-            contest = bucket.get("contest")
-        weight = crimes.weight(app, since_id=int(stop.get("mark") or 0))
-        if not comes(stop, weight, env.setting("RIVAL_STOP_WEIGHT")):
-            return False
-        why = "a contest is on" if isinstance(contest, dict) and contest.get("state") == "on" \
-            else "in the party" if env.in_party(app, npc_id) \
-            else "resting" if absences.is_away(app, npc_id) \
-            else "not the facility screen" if not modfacility.is_top_screen(getattr(app, "buttons", None)) \
-            else (ui.busy_flags(app, on_quest=True) or [None])[0]
-        if why:
-            write("reckoning: {} would come (weight {}) but {}".format(name, weight, why))
-            return False
-        last = is_last(stop)
-        won = last and not stop.get("losses")
-        broken = bool(stop.get("broken"))
-        appear = t(APPEAR_LAST if last else APPEAR_BROKEN if broken else APPEAR_FIRST, name=name)
-        began = showdown.launch(app, OWNER, npc_id, {"stance": stance, "last": last, "won": won, "broken": broken},
-                                appear=appear, priority=PRIORITY)
-        write("reckoning: {} comes to stop the player (weight {}, stance {}, last {}, won {}, broken {}) -> {}".format(
-            name, weight, stance, last, won, broken, began))
-        return began
+            if env.drop_gone(app, bucket):
+                env.worlds.save(key)        # 居なくなった人を台帳から外した
+            found = [(rivalry.id_of(row), env.rival_name(app, row), dict(stop_of(row)), rivalry.stance_of(row), weight)
+                     for row, weight in waiting(app, bucket)]
+            busy = "a contest is on" if contests.anyone_running(bucket) is not None \
+                else "not the facility screen" if not modfacility.is_top_screen(getattr(app, "buttons", None)) \
+                else (ui.busy_flags(app, on_quest=True) or [None])[0]
+        for npc_id, name, stop, stance, weight in found:
+            why = busy or ("in the party" if env.in_party(app, npc_id)
+                           else "resting" if absences.is_away(app, npc_id) else None)
+            if why:
+                write("reckoning: {} would come (weight {}) but {}".format(name, weight, why))
+                continue
+            last = is_last(stop)
+            won = last and not stop.get("losses")
+            broken = bool(stop.get("broken"))
+            appear = t(APPEAR_LAST if last else APPEAR_BROKEN if broken else APPEAR_FIRST, name=name)
+            began = showdown.launch(app, OWNER, npc_id, {"stance": stance, "last": last, "won": won, "broken": broken},
+                                    appear=appear, priority=PRIORITY)
+            write("reckoning: {} comes to stop the player (weight {}, stance {}, last {}, won {}, broken {}) -> {}".format(
+                name, weight, stance, last, won, broken, began))
+            return began
+        return False
 
     def days(app):
         """日が進んだ後。約束を見て、ライバルを育てる。"""
@@ -415,33 +439,35 @@ def build(ctx, env):
             return
         with env.worlds.lock:
             key, bucket = env.ledger(app)
-            rival = bucket.get("rival")
-            if not isinstance(rival, dict):
-                return
-            stop, npc_id = stop_of(bucket), str(rival.get("id"))
-            since, begun = stop.get("grow_day"), stop.get("grow")
-            if not frames.is_number(since) or since > day or not isinstance(begun, dict) or begun["day"] > day:
-                begun = showdown.strength_of(app, npc_id)
-                if begun is None:
-                    return
-                stop["grow_day"], stop["grow"] = day, dict(begun, day=day)
+            news = [grow_one(app, row, day) for row in rivalry.everyone(bucket)]
+            if any(changed for changed, _text in news):
                 env.worlds.save(key)
-                return
-            if day - since < GROW_EVERY_DAYS or env.in_party(app, npc_id):
-                return
-            stop["grow_day"] = day
-            result = showdown.match_strength(app, npc_id, grow_share(day - begun["day"]), begun)
-            told = stop.get("grow_told")
-            tell = result is not None and result[1] > result[0] and (
-                not frames.is_number(told) or told > day or day - told >= GROW_TELL_DAYS)
-            if tell:
-                stop["grow_told"] = day
-            name = env.rival_name(app, bucket)
-            env.worlds.save(key)
-        if result is not None:
-            write("reckoning: {} grew Lv{} -> Lv{} over {} day(s)".format(name, result[0], result[1], day - since))
-        if tell:
-            env.screen.when_idle(app, lambda: showdown.say(
-                app, t(GREW_TEXT, name=name, before=result[0], after=result[1])), proceed_on_timeout=True, tag="reckoning")
+        for _changed, text in news:
+            if text:
+                env.screen.when_idle(app, lambda text=text: showdown.say(app, text), proceed_on_timeout=True,
+                                     tag="reckoning")
 
-    return {"arrived": arrived, "days": days}
+    def grow_one(app, row, day):
+        """1人を主人公に寄せて育てる。`(控えを変えたか, 知らせる文)`。"""
+        stop, npc_id = stop_of(row), rivalry.id_of(row)
+        since, begun = stop.get("grow_day"), stop.get("grow")
+        if not frames.is_number(since) or since > day or not isinstance(begun, dict) or begun["day"] > day:
+            begun = showdown.strength_of(app, npc_id)
+            if begun is None:
+                return False, ""
+            stop["grow_day"], stop["grow"] = day, dict(begun, day=day)
+            return True, ""
+        if day - since < GROW_EVERY_DAYS or env.in_party(app, npc_id):
+            return False, ""
+        stop["grow_day"] = day
+        result = showdown.match_strength(app, npc_id, grow_share(day - begun["day"]), begun)
+        if result is None:
+            return True, ""
+        name, told = env.rival_name(app, row), stop.get("grow_told")
+        write("reckoning: {} grew Lv{} -> Lv{} over {} day(s)".format(name, result[0], result[1], day - since))
+        if result[1] <= result[0] or frames.is_number(told) and told <= day and day - told < GROW_TELL_DAYS:
+            return True, ""
+        stop["grow_told"] = day
+        return True, t(GREW_TEXT, name=name, before=result[0], after=result[1])
+
+    return {"arrived": arrived, "days": days, "holds": holds}

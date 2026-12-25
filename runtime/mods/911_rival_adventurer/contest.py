@@ -23,6 +23,7 @@
 ライバルは、主人公が依頼を1件片付けるか、日を過ごす（宿泊・街の移動など）たびに1回挑む。
 先に勝ち負けを見てから挑むので、日を過ごさずに片付け続ければ主人公が先に着く。
 """
+from . import rivalry
 
 #: 勝負の段階。
 OFFER, ON = "offer", "on"
@@ -188,6 +189,40 @@ def rumors_in(bucket, area_id, day, within):
                 and 0 <= int(day) - when <= int(within):
             return row, int(day) - when
     return None
+
+
+def rewind_all(bucket, day):
+    """全員ぶんの `rewind`（外した人も）。何か変えたら True。"""
+    changed = False
+    for npc_id in rivalry.ids(bucket) or [None]:
+        with rivalry.focused(bucket, npc_id):
+            changed = rewind(bucket, day) or changed
+    for row in rivalry.former_of(bucket).values():
+        held = len(past(row))
+        changed = rewind(row, day) or changed
+        if len(past(row)) < held:
+            bucket["next_contest_day"] = None       # 忘れた勝負が決めた間。全員で共通なので、台帳の方を消す
+    return changed
+
+
+def anyone_running(bucket):
+    """いま勝負をしている人の控え。居なければ None（勝負は全員で1つ）。"""
+    return next((row for row in rivalry.everyone(bucket) if running(row) is not None), None)
+
+
+def may_talk(bucket, day):
+    """勝負の話をしてよいか（誰とも勝負をしていなくて、前の決着から間が空いている）。"""
+    after = bucket.get("next_contest_day")
+    return anyone_running(bucket) is None and (not isinstance(after, int) or day is None or int(day) >= after)
+
+
+def shelve_others(bucket):
+    """ほかの人の持ちかけた話を、まだ聞いていない形に戻す（受けたか断った後は、間を空けてから持ちかけ直す）。"""
+    mine = of(bucket)
+    for row in rivalry.everyone(bucket):
+        value = of(row)
+        if value is not None and value is not mine and value.get("state") == OFFER:
+            value["told"] = False
 
 
 def rewind(bucket, day):

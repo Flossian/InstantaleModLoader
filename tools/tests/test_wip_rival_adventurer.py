@@ -28,6 +28,7 @@
   勝負     … ギルドで持ちかけ、受けると始まる。依頼を片付けるか日を過ごすたびにライバルが1回挑む。
              先に着いた方の勝ち。挑んでいる依頼を先に片付けると空振り。品か金を渡し、負ければ払う。
              断る・降りる・仲間になって流れる・古いセーブで忘れる・画面の中身・英語
+  3人まで  … 主人公が選んで加える・外す。狙い・勝負・対決は全員で1つずつ動く。外した人の態度と戦績は残る
   控え     … state/rival_adventurer/<世界×主人公>.json
 """
 import importlib.util
@@ -375,6 +376,9 @@ def scene_pure():
     print("[部品]")
     module = load_mod()
     rivalry = sys.modules[MOD_NAME + ".rivalry"]
+    check("理由の末尾の句点・波線・からだを落とす",
+          [rivalry.bare_reason(text, "。〜～") for text in ("許せないからだ。", "見せつけたい〜", "妬ましいから", None)]
+          == ["許せない", "見せつけたい", "妬ましい", ""])
     rng = FixedRng(0.0)
     check("いちばん Lv の近い人", rivalry.pick_rival([("1", 5), ("2", 28), ("3", 60)], 30, rng) == "2")
     check("Lv が読めない人は選ばない", rivalry.pick_rival([("1", None)], 30, rng) is None)
@@ -1067,7 +1071,8 @@ def scene_store():
         data = json.load(fh)
     check("鍵の並び", list(data) == ["rival", "target", "taken", "failure", "score", "history",
                                     "topics", "away_until", "next_day", "declined", "redraw",
-                                    "contest", "contests", "record", "next_contest_day", "stop"], list(data))
+                                    "contest", "contests", "record", "next_contest_day", "stop",
+                                    "asked", "others", "former"], list(data))
     check("ライバルの鍵の並び", list(data["rival"])[:4] == ["id", "name", "chosen_day", "stance"],
           list(data["rival"]))
 
@@ -1633,6 +1638,460 @@ def scene_contest_english():
         i18n.locale = real
 
 
+# ---------------------------------------------------------------- 3人まで
+def entry(npc_id, **more):
+    """1人ぶんの控え。"""
+    row = sys.modules[MOD_NAME + ".rivalry"].new_person()
+    row["rival"] = {"id": npc_id, "name": "冒険者" + npc_id, "chosen_day": 1, "stance": 0}
+    row.update(more)
+    return row
+
+
+def scene_many_pure():
+    print("[3人まで: 台帳]")
+    load_mod()
+    contests, rivalry, pick, faces = (sys.modules[MOD_NAME + "." + name] for name in ("contest", "rivalry", "pick", "faces"))
+    bucket = rivalry.new_bucket()
+    with rivalry.focused(bucket, "1") as here:
+        check("居ない人は前に出せない", here is False)
+    for npc_id in "123":
+        rivalry.enter(bucket, entry(npc_id))
+    check("加えた順に並ぶ", rivalry.ids(bucket) == ["1", "2", "3"] and rivalry.id_of(bucket) == "1", rivalry.ids(bucket))
+    with rivalry.focused(bucket, "3"):
+        bucket["away_until"] = 9
+        with rivalry.focused(bucket, "2"):
+            bucket["away_until"] = 5
+            check("重ねて前に出しても全員が見える", rivalry.ids(bucket) == ["1", "2", "3"], rivalry.ids(bucket))
+        check("内側を抜けると外側の人に戻る", rivalry.id_of(bucket) == "3" and bucket["away_until"] == 9)
+    check("抜けると元の人に戻る", rivalry.id_of(bucket) == "1" and bucket["away_until"] is None
+          and rivalry.person(bucket, "2")["away_until"] == 5 and rivalry.person(bucket, "3")["away_until"] == 9)
+    check("書いて読み直しても同じ", rivalry.ids(json.loads(json.dumps(rivalry.order_bucket(bucket)))) == ["1", "2", "3"])
+    with rivalry.focused(bucket, "2"):
+        rivalry.reset_rival(bucket)
+    check("途中の人が居なくなっても、先頭はそのまま", rivalry.ids(bucket) == ["1", "3"] and rivalry.id_of(bucket) == "1")
+    bucket["next_contest_day"] = 50
+    rivalry.reset_rival(bucket)
+    check("先頭が居なくなれば次の人が前に出る", rivalry.ids(bucket) == ["3"] and bucket["away_until"] == 9
+          and bucket["next_contest_day"] == 50, bucket)
+    bucket["stop"] = dict(rivalry.new_stop(), mark=7)
+    check("外す", rivalry.bench(bucket, "3") and rivalry.ids(bucket) == [] and bucket["declined"] == ["3"]
+          and bucket["next_contest_day"] == 50, bucket)
+    check("居ない人は外せない", rivalry.bench(bucket, "3") is False)
+    check("新しい人は、前に問われた罪を数えない", rivalry.add(bucket, "4", "冒険者4", 20, 3) == (True, False)
+          and bucket["stop"]["mark"] == 7 and bucket["topics"][0]["kind"] == "called", bucket)
+    check("前に外した人は続きから", rivalry.add(bucket, "3", "冒険者3", 21, 3) == (True, True)
+          and rivalry.person(bucket, "3")["away_until"] == 9 and rivalry.person(bucket, "3")["topics"] == []
+          and bucket["former"] == {} and bucket["declined"] == [], bucket)
+    rivalry.add(bucket, "5", "冒険者5", 22, 3)
+    check("4人目は加えない", rivalry.add(bucket, "6", "冒険者6", 22, 3) == (False, False) and len(rivalry.ids(bucket)) == 3)
+    check("同じ人は加えない", rivalry.add(bucket, "5", "冒険者5", 22, 3) == (False, False))
+    for kind in ("taken", "lost", "cleanup", "beaten"):
+        rivalry.push_topic(bucket, kind, "", 23, 3)
+    check("指名された種は、ほかの種が溜まっても落ちない", rivalry.next_topic(bucket)["kind"] == "called", bucket["topics"])
+    rivalry.person(bucket, "3")["target"] = {"quest": "1", "due_day": 30}
+    check("誰かが狙っていれば、ほかの人は狙わない", not rivalry.may_aim(bucket, 25))
+    rivalry.person(bucket, "3")["target"] = None
+    check("誰も狙っていなければ狙える", rivalry.may_aim(bucket, 25))
+    rivalry.person(bucket, "5")["contest"] = contests.new_contest(3, "0", 24, 10)
+    contests.start(rivalry.person(bucket, "5")["contest"], 24)
+    check("誰かが勝負をしていれば狙わない・次の話もしない", not rivalry.may_aim(bucket, 25)
+          and not contests.may_talk(bucket, 60))
+    check("古いセーブなら、その後に加えた人と勝負を忘れる", rivalry.rewind(bucket, 21) | contests.rewind_all(bucket, 21)
+          and rivalry.ids(bucket) == ["4", "3"] and contests.anyone_running(bucket) is None, bucket)
+
+    people = [{"id": str(n), "level": level, "area": area, "town": "街" + area, "seat": seat}
+              for n, (level, area, seat) in enumerate([(9, "0", None), (31, "1", None), (28, "0", None), (70, "1", 0)])]
+    order = lambda mode: [[head, [row["id"] for row in rows]] for head, rows in pick.arrange(people, mode, 30, "0")]  # noqa: E731
+    check("レベルの近い順（今のライバルが先頭）", order(pick.NEAR) == [["", ["3", "1", "2", "0"]]], order(pick.NEAR))
+    check("街ごと（いま居る街が先）", order(pick.TOWNS) == [["街0", ["2", "0"]], ["街1", ["3", "1"]]], order(pick.TOWNS))
+    check("いま居る街だけ", order(pick.HERE) == [["", ["2", "0"]]], order(pick.HERE))
+    check("誰も居なければ空", pick.arrange([], pick.NEAR, 30, "0") == [])
+    left, top, right, bottom = faces.crop_box(704, 1408)
+    check("顔は立ち絵の上の中央から、枠と同じ形に切る", 0 < left and right < 704 and top > 0 and bottom < 704
+          and abs((right - left) / (bottom - top) - faces.SIZE[0] / faces.SIZE[1]) < 0.02, (left, top, right, bottom))
+
+
+def scene_many_older_save():
+    print("[3人まで: 日付の戻ったセーブ・問い終えた罪]")
+    load_mod()
+    contests, rivalry = (sys.modules[MOD_NAME + "." + name] for name in ("contest", "rivalry"))
+
+    def pair():
+        bucket = rivalry.new_bucket()
+        rivalry.enter(bucket, entry("1"))
+        rivalry.add(bucket, "2", "冒険者2", 20, 3)
+        return bucket
+    bucket = pair()
+    rivalry.bench(bucket, "2")
+    rivalry.rewind(bucket, 15)
+    rivalry.add(bucket, "2", "冒険者2", 16, 3)
+    rivalry.rewind(bucket, 17)
+    check("加えた日より前へ戻ってから加え直した人は、次のロードで消えない", rivalry.ids(bucket) == ["1", "2"], rivalry.ids(bucket))
+
+    for later, title in ((False, "外した人"), (True, "後から加えた人")):
+        bucket = pair()
+        rivalry.person(bucket, "2")["rival"]["chosen_day"] = 19 if later else 1
+        with rivalry.focused(bucket, "2"):
+            bucket["contest"] = contests.new_contest(3, "0", 20, 10)
+            contests.finish(bucket, contests.DECLINED, 20, 30)
+        if not later:
+            rivalry.bench(bucket, "2")
+        contests.rewind_all(bucket, 18) | rivalry.rewind(bucket, 18)
+        check(title + "との勝負を忘れたら、その間も忘れる", contests.may_talk(bucket, 18), bucket)
+
+    bucket = rivalry.new_bucket()
+    rivalry.enter(bucket, entry("1", stop=dict(rivalry.new_stop(), mark=7, day=30)))
+    rivalry.reset_rival(bucket)
+    rivalry.enter(bucket, entry("2"), 40)
+    check("問うた人が死んでも、次の人は同じ罪を問わない", (bucket["stop"] or {}).get("mark") == 7, bucket)
+    rivalry.bench(bucket, "2")
+    rivalry.enter(bucket, entry("3"), 41)
+    check("全員を外した後の抽選の人も問わない", (bucket["stop"] or {}).get("mark") == 7, bucket)
+    rivalry.person(bucket, "3")["rival"]["chosen_day"] = 41
+    rivalry.rewind(bucket, 29)
+    check("問う前の日付へ戻れば、問い終えたことも忘れる", rivalry.ids(bucket) == [] and bucket["asked"] == [], bucket)
+
+
+def scene_pick():
+    print("[3人まで: 選ぶ・加える・外す]")
+    module, ctx, app, calls, duel = contest_ready(accept=False)
+    guild, roster = Facility("g", "guild", "冒険者ギルド"), calls.roster
+    model = roster.model_of(app)
+    check("今のライバルと選べる人が並ぶ", [(row["id"], row["seat"]) for row in model["people"]]
+          == [("11", 0), ("10", None), ("12", None), ("13", None)] and model["count"] == 1 and model["auto"], model)
+    row = model["people"][0]
+    check("画面に出す中身", (row["level"], row["town"], row["personality"], row["stance"], row["met"])
+          == (28, "始まりの街", "負けず嫌い", 0, False), row)
+    check("経歴は出さない（隠し事が書かれている）", "経歴" not in json.dumps(model, ensure_ascii=False))
+    app.game_variables["party"].append("10")
+    app.world.characters["12"].config["is_dead"] = True
+    check("仲間と亡くなった人は選べない", [row["id"] for row in roster.model_of(app)["people"]] == ["11", "13"])
+    app.game_variables["party"].remove("10")
+    app.world.characters["12"].config["is_dead"] = False
+    app.texts[:] = []
+    model = roster.add(app, "13")
+    module._store()["worker"].drain(10.0)
+    rivalry = module_part(module, "rivalry")
+    bucket = bucket_of(module, app)
+    added = rivalry.person(bucket, "13")
+    check("加える", model["count"] == 2 and rivalry.ids(bucket) == ["11", "13"] and added["rival"]["called"] is True, bucket)
+    check("こちらから名指しした場面として出す", any("冒険者13の名を挙げた" in text for text in app.texts)
+          and "名指しされ" in added["rival"]["reason"], (app.texts, added["rival"]))
+    check("その人の勝負も用意する", (added["contest"] or {}).get("ready") is True, added["contest"])
+    check("加えた人の街では、その人が話しかけてくる", arrive(ctx, app, Facility("g1", "guild", "灰の会館"), area="1")
+          and app.chosen[0][0].character_id == "13")
+    line = opening(ctx, app, "13")
+    check("用件は指名されたこと", "名指ししたと聞き" in line, line)
+    check("使った種はその人のものだけ下がる", added["topics"] == [] and bucket["topics"][0]["kind"] == "intro", bucket["topics"])
+    check("本人には自分の戦績を渡す", "張り合う相手と見ている" in (notes_for(app, "13") or ""), notes_for(app, "13"))
+    model, npc_id = roster.auto(app)
+    module._store()["worker"].drain(10.0)
+    check("おまかせは、レベルの近い人から", npc_id in ("10", "12") and model["count"] == 3 and model["auto"] is False,
+          (npc_id, model["count"]))
+    left = ({"10", "12"} - {npc_id}).pop()
+    check("3人そろったら加えない", roster.add(app, left)["count"] == 3)
+    app.player.current_area = app.world.areas["0"]
+    model = calls.turn_to(app, "13")
+    check("画面は見ている人に切り替わる", model["name"] == "冒険者13" and [row["id"] for row in model["people"]]
+          == ["11", "13", npc_id] and model["people"][1]["home"] == "灰の都", model)
+    added["rival"]["stance"], added["record"], added["target"] = 2, {"win": 1, "loss": 4}, {"quest": "5", "title": "灰の狼"}
+    model = roster.bench(app, "13")
+    check("外す", model["count"] == 2 and "13" in bucket["former"] and bucket["former"]["13"]["target"] is None, bucket)
+    row = next(row for row in model["people"] if row["id"] == "13")
+    check("外した人の態度と戦績は残る", row["before"] and row["stance"] == 2 and row["record"] == {"win": 1, "loss": 4}, row)
+    app.texts[:] = []
+    roster.add(app, "13")
+    again = rivalry.person(bucket, "13")
+    check("指名し直すと続きから（登場の語りはもう出さない）", again["rival"]["stance"] == 2 and again["record"]["loss"] == 4
+          and again["topics"] == [] and any("また" in text for text in app.texts), (again, app.texts))
+    for npc_id in list(rivalry.ids(bucket)):
+        roster.bench(app, npc_id)
+    check("全員を外すと、一覧から選ぶ画面を開ける", rivalry.ids(bucket) == [] and calls.model_of(app) is None
+          and calls.listed(app), bucket)
+    spoken = arrive(ctx, app, guild)
+    check("外した人は話しかけてこない", not spoken, spoken)
+    app.world.quests["300"] = quest("300", "0", "その後の依頼", 10)
+    finish_quest(ctx, module, app, "300")
+    check("外した人は抽選で選ばれない", rivalry.ids(bucket) in ([], [left]), rivalry.ids(bucket))
+    data = module._store()["worlds"]
+    with io.open(data.path(data.playthrough(app)), encoding="utf-8") as fh:
+        saved = json.load(fh)
+    check("外した人の控えもファイルに残る", set(saved["former"]) >= {"11", "13"}, list(saved["former"]))
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx = fresh_mod()
+    app = make_world(cleared=0)
+    use(app)
+    check("依頼を片付ける前でも指名できる", calls_of_pick(module).listed(app)
+          and calls_of_pick(module).roster.add(app, "12")["count"] == 1)
+    module._store()["worker"].drain(10.0)
+    check("指名した人は、画面にすぐ出る", calls_of_pick(module).model_of(app)["name"] == "冒険者12")
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+calls_of_pick = duels_of
+
+
+def three(**settings):
+    """ライバルが3人（11 と 12 が街0、13 が街1）。11 が先頭。"""
+    module, ctx, app, calls, duel = contest_ready(accept=False, **settings)
+    for npc_id in ("12", "13"):
+        calls.roster.add(app, npc_id)
+        module._store()["worker"].drain(10.0)
+    return module, ctx, app, calls, module_part(module, "rivalry"), bucket_of(module, app)
+
+
+def scene_many_contest():
+    print("[3人まで: 勝負は1つずつ]")
+    module, ctx, app, calls, rivalry, bucket = three()
+    contests = module_part(module, "contest")
+    guild = Facility("g", "guild", "冒険者ギルド")
+    spoken = []
+    for _visit in range(6):
+        if arrive(ctx, app, guild):
+            npc_id = app.chosen[0][0].character_id
+            spoken.append((npc_id, "先に3件" in opening(ctx, app, npc_id)))
+    check("街に居る人が1人ずつ話しかけてくる（初対面が先）", spoken == [("11", False), ("12", False), ("11", True), ("12", True)],
+          spoken)
+    check("別の街の人は話しかけてこない", "13" not in [npc_id for npc_id, _contest in spoken])
+    calls.turn_to(app, "12")
+    model = calls.accept(app)
+    check("見ている人との勝負が始まる", model["id"] == "12" and model["state"] == "on"
+          and contests.running(rivalry.person(bucket, "12")) is not None, model)
+    check("返事をしていないほかの話は、聞く前に戻る", rivalry.person(bucket, "11")["contest"]["told"] is False)
+    model = calls.turn_to(app, "11")
+    check("ほかの人の画面には、いま受けられる話が出ない", model["state"] == "idle" and model["other"] == "冒険者12"
+          and not model["pending"] and not model["can_ask"], model)
+    calls.hear(app)
+    calls.accept(app)
+    check("勝負の最中に、ほかの人の話は受けられない", contests.running(rivalry.person(bucket, "11")) is None)
+    check("勝負の途中の人は外せない・ほかの人は外せる", calls.roster.bench(app, "12")["count"] == 3
+          and calls.roster.bench(app, "13")["count"] == 2)
+    check("勝負の間は、誰も話しかけてこない", not arrive(ctx, app, guild))
+    stay(ctx, app)
+    counts = {row["rival"]["id"]: len((row["contest"] or {}).get("rival") or []) for row in rivalry.everyone(bucket)}
+    check("1回の宿泊で挑むのは勝負の相手だけ・1回だけ", counts == {"11": 0, "12": 1}, counts)
+    check("勝負の間は誰も依頼を狙わない", all(row["target"] is None for row in rivalry.everyone(bucket)))
+    clear_new(ctx, module, app, 1)
+    model = calls.turn_to(app, "12")
+    check("依頼を片付けると、勝負の相手の画面が進む", len([1 for _t, mark in model["lanes"]["player"] if mark == "done"]) == 1
+          and len([1 for _t, mark in model["lanes"]["rival"] if mark == "done"]) == 2, model["lanes"])
+    clear_new(ctx, module, app, 2)
+    check("決着はその人の戦績に付く", rivalry.person(bucket, "12")["record"] == {"win": 0, "loss": 1}
+          and rivalry.person(bucket, "11")["record"] == {"win": 0, "loss": 0}, bucket)
+    model = calls.turn_to(app, "11")
+    check("決着の後の間は全員で共通", model["wait"] == 30 and not model["pending"], model)
+    said = arrive(ctx, app, guild)
+    check("負けた話をしに来るのは勝った人だけ", said and said[0][0].character_id == "12", said)
+    opening(ctx, app, "12")
+    check("間が空くまで、ほかの人も持ちかけない", not arrive(ctx, app, guild))
+    app.player.current_area = app.world.areas["0"]
+    check("噂はいちばん新しい勝負の1件", "冒険者12と依頼の数を競い" in (notes_for(app, "10") or ""), notes_for(app, "10"))
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, rivalry, bucket = three()
+    calls.turn_to(app, "12")
+    calls.hear(app)
+    calls.accept(app)
+    app.player.location = Facility("g", "guild", "冒険者ギルド")
+    app.game_variables["party"].append("12")
+    clear_new(ctx, module, app, 1)
+    check("相手が仲間になれば流れ、ほかの人は残る", rivalry.person(bucket, "12")["contests"][0]["result"] == "void"
+          and rivalry.ids(bucket) == ["11", "12", "13"], bucket)
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_many_view():
+    print("[3人まで: 画面の対象・話の取り下げ・噂]")
+    module, ctx, app, calls, rivalry, bucket = three()
+    contests, duels = module_part(module, "contest"), module_part(module, "duel")
+    real, opened = (duels.window.open_window, duels.pick.open_window), []
+    screen = types.SimpleNamespace(dismiss=lambda *a, **k: None)
+    duels.window.open_window = lambda app, model, **kw: opened.append((model, kw)) or (screen, lambda model: None)
+    duels.pick.open_window = lambda app, model, **kw: opened.append((model, kw)) or screen
+    try:
+        calls.turn_to(app, "13")
+        rivalry.person(bucket, "13")["contest"]["told"] = True
+        app.player.current_area = app.world.areas["1"]
+        calls.accept(app)
+        app.player.current_area = app.world.areas["0"]
+        calls.shelf["who"] = None
+        calls.opener(app, lambda: None)
+        model, on = opened[-1]
+        check("一覧から開くと、勝負の相手が出る", model["id"] == "13" and model["state"] == "on", model)
+        model = on["on_quit"]()
+        check("降りた後も、その相手の画面のまま", model["id"] == "13" and model["result"] == "quit" and model["line"], model)
+        on["on_dismiss"]()
+        check("閉じれば忘れる", calls.shelf["who"] is None)
+
+        views = []
+        for left in (True, False):
+            if not left:
+                for npc_id in list(rivalry.ids(bucket)):
+                    calls.roster.bench(app, npc_id)
+            calls.pick_opener(app, lambda: None)
+            calls.shelf["back"] = True
+            count = len(opened)
+            opened[-1][1]["on_dismiss"]()
+            views.append(len(opened) - count)
+            calls.close()
+        check("選ぶ画面を閉じると勝負の画面へ戻る。全員を外していれば何も開かない", views == [1, 0], views)
+    finally:
+        duels.window.open_window, duels.pick.open_window = real
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, rivalry, bucket = three()
+    contests = module_part(module, "contest")
+    app.game_variables["party"].append("12")
+    clear_new(ctx, module, app, 1)
+    check("始める前の話が仲間入りで消えても、ほかの人は待たない", rivalry.person(bucket, "12")["contest"] is None
+          and rivalry.person(bucket, "12")["contests"] == [] and contests.may_talk(bucket, ui.game_day(app)), bucket)
+    app.game_variables["party"].remove("12")
+
+    app.player.current_area = app.world.areas["0"]
+    model = calls.turn_to(app, "11")
+    check("休む前は、こちらから持ちかけられる", model["can_ask"], model)
+    first = rivalry.person(bucket, "11")
+    first["contest"]["told"] = True
+    first["away_until"] = ui.game_day(app) + 30
+    model = calls.turn_to(app, "11")
+    check("休んでいる人の話は取り下げる", first["contest"] is None and model["state"] == "idle" and not model["can_ask"], model)
+    calls.accept(app)
+    check("休んでいる人とは始められない", contests.anyone_running(bucket) is None)
+    first["away_until"] = None
+
+    day = ui.game_day(app)
+    second = rivalry.person(bucket, "13")
+    second["contests"] = [{"result": "win", "day": day, "area": "0", "goal": 3, "player": ["a"] * 3, "rival": ["b"], "item": ""}]
+    bucket["taken"]["900"] = {"area": "0", "title": "北の見張り", "day": day, "told": True, "by": "冒険者13"}
+    calls.roster.bench(app, "13")
+    said = notes_for(app, "10") or ""
+    check("外した人の勝負と依頼は、ほかの人が噂にする", "冒険者13と依頼の数を競い" in said and "北の見張り" in said, said)
+    said = notes_for(app, "13") or ""
+    check("外した当人には、自分のことを噂として渡さない", "冒険者13" not in said, said)
+    app.game_variables["party"].append("13")
+    said = notes_for(app, "10") or ""
+    check("外した人を仲間にしている間は、噂にしない", "冒険者13" not in said, said)
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_many_rounds():
+    print("[3人まで: 狙いも1つずつ]")
+    module, ctx, app, calls, rivalry, bucket = three(CONTEST_ENABLED=False)
+    aims = lambda: [(row["rival"]["id"], row["target"]["quest"]) for row in rivalry.everyone(bucket) if row["target"]]  # noqa: E731
+    open_board(ctx, app)
+    check("狙うのは1人だけ・居る街の人が先", len(aims()) == 1 and aims()[0][0] == "11", aims())
+    check("札はその人の名前", any("冒険者11が狙っている" in text for text in board_texts(app)), board_texts(app))
+    elapse(ctx, app, 60)
+    check("片付けると、その人の戦績に付く", rivalry.person(bucket, "11")["score"]["rival"] == 1
+          and rivalry.person(bucket, "12")["score"]["rival"] == 0, bucket)
+    check("知らせは1度だけ", tell_count(ctx, app, "貼り紙が剥がされている") == 1)
+    app.game_variables["party"].append("11")
+    check("仲間にしている人の噂だけ外す", "片付けたと噂" not in (notes_for(app, "10") or ""), notes_for(app, "10"))
+    app.game_variables["party"].remove("11")
+    check("仲間でなければ噂になる", "冒険者11が" in (notes_for(app, "10") or ""), notes_for(app, "10"))
+    for row in rivalry.everyone(bucket):
+        row["target"] = None
+    bucket["next_day"] = None
+    rivalry.person(bucket, "11")["away_until"] = 10 ** 6
+    app.player.current_area = app.world.areas["1"]
+    open_board(ctx, app)
+    check("休んでいる人が居れば、ほかの人が狙う", aims() == [("13", "5")], aims())
+    finish_quest(ctx, module, app, "5")
+    check("先に片付けると、狙っていた人の態度が和らぐ", rivalry.person(bucket, "13")["rival"]["stance"] == 1
+          and rivalry.person(bucket, "12")["rival"]["stance"] == 0, bucket)
+    app.world.characters["11"].config["is_dead"] = True
+    elapse(ctx, app, 1)
+    check("1人が亡くなっても、ほかの人はそのまま", rivalry.ids(bucket) == ["12", "13"], rivalry.ids(bucket))
+    text = tool_part().describe(json.loads(json.dumps(rivalry.order_bucket(bucket))))
+    check("設定画面の様子に全員が出る", "冒険者12" in text and "冒険者13" in text and text.count("態度: ") == 2, text)
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+    module, ctx, app, calls, rivalry, bucket = three(CONTEST_ENABLED=False)
+    module._store()["rng"].value = 0.99
+    open_board(ctx, app)
+    elapse(ctx, app, 45)
+    first = rivalry.person(bucket, "11")
+    check("しくじって休むのは当人だけ", first["failure"] and first["away_until"] > ui.game_day(app)
+          and rivalry.person(bucket, "12")["away_until"] is None, bucket)
+    elapse(ctx, app, 11)
+    check("休んでいる間も、ほかの人は狙う", aims() and aims()[0][0] != "11", (aims(), bucket["next_day"]))
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def tell_count(ctx, app, words):
+    """掲示板を2回開いて、その言葉の入った知らせが出た数。"""
+    app.texts[:] = []
+    app.player.current_area = app.world.areas["0"]
+    open_board(ctx, app)
+    open_board(ctx, app)
+    return sum(1 for text in app.texts if words in text)
+
+
+def tool_part():
+    spec = importlib.util.spec_from_file_location("rival_tool", os.path.join(MOD_DIR, "tool.py"))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    return tool
+
+
+def scene_many_stop():
+    print("[3人まで: 止めに来るのは1人ずつ]")
+    module, ctx, app, calls, rivalry, bucket = three(CONTEST_ENABLED=False)
+    part = module_part(module, "reckoning")
+    rows, came = [], []
+    real = (part.crimes, part.showdown.launch, part.wanted.total_weight, part.showdown.say)
+    part.crimes = types.SimpleNamespace(
+        weight=lambda app, since_id=0: sum(row["w"] for row in rows if row["id"] > since_id),
+        last_id=lambda app: max([row["id"] for row in rows] or [0]), public=lambda app, unsettled=False: list(rows),
+        settle=lambda app, how="": rows.clear())
+    part.wanted.total_weight = lambda player: 0
+    part.showdown.say = lambda app, text: app.texts.append(text)
+    part.showdown.launch = lambda app, owner, npc_id, data, **kw: came.append((npc_id, data["last"], data["broken"])) or True
+    env = part.showdown._window()["stories"][module.OWNER + ":reckoning"][1].env
+    street = Facility("s", "inn", "灯り亭")
+    part.modfacility = types.SimpleNamespace(is_top_screen=lambda buttons: True)
+
+    def visit():
+        came[:] = []
+        arrive(ctx, app, street)
+        return list(came)
+    try:
+        check("罪が軽ければ来ない・外せる", visit() == [] and calls.roster.model_of(app)["held"] is False)
+        rows.append({"id": 1, "w": 15})
+        model = calls.roster.model_of(app)
+        check("止めに来る重さに届いたら、誰も外せない", model["held"] and calls.roster.bench(app, "13")["count"] == 3, model["held"])
+        check("来るのは1人（加えた順）", visit() == [("11", False, False)], came)
+        env.came(app, "11")
+        active, part.showdown.active = part.showdown.active, lambda app: {"owner": module.OWNER + ":reckoning", "npc": "11"}
+        check("対決の最中は、相手を外せない", calls.roster.bench(app, "11")["count"] == 3
+              and calls.roster.model_of(app)["held"])
+        part.showdown.active = lambda app: {"owner": "336:hunter", "npc": "9"}
+        check("ほかの筋の対決なら外せる", not calls.roster.model_of(app)["held"])
+        part.showdown.active = active
+        env.beaten(app, "11")
+        check("同じ罪で、ほかの人は来ない", visit() == [] and not calls.roster.model_of(app)["held"], came)
+        rows.append({"id": 2, "w": 15})
+        check("次の罪では、対決をしたことのある人が先（命懸け）", visit() == [("11", True, False)], came)
+        app.game_variables["party"].append("11")
+        check("その人が来られなければ、ほかの人が来る", visit() == [("12", False, False)], came)
+        app.game_variables["party"].remove("11")
+        env.came(app, "12")
+        env.promised(app, "12")
+        check("約束の間は、誰も外せない・誰も来ない", calls.roster.model_of(app)["held"] and visit() == [], came)
+        rows.append({"id": 3, "w": 15})
+        check("約束を破れば、約束した人が来る", visit() == [("12", False, True)], came)
+        check("約束を破った知らせ", any("冒険者12との約束を破った" in text for text in app.texts), app.texts)
+        app.world.characters["12"].config["is_dead"] = True
+        env.slain(app, "12")
+        check("討った人だけが台帳から消える", rivalry.ids(bucket) == ["11", "13"], rivalry.ids(bucket))
+        module.RIVAL_STOP_ENABLED = False
+        check("対決を切っていれば、罪があっても外せる", calls.roster.bench(app, "13")["count"] == 1)
+    finally:
+        part.crimes, part.showdown.launch, part.wanted.total_weight, part.showdown.say = real
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     scene_pure()
@@ -1657,7 +2116,8 @@ def main():
     scene_tool()
     scene_redraw()
     for scene in (scene_contest_pure, scene_contest_offer, scene_contest_run, scene_contest_end, scene_contest_llm,
-                  scene_contest_english):
+                  scene_contest_english, scene_many_pure, scene_many_older_save, scene_pick,
+                  scene_many_contest, scene_many_view, scene_many_rounds, scene_many_stop):
         scene()
     print()
     if failures:

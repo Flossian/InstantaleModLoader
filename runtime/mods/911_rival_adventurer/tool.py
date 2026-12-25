@@ -76,7 +76,7 @@ TABS = (
                "上がる機会は、狙われた依頼を先に片付けたとき・ライバルがしくじった依頼を片付けたとき・"
                "ライバルの好感度が上がったとき（同行してのクリアなど）・勝負に勝ったとき。")),
     (i18n.mark("声かけ"), ("APPROACH_CHANCE_PERCENT",),
-     ("APPROACH_INTRO", "APPROACH_TAKEN", "APPROACH_LOST", "APPROACH_CLEANUP"),
+     ("APPROACH_INTRO", "APPROACH_CALLED", "APPROACH_TAKEN", "APPROACH_LOST", "APPROACH_CLEANUP"),
      i18n.mark("ライバルの居る街のギルドに入ったとき、話の種があればライバルの方から声をかけてくる。\n"
                "話の種は、初対面・先を越した・先を越された・尻拭いされたの4つに、勝負の話と結果を加えたもので、1つにつき1回使う。\n"
                "下の文は、声をかけてきた用件として第一声のプロンプトに入る。")),
@@ -110,7 +110,7 @@ SAMPLE_BY_LANG = {"ja": SAMPLE,
 STANCE_NAMES = (i18n.mark("見下す"), i18n.mark("一目置く"), i18n.mark("認める"), i18n.mark("慕う"))
 OUTCOME_WORDS = {"rival": i18n.mark("ライバルが先に片付けた"), "player": i18n.mark("プレイヤーが先に片付けた"),
                  "failed": i18n.mark("ライバルがしくじった"), "cleanup": i18n.mark("しくじった後をプレイヤーが片付けた")}
-TOPIC_WORDS = {"intro": i18n.mark("初対面"), "taken": i18n.mark("先を越した"), "lost": i18n.mark("先を越された"),
+TOPIC_WORDS = {"intro": i18n.mark("初対面"), "called": i18n.mark("指名された"), "taken": i18n.mark("先を越した"), "lost": i18n.mark("先を越された"),
                "cleanup": i18n.mark("尻拭いされた"), "beaten": i18n.mark("勝負に負けた"),
                "triumph": i18n.mark("勝負に勝った")}
 
@@ -167,14 +167,33 @@ def describe(bucket):
     """控え1つを読む用の文にする。"""
     if not isinstance(bucket, dict):
         return t("（読めませんでした）")
-    rival = bucket.get("rival")
-    declined = rivalry.declined_of(bucket)
+    people, former = rivalry.everyone(bucket), rivalry.former_of(bucket)
+    declined = [npc_id for npc_id in rivalry.declined_of(bucket) if npc_id not in former]
     tail = t("\n選び直した人（二度と選ばない）: {count}人", count=len(declined)) if declined else ""
-    if not isinstance(rival, dict):
+    if former:
+        tail += t("\nライバルから外した人（態度と戦績は残っている）: {names}",
+                  names=t("、").join(str(row["rival"].get("name")) for row in former.values()))
+    if not people:
         if bucket.get("redraw"):
             return t("ライバルを選び直す。次にこの世界を読み込んだとき、別の冒険者を選ぶ。") + tail
         return t("ライバルはまだ現れていない。\n依頼を片付けるたびに抽選する（設定の「登場」）。") + tail
     lines = []
+    for row in people:
+        if lines:
+            lines.append("")
+        lines.extend(person_lines(row, bucket.get("next_day")))
+    taken = bucket.get("taken") or {}
+    lines.append("")
+    lines.append(t("ライバルが片付けて掲示板から隠している依頼: {count}件", count=len(taken)))
+    lines.extend(t("  依頼 {quest} 「{title}」（土地 {area}・{day}日目）", quest=qid, title=row.get("title"),
+                   area=row.get("area"), day=row.get("day"))
+                 for qid, row in taken.items() if isinstance(row, dict))
+    return "\n".join(lines) + tail
+
+
+def person_lines(bucket, next_day):
+    """ライバル1人ぶんの行。`next_day` は次に狙いを付けてよい日（全員で共通）。"""
+    lines, rival = [], bucket["rival"]
     stance = rival.get("stance") if isinstance(rival.get("stance"), int) else 0
     stance = max(0, min(len(STANCE_NAMES) - 1, stance))
     lines.append(t("ライバル: {name}（id {id}）  {day}日目に現れた",
@@ -192,9 +211,8 @@ def describe(bucket):
                        title=target.get("title"), quest=target.get("quest"), area=target.get("area"),
                        set_day=target.get("set_day"), due_day=target.get("due_day")))
     else:
-        day = bucket.get("next_day")
-        lines.append(t("いまの狙い: なし") if day is None
-                     else t("いまの狙い: なし（次に狙ってよい日: {day}）", day=day))
+        lines.append(t("いまの狙い: なし") if next_day is None
+                     else t("いまの狙い: なし（次に狙ってよい日: {day}）", day=next_day))
     if bucket.get("away_until") is not None:
         lines.append(t("休み: {day}日目まで", day=bucket.get("away_until")))
     failure = bucket.get("failure")
@@ -222,13 +240,7 @@ def describe(bucket):
         t("{kind}（「{title}」）", kind=word_of(TOPIC_WORDS, row.get("kind")), title=row.get("title"))
         if row.get("title") else word_of(TOPIC_WORDS, row.get("kind"))
         for row in topics) or t("（無し）")))
-    taken = bucket.get("taken") or {}
-    lines.append("")
-    lines.append(t("ライバルが片付けて掲示板から隠している依頼: {count}件", count=len(taken)))
-    lines.extend(t("  依頼 {quest} 「{title}」（土地 {area}・{day}日目）", quest=qid, title=row.get("title"),
-                   area=row.get("area"), day=row.get("day"))
-                 for qid, row in taken.items() if isinstance(row, dict))
-    return "\n".join(lines) + tail
+    return lines
 
 
 # ---------------------------------------------------------------- 窓
@@ -310,6 +322,10 @@ def build_window(mod_dir=MOD_DIR):
         bucket = modtool.read_json(path)
         if not isinstance(bucket, dict) or not isinstance(bucket.get("rival"), dict):
             messagebox.showinfo(t(REDRAW_LABEL), t("この記録には、まだライバルがいません。"), parent=root)
+            return
+        if len(rivalry.ids(bucket)) > 1:
+            messagebox.showinfo(t(REDRAW_LABEL), t("ライバルが2人以上いるので、ゲームの中の「ライバルを選ぶ」で外したり加えたりしてください。"),
+                                parent=root)
             return
         name = bucket["rival"].get("name") or t("今のライバル")
         if not messagebox.askyesno(

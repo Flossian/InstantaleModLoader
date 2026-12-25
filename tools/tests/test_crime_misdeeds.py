@@ -195,7 +195,8 @@ def rival():
     person, called = types.SimpleNamespace(config={"is_dead": True}), []
     kept = ui.character_of, showdown.say
     ui.character_of, showdown.say = lambda app, npc_id: person, lambda app, text: called.append(text)
-    story.env.slain, story.env.beaten = lambda app: called.append("slain"), lambda app: called.append("beaten")
+    story.env.slain = lambda app, npc_id: called.append("slain")
+    story.env.beaten = lambda app, npc_id: called.append("beaten")
     try:
         story.won(None, dict(rows[2], npc="9", name="好敵手"))
         person.config["is_dead"] = False
@@ -211,7 +212,7 @@ def rival():
     showdown.later = lambda app, label, fn, then=None: passed.update(fn=fn, then=then)
     showdown.player_name = lambda app, lang=None: "主人公"
     try:
-        story.env.lost = lambda app: order.append("lost")
+        story.env.lost = lambda app, npc_id: order.append("lost")
         story.try_in_court = lambda app, row, event: order.append("trial")
         story.lost(None, dict(rows[0], npc="9", name="好敵手"))["then"](None)
         passed["fn"](None)

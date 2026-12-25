@@ -14,6 +14,9 @@
 
 ##### 決まり
 
+- 勝負は全員で1つ。誰かと勝負をしている間と、決着か断った後の間（`CONTEST_GAP_DAYS`）は、ほかのライバルも持ちかけない。
+  用意（`prepare`）は1人ずつ済ませておき、着いた街に居る人が持ちかける。`bucket` を受ける処理は、その人を
+  `rivalry.focused` で前に出してから呼ぶ
 - 控えを触る関数は、呼ぶ側が控えの錠を持ったまま呼ぶ。品を作る処理（`hand_over`）だけは錠の外で呼ぶ
   （生成の入口には品の絵を選ぶ処理などが乗り、時間がかかりうる）
 - MOD なしのゲームの冒険者は持ち物が空なので、賭けの品は LLM に「その人の持ち物」として書かせる
@@ -22,11 +25,12 @@
 import sys
 import types
 
-from instantale_modloader import (choices, frames, hudicons, i18n, ids, items, llm, modfacility, panels, stays, ui,
-                                  value_limits)
+from instantale_modloader import (absences, choices, frames, hudicons, i18n, ids, items, llm, modfacility, panels, stays,
+                                  ui, value_limits)
 from instantale_modloader import state as loader_state
 
 from . import contest as contests
+from . import pick
 from . import rivalry
 from . import view as view_mod
 from . import window
@@ -180,7 +184,9 @@ def quoted(text):
 def build(ctx, env):
     """勝負の処理を組み、入口が使う関数を束ねて返す。"""
     write, worlds, screen, rng, setting = env.write, env.worlds, env.screen, env.rng, env.setting
+    #: `who` は画面で見ている人の id、`back` は「ライバルを選ぶ」を閉じたら勝負の画面へ戻るか。
     shelf = env.store.setdefault("contest_view", {"view": None, "update": None})
+    roster = pick.build(ctx, env)
     toggle = panels.Toggle(shelf, "view", log_exc=lambda text: ctx.log_exc("rival adventurer: " + text))
     save_soon = ui.saver(ctx, write, "rival adventurer")
     schedule = ui.scheduler(ctx, "rival adventurer")
@@ -216,6 +222,18 @@ def build(ctx, env):
         gold = gold * max(0, int(setting("CONTEST_STAKE_PERCENT"))) / 100.0
         return int(round(gold / 10.0)) * 10
 
+    def resting_now(app, row, day):
+        """休んでいるか、姿を見せない間か。"""
+        return rivalry.is_away(row, day) or absences.is_away(app, rivalry.id_of(row))
+
+    def withdrawn(app, bucket, day):
+        """休みに入った人の、始める前の話を取り下げる（明けたら用意し直す）。取り下げたら True。"""
+        if (contests.of(bucket) or {}).get("state") != contests.OFFER or not resting_now(app, bucket, day):
+            return False
+        bucket["contest"] = None
+        write("contest: the offer was dropped (the rival is resting)")
+        return True
+
     def prepare(app, key, bucket, day):
         """次の勝負を用意する。用意したら True（呼ぶ側が控えを書く）。"""
         rival = bucket.get("rival")
@@ -227,12 +245,15 @@ def build(ctx, env):
             return True
         if not isinstance(rival, dict) or not rival.get("intro"):
             return False
+        if withdrawn(app, bucket, day):
+            return True
         now = contests.of(bucket)
         if now is not None:
             if now.get("state") == contests.OFFER and not now.get("ready"):
                 ask_offer(app, key, rival)      # 書き終える前に閉じた。もう一度頼む
             return False
-        if not contests.may_offer(bucket, day) or rivalry.is_away(bucket, day) or env.in_party(app, rival.get("id")):
+        if not contests.may_offer(bucket, day) or not contests.may_talk(bucket, day) \
+                or resting_now(app, bucket, day) or env.in_party(app, rival.get("id")):
             return False
         bucket["contest"] = contests.new_contest(setting("CONTEST_GOAL"), env.home_area(app, rival.get("id")), day,
                                                  stake_gold(app))
@@ -261,13 +282,13 @@ def build(ctx, env):
         """背景で賭けの品と挑む一言を書かせる。書けなければ金を賭ける。"""
         app, key = job["app"], job["key"]
         with worlds.lock:
-            bucket = worlds.load(key)
-            contest = contests.of(bucket)
-            if contest is None or contest.get("ready") or str((bucket.get("rival") or {}).get("id")) != job["rival"]:
+            person = rivalry.person(worlds.load(key), job["rival"])
+            contest = contests.of(person)
+            if contest is None or contest.get("ready"):
                 return
-            stance, name = env.stance_note(app, bucket, "ja"), named(app, bucket)
+            stance, name = env.stance_note(app, person, "ja"), named(app, person)
             goal, gold = contest["goal"], contest["stake"]["gold"]
-            given = [row["item"] for row in contests.past(bucket) if row.get("item")]
+            given = [row["item"] for row in contests.past(person) if row.get("item")]
         prompt = OFFER_PROMPT.format(
             name=name, player=env.prompt_player_name(app), world=ui.world_overview(app) or "（不明）",
             rival=about(app, job["rival"]), stance=stance, goal=goal, gold=gold,
@@ -290,10 +311,8 @@ def build(ctx, env):
                 t.pick(ITEM_NAME_LIMITS, _lang=llm.prompt_language()))
             line = clean_line(raw.get("line"))
         with worlds.lock:
-            bucket = worlds.load(key)
-            contest = contests.of(bucket)
-            if contest is None or contest.get("ready") or contest.get("state") != contests.OFFER \
-                    or str((bucket.get("rival") or {}).get("id")) != job["rival"]:
+            contest = contests.of(rivalry.person(worlds.load(key), job["rival"]))
+            if contest is None or contest.get("ready") or contest.get("state") != contests.OFFER:
                 write("contest: the rival or the contest changed while writing; dropped")
                 return
             contest["stake"]["item"] = item
@@ -330,7 +349,7 @@ def build(ctx, env):
             rival=about(app, bucket["rival"]["id"]), stance=env.stance_note(app, bucket, "ja"), goal=target["goal"],
             me=me, him=him, scene="\n".join(SCENES[kind].format(title=title, **facts) for kind, title in events),
             name=facts["name"], player=facts["player"])
-        env.enqueue({"kind": "line", "app": app, "key": key, "prompt": prompt, "was": target["line"],
+        env.enqueue({"kind": "line", "app": app, "key": key, "rival": rivalry.id_of(bucket), "prompt": prompt, "was": target["line"],
                      "day": target.get("start_day", target.get("day")), "mark": "{}:{}:{}".format(events, me, him)})
 
     def write_line(job):
@@ -344,8 +363,8 @@ def build(ctx, env):
             return
         app, key = job["app"], job["key"]
         with worlds.lock:
-            bucket = worlds.load(key)
-            targets = [contests.running(bucket)] + contests.past(bucket)[:1]
+            person = rivalry.person(worlds.load(key), job["rival"])
+            targets = [contests.running(person)] + contests.past(person)[:1]
             target = next((row for row in targets if row is not None and row.get("line") == job["was"]), None)
             if target is None:
                 return
@@ -440,7 +459,8 @@ def build(ctx, env):
         write("contest: {} {}:{} (gold {}, item {!r}); next from day {}".format(
             result, len(row["player"]), len(row["rival"]), gold, row["item"], bucket.get("next_contest_day")))
         ask_line(app, key, bucket, events + [(result, "")], row, stake)
-        return lines, ({"item": item, "gold": stake["gold"], "day": day, "name": named(app, bucket)} if item else None)
+        return lines, ({"item": item, "gold": stake["gold"], "day": day, "name": named(app, bucket),
+                        "rival": rivalry.id_of(bucket)} if item else None)
 
     def pay(app, amount):
         """所持金を動かす。実際に動いた額を返す（取るときは手持ちまで）。"""
@@ -463,7 +483,8 @@ def build(ctx, env):
             return [t(PRIZE_ITEM_TEXT, item=item["name"], name=prize["name"])]
         gold = pay(app, prize["gold"])
         with worlds.lock:
-            row = next((row for row in contests.past(worlds.load(key)) if row.get("item") == item["name"]), None)
+            row = next((row for row in contests.past(rivalry.person(worlds.load(key), prize["rival"]))
+                        if row.get("item") == item["name"]), None)
             if row is not None:
                 row["item"], row["gold"] = "", gold
                 worlds.save(key)
@@ -525,12 +546,13 @@ def build(ctx, env):
         """ライバルが仲間になったら勝負を流す。流したら出す行、そうでなければ None。"""
         if contests.of(bucket) is None or not env.in_party(app, (bucket.get("rival") or {}).get("id")):
             return None
-        running = contests.running(bucket) is not None
+        if contests.running(bucket) is None:
+            bucket["contest"] = None        # 始める前の話が消えただけ。記録に残さず、ほかの人の話も待たせない
+            write("contest: the offer was dropped (the rival joined the party)")
+            return []
         contests.finish(bucket, contests.VOID, day, setting("CONTEST_GAP_DAYS"))
-        if not running:
-            bucket["contests"] = bucket["contests"][1:]     # 始める前の話が消えただけ。記録には残さない
         write("contest: void (the rival joined the party)")
-        return [t(VOID_TEXT, name=named(app, bucket))] if running else []
+        return [t(VOID_TEXT, name=named(app, bucket))]
 
     def quest_cleared(app, key, bucket, quest_id, title, day):
         """主人公が依頼を片付けた。`(出す行, 渡す品か None)`。勝負をしていなければ `([], None)`。"""
@@ -560,14 +582,20 @@ def build(ctx, env):
         day = ui.game_day(app)
         with worlds.lock:
             key, bucket = env.ledger(app)
-            if contests.of(bucket) is None or not env.rival_alive(app, bucket):
+            lines, changed = [], False
+            for npc_id in rivalry.ids(bucket):
+                with rivalry.focused(bucket, npc_id):
+                    if contests.of(bucket) is None or not env.rival_alive(app, bucket):
+                        continue
+                    said = void_if_joined(app, bucket, day)
+                    if said is None:
+                        contest = contests.running(bucket)
+                        if contest is None:
+                            continue
+                        said = attempt(app, key, bucket, day, why) if due(contest) else []
+                    lines, changed = lines + said, True
+            if not changed:
                 return
-            lines = void_if_joined(app, bucket, day)
-            if lines is None:
-                contest = contests.running(bucket)
-                if contest is None:
-                    return
-                lines = attempt(app, key, bucket, day, why) if due(contest) else []
             worlds.save(key)
         tell(app, lines)
         refresh(app)
@@ -602,8 +630,8 @@ def build(ctx, env):
 
     # ------------------------------------------------------------ 画面
     def here_with_rival(app, bucket):
-        """ライバルの居る街に居るか。"""
-        return str(ui.area_id_of(ui.current_area(app)) or "") == env.home_area(app, bucket["rival"].get("id"))
+        """ライバルに会える街に居るか（休んでいる間は会えない）。"""
+        return not resting_now(app, bucket, ui.game_day(app)) and str(ui.area_id_of(ui.current_area(app)) or "") == env.home_area(app, bucket["rival"].get("id"))
 
     def board_slot(app):
         """いま画面に出ている「掲示板」のボタンの位置。無ければ None。"""
@@ -628,25 +656,58 @@ def build(ctx, env):
         area_id = str(((contest or {}).get("current") or {}).get("area") or "")
         return area_name(app, area_id) if area_id and area_id != str(ui.area_id_of(ui.current_area(app)) or "") else ""
 
+    def shown(bucket):
+        """画面に出してよいライバルの控え（登場の語りを出し終えた人と、主人公が指名した人。加えた順）。"""
+        return [row for row in rivalry.everyone(bucket) if row["rival"].get("intro_told") or row["rival"].get("called")]
+
+    def looked_at(app, bucket):
+        """画面で見ている人の id。選んでいなければ、勝負の相手・この街で話のある人・この街に居る人・先頭の順。"""
+        rows = shown(bucket)
+        if not rows:
+            return ""
+        if shelf.get("who") in [rivalry.id_of(row) for row in rows]:
+            return shelf["who"]
+        talk = contests.may_talk(bucket, ui.game_day(app))
+
+        def order(row):
+            here = here_with_rival(app, row)
+            return (contests.running(row) is None, not (here and talk and contests.offered(row)), not here)
+        return rivalry.id_of(min(rows, key=order))
+
     def model_of(app):
         """画面の中身。ライバルが居なければ None。"""
         with worlds.lock:
-            _key, bucket = env.ledger(app)
-            rival = bucket.get("rival")
-            if not isinstance(rival, dict):
-                return None
-            contest = contests.running(bucket)
-            if contest is not None and not still_open(app, bucket, contest.get("current")):
-                choose_current(app, bucket, contest)
-                worlds.save(_key)
-            return view_mod.build(
-                bucket, ui.game_day(app), name=named(app, bucket), level=env.level_of(app, rival.get("id")),
-                player=env.shown_player_name(app), player_level=env.player_level(app),
-                portrait=portrait_of(app, rival.get("id")),
-                percent=percent_of(app, bucket, contest["current"]) if contest is not None else None,
-                can_ask=here_with_rival(app, bucket) and not env.in_party(app, rival.get("id")),
-                can_board=board_slot(app) is not None, home=area_name(app, env.home_area(app, rival.get("id"))),
-                quest_area=quest_area_of(app, contest))
+            key, bucket = env.ledger(app)
+            running = contests.anyone_running(bucket)
+            people = [{"id": rivalry.id_of(row), "name": named(app, row), "portrait": portrait_of(app, rivalry.id_of(row)),
+                       "home": area_name(app, env.home_area(app, rivalry.id_of(row))), "running": row is running}
+                      for row in shown(bucket)]
+            busy_with, busy_name = rivalry.id_of(running), named(app, running) if running is not None else ""
+            with rivalry.focused(bucket, looked_at(app, bucket)) as here:
+                if not here:
+                    return None
+                rival_id = rivalry.id_of(bucket)
+                if withdrawn(app, bucket, ui.game_day(app)):
+                    worlds.save(key)
+                contest = contests.running(bucket)
+                if contest is not None and not still_open(app, bucket, contest.get("current")):
+                    choose_current(app, bucket, contest)
+                    worlds.save(key)
+                return view_mod.build(
+                    bucket, ui.game_day(app), name=named(app, bucket), level=env.level_of(app, rival_id),
+                    player=env.shown_player_name(app), player_level=env.player_level(app),
+                    portrait=portrait_of(app, rival_id),
+                    percent=percent_of(app, bucket, contest["current"]) if contest is not None else None,
+                    can_ask=here_with_rival(app, bucket) and not env.in_party(app, rival_id),
+                    can_board=board_slot(app) is not None, home=area_name(app, env.home_area(app, rival_id)),
+                    quest_area=quest_area_of(app, contest), npc_id=rival_id, people=people,
+                    other=busy_name if busy_with and busy_with != rival_id else "",
+                    rule=setting("CONTEST_GOAL") if len(people) > 1 and setting("CONTEST_ENABLED") else None)
+
+    def turn_to(app, npc_id):
+        """画面で見る人を替える。"""
+        shelf["who"] = str(npc_id)
+        return model_of(app)
 
     def refresh(app):
         """開いている画面を新しい中身で描き直す（どのスレッドからでも呼んでよい）。"""
@@ -661,11 +722,11 @@ def build(ctx, env):
             schedule(later)
 
     def hear(app):
-        """持ちかけられた話を聞いたことにする（画面に受ける・断るが出る）。"""
+        """見ている人の持ちかけた話を聞いたことにする（画面に受ける・断るが出る）。"""
         with worlds.lock:
             key, bucket = env.ledger(app)
-            contest = contests.offered(bucket)
-            if contest is not None and not contest.get("told"):
+            contest = contests.offered(rivalry.person(bucket, looked_at(app, bucket)))
+            if contest is not None and not contest.get("told") and contests.may_talk(bucket, ui.game_day(app)):
                 contest["told"] = True
                 worlds.save(key)
         return model_of(app)
@@ -673,25 +734,31 @@ def build(ctx, env):
     def accept(app):
         with worlds.lock:
             key, bucket = env.ledger(app)
-            contest = contests.offered(bucket)
-            if contest is None or env.in_party(app, bucket["rival"].get("id")):
-                return model_of(app)
-            contests.start(contest, ui.game_day(app))
-            rivalry.drop_contest_topics(bucket)
-            target = bucket.get("target")
-            bucket["target"] = None
-            quests = dict(env.open_quests(app, (target or {}).get("area"), bucket)) if isinstance(target, dict) else {}
-            if isinstance(target, dict) and str(target.get("quest")) in quests:
-                # 前から狙っていた依頼から始める
-                quest_id = str(target["quest"])
-                contest["current"] = {"quest": quest_id, "area": target.get("area"), "title": target.get("title"),
-                                      "difficulty": quests[quest_id]}
-            else:
-                choose_current(app, bucket, contest)
-            line = t(START_TEXT, name=named(app, bucket), goal=contest["goal"])
-            write("contest: started (first to {}); the rival goes for {!r}".format(
-                contest["goal"], contest["current"].get("title")))
-            ask_line(app, key, bucket, [(contests.STARTED, "")], contest, contest["stake"])
+            with rivalry.focused(bucket, looked_at(app, bucket)):
+                contest = contests.offered(bucket)
+                if contest is None or contests.anyone_running(bucket) is not None \
+                        or resting_now(app, bucket, ui.game_day(app)) \
+                        or env.in_party(app, bucket["rival"].get("id")):
+                    return model_of(app)
+                contests.start(contest, ui.game_day(app))
+                contests.shelve_others(bucket)
+                rivalry.drop_contest_topics(bucket)
+                target = bucket.get("target")
+                for row in rivalry.everyone(bucket):
+                    row["target"] = None            # 勝負の間は、ほかの人も狙いを取り下げる
+                quests = dict(env.open_quests(app, (target or {}).get("area"), bucket)) \
+                    if isinstance(target, dict) else {}
+                if isinstance(target, dict) and str(target.get("quest")) in quests:
+                    # 前から狙っていた依頼から始める
+                    quest_id = str(target["quest"])
+                    contest["current"] = {"quest": quest_id, "area": target.get("area"), "title": target.get("title"),
+                                          "difficulty": quests[quest_id]}
+                else:
+                    choose_current(app, bucket, contest)
+                line = t(START_TEXT, name=named(app, bucket), goal=contest["goal"])
+                write("contest: started (first to {}); the rival goes for {!r}".format(
+                    contest["goal"], contest["current"].get("title")))
+                ask_line(app, key, bucket, [(contests.STARTED, "")], contest, contest["stake"])
             worlds.save(key)
         screen.say(app, line)
         save_soon(app, "contest")
@@ -700,14 +767,16 @@ def build(ctx, env):
     def decline(app):
         with worlds.lock:
             key, bucket = env.ledger(app)
-            contest = contests.offered(bucket)
-            if contest is None:
-                return model_of(app)
-            stake = contest["stake"]
-            row = contests.finish(bucket, contests.DECLINED, ui.game_day(app), setting("CONTEST_GAP_DAYS"))
-            write("contest: declined; next from day {}".format(bucket.get("next_contest_day")))
-            line = t(DECLINE_TEXT, name=named(app, bucket))
-            ask_line(app, key, bucket, [(contests.DECLINED, "")], row, stake)
+            with rivalry.focused(bucket, looked_at(app, bucket)):
+                contest = contests.offered(bucket)
+                if contest is None:
+                    return model_of(app)
+                stake = contest["stake"]
+                contests.shelve_others(bucket)
+                row = contests.finish(bucket, contests.DECLINED, ui.game_day(app), setting("CONTEST_GAP_DAYS"))
+                write("contest: declined; next from day {}".format(bucket.get("next_contest_day")))
+                line = t(DECLINE_TEXT, name=named(app, bucket))
+                ask_line(app, key, bucket, [(contests.DECLINED, "")], row, stake)
             worlds.save(key)
         screen.say(app, line)
         return model_of(app)
@@ -715,9 +784,10 @@ def build(ctx, env):
     def give_up(app):
         with worlds.lock:
             key, bucket = env.ledger(app)
-            if contests.running(bucket) is None:
-                return model_of(app)
-            lines, _prize = conclude(app, key, bucket, contests.QUIT, ui.game_day(app), [])
+            with rivalry.focused(bucket, looked_at(app, bucket)):
+                if contests.running(bucket) is None:
+                    return model_of(app)
+                lines, _prize = conclude(app, key, bucket, contests.QUIT, ui.game_day(app), [])
             worlds.save(key)
         for line in lines:
             screen.say(app, line)
@@ -732,55 +802,111 @@ def build(ctx, env):
         return None
 
     def opener(app, on_dismiss):
+        """画面左下の一覧から。ライバルが居れば勝負の画面、居なければ「ライバルを選ぶ」。"""
         model = model_of(app)
         if model is None:
-            return None
+            return pick_opener(app, on_dismiss)
         hudicons.notify(ICON_KEY, False, playthrough=loader_state.playthrough_key(app))
+        shelf["who"] = model["id"]      # 選び直すと、受ける・降りるを押した後に別の人の画面へ替わる
 
         def closed():
-            shelf["update"] = None
+            shelf["update"] = shelf["who"] = None
             on_dismiss()
         view, shelf["update"] = window.open_window(
             app, model, on_accept=lambda: accept(app), on_decline=lambda: decline(app),
             on_quit=lambda: give_up(app), on_ask=lambda: hear(app), on_board=lambda: to_board(app),
+            on_pick=lambda: open_pick(app), on_turn=lambda npc_id: turn_to(app, npc_id),
             on_dismiss=closed, write=write)
         return view
 
-    def open_view(app):
+    def pick_opener(app, on_dismiss):
+        """「ライバルを選ぶ」。勝負の画面から開いたときは、閉じると勝負の画面へ戻る。"""
+        def closed():
+            back, shelf["back"] = shelf.get("back"), False
+            on_dismiss()
+            if back:
+                schedule(lambda: back_to_view(app))
+        return pick.open_window(
+            app, roster.model_of(app), on_add=lambda npc_id: roster.add(app, npc_id), on_auto=lambda: roster.auto(app),
+            on_remove=lambda npc_id: roster.bench(app, npc_id), stances=[t(text) for text in window.STANCES],
+            on_dismiss=closed, write=write)
+
+    def open_pick(app):
+        shelf["back"] = False           # 前に開いていた画面を閉じるときに戻らせない
+        if toggle.open(app, pick_opener) is not None:
+            shelf["back"] = True
+
+    def open_view(app, npc_id=None):
+        toggle.close()                  # 閉じるときに見ている人を忘れるので、先に閉じる
+        shelf["who"] = npc_id
         toggle.open(app, opener)
 
-    def open_talk(app):
-        """会話中・ギルドのボタンから。持ちかけられていれば、その話を聞いたことにして開く。"""
-        hear(app)
-        open_view(app)
+    def back_to_view(app):
+        """「ライバルを選ぶ」を閉じた後。全員を外していれば、出す画面が無いので開かない。"""
+        with worlds.lock:
+            left = bool(shown(env.ledger(app)[1]))
+        if left:
+            open_view(app)
 
-    def has_rival(app):
+    def open_talk(app, npc_id):
+        """会話中のボタンから。持ちかけられていれば、その話を聞いたことにして開く。"""
+        toggle.close()
+        shelf["who"] = npc_id
+        hear(app)
+        toggle.open(app, opener)
+
+    def close():
+        """画面を閉じる（ロードのとき。勝負の画面へは戻らない）。"""
+        shelf["back"] = False
+        toggle.close()
+
+    def listed(app):
+        """画面左下の一覧に出すか。抽選で現れたライバルは、登場の語りを出すまで伏せておく。"""
         if app is None or getattr(app, "world", None) is None:
             return False
-        _key, bucket = env.ledger(app)
-        rival = bucket.get("rival")
-        return isinstance(rival, dict) and bool(rival.get("intro_told"))
+        with worlds.lock:
+            bucket = env.ledger(app)[1]
+            return bool(shown(bucket)) or not rivalry.ids(bucket)
+
+    def icon_label():
+        """一覧の題。ライバルが居なければ、選ぶ画面の名前。"""
+        app = ui.find_app()
+        if app is None or getattr(app, "world", None) is None:
+            return t(window.TITLE)
+        with worlds.lock:
+            return t(window.TITLE if rivalry.ids(env.ledger(app)[1]) else pick.TITLE)
 
     def offer_buttons(app, view):
         """会話の相手がライバルなら「勝負の話をする」、ライバルの居るギルドなら「〈名前〉との勝負」を足す。"""
-        if not has_rival(app):
+        if app is None or getattr(app, "world", None) is None:
             return None
-        _key, bucket = env.ledger(app)
-        rival_id = str(bucket["rival"].get("id"))
-        if view.partner is not None:
-            if str(view.partner) == rival_id and view.end_entry is not None \
-                    and (contests.offered(bucket) or contests.running(bucket)):
-                return [choices.Choice(t(TALK_LABEL), on_press=open_talk,
-                                       place=choices.before("ConversationEndManager"))]
-            return None
-        facility = getattr(getattr(app, "player", None), "location", None)
-        if facility is None or ui.facility_type_of(facility) != GUILD_TYPE or not ui.is_facility_screen(view.buttons) \
-                or not modfacility.is_top_screen(view.buttons) or env.busy_reason(app):
-            return None
-        if not here_with_rival(app, bucket) and contests.running(bucket) is None:
-            return None
-        return [choices.Choice(t(GUILD_LABEL, name=named(app, bucket)), on_press=open_view,
-                               place=choices.before("MovePhaseManager"))]
+        with worlds.lock:
+            bucket = env.ledger(app)[1]
+            rows = shown(bucket)
+            if not rows:
+                return None
+            running = contests.anyone_running(bucket)
+            if view.partner is not None:
+                row = rivalry.person(bucket, view.partner)
+                if row in rows and view.end_entry is not None and (
+                        row is running or contests.offered(row) and contests.may_talk(bucket, ui.game_day(app))
+                        and not resting_now(app, row, ui.game_day(app))):
+                    return [choices.Choice(t(TALK_LABEL), on_press=lambda app, npc_id=rivalry.id_of(row):
+                                           open_talk(app, npc_id), place=choices.before("ConversationEndManager"))]
+                return None
+            facility = getattr(getattr(app, "player", None), "location", None)
+            if facility is None or ui.facility_type_of(facility) != GUILD_TYPE \
+                    or not ui.is_facility_screen(view.buttons) \
+                    or not modfacility.is_top_screen(view.buttons) or env.busy_reason(app):
+                return None
+            shelf_who, shelf["who"] = shelf.get("who"), None
+            row = rivalry.person(bucket, looked_at(app, bucket))
+            shelf["who"] = shelf_who
+            if not here_with_rival(app, row) and running is None:
+                return None
+            return [choices.Choice(t(GUILD_LABEL, name=named(app, row)),
+                                   on_press=lambda app, npc_id=rivalry.id_of(row): open_view(app, npc_id),
+                                   place=choices.before("MovePhaseManager"))]
 
     # ------------------------------------------------------------ 会話の文
     def note(app, bucket, lang):
@@ -801,21 +927,24 @@ def build(ctx, env):
             parts.append(t(NOTE_RECORD, player=player, wins=record["win"], losses=record["loss"], _lang=lang))
         return t.pick(env.joiners, _lang=lang, _empty=True).join(parts)
 
-    def rumor(app, bucket, area_id, day):
-        """その土地の住人が噂にしている勝負の結果。無ければ ""。"""
-        found = contests.rumors_in(bucket, area_id, day, setting("RUMOR_DAYS"))
-        if found is None or not isinstance(bucket.get("rival"), dict):
+    def rumor(app, people, area_id, day):
+        """その土地の住人が噂にしている勝負の結果（`people` の控えのうち、いちばん新しい1件）。無ければ ""。"""
+        found = [(contests.rumors_in(person, area_id, day, setting("RUMOR_DAYS")), person) for person in people]
+        found = [(row, ago, person) for (row, ago), person in ((hit, person) for hit, person in found if hit)]
+        if not found:
             return ""
-        row, ago = found
+        row, ago, person = min(found, key=lambda hit: hit[1])
         lang = llm.prompt_language()
         text = {contests.WIN: RUMOR_WIN, contests.LOSS: RUMOR_LOSS}.get(row["result"], RUMOR_QUIT)
-        return t(text, player=env.prompt_player_name(app, lang), name=named(app, bucket), me=len(row["player"] or []),
+        return t(text, player=env.prompt_player_name(app, lang), name=named(app, person), me=len(row["player"] or []),
                  him=len(row["rival"] or []), days=ago, _lang=lang)
 
-    def pending_topic(bucket):
+    def pending_topic(bucket, day):
         """持ちかける前の勝負があれば、声かけの種。"""
         contest = contests.offered(bucket)
-        return {"kind": TOPIC, "title": ""} if contest is not None and not contest.get("told") else None
+        if contest is None or contest.get("told") or not contests.may_talk(bucket, day):
+            return None
+        return {"kind": TOPIC, "title": ""}
 
     def topic_fields(bucket, lang):
         contest = contests.of(bucket)
@@ -835,8 +964,8 @@ def build(ctx, env):
 
     def install(icon_paths):
         stays.on(env.owner, ctx, (stays.START,), before=before_stay, after=after_stay, always=True, write=write)
-        hudicons.add(ctx, ICON_KEY, toggle.on_press(opener), order=ICON_ORDER, label=lambda: t(window.TITLE),
-                     write=write, images=icon_paths, visible=has_rival)
+        hudicons.add(ctx, ICON_KEY, toggle.on_press(opener), order=ICON_ORDER, label=icon_label,
+                     write=write, images=icon_paths, visible=listed)
 
     global BUILT
     BUILT = types.SimpleNamespace(
@@ -844,6 +973,7 @@ def build(ctx, env):
         quest_ending=quest_ending, quest_ended=quest_ended,
         void_if_joined=void_if_joined, tell=tell, refresh=refresh, offer_buttons=offer_buttons, note=note, rumor=rumor,
         pending_topic=pending_topic, topic_fields=topic_fields, told=told, current_quest=current_quest,
-        install=install, close=toggle.close, model_of=model_of, hear=hear, accept=accept, decline=decline,
-        give_up=give_up)
+        install=install, close=close, model_of=model_of, hear=hear, accept=accept, decline=decline,
+        give_up=give_up, turn_to=turn_to, roster=roster, listed=listed, opener=opener, pick_opener=pick_opener,
+        shelf=shelf)
     return BUILT
