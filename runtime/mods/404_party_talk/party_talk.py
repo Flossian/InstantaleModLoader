@@ -199,6 +199,24 @@ EXPRESSION_EXAMPLE = ('"statement":"返答文または（行動描写）"}',
                       '"statement":"返答文または（行動描写）","expression":"neutral"}')
 
 
+def fit_blocks(blocks, budget, sep="\n\n"):
+    """人物の塊を合計 `budget` 字に収める。長い塊から同じ長さまで削り、短い塊はそのまま残す。
+
+    つないだ後ろから切ると、名簿の後ろの仲間の設定が丸ごと消えて、その仲間だけ別人のように喋る。
+    """
+    room = max(0, budget - len(sep) * (len(blocks) - 1))
+    level, left = 0, len(blocks)
+    for size in sorted(len(block) for block in blocks):
+        level = room // left
+        if size > level:
+            break
+        room -= size
+        left -= 1
+        if not left:
+            return list(blocks)
+    return [block[:level] for block in blocks]
+
+
 def rule_examples(rules, lang=None):
     """RULES の例の文（`RULE_EXAMPLE_TEXTS`）を言語 `lang`（省けば今のプロンプトの言語）の文にする。日本語はそのまま。"""
     lang = lang or llm.prompt_language()
@@ -362,6 +380,20 @@ def apply(ctx):
             lines.append(field + ": " + frames.short(value, None))
         return "\n".join(lines)
 
+    def feelings(npc):
+        """その仲間がプレイヤーに抱いている感情（GAME.md §2.25.1）。ゲームの文と好感度の数。無ければ空。"""
+        rows = getattr(npc, "relationship", None)
+        row = rows.get("player") if isinstance(rows, dict) else None
+        if not isinstance(row, dict):
+            return ""
+        texts = row.get("affinity_text")
+        words = [x.strip() for x in (texts if isinstance(texts, (list, tuple)) else [texts])
+                 if isinstance(x, str) and x.strip()]
+        value = row.get("affinity")
+        if frames.is_number(value):
+            words.append("好感度 {}".format(int(value)))
+        return " / ".join(words)
+
     # 311 / 403 の控えを読むだけの窓。`own=False` なので**フォルダを作らない**
     # （相手を切っている人の `state/` に空のフォルダを置かない。TECH.md §3.11）。
     # 相手はワーカーで書き換えるので、更新時刻が動いたときだけ読み直す。
@@ -413,6 +445,7 @@ def apply(ctx):
             profile, about = read_311(profiles, i)
             lines = [
                 "【{}の基本情報】\n{}".format(name, base_info(npc) or "（取得できず）"),
+                "【{}が{}に抱いている感情】\n{}".format(name, pn, feelings(npc) or "（取得できず）"),
                 "【311:別MODにより、形成された{}の現在情報】\n{}".format(name, profile or "（まだ記録なし）"),
                 "【311: 別MODにより、形成された{}から見た{}】\n{}".format(name, pn, about or "（まだ記録なし）"),
             ]
@@ -483,7 +516,7 @@ def apply(ctx):
         # 上限を超えたら人物ブロックから削る。末尾から切ると直近の対話ログが先に消える。
         budget = prompt_chars() - len(head) - len(tail)
         if len(people) > budget:
-            people = people[:max(0, budget)]
+            people = "\n\n".join(fit_blocks(blocks, budget))[:max(0, budget)]
             write("prompt trimmed: people {} -> {} chars".format(len("\n\n".join(blocks)), len(people)))
         return head + people + tail, ids, names, anchor_name
 

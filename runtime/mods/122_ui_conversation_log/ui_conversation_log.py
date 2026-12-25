@@ -168,6 +168,9 @@ STATE_DIRNAME = "conversation_log"
 # 壊れた値が来たときにファイルが際限なく育つのを止めるだけ。
 ENTRY_CHARS = 8000
 
+#: 待ちの間に流れる点だけの行を見分ける字。
+DOTS = " .…・。．"
+
 # ファイルを畳み直す倍率。
 # 件数の上限の何倍まで行を溜めてよいか。
 COMPACT_RATIO = 3
@@ -462,8 +465,8 @@ def apply(ctx):
         if not isinstance(text, str):
             return
         text = text.strip()
-        if not text:
-            return
+        if not text or not text.strip(DOTS):
+            return          # 空と、待ちの間に流れる点だけの行（読み返しても中身が無い）
         if len(text) > ENTRY_CHARS:
             text = text[:ENTRY_CHARS]
         key = world_key(app)

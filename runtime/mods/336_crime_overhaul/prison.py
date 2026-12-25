@@ -3,7 +3,7 @@
 
 服役の流れは GAME.md §2.20「逮捕・裁判・服役」（`238_probe_prison` の実機）。
 """
-from instantale_modloader import battles, choices, combat, equipment, guards, i18n, items, loads, ui
+from instantale_modloader import abilities, battles, choices, combat, equipment, guards, i18n, items, loads, ui
 
 from . import common, jailbreak
 
@@ -131,7 +131,7 @@ def install(env):
         prep = jail_prep(app)
         detect = jailbreak.detect_chance(prep, cfg.JAILBREAK_DETECT_PCT, cfg.JAILBREAK_DETECT_PER_PREP)
         chances = {prep_def["key"]: jailbreak.prep_chance(
-            ui.ability_score(player, prep_def["ability"]), cfg.JAILBREAK_PREP_BASE_PCT,
+            abilities.score(app, player, prep_def["ability"]), cfg.JAILBREAK_PREP_BASE_PCT,
             cfg.JAILBREAK_PER_POINT) for prep_def in jailbreak.PREPS if prep_def["ability"]}
         cost = jailbreak.bribe_cost(quest_reward(area_difficulty(app)), cfg.JAILBREAK_BRIBE_PCT)
         return prep, detect, chances, cost

@@ -30,6 +30,7 @@ import importlib.util
 import json
 import os
 import sys
+import time
 import types
 
 from modkit import BaseCtx, find_entry
@@ -531,6 +532,14 @@ HUD_CLS = install_fake_hud()
 CLOCK = install_fake_kivy()
 
 STATE_PATH = os.path.join(OUT_DIR, "state", "road_travel.json")
+
+
+def only_road(data):
+    """控えのファイルの中の、ただ1件の道。"""
+    (record,) = data["roads"].values()
+    return record
+
+
 LOG_PATH = os.path.join(OUT_DIR, "road_travel.log")
 
 
@@ -847,7 +856,7 @@ check("**ダンジョンを生成しない**", len(app.world.quests) == 1, app.w
 check("  → LLM も呼ばない", app.generated == [], app.generated)
 check("  → 受注画面も開かない", app.accepted == [], app.accepted)
 check("控えも作らない",
-      json.load(open(STATE_PATH, encoding="utf-8"))["pending"] is None
+      json.load(open(STATE_PATH, encoding="utf-8"))["roads"] == {}
       if os.path.exists(STATE_PATH) else True,
       "state file")
 check("確認画面はそのまま（徒歩・馬車は選べる）",
@@ -1175,8 +1184,10 @@ CLOCK.settle()
 # ゲームを再起動して控えだけが残っている状態（`ready` から始まる）を作る。
 mod2, ctx2, app2, classes2 = setup(keep_state=True)
 state = json.load(open(STATE_PATH, encoding="utf-8"))
-state["pending"]["stage"] = "ready"
-json.dump(state, open(STATE_PATH, "w", encoding="utf-8"), ensure_ascii=False)
+# 版12 までの形（全部の世界で1件）で書き直す。引き継がれることも兼ねて見る。
+state = {"pending": dict(only_road(state), stage="ready")}
+with open(STATE_PATH, "w", encoding="utf-8") as f:
+    json.dump(state, f, ensure_ascii=False)
 mod3, ctx3, app3, classes3 = setup(keep_state=True)
 enter_settlement(app3, entrance=True)
 check("**帰還先の入口でも拾える**（MovePhaseManager しか無い画面）",
@@ -1341,7 +1352,7 @@ app.elapse_days(90)
 check("着いた後の日数送りも素通し（訓練・休養を巻き込まない）",
       app.day == before + 90, app.elapsed)
 check("  → 控えはもう残っていない",
-      json.load(open(STATE_PATH, encoding="utf-8"))["pending"] is None,
+      json.load(open(STATE_PATH, encoding="utf-8"))["roads"] == {},
       open(STATE_PATH, encoding="utf-8").read())
 check("到着を記録に残す", "arrived: '陽光の砦' reached" in read_log(),
       read_log()[-600:])
@@ -1382,7 +1393,7 @@ press(app, "危険な道を行く")
 app.process_choice(classes[5](app, "9", WALK_MODE), WALK_TEXT)
 CLOCK.settle()
 check("徒歩で行ったなら控えは残らない",
-      json.load(open(STATE_PATH, encoding="utf-8"))["pending"] is None,
+      json.load(open(STATE_PATH, encoding="utf-8"))["roads"] == {},
       open(STATE_PATH, encoding="utf-8").read())
 check("  → その旨を残す", "travelled by other means" in read_log(),
       read_log()[-400:])
@@ -1405,7 +1416,7 @@ print("=== 控え（out/ に持つ。セーブには触らない）===")
 mod, ctx, app, classes = setup()
 show_confirmation(app, classes[0])
 press(app, "危険な道を行く")
-saved = json.load(open(STATE_PATH, encoding="utf-8"))["pending"]
+saved = only_road(json.load(open(STATE_PATH, encoding="utf-8")))
 check("控えが out/ に残る", saved and saved["target_area_id"] == "9", saved)
 check("  → 目的地の名前も持つ", saved.get("target_area_name") == "陽光の砦", saved)
 check("  → ゲームの args をそのまま持つ",
@@ -1427,6 +1438,43 @@ classes2[2](app2).execute("帰還する")
 CLOCK.settle()
 check("  → その道を踏破すれば着く", app2.moved and app2.moved[0][0] == "9",
       app2.moved)
+
+print("=== 控えは周回ごと・依頼が残っている間は切れない ===")
+mod, ctx, app, classes = setup()
+show_confirmation(app, classes[0])
+press(app, "危険な道を行く")
+quest_id = new_quest_id(app)
+data = json.load(open(STATE_PATH, encoding="utf-8"))
+only_road(data)["at"] = time.time() - 30 * 24 * 3600
+data["roads"]["別の世界×別の主人公"] = dict(only_road(data), world="別の世界×別の主人公", target_area_name="遠い町")
+with open(STATE_PATH, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False)
+mod2, ctx2, app2, classes2 = setup(keep_state=True)
+app2.world.quests[quest_id] = app.world.quests[quest_id]
+classes2[4](app2, "settlement_quest", quest_id).execute("受ける")
+CLOCK.settle()
+LootPhaseManager(app2).execute("漁る")
+classes2[2](app2).execute("帰還する")
+CLOCK.settle()
+check("30日たっても、依頼が残っていれば道は有効", app2.moved and app2.moved[0][0] == "9", app2.moved)
+left = json.load(open(STATE_PATH, encoding="utf-8"))["roads"]
+check("  → 別の周回の道には触らない", list(left) == ["別の世界×別の主人公"], left)
+check("例外も出ない", not ctx2.errors, ctx2.errors)
+
+mod, ctx, app, classes = setup()
+show_confirmation(app, classes[0])
+press(app, "危険な道を行く")
+quest_id = new_quest_id(app)
+data = json.load(open(STATE_PATH, encoding="utf-8"))
+only_road(data)["at"] = time.time() - 30 * 24 * 3600
+with open(STATE_PATH, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False)
+mod2, ctx2, app2, classes2 = setup(keep_state=True)
+app2.world.quests["1"] = Quest(id="1", quest_title="ほかの依頼")
+app2.refresh_choice_buttons(reset_page=True)
+check("30日たって依頼も無ければ外す",
+      json.load(open(STATE_PATH, encoding="utf-8"))["roads"] == {} and "stale record" in read_log(),
+      read_log()[-400:])
 
 print("=== 他の mod との共存 ===")
 mod = load_mod()

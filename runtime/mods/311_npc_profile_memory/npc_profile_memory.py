@@ -120,6 +120,7 @@ import datetime
 import sys
 
 from instantale_modloader import board, frames, i18n, jobs, llm, modnpc, quest_claims, talks, ui
+from instantale_modloader.facts import restates
 from instantale_modloader.state import WorldStore, world_key
 from instantale_modloader.state import ordered as state_ordered
 
@@ -652,7 +653,7 @@ def apply(ctx):
         stamp = datetime.datetime.now().isoformat(timespec="seconds")
         known = {item.get("text") for item in log if isinstance(item, dict)}
         for fact in facts:
-            if fact in known:
+            if restates(fact, known):        # 同じ事実の言い換えも足さない
                 continue
             known.add(fact)
             log.append({"at": stamp, "text": fact})

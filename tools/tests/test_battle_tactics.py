@@ -964,6 +964,59 @@ finally:
     _ui.find_app = _saved_find_app
 check("guard turn: a free input with guard words is not a guard turn", "GUARD-TURN" not in _log())
 
+# 味方側の手が味方に当たった分（反動・巻き込み）は敵の一撃と同じ率に抑え、自分の分は体力 1 で止める。
+def _own_side_hit(actor_name, target, raw, command=None):
+    """`actor_name` の手が `target` に `raw` の素点で当たったときの `(最終ダメージ, ログ)`。"""
+    global _ctx
+    _ctx = _fresh()
+    got = {}
+
+    def turn(*args, **kwargs):
+        action = {"instant_damage": [{"target": target, "power": "normal", "multiplier": 1,
+                                      "category": "physical"}]}
+        _ctx.hooks["__main__:BattlePhaseManager.calculate_battle_effect"](
+            lambda self, a: [{target: raw}] + [{}] * 7, _phase, action)
+        got["hit"] = _ctx.hooks["scripts.functions:get_instant_damage"](lambda a, d: a - d, raw, 0)
+
+    saved = _ui.find_app, _ui.party_member_ids, _ui.character_of
+    _ui.find_app = lambda: _app
+    _ui.party_member_ids = lambda app: ["7"]
+    _ui.character_of = lambda app, member_id: _mei2
+    try:
+        if command is None:
+            _ctx.hooks["scripts.llm.llm_manager_battle:referee_player_attack_new_new"](
+                lambda *a, **k: {"narration": "..."}, "log", _hero, {}, {})
+        else:
+            _ctx.hooks["scripts.llm.llm_manager_battle:referee_player_any_input_new_new"](
+                lambda *a, **k: {"narration": "..."}, "log", _hero, command, {}, {})
+        _ctx.hooks["__main__:BattlePhaseManager.handle_battle_situation"](
+            turn, _phase, actor_name, "味方陣営", None)
+    finally:
+        _ui.find_app, _ui.party_member_ids, _ui.character_of = saved
+    return got.get("hit"), _log()
+
+
+_saved_hp = getattr(_hero, "current_hp", None)
+_hero.current_hp = 5000
+_plain = mod.hit_damage([("normal", 1)], 644, 0, _hero.max_hp)
+_hit, _text = _own_side_hit("エリス", "エリス", 644)
+check("backlash: a recoil on oneself is held to the enemy blow rate",
+      _hit == mod.hit_damage([("normal", 1)], 644, 0, _hero.max_hp, enemy=True) and _hit < _plain,
+      (_hit, _plain))
+check("backlash: logged", "backlash-self x{:g}%".format(mod.ENEMY_DAMAGE) in _text, _text)
+_hero.current_hp = 3
+check("backlash: a recoil on oneself stops at 1 HP", _own_side_hit("エリス", "エリス", 644)[0] == 2)
+_hero.current_hp = 5000
+_hit, _text = _own_side_hit("エリス", "メイ", 644)
+check("backlash: a blow that lands on a companion is held too", "backlash-ally" in _text, _text)
+_free, _text = _own_side_hit("エリス", "メイ", 644, command="メイを斬る")
+check("backlash: a free input aimed at a companion lands in full",
+      "backlash" not in _text and _free > _hit, (_free, _hit, _text))
+check("backlash: a recoil during a free input is still held",
+      "backlash-self" in _own_side_hit("エリス", "エリス", 644, command="捨て身で突っ込む")[1])
+check("backlash: nothing was swallowed", not _ctx.errors, _ctx.errors)
+_hero.current_hp = _saved_hp
+
 # ---------------------------------------------------------------- 通常攻撃の頼み
 # 通常攻撃の審判の頼み文にだけ一文を足す。仲間・敵の審判の似た行には当てない（実記録の文面）。
 # 足すのは窓口 `prompts` の `Prompt` の上（TECH.md §5.18）。

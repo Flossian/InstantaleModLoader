@@ -789,6 +789,19 @@ def test_recorded_facts_are_shown_to_the_extractor():
     return run
 
 
+def test_restated_facts_are_not_added():
+    """判明済みの事実の言い換えは控えに足さない"""
+    held = "妹が北方の村に居ると話した"
+    run = Run(answers=None, seed_record={
+        "name": "傭兵ガロ", "profile": "古い剣を好む。", "facts": [{"at": "2026-08-08T00:00:00", "text": held}]})
+    Llm.answers = {MOD.MANAGER_EXTRACT: json.dumps({
+        MOD.KEY_CHANGED: "true", MOD.KEY_PROFILE: "古い剣を好む。妹が居る。", MOD.KEY_ABOUT_PLAYER: "",
+        MOD.KEY_NEW_FACTS: ["妹が北方の村に居ると話した。", "妹は南方の港に居ると話した"]}, ensure_ascii=False)}
+    run.turn()
+    check(run.facts() == [held, "妹は南方の港に居ると話した"], "控えが違う: {}".format(run.facts()))
+    return run
+
+
 class FakeQuest(object):
     def __init__(self, qid, title, status):
         self.id = qid
@@ -1712,6 +1725,7 @@ def main():
                  test_extraction_prompt_asks_for_summary_budget,
                  test_extraction_prompt_forbids_event_narration,
                  test_recorded_facts_are_shown_to_the_extractor,
+                 test_restated_facts_are_not_added,
                  test_no_facts_means_no_block,
                  test_recalled_facts_are_capped_by_count,
                  test_recalled_facts_are_not_capped_by_chars,

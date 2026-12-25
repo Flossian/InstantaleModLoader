@@ -11,7 +11,7 @@
 - 版1の途中までは施設の選択肢の「盗みを働く」だった（棚から無作為に1つ、同じ店は1日1回）。
   売買画面の右クリックへ移すので外した（セーブに焼かれた残骸を消すためラベルだけ残す。`office.OUR_LABELS`）
 """
-from instantale_modloader import frames, i18n, items, modnpc, shop_info, twin_windows, ui
+from instantale_modloader import abilities, frames, i18n, items, modnpc, shop_info, twin_windows, ui
 
 from . import outlaw_rules, rules
 
@@ -167,8 +167,8 @@ def install(env):
         if record is None:
             return None
         player = getattr(app, "player", None)
-        dex = ui.ability_score(player, "dexterity")
-        wis = ui.ability_score(player, "wisdom")
+        dex = abilities.score(app, player, "dexterity")
+        wis = abilities.score(app, player, "wisdom")
         penalties = rules.theft_penalties(
             record, [items.to_dict(item) or {} for item in shelf.values()],
             attempts_today(app, shop_key(app, facility)), cfg.THEFT_STREAK_STEP, cfg.THEFT_CELL_STEP,

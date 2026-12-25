@@ -260,7 +260,7 @@ def _playthrough_prefix(world) -> str:
 #: 周回の鍵の後ろに付く、拡張子の前に語を挟む名前（`<鍵>.cast.json`）と拡張子の無い名前（`<鍵>.place`）。
 #: `WorldStore` が使う分は作られたときに足す（`_side_suffixes`）。ここに書くのは、その MOD を切っている間も
 #: ファイルが残りうる分。
-SIDE_SUFFIXES = (".cast.json", ".reroll.json", ".record.json", ".place", ".talk")
+SIDE_SUFFIXES = (".cast.json", ".reroll.json", ".record.json", ".history.json", ".place", ".talk")
 _SIDE_SUFFIXES_ATTR = "_instantale_state_side_suffixes"
 
 

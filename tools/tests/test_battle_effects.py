@@ -393,6 +393,22 @@ check("耐性が無ければ付く", set(player.status) == {"賢さ低下"}, pla
 player.status = {}
 battle_effects.RNG = saved_rng
 
+print("同じ名前の敵の呼び分け")
+twin = types.SimpleNamespace(name="ゴブリン", current_hp=500, max_hp=500, status={}, experience_level=5)
+app.current_enemy_dict = {"ゴブリン": foe, "ゴブリン2": twin, "別の鍵": types.SimpleNamespace(name="狼")}
+check("2体目は連番付きで呼ぶ", battle_effects._shown_name(twin) == "ゴブリン2"
+      and battle_effects._shown_name(foe) == "ゴブリン", battle_effects._shown_name(twin))
+check("鍵が名前で始まらなければ名前のまま",
+      battle_effects._shown_name(app.current_enemy_dict["別の鍵"]) == "狼"
+      and battle_effects._shown_name(player) == "試験太郎")
+battle_effects._mark(twin, "venom", 3)
+reduce_status(lambda s, c: None, manager, twin)
+lost = 500 - twin.current_hp
+check("毒刃の出どころは連番付きの名前で控える（308 が同じ名前で引く）",
+      lost > 0 and ui.take_damage_notes("ゴブリン", lost) is None
+      and ui.take_damage_notes("ゴブリン2", lost), (lost, ui._damage_notes))
+app.current_enemy_dict = {"ゴブリン1": foe}
+
 print("反動")
 check("戦闘の終わりを包む", battle_end is not None)
 give(backlash=10)

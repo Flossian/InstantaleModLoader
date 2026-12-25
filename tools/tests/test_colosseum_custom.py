@@ -492,6 +492,28 @@ finally:
         sys.modules["scripts.languages"] = saved_languages
 module.REWARD_SCALE = 1.0
 
+# 強い相手に合わせた試合は、ゲームが決める額（元の格のまま）を、組み直した格に見合う額にする
+arena.config["current_phase"] = 0
+arena.config["enemy_data"] = {"0": {"data": {"name": "闘士", "rank": 77}}}
+kept_functions = sys.modules.get("scripts.functions")
+sys.modules["scripts.functions"] = _types.SimpleNamespace(
+    get_quest_difficulties=lambda _area, _world: [2], get_labor_reward=lambda d: {1: 9, 77: 449}[d])
+module.RANK_BASIS = module.BASIS_PLAYER
+_result, gained = win(app, ctx, paid=8)
+check("レベルに合わせた相手の懸賞金は、その格の額になる", gained == int(round(8 * 449 / 9.0)), gained)
+module.RANK_BASIS = module.BASIS_AREA
+_result, gained = win(app, ctx, paid=8)
+check("強さを変えていなければ素の額", gained == 8, gained)
+module.RANK_CAP = 1
+arena.config["enemy_data"] = {"0": {"data": {"name": "闘士", "rank": 1}}}
+_result, gained = win(app, ctx, paid=8)
+check("弱くした相手の額は下げない", gained == 8, gained)
+module.RANK_CAP = 0
+if kept_functions is None:
+    del sys.modules["scripts.functions"]
+else:
+    sys.modules["scripts.functions"] = kept_functions
+
 module.REWARD_PER_LEVEL = 0.02       # レベル20 → 1 + 0.02*19 = 1.38
 app.texts = []
 _result, gained = win(app, ctx)
@@ -906,14 +928,25 @@ module.SURVIVE_DEFEAT = False
 # -------------------------------------------------------------- 格を告げる
 print("申し込む前に相手の格を告げる")
 arena.config["current_phase"] = 4
-arena.config["enemy_data"] = {"4": {"data": {"name": "闘士", "rank": 58}}}
+# 逃げた・負けた後は、同じ段に前の相手が残る。申し込むと作り直されるので、口上は土地の難易度から見積もる
+arena.config["enemy_data"] = {"4": {"data": {"name": "前の相手", "rank": 3}}}
+saved_functions = sys.modules.get("scripts.functions")
+sys.modules["scripts.functions"] = _types.SimpleNamespace(get_quest_difficulties=lambda _area, _world: [60, 62])
 app.texts = []
 result = ctx.hooks["__main__:EntryColosseumMatchManager.method"](
     lambda self: "spoken", Manager(app))
 check("orig の戻りをそのまま返す", result == "spoken", result)
 check("格の行が出る", app.texts and "次の相手は" in app.texts[-1], app.texts)
+check("残っている前の相手の格（3）を告げない", app.texts and "駆け出し" not in app.texts[-1], app.texts)
 check("レベル20 に格58 なら危ないと言う",
       app.texts and "命がいくつあっても" in app.texts[-1], app.texts)
+
+module.SURVIVE_DEFEAT = True
+app.texts = []
+ctx.hooks["__main__:EntryColosseumMatchManager.method"](lambda self: None, Manager(app))
+check("倒れてもゲームオーバーにしない設定なら、命の話をしない",
+      app.texts and "担ぎ出される" in app.texts[-1] and "命" not in app.texts[-1], app.texts)
+module.SURVIVE_DEFEAT = False
 
 app.player.experience_level = 80
 app.texts = []
@@ -938,6 +971,10 @@ ctx.hooks["__main__:EntryColosseumMatchManager.method"](
     lambda self: None, Manager(app))
 check("切れば何も言わない", not app.texts, app.texts)
 module.ANNOUNCE_RANK = True
+if saved_functions is None:
+    del sys.modules["scripts.functions"]
+else:
+    sys.modules["scripts.functions"] = saved_functions
 
 print("闘技場でない施設・値が読めないとき")
 app.player.location = Facility(name="宿J255", facility_type="inn", config={})

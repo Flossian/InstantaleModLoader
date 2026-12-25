@@ -1671,8 +1671,16 @@ def game_day(app):
             continue
         if isinstance(value, (int, float)):
             return int(value)
-    world_dict = getattr(app, "world_dict", None)
-    data = world_dict.get("world_data") if isinstance(world_dict, dict) else None
+    return save_day(getattr(app, "world_dict", None))
+
+
+def save_day(save_data):
+    """セーブの辞書のゲーム内日数（`world_data.days_elapsed`）。読めなければ `None`。
+
+    世界を組み立てる前（窓口 `loads` の `before`）は、実行時の世界がまだ前のものなので、
+    読んでいるセーブの日付はここから取る。
+    """
+    data = save_data.get("world_data") if isinstance(save_data, dict) else None
     value = data.get("days_elapsed") if isinstance(data, dict) else None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None

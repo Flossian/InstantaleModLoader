@@ -2262,12 +2262,25 @@ class App(ttk.Frame):
         env["IML_GAME_DIR"] = os.path.dirname(read_config().get("game_path", "") or "")
         env["IML_MOD_SETTINGS"] = C.store_path(RUNTIME_DIR)
         try:
-            subprocess.Popen([sys.executable, entry], cwd=mod_dir, env=env)
+            process = subprocess.Popen([sys.executable, entry], cwd=mod_dir, env=env)
         except Exception as exc:
             messagebox.showerror(t("開けませんでした"), f"{type(exc).__name__}: {exc}")
             return
         self._set_status(t("{name} の設定画面を開きました（{label}）",
                            name=mod_title(mod), label=modtool.text_of(tool.get("label"), tool["entry"])))
+        self._follow_tool(process)
+
+    def _follow_tool(self, process) -> None:
+        """専用の画面が閉じたら設定を読み直し、「変更あり」の印を今の値に合わせる。
+
+        有効・無効と順序の未保存の編集には触らない（読み直すのは設定のファイルだけ）。
+        """
+        if process.poll() is None:
+            self.after(1000, lambda: self._follow_tool(process))
+            return
+        self.settings = C.load_store(RUNTIME_DIR)
+        selected = self.tree.selection()
+        self._refresh(keep=selected[0] if selected else None)
 
     # -- 設定 --------------------------------------------------------------
     def _edit_settings(self) -> None:

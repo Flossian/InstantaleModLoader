@@ -236,6 +236,17 @@ def normalize_favorite(value):
 
 
 # ---------------------------------------------------------------- 値段
+def same_item(record, name, level, value) -> bool:
+    """控え `record` が、いま `level` 段で値が `value` の品 `name` のものか。
+
+    段が合い、名前か値のどちらかが前回の仕上がりと同じなら同じ品
+    （名前は付け直され、値はほかの MOD が動かすので、片方だけの違いは許す）。
+    """
+    if not isinstance(record, dict) or int(number(record.get("level"), -1)) != int(level):
+        return False
+    return record.get("name") == name or record.get("now") == value
+
+
 def price_of(equipment_price, way, affinity, careful_rate=150):
     """鍛える値段。素の値段（`get_equipment_price(value)` × 0.9）に鍛え方の倍率と好感度の値引き。"""
     base = number(equipment_price, 0) * GAME_PRICE_RATE

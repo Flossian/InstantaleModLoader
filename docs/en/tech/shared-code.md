@@ -141,6 +141,7 @@ Reading and writing values:
 | Read or write one field, whether it is a dictionary key or an attribute | `frames.field` / `set_field` / `attr` (`MISSING` if absent) | [§5.2](frames.md) |
 | Read as a string, truncate to a given length | `frames.text_of` / `short` | [§5.2](frames.md) |
 | Check for and convert to numbers | `frames.is_number` / `to_number` | [§5.2](frames.md) |
+| Judge whether a short fact written by the LLM only rewords a fact already saved (a sentence containing new kanji, proper nouns or numbers counts as a different fact; the LLM is not called) | `facts.restates(text, known)` / `facts.same(text, held)` | |
 | Read or replace an argument that may be passed by position or by keyword | `frames.arg` / `replace_arg` | [§5.2](frames.md) |
 | Whether the caller is a MOD | `frames.mod_caller` / `passes_to_orig` | [§5.2](frames.md) |
 | Fill a format string (undefined names are left as they are) | `frames.safe_format`. To replace the currency wording too, `ui.fill_template` | [§5.2](frames.md) / [§5.1.3](ui.md#513-list-by-use) |
@@ -305,4 +306,4 @@ In particular, changing the output of `state.world_filename()` makes every MOD u
 Only when converting the key to characters usable in a file name changes it does it append a hash computed from the key (to distinguish `"a/b"` from `"a\b"`).
 The test is `test_state.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=19dd9c8278 4=1ae0893f9c 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=19dd9c8278 4=611b42e01a 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->

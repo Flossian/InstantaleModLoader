@@ -13,6 +13,7 @@ It does not change the conversation history or the text in saves.
 `click` (default) uses the game's original character-by-character typing,
 and if you click anywhere on the screen while it is typing, the rest appears at once and the typing ends.
 The click is not intercepted, so you may go on and press a choice.
+If short notice lines (up to 60 characters) are waiting behind it, the same single click shows them one after another and stops before a long message.
 Turning the mouse wheel does not cut it short (because you are only reading back through the text).
 
 `always` stops redrawing per character and reflects the text in the texture all at once.
@@ -30,4 +31,4 @@ There are two ways to choose where "finished reading" starts.
 and with 3 the latest three stay white).
 In either case the color changes only at the moment text is added, and the color does not move while you are reading.
 
-<!-- ja-source: 0=da39a3ee5e 1=f104a476bd -->
+<!-- ja-source: 0=da39a3ee5e 1=a3bfe28209 -->

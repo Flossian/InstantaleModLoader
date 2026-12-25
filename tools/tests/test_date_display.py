@@ -201,6 +201,23 @@ try:
     mod.apply(ctx)
     wrap = ctx.hooks[status_text.TARGET]
     check("the status watcher is wrapped", callable(wrap))
+    # 日数が読めない間（題名の画面・ロードの途中）の更新は、Location の行が無いことにしない
+    lines, real_logger, kept_world = [], ctx.logger, app.world
+    ctx.logger = lambda *_a, **_k: lines.append
+    status_text.reset()
+    app.world = None
+    mod.apply(ctx)
+    for _ in range(mod.MISS_LIMIT + 2):
+        ctx.hooks[status_text.TARGET](game_paint, hud, hud, STATUS)
+    check("updates without a readable day do not warn", not any("WARN" in line for line in lines), lines)
+    app.world = kept_world
+    for _ in range(mod.MISS_LIMIT):
+        ctx.hooks[status_text.TARGET](game_paint, hud, hud, "HP:10")
+    check("missing Location lines still warn", sum("WARN no Location" in line for line in lines) == 1, lines)
+    ctx.logger = real_logger
+    status_text.reset()
+    mod.apply(ctx)
+    wrap = ctx.hooks[status_text.TARGET]
     check("the date goes to the status_text window (not a wrap of its own)",
           status_text.owners() == ["345_date_display"], status_text.owners())
     check("applying again repaints what was painted without the wrap",

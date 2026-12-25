@@ -107,6 +107,11 @@ OFFICE_FACILITY_TYPE = "administrative_office"
 #: 店の種類。中身はどれも売買（`shopping_start_method_1`）。
 SHOP_KINDS = ("general_store", "specialty_shop", "blacksmith")
 
+#: 売買の入口。引数は `app` だけ（GAME.md §2.13.1）。
+SHOP_CLS = "ShoppingStartManagerRemake"
+#: ゲームの店の選択肢の文言（日本語の原文。画面には `i18n.game` の訳で出す）。
+SHOP_CHOICE = "売買する"
+
 #: 宿泊の入口。実測の署名は `(app, months, quality)`（GAME.md §2.17）。
 STAY_CLS = "VacationStartManager"
 
@@ -621,6 +626,13 @@ def apply(ctx):
         return [str(record.get("name") or "") for record in holdings_of(app)
                 if record is not skip and record.get("name")]
 
+    def sells_already(app):
+        """立っている施設にゲームの「売買する」が付いているか（`choices` か、いまのボタン）。"""
+        facility = ui.current_facility(app)
+        if ui.choice_key(getattr(facility, "choices", None), SHOP_CHOICE) is not None:
+            return True
+        return any(ui.spec_cls_name(entry) == SHOP_CLS for entry in getattr(app, "buttons", None) or [])
+
     def building_choices(app, facility_id):
         """建物の中の選択肢。出口はローダが足す。"""
         record = holding_of(app, facility_id)
@@ -638,6 +650,11 @@ def apply(ctx):
                         # 伏せたゲームの `宿泊する` と同じ並びで出す。
                         "replaces": ROOM_CLS,
                         "on": lambda info: act(info["app"], "stay", facility_id)})
+        # ゲームが鍛冶屋に付ける選択肢は「装備の強化」だけで、売買が無い（雑貨店と専門店には付く）。
+        # 街の鍛冶屋に売買を足す MOD（`340_`）は MOD の施設を対象にしないので、自分の鍛冶屋にはここで足す。
+        if kind == "blacksmith" and not sells_already(app):
+            out.append({"key": "trade", "label": i18n.game(SHOP_CHOICE),
+                        "on": lambda info: act(info["app"], "trade", facility_id)})
         # 闘技場の `試合に出る` はゲーム自身が出す（`colosseum` 型。実機）。こちらは足さない。
         gold, _days = owed(app, record)
         label = t(COLLECT_LABEL, gold=ui.money(gold)) if gold > 0 else t(COLLECT_EMPTY_LABEL)
@@ -1168,6 +1185,14 @@ def apply(ctx):
             STAY_CLS, months, quality, record.get("name")))
         screen.start_phase(app, phase, t(STAY_LABEL))
 
+    def start_trade(app, facility_id):
+        """自分の鍛冶屋で売買を開く。ゲームの店と同じ入口を、同じ経路で起こす。"""
+        cls = getattr(main_module(), SHOP_CLS, None)
+        if cls is None or holding_of(app, facility_id) is None:
+            write("WARN trade: __main__.{} is not available at {}".format(SHOP_CLS, facility_id))
+            return
+        screen.start_phase(app, cls(app), i18n.game(SHOP_CHOICE))
+
     def end_stay(app, why):
         if state.get("own_stay") is None:
             return
@@ -1349,6 +1374,8 @@ def apply(ctx):
             collect(app, facility_id)
         elif action == "stay":
             start_stay(app, facility_id)
+        elif action == "trade":
+            start_trade(app, facility_id)
         else:
             write("WARN unknown action {!r}".format(action))
 
@@ -1357,7 +1384,8 @@ def apply(ctx):
         if state["acting"]:
             write("ignored {!r}: the previous press is still running".format(action))
             return
-        text = {"collect": t(COLLECT_PRESS_TEXT), "stay": t(STAY_LABEL)}.get(action, action)
+        text = {"collect": t(COLLECT_PRESS_TEXT), "stay": t(STAY_LABEL),
+                "trade": i18n.game(SHOP_CHOICE)}.get(action, action)
         run_phase(app, text, action, facility_id=facility_id)
 
     # ------------------------------------------------------------ 役場のボタン
@@ -1406,7 +1434,33 @@ def apply(ctx):
                                      screens={DESK_SCREEN: desk_screen, TIERS_SCREEN: tiers_screen},
                                      labels=our_labels)
 
-    def register_before_load(app, key):
+    def rewind(key, day):
+        """読んだセーブの日付より後のことを帳簿から外す（前の日付のセーブに戻したとき）。
+
+        帳簿はセーブと別のファイルなので、前の日付のセーブを読んでも先の日付のまま残る。
+        外さないと、まだ払っていない代金の建物が建ち、受け取った日が先なので売上がその日まで 0 になる。
+        外した帳簿はメモリに持つだけで、書くのは次に帳簿が動いたとき（`save`）。見ただけなら元のファイルは変わらない。
+        """
+        if day is None:
+            return
+        bucket = bucket_of(key)
+        records = [h for h in bucket.get("holdings") or [] if isinstance(h, dict)]
+        gone = [h for h in records if isinstance(h.get("built"), int) and h["built"] > day]
+        ahead = [h for h in records if h not in gone and isinstance(h.get("collected"), int) and h["collected"] > day]
+        if not gone and not ahead:
+            return
+        for record in gone:
+            # 同じプロセスで先の日付のセーブを読んだ後は層が残っている。残すとローダが控えから建て直す
+            modfacility.unregister(OWNER, str(record.get("facility")), write=write)
+            modnpc.unregister(OWNER, str(record.get("keeper")), write=write)
+        for record in ahead:
+            record["collected"] = day
+        if gone:
+            bucket["holdings"] = [h for h in records if h not in gone]
+        write("rewind: {!r} is at day {}; {} holding(s) built later dropped, {} collected day(s) moved back".format(
+            key, day, len(gone), len(ahead)))
+
+    def register_before_load(app, key, day=None):
         """読む周回の持ち株の層を、`World.__init__` の orig より前に積む。積んだ鍵を返す。
 
         ローダの関所（内側）は orig の後で控えから建て直すが、戻すのは層の在る id だけ
@@ -1419,6 +1473,7 @@ def apply(ctx):
         if app is None or not key or key == UNKNOWN_WORLD:
             return None
         worlds.forget(key)
+        rewind(key, day)
         # 主人の層はロードのたびに積み直す。周回（世界×主人公）が変わると同じ id
         # （`keeper-<土地>-<番>`）に別の主人が立つので、前の周回の層を残せない。
         keepers_registered.clear()
@@ -1433,7 +1488,8 @@ def apply(ctx):
     def world_loading(call):
         """世界を組み立てる前（ローダの窓口 `loads`）。主人の層だけは先に積む（`register_before_load`）。"""
         try:
-            return register_before_load(call.app, playthrough_key_of_dict(call.save_data, None))
+            return register_before_load(call.app, playthrough_key_of_dict(call.save_data, None),
+                                        ui.save_day(call.save_data))
         except Exception:
             ctx.log_exc("investment: cannot register the holdings before the load")
             return None
@@ -1448,6 +1504,7 @@ def apply(ctx):
                     # 先に積めなかったとき（引数のセーブから鍵が決まらない・途中で落ちた）だけ、
                     # ここで帳簿を読み直して主人の層を積み直す。
                     worlds.forget(key)
+                    rewind(key, ui.save_day(save_data_dict))
                     keepers_registered.clear()
                 state["own_stay"] = None
                 warn_once.forget()          # 覚えの器は sys の同じ集合のまま空にする

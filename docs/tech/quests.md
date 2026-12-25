@@ -65,7 +65,14 @@ quest_claims.declare_urgent(owner, ctx, fn)   # 急ぎの依頼を登録する�
 rows = quest_claims.claims(app, state=None)   # 参照側。state は AIMING（対象にしている）/ DONE（達成した）
 row = quest_claims.claim_of(app, quest_id)    # その依頼の行。DONE の行を優先して返す。無ければ None
 rows = quest_claims.urgent(app)               # 急ぎの依頼の行
+quest_claims.declare_reserved(owner, ctx, fn) # 主人公だけの依頼を登録する側。fn(app) -> 依頼の id の並び
+ids = quest_claims.reserved(app)              # 主人公だけの依頼の id（文字列）の集合
 ```
+
+`declare_reserved` に登録するのは、掲示板には表示するが、主人公以外に達成させない依頼。
+達成すると移動する依頼のように、主人公が達成しなければ成立しないものを登録する。
+依頼を達成するキャラクターを追加する MOD は、対象を選ぶときに `reserved` の依頼を除外する。
+掲示板に表示しない依頼は `board.declare_kept_off` に登録する。
 
 - 戻り値の各行には登録元（`owner`）が追加され、依頼とエリアの id は文字列に統一される
 - `by` は依頼を達成するキャラクターの名前。そのキャラクターは後で入れ替わることがあるので、参照側は名前を自分の保存データにコピーして保持する

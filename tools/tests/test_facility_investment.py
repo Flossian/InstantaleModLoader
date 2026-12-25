@@ -2293,6 +2293,66 @@ check("日本語に戻すと原文のボタン", app.has("売上を受け取る(
 check("日本語の掃除の前方一致は原文と英語", "宿屋を建てる" in module.our_labels()
       and "Build Inn" in module.our_labels(), module.our_labels())
 
+print("[自分の鍛冶屋で売買]")
+module, ctx, app, world, classes = setup()
+app.player.current_area = world.areas["2"]
+app.go(world.areas["2"].nodes["10"].facilities["3"])
+app.press(module.DESK_LABEL)
+app.press("鍛冶屋を建てる")
+app.press_like("並(")
+smithy = [h for h in holdings() if h.get("kind") == "blacksmith"][0]
+app.go(building_of(world, smithy)[0])
+check("ゲームが付けない「売買する」を足す", app.has(module.SHOP_CHOICE), app.labels())
+app.facility_screen()
+check("塗り直しても増えない", app.labels().count(module.SHOP_CHOICE) == 1, app.labels())
+shops = app.shops
+app.press(module.SHOP_CHOICE)
+check("押すとゲームの売買が開く", app.shops == shops + 1, app.shops)
+app.buttons = [{"text": "Trade", "spec": PhaseSpec("ShoppingStartManagerRemake", [])},
+               {"text": EXIT_TEXT, "spec": PhaseSpec("MovePhaseManager", ["10", "9", "1"])}]
+app.refresh_choice_buttons(reset_page=True)
+CLOCK.settle()
+check("ゲームの「売買する」が在れば足さない", not app.has(module.SHOP_CHOICE), app.labels())
+check("例外が無い", not ctx.errors, ctx.errors)
+
+print("[前の日付のセーブに戻す]")
+
+
+def load_at(day):
+    """`day` 日目のセーブを読む。"""
+    older = make_save()
+    older["world_data"]["days_elapsed"] = day
+    app.save_data_dict = older
+    app.world_dict = {"world_data": dict(older["world_data"]), "npcs": {}, "index": dict(older["index"]),
+                      "areas": json.loads(json.dumps(older["areas"]))}
+    fresh = classes["world"](older, app)
+    fresh.days_elapsed = day
+    app.world = fresh
+    app.player.current_area = fresh.areas["2"]
+    app.go(fresh.areas["2"].nodes["10"].facilities["3"])
+    return fresh
+
+
+kept_file = holdings()
+older_world = load_at(50)
+check("まだ建てていない日のセーブには建物が建たない", building_of(older_world, smithy)[0] is None,
+      list(older_world.areas["2"].nodes["10"].facilities))
+check("主人も居ない", smithy["keeper"] not in older_world.characters, sorted(older_world.characters))
+check("見ただけでは帳簿のファイルを書き換えない", holdings() == kept_file, holdings())
+newer_world = load_at(100)
+check("元の日付のセーブに戻せば建つ", building_of(newer_world, smithy)[0] is not None,
+      list(newer_world.areas["2"].nodes["10"].facilities))
+app.elapse_days(30)
+app.go(building_of(newer_world, smithy)[0])
+app.press_like("売上を受け取る(")
+check("前提: 130日目に受け取った", holdings()[0]["collected"] == 130, holdings()[0])
+newer_world = load_at(110)
+app.elapse_days(10)
+app.go(building_of(newer_world, smithy)[0])
+check("受け取った日より前のセーブでも、その日から売上が溜まる",
+      app.has("売上を受け取る(") and not app.has("売上を受け取る(まだ無い)"), app.labels())
+check("例外が無い", not ctx.errors, ctx.errors)
+
 print()
 if failures:
     print("FAILED: " + ", ".join(failures))

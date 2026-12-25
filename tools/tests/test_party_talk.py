@@ -452,6 +452,21 @@ with loader_i18n.override("en"):
         MOD.PROMPT_CHARS_BY_LANGUAGE = saved_by_language
 MOD.PROMPT_CHARS = saved_chars
 
+blocks = ["あ" * 50, "い" * 400, "う" * 300]
+check("収まるなら削らない", MOD.fit_blocks(blocks, 1000) == blocks)
+cut = MOD.fit_blocks(blocks, 454)
+check("長い塊から均等に削り、短い塊と後ろの仲間を残す", [len(b) for b in cut] == [50, 200, 200], [len(b) for b in cut])
+check("足りなくても全員を同じ長さで残す", [len(b) for b in MOD.fit_blocks(blocks, 64)] == [20, 20, 20])
+
+APP.world.characters["8"].relationship = {"player": {"affinity": 63.4, "affinity_text": ["仲間だと感じている", None]}}
+APP.world.characters["15"].relationship = {"player": {"affinity": -12, "affinity_text": "多少嫌悪している"}}
+answers.append({"content_violation": "false", "responses": [{"speaker": "アリス", "statement": "x"}]})
+facilitate(ctx, APP.world.characters["8"])
+check("仲間がプレイヤーに抱いている感情をプロンプトに載せる",
+      "に抱いている感情】\n仲間だと感じている / 好感度 63" in asked[-1]
+      and "に抱いている感情】\n多少嫌悪している / 好感度 -12" in asked[-1],
+      [l for l in asked[-1].split("\n") if "感情】" in l or "好感度" in l])
+
 ctx.hooks[END](lambda self: None, object())
 check("会話を終えると控えを全部捨てる",
       store["active"] is False and store["extras"] == [] and store["anchor"] is None)

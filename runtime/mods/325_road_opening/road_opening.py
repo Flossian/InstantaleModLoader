@@ -110,7 +110,7 @@ import random
 import sys
 import time
 
-from instantale_modloader import (arrivals, choices, durations, frames, i18n, llm, loads, quest_ends,
+from instantale_modloader import (arrivals, choices, durations, frames, i18n, llm, loads, quest_claims, quest_ends,
                                   quest_generation, text_filters, ui)
 from instantale_modloader.state import UNKNOWN_WORLD, WorldStore, ordered
 
@@ -333,6 +333,7 @@ def arrival_note_marks():
     return tuple(dict.fromkeys(t(ARRIVAL_NOTE_MARK, _lang=lang) for lang in langs))
 
 #: 控えの寿命（秒）と、最後の移動を外す期限（秒）。`307_` と同じ。
+#: 寿命を過ぎても、受けられる依頼が残っている間は外さない（`stale`）。
 #: 生成への差し込みの寿命はローダの窓口が持つ（`quest_generation.TTL`）。
 PENDING_TTL = 7 * 24 * 3600.0
 MOVE_TIMEOUT = 300.0
@@ -561,6 +562,20 @@ def apply(ctx):
     def roads_of(key):
         return [r for r in bucket_of(key).get("roads") or [] if isinstance(r, dict)]
 
+    def stale(app, record):
+        """寿命を過ぎていて、もう受けられる依頼も無い控えか（`307_` の `stale` と同じ）。
+
+        開拓の代金は道を選んだ時点で払っているので、実時間だけで切ると、代金と依頼だけが残って道が開かない。
+        """
+        if record.get("stage") == "moving" or time.time() - float(record.get("at") or 0) <= PENDING_TTL:
+            return False
+        if record.get("stage") not in ("offered", "armed"):
+            return True
+        if not any(ui.quest_stores(app)):
+            return False
+        quest = ui.quest_of(app, str(record.get("quest_id")))
+        return quest is None or ui.quest_status(quest) == ui.QUEST_COMPLETED
+
     def pending_of(app, *stages):
         """いま有効な道中の控え。段階が合わなければ None。`moving` は期限を見る。"""
         if app is None:
@@ -570,11 +585,7 @@ def apply(ctx):
         record = bucket.get("pending")
         if not isinstance(record, dict):
             return None
-        stale = time.time() - float(record.get("at") or 0) > PENDING_TTL
-        if stale and record.get("stage") == "armed" \
-                and str(ui.current_quest_id(app)) == str(record.get("quest_id")):
-            stale = False       # ゲームがまだその依頼を進めている（ダンジョンの途中で長く中断した）
-        if stale:
+        if stale(app, record):
             write("pending: dropped a stale record ({})".format(describe_pending(record)))
             drop_pending(app, "stale record")      # 依頼概要に足した一文も消す
             return None
@@ -1605,6 +1616,13 @@ def apply(ctx):
                                        or (quest_id is None and record.get("stage") == "armed"))
 
     durations.declare_quest_travel(owner, travels_after_quest)
+
+    def reserved_quests(app):
+        """道を開く依頼は主人公だけのもの（窓口 `quest_claims`）。ほかの冒険者に片付けられると道が開かない。"""
+        record = pending_of(app, "offered", "armed")
+        return [record["quest_id"]] if record is not None and record.get("quest_id") else ()
+
+    quest_claims.declare_reserved(owner, ctx, reserved_quests)
 
     def after_days(call):
         """日数が進んだ後に、期日が来た委託を開く（`check_commissions`）。

@@ -85,7 +85,7 @@ One file per playthrough (world × protagonist) is placed in `state\player_portr
 | Symptom | Where to look |
 |---|---|
 | The button does not appear | Close the character sheet once and open it again. `out\player_portrait.log` |
-| Pressing it does not redraw | The `skipped:` line in `out\player_portrait.log` (no appearance text, `create_look` unavailable, no English obtained, or another portrait was still being drawn) |
+| Pressing it does not redraw | The one-line notice on the screen ("The portrait could not be redrawn: ...") gives the reason. For details, see the `skipped:` line in `out\player_portrait.log` (no appearance text, `create_look` unavailable, no English obtained, or another portrait was still being drawn) |
 | It was redrawn but the image did not change | Whether `138_fix_character_image_refresh` is installed |
 | Even after redrawing, the same element is missing or the same extra thing is added | Press it while holding Shift to rebuild the tags. `rebuilding look on request` appears in `out\player_portrait.log` |
 
@@ -97,4 +97,4 @@ One file per playthrough (world × protagonist) is placed in `state\player_portr
 
 - The game's background image generation does not pass through the person image function, so the waiting can overlap with it.
 
-<!-- ja-source: 0=da39a3ee5e 1=ff8644075f 2=537cd7ae2c 3=e23421e442 4=c2962625fb 5=882688c91b 6=0f73bb0d1e 7=52c76912a8 8=bbbaf4958f 9=891b2e399e -->
+<!-- ja-source: 0=da39a3ee5e 1=ff8644075f 2=537cd7ae2c 3=e23421e442 4=c2962625fb 5=882688c91b 6=0f73bb0d1e 7=b345d20cd4 8=bbbaf4958f 9=891b2e399e -->

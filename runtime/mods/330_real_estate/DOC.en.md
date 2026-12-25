@@ -162,11 +162,12 @@ What this adds is only the town you are currently playing in. No facility is wri
 It rebuilds the buildings each time you load, and if you remove the MOD, the town returns to normal.
 Neither the buildings nor the roads leading to them remain.
 
-The records are split into three files.
+The records are split into four files.
 
 | File | Contents |
 | --- | --- |
 | `state\real_estate\<世界名×主人公名>.json` | Contracts (until when, how much, caretaker), the storage contents, and what the office holds |
+| `state\real_estate\<世界名×主人公名>.history.json` | The history of the record above, kept at every save (used when you go back to an earlier save) |
 | `state\modfacility\<世界名×主人公名>.json` | The buildings themselves (name, description, and where on which land they stand) |
 | `state\modnpc\<世界名×主人公名>.json` | The caretaker's actual data (conversation memory, position) |
 
@@ -177,9 +178,16 @@ The person standing on the right of the screen is the caretaker, but the stored 
 (when you close the screen, they are copied to the record and removed from the caretaker. If they remained in both, the items would multiply every time you opened it).
 Stored items are removed from the player's belongings, so the game's own save runs at the moment you store them.
 The same goes when money moves (a contract, rent, the reclaim fee): the save runs right after the record is written
-(the record becomes a file immediately, but your money goes into the save only at the next save.
-If you finish without saving, you end up with a house you have not paid for or a deadline that was only extended).
+(the record becomes a file immediately, but your money goes into the save only at the next save).
+If the game ends before that save, the contract, the rent, or the items you moved are undone the next time you load.
 If the payment could not be deducted, no contract is signed and the deadline is not extended.
+
+When you go back to an earlier save, the contracts, the storage, and what the office holds all return to their contents at that save.
+Items you moved within the same day are told apart as well.
+You can also return to the later save after playing on from the earlier one.
+The exception is a save whose contents you edited with an external tool before restoring it; it gets the contents closest to its modification time and day.
+The history exists only from when you started playing with a version that has this feature.
+If you go back to a save older than that, only the contracts and deadlines are adjusted to the day, and the storage contents are left as they are.
 
 > If you remove the MOD, the records remain but the buildings are not built.
 > Items left in the storage are in that record, so they come back if you reinstall the MOD.
@@ -233,10 +241,10 @@ If you create two worlds with the same name, they share the same record.
 | The caretaker is not the owner of the building | The `modnpc:` line in the same log. If `is at <土地>/<建物> as the owner` appears, they are in place. If not, look for `WARN modnpc: facility ... not found` (a record of trying to place them before the building was built; they are placed again the next time the screen is built) |
 | `Talk` appears in the house | It should not (you do not talk to the landlord). If it does, the log should have no `modfacility: ... hides` line, meaning the declaration to hide it is not working. `Talk` at inns and shops still appears as before |
 | The storage does not open | The `WARN storage:` line. With `cannot build the holder`, the three ways that were tried and their failures are listed (a sign that a game update changed how the holder is built). `the holder has no inventory dict` is a sign that how belongings are held has changed |
-| Items you stored disappeared the next time you played | Check whether `storage sync` and `save_game complete` appear side by side in the log. The record is `contracts[].storage` in `state\real_estate\<世界名×主人公名>.json` (the root `shared` if you use the one-for-the-world setting) |
+| Items you stored disappeared the next time you played | Check whether `storage sync` and `save_game complete` appear side by side in the log. The record is `contracts[].storage` in `state\real_estate\<世界名×主人公名>.json` (the root `shared` if you use the one-for-the-world setting). If you went back to an earlier save, the `history:` line shows which day's contents were restored and how the number of items changed |
 | Rent is not deducted | The `rent:` line in the same log. Rent is not deducted if no days have passed (no travel and no stay). During a stay at your own house it is postponed with `rent: postponed` and deducted all at once when the stay ends |
 | "Houses & facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
 | The house column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
 | You want to redo the contract | Delete `state\real_estate\<世界名×主人公名>.json`. The buildings disappear when you load again (the storage contents disappear with it, so take them out first) |
 
-<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=1262b5de03 8=c11842f285 9=2d370d18ca -->
+<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=cb8f14c443 8=c11842f285 9=7b0dcc6943 -->

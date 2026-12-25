@@ -94,7 +94,7 @@ MOD 同士は呼び合わない。
 | 症状 | 見るところ |
 |---|---|
 | ボタンが出ない | 人物欄を一度閉じて開き直す。`out\player_portrait.log` |
-| 押しても描き直されない | `out\player_portrait.log` の `skipped:` の行（外見文が無い・`create_look` が使えない・英語が取れない・他の立ち絵を描き続けていた） |
+| 押しても描き直されない | 画面に出る一行（「立ち絵を描き直せなかった。…」）に訳がある。詳しくは `out\player_portrait.log` の `skipped:` の行（外見文が無い・`create_look` が使えない・英語が取れない・他の立ち絵を描き続けていた） |
 | 描き直したのに画像が変わらない | `138_fix_character_image_refresh` が入っているか |
 | 描き直しても同じ要素が欠ける・同じ物が余計に付く | Shift を押しながら押してタグを作り直す。`out\player_portrait.log` に `rebuilding look on request` が出る |
 

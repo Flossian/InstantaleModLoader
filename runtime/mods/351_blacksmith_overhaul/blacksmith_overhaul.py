@@ -33,7 +33,7 @@ import random
 import sys
 import threading
 
-from instantale_modloader import choices, equipment, frames, i18n, items, llm, npcs, panels, state as loader_state, ui
+from instantale_modloader import abilities, choices, equipment, frames, i18n, items, llm, npcs, panels, state as loader_state, ui
 
 from . import rules, window
 
@@ -183,7 +183,6 @@ GRID_COLS, GRID_ROWS = 4, 6
 SPEC_SAMPLES = 24
 FORGE_SOUND = "Assets/sounds/sounds/ui/拠点/鍛冶.wav"
 HISTORY_LIMIT = 30
-DEX_KEYS = ("dex", "dexterity", "器用")
 
 money = ui.money
 coins = ui.rewrite_coins
@@ -299,13 +298,8 @@ def apply(ctx):
             return None
 
     def dexterity(app):
-        player = player_of(app)
-        scores = getattr(player, "ability_scores", None)
-        if isinstance(scores, dict):
-            for key in DEX_KEYS:
-                if key in scores:
-                    return rules.number(scores[key], 10)
-        return 10
+        """主人公の器用（装備や一時の強化の補正を足した値）。読めなければ 10。"""
+        return rules.number(abilities.score(app, player_of(app), "dexterity"), 10)
 
     def inventory(app):
         return items.inventory_of(player_of(app)) or {}
@@ -1012,7 +1006,9 @@ def apply(ctx):
         with play.lock:
             key, bucket = ledger(app)
             records = bucket.setdefault("items", {})
-            record = records.get(data["item"]) or {"first": before}
+            record = records.get(data["item"])
+            if not rules.same_item(record, data["name"], int(data["level"]), before):
+                record = {"first": before}      # 品の id は手放した後に別の品へ使い回される
             record.update({"name": data["name"], "level": level, "stat": data["stat"], "now": result,
                            "facility": smith.get("facility"), "day": ui.game_day(app)})
             records[data["item"]] = record

@@ -34,6 +34,7 @@ import sys
 import typing
 
 from instantale_modloader import frames, i18n, jobs, llm, modnpc, talks, ui
+from instantale_modloader.facts import restates
 from instantale_modloader.state import WorldStore, world_key
 
 #: プロンプトに足す文の訳（`lang/<言語>.json`。TECH.md §5.17）。足す先のプロンプトの言語を `_lang` で渡して引く。
@@ -74,9 +75,6 @@ PROFILE_STATE_DIRNAME = "npc_profiles"
 # 材料と会話に足す文は字数で切らない（ゲームの欄・311 と 403 が長さの目安で書かせた記録・
 # 件数で抑えた事実と書き起こし。窓に収まる根拠は VERIFICATION.md §3.95）。
 CHARACTER_FIELDS = ("profile", "personality", "job")
-
-# 311と同じく、抽出へ差し戻す既知の事実の件数。
-FACT_RECALL = 10
 
 # 自前の `manager_name`。
 # これを付けると自分のプロンプトも
@@ -409,7 +407,10 @@ def apply(ctx):
         return record if isinstance(record, dict) else {}
 
     def recent_facts(record):
-        """抽出へ差し戻す既知の事実を古い順で返す。件数で頭打ちにする。"""
+        """抽出へ差し戻す既知の事実を古い順で返す。残す件数（`FACT_LOG_LIMIT`）の全部。
+
+        一部だけ見せると、見せなかった事実を LLM がもう一度新しい事実として書く。
+        """
         log = record.get("facts") if isinstance(record, dict) else None
         if not isinstance(log, list):
             return []
@@ -419,8 +420,6 @@ def apply(ctx):
             text = item.get("text") if isinstance(item, dict) else item
             if not isinstance(text, str) or not text.strip():
                 continue
-            if len(texts) >= FACT_RECALL:
-                break
             texts.append(text.strip())
         return list(reversed(texts))
 
@@ -460,7 +459,7 @@ def apply(ctx):
                 if not isinstance(fact, str) or not fact.strip():
                     continue
                 fact = fact.strip()
-                if fact not in known:
+                if not restates(fact, known):      # 同じ事実の言い換えも足さない
                     known.add(fact)
                     fresh.append(fact)
 

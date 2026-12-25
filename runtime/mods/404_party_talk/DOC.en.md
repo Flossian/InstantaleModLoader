@@ -29,7 +29,7 @@ Hana Miyabi: ...An inefficient exchange of praise. There is no correlation betwe
 - If `347_conversation_expressions` is installed, the expressions on the companions' portraits also change to match their lines.
   A companion who spoke gets the expression of that line, and a companion who did not speak in that round returns to the neutral face.
   A companion with no expression portraits stays on the game's own portrait
-- For a companion's character, it uses the game's own settings plus only reads the records of `311_` (the person's current portrait, view of the player) and
+- For a companion's character, it uses the game's own settings and their feelings toward the protagonist (affinity), plus only reads the records of `311_` (the person's current portrait, view of the player) and
   `403_` (relationships among companions), and puts them in. It writes to neither
 - The conversation is the game's own, so it ends the same way as the game's. "Finish Conversation" (`会話を終了する`)
   is displayed as "Finish Party Talk" (`話し合いを終了する`) only while this MOD is active
@@ -90,4 +90,4 @@ A prototype by MoririnJP (`404_party_talk` v6) was provided,
 and after fixing the portrait switching and the handling of conversation history, the method of lining up portraits and the way of showing the choices were added.
 The record of confirmation in the real game is in VERIFICATION_LOG.md §2.78, and the remaining items to confirm are in VERIFICATION.md §3.41.
 
-<!-- ja-source: 0=da39a3ee5e 1=4ae5155408 2=27164f1a7d 3=4bdc440e4d 4=3206b59169 -->
+<!-- ja-source: 0=da39a3ee5e 1=bcbec51712 2=27164f1a7d 3=4bdc440e4d 4=3206b59169 -->

@@ -166,6 +166,10 @@ START_CLASS = "VacationStartManager"
 END_CLASS = "VacationEndManager"
 REST_CLASS = "VacationRestManager"
 
+#: 宿泊の途中で保存したときの、残りの活動の控え `{"quality", "left"}`。宿の主の id と同じ入れ物に置くので、
+#: id には使われない名前にする。ゲームを起動し直してロードしたときに、残りを戻す（`resume_stay`）。
+STAY_KEY = "_stay"
+
 RECORD_KEYS = ("name", "facility_id", "stays", "by_quality", "last_day", "granted")
 
 
@@ -186,10 +190,12 @@ def actions_for(quality):
 def ordered(bucket):
     """`state/` の差分が読めるよう並びを固定する。"""
     out = {}
-    for owner in sorted(bucket, key=ui.id_sort_key):
+    for owner in sorted((key for key in bucket if key != STAY_KEY), key=ui.id_sort_key):
         record = bucket[owner]
         if isinstance(record, dict):
             out[owner] = {k: record[k] for k in RECORD_KEYS if k in record}
+    if isinstance(bucket.get(STAY_KEY), dict):
+        out[STAY_KEY] = dict(bucket[STAY_KEY])
     return out
 
 
@@ -334,6 +340,7 @@ def apply(ctx):
             "stay": None,     # 宿泊中: {"quality", "left"}
             "menu": None,     # 写した活動の一覧 [(text, cls, args)]
             "partner": None,  # 交流で差し替えた相手 (id, 名前)
+            "resume": False,  # ロードした直後。最初の組み直しで残りの活動を控えから戻す
         },
         # 器は作るだけで台帳に載るので、既定値の中では作らない（下で1回だけ作る）。
         "worlds": None,
@@ -344,6 +351,7 @@ def apply(ctx):
         store["worlds"] = WorldStore(ctx, STATE_DIRNAME, order=ordered)
     state = store["state"]
     state.setdefault("partner", None)   # 前の版の控えが `sys` に残っていても落ちない
+    state.setdefault("resume", False)
     pending = store["pending"]
     worlds = store["worlds"].rebind(ctx, write)
 
@@ -542,9 +550,47 @@ def apply(ctx):
 
     stays.on(mod_owner, ctx, (stays.END,), before=end_before, write=write)
 
+    def note_stay(app):
+        """いまの宿泊の残りを控えに写す（保存の直前。書くのは保存が通った後）。残りが無ければ外す。"""
+        if app is None or getattr(app, "world", None) is None:
+            return
+        resume_stay(app)            # ロードの後、画面が組まれる前の保存で控えを消さない
+        key = worlds.playthrough(app)
+        stay, window = state["stay"], state["window"]
+        if window and window["elapsed"]:
+            # 宿泊の始まりの中の保存。残りはまだ数えていないが、読み直せばここから活動を選ぶ
+            stay = {"quality": window["quality"], "left": actions_for(window["quality"])}
+        note = {"quality": str(stay["quality"]), "left": stay["left"]} if stay and stay["left"] > 0 else None
+        bucket = worlds.load(key)
+        if bucket.get(STAY_KEY) == note:
+            return
+        if note is None:
+            del bucket[STAY_KEY]
+        else:
+            bucket[STAY_KEY] = note
+        pending.add(key)
+
+    def resume_stay(app):
+        """ロードした後の最初の組み直しで、宿泊の途中だったセーブの残りの活動を戻す。
+
+        宿泊の画面でないセーブに控えだけが残っていても、並べ直すのは「宿泊を終える」の在る画面だけで、
+        次の宿泊の始まりで上書きされる。活動の一覧（`menu`）は、読み直した画面のボタンから写し直す。
+        """
+        if not state["resume"] or app is None or getattr(app, "world", None) is None:
+            return
+        state["resume"] = False
+        if state["stay"] is not None:
+            return
+        note = worlds.load(worlds.playthrough(app)).get(STAY_KEY)
+        if isinstance(note, dict) and frames.is_number(note.get("left")) and note["left"] > 0:
+            state["stay"] = {"quality": note.get("quality"), "left": int(note["left"])}
+            write("stay: resumed after loading (quality={!r} left={})".format(
+                note.get("quality"), state["stay"]["left"]))
+
     def refresh_buttons(self, _buttons):
         """描かれる直前に、活動の一覧を写す／残りがあれば並べ直す。"""
         try:
+            resume_stay(self)
             buttons = getattr(self, "buttons", None)
             if isinstance(buttons, list):
                 activities = [e for e in buttons
@@ -617,6 +663,10 @@ def apply(ctx):
         保存の途中に割り込むと、セーブに入らなかった好感度の記録だけを確定してしまう。
         """
         worlds.lock.acquire()
+        try:
+            note_stay(call.app)
+        except Exception:
+            ctx.log_exc("inn quality: cannot note the stay")
         return True
 
     def save_after(call):
@@ -649,6 +699,9 @@ def apply(ctx):
             dropped = sorted(pending)
             pending.clear()
             worlds.forget()
+        # 前に読んでいた世界の宿泊を持ち越さない。途中のセーブなら `resume_stay` が戻す
+        state["stay"], state["menu"], state["partner"] = None, None, None
+        state["resume"] = True
         if dropped:
             write("load: unsaved records of {} dropped".format(dropped))
 

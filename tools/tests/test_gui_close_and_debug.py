@@ -134,6 +134,27 @@ check("「いいえ」は編集を捨てて切り替える",
       calls["reload"] == 1 and calls["flags"] == [{"debug": True}], calls)
 
 
+# ---------------------------------------------------------------- 専用の設定画面
+print("[専用の画面] 閉じたら設定を読み直す")
+alive, waits, refreshed = [True, True], [], []
+process = types.SimpleNamespace(poll=lambda: None if alive and alive.pop() else 0)
+fake = types.SimpleNamespace(settings={"old": {}}, after=lambda ms, fn: waits.append((ms, fn)),
+                             tree=types.SimpleNamespace(selection=lambda: ("336",)),
+                             _refresh=lambda keep=None: refreshed.append(keep))
+fake._follow_tool = lambda p: gui.App._follow_tool(fake, p)
+saved_store = gui.C.load_store
+gui.C.load_store = lambda _dir: {"336": {"X": 1}}
+try:
+    fake._follow_tool(process)
+    check("開いている間は読み直さずに待つ", len(waits) == 1 and not refreshed, (waits, refreshed))
+    waits.pop()[1]()
+    waits.pop()[1]()
+    check("閉じたら設定を読み直して一覧を描き直す（選択はそのまま）",
+          fake.settings == {"336": {"X": 1}} and refreshed == ["336"] and not waits, (fake.settings, refreshed))
+finally:
+    gui.C.load_store = saved_store
+
+
 print("\n失敗 {} 件".format(len(failures)))
 for name in failures:
     print("  - " + name)

@@ -371,6 +371,46 @@ look_module.create_look = lambda *a: {"image_generation_prompt": ["pale skin"]}
 captured["run"]({"app": app, "key": "k"})
 check("描く関数が無ければ描かない", len(seen) == count
       and any("image module unavailable" in str(line) for line in logs))
+# 描けなかった訳を画面に1行出す
+told = []
+kept_say, kept_scheduler = mod.ui.Screen.say, None
+mod.ui.Screen.say = lambda self, _app, text: told.append(text)
+
+
+def failed(**fields):
+    job = dict({"app": app, "key": "k"}, **fields)
+    try:
+        captured["run"](job)
+    except Exception:
+        pass
+    return job.get("why")
+
+
+check("訳: 画像生成が使えない", failed() == mod.WHY_NO_BACKEND)
+sys.modules[image_module.__name__] = image_module
+hero.look_description, kept_look = "", hero.look_description
+check("訳: 外見の説明が無い", failed() == mod.WHY_NO_LOOK)
+hero.look_description = kept_look
+hook_store.buckets.clear()
+look_module.create_look = lambda *a: {"image_generation_prompt": ["日本語"]}
+check("訳: 外見の答えが無い", failed() == mod.WHY_NO_ANSWER)
+look_module.create_look = lambda *a: {"image_generation_prompt": ["pale skin"]}
+kept_draw = image_module.generate_character_image
+
+
+def broken_draw(*_a, **_k):
+    raise RuntimeError("draw failed")
+
+
+image_module.generate_character_image = broken_draw
+check("訳: 描いている途中の失敗（例外はワーカーに渡す）", failed() == mod.WHY_ERROR)
+image_module.generate_character_image = kept_draw
+check("描けた回は訳が無い", failed() is None)
+del sys.modules[image_module.__name__]
+captured["done"]({"app": app, "key": "k", "why": mod.WHY_BUSY})
+captured["done"]({"app": app, "key": "k"})
+check("訳のある回だけ1行出す", told == ["（立ち絵を描き直せなかった。ほかの絵を描いている途中）"], told)
+mod.ui.Screen.say = kept_say
 
 # ---------------------------------------------------------------- ボタン
 print("=== ボタン ===")

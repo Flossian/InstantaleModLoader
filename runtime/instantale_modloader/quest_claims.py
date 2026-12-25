@@ -12,9 +12,15 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
                                  fn(app) -> [{"quest", "area", "why"}, …]   # 放っておくと悪くなる依頼など
                                  画面に見せる文も添えられる: "kind"（何の急ぎか）と "note"（放っておくとどうなるか）。
                                  置く側が画面の言語に訳して渡す
+    主人公だけの依頼を置く側     quest_claims.declare_reserved(owner, ctx, fn)
+                                 fn(app) -> 依頼の id の並び   # 主人公が片付けないと意味が無い依頼（道の依頼など）
     読む側                       quest_claims.claims(app, state=None)     # 行の並び（`owner` を足して返す）
                                  quest_claims.claim_of(app, quest_id, state=None)   # その依頼の行か None
                                  quest_claims.urgent(app)                 # 急ぎの行の並び（`owner` を足して返す）
+                                 quest_claims.reserved(app)               # 主人公だけの依頼の id（文字列）の集合
+
+主人公だけの依頼は、掲示板には出したまま、ほかの人物に狙わせない・片付けさせないもの
+（掲示板から隠す依頼は `board.declare_kept_off`）。
 
 依頼の id は文字列にそろえて返す。
 登録は持ち主ごとに1つ（同じ持ち主の登録は差し替える）。
@@ -39,7 +45,7 @@ DONE = "done"
 
 
 def _store():
-    return _state_mod.process_store(STORE_ATTR, {"claims": {}, "urgent": {}, "errors": []})
+    return _state_mod.process_store(STORE_ATTR, {"claims": {}, "urgent": {}, "reserved": {}, "errors": []})
 
 
 def declare(owner, ctx, fn):
@@ -52,11 +58,17 @@ def declare_urgent(owner, ctx, fn):
     window_put(_store()["urgent"], owner, (ctx, fn))
 
 
+def declare_reserved(owner, ctx, fn):
+    """`owner` が主人公だけのものとする依頼の id を返す関数を登録する。同じ持ち主の登録は差し替える。"""
+    window_put(_store()["reserved"], owner, (ctx, fn))
+
+
 def withdraw(owner):
-    """`owner` の登録を両方とも下げる。"""
+    """`owner` の登録を全部下げる。"""
     store = _store()
     store["claims"].pop(str(owner), None)
     store["urgent"].pop(str(owner), None)
+    store["reserved"].pop(str(owner), None)
 
 
 def _rows(kind, app):
@@ -98,6 +110,18 @@ def urgent(app):
     return _rows("urgent", app)
 
 
+def reserved(app):
+    """主人公だけの依頼の id（文字列）の集合。誰も置いていなければ空。"""
+    store = _store()
+    found = set()
+    for owner, (_ctx, fn) in window_entries(store["reserved"]):
+        ok, got = window_call(store, "reserved {}".format(owner), fn, app)
+        for quest_id in (got or ()) if ok else ():
+            if quest_id not in (None, "") and not isinstance(quest_id, bool):
+                found.add(str(quest_id))
+    return found
+
+
 def owners():
     """いま数えている登録の持ち主（片付ける側・急ぎを置く側）。ログ用。"""
     store = _store()
@@ -107,4 +131,4 @@ def owners():
 
 def reset():
     """全部忘れる（検査用）。"""
-    setattr(sys, STORE_ATTR, {"claims": {}, "urgent": {}, "errors": []})
+    setattr(sys, STORE_ATTR, {"claims": {}, "urgent": {}, "reserved": {}, "errors": []})

@@ -335,6 +335,24 @@ def apply(ctx):
                    if quest is not None and is_completed(quest) and str(quest_id) not in skip
                    and ui.quest_value(quest, "quest_type", None) != STORY_QUEST_FIELD)
 
+    def not_for_rivals(app):
+        """ライバルが狙わず、片付けもしない依頼の id。掲示板に出さない依頼（窓口 `board`）と、
+        主人公だけの依頼（窓口 `quest_claims`。片付けると移動する道の依頼など）。"""
+        return quest_board.kept_off(app) | quest_claims.reserved(app)
+
+    def is_story(app, quest):
+        """物語の依頼か（`318_` の `story_reason` と同じ見分け方）。
+
+        物語の依頼は別の表にあり、id（0〜4）が掲示板の依頼と重なる。
+        種類の項目が欠けた物があるので、id が掲示板の依頼の一覧に無いときも物語の依頼とみなす。
+        """
+        if quest is None:
+            return False
+        if ui.quest_value(quest, "quest_type", None) == STORY_QUEST_FIELD:
+            return True
+        quest_id = ui.quest_value(quest, "id", None)
+        return quest_id is not None and str(quest_id) not in {str(key) for key in live_quests(app)}
+
     def conversation_quests(app):
         """`301_` が会話から作った依頼の id。読めなければ空。
 
@@ -357,11 +375,11 @@ def apply(ctx):
         """その土地でライバルが狙える依頼 `[(id, 難易度)]`。
 
         掲示板に出る条件（その土地の依頼で未完了）から、物語の依頼・隠した依頼・
-        プレイヤーが受けている依頼・会話から作った依頼・掲示板に出さない依頼（窓口 `board`）を除く。
+        プレイヤーが受けている依頼・会話から作った依頼・ライバルが片付けない依頼（`not_for_rivals`）を除く。
         """
         taken = rivalry.taken_of(bucket)
         current = ui.current_quest_id(app)
-        skip = conversation_quests(app) | quest_board.kept_off(app)
+        skip = conversation_quests(app) | not_for_rivals(app)
         rows = []
         for quest_id, quest in live_quests(app).items():
             quest_id = str(quest_id)
@@ -750,9 +768,9 @@ def apply(ctx):
         if is_completed(quest):
             player_won(app, bucket, day, "found completed")
             return True
-        if quest_id in quest_board.kept_off(app):
+        if quest_id in not_for_rivals(app):
             bucket["target"] = None
-            write("settle: quest {} is kept off the board by another mod; target dropped".format(quest_id))
+            write("settle: quest {} is reserved for the player by another mod; target dropped".format(quest_id))
             return True
         if in_party(app, rival_id):
             # 同行中は張り合えない。狙いは取り下げる。
@@ -876,14 +894,14 @@ def apply(ctx):
             return set()
         _key, bucket = ledger(app)
         quests = live_quests(app)
-        kept_off = quest_board.kept_off(app)
+        reserved = not_for_rivals(app)
         found = set()
         for quest_id, row in rivalry.taken_of(bucket).items():
             quest = quests.get(str(quest_id))
             if quest is None or is_completed(quest):
                 continue
-            if str(quest_id) in kept_off:
-                continue        # 掲示板に出さない依頼は、その MOD の入口に任せる（台帳に残っていても隠さない）
+            if str(quest_id) in reserved:
+                continue        # ライバルが片付けない依頼は、台帳に残っていても隠さない
             if str(ui.quest_value(quest, "neighboring_settlement_id", "")) == str(area_id):
                 found.add(str(quest_id))
         return found
@@ -1352,13 +1370,19 @@ def apply(ctx):
         ライバルがまだ居なければ抽選する。
 
         どの依頼が終わるのかは窓口が `orig` の前に読んである（終わった後は片付いている）。
+        物語の依頼は、id が掲示板の依頼と重なるので、狙い・しくじり・勝負のどれとも突き合わせない
+        （ライバルを抽選するきっかけにはなる）。
         """
         app, quest_id = call.app, call.quest_id
         try:
             if app is None:
                 return
             lines, news, prize = [], [], None
-            title = quest_title(live_quests(app).get(quest_id), "") or quest_title(call.quest, "")
+            story = is_story(app, call.quest)
+            title = quest_title(call.quest, "") or quest_title(live_quests(app).get(quest_id), "")
+            if story:
+                write("quest end: {!r} is a story quest; not matched against the rival".format(title))
+                quest_id = None
             with worlds.lock:
                 key, bucket = ledger(app)
                 day = ui.game_day(app)
@@ -1381,7 +1405,9 @@ def apply(ctx):
                             and not failure.get("cleaned"):
                         lines.extend(cleaned_up(app, bucket, failure, day))
                         worlds.save(key)
-                    if contests.of(bucket) is not None:
+                    if story:
+                        pass
+                    elif contests.of(bucket) is not None:
                         news, prize = duel.quest_cleared(app, key, bucket, quest_id, title, day)
                         worlds.save(key)
                     elif duel.prepare(app, key, bucket, day):

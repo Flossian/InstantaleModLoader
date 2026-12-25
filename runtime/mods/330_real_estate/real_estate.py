@@ -152,17 +152,19 @@ MOD が自分で起こす滞在（`331_facility_investment` の「無料で泊�
 """
 
 import datetime
+import os
 import sys
+import time
 
 from instantale_modloader import (choices, confinement, durations, frames, holdings, i18n, llm, loads, modfacility,
-                                  modnpc, prices, prompts, saving, stays, twin_windows, ui)
+                                  modnpc, prices, prompts, saves, saving, stays, twin_windows, ui)
 # 関数の中で `items` を控えの辞書の名前に使っているので、別名で読む。
 from instantale_modloader import items as loader_items
 from instantale_modloader.state import (UNKNOWN_WORLD, WorldStore, playthrough_key,
-                                        playthrough_key_of_dict)
+                                        playthrough_key_of_dict, world_of_key)
 from instantale_modloader.state import ordered as ordered_keys
 
-from . import landlord, storage
+from . import history, landlord, storage
 
 t = i18n.translator(__file__)
 
@@ -179,6 +181,9 @@ def main_module():
 
 #: 世界ごとの控え `state\real_estate\<世界名>.json`。
 STATE_DIRNAME = "real_estate"
+
+#: 契約と保管庫の履歴 `<世界名×主人公名>.history.json`（`history`）。
+HISTORY_SUFFIX = ".history.json"
 
 #: 控えの置き場（`sys` の属性名）。注入し直しをまたいで残す。
 STATE_STORE_ATTR = "__instantale_real_estate_store__"
@@ -516,6 +521,10 @@ def apply(ctx):
 
     write = ctx.logger(LOG_BASENAME)
     worlds = store["worlds"].rebind(ctx, write)
+    # 前の版の `sys` の控えには無いので、無ければ作る
+    if "histories" not in store:
+        store["histories"] = WorldStore(ctx, STATE_DIRNAME, suffix=HISTORY_SUFFIX)
+    histories = store["histories"].rebind(ctx, write)
     screen = ui.Screen(ctx, write, tag="real estate", mark=MARK)
     # 所持金や持ち物を動かして控えを進めたら、ゲーム自身の保存を少し後に1回呼ぶ。
     # 控えはその場でファイルになるが、所持金と持ち物がセーブに入るのは次の保存のとき。
@@ -629,7 +638,12 @@ def apply(ctx):
         return moved
 
     def save(app):
-        worlds.save(current_key(app))
+        key = current_key(app)
+        if state.get("was_empty") == key:
+            state["was_empty"] = None
+            if history.begin(histories.load(key)):
+                histories.save(key)
+        worlds.save(key)
 
     # ------------------------------------------------------------ 建物の当て直し
     def note_inn_months(app, buttons):
@@ -2123,6 +2137,161 @@ def apply(ctx):
     state["owner"] = choices.provide(ctx, screen, refresh=refresh_choices, after=after_refresh, offer=offer,
                                      screens={OFFICE_SCREEN: office_screen}, labels=our_labels)
 
+    # ------------------------------------------------------------ 前のセーブに戻したとき
+    def note_folder(call):
+        """読むセーブのフォルダ・印・更新日時を控える（`load_game_new` / `start_game` の前）。
+
+        世界を組み立てる前（`world_loading`）には、セーブの辞書しか渡ってこない。
+        """
+        folder = frames.arg(call.args, call.kwargs, "world_name", 0)
+        state["save_folder"] = folder if isinstance(folder, str) and folder else None
+        state["loading"] = read_save_file(state["save_folder"])
+
+    def forget_loading(_call):
+        state["loading"] = None
+
+    def read_save_file(folder):
+        """セーブファイルの `(印, 更新日時)`。読めなければ `(None, None)`。"""
+        if not folder:
+            return None, None
+        path = saves.save_path(folder)
+        try:
+            written_at = os.path.getmtime(path)
+            with open(path, "rb") as fh:
+                return history.mark_of(fh.read()), written_at
+        except OSError:
+            return None, None
+
+    def drop_layers(before, after):
+        """外した契約の建物と管理人の層を下ろす。
+
+        同じプロセスで先のセーブを読んだ後は層が残っている。残すとローダが控えから建て直す。
+        """
+        homes = {str(c.get("facility")) for c in after}
+        keepers = {str((c.get("keeper") or {}).get("id")) for c in after}
+        for record in before:
+            if str(record.get("facility")) not in homes:
+                modfacility.unregister(OWNER, str(record.get("facility")), write=write)
+            keeper = record.get("keeper")
+            if isinstance(keeper, dict) and keeper.get("id") and str(keeper["id"]) not in keepers:
+                modnpc.unregister(OWNER, str(keeper["id"]), write=write)
+
+    def read_ledger(key, save_data):
+        """控えを読み直し、読んだセーブの時点の中身にする（ロードのとき）。
+
+        戻した控えはメモリに持つだけで、書くのは次の保存のとき（`note_history`）。
+        見ただけなら元のファイルは変わらない。
+        """
+        worlds.forget(key)
+        histories.forget(key)
+        day = ui.save_day(save_data)
+        state["rewound"] = None
+        turn_back(key, day)
+        rewind(key, day)
+
+    def turn_back(key, day):
+        """履歴から、読んだセーブと対になる契約と保管庫の中身へ戻す（`history.pick`）。"""
+        bucket = bucket_of(key)
+        log = histories.load(key)
+        try:
+            changed_at = os.path.getmtime(worlds.path(key))
+        except OSError:
+            changed_at = None
+        if changed_at is None and log:
+            # 控えのファイルを消してやり直した回。履歴だけ残すと、消した契約が戻る
+            try:
+                os.remove(histories.path(key))
+            except OSError:
+                ctx.log_exc("real estate: cannot remove the history left without its ledger")
+            histories.forget(key)
+            log = {}
+        refs, pool = history.refs_of(bucket)
+        state["was_empty"] = key if history.is_empty(refs) else None
+        if not log and changed_at is not None:
+            # 履歴を持つ前からの控え。いまの中身を最初の行にし、前のセーブを読んだ後でもここへ戻れるようにする
+            history.commit(log, refs, pool, changed_at, None)
+        mark, written_at = state.get("loading") or (None, None)
+        entry = history.pick(log, refs, changed_at, mark, written_at, day)
+        if entry is None or history.same(entry, refs):
+            return
+        found = history.contents(log, entry)
+        if found is None:
+            write("WARN history: an item of day {} is missing for {!r}; the ledger stays as it is".format(
+                entry.get("day"), key))
+            return
+        before = contracts_of(key)
+        drop_layers(before, found["contracts"])
+        bucket.update(found)
+        state["rewound"] = key
+        day_text = "the first record" if entry.get("day") is None else "day {}".format(entry["day"])
+        write("history: {!r} goes back to {} ({} -> {} contract(s), {} -> {} stored item(s))".format(
+            key, day_text, len(before), len(found["contracts"]), stored_count(refs), stored_count(entry)))
+
+    def stored_count(refs):
+        """保管庫と役場の預かりにある品の数（ログ用）。"""
+        return (sum(len(items) for _body, items in refs.get("contracts") or [])
+                + len(refs.get("seized") or {}) + len(refs.get("shared") or {}))
+
+    def take_history(app):
+        """保存する中身を印に置き換えて返す。残すものが無ければ None（保存の前）。"""
+        key = current_key(app)
+        if not key or key == UNKNOWN_WORLD:
+            return None
+        refs, pool = history.refs_of(bucket_of(key))
+        if history.is_empty(refs) and not histories.load(key):
+            return None
+        return key, refs, pool, time.time(), ui.game_day(app)
+
+    def note_history(taken):
+        """保存が済んだ中身を履歴に残す（保存の後）。"""
+        key, refs, pool, at, day = taken
+        mark, written_at = read_save_file(state.get("save_folder") or world_of_key(key))
+        if written_at is None or written_at < at - history.SLACK:
+            mark = None             # いま書かれたファイルではない
+        with histories.lock:
+            log = histories.load(key)
+            if history.commit(log, refs, pool, at, day, mark):
+                histories.save(key)
+        if state.get("rewound") == key:
+            state["rewound"] = None
+            worlds.save(key)
+
+    def rewind(key, day):
+        """読んだセーブの日付より後のことを控えから外す。
+
+        履歴（`turn_back`）で戻せなかったとき（履歴を持つ前からの契約）のためのもの。
+        外さないと、まだ払っていない家が建ち、自動で延びた期限の分だけ家賃を取られずに住める。
+        契約が1つも残らなければ、保管庫の中身も契約の後に預けた品なので空にする（残すと手持ちの品と二重になる）。
+        契約が残るときの保管庫は、履歴が無ければいつ預けたか分からないので触らない。
+        """
+        if day is None:
+            return
+        bucket = bucket_of(key)
+        records = contracts_of(key)
+        gone = [c for c in records if isinstance(c.get("since"), int) and c["since"] > day]
+        moved = 0
+        for record in records:
+            term, due = record.get("term"), record.get("due")
+            if record in gone or not isinstance(term, int) or term <= 0 or not isinstance(due, int):
+                continue
+            first = record["since"] + term if isinstance(record.get("since"), int) else due
+            back = due
+            while back - term > day and back - term >= first:
+                back -= term
+            if back != due:
+                record["due"], record["notified"] = back, None
+                moved += 1
+        if not gone and not moved:
+            return
+        state["rewound"] = key
+        if gone:
+            bucket["contracts"] = [c for c in records if c not in gone]
+            drop_layers(gone, bucket["contracts"])
+            if not bucket["contracts"]:
+                bucket["shared"] = {}
+        write("rewind: {!r} is at day {}; {} contract(s) signed later dropped, {} due day(s) moved back".format(
+            key, day, len(gone), moved))
+
     def world_loading(call):
         """世界を組み立てる前（ローダの窓口 `loads`）。契約中の建物の層だけを先に積む。
 
@@ -2136,7 +2305,7 @@ def apply(ctx):
             key = playthrough_key_of_dict(call.save_data, None)
             if call.app is None or not key or key == UNKNOWN_WORLD:
                 return
-            worlds.forget(key)
+            read_ledger(key, call.save_data)
             for record in contracts_of(key):
                 if not record.get("lapsed") and modfacility.is_mod_facility(record.get("facility") or ""):
                     register_home(record)
@@ -2149,7 +2318,7 @@ def apply(ctx):
         try:
             key = playthrough_key_of_dict(save_data_dict, None) or playthrough_key(app)
             if key and key != UNKNOWN_WORLD:
-                worlds.forget(key)
+                read_ledger(key, save_data_dict)
                 state["free_stay"] = None
                 state["ending"] = False
                 state["covered"] = False
@@ -2174,6 +2343,8 @@ def apply(ctx):
             ctx.log_exc("real estate: cannot rebuild the buildings on load")
 
     loads.on(OWNER, ctx, (loads.WORLD,), before=world_loading, after=world_loaded, write=write)
+    loads.on(OWNER, ctx, (loads.LOAD, loads.NEW_GAME), before=note_folder, after=forget_loading, always=True,
+             write=write)
 
     def quiet_shopping_flag(app):
         """保管庫を開いたまま保存するときは、売買中の旗を下ろして保存する。
@@ -2217,14 +2388,16 @@ def apply(ctx):
         return inv, kept
 
     def save_before(call):
-        """保管庫を開いたまま保存するときの後始末（売買中の旗と、管理人の手元）。ローダの窓口 `saving`。
+        """保管庫を開いたまま保存するときの後始末（売買中の旗と、管理人の手元）と、履歴に残す中身の用意。
+
+        ローダの窓口 `saving` から呼ばれる。
 
         立ち位置（建て直されない建物の中に居るとき入口へ移す）と、
         建物を指す選択肢の掃除はローダの関所が持つ（TECH.md §5.8）。
         生きている契約の建物は `keeps_inside` で「中のままでよい」と名乗ってある。
         """
         # 1つずつ読む。後ろが投げても、先に下ろした売買中の旗は `save_after` で戻す。
-        shopping = stored = None
+        shopping = stored = taken = None
         try:
             shopping = quiet_shopping_flag(call.app)
         except Exception:
@@ -2233,11 +2406,15 @@ def apply(ctx):
             stored = quiet_storage_items(call.app)
         except Exception:
             ctx.log_exc("real estate: cannot empty the keeper's hands before the save")
-        return shopping, stored
+        try:
+            taken = take_history(call.app)      # 開いている保管庫の中身を控えへ写した後
+        except Exception:
+            ctx.log_exc("real estate: cannot take the ledger for the history")
+        return shopping, stored, taken
 
     def save_after(call):
-        """保存が済んだら（投げた回も）、伏せた旗と管理人の手元を戻す。"""
-        shopping, stored = call.memo or (None, None)
+        """保存が済んだら（投げた回も）、伏せた旗と管理人の手元を戻す。保存できた回だけ履歴に残す。"""
+        shopping, stored, taken = call.memo or (None, None, None)
         if stored is not None:
             try:
                 stored[0].update(stored[1])
@@ -2248,6 +2425,11 @@ def apply(ctx):
                 call.app.in_shopping = shopping
             except Exception:
                 ctx.log_exc("real estate: cannot restore in_shopping")
+        if taken is not None and call.error is None:
+            try:
+                note_history(taken)
+            except Exception:
+                ctx.log_exc("real estate: cannot write the history")
 
     saving.on(OWNER, ctx, before=save_before, after=save_after, always=True, write=write)
 

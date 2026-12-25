@@ -56,6 +56,7 @@ from instantale_modloader import choices                # noqa: E402
 from instantale_modloader import confinement            # noqa: E402
 from instantale_modloader import modnpc                 # noqa: E402
 from instantale_modloader import state as loader_state  # noqa: E402
+from instantale_modloader import ui                     # noqa: E402
 
 
 MOD = find_entry("_real_estate")
@@ -791,7 +792,7 @@ def read_log():
 def read_state(world=None):
     """控え。`world` を渡すとその世界のぶんだけ読む（世界ごとに1ファイル）。"""
     for name in (sorted(os.listdir(STATE_DIR)) if os.path.isdir(STATE_DIR) else []):
-        if not name.endswith(".json"):
+        if not name.endswith(".json") or name.endswith(".history.json"):
             continue
         if world is not None and name != world + SEP + PLAYER_NAME + ".json":
             continue
@@ -814,7 +815,7 @@ def read_npc_state():
 def state_files():
     """控えのファイル名（世界ごとに1つできているか）。"""
     return sorted(n for n in (os.listdir(STATE_DIR) if os.path.isdir(STATE_DIR) else [])
-                  if n.endswith(".json"))
+                  if n.endswith(".json") and not n.endswith(".history.json"))
 
 
 def build_world(app_cls, world_cls):
@@ -2013,14 +2014,27 @@ def module_keeper_name(record):
     return ((record or {}).get("keeper") or {}).get("name")
 
 
-def reload_world(app, classes, module):
+def contract_of_live(app, module):
+    """メモリの控えにある1件目の契約（ファイルに書く前の、戻した中身も見える）。"""
+    ledger = getattr(sys, module.STATE_STORE_ATTR)["worlds"]
+    records = ledger.load(ledger.playthrough(app)).get("contracts") or []
+    return records[0] if records else None
+
+
+def home_id_of(app, module):
+    return str((contract_of_live(app, module) or {}).get("facility"))
+
+
+def reload_world(app, classes, module, day=None):
     """世界を作り直して同じ app に据える（`World.__init__` のフックが走る）。
 
     実機のロードと同じ順（ローダが建て直し、そのあと画面が組まれる）を通す。
-    返すのは新しい世界と、その街のノード。
+    返すのは新しい世界と、その街のノード。`day` を渡すと、その日付のセーブを読んだことにする。
     """
-    fresh = classes["world"]({"world_data": {"name": WORLD_NAME},
-                              "player_data": {"name": PLAYER_NAME}}, app)
+    world_data = {"name": WORLD_NAME}
+    if day is not None:
+        world_data["days_elapsed"] = day
+    fresh = classes["world"]({"world_data": world_data, "player_data": {"name": PLAYER_NAME}}, app)
     area = Area("0", "始まりの泥濘")
     node = Node("0")
     node.entrance_facility = "0"
@@ -2909,6 +2923,244 @@ print("[例外]")
 check("ctx.log_exc に例外が出ていない", not ctx.errors, ctx.errors)
 check("ログに WARN が無い", "WARN" not in read_log(),
       [line for line in read_log().splitlines() if "WARN" in line][:4])
+
+# 世界を読み直す節は後ろに置く（偽の世界は土地を後から足すので、ローダの建て直しが WARN を1行残す）
+print("[前の日付のセーブに戻す]")
+module, ctx, app, places, classes = setup()
+rent(app, module)
+signed = contract_of(module, app)
+app.elapse_days(signed["term"] + 5)
+CLOCK.settle()
+renewed = contract_of(module, app)
+check("前提: 期限が1回延びた", renewed["due"] == signed["due"] + signed["term"], (signed["due"], renewed["due"]))
+
+
+def load_at(day):
+    ledger = getattr(sys, module.STATE_STORE_ATTR)["worlds"]
+    reload_world(app, classes, module, day=day)
+    return ledger.load(ledger.playthrough(app)).get("contracts") or []
+
+
+back = load_at(signed["since"] + 3)
+check("延びた期限を、その日付の期限まで戻す", [c["due"] for c in back] == [signed["due"]], back)
+check("契約より前の日付なら、契約が無い", load_at(signed["since"] - 1) == [])
+check("見ただけでは控えのファイルを書き換えない", contract_of(module, app) == renewed, contract_of(module, app))
+check("元の日付に戻せば元の契約", [c["due"] for c in load_at(renewed["due"] - 2)] == [renewed["due"]])
+check("ctx.log_exc に例外が出ていない（巻き戻し）", not ctx.errors, ctx.errors)
+
+print("[前のセーブに戻すと、保管庫も役場の預かりもその時点の中身になる]")
+SAVE_ROOT = os.path.join(OUT_DIR, "game_data")
+SAVE_FILE = os.path.join(SAVE_ROOT, "saves", WORLD_NAME, "savedata.json")
+os.environ["IML_INSTANTALE_DATA"] = SAVE_ROOT
+os.makedirs(os.path.dirname(SAVE_FILE), exist_ok=True)
+SERIAL = [0]
+
+
+def history_setup(configure=None, **kwargs):
+    """保存のたびに偽のセーブファイルを書く app を作る。中身は毎回違う（ゲームのセーブと同じ）。"""
+    plain = BASES["app"].save_game
+
+    def save_game(self):
+        SERIAL[0] += 1
+        with io.open(SAVE_FILE, "w", encoding="utf-8") as fh:
+            json.dump({"n": SERIAL[0], "bag": sorted(self.player.inventory.inventory)}, fh)
+        return plain(self)
+
+    BASES["app"].save_game = save_game
+    try:
+        made = setup(configure, **kwargs)
+        # 履歴を重ねる前のフックはこの節の app の型に載っている。元の型はすぐ戻す
+        made[4]["app"].saved_plain = save_game
+    finally:
+        BASES["app"].save_game = plain
+    return made
+
+
+def saved_bytes(app):
+    """1回保存し、そのセーブファイルの `(中身, 更新日時, 日付)`。"""
+    app.save_game()
+    with io.open(SAVE_FILE, "rb") as fh:
+        return fh.read(), os.path.getmtime(SAVE_FILE), ui.game_day(app)
+
+
+def load_save(kept, stamp=True, raw=None, day=True):
+    """控えておいたセーブを置き直して読む。`stamp=False` は更新日時がいまになる戻し方。"""
+    with io.open(SAVE_FILE, "wb") as fh:
+        fh.write(kept[0] if raw is None else raw)
+    if stamp:
+        os.utime(SAVE_FILE, (kept[1], kept[1]))
+    hook = ctx.hooks["__main__:InstantaleApp.load_game_new"][0]
+    hook(lambda _self, _name: reload_world(app, classes, module, day=kept[2] if day else None), app, WORLD_NAME)
+
+
+def held():
+    """`(契約の数, 保管庫, 共有, 役場の預かり)` の品の名前。"""
+    ledger = getattr(sys, module.STATE_STORE_ATTR)["worlds"]
+    bucket = ledger.load(ledger.playthrough(app))
+    names = lambda box: sorted(d["name"] for d in (box or {}).values())
+    stored = [n for c in bucket.get("contracts") or [] for n in names(c.get("storage"))]
+    return len(bucket.get("contracts") or []), stored, names(bucket.get("shared")), names(bucket.get("seized"))
+
+
+def put(*names):
+    """保管庫の中身をこの品だけにする（窓を開かず、控えへ直に書く）。"""
+    ledger = getattr(sys, module.STATE_STORE_ATTR)["worlds"]
+    key = ledger.playthrough(app)
+    bucket = ledger.load(key)
+    box = {"item_{}".format(i): {"name": n, "item_type": "weapon"} for i, n in enumerate(names)}
+    if module.STORAGE_SHARED:
+        bucket["shared"] = box
+    else:
+        bucket["contracts"][0]["storage"] = box
+    ledger.save(key)
+
+
+def tick():
+    """更新日時の刻み（2秒のゆとり）より離れた時刻に保存したことにする。"""
+    log = getattr(sys, module.STATE_STORE_ATTR)["histories"]
+    key = getattr(sys, module.STATE_STORE_ATTR)["worlds"].playthrough(app)
+    for entry in log.load(key).get("entries") or []:
+        entry["t"] = max(0, entry["t"] - 60)
+    if log.load(key):
+        log.save(key)
+    path = getattr(sys, module.STATE_STORE_ATTR)["worlds"].path(key)
+    if os.path.exists(path):
+        stamp = os.path.getmtime(path) - 60
+        os.utime(path, (stamp, stamp))
+
+
+def aged(kept, minutes):
+    return kept[0], kept[1] - 60 * minutes, kept[2]
+
+
+for shared in (False, True):
+    label = "世界で1つ" if shared else "建物ごと"
+    module, ctx, app, places, classes = history_setup(lambda m: setattr(m, "STORAGE_SHARED", shared))
+    slot = 2 if shared else 1
+    reload_world(app, classes, module, day=100)          # 契約の無いセーブを読んで始める
+    before_home = saved_bytes(app)
+    tick()
+    rent(app, module)
+    empty_home = saved_bytes(app)
+    tick()
+    put("古い剣")
+    one = saved_bytes(app)
+    tick()
+    put("古い剣", "銀の杯")
+    two = saved_bytes(app)
+    tick()
+    put("銀の杯")
+    taken_out = saved_bytes(app)
+    # 後の `tick` の回数だけ、前のセーブの時刻もずらす
+    saved = {"none": aged(before_home, 4), "empty": aged(empty_home, 3), "one": aged(one, 2), "two": aged(two, 1),
+             "out": taken_out}
+    want = {"empty": [], "one": ["古い剣"], "two": ["古い剣", "銀の杯"], "out": ["銀の杯"]}
+    for how, options in (("更新日時の合うファイル", {}), ("更新日時の変わった写し", {"stamp": False}),
+                         ("中身を直したファイル", {"raw": b"edited"})):
+        got = {}
+        for name in ("empty", "two", "one", "out"):
+            load_save(saved[name], **options)
+            got[name] = held()[slot]
+        check("{}・{}: 同じ日の中でも、その時点の中身になる".format(label, how), got == want, got)
+    load_save(saved["none"])
+    check("{}: 契約より前のセーブなら、契約も品も無い".format(label), held() == (0, [], [], []), held())
+    load_save(saved["one"])
+    check("{}: 読んだだけでは控えのファイルを書き換えない".format(label),
+          [d["name"] for d in ((read_state().get("shared") if shared else
+                                read_state()["contracts"][0]["storage"]) or {}).values()] == ["銀の杯"], read_state())
+    # 戻した先で遊ぶと、そこから先は戻した中身の続きになる。先のセーブへも帰れる
+    branch = saved_bytes(app)
+    check("{}: 戻した後に保存すると、控えのファイルも戻した中身になる".format(label),
+          [d["name"] for d in ((read_state().get("shared") if shared else
+                                read_state()["contracts"][0]["storage"]) or {}).values()] == ["古い剣"], read_state())
+    load_save(saved["two"])
+    check("{}: 戻した先で保存した後でも、先のセーブを読めばその中身".format(label),
+          held()[slot] == want["two"], held())
+    load_save(branch)
+    check("{}: 戻した先のセーブは戻した中身".format(label), held()[slot] == ["古い剣"], held())
+    # 控えに書いた後、ゲームが保存する前に終わった回（途中の出し入れ）
+    tick()
+    put("古い剣", "消えかけの指輪")
+    load_save(branch[:1] + (branch[1] - 60,) + branch[2:], raw=b"unknown")
+    check("{}: 保存の前に終わった出し入れは無かったことになる".format(label), held()[slot] == ["古い剣"], held())
+    check("ctx.log_exc に例外が出ていない（{}）".format(label), not ctx.errors, ctx.errors)
+
+print("[最初の契約の後、保存の前に終わった]")
+module, ctx, app, places, classes = history_setup()
+reload_world(app, classes, module, day=100)
+app.save_game()
+unsigned = aged(saved_bytes(app), 1)
+app.save_game = lambda: None                        # 保存の前に落ちた回
+rent(app, module)
+check("前提: 控えには契約が在る", len(read_state()["contracts"]) == 1, read_state())
+load_save(unsigned)
+check("払っていない家は残らない", held() == (0, [], [], []), held())
+del app.save_game
+
+print("[役場の預かりと、手放した家]")
+module, ctx, app, places, classes = history_setup()
+reload_world(app, classes, module, day=100)
+rent(app, module)
+put("古い剣")
+living = saved_bytes(app)
+keeper = module_keeper_name(contract_of(module, app))
+tick()
+app.player.gold = 0
+app.elapse_days(contract_of(module, app)["term"])
+CLOCK.settle()
+gone = saved_bytes(app)
+check("前提: 契約が切れて役場が預かった", held() == (0, [], [], ["古い剣"]), held())
+load_save(aged(living, 1))
+check("契約が切れる前のセーブなら、家も保管庫も元のまま", held() == (1, ["古い剣"], [], []), held())
+check("家が建つ", home_id_of(app, module) in app.world.areas["0"].nodes["0"].facilities,
+      list(app.world.areas["0"].nodes["0"].facilities))
+check("管理人も同じ人", module_keeper_name(contract_of_live(app, module)) == keeper, (keeper, held()))
+load_save(gone)
+check("切れた後のセーブなら、役場の預かりのまま", held() == (0, [], [], ["古い剣"]), held())
+check("ctx.log_exc に例外が出ていない（役場の預かり）", not ctx.errors, ctx.errors)
+
+print("[履歴の無い控え（前の版で契約した家）]")
+module, ctx, app, places, classes = history_setup()
+rent(app, module)
+put("古い剣")
+old = saved_bytes(app)
+history_files = [n for n in os.listdir(STATE_DIR) if n.endswith(".history.json")]
+check("履歴は控えと別のファイル", len(history_files) == 1, history_files)
+os.remove(os.path.join(STATE_DIR, history_files[0]))
+tick()
+old = aged(old, 1)
+load_save(old)
+check("そのまま読める", held() == (1, ["古い剣"], [], []), held())
+load_save(old[:2] + (old[2] - 10,), raw=b"older")
+check("契約より前の日付なら、契約も保管庫も無い", held()[0] == 0 and not held()[2], held())
+app.save_game()
+load_save(old[:2] + (old[2],), stamp=True, raw=b"newer")
+check("前の日付のセーブで保存した後でも、元のセーブへ帰れる", held() == (1, ["古い剣"], [], []), held())
+
+print("[控えのファイルを消してやり直す]")
+app.save_game()
+os.remove(os.path.join(STATE_DIR, [n for n in os.listdir(STATE_DIR) if not n.endswith(".history.json")][0]))
+load_save(old)
+check("消した契約は履歴から戻らない", held() == (0, [], [], []), held())
+check("残った履歴のファイルも片付ける", not os.listdir(STATE_DIR), os.listdir(STATE_DIR))
+check("ctx.log_exc に例外が出ていない（履歴の無い控え）", not ctx.errors, ctx.errors)
+
+print("[履歴の量]")
+hist = sys.modules["real_estate_mod.history"]
+log = {}
+for n in range(hist.MAX_ENTRIES + 150):
+    refs, pool = hist.refs_of({"shared": {"a": {"name": "品{}".format(n)}}})
+    hist.commit(log, refs, pool, n, n // 10, "{:010x}".format(n))
+check("行の数に上限がある", len(log["entries"]) == hist.MAX_ENTRIES, len(log["entries"]))
+check("使わなくなった品は残さない", len(log["pool"]) <= hist.MAX_ENTRIES, len(log["pool"]))
+check("古い日も、その日の最後の行は残る",
+      {e["day"] for e in log["entries"]} >= set(range(35)), sorted({str(e["day"]) for e in log["entries"]}))
+refs, pool = hist.refs_of({"shared": {"a": {"name": "同じ品"}}})
+for n in range(hist.MAX_MARKS + 50):
+    hist.commit(log, refs, pool, 1000 + n, 99, "{:010x}".format(5000 + n))
+check("印の数に上限がある",
+      sum(len(e["saves"].split()) for e in log["entries"]) == hist.MAX_MARKS, None)
+del os.environ["IML_INSTANTALE_DATA"]
 
 print()
 if failures:

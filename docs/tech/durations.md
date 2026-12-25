@@ -106,3 +106,7 @@ day = ui.game_day(app)      # 取得できなければ None
 引数には、`app` のほかに `World` のインスタンスも渡せる。
 `World.__init__` のフックの中では、`app.world` がまだ無いので、`World` のインスタンスを渡す。
 ロードの途中で `app.world` が無いときは、`world_dict["world_data"]` から取得する。
+
+世界を組み立てる前（`loads` の `before`）は、`app.world` が前の世界のままになっている。
+読み込むセーブの日付は、セーブの辞書を渡して `ui.save_day(call.save_data)` で取得する。
+自分のファイルに日付つきの記録を持つ MOD は、この日付より後の記録を外す（以前の日付のセーブが読み込まれた場合）。

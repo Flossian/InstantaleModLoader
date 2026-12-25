@@ -1224,7 +1224,7 @@ def apply(ctx):
             new = reprompt(content, activity, phase=window is not None, budget=budget, lang=lang)
             if new is not None:
                 write("prompt at {}: the years became the real period".format(p.manager))
-            elif any(mark in content for mark in marks):
+            elif (window is not None or state["start"]) and any(mark in content for mark in marks):
                 # 訓練の頼み文なのに1つも当たらなかった。
                 # ゲームの言い回しが実測から変わったときのために、その一節だけ残す。
                 for mark in marks:

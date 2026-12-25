@@ -258,7 +258,7 @@ Only `130_` decides the notation, and other MODs refer to the decided notation (
 | `character_of(app, id)` | The character |
 | `character_name(app, id, fallback=…)` | The name. `fallback` if it cannot be obtained. If omitted, returns the id as is (for logs) |
 | `player_name(app, fallback="", limit=None)` | The protagonist's name. `fallback` if unreadable |
-| `ability_score(character, "dexterity")` | The ability score without modifiers. None if unreadable. The names are in `ABILITY_KEYS` |
+| `ability_score(character, "dexterity")` | The ability score without modifiers. None if unreadable. The names are in `ABILITY_KEYS`. For a value used in a check, get it with `abilities.score` ([§3.3.27](combat.md#3327-ability-score-modifiers-abilities)), which adds the modifiers |
 | `area_history_of(character)` / `area_record(character, area_id)` | A dict of the records per area / the record of that area |
 | `lawfulness_of(record)` / `lawfulness_by_area(character)` | The lawfulness / `{area id: lawfulness}`. Areas that cannot be read are left out |
 | `set_lawfulness(record, value)` | Writes the lawfulness. Use it only on a record whose lawfulness could be read. The item name is `LAWFULNESS_KEY` |
@@ -363,4 +363,4 @@ ui.remove_corner_label(screen, attr)   # removes the line already added when the
 | `when_idle` checks the state once more right before calling `then` | The player can press buttons during the wait. A conversation that starts while the trade window is open could not be closed |
 | Booleans are not treated as money or lawfulness | In Python, `True` is treated as the integer 1 |
 
-<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=bdfecdb421 7=7ff0f5ba14 8=fa6ff5b91e 9=96d3ac626e 10=6e62d55b0b 11=8d69a87102 12=8900fb82b7 13=493d5820c2 14=ff5f614964 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->
+<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=bdfecdb421 7=7ff0f5ba14 8=fa6ff5b91e 9=96d3ac626e 10=6e62d55b0b 11=8d69a87102 12=8900fb82b7 13=493d5820c2 14=6d6f58d989 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->

@@ -595,6 +595,8 @@ def run():
           result == "done" and app.calls == [(0, NARRATION, -1)], app.calls)
     app.add_text_display(0, NARRATION, 3)          # 打ち出しの続き
     app.add_text_display(0, NARRATION)             # 同じ本文の打ち直し
+    app.add_text_display(0, "...")                 # 待ちの間の点だけの行
+    app.add_text_display(0, "……")
     app.add_text_display(0, NARRATION2)
     check("one entry per message", len(lines_of(log_path)) == 2, lines_of(log_path))
     entries = [json.loads(line) for line in lines_of(log_path)]

@@ -34,7 +34,7 @@
 |---|---|
 | `apply(ctx)` に渡る `ctx` | [§3.1](mod-basics.md) / [§3.6](lifecycle.md#36-1回だけの初期化ctxon_ready) / [§3.8](settings.md#38-gui-から変えられる設定ctxconfig) / [§3.11](files.md) |
 | `mod.json` のキー | [§3.1](mod-basics.md) / [§3.2](load-order.md#32-適用順) / [§3.8](settings.md#38-gui-から変えられる設定ctxconfig) / §3.9 / [§3.12](settings.md#312-mod-同梱の設定画面tool) |
-| 共通モジュール: `ui` / `frames` / `llm` / `state` / `jobs` / `modnpc` / `modfacility` / `prices` / `sounds` / `imagegen` / `npcs` / `saves` | [§5](../TECH.md#5-共通モジュール) |
+| 共通モジュール: `ui` / `frames` / `llm` / `state` / `jobs` / `modnpc` / `modfacility` / `prices` / `sounds` / `imagegen` / `npcs` / `saves` / `facts` | [§5](../TECH.md#5-共通モジュール) |
 | 使い方が書いてある連携 API（下の一覧） | [§3.2.3](shared-code.md) / [§3.3](load-order.md#33-同じ処理を複数の-mod-が変更するとき) |
 
 連携 API の一覧:

@@ -173,6 +173,9 @@ abilities.declare("411_gear", lambda a, h: {"strength": -50} if h is player else
 check("下限は 1（能力値）", inside(lambda: player.ability_scores["strength"]) == 1)
 check("下限は 1（攻撃力）", inside(lambda: player.attack_power) == 1)
 check("scores も下限 1", abilities.scores(app, player)["strength"] == 1)
+check("score は補正を足した1つ", abilities.score(app, player, "strength") == 1)
+check("score は知らない名前・居ない人物で None",
+      abilities.score(app, player, "luck") is None and abilities.score(app, None, "strength") is None)
 abilities.declare("411_gear", lambda a, h: {"strength": 3, "charisma": 2} if h is player else None)
 
 # ---- 魅力の引数 ----

@@ -963,6 +963,21 @@ check("出来事の来歴に街と出来事の名前", book["history"][-2]["kind
       book["history"][-2:])
 check("終わった出来事を数えた印に残す（進行中は残さない）",
       book["trend"]["incidents"] == {"1": "player", "3": "natural"}, book["trend"]["incidents"])
+shown = []
+original_open = module.window.open_window
+module.window.open_window = lambda app_, model, **_kw: shown.append(model)
+solved = json.loads(json.dumps(INCIDENTS, ensure_ascii=False))
+solved["events"].append(dict(solved["events"][0], id=99, status="ended", end_by="player"))
+with io.open(os.path.join(incidents_dir, key + ".json"), "w", encoding="utf-8") as fh:
+    json.dump(solved, fh, ensure_ascii=False)
+hudicons._store()["icons"][module.ICON_KEY]["on_press"](app)
+module.window.open_window = original_open
+opened = ledger_of(app)
+check("画面を開くと、日が進む前でも片付けた出来事を数える", shown and "99" in opened["trend"]["incidents"],
+      (len(shown), opened["trend"]["incidents"]))
+with io.open(os.path.join(incidents_dir, key + ".json"), "w", encoding="utf-8") as fh:
+    json.dump(INCIDENTS, fh, ensure_ascii=False)
+before = opened["standing"]["f2"]["score"] - 10
 ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
 check("二度は上げない", ledger_of(app)["standing"]["f2"]["score"] == before + 10)
 check("間隔の前は情勢を進めない", not any(m == module.MANAGER_TREND for m, _ in ASKED))

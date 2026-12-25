@@ -17,6 +17,7 @@ With a pricier room, you can do multiple activities for the same room price and 
 | Luxury Room | 3 |
 
 After you finish one activity, while some remain, the choice of activities lines up once more before `Stay longer` (`まだ宿泊する`) and the option to finish the stay.
+Even if you quit the game in the middle of a stay, the rest continues the next time you play.
 The wording and contents are the game's own activities, and all this MOD adds is the rearrangement.
 
 ## 2. The innkeeper remembers regulars
@@ -77,4 +78,4 @@ The description and the change in affinity are made by the game as before.
 | The socializing choices with a party member do not change | `social: scene prompt for the companion` in the same log. `WARN social: the options line of the scene prompt was not found` means a game update changed the instruction text for the choices |
 | I want to redo the record | Delete `state\inn_regular\<world name x protagonist name>.json`. The affinity already raised remains in the save |
 
-<!-- ja-source: 0=da39a3ee5e 1=bf44217cfd 2:1=b0039193bb 3:2=9173f19585 4:3=0f9ffd4b94 5=10a3f99c54 -->
+<!-- ja-source: 0=da39a3ee5e 1=bf44217cfd 2:1=54f634e05c 3:2=9173f19585 4:3=0f9ffd4b94 5=10a3f99c54 -->

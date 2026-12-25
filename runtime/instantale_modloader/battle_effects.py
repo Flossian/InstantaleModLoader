@@ -673,6 +673,19 @@ def _name_of(holder, fallback="?"):
     return str(name) if name else str(fallback)
 
 
+def _shown_name(holder, fallback="?"):
+    """画面とログに出す名前。同じ名前の敵が並ぶと、ゲームの敵の欄と本文は連番付きの鍵（`<名前>2`）で呼ぶ。
+
+    `308_` の `enemy_label` と同じ決まり。`ui.note_damage` の控えは、308 がこの名前で引く。
+    """
+    name = _name_of(holder, fallback)
+    for key, found in _enemies_of(ui.find_app()).items():
+        if found is holder:
+            key = str(key).strip()
+            return key if key.startswith(name) else name
+    return name
+
+
 def _field(holder, name):
     """`battle_action` とその中身は dict（変換後の形。GAME.md §2.10.2）。属性でも読む。"""
     return holder.get(name) if isinstance(holder, dict) else frames.attr(holder, name, None)
@@ -692,7 +705,7 @@ def _lose_hp(holder, amount, kind):
     if hp is None or hp <= 1 or not amount:
         return 0
     new_hp = int(max(1, hp - amount))
-    ui.note_damage(_name_of(holder), hp - new_hp, _label(kind))
+    ui.note_damage(_shown_name(holder), hp - new_hp, _label(kind))
     holder.current_hp = new_hp
     return hp - new_hp
 
@@ -711,7 +724,7 @@ def _gain_hp(holder, amount, kind, app=None):
     new_hp = int(min(top, hp + amount)) if top else int(hp + amount)
     if new_hp <= hp:
         return 0
-    ui.note_damage(_name_of(holder), new_hp - hp, _label(kind))
+    ui.note_damage(_shown_name(holder), new_hp - hp, _label(kind))
     holder.current_hp = new_hp
     own = _state.get("own_gains")
     if isinstance(own, dict):
@@ -957,7 +970,7 @@ def _ally_turn_hit(action, defender, defense, orig, args, kwargs):
     found = action["effects"]
     if _faltered(action):
         result = orig(*args, **kwargs)
-        _write("falter: {} -> {} dmg={} -> 0".format(action["name"], _name_of(defender), result))
+        _write("falter: {} -> {} dmg={} -> 0".format(action["name"], _shown_name(defender), result))
         return 0 if isinstance(result, int) else 0.0
     hp, top = _hp_of(defender)
     pierce = found.get("pierce")
@@ -989,7 +1002,7 @@ def _ally_turn_hit(action, defender, defense, orig, args, kwargs):
         executed = _num(dealt) and dealt > 0 and should_execute(hp, dealt, top, found.get("execute"))
         if executed:
             dealt = hp
-            action["notes"].append(t(EXECUTE_NOTE, name=_name_of(defender)))
+            action["notes"].append(t(EXECUTE_NOTE, name=_shown_name(defender)))
         if _num(dealt) and dealt > 0:
             action["foes"].append(defender)
             action["dealt"] += min(dealt, hp) if hp is not None and hp > 0 else dealt
@@ -1000,10 +1013,10 @@ def _ally_turn_hit(action, defender, defense, orig, args, kwargs):
             for kind, turns in (("venom", VENOM_TURNS), ("daunt", DAUNT_TURNS)):
                 chance = found.get(kind)
                 if chance and RNG.random() * 100 < chance and _mark(defender, kind, turns):
-                    _write("{}: {} -> {} ({}%)".format(kind, action["name"], _name_of(defender), chance))
+                    _write("{}: {} -> {} ({}%)".format(kind, action["name"], _shown_name(defender), chance))
         if found:
             _write("hit: {} -> {} def={}{} dmg={} -> {}{}{}".format(
-                action["name"], _name_of(defender), defense,
+                action["name"], _shown_name(defender), defense,
                 " pierced to {:g}".format(pierced(defense, pierce)) if pierce and _num(defense) is not None else "",
                 result, dealt, " +{}% {}".format(percent, matched) if percent else "",
                 " executed" if executed else ""))
@@ -1092,7 +1105,7 @@ def _give_thorns(action, worn, taken):
         return
     lost = _lose_hp(enemy, max(1, int(round(taken * rate / 100.0))), "thorns")
     if lost:
-        _write("thorns: {} loses {}".format(_name_of(enemy), lost))
+        _write("thorns: {} loses {}".format(_shown_name(enemy), lost))
 
 
 def _weakened(action, result):
@@ -1265,11 +1278,11 @@ def _reduce_status_turns_and_log(orig, self, *args, **kwargs):
             if hp is not None and hp > 1 and amount:
                 new_hp = int(max(1, hp - amount))      # 毒刃では倒れない
                 try:
-                    ui.note_damage(_name_of(character), hp - new_hp, _status_name("venom"))
+                    ui.note_damage(_shown_name(character), hp - new_hp, _status_name("venom"))
                 except Exception:
                     pass
                 character.current_hp = new_hp
-                _write("venom tick: {} {} -> {}".format(_name_of(character), hp, new_hp))
+                _write("venom tick: {} {} -> {}".format(_shown_name(character), hp, new_hp))
         if character is not None and not _dry_run():
             app = getattr(self, "app", None) or ui.find_app()
             rate = effects_for(app, character).get("regen")

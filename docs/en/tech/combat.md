@@ -79,6 +79,7 @@ abilities.remove(app, entry)
 | `declare(owner, fn, write=None, label=None)` | Registers a function that returns modifiers. One per registering MOD (`owner`). `label` is the name shown in the breakdown (a string or `label(app, holder)`). If omitted, the name of the registering MOD |
 | `add(app, holder, amounts, until=None, owner="", label="")` | Adds a modifier and returns its id. Returns `None` if it cannot be added |
 | `scores(app, holder)` / `bonus(app, holder)` | The six ability scores with modifiers added (minimum 1) / only the total of the modifiers. Called by MODs that use ability scores outside the functions where modifiers are applied |
+| `score(app, holder, "dexterity")` | One ability score with modifiers added. If the modifiers cannot be calculated, the value of `ui.ability_score` (without modifiers), and `None` if that is not available either. Called by MODs that use a single ability score in their own checks |
 | `breakdown(app, holder)` | The breakdown `[{owner, label, amounts, until}]` |
 | `raw(holder, name)` | The original value without modifiers. Returns the same value even when called from inside a function where modifiers are applied |
 | `situations(app, holder)` | Those of `SITUATIONS` (`always` / `quest` / `battle` / `boss` / `low_hp`) that currently apply. Used to evaluate conditional modifiers and to display them. `quest` means a quest is in progress |
@@ -173,4 +174,4 @@ How each effect is applied is described at the top of `battle_effects.py`.
 Lines for effects that were applied are written to `out\battle_effects.log`.
 The tests are `test_battle_effects.py`, `test_equipment_bonuses.py`, and `test_player_trait_effects.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=8bf23d29cf 2:3.3.5=6a8b46aa77 3:3.3.26=c8ea8ce572 4:3.3.27=563f2aca86 5=c8b88e86a5 6:3.3.28=407b5c878c -->
+<!-- ja-source: 0=da39a3ee5e 1=8bf23d29cf 2:3.3.5=6a8b46aa77 3:3.3.26=c8ea8ce572 4:3.3.27=0021cfc922 5=c8b88e86a5 6:3.3.28=407b5c878c -->

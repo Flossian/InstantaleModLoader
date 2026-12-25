@@ -19,7 +19,7 @@
 メモリだけだと、払った後や裁判が始まった後にロードすると効き目が消え、ボタンがまた出た。
 介入を押した後と判決を直した後は、ゲーム自身の保存を呼ぶ（払った額・効き目・直した判決を同じ保存に入れる）。
 """
-from instantale_modloader import choices, i18n, llm, prompts, ui, wanted
+from instantale_modloader import abilities, choices, i18n, llm, prompts, ui, wanted
 
 from . import common, trial
 
@@ -102,7 +102,7 @@ def install(env):
 
     def bribe_odds(app):
         player = getattr(app, "player", None)
-        return trial.bribe_chance(ui.ability_score(player, "charisma"),
+        return trial.bribe_chance(abilities.score(app, player, "charisma"),
                                   cfg.TRIAL_BRIBE_BASE_PCT, cfg.TRIAL_BRIBE_PER_POINT)
 
     # ---------------------------------------------------- 裁判の画面

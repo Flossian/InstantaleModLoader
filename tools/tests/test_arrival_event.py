@@ -382,6 +382,20 @@ check("3回目も出ない", len(app.process_choice_calls) == 1, app.process_cho
 enter(inn)
 check("4回目で出る", len(app.process_choice_calls) == 2, app.process_choice_calls)
 
+# 施設の id は世界ごとに "0" から始まる。別の周回の同じ id の施設は、別に数える。
+clock = install_fake_kivy()
+mod, ctx, calls, hooks = setup(override=1.0, COOLDOWN_VISITS=2)
+app.process_choice_calls = []
+kept_save = getattr(app, "save_data_dict", None)
+app.save_data_dict = {"world_data": {"name": "甲"}, "player_data": {"name": "一"}}
+enter(inn)
+enter(inn)
+check("前提: 同じ周回では間引く", len(app.process_choice_calls) == 1, app.process_choice_calls)
+app.save_data_dict = {"world_data": {"name": "乙"}, "player_data": {"name": "二"}}
+enter(inn)
+check("別の周回の同じ id の施設では間引かない", len(app.process_choice_calls) == 2, app.process_choice_calls)
+app.save_data_dict = kept_save
+
 # 0 なら毎回抽選する。
 clock = install_fake_kivy()
 mod, ctx, calls, hooks = setup(override=1.0, COOLDOWN_VISITS=0)

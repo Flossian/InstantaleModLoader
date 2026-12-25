@@ -176,14 +176,17 @@ For the protagonist's and party members' normal attacks and skills, this MOD red
 - If an effect aimed at yourself or allies (a buff or healing) is applied to an enemy, the enemy is removed. If no one remains, the user themself for a self-effect, or all allies for an area effect
 
 Damage to allies that the referee narrates as a counterattack or weapon recoil is kept because it matches the description.
-Actions typed into free input are not touched, since they may be written aimed at allies.
+However, it is held down to the same rate as an enemy's blow (the setting "Enemy blow strength").
+The part that comes back to the user stops at 1 HP, so no one falls to their own recoil.
+Actions typed into free input are not redirected, since they may be written aimed at allies.
+If you cut a party member down through free input, it lands at full strength.
 
 ## Settings
 
 | Item | Default | Meaning |
 | --- | --- | --- |
 | Enemy health | 250% | Multiplied onto enemies' max HP at the start of a battle. 100 is as in the game |
-| Enemy blow strength | 12% | Multiplied onto enemies' blows. Not applied to party members. The higher it is, the tougher it gets |
+| Enemy blow strength | 12% | Multiplied onto enemies' blows, and onto the part of your side's blows that lands on your own side. The higher it is, the tougher it gets |
 | Guarding reduces damage by | 50% | The amount subtracted from damage taken from after you "Guard" until you next act |
 | Level gap counted as fair | 10 | No level-difference multiplier up to here |
 | Level gap of a fearsome foe | 15 | At this difference the whole "fearsome foe multiplier" applies |
@@ -216,4 +219,4 @@ Actions typed into free input are not touched, since they may be written aimed a
 | The screen shook even though I dodged | The `shake:` lines in the same log. If `passed (no recent ally hit)` or `passed (in the action, no ally hit yet)`, the timing at which the game shook was outside the range the identification covers (within one action, or 1.5 seconds after it closed) |
 | I want to see the damage numbers on screen | If you install `308_battle_damage_display` together, the changes line up for each action |
 
-<!-- ja-source: 0=da39a3ee5e 1=4e574ceaa5 2=0347546ce8 3=10cb58cdaf 4=cec543260a 5=584838177f 6=a6cb8e190d 7=2103a3f16f 8=b67f790cf4 9=2be1af84ed 10=9c28f0f438 11=8ea55b190f 12=1f2232e6ec -->
+<!-- ja-source: 0=da39a3ee5e 1=4e574ceaa5 2=0347546ce8 3=10cb58cdaf 4=cec543260a 5=584838177f 6=a6cb8e190d 7=2103a3f16f 8=b67f790cf4 9=2be1af84ed 10=0414336e41 11=6213ef459e 12=1f2232e6ec -->

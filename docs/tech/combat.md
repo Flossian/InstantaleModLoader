@@ -79,6 +79,7 @@ abilities.remove(app, entry)
 | `declare(owner, fn, write=None, label=None)` | 補正を返す関数を登録する。登録元ごとに1つ。`label` は内訳に表示する名前（文字列か `label(app, holder)`）で、省略すると登録元の名前 |
 | `add(app, holder, amounts, until=None, owner="", label="")` | 補正を追加して、その id を返す。追加できなければ `None` |
 | `scores(app, holder)` / `bonus(app, holder)` | 補正を加算した6つの能力値（下限 1）/ 補正だけの合計。補正が適用される処理の外で能力値を使う MOD が呼ぶ |
+| `score(app, holder, "dexterity")` | 補正を加算した能力値1つ。補正を計算できなければ `ui.ability_score` の値（補正なし）、それも取得できなければ `None`。自前の判定で能力値を1つだけ使う MOD が呼ぶ |
 | `breakdown(app, holder)` | 内訳 `[{owner, label, amounts, until}]` |
 | `raw(holder, name)` | 補正を加算しない元の値。補正が適用される処理の中から呼んでも同じ値を返す |
 | `situations(app, holder)` | `SITUATIONS`（`always` / `quest` / `battle` / `boss` / `low_hp`）のうち、現在該当する状況。条件つきの補正の判定と表示に使う。`quest` は依頼の進行中 |

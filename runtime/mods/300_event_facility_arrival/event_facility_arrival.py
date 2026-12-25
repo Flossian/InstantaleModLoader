@@ -116,7 +116,7 @@ import sys
 import time
 
 from instantale_modloader import arrivals, frames, i18n, llm, modfacility, talks, ui
-from instantale_modloader.state import WorldStore, process_store, world_key
+from instantale_modloader.state import WorldStore, playthrough_key, process_store, world_key
 
 #: ゲームのプロンプトに入れる文の訳（`lang/<言語>.json`。表に無い言語は英語。TECH.md §5.17）。
 t = i18n.translator(__file__)
@@ -254,13 +254,17 @@ def apply(ctx):
     rng = random.Random()
     state = {
         "pending": None,      # narration モード: 入れ子の narrator が回収する印
-        "visits": {},         # 施設 id -> その施設に入った回数
-        "fired_at": {},       # 施設 id -> 発火したときの訪問回数
+        "visits": {},         # (周回の鍵, 施設 id) -> その施設に入った回数
+        "fired_at": {},       # (周回の鍵, 施設 id) -> 発火したときの訪問回数
         "ignored_key": None,  # いま控えを持っている世界（`ignored_store`）
         "watching": None,     # こちらが始めた会話の見届け
     }
 
     write = ctx.logger(LOG_BASENAME)
+
+    def spot(app, facility):
+        """間引きを数える鍵。施設の id は世界ごとに "0" から始まるので、周回の鍵と組にする。"""
+        return playthrough_key(app), str(getattr(facility, "id", ""))
 
     # 選択肢まわりと「手が空くのを待つ」は
     # `instantale_modloader.ui` に集約してある（`301_` / `302_` と共有）。
@@ -399,7 +403,6 @@ def apply(ctx):
         facility = getattr(getattr(app, "player", None), "location", None)
         if facility is None:
             return None
-        facility_id = str(getattr(facility, "id", ""))
         facility_type = getattr(facility, "facility_type", None)
         chance = chance_for(facility_type)
         if chance <= 0.0:
@@ -408,10 +411,11 @@ def apply(ctx):
 
         # ここまで来た＝この施設に入った。
         # 間引きはこの回数で数える。
-        visits = state["visits"].get(facility_id, 0) + 1
-        state["visits"][facility_id] = visits
+        here = spot(app, facility)
+        visits = state["visits"].get(here, 0) + 1
+        state["visits"][here] = visits
 
-        last = state["fired_at"].get(facility_id)
+        last = state["fired_at"].get(here)
         if last is not None and visits - last <= COOLDOWN_VISITS:
             write("skip: {} on cooldown ({}/{} visit(s) since the last one)".format(
                 where, visits - last, COOLDOWN_VISITS))
@@ -446,7 +450,7 @@ def apply(ctx):
         write("fire: {} ({}) roll {:.2f} < {:.2f} speaker={!r} id={!r}".format(
             getattr(facility, "name", ""), facility_type, roll, chance,
             getattr(npc, "name", ""), npc_id))
-        state["fired_at"][facility_id] = visits
+        state["fired_at"][here] = visits
         if EVENT_MODE == "conversation":
             # narration モードは分け合いに加わらない（モジュール冒頭「ほかの MOD に譲る」）。
             arrivals.offer(app, ARRIVAL_OWNER, ARRIVAL_PRIORITY)
@@ -507,7 +511,7 @@ def apply(ctx):
                 dropped.append(reason)
                 write("launch: {}; cancelled".format(reason))
                 # 出さなかった回は間引きに数えない（譲った回と同じ）。
-                state["fired_at"].pop(str(getattr(facility, "id", "")), None)
+                state["fired_at"].pop(spot(app, facility), None)
                 arrivals.withdraw(app, ARRIVAL_OWNER)
             return reason
 
@@ -519,7 +523,7 @@ def apply(ctx):
             if top not in (None, ARRIVAL_OWNER):
                 # 同じ到着でほかの MOD が先に話しかける。譲った回は間引きに数えない。
                 write("launch: yielded to {} ({!r} does not speak)".format(top, npc_name))
-                state["fired_at"].pop(str(getattr(facility, "id", "")), None)
+                state["fired_at"].pop(spot(app, facility), None)
                 return
             if REPHRASE_OPENING:
                 # 第一声を「NPC の方から声をかけた」に読み替える予約。

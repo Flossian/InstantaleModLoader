@@ -880,6 +880,13 @@ for _ in range(3):
 check("危険が起きなければ 3 期ぶん入る", app.player.gold == gold + 600, app.player.gold - gold)
 check("270 日進む", app.world.days_elapsed == day + 270)
 check("事務所での勤続が付く", rules.tenure_days(bucket_of(module, app), "0/9") == 270)
+check("段が上がるまでは知らせない（闇労働）", not any("と認められた。" in text for text in app.texts), app.texts[-4:])
+app.press(ILLEGAL_TEXT)
+app.press("荷運び")
+app.press("9ヵ月")
+for _ in range(3):
+    app.press("仕事に出る")
+check("闇労働でも勤続の段が上がったら知らせる", "荷運びで「一人前」と認められた。" in app.texts, app.texts[-6:])
 
 # 危険が起きた期は選択肢が出る。乱数は 危険の判定 → 危険の種類 → 避ける判定 の順に使う
 # 取り締まり: 危険(0.0) → 先頭の種類(0.0) → 逃げ損ねる(0.99)

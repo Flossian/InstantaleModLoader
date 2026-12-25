@@ -1614,11 +1614,7 @@ def apply(ctx):
         for line in lines:
             screen.say(app, line)
         refresh_status(app)
-        if rank_after is not None and rank_after > rank_before:
-            where = contract.get("place") if contract.get("kind") == rules.OFFICE else None
-            where = shown_place(where) if where else shown_name(contract["name"], contract.get("place"))
-            screen.say(app, t(RANK_UP_TEXT, where=where, rank=t(rules.RANKS[rank_after][0])))
-            prices.refresh("labor rank")
+        announce_rank(app, contract, rank_before, rank_after)
         if fired:
             end_contract(app, contract, "fired")
         elif int(contract["done"]) >= int(contract["terms"]):
@@ -1626,6 +1622,15 @@ def apply(ctx):
         else:
             choices.repaint(app)
             save_soon(app, "labor term")
+
+    def announce_rank(app, contract, rank_before, rank_after):
+        """勤続の段が上がっていれば知らせる。`rank_after` が None なら勤続を数えない雇い主。"""
+        if rank_after is None or rank_after <= rank_before:
+            return
+        where = contract.get("place") if contract.get("kind") == rules.OFFICE else None
+        where = shown_place(where) if where else shown_name(contract["name"], contract.get("place"))
+        screen.say(app, t(RANK_UP_TEXT, where=where, rank=t(rules.RANKS[rank_after][0])))
+        prices.refresh("labor rank")
 
     def illegal_term(app, contract):
         """裏の仕事の1期。危険が起きなければ賃金、起きれば種類ごとの損。"""
@@ -1670,6 +1675,7 @@ def apply(ctx):
 
     def settle_illegal(app, contract, pay, lines, tenure=0, fired=False, mark=None, quit=False):
         days = int(contract["term_days"])
+        rank_before = rank_after = None
         paid = pay_out(app, pay)
         if paid > 0:
             lines = list(lines) + [coins(t(ILLEGAL_WORKED_TEXT, period=view.period_words(days), pay=money(paid)))]
@@ -1681,11 +1687,14 @@ def apply(ctx):
             log_term(contract, paid, mark)
             employer = tenure_key(contract)
             if employer:
+                rank_before = rules.rank_index(rules.tenure_days(bucket, employer))
                 rules.add_tenure(bucket, employer, days + int(tenure))
+                rank_after = rules.rank_index(rules.tenure_days(bucket, employer))
             worlds.save(key)
         for line in lines:
             screen.say(app, line)
         refresh_status(app)
+        announce_rank(app, contract, rank_before, rank_after)
         if quit:
             end_contract(app, contract, "quit")
         elif fired:

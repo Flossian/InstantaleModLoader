@@ -334,6 +334,7 @@ REPAINT_ON_WRITE = [True]
 # ― `out/modloader.log` の `tail=` に本文には無い改行が混ざっていた）。
 # 位置合わせを「本文が始まった時点の長さ」に置き換える動機そのものなので、
 # 写しておく。
+QUEUE_POLL = [False]    # 真なら、本文の終端が次の本文を始めない（実機の1秒おきの確認の形）
 INSERT_BREAKS = [False]
 
 # 塗り直しが「渡された値」ではなくゲーム自身の控えを見る版か。
@@ -456,6 +457,8 @@ class InstantaleApp(object):
         # `IndexError: pop from empty list` でゲームごと落ちた。
         self.to_add_text_list.pop(0)
         self.is_adding_text = False
+        if QUEUE_POLL[0]:
+            return      # 実機は終端では始めず、1秒おきの確認で次を始める（検査はその確認を呼ばない）
         # 次の本文はその場で始まる。
         # **打ち切りの最中にも入ってくる**ので、
         # 前の本文の後始末が新しい本文に踏み潰されないかがここで出る。
@@ -639,6 +642,41 @@ def run():
     check("the next message starts typing again",
           app.hud.text_display.text == text + "次", app.hud.text_display.text)
     CLOCK.drain()
+
+    # 後ろに並んだ短い行は同じ1回のクリックで続けて出し、長い本文の手前で止まる。
+    app = InstantaleApp()
+    short, long_text = ["長い地の文の代わり" * 9, "300Gを貰った。", "勤続が上がった。"], "続く長い本文" * 20
+    for line in short + [long_text, "後の短い行"]:
+        app.add_text(line)
+    app.process_text_queue(0)
+    CLOCK.tick()
+    WINDOW.click()
+    for _ in range(3):
+        CLOCK.tick()
+    check("one click runs through the short lines that were waiting",
+          app.to_add_text_list == [long_text, "後の短い行"] and "".join(short) in app.shown_text,
+          (app.to_add_text_list, app.shown_text[-40:]))
+    CLOCK.tick()
+    check("a long message after them is typed as usual",
+          app.is_adding_text is True and not app.shown_text.endswith(long_text), app.shown_text[-30:])
+    CLOCK.drain(limit=400)
+    check("everything arrives once", app.shown_text == "".join(short) + long_text + "後の短い行", app.shown_text[-60:])
+
+    # ゲームが次の本文を1秒おきにしか確認しなくても、持ち越した短い行はそれを待たずに出る。
+    QUEUE_POLL[0] = True
+    try:
+        app = InstantaleApp()
+        for line in short + [long_text]:
+            app.add_text(line)
+        app.process_text_queue(0)
+        CLOCK.tick()
+        WINDOW.click()
+        CLOCK.drain(limit=400)
+        check("the carried lines do not wait for the game's one second check",
+              app.to_add_text_list == [long_text] and app.is_adding_text is False
+              and app.shown_text == "".join(short), (app.to_add_text_list, app.shown_text[-40:]))
+    finally:
+        QUEUE_POLL[0] = False
 
     # 同じ文の本文が2つ続き、1つ目を打ち切った。終端がその場で2つ目を始める。
     # 1つ目の鎖の残りが2つ目の鎖に紛れ込むと、文字を二重に書き、終端を二度踏む（空の行列を pop して落ちる）。

@@ -87,6 +87,13 @@ def main():
     quest_claims.declare("odd", Ctx(), lambda a: [None, "x", {"area": "1"}, {"quest": ""}, {"quest": "2"}])
     check("依頼の id が無い行は捨てる", [r["quest"] for r in quest_claims.claims(app) if r["owner"] == "odd"]
           == ["2"])
+    check("主人公だけの依頼が無ければ空", quest_claims.reserved(app) == set())
+    quest_claims.declare_reserved("road", Ctx(), lambda a: [12, "13", None, ""])
+    quest_claims.declare_reserved("broken", Ctx(), broken)
+    check("主人公だけの依頼の id をまとめる（文字列）", quest_claims.reserved(app) == {"12", "13"},
+          quest_claims.reserved(app))
+    quest_claims.withdraw("road")
+    check("withdraw で主人公だけの依頼も下げる", quest_claims.reserved(app) == set())
     quest_claims.reset()
 
     print()

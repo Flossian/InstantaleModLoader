@@ -987,6 +987,31 @@ check("arrival note kept on the cleared quest", "※このクエストをクリ�
 check("no errors", not ctx.errors, ctx.errors)
 
 # 放棄
+print("[長く間を空けた道]")
+module, ctx, app, classes = setup()
+open_list(app, classes)
+press(app, "新たな道を探す")
+press(app, "雪原の街")
+press(app, "自ら切り拓く")
+qid = max(app.world.quests, key=int)
+worlds = getattr(sys, "__instantale_road_opening_store__")["worlds"]
+record = worlds.load(worlds.playthrough(app))["pending"]
+record["at"] -= 30 * 24 * 3600
+app.refresh_choice_buttons(reset_page=True)
+app.process_choice(classes["start"](app, "settlement_quest", qid), "受注")
+check("a road left for a month is armed while its quest is there",
+      (state_file()["pending"] or {}).get("stage") == "armed", state_file())
+record = worlds.load(worlds.playthrough(app))["pending"]
+record["at"] -= 30 * 24 * 3600
+for quests in (app.world.quests, (getattr(app, "save_data_dict", None) or {}).get("quests") or {}):
+    quests.pop(qid, None)
+    quests["900"] = {"quest_title": "ほかの依頼"}
+app.refresh_choice_buttons(reset_page=True)
+classes["start"](app, "settlement_quest", "900")
+check("  and dropped once the quest is gone", state_file()["pending"] is None, state_file())
+check("no errors", not ctx.errors, ctx.errors)
+
+# 放棄
 print("[放棄]")
 module, ctx, app, classes = setup()
 open_list(app, classes)

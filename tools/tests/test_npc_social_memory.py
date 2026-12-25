@@ -366,6 +366,13 @@ facts = saved["80"]["relations"]["81"]["facts"]
 check("設定の件数までしか残さない", len(facts) == MOD.FACT_LOG_LIMIT, len(facts))
 check("残るのは新しい方",
       facts[-1]["text"] == many[-1], facts[-1]["text"])
+fake = FakeLLM(structured=answer(["事実{}。".format(MOD.FACT_LOG_LIMIT + 4), "妹が北の村に居ると明かした"]))
+run_turn(ctx, app, fake)
+again = json.load(io.open(state_file(ctx, app), encoding="utf-8"))["80"]["relations"]["81"]["facts"]
+check("言い換えは足さず、新しい事実だけ足す",
+      [x["text"] for x in again[-2:]] == [many[-1], "妹が北の村に居ると明かした"], again[-3:])
+known = [l for l in fake.calls[0][1][0]["content"].split("\n") if l.startswith("既知facts: ")]
+check("設定の件数ぶん全部を抽出に見せる", known and known[0].count(" / ") == MOD.FACT_LOG_LIMIT - 1, known)
 shutil.rmtree(out_dir, ignore_errors=True)
 
 

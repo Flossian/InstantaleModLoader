@@ -18,7 +18,7 @@
 突き返されたことは世界×主人公の控え（`encounter`）にも持つ。ロードしても控えを見て金を握らせるを出さず、
 「大人しく捕まる」を差し替えたまま出す。衛兵の画面を離れたら控えから消す。
 """
-from instantale_modloader import choices, frames, i18n, ui, wanted
+from instantale_modloader import abilities, choices, frames, i18n, ui, wanted
 
 from . import rules
 
@@ -61,7 +61,7 @@ def install(env):
     def odds(app):
         player = getattr(app, "player", None)
         weight = wanted.weight_of(env.here_lawfulness(app))
-        return chance(ui.ability_score(player, "charisma"), cfg.GUARD_BRIBE_BASE_PCT,
+        return chance(abilities.score(app, player, "charisma"), cfg.GUARD_BRIBE_BASE_PCT,
                       cfg.GUARD_BRIBE_PER_POINT, weight, cfg.GUARD_BRIBE_WANTED_PCT)
 
     #: 突き返された場面か（その場面の間は金を握らせるを出さない）。衛兵の画面を離れたら下ろす。

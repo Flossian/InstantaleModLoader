@@ -736,8 +736,12 @@ def apply(ctx):
                       {CHANGE_FIELD: int, REASON_FIELD: str, RECONCILE_FIELD: str})
 
     # ------------------------------------------------------------ 日数が進んだ後
-    def credit_incidents(app, key, ledger):
-        """338 の出来事を主人公が片付けていれば、その街の勢力の見られ方を上げる。"""
+    def credit_incidents(app, key, ledger, notify=True):
+        """338 の出来事を主人公が片付けていれば、その街の勢力の見られ方を上げる。数えた出来事が在れば真。
+
+        `notify` を切ると、画面左下の印を付けない（画面を開くところで数えるとき）。
+        """
+        counted = False
         bucket = incidents_store.load(key, fresh=True) or {}
         seen = ledger["trend"].setdefault("incidents", {})
         # 古いセーブを読んで 338 が進行中へ戻した出来事は、数えた印を外す（もう一度片付けたら数える）
@@ -753,6 +757,7 @@ def apply(ctx):
             if event_id in seen:
                 continue
             seen[event_id] = event.get("end_by")
+            counted = True
             faction_id = rules.faction_of_town(ledger, event.get("area"))
             if event.get("end_by") != "player" or not faction_id or INCIDENT_GAIN <= 0:
                 continue
@@ -764,11 +769,20 @@ def apply(ctx):
                 ledger, moves, day=ui.game_day(app), kind=rules.INCIDENT,
                 incident=rules.prompt_text(INCIDENT_NAME).format(
                     area=event.get("area_name") or rules.prompt_text(INCIDENT_AREA_FALLBACK), name=name))
-            if changed:
+            if changed and notify:
                 hudicons.notify(ICON_KEY, playthrough=key)
             write("incident: {} in {} solved by the player: {}".format(
                 event.get("kind"), event.get("area"),
                 ", ".join("{} {} {}->{}".format(f, why, b, a) for f, b, a, why in moves)))
+        return counted
+
+    def credit_before_view(app):
+        """画面を開く前に、片付けた出来事を数える（日が進むまで待つと、解決した直後の画面に出ない）。"""
+        key = worlds.playthrough(app)
+        with worlds.lock:
+            ledger = load(key)
+            if ledger and ledger.get("status") == rules.READY and credit_incidents(app, key, ledger, notify=False):
+                worlds.save(key)
 
     # ------------------------------------------------------------ 証拠の無い行いの噂
     def rumor_moves(app, ledger, rumor):
@@ -870,6 +884,10 @@ def apply(ctx):
 
     def open_view(app, on_dismiss):
         ensure(app)                     # 台帳が無ければ作り始めてから開く
+        try:
+            credit_before_view(app)
+        except Exception:
+            ctx.log_exc("town factions: cannot credit the incidents before opening the view")
         return window.open_window(app, view_model(app), write=write, on_dismiss=on_dismiss)
 
     toggle_view = view_toggle.on_press(open_view)

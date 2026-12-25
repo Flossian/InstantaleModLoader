@@ -165,6 +165,9 @@ def apply(ctx):
         # 印は呼ばれるたびに下ろす。orig が投げて `painted` が来なかった回の印を、次の日付の無い回に持ち越さない。
         seen["fit_due"] = False
         line = date_line(app) if app is not None else None
+        if line is None:
+            # 日数がまだ読めない（題名の画面・ロードの途中）。Location の行の有無とは関係が無いので数えない
+            return None
         fixed = rules.with_date(text, line)
         if fixed is None:
             seen["misses"] += 1

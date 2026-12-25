@@ -1,0 +1,8 @@
+{
+  "（立ち絵を描き直せなかった。{why}）": "(The portrait could not be redrawn: {why}.)",
+  "画像生成が使えない": "image generation is not available",
+  "主人公の外見の説明が無い": "your character has no description of their appearance",
+  "AI から外見の答えが返ってこなかった": "the AI did not return a description of the appearance",
+  "ほかの絵を描いている途中": "another picture is still being drawn",
+  "描いている途中で失敗した": "drawing failed partway through"
+}

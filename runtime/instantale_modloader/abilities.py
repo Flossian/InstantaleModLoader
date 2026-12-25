@@ -9,6 +9,7 @@
                                                owner=owner, label="宿の朝食")
                          abilities.remove(app, entry)
     読む側               abilities.scores(app, holder)       # 補正を足した6つ
+                         abilities.score(app, holder, "dexterity")   # 1つだけ
                          abilities.bonus(app, holder)        # 補正だけの合計
                          abilities.breakdown(app, holder)    # [{owner, label, amounts, until}]
 
@@ -455,6 +456,18 @@ def scores(app, holder):
     if not isinstance(base, dict):
         return None
     return _boosted(base, bonus(app, holder))
+
+
+def score(app, holder, name):
+    """能力値1つ（補正を足した値）。読めなければ補正の無い値（`ui.ability_score`）、それも無ければ None。
+
+    自前の判定（盗む・袖の下・鍛冶の打ち込みなど）で能力値を1つだけ使う MOD が呼ぶ。
+    """
+    if holder is None or name not in ui.ABILITY_KEYS:
+        return None
+    boosted = scores(app, holder)
+    value = boosted.get(name) if isinstance(boosted, dict) else None
+    return value if frames.is_number(value) else ui.ability_score(holder, name)
 
 
 class _Boosted(dict):

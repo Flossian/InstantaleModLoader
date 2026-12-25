@@ -25,7 +25,7 @@
     1発 = Σ multiplier × r × r ÷ (r + 防御)   r はその裁きの素点
          × レベル差の倍率                     格上の側の与ダメだけ伸びる
          × 防御の構え・状態異常の倍率
-         × 敵の一撃の強さ（敵の手だけ）
+         × 敵の一撃の強さ（敵の手と、味方側の手が味方に当たった分）
     下限は受け側 max_hp の 1%。上限は無い
     敵の HP は戦闘の開始で「敵の体力」の率を掛ける
 
@@ -110,6 +110,11 @@ k は審判の power で決まる（weak 1.0 〜 extreme 約 2.45）。
 
 `additional_effects`（反撃や武器の反動の描写が多い）、自由入力の手、敵の手番は触らない。
 
+残した味方への分には、敵の一撃と同じ率を掛ける（`backlash_of`）。味方側の火力は、敵の体力を
+何倍にもした上で釣り合う大きさなので、そのまま味方に当たると自分の技の反動だけで倒れる。
+自分に返った分は体力 1 で止める（反動で倒れるのは手番の側の望む終わり方ではない）。
+自由入力で仲間へ向けた手は、書いたとおりに当てる（自分に返った分だけ同じに扱う）。
+
 ## 触らないもの
 
 即時回復・逃走・`physical_integrity`・経験値・戦利品はゲームのまま。
@@ -164,7 +169,7 @@ ALLY_SIDE = "ally"
 # 見えると強くなった感が薄れる）。250 で雑魚は主人公だけで3発。
 ENEMY_HP = 250
 
-# 敵の一撃の強さ（%）。敵の一撃だけに掛かる（仲間には掛からない）。
+# 敵の一撃の強さ（%）。敵の一撃と、味方側の手が味方に当たった分に掛かる（`backlash_of`）。
 # 敵の HP を伸ばすと敵が手番を持つ回数が増えるので、1発を小さくして1クエストの消耗を合わせる。
 # 12 で、ソロはレベル相応の装備では倒れ・価値 +10 の装備で通り（Lv5〜45）、
 # 仲間1人なら1クエストの消耗が3割強（VERIFICATION.md §3.77 の試算）。
@@ -836,6 +841,8 @@ def apply(ctx):
         # 防御ボタンの手番の者。その手のダメージは入れない（審判が敵の攻撃を描いて、
         # そのダメージを主人公の手の結果として出すことがある。VERIFICATION.md §3.77）
         "guard_turn": None,
+        # 自由入力で動いている者（`watch_referee`）。その手が仲間に当たる分は書いたとおりに当てる
+        "free_turn": None,
         # 1手の終わりに画面へ出す行（地の文の後ろ、`308_` の数字の前に付く）
         "notes": [],
         # 閉じた直後の1手の味方側の被弾。{"at": 時刻, "evaded": 全部かわしたか}。
@@ -1074,6 +1081,20 @@ def apply(ctx):
             return None
         return evasion["rolls"].get(recipe_owner(app, holder) or (ALLY_SIDE, defender_name))
 
+    def backlash_of(app, action, attacker, holder):
+        """味方側の手が味方に当たった分か。自分なら `"self"`、仲間なら `"ally"`、違えば None。
+
+        自由入力で仲間へ向けた手は数えない（プレイヤーが書いた手なので、そのまま当てる）。
+        """
+        if action["side"] != ALLY_SIDE or attacker is None or holder is None:
+            return None
+        if holder is attacker:
+            return "self"
+        if state["free_turn"] is attacker:
+            return None
+        return "ally" if any(side == ALLY_SIDE and found is holder
+                             for side, _key, _name, found in combatants(app)) else None
+
     # ------------------------------------------------------------ 1手の文脈
     def open_action(app, character_key, character_side):
         side = ENEMY_SIDE if character_side == GAME_ENEMY_SIDE else ALLY_SIDE
@@ -1106,6 +1127,8 @@ def apply(ctx):
             state["evasion"] = None
         if action is not None and state["guard_turn"] is not None and state["guard_turn"] is action["attacker"]:
             state["guard_turn"] = None
+        if action is not None and state["free_turn"] is not None and state["free_turn"] is action["attacker"]:
+            state["free_turn"] = None
         # 構えを立てた手が閉じた。ここから次の自分の手まで構えが生きる。
         if action is not None:
             guard = state["guards"].get(action["actor_name"])
@@ -1255,12 +1278,21 @@ def apply(ctx):
                     defense = gear_defense(defense, gear)
                     gear_note += " armor={:g}".format(gear)
             enemy = action["side"] == ENEMY_SIDE
-            enemy_pct = combat.enemy_percent(combat.ENEMY_DAMAGE, app, attacker, ENEMY_DAMAGE) if enemy else None
+            backlash = backlash_of(app, action, attacker, holder)
+            enemy_pct = None
+            if enemy:
+                enemy_pct = combat.enemy_percent(combat.ENEMY_DAMAGE, app, attacker, ENEMY_DAMAGE)
+            elif backlash:
+                enemy_pct = ENEMY_DAMAGE
             final = hit_damage(entries, attack, defense, defender_max,
                                out_mult=out_mult, in_mult=in_mult,
                                attacker_level=attacker_level,
                                defender_level=defender_level,
-                               enemy=enemy, bonus=bonus, enemy_percent=enemy_pct)
+                               enemy=enemy or bool(backlash), bonus=bonus, enemy_percent=enemy_pct)
+            if backlash == "self":
+                hp = frames.attr(holder, "current_hp", None)
+                if frames.is_number(hp):
+                    final = max(0, min(final, int(hp) - 1))
             guard_turn = state["guard_turn"] is not None and attacker is state["guard_turn"]
             if guard_turn:
                 final = 0
@@ -1288,7 +1320,8 @@ def apply(ctx):
                       attacker_level if attacker_level is not None else "?",
                       defender_level if defender_level is not None else "?",
                       final, final / defender_max, int(defender_max),
-                      " enemy x{:g}%".format(enemy_pct) if enemy else "",
+                      " {} x{:g}%".format("enemy" if enemy else "backlash-" + backlash, enemy_pct)
+                      if enemy or backlash else "",
                       (" guard" if guard else "") + gear_note,
                       "" if out_mult == 1.0 and in_mult == 1.0 else
                       " mults=({:.2f},{:.2f})".format(out_mult, in_mult)))
@@ -1545,6 +1578,8 @@ def apply(ctx):
                     frames.arg(args, kwargs, "actor_name", name_index))
             else:
                 marker = t.pick(PLAYER_TURN_MARKERS, _lang=lang).format(name_of(actor))
+            # 前の自由入力が手にならずに終わっていても、次の手へ持ち越さない
+            state["free_turn"] = actor if command_index is not None else None
             try:
                 prepare_evasion(actor, marker, lang)
             except Exception:

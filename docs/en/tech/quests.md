@@ -65,7 +65,14 @@ quest_claims.declare_urgent(owner, ctx, fn)   # side that registers urgent quest
 rows = quest_claims.claims(app, state=None)   # reading side. state is AIMING (targeting) / DONE (completed)
 row = quest_claims.claim_of(app, quest_id)    # the row for that quest; a DONE row takes precedence. None if there is none
 rows = quest_claims.urgent(app)               # the rows of urgent quests
+quest_claims.declare_reserved(owner, ctx, fn) # side that registers quests only for the protagonist. fn(app) -> quest ids
+ids = quest_claims.reserved(app)              # the set of ids (strings) of quests only for the protagonist
 ```
+
+Register with `declare_reserved` a quest that is shown on the board but must not be completed by anyone other than the protagonist.
+This is for quests that only make sense when the protagonist completes them, such as a quest that moves the protagonist when completed.
+A MOD that adds characters who complete quests excludes the quests in `reserved` when it chooses a target.
+Quests not shown on the board are registered with `board.declare_kept_off`.
 
 - Returned rows have the registering MOD (`owner`) added, and the quest and area ids are converted to strings
 - `by` is the name of the character who completes the quest. The character may be replaced later, so the reading side copies the name into its own saved data
@@ -148,4 +155,4 @@ The processing that hides fields is applied first, so `brief` is not lost.
 
 The test is `test_quest_generation.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=854039a611 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=a23d1b6640 -->
+<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=a23d1b6640 -->

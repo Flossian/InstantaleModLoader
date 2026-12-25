@@ -671,6 +671,33 @@ class _Owner:
         return False
 
 
+def scene_reserved_and_story():
+    print("[主人公だけの依頼と、id の重なる物語の依頼]")
+    from instantale_modloader import quest_claims
+    quest_claims.reset()
+    module, ctx, app = ready()
+    quest_claims.declare_reserved("road", _Owner(), lambda app_: ["1"])
+    open_board(ctx, app)
+    check("主人公だけの依頼は狙わない", (bucket_of(module, app).get("target") or {}).get("quest") != "1",
+          bucket_of(module, app).get("target"))
+    quest_claims.reset()
+    module, ctx, app = ready()
+    open_board(ctx, app)
+    check("前提: 依頼1を狙っている", bucket_of(module, app)["target"]["quest"] == "1", bucket_of(module, app)["target"])
+    count = len(app.texts)
+    story = quest("1", "0", "物語の一幕", 30, kind="story_quest")
+    app.current_quest_data = story
+
+    def finish(self):
+        app.current_quest_data = None
+
+    ctx.hook("__main__:QuestEndManager.execute")(finish, QuestEnd(app))
+    check("id が同じ物語の依頼を片付けても、狙いは残る", (bucket_of(module, app)["target"] or {}).get("quest") == "1",
+          bucket_of(module, app)["target"])
+    check("  勝ちにもならない", app.texts[count:] == [], app.texts[count:])
+    check("例外なし", not ctx.errors, ctx.errors)
+
+
 def scene_urgent():
     print("[急ぎの依頼を先に狙う・窓口 quest_claims]")
     from instantale_modloader import quest_claims
@@ -1615,6 +1642,7 @@ def main():
     scene_english()
     scene_english_prompts()
     scene_urgent()
+    scene_reserved_and_story()
     scene_skip_conversation_quest()
     scene_kept_off()
     scene_taken()

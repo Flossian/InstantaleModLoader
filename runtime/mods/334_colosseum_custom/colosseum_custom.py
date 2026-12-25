@@ -106,6 +106,8 @@ REWARD_MARK = "報酬として"
 REWARD_SOURCE = "報酬として{}Gを貰った。"
 ANNOUNCE_TEXT = i18n.mark("受付: 次の相手は{word}。腕試しにはちょうどいいだろう。")
 ANNOUNCE_RISK_TEXT = i18n.mark("受付: 次の相手は{word}。あんたの腕では命がいくつあっても足りんぞ。")
+#: 「倒れてもゲームオーバーにしない」が入のときの、危ない相手の口上（命は取られないので）。
+ANNOUNCE_RISK_SAFE_TEXT = i18n.mark("受付: 次の相手は{word}。あんたの腕では担ぎ出されるのが落ちだぞ。")
 DEFEAT_TEXT = i18n.mark("膝をついた。これ以上は続けられない。門番に肩を借り、闘技場の外へ退いた。")
 
 #: 倒れた仲間を預かりへ入れるときに残す体力。
@@ -378,7 +380,28 @@ def apply(ctx):
             scale += float(REWARD_PER_LEVEL) * max(0, level_of(app) - 1)
         if REWARD_PER_RANK and rank:
             scale += float(REWARD_PER_RANK) * rank
-        return scale
+        return scale * rank_prize_ratio(app, rank)
+
+    def rank_prize_ratio(app, rank):
+        """設定で強くした相手に見合う額にする倍率。素の格以下なら 1.0。
+
+        ゲームの懸賞金は組み直す前の格で決まり、額は `get_labor_reward(格)` とほぼ同じ
+        （VERIFICATION.md §3.69）。弱い土地で強い相手に合わせると、格77 に勝っても素の格1 の額だった。
+        弱くした相手の額は下げない（素の額のまま）。
+        """
+        if rank_untouched() or not frames.is_number(rank):
+            return 1.0
+        difficulty = area_difficulty(app)
+        prize = getattr(sys.modules.get("scripts.functions"), "get_labor_reward", None)
+        if difficulty is None or not callable(prize):
+            return 1.0
+        plain = plain_rank(difficulty, match_index(app))
+        if rank <= plain:
+            return 1.0
+        base, want = prize(max(1, plain)), prize(int(rank))
+        if not frames.is_number(base) or not frames.is_number(want) or base <= 0:
+            return 1.0
+        return max(1.0, float(want) / float(base))
 
     # -------------------------------------------------------------- 写し取り
     def level_of(app):
@@ -472,13 +495,17 @@ def apply(ctx):
             value = min(value, cap)
         return max(1, int(round(value)))
 
-    def expected_rank(app):
-        """次の試合の相手の格。まだ作られていなければ設定を当てて見積もる。"""
+    def expected_rank(app, upcoming=False):
+        """いまの試合の相手の格。まだ作られていなければ設定を当てて見積もる。
+
+        `upcoming` は申し込む前。逃げた・負けた試合の後は `current_phase` が進まず、`enemy_data` に
+        前の相手が残る。ゲームは申し込むたびに相手を作り直すので、残っている格は使わず見積もる。
+        """
         config = config_of(arena_of(app))
         phase = config.get("current_phase")
         index = max(0, int(phase) // 2) if isinstance(phase, (int, float)) else 0
         enemies = config.get("enemy_data")
-        if isinstance(enemies, dict):
+        if isinstance(enemies, dict) and not upcoming:
             # 鍵はセーブから読んだ分が文字列、読み込みの後に戦った分が数（GAME.md §2.11）。
             # 試合の直後の賞金は数の鍵の側を引くので、両方を見る。
             entry = None
@@ -653,10 +680,11 @@ def apply(ctx):
         try:
             if ANNOUNCE_RANK:
                 app = getattr(self, "app", None) or ui.find_app()
-                rank = expected_rank(app)
+                rank = expected_rank(app, upcoming=True)
                 if rank:
                     risky = rank > level_of(app) * RISK_RATIO
-                    text = ANNOUNCE_RISK_TEXT if risky else ANNOUNCE_TEXT
+                    risk_text = ANNOUNCE_RISK_SAFE_TEXT if SURVIVE_DEFEAT else ANNOUNCE_RISK_TEXT
+                    text = risk_text if risky else ANNOUNCE_TEXT
                     screen.say(app, t(text, word=t(rank_word(rank))))
                     write("announce: rank {} ({}) vs level {}".format(
                         rank, rank_word(rank), level_of(app)))

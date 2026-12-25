@@ -2743,6 +2743,7 @@ It does not change the conversation history or the text in saves.
 `click` (default) uses the game's original character-by-character typing,
 and if you click anywhere on the screen while it is typing, the rest appears at once and the typing ends.
 The click is not intercepted, so you may go on and press a choice.
+If short notice lines (up to 60 characters) are waiting behind it, the same single click shows them one after another and stops before a long message.
 Turning the mouse wheel does not cut it short (because you are only reading back through the text).
 
 `always` stops redrawing per character and reflects the text in the texture all at once.
@@ -4488,14 +4489,17 @@ For the protagonist's and party members' normal attacks and skills, this MOD red
 - If an effect aimed at yourself or allies (a buff or healing) is applied to an enemy, the enemy is removed. If no one remains, the user themself for a self-effect, or all allies for an area effect
 
 Damage to allies that the referee narrates as a counterattack or weapon recoil is kept because it matches the description.
-Actions typed into free input are not touched, since they may be written aimed at allies.
+However, it is held down to the same rate as an enemy's blow (the setting "Enemy blow strength").
+The part that comes back to the user stops at 1 HP, so no one falls to their own recoil.
+Actions typed into free input are not redirected, since they may be written aimed at allies.
+If you cut a party member down through free input, it lands at full strength.
 
 #### Settings
 
 | Item | Default | Meaning |
 | --- | --- | --- |
 | Enemy health | 250% | Multiplied onto enemies' max HP at the start of a battle. 100 is as in the game |
-| Enemy blow strength | 12% | Multiplied onto enemies' blows. Not applied to party members. The higher it is, the tougher it gets |
+| Enemy blow strength | 12% | Multiplied onto enemies' blows, and onto the part of your side's blows that lands on your own side. The higher it is, the tougher it gets |
 | Guarding reduces damage by | 50% | The amount subtracted from damage taken from after you "Guard" until you next act |
 | Level gap counted as fair | 10 | No level-difference multiplier up to here |
 | Level gap of a fearsome foe | 15 | At this difference the whole "fearsome foe multiplier" applies |
@@ -5169,6 +5173,7 @@ With a pricier room, you can do multiple activities for the same room price and 
 | Luxury Room | 3 |
 
 After you finish one activity, while some remain, the choice of activities lines up once more before `Stay longer` (`まだ宿泊する`) and the option to finish the stay.
+Even if you quit the game in the middle of a stay, the rest continues the next time you play.
 The wording and contents are the game's own activities, and all this MOD adds is the rearrangement.
 
 #### 2. The innkeeper remembers regulars
@@ -5442,11 +5447,12 @@ What this adds is only the town you are currently playing in. No facility is wri
 It rebuilds the buildings each time you load, and if you remove the MOD, the town returns to normal.
 Neither the buildings nor the roads leading to them remain.
 
-The records are split into three files.
+The records are split into four files.
 
 | File | Contents |
 | --- | --- |
 | `state\real_estate\<世界名×主人公名>.json` | Contracts (until when, how much, caretaker), the storage contents, and what the office holds |
+| `state\real_estate\<世界名×主人公名>.history.json` | The history of the record above, kept at every save (used when you go back to an earlier save) |
 | `state\modfacility\<世界名×主人公名>.json` | The buildings themselves (name, description, and where on which land they stand) |
 | `state\modnpc\<世界名×主人公名>.json` | The caretaker's actual data (conversation memory, position) |
 
@@ -5457,9 +5463,16 @@ The person standing on the right of the screen is the caretaker, but the stored 
 (when you close the screen, they are copied to the record and removed from the caretaker. If they remained in both, the items would multiply every time you opened it).
 Stored items are removed from the player's belongings, so the game's own save runs at the moment you store them.
 The same goes when money moves (a contract, rent, the reclaim fee): the save runs right after the record is written
-(the record becomes a file immediately, but your money goes into the save only at the next save.
-If you finish without saving, you end up with a house you have not paid for or a deadline that was only extended).
+(the record becomes a file immediately, but your money goes into the save only at the next save).
+If the game ends before that save, the contract, the rent, or the items you moved are undone the next time you load.
 If the payment could not be deducted, no contract is signed and the deadline is not extended.
+
+When you go back to an earlier save, the contracts, the storage, and what the office holds all return to their contents at that save.
+Items you moved within the same day are told apart as well.
+You can also return to the later save after playing on from the earlier one.
+The exception is a save whose contents you edited with an external tool before restoring it; it gets the contents closest to its modification time and day.
+The history exists only from when you started playing with a version that has this feature.
+If you go back to a save older than that, only the contracts and deadlines are adjusted to the day, and the storage contents are left as they are.
 
 > If you remove the MOD, the records remain but the buildings are not built.
 > Items left in the storage are in that record, so they come back if you reinstall the MOD.
@@ -5513,7 +5526,7 @@ If you create two worlds with the same name, they share the same record.
 | The caretaker is not the owner of the building | The `modnpc:` line in the same log. If `is at <土地>/<建物> as the owner` appears, they are in place. If not, look for `WARN modnpc: facility ... not found` (a record of trying to place them before the building was built; they are placed again the next time the screen is built) |
 | `Talk` appears in the house | It should not (you do not talk to the landlord). If it does, the log should have no `modfacility: ... hides` line, meaning the declaration to hide it is not working. `Talk` at inns and shops still appears as before |
 | The storage does not open | The `WARN storage:` line. With `cannot build the holder`, the three ways that were tried and their failures are listed (a sign that a game update changed how the holder is built). `the holder has no inventory dict` is a sign that how belongings are held has changed |
-| Items you stored disappeared the next time you played | Check whether `storage sync` and `save_game complete` appear side by side in the log. The record is `contracts[].storage` in `state\real_estate\<世界名×主人公名>.json` (the root `shared` if you use the one-for-the-world setting) |
+| Items you stored disappeared the next time you played | Check whether `storage sync` and `save_game complete` appear side by side in the log. The record is `contracts[].storage` in `state\real_estate\<世界名×主人公名>.json` (the root `shared` if you use the one-for-the-world setting). If you went back to an earlier save, the `history:` line shows which day's contents were restored and how the number of items changed |
 | Rent is not deducted | The `rent:` line in the same log. Rent is not deducted if no days have passed (no travel and no stay). During a stay at your own house it is postponed with `rent: postponed` and deducted all at once when the stay ends |
 | "Houses & facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
 | The house column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
@@ -6195,8 +6208,10 @@ it touches them only while a match is being prepared (from `Sign up` (`申し込
 
 #### Prize money
 
-The prize money is applied by a multiplier. The original formula itself has not been identified yet (the shape heading toward a plateau has been measured, but
-there are no points for ranks 70 to 90), so it multiplies the amount the game produced.
+The prize money is applied by a multiplier to the amount the game produced.
+For a match where the settings made the opponent stronger than without MODs, the amount is first brought up to what that rank is worth
+(when matched to your level in a weak area, beating a rank 77 opponent paid only the amount for a rank 1 match).
+The amount is not lowered for a match where the opponent was made weaker.
 The on-screen sentence (`報酬として<額>Gを貰った。` (You received <amount>G as a reward.)) is rewritten to the same amount, and
 the difference in money is added only when the sentence could be rewritten (so that the display and your money do not disagree).
 
@@ -6332,7 +6347,7 @@ One file per playthrough (world × protagonist) is placed in `state\player_portr
 | Symptom | Where to look |
 |---|---|
 | The button does not appear | Close the character sheet once and open it again. `out\player_portrait.log` |
-| Pressing it does not redraw | The `skipped:` line in `out\player_portrait.log` (no appearance text, `create_look` unavailable, no English obtained, or another portrait was still being drawn) |
+| Pressing it does not redraw | The one-line notice on the screen ("The portrait could not be redrawn: ...") gives the reason. For details, see the `skipped:` line in `out\player_portrait.log` (no appearance text, `create_look` unavailable, no English obtained, or another portrait was still being drawn) |
 | It was redrawn but the image did not change | Whether `138_fix_character_image_refresh` is installed |
 | Even after redrawing, the same element is missing or the same extra thing is added | Press it while holding Shift to rebuild the tags. `rebuilding look on request` appears in `out\player_portrait.log` |
 
@@ -9240,7 +9255,7 @@ Hana Miyabi: ...An inefficient exchange of praise. There is no correlation betwe
 - If `347_conversation_expressions` is installed, the expressions on the companions' portraits also change to match their lines.
   A companion who spoke gets the expression of that line, and a companion who did not speak in that round returns to the neutral face.
   A companion with no expression portraits stays on the game's own portrait
-- For a companion's character, it uses the game's own settings plus only reads the records of `311_` (the person's current portrait, view of the player) and
+- For a companion's character, it uses the game's own settings and their feelings toward the protagonist (affinity), plus only reads the records of `311_` (the person's current portrait, view of the player) and
   `403_` (relationships among companions), and puts them in. It writes to neither
 - The conversation is the game's own, so it ends the same way as the game's. "Finish Conversation" (`会話を終了する`)
   is displayed as "Finish Party Talk" (`話し合いを終了する`) only while this MOD is active
@@ -9745,7 +9760,6 @@ A generation failure appears in `out\modloader.log` as `generate_item_from_item_
 With a fake app, LLM and equipment slots, it runs through joining, saving and finalizing the record, and the scenes of loading, leaving, shortage and already wearing.
 The answer of `equip` on the 333 side is in step 5 of `tools\tests\test_equipment_slots.py`.
 In the real game, it was checked up to joining, the LLM's reply, the item images, saving of belongings and equipping to the equipment slots (it goes in without opening the equipment slots screen, and remains after a restart).
-If you fought after a load without opening the equipment slots screen, that companion's equipment was not counted in the battle numbers (a bug of `333_`. It has not been checked in the real game since the fix. `VERIFICATION.md` §3.77).
 
 ### `408_visual_changes_based_on_equipment`: Redrawing a portrait adds the look of the equipment
 

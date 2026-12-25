@@ -15,9 +15,20 @@ import threading
 import time
 from typing import List
 
-from instantale_modloader import frames, imagegen, jobs, llm, panels, state, ui
+from instantale_modloader import frames, i18n, imagegen, jobs, llm, panels, state, ui
 # MOD の中に hud という名前の引数が多いので、窓口のモジュールは別名で持つ。
 from instantale_modloader import hud as hud_window
+
+#: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
+t = i18n.translator(__file__)
+
+#: 描き直せなかったときの知らせと、その訳。
+FAILED_TEXT = i18n.mark("（立ち絵を描き直せなかった。{why}）")
+WHY_NO_BACKEND = i18n.mark("画像生成が使えない")
+WHY_NO_LOOK = i18n.mark("主人公の外見の説明が無い")
+WHY_NO_ANSWER = i18n.mark("AI から外見の答えが返ってこなかった")
+WHY_BUSY = i18n.mark("ほかの絵を描いている途中")
+WHY_ERROR = i18n.mark("描いている途中で失敗した")
 
 
 CREATE_LOOK_MODULE = "scripts.llm.llm_manager_character_create"
@@ -429,6 +440,7 @@ def _portrait_shows_player(app, image):
 def apply(ctx):
     write = ctx.logger(LOG_BASENAME, tag="player portrait:")
     schedule = ui.scheduler(ctx, "player portrait")
+    screen = ui.Screen(ctx, write, tag="player portrait")
     store = _store(ctx, write)
     runtime = _runtime()
     # 注入し直したら下ろす。立ったままだとボタンが隠れて押せなくなる。
@@ -453,10 +465,21 @@ def apply(ctx):
             hud = ui.find_hud(app)
             if hud is not None:
                 place_button(hud)
+            why = job.pop("why", None)
+            if why:
+                screen.say(app, t(FAILED_TEXT, why=t(why)))
 
         schedule(refresh)
 
     def run_job(job):
+        """1件描く。描けなかった訳は `job["why"]` に置き、終わった後に画面へ出す（`finish_job`）。"""
+        try:
+            draw(job)
+        except Exception:
+            job["why"] = WHY_ERROR
+            raise
+
+    def draw(job):
         app = job.get("app")
         player = _value(app, "player")
         if app is None or player is None:
@@ -464,14 +487,17 @@ def apply(ctx):
         generator = _generator(backend)
         if generator is None:
             write("skipped: image module unavailable")
+            job["why"] = WHY_NO_BACKEND
             return
         words = _player_look(store, write, app, player,
                              ask=lambda desc: _ask_tags(ctx, write, desc),
                              fresh=bool(job.get("fresh")))
         if not words:
+            job["why"] = WHY_NO_ANSWER if _text(player, "look_description") else WHY_NO_LOOK
             return
         if not _wait_idle(runtime):
             write("skipped: another portrait is still generating")
+            job["why"] = WHY_BUSY
             return
         # 選んだ描き方は、このスレッドの描き方として立てる（描くのは 343。ローダの描き方の窓口）。
         with imagegen.drawing_method(job.get("method") or "txt2img") as method:

@@ -50,6 +50,14 @@ def load_rules():
 rules = load_rules()
 cfg = rules.Config()
 
+print("品の控え")
+kept = {"first": 40, "name": "鉄の剣", "level": 2, "now": 50}
+check("段と名前か値が合えば同じ品", rules.same_item(kept, "鉄の剣", 2, 50) and rules.same_item(kept, "銘つきの剣", 2, 50)
+      and rules.same_item(kept, "鉄の剣", 2, 53))
+check("段が違えば別の品（id の使い回し）", not rules.same_item(kept, "鉄の剣", 0, 50))
+check("名前も値も違えば別の品", not rules.same_item(kept, "革の鎧", 2, 12))
+check("控えが無ければ別の品", not rules.same_item(None, "鉄の剣", 0, 40))
+
 print("幅")
 base = rules.base_range([100, 110, 120], "rare", 1, False, cfg)
 check("rare・1段目は ×1.05 ×1.04", abs(base[0] - 100 * 1.05 * 1.04) < 1e-6 and abs(base[1] - 120 * 1.05 * 1.04) < 1e-6,

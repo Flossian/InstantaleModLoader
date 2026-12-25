@@ -37,8 +37,8 @@
         "en": "Enemy blow strength (%)"
       },
       "note": {
-        "ja": "敵の一撃に掛ける。仲間には掛からない。12 で、ソロはレベル相応の装備では削り負け、一段強い装備で通る。仲間を連れていれば1回の依頼の消耗が3割ほど。上げるほど歯応えが増す",
-        "en": "Scales every enemy blow (allies are untouched). At 12 a solo hero with level-appropriate gear is worn down while one step better gear gets through, and with a companion a quest costs about a third of your health. Raise it for a harder game"
+        "ja": "敵の一撃と、味方の手が味方に当たった分に掛ける。12 で、ソロはレベル相応の装備では削り負け、一段強い装備で通る。仲間を連れていれば1回の依頼の消耗が3割ほど。上げるほど歯応えが増す",
+        "en": "Scales every enemy blow, and any part of your side's blow that lands on your own side. At 12 a solo hero with level-appropriate gear is worn down while one step better gear gets through, and with a companion a quest costs about a third of your health. Raise it for a harder game"
       }
     },
     "GUARD_CUT": {

@@ -103,8 +103,8 @@
 import random
 import time
 
-from instantale_modloader import (arrivals, choices, durations, frames, i18n, llm, loads, quest_ends,
-                                  quest_generation, text_filters, ui)
+from instantale_modloader import (arrivals, choices, durations, frames, i18n, llm, loads, quest_claims,
+                                  quest_ends, quest_generation, text_filters, ui)
 from instantale_modloader import state as state_api
 
 from . import world
@@ -270,8 +270,9 @@ def arrival_note_marks():
 # 他の値は `story_quests` 側の分岐に落ちて `KeyError` になる。
 QUEST_TYPE = "settlement_quest"
 
-# 控えの寿命（秒）。
-# これを過ぎた道中は忘れる（7日）。
+# 控えの寿命（秒。7日）。
+# これを過ぎた控えは、受けられる依頼が残っていなければ忘れる（`stale`）。
+# 実時間だけで決めると、しばらく遊ばなかった人の道が依頼だけ残して切れる。
 PENDING_TTL = 7 * 24 * 3600.0
 
 # 最後の移動を起こしてから控えを外すまでの実時間（秒）。
@@ -364,7 +365,7 @@ def apply(ctx):
     # 道中の控え。
     # 注入し直しても前の層が書いたものを引き継ぐ（`journey.py`）。
     journey = Journey(ctx.state_path(STATE_BASENAME), write,
-                      ttl=PENDING_TTL, move_timeout=MOVE_TIMEOUT)
+                      move_timeout=MOVE_TIMEOUT)
     journey.reload()
 
     state = {
@@ -376,19 +377,43 @@ def apply(ctx):
         "options": None,
     }
 
+    def look(app):
+        """控えを読む前に必ず通す。外から変わっていれば読み直し、いまの周回の控えを選ぶ。
+
+        世界名だけの鍵（v1.15.0 より前の版が書いた控え）と、世界の無い控えも、いまの周回の分として引き継ぐ。
+        """
+        journey.sync()
+        if app is not None:
+            journey.select(world.playthrough_key(app), world.world_key(app), "")
+
+    def stale(app, record):
+        """寿命を過ぎていて、もう受けられる依頼も無い控えか。
+
+        まだ受けていない道・進めている最中の道は、依頼が世界に残っている間は有効（掲示板からいつでも受けられる）。
+        依頼の一覧がまだ無い時点（ロードの途中）では決めない。
+        """
+        if app is None or record.get("stage") == "moving" \
+                or time.time() - float(record.get("at") or 0) <= PENDING_TTL:
+            return False
+        if record.get("stage") not in ("offered", "armed"):
+            return True
+        if not any(ui.quest_stores(app)):
+            return False
+        quest = ui.quest_of(app, str(record.get("quest_id")))
+        return quest is None or ui.quest_status(quest) == ui.QUEST_COMPLETED
+
     def road_of(app, *stages):
-        """いま有効な控え。段階か周回が合わなければ None。
+        """いま有効な控え。段階が合わない・寿命が切れたなら None。
 
         鍵は周回（世界×主人公）。同じ世界で主人公を作り直すと依頼の id が振り直され、
         前の周回の控えが別の依頼を道として扱う。
-        世界名だけの鍵は v1.15.0 より前の版が書いた控えで、同じ世界なら受ける。
         """
+        look(app)
         record = journey.current(stages)
-        if record is None or app is None or not record.get("world"):
-            return record
-        if record.get("world") in (world.playthrough_key(app), world.world_key(app)):
-            return record
-        return None
+        if record is not None and stale(app, record):
+            drop_road(app, "stale record")
+            return None
+        return record
 
     def drop_road(app, why, clear_note=True):
         """道の紐付けを外す。依頼概要に足した一文もここで消す。
@@ -397,12 +422,8 @@ def apply(ctx):
         「クリアすると移動します」が残っていると嘘になる。
         踏破して着いた後（`arrived`）だけは消さない。
         あの一文はその時点では本当だったから。
-
-        取りこぼす場合が1つある: 控えの寿命（`PENDING_TTL`、7日）で消えたとき。
-        その経路は控えを読む前に落とすので、どのクエストの話だったか分からない。
-        7日のあいだ別の依頼も移動も1度もしなければ、
-        という条件なので実際には起きにくい。
         """
+        look(app)
         record = journey.record
         if record is None:
             return False
@@ -505,8 +526,7 @@ def apply(ctx):
             # 前の道が残っていたら、ここで紐付けと一文を外す。
             # 上書きするだけだと、
             # もう移動しない依頼が「移動します」と言い続けることになる。
-            if journey.record is not None:
-                drop_road(app, "replaced by a new road")
+            drop_road(app, "replaced by a new road")
 
             journey.start({
                 "stage": "offered",
@@ -690,6 +710,7 @@ def apply(ctx):
 
     def arrived_check(app):
         """目的地に着いていたら控えを外す（＝日数の切り詰めもここで終わる）。"""
+        look(app)
         record = journey.record
         if record is None or record.get("stage") != "moving":
             return False
@@ -787,7 +808,6 @@ def apply(ctx):
         `when_idle` が待ちきれずに取り消された場合。
         """
         try:
-            journey.sync()
             observe_quest(self)
             arrived_check(self)
             record = road_of(self, "ready")
@@ -799,6 +819,7 @@ def apply(ctx):
                 def go():
                     # 読み直しで入れ物が入れ替わっていることがあるので、
                     # 掴んだ参照ではなく今の控えを見る。
+                    look(self)
                     if journey.record is not None and \
                             journey.record.get("stage") == "arriving":
                         journey.advance("ready")   # depart() が読む段階に戻す
@@ -829,7 +850,6 @@ def apply(ctx):
             app = frames.arg(args, kwargs, "app", 0)
             quest_type = frames.arg(args, kwargs, "quest_type", 1)
             quest_id = frames.arg(args, kwargs, "quest_id", 2)
-            journey.sync()
             record = road_of(app, "offered", "armed")
             if record is not None:
                 # 物語の依頼（`story_quests`）の id は `world.quests` の id と重なる（GAME.md §2.9.1）。種類も見る
@@ -850,7 +870,7 @@ def apply(ctx):
 
     def quest_end_before(call):
         """踏破の前。道中の控えを寄せる（どの依頼が終わるかは窓口が `orig` の前に読む）。"""
-        journey.sync()
+        look(call.app)
 
     def quest_end_after(call):
         """踏破。帰還処理が済んだその場で移動する（ローダの窓口 `quest_ends`。登録は `owner` の後）。
@@ -879,7 +899,7 @@ def apply(ctx):
 
     def quest_retire_before(call):
         """放棄の前。道中の控えを寄せる（放棄する依頼の id は窓口が `orig` の前に読む）。"""
-        journey.sync()
+        look(call.app)
 
     def quest_retire_after(call):
         """放棄。移動しない。危険な道を引き返した、が正しい（ローダの窓口 `quest_ends.on_retire`）。
@@ -938,7 +958,6 @@ def apply(ctx):
         望みを出すが、**この移動を起こしたのはこちら**なので日数はこちらが決め、
         あちらは頭打ちだけを掛ける（決めるのはローダの1か所）。
         """
-        journey.sync()
         observe_quest(app)
         record = road_of(app, "moving")
         if record is None:
@@ -969,29 +988,39 @@ def apply(ctx):
 
     def travels_after_quest(app, quest_id):
         """片付けるとこの道の先へ移動する依頼か（`quest_end` と同じ見分け方）。"""
-        journey.sync()
         record = road_of(app, "offered", "armed")
         return record is not None and (quest_id == record.get("quest_id")
                                        or (quest_id is None and record.get("stage") == "armed"))
 
     durations.declare_quest_travel(owner, travels_after_quest)
 
+    def reserved_quests(app):
+        """道の依頼は主人公だけのもの（窓口 `quest_claims`）。ほかの冒険者に片付けられると、道が開かないまま消える。"""
+        look(app)
+        record = journey.record
+        return [record["quest_id"]] if record is not None and record.get("quest_id") \
+            and record.get("stage") in ("offered", "armed") else ()
+
+    quest_claims.declare_reserved(owner, ctx, reserved_quests)
+
     def new_game_before(call):
         """新しい主人公を始める前に、その世界の前の周回の道を外す（TECH.md §5.4）。
 
-        控えのファイル（`road_travel.json`）は世界を問わず1つなので、ローダの退避が届かない。
+        控えのファイル（`road_travel.json`）は1つで中を鍵で分けているので、ローダの退避が届かない。
         同じ名前で作り直すと周回の鍵が同じになり、前の主人公の依頼の id が新しい依頼を道として扱う。
         外した記録は消さずに `_retired` へ書き残す（`state.retire_entries`）。
         """
         place = getattr(call, "world", None)
         journey.sync()
-        record = journey.record
-        if not place or record is None or not state_api.key_in_world(record.get("world"), place):
+        gone = {key: record for key, record in journey.roads.items() if state_api.key_in_world(key, place)}
+        if not place or not gone:
             return
-        if state_api.retire_entries(ctx.state_dir, place, STATE_BASENAME, {"pending": record},
+        if state_api.retire_entries(ctx.state_dir, place, STATE_BASENAME, {"roads": gone},
                                     write=write) is None:
             return
-        journey.drop("a new protagonist started in {!r}".format(place))
+        for key in gone:
+            journey.select(key)
+            journey.drop("a new protagonist started in {!r}".format(place))
 
     loads.on(owner + ":new_game", ctx, (loads.NEW_GAME,), before=new_game_before, write=write)
     # 依頼の終わり（踏破）はローダの窓口が1枚だけ包む（前後の処理は上の `quest_end_before` / `quest_end_after`）。
@@ -1007,7 +1036,6 @@ def apply(ctx):
         普通に徒歩・馬車で移動してしまったなら、その道はもう関係が無い。
         `depart` が組み立てる移動は `state["departing"]` が立っている間に来るので捨てない。
         """
-        journey.sync()
         if not state["departing"] and road_of(call.app) is not None:
             drop_road(call.app, "the player travelled by other means "
                       "(mode={!r})".format(call.mode))

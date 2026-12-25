@@ -141,6 +141,7 @@ MOD が所有する NPC と施設は `modnpc`（[§5.7](modnpc.md)）と `modfac
 | 1項目を、辞書のキーか属性かによらず読み書きする | `frames.field` / `set_field` / `attr`（存在しなければ `MISSING`） | [§5.2](frames.md) |
 | 文字列として読む、指定の長さに切り詰める | `frames.text_of` / `short` | [§5.2](frames.md) |
 | 数値の判定と変換 | `frames.is_number` / `to_number` | [§5.2](frames.md) |
+| LLM が書いた短い事実が、保存済みの事実の言い換えかを判定する（新しい漢字・固有名詞・数を含む文は別の事実とみなす。LLM は呼び出さない） | `facts.restates(text, known)` / `facts.same(text, held)` | |
 | 位置引数とキーワード引数のどちらでも渡される引数を読む・差し替える | `frames.arg` / `replace_arg` | [§5.2](frames.md) |
 | 呼び出し元が MOD かの判定 | `frames.mod_caller` / `passes_to_orig` | [§5.2](frames.md) |
 | 書式文字列に値を埋め込む（未定義の名前はそのまま残す） | `frames.safe_format`。通貨の表記も置き換えるなら `ui.fill_template` | [§5.2](frames.md) / [§5.1.3](ui.md#513-用途別の一覧) |

@@ -107,4 +107,8 @@ Besides `app`, a `World` instance can also be passed.
 In a hook on `World.__init__`, `app.world` does not exist yet, so pass the `World` instance.
 When there is no `app.world` in the middle of a load, the date is obtained from `world_dict["world_data"]`.
 
-<!-- ja-source: 0=da39a3ee5e 1=572da8bd73 2:3.3.2=ac61849337 3:3.3.3=e580d10685 4=efedeb74ad 5=b2fb55caac 6=d89e1217f5 7=0bec94ec3c 8:5.6=82df33ceea -->
+Before the world is built (`before` of `loads`), `app.world` is still the previous world.
+Get the date of the save being loaded by passing the save dict: `ui.save_day(call.save_data)`.
+A MOD that keeps dated records in its own file removes the records later than this date (for when a save with an earlier date is loaded).
+
+<!-- ja-source: 0=da39a3ee5e 1=572da8bd73 2:3.3.2=ac61849337 3:3.3.3=e580d10685 4=efedeb74ad 5=b2fb55caac 6=d89e1217f5 7=0bec94ec3c 8:5.6=7108d1dee6 -->

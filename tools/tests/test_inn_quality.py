@@ -843,6 +843,25 @@ app.fail_save = False
 app.save_game()
 check("failed save: written with the next save", record_of(ctx).get("10", {}).get("stays") == 1,
       record_of(ctx))
+# 宿泊の途中で起動し直しても、残りの活動が続く（控えは宿の主の記録と同じファイル）。
+stay(app, "luxury_suite")
+app.press("訓練する")
+app.save_game()
+check("resume: the save notes what is left",
+      record_of(ctx)[module.STAY_KEY] == {"quality": "luxury_suite", "left": 2}, record_of(ctx))
+_store = getattr(sys, module.STORE_ATTR)["state"]
+_store.update(stay=None, menu=None)            # 起動し直した形。`sys` の控えは残らない
+sys.modules["__main__"].World()
+app.save_game()                                # 画面が組まれる前の保存でも消えない
+check("resume: a save before the first screen keeps the note", module.STAY_KEY in record_of(ctx))
+app.refresh_choice_buttons()                   # 保存されていたボタンが画面に戻る
+app.press("休養をとる")
+check("resume: activities again after loading", {"訓練する", "休養をとる"} <= set(app.labels()), app.labels())
+app.press("訓練する")
+check("resume: no more than the room allows", app.labels() == ["まだ宿泊する", "宿泊を終える"], app.labels())
+app.save_game()
+check("resume: the note is gone when nothing is left", module.STAY_KEY not in record_of(ctx), record_of(ctx))
+app.press("宿泊を終える")
 app.autosave = True
 
 # ---------------------------------------------------------------- 周回の鍵

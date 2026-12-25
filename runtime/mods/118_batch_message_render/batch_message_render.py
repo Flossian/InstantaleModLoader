@@ -64,6 +64,10 @@ WINDOW_ATTR = "_instantale_batch_render_touch"
 # 本文の覆いの板（`set_cover`）を、置いた先の scroll に持たせる属性。
 COVER_ATTR = ui.MOD_WIDGET_PREFIX + "batch_render_cover"
 
+# 1回のクリックで続けて出す短い行の長さ（字）。
+# MOD の知らせは何行も続けて流れ、1行ごとに押すことになっていた。長い本文は1つずつ止める。
+SHORT_LINE = 60
+
 # 「この本文はもう画面に出ているか」を見るのに使う先頭の文字数（`watch_after_skip`）。
 PROBE_CHARS = 8
 
@@ -970,7 +974,21 @@ def apply(ctx):
             # 打ち切りの最中に次の本文が始まっていたら、そちらの帳簿が入っている。
             # 消すと次の本文が打ち切れず、色も付かなくなる。
             store["stream"] = None
+        if store.get("carry", 0) > 0 and frames.attr(app, "is_adding_text") is False:
+            schedule(lambda *_: start_next(app))
         return None
+
+    def start_next(app):
+        """同じクリックで続けて出す短い行を、ゲームの順番待ちの確認（1秒おき）を待たずに始める。
+
+        呼ぶのはゲームがその確認で呼ぶ `process_text_queue` そのもの。
+        打ち出し中か、待っている本文が無ければ呼ばない。
+        """
+        try:
+            if frames.attr(app, "is_adding_text") is False and frames.attr(app, "to_add_text_list", None):
+                app.process_text_queue(0)
+        except Exception:
+            ctx.log_exc("batch message render: could not start the next line")
 
     def continue_stream(orig, app, dt, context, index):
         """1文字ぶんの続きの呼び出し。捨てる・そのまま通す・打ち切る、の三択。"""
@@ -998,6 +1016,16 @@ def apply(ctx):
             return orig(app, dt, context, index)
         return finish_stream(orig, app, dt, context, index, stream)
 
+    def short_lines_waiting(app):
+        """いまの本文の後ろに続けて待っている短い行の数（`SHORT_LINE` 字以下。長い本文の手前で止める）。"""
+        waiting = frames.attr(app, "to_add_text_list", None)
+        count = 0
+        for text in list(waiting)[1:] if isinstance(waiting, list) else []:
+            if not isinstance(text, str) or len(text) > SHORT_LINE:
+                break
+            count += 1
+        return count
+
     def on_screen_touch(_window, touch):
         """画面のどこかが押された。打ち出し中なら打ち切りの合図にする。
 
@@ -1015,6 +1043,7 @@ def apply(ctx):
             stream = store.get("stream")
             if isinstance(stream, dict):
                 stream["skip"] = True
+                store["carry"] = short_lines_waiting(stream["app"])
         except Exception:
             ctx.log_exc("batch message render: could not accept the click")
 
@@ -1070,7 +1099,14 @@ def apply(ctx):
         if BATCH_MODE == "always" and callable(
                 frames.attr(self, "add_text_immediately")):
             return show_at_once(orig, self, dt, context, state)
-        return begin_stream(orig, self, dt, context, index, state, guard=guard)
+        carry, store["carry"] = store.get("carry", 0), 0
+        result = begin_stream(orig, self, dt, context, index, state, guard=guard)
+        stream = store.get("stream")
+        if carry > 0 and len(context) <= SHORT_LINE and isinstance(stream, dict):
+            # 押したときに待っていた短い行は、同じ1回のクリックで続けて出す
+            stream["skip"] = True
+            store["carry"] = carry - 1
+        return result
 
     @ctx.wrap("scripts.hud.new_hud:InstanTaleHUD.update_display_text",
               required=False, safe=True)

@@ -34,7 +34,7 @@ External MODs may use the following four kinds.
 |---|---|
 | The `ctx` passed to `apply(ctx)` | [§3.1](mod-basics.md) / [§3.6](lifecycle.md#36-one-time-initialization-ctxon_ready) / [§3.8](settings.md#38-settings-that-can-be-changed-from-the-gui-ctxconfig) / [§3.11](files.md) |
 | The keys of `mod.json` | [§3.1](mod-basics.md) / [§3.2](load-order.md#32-application-order) / [§3.8](settings.md#38-settings-that-can-be-changed-from-the-gui-ctxconfig) / §3.9 / [§3.12](settings.md#312-a-settings-screen-bundled-with-a-mod-tool) |
-| Shared modules: `ui` / `frames` / `llm` / `state` / `jobs` / `modnpc` / `modfacility` / `prices` / `sounds` / `imagegen` / `npcs` / `saves` | [§5](../TECH.md#5-shared-parts) |
+| Shared modules: `ui` / `frames` / `llm` / `state` / `jobs` / `modnpc` / `modfacility` / `prices` / `sounds` / `imagegen` / `npcs` / `saves` / `facts` | [§5](../TECH.md#5-shared-parts) |
 | Integration APIs whose usage is written (listed below) | [§3.2.3](shared-code.md) / [§3.3](load-order.md#33-when-several-mods-modify-the-same-processing) |
 
 The integration APIs:
@@ -87,4 +87,4 @@ As the default, it makes exceptions harder to notice, so it is introduced togeth
 | The range of guaranteed compatibility is defined in writing | Without it, the loader's author changes something as an internal change, and MODs that were using it stop working |
 | MODs declare the loader API number but not the game's version | The game's version cannot be obtained reliably, and whether the targets a MOD depends on exist can be determined at run time (`UNRESOLVED`). The loader API number can be obtained reliably, and a change in meaning, such as a changed default, cannot be detected with `hasattr` |
 
-<!-- ja-source: 0=da39a3ee5e 1:3.9=8f8a703c31 2=0180384986 3=ab6c790d16 4=a32908b38f 5=9cf34e8da1 6=819149d2c3 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.9=8f8a703c31 2=0180384986 3=c6955b1b33 4=a32908b38f 5=9cf34e8da1 6=819149d2c3 -->
