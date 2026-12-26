@@ -1,0 +1,15 @@
+{
+  "entry": "place_names.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "More varied place names in new worlds",
+    "ja": "新しい世界の地名の偏りを減らす"
+  },
+  "description": {
+    "en": "The game asks the AI to name towns without giving it anything to work from, so world after world ends up with the same words. When you create a world, the sound of its names is taken from your overview, or drawn at random when the overview gives no hint, and each town gets something of its own to be named after. Works on worlds created from now on, in Japanese only.",
+    "ja": "街の名前が、どの世界でも「灰」「鐘」「霧」のような似た言葉に偏るのを減らす。世界を作るとき、名前の響きを世界の概要に合わせ、概要から決まらなければ抽選する。街ごとに違う言葉も割り当てる。これから作る世界に効き、日本語表示だけに対応する。"
+  },
+  "version": "1",
+  "author": "R01/Flossian"
+}
