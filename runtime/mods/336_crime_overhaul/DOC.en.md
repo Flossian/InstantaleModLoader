@@ -17,8 +17,8 @@ Each feature can be turned OFF individually in the settings.
 | Underworld jobs | Take underworld jobs paying 5 to 10 times as much from the `Underground Request Board` (`裏の依頼掲示板`) at an underworld office |
 | Outlaws for hire | At an underworld office, hire runaways, syndicate members, and professionals. On the underworld jobs they specialize in, you are wanted less |
 | Bribing guards | When a guard spots you, you can press money into their hand and get let go |
-| Companion reactions | When you commit a crime, companions who were there tell you what they think later. If you cannot come to terms, they may leave |
-| When you are caught | Before the trial, you are separated from your companions, and the party disbands |
+| Companion reactions | When you commit a crime, companions who were there tell you what they think later. If you cannot come to terms, they may leave. Can be turned off in the settings |
+| When you are caught | Before the trial, you are separated from your companions, and the party disbands. Can be turned off in the settings |
 | Trial overhaul | A plea message, a lawyer, a plea deal, a bribe, mitigating circumstances, and acquittal depending on your plea |
 | Jailbreak | While serving a sentence, build up preparations and break out of the cell by fighting the guards |
 | Cellmate | At the start of a sentence, a prisoner enters your cell. If you become close, they help in the jailbreak and can be hired after release |
@@ -356,7 +356,13 @@ You can hire someone who left with a grievance again.
 However, that person decides whether to agree by their own personality and feelings.
 After a refusal, the answer stays the same until something changes, such as atoning for the crime, a rise in affinity, or the passing of days.
 
-With "How companions react to your crimes" in the settings, you can choose "Off", "May leave", or "May turn on you" (default).
+"How companions react to your crimes" in the settings decides how far this goes.
+
+| Setting | They speak to you | They leave | They turn on you in a showdown |
+|---|---|---|---|
+| Off | No | No | No |
+| May leave | Yes | Yes | No |
+| May turn on you (default) | Yes | Yes | Yes |
 
 ## When you are caught
 
@@ -367,6 +373,7 @@ You were separated from 〈companion's name〉, and the party disbanded.
 ```
 
 - Companions return to the place where they were hired. They do not return even if you are acquitted or leave prison, so go and hire them again
+- With "Part from your companions when arrested" OFF in the settings, the party does not disband
 - Only your cellmate fights with you in the jailbreak, and only the person who guided you accompanies you in the escape from the execution ground
 - While you are in prison, the contract of a rented house (`330_real_estate`) is terminated
 
@@ -460,4 +467,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=e5738b2d78 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=ec5a1d24fe 12=f0feabc211 13=0e5d52b7c9 14=6fac861d94 15=6bb4d57ce1 16=71a3341b36 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->
+<!-- ja-source: 0=da39a3ee5e 1=85f47d7686 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=ec5a1d24fe 12=f0feabc211 13=0e5d52b7c9 14=6fac861d94 15=de69fbfd43 16=30095ff168 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->
