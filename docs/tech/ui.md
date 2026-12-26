@@ -187,7 +187,7 @@ schedule(fn) / schedule(fn, delay=0.5)
 | 関数・定数 | 動作 |
 |---|---|
 | `quest_ids(app)` / `quest_of(app, id)` | 依頼の id の一覧 / 依頼 |
-| `story_quest_of(app, id)` | 物語の依頼。街の依頼とは別の辞書にあり、id が街の依頼と重複する |
+| `story_quest_of(app, id)` | ストーリークエスト。街の依頼とは別の辞書にあり、id が街の依頼と重複する |
 | `current_quest_id(app)` | 進行中の依頼の id。依頼中でなければ None |
 | `quest_value(quest, 名前, default)` | 依頼の項目を1つ取得する |
 | `quest_status(quest)` | `config['status']`。取得できなければ None。値は `QUEST_COMPLETED` / `QUEST_INCOMPLETE` |

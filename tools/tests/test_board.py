@@ -5,7 +5,7 @@
 
   出さない依頼 … 登録した MOD の答えを合わせる
   事情         … 誰も置いていなければ倍率 1.0 と空の行。倍率は掛け、日数は少ないほう、ほかは後の登録。行は並べる
-  物語の依頼   … 街の依頼と id が重なるので、登録も聞き方も分ける
+  ストーリークエスト   … 街の依頼と id が重なるので、登録も聞き方も分ける
   一覧         … 出している MOD の辞書に持ち主を足して返す。出していなければ None
   差し替え     … withdraw で4つとも下げる。用済みの世代と、投げた・形の違う答えは数えない
 """
@@ -84,10 +84,10 @@ def main():
     check("投げた登録は何も置かない", board.notes(app, "7") == got)
     check("投げた理由を残す", any("broken" in row for row in board._store()["errors"]), board._store()["errors"])
 
-    check("街の依頼の登録は、id の同じ物語の依頼には聞かない", board.notes(app, "7", story=True) == plain,
+    check("街の依頼の登録は、id の同じストーリークエストには聞かない", board.notes(app, "7", story=True) == plain,
           board.notes(app, "7", story=True))
     board.declare_notes("jobs", first, lambda a, q: {"stamina": 9}, story=True)
-    check("物語の依頼は、その登録だけに聞く", board.notes(app, "7", story=True)["stamina"] == 9 and board.notes(app, "7") == got,
+    check("ストーリークエストは、その登録だけに聞く", board.notes(app, "7", story=True)["stamina"] == 9 and board.notes(app, "7") == got,
           board.notes(app, "7", story=True))
 
     board.declare_listing("jobs", first, lambda a: {"title": "裏", "search": "探す"})

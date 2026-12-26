@@ -345,4 +345,4 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 | An adventurer who should be in the list does not show under "Choose a rival" | Companions, the dead, and people away on a journey or resting are not shown |
 | No one appears after picking another rival | If all adventurers have been dropped, the log says `no adventurer is left to choose` and you stay without a rival. Name one under "Choose a rival" to bring them back |
 
-<!-- ja-source: 0=da39a3ee5e 1=2e978d1793 2=1de7a0f8ce 3=af375d9f0c 4=b8eb6ce83e 5=1b9ec74f79 6=afb2f12cc7 7=24c4b6d7c4 8=04dfcd552b 9=f53dfaf316 10=585efe5b31 11=2e3f7d179f 12=4498ee444a -->
+<!-- ja-source: 0=da39a3ee5e 1=2e978d1793 2=e1e4c8cca2 3=af375d9f0c 4=b0cfd9713d 5=1b9ec74f79 6=afb2f12cc7 7=24c4b6d7c4 8=04dfcd552b 9=f53dfaf316 10=585efe5b31 11=2e3f7d179f 12=4498ee444a -->

@@ -110,7 +110,7 @@
 （クリア回数と素の難易度）。ここが消えると進みが戻る ―
 `state/` の約束どおり（TECH.md §3.11）。
 
-物語の依頼は、受注の直前に土地を寄せ直さず（その土地は掲示板を開いた時点で寄せ直してある）、
+ストーリークエストは、受注の直前に土地を寄せ直さず（その土地は掲示板を開いた時点で寄せ直してある）、
 クリア回数にも数えない（`quest_choice` と `story_reason`。VERIFICATION.md §3.38）。
 控えの鍵は周回（世界×主人公。`WorldStore.playthrough`）。
 世界名だけの控えは、見つかったときに遊んでいる主人公の周回へ移す（ローダの `adopt`）。
@@ -147,7 +147,7 @@ DIFFICULTY_CEILING = 100
 #: 他の値は `story_quests` 側の分岐に落ちるので、同じ id でも別の依頼を指す。
 SETTLEMENT_QUEST_TYPE = "settlement_quest"
 
-#: 依頼の辞書の `quest_type` 欄で、物語の依頼に付く値（上の引数とは別の語彙）。
+#: 依頼の辞書の `quest_type` 欄で、ストーリークエストに付く値（上の引数とは別の語彙）。
 STORY_QUEST_FIELD = "story_quest"
 
 # GUI から変えられる値（同じ名前と既定値が mod.json にもある。TECH.md §3.8）。
@@ -475,11 +475,11 @@ def apply(ctx):
             return after > before
 
     def story_reason(app, quest):
-        """物語の依頼なら数えない理由の文、通常依頼なら None。
+        """ストーリークエストなら数えない理由の文、通常依頼なら None。
 
-        物語の依頼はセーブで `quest_type: 'story_quest'` を持つ（実セーブ7本。1件だけ欠けていた）。
+        ストーリークエストはセーブで `quest_type: 'story_quest'` を持つ（実セーブ7本。1件だけ欠けていた）。
         欠けていても、id が通常依頼の一覧に無ければ通常依頼ではない。
-        id だけで決めないのは、物語の依頼の id（0〜4）が通常依頼の id と重なるため。
+        id だけで決めないのは、ストーリークエストの id（0〜4）が通常依頼の id と重なるため。
         """
         kind = ui.quest_value(quest, "quest_type", None)
         if kind == STORY_QUEST_FIELD:

@@ -9,7 +9,7 @@
   * 依頼中の戦闘の後（`quest_battle_log_summarizer`、ボスの `quest_boss_battle_log_summarizer`、
     ボスから逃げたときの `quest_boss_battle_escaped_log_summarizer`）
     … 戦闘は終わっていて、戻す選択肢が無い
-  * 依頼からの帰還（`quest_summarizer` と、物語の依頼の2つ） … 報酬を払った後なので、押し直すたびにまた払われる
+  * 依頼からの帰還（`quest_summarizer` と、ストーリークエストの2つ） … 報酬を払った後なので、押し直すたびにまた払われる
   * 会話の終わり（`conversation_resolver`） … 毎回失敗する会話（内容の拒否など）から出られない。
     押し直せば済む失敗もあるので、同じ相手で続けて `RESOLVER_TRIES` 回失敗したときだけ答える
 
@@ -94,7 +94,7 @@ def boss_over(exc, args, kwargs):
 
 
 def quest_done(exc, args, kwargs):
-    """帰還の要約の代わり。物語の依頼では、次の噂に次の依頼の概要をそのまま使う。"""
+    """帰還の要約の代わり。ストーリークエストでは、次の噂に次の依頼の概要をそのまま使う。"""
     quest = _arg(args, kwargs, "quest_data", 0)
     party = _arg(args, kwargs, "party", 2)
     title = quest.get("quest_title") if isinstance(quest, dict) else frames.attr(quest, "quest_title", None)

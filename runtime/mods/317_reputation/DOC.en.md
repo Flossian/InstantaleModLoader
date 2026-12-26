@@ -166,4 +166,4 @@ The keys and order are an agreement across MODs, so they are fixed on the assump
 | It becomes the same name even after redrawing | The same reputation tends to produce the same associations. Press again, or change the cap or "Randomize epithet length" and it will scatter |
 | Conversations feel heavier | This MOD does not call the LLM during conversations. Compilation runs in a separate thread, and the prompt and response remain in `mod_reputation_compile` / `mod_reputation_epithet` under `output_data\` |
 
-<!-- ja-source: 0=da39a3ee5e 1=beff208526 2=ebb76a2c76 3=513512ec94 4=1344c46a43 5=4e19961814 6=ba548d441f 7=0b31cb36c9 8=83b5e4d88f 9=0c659f8482 -->
+<!-- ja-source: 0=da39a3ee5e 1=ee3dace6c0 2=f143493d39 3=80e204d93f 4=1344c46a43 5=4e19961814 6=ba548d441f 7=0b31cb36c9 8=83b5e4d88f 9=0c659f8482 -->

@@ -5,7 +5,7 @@
 
   決まり … 手ごわさの段、減るスタミナ、依頼人の言葉の分け方と囲み方、絵を探す順、外へ出るパスを断る
   画面   … 偽のゲームで、掲示板の一覧が並ぶと開く・選ぶ・受ける（受注の選択肢まで続けて押す）・探す・×で「やめる」を押す・
-           一覧でなくなると閉じる・物語の依頼は別の表から引く
+           一覧でなくなると閉じる・ストーリークエストは別の表から引く
   裏     … MOD だけの一覧（窓口 `board.listing`）では題・探すボタン・倍率・「やめる」を読み分ける
   絵     … 絵の無い行き先を選んだ依頼から1枚ずつ描き（途中で選び直せば、次はその依頼）、描けたら描き直す。描けなければ止める。離れたら残りは描かない
   探す   … 生成の間も画面を開いたまま「生成中」を出し、一覧が戻ると増えた依頼を選ぶ。受ける・探すは受け付けず、閉じれば開き直す
@@ -210,8 +210,8 @@ def test_guild():
           guard["tags"] == [("街の出来事: 襲来（悪化）", "loss"), ("剣士が狙っている", "loss")]
           and guard["urgent"]["note"] == "悪くなる", guard["tags"])
     check("画像生成の部品が無ければ絵は無し", not wolf["picture"] and not wolf["drawing"])
-    check("物語の依頼は別の表から引く", story["difficulty"] == 14 and story["tags"] == [("物語", "gold")], story)
-    check("物語の依頼も、減るスタミナを窓口に聞く", story["cost"] == 7, story["cost"])
+    check("ストーリークエストは別の表から引く", story["difficulty"] == 14 and story["tags"] == [("物語", "gold")], story)
+    check("ストーリークエストも、減るスタミナを窓口に聞く", story["cost"] == 7, story["cost"])
     check("報酬と手ごわさと減るスタミナ", (wolf["reward"], wolf["danger"], wolf["cost"]) == ("2,500G", "even", 5),
           (wolf["reward"], wolf["danger"], wolf["cost"]))
     check("探すだけが点線の枠（やめるは出さない）", [(row["text"], row["plus"]) for row in win.model["others"]]

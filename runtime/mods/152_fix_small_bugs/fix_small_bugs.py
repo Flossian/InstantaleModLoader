@@ -16,7 +16,7 @@
 その修正だけ当てなくなる（MOD ごとの `"superseded"` に当たる。TECH.md §3.2.5）。
 """
 from . import (busy_dots, enemy_panel, epilogue_screen, facility_numbering, injury_after_load, missing_portrait,
-               shop_shelf, world_alias, world_list)
+               shop_shelf, story_quest_kind, world_alias, world_list)
 
 #: 当てる順の (ログに出す名前, モジュール, ゲーム本体が取り込んだ版。まだなら None)。
 FIXES = (
@@ -29,6 +29,7 @@ FIXES = (
     ("world alias", world_alias, None),
     ("epilogue screen", epilogue_screen, None),
     ("missing portrait", missing_portrait, None),
+    ("story quest kind", story_quest_kind, None),
 )
 
 

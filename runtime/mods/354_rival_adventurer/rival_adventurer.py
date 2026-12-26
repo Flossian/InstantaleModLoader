@@ -360,7 +360,7 @@ def apply(ctx):
     def cleared_count(app):
         """プレイヤーが片付けた掲示板の依頼の数（`world.quests` の `completed`）。
 
-        物語の依頼・会話から作った依頼・掲示板に出さない依頼（窓口 `board`）は数えない（DOC.md「決まり」）。
+        ストーリークエスト・会話から作った依頼・掲示板に出さない依頼（窓口 `board`）は数えない（DOC.md「決まり」）。
         """
         skip = conversation_quests(app) | quest_board.kept_off(app)
         return sum(1 for quest_id, quest in live_quests(app).items()
@@ -373,10 +373,10 @@ def apply(ctx):
         return quest_board.kept_off(app) | quest_claims.reserved(app)
 
     def is_story(app, quest):
-        """物語の依頼か（`318_` の `story_reason` と同じ見分け方）。
+        """ストーリークエストか（`318_` の `story_reason` と同じ見分け方）。
 
-        物語の依頼は別の表にあり、id（0〜4）が掲示板の依頼と重なる。
-        種類の項目が欠けた物があるので、id が掲示板の依頼の一覧に無いときも物語の依頼とみなす。
+        ストーリークエストは別の表にあり、id（0〜4）が掲示板の依頼と重なる。
+        種類の項目が欠けた物があるので、id が掲示板の依頼の一覧に無いときもストーリークエストとみなす。
         """
         if quest is None:
             return False
@@ -406,7 +406,7 @@ def apply(ctx):
     def open_quests(app, area_id, bucket):
         """その土地でライバルが狙える依頼 `[(id, 難易度)]`。
 
-        掲示板に出る条件（その土地の依頼で未完了）から、物語の依頼・隠した依頼・
+        掲示板に出る条件（その土地の依頼で未完了）から、ストーリークエスト・隠した依頼・
         プレイヤーが受けている依頼・会話から作った依頼・ライバルが片付けない依頼（`not_for_rivals`）を除く。
         """
         taken = rivalry.taken_of(bucket)
@@ -1499,7 +1499,7 @@ def apply(ctx):
         ライバルがまだ居なければ抽選する。
 
         どの依頼が終わるのかは窓口が `orig` の前に読んである（終わった後は片付いている）。
-        物語の依頼は、id が掲示板の依頼と重なるので、狙い・しくじり・勝負のどれとも突き合わせない
+        ストーリークエストは、id が掲示板の依頼と重なるので、狙い・しくじり・勝負のどれとも突き合わせない
         （ライバルを抽選するきっかけにはなる）。
         掲示板に出さない依頼（`call.memo`）は、勝負の1件に数えない。
         """

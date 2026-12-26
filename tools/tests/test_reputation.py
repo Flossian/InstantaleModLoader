@@ -18,7 +18,7 @@
   二つ名   … 世界に1つ。質的な変化（評判の立つ土地の増減・手配の反転・
             行いの倍増）のときだけ編み直す。頼み文にいままでの名を渡し、
             据え置きを既定にする。本人の名前の写しは受けない
-  名声    … 依頼・物語の依頼・闘技場を難易度の2乗で数える。悪名は手配が重くなった分の累計で減らない。
+  名声    … 依頼・ストーリークエスト・闘技場を難易度の2乗で数える。悪名は手配が重くなった分の累計で減らない。
             名声＋悪名と土地の数が線に届くまで二つ名を出さない。線を越えた土地に呼び名を付ける。
             評判の画面の中身と、MOD 用のボタンの一覧の行
   長さ    … brief は1文、detailed は3文まで。字数でも頭打ちになる
@@ -760,7 +760,7 @@ def run():
                             "difficulties": [24, 19, 23, 21]}) == 19)
     check("依頼の難易度が分からない土地の余りの成した事は数えない",
           module.area_fame({"achievements": 2, "difficulties": []}) == 0)
-    check("物語の依頼は2倍",
+    check("ストーリークエストは2倍",
           module.area_fame({"story_difficulties": [25]}) == 50)
     check("闘技場は破った相手の格ごとに、同じ格の依頼の ¼ で数える",
           module.area_fame({"arena_ranks": [30, 44]}) == 28)
@@ -862,7 +862,7 @@ def run():
     finally:
         module.EPITHET_FAME, module.EPITHET_MIN_LANDS, module.LAND_NAME_FAME = saved
 
-    # -- 素材（依頼の帰属・物語の依頼・闘技場） --
+    # -- 素材（依頼の帰属・ストーリークエスト・闘技場） --
     split = make_app(quests={"1": dict(quest("3", "峠の護送", difficulty=10),
                                        quest_area_id="7")})
     stats_s = material.survey(split)
@@ -880,12 +880,12 @@ def run():
         "current_phase": 4, "enemy_data": {"0": {"data": {"rank": 30}}, "2": {"data": {"rank": 44}},
                                            "4": {"data": {"rank": 58}}}})})}
     stats_g = material.survey(saga)
-    check("果たした物語の依頼を土地に数える（果たしていない節は数えない）",
+    check("果たしたストーリークエストを土地に数える（果たしていない節は数えない）",
           stats_g["3"]["story_difficulties"] == [14] and stats_g["7"]["story_difficulties"] == [],
           stats_g)
     check("闘技場は勝った試合の相手の格だけを数える（次の相手は数えない）",
           stats_g["3"]["arena_ranks"] == [30, 44], stats_g["3"])
-    check("物語の依頼と闘技場の勝ちも行いの件数に入る",
+    check("ストーリークエストと闘技場の勝ちも行いの件数に入る",
           stats_g["3"]["deeds"] == 2 + 1 + 2, stats_g["3"])
     fresh_win = make_app()
     fresh_win.world.areas["3"].nodes = {"1": Node({"5": Facility("colosseum", "灰の闘技場", {
@@ -894,13 +894,13 @@ def run():
           material.survey(fresh_win)["3"]["arena_ranks"] == [30, 44],
           material.survey(fresh_win)["3"])
     item_g = material.gather(saga, "3")
-    check("評判の素材に物語の依頼と闘技場の戦績が載る",
+    check("評判の素材にストーリークエストと闘技場の戦績が載る",
           item_g["story"] == ["霧の境界の捕食者"]
           and item_g["arena"] == {"name": "灰の闘技場", "wins": 2, "top_rank": 44}, item_g)
     prompt_g = module.build_messages(item_g, "旅人リン")[0]["content"]
-    check("頼み文に物語の依頼と闘技場の戦績が載る",
+    check("頼み文にストーリークエストと闘技場の戦績が載る",
           "霧の境界の捕食者" in prompt_g and "灰の闘技場で2勝" in prompt_g, prompt_g)
-    check("闘技場も物語の依頼も無ければ印は版5と同じ",
+    check("闘技場もストーリークエストも無ければ印は版5と同じ",
           material.fingerprint(material.gather(make_app(), "3"))
           == material.fingerprint({k: v for k, v in material.gather(make_app(), "3").items()
                                    if k not in ("story", "arena")}))

@@ -196,7 +196,7 @@ class Reckoning(showdown.Story):
     def options(self, app, row):
         if row["data"].get("last"):
             return [(t(FIGHT_LAST), showdown.fight)]
-        found = [(t(showdown.FIGHT_LABEL), showdown.fight)]
+        found = super(Reckoning, self).options(app, row)      # 「受けて立つ」はローダの文言
         if not row["data"].get("broken"):
             found += [(t(PROMISE), self.promise), (t(SURRENDER), self.surrender)]
         return found

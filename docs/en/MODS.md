@@ -424,7 +424,7 @@ In the story text, the following line appears after the referee's text.
 
 ### `152_fix_small_bugs`: Small bug fixes
 
-Fixes nine small bugs in the game.
+Fixes ten small bugs in the game.
 None of them changes how the game plays, so there are no settings.
 
 | What is fixed | Without the MOD | This MOD |
@@ -438,6 +438,7 @@ None of them changes how the game plays, so there are no settings.
 | What you do in a generated town gets into `world_data.json` | After you arrive at a town for the first time, what you do there until you reload (conversation records, relationships and so on) gets into `world_data.json` as well as `savedata.json`. A new protagonist made in the same world starts from it | It does not. `world_data.json` keeps only what the town was when it was generated |
 | The screen after an epilogue | If you finish a citizenship epilogue, return to the title and start another life without closing the game, the previous protagonist's screen stays in front | The new protagonist's screen is shown |
 | A person with no portrait | If the game shows a person whose portrait is not ready yet, it can crash | It does not crash. The portrait area is empty, and the portrait appears when the person is shown after it is ready |
+| A story quest loaded partway | If you load a save in the middle of a story quest, the game treats it as a town quest. Even after you complete it and return, the story quest stays incomplete | It is treated as a story quest, and completing it moves the story forward |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
 
@@ -458,11 +459,23 @@ Which body part lowers which ability score can be seen in the health status pane
 
 #### Facility numbers
 
-The overlapping numbers do not cause a visible problem during play (the game keeps facilities separately for each area).
+Overlapping numbers normally cause no visible problem (the game keeps facilities separately for each area).
+The exception is loading a save in the middle of a quest in a dungeon whose numbers overlap.
+Your current location can become a place in another dungeon that has the same number.
+While it is wrong, the go-on choice of `414_quest_dungeon_route` does not appear either.
+The location is correct again once you move to the next place in the dungeon.
+
 This bug is the reason a save editor reports that the numbering counter has not caught up.
 
 A counter that is already behind catches up the next time a quest dungeon is created.
 Numbers that already overlap are not reassigned.
+The exception above does not happen in dungeons created after you install this MOD.
+
+#### Story quests loaded partway
+
+The fix takes effect when you load a save made in the middle of a quest with this MOD installed.
+A story quest left incomplete by this bug can be accepted again from the quest board.
+It starts over from the beginning.
 
 #### What you do in a generated town
 
@@ -505,6 +518,7 @@ A file ends up empty when, for example, the PC loses power in the middle of a sa
 | Records of talking in a first-visit town show up for a remade protagonist | Is there a `separated` line in `out\world_alias.log`? What got in before you installed this MOD stays |
 | The previous protagonist's screen is shown in the life after an epilogue | Is there a `removed … old play screen(s)` line in `out\epilogue_screen.log`? Restarting the game also fixes it, even without the MOD |
 | The game still crashes when a person is shown | Does the end of `crash_log.txt` show `ValueError: None is not allowed` in `update_character_image`? Is there a line in `out\missing_portrait.log`? |
+| The story does not move forward even though you completed the quest after loading | Is there a `restored its kind` line in `out\story_quest_kind.log`? |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
 ### `148_fix_enemy_panel_crash`: Enemy panel crash fix
@@ -10637,6 +10651,9 @@ In a quest with two or more locations besides the entrance, this MOD works as fo
 - Once the party is at the last location, what the AI decides is left alone.
   The final boss appears here.
   However, while the final boss remains, a turn where the AI tries to take the party back to an earlier location keeps it where it is
+- Once the final boss is the only battle left, the AI is told that the final boss is at the last location, on the turn the party moves there and on the turns after it arrives.
+  Even if the quest's description puts the final boss somewhere else, you can meet it at the last location.
+  The AI is not told this while other battles remain
 - While a next location remains, the AI is told that, apart from the text of the go-on choice, it must write only actions on the spot as choices, and not moving or going on.
   The only choice that moves on is the go-on choice, and the others are actions on the spot such as "Look around".
   The AI is also told the order of the locations and which one is next
@@ -10667,7 +10684,8 @@ Before the last location this MOD holds the final boss back first; once the part
 
 - Whether it worked: `out\quest_dungeon_route.log` gets lines such as `move_to '<original destination>' -> '<next location>'` or `encounter_final_boss held`
 - The go-on choice does not show: you are at the last location, the quest has only one location, or a battle or event is in progress
-- You reached the last location but the final boss does not appear: at the last location the MOD waits for the AI to bring it out.
+- You reached the last location but the final boss does not appear: while other battles remain, those tend to come first.
+  Even when only the final boss is left, the AI is the one that brings it out, so it can take a few turns.
   Choose an action that heads further in, or write a free action that says you look for the final boss
 - Choosing it does not move the party: a `passed:` line in the same log gives the reason.
   `is not a destination this turn` means the game did not accept the next location as a destination on that turn

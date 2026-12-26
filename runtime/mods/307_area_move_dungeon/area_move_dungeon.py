@@ -852,7 +852,7 @@ def apply(ctx):
             quest_id = frames.arg(args, kwargs, "quest_id", 2)
             record = road_of(app, "offered", "armed")
             if record is not None:
-                # 物語の依頼（`story_quests`）の id は `world.quests` の id と重なる（GAME.md §2.9.1）。種類も見る
+                # ストーリークエスト（`story_quests`）の id は `world.quests` の id と重なる（GAME.md §2.9.1）。種類も見る
                 if str(quest_id) == record.get("quest_id") and quest_type == QUEST_TYPE:
                     journey.advance("armed", at=time.time())
                     write("armed: quest {!r} started; {!r} is waiting at the end"

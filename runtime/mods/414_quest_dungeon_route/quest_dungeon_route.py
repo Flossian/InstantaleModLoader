@@ -28,7 +28,9 @@
     移動の行き先 … 審判が移動を返した回（`move_to` が現在地と違う）は、行き先を順路の次の地点に直す
     早すぎる結末 … 最後の地点より前で最終ボスへ進む返答（邂逅・最終ボスを含む戦闘・最終ボスを残した帰還）は、
                     何も起きない回に替えて保留する。最後の地点へ移る回の邂逅と最終ボス戦は通す
-    最後の地点   … 最終ボスが残っている間、審判が最後の地点から前の地点へ移動を返した回は、移動を無しにする
+    最後の地点   … 最終ボスが残っている間、審判が最後の地点から前の地点へ移動を返した回は、移動を無しにする。
+                    ほかの戦闘が残っていなければ、審判に、ここが順路の最後で、最終ボスはここに居ることを伝える
+                    （進むボタンで最後の地点へ移る回も）
     頼んでいない撤退 … 最終ボスが残っている間、選択肢を押しただけの回に撤退か帰還が返ったら、何も起きない回に替えて
                     保留する（最後の地点でも）。自由入力の回の撤退は通し、帰還は撤退に替えて通す
                     （降りるときは自由入力で書く）
@@ -163,6 +165,12 @@ LABEL_RULE = i18n.mark(
     _ctx="prompt")
 #: 進むボタンを押した回に、審判へ伝える行。文は場面に合わせたもの（「穴の奥へ進む」など）なので、移動の意味を添える。
 PRESSED_NOTE = i18n.mark("- 今回のプレイヤーの行動は、次の地点'{next}'への移動である。", _ctx="prompt")
+#: 最後の地点に居る回と、進むボタンで最後の地点へ移る回に、審判へ伝える行。
+#: 依頼の概要が最終ボスの居場所を別の地点に書いていると、審判は最後の地点で最終ボスを出さず、
+#: 雑魚や出来事を続ける（VERIFICATION.md §3.168）。
+#: ほかの戦闘が残っている間に伝えると、それを飛ばして最終ボスを出すので、`only_boss_left` の回だけ足す。
+LAST_NOTE = i18n.mark("- '{place}'は順路の最後の地点で、その先の地点は無い。ラスボス{bosses}が居るのは'{place}'である。",
+                      _ctx="prompt")
 #: 順路の地点の区切り。
 ROUTE_ARROW = " → "
 
@@ -229,6 +237,16 @@ def position(route, here, facility_type=None, area_name=None):
 
 def remaining_bosses(quest):
     return names_of(field(quest, "remaining_boss_list"))
+
+
+def only_boss_left(quest):
+    """最終ボスのほかに戦闘が残っていないか。残りを読めなければ False。
+
+    ゲームの審判への決まり「ラスボス以外に残り戦闘が無い場合には強制的にラスボス戦を開始する」と同じ条件。
+    """
+    normal = field(quest, "remaining_normal_battle_count")
+    return (bool(remaining_bosses(quest)) and not names_of(field(quest, "remaining_miniboss_list"))
+            and isinstance(normal, int) and normal <= 0)
 
 
 def boss_names(quest):
@@ -805,12 +823,20 @@ def apply(ctx):
         label["text"] = None
         if p.lang != "ja" and p.lang not in t.languages():
             return
-        route, index = ahead(ui.find_app())
-        if route is None:
-            return
-
         def text(source, **values):
             return t(source, _ctx="prompt", _lang=p.lang, **values)
+
+        app = ui.find_app()
+        quest = live_quest(app)
+        route, index = where(app, quest) if quest is not None else (None, None)
+        if route is None:
+            return
+        last_note = text(LAST_NOTE, place=route[-1], bosses=", ".join(
+            "'{}'".format(name) for name in remaining_bosses(quest))) if only_boss_left(quest) else ""
+        if index >= len(route) - 1:
+            if last_note and p.manager == REFEREE_MANAGER and p.line(HERE_LINE, role="user").after(last_note):
+                note_once(("last note", id(quest)), "last location note added: {}".format(route[-1]))
+            return
 
         done = False
         rule = text(LABEL_RULE)
@@ -819,6 +845,8 @@ def apply(ctx):
                           next=route[index + 1])]
             if turn["advance"]:
                 lines.append(text(PRESSED_NOTE, next=route[index + 1]))
+                if last_note and index + 1 == len(route) - 1:
+                    lines.append(last_note)
             lines += [text(REFEREE_CHOICES_RULE), "- " + rule]
             done = bool(p.line(HERE_LINE, role="user").after("\n".join(lines)))
         elif p.manager == BATTLE_SUMMARY_MANAGER:

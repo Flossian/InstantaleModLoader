@@ -993,7 +993,7 @@ def quest_of(app, quest_id):
 
 
 def story_quest_of(app, quest_id):
-    """物語の依頼。無ければ None。街の依頼とは別の表にあり、id が重なる（GAME.md §2.9.1）ので、呼ぶ側が種類を見て選ぶ。"""
+    """ストーリークエスト。無ければ None。街の依頼とは別の表にあり、id が重なる（GAME.md §2.9.1）ので、呼ぶ側が種類を見て選ぶ。"""
     save_data = frames.attr(app, "save_data_dict", None)
     for store in (frames.attr(frames.attr(app, "world", None), "story_quests", None),
                   save_data.get("story_quests") if isinstance(save_data, dict) else None):

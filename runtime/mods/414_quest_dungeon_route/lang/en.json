@@ -12,5 +12,6 @@
   "- 選択肢(next_choices など)にはその場でできる行動だけを書く。移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。field_eventの選択肢はこの限りでない。\n#prompt": "- In options (next_choices and the like), write only actions the player can take on the spot. Do not write options that mean moving or going on (the option for moving is handled in a separate field). The options of a field_event are exempt.",
   "また、それに対してプレイヤーがその場でとりうる1-2つの行動の選択肢をそれぞれ数文字で設定しろ(例: 周囲を調べる)。移動や前進を表す選択肢は書かない(移動の選択肢は別の項目で扱う)。\n#prompt": "Also, set 1–2 options, each only a few words long, for actions the player could take on the spot in response to it (e.g. look around). Do not write options that mean moving or going on (the option for moving is handled in a separate field).",
   "next_location_choiceには、この後に次の地点へ進む行動を表す選択肢の文を、場面の続きとして自然な数文字で1つ書く。地点の名前は書かない。\n#prompt": "In next_location_choice, write one option, only a few words long, for the action of going on to the next location after this, worded naturally for the scene. Do not write the name of a location.",
-  "- 今回のプレイヤーの行動は、次の地点'{next}'への移動である。\n#prompt": "- The player's action this turn is to move to the next location, '{next}'."
+  "- 今回のプレイヤーの行動は、次の地点'{next}'への移動である。\n#prompt": "- The player's action this turn is to move to the next location, '{next}'.",
+  "- '{place}'は順路の最後の地点で、その先の地点は無い。ラスボス{bosses}が居るのは'{place}'である。\n#prompt": "- '{place}' is the last location on the route; there is no location beyond it. The final boss {bosses} is at '{place}'."
 }

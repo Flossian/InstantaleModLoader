@@ -17,6 +17,9 @@
   切り離し … 保存の直前に、世界のデータとセーブが同じ実体で持つ辞書・リストを、世界のデータの側だけ写しに替える。
            採番カウンタと MOD の人物は替えない（ゲームは生成したものを両方に同じ実体で入れる。GAME.md §2.32）
 
+  依頼の種類 … ストーリークエストの途中で読み込んだ後に、既定に落ちた種類（`quest_type`）を戻す。街の依頼は触らない
+           （ゲームは受けている依頼の種類をセーブに書かない。GAME.md §2.9.1）
+
 移してきた3本の中身は `test_fix_busy_dots_speed.py`・`test_fix_enemy_panel_crash.py`・
 `test_fix_injury_after_load.py` が見る。
 """
@@ -562,6 +565,52 @@ def missing_portrait_checks():
     check("映せたときは何もしない", hook(lambda _self, *_args: "shown", app, "12") == "shown" and len(removed) == 2, removed)
 
 
+def story_quest_kind_checks():
+    """ストーリークエストの途中で読み込んだとき、種類だけを戻す。"""
+    print("[依頼の種類]")
+    kind = sys.modules[PACKAGE + ".story_quest_kind"]
+
+    def quest(area, quest_type="normal_quest"):
+        return types.SimpleNamespace(quest_area_id=area, quest_type=quest_type, id="0")
+
+    def app_with(current, story, normal):
+        return types.SimpleNamespace(current_quest_data=current, world=types.SimpleNamespace(
+            story_quests=story, quests=normal))
+
+    story = {"0": quest(46, "story_quest"), "1": quest(None, "story_quest")}
+    normal = {"0": quest("51"), "1": quest(None)}
+    now = quest("46")
+    check("ストーリークエストの種類を戻す（id の型が違っても同じエリアなら合う）",
+          kind.restore(app_with(now, story, normal)) == "0" and now.quest_type == "story_quest", now)
+    check("戻した後と、途中で受けたときの正しい種類には触らない", kind.restore(app_with(now, story, normal)) is None)
+    raw = {"quest_area_id": "46"}
+    check("辞書の依頼でも戻す", kind.restore(app_with(raw, story, normal)) == "0" and raw["quest_type"] == "story_quest",
+          raw)
+    for name, current, stories, normals in (
+            ("id が同じ街の依頼", quest("51"), story, normal),
+            ("エリアの無い依頼", quest(None), story, normal),
+            ("両方に同じエリアがある依頼", quest("46"), story, {"9": quest("46")}),
+            ("ストーリークエストが読めないとき", quest("46"), None, normal)):
+        check("{}は触らない".format(name), kind.restore(app_with(current, stories, normals)) is None
+              and current.quest_type == "normal_quest", current)
+    check("依頼を受けていない・app を引けなければ何もしない",
+          kind.restore(app_with(None, story, normal)) is None and kind.restore(None) is None)
+
+    ctx, registered = FakeCtx(), {}
+    original_on = kind.loads.on
+    kind.loads.on = lambda owner, ctx, events, **hooks: registered.update(owner=owner, events=events, **hooks)
+    try:
+        kind.apply(ctx)
+    finally:
+        kind.loads.on = original_on
+    check("読み込みの後に登録する", registered.get("owner") == kind.OWNER and registered["events"] == (kind.loads.LOAD,),
+          registered)
+    registered["after"](types.SimpleNamespace(app=app_with(quest("46"), story, normal)))
+    registered["after"](types.SimpleNamespace(app=app_with(quest("51"), story, normal)))
+    check("戻したときだけ1行書く", len(ctx.lines) == 1 and "story quest 0" in ctx.lines[0] and not ctx.errors,
+          (ctx.lines, ctx.errors))
+
+
 def main():
     mod = load()
     numbering = sys.modules[PACKAGE + ".facility_numbering"]
@@ -662,6 +711,7 @@ def main():
     world_alias_checks()
     epilogue_screen_checks()
     missing_portrait_checks()
+    story_quest_kind_checks()
 
     for name in [name for name in sys.modules if name == PACKAGE or name.startswith(PACKAGE + ".")]:
         sys.modules.pop(name)

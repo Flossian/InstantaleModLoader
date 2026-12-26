@@ -12,7 +12,7 @@
   生成       … 新しい依頼は素の帯で生まれるので、作らせたその場で上げ直す
   上げる     … その土地の依頼が「素の値 + 積んだ上昇量」になる。世界の雛形には書かない
   他の土地   … 数えた土地以外は動かない
-  物語       … 物語の依頼を受けても、同じ id の通常依頼の土地を寄せ直さない
+  物語       … ストーリークエストを受けても、同じ id の通常依頼の土地を寄せ直さない
   上限       … MAX_BONUS と難易度の上限を超えない
   範囲       … SCOPE=incomplete では完了済みの依頼を動かさない
   戻す       … ROLLBACK を入れると素の値へ戻り、控えごと消える
@@ -430,7 +430,7 @@ check("ロード直後は素の難易度", difficulties(app, "0")[0] == [3, 4, 5
 check("受注の直前に書き直す", accept_quest(ctx, app, "1") == 15,
       accept_quest(ctx, app, "1"))
 
-# 物語の依頼は `story_quests` に別の id の列で入っていて、通常依頼と id が重なる。
+# ストーリークエストは `story_quests` に別の id の列で入っていて、通常依頼と id が重なる。
 # 本体は `quest_type` が `'settlement_quest'` 以外なら `story_quests` を引く。
 # 同じ id で `world.quests` を引くと、関係の無い土地（ここでは土地 0）を寄せ直す。
 for quest in app.world.quests.values():
@@ -439,18 +439,18 @@ for quest in app.world.quests.values():
 app.world.story_quests = {"1": Quest("1", "1", 14)}
 before_state = state_file()
 story_seen = accept_quest(ctx, app, "1", quest_type="story_quest")
-check("物語の依頼の受注は本体へ渡す", story_seen == 14, story_seen)
-check("物語の依頼を受けても同じ id の通常依頼の土地は寄せ直さない",
+check("ストーリークエストの受注は本体へ渡す", story_seen == 14, story_seen)
+check("ストーリークエストを受けても同じ id の通常依頼の土地は寄せ直さない",
       difficulties(app, "0")[0] == [3, 4, 5, 4], difficulties(app, "0")[0])
-check("物語の依頼そのものも書き換えない",
+check("ストーリークエストそのものも書き換えない",
       app.world.story_quests["1"].difficulty == 14,
       app.world.story_quests["1"].difficulty)
-check("物語の依頼の受注では控えを書かない", state_file() == before_state,
+check("ストーリークエストの受注では控えを書かない", state_file() == before_state,
       state_file())
 check("受注の検査で例外を出していない", not ctx.errors, ctx.errors)
 
-# 物語の依頼を片付けてもクリアに数えない（版4）。
-# 物語の依頼は `quest_type: 'story_quest'` を持つ。欠けていても、id が通常依頼の一覧に無ければ数えない。
+# ストーリークエストを片付けてもクリアに数えない（版4）。
+# ストーリークエストは `quest_type: 'story_quest'` を持つ。欠けていても、id が通常依頼の一覧に無ければ数えない。
 def end_story(quest):
     app.current_quest_data = quest
     manager = QuestEndManager(app)
@@ -463,9 +463,9 @@ story = app.world.story_quests["1"]
 story.quest_type = "story_quest"
 before_state = state_file()
 end_story(story)
-check("物語の依頼を片付けてもクリアに数えない", state_file() == before_state,
+check("ストーリークエストを片付けてもクリアに数えない", state_file() == before_state,
       state_file())
-check("物語の依頼の片付けでは同じ id の通常依頼の土地を寄せ直さない",
+check("ストーリークエストの片付けでは同じ id の通常依頼の土地を寄せ直さない",
       difficulties(app, "0")[0] == [3, 4, 5, 4], difficulties(app, "0")[0])
 unmarked = Quest("99", "1", 14)
 unmarked.quest_type = None

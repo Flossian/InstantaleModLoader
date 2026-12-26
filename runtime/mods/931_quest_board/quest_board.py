@@ -114,7 +114,7 @@ def read_board(app):
 
 
 def quest_of(app, quest_type, quest_id):
-    """一覧のボタンが指す依頼。物語の依頼は別の表にあり、id が街の依頼と重なる（GAME.md §2.9）。"""
+    """一覧のボタンが指す依頼。ストーリークエストは別の表にあり、id が街の依頼と重なる（GAME.md §2.9）。"""
     return (ui.quest_of if quest_type == TOWN_QUEST else ui.story_quest_of)(app, quest_id)
 
 

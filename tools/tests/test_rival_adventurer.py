@@ -13,7 +13,7 @@
   語り     … 文型（LLM 切・失敗）か LLM の語りを1度だけ出す。317 の二つ名、性格・功績を頼み文に使う。
              張り合う理由を本人に渡す
   狙う     … その街の依頼に狙いを付ける。
-             物語の依頼・片付いた依頼・301 が会話から作った依頼は狙わない
+             ストーリークエスト・片付いた依頼・301 が会話から作った依頼は狙わない
   掲示板   … 狙われた依頼に添え字が付く。描き直しても増えない。狙いを知らせる文は1度だけ
   先を越す … 期限が来るとライバルが片付け、依頼は掲示板から消える。status は書かない。
              未完了の数から引く。Lv が上がる（実行時と素データ）。知らせる文は1度だけ
@@ -167,7 +167,7 @@ class Board:
 
     def get_active_quest_count(self):
         area_id = ui.area_id_of(ui.current_area(self.app))
-        # 物語の依頼はゲームでは `story_quests` の側に居て数に入らない（GAME.md §2.9）。
+        # ストーリークエストはゲームでは `story_quests` の側に居て数に入らない（GAME.md §2.9）。
         return sum(1 for quest in self.app.world.quests.values()
                    if quest["neighboring_settlement_id"] == area_id
                    and quest["config"]["status"] == "incomplete"
@@ -277,7 +277,7 @@ def make_world(days=100, player_level=30, cleared=2):
     characters["11"].personality = "負けず嫌い"
     quests = {
         "1": quest("1", "0", "古城（北）の亡霊", 30),
-        "3": quest("3", "0", "物語の依頼", 25, kind="story_quest"),
+        "3": quest("3", "0", "ストーリークエスト", 25, kind="story_quest"),
         "4": quest("4", "0", "竜の巣", 70),
         "5": quest("5", "1", "灰の狼", 31),
     }
@@ -617,6 +617,11 @@ def scene_english():
         check("描き直しても英語の添え字は1つ", board_texts(app)[0].count("is after it") == 1, board_texts(app))
         check("狙いを知らせる文が英語で出る",
               any(t.startswith("The adventurer 冒険者11 seems to have set eyes on") for t in app.texts), app.texts)
+        # 「受けて立つ」はローダの文言。MOD の翻訳表で引くと日本語のまま出る
+        reckoning = module_part(module, "reckoning").Reckoning
+        labels = [label for label, _fn in reckoning.options(object.__new__(reckoning), app, {"data": {}})]
+        check("対決の選択肢が全部英語で出る",
+              labels == ["Accept the challenge", "Promise to atone for your crimes", "Give yourself up"], labels)
     redraw(ctx, app)
     texts = board_texts(app)
     check("日本語に戻すと英語の添え字を剥がして原文の添え字を付ける",
@@ -679,7 +684,7 @@ class _Owner:
 
 
 def scene_reserved_and_story():
-    print("[主人公だけの依頼と、id の重なる物語の依頼]")
+    print("[主人公だけの依頼と、id の重なるストーリークエスト]")
     from instantale_modloader import quest_claims
     quest_claims.reset()
     module, ctx, app = ready()
@@ -699,7 +704,7 @@ def scene_reserved_and_story():
         app.current_quest_data = None
 
     ctx.hook("__main__:QuestEndManager.execute")(finish, QuestEnd(app))
-    check("id が同じ物語の依頼を片付けても、狙いは残る", (bucket_of(module, app)["target"] or {}).get("quest") == "1",
+    check("id が同じストーリークエストを片付けても、狙いは残る", (bucket_of(module, app)["target"] or {}).get("quest") == "1",
           bucket_of(module, app)["target"])
     check("  勝ちにもならない", app.texts[count:] == [], app.texts[count:])
     check("例外なし", not ctx.errors, ctx.errors)

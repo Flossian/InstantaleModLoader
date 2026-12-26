@@ -12,7 +12,7 @@
     player.area_history[エリアid]["lawfulness"]     手配度（平常 10、0 未満で犯罪者）
     player.area_history[エリアid]["residency"]      滞在日数の累計と最後に発った日
     world.quests / save_data_dict["quests"]         完了した依頼（`ui.quest_stores`）
-    world.story_quests / save_data_dict["story_quests"]   果たした物語の依頼
+    world.story_quests / save_data_dict["story_quests"]   果たしたストーリークエスト
     闘技場の施設の config（current_phase / enemy_data）    闘技場の勝ちと破った相手の格
 
 `area_history` の読み方はローダの語彙（`ui.area_record` ほか）。
@@ -44,7 +44,7 @@ COMPLETED_STATUS = ui.QUEST_COMPLETED
 #: `neighboring_settlement_id` は受注条件に使われている側（GAME.md §2.9）。
 QUEST_AREA_KEYS = ("neighboring_settlement_id", "quest_area_id")
 
-#: 物語の依頼の台帳の名前（`world` の属性とセーブの鍵で同じ。GAME.md §2.9.1）。
+#: ストーリークエストの台帳の名前（`world` の属性とセーブの鍵で同じ。GAME.md §2.9.1）。
 STORY_QUESTS_KEY = "story_quests"
 
 #: 闘技場の `facility_type` と、1勝ごとの `current_phase` の進み（GAME.md の闘技場の節）。
@@ -158,7 +158,7 @@ def is_completed(quest):
 
 
 def story_quests(app):
-    """物語の依頼。`world.quests` とは別の台帳（GAME.md §2.9.1。id は 0〜4 で重なる）。
+    """ストーリークエスト。`world.quests` とは別の台帳（GAME.md §2.9.1。id は 0〜4 で重なる）。
 
     生きた世界に無ければセーブの側を読む。どちらも無ければ空のリスト。
     """
@@ -235,7 +235,7 @@ def survey(app):
     """全土地の立ち位置を1回の走査で採る。読めなければ空の辞書。
 
     返すのは `{エリアid(str): {...}}` で、中身は数だけ。
-      deeds              成した事＋完了した依頼＋果たした物語の依頼＋闘技場の勝ち
+      deeds              成した事＋完了した依頼＋果たしたストーリークエスト＋闘技場の勝ち
                          （`gather` の数え方と同じ。依頼は両方の鍵で数える）
       wanted             ゲーム自身の線（`lawfulness < 0`）
       lawfulness         手配度そのもの。読めなければ None
@@ -243,7 +243,7 @@ def survey(app):
       done               その土地に帰した完了した依頼の件数（`quest_town`。1件を1度だけ）
       done_difficulties  その完了した依頼の難易度
       difficulties       その土地に帰した依頼の難易度（片付いていないものも）。土地の格を見るため
-      story_difficulties その土地で果たした物語の依頼の難易度
+      story_difficulties その土地で果たしたストーリークエストの難易度
       arena_ranks        その土地の闘技場で破った相手の格
     **いくつから評判が立つか・名声をどう数えるかはここでは決めない**（方針は入口の仕事）。
 
@@ -332,7 +332,7 @@ def gather(app, area_id):
 
 
 def completed_story(app, area_id):
-    """その土地で果たした物語の依頼の題名。"""
+    """その土地で果たしたストーリークエストの題名。"""
     found = []
     for quest in story_quests(app):
         if quest_town(quest) != str(area_id) or not is_completed(quest):

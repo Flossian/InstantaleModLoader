@@ -102,7 +102,7 @@ def answers_checks():
     check("英語の画面では英語", done.summary_for_party == 'A, B completed the quest "Q".', done.summary_for_party)
     check("型が分からなければ同じ項目を持つ物", done.next_rumor == "", vars(done))
     story = ask("quest_summarizer_story")(failing(), quest, [], party, 3, 4, 5, 6, "next")
-    check("物語の依頼では次の噂に次の依頼の概要", story.next_rumor == "next", vars(story))
+    check("ストーリークエストでは次の噂に次の依頼の概要", story.next_rumor == "next", vars(story))
     check("仲間の名前が引けなければ例外のまま",
           stalls.is_failed_request(raised(lambda: ask("quest_summarizer")(failing(), quest, [], {}))))
 

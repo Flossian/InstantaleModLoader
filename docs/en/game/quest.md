@@ -41,6 +41,10 @@ Shop stock, prices and enemy strength are decided from this function's return va
 | `config.status` | `incomplete` / `completed`. The data of a completed quest is not deleted. The value after abandoning one is unconfirmed |
 | `quest_type` | `normal_quest` and so on. A different set of values from the `settlement_quest` / `story_quest` passed to `QuestChoiceManager` |
 
+When the game writes the quest in progress (`current_quest_data`) to the save, it does not write `quest_type`.
+Loading a save made in the middle of a quest makes it `normal_quest`, and completing a story quest leaves its entry in `story_quests` as `incomplete` (reproduced without MODs. `152_fix_small_bugs` fixes it. VERIFICATION.md [§3.153](../../verification/3.153.md)).
+After loading, `current_quest_data` is a separate object from the `Quest` in `world.quests` / `story_quests`.
+
 Do not add fields of your own to the quest data.
 Store a MOD's records in `state\`.
 
@@ -166,4 +170,4 @@ QuestEventManager
 
 Free input outside quests is handled by a different mechanism, and the LLM decides the chance ([§2.26](conversation.md#226-rolls-outside-quests-the-master-ais-roll_the_dice)).
 
-<!-- ja-source: 0=da39a3ee5e 1:2.9=4e8a33a3c5 2=14badddea7 3:2.9.1=c2b297b82e 4=9fa724dc84 5=3c2a34f506 6=d283120366 7=297c40aadf 8=83508649e5 9=a76520e4c3 10=7a120d1563 11=2d800fe62d 12=25134108eb 13=33590d05f8 14=53b1c9a1fd 15=1d3650f5ad -->
+<!-- ja-source: 0=da39a3ee5e 1:2.9=4e8a33a3c5 2=14badddea7 3:2.9.1=c2b297b82e 4=7509b866ba 5=88f309a79e 6=d283120366 7=297c40aadf 8=83508649e5 9=a76520e4c3 10=7a120d1563 11=2d800fe62d 12=25134108eb 13=33590d05f8 14=53b1c9a1fd 15=1d3650f5ad -->

@@ -23,6 +23,9 @@ In a quest with two or more locations besides the entrance, this MOD works as fo
 - Once the party is at the last location, what the AI decides is left alone.
   The final boss appears here.
   However, while the final boss remains, a turn where the AI tries to take the party back to an earlier location keeps it where it is
+- Once the final boss is the only battle left, the AI is told that the final boss is at the last location, on the turn the party moves there and on the turns after it arrives.
+  Even if the quest's description puts the final boss somewhere else, you can meet it at the last location.
+  The AI is not told this while other battles remain
 - While a next location remains, the AI is told that, apart from the text of the go-on choice, it must write only actions on the spot as choices, and not moving or going on.
   The only choice that moves on is the go-on choice, and the others are actions on the spot such as "Look around".
   The AI is also told the order of the locations and which one is next
@@ -53,7 +56,8 @@ Before the last location this MOD holds the final boss back first; once the part
 
 - Whether it worked: `out\quest_dungeon_route.log` gets lines such as `move_to '<original destination>' -> '<next location>'` or `encounter_final_boss held`
 - The go-on choice does not show: you are at the last location, the quest has only one location, or a battle or event is in progress
-- You reached the last location but the final boss does not appear: at the last location the MOD waits for the AI to bring it out.
+- You reached the last location but the final boss does not appear: while other battles remain, those tend to come first.
+  Even when only the final boss is left, the AI is the one that brings it out, so it can take a few turns.
   Choose an action that heads further in, or write a free action that says you look for the final boss
 - Choosing it does not move the party: a `passed:` line in the same log gives the reason.
   `is not a destination this turn` means the game did not accept the next location as a destination on that turn
@@ -62,4 +66,4 @@ Before the last location this MOD holds the final boss back first; once the part
 - Other choices that move on show beside the go-on choice: the AI ignored the instruction on that turn.
   On a turn where the instruction was replaced, the same log gets a `choices instruction replaced` line
 
-<!-- ja-source: 0=da39a3ee5e 1=902aa064a3 2=17e1575f55 3=6c761e9679 -->
+<!-- ja-source: 0=da39a3ee5e 1=e5dfc54277 2=17e1575f55 3=b08c72494d -->

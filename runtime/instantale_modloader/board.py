@@ -20,14 +20,14 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
 
     事情を置く側（apply() の中）   board.declare_notes(owner, ctx, fn)
                                    fn(app, quest_id) -> 事情の辞書 / None（その依頼に言うことが無い）
-                                   board.declare_notes(owner, ctx, fn, story=True)   # 物語の依頼の事情
+                                   board.declare_notes(owner, ctx, fn, story=True)   # ストーリークエストの事情
     一覧を出す側（apply() の中）   board.declare_listing(owner, ctx, fn)
                                    fn(app) -> {"title": 題, "search": 依頼を探すボタンの文言} / None（いまは出していない）
     読む側                         board.notes(app, quest_id)     # まとめた事情（下の表の鍵がすべて在る）
-                                   board.notes(app, quest_id, story=True)            # 物語の依頼
+                                   board.notes(app, quest_id, story=True)            # ストーリークエスト
                                    board.listing(app)             # 出している一覧（`owner` を足す）か None
 
-物語の依頼は街の依頼と別の表にあり、id が重なる（`ui.story_quest_of`）。
+ストーリークエストは街の依頼と別の表にあり、id が重なる（`ui.story_quest_of`）。
 同じ関数に両方を聞くと、街の依頼しか知らない MOD が id の同じ別の依頼の事情を答えるので、登録も聞き方も分ける。
 
 事情の鍵（どれも省ける）:
@@ -95,7 +95,7 @@ def kept_off(app):
 def declare_notes(owner, ctx, fn, story=False):
     """依頼ごとの事情を返す関数を登録する。同じ持ち主の登録は差し替える（新しい登録として後ろへ）。
 
-    `story=True` なら物語の依頼の事情。街の依頼の登録とは別に数えるので、両方に答える MOD は2回登録する。
+    `story=True` ならストーリークエストの事情。街の依頼の登録とは別に数えるので、両方に答える MOD は2回登録する。
     """
     window_put(_store()["story_notes" if story else "notes"], owner, (ctx, fn))
 
@@ -127,7 +127,7 @@ def _option(row):
 
 
 def notes(app, quest_id, story=False):
-    """その依頼（`story=True` なら物語の依頼）の事情をまとめた辞書。誰も置いていなければ、倍率 1.0 と空の `rows`・`options`（ほかは None）。"""
+    """その依頼（`story=True` ならストーリークエスト）の事情をまとめた辞書。誰も置いていなければ、倍率 1.0 と空の `rows`・`options`（ほかは None）。"""
     store = _store()
     out = {"mult": 1.0, "stamina": None, "kind": None, "summary": None, "days": None, "rows": [], "options": []}
     for owner, (_ctx, fn) in window_entries(store["story_notes" if story else "notes"]):

@@ -185,6 +185,8 @@ class Quest(object):
     def __init__(self, locations=ROUTE, bosses=("主",), quest_area_id="7"):
         self.area = Area(list(locations) if isinstance(locations, (list, tuple)) else locations)
         self.remaining_boss_list = list(bosses)
+        self.remaining_miniboss_list = []
+        self.remaining_normal_battle_count = 0
         # 実物の形（GAME.md §2.9）。最終ボスが複数の依頼は見ていないので、並びで代える
         entries = [{"type": "boss", "data": {"name": name, "description": "", "race": "beast"}} for name in bosses]
         self.boss = entries[0] if len(entries) == 1 else entries
@@ -1207,9 +1209,42 @@ try:
 
     # 働かない場面: 最後の地点・依頼の外・順路の無い依頼
     state["app"] = App(quest, "奥の間")
-    check("最後の地点ではゲームの文のまま",
+    last_ja = REFEREE_JA.replace("二の間", "奥の間")
+    out, _ = request(mod.REFEREE_MANAGER, last_ja)
+    check("最後の地点: 審判に、順路の最後で最終ボスが居ることだけを伝える",
+          out == last_ja.replace("- 現在地: '奥の間'\n", "- 現在地: '奥の間'\n- '奥の間'は順路の最後の地点で、その先の地点は無い。"
+                                 "ラスボス'主'が居るのは'奥の間'である。\n"), out)
+    last_en = REFEREE_EN.replace("二の間", "奥の間")
+    out, _ = request(mod.REFEREE_MANAGER, last_en, send=EN_SEND)
+    check("英語: 最後の地点", "- Current location: '奥の間'\n- '奥の間' is the last location on the route; "
+          "there is no location beyond it. The final boss '主' is at '奥の間'.\n\n" in out, out)
+    for here, wants in (("三の間", True), ("二の間", False)):
+        state["app"] = App(quest, here)
+        heard = []
+
+        def judge(*args, **kwargs):
+            heard.append(request(mod.REFEREE_MANAGER, REFEREE_JA.replace("二の間", here))[0])
+            return answer(m, "take_a_rest")
+
+        saw(state["app"], {"text": "進む", "spec": "QuestPhaseManager", mod.MARK: True}, 0)
+        hook(judge, quest_data=quest, player_action="進む")
+        check("進むボタンで{}: 最後の地点の行を{}".format("最後の地点へ移る回" if wants else "途中の地点へ移る回",
+                                                "足す" if wants else "足さない"),
+              ("への移動である。\n- '奥の間'は順路の最後の地点で" in heard[0]) is wants
+              and ("順路の最後の地点" in heard[0]) is wants and "への移動である。" in heard[0], heard)
+    for name, value in (("remaining_normal_battle_count", 1), ("remaining_normal_battle_count", None),
+                        ("remaining_miniboss_list", ["番人"])):
+        busy = Quest()
+        setattr(busy, name, value)
+        state["app"] = App(busy, "奥の間")
+        check("ほかの戦闘が残っている間・残りを読めない間は伝えない: {}={}".format(name, value),
+              request(mod.REFEREE_MANAGER, last_ja)[0] == last_ja)
+    state["app"] = App(Quest(bosses=()), "奥の間")
+    check("最終ボスを倒した後は伝えない", request(mod.REFEREE_MANAGER, last_ja)[0] == last_ja)
+    state["app"] = App(quest, "奥の間")
+    check("最後の地点でも、審判のほかはゲームの文のまま",
           all(request(name, text)[0] == text for name, text in (
-              (mod.REFEREE_MANAGER, REFEREE_JA), (mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA),
+              (mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA),
               (mod.EVENT_EVALUATE_MANAGER, EVALUATE_JA), (mod.EVENT_RESOLVE_MANAGER, RESOLVE_JA))))
     state["app"] = App(None, "二の間")
     check("依頼の外では触らない", request(mod.BATTLE_SUMMARY_MANAGER, BATTLE_JA)[0] == BATTLE_JA)
@@ -1234,11 +1269,13 @@ with io.open(os.path.join(FOLDER, "lang", "en.json"), encoding="utf-8") as fh:
 for text in (mod.LABEL_WITH_PLACE, mod.ADVANCE_PLAIN, mod.HOLD_NARRATION, mod.MOVE_NARRATION, mod.LOOK_AROUND):
     check("訳の表に在る: " + text, text in table and table[text].strip())
 for text in (mod.START_CHOICES_RULE, mod.EVENT_END_CHOICES, mod.BATTLE_CHOICES_RULE, mod.EVENT_END_CHOICES_RULE, mod.EVENT_CHOICES_RULE,
-             mod.ROUTE_NOTE, mod.REFEREE_CHOICES_RULE, mod.LABEL_RULE, mod.PRESSED_NOTE):
+             mod.ROUTE_NOTE, mod.REFEREE_CHOICES_RULE, mod.LABEL_RULE, mod.PRESSED_NOTE, mod.LAST_NOTE):
     key = i18n.context_key(text, "prompt")
     check("プロンプトの訳が表に在る: " + text[:24], key in table and table[key].strip())
 check("順路の行の埋め所は英語でも同じ",
       all(mark in table[i18n.context_key(mod.ROUTE_NOTE, "prompt")] for mark in ("{route}", "{next}")))
+check("最後の地点の行の埋め所は英語でも同じ",
+      all(mark in table[i18n.context_key(mod.LAST_NOTE, "prompt")] for mark in ("{place}", "{bosses}")))
 check("地点の名前を付ける形の埋め所は英語でも同じ",
       all(mark in table[mod.LABEL_WITH_PLACE] for mark in ("{label}", "{place}")))
 setting = MANIFEST.get("settings", {}).get("SHOW_PLACE", {})

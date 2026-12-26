@@ -106,6 +106,8 @@ Copying the facility and its owner NPC to `app.world_dict` makes the trade scree
 `World.generate_quest_area` assigns facility ids starting from the value of `index['facility']`, but does not write the assigned count back to the counter.
 The next dungeon therefore starts from the same number too (VERIFICATION.md [§3.153](../../verification/3.153.md)).
 A facility id only has to be unique within an area, so no data is overwritten.
+The exception is right after loading.
+Loading a save made in the middle of a quest, in a dungeon whose numbers overlap, can turn the current location into the facility with the same number in another dungeon (moving to the next place corrects it).
 `152_` advances the counter before and after a dungeon is generated.
 
 ### Order of fields and missing fields
@@ -199,4 +201,4 @@ Two things fix this problem.
 Unconfirmed: whether the game fixes the name itself or only the path.
 Also whether the same problem occurs with the world name (`worlds/<world>/`).
 
-<!-- ja-source: 0=da39a3ee5e 1=98f5ebc2c2 2:2.7=0b13bf10e0 3=0a7acc656d 4=1ac2d369cd 5:2.16=da38e18cef 6:2.28=d0ad9919f1 7=49df8e1aef 8=90f9956415 9=177df0951d 10:2.32=1b9c449aba 11=f28a2ce9d2 12=845ef3825e 13=182c5e330a 14:2.15=27c23d7b9d -->
+<!-- ja-source: 0=da39a3ee5e 1=98f5ebc2c2 2:2.7=0b13bf10e0 3=0a7acc656d 4=1ac2d369cd 5:2.16=da38e18cef 6:2.28=d0ad9919f1 7=49df8e1aef 8=d2c2b72179 9=177df0951d 10:2.32=1b9c449aba 11=f28a2ce9d2 12=845ef3825e 13=182c5e330a 14:2.15=27c23d7b9d -->

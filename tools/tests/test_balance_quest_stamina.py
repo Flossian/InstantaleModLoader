@@ -201,7 +201,7 @@ app.world.quests = {"1": {"difficulty": 72}}
 app.world.story_quests = {"1": {"difficulty": 92}}
 from instantale_modloader import board  # noqa: E402
 check("減る量を渡す（49 の 33%）", board.notes(app, "1")["stamina"] == 16, board.notes(app, "1"))
-check("id の同じ物語の依頼は、その難易度で答える（49 の 50%）", board.notes(app, "1", story=True)["stamina"] == 25,
+check("id の同じストーリークエストは、その難易度で答える（49 の 50%）", board.notes(app, "1", story=True)["stamina"] == 25,
       board.notes(app, "1", story=True))
 app.player.physical_integrity = 10
 check("残りより多くは出さない", board.notes(app, "1")["stamina"] == 10, board.notes(app, "1"))

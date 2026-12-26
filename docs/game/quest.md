@@ -41,6 +41,10 @@
 | `config.status` | `incomplete` / `completed`。完了した依頼のデータも削除されない。放棄したときの値は未確認 |
 | `quest_type` | `normal_quest` など。`QuestChoiceManager` に渡す `settlement_quest` / `story_quest` とは値の体系が違う |
 
+受けている依頼（`current_quest_data`）をセーブに書き出すとき、ゲームは `quest_type` を書かない。
+依頼の途中のセーブをロードすると `normal_quest` になり、ストーリークエストを達成しても `story_quests` は `incomplete` のまま残る（MOD なしで再現。`152_fix_small_bugs` が直す。VERIFICATION.md [§3.153](../verification/3.153.md)）。
+ロードした後の `current_quest_data` は、`world.quests` / `story_quests` の `Quest` とは別の実体になる。
+
 依頼のデータに独自の項目を追加しない。
 MOD の記録は `state\` に保存する。
 
@@ -53,7 +57,7 @@ MOD の記録は `state\` に保存する。
 | ボタン | spec |
 | --- | --- |
 | 街の依頼 | `QuestChoiceManager('settlement_quest', id)`。`world.quests` を id で検索する |
-| 物語の依頼 | `QuestChoiceManager('story_quest', id)`。`story_quests` を id で検索する。id は0から始まり、街の依頼の id と重複する |
+| ストーリークエスト | `QuestChoiceManager('story_quest', id)`。`story_quests` を id で検索する。id は0から始まり、街の依頼の id と重複する |
 | クエストを探す | `QuestSearchManager()` → `DisplayQuestChoice.generate_random_quest()` |
 
 MOD から掲示板を開くときは、`DisplayQuestChoice` を `process_choice` に渡す。
