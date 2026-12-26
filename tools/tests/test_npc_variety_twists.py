@@ -313,7 +313,8 @@ def test_work():
              "en": (("Guild master of the port", "guild"), ("The head of the adventurers' guild", "guild"), ("A former guild master", "any"),
                     ("The guild master's daughter", "any"), ("A clerk at the guild", "any"), ("A gentle guild master", ""),
                     ("Runs the old inn", "inn"), ("The innkeeper's son", "any"), ("The town doctor", "medical"), ("A traveling merchant", "store"),
-                    ("A bandit on the highway", "outlaw"), ("A tax collector", "office"), ("A seasoned mercenary", "adventurer"), ("A farmer", "any"))}
+                    ("A bandit on the highway", "outlaw"), ("An underworld broker", "outlaw"), ("A black-market merchant", "outlaw"),
+                    ("A priest of the underworld", "any"), ("A tax collector", "office"), ("A seasoned mercenary", "adventurer"), ("A farmer", "any"))}
     for lang in ("ja", "en"):
         marks = mod.MARKS_SINGLE[lang]
         got = {about: mod.work_role("{}\n{} X\n{} {}\n".format(marks[0], marks[1], marks[2], about), lang) or "" for about, _r in roles[lang]}
@@ -430,6 +431,98 @@ def test_prompt():
     added = texts[2][len(en[2]):]
     check("英語: 足した文に日本語が無く、種類と必ず書く句が載る", not re.search(r"[\u3040-\u30ff\u4e00-\u9fff。]", added)
           and "Kind: " in added and "Must be in personality: " in added and "owner of the underworld_office (if any)" in added, added[:600])
+
+
+def test_calm():
+    print("[平穏な来歴]")
+    pool = {}
+    for lang in ("ja", "en"):
+        seeds = SEEDS[lang]
+        rows = {s: {a: r for a, r, _c in seeds[s]} for s in mod.SECTIONS}
+        dark = {r for s in mod.SECTIONS for got in seeds["_dark"][s].values() for r in got}
+        calm = {r for s in mod.SECTIONS for got in seeds["_calm"][s].values() for r in got}
+        pool[lang] = dark, calm
+        raw = json.load(open(mod.seeds_path(MOD_DIR, lang), encoding="utf-8"))
+        check("{}: dark と calm の句が1つも捨てられていない".format(lang), all(
+            isinstance(block, list) or (set(block.get("dark", ())) == seeds["_dark"][s].get(a, set())
+                                        and block.get("calm", []) == seeds["_calm"][s].get(a, []))
+            for s in mod.SECTIONS for a, block in raw[s].items()) and len(dark) > 90 and len(calm) > 90, (len(dark), len(calm)))
+        check("{}: calm は rows のどの句とも重ならない".format(lang), not calm & {r for s in rows.values() for got in s.values() for r in got})
+        check("{}: calm の句に子どもに見える人物・句点・= が無い".format(lang), not any("。" in r or r.endswith(".") for r in calm))
+        gendered = [r for r in calm if re.search(r"妻|夫|娘|息子|嫁|婿|男|女|父|母", r) or re.search(
+            r"\b(?:he|she|his|her|him|man|woman|wife|husband|son|daughter|mother|father|sister|brother)\b", r, re.I)]
+        check("{}: calm の句に性別を決める語が無い".format(lang), not gendered, gendered)
+        stance = TABLE[lang]["stance"] + [r for got in TABLE[lang]["work"].values() for r in got]
+        check("{}: not_with_calm の句が stance か work に在る".format(lang), len(TABLE[lang]["not_with_calm"]) == 2
+              and TABLE[lang]["not_with_calm"] <= set(stance), TABLE[lang]["not_with_calm"])
+    check("日英で dark の位置と calm の数が同じ", all(
+        [[r in SEEDS["ja"]["_dark"][s].get(a, ()) for r in rows] for a, rows, _c in SEEDS["ja"][s]]
+        == [[r in SEEDS["en"]["_dark"][s].get(a, ()) for r in rows] for a, rows, _c in SEEDS["en"][s]]
+        and [len(SEEDS["ja"]["_calm"][s].get(a, ())) for a, _r, _c in SEEDS["ja"][s]]
+        == [len(SEEDS["en"]["_calm"][s].get(a, ())) for a, _r, _c in SEEDS["en"][s]] for s in mod.SECTIONS))
+    held = lambda line, rows: {r for r in rows if r in re.split(r"[。:] ?|\. ?", line.replace("に必ず書く: ", "。"))}       # noqa: E731
+    dark, calm = pool["ja"]
+    count, bad = collections.Counter(), []
+    for seed in range(400):
+        _t, seeds, plans = town(seed, calm=70, duty=25, wild=100, work=100)
+        lines = dict(seeds)
+        for key, plan in plans.items():
+            line = lines[plan.label]
+            count["人"] += 1
+            count["平穏"] += plan.calm
+            count["平穏な句"] += bool(plan.calm and held(line, calm))
+            count["暗い句"] += bool(not plan.calm and held(line, dark))
+            if held(line, dark if plan.calm else calm):
+                bad.append((plan.kinds, line))
+            if plan.calm and (plan.twisted or plan.truth or plan.duty or plan.villain or key == "underworld"
+                              or any(r in p for p in plan.personality for r in TABLE["ja"]["not_with_calm"])):
+                bad.append((plan.kinds, "平穏にしない人物"))
+    check("暗い句と平穏な句が同じ人物に出ない。裏の顔などのある人物は平穏にしない", not bad, bad[:2])
+    check("平穏な人物・平穏な句・暗い句がどれも出る（空振りしない）", count["平穏"] > count["人"] * .25 and count["平穏な句"] > 500
+          and count["暗い句"] > 500, count)
+    check("割合 0 なら平穏な句が出ない", not any(held(line, calm) for s in range(80) for _l, line in town(s, work=100)[1]))
+    for name, about, want in (("宿屋の主人", "町で宿を営んでいる", True), ("鍛冶師", "一族を滅ぼされ、復讐を誓っている", False),
+                              ("灰狼", "街道で旅人を襲う盗賊たちの頭目", False), ("ミナ", "孤児院で育った薬師", False)):
+        plans = [one(name, about, s, calm=100, scale=0)[1] for s in range(20)]
+        check("単体: {}（{}）は平穏に{}".format(name, about, "なる" if want else "ならない"), all(p.calm is want for p in plans))
+    for name, about, want in (("Innkeeper", "Runs the old inn", True), ("Smith", "Sworn to avenge a murdered clan", False)):
+        check("en 単体: {} は平穏に{}".format(name, "なる" if want else "ならない"),
+              all(one(name, about, s, lang="en", calm=100, scale=0)[1].calm is want for s in range(20)))
+    for table in (TABLE["ja"], None):
+        lines = [mod.inject(PLAYER, SEEDS["ja"], random.Random(s), lang="ja", table=table, calm=100)[1][0][1] for s in range(80)]
+        check("主人公にも効く", not any(held(line, dark) for line in lines) and any(held(line, calm) for line in lines))
+    lines = [mod.inject(SINGLE, SEEDS["ja"], random.Random(s), lang="ja", calm=100)[1][0][1] for s in range(80)]
+    check("裏の顔の表が無くても効く", not any(held(line, dark) for line in lines) and any(held(line, calm) for line in lines))
+    with tempfile.TemporaryDirectory() as folder:
+        for name, data in (("seeds.default.json", {"description": {"過去": {"rows": ["店を失った", "旅をした"], "dark": ["店を失った", "無い句"],
+                                                   "calm": ["宴を開いた", "旅をした", "a=b"]}, "空": {"rows": ["恨みがある"], "dark": ["恨みがある"]}}}),
+                           ("seeds.json", {"description": {"過去": ["店を失った", "手元の句"], "手元の軸": ["x"]}})):
+            json.dump(data, open(os.path.join(folder, name), "w", encoding="utf-8"), ensure_ascii=False)
+        base = mod.read_seeds(os.path.join(folder, "seeds.default.json"), "ja")
+        check("rows に無い dark・rows と重なる calm・壊れた calm は捨てる", base["_dark"]["description"] == {"過去": {"店を失った"}, "空": {"恨みがある"}}
+              and base["_calm"]["description"] == {"過去": ["宴を開いた"]}, (base["_dark"], base["_calm"]))
+        check("句の残らない軸は付けず、元の表は変えない", mod.calm_tables(base)["description"] == [("過去", ["旅をした", "宴を開いた"], 100)]
+              and len(base["description"]) == 2, mod.calm_tables(base)["description"])
+        notes = []
+        mine = mod.SeedFile(folder, notes.append).current("ja")
+        check("区別を書いていない手元の表には、同じ名前の軸に同梱の区別を当てる",
+              mod.calm_tables(mine)["description"] == [("過去", ["手元の句", "宴を開いた"], 100), ("手元の軸", ["x"], 100)]
+              and any("平穏な句" in n for n in notes), (mod.calm_tables(mine)["description"], notes))
+        json.dump({"description": {"過去": {"rows": ["店を失った"], "calm": ["手元の平穏"]}}},
+                  open(os.path.join(folder, "seeds.json"), "w", encoding="utf-8"), ensure_ascii=False)
+        mine = mod.SeedFile(folder, notes.append).current("ja")
+        check("自分で区別を書いた表は、書いたとおり", mine["_calm"]["description"] == {"過去": ["手元の平穏"]} and not mine["_dark"]["description"])
+    table = TABLE["ja"]
+    npcs = {i: dict(npc("人{}".format(i)), description="") for i in range(12)}
+    skip = set(range(8))
+    made = [T.tie_people({k: dict(v) for k, v in npcs.items()}, list(npcs), table, random.Random(s), 2, skip=skip) for s in range(30)]
+    check("平穏な人物は因縁に選ばず、組数は全員の数で決める", all(len(m) == 2 and not {x for row in m for x in row[:2]} & skip for m in made))
+    made = T.tie_people(dict(npcs), list(npcs), table, random.Random(1), 2, skip=set(range(11)))
+    check("残りが1人なら因縁を作らない", made == [], made)
+    axes = dict((name, (what, rows)) for name, what, rows in W.axes_of(table, SEEDS["ja"]))
+    what, rows = axes["seed:過去の一件"]
+    check("ワールドに合わせた作り直しに平穏な句も渡し、暗くしないよう伝える",
+          set(SEEDS["ja"]["_calm"]["description"]["過去の一件"]) <= set(rows) and what.endswith(W.SEED_AXIS_CALM), what)
 
 
 def answer_for(plans, table_people):
@@ -761,7 +854,7 @@ def test_route():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-for test in (test_tables, test_draw, test_duty, test_work, test_wild, test_prompt, test_finish, test_ties, test_answers, test_world, test_route):
+for test in (test_tables, test_draw, test_duty, test_work, test_wild, test_calm, test_prompt, test_finish, test_ties, test_answers, test_world, test_route):
     test()
 print("\n{} check(s), {} failure(s)".format(len(passed) + len(failures), len(failures)))
 sys.exit(1 if failures else 0)

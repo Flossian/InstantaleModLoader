@@ -101,6 +101,7 @@ TWIST_RATE = 100             # 裏の顔（狂信・危うさ・訳ありほか�
 WORK_RATE = 100              # 人と仕事への向き合い方（親身・無関心・厳格など）を付ける割合（%）。0 で付けない
 DUTY_RATE = 25               # 支配する側と裏社会の人物に、冷たい立場の使い方の句を付ける割合（%）。0 で付けない
 WILD_RATE = 100              # 極端な人物の多さ（%）。100 で表の割合（町の3つに1つ・単体の3%）、0 で付けない
+CALM_RATE = 70               # 裏の顔などの無い人物を、平穏な来歴にする割合（%）。0 で暗い句と平穏な句を分けない
 TIES = 2                     # 1つの町に作る因縁の組数の上限
 TALK_RATE = 33               # 初めて話す人物に、話し方の癖を付ける割合（%）
 WORLD_FIT = True             # 住人の種類と句を、ワールドの概要に合わせて作るか
@@ -231,7 +232,8 @@ DUTY_WORDS = {
         r"\b(?:tax (?:collector|officer|official)|magistrate|governor|bailiff|overlord|official|bureaucrat|"
         r"inquisitor|guards?man|guard|watchman|warden|jailer|executioner|secret police|overseer|informant|spy|"
         r"loan ?shark|moneylender|ringleader|crime boss|gang leader|gangster|mobster|bandit|brigand|pirate|thief|smuggler|"
-        r"assassin|hitman|slaver|slave trader|kidnapper|swindler|con artist|thug|criminal)s?\b(?!'s (?:daughter|son|wife|husband|widow|child|mother|father))", re.I)}
+        r"assassin|hitman|slaver|slave trader|kidnapper|swindler|con artist|thug|criminal|mafioso|mafia|black[- ]market(?:eer)?|"
+        r"underworld (?:broker|fixer|boss|figure|dealer|contact|merchant|go-between|kingpin))s?\b(?!'s (?:daughter|son|wife|husband|widow|child|mother|father))", re.I)}
 #: 町の人物のうち、支配する側とみなす施設の主。裏の事務所の主には、危うさか狂信が6割で付く（`twists` の表）。
 DUTY_OWNERS = ("administrative_office",)
 #: 極端な人物を役に合わせるための、町の施設の主の役（無い施設は誰にでも合うものから引く）。
@@ -243,7 +245,8 @@ WORK_PLACES = {"inn": "inn", "guild": "guild", "administrative_office": "office"
 #: `DUTY_WORDS` で見つけた語のうち、裏社会の人物の語（ほかは役人）。
 OUTLAW_WORDS = {
     "ja": re.compile(r"元締め|貸し|頭目|首領|賊|野盗|密輸|密売|闇|殺し屋|暗殺者|奴隷商|人買い|人さらい|詐欺師|ギャング|マフィア|ならず者|裏|犯罪"),
-    "en": re.compile(r"shark|lender|leader|boss|gang|mob|bandit|brigand|pirate|thief|smuggler|assassin|hitman|slave|kidnap|swindler|con artist|thug|criminal", re.I)}
+    "en": re.compile(r"shark|lender|leader|boss|gang|mob|bandit|brigand|pirate|thief|smuggler|assassin|hitman|slave|kidnap|swindler|con artist|thug|criminal|"
+                     r"mafi|black|underworld", re.I)}
 #: 前にその仕事をしていた人物と、その家族や使いには当てない（`WORK_WORDS`）。
 NOT_NOW = {"ja": r"(?<!元)(?<!もと)(?<!前)", "en": r"(?<!former )(?<!ex-)(?<!by the )(?<!for the )(?<!from the )(?<!to the )"}
 NOT_KIN = {"ja": r"(?!\w{0,3}?(?:に|から|を|と)(?:追|襲|憎|恨|戦|守|脅|騙|憧|仕え|雇|救|助け))"
@@ -278,6 +281,13 @@ WILD_UNFIT = {
                      r"明るい|頑固|厳格|慎重|性格|子ども|子供|少年|少女|幼|赤ん坊|十代"),
     "en": re.compile(r"\b(?:kind|gentle|calm|honest|loyal|sincere|earnest|composed|timid|shy|quiet|taciturn|stoic|cold|cruel|"
                      r"cheerful|friendly|stubborn|strict|cautious|personality|child|boy|girl|kid|teen\w*|young)\b", re.I)}
+#: 名前と概要に不幸な過去や後ろ暗さが書かれている人物は、平穏な来歴にしない（概要と食い違う）。
+CALM_UNFIT = {
+    "ja": re.compile(r"復讐|復讎|仇|敵討|追われ|逃げ|逃れ|逃亡|亡命|没落|落ちぶれ|滅び|滅ん|滅ぼ|失っ|失い|失踪|喪|亡く|亡き|殺|死ん|孤児|捨てられ|"
+                     r"売られ|奴隷|囚人|罪|前科|脱獄|呪|裏切|借金|貧し|貧民|難民|追放|孤独|悲|憎|恨|絶望|闇|裏社会|裏稼業|密か|正体|冷酷|冷徹|残忍|残虐|狂"),
+    "en": re.compile(r"\b(?:reveng\w*|aveng\w*|veng\w*|fugitive|flee\w*|fled|escap\w*|exile\w*|fallen|ruin\w*|destroyed|lost|orphan\w*|abandon\w*|"
+                     r"sold|slave\w*|prison\w*|convict\w*|crim\w*|curse\w*|betray\w*|debts?|poor|poverty|refugee|banish\w*|lonely|grie\w*|hat(?:e|es|red)|"
+                     r"despair\w*|murder\w*|kill\w*|dead|died|death|secret\w*|cruel\w*|cold|ruthless|mad)\b", re.I)}
 #: 町生成の印 `(見出し, 町のデータの行)`。
 MARKS_TOWN = {"ja": (MARK_TOWN, MARK_TOWN_DATA), "en": ("[NPC Generation Elements]", "settlement_name:")}
 MARKS_PLAYER = {"ja": MARK_PLAYER,
@@ -384,6 +394,7 @@ def read_seeds(path, lang=None):
     `drops` は「この句を引いたら、後ろに来る軸のうちこれらは付けない」
     （「髪は短く刈っている」を引いたら「髪型」を省く、のように矛盾する組を避ける。
     節をまたいでもよい: 「まだ子ども」で来歴の「家族」を省く）。
+    `dark` と `calm` は、平穏な来歴の人物が引かない句（`rows` の中の句）と、その人物だけが引く句（`rows` に無い句）。
     `not_for` は「この役の人物にはこれらの句を出さない」
     （`{"not_for": {"owner": ["まだ子どもと言ってよい年頃"]}}` で、施設の主に子どもを出さない）。
     句の並びの代わりに `true` を書くと、その役にはその軸ごと付けない
@@ -392,6 +403,7 @@ def read_seeds(path, lang=None):
     `player`（さいころの主人公）。
     知らない鍵は無視する。軸の名前は表示に使わない（並びの順と `drops` の宛先にだけ使う）。
     句の重複は1度だけ数える。`drops` は `tables["_drops"][section][(軸名, 句)]`、
+    `dark` と `calm` は `tables["_dark"][section][軸名]` と `tables["_calm"][section][軸名]`、
     `not_for` は `tables["_not_for"][section][軸名][役]` に入る。`not_for` に書かれていた役は `tables["_roles"]`。
     `lang` は1句の上限（`PHRASE_LIMITS`）を引く言語。省けば `llm.prompt_language()`。表に無い言語は英語の上限
     （前の版は日本語の上限だった）。
@@ -406,6 +418,8 @@ def read_seeds(path, lang=None):
         return empty
     tables = {"_drops": {section: {} for section in SECTIONS},
               "_not_for": {section: {} for section in SECTIONS},
+              "_dark": {section: {} for section in SECTIONS},
+              "_calm": {section: {} for section in SECTIONS},
               "_roles": set()}
     for section in SECTIONS:
         axes = []
@@ -415,7 +429,9 @@ def read_seeds(path, lang=None):
                 chance = 100
                 drops = {}
                 not_for = {}
+                dark = calm = None
                 if isinstance(rows, dict):
+                    dark, calm = rows.get("dark"), rows.get("calm")
                     chance = rows.get("chance", 100)
                     drops = rows.get("drops") if isinstance(rows.get("drops"), dict) else {}
                     not_for = rows.get("not_for") if isinstance(rows.get("not_for"), dict) else {}
@@ -433,6 +449,13 @@ def read_seeds(path, lang=None):
                         picked.append(got)
                 if picked:
                     axes.append((str(axis), picked, chance))
+                    # 空の並びでも「書いた」とみなす（`inherit_calm`）
+                    if isinstance(dark, list):
+                        tables["_dark"][section][str(axis)] = {row for row in dark if isinstance(row, str) and row in picked}
+                    if isinstance(calm, list):
+                        calm = tables["_calm"][section][str(axis)] = list(dict.fromkeys(
+                            row.strip() for row in calm if usable(row, limit) and row.strip() not in seen))
+                        picked = picked + calm              # `drops` と `not_for` は平穏な句にも書ける
                     for row, targets in drops.items():
                         if row in picked and isinstance(targets, list):
                             tables["_drops"][section][(str(axis), row)] = [
@@ -480,6 +503,38 @@ def inherit_role_limits(tables, bundled, role):
     return done
 
 
+def inherit_calm(tables, bundled):
+    """`dark` も `calm` も書いていない手元の表に、同梱の表のものを、同じ名前の軸にだけ当てる。当てた軸の名前を返す。
+
+    当てないと、前の版の表を写して使っている間は、平穏な来歴の人物にも暗い句が付く。
+    """
+    if any((tables.get(key) or {}).get(section) for key in ("_dark", "_calm") for section in SECTIONS):
+        return []
+    done = []
+    for section in SECTIONS:
+        for axis, rows, _chance in tables.get(section) or []:
+            dark = bundled["_dark"][section].get(axis, set()) & set(rows) if "_dark" in bundled else set()
+            calm = [row for row in bundled["_calm"][section].get(axis, ()) if row not in rows] if "_calm" in bundled else []
+            if dark:
+                tables["_dark"][section][axis] = dark
+            if calm:
+                tables["_calm"][section][axis] = calm
+            if dark or calm:
+                done.append("{}/{}".format(section, axis))
+    return done
+
+
+def calm_tables(tables):
+    """平穏な来歴の人物が引く表の写し。暗い句を除き、平穏な句を足す。句の残らない軸は付けない。"""
+    got = dict(tables)
+    for section in SECTIONS:
+        dark, calm = ((tables.get(key) or {}).get(section) or {} for key in ("_dark", "_calm"))
+        rows = [(axis, [row for row in rows if row not in dark.get(axis, ())] + list(calm.get(axis, ())), chance)
+                for axis, rows, chance in tables.get(section) or []]
+        got[section] = [axis for axis in rows if axis[1]]
+    return got
+
+
 def table_size(tables):
     """`(軸の数, 句の数)`。空の判定と記録用。"""
     axes = sum(len(tables.get(section) or []) for section in SECTIONS)
@@ -518,7 +573,12 @@ class SeedFile(object):
         self.tables = read_seeds(path, lang)
         bundled = bundled_path_of(self.mod_dir, path)
         if path and bundled and os.path.normcase(path) != os.path.normcase(bundled):
-            inherited = inherit_role_limits(self.tables, read_seeds(bundled, lang), "player")
+            base = read_seeds(bundled, lang)
+            shared = inherit_calm(self.tables, base)
+            if shared:
+                self.report("[TABLE] {} に平穏な句と暗い句の区別が無い。同梱の表の区別を同じ名前の軸に当てた: {}".format(
+                    os.path.basename(path), ", ".join(shared)))
+            inherited = inherit_role_limits(self.tables, base, "player")
             if inherited:
                 self.report("[TABLE] {} に主人公（player）の指定が無い。同梱の表の指定を同じ名前の軸に当てた: {}".format(
                     os.path.basename(path), ", ".join(inherited)))
@@ -632,7 +692,7 @@ def planned_line(tables, table, plan, rng, *, look_axes=None, personality_axes=N
     used = set() if used is None else used
     left = lambda count, used: max(1, count - used) if count > 0 else 0       # noqa: E731
     drawn = draw_person(
-        twist_rules.trim(tables, table, plan, used), rng, look_axes=look_axes, role=role,
+        twist_rules.trim(calm_tables(tables) if plan.calm else tables, table, plan, used), rng, look_axes=look_axes, role=role,
         personality_axes=left(PERSONALITY_AXES if personality_axes is None else personality_axes, len(plan.personality)),
         description_axes=left(DESCRIPTION_AXES if description_axes is None else description_axes, len(plan.description)))
     phrases = []
@@ -798,6 +858,14 @@ def work_role(text, lang=None):
     return next((role for role, words in WORK_WORDS if subject_word(text, words, lang)), "any")
 
 
+def calm_fits(text, lang=None):
+    """単体生成の人物を平穏な来歴にしてよいか。概要に不幸な過去や後ろ暗さがあるか、裏社会の人物なら False。"""
+    if subject_word(text, CALM_UNFIT, lang):
+        return False
+    found = duty_word(text, lang)
+    return not (found and find_word(found, t.pick(OUTLAW_WORDS, _lang=lang or llm.prompt_language())))
+
+
 def wild_role(text, lang=None):
     """単体生成の人物を極端な人物にする時の役。人柄や年若さが書かれていて合わないなら None。"""
     if subject_word(text, WILD_UNFIT, lang):
@@ -840,14 +908,14 @@ def twist_foot(plans, fit, lang=None, single=False):
 
 def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=None, other_owners=None,
            look_axes=None, personality_axes=None, description_axes=None, lang=None,
-           table=None, fit=None, scale=100, plans=None, duty=0, wild=0, work=0):
+           table=None, fit=None, scale=100, plans=None, duty=0, wild=0, work=0, calm=0):
     """本文の並びに種を足す。`(新しい並び or None, 付けた種の [(呼び方, 文)])`。
 
     変えないときは None（ローダの `rewrite` の約束）。
     `table`（`twists.read` の表）を渡すと、町と単体の人物に裏の顔と住人の種類も付ける（主人公には付けない）。
     `fit` はワールドに合わせた表（`worldfit.Fit`）、`scale` は裏の顔の多さ、
     `duty` は支配する側と裏社会の人物に立場の句を付ける割合（%）、`wild` は極端な人物の多さ（%。100 で表の割合）、
-    `work` は人と仕事への向き合い方を付ける割合（%）。
+    `work` は人と仕事への向き合い方を付ける割合（%）、`calm` は平穏な来歴にする割合（%。主人公にも効く）。
     付けたものは `plans`（辞書）に `{人物の鍵: twists.Plan}` で入る（返答の後の書き足しに使う）。
     `lang` は印・見出し・添え書き・呼び方を引く言語（省けば `llm.prompt_language()`）。
     """
@@ -860,8 +928,8 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
         return None, []
     head_single, head_town = heads(lang or llm.prompt_language())
     foot_single, foot_player, foot_town = foots(lang or llm.prompt_language())
-    compose = lambda role: compose_person(       # noqa: E731
-        tables, rng, look_axes=look_axes, personality_axes=personality_axes,
+    compose = lambda role, calm=calm: compose_person(       # noqa: E731
+        calm_tables(tables) if calm > 0 and rng.random() * 100 < calm else tables, rng, look_axes=look_axes, personality_axes=personality_axes,
         description_axes=description_axes, role=role, lang=lang)
     fit = worldfit.Fit() if fit is None else fit
     used = set()
@@ -877,8 +945,9 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
         if non_human_word(texts[index], lang):
             return None, []
         if wants_seed(rng, chance):
+            ease = calm if calm > 0 and calm_fits(texts[index], lang) else 0
             if table is None:
-                line = compose("single")
+                line = compose("single", ease)
             else:
                 extreme = None
                 if wild > 0 and rng.random() * 100 < table["rates"]["wild_single"] * wild / 100.0:
@@ -887,7 +956,7 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
                 plan = twist_rules.plan_person(table, twist_rules.Deck(table, rng), rng, role="single",
                                                scale=scale, mature=fit.mature, fit=fit,
                                                duty=duty if duty_word(texts[index], lang) else 0, wild=extreme,
-                                               job=work_role(texts[index], lang) if work > 0 else None, work=work)
+                                               job=work_role(texts[index], lang) if work > 0 else None, work=work, calm=ease)
                 line = planned("single", plan, "single")
                 foot_single = add_foot(foot_single, twist_foot({"single": plan}, fit, lang, single=True), lang)
             if line:
@@ -909,7 +978,7 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
         town = {} if table is None else twist_rules.plan_town(
             table, [(key, label, key if key == "underworld" else role_class(key)) for key, label in roles], rng,
             scale=scale, kinds=fit.kinds, mature=fit.mature, fit=fit, duty=dict.fromkeys(DUTY_OWNERS, duty),
-            wild=table["rates"]["wild_town"] * wild / 100.0, places=WILD_PLACES, work=work,
+            wild=table["rates"]["wild_town"] * wild / 100.0, places=WILD_PLACES, work=work, calm=calm,
             jobs={key: WORK_PLACES.get(key) or ("adventurer" if role_class(key) == "adventurer" else "any") for key, _label in roles},
             join=t.pick(JOINERS, _lang=lang or llm.prompt_language())[0])
         for key, label in roles:
@@ -1041,7 +1110,7 @@ def apply(ctx):
                     table = None                # 前の版と同じプロンプト
         started = time.monotonic()
         new_texts, made = inject(texts, tables, lang=lang, table=table, fit=fit, scale=TWIST_RATE, plans=plans,
-                                 duty=DUTY_RATE, wild=WILD_RATE, work=WORK_RATE)
+                                 duty=DUTY_RATE, wild=WILD_RATE, work=WORK_RATE, calm=CALM_RATE)
         if new_texts is None:
             word = skipped_word(texts, lang)
             if word and LOG_SEEDS:
@@ -1095,17 +1164,18 @@ def apply(ctx):
 
         if memo["kind"] == "town" and TIES > 0:
             try:
-                tie(people, memo["fit"], memo["lang"])
+                tie(people, memo["fit"], memo["lang"], memo["plans"])
             except Exception:
                 ctx.log_exc("npc variety: could not write the ties between the residents")
 
-    def tie(people, fit, lang):
+    def tie(people, fit, lang, plans):
         """町の人物2人ずつに因縁を足す（どちらかだけが知っている形にならないように、双方の性格へ）。"""
         table = extra.twists(lang)
         if not table or not table["tie"]:
             return
         npcs = dict(enumerate(person for _key, person in people))
-        for one, other, phrase in twist_rules.tie_people(npcs, list(npcs), table, RNG, TIES, fit=fit, lang=lang):
+        calm = {index for index, (key, _person) in enumerate(people) if key in plans and plans[key].calm}
+        for one, other, phrase in twist_rules.tie_people(npcs, list(npcs), table, RNG, TIES, fit=fit, lang=lang, skip=calm):
             if LOG_SEEDS:
                 write("[TIE] {!r} と {!r} | {}".format(
                     twist_rules.field(npcs[one], "name"), twist_rules.field(npcs[other], "name"), phrase))
@@ -1136,7 +1206,7 @@ def apply(ctx):
     # 見分けと差し込みの確かめは固定の入力なので tools/tests/test_npc_variety.py にある（TECH.md §6.1）。
     tables = seeds.current(llm.prompt_language())
     axes, phrases = table_size(tables)
-    ctx.log("npc variety: armed on the late prompt window (all requests) | {} | twists {}% work {}% duty {}% wild {}% ties {} talk {}% world {} | log {}".format(
+    ctx.log("npc variety: armed on the late prompt window (all requests) | {} | twists {}% work {}% duty {}% wild {}% calm {}% ties {} talk {}% world {} | log {}".format(
         "{}軸 {}句 from {}".format(axes, phrases, os.path.basename(seeds.path))
         if axes else "no table (nothing will be added)",
-        TWIST_RATE, WORK_RATE, DUTY_RATE, WILD_RATE, TIES, TALK_RATE, "on" if WORLD_FIT else "off", log_path))
+        TWIST_RATE, WORK_RATE, DUTY_RATE, WILD_RATE, CALM_RATE, TIES, TALK_RATE, "on" if WORLD_FIT else "off", log_path))

@@ -119,6 +119,8 @@ TWIST_AXES = (
     ("tie", "同じ町の2人の関係。a は片方、b はもう片方の性格に書く。{o} は相手の名前が入る所なので、a と b の両方に残す"),
 )
 SEED_AXIS = "人物の来歴の一部（{}）。元の句と同じ短さの句のまま、何についての句かも変えない"
+#: 平穏な句のある軸に足す。暗い句と一緒に渡すので、平穏な句まで暗く書き直されないように伝える。
+SEED_AXIS_CALM = "。穏やかな句とのんきな句は、この世界でも穏やかでのんきなままに書き直し、不幸・争い・後ろめたさを足さない"
 
 
 def digest(text):
@@ -152,7 +154,8 @@ def axes_of(table, seeds):
         if got:
             rows.append((name, what, got))
     for axis, phrases, _chance in (seeds or {}).get("description") or ():
-        rows.append(("seed:" + axis, SEED_AXIS.format(axis), list(phrases)))
+        calm = (((seeds.get("_calm") or {}).get("description") or {}).get(axis)) or []
+        rows.append(("seed:" + axis, SEED_AXIS.format(axis) + (SEED_AXIS_CALM if calm else ""), list(phrases) + list(calm)))
     return rows
 
 

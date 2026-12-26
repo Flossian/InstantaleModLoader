@@ -459,7 +459,7 @@ def main():
         whole = [mod.compose_person(tables, random.Random(i), role="single") for i in range(20)]
         check("not_for: 軸ごと省かれ、他の軸は残る", all(l == "色白。" for l in whole), whole[:3])
         check("壊れた節は空、知らない鍵は無視", tables["personality"] == [] and tables["description"] == []
-              and set(tables) == set(mod.SECTIONS) | {"_drops", "_not_for", "_roles"}, tables)
+              and set(tables) == set(mod.SECTIONS) | {"_drops", "_not_for", "_dark", "_calm", "_roles"}, tables)
         with io.open(os.path.join(tmp, "seeds.json"), "w", encoding="utf-8") as fh:
             json.dump({"look": {"髪": ["手元の髪"]}}, fh, ensure_ascii=False)
         check("手元の seeds.json が優先", mod.seeds_path(tmp).endswith("seeds.json")

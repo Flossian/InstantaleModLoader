@@ -21,6 +21,7 @@
   not_with_duty            `duty` の付いた人物に、`not_with_twist` に加えて引かない `seeds` の句
   not_with_wild            `wild` の人物に付けない、`seeds` の来歴の軸
   not_with_work            `work` の付いた人物に付けない、`seeds` の性格の軸
+  not_with_calm            これを引いた人物は、平穏な来歴の人物（`calm`）にしない句
   to_personality           `seeds` の来歴のうち、紹介文でなく性格に書く軸（隠し事。紹介文は遊ぶ側に見える）
 
 `truth` はプロンプトに載せず、返答の後にこちらで性格へ足す。
@@ -47,7 +48,8 @@ DEFAULT_RATES = {"underworld": {"danger": 45, "zeal": 15}, "adventurer": {"past"
 #: `rates` の辞書の中で読む鍵。
 RATE_KEYS = ("zeal", "danger", "past", "bad", "odd", "good")
 #: 後から増えた節と、それに付く並び。手元の表に節そのものが無ければ、同梱の表から補う（`npc_variety.Tables`）。
-ADDED_SECTIONS = {"duty": ("not_with_duty",), "wild": ("not_with_wild",), "work": ("not_with_work",)}
+ADDED_SECTIONS = {"duty": ("not_with_duty",), "wild": ("not_with_wild",), "work": ("not_with_work",),
+                  "not_with_calm": ()}
 #: 極端な人物の口調を性格に足す時の形。表に無い言語は英語。
 TALK_FORMS = {"ja": "口調は、{}", "en": "Manner of speaking: {}"}
 #: 渡した句が欄に書かれていると見る重なり。言い換えて書かれた句は .29 から、書かれていない句は .20 まで（§3.178）。
@@ -144,7 +146,7 @@ def read(path, lang=None):
             table["rates"][name] = {k: number(v) for k, v in got.items() if k in RATE_KEYS}
         else:
             table["rates"][name] = number(got, value)
-    for name in ("not_with_twist", "not_with_duty", "not_with_wild", "not_with_work", "to_personality"):
+    for name in ("not_with_twist", "not_with_duty", "not_with_wild", "not_with_work", "not_with_calm", "to_personality"):
         rows = data.get(name)
         table[name] = {r for r in rows if isinstance(r, str)} if isinstance(rows, list) else set()
     return table
@@ -197,6 +199,8 @@ class Plan(object):
         self.duty = False          # 立場の句
         self.work = ""             # 向き合い方の句を引いた役（`WORK_ROLES`）
         self.wild = False          # 極端な人物
+        self.villain = False       # 極端な人物のうち悪役
+        self.calm = False          # 平穏な来歴の人物。`seeds` の暗い句を引かず、平穏な句も引く
         self.talk = ""             # 極端な人物の口調。返答の後に性格へ足す
         self.no_young = False      # 子どもや十代に見える句を引かない
 
@@ -231,9 +235,23 @@ def draw_wild(table, rng, role):
     return rng.choice(own if own and (not free or rng.random() < 0.5) else free)
 
 
-def plan_person(table, deck, rng, *, role, label="", scale=100, species=None, mature=False, air=None, fit=None,
-                duty=0, wild=None, job=None, work=0):
-    """1人ぶんの抽選。`role` は `underworld` / `adventurer` / `owner` / `resident` / `single`。
+def plan_person(table, deck, rng, *, role, calm=0, **kw):
+    """1人ぶんの抽選。`calm` は平穏な来歴の人物にする割合（%）。ほかの引数は `draw_plan`。
+
+    暗い過去と一緒にならないように、裏の顔・嘘・立場の句・悪役の付いた人物と、裏の事務所の主は除く。
+    """
+    plan = draw_plan(table, deck, rng, role=role, **kw)
+    if calm > 0 and role != "underworld" and not (plan.twisted or plan.truth or plan.duty or plan.villain) \
+            and not any(row in phrase for phrase in plan.personality for row in table["not_with_calm"]) \
+            and rng.random() * 100 < calm:
+        plan.calm = True
+        plan.kinds.append("calm")
+    return plan
+
+
+def draw_plan(table, deck, rng, *, role, label="", scale=100, species=None, mature=False, air=None, fit=None,
+              duty=0, wild=None, job=None, work=0):
+    """`plan_person` の、裏の顔と向き合い方の抽選。`role` は `underworld` / `adventurer` / `owner` / `resident` / `single`。
 
     `fit(句)` は、ワールドに合わせて作り直した句を返す関数（無ければ元の句）。
     `duty` は立場の句を付ける割合（%）。人を支配する側と裏社会の人物にだけ渡す。
@@ -253,6 +271,7 @@ def plan_person(table, deck, rng, *, role, label="", scale=100, species=None, ma
         plan.talk = wild["talk"]
         plan.kinds.append("wild:" + wild["name"])
         plan.wild = plan.no_young = True
+        plan.villain = wild["side"] == "bad"
         return plan
     if duty > 0 and not gentle and rng.random() * 100 < duty:
         row = deck.draw("duty")
@@ -335,14 +354,14 @@ def pick_species(kinds, rng, role):
 
 
 def plan_town(table, roles, rng, *, scale=100, kinds=None, mature=False, fit=None, join="。", duty=None,
-              wild=0, places=None, jobs=None, work=0):
+              wild=0, places=None, jobs=None, work=0, calm=0):
     """町の人物の抽選。`roles` は `[(鍵, 呼び方, 役), ...]`。`{鍵: Plan}` を返す。
 
     町の空気は1つの町に1種だけ、`air_people` 人に、受け止め方を変えて付ける。
     `duty` は立場の句を付ける人物の `{鍵: 割合（%）}`。
     `wild` は極端な人物が1人現れる割合（%）、`places` は施設の主の役（`{鍵: trade など}`。無い鍵は any）。
     裏の事務所の主は、極端な人物には選ばない。
-    `jobs` は向き合い方の句を引く役の `{鍵: WORK_ROLES の1つ}`、`work` はその割合（%）。
+    `jobs` は向き合い方の句を引く役の `{鍵: WORK_ROLES の1つ}`、`work` はその割合（%）。`calm` は `plan_person`。
     """
     fit = fit or (lambda value: value)
     deck = Deck(table, rng)
@@ -358,7 +377,7 @@ def plan_town(table, roles, rng, *, scale=100, kinds=None, mature=False, fit=Non
             airs[key] = fit(row) + join + deck.draw("stance")
     return {key: plan_person(table, deck, rng, role=role, label=label, scale=scale, mature=mature, fit=fit,
                              species=pick_species(kinds, rng, role), air=airs.get(key), duty=(duty or {}).get(key, 0),
-                             wild=extreme if key == chosen else None, job=(jobs or {}).get(key), work=work)
+                             wild=extreme if key == chosen else None, job=(jobs or {}).get(key), work=work, calm=calm)
             for key, label, role in roles}
 
 
@@ -593,10 +612,11 @@ def finish(people, plans, lang="ja", species_line=None, kinds=()):
 
 # ================================================================== 因縁
 
-def tie_people(npcs, ids, table, rng, count, *, fit=None, lang="ja"):
+def tie_people(npcs, ids, table, rng, count, *, fit=None, lang="ja", skip=()):
     """新しく書かれた住人 `ids` から2人ずつ選び、双方の性格に因縁を足す。`[(id, id, 句), ...]`。
 
     `npcs` は `{id: 人物}`（人物は返答の実体か辞書。`name`・`category`・`personality` を持つ）。4人に1組まで。
+    `skip` の人物（平穏な来歴の人物）は選ばないが、組数を決める人数には数える。
     """
     fit = fit or (lambda value: value)
     ready = [cid for cid in ids if is_person(npcs.get(cid)) and isinstance(field(npcs[cid], "personality"), str)
@@ -604,10 +624,12 @@ def tie_people(npcs, ids, table, rng, count, *, fit=None, lang="ja"):
              and not YOUNG_CATEGORY.search(str(field(npcs[cid], "category") or ""))]
     names = [field(npcs[cid], "name") for cid in ready]
     ready = [cid for cid in ready if names.count(field(npcs[cid], "name")) == 1]
+    count = min(count, len(ready) // 4)
+    ready = [cid for cid in ready if cid not in skip]
     rng.shuffle(ready)
     made = []
     deck = Deck(table, rng)
-    for _ in range(min(count, len(ready) // 4)):
+    for _ in range(min(count, len(ready) // 2)):
         row = deck.draw("tie")
         if not row:
             break

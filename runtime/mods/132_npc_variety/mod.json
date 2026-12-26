@@ -156,6 +156,20 @@
         "en": "Villains such as rampagers and corrupt officials, eccentrics such as braggarts and self-proclaimed geniuses, and people who are good to a fault. At 100, one in every third town, and 3% of characters born elsewhere. 300 triples that, 0 turns it off"
       }
     },
+    "CALM_RATE": {
+      "type": "int",
+      "default": 70,
+      "min": 0,
+      "max": 100,
+      "label": {
+        "ja": "平穏な来歴にする割合（%）",
+        "en": "Chance of an untroubled past (%)"
+      },
+      "note": {
+        "ja": "裏の顔や嘘などの無い人物が対象。平穏な来歴の人物には、暗い過去・悩み・隠し事・恨みと因縁が付かず、代わりに穏やかな句が混ざる。ランダムに作る主人公にも効く。0 で分けない（来歴の多くが暗くなる）",
+        "en": "Applies to characters without another side or a lie. They get no dark past, worry, secret, grudge or tie to another resident, and draw gentler phrases instead. Also applies to randomly created protagonists. 0 = no distinction (most backgrounds turn out dark)"
+      }
+    },
     "TIES": {
       "type": "int",
       "default": 2,

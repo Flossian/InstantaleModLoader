@@ -56,12 +56,12 @@ Caring, indifferent, strict, cheerful, timid, greedy and others are mixed, so pe
 
 | Role | Kinds | Examples |
 | --- | --- | --- |
-| Inn owners | 16 | Remembers what past guests liked, does not look up once the key and the money have changed hands |
-| Shop owners | 16 | Recommends the cheaper one if it will do, is bad at selling and reveals the flaws |
-| Officials | 16 | Fills in the paperwork for others, decides nothing and puts it off, has a weakness for gifts |
-| Medical workers | 16 | Starts treating before any talk of price, loses interest once a wound heals |
+| Inn owners | 32 | Asks about every preference and writes it down, does not look up once the key and the money have changed hands |
+| Shop owners | 32 | Recommends the cheaper one if it will do, is bad at selling and reveals the flaws |
+| Officials | 32 | Fills in the paperwork for others, decides nothing and puts it off, has a weakness for gifts |
+| Medical workers | 32 | Starts treating before any talk of price, loses interest once a wound heals |
 | Guild heads | 32 | Stays up until a late adventurer returns, does not care who never comes back |
-| The underworld | 16 | Takes in and feeds people who have nothing, talks about petty misdeeds as great jobs |
+| The underworld | 32 | Takes in and feeds people who have nothing, talks about petty misdeeds as great jobs |
 | Adventurers | 20 | Lets the inexperienced take the credit, works exactly as much as they are paid for |
 | Everyone else | 24 | Asks first whether you are hungry, forgets you once the business is done |
 
@@ -76,6 +76,23 @@ Those who get one are not given warm traits such as "loyalty over money" or "alw
 Randomly created protagonists do not get another side.
 
 If the model leaves something out, the MOD adds it after the answer arrives.
+
+## An untroubled past
+
+Seven in ten characters with no other side, no lie and no cold use of their position have an untroubled past (version 8).
+The owner of the underworld office, underworld characters such as bandits, and extreme villains are left out.
+
+| | Characters with an untroubled past | Everyone else |
+| --- | --- | --- |
+| Dark phrases: past, worries, secrets, grudges and so on | Never drawn | Drawn |
+| Gentle phrases (went on one long journey and was satisfied, cannot settle on a new dish to make, secretly practices making sweets, and so on) | Drawn | Never drawn |
+| Phrases that are neither (born in this land, once a cook, and so on) | Drawn | Drawn |
+| Ties to another resident | None | Possible |
+
+About four in ten facility owners in a town and one in four adventurers have an untroubled past.
+So do seven in ten randomly created protagonists.
+Characters whose name or overview states an unhappy or shady past (revenge, an orphan, on the run and so on) do not get one.
+In a world whose overview is dark, such as one where assassins move in the shadows, that darkness still shows in the descriptions of characters with an untroubled past.
 
 ## Extreme characters
 
@@ -151,6 +168,8 @@ The format is `{"look": {"axis": ["phrase", ...]}, "personality": {...}, "descri
   The roles are `owner` (owner of a facility) / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
   (the bundled table does not show children's ages for facility owners, and does not attach the age axis to single generation, because it would conflict with an overview such as "middle-aged man").
   If you have copied a table from version 2 or earlier into `seeds.json` and are editing it, it has no `player` line, so the protagonist also gets age and reputation in town
+- `{"rows": [...], "dark": ["phrase"], "calm": ["phrase"]}`: `dark` lists the phrases in `rows` that characters with an untroubled past never draw, and `calm` the phrases only they draw (do not put these in `rows`).
+  A table that has neither `dark` nor `calm` anywhere uses those of the bundled table for axes of the same name
 
 Phrases appear in the world as they are, so make them sentences that can stand as reading material.
 If you make a table to use in every world, do not write things of the setting (the way the bundled table is written). If you play only in a medieval world, writing it as `元は羊飼い` (formerly a shepherd) makes the background more concrete.
@@ -184,6 +203,7 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | Chance of a way of treating people (%) | Default 100. For characters without another side and the like. 0 adds none. It works on its own even when "How many characters have another side" is 0 |
 | Chance of a cold nature for officials and criminals (%) | Default 25. 0 turns it off. It works on its own even when "How many characters have another side" is 0 |
 | How often extreme characters appear (%) | Default 100 (one in three towns, and 3% of characters born elsewhere). 300 triples it, 0 turns it off. It works separately from "How many characters have another side" |
+| Chance of an untroubled past (%) | Default 70. For characters without another side and the like, and for randomly created protagonists. 0 makes no distinction (most backgrounds turn out dark) |
 | Ties between residents per town | Default 2. At most one pair per four facility owners and adventurers. 0 makes none |
 | Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
 | Fit the table to the world | Default ON. When OFF, no requests are made and the bundled phrases are used as they are |
@@ -200,10 +220,11 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | Too many or too few people with scars or eyepatches | Change the `chance` of "distinctive feature" (default 25) |
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
 | Officials and criminals are too cold or too kind | Change "Chance of a cold nature for officials and criminals" |
+| Too many or too few characters with a dark past | Change "Chance of an untroubled past". To reduce adventurers with something to hide as well, lower "How many characters have another side" |
 | Too many or too few extreme characters | Change "How often extreme characters appear". To reduce only the villains, edit `wild_sides` in `twists.en.json` |
 | Too many or too few dangerous characters | Change "How many characters have another side". To change each kind, edit `rates` in `twists.en.json` |
 | Phrases or kinds that do not fit the world appear | Check in the `[WORLD]` lines of `out\npc_variety.log` whether they were rewritten. To make them again, close the game and delete that world's file in `state\npc_variety` |
 | Characters already in the world do not change | It only affects newly born characters. In a world whose residents are already made, only characters added from now on change |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
-<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=057e837bee 3=00899ac432 4=edea9d08c8 5=aa093ab61f 6=6965dc991a 7=78d15e33ed 8=43f2583686 9=65b435062a -->
+<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=057e837bee 3=db8ebf2820 4=1ab6e79b9c 5=edea9d08c8 6=aa093ab61f 7=6965dc991a 8=aff8b65731 9=2635be5a38 10=8438a02568 -->
