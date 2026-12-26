@@ -78,6 +78,7 @@ TALK_AFFINITY_CEILING = 30    # ライバルとの会話だけで上げられる
 RUMOR_DAYS = 90               # 住人が噂にする日数
 APPROACH_CHANCE_PERCENT = 100 # 話の種があるとき、ギルドでライバルが声をかける確率（%）
 CONTEST_ENABLED = True        # ライバルが「先に〇件」の勝負を持ちかけてくる
+GUILD_BUTTON_ENABLED = False  # ギルドの選択肢に「ライバルと勝負する」を出す
 CONTEST_GOAL = 3              # 勝負に勝つまでに片付ける依頼の数
 CONTEST_GAP_DAYS = 30         # 勝負が終わってから次を持ちかけるまでの日数
 CONTEST_CHANCE_MIN = 40       # 勝負の間、ライバルが1回で片付ける確率の下限（%）
@@ -1592,7 +1593,8 @@ def apply(ctx):
             ctx.log_exc("rival adventurer: cannot fix the quest board")
 
     # 選択肢と押下はローダの窓口 `choices`（TECH.md §3.3.14）に預ける。
-    choices.provide(ctx, screen, refresh=refresh_choice_buttons, offer=duel.offer_buttons)
+    choices.provide(ctx, screen, refresh=refresh_choice_buttons, offer=duel.offer_buttons, screens=duel.screens,
+                    owner=OWNER)
     # 絵のパスは apply() の間に組む（`ctx.mod_dir` はフックの中では読めない）
     icon_dir = getattr(ctx, "mod_dir", None) or os.path.dirname(os.path.abspath(__file__))
     duel.install(tuple(os.path.join(icon_dir, name) for name in duels.ICON_FILES))

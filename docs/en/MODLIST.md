@@ -161,7 +161,7 @@ Adds gameplay the game did not have.
 | [`351_blacksmith_overhaul`](MODS.md#351_blacksmith_overhaul-blacksmith-overhaul) | Blacksmith overhaul | Blacksmith overhaul | 10 |  |
 | [`352_craft_overhaul`](MODS.md#352_craft_overhaul-craft-overhaul) | Craft overhaul | Craft overhaul | 4 |  |
 | [`353_unarmed_combat`](MODS.md#353_unarmed_combat-unarmed-combat-expansion) | Unarmed combat expansion | Unarmed combat expansion | 2 |  |
-| [`354_rival_adventurer`](MODS.md#354_rival_adventurer-rival-adventurer) | Rival adventurer | Rival adventurer | 58 |  |
+| [`354_rival_adventurer`](MODS.md#354_rival_adventurer-rival-adventurer) | Rival adventurer | Rival adventurer | 59 |  |
 | [`401_battle_character_context`](MODS.md#401_battle_character_context-show-the-battle-referee-your-companions-characters-and-equipment) | Battle character context | Show the battle referee your companions' characters and equipment | - |  |
 | [`402_party_inventory_transfer`](MODS.md#402_party_inventory_transfer-transfer-items-with-your-companions) | Party Member Item Transfer | Transfer items with your companions | - |  |
 | [`403_npc_social_memory`](MODS.md#403_npc_social_memory-npcs-recognize-each-other-and-remember-their-relationships) | NPC social memory | NPCs recognize each other and remember their relationships | 5 |  |

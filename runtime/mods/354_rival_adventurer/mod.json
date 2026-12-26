@@ -286,6 +286,18 @@
         "en": "\"First to clear N quests wins\". You may accept or decline. Off: the rival only goes after quests with a deadline"
       }
     },
+    "GUILD_BUTTON_ENABLED": {
+      "type": "bool",
+      "default": false,
+      "label": {
+        "ja": "ギルドに「ライバルと勝負する」を出す",
+        "en": "Show \"Challenge a rival\" at the guild"
+      },
+      "note": {
+        "ja": "ギルドの選択肢にボタンを足す。切っていても、勝負の画面は、画面左下の一覧の「ライバル冒険者」から開ける",
+        "en": "Adds a button to the guild choices. Even if off, the contest screen opens from \"Rival Adventurers\" in the list at the bottom left"
+      }
+    },
     "CONTEST_GOAL": {
       "type": "int",
       "default": 3,

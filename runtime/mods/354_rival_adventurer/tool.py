@@ -6,7 +6,7 @@ r"""ライバル冒険者の設定画面。設定を役割ごとのタブに分�
 TECH.md §3.12 の契約で動く。ローダの設定画面（`tools/gui.py`）が `mod.json` の `"tool"` を見て
 このファイルを別プロセスで開き、場所は環境変数で渡す。直接起動したときは自分で探す。
 
-なぜ独自の画面か: 宣言の設定は 58 項目で、半分以上が文面。1行の入力欄に長い日本語を並べると読めず、
+なぜ独自の画面か: 宣言の設定は 59 項目で、半分以上が文面。1行の入力欄に長い日本語を並べると読めず、
 態度の4段の文が8項目にばらける（34件は既存の設定画面では使いづらい）。
 
 | タブ | 中身 | 書く先 |
@@ -62,8 +62,8 @@ TABS = (
                   "REACH_LEVELS", "URGENT_FIRST", "LEVEL_STEP", "LEVEL_MAX", "RUMOR_DAYS"), (),
      i18n.mark("ライバルは掲示板の依頼に狙いを付け、期限が来たら挑む。\n"
                "成功率はLvと難易度の差で決まり、10〜95%に収める。")),
-    (i18n.mark("勝負"), ("CONTEST_ENABLED", "CONTEST_GOAL", "CONTEST_GAP_DAYS", "CONTEST_CHANCE_MIN",
-                  "CONTEST_CHANCE_MAX", "CONTEST_STAKE_PERCENT", "CONTEST_USE_LLM"), (),
+    (i18n.mark("勝負"), ("CONTEST_ENABLED", "GUILD_BUTTON_ENABLED", "CONTEST_GOAL", "CONTEST_GAP_DAYS",
+                  "CONTEST_CHANCE_MIN", "CONTEST_CHANCE_MAX", "CONTEST_STAKE_PERCENT", "CONTEST_USE_LLM"), (),
      i18n.mark("ギルドで会うと「依頼を先に〇件片付けた方の勝ち」と持ちかけてくる。\n"
                "ライバルは、主人公が依頼を1件片付けるか、日を過ごす（宿泊・街の移動など）たびに1回挑む。")),
     (i18n.mark("対決"), ("RIVAL_STOP_ENABLED", "RIVAL_STOP_WEIGHT", "RIVAL_REST_DAYS", "RIVAL_GROWS",

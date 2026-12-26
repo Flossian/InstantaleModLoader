@@ -62,7 +62,13 @@ BOARD_CLASS = "DisplayQuestChoice"
 
 # ---- 画面の文 ------------------------------------------------------------
 TALK_LABEL = i18n.mark("勝負の話をする")
-GUILD_LABEL = i18n.mark("{name}との勝負")
+GUILD_LABEL = i18n.mark("ライバルと勝負する")
+#: 画面左下の一覧の題。ライバルが居ても居なくても同じ。
+MENU_LABEL = i18n.mark("ライバル冒険者")
+#: 「ライバルと勝負する」を押した後の、相手を選ぶ一覧（窓口 `choices` の MOD だけの画面）の名前。
+OPPONENTS_SCREEN = "rival_opponents"
+#: 相手を選ばずに閉じる選択肢（ゲームの語。`i18n.game` で訳す）。
+CANCEL_LABEL = "やめる"
 SUFFIX = i18n.mark("（{name}が挑んでいる）")
 START_TEXT = i18n.mark("{name}との勝負が始まった。依頼を先に{goal}件片付けた方の勝ち。")
 DECLINE_TEXT = i18n.mark("{name}との勝負を断った。")
@@ -897,16 +903,42 @@ def build(ctx, env):
             bucket = env.ledger(app)[1]
             return bool(shown(bucket)) or not rivalry.ids(bucket)
 
-    def icon_label():
-        """一覧の題。ライバルが居なければ、選ぶ画面の名前。"""
-        app = ui.find_app()
-        if app is None or getattr(app, "world", None) is None:
-            return t(window.TITLE)
+    def opponents(app, view, bucket):
+        """ギルドの選択肢を出しているときに、勝負の画面を開ける相手。この街に居る人と、勝負の途中の人（加えた順）。
+
+        設定でボタンを切っていれば誰も返さない（開いたままの一覧もこれで閉じる）。
+        """
+        if not setting("GUILD_BUTTON_ENABLED"):
+            return []
+        facility = getattr(getattr(app, "player", None), "location", None)
+        if facility is None or ui.facility_type_of(facility) != GUILD_TYPE \
+                or not ui.is_facility_screen(view.buttons) or not modfacility.is_top_screen(view.buttons):
+            return []
+        running = contests.anyone_running(bucket)
+        return [row for row in shown(bucket) if row is running or here_with_rival(app, row)]
+
+    def opponents_screen(app, view, _data):
+        """相手を選ぶ一覧。名前を押すと、その人の勝負の画面を開く。"""
+        if app is None or getattr(app, "world", None) is None or view.partner is not None:
+            return None
         with worlds.lock:
-            return t(window.TITLE if rivalry.ids(env.ledger(app)[1]) else pick.TITLE)
+            rows = opponents(app, view, env.ledger(app)[1])
+            found = [choices.Choice(named(app, row), on_press=lambda app, npc_id=rivalry.id_of(row): face(app, npc_id))
+                     for row in rows]
+        return found + [choices.Choice(i18n.game(CANCEL_LABEL), on_press=leave_opponents)] if found else None
+
+    def ask_opponent(app):
+        choices.open_screen(app, env.owner, OPPONENTS_SCREEN)
+
+    def leave_opponents(app):
+        choices.close_screen(app, env.owner)
+
+    def face(app, npc_id):
+        leave_opponents(app)
+        open_view(app, npc_id)
 
     def offer_buttons(app, view):
-        """会話の相手がライバルなら「勝負の話をする」、ライバルの居るギルドなら「〈名前〉との勝負」を足す。"""
+        """会話の相手がライバルなら「勝負の話をする」、ライバルの居るギルドなら「ライバルと勝負する」を足す。"""
         if app is None or getattr(app, "world", None) is None:
             return None
         with worlds.lock:
@@ -923,19 +955,9 @@ def build(ctx, env):
                     return [choices.Choice(t(TALK_LABEL), on_press=lambda app, npc_id=rivalry.id_of(row):
                                            open_talk(app, npc_id), place=choices.before("ConversationEndManager"))]
                 return None
-            facility = getattr(getattr(app, "player", None), "location", None)
-            if facility is None or ui.facility_type_of(facility) != GUILD_TYPE \
-                    or not ui.is_facility_screen(view.buttons) \
-                    or not modfacility.is_top_screen(view.buttons) or env.busy_reason(app):
+            if env.busy_reason(app) or not opponents(app, view, bucket):
                 return None
-            shelf_who, shelf["who"] = shelf.get("who"), None
-            row = rivalry.person(bucket, looked_at(app, bucket))
-            shelf["who"] = shelf_who
-            if not here_with_rival(app, row) and running is None:
-                return None
-            return [choices.Choice(t(GUILD_LABEL, name=named(app, row)),
-                                   on_press=lambda app, npc_id=rivalry.id_of(row): open_view(app, npc_id),
-                                   place=choices.before("MovePhaseManager"))]
+            return [choices.Choice(t(GUILD_LABEL), on_press=ask_opponent, place=choices.before("MovePhaseManager"))]
 
     # ------------------------------------------------------------ 会話の文
     def note(app, bucket, lang):
@@ -998,14 +1020,15 @@ def build(ctx, env):
 
     def install(icon_paths):
         stays.on(env.owner, ctx, (stays.START,), before=before_stay, after=after_stay, always=True, write=write)
-        hudicons.add(ctx, ICON_KEY, toggle.on_press(opener), order=ICON_ORDER, label=icon_label,
+        hudicons.add(ctx, ICON_KEY, toggle.on_press(opener), order=ICON_ORDER, label=lambda: t(MENU_LABEL),
                      write=write, images=icon_paths, visible=listed)
 
     global BUILT
     BUILT = types.SimpleNamespace(
         prepare=prepare, run_job=run_job, quest_cleared=quest_cleared, hand_over=hand_over, days_passed=days_passed,
         quest_ending=quest_ending, quest_ended=quest_ended, save_moved=save_moved,
-        void_if_joined=void_if_joined, tell=tell, refresh=refresh, offer_buttons=offer_buttons, note=note, rumor=rumor,
+        void_if_joined=void_if_joined, tell=tell, refresh=refresh, offer_buttons=offer_buttons,
+        screens={OPPONENTS_SCREEN: opponents_screen}, note=note, rumor=rumor,
         pending_topic=pending_topic, topic_fields=topic_fields, told=told, current_quest=current_quest,
         install=install, close=close, model_of=model_of, hear=hear, accept=accept, decline=decline,
         give_up=give_up, turn_to=turn_to, roster=roster, listed=listed, opener=opener, pick_opener=pick_opener,

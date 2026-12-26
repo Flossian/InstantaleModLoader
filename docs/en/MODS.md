@@ -9140,8 +9140,8 @@ The notice for "<quest>" has been taken off the board. It seems <name> took care
 On the "Choose a rival" screen you pick guild adventurers to add as rivals, or drop them.
 There are two ways to open it.
 
-- When you have no rival: "Choose a rival" in the list at the bottom left of the screen
-- When you have a rival: open "Contest with the Rival" in the list at the bottom left, then "Choose a rival" at the bottom right
+- When you have no rival: "Rival Adventurers" in the list at the bottom left of the screen
+- When you have a rival: open "Rival Adventurers" in the list at the bottom left, then "Choose a rival" at the bottom right
 
 ```text
 [Choose a rival]
@@ -9193,7 +9193,10 @@ You won the contest with <name> (3 to 1). As promised, <name> handed you "<item>
   Story quests, and quests that never appear on the board (such as the back-room jobs of `336_crime_overhaul`), do not count
 - The rival proposes it when you enter the guild of the town the rival is in.
   "Talk about the contest" appears in the conversation, and pressing it opens the contest screen.
-  The screen also opens from the guild choice "Contest with <name>" and from "Contest with the Rival" in the list at the bottom left
+  The screen also opens from "Rival Adventurers" in the list at the bottom left
+- With the setting 'Show "Challenge a rival" at the guild' ON, it also opens from the guild choices (OFF by default).
+  Pressing it lists the rivals' names, and the screen of the one you choose opens.
+  The list has the rivals in that town and the opponent of a contest in progress
 - You accept or decline on the screen.
   Declining costs nothing
 - The rival makes one attempt each time you clear a quest and each time you stay at an inn.
@@ -9387,6 +9390,7 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 | Go for urgent quests first | ON | If a quest that gets worse when left alone, such as a town incident, is posted, the rival goes for it first wherever it is. If OFF, only quests in the town you are in and the rival's home town are chosen from |
 | Levels gained per cleared quest / Rival level cap | 1 / 99 | At 0 the level does not rise |
 | The rival proposes contests | ON | If OFF, there are no contests (a contest already running goes on to the end) |
+| Show "Challenge a rival" at the guild | OFF | Even if OFF, the contest screen opens from "Rival Adventurers" in the list at the bottom left |
 | Quests needed to win a contest | 3 | 2 to 5. Applies from the next contest proposed |
 | Days until the next contest | 30 | Days left between contests after a result or after you decline |
 | Lowest / highest success rate during a contest (%) | 40, 75 | |

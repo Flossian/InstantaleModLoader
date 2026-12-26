@@ -1983,6 +1983,78 @@ def scene_many_view():
     check("例外が無い", not ctx.errors, ctx.errors)
 
 
+def scene_opponents():
+    print("[ギルドの「ライバルと勝負する」と、相手を選ぶ一覧]")
+    module, ctx, app, calls, rivalry, bucket = three()
+    duels, contests = module_part(module, "duel"), module_part(module, "contest")
+    leave = {"text": "出る", "spec": PhaseSpec("MovePhaseManager", [])}
+    view = types.SimpleNamespace(buttons=[leave], partner=None, end_entry=None)
+    build = calls.screens[duels.OPPONENTS_SCREEN]
+    offered = lambda: [row.text for row in calls.offer_buttons(app, view) or []]         # noqa: E731
+    listed = lambda: [row.text for row in build(app, view, None) or []]                  # noqa: E731
+    app.buttons, app.player.current_area = [leave], app.world.areas["0"]
+    app.player.location = Facility("g", "guild", "冒険者ギルド")
+    check("既定では、ギルドにボタンを出さない", module.GUILD_BUTTON_ENABLED is False and not offered(), offered())
+    module.GUILD_BUTTON_ENABLED = True
+    check("ボタンは1つで、相手の名前は入らない", offered() == ["ライバルと勝負する"], offered())
+    check("一覧は、この街に居るライバルの名前と「やめる」", listed() == ["冒険者11", "冒険者12", "やめる"], listed())
+
+    talk = types.SimpleNamespace(buttons=[leave], partner="11", end_entry=leave)
+    talked = [row.text for row in calls.offer_buttons(app, talk) or []]
+    module.GUILD_BUTTON_ENABLED = False
+    check("設定でボタンを切ると、ギルドに出さず、開いたままの一覧も閉じる", not offered() and build(app, view, None) is None)
+    check("切っても、会話の「勝負の話をする」と画面左下の一覧は変わらない", talked == ["勝負の話をする"] and
+          [row.text for row in calls.offer_buttons(app, talk) or []] == talked
+          and [duels.hudicons.label_text(row) for row in duels.hudicons.menu_entries(app)
+               if row["key"] == duels.ICON_KEY] == ["ライバル冒険者"], talked)
+    module.GUILD_BUTTON_ENABLED = True
+
+    real = (duels.choices.open_screen, duels.choices.close_screen, duels.window.open_window)
+    seen, opened = [], []
+    window = types.SimpleNamespace(dismiss=lambda *a, **k: None)
+    duels.choices.open_screen = lambda app, owner, name, *a, **k: seen.append(("open", owner, name))
+    duels.choices.close_screen = lambda app, owner=None, **k: seen.append(("close", owner))
+    duels.window.open_window = lambda app, model, **kw: opened.append(model["id"]) or (window, lambda model: None)
+    try:
+        calls.offer_buttons(app, view)[0].on_press(app)
+        check("ボタンを押すと、相手を選ぶ一覧を開く", seen == [("open", module.OWNER, duels.OPPONENTS_SCREEN)] and not opened, seen)
+        rows = build(app, view, None)
+        rows[1].on_press(app)
+        check("名前を押すと一覧を閉じ、その人の勝負の画面を開く", seen[1:] == [("close", module.OWNER)] and opened == ["12"],
+              (seen, opened))
+        calls.close()
+        rows[-1].on_press(app)
+        check("「やめる」は一覧を閉じるだけ", seen[2:] == [("close", module.OWNER)] and opened == ["12"], (seen, opened))
+    finally:
+        duels.choices.open_screen, duels.choices.close_screen, duels.window.open_window = real
+
+    rivalry.person(bucket, "11")["away_until"] = ui.game_day(app) + 30
+    check("休んでいる人は並ばない", listed() == ["冒険者12", "やめる"], listed())
+    rivalry.person(bucket, "11")["away_until"] = None
+    app.player.current_area = app.world.areas["1"]
+    check("別の街のギルドでは、その街に居る人だけ", listed() == ["冒険者13", "やめる"], listed())
+    app.player.current_area = app.world.areas["0"]
+    calls.turn_to(app, "12")
+    calls.hear(app)
+    calls.accept(app)
+    app.player.current_area = app.world.areas["1"]
+    check("勝負の途中の相手は、別の街に居ても並ぶ", contests.anyone_running(bucket) is not None
+          and listed() == ["冒険者12", "冒険者13", "やめる"], listed())
+    app.player.location = Facility("s", "general_store", "雑貨屋")
+    check("ギルドの外では出さない", not offered() and build(app, view, None) is None)
+    app.player.location = Facility("g", "guild", "冒険者ギルド")
+    for npc_id in ("11", "13"):
+        calls.roster.bench(app, npc_id)
+    check("相手が1人でも、一覧から選ぶ", offered() == ["ライバルと勝負する"] and listed() == ["冒険者12", "やめる"], listed())
+    label = lambda: [duels.hudicons.label_text(row) for row in duels.hudicons.menu_entries(app)      # noqa: E731
+                     if row["key"] == duels.ICON_KEY]
+    titles = label()
+    calls.give_up(app)
+    calls.roster.bench(app, "12")
+    check("画面左下の一覧の題は、ライバルが居ても居なくても同じ", titles == label() == ["ライバル冒険者"], (titles, label()))
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
 def scene_many_rounds():
     print("[3人まで: 狙いも1つずつ]")
     module, ctx, app, calls, rivalry, bucket = three(CONTEST_ENABLED=False)
@@ -2452,7 +2524,7 @@ def main():
     scene_redraw()
     for scene in (scene_contest_pure, scene_contest_offer, scene_contest_run, scene_contest_end, scene_contest_llm,
                   scene_contest_english, scene_many_pure, scene_many_older_save, scene_pick,
-                  scene_many_contest, scene_many_view, scene_many_rounds, scene_many_stop,
+                  scene_many_contest, scene_many_view, scene_opponents, scene_many_rounds, scene_many_stop,
                   scene_other_playthrough, scene_contest_saved, scene_suffix_brackets, scene_party_rumors,
                   scene_contest_hidden_quest, scene_contest_moved_rival, scene_returning_flag, scene_rest_reason,
                   scene_tool_text):

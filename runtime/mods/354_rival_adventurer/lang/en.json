@@ -1,6 +1,7 @@
 {
   "勝負の話をする": "Talk about the contest",
-  "{name}との勝負": "Contest with {name}",
+  "ライバルと勝負する": "Challenge a rival",
+  "ライバル冒険者": "Rival Adventurers",
   "（{name}が挑んでいる）": " ({name} is on it)",
   "{name}との勝負が始まった。依頼を先に{goal}件片付けた方の勝ち。": "The contest with {name} has begun. The first to clear {goal} quests wins.",
   "{name}との勝負を断った。": "You declined the contest with {name}.",
