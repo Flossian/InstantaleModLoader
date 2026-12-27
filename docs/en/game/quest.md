@@ -87,7 +87,7 @@ The first three quests choose their difficulty from the range with `random.sampl
 | Failure | Cause | Remedy |
 | --- | --- | --- |
 | A town without a required facility (inn, guild, town hall, clinic, general store). Common with Claude Haiku | The prompt says they are required, but the return type does not enforce it and the game does not validate it. The prompt instructs the model to write `facility`, a value that the return type's `type` does not have | `153_` (VERIFICATION.md [§3.155](../../verification/3.155.md)) |
-| Quest generation never ends with a local LLM | The enemy array in the return type has no maximum number of items, and the model keeps outputting enemies until the context length runs out | `139_` (VERIFICATION.md [§3.81](../../verification/3.81.md)) |
+| Quest generation never ends with a local LLM (quests on the board, and quests made together with a town) | The enemy array in the return type has no maximum number of items, and the model keeps outputting enemies until the context length runs out | `139_` (VERIFICATION.md [§3.81](../../verification/3.81.md)) |
 | A resident written in the LLM's response does not exist in the world | The game does not add `residents` to the world data (it does add `adventurers`) | None |
 
 ## Flow of one quest
@@ -170,4 +170,4 @@ QuestEventManager
 
 Free input outside quests is handled by a different mechanism, and the LLM decides the chance ([§2.26](conversation.md#226-rolls-outside-quests-the-master-ais-roll_the_dice)).
 
-<!-- ja-source: 0=da39a3ee5e 1:2.9=4e8a33a3c5 2=14badddea7 3:2.9.1=c2b297b82e 4=7509b866ba 5=88f309a79e 6=d283120366 7=297c40aadf 8=83508649e5 9=a76520e4c3 10=7a120d1563 11=2d800fe62d 12=25134108eb 13=33590d05f8 14=53b1c9a1fd 15=1d3650f5ad -->
+<!-- ja-source: 0=da39a3ee5e 1:2.9=4e8a33a3c5 2=14badddea7 3:2.9.1=c2b297b82e 4=7509b866ba 5=88f309a79e 6=d283120366 7=297c40aadf 8=73e1665d52 9=a76520e4c3 10=7a120d1563 11=2d800fe62d 12=25134108eb 13=33590d05f8 14=53b1c9a1fd 15=1d3650f5ad -->

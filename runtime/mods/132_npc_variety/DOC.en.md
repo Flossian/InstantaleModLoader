@@ -129,6 +129,27 @@ If the overview has a dividing line such as "everything below is a secret, do no
 There is no content restriction, so in worlds with sexual themes the phrases follow those themes.
 However, residents of a kind the overview defines as adults are always written as adults, and characters in worlds with sexual themes do not get traits that make them look like children or teenagers (this cannot be changed in the settings).
 
+## Rewriting townspeople one by one
+
+All the residents of a town, facility owners included, are written in a single request.
+There is little room for each of them, so their profiles and personalities tend to come out stiff, as a list of the phrases they were given.
+This feature hands the characters to the AI one at a time and has it rewrite the profile and personality as natural text (version 8).
+
+| Setting | When it rewrites |
+| --- | --- |
+| Never | Does not rewrite |
+| Bulk generation only (default) | During the world's bulk generation ("World" → "Bulk generation" on the title screen), right before the details of that character are made |
+| Always | In addition to bulk generation, when you talk to that character for the first time while playing |
+
+- Only the profile and personality are rewritten. Names and looks do not change, so portraits still match
+- The other side, the truth a character hides, ties between residents and the way extreme characters talk are kept
+- It adds one request to the AI per character. With a local LLM this takes about 2 seconds each. With "Always", the first conversation takes that much longer to start
+- A character that could not be rewritten keeps the original text
+- Characters born one at a time already get a text of their own from the start, so they are not rewritten
+- Residents of towns made before this version, and characters you have already talked to, do not change
+
+The phrases used for rewriting are kept in `state\npc_variety\<world name>.people.json`, and each character's entry is removed once it has been used.
+
 ## What it applies to
 
 It applies to single generation (`master_ai_npc_generater`) and town generation (`create_settlement_detail`).
@@ -207,6 +228,7 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | Ties between residents per town | Default 2. At most one pair per four facility owners and adventurers. 0 makes none |
 | Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
 | Fit the table to the world | Default ON. When OFF, no requests are made and the bundled phrases are used as they are |
+| Rewrite townspeople one by one | Default "Bulk generation only". "Always" also rewrites right before your first conversation while playing. "Never" does not rewrite |
 | Log the seeds | Default ON. `[SEED]`, `[TWIST]`, `[TIE]` and `[TALK]` in `out\npc_variety.log` |
 
 ## When something goes wrong
@@ -225,6 +247,7 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | Too many or too few dangerous characters | Change "How many characters have another side". To change each kind, edit `rates` in `twists.en.json` |
 | Phrases or kinds that do not fit the world appear | Check in the `[WORLD]` lines of `out\npc_variety.log` whether they were rewritten. To make them again, close the game and delete that world's file in `state\npc_variety` |
 | Characters already in the world do not change | It only affects newly born characters. In a world whose residents are already made, only characters added from now on change |
+| The profile or personality of a town resident is stiff, just a list of phrases | Set "Rewrite townspeople one by one" to "Always", or use the world's bulk generation. Rewritten characters appear as `[PERSON]` in `out\npc_variety.log` |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
-<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=057e837bee 3=db8ebf2820 4=1ab6e79b9c 5=edea9d08c8 6=aa093ab61f 7=6965dc991a 8=aff8b65731 9=2635be5a38 10=8438a02568 -->
+<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=057e837bee 3=db8ebf2820 4=1ab6e79b9c 5=edea9d08c8 6=aa093ab61f 7=c3075e7d98 8=6965dc991a 9=aff8b65731 10=e1d35b3fab 11=a26ae6cc33 -->

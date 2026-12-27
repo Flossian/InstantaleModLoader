@@ -217,10 +217,10 @@ class FakeCtx(BaseCtx):
         import traceback
         self.errors.append(msg + "\n" + traceback.format_exc())
 
-    def wrap(self, target, required=True):
+    def wrap(self, target, required=True, safe=False):
         name = target.partition(":")[2].rsplit(".", 1)[-1]
-        if "llm_manager" in target or target.startswith("save_area_json:"):
-            return lambda fn: fn          # クラウド別名は無い（ローカル経路だけ見る）。因縁は test_npc_variety_twists.py
+        if "llm_manager" in target or not hasattr(type(self.client), name):
+            return lambda fn: fn          # クラウド別名は無い（ローカル経路だけ見る）。書き直しのフックは test_npc_variety_twists.py
 
         def decorate(fn):
             original = getattr(type(self.client), name)

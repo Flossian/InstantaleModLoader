@@ -4,6 +4,7 @@
     python tools/tests/test_fix_quest_generation_runaway.py
 
   上限     … 依頼の型（QuestStructure）の写しの8つの並びに上限が付く。敵は設定（既定 5）
+  町の依頼 … 3件をまとめた型（Structure）の `$defs` に在る依頼の型にも、同じ上限が付く
   元のまま … ゲームが持っている型の辞書は書き換えない
   対象外   … 依頼でない型・dict でない format は触らない（同じものがそのまま渡る）
   据え置き … 既に同じか小さい上限が付いている欄は触らない
@@ -83,6 +84,17 @@ QUEST = {
 }
 
 
+def town_schema(quest=QUEST, name="QuestStructure"):
+    """町を作るときの依頼の型。依頼3件を `Structure` がまとめ、依頼の型は `$defs` に入る。"""
+    inner = json.loads(json.dumps(quest))
+    defs = inner.pop("$defs")
+    inner["title"] = name
+    defs[name] = inner
+    fields = ["quest_1", "quest_2", "quest_3"]
+    return {"$defs": defs, "properties": {f: {"$ref": "#/$defs/" + name} for f in fields},
+            "required": fields, "title": "Structure", "type": "object"}
+
+
 class FakeCtx(BaseCtx):
     def __init__(self):
         self.out_dir = OUT_DIR
@@ -153,7 +165,7 @@ def openai_body(schema):
 
 
 def max_of(schema, def_name, field):
-    node = schema if def_name == "QuestStructure" else schema["$defs"][def_name]
+    node = schema if schema.get("title") == def_name else schema["$defs"][def_name]
     return node["properties"][field].get("maxItems")
 
 
@@ -167,7 +179,7 @@ def main():
     check("本体は1回・戻り値はそのまま", calls == 1 and result == "戻り値", (calls, result))
     check("写しが渡る（元の型は書き換えない）", sent is not QUEST and QUEST == original)
     expected = {("QuestStructure", "enemies"): 5, ("QuestStructure", "events"): 4,
-                ("Area", "locations"): 8, ("EnemyData", "skills"): 3,
+                ("Area", "locations"): 15, ("EnemyData", "skills"): 3,
                 ("Look", "image_generation_prompt"): 6, ("Skill", "effects"): 3,
                 ("TextStatusEffect", "effects_per_turn"): 3}
     got = {key: max_of(sent, *key) for key in expected}
@@ -182,9 +194,26 @@ def main():
     sent, _calls, _result = call(ctx, QUEST, keyword=True)
     check("キーワードで渡っても上限つき", max_of(sent, "QuestStructure", "enemies") == 5)
 
+    town = town_schema()
+    before_town = json.loads(json.dumps(town))
+    sent, calls, result = call(ctx, town)
+    got = {key: max_of(sent, *key) for key in expected}
+    check("町の依頼: 内側の依頼の型に同じ上限が付く", got == expected, got)
+    check("町の依頼: 本体は1回・元の型は書き換えない",
+          calls == 1 and result == "戻り値" and sent is not town and town == before_town)
+    check("町の依頼: 3件の並び方は変わらない",
+          sent["properties"] == town["properties"] and sent["required"] == town["required"])
+    check("町の依頼: 記録に外側の型の名前が出る",
+          any("limited QuestStructure #3 (llama.cpp) in Structure: " in l for l in read_log()), read_log())
+
     other = {"title": "Structure", "properties": {"summary": {"type": "string"}}}
     sent, calls, _result = call(ctx, other)
     check("依頼でない型はそのまま", sent is other and calls == 1)
+    # 闘技場の敵の型のように、敵の部品（EnemyData）だけを持つ型は対象にしない
+    parts = {"title": "Structure", "$defs": {"EnemyData": QUEST["$defs"]["EnemyData"]},
+             "properties": {"enemy": {"$ref": "#/$defs/EnemyData"}}}
+    sent, calls, _result = call(ctx, parts)
+    check("敵の部品だけを持つ型はそのまま", sent is parts and calls == 1)
     sent, calls, _result = call(ctx, "json")
     check("dict でない format はそのまま", sent == "json" and calls == 1)
     sent, calls, _result = call(ctx, None)
@@ -195,6 +224,11 @@ def main():
     call(ctx, renamed)
     call(ctx, renamed)
     check("名前の違う依頼らしい型は WARN を1度だけ",
+          len([l for l in read_log() if "WARN a quest-like schema" in l]) == 1, read_log())
+    module, ctx = fresh()
+    renamed_town = town_schema(name="QuestStructureV2")
+    sent, _calls, _result = call(ctx, renamed_town)
+    check("町の依頼: 内側の名前が違えば触らず WARN", sent is renamed_town and
           len([l for l in read_log() if "WARN a quest-like schema" in l]) == 1, read_log())
 
     module, ctx = fresh()
@@ -214,6 +248,11 @@ def main():
           and sent_body["max_tokens"] == 30000)
     check("openai: 記録に経路が出る", any("limited QuestStructure #1 (openai)" in l for l in read_log()),
           read_log())
+    town_body = openai_body(town)
+    sent_body, calls, _args = post(ctx, town_body)
+    schema = sent_body["response_format"]["json_schema"]["schema"]
+    got = {key: max_of(schema, *key) for key in expected}
+    check("openai: 町の依頼にも上限が付く", got == expected and calls == 1 and town == before_town, got)
     plain = {"messages": [], "model": "local-model"}
     sent_body, calls, _args = post(ctx, plain)
     check("openai: 型の無い送信はそのまま", sent_body is plain and calls == 1)

@@ -22,7 +22,10 @@ LLM へ渡す型の写しの並びに件数の上限（`maxItems`）を付ける
   SDK がそれを `response_format.json_schema.schema` に直して送る（GAME.md §2.12）。互換サーバーは
   その型から grammar を作るので、内蔵の llama.cpp と同じ暴走が起きる
 
-どちらも、型が依頼の型（`title` が `QuestStructure`）のときだけ、写しに上限を付けて渡す。
+どちらも、型に依頼の型（`QuestStructure`）が在るときだけ、写しに上限を付けて渡す。
+掲示板の依頼（`random_quest_generator`）は型そのものが `QuestStructure` で、
+町を作るときの依頼（`settlement_quest_generator`）は、3件をまとめた `Structure` の `$defs` に `QuestStructure` が入る。
+外側の `Structure` はほかの返答の型にも使われる名前なので、見分けには使わない。
 ゲームが持っている型の辞書と、SDK が組んだ送信の中身は書き換えない（同じ辞書を次のリクエストでも使いうる）。
 Claude と Gemini は別の SDK で送るので、どちらの経路も通らない（Claude の構造化出力は `maxItems` を受け付けない）。
 """
@@ -37,8 +40,8 @@ CHAT_TARGET = "llama_cpp_runtime_completion:LlamaCppClient.chat"
 #: openai の SDK で、全リクエストが最後に通る1点（`136_` と同じ）。
 POST_TARGET = "openai._base_client:SyncAPIClient.post"
 
-#: 上限を付ける型（`random_quest_generator` の返却型）。
-ROOT_TITLE = "QuestStructure"
+#: 上限を付ける型。型そのもの（掲示板の依頼）か、`$defs` の中（町を作るときの依頼）に在る。
+QUEST_TITLE = "QuestStructure"
 
 # GUI から変えられる値（同じ名前と既定値が mod.json にもある。TECH.md §3.8）。
 #: 敵の一覧の上限。ゲームが受け取った成功の記録の最大（miniboss 1＋normal 4）。
@@ -46,11 +49,11 @@ ENEMY_LIMIT = 5
 
 #: 敵の一覧のほかの並びの上限（`(型の名前, 欄)` -> 上限）。
 #: ゲームの頼み文の指示（イベント 1〜3、落とす品 0〜3、技 0〜2）と、
-#: 成功の記録の件数（場所 4〜5、画像の語 3、技の効果 1）に余裕を足した値。
+#: 成功の記録の件数（場所は最大 14、画像の語 3、技の効果は最大 3）に合わせた値。
 #: 敵の一覧のほかで書き続けた回は観測していない。同じ形の穴なので一緒に塞ぐ。
 OTHER_LIMITS = {
     ("QuestStructure", "events"): 4,
-    ("Area", "locations"): 8,
+    ("Area", "locations"): 15,
     ("EnemyData", "skills"): 3,
     ("EnemyData", "drops"): 4,
     ("Look", "image_generation_prompt"): 6,
@@ -62,8 +65,24 @@ OTHER_LIMITS = {
 def limits():
     """付ける上限の表。設定が書き込まれた後に読むので関数にしてある。"""
     table = dict(OTHER_LIMITS)
-    table[(ROOT_TITLE, "enemies")] = max(1, int(ENEMY_LIMIT))
+    table[(QUEST_TITLE, "enemies")] = max(1, int(ENEMY_LIMIT))
     return table
+
+
+def schema_nodes(schema):
+    """型とその `$defs` の `(名前, 中身)` の一覧。dict でなければ空。"""
+    if not isinstance(schema, dict):
+        return []
+    nodes = [(schema.get("title") or "", schema)]
+    defs = schema.get("$defs")
+    if isinstance(defs, dict):
+        nodes += list(defs.items())
+    return nodes
+
+
+def has_quest(schema):
+    """依頼の型（`QUEST_TITLE`）が、型そのものか `$defs` に在るか。"""
+    return any(name == QUEST_TITLE for name, _node in schema_nodes(schema))
 
 
 def with_max_items(schema, table):
@@ -71,15 +90,11 @@ def with_max_items(schema, table):
 
     元の型は書き換えない。既に同じか小さい上限が付いている欄は触らない。
     """
-    if not isinstance(schema, dict) or schema.get("title") != ROOT_TITLE:
+    if not has_quest(schema):
         return schema, []
     copied = json.loads(json.dumps(schema))
     applied = []
-    nodes = [(copied.get("title") or "", copied)]
-    defs = copied.get("$defs")
-    if isinstance(defs, dict):
-        nodes += list(defs.items())
-    for name, node in nodes:
+    for name, node in schema_nodes(copied):
         props = node.get("properties") if isinstance(node, dict) else None
         if not isinstance(props, dict):
             continue
@@ -124,9 +139,12 @@ def with_limited_response_format(body, table):
 
 
 def looks_like_quest(schema):
-    """依頼の型らしいか（敵とボスの欄を持つ）。名前が変わったことに気づくためだけに使う。"""
-    props = schema.get("properties") if isinstance(schema, dict) else None
-    return isinstance(props, dict) and "enemies" in props and "boss" in props
+    """依頼の型らしい物（敵とボスの欄を持つ）が在るか。名前が変わったことに気づくためだけに使う。"""
+    for _name, node in schema_nodes(schema):
+        props = node.get("properties") if isinstance(node, dict) else None
+        if isinstance(props, dict) and "enemies" in props and "boss" in props:
+            return True
+    return False
 
 
 def apply(ctx):
@@ -137,9 +155,11 @@ def apply(ctx):
         """付けた回は1行、依頼らしいのに名前が違う型は WARN を1度だけ残す。"""
         if applied:
             seen["count"] += 1
-            write("limited {} #{} ({}): {}".format(ROOT_TITLE, seen["count"], route, ", ".join(applied)))
-        elif (isinstance(schema, dict) and schema.get("title") != ROOT_TITLE
-              and not seen["unknown"] and looks_like_quest(schema)):
+            root = schema.get("title")
+            where = "" if root == QUEST_TITLE else " in {}".format(root)
+            write("limited {} #{} ({}){}: {}".format(
+                QUEST_TITLE, seen["count"], route, where, ", ".join(applied)))
+        elif not seen["unknown"] and not has_quest(schema) and looks_like_quest(schema):
             # 依頼の型らしいのに名前が違う。ゲームの更新で型の名前が変わった合図。
             seen["unknown"] = True
             write("WARN a quest-like schema titled {!r}; left untouched".format(schema.get("title")))
@@ -171,7 +191,7 @@ def apply(ctx):
         return orig(self, *args, **kwargs)
 
     # 注入した時点で、表と写しの作り方を確かめておく（実経路は依頼を作るまで通らない）。
-    sample = {"title": ROOT_TITLE, "type": "object",
+    sample = {"title": QUEST_TITLE, "type": "object",
               "properties": {"enemies": {"type": "array", "items": {"$ref": "#/$defs/Enemy"}}},
               "$defs": {"EnemyData": {"properties": {"drops": {"type": "array"}}}}}
     limited, applied = with_max_items(sample, limits())
@@ -180,7 +200,7 @@ def apply(ctx):
           and limited["$defs"]["EnemyData"]["properties"]["drops"]["maxItems"] == 4
           and with_max_items({"title": "Other", "properties": {}}, limits())[1] == [])
     body = {"messages": [], "response_format": {"type": "json_schema",
-                                                "json_schema": {"name": ROOT_TITLE, "schema": sample}}}
+                                                "json_schema": {"name": QUEST_TITLE, "schema": sample}}}
     sent, sent_applied = with_limited_response_format(body, limits())
     ok = (ok and sent is not body and sent["messages"] is body["messages"]
           and body["response_format"]["json_schema"]["schema"] is sample
@@ -188,6 +208,6 @@ def apply(ctx):
           and sent_applied == applied)
     if ok:
         ctx.log("quest generation runaway: enemies <= {} and {} other list(s) on {} (log {})".format(
-            max(1, int(ENEMY_LIMIT)), len(OTHER_LIMITS), ROOT_TITLE, LOG_BASENAME))
+            max(1, int(ENEMY_LIMIT)), len(OTHER_LIMITS), QUEST_TITLE, LOG_BASENAME))
     else:
         ctx.log("quest generation runaway: self-check failed ({})".format(applied), level="ERROR")

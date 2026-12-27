@@ -210,6 +210,33 @@
         "en": "Once per world, the AI writes the kinds of residents and the phrases (about 19 requests). The first town takes a little longer to generate. When off, the bundled phrases are used as they are"
       }
     },
+    "REWRITE": {
+      "type": "choice",
+      "default": "一括生成だけ",
+      "value_labels": {
+        "しない": {
+          "ja": "しない",
+          "en": "Never"
+        },
+        "一括生成だけ": {
+          "ja": "一括生成だけ",
+          "en": "Bulk generation only"
+        },
+        "いつも": {
+          "ja": "いつも",
+          "en": "Always"
+        }
+      },
+      "values": ["しない", "一括生成だけ", "いつも"],
+      "label": {
+        "ja": "町の人物を1人ずつ書き直す",
+        "en": "Rewrite townspeople one by one"
+      },
+      "note": {
+        "ja": "町の人物は全員まとめて作られるので、紹介と性格が短く硬くなる。1人ずつ AI に書き直させて、自然な文にする。「一括生成だけ」は世界の一括生成の時に、「いつも」は遊んでいる時も初めて話す直前に書き直す（最初の会話が始まるまで少し長くなる）。名前と外見は変わらない",
+        "en": "A town's residents are written all at once, so their profiles and personalities come out short and stiff. This has the AI rewrite them one at a time into more natural text. \"Bulk generation only\" does it during the world's bulk generation; \"Always\" also does it right before your first conversation with each resident (which takes a little longer to start). Names and looks do not change"
+      }
+    },
     "LOG_SEEDS": {
       "type": "bool",
       "default": true,

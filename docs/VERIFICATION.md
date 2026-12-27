@@ -49,7 +49,7 @@
 | `103_fix_eventlog_trim` | EVENTLOG | 実経路で検証済〔main_024〕 | [§2.3](verification/2.3.md) |
 | `104_balance_area_bgm` | エリア BGM の偏り | 決着（差し替え3件）。既存3世界の是正は未実行 | [§2.4](verification/2.4.md) / [§3.4](verification/3.4.md) |
 | `105_fix_schema_compact` | COMPACT | 決着（2,803 件で 73.3% 減）。`127_` に取り込み済 | [§2.3](verification/2.3.md) |
-| `139_fix_quest_generation_runaway` | 依頼の生成で敵の一覧がコンテキスト長を使い切る | ゲームの中で1回成立（ゲーム抜きでは上限なし 12 回中 8 回失敗、上限あり 40 回とも型どおり）。OpenAI 互換サーバーの経路もゲームの中で1回成立。残るのは LM Studio そのものと OpenAI 本家（[§3.135](verification/3.135.md)） | [§3.81](verification/3.81.md) |
+| `139_fix_quest_generation_runaway` | 依頼の生成で敵の一覧がコンテキスト長を使い切る | ゲームの中で1回成立（ゲーム抜きでは上限なし 12 回中 8 回失敗、上限あり 40 回とも型どおり）。OpenAI 互換サーバーの経路もゲームの中で1回成立。町を作るときの依頼は版3 で対象に入れ、失敗していた町がゲームの中で1回で作れた（ゲーム抜きでは上限なし 6 回中 3 回失敗、上限あり 9 回とも型どおり）。残るのは LM Studio そのものと OpenAI 本家（[§3.135](verification/3.135.md)） | [§3.81](verification/3.81.md) |
 | `106_fix_battle_bgm_restore` | 戦闘後に BGM が戻らない | 決着〔main_024〕。戦闘の最中のセーブの読み込みも成立（[§3.109](verification/3.109.md)） | [§2.5](verification/2.5.md) / [§3.1](verification/3.1.md) |
 | `107_fix_battle_flag_stuck` | 戦闘・闘技場・売買のフラグが残る | 決着（版7 のロードの見分けまで）。残るのは窓口への移し替え（[§3.113](verification/3.113.md)） | [§3.73](verification/3.73.md) / [§3.86](verification/3.86.md) / [§3.91](verification/3.91.md) |
 | `108_fix_shop_inventory_overflow` | 売買画面の `IndexError` | 修正済だが救済経路が一度も発火せず、起こせない。main_024 で直り `superseded` | [§2.16](verification/2.16.md) / [§3.8](verification/3.8.md) |
@@ -76,7 +76,7 @@
 | `129_balance_item_price` | レア度が値段に反映されない | 決着（決済まで、`reconcile` 0行） | [§3.19](verification/3.19.md) |
 | `130_currency_unit` | 通貨の呼び名と所持金の表示 | 成立。残るのは古いセーブの文とワールド個別（版4） | [§3.37](verification/3.37.md) / [§3.57](verification/3.57.md) / [§3.88](verification/3.88.md) |
 | `131_sharp_portrait` | NPC・敵・背景の画像が荒くされ、敵が透け、顔の検出も外れる | 立ち絵・敵・背景の通し・敵の背景抜き・YuNet は成立。人間の敵の色調と戦闘画面の倍率は衛兵戦で成立。残るのは闘技場の相手・誤検出率・フラグがスレッドを跨がないこと | [§3.43](verification/3.43.md) / [§2.80](verification/2.80.md) |
-| `132_npc_variety` | NPC の外見・性格・経歴が役職の型で埋まる | 決着（役職の型の語 59% → 10%）。必須施設以外の主の種（版7）は送信の試しと実機の町2つで成立。裏の顔・ワールドに合わせた句と住人の種類（版8）は実機・ローカル LLM・一括生成で成立。平穏な来歴はゲームの外の生成で成立。残るのは、最初の町に付く因縁の実機・平穏な来歴の実機 | [§3.47](verification/3.47.md) / [§3.77](verification/3.77.md) / [§3.93](verification/3.93.md) / [§3.159](verification/3.159.md) / [§3.178](verification/3.178.md) |
+| `132_npc_variety` | NPC の外見・性格・経歴が役職の型で埋まる | 決着（役職の型の語 59% → 10%）。必須施設以外の主の種（版7）は送信の試しと実機の町2つで成立。裏の顔・ワールドに合わせた句と住人の種類（版8）は実機・ローカル LLM・一括生成で成立。平穏な来歴・最初の町に付く因縁・町の人物を1人ずつ書き直す機能は実機（ローカル LLM）で成立。残るのは、1人ずつの書き直しのクラウドと英語の世界での実機 | [§3.47](verification/3.47.md) / [§3.77](verification/3.77.md) / [§3.93](verification/3.93.md) / [§3.159](verification/3.159.md) / [§3.178](verification/3.178.md) |
 | `133_ui_area_difficulty` | 移動先に難易度帯を添える | 決着。残るのは町の名前の差し替え（狙って起こせない。[§3.133](verification/3.133.md)） | [§3.49](verification/3.49.md) |
 | `134_balance_item_effects` | 回復アイテムが一律でスタミナを払う | 成立 | [§3.51](verification/3.51.md) |
 | `135_fix_inn_button_order` | 宿屋だけ `出る` が先頭（GAME.md §2.2） | 成立（6回とも並べ直し、OFF にすると戻る）。店・部屋選び・活動の並びが変わらないことはオフラインのみ | - |

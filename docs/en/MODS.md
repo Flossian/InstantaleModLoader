@@ -226,6 +226,7 @@ In 13 recorded hiring conversations, the text sent is identical to the uncompres
 When quests are made, for example with `Find quests` (`クエストを探す`) on the board, the local LLM can keep appending to the list of enemies and not stop.
 When the context length is used up, the JSON is cut off partway, and the game throws it away and resends the same prompt.
 Each time you wait about 2 minutes, and if it happens repeatedly it took 4 minutes, and at worst 25 minutes.
+The same thing happened with the first quests made together with a town (3 per town), and when it happened 3 times in a row, generating that town failed.
 This MOD puts an upper bound on the number of items in the arrays of the schema passed to the LLM, so that generation finishes writing.
 
 It works with the game's built-in local LLM (llama.cpp), with "any OpenAI-compatible server" (such as LM Studio), and with OpenAI.
@@ -261,18 +262,21 @@ The game's receiving side (pydantic types) has no limit, so it can read the resu
 |---|---|---|
 | Enemies (`enemies`) | 5 (changeable in the settings) | The maximum in the game's records of success (1 miniboss + 4 normal) |
 | Events (`events`) | 4 | The prompt's instruction is 1 to 3 |
-| Locations (`area.locations`) | 8 | Records of success are 4 to 5 |
+| Locations (`area.locations`) | 15 | The maximum in the records of success is 14 |
 | Skills (`skills`) | 3 | The prompt's instruction is 0 to 2 |
 | Drops (`drops`) | 4 | The prompt's instruction is 0 to 3 |
-| Words for image generation (`image_generation_prompt`) | 6 | All 36 records of success are 3 |
-| Skill effects (`effects` / `effects_per_turn`) | 3 / 3 | Records of success are 1 |
+| Words for image generation (`image_generation_prompt`) | 6 | Records of success are mostly 3, at most 4 |
+| Skill effects (`effects` / `effects_per_turn`) | 3 / 3 | Records of success are mostly 1, at most 3 |
 
 No run kept writing in an array other than enemies has been observed. They are the same kind of defect, so limits are put on them together.
 
-The limit is applied only to the quest schema (`title` is `QuestStructure`).
+The limit is applied only to replies whose schema contains the quest schema (`QuestStructure`).
+For quests on the board the schema itself is `QuestStructure`; for the quests made together with a town, `QuestStructure` sits inside a schema that bundles the 3 quests (`Structure`).
+Each of the town's 3 quests gets the same limits.
 It does not rewrite the schema dict the game holds, and passes a copy.
 A line appears in `out\quest_generation_runaway.log` each time a limit is applied.
 The parentheses in the line show the path: `llama.cpp` for the built-in llama.cpp, and `openai` for OpenAI-compatible servers and OpenAI.
+Lines for quests made together with a town have `in Structure` after the parentheses.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -282,7 +286,7 @@ The parentheses in the line show the path: `llama.cpp` for the built-in llama.cp
 
 | Symptom | What to do |
 |---|---|
-| Some quest generations still take 2 minutes | Does a `limited QuestStructure` line appear in `out\quest_generation_runaway.log`? If not, this MOD is not working (you are playing with Claude or Gemini, or the schema's name has changed. Look for a `WARN a quest-like schema` line). If it appears and it is still slow, it is continuing to write in a field other than enemies. Please report with the `SLOW` line of `216_probe_llm_overlap` for the built-in llama.cpp, or with `finish_reason` and `completion_tokens` from the server's log for an OpenAI-compatible server |
+| Some quest or town generations still take 2 minutes | Does a `limited QuestStructure` line appear in `out\quest_generation_runaway.log`? If not, this MOD is not working (you are playing with Claude or Gemini, or the schema's name has changed. Look for a `WARN a quest-like schema` line). If it appears and it is still slow, it is continuing to write in a field other than enemies. Please report with the `SLOW` line of `216_probe_llm_overlap` for the built-in llama.cpp, or with `finish_reason` and `completion_tokens` from the server's log for an OpenAI-compatible server |
 | It feels like there are fewer kinds of enemies in quests | It is being cut off at the limit. Raise the limit in the settings |
 
 ### `153_fix_prompt_errors`: Prompt error fixes
@@ -1692,6 +1696,27 @@ If the overview has a dividing line such as "everything below is a secret, do no
 There is no content restriction, so in worlds with sexual themes the phrases follow those themes.
 However, residents of a kind the overview defines as adults are always written as adults, and characters in worlds with sexual themes do not get traits that make them look like children or teenagers (this cannot be changed in the settings).
 
+#### Rewriting townspeople one by one
+
+All the residents of a town, facility owners included, are written in a single request.
+There is little room for each of them, so their profiles and personalities tend to come out stiff, as a list of the phrases they were given.
+This feature hands the characters to the AI one at a time and has it rewrite the profile and personality as natural text (version 8).
+
+| Setting | When it rewrites |
+| --- | --- |
+| Never | Does not rewrite |
+| Bulk generation only (default) | During the world's bulk generation ("World" → "Bulk generation" on the title screen), right before the details of that character are made |
+| Always | In addition to bulk generation, when you talk to that character for the first time while playing |
+
+- Only the profile and personality are rewritten. Names and looks do not change, so portraits still match
+- The other side, the truth a character hides, ties between residents and the way extreme characters talk are kept
+- It adds one request to the AI per character. With a local LLM this takes about 2 seconds each. With "Always", the first conversation takes that much longer to start
+- A character that could not be rewritten keeps the original text
+- Characters born one at a time already get a text of their own from the start, so they are not rewritten
+- Residents of towns made before this version, and characters you have already talked to, do not change
+
+The phrases used for rewriting are kept in `state\npc_variety\<world name>.people.json`, and each character's entry is removed once it has been used.
+
 #### What it applies to
 
 It applies to single generation (`master_ai_npc_generater`) and town generation (`create_settlement_detail`).
@@ -1770,6 +1795,7 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | Ties between residents per town | Default 2. At most one pair per four facility owners and adventurers. 0 makes none |
 | Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
 | Fit the table to the world | Default ON. When OFF, no requests are made and the bundled phrases are used as they are |
+| Rewrite townspeople one by one | Default "Bulk generation only". "Always" also rewrites right before your first conversation while playing. "Never" does not rewrite |
 | Log the seeds | Default ON. `[SEED]`, `[TWIST]`, `[TIE]` and `[TALK]` in `out\npc_variety.log` |
 
 #### When something goes wrong
@@ -1788,6 +1814,7 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | Too many or too few dangerous characters | Change "How many characters have another side". To change each kind, edit `rates` in `twists.en.json` |
 | Phrases or kinds that do not fit the world appear | Check in the `[WORLD]` lines of `out\npc_variety.log` whether they were rewritten. To make them again, close the game and delete that world's file in `state\npc_variety` |
 | Characters already in the world do not change | It only affects newly born characters. In a world whose residents are already made, only characters added from now on change |
+| The profile or personality of a town resident is stiff, just a list of phrases | Set "Rewrite townspeople one by one" to "Always", or use the world's bulk generation. Rewritten characters appear as `[PERSON]` in `out\npc_variety.log` |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
 ### `144_fix_hardcoded_worldview`: Hardcoded worldview removal

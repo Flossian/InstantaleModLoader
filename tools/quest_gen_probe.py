@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""依頼の生成（`random_quest_generator`）がローカル LLM で失敗する回を、ゲーム抜きで再現して録る。
+"""依頼の生成（掲示板の `random_quest_generator` と、町を作るときの `settlement_quest_generator`）が
+ローカル LLM で失敗する回を、ゲーム抜きで再現して録る。
 
     python tools\\quest_gen_probe.py                      # 最新の記録を 20 回投げる
     python tools\\quest_gen_probe.py --runs 40 --record 3 # output_data の 3.json を 40 回
     python tools\\quest_gen_probe.py --record all --runs 10
+    python tools\\quest_gen_probe.py --town --max-items      # 町を作るときの依頼（3件で1つの返答）
     python tools\\quest_gen_probe.py --base-url http://127.0.0.1:51990  # 既に立っているサーバ
 
 実プレイでは、同じ頼みが 100〜120 秒かかって失敗し、ゲームが送り直す回が多い
@@ -13,6 +15,7 @@
 ## 実機に合わせているもの
 
 - 頼み文: ゲーム自身の記録 `output_data\\unknown\\unknown\\random_quest_generator\\N.json` の messages
+  （`--town` なら `settlement_quest_generator\\N.json`）
 - 型: 頼み文の system に埋め込まれた辞書の書き方から取り出す（`105_` の解析）。grammar の元（`json_schema`）に渡す
 - 送る直前の書き換え: `105_` の型の圧縮と `111_` の置換を、実機の `chat` と同じに当てる
 - サーバ: ゲームの config.json が指すモデルを、`127_` が書き換えた後と同じ引数で起こす
@@ -60,6 +63,8 @@ from llm_ctx_probe import (find_game_dir, http_json, pick_build_dir, popen_serve
 from npc_variety_probe import apply_replacements, load_replace_rules  # noqa: E402
 
 MANAGER = "random_quest_generator"
+#: 町を作るときの依頼（`--town`）。1つの返答に `quest_1`〜`quest_3` の3件が入る。
+TOWN_MANAGER = "settlement_quest_generator"
 #: ゲームが渡す出力の上限（216_ の実測 `options={n_predict=16384}`）。
 N_PREDICT = 16384
 #: ゲームが渡す起動引数（`out\\llm_speed.log` の LAUNCH と同じ）。サンプリングは config.json から。
@@ -71,12 +76,12 @@ SERVER_FLAGS = ["--ctx-size", str(CTX_SIZE), "--reasoning-budget", "0",
 TAIL_CHARS = 600
 
 # ------------------------------------------------------------------ 頼み
-def records_dir(game_dir):
-    return os.path.join(str(game_dir), "output_data", "unknown", "unknown", MANAGER)
+def records_dir(game_dir, manager=MANAGER):
+    return os.path.join(str(game_dir), "output_data", "unknown", "unknown", manager)
 
 
-def record_paths(game_dir, which):
-    folder = records_dir(game_dir)
+def record_paths(game_dir, which, manager=MANAGER):
+    folder = records_dir(game_dir, manager)
     paths = sorted(glob.glob(os.path.join(folder, "*.json")),
                    key=lambda p: int(os.path.basename(p).split(".")[0]))
     if not paths:
@@ -286,6 +291,25 @@ def judge(content, schema):
     return True, "ok"
 
 
+def count_lists(quest):
+    """依頼1件の配列の件数。上限に張り付いていないか（無理に止めていないか）を見る。"""
+    enemies = [e for e in quest.get("enemies") or [] if isinstance(e, dict)]
+    return {
+        "events": len(quest.get("events") or []),
+        "enemies": len(enemies),
+        "types": [str(e.get("type")) for e in enemies],
+        "locations": len((quest.get("area") or {}).get("locations") or []),
+        "drops": [len(((e.get("data") or {}).get("drops")) or []) for e in enemies],
+    }
+
+
+def count_reply(data):
+    """返答の件数。町の返答は `quest_1`〜`quest_3` ごとに数える。"""
+    if "enemies" in data:
+        return count_lists(data)
+    return {name: count_lists(quest) for name, quest in data.items() if isinstance(quest, dict)}
+
+
 # ------------------------------------------------------------------ 送信
 def generate(base, messages, schema, sampling, timeout):
     applied = http_json(base + "/apply-template", {"messages": messages}, timeout=60)
@@ -309,6 +333,8 @@ def main():
     ap = argparse.ArgumentParser(description="依頼の生成の失敗をゲーム抜きで再現する。")
     ap.add_argument("--runs", type=int, default=20, help="1つの記録あたりの回数（既定 20）")
     ap.add_argument("--record", default="latest", help="output_data の記録の番号（1,2,3 のように並べてよい） / latest / all")
+    ap.add_argument("--town", action="store_true",
+                    help="町を作るときの依頼（settlement_quest_generator）の記録を投げる")
     ap.add_argument("--no-replace", action="store_true", help="111_ の置換を当てない（比較用）")
     ap.add_argument("--max-items", action="store_true",
                     help="139_ と同じ件数の上限を型の並びに付けて送る（上限は 139_ の既定値。設定画面で変えた値は読まない。変えるなら --enemies）")
@@ -329,7 +355,7 @@ def main():
     compact_mod = load_compact_module()
     replace = None if args.no_replace else load_replace_rules()
     requests = [(path,) + build_request(path, compact_mod, replace)
-                for path in record_paths(game_dir, args.record)]
+                for path in record_paths(game_dir, args.record, TOWN_MANAGER if args.town else MANAGER)]
     if args.max_items:
         runaway = load_runaway_module()
         if args.enemies is not None:
@@ -404,17 +430,7 @@ def main():
                         fh.write(got["content"])
                     row["file"] = os.path.basename(keep_path)
                 if ok:
-                    # 成功した回の件数（上限に張り付いていないか＝無理に止めていないかを見る）。
-                    data = json.loads(got["content"])
-                    enemies = data.get("enemies") or []
-                    row["counts"] = {
-                        "events": len(data.get("events") or []),
-                        "enemies": len(enemies),
-                        "types": [str(e.get("type")) for e in enemies if isinstance(e, dict)],
-                        "locations": len((data.get("area") or {}).get("locations") or []),
-                        "drops": [len(((e.get("data") or {}).get("drops")) or [])
-                                  for e in enemies if isinstance(e, dict)],
-                    }
+                    row["counts"] = count_reply(json.loads(got["content"]))
                 if not ok:
                     failures += 1
                     row["at"] = open_path(got["content"])

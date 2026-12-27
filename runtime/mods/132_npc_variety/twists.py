@@ -203,6 +203,12 @@ class Plan(object):
         self.calm = False          # 平穏な来歴の人物。`seeds` の暗い句を引かず、平穏な句も引く
         self.talk = ""             # 極端な人物の口調。返答の後に性格へ足す
         self.no_young = False      # 子どもや十代に見える句を引かない
+        self.hints = []            # 必ず書かせない、来歴と性格の句（1人ずつの書き直しの材料。`rewrite.py`）
+
+    @property
+    def odd(self):
+        """人から見ておかしな振る舞いを性格に書かせるか（狂信・危うさ・立場の句・極端な人物）。訳ありは本人が隠しているので含めない。"""
+        return self.duty or self.wild or "zeal" in self.kinds or "danger" in self.kinds
 
 
 def pick_twist(rates, rng, scale, allowed):
@@ -561,7 +567,7 @@ def written_kind(person, kinds):
     return False
 
 
-def finish(people, plans, lang="ja", species_line=None, kinds=()):
+def finish(people, plans, lang="ja", species_line=None, kinds=(), parts=None):
     """返答の人物に、欄に書かれていない句と、隠している本当のことを足す。`[(鍵, した事), ...]`（記録用）。
 
     別の人物に書かれていた句は書き足さない（同じ設定の人物が2人になる）。
@@ -569,8 +575,12 @@ def finish(people, plans, lang="ja", species_line=None, kinds=()):
     `species_line(名前)` は、割り当てた種類がどこにも書かれていない時に紹介文へ足す文を返す関数
     （種類を書き落とすモデルがある）。ふつうの人間には足さない。`kinds`（このワールドの種類の名前）のうち
     別の種類の人物として書かれている時も足さない（猫の獣人が「機械人形の一人」になる）。
+    `parts` に辞書を渡すと、`{人物の順: {"head": 本当のことと口調を足す前の性格, "description": [句], "personality": [句]}}` を残す
+    （1人ずつの書き直しに使う。`rewrite.py`）。句は、書かれていた人物の側に入る。
+    ほかの人物の句が入った人物には `guest`、それが癖の強い人物（`Plan.odd`）の性格の句なら `hard` も真にする。
     """
-    notes = []
+    notes, late = [], []
+    held = {id(person): {"description": [], "personality": [], "guest": False, "hard": False} for _key, person in people}
     for key, person in people:
         plan = plans.get(key)
         if plan is None:
@@ -593,20 +603,30 @@ def finish(people, plans, lang="ja", species_line=None, kinds=()):
                     best = max(elsewhere, default=(0, 0))
                     if best[0] >= WRITTEN_ELSEWHERE:
                         holder = people[best[1]][1]
+                        held[id(holder)]["guest"] = True
+                        if name == "personality" and plan.odd:
+                            held[id(holder)]["hard"] = True
                         notes.append((key, "moved"))
                     else:
                         add(person, name, phrase, lang)
                         notes.append((key, "added"))
+                held[id(holder)][name].append(phrase)
                 if name == "description" and index == 0:
                     owner_of_truth = holder         # 先頭は、本当のことと組になる「人から見える様子」
                 if name == "personality" and index == 0:
                     owner_of_talk = holder
         if plan.talk:
-            add(owner_of_talk, "personality", (TALK_FORMS.get(lang) or TALK_FORMS["en"]).format(plan.talk), lang)
+            late.append((owner_of_talk, (TALK_FORMS.get(lang) or TALK_FORMS["en"]).format(plan.talk)))
             notes.append((key, "talk"))
         if plan.truth:
-            add(owner_of_truth, "personality", plan.truth, lang)
+            late.append((owner_of_truth, plan.truth))
             notes.append((key, "truth"))
+    if parts is not None:
+        parts.update((index, dict(held[id(person)], head=field(person, "personality")))
+                     for index, (_key, person) in enumerate(people))
+    # 全員の句を書き終えてから足す。先に足すと、ほかの人物の句がその後ろに続くことがある
+    for owner, text in late:
+        add(owner, "personality", text, lang)
     return notes
 
 

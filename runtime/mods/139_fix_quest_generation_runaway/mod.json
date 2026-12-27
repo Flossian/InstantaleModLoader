@@ -7,10 +7,10 @@
     "ja": "依頼生成の暴走の修正"
   },
   "description": {
-    "en": "Local LLMs often keep adding enemies while generating a quest until the context runs out, and the game discards the cut-off reply and resends it (about 2 minutes lost each time). Caps the lists in the schema sent to the built-in llama.cpp and to OpenAI-compatible servers such as LM Studio so generation always finishes",
-    "ja": "ローカル LLM が依頼を作るとき、敵の一覧を書き足し続けてコンテキスト長を使い切り、ゲームが途中で切れた答えを捨てて送り直すことが多い（1回あたり約2分の待ち）。内蔵の llama.cpp と、LM Studio などの OpenAI 互換サーバーへ渡す型の配列に件数の上限を付け、生成が必ず書き終わるようにする"
+    "en": "Local LLMs often keep adding enemies while generating a quest (on the board, or the first quests of a new town) until the context runs out, and the game discards the cut-off reply and resends it (about 2 minutes lost each time). Caps the lists in the schema sent to the built-in llama.cpp and to OpenAI-compatible servers such as LM Studio so generation always finishes",
+    "ja": "ローカル LLM が依頼を作るとき（掲示板の依頼と、町を作るときの最初の依頼）、敵の一覧を書き足し続けてコンテキスト長を使い切り、ゲームが途中で切れた答えを捨てて送り直すことが多い（1回あたり約2分の待ち）。内蔵の llama.cpp と、LM Studio などの OpenAI 互換サーバーへ渡す型の配列に件数の上限を付け、生成が必ず書き終わるようにする"
   },
-  "version": "2",
+  "version": "3",
   "author": "R01/Flossian",
   "settings": {
     "ENEMY_LIMIT": {

@@ -3,6 +3,7 @@
 When quests are made, for example with `Find quests` (`クエストを探す`) on the board, the local LLM can keep appending to the list of enemies and not stop.
 When the context length is used up, the JSON is cut off partway, and the game throws it away and resends the same prompt.
 Each time you wait about 2 minutes, and if it happens repeatedly it took 4 minutes, and at worst 25 minutes.
+The same thing happened with the first quests made together with a town (3 per town), and when it happened 3 times in a row, generating that town failed.
 This MOD puts an upper bound on the number of items in the arrays of the schema passed to the LLM, so that generation finishes writing.
 
 It works with the game's built-in local LLM (llama.cpp), with "any OpenAI-compatible server" (such as LM Studio), and with OpenAI.
@@ -38,18 +39,21 @@ The game's receiving side (pydantic types) has no limit, so it can read the resu
 |---|---|---|
 | Enemies (`enemies`) | 5 (changeable in the settings) | The maximum in the game's records of success (1 miniboss + 4 normal) |
 | Events (`events`) | 4 | The prompt's instruction is 1 to 3 |
-| Locations (`area.locations`) | 8 | Records of success are 4 to 5 |
+| Locations (`area.locations`) | 15 | The maximum in the records of success is 14 |
 | Skills (`skills`) | 3 | The prompt's instruction is 0 to 2 |
 | Drops (`drops`) | 4 | The prompt's instruction is 0 to 3 |
-| Words for image generation (`image_generation_prompt`) | 6 | All 36 records of success are 3 |
-| Skill effects (`effects` / `effects_per_turn`) | 3 / 3 | Records of success are 1 |
+| Words for image generation (`image_generation_prompt`) | 6 | Records of success are mostly 3, at most 4 |
+| Skill effects (`effects` / `effects_per_turn`) | 3 / 3 | Records of success are mostly 1, at most 3 |
 
 No run kept writing in an array other than enemies has been observed. They are the same kind of defect, so limits are put on them together.
 
-The limit is applied only to the quest schema (`title` is `QuestStructure`).
+The limit is applied only to replies whose schema contains the quest schema (`QuestStructure`).
+For quests on the board the schema itself is `QuestStructure`; for the quests made together with a town, `QuestStructure` sits inside a schema that bundles the 3 quests (`Structure`).
+Each of the town's 3 quests gets the same limits.
 It does not rewrite the schema dict the game holds, and passes a copy.
 A line appears in `out\quest_generation_runaway.log` each time a limit is applied.
 The parentheses in the line show the path: `llama.cpp` for the built-in llama.cpp, and `openai` for OpenAI-compatible servers and OpenAI.
+Lines for quests made together with a town have `in Structure` after the parentheses.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -59,7 +63,7 @@ The parentheses in the line show the path: `llama.cpp` for the built-in llama.cp
 
 | Symptom | What to do |
 |---|---|
-| Some quest generations still take 2 minutes | Does a `limited QuestStructure` line appear in `out\quest_generation_runaway.log`? If not, this MOD is not working (you are playing with Claude or Gemini, or the schema's name has changed. Look for a `WARN a quest-like schema` line). If it appears and it is still slow, it is continuing to write in a field other than enemies. Please report with the `SLOW` line of `216_probe_llm_overlap` for the built-in llama.cpp, or with `finish_reason` and `completion_tokens` from the server's log for an OpenAI-compatible server |
+| Some quest or town generations still take 2 minutes | Does a `limited QuestStructure` line appear in `out\quest_generation_runaway.log`? If not, this MOD is not working (you are playing with Claude or Gemini, or the schema's name has changed. Look for a `WARN a quest-like schema` line). If it appears and it is still slow, it is continuing to write in a field other than enemies. Please report with the `SLOW` line of `216_probe_llm_overlap` for the built-in llama.cpp, or with `finish_reason` and `completion_tokens` from the server's log for an OpenAI-compatible server |
 | It feels like there are fewer kinds of enemies in quests | It is being cut off at the limit. Raise the limit in the settings |
 
-<!-- ja-source: 0=da39a3ee5e 1=7f02cd35e6 2=5a64c2a139 3=93c04d1523 4=88db49c0e2 -->
+<!-- ja-source: 0=da39a3ee5e 1=3b361aa381 2=5a64c2a139 3=35f579435b 4=3e34001bed -->

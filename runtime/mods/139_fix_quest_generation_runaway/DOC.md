@@ -3,6 +3,7 @@
 掲示板の「クエストを探す」などで依頼を作るとき、ローカル LLM が敵の一覧を書き足し続けて止まらなくなることがある。
 コンテキスト長を使い切ると JSON が途中で切れ、ゲームはそれを捨てて同じプロンプトを送り直す。
 1回あたり 2 分ほど待たされ、続けて起きると 4 分、多いときは 25 分かかっていた。
+町を作るときの最初の依頼（1つの町に3件）でも同じことが起き、3回続くとその町の生成が失敗していた。
 この MOD は LLM へ渡す型の配列に件数の上限を付けて、生成が書き終わるようにする。
 
 ゲーム内蔵のローカル LLM（llama.cpp）と、「任意の OpenAI 互換サーバー」（LM Studio など）、OpenAI で効く。
@@ -38,19 +39,22 @@ llama.cpp の grammar は「上限を超える要素を書き始めること」�
 |---|---|---|
 | 敵（`enemies`） | 5（設定で変えられる） | ゲームが受け取った成功の記録の最大（miniboss 1＋normal 4） |
 | イベント（`events`） | 4 | プロンプトの指示は 1〜3 |
-| 場所（`area.locations`） | 8 | 成功の記録は 4〜5 |
+| 場所（`area.locations`） | 15 | 成功の記録の最大は 14 |
 | 技（`skills`） | 3 | プロンプトの指示は 0〜2 |
 | 落とす品（`drops`） | 4 | プロンプトの指示は 0〜3 |
-| 画像生成用の語（`image_generation_prompt`） | 6 | 成功の記録は 36 件とも 3 |
-| 技の効果（`effects` / `effects_per_turn`） | 3 / 3 | 成功の記録は 1 |
+| 画像生成用の語（`image_generation_prompt`） | 6 | 成功の記録はほとんどが 3、最大 4 |
+| 技の効果（`effects` / `effects_per_turn`） | 3 / 3 | 成功の記録はほとんどが 1、最大 3 |
 
 敵のほかの配列で書き続けた回は観測していない。
 同じ形の不具合なので一緒に上限を付けてある。
 
-上限を付けるのは依頼の型（`title` が `QuestStructure`）だけ。
+上限を付けるのは依頼の型（`QuestStructure`）が在る返答だけ。
+掲示板の依頼は型そのものが `QuestStructure` で、町を作るときの依頼は、3件をまとめた型（`Structure`）の中に `QuestStructure` が入っている。
+町の3件には、1件ごとに同じ上限が付く。
 ゲームが持っている型の辞書は書き換えず、コピーを渡す。
 上限を付けた回は `out\quest_generation_runaway.log` に1行出る。
 行の括弧の中は経路で、内蔵の llama.cpp は `llama.cpp`、OpenAI 互換サーバーと OpenAI は `openai`。
+町を作るときの依頼の行には、括弧の後に `in Structure` が付く。
 
 | 設定 | 既定 | 意味 |
 |---|---|---|
@@ -60,5 +64,5 @@ llama.cpp の grammar は「上限を超える要素を書き始めること」�
 
 | 症状 | やること |
 |---|---|
-| まだ依頼の生成に 2 分かかる回がある | `out\quest_generation_runaway.log` に `limited QuestStructure` の行が出ているか。出ていなければこの MOD が効いていない（Claude か Gemini で遊んでいる、または型の名前が変わった。`WARN a quest-like schema` の行を見る）。出ているのに遅いなら、敵のほかの欄で書き続けている。内蔵の llama.cpp なら `216_probe_llm_overlap` の `SLOW` の行、OpenAI 互換サーバーならサーバーのログの `finish_reason` と `completion_tokens` を添えて報告してほしい |
+| まだ依頼や町の生成に 2 分かかる回がある | `out\quest_generation_runaway.log` に `limited QuestStructure` の行が出ているか。出ていなければこの MOD が効いていない（Claude か Gemini で遊んでいる、または型の名前が変わった。`WARN a quest-like schema` の行を見る）。出ているのに遅いなら、敵のほかの欄で書き続けている。内蔵の llama.cpp なら `216_probe_llm_overlap` の `SLOW` の行、OpenAI 互換サーバーならサーバーのログの `finish_reason` と `completion_tokens` を添えて報告してほしい |
 | 依頼の敵の種類が少なくなった気がする | 上限で打ち切られている。設定の上限を上げる |

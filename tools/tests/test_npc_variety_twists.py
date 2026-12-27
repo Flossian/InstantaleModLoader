@@ -17,6 +17,8 @@
   ワールド   種類と句の答えの読み取り（番号で対応・種類の限られる句・台詞・`{o}` の欠け・重なりを採らない）。
            ワールドごとに1度だけ聞き、世界名の分からない間はメモリに持って後で書き出す。概要が変われば作り直す
            画面を描くスレッドでは待たない。失敗は2回まで
+  書き直し   町の人物の控えが、名前の付け直しをまたいで人物に結び付く。本当のこと・因縁・口調は書き直しに渡さず末尾に残る
+           一括生成のタスクと、初めての会話の直前に書き直す。設定で止まる。使えない答えなら元の文のまま。使い終わった控えは消す
   経路     送る前の抽選が返答の後まで渡り、文字列の返答は触らない。口調に癖が付き、口調の決めてある人物には付かない
 """
 import collections
@@ -44,7 +46,7 @@ spec = importlib.util.spec_from_file_location("mod_npc_variety", MOD_PATH, submo
 mod = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = mod
 spec.loader.exec_module(mod)
-T, W = mod.twist_rules, mod.worldfit
+T, W, R = mod.twist_rules, mod.worldfit, mod.rewrite
 
 failures, passed = [], []
 
@@ -402,7 +404,15 @@ def test_prompt():
     check("裏の顔の有無で人数は変わらない", len(labels) == len(before) == 12, (len(labels), len(before)))
     check("裏の事務所の主を分けて名指しし、それ以外の並びから外す", labels[5].startswith("underworld_office の owner")
           and not any("underworld_office" in label for label in labels[6:]), labels[5:9])
-    check("添え書きは「ここに無い人物は自由でよい」で終わる", (mod.FOOT_TWIST + mod.FOOT_WORLD + mod.FOOT_TOWN_TAIL) in texts[2])
+    unaware = mod.FOOT_UNAWARE if any(p.odd for p in plans.values()) else ""
+    check("添え書きは「ここに無い人物は自由でよい」で終わる", (mod.FOOT_TWIST + unaware + mod.FOOT_WORLD + mod.FOOT_TOWN_TAIL) in texts[2])
+    for lang in ("ja", "en"):
+        seen = {}
+        for s in range(300):
+            text, plan = one("X", "町の徴税官" if lang == "ja" else "A tax collector", s, lang=lang, duty=50, wild=1000, work=100)
+            odd = any(k.split(":")[0] in ("zeal", "danger", "duty", "wild") for k in plan.kinds)
+            seen.setdefault(odd, set()).add(mod.t(mod.FOOT_UNAWARE, _lang=lang) in text)
+        check("{}: 自分をおかしいと思っていない、は癖の強い人物の頼みにだけ足す".format(lang), seen == {True: {True}, False: {False}}, seen)
     truths = [p.truth for s in range(40) for p in town(s)[2].values() if p.truth]
     joined = "".join(town(s)[0][2] for s in range(40))
     check("本当のことはプロンプトに載らない", truths and not any(t in joined for t in truths), len(truths))
@@ -854,7 +864,215 @@ def test_route():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-for test in (test_tables, test_draw, test_duty, test_work, test_wild, test_calm, test_prompt, test_finish, test_ties, test_answers, test_world, test_route):
+def test_rewrite():
+    print("[1人ずつの書き直し]")
+    folder = tempfile.mkdtemp()
+    old = (ui.find_app, mod.WORLD_FIT, mod.TALK_RATE, mod.REWRITE, llm.ask, llm.create_structure)
+    ui.find_app = lambda *a, **k: None
+    mod.WORLD_FIT, mod.TALK_RATE = False, 0
+    asked, reply = [], {}
+
+    def ask(ctx, manager, message, **kw):
+        asked.append((manager, message))
+        return reply.get("next")
+
+    llm.ask, llm.create_structure = ask, lambda *a, **k: type("S", (), {})
+    good = {"description": "この町で長く店を続けてきた。朝は早く、昼には帳面を付けている。",
+            "personality": "客が来るたびに手を止め、用件を最後まで聞いてから品を出す。急ぐ者には先に包んで渡し、代金は後でよいと言う。\n"
+                           "帰り際には必ず次に来る日を訊く。" * 2}
+    try:
+        # ---- 部品
+        head, tail = "几帳面だ。朝が早い。", "本当は追われている。乙に借金がある。"
+        check("足した文を末尾から分ける", R.split_tail(head + tail, tail) == (head, tail) and R.split_tail(head, "") == (head, ""))
+        renamed = tail.replace("乙", "ヴェルナ")
+        check("足した文の中の名前が変わっていても分ける", R.split_tail(head + renamed, tail) == (head, renamed))
+        check("別の文に変わっていたら分けない", R.split_tail("すっかり別の話になった。海が好きだ。山も好きだ。", tail) is None)
+        plan = T.Plan("甲")
+        plan.personality, plan.description, plan.truth, plan.talk = ["嘘が上手い"], ["傷を隠している"], "本当は追われている", "早口"
+        plan.calm, plan.hints = True, ["川沿いの生まれ"]
+        me = dict(person("甲"), description="傷を隠している。", personality="嘘が上手い")
+        parts = {}
+        T.finish([("a", me)], {"a": plan}, "ja", None, (), parts)
+        record = R.draft(me, plan, parts[0], "ja")
+        check("控えに句・材料・足した文が入る", record["personality_must"] == ["嘘が上手い"] and record["description_must"] == ["傷を隠している"]
+              and record["hints"] == ["川沿いの生まれ"] and record["calm"] and "追われている" in record["tail"] and "早口" in record["tail"]
+              and me["personality"] == "嘘が上手い。" + record["tail"], record)
+        who = {"name": "甲", "job": "inn", "look": "白髪", "profile": me["description"], "personality": me["personality"]}
+        text = R.messages(record, who, "嘘が上手い。", "広い世界")
+        body = text[0]["content"] + text[1]["content"]
+        check("頼みに埋め所が残らず、隠している本当のことを渡さない", not re.search(r"\{\w+\}", body) and "追われている" not in body
+              and "広い世界" in body and "川沿いの生まれ" in body and R.CALM in body and R.HARD not in body and "宿の主" in body, body[-400:])
+        read = lambda **kw: R.read_answer(dict(good, **kw), record, "嘘が上手い。")     # noqa: E731
+        check("答えを読む（改行は詰める）", read() and "\n" not in read()[1])
+        check("使えない答えを採らない", R.read_answer(None, record, "") is None and read(personality="") is None
+              and read(personality="陽気です。毎日よく笑っています。客にも優しいです。") is None and read(description="必ず書くの内容を書いた人物の紹介。") is None
+              and read(description="並外れて大柄な老 man である。町の片隅に暮らす。") is None and read(personality="長い。" * 400) is None)
+        child = R.read_answer({"description": "町の少女である。元気に店を手伝っている。", "personality": good["personality"]}, dict(record, adult=True), "x")
+        check("成人だけの種類は、大人の言い方に直す", child and "少女" not in child[0], child)
+
+        check("世界の概要に在る英単語は採り、無い英単語は採らない",
+              R.read_answer(dict(good, description="町の AI に仕える整備士である。朝は早い。"), record, "", "町は AI が治める")
+              and read(description="町の AI に仕える整備士である。朝は早い。") is None)
+        english = dict(record, lang="en", species=[])
+        plain = {"description": "She has kept this shop in town for many years.",
+                 "personality": "Her cheerful personality hides nothing. She greets every customer by name."}
+        check("英語の答えは、普通の語の personality では落とさず、見出しの形なら落とす", R.read_answer(plain, english, "")
+              and R.read_answer(dict(plain, personality="personality: She greets every customer by name."), english, "") is None)
+        plan = T.Plan("乙")
+        plan.species = {"name": "塩の民", "adult": False}
+        line = lambda name: name + "の一人"        # noqa: E731
+        me = dict(person("乙"), description="背の高い塩の民。", personality="手を止めない。")
+        parts = {}
+        T.finish([("b", me)], {"b": plan}, "ja", line, ("塩の民",), parts)
+        record = R.draft(me, plan, parts[0], "ja", line)
+        lost = R.read_answer(good, record, "手を止めない。")
+        held = R.read_answer(dict(good, description="塩の民として、この町で長く店を続けてきた。"), record, "手を止めない。")
+        check("住人の種類が書き直しで消えたら紹介に足し、残っていれば足さない", lost and lost[0].endswith("塩の民の一人。")
+              and held and held[0].count("塩の民") == 1, (lost, held))
+        zealot, quiet = T.Plan("甲"), T.Plan("乙")
+        zealot.personality, quiet.calm = ["古いやり方だけが町を守ってきたと信じている"], True
+        zealot.kinds = ["zeal"]
+        pair = [("a", dict(person("甲"), description="店の主。", personality="よく笑う。")),
+                ("b", dict(person("乙"), description="町の長。", personality="古いやり方だけが町を守ってきたと信じている。"))]
+        parts = {}
+        T.finish(pair, {"a": zealot, "b": quiet}, "ja", None, (), parts)
+        record = R.draft(pair[1][1], quiet, parts[1], "ja")
+        check("ほかの人物の強い句が入った人物は、平穏な人物として書き直さない",
+              record["personality_must"] == zealot.personality and record["hard"] and not record["calm"], record)
+
+        # ---- 町の返答から一括生成まで
+        ctx = Ctx(folder)
+        mod.apply(ctx)
+        store = getattr(sys, mod.STORE_ATTR)
+        target = "scripts.llm.llm_manager:send_request"
+        turns = [{"role": "system", "content": t} for t in TOWN[:-1]] + [{"role": "user", "content": TOWN[-1]}]
+        path = os.path.join(ctx.state_dir, "npc_variety", "箱庭.people.json")
+
+        def town():
+            """町を1つ作り、その人物が入った世界の辞書を返す。"""
+            store["loose"].clear()
+            result = obj(answer_for(None, {
+                "wards": [(kind_, dict(person("主" + kind_), description="{}の紹介の文。".format(kind_), personality="{}の性格の文。".format(kind_)))
+                          for kind_ in ("inn", "guild", "general_store")],
+                "residents": [], "adventurers": [dict(person("冒険者{}".format(i)), description="冒険者その{}の紹介。".format(i),
+                                                      personality="冒険者その{}の性格。".format(i)) for i in range(3)]}))
+            llm.send_through(target, False, lambda m, msg, s=None: result, ("create_settlement_detail", turns, None), {})
+            rows = [p for _k, p in T.town_people(result, dict(mod.TOWN_OWNERS))]
+            npcs = {str(i): {"name": p.name, "job": "inn", "profile": p.description, "personality": p.personality,
+                             "look_description": p.look_description} for i, p in enumerate(rows)}
+            npcs["old"] = {"name": "前から居る人", "profile": "ずっと前から住む。", "personality": "静かに暮らす。"}
+            return {"world_data": {"name": "箱庭", "overview": OVERVIEW}, "npcs": npcs}
+
+        mod.REWRITE = R.BULK
+        world = town()
+        check("町の返答で控えが残る（まだファイルには書かない）", len(store["loose"]) == 1 and not os.path.exists(path))
+        generate, write_file, talk = ctx.hooks[R.TASK_TARGET], ctx.hooks[R.WRITE_TARGET], ctx.hooks[R.DETAIL_TARGET]
+        ran = []
+        step = lambda kind_, *ids: generate(lambda _s, t, w: ran.append((t.kind, dict(w["npcs"].get(ids[0], {})) if ids else None)),      # noqa: E731
+                                            None, types.SimpleNamespace(kind=kind_, ids=ids, label=""), world)
+        write_file(lambda *a: None, "x", {"world_data": {"name": "別の世界"}, "npcs": {"1": {"profile": "別人。", "personality": "別人の性格。"}}})
+        check("別のワールドの書き出しでは動かない", len(store["loose"]) == 1 and not os.path.exists(path))
+
+        def broken(_self, _task, _world):
+            raise RuntimeError("町を作れなかった")
+
+        try:
+            generate(broken, None, types.SimpleNamespace(kind="area", ids=("x",), label=""), world)
+            raised = False
+        except RuntimeError:
+            raised = True
+        check("町のタスクが失敗したら、例外はそのまま通し、控えをファイルへ移さない", raised and not os.path.exists(path))
+        world["npcs"]["0"]["name"] = "改名した主"
+        for npc in world["npcs"].values():
+            npc["personality"] = npc["personality"].replace("主inn", "改名した主")
+        step("area", "x")
+        kept = json.load(open(path, encoding="utf-8"))["people"]
+        check("町のタスクの後で、その世界のファイルへ移る", not store["loose"] and len(kept) == 6, len(kept))
+        before = {key: dict(npc) for key, npc in world["npcs"].items()}
+        for answer_ in (None, good):
+            reply["next"] = answer_
+            try:
+                generate(broken, None, types.SimpleNamespace(kind="npc", ids=("0",), label=""), world)
+                raised = False
+            except RuntimeError:
+                raised = True
+            check("人物の詳細の生成が失敗したら、例外は通し、文と控えを元に戻す（書き直し{}）".format("あり" if answer_ else "なし"),
+                  raised and world["npcs"]["0"] == before["0"]
+                  and len(json.load(open(path, encoding="utf-8"))["people"]) == 6, world["npcs"]["0"])
+        reply["next"] = good
+        step("npc", "0")
+        after = world["npcs"]["0"]
+        tail = next(r["tail"] for r in kept if r["profile"] == before["0"]["profile"])
+        check("人物のタスクの前に書き直し、名前と外見は変えない", ran[-1][1]["profile"] == good["description"]
+              and after["personality"].startswith("客が来るたびに") and after["name"] == "改名した主"
+              and after["look_description"] == before["0"]["look_description"], after)
+        check("足した文の数が末尾に残る", len(R.END.findall(tail)) == 0 or R.same(after["personality"][-len(tail) - 8:], tail) > 0.4, (tail, after))
+        check("使った控えは消える", len(json.load(open(path, encoding="utf-8"))["people"]) == 5)
+        count = len(asked)
+        step("npc", "0")
+        step("npc", "old")
+        step("shop", "0")
+        check("2度目・控えの無い人物・ほかのタスクでは聞かない", len(asked) == count and world["npcs"]["old"] == before["old"])
+        reply["next"] = {"description": "短い", "personality": "短い"}
+        step("npc", "1")
+        check("使えない答えは2回聞いて、元の文のまま", len(asked) == count + 2 and world["npcs"]["1"] == before["1"] and ran[-1][0] == "npc")
+        for index in range(2, 6):
+            step("npc", str(index))
+        check("全員が済んだら、控えのファイルごと消える", not os.path.exists(path))
+        check("自分の頼みの名前で送る", {m for m, _t in asked} == {R.MANAGER})
+
+        # ---- 初めての会話
+        reply["next"] = good
+        for mode, wanted in ((R.BULK, False), (R.ALWAYS, True)):
+            mod.REWRITE = mode
+            world = town()
+            save = json.loads(json.dumps(world))
+            write_file(lambda *a: None, "x", save)
+            app = types.SimpleNamespace(save_data_dict=save, world_dict=world)
+            npc = save["npcs"]["2"]
+            character = types.SimpleNamespace(id="2", name=npc["name"], profile=npc["profile"], personality=npc["personality"])
+            seen, was = [], npc["profile"]
+            real = ui.world_overview
+            ui.world_overview = lambda _app: OVERVIEW
+
+            def fail():
+                try:
+                    talk(broken_talk, app, character)
+                except RuntimeError:
+                    seen.append("raised")
+
+            def broken_talk(_self, _character):
+                raise RuntimeError("詳細を作れなかった")
+
+            try:
+                thread = threading.Thread(target=fail)
+                thread.start()
+                thread.join(10)
+                check("「{}」: 会話の前の生成が失敗したら、文と控えを元に戻す".format(mode), seen == ["raised"]
+                      and {save["npcs"]["2"]["profile"], world["npcs"]["2"]["profile"], character.profile} == {was}
+                      and len(json.load(open(path, encoding="utf-8"))["people"]) == 6, seen)
+                seen.clear()
+                thread = threading.Thread(target=lambda: talk(lambda _s, c: seen.append(c.profile), app, character))
+                thread.start()
+                thread.join(10)
+            finally:
+                ui.world_overview = real
+            texts = {seen[0], save["npcs"]["2"]["profile"], world["npcs"]["2"]["profile"], character.profile}
+            check("「{}」: 会話の直前に{}".format(mode, "書き直し、世界・セーブ・人物が揃う" if wanted else "は書き直さない"),
+                  texts == {good["description"] if wanted else was}, texts)
+            check("「{}」: 控えは消える".format(mode), len(json.load(open(path, encoding="utf-8"))["people"]) == 5)
+            os.remove(path)
+            store["people"]._buckets.clear()
+        mod.REWRITE = R.OFF
+        town()
+        check("「しない」では控えを残さない", not store["loose"])
+        check("例外なし", not ctx.errors, ctx.errors)
+    finally:
+        ui.find_app, mod.WORLD_FIT, mod.TALK_RATE, mod.REWRITE, llm.ask, llm.create_structure = old
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+for test in (test_tables, test_draw, test_duty, test_work, test_wild, test_calm, test_prompt, test_finish, test_ties, test_answers, test_world, test_route, test_rewrite):
     test()
 print("\n{} check(s), {} failure(s)".format(len(passed) + len(failures), len(failures)))
 sys.exit(1 if failures else 0)
