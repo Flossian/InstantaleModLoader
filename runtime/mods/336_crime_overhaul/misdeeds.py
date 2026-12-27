@@ -6,7 +6,7 @@
 
 | いつ | 段階 | 知れ渡り方 |
 |---|---|---|
-| 裏の仕事を片付けた（`office`） | 種類ごと（`JOB_STAGES`） | 手配度が下がれば発覚、証拠隠滅を頼めば噂、どちらも無ければ秘密 |
+| 裏の仕事を片付けた（`office`） | 種類ごと（`JOB_STAGES`） | 手配度が下がれば発覚、証拠隠滅を頼んで噂になれば噂、どちらも無ければ秘密 |
 | 店の品を盗んだ（`theft`） | 盗み | 抜き取れば秘密、見つかれば発覚 |
 | 牢・処刑場から逃げた（`prison` / `rescue`） | 破壊工作 | 発覚 |
 | 自由行動の罪（`loot` が要約に相乗りさせた答え） | 答えの段階 | 手配度が下がれば発覚、下がらなければ答えのとおり |
@@ -31,9 +31,9 @@ EXECUTION_ESCAPE = i18n.mark("処刑場からの逃亡")
 OLD_WANTED = i18n.mark("手配されるような罪")
 
 
-def job_spread(covered, lowered):
+def job_spread(rumored, lowered):
     """裏の仕事の知れ渡り方。"""
-    if covered:
+    if rumored:
         return crimes.RUMOR
     return crimes.FOUND if lowered else crimes.SECRET
 
@@ -57,12 +57,12 @@ def install(env):
                 row["id"], stage, spread, row["area"], row["what"], row["target"], row["seen"]))
         return row
 
-    def job_done(app, job, area_id, seen, *, covered, lowered):
+    def job_done(app, job, area_id, seen, *, rumored, lowered):
         """裏の仕事を片付けた。"""
         kind = underworld.KIND_BY_KEY.get(job.get("kind"))
         if kind is None:
             return None
-        return misdeed(app, underworld.prompt_name(kind), JOB_STAGES[kind["key"]], job_spread(covered, lowered),
+        return misdeed(app, underworld.prompt_name(kind), JOB_STAGES[kind["key"]], job_spread(rumored, lowered),
                        area=area_id, seen=seen, written=True)
 
     def atone(app, area_id, how):

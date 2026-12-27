@@ -134,7 +134,7 @@ def under_jobs():
     underworld = part_of("_crime_overhaul", "underworld")
     check("全部の種類に段階がある", {kind["key"] for kind in underworld.KINDS} == set(misdeeds.JOB_STAGES),
           misdeeds.JOB_STAGES)
-    check("証拠隠滅を頼めば噂、手配度が下がれば発覚、どちらも無ければ秘密",
+    check("証拠隠滅を頼んで噂になれば噂、手配度が下がれば発覚、どちらも無ければ秘密",
           (misdeeds.job_spread(True, True), misdeeds.job_spread(False, True), misdeeds.job_spread(False, False))
           == (crimes.RUMOR, crimes.FOUND, crimes.SECRET))
     check("前からの手配は重さで段階を決める", [misdeeds.old_stage(w) for w in (5, 20, 60)]

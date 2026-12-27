@@ -4151,7 +4151,7 @@ So the local name and the epithet are given only after fame and notoriety, count
 - The arena is a one-fight battle, so one win counts as 1/4 of a quest of the same rank. The opponents' rank keeps rising with each win, but anything above rank 70 (a mighty figure who leaves a name in history) is counted as 70, so the fame from one win stops at 49
 - Notoriety is added by the amount each time the wanted weight (the part where the lawfulness falls below 0) increases.
   It does not decrease even if the bounty gets lighter through the statute of limitations, fines, or amnesty. If it gets heavier again, that is added again
-- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but half of the lawfulness you avoided losing becomes notoriety (5 for smuggling, 15 for assassination). It also becomes material for that land's reputation, as a rumor without proof
+- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but it may become a rumor. If it does, half of the lawfulness you avoided losing becomes notoriety (5 for smuggling, 15 for assassination). It also becomes material for that land's reputation, as a rumor without proof
 - Fame is recounted from the game's records every time. Only notoriety leaves no history in the game, so this MOD looks at it at each check and accumulates it.
   Crimes from before installing it, and crimes during the time this MOD was OFF, are counted from the wanted weight at the time it was turned on
 - The deed of a cleared quest is the same event as the quest, so it is not counted twice
@@ -6755,7 +6755,7 @@ The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfu
 - The type is chosen from among those you can take. The reward is the game's reward at the time of return multiplied by the multiplier, and finishing the job lowers the lawfulness of the quest's town
 - Jobs finished in every town are counted together. When new types open, word comes from the office's keeper
 - If you turn on `Cover up the evidence` before taking a job, part of the reward goes to it and finishing the job does not lower your lawfulness. It is paid when you finish, and a job you give up on costs nothing. The next job starts with your last choice
-- Even with the cover-up, rumors spread through the town (when either of the two MODs below is installed). Unlike being wanted, a fine or the passing of time does not clear them
+- Even with the cover-up, there is a 50% chance that rumors spread through the town (when either of the two MODs below is installed). If you finish the job with an outlaw in your party, the chance is halved to 25%. The screen before you accept shows the current chance. Unlike being wanted, a fine or the passing of time does not clear them
   - In a world where `339_town_factions` is enabled, how that town's faction regards you falls by half of the lawfulness you avoided losing (5 for smuggling and grave robbing, 10 for sabotage, jailbreak assistance, and robbery, 15 for assassination).
   - In `317_reputation`, you gain the same amount of notoriety, and the rumor becomes material for your reputation in that town
 - You switch the cover-up by pressing `Cover-up: no` below the accept button
@@ -6790,6 +6790,7 @@ There are three backgrounds, each with different effects.
 
 - The specialty is one of the six types of underworld jobs
 - The effects work only while they are with you. Having several people of the same background does not add up
+- With an outlaw of any background in your party, a job with the evidence covered up is less likely to become a rumor (half the chance, whatever their specialty)
 - Up to three people per office. While there is room, `Ask for an introduction` (`口利きを頼む`) brings in one more (a person created on the spot. The LLM writes the name, the background, and the personality). Names follow those of the people already in that land. Those you have hired also count toward the three
 - If you do not like someone, `Dismiss` (`帰ってもらう`) in the conversation frees the seat. You never meet them again, and anything you gave them is gone too
 - Someone you part with after hiring is back among the people at their office the next time you visit it, and you can hire them again
@@ -6832,8 +6833,8 @@ The record itself is not shown on the screen.
 | How far it is known | When | Who knows |
 |---|---|---|
 | Found out | You became wanted, were seen, or were confronted | Anyone |
-| Rumor | An underworld job with the evidence covered up, a crime you are suspected of | Anyone |
-| Secret | No one noticed | Only the companions who were there |
+| Rumor | An underworld job that became a rumor despite the cover-up, a crime you are suspected of | Anyone |
+| Secret | No one noticed, or an underworld job that did not become a rumor | Only the companions who were there |
 
 - The person you talk to is told only of the crimes that person knows about
 - When you pay a fine, serve your term, or are acquitted, the crimes known in that land count as atoned for. Those who remember an atoned crime still remember it
@@ -7325,7 +7326,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - NPCs who are your companions know the protagonist as an individual, so their attitude does not change
 - Each time you close a conversation, it judges how the protagonist's words and actions in that conversation looked to the other person's faction, and how you are regarded moves. Only conversations with a member of a faction are judged (for a resident on another faction's side, that faction). It rises at most once a day from the same faction, and the decrease takes effect every time
 - If a faction likes you, factions opposed to it dislike you a little
-- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but rumors spread and how that town's faction regards you falls. It falls by half of the lawfulness you avoided losing, 5 to 15 depending on the job. Rumors alone never take it to -81 or below
+- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but rumors may spread, and if they do, how that town's faction regards you falls. It falls by half of the lawfulness you avoided losing, 5 to 15 depending on the job. Rumors alone never take it to -81 or below
 - While you are wanted in that faction's towns, how you are regarded does not rise above Tense through conversations or incidents. At a lawfulness of -40 or below, it does not rise above Hostile
 - A faction whose regard of you once fell to -81 or below stays Hostile no matter how much it rises through conversations or incidents.
   However, if in a conversation with one of that faction's people you give a reason enough to change their hostility (solid proof, atonement, a well-reasoned persuasion, and so on) and convince them, this restriction is lifted. An apology or words alone do not lift it
@@ -7394,7 +7395,7 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 | MOD | What happens |
 |---|---|
 | `338_town_incidents` | When the protagonist resolves a town incident, how that town's faction regards you rises. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
-| `336_crime_overhaul` | An underworld job finished with the evidence covered up becomes a rumor, and how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
+| `336_crime_overhaul` | If an underworld job finished with the evidence covered up becomes a rumor, how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
 | `321_area_chronicle` | Factions are read from the original guide text in the save, not from the guide text 321 rewrote |
 | `145_fix_world_overview` | If installed, factions can be read from the world overview exactly as you entered it. If not installed, they are read from the overview the game rewrote (factions written in detail may be missing) |

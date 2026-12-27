@@ -497,8 +497,8 @@
       "type": "bool",
       "default": true,
       "label": {"ja": "証拠隠滅で手配を避けられる", "en": "Cover-up"},
-      "note": {"ja": "裏の仕事を受ける前に「証拠隠滅を頼む」を選べる。報酬の一部を回す代わりに、片付けても手配度が下がらない。噂にはなり、勢力の MOD（339）と評判の MOD（317）で見られ方に響く",
-               "en": "Before taking a job you can choose to have the evidence covered up: part of the reward goes to it, and finishing the job costs no lawfulness. Word still gets around: it affects how you are seen in the faction mod (339) and the reputation mod (317)"}
+      "note": {"ja": "裏の仕事を受ける前に「証拠隠滅を頼む」を選べる。報酬の一部を回す代わりに、片付けても手配度が下がらない。噂になることがあり、勢力の MOD（339）と評判の MOD（317）で見られ方に響く",
+               "en": "Before taking a job you can choose to have the evidence covered up: part of the reward goes to it, and finishing the job costs no lawfulness. Word may still get around, which affects how you are seen in the faction mod (339) and the reputation mod (317)"}
     },
     "UNDERWORLD_COVERUP_PCT": {
       "type": "int",
@@ -508,6 +508,15 @@
       "label": {"ja": "証拠隠滅の費用の割合（%）", "en": "Cover-up cost (%)"},
       "note": {"ja": "下がるはずの手配度10につき、報酬から引く割合。10なら密輸・盗掘は報酬の1割。破壊工作・脱獄の手引き・強盗は2割、暗殺は3割",
                "en": "Share of the reward per 10 lawfulness avoided. At 10: 10% for smuggling and grave robbing, 20% for sabotage, jailbreak and robbery, 30% for assassination"}
+    },
+    "UNDERWORLD_RUMOR_PCT": {
+      "type": "int",
+      "default": 50,
+      "min": 0,
+      "max": 100,
+      "label": {"ja": "証拠隠滅を頼んでも噂になる確率（%）", "en": "Rumor chance after a cover-up (%)"},
+      "note": {"ja": "噂になると、勢力の MOD（339）でその街の勢力からの評価が下がり、評判の MOD（317）で悪名が付く。0なら噂にならない。裏稼業の冒険者を連れていると、さらに下がる",
+               "en": "A rumor lowers how the town's faction sees you in the faction mod (339) and adds notoriety in the reputation mod (317). 0 means no rumors. An outlaw at your side lowers the chance further"}
     },
     "UNDERWORLD_UNLOCK_PCT": {
       "type": "int",
@@ -607,6 +616,15 @@
       "label": {"ja": "得意な仕事で下がる手配度（%）", "en": "Lawfulness lost on specialty jobs (%)"},
       "note": {"ja": "訳ありと組織の者が得意な裏の仕事で、下がる手配度に掛ける割合。玄人は常に下がらない",
                "en": "Applies to runaways and syndicate members on their specialty. Professionals never cost you lawfulness on theirs"}
+    },
+    "OUTLAW_RUMOR_PCT": {
+      "type": "int",
+      "default": 50,
+      "min": 0,
+      "max": 100,
+      "label": {"ja": "連れているときの証拠隠滅の噂の確率（%）", "en": "Cover-up rumor chance with an outlaw (%)"},
+      "note": {"ja": "証拠隠滅を頼んだ仕事が噂になる確率に掛ける割合。素性と得意分野は問わない。100 で変わらず、0 で噂にならない",
+               "en": "Multiplies the rumor chance after a cover-up, whatever the outlaw's background and specialty. 100 = no change, 0 = no rumors"}
     },
     "JAILBREAK_ENABLED": {
       "type": "bool",

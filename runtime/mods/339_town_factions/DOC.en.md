@@ -30,7 +30,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - NPCs who are your companions know the protagonist as an individual, so their attitude does not change
 - Each time you close a conversation, it judges how the protagonist's words and actions in that conversation looked to the other person's faction, and how you are regarded moves. Only conversations with a member of a faction are judged (for a resident on another faction's side, that faction). It rises at most once a day from the same faction, and the decrease takes effect every time
 - If a faction likes you, factions opposed to it dislike you a little
-- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but rumors spread and how that town's faction regards you falls. It falls by half of the lawfulness you avoided losing, 5 to 15 depending on the job. Rumors alone never take it to -81 or below
+- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but rumors may spread, and if they do, how that town's faction regards you falls. It falls by half of the lawfulness you avoided losing, 5 to 15 depending on the job. Rumors alone never take it to -81 or below
 - While you are wanted in that faction's towns, how you are regarded does not rise above Tense through conversations or incidents. At a lawfulness of -40 or below, it does not rise above Hostile
 - A faction whose regard of you once fell to -81 or below stays Hostile no matter how much it rises through conversations or incidents.
   However, if in a conversation with one of that faction's people you give a reason enough to change their hostility (solid proof, atonement, a well-reasoned persuasion, and so on) and convince them, this restriction is lifted. An apology or words alone do not lift it
@@ -99,7 +99,7 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 | MOD | What happens |
 |---|---|
 | `338_town_incidents` | When the protagonist resolves a town incident, how that town's faction regards you rises. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
-| `336_crime_overhaul` | An underworld job finished with the evidence covered up becomes a rumor, and how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
+| `336_crime_overhaul` | If an underworld job finished with the evidence covered up becomes a rumor, how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
 | `321_area_chronicle` | Factions are read from the original guide text in the save, not from the guide text 321 rewrote |
 | `145_fix_world_overview` | If installed, factions can be read from the world overview exactly as you entered it. If not installed, they are read from the overview the game rewrote (factions written in detail may be missing) |
@@ -137,4 +137,4 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=aca41668f9 3=751ff534e6 4=884bd6e1ad 5=3181e45b2f 6=e4e8ef05e2 7=3cbca6ba08 8=9736014bc7 9=34647ef447 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=74a2782d9b 3=751ff534e6 4=884bd6e1ad 5=3181e45b2f 6=6e44fef7f0 7=3cbca6ba08 8=9736014bc7 9=34647ef447 -->

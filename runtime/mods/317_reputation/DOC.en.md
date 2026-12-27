@@ -54,7 +54,7 @@ So the local name and the epithet are given only after fame and notoriety, count
 - The arena is a one-fight battle, so one win counts as 1/4 of a quest of the same rank. The opponents' rank keeps rising with each win, but anything above rank 70 (a mighty figure who leaves a name in history) is counted as 70, so the fame from one win stops at 49
 - Notoriety is added by the amount each time the wanted weight (the part where the lawfulness falls below 0) increases.
   It does not decrease even if the bounty gets lighter through the statute of limitations, fines, or amnesty. If it gets heavier again, that is added again
-- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but half of the lawfulness you avoided losing becomes notoriety (5 for smuggling, 15 for assassination). It also becomes material for that land's reputation, as a rumor without proof
+- If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but it may become a rumor. If it does, half of the lawfulness you avoided losing becomes notoriety (5 for smuggling, 15 for assassination). It also becomes material for that land's reputation, as a rumor without proof
 - Fame is recounted from the game's records every time. Only notoriety leaves no history in the game, so this MOD looks at it at each check and accumulates it.
   Crimes from before installing it, and crimes during the time this MOD was OFF, are counted from the wanted weight at the time it was turned on
 - The deed of a cleared quest is the same event as the quest, so it is not counted twice
@@ -166,4 +166,4 @@ The keys and order are an agreement across MODs, so they are fixed on the assump
 | It becomes the same name even after redrawing | The same reputation tends to produce the same associations. Press again, or change the cap or "Randomize epithet length" and it will scatter |
 | Conversations feel heavier | This MOD does not call the LLM during conversations. Compilation runs in a separate thread, and the prompt and response remain in `mod_reputation_compile` / `mod_reputation_epithet` under `output_data\` |
 
-<!-- ja-source: 0=da39a3ee5e 1=ee3dace6c0 2=f143493d39 3=80e204d93f 4=1344c46a43 5=4e19961814 6=ba548d441f 7=0b31cb36c9 8=83b5e4d88f 9=0c659f8482 -->
+<!-- ja-source: 0=da39a3ee5e 1=ee3dace6c0 2=f143493d39 3=e7e8dbb80c 4=1344c46a43 5=4e19961814 6=ba548d441f 7=0b31cb36c9 8=83b5e4d88f 9=0c659f8482 -->

@@ -232,6 +232,12 @@ def job_loss(loss, job, members, cfg):
     return specialty_loss(loss, member.get("kind"), cfg), member
 
 
+def rumor_chance(members, cfg):
+    """証拠隠滅を頼んで片付けた仕事が噂になる確率（%）。裏稼業の冒険者を1人でも連れていれば `OUTLAW_RUMOR_PCT` % に減る。"""
+    pct = min(100, max(0, cfg.UNDERWORLD_RUMOR_PCT))
+    return int(round(pct * min(100, max(0, cfg.OUTLAW_RUMOR_PCT)) / 100.0)) if members else pct
+
+
 def specialty_loss(loss, kind, cfg):
     if kind == EXPERT:
         return 0

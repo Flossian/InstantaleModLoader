@@ -56,7 +56,7 @@ sys.modules.setdefault("kivy", kivy)
 sys.modules["kivy.clock"] = kivy_clock
 
 import instantale_modloader as ml  # noqa: E402
-from instantale_modloader import (board, bonds, choices, confinement, gates, imagegen, llm, modnpc, quest_ends, state,  # noqa: E402
+from instantale_modloader import (board, bonds, choices, confinement, gates, imagegen, llm, modnpc, quest_ends, rumors, state,  # noqa: E402
                                   twin_windows, ui)
 
 failures = []
@@ -709,14 +709,14 @@ try:
     ui.area_record = lambda character, area_id: record
     env.quest_reward = lambda difficulty: 2000
 
-    def finish(kind, job="smuggling"):
+    def finish(kind, job="smuggling", coverup=False):
         """密輸の仕事（5倍・手配度 -10）を、その素性の1人を連れて片付ける。帰還の中でパーティは解散する。"""
         record["lawfulness"], app.player.gold, app.party = 10, 0, ["player", "mod:x:2"]
         book()["mod:x:2"].update(kind=kind, job=job)
         worlds = common._store()["worlds"]
         with worlds.lock:
             worlds.load(worlds.playthrough(app))["underworld"] = {
-                "101": {"kind": "smuggling", "area": "6", "mult": 5.0, "loss": 10, "client": "1"}}
+                "101": {"kind": "smuggling", "area": "6", "mult": 5.0, "loss": 10, "client": "1", "coverup": coverup}}
         app.world.quests = {"101": types.SimpleNamespace(id="101", quest_title="仕事", difficulty=20,
                                                          config={"status": "incomplete"})}
         note = board.notes(app, "101")
@@ -745,7 +745,19 @@ try:
     check("組織の者: 掛けた後の報酬から1割を納める", (gold, law) == (9000, 0)
           and ("組織への上納", "-10%", "loss") in note["rows"], (note, gold, law))
     check("組織の者: 納めた額を本文に出す", "報酬のうち1,000ゴールドが、乙の組織へ渡った。" in said, said)
+    told = []
+    rumors.listen("test", ctx, lambda a, r: told.append(r) or True, lambda a, r: [("教会の評価", "-5", "loss")])
+    saved_rng, entry._RNG = entry._RNG, types.SimpleNamespace(random=lambda: 0.3)
+    for kind in (rules.RUNAWAY, rules.SYNDICATE, rules.EXPERT):
+        note, gold, law = finish(kind, "robbery", coverup=True)
+        check("{}: 得意でない仕事でも、証拠隠滅の噂の確率が半分".format(kind),
+              note["options"][0]["note"] == "手配されないが、25%で噂になる" and told == [] and law == 10, (note, told, law))
     entry.OUTLAW_ENABLED = False
+    note, gold, law = finish(rules.EXPERT, coverup=True)
+    check("連れていない（効果を切った）と元の確率で流れる",
+          note["options"][0]["note"] == "手配されないが、50%で噂になる" and len(told) == 1, (note, told))
+    entry._RNG = saved_rng
+    rumors.reset()
     note, gold, law = finish(rules.EXPERT)
     check("切ると、雇っている人の効果も止まる", (gold, law) == (10000, 0), (gold, law))
     entry.OUTLAW_ENABLED = True

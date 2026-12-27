@@ -237,7 +237,7 @@ The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfu
 - The type is chosen from among those you can take. The reward is the game's reward at the time of return multiplied by the multiplier, and finishing the job lowers the lawfulness of the quest's town
 - Jobs finished in every town are counted together. When new types open, word comes from the office's keeper
 - If you turn on `Cover up the evidence` before taking a job, part of the reward goes to it and finishing the job does not lower your lawfulness. It is paid when you finish, and a job you give up on costs nothing. The next job starts with your last choice
-- Even with the cover-up, rumors spread through the town (when either of the two MODs below is installed). Unlike being wanted, a fine or the passing of time does not clear them
+- Even with the cover-up, there is a 50% chance that rumors spread through the town (when either of the two MODs below is installed). If you finish the job with an outlaw in your party, the chance is halved to 25%. The screen before you accept shows the current chance. Unlike being wanted, a fine or the passing of time does not clear them
   - In a world where `339_town_factions` is enabled, how that town's faction regards you falls by half of the lawfulness you avoided losing (5 for smuggling and grave robbing, 10 for sabotage, jailbreak assistance, and robbery, 15 for assassination).
   - In `317_reputation`, you gain the same amount of notoriety, and the rumor becomes material for your reputation in that town
 - You switch the cover-up by pressing `Cover-up: no` below the accept button
@@ -272,6 +272,7 @@ There are three backgrounds, each with different effects.
 
 - The specialty is one of the six types of underworld jobs
 - The effects work only while they are with you. Having several people of the same background does not add up
+- With an outlaw of any background in your party, a job with the evidence covered up is less likely to become a rumor (half the chance, whatever their specialty)
 - Up to three people per office. While there is room, `Ask for an introduction` (`口利きを頼む`) brings in one more (a person created on the spot. The LLM writes the name, the background, and the personality). Names follow those of the people already in that land. Those you have hired also count toward the three
 - If you do not like someone, `Dismiss` (`帰ってもらう`) in the conversation frees the seat. You never meet them again, and anything you gave them is gone too
 - Someone you part with after hiring is back among the people at their office the next time you visit it, and you can hire them again
@@ -314,8 +315,8 @@ The record itself is not shown on the screen.
 | How far it is known | When | Who knows |
 |---|---|---|
 | Found out | You became wanted, were seen, or were confronted | Anyone |
-| Rumor | An underworld job with the evidence covered up, a crime you are suspected of | Anyone |
-| Secret | No one noticed | Only the companions who were there |
+| Rumor | An underworld job that became a rumor despite the cover-up, a crime you are suspected of | Anyone |
+| Secret | No one noticed, or an underworld job that did not become a rumor | Only the companions who were there |
 
 - The person you talk to is told only of the crimes that person knows about
 - When you pay a fine, serve your term, or are acquitted, the crimes known in that land count as atoned for. Those who remember an atoned crime still remember it
@@ -467,4 +468,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=85f47d7686 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=ec5a1d24fe 12=f0feabc211 13=0e5d52b7c9 14=6fac861d94 15=de69fbfd43 16=30095ff168 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->
+<!-- ja-source: 0=da39a3ee5e 1=85f47d7686 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=373c49562c 12=9fa5e45886 13=0e5d52b7c9 14=f8291f8b3a 15=de69fbfd43 16=30095ff168 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->

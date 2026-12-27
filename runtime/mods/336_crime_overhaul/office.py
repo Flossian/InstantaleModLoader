@@ -6,7 +6,8 @@
   片付けた裏の仕事の件数（その主人公の合計）で解禁され、ゲーム自身の依頼の生成に種類ごとの指示を差し込んで作る
 - 報酬は種類ごとの倍率（5〜10倍）、片付けると依頼の街の手配度が下がる。受ける前に「証拠隠滅を頼む」を入れておくと、
   報酬の一部を回して手配度を下げない。入れ切りは仕事ごとの控え（`coverup`）に持ち、新しい仕事は最後に選んだほうで始まる。
-  手配されない代わりに、ローダの窓口 `rumors` へ噂を流す（聞く MOD が見られ方を下げる。`339_` と `317_`）。
+  手配されない代わりに、確率（`outlaw_rules.rumor_chance`）でローダの窓口 `rumors` へ噂を流す
+  （聞く MOD が見られ方を下げる。`339_` と `317_`）。
   出す場所は、掲示板の画面（窓口 `board` の `options`）と、ゲームの受注の選択肢。ギルドの掲示板からは隠し、
   掲示板に出さない依頼としてローダの窓口 `board` に置く（他の MOD が掲示板の依頼として拾わないように）
 - 作ってから `DEADLINE_DAYS` 日で取り下げる（受注期限）。見回りは日数が進んだ後と、事務所の一覧を組むとき
@@ -65,12 +66,15 @@ SPARED_TEXT = i18n.mark("{name}の手際で、{town}の官憲は何も掴めな�
 #: 証拠隠滅の入れ切り（掲示板の画面のチェック欄と、ゲームの受注の選択肢）。
 COVERUP_LABEL = i18n.mark("証拠隠滅を頼む")
 COVERUP_NOTE = i18n.mark("片付けても手配されない")
-COVERUP_RUMOR_NOTE = i18n.mark("手配されないが、噂になる")
+COVERUP_RUMOR_NOTE = i18n.mark("手配されないが、{pct}%で噂になる")
 COVERUP_ON_LABEL = i18n.mark("証拠隠滅：頼む（-{fee}ゴールド・手配されない）")
-COVERUP_ON_RUMOR_LABEL = i18n.mark("証拠隠滅：頼む（-{fee}ゴールド・手配されないが噂になる）")
+COVERUP_ON_RUMOR_LABEL = i18n.mark("証拠隠滅：頼む（-{fee}ゴールド・手配されないが{pct}%で噂になる）")
 COVERUP_OFF_LABEL = i18n.mark("証拠隠滅：頼まない（手配度 -{loss}）")
 COVERUP_DONE_TEXT = i18n.mark("証拠隠滅の費用に{fee}ゴールドを払った。{town}の官憲は何も掴めなかった。")
+COVERUP_QUIET_TEXT = i18n.mark("証拠隠滅の費用に{fee}ゴールドを払った。{town}の官憲は何も掴めず、噂にもならなかった。")
 COVERUP_RUMOR_TEXT = i18n.mark("証拠隠滅の費用に{fee}ゴールドを払った。{town}の官憲は何も掴めなかったが、街には噂が流れた。")
+#: 噂で下がるものの行の値に、噂になる確率を添える（必ず噂になるなら添えない）。
+RUMOR_VALUE = i18n.mark("{value}（{pct}%）")
 #: 片付けた件数で種類が増えたとき。事務所の主からの一言。
 UNLOCKED_TEXT = i18n.mark("{broker}から言伝が届いた。「いい腕だ。次からは{names}の仕事も回してやる」")
 NAME_JOINT = i18n.mark("・", _ctx="種類の並び")
@@ -242,14 +246,15 @@ def install(env):
         """控え `job` に、いま連れている裏稼業の冒険者（`outlaws`）の効果を載せた写し。
 
         `loss` は得意な仲間が居れば減らした値、`base_loss` は元の値、`spared_by` はその仲間の名前、
-        `tithe` は組織に納める割合（%）、`tithe_to` は納める相手の名前。控えには書かない。
+        `tithe` は組織に納める割合（%）、`tithe_to` は納める相手の名前、
+        `rumor_pct` は証拠隠滅を頼んでも噂になる確率（%）。控えには書かない。
         """
         along = outlaw_rules.along(env, app)
         base = loss_of(job)
         loss, skilled = outlaw_rules.job_loss(base, job.get("kind"), along, cfg)
         tithe, member = outlaw_rules.tithe_of(along, cfg)
         return dict(job, loss=loss, base_loss=base, spared_by=(skilled or {}).get("name"),
-                    tithe=tithe, tithe_to=(member or {}).get("name"))
+                    tithe=tithe, tithe_to=(member or {}).get("name"), rumor_pct=outlaw_rules.rumor_chance(along, cfg))
 
     def covered(job):
         """この仕事に証拠隠滅を頼んであるか。"""
@@ -262,6 +267,14 @@ def install(env):
         """証拠隠滅を頼んで片付けたときに流れる噂（ローダの窓口 `rumors` に渡す土地・重さ・行いの名前・持ち主）。"""
         kind = underworld.KIND_BY_KEY.get(job.get("kind")) or {"name": UNKNOWN_KIND}
         return str(job.get("area") or ""), loss_of(job), underworld.prompt_name(kind), env.owner
+
+    def rumor_rows(app, job):
+        """噂になったら下がるものの行（確率つき）。噂にならない（確率 0）・誰も聞かないなら None。`job` は `with_party` の写し。"""
+        pct = job["rumor_pct"]
+        rows = rumors.preview(app, *rumor_args(job)) if pct else None
+        if rows is None or pct >= 100:
+            return rows
+        return [(label, t(RUMOR_VALUE, value=value, pct=pct), tone) for label, value, tone in rows]
 
     def turn_coverup(app, quest_id):
         """証拠隠滅を頼む・頼まないを替える。次に作る仕事もこの選び方で始める。"""
@@ -292,8 +305,8 @@ def install(env):
         base = env.quest_reward(ui.quest_value(ui.quest_of(app, quest_id), "difficulty"))
         fee = board.fee(int(round((base or 0) * float(job.get("mult") or 1.0))), coverup_pct(job))
         if covered(job):
-            talked = rumors.preview(app, *rumor_args(job)) is not None
-            text = t(COVERUP_ON_RUMOR_LABEL if talked else COVERUP_ON_LABEL, fee=ui.money(fee))
+            talked = rumor_rows(app, job) is not None
+            text = t(COVERUP_ON_RUMOR_LABEL if talked else COVERUP_ON_LABEL, fee=ui.money(fee), pct=job["rumor_pct"])
         else:
             text = t(COVERUP_OFF_LABEL, loss=loss_of(job))
 
@@ -359,8 +372,10 @@ def install(env):
             rows.append((t(LOSS_LABEL), "±0" if safe else "-{}".format(loss), "gain" if safe else "loss"))
         if job["tithe"]:
             rows.append((t(TITHE_LABEL), "-{}%".format(job["tithe"]), "loss"))
-        talked = rumors.preview(app, *rumor_args(job)) if loss and cfg.UNDERWORLD_COVERUP_ENABLED else None
-        options = [{"text": t(COVERUP_LABEL), "note": t(COVERUP_NOTE if talked is None else COVERUP_RUMOR_NOTE), "pct": coverup_pct(job), "on": coverup,
+        talked = rumor_rows(app, job) if loss and cfg.UNDERWORLD_COVERUP_ENABLED else None
+        options = [{"text": t(COVERUP_LABEL),
+                    "note": t(COVERUP_NOTE if talked is None else COVERUP_RUMOR_NOTE, pct=job["rumor_pct"]),
+                    "pct": coverup_pct(job), "on": coverup,
                     "press": lambda app: turn_coverup(app, quest_id)}] if loss and cfg.UNDERWORLD_COVERUP_ENABLED else []
         return {"options": options, "kind": t(kind["name"]), "mult": float(job.get("mult") or 1.0),
                 "days": max(0, made + DEADLINE_DAYS - day) if isinstance(made, int) and day is not None else None,
@@ -534,14 +549,21 @@ def install(env):
         before = ui.lawfulness_of(entry)
         loss = loss_of(job)
         lines = []
-        lowered = False
+        lowered = rumored = False
         town = ui.area_name(app, area_id, fallback=t(TOWN_FALLBACK), limit=None)
         if covered(job):
             write("underworld: cover-up {} kept the lawfulness of {} at {}".format(fee, area_id, before))
-            heard = rumors.spread(app, *rumor_args(job))
-            write("underworld: rumor of {} in {} heard by {}".format(kind["name"], area_id, heard or "no one"))
-            lines.append(ui.rewrite_coins(t(COVERUP_RUMOR_TEXT if heard else COVERUP_DONE_TEXT,
-                                            fee=ui.money(fee), town=town)))
+            pct, roll = job["rumor_pct"], cfg._RNG.random() * 100
+            rumored = roll < pct
+            if rumored:
+                heard = rumors.spread(app, *rumor_args(job))
+                text = COVERUP_RUMOR_TEXT if heard else COVERUP_DONE_TEXT
+            else:
+                heard = None
+                text = COVERUP_DONE_TEXT if rumor_rows(app, job) is None else COVERUP_QUIET_TEXT
+            write("underworld: rumor of {} in {} chance {}% roll {:.0f} -> {}".format(
+                kind["name"], area_id, pct, roll, "heard by {}".format(heard or "no one") if rumored else "quiet"))
+            lines.append(ui.rewrite_coins(t(text, fee=ui.money(fee), town=town)))
         elif not loss and job.get("spared_by"):
             write("underworld: {!r} kept the lawfulness of {} at {}".format(job["spared_by"], area_id, before))
             lines.append(t(SPARED_TEXT, name=job["spared_by"], town=town))
@@ -550,7 +572,7 @@ def install(env):
             write("underworld: lawfulness of {} {} -> {}".format(area_id, before, before - loss))
             lines.append(t(JOB_DONE_TEXT, town=town, name=t(kind["name"]), before=before,
                            after=before - loss))
-        env.job_done(app, job, area_id, seen, covered=covered(job), lowered=lowered)
+        env.job_done(app, job, area_id, seen, rumored=rumored, lowered=lowered)
         if tithe:
             write("underworld: {} goes to the syndicate of {!r}".format(tithe, job.get("tithe_to")))
             lines.append(ui.rewrite_coins(t(TITHE_TEXT, fee=ui.money(tithe), name=job.get("tithe_to"))))

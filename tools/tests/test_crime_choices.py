@@ -436,6 +436,7 @@ said = []
 record = {"lawfulness": 10}
 worlds = common._store()["worlds"]
 saved = (ui.quest_of, ui.area_record, env.screen.say, env.screen.when_idle, env.quest_reward)
+saved_roll = (entry._RNG, env.job_done)
 ui.quest_of = lambda a, qid: a.world.quests.get(str(qid))
 ui.area_record = lambda character, area_id: record
 env.screen.say = lambda a, line: said.append(line)
@@ -499,16 +500,36 @@ try:
     bucket["underworld"] = {"107": {"kind": "robbery", "area": "6", "mult": 8.0, "loss": 20, "client": "1"},
                             "108": {"kind": "robbery", "area": "6", "mult": 8.0, "loss": 20, "client": "1", "coverup": True}}
     plain, hushed = loader_board.notes(app, "107"), loader_board.notes(app, "108")
-    check("噂を聞く MOD が居れば、頼む前から噂になると出る",
-          plain["options"][0]["note"] == "手配されないが、噂になる" and plain["rows"] == [("手配度", "-20", "loss")], plain)
-    check("頼むと、噂で下がるものが条件に並ぶ",
-          hushed["rows"] == [("手配度", "±0", "gain"), ("教会の評価", "-10", "loss")] and told == [], hushed)
+    check("噂を聞く MOD が居れば、頼む前から噂になる確率が出る",
+          plain["options"][0]["note"] == "手配されないが、50%で噂になる" and plain["rows"] == [("手配度", "-20", "loss")], plain)
+    check("頼むと、噂で下がるものが確率つきで条件に並ぶ",
+          hushed["rows"] == [("手配度", "±0", "gain"), ("教会の評価", "-10（50%）", "loss")] and told == [], hushed)
+    entry.UNDERWORLD_RUMOR_PCT = 0
+    never = loader_board.notes(app, "108")
+    check("確率 0 なら噂のことを出さない", never["options"][0]["note"] == "片付けても手配されない"
+          and never["rows"] == [("手配度", "±0", "gain")], never)
+    entry.UNDERWORLD_RUMOR_PCT = 100
+    check("必ず噂になるなら、下がるものに確率を添えない",
+          loader_board.notes(app, "108")["rows"][1] == ("教会の評価", "-10", "loss"), loader_board.notes(app, "108"))
+    entry.UNDERWORLD_RUMOR_PCT = 50
     app.buttons = [{"text": "受ける", "spec": Spec(office.QUEST_START_SPEC, [office.QUEST_TYPE, "108"])}]
     app.refresh_choice_buttons()
-    check("ゲームの受注の選択肢にも噂になると出る", "手配されないが噂になる" in texts(app)[1], texts(app))
+    check("ゲームの受注の選択肢にも噂になると出る", "手配されないが50%で噂になる" in texts(app)[1], texts(app))
     del said[:]
     before_law = record["lawfulness"]
+    marks = []
+    env.job_done = lambda a, job, area_id, seen, **kw: marks.append((kw["rumored"], kw["lowered"]))
+    entry._RNG = types.SimpleNamespace(random=lambda: 0.5)
+    app.world.quests["109"] = board_quest("109")
+    bucket["underworld"]["109"] = {"kind": "robbery", "area": "6", "mult": 8.0, "loss": 20, "client": "1", "coverup": True}
+    finish("109")
+    check("外れた回は噂が流れず、手配度も動かず、秘密の罪になる", told == [] and record["lawfulness"] == before_law
+          and marks == [(False, False)], (told, record, marks))
+    check("外れた回は、噂にもならなかったと出る", any(line.endswith("噂にもならなかった。") for line in said), said)
+    del said[:]
+    entry._RNG = types.SimpleNamespace(random=lambda: 0.49)
     finish("108")
+    check("当たった回は噂の罪になる", marks[-1] == (True, False), marks)
     check("片付けると噂が1回流れ、手配度は動かない", [(r["area"], r["weight"], r["what"]) for r in told] == [("6", 20, "強盗")]
           and record["lawfulness"] == before_law, (told, record))
     check("本文に噂が流れたと出る", any(line.endswith("何も掴めなかったが、街には噂が流れた。") for line in said), said)
@@ -517,7 +538,7 @@ try:
     rumors.reset()
     check("聞く MOD が居なければ前の文のまま", loader_board.notes(app, "108") is not None
           and office.underworld.prompt_name(office.underworld.KIND_BY_KEY["smuggling"], "en") != "密輸")
-    for quest_id in ("107", "108"):
+    for quest_id in ("107", "108", "109"):
         app.world.quests.pop(quest_id)
 
     bucket.pop("underworld_done")
@@ -532,6 +553,7 @@ try:
           bucket["underworld_done"] == 5, bucket["underworld_done"])
 finally:
     entry.UNDERWORLD_COVERUP_ENABLED = True
+    entry._RNG, env.job_done = saved_roll
     ui.quest_of, ui.area_record, env.screen.say, env.screen.when_idle, env.quest_reward = saved
     app.world.quests = {}
     app.world.areas = {}
