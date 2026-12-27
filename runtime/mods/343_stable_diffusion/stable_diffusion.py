@@ -64,6 +64,7 @@ from . import assets
 from . import faces
 from . import humans
 from . import img2img
+from . import initimage
 from . import live as hot
 from . import presets
 from . import rules as rulebook
@@ -1204,6 +1205,14 @@ def apply(ctx):
             return result
         return hook
 
+    def cast_checked(channel, same, error):
+        if same:
+            write("下絵の渡し方: まとめて写す（{} チャンネル。小さな絵でゲームの処理と同じ結果）".format(channel))
+            return
+        warn("init-cast-{}".format(channel),
+             "下絵の渡し方がゲームの処理と揃わないので、ゲームの処理のまま渡す（{} チャンネル{}）".format(
+                 channel, "。{}: {}".format(type(error).__name__, error) if error is not None else ""))
+
     def make_exit_hook(label, sig, diffusers):
         """出口の包み。sdcpp の出口なら `hook.draw` に描く関数を付ける（差し込んだときだけ `exit_draws` に置く）。"""
         self_name = next(iter(sig.parameters)) if sig is not None else "self"
@@ -1503,6 +1512,13 @@ def apply(ctx):
                     if got and getattr(hook, "draw", None) is not None:
                         exit_draws[target] = hook.draw
                     added += got
+                # 下絵を渡すときの停止を無くす（`initimage.py`）。設定によらず効かせる
+                base = owner_of(cls, initimage.METHOD)
+                if base is not None:
+                    added += install("{}:{}.{}".format(
+                        frames.attr(base, "__module__", "?"),
+                        frames.attr(base, "__qualname__", base.__name__), initimage.METHOD),
+                        initimage.make_hook(cast_checked))
                 # 部品を建てたときの引数を控える（種類ごとのプリセットで同じ作りの部品を建てる）。
                 base = owner_of(cls, "__init__")
                 if base is not None and EARLY_EXIT_METHOD in methods:
