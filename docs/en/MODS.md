@@ -6791,12 +6791,12 @@ There are three backgrounds, each with different effects.
 - The specialty is one of the six types of underworld jobs
 - The effects work only while they are with you. Having several people of the same background does not add up
 - With an outlaw of any background in your party, a job with the evidence covered up is less likely to become a rumor (half the chance, whatever their specialty)
-- Up to three people per office. While there is room, `Ask for an introduction` (`口利きを頼む`) brings in one more (a person created on the spot. The LLM writes the name, the background, and the personality). Names follow those of the people already in that land. Those you have hired also count toward the three
+- Up to three people per office. While there is room, `Ask for an introduction` (`口利きを頼む`) brings in one more (a person created on the spot. The LLM writes the name, the background, and the personality). Most come from other towns and villages or are drifters with no fixed home, and at most one person per office is a local. Names follow those of the people living where they were born. The three people at an office never share a former trade, temperament, habit, code, or look. Those you have hired also count toward the three
 - If you do not like someone, `Dismiss` (`帰ってもらう`) in the conversation frees the seat. You never meet them again, and anything you gave them is gone too
 - Someone you part with after hiring is back among the people at their office the next time you visit it, and you can hire them again
 - They do not appear during the lockout caused by selling out an underworld office in a plea deal
 
-If you choose `Detailed window` for `How outlaws are shown` in the settings, a screen that lines up faces, backgrounds, codes, estimated hire prices, and effects in three columns opens instead of the list of choices.
+If you choose `Detailed window` for `How outlaws are shown` in the settings, a screen that lines up faces, manners, backgrounds, codes, estimated hire prices, and effects in three columns opens instead of the list of choices.
 The people, the effects, and the way of hiring are the same either way.
 Portraits of people you have not talked to yet are made one at a time while the screen is open.
 

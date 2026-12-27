@@ -273,12 +273,12 @@ There are three backgrounds, each with different effects.
 - The specialty is one of the six types of underworld jobs
 - The effects work only while they are with you. Having several people of the same background does not add up
 - With an outlaw of any background in your party, a job with the evidence covered up is less likely to become a rumor (half the chance, whatever their specialty)
-- Up to three people per office. While there is room, `Ask for an introduction` (`口利きを頼む`) brings in one more (a person created on the spot. The LLM writes the name, the background, and the personality). Names follow those of the people already in that land. Those you have hired also count toward the three
+- Up to three people per office. While there is room, `Ask for an introduction` (`口利きを頼む`) brings in one more (a person created on the spot. The LLM writes the name, the background, and the personality). Most come from other towns and villages or are drifters with no fixed home, and at most one person per office is a local. Names follow those of the people living where they were born. The three people at an office never share a former trade, temperament, habit, code, or look. Those you have hired also count toward the three
 - If you do not like someone, `Dismiss` (`帰ってもらう`) in the conversation frees the seat. You never meet them again, and anything you gave them is gone too
 - Someone you part with after hiring is back among the people at their office the next time you visit it, and you can hire them again
 - They do not appear during the lockout caused by selling out an underworld office in a plea deal
 
-If you choose `Detailed window` for `How outlaws are shown` in the settings, a screen that lines up faces, backgrounds, codes, estimated hire prices, and effects in three columns opens instead of the list of choices.
+If you choose `Detailed window` for `How outlaws are shown` in the settings, a screen that lines up faces, manners, backgrounds, codes, estimated hire prices, and effects in three columns opens instead of the list of choices.
 The people, the effects, and the way of hiring are the same either way.
 Portraits of people you have not talked to yet are made one at a time while the screen is open.
 
@@ -468,4 +468,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=85f47d7686 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=373c49562c 12=9fa5e45886 13=0e5d52b7c9 14=f8291f8b3a 15=de69fbfd43 16=30095ff168 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->
+<!-- ja-source: 0=da39a3ee5e 1=85f47d7686 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=373c49562c 12=501cae70e3 13=0e5d52b7c9 14=f8291f8b3a 15=de69fbfd43 16=30095ff168 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->

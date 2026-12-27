@@ -2,7 +2,7 @@
 """裏稼業の冒険者の詳細の画面を描く（設定 `OUTLAW_VIEW` が window のとき）。
 
 中身（札の辞書）は `outlaws.window_model` が組む。ここは並べて描くだけ（Kivy は関数の中で import する）。
-3人までを横に3列で並べ、空いた列には「口利きを頼む」を出す。札の真ん中（得意・流儀・経歴）は、長ければその欄だけ動く。
+3人までを横に3列で並べ、空いた列には「口利きを頼む」を出す。札の真ん中（人柄・得意・流儀・経歴）は、長ければその欄だけ動く。
 「帰ってもらう」は二度押しで決まる（取り消せないため）。
 """
 from instantale_modloader import i18n, panels, ui
@@ -23,6 +23,7 @@ BROKER_LABEL = i18n.mark("口利き")
 COUNT_LABEL = i18n.mark("顔ぶれ")
 COUNT_TEXT = i18n.mark("{count} / {max}人")
 PRICE_LABEL = i18n.mark("雇い賃の目安")
+MANNER_LABEL = i18n.mark("人柄")
 JOB_LABEL = i18n.mark("得意")
 CREED_LABEL = i18n.mark("流儀")
 PROFILE_LABEL = i18n.mark("経歴")
@@ -99,7 +100,7 @@ class _Board(object):
         width, height = ui.window_size()
         self.faces = {}             # id → 顔の絵を入れる箱
         self.narrow = bool(width and height and width / height < panels.NARROW_ASPECT)
-        names = [t(JOB_LABEL), t(CREED_LABEL), t(PROFILE_LABEL)]
+        names = [t(MANNER_LABEL), t(JOB_LABEL), t(CREED_LABEL), t(PROFILE_LABEL)]
         self.chip_width = max(kit.text_width(name, panels.META) for name in names) + kit.px(20)
         self.side = kit.px(FACE_NARROW if self.narrow else FACE)
         # 名前が顔の横に収まらない人が1人でも居れば、全員の名前を札の上端に横いっぱいで置く（英語の通り名）
@@ -159,6 +160,9 @@ class _Board(object):
         if card["pitch"]:
             box.add_widget(panels.kinsoku(kit.label(t(QUOTE, text=card["pitch"]), panels.META)))
         rows = kit.column(spacing=8)
+        rows.padding = (0, 0, kit.px(12), 0)        # はみ出した時に出るスクロールバーの分。空けないと行の終わりに重なる
+        if card["manner"]:
+            rows.add_widget(self.row(t(MANNER_LABEL), card["manner"]))
         rows.add_widget(self.row(t(JOB_LABEL), card["job"], card["job_note"]))
         for label, text in ((t(CREED_LABEL), card["creed"]), (t(PROFILE_LABEL), card["profile"])):
             if text:

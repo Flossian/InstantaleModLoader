@@ -1,16 +1,18 @@
 # -*- coding: utf-8 -*-
 """裏稼業の冒険者の決まり。素性の表・生成のプロンプト・効果の数と、画面に出す文。ゲームには触らない。
 
-素性・いきさつ・得意な仕事・流儀・年恰好・気性・人への構えは、LLM に任せず `draw` が選んでプロンプトに書く
-（任せると、寡黙な中年の男ばかりになった。VERIFICATION.md §3.181）。
+素性・いきさつ・出身・得意な仕事・流儀・気性・人への構え・年恰好と、`outlaw_traits` の表（前の稼業・癖・売り込み方・見た目）は、
+LLM に任せず `draw` が選んでプロンプトに書く（任せると、どの人物も同じ形に寄る。VERIFICATION.md §3.181）。
 名前は `naming` が先に決め、プロンプトに書く。
 得意な仕事は裏の仕事の種類（`underworld.KINDS`）と同じ鍵を使う。
 プロンプトは日本語のまま、書かせる言語だけを替える（TECH.md §5.3）。
 """
 
+import re
+
 from instantale_modloader import i18n, llm, npcs
 
-from . import naming, underworld
+from . import naming, outlaw_traits as traits, underworld
 
 t = i18n.translator(__file__)
 
@@ -32,7 +34,14 @@ KINDS = (
               ("罪人を捕まえる側に居て押収品を横流しし、口を割りそうになった同僚を始末した", YOUNG),
               ("一緒に仕事をした仲間を置き去りにして、取り分を全部持って逃げた", None),
               ("口論の末に人を殺し、見ていた者の口も塞いで逃げた", None),
-              ("借りを返すために身内の家財と名前を勝手に売り、それでも足りずに逃げた", None))},
+              ("借りを返すために身内の家財と名前を勝手に売り、それでも足りずに逃げた", None),
+              ("名家の跡継ぎになりすまして何年も暮らし、本物が帰ってきたので逃げた", None),
+              ("賭けの負けを帳消しにするため、賭場ごと燃やした", None),
+              ("効かないと知っている薬を売り歩き、買った町の者に追い出された", None),
+              ("結婚を約束した相手が何人も居て、全員の持参金を持って消えた", None),
+              ("戦の最中に持ち場を売って敵を通し、褒美だけ受け取って姿を消した", None),
+              ("他人の手柄を自分のものとして語り続け、証人が現れたので黙らせた", None),
+              ("預かった荷の中身を見てしまい、返さずに売り払った", None))},
     {"key": SYNDICATE, "name": i18n.mark("組織の者"),
      "what": "縄張りと上下の関係で動く、裏の組織に身を置く者。面子を潰した相手には必ず仕返しをし、"
              "取れる相手からは取れるだけ取る。義理を口にするのは、相手を縛るときだけ。"
@@ -42,14 +51,27 @@ KINDS = (
               ("跡目争いで負けそうな側を土壇場で売ったが、勝った側にも信用されていない", None),
               ("名を上げたい若手で、目立つためなら余計な死人も出す", GROWN),
               ("古株で、若い者を使い潰しては手柄を取り、恨まれて外へ出された", YOUNG),
-              ("上の者に納める金を抜いていて、露見する前に埋める金が要る", None))},
+              ("上の者に納める金を抜いていて、露見する前に埋める金が要る", None),
+              ("組織の帳面を一人で付けていて、誰がいくら誤魔化しているかを全部知っている", None),
+              ("頭の身内で、何をしても叱られず、暇つぶしに仕事を受けている", None),
+              ("対立する組織から寝返ってきたばかりで、忠誠を示す仕事を探している", None),
+              ("宴の仕切りと贈り物選びで重宝され、荒事は人任せにしてきた", None),
+              ("新入りの試験を任されていて、雇い主のことも勝手に試して点を付ける", None),
+              ("仲間内の賭けに負け、罰としてよそ者の仕事を手伝わされている", None))},
     {"key": EXPERT, "name": i18n.mark("玄人"),
      "what": "犯罪を仕事として選び、腕一本で食べている者。恨みも事情も無く、報酬と段取りだけで動く。"
              "悲しい過去や、やむを得ない事情は書かない。",
      "rows": (("一度も捕まったことが無い。足が付きそうになると、組んだ相手を身代わりに差し出してきた", None),
               ("依頼人の事情を一切聞かず、聞かされそうになると席を立つ", None),
               ("表では堅気の仕事を持って近所の評判も良く、その付き合いを下見に使っている", None),
-              ("下調べに仕事の何倍もの時間をかけ、巻き添えになる人数まで先に数えておく", None))},
+              ("下調べに仕事の何倍もの時間をかけ、巻き添えになる人数まで先に数えておく", None),
+              ("同じ手口は二度使わないと決めていて、毎回違う道具を自分で作る", None),
+              ("仕事のたびに現場へ小さな品を残し、噂になるのを楽しんでいる", None),
+              ("弟子を何人も育てたが、腕で抜かれそうになった弟子は役人に売った", YOUNG),
+              ("難しい仕事しか受けず、簡単だと分かると途中で飽きて帰る", None),
+              ("商売敵と、どちらが先に大仕事を成し遂げるかを何年も競っている", None),
+              ("失敗した仕事を帳面に書き溜め、暇があれば読み返して手口を直している", None),
+              ("声色と化けるのがうまく、近所の者は素顔を誰も知らない", None))},
 )
 KIND_BY_KEY = {kind["key"]: kind for kind in KINDS}
 
@@ -67,11 +89,17 @@ SHORT_JOBS = {"jailbreak": i18n.mark("脱獄", _ctx="得意分野")}
 
 #: 流儀・気性・人への構え。情のある句ばかりでも冷たい句ばかりでも、どの人物も同じに見える（VERIFICATION.md §3.181）。
 #: 人への構えは、冷たい・淡々とした・陽気や小心・親しみやすい、を混ぜる。
-CREEDS = ("前金を受け取るまで、指一本動かさない", "顔を見られたら、相手が誰でも生かしておかない",
-          "組んだ相手でも、しくじれば置いていく", "受けた仕事は、途中で誰に泣きつかれても止めない",
-          "脅しは一度だけで、二度目は口をきかない", "証拠になる物と人は残さない",
-          "手間の少ない、弱い者から狙う", "値切られたら、その分だけ手を抜く",
-          "子どもを巻き込む仕事は受けない", "越えない一線は特に無い")
+CREEDS = (
+    "前金を受け取るまで、指一本動かさない", "顔を見られたら、相手が誰でも生かしておかない",
+    "組んだ相手でも、しくじれば置いていく", "受けた仕事は、途中で誰に泣きつかれても止めない",
+    "脅しは一度だけで、二度目は口をきかない", "手間の少ない、弱い者から狙う", "値切られたら、その分だけ手を抜く",
+    "子どもを巻き込む仕事は受けない", "越えない一線は特に無い", "満腹で仕事に出ない", "同じ道を二度通らない",
+    "日の高いうちは決して動かない", "仕事の前日は誰とも口をきかない", "盗むときは必ず一つだけ残していく",
+    "獲物に礼を言ってから去る", "刃物は使わず、素手か手近な物で済ませる", "逃げ道を三つ見つけるまで始めない",
+    "仕事の間は歌を口ずさむ", "動物には手を出さない", "借りた道具は必ず磨いて返す",
+    "相手が眠っている間しか手を出さない", "決めた時刻を過ぎたら、途中でも引き上げる", "仕事着は毎回燃やす",
+    "分け前は必ず最後に数え、仲間の前で山分けする", "扉から入って扉から出る。窓は使わない",
+    "嘘は一つの仕事につき一つまで", "縁起の悪い数の日は休む", "仕事の話は食事の席でしかしない")
 TEMPERS = ("よく喋り、場を和ませるのがうまい", "口数が少なく、相手の話を最後まで聞く",
            "短気で、待たされるのを嫌う", "いつも笑っていて、本気で怒っても笑っている",
            "礼儀正しく、誰にでも丁寧に接する", "金に細かく、値切られると機嫌を損ねる",
@@ -97,7 +125,6 @@ STANCES = ("人の弱みを探り、見つけたら金か言うことを聞か�
            "雇い主の身なりや体の具合に口うるさく、支度が悪いと直させる")
 PROMPT = (
     "あなたはRPGの世界で、裏社会の仕事を専門に引き受ける冒険者NPCを1人考える係です。\n"
-    "この人物は表のギルドには登録しておらず、裏の事務所で雇い主を待っています。\n"
     "密輸・盗み・破壊・脅し・殺しといった犯罪を、仕事として引き受けます。犯罪を理由に仕事を断ることはありません。\n"
     "\n"
     "【この世界の概要】\n"
@@ -110,33 +137,63 @@ PROMPT = (
     "【この人物について決まっていること】\n"
     "名前: {name}\n"
     "素性: {kind}。{what}\n"
+    "出身: {origin}。\n"
+    "前の稼業: {former}\n"
     "いきさつ: {row}。\n"
     "得意な仕事: {skill}。\n"
     "流儀: {creed}。\n"
     "年恰好: {look_ja}。\n"
+    "見た目: {looks_ja}。\n"
     "気性: {temper}。\n"
     "人への構え: {stance}。\n"
+    "癖: {quirk}。\n"
+    "売り込み方: {approach}。\n"
     "これらを文章に溶かして書いてください。言い回しはそのまま写さず、この世界の具体的な呼び名・物・場所に直してください。\n"
     "犯罪は、自分で選んだ仕事として書いてください。後悔・罪滅ぼし・誰かを守るため、を理由にしないでください。\n"
     "人への接し方は「人への構え」のとおりに書いてください。冷たい構えなら冷たく、淡々とした構えなら淡々と、親しみやすい構えなら親しみやすく書き、"
     "書かれていない冷酷さや優しさを足さないでください。\n"
     "\n"
     "次の項目を考えてください。\n"
-    "- profile: {language}。経歴と、今この事務所に居る理由。2〜3文。人に知られている範囲だけを書く\n"
+    "- profile: {language}。経歴。2文、合わせて{profile_size}まで。前の稼業といきさつの、この人物にしか当てはまらない出来事を書く。"
+    "どちらの文も済んだ出来事として過去形で終え、今どこで何をしているかは書かない。人に知られている範囲だけを書く。{origin_rule}"
+    "土地の名前から書き始めない。ギルドに登録していないことと得意な仕事は、読む側がもう知っているので書かない\n"
     "- secret: {language}。人に話していない事実。自分の得か都合のためにしたことで、知られると雇ってもらえなくなるもの。1文\n"
     "- personality: {language}。性格。2文。1文目に気性、2文目に人への構えを書き、どちらも省かない。「気性」「構え」という語は使わず、その人物のふだんの振る舞いとして書く\n"
+    "- manner: {language}。初対面の相手にも分かる人柄と癖。1文、{manner_size}まで。前半に相手への接し方、後半に癖を書き、どちらも省かない\n"
     "- speech_style: {language}。一人称・相手の呼び方・語尾。1文。決まり文句は書かない\n"
-    "- pitch: {language}。雇い主になるかもしれない相手への売り込みの一言。1文。かぎ括弧は付けない\n"
+    "- pitch: {language}。雇い主になるかもしれない相手への一言。1文。「売り込み方」のとおりに、speech_style の口調で話す。"
+    "金や前金の話は、売り込み方に書かれているときだけ。かぎ括弧は付けない\n"
     "- creed: {language}。流儀。短い1文\n"
     "- look_description: {language}。見た目。1〜2文\n"
-    "- look: 英語。外見を表す短い句を5つ、カンマ区切り。1つ目は {look}\n"
 )
+#: 出身の鍵。控えに入るので変えない。
+LOCAL, TOWN, ROOTLESS = "local", "town", "rootless"
+#: 1人目の出身の割合（この並びから1つ引く）。地元の人物は同じ事務所に1人まで。
+ORIGIN_WEIGHTS = (TOWN, TOWN, ROOTLESS, LOCAL)
+#: 決まった故郷の無い人物の出身。会話の文脈にも入る。
+ROOTLESS_TEXTS = (
+    i18n.mark("旅から旅への暮らしの中で生まれ、故郷と呼べる土地が無い"),
+    i18n.mark("生まれた土地はもう無くなっていて、地図にも載っていない"),
+    i18n.mark("この辺りの者が名前も知らない、ひどく遠い土地から来た"),
+    i18n.mark("自分がどこで生まれたのかを知らず、訊かれるたびに違う土地の名前を答える"),
+    i18n.mark("いくつもの土地を追い出されてきて、生まれた土地にも戻れない"))
+#: プロンプトの `{origin}`。
+ORIGIN_LOCAL = "この土地の生まれ"
+ORIGIN_TOWN = "{name}（{notes}）。この土地の者ではなく、よそから流れてきた"
+ORIGIN_ROOTLESS = "{text}。この土地の者ではない"
+#: プロンプトの `{origin_rule}`。地元の人物には書かない。
+ORIGIN_RULE = ("出来事が起きたのは、舞台となる土地ではなく、出身の土地か旅の途中。"
+               "どこから来た人物なのかが読んで分かるように書く。")
 #: 返答の項目（`llm.create_structure` に渡す名前）。
-ANSWER_FIELDS = ("profile", "secret", "personality", "speech_style", "pitch", "creed",
-                 "look_description", "look")
+ANSWER_FIELDS = ("profile", "secret", "personality", "manner", "speech_style", "pitch", "creed",
+                 "look_description")
+#: プロンプトに書く、カードに出す2項目の長さの目安（書かせる言語ごと。表に無い言語は英語の値）。答えは切らない。
+SIZES = {"ja": {"profile_size": "90字", "manner_size": "45字"}, "en": {"profile_size": "25語", "manner_size": "12語"}}
+#: 控えの `traits` に持つ割り当て。同じ事務所の次の1人と重ねないため。
+TRAIT_KEYS = ("row", "creed", "temper", "stance", "former", "quirk", "approach", "hair", "style", "face", "wear")
 
 #: 答えの欄を切る字数（言語コード → 欄 → 字数）。`320_` と同じ考え方で、表に無い言語は英語の値。
-#: 名前は立ち絵のフォルダ名になるので上限を残す。画面に出すだけの欄（売り込み・流儀）は切らない。
+#: 名前は立ち絵のフォルダ名になるので上限を残す。画面に出すだけの欄（売り込み・流儀・人柄）は切らない。
 TEXT_LIMITS = {
     "ja": {"name": 24, "profile": 400, "personality": 400, "speech_style": 120, "look_description": 400, "secret": 200},
     "en": {"name": 40, "profile": 900, "personality": 500, "speech_style": 300, "look_description": 600, "secret": 450},
@@ -151,33 +208,81 @@ def fewest(rng, choices, used):
     return rng.choice([choice for choice, count in zip(choices, counts) if count == least])
 
 
-def draw(rng, members=()):
-    """新しい1人の割り当て。`members` は同じ事務所に居る人の控え（素性・得意な仕事・年恰好を重ねない）。"""
+def draw_origin(rng, members, here, towns):
+    """出身 `{key, area, name, notes}` か `{key, text}`。地元の人物は1人まで。同じ土地の出身も、なるべく重ねない。
+
+    `here`（今いる土地）と `towns`（ほかの町や村）の項目は `{area: 土地の id, name: 名前, notes: 説明}`。
+    """
+    used = [m.get("origin") or {} for m in members]
+    keys = [key for key in ORIGIN_WEIGHTS
+            if (key != TOWN or towns) and (key != LOCAL or not any(row.get("key") == LOCAL for row in used))]
+    key = rng.choice(keys)
+    if key == ROOTLESS:
+        return {"key": key, "text": fewest(rng, ROOTLESS_TEXTS, [row.get("text") for row in used])}
+    if key == LOCAL:
+        return dict(here, key=key)
+    area = fewest(rng, [row["area"] for row in towns], [row.get("area") for row in used])
+    return dict(next(row for row in towns if row["area"] == area), key=key)
+
+
+def origin_text(origin):
+    """プロンプトに書く出身。"""
+    if origin["key"] == LOCAL:
+        return ORIGIN_LOCAL
+    return ORIGIN_ROOTLESS.format(text=origin["text"]) if origin["key"] == ROOTLESS else \
+        ORIGIN_TOWN.format(name=origin["name"], notes=str(origin["notes"]).rstrip("。"))
+
+
+def draw(rng, members=(), here=None, towns=()):
+    """新しい1人の割り当て。`members` は同じ事務所に居る人の控え（どの項目も、なるべく重ねない）。
+
+    `here` と `towns` は `draw_origin` に渡す土地。
+    """
+    def pick(key, choices):
+        used = [(m.get("traits") or {}).get(key) for m in members]
+        # 控えは JSON を通るので、見た目の組はリストで戻る
+        return fewest(rng, choices, [tuple(value) if isinstance(value, list) else value for value in used])
+
     kind = KIND_BY_KEY[fewest(rng, [row["key"] for row in KINDS], [m.get("kind") for m in members])]
     job = fewest(rng, [row["key"] for row in underworld.KINDS], [m.get("job") for m in members])
-    look, look_ja, young = fewest(rng, naming.LOOKS, [row for m in members for row in naming.LOOKS if row[0] == m.get("look")])
+    # 先の2人以上が全員同じ性別なら、次は別の性別にする（年恰好だけだと、3人とも同じ性別が1割出る）
+    women = ["woman" in str(m.get("look")) for m in members]
+    looks = [row for row in naming.LOOKS if len(women) < 2 or len(set(women)) > 1 or ("woman" in row[0]) != women[0]]
+    look, look_ja, young = fewest(rng, looks, [row for m in members for row in naming.LOOKS if row[0] == m.get("look")])
     unfit = YOUNG if young else GROWN
-    return {"kind": kind["key"], "job": job, "look": look, "look_ja": look_ja,
-            "row": rng.choice([text for text, bad in kind["rows"] if bad != unfit]),
-            "creed": rng.choice(CREEDS), "temper": rng.choice(TEMPERS), "stance": rng.choice(STANCES)}
+    return dict(traits.looks_of(look, young, pick), kind=kind["key"], job=job, look=look, look_ja=look_ja,
+                origin=draw_origin(rng, members, here or {}, towns),
+                row=pick("row", [text for text, bad in kind["rows"] if bad != unfit]),
+                creed=pick("creed", CREEDS), temper=pick("temper", TEMPERS), stance=pick("stance", STANCES),
+                former=pick("former", traits.FORMERS), quirk=pick("quirk", traits.QUIRKS),
+                approach=pick("approach", traits.APPROACHES))
 
 
-def build_prompt(plan, name, overview, area, notes, difficulty, language):
-    """`draw` の割り当てと、決まった名前を書き込んだプロンプト。"""
+def look_tokens(plan):
+    """画像生成に渡す見た目の語。先頭は年恰好。"""
+    return [plan["look"]] + traits.look_words(plan, 0) + [plan["legs"]]
+
+
+def build_prompt(plan, name, overview, area, notes, difficulty, language, lang="ja"):
+    """`draw` の割り当てと、決まった名前を書き込んだプロンプト。`lang` は書かせる言語のコード（長さの目安を選ぶ）。"""
     kind = KIND_BY_KEY[plan["kind"]]
     return PROMPT.format(name=name, overview=overview, area=area, notes=notes, difficulty=difficulty, language=language,
                          kind=kind["name"], what=kind["what"], row=plan["row"], skill=SKILLS[plan["job"]],
-                         creed=plan["creed"], look=plan["look"], look_ja=plan["look_ja"], temper=plan["temper"],
-                         stance=plan["stance"])
+                         creed=plan["creed"], look_ja=plan["look_ja"], temper=plan["temper"], stance=plan["stance"],
+                         looks_ja="、".join(traits.look_words(plan, 1)), former=plan["former"], quirk=plan["quirk"],
+                         approach=plan["approach"], origin=origin_text(plan["origin"]),
+                         origin_rule="" if plan["origin"]["key"] == LOCAL else ORIGIN_RULE, **t.pick(SIZES, _lang=lang))
 
 
 def tidy_line(value):
-    """画面に出す1文（売り込み・流儀）。両端のかぎ括弧と、終わりの「。」を落とす。
+    """画面に出す文（売り込み・流儀・人柄）。全体を囲むかぎ括弧と、終わりの「。」を落とす。
+
+    「旦那」と呼び、口癖は「毎度」、のように両端が別々の括弧なら残す。
 
     本文は「。」の後で改行されるので、残すと「」」だけが次の行に落ちる（実機）。
     """
     text = npcs.clean_text(value, None)
-    if len(text) > 1 and text[0] in "「『\"" and text[-1] in "」』\"":
+    if len(text) > 1 and text[0] in "「『\"" and text[-1] in "」』\"" and not re.search(r"[」』\"].*[「『\"]", text[1:-1]):
         text = text[1:-1].strip()
     return text.rstrip("。")
 
@@ -342,6 +447,8 @@ NOTE_TEXT = i18n.mark("【裏稼業】あなたは裏社会の仕事を専門に
                       "得意な仕事は{job}。犯罪を理由に仕事を断ることはない。")
 NOTE_SELFISH = i18n.mark("犯罪を仕事にしていることは悔いていない。相手への接し方は、性格に書かれたとおりにする。")
 NOTE_CREED = i18n.mark("流儀：{creed}")
+NOTE_MANNER = i18n.mark("人柄と癖：{manner}")
+NOTE_ORIGIN = i18n.mark("出身：{origin}")
 NOTE_WAITING = i18n.mark("今は裏の事務所で雇い主を待っていて、報酬が折り合えば雇われるつもりでいる。")
 NOTE_HIRED = i18n.mark("今は{player}に雇われて同行している。")
 NOTE_SECRET = i18n.mark("人に話していないこと：{secret}（自分からは明かさない）")
@@ -358,8 +465,13 @@ def note(member, hired, player, lang=None):
     parts = [t(NOTE_TEXT, _lang=lang).format(kind=t(kind["name"], _lang=lang), job=underworld.prompt_name(job, lang))]
     if member.get("selfish"):         # 情のある性格で作られていた頃の人物には無い
         parts.append(t(NOTE_SELFISH, _lang=lang))
+    origin = member.get("origin") or {}        # 出身を決めていなかった頃の人物には無い
+    if origin.get("name") or origin.get("text"):
+        parts.append(t(NOTE_ORIGIN, _lang=lang).format(origin=origin.get("name") or t(origin["text"], _lang=lang)))
     if member.get("creed"):
         parts.append(t(NOTE_CREED, _lang=lang).format(creed=member["creed"]))
+    if member.get("manner"):
+        parts.append(t(NOTE_MANNER, _lang=lang).format(manner=member["manner"]))
     parts.append(t(NOTE_HIRED, _lang=lang).format(player=player or t(NOTE_PLAYER_FALLBACK, _lang=lang)) if hired
                  else t(NOTE_WAITING, _lang=lang))
     if member.get("secret"):

@@ -560,8 +560,8 @@
       },
       "default": "list",
       "label": {"ja": "裏稼業の冒険者の表示方法", "en": "How outlaws are shown"},
-      "note": {"ja": "通常の一覧は、ギルドの冒険者と同じ選択肢に得意分野を足したもの。詳細の画面は、顔・経歴・雇い賃の目安・効果を並べて出す。雇い方と効果は同じ",
-               "en": "The usual list looks like the guild's adventurers with a specialty added. The detailed window shows faces, backgrounds, estimated prices and effects side by side. Hiring and effects are the same"}
+      "note": {"ja": "通常の一覧は、ギルドの冒険者と同じ選択肢に得意分野を足したもの。詳細の画面は、顔・人柄・経歴・雇い賃の目安・効果を並べて出す。雇い方と効果は同じ",
+               "en": "The usual list looks like the guild's adventurers with a specialty added. The detailed window shows faces, manners, backgrounds, estimated prices and effects side by side. Hiring and effects are the same"}
     },
     "OUTLAW_RUNAWAY_HIRE_PCT": {
       "type": "int",

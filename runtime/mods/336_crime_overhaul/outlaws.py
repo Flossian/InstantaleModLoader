@@ -16,14 +16,14 @@
 事務所へ戻す（`bring_back`）。
 ゲームが立ち絵を描くのは初めて話したときなので、詳細の画面を開いている間に裏で先に描く（`imagegen.draw_portrait`）。
 控えは `state\\crime_overhaul\\<世界×主人公>.json` の `outlaws`
-（{id: {name, kind, job, look, area, office, pitch, creed, secret}}）。
+（{id: {name, kind, job, look, area, office, pitch, creed, manner, secret, traits}}）。
 """
 
 import os
 import shutil
 import sys
 
-from instantale_modloader import choices, expressions, i18n, imagegen, jobs, llm, modnpc, npcs, state, talks, ui
+from instantale_modloader import choices, expressions, frames, i18n, imagegen, jobs, llm, modnpc, npcs, state, talks, ui
 
 from . import cellmate, common, naming, office, outlaw_rules as rules
 
@@ -161,16 +161,30 @@ def install(env):
         return name if isinstance(name, str) and name else t(BROKER_FALLBACK)
 
     # ---------------------------------------------------- 1人作る
+    def birthplaces(app, area_id):
+        """出身に選べる土地 `(今いる土地, ほかの町や村の並び)`。項目の形は `rules.draw_origin`。"""
+        rows = []
+        for key, area in ui.world_areas(app).items():
+            name = frames.attr(area, "name", None)
+            size = ui.area_size(app, key)      # 実行時の土地は種類を持たない。依頼のダンジョンを外す
+            if isinstance(name, str) and name and size and size != npcs.DUNGEON_SIZE:
+                rows.append({"area": str(key), "name": name,
+                             "notes": npcs.clean_text(npcs.area_notes(area), None) or naming.NO_RECORD})
+        return (next((row for row in rows if row["area"] == str(area_id)), {}),
+                [row for row in rows if row["area"] != str(area_id)])
+
     def compose(app, area, difficulty, plan):
         """1人ぶんの項目と、控えに持つ文。書けなければ `(None, None)`。"""
         lang = llm.output_language()
         limits = t.pick(rules.TEXT_LIMITS, _lang=lang)
-        name = naming.choose(ctx, app, area, plan["look_ja"], rng=cfg._RNG, lang=lang, limit=limits["name"],
-                             manager_name=MANAGER_NAME, label="outlaw", write=write)
+        origin = plan["origin"]
+        home = ui.world_areas(app).get(origin["area"]) if origin["key"] == rules.TOWN else None
+        name = naming.choose(ctx, app, home or area, plan["look_ja"], rng=cfg._RNG, lang=lang, limit=limits["name"],
+                             manager_name=MANAGER_NAME, label="outlaw", write=write, rootless=origin["key"] == rules.ROOTLESS)
         if not name:
             return None, None
         structure = llm.create_structure(ctx, "ModOutlaw", {key: (str, ...) for key in rules.ANSWER_FIELDS}, label="outlaw")
-        prompt = rules.build_prompt(plan, name=name, difficulty=difficulty, **naming.place_of(app, area, lang))
+        prompt = rules.build_prompt(plan, name=name, difficulty=difficulty, lang=lang, **naming.place_of(app, area, lang))
         data = llm.ask(ctx, MANAGER_NAME, llm.add_language_rule([{"role": "user", "content": prompt}], lang),
                        timeout=COMPOSE_TIMEOUT, structure=structure, max_tokens=COMPOSE_MAX_TOKENS,
                        label="outlaw", write=write)
@@ -178,11 +192,13 @@ def install(env):
             return None, None
         fields = {key: npcs.clean_text(data.get(key), limits[key])
                   for key in ("profile", "personality", "speech_style", "look_description")}
-        fields.update(name=name, category=plan["look"], look=npcs.clean_look(data.get("look"), plan["look"]),
+        fields.update(name=name, category=plan["look"], look=rules.look_tokens(plan),
                       job="adventure", age=20, experience_level=npcs.exp_level(difficulty),
                       relationship=modnpc.default_relationship())
         kept = {"kind": plan["kind"], "job": plan["job"], "look": plan["look"], "selfish": True,
+                "origin": {key: value for key, value in origin.items() if key != "notes"},
                 "pitch": rules.tidy_line(data.get("pitch")), "creed": rules.tidy_line(data.get("creed")),
+                "manner": rules.tidy_line(data.get("manner")), "traits": {key: plan[key] for key in rules.TRAIT_KEYS},
                 "secret": npcs.clean_text(data.get("secret"), limits["secret"])}
         return fields, kept
 
@@ -195,7 +211,8 @@ def install(env):
         _facility, area_id, office_id = found
         area = ui.current_area(app)
         difficulty = min(cellmate.DIFFICULTY_MAX, max(0, int(env.area_difficulty(app) or 0)))
-        plan = rules.draw(cfg._RNG, [member for _id, member, _c in members_of(app, area_id, office_id)])
+        here, towns = birthplaces(app, area_id)
+        plan = rules.draw(cfg._RNG, [member for _id, member, _c in members_of(app, area_id, office_id)], here, towns)
         fields, kept = compose(app, area, difficulty, plan)
         if changed():
             return None
@@ -224,8 +241,9 @@ def install(env):
                 modnpc.snapshot_all(app, write=write)
             except Exception:
                 ctx.log_exc("crime incentive: generate_npc_detail failed for the outlaw")
-        write("outlaws: {} {!r} ({} / {}) came to office {}/{} (difficulty {}, Lv {})".format(
-            npc_id, member["name"], member["kind"], member["job"], area_id, office_id, difficulty,
+        write("outlaws: {} {!r} ({} / {}, from {}) came to office {}/{} (difficulty {}, Lv {})".format(
+            npc_id, member["name"], member["kind"], member["job"],
+            member["origin"].get("name") or member["origin"]["key"], area_id, office_id, difficulty,
             fields["experience_level"]))
         return member
 
@@ -401,6 +419,8 @@ def install(env):
                 "price": ui.rewrite_coins(t(PRICE_TEXT, price=ui.money(price))) if price is not None else "",
                 "pitch": member.get("pitch") or "", "job": rules.job_name(member["job"]),
                 "job_note": rules.skill_note(member["kind"], cfg), "creed": member.get("creed") or "",
+                # 人柄の一文が無い頃に作った人には、性格の文を出す
+                "manner": member.get("manner") or rules.tidy_line(getattr(character, "personality", None)),
                 "profile": getattr(character, "profile", None) or "",
                 "effects": rules.effect_lines(member["kind"], cfg), "hired": in_party(app, npc_id)})
         return {"title": t(ENTRY_LABEL), "place": ui.facility_name(app, found[0], limit=None),

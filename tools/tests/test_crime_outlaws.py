@@ -10,6 +10,7 @@
   買取   … 盗品のウィンドウが遅れて開いた回（`405_` が品の分類を待つ間）に「閉じた」と取り違えない
   効果   … 雇い賃・盗品の買い取り額・裏の仕事の手配度と上納・追手の発生率
 """
+import json
 import gc
 import importlib
 import importlib.util
@@ -199,6 +200,7 @@ entry = importlib.import_module(package.__name__ + ".crime_overhaul")
 rules = importlib.import_module(package.__name__ + ".outlaw_rules")
 outlaws = importlib.import_module(package.__name__ + ".outlaws")
 naming = importlib.import_module(package.__name__ + ".naming")
+traits = importlib.import_module(package.__name__ + ".outlaw_traits")
 office = importlib.import_module(package.__name__ + ".office")
 common = importlib.import_module(package.__name__ + ".common")
 ctx = Ctx()
@@ -216,32 +218,72 @@ rng = random.Random(7)
 for _ in range(60):
     members = []
     for _seat in range(rules.MEMBERS_MAX):
-        members.append(rules.draw(rng, members))
-    if any(len({m[key] for m in members}) != 3 for key in ("kind", "job", "look")):
+        plan = rules.draw(rng, members)
+        # 控えは JSON を通って戻る
+        members.append(json.loads(json.dumps(dict(plan, traits={key: plan[key] for key in rules.TRAIT_KEYS}))))
+    if any(len({str(m[key]) for m in members}) != 3 for key in ("kind", "job", "look") + rules.TRAIT_KEYS) \
+            or len({"woman" in m["look"] for m in members}) != 2:
         break
 else:
     members = None
-check("3人とも素性・得意な仕事・年恰好が違う", members is None, members)
+check("3人ともどの割り当ても違い、全員が同じ性別にならない（控えを読み直した後でも）", members is None, members)
 rows = [rules.draw(rng) for _ in range(400)]
 young = {look for look, _ja, flag in naming.LOOKS if flag}
 unfit = {(text, bad) for kind in rules.KINDS for text, bad in kind["rows"] if bad}
 check("年恰好に合わないいきさつは引かない", unfit and not any(
     row["row"] == text and (row["look"] in young) == (bad == rules.YOUNG) for row in rows for text, bad in unfit))
+tokens = [rules.look_tokens(row) for row in rows]
+check("見た目の語は年恰好が先頭。禿頭に髪の色を書かず、女にひげを付けない", all(
+    words[0] == row["look"] and len(words) == (5 if row["style"] == traits.BALD else 6) for words, row in zip(tokens, rows))
+      and any(row["style"] == traits.BALD for row in rows)
+      and not any("woman" in row["look"] and (row["face"] in traits.BEARDS or row["style"] == traits.BALD) for row in rows))
 place = {"overview": "世界の概要", "area": "土地", "notes": "様子", "language": "日本語"}
 prompt = rules.build_prompt(rows[0], name="トール", difficulty=20, **place)
 check("プロンプトに穴が残らない", "{" not in prompt and "}" not in prompt and rows[0]["creed"] in prompt
-      and rows[0]["stance"] in prompt
+      and "人に知られている範囲だけ" in prompt and all(rows[0][key] in prompt for key in ("stance", "former", "quirk", "approach"))
+      and traits.look_words(rows[0], 1)[-1] in prompt and "90字" in prompt
+      and "25語" in rules.build_prompt(rows[0], name="トール", difficulty=20, lang="en", **place)
       and "名前: トール" in prompt and "世界の概要" in prompt, prompt)
+HERE = {"area": "6", "name": "今の町", "notes": "様子。"}
+TOWNS = [{"area": str(n), "name": "町{}".format(n), "notes": "説明{}。".format(n)} for n in range(7, 9)]
+offices = []
+for _ in range(400):
+    members = []
+    for _seat in range(rules.MEMBERS_MAX):
+        members.append(json.loads(json.dumps({"origin": rules.draw(rng, members, HERE, TOWNS)["origin"]})))
+    offices.append([m["origin"] for m in members])
+flat = [row for group in offices for row in group]
+check("出身は3種とも出て、地元の人は1つの事務所に1人まで。同じ出身を重ねない", {row["key"] for row in flat} == set(rules.ORIGIN_WEIGHTS)
+      and all(sum(row["key"] == rules.LOCAL for row in group) < 2 for group in offices)
+      and all(len({row["text"] for row in group if row["key"] == rules.ROOTLESS}) == sum(row["key"] == rules.ROOTLESS for row in group)
+              and (len({row["area"] for row in group if row["key"] == rules.TOWN}) == min(2, sum(row["key"] == rules.TOWN for row in group)))
+              for group in offices))
+check("ほかに町が無い世界でも決まる", {rules.draw_origin(rng, [], {}, [])["key"] for _ in range(60)} == {rules.LOCAL, rules.ROOTLESS})
+by_key = {key: rules.build_prompt(dict(rows[0], origin=next(row for row in flat if row["key"] == key)), name="トール", difficulty=20, **place)
+          for key in (rules.LOCAL, rules.TOWN, rules.ROOTLESS)}
+check("人物のプロンプトの出身。地元の人には、よその出来事を書く指示を入れない", "出身: この土地の生まれ。\n" in by_key[rules.LOCAL]
+      and rules.ORIGIN_RULE not in by_key[rules.LOCAL] and "{" not in "".join(by_key.values()) and "。。" not in "".join(by_key.values())
+      and "）。この土地の者ではなく" in by_key[rules.TOWN]
+      and all(rules.ORIGIN_RULE in by_key[key] for key in (rules.TOWN, rules.ROOTLESS)), by_key[rules.TOWN])
+check("会話の文脈に出身を入れる。決めていない頃の人物には入れない", [
+    "出身：" in rules.note(dict({"kind": rules.EXPERT, "job": "smuggling"}, **extra), False, "主人公", "ja")
+    for extra in ({"origin": {"key": rules.TOWN, "name": "隣の村"}}, {"origin": {"key": rules.ROOTLESS, "text": rules.ROOTLESS_TEXTS[0]}}, {})]
+      == [True, True, False] and "born on the road" in rules.note(
+          {"kind": rules.EXPERT, "job": "smuggling", "origin": {"key": rules.ROOTLESS, "text": rules.ROOTLESS_TEXTS[0]}}, False, "", "en"))
 people = {"1": {"name": "マルテ", "current_area": 6}, "2": {"name": "オスカ", "current_area": "7"},
           "3": {"name": "マルテ", "current_area": "7"}, "4": {"name": None}, "mod:y:1": {"name": "鉄靴のヨルグ", "current_area": "6"}}
 check("見本は今いる土地とほかの土地に分け、MOD の人物は入れない", naming.samples(rng, people, "6") == (["マルテ"], ["オスカ"]),
       naming.samples(rng, people, "6"))
+check("決まった故郷の無い人物の見本は、全員をほかの土地として扱う", naming.samples(rng, people, None)[0] == []
+      and set(naming.samples(rng, people, None)[1]) == {"マルテ", "オスカ"})
 crowd = {str(n): {"name": "人{}".format(n), "current_area": "6" if n < 60 else "7"} for n in range(120)}
 check("見本の人数の上限", [len(found) for found in naming.samples(rng, crowd, "6")] == [naming.LOCAL_MAX, naming.OTHERS_MAX])
 prompt = naming.build_prompt("老いた女", ["マルテ"], [], **place)
 check("名前のプロンプトに見本と年恰好が入る", "{" not in prompt and "この土地に居る人物の名前: マルテ" in prompt
       and "ほかの土地に居る人物の名前: （記録なし）" in prompt and "老いた女" in prompt
       and "世界の概要" in prompt, prompt)
+check("決まった故郷の無い人物の名前は、この土地の生まれとして聞かない", "生まれ育った" in prompt
+      and "生まれ育った" not in naming.build_prompt("老いた女", [], ["マルテ"], rootless=True, **place))
 check("得意な仕事の表は裏の仕事の種類と同じ鍵", set(rules.SKILLS) == set(office.underworld.KIND_BY_KEY))
 tidied = [naming.tidy_name(v, 24) for v in ("相馬（そうま）", "1. トール", "「風見」", None)]
 check("名前の番号と読み仮名を落とす", tidied == ["相馬", "トール", "風見", ""], tidied)
@@ -251,13 +293,21 @@ check("既に居る人物と姓か名が重なる候補を外す",
       == [True, True, True, True, False, False])
 check("候補から重ならない名前を選ぶ", all(
     naming.pick_name(random.Random(seed), "ガレス、アン、トール\n、ミロ（みろ）", used, 24) in ("トール", "ミロ") for seed in range(20)))
+check("立ち絵の残っている名前は、ほかに候補があれば選ばない", [
+    {naming.pick_name(random.Random(seed), value, [], 24, has_picture=lambda name: name == "ミロ") for seed in range(20)}
+    for value in ("ミロ、トール", "ミロ")] == [{"トール"}, {"ミロ"}])
 check("姓か名は全部重なるなら、同じ名前でないもの", naming.pick_name(rng, "アン、ガレス", used, 24) == "ガレス")
 check("使える候補が無ければ空", [naming.pick_name(rng, value, used, 24) for value in ("アン", "", None)] == ["", "", ""])
 check("一言の両端のかぎ括弧と終わりの「。」を落とす", rules.tidy_line("「任せろ。」") == "任せろ")
+check("両端が別々のかぎ括弧なら残す", [rules.tidy_line(text) for text in (
+    "「旦那」と呼び、口癖は「毎度」", '"Boss" is what they call you, and they say "sure"', "「あの「鴉」を抜いた」")]
+      == ["「旦那」と呼び、口癖は「毎度」", '"Boss" is what they call you, and they say "sure"', "あの「鴉」を抜いた"])
 told = [rules.note(dict({"kind": rules.EXPERT, "job": "smuggling"}, **extra), False, "主人公", lang)
         for extra, lang in (({"selfish": True}, "ja"), ({"selfish": True}, "en"), ({}, "ja"))]
 check("会話の文脈に、犯罪を悔いていないことを入れる。前に作った人物には入れない",
       "悔いていない" in told[0] and "You do not regret" in told[1] and "悔いていない" not in told[2], told)
+check("会話の文脈に人柄と癖を入れる", "よく笑う" in rules.note(
+    {"kind": rules.EXPERT, "job": "smuggling", "manner": "よく笑う"}, False, "主人公", "ja"))
 RUN, SYN, PRO = ({"kind": kind, "job": "smuggling", "name": kind} for kind in (rules.RUNAWAY, rules.SYNDICATE, rules.EXPERT))
 check("雇い賃", [rules.hire_price(1000, m["kind"], cfg) for m in (RUN, SYN, PRO)] == [500, 1000, 2000])
 check("雇い賃は 1 を下回らない", rules.hire_price(0, rules.RUNAWAY, cfg) == 1)
@@ -285,6 +335,10 @@ guild = types.SimpleNamespace(id="3", facility_type="ギルド", owner=None, nam
 area = types.SimpleNamespace(id="6", name="街", adventurer_npcs=[], nodes={
     "1": types.SimpleNamespace(id="1", facilities={"9": facility, "3": guild})})
 app.world.areas = {"6": area}
+app.world.areas.update({key: types.SimpleNamespace(name=name, nodes={}, descriptions={"overview": name + "の様子。"})
+                        for key, name in (("7", "隣の村"), ("8", "洞窟"), ("9", "種類の分からない土地"))})
+# 土地の種類は、実行時の土地には無く、セーブの側にだけ在る
+app.save_data_dict["areas"] = {key: {"size": size} for key, size in (("6", "town"), ("7", "village"), ("8", "dungeon"))}
 app.player.current_area = area
 app.player.location = facility
 said, sent = [], []
@@ -325,7 +379,7 @@ saved = (modnpc.create, modnpc.unregister, modnpc.settle, modnpc.snapshot_all, l
 modnpc.create, modnpc.unregister, modnpc.settle = fake_create, fake_unregister, fake_settle
 modnpc.snapshot_all = lambda a, write=None: None
 answer = {"profile": "経歴。", "secret": "秘密。", "personality": "気さく。", "speech_style": "俺。", "pitch": "「任せろ」",
-          "creed": "約束は守る。", "look_description": "細身。", "look": "young man, thin, scar, cloak, boots"}
+          "creed": "約束は守る。", "manner": "よく笑う。", "look_description": "細身。"}
 names = iter(("甲", "乙", "丙", "丁"))
 llm.create_structure = lambda _ctx, name, *a, **k: name
 prompts_sent = []
@@ -367,14 +421,24 @@ try:
         FakeClock.tick()
     check("3人そろうと口利きは出ない", len(texts(app)) == 4 and texts(app)[-1] == office.BACK_LABEL
           and outlaws.SEARCH_LABEL not in texts(app), texts(app))
+    where = {rules.LOCAL: ("舞台となる土地: 街\n", "この土地に居る人物の名前: 誰か\n"),
+             rules.TOWN: ("舞台となる土地: 隣の村\n", "ほかの土地に居る人物の名前: 誰か\n"),
+             rules.ROOTLESS: ("舞台となる土地: 街\n", "ほかの土地に居る人物の名前: 誰か\n")}
+    check("名前は生まれた土地の人名に合わせ、人物は今いる土地で作る。洞窟は出身にならない", all(
+        all(text in asked for text in where[m["origin"]["key"]]) and "舞台となる土地: 街\n" in made_of and "洞窟" not in made_of and "種類の分からない" not in made_of
+        and "notes" not in m["origin"] for m, asked, made_of in zip(book().values(), prompts_sent[::2], prompts_sent[1::2])),
+          [m["origin"] for m in book().values()])
     check("名前の見本はゲームが作った人物だけ。既に居る人の名前は選ばない",
-          "この土地に居る人物の名前: 誰か\n" in prompts_sent[0] and "名前: 甲\n" in prompts_sent[1]
+          not any("鉄靴のヨルグ" in text for text in prompts_sent) and "名前: 甲\n" in prompts_sent[1]
           and [m["name"] for m in book().values()] == ["甲", "乙", "丙"], prompts_sent[:1])
     check("名前の下に得意分野だけを足す", texts(app)[0].startswith("甲 Lv") and texts(app)[0].split("\n")[1]
           == "得意分野:" + rules.job_name(book()["mod:x:1"]["job"]), texts(app))
     check("ギルドの名簿に載せずに作る", made["kw"]["enrolled"] is False and made["fields"]["job"] == "adventure", made)
     check("控えに持つもの", book()["mod:x:1"]["pitch"] == "任せろ" and book()["mod:x:1"]["office"] == "9"
+          and book()["mod:x:1"]["manner"] == "よく笑う" and set(book()["mod:x:1"]["traits"]) == set(rules.TRAIT_KEYS)
           and len({m["kind"] for m in book().values()}) == 3, book())
+    check("見た目の語は割り当てから作る", made["fields"]["look"][0] == made["fields"]["category"]
+          and len(made["fields"]["look"]) in (5, 6), made)
     check("呼んだときの文", said[-1] == "丙が事務所に現れた。\n「任せろ」", said)
     app.save_game()
     check("一覧で保存すると、セーブには事務所の選択肢が残る", app.written[-1][-1] == "出る"
@@ -508,6 +572,11 @@ try:
     sys.modules[window.__name__] = window
     package_window = getattr(package, "outlaw_window", None)
     package.outlaw_window = window
+
+    def reopen(a):
+        app.press(index_of(a, outlaws.ENTRY_LABEL))
+        FakeClock.tick()
+        return opened[-1][0]
     entry.OUTLAW_VIEW = "window"
     app.party = ["player", "mod:x:2"]
     at_office()
@@ -516,6 +585,12 @@ try:
     model = opened[-1][0] if opened else {}
     check("詳細の画面を開く。雇っている人も数え、同行中と分かる", model.get("count") == 2
           and [c["hired"] for c in model["cards"]] == [False, True] and model["broker"] == "誰か", model)
+    check("人柄の一文を出し、無い頃に作った人には性格の文を出す", model["cards"][0]["manner"] == "よく笑う", model)
+    kept_manner = book()["mod:x:1"].pop("manner")
+    app.world.characters["mod:x:1"].personality = "気さく。よく喋る。"
+    old_card = next(card for card in reopen(app)["cards"] if card["id"] == "mod:x:1")
+    check("性格の文に替わる", old_card["manner"] == "気さく。よく喋る", old_card)
+    book()["mod:x:1"]["manner"] = kept_manner
     check("一覧には切り替えない", outlaws.ENTRY_LABEL in texts(app), texts(app))
     opened[-1][1]["on_dismiss_person"]("mod:x:2")
     check("雇っている人には帰ってもらえない", sent == [] and "mod:x:2" in book(), sent)
