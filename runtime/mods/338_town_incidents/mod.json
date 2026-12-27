@@ -177,8 +177,12 @@
         "en": "Let the LLM write the texts"
       },
       "note": {
-        "ja": "出来事が起きたときに1回だけ、その世界の言葉で呼び名・街の様子・噂・依頼の中身を書かせる。OFF にするか書けなかったときは、決まった文を使う",
-        "en": "Written once per incident in the world's own terms. Off or failed: the built-in texts"
+        "ja": "出来事が起きたときに、その世界の言葉で呼び名・街の様子・噂・依頼の中身を書かせる。OFF にするか書けなかったときは、決まった文を使う",
+        "en": "Written in the world's own terms when an incident starts. Off or failed: the built-in texts"
+      },
+      "cost": {
+        "ja": "出来事が起きるたびに、問い合わせが1回（約2,000トークン）",
+        "en": "1 request (roughly 2,000 tokens) per incident"
       }
     },
     "FIT_CHECK": {
@@ -191,6 +195,10 @@
       "note": {
         "ja": "文章を書かせるときに、その出来事がこの世界と街で起こりうるかも LLM に尋ね、合わなければ別の種類に引き直す（2回まで）",
         "en": "The same request asks whether it fits; if not, another kind is drawn (twice at most)"
+      },
+      "cost": {
+        "ja": "世界観に合わない出来事のたびに、問い合わせがもう1回（約2,000トークン。2回まで）",
+        "en": "1 more request (roughly 2,000 tokens, twice at most) each time an incident does not fit the world"
       }
     },
     "ARRIVAL_NOTICE": {

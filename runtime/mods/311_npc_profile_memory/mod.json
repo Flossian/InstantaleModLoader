@@ -10,6 +10,10 @@
     "en": "After each turn, a background LLM call updates a persistent profile formed from what conversations reveal about that NPC, plus a separate record of how that NPC sees the player. Both are appended to the NPC profile in every later conversation",
     "ja": "会話1ターンごとに裏で LLM を呼び、会話で分かったことから人物プロフィールと、その人物から見たプレイヤーの記録を更新する。どちらも以降の会話で、ゲーム本体のプロフィール欄に毎回載る"
   },
+  "cost": {
+    "ja": "会話で1回発言するたびに、問い合わせが1回（約3,000トークン）",
+    "en": "1 request (roughly 3,000 tokens) each time you speak in a conversation"
+  },
   "version": "13",
   "author": "yoshinari/tomotomo-y, R01/Flossian",
   "state": ["npc_profiles"],
@@ -27,6 +31,10 @@
       "note": {
         "ja": "増やすと取りこぼしが減るが、抜き出しの待ち時間が伸びる",
         "en": "More context misses less, but each extraction takes longer"
+      },
+      "cost": {
+        "ja": "増やすほど、会話のたびの抜き出しで送る文が長くなる",
+        "en": "the higher the number, the longer each extraction request"
       }
     },
     "INJECT_CHARS": {
@@ -39,8 +47,12 @@
         "en": "Target extra profile length"
       },
       "note": {
-        "ja": "抜き出しLLMへの要約の目安。保存や注入では切らない。上げるほど以降の会話のプロンプトが伸び、会話が遅く高くつく",
+        "ja": "抜き出しLLMへの要約の目安。保存や注入では切らない。上げるほど会話が遅くなる",
         "en": "Soft target for the extractor summary. Not hard-truncated on save or inject"
+      },
+      "cost": {
+        "ja": "上げるほど、会話のたびに送る文が長くなる（1,200なら最大で約1,500トークン）",
+        "en": "the higher the number, the more is sent for every reply (up to roughly 1,500 tokens at 1,200)"
       }
     },
     "RECORD_PLAYER_MEMORY": {

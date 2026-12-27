@@ -10,6 +10,10 @@
     "en": "Adds a third way to travel between areas: clear a dungeon on the road and you arrive at the destination",
     "ja": "エリア移動に「危険な道を行く」を追加する。道中のクエストを踏破すると目的地に着く"
   },
+  "cost": {
+    "ja": "道中のクエストを作るたびに、問い合わせが1回（約7,000トークン）",
+    "en": "1 request (roughly 7,000 tokens) each time a journey quest is made"
+  },
   "version": "12",
   "author": "R01/Flossian",
   "state": ["road_travel.json"],

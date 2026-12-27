@@ -35,6 +35,9 @@ The credit at the start of a section is worded differently for each.
 "Settings" in each entry are the ones you can change from the `Settings` column of the MOD list window.
 How to change them is in [README.md, "Choosing and configuring MODs"](README.md#22-choosing-and-configuring-mods).
 
+"LLM usage" in each entry is what enabling the MOD or the setting adds.
+The number of requests and tokens are rough estimates for Claude, and vary with the model and the world.
+
 ## Recon and logging (0xx)
 
 ### `000_recon`: Dump the game's internal structure
@@ -1009,6 +1012,10 @@ You change the settings on the MOD's settings screen (`Image categories and list
 | An image of a different kind from the item got attached (an image of a creature material on a medicine vial, for example) | It is an image attached by `Search other item kinds`. The `chose` line in the log carries `from <kind>`. If you do not want it, turn it OFF in the settings (images already attached stay as they are) |
 | The color and material match but the object is different (a pouch for a belt, for example) | Turn the `Ask the AI to check the kind of object` setting ON. Replaced images are recorded in the `kind: top1 …` line of the log, and items for which no image of the same kind existed in the `kind: no picture of the same kind` line |
 
+#### LLM usage
+
+- Setting "How images are picked / Ask the AI to check the kind of object": 1 request (roughly 1,000 tokens) per newly seen item
+
 ### `129_balance_item_price`: Reprice items
 
 The pricing of the game without MODs hardly looks at rarity.
@@ -1817,6 +1824,11 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | The profile or personality of a town resident is stiff, just a list of phrases | Set "Rewrite townspeople one by one" to "Always", or use the world's bulk generation. Rewritten characters appear as `[PERSON]` in `out\npc_variety.log` |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
+#### LLM usage
+
+- Setting "Fit the table to the world": about 19 requests, once per world (roughly 50,000 tokens in total)
+- Setting "Rewrite townspeople one by one": with "Bulk generation only" and "Always", 1 or 2 requests per resident (roughly 1,500 tokens each)
+
 ### `144_fix_hardcoded_worldview`: Hardcoded worldview removal
 
 Many of the prompts the game sends to the generating AI start with a sentence that fixes the genre in every world, such as `あなたはダークファンタジーTRPGのゲームマスターである` (you are the game master of a dark fantasy TRPG) or `あなたはダークファンタジーRPGのキャラクター生成AIだ` (you are the character generation AI of a dark fantasy RPG).
@@ -1862,6 +1874,10 @@ With the English display, it removes the same hardcoding in the English prompts 
 | The narration still leans dark fantasy | Does `[TEXT] … role+world` appear in `out\hardcoded_worldview.log`? If not, that prompt's role sentence is worded differently |
 | Images still get medieval | Look at `[IMAGE]` in the same log and `prompts.json` in the folder where it was drawn |
 | Nothing appears | Is the hook applied in `hardcoded worldview: armed on` of `out\modloader.log`? |
+
+#### LLM usage
+
+- Setting "Add the world overview where a request has none": narration, quest progress and so on each send the world overview as well (roughly 1,200 tokens for a 1,000-character Japanese overview)
 
 ### `143_fix_random_character`: World-aware random characters
 
@@ -2497,6 +2513,12 @@ The game's in-game cost display includes the discount for hits but does not incl
 | With Gemini, `429 You exceeded your current quota` appears and Retry Request comes up | The Gemini API key's quota is used up. The free tier has a daily limit on requests per model (20 for Gemini 4 Hydrogen), and Gemini 4 Carbon cannot be used on the free tier. The error message appears on the `stall guard` line in the log. Wait until the next day, swap to a different model, or use a key on a paid tier |
 | The in-game cost display is wrong | This is by design. The price is calculated with the unit price of the model the game chose (it is display only and does not affect actual billing) |
 
+#### LLM usage
+
+- Setting "OpenAI API / Reasoning effort": the higher the level, the more output tokens are spent on thinking before the answer
+- Setting "Claude API / Effort": the higher the level, the more output tokens are spent on thinking before the answer
+- Setting "Gemini API / Thinking level": the higher the level, the more output tokens are spent on thinking before the answer
+
 ### `112_ui_text_spacing`: Tighten text spacing that is too wide
 
 Tightens the line spacing of LLM responses and system messages and reduces the blank lines between paragraphs.
@@ -3075,6 +3097,10 @@ It is a regular game conversation, so the portrait and the history are attached 
 | An NPC's portrait does not disappear and follows you when you move | Talk to that NPC again and end the conversation normally with `Finish Conversation` |
 | After one battle, NPCs no longer talk to you | Install `107_fix_battle_flag_stuck` and inject again |
 
+#### LLM usage
+
+- With the MOD enabled: 2 requests (the greeting and the summary; roughly 6,000 tokens in total) each time a character starts a conversation
+
 ### `301_quest_from_conversation`: Take quests from a conversation
 
 If a quest posted by the person you are talking to is on this town's board, `Take a quest` (`依頼を受ける`) appears during the conversation.
@@ -3151,6 +3177,12 @@ If the world has also been played with a different protagonist, whose it is cann
 | The client's persona does not seem to be reflected | The `inject:` line in `out\quest_offer.log` shows `persona=N chars`. If it is `0`, there is no record yet, or `311_` is not installed |
 | I cleared the quest but was told "you haven't set out yet?" | Look at the `starter:` / `facilitator:` lines in `out\quest_offer.log` (whether it was the first line or a later input). If it says `no completed quest for`, that quest is not in `state\quest_clients.json`, or the quest status has not become completed yet. For a quest whose client name is not a real person, it is told to the townsfolk as a rumor, not to a client. If `+N chars into profile` appears, it was passed on, so the model is going with the older memory |
 | A quest given by someone else is treated as finished too | The client's name is the same as that NPC's. This can happen because the client names of the game's built-in quests are not tied to real NPCs. Turning "Tell the client their quest is done" OFF stops it |
+
+#### LLM usage
+
+- Setting "Offer "make a quest from this talk"": 1 request (roughly 7,000 tokens) each time you press the button
+- Setting "Tell the client their quest is done": about 100 more tokens per finished quest for every reply from that client
+- Setting "Tell townsfolk about quests finished in their town": up to about 500 more tokens for every reply from the townsfolk
 
 ### `302_leave_party_in_conversation`: Part ways with party members in conversation
 
@@ -3325,6 +3357,10 @@ The text written by the LLM remains.
 | I restarted the game and can no longer arrive | The record of the road is kept in `state\road_travel.json`, so if you have not deleted it, you can arrive from where you left off |
 | I started with a new protagonist and the road disappeared | The previous protagonist's road is not carried over. When you start a new protagonist, that world's road record moves to `state\_retired\` |
 | The days advance beyond the limit | Check whether `days:` lines appear in `out\road_travel.log`. If not a single line appears, the day advance of the game you are using does not pass through `elapse_days` (`WARN arrived: elapse_days was never seen` appears). In that case, setting "How the last leg is travelled" to Carriage makes you arrive in 14 days |
+
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 7,000 tokens) each time a journey quest is made
 
 ### `308_battle_damage_display`: Battle damage display
 
@@ -3507,6 +3543,12 @@ Each works with only one of them installed.
 | It remembers something I have no recollection of | That person's `facts` keep when it was supposedly learned. If you delete that person's entry from `state\npc_profiles\<world name>.json`, they forget it |
 | The game crashed while writing | The memory is not lost. The output is made alongside and then swapped in, so if it crashed, the content up to the previous time remains. If a file ending in `.writing` is left over, you can delete it |
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 3,000 tokens) each time you speak in a conversation
+- Setting "Recent exchanges fed to the extractor": the higher the number, the longer each extraction request
+- Setting "Target extra profile length": the higher the number, the more is sent for every reply (up to roughly 1,500 tokens at 1,200)
+
 ### `312_shop_restock`: Update shop stock as days pass
 
 What lines up on the trade screen is exactly the goods the shop's owner holds.
@@ -3575,6 +3617,11 @@ If that world has a record of another protagonist's playthrough, it might have b
 | The image of a swapped item does not match its name | Up to version 5, the one-line appearance of an item (the clue for choosing an image) was requested in Japanese. Image matching works only on English sentences, so images that resembled none of the goods were attached. From version 6 it is requested in English. The images of goods that lined up during version 5 do not change |
 | It says the owner cannot be resolved | `skip: cannot resolve the shop owner`. Nothing is done at a facility with no owner (a corridor or an entrance). If it appears at a shop, no `owner` is set for that facility |
 | I want to buy back goods I sold | They disappear once the swap day passes. Lengthen the days, or buy them back right after selling |
+
+#### LLM usage
+
+- Setting "Restock on the first visit": 1 request (roughly 4,500 tokens) per shop opened for the first time, if new goods are made on restock
+- Setting "Generate new goods on restock": 1 request (roughly 4,500 tokens) per restock
 
 ### `313_event_ability_check`: Make ability scores count in action success checks
 
@@ -3702,6 +3749,10 @@ It also does not touch the occasions where the LLM judged "certain success" or "
 | Actions in towns became heavy | Setting "Also apply to free actions" to `keywords` removes one inference per check. `off` returns to the original |
 | It is checked with a wrong ability score | The `mod_ability_for_action:` line in `out\event_roll.log` shows the ability score the LLM chose. `keywords` is sometimes more straightforward |
 | The chance still moves in 10% steps | Check whether `説得力に端数を入れられないビルド` (a build that cannot take a fractional persuasiveness) appears in the same log. If it does, the step is 10% (the bonus is working) |
+
+#### LLM usage
+
+- Setting "Also apply to free actions": 1 request (roughly 800 tokens) per free-text check with "llm"
 
 ### `314_area_move_custom`: Change the days, fare, and wording of area travel
 
@@ -4212,6 +4263,14 @@ The keys and order are an agreement across MODs, so they are fixed on the assump
 | It becomes the same name even after redrawing | The same reputation tends to produce the same associations. Press again, or change the cap or "Randomize epithet length" and it will scatter |
 | Conversations feel heavier | This MOD does not call the LLM during conversations. Compilation runs in a separate thread, and the prompt and response remain in `mod_reputation_compile` / `mod_reputation_epithet` under `output_data\` |
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 700 tokens) per area with a reputation, each time your record there changes
+- Setting "Affect conversations": about 250 more tokens sent for every reply in a conversation
+- Setting "Affect narration": about 250 more tokens sent for every scene description
+- Setting "Use epithets": 1 request (roughly 1,500 tokens) each time your reputation changes markedly
+- Setting "Length of the injection": with "detailed", the reputation added each time grows from about 250 to about 400 tokens
+
 ### `318_area_difficulty_growth`: Set a quest difficulty range per town and raise it with each clear
 
 | Feature | What changes |
@@ -4648,6 +4707,10 @@ Up to the 10 newest are recorded.
 | A recruited adventurer is gone | Whether `out\modloader.log` shows that applying `320_guild_adventurer_recruit` failed. If you delete the record in `state\modnpc\`, they do not come back |
 | I can recruit many times in the same town | By design. However, the button appears only when the list is at or below the set number, so it does not grow without limit |
 
+#### LLM usage
+
+- Setting "Adventurers per recruit": 1 request (roughly 1,500 tokens) per adventurer recruited
+
 ### `321_area_chronicle`: Update the area's situation (the guide text changes when a quest is cleared)
 
 When you clear a quest, that land's guide text changes.
@@ -4731,6 +4794,10 @@ so as to first measure whether mentions increase with only the guide text replac
 | The changed text returned at load | `load: 周回 … を当て直した` (load: reapplied playthrough ...) in the same log. If it does not appear, there is no record in `state\area_chronicle\` |
 | The rewrite is poor | The prompt and the response remain as they are in `output_data\<world>\<PC>\mod_area_chronicle\`. Look here to see whether it is just rearranging the events |
 | The replacement itself has no effect | The `descriptions:` line in the log. If a non-dict form appears, the replacement is not possible in this version of the game |
+
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 1,500 tokens) each time you finish a quest
 
 ### `322_battle_bgm`: Choose and play battle BGM from tracks you place
 
@@ -5136,6 +5203,10 @@ When a road is opened by commission, one entry, "A new road linking A and B was 
 | I completed it but the road did not open / I did not arrive | Whether there is a `cleared:` line. If not, that quest was not recognized as the road's (also look at `armed:`). If `arrive: falling back to the confirmation screen`, the move could not be built, so choose on foot or carriage yourself |
 | I paid twice for the same road | The second press of a rapid double-press is ignored with `ignored ...: the previous press is still running` or `already linked` / `already commissioned`. If it was charged anyway, those two lines should be absent, so please report it with the `pressed` lines |
 | The move after clearing took 3 months | There is no `days:` line. If `WARN arrived: elapse_days was never seen` appears, that build's day advance does not pass through `elapse_days` |
+
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 7,000 tokens) each time a road-opening dungeon quest is made
 
 ### `326_npc_travel`: NPCs travel between towns
 
@@ -5599,6 +5670,10 @@ If you create two worlds with the same name, they share the same record.
 | The house column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
 | You want to redo the contract | Delete `state\real_estate\<世界名×主人公名>.json`. The buildings disappear when you load again (the storage contents disappear with it, so take them out first) |
 
+#### LLM usage
+
+- Setting "Who writes the keeper": 1 request (roughly 2,500 tokens) each time you sign for a house, with "llm"
+
 ### `331_facility_investment`: Build a facility in town (you fund it)
 
 In the game without MODs, a town is fixed at the moment it is generated, and the player has no way to add anything to it.
@@ -5846,6 +5921,10 @@ The five shared items are on the same screen. They apply in every world (there a
 | The facility column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the facilities side could not be built` in `out\modloader.log` |
 | The red dot did not appear even though the storage limit was reached | The `full:` line in the same log. The dot is checked when the choices are rebuilt (when the screen returns after travel or a stay) and when loading a save finishes |
 | You want to redo the ledger | Delete `state\facility_investment\<世界名×主人公名>.json`. The buildings and keepers disappear when you load again (the loader's records do not go through `unregister`, so also delete the same-named files in `state\modfacility\` and `state\modnpc\`) |
+
+#### LLM usage
+
+- Setting "Who writes the keeper": 1 request (roughly 4,000 tokens) each time you build a facility, with "llm"
 
 ### `332_training_custom`: Change the training hall's fee, the amount of training, the length of one step, and whether you can retrain
 
@@ -6433,6 +6512,10 @@ One file per playthrough (world × protagonist) is placed in `state\player_portr
 
 - The game's background image generation does not pass through the person image function, so the waiting can overlap with it.
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 1,000 tokens) when you redraw the portrait and the appearance text has changed
+
 ### `336_crime_overhaul`: Crime overhaul
 
 In the game without MODs, the only reward for crime is the money and goods the LLM produces on the spot in a free action, and both the amount and whether it is given at all are left to the LLM.
@@ -6902,6 +6985,13 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
+#### LLM usage
+
+- Setting "Chance the hunter is an existing adventurer (%)": extra requests for the talk and your companions' reactions each time an adventurer comes for you (several thousand tokens in total)
+- Setting "Outlaws for hire": about 3 requests (roughly 4,500 tokens in total) each time an outlaw is found
+- Setting "How companions react to your crimes": unless "Off", one conversation (roughly 6,000 tokens) each time a companion comes to talk, and 1 request (roughly 2,500 tokens) per showdown
+- Setting "Cellmates": about 3 requests (roughly 4,000 tokens in total) each time a cellmate appears
+
 ### `337_conversation_affinity`: Affinity changes through conversation
 
 In the game without MODs, an NPC's affinity only rises by +20 for a companion when you clear a quest, and it hardly moves through conversation.
@@ -7198,6 +7288,11 @@ The record is `state\town_incidents\<世界×主人公>.json`, and it is not car
 | An incident you added does not occur | The `WARN kinds:` line in the same log, and under the "Incident types" tab of the settings screen. Incidents with a stated reason are skipped |
 | The MOD button at the lower left does not appear | The `hud icons:` line in `out\modloader.log`. If it is `icon row was not found`, the game's icon row could not be found |
 
+#### LLM usage
+
+- Setting "Let the LLM write the texts": 1 request (roughly 2,000 tokens) per incident
+- Setting "Check the incident fits the world": 1 more request (roughly 2,000 tokens, twice at most) each time an incident does not fit the world
+
 ### `339_town_factions`: How the protagonist is regarded changes per faction, and shows in that faction's NPCs' attitudes
 
 For each faction written in the world setting (a nation, a cult, an organization, and so on), it keeps how the protagonist is regarded.
@@ -7337,6 +7432,14 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
+#### LLM usage
+
+- Setting "Use factions": 2 requests the first time in a world (roughly 9,000 tokens in total), 1 per town (roughly 6,000), and 1 each time the factions' relations move (roughly 4,500)
+- Setting "Give new worlds organizations": factions are turned on in the generated world, so it adds as much as "Use factions"
+- Setting "Give this world organizations": 1 request (roughly 15,000 tokens) when the organizations are designed
+- Setting "Days between shifts in relations": the shorter the interval, the more requests (roughly 4,500 tokens each)
+- Setting "Chance of a hunter in a hostile faction's town (%)": several requests (roughly 8,000 tokens in total) each time a hunter appears
+
 ### `340_shop_lineup`: Trade at inns and blacksmiths, and give each shop type its own lineup
 
 In the game without MODs, inns and blacksmiths have no `Trade` (`売買する`).
@@ -7419,6 +7522,11 @@ From the next time a lineup is made, it returns to the game's instruction (one w
 | The keeper of an inn or a blacksmith answers "this is not a shop" | The `talk: added selling_response` line in the same log. If it is missing, the person you are talking to is not that facility's keeper, or the facility is not showing `Trade` |
 | The trade screen does not open | The exception in `out\modloader.log`. If the keeper cannot be obtained, the game cannot start trading |
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 5,000 tokens) per inn or smithy, the first time you trade there
+- Setting "Let off-type weapons and armor mix in": 1 request (roughly 3,000 tokens) per inn or clinic opened for the first time, when this is off
+
 ### `341_shopkeeper_attitude`: Shopkeepers price by personality and how they feel about you
 
 In the game without MODs, a shop buys and sells at the same prices no matter who comes in.
@@ -7474,6 +7582,11 @@ With this MOD installed, the LLM decides how the shopkeeper responds from the sh
 | Prices do not move | `shop [usual] … usual` or `fallback` in `out\shopkeeper_attitude.log`. Either the judgment is "as usual", or the LLM did not answer |
 | You are made to wait when you press Trade | You pressed it right after arriving at the shop. The `[waited]` line. It is waiting for the background judgment to finish |
 | No judgment appears | The `no usable answer` line. The LLM's answer could not be read |
+
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 1,500 tokens) per shopkeeper, about once every 30 days, when you enter the shop
+- Setting "Prices move outside wanted areas too": 1 request (roughly 1,500 tokens) per shopkeeper, about once every 30 days, also where you are not wanted
 
 ### `342_attack_animations`: Attack animations match the weapon and element
 
@@ -8266,6 +8379,12 @@ The effects also stop appearing in the character sheet text.
 | Shop prices do not change | Check whether `Buy` and `Sell` effects appear in the character sheet text (`買値`, `売値`). They are rebuilt when you re-enter the shop |
 | Nothing appears in the log | Check whether `out\modloader.log` has a `trait effects: installed` line |
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 5,000 tokens) each time the player gains a trait
+- Setting "Tell the LLM the effects": about 150 to 450 more tokens for every request that carries the traits
+- Setting "Show effects on character creation": 1 request (roughly 5,000 tokens) each time a trait is made on the creation screen
+
 ### `347_conversation_expressions`: The conversation partner's expression changes with what they say
 
 Every time a reply appears in a conversation, the expression on the partner's portrait changes to match what they say.
@@ -8317,6 +8436,10 @@ worlds\<世界>\characters\<名前>\expressions\
 | The expression does not change | Look at the `表情差分 [名前]` (expression variants [name]) lines in `out\stable_diffusion.log`. If there are none, that character's expressions have not been drawn yet (for a character who already exists, run the world's bulk generation or redraw with "Regenerate Image"). They are not drawn unless the image generation is the sdcpp type |
 | The expressions were drawn but the face does not change | The `widened` lines in `out\conversation_expressions.log` and the `smile (id): …` line for each reply. If there is a `WARN` line, the shape of the reply changed in a game update |
 | The expression is too strong or too weak | "Redraw strength" (`描き直しの強さ`) under the expression variants in "Advanced settings" on the settings screen of 343. The larger it is, the clearer the expression, but the further it moves from the original face (the default is 0.35 for SDXL and other models, and 0.5 for SD1.5 models) |
+
+#### LLM usage
+
+- With the MOD enabled: about 500 more tokens sent for every reply in a conversation
 
 ### `349_labor_overhaul`: Jobs, incidents and tenure for labor
 
@@ -8663,6 +8786,11 @@ Every period and number that appears in this document can be changed in the sett
 | The face field on a card says "Not met" (`未対面`) | That employer's portrait has not been drawn yet. It is drawn once you talk to them |
 | The employer's word is always the same | There was no reply from the AI, or the setting "The AI writes the employer's word" is OFF. The reply remains in the `mod_labor_finish_line` line of `out\labor_overhaul.log` |
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 2,000 tokens) each time you receive a thank-you gift at a facility that sells nothing
+- Setting "The AI writes the employer's word": 1 request (roughly 600 tokens) each time you finish a contract
+
 ### `350_body_augmentation`: Body augmentation: build materials into your body
 
 At a medical facility, you build items from your inventory that are suited to the body into your body.
@@ -8876,6 +9004,11 @@ The augmentations themselves are not written to the save.
 Each time of a procedure, failure or removal, one line `〈施術の記録〉` (a procedure record) is left in the life record.
 To erase all the augmentations, delete that playthrough's file.
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 5,500 tokens) for every 10 items appraised
+- Setting "Look": 1 request (roughly 2,000 tokens) once per world, with Automatic
+
 ### `351_blacksmith_overhaul`: Blacksmith overhaul
 
 "Upgrade Gear" (`装備の強化を`) in a conversation with the blacksmith's owner opens the "Forge" (`鍛冶場`) screen instead of the unmodded upgrade screen.
@@ -8952,6 +9085,11 @@ From level 6, a material is required.
 - The +n mark on an item's picture appears only inside the Forge screen. It does not appear on the game's own screens such as the inventory screen
 - An item put in the equipment slots (`333_equipment_slots`) does not appear in the inventory grid, so take it off when you want to forge it
 - When the window is wider than 16:9 and the screen does not fit, scroll the middle panel and the description on the left with the mouse wheel or the scroll bar. Dragging the contents does not scroll them (it moves items on the bench or the material tray)
+
+#### LLM usage
+
+- Setting "Let the LLM choose the smith's speciality": 1 request (roughly 500 tokens) per smith
+- Setting "Let the LLM write the smith's line": 1 request (roughly 500 tokens) each time you finish forging an item
 
 ### `352_craft_overhaul`: Craft overhaul
 
@@ -9069,6 +9207,10 @@ When you place the next item, it is replaced by the bar of expected result.
 - The crafted item is made at the game's generation entry point, so with a MOD that attaches skills to weapons, the chance used is that of other acquisition, not the crafting chance
 - Skill is remembered for each pair of world and protagonist
 - In a window that is narrow horizontally, the cells of the placement areas become smaller than the cells of the inventory
+
+#### LLM usage
+
+- Setting "Open the workbench from the crafting icon": 1 request (roughly 4,500 tokens; the game's own crafting takes about 2,000) each time you ask for ideas
 
 ### `353_unarmed_combat`: Unarmed combat expansion
 
@@ -9324,7 +9466,8 @@ It is the game's own conversation (started the same way as `300_event_facility_a
 - Each topic is used only once.
   First meeting and named by you come before the others, and the rest go from the newest.
   Apart from those two, up to 3 are kept per person (only the newer one of the same kind)
-- If there is a topic, the rival always speaks to you (the chance can be lowered in the settings; at 0 they never do)
+- When there is a topic, the chance that the rival speaks is 30% (can be changed in the settings; at 0 the rival never speaks first).
+  A topic that was not used stays, and is rolled again the next time you enter the guild
 - The rival does not speak until the arrival narration is written (otherwise the narration would come after the conversation, in the wrong order; the template is used if the LLM does not answer, so this never waits forever).
   If it is written but not yet shown, it is shown before the rival speaks
 - A topic is used up once the conversation has started.
@@ -9461,7 +9604,7 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 | Affinity per softer stance | 30 | One stage each time affinity passes this step. At 0, affinity is ignored |
 | Affinity ceiling from talk | 30 | With a MOD that moves affinity in conversations, talking to the rival alone does not raise it above this. It does not affect decreases |
 | Days the locals gossip | 90 | At 0 there is no gossip |
-| Chance the rival speaks first at the guild (%) | 100 | When there is a topic. At 0 the rival never speaks first |
+| Chance the rival speaks first at the guild (%) | 30 | When there is a topic. At 0 the rival never speaks first |
 | Topics (first meeting, named by you, the rival took a quest, you beat the rival, you cleaned up after the rival) | | Goes into the prompt for the opening line. `{player}` and `{title}` are filled in |
 | Templates (narration, reason, suffix, announcements, attitude texts, texts added to conversations) | | `{name}` `{player}` `{title}` `{days}` `{known}` and others are filled in |
 
@@ -9480,6 +9623,13 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 | You cannot drop a rival | The opponent of a contest cannot be dropped until it ends. While your crimes bring the rival to stop you, no one can be dropped (you can after you atone or finish the showdown) |
 | An adventurer who should be in the list does not show under "Choose a rival" | Companions, the dead, and people away on a journey or resting are not shown |
 | No one appears after picking another rival | If all adventurers have been dropped, the log says `no adventurer is left to choose` and you stay without a rival. Name one under "Choose a rival" to bring them back |
+
+#### LLM usage
+
+- Setting "Let the LLM write the entrance": 1 request (roughly 1,500 tokens) per rival
+- Setting "Let the LLM write the stake and the remarks": 1 request (roughly 2,000 tokens) per contest, and 1 (roughly 800) each time it moves
+- Setting "Chance the rival speaks first at the guild (%)": one conversation (roughly 6,000 tokens) each time the rival speaks to you
+- Setting "The rival comes to stop your crimes": extra requests for the talk and your companions' reactions per showdown (several thousand tokens in total)
 
 ---
 
@@ -9598,6 +9748,10 @@ and reaches the numbers indirectly.
 | `appended 0 character(s), 29 chars` appears | The normal record for a battle with no companions. It only says "no party members" (if the equipment slots MOD is installed, the character count rises by the protagonist's equipment entry) |
 | A companion's equipment shows only `item_id=…` | The equipment slots MOD is installed and this MOD is version 7 or earlier. Version 8 writes per part |
 | `WARN cannot resolve party member` appears | The roster has the id but the entity cannot be looked up. The location of the roster also appears on the same line, so report with that line attached |
+
+#### LLM usage
+
+- With the MOD enabled: about 1,300 to 7,000 more tokens sent for every turn in battle (more with a larger party)
 
 ### `402_party_inventory_transfer`: Transfer items with your companions
 
@@ -9754,6 +9908,13 @@ and player to companion and companion to player are kept separately. No record a
 | `structured route gave nothing usable` appeared | The structured response could not be read (also when the API does not exist yet right after startup). Only that time asks again in plain JSON, and the next time asks with structured output again |
 | You want to reset a misremembering | Delete `state\npc_social_memory\<世界名>.json`. Only the NPC-to-NPC memory of that world is initialized |
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 6,000 tokens) each time you speak in a conversation with companions present
+- Setting "Recent exchanges for social extraction": the higher the number, the longer each extraction request
+- Setting "Target relationship length": the higher the number, the more is sent for every reply
+- Setting "Show party-member identity context": up to about 1,000 more tokens per companion for every reply when companions are present
+
 ### `404_party_talk`: Talk with the whole party
 
 In the unmodded game, conversation is always one-on-one, and even if you have companions, you can talk to only one at a time.
@@ -9845,6 +10006,10 @@ The record is `out\party_talk.log`. In `output_data\` it remains under the name 
 A prototype by MoririnJP (`404_party_talk` v6) was provided,
 and after fixing the portrait switching and the handling of conversation history, the method of lining up portraits and the way of showing the choices were added.
 The record of confirmation in the real game is in VERIFICATION_LOG.md §2.78, and the remaining items to confirm are in VERIFICATION.md §3.41.
+
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 7,500 tokens) each time you speak in a party talk
 
 ### `405_regional_economy`: Supply and demand, markers and specialties for each town
 
@@ -10132,6 +10297,11 @@ and `shop closed: to_display_buttons ...` is the redraw on return.
 These two lines tell whether the cleanup of the waiting display is working.
 `summary saved`, `regional overlay` and `specialty generated` are the main places to confirm.
 
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 3,000 tokens) when you first reach an area, and when you open a trade with items not yet judged
+- Setting "Area industry and economy summary characters": the higher the number, the more is sent when trade items are judged
+
 ### `406_user_role_fix`: Prevent requests with no user role from going unanswered or being refused with Gemini and Claude on cloud APIs
 
 > Disabled because `136_cloud_model_override` has merged it.
@@ -10291,6 +10461,10 @@ With a fake app, LLM and equipment slots, it runs through joining, saving and fi
 The answer of `equip` on the 333 side is in step 5 of `tools\tests\test_equipment_slots.py`.
 In the real game, it was checked up to joining, the LLM's reply, the item images, saving of belongings and equipping to the equipment slots (it goes in without opening the equipment slots screen, and remains after a restart).
 
+#### LLM usage
+
+- With the MOD enabled: 1 to 3 requests (roughly 2,500 tokens each) each time a companion joins
+
 ### `408_visual_changes_based_on_equipment`: Redrawing a portrait adds the look of the equipment
 
 A MOD that, when a portrait is regenerated, turns the look of the equipped weapon and armor into short English words and adds them to the image prompt of that time.
@@ -10369,6 +10543,10 @@ If it cannot be read, it hooks all four (the methods that are not installed are 
 
 `python tools\tests\test_visual_changes_based_on_equipment.py`.
 With a fake app, LLM and image generation function, it runs through the narrowing of words passed to SD1.5, how they are added, saving, the NPC regeneration path and the protagonist image path.
+
+#### LLM usage
+
+- Setting "Number of equipment prompt items": 1 request (roughly 1,500 tokens) each time you redraw a portrait after changing equipment, unless 0
 
 ### `409_fix_crafted_item_type`: Make food, drink and medicine that lack "Consume" on right-click usable
 

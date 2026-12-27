@@ -207,6 +207,7 @@ def apply(ctx):
 | `entry` | 入口のファイル名 | §3.1.1 |
 | `api` | MOD が前提とするローダ API の番号 | [§3.9](api-contract.md) |
 | `name` / `description` / `version` / `author` | 表示用。`author` の先頭の名前は MOD の出所を表す | [§3.2.2](load-order.md#322-同梱-mod-の番号帯) |
+| `cost` | MOD を有効にするだけで増える LLM の使用量（リクエストの回数とトークン数の目安）。MOD の一覧の説明欄に警告の色で表示する。設定によって増える分は、設定の宣言の `cost` に書く | [§3.8](settings.md#38-gui-から変えられる設定ctxconfig) |
 | `kind` | 種別。`core` / `fix` / `probe` / `feature` | [§3.2.2](load-order.md#322-同梱-mod-の番号帯) |
 | `after` / `before` / `conflicts` | 適用順の制約と、同時に使えない MOD | [§3.2.4](load-order.md#324-適用順の前提を宣言する) |
 | `debug` / `superseded` | 配布物には含めるが、通常は読み込まない MOD であることの宣言 | [§3.2.5](load-order.md#325-通常は読み込まない-modデバッグモード) |

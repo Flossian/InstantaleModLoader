@@ -69,7 +69,10 @@ PREAMBLE = r"""# MODS: 同梱している MOD
 節の頭の名乗りも別の文になる。
 
 各項の「設定」は GUI の `設定` 列から変えられるもの。
-変え方は [README.md の「MOD の選択と設定」](README.md#22-mod-の選択と設定)。"""
+変え方は [README.md の「MOD の選択と設定」](README.md#22-mod-の選択と設定)。
+
+各項の「LLM の使用量」は、MOD か設定を有効にすると増える分。
+回数とトークン数は Claude での目安で、モデルとワールドによって変わる。"""
 
 #: 提供の帯の見出し。`render` が導入を差し込む目印にする。
 CONTRIB_HEAD = "## 提供（4xx）"
@@ -281,7 +284,10 @@ MODs of ours that took in a feature proposal (PR) from outside are in
 The credit at the start of a section is worded differently for each.
 
 "Settings" in each entry are the ones you can change from the `Settings` column of the MOD list window.
-How to change them is in [README.md, "Choosing and configuring MODs"](README.md#22-choosing-and-configuring-mods)."""
+How to change them is in [README.md, "Choosing and configuring MODs"](README.md#22-choosing-and-configuring-mods).
+
+"LLM usage" in each entry is what enabling the MOD or the setting adds.
+The number of requests and tokens are rough estimates for Claude, and vary with the model and the world."""
 
 #: 帯の見出しの英語。並びと中身は `BANDS` のまま、見出しの字だけ替える。
 BAND_HEADS_EN = {
@@ -385,7 +391,7 @@ def section_en(folder: str) -> list:
     elif not HEADING.match(lines[0]).group(2):
         raise SystemExit("%s は見出しに説明が続いていない（計測の帯だけの書き方）。"
                          % os.path.join(MODS_DIR, folder, DOC_NAME_EN))
-    return promote(lines)
+    return promote(lines + cost_lines(folder, "en"))
 
 
 def probe_rows_en() -> list:
@@ -492,6 +498,32 @@ def mod_json(folder: str) -> dict:
     return json.load(io.open(path, encoding="utf-8"))
 
 
+def cost_lines(folder: str, lang: str) -> list:
+    """「LLM の使用量」の節。`mod.json` の `"cost"`（MOD と設定）から組む。どちらも無ければ空。
+
+    画面に出す警告と同じ文を `DOC.md` にも手で書くと、片方だけ直したときに食い違う。
+    """
+    data = mod_json(folder)
+
+    def pick(value):
+        return (value.get(lang) or value.get("ja") or "") if isinstance(value, dict) else (value or "")
+
+    rows = []
+    if pick(data.get("cost")):
+        rows.append((None, pick(data["cost"])))
+    for key, spec in (data.get("settings") or {}).items():
+        if pick(spec.get("cost")):
+            group, label = pick(spec.get("group")), pick(spec.get("label")) or key
+            rows.append((group + " / " + label if group else label, pick(spec["cost"])))
+    if not rows:
+        return []
+    if lang == "ja":
+        return ["", "## LLM の使用量", ""] + [
+            "- %s: %s" % ("設定「%s」" % name if name else "MOD を有効にすると", cost) for name, cost in rows]
+    return ["", "## LLM usage", ""] + [
+        "- %s: %s" % ('Setting "%s"' % name if name else "With the MOD enabled", cost) for name, cost in rows]
+
+
 def promote(lines: list) -> list:
     """`#` -> `###`、`##` -> `####`。コードフェンスの中は触らない。"""
     out, fence = [], False
@@ -526,7 +558,7 @@ def section(folder: str) -> list:
     if not HEADING.match(lines[0]).group(2):
         raise SystemExit("%s は見出しに説明が続いていない（計測の帯だけの書き方）。"
                          % os.path.join(MODS_DIR, folder, DOC_NAME))
-    return promote(lines)
+    return promote(lines + cost_lines(folder, "ja"))
 
 
 def probe_rows() -> list:

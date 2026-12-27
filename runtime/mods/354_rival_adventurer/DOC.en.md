@@ -192,7 +192,8 @@ It is the game's own conversation (started the same way as `300_event_facility_a
 - Each topic is used only once.
   First meeting and named by you come before the others, and the rest go from the newest.
   Apart from those two, up to 3 are kept per person (only the newer one of the same kind)
-- If there is a topic, the rival always speaks to you (the chance can be lowered in the settings; at 0 they never do)
+- When there is a topic, the chance that the rival speaks is 30% (can be changed in the settings; at 0 the rival never speaks first).
+  A topic that was not used stays, and is rolled again the next time you enter the guild
 - The rival does not speak until the arrival narration is written (otherwise the narration would come after the conversation, in the wrong order; the template is used if the LLM does not answer, so this never waits forever).
   If it is written but not yet shown, it is shown before the rival speaks
 - A topic is used up once the conversation has started.
@@ -329,7 +330,7 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 | Affinity per softer stance | 30 | One stage each time affinity passes this step. At 0, affinity is ignored |
 | Affinity ceiling from talk | 30 | With a MOD that moves affinity in conversations, talking to the rival alone does not raise it above this. It does not affect decreases |
 | Days the locals gossip | 90 | At 0 there is no gossip |
-| Chance the rival speaks first at the guild (%) | 100 | When there is a topic. At 0 the rival never speaks first |
+| Chance the rival speaks first at the guild (%) | 30 | When there is a topic. At 0 the rival never speaks first |
 | Topics (first meeting, named by you, the rival took a quest, you beat the rival, you cleaned up after the rival) | | Goes into the prompt for the opening line. `{player}` and `{title}` are filled in |
 | Templates (narration, reason, suffix, announcements, attitude texts, texts added to conversations) | | `{name}` `{player}` `{title}` `{days}` `{known}` and others are filled in |
 
@@ -349,4 +350,4 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 | An adventurer who should be in the list does not show under "Choose a rival" | Companions, the dead, and people away on a journey or resting are not shown |
 | No one appears after picking another rival | If all adventurers have been dropped, the log says `no adventurer is left to choose` and you stay without a rival. Name one under "Choose a rival" to bring them back |
 
-<!-- ja-source: 0=da39a3ee5e 1=2e978d1793 2=e1e4c8cca2 3=ecba1fe690 4=8a1079b678 5=1b9ec74f79 6=afb2f12cc7 7=24c4b6d7c4 8=04dfcd552b 9=f53dfaf316 10=585efe5b31 11=0ccb8ced92 12=4498ee444a -->
+<!-- ja-source: 0=da39a3ee5e 1=2e978d1793 2=e1e4c8cca2 3=ecba1fe690 4=8a1079b678 5=1b9ec74f79 6=b5ab435a4b 7=24c4b6d7c4 8=04dfcd552b 9=f53dfaf316 10=585efe5b31 11=b1178fdc68 12=4498ee444a -->

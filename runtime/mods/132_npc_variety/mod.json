@@ -206,8 +206,12 @@
         "en": "Fit the table to the world"
       },
       "note": {
-        "ja": "ワールドごとに1度だけ、住人の種類と句を AI に作らせる（19回ほどの呼び出し）。最初の町の生成が少し長くなる。オフにすると同梱の句をそのまま使う",
-        "en": "Once per world, the AI writes the kinds of residents and the phrases (about 19 requests). The first town takes a little longer to generate. When off, the bundled phrases are used as they are"
+        "ja": "ワールドごとに1度だけ、住人の種類と句を AI に作らせる。最初の町の生成が少し長くなる。オフにすると同梱の句をそのまま使う",
+        "en": "Once per world, the AI writes the kinds of residents and the phrases. The first town takes a little longer to generate. When off, the bundled phrases are used as they are"
+      },
+      "cost": {
+        "ja": "ワールドごとに1度だけ、問い合わせが約19回（合計で約5万トークン）",
+        "en": "about 19 requests, once per world (roughly 50,000 tokens in total)"
       }
     },
     "REWRITE": {
@@ -235,6 +239,10 @@
       "note": {
         "ja": "町の人物は全員まとめて作られるので、紹介と性格が短く硬くなる。1人ずつ AI に書き直させて、自然な文にする。「一括生成だけ」は世界の一括生成の時に、「いつも」は遊んでいる時も初めて話す直前に書き直す（最初の会話が始まるまで少し長くなる）。名前と外見は変わらない",
         "en": "A town's residents are written all at once, so their profiles and personalities come out short and stiff. This has the AI rewrite them one at a time into more natural text. \"Bulk generation only\" does it during the world's bulk generation; \"Always\" also does it right before your first conversation with each resident (which takes a little longer to start). Names and looks do not change"
+      },
+      "cost": {
+        "ja": "「一括生成だけ」と「いつも」では、町の人物1人につき問い合わせが1〜2回（1回に約1,500トークン）",
+        "en": "with \"Bulk generation only\" and \"Always\", 1 or 2 requests per resident (roughly 1,500 tokens each)"
       }
     },
     "LOG_SEEDS": {

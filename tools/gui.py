@@ -248,6 +248,8 @@ def read_mods() -> dict:
             # 画面の言語の名前と説明（無い側はもう片方。`modtool.text_of`）。一覧と右の枠と通知はこちらを出す
             "name": modtool.text_of(manifest.get("name"), name),
             "desc": modtool.text_of(manifest.get("description")),
+            # 有効にするだけで増える LLM の使用量（`modtool.cost_line`）
+            "cost": manifest.get("cost") or {},
             "version": manifest.get("version") or "",
             "author": manifest.get("author") or "",
             "entry": manifest.get("entry") or "mod.py",
@@ -645,6 +647,13 @@ class SettingsDialog(tk.Toplevel):
             if note:
                 label = ttk.Label(frame, text=modtool.by_sentence(note), style="Sub.TLabel",
                                   wraplength=420, justify="left")
+                label.grid(row=row, column=1, sticky="w", pady=(0, 2))
+                notes.append(label)
+                row += 1
+            # LLM の使用量が増える設定は、オンにする前に分かるように色を変えて出す。
+            cost = modtool.cost_line(decl, lang)
+            if cost:
+                label = ttk.Label(frame, text=cost, style="Warn.TLabel", wraplength=420, justify="left")
                 label.grid(row=row, column=1, sticky="w", pady=(0, 2))
                 notes.append(label)
                 row += 1
@@ -1963,6 +1972,15 @@ class App(ttk.Frame):
             blocks.append(("note", t("開発者向けの計測 MOD です。デバッグモードのときだけ読み込まれます。")))
         elif mod["wip"]:
             blocks.append(("note", t("開発中の MOD です。デバッグモードのときだけ読み込まれます。")))
+
+        # LLM の使用量が増える MOD は、有効にする前に分かるように説明の前に出す
+        # （長い説明の後ろに置くと、枠の下に隠れる）。
+        # 設定しだいで増えるものは、量を設定画面の各項目に任せてその旨だけを出す。
+        cost = modtool.cost_line(mod, modtool.label_lang())
+        if not cost and any(modtool.cost_line(decl, modtool.label_lang()) for decl in mod["settings"].values()):
+            cost = t("⚠ 設定によって LLM の使用量が増えます。目安は設定画面に出ます。")
+        if cost:
+            blocks.append(("note", cost))
 
         # 一文一行で出す（mod.json の説明は1段落に続けて書いてある）。
         # 本文は画面の言語の説明。チェックを入れると、もう片方の言語の説明を下に足す

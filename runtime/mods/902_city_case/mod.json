@@ -92,6 +92,10 @@
       "note": {
         "ja": "切ると同梱の8人から選び、文章も定型になる。事件の筋は変わらない",
         "en": "Off uses the built-in cast and fixed wording; the plot is the same"
+      },
+      "cost": {
+        "ja": "事件1件につき、問い合わせが約6回（1回に約3,000トークン）",
+        "en": "about 6 requests per case (roughly 3,000 tokens each)"
       }
     },
     "LLM_TIMEOUT": {

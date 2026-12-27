@@ -498,6 +498,9 @@ def _manifest(mods_dir: str, name: str) -> dict:
         # GUI の行が名無しにならないように。
         "name": localized("name", name),
         "description": localized("description"),
+        # この MOD を有効にするだけで増える LLM の使用量（回数とトークンの目安）。
+        # GUI の説明の欄が警告の色で出す。設定ごとの分は `"settings"` の `"cost"`。
+        "cost": localized("cost"),
         "version": text(data.get("version")),
         "author": text(data.get("author")),
         # 適用順の制約と、既知の非互換。

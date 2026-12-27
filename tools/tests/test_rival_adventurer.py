@@ -1202,6 +1202,12 @@ def scene_approach():
     module, ctx, app = ready(APPROACH_CHANCE_PERCENT=0)
     check("確率 0 なら声をかけない", not arrive(ctx, app, guild))
     module, ctx, app = ready()
+    check("声をかける確率の既定は 30%", module.APPROACH_CHANCE_PERCENT == 30, module.APPROACH_CHANCE_PERCENT)
+    module._store()["rng"].value = 0.30
+    check("抽選に外れたら声をかけない", not arrive(ctx, app, guild))
+    module._store()["rng"].value = 0.29
+    check("外れた種は残り、次に入ったときに当たれば声をかける", arrive(ctx, app, guild))
+    module, ctx, app = ready()
     app.game_variables["party"].append("11")
     check("仲間にしている間は声をかけない", not arrive(ctx, app, guild))
     arrivals.reset()

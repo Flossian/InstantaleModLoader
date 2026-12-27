@@ -15,6 +15,10 @@
     "en": "Keeps directional NPC-to-NPC recognition/relationship memories separately and injects party-member context into one-on-one conversations. Does not modify 311.",
     "ja": "NPC同士の認知と関係を、向きごとに分けて持つ。記憶の形式と共有部品は311に合わせる。本体が持つ人物情報と311のprofile/about_playerは、抽出の材料として読むだけで書き換えない。会話では、相手に同行者との関係の記録と人物情報を見せる。構造化LLMの呼び出しにはローダの共通部品を使う。"
   },
+  "cost": {
+    "ja": "仲間を連れた会話で1回発言するたびに、問い合わせが1回（約6,000トークン）",
+    "en": "1 request (roughly 6,000 tokens) each time you speak in a conversation with companions present"
+  },
   "after": [
     "311_npc_profile_memory"
   ],
@@ -29,8 +33,12 @@
         "en": "Recent exchanges for social extraction"
       },
       "note": {
-        "ja": "増やすと関係変化の取りこぼしが減るが、抽出LLMへの入力が増える",
-        "en": "More context catches more changes but increases input"
+        "ja": "増やすと関係変化の取りこぼしが減る",
+        "en": "More context catches more changes"
+      },
+      "cost": {
+        "ja": "増やすほど、会話のたびの抜き出しで送る文が長くなる",
+        "en": "the higher the number, the longer each extraction request"
       }
     },
     "RELATION_CHARS": {
@@ -45,6 +53,10 @@
       "note": {
         "ja": "各方向の認識・関係を要約する目安。保存や注入では機械的に切らない",
         "en": "Soft target; not hard-truncated on save/inject"
+      },
+      "cost": {
+        "ja": "増やすほど、会話のたびに送る文が長くなる",
+        "en": "the higher the number, the more is sent for every reply"
       }
     },
     "FACT_LOG_LIMIT": {
@@ -71,6 +83,10 @@
       "note": {
         "ja": "初対面でも同行者を認知できるよう、名前に加えて人物情報も渡す",
         "en": "Adds identity context for present companions"
+      },
+      "cost": {
+        "ja": "仲間を連れた会話で返事をもらうたびに、送る文が仲間1人につき約1,000トークン長くなる",
+        "en": "up to about 1,000 more tokens per companion for every reply when companions are present"
       }
     },
     "MAX_PARTICIPANTS": {

@@ -11,6 +11,10 @@
     "ja": "平時の選択肢に「パーティーメンバーと話す」を足す。仲間から1人を選んで本体の会話に入り、その間だけ会話のLLMを差し替えて仲間全員が順に反応する。プレイヤーの1発言につき各NPCは最大1回。311/403 の記録は読むだけ",
     "en": "Adds a 'talk with the party' choice outside battle. Enters the game's own conversation with one random member and, for that conversation only, swaps the conversation LLM so every member can react in turn (at most once per player line). Reads 311/403 state without writing it"
   },
+  "cost": {
+    "ja": "パーティー会話で1回発言するたびに、問い合わせが1回（約7,500トークン）",
+    "en": "1 request (roughly 7,500 tokens) each time you speak in a party talk"
+  },
   "author": "MoririnJP, R01/Flossian",
   "after": [
     "348_party_departure",

@@ -10,6 +10,10 @@
     "en": "The game asks the AI to name towns without giving it anything to work from, so world after world ends up with the same words. When you create a world, the sound of its names is taken from your overview, or drawn at random when the overview gives no hint, and each town gets something of its own to be named after. Works on worlds created from now on, in Japanese only.",
     "ja": "街の名前が、どの世界でも「灰」「鐘」「霧」のような似た言葉に偏るのを減らす。世界を作るとき、名前の響きを世界の概要に合わせ、概要から決まらなければ抽選する。街ごとに違う言葉も割り当てる。これから作る世界に効き、日本語表示だけに対応する。"
   },
+  "cost": {
+    "ja": "世界を作るたびに、問い合わせが1回（約800トークン）",
+    "en": "1 request (roughly 800 tokens) each time a world is generated"
+  },
   "version": "1",
   "author": "R01/Flossian"
 }

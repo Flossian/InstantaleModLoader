@@ -13,6 +13,10 @@
     "ja": "都市ごとの需給を売買価格へ反映し、所持品へ需給マークを表示する。店の初回生成や再入荷では特産品を1個だけ通常の商品生成経路で追加する",
     "en": "Applies each city's supply and demand to trade prices, shows demand markers in inventory views, and adds exactly one local specialty through the native item generator when shop stock is generated."
   },
+  "cost": {
+    "ja": "初めての土地に着いたときと、まだ調べていない品のある売買を開いたときに、問い合わせが1回（約3,000トークン）",
+    "en": "1 request (roughly 3,000 tokens) when you first reach an area, and when you open a trade with items not yet judged"
+  },
   "after": [
     "129_balance_item_price"
   ],
@@ -27,8 +31,12 @@
         "en": "Area industry and economy summary characters"
       },
       "note": {
-        "ja": "regional_economy_summaryとして要約保存される目安\n要約文はエリア情報と共にLLMへ渡る。文字数を増やしすぎるとプロンプトが肥大化する",
-        "en": "Approximate length saved as regional_economy_summary. The summary is sent to the LLM with area information; making it too long expands the prompt."
+        "ja": "regional_economy_summaryとして要約保存される目安\n要約文はエリア情報と共にLLMへ渡る",
+        "en": "Approximate length saved as regional_economy_summary. The summary is sent to the LLM with area information."
+      },
+      "cost": {
+        "ja": "増やすほど、売買の品を調べるときに送る文が長くなる",
+        "en": "the higher the number, the more is sent when trade items are judged"
       }
     },
     "REGIONAL_ECONOMY_ITEM_COUNT": {

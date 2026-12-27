@@ -862,6 +862,16 @@ def by_sentence(text):
     return _SENTENCE_END.sub("。\n", (text or "").strip())
 
 
+def cost_line(decl, lang):
+    """LLM の使用量が増える設定か MOD に添える警告の1行。宣言（`"cost"`）が無ければ空。
+
+    `decl` は設定の宣言か、`mod.json` を均したもの（最上位の `"cost"` は MOD を有効にするだけで増える分）。
+    頭の言葉はここで付け、宣言には回数とトークンの目安だけを書く（どの MOD でも同じ形で出す）。
+    """
+    cost = (decl.get("cost") or {}).get(lang, "")
+    return t("⚠ LLM の使用量が増える: {cost}", cost=cost) if cost else ""
+
+
 def shown(value, decl=None):
     """説明に添える値の見せ方。空は（空）、真偽は ON / OFF、表示名のある選択肢は表示名、他はそのまま。
 
@@ -1266,7 +1276,8 @@ class Form(object):
             for label in notes], add="+")
         # 1列目（入力欄）だけ伸ばす。0列目のラベルは字の幅のまま。
         parent.columnconfigure(1, weight=1)
-        # 1項目で2行使う（入力欄の行と、その下の説明の行）。だから row は 2 ずつ進む。
+        # 1項目で2行使う（入力欄の行と、その下の説明の行）。
+        # LLM の使用量の警告（`"cost"`）のある項目は、説明を色ごとに分けるので最大4行。
         # 例の画像のある選択肢（`"value_images"`）は、その下にもう1行。
         # 見出し（`"group"`）が変わる所では、その前に見出しの1行を挟む。
         row = 0
@@ -1308,19 +1319,26 @@ class Form(object):
             self.vars[key] = var
             # 宣言の説明は一文一行にし、呼び側が足す一言（既定や一括設定の値）はその下の行に置く。
             # 説明の末尾に続けると、値を探して文を読むことになる。
-            note = "\n".join(part for part in (by_sentence(decl["note"][lang]), note_of(key)) if part)
-            if note:
+            # LLM の使用量の警告は色を変えるので、説明との間に別の行で置く。
+            cost = cost_line(decl, lang)
+            parts = [(by_sentence(decl["note"][lang]), "Faint.TLabel"), (cost, "Warn.TLabel"),
+                     (note_of(key), "Faint.TLabel")] if cost else [
+                ("\n".join(part for part in (by_sentence(decl["note"][lang]), note_of(key)) if part), "Faint.TLabel")]
+            parts = [(text, style) for text, style in parts if text]
+            row += 1
+            for index, (text, style) in enumerate(parts):
                 # `wraplength` は px（初めの値。枠の幅が決まれば上の `<Configure>` が合わせ直す）。
-                label = ttk.Label(parent, text=note, style="Faint.TLabel", wraplength=640,
-                                  justify="left")
-                label.grid(row=row + 1, column=1, sticky="w", padx=(0, 8), pady=(0, 6))
+                label = ttk.Label(parent, text=text, style=style, wraplength=640, justify="left")
+                label.grid(row=row, column=1, sticky="w", padx=(0, 8), pady=(0, 6 if index == len(parts) - 1 else 0))
                 notes.append(label)
-            row += 2
+                row += 1
             if decl.get("value_images"):
                 images = self.images[key] = ChoiceImages(parent, decl, var, mod_dir)
                 if images.box is not None:
                     images.box.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(2, 8))
                     row += 1
+        # 使った行の数。同じ格子の続きに部品を置く画面（`354_`）は、ここから先を使う。
+        self.rows = row
 
     def get(self):
         """入力欄のいまの値。`bool` 以外は文字列（`coerce_all` に渡す形）。choice は表示名を値に戻す。

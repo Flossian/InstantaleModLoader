@@ -38,6 +38,10 @@
       "note": {
         "ja": "語り・依頼の進行・休暇・訓練など、役の一文を外したプロンプトに世界の名前と概要が無ければ足す。概要は全文を足す",
         "en": "Narration, quest progress, vacations, training and so on carry no world information. Adds the world's name and overview there. The overview is added in full"
+      },
+      "cost": {
+        "ja": "語りや依頼の進行などのたびに、送る文が世界の概要の分だけ長くなる（概要が1,000字なら約1,200トークン）",
+        "en": "narration, quest progress and so on each send the world overview as well (roughly 1,200 tokens for a 1,000-character Japanese overview)"
       }
     },
     "POLICY_REASON": {

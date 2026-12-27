@@ -31,6 +31,10 @@
       "label": {
         "ja": "「この話から依頼を作る」を出す",
         "en": "Offer \"make a quest from this talk\""
+      },
+      "cost": {
+        "ja": "「この話から依頼を作る」を押すたびに、問い合わせが1回（約7,000トークン）",
+        "en": "1 request (roughly 7,000 tokens) each time you press the button"
       }
     },
     "CONVERSATION_TURNS": {
@@ -95,6 +99,10 @@
       "note": {
         "ja": "その相手に出してもらった依頼を片付けていると、会話にその事実が伝わる。切ると、クリア済みでも「まだ出発していないのか」と言われる",
         "en": "Adds the completion to the conversation prompt as a fact. Off: the NPC never learns the quest is done"
+      },
+      "cost": {
+        "ja": "その依頼人との会話のたびに、送る文が依頼1件につき約100トークン長くなる",
+        "en": "about 100 more tokens per finished quest for every reply from that client"
       }
     },
     "MAX_COMPLETED_TOLD": {
@@ -121,6 +129,10 @@
       "note": {
         "ja": "依頼人がいない依頼（ゲームが作った依頼の多く）も、その街の人物が噂として知る。裏の仕事は誰の仕業かを伏せた噂になる",
         "en": "Townsfolk hear of quests finished in their town as rumors. Underworld jobs are rumored without naming who did them"
+      },
+      "cost": {
+        "ja": "その街での会話のたびに、送る文が最大で約500トークン長くなる",
+        "en": "up to about 500 more tokens for every reply from the townsfolk"
       }
     },
     "TELL_QUEST_ABSENCE": {

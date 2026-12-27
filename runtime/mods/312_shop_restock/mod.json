@@ -28,7 +28,11 @@
       "default": false,
       "label": {"ja": "初回の来店でも入れ替える", "en": "Restock on the first visit"},
       "note": {"ja": "切っていると、初めて開いた店はその日を基準にするだけで素の品揃えのまま",
-               "en": "When off, the first visit only records the day and leaves the original stock alone"}
+               "en": "When off, the first visit only records the day and leaves the original stock alone"},
+      "cost": {
+        "ja": "「入れ替えで新しい商品を作る」もオンなら、初めて開いた店ごとに、問い合わせが1回（約4,500トークン）",
+        "en": "1 request (roughly 4,500 tokens) per shop opened for the first time, if new goods are made on restock"
+      }
     },
     "KEEP_SOLD_OUT": {
       "type": "bool",
@@ -41,8 +45,12 @@
       "type": "bool",
       "default": true,
       "label": {"ja": "入れ替えで新しい商品を作る", "en": "Generate new goods on restock"},
-      "note": {"ja": "LLM で品揃え一式を新しく作り、ゲームの生成入口で棚へ入れる（武器・防具も新しい品になる）。切ると元の品揃えと同じ品名で作り直す。1回の入れ替えで LLM を1回呼ぶ",
-               "en": "Asks the LLM for a brand-new lineup and creates each item through the game's own item entry point (weapons and wearables included). When off, the original lineup is rebuilt with the same names. One LLM call per restock"}
+      "note": {"ja": "LLM で品揃え一式を新しく作り、ゲームの生成入口で棚へ入れる（武器・防具も新しい品になる）。切ると元の品揃えと同じ品名で作り直す",
+               "en": "Asks the LLM for a brand-new lineup and creates each item through the game's own item entry point (weapons and wearables included). When off, the original lineup is rebuilt with the same names."},
+      "cost": {
+        "ja": "品揃えを入れ替えるたびに、問い合わせが1回（約4,500トークン）",
+        "en": "1 request (roughly 4,500 tokens) per restock"
+      }
     }
   }
 }

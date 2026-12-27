@@ -207,6 +207,7 @@ Only `entry` is required.
 | `entry` | The name of the entry file | §3.1.1 |
 | `api` | The loader API number the MOD assumes | [§3.9](api-contract.md) |
 | `name` / `description` / `version` / `author` | For display. The first name in `author` shows where the MOD came from | [§3.2.2](load-order.md#322-number-ranges-of-the-bundled-mods) |
+| `cost` | How much more the LLM is used just by enabling the MOD (number of requests and a rough token count). Shown in the warning color in the description area of the MOD list. What a setting adds goes in `cost` of that setting's declaration | [§3.8](settings.md#38-settings-that-can-be-changed-from-the-gui-ctxconfig) |
 | `kind` | The kind. `core` / `fix` / `probe` / `feature` | [§3.2.2](load-order.md#322-number-ranges-of-the-bundled-mods) |
 | `after` / `before` / `conflicts` | Constraints on the application order, and MODs that cannot be used together | [§3.2.4](load-order.md#324-declaring-assumptions-about-the-order) |
 | `debug` / `superseded` | Declares that the MOD is included in the distribution but normally not loaded | [§3.2.5](load-order.md#325-mods-that-are-normally-not-loaded-debug-mode) |
@@ -223,4 +224,4 @@ Only `entry` is required.
 Metadata is written in JSON rather than in Python variables so that the GUI can build the list without running any MOD code.
 Disabled MODs and MODs that fail to load are also listed with their names.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.1=d45d5e4d7f 2:3.1.1=45813e3030 3=41350fea4e 4=6805ab4741 5=0a11ee35fd 6:3.1.1.1=2c6dc4afbb 7:3.1.2=f70d712b10 8:3.1.3=2747855897 9:3.1.4=2f800e430b 10:3.1.5=3050daa5a9 11:3.1.6=878b09366d -->
+<!-- ja-source: 0=da39a3ee5e 1:3.1=d45d5e4d7f 2:3.1.1=45813e3030 3=41350fea4e 4=6805ab4741 5=0a11ee35fd 6:3.1.1.1=2c6dc4afbb 7:3.1.2=f70d712b10 8:3.1.3=2747855897 9:3.1.4=2f800e430b 10:3.1.5=3050daa5a9 11:3.1.6=aee7a1517f -->

@@ -357,6 +357,7 @@ def build_window(mod_dir=MOD_DIR):
     style.configure("Card.TLabel", background=surface)
     style.configure("CardHead.TLabel", background=surface, font=("", 11, "bold"))
     style.configure("CardFaint.TLabel", background=surface, foreground=faint_color)
+    style.configure("CardWarn.TLabel", background=surface, foreground=palette.get("warn", "#9a5b00"))
     style.configure("CardCol.TLabel", background=surface, foreground=sub_color, font=("", 9, "bold"))
     style.configure("CardBig.TLabel", background=surface, font=("", 20, "bold"))
     style.configure("Card.TCheckbutton", background=surface)
@@ -457,6 +458,12 @@ def build_window(mod_dir=MOD_DIR):
                                       style="Card.TCheckbutton")
                 box.pack(anchor="w", pady=2)
                 watch(box, part[1])
+                cost = modtool.cost_line(found[part[1]], modtool.label_lang())
+                if cost:
+                    warn = ttk.Label(inner, text=cost, style="CardWarn.TLabel", justify="left", wraplength=480)
+                    warn.pack(anchor="w", padx=(20, 0), pady=(0, 2))
+                    inner.bind("<Configure>", lambda e, label=warn: label.configure(
+                        wraplength=max(240, e.width - 44)), add="+")
 
     # 置き忘れた設定は、最後のカードに宣言の形のまま出す（見えない設定を作らない）
     missing = [key for key in found if key not in variables]

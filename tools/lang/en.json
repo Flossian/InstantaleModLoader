@@ -65,6 +65,8 @@
   "ゲームに合わせる": "Match the Game",
   "{name} の設定": "Settings: {name}",
   "既定: {value}": "Default: {value}",
+  "⚠ LLM の使用量が増える: {cost}": "⚠ Uses the LLM more: {cost}",
+  "⚠ 設定によって LLM の使用量が増えます。目安は設定画面に出ます。": "⚠ Some settings use the LLM more. The settings screen shows roughly how much.",
   "既定に戻す": "Reset to Defaults",
   "次にゲームを起動したときから効きます": "Takes effect the next time you start the game",
   "キャンセル": "Cancel",

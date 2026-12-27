@@ -26,6 +26,10 @@
       "note": {
         "ja": "装備が変わったときにLLMへ作らせる、画像生成用の短い英語の要素の最大数。0なら追記しない。元のプロンプトで画像生成の枠がほぼ埋まっているため上限は3",
         "en": "Maximum number of short English image-prompt items generated after an equipment change. 0 adds nothing. Capped at 3 because the original prompt already fills most of the image model's token window"
+      },
+      "cost": {
+        "ja": "0以外では、装備を変えた後に立ち絵を描き直すたびに、問い合わせが1回（約1,500トークン）",
+        "en": "1 request (roughly 1,500 tokens) each time you redraw a portrait after changing equipment, unless 0"
       }
     }
   }

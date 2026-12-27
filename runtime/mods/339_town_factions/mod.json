@@ -41,6 +41,10 @@
       "note": {
         "ja": "有効にした世界では、読み込んだときに世界の設定から勢力を読み取る（初回だけ少し時間がかかる）。遊んでいる途中の世界では、それまでの経歴や手配の状況から各勢力の見方を決める",
         "en": "In a world where this is on, the factions are read from the world setting when it loads (the first time takes a while). For a world already in play, each faction's view of you is judged from your history so far"
+      },
+      "cost": {
+        "ja": "世界ごとに初回だけ2回（合計で約9,000トークン）、街ごとに1回（約6,000トークン）、情勢が動くたびに1回（約4,500トークン）の問い合わせ",
+        "en": "2 requests the first time in a world (roughly 9,000 tokens in total), 1 per town (roughly 6,000), and 1 each time the factions' relations move (roughly 4,500)"
       }
     },
     "ORGANIZE_NEW_WORLDS": {
@@ -53,6 +57,10 @@
       "note": {
         "ja": "世界を作るときに、世界観に合った組織を2〜4つ設け、地理の説明と街の案内文に書き込ませる。作った世界では勢力が最初から有効になる。全部の世界に共通の設定で、世界ごとの設定では効かない。組織を自分で決めたいときは、世界を作るときの概要に書けばよい",
         "en": "When a world is generated, 2-4 organizations fitting it are written into its geography and town descriptions, and factions are turned on for that world. Shared setting only; it has no effect per world. To choose the organizations yourself, write them in the world overview instead"
+      },
+      "cost": {
+        "ja": "作った世界では勢力が有効になるので、「勢力を有効にする」と同じだけ増える",
+        "en": "factions are turned on in the generated world, so it adds as much as \"Use factions\""
       }
     },
     "ADD_ORGANIZATIONS": {
@@ -65,6 +73,10 @@
       "note": {
         "ja": "世界の設定から勢力が2つ以上読み取れないとき、今の世界の文に合う組織を2〜4つ設けて勢力にする。組織は勢力の仕組みの中だけにあり、ゲームの依頼や街の案内文には出てこない。遊び途中の世界では、それまで物語に出てこなかった組織が急に現れることになる。世界ごとのタブで入れる",
         "en": "When fewer than two factions can be read from the world setting, design 2-4 organizations fitting the current world and use them as factions. They exist only inside this mod, not in the game's quests or town descriptions. Turn it on per world"
+      },
+      "cost": {
+        "ja": "組織を設けるときに、問い合わせが1回（約15,000トークン）",
+        "en": "1 request (roughly 15,000 tokens) when the organizations are designed"
       }
     },
     "GAIN_PER_STEP": {
@@ -135,6 +147,10 @@
       "note": {
         "ja": "宿泊や移動で日数が進み、この日数（とばらつきの分）が経つたびに、勢力どうしのあいだで何かが起きるかを1回決める。起きたことは噂として聞こえてくる。一度に何日進んでも1回だけ。0 で動かない",
         "en": "Every this many days (plus the spread), one decision on what happens between factions; it is heard as a rumor. Once per day-advance at most. 0 turns it off"
+      },
+      "cost": {
+        "ja": "短くするほど、問い合わせが増える（1回に約4,500トークン）",
+        "en": "the shorter the interval, the more requests (roughly 4,500 tokens each)"
       }
     },
     "TREND_SPREAD_DAYS": {
@@ -177,6 +193,10 @@
       "note": {
         "ja": "見られ方が敵対の勢力が治める街の中で移動するたび（街に着く・施設に入る・施設を出る）に、その勢力の刺客が呼び止めて勝負を挑んでくる確率。前の刺客から決めた日数が経つまでは引かない。刺客は「受けて立つ」しか選べず、戦うことになる。0 で現れない",
         "en": "Each time you move inside a town ruled by a faction hostile to you (arriving, entering or leaving a facility), the chance that one of its people stops you and challenges you. Not rolled until the days since the last hunter have passed. The only choice is to accept and fight. 0 turns it off"
+      },
+      "cost": {
+        "ja": "刺客が現れるたびに、問い合わせが数回（合計で約8,000トークン）",
+        "en": "several requests (roughly 8,000 tokens in total) each time a hunter appears"
       }
     },
     "HUNTER_WARY_RATE": {

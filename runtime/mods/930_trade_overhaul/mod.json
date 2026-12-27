@@ -28,7 +28,8 @@
     "SEEK_ENABLED": {
       "type": "bool",
       "default": true,
-      "label": {"ja": "店主が探している品を高く買い取る", "en": "Shopkeepers pay more for goods they want"}
+      "label": {"ja": "店主が探している品を高く買い取る", "en": "Shopkeepers pay more for goods they want"},
+      "cost": {"ja": "店ごとに、探し物を決め直すたびに、問い合わせが1回（約1,500トークン）", "en": "1 request (roughly 1,500 tokens) per shop, each time its wanted goods are decided"}
     },
     "SPECIAL_PCT": {
       "type": "int", "default": 30, "min": 0, "max": 90,

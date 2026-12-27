@@ -68,8 +68,12 @@
         "en": "Who writes the keeper"
       },
       "note": {
-        "ja": "llm はゲームと同じ生成AIに建てるとき1回だけ聞く（数秒待つ）。table は用意した12人から選ぶ",
-        "en": "llm asks the game's own generator once, when you build (a few seconds). table picks from 12 ready-made keepers"
+        "ja": "llm はゲームと同じ生成AIに建てるときに作らせる（数秒待つ）。table は用意した12人から選ぶ",
+        "en": "llm asks the game's own generator when you build (a few seconds). table picks from 12 ready-made keepers"
+      },
+      "cost": {
+        "ja": "「llm」では、施設を建てるたびに、問い合わせが1回（約4,000トークン）",
+        "en": "1 request (roughly 4,000 tokens) each time you build a facility, with \"llm\""
       }
     },
     "STAY_QUALITY": {

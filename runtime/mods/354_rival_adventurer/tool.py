@@ -293,10 +293,9 @@ def build_window(mod_dir=MOD_DIR):
         row = 0
         if numbers:
             # 文の欄と同じ格子に置く（別の枠にすると左の見出しの幅が揃わない）。
-            # `Form` は 0 行目から1項目2行ずつ使う。
             form = win.form(body, numbers)
             forms.append(form)
-            row += 2 * len(form.vars)
+            row = form.rows
         if name == "態度":
             ttk.Label(body, text=t("段ごとの文"), style="Group.TLabel").grid(
                 row=row, column=0, columnspan=2, sticky="w", pady=(12, 0))

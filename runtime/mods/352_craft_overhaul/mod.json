@@ -17,7 +17,8 @@
       "type": "bool",
       "default": true,
       "label": {"ja": "クラフトのアイコンで作業台を開く", "en": "Open the workbench from the crafting icon"},
-      "note": {"ja": "切ると、ゲームのクラフトの画面が開く", "en": "Off opens the game's crafting screen"}
+      "note": {"ja": "切ると、ゲームのクラフトの画面が開く", "en": "Off opens the game's crafting screen"},
+      "cost": {"ja": "「案を出す」を押すたびに、問い合わせが1回（約4,500トークン。ゲームのクラフトは1回に約2,000トークン）", "en": "1 request (roughly 4,500 tokens; the game's own crafting takes about 2,000) each time you ask for ideas"}
     },
     "TOOL_MAX": {
       "type": "int", "default": 30, "min": 0, "max": 100,

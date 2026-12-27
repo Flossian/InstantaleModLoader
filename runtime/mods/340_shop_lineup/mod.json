@@ -10,6 +10,10 @@
     "en": "Adds the game's own \"Trade\" to inns and blacksmiths, on the facility screen and when talking to the owner. The lineup is made by the game; instead of always asking for a weapon and a piece of armor, the request leans by shop type: general stores stock a bit of everything, blacksmiths mainly weapons and armor, inns mainly food and drink with a few healing items, clinics mainly healing items and medicine, specialty shops what their sign says. Other items may still mix in (weapons and armor at inns and clinics can be turned off). Selling works as in any shop",
     "ja": "宿屋と鍛冶屋に、ゲーム自身の「売買する」を足す（施設の画面と、主との会話）。品揃えはゲームが作り、どの店にも武器と防具を1つずつ作らせる指示を、店の種類ごとの傾向に替える。雑貨屋は幅広く、鍛冶屋は武器・防具、宿屋は料理・飲み物・酒に回復薬を少し、診療所は回復薬・薬、専門店は看板に合う品が中心。ほかの品が混じるのは止めない（宿屋と診療所の武器・防具は設定で止められる）。売る側は店と同じ"
   },
+  "cost": {
+    "ja": "宿屋と鍛冶屋で初めて売買を開いたとき、店ごとに、問い合わせが1回（約5,000トークン）",
+    "en": "1 request (roughly 5,000 tokens) per inn or smithy, the first time you trade there"
+  },
   "version": "8",
   "author": "R01/Flossian",
   "settings": {
@@ -23,6 +27,10 @@
       "note": {
         "ja": "ゲームはどの店にも武器と防具を1つずつ作らせる。切ると、宿屋と診療所では武器・防具を作らない（頼みで止め、返ってきても棚に入れない。312 の入れ替えでも同じ）。初めて開いた店で外したときは、その店の傾向の品を2〜6品足す。すでに棚にある品はそのまま",
         "en": "The game asks every shop for one weapon and one piece of armor. When off, inns and clinics make no weapons or armor (the request says so, and any that still come back stay off the shelf, also in 312's restock). When a first-opened shop loses gear this way, 2 to 6 items of its kind are added. Items already on the shelf stay"
+      },
+      "cost": {
+        "ja": "オフにすると、初めて開いた宿屋と診療所ごとに、問い合わせが1回（約3,000トークン）",
+        "en": "1 request (roughly 3,000 tokens) per inn or clinic opened for the first time, when this is off"
       }
     }
   }

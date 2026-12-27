@@ -29,8 +29,12 @@
       "min": 1,
       "max": 3,
       "label": {"ja": "一度に補充する人数", "en": "Adventurers per recruit"},
-      "note": {"ja": "1人ごとにLLMの生成を1回待つ。多いほど募集に時間がかかる",
-               "en": "Each adventurer costs one LLM generation, so more means a longer wait"}
+      "note": {"ja": "多いほど募集に時間がかかる",
+               "en": "More means a longer wait"},
+      "cost": {
+        "ja": "補充する冒険者1人につき、問い合わせが1回（約1,500トークン）",
+        "en": "1 request (roughly 1,500 tokens) per adventurer recruited"
+      }
     }
   }
 }

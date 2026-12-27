@@ -10,6 +10,10 @@
     "en": "An NPC at the facility starts a conversation when you arrive",
     "ja": "施設に着くと、その場に居る NPC の方から会話を始めてくるようにする"
   },
+  "cost": {
+    "ja": "人物の方から話しかけてくるたびに、問い合わせが2回（第一声と会話の要約。合計で約6,000トークン）",
+    "en": "2 requests (the greeting and the summary; roughly 6,000 tokens in total) each time a character starts a conversation"
+  },
   "version": "11",
   "author": "R01/Flossian",
   "state": ["arrival_event"],

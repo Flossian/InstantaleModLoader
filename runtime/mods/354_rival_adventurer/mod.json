@@ -64,8 +64,12 @@
         "en": "Let the LLM write the entrance"
       },
       "note": {
-        "ja": "語りと張り合う理由を1回だけ書かせる。切るか失敗したら下の文型を使う",
-        "en": "Written once. Off or failed: the templates below are used"
+        "ja": "語りと張り合う理由を書かせる。切るか失敗したら下の文型を使う",
+        "en": "Off or failed: the templates below are used"
+      },
+      "cost": {
+        "ja": "ライバル1人につき、問い合わせが1回（約1,500トークン）",
+        "en": "1 request (roughly 1,500 tokens) per rival"
       }
     },
     "FAILURE_ENABLED": {
@@ -378,11 +382,15 @@
       "note": {
         "ja": "ライバルが賭ける持ち物と、勝負が動くたびの一言。切ると金を賭け、一言は決まった文になる",
         "en": "The belonging the rival stakes, and a remark whenever the contest moves. Off: gold is staked and fixed lines are used"
+      },
+      "cost": {
+        "ja": "勝負を始めるたびに1回（約2,000トークン）、勝負が動くたびに1回（約800トークン）の問い合わせ",
+        "en": "1 request (roughly 2,000 tokens) per contest, and 1 (roughly 800) each time it moves"
       }
     },
     "APPROACH_CHANCE_PERCENT": {
       "type": "int",
-      "default": 100,
+      "default": 30,
       "min": 0,
       "max": 100,
       "label": {
@@ -392,6 +400,10 @@
       "note": {
         "ja": "ライバルの居る街のギルドに入ったとき、話の種（初対面・指名・先を越した・越された・尻拭い・勝負）があれば引く。0 で声をかけない",
         "en": "Rolled on entering the guild of the rival's town when there is something to talk about. 0 turns it off"
+      },
+      "cost": {
+        "ja": "声をかけてくるたびに、会話が1回（約6,000トークン）",
+        "en": "one conversation (roughly 6,000 tokens) each time the rival speaks to you"
       }
     },
     "APPROACH_INTRO": {
@@ -692,6 +704,10 @@
       "note": {
         "ja": "知れ渡った罪が重なると、ライバルが行く手を塞ぐ。1度目に負けると裁判。2度目の対決は1度目の勝ち負けによらず命懸けで、負ければゲームオーバー、勝てばライバルが死ぬ（戦う前に知らせる）",
         "en": "When your known crimes pile up, the rival blocks your way. Losing once means a trial. The second showdown, however the first one went, is to the death: lose and it is game over, win and the rival dies (you are warned before that fight)"
+      },
+      "cost": {
+        "ja": "対決のたびに、会話と仲間の反応の問い合わせが増える（合計で数千トークン）",
+        "en": "extra requests for the talk and your companions' reactions per showdown (several thousand tokens in total)"
       }
     },
     "RIVAL_STOP_WEIGHT": {

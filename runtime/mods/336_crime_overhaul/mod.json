@@ -243,7 +243,11 @@
       "max": 100,
       "label": {"ja": "追手に冒険者が来る確率（％）", "en": "Chance the hunter is an existing adventurer (%)"},
       "note": {"ja": "追手が来るとき、世界に居る冒険者（かつての仲間も含む）が賞金を目当てに来る確率。外れたときと、Lv の近い人物が居ないときはいつもの追手が来る。0 なら毎回いつもの追手",
-               "en": "When hunters come, the chance that an adventurer already in the world (former companions included) comes for the bounty. Otherwise, or when no one is near your level, the usual hunters come. 0 always brings the usual hunters"}
+               "en": "When hunters come, the chance that an adventurer already in the world (former companions included) comes for the bounty. Otherwise, or when no one is near your level, the usual hunters come. 0 always brings the usual hunters"},
+      "cost": {
+        "ja": "冒険者の追手が来るたびに、会話と仲間の反応の問い合わせが増える（合計で数千トークン）",
+        "en": "extra requests for the talk and your companions' reactions each time an adventurer comes for you (several thousand tokens in total)"
+      }
     },
     "HUNTER_COOLDOWN_DAYS": {
       "type": "int",
@@ -528,7 +532,11 @@
       "default": true,
       "label": {"ja": "裏の事務所で裏稼業の冒険者を雇える", "en": "Outlaws for hire"},
       "note": {"ja": "裏の事務所の「裏稼業の冒険者」から、訳あり・組織の者・玄人を雇う。切ると選択肢が消え、雇っている人の効果も止まる",
-               "en": "Hire runaways, syndicate members and professionals from \"Outlaws for hire\" at an underworld office. Off removes the option and stops the effects of those you already hired"}
+               "en": "Hire runaways, syndicate members and professionals from \"Outlaws for hire\" at an underworld office. Off removes the option and stops the effects of those you already hired"},
+      "cost": {
+        "ja": "裏稼業の冒険者が1人見つかるたびに、問い合わせが約3回（合計で約4,500トークン）",
+        "en": "about 3 requests (roughly 4,500 tokens in total) each time an outlaw is found"
+      }
     },
     "OUTLAW_VIEW": {
       "type": "choice",
@@ -704,7 +712,11 @@
       "default": "turn",
       "label": {"ja": "罪への仲間の反応", "en": "How companions react to your crimes"},
       "note": {"ja": "罪を犯すと、居合わせた仲間が後で考えを話してくる。話し合って折り合えなければ離れることがある。「敵対も」では、強盗や殺しに不服のままの仲間が、ライバルなどとの対決で敵に回ることもある。「オフ」なら何も起きない",
-               "en": "After a crime, a companion who was there comes to talk about it. If you cannot settle it, they may leave. With \"May turn on you\", one still upset over a robbery or a killing may side with your rival in a showdown. \"Off\" disables all of this"}
+               "en": "After a crime, a companion who was there comes to talk about it. If you cannot settle it, they may leave. With \"May turn on you\", one still upset over a robbery or a killing may side with your rival in a showdown. \"Off\" disables all of this"},
+      "cost": {
+        "ja": "「オフ」以外では、仲間が考えを話してくるたびに会話が1回（約6,000トークン）、対決のたびに反応の問い合わせが1回（約2,500トークン）",
+        "en": "unless \"Off\", one conversation (roughly 6,000 tokens) each time a companion comes to talk, and 1 request (roughly 2,500 tokens) per showdown"
+      }
     },
     "COMPANION_TALK_DAYS": {
       "type": "int",
@@ -960,7 +972,11 @@
       "default": true,
       "label": {"ja": "同房の囚人が現れる", "en": "Cellmates"},
       "note": {"ja": "懲役が始まると、確率で新しい囚人が同じ房に入る。牢の中で話せ、年ごとに親しくなる。親しければ脱獄の決行に加勢する。出所後は街のギルドで雇える",
-               "en": "When a prison term starts, a new prisoner may share your cell. You can talk, grow closer each year, and a close cellmate joins the break out. After you leave, they can be hired at the town guild"}
+               "en": "When a prison term starts, a new prisoner may share your cell. You can talk, grow closer each year, and a close cellmate joins the break out. After you leave, they can be hired at the town guild"},
+      "cost": {
+        "ja": "囚人が現れるたびに、問い合わせが約3回（合計で約4,000トークン）",
+        "en": "about 3 requests (roughly 4,000 tokens in total) each time a cellmate appears"
+      }
     },
     "CELLMATE_PCT": {
       "type": "int",

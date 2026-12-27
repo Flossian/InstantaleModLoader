@@ -211,6 +211,8 @@ def normalize_decls(raw) -> dict:
             "max": spec.get("max"),
             "label": _label(spec.get("label"), name),
             "note": _label(spec.get("note"), ""),
+            # オンにすると増える LLM の使用量（回数とトークンの目安）。設定画面が警告の色で説明の下に出す。
+            "cost": _label(spec.get("cost"), ""),
             # 設定画面の見出し。続けて並んだ同じ見出しの項目を1つの区切りにまとめる。
             "group": _label(spec.get("group"), ""),
             # choice の選択肢の表示名。保存するのは値のまま（画面だけ読みやすくする）。

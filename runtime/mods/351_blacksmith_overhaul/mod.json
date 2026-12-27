@@ -54,12 +54,14 @@
     "FAVORITE_LLM": {
       "type": "bool", "default": true,
       "label": {"ja": "主の得意を LLM に選ばせる", "en": "Let the LLM choose the smith's speciality"},
-      "note": {"ja": "切ると、店の棚の品から決める", "en": "Off decides it from the shop's stock"}
+      "note": {"ja": "切ると、店の棚の品から決める", "en": "Off decides it from the shop's stock"},
+      "cost": {"ja": "鍛冶屋の主1人につき、問い合わせが1回（約500トークン）", "en": "1 request (roughly 500 tokens) per smith"}
     },
     "FINISH_LINE": {
       "type": "bool", "default": true,
       "label": {"ja": "仕上がりの主の一言を LLM に書かせる", "en": "Let the LLM write the smith's line"},
-      "note": {"ja": "切ると、決まった一言", "en": "Off uses a fixed line"}
+      "note": {"ja": "切ると、決まった一言", "en": "Off uses a fixed line"},
+      "cost": {"ja": "品を鍛え終えるたびに、問い合わせが1回（約500トークン）", "en": "1 request (roughly 500 tokens) each time you finish forging an item"}
     }
   },
   "debug": false

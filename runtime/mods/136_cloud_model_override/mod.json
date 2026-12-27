@@ -73,6 +73,10 @@
       "note": {
         "ja": "差し替えるときだけ効く。keep はゲームが組み立てた値のまま。上げると賢くなるが応答が遅くなる。GPT-6 Astra と GPT-6.1 Sol へ差し替えるときは、none を受け付けないので low に上げて送る",
         "en": "Only applies when swapping. keep = whatever the game built. Higher is smarter but slower. When swapping to GPT-6 Astra or GPT-6.1 Sol, none is rejected, so low is sent instead"
+      },
+      "cost": {
+        "ja": "上げるほど、答える前に考える分の出力トークンが増える",
+        "en": "the higher the level, the more output tokens are spent on thinking before the answer"
       }
     },
     "OPENAI_CACHE": {
@@ -177,6 +181,10 @@
       "note": {
         "ja": "差し替えるときだけ効く。上げると賢くなるが応答が遅くなる。Opus 5.6 / Sonnet 5.6 / Fable 5.2 のように思考を切れないモデルへ差し替えるなら、low にしないと応答が遅い。Claude Haiku 4.5 には送らない（受け付けないため）",
         "en": "Only applies when swapping. Higher is smarter but slower. Models that cannot turn thinking off (Opus 5.6 / Sonnet 5.6 / Fable 5.2) are slow above low. Never sent to Claude Haiku 4.5 (it rejects it)"
+      },
+      "cost": {
+        "ja": "上げるほど、答える前に考える分の出力トークンが増える",
+        "en": "the higher the level, the more output tokens are spent on thinking before the answer"
       }
     },
     "CLAUDE_CACHE": {
@@ -285,6 +293,10 @@
       "note": {
         "ja": "差し替えるときだけ効く。keep はゲームが組み立てた値（minimal）のまま。上げると賢くなるが応答が遅くなる。差し替え先が受けない段階は近い段階に寄せて送る（Gemini 4 Carbon / Hydrogen と Gemini 3.8 Flash は minimal を受けないので low、xhigh を受けるのは Gemini Helium と Gemini 4 Hydrogen だけ）",
         "en": "Only applies when swapping. keep = what the game built (minimal). Higher is smarter but slower. A level the target rejects is sent as the nearest one it accepts (Gemini 4 Carbon / Hydrogen and Gemini 3.8 Flash reject minimal, so low is sent; only Gemini Helium and Gemini 4 Hydrogen accept xhigh)"
+      },
+      "cost": {
+        "ja": "上げるほど、答える前に考える分の出力トークンが増える",
+        "en": "the higher the level, the more output tokens are spent on thinking before the answer"
       }
     },
     "LOG_LIMIT": {

@@ -23,7 +23,8 @@
       "type": "bool",
       "default": true,
       "label": {"ja": "行き先の絵を掲示板で描く", "en": "Draw destination pictures on the board"},
-      "note": {"ja": "まだ絵の無い行き先の入口を、掲示板を開いている間に1枚ずつ描く（1枚につき生成 AI への依頼1回と画像生成1回）。切ると、もう入口の絵がある行き先だけに絵が出る", "en": "Draws the entrance of destinations without a picture, one at a time while the board is open (one AI request and one image each). Off shows pictures only for destinations whose entrance already has one"}
+      "note": {"ja": "まだ絵の無い行き先の入口を、掲示板を開いている間に1枚ずつ描く（1枚につき画像生成1回）。切ると、もう入口の絵がある行き先だけに絵が出る", "en": "Draws the entrance of destinations without a picture, one at a time while the board is open (one image each). Off shows pictures only for destinations whose entrance already has one"},
+      "cost": {"ja": "行き先1つにつき、問い合わせが1回（約1,000トークン）", "en": "1 request (roughly 1,000 tokens) per destination"}
     }
   }
 }
