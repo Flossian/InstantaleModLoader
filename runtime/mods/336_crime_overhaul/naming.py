@@ -20,6 +20,8 @@ LOCAL_MAX, OTHERS_MAX = 40, 20
 NO_RECORD = "（記録なし）"
 ASK_TIMEOUT = 90.0
 ASK_MAX_TOKENS = 400
+#: 両端の引用符を外した候補に残っていれば、名前ではなく、答えに混ざった JSON の断片。
+JSON_MARKS = re.compile(r"[{}\"]|'\s*:")
 #: 名前の候補を出させるプロンプト。
 PROMPT = (
     "あなたはRPGの世界に住む人物に名前を付ける係です。\n"
@@ -98,6 +100,11 @@ def is_taken(name, used):
     return any(part in name_parts(other) or (len(part) > 2 and part in other) for other in used for part in parts)
 
 
+def is_json_piece(part):
+    """候補が JSON の断片か。ローカルの LLM が、答えの文字列に構造の定義を書き写した回がある（VERIFICATION.md §3.181）。"""
+    return bool(JSON_MARKS.search(part.strip(" \t\r　\"'")))
+
+
 def pick_name(rng, value, used, limit, has_picture=lambda name: False):
     """候補の並び `value` から、既に居る人物と重ならない名前を1つ。全部重なるなら同じ名前でないもの、それも無ければ空。
 
@@ -106,7 +113,8 @@ def pick_name(rng, value, used, limit, has_picture=lambda name: False):
     """
     if not isinstance(value, str):
         return ""
-    found = [name for name in (tidy_name(part, limit) for part in re.split(r"[、,，;；\n]", value)) if name]
+    found = [name for name in (tidy_name(part, limit) for part in re.split(r"[、,，;；\n]", value)
+                                 if not is_json_piece(part)) if name]
     fresh = [name for name in found if not is_taken(name, used)] or [name for name in found if name not in used]
     fresh = [name for name in fresh if not has_picture(name)] or fresh
     return rng.choice(fresh) if fresh else ""

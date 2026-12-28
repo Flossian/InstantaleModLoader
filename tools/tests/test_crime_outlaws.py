@@ -298,6 +298,14 @@ check("立ち絵の残っている名前は、ほかに候補があれば選ば�
     for value in ("ミロ、トール", "ミロ")] == [{"トール"}, {"ミロ"}])
 check("姓か名は全部重なるなら、同じ名前でないもの", naming.pick_name(rng, "アン、ガレス", used, 24) == "ガレス")
 check("使える候補が無ければ空", [naming.pick_name(rng, value, used, 24) for value in ("アン", "", None)] == ["", "", ""])
+leaked = ('「properties": {"names": {"title": "Names", "type": "string"}}, "required": ["names"], "title": "ModPersonNames", '
+          '"type": "object"}, "names": "アルド、ベネット、コルビン、オーウェン、ケビン"}')
+check("答えに混ざった JSON の断片を名前に採らない（§3.181）",
+      {naming.pick_name(random.Random(seed), leaked, [], 24) for seed in range(60)} == {"ベネット", "コルビン", "オーウェン"})
+check("JSON の断片しか無ければ空", [naming.pick_name(rng, value, [], 24) for value in (
+    '"names": {"title": "Names", "type": "string"}}', "{'title': 'Names', 'type': 'string'}")] == ["", ""])
+check("引用符で囲んだ名前と、読み仮名の付いた名前、引用符を含む名前は採る", [naming.pick_name(rng, value, [], 24) for value in (
+    '"トール"', "相馬[そうま]", "Liam O'Brien")] == ["トール", "相馬", "Liam O'Brien"])
 check("一言の両端のかぎ括弧と終わりの「。」を落とす", rules.tidy_line("「任せろ。」") == "任せろ")
 check("両端が別々のかぎ括弧なら残す", [rules.tidy_line(text) for text in (
     "「旦那」と呼び、口癖は「毎度」", '"Boss" is what they call you, and they say "sure"', "「あの「鴉」を抜いた」")]

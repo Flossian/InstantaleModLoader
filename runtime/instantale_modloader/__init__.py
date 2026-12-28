@@ -70,7 +70,7 @@ import threading
 import time
 import traceback
 
-__version__ = "1.25.0"
+__version__ = "1.26.0"
 
 # mod との契約。`mod.json` の "api" がこれと突き合わされる。
 #
