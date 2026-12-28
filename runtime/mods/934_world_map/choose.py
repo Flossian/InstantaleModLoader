@@ -3,9 +3,10 @@
 
 答えの形: `{"paper": 紙の名前, "places": {id: {"picture": 記号, "ground": 名前, "water": 名前, "around": [記号, ...]}}}`
 
-`messages` が AI に送る文、`settle` が答えの検算。一覧に無い記号や、抜けた街は `by_words` の選び方で埋めるので、
-AI が使えなくても必ず1枚ぶんの答えになる。
+`messages` が AI に送る文、`settle` が答えの検算。街の名前にある物（`catalog.NAME_WORDS`）は、AI が外しても合う絵に直す。
+一覧に無い記号や、抜けた街は `by_words` の選び方で埋めるので、AI が使えなくても必ず1枚ぶんの答えになる。
 """
+import collections
 import re
 
 from . import atlas, catalog
@@ -19,7 +20,7 @@ RULES = """あなたはファンタジーや SF の世界地図を作る絵師�
 地図は、あらかじめ描いてある絵を組み合わせて作ります。世界と街の説明を読み、街ごとに使う絵を一覧から選んでください。
 
 # 選び方
-- picture: 街の絵の記号を1つ。説明にある物（港・鉱山・王城など）に合う絵を選ぶ。規模も近い方がよい。同じ絵を2つの街に使わない
+- picture: 街の絵の記号を1つ。街の名前にある物を最優先にし、次に説明の初めにある物（港・鉱山・王城など）に合う絵を選ぶ。名前にある物の絵が一覧にあれば、必ずそれを使う。規模は絵を縮めて合わせるので、違っていてもよい。同じ絵を2つの街に使わず、重なるときは、名前により合う街に使う
 - ground: 街の周りの地面を1つ。「市街」「コンクリート」は車の走る道路や舗装なので、近世・現代・近未来・宇宙・文明崩壊後だけで使う
 - water: 街の周りの水を1つ。説明に海・港・湖・沼・川などが無ければ「なし」。「海」は地図の外側へ広がる大きな水、「湖」は街の近くだけ
 - around: 街の周りに置く部品の記号を3〜5個。街の絵と同じ傾向の物を、多く置きたい順に並べる（華やかな街には華やかな建物、廃墟には廃墟、農村には畑）
@@ -40,12 +41,14 @@ ANSWER = "全部の街について、town・picture・ground・water・around �
 
 
 def _towns_list():
-    lines = []
-    for sheet, (code, genre, names) in catalog.TOWNS.items():
-        for part, size in enumerate(SIZE_ORDER[:len(names) // 4]):
-            row = "、".join("{}{:02d} {}".format(code, i + 1, names[i]) for i in range(part * 4, part * 4 + 4))
-            lines.append("{}・{}: {}".format(genre, atlas.SIZE_NAMES[size], row))
-    return "\n".join(lines)
+    lines = {}
+    for code, part in catalog.TOWN_PARTS.items():
+        for genre in (part["genre"], part["also"]):
+            if genre:
+                lines.setdefault((genre, part["size"]), []).append("{} {}".format(code, part["name"]))
+    genres = list(dict.fromkeys(genre for genre, _size in lines))
+    return "\n".join("{}・{}: {}".format(genre, atlas.SIZE_NAMES[size], "、".join(lines[genre, size]))
+                     for genre in genres for size in SIZE_ORDER if (genre, size) in lines)
 
 
 def _fills_list():
@@ -87,21 +90,58 @@ def genre_of(text):
     return best if found[best] else "medieval"
 
 
+def _fit(town, code):
+    """街の名前と説明が、絵の名前とどれだけ重なるか。名前の重なりを重く見る。"""
+    pairs = _pairs(catalog.TOWN_PARTS[code]["name"])
+    return 3 * len(pairs & _pairs(town["name"])) + len(pairs & _pairs(town.get("overview") or ""))
+
+
+def _mixes(part, main):
+    """`main` の時代の世界に、その絵を置いてよいか。和風は和風どうしだけ。"""
+    return any((genre in catalog.RECENT) == (main in catalog.RECENT) and (genre == "和風") == (main == "和風")
+               for genre in (part["genre"], part["also"]) if genre)
+
+
+def _akin(code):
+    """同じ時代の街の絵。"""
+    return {c: p for c, p in catalog.TOWN_PARTS.items() if p["genre"] == catalog.TOWN_PARTS[code]["genre"]}
+
+
+def by_name(towns, said, main):
+    """街の名前にある物に合う絵 `{id: 記号}`。`said` は AI が選んだ `{id: 記号}` で、合っていればそれを残す。"""
+    rows = []
+    for key in sorted(towns, key=atlas._order):
+        hits = [(len(found.group()), codes.split()) for words, codes in catalog.NAME_WORDS for found in [re.search(words, towns[key]["name"])] if found]
+        if hits:
+            codes = max(hits, key=lambda hit: hit[0])[1]
+            rows.append((said.get(key) not in codes, key, codes))
+    out = {}
+    for changed, key, codes in sorted(rows, key=lambda row: row[0]):         # AI の答えが合っている街の絵を、先に決める
+        if not changed and said[key] not in out.values():
+            out[key] = said[key]
+            continue
+        table = {c: catalog.TOWN_PARTS[c] for c in codes if c not in out.values() and _mixes(catalog.TOWN_PARTS[c], main)}
+        if table:
+            out[key] = _nearest(table, towns[key].get("size"), (), lambda c, t=table, order=codes: 4 * (t[c]["genre"] == main) - .1 * order.index(c))
+    return out
+
+
 def by_words(overview, towns):
     """AI を使わない選び方。世界の時代を語で決め、街の説明と絵の名前で重なる字が多い物を選ぶ。"""
     genre = genre_of((overview or "") * 2 + " ".join(t.get("overview") or "" for t in towns.values()))
     paper, around, ground = catalog.GENRES[genre]
     grand = {"future": "skyline", "space": "spacecity"}.get(genre)        # 近未来と宇宙は、華やかな絵を優先する
-    sheets = {"future": ("future", "future2", "skyline"), "space": ("space", "spacecity")}.get(genre, (genre,))
-    pictures = {c: p for c, p in catalog.TOWN_PARTS.items() if p["sheet"] in sheets}
+    label = catalog.TOWNS[genre][1]
+    pictures = {c: p for c, p in catalog.TOWN_PARTS.items() if p["genre"] == label}
     fills = {c: p for c, p in catalog.FILL_PARTS.items() if p["sheet"] in {catalog.FILL_PARTS[a]["sheet"] for a in around} | {"nature"}}
-    places, used = {}, set()
+    named = by_name(towns, {}, label)
+    places, used = {}, set(named.values())
     for key in sorted(towns, key=atlas._order):
         town = towns[key]
         text = (town.get("overview") or "") + town["name"]
         pairs = _pairs(text)
-        code = _nearest(pictures, town.get("size"), used, lambda c, table=pictures:
-                        2 * len(_pairs(table[c]["name"]) & pairs) + (table[c]["sheet"] == grand))
+        code = named.get(key) or _nearest(pictures, town.get("size"), used, lambda c, table=pictures:
+                                          2 * len(_pairs(table[c]["name"]) & pairs) + (table[c]["sheet"] == grand) + .5 * (table[c]["sheet"] == genre))
         used.add(code)
         wanted = [c for c in fills if _pairs(fills[c]["name"]) & pairs and c not in around][:2]
         shift = len(places) % len(around)
@@ -128,31 +168,38 @@ def _known(value, table):
     return isinstance(value, str) and value in table
 
 
+def _plain(name):
+    """照合に使う名前。アポストロフィの字形は、AI が書き換えることがあるので揃える。"""
+    return name.replace("\u2019", "'").replace("\u2018", "'")
+
+
 def _rows(answer, towns):
     """答えを街の id で引けるようにする。名前が1つも合わず、数だけ合うときは、街の一覧と同じ並びとみなす。"""
     keys, out = sorted(towns, key=atlas._order), {}
+    names = {k: _plain(towns[k]["name"]) for k in keys}
     rows = [row if isinstance(row, dict) else getattr(row, "__dict__", None) or {}
             for row in (answer.get("places") if isinstance(answer.get("places"), list) else ())]
     for row in rows:
-        said = str(row.get("town") or "").strip()
-        fits = [k for k in keys if towns[k]["name"] and towns[k]["name"] in said]
+        said = _plain(str(row.get("town") or "")).strip()
+        fits = [k for k in keys if names[k] and names[k] in said]
         if not fits and len(said) > 1:          # 「〜の街」のような前置きを省いた名前。1つの街に決まるときだけ使う
-            short = [k for k in keys if said in towns[k]["name"]]
+            short = [k for k in keys if said in names[k]]
             fits = short if len(short) == 1 else []
         if fits:
-            out.setdefault(max(fits, key=lambda k: len(towns[k]["name"])), row)
+            out.setdefault(max(fits, key=lambda k: len(names[k])), row)
     return out or (dict(zip(keys, rows)) if len(rows) == len(keys) else {})
 
 
 def _details(place, row):
-    """地面・水・周りの部品のうち、一覧にある物だけを写す。"""
+    """地面・水・周りの部品のうち、一覧にある物だけを写す。中世などの街の周りに、ビルやネオンは置かない。"""
+    plain = catalog.TOWN_PARTS[place["picture"]]["genre"] in catalog.UNPAVED
     for name, table in (("ground", catalog.GROUNDS), ("water", catalog.WATERS)):
         if _known(row.get(name), table):
             place[name] = row[name]
     around = []
     for value in row.get("around") if isinstance(row.get("around"), list) else ():
         code = _code(value, catalog.FILL_PARTS)
-        if code and code not in around:
+        if code and code not in around and not (plain and catalog.FILL_PARTS[code]["sheet"] in catalog.RECENT_FILLS):
             around.append(code)
     if around:
         place["around"] = around[:AROUND_LIMIT]
@@ -179,24 +226,32 @@ def settle(answer, overview, towns):
     answer = answer if isinstance(answer, dict) else {}
     if _known(answer.get("paper"), catalog.PAPERS):
         out["paper"] = answer["paper"]
-    rows, used, chosen = _rows(answer, towns), set(), {}
-    for key in sorted(rows, key=atlas._order):          # 先に選んだ街の絵を優先し、重なりは同じ時代の別の絵にする
-        code = _code(rows[key].get("picture"), catalog.TOWN_PARTS)
-        if code in used:
-            sheet = catalog.TOWN_PARTS[code]["sheet"]
-            same = {c: p for c, p in catalog.TOWN_PARTS.items() if p["sheet"] == sheet}
-            code = _nearest(same, catalog.TOWN_PARTS[code]["size"], used)
-        if code:
-            chosen[key] = code
-            used.add(code)
+    rows = _rows(answer, towns)
+    said = {key: code for key in sorted(rows, key=atlas._order) for code in [_code(rows[key].get("picture"), catalog.TOWN_PARTS)] if code}
+    if said:
+        main = collections.Counter(catalog.TOWN_PARTS[code]["genre"] for code in said.values()).most_common(1)[0][0]
+        chosen = by_name(towns, said, main)
+    else:
+        chosen = {}
+    used, left = set(chosen.values()), []
+    for key in sorted(set(said) - set(chosen), key=lambda k: (-_fit(towns[k], said[k]), atlas._order(k))):     # 重なった絵は、より合う街が使う
+        if said[key] in used:
+            left.append(key)
+        else:
+            chosen[key] = said[key]
+            used.add(said[key])
+    for key in left:                                    # 使えなかった街は、同じ時代の、街の説明に近い別の絵にする
+        sheet = catalog.TOWN_PARTS[said[key]]["sheet"]
+        chosen[key] = _nearest(_akin(said[key]), towns[key].get("size"), used,
+                               lambda c, town=towns[key], near=sheet: _fit(town, c) + (catalog.TOWN_PARTS[c]["sheet"] == near))
+        used.add(chosen[key])
     for key in sorted(towns, key=atlas._order):
         place, row = out["places"][key], rows.get(key, {})
+        taken += key in said
         if key in chosen:
             place["picture"] = chosen[key]
-            taken += 1
         elif place["picture"] in used:
-            sheet = catalog.TOWN_PARTS[place["picture"]]["sheet"]
-            place["picture"] = _nearest({c: p for c, p in catalog.TOWN_PARTS.items() if p["sheet"] == sheet}, towns[key].get("size"), used)
+            place["picture"] = _nearest(_akin(place["picture"]), towns[key].get("size"), used, lambda c, town=towns[key]: _fit(town, c))
         used.add(place["picture"])
         _details(place, row)
         if catalog.GROUNDS[place["ground"]][1] in catalog.BUILT and catalog.TOWN_PARTS[place["picture"]]["genre"] in catalog.UNPAVED:
@@ -205,3 +260,11 @@ def settle(answer, overview, towns):
     if sum(g in catalog.NIGHT for g in genres) * 2 > len(genres):
         out["paper"] = "暗い土"               # 近未来と宇宙の絵は夜の色なので、明るい紙から浮く
     return out, taken
+
+
+def changed(answer, choice, towns):
+    """AI の選んだ絵と、地図に使う絵が違う街 `["名前 AI の記号>使う記号", ...]`（ログ用）。"""
+    rows = _rows(answer, towns) if isinstance(answer, dict) else {}
+    said = {key: _code(row.get("picture"), catalog.TOWN_PARTS) for key, row in rows.items()}
+    return ["{} {}>{}".format(towns[key]["name"], said.get(key), place["picture"]) for key, place in choice["places"].items()
+            if key in towns and place["picture"] != said.get(key)]

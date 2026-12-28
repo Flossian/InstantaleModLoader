@@ -24,7 +24,11 @@ TOWN_WIDTH = 350            # 地図で使う最大の幅（都市 335）より�
 COLORS = 255
 #: 桃色の物が描かれていないシート（煙に背景の色が混ざった所を、灰色に戻してよい）。`(シート, 番号)` は1つだけの指定。
 NO_PINK = {"medieval", "medievalrow", "steam", "frontier", "frontier_alt", "urban", "ruin", "postapoc", "dark", "darkland",
-           "future", ("modern", 6), ("future2", 6)}
+           "future", ("modern", 6), ("future2", 6), ("medieval2", 9), ("bleak", 0), ("bleak", 5), ("bleak", 11)}
+#: 桃色と紫の物が1つも無いシート（細い隙間に残った背景の色を、全体から引いてよい）。
+NO_PURPLE = {"medieval2", "bleak"}
+#: 縁がまっすぐな部品を、切れた絵とみなさないシート（柵や崖が枠いっぱいに描いてある）。
+KEEP_EDGE = {"bleak"}
 
 
 def spread(mask, times):
@@ -126,7 +130,11 @@ def cut(sheet, rows, count=12):
             cell = np.dstack([color[box], alpha[box] * 255])
             ink = cell[..., 3] > 40
             y, x = np.flatnonzero(ink.any(1)), np.flatnonzero(ink.any(0))
-            cell = rough(cell[y[0]:y[-1] + 1, x[0]:x[-1] + 1].copy(), r * 4 + c)
+            cell = cell[y[0]:y[-1] + 1, x[0]:x[-1] + 1].copy()
+            if sheet not in KEEP_EDGE:
+                cell = rough(cell, r * 4 + c)
+            if sheet in NO_PURPLE:
+                cell[..., (0, 2)] -= np.maximum(np.minimum(cell[..., 0], cell[..., 2]) - cell[..., 1] - 3, 0)[..., None]
             if sheet in NO_PINK or (sheet, r * 4 + c) in NO_PINK:
                 cell = plain_smoke(cell)
             if (sheet, r * 4 + c) == ("darkland", 2):

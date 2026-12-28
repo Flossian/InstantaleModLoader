@@ -141,6 +141,7 @@ def make(world, root, towns, overview, ask, write, again=False):
             write("the question failed: {!r}".format(exc))
             answer = None
         choice, taken = choose.settle(answer, overview, towns)
+        write("pictures changed from the answer: {}".format(choose.changed(answer, choice, towns)))
     asked = time.monotonic()
     if atlas.own_image(world, root):
         write("own picture found while making {!r}; not drawn".format(world))

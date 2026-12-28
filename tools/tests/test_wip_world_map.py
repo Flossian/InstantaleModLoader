@@ -216,6 +216,34 @@ check("名前の一部が同じ街を取り違えない", taken == 1 and done["p
 long_names = {str(i): {"name": name, "links": [], "size": "town", "overview": ""} for i, name in enumerate(("北の街アルタ", "南の街ベルタ", "西の街ガンマ"))}
 short_done, short_taken = choose.settle({"places": [{"town": "ベルタ", "picture": "ME05"}, {"town": "の街", "picture": "ME06"}]}, "", long_names)
 check("縮めた名前でも、1つの街に決まれば使う", short_taken == 1 and short_done["places"]["1"]["picture"] == "ME05", (short_taken, short_done["places"]))
+dream = {str(i): {"name": name, "links": [], "size": size, "overview": words} for i, (name, size, words) in enumerate((
+    ("お菓子の村", "village", "お菓子でできた村"), ("狂乱のティー・タウン", "town", "お茶会の街"), ("エメラルドの都", "city", "緑の光の都市"),
+    ("幸福きのこ村", "village", ""), ("アビス・シティータワー", "town", ""), ("丘の町", "town", "")))}
+dream_said = {"places": [{"town": dream[str(i)]["name"], "picture": code, "around": ["NE03", "NA06"]} for i, code in enumerate(("FA05", "FA05", "FU02", "FA09", "FA04", "FA04"))]}
+done_dream, dream_taken = choose.settle(dream_said, "童話の世界", dream)
+got = [done_dream["places"][str(i)]["picture"] for i in range(6)]
+check("街の名前にある物は、AI が外しても合う絵に直す", got[:4] == ["FA01", "FA05", "FA03", "MA09"] and got[4] == "FA04" and got[5] not in got[:5] and dream_taken == 6, got)
+check("直した街はログに出せる", choose.changed(dream_said, done_dream, dream)[:2] == ["お菓子の村 FA05>FA01", "エメラルドの都 FU02>FA03"], choose.changed(dream_said, done_dream, dream))
+check("童話の街の周りに、ネオンのビルを置かない", all("NE03" not in p["around"] and p["around"] for p in done_dream["places"].values()))
+check("AI が使えなくても、名前にある物に合う絵を選ぶ", [choose.by_words("お菓子とおもちゃの童話", dream)["places"][str(i)]["picture"] for i in range(4)] == got[:4])
+neon = {str(i): {"name": name, "links": [], "size": "town", "overview": ""} for i, name in enumerate(("エメラルド区", "二番街", "三番街"))}
+check("近未来の世界に、名前だけで童話の絵を混ぜない", choose.settle({"places": [{"town": t["name"], "picture": "SK0{}".format(int(k) + 1)} for k, t in neon.items()]}, "", neon)[0]["places"]["0"]["picture"] == "SK01")
+clash = {"0": {"name": "丘の街", "links": [], "size": "city", "overview": "丘の上"}, "1": {"name": "大聖堂の都", "links": [], "size": "city", "overview": ""},
+         "2": {"name": "鍛冶の都市", "links": [], "size": "city", "overview": "工房の煙突が並ぶ"}, "3": {"name": "川の街", "links": [], "size": "city", "overview": ""}}
+got = [p["picture"] for _k, p in sorted(choose.settle({"places": [{"town": t["name"], "picture": {"0": "ME02", "1": "ME02"}.get(k, "ME03")} for k, t in clash.items()]}, "", clash)[0]["places"].items())]
+check("重なった絵は、並び順でなく、名前と説明に合う街が使う", got[1:3] == ["ME02", "ME03"] and len(set(got)) == 4, got)
+check("アポストロフィの字形が違っても照合する", choose.settle({"places": [{"town": "Mire's End", "picture": "DA09"}]}, "", {
+    "0": {"name": "Mire\u2019s End", "links": [], "size": "village", "overview": ""}, "1": {"name": "Crow", "links": [], "size": "town", "overview": ""}})[0]["places"]["0"]["picture"] == "DA09")
+own_words = {str(i): {"name": name, "links": [], "size": size, "overview": ""} for i, (name, size) in enumerate((
+    ("白壁の街サウレス", "town"), ("炭焼きの村ペルカ", "village"), ("トランプの王国", "city"), ("測量の街エンクル", "town")))}
+got = choose.by_words("騎士と王国の世界", own_words)["places"]
+check("後から足した絵も、名前で選ぶ", [got[k]["picture"] for k in sorted(got)] == ["MD05", "MD10", "MD04", "BL08"], got)
+glass = {"0": dict(own_words["0"], name="硝子町"), "1": dict(own_words["1"], name="二番街"), "2": dict(own_words["2"], name="三番街")}
+check("近未来の世界の硝子の町", choose.settle({"places": [{"town": t["name"], "picture": "SK0{}".format(int(k) + 1)} for k, t in glass.items()]}, "", glass)[0]["places"]["0"]["picture"] == "BL09")
+check("部品ごとの規模と時代の表は、シートの数と一覧に合う", all(len(v.split()) == len(catalog.TOWNS[s][2]) and set(v.split()) <= set(atlas.SIZE_NAMES) for s, v in catalog.SIZES.items())
+      and set(catalog.OTHER_GENRE) | set(catalog.ALSO_GENRE) <= set(catalog.TOWN_PARTS)
+      and set(catalog.OTHER_GENRE.values()) | set(catalog.ALSO_GENRE.values()) <= {v[1] for v in catalog.TOWNS.values()})
+check("名前の語の表は、一覧の絵だけを指す", all(set(codes.split()) <= set(catalog.TOWN_PARTS) for _words, codes in catalog.NAME_WORDS))
 kept_choice = json.loads(json.dumps(done))
 check("保存した選択は、そのまま使える", choose.recall(kept_choice, "", many) == done)
 grown = choose.recall(dict(kept_choice, places={"10": kept_choice["places"]["10"], "3": {"picture": "ZZ99", "around": 5}, "4": None}), "", many)

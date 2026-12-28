@@ -6,7 +6,7 @@
 
 | 種類 | 使い道 |
 |---|---|
-| `TOWNS` | 街の絵。1〜4 が都市、5〜8 が街、9〜12 が村。8個のシートに村は無い |
+| `TOWNS` | 街の絵。1〜4 が都市、5〜8 が街、9〜12 が村。8個のシートに村は無い。違うシートは `SIZES`・`OTHER_GENRE` に書く |
 | `FILLS` | 街の間を埋める絵。置き方は `(記号, 名前, 置き方, 幅の下限, 幅の上限, 同じ絵との間隔)` |
 
 幅と間隔は、横 1536 の地図での画素。置き方は次のとおり。
@@ -60,7 +60,19 @@ TOWNS = {
     "fairy": ("FA", "童話", ("お菓子でできた城の都市", "おもちゃの積み木の都市", "緑の宝石の宮殿の都", "雲の上の城",
                            "ティーポットとカップの家の町", "氷の城と雪の町", "貝殻の家の海辺の町", "巨大な本を積み上げた町",
                            "靴の形の家の村", "かぼちゃの家の村", "丸い家と羊の村", "地面に絵の具が混ざり合う村")),
+    "medieval2": ("MD", "中世", ("折れた巨大な塔と大神殿の都市", "古代帝国の遺跡の上の都市", "廃神殿と傾いた塔の間に市が立つ都市", "トランプの札の城の都市",
+                               "白壁の街", "荷馬車の集まる街道の宿場町", "大きな天秤のある市場町", "写字院と書庫の町",
+                               "鐘楼と麦畑の村", "炭焼き窯の村", "遺跡を掘る拾い屋の村", "巡礼者の宿と祠の村")),
+    "bleak": ("BL", "中世", ("谷間の鍛冶の町", "道化師の大天幕の町", "桟橋の並ぶ湖畔の漁師町", "沼のほとりの祠の町",
+                           "森の奥の薬草の村", "霧に包まれた漁村", "飢饉で荒れた農地の町", "測量やぐらのある前進拠点",
+                           "ガラスと鏡の町", "錆びた廃工場の村", "生贄の祭壇を囲む村", "霧に閉ざされた山の寒村")),
 }
+#: 段と規模が揃っていないシートの、部品ごとの規模。
+SIZES = {"bleak": "town town town town village village town town town village village village"}
+#: シートと違う時代の絵 `記号: 時代`。
+OTHER_GENRE = {"MD04": "童話", "BL09": "近未来", "BL10": "近未来", "BL11": "近未来", "BL12": "近未来"}
+#: もう1つの時代の世界でも使える絵 `記号: 時代`（AI に見せる一覧の両方に載せる）。
+ALSO_GENRE = {"MD04": "中世", "BL07": "暗黒", "BL09": "童話", "BL11": "暗黒", "BL12": "中世"}
 
 FILLS = {
     "nature": ("NA", "自然", (
@@ -139,6 +151,10 @@ DRAWN_DARK = ("skyline", "spacecity", "neon")
 #: 夜景で明かりを光らせる、周りの部品のシートと記号（丘や岩は、明るい色でも光らせない）。
 LIT = ("neon", "downtown", "urban", "FR10", "AB04", "AB07", "AB10", "AB11", "MB09")
 UNPAVED = ("中世", "魔法", "暗黒", "和風", "童話")
+#: 車や電気のある時代。街の名前から絵を選ぶとき、この時代の世界とほかの世界の絵を混ぜない。
+RECENT = ("現代", "近未来", "宇宙", "文明崩壊後")
+#: 道路や舗装を使わない時代の街の周りに置かない、周りの部品のシート。
+RECENT_FILLS = ("urban", "downtown", "neon")
 #: 建物の部品を街から離して置いてよい地面。
 BUILT = ("city", "concrete")
 WATERS = ("なし", "沼", "湖", "海")
@@ -171,12 +187,24 @@ GENRE_WORDS = {
     "future": "サイバー 企業 アンドロイド ネオン ドローン ハッカー メガシティ 財閥 高層ビル", "space": "宇宙 惑星 銀河 星系 宇宙船 ステーション 異星 コロニー",
     "postapoc": "核 文明崩壊 生存者 シェルター 汚染 放射能 荒廃 終末", "fairy": "お菓子 おもちゃ 童話 絵本 夢の きのこ トランプ ぬいぐるみ",
 }
+#: 街の名前にある語（正規表現）と、それに合う街の絵。AI がこの中から選んでいなければ、ここから選び直す。
+#: 港や砦のように、街の様子がそれだけでは決まらない語は入れない（説明を読んだ AI の答えのほうが合う）。
+NAME_WORDS = (
+    ("エメラルド|翡翠", "FA03"), ("きのこ|キノコ|茸", "MA09"), ("菓子|キャンディ|チョコレート|ケーキ|クッキー", "FA01"), ("おもちゃ|オモチャ|玩具|積み木", "FA02"),
+    ("茶会|(?<!シ)ティー(?=・|タウン|タイム|パーティ|ポット)", "FA05"), ("氷|雪", "FA06 SP11"), ("貝殻", "FA07"), ("かぼちゃ|カボチャ|パンプキン", "FA10"), ("羊(?!皮)", "FA11"),
+    ("水晶|クリスタル|結晶", "MA02 SC06"), ("エルフ|大樹|世界樹", "MA04"), ("ドワーフ", "MA06"), ("魔法学|学院", "MA05"),
+    ("浮遊|天空|空中都市|浮島", "MA01 FA04 FV03 SK03 SC07"), ("大聖堂", "ME02 DA03"), ("鉱山|坑道|炭鉱|マイン(?!ド)", "ME07 ST07 MA06 SP06"),
+    ("温泉", "WA05 MO10"), ("篝火|かがり火", "DA10"), ("水車", "ME10"), ("風車", "MA12 ST09 DA11"), ("巨石", "MA11"),
+    ("トランプ", "MD04"), ("白壁|白い壁", "MD05"), ("宿場|轍", "MD06 WA08"), ("秤", "MD07"), ("写字|書庫|図書館", "MD08"), ("鐘守|鐘楼", "MD09"), ("炭焼", "MD10"),
+    ("拾い屋", "MD11"), ("巡礼", "MD12"), ("道化|サーカス", "BL02"), ("薬草", "BL05"), ("測量", "BL08"), ("硝子|ガラス|鏡", "BL09"), ("錆", "BL10"), ("生贄", "BL11"),
+)
 #: 街の傾向ごとの、周りに多く置く部品（多く置きたい順）。
 THEMES = {
     "neon": "NE02 NE01 NE09 NE03 NE04 NE07", "megacity": "UR02 NE01 UR03 UR09 DT05", "block": "UR07 UR02 UR01 UR08", "city": "DT02 DT05 DT06 DT08",
     "suburb": "DT09 NA06 UR01 UR12", "garden": "NA06 DT09 NB03 NA08", "resort": "NB04 NE08 DT11 NB08 NA06", "industry": "UR04 UR11 NE10 FR10", "lab": "DT08 NE10 UR04 UR11",
     "slum": "UR05 RU10 UR01 RU11", "scrap": "RU10 RU03 RU01 RU11 RU09", "ruin": "RU02 RU01 UR06 RU12 RU09", "waste": "RU05 RU09 NA07 RU03",
     "oldruin": "RU02 MB06 NA07 NA09 DB10", "poor": "NA07 MR04 DB12 NA08",
+    "mountain": "NA01 NA10 NA05 NA09", "wild": "FR04 NA03 NA09 NA08",
     "town": "MR01 MR02 MR03 MR07 NA03", "craft": "MR06 MR03 MR02 NA03", "noble": "MR05 MR01 NA06 MB09", "port": "NB08 NB07 NA06 NA03", "mine": "NA01 FR09 NA10 NA09",
     "farm": "NB01 NB02 NB03 NA03", "forest": "NA06 NA05 NA08", "hill": "NA03 NB03 NB12", "water": "NB05 NB06 NA06 NA11", "snow": "MB11 NA02 NB11 NA05",
     "float": "MB04 MB09 MB01 NA06", "crystal": "MB01 AB04 MB09 AB05", "elf": "MB03 NA06 MB10 MB09", "mushroom": "MB02 MB09 NA06", "sacred": "MB05 MB06 MB09 NA03", "flower": "NB12 MB09 NA06",
@@ -195,6 +223,8 @@ TOWN_THEMES = {
     "skyline": "neon neon neon neon neon neon neon neon", "spacecity": "spacecity spacecity spacecity spacecity spacecity crystal spacecity spacecity",
     "space": "base base spacecity wreck base moon base alien base greenhouse ice wreck", "postapoc": "ruin ruin scrap ruin ruin ruin scrap ruin scrap waste waste ruin",
     "fairy": "flower fairytown crystal float fairytown snow port fairytown flower farm hill flower",
+    "medieval2": "oldruin oldruin oldruin fairytown town town town noble farm forest oldruin hill",
+    "bleak": "mountain town water swamp forest port poor wild crystal scrap dark mountain",
 }
 #: 傾向が正反対で、周りに置かない部品のシートか記号。
 CLASHES = {
@@ -214,9 +244,14 @@ PLANS = (
 
 
 def _town_table():
-    return {"{}{:02d}".format(code, i + 1): {"sheet": sheet, "index": i, "name": name, "genre": genre, "size": ("city", "town", "village")[i // 4],
-                                             "theme": TOWN_THEMES[sheet].split()[i]}
-            for sheet, (code, genre, names) in TOWNS.items() for i, name in enumerate(names)}
+    table = {}
+    for sheet, (code, genre, names) in TOWNS.items():
+        sizes = SIZES[sheet].split() if sheet in SIZES else [size for size in ("city", "town", "village") for _ in range(4)]
+        for i, name in enumerate(names):
+            key = "{}{:02d}".format(code, i + 1)
+            table[key] = {"sheet": sheet, "index": i, "name": name, "genre": OTHER_GENRE.get(key, genre), "also": ALSO_GENRE.get(key),
+                          "size": sizes[i], "theme": TOWN_THEMES[sheet].split()[i]}
+    return table
 
 
 def _fill_table():
