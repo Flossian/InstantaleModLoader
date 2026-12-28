@@ -19,7 +19,7 @@
 
 固定した物は `gc.get_objects()` に出ない。プロセスの中の物を探すときは `gctuning.objects()` を使う。
 
-切るには `settings/loader.json` を `{"gc_tuning": false}` にする（次の注入から）。
+切り替えは GUI の「実行」メニューから。値は `settings/loader.json` の `gc_tuning`（次の注入から）。
 """
 import gc
 import threading

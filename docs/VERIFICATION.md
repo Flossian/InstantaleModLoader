@@ -70,7 +70,7 @@
 | `123_fix_new_character_level` | 新規キャラが経験値0のままレベル60 | 本体が main_025 で取込、`superseded`。既存セーブの修復は未 | [§2.36](verification/2.36.md) |
 | `124_ui_craft_window_fit` | 「作成」と矢印がグリッドと重なる | ボタン側は成立、矢印側も座標では解けた。残るのは目視 | [§3.22](verification/3.22.md) |
 | `125_balance_charisma_impression` | 魅力に振ると全員から最上段で見られる | 決着（確認5件。閾値 8/11/14/17/20） | [§3.23](verification/3.23.md) |
-| `126_ui_title_version` | MOD が効いているか画面から分からない | 決着。ローダに取り込み済（`title_version`、TECH.md §5.14）。残るのはタイトルへ戻って組み直す経路と、ローカルの LLM のモデル名の行（2026-12-28 に追加。オフラインの検査だけ） | [§2.47](verification/2.47.md) / [§3.24](verification/3.24.md) |
+| `126_ui_title_version` | MOD が効いているか画面から分からない | 決着。ローダに取り込み済（`title_version`、TECH.md §5.14）。残るのはタイトルへ戻って組み直す経路と、互換サーバーのモデル名の行（2026-12-28 に追加。オフラインの検査だけ。ローカルの LLM は成立） | [§2.47](verification/2.47.md) / [§3.24](verification/3.24.md) |
 | `127_llm_response_speed` | ローカル LLM の応答速度 | 成立（起動15回）。残るは4点 | [§2.48](verification/2.48.md) / [§3.25](verification/3.25.md) |
 | `128_item_image_variety` | アイテム画像が同じ画像に集中する／素材に無い品の画像 | 選定・散り・銃の画像・45分類・ジャンルの重み・255色の作り直しはゲームの中で成立。残るのはイベントで出た品の外見文と「外見文→画像」の対応表 | [§3.26](verification/3.26.md) |
 | `129_balance_item_price` | レア度が値段に反映されない | 決着（決済まで、`reconcile` 0行） | [§3.19](verification/3.19.md) |
@@ -108,12 +108,12 @@
 | mod | 状態 |
 | --- | --- |
 | `300_event_facility_arrival` | 成立（両モード。[§2.8](verification/2.8.md)）。残るのは到着の会話をほかの MOD に譲る形（[§3.80](verification/3.80.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・売買のウィンドウの上から会話が始まる直し（[§3.116](verification/3.116.md)）・字数切りの撤去（[§3.128](verification/3.128.md)） |
-| `301_quest_from_conversation` | 成立（[§2.13](verification/2.13.md) / [§2.62](verification/2.62.md)。宣言型の API・依頼人の一覧と街の噂・依頼の窓口も）。残るのは自由入力の経路（[§3.2](verification/3.2.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・字数切りの撤去（[§3.128](verification/3.128.md)）・待つ間に別のセーブを開いた場合（[§3.185](verification/3.185.md)） |
+| `301_quest_from_conversation` | 成立（[§2.13](verification/2.13.md) / [§2.62](verification/2.62.md)。宣言型の API・依頼人の一覧と街の噂・依頼の窓口も）。残るのは自由入力の経路（[§3.2](verification/3.2.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `302_leave_party_in_conversation` | 成立。`348_` に書き直して取込済（[§3.138](verification/3.138.md)） |
 | `303_quest_end_party_to_guild` | 発火。置く側は未発火（[§3.3](verification/3.3.md)）。`348_` に書き直して取込済（[§3.138](verification/3.138.md)） |
 | `304_quest_end_keep_party` | 成立。`348_` に書き直して取込済（[§3.138](verification/3.138.md)） |
 | `306_party_train_exp` | 発火（同額 686852 exp）。6回とも同行者ゼロで、仲間のレベルアップは未観測（[§3.12](verification/3.12.md)） |
-| `307_area_move_dungeon` | 成立（0 日・体力不足の断り・日数・依頼の窓口も）。残るのは放棄の経路と、暦が止まる経路を消した形（[§3.13](verification/3.13.md)）・待つ間に別のセーブを開いた場合（[§3.185](verification/3.185.md)） |
+| `307_area_move_dungeon` | 成立（0 日・体力不足の断り・日数・依頼の窓口も）。残るのは放棄の経路と、暦が止まる経路を消した形（[§3.13](verification/3.13.md)） |
 | `308_battle_damage_display` | 成立。残るのはコロシアムと、味方が倒れた／逃げた場合（[§3.14](verification/3.14.md)） |
 | `309_office_pardon` | 成立。`336_` に取り込んで取込済（[§3.136](verification/3.136.md)）。残るのは投獄・市民権との関係（[§3.15](verification/3.15.md)） |
 | `311_npc_profile_memory` | 発火（3世界）。受け答えが変わったかは未評価（[§2.38](verification/2.38.md)）。残るのは窓口への移し替え（[§3.113](verification/3.113.md)）と字数切りの撤去（[§3.128](verification/3.128.md)） |
@@ -130,7 +130,7 @@
 | `322_battle_bgm` | 成立（[§2.79](verification/2.79.md)）。ワールド別の設定（版7）は闘技場で成立（[§3.164](verification/3.164.md)）。残るのはロード直後（[§3.42](verification/3.42.md)） |
 | `323_npc_carryover` | 成立（5体、死亡と同行中も）。版9で持ち込んだ人を雇える ModNPC にし、会話・雇用・読み直し・次の主人公・1人だけ世界から外すまで実機で済。残るのは `403_` の社会関係（[§3.44](verification/3.44.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `324_place_bgm` | 一部成立（[§2.83](verification/2.83.md)）。残るのは施設の段階・監視・覚えた曲の再訪・戦闘後（[§3.48](verification/3.48.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
-| `325_road_opening` | 成立（3経路・委託・切り拓く・依頼の窓口）。残るのは連打の門（[§3.50](verification/3.50.md)）と窓口への移し替え（[§3.113](verification/3.113.md)）・待つ間に別のセーブを開いた場合（[§3.185](verification/3.185.md)） |
+| `325_road_opening` | 成立（3経路・委託・切り拓く・依頼の窓口）。残るのは連打の門（[§3.50](verification/3.50.md)）と窓口への移し替え（[§3.113](verification/3.113.md)） |
 | `326_npc_travel` | 出発・旅先・帰還まで成立。残るのは延期・セーブとロード・片付け（[§3.53](verification/3.53.md)）・街の中の外出（[§3.109](verification/3.109.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）。版8で世界の骨格に旅を書かない形にし、残っていた分の直しは実機で済 |
 | `327_inn_quality` | 活動の数・常連・交流の相手・内訳の部屋の名前・同行者との交流の場所と選択肢は成立。残るのは感情の反映・簡易寝台・#6〜#9（[§3.54](verification/3.54.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・英語の選択肢と、起動し直すと残りの活動の数が消える不具合（[§3.147](verification/3.147.md)） |
 | `328_quest_from_world` | #1・#2・#4 は成立。残るのは `301_` の会話から作る依頼（#3）（[§3.55](verification/3.55.md)） |
@@ -148,7 +148,7 @@
 | `340_shop_lineup` | 宿屋と鍛冶屋の売買と、鍛冶屋・診療所・312 の入れ替えの傾向は成立。残るのは雑貨屋と専門店と一括生成（[§3.114](verification/3.114.md)）・主との会話の売買の返答（版2）・売買のたびに足す品（[§3.105](verification/3.105.md)）・字数切りの撤去（[§3.128](verification/3.128.md)）・鍛冶屋が自由に足す武器・防具を1つか2つに（版7。[§3.158](verification/3.158.md)） |
 | `341_shopkeeper_attitude` | 平時の判定・値段・通知・待ち・手配中・`336_` からの受け渡しは成立。残るのは宿屋に着いた時（[§3.108](verification/3.108.md)）・窓口への移し替え（[§3.113](verification/3.113.md)）・字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `342_attack_animations` | 型が届く・銃撃・差し替え・効果音・自由入力の審判・ローカル LLM は成立。残るのは 10-20 夕方に足した6種・控えめの画像・`water` の画面（[§3.111](verification/3.111.md)）と、審判のプロンプトの手引き（オフラインまで。[§3.135](verification/3.135.md)） |
-| `343_stable_diffusion` | 解像度・材料・サンプラー・SDXL・プロンプトの規則・img2img と続けて描く・表情差分と追加の表情は成立。残るのは skip・版20 の二重掛けの直し・`sd_upscale.ini` の移行・`131_` を OFF にした組み合わせ・通常の生成でも続けて描く・闘技場で人間の敵を縦長に描く回・下絵の渡し方を替えた後の停止の時間（[§3.65](verification/3.65.md) / [§3.132](verification/3.132.md) / [§3.186](verification/3.186.md)） |
+| `343_stable_diffusion` | 解像度・材料・サンプラー・SDXL・プロンプトの規則・img2img と続けて描く・表情差分と追加の表情は成立。残るのは skip・版20 の二重掛けの直し・`sd_upscale.ini` の移行・`131_` を OFF にした組み合わせ・通常の生成でも続けて描く・闘技場で人間の敵を縦長に描く回・下絵の渡し方を替えた後の停止の体感（[§3.65](verification/3.65.md) / [§3.132](verification/3.132.md) / [§3.186](verification/3.186.md)） |
 | `344_quest_return_days` | 攻略・放棄・上限・道中は成立。残るのは Gemma と長く遊んだときの釣り合い（[§3.124](verification/3.124.md)） |
 | `345_date_display` | 表示・はみ出し（16 通りの起動サイズ）・日数・ロード・設定・新規開始は成立。残るのは小さい画面での倍率（[§3.125](verification/3.125.md)） |
 | `346_player_trait_effects` | 置き換え・照合・条件・売値・LLM への添え書き・人物欄・作成画面は成立。残るのは戦闘の効果と代償・ローカル LLM・買値・体力半分以下の条件。severity の扱いは未決（[§3.130](verification/3.130.md)） |
@@ -169,7 +169,7 @@
 | `402_party_inventory_transfer` | 成立（右クリックの装備・ドラッグ・宣言型の API）。残るのは会話の選択肢へ戻る（[§3.72](verification/3.72.md)） |
 | `403_npc_social_memory` | オフラインのみ（33件）。実機は `404_` の回と `323_` の関係の読み返しまで（[§2.78](verification/2.78.md) / [§3.44](verification/3.44.md)）。残るのは窓口への移し替え（[§3.113](verification/3.113.md)）と字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `404_party_talk` | 決着（実機6回。ロードの戻り・宣言型の API・話し手ごとの表情も）。残るのはレビューで直した9点（[§3.41](verification/3.41.md)）と字数切りの撤去（[§3.128](verification/3.128.md)） |
-| `405_regional_economy` | 成立（19 / 19、検品の移し替えも）。残るのは窓口への移し替え（[§3.113](verification/3.113.md)）と字数切りの撤去（[§3.128](verification/3.128.md)）・待つ間に別のセーブを開いた場合（[§3.185](verification/3.185.md)） |
+| `405_regional_economy` | 成立（19 / 19、検品の移し替えも）。残るのは窓口への移し替え（[§3.113](verification/3.113.md)）と字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `406_user_role_fix` | `136_` に取り込み済。Claude の店は成立（[§3.94](verification/3.94.md)） |
 | `407_npc_starting_equipment` | 成立（仲間3人・起動し直しても残る・保存の窓口も）。残るのは窓口への移し替え（[§3.113](verification/3.113.md)）と字数切りの撤去（[§3.128](verification/3.128.md)） |
 | `408_visual_changes_based_on_equipment` | 一通り成立（[§2.94](verification/2.94.md)） |

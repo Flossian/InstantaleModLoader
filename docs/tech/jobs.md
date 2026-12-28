@@ -185,5 +185,5 @@ for obj in gctuning.objects(lambda obj: isinstance(obj, MyClass)):       # 固�
 | 固定・解除・`objects()` はロックの中で実行する | 別のスレッドから同時に呼ばれると、数え漏れや、解除したはずの固定が残ることがある。フル GC の間はロックを保持しない |
 | `gc.callbacks` に関数を登録しない | 登録すると、すべての GC の前後に Python の関数が呼ばれ、そこで別のスレッドに切り替わる。上の「何もせずに 0 を返す」が起きやすくなる |
 
-OFF にするには `settings/loader.json` を `{"gc_tuning": false}` にする（[§3.2.5](load-order.md#325-通常は読み込まない-modデバッグモード)。次の注入から）。
+GUI の `実行` → `ガベージコレクション（GC）による停止を短縮する` で切り替える。値は `settings/loader.json` の `gc_tuning` に保存される（[§3.2.5](load-order.md#325-通常は読み込まない-modデバッグモード)。次の注入から）。
 検証は VERIFICATION.md [§3.156](../verification/3.156.md) と [§3.180](../verification/3.180.md)、検査は `test_gctuning.py`。

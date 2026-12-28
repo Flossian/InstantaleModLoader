@@ -90,6 +90,8 @@ While it is OFF they are still included in `listed` of `discover()`, so saving i
 
 #### Settings of the whole loader (`settings/loader.json`)
 
+`debug`, `log_rotate` and `gc_tuning` are switched from the `Run` menu of the GUI. Write the other items directly in the file.
+
 | Item | Behavior | Default |
 |---|---|---|
 | `debug` | Debug mode | OFF |
@@ -131,4 +133,4 @@ prices.adjust(owner, fn, temporary=True)        # adjustments. Several MODs can 
 Do not link MODs through a function stored in an attribute of `sys`.
 If the other MOD changes and the function is no longer called, no error is raised, so it goes undetected.
 
-<!-- ja-source: 0=da39a3ee5e 1=ae29a863af 2:3.2=7d35f7698b 3:3.2.1=796db1e421 4:3.2.2=c9f77dd8c1 5:3.2.4=c8cb69fd01 6:3.2.5=9960c4e489 7=324c00e549 8=03c7ab3fe6 9:3.3=a44d898757 10:3.3.1=7f74c72746 -->
+<!-- ja-source: 0=da39a3ee5e 1=ae29a863af 2:3.2=7d35f7698b 3:3.2.1=796db1e421 4:3.2.2=c9f77dd8c1 5:3.2.4=c8cb69fd01 6:3.2.5=9960c4e489 7=324c00e549 8=cbd763d632 9:3.3=a44d898757 10:3.3.1=7f74c72746 -->

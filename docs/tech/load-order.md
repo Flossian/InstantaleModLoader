@@ -90,6 +90,9 @@ OFF の間も `discover()` の `listed` には含まれるので、GUI で保存
 
 #### ローダ全体の設定（`settings/loader.json`）
 
+`debug`・`log_rotate`・`gc_tuning` は GUI の `実行` メニューから切り替える。
+ほかの項目はファイルに直接書く。
+
 | 項目 | 動作 | 既定 |
 |---|---|---|
 | `debug` | デバッグモード | OFF |

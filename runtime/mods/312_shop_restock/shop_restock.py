@@ -887,9 +887,16 @@ def apply(ctx):
         空にしたのは `orig` の手前なので、決着も投げ方に関わらず要る。
         付けないと、空にした店の控えが更新されないまま残り、
         次の来店でもまた空にすることになる（毎回まっさらな店になる）。
+        待つ間に別のセーブが開かれた回だけは決着させない。空にしたのは前のセーブの棚で、
+        控えに書くと、開いた先の棚は古いまま次の入れ替えが先へ延びる。
         """
         pending = store["pending"]
         store["pending"] = None
+        if isinstance(call.error, shopping.SaveChanged):
+            store["held"] = None
+            if pending is not None:
+                write("dropped: {}; the restock is not recorded".format(call.error))
+            return
         if pending is not None:
             # Clock が使えない場面で予約が取れないときはその場で決着させる。
             if not screen.schedule(lambda: verify(pending), VERIFY_DELAY):

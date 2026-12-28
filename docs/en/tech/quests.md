@@ -151,6 +151,7 @@ The processing that hides fields is applied first, so `brief` is not lost.
 
 - `make` waits for the LLM's answer, so call it from the thread of an action's `execute`. It returns None when the generation fails, when no quest was added, and when another save data was loaded while waiting (1.25.0)
 - The caller of `make` also creates `state.other_save(app)` before the call. If it returns a reason, leave with `Screen.busy_leave(app)` without recording or showing anything ([§5.4](state.md))
+- If another save data was loaded while waiting for the answer, the generation function raises `quest_generation.SaveChanged`, and the game does not write the quest. `after` is not called. The exception is caught by `make` and by the wrapper on `Find quests` (`クエストを探す`, `QuestSearchManager.execute`). Code that calls the generation function directly catches it itself (1.25.0)
 - `offer` is one per registering MOD (`owner`), and its registration is removed once applied. One older than `ttl` seconds (default 300) is discarded without being applied, and one line is written to the log
 - `difficulty` must be an int. Otherwise it is ignored with a WARN and only the instruction is applied
 - Arguments are passed in the form they were received (positional or keyword), and arguments that were not passed are not added (the default of `frames.replace_arg`)
@@ -159,4 +160,4 @@ The processing that hides fields is applied first, so `brief` is not lost.
 
 The test is `test_quest_generation.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=eba4a2c851 -->
+<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=866dca53a4 -->

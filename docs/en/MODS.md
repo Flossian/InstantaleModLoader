@@ -6885,7 +6885,7 @@ When a rival or a former companion blocks your way, each of the companions with 
 | Still resents it (theft, sabotage), or learned of the crime for the first time there | Fight beside you, leave |
 | Still resents it (robbery, killing) | Fight beside you, leave, take the other side (one companion at most) |
 
-Companions do not leave in battles with the usual bounty hunters or guards.
+Companions do not leave in battles with the usual bounty hunters or guards, or in quest battles.
 
 You can hire someone who left with a grievance again.
 However, that person decides whether to agree by their own personality and feelings.
@@ -6893,7 +6893,7 @@ After a refusal, the answer stays the same until something changes, such as aton
 
 "How companions react to your crimes" in the settings decides how far this goes.
 
-| Setting | They speak to you | They leave | They turn on you in a showdown |
+| Setting | They speak to you | They leave | They side with whoever blocks your way |
 |---|---|---|---|
 | Off | No | No | No |
 | May leave | Yes | Yes | No |
@@ -7006,7 +7006,7 @@ The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is crea
 
 - Setting "Chance the hunter is an existing adventurer (%)": extra requests for the talk and your companions' reactions each time an adventurer comes for you (several thousand tokens in total)
 - Setting "Outlaws for hire": about 3 requests (roughly 4,500 tokens in total) each time an outlaw is found
-- Setting "How companions react to your crimes": unless "Off", one conversation (roughly 6,000 tokens) each time a companion comes to talk, and 1 request (roughly 2,500 tokens) per showdown
+- Setting "How companions react to your crimes": unless "Off", one conversation (roughly 6,000 tokens) each time a companion comes to talk, and 1 request (roughly 2,500 tokens) each time a rival or the like blocks your way
 - Setting "Cellmates": about 3 requests (roughly 4,000 tokens in total) each time a cellmate appears
 
 ### `337_conversation_affinity`: Affinity changes through conversation

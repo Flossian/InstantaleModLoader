@@ -33,6 +33,9 @@
 - `offer` は1つの持ち主に1つ。置き直すと差し替える。当てたら（期限切れでも）下げる
 - 置いてから `ttl` 秒（既定 300）を過ぎた `offer` は当てずに捨て、1行残す（生成が走らずに残った印を次の別の生成へ持ち越さない）
 - 引数は受け取った形（位置かキーワード）のまま渡し、来ていない引数は足さない（`frames.replace_arg`）
+- 答えを待つ間に別のセーブが開かれたら（`state.other_save`）、`SaveChanged` を投げて打ち切る。
+  投げないと、ゲームは作った依頼を開いた先の世界へ元の id のまま書き込む。`after` は呼ばない。
+  受けるのは `make` と、「クエストを探す」（`SEARCH_TARGET`）の包み。受けないとゲームのクラッシュの記録に載る
 - `rewrite` と `after` が投げた例外は握って記録し、残りの MOD と `orig` は止めない
 - 登録した ctx が用済み（`ctx.superseded()`）なら当てない
 - ラッパーは、全 MOD の適用の後にローダが一番外側に1枚立てる（`gates.defer_outermost`・TECH.md §3.3.21）。MOD の適用の間に呼んだ `on` / `install` は包まない
@@ -46,6 +49,8 @@ import time
 from . import alive, frames, gates, graced_last, log, log_exc, state, ui, window_put
 
 TARGET = "scripts.llm.llm_manager_world_generate:random_quest_generator"
+#: 掲示板の「クエストを探す」。生成を直に呼ぶゲーム側の入り口。
+SEARCH_TARGET = "__main__:QuestSearchManager.execute"
 #: `random_quest_generator` の引数の並び（recon の signatures.json）。
 ARGS = ("world_overview", "settlement_name", "settlement_overview",
         "settlement_structure_description", "area_description", "quest_difficulty")
@@ -56,6 +61,10 @@ STORE_ATTR = "_instantale_quest_generation"
 _LOCK = threading.Lock()
 # 検査の `gates.reset_all()` で登録と包みの印を一緒に忘れる（偽の ctx を作り直す検査）。
 gates.track_install_attr(STORE_ATTR)
+
+
+class SaveChanged(RuntimeError):
+    """依頼の生成を待つ間に、別のセーブが開かれた。ゲームが依頼を書き込む前に打ち切る。"""
 
 
 def _store():
@@ -161,7 +170,7 @@ def make(app, owner, ctx, brief=None, difficulty=None, after=None, tag=None, wri
     """ゲームに依頼を1つ作らせ、増えた依頼の id（文字列）を返す。作れなければ None。
 
     LLM の返答を待つので、行動の `execute` のスレッドから呼ぶ。
-    待つ間に別のセーブが開かれたら（`state.other_save`）、増えた分は開いた先のセーブの依頼なので None を返す。
+    待つ間に別のセーブが開かれたら（`state.other_save`）None を返す。依頼は書き込まれない（`generate`）。
     呼ぶ側も待つ前に `state.other_save(app)` を作り、理由が返ったら記録も表示もせずに `Screen.busy_leave` で抜ける。
     """
     say = {"write": write}
@@ -175,6 +184,8 @@ def make(app, owner, ctx, brief=None, difficulty=None, after=None, tag=None, wri
     before, started = set(ui.quest_ids(app)), time.monotonic()
     try:
         display_cls(app).generate_random_quest()
+    except SaveChanged:
+        pass                    # 下で理由を記録して抜ける
     except Exception:
         ctx.log_exc("{}: generate_random_quest failed".format(tag))
         return None
@@ -230,6 +241,15 @@ def install(ctx, write=None):
     targets = [TARGET] + list(llm.language_targets(TARGET))
     for target in targets:
         ctx.wrap(target, required=False)(random_quest_generator)
+
+    def search(orig, self, *args, **kwargs):
+        try:
+            return orig(self, *args, **kwargs)
+        except SaveChanged as exc:
+            log("quest_generation: {}; the quest is dropped".format(exc))
+            return None
+
+    ctx.wrap(SEARCH_TARGET, required=False)(search)
     if write:
         write("quest_generation: the window was declared on {}".format(", ".join(targets)))
     return True
@@ -276,7 +296,11 @@ def generate(orig, args, kwargs):
             else:
                 _say(entry, "WARN {}: quest_difficulty was not passed; left untouched".format(entry["tag"]))
 
+    changed = state.other_save(ui.find_app())
     result = orig(*request.args, **request.kwargs)
+    reason = changed()
+    if reason:
+        raise SaveChanged("{} while the quest was being generated".format(reason))
     for owner, entry in offers:
         if entry["after"] is not None:
             _run(owner, entry, "after", entry["after"], result)

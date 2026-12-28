@@ -27,6 +27,7 @@ Each kind is a separate registration. `enter` / `leave` cannot be specified.
 - Do not modify the dict of the shop owner's belongings in the `after` of `ENTER`. If pricing on the main thread is iterating over the same dict, it raises `RuntimeError` (`dictionary changed size during iteration`). To modify it, use `before`, `LAY`, or `twin_windows.OPEN` ([§3.3.39](panels.md#3339-the-two-column-inventory-screen-twin_windows))
 - `LAY` is called from inside the `orig` of `ENTER`, for a shop opened for the first time or after restocking. It may not be called when trading starts
 - Items added in the `before` of `LAY` are visible to the `after` of every MOD (inspection and so on)
+- If another save data was loaded during a wait (`state.other_save` in [§5.4](state.md)), the processing is stopped after the `before` of `ENTER`, or before or after `LAY`, and the trade screen does not open. An `after` with `always=True` is still called, with `shopping.SaveChanged` in `call.error`. In that case, do not record or display anything in `after` (1.25.0)
 - A MOD that catches an exception from the `orig` of `ENTER` and changes the return value (`331_`), and MODs that stop or rerun the processing that generates a single item (`generate_item_in_shopping`), hook those functions themselves. When `331_` has caught an exception, both `call.error` and `call.result` are None
 
 The test is `test_window_c2.py`.
@@ -145,4 +146,4 @@ The result is `{"name", "stage", "ended", "by"}`, and `ended` indicates whether 
 
 The tests are `test_town_incidents.py` and `test_labor_overhaul.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=c944b4707e 2:3.3.34=76cd4c4c92 3:3.3.22=3dc1676380 4:3.3.44=54f623ae27 5:3.3.35=b212a1c3c7 6:3.3.32=646b3a760f -->
+<!-- ja-source: 0=da39a3ee5e 1=c944b4707e 2:3.3.34=14078ff250 3:3.3.22=3dc1676380 4:3.3.44=54f623ae27 5:3.3.35=b212a1c3c7 6:3.3.32=646b3a760f -->

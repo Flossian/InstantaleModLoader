@@ -27,6 +27,7 @@ shopping.on(owner, ctx, (shopping.LAY,), before=fn, after=fn, write=write)
 - `ENTER` の `after` で、店の所有者の持ち物の辞書を変更しない。メインスレッドの値付けが同じ辞書を走査していると、`RuntimeError`（`dictionary changed size during iteration`）になる。変更するなら `before`・`LAY`・`twin_windows.OPEN`（[§3.3.39](panels.md#3339-2列の持ち物の画面twin_windows)）を使う
 - `LAY` は、初めて開いた店や品揃えの入れ替えの後に、`ENTER` の `orig` の中から呼ばれる。売買を開始しても呼ばれないことがある
 - `LAY` の `before` で追加したアイテムは、全 MOD の `after`（検品など）から参照できる
+- 待機の間に別のセーブデータが読み込まれていたら（[§5.4](state.md) の `state.other_save`）、`ENTER` の `before` の後か `LAY` の前後で処理を打ち切り、売買画面を開かない。`always=True` の `after` は呼ばれ、`call.error` は `shopping.SaveChanged` になる。この場合、`after` では記録も表示も行わない（1.25.0）
 - `ENTER` の `orig` の例外を捕捉して戻り値を変える MOD（`331_`）と、アイテムを1つ生成する処理（`generate_item_in_shopping`）を止める・再実行する MOD は、自分でフックする。`331_` が例外を捕捉した場合、`call.error` と `call.result` はどちらも None になる
 
 検査は `test_window_c2.py`。

@@ -18,6 +18,7 @@ Clock を差し込み、次を確認する。
   周回     … 世界名だけの控えは見つけた時点の主人公へ移す。同じ世界で作り直した
              主人公の初めての来店は初回の扱い（前の主人公の控えを読まない）
   安全     … 主が引けない・日数が読めない場面では何もしない（品物は無事）
+  開き直し … 新しい品揃えを待つ間に別のセーブが開かれたら、売買画面を開かず、入れ替えた日も控えない
   傾向     … 入れ替えの頼み文に、窓口 `shop_lineup` の傾向の一文を入れる（`340_shop_lineup`）。
              誰も居なければ武器と防具を含めさせる。窓口が並べない種類を出したら、頼みの語彙・返ってきた品・雛形の作り直しから外す
 """
@@ -296,6 +297,7 @@ class FakeLLM:
 
     def __init__(self):
         self.asked = []
+        self.during = None
         self.reply = {"items": [
             {"item_name": "新作の短剣", "description": "短い剣。", "item_type": "weapon",
              "item_sub_type": "small_weapon", "value": 36,
@@ -314,6 +316,8 @@ class FakeLLM:
     def ask(self, ctx, manager_name, message, *, timeout, structure=None,
             max_tokens=None, label="llm", write=None):
         self.asked.append((manager_name, message, timeout))
+        if self.during is not None:
+            self.during()                # 返事を待つ間に起きること
         return self.reply
 
 
@@ -1090,6 +1094,32 @@ def main():
           len(owner.inventory) == 3
           and (state_file() or {}).get(OWNER_ID, {}).get("day") == 200,
           (owner.inventory, state_file()))
+
+    # -- 新しい品揃えを待つ間に、同じセーブを開き直した ----------------
+    # 前のセーブの棚を入れ替えても、開いた先の棚は古いまま。日付だけ控えると次の入れ替えが先へ延びる。
+    reset_state()
+    module, ctx = fresh_mod(new_stock=True)
+    app, owner, facility = make_world(
+        days=100, goods=("剣", "薬"), stock={"item_1": {"name": "剣"}, "item_2": {"name": "薬"}})
+    for entry, value in zip(facility.config["goods"], (30, 31)):
+        entry["value"] = value
+    manager = ShoppingStartManagerRemake(app)
+    shop(ctx, manager)                      # 初回（基準）
+    app.world.days_elapsed = 200
+    again, _owner, _facility = make_world(days=200, stock={"item_1": {}})
+    windows = []
+    opened = app.toggle_twin_inventory_window
+    app.toggle_twin_inventory_window = lambda *a, **k: windows.append(a) or opened(*a, **k)
+    LLM.during = lambda: setattr(app, "world", again.world)
+    try:
+        shop(ctx, manager)
+    finally:
+        LLM.during = None
+    check("**待つ間に開き直したら、売買画面を開かない**", windows == [], windows)
+    check("→ 入れ替えた日を控えない", (state_file() or {}).get(OWNER_ID, {}).get("day") == 100, state_file())
+    check("→ 開いた先の棚に触らず、空にする機能も止めない",
+          list(_owner.inventory) == ["item_1"] and "not recorded" in read_log(module)
+          and "not refilled" not in read_log(module), read_log(module))
 
     print("")
     if failures:

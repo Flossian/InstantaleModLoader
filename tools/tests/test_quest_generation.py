@@ -8,6 +8,7 @@
   形      … 位置で来ても名前で来ても、来た形のまま渡す。来ていない引数は足さない
   守り    … rewrite / after が投げても残りと orig は止めない。用済みの ctx の登録は当てない。int でない難易度は外す
   包み    … 1つの世代につき1枚。apply() の外の offer では包みを立てない
+  待つ間  … 答えを待つ間に別のセーブが開かれたら SaveChanged で打ち切り、ゲームに依頼を書き込ませない
   make    … ゲームに作らせて増えた依頼の id を返す。作れない・投げた・待つ間に別のセーブが開かれたら None で、offer を残さない
 """
 import os
@@ -165,20 +166,25 @@ print("[make]")
 app = types.SimpleNamespace(world=types.SimpleNamespace(quests={"9": "前からの依頼"}), key="世界×主人公")
 state.playthrough_key = lambda a: a.key
 ui.quest_ids = lambda a: list(a.world.quests)
+ui.find_app = lambda: app
 ctx = Ctx()
 ctx.log_exc = lambda what: lines.append("exc " + what)
 qg.install(ctx, write)
 hook = ctx.hooks[qg.TARGET]
 
 
-def board(during=None, add=("10",)):
+def board(during=None, add=("10",), waiting=None):
     """ゲームの掲示板。生成のプロンプトを通してから依頼を足す。"""
     class DisplayQuestChoice:
         def __init__(self, a):
             self.app = a
 
         def generate_random_quest(self):
-            hook(orig, *POS)
+            def answer(*args, **kwargs):
+                if waiting is not None:
+                    waiting()                   # 生成の答えを待つ間に起きること
+                return orig(*args, **kwargs)
+            hook(answer, *POS)
             if during is not None:
                 during()
             self.app.world.quests.update(dict.fromkeys(add, "新しい依頼"))
@@ -218,6 +224,32 @@ for label, during in (("別のセーブ", another_save), ("同じセーブの読
     board(during=during)
     check("待つ間に{}があれば、増えていても None".format(label), make() is None and "10" in app.world.quests)
     check("→ 理由を残す", any("nothing is recorded" in line for line in lines), lines)
+for label, waiting in (("別のセーブ", another_save), ("同じセーブの読み直し", same_save_again)):
+    board(waiting=waiting)
+    got = make(after=after.append)
+    check("**生成の答えを待つ間に{}があれば、依頼は書き込まれない**".format(label), got is None and "10" not in app.world.quests,
+          app.world.quests)
+    check("→ 理由を残し、例外としては記録しない", any("nothing is recorded" in line for line in lines)
+          and not any(line.startswith("exc ") for line in lines), lines)
+    check("→ after は呼ばず、offer も残さない", len(after) == 1 and not qg.pending("325"), after)
+    app.world = types.SimpleNamespace(quests={})
+    try:
+        hook(lambda *a, **k: waiting() or {}, *POS)
+    except qg.SaveChanged:
+        check("ゲーム自身の「クエストを探す」でも打ち切る（{}）".format(label), True)
+    else:
+        check("ゲーム自身の「クエストを探す」でも打ち切る（{}）".format(label), False)
+    app.key = "世界×主人公"
+    app.world = types.SimpleNamespace(quests={})
+    got = ctx.hooks[qg.SEARCH_TARGET](lambda self: hook(lambda *a, **k: waiting() or {}, *POS), object())
+    check("→ 「クエストを探す」の外へは投げない", got is None)
+    app.key = "世界×主人公"
+try:
+    ctx.hooks[qg.SEARCH_TARGET](lambda self: 1 / 0, object())
+except ZeroDivisionError:
+    check("「クエストを探す」のほかの例外はそのまま流す", True)
+else:
+    check("「クエストを探す」のほかの例外はそのまま流す", False)
 ui.cls_of = lambda name: None
 check("掲示板のクラスが無ければ None で、offer も置かない", make() is None and not qg.pending("325")
       and any("not available" in line for line in lines), lines)

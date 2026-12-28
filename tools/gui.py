@@ -65,6 +65,7 @@ import watcher                                   # noqa: E402
 import instantale_modloader as ml                # noqa: E402
 from instantale_modloader import config as C     # noqa: E402
 from instantale_modloader import drift as D      # noqa: E402
+from instantale_modloader import gctuning        # noqa: E402
 from instantale_modloader import i18n            # noqa: E402
 
 # 画面の文の訳。日本語の原文をキーに `tools/lang/<言語>.json` を引く（`modtool.t` と同じ表。TECH.md §5.17）。
@@ -1013,6 +1014,9 @@ class App(ttk.Frame):
         # 実体は debug と同じ
         # settings/loader.json だが、**読むのはローダではなく注入する側**（tools/logrotate.py）。
         self.log_rotate_var = tk.BooleanVar(value=True)
+        # フル GC の停止を縮めるか（TECH.md §5.19）。
+        # 控えを持たないのは log_rotate_var と同じ。読むのはローダで、効くのは次の注入から。
+        self.gc_tuning_var = tk.BooleanVar(value=True)
         # 注入は別スレッドで動くので、進捗はキュー越しに受け取ってメインスレッドの
         # after で描く（tkinter は他スレッドから触れない）。
         # 中身は文言が主で、"notes" だけ Release の一覧（`_check_notes`）。
@@ -1595,6 +1599,9 @@ class App(ttk.Frame):
         m_run.add_checkbutton(label=t("注入のたびにログを新しくする"),
                               variable=self.log_rotate_var,
                               command=self._toggle_log_rotate)
+        m_run.add_checkbutton(label=t("ガベージコレクション（GC）による停止を短縮する"),
+                              variable=self.gc_tuning_var,
+                              command=self._toggle_gc_tuning)
         bar.add_cascade(label=t("実行"), menu=m_run)
 
         # 更新の直後に出る窓（`_check_notes`）を閉じた後で、もう一度読むための口。
@@ -1715,6 +1722,7 @@ class App(ttk.Frame):
         # **GUI で覚えない**のが要点で、環境変数や logrotate.py の既定値でも変わるため、
         # こちらで持つと実際と食い違う。
         self.log_rotate_var.set(logrotate.enabled())
+        self.gc_tuning_var.set(gctuning.enabled(RUNTIME_DIR))
         self.settings = C.load_store(RUNTIME_DIR)
         self.status = read_status()
         selected = self.tree.selection()
@@ -2240,6 +2248,29 @@ class App(ttk.Frame):
             self._set_status(t("注入のたびにログを新しくします"))
         else:
             self._set_status(t("ログを追記し続けます"))
+
+    def _toggle_gc_tuning(self) -> None:
+        """フル GC の停止を縮めるか（TECH.md §5.19）を切り替える。
+
+        書き先はデバッグモードと同じ `settings/loader.json`。
+        MOD の構成とは無関係なので、未保存の並びには触らない（`_toggle_log_rotate` と同じ）。
+        """
+        want = bool(self.gc_tuning_var.get())
+        try:
+            flags = C.load_flags_for_write(RUNTIME_DIR)
+            flags[gctuning.FLAG] = want
+            C.save_flags(RUNTIME_DIR, flags)
+        except Exception as exc:
+            # 書けなかったのにチェックだけ動いた状態にしない。
+            self.gc_tuning_var.set(gctuning.enabled(RUNTIME_DIR))
+            messagebox.showerror(t("設定を保存できませんでした"),
+                                 f"{type(exc).__name__}: {exc}")
+            return
+
+        if want:
+            self._set_status(t("GC による停止を短縮します。次の注入から効きます"))
+        else:
+            self._set_status(t("GC をゲームの既定の動作のままにします。次の注入から効きます"))
 
     def save(self) -> None:
         try:

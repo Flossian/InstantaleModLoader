@@ -185,7 +185,7 @@ While a world is open, the objects are frozen again about 2 seconds later.
 | Freezing, unfreezing and `objects()` run inside a lock | When called from several threads at once, objects could be missed or remain frozen after an unfreeze. The lock is not held during the full GC |
 | No function is registered in `gc.callbacks` | If one were, a Python function would be called before and after every GC, and execution would switch to another thread there, making the "does nothing and returns 0" case above more likely |
 
-To turn it OFF, set `settings/loader.json` to `{"gc_tuning": false}` ([§3.2.5](load-order.md#325-mods-that-are-normally-not-loaded-debug-mode). From the next injection).
+Switch it in the GUI with `Run` → `Shorten Garbage Collection (GC) Pauses`. The value is stored in `gc_tuning` of `settings/loader.json` ([§3.2.5](load-order.md#325-mods-that-are-normally-not-loaded-debug-mode). From the next injection).
 The verification is in VERIFICATION.md [§3.156](../../verification/3.156.md) / [§3.180](../../verification/3.180.md), and the test is `test_gctuning.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=7252a66920 2:5.5=0860cb2cd0 3:5.12=c0359e4801 4=9623c5c121 5=b5939c8aab 6=ec44676604 7=ba08f3cefd 8:5.19=912740ec72 9=e81232b91f -->
+<!-- ja-source: 0=da39a3ee5e 1=7252a66920 2:5.5=0860cb2cd0 3:5.12=c0359e4801 4=9623c5c121 5=b5939c8aab 6=ec44676604 7=ba08f3cefd 8:5.19=912740ec72 9=b2b9d64049 -->

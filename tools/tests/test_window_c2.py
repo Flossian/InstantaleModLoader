@@ -316,6 +316,57 @@ check("投げた回も外側では None が返る", ctx.hooks[ENTER_TARGET](fail
 check("前後の処理は 331 の外側で、握った後の None を見る",
       seen == ["312 before", "331 swallowed", ("312 after", None, None), ("405 after", None, None)], seen)
 
+print("[待つ間に別のセーブが開かれた]")
+
+
+def reload_save(manager):
+    manager.app.world = object()
+
+
+for label, where in (("ENTER の before", "before"), ("LAY の after", "after"), ("LAY の orig（ゲームの品の生成）", "orig")):
+    ctx = fresh()
+    seen = []
+    app = App()
+    app.world = object()
+    manager = Manager(app)
+
+    def held(call):
+        seen.append("held")
+        if where == "before":
+            reload_save(call.obj)
+        return "mark"
+
+    shopping.on("405", ctx, (shopping.ENTER,), before=held, always=True,
+                after=lambda call: seen.append(("closed", call.memo, type(call.error).__name__)))
+    shopping.on("341", ctx, (shopping.ENTER,), after=lambda call: seen.append("341 after"))
+    shopping.on("405", ctx, (shopping.LAY,),
+                after=lambda call: reload_save(call.obj) if where == "after" else None)
+
+    def lay_goods(self, owner, tier):
+        if where == "orig":
+            reload_save(self)
+
+    def execute_shop(self):
+        seen.append("orig")
+        try:
+            ctx.hooks[LAY_TARGET](lay_goods, self, Owner(), 1)
+        except Exception:                   # 握られても売買画面まで進まない
+            seen.append("swallowed")
+        seen.append("window")
+
+    result = ctx.hooks[ENTER_TARGET](execute_shop, manager)
+    check("**{}で待つ間なら、売買画面を開かない**".format(label), result is None and "window" not in seen
+          and "swallowed" not in seen, seen)
+    check("→ 後始末（always=True）だけは来る", seen[-1] == ("closed", "mark", "SaveChanged") and "341 after" not in seen, seen)
+    check("→ before の間なら、ゲームの処理を始めない", ("orig" in seen) == (where != "before"), seen)
+
+    # 開いた先で売買を始めた回は、ふつうに開く
+    seen.clear()
+    where = "none"
+    ctx.hooks[ENTER_TARGET](execute_shop, manager)
+    check("→ 次の売買は開く", "window" in seen and "341 after" in seen, seen)
+shopping.reset()
+
 print("[種類の誤り]")
 try:
     shopping.on("x", Ctx(), ("open",), before=lambda call: None)

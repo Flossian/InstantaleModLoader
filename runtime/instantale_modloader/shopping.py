@@ -25,6 +25,8 @@
   `ENTER` の `after` で主の持ち物の辞書に触ると、メインスレッドの値付けが辞書を回している最中と重なって落ちる
   （触るなら `before`・`LAY`、または売買画面を開く手前の `toggle_twin_inventory_window`）
 - `ENTER` の `before` は止めてもよい（判定が届くまで待つなど）。`orig` も後の MOD もその間待つ
+- 待つ間に別のセーブが開かれたら（`state.other_save`）、`ENTER` の `before` の後か `LAY` の前後で打ち切り、
+  売買画面を開かずに None を返す。`always=True` の `after` は来る（`call.error` は `SaveChanged`）
 - `LAY` は `ENTER` の `orig` の中から来る（初めて開いた店・312 の入れ替えの後）。来ない回もある。
   `before` で足した品は、全部の `after`（検品など）が見る
 - 前後の処理は引数も戻り値も変えない。`always=True` の `after` は `orig` が投げても来る（`call.error`）
@@ -42,7 +44,9 @@
 
 切った MOD の登録は、登録した ctx が用済みになった時点で呼ばれなくなる（`gates.alive`）。
 """
-from . import frames, gates
+import threading
+
+from . import frames, gates, log, state
 
 ENTER = "enter"
 LAY = "lay"
@@ -63,6 +67,23 @@ LAY_ARGS = ("shop_owner_instance", "next_tier")
 #: 外側に立てれば、注入の何回目でも並びが同じになる。`LAY` も同じ立て方にそろえる。
 GATES = {kind: gates.Gate("shopping." + kind, TARGETS[kind], "_instantale_shopping_" + kind, outermost=True)
          for kind in KINDS}
+
+
+class SaveChanged(BaseException):
+    """売買を始める処理の間に、別のセーブが開かれた。`ENTER` の包みが受け、外へは出さない。
+
+    ゲームや MOD の `except Exception` に握られて売買画面まで進まないよう、`Exception` の子にしない。
+    """
+
+
+#: このスレッドで進んでいる `ENTER` の、セーブが替わったかを返す関数（`LAY` が見る）。
+_ACTIVE = threading.local()
+
+
+def _stop_if_changed(changed):
+    reason = changed() if changed is not None else None
+    if reason:
+        raise SaveChanged(reason)
 
 
 def _kinds_of(kinds):
@@ -137,7 +158,25 @@ def _wrapper(kind):
             extra["owner"] = frames.arg(args, kwargs, "shop_owner_instance", LAY_ARGS)
             extra["tier"] = frames.arg(args, kwargs, "next_tier", LAY_ARGS)
         call = gates.Call(kind, self, args, kwargs, app=app, label=label, **extra)
-        return gate.run(call, lambda: orig(self, *args, **kwargs))
+        outer = getattr(_ACTIVE, "changed", None)
+        changed = state.other_save(app) if kind == ENTER else outer
+
+        def invoke():
+            _stop_if_changed(changed)
+            return orig(self, *args, **kwargs)
+
+        if kind == LAY:
+            result = gate.run(call, invoke)
+            _stop_if_changed(changed)
+            return result
+        _ACTIVE.changed = changed
+        try:
+            return gate.run(call, invoke)
+        except SaveChanged as exc:
+            log("shopping: {} while the shop was being prepared; the trade window is not opened".format(exc))
+            return None
+        finally:
+            _ACTIVE.changed = outer
     return shopping
 
 

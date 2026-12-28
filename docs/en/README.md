@@ -181,6 +181,7 @@ If you are asked to collect logs, turn on `Run` → `Debug Mode` and reproduce t
 | Open Log Folder / Open MOD Records Folder | `Run` | Opens `out\` / `state\` |
 | Debug Mode | `Run` | Also lists and loads the measurement MODs (`2xx`) and the MODs whose fix the game has taken in. Off by default |
 | Start Fresh Logs on Each Injection | `Run` | Keeps only one previous generation of logs. On by default. Turn it off when you want logs across several play sessions |
+| Shorten Garbage Collection (GC) Pauses | `Run` | The game stops while Python's GC (which reclaims memory no longer in use) runs. This excludes what remains in memory after a save is loaded from later GCs, so each stop is shorter. On by default. Takes effect from the next injection |
 | Save | `File` (Ctrl+S) | Writes the order and the on/off state |
 | Add MOD… | `File` (Ctrl+O) | Copies it to `runtime\mods\` and adds it to the end of the list |
 | Reload | `File` (F5) | Use it after touching the folder directly |
@@ -201,4 +202,4 @@ If you are asked to collect logs, turn on `Run` → `Debug Mode` and reproduce t
 `tools\rebalance_saved_bgm.py`, which fixes the BGM imbalance of existing saves, is the only tool that rewrites save files directly.
 By default it only shows the result without writing, and it makes a backup when it does write.
 
-<!-- ja-source: 0=da39a3ee5e 1=2608037bcd 2:1=24ef166802 3:2=2d86c785a9 4:2.1=03faed9446 5:2.2=f193f7f13e 6:2.3=0fd9b0c92f 7:2.4=c035fbe467 8:2.5=82c306e0cb 9:3=51802ed089 10:4=792aff4b56 11:4.1=4b32f737fa 12:4.2=377fa52344 13:4.3=e6823a1964 14:5=e53e326b73 15:5.1=41574e7584 16:5.2=6a4ccb8d3e -->
+<!-- ja-source: 0=da39a3ee5e 1=2608037bcd 2:1=24ef166802 3:2=2d86c785a9 4:2.1=03faed9446 5:2.2=f193f7f13e 6:2.3=0fd9b0c92f 7:2.4=c035fbe467 8:2.5=82c306e0cb 9:3=51802ed089 10:4=792aff4b56 11:4.1=4b32f737fa 12:4.2=377fa52344 13:4.3=e6823a1964 14:5=e53e326b73 15:5.1=04450ab18d 16:5.2=6a4ccb8d3e -->

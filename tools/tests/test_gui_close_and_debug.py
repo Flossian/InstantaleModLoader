@@ -6,6 +6,7 @@
   閉じる     … 最大化のまま開いて閉じても、gui.json に残る寸法は普通の大きさ（描く前の 1x1 ではない）
   デバッグ   … 未保存の編集があるとき、キャンセルと保存の失敗では切り替えず、一覧も作り直さない
                （作り直すと編集が消える）。保存できれば切り替える
+  GC         … 入切を `gc_tuning` に書き、ほかの項目を消さない。書けなければチェックを今の値へ戻す
 
 `App` の関数を偽の self に当てて呼ぶ。ダイアログ・設定ファイル・窓は差し替える。
 """
@@ -132,6 +133,44 @@ check("保存できれば切り替えて作り直す",
 calls, fake = toggle(False, True)
 check("「いいえ」は編集を捨てて切り替える",
       calls["reload"] == 1 and calls["flags"] == [{"debug": True}], calls)
+
+
+# ---------------------------------------------------------------- GC
+print("[GC] 入切を loader.json に書く")
+
+
+def toggle_gc(want, stored, broken=False):
+    """`_toggle_gc_tuning` を呼ぶ。`stored` は書く前の loader.json、`broken` は読めない場合。"""
+    written, shown, errors = [], [], []
+    fake = types.SimpleNamespace(gc_tuning_var=FakeVar(want), _set_status=shown.append)
+
+    def load(_dir):
+        if broken:
+            raise ValueError("broken")
+        return dict(stored)
+
+    saved = (gui.C, gui.gctuning.enabled, gui.messagebox.showerror)
+    # 本物の settings/loader.json は書かない
+    gui.C = types.SimpleNamespace(load_flags_for_write=load, save_flags=lambda _d, flags: written.append(dict(flags)))
+    gui.gctuning.enabled = lambda _d: stored.get("gc_tuning", True)
+    gui.messagebox.showerror = lambda *a, **k: errors.append(a)
+    try:
+        gui.App._toggle_gc_tuning(fake)
+    finally:
+        gui.C, gui.gctuning.enabled, gui.messagebox.showerror = saved
+    return written, shown, errors, fake
+
+
+written, shown, errors, fake = toggle_gc(False, {"debug": True, "log_rotate": False})
+check("切ると false を書き、ほかの項目は残す",
+      written == [{"debug": True, "log_rotate": False, "gc_tuning": False}] and not errors, written)
+check("切ったことを状態表示に出す", len(shown) == 1, shown)
+written, on_text, errors, fake = toggle_gc(True, {"gc_tuning": False})
+check("入れると true を書く", written == [{"gc_tuning": True}] and not errors, written)
+check("入と切で状態表示の文が違う", on_text != shown, on_text)
+written, shown, errors, fake = toggle_gc(False, {"gc_tuning": True}, broken=True)
+check("**loader.json が読めなければ書かず、チェックを今の値へ戻して知らせる**",
+      not written and len(errors) == 1 and fake.gc_tuning_var.get() is True and not shown, (written, errors, shown))
 
 
 # ---------------------------------------------------------------- 専用の設定画面
