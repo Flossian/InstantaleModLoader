@@ -3,14 +3,14 @@
   "api": 1,
   "kind": "fix",
   "name": {
-    "en": "Item effect rebalance",
-    "ja": "アイテム効果の調整"
+    "en": "Item effect rebalance, usable on companions",
+    "ja": "アイテム効果の調整と、仲間への使用"
   },
   "description": {
-    "en": "Reworks what items do, one category at a time. This version covers healing items: food and drink restore stamina, medicine restores a share of max HP, potions restore a quarter of that, cure ailments and grant a buff until the date changes, herbs and mushrooms shift HP and stamina by amounts rolled when the item is made. No stamina cost",
-    "ja": "アイテムの効果を分類ごとに作り直す。この版は回復アイテム。食料・飲み物はスタミナ回復、医薬品は最大 HP の割合で回復、ポーションはその 1/4 と状態異常の解除、日付が変わるまでのバフ、薬草・きのこは、品を作った時点で決まる幅で HP とスタミナが増減。スタミナ消費は無し"
+    "en": "Reworks what items do, one category at a time. This version covers healing items: food and drink restore stamina, medicine restores a share of max HP, potions restore a quarter of that, cure ailments and grant a buff until the date changes, herbs and mushrooms shift HP and stamina by amounts rolled when the item is made. No stamina cost. Ally in the right-click menu uses the item on a companion traveling with you",
+    "ja": "アイテムの効果を分類ごとに作り直す。この版は回復アイテム。食料・飲み物はスタミナ回復、医薬品は最大 HP の割合で回復、ポーションはその 1/4 と状態異常の解除、日付が変わるまでのバフ、薬草・きのこは、品を作った時点で決まる幅で HP とスタミナが増減。スタミナ消費は無し。右クリックの「仲間」で、同行中の仲間にも使える"
   },
-  "version": "9",
+  "version": "10",
   "author": "R01/Flossian",
   "after": [
     "129_balance_item_price"

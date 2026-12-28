@@ -193,6 +193,8 @@ The right-click `消費` calls `ItemPopupMenu.on_consume_item` → `Item.consume
 - After the item is removed from the belongings, `save_game` runs before `consume_item` returns. Changing the character's values after `consume_item` returns leaves a save where only the item has decreased
 - The item is removed about 1 second after the text appears
 - Using a healing item does not call `on_use_item` / `ItemUseManager`
+- The right-click menu (`ItemPopupMenu`) is a child of the HUD, not of the inventory window
+- The game registers `on_global_touch` on the `on_touch_down` of `Window`. A press outside the rectangle of the menu removes the menu before the press reaches a button. When adding a button to the menu, enlarge the rectangle as well
 
 #### Item pictures
 
@@ -388,4 +390,4 @@ Results of this formula:
 - How the product's rarity is decided. It sometimes differs from both the rarity in the LLM response and the highest material rarity (a byproduct has the rarity in the response)
 - Whether a Dex modifier from equipment (the value a MOD adds when the ability value is read) is included in the multiplier
 
-<!-- ja-source: 0=da39a3ee5e 1=96ed189ed2 2:2.13=58e5f56b47 3=b2433a92b7 4=6b40aa87be 5=0887f95da6 6=dfc8890a3c 7:2.13.2=64f2980afd 8=c484a00113 9=1a8b003b22 10=5de4030e3c 11=bd322becbc 12=c434075a37 13=1d110fd7b8 14=32732d23ae 15:2.13.3=20b376d8c3 16=310e2d3fd2 17=172cceb6da 18=bf158d855d 19=db520fab38 20:2.13.4=3cf87acf4f 21=3e1400c4bb 22=a28d628124 23=09fad24098 24:2.14=61a8993863 25:2.14.1=803075dcd2 26:2.14.2=f9f15caf2f 27=593d09d7f5 28=d8717aac65 29=cd36d5a490 30=775a3d0fc7 -->
+<!-- ja-source: 0=da39a3ee5e 1=96ed189ed2 2:2.13=58e5f56b47 3=b2433a92b7 4=6b40aa87be 5=0887f95da6 6=dfc8890a3c 7:2.13.2=64f2980afd 8=c484a00113 9=1a8b003b22 10=5de4030e3c 11=bd322becbc 12=c434075a37 13=3a3b1b792a 14=32732d23ae 15:2.13.3=20b376d8c3 16=310e2d3fd2 17=172cceb6da 18=bf158d855d 19=db520fab38 20:2.13.4=3cf87acf4f 21=3e1400c4bb 22=a28d628124 23=09fad24098 24:2.14=61a8993863 25:2.14.1=803075dcd2 26:2.14.2=f9f15caf2f 27=593d09d7f5 28=d8717aac65 29=cd36d5a490 30=775a3d0fc7 -->

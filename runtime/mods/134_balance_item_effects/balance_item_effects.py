@@ -11,6 +11,7 @@
 | --- | --- |
 | `healing.py` | 回復アイテム（`healing_item` / `consumable` の食料・飲み物・医薬品・ポーション・薬草・きのこ） |
 | `buffs.py` | ポーションのバフ（種類の決め方・量・効いている1件） |
+| `party.py` / `menu.py` | 使う相手に仲間を選ぶ（右クリックのメニュー） |
 
 ## 回復アイテム
 
@@ -90,6 +91,16 @@ HP は**最大 HP に対する割合**で書く（`回復: 25%`）。
 状態異常の入れ物（`Character.status`）に入れないのは、ゲームが手番ごとに数を減らして消し、
 その説明を戦闘のプロンプトに渡すため。
 いま効いているバフの名前は、人物欄の健康状態の箱に出す（ローダの窓口 `sheet_text` の `STATUS`。描くのは `121_`）。
+
+## 仲間に使う
+
+品は持ち主（主人公）の持ち物から減り、効き目は使う相手に付く。
+相手は `party.py` が選び、`consume_item` が受け取る。選ばれていなければ持ち主が使う。
+割合の回復・上限・状態異常・バフは、どれも相手の値で決める。
+この MOD が効き方を決めない品（巻物・細分の無い品）には、「仲間」を出さない。
+
+使った品は、消えるまで1秒ほど持ち物に残る（GAME.md §2.13.2）。
+その間にもう一度使うと1つの品が2回効くので、使っている途中の品の2回目は通さない。
 """
 
 import threading
@@ -97,7 +108,7 @@ import threading
 from instantale_modloader import (abilities, battle_effects, durations, frames, i18n, items, loads, saving,
                                   sheet_text, state, text_filters, ui)
 
-from . import buffs, healing
+from . import buffs, healing, party
 
 #: 画面に出す文の訳（`lang/<言語>.json`。TECH.md §5.17）。
 t = i18n.translator(__file__)
@@ -165,6 +176,7 @@ def forget_unsaved():
 # 値は日本語の原文で、表示言語の文は `t()` で引く（英語は lang/en.json）。
 TEXTS = {
     "consumed": i18n.mark("{name}を消費した。"),
+    "used_on": i18n.mark("{target}に{name}を使った。"),
     "stamina_up": i18n.mark("スタミナが{n}回復した。"),
     "stamina_down": i18n.mark("スタミナが{n}減った。"),
     "hp_up": i18n.mark("HPが{n}回復した。"),
@@ -305,8 +317,10 @@ def drop_expired(app):
     return [(who, entry) for who, entry in gone if isinstance(entry, dict) and entry.get("kind") in buffs.KINDS]
 
 
-def compose(item_name, planned, clear, buff=None, lost=None):
-    parts = [t(TEXTS["consumed"], name=item_name)]
+def compose(item_name, planned, clear, buff=None, lost=None, target=None):
+    """使ったときの1行。`target` は使う相手の名前（持ち主が自分で使うなら None）。"""
+    parts = [t(TEXTS["used_on"], target=target, name=item_name) if target
+             else t(TEXTS["consumed"], name=item_name)]
     if planned["stamina"] > 0:
         parts.append(t(TEXTS["stamina_up"], n=planned["stamina"]))
     elif planned["stamina"] < 0:
@@ -347,6 +361,8 @@ def apply(ctx):
     # 同じスレッドで走っている `consume_item` の控え。
     # `add_text` の差し替えは、この控えを持つスレッドの、品の名前を含む最初の1行だけ。
     active = {}
+    # いま `consume_item` を通っている品。{スレッド: 品}
+    using, using_lock = {}, threading.Lock()
     # `回復` を 0 にしている間の控え。{スレッド: Silenced}。間にゲームが保存したら元の値で保存させる（`save_game`）
     silenced = {}
 
@@ -393,7 +409,12 @@ def apply(ctx):
         if dropped:
             write("load: unsaved buffs of {} dropped".format(dropped))
 
-    loads.on(mod_owner, ctx, (loads.WORLD,), after=world_init, write=write)
+    def in_use(item):
+        return any(one is item for one in list(using.values()))
+
+    chosen = party.Party(ctx, note, lambda item: rework_one(item, "use_on"), in_use)
+    loads.on(mod_owner, ctx, (loads.WORLD,), before=chosen.drop, after=world_init, write=write)
+    loads.on(mod_owner, ctx, (loads.TITLE,), before=chosen.drop, write=write)
 
     # ---- 品を作り直す --------------------------------------------------
     def rework_one(item, why, rng=None):
@@ -449,6 +470,21 @@ def apply(ctx):
         kind = kind_of(item_instance)
         if kind is None:
             return orig(self, *args, **kwargs)
+        ident = threading.get_ident()
+        with using_lock:
+            again = in_use(item_instance)
+            if not again:
+                using[ident] = item_instance
+        if again:
+            note("already in use: {}".format(name_of(item_instance)))
+            return None
+        try:
+            return consume_on(orig, self, item_instance, kind, args, kwargs)
+        finally:
+            using.pop(ident, None)
+
+    def consume_on(orig, self, item_instance, kind, args, kwargs):
+        """本体に品だけを減らさせ、効き目は使う相手に付ける。"""
         field, attributes = healing.read_item(item_instance)
         # 作り直し済みの品は `rework_one` の中で何もしない（前の版の鍵の片付けだけが走る）
         rework_one(item_instance, "consume")
@@ -457,19 +493,24 @@ def apply(ctx):
         owner = field("obtainer")
         if owner is None:
             owner = frames.attr(app, "player", None)
+        # 品は持ち主（`owner`）から減り、効き目は使う相手（`target`）に付く。選ばれていなければ同じ人。
+        target = chosen.take(item_instance)
+        if target is None:
+            target = owner
         # 割合で書かれた HP は、使う人の最大 HP から量に直す。
-        hp_delta, stamina_delta, clear = effect_of(item_instance, owner)
-        keep = () if POTION_CLEARS_BUFFS else battle_effects.boons(app, owner)
-        planned = healing.plan(owner, hp_delta, stamina_delta, clear, keep)
+        hp_delta, stamina_delta, clear = effect_of(item_instance, target)
+        keep = () if POTION_CLEARS_BUFFS else battle_effects.boons(app, target)
+        planned = healing.plan(target, hp_delta, stamina_delta, clear, keep)
         item_name = frames.text_of(item_instance, "name") or ""
         buff = buff_of(item_instance)
-        if buff and (abilities.holder_key(app, owner) is None or ACTIVE.bucket(app)[1] is None):
+        if buff and (abilities.holder_key(app, target) is None or ACTIVE.bucket(app)[1] is None):
             buff = None         # 誰に付けるか、どの周回かが分からない。付いたと書かない
         if buff and ui.game_day(app) is None:
             note("WARN: no game day; buff {} of {} not added".format(buff, name_of(item_instance)))
             buff = None         # 切れる日が決まらない
         ticket = {"name": item_name, "shown": False, "settled": False,
-                  "text": compose(item_name, planned, clear, buff, active_buff(app, owner))}
+                  "text": compose(item_name, planned, clear, buff, active_buff(app, target),
+                                  None if target is owner else frames.text_of(target, "name"))}
         before = healing.inventory_size(owner)
 
         def held():
@@ -488,9 +529,9 @@ def apply(ctx):
 
         def reflect():
             ticket["settled"] = True
-            healing.commit(owner, planned, keep)
+            healing.commit(target, planned, keep)
             if buff:
-                put_buff(app, owner, buff, item_name)
+                put_buff(app, target, buff, item_name)
 
         ticket["settle"] = settle
 
@@ -520,9 +561,10 @@ def apply(ctx):
         if not ticket["settled"]:
             reflect()
         store["consumed"] += 1
-        note("consumed {} kind={} planned={} buff={} owner={}".format(
+        note("consumed {} kind={} planned={} buff={} owner={}{}".format(
             name_of(item_instance), kind, planned, buff,
-            frames.short(frames.attr(owner, "name", ""), 30)))
+            frames.short(frames.attr(owner, "name", ""), 30),
+            "" if target is owner else " used_on={}".format(frames.short(frames.attr(target, "name", ""), 30))))
         if not ticket["shown"]:
             # 本体が1行も出さなかった（版が変わった等）。こちらで出す。
             adder = frames.attr(app, "add_text", None)

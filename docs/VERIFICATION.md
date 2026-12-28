@@ -78,7 +78,7 @@
 | `131_sharp_portrait` | NPC・敵・背景の画像が荒くされ、敵が透け、顔の検出も外れる | 立ち絵・敵・背景の通し・敵の背景抜き・YuNet は成立。人間の敵の色調と戦闘画面の倍率は衛兵戦で成立。残るのは闘技場の相手・誤検出率・フラグがスレッドを跨がないこと | [§3.43](verification/3.43.md) / [§2.80](verification/2.80.md) |
 | `132_npc_variety` | NPC の外見・性格・経歴が役職の型で埋まる | 決着（役職の型の語 59% → 10%）。必須施設以外の主の種（版7）は送信の試しと実機の町2つで成立。裏の顔・ワールドに合わせた句と住人の種類（版8）は実機・ローカル LLM・一括生成で成立。平穏な来歴・最初の町に付く因縁・町の人物を1人ずつ書き直す機能は実機（ローカル LLM）で成立。残るのは、1人ずつの書き直しのクラウドと英語の世界での実機 | [§3.47](verification/3.47.md) / [§3.77](verification/3.77.md) / [§3.93](verification/3.93.md) / [§3.159](verification/3.159.md) / [§3.178](verification/3.178.md) |
 | `133_ui_area_difficulty` | 移動先に難易度帯を添える | 決着。残るのは町の名前の差し替え（狙って起こせない。[§3.133](verification/3.133.md)） | [§3.49](verification/3.49.md) |
-| `134_balance_item_effects` | 回復アイテムが一律でスタミナを払う | 成立 | [§3.51](verification/3.51.md) |
+| `134_balance_item_effects` | 回復アイテムが一律でスタミナを払う | 成立。仲間に使う経路（版10）も実機で成立（[§3.187](verification/3.187.md)） | [§3.51](verification/3.51.md) |
 | `135_fix_inn_button_order` | 宿屋だけ `出る` が先頭（GAME.md §2.2） | 成立（6回とも並べ直し、OFF にすると戻る）。店・部屋選び・活動の並びが変わらないことはオフラインのみ | - |
 | `136_cloud_model_override` | 一覧に無いクラウドのモデルを選べない | Luna・Sonnet 5.5・Haiku 5.5・キャッシュ・町の生成は成立、Opus 5.5 / Haiku 4.5 は疎通。user の補い（元の `406_`）は Claude と Gemini で成立。途中で切れた返答の送り直し（版12）は実機で成立。残るのは Astra と英語の札 | [§3.71](verification/3.71.md) |
 | `137_fix_npc_skill_uses` | 使い切ったスキルを使い続ける | 使い切りを隠すのは成立。残るのは重ねがけ止めと審判の途中の保存（[§3.133](verification/3.133.md)） | [§3.77](verification/3.77.md) / [§3.88](verification/3.88.md) |
@@ -464,6 +464,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.184 ライバル冒険者（`354_`）](verification/3.184.md)
 - [3.185 v1.24.2 から v1.25.0 までのコードレビューで直したもの](verification/3.185.md)
 - [3.186 会話中の停止: 下絵の渡し方（`343_`）と、本文の描画の重さ](verification/3.186.md)
+- [3.187 回復アイテムを仲間に使う（`134_` 版10）](verification/3.187.md)
 <!-- verification-index: end -->
 
 ---
