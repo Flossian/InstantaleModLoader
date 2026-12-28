@@ -3,7 +3,7 @@
 
 左が地図、右が選んだ街の詳細。道・名前・現在地はこの画面で絵の上に重ねる。
 自分で用意した絵では「位置を直す」を押している間、街をドラッグして動かせる。動かすたびに `on_save(data)` を呼ぶ。
-自動で作った絵では、街の位置は絵と一緒に決まっているので動かさず、代わりに「作り直す」を出す。
+自動で作った絵では、街の位置は絵と一緒に決まっているので動かさず、代わりに「デザイン」と「作り直す」を出す。
 """
 import os
 
@@ -18,9 +18,11 @@ HINT_EDIT = "街をドラッグして位置を合わせる。離すと保存"
 HINT_UNPLACED = "位置を決めていない街が {count} ある。「位置を直す」で地図に置く"
 HINT_MISSING = "地図に無い街が {count} ある。「作り直す」で描き直す"
 EDIT, DONE = "位置を直す", "終わる"
+DESIGN, DESIGN_NOTE = "デザイン", "街の並びはそのままで、描き方だけを替える"
 REMAKE, REMAKE_SURE, FOLDER = "作り直す", "もう一度押すと作り直す", "画像フォルダを開く"
 BUSY = "地図を作成中…"
 BUSY_LONG = "地図を作成中…\n\nAI が世界に合う絵を選び、それを並べて描く。\n閉じて待ってもよい。できあがると、この画面に表示される"
+DRAWING = "「{design}」で描画中…"
 FAILED = "地図を作れなかった。「作り直す」でもう一度試せる"
 UNREADABLE = "{name} を読めなかった。\n\n「画像フォルダを開く」で絵を差し替えるか消して、地図を開き直す"
 BROKEN = "map.json を読めなかった。書き間違いを直して、地図を開き直す"
@@ -29,6 +31,7 @@ SURE_SECONDS = 4
 
 #: 道の点線と、その縁。明るい絵の上と、暗い絵の上。
 ROADS = {False: ((0.24, 0.14, 0.08, 0.95), (0.96, 0.9, 0.76, 0.55)), True: ((0.96, 0.88, 0.7, 0.95), (0.08, 0.06, 0.05, 0.75))}
+LINE_ALPHA = (0.95, 0.75)       # 絵のデータに道の色（`line`）があるときの、線と縁の濃さ
 ROUTE_EDGE = (0.24, 0.14, 0.08, 0.95)
 ROUTE = (0.98, 0.82, 0.32, 1)
 TAG_FILL = (0.06, 0.055, 0.07, 0.9)
@@ -154,7 +157,9 @@ def _board_class():
             # 点線（4点つないで2点空ける）。縁を下に敷き、地形の色に埋もれないようにする
             dashes = [dots[i:i + 4] for i in range(0, len(dots), 6)]
             thick = max(1.3, px(1.6))       # 小さいウィンドウで、縁の色だけが残らない太さ
-            ink, edge = ROADS[bool(self.model["data"].get("dark"))]
+            line = self.model["data"].get("line")
+            ink, edge = [atlas.rgba(color)[:3] + (alpha,) for color, alpha in zip(line, LINE_ALPHA)] if line \
+                else ROADS[bool(self.model["data"].get("dark"))]
             for color, width in ((edge, thick + max(0.6, px(1.1))), (ink, thick)):
                 Color(*color)
                 for dash in dashes:
@@ -261,10 +266,10 @@ def _texture(path):
     return texture
 
 
-def open_window(app, model, *, on_save=None, on_remake=None, on_folder=None, on_dismiss=None, log_exc=None):
+def open_window(app, model, *, on_save=None, on_remake=None, on_design=None, on_folder=None, on_dismiss=None, log_exc=None):
     """ウィンドウを開いて返す。
 
-    `on_save(data)` は位置を直すたび、`on_remake()` は「作り直す」を2度押したとき、`on_folder()` は「画像フォルダを開く」で呼ばれる。
+    `on_save(data)` は位置を直すたび、`on_remake()` は「作り直す」を2度押したとき、`on_design(名前)` は右の欄でデザインを選んだとき、`on_folder()` は「画像フォルダを開く」で呼ばれる。
     `model["image"]` が None の間は、地図の代わりに `BUSY_LONG` か `FAILED` を出す。絵を読めなければ `UNREADABLE` を出す。
     `model["broken"]` が真（`map.json` を読めない）の間は、上書きで消さないように位置を直させない。
     """
@@ -308,16 +313,33 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_folder=None, on_
 
     def row(kit, key, choose, *, dot, note=""):
         """街の名前の1行。押すとその街を選ぶ。"""
+        return line(kit, towns[key]["name"], dot, lambda: choose(key), note=note)
+
+    def line(kit, text, dot, action, *, size=panels.META, note=""):
+        """左に色の印を付けた、押せる1行。"""
         from kivy.uix.widget import Widget
-        line = panels.press_box(orientation="horizontal", size_hint_y=None, height=kit.base * panels.META * 1.6,
-                                spacing=kit.px(8))
+        made = panels.press_box(orientation="horizontal", size_hint_y=None, height=kit.base * size * 1.6, spacing=kit.px(8))
         mark = Widget(size_hint_x=None, width=kit.px(5))
-        line.add_widget(panels.fill(mark, dot))
-        line.add_widget(kit.line(towns[key]["name"], panels.META, height=line.height))
+        made.add_widget(panels.fill(mark, dot))
+        made.add_widget(kit.line(text, size, height=made.height))
         if note:
-            line.add_widget(kit.line(note, panels.TICK, panels.DIM, height=line.height, fit=True))
-        line.bind(on_release=lambda *_a: choose(key))
-        return line
+            made.add_widget(kit.line(note, panels.TICK, panels.DIM, height=made.height, fit=True))
+        made.bind(on_release=lambda *_a: action())
+        return made
+
+    def designs(kit):
+        """右の欄。デザインの一覧。"""
+        box = kit.column(spacing=8)
+        box.add_widget(kit.label(DESIGN, panels.NAME))
+        words = kit.label(DESIGN_NOTE, panels.META, panels.DIM)
+        panels.kinsoku(words)
+        box.add_widget(words)
+        box.add_widget(kit.rule())
+        for name, title in atlas.DESIGNS.items():
+            now = name == model["shown"]
+            box.add_widget(line(kit, title, panels.GOLD if now else panels.FAINT, lambda pick=name: on_design(pick), size=panels.BODY,
+                                note="表示中" if now else ""))
+        return box
 
     def build(kit):
         from kivy.clock import Clock
@@ -331,8 +353,11 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_folder=None, on_
             board.selected = key
             board.path = atlas.route(towns, model["here"], key) if model["here"] else []
             board.redraw()
+            show_side(details(kit, key, choose))
+
+        def show_side(content):
             side.clear_widgets()
-            side.add_widget(kit.scroller(details(kit, key, choose)))
+            side.add_widget(kit.scroller(content))
             panels.settle_soon(side)
 
         def dropped(key, place):
@@ -368,8 +393,17 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_folder=None, on_
             target.text, target.color = text, color
             target.width = kit.text_width(text, panels.META) + kit.px(24)
 
+        texture = None
+        if model["image"] is not None:
+            try:
+                texture = _texture(model["image"])
+            except Exception:
+                if log_exc is not None:
+                    log_exc("cannot read the picture {!r}".format(model["image"]))
         if on_folder is not None:
             button(FOLDER, on_folder)
+        if on_design is not None and texture is not None and not model["own"] and not model["busy"]:
+            button(DESIGN, lambda: show_side(designs(kit)))
         if on_remake is not None and not model["own"] and not model["busy"]:
             def ask():
                 if remake.text == REMAKE_SURE:
@@ -380,13 +414,6 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_folder=None, on_
             remake = button(REMAKE, ask)
 
         left = BoxLayout(orientation="vertical", spacing=kit.px(6))
-        texture = None
-        if model["image"] is not None:
-            try:
-                texture = _texture(model["image"])
-            except Exception:
-                if log_exc is not None:
-                    log_exc("cannot read the picture {!r}".format(model["image"]))
         if texture is None:
             text = BUSY_LONG if model["busy"] else UNREADABLE.format(name=os.path.basename(model["image"])) if model["image"] else FAILED
             note = kit._font(Label(text=text, color=panels.TEXT, halign="center", valign="middle",
@@ -399,8 +426,9 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_folder=None, on_
         board = _board_class()(kit, model, texture, choose, dropped)
 
         def show_hint():
+            busy = BUSY if model["design"] == model["shown"] else DRAWING.format(design=atlas.DESIGNS[model["design"]])
             count = len(model["unplaced"])
-            hint.text = HINT_EDIT if board.editing else BUSY if model["busy"] else BROKEN if model["broken"] else FAILED if model["failed"] else \
+            hint.text = HINT_EDIT if board.editing else busy if model["busy"] else BROKEN if model["broken"] else FAILED if model["failed"] else \
                 (HINT_UNPLACED if model["own"] else HINT_MISSING).format(count=count) if count else HINT
 
         def toggle():

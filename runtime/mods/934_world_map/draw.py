@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
 """地図を1枚描く（numpy と Pillow。Kivy もゲームも使わない）。
 
-    image, data = draw.make(towns, choice, seed)
+    image, data = draw.make(towns, choice, seed, design)
 
 `towns` は `{id: {"name", "size", "links"}}`、`choice` は `choose.py` の答え。`data` は `atlas.py` の map.json と同じ形。
 
 1. 街を並べる（`layout.arrange`）
-2. 地面: どの点も、近い街ほど強く混ぜた色で塗る。街と道から離れた所は紙の色に消える
+2. 地面: 世界ごとに1つの色を基調にし、近い街の土地の色を淡く混ぜる。陸の縁と水際は線で区切る
 3. 水: 沼・湖・海を選んだ街の周りだけ、低い所を水にする
 4. 部品: 街の絵を置き、空いた所を、その場所に近い街の部品から抽選して埋める
+
+ここで描くのは絵地図。ほかのデザインは `designs.py` が、1 と、2・3 の形（`shape`）を使って描く。
 """
 import json
 import os
@@ -16,7 +18,7 @@ import random
 import zlib
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 from . import atlas, catalog, layout
 
@@ -30,9 +32,11 @@ FILL_SCALE = .78            # 周りの部品の縮め方（街の絵を主役�
 LIVELY_REACH = 1.6          # 華やかな街の、部品を置く持ち場の広さ（ほかの街を 1 とする）
 RINGS = (110, 75)           # 傾向が正反対の街どうしで、絵の縁からその街の部品だけを置く幅（華やかな街・廃墟やスラム）
 SHADOW = 26                 # 街の絵の周りに敷く影の幅
-#: 夜景の、明かり以外の明るさ・地面の明るさ・明かりの色の強さ・にじみの強さ。周りを暗くしすぎると、光る街だけが浮く。
+OWN_SOIL = .55              # 街に選ばれた地面の色を、基調の色へ混ぜる割合。上げると街ごとの継ぎはぎに見える
+TUFTS = 9000                # 草むらと小石の線を置いてみる回数
+#: 夜景の、明かり以外の明るさ・明かりの色の強さ・にじみの強さ。周りを暗くしすぎると、光る街だけが浮く。
 NIGHT = np.array((.76, .78, .85), np.float32)
-DUSK, VIVID, GLOW = .88, 1.04, .72
+VIVID, GLOW = 1.04, .72
 SHADE = {"沼": (.62, .78, .55)}
 
 
@@ -76,6 +80,26 @@ def _noise(seed, cell, salt, octaves=4, width=W, height=H):
         total += amp
         amp *= .5
     return out / total
+
+
+def _blur(mask, size):
+    return np.asarray(Image.fromarray((mask.clip(0, 1) * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(size)), np.float32) / 255
+
+
+def _cut(field, level):
+    """`level` より高い所を 1 にする。境目だけを1画素ほどぼかす（元の値の傾きが緩くても、縁がぼけない）。"""
+    gy, gx = np.gradient(field)
+    return np.clip((field - level) / np.maximum(np.hypot(gx, gy), 1e-3) * .8 + .5, 0, 1)
+
+
+def _rings(mask, rows):
+    """形の外側に沿う線。`rows` は `(離れ具合, 濃さ)`。"""
+    return np.maximum.reduce([power * np.clip(1 - np.abs(_blur(mask, size) - .18) * size * .9, 0, 1) for size, power in rows])
+
+
+def _lay(target, color, amount):
+    """`amount`（0〜1）の濃さで色を重ねる。"""
+    return target * (1 - amount[..., None]) + np.asarray(color, np.float32) * amount[..., None]
 
 
 def _tone(part, color, amount, bright, fade):
@@ -127,13 +151,15 @@ def _night(art, shining=True, drawn=False, windows=False):
 
 
 class _Painter(object):
-    def __init__(self, towns, choice, seed):
+    dark = line = None      # 暗い絵か（None なら紙で決まる）・道の線と縁の色
+
+    def __init__(self, towns, choice, seed, spots=None):
         self.towns, self.choice, self.seed = towns, choice, zlib.crc32(str(seed).encode("utf-8"))
         self.paper = catalog.PAPERS[choice["paper"]]
         self.rng = random.Random(self.seed)
         self.parts = Parts()
         self.keys = sorted(towns, key=atlas._order)
-        self.pos = layout.arrange(towns, self.seed)
+        self.pos = spots or layout.arrange(towns, self.seed)
         self.bend = layout.bends(towns, self.pos, self.seed)
         self.crowd = min(1.0, (9.0 / max(1, len(towns))) ** .5) if len(towns) > 9 else 1.0
         self.lines = {}
@@ -160,7 +186,8 @@ class _Painter(object):
         return self.choice["places"][key]
 
     # ------------------------------------------------------------ 地面
-    def ground(self):
+    def shape(self):
+        """陸・水・土地の色の分布を決める（塗りはしない）。戻り値は `(街ごとの混ざり方, 沼の範囲)`。"""
         paper, seed = self.paper, self.seed
         w2, h2 = W // HALF, H // HALF
         yy, xx = (v.astype(np.float32) * HALF for v in np.mgrid[0:h2, 0:w2])
@@ -213,39 +240,64 @@ class _Painter(object):
             bog = (wet > pool).astype(np.float32)
             pool = np.maximum(pool, wet)
         up = lambda v: _resize(v, W, H)        # noqa: E731
-        self.alpha, pool, bog, core = up(alpha), up(pool), up(bog), up(core)
+        self.alpha, pool, bog = up(alpha), up(pool), up(bog)
         self.water = np.clip(pool * 16, 0, 1) * (self.alpha > .5)
         self.color = np.stack([up(color[..., c]) for c in range(3)], -1)
-        # 塗り
-        hills = _noise(seed, 170, 6, 5)
-        ridge = np.clip(1 - np.abs(2 * _noise(seed, 150, 5, 4) - 1), 0, 1)
-        elev = .22 * hills + .075 * (.35 * hills + 1.15 * ridge ** 2.2) * (1 - .75 * core)
-        elev = up(_resize(elev, w2 // 2, h2 // 2))
-        gy, gx = np.gradient(elev)
-        shade = np.clip(1 + (-gx - gy) * 34, .45, 1.6)
-        fine = np.random.default_rng(1).random((H, W)).astype(np.float32)
-        rgb = self.color * (.90 + .2 * _noise(seed, 34, 7, 3))[..., None]
-        rgb = self.textures(rgb, mix, up, fine)
-        rgb = rgb * (.97 + .08 * fine)[..., None] * shade[..., None] ** .75
-        if self.night:
-            dusk = np.clip(up(sum(mix[i] for i, k in enumerate(self.keys) if k in self.night)), 0, 1)[..., None]
-            rgb = rgb * (1 - dusk) + rgb * DUSK * dusk      # 青く寄せると水に見えるので、地面は暗くするだけ
-            self.cars *= dusk
+        return mix, bog
+
+    def ground(self):
+        paper, seed = self.paper, self.seed
+        mix, bog = self.shape()
         ink = np.array(paper["ink"], np.float32)
-        deep = np.array(paper["water"], np.float32) * (1.12 - .35 * np.clip(pool * 2, 0, 1))[..., None]
-        deep = deep * (1 - bog[..., None]) + deep * np.array(SHADE["沼"], np.float32) * 1.25 * bog[..., None]
-        wave = (np.clip(1 - np.abs((pool * 22) % 1 - .5) * 7, 0, 1) * (pool < .22) * .4 * (1 - bog))[..., None]
-        light = 150 if paper.get("dark") else 255
-        wet = self.water[..., None]
-        rgb = rgb * (1 - wet) + (deep * (1 - wave) + (deep * .4 + light * .6) * wave) * wet
-        shore = (np.clip(1 - np.abs(pool) * 55, 0, 1) * (self.alpha > .5) * .7)[..., None]
-        rgb = rgb * (1 - shore) + ink * shore
-        blot = _noise(seed, 300, 11, 4)
-        back = np.array(paper["base"], np.float32) * ((.62 + .5 * blot) if paper.get("dark") else (.95 + .1 * blot))[..., None]
-        a = self.alpha[..., None]
-        rim = (np.clip(1 - np.abs(self.alpha - .5) * 3.2, 0, 1) * .28)[..., None]
-        rgb = (back * (1 - a) + rgb * a) * (1 - rim) + ink * rim
-        return rgb
+        fine = np.random.default_rng(1).random((H, W)).astype(np.float32)
+        # 陸: 明るさは世界の基調に揃え、街ごとの土地の色は色みだけを混ぜる
+        soil = np.array(paper["soil"], np.float32)
+        own = self.color * (soil.mean() / np.maximum(self.color.mean(-1, keepdims=True), 1)) ** .75
+        self.color = land = soil * (1 - OWN_SOIL) + own * OWN_SOIL
+        wide, small = _noise(seed, 210, 61, 4), _noise(seed, 90, 62, 4)
+        shade = np.ones((H, W), np.float32)             # 濃淡は、ぼかさずに塗り分ける
+        for area, amount in ((.44 - wide, -.075), (.36 - wide, -.075), (wide - .58, .075), (small - .60, .05), (.38 - small, -.05)):
+            shade *= 1 + amount * np.clip(area * 24 + .5, 0, 1)
+        land = self.textures(land * (shade * (.975 + .05 * fine))[..., None], mix, fine)
+        if self.night:
+            self.cars *= np.clip(_resize(sum(mix[i] for i, k in enumerate(self.keys) if k in self.night), W, H), 0, 1)[..., None]
+        land = self.tufts(land, mix)
+        # 水
+        wet = _cut(_blur(self.water, 1.5), .5) * (self.alpha > .3)
+        deep = np.array(paper["water"], np.float32) * (1.14 - .30 * np.clip((_blur(wet, 16) - .5) * 2, 0, 1))[..., None]
+        deep = _lay(deep, deep * np.array(SHADE["沼"], np.float32) * 1.25, bog)
+        deep = _lay(deep, (255, 255, 255), _rings(1 - wet, ((6, .7), (13, .45), (21, .28))) * wet * (1 - .7 * bog) * (.3 if paper.get("dark") else .55))
+        land = land * (1 - wet[..., None]) + deep * wet[..., None]
+        land = _lay(land, ink, .75 * np.clip(1 - np.abs(_blur(wet, 1.2) - .5) * 2.4, 0, 1))
+        # 陸の外と、陸の縁
+        edge = _cut(_blur(self.alpha, 2), .5)
+        base, stain = np.array(paper["base"], np.float32), paper["stain"]
+        back = _lay(np.broadcast_to(base, land.shape), stain, np.clip((_noise(seed, 320, 11, 4) - .35) * 1.6, 0, 1) * .55)
+        back = back * ((.985 + .03 * _noise(seed, 24, 64, 2)) * (.985 + .03 * fine))[..., None]
+        back = _lay(back, stain, np.clip(_blur(edge, 60) * 1.7, 0, 1) * .75)
+        back = _lay(back, paper["ripple"], _rings(edge, ((6, .36), (12, .22), (20, .12))) * (1 - edge))
+        land = land * (1 - .36 * np.clip(1 - _blur(edge, 7), 0, .5))[..., None]
+        rgb = back * (1 - edge[..., None]) + land * edge[..., None]
+        return _lay(rgb, ink, .85 * np.clip(1.25 - np.abs(_blur(edge, 1.3) - .5) * 2.6, 0, 1))
+
+    def tufts(self, land, mix):
+        """草地には草むら、荒れ地には小石を、細い線で散らす。"""
+        image = Image.fromarray(land.clip(0, 255).astype(np.uint8), "RGB")
+        pen, rng, tone = ImageDraw.Draw(image, "RGBA"), np.random.default_rng((self.seed, 77)), np.asarray(image).copy()
+        soft = sum((mix[i] for i, k in enumerate(self.keys) if catalog.GROUNDS[self.place(k)["ground"]][1] == "soft"), np.zeros_like(mix[0]))
+        clump = _noise(self.seed, 70, 63, 3)
+        for x, y, u, v in zip(rng.uniform(8, W - 8, TUFTS), rng.uniform(8, H - 8, TUFTS), rng.random(TUFTS), rng.random(TUFTS)):
+            i, j = int(y), int(x)
+            if self.alpha[i, j] < .7 or self.water[i, j] > .2 or self.built[i, j] > .4 or clump[i, j] < .50 + .12 * v:
+                continue
+            color = tuple(min(255, int(c * (.66 if u < .8 else 1.2))) for c in tone[i, j]) + (190,)
+            if soft[i // HALF, j // HALF] > .5:
+                for dx, tall in ((-3, 4), (0, 6), (3, 4)):
+                    pen.line((x + dx * .5, y, x + dx, y - tall * (.7 + .6 * v)), fill=color, width=1)
+            else:
+                size = 1 + 2 * v
+                pen.arc((x - size * 1.6, y - size, x + size * 1.6, y + size), 180, 360, fill=color, width=1)
+        return np.asarray(image, np.float32)
 
     def lively(self, key):
         return self.theme(key) in catalog.LIVELY
@@ -288,7 +340,7 @@ class _Painter(object):
                 best = (clear, cx, cy)
         return best[1:]
 
-    def textures(self, rgb, mix, up, fine):
+    def textures(self, rgb, mix, fine):
         """地面の種類ごとの模様（ひび割れ・石畳・コンクリート・道路と区画）。"""
         how = {k: catalog.GROUNDS[self.place(k)["ground"]][1] for k in self.keys}
         used, seed, dark = set(how.values()), self.seed, self.paper["land"] * (.92 if self.paper.get("dark") else 1)
@@ -304,7 +356,7 @@ class _Painter(object):
 
         def area(*names):
             part = sum(mix[i] for i, k in enumerate(self.keys) if how[k] in names) if used & set(names) else None
-            return None if part is None else np.clip((up(part) + wobble - .42) * 7, 0, 1) * np.clip((self.alpha - .45) * 3, 0, 1)
+            return None if part is None else np.clip((_resize(part, W, H) + wobble - .42) * 7, 0, 1) * np.clip((self.alpha - .45) * 3, 0, 1)
 
         def slabs(size, wide):
             """斜めの升目。`(線の濃さ, 升ごとの明るさ)`。間隔は不ぞろいにする。"""
@@ -318,35 +370,32 @@ class _Painter(object):
                 index.append(at % 97)
             return np.clip(wide - np.minimum(*near) + .5, 0, 1), shades[index[0], index[1]]
 
-        def lay(target, color, amount):
-            return target * (1 - amount[..., None]) + np.asarray(color, np.float32) * amount[..., None]
-
         dry = area("dry")
         if dry is not None:
             crack = np.clip(1 - np.abs(_noise(seed, 74, 23, 4) - .5) * 150, 0, 1) * (_noise(seed, 150, 24, 2) > .44)
             rgb = rgb * (1 + dry * ((_noise(seed, 40, 25, 4) - .5) * .6 + (fine - .5) * .12))[..., None]
-            rgb = lay(rgb, np.array((92, 74, 60)) * dark, crack * dry * .5)
+            rgb = _lay(rgb, np.array((92, 74, 60)) * dark, crack * dry * .5)
         stone = area("slab")
         if stone is not None:
-            stone = stone * np.clip((up(self.paved) + wobble * .6 - .3) * 5, 0, 1)
+            stone = stone * np.clip((_resize(self.paved, W, H) + wobble * .6 - .3) * 5, 0, 1)
             line, cell = slabs(26, .8)
             rgb = rgb * (1 + stone * (cell - .5) * .16)[..., None]
-            rgb = lay(rgb, np.array((96, 88, 78)) * dark, line * stone * .45)
+            rgb = _lay(rgb, np.array((96, 88, 78)) * dark, line * stone * .45)
         plain = area("concrete")
         if plain is not None:
             line, cell = slabs(58, 1.1)
-            rgb = lay(rgb, np.array((160, 154, 144), np.float32) * dark * ((.86 + .2 * cell) * grime)[..., None], plain * .9)
-            rgb = lay(rgb, np.array((94, 88, 82)) * dark, line * plain * .8)
+            rgb = _lay(rgb, np.array((160, 154, 144), np.float32) * dark * ((.86 + .2 * cell) * grime)[..., None], plain * .9)
+            rgb = _lay(rgb, np.array((94, 88, 82)) * dark, line * plain * .8)
             self.built = np.maximum(self.built, plain)
         city = area("city")
         if city is not None:
             street, cell = slabs(104, 7.5)
             lane, _cell = slabs(104, .8)
             small, small_cell = slabs(34, .7)
-            rgb = lay(rgb, np.array((142, 138, 131), np.float32) * dark * ((.84 + .26 * cell + .14 * (small_cell - .5)) * grime)[..., None], city * .92)
-            rgb = lay(rgb, np.array((100, 95, 90)) * dark, small * city * .55)
-            rgb = lay(rgb, np.array((106, 104, 102), np.float32) * dark * grime[..., None], street * city)
-            rgb = lay(rgb, np.array((212, 202, 176)) * dark, lane * ((a % 26) < 13) * city * .35)
+            rgb = _lay(rgb, np.array((142, 138, 131), np.float32) * dark * ((.84 + .26 * cell + .14 * (small_cell - .5)) * grime)[..., None], city * .92)
+            rgb = _lay(rgb, np.array((100, 95, 90)) * dark, small * city * .55)
+            rgb = _lay(rgb, np.array((106, 104, 102), np.float32) * dark * grime[..., None], street * city)
+            rgb = _lay(rgb, np.array((212, 202, 176)) * dark, lane * ((a % 26) < 13) * city * .35)
             self.built = np.maximum(self.built, city)
             lane, _cell = slabs(104, 2.6)
             busy = lane * (_noise(seed, 9, 31, 1) > .56) * (_noise(seed, 120, 32, 2) > .40) * city
@@ -522,14 +571,25 @@ class _Painter(object):
             self.lay(canvas, art, left, top)
         if self.night:
             canvas = self.shine(canvas, light)
+        return canvas.convert("RGB"), self.data()
+
+    def data(self):
+        """`map.json` の形の、街の位置と道の曲がり。"""
         towns = {}
         for key in self.keys:
             (x, y), (w, h) = self.pos[key], self.dims[key]
             towns[key] = {"x": round(x / W, 4), "y": round(y / H, 4), "w": round(2 * w / W, 4), "h": round(2 * h / H, 4)}
         roads = {road: [[round(x / W, 4), round(y / H, 4)]] for road, (x, y) in self.bend.items()}
-        return canvas.convert("RGB"), {"towns": towns, "groups": [], "roads": roads, "dark": bool(self.paper.get("dark"))}
+        out = {"towns": towns, "groups": [], "roads": roads, "dark": bool(self.paper.get("dark") if self.dark is None else self.dark)}
+        return dict(out, line=list(self.line)) if self.line else out
 
 
-def make(towns, choice, seed):
-    """`(絵, map.json の内容)`。"""
-    return _Painter(towns, choice, seed).paint()
+def make(towns, choice, seed, design=atlas.PICTURE, places=None):
+    """`(絵, map.json の内容)`。
+
+    `places` は前に描いた地図の街の位置（`{id: {"x", "y"}}`）。街の顔ぶれが同じなら、そのまま使う（デザインを替えても街が動かないように）。"""
+    spots = {k: (places[k]["x"] * W, places[k]["y"] * H) for k in towns} if places and set(places) == set(towns) else None
+    if design == atlas.PICTURE:
+        return _Painter(towns, choice, seed, spots).paint()
+    from . import designs
+    return designs.DRAWERS[design](towns, choice, seed, spots).paint()

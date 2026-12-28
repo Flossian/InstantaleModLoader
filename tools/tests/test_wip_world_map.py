@@ -8,6 +8,7 @@
   並べ方       … 街が重ならない。名札と印が道をよける。離れた島も1街だけの世界も通る
   選び方       … 一覧に無い答え・抜けた街・重なった絵を直す。AI が使えなくても全部の街が決まる
   描画         … 部品の箱が絵の中にある。1枚描いて、保存した位置で読み直せる（Pillow と numpy があるとき）
+  デザイン     … 替えても街は動かず、AI も呼ばない。描いてあれば描き直さない。作り直した後は、前の絵を出さない
   配線         … 絵が無ければ1度だけ作り始める。自分の絵があれば、AI も描画も呼ばない
 """
 import importlib
@@ -76,6 +77,9 @@ back = atlas.load("甲", OUT, atlas.OWN)
 check("形の合うものだけ残り、往復で変わらない", back == {
     "towns": {"0": {"x": 0.5, "y": 0.5, "w": 0.1, "group": "乙"}},
     "groups": [{"name": "乙", "color": "#ff0000"}], "roads": {"0-1": [[0.1, 0.2]]}, "dark": False}, back)
+colored = {"line": ["#ffb042", "#2c1602"]}
+check("道の色は、2つとも色として読めるときだけ使う", atlas.clean(colored).get("line") == colored["line"]
+      and not any("line" in atlas.clean({"line": value}) for value in (None, ["#ffb042"], ["#ffb042", "red"], "#ffb042", [1, 2])))
 mistaken = dict(raw, memo="手書き", groups=[{"name": "乙", "color": "#f00"}])
 kept = atlas.merged(mistaken, dict(atlas.clean(mistaken), towns={"0": {"x": 0.2, "y": 0.3}}))
 check("位置を保存しても、手で書いた項目は残る", kept["groups"] == mistaken["groups"] and kept["roads"] == raw["roads"] and kept["memo"] == "手書き"
@@ -212,6 +216,11 @@ check("名前の一部が同じ街を取り違えない", taken == 1 and done["p
 long_names = {str(i): {"name": name, "links": [], "size": "town", "overview": ""} for i, name in enumerate(("北の街アルタ", "南の街ベルタ", "西の街ガンマ"))}
 short_done, short_taken = choose.settle({"places": [{"town": "ベルタ", "picture": "ME05"}, {"town": "の街", "picture": "ME06"}]}, "", long_names)
 check("縮めた名前でも、1つの街に決まれば使う", short_taken == 1 and short_done["places"]["1"]["picture"] == "ME05", (short_taken, short_done["places"]))
+kept_choice = json.loads(json.dumps(done))
+check("保存した選択は、そのまま使える", choose.recall(kept_choice, "", many) == done)
+grown = choose.recall(dict(kept_choice, places={"10": kept_choice["places"]["10"], "3": {"picture": "ZZ99", "around": 5}, "4": None}), "", many)
+check("後からできた街や壊れた項目は、言葉で選ぶ", sound(grown, many) and grown["places"]["10"] == done["places"]["10"], grown)
+check("選択が残っていなければ None", [choose.recall(v, "", many) for v in (None, {}, {"places": []}, {"places": {"99": {}}})] == [None] * 4)
 sent = choose.messages("甲", "概要" * 900, dict(nine, **{"0": dict(nine["0"], overview="説明" * 400)}))
 check("長い説明は切って送り、全部の街を書く", [m["role"] for m in sent] == ["system", "user"] and len(sent[1]["content"]) < 1800
       and all("- 街{}（".format(k) in sent[1]["content"] for k in nine), len(sent[1]["content"]))
@@ -233,6 +242,28 @@ if drawable:
           and atlas.clean(json.loads(json.dumps(data))) == data and set(data["towns"]) == set(nine))
     again, _data = draw.make(nine, done, "甲:1")
     check("同じ種なら同じ絵", image.tobytes() == again.tobytes())
+    designs = importlib.import_module("world_map_parts.designs")
+    center = {k: (t["x"], t["y"]) for k, t in data["towns"].items()}
+    for design in designs.DRAWERS:
+        shown, spec = draw.make(nine, done, "甲:1", design, data["towns"])
+        check("{}: 描けて、街の位置と道は絵地図と同じ".format(design), shown.size == image.size and shown.mode == "RGB" and shown.tobytes() != image.tobytes()
+              and atlas.clean(json.loads(json.dumps(spec))) == spec and {k: (t["x"], t["y"]) for k, t in spec["towns"].items()} == center
+              and spec["roads"].keys() == data["roads"].keys(), spec)
+    linked = {k: dict(t, links=t["links"] + ["6"] if k == "0" else t["links"]) for k, t in nine.items()}
+    check("道が増えた後にデザインを替えても、街は動かない", {k: (t["x"], t["y"]) for k, t in draw.make(linked, done, "甲:1", "star", data["towns"])[1]["towns"].items()} == center)
+    check("街が増えていれば、並べ直す", len(draw.make(dict(chain(10)), choose.by_words("", chain(10)), "甲:1", "star", data["towns"])[1]["towns"]) == 10)
+    check("1街だけの世界も、どのデザインでも描ける", all(draw.make(chain(1), choose.by_words("", chain(1)), "乙", design)[0].size == image.size for design in designs.DRAWERS))
+    plans = {code: designs.kind(code) for code in catalog.TOWN_PARTS}
+    check("塊の並べ方は、どれかの街の絵に使われる", set(plans.values()) == {what for what, _words in catalog.PLANS} | {"grid"}, set(plans.values()))
+    odd = []
+    for plan in sorted(set(plans.values())):
+        for size in atlas.SIZE_NAMES:
+            for number in range(20):
+                squares = designs.blocks(numpy.random.default_rng(number), plan, size)
+                if not squares or not any(row[5] for row in squares) or not all(
+                        x0 < x1 and y0 < y1 and abs(x) < .87 and abs(y) + abs(x) * .577 < 1.01 for x0, y0, x1, y1, _h, _m in squares for x in (x0, x1) for y in (y0, y1)):
+                    odd.append((plan, size, number))
+    check("塊は六角の台に収まり、中心の建物がある", not odd, odd[:5])
     picked = {"paper": "暗い土", "places": {k: {"picture": "SK01" if k == "0" else "FU04", "ground": "市街", "water": "なし", "around": ["NE01", "RU02", "UR02", "DT05"]} for k in nine}}
     painter = draw._Painter(nine, picked, "甲:1")
     rows = {k: {code: weight for code, _part, weight in painter.table(k)[0]} for k in ("0", "3")}
@@ -273,7 +304,7 @@ class Ctx(BaseCtx):
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT)
 root = os.path.join(OUT, "state", "world_map")
-opened, asked, drawn = [], [], []
+opened, asked, drawn, styles = [], [], [], []
 entry.window = types.SimpleNamespace(open_window=lambda _app, model, **kw: opened.append((model, kw)) or types.SimpleNamespace(dismiss=lambda: None))
 entry.llm = types.SimpleNamespace(create_structure=lambda _ctx, name, fields, label="": types.SimpleNamespace(name=name),
                                   ask=lambda _ctx, name, messages, **kw: asked.append((name, kw["structure"].name)))
@@ -286,7 +317,8 @@ class Picture(object):
 
 
 sys.modules["world_map_parts.draw"] = package.draw = types.SimpleNamespace(
-    make=lambda towns_, choice, seed: time.sleep(.2) or drawn.append(seed) or (Picture(), dict(layout.positions(towns_, seed), dark=True)))
+    make=lambda towns_, choice, seed, design, places: time.sleep(.2) or drawn.append(seed) or styles.append((design, places)) or (
+        Picture(), dict(layout.positions(towns_, seed), dark=True)))
 
 
 def settle_threads():
@@ -316,6 +348,43 @@ check("2度目からは作らない", len(asked) == len(drawn) == 1)
 options["on_remake"]()
 settle_threads()
 check("作り直すと、別の種で描く", len(asked) == 2 and drawn == ["甲:1", "甲:2"] and opened[-1][0]["image"].endswith("made.png"), drawn)
+options = opened[-1][1]
+options["on_design"]("holo")
+check("描き終わるまでは、前のデザインを出しておく", opened[-1][0]["busy"] and (opened[-1][0]["shown"], opened[-1][0]["design"]) == ("picture", "holo"))
+settle_threads()
+model, options = opened[-1]
+check("デザインを替えると、AI を呼ばずに同じ種と位置で描く", len(asked) == 2 and drawn == ["甲:1", "甲:2", "甲:2"] and model["image"].endswith("made_holo.png")
+      and styles[-1] == ("holo", atlas.load("甲", root, atlas.MADE)["towns"]) and model["shown"] == "holo" and not model["busy"], (asked, drawn, styles[-1:]))
+options["on_design"]("star")
+check("描いている間は、絵地図でなく直前のデザインを出す", (opened[-1][0]["shown"], opened[-1][0]["design"]) == ("holo", "star"), opened[-1][0]["shown"])
+settle_threads()
+for name in atlas.made_names("star"):
+    os.remove(os.path.join(root, "甲", name))
+del drawn[3:]
+options["on_design"]("picture")
+settle_threads()
+check("描いてあるデザインへは、描かずに戻す", len(drawn) == 3 and opened[-1][0]["image"].endswith("made.png") and not opened[-1][0]["busy"])
+opened[-1][1]["on_design"]("holo")
+opened[-1][1]["on_remake"]()
+settle_threads()
+check("作り直すと、選んでいるデザインだけを描く", len(asked) == 3 and drawn[3:] == ["甲:3"] and styles[-1] == ("holo", None)
+      and opened[-1][0]["image"].endswith("made_holo.png") and atlas.read("甲", root, atlas.MADE)["take"] == 2, (asked, drawn, styles[-1:]))
+opened[-1][1]["on_design"]("picture")
+settle_threads()
+check("作り直した後は、前の絵地図を出さずに描き直す", len(asked) == 3 and drawn[4:] == ["甲:3"] and atlas.read("甲", root, atlas.MADE)["take"] == 3, drawn)
+with open(os.path.join(root, "甲", atlas.VIEW), "w", encoding="utf-8") as fh:
+    fh.write('{"design": ["holo"]}')
+check("読めないデザインの記録は、絵地図とみなす", entry.design_of("甲", root) == "picture")
+with open(os.path.join(root, "甲", atlas.MADE), "w", encoding="utf-8") as fh:
+    fh.write("")
+if entry.state.process_store(entry.STORE_ATTR, {}).get("view") is not None:
+    press()
+press()
+check("絵地図のデータが壊れても、ほかのデザインの答えと位置から描き直す", len(asked) == 3 and drawn[5:] == ["甲:3"] and opened[-1][0]["shown"] == "picture"
+      and not opened[-1][0]["unplaced"] and not ctx.errors, (drawn, ctx.errors))
+for name in atlas.made_names("holo"):
+    os.remove(os.path.join(root, "甲", name))
+del asked[2:], drawn[2:]
 with open(os.path.join(root, "甲", "map.png"), "wb") as fh:
     fh.write(b"own")
 if entry.state.process_store(entry.STORE_ATTR, {}).get("view") is not None:

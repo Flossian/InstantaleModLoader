@@ -1,21 +1,26 @@
 # -*- coding: utf-8 -*-
 """地図のデータの読み書きと、画面に渡す内容の組み立て（Kivy もゲームも使わない）。
 
-世界ごとのフォルダ（`state/world_map/<世界名>/`）に4つ置く。
+世界ごとのフォルダ（`state/world_map/<世界名>/`）に置く。
 
 | ファイル | 中身 | 書くのは |
 |---|---|---|
 | `map.png`（jpg・jpeg・webp も可） | 自分で用意した絵。あればこれを表示し、自動では作らない | 遊ぶ人 |
 | `map.json` | `map.png` の上の街の位置 | 「位置を直す」 |
-| `made.png` | 自動で作った絵 | `draw.py` |
+| `made.png` | 自動で作った絵地図 | `draw.py` |
 | `made.json` | `made.png` の上の街の位置と、選んだ部品 | `draw.py` |
+| `made_<デザイン>.png`・`.json` | ほかのデザインの絵と、同じ内容のデータ。そのデザインを選んだときに作る | `designs.py` |
+| `view.json` | 選んでいるデザイン | 「デザイン」 |
+
+自動の絵のデータには、何回目に作った地図か（`take`）も入れる。`take` が最も大きい物が今の地図で、それより小さい絵は作り直す前の物なので表示しない。
 
 位置はすべて絵の左上を (0, 0)、右下を (1, 1) とする割合。
 
     {"towns":  {"<土地の id>": {"x", "y": 街の絵の中心, "w", "h": 街の絵の大きさ, "group": 勢力の名前}},
      "groups": [{"name": 勢力の名前, "color": "#rrggbb"}],
      "roads":  {"<小さい id>-<大きい id>": [[x, y], ...]},     道の途中の曲がり。無ければまっすぐ引く
-     "dark":   暗い絵か（道の線を明るくする）}
+     "dark":   暗い絵か（道の線を明るくする）,
+     "line":   ["#rrggbb", "#rrggbb"]  道の線とその縁の色。無ければ `dark` で決まる}
 
 道のつながりはファイルに書かず、ゲームの `Area.connections` から引く。
 """
@@ -25,7 +30,10 @@ import os
 import re
 
 OWN_IMAGES = ("map.png", "map.jpg", "map.jpeg", "map.webp")
-OWN, MADE, MADE_IMAGE = "map.json", "made.json", "made.png"
+OWN, MADE, MADE_IMAGE, VIEW = "map.json", "made.json", "made.png", "view.json"
+#: 自動で作る地図のデザイン。
+PICTURE = "picture"
+DESIGNS = {PICTURE: "絵地図", "simple": "シンプル", "holo": "ホログラム", "etch": "銅版画風", "star": "星図"}
 
 SIZE_NAMES = {"village": "村", "town": "街", "city": "都市"}
 #: 位置を決めていない街の、絵の大きさの初めの値。
@@ -56,9 +64,14 @@ def own_image(world, root):
     return _first(world, root, OWN_IMAGES)
 
 
-def made_image(world, root):
+def made_names(design):
+    """そのデザインの `(絵, データ)` のファイル名。"""
+    return (MADE_IMAGE, MADE) if design == PICTURE else ("made_{}.png".format(design), "made_{}.json".format(design))
+
+
+def made_image(world, root, design=PICTURE):
     """自動で作った絵のパス。無ければ None。"""
-    return _first(world, root, (MADE_IMAGE,))
+    return _first(world, root, made_names(design)[:1])
 
 
 def _unit(value):
@@ -84,6 +97,9 @@ def clean(data):
         if isinstance(points, list) and all(isinstance(p, list) and len(p) == 2 and _unit(p[0]) and _unit(p[1])
                                             for p in points):
             out["roads"][str(key)] = points
+    line = data.get("line")
+    if isinstance(line, list) and len(line) == 2 and all(rgba(color) for color in line):
+        out["line"] = line
     return out
 
 
@@ -125,10 +141,10 @@ def save(world, root, name, data):
     replace([(os.path.join(folder(world, root), name), _writer(data))])
 
 
-def save_made(world, root, image, data):
+def save_made(world, root, image, data, design=PICTURE):
     """自動で作った絵と位置を一緒に書く（新しい絵に、前の位置が残らないように）。"""
-    base = folder(world, root)
-    replace([(os.path.join(base, MADE_IMAGE), lambda temp: image.save(temp, "PNG")), (os.path.join(base, MADE), _writer(data))])
+    base, (picture, places) = folder(world, root), made_names(design)
+    replace([(os.path.join(base, picture), lambda temp: image.save(temp, "PNG")), (os.path.join(base, places), _writer(data))])
 
 
 def merged(raw, data):

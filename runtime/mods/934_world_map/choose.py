@@ -144,6 +144,35 @@ def _rows(answer, towns):
     return out or (dict(zip(keys, rows)) if len(rows) == len(keys) else {})
 
 
+def _details(place, row):
+    """地面・水・周りの部品のうち、一覧にある物だけを写す。"""
+    for name, table in (("ground", catalog.GROUNDS), ("water", catalog.WATERS)):
+        if _known(row.get(name), table):
+            place[name] = row[name]
+    around = []
+    for value in row.get("around") if isinstance(row.get("around"), list) else ():
+        code = _code(value, catalog.FILL_PARTS)
+        if code and code not in around:
+            around.append(code)
+    if around:
+        place["around"] = around[:AROUND_LIMIT]
+
+
+def recall(saved, overview, towns):
+    """保存してある選択を、今の街に合わせて返す（後からできた街は言葉で選ぶ）。使えなければ None。"""
+    rows = saved.get("places") if isinstance(saved, dict) else None
+    if not isinstance(rows, dict) or not any(key in towns for key in rows):
+        return None
+    out = by_words(overview, towns)
+    if _known(saved.get("paper"), catalog.PAPERS):
+        out["paper"] = saved["paper"]
+    for key, place in out["places"].items():
+        row = rows.get(key) if isinstance(rows.get(key), dict) else {}
+        place["picture"] = _code(row.get("picture"), catalog.TOWN_PARTS) or place["picture"]
+        _details(place, row)
+    return out
+
+
 def settle(answer, overview, towns):
     """答えを地図に使える形へ直す。戻り値は `(選択, AI の答えを使えた街の数)`。"""
     out, taken = by_words(overview, towns), 0
@@ -169,19 +198,9 @@ def settle(answer, overview, towns):
             sheet = catalog.TOWN_PARTS[place["picture"]]["sheet"]
             place["picture"] = _nearest({c: p for c, p in catalog.TOWN_PARTS.items() if p["sheet"] == sheet}, towns[key].get("size"), used)
         used.add(place["picture"])
-        if _known(row.get("ground"), catalog.GROUNDS):
-            place["ground"] = row["ground"]
+        _details(place, row)
         if catalog.GROUNDS[place["ground"]][1] in catalog.BUILT and catalog.TOWN_PARTS[place["picture"]]["genre"] in catalog.UNPAVED:
             place["ground"] = "石畳"           # 中世などの世界に、車の道路を敷かない
-        if _known(row.get("water"), catalog.WATERS):
-            place["water"] = row["water"]
-        around = []
-        for value in row.get("around") if isinstance(row.get("around"), list) else ():
-            code = _code(value, catalog.FILL_PARTS)
-            if code and code not in around:
-                around.append(code)
-        if around:
-            place["around"] = around[:AROUND_LIMIT]
     genres = [catalog.TOWN_PARTS[p["picture"]]["genre"] for p in out["places"].values()]
     if sum(g in catalog.NIGHT for g in genres) * 2 > len(genres):
         out["paper"] = "暗い土"               # 近未来と宇宙の絵は夜の色なので、明るい紙から浮く

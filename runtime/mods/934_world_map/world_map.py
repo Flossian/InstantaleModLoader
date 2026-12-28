@@ -3,6 +3,7 @@
 
 画面左下の MOD 一覧に「地図」の行を足す。
 地図の絵は、初めて開いたときに AI が世界に合う部品を選び（`choose.py`）、それを並べて描く（`draw.py`）。
+「デザイン」で描き方を替えられる（`designs.py`）。AI の答えと街の位置は保存してある物を使うので、替えても AI は呼ばない。
 自分で用意した絵（`state/world_map/<世界名>/map.png`）があれば、それを表示し、AI も呼ばず描画もしない。
 ゲームのデータは読むだけで、セーブにも世界のデータにも書かない。
 
@@ -92,38 +93,63 @@ def where(app, towns):
     return None, name
 
 
-def read_made(world, root, write=None):
-    """`made.json` の中身。無いか、壊れていれば空（自動で作る物なので、作り直せば直る）。"""
+def read_file(world, root, name, write=None):
+    """この MOD が書いたファイルの中身。無いか、壊れていれば空（自動で作る物なので、作り直せば直る）。"""
     try:
-        found = atlas.read(world, root, atlas.MADE)
+        found = atlas.read(world, root, name)
     except (OSError, ValueError) as exc:
         if write is not None:
-            write("cannot read {} of {!r}: {!r}".format(atlas.MADE, world, exc))
+            write("cannot read {} of {!r}: {!r}".format(name, world, exc))
         return {}
     return found if isinstance(found, dict) else {}
 
 
-def make(world, root, towns, overview, ask, write):
-    """地図を1枚作って保存する（別のスレッドで走る）。`ask(messages)` は AI の答えの辞書か None。"""
+def take_of(row):
+    """何回目に作った地図か。"""
+    return row["take"] if frames.is_number(row.get("take")) else 0
+
+
+def made_maps(world, root, write=None):
+    """今の地図の `{デザイン: データ}`（絵のある物だけ）。作り直す前の絵は入れない。"""
+    rows = {name: read_file(world, root, atlas.made_names(name)[1], write) for name in atlas.DESIGNS if atlas.made_image(world, root, name)}
+    last = max(map(take_of, rows.values()), default=0)
+    return {name: row for name, row in rows.items() if take_of(row) == last}
+
+
+def design_of(world, root, write=None):
+    """選んでいるデザイン。"""
+    name = read_file(world, root, atlas.VIEW, write).get("design")
+    return name if isinstance(name, str) and name in atlas.DESIGNS else atlas.PICTURE
+
+
+def make(world, root, towns, overview, ask, write, again=False):
+    """地図を1枚作って保存する（別のスレッドで走る）。`ask(messages)` は AI の答えの辞書か None。
+
+    `again` が真なら、今の地図の AI の答えと街の位置を使い、選んでいるデザインで描くだけにする（AI は呼ばない）。"""
     from . import draw
-    before = read_made(world, root, write)
-    take = before.get("take", 0) + 1 if frames.is_number(before.get("take", 0)) else 1
-    started = time.monotonic()
-    try:
-        answer = ask(choose.messages(world, overview, towns))
-    except Exception as exc:
-        write("the question failed: {!r}".format(exc))
-        answer = None
-    choice, taken = choose.settle(answer, overview, towns)
+    maps, design, started = made_maps(world, root, write), design_of(world, root, write), time.monotonic()
+    last = next(iter(maps.values()), {})
+    choice, places, taken = choose.recall(last.get("choice"), overview, towns) if again else None, None, "saved"
+    take = int(take_of(last))
+    if choice is not None:
+        places = atlas.clean(last)["towns"]
+    else:
+        take += 1
+        try:
+            answer = ask(choose.messages(world, overview, towns))
+        except Exception as exc:
+            write("the question failed: {!r}".format(exc))
+            answer = None
+        choice, taken = choose.settle(answer, overview, towns)
     asked = time.monotonic()
     if atlas.own_image(world, root):
         write("own picture found while making {!r}; not drawn".format(world))
         return False
-    image, data = draw.make(towns, choice, "{}:{}".format(world, take))
+    image, data = draw.make(towns, choice, "{}:{}".format(world, take), design, places)
     data.update(take=take, choice=choice)
-    atlas.save_made(world, root, image, data)
-    write("made {!r}: take={} from_ai={}/{} paper={} ask={:.1f}s draw={:.1f}s".format(
-        world, take, taken, len(towns), choice["paper"], asked - started, time.monotonic() - asked))
+    atlas.save_made(world, root, image, data, design)
+    write("made {!r}: design={} take={} from_ai={}/{} paper={} ask={:.1f}s draw={:.1f}s".format(
+        world, design, take, taken, len(towns), choice["paper"], asked - started, time.monotonic() - asked))
     return True
 
 
@@ -131,9 +157,12 @@ def own_data(world, root, towns):
     """自分で用意した絵の上の位置。まだ決めていなければ、自動で作った地図の位置か、計算で並べた位置から始める。"""
     if atlas.read(world, root, atlas.OWN) is not None:
         return atlas.load(world, root, atlas.OWN)
-    made = atlas.clean(read_made(world, root))
-    if made["towns"]:
-        return dict(made, dark=False)
+    # 絵地図の位置を先に見る（`made.png` を下絵にして描いた絵に合う）
+    for row in [read_file(world, root, atlas.MADE)] + list(made_maps(world, root).values()):
+        made = atlas.clean(row)
+        if made["towns"]:
+            made.pop("line", None)
+            return dict(made, dark=False)
     from . import layout
     return atlas.clean(layout.positions(towns, world))
 
@@ -141,7 +170,7 @@ def own_data(world, root, towns):
 def apply(ctx):
     write = ctx.logger(LOG_BASENAME)
     store = state.process_store(STORE_ATTR, {"view": None})
-    busy, failed = store.setdefault("busy", {}), store.setdefault("failed", {})
+    busy, failed, seen = (store.setdefault(name, {}) for name in ("busy", "failed", "seen"))
     icon_dir = getattr(ctx, "mod_dir", None) or os.path.dirname(os.path.abspath(__file__))
     root = os.path.dirname(ctx.state_path("world_map", "-"))
     schedule = ui.scheduler(ctx, "world map")
@@ -156,8 +185,8 @@ def apply(ctx):
         return None if shape is None else llm.ask(ctx, MANAGER_NAME, messages, timeout=LLM_TIMEOUT, structure=shape,
                                                   label="world map", write=write)
 
-    def start(app, world, towns):
-        """裏で地図を作り始める。同じ世界を作っている間は何もしない。"""
+    def start(app, world, towns, again=False):
+        """裏で地図を作り始める。同じ世界を作っている間は何もしない。`again` は `make` と同じ。"""
         if busy.get(world):
             return
         busy[world] = True
@@ -173,7 +202,7 @@ def apply(ctx):
 
         def work():
             try:
-                make(world, root, rows, overview, ask, write)
+                make(world, root, rows, overview, ask, write, again)
             except Exception:
                 failed[world] = True
                 log_exc("could not make the map of {!r}".format(world))
@@ -187,19 +216,25 @@ def apply(ctx):
         towns = towns_of(app)
         here, place = where(app, towns)
         own = atlas.own_image(world, root)
-        image = own or atlas.made_image(world, root)
-        if image is None and towns and not failed.get(world):
-            start(app, world, towns)
+        maps, design = {} if own else made_maps(world, root, write), design_of(world, root, write)
+        # 描き終わるまでは、直前まで出していたデザインを出しておく
+        shown = next((name for name in (design, seen.get(world), *maps) if name in maps), None)
+        if shown:
+            seen[world] = shown
+        image = own or (atlas.made_image(world, root, shown) if shown else None)
+        if not own and shown != design and towns and not failed.get(world):
+            start(app, world, towns, again=bool(maps))
         broken = False
         try:
-            data = own_data(world, root, towns) if own else atlas.clean(read_made(world, root, write))
+            data = own_data(world, root, towns) if own else atlas.clean(maps.get(shown))
         except (OSError, ValueError):
             # 手で書き換えた map.json の書き間違い。画面でそう伝え、上書きもさせない
             log_exc("cannot read {} of {!r}".format(atlas.OWN, world))
             data, broken = atlas.clean(None), True
         model = atlas.build(world, image, data, towns, here, place, own=bool(own))
         store["own"] = model["own"]             # 今の画面に出しているのが、自分で用意した絵か
-        model.update(busy=bool(busy.get(world)) and not own, failed=bool(failed.get(world)) and not own, broken=broken)
+        model.update(busy=bool(busy.get(world)) and not own, failed=bool(failed.get(world)) and not own, broken=broken,
+                     design=design, shown=shown)
         write("open: {!r} picture={} here={} towns={} roads={} unplaced={}".format(
             world, os.path.basename(image) if image else "busy" if model["busy"] else None, here, len(towns),
             len(atlas.edges(towns)), model["unplaced"]))
@@ -213,6 +248,11 @@ def apply(ctx):
                 start(app, world, towns)
             view.open(app, open_view)
 
+        def on_design(name):
+            atlas.save(world, root, atlas.VIEW, {"design": name})
+            failed.pop(world, None)
+            view.open(app, open_view)
+
         def on_folder():
             base = atlas.folder(world, root)
             try:
@@ -221,7 +261,7 @@ def apply(ctx):
             except Exception:
                 log_exc("cannot open the folder")
 
-        return window.open_window(app, model, on_save=on_save, on_remake=on_remake, on_folder=on_folder,
+        return window.open_window(app, model, on_save=on_save, on_remake=on_remake, on_design=on_design, on_folder=on_folder,
                                   on_dismiss=on_dismiss, log_exc=log_exc)
 
     def listed(app):
