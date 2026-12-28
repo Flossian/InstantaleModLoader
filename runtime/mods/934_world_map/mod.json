@@ -11,8 +11,8 @@
     "ja": "画面左下の MOD 一覧に「地図」を足す。初めて開いたときに、AI が街ごとに合う絵を選び、それを並べて世界の地図を描く。街の名前・道・現在地・選んだ街までの道のりも表示する。描き方は、絵地図・シンプル・ホログラム・銅版画風・星図から選べる。自分で用意した絵を置けば、それを表示し、自動では作らない。日本語表示だけに対応する。"
   },
   "cost": {
-    "ja": "世界ごとに、初めて地図を開いたときと「作り直す」を押したときに、問い合わせが1回（約8,000トークン）。自分で用意した絵があれば無し",
-    "en": "1 request (roughly 8,000 tokens) per world the first time you open the map, and each time you remake it. None if you use your own picture"
+    "ja": "世界ごとに、初めて地図を開いたときと「作り直す」を押したときに、問い合わせが1回（約10,000トークン）。自分で用意した絵があれば無し",
+    "en": "1 request (roughly 10,000 tokens) per world the first time you open the map, and each time you remake it. None if you use your own picture"
   },
   "version": "1",
   "author": "R01/Flossian"

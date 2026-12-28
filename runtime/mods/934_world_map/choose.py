@@ -191,15 +191,17 @@ def _rows(answer, towns):
 
 
 def _details(place, row):
-    """地面・水・周りの部品のうち、一覧にある物だけを写す。中世などの街の周りに、ビルやネオンは置かない。"""
-    plain = catalog.TOWN_PARTS[place["picture"]]["genre"] in catalog.UNPAVED
+    """地面・水・周りの部品のうち、一覧にある物だけを写す。中世などの街の周りのビルやネオンと、よその土地の家並みは置かない。"""
+    part = catalog.TOWN_PARTS[place["picture"]]
+    plain, home = part["genre"] in catalog.UNPAVED, {part["genre"], part["also"]}
     for name, table in (("ground", catalog.GROUNDS), ("water", catalog.WATERS)):
         if _known(row.get(name), table):
             place[name] = row[name]
     around = []
     for value in row.get("around") if isinstance(row.get("around"), list) else ():
         code = _code(value, catalog.FILL_PARTS)
-        if code and code not in around and not (plain and catalog.FILL_PARTS[code]["sheet"] in catalog.RECENT_FILLS):
+        if code and code not in around and not (plain and catalog.FILL_PARTS[code]["sheet"] in catalog.RECENT_FILLS) \
+                and home & set(catalog.HOMES.get(code, home)):
             around.append(code)
     if around:
         place["around"] = around[:AROUND_LIMIT]

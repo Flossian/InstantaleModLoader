@@ -24,11 +24,11 @@ TOWN_WIDTH = 350            # 地図で使う最大の幅（都市 335）より�
 COLORS = 255
 #: 桃色の物が描かれていないシート（煙に背景の色が混ざった所を、灰色に戻してよい）。`(シート, 番号)` は1つだけの指定。
 NO_PINK = {"medieval", "medievalrow", "steam", "frontier", "frontier_alt", "urban", "ruin", "postapoc", "dark", "darkland",
-           "future", ("modern", 6), ("future2", 6), ("medieval2", 9), ("bleak", 0), ("bleak", 5), ("bleak", 11)}
+           "future", ("modern", 6), ("future2", 6), ("medieval2", 9), ("bleak", 0), ("bleak", 5), ("bleak", 11), ("legend", 0), ("legend", 4), ("wreck", 1)}
 #: 桃色と紫の物が1つも無いシート（細い隙間に残った背景の色を、全体から引いてよい）。
-NO_PURPLE = {"medieval2", "bleak"}
+NO_PURPLE = {"medieval2", "bleak", "desert", "asia", "north", "legend", "wreck", "homes", "lands"}
 #: 縁がまっすぐな部品を、切れた絵とみなさないシート（柵や崖が枠いっぱいに描いてある）。
-KEEP_EDGE = {"bleak"}
+KEEP_EDGE = {"bleak", "desert", "asia", "north", "legend", "wreck", "homes", "lands"}
 
 
 def spread(mask, times):
@@ -114,6 +114,16 @@ def thin_fog(cell):
     return cell
 
 
+def thin_water(cell):
+    """水ごと描かれたサンゴや屋根の水を薄くする（地図の水の色が見えるように）。"""
+    dry = np.clip((cell[..., 0] - cell[..., 2] + 45) / 45, 0, 1)
+    dry = np.asarray(Image.fromarray((dry * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255
+    h, w = cell.shape[:2]
+    x, y = np.linspace(-1, 1, w)[None], np.linspace(-1, 1, h)[:, None]
+    cell[..., 3] *= np.maximum(dry, .14 * np.clip((1 - np.maximum(abs(x), abs(y))) * 5 - .4, 0, 1))
+    return cell
+
+
 def cut(sheet, rows, count=12):
     """一枚絵を `count` 個に切って返す。`rows` は埋める部品の行（街の絵なら None）。"""
     color, alpha = clear(Image.open(os.path.join(SHEETS, sheet + ".png")))
@@ -139,8 +149,10 @@ def cut(sheet, rows, count=12):
                 cell = plain_smoke(cell)
             if (sheet, r * 4 + c) == ("darkland", 2):
                 cell = thin_fog(cell)
-            image = Image.fromarray(cell.clip(0, 255).astype(np.uint8), "RGBA")
             row = rows[r * 4 + c] if rows else None
+            if row and row[1] == "sea":
+                cell = thin_water(cell)
+            image = Image.fromarray(cell.clip(0, 255).astype(np.uint8), "RGBA")
             if row and row[1] == "field":
                 image = feather(image)
             target = TOWN_WIDTH if row is None else row[3] + 6

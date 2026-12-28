@@ -20,6 +20,7 @@
 | `item` | 岩・遺跡など。離して置く |
 | `reed` | 岸辺の葦など。水に少し掛かってよい |
 | `shore` | 海辺の岩場など。水ぎわにだけ置く |
+| `sea` | サンゴ礁など。水の上にだけ置き、縁をぼかす |
 """
 
 TOWNS = {
@@ -66,13 +67,33 @@ TOWNS = {
     "bleak": ("BL", "中世", ("谷間の鍛冶の町", "道化師の大天幕の町", "桟橋の並ぶ湖畔の漁師町", "沼のほとりの祠の町",
                            "森の奥の薬草の村", "霧に包まれた漁村", "飢饉で荒れた農地の町", "測量やぐらのある前進拠点",
                            "ガラスと鏡の町", "錆びた廃工場の村", "生贄の祭壇を囲む村", "霧に閉ざされた山の寒村")),
+    "desert": ("DE", "砂漠", ("土の高い塔の家が密集する城壁都市", "青いタイルの丸屋根の隊商都市", "岩壁に神殿を彫った谷の都", "ピラミッドと巨像の川辺の都",
+                            "白い家と青い丸屋根の崖の町", "青く塗られた山腹の町", "きのこ形の岩をくり抜いた町", "巨大な岩棚の下の町",
+                            "泥の塔の礼拝所を囲む村", "赤土の壁と隅の塔の集落", "大きな竪穴の中の地下の村", "オアシスと黒い天幕の遊牧民の村")),
+    "asia": ("AS", "アジアと古代", ("朱塗りの宮殿と碁盤の目の大都", "大きな木の橋がかかる運河の都", "密林の石の寺院都市", "湖に浮かぶ階段神殿の都",
+                               "川に張り出す木の家の町", "赤い提灯の石段の山の町", "山上の白い宮殿の高原の町", "大理石の神殿と円形劇場の町",
+                               "円い土壁の集合住宅の村", "尾根の石積みと段々畑の村", "草原の白い天幕の村", "仏塔の並ぶ平原の村")),
+    "north": ("NO", "中世", ("宮殿と運河の水の都", "干潟の島に修道院が積み上がる都市", "星形の堀の要塞都市", "円い城壁に赤い屋根が詰まる都市",
+                           "色とりどりの木の倉庫の港町", "峡谷をまたぐ石橋の町", "巨大な石の水道橋の町", "雪に埋もれた丸太の町",
+                           "湖上の高床の村", "岩柱の上の修道院の村", "とんがり石屋根の白い家の村", "氷の家と犬ぞりの村")),
+    "legend": ("LE", "魔法", ("建てかけの天を突く巨塔の都市", "底の見えない大穴の縁の都市", "泡に包まれた海底の都市", "巨大な亀の背の都市",
+                            "機械の脚で歩く城の町", "鍾乳洞の大空洞の地下の町", "竜の骨の中の町", "石の巨人に家が建つ町",
+                            "糸杉と墓室の静かな島の村", "巨大な切り株の村", "逆さの帆船を屋根にした村", "吊り橋に籠の家が下がる村")),
+    "wreck": ("WR", "文明崩壊後", ("増築を重ねた高層の巨大な貧民街", "キャタピラで走る移動都市", "水没した摩天楼の上の都市", "階段状の巨大な1つの建物の都市",
+                               "海上の油田と桟橋の町", "集合住宅で埋まった炭鉱の島", "砂に埋もれた摩天楼の町", "装甲列車の町",
+                               "移動住宅を積み上げた村", "倒れた巨大機械の残骸の村", "氷に閉ざされた砕氷船の村", "植物に呑まれた駅の村")),
 }
 #: 段と規模が揃っていないシートの、部品ごとの規模。
 SIZES = {"bleak": "town town town town village village town town town village village village"}
 #: シートと違う時代の絵 `記号: 時代`。
-OTHER_GENRE = {"MD04": "童話", "BL09": "近未来", "BL10": "近未来", "BL11": "近未来", "BL12": "近未来"}
+OTHER_GENRE = {"MD04": "童話", "BL09": "近未来", "BL10": "近未来", "BL11": "近未来", "BL12": "近未来",
+               "WR01": "近未来", "WR04": "近未来", "WR05": "近未来", "WR06": "現代", "WR09": "近未来"}
 #: もう1つの時代の世界でも使える絵 `記号: 時代`（AI に見せる一覧の両方に載せる）。
-ALSO_GENRE = {"MD04": "中世", "BL07": "暗黒", "BL09": "童話", "BL11": "暗黒", "BL12": "中世"}
+ALSO_GENRE = {"MD04": "中世", "BL07": "暗黒", "BL09": "童話", "BL11": "暗黒", "BL12": "中世",
+              "DE05": "中世", "DE06": "中世", "DE07": "中世", "DE08": "中世", "DE11": "中世", "AS05": "和風", "AS06": "和風", "AS08": "中世", "AS10": "中世",
+              "NO03": "近世", "NO05": "近世", "LE01": "中世", "LE02": "中世", "LE03": "童話", "LE04": "童話", "LE05": "近世", "LE06": "中世", "LE07": "暗黒",
+              "LE09": "暗黒", "LE10": "童話", "LE11": "中世", "LE12": "中世", "WR01": "文明崩壊後", "WR02": "近世", "WR03": "近未来", "WR05": "現代",
+              "WR06": "近未来", "WR08": "近世", "WR09": "文明崩壊後", "WR11": "近未来"}
 
 FILLS = {
     "nature": ("NA", "自然", (
@@ -123,7 +144,22 @@ FILLS = {
         ("赤い屋根の家並み", "row", 110, 135, 100), ("石造りの家並み", "row", 110, 135, 100), ("木組みの家並み", "row", 110, 135, 100), ("貧しい小屋の家並み", "row", 100, 125, 0),
         ("貴族の邸宅", "row", 115, 135, 340), ("職人の工房", "row", 110, 130, 240), ("市場の広場", "row", 115, 130, 380), ("城壁と門", "row", 105, 120, 380),
         ("教会を囲む家並み", "row", 110, 130, 320), ("川と石橋と家並み", "row", 115, 135, 350), ("兵舎と訓練場", "row", 115, 130, 380), ("川港の倉庫", "row", 115, 130, 350))),
+    "homes": ("HO", "砂漠・アジア・和風の家並み", (
+        ("砂漠の土の家並み", "row", 110, 135, 100), ("砂漠の丸屋根の家並み", "row", 110, 135, 100), ("砂漠の天幕の市場", "row", 115, 130, 300), ("砂漠の中庭の屋敷", "row", 115, 135, 300),
+        ("中華風の瓦屋根の家並み", "row", 110, 135, 0), ("中華風の中庭の屋敷", "row", 115, 135, 240), ("提灯の市場通り", "row", 115, 135, 260), ("水路沿いの白壁の家並み", "row", 115, 135, 260),
+        ("和風の町家", "row", 110, 135, 0), ("武家屋敷", "row", 115, 135, 240), ("白壁の蔵", "row", 110, 130, 180), ("和風の長屋", "row", 105, 130, 150))),
+    "lands": ("LA", "雪国・砂漠・水辺の土地", (
+        ("雪の針葉樹の森", "wood", 105, 145, 0), ("雪の丘", "field", 115, 150, 0), ("雪の積もった家並み", "row", 110, 135, 100), ("ゴシックの暗い家並み", "row", 110, 135, 0),
+        ("ナツメヤシの林", "wood", 105, 130, 150), ("砂に埋もれた石柱と石像", "item", 110, 130, 500), ("緑の生えた奇岩の峰", "item", 110, 140, 130), ("水田", "field", 110, 140, 140),
+        ("蓮の池", "field", 105, 130, 300), ("サンゴ礁", "sea", 105, 130, 190), ("水没した古い家並み", "sea", 115, 140, 300), ("座礁した古い帆船", "shore", 105, 120, 700))),
 }
+#: 似合う土地の決まっている部品 `(記号, 時代)`。街の絵がこの時代の物でなければ、周りに置かない。
+HOMES = (
+    ("MR01 MR02 MR03 MR04 MR05 MR06 MR07 MR08 MR09 MR10 MR11 MR12 FR10 FR11 FR12 LA03 LA04", ("中世", "魔法", "暗黒", "近世", "現代", "近未来", "宇宙", "文明崩壊後", "童話")),
+    ("HO01 HO02 HO03 HO04", ("砂漠", "中世", "魔法", "暗黒", "文明崩壊後")), ("HO05 HO06 HO07 HO08", ("アジアと古代", "魔法", "現代")),
+    ("HO09 HO10 HO11 HO12", ("和風", "現代")), ("LA10", ("砂漠", "中世", "魔法", "童話", "和風", "アジアと古代", "近世", "現代", "宇宙")),
+)
+HOMES = {code: genres for codes, genres in HOMES for code in codes.split()}
 #: 同じ部品の絵違い。
 ALTERNATES = {"downtown": "downtown_alt", "frontier": "frontier_alt"}
 
@@ -139,7 +175,7 @@ GROUNDS = {
 }
 #: 地面ごとの、空いた所を埋める部品（街に選ばれた部品のうち、置ける物が無いとき）。
 MASS = {
-    "草地": "NA06", "森の緑": "NA05", "枯れ草": "NA03", "荒れ地": "NA08", "灰の土地": "DB08", "砂地": "NA12", "雪原": "NA05", "氷原": "MB11", "岩場": "NA01",
+    "草地": "NA06", "森の緑": "NA05", "枯れ草": "NA03", "荒れ地": "NA08", "灰の土地": "DB08", "砂地": "NA12", "雪原": "LA01", "氷原": "MB11", "岩場": "NA01",
     "黒い岩地": "DB05", "赤い土": "NA01", "月面": "AB01", "湿地": "NA08", "石畳": "NA03", "コンクリート": "UR02", "市街": "UR02",
     "桃色の大地": "NA06", "黄色の大地": "NA03", "空色の大地": "NA06", "紫の大地": "NA06",
 }
@@ -150,7 +186,7 @@ NIGHT = ("近未来", "宇宙")
 DRAWN_DARK = ("skyline", "spacecity", "neon")
 #: 夜景で明かりを光らせる、周りの部品のシートと記号（丘や岩は、明るい色でも光らせない）。
 LIT = ("neon", "downtown", "urban", "FR10", "AB04", "AB07", "AB10", "AB11", "MB09")
-UNPAVED = ("中世", "魔法", "暗黒", "和風", "童話")
+UNPAVED = ("中世", "魔法", "暗黒", "和風", "童話", "砂漠", "アジアと古代")
 #: 車や電気のある時代。街の名前から絵を選ぶとき、この時代の世界とほかの世界の絵を混ぜない。
 RECENT = ("現代", "近未来", "宇宙", "文明崩壊後")
 #: 道路や舗装を使わない時代の街の周りに置かない、周りの部品のシート。
@@ -179,6 +215,7 @@ GENRES = {
     "steam": ("古びた羊皮紙", ("FR04", "FR02", "FR08", "NA03"), "枯れ草"), "modern": ("明るい羊皮紙", ("DT09", "DT05", "DT06", "NA06"), "市街"),
     "future": ("暗い土", ("NE01", "NE09", "NE02", "UR02"), "市街"), "space": ("暗い土", ("AB01", "AB05", "AB02", "AB10"), "月面"),
     "postapoc": ("暗い土", ("RU09", "RU01", "RU02", "RU05"), "荒れ地"), "fairy": ("白い紙", ("NB12", "NA06", "MB02", "NB03"), "黄色の大地"),
+    "desert": ("明るい羊皮紙", ("NA12", "FR01", "LA05", "NB10"), "砂地"), "asia": ("明るい羊皮紙", ("WB01", "LA08", "LA07", "NA06"), "草地"),
 }
 #: 世界の時代を言葉で見分けるための語（AI が使えないとき）。
 GENRE_WORDS = {
@@ -186,17 +223,21 @@ GENRE_WORDS = {
     "wa": "侍 忍 妖怪 神社 将軍 藩 城下 鬼 陰陽", "steam": "蒸気 鉄道 保安官 開拓 西部 銃士 飛行船 牧場", "modern": "高校 学園 会社 警察 商店街 駅前 スマホ 現代 マンション",
     "future": "サイバー 企業 アンドロイド ネオン ドローン ハッカー メガシティ 財閥 高層ビル", "space": "宇宙 惑星 銀河 星系 宇宙船 ステーション 異星 コロニー",
     "postapoc": "核 文明崩壊 生存者 シェルター 汚染 放射能 荒廃 終末", "fairy": "お菓子 おもちゃ 童話 絵本 夢の きのこ トランプ ぬいぐるみ",
+    "desert": "砂漠 オアシス 隊商 ピラミッド スルタン 砂丘", "asia": "仙人 道士 武侠 武林 仏塔 遊牧 宗門 皇宮",
 }
 #: 街の名前にある語（正規表現）と、それに合う街の絵。AI がこの中から選んでいなければ、ここから選び直す。
 #: 港や砦のように、街の様子がそれだけでは決まらない語は入れない（説明を読んだ AI の答えのほうが合う）。
 NAME_WORDS = (
     ("エメラルド|翡翠", "FA03"), ("きのこ|キノコ|茸", "MA09"), ("菓子|キャンディ|チョコレート|ケーキ|クッキー", "FA01"), ("おもちゃ|オモチャ|玩具|積み木", "FA02"),
-    ("茶会|(?<!シ)ティー(?=・|タウン|タイム|パーティ|ポット)", "FA05"), ("氷|雪", "FA06 SP11"), ("貝殻", "FA07"), ("かぼちゃ|カボチャ|パンプキン", "FA10"), ("羊(?!皮)", "FA11"),
+    ("茶会|(?<!シ)ティー(?=・|タウン|タイム|パーティ|ポット)", "FA05"), ("氷|雪", "FA06 NO08 NO12 SP11 WR11"), ("貝殻", "FA07"), ("かぼちゃ|カボチャ|パンプキン", "FA10"), ("羊(?!皮)", "FA11"),
     ("水晶|クリスタル|結晶", "MA02 SC06"), ("エルフ|大樹|世界樹", "MA04"), ("ドワーフ", "MA06"), ("魔法学|学院", "MA05"),
     ("浮遊|天空|空中都市|浮島", "MA01 FA04 FV03 SK03 SC07"), ("大聖堂", "ME02 DA03"), ("鉱山|坑道|炭鉱|マイン(?!ド)", "ME07 ST07 MA06 SP06"),
     ("温泉", "WA05 MO10"), ("篝火|かがり火", "DA10"), ("水車", "ME10"), ("風車", "MA12 ST09 DA11"), ("巨石", "MA11"),
     ("トランプ", "MD04"), ("白壁|白い壁", "MD05"), ("宿場|轍", "MD06 WA08"), ("秤", "MD07"), ("写字|書庫|図書館", "MD08"), ("鐘守|鐘楼", "MD09"), ("炭焼", "MD10"),
     ("拾い屋", "MD11"), ("巡礼", "MD12"), ("道化|サーカス", "BL02"), ("薬草", "BL05"), ("測量", "BL08"), ("硝子|ガラス|鏡", "BL09"), ("錆", "BL10"), ("生贄", "BL11"),
+    ("ピラミッド", "DE04 SK07"), ("オアシス", "DE12"), ("遊牧", "AS11 DE12"), ("仏塔", "AS12"), ("提灯", "AS06 WA07"), ("運河", "NO01 AS02 MA08"), ("修道院", "NO02 NO10"),
+    ("水道橋", "NO07"), ("海底|竜宮", "LE03"), ("亀", "LE04"), ("切り株|切株", "LE10"), ("竜骨|竜の骨", "LE07"), ("水没", "WR03"), ("移動都市|歩く", "WR02 LE05"), ("油田", "WR05"),
+    ("列車", "WR08 ST06"),
 )
 #: 街の傾向ごとの、周りに多く置く部品（多く置きたい順）。
 THEMES = {
@@ -204,32 +245,38 @@ THEMES = {
     "suburb": "DT09 NA06 UR01 UR12", "garden": "NA06 DT09 NB03 NA08", "resort": "NB04 NE08 DT11 NB08 NA06", "industry": "UR04 UR11 NE10 FR10", "lab": "DT08 NE10 UR04 UR11",
     "slum": "UR05 RU10 UR01 RU11", "scrap": "RU10 RU03 RU01 RU11 RU09", "ruin": "RU02 RU01 UR06 RU12 RU09", "waste": "RU05 RU09 NA07 RU03",
     "oldruin": "RU02 MB06 NA07 NA09 DB10", "poor": "NA07 MR04 DB12 NA08",
-    "mountain": "NA01 NA10 NA05 NA09", "wild": "FR04 NA03 NA09 NA08",
-    "town": "MR01 MR02 MR03 MR07 NA03", "craft": "MR06 MR03 MR02 NA03", "noble": "MR05 MR01 NA06 MB09", "port": "NB08 NB07 NA06 NA03", "mine": "NA01 FR09 NA10 NA09",
-    "farm": "NB01 NB02 NB03 NA03", "forest": "NA06 NA05 NA08", "hill": "NA03 NB03 NB12", "water": "NB05 NB06 NA06 NA11", "snow": "MB11 NA02 NB11 NA05",
+    "mountain": "NA01 NA10 NA05 NA09", "wild": "FR04 NA03 NA09 NA08", "desert": "NA12 FR01 LA05 NB10 FR03 LA06", "sandtown": "HO01 HO02 NA12 HO03 HO04 LA05", "steppe": "FR04 NA03 NB03 FR07",
+    "asia": "WB01 LA07 LA08 NA06 WB06 LA09", "asiatown": "HO05 HO06 HO07 WB01 HO08 LA07", "canal": "HO08 HO05 HO07 LA09 WB01 LA08", "jungle": "NB09 NB05 NA11 MB06", "sea": "LA10 NB07 NB08 LA12 NA11", "sandruin": "NA12 RU06 RU05 RU02",
+    "town": "MR01 MR02 MR03 MR07 NA03", "craft": "MR06 MR03 MR02 NA03", "noble": "MR05 MR01 NA06 MB09", "port": "NB08 NB07 NA06 NA03 LA12", "mine": "NA01 FR09 NA10 NA09",
+    "farm": "NB01 NB02 NB03 NA03", "forest": "NA06 NA05 NA08", "hill": "NA03 NB03 NB12", "water": "NB05 NB06 NA06 NA11", "snow": "LA01 LA03 LA02 NA02 MB11",
     "float": "MB04 MB09 MB01 NA06", "crystal": "MB01 AB04 MB09 AB05", "elf": "MB03 NA06 MB10 MB09", "mushroom": "MB02 MB09 NA06", "sacred": "MB05 MB06 MB09 NA03", "flower": "NB12 MB09 NA06",
-    "fairytown": "MR01 MR03 NB12 NA06", "dark": "DB03 DB02 DB05 NA07", "grave": "DB01 DB11 DB03 DB10", "lava": "MB07 DB05 DB08 NA04", "swamp": "DB07 NA11 NA07 DB02",
-    "wa": "WB02 WB08 WB04 WB03", "shrine": "WB09 WB10 WB08 WB03", "watown": "WB03 WB08 WB04", "waport": "WB12 WB04 WB08", "wafarm": "WB05 WB06 WB08", "bamboo": "WB01 WB08 WB10",
+    "fairytown": "MR01 MR03 NB12 NA06", "dark": "DB03 DB02 DB05 NA07", "darktown": "LA04 DB03 DB02 DB05 NA07", "grave": "DB01 DB11 DB03 DB10", "lava": "MB07 DB05 DB08 NA04", "swamp": "DB07 NA11 NA07 DB02",
+    "wa": "HO09 HO11 WB02 HO10 WB08 HO12 WB03", "shrine": "WB09 WB10 WB08 WB03", "watown": "WB03 HO09 WB08 WB04", "waport": "WB12 WB04 HO12 WB08", "wafarm": "WB05 LA08 WB06 WB08", "bamboo": "WB01 WB08 WB10",
     "brick": "FR11 FR10 FR05 NA03", "west": "FR12 FR02 FR04 FR01", "goldmine": "FR09 FR01 FR02 NA01", "ranch": "FR07 FR08 FR04 NA03",
-    "spacecity": "NE03 AB11 AB09 AB10 AB05", "base": "AB11 AB10 AB01 AB05", "moon": "AB01 AB05 AB10", "wreck": "AB12 AB11 AB01 AB02", "alien": "AB03 AB04 AB08 AB07", "greenhouse": "AB09 AB02 AB11", "ice": "AB06 MB11 NA02",
+    "spacecity": "NE03 AB11 AB09 AB10 AB05", "base": "AB11 AB10 AB01 AB05", "moon": "AB01 AB05 AB10", "wreck": "AB12 AB11 AB01 AB02", "alien": "AB03 AB04 AB08 AB07", "greenhouse": "AB09 AB02 AB11", "ice": "AB06 MB11 LA02 NA02",
 }
 THEMES = {name: tuple(codes.split()) for name, codes in THEMES.items()}
 #: 街の絵の傾向（`TOWNS` と同じ並び）。
 TOWN_THEMES = {
     "medieval": "town town craft oldruin town port mine town farm farm forest poor", "magic": "float crystal noble elf noble mine float water mushroom hill sacred flower",
-    "dark": "dark dark grave lava dark dark dark grave swamp dark poor grave", "wa": "wa wa shrine wa watown waport wa wa wafarm wafarm waport bamboo",
+    "dark": "darktown darktown grave lava darktown darktown darktown grave swamp dark poor grave", "wa": "wa wa shrine wa watown waport wa wa wafarm wafarm waport bamboo",
     "steam": "brick brick brick brick west west goldmine port ranch west brick goldmine", "modern": "city city city suburb city suburb industry suburb suburb watown wafarm port",
     "future": "megacity megacity industry ruin megacity industry lab lab slum greenhouse slum ruin", "future2": "neon megacity neon neon resort block industry industry garden block slum scrap",
     "skyline": "neon neon neon neon neon neon neon neon", "spacecity": "spacecity spacecity spacecity spacecity spacecity crystal spacecity spacecity",
     "space": "base base spacecity wreck base moon base alien base greenhouse ice wreck", "postapoc": "ruin ruin scrap ruin ruin ruin scrap ruin scrap waste waste ruin",
     "fairy": "flower fairytown crystal float fairytown snow port fairytown flower farm hill flower",
     "medieval2": "oldruin oldruin oldruin fairytown town town town noble farm forest oldruin hill",
+    "desert": "sandtown sandtown desert sandtown port mountain desert desert desert desert desert desert",
+    "asia": "asiatown canal jungle water canal asiatown mountain hill asia mountain steppe hill",
+    "north": "water port town town port mountain town snow water mountain farm ice",
+    "legend": "port mountain sea forest wild mountain wild forest port elf port mountain",
+    "wreck": "slum waste ruin block industry industry sandruin waste scrap ruin ice ruin",
     "bleak": "mountain town water swamp forest port poor wild crystal scrap dark mountain",
 }
 #: 傾向が正反対で、周りに置かない部品のシートか記号。
 CLASHES = {
     "neon": ("ruin", "urban"), "megacity": ("ruin", "UR05", "UR06"), "city": ("ruin", "UR05", "UR06"), "spacecity": ("ruin", "UR05", "UR06"),
-    "ruin": ("neon", "downtown"), "scrap": ("neon", "downtown"), "waste": ("neon", "downtown"), "slum": ("neon", "downtown"), "oldruin": ("neon", "downtown"),
+    "ruin": ("neon", "downtown"), "scrap": ("neon", "downtown"), "waste": ("neon", "downtown"), "sandruin": ("neon", "downtown"), "slum": ("neon", "downtown"), "oldruin": ("neon", "downtown"),
 }
 #: 華やかな街の傾向。隣の廃墟に周りを取られないように、部品を置く持ち場を広く取る。
 LIVELY = ("neon", "megacity", "city", "spacecity")

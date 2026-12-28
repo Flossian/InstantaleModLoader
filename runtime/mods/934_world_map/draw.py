@@ -26,6 +26,8 @@ W, H = layout.W, layout.H
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = os.path.join(HERE, "parts")
 HALF = 2                    # 街との距離の計算は、縦横を 1/2 の細かさで行う
+ROW_NEAR = 82               # 舗装の無い土地で、家並みを置く範囲（街の絵の縁から）
+ROW_MORE = 2.5              # その範囲で、家並みを選ぶ重みの倍率
 CANDIDATES = 20000          # 部品を置いてみる回数（大きい部品・小さい部品・隙間用で使い回す）
 GAP_SCALE = .60             # 隙間を埋める部品の縮め方
 FILL_SCALE = .78            # 周りの部品の縮め方（街の絵を主役にする）
@@ -478,7 +480,7 @@ class _Painter(object):
     def try_put(self, spot, big, scale, taken, put, tables, items):
         x, y, u1, u2, u3 = spot
         i, j = int(y), int(x)
-        if self.alpha[i, j] < .8 or self.water[i, j] > .9:
+        if self.alpha[i, j] < .8:
             return
         near, total, key = self.near[:, i // HALF, j // HALF], 0., self.keys[-1]
         for index, share in enumerate(near):
@@ -491,6 +493,9 @@ class _Painter(object):
             if ring[0] < 1:
                 key = ring[1]
         table, mass = tables[key]
+        away = np.hypot(x - self.pos[key][0], (y - self.pos[key][1]) * 1.2) - self.dims[key][0]
+        if self.built[i, j] < .5 and away <= ROW_NEAR:
+            table = [(code, part, weight * (ROW_MORE if part["how"] == "row" else 1)) for code, part, weight in table]
         pick = u2 * sum(row[2] for row in table)
         for code, part, weight in table:
             pick -= weight
@@ -498,11 +503,12 @@ class _Painter(object):
                 break
         else:
             return
-        away = np.hypot(x - self.pos[key][0], (y - self.pos[key][1]) * 1.2) - self.dims[key][0]
-        if (part["how"] == "row" and self.built[i, j] < .5 and away > (200 if self.genre(key) in catalog.NIGHT else 82)) or (part["same"] and any(
+        if (part["how"] == "row" and self.built[i, j] < .5 and away > (200 if self.genre(key) in catalog.NIGHT else ROW_NEAR)) or (part["same"] and any(
                 p[3] == code and np.hypot(p[0] - x, p[1] - y) < part["same"] for p in put)):
             code, part, _weight = mass         # 離れた家並みは名前の無い街に見え、同じ畑が並ぶと目立つ
         how = part["how"]
+        if (self.water[i, j] > .9) != (how == "sea"):
+            return
         if (part["low"] >= 100) != big or (scale < 1 and (part["same"] or how not in ("wood", "row", "soft", "field"))):
             return
         wide = (part["low"] + (part["high"] - part["low"]) * u3) * scale * FILL_SCALE
@@ -519,7 +525,9 @@ class _Painter(object):
             return
         foot = slice(int(y - tall * .3), i), slice(left + int(wide * .1), left + int(wide * .9))
         wet = self.water[foot].mean()
-        if self.alpha[foot].mean() < .8 or (not .12 < wet < .8 if how == "shore" else wet > (.45 if how == "reed" else .08)):
+        if how == "sea" and self.water[top:i, left:int(left + wide)].mean() < .8:
+            return
+        if self.alpha[foot].mean() < .8 or how != "sea" and (not .12 < wet < .8 if how == "shore" else wet > (.45 if how == "reed" else .08)):
             return
         for px, py, pw, pcode, phow in put:
             both, dx, dy = (pw + wide) * .5, abs(px - x), abs(py - y)
@@ -529,9 +537,9 @@ class _Painter(object):
             elif dx < both * (.56 if how == "wood" else .74) and dy < both * (.27 if pcode == code else .62 if "item" in (how, phow) else .42):
                 return
         put.append((x, y, wide, code, how))
-        fade = .24 if how in ("soft", "field", "reed") else .10
+        fade = .24 if how in ("soft", "field", "reed", "sea") else .10
         items.append((y, left, top, _tone(_fit(self.parts.get(sheet, part["index"]), wide, u3 * 7 % 1 < .5),
-                                          self.color[i, j], self.paper["tint"], self.paper["art"], fade), key, False,
+                                          self.paper["water"] if how == "sea" else self.color[i, j], self.paper["tint"], self.paper["art"], fade), key, False,
                       part["sheet"] in catalog.LIT or code in catalog.LIT, part["sheet"] in catalog.DRAWN_DARK))
 
     # ------------------------------------------------------------ まとめ

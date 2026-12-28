@@ -187,7 +187,9 @@ def sound(choice, towns_):
 plain = choose.by_words("騎士と王国の世界", nine)
 check("言葉だけで全部の街が決まる", sound(plain, nine) and len({p["picture"] for p in plain["places"].values()}) == 9, plain)
 check("港町には港の絵と海", (plain["places"]["1"]["picture"], plain["places"]["1"]["water"]) == ("ME06", "海"), plain["places"]["1"])
-check("世界の時代を語で見分ける", [choose.genre_of(t) for t in ("宇宙船と惑星", "侍と城下", "何でもない")] == ["space", "wa", "medieval"])
+check("世界の時代を語で見分ける", [choose.genre_of(t) for t in ("宇宙船と惑星", "侍と城下", "何でもない", "砂漠の隊商", "仙人と武侠")] == ["space", "wa", "medieval", "desert", "asia"])
+check("時代の名前は、地面や夜景の表と食い違わない", {p["genre"] for p in catalog.TOWN_PARTS.values()} == {v[1] for v in catalog.TOWNS.values()}
+      and set(catalog.UNPAVED) | set(catalog.RECENT) | {"近世"} == {v[1] for v in catalog.TOWNS.values()} and not set(catalog.UNPAVED) & set(catalog.RECENT))
 check("街が絵より多くても決まる", sound(choose.by_words("", chain(30)), chain(30)))
 for broken in (None, {}, {"places": None}, {"places": ["x", {"town": "無い街"}, {"town": None, "picture": 3, "around": "NA01"}], "paper": 1},
                {"paper": ["白い紙"], "places": [{"town": "街0", "ground": ["草地"], "water": {"a": 1}, "around": [["NA01"], None]}]}):
@@ -208,6 +210,11 @@ check("中世の街に車の道路を敷かない。近未来には敷く", (pla
 check("周りの部品は5つまで", len(place["4"]["around"]) == 5 and taken == 3 and sound(done, nine))
 codes_only = [{"town": "ME{:02d}".format(12 - i), "picture": "ME{:02d}".format(12 - i)} for i in range(9)]
 done, taken = choose.settle({"places": codes_only}, "", nine)
+rows = [{"town": "街{}".format(i), "picture": code, "around": ["MR01", "HO01", "HO05", "HO09", "NA06"]} for i, code in enumerate(("WA01", "AS01", "DE01", "ME01", "MO01", "DE05"))]
+homes = [" ".join(p["around"]) for _k, p in sorted(choose.settle({"places": rows}, "", nine)[0]["places"].items())][:6]
+check("よその土地の家並みを、街の周りに置かない", homes == ["HO09 NA06", "HO05 NA06", "HO01 NA06", "MR01 HO01 NA06", "MR01 HO05 HO09 NA06", "MR01 HO01 NA06"], homes)
+check("土地の決まった部品の表は、一覧の物だけを指す", set(catalog.HOMES) <= set(catalog.FILL_PARTS)
+      and {g for v in catalog.HOMES.values() for g in v} <= {p["genre"] for p in catalog.TOWN_PARTS.values()})
 check("街の名前の代わりに絵の記号を書かれても、数が合えば並び順で使う", taken == 9 and done["places"]["0"]["picture"] == "ME12", taken)
 check("名前が合わず数も違えば使わない", choose.settle({"places": codes_only[:8]}, "", nine)[1] == 0)
 many = {str(i): {"name": "街{}".format(i), "links": [], "size": "town", "overview": ""} for i in range(12)}
@@ -310,6 +317,14 @@ if drawable:
     beside = [code for x, y, _wide, code, _how in placed if painter.outside("0", x, y) < 60]
     wrecks = [code for code in beside if catalog.FILL_PARTS[code]["sheet"] == "ruin"]
     check("華やかな街のすぐ外側に、隣の廃墟の部品が入らない", len(beside) >= 5 and not wrecks, (len(beside), wrecks))
+    painter = draw._Painter(nine, {"paper": "明るい羊皮紙", "places": {k: {"picture": "ME0{}".format(int(k) + 1), "ground": "草地", "water": "海", "around": ["LA11", "LA10", "NB08"]} for k in nine}}, "甲:1")
+    painter.ground()
+    placed, put_one = [], painter.try_put
+    painter.try_put = spy
+    painter.fill()
+    afloat = {code: [painter.water[int(y), int(x)] > .9 for x, y, _wide, c, _how in placed if c == code] for code in ("LA10", "LA11")}
+    dry = [code for x, y, _wide, code, how in placed if how != "sea" and painter.water[int(y), int(x)] > .9]
+    check("サンゴ礁と水没した家並みは水の上だけに、ほかの部品は水の上に置かない", all(v and all(v) for v in afloat.values()) and not dry, (afloat, dry))
     night = {"paper": "暗い土", "places": {k: dict(p, picture="FU0{}".format(int(k) + 1), ground="市街", water="なし") for k, p in done["places"].items()}}
     dark = numpy.asarray(draw.make(nine, night, "甲:1")[0], float)
     day = numpy.asarray(draw.make(nine, dict(night, paper="古びた羊皮紙"), "甲:1")[0], float)
