@@ -52,7 +52,6 @@ PERCENT = i18n.mark("{percent}%")
 MOVE_WHEN = i18n.mark("あなたが依頼を1件片付けるか、日を過ごすたびに、1回挑む。")
 MOVE_BLOCK = i18n.mark("先にあなたが片付ければ、その1回は空振りになる。")
 MOVE_FAIL = i18n.mark("しくじれば進まない。")
-MOVE_FAST = i18n.mark("日を過ごさずに{goal}件続けて片付ければ、先に着くのはあなた。")
 MOVE_TARGET = i18n.mark("狙っている依頼　")
 MOVE_TARGET_DAYS = i18n.mark("　あと{days}日")
 MOVE_AWAY = i18n.mark("しくじって怪我を負い、あと{days}日ほど休んでいる。")
@@ -364,7 +363,6 @@ def open_window(app, model, *, on_accept, on_decline, on_quit, on_ask, on_board,
             body.add_widget(prose(kit, note, panels.META, panels.DIM))
         elif data["state"] == view_mod.OFFER:
             body.add_widget(prose(kit, t(MOVE_WHEN), panels.META))
-            body.add_widget(prose(kit, t(MOVE_FAST, goal=data["goal"]), panels.META))
         else:
             if target:
                 body.add_widget(pieces(kit, (t(MOVE_TARGET), panels.DIM), (target["title"], panels.TEXT),

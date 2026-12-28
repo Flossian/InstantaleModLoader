@@ -31,8 +31,8 @@
         "en": "Area industry and economy summary characters"
       },
       "note": {
-        "ja": "regional_economy_summaryとして要約保存される目安\n要約文はエリア情報と共にLLMへ渡る",
-        "en": "Approximate length saved as regional_economy_summary. The summary is sent to the LLM with area information."
+        "ja": "要約の長さの目安。要約はエリア情報と一緒に LLM へ渡る",
+        "en": "Approximate length of the summary, which is sent to the LLM with the area information"
       },
       "cost": {
         "ja": "増やすほど、売買の品を調べるときに送る文が長くなる",
@@ -63,8 +63,8 @@
         "en": "Processing stages until an unknown output becomes a product"
       },
       "note": {
-        "ja": "現実に存在しない物質が使い物になるまでの、採取と加工の回数。ドラゴンストーン→ドラゴンランプなら2回。産業として成り立つ程度に採取できることが前提。このMODでのみ参照し、世界観全体には影響しない",
-        "en": "The number of extraction and processing steps for a fictional material to become usable (for example, dragon stone to dragon lamp is two). Used only by this mod; it does not alter the overall world setting."
+        "ja": "現実に存在しない物質が使い物になるまでの、採取と加工の回数。ドラゴンストーン→ドラゴンランプなら2回。この MOD の中だけで使う",
+        "en": "The number of extraction and processing steps for a fictional material to become usable (for example, dragon stone to dragon lamp is two). Used only by this mod"
       }
     },
     "STRONG_FLUCTUATION_MULTIPLIER": {
@@ -103,8 +103,8 @@
         "en": "Show market fluctuation"
       },
       "note": {
-        "ja": "この街での値段が素の値段からどれだけ動いているかを、アイテム名の末尾へ出す。既定：ON\n向きは常に値段の向きで、左右で反転しない。得か損かは色が表す",
-        "en": "Shows how far the price moved from its normal value in this town, after the item name. Default: ON. The direction is always the price direction and is never flipped between panes; the color shows whether it is good for you."
+        "ja": "この街での値段が素の値段からどれだけ動いているかを、アイテム名の末尾に出す。向きは値段の上下、色は得か損かを表す",
+        "en": "Shows how far the price moved from its normal value in this town, after the item name. The direction is the price; the color shows whether it is good for you"
       }
     },
     "MARK_STYLE": {
@@ -129,8 +129,8 @@
         "en": "Market fluctuation style"
       },
       "note": {
-        "ja": "既定：割合",
-        "en": "Default: the percentage form."
+        "ja": "",
+        "en": ""
       }
     },
     "REVERSE_TRADE_MARK": {
@@ -141,8 +141,8 @@
         "en": "Invert the color for the shop's goods"
       },
       "note": {
-        "ja": "値段が上がることの意味は左右で逆。自分の品なら高く売れて得、店の品なら余計に払うので損。既定：ON\nONだと色は「自分にとって得か損か」を表す。\nOFFにすると、色は値段の向きだけを表す（左右で同じ）",
-        "en": "A price rise means the opposite on each side: good for your own goods, bad for the shop's. Default: ON, so the color means \"good or bad for you\". Turn it off and the color follows the price direction on both sides."
+        "ja": "値上がりは、自分の品なら得、店の品なら損。ON だと色は「自分にとって得か損か」、OFF だと値段の向きだけを表す",
+        "en": "A price rise is good for your own goods and bad for the shop's. On: the color means good or bad for you. Off: the color follows the price direction only"
       }
     },
     "SCORE_MARK_3": {
@@ -153,8 +153,8 @@
         "en": "Show '-' when the price does not move"
       },
       "note": {
-        "ja": "素の値段のままの商品名末尾へ「-」を表示するスイッチ。既定：OFF\n切っていると、値段が動いた品だけに印が付く。\nONにすると「変動なし」と「まだ検品していない」を見分けられる",
-        "en": "Toggle the neutral '-' shown after items whose price does not move. Default: OFF, so only items whose price changed are marked. Turn it on to tell \"no change\" from \"not inspected yet\"."
+        "ja": "素の値段のままの品にも「-」を付け、「まだ検品していない」品と見分けられるようにする",
+        "en": "Marks items whose price does not move with \"-\", so you can tell them from items not inspected yet"
       }
     },
     "COLOR_SCORE_MARKS": {
@@ -165,8 +165,8 @@
         "en": "Color the market fluctuation markers"
       },
       "note": {
-        "ja": "自分にとって得になる側を緑、損になる側を赤で表示する。既定：ON\n変動なしの「-」には色を付けない",
-        "en": "Shows up markers (good for you) in green and down markers in red. Default: ON. The neutral '-' is left uncolored."
+        "ja": "得になる側を緑、損になる側を赤で出す。変動なしの「-」には色を付けない",
+        "en": "Shows what is good for you in green and what is bad in red. The neutral '-' is left uncolored"
       }
     },
     "SPECIALTY_MARK": {
@@ -193,8 +193,8 @@
         "en": "Local specialty marker"
       },
       "note": {
-        "ja": "特産品由来の商品名末尾へ、需給マークのさらに後ろに表示する記号または「（特産品）」。",
-        "en": "Symbol or '(Specialty)' appended after the score marker for specialty-derived goods."
+        "ja": "特産品の名前の末尾、需給マークの後ろに出す文字",
+        "en": "Text shown after the score marker for specialty goods"
       }
     }
   }

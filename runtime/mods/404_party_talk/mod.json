@@ -67,8 +67,8 @@
         "en": "Show every member's portrait side by side"
       },
       "note": {
-        "ja": "既定は入。参加者全員の立ち絵を横に等間隔で並べる。切ると、喋った人物へ立ち絵を切り替え、会話が終わったらアンカーへ戻す",
-        "en": "On by default: every participant's portrait is laid out across the screen. Off: the portrait switches to whoever speaks and returns to the anchor"
+        "ja": "参加者全員の立ち絵を横に等間隔で並べる。切ると、喋った人物へ立ち絵を切り替え、会話が終わったら会話が始まったときの相手へ戻す",
+        "en": "Every participant's portrait is laid out across the screen. Off: the portrait switches to whoever speaks and returns to the member the talk started with"
       }
     },
     "PORTRAIT_LEFT": {
@@ -81,7 +81,7 @@
         "en": "Leftmost portrait position"
       },
       "note": {
-        "ja": "画面幅に対する比。いちばん左の仲間の中心。既定 0.32 は左の選択肢の列に掛からない値",
+        "ja": "画面幅に対する比。いちばん左の仲間の中心。0.32 は左の選択肢の列に掛からない値",
         "en": "Fraction of the screen width for the leftmost member's centre. 0.32 keeps clear of the choice buttons"
       }
     },
@@ -95,7 +95,7 @@
         "en": "Rightmost portrait position"
       },
       "note": {
-        "ja": "画面幅に対する比。いちばん右の仲間の中心。既定 0.68 は右の仲間欄に掛からない値",
+        "ja": "画面幅に対する比。いちばん右の仲間の中心。0.68 は右の仲間欄に掛からない値",
         "en": "Fraction of the screen width for the rightmost member's centre. 0.68 keeps clear of the party panel"
       }
     }

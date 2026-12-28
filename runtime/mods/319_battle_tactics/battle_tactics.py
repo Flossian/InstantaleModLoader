@@ -1493,7 +1493,7 @@ def apply(ctx):
         if add_status(holder, status_name, t(GUARD_STATUS_DESCRIPTION, _lang=lang), 1):
             battle_effects.mark_boon(app, holder, status_name)
         write("guard begins: {} ({})".format(name, source))
-        say(app, t("（{name}は防御の構えを取った。次の行動まで受けるダメージが減る）", name=name))
+        say(app, t("（{name}は防御の構えを取った）", name=name))
 
     def skill_record(skill, actor):
         """スキル（名前か表の1件）→ 表の1件（`effects` を持つ辞書）。読めなければ None。"""

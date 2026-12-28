@@ -23,7 +23,7 @@
         "en": "Ability score where the bonus starts"
       },
       "note": {
-        "ja": "この値までは補正なし。1点でも超えれば1段目。能力値はレベルでは伸びず、作成時に振った値がほぼそのまま続くので低めに置いてある",
+        "ja": "この値までは補正なし。1点でも超えれば1段目。能力値はレベルでは伸びないので低めに置いてある",
         "en": "No bonus up to this value; one point above it already gives the first step"
       }
     },
@@ -37,8 +37,8 @@
         "en": "Ability points per step"
       },
       "note": {
-        "ja": "既定は3点ごと。16-18/19-21/22-24/25-27/28以上 と上がる",
-        "en": "Default: every 3 points"
+        "ja": "3 なら、16-18/19-21/22-24/25-27/28以上 と上がる",
+        "en": "3 means one step every 3 points"
       }
     },
     "BONUS_PER_STEP": {
@@ -51,8 +51,8 @@
         "en": "Bonus per step (%)"
       },
       "note": {
-        "ja": "成功率に直接足す割合。10未満にすると説得力に端数を渡すことになる（下の「10%未満の刻みを使う」を参照）",
-        "en": "Percentage points added to the success rate"
+        "ja": "成功率に直接足す割合。10未満は「10%未満の刻みを使う」が要る",
+        "en": "Percentage points added to the success rate. Below 10 needs the \"steps finer than 10%\" setting"
       }
     },
     "MAX_BONUS": {
@@ -65,8 +65,8 @@
         "en": "Cap on the ability bonus (%)"
       },
       "note": {
-        "ja": "既定 20（能力値28以上で頭打ち）。0 にすると能力値は効かなくなる",
-        "en": "20 by default, reached at a score of 28"
+        "ja": "20 なら能力値28以上で頭打ち。0 にすると能力値は効かなくなる",
+        "en": "20 is reached at a score of 28. 0 turns the bonus off"
       }
     },
     "MAX_PENALTY": {
@@ -79,7 +79,7 @@
         "en": "Cap on the ability penalty (%)"
       },
       "note": {
-        "ja": "既定 0（低い能力値でも素のゲームより不利にはならない）。1以上にすると、基準を下回るぶんが同じ幅で下がる",
+        "ja": "0 なら、低い能力値でも素のゲームより不利にはならない。1以上にすると、基準を下回るぶんが同じ幅で下がる",
         "en": "0 keeps low scores from ever being worse than vanilla"
       }
     },
@@ -93,8 +93,8 @@
         "en": "Flat bonus for every roll (%)"
       },
       "note": {
-        "ja": "能力値と無関係に毎回足す。既定 0 = 素のゲームの水準のまま能力値の差だけが効く。全体を易しくしたいなら 10 で一律+10%",
-        "en": "0 (default) keeps the vanilla success rate and only adds the ability bonus"
+        "ja": "能力値と無関係に毎回足す。全体を易しくしたいなら 10 で一律+10%",
+        "en": "Always added, whatever the ability score. 10 makes everything 10% easier"
       }
     },
     "FINE_STEPS": {
@@ -105,8 +105,8 @@
         "en": "Allow steps finer than 10%"
       },
       "note": {
-        "ja": "ゲームの確率は説得力×10+20 なので、4%のような刻みには説得力に端数を渡す必要がある。通らないビルドでは自動で整数に丸める。切ると最初から10%刻み",
-        "en": "The game's odds move in 10% steps; finer steps need a fractional credibility"
+        "ja": "ゲームの確率は10%刻み。入れると、4%のような加点もそのまま効く。効かない環境では自動で10%刻みに丸める",
+        "en": "The game's odds move in 10% steps. On lets a bonus such as 4% count as it is; where that does not work it is rounded automatically"
       }
     },
     "FREE_ACTION_MODE": {
@@ -122,7 +122,7 @@
         "en": "Also apply to free actions"
       },
       "note": {
-        "ja": "どの能力値の判定かをゲームが言わないので行動文から推定する。llm=6択を1問だけ LLM に聞く / keywords=語句の表だけで決める(判別できるのは半分ほど) / off=この経路には触らない",
+        "ja": "どの能力値の判定かを行動文から推定する。llm=6択を1問だけ LLM に聞く / keywords=語句の表だけで決める(判別できるのは半分ほど) / off=この経路には触らない",
         "en": "llm asks the model once which of the six abilities applies; keywords uses a word table only"
       },
       "cost": {
@@ -142,8 +142,8 @@
         "en": "Which score to read"
       },
       "note": {
-        "ja": "raw=素の能力値 / condition=負傷や体力で目減りした換算値。ゲーム自身が状態で確率を下げているかは測っていないので、二重に下がらないよう既定は raw",
-        "en": "raw = the score as it stands / condition applies the game's own wound and condition scaling on top. raw by default, since whether the game already lowers the odds by condition has not been measured"
+        "ja": "raw=素の能力値 / condition=負傷や体力で目減りした換算値。ゲーム自身が状態で確率を下げているかは測っていないので、condition では二重に下がるかもしれない",
+        "en": "raw = the score as it stands / condition = the score lowered by wounds and stamina. Whether the game already lowers the odds by condition has not been measured, so condition may count it twice"
       }
     }
   }

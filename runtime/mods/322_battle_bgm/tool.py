@@ -368,7 +368,7 @@ def build_window(model):
     # --- 見出しと置き場
     ttk.Label(outer, text=t(TITLE), style="Title.TLabel").pack(anchor="w")
     ttk.Label(outer, style="Sub.TLabel",
-              text=t("戦闘の種類ごとに、鳴らす曲と重みを決める。重みが大きい曲ほどよく鳴る")
+              text=t("重みが大きい曲ほどよく鳴る。")
               ).pack(anchor="w", pady=(0, 8))
 
     places = ttk.Frame(outer)

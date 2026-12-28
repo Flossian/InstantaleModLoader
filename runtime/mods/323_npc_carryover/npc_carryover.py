@@ -152,7 +152,7 @@ SAVE_TARGET = saving.TARGET   # ローダの窓口 `saving` が1枚だけ包む
 ARRIVED = i18n.mark("{name}が旅の末に{where}へ流れて来たらしい。")
 SKIPPED = i18n.mark("{name}はこの世界に同名の人物が居るため現れなかった。")
 LEFT = i18n.mark("{name}はこの世界を去った。")
-STAYING = i18n.mark("{name}は仲間か、会話か戦闘の途中なので、まだこの世界から外していない。"
+STAYING = i18n.mark("{name}はまだ外せない。"
                     "別れて会話や戦闘を終え、保存して読み直すと外れる。")
 DEAD = i18n.mark("{name}は元の世界で既に亡くなっているため現れなかった。")
 #: 知らせの `{name}` に入れる名前の括り。

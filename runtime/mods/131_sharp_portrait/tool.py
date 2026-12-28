@@ -486,10 +486,8 @@ def build_window(root_dir, game_dir, base=""):
         missing = ttk.Frame(tool)
         missing.pack(fill="x")
         ttk.Label(missing, foreground="#b42318", justify="left",
-                  text=t("cv2（OpenCV）が見つからないので、この道具は使えません。\n"
-                         "ゲームに同梱されている Python は別物なので、そちらの cv2 は借りられません。"
-                         "この画面を動かしている Python に入れてください:\n"
-                         "    {command}", command=" ".join(pip_command()))).pack(anchor="w")
+                  text=t("cv2（OpenCV）が見つかりません。次のコマンドで入れてください:\n    {command}",
+                         command=" ".join(pip_command()))).pack(anchor="w")
         install_row = ttk.Frame(missing)
         install_row.pack(fill="x", pady=(4, 0))
         install_button = ttk.Button(install_row, text=t("cv2 を入れる（pip。ネットワークを使う）"))

@@ -25,8 +25,8 @@
         "en": "Portrait target short side"
       },
       "note": {
-        "ja": "立ち絵（キャラクタ）の生成解像度。ゲームの最終段は 512x1024 で、512 のままなら触らない。縦横比は保つので、先に長辺の上限へ当たればそこで止まる。1段目（256x512）も同じ比で上がる",
-        "en": "Generation resolution for character portraits. The game's final stage is 512x1024; leaving this at 512 changes nothing. The aspect ratio is kept, so the long-side cap can stop the enlargement first. The first stage (256x512) is scaled by the same factor"
+        "ja": "512 はゲームのまま（512x1024）。縦横比は保つので、先に長辺の上限へ当たればそこで止まる",
+        "en": "512 leaves the game as it is (512x1024). The aspect ratio is kept, so the long-side cap can stop the enlargement first"
       }
     },
     "PORTRAIT_MAX_LONG": {
@@ -39,8 +39,8 @@
         "en": "Portrait long-side cap"
       },
       "note": {
-        "ja": "ゲームのままは 1024。短辺の目標を上げてもここで止まるので、実際に短辺を伸ばすならこちらも比例して上げること",
-        "en": "1024 leaves the game as it is. Raising the short-side target alone stops here, so raise this proportionally when you want the short side to actually grow"
+        "ja": "ゲームのままは 1024。短辺の目標を上げるなら、こちらも比例して上げる",
+        "en": "1024 leaves the game as it is. Raise this in proportion when you raise the short-side target"
       }
     },
     "ENEMY_SHORT": {
@@ -53,8 +53,8 @@
         "en": "Enemy target short side"
       },
       "note": {
-        "ja": "敵とモンスターの絵だけに効く（入口が立ち絵と別なので分けられる）。ゲームは正方形 512x512 を1段で描くので、512 のままなら触らない",
-        "en": "Applies only to enemies and monsters, which enter through their own functions. The game draws them as a single 512x512 square, so 512 leaves it as it is"
+        "ja": "512 はゲームのまま（正方形の 512x512）",
+        "en": "512 leaves the game as it is (a 512x512 square)"
       }
     },
     "ENEMY_MAX_LONG": {
@@ -81,8 +81,8 @@
         "en": "Background target short side"
       },
       "note": {
-        "ja": "背景はゲームでは 1024x512（短辺 512）。512 のままなら触らない",
-        "en": "Backgrounds are 1024x512 in the game (short side 512). Leaving this at 512 changes nothing"
+        "ja": "512 はゲームのまま（1024x512）",
+        "en": "512 leaves the game as it is (1024x512)"
       }
     },
     "BACKGROUND_MAX_LONG": {
@@ -121,8 +121,8 @@
         "en": "First stage sampling method"
       },
       "note": {
-        "ja": "立ち絵と敵の1段目（画質 highres では仕上げ、highres_upscale では下描き）。ゲームのままは euler_a。立ち絵と敵は同じ関数を通るので、この段の設定は両方に効く",
-        "en": "The first stage for portraits and enemies (the final pass with the highres quality, the draft with highres_upscale). The game uses euler_a. Portraits and enemies go through the same function, so this applies to both"
+        "ja": "画質 highres では仕上げ、highres_upscale では下描き。ゲームのままは euler_a。立ち絵と敵の両方に効く",
+        "en": "The final pass with the highres quality, the draft with highres_upscale. The game uses euler_a. Applies to both portraits and enemies"
       }
     },
     "STAGE1_STEPS": {
@@ -196,8 +196,8 @@
         "en": "Second stage sampling method"
       },
       "note": {
-        "ja": "立ち絵と敵の2段目（1段目の絵を描き直す段）。ゲームのままは dpmpp2m",
-        "en": "The second stage for portraits and enemies, which redraws the first stage image. The game uses dpmpp2m"
+        "ja": "1段目の絵を描き直す段。ゲームのままは dpmpp2m",
+        "en": "Redraws the first stage image. The game uses dpmpp2m"
       }
     },
     "STAGE2_STEPS": {
@@ -245,8 +245,8 @@
         "en": "Second stage scheduler"
       },
       "note": {
-        "ja": "ゲームのままは karras（この段だけ default ではない）",
-        "en": "The game uses karras here, unlike the other stages"
+        "ja": "ゲームのままは karras",
+        "en": "The game uses karras"
       }
     },
     "CHECKPOINT_PATH": {
@@ -305,8 +305,8 @@
         "en": "Build the pipeline without TAESD"
       },
       "note": {
-        "ja": "パイプラインが建つ前に TAESD のパスを空にして、VAE で復号させる。遅くなるが絵は出る。書き込みが構築まで届くかを確かめるための項目で、普段は切でよい",
-        "en": "Empties the TAESD path before the pipeline is built so the VAE decodes instead. Slower, but images still come out. This exists to check that a write reaches construction; leave it off for normal play"
+        "ja": "代わりに VAE で復号する。遅くなるが絵は出る。確かめるための項目で、普段は切でよい",
+        "en": "Decodes with the VAE instead. Slower, but images still come out. This is for checking; leave it off for normal play"
       }
     },
     "DIFFUSERS_RESIZE": {
@@ -317,8 +317,8 @@
         "en": "Resize on the diffusers family too"
       },
       "note": {
-        "ja": "diffusers_openvino のような変換済みモデルの一族では、既定で寸法を変えない。この一族は形を固定してあるので、寸法を変えるとモデルの作り直しが走り、RAM を使い切って SSD へページングを始める。sdcpp 系（cuda / vulkan / cpu）には関係しない設定",
-        "en": "On families that run converted, fixed-shape models such as diffusers_openvino, the size is left alone by default. Changing it forces the model to be rebuilt, which fills the RAM and starts paging to the SSD. This setting does not affect the sdcpp family"
+        "ja": "diffusers_openvino などは、寸法を変えるとモデルの作り直しが走り、RAM を使い切って SSD へのページングが始まる。sdcpp 系（cuda / vulkan / cpu）には関係しない",
+        "en": "With diffusers_openvino and the like, changing the size forces the model to be rebuilt, which fills the RAM and starts paging to the SSD. This setting does not affect the sdcpp family"
       }
     },
     "LCM_METHOD": {
@@ -343,8 +343,8 @@
         "en": "LCM stage sampling method"
       },
       "note": {
-        "ja": "背景と敵・モンスターが通る段（どちらも generate_image_real_lcm を通る）。ゲームのままは lcm（5 steps・cfg 1.0 の速い設定）。別の方法にするなら steps と cfg も一緒に上げること",
-        "en": "The stage backgrounds, enemies and monsters go through (all via generate_image_real_lcm). The game uses lcm with 5 steps and cfg 1.0. Switching the method means raising steps and cfg to match"
+        "ja": "背景と敵・モンスターが通る段。ゲームのままは lcm（5 steps・cfg 1.0 の速い設定）。別の方法にするなら steps と cfg も一緒に上げる",
+        "en": "The stage backgrounds, enemies and monsters go through. The game uses lcm with 5 steps and cfg 1.0. Switching the method means raising steps and cfg to match"
       }
     },
     "LCM_STEPS": {
@@ -404,8 +404,8 @@
         "en": "Strip LoRA tags from the prompt"
       },
       "note": {
-        "ja": "ゲームが背景・敵・（画質を下げたときの）立ち絵のプロンプトに入れる SD1.5 用の LCM LoRA のタグを外す。外すのはゲームが入れたタグだけで、規則で付け替えた先や足したタグは残る。系統の違うモデル（SDXL）に当たるとプロセスごと落ちるので、チェックポイントを差し替えるときはこれも入にする。既定は切（ゲームのまま）",
-        "en": "Strips the SD1.5 LCM LoRA tag the game inserts into the prompt for backgrounds, enemies and (at lower quality settings) portraits. Only tags the game inserted are removed; tags remapped or added by your rules stay. Applying an SD1.5 LoRA to a model of another family such as SDXL crashes the process, so turn this on whenever you point the checkpoint elsewhere. Off by default, which is the game's own behaviour"
+        "ja": "ゲームがプロンプトに入れる SD1.5 用の LCM LoRA のタグを外す。規則で付け替えたタグや足したタグは残る。SDXL のモデルに当たるとゲームが落ちるので、チェックポイントを差し替えるときは入にする",
+        "en": "Strips the SD1.5 LCM LoRA tag the game inserts into the prompt. Tags remapped or added by your rules stay. Applied to an SDXL model it crashes the game, so turn this on whenever you point the checkpoint elsewhere"
       }
     },
     "DISABLE_VAE": {
@@ -416,8 +416,8 @@
         "en": "Build the pipeline without the VAE"
       },
       "note": {
-        "ja": "ゲームは SD1.5 用の VAE を必ず渡す。系統の違うモデル（SDXL）ではこれが残ると復号が合わず、絵がマゼンタへ潰れる。TAESD を差し替えても色が合わないときに切る。既定は切らない（ゲームのまま）",
-        "en": "The game always passes its SD1.5 VAE. With a model of another family such as SDXL this breaks the decode and images collapse into magenta. Turn it off when the colours stay wrong after replacing the TAESD decoder. Off by default, which is the game's own behaviour"
+        "ja": "ゲームは SD1.5 用の VAE を必ず渡すので、SDXL のモデルでは絵がマゼンタへ潰れる。TAESD を差し替えても色が合わないときに入れる",
+        "en": "The game always passes its SD1.5 VAE, which makes images from an SDXL model collapse into magenta. Turn this on when the colours stay wrong after replacing the TAESD decoder"
       }
     },
     "MODEL_SAFETY": {
@@ -432,8 +432,8 @@
         "en": "Fit the settings to the model family"
       },
       "note": {
-        "ja": "チェックポイントの中身（safetensors のヘッダに並ぶテンソルの名前）から SD1.5 か SDXL かを見分け、壊れると分かっている組み合わせだけを直す。名前でもファイルの大きさでも判定しない。SDXL のときに直すのは2つ。1つは、ゲームが入れる SD1.5 用の LoRA タグを外すこと（当たるとプロセスごと落ちる。規則で足したタグは残す）。もう1つは、素のままの LCM の段の設定を euler_a / 24 / cfg 5.0 にすること（そのままだとマゼンタに潰れる。1段目・2段目は触らない）。寸法は学習の寸法から離れていても警告を出すだけで、値は動かさない。off で何もしない",
-        "en": "Reads the tensor names in the checkpoint's safetensors header to tell SD1.5 from SDXL, then fixes only the combinations known to break. Neither the file name nor its size is used. With SDXL it strips the SD1.5 LoRA tags the game inserts (which crash the process; tags added by your rules stay) and replaces an untouched LCM-stage sampler with euler_a / 24 / cfg 5.0 (without which images collapse into magenta; the first and second stages are left alone). Sizes far from the family's training resolution only produce a warning and are left alone. off does nothing"
+        "ja": "チェックポイントの中身から SD1.5 か SDXL かを見分け、壊れる組み合わせだけを直す。SDXL のときは、ゲームが入れる SD1.5 用の LoRA タグを外し（当たるとゲームが落ちる）、素のままの LCM の段を euler_a / 24 / cfg 5.0 にする（そのままだとマゼンタに潰れる）。寸法は警告を出すだけ。off で何もしない",
+        "en": "Tells SD1.5 from SDXL by the checkpoint's contents, then fixes only the combinations known to break. With SDXL it strips the SD1.5 LoRA tags the game inserts (they crash the game) and sets an untouched LCM stage to euler_a / 24 / cfg 5.0 (images collapse into magenta otherwise). Sizes only produce a warning. off does nothing"
       }
     },
     "KIND_PRESETS": {
@@ -444,8 +444,8 @@
         "en": "Use presets per image kind (advanced)"
       },
       "note": {
-        "ja": "入にすると、下の3つで割り当てたプリセットで立ち絵・敵・背景を描き分ける。ゲームのモデルとは別にもう1つモデルを読み込むので VRAM を多く使い、足りないと絵の生成がとても遅くなるかゲームが落ちる。切なら割り当ては残したまま使わない",
-        "en": "When on, portraits, enemies and backgrounds are drawn with the presets assigned below. It loads another model next to the game's, so it uses much more VRAM; without enough, generation slows down badly or the game crashes. Off keeps the assignments but does not use them"
+        "ja": "下の3つで割り当てたプリセットで、立ち絵・敵・背景を描き分ける。もう1つモデルを読み込むので VRAM を多く使い、足りないと生成がとても遅くなるかゲームが落ちる。切っても割り当ては残る",
+        "en": "Draws portraits, enemies and backgrounds with the presets assigned below. It loads another model, so it uses much more VRAM; without enough, generation slows down badly or the game crashes. Off keeps the assignments"
       }
     },
     "PORTRAIT_PRESET": {
@@ -456,8 +456,8 @@
         "en": "Preset for portraits"
       },
       "note": {
-        "ja": "空ならプリセットを使わずに描く（モデルの差し替えと、道具画面のほかのタブの値）。カスタムプリセットの名前を入れると、立ち絵だけそのプリセットのチェックポイント・TAESD・解像度・サンプラー・LoRA タグの除去で描く。ゲームのモデルとは別にもう1つモデルを読み込むので、そのぶん VRAM を使う",
-        "en": "Empty draws without a preset (the checkpoint replacement and the values on the other tabs). A custom preset name draws only portraits with that preset's checkpoint, TAESD, resolution, sampler and LoRA tag removal. It loads a second model besides the game's, which uses more VRAM."
+        "ja": "空ならプリセットを使わずに描く。カスタムプリセットの名前を入れると、立ち絵だけそのモデルと設定で描く。もう1つモデルを読み込むので VRAM を使う",
+        "en": "Empty draws without a preset. A custom preset name draws only portraits with its model and settings. It loads a second model, which uses more VRAM"
       }
     },
     "ENEMY_PRESET": {
@@ -468,8 +468,8 @@
         "en": "Preset for enemies and monsters"
       },
       "note": {
-        "ja": "空ならプリセットを使わずに描く（モデルの差し替えと、道具画面のほかのタブの値）。カスタムプリセットの名前を入れると、敵・モンスターだけそのプリセットのチェックポイント・TAESD・解像度・サンプラー・LoRA タグの除去で描く。ゲームのモデルとは別にもう1つモデルを読み込むので、そのぶん VRAM を使う",
-        "en": "Empty draws without a preset (the checkpoint replacement and the values on the other tabs). A custom preset name draws only enemies and monsters with that preset's checkpoint, TAESD, resolution, sampler and LoRA tag removal. It loads a second model besides the game's, which uses more VRAM."
+        "ja": "空ならプリセットを使わずに描く。カスタムプリセットの名前を入れると、敵・モンスターだけそのモデルと設定で描く。もう1つモデルを読み込むので VRAM を使う",
+        "en": "Empty draws without a preset. A custom preset name draws only enemies and monsters with its model and settings. It loads a second model, which uses more VRAM"
       }
     },
     "BACKGROUND_PRESET": {
@@ -480,8 +480,8 @@
         "en": "Preset for backgrounds"
       },
       "note": {
-        "ja": "空ならプリセットを使わずに描く（モデルの差し替えと、道具画面のほかのタブの値）。カスタムプリセットの名前を入れると、背景だけそのプリセットのチェックポイント・TAESD・解像度・サンプラー・LoRA タグの除去で描く。ゲームのモデルとは別にもう1つモデルを読み込むので、そのぶん VRAM を使う",
-        "en": "Empty draws without a preset (the checkpoint replacement and the values on the other tabs). A custom preset name draws only backgrounds with that preset's checkpoint, TAESD, resolution, sampler and LoRA tag removal. It loads a second model besides the game's, which uses more VRAM."
+        "ja": "空ならプリセットを使わずに描く。カスタムプリセットの名前を入れると、背景だけそのモデルと設定で描く。もう1つモデルを読み込むので VRAM を使う",
+        "en": "Empty draws without a preset. A custom preset name draws only backgrounds with its model and settings. It loads a second model, which uses more VRAM"
       }
     },
     "IMG2IMG": {
@@ -492,8 +492,8 @@
         "en": "Use img2img (redraw from the current image)"
       },
       "note": {
-        "ja": "入にすると、ゲームの設定の画面の「画像の再生成」と主人公の描き直しの一覧に (img2img) が出る。押すと今の絵を下絵にして描き直すので、服の柄や色・ポーズ・持ち物が残りやすい。使うのは再生成のボタンだけ。sdcpp 系（cuda / vulkan / cpu）だけで効き、diffusers 系ではボタンを出さない",
-        "en": "When on, the game's settings-menu regeneration and the player's redraw menu offer (img2img). It starts from the current image, so clothing patterns, colours, pose and items tend to stay. Used only from the regenerate buttons. Works only on the sdcpp family (cuda / vulkan / cpu); the diffusers family never shows the button"
+        "ja": "ゲームの「画像の再生成」と主人公の描き直しの一覧に (img2img) が出る。今の絵を下絵にして描き直すので、服の柄や色・ポーズ・持ち物が残りやすい。sdcpp 系（cuda / vulkan / cpu）だけで効く",
+        "en": "The game's settings-menu regeneration and the player's redraw menu offer (img2img). It starts from the current image, so clothing patterns, colours, pose and items tend to stay. Works only on the sdcpp family (cuda / vulkan / cpu)"
       }
     },
     "IMG2IMG_PORTRAIT_PRESET": {
@@ -504,8 +504,8 @@
         "en": "img2img preset for portraits"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く。ゲームのモデルと違うプリセットは、もう1つモデルを読み込むので VRAM を使う",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler. A preset with another model loads a second model, which uses more VRAM"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）。違うモデルのプリセットは、もう1つモデルを読み込むので VRAM を使う",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs). A preset with another model loads a second model, which uses more VRAM"
       }
     },
     "IMG2IMG_PORTRAIT_STRENGTH": {
@@ -518,8 +518,8 @@
         "en": "img2img strength for portraits"
       },
       "note": {
-        "ja": "下絵をどこまで描き変えるか。小さいほど今の絵が残る。既定の 0.5 は、試した中で元の絵に最も近かった値",
-        "en": "How far the image moves away from the current one. Lower keeps more of it. The default 0.5 stayed closest to the original in testing"
+        "ja": "小さいほど今の絵が残る。0.5 は、試した中で元の絵に最も近かった値",
+        "en": "Lower keeps more of the current image. 0.5 stayed closest to the original in testing"
       }
     },
     "IMG2IMG_ENEMY_PRESET": {
@@ -530,8 +530,8 @@
         "en": "img2img preset for enemies and monsters"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く。ゲームのモデルと違うプリセットは、もう1つモデルを読み込むので VRAM を使う",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler. A preset with another model loads a second model, which uses more VRAM"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）。違うモデルのプリセットは、もう1つモデルを読み込むので VRAM を使う",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs). A preset with another model loads a second model, which uses more VRAM"
       }
     },
     "IMG2IMG_ENEMY_STRENGTH": {
@@ -544,8 +544,8 @@
         "en": "img2img strength for enemies and monsters"
       },
       "note": {
-        "ja": "下絵をどこまで描き変えるか。小さいほど今の絵が残る。既定の 0.5 は、試した中で元の絵に最も近かった値",
-        "en": "How far the image moves away from the current one. Lower keeps more of it. The default 0.5 stayed closest to the original in testing"
+        "ja": "小さいほど今の絵が残る。0.5 は、試した中で元の絵に最も近かった値",
+        "en": "Lower keeps more of the current image. 0.5 stayed closest to the original in testing"
       }
     },
     "IMG2IMG_BACKGROUND_PRESET": {
@@ -556,8 +556,8 @@
         "en": "img2img preset for backgrounds"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く。ゲームのモデルと違うプリセットは、もう1つモデルを読み込むので VRAM を使う",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler. A preset with another model loads a second model, which uses more VRAM"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）。違うモデルのプリセットは、もう1つモデルを読み込むので VRAM を使う",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs). A preset with another model loads a second model, which uses more VRAM"
       }
     },
     "IMG2IMG_BACKGROUND_STRENGTH": {
@@ -570,8 +570,8 @@
         "en": "img2img strength for backgrounds"
       },
       "note": {
-        "ja": "下絵をどこまで描き変えるか。小さいほど今の絵が残る。既定の 0.5 は、試した中で元の絵に最も近かった値",
-        "en": "How far the image moves away from the current one. Lower keeps more of it. The default 0.5 stayed closest to the original in testing"
+        "ja": "小さいほど今の絵が残る。0.5 は、試した中で元の絵に最も近かった値",
+        "en": "Lower keeps more of the current image. 0.5 stayed closest to the original in testing"
       }
     },
     "CHAIN": {
@@ -582,8 +582,8 @@
         "en": "Use txt2img then img2img (two models in a row)"
       },
       "note": {
-        "ja": "入にすると、1つ目のプリセットで描いた絵を下絵にして、2つ目のプリセットで描き直せる。ゲームの設定の画面の「画像の再生成」と主人公の描き直しの一覧に (txt2img→img2img) が出る。種類ごとに、通常の生成でも使うかを選べる。モデルを2つ読み込むので VRAM を多く使い、1枚にかかる時間もおよそ2倍になる",
-        "en": "When on, an image drawn with the first preset is redrawn with the second. The game's settings-menu regeneration and the player's redraw menu offer (txt2img then img2img), and each kind can use it for normal generation too. Two models are loaded, so it uses much more VRAM and each image takes about twice as long"
+        "ja": "1つ目のプリセットで描いた絵を、2つ目のプリセットで描き直す。ゲームの「画像の再生成」と主人公の描き直しの一覧に (txt2img→img2img) が出る。モデルを2つ読み込むので VRAM を多く使い、1枚にかかる時間もおよそ2倍になる",
+        "en": "An image drawn with the first preset is redrawn with the second. The game's settings-menu regeneration and the player's redraw menu offer (txt2img then img2img). Two models are loaded, so it uses much more VRAM and each image takes about twice as long"
       }
     },
     "CHAIN_PORTRAIT_AUTO": {
@@ -594,8 +594,8 @@
         "en": "Use txt2img then img2img for normal portrait generation too"
       },
       "note": {
-        "ja": "上の txt2img→img2img が入のときだけ効く。入にすると、再生成のボタンを通らずに描く絵（新しい NPC・場所・敵が出たときなど）も、2つのモデルで続けて描く",
-        "en": "Takes effect only while txt2img then img2img is on. When on, images drawn without a regenerate button (a new NPC, place or enemy appearing, and so on) are drawn that way too"
+        "ja": "「txt2img→img2img を使う」が入のときだけ効く。再生成のボタンを通らずに描く絵（新しい NPC・場所・敵が出たときなど）も、2つのモデルで続けて描く",
+        "en": "Takes effect only while txt2img then img2img is on. Images drawn without a regenerate button (a new NPC, place or enemy appearing, and so on) are drawn that way too"
       }
     },
     "CHAIN_PORTRAIT_FIRST": {
@@ -606,8 +606,8 @@
         "en": "First preset (txt2img) for portraits"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs)"
       }
     },
     "CHAIN_PORTRAIT_SECOND": {
@@ -618,8 +618,8 @@
         "en": "Second preset (img2img) for portraits"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs)"
       }
     },
     "CHAIN_PORTRAIT_STRENGTH": {
@@ -632,8 +632,8 @@
         "en": "Second pass strength for portraits"
       },
       "note": {
-        "ja": "1つ目の絵をどこまで描き変えるか。小さいほど1つ目の絵が残る",
-        "en": "How far the second pass moves away from the first image. Lower keeps more of it"
+        "ja": "小さいほど1つ目の絵が残る",
+        "en": "Lower keeps more of the first image"
       }
     },
     "CHAIN_ENEMY_AUTO": {
@@ -644,8 +644,8 @@
         "en": "Use txt2img then img2img for normal enemy or monster generation too"
       },
       "note": {
-        "ja": "上の txt2img→img2img が入のときだけ効く。入にすると、再生成のボタンを通らずに描く絵（新しい NPC・場所・敵が出たときなど）も、2つのモデルで続けて描く",
-        "en": "Takes effect only while txt2img then img2img is on. When on, images drawn without a regenerate button (a new NPC, place or enemy appearing, and so on) are drawn that way too"
+        "ja": "「txt2img→img2img を使う」が入のときだけ効く。再生成のボタンを通らずに描く絵（新しい NPC・場所・敵が出たときなど）も、2つのモデルで続けて描く",
+        "en": "Takes effect only while txt2img then img2img is on. Images drawn without a regenerate button (a new NPC, place or enemy appearing, and so on) are drawn that way too"
       }
     },
     "CHAIN_ENEMY_FIRST": {
@@ -656,8 +656,8 @@
         "en": "First preset (txt2img) for enemies and monsters"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs)"
       }
     },
     "CHAIN_ENEMY_SECOND": {
@@ -668,8 +668,8 @@
         "en": "Second preset (img2img) for enemies and monsters"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs)"
       }
     },
     "CHAIN_ENEMY_STRENGTH": {
@@ -682,8 +682,8 @@
         "en": "Second pass strength for enemies and monsters"
       },
       "note": {
-        "ja": "1つ目の絵をどこまで描き変えるか。小さいほど1つ目の絵が残る",
-        "en": "How far the second pass moves away from the first image. Lower keeps more of it"
+        "ja": "小さいほど1つ目の絵が残る",
+        "en": "Lower keeps more of the first image"
       }
     },
     "CHAIN_BACKGROUND_AUTO": {
@@ -694,8 +694,8 @@
         "en": "Use txt2img then img2img for normal background generation too"
       },
       "note": {
-        "ja": "上の txt2img→img2img が入のときだけ効く。入にすると、再生成のボタンを通らずに描く絵（新しい NPC・場所・敵が出たときなど）も、2つのモデルで続けて描く",
-        "en": "Takes effect only while txt2img then img2img is on. When on, images drawn without a regenerate button (a new NPC, place or enemy appearing, and so on) are drawn that way too"
+        "ja": "「txt2img→img2img を使う」が入のときだけ効く。再生成のボタンを通らずに描く絵（新しい NPC・場所・敵が出たときなど）も、2つのモデルで続けて描く",
+        "en": "Takes effect only while txt2img then img2img is on. Images drawn without a regenerate button (a new NPC, place or enemy appearing, and so on) are drawn that way too"
       }
     },
     "CHAIN_BACKGROUND_FIRST": {
@@ -706,8 +706,8 @@
         "en": "First preset (txt2img) for backgrounds"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs)"
       }
     },
     "CHAIN_BACKGROUND_SECOND": {
@@ -718,8 +718,8 @@
         "en": "Second preset (img2img) for backgrounds"
       },
       "note": {
-        "ja": "空ならゲーム既定のモデル（ゲームで選んだモデル。モデルの差し替えの前のもの）で描き、寸法・サンプラーは道具画面のほかのタブの値。カスタムプリセットの名前を入れると、そのプリセットのチェックポイント・寸法・サンプラーで描く",
-        "en": "Empty draws with the game's default model (the one chosen in the game, before any checkpoint replacement) using the size and sampler from the other tabs. A custom preset name draws with that preset's checkpoint, size and sampler"
+        "ja": "空ならゲームで選んだモデルで描く（寸法・サンプラーはほかのタブの値）",
+        "en": "Empty draws with the model chosen in the game (size and sampler from the other tabs)"
       }
     },
     "CHAIN_BACKGROUND_STRENGTH": {
@@ -732,8 +732,8 @@
         "en": "Second pass strength for backgrounds"
       },
       "note": {
-        "ja": "1つ目の絵をどこまで描き変えるか。小さいほど1つ目の絵が残る",
-        "en": "How far the second pass moves away from the first image. Lower keeps more of it"
+        "ja": "小さいほど1つ目の絵が残る",
+        "en": "Lower keeps more of the first image"
       }
     },
     "HUMAN_ENEMY_AS_PORTRAIT": {
@@ -744,8 +744,8 @@
         "en": "Draw human enemies (arena opponents and so on) the way portraits are drawn"
       },
       "note": {
-        "ja": "入にすると、種族が人間の敵だけ、立ち絵に割り当てたプリセット・img2img・txt2img→img2img で描き、正方形でなく同じ高さの縦長で描いてから左右を埋めて正方形に戻す。異形向けのモデルで敵を描いていると、人間の相手まで骸骨や仮面の顔になり、頭や足が切れるのを避けるため。規則と寸法の目標は敵のまま。sdcpp 系だけで効く",
-        "en": "When on, only enemies whose race is human are drawn with the preset, img2img and txt2img then img2img assigned to portraits, at the same height but in portrait proportions, and then padded back to a square. With a monster-oriented model for enemies, human opponents otherwise come out with skull or mask faces and with the head or feet cut off. Rules and target sizes stay those of enemies. Works only on the sdcpp family"
+        "ja": "種族が人間の敵だけ、立ち絵のプリセットで縦長に描き、左右を埋めて正方形に戻す。異形向けのモデルで、人間の相手が骸骨や仮面の顔になったり、頭や足が切れたりするのを避ける。規則と寸法の目標は敵のまま。sdcpp 系だけで効く",
+        "en": "Only enemies whose race is human are drawn with the portrait presets in portrait proportions, then padded back to a square. It keeps a monster-oriented model from giving human opponents skull or mask faces or cutting off the head or feet. Rules and target sizes stay those of enemies. Works only on the sdcpp family"
       }
     },
     "FACE_REDRAW": {
@@ -756,8 +756,8 @@
         "en": "Redraw only the face of portraits"
       },
       "note": {
-        "ja": "入にすると、描き終えた立ち絵の顔を探し、顔の周りを切り出して大きく描き直し、元の絵へ貼り戻す。左右の目の色や形がずれた顔が直る。顔の外は変わらない。立ち絵だけに効き、sdcpp 系のときだけ動く。1枚あたり、顔の周りを1回描くぶん時間が延びる（SDXL で約7秒）。顔が見つからない絵は元の絵のまま",
-        "en": "When on, finds the face in a finished portrait, cuts out the area around it, redraws it enlarged and pastes it back. Fixes faces whose eyes differ in colour or shape. Nothing outside the face changes. Portraits only, and only with the sdcpp backends. Each portrait takes one more face-sized pass (about 7 seconds with SDXL). A portrait with no face found is left as it was"
+        "ja": "描き終えた立ち絵の顔だけを大きく描き直して貼り戻す。左右の目の色や形がずれた顔が直る。1枚あたり、顔の周りを1回描くぶん延びる（SDXL で約7秒）。顔が見つからない絵はそのまま。sdcpp 系だけで効く",
+        "en": "Redraws only the face of a finished portrait enlarged and pastes it back. Fixes faces whose eyes differ in colour or shape. Each portrait takes one more face-sized pass (about 7 seconds with SDXL). A portrait with no face found is left as it was. Works only on the sdcpp family"
       }
     },
     "FACE_REDRAW_PRESET": {
@@ -768,8 +768,8 @@
         "en": "Preset for redrawing the face"
       },
       "note": {
-        "ja": "空なら、その立ち絵を描いたのと同じプリセット（モデル）で描く。カスタムプリセットの名前を入れると、そのプリセットのチェックポイントとサンプラーで描く。立ち絵と違うモデルのプリセットは、モデルをもう1つ読み込むので VRAM を多く使う",
-        "en": "Empty draws with the same preset (model) that drew the portrait. A custom preset name draws with that preset's checkpoint and sampler. A preset with a different model from the portrait loads another model, which uses more VRAM"
+        "ja": "空なら、その立ち絵を描いたのと同じプリセットで描く。立ち絵と違うモデルのプリセットは、モデルをもう1つ読み込むので VRAM を多く使う",
+        "en": "Empty draws with the same preset that drew the portrait. A preset with a different model loads another model, which uses more VRAM"
       }
     },
     "FACE_REDRAW_STRENGTH": {
@@ -782,8 +782,8 @@
         "en": "Strength of the face redraw"
       },
       "note": {
-        "ja": "顔をどこまで描き変えるか。小さいほど元の顔が残る。既定の 0.4 は目の崩れが直り、表情と顔立ちが変わらなかった値（0.5 では表情や目の形が変わり始めた）",
-        "en": "How far the face moves away from the original. Lower keeps more of it. The default 0.4 fixed broken eyes without changing the expression or features (at 0.5 the expression and eye shape began to change)"
+        "ja": "小さいほど元の顔が残る。0.4 は目の崩れが直り、表情と顔立ちが変わらなかった値（0.5 では変わり始めた）",
+        "en": "Lower keeps more of the original face. 0.4 fixed broken eyes without changing the expression or features (they began to change at 0.5)"
       }
     },
     "FACE_REDRAW_EXISTING": {
@@ -794,8 +794,8 @@
         "en": "Also redraw the face of existing portraits"
       },
       "note": {
-        "ja": "入にすると、一括生成の最後に、既に在る立ち絵のうち顔を描き直していない人物へ、顔の描き直しをかける（主人公は除く）。顔の描き直しが入のときだけ効く。立ち絵・背景を抜いた絵・会話の立ち絵・顔アイコンを書き直し、顔の外は変わらない。1人あたり顔の周りを1回描くぶん（SDXL で約7秒）。済んだ人物は控えて二度かけない（立ち絵が描き直されたら、その人物はまた対象になる）。表情差分は元の絵が変わるので描き直される",
-        "en": "When on, the end of bulk generation redraws the face of existing portraits that have not had it yet (not the player). Works only while the face redraw is on. Rewrites the portrait, its cut-out, the conversation portrait and the face icon; nothing outside the face changes. Each person takes one face-sized pass (about 7 seconds with SDXL). People already done are remembered and skipped (a redrawn portrait makes that person a target again). Expression variants are redrawn because the original picture changes"
+        "ja": "一括生成の最後に、まだ顔を描き直していない既存の人物へかける（主人公は除く）。「立ち絵の顔だけ描き直す」が入のときだけ効く。立ち絵・会話の立ち絵・顔アイコンを書き直す。1人あたり SDXL で約7秒。済んだ人物には二度かけない",
+        "en": "At the end of bulk generation, redraws the face of existing people who have not had it yet (not the player). Works only while the face redraw is on. Rewrites the portrait, the conversation portrait and the face icon. About 7 seconds per person with SDXL. People already done are skipped"
       }
     },
     "EXPRESSION_STRENGTH_SD15": {
@@ -808,8 +808,8 @@
         "en": "Expression redraw strength (SD1.5 models)"
       },
       "note": {
-        "ja": "会話の表情を見せる MOD（347 など）が入っているときに描く立ち絵の表情差分で、元の顔をどれだけ描き変えるか。顔を描くモデルが SD1.5 のときに使う。顔の周りを表情のタグを足して描き直す。小さいほど元の顔が残り、大きいほど表情がはっきりするが、顔立ちや目の色も元の立ち絵から離れる。既定 0.5",
-        "en": "How much the original face is redrawn for the expression variants of portraits, drawn when a mod that shows conversation expressions (347 and so on) is installed. Used when the model that draws the face is SD1.5. The area around the face is redrawn with the expression tags added. Lower keeps the original face. Higher makes the expression clearer but moves the features and eye colour away from the portrait. Default 0.5"
+        "ja": "顔を描くモデルが SD1.5 のときに使う。小さいほど元の顔が残り、大きいほど表情がはっきりするが、顔立ちや目の色も元から離れる。会話の表情を見せる MOD（347 など）が要る",
+        "en": "Used when the model that draws the face is SD1.5. Lower keeps the original face. Higher makes the expression clearer but moves the features and eye colour away from it. Needs a mod that shows conversation expressions (347 and so on)"
       }
     },
     "EXPRESSION_STRENGTH": {
@@ -822,8 +822,8 @@
         "en": "Expression redraw strength (SDXL and other models)"
       },
       "note": {
-        "ja": "顔を描くモデルが SD1.5 でないとき（SDXL・系統の読めないモデル）に、表情差分で元の顔をどれだけ描き変えるか。小さいほど元の顔が残り、大きいほど表情がはっきりするが、顔立ちや目の色も元の立ち絵から離れる。既定 0.35",
-        "en": "How much the original face is redrawn for the expression variants when the model that draws the face is not SD1.5 (SDXL, or a model whose family cannot be read). Lower keeps the original face. Higher makes the expression clearer but moves the features and eye colour away from the portrait. Default 0.35"
+        "ja": "顔を描くモデルが SD1.5 でないときに使う。小さいほど元の顔が残り、大きいほど表情がはっきりするが、顔立ちや目の色も元から離れる",
+        "en": "Used when the model that draws the face is not SD1.5. Lower keeps the original face. Higher makes the expression clearer but moves the features and eye colour away from it"
       }
     },
     "EXPRESSION_STRENGTH_BY_MODEL": {
@@ -834,8 +834,8 @@
         "en": "Expression redraw strength (per model)"
       },
       "note": {
-        "ja": "同じ系統の中でもモデルごとに描き直しの強さを変えたいときに書く。「チェックポイントのファイル名の一部=強さ」を ; で区切って並べ、前から見て最初に当たった行を使う。当てはまれば SD1.5・SDXL の欄より優先する。書き方はプロンプトの規則のモデルの列と同じで、/ でどれか、! で除く。sd15 / sdxl と書くと系統を指す。既定は空",
-        "en": "Fill this in to use different redraw strengths for models of the same family. List \"part of the checkpoint file name=strength\" separated by ; and the first matching line wins. A matching line takes priority over the SD1.5 and SDXL settings. Written like the model column of the prompt rules: / means any of, ! excludes, and sd15 / sdxl name a family. Empty by default"
+        "ja": "「チェックポイントのファイル名の一部=強さ」を ; で区切って並べる。最初に当たった行を、上の2つより優先して使う。/ でどれか、! で除く。sd15 / sdxl は系統を指す",
+        "en": "List \"part of the checkpoint file name=strength\" separated by ; and the first matching line is used over the two settings above. / means any of, ! excludes, and sd15 / sdxl name a family"
       }
     },
     "EXPRESSION_SMILE": {

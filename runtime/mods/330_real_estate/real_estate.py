@@ -2812,8 +2812,7 @@ def apply(ctx):
                                  "right": t("次の支払い（あと{days}日）", days=max(0, left))}
                 if near:
                     card["cautions"].append((
-                        t("契約はあと{days}日で切れる。支払いの日に所持金が足りなければ、建物は消え、"
-                          "保管庫の品は役場の預かりになる。", days=max(0, left)), "bad"))
+                        t("家賃を払えないと建物は消え、保管庫の品は役場の預かりになる。"), "bad"))
             # 大家・管理人はゲームの中に出てこない（話す相手にならない）ので、名前も出さない
             if lease:
                 card["rows"].append((t("家賃"), t("{price}G／1期 {term}日",

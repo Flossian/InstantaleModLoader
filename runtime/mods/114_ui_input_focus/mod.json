@@ -21,8 +21,8 @@
         "en": "Restore focus whenever it is lost"
       },
       "note": {
-        "ja": "既定 ON。送信でも、画面のどこかを触ったときでも入力欄に戻る。OFF にすると下の「送信のあとに戻す」だけが効く",
-        "en": "Default ON. Focus returns to the box after a send or after clicking elsewhere. Turn OFF to only refocus after a send"
+        "ja": "送信でも、画面のどこかを触ったときでも入力欄に戻る。OFF にすると下の「応答待ちが明けたら戻す」だけが効く",
+        "en": "Focus returns to the box after a send or after clicking elsewhere. Turn OFF to only refocus after a send"
       }
     },
     "REFOCUS_AFTER_SEND": {
@@ -33,8 +33,8 @@
         "en": "Restore focus when the reply arrives"
       },
       "note": {
-        "ja": "既定 ON。LLM の応答を待つ間ゲームは入力を塞ぐので、その間は戻さず、解けた瞬間に戻す",
-        "en": "Default ON. The game blocks input while waiting for the reply; focus returns the moment it is unblocked"
+        "ja": "LLM の応答を待つ間ゲームは入力を塞ぐので、解けた瞬間に戻す",
+        "en": "The game blocks input while waiting for the reply; focus returns the moment it is unblocked"
       }
     },
     "REFOCUS_DELAY": {

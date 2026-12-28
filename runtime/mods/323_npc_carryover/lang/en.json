@@ -2,7 +2,7 @@
   "{name}が旅の末に{where}へ流れて来たらしい。": "{name} seems to have drifted into {where} at the end of a long journey.",
   "{name}はこの世界に同名の人物が居るため現れなかった。": "{name} did not appear because someone with the same name already lives in this world.",
   "{name}はこの世界を去った。": "{name} has left this world.",
-  "{name}は仲間か、会話か戦闘の途中なので、まだこの世界から外していない。別れて会話や戦闘を終え、保存して読み直すと外れる。": "{name} has not been removed from this world yet because they are in your party, or in the middle of a conversation or battle. Part ways, finish it, save, and load again to remove them.",
+  "{name}はまだ外せない。別れて会話や戦闘を終え、保存して読み直すと外れる。": "{name} cannot be removed yet. Part ways, finish any conversation or battle, save, and load again to remove them.",
   "{name}は元の世界で既に亡くなっているため現れなかった。": "{name} did not appear because they had already died in their original world.",
   "「{name}」": "\"{name}\"",
   "{area}の{spot}": "{spot} in {area}",

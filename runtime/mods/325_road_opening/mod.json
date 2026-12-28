@@ -101,7 +101,7 @@
         "en": "Hops assumed for an isolated town"
       },
       "note": {
-        "ja": "移動網から切り離された街（エディタで足した直後など）には道筋が無いので、この数を使う。既定 5 は、素の9街の繋がりで最も離れた2街の間に挟まる街の数",
+        "ja": "移動網から切り離された街（エディタで足した直後など）には道筋が無いので、この数を使う。5 は、素の9街で最も離れた2街の間に挟まる街の数",
         "en": "A town no path reaches (e.g. just added by the editor) uses this count. 5 = the farthest pair in the stock 9-town tree"
       }
     },
@@ -115,7 +115,7 @@
         "en": "Days the arrival takes after clearing"
       },
       "note": {
-        "ja": "道中のクエストは日数を進めない。既定 14 は馬車と同じ。0 で進めない",
+        "ja": "道中のクエストは日数を進めない。14 は馬車と同じ。0 で進めない",
         "en": "The quest itself costs no days. 14 = the coach. 0 = none"
       }
     },
@@ -129,8 +129,8 @@
         "en": "Refuse the dungeon below this much stamina"
       },
       "note": {
-        "ja": "既定 33 ＝ 3分の1。0 で体力を見ない。お金で開くほうは見ない",
-        "en": "33 = a third. 0 disables. Paying is never refused for stamina"
+        "ja": "0 で体力を見ない。お金で開くほうは見ない",
+        "en": "0 disables. Paying is never refused for stamina"
       }
     },
     "OPEN_TEXT": {

@@ -2519,7 +2519,6 @@ def scene_tool_text():
     with io.open(os.path.join(MOD_DIR, "mod.json"), encoding="utf-8") as fh:
         declared = json.load(fh)["settings"]
     check("冒頭の件数が宣言と同じ", "宣言の設定は {} 項目".format(len(declared)) in source, len(declared))
-    check("話の種の説明に「指名された」がある", "初対面・指名された・先を越した" in source)
     check("設定の注記にも指名がある", "指名" in declared["APPROACH_CHANCE_PERCENT"]["note"]["ja"],
           declared["APPROACH_CHANCE_PERCENT"]["note"])
 

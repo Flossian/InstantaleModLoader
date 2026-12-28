@@ -31,5 +31,5 @@
   "・\n#毎ターンの効果のつなぎ": ", ",
   "（{name}は攻撃をかわした）": "({name} dodged the attack)",
   "（{name}は攻撃を見切り、傷を浅くした）": "({name} read the attack and took only a shallow wound)",
-  "（{name}は防御の構えを取った。次の行動まで受けるダメージが減る）": "({name} took a guarding stance. Damage taken is reduced until their next action)"
+  "（{name}は防御の構えを取った）": "({name} took a guarding stance)"
 }

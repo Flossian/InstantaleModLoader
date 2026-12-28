@@ -39,7 +39,7 @@
         "en": "Use factions"
       },
       "note": {
-        "ja": "有効にした世界では、読み込んだときに世界の設定から勢力を読み取る（初回だけ少し時間がかかる）。遊んでいる途中の世界では、それまでの経歴や手配の状況から各勢力の見方を決める",
+        "ja": "世界を読み込んだときに、世界の設定から勢力を読み取る（初回だけ少し時間がかかる）。遊んでいる途中の世界では、それまでの経歴や手配の状況から各勢力の見方を決める",
         "en": "In a world where this is on, the factions are read from the world setting when it loads (the first time takes a while). For a world already in play, each faction's view of you is judged from your history so far"
       },
       "cost": {
@@ -55,7 +55,7 @@
         "en": "Give new worlds organizations"
       },
       "note": {
-        "ja": "世界を作るときに、世界観に合った組織を2〜4つ設け、地理の説明と街の案内文に書き込ませる。作った世界では勢力が最初から有効になる。全部の世界に共通の設定で、世界ごとの設定では効かない。組織を自分で決めたいときは、世界を作るときの概要に書けばよい",
+        "ja": "世界を作るときに、世界観に合った組織を2〜4つ設け、地理の説明と街の案内文に書き込ませる。勢力も最初から有効になる。世界ごとの設定では効かない。組織を自分で決めたいときは、世界を作るときの概要に書く",
         "en": "When a world is generated, 2-4 organizations fitting it are written into its geography and town descriptions, and factions are turned on for that world. Shared setting only; it has no effect per world. To choose the organizations yourself, write them in the world overview instead"
       },
       "cost": {
@@ -71,7 +71,7 @@
         "en": "Give this world organizations"
       },
       "note": {
-        "ja": "世界の設定から勢力が2つ以上読み取れないとき、今の世界の文に合う組織を2〜4つ設けて勢力にする。組織は勢力の仕組みの中だけにあり、ゲームの依頼や街の案内文には出てこない。遊び途中の世界では、それまで物語に出てこなかった組織が急に現れることになる。世界ごとのタブで入れる",
+        "ja": "世界の設定から勢力が2つ以上読み取れないとき、世界に合う組織を2〜4つ設けて勢力にする。ゲームの依頼や街の案内文には出てこない。遊び途中の世界では、組織が急に現れることになる。世界ごとのタブで入れる",
         "en": "When fewer than two factions can be read from the world setting, design 2-4 organizations fitting the current world and use them as factions. They exist only inside this mod, not in the game's quests or town descriptions. Turn it on per world"
       },
       "cost": {
@@ -89,7 +89,7 @@
         "en": "Gain from a talk"
       },
       "note": {
-        "ja": "会話の中身が勢力の考えに沿っていたとき、その勢力からの見られ方が上がる量（判定の強さ1つあたり。最大で2倍）。同じ勢力から上がるのは1日1回。見られ方は -100〜100 で、20 以上で友好、60 以上で盟友",
+        "ja": "会話が勢力の考えに沿っていたときに上がる量（判定の強さ1つあたり。最大で2倍）。同じ勢力から上がるのは1日1回。見られ方は -100〜100 で、20 以上で友好、60 以上で盟友",
         "en": "How much your standing rises per step when a talk pleases the faction (up to twice this). Once a day per faction. Standing runs -100 to 100: 20+ is fond, 60+ is trusted"
       }
     },
@@ -103,7 +103,7 @@
         "en": "Loss from a talk"
       },
       "note": {
-        "ja": "会話の中身が勢力の考えに反していたとき、その勢力からの見られ方が下がる量（判定の強さ1つあたり。最大で2倍）。回数の制限は無い。-21 以下で緊張、-61 以下で敵対",
+        "ja": "会話が勢力の考えに反していたときに下がる量（判定の強さ1つあたり。最大で2倍）。回数の制限は無い。-21 以下で緊張、-61 以下で敵対",
         "en": "How much your standing falls per step when a talk offends the faction (up to twice this). No daily limit. -21 or below is wary, -61 or below is hostile"
       }
     },
@@ -191,8 +191,8 @@
         "en": "Chance of a hunter in a hostile faction's town (%)"
       },
       "note": {
-        "ja": "見られ方が敵対の勢力が治める街の中で移動するたび（街に着く・施設に入る・施設を出る）に、その勢力の刺客が呼び止めて勝負を挑んでくる確率。前の刺客から決めた日数が経つまでは引かない。刺客は「受けて立つ」しか選べず、戦うことになる。0 で現れない",
-        "en": "Each time you move inside a town ruled by a faction hostile to you (arriving, entering or leaving a facility), the chance that one of its people stops you and challenges you. Not rolled until the days since the last hunter have passed. The only choice is to accept and fight. 0 turns it off"
+        "ja": "敵対の勢力が治める街で、街に着く・施設に入る・施設を出るたびに、刺客が勝負を挑んでくる確率。「受けて立つ」しか選べない。前の刺客から決めた日数が経つまでは現れない。0 で現れない",
+        "en": "In a town ruled by a faction hostile to you, the chance each time you arrive, enter or leave a facility that a hunter challenges you. The only choice is to fight. Not rolled until the days since the last hunter have passed. 0 turns it off"
       },
       "cost": {
         "ja": "刺客が現れるたびに、問い合わせが数回（合計で約8,000トークン）",
@@ -237,8 +237,8 @@
         "en": "Days between hunters (base)"
       },
       "note": {
-        "ja": "刺客が現れてから、次の刺客が現れうるまでの日数の基準（ゲーム内の日数）。実際の日数は、刺客が現れるたびにこの基準から前後にずらして決める。逃げた刺客がまた現れるのにも数える",
-        "en": "Base in-game days after a hunter appears before another can. The actual days are shifted from this base each time a hunter appears. It also counts for a hunter you escaped coming back"
+        "ja": "刺客が現れてから、次が現れうるまでのゲーム内の日数。現れるたびに、この基準から前後にずらして決める。逃げた刺客がまた現れるのにも数える",
+        "en": "In-game days after a hunter appears before another can, shifted from this base each time. It also counts for a hunter you escaped coming back"
       }
     },
     "HUNTER_GAP_SPREAD_DAYS": {
@@ -265,8 +265,8 @@
         "en": "Minimum days between hunters"
       },
       "note": {
-        "ja": "ずらした日数がこれより短くなっても、少なくともこの日数は空ける。宿屋の1泊で30日、移動で3か月ほど進むので、既定は2か月",
-        "en": "Even when the shift makes it shorter, at least this many days pass. A stay at the inn skips 30 days and travel about three months, so the default is two months"
+        "ja": "ずらした日数がこれより短くなっても、この日数は空ける",
+        "en": "Even when the shift makes it shorter, at least this many days pass"
       }
     },
     "HUNTER_LEVEL_OFFSET": {
@@ -279,7 +279,7 @@
         "en": "Hunter level above yours"
       },
       "note": {
-        "ja": "刺客のレベルは、主人公のレベルにこの値を足したもの。土地から決まる強さより弱くはならない。ゲームのレベルの上限（100）を超える分は、能力値と体力・攻撃を引き上げて同じ強さにする",
+        "ja": "主人公のレベルにこの値を足す。土地から決まる強さより弱くはならない。レベルの上限（100）を超える分は、能力値と体力・攻撃を上げて同じ強さにする",
         "en": "The hunter's level is yours plus this. Never weaker than the land's own strength. Beyond the game's level cap (100), abilities, HP and attack are raised to match"
       }
     },
@@ -335,8 +335,8 @@
         "en": "Hunter HP with 319 (%)"
       },
       "note": {
-        "ja": "319_battle_tactics の「敵の体力」の代わりに、刺客にはこの率を使う。319 の既定（250％）は依頼の中の連戦向けで、1回きりの刺客には長すぎた。仲間の数で増やす分は別に掛かる。319 が無ければ使わない",
-        "en": "Used for hunters instead of 319_battle_tactics' enemy HP. 319's default (250%) suits a quest's series of fights and made a one-off hunter too long. The per-companion growth applies on top. Unused without 319"
+        "ja": "319_battle_tactics の「敵の体力」の代わりに、刺客にはこの率を使う。仲間の数で増やす分は別に掛かる。319 が無ければ使わない",
+        "en": "Used for hunters instead of 319_battle_tactics' enemy HP. The per-companion growth applies on top. Unused without 319"
       }
     },
     "HUNTER_DAMAGE_PERCENT": {
@@ -349,8 +349,8 @@
         "en": "Hunter hit strength with 319 (%)"
       },
       "note": {
-        "ja": "319_battle_tactics の「敵の一撃の強さ」の代わりに、刺客にはこの率を使う。319 の既定（12％）は依頼の中で何度も戦う消耗に合わせた値で、1回きりの刺客には軽すぎた。319 が無ければ使わない",
-        "en": "Used for hunters instead of 319_battle_tactics' enemy hit strength. 319's default (12%) suits wear across a quest's many fights and was too light for a one-off hunter. Unused without 319"
+        "ja": "319_battle_tactics の「敵の一撃の強さ」の代わりに、刺客にはこの率を使う。319 が無ければ使わない",
+        "en": "Used for hunters instead of 319_battle_tactics' enemy hit strength. Unused without 319"
       }
     },
     "HUNTER_STANDING_LOSS": {
@@ -363,8 +363,8 @@
         "en": "Standing lost for killing a hunter"
       },
       "note": {
-        "ja": "刺客を倒すと刺客は死に、その勢力からの見られ方がこれだけ下がる。見られ方は -100〜100 で、-81 以下まで落ちると会話でいくら上げても敵対のまま",
-        "en": "Killing a hunter lowers that faction's standing toward you by this much. Standing runs -100 to 100; at -81 or below it stays hostile"
+        "ja": "刺客を倒すと、その勢力からの見られ方がこれだけ下がる。-81 以下まで落ちると、会話でいくら上げても敵対のまま",
+        "en": "Killing a hunter lowers that faction's standing toward you by this much. At -81 or below it stays hostile"
       }
     },
     "HUNTER_WANTED_LOSS": {

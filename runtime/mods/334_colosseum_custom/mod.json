@@ -26,8 +26,8 @@
         "en": "First opponent's strength (x)"
       },
       "note": {
-        "ja": "素のゲームは、その土地の依頼の難易度の半分の格で始まる（難易度60の街なら格30）。1.0 のままなら触らない。0.5 にすると初戦が半分の格になる",
-        "en": "The game starts at half the area's quest difficulty (rank 30 in a difficulty-60 town). Left at 1.0, nothing is touched; 0.5 halves the first opponent"
+        "ja": "素のゲームは、その土地の依頼の難易度の半分の格で始まる（難易度60の街なら格30）。0.5 にすると、さらにその半分の格になる",
+        "en": "The game starts at half the area's quest difficulty (rank 30 in a difficulty-60 town). 0.5 halves that"
       }
     },
     "RANK_STEP_SCALE": {
@@ -40,8 +40,8 @@
         "en": "How fast opponents grow (x)"
       },
       "note": {
-        "ja": "素のゲームは1試合勝つごとに難易度の 2/9 ずつ上がる（難易度60の街なら +13）。1.0 のままなら触らない。0.5 で伸びが半分、0 で初戦の格のまま止まる",
-        "en": "Each win raises the rank by 2/9 of the area's difficulty (+13 in a difficulty-60 town). Left at 1.0, nothing is touched; 0.5 halves the growth and 0 keeps the first rank forever"
+        "ja": "素のゲームは1試合勝つごとに難易度の 2/9 ずつ上がる（難易度60の街なら +13）。0.5 で伸びが半分、0 で初戦の格のまま",
+        "en": "Each win raises the rank by 2/9 of the area's difficulty (+13 in a difficulty-60 town). 0.5 halves the growth and 0 keeps the first rank forever"
       }
     },
     "RANK_CAP": {
@@ -54,8 +54,8 @@
         "en": "Cap on the opponent's rank"
       },
       "note": {
-        "ja": "素のゲームに上限は無く、勝ち続けると際限なく上がる（格97まで実機で確認）。0 ならその素のまま。70 はゲーム自身の説明で「伝説の勇者や魔王」に当たる格",
-        "en": "The game has no cap and the rank climbs forever (rank 97 seen in play). 0 keeps that. 70 is what the game's own prompt calls a legendary hero or demon king"
+        "ja": "0 なら素のゲームと同じで上限なし（勝ち続けると際限なく上がる）。70 はゲームの説明で「伝説の勇者や魔王」に当たる格",
+        "en": "0 = no cap, as in the game (the rank climbs forever). 70 is what the game calls a legendary hero or demon king"
       }
     },
     "RANK_BASIS": {
@@ -71,7 +71,7 @@
         "en": "What the first opponent is based on"
       },
       "note": {
-        "ja": "素のゲームは土地の難易度だけを見る（誰で挑んでも同じ相手。レベル1でも格30が出る）。「プレイヤーのレベル」にすると、自分の強さに合った相手から始まる",
+        "ja": "素のゲームは土地の難易度だけを見る（レベル1でも格30が出る）。「プレイヤーのレベル」にすると、自分の強さに合った相手から始まる",
         "en": "The game looks only at the area (rank 30 even for a level-1 character). Basing it on your level starts you against someone your own size"
       }
     },
@@ -85,8 +85,8 @@
         "en": "First rank as a multiple of your level"
       },
       "note": {
-        "ja": "上を「プレイヤーのレベル」か「高いほう」にしたときだけ効く。1.0 ならレベルと同じ格の相手から始まる（相手のレベルは格＋1）",
-        "en": "Only used when the basis above is your level. 1.0 starts you against a rank equal to your level (the opponent's level is rank + 1)"
+        "ja": "上を「プレイヤーのレベル」か「高いほう」にしたときだけ効く。1.0 ならレベルと同じ格（相手のレベルは格＋1）",
+        "en": "Only used when the basis above involves your level. 1.0 = a rank equal to your level (the opponent's level is rank + 1)"
       }
     },
     "REWARD_SCALE": {
@@ -99,8 +99,8 @@
         "en": "Prize multiplier"
       },
       "note": {
-        "ja": "素の懸賞金は格30で173G・格58で359G・格97で454Gと、強い相手ほど伸びが鈍る。上限で相手の格を下げても、額は素の格のぶんが出る。1.0 のままなら触らない",
-        "en": "The game's prize (173G at rank 30, 359G at 58, 454G at 97) flattens out as the rank climbs, and capping the rank does not lower it. Left at 1.0, nothing is touched"
+        "ja": "素の懸賞金は格30で173G・格58で359G・格97で454G。格の上限を下げても、額は素の格のぶんが出る",
+        "en": "The game's prize is 173G at rank 30, 359G at 58 and 454G at 97. Capping the rank does not lower it"
       }
     },
     "REWARD_PER_LEVEL": {
@@ -113,8 +113,8 @@
         "en": "Bonus per character level (x)"
       },
       "note": {
-        "ja": "自分のレベルが1上がるごとに、素の額の何倍を足すか。0 なら素のまま。0.02 ならレベル50で素の約2倍（1.0 + 49×0.02）",
-        "en": "Adds this much of the base prize for every level above 1. 0 keeps the game's own amount; 0.02 roughly doubles it at level 50"
+        "ja": "自分のレベルが1上がるごとに、素の額の何倍を足すか。0.02 ならレベル50で約2倍",
+        "en": "Adds this much of the base prize for every level above 1. 0.02 roughly doubles it at level 50"
       }
     },
     "REWARD_PER_RANK": {
@@ -127,8 +127,8 @@
         "en": "Bonus per rank of the opponent (x)"
       },
       "note": {
-        "ja": "相手の格1につき素の額の何倍を足すか。0 なら素のまま。素の額は格が上がるほど伸びが鈍るので、強い相手ほど割に合わせたいときはここを上げる",
-        "en": "Adds this much of the base prize for each rank of the opponent. 0 keeps the game's own amount. Use it when you want tough opponents to pay off, since the game's own curve flattens"
+        "ja": "相手の格1につき、素の額の何倍を足すか。素の額は格が上がるほど伸びが鈍るので、強い相手ほど割に合わせたいときに上げる",
+        "en": "Adds this much of the base prize for each rank of the opponent. Use it when you want tough opponents to pay off, since the game's own curve flattens"
       }
     },
     "ANNOUNCE_RANK": {
@@ -139,7 +139,7 @@
         "en": "Tell the opponent's class before signing"
       },
       "note": {
-        "ja": "受付の口上の後に、次の相手の格を1行足す。素のゲームは何も言わないまま試合が始まり、負けるとゲームオーバーになる",
+        "ja": "受付の口上の後に1行足す。素のゲームは何も言わず、負けるとゲームオーバーになる",
         "en": "Adds one line after the clerk's speech. The game tells you nothing, and losing ends the run"
       }
     },
@@ -151,8 +151,8 @@
         "en": "Losing a match does not end the run (companions survive too)"
       },
       "note": {
-        "ja": "素のゲームは闘技場で倒れるとそのままゲームオーバー。入れると、倒れたところで体力1で踏みとどまり、負けを認めてその場で試合を切り上げる。ゲームが撤退のときに通るのと同じ終わり方なので、`current_phase` は進まず懸賞金も出ない（次に申し込むと同じ格の相手が作り直される）。自分から撤退するのは素のゲームでもできる。試合の途中で倒れた仲間も、勝っても負けても体力1で連れて戻る（素のゲームでは倒れた仲間はそのまま居なくなる）。素のゲームは闘技場から逃げると衛兵と戦ったのと同じくその土地の手配度を下げるが、負けて切り上げたときは下がった分を戻す",
-        "en": "In the game, going down in the arena ends the run. With this on you hold out at 1 HP and the match is called there, using the same ending the game uses when you flee: current_phase does not advance and no prize is paid. Companions who go down during a match come back with 1 HP whether you win or lose (in the game they are lost). Fleeing an arena lowers your standing in the town as if you had fought the guards; losing a match here does not"
+        "ja": "体力1で踏みとどまり、負けとして試合を終える。懸賞金は出ず、手配度も下がらない。倒れた仲間も、勝ち負けによらず体力1で戻る",
+        "en": "You hold out at 1 HP and the match ends as a loss: no prize, and your standing in the town does not drop. Companions who go down also come back with 1 HP, win or lose"
       }
     },
     "NO_WANTED_ON_ESCAPE": {
@@ -163,8 +163,8 @@
         "en": "Fleeing the arena does not make you wanted"
       },
       "note": {
-        "ja": "素のゲームは闘技場から逃げると、衛兵と戦ったのと同じくその土地の手配度を10下げる（0を下回ると手配される）。入れると、自分で逃げた試合でも申し込む前の手配度に戻す。負けて切り上げた試合は、上の設定を入れていればこちらを入れなくても戻る",
-        "en": "The game lowers your standing in the town by 10 when you flee an arena match, as if you had fought the guards. With this on it is put back to what it was when you signed up. Losing a match with the setting above is covered either way"
+        "ja": "素のゲームは闘技場から逃げると、その土地の手配度が10下がる（0を下回ると手配される）。入れると、申し込む前の手配度に戻す",
+        "en": "The game lowers your standing in the town by 10 when you flee an arena match. With this on it is put back to what it was when you signed up"
       }
     },
     "VARY_OPPONENT": {
@@ -175,8 +175,8 @@
         "en": "Stop the same fighter from returning"
       },
       "note": {
-        "ja": "ゲームが相手を作るプロンプトには前に出た相手が載らないので、同じ闘技場では同じ人物に収束することがある。入れると、既に出た闘士の名前をプロンプトの末尾に足す（`331_facility_investment` が自分の闘技場でやっているのと同じ手を、どの闘技場にも効かせる）",
-        "en": "The game's prompt never mentions earlier opponents, so the same person keeps showing up. This appends the names already seen, the same trick 331_facility_investment uses in your own arena"
+        "ja": "ゲームは前に出た相手を踏まえずに作るので、同じ人物になりやすい。既に出た闘士の名前を伝えて避けさせる",
+        "en": "The game does not consider earlier opponents, so the same person keeps showing up. This passes on the names already seen so they are avoided"
       }
     },
     "NONLETHAL_NARRATION": {
@@ -187,8 +187,8 @@
         "en": "Nobody dies in the match narration"
       },
       "note": {
-        "ja": "素のゲームは、闘技場の試合でも依頼の戦闘と同じプロンプトの書き方で描写させるので、体力の尽きた相手が息絶えたり惨殺されたりする。入れると、1手ごとの描写と試合後の締めのプロンプトに「殺し合いではない。倒れた者は気を失う・降参するなどして退く」という一文を足す。変わるのは文章だけで、勝ち負けや数値には触らない",
-        "en": "The game narrates arena matches the same way as any other fight, so beaten opponents often die on the page. With this on, the per-turn narration and the post-match summary are asked to have the fallen faint, yield or withdraw instead. Only the text changes"
+        "ja": "素のゲームは依頼の戦闘と同じ書き方なので、負けた相手が息絶えることがある。入れると、倒れた者は気を失う・降参するなどして退く。変わるのは文章だけ",
+        "en": "The game narrates arena matches like any other fight, so beaten opponents often die. With this on, the fallen faint, yield or withdraw instead. Only the text changes"
       }
     }
   },

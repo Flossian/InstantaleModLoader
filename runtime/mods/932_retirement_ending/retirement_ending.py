@@ -42,7 +42,7 @@ YEAR = 365
 MONEY = "{}G"
 
 CHOICE_TEXT = i18n.mark("冒険者を引退する")
-GUIDE_TEXT = i18n.mark("（選択肢のほかに、望む生き方を入力欄へ自由に書くこともできる）")
+GUIDE_TEXT = i18n.mark("（望む生き方を入力欄に書いてもよい）")
 FAILED_TEXT = i18n.mark("引退の物語を書けなかった。")
 ABOUT_AGE = i18n.mark("{age}歳　Lv{level}")
 ABOUT_YEARS = i18n.mark("旅に出て {years}年")

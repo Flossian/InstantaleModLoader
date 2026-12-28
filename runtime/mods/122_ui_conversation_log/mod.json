@@ -169,7 +169,7 @@
         "en": "Draw a white border around the window"
       },
       "note": {
-        "ja": "窓の縁に白い線を1本引く。背景との境目が分かりにくいときに入れる",
+        "ja": "ウィンドウの縁に白い線を1本引く。背景との境目が分かりにくいときに入れる",
         "en": "Outlines the window so it stands out from what is behind it"
       }
     },

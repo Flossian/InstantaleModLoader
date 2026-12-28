@@ -23,8 +23,8 @@
         "en": "How much of the window height the list may use"
       },
       "note": {
-        "ja": "既定 0.9。小さくすると早く2列目へ折り返す。1.0 に近づけるほど1列が長くなる",
-        "en": "Default 0.9. Lower values wrap into the next column sooner; closer to 1.0 makes each column longer"
+        "ja": "小さくすると早く2列目へ折り返す。1.0 に近づけるほど1列が長くなる",
+        "en": "Lower values wrap into the next column sooner; closer to 1.0 makes each column longer"
       }
     },
     "MAX_COLUMNS": {
@@ -51,8 +51,8 @@
         "en": "Force a number of columns (0 = automatic)"
       },
       "note": {
-        "ja": "既定 0 ＝ 件数と画面の高さから自動で決める。2 にすると、収まっていても常に2列にする",
-        "en": "Default 0 = decided from the item count and the window height. Set to 2 to always use two columns, even when one would fit"
+        "ja": "0 は件数と画面の高さから決める。2 にすると、収まっていても常に2列にする",
+        "en": "0 = decided from the item count and the window height. Set to 2 to always use two columns, even when one would fit"
       }
     }
   }

@@ -65,8 +65,8 @@
         "en": "Stay length"
       },
       "note": {
-        "ja": "「デフォルト」でゲームのまま（素のゲームは年齢で3ヵ月から長くなる変動式。測った中では49歳で7ヵ月）。週単位は部屋代1回ぶんの短期滞在になる。年齢による加算がONだと、選んだ期間に30代+1・40代+2・50代以上+3（週/月）が足される",
-        "en": "\"Game default\" keeps the game's own period (the game lengthens it with age from 3 months; 7 months at age 49 in testing). Week-length stays cost one room fee. With the age bonus on, the chosen length grows by +1/+2/+3 (weeks or months) in your 30s/40s/50s+"
+        "ja": "「デフォルト」でゲームのまま（3ヵ月から、年齢で長くなる）。週単位は部屋代1回ぶんの短期滞在になる",
+        "en": "\"Game default\" keeps the game's own period (3 months, longer with age). Week-length stays cost one room fee"
       }
     },
     "AGE_SCALING": {
@@ -77,8 +77,8 @@
         "en": "Age-based length bonus"
       },
       "note": {
-        "ja": "ONだと、選んだ期間に年齢の加算が乗る（20代まで無し・30代+1・40代+2・50代以上+3。上限は4週間/6ヵ月）。ゲーム自身も年齢で宿泊期間を変えるのに合わせてある。宿泊期間が「デフォルト」のときは効かない",
-        "en": "Adds +1/+2/+3 weeks or months in your 30s/40s/50s+ (capped at 4 weeks / 6 months), mirroring how the game itself lengthens stays with age. Ignored when the stay length is \"Game default\""
+        "ja": "選んだ期間に、30代+1・40代+2・50代以上+3（週/月）を足す。上限は4週間/6ヵ月。宿泊期間が「デフォルト」のときは効かない",
+        "en": "Adds +1/+2/+3 weeks or months in your 30s/40s/50s+ (capped at 4 weeks / 6 months). Ignored when the stay length is \"Game default\""
       }
     },
     "KENNEL_NAME": {
@@ -103,8 +103,8 @@
         "en": "Price of the free room"
       },
       "note": {
-        "ja": "素のゲームは0G（タダ）。0のままなら触らない",
-        "en": "The game's own price is 0G. Left at 0, nothing is touched"
+        "ja": "素のゲームは0G（タダ）",
+        "en": "The game's own price is 0G"
       }
     },
     "SIMPLE_NAME": {
@@ -129,8 +129,8 @@
         "en": "Price of the cheap room"
       },
       "note": {
-        "ja": "素のゲームは10G。10のままなら触らない。0でタダ。手持ちがこの額に満たないと泊まれない",
-        "en": "The game's own price is 10G. Left at 10, nothing is touched. 0 makes it free"
+        "ja": "素のゲームは10G。0でタダ。手持ちがこの額に満たないと泊まれない",
+        "en": "The game's own price is 10G. 0 makes it free"
       }
     },
     "PRIVATE_NAME": {
@@ -155,8 +155,8 @@
         "en": "Price of the middle room"
       },
       "note": {
-        "ja": "素のゲームは100G。100のままなら触らない",
-        "en": "The game's own price is 100G. Left at 100, nothing is touched"
+        "ja": "素のゲームは100G",
+        "en": "The game's own price is 100G"
       }
     },
     "LUXURY_NAME": {
@@ -181,8 +181,8 @@
         "en": "Price of the fine room"
       },
       "note": {
-        "ja": "素のゲームは1000G。1000のままなら触らない",
-        "en": "The game's own price is 1000G. Left at 1000, nothing is touched"
+        "ja": "素のゲームは1000G",
+        "en": "The game's own price is 1000G"
       }
     },
     "ROOM_BUTTON": {
@@ -217,8 +217,8 @@
         "en": "Stay-start line (week stays)"
       },
       "note": {
-        "ja": "週単位のとき、ゲームの「1ヵ月泊まることにした。」をこの形に置き換える。空でゲームのまま（文言と実際の日数が食い違う）。月単位はゲームが正しい月数を言うので触らない",
-        "en": "For week-length stays, replaces the game's one-month line. Empty keeps the game's line (which would disagree with the real days). Month stays already show the right number"
+        "ja": "週単位のとき、ゲームの「1ヵ月泊まることにした。」をこの形に置き換える。空でゲームのまま（文言と実際の日数が食い違う）",
+        "en": "For week-length stays, replaces the game's one-month line. Empty keeps the game's line (which would disagree with the real days)"
       }
     },
     "LLM_STAY_WORDING": {
@@ -229,8 +229,8 @@
         "en": "Match the text sent to the AI to these settings"
       },
       "note": {
-        "ja": "ONだと、週単位の描写の「数ヵ月の宿泊」、宿の主が話す期間・部屋の名前・宿代、宿の主の宿泊の記憶を今の設定に揃える。切ると描写と宿の主だけが素の期間と値段を言い続ける（ゲームが文に焼き込んでいるため）",
-        "en": "Makes the week-stay narration, the period, room names and prices the innkeeper mentions, and the innkeeper's memory of your stays follow these settings. Off keeps the game's wording, so they keep stating the game's own period and prices. Japanese game text only"
+        "ja": "週単位の描写と、宿の主が話す期間・部屋の名前・宿代を今の設定に揃える。切ると、描写と宿の主だけが素の期間と値段を言い続ける",
+        "en": "Makes the week-stay narration and the period, room names and prices the innkeeper mentions follow these settings. Off keeps the game's wording, so they keep stating the game's own period and prices. Japanese game text only"
       }
     }
   }

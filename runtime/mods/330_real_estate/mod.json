@@ -38,8 +38,8 @@
         "en": "Stays per rent period"
       },
       "note": {
-        "ja": "既定4回。1 にすると宿屋に1泊するのと同じ長さになり、借りる意味が薄くなる。宿泊1回の長さはゲームの宿屋と同じ（素は3ヵ月から年齢で伸び、315_vacation_custom を入れていればその設定）",
-        "en": "4 by default. At 1 a lease lasts exactly one inn stay, which is hardly worth renting. One stay is as long as the game's own (3 months and up with age, or whatever 315_vacation_custom is set to)"
+        "ja": "1回の長さは宿屋の宿泊と同じ（素は3ヵ月から年齢で伸びる。315 を入れていればその設定）。1 にすると宿屋に1泊するのと同じ長さになる",
+        "en": "One stay is as long as an inn stay (3 months and up with age in the game, or whatever 315 is set to). At 1 a lease lasts exactly one inn stay"
       }
     },
     "PURCHASE_PRICE": {
@@ -64,8 +64,8 @@
         "en": "Renew the lease automatically"
       },
       "note": {
-        "ja": "既定 ON。期限が来たら所持金から引いて契約を延ばす。払えない日が来たら期限切れ",
-        "en": "On by default. The rent is taken when the term ends; the lease lapses the day you cannot pay"
+        "ja": "期限が来たら所持金から引いて契約を延ばす。払えない日が来たら期限切れ",
+        "en": "The rent is taken when the term ends; the lease lapses the day you cannot pay"
       }
     },
     "NOTICE_DAYS": {
@@ -104,8 +104,8 @@
         "en": "One storage room for the whole world"
       },
       "note": {
-        "ja": "既定 OFF＝建物ごとに別の保管庫。ON にすると、どの物件からも同じ中身が開く（それまで建物ごとに預けていた品は、次に開いたとき共有の側へ移る）",
-        "en": "Off by default: each building has its own. On: every property opens the same storage (what each building held is moved into the shared one the next time it is opened)"
+        "ja": "OFF なら建物ごとに別の保管庫。ON にすると、どの物件からも同じ中身が開く（建物ごとに預けていた品は、次に開いたとき共有の側へ移る）",
+        "en": "Off: each building has its own. On: every property opens the same storage (what each building held is moved into the shared one the next time it is opened)"
       }
     },
     "KEEPER_SOURCE": {

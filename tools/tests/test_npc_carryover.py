@@ -742,7 +742,7 @@ try:
             setattr(busy, modnpc.SAVING_ATTR, None)
         check("{}なら外さず、知らせて印を残す".format(label),
               hans_id in busy.save_data_dict["npcs"] and hans_row().get(carryover.LEAVE_KEY)
-              and sum("まだこの世界から外していない" in (x or "") for x in busy.said) == 1, busy.said)
+              and sum("はまだ外せない" in (x or "") for x in busy.said) == 1, busy.said)
 
     leaving_app = reloaded("アーダ")
     show(leaving_app)

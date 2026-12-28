@@ -22,8 +22,8 @@
         "en": "Also repair characters already saved at level 60"
       },
       "note": {
-        "ja": "既にこのバグで作られたセーブが直る代わりに、遊んでいたキャラのレベルとHPが下がる。既定は切（記録に警告だけ出す）",
-        "en": "Repairs saves already made with the bug, at the cost of dropping the level and HP of a character you were playing. Off by default; the log warns instead"
+        "ja": "既にこのバグで作られたセーブが直る代わりに、遊んでいたキャラのレベルとHPが下がる。切ると記録に警告だけ出す",
+        "en": "Repairs saves already made with the bug, at the cost of dropping the level and HP of a character you were playing. When off, the log warns instead"
       }
     }
   }

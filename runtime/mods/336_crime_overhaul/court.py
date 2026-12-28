@@ -25,7 +25,7 @@ from . import common, trial
 
 t = i18n.translator(__file__)
 
-HINT_TEXT = i18n.mark("入力欄に書いて送った言葉が、そのまま判事への釈明になる。\nボタンを押せば、その文言が釈明になる。")
+HINT_TEXT = i18n.mark("入力欄に書いて送ると、判事への釈明になる。")
 #: 裁判の頼みが通る送り口（ローダの窓口 `prompts.window` の下の `llm.on_request` が1か所で包む）。
 SEND_TARGETS = llm.send_targets("llm_manager", ns=False)
 SEND_TARGET = SEND_TARGETS[0]

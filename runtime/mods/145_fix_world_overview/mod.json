@@ -21,8 +21,8 @@
         "en": "Keep the generated overview after your own text"
       },
       "note": {
-        "ja": "既定は切（入力した文章だけが世界の概要になる）。入れると入力した文章の後ろに本体が書いた文章が続くので、膨らませてほしい場合はこちら",
-        "en": "Off by default, so only what you wrote becomes the overview. Turn it on to keep the generated text after yours, for when you want your seed expanded"
+        "ja": "切ると、入力した文章だけが世界の概要になる。入れると、その後ろに本体が書いた文章が続く（膨らませてほしい場合はこちら）",
+        "en": "Off: only what you wrote becomes the overview. On: the generated text follows yours, for when you want your seed expanded"
       }
     }
   }

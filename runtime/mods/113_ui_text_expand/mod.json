@@ -23,8 +23,8 @@
         "en": "Width when expanded (x original)"
       },
       "note": {
-        "ja": "既定の 1.0 は横に広げない（上へ伸ばすだけ）。上げると右へ広がる。元の寸法は out\\text_expand.log に出る",
-        "en": "1.0 (default) = do not widen; the frame only grows upwards. Above 1.0 it grows to the right. The original size is logged to out\\text_expand.log"
+        "ja": "1.0 は横に広げない（上へ伸ばすだけ）。上げると右へ広がる。元の寸法は out\\text_expand.log に出る",
+        "en": "1.0 = do not widen; the frame only grows upwards. Above 1.0 it grows to the right. The original size is logged to out\\text_expand.log"
       }
     },
     "HEIGHT_SCALE": {
@@ -37,7 +37,7 @@
         "en": "Height when expanded (x original)"
       },
       "note": {
-        "ja": "1.0 では縦に広げない。下端は動かず上へ伸びる。窓に入る高さで頭打ちになる",
+        "ja": "1.0 では縦に広げない。下端は動かず上へ伸びる。ウィンドウに入る高さで頭打ちになる",
         "en": "1.0 = do not grow taller. The bottom edge stays put and the frame grows upwards, capped by what fits in the window"
       }
     },
@@ -80,8 +80,8 @@
         "en": "Where to put the button"
       },
       "note": {
-        "ja": "既定は本文の枠のすぐ上・右端揃えで、枠が伸びると一緒に上がる。「キャラの上」はキャラの欄（右下の立ち絵とHP）の上。「枠の右上」は本文の枠の内側の右上",
-        "en": "Default is just above the narration frame, flush with its right edge; it rides up as the frame grows. \"Above the character\" puts it above the character panel, \"Frame top-right\" inside the frame's top-right corner"
+        "ja": "「枠の上」は本文の枠のすぐ上・右端揃えで、枠が伸びると一緒に上がる。「キャラの上」はキャラの欄（右下の立ち絵とHP）の上。「枠の右上」は本文の枠の内側の右上",
+        "en": "\"Above the frame\" is just above the narration frame, flush with its right edge; it rides up as the frame grows. \"Above the character\" puts it above the character panel, \"Frame top-right\" inside the frame's top-right corner"
       }
     },
     "ICON": {

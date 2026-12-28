@@ -617,7 +617,7 @@ def test_candidate_notes():
     check(rules.candidate_empty({"pending": 1}, True) == "鑑定している……", "empty while pending")
     check("クラフト" in rules.candidate_empty({"refused": 2}, True), "craft hint")
     check("クラフト" in rules.candidate_empty({}, True), "craft hint with an empty bag")
-    check("治療院" in rules.candidate_empty({"unknown": 2}, False), "view only, not appraised yet")
+    check("施設で開くと鑑定する" == rules.candidate_empty({"unknown": 2}, False), "view only, not appraised yet")
 
 
 def test_prompts():

@@ -62,8 +62,8 @@
         "en": "Days the road takes"
       },
       "note": {
-        "ja": "エリア移動にかかる日数。道中のクエストは日数を進めない。既定14は馬車と同じ",
-        "en": "The area move itself. The quest costs no days. 14 = the same as the coach"
+        "ja": "エリア移動にかかる日数。道中のクエストは日数を進めない。14 は馬車と同じ",
+        "en": "The area move itself. The quest costs no days. 14 is the same as the coach"
       }
     },
     "ARRIVAL_MODE": {
@@ -92,7 +92,7 @@
         "en": "Refuse below this much stamina"
       },
       "note": {
-        "ja": "既定33＝体力が3分の1を下回ったら道を行けない。0にすると体力を見ない",
+        "ja": "33 なら、体力が3分の1を下回ると道を行けない。0にすると体力を見ない",
         "en": "33 = a third of max stamina. 0 disables the check"
       }
     },

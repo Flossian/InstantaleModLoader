@@ -126,9 +126,7 @@ PICKERS = {"CHECKPOINT_PATH": (i18n.mark("チェックポイント"), (("safeten
 
 #: 各タブの上に出す説明（元 GUI の灰色の一文に当たる）。鍵はタブの名前の原文。
 BLURBS = {
-    "解像度": i18n.mark("アスペクト比は保たれる。倍率 = min(短辺の目標 ÷ 元の短辺, 長辺の上限 ÷ 元の長辺) で、"
-                        "1.0 未満にはならない。その後、両辺が 64 の倍数に丸められる。"
-                        "ゲームの値のままなら何も書き込まない。"),
+    "解像度": i18n.mark("アスペクト比は保つ。元より小さくはせず、両辺を 64 の倍数に丸める。"),
     "LoRA 付替": i18n.mark("ゲームが要求する LoRA の付け替え / 無効化。実ファイル名に拡張子 .safetensors は要らない。"
                            "「:強度」で強さを指定できる（例: LCM_LoRA_SDXL:1.0）。「off」と書くとその LoRA を適用しない。"
                            "SDXL のモデルを使う間は SD1.5 用 LoRA を必ず off にすること（クラッシュ防止）。"
@@ -149,12 +147,7 @@ BLURBS = {
                               "{prompt} 無しだと、その種類の画像は毎回ほぼ同じ絵になる。"),
     "モデル別": i18n.mark("モデルを指定した規則。ここの行は「モデル」に当たるチェックポイントで描くときだけ効く。"
                           "sd15 / sdxl は中身から見分けた系統、ほかの語はチェックポイントのファイル名の一部（例: novaAnimeXL）。"
-                          "「/」でどれか 1 つ、!語 で除く。Illustrious と Pony はどちらも sdxl なのでファイル名で分ける。"
-                          "雛形のボタンは、いまのチェックポイントのファイル名を「モデル」にした行を入れる"
-                          "（同じ雛形を入れ直すと前の行を置き換える）。ほかのタブの行はどのモデルでも効く。"
-                          "下の2つの表は、ゲームの本文の語を Danbooru のタグへ寄せる。"
-                          "語の置き換えは読み違えられる言い方を直す（plate mail が皿と読まれた）。"
-                          "タグとの照合（alias）は別名を正しいタグへ直すが、試した範囲では絵の良し悪しの差は見えていない。"),
+                          "「/」でどれか 1 つ、!語 で除く。Illustrious と Pony はどちらも sdxl なのでファイル名で分ける。"),
     "サンプラー": i18n.mark("段ごとにサンプラーを上書きする。ゲームの値のままなら書き込まない。"
                             "lcm は LCM LoRA 専用（4〜8 steps・cfg 1〜2）で、LoRA を外したまま使うと破綻する。"),
     "高度設定": i18n.mark("描き方を足す設定。既定は切（ゲームのまま）で、sdcpp 系のときだけ効く。\n"
@@ -1138,7 +1131,7 @@ def build_window(rules_in=None, settings_in=None, note=""):
         box, (("mode", i18n.mark("方法"), 8), ("model", i18n.mark("モデル"), 16), ("kind", i18n.mark("種類"), 10),
               ("target", i18n.mark("対象"), 8)),
         rules_now.get("tags") or [])
-    tag_note = ttk.Label(box, text="", justify="left")
+    tag_note = ttk.Label(box, text="", justify="left", wraplength=840)
     tag_note.pack(anchor="w", pady=(6, 0))
 
     def refresh_tags():
@@ -1290,11 +1283,9 @@ def build_window(rules_in=None, settings_in=None, note=""):
             row=index, column=4, sticky="w")
     grid = method_frame(
         faces.SWITCH, i18n.mark("立ち絵の顔だけ描き直す"),
-        [i18n.mark("入にすると、描き終えた立ち絵の顔を探し、顔の周りを切り出して大きく描き直し、元の絵へ貼り戻す。"),
-         i18n.mark("左右の目の色や形がずれた顔が直る。顔の外は変わらない。"),
-         i18n.mark("立ち絵だけに効く。1枚あたり、顔の周りを1回描くぶん時間が延びる（SDXL で約7秒）。"),
-         i18n.mark("強さは、小さいほど元の顔が残る（既定 0.4）。"),
-         i18n.mark("下の欄を入にすると、一括生成の最後に、既に在る立ち絵（主人公を除く）にもかける。済んだ人物には二度かけない。")],
+        [i18n.mark("立ち絵の顔だけを大きく描き直して貼り戻す。目の色や形のずれが直る。"),
+         i18n.mark("1枚あたり約7秒延びる（SDXL）。強さは、小さいほど元の顔が残る（既定 0.4）。"),
+         i18n.mark("既存の立ち絵は、主人公と済んだ人物を除く。")],
         (i18n.mark("プリセット"), i18n.mark("強さ")))
     var_for(faces.PRESET)
     preset_box(grid, faces.PRESET, 1, 0, FACE_SAME_LABEL)
@@ -1305,9 +1296,6 @@ def build_window(rules_in=None, settings_in=None, note=""):
     expression_frame = ttk.LabelFrame(tab, text=t("立ち絵の表情差分（会話の表情を見せる MOD があるときに描く）"),
                                       padding=8)
     expression_frame.pack(fill="x", pady=(0, 12))
-    ttk.Label(expression_frame, wraplength=900, justify="left", text="\n".join([
-        t("会話の表情を見せる MOD（347 など）が入っているときだけ、立ち絵の顔の周りを描き直して表情差分を作る。ここでは入切しない。")])).pack(
-        anchor="w")
     bold = tkfont.nametofont("TkDefaultFont").copy()
     bold.configure(weight="bold")
     # 顔を描くモデルの決まり方（上から順に、最初に当てはまるもの）と、いま当てはまる行（`outlook.expression_models`）
@@ -1411,9 +1399,7 @@ def build_window(rules_in=None, settings_in=None, note=""):
     human_frame = ttk.LabelFrame(tab, labelwidget=human_check, padding=8)
     human_frame.pack(fill="x", pady=(0, 12))
     ttk.Label(human_frame, wraplength=740, justify="left", text="\n".join([
-        t("入にすると、種族が人間の敵だけ、立ち絵の行（種類ごとのプリセット・img2img・txt2img→img2img）で描く。"),
-        t("正方形でなく同じ高さの縦長で描き、左右を埋めて正方形に戻すので、頭や足が切れにくい。"),
-        t("異形向けのモデルで敵を描いていると、人間の相手まで骸骨や仮面の顔になるのを避けられる。"),
+        t("人間の敵だけ、立ち絵の行で縦長に描く。頭や足が切れにくく、骸骨や仮面の顔になりにくい。"),
         t("規則と寸法の目標は敵のまま。")])).pack(anchor="w")
     advanced_note = ttk.Label(tab, text="", justify="left")
     advanced_note.pack(anchor="w")

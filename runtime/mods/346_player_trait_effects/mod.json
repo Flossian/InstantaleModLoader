@@ -58,7 +58,7 @@
         "en": "Tell the LLM the effects"
       },
       "note": {
-        "ja": "主人公の特質が載った頼みに、効果の一覧と、数値にならない性質の文を足す",
+        "ja": "主人公の特質が載ったプロンプトに、効果の一覧と、数値にならない性質の文を足す",
         "en": "Adds the effects and the non-numeric parts to requests that carry the player's traits"
       },
       "cost": {
@@ -74,7 +74,7 @@
         "en": "Show effects on character creation"
       },
       "note": {
-        "ja": "特質ができるたびに、特質の箱の下と特質の窓に効果を出す。窓に「効果を再生成」のボタンを足す",
+        "ja": "特質ができるたびに、特質の箱の下と特質のウィンドウに効果を出す。ウィンドウに「効果を再生成」のボタンを足す",
         "en": "Whenever a trait is made, shows the effects under the trait box and in the trait window, which gets a Regenerate button"
       },
       "cost": {

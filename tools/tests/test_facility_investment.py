@@ -1444,7 +1444,7 @@ check("町では闘技場も並ぶ", app.has("闘技場を建てる") and app.ha
 check("建てられるときも合計の条件が出る",
       "この街に建てられるのは合計2軒まで（いま0軒）" in app.texts[-1], app.texts[-1:])
 check("建つ種類の行は出さず、頭の説明と合計の行だけ（版36）",
-      "宿屋:" not in app.texts[-1] and "建設費を払うと" in app.texts[-1], app.texts[-1:])
+      "宿屋:" not in app.texts[-1] and "に施設を建て、売上を受け取れる。" in app.texts[-1], app.texts[-1:])
 app.press("闘技場を建てる")
 app.press_like("最上(")
 record = [h for h in holdings() if h.get("kind") == "colosseum"][0]

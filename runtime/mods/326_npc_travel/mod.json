@@ -63,8 +63,8 @@
       "min": 1,
       "max": 365,
       "label": {"ja": "別の街への滞在（上限・日）", "en": "Stay in another town (max days)"},
-      "note": {"ja": "下限と上限の間で日単位に引く。既定 30〜90 ＝ 1〜3ヶ月",
-               "en": "Uniform in days between min and max. 30..90 = 1..3 months"}
+      "note": {"ja": "下限と上限の間で日単位に引く",
+               "en": "Drawn in days between the minimum and this"}
     },
     "LOCAL_DAYS": {
       "type": "int",

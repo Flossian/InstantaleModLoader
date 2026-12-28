@@ -5865,7 +5865,7 @@ Facility cards are sorted by how close the takings are to the storage limit.
 - The keeper's name, and the takings held (how many days' worth)
 - A gauge of how far along you are between the day you last collected and the storage limit (default 360 days)
 - The daily takings and the construction cost. In the parentheses after the construction cost, the amount collected so far ("Cost 20,000G (collected 21,600G)")
-- When the storage limit is reached, a red gauge and a warning line ("Takings have reached the storage limit. No more can be held until you go and collect them.")
+- When the storage limit is reached, a red gauge and a warning line ("Takings have reached the storage limit.")
 
 The field at the top of the window also shows the total takings you can collect.
 When the takings reach the storage limit, a red dot is attached to the upper right of the button and to the "Houses and Facilities" row (it disappears when you select the row).
@@ -7363,7 +7363,7 @@ If you walk through a town governed by a faction that is Hostile toward you, tha
 - If you win, the assassin dies and is gone from the world. How that faction regards you drops (default 10), and the lawfulness in that town also drops (default 10. What the game lowered is not stacked on top)
 - If you flee, the assassin survives. After that, like a new assassin, they appear with a probability after some days have passed. At that time no new one is created, and the same assassin who got away comes again. Fleeing does not change how you are regarded or the lawfulness
 - If you lose, it is game over (as in the game)
-- From when an assassin appears until the next one can appear, there is by default a gap of 60 to 120 days (the 90-day base shifted by up to 30 days either way, with a gap of at least 60 days. One night at an inn advances 30 days). The days are decided anew each time an assassin appears
+- From when an assassin appears until the next one can appear, there is by default a gap of 60 to 120 days (the 90-day base shifted by up to 30 days either way, with a gap of at least 60 days). The days are decided anew each time an assassin appears
 - They do not appear when a guard spots you at your destination, or during another conversation. Days that did not produce an appearance are not counted, and it is checked again at the next movement
 
 Assassins are not written into the save or the world data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.

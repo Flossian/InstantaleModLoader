@@ -33,7 +33,7 @@
   "前回と同じ曲を続けて選ばない": "Don't pick the same track twice in a row",
   "土地の曲は一度決めたら覚える": "Remember an area's track once chosen",
   "施設の曲は一度決めたら覚える": "Remember a facility's track once chosen",
-  "施設の種類と土地の種類ごとに、鳴らす曲と重みを決める。重みが大きい曲ほどよく鳴る。施設に曲が無ければ土地の曲、土地にも無ければゲームの曲": "Choose the tracks and weights for each kind of facility and area. Tracks with higher weights play more often. A facility with no tracks plays the area's tracks, and an area with none plays the game's music",
+  "重みが大きい曲ほどよく鳴る。施設に曲が無ければ土地の曲、土地にも無ければゲームの曲。": "Tracks with higher weights play more often. A facility with no tracks plays the area's tracks, and an area with none plays the game's music.",
   "開く": "Open",
   "（未設定）": "(not set)",
   "ゲームの曲": "Game tracks",

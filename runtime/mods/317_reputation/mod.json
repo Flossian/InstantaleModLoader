@@ -26,8 +26,8 @@
         "en": "Affect conversations"
       },
       "note": {
-        "ja": "会話5関数（第一声・自由入力・依頼中）で、話し相手の複製の profile に評判を足す。ゲーム世界の NPC 本体には触らない",
-        "en": "Adds the reputation to a copy of the character the game passes to its five conversation functions. The NPC in the world itself is never touched"
+        "ja": "会話の相手に、あなたの評判を伝える。NPC 本体の設定は変えない",
+        "en": "Tells the person you talk to about your reputation. The NPC in the world itself is never touched"
       },
       "cost": {
         "ja": "会話で返事をもらうたびに、送る文が約250トークン長くなる",
@@ -42,8 +42,8 @@
         "en": "Affect narration"
       },
       "note": {
-        "ja": "narrator に渡る player_profile に評判を足す。到着した土地での周囲の反応に出る。既定は OFF。情景描写は移動のたびに必ず本文が出るので、まず会話だけで効き方を見る",
-        "en": "Adds the reputation to the player_profile the narrator receives. Off by default: narration prints on every move, so try conversations first"
+        "ja": "到着した土地での周囲の反応に評判が出る。情景描写は移動のたびに出るので、まず会話だけで効き方を見るとよい",
+        "en": "Your reputation shows in how people react on arrival. Narration prints on every move, so try conversations first"
       },
       "cost": {
         "ja": "情景描写のたびに、送る文が約250トークン長くなる",
@@ -58,8 +58,8 @@
         "en": "Use epithets"
       },
       "note": {
-        "ja": "二つ名は世界に1つ。各地の評判文から編み、質的な変化（評判の立つ土地の増減・手配の反転・行いの倍増）のときだけ編み直す。プロンプトにいままでの名を渡すので、覆す材料が無ければ同じ名が続く。OFF にすると評判文だけを注入し、二つ名の編纂も止まる",
-        "en": "One epithet per world, coined from the per-land reputations and re-coined only on qualitative shifts (lands gained or lost, a wanted flip, deeds doubling). The prompt carries the current name, so it stays unless clearly overturned. Off injects reputations only and stops epithet compilation"
+        "ja": "二つ名は世界に1つ。評判の立つ土地の増減・手配の反転・行いの倍増のときだけ編み直し、覆す材料が無ければ同じ名が続く。OFF にすると評判文だけになる",
+        "en": "One epithet per world, re-coined only on lands gained or lost, a wanted flip, or deeds doubling; it stays unless clearly overturned. Off leaves only the reputations"
       },
       "cost": {
         "ja": "評判が大きく変わるたびに、問い合わせが1回（約1,500トークン）",
@@ -76,8 +76,8 @@
         "en": "Fame + notoriety needed for an epithet"
       },
       "note": {
-        "ja": "名声と悪名の合計がこれ以上で二つ名が付く。名声は依頼1件ごとに難易度の2乗÷25（難易度25の依頼で25、開始の村の依頼は1件1にも満たない）、ストーリークエストは2倍、闘技場の1勝は破った相手の格で数えた ¼（格は70で頭打ち）。悪名は手配が重くなった分の累計。既定の500は、本編の半ばのころに届く",
-        "en": "An epithet forms once fame plus notoriety reaches this. Each quest gives difficulty squared / 25 (25 for a difficulty-25 quest, under 1 for a starting-village quest), story quests count double, and an arena win counts a quarter of that by the rank of the opponent, with the rank capped at 70. Notoriety is the running total of every rise in how heavily you are wanted. The default 500 is reached around the middle of the main story"
+        "ja": "名声と悪名の合計がこれ以上で付く。名声は依頼1件ごとに難易度の2乗÷25（難易度25の依頼で25）。ストーリークエストは2倍、闘技場の1勝は相手の格で数えた ¼。悪名は手配が重くなった分の累計。500 は本編の半ばのころに届く",
+        "en": "Forms once fame plus notoriety reaches this. Each quest gives difficulty squared / 25 (25 for a difficulty-25 quest); story quests count double, an arena win a quarter by the opponent's rank. Notoriety is the running total of every rise in how heavily you are wanted. 500 is reached around the middle of the main story"
       }
     },
     "USE_LAND_NAMES": {
@@ -88,8 +88,8 @@
         "en": "Use local names"
       },
       "note": {
-        "ja": "1つの土地で名声と悪名の合計が線を越えると、その土地の人々が呼ぶ呼び名を評判と一緒に編み、その土地の会話に渡す。二つ名と同じく、覆す材料が無ければ同じ名が続く",
-        "en": "Once fame plus notoriety in one land passes the line, a local name is coined along with that land's reputation and handed to conversations there. Like the epithet, it stays unless clearly overturned"
+        "ja": "1つの土地で名声と悪名の合計が下の線を越えると、その土地の人々が呼ぶ名が付き、会話に出る。覆す材料が無ければ同じ名が続く",
+        "en": "Once fame plus notoriety in one land passes the line below, its people give you a local name used in conversations there. It stays unless clearly overturned"
       }
     },
     "LAND_NAME_FAME": {
@@ -102,8 +102,8 @@
         "en": "Fame + notoriety in one land for a local name"
       },
       "note": {
-        "ja": "その土地の名声と悪名の合計がこれ以上で呼び名が付く。既定の300は中盤の街の依頼12件、または終盤の街（難易度60）の依頼2件に当たる。序盤の街では依頼を重ねても届かない",
-        "en": "A land gives you a local name once its fame plus notoriety reaches this. The default 300 is twelve quests in a middle town, or two quests in the last towns (difficulty 60). Quests in the early towns never get there"
+        "ja": "その土地の名声と悪名の合計がこれ以上で付く。300 は中盤の街の依頼12件、終盤の街（難易度60）の依頼2件に当たる。序盤の街では届かない",
+        "en": "Forms once fame plus notoriety in that land reaches this. 300 is twelve quests in a middle town, or two in the last towns (difficulty 60). Quests in the early towns never get there"
       }
     },
     "EPITHET_MIN_LANDS": {
@@ -116,8 +116,8 @@
         "en": "Lands needed for an epithet"
       },
       "note": {
-        "ja": "評判の立つ土地がこの数に満たなければ、名声が足りていても二つ名は付かない。二つ名は「土地を問わず知られている」名なので、既定は2",
-        "en": "With fewer lands holding a reputation than this, no epithet forms even with enough fame. An epithet is a name known beyond one land, so the default is 2"
+        "ja": "評判の立つ土地がこの数に満たなければ、名声が足りていても二つ名は付かない",
+        "en": "With fewer lands holding a reputation than this, no epithet forms even with enough fame"
       }
     },
     "EPITHET_CHARS": {
@@ -130,8 +130,8 @@
         "en": "Epithet length cap (characters)"
       },
       "note": {
-        "ja": "全角で数える。超えた名は切り詰めずに捨てて前の名を残す。12 まで広げるとモデルによっては冗長な名になるので、既定は8。人物欄のレベル行に続けて1行に収まるのは12程度まで",
-        "en": "Counted in full-width characters. Names over the cap are discarded, not truncated. Widening the cap to 12 makes some models produce long-winded names, so the default is 8; up to about 12 still fits the level line in the character sheet"
+        "ja": "全角で数える。超えた名は捨てて前の名を残す。12 まで広げると、モデルによっては冗長な名になる。人物欄の1行に収まるのは12程度まで",
+        "en": "Counted in full-width characters. Names over the cap are discarded and the old one stays. At 12 some models produce long-winded names; up to about 12 still fits one line in the character sheet"
       }
     },
     "EPITHET_RANDOM_LENGTH": {
@@ -142,8 +142,8 @@
         "en": "Randomize epithet length"
       },
       "note": {
-        "ja": "編纂のたびに狙う長さを3字から上限までの間で引き、プロンプトに「〜字くらい」と載せる。上限は毎回守らせる。OFF なら毎回「上限以内」だけを頼む（同じ長さ帯に寄りやすい）",
-        "en": "Each compile draws a target between 3 and the cap and asks for roughly that many characters; the cap itself always holds. Off asks only for the cap, which tends to converge on similar lengths"
+        "ja": "編むたびに、3字から上限までの間で狙う長さを引く。OFF だと同じくらいの長さに寄りやすい",
+        "en": "Each time, a target length between 3 and the cap is drawn. Off tends to converge on similar lengths"
       }
     },
     "MIN_DEEDS": {
@@ -172,8 +172,8 @@
         "en": "Length of the injection"
       },
       "note": {
-        "ja": "brief は1文120字まで、detailed は3文300字まで。プロンプトは毎回全文が載るので、短い方が他の内容を押し出さない",
-        "en": "brief = one sentence up to 120 characters, detailed = three sentences up to 300. The whole prompt is resent every turn, so shorter crowds out less"
+        "ja": "brief は1文120字まで、detailed は3文300字まで。短いほうが、会話のほかの内容を押し出さない",
+        "en": "brief = one sentence up to 120 characters, detailed = three sentences up to 300. Shorter crowds out less of the conversation"
       },
       "cost": {
         "ja": "「detailed」では、会話などのたびに足す評判が約250トークンから約400トークンに増える",

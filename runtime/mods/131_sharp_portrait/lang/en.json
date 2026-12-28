@@ -30,7 +30,7 @@
   "閉じる": "Close",
   "保存": "Save",
   "既に居る NPC の顔を切り直す": "Re-crop the faces of existing NPCs",
-  "cv2（OpenCV）が見つからないので、この道具は使えません。\nゲームに同梱されている Python は別物なので、そちらの cv2 は借りられません。この画面を動かしている Python に入れてください:\n    {command}": "cv2 (OpenCV) was not found, so this tool cannot be used.\nThe Python bundled with the game is a separate one, so its cv2 cannot be borrowed. Install it into the Python running this window:\n    {command}",
+  "cv2（OpenCV）が見つかりません。次のコマンドで入れてください:\n    {command}": "cv2 (OpenCV) was not found. Install it with this command:\n    {command}",
   "cv2 を入れる（pip。ネットワークを使う）": "Install cv2 (pip, uses the network)",
   "入れています…": "Installing…",
   "入りました。画面を開き直します": "Installed. Reopening the window",

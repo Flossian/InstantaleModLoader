@@ -12,7 +12,7 @@
   "闘技場の試合": "Arena matches",
   "ゲーム (Assets)": "Game (Assets)",
   "全て": "All",
-  "戦闘の種類ごとに、鳴らす曲と重みを決める。重みが大きい曲ほどよく鳴る": "Choose the tracks and weights for each kind of battle. Tracks with higher weights play more often",
+  "重みが大きい曲ほどよく鳴る。": "Tracks with higher weights play more often.",
   "開く": "Open",
   "（未設定）": "(not set)",
   "ゲームの曲": "Game tracks",

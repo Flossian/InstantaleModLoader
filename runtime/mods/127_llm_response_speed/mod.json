@@ -23,8 +23,8 @@
         "en": "Context window per request (tokens)"
       },
       "note": {
-        "ja": "0 が既定で、ゲームの値（16384）のまま触らない。増やすとVRAMを余分に使い、溢れるとエラーにならず異様に遅くなる。安全な値は tools\\llm_ctx_probe.bat が実測して出す。日本語はおよそ1トークン=1.6文字",
-        "en": "0 (default) leaves the game's value (16384) alone. Raising it costs VRAM, and overflowing does not error: it just gets very slow. Run tools\\llm_ctx_probe.bat to measure a safe value. Japanese runs about 1.6 chars per token"
+        "ja": "0 はゲームの値（16384）のまま。増やすと VRAM を余分に使い、溢れるとエラーにならず異様に遅くなる。安全な値は tools\\llm_ctx_probe.bat で測れる。日本語はおよそ1トークン=1.6文字",
+        "en": "0 leaves the game's value (16384) alone. Raising it costs VRAM, and overflowing does not error: it just gets very slow. Run tools\\llm_ctx_probe.bat to measure a safe value. Japanese runs about 1.6 chars per token"
       }
     },
     "SLOTS": {
@@ -37,8 +37,8 @@
         "en": "Number of slots"
       },
       "note": {
-        "ja": "1 が既定。専用1本になりKVが最小で最も速い。0 にすると素のゲームと同じ共有4本に戻す。2 以上は窓 × スロット数ぶんのKVを確保するのでVRAMの余裕が要る",
-        "en": "1 (default) gives one dedicated slot: least KV, fastest. 0 restores the game's shared four. 2+ reserves window x slots of KV and needs VRAM to spare"
+        "ja": "1 は専用1本で、メモリが最小で最も速い。0 は素のゲームと同じ共有4本。2 以上は、上のトークン数 × スロット数ぶんの VRAM の余裕が要る",
+        "en": "1 gives one dedicated slot: least memory, fastest. 0 restores the game's shared four. 2+ needs VRAM to spare for the token count above times the slots"
       }
     },
     "MTP": {
@@ -49,8 +49,8 @@
         "en": "Use MTP automatically"
       },
       "note": {
-        "ja": "MTP 内蔵のモデルならそれを使う（Qwen3.8-27B など。生成が約1.7倍、VRAM を約1.1GB余分に使う）。内蔵でなければ、モデルのフォルダの mtp\\ に置いた MTP 用の .gguf のうち合うものを使う（Gemma 4 26B A4B 系。生成が約1.5倍、VRAM を約300MB余分に使う）。数字はどちらも実測。起きなかったときは MTP を外して起こし直す",
-        "en": "Uses the model's own MTP layers when it has them (e.g. Qwen3.8-27B: about 1.7x generation speed, about 1.1GB more VRAM). Otherwise hands llama-server a matching drafter (mtp-*.gguf) from the model folder's mtp\\ (Gemma 4 26B A4B models: about 1.5x, about 300MB more VRAM). Both measured. Falls back without MTP if the server fails to start"
+        "ja": "生成が速くなる。MTP 内蔵のモデル（Qwen3.8-27B など。約1.7倍、VRAM +約1.1GB）はそのまま使う。内蔵でなければ、モデルのフォルダの mtp\\ に置いた MTP 用の .gguf を使う（Gemma 4 26B A4B 系。約1.5倍、VRAM +約300MB）。数字は実測。起きなかったときは MTP を外して起こし直す",
+        "en": "Speeds up generation. Models with their own MTP layers (e.g. Qwen3.8-27B: about 1.7x, about 1.1GB more VRAM) use them. Otherwise a matching mtp-*.gguf in the model folder's mtp\\ is used (Gemma 4 26B A4B models: about 1.5x, about 300MB more VRAM). Both measured. Falls back without MTP if the server fails to start"
       }
     },
     "MTP_DRAFT_MAX": {
@@ -63,8 +63,8 @@
         "en": "MTP draft tokens per step"
       },
       "note": {
-        "ja": "4 が既定（MTP 用の .gguf の配布元の推奨）",
-        "en": "4 by default (the drafter's recommended value)"
+        "ja": "4 は MTP 用の .gguf の配布元の推奨値",
+        "en": "4 is the drafter's recommended value"
       }
     },
     "MTP_NGRAM": {
@@ -75,8 +75,8 @@
         "en": "Stack ngram-mod on MTP"
       },
       "note": {
-        "ja": "MTP を使うときに、ngram-mod も一緒に使う（プロンプトやそれまでに書いた文に出てきた言い回しを手掛かりに、続きを予測する仕組み）。戦闘の文の生成が MTP だけよりさらに約5%速い（実測）。VRAM は増えない。MTP を使わないときは何もしない",
-        "en": "When MTP is in use, also draft by copying repeats from the prompt and the text so far (ngram-mod). About 5% faster battle text generation than MTP alone (measured). No extra VRAM. Does nothing when MTP is not in use"
+        "ja": "それまでの文に出てきた言い回しも、続きの予測に使う。戦闘の文の生成が MTP だけよりさらに約5%速い（実測）。VRAM は増えない。MTP を使わないときは効かない",
+        "en": "Also predicts from wording that already appeared in the text. About 5% faster battle text generation than MTP alone (measured). No extra VRAM. No effect when MTP is not in use"
       }
     },
     "OBSERVE_ONLY": {

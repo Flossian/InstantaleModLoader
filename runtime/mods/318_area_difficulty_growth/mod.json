@@ -31,8 +31,8 @@
         "en": "Smallest rise per clear"
       },
       "note": {
-        "ja": "既定 3。依頼を1つ片付けるたびに、最小〜最大の間で乱数を引いて積む。難易度は敵のレベル（およそ 難易度+1）と能力値の両方を決めるので、+3 はレベル3ぶん。最大と同じ値にすると乱数を回さず固定になる",
-        "en": "Default 3. Every quest cleared draws a number between this and the maximum and adds it. Difficulty sets both the level of the enemies (about difficulty+1) and their attributes, so +3 is three levels. Set it equal to the maximum for a fixed step"
+        "ja": "依頼を1つ片付けるたびに、最小〜最大の間で引いて積む。敵のレベルはおよそ 難易度+1 なので、+3 はレベル3ぶん。最大と同じ値にすると固定になる",
+        "en": "Every quest cleared draws a number between this and the maximum and adds it. Enemy level is about difficulty+1, so +3 is three levels. Set it equal to the maximum for a fixed step"
       }
     },
     "STEP_MAX": {
@@ -45,8 +45,8 @@
         "en": "Largest rise per clear"
       },
       "note": {
-        "ja": "既定 10。最小より小さい値を入れても最小まで引き上げて扱う（幅が逆さまでも壊れない）",
-        "en": "Default 10. A value below the minimum is treated as the minimum, so an inverted range does not break anything"
+        "ja": "最小より小さい値は、最小として扱う",
+        "en": "A value below the minimum is treated as the minimum"
       }
     },
     "MAX_BONUS": {
@@ -59,8 +59,8 @@
         "en": "Most a single land can grow"
       },
       "note": {
-        "ja": "既定 60。素の難易度にこれ以上は乗らない（1回あたり平均 6.5 なら 9回ほどで頭打ち）。最初の町（難易度3〜5）が最果ての土地（67〜73）を追い越さないための歯止め。0 にすると上がらない",
-        "en": "Default 60. The bonus stops here (averaging 6.5 per clear, that is about nine clears). It keeps the starting town, built at difficulty 3-5, from overtaking the far lands at 67-73. 0 = no growth"
+        "ja": "素の難易度にこれ以上は乗らない。最初の町（難易度3〜5）が最果ての土地（67〜73）を追い越さないための歯止め。0 にすると上がらない",
+        "en": "The bonus stops here. It keeps the starting town, built at difficulty 3-5, from overtaking the far lands at 67-73. 0 = no growth"
       }
     },
     "DIFFICULTY_LIMIT": {
@@ -73,8 +73,8 @@
         "en": "Difficulty ceiling"
       },
       "note": {
-        "ja": "既定 76 はゲームが依頼の難易度に使う上限。100 まで上げられる（敵のレベルが 101 まで上がる）。76 を超えた分は敵だけが強くなり、報酬・才能点・店の品は 76 のときのまま増えない。下げると世界全体の天井が下がる。街ごとの範囲もこの数で頭打ちになる",
-        "en": "Default 76 is the ceiling the game uses for quest difficulty. It can go up to 100 (enemies up to level 101). Above 76 only the enemies get stronger; rewards, talent points and shop goods stay as at 76. Lower it to cap the whole world; the ranges per town are capped here too"
+        "ja": "76 はゲームが依頼の難易度に使う上限。100 まで上げられるが、76 を超えた分は敵だけが強くなり、報酬・才能点・店の品は増えない。街ごとの範囲もこの数で頭打ちになる",
+        "en": "76 is the ceiling the game uses for quest difficulty. It can go up to 100, but above 76 only the enemies get stronger; rewards, talent points and shop goods do not. The ranges per town are capped here too"
       }
     },
     "SCOPE": {
@@ -89,8 +89,8 @@
         "en": "Which quests are raised"
       },
       "note": {
-        "ja": "all（既定）＝その土地の依頼すべて。incomplete ＝まだ受けられる依頼だけ。店の在庫は完了済みの依頼の難易度も母数に入れるので、incomplete にすると掲示板だけが上がって品揃えは元のままに近くなる",
-        "en": "all (default) = every quest of the land. incomplete = only the ones still on the board. Shop stock draws on completed quests too, so incomplete raises the board while leaving the shelves near where they were"
+        "ja": "all＝その土地の依頼すべて。incomplete＝まだ受けられる依頼だけ。店の品揃えは完了済みの依頼の難易度も見るので、incomplete では品揃えが元のままに近くなる",
+        "en": "all = every quest of the land. incomplete = only the ones still on the board. Shop stock draws on completed quests too, so incomplete leaves the shelves near where they were"
       }
     },
     "ROLLBACK": {
@@ -101,8 +101,8 @@
         "en": "Put the difficulties back"
       },
       "note": {
-        "ja": "入れると、次にセーブを読み込んだとき（または掲示板を開いたとき）、この MOD が上げた依頼を控えてある素の難易度へ戻し、その土地の控えを消す。読み込みの時点で依頼のある土地はまとめて戻り、積んだ育ちも消える。依頼の難易度はセーブに残らないので、MOD を外すだけでもセーブは素のまま",
-        "en": "The next time you load a save (or open a quest board), puts the quests this mod raised back to the recorded original difficulty and drops that land's record. Every land with quests is put back at load time, and the accumulated growth is lost. Quest difficulties are not kept in the save, so simply removing the mod also leaves the save untouched"
+        "ja": "次にセーブを読み込んだとき（または掲示板を開いたとき）、この MOD が上げた依頼を素の難易度へ戻す。積んだ育ちも消える。依頼の難易度はセーブに残らないので、MOD を外すだけでもセーブは素のまま",
+        "en": "The next time you load a save (or open a quest board), puts the quests this mod raised back to their original difficulty. The accumulated growth is lost. Quest difficulties are not kept in the save, so simply removing the mod also leaves the save untouched"
       }
     },
     "ANNOUNCE": {
@@ -113,8 +113,8 @@
         "en": "The line shown when a land grows"
       },
       "note": {
-        "ja": "依頼を片付けて難易度が上がった回に出る（上限に達した後は出ない）。報酬と才能の文章が流れ切ってから出す。空にすると何も出さない",
-        "en": "Shown on every clear that raises the difficulty, and not once the cap is reached, after the reward and talent text has finished. Leave it empty for no line"
+        "ja": "依頼を片付けて難易度が上がった回に、報酬と才能の文章の後に出る。空にすると何も出さない",
+        "en": "Shown after the reward and talent text on every clear that raises the difficulty. Leave it empty for no line"
       }
     },
     "TOWN_BANDS_ENABLED": {

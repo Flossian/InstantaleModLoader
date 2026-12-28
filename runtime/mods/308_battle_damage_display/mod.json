@@ -64,8 +64,8 @@
         "en": "Show body damage as well"
       },
       "note": {
-        "ja": "HP とは別の数字（physical_integrity）。1手では動かない回が多いので既定オフ",
-        "en": "physical_integrity, a separate stat from HP. Off by default"
+        "ja": "HP とは別の数字。1手では動かない回が多い",
+        "en": "A separate stat from HP. It often does not move in a single turn"
       }
     },
     "SHOW_STATUS": {
@@ -107,8 +107,8 @@
         "en": "Prefix for each line"
       },
       "note": {
-        "ja": "既定は「なし」。選ぶと記号＋半角空白が各行の頭に付く（例: 「● ゴブリンの斥候 に 23 のダメージ」）",
-        "en": "Default \"None\". The symbol and a space are put in front of every line"
+        "ja": "選ぶと記号＋半角空白が各行の頭に付く（例: 「● ゴブリンの斥候 に 23 のダメージ」）",
+        "en": "The symbol and a space are put in front of every line"
       }
     },
     "MIN_AMOUNT": {

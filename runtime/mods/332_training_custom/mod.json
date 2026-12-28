@@ -38,8 +38,8 @@
         "en": "Training fee"
       },
       "note": {
-        "ja": "素のゲームは300G（施設によらず固定）。300のままなら触らない。0でタダ。手持ちがこの額に満たないと押した時点で断られる",
-        "en": "The game's own fee is 300G, the same at every facility. Left at 300, nothing is touched. 0 makes it free; pressing the button with less than this is refused"
+        "ja": "素のゲームは300G（施設によらず固定）。0でタダ。手持ちがこの額に満たないと断られる",
+        "en": "The game's own fee is 300G, the same at every facility. 0 makes it free; with less than this you are refused"
       }
     },
     "COURSE_YEARS": {
@@ -52,8 +52,8 @@
         "en": "Actions in one training course"
       },
       "note": {
-        "ja": "素のゲームは3回ぶん。行動ごとの消費量（ただ鍛える1・基礎を積む2・技を磨く2・新たな技を学ぶ3）がここから引かれ、0 で卒業する。だから3なら「ただ鍛える」を3回か、「新たな技を学ぶ」を1回で終わる。決めるのは回数で、期間ではない（実際に進む暦は下のベース期間×倍率の合計）。増やすと1回の代金で何回も行動できる。ゲームはこの数を年で言うので、画面には「あと3年間」と出る（その文言は下の設定で実際の期間に直せる）",
-        "en": "The game gives 3. Each action spends its own amount (1/2/2/3) and you graduate at 0, so three buys three sessions of the cheapest action or one of the costliest. It sets how many actions one fee buys, not how long they take: the days that pass come from the base period below. The game words the count in years, which is why the screen says \"3 years left\"."
+        "ja": "1回の代金でできる修行の量。ただ鍛える1・基礎を積む2・技を磨く2・新たな技を学ぶ3 を使い、0 になると卒業する（3なら「ただ鍛える」3回か「新たな技を学ぶ」1回）。ゲームはこの数を年で言うので、画面には「あと3年間」と出る",
+        "en": "How much training one fee buys. Each action spends its own amount (1/2/2/3) and you graduate at 0, so 3 buys three sessions of the cheapest action or one of the costliest. The game words the count in years, so the screen says \"3 years left\""
       }
     },
     "BASE_PERIOD": {
@@ -93,8 +93,8 @@
         "en": "Base period of one session"
       },
       "note": {
-        "ja": "いちばん短い修行（ただ鍛える）1回で進む暦。他の修行はこれの倍率で決まる。素のゲームは「1年」（365日）で、3年の修行は1095日ぶん暦が飛ぶ。「1ヵ月」（30日）にすると ただ鍛える=1ヵ月・新たな技を学ぶ=3ヵ月 になる。ボタンにはこの期間が出るので表示と実態はずれない",
-        "en": "How much calendar one 'Train only' session costs; every other activity is a multiple of it. The game's own value is 1 year (365 days), which makes a three-year activity jump 1095 days. At 1 month (30 days) the four activities take 1/2/2/3 months. The buttons show the real length"
+        "ja": "「ただ鍛える」1回で進む期間。ほかの修行はこれの倍率で決まる。「1ヵ月」にすると ただ鍛える=1ヵ月・新たな技を学ぶ=3ヵ月",
+        "en": "How long one 'Train only' session takes; every other activity is a multiple of it. At 1 month the four activities take 1/2/2/3 months"
       }
     },
     "SIMPLE_FACTOR": {
@@ -107,8 +107,8 @@
         "en": "Multiplier: Train only"
       },
       "note": {
-        "ja": "ベース期間の何倍か。素のゲームは1年の修行なので1倍。ゲームが数える年数（1年）は変わらないので、卒業までの段数は倍率を変えても変わらない",
-        "en": "How many base periods this activity costs. The game's own value is 1 (a one-year activity). The years the game counts are unchanged, so the number of sessions per course stays the same"
+        "ja": "ベース期間の何倍か。変えても、卒業までの回数は変わらない",
+        "en": "How many base periods this activity takes. The number of sessions per course stays the same"
       }
     },
     "FUNDAMENTAL_FACTOR": {
@@ -121,8 +121,8 @@
         "en": "Multiplier: Build basics"
       },
       "note": {
-        "ja": "ベース期間の何倍か。素のゲームは2年の修行なので2倍",
-        "en": "How many base periods this activity costs. The game's own value is 2 (a two-year activity)"
+        "ja": "ベース期間の何倍か",
+        "en": "How many base periods this activity takes"
       }
     },
     "TRAIN_SKILL_FACTOR": {
@@ -135,8 +135,8 @@
         "en": "Multiplier: Hone skills"
       },
       "note": {
-        "ja": "ベース期間の何倍か。素のゲームは2年の修行なので2倍",
-        "en": "How many base periods this activity costs. The game's own value is 2 (a two-year activity)"
+        "ja": "ベース期間の何倍か",
+        "en": "How many base periods this activity takes"
       }
     },
     "LEARN_NEW_SKILL_FACTOR": {
@@ -149,8 +149,8 @@
         "en": "Multiplier: Learn new skills"
       },
       "note": {
-        "ja": "ベース期間の何倍か。素のゲームは3年の修行なので3倍",
-        "en": "How many base periods this activity costs. The game's own value is 3 (a three-year activity)"
+        "ja": "ベース期間の何倍か",
+        "en": "How many base periods this activity takes"
       }
     },
     "START_BUTTON": {
@@ -173,8 +173,8 @@
         "en": "Activity button label"
       },
       "note": {
-        "ja": "使える変数: {name} {length}（実際に進む期間。「3ヵ月」「2年」）{days}（日数）{factor}（倍率）{base}（ベース期間）。ベース期間が「1年」ならゲームの表示と同じ文字列になるので、既定のままなら1文字も変わらない",
-        "en": "Variables: {name}, {length} (the real length, e.g. 3 months), {days}, {factor} and {base}. With the 1 year base this reproduces the game's own labels exactly"
+        "ja": "使える変数: {name} {length}（実際に進む期間。「3ヵ月」「2年」）{days}（日数）{factor}（倍率）{base}（ベース期間）",
+        "en": "Variables: {name}, {length} (the real length, e.g. 3 months), {days}, {factor} and {base}"
       }
     },
     "ALLOW_RETRAIN": {
@@ -185,8 +185,8 @@
         "en": "Allow training again where you graduated"
       },
       "note": {
-        "ja": "既定 ON（この MOD を入れると受けられる）。素のゲームは断る（「十分に学んだ。これ以上ここで得るものはないだろう。」で代金も日数も動かない）。断りの根拠は施設に付く訓練済みの印（config の trained）で、ON だとその印をたたむだけ。ゲームは卒業していない施設とまったく同じ道を通るので、代金も背景も選択肢も文言も全部ゲームのまま。OFF にすれば素のゲームどおり断る",
-        "en": "On by default: installing this mod lets you train again. The game itself refuses a second course at the same facility. The refusal comes from a \"trained\" mark on the facility itself; on, that mark is simply folded away, so the game runs exactly as it does at a facility you have not graduated from, with its own fee, background, choices and wording. Turn it off to get the game's own refusal back."
+        "ja": "切ると素のゲームどおり、卒業した施設では断られる",
+        "en": "Off: a facility you have graduated from refuses you, as in the game"
       }
     },
     "PERIOD_WORDING": {
@@ -197,8 +197,8 @@
         "en": "Match the wording to the real length"
       },
       "note": {
-        "ja": "ON だと、訓練中に出る「あと3年間。どうする？」「一年間、ひたすら鍛錬した。」の年数を実際の期間に直す（「あと3ヵ月。」「1ヵ月、ひたすら鍛錬した。」）。素の設定では直す先が同じ文字列なので1文字も変わらない。切るとゲームの言い方のまま残り、暦と文言が食い違う。AIが書く描写（「これからの三年間…」）はどちらでも触らない",
-        "en": "Rewrites the years the game states during training (\"Three years remain.\" / \"You trained relentlessly for a year.\") into the real length. With the game's own settings the result is the same string, so nothing changes. Off keeps the game's wording, which then disagrees with the calendar. The AI's own narration is never touched"
+        "ja": "訓練中の「あと3年間。どうする？」などの年数を、実際の期間に直す（「あと3ヵ月。」）。切ると、期間を変えたときに文言と暦が食い違う。AIが書く描写は直さない",
+        "en": "Rewrites the years the game states during training (\"Three years remain.\") into the real length. Off: the wording disagrees with the calendar once you change the period. The AI's own narration is never touched"
       }
     },
     "LLM_PERIOD_WORDING": {
@@ -209,8 +209,8 @@
         "en": "Match the AI's prompt to the real length"
       },
       "note": {
-        "ja": "ゲームはプロンプトにも年数を焼き込む（「残り訓練年数: 3年」「費用と3年の時間を費やす」など）ので、切っていると画面は3ヵ月なのに師範のセリフだけが「三年間」と言う。ON だと訓練のプロンプトの年数だけを実際の期間に直す。人生ログ（「3年間の過酷な基礎訓練を終え」）や土地との縁（「合計2年暮らしている」）は過去の記録なので触らない",
-        "en": "The game bakes the years into its prompts (\"Remaining training period: 3 years\" and so on), so with this off the trainer's own lines still say three years even when the screen says three months. On, only the training prompt's years are rewritten; the life log and the years someone has lived in a town are records of the past and are never touched"
+        "ja": "切ると、期間を変えても師範のセリフは「三年間」のままになる。人生ログと、その土地で暮らした年数は直さない",
+        "en": "Off: the trainer's own lines still say three years even after you change the period. The life log and the years someone has lived in a town are never touched"
       }
     },
     "REFUSE_TEXT": {
@@ -221,8 +221,8 @@
         "en": "Line shown when you cannot pay"
       },
       "note": {
-        "ja": "使える変数: {price} {gold}。代金を変えたときだけ出る（素の300Gのままならゲームに任せる）",
-        "en": "Variables: {price} and {gold}. Shown only when you changed the fee; at the game's own 300G the game decides"
+        "ja": "使える変数: {price} {gold}。代金を変えたときだけ出る",
+        "en": "Variables: {price} and {gold}. Shown only when you changed the fee"
       }
     }
   }

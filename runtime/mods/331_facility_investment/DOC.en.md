@@ -173,7 +173,7 @@ Facility cards are sorted by how close the takings are to the storage limit.
 - The keeper's name, and the takings held (how many days' worth)
 - A gauge of how far along you are between the day you last collected and the storage limit (default 360 days)
 - The daily takings and the construction cost. In the parentheses after the construction cost, the amount collected so far ("Cost 20,000G (collected 21,600G)")
-- When the storage limit is reached, a red gauge and a warning line ("Takings have reached the storage limit. No more can be held until you go and collect them.")
+- When the storage limit is reached, a red gauge and a warning line ("Takings have reached the storage limit.")
 
 The field at the top of the window also shows the total takings you can collect.
 When the takings reach the storage limit, a red dot is attached to the upper right of the button and to the "Houses and Facilities" row (it disappears when you select the row).
@@ -246,4 +246,4 @@ The five shared items are on the same screen. They apply in every world (there a
 | The red dot did not appear even though the storage limit was reached | The `full:` line in the same log. The dot is checked when the choices are rebuilt (when the screen returns after travel or a stay) and when loading a save finishes |
 | You want to redo the ledger | Delete `state\facility_investment\<世界名×主人公名>.json`. The buildings and keepers disappear when you load again (the loader's records do not go through `unregister`, so also delete the same-named files in `state\modfacility\` and `state\modnpc\`) |
 
-<!-- ja-source: 0=da39a3ee5e 1=ddea15e52f 2=b611e621eb 3=a95c7de2cc 4=4ade7b1cfa 5=f8fd71d51d 6=77ec8bb7fe 7=4242e1f160 8=20153417dd 9=38aab6de55 10=5d6aa28838 11=e70f08964a -->
+<!-- ja-source: 0=da39a3ee5e 1=ddea15e52f 2=b611e621eb 3=a95c7de2cc 4=4ade7b1cfa 5=f8fd71d51d 6=77ec8bb7fe 7=4242e1f160 8=20153417dd 9=a4f5be46b6 10=5d6aa28838 11=e70f08964a -->

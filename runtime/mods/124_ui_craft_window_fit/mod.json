@@ -23,8 +23,8 @@
         "en": "Gap to keep between frames (px)"
       },
       "note": {
-        "ja": "既定 6。0 にすると枠線どうしが接する。大きくするとボタンが遠くへ動く",
-        "en": "Default 6. 0 lets the frames touch. Larger values push the button further away"
+        "ja": "0 にすると枠線どうしが接する。大きくするとボタンが遠くへ動く",
+        "en": "0 lets the frames touch. Larger values push the button further away"
       }
     },
     "MIN_WIDTH_RATIO": {
@@ -49,8 +49,8 @@
         "en": "Move the arrow as well"
       },
       "note": {
-        "ja": "既定 ON。矢印は生成先グリッドの裏に埋もれる。OFF にすると矢印は動かさず、「ボタンが避ける相手」としてだけ数える",
-        "en": "Default ON: the arrow is otherwise buried behind the output grid. Turn it OFF to leave the arrow alone; it then only counts as something the button keeps clear of"
+        "ja": "矢印は生成先グリッドの裏に埋もれるので動かす。OFF にすると動かさず、ボタンが矢印を避けるだけになる",
+        "en": "The arrow is otherwise buried behind the output grid. OFF leaves the arrow alone; the button just keeps clear of it"
       }
     }
   }

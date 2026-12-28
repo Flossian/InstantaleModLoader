@@ -143,8 +143,8 @@
       "min": 1,
       "max": 120,
       "label": {"ja": "戻る間隔（月）", "en": "Interval (months)"},
-      "note": {"ja": "離れていた日数がこれだけ積もるごとに1回戻る。1ヵ月は30日。徒歩の移動1回が3ヵ月、宿泊1回が3ヵ月",
-               "en": "One step per this many months away (30 days each). A walk is 3 months, an inn stay 3 months"}
+      "note": {"ja": "離れていた日数がこれだけ積もるごとに1回戻る。1ヵ月は30日。徒歩の移動1回が3ヵ月、素のゲームの宿泊1回が3ヵ月以上",
+               "en": "One step per this many months away (30 days each). A walk is 3 months, an inn stay in the unmodded game 3 months or more"}
     },
     "STATUTE_STEP": {
       "type": "int",

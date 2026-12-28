@@ -58,8 +58,8 @@
         "en": "Rewrite what is sent to the LLM"
       },
       "note": {
-        "ja": "既定 ON。表記を変える前に貯まった人生ログや世界観の中の「ゴールド」も、送る直前に直す",
-        "en": "Default ON. Also fixes gold left in life logs and worldview text written before the change"
+        "ja": "表記を変える前に貯まった人生ログや世界観の中の「ゴールド」も、送る直前に直す",
+        "en": "Also fixes gold left in life logs and worldview text written before the change"
       }
     }
   },

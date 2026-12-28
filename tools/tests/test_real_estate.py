@@ -1434,7 +1434,7 @@ check("期限の知らせが出ると「家と施設」の行に知らせの印"
 _card = ((holdings_window.collect(app).get(holdings_window.HOUSES) or {}).get("cards") or [{}])[0]
 check("窓の家の札: 期限が近いと赤い目盛りと注意の行",
       _card.get("meter", {}).get("tone") == "bad" and _card.get("meter", {}).get("right") == "次の支払い（あと3日）"
-      and _card.get("cautions") and _card["cautions"][0][0].startswith("契約はあと3日で切れる"), _card)
+      and _card.get("cautions") and _card["cautions"][0][0].startswith("家賃を払えないと建物は消え"), _card)
 
 print("[期限切れ]")
 app.go(places["office"])

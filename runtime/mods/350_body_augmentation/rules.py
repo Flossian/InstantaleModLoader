@@ -461,7 +461,7 @@ CANDIDATE_UNKNOWN_HINT = i18n.mark("未鑑定 {count}個（施設で開くと鑑
 #: 適合する品が1つも無いときの文（`candidate_empty`）。
 EMPTY_PENDING = i18n.mark("鑑定している……")
 EMPTY_NONE = i18n.mark("体に適合するアイテムが無い。素材はクラフトで部品に作ってから持ち込む。")
-EMPTY_VIEW = i18n.mark("治療院（または裏の事務所）で開くと、アイテムの鑑定を行う。")
+EMPTY_VIEW = i18n.mark("施設で開くと鑑定する")
 
 
 def candidate_note(tally, at_facility, hint=True):

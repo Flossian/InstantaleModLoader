@@ -69,7 +69,7 @@ SHEET_NAME = i18n.mark("格闘の熟練 ★{stars}")
 SHEET_STARS = i18n.mark("素手の攻撃 +{value}")
 SHEET_GAUNTLET = i18n.mark("{gauntlet}: 素手の攻撃 +{value}")
 SHEET_NEXT = i18n.mark("次の★まで素手で {left} 回")
-SHEET_TEXT = i18n.mark("素手で攻撃した手ごとに上がり、★5 まで。武器を持っている間は効かない。")
+SHEET_TEXT = i18n.mark("武器を持っている間は効かない。")
 
 
 def _store():

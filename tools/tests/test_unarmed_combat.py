@@ -320,7 +320,7 @@ try:
               and rows[0]["detail"]["name"] == "Unarmed mastery ★1"
               and [e["text"] for e in rows[0]["detail"]["effects"]]
               == ["Unarmed attack +26", "鉄の籠手: Unarmed attack +128", "Unarmed hits to next ★: 39"]
-              and rows[0]["detail"]["text"].startswith("Rises with each unarmed attack"), rows)
+              and rows[0]["detail"]["text"].startswith("No effect while you hold a weapon"), rows)
         check("英語: 審判へ送る一言は原文のまま", mod.NOTE.startswith("【素手】"))
     record["count"] = 300
     check("ほかの人物の人物欄には出さない", sheet_text.entries(app, hero()) == [])

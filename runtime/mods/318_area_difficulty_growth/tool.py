@@ -194,9 +194,7 @@ def build_window(mod_dir=MOD_DIR, base=""):
     import tkinter as tk
     from tkinter import messagebox, ttk
 
-    win = modtool.SettingsWindow(mod_dir, geometry="1180x720", minsize=(980, 560),
-                                 subtitle=t("「設定」は依頼の難易度の育ちと上限、「街ごとの範囲」は新しく作られる依頼の難易度の範囲"),
-                                 subtitle_wrap=1120)
+    win = modtool.SettingsWindow(mod_dir, geometry="1180x720", minsize=(980, 560))
     root, root_dir, state_dir = win.root, win.root_dir, win.state_dir
     worlds = world_folders(base)
     beyond = beyond_enabled(root_dir)
@@ -313,8 +311,7 @@ def build_window(mod_dir=MOD_DIR, base=""):
 
     def refresh(*_args):
         top_limit = limit()
-        limit_label.configure(text=t("これから作られる依頼に効く。すでにある依頼は変わらない。"
-                                     "範囲を決めていない街はゲームのまま。上限は {limit}（「設定」の「難易度の上限」）",
+        limit_label.configure(text=t("これから作られる依頼だけに効く。範囲を決めていない街はゲームのまま。上限は {limit}。",
                                      limit=top_limit))
         over = False
         for widgets in current["rows"].values():

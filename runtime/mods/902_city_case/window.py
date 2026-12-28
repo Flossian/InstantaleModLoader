@@ -80,11 +80,11 @@ READING = ((i18n.mark("赤は、居なかった者が居たと言っている枠
            (i18n.mark("居場所を偽る者も、刻は偽らない。"), None),
            (i18n.mark("やましい事が別にあって、居場所を偽る者も居る。"), None),
            (i18n.mark("嘘だと思う者に、主の話を突きつける。"), None))
-MARK_NOTE = i18n.mark("覚え書きは自分で付ける。事件の刻に居場所が在ったと思えば○、無かったと思えば×。当たっているかは出ない。")
+MARK_NOTE = i18n.mark("事件の刻に居場所が在れば○、無ければ×。")
 EMPTY_CLASHES = i18n.mark("いまのところ、食い違いは無い。")
 TICK_NOTE = i18n.mark("施設の主に話を聞く・問い詰めるたびに 1刻。{per_day}刻で日が替わる。")
 DAY_PASSED_NOTE = i18n.mark("日が替わった")
-PRESENT_NOTE = i18n.mark("話を選んでから供述を押すと、突きつける。1刻 過ぎる。的外れでも過ぎる。")
+PRESENT_NOTE = i18n.mark("話を選んで供述を押すと突きつける。的外れでも 1刻 過ぎる。")
 ALARM_NOTE = i18n.mark("{limit}つ溜まると、その日は口を閉ざす")
 NOT_BROKEN = i18n.mark("まだ崩れていない")
 LEADS_TO = i18n.mark("→ {proof}")
@@ -95,9 +95,8 @@ NAMING_WAITING = i18n.mark("まだ話を聞いていない者は選べない: {n
 NAMING_PICK = i18n.mark("名指しする者を選ぶ")
 NAMING_NEED = i18n.mark("話を {need}つ以上置く")
 NAMING_GO = i18n.mark("{name}を名指しする（置いた話 {count}つ）")
-NAMING_SURE = i18n.mark("もう一度押すと決まる。やり直せない")
+NAMING_SURE = i18n.mark("もう一度押すと決まる")
 NAMING_BACK = i18n.mark("もう少し調べる")
-NAMING_AFTER = i18n.mark("合っていたかは、名指しした後に分かる")
 SLOT_EMPTY = i18n.mark("ここに話を置く")
 SLOT_ASKS = {"place": i18n.mark("事件の刻に、どこに居たか"), "tie": i18n.mark("被害に遭った者との間に何があったか"),
              "means": i18n.mark("手口の品をどうしたか")}
@@ -803,7 +802,6 @@ def open_window(app, model, *, on_present=None, on_mark=None, on_name=None, on_d
             table.add_widget(kit.label(panels.markup([
                 (t(head), panels.TEXT), (t(GAP) + reward + t(GAP) + t(TRUST_CHANGE, trust=signed(row["trust"])), color)]),
                 panels.META, use_markup=True))
-        table.add_widget(prose(kit, t(NAMING_AFTER), panels.TICK, panels.DIM))
         right.add_widget(table)
         count = len(box["placed"])
         ready = target is not None and count >= info["need"]

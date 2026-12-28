@@ -55,36 +55,27 @@ STATE_DIRNAME = "rival_adventurer"
 TABS = (
     (i18n.mark("登場"), ("RIVAL_AFTER_QUESTS", "RIVAL_CHANCE_PERCENT", "INTRO_USE_LLM"),
      ("INTRO_FALLBACK", "REASON_FALLBACK"),
-     i18n.mark("依頼をいくつか片付けると、片付けるたびにライバルの抽選をする。\n"
-               "当たったら、登場の語りと張り合う理由をLLMに1回書かせる（下の文型はLLMを使わないとき）。")),
+     ""),
     (i18n.mark("張り合い"), ("FAILURE_ENABLED", "SUCCESS_BASE_PERCENT", "SUCCESS_SLOPE_PERCENT",
                   "DUE_DAYS_MIN", "DUE_DAYS_MAX", "COOLDOWN_DAYS", "INJURY_DAYS",
                   "REACH_LEVELS", "URGENT_FIRST", "LEVEL_STEP", "LEVEL_MAX", "RUMOR_DAYS"), (),
-     i18n.mark("ライバルは掲示板の依頼に狙いを付け、期限が来たら挑む。\n"
-               "成功率はLvと難易度の差で決まり、10〜95%に収める。")),
+     ""),
     (i18n.mark("勝負"), ("CONTEST_ENABLED", "GUILD_BUTTON_ENABLED", "CONTEST_GOAL", "CONTEST_GAP_DAYS",
                   "CONTEST_CHANCE_MIN", "CONTEST_CHANCE_MAX", "CONTEST_STAKE_PERCENT", "CONTEST_USE_LLM"), (),
-     i18n.mark("ギルドで会うと「依頼を先に〇件片付けた方の勝ち」と持ちかけてくる。\n"
-               "ライバルは、主人公が依頼を1件片付けるか、日を過ごす（宿泊・街の移動など）たびに1回挑む。")),
+     i18n.mark("ライバルは、主人公が依頼を1件片付けるか日を過ごすたびに1回挑む。")),
     (i18n.mark("対決"), ("RIVAL_STOP_ENABLED", "RIVAL_STOP_WEIGHT", "RIVAL_REST_DAYS", "RIVAL_GROWS",
                   "RIVAL_HP_PERCENT", "RIVAL_PARTY_HP_PERCENT", "RIVAL_DAMAGE_PERCENT"), (),
-     i18n.mark("主人公の罪が知れ渡って重なると、ライバルが止めに来る。1度目に負けると裁判、2度目の対決は1度目の勝ち負けによらず命懸けで、負ければゲームオーバー、勝てばライバルが死ぬ。\n"
-               "罪は、罰金を納めるか刑期を務めると償ったことになり、数えなくなる。")),
+     i18n.mark("罰金を納めるか刑期を務めた罪は数えない。")),
     (i18n.mark("態度"), ("WINS_PER_STANCE", "CLEANUP_SOFTENS", "AFFINITY_PER_STANCE",
               "TALK_AFFINITY_CEILING"), (),
-     i18n.mark("態度は「見下す→一目置く→認める→慕う」の4段で、上がるだけで下がらない。\n"
-               "上がる機会は、狙われた依頼を先に片付けたとき・ライバルがしくじった依頼を片付けたとき・"
-               "ライバルの好感度が上がったとき（同行してのクリアなど）・勝負に勝ったとき。")),
+     i18n.mark("態度は上がるだけで下がらない。勝負に勝っても上がる。")),
     (i18n.mark("声かけ"), ("APPROACH_CHANCE_PERCENT",),
      ("APPROACH_INTRO", "APPROACH_CALLED", "APPROACH_TAKEN", "APPROACH_LOST", "APPROACH_CLEANUP"),
-     i18n.mark("ライバルの居る街のギルドに入ったとき、話の種があればライバルの方から声をかけてくる。\n"
-               "話の種は、初対面・指名された・先を越した・先を越された・尻拭いされたの5つに、勝負の話と結果を加えたもので、1つにつき1回使う。\n"
-               "下の文は、声をかけてきた用件として第一声のプロンプトに入る。")),
+     i18n.mark("声をかけてくるのは、話の種1つにつき1回。")),
     (i18n.mark("文面"), (), ("TARGET_SUFFIX", "TARGET_ANNOUNCE", "TAKEN_ANNOUNCE", "FAILED_ANNOUNCE",
                   "WIN_ANNOUNCE", "CLEANUP_ANNOUNCE", "RIVAL_NOTE", "RIVAL_AIM_NOTE",
                   "RIVAL_AWAY_NOTE", "RUMOR_NOTE"),
-     i18n.mark("画面に出す文と、会話の文脈に足す文（画面には出ない）。\n"
-               "{braces}の中は差し込まれる値。")),
+     i18n.mark("{braces}の中は差し込まれる値。")),
 )
 #: タブの一言の `{braces}` に入れる字（中括弧そのものを見せる。位置の埋め所 `{}` は表で引けない）。
 BRACES = "{}"
@@ -273,6 +264,8 @@ def build_window(mod_dir=MOD_DIR):
         box.grid(row=row, column=1, sticky="ew", pady=(8, 0))
         sample = ttk.Label(parent, style="Faint.TLabel", wraplength=700, justify="left")
         sample.grid(row=row + 1, column=1, sticky="w")
+        # 左の見出しの幅は言語で変わるので、折り返しは欄の幅に合わせる
+        box.bind("<Configure>", lambda e: sample.configure(wraplength=max(240, e.width - 8)))
         note = decl["note"][modtool.label_lang()]
 
         def refresh(_event=None):
@@ -286,8 +279,9 @@ def build_window(mod_dir=MOD_DIR):
     for name, numbers, text_list, blurb in TABS:
         page = ttk.Frame(notebook, padding=(4, 8, 4, 4))
         notebook.add(page, text=t(name))
-        ttk.Label(page, text=t(blurb, braces=BRACES), style="Sub.TLabel", wraplength=920, justify="left").pack(
-            anchor="w", pady=(0, 6))
+        if blurb:
+            ttk.Label(page, text=t(blurb, braces=BRACES), style="Sub.TLabel", wraplength=920, justify="left").pack(
+                anchor="w", pady=(0, 6))
         body = modtool.scrollable(page)
         body.columnconfigure(1, weight=1)
         row = 0

@@ -603,8 +603,7 @@ def build_window(model):
     # --- 見出しと置き場
     ttk.Label(outer, text=t(TITLE), style="Title.TLabel").pack(anchor="w")
     ttk.Label(outer, style="Sub.TLabel",
-              text=t("施設の種類と土地の種類ごとに、鳴らす曲と重みを決める。重みが大きい曲ほどよく鳴る。"
-                     "施設に曲が無ければ土地の曲、土地にも無ければゲームの曲")).pack(anchor="w", pady=(0, 6))
+              text=t("重みが大きい曲ほどよく鳴る。施設に曲が無ければ土地の曲、土地にも無ければゲームの曲。")).pack(anchor="w", pady=(0, 6))
 
     places = ttk.Frame(outer)
     places.pack(fill="x")
@@ -710,9 +709,11 @@ def build_window(model):
     world_scroll.pack(side="right", fill="y")
     world_tree.pack(fill="both", expand=True)
     world_status = ttk.Label(world_bottom, style="Faint.TLabel")
-    world_status.pack(side="left", fill="x", expand=True)
     forget_button = ttk.Button(world_bottom, text=t("覚えた曲を消す"), state="disabled")
+    # ボタンを先に詰める。セーブの場所は長いので、後に詰めるとボタンが押し出されて見えなくなる
     forget_button.pack(side="right")
+    world_status.pack(side="left", fill="x", expand=True)
+    world_status.bind("<Configure>", lambda e: world_status.configure(wraplength=max(120, e.width - 4)))
 
     #: 世界の木の行の id。"w:<フォルダ>" / "a:<フォルダ>|<土地id>" / "f:<フォルダ>|<土地id>/<施設id>" / "d:<フォルダ>"
     LOADING = "…"
@@ -723,8 +724,9 @@ def build_window(model):
             iid = "w:" + folder
             world_tree.insert("", "end", iid=iid, text=folder, values=("",))
             world_tree.insert(iid, "end", iid=iid + "|" + LOADING, text=LOADING)
+        # 件数のすぐ後で折り返さないよう、最初の空白は改行されない空白にする
         world_status.configure(text=t("{count} 世界（{path}）", count=len(model.worlds),
-                                      path=saves.saves_dir(model.data_root))
+                                      path=saves.saves_dir(model.data_root)).replace(" ", "\u00a0", 1)
                                if model.worlds else t("世界が見つかりません: {path}", path=saves.saves_dir(model.data_root)))
 
     def world_target_of(iid):

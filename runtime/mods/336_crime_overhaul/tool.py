@@ -61,7 +61,7 @@ GROUPS = (
     ("hunter", i18n.mark("追手"), "HUNTER_ENABLED", ("HUNTER_", "BOUNTY_"),
      i18n.mark("手配されていると、土地を跨いで追手が来る。強さは手配の重さで決まり、倒すと賞金の前金が手に入る")),
     ("sanctuary", i18n.mark("裏の事務所には衛兵と追手が来ない"), "SANCTUARY_ENABLED", ("SANCTUARY_",),
-     i18n.mark("手配されていても、裏の事務所に入るときに衛兵に見つからず、追手も中では来ない")),
+     i18n.mark("手配されていても、衛兵にも追手にも見つからない。")),
     ("theft", i18n.mark("店で盗む・盗品"), "THEFT_ENABLED", ("THEFT_", "STOLEN_"),
      i18n.mark("売買画面で店の品を右クリックして盗む。盗品は盗んだ店では売れず、よその店では値が下がる")),
     ("fence", i18n.mark("盗品買取商", _ctx="機能"), "FENCE_ENABLED", ("FENCE_",),

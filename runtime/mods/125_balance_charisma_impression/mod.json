@@ -37,8 +37,8 @@
         "en": "Affection rungs needed before charm counts in full"
       },
       "note": {
-        "ja": "初対面の「警戒心がある」から何段上で満額になるか。既定の 4 は「多少の好意がある」。最上段が出るのもここに届いてから。0 にすると親しさを見ない（好みの差だけ）",
-        "en": "How far above the first-meeting rung the affection has to be. The default 4 is \"Feels some affection\"; the top rung also waits for it. 0 ignores acquaintance and leaves only taste"
+        "ja": "初対面の「警戒心がある」から何段上で満額になるか。4 は「多少の好意がある」。最上段が出るのもここに届いてから。0 にすると親しさを見ない（好みの差だけ）",
+        "en": "How far above the first-meeting rung the affection has to be. 4 is \"Feels some affection\"; the top rung also waits for it. 0 ignores acquaintance and leaves only taste"
       }
     },
     "ALLOW_TOP_RUNG": {
@@ -49,8 +49,8 @@
         "en": "Keep the top rung (\"irresistibly attractive\")"
       },
       "note": {
-        "ja": "既定は入。打ち解けた相手にだけ出る。切ると上限が1つ下の段（「強い魅力を感じている」）になり、最上段の文は誰にも出なくなる",
-        "en": "On by default, and only for NPCs you are close to. Off caps everyone one rung lower, so the top rung's line never appears"
+        "ja": "打ち解けた相手にだけ出る。切ると上限が1つ下の段（「強い魅力を感じている」）になる",
+        "en": "Appears only for NPCs you are close to. Off caps everyone one rung lower"
       }
     }
   }

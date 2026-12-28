@@ -25,8 +25,8 @@
         "en": "Let off-type weapons and armor mix in"
       },
       "note": {
-        "ja": "ゲームはどの店にも武器と防具を1つずつ作らせる。切ると、宿屋と診療所では武器・防具を作らない（頼みで止め、返ってきても棚に入れない。312 の入れ替えでも同じ）。初めて開いた店で外したときは、その店の傾向の品を2〜6品足す。すでに棚にある品はそのまま",
-        "en": "The game asks every shop for one weapon and one piece of armor. When off, inns and clinics make no weapons or armor (the request says so, and any that still come back stay off the shelf, also in 312's restock). When a first-opened shop loses gear this way, 2 to 6 items of its kind are added. Items already on the shelf stay"
+        "ja": "ゲームはどの店にも武器と防具を1つずつ作らせる。切ると、宿屋と診療所には武器・防具を並べない（312 の入れ替えでも同じ）。初めて開いた店で外したときは、その店の傾向の品を2〜6品足す。すでに棚にある品はそのまま",
+        "en": "The game asks every shop for one weapon and one piece of armor. When off, inns and clinics carry no weapons or armor (also in 312's restock). When a first-opened shop loses gear this way, 2 to 6 items of its kind are added. Items already on the shelf stay"
       },
       "cost": {
         "ja": "オフにすると、初めて開いた宿屋と診療所ごとに、問い合わせが1回（約3,000トークン）",

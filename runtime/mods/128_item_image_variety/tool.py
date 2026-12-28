@@ -183,6 +183,10 @@ def load_captions(mod_dir=MOD_DIR):
     return captions
 
 
+#: 画像一覧の絞り込みの行に使える幅（px）。既定のウィンドウの幅 900 での実測
+PICKER_WIDTH = 860
+
+
 def gallery_tab(tabs, root_dir):
     """画像一覧のタブを足す（`build_world_settings_window` の `extra_tabs`）。"""
     import tkinter as tk
@@ -205,15 +209,22 @@ def gallery_tab(tabs, root_dir):
     set_box.pack(side="left")
     # 小分類は分類にまとめた元の一枚絵（「全て」か1枚）
     ttk.Label(picker, text=t("小分類"), style="Group.TLabel").pack(side="left", padx=(12, 8))
-    sub_box = ttk.Combobox(picker, state="readonly", width=24, height=20)
+    sub_box = ttk.Combobox(picker, state="readonly", width=20, height=20)
     sub_box.pack(side="left")
     ttk.Label(picker, text=t("種類"), style="Group.TLabel").pack(side="left", padx=(12, 8))
     folder_box = ttk.Combobox(picker, state="readonly", width=18)
     folder_box.pack(side="left")
-    ttk.Label(picker, text=t("背景"), style="Group.TLabel").pack(side="left", padx=(12, 8))
-    bg_box = ttk.Combobox(picker, state="readonly", width=12, values=[t(name) for name, _c in BACKGROUNDS])
+    bg_row = ttk.Frame(page)
+    ttk.Label(bg_row, text=t("背景"), style="Group.TLabel").pack(side="left", padx=(0, 8))
+    bg_box = ttk.Combobox(bg_row, state="readonly", width=12, values=[t(name) for name, _c in BACKGROUNDS])
     bg_box.current(0)
     bg_box.pack(side="left")
+    # 英語は見出しが長く1行に入らないので、入らないときだけ次の行に置く（PICKER_WIDTH は既定のウィンドウで使える幅）
+    page.update_idletasks()
+    if picker.winfo_reqwidth() + 12 + bg_row.winfo_reqwidth() <= PICKER_WIDTH:
+        bg_row.pack(in_=picker, side="left", padx=(12, 0))
+    else:
+        bg_row.pack(fill="x", pady=(0, 4))
     bottom = ttk.Frame(page)
     bottom.pack(side="bottom", fill="x", pady=(6, 0))
     hint = ttk.Label(bottom, style="Faint.TLabel", text="")
@@ -496,10 +507,8 @@ def extra_tabs(tabs, root_dir):
 
 
 #: 窓の頭の一言。3つの使い方の説明はここに一度だけ置く（分類ごとの欄には枚数だけ）
-BLURB = i18n.mark("足した絵を、同じ種類の元画像をまとめた分類で使い分ける。"
-                  "「素の絵と混ぜる」はゲームの絵と同じ候補に入れ、「似ているときだけ使う」は"
-                  "外見文にいちばん似た絵がその分類のときだけ使う。"
-                  "ジャンルの重みを世界ごとに置くと、そのジャンルに合う分類の絵が選ばれやすくなる。")
+BLURB = i18n.mark("「素の絵と混ぜる」はゲームの絵と同じ候補に入れる。"
+                  "「似ているときだけ使う」は、いちばん似た絵がその分類のときだけ使う。")
 
 
 def build_window(mod_dir=MOD_DIR):

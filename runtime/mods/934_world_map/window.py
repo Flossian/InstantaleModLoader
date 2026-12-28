@@ -21,7 +21,6 @@ EDIT, DONE = "位置を直す", "終わる"
 DESIGN, DESIGN_NOTE = "デザイン", "街の並びはそのままで、描き方だけを替える"
 REMAKE, REMAKE_SURE, FOLDER = "作り直す", "もう一度押すと作り直す", "画像フォルダを開く"
 BUSY = "地図を作成中…"
-BUSY_LONG = "地図を作成中…\n\nAI が世界に合う絵を選び、それを並べて描く。\n閉じて待ってもよい。できあがると、この画面に表示される"
 DRAWING = "「{design}」で描画中…"
 FAILED = "地図を作れなかった。「作り直す」でもう一度試せる"
 UNREADABLE = "{name} を読めなかった。\n\n「画像フォルダを開く」で絵を差し替えるか消して、地図を開き直す"
@@ -270,7 +269,7 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_design=None, on_
     """ウィンドウを開いて返す。
 
     `on_save(data)` は位置を直すたび、`on_remake()` は「作り直す」を2度押したとき、`on_design(名前)` は右の欄でデザインを選んだとき、`on_folder()` は「画像フォルダを開く」で呼ばれる。
-    `model["image"]` が None の間は、地図の代わりに `BUSY_LONG` か `FAILED` を出す。絵を読めなければ `UNREADABLE` を出す。
+    `model["image"]` が None の間は、地図の代わりに `BUSY` か `FAILED` を出す。絵を読めなければ `UNREADABLE` を出す。
     `model["broken"]` が真（`map.json` を読めない）の間は、上書きで消さないように位置を直させない。
     """
     towns = model["towns"]
@@ -415,7 +414,7 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_design=None, on_
 
         left = BoxLayout(orientation="vertical", spacing=kit.px(6))
         if texture is None:
-            text = BUSY_LONG if model["busy"] else UNREADABLE.format(name=os.path.basename(model["image"])) if model["image"] else FAILED
+            text = BUSY if model["busy"] else UNREADABLE.format(name=os.path.basename(model["image"])) if model["image"] else FAILED
             note = kit._font(Label(text=text, color=panels.TEXT, halign="center", valign="middle",
                                    font_size=kit.base * panels.BODY, line_height=1.3))
             note.bind(size=lambda widget, size: setattr(widget, "text_size", size))

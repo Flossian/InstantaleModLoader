@@ -30,8 +30,8 @@
         "en": "Days on foot"
       },
       "note": {
-        "ja": "素のゲームは90日(3ヵ月)。90のままなら日数もボタンの表示も変えない",
-        "en": "The game's own value is 90 days. Left at 90, nothing is touched"
+        "ja": "素のゲームは90日（3ヵ月）",
+        "en": "The game's own value is 90 days"
       }
     },
     "COACH_DAYS": {
@@ -44,8 +44,8 @@
         "en": "Days by coach"
       },
       "note": {
-        "ja": "素のゲームは14日。14のままなら実際の日数には触らない（ボタンには既定でも日数が出る）",
-        "en": "The game's own value is 14 days. Left at 14 the elapsed days are untouched; the button shows the days either way"
+        "ja": "素のゲームは14日。ボタンには、変えなくても日数が出る",
+        "en": "The game's own value is 14 days. The button shows the days even when unchanged"
       }
     },
     "COACH_PRICE": {
@@ -58,8 +58,8 @@
         "en": "Coach fare"
       },
       "note": {
-        "ja": "素のゲームは1000G。1000のままなら料金には触らない。0でタダ。手持ちがこの額に満たないと乗れない",
-        "en": "The game's own fare is 1000G. Left at 1000, nothing is touched. 0 makes it free"
+        "ja": "素のゲームは1000G。0でタダ。手持ちがこの額に満たないと乗れない",
+        "en": "The game's own fare is 1000G. 0 makes it free"
       }
     },
     "WALK_NAME": {
@@ -106,7 +106,7 @@
         "en": "Coach button label"
       },
       "note": {
-        "ja": "使える変数: {name} {price} {days}。馬車のボタンは常にこの表示（素のゲームは日数を出さないため、既定でも足す）",
+        "ja": "使える変数: {name} {price} {days}。馬車のボタンは常にこの表示（素のゲームは日数を出さない）",
         "en": "Variables: {name} {price} {days}. The coach button always uses this (the game itself never shows the days)"
       }
     },
@@ -130,8 +130,8 @@
         "en": "Departure line by coach"
       },
       "note": {
-        "ja": "既定は素のゲームと同じ文。料金を変えると文中の金額も追随する（ゲーム自身は1000と言い続けるため）。空でゲームのまま。使える変数は徒歩と同じ",
-        "en": "Default matches the game's own line; {price} follows the configured fare. Empty keeps the game's line"
+        "ja": "料金を変えると文中の金額も変わる。空でゲームのまま。使える変数は徒歩と同じ",
+        "en": "{price} follows the configured fare. Empty keeps the game's line. Same variables as on foot"
       }
     },
     "ARRIVE_TEXT": {
@@ -159,7 +159,7 @@
         "en": "Distance scaling for far towns"
       },
       "note": {
-        "ja": "「新たな道を探す」(325)が開いた道だけに効く。素のゲームは遠くても徒歩90日・馬車1000Gのまま。off=補正なし / add=1街ごとに日数と料金を加算 / multiply=(1+倍率×挟む街の数)倍。ボタンにも補正後の値が出る",
+        "ja": "「新たな道を探す」(325)が開いた道だけに効く。素のゲームは遠くても日数と料金が同じ。off=補正なし / add=1街ごとに日数と料金を加算 / multiply=(1+倍率×挟む街の数)倍",
         "en": "Applies only to roads opened by 325. off / add per settlement / multiply by (1 + factor x settlements between)"
       }
     },
@@ -215,8 +215,8 @@
         "en": "Cap on days on foot"
       },
       "note": {
-        "ja": "距離補正で増えた日数をここで頭打ちにする。素のゲームの移動は一律3ヵ月(90日)なので既定90。ボタンにも上限後の値が出る",
-        "en": "Caps the days after distance scaling. The game's own trips are all 90 days, hence 90"
+        "ja": "距離補正で増えた日数をここで頭打ちにする",
+        "en": "Caps the days after distance scaling"
       }
     },
     "COACH_DAYS_MAX": {
@@ -229,8 +229,8 @@
         "en": "Cap on days by coach"
       },
       "note": {
-        "ja": "距離補正で増えた日数をここで頭打ちにする。既定30",
-        "en": "Caps the coach days after distance scaling. Default 30"
+        "ja": "距離補正で増えた日数をここで頭打ちにする",
+        "en": "Caps the coach days after distance scaling"
       }
     }
   },

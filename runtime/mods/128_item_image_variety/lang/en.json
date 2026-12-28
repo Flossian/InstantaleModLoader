@@ -54,5 +54,5 @@
   "既定に戻す": "Reset to Defaults",
   "重みを保存": "Save weights",
   "このタブを開けませんでした: {error}": "Could not open this tab: {error}",
-  "足した絵を、同じ種類の元画像をまとめた分類で使い分ける。「素の絵と混ぜる」はゲームの絵と同じ候補に入れ、「似ているときだけ使う」は外見文にいちばん似た絵がその分類のときだけ使う。ジャンルの重みを世界ごとに置くと、そのジャンルに合う分類の絵が選ばれやすくなる。": "Uses the added images by category (source images of the same kind grouped together). Mixing puts them among the same candidates as the game's images; similar-only uses them only when the image most similar to the appearance text is in that category. Setting genre weights per world makes images from categories that fit the genre more likely."
+  "「素の絵と混ぜる」はゲームの絵と同じ候補に入れる。「似ているときだけ使う」は、いちばん似た絵がその分類のときだけ使う。": "\"Mix with stock images\" puts them among the same candidates as the game's images. \"Only when similar\" uses them only when the most similar image is in that category."
 }

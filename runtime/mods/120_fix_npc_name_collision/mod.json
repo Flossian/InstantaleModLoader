@@ -21,8 +21,8 @@
         "en": "Name every new NPC from the roster"
       },
       "note": {
-        "ja": "既定 OFF（重複したときだけ付け直す）。ON にすると AI が付けた名前を捨てて名簿から付ける。既に世界に居る NPC は変わらない",
-        "en": "Off by default (only clashes are renamed). On discards the name the AI wrote. NPCs already in the world are left alone"
+        "ja": "切ると、重複したときだけ付け直す。入れると AI が付けた名前を捨てて名簿から付ける。既に世界に居る NPC は変わらない",
+        "en": "Off renames only clashes. On discards the name the AI wrote. NPCs already in the world are left alone"
       }
     },
     "EPITHET_CHANCE": {

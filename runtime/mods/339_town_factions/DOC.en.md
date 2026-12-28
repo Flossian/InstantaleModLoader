@@ -51,7 +51,7 @@ If you walk through a town governed by a faction that is Hostile toward you, tha
 - If you win, the assassin dies and is gone from the world. How that faction regards you drops (default 10), and the lawfulness in that town also drops (default 10. What the game lowered is not stacked on top)
 - If you flee, the assassin survives. After that, like a new assassin, they appear with a probability after some days have passed. At that time no new one is created, and the same assassin who got away comes again. Fleeing does not change how you are regarded or the lawfulness
 - If you lose, it is game over (as in the game)
-- From when an assassin appears until the next one can appear, there is by default a gap of 60 to 120 days (the 90-day base shifted by up to 30 days either way, with a gap of at least 60 days. One night at an inn advances 30 days). The days are decided anew each time an assassin appears
+- From when an assassin appears until the next one can appear, there is by default a gap of 60 to 120 days (the 90-day base shifted by up to 30 days either way, with a gap of at least 60 days). The days are decided anew each time an assassin appears
 - They do not appear when a guard spots you at your destination, or during another conversation. Days that did not produce an appearance are not counted, and it is checked again at the next movement
 
 Assassins are not written into the save or the world data. They are recorded in `state\modnpc\<world name>×<protagonist>.json`.
@@ -137,4 +137,4 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=74a2782d9b 3=751ff534e6 4=884bd6e1ad 5=3181e45b2f 6=6e44fef7f0 7=3cbca6ba08 8=9736014bc7 9=34647ef447 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=74a2782d9b 3=3797261938 4=884bd6e1ad 5=3181e45b2f 6=6e44fef7f0 7=3cbca6ba08 8=9736014bc7 9=34647ef447 -->

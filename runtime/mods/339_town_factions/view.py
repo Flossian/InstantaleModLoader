@@ -28,9 +28,9 @@ t = i18n.translator(__file__)
 SHOWN_DAYS = 365
 
 MESSAGES = {
-    None: i18n.mark("読み込み中、時間を置いて再度開き直してください。"),
+    None: i18n.mark("読み込み中。後で開き直すと出る。"),
     rules.NONE: i18n.mark("この世界の設定には、代表する勢力が見当たらない。"),
-    rules.FAILED: i18n.mark("読み込み失敗。ゲームをロードし直した際に、もう一度生成予定。"),
+    rules.FAILED: i18n.mark("読み込めなかった。ロードし直すともう一度試す。"),
 }
 WANTED_TEXT = i18n.mark("手配が解除されるまで、これ以上関係性が改善する見込みはない。")
 LOCKED_TEXT = i18n.mark("並大抵の働きでは、この敵意が解ける見込みはない。")

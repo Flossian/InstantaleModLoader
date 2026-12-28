@@ -741,7 +741,7 @@ check("英語: 噂の日付と添え書き（段の色の部品の並びは日�
 check("英語: 来歴（段階の名前を前後に）", en_model["history"][1]["pieces"]
       == [("After a conversation, 霧の船団's attitude went from ", None), ("Tense", -1), (" to ", None),
           ("Hostile", -2), (".", None)], en_model["history"][1])
-check("英語: 作っている途中の一文", en_message == "Loading. Please wait a moment and open this again.", en_message)
+check("英語: 作っている途中の一文", en_message == "Loading. Open this again later.", en_message)
 check("英語: ウィンドウの題・刺客のボタン・討った後の行。LLM が付けた肩書きは書いたまま",
       en_labels == ("Factions & Affairs", "Accept the challenge",
                     "News that you slew 白の教団's Assassin will soon spread through 白の教団.", "異端審問官"), en_labels)
