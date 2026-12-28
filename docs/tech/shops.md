@@ -1,6 +1,6 @@
 # 店・宿・街の出来事
 
-`shop_lineup`・`shop_info`・`town_events` への登録は `apply()` の中で行い、登録元（`owner`）ごとに1つ。
+`shop_lineup`・`shop_info`・`town_events`・`factions` への登録は `apply()` の中で行い、登録元（`owner`）ごとに1つ。
 無効になった ctx の登録では `fn` は呼ばれない。`fn` が例外を送出した場合は、値を返さなかったものとして処理する（例外は `errors` に記録される）。
 `shopping` と `stays` の `before` / `after` の共通の仕様は [§3.3.21](loads.md#3321-ゲームのイベントの前後に処理を追加するloads--durationson_days--arrivalson--quest_ends--saving)。
 
@@ -145,3 +145,27 @@ result = town_events.nudge(app, area_id, steps, by)   # どの MOD も結果を�
 - 段階の変更方法の決定と、段階の変化・収束の通知は、出来事を管理する MOD が担当する。`nudge` を呼んだ側も通知を表示すると、同じ通知が2回表示される
 
 検査は `test_town_incidents.py` と `test_labor_overhaul.py`。
+
+## 3.3.51 街の勢力（`factions`）
+
+勢力を管理する MOD（`339_`）の情報を、地図など街の一覧を表示する MOD へ渡す。
+登録の一覧を保持するだけで、何もフックしない。
+
+```python
+factions.provide(owner, ctx, fn)     # 提供側（apply() の中）。fn(app) -> 勢力の辞書 / None
+found = factions.current(app)        # 参照側。どの MOD も勢力を返さなければ None
+factions.withdraw(owner)
+```
+
+| 辞書のキー | 内容 |
+|---|---|
+| `factions` | 勢力のリスト。要素は `{"id", "name", "stage", "label", "color"}` |
+| `towns` | `{土地の id: 勢力の id}`。どの勢力にも属さない街は含まない |
+| `by` | 勢力を返した登録元（ローダが設定する） |
+
+- `stage` は、その勢力の主人公への態度の段階（-2 の敵対から +2 の盟友まで。0 が中立）。`label` は画面の言語での段階の名前、`color` はその色（0〜1 の4つの値）
+- `current` は、値の形を揃えて返す。不明な `stage` と `color` は None になり、名前の無い勢力と、一覧に無い勢力を指す街は除外される
+- `fn` は `current` を呼ぶたびに呼ばれる。`fn` の中では LLM へのリクエストや保存をせず、すぐに値を返す
+- 複数の MOD が勢力を返す場合は、最も新しい登録の値を使う
+
+検査は `test_factions.py` と `test_town_factions.py`。

@@ -105,6 +105,7 @@ Characters, quests, and the world:
 | A quest's client | `quest_clients` | [§3.3.23](quests.md#3323-quest-clients-quest_clients) |
 | Instructions and difficulty added to quest generation | `quest_generation` | [§3.3.30](quests.md#3330-adding-instructions-to-quest-generation-and-replacing-the-difficulty-quest_generation) |
 | Events happening in a town | `town_events` | [§3.3.32](shops.md#3332-events-happening-in-a-town-town_events) |
+| The factions of towns and their attitude toward the protagonist | `factions` | [§3.3.51](shops.md#3351-the-factions-of-towns-factions) |
 | Looking up facilities and characters absent from `app.world_dict` | `save_lookup` | [§3.3.20](loads.md#3320-making-facilities-and-characters-that-exist-only-in-the-save-accessible-save_lookup) |
 
 The LLM and images:
@@ -310,4 +311,4 @@ In particular, changing the output of `state.world_filename()` makes every MOD u
 Only when converting the key to characters usable in a file name changes it does it append a hash computed from the key (to distinguish `"a/b"` from `"a\b"`).
 The test is `test_state.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=d1058f7956 4=611b42e01a 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=73272ec947 4=611b42e01a 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->

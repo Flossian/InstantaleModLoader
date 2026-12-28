@@ -289,6 +289,7 @@ type out\modloader.log         # applied / wrapped の行、失敗のトレー�
   - [3.3.48 一定の日数だけ登場させない（`absences`）](tech/people.md#3348-一定の日数だけ登場させないabsences)
   - [3.3.49 仲間の気持ちと決別（`bonds`）](tech/people.md#3349-仲間の気持ちと決別bonds)
   - [3.3.50 対決の進行（`showdown`）](tech/people.md#3350-対決の進行showdown)
+  - [3.3.51 街の勢力（`factions`）](tech/shops.md#3351-街の勢力factions)
 - [3.4 まだ存在しない対象を待つ（保留と再適用）](tech/lifecycle.md#34-まだ存在しない対象を待つ保留と再適用)
 - [3.5 注入し直してもラッパーが重複しない（世代管理）](tech/lifecycle.md#35-注入し直してもラッパーが重複しない世代管理)
 - [3.6 1回だけの初期化（`ctx.on_ready`）](tech/lifecycle.md#36-1回だけの初期化ctxon_ready)

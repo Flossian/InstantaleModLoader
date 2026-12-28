@@ -20,6 +20,7 @@ HINT_MISSING = "地図に無い街が {count} ある。「作り直す」で描�
 EDIT, DONE = "位置を直す", "終わる"
 DESIGN, DESIGN_NOTE = "デザイン", "街の並びはそのままで、描き方だけを替える"
 REMAKE, REMAKE_SURE, FOLDER = "作り直す", "もう一度押すと作り直す", "画像フォルダを開く"
+ATTITUDE = "主人公への態度　"
 BUSY = "地図を作成中…"
 DRAWING = "「{design}」で描画中…"
 FAILED = "地図を作れなかった。「作り直す」でもう一度試せる"
@@ -285,6 +286,10 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_design=None, on_
         kind = "　".join(part for part in (town["kind"], town["group"]) if part)
         if kind:
             box.add_widget(kit.label(kind, panels.META, panels.DIM))
+        attitude = town.get("attitude")
+        if attitude and attitude["label"]:
+            pieces = [(ATTITUDE, panels.DIM), (attitude["label"], attitude["color"] or panels.TEXT)]
+            box.add_widget(kit.label(panels.markup(pieces), panels.META, use_markup=True))
         if town.get("band"):
             box.add_widget(kit.label("適正Lv " + town["band"], panels.BODY, panels.GOLD))
         if town.get("overview"):

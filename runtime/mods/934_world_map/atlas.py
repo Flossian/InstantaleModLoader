@@ -39,6 +39,10 @@ SIZE_NAMES = {"village": "村", "town": "街", "city": "都市"}
 #: 位置を決めていない街の、絵の大きさの初めの値。
 SIZE_BOX = {"village": (0.10, 0.08), "town": (0.13, 0.09), "city": (0.18, 0.15)}
 NO_GROUP = (0.6, 0.6, 0.6, 1)
+#: 窓口 `factions` の勢力に、並び順に付ける色。
+GROUP_COLORS = ("#d6b454", "#6292d6", "#ce7a46", "#6fb37a", "#b07cc6", "#d06a78", "#58b5b8", "#a3b04e", "#8f86e0", "#b98a6a")
+#: どの勢力にも属さない街の呼び名。
+NEUTRAL = "中立"
 
 
 # ---------------------------------------------------------------- ファイル
@@ -257,15 +261,36 @@ def moved(place, x, y):
 
 
 # ---------------------------------------------------------------- 画面に渡す内容
-def build(world, image, data, towns, here, place_name="", own=False):
+def sides(data, towns, factions=None):
+    """街に勢力の名前・色・主人公への態度を付け、画面の上に並べる `[(勢力の名前, 色)]` を返す。
+
+    `factions` はローダの窓口 `factions` の答え。`map.json` に勢力を書いてあれば、名前と色はそちらを使い、態度は同じ名前の勢力だけに付ける。"""
+    rows = {row["id"]: row for row in (factions or {}).get("factions") or ()}
+    owner = {key: rows[side] for key, side in ((factions or {}).get("towns") or {}).items() if side in rows and key in towns}
+    if data["groups"]:
+        groups = [(g["name"], rgba(g["color"])) for g in data["groups"]]
+        names, colors = {key: place.get("group") or "" for key, place in data["towns"].items()}, dict(groups)
+        attitude = {row["name"]: row for row in rows.values()}
+        for key, town in towns.items():
+            name = names.get(key, "")
+            town.update(group=name, color=colors.get(name, NO_GROUP), attitude=attitude.get(name))
+        return groups
+    held = [row for row in rows.values() if any(own is row for own in owner.values())]
+    colors = {row["id"]: rgba(GROUP_COLORS[i % len(GROUP_COLORS)]) for i, row in enumerate(held)}
+    for key, town in towns.items():
+        row = owner.get(key)
+        town.update(group=row["name"] if row else NEUTRAL if held else "", color=colors[row["id"]] if row else NO_GROUP, attitude=row)
+    groups = [(row["name"], colors[row["id"]]) for row in held]
+    return groups + [(NEUTRAL, NO_GROUP)] if held and len(owner) < len(towns) else groups
+
+
+def build(world, image, data, towns, here, place_name="", own=False, factions=None):
     """画面に渡す内容。`towns` は `{id: {"name", "size", "overview", "links", "band"}}`、`here` は現在地の街の id か None。
 
-    `image` は絵のパス（まだ無ければ None）、`own` は自分で用意した絵か。"""
-    colors = {g["name"]: rgba(g["color"]) for g in data["groups"]}
-    for key, town in towns.items():
-        group = data["towns"].get(key, {}).get("group") or ""
-        town["group"], town["color"] = group, colors.get(group, NO_GROUP)
+    `image` は絵のパス（まだ無ければ None）、`own` は自分で用意した絵か、`factions` は `sides` と同じ。"""
+    groups = sides(data, towns, factions)
+    for town in towns.values():
         town["kind"] = SIZE_NAMES.get(town.get("size"), "")
     return {"world": world, "image": image, "data": data, "towns": towns, "own": own, "here": here if here in towns else None,
-            "place": place_name, "groups": [(g["name"], colors[g["name"]]) for g in data["groups"]],
+            "place": place_name, "groups": groups,
             "unplaced": sorted((k for k in towns if k not in data["towns"]), key=_order)}

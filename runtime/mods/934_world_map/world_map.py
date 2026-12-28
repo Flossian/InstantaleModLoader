@@ -12,7 +12,8 @@
 | 街の名前・道のつながり | 実行中の `Area`（`325_road_opening` で開いた道も入る） |
 | 街の大きさ・説明 | `app.save_data_dict["areas"]`（実行中の `Area` には種類が無い） |
 | 適正Lv | `133_ui_area_difficulty` と同じ（ゲームの `get_quest_difficulties` の最小〜最大 + 1。依頼がまだ無い街は窓口 `quest_bands`） |
-| 絵・位置・道の曲がり・勢力の色 | `state/world_map/<世界名>/`（`atlas.py`） |
+| 絵・位置・道の曲がり・手で書いた勢力の色 | `state/world_map/<世界名>/`（`atlas.py`） |
+| 街の勢力・主人公への態度 | 窓口 `factions`（`339_town_factions` が答える。無ければ出さない） |
 
 描画は1枚に数秒かかるので、AI の呼び出しと一緒に別のスレッドで行う。街のデータは始める前にメインスレッドで読み終える。
 """
@@ -22,7 +23,7 @@ import threading
 import time
 import typing
 
-from instantale_modloader import frames, hudicons, llm, loads, panels, quest_bands, state, ui
+from instantale_modloader import factions, frames, hudicons, llm, loads, panels, quest_bands, state, ui
 
 from . import atlas, choose, window
 
@@ -232,13 +233,13 @@ def apply(ctx):
             # 手で書き換えた map.json の書き間違い。画面でそう伝え、上書きもさせない
             log_exc("cannot read {} of {!r}".format(atlas.OWN, world))
             data, broken = atlas.clean(None), True
-        model = atlas.build(world, image, data, towns, here, place, own=bool(own))
+        model = atlas.build(world, image, data, towns, here, place, own=bool(own), factions=factions.current(app))
         store["own"] = model["own"]             # 今の画面に出しているのが、自分で用意した絵か
         model.update(busy=bool(busy.get(world)) and not own, failed=bool(failed.get(world)) and not own, broken=broken,
                      design=design, shown=shown)
-        write("open: {!r} picture={} here={} towns={} roads={} unplaced={}".format(
+        write("open: {!r} picture={} here={} towns={} roads={} unplaced={} factions={}".format(
             world, os.path.basename(image) if image else "busy" if model["busy"] else None, here, len(towns),
-            len(atlas.edges(towns)), model["unplaced"]))
+            len(atlas.edges(towns)), model["unplaced"], len(model["groups"])))
 
         def on_save(changed):
             atlas.save(world, root, atlas.OWN, atlas.merged(atlas.read(world, root, atlas.OWN), changed))

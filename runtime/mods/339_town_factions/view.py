@@ -169,6 +169,20 @@ def pieces_of(ledger, entry):
             (t(rules.STANDING_NAMES[stage]), stage), (t(SAME_TAIL), None)]
 
 
+def outline(ledger, colors):
+    """窓口 `factions` に渡す辞書（TECH.md §3.3.51）。勢力が読み取れていなければ None。`colors` は `{段階: 色}`。"""
+    if not isinstance(ledger, dict) or ledger.get("status") != rules.READY:
+        return None
+    rows = []
+    for faction in ledger.get("factions") or []:
+        score = ((ledger.get("standing") or {}).get(faction["id"]) or {}).get("score", 0)
+        stage = rules.standing_stage(score)
+        rows.append({"id": faction["id"], "name": faction["name"], "stage": stage,
+                     "label": t(rules.STANDING_NAMES[stage]), "color": colors[stage]})
+    towns = {town: row.get("faction") for town, row in (ledger.get("towns") or {}).items() if isinstance(row, dict)}
+    return {"factions": rows, "towns": towns}
+
+
 def build(ledger, *, day=None, here=None, area_names=None, laws=None):
     """窓の中身。`here` はいまいる土地の id、`area_names` は `{土地 id: 名前}`、`laws` は `{土地 id: 手配度}`。"""
     ledger = ledger if isinstance(ledger, dict) else {}

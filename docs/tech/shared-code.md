@@ -105,6 +105,7 @@ wrap_outgoing(ctx, rewrite, label="my mod")     # rewrite(texts, site) -> 同じ
 | 依頼の依頼人 | `quest_clients` | [§3.3.23](quests.md#3323-依頼人quest_clients) |
 | 依頼の生成に追加する指示と難易度 | `quest_generation` | [§3.3.30](quests.md#3330-依頼の生成への指示の追加と難易度の差し替えquest_generation) |
 | 街で発生している出来事 | `town_events` | [§3.3.32](shops.md#3332-街で起きている出来事town_events) |
+| 街の勢力と、主人公への態度 | `factions` | [§3.3.51](shops.md#3351-街の勢力factions) |
 | `app.world_dict` に存在しない施設・キャラクターの検索 | `save_lookup` | [§3.3.20](loads.md#3320-セーブにしか無い施設やキャラクターを参照できるようにするsave_lookup) |
 
 LLM と画像:

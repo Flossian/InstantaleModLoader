@@ -36,7 +36,7 @@ STATE_DIR = os.path.join(OUT_DIR, "state_town_factions")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import durations, hudicons, llm, loads, modfacility, modnpc, talk_summary, ui  # noqa: E402
+from instantale_modloader import durations, factions, hudicons, llm, loads, modfacility, modnpc, talk_summary, ui  # noqa: E402
 
 
 MOD_DIR, MOD = find_mod("_town_factions")
@@ -757,6 +757,7 @@ check("台帳を作らない", not ASKED and ledger_of(app).get("status") is Non
 check("会話に足さない", notes_fn()({"app": app, "npc_id": "37"}) is None)
 check("左下の一覧に行を出さない（登録はしてあり、出すかはその場で聞く）", module.ICON_KEY in hudicons.keys()
       and module.ICON_KEY not in [e["key"] for e in hudicons.menu_entries(app)], hudicons.keys())
+check("窓口 factions に答えない", factions.current(app) is None, factions.current(app))
 
 print("[流れ] 読み込みで台帳を作る")
 module, ctx, app = fresh()
@@ -773,6 +774,10 @@ check("途中導入は土台に調整（教団は手配 -160 で -80 のまま�
       book["standing"]["f1"]["score"] == -80 and book["standing"]["f2"]["score"] == 40
       and book["standing"]["f2"]["baseline"] == 10 and book["standing"]["f2"]["adjust"] == 1,
       book["standing"])
+told, count = factions.current(app), len(ASKED)
+check("窓口 factions に、街の勢力と主人公への態度を答える", told["towns"] == {k: v["faction"] for k, v in book["towns"].items()}
+      and {f["id"]: (f["name"], f["stage"], f["label"]) for f in told["factions"]}["f1"] == ("白の教団", -2, "敵対")
+      and all(f["color"] == module.window.STAGE_COLORS[f["stage"]] for f in told["factions"]) and len(ASKED) == count, told)
 check("情勢の起点は作った日", book["trend"]["last_day"] == 100)
 standing_prompt = ASKED[1][1][1]["content"]
 check("調整の材料（経歴・土台・その街の功績と手配）", "白の教団に故郷を追われた" in standing_prompt

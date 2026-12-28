@@ -107,6 +107,21 @@ check("絵の外へは動かせない", atlas.moved({"x": 0, "y": 0, "w": 0.1}, 
 model = atlas.build("甲", "x.png", back, towns(_0=[1], _1=[0]), "14", "洞窟")
 check("位置の無い街と、街でない現在地", model["unplaced"] == ["1"] and model["here"] is None)
 check("勢力の色", model["towns"]["0"]["color"] == (1.0, 0.0, 0.0, 1) and model["towns"]["1"]["color"] == atlas.NO_GROUP)
+told = {"factions": [{"id": "f0", "name": "街の無い組", "label": "中立", "color": None}, {"id": "f1", "name": "乙", "label": "友好", "color": (0, 1, 0, 1)},
+                     {"id": "f2", "name": "丁", "label": "敵対", "color": (1, 0, 0, 1)}], "towns": {"0": "f1", "1": "f2", "77": "f0"}, "by": "x"}
+three = towns(_0=[1], _1=[0], _2=[])
+model = atlas.build("甲", "x.png", atlas.clean(None), three, "0", factions=told)
+check("窓口の勢力: 街を持つ勢力に色を付け、属さない街は中立", [name for name, _c in model["groups"]] == ["乙", "丁", atlas.NEUTRAL]
+      and [three[k]["group"] for k in "012"] == ["乙", "丁", atlas.NEUTRAL] and len({three[k]["color"] for k in "012"}) == 3
+      and [(three[k]["attitude"] or {}).get("label") for k in "012"] == ["友好", "敵対", None] and model["data"]["groups"] == [], model)
+two = towns(_0=[1], _1=[0])
+check("全部の街に勢力があれば、中立を並べない", [name for name, _c in atlas.build("甲", "x.png", atlas.clean(None), two, "0", factions=told)["groups"]] == ["乙", "丁"])
+model = atlas.build("甲", "x.png", back, two, "0", factions=told)
+check("手で書いた勢力を優先し、同じ名前の勢力の態度だけを足す", model["groups"] == [("乙", (1.0, 0.0, 0.0, 1))]
+      and (two["0"]["group"], two["0"]["attitude"]["label"]) == ("乙", "友好") and (two["1"]["group"], two["1"]["attitude"]) == ("", None), model)
+for none in (None, {"factions": [], "towns": {}, "by": "x"}, {"factions": told["factions"], "towns": {}, "by": "x"}):
+    model = atlas.build("甲", "x.png", atlas.clean(None), two, "0", factions=none)
+    check("勢力が無ければ、何も出さない", model["groups"] == [] and all(t["group"] == "" and t["attitude"] is None and t["color"] == atlas.NO_GROUP for t in two.values()))
 
 
 # ---- ゲームのデータから

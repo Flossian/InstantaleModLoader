@@ -1,6 +1,6 @@
 # Shops, inns, and town events
 
-Registrations in `shop_lineup`, `shop_info`, and `town_events` are made inside `apply()`, one per owner (`owner`).
+Registrations in `shop_lineup`, `shop_info`, `town_events`, and `factions` are made inside `apply()`, one per owner (`owner`).
 The `fn` of a registration whose ctx is no longer valid is not called. If `fn` raises an exception, it is treated as having returned no value (the exception is recorded in `errors`).
 For the common specification of `before` / `after` of `shopping` and `stays`, see [§3.3.21](loads.md#3321-adding-processing-before-and-after-the-games-events-loads--durationson_days--arrivalson--quest_ends--saving).
 
@@ -146,4 +146,28 @@ The result is `{"name", "stage", "ended", "by"}`, and `ended` indicates whether 
 
 The tests are `test_town_incidents.py` and `test_labor_overhaul.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=c944b4707e 2:3.3.34=14078ff250 3:3.3.22=3dc1676380 4:3.3.44=54f623ae27 5:3.3.35=b212a1c3c7 6:3.3.32=646b3a760f -->
+## 3.3.51 The factions of towns (`factions`)
+
+Passes the information of the MOD that manages factions (`339_`) to MODs that show a list of towns, such as a map.
+It only holds the list of registrations and hooks nothing.
+
+```python
+factions.provide(owner, ctx, fn)     # providing side (inside apply()). fn(app) -> a dict of the factions / None
+found = factions.current(app)        # consuming side. None if no MOD returns factions
+factions.withdraw(owner)
+```
+
+| Key of the dict | Contents |
+|---|---|
+| `factions` | A list of factions. Each is `{"id", "name", "stage", "label", "color"}` |
+| `towns` | `{area id: faction id}`. Towns that belong to no faction are not included |
+| `by` | The owner that returned the factions (set by the loader) |
+
+- `stage` is the stage of the faction's attitude toward the protagonist (from -2 hostile to +2 ally, with 0 as neutral). `label` is its name in the screen language, and `color` is its color (four values from 0 to 1)
+- `current` normalizes the shape of the values. An unknown `stage` or `color` becomes None, and factions without a name and towns that point to a faction not in the list are removed
+- `fn` is called every time `current` is called. `fn` does not send requests to the LLM or save, and returns immediately
+- If several MODs return factions, the value of the newest registration is used
+
+The tests are `test_factions.py` and `test_town_factions.py`.
+
+<!-- ja-source: 0=da39a3ee5e 1=e6f1bdb4d1 2:3.3.34=14078ff250 3:3.3.22=3dc1676380 4:3.3.44=54f623ae27 5:3.3.35=b212a1c3c7 6:3.3.32=646b3a760f 7:3.3.51=8c765d9409 -->

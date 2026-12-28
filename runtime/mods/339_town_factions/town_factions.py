@@ -31,8 +31,8 @@ import random
 import sys
 import types
 
-from instantale_modloader import (choices, durations, frames, hudicons, i18n, jobs, llm, loads, modnpc, panels, prompts,
-                                  rumors, talk_summary, ui)
+from instantale_modloader import (choices, durations, factions, frames, hudicons, i18n, jobs, llm, loads, modnpc, panels,
+                                  prompts, rumors, talk_summary, ui)
 from instantale_modloader import state as loader_state
 from instantale_modloader.state import UNKNOWN_WORLD, WorldStore
 
@@ -883,6 +883,18 @@ def apply(ctx):
         names = {str(area_id): str(getattr(area, "name", "") or area_id) for area_id, area in areas.items()}
         return view.build(ledger, day=ui.game_day(app), here=ui.area_id_of(ui.current_area(app)),
                           area_names=names, laws=ui.lawfulness_by_area(getattr(app, "player", None)))
+
+    def outline(app):
+        """窓口 `factions` への答え（街の勢力と、主人公への態度の段階）。台帳を作り始めはしない。"""
+        if app is None or not enabled(app):
+            return None
+        key = worlds.playthrough(app)
+        if key == UNKNOWN_WORLD:
+            return None
+        with worlds.lock:
+            return view.outline(load(key), window.STAGE_COLORS)
+
+    factions.provide(owner, ctx, outline)
 
     def open_view(app, on_dismiss):
         ensure(app)                     # 台帳が無ければ作り始めてから開く
