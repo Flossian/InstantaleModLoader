@@ -1,0 +1,386 @@
+# -*- coding: utf-8 -*-
+"""934_world_map をゲーム抜きで通す。
+
+    python tools/tests/test_wip_world_map.py
+
+  道と読み書き … つながり・道筋・曲線。手で書き換えられた位置のデータから、形の合うものだけを読む
+  ゲームから   … 街の一覧・適正Lv・現在地
+  並べ方       … 街が重ならない。名札と印が道をよける。離れた島も1街だけの世界も通る
+  選び方       … 一覧に無い答え・抜けた街・重なった絵を直す。AI が使えなくても全部の街が決まる
+  描画         … 部品の箱が絵の中にある。1枚描いて、保存した位置で読み直せる（Pillow と numpy があるとき）
+  配線         … 絵が無ければ1度だけ作り始める。自分の絵があれば、AI も描画も呼ばない
+"""
+import importlib
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+import types
+
+from modkit import BaseCtx
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir))
+RUNTIME_DIR = os.path.join(ROOT, "runtime")
+MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "934_world_map")
+if RUNTIME_DIR not in sys.path:
+    sys.path.insert(0, RUNTIME_DIR)
+
+from instantale_modloader import hudicons  # noqa: E402
+
+package = types.ModuleType("world_map_parts")
+package.__path__ = [MOD_DIR]
+sys.modules[package.__name__] = package
+atlas, catalog, choose, layout, window, entry = [
+    importlib.import_module("world_map_parts." + name) for name in ("atlas", "catalog", "choose", "layout", "window", "world_map")]
+
+OUT = os.path.join(ROOT, "out", "test", "world_map")
+failures = []
+
+
+def check(name, cond, detail=""):
+    print("  {}  {}{}".format("ok  " if cond else "FAIL", name, " ({!r})".format(detail) if not cond else ""))
+    if not cond:
+        failures.append(name)
+
+
+def towns(**links):
+    return {k[1:]: {"name": k, "links": [str(v) for v in to], "size": "town"} for k, to in links.items()}
+
+
+# ---- 道
+graph = towns(_0=[1, 10], _1=[0, 2], _2=[1], _10=[], _3=[99])
+check("片側だけのつながりも1本、無い相手は数えない", atlas.edges(graph) == ["0-1", "0-10", "1-2"], atlas.edges(graph))
+check("道の鍵は数の順", atlas.road_key("10", "2") == "2-10")
+check("最短の道筋", atlas.route(graph, "10", "2") == ["10", "0", "1", "2"])
+check("つながらない街は空", atlas.route(graph, "0", "3") == [] and atlas.route(graph, "0", "77") == [])
+line = atlas.curve([(0, 0), (0.5, 1), (1, 0)])
+check("曲線は点をすべて通る", all(any(abs(x - a) + abs(y - b) < 1e-9 for x, y in line) for a, b in ((0, 0), (0.5, 1), (1, 0))))
+dots = atlas.resample([(0, 0), (4, 0), (4, 5)], 2)
+check("等間隔に区切る（折れ目をまたぐ）", dots == [(0, 0), (2, 0), (4, 0), (4, 2), (4, 4)], dots)
+check("街の絵の中の点を外す", atlas.outside([(0, 0), (3, 0)], [(0, 0, 2, 1)]) == [(3, 0)])
+
+# ---- 読み書き
+shutil.rmtree(OUT, ignore_errors=True)
+os.makedirs(os.path.join(OUT, "甲"))
+check("絵が無ければ None", atlas.own_image("甲", OUT) is None and atlas.made_image("甲", OUT) is None)
+check("フォルダ名にできない世界名", all(atlas.folder(n, OUT) is None for n in ("..", "a/b", "a\\b", "", None, "_")))
+check("ファイルが無ければ空", atlas.load("甲", OUT, atlas.OWN) == {"towns": {}, "groups": [], "roads": {}, "dark": False})
+raw = {"towns": {"0": {"x": 0.5, "y": 0.5, "w": 0.1, "h": 0, "group": "乙"}, "1": {"x": 2, "y": 0}, "2": None},
+       "groups": [{"name": "乙", "color": "#ff0000"}, {"name": "丙", "color": "red"}],
+       "roads": {"0-1": [[0.1, 0.2]], "0-2": [[1]]}}
+atlas.save("甲", OUT, atlas.OWN, atlas.clean(raw))
+back = atlas.load("甲", OUT, atlas.OWN)
+check("形の合うものだけ残り、往復で変わらない", back == {
+    "towns": {"0": {"x": 0.5, "y": 0.5, "w": 0.1, "group": "乙"}},
+    "groups": [{"name": "乙", "color": "#ff0000"}], "roads": {"0-1": [[0.1, 0.2]]}, "dark": False}, back)
+mistaken = dict(raw, memo="手書き", groups=[{"name": "乙", "color": "#f00"}])
+kept = atlas.merged(mistaken, dict(atlas.clean(mistaken), towns={"0": {"x": 0.2, "y": 0.3}}))
+check("位置を保存しても、手で書いた項目は残る", kept["groups"] == mistaken["groups"] and kept["roads"] == raw["roads"] and kept["memo"] == "手書き"
+      and kept["towns"]["0"] == dict(raw["towns"]["0"], x=0.2, y=0.3) and kept["towns"]["1"] == raw["towns"]["1"], kept)
+check("map.json がまだ無ければ、そのまま書く", atlas.merged(None, back) == back)
+
+
+class Canvas(object):
+    def __init__(self, body):
+        self.body = body
+
+    def save(self, path, _kind):
+        with open(path, "wb") as fh_:
+            fh_.write(self.body)
+
+
+atlas.save_made("甲", OUT, Canvas(b"1"), {"take": 1})
+try:
+    atlas.save_made("甲", OUT, Canvas(b"2"), {"take": {2}})       # JSON にできない値で、2つ目の書き込みを失敗させる
+except TypeError:
+    pass
+with open(atlas.made_image("甲", OUT), "rb") as fh:
+    check("絵と位置は、片方だけ新しくならない", fh.read() == b"1" and atlas.read("甲", OUT, atlas.MADE) == {"take": 1})
+check("絵の外へは動かせない", atlas.moved({"x": 0, "y": 0, "w": 0.1}, -1, 1.5) == {"x": 0.0, "y": 1.0, "w": 0.1})
+model = atlas.build("甲", "x.png", back, towns(_0=[1], _1=[0]), "14", "洞窟")
+check("位置の無い街と、街でない現在地", model["unplaced"] == ["1"] and model["here"] is None)
+check("勢力の色", model["towns"]["0"]["color"] == (1.0, 0.0, 0.0, 1) and model["towns"]["1"]["color"] == atlas.NO_GROUP)
+
+
+# ---- ゲームのデータから
+def area(key, name, links=()):
+    return types.SimpleNamespace(id=key, name=name, connections=list(links))
+
+
+live = {"0": area("0", "町", ["1"]), "1": area("1", "村", ["0"]), "9": area("9", "洞窟")}
+quest = {"quest_area_id": "9", "neighboring_settlement_id": "1", "difficulty": 4}
+app = types.SimpleNamespace(
+    world=types.SimpleNamespace(areas=live, quests={"5": quest}), player=types.SimpleNamespace(current_area=live["0"]),
+    world_dict={"world_data": {"name": "甲", "overview": "騎士と王国の世界"}},
+    save_data_dict={"areas": {"0": {"size": "town", "descriptions": {"overview": "説明"}}, "1": {"size": "village"},
+                              "9": {"size": "dungeon"}}})
+functions = sys.modules["scripts.functions"] = types.ModuleType("scripts.functions")
+functions.get_quest_difficulties = lambda a, _w: {"0": [3, 1, 7], "1": [4]}.get(a.id, [])
+found = entry.towns_of(app)
+check("依頼先は街に数えない", sorted(found) == ["0", "1"])
+check("適正Lv は難易度 + 1", (found["0"]["band"], found["1"]["band"]) == ("2〜8", "5"))
+check("現在地", entry.where(app, found) == ("0", "町"))
+app.player.current_area = live["9"]
+check("依頼先に居る間は依頼を出した街", entry.where(app, found) == ("1", "洞窟（村の近く）"), entry.where(app, found))
+
+
+# ---- 並べ方
+def chain(count, extra=()):
+    links = {str(i): {str(i - 1), str(i + 1)} & {str(n) for n in range(count)} for i in range(count)}
+    for a, b in extra:
+        links[a].add(b)
+    return {k: {"name": "街" + k, "links": sorted(v), "size": ("city", "town", "village")[int(k) % 3], "overview": ""}
+            for k, v in links.items()}
+
+
+nine = {str(k): {"name": "街{}".format(k), "links": [str(v) for v in to], "size": size, "overview": words}
+        for k, to, size, words in ((0, (1, 4, 7), "city", "王国の城"), (1, (0, 2), "town", "海辺の港町"), (2, (1, 3), "village", ""),
+                                   (3, (2,), "city", "大聖堂"), (4, (0, 5), "town", "鉱山の町"), (5, (4, 6), "village", "湖のほとり"),
+                                   (6, (5,), "city", ""), (7, (0, 8), "town", ""), (8, (7,), "village", "沼の村"))}
+pos = layout.arrange(nine, 7)
+near = min(((pos[a][0] - pos[b][0]) ** 2 + (pos[a][1] - pos[b][1]) ** 2) ** 0.5 for a in pos for b in pos if a != b)
+check("9街が重ならず、地図の中に収まる", near > 190 and all(0 < x < layout.W and 0 < y < layout.H for x, y in pos.values()), near)
+check("同じ種なら同じ並び", pos == layout.arrange(nine, 7))
+lonely = dict(chain(3), **{"9": {"name": "島", "links": [], "size": "town", "overview": ""}})
+check("離れた島・1街だけ・街の無い世界", len(layout.arrange(lonely, 1)) == 4 and len(layout.arrange(chain(1), 1)) == 1
+      and layout.arrange({}, 1) == {})
+spots, pin = layout.tag_spots({"0": (500, 500, 100, 80, 160)}, [(500, y) for y in range(585, 800, 3)] + [(500, y) for y in range(200, 420, 3)],
+                              "0", (1000, 1000), 30, (11, 33))
+box = (spots["0"][0] - 80, spots["0"][1], spots["0"][0] + 80, spots["0"][1] + 30)
+check("名札と現在地の印は、真下と真上の道をよける", not box[0] < 500 < box[2] and abs(pin[0] - 500) > 11, (spots, pin))
+spots, pin = layout.tag_spots({"1": (500, 380, 100, 20, 160), "0": (500, 500, 100, 80, 160)}, [], "0", (1000, 1000), 30, (11, 33))
+check("現在地の印は、真上の街の名札をよける", abs(pin[0] - spots["1"][0]) > 80 or pin[1] - 33 >= spots["1"][1] + 30 or pin[1] <= spots["1"][1], (spots, pin))
+check("現在地が地図に無ければ印は無い", layout.tag_spots({}, [], None, (10, 10), 3, (1, 3)) == ({}, None))
+full = chain(16, [("0", str(i)) for i in range(2, 16)] + [("3", "9"), ("5", "14")])
+check("街も道も多い世界で、街が端の同じ点に重なっても止まらない", all(len(layout.arrange(full, seed)) == 16 for seed in range(4)))
+start = layout.positions(nine, "甲")
+check("自分の絵に重ねる初めの位置", set(start["towns"]) == set(nine) and atlas.clean(start) == start)
+
+# ---- 選び方
+codes = set(catalog.TOWN_PARTS) | set(catalog.FILL_PARTS)
+check("部品の記号は重ならない", len(codes) == sum(len(v[2]) for v in list(catalog.TOWNS.values()) + list(catalog.FILLS.values())), len(codes))
+check("地面・時代の表は一覧の物だけを指す", set(catalog.MASS) == set(catalog.GROUNDS) and set(catalog.MASS.values()) <= set(catalog.FILL_PARTS)
+      and set(catalog.GENRES) == set(catalog.GENRE_WORDS)
+      and all(p in catalog.PAPERS and g in catalog.GROUNDS and set(a) <= set(catalog.FILL_PARTS) for p, a, g in catalog.GENRES.values()))
+check("どの街の絵にも傾向があり、傾向は一覧の部品だけを指す", all(len(catalog.TOWN_THEMES[s].split()) == len(v[2]) for s, v in catalog.TOWNS.items())
+      and {p["theme"] for p in catalog.TOWN_PARTS.values()} == set(catalog.THEMES)
+      and all(set(v) <= set(catalog.FILL_PARTS) for v in catalog.THEMES.values()) and set(catalog.CLASHES) <= set(catalog.THEMES))
+with open(os.path.join(MOD_DIR, "parts", "boxes.json"), encoding="utf-8") as fh:
+    boxes = json.load(fh)
+check("どの部品にも箱がある", set(boxes) == set(catalog.TOWNS) | set(catalog.FILLS) | set(catalog.ALTERNATES.values())
+      and all(len(boxes[s]) == len(v[2]) for s, v in list(catalog.TOWNS.items()) + list(catalog.FILLS.items())) and all(os.path.isfile(os.path.join(MOD_DIR, "parts", s + ".png")) for s in boxes))
+
+
+def sound(choice, towns_):
+    return choice["paper"] in catalog.PAPERS and set(choice["places"]) == set(towns_) and all(
+        p["picture"] in catalog.TOWN_PARTS and p["ground"] in catalog.GROUNDS and p["water"] in catalog.WATERS
+        and p["around"] and set(p["around"]) <= set(catalog.FILL_PARTS) for p in choice["places"].values())
+
+
+plain = choose.by_words("騎士と王国の世界", nine)
+check("言葉だけで全部の街が決まる", sound(plain, nine) and len({p["picture"] for p in plain["places"].values()}) == 9, plain)
+check("港町には港の絵と海", (plain["places"]["1"]["picture"], plain["places"]["1"]["water"]) == ("ME06", "海"), plain["places"]["1"])
+check("世界の時代を語で見分ける", [choose.genre_of(t) for t in ("宇宙船と惑星", "侍と城下", "何でもない")] == ["space", "wa", "medieval"])
+check("街が絵より多くても決まる", sound(choose.by_words("", chain(30)), chain(30)))
+for broken in (None, {}, {"places": None}, {"places": ["x", {"town": "無い街"}, {"town": None, "picture": 3, "around": "NA01"}], "paper": 1},
+               {"paper": ["白い紙"], "places": [{"town": "街0", "ground": ["草地"], "water": {"a": 1}, "around": [["NA01"], None]}]}):
+    done, taken = choose.settle(broken, "", nine)
+    check("壊れた答え {!r} でも決まる".format(broken), sound(done, nine) and taken == 0)
+future, _taken = choose.settle({"paper": "明るい羊皮紙", "places": [{"town": "街" + str(i), "picture": "SK0{}".format(i + 1)} for i in range(8)]}, "", nine)
+check("近未来の街が過半なら、紙は暗い土", future["paper"] == "暗い土" and future["places"]["7"]["picture"] == "SK08", future["paper"])
+check("言葉だけでも、近未来は摩天楼・宇宙は華やかな街を選ぶ", all(any(p["picture"].startswith(code) for p in choose.by_words(words, nine)["places"].values())
+      for code, words in (("SK", "サイバー企業とネオン"), ("SC", "宇宙船と惑星"))))
+done, taken = choose.settle({"paper": "白い紙", "places": [
+    {"town": "街0", "picture": "ME01 城", "ground": "市街", "water": "湖", "around": ["na06", "ZZ99", "NA06", "MR01"]},
+    {"town": "街3（都市）", "picture": "ME01", "ground": "無い地面", "water": "川", "around": []},
+    {"town": "街4", "picture": "FU01", "ground": "市街", "water": "なし", "around": ["NA0%d" % i for i in range(1, 9)]}]}, "", nine)
+place = done["places"]
+check("記号の後ろの文・小文字を読み、無い記号を捨てる", place["0"]["picture"] == "ME01" and place["0"]["around"] == ["NA06", "MR01"], place["0"])
+check("重なった街の絵は、同じ時代の別の絵にする", place["3"]["picture"] != "ME01" and place["3"]["picture"].startswith("ME"), place["3"])
+check("中世の街に車の道路を敷かない。近未来には敷く", (place["0"]["ground"], place["4"]["ground"]) == ("石畳", "市街"))
+check("周りの部品は5つまで", len(place["4"]["around"]) == 5 and taken == 3 and sound(done, nine))
+codes_only = [{"town": "ME{:02d}".format(12 - i), "picture": "ME{:02d}".format(12 - i)} for i in range(9)]
+done, taken = choose.settle({"places": codes_only}, "", nine)
+check("街の名前の代わりに絵の記号を書かれても、数が合えば並び順で使う", taken == 9 and done["places"]["0"]["picture"] == "ME12", taken)
+check("名前が合わず数も違えば使わない", choose.settle({"places": codes_only[:8]}, "", nine)[1] == 0)
+many = {str(i): {"name": "街{}".format(i), "links": [], "size": "town", "overview": ""} for i in range(12)}
+done, taken = choose.settle({"places": [{"town": "街10", "picture": "ME05"}, {"town": "街10", "picture": "ME06"}]}, "", many)
+check("名前の一部が同じ街を取り違えない", taken == 1 and done["places"]["10"]["picture"] == "ME05", done["places"]["10"])
+long_names = {str(i): {"name": name, "links": [], "size": "town", "overview": ""} for i, name in enumerate(("北の街アルタ", "南の街ベルタ", "西の街ガンマ"))}
+short_done, short_taken = choose.settle({"places": [{"town": "ベルタ", "picture": "ME05"}, {"town": "の街", "picture": "ME06"}]}, "", long_names)
+check("縮めた名前でも、1つの街に決まれば使う", short_taken == 1 and short_done["places"]["1"]["picture"] == "ME05", (short_taken, short_done["places"]))
+sent = choose.messages("甲", "概要" * 900, dict(nine, **{"0": dict(nine["0"], overview="説明" * 400)}))
+check("長い説明は切って送り、全部の街を書く", [m["role"] for m in sent] == ["system", "user"] and len(sent[1]["content"]) < 1800
+      and all("- 街{}（".format(k) in sent[1]["content"] for k in nine), len(sent[1]["content"]))
+check("一覧に全部の記号が載る", all(c in sent[0]["content"] for c in codes))
+
+# ---- 描画
+try:
+    numpy = importlib.import_module("numpy")
+    importlib.import_module("PIL")
+    drawable = True
+except ImportError:
+    drawable = False
+    print("  --    Pillow か numpy が無いので、描画は通さない")
+if drawable:
+    draw = importlib.import_module("world_map_parts.draw")
+    done["places"]["1"]["water"], done["places"]["8"]["water"] = "海", "沼"
+    image, data = draw.make(nine, done, "甲:1")
+    check("1枚描けて、位置のデータがそのまま読める", image.size == (layout.W, layout.H) and image.mode == "RGB"
+          and atlas.clean(json.loads(json.dumps(data))) == data and set(data["towns"]) == set(nine))
+    again, _data = draw.make(nine, done, "甲:1")
+    check("同じ種なら同じ絵", image.tobytes() == again.tobytes())
+    picked = {"paper": "暗い土", "places": {k: {"picture": "SK01" if k == "0" else "FU04", "ground": "市街", "water": "なし", "around": ["NE01", "RU02", "UR02", "DT05"]} for k in nine}}
+    painter = draw._Painter(nine, picked, "甲:1")
+    rows = {k: {code: weight for code, _part, weight in painter.table(k)[0]} for k in ("0", "3")}
+    shares = [sum(w for c, w in rows[k].items() if c in catalog.THEMES[theme]) for k, theme in (("0", "neon"), ("3", "ruin"))]
+    check("街の傾向に合う部品が大半を占め、正反対の部品は外れる", min(shares) >= catalog.THEME_SHARE - 1e-6 and "RU02" not in rows["0"] and "NE01" not in rows["3"]
+          and "UR02" not in rows["0"] and "DT05" in rows["0"], (shares, rows))
+    painter.ground()
+    placed, put_one = [], painter.try_put
+
+    def spy(spot, big, scale, taken, put, *rest):
+        count = len(put)
+        put_one(spot, big, scale, taken, put, *rest)
+        placed.extend(put[count:])
+    painter.try_put = spy
+    painter.fill()
+    beside = [code for x, y, _wide, code, _how in placed if painter.outside("0", x, y) < 60]
+    wrecks = [code for code in beside if catalog.FILL_PARTS[code]["sheet"] == "ruin"]
+    check("華やかな街のすぐ外側に、隣の廃墟の部品が入らない", len(beside) >= 5 and not wrecks, (len(beside), wrecks))
+    night = {"paper": "暗い土", "places": {k: dict(p, picture="FU0{}".format(int(k) + 1), ground="市街", water="なし") for k, p in done["places"].items()}}
+    dark = numpy.asarray(draw.make(nine, night, "甲:1")[0], float)
+    day = numpy.asarray(draw.make(nine, dict(night, paper="古びた羊皮紙"), "甲:1")[0], float)
+    check("近未来の街は、暗い紙では夜景になる", dark.mean() < day.mean() * .75 and dark.max() > 230, (dark.mean(), day.mean()))
+    check("1街だけの世界も描ける", draw.make(chain(1), choose.by_words("", chain(1)), "乙")[0].size == image.size)
+
+
+# ---- 配線
+class Ctx(BaseCtx):
+    mod_dir = MOD_DIR
+    generation = 1
+    out_dir = OUT
+
+    def state_path(self, *parts):
+        path = os.path.join(OUT, "state", *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        return path
+
+
+shutil.rmtree(OUT, ignore_errors=True)
+os.makedirs(OUT)
+root = os.path.join(OUT, "state", "world_map")
+opened, asked, drawn = [], [], []
+entry.window = types.SimpleNamespace(open_window=lambda _app, model, **kw: opened.append((model, kw)) or types.SimpleNamespace(dismiss=lambda: None))
+entry.llm = types.SimpleNamespace(create_structure=lambda _ctx, name, fields, label="": types.SimpleNamespace(name=name),
+                                  ask=lambda _ctx, name, messages, **kw: asked.append((name, kw["structure"].name)))
+
+
+class Picture(object):
+    def save(self, path, _kind):
+        with open(path, "wb") as fh_:
+            fh_.write(b"made")
+
+
+sys.modules["world_map_parts.draw"] = package.draw = types.SimpleNamespace(
+    make=lambda towns_, choice, seed: time.sleep(.2) or drawn.append(seed) or (Picture(), dict(layout.positions(towns_, seed), dark=True)))
+
+
+def settle_threads():
+    for worker in [t for t in threading.enumerate() if t.name == "world_map"]:
+        worker.join(20)
+
+
+def press():
+    del opened[:]
+    row = next(e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "地図")
+    row["on_press"](app)
+    settle_threads()
+    return opened
+
+
+app.player.current_area = live["0"]
+ctx = Ctx()
+entry.apply(ctx)
+press()
+check("初めて開くと作り始め、できたら開き直す", asked == [("mod_world_map", "WorldMapChoice")] and drawn == ["甲:1"]
+      and [bool(m["image"]) for m, _k in opened][-1:] == [True] and not ctx.errors, (opened, ctx.errors))
+model, options = opened[-1]
+check("作った地図は、位置も暗さも読める", not model["own"] and not model["busy"] and not model["unplaced"] and model["data"]["dark"])
+check("保存したのは作った絵と位置だけ", sorted(os.listdir(os.path.join(root, "甲"))) == ["made.json", "made.png"])
+press(), press()
+check("2度目からは作らない", len(asked) == len(drawn) == 1)
+options["on_remake"]()
+settle_threads()
+check("作り直すと、別の種で描く", len(asked) == 2 and drawn == ["甲:1", "甲:2"] and opened[-1][0]["image"].endswith("made.png"), drawn)
+with open(os.path.join(root, "甲", "map.png"), "wb") as fh:
+    fh.write(b"own")
+if entry.state.process_store(entry.STORE_ATTR, {}).get("view") is not None:
+    press()
+press()
+model, options = opened[-1]
+check("自分の絵があればそれを出し、何も作らない", model["own"] and model["image"].endswith("map.png") and len(asked) == len(drawn) == 2
+      and not model["busy"])
+check("自分の絵の初めの位置は、作った地図と同じ", model["data"]["towns"] == atlas.load("甲", root, atlas.MADE)["towns"] and not model["data"]["dark"])
+model["data"]["towns"]["0"]["x"] = 0.25
+options["on_save"](model["data"])
+check("位置は map.json に書き、作った地図の位置は変えない", atlas.load("甲", root, atlas.OWN)["towns"]["0"]["x"] == 0.25
+      and atlas.load("甲", root, atlas.MADE)["towns"]["0"]["x"] != 0.25)
+check("作っている間に自分の絵が置かれたら描かない",
+      entry.make("甲", root, found, "", lambda _m: None, lambda _t: None) is False and len(drawn) == 2)
+options["on_remake"]()
+settle_threads()
+check("開いている間に自分の絵が置かれたら、「作り直す」でも AI を呼ばない", len(asked) == len(drawn) == 2 and opened[-1][0]["own"])
+with open(os.path.join(root, "甲", "map.json"), "w", encoding="utf-8") as fh:
+    fh.write("{書き間違い")
+press(), press()
+model = opened[-1][0] if opened else None
+check("map.json が壊れていても画面は開き、そう伝える", model and model["own"] and model["broken"] and ctx.errors, model)
+with open(os.path.join(root, "甲", "map.json"), encoding="utf-8") as fh:
+    check("壊れた map.json を上書きしない", fh.read() == "{書き間違い")
+del ctx.errors[:]
+os.remove(os.path.join(root, "甲", "map.png"))
+with open(os.path.join(root, "甲", "made.json"), "w", encoding="utf-8") as fh:
+    fh.write("")
+press(), press()
+model, options = opened[-1]
+check("made.json が壊れていても画面は開く", not model["own"] and len(model["unplaced"]) == len(found) and not ctx.errors, ctx.errors)
+options["on_remake"]()
+settle_threads()
+check("壊れた made.json は、作り直すと直る", len(drawn) == 3 and not opened[-1][0]["unplaced"] and not ctx.errors, (drawn, ctx.errors))
+works, package.draw.make = package.draw.make, lambda *_a: time.sleep(.2) or 1 / 0
+opened[-1][1]["on_remake"]()
+settle_threads()
+model, options = opened[-1]
+check("作り直しに失敗したら、前の地図を出したままそう伝える", model["image"] and model["failed"] and not model["busy"], model)
+package.draw.make = works
+del ctx.errors[:]
+options["on_remake"]()
+with open(os.path.join(root, "甲", "map.png"), "wb") as fh:
+    fh.write(b"own")
+row = next(e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "地図")
+row["on_press"](app), row["on_press"](app)          # 作っている間に閉じて、開き直す
+count = len(opened)
+settle_threads()
+check("作っている間に自分の絵へ替えたら、作成中と出さず、終わっても開き直さない", opened[-1][0]["own"] and not opened[-1][0]["busy"] and len(opened) == count,
+      (len(opened), count))
+del asked[:]
+shutil.rmtree(os.path.join(root, "甲"))
+os.makedirs(os.path.join(root, "甲"))
+with open(os.path.join(root, "甲", "map.jpg"), "wb") as fh:
+    fh.write(b"own")
+check("自動の地図を作る前でも、自分の絵の位置は計算で並べる", set(entry.own_data("甲", root, found)["towns"]) == set(found))
+os.remove(os.path.join(root, "甲", "map.jpg"))
+package.draw.make = lambda *_a: time.sleep(.2) or 1 / 0
+press(), press()
+model = opened[-1][0] if opened else None
+check("描けなかったら、画面でそう伝えて繰り返さない", len(asked) == 1 and ctx.errors and model and model["image"] is None and not model["busy"],
+      (len(asked), model))
+app.world_dict["world_data"]["name"] = "_"
+check("世界が分からない間は行を出さない", not [e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "地図"])
+
+print("FAILED: {}".format(failures) if failures else "all ok")
+sys.exit(bool(failures))

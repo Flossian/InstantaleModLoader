@@ -1,0 +1,19 @@
+{
+  "entry": "world_map.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "World map",
+    "ja": "世界の地図を見られるようにする"
+  },
+  "description": {
+    "en": "Adds a Map row to the mod list at the bottom left. The first time you open it in a world, the AI picks pictures that suit each town and the map is drawn from them. Shows town names, roads, your location and the route to the town you pick. If you put your own picture in the world's folder, it is shown instead and nothing is generated. Japanese only.",
+    "ja": "画面左下の MOD 一覧に「地図」を足す。初めて開いたときに、AI が街ごとに合う絵を選び、それを並べて世界の地図を描く。街の名前・道・現在地・選んだ街までの道のりも表示する。自分で用意した絵を置けば、それを表示し、自動では作らない。日本語表示だけに対応する。"
+  },
+  "cost": {
+    "ja": "世界ごとに、初めて地図を開いたときと「作り直す」を押したときに、問い合わせが1回（約8,000トークン）。自分で用意した絵があれば無し",
+    "en": "1 request (roughly 8,000 tokens) per world the first time you open the map, and each time you remake it. None if you use your own picture"
+  },
+  "version": "1",
+  "author": "R01/Flossian"
+}
