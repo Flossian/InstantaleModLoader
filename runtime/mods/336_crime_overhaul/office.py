@@ -20,7 +20,7 @@
 """
 
 from instantale_modloader import (board, choices, durations, i18n, quest_clients, quest_ends, quest_generation,
-                                  rumors, ui)
+                                  rumors, state, ui)
 
 from . import common, outlaw_rules, theft, underworld
 
@@ -428,26 +428,21 @@ def install(env):
             screen.say(app, t(NO_JOB_TEXT))
             screen.when_idle(app, lambda: show_board(app), proceed_on_timeout=True, tag="underworld board")
             return
-        # 生成に種類ごとの指示を足す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
-        quest_generation.offer(env.owner, ctx, brief=underworld.brief(kind, town, broker),
-                               tag="underworld", write=write)
         screen.busy_on(app)
         screen.say(app, t(LOOKING_TEXT, broker=broker or t(BROKER_FALLBACK)))
-        before = set(ui.quest_ids(app))
-        try:
-            display_cls(app).generate_random_quest()
-        except Exception:
-            ctx.log_exc("crime incentive: generate_random_quest failed")
-        finally:
-            quest_generation.cancel(env.owner)
-        added = sorted(set(ui.quest_ids(app)) - before, key=ui.id_sort_key)
-        if not added:
+        changed = state.other_save(app)
+        # 生成に種類ごとの指示を足す（ローダの窓口。TECH.md §3.3.30）。
+        quest_id = quest_generation.make(app, env.owner, ctx, brief=underworld.brief(kind, town, broker),
+                                         tag="underworld", write=write)
+        if changed():
+            screen.busy_leave(app)
+            return
+        if quest_id is None:
             write("underworld: no quest was generated ({})".format(kind["name"]))
             screen.busy_off(app, restore=False)
             screen.say(app, t(NO_JOB_TEXT))
             screen.when_idle(app, lambda: show_board(app), proceed_on_timeout=True, tag="underworld board")
             return
-        quest_id = added[-1]
         mult = underworld.multiplier(kind, cfg.UNDERWORLD_REWARD_PCT)
         loss = underworld.scaled(kind["loss"], cfg.UNDERWORLD_LOSS_PCT)
         with worlds.lock:
@@ -469,7 +464,7 @@ def install(env):
                           town=t(TOWN_FALLBACK) if town == TOWN_FALLBACK else town,
                           broker=broker or t(BROKER_FALLBACK)))
         # 探すのはフェーズの中（生成が重い）。塗るのはフェーズが終わって手が空いてから（前の受注画面の出し方と同じ）。
-        screen.when_idle(app, lambda: show_board(app), proceed_on_timeout=True, tag="underworld board")
+        screen.when_idle(app, lambda: show_board(app), cancel_if=changed, proceed_on_timeout=True, tag="underworld board")
 
     # 生成への差し込みはローダの窓口が1枚だけ包む（裏の仕事と処刑場からの脱出が `offer` で置く。TECH.md §3.3.30）。
     quest_generation.install(ctx, write)
@@ -549,7 +544,7 @@ def install(env):
         before = ui.lawfulness_of(entry)
         loss = loss_of(job)
         lines = []
-        lowered = rumored = False
+        lowered, heard = False, None
         town = ui.area_name(app, area_id, fallback=t(TOWN_FALLBACK), limit=None)
         if covered(job):
             write("underworld: cover-up {} kept the lawfulness of {} at {}".format(fee, area_id, before))
@@ -559,7 +554,6 @@ def install(env):
                 heard = rumors.spread(app, *rumor_args(job))
                 text = COVERUP_RUMOR_TEXT if heard else COVERUP_DONE_TEXT
             else:
-                heard = None
                 text = COVERUP_DONE_TEXT if rumor_rows(app, job) is None else COVERUP_QUIET_TEXT
             write("underworld: rumor of {} in {} chance {}% roll {:.0f} -> {}".format(
                 kind["name"], area_id, pct, roll, "heard by {}".format(heard or "no one") if rumored else "quiet"))
@@ -572,7 +566,7 @@ def install(env):
             write("underworld: lawfulness of {} {} -> {}".format(area_id, before, before - loss))
             lines.append(t(JOB_DONE_TEXT, town=town, name=t(kind["name"]), before=before,
                            after=before - loss))
-        env.job_done(app, job, area_id, seen, rumored=rumored, lowered=lowered)
+        env.job_done(app, job, area_id, seen, rumored=bool(heard), lowered=lowered)
         if tithe:
             write("underworld: {} goes to the syndicate of {!r}".format(tithe, job.get("tithe_to")))
             lines.append(ui.rewrite_coins(t(TITHE_TEXT, fee=ui.money(tithe), name=job.get("tithe_to"))))

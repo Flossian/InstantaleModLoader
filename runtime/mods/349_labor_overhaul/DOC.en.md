@@ -295,12 +295,12 @@ The main settings are as follows.
 | Incident chance (%) (`出来事が起きる確率（%）`) | 30 | Per term. It does not depend on the length of one term. For illegal labor, only on terms where no danger occurred. At 0 none happen |
 | Top pay rate from ability scores (%) (`能力値による賃金の上限（%）`) | 200 | The pay when the average of the ability scores that apply is 30. At 100, ability scores have no effect |
 | Age rule (`年齢の決まり`) | ON | From age 30, a term gets longer every 5 years, and you are turned away from age 55 at the Town Office and 50 at the underworld office. The ages at the boundaries can also be changed |
-| Labor record in each town (`街ごとの労働の実績`) | ON | Each time you finish a contract, the base pay in that town goes up. The amounts of increase (short contract 2, long contract 5) and the cap (60) can also be changed |
+| Labour record in each town (`街ごとの労働の実績`) | ON | Each time you finish a contract, the base pay in that town goes up. The amounts of increase (short contract 2, long contract 5) and the cap (60) can also be changed |
 | Seniority with each employer (`雇い主ごとの勤続`) | ON | When OFF, tenure is not counted, and neither pay nor danger changes with tenure |
 | Discount at the shop you worked for (`働いた店での値引き`) | ON | A discount on the buy price according to the tenure rank |
 | Link with town events (`街の出来事との連動`) | ON | Works only when the town incidents MOD is installed |
 | Illegal labor pay at danger 1 / danger 3 (%) (`闇労働の賃金・危険度1 / 危険度3（%）`) | 200 / 400 | Danger level 2 is in between |
-| How often illegal labor goes wrong (%) (`闇労働の危険の起きやすさ（%）`) | 100 | Multiplies the chance of a danger. At 0 none happen |
+| How often illegal labour goes wrong (%) (`闇労働の危険の起きやすさ（%）`) | 100 | Multiplies the chance of a danger. At 0 none happen |
 | Base chance to avoid a risk (%) (`危険を避ける判定の基準（%）`) | 60 / 50 / 40 | Danger level 1 / 2 / 3, with an ability score of 11 |
 | Show the job list in a window (`募集をウィンドウで出す`) | ON | When OFF, you choose the job and the contract length with choice buttons |
 | Show contract progress as a strip (`契約の進みを帯で出す`) | ON | The strip during a contract |

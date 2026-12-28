@@ -229,6 +229,25 @@ def charamake_checks():
     begin_story.loading_fields["image_load_text"] = True
     stall_charamake.remember(begin_story, page)
     check("次に動き出したら理由を外す", removed == [note], removed)
+
+    page.skill_text = Field("skill")
+    del removed[:]
+    vars(sys).pop(stall_charamake._STATE_ATTR, None)
+    story = types.SimpleNamespace(loading_fields={"image_load_text": True, "skill_text": True}, dice_disabled=True)
+    page.is_image_generating = True
+    stall_charamake.remember(story, page)
+    stall_charamake.recover(app, "generate_look_thread", "why")
+    stall_charamake._state()["note"] = note
+    check("立ち絵の失敗では、同時に動いている別の欄の生成を止めない", story.loading_fields == {"image_load_text": False, "skill_text": True},
+          story.loading_fields)
+    stall_charamake.remember(story, page)
+    check("前から続いている生成の動きでは理由を外さない", not removed)
+    story.loading_fields["skill_text"] = False
+    stall_charamake.remember(story, page)
+    check("それが終わっても理由を残す", not removed)
+    story.loading_fields["skill_text"] = True
+    stall_charamake.remember(story, page)
+    check("同じ欄でも、新しく始まった生成なら外す", removed == [note], removed)
     vars(sys).pop(stall_charamake._STATE_ATTR, None)
 
 

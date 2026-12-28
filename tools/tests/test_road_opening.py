@@ -21,6 +21,7 @@ AreaMoveManager / DisplayQuestChoice / QuestStart・End・RetireManager / HUD / 
   重ねない … 委託中の道は切り拓けず（候補には残る）、道中の依頼が出ている道には払えない
   共存   … 印のキーと state のフォルダ名が他の MOD と重ならない
 """
+import copy
 import importlib.util
 import io
 import json
@@ -940,6 +941,37 @@ check("moved to the playthrough file and the old one removed", os.path.exists(OW
 check("no errors after the move", not ctx.errors, ctx.errors)
 
 # ================================================================ 踏破
+print("[踏破] 待つ間に別のセーブが開かれた")
+
+
+def load_while_generating(app, board_cls):
+    """依頼の生成を待つ間に、別のセーブが開かれた形にする（世界の実体が替わり、そちらに依頼が増える）。戻す関数を返す。"""
+    original = board_cls.generate_random_quest
+
+    def generate_random_quest(self):
+        app.world = copy.copy(app.world)
+        app.world.quests = dict(app.world.quests)
+        app.texts = []
+        return original(self)
+
+    board_cls.generate_random_quest = generate_random_quest
+    return lambda: setattr(board_cls, "generate_random_quest", original)
+
+
+module, ctx, app, classes = setup()
+open_list(app, classes)
+press(app, "新たな道を探す")
+press(app, "霧の要塞都市")
+put_back = load_while_generating(app, sys.modules["__main__"].DisplayQuestChoice)
+try:
+    press(app, "自ら切り拓く")
+finally:
+    put_back()
+check("another save: no acceptance, no text, and the busy screen is lifted",
+      app.accepted == [] and app.texts == [] and app.is_button_enabled is True, (app.accepted, app.texts, app.is_button_enabled))
+check("another save: nothing is recorded", not (state_file() or {}).get("pending"), state_file())
+check("another save: no errors", not ctx.errors, ctx.errors)
+
 print("[踏破]")
 module, ctx, app, classes = setup()
 open_list(app, classes)

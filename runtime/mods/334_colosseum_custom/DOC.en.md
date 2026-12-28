@@ -14,19 +14,19 @@ Only two settings are ON by default: the one where the receptionist announces th
 
 | Setting | Default | What changes |
 |---|---|---|
-| Strength of the first opponent (multiplier) | 1.0 | The rank of the first match. At 0.5 you start with an opponent at half |
-| Speed of growth per match (multiplier) | 1.0 | The growth when you win. 0.5 is slower, and 0 keeps the first match's rank |
+| First opponent's strength (x) | 1.0 | The rank of the first match. At 0.5 you start with an opponent at half |
+| How fast opponents grow (x) | 1.0 | The growth when you win. 0.5 is slower, and 0 keeps the first match's rank |
 | Cap on the opponent's rank | 0 (no cap) | Stops there. 70 is the game's "legendary hero or demon lord" |
-| What to match the first opponent to | Difficulty of the land | If you choose "Player level", you start with an opponent that matches your own strength (without the MOD, even a level 1 character faces rank 30) |
+| What the first opponent is based on | Difficulty of the land | If you choose "Player level", you start with an opponent that matches your own strength (without the MOD, even a level 1 character faces rank 30) |
 | First-match rank when matching the level | 1.0 | Takes effect only when you changed the setting above. How many times the level to use as the rank |
-| Prize money multiplier | 1.0 | Multiplies the original amount |
-| Addition per player level (multiplier) | 0.0 | Increases it according to your own level. At 0.02, about double at level 50 |
-| Addition per opponent rank (multiplier) | 0.0 | Make stronger opponents worth the fight |
-| Announce the opponent's rank before signing up | ON | The receptionist says something like "your next opponent is a battle-hardened veteran". If it is too heavy for your skill, a remark is added |
-| Do not end in game over when you fall (companions do not die either) | OFF | Without the MOD, falling is game over, and a fallen companion disappears. If ON, you hold on at 1 HP, admit defeat, and the match is called off on the spot (the same ending the game goes through when you withdraw. `current_phase` does not advance and no prize money is paid). A companion who falls during a match is also brought back at 1 HP whether you win or lose. You are also not made wanted for losing (see "When you lose" below) |
-| Do not become wanted for fleeing the arena | OFF | Without the MOD, if you flee on your own, the lawfulness of that land drops by 10, the same as when you fought the guards. If ON, it is restored to what it was before you signed up (see "When you lose" below) |
-| Prevent the same fighter from appearing every time | ON | Adds the names of fighters who have already appeared to the prompt (the same method `331_facility_investment` uses at its own arena) |
-| Describe matches so that no one dies | OFF | Without the MOD, descriptions are written with the same prompt wording as quest battles, so an opponent who runs out of HP may die or be brutally killed. If ON, a fallen person faints, surrenders, or otherwise withdraws (see "Match descriptions" below) |
+| Prize multiplier | 1.0 | Multiplies the original amount |
+| Bonus per character level (x) | 0.0 | Increases it according to your own level. At 0.02, about double at level 50 |
+| Bonus per rank of the opponent (x) | 0.0 | Make stronger opponents worth the fight |
+| Tell the opponent's class before signing | ON | The receptionist says something like "your next opponent is a battle-hardened veteran". If it is too heavy for your skill, a remark is added |
+| Losing a match does not end the run (companions survive too) | OFF | Without the MOD, falling is game over, and a fallen companion disappears. If ON, you hold on at 1 HP, admit defeat, and the match is called off on the spot (the same ending the game goes through when you withdraw. `current_phase` does not advance and no prize money is paid). A companion who falls during a match is also brought back at 1 HP whether you win or lose. You are also not made wanted for losing (see "When you lose" below) |
+| Fleeing the arena does not make you wanted | OFF | Without the MOD, if you flee on your own, the lawfulness of that land drops by 10, the same as when you fought the guards. If ON, it is restored to what it was before you signed up (see "When you lose" below) |
+| Stop the same fighter from returning | ON | Adds the names of fighters who have already appeared to the prompt (the same method `331_facility_investment` uses at its own arena) |
+| Nobody dies in the match narration | OFF | Without the MOD, descriptions are written with the same prompt wording as quest battles, so an opponent who runs out of HP may die or be brutally killed. If ON, a fallen person faints, surrenders, or otherwise withdraws (see "Match descriptions" below) |
 
 If the opponent's name is the same as the protagonist's or a companion's, the protagonist's attack also hits themselves.
 So regardless of the settings, one line of names is passed to the prompt that creates the opponent, and if they still overlap, the fighter is renamed to "a fighter using the name of (name)" (`〈名前〉の名を騙る闘士`).
@@ -65,7 +65,7 @@ The next battle freezing after a withdrawal is a bug in the game itself, and `10
 In the game without MODs, fleeing from the arena goes through the same ending as fighting the guards, and lowers the lawfulness of that land (in the real game, 5 escapes took it from 45 to −5, and falling below 0 made you wanted. GAME.md §2.20).
 `Do not end in game over when you fall` calls off a loss as a flight, so left as it is, being wanted would get heavier with every loss.
 It records the lawfulness of that land at the time you signed up, and if it dropped in a match that ended in flight, it restores it.
-For a match called off by losing, only `Do not end in game over when you fall` applies, and for a match where you pressed `Escape` (`逃げる`) yourself, it is restored when `Do not become wanted for fleeing the arena` is ON.
+For a match called off by losing, only `Do not end in game over when you fall` applies, and for a match where you pressed `Escape` (`逃げる`) yourself, it is restored when `Fleeing the arena does not make you wanted` is ON.
 It restores only the side that dropped, and watches for up to 10 signals that the screen has settled after the match ended (crimes committed after that are not restored).
 In a match you won, the lawfulness is not touched (winning gives +5).
 
@@ -75,7 +75,7 @@ The match text is written in two places, and both make a request to the LLM.
 The description of each move is by the battle referee (GAME.md §2.10.1), and the wrap-up after winning is the match summary (GAME.md §2.11).
 The referee's prompt does not state whether it is the arena, so without the MOD it is written in the same tone as quest battles.
 
-When `Describe matches so that no one dies` is ON, one sentence is added to the end of the prompts in these two places:
+When `Nobody dies in the match narration` is ON, one sentence is added to the end of the prompts in these two places:
 "This is a match held in front of an audience, not a fight to the death. A person who falls faints, surrenders, or otherwise withdraws.
 Do not depict death, slaughter, fatal wounds, or corpses".
 To the referee, it also attaches "This is an instruction about wording only, and the damage judgment is as usual. The game decides the outcome by HP, so

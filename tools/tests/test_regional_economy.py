@@ -594,6 +594,62 @@ def main():
         if hasattr(sys, mod.STATE_STORE_ATTR):
             delattr(sys, mod.STATE_STORE_ATTR)
 
+    print("[検品を待つ間に別のセーブが開かれた]")
+    # 答えは控えに残す（払った問い合わせを無駄にしない）。売買画面は前のセーブの品を並べるので、開かない。
+    shop_scope = ("検品の世界", "0")
+    fakes = {"_scope_of": lambda a: shop_scope, "_load_bucket": lambda *a: {}, "_record_of": lambda *a: {"id": "0"},
+             "_record_ready": lambda record: True, "_snapshot": lambda a: {"world_key": shop_scope[0], "area_id": shop_scope[1]},
+             "_item_snapshots": lambda *a: [{"content_key": "剣"}], "_unclassified": lambda st, sc, rec, items: list(items),
+             "_remember_classifications": lambda st, sc, items, got: {"剣": got[0]},
+             "_save_classifications": lambda c, st, w, name, area_id, fresh: kept.append(fresh)}
+    originals = {name: getattr(mod, name) for name in list(fakes) + ["_ask_classification"]}
+    clock = _types.ModuleType("kivy.clock")
+    clock.Clock = _types.SimpleNamespace(schedule_once=lambda fn, delay=0: fn(0), schedule_interval=lambda fn, poll: None)
+    real_kivy = {name: sys.modules.get(name) for name in ("kivy", "kivy.clock")}
+    toggle = "__main__:InstantaleApp.toggle_twin_inventory_window"
+    try:
+        sys.modules.update({"kivy": _types.ModuleType("kivy"), "kivy.clock": clock})
+        for name, fake in fakes.items():
+            setattr(mod, name, fake)
+        for label, reload_now, opens in (("そのまま", False, 1), ("別のセーブ", True, 0)):
+            if hasattr(sys, mod.STATE_STORE_ATTR):
+                delattr(sys, mod.STATE_STORE_ATTR)
+            kept, opened, asking = [], [], threading.Event()
+            shop_app = App(world(shop_scope[0], AREAS))
+            shop_app.world, shop_app.is_button_enabled, shop_app.to_display_buttons = object(), True, ["売買する"]
+            shop_app.buttons, shop_app.refresh_choice_buttons = [{"text": "売買する"}], lambda *a, **k: None
+
+            def answer(*args):
+                asking.wait(5)
+                return ["武器"]
+
+            mod._ask_classification = answer
+            trade_ctx = GenCtx()
+            mod.apply(trade_ctx)
+            before = set(threading.enumerate())
+            trade_ctx.hooks[toggle](lambda *a, **k: opened.append(a[1:]), shop_app, None, None, "店", mod.TRADE_SITUATION)
+            held = list(opened)
+            if reload_now:
+                shop_app.world = object()
+            asking.set()
+            for worker in set(threading.enumerate()) - before:
+                worker.join(5)
+            check("{}: 検品の間は売買画面を開かず、答えは控えに残す".format(label), not held and kept == [{"剣": "武器"}], (held, kept))
+            check("{}: 売買画面を{}".format(label, "開く" if opens else "開かない"), len(opened) == opens, opened)
+            check("{}: 待機表示が残らず、もう一度検品できる".format(label), shop_app.is_button_enabled is not False
+                  and not mod._store()["classification_pending"], shop_app.is_button_enabled)
+            check("{}: 例外が出ない".format(label), not trade_ctx.errors, trade_ctx.errors)
+            trade_ctx.gone = True
+    finally:
+        for name, real in originals.items():
+            setattr(mod, name, real)
+        for name, real in real_kivy.items():
+            sys.modules.pop(name, None)
+            if real is not None:
+                sys.modules[name] = real
+        if hasattr(sys, mod.STATE_STORE_ATTR):
+            delattr(sys, mod.STATE_STORE_ATTR)
+
     print("[待ちの途中で注入し直された前の世代のワーカー]")
     # 前の世代のワーカーが `jobs.get` で待っている間に注入し直しが来ると、
     # 次の世代が積んだ仕事を前の世代が取る。捨てずに待ち行列へ戻して降りる。

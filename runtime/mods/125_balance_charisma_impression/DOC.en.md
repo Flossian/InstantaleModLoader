@@ -36,7 +36,7 @@ The order it read is shown at the top of
 | --- | --- |
 | How far each NPC's taste can shift the rung | Default 1. With 0, everyone sees the same rung (only closeness has an effect). With 2 or more, the spread is larger |
 | Affection rungs needed before charm counts in full | Default 4 (= `多少の好意がある`). The top rung also appears only after reaching this. With 0, charm counts in full from the first meeting |
-| Keep the top rung (`耐え難いほど魅力的に見えている`) | Default ON. Appears only for parties who have become close. If OFF, the ceiling becomes `強い魅力を感じている` (feels a strong attraction) |
+| Keep the top rung ("irresistibly attractive") (`耐え難いほど魅力的に見えている`) | Default ON. Appears only for parties who have become close. If OFF, the ceiling becomes `強い魅力を感じている` (feels a strong attraction) |
 
 | Symptom | What to do |
 | --- | --- |

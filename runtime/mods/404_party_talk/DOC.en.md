@@ -25,7 +25,7 @@ Hana Miyabi: ...An inefficient exchange of praise. There is no correlation betwe
   The two ends can be moved in the settings. The defaults are values that do not overlap the column of choices on the left (up to 0.2) or the companion panel on the right (from 0.78)
   The game's own partner frame stays as the anchor and only its position is shifted, and frames of the same shape are added for the other companions.
   When the conversation ends, the frames disappear and the partner frame's position returns.
-  If you turn the setting "Line up the companions' portraits" OFF, the portrait switches to the person who spoke, and returns to the anchor afterward
+  If you turn the setting "Show every member's portrait side by side" OFF, the portrait switches to the person who spoke, and returns to the anchor afterward
 - If `347_conversation_expressions` is installed, the expressions on the companions' portraits also change to match their lines.
   A companion who spoke gets the expression of that line, and a companion who did not speak in that round returns to the neutral face.
   A companion with no expression portraits stays on the game's own portrait
@@ -44,11 +44,11 @@ The record is `out\party_talk.log`. In `output_data\` it remains under the name 
 
 | Setting | Meaning |
 |---|---|
-| The choice that starts the conversation (`会話開始の選択肢`) | Default "Talk with the party" |
-| The choice that ends the conversation (`会話終了の選択肢`) | Default "Finish Party Talk" |
-| Maximum participating NPCs (`参加NPC上限`) | Default 6. Counted from the top of the roster |
-| Recent conversation rounds passed to the LLM (`LLMへ渡す直近の会話数`) | Default 12 rounds (counted by the number of your statements. It does not shrink however many lines the companions have) |
-| Line up the companions' portraits (`仲間の立ち絵を並べる`) | Default ON. When OFF, the method of switching to the person who spoke |
+| Start label (`会話開始の選択肢`) | Default "Talk with the party" |
+| End label (`会話終了の選択肢`) | Default "Finish Party Talk" |
+| Max participants (`参加NPC上限`) | Default 6. Counted from the top of the roster |
+| History turns (`LLMへ渡す直近の会話数`) | Default 12 rounds (counted by the number of your statements. It does not shrink however many lines the companions have) |
+| Show every member's portrait side by side (`仲間の立ち絵を並べる`) | Default ON. When OFF, the method of switching to the person who spoke |
 | Left end / right end position of the portraits (`立ち絵の左端の位置 / 右端の位置`) | Default 0.32 / 0.68 (a ratio to the screen width. The centers of the companions at the two ends). If the people overlap the UI, move inward; if the spacing becomes too tight, move outward |
 
 ## Limitations

@@ -44,7 +44,7 @@ The settings screen is divided by the headings "OpenAI API", "Claude API", "Gemi
 | --- | --- | --- |
 | Model actually sent | `off` | Choose from the list (only models that are not in the game's list). `off` means no swap |
 | Model not in the list | empty | A model ID written here takes priority over the list |
-| Effort | `low` | `output_config.effort`. Takes effect only when swapping. When swapping to a model that cannot turn thinking off (such as Opus 5.6 and Sonnet 5.6), responses are slow unless you set it to low |
+| Reasoning effort | `low` | `output_config.effort`. Takes effect only when swapping. When swapping to a model that cannot turn thinking off (such as Opus 5.6 and Sonnet 5.6), responses are slow unless you set it to low |
 | Prompt caching | 5 minutes | Caches the part that matches the previous request for that long. 1 hour / Off. See the "Prompt caching" section |
 
 ### Gemini API

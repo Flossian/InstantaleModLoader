@@ -103,7 +103,7 @@ import threading
 import typing
 
 from instantale_modloader import arrivals, frames, i18n, items, llm, prices, shopping, twin_windows, ui
-from instantale_modloader.state import (world_filename, world_key,
+from instantale_modloader.state import (other_save, world_filename, world_key,
                                         world_key_of_dict)
 
 #: 品名の後ろに付ける印の訳（`lang/<言語>.json`。TECH.md §5.17）。
@@ -2069,6 +2069,7 @@ def apply(ctx):
         snapshot = _snapshot(app)
         if snapshot is None:
             return False
+        changed = other_save(app)
         pending_key = (scope, tuple(item.get("content_key") for item in wanted))
         with state["classification_lock"]:
             if pending_key in state["classification_pending"]:
@@ -2085,6 +2086,9 @@ def apply(ctx):
               " the trade window waits".format(len(wanted), len(snapshots)))
 
         def open_now():
+            if changed():
+                write("trade window dropped: " + changed())
+                return
             try:
                 orig(app, *call_args, **call_kwargs)
             except Exception:
@@ -2103,13 +2107,19 @@ def apply(ctx):
                 else:
                     write("classification failed;"
                           " the trade window opens without overlay")
-                _apply_trade_classifications(scope, record, snapshots)
+                if not changed():
+                    _apply_trade_classifications(scope, record, snapshots)
             except Exception:
                 ctx.log_exc("regional economy: classification continuation failed")
             finally:
                 with state["classification_lock"]:
                     state["classification_pending"].discard(pending_key)
             try:
+                if changed():
+                    # 検品を待つ間に別のセーブが開かれた。答えだけ残し、売買画面は出さない
+                    screen.busy_leave(app)
+                    write("trade window dropped: " + changed())
+                    return
                 screen.busy_off(app)
             except Exception:
                 ctx.log_exc("regional economy: could not clear the busy screen")

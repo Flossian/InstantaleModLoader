@@ -436,8 +436,8 @@ def apply(ctx):
                       "({} store(s))".format(record["quest_id"], removed))
         return journey.drop(why)
 
-    def settle(app, then):
-        screen.when_idle(app, then, settle=SETTLE, proceed_on_timeout=True,
+    def settle(app, then, cancel_if=None):
+        screen.when_idle(app, then, settle=SETTLE, cancel_if=cancel_if, proceed_on_timeout=True,
                          tag="settle")
 
     # ============================================================ 断る条件
@@ -516,9 +516,9 @@ def apply(ctx):
               .format(origin_level, target_level, difficulty,
                       DIFFICULTY_MODE, DIFFICULTY_OFFSET))
 
-        settled = False
+        settled, changed = False, state_api.other_save(app)
         try:
-            quest_id, quest = generate(app, origin_name, target_name, difficulty)
+            quest_id, quest = generate(app, origin_name, target_name, difficulty, changed)
             if quest_id is None:
                 settled = True
                 return
@@ -554,7 +554,7 @@ def apply(ctx):
             # `301_` の教訓）。
             screen.busy_off(app, restore=False)
             settle(app, lambda: open_acceptance(app, quest_id, title, target_name,
-                                                difficulty))
+                                                difficulty), changed)
             settled = True
         finally:
             if not settled:
@@ -565,7 +565,7 @@ def apply(ctx):
                 if screen.is_busy():
                     screen.busy_off(app)
 
-    def generate(app, origin_name, target_name, difficulty):
+    def generate(app, origin_name, target_name, difficulty, changed):
         """ゲーム自身の生成経路を、道中の性質を添えて呼ぶ。`(id, quest)`。
 
         **別スレッドに投げない。ここで最後までやりきる**（`301_` の教訓）。
@@ -578,35 +578,21 @@ def apply(ctx):
             return None, None
 
         state["generating"] = True
-        # 生成に道中の性質と選んだ難易度を渡す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
-        quest_generation.offer(owner, ctx, brief=road_brief(origin_name, target_name, difficulty),
-                               difficulty=difficulty, after=generated, tag="inject", write=write)
         screen.busy_on(app)
         screen.say(app, t(LOOKING_TEXT, target=shown_place(target_name)))
 
-        started = time.monotonic()
-        before = set(world.quest_ids(app))
-        try:
-            display_cls(app).generate_random_quest()
-        except Exception:
-            ctx.log_exc("road travel: generate_random_quest failed")
-            state["generating"] = False
-            quest_generation.cancel(owner)
-            screen.busy_off(app)
-            settle(app, lambda: screen.say(app, t(NO_QUEST_TEXT)))
-            return None, None
-        added = sorted(set(world.quest_ids(app)) - before, key=world.id_sort)
+        # 生成に道中の性質と選んだ難易度を渡す（ローダの窓口。TECH.md §3.3.30）。
+        quest_id = quest_generation.make(app, owner, ctx, brief=road_brief(origin_name, target_name, difficulty),
+                                         difficulty=difficulty, after=generated, tag="inject", write=write)
         state["generating"] = False
-        quest_generation.cancel(owner)
-        write("start: took {:.1f}s; new quest ids={}".format(
-            time.monotonic() - started, added))
-
-        if not added:
+        if changed():
+            screen.busy_leave(app)
+            return None, None
+        if quest_id is None:
             screen.busy_off(app)
             settle(app, lambda: screen.say(app, t(NO_QUEST_TEXT)))
             return None, None
 
-        quest_id = added[-1]
         write_difficulty(app, quest_id, difficulty, first=True)
         note_arrival(app, quest_id, target_name)
         return quest_id, world.quest_of(app, quest_id)

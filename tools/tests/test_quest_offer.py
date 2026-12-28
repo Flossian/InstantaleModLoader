@@ -870,6 +870,37 @@ check("依頼人の上書きはセーブ側（`save_data_dict['quests']`）に�
 check("雛形（`world_dict['quests']`）には書かない",
       app.world_dict["quests"] == {}, app.world_dict["quests"])
 
+# 生成を待つ間に別のセーブが開かれた（世界の実体が替わり、増えた依頼はそちらに入る）
+mod, ctx, app = setup(history=history)
+clients_path = os.path.join(ctx.state_dir, mod.CLIENTS_BASENAME)
+clients_before = io.open(clients_path, encoding="utf-8").read() if os.path.isfile(clients_path) else None
+board_cls = sys.modules["__main__"].DisplayQuestChoice
+plain_generate = board_cls.generate_random_quest
+
+
+def generate_after_load(self):
+    app.world = copy.copy(app.world)
+    app.world.quests = dict(app.world.quests)
+    app.texts = []
+    return plain_generate(self)
+
+
+board_cls.generate_random_quest = generate_after_load
+try:
+    app.refresh_choice_buttons()
+    app.on_button_press(index_of(app, "generate"))
+    clock.settle()
+finally:
+    board_cls.generate_random_quest = plain_generate
+newest = app.world.quests[max(app.world.quests, key=int)]
+check("別のセーブが開かれたら、増えた依頼の依頼人を書き換えず、控えにも足さない",
+      newest.client_name == "テスト依頼人A"
+      and (io.open(clients_path, encoding="utf-8").read() if os.path.isfile(clients_path) else None) == clients_before,
+      newest.client_name)
+check("  → 本文にも掲示板にも出さず、待機表示だけを解く",
+      app.texts == [] and app.opened_board == 0 and app.is_button_enabled is not False and not ctx.errors,
+      (app.texts, app.opened_board, ctx.errors))
+
 # 40字を超える名前の相手。依頼人の名前を切って「…」付きでセーブに書かない。
 mod_long, ctx_long, app_long = setup(history=history)
 long_client = "古き森の誓いを継ぐ者にして七つの丘を渡り歩いた放浪の吟遊詩人たる長い名のテストNPC"

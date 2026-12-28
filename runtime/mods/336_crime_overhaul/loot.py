@@ -284,12 +284,13 @@ def install(env):
                 ctx.log_exc("crime incentive: cannot restore the summary answer")
                 return raw
 
-    def note_crime(name, request):
+    def note_crime(name, request, changed):
         """要約が返った後。この行動で犯した罪を記録に書く。
 
         知れ渡り方は答えから取り、手配度が下がっていれば必ず「発覚」にする。
         `lawfulness_loss` は使わない。気づかれていない盗みでも正の値が返り、正でも手配度が下がらないことがある（GAME.md §2.20）。
         手配度を下げるのは要約の後のゲームなので、画面が整ってから見る。
+        `changed` は要約を待つ前に作った `state.other_save`。待つ間に別のセーブが開かれたら書かない。
         """
         found = crime_of(request["answer"]) if request["sent"] and isinstance(request["answer"], dict) else None
         app = ui.find_app()
@@ -297,21 +298,17 @@ def install(env):
             return
         what, target, stage, spread = found
         area_id, seen = ui.area_id_of(ui.current_area(app)), ui.party_member_ids(app)
-        playthrough = state.playthrough_key(app)
 
         def law():
             return ui.lawfulness_of(ui.area_record(getattr(app, "player", None), area_id))
         before = law()
 
         def write_down():
-            if state.playthrough_key(app) != playthrough:
-                write("crime: {!r} belongs to another playthrough ({!r}); not recorded".format(what, playthrough))
-                return
             after = law()
             found_out = frames.is_number(before) and frames.is_number(after) and after < before
             env.misdeed(app, what, stage, crimes.FOUND if found_out else spread,
                         area=area_id, target=target, seen=seen, written=True)
-        env.screen.when_idle(app, write_down, proceed_on_timeout=True, tag="misdeed")
+        env.screen.when_idle(app, write_down, cancel_if=changed, proceed_on_timeout=True, tag="misdeed")
 
     def settle(name, request, taken, result):
         """要約が返った後。規模を読んで所持金を整える。"""
@@ -371,15 +368,21 @@ def install(env):
             request = {"sent": False, "answer": None}
             previous = getattr(pending, "request", None)
             pending.request = request
+            changed = state.other_save(ui.find_app())
             try:
                 result = orig(*args, **kwargs)
             except Exception:
-                close_action()
+                if not changed():
+                    close_action()
                 raise
             finally:
                 pending.request = previous
+            if changed():
+                # 行動の控えはロードの前に閉じてある（`load_closes_action`）。いま開いているのは開いた先の行動
+                write("skip: {} {}".format(name, changed()))
+                return result
             try:
-                note_crime(name, request)
+                note_crime(name, request, changed)
             except Exception:
                 ctx.log_exc("crime incentive: cannot note the crime")
             if cfg.LOOT_ENABLED:

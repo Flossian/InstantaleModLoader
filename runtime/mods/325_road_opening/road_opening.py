@@ -112,7 +112,7 @@ import time
 
 from instantale_modloader import (arrivals, choices, durations, frames, i18n, llm, loads, quest_claims, quest_ends,
                                   quest_generation, text_filters, ui)
-from instantale_modloader.state import UNKNOWN_WORLD, WorldStore, ordered
+from instantale_modloader.state import UNKNOWN_WORLD, WorldStore, ordered, other_save
 
 #: 画面の文の訳（`lang/<言語>.json`。TECH.md §5.17）。
 t = i18n.translator(__file__)
@@ -867,8 +867,8 @@ def apply(ctx):
         return added
 
     # ------------------------------------------------------------ 画面
-    def settle(app, then):
-        screen.when_idle(app, then, settle=SETTLE, proceed_on_timeout=True, tag="settle")
+    def settle(app, then, cancel_if=None):
+        screen.when_idle(app, then, settle=SETTLE, cancel_if=cancel_if, proceed_on_timeout=True, tag="settle")
 
     def show_candidates(app):
         """候補の画面を開く（窓口 `choices` の MOD だけの画面。ボタンは `candidates_screen` が組む）。"""
@@ -1179,7 +1179,8 @@ def apply(ctx):
                   offer["hops"], difficulty, DIFFICULTY_MODE, DIFFICULTY_PER_HOP,
                   DIFFICULTY_OFFSET, offer["origin_level"], offer["target_level"]))
 
-        quest_id, quest = generate(app, origin_name, target_name, difficulty)
+        changed = other_save(app)
+        quest_id, quest = generate(app, origin_name, target_name, difficulty, changed)
         if quest_id is None:
             return
         if pending_of(app) is not None:
@@ -1199,9 +1200,9 @@ def apply(ctx):
         })
         title = ui.quest_value(quest, "quest_title", "") or ""
         screen.busy_off(app, restore=False)
-        settle(app, lambda: open_acceptance(app, quest_id, title, target_name, difficulty))
+        settle(app, lambda: open_acceptance(app, quest_id, title, target_name, difficulty), changed)
 
-    def generate(app, origin_name, target_name, difficulty):
+    def generate(app, origin_name, target_name, difficulty, changed):
         """ゲーム自身の生成経路を、道の性質を添えて呼ぶ。`(id, quest)`。ここで最後までやりきる。"""
         display_cls = ui.cls_of("DisplayQuestChoice")
         if display_cls is None:
@@ -1209,32 +1210,21 @@ def apply(ctx):
             screen.say(app, t(NO_ROAD_TEXT))
             return None, None
         state["generating"] = True
-        # 生成に道の性質と選んだ難易度を渡す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
-        quest_generation.offer(owner, ctx, brief=road_brief(origin_name, target_name, difficulty),
-                               difficulty=difficulty, after=generated, tag="inject", write=write)
         screen.busy_on(app)
         screen.say(app, t(LOOKING_TEXT, target=shown_place(target_name)))
-        started = time.monotonic()
-        before = set(ui.quest_ids(app))
+        # 生成に道の性質と選んだ難易度を渡す（ローダの窓口。TECH.md §3.3.30）。
         try:
-            display_cls(app).generate_random_quest()
-        except Exception:
-            ctx.log_exc("road opening: generate_random_quest failed")
+            quest_id = quest_generation.make(app, owner, ctx, brief=road_brief(origin_name, target_name, difficulty),
+                                             difficulty=difficulty, after=generated, tag="inject", write=write)
+        finally:
             state["generating"] = False
-            quest_generation.cancel(owner)
+        if changed():
+            screen.busy_leave(app)
+            return None, None
+        if quest_id is None:
             screen.busy_off(app)
             settle(app, lambda: screen.say(app, t(NO_QUEST_TEXT)))
             return None, None
-        added = sorted(set(ui.quest_ids(app)) - before, key=ui.id_sort_key)
-        state["generating"] = False
-        quest_generation.cancel(owner)
-        write("dungeon: took {:.1f}s; new quest ids={}".format(
-            time.monotonic() - started, added))
-        if not added:
-            screen.busy_off(app)
-            settle(app, lambda: screen.say(app, t(NO_QUEST_TEXT)))
-            return None, None
-        quest_id = added[-1]
         write_difficulty(app, quest_id, difficulty, "generated")
         note_arrival(app, quest_id, origin_name, target_name)
         return quest_id, ui.quest_of(app, quest_id)

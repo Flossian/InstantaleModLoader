@@ -7,7 +7,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 ## Rules
 
 - It is enabled per world (the "Per World" tab of the settings). In a world where it is not enabled, it does nothing
-- If you leave "Create organizations in newly created worlds" ON, 2 to 4 organizations that fit the world setting are created when the world is created, and written into the geography description and the town guide text. In that world, factions are enabled from the start. If you want to decide the organizations yourself, write them in the overview when creating the world (if `145_fix_world_overview` is installed, it stays as you wrote it)
+- If you leave "Give new worlds organizations" ON, 2 to 4 organizations that fit the world setting are created when the world is created, and written into the geography description and the town guide text. In that world, factions are enabled from the start. If you want to decide the organizations yourself, write them in the overview when creating the world (if `145_fix_world_overview` is installed, it stays as you wrote it)
 - When a world with it enabled is loaded, factions are read from the world setting and the town guide text. Only the first time it takes a little while (two requests are made to the LLM in the background)
 - In a world where the setting does not describe two or more factions (a world ruled by a single nation, or a world with no talk of factions), no factions are created
 - Factions and relations that are not written in the setting are not created
@@ -17,7 +17,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - The initial regard is decided just once after reading. For a newly started protagonist, it is decided only from their origin (background).
   For a protagonist partway through play, a base is decided from the number of achievements in that faction's towns, the days stayed, and the bounty, and it moves up or down by up to one tier depending on the content of the achievements and the background.
   For a faction that has you wanted, even with achievements it does not go above Tense, and at a lawfulness of -40 or below it is Hostile
-- If you turn ON "Create organizations in this world" in the per-world settings, organizations are also created in a world where the setting does not describe factions (only inside the faction mechanism; they do not appear in the game's quests or town guide text).
+- If you turn ON "Give this world organizations" in the per-world settings, organizations are also created in a world where the setting does not describe factions (only inside the faction mechanism; they do not appear in the game's quests or town guide text).
   Even if you turn it ON after enabling factions, they are created the next time the world is loaded. If the LLM did not answer, it tries again the next time it is loaded
 - NPCs in a faction's towns talk with an attitude according to their relationship with that faction (their stance) and the tier of how you are regarded. The stance is decided by the LLM in the background, once per town, from the person's profile (as many as the residents that have increased)
   - A member of the faction: treats you with an attitude according to the tier. If Neutral, nothing changes. Depending on the tier, they also know what you are called among that faction's people
@@ -109,8 +109,8 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 The settings are changed on the bundled screen opened from `Settings…` on the loader's settings screen.
 There are tabs for settings common to all worlds and for per-world settings, and each item appears with its default and a description.
 
-- "Enable factions" and "Create organizations in this world" are turned ON in the per-world tab (default OFF)
-- "Create organizations in newly created worlds" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
+- "Use factions" and "Give this world organizations" are turned ON in the per-world tab (default OFF)
+- "Give new worlds organizations" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
 - You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
 - You can change the probability that an assassin appears (Hostile and Tense), the share of assassins chosen from adventurers living in the world, the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move

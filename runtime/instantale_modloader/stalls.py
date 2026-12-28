@@ -120,6 +120,8 @@ CREATION_DIED_TEXT = i18n.mark("処理が途中で止まった。\n{summary}{via
 FAILED_MARK = "_instantale_llm_request_failed"
 
 _STATE_ATTR = "_instantale_stalls"
+#: 送信したスレッドに付ける、世界が替わったかを返す関数（`_world_changed`）の属性。
+_THREAD_ATTR = "_instantale_world_changed"
 _MOD_PATH = re.compile(r"[\\/](?:mods|local)[\\/](\d{3}_[^\\/]+)[\\/]")
 _THREAD_TARGET = re.compile(r"\(([^()]+)\)\s*$")
 _API_MESSAGE = re.compile(r"""['"]message['"]\s*:\s*(['"])(.+?)\1""")
@@ -316,10 +318,23 @@ def thread_target(name) -> str:
 # --------------------------------------------------------------------------
 # 送信中の呼び出しの控え
 # --------------------------------------------------------------------------
+def _world_changed():
+    """いまの世界の実体（`app.world`。読み込みのたびに作り直される）を控え、替わっていれば真を返す関数を返す。
+
+    `state.other_save` を使わないのは、待機を終えない側に倒すと画面が押せないままになるため。
+    周回の鍵が後から決まる場面で「別のセーブ」と読まないよう、実体だけを比べる。
+    """
+    world = getattr(ui.find_app(), "world", None)
+    return lambda: world is not None and getattr(ui.find_app(), "world", None) is not world
+
+
 def begin_call(manager_name):
-    state = _state()
-    token = {"manager": manager_name, "thread": threading.current_thread().name,
-             "started": time.monotonic(), "failure": None}
+    state, thread = _state(), threading.current_thread()
+    changed = _world_changed()
+    if not callable(getattr(thread, _THREAD_ATTR, None)):
+        setattr(thread, _THREAD_ATTR, changed)      # このスレッドの最初の送信の時点を残す
+    token = {"manager": manager_name, "thread": thread.name,
+             "started": time.monotonic(), "failure": None, "changed": changed}
     with state["lock"]:
         state["inflight"].append(token)
     return token
@@ -333,6 +348,14 @@ def end_call(token):
         except ValueError:
             pass
     return token.get("failure")
+
+
+def _left(manager_name):
+    """この頼みを待っている呼び出しが在り、どれも別のセーブが開かれる前の物なら真。"""
+    state = _state()
+    with state["lock"]:
+        waiting = [t.get("changed") for t in state["inflight"] if t["manager"] == manager_name]
+    return bool(waiting) and all(callable(changed) and changed() for changed in waiting)
 
 
 def claim_call(manager_name, summary):
@@ -526,6 +549,7 @@ def on_thread_crash(exc_type, exc_value, exc_traceback):
     """`report_crash` の後で呼ばれる（死んだスレッドの中）。"""
     thread = threading.current_thread().name
     target = thread_target(thread)
+    changed = getattr(threading.current_thread(), _THREAD_ATTR, None)
     tb = getattr(exc_value, "__traceback__", None) or exc_traceback
     if target in SEND_THREADS:
         on_send_crash(thread, exc_value, tb)
@@ -537,6 +561,10 @@ def on_thread_crash(exc_type, exc_value, exc_traceback):
         return
     if target in stall_charamake.THREADS:
         on_creation_crash(thread, target, exc_value, via, via_text, stall_charamake.story_of(tb))
+        return
+    if callable(changed) and changed():
+        # 応答を待つ間に別のセーブが開かれた。開いた先の本文にも待機にも触らない
+        log("stall guard: {} died after another save was loaded: {}".format(thread, summary_of(exc_value)))
         return
     if is_failed_request(exc_value):
         log("stall guard: {} stopped after the failed llm request {}".format(
@@ -599,7 +627,10 @@ def on_send_crash(thread, exc, tb):
     manager_name = values.get("manager_name") or "?"
     summary = summary_of(exc)
     log("stall guard: {} for {} died: {}".format(thread, manager_name, summary), level="WARN")
-    show(t(SEND_FAILED_TEXT, manager=manager_name, summary=summary))
+    if _left(manager_name):
+        log("stall guard: another save was loaded while waiting for {}; not shown".format(manager_name))
+    else:
+        show(t(SEND_FAILED_TEXT, manager=manager_name, summary=summary))
     request_id = values.get("request_id")
     current = values.get("current_request_id")
     if values.get("abandoned") or (current is not None and request_id is not None

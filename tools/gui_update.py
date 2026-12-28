@@ -402,6 +402,19 @@ def markdown_runs(body: str) -> list[tuple[str, tuple[str, ...]]]:
     return runs
 
 
+#: 展開で後に書くファイル（前から順に。ここに無いものは先に書く）。
+#: 途中で落ちたときに、設定画面とローダが前の版のまま揃って動き、版の表示も前のままで「更新」が出るようにする。
+#: アセットの指紋を先に書いて落ちると、絵と辞書が古いまま指紋だけ新しくなり、次の更新から lite が選ばれて直らない。
+WRITE_LAST = ("tools/", "runtime/instantale_modloader/", "runtime/instantale_modloader/__init__.py", "runtime/assets.json")
+
+
+def _write_rank(filename: str) -> int:
+    """zip の要素を書く順（小さいほど先）。"""
+    path = filename.partition("/")[2]
+    return max([i + 1 for i, last in enumerate(WRITE_LAST)
+                if path == last or last.endswith("/") and path.startswith(last)], default=0)
+
+
 def extract_release(zip_path: str, dest: str = ROOT) -> int:
     """Release の zip（full か lite）を dest へ上書き展開して、書いたファイルの数を返す。
 
@@ -425,25 +438,26 @@ def extract_release(zip_path: str, dest: str = ROOT) -> int:
     # 配布物の `load_order.json` は上書きされるので、手元の入切と足した MOD を先に控える。
     # 控えはファイルにも置く。展開が途中で落ちると `load_order.json` は新しい版に替わっているので、
     # やり直したときにそれを「前の版」と読むと、入切と足した MOD が戻らない。
+    # 使うのは同じ zip のやり直しだけ。別の版の更新では、その後に変えた入切を古い控えで戻してしまう。
     order_file = os.path.join(base, "runtime", "mods", ml.ORDER_NAME)
     carried = os.path.join(base, "out", UPDATE_ORDER_NAME)
-    old_order = _read_order(carried)
-    if old_order is None:
-        old_order = _read_order(order_file)
     with zipfile.ZipFile(zip_path) as z:
         # 壊れた要素は書き始める前に見つける（途中で落ちると新旧が混ざる）。
         broken = z.testzip()
         if broken is not None:
             raise RuntimeError("zip の中身が壊れています: {}".format(broken))
-        if old_order is not None and not os.path.isfile(carried):
-            os.makedirs(os.path.dirname(carried), exist_ok=True)
-            if not ml.write_json(carried, old_order, indent=2):
-                raise OSError("cannot write {}".format(carried))
-        # アセットの指紋（`runtime/assets.json`）は最後に書く。
-        # 先に書いて途中で落ちると、絵と辞書が古いまま指紋だけ新しくなり、次の更新から lite が選ばれて直らない。
-        members = sorted(z.infolist(),
-                         key=lambda i: i.filename.split("/")[1:] == ["runtime", "assets.json"])
-        for info in members:
+        # zip の頭一段（`InstantaleModLoader-<ver>`）を、どの版の控えかの印にする
+        package = next((info.filename.split("/")[0] for info in z.infolist()), "")
+        left = _read_json(carried)
+        retry = isinstance(left, dict) and left.get("package") == package
+        old_order = _read_order(carried) if retry else None
+        if old_order is None:
+            old_order = _read_order(order_file)
+            if old_order is not None:
+                os.makedirs(os.path.dirname(carried), exist_ok=True)
+                if not ml.write_json(carried, dict(old_order, package=package), indent=2):
+                    raise OSError("cannot write {}".format(carried))
+        for info in sorted(z.infolist(), key=lambda i: _write_rank(i.filename)):
             parts = info.filename.split("/")[1:]
             if info.is_dir() or not parts or ".." in parts:
                 continue
@@ -466,7 +480,7 @@ def extract_release(zip_path: str, dest: str = ROOT) -> int:
     return count
 
 
-#: 更新の展開の前に控える順序ファイルの写し（`out\` の下）。展開を終えたら消す。
+#: 更新の展開の前に控える順序ファイルの写し（`out\` の下。`package` は展開していた zip）。展開を終えたら消す。
 UPDATE_ORDER_NAME = "update_order.json"
 
 def _read_order(path: str):

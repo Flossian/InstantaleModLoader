@@ -163,7 +163,7 @@ In the menu's "Your facilities" (`持っている施設`), you can see the takin
 
 ## The houses and facilities list
 
-Press the MOD button (the gear) at the lower left of the screen to open the list of MOD features, and choose "Houses & facilities" (`家と施設`) to see the facilities you funded from anywhere at once.
+Press the MOD button (the gear) at the lower left of the screen to open the list of MOD features, and choose "Houses and Facilities" (`家と施設`) to see the facilities you funded from anywhere at once.
 If `330_real_estate` is also installed, houses are shown on the left and facilities on the right.
 When there are only facilities, the window's width is used as two columns, filled in order from the left column. If they do not fit, the right column scrolls.
 
@@ -176,7 +176,7 @@ Facility cards are sorted by how close the takings are to the storage limit.
 - When the storage limit is reached, a red gauge and a warning line ("Takings have reached the storage limit. No more can be held until you go and collect them.")
 
 The field at the top of the window also shows the total takings you can collect.
-When the takings reach the storage limit, a red dot is attached to the upper right of the button and to the "Houses & facilities" row (it disappears when you select the row).
+When the takings reach the storage limit, a red dot is attached to the upper right of the button and to the "Houses and Facilities" row (it disappears when you select the row).
 The window is for viewing only, and you collect takings by visiting the building as before.
 
 The collected amount has been counted since version 45.
@@ -224,9 +224,9 @@ The five shared items are on the same screen. They apply in every world (there a
 | Construction cost per type (6 items) | The default is the same as the table. The amount when building at Basic in a town, and the grade, the town size, and the multiplier below are applied on top |
 | Daily takings per type (6 items) | The default is the same as the table. Likewise the amount for Basic in a town |
 | Smallest size per type (6 items) | The default is the same as the table (village / town). If you lower it, an arena can be built in a village too |
-| Construction cost multiplier (%) | Default 100. Multiplies the amounts above |
-| Takings multiplier (%) | Default 100 |
-| Takings storage limit (days) | Default 360. Until you go and collect, no more than this can be held |
+| Construction cost (%) | Default 100. Multiplies the amounts above |
+| Takings (%) | Default 100 |
+| Days of takings the keeper holds | Default 360. Until you go and collect, no more than this can be held |
 | Room for "Stay for free" | Default Private Room. Choose from the same room names as the game's inns |
 
 ## Troubleshooting
@@ -241,8 +241,8 @@ The five shared items are on the same screen. They apply in every world (there a
 | Takings do not increase | Days have not advanced (no travel and no stay), or the takings storage limit has been reached |
 | The inn fee was deducted with `Stay for free` | The inn fee is added first and then made to be deducted. If there is no `stay: prepaid` in the log, it was not added. If `WARN stay: ... corrected` appears, the amount added and the amount the game deducted do not match (when the game did not deduct, the added amount is deducted back). When more than the prepayment was deducted, it is not refunded and only a `leaving it alone` line is left (so that amounts deducted by other MODs while the calendar advanced during the stay, like the rent of `330_`, are not swept in) |
 | `Stay overnight` appears at your own inn | It should not. If it does, the log should have no `modfacility: ... hides` line, meaning the declaration to hide it is not working. `Stay overnight` at other people's inns still appears as before |
-| "Houses & facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
-| The facility column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the facilities side could not be built` in `out\modloader.log` |
+| "Houses and Facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
+| The facility column of "Houses and Facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the facilities side could not be built` in `out\modloader.log` |
 | The red dot did not appear even though the storage limit was reached | The `full:` line in the same log. The dot is checked when the choices are rebuilt (when the screen returns after travel or a stay) and when loading a save finishes |
 | You want to redo the ledger | Delete `state\facility_investment\<世界名×主人公名>.json`. The buildings and keepers disappear when you load again (the loader's records do not go through `unregister`, so also delete the same-named files in `state\modfacility\` and `state\modnpc\`) |
 

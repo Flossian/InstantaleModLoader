@@ -90,7 +90,7 @@ The sheet expands to the left, up and down, and the right side stops where it do
 | --- | --- |
 | Panel left edge / right edge | A fraction of the window width (default 0.02 / 0.645). The left edge lines up with the status panel at the bottom of the screen, and the right edge is in front of the portrait |
 | Panel top edge / bottom edge | A fraction of the window height, measured from the top (default 0.03 / 0.65). The bottom edge is in front of the info panel at the bottom of the screen |
-| Most areas listed under the lawfulness | Default 24. Areas that do not fit in the box are not listed (the hover window shows them all) |
+| Most areas listed under the wanted level | Default 24. Areas that do not fit in the box are not listed (the hover window shows them all) |
 
 The game resets the dimensions every time it opens the character sheet, so this MOD reapplies them right after every opening.
 The same goes when you resize the window.

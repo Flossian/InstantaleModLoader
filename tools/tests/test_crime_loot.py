@@ -6,6 +6,7 @@
   閉じ忘れ … 要約まで届かずに開いたままの行動を、店に入るとき・ロードのときに閉じる
              （行動の始めの所持金を次の行動へ持ち越さない）
   閉じた後 … 閉じている行動には何もしない（行を書かない）
+  別セーブ … 要約を待つ間に別のセーブが開かれたら、罪も所持金も開いた先に書かない
   欠けた欄 … 判定を書かなかった要約は「不法に得ていない」で埋めて1回で受け取り、所持金に触らない
 """
 import importlib
@@ -158,6 +159,50 @@ try:
               got == {"summary": "財布をすった", "lawfulness_loss": 0} and len(sent) == 1
               and loot.SCALE_FIELD in sent[0].model_fields, (got, len(sent), lines))
         check("所持金に触らない", app.gold == 1000 and not any(line.startswith("loot:") for line in lines), lines)
+
+        print("別のセーブ")
+        written, waiting = [], []
+        env.screen = types.SimpleNamespace(when_idle=lambda app, then, cancel_if=None, **k: waiting.append((then, cancel_if)))
+        env.misdeed = lambda a, what, stage, spread, **k: written.append((what, k["area"], k["seen"]))
+        names = ("current_area", "area_id_of", "party_member_ids", "area_record", "lawfulness_of")
+        real = {name: getattr(ui, name) for name in names}
+        for name, fake in zip(names, (lambda a: a.area, lambda area: area, lambda a: list(a.party),
+                                      lambda player, area: None, lambda record: None)):
+            setattr(ui, name, fake)
+        app.world, app.area, app.party = object(), "5", ["11"]
+        # 額の決め方はここで見ない（規模0 = 不法に得ていない）
+        stolen = {"summary": "財布をすった", "lawfulness_loss": 0, loot.SCALE_FIELD: 0, loot.CRIME_FIELD: "すり",
+                  loot.TARGET_FIELD: "店主", loot.LEVEL_FIELD: 2, loot.NOTICED_FIELD: 0}
+
+        def load_another():
+            app.world, app.area, app.party, app.gold = object(), "9", ["77"], 5000
+
+        def steal(during=None, after=None):
+            app.world, app.area, app.party, app.gold = object(), "5", ["11"], 1000
+            del written[:], waiting[:], lines[:]
+            facilitator(lambda *a, **k: {"process": []})
+
+            def answer(manager_name, message, structure):
+                if during is not None:
+                    during()
+                return dict(stolen)
+            summarizer(lambda *a, **k: ctx.hooks[loot.SEND_TARGET](answer, "summary", message, Summary))
+            if after is not None:
+                after()
+            for then, cancel_if in waiting:
+                if not cancel_if():
+                    then()
+        try:
+            steal()
+            check("そのままなら、罪を今いる土地と同行者で書く", written == [("すり", "5", ["11"])], (written, lines))
+            steal(during=load_another)
+            check("要約を待つ間に別のセーブが開かれたら、罪も所持金も書かない",
+                  not written and app.gold == 5000 and any(line.startswith("skip:") for line in lines), (written, app.gold, lines))
+            steal(after=load_another)
+            check("要約の後、手が空くのを待つ間に開かれても書かない", not written, written)
+        finally:
+            for name, fn in real.items():
+                setattr(ui, name, fn)
     finally:
         if saved_pydantic is None:
             del sys.modules["pydantic"]

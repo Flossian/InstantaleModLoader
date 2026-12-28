@@ -759,10 +759,6 @@ def apply(ctx):
 
     def make_quest(app, event_id):
         """この街の掲示板に、出来事を片付ける依頼を1つ作らせる。作れたら id。"""
-        display_cls = ui.cls_of("DisplayQuestChoice")
-        if display_cls is None:
-            write("WARN quest: DisplayQuestChoice is not available")
-            return None
         with worlds.lock:
             key, bucket = ledger(app)
             event = incidents.event_by_id(bucket, event_id)
@@ -781,20 +777,11 @@ def apply(ctx):
             brief = t(BRIEF, _lang=code, name=prompt_name(event), stage=stage_name(event), what=what,
                       quest=prompt_line(quest.rstrip("。").rstrip(t(PERIOD, _ctx="文の終わり", _lang=code))))
         # 待機の表示と押下の止め方は呼ぶ側（`board`）。掲示板の `execute` ではゲームは旗を下ろさない（VERIFICATION.md §3.97）
-        # 生成に出来事の説明を足す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
-        quest_generation.offer(OWNER, ctx, brief=brief, tag="quest", write=write)
-        before = set(ui.quest_ids(app))
-        try:
-            display_cls(app).generate_random_quest()
-        except Exception:
-            ctx.log_exc("town incidents: generate_random_quest failed")
-        finally:
-            quest_generation.cancel(OWNER)
-        added = sorted(set(ui.quest_ids(app)) - before, key=ui.id_sort_key)
-        if not added:
+        # 生成に出来事の説明を足す（ローダの窓口。TECH.md §3.3.30）。
+        quest_id = quest_generation.make(app, OWNER, ctx, brief=brief, tag="quest", write=write)
+        if quest_id is None:
             write("quest: no quest was generated for #{}".format(event_id))
             return None
-        quest_id = added[-1]
         with worlds.lock:
             key, bucket = ledger(app)
             event = incidents.event_by_id(bucket, event_id)
@@ -834,7 +821,14 @@ def apply(ctx):
                     if getattr(app, "is_button_enabled", True) is not False:
                         screen.busy_on(app)
                         busy = True
+                    changed = loader_state.other_save(app)
                     made = make_quest(app, target)
+                    if changed():
+                        # 作らせる間に別のセーブが開かれた。開いた先に掲示板を出さない
+                        if busy:
+                            busy = False
+                            screen.busy_leave(app)
+                        return None
                     if made is not None:
                         # 作らせた回は、この掲示板の続き（`orig`）を呼ばず、手が空いてから開き直す。
                         # 選択肢は塗らずに解く（開き直した掲示板が塗る。塗ると一瞬だけ前の画面が見える）
@@ -843,7 +837,7 @@ def apply(ctx):
                         screen.say(app, t(BOARD_TEXT, name=name))
                         reopen = getattr(self, "__class__", None)
                         choice = frames.arg(args, kwargs, "choice_text", 0, "")
-                        screen.when_idle(app, lambda: app.process_choice(reopen(app), choice),
+                        screen.when_idle(app, lambda: app.process_choice(reopen(app), choice), cancel_if=changed,
                                          proceed_on_timeout=True, tag="town incidents board")
                         return None
         except Exception:

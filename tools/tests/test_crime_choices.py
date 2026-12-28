@@ -538,7 +538,14 @@ try:
     rumors.reset()
     check("聞く MOD が居なければ前の文のまま", loader_board.notes(app, "108") is not None
           and office.underworld.prompt_name(office.underworld.KIND_BY_KEY["smuggling"], "en") != "密輸")
-    for quest_id in ("107", "108", "109"):
+    # 噂になる回でも、受け取る MOD が誰も居なければ、噂の罪にも「噂が流れた」にもしない
+    env.job_done = lambda a, job, area_id, seen, **kw: marks.append((kw["rumored"], kw["lowered"]))
+    app.world.quests["110"] = board_quest("110")
+    bucket["underworld"]["110"] = {"kind": "robbery", "area": "6", "mult": 8.0, "loss": 20, "client": "1", "coverup": True}
+    finish("110")
+    check("噂を受け取った街が無ければ、秘密の罪のまま", marks[-1] == (False, False)
+          and not any("噂が流れた" in line for line in said[-1:]), (marks, said[-1:]))
+    for quest_id in ("107", "108", "109", "110"):
         app.world.quests.pop(quest_id)
 
     bucket.pop("underworld_done")
@@ -560,6 +567,104 @@ finally:
     with worlds.lock:
         for name in ("underworld", "underworld_done", "underworld_coverup", common.PAST_KEY):
             bucket.pop(name, None)
+
+# ================================================================ 待つ間に別のセーブ
+print("[別のセーブ] ゲームが依頼を作る間に、別のセーブが開かれた")
+rescue = importlib.import_module(package.__name__ + ".rescue")
+HERE_SAVE, HERE_WORLD = app.save_data_dict, getattr(app, "world_dict", None)
+
+
+class SlowBoard:
+    """依頼の生成。待つ間に、同じ番号の依頼を持つ別のセーブが開かれ、増えたように見える。"""
+
+    def __init__(self, a):
+        self.app = a
+
+    def generate_random_quest(self):
+        if swap["on"]:
+            app.world, app.world_dict = World(), {"world_data": {"world_name": "別の世界"}}
+            app.save_data_dict = {"player_data": {"name": "別の主人公"}, "world_data": {"world_name": "別の世界"}}
+        app.world.quests = dict(getattr(app.world, "quests", None) or {}, **{"31": board_quest("31", client_name="誰か")})
+
+
+def reopen():
+    app.world, app.world_dict, app.save_data_dict = World(), HERE_WORLD, HERE_SAVE
+    choices._store()["opened"].clear()
+    app.world.quests = {}
+
+
+swap, left, begun, spoke = {"on": True}, [], [], []
+patched = {"cls_of": lambda name, _real=ui.cls_of: {"DisplayQuestChoice": SlowBoard,
+                                                    "QuestStartManager": lambda a, kind, qid: qid}.get(name) or _real(name),
+           "quest_of": lambda a, qid: a.world.quests.get(str(qid)), "quest_ids": lambda a: list(a.world.quests)}
+kept = {name: getattr(ui, name) for name in patched}
+screens = {"busy_leave": lambda a: left.append(1), "busy_on": lambda a: None, "busy_off": lambda a, **k: None,
+           "say": lambda a, line: spoke.append(line), "run_phase": lambda a, text, fn, *args, **k: fn(a, *args),
+           "when_idle": lambda a, fn, cancel_if=None, **k: None if cancel_if and cancel_if() else fn(),
+           "start_phase": lambda a, phase, text, **k: begun.append(phase) or True}
+kept_screen = {name: getattr(env.screen, name) for name in screens}
+unlocked, office.underworld.unlocked = office.underworld.unlocked, lambda weight, pct: [office.underworld.KINDS[0]]
+rescuer, rescue.rescuer_of = rescue.rescuer_of, lambda a, name: ("1", "恩人", 90)
+
+
+def opened_bucket():
+    with worlds.lock:
+        return worlds.load(worlds.playthrough(app))
+
+
+def search():
+    app.player.location = facility
+    app.buttons = [dict(board), dict(leave)]
+    app.refresh_choice_buttons()
+    if office.SEARCH_LABEL not in texts(app):       # 前の回の一覧が開いたままなら、読み直しても一覧に戻る
+        app.press(0)
+        FakeClock.tick()
+    app.press(index_of(app, office.SEARCH_LABEL))
+    FakeClock.tick()
+
+
+def escape():
+    app.player.location = None
+    app.buttons = [{"text": "嫌だ！", "spec": Spec(rescue.DEATH_SPEC)}]
+    app.refresh_choice_buttons()
+    app.press(index_of(app, "恩人") if any(t.startswith("恩人") for t in texts(app)) else len(app.buttons) - 1)
+    FakeClock.tick()
+
+
+try:
+    for name, fake in patched.items():
+        setattr(ui, name, fake)
+    for name, fake in screens.items():
+        setattr(env.screen, name, fake)
+    for label, act, field in (("裏の仕事", search, "underworld"), ("処刑場からの脱出", escape, "rescue")):
+        swap["on"] = False
+        reopen()
+        del left[:]
+        opened_bucket().pop(field, None)
+        act()
+        check(label + ": そのままなら控えに書く", "31" in str(opened_bucket().get(field)) and not left, (opened_bucket(), left, ctx.errors))
+        swap["on"] = True
+        reopen()
+        del left[:]
+        home = opened_bucket()
+        home.pop(field, None)
+        home.pop("custody", None)
+        del begun[:], spoke[:]
+        act()
+        said_after = [line for line in spoke if "31" in line]
+        check(label + ": 開いた先の控えにも前の周回にも書かず、待機だけを解く",
+              worlds.playthrough(app).endswith("別の主人公") and opened_bucket() is not home and not opened_bucket().get(field) and not home.get(field)
+              and left == [1] and not begun and not said_after, (opened_bucket(), home, left, begun, spoke))
+        check(label + ": 前の周回に牢の中の印を残さない", not home.get("custody") and not opened_bucket().get("custody"), home)
+finally:
+    office.underworld.unlocked, rescue.rescuer_of = unlocked, rescuer
+    for name, fn in kept_screen.items():
+        setattr(env.screen, name, fn)
+    for name, fn in kept.items():
+        setattr(ui, name, fn)
+    reopen()
+    app.world.areas = {}
+check("例外が無い（別のセーブ）", not ctx.errors, ctx.errors)
 
 # ================================================================ 前の版
 print("[前の版] セーブから戻った前の版の印")

@@ -762,7 +762,7 @@ def run():
           module.area_fame({"achievements": 2, "difficulties": []}) == 0)
     check("ストーリークエストは2倍",
           module.area_fame({"story_difficulties": [25]}) == 50)
-    check("闘技場は破った相手の格ごとに、同じ格の依頼の ¼ で数える",
+    check("闘技場は破った相手の格ごとに、同じ格の依頼の4分の1で数える",
           module.area_fame({"arena_ranks": [30, 44]}) == 28)
     check("闘技場の相手の格は 70 で頭打ち（その上の1勝は 49）",
           module.area_fame({"arena_ranks": [70]}) == 49

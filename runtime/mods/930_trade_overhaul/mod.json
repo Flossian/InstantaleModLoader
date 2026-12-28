@@ -23,7 +23,8 @@
     "HAGGLE_MAX": {
       "type": "int", "default": 25, "min": 0, "max": 50,
       "label": {"ja": "値切りで動かせる額の上限（%）", "en": "Most a haggle can move the price (%)"},
-      "note": {"ja": "台に載せた品の額の合計に対する割合。0 で値切りなし", "en": "Share of the total of the goods on the trays. 0 turns haggling off"}
+      "note": {"ja": "台に載せた品の額の合計に対する割合。0 で値切りなし", "en": "Share of the total of the goods on the trays. 0 turns haggling off"},
+      "cost": {"ja": "0 でなければ、値切りを持ちかけるたびに、問い合わせが1回（約2,000トークン）", "en": "unless 0, 1 request (roughly 2,000 tokens) each time you haggle"}
     },
     "SEEK_ENABLED": {
       "type": "bool",

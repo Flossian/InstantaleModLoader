@@ -9,9 +9,9 @@ Each feature can be turned OFF individually in the settings.
 | Theft earnings | Adjusts the amount from theft in a free action, using the reward of a quest in that land as a guide |
 | Shops cower and lower prices | In shops in a land where you are wanted, buy prices go down and sell prices go up. Shopkeepers who are close to you do not cower |
 | Statute of limitations | The lawfulness of lands you are away from returns to normal over time |
-| Clear a bounty at the office | At the office of a land where you are wanted, paying a fine clears the bounty in that land |
+| Pay off your bounty at the office | At the office of a land where you are wanted, paying a fine clears the bounty in that land |
 | Bounty hunters | While you are wanted, bounty hunters come after you across lands. Defeating them gets you an advance on the bounty. Guild adventurers and former companions may come too |
-| No guards or bounty hunters at underworld offices | Even while wanted, guards do not spot you when you enter an underworld office. Bounty hunters do not come inside either |
+| No guards or hunters in the underworld office | Even while wanted, guards do not spot you when you enter an underworld office. Bounty hunters do not come inside either |
 | Steal in shops | You can steal a shop's goods on the trade screen. Stolen goods cannot be sold at the shop you stole them from, and sell for half at other shops |
 | Fence | At an underworld office, you can sell stolen goods for 70% of the regular price |
 | Underworld jobs | Take underworld jobs paying 5 to 10 times as much from the `Underground Request Board` (`裏の依頼掲示板`) at an underworld office |
@@ -83,7 +83,7 @@ If you have shaken off the hunters or the setting makes hunters not come, it doe
 | -170 in one land only | -160 → ... → stops at -40 |
 | -30 where you are, -30 in a land you left | The land you left stops at -10 (total 40) |
 
-## Clear a bounty at the office
+## Pay off your bounty at the office
 
 If you are wanted in that land (the lawfulness is below 0), `Pay off your bounty by paying the fine` (`罰金を納めて手配を解く`) appears among the office's choices.
 When you press it, it shows the amount and asks for confirmation, and if you pay, the lawfulness of that land returns to normal (10).
@@ -168,7 +168,7 @@ Accept the challenge / Talk them out of it / Pay more than the bounty (9,436G)
 - If you lose, it is game over. However, each former companion leaves once without finishing you off
 - Whether your companions fight beside you, leave, or take the other side follows "Companion reactions"
 
-## No guards or bounty hunters at underworld offices
+## No guards or hunters in the underworld office
 
 In the game without MODs, every time you enter a facility in a land where you are wanted, a guard may spot you, and the underworld office is no exception.
 With this feature, you are not spotted by guards when entering an underworld office.

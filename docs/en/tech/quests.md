@@ -128,6 +128,8 @@ quest_generation.install(ctx, write)            # a MOD that uses offer calls th
 # Applied only to the next generation. Register right before calling the generation, and cancel when the call ends (even on failure)
 quest_generation.offer(owner, ctx, brief="…", difficulty=12, rewrite=None, after=fn, tag="road", write=write)
 quest_generation.cancel(owner)
+# Has the game generate one quest and returns the id of the added quest (offer and cancel are done inside)
+quest_id = quest_generation.make(app, owner, ctx, brief="…", difficulty=12, after=fn, tag="road", write=write)
 # Applied to every generation. Register inside apply(), and decide whether to change anything by looking at the arguments each time
 quest_generation.on(owner, ctx, rewrite, write=write)
 rewrite(request)    # request.get(name) / request.set(name, value)
@@ -147,6 +149,8 @@ The order of application in one generation is as follows.
 The processing that hides fields is applied first, so `brief` is not lost.
 `difficulty` is applied after the addition, so it matches the difficulty shown on the screen.
 
+- `make` waits for the LLM's answer, so call it from the thread of an action's `execute`. It returns None when the generation fails, when no quest was added, and when another save data was loaded while waiting (1.25.0)
+- The caller of `make` also creates `state.other_save(app)` before the call. If it returns a reason, leave with `Screen.busy_leave(app)` without recording or showing anything ([§5.4](state.md))
 - `offer` is one per registering MOD (`owner`), and its registration is removed once applied. One older than `ttl` seconds (default 300) is discarded without being applied, and one line is written to the log
 - `difficulty` must be an int. Otherwise it is ignored with a WARN and only the instruction is applied
 - Arguments are passed in the form they were received (positional or keyword), and arguments that were not passed are not added (the default of `frames.replace_arg`)
@@ -155,4 +159,4 @@ The processing that hides fields is applied first, so `brief` is not lost.
 
 The test is `test_quest_generation.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=a23d1b6640 -->
+<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=eba4a2c851 -->

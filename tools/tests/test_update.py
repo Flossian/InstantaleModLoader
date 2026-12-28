@@ -192,12 +192,65 @@ with tempfile.TemporaryDirectory() as tmp:
         json.dump({"order": ["100_a"], "disabled": []}, f)
     os.makedirs(os.path.join(dest, "out"), exist_ok=True)
     with open(os.path.join(dest, "out", gui.UPDATE_ORDER_NAME), "w") as f:
-        json.dump({"order": ["100_a", "905_mine"], "disabled": ["905_mine"]}, f)
+        json.dump({"order": ["100_a", "905_mine"], "disabled": ["905_mine"],
+                   "package": "InstantaleModLoader-9.9.9"}, f)
     gui.extract_release(z, dest)
     with open(os.path.join(mods, "load_order.json"), encoding="utf-8") as f:
         carried = json.load(f)
     assert carried == {"order": ["100_a", "905_mine"], "disabled": ["905_mine"]}, carried
     assert not os.path.exists(os.path.join(dest, "out", gui.UPDATE_ORDER_NAME))
+
+    # 別の版の更新で残った控え（印の無い前の版の控えも）は使わない。その後に変えた入切が古い控えで戻ってしまう
+    for package in ({"package": "InstantaleModLoader-9.9.8"}, {}):
+        with open(os.path.join(mods, "load_order.json"), "w") as f:
+            json.dump({"order": ["100_a", "905_mine"], "disabled": []}, f)
+        with open(os.path.join(dest, "out", gui.UPDATE_ORDER_NAME), "w") as f:
+            json.dump(dict({"order": ["100_a", "905_mine"], "disabled": ["905_mine"]}, **package), f)
+        gui.extract_release(z, dest)
+        with open(os.path.join(mods, "load_order.json"), encoding="utf-8") as f:
+            carried = json.load(f)
+        assert carried == {"order": ["100_a", "905_mine"], "disabled": []}, (package, carried)
+        assert not os.path.exists(os.path.join(dest, "out", gui.UPDATE_ORDER_NAME))
+
+# 途中で落ちても、設定画面とローダは前の版のまま残る（版の表示も前のままで「更新」が出る）。
+# 書く順は、それ以外 → tools → ローダ → ローダの __init__.py → アセットの指紋。
+with tempfile.TemporaryDirectory() as tmp:
+    late = ["tools/gui.py", "runtime/instantale_modloader/ui.py", "runtime/instantale_modloader/__init__.py",
+            "runtime/assets.json"]
+    first = ["runtime/mods/100_a/mod.json", "zz_last.txt"]
+    z = os.path.join(tmp, "full.zip")
+    with zipfile.ZipFile(z, "w") as f:
+        for name in reversed(first + late):
+            f.writestr("InstantaleModLoader-9.9.9/" + name, "new")
+    dest = os.path.join(tmp, "dest")
+    for name in first + late:
+        os.makedirs(os.path.dirname(os.path.join(dest, name)), exist_ok=True)
+        with open(os.path.join(dest, name), "w") as f:
+            f.write("old")
+
+    def state_of():
+        return [name for name in first + late if open(os.path.join(dest, name)).read() == "new"]
+
+    # 「書けない」ファイルを1つ作る（同じ名前のフォルダ）。それより後のものは前の版のまま
+    for blocked, expected in ((late[0], set(first)), (late[2], set(first + late[:2]))):
+        for name in first + late:
+            with open(os.path.join(dest, name), "w") as f:
+                f.write("old")
+        path = os.path.join(dest, blocked)
+        os.remove(path)
+        os.makedirs(path)
+        try:
+            gui.extract_release(z, dest)
+        except OSError:
+            pass
+        else:
+            raise AssertionError("書けないファイルが在るのに通った")
+        os.rmdir(path)
+        with open(path, "w") as f:
+            f.write("old")
+        assert set(state_of()) == expected, (blocked, state_of())
+    gui.extract_release(z, dest)
+    assert state_of() == first + late
 
 # 改名した MOD の古いフォルダは消し、切っていたら新しい名前も切る（一覧に2つ並ばない）。
 with tempfile.TemporaryDirectory() as tmp:

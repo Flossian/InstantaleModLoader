@@ -5,9 +5,9 @@ This MOD changes three things about how companions leave.
 
 | Feature | What changes |
 | --- | --- |
-| Do not disband when a quest ends | Even when you clear a quest, the companions keep traveling with you. A note that they stayed appears in place of the leaving text |
-| Part ways with a companion in conversation | "Part ways here" (`ここで別れる`) appears in a conversation with a companion. After a confirmation, the conversation closes and then you part ways |
-| Leave former companions where you can meet them | If you part ways in the land where you hired them, they stay at the place where you hired them. If you part ways in another land, they stay at the guild of the current town |
+| Keep the party after a quest | Even when you clear a quest, the companions keep traveling with you. A note that they stayed appears in place of the leaving text |
+| Part ways in conversation | "Part ways here" (`ここで別れる`) appears in a conversation with a companion. After a confirmation, the conversation closes and then you part ways |
+| Leave former members where you can find them | If you part ways in the land where you hired them, they stay at the place where you hired them. If you part ways in another land, they stay at the guild of the current town |
 
 You no longer need to hire them again, so the game balance that assumed disbanding changes.
 To remove just one companion, use "Part ways here" in conversation.

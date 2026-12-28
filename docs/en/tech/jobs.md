@@ -99,6 +99,7 @@ The previous text of a field is recorded by a hook on `StoryApp._update_loading_
 
 - For a request whose send failed, `stalls.LLMRequestFailed` is raised to the caller. `llm.ask` catches this exception and returns None ([§5.3](llm.md#53-the-shared-llm-module-llm))
 - 4xx errors (except 408 / 409 / 429) are no longer retried after 3 failures (`CLIENT_ERROR_TRIES`). With the game's own settings they would be resent about 30 times. The number of retries for 5xx, timeouts, and connection errors is not changed from the game's settings
+- If another save data was loaded while waiting for the answer, the reason is only written to the log. The text and the waiting state of the loaded save data are not changed (1.25.0)
 
 To turn it OFF, set `settings/loader.json` to `{"stall_guard": false}` ([§3.2.5](load-order.md#325-mods-that-are-normally-not-loaded-debug-mode). From the next injection).
 The verification is in VERIFICATION.md [§3.92](../../verification/3.92.md), and the tests are `test_stalls.py` and `test_stall_recovery.py`.
@@ -187,4 +188,4 @@ While a world is open, the objects are frozen again about 2 seconds later.
 To turn it OFF, set `settings/loader.json` to `{"gc_tuning": false}` ([§3.2.5](load-order.md#325-mods-that-are-normally-not-loaded-debug-mode). From the next injection).
 The verification is in VERIFICATION.md [§3.156](../../verification/3.156.md) / [§3.180](../../verification/3.180.md), and the test is `test_gctuning.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=7252a66920 2:5.5=0860cb2cd0 3:5.12=c0359e4801 4=9623c5c121 5=b5939c8aab 6=198d2bc447 7=ba08f3cefd 8:5.19=912740ec72 9=e81232b91f -->
+<!-- ja-source: 0=da39a3ee5e 1=7252a66920 2:5.5=0860cb2cd0 3:5.12=c0359e4801 4=9623c5c121 5=b5939c8aab 6=ec44676604 7=ba08f3cefd 8:5.19=912740ec72 9=e81232b91f -->

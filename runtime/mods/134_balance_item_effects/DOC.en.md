@@ -85,11 +85,11 @@ Scrolls (scroll) and the game's bundled `薬草` (medicinal herb) (an item with 
 | Potion HP rate | Default 0.25. A fraction of medicine |
 | Rarity multiplier (6 steps) | Default 0.8 / 0.9 / 1.0 / 1.1 / 1.25 / 1.5. For both stamina and HP |
 | Chance a herb or mushroom is an "increase" / lower bound of the change | Default 0.7 / 0.5 |
-| Potions remove ailments | Default on |
+| Potions cure ailments | Default on |
 | Curing ailments also removes buffs | Default off. When on, everything is removed, buffs included (how it worked up to version 8) |
 | Potions grant a buff | Default on. When turned off, a buff already running stops at once |
 | Buff strength multiplier | Default 1.0. Applies to items made from now on |
-| Rebuild items you already hold when opened | Default on |
+| Rework items when they are shown | Default on |
 
 ### When something goes wrong
 

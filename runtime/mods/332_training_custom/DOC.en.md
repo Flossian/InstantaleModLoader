@@ -84,7 +84,7 @@ but those appear in kanji numerals in the middle of a sentence, and they refer t
 so rewriting them by the step length would make the numbers disagree (confirmed with four measured sentences. VERIFICATION.md §3.64).
 What is fixed is the prompt before it is passed to the AI (next section).
 
-## Retrain at a facility you have already graduated from (default ON)
+## Allow training again where you graduated (default ON)
 
 The game without MODs refuses a second session at a facility you have already graduated from
 (`十分に学んだ。これ以上ここで得るものはないだろう。` (You have learned enough. There is nothing more to gain here.) Neither the fee nor the days move).
@@ -96,7 +96,7 @@ In the record of the training hall you graduated from (`state\modfacility\<世�
 `snapshot.config.trained = True` is set (measured.
 There is no item with the same name on the `savedata.json` side; the facility itself holds it).
 
-While "Retrain at a facility you have already graduated from" is ON, that flag is deleted together with its key.
+While "Allow training again where you graduated" is ON, that flag is deleted together with its key.
 Putting in `False` is not enough (it kept being refused in the real game).
 In the config of a training hall you have never graduated from (`<別の道場名>` (another training hall's name) in the same world), the key itself does not exist,
 so what the game looks at appears to be the presence of the key, not the value. The facility is put in the same state as an untrained one.
@@ -136,15 +136,15 @@ when it is a training prompt but nothing matched, that passage appears in `kept 
 | Setting | Meaning |
 | --- | --- |
 | Training fee | Default 300G (the game's value; fixed regardless of facility). If it stays 300, nothing is touched. 0 is free. If you lack money, it refuses at the moment you press, with "(Not enough for the training fee ...)" |
-| Actions per training session | Default 3 (the game's value). Each action's cost (1/2/2/3) is subtracted from this, and you graduate at 0. What is decided is the count, not the period. The game states this number in years, so the screen shows "Three years remain" |
-| Base period of one step | Default "1 year" (the game's value = 365 days). Choose from `1ヵ月 / 2ヵ月 / 3ヵ月 / 6ヵ月 / 1年` (1 month / 2 months / 3 months / 6 months / 1 year) |
+| Actions in one training course | Default 3 (the game's value). Each action's cost (1/2/2/3) is subtracted from this, and you graduate at 0. What is decided is the count, not the period. The game states this number in years, so the screen shows "Three years remain" |
+| Base period of one session | Default "1 year" (the game's value = 365 days). Choose from `1ヵ月 / 2ヵ月 / 3ヵ月 / 6ヵ月 / 1年` (1 month / 2 months / 3 months / 6 months / 1 year) |
 | Multiplier per training option ×4 | Default 1 / 2 / 2 / 3 (the same as the game's years). How many times the base period |
-| Display of the take-training button | Default `{name}({price}G)`. Redisplayed in this form only when you change the fee |
-| Display of the training option buttons | Default `{name}({length})`. `{length}` is the period that actually passes (`3ヵ月` (3 months), `2年` (2 years)). `{days}`, `{factor}`, and `{base}` can also be used |
-| Retrain at a facility you have already graduated from | Default ON. It deletes the facility's trained flag (`config["trained"]`), so training starts the same as at a facility you have not graduated from. If you turn it OFF, it refuses as in the game without MODs ("You have learned enough. ..." and neither the fee nor the days move). A facility where you started training while ON has had the flag deleted, so it does not refuse even if you turn it back OFF |
-| Also fix the wording "N years" to the actual period | Default ON. Fixes `あと3年間` (Three years remain) and `一年間、ひたすら鍛錬した。` (You trained relentlessly for a year.) shown during training to the actual period. With the default settings, nothing changes by even one character |
-| Also fix the years in the prompt sent to the AI | Default ON. Fixes things like `残り訓練年数: 3年` (Remaining training years: 3 years) in the prompt to the actual period. If OFF, only the master's lines keep speaking in years. The life log and ties to the land (records of the past) are not touched |
-| Line for when the fee is not enough | Default `（訓練の代金{price}Gに足りない ― 手持ち{gold}G）` (Not enough for the {price}G training fee: you have {gold}G) |
+| Training button label | Default `{name}({price}G)`. Redisplayed in this form only when you change the fee |
+| Activity button label | Default `{name}({length})`. `{length}` is the period that actually passes (`3ヵ月` (3 months), `2年` (2 years)). `{days}`, `{factor}`, and `{base}` can also be used |
+| Allow training again where you graduated | Default ON. It deletes the facility's trained flag (`config["trained"]`), so training starts the same as at a facility you have not graduated from. If you turn it OFF, it refuses as in the game without MODs ("You have learned enough. ..." and neither the fee nor the days move). A facility where you started training while ON has had the flag deleted, so it does not refuse even if you turn it back OFF |
+| Match the wording to the real length | Default ON. Fixes `あと3年間` (Three years remain) and `一年間、ひたすら鍛錬した。` (You trained relentlessly for a year.) shown during training to the actual period. With the default settings, nothing changes by even one character |
+| Match the AI's prompt to the real length | Default ON. Fixes things like `残り訓練年数: 3年` (Remaining training years: 3 years) in the prompt to the actual period. If OFF, only the master's lines keep speaking in years. The life log and ties to the land (records of the past) are not touched |
+| Line shown when you cannot pay | Default `（訓練の代金{price}Gに足りない ― 手持ち{gold}G）` (Not enough for the {price}G training fee: you have {gold}G) |
 
 There are two kinds of settings (the same form as `314_` / `130_`).
 The settings in mod.json are the all-world settings,
@@ -180,9 +180,9 @@ even if another MOD is involved in the same day advance, the decision is made in
 | The button display does not change | If the fee is the default 300G, the base period is "1 year", and the multipliers are default, the display stays original (by design; in effect nothing changes) |
 | Only the training option buttons' display does not change | The `no activity and no years in the phase label` line in the same log. In a build where neither the type nor the years can be read, nothing is touched |
 | The wording stays in years | If "Also fix the wording 'N years' to the actual period" is OFF, that is by design. If it is ON but not fixed, look at the `text passing through` line in `out\training_custom.log`. If the game's phrasing has changed from the four measured sentences, that sentence appears there |
-| The AI's description keeps saying "three years" | Check that "Also fix the years in the prompt sent to the AI" is not OFF. If it is ON but not fixed, look at the `prompt at ... kept as is:` line in `out\training_custom.log`. If the game's phrasing has changed from the four measured ones, that passage appears there. Note that life logs written in the past (`3年間の過酷な基礎訓練` (3 years of harsh basic training)) are carried as they are, so descriptions of earlier training stay in years (by design) |
+| The AI's description keeps saying "three years" | Check that "Match the AI's prompt to the real length" is not OFF. If it is ON but not fixed, look at the `prompt at ... kept as is:` line in `out\training_custom.log`. If the game's phrasing has changed from the four measured ones, that passage appears there. Note that life logs written in the past (`3年間の過酷な基礎訓練` (3 years of harsh basic training)) are carried as they are, so descriptions of earlier training stay in years (by design) |
 | You cannot take training when you have little money | If it is less than the fee you set, that is by design. If you are refused with less than the original 300G, it is the game's own check |
-| You cannot take it because of "You have learned enough" | If "Retrain at a facility you have already graduated from" is OFF, that is by design (the same as the game without MODs). If it is ON but refused, check whether `retrain: dropped the 'trained' mark` appears in `out\training_custom.log`. If it does not, your build decides the refusal somewhere else (please record with `231_probe_training` and report) |
+| You cannot take it because of "You have learned enough" | If "Allow training again where you graduated" is OFF, that is by design (the same as the game without MODs). If it is ON but refused, check whether `retrain: dropped the 'trained' mark` appears in `out\training_custom.log`. If it does not, your build decides the refusal somewhere else (please record with `231_probe_training` and report) |
 | You are told `<エリア>の風は今日はここまでのようだ。` (The wind of <area> seems to be done for today.) and it does not progress | The game is refusing that training. In the real game it appeared only with the construction of versions 5 to 7 (the runs that skipped the preparation processing), and has not appeared in version 9. If it appears, install `231_probe_training` (version 2), record, and report with where in the step it turned back |
 
 <!-- ja-source: 0=da39a3ee5e 1=b76c36cb63 2=f443ed82cc 3=e218bbdf1c 4=0222eb78c1 5=9688346500 6=6a9d2ba78f 7=70da03bb01 8=5b1de52d1e -->

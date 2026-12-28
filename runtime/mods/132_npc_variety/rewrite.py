@@ -91,7 +91,11 @@ JOBS = {"inn": "宿の主", "guild": "ギルドの長", "administrative_office":
 
 def same(one, other):
     """2つの文の重なり（0〜1）。長い方に対する割合。"""
-    a, b = twists._parts(one), twists._parts(other)
+    return overlap(twists._parts(one), twists._parts(other))
+
+
+def overlap(a, b):
+    """`same` の、文を分けた後の計算。何人も突き合わせるときは、文を1度ずつ分けてからこちらを呼ぶ。"""
     return len(a & b) / float(max(len(a), len(b))) if a and b else 0.0
 
 
@@ -157,6 +161,15 @@ def messages(record, person, head, overview):
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
+def _texts(value):
+    """控えに入っている文と句を1つに繋ぐ。辞書の鍵（`description_must` など）は入れない。"""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        value = list(value.values())
+    return " ".join(map(_texts, value)) if isinstance(value, (list, tuple)) else ""
+
+
 def read_answer(data, record, head, known=""):
     """答え → `(紹介, 性格)`。使えなければ None。短くなりすぎ・長すぎ・指示の語の写りは採らない。
 
@@ -174,12 +187,12 @@ def read_answer(data, record, head, known=""):
         # 紹介は外見を外すので短くなってよい
         if len(text) < max(15, 0.6 * len(before) if name == "personality" else 0) or len(text) > LIMIT.get(lang, OTHER_LIMIT):
             return None
-        # 日本語の文では欄の名前が在るだけで写り。英語では普通の語なので、見出しの形だけを見る
-        field_name = r"\b(?:description|personality)\b" + ("" if lang == "ja" else r"\s*[:：]")
+        # 日本語の文では欄の名前が在るだけで写り（仮名や漢字に接していても）。英語では普通の語なので、見出しの形だけを見る
+        field_name = r"description|personality" if lang == "ja" else r"\b(?:description|personality)\b\s*[:：]"
         if re.search(r"必ず書く|人物の扱い|[{}=]|" + field_name, text):
             return None
         if lang == "ja" and (POLITE.search(text)
-                             or set(LATIN.findall(text)) - set(LATIN.findall(" ".join((before, str(record), known))))):
+                             or set(LATIN.findall(text)) - set(LATIN.findall(" ".join((before, _texts(record), known))))):
             return None                         # 文末の混ざった文と、英単語の混ざった文（ローカルのモデルが稀に書く）
         got.append(text)
     if record["adult"]:
@@ -221,10 +234,11 @@ class People(object):
         if not isinstance(npcs, dict) or not key:
             return
         with self.lock:
-            texts = [text_of(npc.get("profile"), npc.get("personality")) for npc in list(npcs.values()) if isinstance(npc, dict)]
+            people = [twists._parts(text_of(npc.get("profile"), npc.get("personality")))
+                      for npc in list(npcs.values()) if isinstance(npc, dict)]
             for batch in list(self.store["loose"]):
-                found = [record for record in batch["records"]
-                         if any(same(text_of(record["profile"], record["personality"]), text) >= SAME for text in texts)]
+                drafts = [(record, twists._parts(text_of(record["profile"], record["personality"]))) for record in batch["records"]]
+                found = [record for record, parts in drafts if any(overlap(parts, person) >= SAME for person in people)]
                 batch["left"] -= 1
                 if found or batch["left"] <= 0:
                     self.store["loose"].remove(batch)

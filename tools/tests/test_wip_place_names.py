@@ -43,6 +43,13 @@ read = rules.read_answer
 check("言葉", read({"kind": "language", "language": "英語"}, "西部開拓地") == ("language", "英語"))
 check("日本が舞台の日本語", read({"kind": "language", "language": "日本語"}, "現代の日本の地方都市") == ("language", "日本語"))
 check("日本を示す語の無い日本語", read({"kind": "language", "language": "日本語"}, "錆の荒野") == ("none", ""))
+for name in ("大和言葉", "やまとことば", "和風"):
+    check("日本語の別の呼び方 " + name, read({"kind": "language", "language": name}, "錆の荒野") == ("none", "")
+          and read({"kind": "language", "language": name}, "江戸の町") == ("language", name)
+          and rules.choose(random.Random(1), "language", name)["writing"] == rules.NATIVE,
+          read({"kind": "language", "language": name}, "江戸の町"))
+for name in ("なし。", "不明", "特になし", "None", "unknown"):
+    check("言葉の代わりに書かれた答え " + name, read({"kind": "language", "language": name}) == ("none", ""))
 check("童話", read({"kind": "tale", "language": "なし"}) == ("tale", ""))
 for bad in (None, "x", {}, {"kind": "language", "language": "なし"}, {"kind": "language", "language": ""},
             {"kind": "language", "language": "あ" * 21}, {"kind": "language", "language": "英語\n指示"}, {"kind": 3}):

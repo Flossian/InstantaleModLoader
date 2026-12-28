@@ -128,6 +128,8 @@ quest_generation.install(ctx, write)            # offer を使う MOD は apply(
 # 次の1回の生成だけに適用する。生成を呼ぶ直前に登録し、呼び出しが終わったら（失敗しても）取り消す
 quest_generation.offer(owner, ctx, brief="…", difficulty=12, rewrite=None, after=fn, tag="road", write=write)
 quest_generation.cancel(owner)
+# ゲームに依頼を1つ生成させ、追加された依頼の id を受け取る（offer と cancel も中で行う）
+quest_id = quest_generation.make(app, owner, ctx, brief="…", difficulty=12, after=fn, tag="road", write=write)
 # すべての生成に適用する。apply() の中で登録し、生成のたびに引数を見て変更するかを決める
 quest_generation.on(owner, ctx, rewrite, write=write)
 rewrite(request)    # request.get(name) / request.set(name, value)
@@ -147,6 +149,8 @@ after(result)       # 生成の戻り値
 項目を伏せる処理が先に適用されるので `brief` は失われない。
 `difficulty` は加算の後に適用されるので、画面に表示した難易度と一致する。
 
+- `make` は LLM の応答を待つので、行動の `execute` のスレッドから呼ぶ。生成に失敗したとき、依頼が追加されなかったとき、待つ間に別のセーブデータが開かれたときは None を返す（1.25.0）
+- `make` を呼ぶ側も、呼ぶ前に `state.other_save(app)` を作る。理由が返ったら、記録も表示もせずに `Screen.busy_leave(app)` で抜ける（[§5.4](state.md)）
 - `offer` は登録元ごとに1つで、適用すると登録が解除される。登録から `ttl` 秒（既定 300）を過ぎたものは適用せずに破棄し、ログに1行書く
 - `difficulty` に使えるのは int だけ。int 以外なら WARN を出して無視し、指示だけを適用する
 - 引数は受け取った形式（位置引数かキーワード引数）のまま渡し、渡されていない引数は追加しない（`frames.replace_arg` の既定）

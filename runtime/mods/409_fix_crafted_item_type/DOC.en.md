@@ -16,7 +16,7 @@ If `134_balance_item_effects` is also installed, it remakes the effects (food an
 
 | Setting | Meaning |
 | --- | --- |
-| Also fix items from old saves when opened (`古いセーブの品も開いたときに直す`) | Default ON. When OFF, only items made from now on are fixed |
+| Fix items already in the save when shown (`古いセーブの品も開いたときに直す`) | Default ON. When OFF, only items made from now on are fixed |
 
 ## Troubleshooting
 

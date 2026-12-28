@@ -13,6 +13,7 @@
              ／値段と宿代の段がいまいる街の出来事で効く／会話と情景の文
   ローダ   … ui.remove_quest が5か所から消す／hudicons の並べ方／宿代の関所（315 なし）の答え
 """
+import copy
 import importlib.util
 import io
 import json
@@ -954,6 +955,36 @@ app.texts = []
 area_hook(lambda self, *a: None, type("AM", (), {"app": app})())
 check("依頼が出た後は案内を添えない", app.texts and not any("人手を求める依頼" in t for t in app.texts),
       app.texts)
+check("エラーなし", not ctx.errors, ctx.errors)
+
+print("[流れ] 依頼を作らせる間に別のセーブが開かれた")
+module, ctx, app = fresh()
+bucket_store = module._store()["worlds"]
+key = bucket_store.playthrough(app)
+bucket = bucket_store.load(key)
+ev = rules.start(bucket, 100, "0", "始まりの町", rules.KIND_BY_KEY["outlaws"], FixedRng(0.0))
+ev["status"] = rules.ACTIVE
+bucket_store.save(key)
+
+
+def generate_after_load(self):
+    self.app.world = copy.copy(self.app.world)      # 読み込みのたびに作り直される世界の実体
+    plain_generate(self)
+
+
+DisplayQuestChoice.generate_random_quest = generate_after_load
+real_leave, ui.Screen.busy_leave = ui.Screen.busy_leave, lambda self, app: BUSY.append("leave")
+del BUSY[:]
+app.texts, app.is_button_enabled = [], True
+try:
+    result = ctx.hook("__main__:DisplayQuestChoice.execute")(lambda self, *a: self.execute(*a), DisplayQuestChoice(app),
+                                                             "クエスト掲示板")
+finally:
+    DisplayQuestChoice.generate_random_quest, ui.Screen.busy_leave = plain_generate, real_leave
+check("出来事の依頼にしない", "50" in app.world.quests and not rules.live_in(bucket_of(module, app), "0").get("quest"),
+      bucket_of(module, app))
+check("掲示板も一言も出さず、待機表示だけを解く", result is None and not app.texts and BUSY == ["on", "leave"]
+      and not getattr(app, "chosen", None), (result, app.texts, BUSY))
 check("エラーなし", not ctx.errors, ctx.errors)
 
 print("[流れ] ほかの冒険者が片付けたら終わる（窓口 quest_claims）")

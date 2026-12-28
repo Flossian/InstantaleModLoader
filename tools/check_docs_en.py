@@ -17,6 +17,7 @@
 - リンク先と § の参照の集合。英語版のリンクは、行き先に英語版が在れば英語版を、無ければ原文と同じファイルを指す。
   `DOC.md` は `docs/MODS.md`、`DOC.en.md` は `docs/en/MODS.md` に綴じられるので、そこから見たリンクで書く
 - 表の行数
+- 設定の表の1列目が、設定画面に出る英語の名前（`mod.json` の `label`）と同じか
 - 英語版の地の文に日本語が残っていない（残すならインラインコードに入れる）
 - 末尾の印（`--stamp`）と今の原文の食い違い。原文を直した後に訳し直していない節を挙げる
 
@@ -187,6 +188,33 @@ def has_title(text: str) -> bool:
     return bool(re.match(r"^#\s+`[^`]+`\s*[:：]\s*\S", first))
 
 
+def _first_cells(text: str) -> list:
+    """表の行の1列目（見出しの下の線も1行に数える）。"""
+    return [line.strip().strip("|").split("|")[0].strip() for line in prose(text) if line.lstrip().startswith("|")]
+
+
+def _plain(name: str) -> str:
+    """設定の名前を比べる形。飾りと空白と、英語版が添える日本語の名前（`` (`…`) ``）を外す。"""
+    name = INLINE.sub(lambda m: "" if JP.search(m.group(0)) else m.group(0), name).replace("()", "")
+    return re.sub(r"[\s`*\"“”]", "", name).lower()
+
+
+def setting_names(ja: str, en: str, manifest: str) -> list:
+    """設定の表で、英語版の名前が設定画面と違う行の文。日本語版の1列目が設定の名前と同じ行だけを見る。"""
+    try:
+        settings = json.loads(read(manifest)).get("settings") or {}
+    except (OSError, ValueError):
+        return []
+    norm = lambda name: re.sub(r"[\s`*「」]", "", name)    # noqa: E731
+    labels = {}
+    for decl in settings.values():
+        label = decl.get("label")
+        if isinstance(label, dict) and label.get("ja") and label.get("en"):
+            labels.setdefault(norm(label["ja"]), label["en"])
+    return ["%s → %s" % (b, labels[norm(a)]) for a, b in zip(_first_cells(ja), _first_cells(en))
+            if norm(a) in labels and _plain(b) != _plain(labels[norm(a)])]
+
+
 def compare(ja_path: str, en_path: str) -> list:
     """食い違いの文の一覧。空なら揃っている。"""
     if not os.path.isfile(en_path):
@@ -235,6 +263,10 @@ def compare(ja_path: str, en_path: str) -> list:
     tj, te = table_rows(ja), table_rows(en)
     if tj != te:
         problems.append("表の行数が違う（%d / %d）" % (tj, te))
+    elif os.path.basename(ja_path) == "DOC.md":
+        wrong = setting_names(ja, en, os.path.join(os.path.dirname(ja_path), "mod.json"))
+        if wrong:
+            problems.append("設定の名前が設定画面と違う（%d 行）: %s" % (len(wrong), " / ".join(wrong[:5])))
 
     left = []
     for line in prose(en):

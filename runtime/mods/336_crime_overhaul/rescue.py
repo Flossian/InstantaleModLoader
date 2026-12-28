@@ -18,8 +18,8 @@
     → 撤退（`QuestRetireManager`）: 処刑（`ExecutionPhaseManager`）
 控えは `state\\crime_overhaul\\<世界×主人公>.json` の `rescue`（依頼の id・土地・手引きした人）。終われば消す。
 """
-from instantale_modloader import (choices, frames, i18n, llm, modnpc, npcs, quest_ends, quest_generation, ui,
-                                  value_limits)
+from instantale_modloader import (choices, frames, i18n, llm, modnpc, npcs, quest_ends, quest_generation, state,
+                                  ui, value_limits)
 
 from . import common, underworld
 
@@ -229,26 +229,23 @@ def install(env):
 
         difficulty = rescue_difficulty(env.area_difficulty(app), party_level(app),
                                        cfg.RESCUE_DIFFICULTY_PLUS, difficulty_max())
-        # 生成に脱出の指示と難易度を渡す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
-        quest_generation.offer(env.owner, env.ctx, brief=brief_text(name, town),
-                               difficulty=difficulty, tag="rescue", write=env.write)
         screen.say(app, t(LOOKING_TEXT, name=name))
-        before = set(ui.quest_ids(app))
-        try:
-            display_cls(app).generate_random_quest()
-        except Exception:
-            ctx.log_exc("crime incentive: generating the rescue failed")
-        finally:
-            quest_generation.cancel(env.owner)
-        added = sorted(set(ui.quest_ids(app)) - before, key=ui.id_sort_key)
+        changed, playthrough = state.other_save(app), env.worlds.playthrough(app)
+        # 生成に脱出の指示と難易度を渡す（ローダの窓口。TECH.md §3.3.30）。
+        quest_id = quest_generation.make(app, env.owner, env.ctx, brief=brief_text(name, town),
+                                         difficulty=difficulty, tag="rescue", write=env.write)
+        if changed():
+            if not was_in_custody:
+                env.set_custody(app, False, "another save was loaded", playthrough=playthrough)
+            screen.busy_leave(app)
+            return
         screen.busy_off(app, restore=False)
-        if not added:
+        if quest_id is None:
             write("rescue: no quest was generated")
             undo("rescue not generated")
             screen.say(app, t(FAILED_TEXT))
             choices.repaint(app)
             return
-        quest_id = added[-1]
         write_difficulty(app, quest_id, difficulty, "generated")
         title = ui.quest_value(ui.quest_of(app, quest_id), "quest_title", "")
         save_rescue(app, {"quest": quest_id, "area": area_id, "name": name, "title": title,
@@ -268,7 +265,7 @@ def install(env):
                 choices.repaint(app)
                 return
             screen.start_phase(app, phase, "受ける")
-        screen.when_idle(app, start, proceed_on_timeout=True, tag="rescue start")
+        screen.when_idle(app, start, cancel_if=changed, proceed_on_timeout=True, tag="rescue start")
 
     def join(app, npc_id, area_id):
         """手引きした人物をパーティに入れる（同房の囚人の加勢と同じ手順）。入れたら真。"""

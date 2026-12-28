@@ -8,15 +8,17 @@
   形      … 位置で来ても名前で来ても、来た形のまま渡す。来ていない引数は足さない
   守り    … rewrite / after が投げても残りと orig は止めない。用済みの ctx の登録は当てない。int でない難易度は外す
   包み    … 1つの世代につき1枚。apply() の外の offer では包みを立てない
+  make    … ゲームに作らせて増えた依頼の id を返す。作れない・投げた・待つ間に別のセーブが開かれたら None で、offer を残さない
 """
 import os
 import sys
+import types
 
 from modkit import BaseCtx
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-from instantale_modloader import quest_generation as qg  # noqa: E402
+from instantale_modloader import quest_generation as qg, state, ui  # noqa: E402
 
 failures = []
 
@@ -157,6 +159,68 @@ qg.offer("325", ctx, difficulty=True)
 calls.clear()
 hook(orig, *POS)
 check("真偽値は難易度にしない", difficulty_of(calls[-1]) == 10)
+qg.reset()
+
+print("[make]")
+app = types.SimpleNamespace(world=types.SimpleNamespace(quests={"9": "前からの依頼"}), key="世界×主人公")
+state.playthrough_key = lambda a: a.key
+ui.quest_ids = lambda a: list(a.world.quests)
+ctx = Ctx()
+ctx.log_exc = lambda what: lines.append("exc " + what)
+qg.install(ctx, write)
+hook = ctx.hooks[qg.TARGET]
+
+
+def board(during=None, add=("10",)):
+    """ゲームの掲示板。生成のプロンプトを通してから依頼を足す。"""
+    class DisplayQuestChoice:
+        def __init__(self, a):
+            self.app = a
+
+        def generate_random_quest(self):
+            hook(orig, *POS)
+            if during is not None:
+                during()
+            self.app.world.quests.update(dict.fromkeys(add, "新しい依頼"))
+    ui.cls_of = lambda name: DisplayQuestChoice if name == "DisplayQuestChoice" else None
+
+
+def make(**kwargs):
+    app.world, app.key = types.SimpleNamespace(quests={"9": "前からの依頼"}), "世界×主人公"
+    calls.clear()
+    lines.clear()
+    return qg.make(app, "325", ctx, brief="+道", difficulty=40, tag="road", write=write, **kwargs)
+
+
+board()
+after = []
+check("増えた依頼の id を返す", make(after=after.append) == "10")
+check("→ brief・難易度・after が当たり、offer は残らない", (area_of(calls[-1]), difficulty_of(calls[-1])) == ("周辺+道", 40)
+      and after == [{"quest_title": "題"}] and not qg.pending("325"), (calls, after))
+board(add=("10", "100", "11"))
+check("いくつか増えたら、番号の一番大きいもの（文字の順ではない）", make() == "100")
+board(add=())
+check("増えなければ None", make() is None)
+board(during=lambda: 1 / 0)
+check("ゲームの生成が投げても None で、記録に残す", make() is None and any("generate_random_quest failed" in line for line in lines), lines)
+check("→ 投げた後に offer を残さない", not qg.pending("325"))
+
+
+def another_save():
+    app.world, app.key = types.SimpleNamespace(quests={"3": "開いた先の依頼"}), "別の世界×別の主人公"
+
+
+def same_save_again():
+    app.world = types.SimpleNamespace(quests={"9": "前からの依頼"})
+
+
+for label, during in (("別のセーブ", another_save), ("同じセーブの読み直し", same_save_again)):
+    board(during=during)
+    check("待つ間に{}があれば、増えていても None".format(label), make() is None and "10" in app.world.quests)
+    check("→ 理由を残す", any("nothing is recorded" in line for line in lines), lines)
+ui.cls_of = lambda name: None
+check("掲示板のクラスが無ければ None で、offer も置かない", make() is None and not qg.pending("325")
+      and any("not available" in line for line in lines), lines)
 qg.reset()
 
 print("\n失敗 {} 件".format(len(failures)))

@@ -26,11 +26,11 @@ Only the resolution is known at the entry, so it can be specified separately.
 | Second stage method / steps / cfg / scheduler | dpmpp2m / 15 / 7.0 / karras | The redraw of portraits and enemies. Only this stage has the karras scheduler |
 | LCM stage method / steps / cfg / scheduler | lcm / 5 / 1.0 / default | The stage that backgrounds and enemies/monsters go through. The settings favor speed, so if you change the method, raise steps and cfg too |
 | Folders for checkpoint / TAESD / VAE / LoRA | Empty (as in the game) | Point to them when moving to an SDXL model. Keep the families matched |
-| Remove LoRA tags from the prompt | Off | Removes only the tags the game inserted. Tags swapped in by rules, or tags you added, remain. Turn ON when moving to SDXL |
-| Build without passing a VAE | Off | A workaround for when the colors do not match after replacing TAESD |
-| Fix to match the model family | `auto` | Tells SD1.5 / SDXL apart from the contents of the checkpoint, and fixes only combinations that would break (VERIFICATION.md §3.65) |
-| Change sizes on the diffusers family too | Off | The way of converted models such as `diffusers_openvino`. If ON, rebuilding the model may use up RAM. If you use it, limit sizes to one (do not specify different sizes per kind) |
-| Build without using TAESD | Off | Decodes with the VAE. Slower, but the image comes out |
+| Strip LoRA tags from the prompt | Off | Removes only the tags the game inserted. Tags swapped in by rules, or tags you added, remain. Turn ON when moving to SDXL |
+| Build the pipeline without the VAE | Off | A workaround for when the colors do not match after replacing TAESD |
+| Fit the settings to the model family | `auto` | Tells SD1.5 / SDXL apart from the contents of the checkpoint, and fixes only combinations that would break (VERIFICATION.md §3.65) |
+| Resize on the diffusers family too | Off | The way of converted models such as `diffusers_openvino`. If ON, rebuilding the model may use up RAM. If you use it, limit sizes to one (do not specify different sizes per kind) |
+| Build the pipeline without TAESD | Off | Decodes with the VAE. Slower, but the image comes out |
 
 All defaults are measured game values, and items left at their defaults write nothing to the game.
 This is so that, when the game changes a value in an update, it is not overwritten with this MOD's old default.
@@ -145,9 +145,9 @@ A combination that worked in the real game (2026-09-18). The top four are requir
 
 | Setting | Value | Why it is needed |
 | --- | --- | --- |
-| Override the checkpoint | An SDXL `.safetensors` | You can also choose it in the in-game model selection, but pointing to it here is more reliable |
-| Override the TAESD decoder | A TAESDXL `.safetensors` | Cannot be decoded if the family differs. An absolute path outside the game folder is fine |
-| Remove LoRA tags from the prompt | On | If the SD1.5 LCM LoRA that the game inserts is applied, the whole process crashes |
+| Checkpoint override | An SDXL `.safetensors` | You can also choose it in the in-game model selection, but pointing to it here is more reliable |
+| TAESD decoder override | A TAESDXL `.safetensors` | Cannot be decoded if the family differs. An absolute path outside the game folder is fine |
+| Strip LoRA tags from the prompt | On | If the SD1.5 LCM LoRA that the game inserts is applied, the whole process crashes |
 | LCM stage method / steps / cfg | `euler_a` / 24 / 5.0 | With the game's `lcm` / 5 / 1.0 as they are, the image collapses into magenta |
 | Portrait short side / long side | 1024 / 2048 (as you like) | SDXL was trained at around 1 megapixel, so larger suits it. Not required (it comes out correctly even at 0.52 megapixels) |
 
@@ -456,8 +456,8 @@ For an image whose face was redrawn, the `顔の描き直し` (face redraw) line
 |---|---|
 | The image does not change | Check whether a `wrapped` line appears in `out\stable_diffusion.log`. If you raise only the short-side target and the long-side limit stays as in the game, nothing changes by calculation |
 | The image breaks down or crashes | Return the targets to the defaults. SD1.5 breaks down the further it moves from the sizes it was trained at, and applying a LoRA of a different family crashes the whole game |
-| Parts of the body of a portrait or enemy vanish in the cutout | Use "Cutout model for the background" and "Match enemy background removal with two models" of `131_sharp_portrait` |
-| The face does not appear (the reduced whole body becomes the face) | A time when the game could not find the face. It happens regardless of size (turning ON "Redo face detection" of `131_sharp_portrait` raises the rate at which it is caught) |
+| Parts of the body of a portrait or enemy vanish in the cutout | Use "Background removal model" and "Combine two models for enemy background removal" of `131_sharp_portrait` |
+| The face does not appear (the reduced whole body becomes the face) | A time when the game could not find the face. It happens regardless of size (turning ON "Retry face detection" of `131_sharp_portrait` raises the rate at which it is caught) |
 | Generation became slow | Raising size and steps also raises time (measured in VERIFICATION.md §3.65). If it became slower by an order of magnitude, VRAM is overflowing. It happens easily when you enlarge while the LLM is loaded. Lower the size, enable VAE tiling in the game's detailed settings, or unload the LLM |
 | An arena opponent gets a skull or mask face, or the head or feet are cut off | Turn ON "Draw human enemies (arena opponents and so on) the portrait way" in the "Advanced" settings |
 | With SDXL, a small creature appears next to a human enemy, a portrait becomes black and white, or a person appears in the background | Insert the template that suits the model from the "Per model" tab (§1) |

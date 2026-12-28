@@ -1799,7 +1799,7 @@ def apply(ctx):
                 continue
             yield {"what": t(OLD_MISDEED, _lang=llm.prompt_language()), "stage": crimes.PETTY,
                    "spread": crimes.RUMOR, "area": area_id, "day": crimes.UNKNOWN_DAY,
-                   "settled": ui.game_day(app)}
+                   "settled": crimes.UNKNOWN_DAY}
 
     def carry_notoriety(call):
         count = crimes.import_once(call.app, owner, old_notoriety)

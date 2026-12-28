@@ -8,7 +8,8 @@
     trim(bucket, day)                            # `day` より後の記録を外し、変えたかを返す
 
 - 外すのは世界を組み立てる前（`loads.WORLD`）。その時点の `app` は前の周回を指しているので、鍵と日付はセーブの辞書から読む
-- ファイルへ書くのは、次にゲームの保存が通ったとき。読み込んだだけで元のセーブに戻れば、外した記録も元に戻る
+- ファイルへ書くのは、次にゲームの保存が通ったとき。読み込んだだけで元のセーブに戻れば、外した記録も元に戻る。
+  各窓口の書き込みも `save` を通し、それまではメモリに留める
 - 同じ日の中で戻した分は見分けない
 
 値を書き換える記録（受け止め方・決別など）は、書き換える前に `remember` で写しを残し、`rewind` で戻す。
@@ -59,6 +60,14 @@ def rewind(row, day):
 def _pending(stores):
     """外した中身をまだファイルへ書いていない周回の鍵。"""
     return state.process_store(_PENDING_ATTR, {}).setdefault(stores.dirname, set())
+
+
+def save(stores, key):
+    """控えをファイルへ書く。外した記録がまだファイルに残っている間は書かない（次のゲームの保存で一緒に書く）。"""
+    store = stores.store()
+    with store.lock:
+        if key not in _pending(stores):
+            store.save(key)
 
 
 def _apply(stores, trim, key, day, write):

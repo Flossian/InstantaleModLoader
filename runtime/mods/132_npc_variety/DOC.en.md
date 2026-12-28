@@ -147,6 +147,7 @@ This feature hands the characters to the AI one at a time and has it rewrite the
 - A character that could not be rewritten keeps the original text
 - Characters born one at a time already get a text of their own from the start, so they are not rewritten
 - Residents of towns made before this version, and characters you have already talked to, do not change
+- Residents of towns made while this is set to "Never" are not rewritten even if you change the setting later
 
 The phrases used for rewriting are kept in `state\npc_variety\<world name>.people.json`, and each character's entry is removed once it has been used.
 
@@ -250,4 +251,4 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | The profile or personality of a town resident is stiff, just a list of phrases | Set "Rewrite townspeople one by one" to "Always", or use the world's bulk generation. Rewritten characters appear as `[PERSON]` in `out\npc_variety.log` |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
-<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=057e837bee 3=db8ebf2820 4=1ab6e79b9c 5=edea9d08c8 6=aa093ab61f 7=c3075e7d98 8=6965dc991a 9=aff8b65731 10=e1d35b3fab 11=a26ae6cc33 -->
+<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=057e837bee 3=db8ebf2820 4=1ab6e79b9c 5=edea9d08c8 6=aa093ab61f 7=c7254698e2 8=6965dc991a 9=aff8b65731 10=e1d35b3fab 11=a26ae6cc33 -->

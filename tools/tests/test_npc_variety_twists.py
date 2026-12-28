@@ -907,6 +907,8 @@ def test_rewrite():
         check("使えない答えを採らない", R.read_answer(None, record, "") is None and read(personality="") is None
               and read(personality="陽気です。毎日よく笑っています。客にも優しいです。") is None and read(description="必ず書くの内容を書いた人物の紹介。") is None
               and read(description="並外れて大柄な老 man である。町の片隅に暮らす。") is None and read(personality="長い。" * 400) is None)
+        check("欄の名前の写りは、仮名に接していても採らない", read(description="descriptionはこの町の宿の主である。朝は早い。") is None
+              and read(personality=good["personality"] + "以上がpersonalityである。") is None)
         child = R.read_answer({"description": "町の少女である。元気に店を手伝っている。", "personality": good["personality"]}, dict(record, adult=True), "x")
         check("成人だけの種類は、大人の言い方に直す", child and "少女" not in child[0], child)
 

@@ -20,7 +20,7 @@ With this MOD installed, the LLM decides how the shopkeeper responds from the sh
 
 - The material for the judgment is the shopkeeper's personality, profile, speech style, their relationship and emotion toward the protagonist, affinity, the number of conversations, and the life log. While wanted, the lawfulness too
 - If there is no basis in personality or relationship, it is "as usual" in normal times and "cowers" while wanted
-- The while-wanted situation applies only when `336_crime_overhaul` is installed. The rate follows 336's "Shops cower and lower prices" setting (weight of the bounty × 0.5%, up to 30%), and 336 itself no longer moves prices
+- The while-wanted situation applies only when `336_crime_overhaul` is installed. The rate follows 336's "Shops cut prices for wanted players" setting (weight of the bounty × 0.5%, up to 30%), and 336 itself no longer moves prices
 - The judgment is requested in the background when you arrive at a shop. If it is not finished when you press `Trade` (`売買する`), it waits with the waiting indicator showing
 - The same shopkeeper's response does not change for 30 days. If affinity or the lawfulness changes, it is decided again
 - When it is decided for the first time, one sentence of the shopkeeper's reaction appears. From the second time on, the decided sentence and the movement of prices appear
@@ -30,12 +30,12 @@ With this MOD installed, the LLM decides how the shopkeeper responds from the sh
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Prices move even in lands where you are not wanted | ON | If OFF, it works only in lands where you are wanted |
-| Rate (%) for giving a discount or overcharging in normal times | 10 | The rate while wanted is 336's setting |
-| Also move the sell price | ON | If OFF, only the buy price |
-| Notify when you press Trade | ON | "As usual" in normal times is not shown |
-| Days until the response is decided again | 30 | If affinity or the lawfulness changes, it is decided again even before the days are up |
-| Affinity at which they are unfazed even while wanted when there is no judgment | 20 | 20 is `Doesn't dislike` (`嫌いではない`) (the same as the affinity at which they do not cower in `336_crime_overhaul`) |
+| Prices move outside wanted areas too | ON | If OFF, it works only in lands where you are wanted |
+| Discount / overcharge rate (%) | 10 | The rate while wanted is 336's setting |
+| Move sell prices too | ON | If OFF, only the buy price |
+| Announce at the trade | ON | "As usual" in normal times is not shown |
+| Days before the reaction is judged again | 30 | If affinity or the lawfulness changes, it is decided again even before the days are up |
+| Affinity that stays unmoved when not judged | 20 | 20 is `Doesn't dislike` (`嫌いではない`) (the same as the affinity at which they do not cower in `336_crime_overhaul`) |
 
 ## Overlap with other MODs
 

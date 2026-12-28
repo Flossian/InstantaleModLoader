@@ -53,11 +53,11 @@ and player to companion and companion to player are kept separately. No record a
 
 | Item | Default | Meaning |
 | --- | --- | --- |
-| Number of recent exchanges included in relationship extraction | 10 | Raising it reduces what is missed, but increases the input to extraction |
-| Target length of NPC-to-NPC relationship records | 600 | A guide for each direction's summary. It is not cut mechanically when saving or injecting |
-| Number of facts found between NPCs to keep | 10 | An appended record per direction. It returns recognition dropped from the summary to the next extraction. 0 keeps none |
-| Also show the companion NPCs' character information to the conversation partner | ON | When OFF, only names and relationships |
-| Maximum number of NPCs handled in one relationship extraction | 6 | Prevents the prompt from bloating with many people |
+| Recent exchanges for social extraction | 10 | Raising it reduces what is missed, but increases the input to extraction |
+| Target relationship length | 600 | A guide for each direction's summary. It is not cut mechanically when saving or injecting |
+| Social facts kept per directed pair | 10 | An appended record per direction. It returns recognition dropped from the summary to the next extraction. 0 keeps none |
+| Show party-member identity context | ON | When OFF, only names and relationships |
+| Maximum NPC participants | 6 | Prevents the prompt from bloating with many people |
 
 ## Troubleshooting
 

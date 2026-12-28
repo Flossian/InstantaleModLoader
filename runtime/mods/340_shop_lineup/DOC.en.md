@@ -34,7 +34,7 @@ When making the lineup, the instruction "always one weapon and one armor" is rep
 
 The tendency only requests "mainly", and does not stop other goods from mixing in (healing potions may be lined up at a blacksmith).
 Weapons and armor take up many cells on the shelf, so a blacksmith opened for the first time freely adds only one or two more of them.
-If it bothers you that one weapon and one armor slip into an inn or a clinic, turn OFF the setting "Also line up weapons and armor that do not suit the shop type".
+If it bothers you that one weapon and one armor slip into an inn or a clinic, turn OFF the setting "Let off-type weapons and armor mix in".
 When it is OFF, weapons and armor are not made at inns and clinics, and are not put on the shelf even if they come back.
 When weapons and armor are removed at a shop opened for the first time, 2 to 6 goods of that shop's tendency are added so the shelf does not look bare (the number added varies each time. It waits for the LLM once).
 Some specialty shops have weapons or armor as their sign, so this setting does not stop them.
@@ -48,7 +48,7 @@ If `312_shop_restock` is installed, at restocking the shelf is replaced with one
 
 | Setting | Meaning |
 | --- | --- |
-| Also line up weapons and armor that do not suit the shop type | Default ON. If OFF, weapons and armor are not made at inns and clinics (the same for the restocking of `312_shop_restock`). When removed at a shop opened for the first time, 2 to 6 goods of the tendency are added. Goods already on the shelf stay as they are until the next restock |
+| Let off-type weapons and armor mix in | Default ON. If OFF, weapons and armor are not made at inns and clinics (the same for the restocking of `312_shop_restock`). When removed at a shop opened for the first time, 2 to 6 goods of the tendency are added. Goods already on the shelf stay as they are until the next restock |
 
 ## Selling
 

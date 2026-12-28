@@ -99,6 +99,7 @@ MOD が呼び出す関数は無い。
 
 - 送信に失敗したリクエストでは、呼び出し元に `stalls.LLMRequestFailed` が送出される。`llm.ask` はこの例外を捕捉して None を返す（[§5.3](llm.md#53-llm-の共通モジュールllm)）
 - 4xx のエラー（408 / 409 / 429 を除く）は、3回失敗すると再送を打ち切る（`CLIENT_ERROR_TRIES`）。ゲーム自身の設定では約30回再送する。5xx・タイムアウト・接続エラーの再送回数は、ゲームの設定から変えない
+- 応答を待つ間に別のセーブデータが開かれた場合は、理由をログにだけ記録する。開いた先の本文と待機状態は変更しない（1.25.0）
 
 OFF にするには `settings/loader.json` を `{"stall_guard": false}` にする（[§3.2.5](load-order.md#325-通常は読み込まない-modデバッグモード)。次の注入から）。
 検証は VERIFICATION.md [§3.92](../verification/3.92.md)、検査は `test_stalls.py` と `test_stall_recovery.py`。

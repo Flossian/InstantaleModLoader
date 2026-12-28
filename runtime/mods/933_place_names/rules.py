@@ -117,7 +117,9 @@ MAX_LANGUAGE = 20
 #: 世界の名前が日本語で書かれているだけで「日本語」と答えるモデルがある（DOC.md「決め方」）。
 JAPAN_SIGNS = ("日本", "和風", "江戸", "明治", "大正", "昭和", "平成", "令和", "平安", "鎌倉", "室町", "戦国", "幕府", "幕末",
                "侍", "武士", "忍者", "忍び", "陰陽師", "大名", "東京", "京都", "大阪", "大和")
-JAPANESE = ("日本語", "和語", "日本")
+JAPANESE = ("日本", "和語", "和風", "大和", "やまと")
+#: 言葉の名前の代わりに書かれる、手がかりの無い答え（頭の一致で見る。「なし。」「不明」）。
+NO_LANGUAGE = ("なし", "無し", "無い", "ない", "不明", "特に", "該当", "none", "unknown", "n/a")
 
 
 def ask_messages(name, overview):
@@ -145,7 +147,7 @@ def read_answer(answer, setting=""):
     if kind == TALE:
         return TALE, ""
     language = str(answer.get("language") or "").strip()
-    if kind == LANGUAGE and language and language != "なし" and len(language) <= MAX_LANGUAGE \
+    if kind == LANGUAGE and language and not language.lower().startswith(NO_LANGUAGE) and len(language) <= MAX_LANGUAGE \
             and "\n" not in language:
         if any(word in language for word in JAPANESE) and not any(sign in setting for sign in JAPAN_SIGNS):
             return NONE, ""

@@ -22,6 +22,7 @@ import json
 import os
 import random
 import sys
+import threading
 import time
 import types
 
@@ -1713,9 +1714,20 @@ save_case(ctx, {"stage": "investigating", "world": "テスト世界", "area": "0
 ctx = FakeCtx()
 mod.apply(ctx)
 app, places = fresh_world()
-visit(ctx, app, places["guild"])
+from instantale_modloader import ui as _loader_ui  # noqa: E402
+idle, real_when_idle = [], _loader_ui.Screen.when_idle
+_loader_ui.Screen.when_idle = lambda self, a, then, **kw: idle.append(then)
+try:
+    visit(ctx, app, places["guild"])
+    visit(ctx, app, places["guild"])
+finally:
+    _loader_ui.Screen.when_idle = real_when_idle
 check("前の形の事件は消え、噂から始め直せる",
       case_of(ctx) == case_mod.empty() and mod.START_LABEL in app.labels(), (case_of(ctx), app.labels()))
+check("打ち切ったことは、描画の途中には書かず、手が空いてから本文で1度だけ知らせる",
+      len(idle) == 1 and mod.DROPPED_TEXT not in str(app.texts), (idle, app.texts))
+idle[0]()
+check("→ 知らせの文", mod.DROPPED_TEXT in str(app.texts), app.texts)
 check("居合わせた人物には手を出さない", set(app.world.characters) == before_npcs)
 # ================================================================== 人物・控え・後始末（前の形から引き継いだ確認）
 def boot(clean=True):
@@ -2473,6 +2485,31 @@ try:
     final = play_to(ctx, app, places)
     check("書かせた事件も最後まで崩せる", not case_mod.is_active(final))
     check("例外が出ていない", not ctx.errors, ctx.errors)
+
+    # 書かせる間に別のセーブが開かれた。同じ土地の id でも、返った文で事件を始めない
+    for label, came_back in (("返った後", True), ("返らないまま期限が来た後", False)):
+        ctx = FakeCtx()
+        clean_record(ctx)
+        mod.apply(ctx)
+        app, places = fresh_world()
+        visit(ctx, app, places["guild"])
+        gate = threading.Event()
+        install_fake_llm(lambda message: (gate.wait(5), fake_reply(message))[1])
+        app.is_button_enabled = True
+        press(ctx, app, mod.START_LABEL)
+        app.world = fresh_world()[0].world
+        app.texts[:] = []
+        if came_back:
+            gate.set()
+        else:
+            clock.run_due()                     # 期限の予約まで進める
+        pump(clock, lambda: app.is_button_enabled is not False, tries=20)
+        gate.set()
+        pump(clock, lambda: False, tries=6)
+        check("別のセーブが開かれたら事件を始めず、本文にも出さずに待機を解く（{}）".format(label),
+              not case_mod.is_active(case_of(ctx)) and not app.texts and app.is_button_enabled is not False,
+              (app.texts, app.is_button_enabled, ctx.errors))
+    install_fake_llm(fake_reply)
 
     # 途中で途切れた書き込みは、残った指定から続ける
     SENT[:] = []

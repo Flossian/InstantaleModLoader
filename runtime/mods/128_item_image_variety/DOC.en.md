@@ -33,7 +33,7 @@ The added images are divided into 58 categories grouped by item kind and genre (
 | --- | --- |
 | Do not use | Images of that category are never chosen |
 | Mix with stock images | They go into the same candidates as the game's art. The variety of sword and armor images increases |
-| Use only when similar | Only when the image most similar to the appearance text is in that category and is clearly more similar than the game's original images, it is chosen from within that category. This prevents things such as a uniform image attached to a "linen tunic" in a dark fantasy world |
+| Only when similar | Only when the image most similar to the appearance text is in that category and is clearly more similar than the game's original images, it is chosen from within that category. This prevents things such as a uniform image attached to a "linen tunic" in a dark fantasy world |
 
 | Kind | Genre | Count | Default usage |
 | --- | --- | --- | --- |

@@ -96,7 +96,7 @@ def rest(app, npc_id, days, *, why="", by=""):
         bucket[npc_id] = {"until": until, "since": today, "why": str(why or ""), "by": str(by or "")}
         if isinstance(known, dict):
             bucket[npc_id]["before"] = known
-        store.save(key)
+        _rewind.save(_stores, key)
     heal(ui.character_of(app, npc_id))
     return until
 
@@ -140,5 +140,5 @@ def end(app, npc_id):
     store = _stores.store()
     with store.lock:
         bucket[str(npc_id)]["ended"] = ui.game_day(app)
-        store.save(key)
+        _rewind.save(_stores, key)
     return True

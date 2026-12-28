@@ -32,6 +32,7 @@
   "「すまない、この件からは手を引く」　調べはそこで途切れた。": "\"Sorry, I'm stepping away from this case.\" The investigation ended there.",
   "（噂の出どころを当たっている……）": "(Tracking down the source of the rumor...)",
   "（今日は誰も口を割らなかった。出直すことにする）": "(No one would talk today. You decide to come back later.)",
+  "（調べていた件は、続けられなくなった。調べはここで打ち切る）": "(The case you were looking into can no longer go on. The investigation ends here.)",
   "「この町には、聞いて回れる場所が無い」": "\"There's nowhere in this town to ask around.\"",
   "（噂は立ち消えになった ― out/city_case.log を見ること）": "(The rumor fizzled out. See out/city_case.log.)",
   "よそ者": "Outsider",

@@ -837,7 +837,7 @@ The order it read is shown at the top of
 | --- | --- |
 | How far each NPC's taste can shift the rung | Default 1. With 0, everyone sees the same rung (only closeness has an effect). With 2 or more, the spread is larger |
 | Affection rungs needed before charm counts in full | Default 4 (= `多少の好意がある`). The top rung also appears only after reaching this. With 0, charm counts in full from the first meeting |
-| Keep the top rung (`耐え難いほど魅力的に見えている`) | Default ON. Appears only for parties who have become close. If OFF, the ceiling becomes `強い魅力を感じている` (feels a strong attraction) |
+| Keep the top rung ("irresistibly attractive") (`耐え難いほど魅力的に見えている`) | Default ON. Appears only for parties who have become close. If OFF, the ceiling becomes `強い魅力を感じている` (feels a strong attraction) |
 
 | Symptom | What to do |
 | --- | --- |
@@ -881,7 +881,7 @@ The added images are divided into 58 categories grouped by item kind and genre (
 | --- | --- |
 | Do not use | Images of that category are never chosen |
 | Mix with stock images | They go into the same candidates as the game's art. The variety of sword and armor images increases |
-| Use only when similar | Only when the image most similar to the appearance text is in that category and is clearly more similar than the game's original images, it is chosen from within that category. This prevents things such as a uniform image attached to a "linen tunic" in a dark fantasy world |
+| Only when similar | Only when the image most similar to the appearance text is in that category and is clearly more similar than the game's original images, it is chosen from within that category. This prevents things such as a uniform image attached to a "linen tunic" in a dark fantasy world |
 
 | Kind | Genre | Count | Default usage |
 | --- | --- | --- | --- |
@@ -1075,14 +1075,14 @@ If you want to progress by buying equipment in shops, set the weapon and armor m
 | Shop buy-back rate | Default 0.4. The price when selling to a shop is this fraction of the price at which the shop sells |
 | Weapon multiplier / Wearable multiplier (armor and accessories) | Default 0.7 |
 | Healing item multiplier / Consumable multiplier | Default 1.0 |
-| Utility multiplier (tools and books) | Default 0.8 |
-| Material multiplier (materials and treasures) | Default 1.5 |
+| Utility multiplier | Default 0.8 |
+| Material multiplier | Default 1.5 |
 | Rarity multiplier: rare / magical / epic / legendary / mythic | Default 1.4 / 2.0 / 3.0 / 4.5 / 7.0 (common is always 1.0) |
-| Bonus per upgrade step | Default 0.3. Added for each step to equipment upgraded at the blacksmith |
+| Bonus per upgrade level | Default 0.3. Added for each step to equipment upgraded at the blacksmith |
 | Multiplier for items with a skill | Default 1.5 |
 | Price floor / ceiling | Default 5 / 9,999,999 |
-| Reprice items you already hold when opened | Default ON. If OFF, only items made from now on get the new price |
-| Make the money that moves match the displayed amount | Default ON. See "If the display and the settlement differ" below |
+| Reprice items when they are shown | Default ON. If OFF, only items made from now on get the new price |
+| Match the gold moved to the shown price | Default ON. See "If the display and the settlement differ" below |
 
 The base amounts per sub-kind (32 kinds such as dagger, gem and treasure) are not in the GUI but in
 `RATES` of `runtime\mods\129_balance_item_price\balance_item_price.py`.
@@ -1204,11 +1204,11 @@ Scrolls (scroll) and the game's bundled `薬草` (medicinal herb) (an item with 
 | Potion HP rate | Default 0.25. A fraction of medicine |
 | Rarity multiplier (6 steps) | Default 0.8 / 0.9 / 1.0 / 1.1 / 1.25 / 1.5. For both stamina and HP |
 | Chance a herb or mushroom is an "increase" / lower bound of the change | Default 0.7 / 0.5 |
-| Potions remove ailments | Default on |
+| Potions cure ailments | Default on |
 | Curing ailments also removes buffs | Default off. When on, everything is removed, buffs included (how it worked up to version 8) |
 | Potions grant a buff | Default on. When turned off, a buff already running stops at once |
 | Buff strength multiplier | Default 1.0. Applies to items made from now on |
-| Rebuild items you already hold when opened | Default on |
+| Rework items when they are shown | Default on |
 
 ##### When something goes wrong
 
@@ -1721,6 +1721,7 @@ This feature hands the characters to the AI one at a time and has it rewrite the
 - A character that could not be rewritten keeps the original text
 - Characters born one at a time already get a text of their own from the start, so they are not rewritten
 - Residents of towns made before this version, and characters you have already talked to, do not change
+- Residents of towns made while this is set to "Never" are not rewritten even if you change the setting later
 
 The phrases used for rewriting are kept in `state\npc_variety\<world name>.people.json`, and each character's entry is removed once it has been used.
 
@@ -2261,7 +2262,7 @@ The settings screen is divided by the headings "OpenAI API", "Claude API", "Gemi
 | --- | --- | --- |
 | Model actually sent | `off` | Choose from the list (only models that are not in the game's list). `off` means no swap |
 | Model not in the list | empty | A model ID written here takes priority over the list |
-| Effort | `low` | `output_config.effort`. Takes effect only when swapping. When swapping to a model that cannot turn thinking off (such as Opus 5.6 and Sonnet 5.6), responses are slow unless you set it to low |
+| Reasoning effort | `low` | `output_config.effort`. Takes effect only when swapping. When swapping to a model that cannot turn thinking off (such as Opus 5.6 and Sonnet 5.6), responses are slow unless you set it to low |
 | Prompt caching | 5 minutes | Caches the part that matches the previous request for that long. 1 hour / Off. See the "Prompt caching" section |
 
 ##### Gemini API
@@ -2796,7 +2797,7 @@ The sheet expands to the left, up and down, and the right side stops where it do
 | --- | --- |
 | Panel left edge / right edge | A fraction of the window width (default 0.02 / 0.645). The left edge lines up with the status panel at the bottom of the screen, and the right edge is in front of the portrait |
 | Panel top edge / bottom edge | A fraction of the window height, measured from the top (default 0.03 / 0.65). The bottom edge is in front of the info panel at the bottom of the screen |
-| Most areas listed under the lawfulness | Default 24. Areas that do not fit in the box are not listed (the hover window shows them all) |
+| Most areas listed under the wanted level | Default 24. Areas that do not fit in the box are not listed (the hover window shows them all) |
 
 The game resets the dimensions every time it opens the character sheet, so this MOD reapplies them right after every opening.
 The same goes when you resize the window.
@@ -3247,9 +3248,9 @@ This MOD changes three things about how companions leave.
 
 | Feature | What changes |
 | --- | --- |
-| Do not disband when a quest ends | Even when you clear a quest, the companions keep traveling with you. A note that they stayed appears in place of the leaving text |
-| Part ways with a companion in conversation | "Part ways here" (`ここで別れる`) appears in a conversation with a companion. After a confirmation, the conversation closes and then you part ways |
-| Leave former companions where you can meet them | If you part ways in the land where you hired them, they stay at the place where you hired them. If you part ways in another land, they stay at the guild of the current town |
+| Keep the party after a quest | Even when you clear a quest, the companions keep traveling with you. A note that they stayed appears in place of the leaving text |
+| Part ways in conversation | "Part ways here" (`ここで別れる`) appears in a conversation with a companion. After a confirmation, the conversation closes and then you part ways |
+| Leave former members where you can find them | If you part ways in the land where you hired them, they stay at the place where you hired them. If you part ways in another land, they stay at the guild of the current town |
 
 You no longer need to hire them again, so the game balance that assumed disbanding changes.
 To remove just one companion, use "Part ways here" in conversation.
@@ -5501,7 +5502,7 @@ It affects the description and the MODs that read the grade (other than the numb
 The default is per building.
 Items you leave at a house can be taken out and put in only at that house.
 
-If you turn on the setting "One storage for the whole world", the same contents open from every property.
+If you turn on the setting "One storage room for the whole world", the same contents open from every property.
 This saves you from carrying belongings from town to town, and you can take out right there an item you left at a house in a distant land.
 
 When you switch, the contents move as follows.
@@ -5559,7 +5560,7 @@ In this case too, the contents of the storage become held at the office, so it i
 
 #### The houses and facilities list
 
-Press the MOD button (the gear) at the lower left of the screen to open the list of MOD features, and choose "Houses & facilities" (`家と施設`) to see all the houses you own at once.
+Press the MOD button (the gear) at the lower left of the screen to open the list of MOD features, and choose "Houses and Facilities" (`家と施設`) to see all the houses you own at once.
 If `331_facility_investment` is also installed, houses are shown on the left and the facilities you funded on the right.
 When there are only houses, the window's width is used as two columns, filled in order from the left column. If they do not fit, the right column scrolls.
 
@@ -5571,7 +5572,7 @@ House cards are sorted by nearest deadline, and owned houses come last.
 - From 7 days before the contract runs out (the setting "How many days before the deadline to notify"), a red warning line ("The lease runs out in 5 days. ...")
 - If the office is holding items, a `Held at the office` card (`役場の預かり`) with an orange frame
 
-When the deadline notification ("The lease on your rented house runs out in 5 days.") appears, a red dot is attached to the upper right of the button and to the "Houses & facilities" row (it disappears when you select the row).
+When the deadline notification ("The lease on your rented house runs out in 5 days.") appears, a red dot is attached to the upper right of the button and to the "Houses and Facilities" row (it disappears when you select the row).
 This list is for viewing only. It does not pay rent or end contracts.
 
 #### Buildings are not kept in the save
@@ -5619,14 +5620,14 @@ If you go back to a save older than that, only the contracts and deadlines are a
 | Setting | Meaning |
 | --- | --- |
 | Rent | Default 1,600. One period's worth |
-| Rental period = how many stays | Default 4. The length of one stay is the same as at the inn (without MODs it starts at 3 months and grows with age; if 315 is installed, that setting) |
-| Price of a house | Default 30,000. Bought outright, with no rent or deadline afterward |
-| Pay rent automatically | Default ON. If OFF, the contract ends when the deadline comes |
-| Days before the deadline to notify | Default 7. 0 turns the notice off |
-| Reclaim fee for held items | Default 2,000 |
-| One storage for the whole world | Default OFF = per building. If ON, the same contents open from every property |
-| Who creates the caretaker (landlord) | Default `llm` = ask the generative AI just once when you sign. `table` chooses from 12 prepared people |
-| Room grade for a stay | Default Private Room (`private_room`). Choose from the same grades as the game's inns (the length is the same as at the inn, so there is no setting for it) |
+| Stays per rent period | Default 4. The length of one stay is the same as at the inn (without MODs it starts at 3 months and grows with age; if 315 is installed, that setting) |
+| Purchase price | Default 30,000. Bought outright, with no rent or deadline afterward |
+| Renew the lease automatically | Default ON. If OFF, the contract ends when the deadline comes |
+| Warn this many days ahead | Default 7. 0 turns the notice off |
+| Fee to reclaim seized goods | Default 2,000 |
+| One storage room for the whole world | Default OFF = per building. If ON, the same contents open from every property |
+| Who writes the keeper | Default `llm` = ask the generative AI just once when you sign. `table` chooses from 12 prepared people |
+| Room quality of a stay | Default Private Room (`private_room`). Choose from the same grades as the game's inns (the length is the same as at the inn, so there is no setting for it) |
 | Name of a rented property / Name of a purchased property | The name shown when it is listed in the town |
 
 #### Separate for each world
@@ -5666,8 +5667,8 @@ If you create two worlds with the same name, they share the same record.
 | The storage does not open | The `WARN storage:` line. With `cannot build the holder`, the three ways that were tried and their failures are listed (a sign that a game update changed how the holder is built). `the holder has no inventory dict` is a sign that how belongings are held has changed |
 | Items you stored disappeared the next time you played | Check whether `storage sync` and `save_game complete` appear side by side in the log. The record is `contracts[].storage` in `state\real_estate\<世界名×主人公名>.json` (the root `shared` if you use the one-for-the-world setting). If you went back to an earlier save, the `history:` line shows which day's contents were restored and how the number of items changed |
 | Rent is not deducted | The `rent:` line in the same log. Rent is not deducted if no days have passed (no travel and no stay). During a stay at your own house it is postponed with `rent: postponed` and deducted all at once when the stay ends |
-| "Houses & facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
-| The house column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
+| "Houses and Facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
+| The house column of "Houses and Facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
 | You want to redo the contract | Delete `state\real_estate\<世界名×主人公名>.json`. The buildings disappear when you load again (the storage contents disappear with it, so take them out first) |
 
 #### LLM usage
@@ -5839,7 +5840,7 @@ In the menu's "Your facilities" (`持っている施設`), you can see the takin
 
 #### The houses and facilities list
 
-Press the MOD button (the gear) at the lower left of the screen to open the list of MOD features, and choose "Houses & facilities" (`家と施設`) to see the facilities you funded from anywhere at once.
+Press the MOD button (the gear) at the lower left of the screen to open the list of MOD features, and choose "Houses and Facilities" (`家と施設`) to see the facilities you funded from anywhere at once.
 If `330_real_estate` is also installed, houses are shown on the left and facilities on the right.
 When there are only facilities, the window's width is used as two columns, filled in order from the left column. If they do not fit, the right column scrolls.
 
@@ -5852,7 +5853,7 @@ Facility cards are sorted by how close the takings are to the storage limit.
 - When the storage limit is reached, a red gauge and a warning line ("Takings have reached the storage limit. No more can be held until you go and collect them.")
 
 The field at the top of the window also shows the total takings you can collect.
-When the takings reach the storage limit, a red dot is attached to the upper right of the button and to the "Houses & facilities" row (it disappears when you select the row).
+When the takings reach the storage limit, a red dot is attached to the upper right of the button and to the "Houses and Facilities" row (it disappears when you select the row).
 The window is for viewing only, and you collect takings by visiting the building as before.
 
 The collected amount has been counted since version 45.
@@ -5900,9 +5901,9 @@ The five shared items are on the same screen. They apply in every world (there a
 | Construction cost per type (6 items) | The default is the same as the table. The amount when building at Basic in a town, and the grade, the town size, and the multiplier below are applied on top |
 | Daily takings per type (6 items) | The default is the same as the table. Likewise the amount for Basic in a town |
 | Smallest size per type (6 items) | The default is the same as the table (village / town). If you lower it, an arena can be built in a village too |
-| Construction cost multiplier (%) | Default 100. Multiplies the amounts above |
-| Takings multiplier (%) | Default 100 |
-| Takings storage limit (days) | Default 360. Until you go and collect, no more than this can be held |
+| Construction cost (%) | Default 100. Multiplies the amounts above |
+| Takings (%) | Default 100 |
+| Days of takings the keeper holds | Default 360. Until you go and collect, no more than this can be held |
 | Room for "Stay for free" | Default Private Room. Choose from the same room names as the game's inns |
 
 #### Troubleshooting
@@ -5917,8 +5918,8 @@ The five shared items are on the same screen. They apply in every world (there a
 | Takings do not increase | Days have not advanced (no travel and no stay), or the takings storage limit has been reached |
 | The inn fee was deducted with `Stay for free` | The inn fee is added first and then made to be deducted. If there is no `stay: prepaid` in the log, it was not added. If `WARN stay: ... corrected` appears, the amount added and the amount the game deducted do not match (when the game did not deduct, the added amount is deducted back). When more than the prepayment was deducted, it is not refunded and only a `leaving it alone` line is left (so that amounts deducted by other MODs while the calendar advanced during the stay, like the rent of `330_`, are not swept in) |
 | `Stay overnight` appears at your own inn | It should not. If it does, the log should have no `modfacility: ... hides` line, meaning the declaration to hide it is not working. `Stay overnight` at other people's inns still appears as before |
-| "Houses & facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
-| The facility column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the facilities side could not be built` in `out\modloader.log` |
+| "Houses and Facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
+| The facility column of "Houses and Facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the facilities side could not be built` in `out\modloader.log` |
 | The red dot did not appear even though the storage limit was reached | The `full:` line in the same log. The dot is checked when the choices are rebuilt (when the screen returns after travel or a stay) and when loading a save finishes |
 | You want to redo the ledger | Delete `state\facility_investment\<世界名×主人公名>.json`. The buildings and keepers disappear when you load again (the loader's records do not go through `unregister`, so also delete the same-named files in `state\modfacility\` and `state\modnpc\`) |
 
@@ -6012,7 +6013,7 @@ but those appear in kanji numerals in the middle of a sentence, and they refer t
 so rewriting them by the step length would make the numbers disagree (confirmed with four measured sentences. VERIFICATION.md §3.64).
 What is fixed is the prompt before it is passed to the AI (next section).
 
-#### Retrain at a facility you have already graduated from (default ON)
+#### Allow training again where you graduated (default ON)
 
 The game without MODs refuses a second session at a facility you have already graduated from
 (`十分に学んだ。これ以上ここで得るものはないだろう。` (You have learned enough. There is nothing more to gain here.) Neither the fee nor the days move).
@@ -6024,7 +6025,7 @@ In the record of the training hall you graduated from (`state\modfacility\<世�
 `snapshot.config.trained = True` is set (measured.
 There is no item with the same name on the `savedata.json` side; the facility itself holds it).
 
-While "Retrain at a facility you have already graduated from" is ON, that flag is deleted together with its key.
+While "Allow training again where you graduated" is ON, that flag is deleted together with its key.
 Putting in `False` is not enough (it kept being refused in the real game).
 In the config of a training hall you have never graduated from (`<別の道場名>` (another training hall's name) in the same world), the key itself does not exist,
 so what the game looks at appears to be the presence of the key, not the value. The facility is put in the same state as an untrained one.
@@ -6064,15 +6065,15 @@ when it is a training prompt but nothing matched, that passage appears in `kept 
 | Setting | Meaning |
 | --- | --- |
 | Training fee | Default 300G (the game's value; fixed regardless of facility). If it stays 300, nothing is touched. 0 is free. If you lack money, it refuses at the moment you press, with "(Not enough for the training fee ...)" |
-| Actions per training session | Default 3 (the game's value). Each action's cost (1/2/2/3) is subtracted from this, and you graduate at 0. What is decided is the count, not the period. The game states this number in years, so the screen shows "Three years remain" |
-| Base period of one step | Default "1 year" (the game's value = 365 days). Choose from `1ヵ月 / 2ヵ月 / 3ヵ月 / 6ヵ月 / 1年` (1 month / 2 months / 3 months / 6 months / 1 year) |
+| Actions in one training course | Default 3 (the game's value). Each action's cost (1/2/2/3) is subtracted from this, and you graduate at 0. What is decided is the count, not the period. The game states this number in years, so the screen shows "Three years remain" |
+| Base period of one session | Default "1 year" (the game's value = 365 days). Choose from `1ヵ月 / 2ヵ月 / 3ヵ月 / 6ヵ月 / 1年` (1 month / 2 months / 3 months / 6 months / 1 year) |
 | Multiplier per training option ×4 | Default 1 / 2 / 2 / 3 (the same as the game's years). How many times the base period |
-| Display of the take-training button | Default `{name}({price}G)`. Redisplayed in this form only when you change the fee |
-| Display of the training option buttons | Default `{name}({length})`. `{length}` is the period that actually passes (`3ヵ月` (3 months), `2年` (2 years)). `{days}`, `{factor}`, and `{base}` can also be used |
-| Retrain at a facility you have already graduated from | Default ON. It deletes the facility's trained flag (`config["trained"]`), so training starts the same as at a facility you have not graduated from. If you turn it OFF, it refuses as in the game without MODs ("You have learned enough. ..." and neither the fee nor the days move). A facility where you started training while ON has had the flag deleted, so it does not refuse even if you turn it back OFF |
-| Also fix the wording "N years" to the actual period | Default ON. Fixes `あと3年間` (Three years remain) and `一年間、ひたすら鍛錬した。` (You trained relentlessly for a year.) shown during training to the actual period. With the default settings, nothing changes by even one character |
-| Also fix the years in the prompt sent to the AI | Default ON. Fixes things like `残り訓練年数: 3年` (Remaining training years: 3 years) in the prompt to the actual period. If OFF, only the master's lines keep speaking in years. The life log and ties to the land (records of the past) are not touched |
-| Line for when the fee is not enough | Default `（訓練の代金{price}Gに足りない ― 手持ち{gold}G）` (Not enough for the {price}G training fee: you have {gold}G) |
+| Training button label | Default `{name}({price}G)`. Redisplayed in this form only when you change the fee |
+| Activity button label | Default `{name}({length})`. `{length}` is the period that actually passes (`3ヵ月` (3 months), `2年` (2 years)). `{days}`, `{factor}`, and `{base}` can also be used |
+| Allow training again where you graduated | Default ON. It deletes the facility's trained flag (`config["trained"]`), so training starts the same as at a facility you have not graduated from. If you turn it OFF, it refuses as in the game without MODs ("You have learned enough. ..." and neither the fee nor the days move). A facility where you started training while ON has had the flag deleted, so it does not refuse even if you turn it back OFF |
+| Match the wording to the real length | Default ON. Fixes `あと3年間` (Three years remain) and `一年間、ひたすら鍛錬した。` (You trained relentlessly for a year.) shown during training to the actual period. With the default settings, nothing changes by even one character |
+| Match the AI's prompt to the real length | Default ON. Fixes things like `残り訓練年数: 3年` (Remaining training years: 3 years) in the prompt to the actual period. If OFF, only the master's lines keep speaking in years. The life log and ties to the land (records of the past) are not touched |
+| Line shown when you cannot pay | Default `（訓練の代金{price}Gに足りない ― 手持ち{gold}G）` (Not enough for the {price}G training fee: you have {gold}G) |
 
 There are two kinds of settings (the same form as `314_` / `130_`).
 The settings in mod.json are the all-world settings,
@@ -6108,9 +6109,9 @@ even if another MOD is involved in the same day advance, the decision is made in
 | The button display does not change | If the fee is the default 300G, the base period is "1 year", and the multipliers are default, the display stays original (by design; in effect nothing changes) |
 | Only the training option buttons' display does not change | The `no activity and no years in the phase label` line in the same log. In a build where neither the type nor the years can be read, nothing is touched |
 | The wording stays in years | If "Also fix the wording 'N years' to the actual period" is OFF, that is by design. If it is ON but not fixed, look at the `text passing through` line in `out\training_custom.log`. If the game's phrasing has changed from the four measured sentences, that sentence appears there |
-| The AI's description keeps saying "three years" | Check that "Also fix the years in the prompt sent to the AI" is not OFF. If it is ON but not fixed, look at the `prompt at ... kept as is:` line in `out\training_custom.log`. If the game's phrasing has changed from the four measured ones, that passage appears there. Note that life logs written in the past (`3年間の過酷な基礎訓練` (3 years of harsh basic training)) are carried as they are, so descriptions of earlier training stay in years (by design) |
+| The AI's description keeps saying "three years" | Check that "Match the AI's prompt to the real length" is not OFF. If it is ON but not fixed, look at the `prompt at ... kept as is:` line in `out\training_custom.log`. If the game's phrasing has changed from the four measured ones, that passage appears there. Note that life logs written in the past (`3年間の過酷な基礎訓練` (3 years of harsh basic training)) are carried as they are, so descriptions of earlier training stay in years (by design) |
 | You cannot take training when you have little money | If it is less than the fee you set, that is by design. If you are refused with less than the original 300G, it is the game's own check |
-| You cannot take it because of "You have learned enough" | If "Retrain at a facility you have already graduated from" is OFF, that is by design (the same as the game without MODs). If it is ON but refused, check whether `retrain: dropped the 'trained' mark` appears in `out\training_custom.log`. If it does not, your build decides the refusal somewhere else (please record with `231_probe_training` and report) |
+| You cannot take it because of "You have learned enough" | If "Allow training again where you graduated" is OFF, that is by design (the same as the game without MODs). If it is ON but refused, check whether `retrain: dropped the 'trained' mark` appears in `out\training_custom.log`. If it does not, your build decides the refusal somewhere else (please record with `231_probe_training` and report) |
 | You are told `<エリア>の風は今日はここまでのようだ。` (The wind of <area> seems to be done for today.) and it does not progress | The game is refusing that training. In the real game it appeared only with the construction of versions 5 to 7 (the runs that skipped the preparation processing), and has not appeared in version 9. If it appears, install `231_probe_training` (version 2), record, and report with where in the step it turned back |
 
 ### `333_equipment_slots`: Add equipment slots to the inventory
@@ -6330,19 +6331,19 @@ Only two settings are ON by default: the one where the receptionist announces th
 
 | Setting | Default | What changes |
 |---|---|---|
-| Strength of the first opponent (multiplier) | 1.0 | The rank of the first match. At 0.5 you start with an opponent at half |
-| Speed of growth per match (multiplier) | 1.0 | The growth when you win. 0.5 is slower, and 0 keeps the first match's rank |
+| First opponent's strength (x) | 1.0 | The rank of the first match. At 0.5 you start with an opponent at half |
+| How fast opponents grow (x) | 1.0 | The growth when you win. 0.5 is slower, and 0 keeps the first match's rank |
 | Cap on the opponent's rank | 0 (no cap) | Stops there. 70 is the game's "legendary hero or demon lord" |
-| What to match the first opponent to | Difficulty of the land | If you choose "Player level", you start with an opponent that matches your own strength (without the MOD, even a level 1 character faces rank 30) |
+| What the first opponent is based on | Difficulty of the land | If you choose "Player level", you start with an opponent that matches your own strength (without the MOD, even a level 1 character faces rank 30) |
 | First-match rank when matching the level | 1.0 | Takes effect only when you changed the setting above. How many times the level to use as the rank |
-| Prize money multiplier | 1.0 | Multiplies the original amount |
-| Addition per player level (multiplier) | 0.0 | Increases it according to your own level. At 0.02, about double at level 50 |
-| Addition per opponent rank (multiplier) | 0.0 | Make stronger opponents worth the fight |
-| Announce the opponent's rank before signing up | ON | The receptionist says something like "your next opponent is a battle-hardened veteran". If it is too heavy for your skill, a remark is added |
-| Do not end in game over when you fall (companions do not die either) | OFF | Without the MOD, falling is game over, and a fallen companion disappears. If ON, you hold on at 1 HP, admit defeat, and the match is called off on the spot (the same ending the game goes through when you withdraw. `current_phase` does not advance and no prize money is paid). A companion who falls during a match is also brought back at 1 HP whether you win or lose. You are also not made wanted for losing (see "When you lose" below) |
-| Do not become wanted for fleeing the arena | OFF | Without the MOD, if you flee on your own, the lawfulness of that land drops by 10, the same as when you fought the guards. If ON, it is restored to what it was before you signed up (see "When you lose" below) |
-| Prevent the same fighter from appearing every time | ON | Adds the names of fighters who have already appeared to the prompt (the same method `331_facility_investment` uses at its own arena) |
-| Describe matches so that no one dies | OFF | Without the MOD, descriptions are written with the same prompt wording as quest battles, so an opponent who runs out of HP may die or be brutally killed. If ON, a fallen person faints, surrenders, or otherwise withdraws (see "Match descriptions" below) |
+| Prize multiplier | 1.0 | Multiplies the original amount |
+| Bonus per character level (x) | 0.0 | Increases it according to your own level. At 0.02, about double at level 50 |
+| Bonus per rank of the opponent (x) | 0.0 | Make stronger opponents worth the fight |
+| Tell the opponent's class before signing | ON | The receptionist says something like "your next opponent is a battle-hardened veteran". If it is too heavy for your skill, a remark is added |
+| Losing a match does not end the run (companions survive too) | OFF | Without the MOD, falling is game over, and a fallen companion disappears. If ON, you hold on at 1 HP, admit defeat, and the match is called off on the spot (the same ending the game goes through when you withdraw. `current_phase` does not advance and no prize money is paid). A companion who falls during a match is also brought back at 1 HP whether you win or lose. You are also not made wanted for losing (see "When you lose" below) |
+| Fleeing the arena does not make you wanted | OFF | Without the MOD, if you flee on your own, the lawfulness of that land drops by 10, the same as when you fought the guards. If ON, it is restored to what it was before you signed up (see "When you lose" below) |
+| Stop the same fighter from returning | ON | Adds the names of fighters who have already appeared to the prompt (the same method `331_facility_investment` uses at its own arena) |
+| Nobody dies in the match narration | OFF | Without the MOD, descriptions are written with the same prompt wording as quest battles, so an opponent who runs out of HP may die or be brutally killed. If ON, a fallen person faints, surrenders, or otherwise withdraws (see "Match descriptions" below) |
 
 If the opponent's name is the same as the protagonist's or a companion's, the protagonist's attack also hits themselves.
 So regardless of the settings, one line of names is passed to the prompt that creates the opponent, and if they still overlap, the fighter is renamed to "a fighter using the name of (name)" (`〈名前〉の名を騙る闘士`).
@@ -6381,7 +6382,7 @@ The next battle freezing after a withdrawal is a bug in the game itself, and `10
 In the game without MODs, fleeing from the arena goes through the same ending as fighting the guards, and lowers the lawfulness of that land (in the real game, 5 escapes took it from 45 to −5, and falling below 0 made you wanted. GAME.md §2.20).
 `Do not end in game over when you fall` calls off a loss as a flight, so left as it is, being wanted would get heavier with every loss.
 It records the lawfulness of that land at the time you signed up, and if it dropped in a match that ended in flight, it restores it.
-For a match called off by losing, only `Do not end in game over when you fall` applies, and for a match where you pressed `Escape` (`逃げる`) yourself, it is restored when `Do not become wanted for fleeing the arena` is ON.
+For a match called off by losing, only `Do not end in game over when you fall` applies, and for a match where you pressed `Escape` (`逃げる`) yourself, it is restored when `Fleeing the arena does not make you wanted` is ON.
 It restores only the side that dropped, and watches for up to 10 signals that the screen has settled after the match ended (crimes committed after that are not restored).
 In a match you won, the lawfulness is not touched (winning gives +5).
 
@@ -6391,7 +6392,7 @@ The match text is written in two places, and both make a request to the LLM.
 The description of each move is by the battle referee (GAME.md §2.10.1), and the wrap-up after winning is the match summary (GAME.md §2.11).
 The referee's prompt does not state whether it is the arena, so without the MOD it is written in the same tone as quest battles.
 
-When `Describe matches so that no one dies` is ON, one sentence is added to the end of the prompts in these two places:
+When `Nobody dies in the match narration` is ON, one sentence is added to the end of the prompts in these two places:
 "This is a match held in front of an audience, not a fight to the death. A person who falls faints, surrenders, or otherwise withdraws.
 Do not depict death, slaughter, fatal wounds, or corpses".
 To the referee, it also attaches "This is an instruction about wording only, and the damage judgment is as usual. The game decides the outcome by HP, so
@@ -6527,9 +6528,9 @@ Each feature can be turned OFF individually in the settings.
 | Theft earnings | Adjusts the amount from theft in a free action, using the reward of a quest in that land as a guide |
 | Shops cower and lower prices | In shops in a land where you are wanted, buy prices go down and sell prices go up. Shopkeepers who are close to you do not cower |
 | Statute of limitations | The lawfulness of lands you are away from returns to normal over time |
-| Clear a bounty at the office | At the office of a land where you are wanted, paying a fine clears the bounty in that land |
+| Pay off your bounty at the office | At the office of a land where you are wanted, paying a fine clears the bounty in that land |
 | Bounty hunters | While you are wanted, bounty hunters come after you across lands. Defeating them gets you an advance on the bounty. Guild adventurers and former companions may come too |
-| No guards or bounty hunters at underworld offices | Even while wanted, guards do not spot you when you enter an underworld office. Bounty hunters do not come inside either |
+| No guards or hunters in the underworld office | Even while wanted, guards do not spot you when you enter an underworld office. Bounty hunters do not come inside either |
 | Steal in shops | You can steal a shop's goods on the trade screen. Stolen goods cannot be sold at the shop you stole them from, and sell for half at other shops |
 | Fence | At an underworld office, you can sell stolen goods for 70% of the regular price |
 | Underworld jobs | Take underworld jobs paying 5 to 10 times as much from the `Underground Request Board` (`裏の依頼掲示板`) at an underworld office |
@@ -6601,7 +6602,7 @@ If you have shaken off the hunters or the setting makes hunters not come, it doe
 | -170 in one land only | -160 → ... → stops at -40 |
 | -30 where you are, -30 in a land you left | The land you left stops at -10 (total 40) |
 
-#### Clear a bounty at the office
+#### Pay off your bounty at the office
 
 If you are wanted in that land (the lawfulness is below 0), `Pay off your bounty by paying the fine` (`罰金を納めて手配を解く`) appears among the office's choices.
 When you press it, it shows the amount and asks for confirmation, and if you pay, the lawfulness of that land returns to normal (10).
@@ -6686,7 +6687,7 @@ Accept the challenge / Talk them out of it / Pay more than the bounty (9,436G)
 - If you lose, it is game over. However, each former companion leaves once without finishing you off
 - Whether your companions fight beside you, leave, or take the other side follows "Companion reactions"
 
-#### No guards or bounty hunters at underworld offices
+#### No guards or hunters in the underworld office
 
 In the game without MODs, every time you enter a facility in a land where you are wanted, a guard may spot you, and the underworld office is no exception.
 With this feature, you are not spotted by guards when entering an underworld office.
@@ -7017,10 +7018,10 @@ When the affinity tier changes, it shows up in the other person's attitude (the 
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Per tier of increase | 2 | Added for each tier of judgment +1 to +3 |
-| Per tier of decrease | 4 | Subtracted for each tier of judgment -1 to -3 |
-| Upper limit raised by conversation | 60 | Conversation alone does not raise it above this |
-| Rises at most once a day from the same person | ON | The decrease takes effect every time |
+| Gain per step | 2 | Added for each tier of judgment +1 to +3 |
+| Loss per step | 4 | Subtracted for each tier of judgment -1 to -3 |
+| Ceiling for talk | 60 | Conversation alone does not raise it above this |
+| Gain once a day per person | ON | The decrease takes effect every time |
 
 #### Overlap with other MODs
 
@@ -7034,7 +7035,7 @@ When the affinity tier changes, it shows up in the other person's attitude (the 
 | Symptom | What to do |
 | --- | --- |
 | It does not move even when you talk | `zero` (judgment 0), `daily` (already rose today), or `ceiling` (upper limit) on the `judge:` line of `out\conversation_affinity.log` tells you the reason. For a person whose upper limit another MOD narrowed, `[ceiling 30 by <MOD>]` appears at the end of the line. If it is `skip:`, no judgment was made |
-| It moves too much or too little | Change "Per tier of increase" and "Per tier of decrease". One quest clear gives a companion +20 |
+| It moves too much or too little | Change "Gain per step" and "Loss per step". One quest clear gives a companion +20 |
 | It is slow from closing the conversation to the next screen | It is extended by the two extra items of the judgment in the summary's reply (measured, the whole closing of a conversation takes 1.8 seconds). If `talk summary: retry` appears, the summary failed in the form with the judgment added and was resent in the original form (the loader has just one wrapper that adds the judgment to the summary, so no matter how many MODs ride on the same summary, there is only one resend) |
 
 ### `338_town_incidents`: Troubles such as bandits and plagues, and good events such as festivals and bountiful harvests, occur in towns and change day by day
@@ -7303,7 +7304,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 #### Rules
 
 - It is enabled per world (the "Per World" tab of the settings). In a world where it is not enabled, it does nothing
-- If you leave "Create organizations in newly created worlds" ON, 2 to 4 organizations that fit the world setting are created when the world is created, and written into the geography description and the town guide text. In that world, factions are enabled from the start. If you want to decide the organizations yourself, write them in the overview when creating the world (if `145_fix_world_overview` is installed, it stays as you wrote it)
+- If you leave "Give new worlds organizations" ON, 2 to 4 organizations that fit the world setting are created when the world is created, and written into the geography description and the town guide text. In that world, factions are enabled from the start. If you want to decide the organizations yourself, write them in the overview when creating the world (if `145_fix_world_overview` is installed, it stays as you wrote it)
 - When a world with it enabled is loaded, factions are read from the world setting and the town guide text. Only the first time it takes a little while (two requests are made to the LLM in the background)
 - In a world where the setting does not describe two or more factions (a world ruled by a single nation, or a world with no talk of factions), no factions are created
 - Factions and relations that are not written in the setting are not created
@@ -7313,7 +7314,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - The initial regard is decided just once after reading. For a newly started protagonist, it is decided only from their origin (background).
   For a protagonist partway through play, a base is decided from the number of achievements in that faction's towns, the days stayed, and the bounty, and it moves up or down by up to one tier depending on the content of the achievements and the background.
   For a faction that has you wanted, even with achievements it does not go above Tense, and at a lawfulness of -40 or below it is Hostile
-- If you turn ON "Create organizations in this world" in the per-world settings, organizations are also created in a world where the setting does not describe factions (only inside the faction mechanism; they do not appear in the game's quests or town guide text).
+- If you turn ON "Give this world organizations" in the per-world settings, organizations are also created in a world where the setting does not describe factions (only inside the faction mechanism; they do not appear in the game's quests or town guide text).
   Even if you turn it ON after enabling factions, they are created the next time the world is loaded. If the LLM did not answer, it tries again the next time it is loaded
 - NPCs in a faction's towns talk with an attitude according to their relationship with that faction (their stance) and the tier of how you are regarded. The stance is decided by the LLM in the background, once per town, from the person's profile (as many as the residents that have increased)
   - A member of the faction: treats you with an attitude according to the tier. If Neutral, nothing changes. Depending on the tier, they also know what you are called among that faction's people
@@ -7405,8 +7406,8 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 The settings are changed on the bundled screen opened from `Settings…` on the loader's settings screen.
 There are tabs for settings common to all worlds and for per-world settings, and each item appears with its default and a description.
 
-- "Enable factions" and "Create organizations in this world" are turned ON in the per-world tab (default OFF)
-- "Create organizations in newly created worlds" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
+- "Use factions" and "Give this world organizations" are turned ON in the per-world tab (default OFF)
+- "Give new worlds organizations" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
 - You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
 - You can change the probability that an assassin appears (Hostile and Tense), the share of assassins chosen from adventurers living in the world, the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
@@ -7477,7 +7478,7 @@ When making the lineup, the instruction "always one weapon and one armor" is rep
 
 The tendency only requests "mainly", and does not stop other goods from mixing in (healing potions may be lined up at a blacksmith).
 Weapons and armor take up many cells on the shelf, so a blacksmith opened for the first time freely adds only one or two more of them.
-If it bothers you that one weapon and one armor slip into an inn or a clinic, turn OFF the setting "Also line up weapons and armor that do not suit the shop type".
+If it bothers you that one weapon and one armor slip into an inn or a clinic, turn OFF the setting "Let off-type weapons and armor mix in".
 When it is OFF, weapons and armor are not made at inns and clinics, and are not put on the shelf even if they come back.
 When weapons and armor are removed at a shop opened for the first time, 2 to 6 goods of that shop's tendency are added so the shelf does not look bare (the number added varies each time. It waits for the LLM once).
 Some specialty shops have weapons or armor as their sign, so this setting does not stop them.
@@ -7491,7 +7492,7 @@ If `312_shop_restock` is installed, at restocking the shelf is replaced with one
 
 | Setting | Meaning |
 | --- | --- |
-| Also line up weapons and armor that do not suit the shop type | Default ON. If OFF, weapons and armor are not made at inns and clinics (the same for the restocking of `312_shop_restock`). When removed at a shop opened for the first time, 2 to 6 goods of the tendency are added. Goods already on the shelf stay as they are until the next restock |
+| Let off-type weapons and armor mix in | Default ON. If OFF, weapons and armor are not made at inns and clinics (the same for the restocking of `312_shop_restock`). When removed at a shop opened for the first time, 2 to 6 goods of the tendency are added. Goods already on the shelf stay as they are until the next restock |
 
 #### Selling
 
@@ -7550,7 +7551,7 @@ With this MOD installed, the LLM decides how the shopkeeper responds from the sh
 
 - The material for the judgment is the shopkeeper's personality, profile, speech style, their relationship and emotion toward the protagonist, affinity, the number of conversations, and the life log. While wanted, the lawfulness too
 - If there is no basis in personality or relationship, it is "as usual" in normal times and "cowers" while wanted
-- The while-wanted situation applies only when `336_crime_overhaul` is installed. The rate follows 336's "Shops cower and lower prices" setting (weight of the bounty × 0.5%, up to 30%), and 336 itself no longer moves prices
+- The while-wanted situation applies only when `336_crime_overhaul` is installed. The rate follows 336's "Shops cut prices for wanted players" setting (weight of the bounty × 0.5%, up to 30%), and 336 itself no longer moves prices
 - The judgment is requested in the background when you arrive at a shop. If it is not finished when you press `Trade` (`売買する`), it waits with the waiting indicator showing
 - The same shopkeeper's response does not change for 30 days. If affinity or the lawfulness changes, it is decided again
 - When it is decided for the first time, one sentence of the shopkeeper's reaction appears. From the second time on, the decided sentence and the movement of prices appear
@@ -7560,12 +7561,12 @@ With this MOD installed, the LLM decides how the shopkeeper responds from the sh
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Prices move even in lands where you are not wanted | ON | If OFF, it works only in lands where you are wanted |
-| Rate (%) for giving a discount or overcharging in normal times | 10 | The rate while wanted is 336's setting |
-| Also move the sell price | ON | If OFF, only the buy price |
-| Notify when you press Trade | ON | "As usual" in normal times is not shown |
-| Days until the response is decided again | 30 | If affinity or the lawfulness changes, it is decided again even before the days are up |
-| Affinity at which they are unfazed even while wanted when there is no judgment | 20 | 20 is `Doesn't dislike` (`嫌いではない`) (the same as the affinity at which they do not cower in `336_crime_overhaul`) |
+| Prices move outside wanted areas too | ON | If OFF, it works only in lands where you are wanted |
+| Discount / overcharge rate (%) | 10 | The rate while wanted is 336's setting |
+| Move sell prices too | ON | If OFF, only the buy price |
+| Announce at the trade | ON | "As usual" in normal times is not shown |
+| Days before the reaction is judged again | 30 | If affinity or the lawfulness changes, it is decided again even before the days are up |
+| Affinity that stays unmoved when not judged | 20 | 20 is `Doesn't dislike` (`嫌いではない`) (the same as the affinity at which they do not cower in `336_crime_overhaul`) |
 
 #### Overlap with other MODs
 
@@ -7654,11 +7655,11 @@ Only the resolution is known at the entry, so it can be specified separately.
 | Second stage method / steps / cfg / scheduler | dpmpp2m / 15 / 7.0 / karras | The redraw of portraits and enemies. Only this stage has the karras scheduler |
 | LCM stage method / steps / cfg / scheduler | lcm / 5 / 1.0 / default | The stage that backgrounds and enemies/monsters go through. The settings favor speed, so if you change the method, raise steps and cfg too |
 | Folders for checkpoint / TAESD / VAE / LoRA | Empty (as in the game) | Point to them when moving to an SDXL model. Keep the families matched |
-| Remove LoRA tags from the prompt | Off | Removes only the tags the game inserted. Tags swapped in by rules, or tags you added, remain. Turn ON when moving to SDXL |
-| Build without passing a VAE | Off | A workaround for when the colors do not match after replacing TAESD |
-| Fix to match the model family | `auto` | Tells SD1.5 / SDXL apart from the contents of the checkpoint, and fixes only combinations that would break (VERIFICATION.md §3.65) |
-| Change sizes on the diffusers family too | Off | The way of converted models such as `diffusers_openvino`. If ON, rebuilding the model may use up RAM. If you use it, limit sizes to one (do not specify different sizes per kind) |
-| Build without using TAESD | Off | Decodes with the VAE. Slower, but the image comes out |
+| Strip LoRA tags from the prompt | Off | Removes only the tags the game inserted. Tags swapped in by rules, or tags you added, remain. Turn ON when moving to SDXL |
+| Build the pipeline without the VAE | Off | A workaround for when the colors do not match after replacing TAESD |
+| Fit the settings to the model family | `auto` | Tells SD1.5 / SDXL apart from the contents of the checkpoint, and fixes only combinations that would break (VERIFICATION.md §3.65) |
+| Resize on the diffusers family too | Off | The way of converted models such as `diffusers_openvino`. If ON, rebuilding the model may use up RAM. If you use it, limit sizes to one (do not specify different sizes per kind) |
+| Build the pipeline without TAESD | Off | Decodes with the VAE. Slower, but the image comes out |
 
 All defaults are measured game values, and items left at their defaults write nothing to the game.
 This is so that, when the game changes a value in an update, it is not overwritten with this MOD's old default.
@@ -7773,9 +7774,9 @@ A combination that worked in the real game (2026-09-18). The top four are requir
 
 | Setting | Value | Why it is needed |
 | --- | --- | --- |
-| Override the checkpoint | An SDXL `.safetensors` | You can also choose it in the in-game model selection, but pointing to it here is more reliable |
-| Override the TAESD decoder | A TAESDXL `.safetensors` | Cannot be decoded if the family differs. An absolute path outside the game folder is fine |
-| Remove LoRA tags from the prompt | On | If the SD1.5 LCM LoRA that the game inserts is applied, the whole process crashes |
+| Checkpoint override | An SDXL `.safetensors` | You can also choose it in the in-game model selection, but pointing to it here is more reliable |
+| TAESD decoder override | A TAESDXL `.safetensors` | Cannot be decoded if the family differs. An absolute path outside the game folder is fine |
+| Strip LoRA tags from the prompt | On | If the SD1.5 LCM LoRA that the game inserts is applied, the whole process crashes |
 | LCM stage method / steps / cfg | `euler_a` / 24 / 5.0 | With the game's `lcm` / 5 / 1.0 as they are, the image collapses into magenta |
 | Portrait short side / long side | 1024 / 2048 (as you like) | SDXL was trained at around 1 megapixel, so larger suits it. Not required (it comes out correctly even at 0.52 megapixels) |
 
@@ -8084,8 +8085,8 @@ For an image whose face was redrawn, the `顔の描き直し` (face redraw) line
 |---|---|
 | The image does not change | Check whether a `wrapped` line appears in `out\stable_diffusion.log`. If you raise only the short-side target and the long-side limit stays as in the game, nothing changes by calculation |
 | The image breaks down or crashes | Return the targets to the defaults. SD1.5 breaks down the further it moves from the sizes it was trained at, and applying a LoRA of a different family crashes the whole game |
-| Parts of the body of a portrait or enemy vanish in the cutout | Use "Cutout model for the background" and "Match enemy background removal with two models" of `131_sharp_portrait` |
-| The face does not appear (the reduced whole body becomes the face) | A time when the game could not find the face. It happens regardless of size (turning ON "Redo face detection" of `131_sharp_portrait` raises the rate at which it is caught) |
+| Parts of the body of a portrait or enemy vanish in the cutout | Use "Background removal model" and "Combine two models for enemy background removal" of `131_sharp_portrait` |
+| The face does not appear (the reduced whole body becomes the face) | A time when the game could not find the face. It happens regardless of size (turning ON "Retry face detection" of `131_sharp_portrait` raises the rate at which it is caught) |
 | Generation became slow | Raising size and steps also raises time (measured in VERIFICATION.md §3.65). If it became slower by an order of magnitude, VRAM is overflowing. It happens easily when you enlarge while the LLM is loaded. Lower the size, enable VAE tiling in the game's detailed settings, or unload the LLM |
 | An arena opponent gets a skull or mask face, or the head or feet are cut off | Turn ON "Draw human enemies (arena opponents and so on) the portrait way" in the "Advanced" settings |
 | With SDXL, a small creature appears next to a human enemy, a portrait becomes black and white, or a person appears in the background | Insert the template that suits the model from the "Per model" tab (§1) |
@@ -8739,12 +8740,12 @@ The main settings are as follows.
 | Incident chance (%) (`出来事が起きる確率（%）`) | 30 | Per term. It does not depend on the length of one term. For illegal labor, only on terms where no danger occurred. At 0 none happen |
 | Top pay rate from ability scores (%) (`能力値による賃金の上限（%）`) | 200 | The pay when the average of the ability scores that apply is 30. At 100, ability scores have no effect |
 | Age rule (`年齢の決まり`) | ON | From age 30, a term gets longer every 5 years, and you are turned away from age 55 at the Town Office and 50 at the underworld office. The ages at the boundaries can also be changed |
-| Labor record in each town (`街ごとの労働の実績`) | ON | Each time you finish a contract, the base pay in that town goes up. The amounts of increase (short contract 2, long contract 5) and the cap (60) can also be changed |
+| Labour record in each town (`街ごとの労働の実績`) | ON | Each time you finish a contract, the base pay in that town goes up. The amounts of increase (short contract 2, long contract 5) and the cap (60) can also be changed |
 | Seniority with each employer (`雇い主ごとの勤続`) | ON | When OFF, tenure is not counted, and neither pay nor danger changes with tenure |
 | Discount at the shop you worked for (`働いた店での値引き`) | ON | A discount on the buy price according to the tenure rank |
 | Link with town events (`街の出来事との連動`) | ON | Works only when the town incidents MOD is installed |
 | Illegal labor pay at danger 1 / danger 3 (%) (`闇労働の賃金・危険度1 / 危険度3（%）`) | 200 / 400 | Danger level 2 is in between |
-| How often illegal labor goes wrong (%) (`闇労働の危険の起きやすさ（%）`) | 100 | Multiplies the chance of a danger. At 0 none happen |
+| How often illegal labour goes wrong (%) (`闇労働の危険の起きやすさ（%）`) | 100 | Multiplies the chance of a danger. At 0 none happen |
 | Base chance to avoid a risk (%) (`危険を避ける判定の基準（%）`) | 60 / 50 / 40 | Danger level 1 / 2 / 3, with an ability score of 11 |
 | Show the job list in a window (`募集をウィンドウで出す`) | ON | When OFF, you choose the job and the contract length with choice buttons |
 | Show contract progress as a strip (`契約の進みを帯で出す`) | ON | The strip during a contract |
@@ -9891,11 +9892,11 @@ and player to companion and companion to player are kept separately. No record a
 
 | Item | Default | Meaning |
 | --- | --- | --- |
-| Number of recent exchanges included in relationship extraction | 10 | Raising it reduces what is missed, but increases the input to extraction |
-| Target length of NPC-to-NPC relationship records | 600 | A guide for each direction's summary. It is not cut mechanically when saving or injecting |
-| Number of facts found between NPCs to keep | 10 | An appended record per direction. It returns recognition dropped from the summary to the next extraction. 0 keeps none |
-| Also show the companion NPCs' character information to the conversation partner | ON | When OFF, only names and relationships |
-| Maximum number of NPCs handled in one relationship extraction | 6 | Prevents the prompt from bloating with many people |
+| Recent exchanges for social extraction | 10 | Raising it reduces what is missed, but increases the input to extraction |
+| Target relationship length | 600 | A guide for each direction's summary. It is not cut mechanically when saving or injecting |
+| Social facts kept per directed pair | 10 | An appended record per direction. It returns recognition dropped from the summary to the next extraction. 0 keeps none |
+| Show party-member identity context | ON | When OFF, only names and relationships |
+| Maximum NPC participants | 6 | Prevents the prompt from bloating with many people |
 
 #### Troubleshooting
 
@@ -9943,7 +9944,7 @@ Hana Miyabi: ...An inefficient exchange of praise. There is no correlation betwe
   The two ends can be moved in the settings. The defaults are values that do not overlap the column of choices on the left (up to 0.2) or the companion panel on the right (from 0.78)
   The game's own partner frame stays as the anchor and only its position is shifted, and frames of the same shape are added for the other companions.
   When the conversation ends, the frames disappear and the partner frame's position returns.
-  If you turn the setting "Line up the companions' portraits" OFF, the portrait switches to the person who spoke, and returns to the anchor afterward
+  If you turn the setting "Show every member's portrait side by side" OFF, the portrait switches to the person who spoke, and returns to the anchor afterward
 - If `347_conversation_expressions` is installed, the expressions on the companions' portraits also change to match their lines.
   A companion who spoke gets the expression of that line, and a companion who did not speak in that round returns to the neutral face.
   A companion with no expression portraits stays on the game's own portrait
@@ -9962,11 +9963,11 @@ The record is `out\party_talk.log`. In `output_data\` it remains under the name 
 
 | Setting | Meaning |
 |---|---|
-| The choice that starts the conversation (`会話開始の選択肢`) | Default "Talk with the party" |
-| The choice that ends the conversation (`会話終了の選択肢`) | Default "Finish Party Talk" |
-| Maximum participating NPCs (`参加NPC上限`) | Default 6. Counted from the top of the roster |
-| Recent conversation rounds passed to the LLM (`LLMへ渡す直近の会話数`) | Default 12 rounds (counted by the number of your statements. It does not shrink however many lines the companions have) |
-| Line up the companions' portraits (`仲間の立ち絵を並べる`) | Default ON. When OFF, the method of switching to the person who spoke |
+| Start label (`会話開始の選択肢`) | Default "Talk with the party" |
+| End label (`会話終了の選択肢`) | Default "Finish Party Talk" |
+| Max participants (`参加NPC上限`) | Default 6. Counted from the top of the roster |
+| History turns (`LLMへ渡す直近の会話数`) | Default 12 rounds (counted by the number of your statements. It does not shrink however many lines the companions have) |
+| Show every member's portrait side by side (`仲間の立ち絵を並べる`) | Default ON. When OFF, the method of switching to the person who spoke |
 | Left end / right end position of the portraits (`立ち絵の左端の位置 / 右端の位置`) | Default 0.32 / 0.68 (a ratio to the screen width. The centers of the companions at the two ends). If the people overlap the UI, move inward; if the spacing becomes too tight, move outward |
 
 #### Limitations
@@ -10567,7 +10568,7 @@ If `134_balance_item_effects` is also installed, it remakes the effects (food an
 
 | Setting | Meaning |
 | --- | --- |
-| Also fix items from old saves when opened (`古いセーブの品も開いたときに直す`) | Default ON. When OFF, only items made from now on are fixed |
+| Fix items already in the save when shown (`古いセーブの品も開いたときに直す`) | Default ON. When OFF, only items made from now on are fixed |
 
 #### Troubleshooting
 

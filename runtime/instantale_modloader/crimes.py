@@ -24,7 +24,7 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
 | `stage` | 罪の段階（下の表） |
 | `spread` | 知れ渡り方。`FOUND`（発覚した）・`RUMOR`（噂になっている）・`SECRET`（誰にも知られていない） |
 | `seen` | その場に居た仲間の id の並び |
-| `settled` | 償った日。まだなら None |
+| `settled` | 償った日。日の分からない償いは `UNKNOWN_DAY`、まだなら None |
 | `leaked` | 秘密の罪が噂になった日（なっていなければ無い） |
 
 | 段階 | 罪 | 重さ |
@@ -66,7 +66,8 @@ WEIGHTS = {PETTY: 1, THEFT: 3, SABOTAGE: 5, ROBBERY: 8, KILLING: 12}
 RUMOR_WEIGHTS = {PETTY: 5, THEFT: 10, SABOTAGE: 20, ROBBERY: 20, KILLING: 30}
 #: 残す行の上限。古い、償い終えた行から落とす（全部が償っていない行なら古い順）。
 ROWS_MAX = 300
-#: いつ起きたか分からない罪の `day`。
+#: いつ起きたか分からない罪の `day` と、いつ償ったか分からない `settled`。
+#: 日付ではないので、前のセーブに戻しても取り消されない（`_rewind.later`）。
 UNKNOWN_DAY = ""
 #: プロンプトに並べる行の上限の既定。
 STORY_LIMIT = 6
@@ -162,7 +163,7 @@ def record(app, what, stage, *, spread=SECRET, area=None, target="", seen=None, 
     """罪を1つ書く。書いた行の写しを返す（書けなければ None）。
 
     `area` を省けば今いる土地、`seen` を省けば今の同行者、`day` を省けば今日。
-    `settled` は、もう償いの済んだ罪を引き継ぐときの、償った日。
+    `settled` は、もう償いの済んだ罪を引き継ぐときの、償った日（分からなければ `UNKNOWN_DAY`）。
     """
     if stage not in STAGES or spread not in SPREADS or not str(what or "").strip():
         return None
@@ -185,7 +186,7 @@ def record(app, what, stage, *, spread=SECRET, area=None, target="", seen=None, 
         bucket["last_id"] = row["id"]
         rows.append(row)
         _trim(rows)
-        store.save(key)
+        _rewind.save(_stores, key)
     return dict(row)
 
 
@@ -252,7 +253,7 @@ def settle(app, *, area=None, how="", only_public=True):
             row["settled"], row["how"] = ui.game_day(app), str(how or "")
             count += 1
         if count:
-            store.save(key)
+            _rewind.save(_stores, key)
     return count
 
 
@@ -269,7 +270,7 @@ def leak(app, npc_id):
                 row["spread"], row["leaked"] = RUMOR, ui.game_day(app)
                 out.append(dict(row))
         if out:
-            store.save(key)
+            _rewind.save(_stores, key)
     return out
 
 
@@ -296,7 +297,7 @@ def import_once(app, owner, build):
         count = 0
         for fields in found:
             count += record(app, **dict({"by": owner}, seen=(), **fields)) is not None
-        store.save(key)
+        _rewind.save(_stores, key)
     return count
 
 

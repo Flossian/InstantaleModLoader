@@ -251,7 +251,7 @@ def engaged(app):
 def save(app):
     key, bucket = _stores.bucket(app)
     if key is not None:
-        _stores.store().save(key)
+        _rewind.save(_stores, key)
 
 
 def _put(app, row):
@@ -261,7 +261,7 @@ def _put(app, row):
     store = _stores.store()
     with store.lock:
         bucket["active"] = row
-        store.save(key)
+        _rewind.save(_stores, key)
     return True
 
 

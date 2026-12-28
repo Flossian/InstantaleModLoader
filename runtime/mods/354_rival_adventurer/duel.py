@@ -935,7 +935,8 @@ def build(ctx, env):
 
     def face(app, npc_id):
         leave_opponents(app)
-        open_view(app, npc_id)
+        # 施設の選択肢が戻るのは次のフレーム。その後に開かないと「掲示板を見る」が出ない（`board_slot`）
+        screen.schedule(lambda: open_view(app, npc_id))
 
     def offer_buttons(app, view):
         """会話の相手がライバルなら「勝負の話をする」、ライバルの居るギルドなら「ライバルと勝負する」を足す。"""

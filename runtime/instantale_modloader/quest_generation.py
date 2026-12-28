@@ -11,6 +11,8 @@
         quest_generation.install(ctx, write)              # apply() の中で（包みを立てる）
         quest_generation.offer(owner, ctx, brief="…", difficulty=12, after=fn, tag="road")
         quest_generation.cancel(owner)
+    ゲームに依頼を1つ作らせて、増えた依頼の id を受け取る（`offer` と `cancel` も中で済ませる）
+        quest_id = quest_generation.make(app, owner, ctx, brief="…", difficulty=12, tag="road")
     毎回（その生成ごとに引数を見て決める）
         quest_generation.on(owner, ctx, rewrite)          # apply() の中で
         rewrite(request)   # request.get(name) / request.set(name, value)
@@ -41,7 +43,7 @@ import sys
 import threading
 import time
 
-from . import alive, frames, gates, graced_last, log, log_exc, state, window_put
+from . import alive, frames, gates, graced_last, log, log_exc, state, ui, window_put
 
 TARGET = "scripts.llm.llm_manager_world_generate:random_quest_generator"
 #: `random_quest_generator` の引数の並び（recon の signatures.json）。
@@ -153,6 +155,38 @@ def cancel(owner):
     """置いた `offer` を下げる（生成が終わった・失敗した）。下げたら True。"""
     with _LOCK:
         return _store()["offers"].pop(str(owner), None) is not None
+
+
+def make(app, owner, ctx, brief=None, difficulty=None, after=None, tag=None, write=None):
+    """ゲームに依頼を1つ作らせ、増えた依頼の id（文字列）を返す。作れなければ None。
+
+    LLM の返答を待つので、行動の `execute` のスレッドから呼ぶ。
+    待つ間に別のセーブが開かれたら（`state.other_save`）、増えた分は開いた先のセーブの依頼なので None を返す。
+    呼ぶ側も待つ前に `state.other_save(app)` を作り、理由が返ったら記録も表示もせずに `Screen.busy_leave` で抜ける。
+    """
+    say = {"write": write}
+    tag = tag or str(owner)
+    display_cls = ui.cls_of("DisplayQuestChoice")
+    if display_cls is None:
+        _say(say, "WARN {}: DisplayQuestChoice is not available".format(tag))
+        return None
+    changed = state.other_save(app)
+    offer(owner, ctx, brief=brief, difficulty=difficulty, after=after, tag=tag, write=write)
+    before, started = set(ui.quest_ids(app)), time.monotonic()
+    try:
+        display_cls(app).generate_random_quest()
+    except Exception:
+        ctx.log_exc("{}: generate_random_quest failed".format(tag))
+        return None
+    finally:
+        cancel(owner)
+    reason = changed()
+    if reason:
+        _say(say, "{}: {} while the quest was being made; nothing is recorded".format(tag, reason))
+        return None
+    added = sorted(set(ui.quest_ids(app)) - before, key=ui.id_sort_key)
+    _say(say, "{}: took {:.1f}s; new quest ids={}".format(tag, time.monotonic() - started, added))
+    return added[-1] if added else None
 
 
 def pending(owner):

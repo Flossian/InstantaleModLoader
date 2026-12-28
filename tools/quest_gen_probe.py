@@ -88,8 +88,6 @@ def record_paths(game_dir, which, manager=MANAGER):
         raise SystemExit("記録が無い: {}".format(folder))
     if which == "all":
         return paths
-    if which in (None, "", "latest"):
-        return paths[-1:]
     chosen = []
     for number in str(which).split(","):
         wanted = os.path.join(folder, "{}.json".format(number.strip()))
@@ -111,8 +109,36 @@ def load_compact_module():
     return module
 
 
+class NoSchema(Exception):
+    """プロンプトに型が書かれていない記録（型を別に渡す送り先の物）。"""
+
+
+def read_requests(game_dir, which, manager, compact_mod, replace):
+    """`[(記録, 送る messages, json_schema, 元の messages)]`。型の読めない記録は、番号で選んだとき以外は飛ばす。"""
+    named = which not in (None, "", "latest", "all")
+    paths = record_paths(game_dir, which if named else "all", manager)
+    if not named and which != "all":
+        paths = paths[::-1]             # いちばん新しい、読める記録
+    found, skipped = [], 0
+    for path in paths:
+        try:
+            found.append((path,) + build_request(path, compact_mod, replace))
+        except NoSchema as exc:
+            if named:
+                raise SystemExit(str(exc))
+            skipped += 1
+            continue
+        if not named and which != "all":
+            break
+    if skipped:
+        print("  型の読めない記録を飛ばした: {} 件".format(skipped))
+    if not found:
+        raise SystemExit("型の読める記録が無い: {}".format(records_dir(game_dir, manager)))
+    return found
+
+
 def build_request(path, compact_mod, replace):
-    """`(送る messages, json_schema, 元の messages)`。"""
+    """`(送る messages, json_schema, 元の messages)`。型が読めなければ `NoSchema`。"""
     with io.open(path, encoding="utf-8") as fh:
         data = json.load(fh)
     original = [{"role": m["role"], "content": m["content"]} for m in data["messages"]]
@@ -126,7 +152,7 @@ def build_request(path, compact_mod, replace):
         result = compact_mod.compact_embedded_schema(text)
         sent.append({"role": message["role"], "content": result[0] if result else text})
     if not isinstance(schema, dict):
-        raise SystemExit("型が頼み文から読めない: {}".format(path))
+        raise NoSchema("型が頼み文から読めない: {}".format(path))
     sent, _hits = apply_replacements(replace, sent)
     return sent, schema, original
 
@@ -354,8 +380,7 @@ def main():
     sampling = read_sampling(settings)
     compact_mod = load_compact_module()
     replace = None if args.no_replace else load_replace_rules()
-    requests = [(path,) + build_request(path, compact_mod, replace)
-                for path in record_paths(game_dir, args.record, TOWN_MANAGER if args.town else MANAGER)]
+    requests = read_requests(game_dir, args.record, TOWN_MANAGER if args.town else MANAGER, compact_mod, replace)
     if args.max_items:
         runaway = load_runaway_module()
         if args.enemies is not None:

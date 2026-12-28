@@ -105,6 +105,7 @@ What `check_docs_en.py` reports as a problem:
 - An English version is missing
 - Headings, code blocks, alphanumeric inline code, links, §, or table row counts do not match the original
 - Japanese remains in the prose
+- The first column of a settings table in `DOC.en.md` does not match the English name shown on the settings screen (`label` in `mod.json`)
 - A section of the original changed after it was translated
 
 Rules for translating:
@@ -141,4 +142,4 @@ Translate from the Japanese original, not from the English translation.
 - The What's New window of the GUI looks for a section in the order screen language → `en` → `ja` and shows it
 - The body limit is GitHub's 125,000 characters. `release_body.py` gives a notice past 80%. If it is about to exceed the limit, split it into one attached file per language
 
-<!-- ja-source: 0=da39a3ee5e 1:2.7=ebb6d9f307 2=e2c1d1afb2 3=d7da2696fe 4=c6e7848ec5 5=31c2a8273d 6=bb2b9786e2 7=c741df84f6 8=8ed3eea527 9=c2f0879abf -->
+<!-- ja-source: 0=da39a3ee5e 1:2.7=ebb6d9f307 2=e2c1d1afb2 3=d7da2696fe 4=c6e7848ec5 5=31c2a8273d 6=bb2b9786e2 7=c741df84f6 8=bcb28457fe 9=c2f0879abf -->

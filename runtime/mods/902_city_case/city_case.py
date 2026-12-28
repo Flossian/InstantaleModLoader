@@ -189,6 +189,8 @@ DEPARTED_TEXT = i18n.mark("騒ぎが収まると、事件で名の挙がった�
 ABANDON_TEXT = i18n.mark("「すまない、この件からは手を引く」　調べはそこで途切れた。")
 WRITING_TEXT = i18n.mark("（噂の出どころを当たっている……）")
 WRITING_SLOW_TEXT = i18n.mark("（今日は誰も口を割らなかった。出直すことにする）")
+#: 続けられなくなった事件を打ち切った（話の持ち主の施設が無くなった・前の版が組んだ事件だった）。
+DROPPED_TEXT = i18n.mark("（調べていた件は、続けられなくなった。調べはここで打ち切る）")
 #: 断る理由ごとに文を分ける（同じ文が別々の理由で出ると切り分けられない）。
 NO_PLACE_TEXT = i18n.mark("「この町には、聞いて回れる場所が無い」")
 NO_CAST_TEXT = i18n.mark("（噂は立ち消えになった ― out/city_case.log を見ること）")
@@ -284,7 +286,7 @@ def apply(ctx):
     # `bg` は残りの文を裏で書かせているか。どれも画面と進行の状態で、控え（`state/`）には持たない。
     state = {"quitting": False, "asking": None, "app": None, "swept": None,
              "deadline": None, "patterns": None, "declined": None, "ignored": None,
-             "incident": None, "writing": False}
+             "incident": None, "writing": False, "changed": None}
     # 容疑者はローダの `modnpc` の人物。保存の関所はローダが1つだけ立てる
     modnpc.install(ctx, write=write)
     #: この世代で層を積んだ容疑者の id。注入し直すと空に戻り、次の点検で積み直す
@@ -316,12 +318,19 @@ def apply(ctx):
         if case_mod.is_stale(found):
             # 供述を崩す形になる前の版が組んだ事件。続きは遊べないので、人物を片付けて打ち切る
             found = drop_and_retire(app, found, "it was built by an older form of this mod")
+            tell_dropped(app)
         elif case_mod.is_active(found) and name and not case_mod.belongs_to(found, name):
             found = drop_and_retire(app, found, "it belongs to another world ({!r})".format(
                 found.get("world")))
         elif case_mod.is_active(found) and not reachable(app, found):
             found = drop_and_retire(app, found, "a facility its talk depends on is gone")
+            tell_dropped(app)
         return found
+
+    def tell_dropped(app):
+        """続けられなくなった事件を打ち切ったことを本文に出す。描画の途中からも呼ばれるので、手が空いてから。"""
+        screen.when_idle(app, lambda: screen.say(app, t(DROPPED_TEXT)), cancel_if=loader_state.other_save(app),
+                         proceed_on_timeout=True, tag="case dropped")
 
     def reachable(app, found):
         """まだ聞いていない話の持ち主の施設が、この町に残っているか。"""
@@ -1425,8 +1434,8 @@ def apply(ctx):
         screen.busy_on(app)
         # 必ず解ける保証を先に置く（予約にはこの書き込みの期限を持たせる。`give_up`）
         screen.schedule(lambda: give_up(app, deadline), LLM_TIMEOUT + BUSY_GRACE)
-        # 書かせ始めた周回と土地。待ちを諦めた後に遅れて返った結果は、ここと違えば使わない
-        origin = (key_of(app), planned["area"])
+        # 書かせる間に別のセーブが開かれたかと、書かせ始めた土地。返った結果は、どちらかが違えば使わない
+        state["changed"] = changed = loader_state.other_save(app)
 
         def compose():
             material = None
@@ -1440,7 +1449,7 @@ def apply(ctx):
                 write("[{}] a newer injection arrived; dropping this material".format(stamp()))
                 screen.schedule(lambda: give_up(app, deadline))
                 return
-            screen.schedule(lambda: finish_start(app, planned, material, origin))
+            screen.schedule(lambda: finish_start(app, planned, material, changed))
 
         threading.Thread(target=compose, name="city_case_people", daemon=True).start()
 
@@ -1469,9 +1478,13 @@ def apply(ctx):
         """待機表示を解く。二度呼んでも害が無い。"""
         if not state.get("writing"):
             return False
+        changed, state["changed"] = state.get("changed"), None
         state["writing"] = False
         state["deadline"] = None
-        screen.busy_off(app, restore=restore)
+        if changed is not None and changed():
+            screen.busy_leave(app)      # 開いた先のセーブの選択肢と入力欄に合わせて解く
+        else:
+            screen.busy_off(app, restore=restore)
         return True
 
     def give_up(app, deadline=None):
@@ -1491,17 +1504,19 @@ def apply(ctx):
         """
         if deadline is not None and state.get("deadline") != deadline:
             return
+        changed = state.get("changed")
         if release(app):
             write("[{}] the material did not come back within {}s; unlocking "
                   "the screen".format(stamp(), LLM_TIMEOUT + BUSY_GRACE))
-            screen.say(app, t(WRITING_SLOW_TEXT))
+            if changed is None or not changed():
+                screen.say(app, t(WRITING_SLOW_TEXT))
 
-    def finish_start(app, planned, material, origin=None):
+    def finish_start(app, planned, material, changed):
         """書かせ終わってから事件を始める（メインスレッド）。"""
-        if origin is not None and origin != (key_of(app), game.area_id(app)):
+        why = changed() or (None if planned["area"] == game.area_id(app) else "the player left the town")
+        if why:
             release(app)
-            write("[{}] the material came back after the player left {!r}; dropping it".format(
-                stamp(), origin))
+            write("[{}] the material came back too late ({}); dropping it".format(stamp(), why))
             return
         # 塗り直させない（この直後に事件の文と選択肢を出すので、元の選択肢が一瞬見える）
         release(app, restore=False)

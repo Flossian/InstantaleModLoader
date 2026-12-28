@@ -2018,6 +2018,17 @@ def scene_opponents():
     real = (duels.choices.open_screen, duels.choices.close_screen, duels.window.open_window)
     seen, opened = [], []
     window = types.SimpleNamespace(dismiss=lambda *a, **k: None)
+    frames_later = []
+    clock = types.ModuleType("kivy.clock")
+    clock.Clock = types.SimpleNamespace(schedule_once=lambda fn, delay=0: frames_later.append(fn))
+    real_clock = {name: sys.modules.get(name) for name in ("kivy", "kivy.clock")}
+    sys.modules.update({"kivy": types.ModuleType("kivy"), "kivy.clock": clock})
+
+    def next_frame():
+        due, frames_later[:] = frames_later[:], []
+        for fn in due:
+            fn(0)
+
     duels.choices.open_screen = lambda app, owner, name, *a, **k: seen.append(("open", owner, name))
     duels.choices.close_screen = lambda app, owner=None, **k: seen.append(("close", owner))
     duels.window.open_window = lambda app, model, **kw: opened.append(model["id"]) or (window, lambda model: None)
@@ -2026,13 +2037,21 @@ def scene_opponents():
         check("ボタンを押すと、相手を選ぶ一覧を開く", seen == [("open", module.OWNER, duels.OPPONENTS_SCREEN)] and not opened, seen)
         rows = build(app, view, None)
         rows[1].on_press(app)
-        check("名前を押すと一覧を閉じ、その人の勝負の画面を開く", seen[1:] == [("close", module.OWNER)] and opened == ["12"],
-              (seen, opened))
+        check("名前を押すと一覧を閉じる。勝負の画面は、施設の選択肢が戻るまで待つ",
+              seen[1:] == [("close", module.OWNER)] and not opened, (seen, opened))
+        next_frame()
+        check("次のフレームで、その人の勝負の画面を開く", opened == ["12"], opened)
         calls.close()
         rows[-1].on_press(app)
+        next_frame()
         check("「やめる」は一覧を閉じるだけ", seen[2:] == [("close", module.OWNER)] and opened == ["12"], (seen, opened))
     finally:
         duels.choices.open_screen, duels.choices.close_screen, duels.window.open_window = real
+        for name, before in real_clock.items():
+            if before is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = before
 
     rivalry.person(bucket, "11")["away_until"] = ui.game_day(app) + 30
     check("休んでいる人は並ばない", listed() == ["冒険者12", "やめる"], listed())

@@ -26,6 +26,7 @@ QuestStart・End・RetireManager / HUD / Clock を差し込み、次を確認す
            注入し直し（apply の再実行）でも道中が消えない
   共存   … `301_` / `302_` / `305_` と印のキーが衝突していない
 """
+import copy
 import importlib.util
 import json
 import os
@@ -802,7 +803,7 @@ check("例外も出ない（長い依頼名）", not ctx.errors, ctx.errors)
 print("=== 待機表示の後に投げても後始末は通る ===")
 mod, ctx, app, classes = setup()
 show_confirmation(app, classes[0])
-real_quest_ids = mod.world.quest_ids
+real_quest_ids = _ui.quest_ids
 reads = []
 
 
@@ -813,11 +814,11 @@ def quest_ids_then_break(app_obj):
     return real_quest_ids(app_obj)
 
 
-mod.world.quest_ids = quest_ids_then_break
+_ui.quest_ids = quest_ids_then_break
 try:
     press(app, "危険な道を行く")
 finally:
-    mod.world.quest_ids = real_quest_ids
+    _ui.quest_ids = real_quest_ids
 check("例外は記録に残る", any("phase 'start_road' failed" in e for e in ctx.errors), ctx.errors)
 check("待機表示が解ける", app.is_button_enabled is True, app.is_button_enabled)
 show_confirmation(app, classes[0])
@@ -825,6 +826,38 @@ press(app, "危険な道を行く")
 check("生成中の印が残らない（もう一度押せば道が出る）",
       not any("いま道の話を聞いている" in text for text in app.texts)
       and app.accepted, (app.texts[-3:], app.accepted))
+
+print("=== 待つ間に別のセーブが開かれた ===")
+
+
+def load_while_generating(app, board_cls):
+    """依頼の生成を待つ間に、別のセーブが開かれた形にする（世界の実体が替わり、そちらに依頼が増える）。戻す関数を返す。"""
+    original = board_cls.generate_random_quest
+
+    def generate_random_quest(self):
+        app.world = copy.copy(app.world)
+        app.world.quests = dict(app.world.quests)
+        app.texts = []
+        return original(self)
+
+    board_cls.generate_random_quest = generate_random_quest
+    return lambda: setattr(board_cls, "generate_random_quest", original)
+
+
+mod, ctx, app, classes = setup()
+show_confirmation(app, classes[0])
+put_back = load_while_generating(app, sys.modules["__main__"].DisplayQuestChoice)
+try:
+    press(app, "危険な道を行く")
+finally:
+    put_back()
+check("開いた先に受注画面も文も出さず、待機表示だけを解く",
+      app.accepted == [] and app.texts == [] and app.is_button_enabled is True, (app.accepted, app.texts, app.is_button_enabled))
+check("増えた依頼の難易度と説明に手を付けない",
+      not any("霧" in str(getattr(quest, "request_summary", "")) for quest in app.world.quests.values()) and not ctx.errors, ctx.errors)
+show_confirmation(app, classes[0])
+press(app, "危険な道を行く")
+check("開いた先では、いつもどおり道が出る", len(app.accepted) == 1, (app.accepted, app.texts))
 
 print("=== 体力が足りなければ断る ===")
 mod, ctx, app, classes = setup()

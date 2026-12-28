@@ -50,6 +50,7 @@ def _state():
     state.setdefault("story", None)
     state.setdefault("texts", {})
     state.setdefault("note", None)      # 出している理由のラベル
+    state.setdefault("going", ())       # 理由を出した時に生成中だった欄
     return state
 
 
@@ -83,8 +84,9 @@ def remember(story, page):
     if state["story"] is not story:
         state["story"], state["texts"] = story, {}
     loading = _loading(story)
-    if loading:
-        hush()
+    state["going"] = [name for name in state["going"] if name in loading]
+    if set(loading) - set(state["going"]):
+        hush()                          # 理由を出した後に始まった生成が在る
     for name in loading:
         text = frames.attr(frames.attr(page, name, None), "text", None)
         if isinstance(text, str) and not is_dots(text):
@@ -92,7 +94,7 @@ def remember(story, page):
 
 
 def say(page, reason):
-    """理由を絵の欄の中央に出す。次に何かが動き出したら `hush` が外す。
+    """理由を絵の欄の中央に出す。次に何かの生成が始まったら `hush` が外す（前から続いている生成では外さない）。
 
     ゲームの欄（`image_load_text`）には書かない。文が入っている間は生成中とみなされ、「人生を始める」が押せない。
     """
@@ -159,6 +161,7 @@ def recover(app, target, reason, failed=None):
         if name == START_FIELD:
             field.disabled = False
     say(page, reason)
+    state["going"] = _loading(story)
     log("stall guard: recovered the character creation screen ({}: {})".format(target, ", ".join(names)))
     return True
 

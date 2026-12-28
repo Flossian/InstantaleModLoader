@@ -115,12 +115,11 @@ mod を import はしない。
 import os
 import sys
 import threading
-import time
 
 from instantale_modloader import (arrivals, board, choices, confinement, frames, i18n, llm, loads, modnpc,
                                   quest_claims, quest_clients, quest_ends, quest_generation, talks, ui)
 from instantale_modloader.state import (PLAYTHROUGH_SEP, UNKNOWN_WORLD, WorldStore, key_in_world,
-                                        other_playthroughs, playthrough_key, retire_entries,
+                                        other_playthroughs, other_save, playthrough_key, retire_entries,
                                         world_filename, world_key)
 
 t = i18n.translator(__file__)
@@ -992,17 +991,17 @@ def apply(ctx):
         # ゲームの状態（`world_key`）を触るのはこちら側に寄せる。
         persona = npc_memory(app, npc_id_at_start)
         state["generating"] = True
-        # 生成の `area_description` に会話の書き起こしを足す（ローダの窓口。1回で使い切る。TECH.md §3.3.30）。
-        quest_generation.offer(owner, ctx, brief=conversation_brief(npc_name, transcript, persona),
-                               after=generated, tag="inject", write=write)
+        changed = other_save(app)
 
         def finish(quest_id):
             state["generating"] = False
-            quest_generation.cancel(owner)
+            if changed():
+                screen.busy_leave(app)
+                return
             write("generate: finished -> {}".format(wait_state(app)))
             if quest_id is None:
                 clear_busy(app)
-                schedule(app, lambda: say(app, t("（依頼にはならなかった）")))
+                schedule(app, lambda: say(app, t("（依頼にはならなかった）")), changed)
                 return
             quest = quest_of(app, quest_id)
             title = quest_value(quest, "quest_title", UNTITLED_QUEST)
@@ -1027,13 +1026,13 @@ def apply(ctx):
                 # 依頼は世界に登録済みなので、受注は「依頼を受ける」から後でできる。
                 clear_busy(app)
                 schedule(app, lambda: say(
-                    app, t("「{title}」の話がまとまった。（依頼として受けられる）", title=shown_title)))
+                    app, t("「{title}」の話がまとまった。（依頼として受けられる）", title=shown_title)), changed)
                 return
             # 会話の外から作った場合は、ゲーム自身の掲示板を開き直す。
             # 作ったばかりの依頼もゲームが正しい spec で並べてくれる。
             clear_busy(app, restore=False)
             schedule(app, lambda: (say(app, t("「{title}」の話がまとまった。", title=shown_title)),
-                                   open_quest_board(app, t(OFFER_LABEL))))
+                                   open_quest_board(app, t(OFFER_LABEL))), changed)
 
         settled = False
         try:
@@ -1042,21 +1041,9 @@ def apply(ctx):
             write("=" * 78)
             write("generate: npc={!r} transcript={} chars in_conversation={!r}".format(
                 npc_name, len(transcript), in_conversation))
-            started = time.monotonic()
-            before = set(quest_ids(app))
-            try:
-                display_cls(app).generate_random_quest()
-            except Exception:
-                ctx.log_exc("quest offer: generate_random_quest failed")
-                added = []
-            else:
-                # 数として並べる。
-                # 素の sorted は辞書順なので "10" < "9" になり、
-                # 1回の生成で複数増えた回だけ「いちばん新しい id」を取り違える。
-                added = sorted(set(quest_ids(app)) - before, key=ui.id_sort_key)
-                write("generate: took {:.1f}s; new quest ids={}".format(
-                    time.monotonic() - started, added))
-            finish(added[-1] if added else None)
+            # 生成の `area_description` に会話の書き起こしを足す（ローダの窓口。TECH.md §3.3.30）。
+            finish(quest_generation.make(app, owner, ctx, brief=conversation_brief(npc_name, transcript, persona),
+                                         after=generated, tag="inject", write=write))
             settled = True
         finally:
             if not settled:
@@ -1068,15 +1055,16 @@ def apply(ctx):
                 if screen.is_busy():
                     clear_busy(app)
 
-    def schedule(app, fn):
+    def schedule(app, fn, cancel_if):
         """LLM を待った後の後始末をメインスレッドで走らせる。
 
         手が空くのを待つ（`300_` の実測を反映）。
         情景描写や会話の要約を流し込んでいる最中に
         `add_text` や掲示板の開き直しをすると押し流される。
         既に行動は確定しているので、待ちきれなくても実行する。
+        別のセーブが開かれたとき（`cancel_if`）は取り消す。
         """
-        screen.when_idle(app, fn, settle=SETTLE, proceed_on_timeout=True,
+        screen.when_idle(app, fn, settle=SETTLE, cancel_if=cancel_if, proceed_on_timeout=True,
                          tag="settle")
 
     def quest_id_of_button(entry):

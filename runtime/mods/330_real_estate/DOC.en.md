@@ -83,7 +83,7 @@ It affects the description and the MODs that read the grade (other than the numb
 The default is per building.
 Items you leave at a house can be taken out and put in only at that house.
 
-If you turn on the setting "One storage for the whole world", the same contents open from every property.
+If you turn on the setting "One storage room for the whole world", the same contents open from every property.
 This saves you from carrying belongings from town to town, and you can take out right there an item you left at a house in a distant land.
 
 When you switch, the contents move as follows.
@@ -141,7 +141,7 @@ In this case too, the contents of the storage become held at the office, so it i
 
 ## The houses and facilities list
 
-Press the MOD button (the gear) at the lower left of the screen to open the list of MOD features, and choose "Houses & facilities" (`家と施設`) to see all the houses you own at once.
+Press the MOD button (the gear) at the lower left of the screen to open the list of MOD features, and choose "Houses and Facilities" (`家と施設`) to see all the houses you own at once.
 If `331_facility_investment` is also installed, houses are shown on the left and the facilities you funded on the right.
 When there are only houses, the window's width is used as two columns, filled in order from the left column. If they do not fit, the right column scrolls.
 
@@ -153,7 +153,7 @@ House cards are sorted by nearest deadline, and owned houses come last.
 - From 7 days before the contract runs out (the setting "How many days before the deadline to notify"), a red warning line ("The lease runs out in 5 days. ...")
 - If the office is holding items, a `Held at the office` card (`役場の預かり`) with an orange frame
 
-When the deadline notification ("The lease on your rented house runs out in 5 days.") appears, a red dot is attached to the upper right of the button and to the "Houses & facilities" row (it disappears when you select the row).
+When the deadline notification ("The lease on your rented house runs out in 5 days.") appears, a red dot is attached to the upper right of the button and to the "Houses and Facilities" row (it disappears when you select the row).
 This list is for viewing only. It does not pay rent or end contracts.
 
 ## Buildings are not kept in the save
@@ -201,14 +201,14 @@ If you go back to a save older than that, only the contracts and deadlines are a
 | Setting | Meaning |
 | --- | --- |
 | Rent | Default 1,600. One period's worth |
-| Rental period = how many stays | Default 4. The length of one stay is the same as at the inn (without MODs it starts at 3 months and grows with age; if 315 is installed, that setting) |
-| Price of a house | Default 30,000. Bought outright, with no rent or deadline afterward |
-| Pay rent automatically | Default ON. If OFF, the contract ends when the deadline comes |
-| Days before the deadline to notify | Default 7. 0 turns the notice off |
-| Reclaim fee for held items | Default 2,000 |
-| One storage for the whole world | Default OFF = per building. If ON, the same contents open from every property |
-| Who creates the caretaker (landlord) | Default `llm` = ask the generative AI just once when you sign. `table` chooses from 12 prepared people |
-| Room grade for a stay | Default Private Room (`private_room`). Choose from the same grades as the game's inns (the length is the same as at the inn, so there is no setting for it) |
+| Stays per rent period | Default 4. The length of one stay is the same as at the inn (without MODs it starts at 3 months and grows with age; if 315 is installed, that setting) |
+| Purchase price | Default 30,000. Bought outright, with no rent or deadline afterward |
+| Renew the lease automatically | Default ON. If OFF, the contract ends when the deadline comes |
+| Warn this many days ahead | Default 7. 0 turns the notice off |
+| Fee to reclaim seized goods | Default 2,000 |
+| One storage room for the whole world | Default OFF = per building. If ON, the same contents open from every property |
+| Who writes the keeper | Default `llm` = ask the generative AI just once when you sign. `table` chooses from 12 prepared people |
+| Room quality of a stay | Default Private Room (`private_room`). Choose from the same grades as the game's inns (the length is the same as at the inn, so there is no setting for it) |
 | Name of a rented property / Name of a purchased property | The name shown when it is listed in the town |
 
 ## Separate for each world
@@ -248,8 +248,8 @@ If you create two worlds with the same name, they share the same record.
 | The storage does not open | The `WARN storage:` line. With `cannot build the holder`, the three ways that were tried and their failures are listed (a sign that a game update changed how the holder is built). `the holder has no inventory dict` is a sign that how belongings are held has changed |
 | Items you stored disappeared the next time you played | Check whether `storage sync` and `save_game complete` appear side by side in the log. The record is `contracts[].storage` in `state\real_estate\<世界名×主人公名>.json` (the root `shared` if you use the one-for-the-world setting). If you went back to an earlier save, the `history:` line shows which day's contents were restored and how the number of items changed |
 | Rent is not deducted | The `rent:` line in the same log. Rent is not deducted if no days have passed (no travel and no stay). During a stay at your own house it is postponed with `rent: postponed` and deducted all at once when the stay ends |
-| "Houses & facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
-| The house column of "Houses & facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
+| "Houses and Facilities" does not appear in the list at the lower left | It appears only while you are playing a world. If it does not, check the `hud icons:` line in `out\modloader.log` (whether the MOD button itself appears) |
+| The house column of "Houses and Facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
 | You want to redo the contract | Delete `state\real_estate\<世界名×主人公名>.json`. The buildings disappear when you load again (the storage contents disappear with it, so take them out first) |
 
 <!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=abcc21de03 8=c11842f285 9=7b0dcc6943 -->

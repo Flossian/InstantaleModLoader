@@ -61,6 +61,7 @@ stalls.log_exc = lambda *a, **k: None
 class App(object):
     def __init__(self, enabled=False):
         self.is_button_enabled = enabled
+        self.world = object()       # 読み込みのたびに作り直される
         self.buttons = [1, 2]
         self.texts = []
 
@@ -464,6 +465,46 @@ body = make_body()
 stalls.begin_call("random_quest")
 crash_in("Thread-7 (send_request_on_id)", anthropic_400, send_traceback(body))
 check("送信スレッドの死は送信の扱いへ", stalls.is_failed(response_of(body)) and not finished)
+
+
+def waiting_action(during=None, manager="narrator"):
+    """応答を待つ行動のスレッド。待つ間に `during` が起き、その後に頼みの失敗で死ぬ。"""
+    token = stalls.begin_call(manager)
+    if during is not None:
+        during()
+    stalls.end_call(token)
+    exc = stalls.LLMRequestFailed(manager, "InternalServerError 500")
+    stalls.on_thread_crash(type(exc), exc, None)
+
+
+def load_another_save():
+    APP["app"].world = object()
+
+
+for label, during, touched in (("そのままなら本文に出して待機を終える", None, True),
+                               ("別のセーブが開かれていたら、開いた先の本文にも待機にも触らない", load_another_save, False)):
+    reset()
+    finished[:] = []
+    APP["app"] = App(enabled=False)
+    thread = threading.Thread(target=waiting_action, args=(during,), name="Thread-8 (execute)")
+    thread.start()
+    thread.join()
+    check("応答を待った行動の死: " + label, (bool(APP["app"].texts), bool(finished)) == (touched, touched),
+          (APP["app"].texts, finished))
+
+reset()
+APP["app"] = App(enabled=False)
+token = stalls.begin_call("random_quest")
+load_another_save()
+body = make_body()
+stalls.on_send_crash("t", anthropic_400, send_traceback(body))
+check("前のセーブの頼みの送信が死んでも、開いた先の本文に出さない", not APP["app"].texts, APP["app"].texts)
+check("  → 待っている呼び出しは失敗で起こす", stalls.is_failed(response_of(body)) and token["failure"])
+again = stalls.begin_call("random_quest")
+stalls.on_send_crash("t", anthropic_400, send_traceback(make_body()))
+check("  → 開いた先の頼みも待っていれば出す", APP["app"].texts, APP["app"].texts)
+stalls.end_call(token)
+stalls.end_call(again)
 
 
 reset()

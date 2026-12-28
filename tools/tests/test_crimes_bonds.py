@@ -335,6 +335,17 @@ def rewinds():
     check("保存せずに元のセーブへ戻れば、記録も元に戻る", seen() == at_220, seen())
 
     load(200)
+    NOW["party"] = ["1", "2"]
+    crimes.record(app, "すり", crimes.PETTY)        # 保存の前に、窓口が控えを書く場面
+    bonds.note_party(app)
+    absences.rest(app, "3", 80)
+    showdown._put(app, {"owner": "m", "npc": "2", "day": 200})
+    check("次の保存までは、記録を足してもファイルを変えない（外した記録がファイルから消えない）",
+          all(on_disk(module) == files[module] for module in windows) and len(crimes.rows(app)) == 3, crimes.rows(app))
+    load(220)
+    check("記録を足した後でも、保存せずに元のセーブへ戻れば元に戻る", seen() == at_220, seen())
+
+    load(200)
     save()
     check("保存が通ればファイルからも外れる", all(on_disk(module) != files[module] for module in windows))
     for module in windows:
@@ -345,6 +356,20 @@ def rewinds():
     fresh = crimes.record(app, "密輸", crimes.THEFT, spread=crimes.FOUND)
     check("新しい罪の番号は、外した罪の番号より大きい", fresh["id"] > last
           and crimes.weight(app, since_id=last) == crimes.WEIGHTS[crimes.THEFT], fresh)
+
+    check("保存が通った後は、記録をその場でファイルに書く", fresh["id"] in [row["id"] for row in on_disk(crimes)["rows"]])
+
+    old = {"what": "昔の悪事", "stage": crimes.PETTY, "spread": crimes.RUMOR, "area": "7", "day": crimes.UNKNOWN_DAY,
+           "settled": crimes.UNKNOWN_DAY}
+    crimes.import_once(app, "m", lambda a: [old])
+    save()
+    weight = crimes.weight(app)
+    load(225)
+    kept = crimes.rows(app)[-1]
+    check("償った日の分からない罪は、前のセーブに戻しても償い済みのまま", kept["what"] == "昔の悪事"
+          and kept["settled"] == crimes.UNKNOWN_DAY and crimes.weight(app) <= weight, kept)
+    save()
+    NOW["day"] = 230
 
     before = {module: json.dumps(module._stores.bucket(app)[1], ensure_ascii=False) for module in windows}
     load(100, player="別人")

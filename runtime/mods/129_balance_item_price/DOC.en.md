@@ -57,14 +57,14 @@ If you want to progress by buying equipment in shops, set the weapon and armor m
 | Shop buy-back rate | Default 0.4. The price when selling to a shop is this fraction of the price at which the shop sells |
 | Weapon multiplier / Wearable multiplier (armor and accessories) | Default 0.7 |
 | Healing item multiplier / Consumable multiplier | Default 1.0 |
-| Utility multiplier (tools and books) | Default 0.8 |
-| Material multiplier (materials and treasures) | Default 1.5 |
+| Utility multiplier | Default 0.8 |
+| Material multiplier | Default 1.5 |
 | Rarity multiplier: rare / magical / epic / legendary / mythic | Default 1.4 / 2.0 / 3.0 / 4.5 / 7.0 (common is always 1.0) |
-| Bonus per upgrade step | Default 0.3. Added for each step to equipment upgraded at the blacksmith |
+| Bonus per upgrade level | Default 0.3. Added for each step to equipment upgraded at the blacksmith |
 | Multiplier for items with a skill | Default 1.5 |
 | Price floor / ceiling | Default 5 / 9,999,999 |
-| Reprice items you already hold when opened | Default ON. If OFF, only items made from now on get the new price |
-| Make the money that moves match the displayed amount | Default ON. See "If the display and the settlement differ" below |
+| Reprice items when they are shown | Default ON. If OFF, only items made from now on get the new price |
+| Match the gold moved to the shown price | Default ON. See "If the display and the settlement differ" below |
 
 The base amounts per sub-kind (32 kinds such as dagger, gem and treasure) are not in the GUI but in
 `RATES` of `runtime\mods\129_balance_item_price\balance_item_price.py`.

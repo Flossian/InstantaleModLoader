@@ -166,7 +166,7 @@ def _write_person(app, npc_id, fields):
         return False
     with store.lock:
         _changing(app, bucket, npc_id).update(fields)
-        store.save(key)
+        _rewind.save(_stores, key)
     return True
 
 
@@ -221,7 +221,7 @@ def note_party(app):
             if npc_id not in here:
                 _changing(app, bucket, npc_id)["last"] = day
         bucket["party"], bucket["party_day"] = here, day
-        store.save(key)
+        _rewind.save(_stores, key)
 
 
 def _seek_former(app):
@@ -243,7 +243,7 @@ def _seek_former(app):
             row = _person(bucket, npc_id, create=True)
             row.setdefault("first", None)
             row.setdefault("name", ui.character_name(app, npc_id))
-        store.save(key)
+        _rewind.save(_stores, key)
 
 
 def former(app):
@@ -318,7 +318,7 @@ def set_view(app, npc_id, stage, view, words=""):
         row = _changing(app, bucket, npc_id)
         row.setdefault("views", {})[str(int(stage))] = {
             "view": view, "day": ui.game_day(app), "words": str(words or "")}
-        store.save(key)
+        _rewind.save(_stores, key)
     return True
 
 
@@ -359,7 +359,7 @@ def set_topic_view(app, npc_id, key, view, words=""):
     with store.lock:
         _changing(app, bucket, npc_id).setdefault("topics", {})[str(key)] = {
             "view": view, "day": ui.game_day(app), "words": str(words or "")}
-        store.save(bucket_key)
+        _rewind.save(_stores, bucket_key)
     return True
 
 

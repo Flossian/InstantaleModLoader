@@ -28,8 +28,9 @@ def install(env):
         with worlds.lock:
             return bool(worlds.load(worlds.playthrough(app)).get("custody"))
 
-    def set_custody(app, value, why):
-        playthrough = worlds.playthrough(app)
+    def set_custody(app, value, why, playthrough=None):
+        """`playthrough` は書き込む周回の鍵（既定はいま開いている周回）。"""
+        playthrough = playthrough or worlds.playthrough(app)
         with worlds.lock:
             bucket = worlds.load(playthrough)
             if bool(bucket.get("custody")) == bool(value):
