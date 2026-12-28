@@ -354,9 +354,10 @@ stance = llm.whole(data.get("stance"), choices=(2, 1, 0))   # 指定した値の
 ```python
 llm.game_choice()   # {"inference": "cloud_api_key", "provider": "Claude API", "model": "claude-sonnet-5"}。読み込めなければ None
 llm.CLOUD_API_KEY   # inference が「API キーでクラウド」のときの値
+llm.local_model_name()   # 内蔵の llama.cpp か互換サーバーのモデル名。クラウドのときと、読み込めないときは None
 ```
 
-`game_choice` は `config.json` を読むので、最初のリクエストの前でも取得できる。
+`game_choice` と `local_model_name` は `config.json` を読むので、最初のリクエストの前でも取得できる。
 `provider` と `model` は、ゲームの設定画面の表記と同じ。
 LLM を切り替えるとゲームが再起動するので、注入時に1回読めばよい。
 

@@ -354,9 +354,10 @@ Specification of `whole`:
 ```python
 llm.game_choice()   # {"inference": "cloud_api_key", "provider": "Claude API", "model": "claude-sonnet-5"}. None if it cannot be read
 llm.CLOUD_API_KEY   # The value of inference that means "cloud with an API key"
+llm.local_model_name()   # The model name of the built-in llama.cpp or a compatible server. None for the cloud, or if it cannot be read
 ```
 
-`game_choice` reads `config.json`, so it works even before the first request.
+`game_choice` and `local_model_name` read `config.json`, so they work even before the first request.
 `provider` and `model` are the same as shown on the game's settings screen.
 Switching the LLM restarts the game, so reading it once at injection is enough.
 
@@ -446,4 +447,4 @@ text_filters.on_shown(owner, ctx, fn, write=write)   # read-only registration. f
 
 The test is `test_text_filters.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=8b9e9e4c3f 2:3.3.42=d8a90ada4c 3=e0f96b70b4 4=7e1cd6bb14 5=3e660f5238 6=770dbdc6a4 7=02fa27dcff 8=a3be1fe65d 9=3c4b47e3da 10:5.3=50900a59e2 11=5fa14d7d82 12=7f3c1d6f3d 13=854cffef74 14=305bd3daa9 15=3fa42e893e 16=1560a9ed46 17=6c721545fb 18=65e09ff9bc 19=963bcf73af 20=59948d753b 21:3.3.31=b8d8eeadea -->
+<!-- ja-source: 0=da39a3ee5e 1=8b9e9e4c3f 2:3.3.42=d8a90ada4c 3=e0f96b70b4 4=7e1cd6bb14 5=3e660f5238 6=770dbdc6a4 7=02fa27dcff 8=a3be1fe65d 9=3c4b47e3da 10:5.3=50900a59e2 11=5fa14d7d82 12=7f3c1d6f3d 13=854cffef74 14=305bd3daa9 15=3fa42e893e 16=1560a9ed46 17=6c721545fb 18=65e09ff9bc 19=94f5949e0b 20=59948d753b 21:3.3.31=b8d8eeadea -->

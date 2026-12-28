@@ -13,6 +13,7 @@
   フォント   … 画面のウィジェットからフォント名を写す（日本語が豆腐にならない）
   大きさ     … ラベルの箱を文字の大きさに合わせる（既定の 100x100 のままにしない）
   無傷       … ゲームが組んだ子には触らない。Kivy が引けなければ何もしない
+  モデル名   … ローカルの LLM のときだけ、版の下に1行足す。クラウドなら足さず、前の1行は外す
   片付け     … MOD だった頃の `126_ui_title_version` のフォルダ・順序ファイルの行・設定値を外す
 """
 import json
@@ -31,7 +32,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml            # noqa: E402
-from instantale_modloader import title_version, ui   # noqa: E402
+from instantale_modloader import llm, title_version, ui   # noqa: E402
 
 FONT = "NotoSansJP-Regular.ttf"
 OLD = "126_ui_title_version"
@@ -196,11 +197,19 @@ class FakeCtx(BaseCtx):
         return True
 
 
-def install(generation="gen1"):
-    """注入をやり直す。**ラッパーを重ねない**（本物は世代管理で置き換える）。"""
+def install(generation="gen1", model=None):
+    """注入をやり直す。**ラッパーを重ねない**（本物は世代管理で置き換える）。
+
+    `model` はローカルの LLM のモデル名。この PC の `config.json` は読ませない。
+    """
     FakeStartScreen.__init__ = PRISTINE_INIT
     ctx = FakeCtx(generation)
-    title_version.install(ctx)
+    saved = llm.local_model_name
+    llm.local_model_name = lambda path=None: model
+    try:
+        title_version.install(ctx)
+    finally:
+        llm.local_model_name = saved
     return ctx
 
 
@@ -324,6 +333,29 @@ def run():
           len(labels_of(screen)) == 1 and other.parent is box, box.children)
     ui.remove_corner_label(screen, "_instantale_other")
     check("他の MOD が外すと版の行だけ残る", len(box.children) == 1, box.children)
+
+    # -- ローカルの LLM のモデル名 ---------------------------------------------
+    print("\n[モデル名]")
+    attr = title_version.MODEL_LABEL_ATTR
+    install(model="Some-26B.i1-IQ4_XS")
+    screen = FakeStartScreen()
+    row = labels_of(screen, attr)
+    check("ローカルなら1行足す", len(row) == 1 and row[0].text == "LLM: Some-26B.i1-IQ4_XS",
+          [r.text for r in row])
+    check("版の行の下に並ぶ（同じ箱で、版が縁側）",
+          [c.text for c in reversed(row[0].parent.children)]
+          == ["modloader v9.9.9", "LLM: Some-26B.i1-IQ4_XS"],
+          [c.text for c in row[0].parent.children])
+    check("濃さと大きさは版の行と同じ",
+          (row[0].color, row[0].font_size) == (labels_of(screen)[0].color, labels_of(screen)[0].font_size))
+    FakeWindow.children = [screen]
+    for _key, fn in install(generation="gen3", model="Some-26B.i1-IQ4_XS").ready:
+        fn()
+    check("注入し直しても1枚のまま", len(labels_of(screen, attr)) == 1)
+    for _key, fn in install(generation="gen4").ready:
+        fn()
+    check("クラウドなら足さず、前の1行も外す", not labels_of(screen, attr))
+    check("版の行は残る", len(labels_of(screen)) == 1)
 
     # -- Kivy が引けない環境 -------------------------------------------------
     print("\n[無傷]")

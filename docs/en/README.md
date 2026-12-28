@@ -26,6 +26,7 @@ A loader that applies MODs to Instantale (Epic Games Store version) without chan
 4. The first time only, you are asked where `instantale.exe` is. Choose the exe inside the folder where Epic installed the game
 
 If `modloader vX.Y.Z` appears at the top right of the title screen, the injection succeeded.
+When you use a local LLM, the model name is shown below it.
 It takes a few dozen seconds until all of them are applied.
 The result for each MOD appears in the `Last run` column of the list (rows that were not applied are red).
 
@@ -200,4 +201,4 @@ If you are asked to collect logs, turn on `Run` → `Debug Mode` and reproduce t
 `tools\rebalance_saved_bgm.py`, which fixes the BGM imbalance of existing saves, is the only tool that rewrites save files directly.
 By default it only shows the result without writing, and it makes a backup when it does write.
 
-<!-- ja-source: 0=da39a3ee5e 1=2608037bcd 2:1=4f7cfb3b73 3:2=2d86c785a9 4:2.1=03faed9446 5:2.2=f193f7f13e 6:2.3=0fd9b0c92f 7:2.4=c035fbe467 8:2.5=82c306e0cb 9:3=51802ed089 10:4=792aff4b56 11:4.1=4b32f737fa 12:4.2=377fa52344 13:4.3=e6823a1964 14:5=e53e326b73 15:5.1=41574e7584 16:5.2=6a4ccb8d3e -->
+<!-- ja-source: 0=da39a3ee5e 1=2608037bcd 2:1=24ef166802 3:2=2d86c785a9 4:2.1=03faed9446 5:2.2=f193f7f13e 6:2.3=0fd9b0c92f 7:2.4=c035fbe467 8:2.5=82c306e0cb 9:3=51802ed089 10:4=792aff4b56 11:4.1=4b32f737fa 12:4.2=377fa52344 13:4.3=e6823a1964 14:5=e53e326b73 15:5.1=41574e7584 16:5.2=6a4ccb8d3e -->

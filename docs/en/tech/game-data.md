@@ -115,8 +115,9 @@ Shows one line, `modloader vX.Y.Z`, at the top right of the title screen.
 The loader changes nothing else about how the game looks, so this display shows whether the injection succeeded (README.md [§1](../README.md#1-installation)).
 
 - It is displayed with `ui.on_title_screen` / `ui.corner_label` ([§5.1.3](ui.md#513-list-by-use)), with an `order` of 0. A MOD that shows something in the same corner specifies a larger `order` to be placed further inside (`136_`)
+- When the built-in llama.cpp or an OpenAI-compatible server is in use, `LLM: <model name>` is shown below it. The model name is read once at injection with `llm.local_model_name()` ([§5.3](llm.md#53-the-shared-llm-module-llm)). The name of a cloud model is shown in the same place by `136_`
 - Because it exists for checking whether the injection succeeded, there is no setting to disable it
 
 The test of this section is `test_title_version.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=763a2b111f 2:5.15=d02d15325f 3:5.16=50081aaa6a 4:5.10=c0d7904208 5:5.13=d657d70a8f 6:5.14=42948cb98b -->
+<!-- ja-source: 0=da39a3ee5e 1=763a2b111f 2:5.15=d02d15325f 3:5.16=50081aaa6a 4:5.10=c0d7904208 5:5.13=d657d70a8f 6:5.14=872ed48b48 -->

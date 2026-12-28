@@ -66,6 +66,7 @@ scripts.llm.llm_manager:*                                                    プ
 | 応答の受信 | ストリーミング（`_stream_and_collect`）。スキーマに合わない部分だけを最大3回まで修復する | API の構造化出力を使う。Claude だけは、検証を通らない応答を合計3回まで送り直す（「送信と待ち」） |
 | スキーマの説明 | プロンプトにも追加する（`SCHEMA_IN_PROMPT = True`） | 追加しない |
 
+- 使うモデルは、起動時に `set_ai_models` が `config.json` の `ai_setting.llm_inference` で決める。`cloud_api_key` と `cloud_subscription` 以外の値は、すべて内蔵の llama.cpp として扱われ、`local_model_setting.local_llm.name` のモデルを使う。API キーのプロバイダは、互換サーバーも含めて `cloud_model_setting.cloud_llm` のモデルを使う
 - 任意の OpenAI 互換サーバー: `config.json` の `cloud_model_setting.any_server` の `base_url` と `models` へ、`openai.OpenAI` の `beta.chat.completions.parse` で送信する。既定の送信先は `http://localhost:1234/v1`。スキーマは `response_format` で渡され、プロンプトには含まれない
 - 内蔵の llama.cpp でも互換サーバーでも、スキーマに件数の上限が無い配列では、LLM が要素を出力し続けることがある（`139_`。VERIFICATION.md [§3.135](../verification/3.135.md)）
 - Claude では依頼の生成（`random_quest_generator`）が失敗する。スキーマから作られる文法が大きすぎるため API が 400 を返し、ゲームは再送を繰り返した後、待機状態のまま停止する。`136_` は、スキーマを小さくして送信する（VERIFICATION.md [§3.88](../verification/3.88.md)）

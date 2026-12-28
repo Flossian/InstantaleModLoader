@@ -115,6 +115,7 @@ sounds.EXTENSIONS / sounds.MUSIC_SUBDIR / sounds.BATTLE_DIR_MARK
 ローダはゲームの見た目をほかに変えないので、注入に成功したかをこの表示で確認できる（README.md [§1](../README.md#1-導入)）。
 
 - 表示には `ui.on_title_screen` / `ui.corner_label`（[§5.1.3](ui.md#513-用途別の一覧)）を使い、`order` は 0。同じ隅に表示する MOD は、より大きい `order` を指定して内側に配置する（`136_`）
+- 内蔵の llama.cpp か任意の OpenAI 互換サーバーを使っているときは、その下に `LLM: <モデル名>` を表示する。モデル名は注入時に `llm.local_model_name()`（[§5.3](llm.md#53-llm-の共通モジュールllm)）で1回だけ取得する。クラウドのモデル名は `136_` が同じ位置に表示する
 - 注入の成否を確認するための表示なので、無効にする設定は無い
 
 この節のテストは `test_title_version.py`。

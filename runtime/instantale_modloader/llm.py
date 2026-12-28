@@ -687,6 +687,40 @@ ANY_SERVER_REQUEST_MODULE = "scripts.llm.request_llm_inference_any_server"
 #: `config.json` の `cloud_llm_provider` で、任意の OpenAI 互換サーバーを選んだときの値（ゲームの設定画面の表記）。
 ANY_SERVER_PROVIDER = "任意OpenAI互換サーバー"
 
+#: `config.json` の `ai_setting.llm_inference` で、クラウドのサブスクリプションを使う値。
+CLOUD_SUBSCRIPTION = "cloud_subscription"
+
+
+def local_model_name(path=None):
+    """ローカルか、任意の OpenAI 互換サーバーで使うモデルの名前。クラウドのときと、読めないときは None。
+
+    ゲームは `llm_inference` が `cloud_api_key` と `cloud_subscription` のどちらでもなければ、
+    内蔵の llama.cpp で `local_llm.name` のモデルを使う（GAME.md §2.12）。
+    互換サーバーのモデルは `cloud_llm` に入る。
+    ほかのプロバイダの名前を取り違えないよう、`any_server.models` に在るときだけ返す。
+    """
+    from . import saves
+
+    setting = saves._game_ai_setting(path)
+    if setting is None:
+        return None
+    inference = setting.get("llm_inference")
+    if not isinstance(inference, str) or inference == CLOUD_SUBSCRIPTION:
+        return None
+    try:
+        if inference == CLOUD_API_KEY:
+            cloud = setting.get("cloud_model_setting") or {}
+            if cloud.get("cloud_llm_provider") != ANY_SERVER_PROVIDER:
+                return None
+            name = cloud.get("cloud_llm")
+            if name not in ((cloud.get("any_server") or {}).get("models") or ()):
+                return None
+        else:
+            name = ((setting.get("local_model_setting") or {}).get("local_llm") or {}).get("name")
+    except Exception:
+        return None
+    return (name.strip() or None) if isinstance(name, str) else None
+
 
 def is_any_server_runtime() -> bool:
     """任意の OpenAI 互換サーバー（LM Studio など）で推論しているか。"""

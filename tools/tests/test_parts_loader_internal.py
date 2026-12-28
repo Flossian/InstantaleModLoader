@@ -315,10 +315,40 @@ def test_config_and_saves(root):
     check("BOM 付きでも ai_setting を返す", saves._game_ai_setting(game) == data["ai_setting"])
     check("imagegen.backend", imagegen.backend(game) == "comfy")
     check("llm.game_choice", llm.game_choice(game) == {"inference": "local", "provider": "P", "model": "M"})
+
+    def model_name(**changes):
+        setting = {"llm_inference": "local",
+                   "cloud_model_setting": {"cloud_llm_provider": llm.ANY_SERVER_PROVIDER, "cloud_llm": "srv-b",
+                                           "any_server": {"models": ["srv-a", "srv-b"]}},
+                   "local_model_setting": {"local_llm": {"name": "Gguf-Q4"}}}
+        for key, value in changes.items():
+            if key in setting["cloud_model_setting"]:
+                setting["cloud_model_setting"][key] = value
+            else:
+                setting[key] = value
+        with open(game, "w", encoding="utf-8") as fh:
+            json.dump({"ai_setting": setting}, fh)
+        return llm.local_model_name(game)
+
+    key = llm.CLOUD_API_KEY
+    check("local_model_name: ローカルのモデル", model_name() == "Gguf-Q4")
+    check("local_model_name: 知らない値はゲームと同じくローカル扱い", model_name(llm_inference="any_server") == "Gguf-Q4")
+    check("local_model_name: 互換サーバーは選んだモデル", model_name(llm_inference=key) == "srv-b")
+    check("local_model_name: 登録に無い名前は出さない", model_name(llm_inference=key, cloud_llm="claude-x") is None)
+    check("local_model_name: 登録が無くても落ちない", model_name(llm_inference=key, any_server=None) is None)
+    check("local_model_name: クラウドは None",
+          model_name(llm_inference=key, cloud_llm_provider="Claude API") is None
+          and model_name(llm_inference="cloud_subscription") is None)
+    check("local_model_name: 欠け・空・形違いは None",
+          model_name(local_model_setting={}) is None and model_name(local_model_setting=[1]) is None
+          and model_name(local_model_setting={"local_llm": {"name": " "}}) is None
+          and model_name(llm_inference=None) is None)
+
     with open(game, "w", encoding="utf-8") as fh:
         json.dump({"ai_setting": []}, fh)
     check("ai_setting が辞書でなければ None", saves._game_ai_setting(game) is None
-          and imagegen.backend(game) is None and llm.game_choice(game) is None)
+          and imagegen.backend(game) is None and llm.game_choice(game) is None
+          and llm.local_model_name(game) is None)
 
 
 def test_window_put_order():

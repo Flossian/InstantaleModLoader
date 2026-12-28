@@ -66,6 +66,7 @@ The provider name can be obtained from the `__module__` of the wrapped original 
 | Receiving the response | Streaming (`_stream_and_collect`). Repairs only the parts that do not match the schema, up to 3 times | Uses the API's structured output. Only Claude resends a response that fails validation, 3 sends at most ("Sending and waiting") |
 | Schema description | Also added to the prompt (`SCHEMA_IN_PROMPT = True`) | Not added |
 
+- At startup, `set_ai_models` chooses the model from `ai_setting.llm_inference` in `config.json`. Every value other than `cloud_api_key` and `cloud_subscription` is treated as the built-in llama.cpp, which uses the model in `local_model_setting.local_llm.name`. Providers with an API key, compatible servers included, use the model in `cloud_model_setting.cloud_llm`
 - Any OpenAI-compatible server: requests go to the `base_url` and `models` of `cloud_model_setting.any_server` in `config.json`, through `beta.chat.completions.parse` of `openai.OpenAI`. The default destination is `http://localhost:1234/v1`. The schema is passed as `response_format` and is not included in the prompt
 - With both the built-in llama.cpp and compatible servers, for an array without an upper limit on the number of items in the schema, the LLM may keep outputting elements (`139_`. VERIFICATION.md [§3.135](../../verification/3.135.md))
 - With Claude, quest generation (`random_quest_generator`) fails. The API returns 400 because the grammar built from the schema is too large, and after repeated resends the game stays stopped in the waiting state. `136_` makes the schema smaller before sending (VERIFICATION.md [§3.88](../../verification/3.88.md))
@@ -229,4 +230,4 @@ The game's code refers to these 3 in English display too.
 - Whether the functions missing in English other than the 3 above are called in English display
 - Whether the Traditional Chinese modules have the 3 functions above
 
-<!-- ja-source: 0=da39a3ee5e 1:2.12=d7e5317ce6 2=86b5f7a299 3=25370eded3 4=1fe881bfd7 5=cd43f2a547 6=a19e7a92b5 7=98919406b7 8=25effc780e 9=b7ddcbe136 10=ce80ceb0b3 11=85eefb04c2 12:2.12.1=3c8c3b35da 13:2.12.2=0f53a3c4d5 14:2.12.3=c345109c84 15=6d5a8b6f8c 16=ce4798675e -->
+<!-- ja-source: 0=da39a3ee5e 1:2.12=d7e5317ce6 2=86b5f7a299 3=25370eded3 4=1fe881bfd7 5=cd43f2a547 6=f7cf33b245 7=98919406b7 8=25effc780e 9=b7ddcbe136 10=ce80ceb0b3 11=85eefb04c2 12:2.12.1=3c8c3b35da 13:2.12.2=0f53a3c4d5 14:2.12.3=c345109c84 15=6d5a8b6f8c 16=ce4798675e -->

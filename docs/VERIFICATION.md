@@ -70,7 +70,7 @@
 | `123_fix_new_character_level` | 新規キャラが経験値0のままレベル60 | 本体が main_025 で取込、`superseded`。既存セーブの修復は未 | [§2.36](verification/2.36.md) |
 | `124_ui_craft_window_fit` | 「作成」と矢印がグリッドと重なる | ボタン側は成立、矢印側も座標では解けた。残るのは目視 | [§3.22](verification/3.22.md) |
 | `125_balance_charisma_impression` | 魅力に振ると全員から最上段で見られる | 決着（確認5件。閾値 8/11/14/17/20） | [§3.23](verification/3.23.md) |
-| `126_ui_title_version` | MOD が効いているか画面から分からない | 決着。ローダに取り込み済（`title_version`、TECH.md §5.14）。残るのはタイトルへ戻って組み直す経路 | [§2.47](verification/2.47.md) / [§3.24](verification/3.24.md) |
+| `126_ui_title_version` | MOD が効いているか画面から分からない | 決着。ローダに取り込み済（`title_version`、TECH.md §5.14）。残るのはタイトルへ戻って組み直す経路と、ローカルの LLM のモデル名の行（2026-12-28 に追加。オフラインの検査だけ） | [§2.47](verification/2.47.md) / [§3.24](verification/3.24.md) |
 | `127_llm_response_speed` | ローカル LLM の応答速度 | 成立（起動15回）。残るは4点 | [§2.48](verification/2.48.md) / [§3.25](verification/3.25.md) |
 | `128_item_image_variety` | アイテム画像が同じ画像に集中する／素材に無い品の画像 | 選定・散り・銃の画像・45分類・ジャンルの重み・255色の作り直しはゲームの中で成立。残るのはイベントで出た品の外見文と「外見文→画像」の対応表 | [§3.26](verification/3.26.md) |
 | `129_balance_item_price` | レア度が値段に反映されない | 決着（決済まで、`reconcile` 0行） | [§3.19](verification/3.19.md) |
