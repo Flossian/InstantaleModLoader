@@ -1,0 +1,68 @@
+{
+  "entry": "town_residents.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Ordinary residents live in towns",
+    "ja": "街に住人が暮らす"
+  },
+  "description": {
+    "en": "Puts ordinary residents, neither shopkeepers nor adventurers, in the districts and shops of each town. You can talk to them, and they turn up in different places as days pass. The game already writes these residents when it makes a town but throws them away; this mod uses them. They are not written to your save.",
+    "ja": "店の主人でも冒険者でもない住人を、街の区画や店に置く。話しかけることができ、日が経つと居場所が変わる。ゲームが街を作るときに書いて捨てている住人を使う。セーブには書かない。"
+  },
+  "cost": {
+    "ja": "住人が足りない街に初めて着いたときに、問い合わせが1回",
+    "en": "1 request the first time you reach a town that is short of residents"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "state": ["town_residents", "town_residents_pool", "town_residents_drafts.json"],
+  "state_lifetime": {"town_residents": "save"},
+  "settings": {
+    "RESIDENTS_PER_TOWN": {
+      "type": "int",
+      "default": 4,
+      "min": 1,
+      "max": 8,
+      "label": {"ja": "1つの街の住人の人数", "en": "Residents per town"},
+      "note": {"ja": "減らしても、すでに居る住人は居なくならない", "en": "Lowering this does not remove residents who already live there"}
+    },
+    "MOVE_DAYS": {
+      "type": "int",
+      "default": 7,
+      "min": 1,
+      "max": 365,
+      "label": {"ja": "居場所が変わるまでの日数", "en": "Days before residents may move"},
+      "note": {"ja": "この日数が過ぎた後、街の中で場所を移ったときに1回だけ決め直す", "en": "After this many days, their places are decided again once, when you move within the town"}
+    },
+    "MOVE_CHANCE_PERCENT": {
+      "type": "int",
+      "default": 50,
+      "min": 0,
+      "max": 100,
+      "label": {"ja": "別の場所へ移る割合（%）", "en": "Chance to move (%)"},
+      "note": {"ja": "住人1人ごと。0 で動かない", "en": "Per resident. 0 keeps them where they are"}
+    },
+    "AWAY_CHANCE_PERCENT": {
+      "type": "int",
+      "default": 40,
+      "min": 0,
+      "max": 90,
+      "label": {"ja": "留守にしている割合（%）", "en": "Chance to be away (%)"},
+      "note": {"ja": "自宅や仕事場に居て、街では会えない。0 で全員が街のどこかに居る", "en": "They are at home or at work and cannot be met. 0 keeps everyone somewhere in town"}
+    },
+    "MAX_PER_PLACE": {
+      "type": "int",
+      "default": 2,
+      "min": 1,
+      "max": 8,
+      "label": {"ja": "1か所に居る人数の上限", "en": "Most residents in one place"}
+    },
+    "FILL_MISSING": {
+      "type": "bool",
+      "default": true,
+      "label": {"ja": "足りない住人を AI に書かせる", "en": "Let the AI write missing residents"},
+      "note": {"ja": "オフにすると、これから作られる街に、ゲームが書いた分の住人だけを置く", "en": "When off, only residents the game itself wrote for newly made towns appear"}
+    }
+  }
+}

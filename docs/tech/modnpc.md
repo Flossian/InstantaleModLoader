@@ -171,6 +171,7 @@ npc_id = modnpc.create(app, OWNER, fields, area_id, facility_id,    # 生成し�
 `adopt` と `create` の両方に `hireable=False` を渡す。
 
 - スナップショットの無い記録（生成の途中でゲームが終了したもの）からは構築しない。再注入では再構築せず、既存のインスタンスを使い続ける
+- 移動には `place` を使う。`create` で生成した NPC では、生データの居場所（`current_location` / `initial_location`）も移動先に書き換わる。`unplace` で外すと、どの施設にも居ない状態になり、ロードの後もそのまま
 - 不要になったら `unregister(owner, npc_id, app=app)` で削除する
 - 戦闘の敵にできる（`BattleStartManager(app, 'specific', [id])`）。戦闘中のセーブを読み込むと、敵は `world.characters` の NPC とは別のインスタンスになり、`id` は `None`（VERIFICATION.md [§3.98](../verification/3.98.md)）
 

@@ -20,6 +20,7 @@
            ロード（`World.__init__` の途中）と注入し直しで控えから元の場所へ戻る
   口調   … 詳細生成が口調を作り直しても MOD の口調が残り、後の MOD が足す癖も付く
   控える … `adopt(hireable=False)` の人も控えから戻り、ゲームが実体を組み直しても元の施設に立つ
+  移す   … `place` で移すと素データの居場所も移り、読み直しても前の施設を指さない。`unplace` で外すと空になる
 
 背景: セーブに残さないことを守っているのは保存の直前に隠す1箇所だけ
 （`modnpc` の冒頭）。ここが抜けると `mod:` の id がセーブに焼かれ、
@@ -441,6 +442,52 @@ def check_kept():
     modnpc.adopt(owner, ctx, hireable=False)
     ok &= check("外した後に注入し直すと、控えから元の施設に戻る", modnpc.rejoin(owner, back) == [made]
                 and back.world.characters[made].location is guild)
+    print("移す: 素データの居場所も移る")
+    back = reload()
+    mover = modnpc.create(back, owner, {"name": "住民"}, "0", "27", hireable=False)
+
+    def plain_spot(app):
+        """ゲームが読み込みで見る居場所。"""
+        data = app.save_data_dict["npcs"][mover]
+        first = data["initial_location"]
+        return (data["current_area"], data["current_location"], first["area"], first["facility"])
+
+    ok &= check("移せて、素データが移った先を指す", modnpc.place(back, mover, "1", "30")
+                and plain_spot(back) == ("1", "30", "1", "30"))
+    modnpc.snapshot_all(back)
+    back = reload(rebuilt=False)
+    ok &= check("読み直しても移った先を指す", plain_spot(back) == ("1", "30", "1", "30"))
+    person, tavern = back.world.characters[mover], back.world.areas["1"].nodes["0"].facilities["30"]
+    person.location = tavern            # ゲームの組み立ては、素データの居場所の施設を実体に入れる
+    modnpc._record(mover)["was_at"] = {"location": tavern, "current_node": None, "current_area": None}
+    ok &= check("外すと、どこにも居ない", modnpc.unplace(back, mover) and person.location is None
+                and mover not in tavern.characters and plain_spot(back) == (None, None, None, None))
+    modnpc.snapshot_all(back)
+    back = reload(rebuilt=False)
+    ok &= check("外したまま読み直しても、世界には居て居場所は無い", mover in back.world.characters
+                and plain_spot(back) == (None, None, None, None)
+                and mover not in back.world.areas["1"].nodes["0"].facilities["30"].characters)
+    entrance = FakeFacility("0")        # 居場所の無い人を、ゲームは最初の街の入口に置く（実機）
+    entrance.characters = [mover, "8"]
+    back.world.characters[mover].location = entrance
+    modnpc.rejoin(owner, back)
+    ok &= check("ゲームが入口に置いても、どこにも居ない", back.world.characters[mover].location is None
+                and entrance.characters == ["8"])
+    ok &= check("また置ける", modnpc.place(back, mover, "0", "27")
+                and back.world.characters[mover].location.id == "27")
+    modnpc.unregister(owner, mover, app=back)
+    clerk = modnpc.register("331_clerk", key="clerk", fields={"name": "店の主人"})
+    modnpc.spawn(back, clerk)
+    data = back.save_data_dict["npcs"][clerk]
+    ok &= check("居場所を持たない人には足さない", modnpc.place(back, clerk, "1", "30")
+                and data["current_location"] is None and data["initial_location"]["facility"] is None)
+    modnpc.unregister("331_clerk", clerk, app=back)
+    hired = modnpc.register("320_hired", key="hired", hireable=True, fields={
+        "name": "剣士", "initial_location": {"area": "0", "node": None, "facility": "27"}})
+    modnpc.spawn(back, hired)
+    ok &= check("雇える人物の帰る場所は変えない", modnpc.place(back, hired, "1", "30")
+                and back.save_data_dict["npcs"][hired]["initial_location"]["facility"] == "27")
+    modnpc.unregister("320_hired", hired, app=back)
     print("控える: 写しの無い控えからは組まない")
     snapshot = copy.deepcopy(modnpc._persisted_entry(back, owner, made)["snapshot"])
     modnpc._persist(back, owner, made, snapshot=None)

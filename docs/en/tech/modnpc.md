@@ -171,6 +171,7 @@ If an NPC with the default (`False`) is about to join the party, the loader bloc
 Pass `hireable=False` to both `adopt` and `create`.
 
 - An NPC is not built from a record without a snapshot (the game ended while the NPC was being created). Re-injecting does not rebuild; the existing instance keeps being used
+- Use `place` to move the NPC. For an NPC made with `create`, the location in its raw data (`current_location` / `initial_location`) is also changed to the new facility. After `unplace`, the NPC is in no facility, and stays that way after a load
 - When an NPC is no longer needed, delete it with `unregister(owner, npc_id, app=app)`
 - They can be an enemy in a battle (`BattleStartManager(app, 'specific', [id])`). After loading a save made mid-battle, the enemy is a separate instance from the NPC in `world.characters`, and its `id` is `None` (VERIFICATION.md [§3.98](../../verification/3.98.md))
 

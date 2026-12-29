@@ -1113,12 +1113,23 @@ def _restore_kept(app, npc_id, entry, *, world=None, write=None):
     return True
 
 
+def _stand_nowhere(character, npc_id):
+    """実体をどの施設にも居ない形にする。居た施設の名簿からも外す。"""
+    roster = getattr(getattr(character, "location", None), "characters", None)
+    if isinstance(roster, list):
+        roster[:] = [key for key in roster if str(ui.element_id(key)) != npc_id]
+    for name in ("location", "current_node", "current_area"):
+        if hasattr(character, name):
+            setattr(character, name, None)
+
+
 def _put_kept_back(app, npc_id, write=None, world=None):
     """世界に居る雇えない人物を、記録の置き場所へ据え直す。
 
     ロードの途中（`World.__init__` の後）で置いても、ゲームはその後に素データから人物を組み直す。
     素データに居場所は無いので、新しい実体は最初の街の入口に立っていた（実機）。
     組み直しはロードが返った後にも来るので、組まれた直後（`GENERATE_TARGET`）に呼ぶ。
+    `create` で作って `unplace` で外した人は、入口からも外す。
     """
     record = registry().get(npc_id)
     if not isinstance(record, dict):
@@ -1126,6 +1137,8 @@ def _put_kept_back(app, npc_id, write=None, world=None):
     character = _character_at(app, npc_id, world)
     spot = record.get("placed")
     if not spot:
+        if _adopted(owner_of_id(npc_id)):
+            _stand_nowhere(character, npc_id)
         return
     area_id, facility_id, _owner_was, _was_owner, listed = _spot_of(spot)
     if listed and getattr(character, "location", None) is not facility_of(app, area_id, facility_id, world):
@@ -1522,6 +1535,7 @@ def _place(app, npc_id, area_id, facility_id, *, owner, listed, world, write,
     record["placed"] = (str(area_id), str(facility_id), owner_was, bool(owner),
                         bool(listed))
     record["was_at"] = was_at
+    _move_plain(app, npc_id, area_id, facility_id, world)
     if persist and is_mod_npc(npc_id):
         _persist(app, owner_of_id(npc_id), npc_id,
                  place=[str(area_id), str(facility_id), bool(owner), bool(listed)])
@@ -1532,9 +1546,38 @@ def _place(app, npc_id, area_id, facility_id, *, owner, listed, world, write,
     return True
 
 
+def _move_plain(app, npc_id, area_id, facility_id, world=None):
+    """雇えない人物の素データの居場所を、置いた先に合わせる。`None` を渡すと、どこにも居ない形にする。
+
+    ゲームは読み込みで素データの居場所の施設の名簿にも id を載せる。古いままだと、
+    移った後の読み直しで、誰も居ない前の施設に「会話する」が出る（実機）。
+    居場所を持つ人（`create` で作った人）だけを書き換える。持たない人に足すと、
+    ゲームが MOD の建物の id を引きに行く。
+    雇える人物の `initial_location` は別れた後に帰る場所なので触らない（居場所は `_sync_spot` が合わせる）。
+    書き換えたら True。
+    """
+    data = _record(npc_id).get("data")
+    if not is_unhireable(npc_id) or not isinstance(data, dict):
+        return False
+    first = data.get("initial_location")        # ひな型の既定は、値が None の辞書
+    if not (data.get("current_location") or (isinstance(first, dict) and first.get("facility"))):
+        return False
+    area_id, facility_id = (None if value is None else str(value) for value in (area_id, facility_id))
+    first = {"area": area_id, "node": None, "facility": facility_id}
+    data.update(current_area=area_id, current_location=facility_id, initial_location=first)
+    character = _character_at(app, npc_id, world)
+    if hasattr(character, "initial_location"):
+        character.initial_location = dict(first)        # 控えの写しは実体から採る
+    return True
+
+
 def unplace(app, npc_id, world=None, write=None):
     """施設の名簿から外し、主を元へ戻す。"""
-    return _unplace(app, npc_id, world=world, write=write, persist=True)
+    done = _unplace(app, npc_id, world=world, write=write, persist=True)
+    if done and _move_plain(app, npc_id, None, None, world):
+        # 読み直した後は、元の居場所の控えがゲームの置いた施設（いま外した所）になっている
+        _stand_nowhere(_character_at(app, npc_id, world), str(npc_id))
+    return done
 
 
 def _unplace(app, npc_id, *, world, write, persist):
