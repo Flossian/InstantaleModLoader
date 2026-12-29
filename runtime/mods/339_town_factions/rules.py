@@ -755,6 +755,62 @@ def plan_gain(ledger, faction_id, gain, why="gain", *, ceiling=STANDING_MAX):
     return moves
 
 
+# ============================================================ 片付けた街の出来事
+#: 判定を待っている出来事の id の並び（台帳の `trend` の中）。答えが無かった分は残り、次の日数送りで聞き直す。
+TO_JUDGE = "to_judge"
+
+
+def incidents_to_judge(ledger):
+    """判定を待っている出来事の id の並び（書き換えると台帳に残る）。無ければ作って返す（版14 から）。"""
+    trend = ledger.setdefault("trend", {"last_day": None, "incidents": {}})
+    found = trend.get(TO_JUDGE)
+    if not isinstance(found, list):
+        found = trend[TO_JUDGE] = []
+    return found
+
+
+def named_factions(ledger, text):
+    """文の中に名前の出てくる勢力の id の集まり（空白と括弧は無視）。"""
+    text = normalize(text)
+    return {f["id"] for f in ledger.get("factions") or [] if normalize(f["name"]) and normalize(f["name"]) in text}
+
+
+def read_incident(answer, ledger, involved):
+    """片付けた依頼の判定を `{勢力の id: (向き, 理由)}` に読む。向きは -1 / +1（関わりの無い勢力は入れない）。
+
+    `involved`（街を治める勢力と、出来事か依頼に名前の出る勢力）のほかは動かさない。
+    「秩序が戻った」のような考え方の一致だけで、よその勢力まで +1 と答える（VERIFICATION.md §3.98「街の出来事（338）との連動」）。
+    並びが無い、または書かれた行の勢力か向きが1つも読めない答えは None（答えが無かったのと同じに扱う）。
+    """
+    rows = answer.get("results") if isinstance(answer, dict) else None
+    if not isinstance(rows, (list, tuple)):
+        return None
+    names = {f["name"]: f["id"] for f in ledger.get("factions") or []}
+    changes, read = {}, 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        faction_id, change = faction_id_of(names, row.get("faction")), to_int(row.get("change"), -1, 1)
+        if faction_id is None or change is None:
+            continue
+        read += 1
+        if change and faction_id in involved and faction_id not in changes:
+            changes[faction_id] = (change, str(row.get("reason") or "").strip())
+    return changes if read or not rows else None
+
+
+def plan_incident(ledger, faction_id, change, amount, judged, *, ceiling=STANDING_MAX):
+    """片付けた出来事での、勢力1つ分の動き（`apply_moves` / `record_moves` の形）。
+
+    上がるときの響きは、この出来事で自分の判定が付いた勢力（`judged`）には重ねない。
+    下がるときは、噂と同じく敵対が外れなくなる線の手前で止める（`plan_rumor`）。
+    """
+    if change > 0:
+        return [move for move in plan_gain(ledger, faction_id, amount, INCIDENT, ceiling=ceiling)
+                if move[3] != "echo" or move[0] not in judged]
+    return [(f, before, after, INCIDENT) for f, before, after, _why in plan_rumor(ledger, faction_id, amount)]
+
+
 def is_locked(ledger, faction_id):
     row = (ledger.get("standing") or {}).get(faction_id)
     return isinstance(row, dict) and bool(row.get("locked"))

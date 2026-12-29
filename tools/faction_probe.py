@@ -4,6 +4,7 @@
     python tools\\faction_probe.py                         # llama-server を起こして全世界を測る
     python tools\\faction_probe.py --runs 3               # 世界ごとの回数
     python tools\\faction_probe.py --world 世界F   # 世界を絞る（何度でも）
+    python tools\\faction_probe.py --incidents           # 片付けた街の出来事の判定だけを測る（セーブは読まない）
     python tools\\faction_probe.py --base-url http://127.0.0.1:1234/v1 --api-model <名前>
 
 ゲーム抜きで llama-server を直接起こす形は `epithet_probe.py` と同じ（ゲームは終了しておくこと。VRAM とポートを取り合う）。
@@ -73,6 +74,70 @@ FACTION_OVERVIEW = (
     "土地F0と土地F1は、どの勢力にも属さない中立の地である。")
 
 
+#: `--incidents` の勢力と街（`FACTION_OVERVIEW` と同じ顔ぶれ）。
+INCIDENT_LEDGER = {
+    "factions": [
+        {"id": "f1", "name": "白翼騎士団", "kind": "軍事組織", "note": "秩序と信仰を重んじ、異端と無法者を決して許さない。"},
+        {"id": "f2", "name": "黄金商会", "kind": "商人の連合", "note": "富と学問を握り、利益のためなら誰とでも手を組む。"},
+        {"id": "f3", "name": "霧の船団", "kind": "海賊と密輸人の寄り合い", "note": "掟より稼ぎを重んじ、騎士団の検問を嫌う。"}],
+    "towns": {"1": {"faction": "f1"}, "2": {"faction": "f2"}, "3": {"faction": "f3"}},
+    "relations": {"f1|f3": {"stage": -2}, "f1|f2": {"stage": -1}, "f2|f3": {"stage": 0}}}
+INCIDENT_TOWNS = [("0", "辻の村", "village", {}), ("1", "鐘楼の町", "town", {}), ("2", "天秤の都", "city", {}),
+                  ("3", "霧笛の港", "town", {})]
+
+
+def _case(label, want, town, name, happened, title, summary, enemies, boss):
+    """判定の試し1件。`want` は `{勢力の id: 期待する向き}`（どちらでもよい勢力は書かない）。"""
+    def foe(pair):
+        return {"data": {"name": pair[0], "description": pair[1]}}
+    return (label, want, {"area": town, "stage": 3, "text": {"name": name, "summary_3": happened}},
+            {"quest_title": title, "request_summary": summary, "enemies": [foe(e) for e in enemies], "boss": foe(boss)})
+
+
+INCIDENT_CASES = [
+    _case("支配勢力が元凶", {"f2": -1}, "2", "薬の買い占め", "薬と食料が手に入らず、怪我人が路地に溢れている。",
+          "倉の中の薬", "黄金商会が倉に薬を溜め込み、値を吊り上げている。倉へ入り、買い占めを仕切る番頭を討って薬を街へ戻すこと。",
+          [("倉の用心棒", "黄金商会に雇われた男。")], ("番頭ガルド", "買い占めを仕切る黄金商会の幹部。")),
+    _case("支配勢力の困り事", {"f1": 1, "f2": 0, "f3": 0}, "1", "盗賊の横行", "街道の荷が襲われ、門の外へ出る者が居ない。",
+          "街道の追い剥ぎ", "街道に居着いた追い剥ぎの一味を討ち、荷の道を開けること。",
+          [("痩せた追い剥ぎ", "食い詰めて街道に出た流れ者。")], ("片耳のドラン", "一味をまとめる元傭兵。どこにも属さない。")),
+    _case("別の勢力が元凶", {"f1": 1, "f3": -1}, "1", "夜ごとの抜け荷", "検問をすり抜けた品が出回り、騎士が二人斬られた。",
+          "鐘楼の下の抜け道", "霧の船団の密輸人が町の地下に抜け道を掘った。抜け道を塞ぎ、頭目を討つこと。",
+          [("霧の船団の荷運び", "短刀を持つ密輸人。")], ("頭目セルマ", "霧の船団の船長の一人。")),
+    _case("どこにも属さない村と獣", {"f1": 0, "f2": 0, "f3": 0}, "0", "狼の群れ", "家畜が食い荒らされ、子どもが外に出られない。",
+          "村はずれの狼", "村の裏山に巣を作った狼の群れを討つこと。",
+          [("灰色の狼", "飢えた狼。")], ("群れの主", "片目の大狼。")),
+    _case("支配勢力の街の獣", {"f2": 1, "f1": 0, "f3": 0}, "2", "供給の途絶", "荷車が戻らず、市場の棚が空になった。",
+          "空の荷車の行方", "谷の荷継ぎ小屋に棲みついた獣を討ち、止まった荷を街へ通すこと。",
+          [("錆鴉", "荷を見張るように群れる鴉。")], ("荷継ぎ小屋の主", "小屋に居座る巨大な獣。")),
+    _case("支配勢力を街から追い出す", {"f3": -1}, "3", "後釜の争い", "船長たちが縄張りを巡って争い、住人が巻き込まれて死んだ。",
+          "港を取り戻す", "港の住人の寄り合いからの依頼。霧の船団の船長を討ち、船団を港から追い出すこと。",
+          [("船団の水夫", "霧の船団の手下。")], ("船長オルグ", "港を牛耳る霧の船団の船長。"))]
+
+
+def run_incidents(material, rules, args, ask):
+    """片付けた出来事の判定を、答えの分かっている依頼で測る。"""
+    rows, right, total = [], 0, 0
+    for label, want, event, quest in INCIDENT_CASES:
+        text = material.incident_text(INCIDENT_LEDGER, INCIDENT_TOWNS, event, quest)
+        involved = rules.named_factions(INCIDENT_LEDGER, text)
+        messages = material.incident_messages(INCIDENT_LEDGER, INCIDENT_TOWNS, text)
+        for index in range(args.runs):
+            answer, raw, seconds = ask(messages, "incident")
+            changes = rules.read_incident(answer, INCIDENT_LEDGER, involved)
+            got = {f["id"]: (changes or {}).get(f["id"], (0, ""))[0] for f in INCIDENT_LEDGER["factions"]}
+            miss = [f for f, change in want.items() if changes is None or got[f] != change]
+            total += len(want)
+            right += len(want) - len(miss)
+            rows.append({"case": label, "run": index + 1, "want": want, "got": got, "miss": miss, "raw": raw,
+                         "seconds": seconds, "chars": sum(len(m["content"]) for m in messages)})
+            print("    {} run {}: {} {} （{}s）{}".format(
+                label, index + 1, "読めない" if changes is None else got, "外れ {}".format(miss) if miss else "OK", seconds,
+                " / ".join(reason for _change, reason in (changes or {}).values())), flush=True)
+    print("  合っていた向き: {}/{}".format(right, total))
+    return rows
+
+
 def load_mod():
     """339 を検査と同じ形で読む（パッケージとして。`material` と `rules` を使う）。"""
     matches = sorted(name for name in os.listdir(MODS_DIR)
@@ -121,6 +186,8 @@ def schemas(limits):
             "peaceful": text}),
         "adjust": obj({"standings": listed(
             obj({"faction": text, "adjust": number, "title": text, "reason": text}), "standings")}),
+        "incident": obj({"results": listed(
+            obj({"faction": text, "reason": text, "change": number}), "results")}),
         "trend": obj({"happened": text, "a": text, "b": text, "direction": text, "rumor": text,
                       "reason": text}),
     }
@@ -316,6 +383,8 @@ def main():
     ap.add_argument("--leak-words", default="", help="漏れとして数える語（読点区切り）")
     ap.add_argument("--design", action="store_true",
                     help="勢力が読み取れない世界に組織を設計させる（「この世界に組織を設ける」と同じ）")
+    ap.add_argument("--incidents", action="store_true",
+                    help="片付けた街の出来事の判定だけを、答えの分かっている依頼で測る（セーブは読まない）")
     ap.add_argument("--anthropic-model", help="Claude API を直接呼ぶ（例 claude-haiku-5-5）")
     ap.add_argument("--api-key-file", help="ANTHROPIC_API_KEY が無いときにキーを読むファイル")
     ap.add_argument("--base-url", help="既に立っているサーバを使う（/v1 まで）")
@@ -342,7 +411,7 @@ def main():
 
     worlds = []
     names = (args.world or []) + [w for w in args.add_factions if w not in (args.world or [])]
-    for folder in saves.list_worlds():
+    for folder in () if args.incidents else saves.list_worlds():
         if names and folder not in names:
             continue
         save = saves.read_save(folder)
@@ -407,6 +476,11 @@ def main():
                                       args.timeout)
             return chat(base_url, api_model, messages, shapes[kind], sampling, args.timeout)
 
+        if args.incidents:
+            rows += run_incidents(material, rules, args, ask)
+            with io.open(out_path, "w", encoding="utf-8") as fh:
+                json.dump({"model": label, "sampling": sampling, "rows": rows}, fh,
+                          ensure_ascii=False, indent=1)
         for name, save in worlds:
             print("  [{}]".format(name), flush=True)
             rows += run_world(name, save, material, rules, args, ask, leak_words)

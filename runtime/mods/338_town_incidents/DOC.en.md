@@ -224,7 +224,7 @@ Because `quest` is written, a quest to resolve it appears on the board.
 | `317_reputation` / `321_area_chronicle` | A quest for an incident that the player resolved is written by the game as an achievement, so it is picked up by reputation and the guide text. This MOD does not rewrite the guide text |
 | `318_area_difficulty_growth` | A quest for an incident is also a normal quest, so resolving it grows the land. This MOD does not touch the difficulty |
 | `328_quest_from_world` | Even when 328 did not pass the town's description, the incident's description remains in the quest |
-| `339_town_factions` | When the protagonist resolves an incident, how that town's factions see them improves. When deciding the trends among factions, it uses the incidents of each land, good events included, as material. This MOD does not know about factions, so it works on its own too |
+| `339_town_factions` | When the protagonist resolves an incident, how factions see them rises or falls depending on what the quest did. When deciding the trends among factions, it uses the incidents of each land, good events included, as material. This MOD does not know about factions, so it works on its own too |
 
 ## Settings
 
@@ -250,4 +250,4 @@ The record is `state\town_incidents\<世界×主人公>.json`, and it is not car
 | An incident you added does not occur | The `WARN kinds:` line in the same log, and under the "Incident types" tab of the settings screen. Incidents with a stated reason are skipped |
 | The MOD button at the lower left does not appear | The `hud icons:` line in `out\modloader.log`. If it is `icon row was not found`, the game's icon row could not be found |
 
-<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=3b8924e9ba 3=bfe13eda4a 4=868439d372 5=17612e3b49 6=170c8d0a31 7=a40b6b4d22 8=f34797a5e6 9=6a0f882334 10=30fd146356 11=3b25438612 12=3668b106c6 13=f0f1ab67a5 -->
+<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=3b8924e9ba 3=bfe13eda4a 4=868439d372 5=17612e3b49 6=170c8d0a31 7=a40b6b4d22 8=f34797a5e6 9=6a0f882334 10=30fd146356 11=3823f1f2bc 12=3668b106c6 13=f0f1ab67a5 -->

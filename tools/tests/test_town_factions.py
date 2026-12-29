@@ -14,7 +14,8 @@
              ／勢力が1つの世界では作らず、読み込みのたびに作り直さない
              ／会話の構え（相手の名簿の街の勢力・仲間には足さない・中立には足さない）と情勢の噂
              ／要約に相乗りして見られ方を動かす（337 と同じ要約に2本乗っても送信は1回）
-             ／日数が進むと、338 の出来事を片付けた街の勢力が上がり、間隔が来たら情勢を進める
+             ／338 の出来事を片付けると、依頼の中身の判定で勢力ごとに上がる・下がる（答えが無ければ次の日数送りで聞き直す）
+             ／日数が進み、間隔が来たら情勢を進める
 """
 import importlib.util
 import io
@@ -36,7 +37,8 @@ STATE_DIR = os.path.join(OUT_DIR, "state_town_factions")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import durations, factions, hudicons, llm, loads, modfacility, modnpc, talk_summary, ui  # noqa: E402
+from instantale_modloader import (durations, factions, hudicons, llm, loads, modfacility, modnpc,  # noqa: E402
+                                  quest_ends, talk_summary, ui)
 
 
 MOD_DIR, MOD = find_mod("_town_factions")
@@ -958,13 +960,17 @@ with io.open(os.path.join(incidents_dir, key + ".json"), "w", encoding="utf-8") 
     json.dump(INCIDENTS, fh, ensure_ascii=False)
 ANSWERS[module.MANAGER_TREND] = {"happened": "true", "a": "灰の結社", "b": "白の教団", "direction": "+1",
                                  "rumor": "白の教団と灰の結社が遺跡の扱いで話し合いを始めたらしい", "reason": "疫病"}
+ANSWERS[module.MANAGER_INCIDENT] = {"results": [
+    {"faction": "白の教団", "reason": "関わりが無い", "change": 0},
+    {"faction": "灰の結社", "reason": "治める村の盗賊が居なくなった", "change": 1}]}
 before = ledger_of(app)["standing"]["f2"]["score"]
 del ASKED[:]
 ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 10)
 book = ledger_of(app)
 check("片付けた出来事の街の勢力が上がる", book["standing"]["f2"]["score"] == before + 10, book["standing"])
-check("出来事の来歴に街と出来事の名前", book["history"][-2]["kind"] == "incident"
-      and book["history"][-2]["incident"] == "街の盗賊の横行" and book["history"][-1]["kind"] == "echo",
+check("出来事の来歴に街と出来事の名前と理由", book["history"][-2]["kind"] == "incident"
+      and book["history"][-2]["incident"] == "街の盗賊の横行" and book["history"][-1]["kind"] == "echo"
+      and book["history"][-2]["reason"] == "治める村の盗賊が居なくなった",
       book["history"][-2:])
 check("終わった出来事を数えた印に残す（進行中は残さない）",
       book["trend"]["incidents"] == {"1": "player", "3": "natural"}, book["trend"]["incidents"])
@@ -2074,6 +2080,129 @@ with io.open(os.path.join(incidents_dir, key + ".json"), "w", encoding="utf-8") 
 ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
 check("古いセーブで進行中へ戻った出来事は、数えた印を外す（もう一度片付けたら数える）",
       "1" not in ledger_of(app)["trend"]["incidents"], ledger_of(app)["trend"]["incidents"])
+
+print("[規則] 片付けた出来事の判定")
+RIVALS = {"factions": [{"id": "f1", "name": "白の教団"}, {"id": "f2", "name": "灰の結社"}],
+          "relations": {"f1|f2": {"stage": -2}}, "towns": {},
+          "standing": {"f1": {"score": 30}, "f2": {"score": 0}}}
+check("向きの付いた勢力だけを読む（名前の後ろの括弧は外す・範囲に収める）", rules.read_incident({"results": [
+    {"faction": "白の教団（宗教組織）", "reason": "手先を倒した", "change": -3},
+    {"faction": "灰の結社", "reason": "無関係", "change": 0},
+    {"faction": "知らない組", "reason": "x", "change": 1}]}, RIVALS, {"f1", "f2"}) == {"f1": (-1, "手先を倒した")})
+check("どの勢力も関わらない答えは空", rules.read_incident({"results": [
+    {"faction": "灰の結社", "reason": "", "change": 0}]}, RIVALS, {"f1", "f2"}) == {})
+check("読めない答えは None（答えが無かったのと同じ）", [rules.read_incident(answer, RIVALS, {"f1", "f2"}) for answer in (
+    None, {}, {"results": "なし"}, {"results": [{"faction": "知らない組", "change": 1}]},
+    {"results": [{"faction": "灰の結社", "change": "?"}]})] == [None] * 5)
+check("街も治めず、依頼にも名前の出ない勢力は動かさない", rules.read_incident({"results": [
+    {"faction": "白の教団", "reason": "秩序が戻った", "change": 1},
+    {"faction": "灰の結社", "reason": "村が助かった", "change": 1}]}, RIVALS, {"f2"}) == {"f2": (1, "村が助かった")})
+check("文に名前の出る勢力", rules.named_factions(RIVALS, "【街】東の村（この街で力を持つ勢力: 灰の結社）") == {"f2"})
+check("下がる動き", rules.plan_incident(RIVALS, "f1", -1, 10, {"f1": 0}) == [("f1", 30, 20, "incident")])
+check("上がる動きは対立する勢力へ響く", rules.plan_incident(RIVALS, "f2", 1, 10, {"f2": 0})
+      == [("f2", 0, 10, "incident"), ("f1", 30, 25, "echo")])
+check("自分の判定が付いた勢力へは響きを重ねない", rules.plan_incident(RIVALS, "f2", 1, 10, {"f1": 0, "f2": 0})
+      == [("f2", 0, 10, "incident")])
+check("下がるのは敵対が外れなくなる線の手前まで", rules.plan_incident(
+    dict(RIVALS, standing={"f1": {"score": -75}}), "f1", -1, 10, {}) == [("f1", -75, -80, "incident")])
+
+print("[材料] 片付けた依頼")
+SOLVED = {"id": 7, "area": "1", "area_name": "東の村", "kind": "hoarding", "stage": 2, "status": "ended",
+          "end_by": "player", "quest": "60",
+          "text": {"name": "薬の買い占め", "summary_1": "薬が減った", "summary_2": "薬が消えた", "quest": "薬を取り戻す"}}
+QUEST = {"quest_title": "蔵の薬", "client_name": "村の薬師", "request_summary": "灰の結社の蔵から薬を取り戻す",
+         "client_statement": "結社が買い占めている", "config": {"status": "completed"},
+         "enemies": [{"type": "normal", "data": {"name": "蔵の見張り", "description": "灰の結社の下っ端"}}, {"data": {}}],
+         "boss": {"type": "boss", "data": {"name": "蔵の主", "description": "灰の結社の幹部"}}}
+READY_LEDGER = dict(RIVALS, towns={"1": {"faction": "f2"}})
+text = material.incident_text(READY_LEDGER, towns, SOLVED, QUEST)
+check("街の勢力・出来事の様子・依頼の中身・敵とボスが入る", all(part in text for part in (
+    "【街】東の村（この街で力を持つ勢力: 灰の結社）", "【起きていた出来事】薬の買い占め\n薬が消えた", "【片付けた依頼】蔵の薬",
+    "内容: 灰の結社の蔵から薬を取り戻す", "依頼人の話: 結社が買い占めている", "- 蔵の見張り: 灰の結社の下っ端",
+    "依頼の最後に倒した相手:\n- 蔵の主: 灰の結社の幹部")), text)
+check("依頼が読めなければ、338 の控えの依頼の文を使う",
+      "内容: 薬を取り戻す" in material.incident_text(READY_LEDGER, towns, SOLVED), text)
+check("敵とボスが無い・形が違っても落ちない", "倒した相手" not in material.incident_text(
+    READY_LEDGER, towns, SOLVED, {"enemies": "なし", "boss": None}))
+
+print("[流れ] 片付けた依頼の中身で、街の勢力が下がることもある")
+module, ctx, app = fresh()
+for fn in ctx.ready:
+    fn()
+incidents_path = os.path.join(STATE_DIR, "town_incidents", module._store()["worlds"].playthrough(app) + ".json")
+os.makedirs(os.path.dirname(incidents_path), exist_ok=True)
+
+
+def put_events(*events):
+    with io.open(incidents_path, "w", encoding="utf-8") as fh:
+        json.dump({"events": list(events)}, fh, ensure_ascii=False)
+
+
+def quest_end():
+    ctx.hook(quest_ends.TARGET)(lambda self: None, types.SimpleNamespace(app=app))
+
+
+def scores():
+    return {k: v["score"] for k, v in ledger_of(app)["standing"].items()}
+
+
+def judged():
+    return [m for m, _ in ASKED].count(module.MANAGER_INCIDENT)
+
+
+app.save_data_dict["quests"] = {"60": QUEST}
+put_events(SOLVED)
+before = scores()
+del ASKED[:]
+ANSWERS[module.MANAGER_INCIDENT] = None
+quest_end()
+check("答えが無ければ点を動かさず、判定を待つ並びに残す", judged() == 1 and scores() == before
+      and ledger_of(app)["trend"]["to_judge"] == ["7"], ledger_of(app)["trend"])
+quest_end()
+check("日が進むまでは聞き直さない", judged() == 1, judged())
+ANSWERS[module.MANAGER_INCIDENT] = {"results": [
+    {"faction": "灰の結社", "reason": "買い占めの蔵を潰された", "change": -1},
+    {"faction": "白の教団", "reason": "関わりが無い", "change": 0}]}
+ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
+book = ledger_of(app)
+check("日数が進むと聞き直し、街の勢力でも元凶なら下がる", judged() == 2 and book["standing"]["f2"]["score"] == before["f2"] - 10
+      and book["standing"]["f1"]["score"] == before["f1"] and book["trend"]["to_judge"] == [], book)
+check("来歴に理由が残り、画面の文は「評価が下がった」か段階の変化", book["history"][-1]["reason"] == "買い占めの蔵を潰された"
+      and "東の村の薬の買い占めを解決したことで" in "".join(p[0] for p in module.view.pieces_of(book, book["history"][-1])),
+      book["history"][-1])
+ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
+check("判定が済んだら聞かない", judged() == 2, judged())
+
+put_events(SOLVED, dict(SOLVED, id=8))
+ANSWERS[module.MANAGER_INCIDENT] = {"results": [{"faction": "灰の結社", "reason": "", "change": 0}]}
+before = scores()
+quest_end()
+check("どの勢力も関わらなければ動かさず、待ちからは外す", judged() == 3 and scores() == before
+      and ledger_of(app)["trend"]["to_judge"] == [], ledger_of(app)["trend"])
+
+put_events(SOLVED, dict(SOLVED, id=8), dict(SOLVED, id=9))
+ANSWERS[module.MANAGER_INCIDENT] = None
+quest_end()
+put_events(SOLVED, dict(SOLVED, id=8), dict(SOLVED, id=9, status="active", end_by=None))
+ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
+check("古いセーブで進行中へ戻った出来事は、判定の待ちからも外す", ledger_of(app)["trend"]["to_judge"] == [] and judged() == 4,
+      (ledger_of(app)["trend"], judged()))
+
+
+def reloaded(_message):
+    app.save_data_dict["player_data"]["name"] = "別の主人公"
+    return {"results": [{"faction": "灰の結社", "reason": "x", "change": 1}]}
+
+
+put_events(SOLVED, dict(SOLVED, id=8), dict(SOLVED, id=10))
+player_name = app.save_data_dict["player_data"]["name"]
+ANSWERS[module.MANAGER_INCIDENT] = reloaded
+before = scores()
+quest_end()
+app.save_data_dict["player_data"]["name"] = player_name
+check("答えを待つ間に別のセーブを読んだら動かさず、待ちに残す", scores() == before
+      and ledger_of(app)["trend"]["to_judge"] == ["10"], (scores(), before, ledger_of(app)["trend"]))
+check("例外が無い", not ctx.errors, ctx.errors[:1])
 
 print("[流れ] 答えを待つ間に別のセーブを読んだ")
 module, ctx, app = fresh()

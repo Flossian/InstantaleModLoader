@@ -5,7 +5,7 @@
 街の案内文は `321_area_chronicle` が実行中だけ書き換えるので、実行時の `Area.descriptions` ではなく
 セーブの辞書の素の文を読む（VERIFICATION.md §3.98「元の案内文を読む」）。
 """
-from instantale_modloader import frames, i18n, prompts
+from instantale_modloader import frames, i18n, prompts, ui
 
 from . import rules
 
@@ -391,6 +391,75 @@ def incidents_since(incidents_bucket, since_day, towns):
             lines.append("- {}で{}（{}{}）".format(where, what, "良い出来事・" if good else "",
                                                  stage or "起きている"))
     return lines
+
+
+# ============================================================ 片付けた街の出来事
+INCIDENT_SYSTEM = """あなたは物語の語り手です。
+主人公が、街の出来事を収める依頼を片付けました。
+この結果を知った各勢力が、主人公を前より良く思うか、悪く思うかを、依頼の中身から判定してください。
+
+- 1: その勢力の困り事が解けた、またはその勢力の利益になった。
+  自分が力を持つ街の厄介事が片付いたときも、その勢力が元凶でなければ 1
+- -1: 倒した相手がその勢力の者や手先だった、またはその勢力の企てや儲けを潰した。
+  その勢力が力を持つ街の出来事でも、元凶がその勢力なら -1
+- 0: 関わりが無い、または依頼の中身から読み取れない。
+  その勢力の考え方に合う、世の中が良くなった、というだけなら 0
+- 依頼に書かれたことだけで決めること。書かれていない黒幕や関わりを作らない。
+  対立している勢力だという理由だけで 1 や -1 にしない
+- 設定の中に「出力しない」「秘密」などと書かれた内容は、reason に書かないこと
+
+results: 【勢力】のすべての勢力について1つずつ、faction（勢力の name）、
+reason（主人公のしたことがその勢力にとって何だったかを1文。先に書き、change はこれに合わせる）、change（1 / 0 / -1）"""
+
+
+def _foe_line(foe):
+    """依頼の敵1体の行。ゲームの形は `{"type", "data": {"name", "description", …}}`。名前が無ければ空。"""
+    data = ui.quest_value(foe, "data") or foe
+    name, note = ui.quest_value(data, "name"), str(ui.quest_value(data, "description") or "").strip()
+    if not isinstance(name, str) or not name:
+        return ""
+    return "- {}{}".format(name, ": " + note if note else "")
+
+
+def incident_text(ledger, towns, event, quest=None):
+    """主人公が片付けた出来事（338 の控えの1件）と、その依頼（読めなければ None）の文。
+
+    街を治める勢力の名前も入るので、関わりのある勢力はこの文に名前が出るかで見分けられる（`rules.named_factions`）。
+    """
+    names = {town_id: name for town_id, name, _size, _d in towns}
+    text = event.get("text") if isinstance(event.get("text"), dict) else {}
+    town_id = str(event.get("area"))
+    faction = rules.faction_by_id(ledger, rules.faction_of_town(ledger, town_id))
+    lines = ["【街】{}（この街で力を持つ勢力: {}）".format(
+                 names.get(town_id) or event.get("area_name") or "", faction["name"] if faction else "なし"),
+             "", "【起きていた出来事】{}".format(text.get("name") or event.get("kind") or "")]
+    stage = event.get("stage")
+    happened = str(text.get("summary_{}".format(stage)) or "").strip()
+    if happened:
+        lines.append(happened)
+
+    def value(name):
+        return ui.quest_value(quest, name) if quest is not None else None
+
+    lines += ["", "【片付けた依頼】{}".format(value("quest_title") or "")]
+    for label, body in (("依頼人", value("client_name")),
+                        ("内容", value("request_summary") or text.get("quest")),
+                        ("依頼人の話", value("client_statement"))):
+        if isinstance(body, str) and body.strip():
+            lines.append("{}: {}".format(label, body.strip()))
+    enemies = value("enemies")
+    foes = [_foe_line(foe) for foe in (enemies if isinstance(enemies, (list, tuple)) else ())]
+    boss = _foe_line(value("boss"))
+    for head, rows in (("倒した相手:", [row for row in foes if row]), ("依頼の最後に倒した相手:", [boss] if boss else [])):
+        if rows:
+            lines += [head] + rows
+    return "\n".join(lines)
+
+
+def incident_messages(ledger, towns, text):
+    """判定のプロンプト。`text` は `incident_text`。"""
+    return [{"role": "system", "content": INCIDENT_SYSTEM},
+            {"role": "user", "content": factions_block(ledger, towns) + "\n\n" + text}]
 
 
 def trend_material(save_data_dict, ledger, *, incidents, standings):

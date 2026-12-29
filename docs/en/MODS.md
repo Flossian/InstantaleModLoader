@@ -7279,7 +7279,7 @@ Because `quest` is written, a quest to resolve it appears on the board.
 | `317_reputation` / `321_area_chronicle` | A quest for an incident that the player resolved is written by the game as an achievement, so it is picked up by reputation and the guide text. This MOD does not rewrite the guide text |
 | `318_area_difficulty_growth` | A quest for an incident is also a normal quest, so resolving it grows the land. This MOD does not touch the difficulty |
 | `328_quest_from_world` | Even when 328 did not pass the town's description, the incident's description remains in the quest |
-| `339_town_factions` | When the protagonist resolves an incident, how that town's factions see them improves. When deciding the trends among factions, it uses the incidents of each land, good events included, as material. This MOD does not know about factions, so it works on its own too |
+| `339_town_factions` | When the protagonist resolves an incident, how factions see them rises or falls depending on what the quest did. When deciding the trends among factions, it uses the incidents of each land, good events included, as material. This MOD does not know about factions, so it works on its own too |
 
 #### Settings
 
@@ -7342,6 +7342,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - NPCs who are your companions know the protagonist as an individual, so their attitude does not change
 - Each time you close a conversation, it judges how the protagonist's words and actions in that conversation looked to the other person's faction, and how you are regarded moves. Only conversations with a member of a faction are judged (for a resident on another faction's side, that faction). It rises at most once a day from the same faction, and the decrease takes effect every time
 - If a faction likes you, factions opposed to it dislike you a little
+- When the protagonist resolves a town incident of `338_town_incidents`, the LLM judges once in the background, from what the quest did, whether each faction's regard rises or falls. It rises with a faction whose trouble was solved, and falls with the faction behind the incident or one whose people you defeated, even if that faction rules the town. Only the town's faction and factions named in the incident or the quest are moved. This judgment alone never takes it to -81 or below. If the LLM does not answer, nothing moves and it is judged again the next time days pass
 - If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but rumors may spread, and if they do, how that town's faction regards you falls. It falls by half of the lawfulness you avoided losing, 5 to 15 depending on the job. Rumors alone never take it to -81 or below
 - While you are wanted in that faction's towns, how you are regarded does not rise above Tense through conversations or incidents. At a lawfulness of -40 or below, it does not rise above Hostile
 - A faction whose regard of you once fell to -81 or below stays Hostile no matter how much it rises through conversations or incidents.
@@ -7401,7 +7402,7 @@ The stance of each resident is not shown (you infer it from their attitude in co
 - On the left are cards per faction. They show the attitude toward the protagonist (Hostile, Tense, Neutral, Friendly, Ally) with a color and a five-step gauge, and also the name used within the faction, the description, the towns under its influence, and its relations with other factions
 - When the attitude cannot rise because of a bounty, or because it once fell to -81 or below, the card says so
 - The upper right is recent rumors (the past year). Below each rumor, how the relations between factions changed because of it is attached
-- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, rumors of a crime, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, the reason for the judgment also appears
+- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, rumors of a crime, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations and town incidents, the reason for the judgment also appears
 - The card area, the rumors, and the history can each be scrolled
 
 When a new rumor appears and when the tier of an attitude changes, a red dot is attached to the upper right of the button and to the `Factions & Affairs` row (it disappears when you select the row).
@@ -7410,7 +7411,7 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 
 | MOD | What happens |
 |---|---|
-| `338_town_incidents` | When the protagonist resolves a town incident, how that town's faction regards you rises. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
+| `338_town_incidents` | When the protagonist resolves a town incident, how factions regard you rises or falls depending on what the quest did. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
 | `336_crime_overhaul` | If an underworld job finished with the evidence covered up becomes a rumor, how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
 | `321_area_chronicle` | Factions are read from the original guide text in the save, not from the guide text 321 rewrote |
@@ -7423,7 +7424,7 @@ There are tabs for settings common to all worlds and for per-world settings, and
 
 - "Use factions" and "Give this world organizations" are turned ON in the per-world tab (default OFF)
 - "Give new worlds organizations" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
-- You can change the amount gained and lost through conversation, the amount gained when you resolve a town incident, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
+- You can change the amount gained and lost through conversation, the amount moved when you resolve a town incident, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
 - You can change the probability that an assassin appears (Hostile and Tense), the share of assassins chosen from adventurers living in the world, the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
 
@@ -7445,6 +7446,7 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The attitude does not change | `out\town_factions.log`. The `build: … ready:` line shows the factions, towns, and regard that were read. If it is `no factions`, two or more factions could not be read from that world's setting |
 | The reading of factions is odd | The prompt and the reply remain as they are in `output_data\<世界>\<主人公>\mod_town_factions_extract\`. Items whose source text could not be found in the setting appear on the `build: dropped` line |
 | How the regard moved | The `judge:` (conversation), `incident:` (town incident), `rumor:` (rumors of a crime), and `trend:` (affairs) lines in the same log |
+| You resolved a town incident but the regard did not move | The `incident:` lines in the same log. `no move` means no faction was judged to be involved. `no readable answer` means the LLM did not answer, and it is judged again the next time days pass. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_incident\` |
 | A resident's attitude does not match their stance | The `people:` line in the same log shows the number of stances per town, and the `stance:` line shows the start of the sentence added in conversation and the stance. The stance and reason that were decided are in `people` in `state\town_factions_ledger\<世界×主人公>.json` |
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
@@ -7454,6 +7456,7 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 - Setting "Use factions": 2 requests the first time in a world (roughly 9,000 tokens in total), 1 per town (roughly 6,000), and 1 each time the factions' relations move (roughly 4,500)
 - Setting "Give new worlds organizations": factions are turned on in the generated world, so it adds as much as "Use factions"
 - Setting "Give this world organizations": 1 request (roughly 15,000 tokens) when the organizations are designed
+- Setting "Change from solving an incident": 1 request (roughly 3,000 tokens) each time you solve an incident
 - Setting "Days between shifts in relations": the shorter the interval, the more requests (roughly 4,500 tokens each)
 - Setting "Chance of a hunter in a hostile faction's town (%)": several requests (roughly 8,000 tokens in total) each time a hunter appears
 
