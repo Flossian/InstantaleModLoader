@@ -6,6 +6,7 @@
   置く・読む … 行に持ち主を足して返す。依頼の id と人物の id は文字列にそろえる。client_of はその依頼の行
   差し替え   … 同じ持ち主の登録は差し替える。withdraw で下げる
   用済み     … 登録した ctx が superseded になった登録は数えない
+  印         … 依頼人にならない人物（decline）と、別の依頼を作らせない人物（hold）は別に数える
   例外・形   … 関数が投げたら置かなかったものとみなし errors に残す。依頼の id か依頼人の無い行は捨てる
 """
 import os
@@ -108,6 +109,20 @@ def main():
     quest_clients.decline("902_city_case", Ctx(), lambda a, npc_id: "suspect")
     quest_clients.withdraw_decline("902_city_case")
     check("withdraw_decline で下げる", quest_clients.declined(app, "7") == (None, None))
+    quest_clients.reset()
+
+    print("別の依頼を作らせない人物")
+    check("誰も止めていなければ (None, None)", quest_clients.held(app, "7") == (None, None))
+    town = Ctx()
+    quest_clients.hold("338_town_incidents", town, lambda a, npc_id: "a plea" if npc_id == "7" else None)
+    check("止められた人物は理由と持ち主が返る", quest_clients.held(app, 7) == ("a plea", "338_town_incidents"))
+    check("ほかの人物は (None, None)", quest_clients.held(app, "8") == (None, None))
+    check("依頼人にならない印とは別", quest_clients.declined(app, "7") == (None, None))
+    town.old = True
+    check("用済みの世代の登録は数えない", quest_clients.held(app, "7") == (None, None))
+    quest_clients.hold("338_town_incidents", Ctx(), lambda a, npc_id: "a plea")
+    quest_clients.withdraw_hold("338_town_incidents")
+    check("withdraw_hold で下げる", quest_clients.held(app, "7") == (None, None))
     quest_clients.reset()
 
     print()

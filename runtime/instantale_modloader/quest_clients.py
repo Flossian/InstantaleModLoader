@@ -20,6 +20,14 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
                              fn(app, npc_id) -> 理由の文字列（依頼人にならない）/ None
     読む側                   why, by = quest_clients.declined(app, npc_id)   # 誰も断っていなければ (None, None)
 
+いま別の用件で頼みごとをしている人物（街の出来事の解決を頼んでいる人など）も、ここで分け合う。
+その会話から別の依頼を作ると同じ話の依頼が2つできるので、会話から依頼を作る MOD（`301_`）は「依頼を作る」だけを出さない。
+その人物の依頼を受ける選択肢は出してよい（`decline` との違い）。
+
+    置く側（apply() の中）   quest_clients.hold(owner, ctx, fn)
+                             fn(app, npc_id) -> 理由の文字列（別の依頼を作らせない）/ None
+    読む側                   why, by = quest_clients.held(app, npc_id)   # 誰も置いていなければ (None, None)
+
 依頼の id と人物の id は文字列にそろえて返す。
 登録は持ち主ごとに1つ（同じ持ち主の登録は差し替える）。
 登録した ctx が用済み（`ctx.superseded()`）になった登録は数えない（`board` / `quest_claims` と同じ）。
@@ -36,7 +44,7 @@ STORE_ATTR = "_instantale_quest_clients"
 
 
 def _store():
-    return state.process_store(STORE_ATTR, {"clients": {}, "decliners": {}, "errors": []})
+    return state.process_store(STORE_ATTR, {"clients": {}, "decliners": {}, "holders": {}, "errors": []})
 
 
 def declare(owner, ctx, fn):
@@ -92,10 +100,29 @@ def withdraw_decline(owner):
 
 def declined(app, npc_id):
     """`(理由, 断っている持ち主)`。誰も断っていなければ `(None, None)`。人物の id は文字列で渡す。"""
+    return _reason("decliners", app, npc_id)
+
+
+def hold(owner, ctx, fn):
+    """`owner` が、その人物との会話から別の依頼を作らせないかを返す関数を登録する。同じ持ち主の登録は差し替える。"""
+    window_put(_store()["holders"], owner, (ctx, fn))
+
+
+def withdraw_hold(owner):
+    """`hold` の登録を下げる。"""
+    _store()["holders"].pop(str(owner), None)
+
+
+def held(app, npc_id):
+    """`(理由, 止めている持ち主)`。誰も止めていなければ `(None, None)`。人物の id は文字列で渡す。"""
+    return _reason("holders", app, npc_id)
+
+
+def _reason(kind, app, npc_id):
     if npc_id in (None, ""):
         return None, None
     store = _store()
-    for owner, (_ctx, fn) in window_entries(store["decliners"]):
+    for owner, (_ctx, fn) in window_entries(store[kind]):
         ok, got = window_call(store, owner, fn, app, str(npc_id))
         if ok and isinstance(got, str) and got:
             return got, owner
@@ -109,4 +136,4 @@ def owners():
 
 def reset():
     """全部忘れる（検査用）。"""
-    setattr(sys, STORE_ATTR, {"clients": {}, "decliners": {}, "errors": []})
+    setattr(sys, STORE_ATTR, {"clients": {}, "decliners": {}, "holders": {}, "errors": []})

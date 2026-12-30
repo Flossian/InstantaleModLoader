@@ -1644,7 +1644,13 @@ def apply(ctx):
             place = choices.after("DisplayTalkChoice")           # 「会話する」の隣
             label = t(OFFER_LABEL)
         out = []
-        if where == "conversation" and ENABLE_GENERATION:
+        held, by = quest_clients.held(app, view.partner) if where == "conversation" else (None, None)
+        if held:
+            # いま別の用件を頼んでいる相手（街の出来事の頼みなど。ローダの窓口 `quest_clients`）。
+            # この会話から依頼を作ると、同じ話の依頼が2つできる。
+            note_skip("{!r} ({}) already has something to ask, says {} ({})".format(
+                ui.character_name(app, view.partner), view.partner, by, held))
+        elif where == "conversation" and ENABLE_GENERATION:
             # 会話画面には「この話から依頼を作る」も置く。
             # 掲示板を経由しないので会話を閉じずに生成できる。依頼は世界に登録されるので、受注は後から掲示板でできる。
             transcript, _id, npc_name = current_talk(app)

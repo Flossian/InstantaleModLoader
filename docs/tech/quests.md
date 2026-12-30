@@ -91,12 +91,15 @@ rows = quest_clients.clients(app)           # 参照側。行に登録元（owne
 row = quest_clients.client_of(app, quest_id)   # その依頼の行。無ければ None
 quest_clients.decline(owner, ctx, fn)       # 依頼人にできないキャラクターを登録する側。fn(app, npc_id) -> 理由の文字列 / None
 why, by = quest_clients.declined(app, npc_id)  # 参照側。理由を返す登録が無ければ (None, None)
+quest_clients.hold(owner, ctx, fn)          # 会話から別の依頼を作成させないキャラクターを登録する側。fn(app, npc_id) -> 理由の文字列 / None
+why, by = quest_clients.held(app, npc_id)   # 参照側。理由を返す登録が無ければ (None, None)
 ```
 
 - 依頼とキャラクターの id は文字列に統一される。`quest` の無い行と、`npc_id` も `npc_name` も無い行は破棄する
 - 完了した依頼の行も返し続ける。依頼人に結果を伝える MOD（`301_`）が参照する
 - 依頼が完了したかどうかは行に含めない。参照側がセーブから読む
 - 後で世界からいなくなるキャラクターを追加する MOD は、`decline` で依頼人の対象から除外する。`301_` は、そのキャラクターとの会話に、依頼を作成する・受ける選択肢を表示しない
+- 主人公に依頼の達成を頼んでいるキャラクター（`338_` の街の人の頼み）は、`hold` に登録する。会話から依頼を作成すると、同じ話の依頼が2つになる。`301_` は依頼を作成する選択肢だけを表示せず、依頼を受ける選択肢は表示する
 - 実行者を伏せる依頼かどうかは `board.kept_off`（§3.3.12）で判定する
 
 検査は `test_quest_clients.py`。

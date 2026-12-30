@@ -24,12 +24,14 @@
 import os
 import random
 import re
+import sys
+import types
 
 from instantale_modloader import (arrivals, choices, durations, frames, hudicons, i18n, jobs, llm, loads, modnpc,
-                                  panels, prices, quest_claims, quest_ends, quest_generation, shopping,
-                                  state as loader_state, town_events, ui)
+                                  panels, prices, quest_claims, quest_clients, quest_ends, quest_generation,
+                                  shopping, state as loader_state, town_events, ui)
 
-from . import incidents, window
+from . import incidents, pleas, window
 
 t = i18n.translator(__file__)
 
@@ -53,6 +55,8 @@ FIT_CHECK = True               # 世界に合うかを LLM に確かめさせる
 ARRIVAL_NOTICE = True          # 街に着いたときに情勢の1行を出す
 GUIDE_NOTICE = True            # 様子の1行に、ギルドへの案内を添える（依頼がまだ出ていない間だけ）
 SHOP_NOTICE = True             # 店に入ったときに値段の理由の1行を出す
+ASK_PARTY = True               # 悪化したら、当事者の施設の主が解決を頼みに来る
+ASK_TOWN = True                # 深刻になったら、宿屋・ギルド・役所の主も頼みに来る
 WINDOW_DAYS = "日数"           # 窓の日付の出し方（日数／あいまい）
 WINDOW_EFFECTS = "数字"        # 窓に出す値段の影響（数字／言葉／出さない）
 
@@ -195,7 +199,7 @@ def _store():
     """世代をまたぐ入れ物。プロセスに1つ（TECH.md §3.5。足りない鍵と型の変わった鍵を埋めるのはローダの `state.process_store`）。"""
     store = loader_state.process_store(STORE_ATTR, {
         "worlds": None, "worker": None, "rng": None, "view": None, "here": None,
-        "urgent": {}})
+        "shared": {}, "making": False})
     # 乱数は型を見ずに残す（検査が決まった値を返す物に差し替える）。無いときだけ作る
     if store["rng"] is None:
         store["rng"] = random.Random()
@@ -283,9 +287,9 @@ def apply(ctx):
         return key, worlds.load(key)
 
     def save(key, bucket):
-        """控えを書き、急ぎの依頼の写しを作り直す（錠が取れないときに窓口 `quest_claims` へ答える写し）。"""
+        """控えを書き、ほかの MOD へ答える行の写しを作り直す（錠が取れないときに窓口へ答える写し。`shared`）。"""
         worlds.save(key)
-        store["urgent"][key] = urgent_rows(bucket)
+        store["shared"][key] = shared_rows(bucket)
 
     def same_world(app, key):
         """背景の仕事を積んだときの周回のままか（LLM を待つ間に別のセーブを読んでいないか）。"""
@@ -307,17 +311,29 @@ def apply(ctx):
         """様子の1行に添えるギルドへの案内。依頼がもう掲示板に出ていれば空（くどくしない）。"""
         if not GUIDE_NOTICE or event is None or event.get("quest") or incidents.is_good(event):
             return ""
-        area = (ui.world_areas(app) or {}).get(str(event.get("area")))
-        name = ui.facility_name(app, guild_of(area)) if area is not None else ""
-        return t(GUIDE_TEXT, guild=name or t(GUILD_FALLBACK))
+        return t(GUIDE_TEXT, guild=guild_name(app, event.get("area")))
+
+    def guild_name(app, area_id=None):
+        """その街（省けばいまいる街）のギルドの名前。引けなければ「ギルド」。"""
+        area = (ui.world_areas(app) or {}).get(str(here_id(app) if area_id is None else area_id))
+        return (ui.facility_name(app, guild_of(area)) if area is not None else "") or t(GUILD_FALLBACK)
 
     def towns(app):
-        """起きる候補の街 `[(id, 名前, 規模)]`。訪れたことがあり（施設が作られている）、ギルドのある街。"""
+        """起きる候補の街 `[(id, 名前, 規模)]`。訪れたことがあり、ギルドのある街。
+
+        滞在の記録が読めないときは、訪れたかどうかで絞らない（出来事が1つも起きなくなるのを避ける）。
+        """
+        visited = ui.visited_area_ids(app)
+        if visited is None and not store.get("visits_unread"):
+            store["visits_unread"] = True
+            write("WARN towns: the stay records could not be read; every town with a guild is a candidate")
         rows = []
         for area_id, area in sorted((ui.world_areas(app) or {}).items(),
                                     key=lambda item: ui.id_sort_key(item[0])):
             size = size_of(app, area_id)
             if size not in SIZES or not has_guild(area):
+                continue
+            if visited is not None and str(area_id) not in visited:
                 continue
             rows.append((str(area_id), getattr(area, "name", "") or "", size))
         return rows
@@ -545,8 +561,23 @@ def apply(ctx):
                              "note": t(URGENT_NOTE if int(event.get("stage") or 1) < incidents.last_stage(event) else URGENT_LAST)})
         return rows
 
-    def urgent_quests(app):
-        """困り事の依頼（窓口 `quest_claims` の急ぎ）。放っておくと段階が進む依頼を、ほかの冒険者に先に狙わせる。
+    def shared_rows(bucket):
+        """ほかの MOD へ窓口で答える行。
+
+        `urgent` は急ぎの依頼、`reserved` は頼みを引き受けた進行中の依頼（ほかの冒険者に片付けさせない）、
+        `held` は頼みごとの相手（会話から別の依頼を作らせない）。
+        """
+        reserved, held = [], []
+        for event in incidents.events_of(bucket, incidents.ACTIVE):
+            taken = incidents.taken_of(event)
+            if taken is not None and event.get("quest"):
+                reserved.append(str(event["quest"]))
+            held += [taken["npc"]] if taken is not None else [
+                row["npc"] for row in incidents.pleas_of(event) if incidents.open_plea(event, row.get("npc"))]
+        return {"urgent": urgent_rows(bucket), "reserved": reserved, "held": held}
+
+    def shared(app, name):
+        """ほかの MOD へ答える行（`shared_rows` の1つ）。
 
         錠を待たない（ほかの MOD が自分の錠を持ったまま窓口に聞きに来る。窓口の決まり）。待たずに取れたとき
         （ほかのスレッドが控えを書いていない・このスレッドが持っている）だけ控えを読む。取れなければ、
@@ -555,12 +586,18 @@ def apply(ctx):
         key = loader_state.playthrough_key(app)
         if worlds.lock.acquire(blocking=False):
             try:
-                store["urgent"][key] = urgent_rows(worlds.load(key))
+                store["shared"][key] = shared_rows(worlds.load(key))
             finally:
                 worlds.lock.release()
-        return [dict(row) for row in store["urgent"].get(key) or []]
+        rows = (store["shared"].get(key) or {}).get(name) or []
+        return [dict(row) if isinstance(row, dict) else row for row in rows]
 
-    quest_claims.declare_urgent(OWNER, ctx, urgent_quests)
+    # 困り事の依頼は放っておくと段階が進むので、ほかの冒険者に先に狙わせる。
+    # 頼みを引き受けた依頼は、主人公だけのものにする
+    quest_claims.declare_urgent(OWNER, ctx, lambda app: shared(app, "urgent"))
+    quest_claims.declare_reserved(OWNER, ctx, lambda app: shared(app, "reserved"))
+    quest_clients.hold(OWNER, ctx, lambda app, npc_id: "a plea about a town incident"
+                       if npc_id in shared(app, "held") else None)
 
     def retire(bucket, event, day):
         """表から消した出来事（`kinds\\` のファイルを消した）。種類の中身が無いので続けられない。
@@ -717,6 +754,9 @@ def apply(ctx):
         for event in rumors:
             lines.append(t(RUMOR_NOTE, _lang=code,
                            line=prompt_line(incidents.text_of(event, "rumor", code), code)))
+        plea = env.notes(app, str(info.get("npc_id") or ""), code)
+        if plea:
+            lines.append(plea)              # いまの会話の用件なので最後に置く
         return "\n".join(lines) or None
 
     modnpc.install(ctx, write=write)
@@ -755,25 +795,45 @@ def apply(ctx):
             return True                     # 消された（他の MOD・エディタ）。作り直す
         return False
 
+    def quest_words(event, code):
+        """`(何が起きているか, 解決の依頼の中身)`。プロンプトに入れる言語 `code` の文で、中身は上限で切る。
+
+        文の終わりの句点は、切る前に外す（言語 `code` の句点と「。」）。表から消した出来事では使わない。
+        """
+        kind = incidents.KIND_BY_KEY[event.get("kind")]
+        if code == "ja":
+            what, quest = kind["what"], incidents.text_of(event, "quest")
+        else:
+            what, quest = incidents.localized(kind, code)["what"], incidents.text_of(event, "quest", code)
+        return what, prompt_line(quest.rstrip("。").rstrip(t(PERIOD, _ctx="文の終わり", _lang=code)))
+
     def make_quest(app, event_id):
-        """この街の掲示板に、出来事を片付ける依頼を1つ作らせる。作れたら id。"""
+        """この街の掲示板に、出来事を片付ける依頼を1つ作らせる。作れたら id。
+
+        作っている間に届いた2つめは作らずに捨てる。
+        """
+        with worlds.lock:
+            if store["making"]:
+                write("quest: #{} is already being made".format(event_id))
+                return None
+            store["making"] = True
+        try:
+            return _make_quest(app, event_id)
+        finally:
+            store["making"] = False
+
+    def _make_quest(app, event_id):
         with worlds.lock:
             key, bucket = ledger(app)
             event = incidents.event_by_id(bucket, event_id)
             if event is None:
                 return None
-            kind = incidents.KIND_BY_KEY.get(event.get("kind"))
-            if kind is None:
+            if incidents.KIND_BY_KEY.get(event.get("kind")) is None:
                 return None                 # 表から消した出来事（次の日数送りで片付く）
-            # 依頼の生成の頼みはゲームのプロンプトの言語の文（`lang/`。表に無い言語は英語。文の終わりの句点はその言語のもの）。
-            # 呼び名と依頼の中身は入れるときだけ上限で切る（句点を外してから切る）
+            # 依頼の生成の頼みはゲームのプロンプトの言語の文（`lang/`。表に無い言語は英語）
             code = lang()
-            if code == "ja":
-                what, quest = kind["what"], incidents.text_of(event, "quest")
-            else:
-                what, quest = incidents.localized(kind, code)["what"], incidents.text_of(event, "quest", code)
-            brief = t(BRIEF, _lang=code, name=prompt_name(event), stage=stage_name(event), what=what,
-                      quest=prompt_line(quest.rstrip("。").rstrip(t(PERIOD, _ctx="文の終わり", _lang=code))))
+            what, quest = quest_words(event, code)
+            brief = t(BRIEF, _lang=code, name=prompt_name(event), stage=stage_name(event), what=what, quest=quest)
         # 生成に出来事の説明を足す（ローダの窓口。TECH.md §3.3.30）。
         quest_id = quest_generation.make(app, OWNER, ctx, brief=brief, tag="quest", write=write)
         if quest_id is None:
@@ -782,9 +842,15 @@ def apply(ctx):
         with worlds.lock:
             key, bucket = ledger(app)
             event = incidents.event_by_id(bucket, event_id)
-            if event is not None:
-                event["quest"] = quest_id
+            if event is None or event.get("status") != incidents.ACTIVE:
+                # 作っている間に出来事が終わった。片付ける相手の居ない依頼を掲示板に残さない
+                bucket.setdefault("cleanup", []).append(str(quest_id))
+                clean_up(app, bucket)
                 save(key, bucket)
+                write("quest: #{} ended while its quest was being made".format(event_id))
+                return None
+            event["quest"] = quest_id
+            save(key, bucket)
         write("quest: made {} {!r} for #{}".format(
             quest_id, ui.quest_value(ui.quest_of(app, quest_id), "quest_title", ""), event_id))
         return quest_id
@@ -986,6 +1052,11 @@ def apply(ctx):
                 write("reconcile: forgot what happened after day {} (older save)".format(day))
             if retire_unknown(bucket, day):
                 clean_up(app, bucket)
+            for event in incidents.events_of(bucket, incidents.ACTIVE):
+                # 引き受けた日の、引き受ける前のセーブを読んだ（依頼が世界に無い）。引き受けていないことにする
+                if incidents.taken_of(event) is not None and quest_status(app, event.get("quest")) is None \
+                        and incidents.forget_taken(event):
+                    write("reconcile: #{} has no quest for the accepted plea; forgot it".format(event.get("id")))
             save(key, bucket)
             pending = [event["id"] for event in incidents.events_of(bucket, incidents.PENDING)]
         for event_id in pending:
@@ -1008,14 +1079,14 @@ def apply(ctx):
     loads.on_settled(OWNER, ctx, settled, kinds=LOAD_KINDS, write=write)
 
     def offer(app, view):
-        """掲示板で、出来事の依頼のボタンに印を付ける（窓口 `choices` の `offer`。組み直しのたびに呼ばれる）。
+        """掲示板で出来事の依頼のボタンに印を付け、頼んできた人物との会話に答えの選択肢を出す。
 
-        ゲームのボタンは書き換えず、同じ spec の写し（`replace`）を出す。押下はゲームへ流す（`on_press` 無し）。
+        窓口 `choices` の `offer`。組み直しのたびに呼ばれる。ゲームのボタンは書き換えず、同じ spec の写し（`replace`）を出す。押下はゲームへ流す（`on_press` 無し）。
         """
         rows = [(entry, ui.spec_args(entry)) for entry in view.buttons
                 if ui.spec_cls_name(entry) == QUEST_CHOICE_CLS]
         if not rows:
-            return None
+            return env.offer(app, view)
         with worlds.lock:
             _key, bucket = ledger(app)
             ours = {str(event.get("quest")) for event in incidents.events_of(bucket)
@@ -1033,6 +1104,14 @@ def apply(ctx):
         return out or None
 
     choices.provide(ctx, screen, offer=offer)
+
+    # ------------------------------------------------------------ 街の人の頼み
+    # `env` に `offer` / `notes` / `brief` を置く（上の関数は、呼ばれたときに `env` から引く）
+    env = types.SimpleNamespace(
+        ctx=ctx, write=write, screen=screen, worlds=worlds, ledger=ledger, save=save, cfg=sys.modules[__name__],
+        owner=OWNER, here_id=here_id, guild_name=guild_name, lang=lang, quest_status=quest_status, prompt_name=prompt_name,
+        stage_name=stage_name, quest_words=quest_words, make_quest=make_quest)
+    pleas.install(env)
 
     ctx.log("town incidents: installed ({} kind(s), roll every {}+-{} day(s) at {}%, up to {}, stage "
             "every {} day(s), settles {} day(s) after stage 3, text {}, state {})".format(

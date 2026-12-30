@@ -91,12 +91,15 @@ rows = quest_clients.clients(app)           # reading side. Returns the rows wit
 row = quest_clients.client_of(app, quest_id)   # the row for that quest. None if there is none
 quest_clients.decline(owner, ctx, fn)       # side that registers characters who cannot be clients. fn(app, npc_id) -> a reason string / None
 why, by = quest_clients.declined(app, npc_id)  # reading side. (None, None) if no registration returns a reason
+quest_clients.hold(owner, ctx, fn)          # side that registers characters from whose conversation no other quest may be created. fn(app, npc_id) -> a reason string / None
+why, by = quest_clients.held(app, npc_id)   # reading side. (None, None) if no registration returns a reason
 ```
 
 - Quest and character ids are converted to strings. Rows without `quest`, and rows with neither `npc_id` nor `npc_name`, are dropped
 - Keep returning the rows of completed quests. The MOD that tells the client the result (`301_`) reads them
 - Do not include whether the quest is completed in the row. The reading side reads it from the save
 - A MOD that adds a character who later leaves the world excludes that character from being a client with `decline`. `301_` then does not show the choices to create or accept a quest in a conversation with that character
+- A character who is asking the player to complete a quest (requests from townspeople in `338_`) is registered with `hold`. Creating a quest from that conversation would make two quests about the same matter. `301_` hides only the choice to create a quest and still shows the choice to accept one
 - Whether a quest is one that does not reveal who carried it out is determined with `board.kept_off` (§3.3.12)
 
 The test is `test_quest_clients.py`.
@@ -169,4 +172,4 @@ The processing that hides fields is applied first, so `brief` is not lost.
 
 The test is `test_quest_generation.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=7e335c3d7f -->
+<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=ad71ec9b41 5:3.3.25=684c673db1 6:3.3.30=7e335c3d7f -->

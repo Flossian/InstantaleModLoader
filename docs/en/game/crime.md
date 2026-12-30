@@ -23,7 +23,7 @@ player_data["area_history"] = {
 | Item | Contents |
 | --- | --- |
 | `lawfulness` | Below 0 you are treated as a criminal. The lowest value observed is `-170`, and no lower limit has been found. The upper limit is unconfirmed |
-| `residency` | The total days stayed, and the day you last left |
+| `residency` | `total_days` is the total days stayed, and `last_stay_end` is the days passed since your last stay (0 for the area you are in). Areas never visited have a record too, with `total_days` 0 and `last_stay_end` equal to the days elapsed in the world |
 | `achievements` | An array of sentences about achievements in that area. The LLM adds 1 or 2 sentences per quest clear, including changes in the area |
 
 Three of the five conversation functions take the arguments `area_residency` / `area_achievements`, but the values are always None ([§2.24](conversation.md#224-giving-an-npc-in-a-conversation-knowledge)).
@@ -230,4 +230,4 @@ Partway through the 32-month contract, the button text changes to `働く...` (W
 - Only age decides a refusal; stamina and injuries are not used as conditions. The refusal screen shows `乞食をする` (Beg on the street; `BeggingStartManager`)
 - Calling `elapse_days` alone does not run the processing for death from old age (`DieFromOldAgeManager` and others). The processing that continues from `乞食をする` has `DieFromOldAgeBegging`
 
-<!-- ja-source: 0=da39a3ee5e 1:2.20=7a60f44816 2=82eb2e96cb 3=c852713947 4=3f50e174ee 5=f121fd6e10 6=75c7456cc6 7=4eeb29017a 8=454ae91e0d 9=bde0db152e 10=751d0a7691 11=3caa1973e1 12=768e851684 13=62f5e82384 14=0dd3b81b51 -->
+<!-- ja-source: 0=da39a3ee5e 1:2.20=7a60f44816 2=82eb2e96cb 3=5de31ed0eb 4=3f50e174ee 5=f121fd6e10 6=75c7456cc6 7=4eeb29017a 8=454ae91e0d 9=bde0db152e 10=751d0a7691 11=3caa1973e1 12=768e851684 13=62f5e82384 14=0dd3b81b51 -->

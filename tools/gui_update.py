@@ -100,6 +100,7 @@ SHIPPED_DEFAULTS = {
     },
     "incidents.default.json": {                         # 338_
         "76a134d36f37e00dae3b1d51f9cc78ea53b3a253",     # v1.16.0
+        "1f0fe555f81041cba1bef6fb6bb38f6822734232",     # v1.26.0
     },
     "incidents.default.en.json": {                      # 338_（英語の世界の文）
         "93aeb87dffcfe61d092944936a5f5c68ead37991",     # v1.24.0

@@ -10,7 +10,7 @@
     "en": "Bandits, epidemics and other troubles, or good events such as festivals and harvests, happen in towns as days pass. Troubles worsen in two stages and finally settle; a quest on that town's board solves them. Good events need no quest and run their own stages. Prices, conversations and scene narration reflect the situation; the mods button at the bottom left opens an overview. More kinds can be added as files",
     "ja": "日数が進むと、各地の街に盗賊や疫病などの困り事や、祝祭や豊作などの良い出来事が起きる。困り事は放っておくと 兆し → 悪化 → 深刻 と進んで最後は自然に収まり、その街の掲示板の依頼で片付けられる。良い出来事は依頼が出ず、出来事ごとの段階を進んで収まる。値段・会話・情景描写に街の様子が出る。画面左下の MOD 用のボタンから各地の出来事の一覧を見られる。出来事はファイルで足せる"
   },
-  "version": "9",
+  "version": "10",
   "author": "R01/Flossian",
   "state": ["town_incidents"],
   "after": [
@@ -235,6 +235,30 @@
       "note": {
         "ja": "出来事で値段が動いている街の店に入ると、その理由を1行出す",
         "en": "One line in shops of a town whose prices moved"
+      }
+    },
+    "ASK_PARTY": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "悪化したら、困っている施設の主が解決を頼みに来る",
+        "en": "Those hit by a worsening incident ask you for help"
+      },
+      "note": {
+        "ja": "出来事の起きている街で施設に入ると、困っている主が声をかけてくる。頼みを引き受けると、ギルドの掲示板に依頼が出る",
+        "en": "The owner of an affected facility speaks to you as you enter. If you accept, a quest appears on the guild's board"
+      }
+    },
+    "ASK_TOWN": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "深刻になったら、宿屋・ギルド・役所の主も頼みに来る",
+        "en": "At the severe stage, the inn, guild and town office ask too"
+      },
+      "note": {
+        "ja": "困っている施設に立ち寄らなくても、最後の段階で頼みごとに出会えるようにする",
+        "en": "So you hear of the trouble even without visiting the affected facility"
       }
     },
     "WINDOW_DAYS": {

@@ -23,7 +23,7 @@ player_data["area_history"] = {
 | 項目 | 内容 |
 | --- | --- |
 | `lawfulness` | 手配度。0 未満で犯罪者として扱われる。最小で `-170` を観測し、下限は確認できていない。上限は未確認 |
-| `residency` | 滞在日数の累計と、最後に出発した日 |
+| `residency` | `total_days` は滞在日数の累計、`last_stay_end` は最後に滞在してからの経過日数（いま居るエリアは 0）。訪れていないエリアにも記録があり、`total_days` は 0、`last_stay_end` は世界の経過日数と同じ値 |
 | `achievements` | そのエリアでの功績の文の配列。依頼をクリアするたびに LLM が1〜2文を追加し、エリアの変化も書く |
 
 会話の5つの関数のうち3つは引数 `area_residency` / `area_achievements` を受け取るが、値は常に None（[§2.24](conversation.md#224-会話中の-npc-に知識を持たせる)）。

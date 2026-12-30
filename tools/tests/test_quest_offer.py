@@ -1381,6 +1381,21 @@ app.refresh_choice_buttons()
 check("閉じ込めが解ければ今までどおり出す", index_of(app, "offer") >= 0,
       [b.get("text") for b in app.buttons])
 
+# 別の用件を頼んでいる相手（338 の街の人の頼み。ローダの窓口 `quest_clients.hold`）とは、同じ話の依頼を2つ作らせない。
+from instantale_modloader import quest_clients as _quest_clients   # noqa: E402
+_quest_clients.hold("338_test", ctx, lambda app, npc_id: "a plea" if npc_id == "62" else None)
+try:
+    app.refresh_choice_buttons()
+    check("頼みごとの相手には「この話から依頼を作る」を出さない", index_of(app, "generate") < 0,
+          [b.get("text") for b in app.buttons])
+    check("頼みごとの相手でも「依頼を受ける」は出す", index_of(app, "offer") >= 0,
+          [b.get("text") for b in app.buttons])
+finally:
+    _quest_clients.withdraw_hold("338_test")
+app.refresh_choice_buttons()
+check("頼みごとが済めば「この話から依頼を作る」を出す", index_of(app, "generate") >= 0,
+      [b.get("text") for b in app.buttons])
+
 # 依頼人にならない相手（事件のあいだだけ居る人物など。ローダの窓口 `quest_clients` の `decline`）には出さない。
 # 依頼を作っても、相手が居なくなれば依頼人の居ない依頼が残る。
 from instantale_modloader import quest_clients as _quest_clients   # noqa: E402

@@ -8,6 +8,10 @@
       "town"
     ],
     "quest": "この街の周りで荷や旅人を襲う無法者の一団を討伐する依頼",
+    "askers": [
+      "general_store",
+      "specialty_shop"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -59,6 +63,9 @@
       "city"
     ],
     "quest": "この街に広がる病の源を突き止めて断つ依頼",
+    "askers": [
+      "medical_facility"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -134,6 +141,10 @@
       "village"
     ],
     "quest": "この街を襲う群れの長か、群れの湧き出る元を断つ依頼",
+    "askers": [
+      "blacksmith",
+      "administrative_office"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -197,6 +208,9 @@
       "city"
     ],
     "quest": "この街の騒ぎを煽る者を捕らえるか、争いの元を収める依頼",
+    "askers": [
+      "general_store"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -260,6 +274,9 @@
       "village"
     ],
     "quest": "この街への物資を断っている原因を突き止めて取り除く依頼",
+    "askers": [
+      "general_store"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -318,6 +335,10 @@
     "examples": "大火／竜巻／大規模な停電・設備の崩落／砂嵐・地震",
     "size": "any",
     "quest": "この街の復旧に要るものを集めるか、災害の元を始末する依頼",
+    "askers": [
+      "medical_facility",
+      "blacksmith"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -381,6 +402,10 @@
       "city"
     ],
     "quest": "この街に偽の通貨を流している元締めを摘発する依頼",
+    "askers": [
+      "general_store",
+      "specialty_shop"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -432,6 +457,11 @@
       "town"
     ],
     "quest": "この街で品を買い占めて値を吊り上げている黒幕を摘発する依頼",
+    "askers": [
+      "general_store",
+      "specialty_shop",
+      "blacksmith"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -481,6 +511,9 @@
     "examples": "怪異／幽霊話／謎の信号・電脳の幽霊／異常地帯の拡大",
     "size": "any",
     "quest": "この街で続く説明のつかない出来事の源を突き止める依頼",
+    "askers": [
+      "inn"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -541,6 +574,9 @@
       "village"
     ],
     "quest": "この街で人々をさらっている一味の根城を突き止める依頼",
+    "askers": [
+      "inn"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -577,6 +613,10 @@
       "city"
     ],
     "quest": "この街に出所の怪しい品を流している一味を摘発する依頼",
+    "askers": [
+      "general_store",
+      "specialty_shop"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -631,6 +671,12 @@
       "city"
     ],
     "quest": "この街の締め付けを敷いた者の不正を暴くか、締め付けの元になった脅威を除く依頼",
+    "askers": [
+      "blacksmith",
+      "specialty_shop",
+      "general_store"
+    ],
+    "office_asks": false,
     "stages": [
       {
         "name": "兆し",
@@ -703,6 +749,9 @@
       "city"
     ],
     "quest": "この街の後釜争いを収める依頼（後継の護衛か、刺客の捕縛など）",
+    "askers": [
+      "administrative_office"
+    ],
     "stages": [
       {
         "name": "兆し",
@@ -766,6 +815,10 @@
       "town"
     ],
     "quest": "この街で流れ込んだ人々と住民のもめ事を収めるか、人々を追い立てた元を断つ依頼",
+    "askers": [
+      "inn",
+      "medical_facility"
+    ],
     "stages": [
       {
         "name": "兆し",

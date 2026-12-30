@@ -13,7 +13,7 @@ ON/OFF は1つの設定 `DISABLED_KINDS`（起こさない英名のカンマ区�
 
 | タブ | 中身 | 書く先 |
 |---|---|---|
-| 起こり方 / 進み方 / 値段と文章 / 一覧 / 出来事の種類 | 宣言の設定。一覧のタブには、選んだ出し方で一覧の見本を出す | `settings/mod_settings.json`（`modtool.save_settings`） |
+| 起こり方 / 進み方 / 値段と文章 / 頼みごと / 一覧 / 出来事の種類 | 宣言の設定。一覧のタブには、選んだ出し方で一覧の見本を出す | `settings/mod_settings.json`（`modtool.save_settings`） |
 | 記録 | `state\town_incidents\` の控えを読んで並べる。控えを消すボタン | 読むだけ（消すときだけファイルを消す） |
 
 一括設定だけ（MOD 本体がモジュールのグローバルしか読まない。`354_` と同じ）。
@@ -66,6 +66,8 @@ TABS = (
     (i18n.mark("値段と文章"), ("PRICE_STRENGTH_PERCENT", "ARRIVAL_NOTICE", "GUIDE_NOTICE", "SHOP_NOTICE",
                     "USE_LLM", "FIT_CHECK"),
      i18n.mark("値段と宿代が動くのは、出来事の起きている街に居る間だけ。")),
+    (i18n.mark("頼みごと"), ("ASK_PARTY", "ASK_TOWN"),
+     i18n.mark("頼まれるのは、2段階目から。1つの段階に1回だけ声をかけてくる。")),
     (i18n.mark("一覧"), ("WINDOW_DAYS", "WINDOW_EFFECTS"),
      i18n.mark("「各地の出来事」の見え方。下は見本。")),
     (i18n.mark("出来事の種類"), ("DISABLED_KINDS",),

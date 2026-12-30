@@ -34,13 +34,61 @@ In a Western world it is written as "a band of outlaws", and in a cyberpunk worl
 - If left alone, it moves to the next stage every 60 days, and settles on its own 90 days after reaching the last stage. A trouble has three stages, Signs → Worsening → Severe, and a good event has stages per incident
 - At most one stage advances at a time. Even if many days pass at once, such as a trip on foot, it does not jump from Signs to Severe
 - From occurrence to settling on its own, a trouble takes, by default, 7 nights at an inn, or 3 trips on foot
-- The quest to resolve a trouble is created when you open the board at that town's guild (the incident's description is passed to the game's own quest generation). Difficulty and reward stay as the game decided
+- The quest to resolve a trouble is created when you open the board at that town's guild, or when you accept a request from a townsperson (the incident's description is passed to the game's own quest generation). Difficulty and reward stay as the game decided
 - On the board, `(town incident)` (`（街の出来事）`) is attached after the title of a quest that resolves an incident. Even if there are other quests with similar titles, resolving the one with this mark ends the incident. The quest's title also appears on the incident list card
 - The incident continues even if you fail the quest or abandon it
 - When it settles on its own, a quest left unresolved is cleared from the world (if you are in the middle of taking it, after you return)
 - When it settles on its own, you are told by a sentence ending in "it seems". If you are in that town, on the spot; if you are in another town, once, the next time you arrive in that town
 - A quest the player resolved remains like a normal quest and counts as an achievement for that town (picked up by the reputation of `317_reputation` and the guide text of `321_area_chronicle`)
 - A good event creates no quest and adds no guidance to the guild. It is half as likely as a trouble
+
+## Requests from townspeople
+
+When a trouble worsens, people in the town come to you for help.
+As you enter a facility in that town, its owner speaks to you.
+
+```text
+[You enter the clinic in the Ashen Capital]
+(The owner of the clinic speaks to you)
+"Ah, you came at a good time. The sick keep coming and I am out of beds. Could you track down the source?"
+  > Accept the request
+  > Turn down the request
+  > End conversation
+[Accept the request]
+You accepted (the clinic owner)'s request.
+The terms of "The Bottom of the Black Well" are settled. You can take the quest from the board at the Ashen Capital guild.
+```
+
+| Stage | Who asks |
+| --- | --- |
+| Signs | Nobody |
+| Worsening | The owner of a facility hit by the incident (the table below) |
+| Severe | The owner of a facility hit by the incident, and also the owners of the inn, the guild, and the town office |
+
+| Facility hit | Incident |
+| --- | --- |
+| General store (specialty shop if there is none) | Outlaws, shaken currency, hoarding, flood of black-market goods |
+| General store | Unrest, supply cutoff |
+| Clinic | Epidemic, disaster aftermath (blacksmith if there is none) |
+| Blacksmith | Invading threat (town office if there is none), tightened crackdown (specialty shop, then general store, if there is none) |
+| Inn | Inexplicable happenings, disappearances, influx of people |
+| Town office | Power vacuum |
+
+In a town with none of these facilities, the innkeeper asks.
+For hoarding it is the blacksmith if there is no specialty shop either, and for an influx of people it is the clinic if there is no inn.
+In a tightened crackdown, the town office does not ask even at the severe stage.
+
+- Someone speaks to you only once per stage. If the conditions are met, it always happens
+- You can type and ask about the situation before you answer. Ending the conversation without an answer is not a refusal, and the choices appear again when you talk to that person until the stage changes
+- If you accept, a quest appears on the guild's board. If it is already there, you have accepted that quest (no new one is made)
+- Take the quest from the guild's board. The person who asked only passes the matter on and does not become the client
+- The quest's content is made from the incident and is not affected by what you said in the conversation
+- After you resolve it, the person who asked thanks you the next time you talk
+- Other adventurers (the rivals of `354_rival_adventurer`) do not resolve a quest you accepted this way before you
+- Turning a request down does not lower affinity. Nobody asks again at that stage, and at the severe stage another person asks once
+- If you accept and leave it alone, the incident goes on, and the quest disappears if the incident settles on its own. The next time you talk to the person who asked, they know you were not in time. Affinity does not go down
+- Nobody asks when the owner is absent, dead, resting, traveling, or in your party. In a town where you are wanted, the owner of the town office does not ask
+- Nobody speaks to you during a battle, a conversation, or a quest, or in jail. If an assassin or a rival speaks to you at the same moment, the request waits until the next time you enter a facility
 
 ## Incidents that can occur
 
@@ -137,8 +185,11 @@ Do not delete the `key` of an incident that is occurring (the record looks up th
 | `shop_turn` | Optional | For an incident whose price direction changes midway (such as prices rising and then collapsing), the shop line after the change. If omitted, `shop` |
 | `settled` | Optional | The message when it settled on its own. `{town}` becomes the town's name |
 | `rumor` | Optional | A rumor among residents of other towns. `{town}` becomes the town's name |
+| `askers` | Optional | The facilities whose owner asks for help, in order. The owner of the first facility in the list that has one asks. `inn`, `guild`, `administrative_office` (town office), `medical_facility` (clinic), `general_store`, `specialty_shop`, `blacksmith`. In a town with none of them, or if omitted, the inn |
+| `office_asks` | Optional | Whether the town office also asks at the last stage. Default `true`. Use `false` for an incident caused by the office's side |
 | `enabled` | Optional | `false` stops it |
 
+Townspeople ask from the 2nd stage on, at stages whose `tone` is `bad`. The inn, the guild, and the town office join at the last stage.
 `{goods}` inside `shop`, `shop_turn`, `settled`, `rumor`, and a stage's `arrive` becomes the name of the type of goods chosen by `random`.
 The shop line appears only when prices are moving at that stage (it does not appear when you set "Size of the effect on prices" to 0% either).
 
@@ -199,6 +250,7 @@ Because `quest` is written, a quest to resolve it appears on the board.
   "examples": "a fight over a well / a dammed irrigation channel / an occupied water tower / a conflict over a water source",
   "size": ["village", "town"],
   "quest": "a quest to mediate between residents fighting over water and end the dispute",
+  "askers": ["inn", "general_store"],
   "stages": [
     {"name": "Signs", "tone": "bad", "inn": 10,
      "arrive": "Arguing voices can be heard in the line to draw water."},
@@ -219,6 +271,8 @@ Because `quest` is written, a quest to resolve it appears on the board.
 
 | MOD | What happens |
 | --- | --- |
+| `300_event_facility_arrival` | If both would speak to you as you enter a facility, the request comes first |
+| `301_quest_from_conversation` | "Make a quest from this talk" does not appear in a conversation with a person who is asking you, or whose request you accepted (so that two quests about the same matter are not made) |
 | `315_vacation_custom` | The raising and lowering of the inn fee is applied on top of the inn fee decided by 315 |
 | `405_regional_economy` / `336_crime_overhaul` | The raising and lowering of prices overlap by multiplication |
 | `317_reputation` / `321_area_chronicle` | A quest for an incident that the player resolved is written by the game as an achievement, so it is picked up by reputation and the guide text. This MOD does not rewrite the guide text |
@@ -229,8 +283,9 @@ Because `quest` is written, a quest to resolve it appears on the board.
 ## Settings
 
 The settings are changed on the bundled screen opened from `Settings…` on the loader's settings screen.
-There are six tabs: five are settings (Occurrence, Progress, Prices and text, List, and Incident types), and the Log tab is where you read the incident records.
+There are seven tabs: six are settings (Occurrence, Progress, Prices and text, Requests, List, and Incident types), and the Log tab is where you read the incident records.
 Each item appears with its default and a description.
+In the Requests tab you choose whether the owners of affected facilities ask for help, and whether the inn, the guild, and the town office ask too once it is severe (both are ON by default).
 The List tab shows a sample of the list drawn in the chosen style.
 The Incident types tab lists the incidents read from the table by name, English name, and the sequence of stages (for a good event, "no quest"), and an incident whose check you remove no longer occurs.
 The Log tab lets you choose a record (one per world and protagonist pair), lines up the same rows as the list by days and numbers, and also shows towns resting until the next one occurs.
@@ -247,7 +302,8 @@ The record is `state\town_incidents\<世界×主人公>.json`, and it is not car
 | No incident occurs | The `roll:` line in `out\town_incidents.log`. If there is no line, the draw day has not been reached, or it was a miss. It does not occur if there is no candidate town (a town you have visited that has a guild) |
 | It occurred but nothing changed | The `start:` line in the same log. If there is only `roll:` and no `start:`, it is waiting for the LLM's answer (the `mod_town_incidents_text` line). If no answer returns, it starts with the table's text |
 | No quest appears on the board | The `quest:` line in the same log. If it is `no quest was generated`, the game's quest generation failed (it is made again the next time you open the board). No quest appears for a good event |
+| Nobody comes to ask | The `plea:` lines in the same log. If there is no line, the stage is still Signs, the facility is not one that asks, someone has already spoken to you at this stage, or you have already accepted. `but …` is the reason it was blocked, and the person speaks to you the next time you enter |
 | An incident you added does not occur | The `WARN kinds:` line in the same log, and under the "Incident types" tab of the settings screen. Incidents with a stated reason are skipped |
 | The MOD button at the lower left does not appear | The `hud icons:` line in `out\modloader.log`. If it is `icon row was not found`, the game's icon row could not be found |
 
-<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=3b8924e9ba 3=bfe13eda4a 4=868439d372 5=17612e3b49 6=170c8d0a31 7=a40b6b4d22 8=f34797a5e6 9=6a0f882334 10=30fd146356 11=3823f1f2bc 12=3668b106c6 13=f0f1ab67a5 -->
+<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=cc67f38be9 3=c697ee8a07 4=bfe13eda4a 5=868439d372 6=17612e3b49 7=170c8d0a31 8=a40b6b4d22 9=32724a23c6 10=6a0f882334 11=e32e12fe1d 12=47ee65b996 13=890d2661f0 14=03c9204783 -->

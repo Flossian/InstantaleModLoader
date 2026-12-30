@@ -261,6 +261,7 @@ save_soon(app, "sign")                            # 短い待ち時間の後に�
 | `player_name(app, fallback="", limit=None)` | 主人公の名前。取得できなければ `fallback` |
 | `ability_score(character, "dexterity")` | 補正なしの能力値。取得できなければ None。名前は `ABILITY_KEYS`。判定に使う値は、補正を加算した `abilities.score`（[§3.3.27](combat.md#3327-能力値の補正abilities)）で取得する |
 | `area_history_of(character)` / `area_record(character, area_id)` | エリアごとの記録の辞書 / そのエリアの記録 |
+| `visited_area_ids(app)` | 主人公が訪れたことのあるエリアの id（文字列）の集合。滞在の記録を取得できなければ None。記録や施設の有無では判定できない（訪れていないエリアにも記録があり、新しい世界では全部の街の施設が最初から作られている） |
 | `lawfulness_of(記録)` / `lawfulness_by_area(character)` | 手配度 / `{エリアの id: 手配度}`。取得できないエリアは含めない |
 | `set_lawfulness(記録, 値)` | 手配度を書き込む。手配度を取得できた記録にだけ使う。項目名は `LAWFULNESS_KEY` |
 

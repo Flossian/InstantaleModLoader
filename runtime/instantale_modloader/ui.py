@@ -1873,7 +1873,9 @@ def area_history_of(character):
 
 
 def area_record(character, area_id):
-    """そのエリアの記録。無ければ `None`（＝一度も訪れていない）。
+    """そのエリアの記録。無ければ `None`。
+
+    訪れていないエリアにも記録はある。訪れたかどうかは `visited_area_ids` で見る。
 
     id は保存されるときに文字列になるが、実行中に int で入っていることも
     ありうるので、素の引きが外れたら文字列に均して引き直す。
@@ -1888,6 +1890,37 @@ def area_record(character, area_id):
         if str(key) == wanted:
             return value
     return None
+
+
+def visited_area_ids(app):
+    """主人公が訪れたことのあるエリアの id（文字列）の集合。滞在の記録が読めなければ `None`。
+
+    滞在の記録は、訪れていないエリアの分も初めからある（GAME.md §2.20）。
+    施設の有無では見分けられない（新しい世界は、始めた時点で全部の街の施設が作られている）。
+    訪れていないエリアの `last_stay_end` は世界の経過日数と同じで、記録の中の最大になる。
+    暦と比べず記録の中で比べるのは、日送りの途中に呼ばれても、更新の順番に左右されないため。
+    滞在日数だけで見ないのは、移動の日数を 0 にした設定では、通った街の滞在日数が 0 のまま残るため。
+    """
+    player = getattr(app, "player", None)
+    history = area_history_of(player)
+    if history is None:
+        return None
+    stays = {}
+    for key, entry in history.items():
+        stay = entry.get("residency") if isinstance(entry, dict) else getattr(entry, "residency", None)
+        if not isinstance(stay, dict):
+            continue
+        total, last = stay.get("total_days"), stay.get("last_stay_end")
+        if frames.is_number(total) and frames.is_number(last):
+            stays[str(key)] = (total, last)
+    if history and not stays:
+        return None
+    longest = max((last for _total, last in stays.values()), default=0)
+    visited = {key for key, (total, last) in stays.items() if total > 0 or last < longest}
+    here = area_id_of(current_area(app))
+    if here:
+        visited.add(here)
+    return visited
 
 
 def lawfulness_of(entry):

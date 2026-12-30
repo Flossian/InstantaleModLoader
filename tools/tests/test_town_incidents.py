@@ -683,6 +683,44 @@ check("いまいる街ならギルドへの案内も添える（名前が無け�
     t == "ギルドに行けば、この件で人手を求める依頼が出ているかもしれない。" for t in app.texts), app.texts)
 check("エラーなし", not ctx.errors, ctx.errors)
 
+print("[流れ] 一度も訪れていない街には起きない")
+
+
+def stay(total, last):
+    return {"residency": {"total_days": total, "last_stay_end": last}, "achievements": [], "lawfulness": 10}
+
+
+def struck(history, here="0", seeds=(0.0, 0.3, 0.6, 0.9)):
+    """滞在の記録がこの形のとき、出来事が起きた街の id の集合と、最後の回の (ctx, app)。"""
+    seen = set()
+    for value in seeds:
+        module, ctx, app = fresh()
+        app.player.current_area = here
+        if history is not None:
+            app.player.area_history = history
+        module._store()["rng"].value = value        # 本体は apply() のときの乱数を持ち続ける
+        elapse(ctx, app, 0)
+        elapse(ctx, app, 45)
+        seen |= {e["area"] for e in rules.events_of(bucket_of(module, app))}
+        check("エラーなし（乱数 {}）".format(value), not ctx.errors, ctx.errors)
+    return seen, ctx, app
+
+
+#: 訪れていない街の last_stay_end は世界の経過日数と同じ（GAME.md §2.20）
+seen, ctx, app = struck({"0": stay(30, 0), "1": stay(0, 100), "2": stay(0, 100), "3": stay(0, 100)})
+check("訪れていない街（ギルドはある）には起きず、訪れた街だけに起きる", seen == {"0"}, seen)
+check("訪れたエリアは、いま居る街だけ", ui.visited_area_ids(app) == {"0"}, ui.visited_area_ids(app))
+seen, ctx, app = struck({"0": stay(30, 0), "1": stay(14, 60), "2": stay(0, 100), "3": stay(0, 100)})
+check("訪れたことのある、よその街には起きる", seen == {"0", "1"}, seen)
+seen, ctx, app = struck({"0": stay(30, 0), "1": stay(0, 60), "2": stay(0, 100), "3": stay(0, 100)})
+check("移動の日数が 0 で滞在日数の付かなかった街も、訪れた街に数える", seen == {"0", "1"}, seen)
+seen, ctx, app = struck({"0": stay(0, 0), "1": stay(0, 0)}, here="1")
+check("始めた日（どの記録も 0）は、いま居る街だけ", seen == {"1"}, seen)
+seen, ctx, app = struck({"0": {"lawfulness": 10}, "1": {"lawfulness": 10}})
+check("滞在の記録が読めなければ絞らない", seen == {"0", "1"} and ui.visited_area_ids(app) is None, seen)
+with open(os.path.join(OUT_DIR, "town_incidents.log"), encoding="utf-8") as fh:
+    check("読めなかったことをログに残す", "WARN towns: the stay records could not be read" in fh.read())
+
 print("[流れ] 着いた日に始まった出来事は、着いたときに繰り返さない")
 # 移動で日を送った先で始まると、始まった知らせの後に着いたときの知らせが同じ1行を出していた（3.151.md）
 module, ctx, app = fresh()

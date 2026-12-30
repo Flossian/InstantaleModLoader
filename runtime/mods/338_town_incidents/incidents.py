@@ -23,7 +23,8 @@ ENDED = "ended"
 HISTORY_LIMIT = 20
 BUCKET_KEYS = ("events", "seq", "next_roll_day", "cooldown", "cleanup")
 EVENT_KEYS = ("id", "area", "area_name", "kind", "stage", "status", "started", "stage_day",
-              "ended", "end_by", "end_by_name", "quest", "goods", "tries", "text", "told", "good", "stage_name")
+              "ended", "end_by", "end_by_name", "quest", "goods", "tries", "text", "told", "good", "stage_name",
+              "pleas", "taken")
 #: `summary` は版1 の1文（段に依らない）。版2 からは段ごとの `summary_<段>` を書かせる
 TEXT_KEYS = ("name", "summary", "summary_1", "summary_2", "summary_3", "summary_4",
              "arrive_1", "arrive_2", "arrive_3", "arrive_4", "shop", "shop_turn", "settled", "quest", "rumor")
@@ -50,6 +51,17 @@ SIZES = ("village", "town", "city")
 TONES = ("good", "bad", "calm")
 GOODS_KEYS = ("all", "random")
 
+#: 頼み手になる施設の種類（主の居る種類のうち、街の誰もが入れるもの。GAME.md §2.15「`facility_type`」）。
+ASKER_TYPES = ("inn", "guild", "administrative_office", "medical_facility", "general_store", "specialty_shop",
+               "blacksmith")
+#: 頼み手の立場。当事者（自分の困りごととして頼む）と、最後の段で加わる宿屋・ギルド・役所。
+PARTY, INN, GUILD, OFFICE = "party", "inn", "guild", "office"
+TOWN_ROLES = {"inn": INN, "guild": GUILD, "administrative_office": OFFICE}
+#: 当事者の施設が街に1つも無いとき（と、表に書いていない出来事）の当事者。
+DEFAULT_ASKER = "inn"
+OFFICE_TYPE = "administrative_office"
+PLEA_STAGE = 2      # この段から頼みに来る（1段目は知らせだけ）
+
 # 1つの出来事（ファイルを読んだ後の形。窓・段・値段の処理はこれだけを見る）:
 #   key       控えに書く英名（世界観に依らない。取り決め）
 #   name      抽象の呼び名（LLM が書けなかったとき・窓の既定）
@@ -62,6 +74,8 @@ GOODS_KEYS = ("all", "random")
 #   effects   値段の効き目 [(品の種類の並び or ALL or GOODS, "buy"/"sell", (段ごとの %))]
 #   inn       宿代の効き目（段ごとの %）か None
 #   arrive    街に着いたときの1行（段ごと。LLM が書けなかったときの文）
+#   askers    当事者の施設の種類の並び（`ASKER_TYPES`。左から順に、主の居る最初の種類が当事者）
+#   office    最後の段で役所も頼むか（役所の側が原因の出来事は False）
 #   end / ended / shop / shop_turn / settled / rumor   収まるまでの言い方・終わった欄の言い方・LLM が書けなかったときの文
 #             （`shop_turn` は値段の向きが途中で変わる出来事の、変わった後の店の1行。無ければ `shop`）
 
@@ -153,6 +167,13 @@ def parse_kind(data, where=""):
                     continue
                 rates = effects.setdefault((target, side), [0] * count)
                 rates[index] += rate
+    askers = data.get("askers", [])
+    askers = askers if isinstance(askers, list) else [askers]
+    if not all(name in ASKER_TYPES for name in askers):
+        problems.append("{}: askers は施設の種類（{}）の並び".format(where, "・".join(ASKER_TYPES)))
+    office = data.get("office_asks", True)
+    if not isinstance(office, bool):
+        problems.append("{}: office_asks は true か false".format(where))
     if problems:
         return None, problems
     quest = data.get("quest")
@@ -164,7 +185,8 @@ def parse_kind(data, where=""):
             "inn": tuple(inn) if any(inn) else None, "arrive": tuple(arrive),
             "end": _text(data.get("end")) or "収まる", "ended": _text(data.get("ended")) or "自然に収まった",
             "shop": _text(data.get("shop")), "shop_turn": _text(data.get("shop_turn")),
-            "settled": _text(data.get("settled")), "rumor": _text(data.get("rumor"))}
+            "settled": _text(data.get("settled")), "rumor": _text(data.get("rumor")),
+            "askers": tuple(askers), "office": office}
     return kind, []
 
 
@@ -467,6 +489,9 @@ def order_event(event):
     text = event.get("text") if isinstance(event.get("text"), dict) else {}
     out["text"] = {key: text.get(key) for key in TEXT_KEYS if text.get(key)}
     out["told"] = dict(event.get("told") or {}) if isinstance(event.get("told"), dict) else {}
+    out["pleas"] = [{key: row.get(key) for key in PLEA_KEYS} for row in pleas_of(event)]
+    taken = taken_of(event)
+    out["taken"] = {key: taken.get(key) for key in TAKEN_KEYS} if taken else None
     return out
 
 
@@ -701,6 +726,114 @@ def nudge(bucket, event, day, steps, rest_days=None):
     return "stage"
 
 
+# ------------------------------------------------------------ 街の人の頼み
+#: 声をかけた記録の1件（段・日・人物・立場・断った日）と、引き受けた頼み（頼んだ人物・引き受けた日）。
+PLEA_KEYS = ("stage", "day", "npc", "role", "declined")
+TAKEN_KEYS = ("npc", "day")
+
+
+def pleas_of(event):
+    """声をかけた記録の並び（古い順）。"""
+    rows = event.get("pleas") if isinstance(event, dict) else None
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+def taken_of(event):
+    """引き受けた頼み `{"npc", "day"}`（`npc` は頼んだ人物。話をつないだだけで、依頼人ではない）。引き受けていなければ None。"""
+    taken = event.get("taken") if isinstance(event, dict) else None
+    return taken if isinstance(taken, dict) and taken.get("npc") else None
+
+
+def may_plead(event):
+    """いまの段で、まだ誰も頼みに来ていないか（頼みに来てよいか）。"""
+    if event is None or event.get("status") != ACTIVE or is_good(event) or kind_of(event) is None:
+        return False
+    stage = _int(event.get("stage"), 1)
+    return stage >= PLEA_STAGE and stage_tone(event) == "bad" and taken_of(event) is None \
+        and all(row.get("stage") != stage for row in pleas_of(event))
+
+
+def party_type(kind, present):
+    """当事者の施設の種類。`present` は、話せる主の居る施設の種類の集まり。どれも無ければ None。"""
+    for name in tuple(kind.get("askers") or ()) + (DEFAULT_ASKER,):
+        if name in present:
+            return name
+    return None
+
+
+def plea_role(event, facility_type, present, *, party=True, town=True):
+    """その種類の施設の主が、いまの段で頼みに来るときの立場。来なければ None。
+
+    `party` / `town` は、当事者と、最後の段の宿屋・ギルド・役所を出すかどうか（設定）。
+    """
+    if not may_plead(event):
+        return None
+    kind = kind_of(event)
+    if facility_type and facility_type == party_type(kind, present):
+        if party:
+            return PARTY
+    if not town or _int(event.get("stage"), 1) < last_stage(event):
+        return None
+    role = TOWN_ROLES.get(facility_type)
+    return None if role == OFFICE and not kind.get("office", True) else role
+
+
+def refused(event, npc):
+    """その人物の頼みを、この出来事で断ったことがあるか。"""
+    return any(row.get("npc") == str(npc) and row.get("declined") is not None for row in pleas_of(event))
+
+
+def open_plea(event, npc):
+    """その人物の、答えを待っている頼みの記録（いまの段のものだけ）。無ければ None。"""
+    if event is None or event.get("status") != ACTIVE or taken_of(event) is not None or kind_of(event) is None:
+        return None
+    for row in pleas_of(event):
+        if row.get("npc") == str(npc) and row.get("stage") == _int(event.get("stage"), 1) \
+                and row.get("declined") is None:
+            return row
+    return None
+
+
+def add_plea(event, npc, role, day):
+    """声をかけた。いまの段の記録を1件足す。"""
+    row = {"stage": _int(event.get("stage"), 1), "day": day, "npc": str(npc), "role": role, "declined": None}
+    event["pleas"] = pleas_of(event) + [row]
+    return row
+
+
+def take_plea(event, npc, day):
+    """その人物の頼みを引き受けた。"""
+    event["taken"] = {"npc": str(npc), "day": day}
+    return event["taken"]
+
+
+def forget_taken(event):
+    """引き受けた記録を消す（引き受けた依頼が、もう世界に無い）。その人物の頼みの記録も消すので、また頼みに来る。"""
+    taken = taken_of(event)
+    if taken is None:
+        return False
+    event["taken"] = None
+    event["pleas"] = [row for row in pleas_of(event) if row.get("npc") != taken["npc"]]
+    return True
+
+
+def rewind_pleas(event, day):
+    """読んだ日より後の、声をかけた・断った・引き受けた記録を消す。直したら True。"""
+    before = [dict(row) for row in pleas_of(event)]
+    kept = [row for row in pleas_of(event) if _int(row.get("day"), 0) <= day]
+    for row in kept:
+        if _int(row.get("declined"), 0) > day:
+            row["declined"] = None
+    changed = kept != before
+    if changed:
+        event["pleas"] = kept
+    taken = taken_of(event)
+    if taken is not None and _int(taken.get("day"), 0) > day:
+        event["taken"] = None
+        changed = True
+    return changed
+
+
 def trim(bucket, limit=HISTORY_LIMIT):
     """終わった出来事は直近の `limit` 件だけ残す（`339_` が「前回から」を読むため。VERIFICATION.md §3.97「保存データの形」）。"""
     events = events_of(bucket)
@@ -754,6 +887,7 @@ def rewind(bucket, day, rest_days=None, roll_gap=None):
         if _int(event.get("stage_day"), 0) > day:
             event["stage_day"] = day
             changed = True
+        changed = rewind_pleas(event, day) or changed
         keep.append(event)
     bucket["events"] = keep
     cooldown = bucket.get("cooldown")
