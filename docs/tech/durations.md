@@ -17,6 +17,7 @@ durations.declare(durations.INN_STAY, stay_for,
 # 期間を参照する MOD。戻り値は必ず辞書。登録が無ければゲームの式の値
 plan = durations.inn_stay(app)          # {"months", "days", "length", "source"}
 days = durations.inn_stay_days(app)     # days が無ければ months * 30
+limit = durations.quest_deadline_days(app)   # MOD が生成した依頼を取り下げるまでの日数
 ```
 
 | 種類 | 戻り値の項目 | 登録する関数 | 参照する関数 | MOD なしの値 |
@@ -26,6 +27,7 @@ days = durations.inn_stay_days(app)     # days が無ければ months * 30
 | `TRAINING` | `days_per_year` / `course_years` / `activity_years` | `fn(app)` | `training(app)` | 1年＝365日、開始時3年、活動は 1/2/2/3年（GAME.md [§2.17](../game/growth.md#217-経験値レベル訓練)） |
 
 - `source` は、値を返した MOD の名前。ゲームの式の値なら `""`
+- `quest_deadline_days` は、宿泊1回の日数に、その3分の1（7〜30日の範囲）を加えた日数を返す。宿泊の期間は年齢や設定で変わるので、依頼を生成したときの値を保存する
 - `durations.ask(種類, app, **渡す値)` は、登録された関数の戻り値をそのまま返す。登録が無ければ None
 - 登録された関数が例外を送出したとき、戻り値が辞書でないとき、`INN_STAY` の `months` を整数に変換できないときは、`WARN` をログに書いてゲームの式の値を使う。`AREA_MOVE` と `TRAINING` の欠けた項目と変換できない項目は、その項目だけゲームの値になる
 - 同じ種類に2つの MOD が登録したら、後の登録が有効になり、そのことをログに書く（[§3.3.1](load-order.md#331-同じ値を2つの-mod-が書き込むとき)）

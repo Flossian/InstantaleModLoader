@@ -94,6 +94,11 @@ def main():
     board.declare_listing("other", second, lambda a: None)
     check("一覧に持ち主を足す", board.listing(app) == {"title": "裏", "search": "探す", "owner": "jobs"})
     board.declare_kept_off("jobs", first, lambda a: ["3"])
+    board.declare_kept_off("favor", first, lambda a: ["4"], secret=False)
+    check("誰がやったか知られない依頼は、そう断らない限り入る", board.kept_off(app) == {"3", "4"} and board.secret(app) == {"3"})
+    board.declare_kept_off("favor", first, lambda a: ["4"])
+    check("登録し直せば、秘密の扱いも替わる", board.secret(app) == {"3", "4"})
+    board.withdraw("favor")
     board.withdraw("jobs")
     check("withdraw で4つとも下げる", board.listing(app) is None and not board.kept_off(app)
           and board.notes(app, "7", story=True) == plain

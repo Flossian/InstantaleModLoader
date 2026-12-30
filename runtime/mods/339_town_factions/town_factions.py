@@ -475,7 +475,7 @@ def apply(ctx):
             ledger = load(key)
             if ledger.get("status") != rules.READY:
                 return
-            since, told = ledger["trend"].get("last_day"), ledger["trend"].get(rules.TOLD)
+            since, told = ledger["trend"].get(rules.SINCE, ledger["trend"].get("last_day")), ledger["trend"].get(rules.TOLD)
             snapshot = {"factions": list(ledger["factions"]), "towns": dict(ledger["towns"]),
                         "relations": {k: dict(v) for k, v in ledger["relations"].items()},
                         "events": list(ledger["events"]), "standing": dict(ledger["standing"])}
@@ -497,11 +497,13 @@ def apply(ctx):
             ledger = load(key)
             ledger["trend"]["last_day"] = day
             ledger["trend"]["extra"] = roll_extra()
-            ledger["trend"][rules.TOLD] = happened_here if answer is not None else []
             if answer is None:
+                ledger["trend"][rules.SINCE] = since        # 今回の材料は、次の回にもう一度渡す
                 worlds.save(key)
                 write("trend: day {} no answer".format(day))
                 return
+            ledger["trend"].pop(rules.SINCE, None)
+            ledger["trend"][rules.TOLD] = happened_here
             names = {f["name"]: f["id"] for f in ledger["factions"]}
             a, b = rules.faction_id_of(names, answer.get("a")), rules.faction_id_of(names, answer.get("b"))
             direction = rules.to_int(answer.get("direction"), -1, 1)
@@ -985,7 +987,9 @@ def apply(ctx):
             return False
         key = worlds.playthrough(app)
         for event in (incidents_store.load(key, fresh=True) or {}).get("events") or []:
-            if isinstance(event, dict) and str(event.get("quest")) == quest_id and event.get("end_by") == "player":
+            # 依頼の id は古いセーブを読むと振り直されるので、題も見る（控えに題の無い出来事は id だけ）
+            if isinstance(event, dict) and str(event.get("quest")) == quest_id and event.get("end_by") == "player" \
+                    and event.get("quest_title") in (None, "", title):
                 return False
         text = material.quest_text(quest)
         with worlds.lock:
@@ -1015,14 +1019,14 @@ def apply(ctx):
             worker.enqueue({"kind": "quests", "app": app, "key": key})
 
     def quest_end_before(call):
-        """終わる依頼の題名と、掲示板に出さない依頼（336 の裏の仕事など）か。ゲームが片付ける前に読む。
+        """終わる依頼の題名。誰がやったか知られない依頼（336 の裏の仕事など）なら None。ゲームが片付ける前に読む。
 
         裏の仕事で動く見られ方は、噂（`hear_rumor`）が受け持つ。
         """
         if call.app is None or call.quest_id is None or not enabled(call.app) or QUEST_GAIN <= 0:
             return None
         quest_id = str(call.quest_id)
-        if quest_id in board.kept_off(call.app):
+        if quest_id in board.secret(call.app):
             return None
         return quest_id, ui.quest_value(call.quest, "quest_title")
 

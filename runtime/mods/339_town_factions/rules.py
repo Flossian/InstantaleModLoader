@@ -759,6 +759,8 @@ def plan_gain(ledger, faction_id, gain, why="gain", *, ceiling=STANDING_MAX):
 #: 前の情勢の材料に入れた、主人公と街の出来事の行（台帳の `trend` の中）。
 #: 情勢が動いた後の同じ日に起きたことを、次の材料に入れるために見分ける。
 TOLD = "told"
+#: LLM が答えなかった回の、その前の情勢の日（台帳の `trend` の中）。次の回の材料は、ここから後のことを集める。
+SINCE = "since"
 #: 判定を待っている出来事の id の並び（台帳の `trend` の中）。答えが無かった分は残り、次の日数送りで聞き直す。
 TO_JUDGE = "to_judge"
 
@@ -896,12 +898,18 @@ def plan_incident(ledger, faction_id, change, amount, judged, *, kind=None, ceil
     """片付けた出来事か依頼での、勢力1つ分の動き（`apply_moves` / `record_moves` の形）。
 
     上がるときの響きは、この出来事で自分の判定が付いた勢力（`judged`）には重ねない。
-    下がるときは、噂と同じく敵対が外れなくなる線の手前で止める（`plan_rumor`）。
+    下がるときは、響きも含めて、噂と同じく敵対が外れなくなる線の手前で止める（`plan_rumor`）。
     """
     kind = kind or INCIDENT
     if change > 0:
-        return [move for move in plan_gain(ledger, faction_id, amount, kind, ceiling=ceiling)
-                if move[3] != "echo" or move[0] not in judged]
+        moves = []
+        for other_id, before, after, why in plan_gain(ledger, faction_id, amount, kind, ceiling=ceiling):
+            if why == "echo":
+                after = min(before, max(after, ENEMY_LOCK_AT + 1))
+                if other_id in judged or after == before:
+                    continue
+            moves.append((other_id, before, after, why))
+        return moves
     return [(f, before, after, kind) for f, before, after, _why in plan_rumor(ledger, faction_id, amount)]
 
 
@@ -1224,6 +1232,7 @@ def needs_rewind(ledger, day):
     days += [_day(row.get(name)) for row in commissions(ledger) for name in ("day", "ended")]
     days += [_day(row.get("day")) for row in (ledger.get("trend") or {}).get(QUESTS_TO_JUDGE) or [] if isinstance(row, dict)]
     days += [_day(row.get(name)) for row in quests_judged(ledger) for name in ("day", "judged")]
+    days += [_day(when) for when in ((ledger.get("trend") or {}).get(INCIDENTS_JUDGED) or {}).values()]
     days.append(_day(ledger.get("hunter_day")))
     return any(d is not None and d > day for d in days)
 
@@ -1294,6 +1303,8 @@ def rewind(ledger, day):
     if _day(trend.get("last_day")) is not None and trend["last_day"] > day:
         trend["last_day"] = day
         trend.pop(TOLD, None)
+    if _day(trend.get(SINCE)) is not None and trend[SINCE] > day:
+        trend.pop(SINCE)
     if isinstance(trend.get(QUESTS_TO_JUDGE), list):
         trend[QUESTS_TO_JUDGE] = [row for row in trend[QUESTS_TO_JUDGE]
                                   if isinstance(row, dict) and (_day(row.get("day")) is None or row["day"] <= day)]
@@ -1315,6 +1326,8 @@ def rewind(ledger, day):
         for row in ledger["commissions"]:
             if _day(row.get("ended")) is not None and row["ended"] > day:
                 row["status"], row["ended"] = OPEN, None
+            if _day(row.get("counted")) is not None and row["counted"] > day:
+                row.pop("counted")              # 数えた分は来歴の巻き戻しで取り消した
     # 後の日に現れた刺客の日から数えると次が遅れる。その前の日は残っていないので今日に揃える
     # （情勢の日と同じ扱い。待つのは長くても1回分の間隔）
     if _day(ledger.get("hunter_day")) is not None and ledger["hunter_day"] > day:

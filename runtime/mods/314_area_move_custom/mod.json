@@ -160,7 +160,7 @@
       },
       "note": {
         "ja": "「新たな道を探す」(325)が開いた道だけに効く。素のゲームは遠くても日数と料金が同じ。off=補正なし / add=1街ごとに日数と料金を加算 / multiply=(1+倍率×挟む街の数)倍",
-        "en": "Applies only to roads opened by 325. off / add per settlement / multiply by (1 + factor x settlements between)"
+        "en": "Applies only to roads opened by 325. In the base game, distance does not change days or price. off / add per settlement / multiply by (1 + factor x settlements between)"
       }
     },
     "HOP_FACTOR": {

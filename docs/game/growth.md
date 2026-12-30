@@ -9,7 +9,7 @@
 - 能力値はレベルが上がっても増えない。増えるのは訓練と、依頼を終えた仲間の成長だけ
 - 才能点を大量に追加せずに作成した主人公の能力値は 9〜16
 - 宿泊も訓練も、日数の経過と代金の支払いは処理の中で1回ずつ実行される
-- 宿泊1回につき活動は1回で、日付は 30 日進む。訓練の1年は 365 日
+- 宿泊1回につき活動は1回で、日付は「宿泊する(Nヵ月)」の N × 30 日進む。訓練の1年は 365 日
 
 ### 経験値とレベル
 
@@ -74,7 +74,7 @@ Lv8 の仲間が難易度4の依頼を終えた例では、`xp` が 75.5、`base
 
 ```text
 process_choice(DisplayVacationChoice, '宿泊する(4ヵ月)')
-process_choice(VacationStartManager,  '個室(100G)')        args=[1, 'private_room']
+process_choice(VacationStartManager,  '個室(100G)')        args=[4, 'private_room']
     change_background_image_to_inn_room(quality)
     elapse_days(months * 30)   ← 日数の経過はここで1回だけ
     宿代の引き落とし            ← 所持金の減算もここで1回だけ
@@ -91,7 +91,7 @@ process_choice(VacationEndManager,   '宿泊を終える')
 | 高級個室 | `'luxury_suite'` | 1000 |
 
 - 1回の宿泊で活動は1回。日数は宿泊の開始時に全日数分進むので、活動の途中では日付が変わらない
-- 「宿泊する(Nヵ月)」の N は滞在の上限で、1回の長さではない。`VacationStartManager` の `months` には 1 を渡す。N を渡すと、N ヵ月分の日数の経過と宿代の引き落としが一度に実行される
+- 「宿泊する(Nヵ月)」の N が1回の宿泊の長さ。ゲームは部屋のボタンの `args` に N を入れ、`VacationStartManager` の `months` に渡す。`315_vacation_custom` で週単位や1ヵ月にしている間は 1 が渡る
 - N は年齢で決まる。20〜26歳で 3、31・34歳で 4、42歳で 6、49歳で 7。`max(3, 年齢 // 7)` はこのすべてに一致するが、ゲームの計算式は未確認
 - 休養すると、どの部屋でも体力が全快する。仲間も回復する
 - `execute` はワーカースレッドで実行される（`process_choice` 自体はメインスレッド）

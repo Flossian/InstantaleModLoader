@@ -6,8 +6,8 @@ This MOD adds three meanings to the class.
 
 ## 1. A pricier room lets you do more in one stay
 
-In the game without this MOD, one stay gives one activity (training, rest, labor, socializing, begging), and you cannot do the next activity unless you pay the room price and 30 days again.
-With a pricier room, you can do multiple activities for the same room price and the same 30 days.
+In the game without this MOD, one stay gives one activity (training, rest, labor, socializing, begging), and you cannot do the next activity unless you pay the room price and 3 months or more again.
+With a pricier room, you can do multiple activities for the same room price and the same number of days.
 
 | Room | Number of activities (default) |
 | --- | --- |
@@ -78,4 +78,4 @@ The description and the change in affinity are made by the game as before.
 | The socializing choices with a party member do not change | `social: scene prompt for the companion` in the same log. `WARN social: the options line of the scene prompt was not found` means a game update changed the instruction text for the choices |
 | I want to redo the record | Delete `state\inn_regular\<world name x protagonist name>.json`. The affinity already raised remains in the save |
 
-<!-- ja-source: 0=da39a3ee5e 1=bf44217cfd 2:1=54f634e05c 3:2=9173f19585 4:3=0f9ffd4b94 5=10a3f99c54 -->
+<!-- ja-source: 0=da39a3ee5e 1=bf44217cfd 2:1=9082d92773 3:2=9173f19585 4:3=0f9ffd4b94 5=10a3f99c54 -->

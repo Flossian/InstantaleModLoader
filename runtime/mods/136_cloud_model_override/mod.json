@@ -329,8 +329,8 @@
         "en": "Show the model in use on the title screen"
       },
       "note": {
-        "ja": "タイトル画面の右上に「LLM: Claude Haiku 5.5 / effort: medium」のように1行出す。API キーでクラウドを使っていて、この MOD で差し替えているときだけ出る",
-        "en": "Shows one line such as \"LLM: Claude Haiku 5.5 / effort: medium\" in the title screen's top right. Only when the game uses a cloud provider with an API key and this mod swaps its model"
+        "ja": "タイトル画面の右上に「LLM: Claude Haiku 5.5 / effort: medium」のように1行出す。API キーでクラウドを使っていて、この MOD で差し替えているときだけ出る（差し替えていないときは下の欄）",
+        "en": "Shows one line such as \"LLM: Claude Haiku 5.5 / effort: medium\" in the title screen's top right. Only when the game uses a cloud provider with an API key and this mod swaps its model (for the rest, see the next setting)"
       }
     },
     "TITLE_MODEL_UNSWAPPED": {

@@ -65,7 +65,7 @@
 | [`119_fix_crime_attribution`](MODS.md#119_fix_crime_attribution-他人の犯罪が主人公のものになるのを直す) | 他人の犯罪で手配される件の修正 | 他人の犯罪が主人公のものになるのを直す | - |  |
 | [`120_fix_npc_name_collision`](MODS.md#120_fix_npc_name_collision-npc-の名前が重複するのを直す) | NPC名の重複・類似の防止 | NPC の名前が重複するのを直す | 5 |  |
 | [`121_ui_character_sheet`](MODS.md#121_ui_character_sheet-人物欄の拡張) | 人物欄の拡張 | 人物欄の拡張 | 5 |  |
-| [`122_ui_conversation_log`](MODS.md#122_ui_conversation_log-流れた本文を後から読み返す) | 本文の読み返し窓 | 流れた本文を後から読み返す | 11 |  |
+| [`122_ui_conversation_log`](MODS.md#122_ui_conversation_log-流れた本文を後から読み返す) | 本文の読み返し | 流れた本文を後から読み返す | 11 |  |
 | [`123_fix_new_character_level`](MODS.md#123_fix_new_character_level-新規キャラのレベルの修正) | 新規キャラのレベルの修正 | 新規キャラのレベルの修正 | 1 | 取込済 main_025 |
 | [`124_ui_craft_window_fit`](MODS.md#124_ui_craft_window_fit-クラフト画面の枠の重なりを直す) | クラフト画面の枠の重なりを直す | クラフト画面の枠の重なりを直す | 3 |  |
 | [`125_balance_charisma_impression`](MODS.md#125_balance_charisma_impression-魅力による第一印象の調整) | 魅力による第一印象の調整 | 魅力による第一印象の調整 | 3 |  |

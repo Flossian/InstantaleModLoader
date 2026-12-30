@@ -34,7 +34,7 @@ import sys
 import threading
 import typing
 
-from instantale_modloader import arrivals, choices, i18n, jobs, llm, loads, modfacility, modnpc, npcs, state as state_api, ui
+from instantale_modloader import arrivals, choices, i18n, jobs, llm, loads, modfacility, modnpc, npcs, state as state_api, talk_affinity, ui
 
 from . import rules
 
@@ -128,6 +128,8 @@ def apply(ctx):
 
     modnpc.install(ctx, write=write)
     modnpc.adopt(OWNER, ctx, hireable=False, write=write)
+    # ずっと街に居て、何度も話す相手なので、会話で好感度が動くようにする（`337_`）
+    talk_affinity.include(OWNER, ctx, lambda app, npc_id: modnpc.owner_of_id(npc_id) == OWNER)
 
     # ============================================================ 町の生成の返答を拾う
     def read_drafts():
@@ -249,6 +251,8 @@ def apply(ctx):
         places = places_of(app, area)
         if not places:
             return                      # まだ施設が生成されていない
+        if modnpc.is_hidden(app):
+            return                      # 保存の最中で、居場所が読めない。次に場所を移ったときに見る
         with lock:
             key, row = row_of(app, area_id)
             for npc_id in [one for one in row["people"] if not modnpc.layers(one)]:
@@ -275,6 +279,7 @@ def apply(ctx):
                     write("WARN could not put {!r} in area {}".format(person["name"], area_id))
                     continue
                 row["people"][npc_id] = person["name"]
+                placed.save(key)        # 全員を置く前に落ちても、置いた人をこの街の住人として覚えている
                 known.add(person["name"])
                 if RNG.randrange(100) < away:
                     go_home(app, row, npc_id)

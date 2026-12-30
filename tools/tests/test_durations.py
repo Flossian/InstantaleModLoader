@@ -55,6 +55,12 @@ def main():
     ok &= check("月数1・日数7", plan["months"] == 1 and plan["days"] == 7, plan)
     ok &= check("出どころが分かる", plan["source"] == "315_vacation_custom", plan)
     ok &= check("日数は縮んだほう", durations.inn_stay_days(app_aged(31)) == 7)
+    ok &= check("依頼の期限の余裕は、少なくとも7日", durations.quest_deadline_days(app_aged(31)) == 14)
+    for days, limit in ((21, 28), (30, 40), (60, 80), (90, 120), (180, 210)):
+        durations.declare(durations.INN_STAY, lambda app, days=days: {"months": 1, "days": days, "length": ""},
+                          owner="315_vacation_custom")
+        ok &= check("宿泊{}日なら、依頼の期限は{}日".format(days, limit),
+                    durations.quest_deadline_days(app_aged(31)) == limit)
 
     print("置く側が None を返す: 「ゲームのまま」")
     durations.declare(durations.INN_STAY, lambda app: None, owner="315_vacation_custom")

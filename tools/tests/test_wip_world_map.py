@@ -11,6 +11,7 @@
   デザイン     … 替えても街は動かず、AI も呼ばない。描いてあれば描き直さない。作り直した後は、前の絵を出さない
   配線         … 絵が無ければ1度だけ作り始める。自分の絵があれば、AI も描画も呼ばない
 """
+import collections
 import importlib
 import json
 import os
@@ -239,13 +240,13 @@ long_names = {str(i): {"name": name, "links": [], "size": "town", "overview": ""
 short_done, short_taken = choose.settle({"places": [{"town": "ベルタ", "picture": "ME05"}, {"town": "の街", "picture": "ME06"}]}, "", long_names)
 check("縮めた名前でも、1つの街に決まれば使う", short_taken == 1 and short_done["places"]["1"]["picture"] == "ME05", (short_taken, short_done["places"]))
 dream = {str(i): {"name": name, "links": [], "size": size, "overview": words} for i, (name, size, words) in enumerate((
-    ("お菓子の村", "village", "お菓子でできた村"), ("狂乱のティー・タウン", "town", "お茶会の街"), ("エメラルドの都", "city", "緑の光の都市"),
-    ("幸福きのこ村", "village", ""), ("アビス・シティータワー", "town", ""), ("丘の町", "town", "")))}
+    ("お菓子の村", "village", "お菓子でできた村"), ("まどろみのティー・タウン", "town", "お茶会の街"), ("エメラルドの塔町", "city", "緑の光の都市"),
+    ("きのこ傘の村", "village", ""), ("アビス・シティータワー", "town", ""), ("丘の町", "town", "")))}
 dream_said = {"places": [{"town": dream[str(i)]["name"], "picture": code, "around": ["NE03", "NA06"]} for i, code in enumerate(("FA05", "FA05", "FU02", "FA09", "FA04", "FA04"))]}
 done_dream, dream_taken = choose.settle(dream_said, "童話の世界", dream)
 got = [done_dream["places"][str(i)]["picture"] for i in range(6)]
 check("街の名前にある物は、AI が外しても合う絵に直す", got[:4] == ["FA01", "FA05", "FA03", "MA09"] and got[4] == "FA04" and got[5] not in got[:5] and dream_taken == 6, got)
-check("直した街はログに出せる", choose.changed(dream_said, done_dream, dream)[:2] == ["お菓子の村 FA05>FA01", "エメラルドの都 FU02>FA03"], choose.changed(dream_said, done_dream, dream))
+check("直した街はログに出せる", choose.changed(dream_said, done_dream, dream)[:2] == ["お菓子の村 FA05>FA01", "エメラルドの塔町 FU02>FA03"], choose.changed(dream_said, done_dream, dream))
 check("童話の街の周りに、ネオンのビルを置かない", all("NE03" not in p["around"] and p["around"] for p in done_dream["places"].values()))
 check("AI が使えなくても、名前にある物に合う絵を選ぶ", [choose.by_words("お菓子とおもちゃの童話", dream)["places"][str(i)]["picture"] for i in range(4)] == got[:4])
 neon = {str(i): {"name": name, "links": [], "size": "town", "overview": ""} for i, name in enumerate(("エメラルド区", "二番街", "三番街"))}
@@ -257,7 +258,7 @@ check("重なった絵は、並び順でなく、名前と説明に合う街が�
 check("アポストロフィの字形が違っても照合する", choose.settle({"places": [{"town": "Mire's End", "picture": "DA09"}]}, "", {
     "0": {"name": "Mire\u2019s End", "links": [], "size": "village", "overview": ""}, "1": {"name": "Crow", "links": [], "size": "town", "overview": ""}})[0]["places"]["0"]["picture"] == "DA09")
 own_words = {str(i): {"name": name, "links": [], "size": size, "overview": ""} for i, (name, size) in enumerate((
-    ("白壁の街サウレス", "town"), ("炭焼きの村ペルカ", "village"), ("トランプの王国", "city"), ("測量の街エンクル", "town")))}
+    ("白壁の街アルセ", "town"), ("炭焼きの村ドロタ", "village"), ("トランプの王国", "city"), ("測量の街リンゼ", "town")))}
 got = choose.by_words("騎士と王国の世界", own_words)["places"]
 check("後から足した絵も、名前で選ぶ", [got[k]["picture"] for k in sorted(got)] == ["MD05", "MD10", "MD04", "BL08"], got)
 glass = {"0": dict(own_words["0"], name="硝子町"), "1": dict(own_words["1"], name="二番街"), "2": dict(own_words["2"], name="三番街")}
@@ -275,6 +276,23 @@ sent = choose.messages("甲", "概要" * 900, dict(nine, **{"0": dict(nine["0"],
 check("長い説明は切って送り、全部の街を書く", [m["role"] for m in sent] == ["system", "user"] and len(sent[1]["content"]) < 1800
       and all("- 街{}（".format(k) in sent[1]["content"] for k in nine), len(sent[1]["content"]))
 check("一覧に全部の記号が載る", all(c in sent[0]["content"] for c in codes))
+
+raw_nine = [{"town": "街%d" % i, "picture": "ME%02d" % (i + 1)} for i in range(9)]
+modern_words = {k: dict(t, overview="警察と会社と商店街") for k, t in nine.items()}
+got = choose.settle({"places": [dict(r, around=["NE01"]) for r in raw_nine]}, "", modern_words)[0]["places"].values()
+check("使える部品が答えに無くても、中世の街の周りにビルを置かない", all(p["around"] and not any(
+    catalog.FILL_PARTS[c]["sheet"] in catalog.RECENT_FILLS for c in p["around"]) for p in got), list(got))
+got = choose.settle({"places": [{"town": "街%d" % i, "picture": "SK%02d" % (i + 1)} for i in range(8)]}, "", nine)[0]["places"]["8"]
+check("答えから抜けた街も、ほかの街と同じ時代の絵にする", catalog.TOWN_PARTS[got["picture"]]["genre"] == "近未来", got)
+got = choose.settle({"places": [{"town": "街0", "picture": "ME05"}, {"town": "街1", "picture": "ME06"}, {"town": "街2", "picture": "BL12"},
+                                {"town": "街3", "picture": "BL12"}]}, "", {k: nine[k] for k in "0123"})[0]["places"]
+check("2つの時代に合う絵が重なったら、世界の時代の絵に替える", sorted(catalog.TOWN_PARTS[got[k]["picture"]]["genre"] for k in "23") == ["中世", "近未来"], got)
+got = choose.by_name({str(i): dict(nine["0"], name=n) for i, n in enumerate(("亀裂の街", "ワタリガラスの砦", "マインツ", "ロマインの丘"))}, {}, "中世")
+check("別の意味の語には当てない", got == {}, got)
+got = choose.by_name({str(i): dict(nine["0"], name=n) for i, n in enumerate(("亀の街", "水晶の町", "マイン・タウン"))}, {}, "魔法")
+check("その物の名前には当てる", len(got) == 3 and choose.by_name({"0": dict(nine["0"], name="ガラスの町")}, {}, "近未来") == {"0": "BL09"}, got)
+got = collections.Counter(p["picture"] for p in choose.by_words("侍と城下", chain(24))["places"].values())
+check("絵を使い切ったら、同じ絵に偏らない", max(got.values()) <= 2, got)
 
 # ---- 描画
 try:
@@ -430,6 +448,18 @@ check("作り直すと、選んでいるデザインだけを描く", len(asked)
 opened[-1][1]["on_design"]("picture")
 settle_threads()
 check("作り直した後は、前の絵地図を出さずに描き直す", len(asked) == 3 and drawn[4:] == ["甲:3"] and atlas.read("甲", root, atlas.MADE)["take"] == 3, drawn)
+made_path = os.path.join(root, "甲", atlas.MADE)
+raw_made = atlas.read("甲", root, atlas.MADE)
+check("描いたときの街の名前を控える", sorted(raw_made["names"]) == ["村", "町"], raw_made.get("names"))
+counts, takes = (len(asked), len(drawn)), raw_made["take"]
+atlas.save("甲", root, atlas.MADE, dict(raw_made, names=["昔の街"] + raw_made["names"][:1]))
+press()
+check("1つでも同じ街があれば、そのまま使う", (len(asked), len(drawn)) == counts)
+atlas.save("甲", root, atlas.MADE, dict(raw_made, names=["昔の街", "昔の港"]))
+press()
+check("同じ名前で作り直した別の世界なら、前の地図を出さずに作り直す", opened[0][0]["image"] is None and opened[0][0]["busy"]
+      and len(asked) == counts[0] + 1 and drawn[-1] == "甲:{}".format(takes + 1) and opened[-1][0]["image"], (asked, drawn))
+del asked[counts[0]:], drawn[counts[1]:]
 with open(os.path.join(root, "甲", atlas.VIEW), "w", encoding="utf-8") as fh:
     fh.write('{"design": ["holo"]}')
 check("読めないデザインの記録は、絵地図とみなす", entry.design_of("甲", root) == "picture")

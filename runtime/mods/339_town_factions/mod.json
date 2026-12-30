@@ -90,7 +90,7 @@
       },
       "note": {
         "ja": "会話が勢力の考えに沿っていたときに上がる量（判定の強さ1つあたり。最大で2倍）。同じ勢力から上がるのは1日1回。見られ方は -100〜100 で、20 以上で友好、60 以上で盟友",
-        "en": "How much your standing rises per step when a talk pleases the faction (up to twice this). Once a day per faction. Standing runs -100 to 100: 20+ is fond, 60+ is trusted"
+        "en": "How much your standing rises per step when a talk pleases the faction (up to twice this). Once a day per faction. Standing runs -100 to 100: 20+ is Friendly, 60+ is Ally"
       }
     },
     "LOSS_PER_STEP": {
@@ -104,7 +104,7 @@
       },
       "note": {
         "ja": "会話が勢力の考えに反していたときに下がる量（判定の強さ1つあたり。最大で2倍）。回数の制限は無い。-21 以下で緊張、-61 以下で敵対",
-        "en": "How much your standing falls per step when a talk offends the faction (up to twice this). No daily limit. -21 or below is wary, -61 or below is hostile"
+        "en": "How much your standing falls per step when a talk offends the faction (up to twice this). No daily limit. -21 or below is Tense, -61 or below is Hostile"
       }
     },
     "INCIDENT_GAIN": {

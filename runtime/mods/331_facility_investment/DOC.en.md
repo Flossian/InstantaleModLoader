@@ -63,7 +63,7 @@ all this MOD adds is `Collect takings` and the exit (VERIFICATION.md §3.63).
 In a town where the slots are full, nothing is listed in the menu, but the conditions appear in the body of the menu.
 
 ```text
-There is nothing that can be built in <town name> (village) right now. These are the conditions.
+Nothing can be built in <town name> (village) right now.
 Up to 1 buildings in this settlement (now 1; no room left)
 Training Hall: town or larger only (not in a village)
 Arena: town or larger only (not in a village)
@@ -234,7 +234,7 @@ The five shared items are on the same screen. They apply in every world (there a
 | Symptom | Where to look |
 | --- | --- |
 | `Build a facility (invest)` is not shown at the office | It is not shown during a conversation, a battle, or shopping. If it is missing at other times, check whether `out\facility_investment.log` has an `office:` line |
-| Nothing is listed in the menu | If the body says "nothing that can be built right now", it is the size or the limit on the number of buildings. If it says "not accepting investment", the size of that land could not be read (a dungeon is not a town) |
+| Nothing is listed in the menu | If the body says "Nothing can be built in ... right now", it is the size or the limit on the number of buildings. If it says "No facilities can be built in ...", the size of that land could not be read (a dungeon is not a town) |
 | You built it but cannot find the building | The `built:` and `modfacility: built` lines in the log. If they are missing, look for `WARN` |
 | No choices appear when you enter the building | The `modfacility: where:` line in the log (read it the same way as for `330_real_estate`) |
 | There is no keeper | The `modnpc:` line in the log. If `did not spawn` appears, it is a generation where the common hook of `modnpc` is not applied (`out\status.json`) |
@@ -246,4 +246,4 @@ The five shared items are on the same screen. They apply in every world (there a
 | The red dot did not appear even though the storage limit was reached | The `full:` line in the same log. The dot is checked when the choices are rebuilt (when the screen returns after travel or a stay) and when loading a save finishes |
 | You want to redo the ledger | Delete `state\facility_investment\<世界名×主人公名>.json`. The buildings and keepers disappear when you load again (the loader's records do not go through `unregister`, so also delete the same-named files in `state\modfacility\` and `state\modnpc\`) |
 
-<!-- ja-source: 0=da39a3ee5e 1=ddea15e52f 2=b611e621eb 3=a95c7de2cc 4=4ade7b1cfa 5=f8fd71d51d 6=77ec8bb7fe 7=4242e1f160 8=20153417dd 9=a4f5be46b6 10=5d6aa28838 11=e70f08964a -->
+<!-- ja-source: 0=da39a3ee5e 1=ddea15e52f 2=8bc5d551bc 3=a95c7de2cc 4=4ade7b1cfa 5=f8fd71d51d 6=77ec8bb7fe 7=4242e1f160 8=20153417dd 9=a4f5be46b6 10=5d6aa28838 11=9e7c542020 -->

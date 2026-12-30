@@ -29,7 +29,7 @@ When you no longer need to read it back, you can delete the whole folder (nothin
 | How many messages to keep | Default 500. Beyond that, the oldest are deleted first |
 | Show timestamps | Default ON. Each text gets a `── MM-DD hh:mm ──` heading. If OFF, texts are separated by one blank line |
 | Draw a white border around the window | Default ON. Draws one white line along the edge of the window. Use it when the boundary with the background is hard to see |
-| Window font size | A multiple of the story text (default 1.0 = the same size as the game's text). Lower it only when you want more to be readable at once |
+| Window font size (x the narration's) | A multiple of the story text (default 1.0 = the same size as the game's text). Lower it only when you want more to be readable at once |
 | Button text | Used only when you choose Text as the icon (default `記録` (Log)) |
 
 You cannot play with the window open (until you close it, operation moves to the window).
@@ -45,4 +45,4 @@ A position where you are reading partway is not moved.
 | The button does not come next to 113 | The `button placed by the ...` line in the same log. If it is not `beside 113`, 113's button was not found |
 | Old text does not appear | The amount shown in the window has an upper limit (200,000 characters). The overflow is the older part, and it remains in `state\conversation_log\<world name>.jsonl` |
 
-<!-- ja-source: 0=da39a3ee5e 1=db1ae1812b 2=3a1694f2ff -->
+<!-- ja-source: 0=da39a3ee5e 1=7fdd224c26 2=3a1694f2ff -->

@@ -66,6 +66,16 @@ def main():
     talk_affinity.limit("high", Ctx(), only("7", 50))
     check("新しい世代が登録し直せば効く", talk_affinity.ceiling(app, "7", 60) == (50, "high"))
 
+    check("知らせの無い MOD の人物は対象外", not talk_affinity.included(app, "mod:x:1"))
+    town = Ctx()
+    talk_affinity.include("town", town, lambda app_, npc_id: npc_id == "mod:x:1")
+    check("知らせた人物だけ対象に入る", talk_affinity.included(app, "mod:x:1") and not talk_affinity.included(app, "mod:x:2"))
+    town.old = True
+    check("用済みの世代の知らせは数えない", not talk_affinity.included(app, "mod:x:1"))
+    talk_affinity.include("town", Ctx(), lambda app_, npc_id: True)
+    talk_affinity.withdraw("town")
+    check("下げれば対象外に戻る", not talk_affinity.included(app, "mod:x:1"))
+
     def broken(app_, npc_id):
         raise KeyError("rival")
 

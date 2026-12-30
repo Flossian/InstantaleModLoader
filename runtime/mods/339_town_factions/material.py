@@ -367,8 +367,10 @@ def people_messages(material):
 
 
 def is_new(day, since_day, line, told):
-    """前の情勢の材料に入っていない行か。情勢が動いた日のことは、その回の材料 `told` に無ければ新しい。"""
-    return since_day is None or day > since_day or (day == since_day and told is not None and line not in told)
+    """前の情勢の材料に入っていない行か。情勢が動いた日より後のことも、待つ間に起きてその回の材料 `told` に入っていれば除く。"""
+    if since_day is None or told is None:
+        return since_day is None or day > since_day
+    return day >= since_day and line not in told
 
 
 def incidents_since(incidents_bucket, since_day, towns, told=None):

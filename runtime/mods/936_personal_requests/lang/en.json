@@ -1,7 +1,7 @@
 {
   "頼みを引き受ける": "Accept the request",
   "頼みを断る": "Turn down the request",
-  "依頼を受ける（話を切り上げる）": "Take the quest (end the talk)",
+  "頼まれた依頼を受ける（話を終える）": "Take the quest you were asked to do (end the talk)",
   "{name}の頼みを引き受けた。": "You accepted {name}'s request.",
   "「{title}」の話がまとまった。": "\"{title}\" has been arranged.",
   "話がまとまらなかった。もう一度引き受ければ、まとめ直す。": "It could not be arranged. Accept again to retry.",

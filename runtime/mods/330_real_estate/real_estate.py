@@ -2809,10 +2809,12 @@ def apply(ctx):
                 ratio = 1.0 - max(0, left) / float(term)
                 card["meter"] = {"ratio": ratio, "tone": "bad" if near else ("warn" if ratio >= 0.75 else "fair"),
                                  "left": t("契約の始め"),
-                                 "right": t("次の支払い（あと{days}日）", days=max(0, left))}
+                                 "right": t("次の支払い（あと{days}日）", days=max(0, left)) if AUTO_RENEW
+                                 else t("契約の期限（あと{days}日）", days=max(0, left))}
                 if near:
                     card["cautions"].append((
-                        t("家賃を払えないと建物は消え、保管庫の品は役場の預かりになる。"), "bad"))
+                        t("家賃を払えないと建物は消え、保管庫の品は役場の預かりになる。") if AUTO_RENEW
+                        else t("期限が来ると契約が切れて建物は消え、保管庫の品は役場の預かりになる。"), "bad"))
             # 大家・管理人はゲームの中に出てこない（話す相手にならない）ので、名前も出さない
             if lease:
                 card["rows"].append((t("家賃"), t("{price}G／1期 {term}日",

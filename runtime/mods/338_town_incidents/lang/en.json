@@ -17,7 +17,7 @@
   "一覧": "List",
   "「各地の出来事」の見え方。下は見本。": "How \"Town Incidents\" looks. A sample is below.",
   "出来事の種類": "Incident types",
-  "チェックを外すと新しく起きなくなる。出来事は kinds フォルダに足せる（書き方は説明書）。": "Unchecked incidents no longer start. You can add incidents to the kinds folder (see the manual).",
+  "チェックを外すと新しく起きなくなる。MOD のフォルダに kinds フォルダを作ると、出来事を足せる（書き方は説明書）。": "Unchecked incidents no longer start. To add incidents, make a kinds folder in this mod's folder (see the manual).",
   "灰の都": "Ashen Capital",
   "霧の港町": "Misty Harbor",
   "北の村": "North Village",

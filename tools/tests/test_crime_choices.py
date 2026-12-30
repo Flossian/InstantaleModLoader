@@ -303,7 +303,7 @@ try:
 finally:
     office.underworld.unlocked = unlocked
 
-print("[事務所] 受注期限（作ってから {} 日で取り下げる）".format(office.DEADLINE_DAYS))
+print("[事務所] 受注期限（作ってから {} 日で取り下げる）".format(office.OLD_DEADLINE_DAYS))
 from instantale_modloader import durations  # noqa: E402
 
 
@@ -318,10 +318,12 @@ with common._store()["worlds"].lock:
     bucket = common._store()["worlds"].load(key)
     bucket["underworld"] = {"90": {"kind": "smuggle", "area": "", "day": 100},       # 期限に届く
                             "91": {"kind": "smuggle", "area": "", "day": 101},       # 1日足りない
+                            "94": {"kind": "smuggle", "area": "", "day": 10, "limit": 120},   # 期限に届く
+                            "95": {"kind": "smuggle", "area": "", "day": 11, "limit": 120},   # 1日足りない
                             "92": {"kind": "smuggle", "area": "", "day": 100},       # 受けている最中
                             "93": {"kind": "smuggle", "area": ""}}                    # 版3までの控え（作った日が無い）
 app.world.quests = {qid: types.SimpleNamespace(id=qid, quest_title="仕事" + qid, config={"status": "incomplete"})
-                    for qid in ("90", "91", "92", "93")}
+                    for qid in ("90", "91", "92", "93", "94", "95")}
 app.save_data_dict["quests"] = {qid: {"id": qid} for qid in app.world.quests}
 app.world.days_elapsed = 130
 app.current_quest_data = {"id": "92"}
@@ -330,9 +332,11 @@ ui.quest_of = lambda a, qid: a.world.quests.get(str(qid))
 try:
     days_after()
     jobs = common._store()["worlds"].load(key)["underworld"]
-    check("{} 日経った仕事は世界から片付け、控えからも外す".format(office.DEADLINE_DAYS),
+    check("{} 日経った仕事は世界から片付け、控えからも外す".format(office.OLD_DEADLINE_DAYS),
           "90" not in jobs and "90" not in app.world.quests and "90" not in app.save_data_dict["quests"],
           (sorted(jobs), sorted(app.world.quests)))
+    check("期限の控えがある仕事は、その日数で見る", "94" not in jobs and "95" in jobs, sorted(jobs))
+    jobs.pop("95")
     check("期限に届いていない仕事は残る", "91" in jobs and "91" in app.world.quests, sorted(jobs))
     check("受けている最中の仕事は取り下げない", "92" in jobs and "92" in app.world.quests, sorted(jobs))
     check("作った日の無い控えは、見た日を作った日にする", jobs.get("93", {}).get("day") == 130, jobs.get("93"))

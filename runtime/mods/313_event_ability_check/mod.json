@@ -80,7 +80,7 @@
       },
       "note": {
         "ja": "0 なら、低い能力値でも素のゲームより不利にはならない。1以上にすると、基準を下回るぶんが同じ幅で下がる",
-        "en": "0 keeps low scores from ever being worse than vanilla"
+        "en": "0 keeps low scores from ever being worse than vanilla. At 1 or more, scores below the baseline lower it by the same steps"
       }
     },
     "FLAT_BONUS": {

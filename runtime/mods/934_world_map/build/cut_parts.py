@@ -20,7 +20,7 @@ import catalog  # noqa: E402
 
 #: 背景の色。桃色や紫のネオンがある絵は、緑の背景で描く。
 KEYS = {"magenta": np.array((253, 1, 252), np.float32), "green": np.array((1, 253, 1), np.float32)}
-TOWN_WIDTH = 350            # 地図で使う最大の幅（都市 335）より少し大きく
+TOWN_WIDTH = 350            # 地図で使う最大の幅（`layout.WIDTHS` の都市）より大きく
 COLORS = 255
 #: 桃色の物が描かれていないシート（煙に背景の色が混ざった所を、灰色に戻してよい）。`(シート, 番号)` は1つだけの指定。
 NO_PINK = {"medieval", "medievalrow", "steam", "frontier", "frontier_alt", "urban", "ruin", "postapoc", "dark", "darkland",

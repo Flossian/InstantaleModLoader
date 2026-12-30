@@ -7,8 +7,8 @@
     "ja": "街の出来事"
   },
   "description": {
-    "en": "Bandits, epidemics and other troubles, or good events such as festivals and harvests, happen in towns as days pass. Troubles worsen in two stages and finally settle; a quest on that town's board solves them. Good events need no quest and run their own stages. Prices, conversations and scene narration reflect the situation; the mods button at the bottom left opens an overview. More kinds can be added as files",
-    "ja": "日数が進むと、各地の街に盗賊や疫病などの困り事や、祝祭や豊作などの良い出来事が起きる。困り事は放っておくと 兆し → 悪化 → 深刻 と進んで最後は自然に収まり、その街の掲示板の依頼で片付けられる。良い出来事は依頼が出ず、出来事ごとの段階を進んで収まる。値段・会話・情景描写に街の様子が出る。画面左下の MOD 用のボタンから各地の出来事の一覧を見られる。出来事はファイルで足せる"
+    "en": "Bandits, epidemics and other troubles, or good events such as festivals and harvests, happen in towns as days pass. Troubles worsen in two stages and finally settle; a quest on that town's board solves them. As they worsen, townspeople come and ask you for help. Good events need no quest and run their own stages. Prices, conversations and scene narration reflect the situation; the mods button at the bottom left opens an overview. More kinds can be added as files",
+    "ja": "日数が進むと、各地の街に盗賊や疫病などの困り事や、祝祭や豊作などの良い出来事が起きる。困り事は放っておくと 兆し → 悪化 → 深刻 と進んで最後は自然に収まり、その街の掲示板の依頼で片付けられる。悪化すると、街の人が解決を頼みに来る。良い出来事は依頼が出ず、出来事ごとの段階を進んで収まる。値段・会話・情景描写に街の様子が出る。画面左下の MOD 用のボタンから各地の出来事の一覧を見られる。出来事はファイルで足せる"
   },
   "version": "10",
   "author": "R01/Flossian",
@@ -26,7 +26,7 @@
       "en": "Town incidents settings and status"
     },
     "note": {
-      "ja": "設定を役割ごとのタブ（起こり方・進み方・値段と文章・一覧・出来事の種類）に分け、一覧のタブに見本を出す。記録のタブで出来事の記録を読み、消せる",
+      "ja": "設定を役割ごとのタブ（起こり方・進み方・値段と文章・頼みごと・一覧・出来事の種類）に分け、一覧のタブに見本を出す。記録のタブで出来事の記録を読み、消せる",
       "en": "Settings split into tabs with a preview of the overview window. The status tab shows (and can delete) the records"
     }
   },
@@ -222,7 +222,7 @@
       },
       "note": {
         "ja": "街の様子の1行のあとに、ギルドで依頼が出ているかもしれないと添える。依頼が掲示板に出た後と、依頼の出ない良い出来事には添えない。「街に着いたときに様子を知らせる」が OFF なら出ない",
-        "en": "Adds a line pointing to the town's guild until the quest is on its board"
+        "en": "Adds a line pointing to the town's guild until the quest is on its board. Not for good events, and not when the arrival notice is off"
       }
     },
     "SHOP_NOTICE": {
@@ -315,7 +315,7 @@
       },
       "note": {
         "ja": "「宿代 +50%」のように数字で出すか、「宿代が値上がり」のように言葉で出すか、出さないか。「値段への影響の大きさ」を掛けた後の値で出す",
-        "en": "Show each incident's price effects as numbers, in words, or not at all"
+        "en": "Show each incident's price effects as numbers, in words, or not at all. Shown after the price effect scale is applied"
       }
     },
     "DISABLED_KINDS": {

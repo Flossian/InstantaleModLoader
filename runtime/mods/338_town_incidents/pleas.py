@@ -107,6 +107,12 @@ def install(env):
             event = incidents.live_in(env.ledger(app)[1], env.here_id(app))
             return dict(event) if event is not None else None
 
+    def solved(app, event):
+        """出来事の依頼がもう片付いているか（出来事が終わるのは次の日数送りなど）。"""
+        quest = event.get("quest")
+        return bool(quest) and (env.quest_status(app, quest) == ui.QUEST_COMPLETED
+                                or quest_claims.claim_of(app, quest, quest_claims.DONE) is not None)
+
     def who_asks(app):
         """いまいる施設の主が頼みに来るなら `{"event", "npc", "role", "facility"}`。来なければ None。"""
         facility = ui.current_facility(app)
@@ -116,13 +122,13 @@ def install(env):
         event = live_event(app)
         if not incidents.may_plead(event):
             return None
-        quest = event.get("quest")
-        if quest and (env.quest_status(app, quest) == ui.QUEST_COMPLETED
-                      or quest_claims.claim_of(app, quest, quest_claims.DONE) is not None):
-            return None                             # もう片付いた（出来事が終わるのは次の日数送りなど）
+        if solved(app, event):
+            return None
         npc_id, _character = speaker(app, facility)
         if npc_id is None or incidents.refused(event, npc_id):
             return None
+        if quest_clients.held(app, npc_id, ignore=OWNER)[0]:
+            return None                             # ほかの頼みごとの返事を待っている。同じ会話に2つの用件を並べない
         role = incidents.plea_role(event, kind, present_types(app), party=env.cfg.ASK_PARTY, town=env.cfg.ASK_TOWN)
         if role is None:
             return None
@@ -223,14 +229,16 @@ def install(env):
         return None
 
     # ---------------------------------------------------- 引き受ける・断る
+    memory = {"making": False}                      # 引き受けて、依頼を作らせている最中か
+
     def offer(app, view):
         """頼んできた人物との会話に出す2つの選択肢（窓口 `choices` の `offer`）。答えを待っていなければ None。"""
         npc_id = getattr(view, "partner", None)
-        if npc_id is None or confinement.why(app)[0]:
+        if npc_id is None or memory["making"] or confinement.why(app)[0]:
             return None
-        with worlds.lock:
-            if incidents.open_plea(incidents.live_in(env.ledger(app)[1], env.here_id(app)), npc_id) is None:
-                return None
+        event = live_event(app)
+        if incidents.open_plea(event, npc_id) is None or solved(app, event):
+            return None
         place = choices.before("ConversationEndManager")
 
         def button(label, handler):
@@ -244,16 +252,28 @@ def install(env):
     def waiting(app, npc_id):
         """答えを待っている出来事の写し。もう待っていなければ None（選択肢を組み直す）。"""
         event = live_event(app)
-        if incidents.open_plea(event, npc_id) is not None:
+        if incidents.open_plea(event, npc_id) is not None and not solved(app, event):
             return event
         write("plea: {} is not waiting for an answer any more".format(npc_id))
-        choices.repaint(app)
         return None
 
     def accept(app, npc_id):
+        with worlds.lock:
+            if memory["making"]:
+                return                              # 続けて押された。先の1回が終わらせる
+            memory["making"] = True
+        try:
+            same_save = take(app, npc_id)
+        finally:
+            memory["making"] = False
+        if same_save:
+            choices.repaint(app)
+
+    def take(app, npc_id):
+        """頼みを引き受ける。依頼を待つ間に別のセーブが開かれたら False。"""
         event = waiting(app, npc_id)
         if event is None:
-            return
+            return True
         changed = state.other_save(app)
         name = ui.character_name(app, npc_id, limit=None)
         screen.say(app, t(TAKEN_TEXT, name=name))
@@ -264,7 +284,7 @@ def install(env):
             quest_id = env.make_quest(app, event["id"])
             if changed():
                 screen.busy_leave(app)
-                return
+                return False
             screen.busy_off(app)
         with worlds.lock:
             key, bucket = env.ledger(app)
@@ -277,9 +297,11 @@ def install(env):
             quest_id, "made" if made else "already on the board") if taken else "no quest"))
         text = t(READY_TEXT, title=quest_title(app, quest_id) or t(UNTITLED), guild=env.guild_name(app)) if taken else t(FAILED_TEXT)
         screen.when_idle(app, lambda: screen.say(app, text), cancel_if=changed, proceed_on_timeout=True, tag="plea")
-        choices.repaint(app)
+        return True
 
     def decline(app, npc_id):
+        if memory["making"]:
+            return
         with worlds.lock:
             key, bucket = env.ledger(app)
             row = incidents.open_plea(incidents.live_in(bucket, env.here_id(app)), npc_id)

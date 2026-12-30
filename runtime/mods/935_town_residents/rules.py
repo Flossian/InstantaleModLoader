@@ -28,12 +28,18 @@ DRAFTS_MAX = 120
 ROLE_ENDINGS = ("住民", "住人", "村人", "町人", "老人", "老婆", "老女", "老爺", "子供", "子ども", "たち",
                 "者達", "人達", "供達", "少年", "少女", "若者", "商人", "旅人", "職人", "番人", "農夫", "漁師",
                 "の男", "の女", "い男", "い女", "の手", "り手", "い手", "の役", "り役", "の係", "り係", "親子", "夫婦",
-                "使い", "見習い", "狩人", "売り", "掘り", "守り", "の娘", "の息子")
+                "使い", "見習い", "狩人", "売り", "掘り", "守り", "の娘", "の息子", "青年", "門番", "女将", "農婦",
+                "未亡人", "紳士", "婦人", "物乞い", "羊飼い", "詩人", "母親", "父親", "パン屋", "の主人", "の店主")
+#: 英語の呼び方に使う語。名前の語が全部これなら、固有の名前が無い（"Village Elder"、"Old Fisherman"。"Old Tom" は残る）。
+ROLE_WORDS = frozenset("""old young elderly aged little blind lonely retired wandering local village town city market of the
+    man woman men women boy girl child children elder widow widower mother father couple villager villagers resident residents
+    townsfolk traveler traveller beggar guard gatekeeper fisherman fisherwoman farmer shepherd merchant peddler innkeeper
+    craftsman artisan apprentice minstrel bard miner baker""".split())
 #: 名前の後ろに付いた読み仮名など（「潮見 凪（しおみ なぎ）」）。
 NAME_NOTE = re.compile(r"\s*[（(][^（）()]*[）)]\s*$")
 NAMELESS = ("無名", "名も無", "名もな", "名無し", "unnamed", "nameless")
 #: カタカナの名前の後ろに付いた呼び方（「ヨハン老人」）は、名前があるとみなす。
-NAMED_ROLE = re.compile(r"[ァ-ヶー・]{2,}(?:老人|老婆|老女|老爺|少年|少女|商人|職人|農夫|漁師|夫婦)")
+NAMED_ROLE = re.compile(r"[ァ-ヶー・]{2,}(?:老人|老婆|老女|老爺|少年|少女|青年|商人|職人|農夫|農婦|漁師|門番|羊飼い|詩人|婦人|夫婦)")
 ARTICLES = ("a ", "an ", "the ", "some ")
 
 
@@ -43,7 +49,7 @@ def has_own_name(name):
     if not text:
         return False
     low = text.lower()
-    if any(word in low for word in NAMELESS) or low.startswith(ARTICLES):
+    if any(word in low for word in NAMELESS) or low.startswith(ARTICLES) or set(low.split()) <= ROLE_WORDS:
         return False
     return bool(NAMED_ROLE.fullmatch(text)) or not text.endswith(ROLE_ENDINGS)
 

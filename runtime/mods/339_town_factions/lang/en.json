@@ -164,6 +164,8 @@
   "指名依頼": "Commission",
   "依頼主": "Client",
   "相手": "Target",
+  "この土地で力を持つ勢力の一つ": "one of the powers of this land",
+  "どの勢力も治めていない街": "towns no faction holds",
   "主人公に頼みたいことがある（{towns}のギルドの掲示板）": "Has something to ask of you (guild board in {towns})",
   "{town}の掲示板に、指名の依頼「{title}」を出している（あと{days}日）": "Has a commission, \"{title}\", on the board in {town} ({days} days left)",
   "この勢力と争っていない街": "towns not at odds with this faction"

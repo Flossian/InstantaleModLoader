@@ -968,9 +968,9 @@ del ASKED[:]
 ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 10)
 book = ledger_of(app)
 check("片付けた出来事の街の勢力が上がる", book["standing"]["f2"]["score"] == before + 10, book["standing"])
-check("出来事の来歴に街と出来事の名前と理由", book["history"][-2]["kind"] == "incident"
-      and book["history"][-2]["incident"] == "街の盗賊の横行" and book["history"][-1]["kind"] == "echo"
-      and book["history"][-2]["reason"] == "治める村の盗賊が居なくなった",
+check("出来事の来歴に街と出来事の名前と理由。もう -81 以下の勢力へは響かない", book["history"][-1]["kind"] == "incident"
+      and book["history"][-1]["incident"] == "街の盗賊の横行" and book["history"][-2]["day"] < book["history"][-1]["day"]
+      and book["history"][-1]["reason"] == "治める村の盗賊が居なくなった",
       book["history"][-2:])
 check("終わった出来事を数えた印に残す（進行中は残さない）",
       book["trend"]["incidents"] == {"1": "player", "3": "natural"}, book["trend"]["incidents"])
@@ -1011,10 +1011,16 @@ ANSWERS[module.MANAGER_TREND] = {"happened": "false", "a": "", "b": "", "directi
                                  "rumor": "", "reason": ""}
 ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
 check("何も起きない回", len(ledger_of(app)["events"]) == 1 and ledger_of(app)["trend"]["last_day"] == 343)
+kept_told = ledger_of(app)["trend"]["told"]
+ANSWERS[module.MANAGER_TREND] = None
+ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 30)
+check("答えが無かった回は、材料を集める起点を進めない", (ledger_of(app)["trend"]["last_day"], ledger_of(app)["trend"]["since"]) == (373, 343)
+      and ledger_of(app)["trend"]["told"] == kept_told, ledger_of(app)["trend"])
 ANSWERS[module.MANAGER_TREND] = {"happened": "遺跡の扱いをめぐって口論になったが、最後は握手して別れた。",
                                  "a": "灰の結社", "b": "白の教団", "direction": "+1",
                                  "rumor": "灰の結社と白の教団が握手したらしい", "reason": "x"}
 ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 30)
+check("答えが来たら、起点の控えは要らない", "since" not in ledger_of(app)["trend"], ledger_of(app)["trend"])
 check("happened に出来事の文を書いた答えも起きた回として読む", len(ledger_of(app)["events"]) == 2
       and ledger_of(app)["events"][-1]["rumor"].startswith("灰の結社と白の教団"), ledger_of(app)["events"])
 
@@ -2107,6 +2113,10 @@ check("自分の判定が付いた勢力へは響きを重ねない", rules.plan
 check("下がるのは敵対が外れなくなる線の手前まで", rules.plan_incident(
     dict(RIVALS, standing={"f1": {"score": -75}}), "f1", -1, 10, {}) == [("f1", -75, -80, "incident")])
 
+check("響きも、敵対が外れなくなる線の手前まで", rules.plan_incident(
+    dict(RIVALS, standing={"f1": {"score": -79}, "f2": {"score": 0}}), "f2", 1, 10, {})
+    == [("f2", 0, 10, "incident"), ("f1", -79, -80, "echo")])
+
 print("[材料] 片付けた依頼")
 SOLVED = {"id": 7, "area": "1", "area_name": "東の村", "kind": "hoarding", "stage": 2, "status": "ended",
           "end_by": "player", "quest": "60",
@@ -2309,6 +2319,12 @@ board.declare_kept_off("test_underworld", ctx, lambda _app: ["70"])
 finish(BOARD_QUEST)
 check("掲示板に出さない依頼（裏の仕事）は数えない", quest_asked() == count, quest_asked())
 board.withdraw("test_underworld")
+board.declare_kept_off("test_favor", ctx, lambda _app: ["70"], secret=False)
+finish(BOARD_QUEST)
+check("掲示板に出さなくても、知られてよい依頼（個人の頼み）は数える", quest_asked() == count + 1, quest_asked())
+board.withdraw("test_favor")
+forget_judged()
+before, count = scores(), quest_asked()
 incidents_path = os.path.join(STATE_DIR, "town_incidents", module._store()["worlds"].playthrough(app) + ".json")
 os.makedirs(os.path.dirname(incidents_path), exist_ok=True)
 put_events(dict(SOLVED, quest="70"))
@@ -2456,6 +2472,9 @@ check("よその勢力を相手にした分だけ、情勢の材料に入る", m
 told = material.commissions_since(fought, 20, {"strike": "拠点の襲撃"})
 check("情勢が動いた後の同じ日に果たした分は次の材料に入り、前に入れた分は重ねない", len(told) == 1
       and material.commissions_since(fought, 20, {"strike": "拠点の襲撃"}, told) == [], told)
+check("待つ間に果たして材料に入った分は、後の日でも重ねない", material.commissions_since(fought, 15, {"strike": "拠点の襲撃"}, told) == [])
+bare = commission.brief_text(book_of(), "f3", commission.KIND_BY_KEY["traitor"], None, "ja")
+check("種類も説明も無い勢力の紹介", "工房は、この土地で力を持つ勢力の一つ。" in bare or "工房はこの土地で力を持つ勢力の一つ。" in bare, bare)
 same_day = {"events": [dict(INCIDENTS["events"][0], ended=100)]}
 line = material.incidents_since(same_day, 90, towns)
 check("街の出来事も同じ（前の材料の控えが無い台帳では、その日の分を入れない）", len(line) == 1
@@ -2583,7 +2602,7 @@ check("貼り出された知らせ", app.texts[-1] == "掲示板に、灰の結�
 check("もう一度開いても重ねない", open_board() == "board" and len(briefs) == 1)
 check("主人公だけの依頼として窓口に置く", quest_claims.reserved(app) == {"81"})
 told = board.notes(app, "81")
-check("掲示板の事情：種類・相手・動く評価・日数", told["kind"].startswith("指名依頼：") and told["days"] == commission.DEADLINE_DAYS
+check("掲示板の事情：種類・相手・動く評価・日数", told["kind"].startswith("指名依頼：") and told["days"] == durations.quest_deadline_days(app)
       and [r for r in told["rows"] if r[2]] == [("灰の結社の評価", "+10", "gain"), ("白の教団の評価", "-10", "loss")]
       and ("相手", "白の教団", None) in told["rows"], told)
 check("ほかの依頼には何も添えない", board.notes(app, "82")["rows"] == [])
@@ -2630,10 +2649,15 @@ pass_days(30)
 check("間隔が空くと、次の指名が来たことを街に居ても知らせる", len([x for x in app.texts if "頼みたいことがある" in x]) == 2, app.texts)
 open_board()
 check("次の依頼を作らせる", comm_rows()[-1] == ("82", rules.OPEN) and len(briefs) == 2, comm_rows())
+row = ledger_of(app)["commissions"][-1]
+limit = row["limit"]
+check("期限は、宿泊1回に3分の1の余裕を足した日数で、作ったときに控える", limit == durations.quest_deadline_days(app) >= 120, row)
+pass_days(limit - 1)
+check("期限の前日までは取り下げない", comm_rows()[-1] == ("82", rules.OPEN) and "82" in app.world.quests)
 app.current_quest_data = app.world.quests["82"]
 real_current = ui.current_quest_id
 ui.current_quest_id = lambda app_: "82"
-pass_days(30)
+pass_days(1)
 check("受けている最中は、期限を過ぎても取り下げない", comm_rows()[-1] == ("82", rules.OPEN) and "82" in app.world.quests)
 ui.current_quest_id = real_current
 app.current_quest_data = None

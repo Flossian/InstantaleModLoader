@@ -96,7 +96,7 @@ def read_answer(answer, limits):
                             collapse=True) if isinstance(value, str) else ""
         if not text:
             return None
-        out[name] = text.rstrip("。")
+        out[name] = text.rstrip("。. ")          # 差し込む文が句点を付ける（英語の答えはピリオドで終わる）
     return out
 
 
@@ -115,7 +115,7 @@ def ask(bucket, row, day):
     row["status"], row["asked"] = ASKED, day
     bucket["last"] = day
     old = [one for one in bucket["rows"] if one["status"] in (DONE, REFUSED)]
-    for one in old[:max(0, len(bucket["rows"]) - MAX_ROWS)]:
+    for one in old[:max(0, len(old) - MAX_ROWS)]:
         bucket["rows"].remove(one)
 
 
@@ -129,6 +129,12 @@ def lose_quest(row):
     row["status"] = ASKED
     for key in ("taken", "quest", "title", "area", "town"):
         row.pop(key, None)
+
+
+def reopen(row):
+    """片付けたはずの依頼が、まだ片付いていない。引き受けたところへ戻す。"""
+    row["status"] = TAKEN
+    row.pop("ended", None)
 
 
 def rewind(bucket, day):
@@ -145,8 +151,7 @@ def rewind(bucket, day):
         if later(row, "day"):
             continue
         if row["status"] == DONE and later(row, "ended"):
-            row["status"] = TAKEN
-            row.pop("ended")
+            reopen(row)
         if row["status"] == REFUSED and later(row, "refused"):
             row["status"] = ASKED
             row.pop("refused")

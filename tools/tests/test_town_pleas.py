@@ -515,8 +515,10 @@ module, ctx, app, event = fresh()
 enter(app, "102")
 press_again = []
 stale = provider(module)(app, choices.View(app, app.buttons))
-DisplayQuestChoice.during = lambda: press_again or (press_again.append(1), stale[0].on_press(app))
+DisplayQuestChoice.during = lambda: press_again or (press_again.append(labels(module, app)), stale[0].on_press(app), stale[1].on_press(app))
 stale[0].on_press(app)
+check("その間は選択肢を出さず、待機表示を解かず、失敗とも断ったとも出さない", press_again == [[]] and BUSY == ["on", "off"]
+      and len(app.texts) == 2, (press_again, BUSY, app.texts))
 check("作っている間にもう一度押されても、依頼は1つ", app.next_quest == 51 and event["quest"] == "50", app.next_quest)
 DisplayQuestChoice.during = None
 stale[1].on_press(app)
@@ -588,6 +590,21 @@ check("また声をかけてくる", enter(app, "102") == "12")
 press(module, app, ACCEPT)
 settle(Obj(app=app))
 check("依頼があれば、引き受けたまま", rules.taken_of(event) is not None)
+app.world.quests[str(event["quest"])].quest_title = "関係の無い猫探し"
+settle(Obj(app=app))
+check("同じ id が別の依頼に振られていれば、自分の依頼とみなさない", event["quest"] is None and rules.taken_of(event) is None, event)
+app.hang_up()
+check("その依頼を頼まず、新しく頼む", enter(app, "102") == "12" and "猫探し" not in app.opened[-1][1], app.opened[-1])
+event["quest"] = "50"
+quest_claims.declare("354_test", ctx, lambda _app: [{"quest": "50", "state": quest_claims.DONE, "by": "赤毛"}])
+app.world.quests["50"] = Obj(id="50", quest_title="x", config={"status": "incomplete"})
+check("ほかの冒険者が片付けた後は、選択肢を出さない", labels(module, app) == [], labels(module, app))
+quest_claims.withdraw("354_test")
+module, ctx, app, event = fresh()
+quest_clients.hold("936_test", ctx, lambda _app, npc_id: "a personal request" if npc_id == "12" else None)
+check("ほかの頼みごとの返事を待っている人は、頼みに来ない", enter(app, "102") is None and rules.may_plead(event))
+quest_clients.withdraw_hold("936_test")
+check("済めば頼みに来る", enter(app, "102") == "12")
 check("エラーなし", not ctx.errors, ctx.errors)
 shutil.rmtree(STATE_DIR, ignore_errors=True)
 

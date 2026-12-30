@@ -20,7 +20,7 @@
 |---|---|
 | `call.obj` | マネージャ |
 | `call.app` | マネージャの `app`。無ければ `ui.find_app()` |
-| `call.months` | ゲームに渡った月数（int）。読めなければ None。部屋選びが渡すのは常に 1（GAME.md §2.17） |
+| `call.months` | ゲームに渡った月数（int）。読めなければ None。315 が週単位にしているときは 1（GAME.md §2.17） |
 | `call.quality` | 部屋の種類（`'kennel'` / `'bunk'` / `'private_room'` / `'luxury_suite'` などの文字列）。読めなければ None |
 | `call.choice_text` | `execute` の引数（押したボタンの文言）。読めなければ None |
 

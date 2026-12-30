@@ -11,6 +11,12 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
                                      fn(app, npc_id) -> その相手の上限（数）/ None（口を出さない）
     好感度を上げる側（上げる直前）   value, by = talk_affinity.ceiling(app, npc_id, 自分の上限)
 
+MOD の人物（店の主など）は、好感度を上げる側の対象に入らない。動かしてよい人物を持つ MOD は、それを知らせる。
+
+    対象に入れる側（apply() の中）   talk_affinity.include(owner, ctx, fn)
+                                     fn(app, npc_id) -> 会話で好感度を動かしてよい MOD の人物なら真
+    好感度を動かす側                 talk_affinity.included(app, npc_id)
+
 `ceiling` は自分の上限と、口を出した MOD の上限のうち**いちばん低いもの**を返す（`by` はそれを決めた持ち主。
 自分の上限のままなら None）。
 上限は狭めるだけで、広げることはできない。
@@ -32,7 +38,7 @@ STORE_ATTR = "_instantale_talk_affinity"
 
 
 def _store():
-    return state.process_store(STORE_ATTR, {"limits": {}, "errors": []})
+    return state.process_store(STORE_ATTR, {"limits": {}, "includes": {}, "errors": []})
 
 
 def limit(owner, ctx, fn):
@@ -42,7 +48,23 @@ def limit(owner, ctx, fn):
 
 def withdraw(owner):
     """登録を下げる。"""
-    _store()["limits"].pop(str(owner), None)
+    for kind in ("limits", "includes"):
+        _store()[kind].pop(str(owner), None)
+
+
+def include(owner, ctx, fn):
+    """`owner` の人物のうち、会話で好感度を動かしてよい相手かを答える関数を登録する。同じ持ち主の登録は差し替える。"""
+    window_put(_store()["includes"], owner, (ctx, fn))
+
+
+def included(app, npc_id):
+    """会話で好感度を動かしてよいと知らされた、MOD の人物か。"""
+    store = _store()
+    for owner, (_ctx, fn) in window_entries(store["includes"]):
+        ok, got = window_call(store, owner, fn, app, str(npc_id))
+        if ok and got:
+            return True
+    return False
 
 
 def ceiling(app, npc_id, default):
@@ -67,4 +89,4 @@ def owners():
 
 def reset():
     """全部忘れる（検査用）。"""
-    setattr(sys, STORE_ATTR, {"limits": {}, "errors": []})
+    setattr(sys, STORE_ATTR, {"limits": {}, "includes": {}, "errors": []})

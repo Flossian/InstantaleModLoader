@@ -10,7 +10,9 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
 
     隠す側（apply() の中）   board.declare_kept_off(owner, ctx, fn)
                              fn(app) -> 依頼の id の並び（掲示板に出さない依頼）
+                             board.declare_kept_off(owner, ctx, fn, secret=False)   # 主人公がやったと知られてよい依頼
     読む側                   ids = board.kept_off(app)        # 文字列の id の集合。誰も置いていなければ空
+                             ids = board.secret(app)          # そのうち、誰がやったか知られない依頼（裏の仕事など）
 
 登録は持ち主ごとに1つ（同じ持ち主の登録は差し替える）。
 登録した ctx が用済み（`ctx.superseded()`）になった登録は数えない（`wanted` と同じ）。
@@ -59,30 +61,48 @@ STORE_ATTR = "_instantale_board"
 
 
 def _empty():
-    return {"kept_off": {}, "notes": {}, "story_notes": {}, "listings": {}, "errors": []}
+    return {"kept_off": {}, "open": {}, "notes": {}, "story_notes": {}, "listings": {}, "errors": []}
 
 
 def _store():
     return state.process_store(STORE_ATTR, _empty())
 
 
-def declare_kept_off(owner, ctx, fn):
-    """`owner` が掲示板に出さない依頼の id を返す関数を登録する。同じ持ち主の登録は差し替える（新しい登録として後ろへ）。"""
-    window_put(_store()["kept_off"], owner, (ctx, fn))
+def declare_kept_off(owner, ctx, fn, secret=True):
+    """`owner` が掲示板に出さない依頼の id を返す関数を登録する。同じ持ち主の登録は差し替える（新しい登録として後ろへ）。
+
+    `secret=False` は、個人の頼みのように、主人公がやったと知られてよい依頼。
+    """
+    store = _store()
+    window_put(store["kept_off"], owner, (ctx, fn))
+    store["open"].pop(str(owner), None)
+    if not secret:
+        store["open"][str(owner)] = True
 
 
 def withdraw(owner):
     """登録を下げる（掲示板に出さない依頼・事情・一覧のどれも）。"""
     store = _store()
-    for kind in ("kept_off", "notes", "story_notes", "listings"):
+    for kind in ("kept_off", "open", "notes", "story_notes", "listings"):
         store[kind].pop(str(owner), None)
 
 
 def kept_off(app):
     """掲示板に出さない依頼の id（文字列）の集合。誰も置いていなければ空。"""
+    return _kept_off(app, ())
+
+
+def secret(app):
+    """掲示板に出さない依頼のうち、誰がやったか知られない依頼の id（文字列）の集合。"""
+    return _kept_off(app, _store()["open"])
+
+
+def _kept_off(app, skip):
     store = _store()
     found = set()
     for owner, (_ctx, fn) in window_entries(store["kept_off"]):
+        if owner in skip:
+            continue
         ok, got = window_call(store, owner, fn, app)
         if not ok:
             continue

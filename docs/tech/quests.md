@@ -20,8 +20,9 @@
 確認しないと、隠した依頼まで処理の対象になる。
 
 ```python
-board.declare_kept_off(owner, ctx, fn)   # 隠す側。fn(app) -> 掲示板に表示しない依頼の id のリスト
+board.declare_kept_off(owner, ctx, fn, secret=True)   # 隠す側。fn(app) -> 掲示板に表示しない依頼の id のリスト
 board.kept_off(app)                      # 参照側。文字列の id の集合（無ければ空）
+board.secret(app)                        # 参照側。`kept_off` のうち、実行者を伏せる依頼の id の集合
 
 board.declare_notes(owner, ctx, fn, story=False)   # 付加情報を登録する側。fn(app, quest_id) -> 付加情報の辞書 / None
 board.notes(app, quest_id, story=False)            # 参照側。全 MOD の付加情報を統合した辞書
@@ -48,6 +49,7 @@ board.fee(reward, pct)                   # 両側。報酬から `pct`（%）で
 `press(app)` は登録した側の状態を切り替えるだけなので、参照側は押下の後に `notes` を呼び直して再描画する。
 
 - 参照側は、`kept_off` の依頼を対象に選ばない・自分で隠さない・未完了の件数から差し引かない。隠す処理と件数の調整は登録した MOD が実装しているので、参照側でも差し引くと二重になる
+- 主人公が実行者だと知られてよい依頼（`936_` の個人の頼み）は、`secret=False` で登録する。`339_` は `secret` の依頼だけを、勢力の評価の対象から除外する
 - 差し引く額は、登録側と参照側の両方が `board.fee` で計算する。画面に表示する額と実際に差し引く額が一致する
 - ストーリーの依頼は id が街の依頼と重複する（GAME.md [§2.9.1](../game/quest.md#291-データの置き場所)）。`story=True` を指定して別に登録し、参照も別に呼び出す。両方の付加情報を返す MOD は2回登録する
 - 完了した依頼を `kept_off` に含めてもよい。`301_` は、掲示板に表示しない依頼の噂を、実行者を伏せた文で生成する
@@ -92,7 +94,7 @@ row = quest_clients.client_of(app, quest_id)   # その依頼の行。無けれ�
 quest_clients.decline(owner, ctx, fn)       # 依頼人にできないキャラクターを登録する側。fn(app, npc_id) -> 理由の文字列 / None
 why, by = quest_clients.declined(app, npc_id)  # 参照側。理由を返す登録が無ければ (None, None)
 quest_clients.hold(owner, ctx, fn)          # 会話から別の依頼を作成させないキャラクターを登録する側。fn(app, npc_id) -> 理由の文字列 / None
-why, by = quest_clients.held(app, npc_id)   # 参照側。理由を返す登録が無ければ (None, None)
+why, by = quest_clients.held(app, npc_id)   # 参照側。理由を返す登録が無ければ (None, None)。ignore=OWNER で自分の登録を除外する
 ```
 
 - 依頼とキャラクターの id は文字列に統一される。`quest` の無い行と、`npc_id` も `npc_name` も無い行は破棄する

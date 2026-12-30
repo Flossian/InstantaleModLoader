@@ -7,7 +7,8 @@
    裏で事情を1つ書かせる（`write_request`）。きっかけと敵の種類は抽選で決めて渡す
 2. 書き上がると、その人がまだ近くに居ればその場で、離れていれば次に会ったときに話しかけてくる（ローダの `approach`）
 3. 「頼みを引き受ける」で、事情を添えてゲームに依頼を1つ作らせ（`quest_generation`）、会話を閉じて受注画面を開く
-4. 依頼はギルドの掲示板には出さず（`board`）、その人との会話の「依頼を受ける」から何度でも開ける。
+4. 依頼はギルドの掲示板には出さず（`board`）、その人との会話の「頼まれた依頼を受ける」から何度でも開ける。
+   その人に会えなくなったら（死んだ・よその街へ移ったなど）、掲示板に出す（`can_meet`）
    片付けた後は普通の依頼と同じ扱いに戻す（街の噂になる）
 
 事情のプロンプトに、禁止する言葉や例・過去の頼みの一覧を書かない。
@@ -16,7 +17,7 @@
 import random
 
 from instantale_modloader import (absences, approach, arrivals, board, choices, confinement, frames, i18n, jobs, llm,
-                                  modnpc, npcs, quest_clients, quest_generation, showdown, state as loader_state, ui)
+                                  modnpc, npcs, quest_claims, quest_clients, quest_generation, showdown, state as loader_state, ui)
 
 from . import rules
 
@@ -46,7 +47,7 @@ _RNG = random.Random()
 # ---- 画面の文 ----------------------------------------------------------------
 ACCEPT_LABEL = i18n.mark("頼みを引き受ける")
 DECLINE_LABEL = i18n.mark("頼みを断る")
-OPEN_LABEL = i18n.mark("依頼を受ける（話を切り上げる）")
+OPEN_LABEL = i18n.mark("頼まれた依頼を受ける（話を終える）")
 TAKEN_TEXT = i18n.mark("{name}の頼みを引き受けた。")
 READY_TEXT = i18n.mark("「{title}」の話がまとまった。")
 FAILED_TEXT = i18n.mark("話がまとまらなかった。もう一度引き受ければ、まとめ直す。")
@@ -152,6 +153,12 @@ def apply(ctx):
                     write("request: {} {!r} is done (quest {})".format(row["npc"], row["name"], row["quest"]))
                     row["status"], row["ended"] = rules.DONE, day
                     changed = True
+            for row in rules.rows_of(bucket, rules.DONE):
+                # 片付けた日の、片付ける前のセーブを開いた（日付では見分けられない）
+                if ui.quest_status(quest_of(app, row)) not in (None, ui.QUEST_COMPLETED):
+                    write("request: quest {} of {} is open again (older save)".format(row.get("quest"), row["npc"]))
+                    rules.reopen(row)
+                    changed = True
         if changed:
             save(key, bucket)
         elif key not in views:
@@ -182,6 +189,30 @@ def apply(ctx):
     def party_ids(app):
         return {str(member) for member in ui.party_member_ids(app)} - {"player"}
 
+    def can_meet(app, row):
+        """頼んだ人に、依頼の街で会えるか。会えない間は、依頼を掲示板に出す。"""
+        npc_id = row["npc"]
+        character = ui.character_of(app, npc_id)
+        if modnpc.is_hidden(app):
+            return True                             # 保存の最中で、居場所が読めない
+        if character is None or npcs.is_dead(character):
+            return False
+        if npc_id in party_ids(app):
+            return True
+        area = (ui.world_areas(app) or {}).get(str(row.get("area")))
+        if area is None:
+            return True
+        if absences.is_away(app, npc_id):
+            return False
+        for node in ui.nodes_of(area):
+            for facility in ui.facilities_of(node).values():
+                present = getattr(facility, "characters", None)
+                listed = {str(one) for one in (present if isinstance(present, (list, tuple)) else ())}
+                if (npc_id in listed or ui.facility_owner(app, facility)[0] == npc_id) \
+                        and approach.is_at(character, facility):
+                    return True
+        return False
+
     def people_here(app, facility):
         """いま話せる人物の id。施設に居る人と、同行中の仲間。"""
         owner_id, _owner = ui.facility_owner(app, facility)
@@ -201,7 +232,8 @@ def apply(ctx):
         character = ui.character_of(app, npc_id)
         row = npcs.player_row(character) or {}
         return (rules.is_close(row.get("conversation_count"), npcs.affinity_value(character))
-                and not quest_clients.declined(app, npc_id)[0] and not quest_clients.held(app, npc_id)[0]
+                and not quest_clients.declined(app, npc_id)[0]
+                and not quest_clients.held(app, npc_id, ignore=OWNER)[0]
                 and row_of(app, npc_id, rules.TAKEN) is None)
 
     def position_of(app, npc_id, code):
@@ -224,9 +256,13 @@ def apply(ctx):
             return
         here = people_here(app, facility)
         with worlds.lock:
+            waiting = [row["npc"] for row in rules.rows_of(ledger(app)[1], rules.READY)]
+        # 用意してから会うまでに、嫌われた・ほかの頼みごとを始めた人は話しかけてこない
+        able = [npc_id for npc_id in waiting if npc_id in here and may_ask(app, npc_id)]
+        with worlds.lock:
             key, bucket = ledger(app)
             ready = next(iter(rules.rows_of(bucket, rules.READY)), None)
-            if ready is not None and ready["npc"] not in here and (
+            if ready is not None and ready["npc"] not in able and (
                     day - ready["day"] >= every or npcs.is_dead(ui.character_of(app, ready["npc"]))):
                 write("request: {} {!r} was not met; forgot what they wanted".format(ready["npc"], ready["name"]))
                 bucket["rows"].remove(ready)
@@ -235,7 +271,7 @@ def apply(ctx):
             ready = dict(ready) if ready is not None else None
             due = rules.is_due(bucket, day, every)
         if ready is not None:
-            if ready["npc"] in here:
+            if ready["npc"] in able:
                 speak(app, ready)
             return
         if not due or memory["failed"] == (key, day) or worker.pending() or worker.waiting(key):
@@ -313,6 +349,8 @@ def apply(ctx):
             facility = ui.current_facility(app)
             if facility is None or npc_id not in people_here(app, facility):
                 return "not here any more"
+            if not may_ask(app, npc_id):
+                return "not in a position to ask any more"
             return None if row_of(app, npc_id, rules.READY) is not None else "the situation changed"
 
         def line(call):
@@ -339,17 +377,21 @@ def apply(ctx):
         npc_id = str(info.get("npc_id") or "")
         if app is None or not npc_id:
             return None
-        row = row_of(app, npc_id, rules.ASKED, rules.TAKEN, rules.DONE, rules.REFUSED)
+        day = ui.game_day(app)
+
+        def remembered(row):
+            since, days = {rules.DONE: (row.get("ended"), DONE_DAYS),
+                           rules.REFUSED: (row.get("refused"), REFUSED_DAYS)}.get(row["status"], (None, None))
+            return days is None or (frames.is_number(since) and frames.is_number(day) and day - since <= days)
+
+        with worlds.lock:
+            row = next((dict(row) for row in reversed(ledger(app)[1]["rows"])
+                        if row["npc"] == npc_id and row["status"] != rules.READY and remembered(row)), None)
         if row is None:
-            return None
-        day, status = ui.game_day(app), row["status"]
-        since, days = {rules.DONE: (row.get("ended"), DONE_DAYS),
-                       rules.REFUSED: (row.get("refused"), REFUSED_DAYS)}.get(status, (None, None))
-        if days is not None and (not frames.is_number(since) or not frames.is_number(day) or day - since > days):
             return None
         code = info.get("lang") or llm.prompt_language()
         text = {rules.ASKED: NOTE_ASKING, rules.TAKEN: NOTE_TAKEN, rules.DONE: NOTE_DONE,
-                rules.REFUSED: NOTE_REFUSED}[status]
+                rules.REFUSED: NOTE_REFUSED}[row["status"]]
         return t(text, _lang=code, player=showdown.player_name(app, code), plea=plea_of(row, code))
 
     modnpc.install(ctx, write=write)
@@ -435,6 +477,9 @@ def apply(ctx):
 
         def failed(why):
             write("request: cannot open quest {} ({})".format(quest_id, why))
+            if changed():
+                screen.busy_leave(app)
+                return
             screen.busy_off(app)
             screen.say(app, t(CLOSED_TEXT))
             choices.repaint(app)
@@ -474,10 +519,14 @@ def apply(ctx):
         choices.repaint(app)
 
     # ------------------------------------------------------------ ギルドの掲示板に出さない
-    def hidden(app):
-        """まだ片付いていない頼みの依頼の id。片付けた後は隠さない（普通の依頼として街の噂になる）。"""
-        return [row["quest"] for row in view(app) if row["status"] == rules.TAKEN
+    def unfinished(app):
+        """まだ片付いていない頼み。"""
+        return [row for row in view(app) if row["status"] == rules.TAKEN
                 and ui.quest_status(quest_of(app, row)) not in (None, ui.QUEST_COMPLETED)]
+
+    def hidden(app):
+        """掲示板に出さない依頼の id。片付けた後と、頼んだ人に会えない間は隠さない。"""
+        return [row["quest"] for row in unfinished(app) if can_meet(app, row)]
 
     def hide_from_board(app, buttons):
         if not isinstance(buttons, list) \
@@ -502,12 +551,16 @@ def apply(ctx):
         return max(0, result - sum(row.get("area") == here for row in view(app)
                                    if row["status"] == rules.TAKEN and row["quest"] in ours))
 
-    board.declare_kept_off(OWNER, ctx, hidden)
+    board.declare_kept_off(OWNER, ctx, hidden, secret=False)
+    # 掲示板に出している間も、ほかの冒険者には片付けさせない
+    quest_claims.declare_reserved(OWNER, ctx, lambda app: [row["quest"] for row in unfinished(app)])
     quest_clients.declare(OWNER, ctx, lambda app: [
         {"quest": row["quest"], "npc_id": row["npc"], "npc_name": row["name"]}
-        for row in view(app) if row["status"] in (rules.TAKEN, rules.DONE)])
+        for row in view(app) if row["status"] in (rules.TAKEN, rules.DONE) and quest_of(app, row) is not None])
+    # 依頼を掲示板に出している間は、その人との会話から別の依頼を作ってよい
     quest_clients.hold(OWNER, ctx, lambda app, npc_id: "a personal request" if any(
-        row["npc"] == npc_id and row["status"] in (rules.ASKED, rules.TAKEN) for row in view(app)) else None)
+        row["npc"] == npc_id and (row["status"] == rules.ASKED or (row["status"] == rules.TAKEN and can_meet(app, row)))
+        for row in view(app)) else None)
     quest_generation.install(ctx, write)
     choices.provide(ctx, screen, offer=offer, refresh=hide_from_board)
 

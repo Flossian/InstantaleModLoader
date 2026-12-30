@@ -437,6 +437,13 @@ def scene_skip():
     check("MOD の NPC には足さない", not extended_sent()
           and modnpc_like.relationship["player"]["affinity"] == 40)
     del ANSWERS[:]
+    talk_affinity.include("935_test", ctx, lambda app_, npc_id: npc_id.startswith("mod:935_test:"))
+    resident = Character("mod:935_test:1", "住人", 0)
+    close(ctx, app, "7", answer={"change": 1, "reason": "a"}, character=resident)
+    check("動かしてよいと知らされた MOD の人物は上がる", resident.relationship["player"]["affinity"] == 2,
+          resident.relationship)
+    talk_affinity.withdraw("935_test")
+    del ANSWERS[:], SENT[:]
 
     close(ctx, app, "7", answer={"change": 3, "reason": "a"}, system=False)
     check("system の無い頼みには足さない", not extended_sent() and aff(app, "7") == 0)

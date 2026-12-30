@@ -27,6 +27,7 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、ここで仲介�
     置く側（apply() の中）   quest_clients.hold(owner, ctx, fn)
                              fn(app, npc_id) -> 理由の文字列（別の依頼を作らせない）/ None
     読む側                   why, by = quest_clients.held(app, npc_id)   # 誰も置いていなければ (None, None)
+                             quest_clients.held(app, npc_id, ignore=OWNER)   # 自分の登録を除いて聞く
 
 依頼の id と人物の id は文字列にそろえて返す。
 登録は持ち主ごとに1つ（同じ持ち主の登録は差し替える）。
@@ -113,16 +114,21 @@ def withdraw_hold(owner):
     _store()["holders"].pop(str(owner), None)
 
 
-def held(app, npc_id):
-    """`(理由, 止めている持ち主)`。誰も止めていなければ `(None, None)`。人物の id は文字列で渡す。"""
-    return _reason("holders", app, npc_id)
+def held(app, npc_id, ignore=None):
+    """`(理由, 止めている持ち主)`。誰も止めていなければ `(None, None)`。人物の id は文字列で渡す。
+
+    `ignore` の持ち主の登録は数えない（頼みごとをする MOD が、ほかの MOD の頼みごとと重ならないかを聞くとき）。
+    """
+    return _reason("holders", app, npc_id, ignore)
 
 
-def _reason(kind, app, npc_id):
+def _reason(kind, app, npc_id, ignore=None):
     if npc_id in (None, ""):
         return None, None
     store = _store()
     for owner, (_ctx, fn) in window_entries(store[kind]):
+        if ignore is not None and owner == str(ignore):
+            continue
         ok, got = window_call(store, owner, fn, app, str(npc_id))
         if ok and isinstance(got, str) and got:
             return got, owner

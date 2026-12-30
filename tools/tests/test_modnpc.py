@@ -474,7 +474,20 @@ def check_kept():
     ok &= check("ゲームが入口に置いても、どこにも居ない", back.world.characters[mover].location is None
                 and entrance.characters == ["8"])
     ok &= check("また置ける", modnpc.place(back, mover, "0", "27")
-                and back.world.characters[mover].location.id == "27")
+                and back.world.characters[mover].location.id == "27" and plain_spot(back) == ("0", "27", "0", "27"))
+    # 前の版の控え: 置いてあるのに素データの居場所が空で、ゲームが入口に立たせた
+    entrance.characters = [mover, "8"]
+    back.world.characters[mover].location = entrance
+    back.save_data_dict["npcs"][mover].update(current_location=None, initial_location=dict.fromkeys(("area", "node", "facility")))
+    modnpc._put_kept_back(back, mover)
+    ok &= check("入口の名簿から外して、控えの施設へ戻す", back.world.characters[mover].location.id == "27"
+                and entrance.characters == ["8"] and plain_spot(back) == ("0", "27", "0", "27"))
+    ok &= check("その後に外しても、入口へは戻らない", modnpc.unplace(back, mover)
+                and back.world.characters[mover].location is None and entrance.characters == ["8"])
+    hidden = modnpc.hide(back)
+    ok &= check("隠している間だけ `is_hidden` が真", modnpc.is_hidden(back))
+    modnpc.restore(back, hidden)
+    ok &= check("戻せば偽", not modnpc.is_hidden(back))
     modnpc.unregister(owner, mover, app=back)
     clerk = modnpc.register("331_clerk", key="clerk", fields={"name": "店の主人"})
     modnpc.spawn(back, clerk)

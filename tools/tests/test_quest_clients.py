@@ -117,6 +117,8 @@ def main():
     quest_clients.hold("338_town_incidents", town, lambda a, npc_id: "a plea" if npc_id == "7" else None)
     check("止められた人物は理由と持ち主が返る", quest_clients.held(app, 7) == ("a plea", "338_town_incidents"))
     check("ほかの人物は (None, None)", quest_clients.held(app, "8") == (None, None))
+    check("`ignore` の持ち主は数えない", quest_clients.held(app, "7", ignore="338_town_incidents") == (None, None)
+          and quest_clients.held(app, "7", ignore="936_personal_requests")[0] == "a plea")
     check("依頼人にならない印とは別", quest_clients.declined(app, "7") == (None, None))
     town.old = True
     check("用済みの世代の登録は数えない", quest_clients.held(app, "7") == (None, None))

@@ -2892,7 +2892,7 @@ When you no longer need to read it back, you can delete the whole folder (nothin
 | How many messages to keep | Default 500. Beyond that, the oldest are deleted first |
 | Show timestamps | Default ON. Each text gets a `── MM-DD hh:mm ──` heading. If OFF, texts are separated by one blank line |
 | Draw a white border around the window | Default ON. Draws one white line along the edge of the window. Use it when the boundary with the background is hard to see |
-| Window font size | A multiple of the story text (default 1.0 = the same size as the game's text). Lower it only when you want more to be readable at once |
+| Window font size (x the narration's) | A multiple of the story text (default 1.0 = the same size as the game's text). Lower it only when you want more to be readable at once |
 | Button text | Used only when you choose Text as the icon (default `記録` (Log)) |
 
 You cannot play with the window open (until you close it, operation moves to the window).
@@ -5311,8 +5311,8 @@ This MOD adds three meanings to the class.
 
 #### 1. A pricier room lets you do more in one stay
 
-In the game without this MOD, one stay gives one activity (training, rest, labor, socializing, begging), and you cannot do the next activity unless you pay the room price and 30 days again.
-With a pricier room, you can do multiple activities for the same room price and the same 30 days.
+In the game without this MOD, one stay gives one activity (training, rest, labor, socializing, begging), and you cannot do the next activity unless you pay the room price and 3 months or more again.
+With a pricier room, you can do multiple activities for the same room price and the same number of days.
 
 | Room | Number of activities (default) |
 | --- | --- |
@@ -5434,7 +5434,7 @@ So if you wanted to loosen the condition (for example, travel with anyone whose 
 
 ### `330_real_estate`: Rent or buy a house
 
-In the game without MODs, the only place you can settle down is an inn, and every stay costs you the inn fee and 30 days again.
+In the game without MODs, the only place you can settle down is an inn, and every stay costs you the inn fee and 3 months or more again.
 There is also nowhere to leave your belongings, so once the 24 slots fill up you have to throw things away.
 
 This MOD adds one entry to the town office choices for renting or buying a house.
@@ -5582,9 +5582,9 @@ When there are only houses, the window's width is used as two columns, filled in
 House cards are sorted by nearest deadline, and owned houses come last.
 
 - The top row shows the building's name, the town, and the contract (rented is orange, owned is green)
-- For a rental, a gauge of the share of the current period that has passed, and the days until the next payment. The less time remains, the more the color goes light green → orange → red
+- For a rental, a gauge of the share of the current period that has passed, and the days until the next payment (or until the lease ends, if automatic payment is off). The less time remains, the more the color goes light green → orange → red
 - The rent and the number of days in one period, and the number of items in the storage (if you keep one storage for the whole world, one `Storage` card is shown instead of a count per house)
-- From 7 days before the contract runs out (the setting "How many days before the deadline to notify"), a red warning line ("The lease runs out in 5 days. ...")
+- From 7 days before the contract runs out (the setting "How many days before the deadline to notify"), a red warning line saying what happens to the building if you cannot pay the rent (or when the lease ends, if automatic payment is off)
 - If the office is holding items, a `Held at the office` card (`役場の預かり`) with an orange frame
 
 When the deadline notification ("The lease on your rented house runs out in 5 days.") appears, a red dot is attached to the upper right of the button and to the "Houses and Facilities" row (it disappears when you select the row).
@@ -5755,7 +5755,7 @@ all this MOD adds is `Collect takings` and the exit (VERIFICATION.md §3.63).
 In a town where the slots are full, nothing is listed in the menu, but the conditions appear in the body of the menu.
 
 ```text
-There is nothing that can be built in <town name> (village) right now. These are the conditions.
+Nothing can be built in <town name> (village) right now.
 Up to 1 buildings in this settlement (now 1; no room left)
 Training Hall: town or larger only (not in a village)
 Arena: town or larger only (not in a village)
@@ -5926,7 +5926,7 @@ The five shared items are on the same screen. They apply in every world (there a
 | Symptom | Where to look |
 | --- | --- |
 | `Build a facility (invest)` is not shown at the office | It is not shown during a conversation, a battle, or shopping. If it is missing at other times, check whether `out\facility_investment.log` has an `office:` line |
-| Nothing is listed in the menu | If the body says "nothing that can be built right now", it is the size or the limit on the number of buildings. If it says "not accepting investment", the size of that land could not be read (a dungeon is not a town) |
+| Nothing is listed in the menu | If the body says "Nothing can be built in ... right now", it is the size or the limit on the number of buildings. If it says "No facilities can be built in ...", the size of that land could not be read (a dungeon is not a town) |
 | You built it but cannot find the building | The `built:` and `modfacility: built` lines in the log. If they are missing, look for `WARN` |
 | No choices appear when you enter the building | The `modfacility: where:` line in the log (read it the same way as for `330_real_estate`) |
 | There is no keeper | The `modnpc:` line in the log. If `did not spawn` appears, it is a generation where the common hook of `modnpc` is not applied (`out\status.json`) |
@@ -6777,7 +6777,7 @@ The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfu
 - You switch the cover-up by pressing `Cover-up: no` below the accept button
 - With outlaws in your party, the lawfulness you lose and the reward change (see the next section). The acceptance screen shows the values with your current companions counted in
 - `Look for a job` appears only when you have fewer than 2 unfinished underworld jobs (the same rule as the guild board)
-- An underworld job is withdrawn 30 days after it is brought in, and disappears from the list (one stay at an inn advances 30 days). If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
+- An underworld job is withdrawn and disappears from the list after the length of one stay at an inn plus a third of it (7 to 30 days): 120 days when a stay is 3 months, 14 days when it is 1 week. The number of days is set when you look for the job. If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
 - It does not appear on the guild board
 - If `301_quest_from_conversation` is installed, an underworld job you finished reaches the conversation with the office's keeper. The townspeople do not learn who did it, and it reaches them as a rumor that something like that happened (the same for the escape from the execution ground, and the person who guided you knows)
 - The `Underground Request Board` is a slot the official game has not implemented. If the official game implements it, this MOD does not touch the slot, and underworld jobs no longer appear
@@ -7030,7 +7030,7 @@ When the affinity tier changes, it shows up in the other person's attitude (the 
 - The decrease takes effect every time you converse. If you repeat rude conversations, they will dislike you that much more
 - A conversation that you opened and closed right away is not judged, and gives nothing for just talking either. If you said something, or took an action such as giving a gift or buying and selling, it is judged
 - Only the one conversation partner is judged. Companions who sat in through `404_party_talk` are not judged
-- MOD NPCs (the caretaker of `330_` and the keeper of `331_`) are not covered
+- MOD NPCs (the caretaker of `330_` and the keeper of `331_`) are not covered. People another MOD asks to include are treated like the game's own NPCs (the loader's integration API `talk_affinity`)
 - The judgment's answer does not get mixed into the summary text, the conversation memory, or the save
 - When a conversation was not closed through the regular route (such as returning to the title in the middle of a conversation), the judgment does not run either, as with the game's summary
 
@@ -7093,7 +7093,7 @@ In a Western world it is written as "a band of outlaws", and in a cyberpunk worl
 - No matter how many days advance at once, at most one occurs (3 do not occur during a 90-day trip on foot)
 - If left alone, it moves to the next stage every 60 days, and settles on its own 90 days after reaching the last stage. A trouble has three stages, Signs → Worsening → Severe, and a good event has stages per incident
 - At most one stage advances at a time. Even if many days pass at once, such as a trip on foot, it does not jump from Signs to Severe
-- From occurrence to settling on its own, a trouble takes, by default, 7 nights at an inn, or 3 trips on foot
+- From occurrence to settling on its own, a trouble takes, by default, 3 stays at an inn (when one stay is 3 months), or 3 trips on foot
 - The quest to resolve a trouble is created when you open the board at that town's guild, or when you accept a request from a townsperson (the incident's description is passed to the game's own quest generation). Difficulty and reward stay as the game decided
 - On the board, `(town incident)` (`（街の出来事）`) is attached after the title of a quest that resolves an incident. Even if there are other quests with similar titles, resolving the one with this mark ends the incident. The quest's title also appears on the incident list card
 - The incident continues even if you fail the quest or abandon it
@@ -7143,7 +7143,7 @@ In a tightened crackdown, the town office does not ask even at the severe stage.
 - If you accept, a quest appears on the guild's board. If it is already there, you have accepted that quest (no new one is made)
 - Take the quest from the guild's board. The person who asked only passes the matter on and does not become the client
 - The quest's content is made from the incident and is not affected by what you said in the conversation
-- After you resolve it, the person who asked thanks you the next time you talk
+- After you accept and resolve it, the person who asked thanks you the next time you talk
 - Other adventurers (the rivals of `354_rival_adventurer`) do not resolve a quest you accepted this way before you
 - Turning a request down does not lower affinity. Nobody asks again at that stage, and at the severe stage another person asks once
 - If you accept and leave it alone, the incident goes on, and the quest disappears if the incident settles on its own. The next time you talk to the person who asked, they know you were not in time. Affinity does not go down
@@ -7439,7 +7439,7 @@ A quest from 〈faction〉 asking for 〈protagonist〉 by name has been posted 
 - The same faction never asks for the same type twice in a row
 - When you complete it, how the faction that asked regards you rises (default 10), and how the target regards you falls by the same amount (never to -81 or below). Other factions at odds with it also think a little less of you, as usual. If you keep going, the target becomes Hostile and sends assassins after you in its towns
 - Completing a quest against another faction can also be a trigger the next time the affairs between factions move
-- It is withdrawn 30 days after it was posted, when that faction's regard of you drops below Friendly, or when you become wanted in that faction's towns. It is not withdrawn while you are on it. How you are regarded does not fall if you ignore it or if it is withdrawn
+- It is withdrawn after the length of one stay at an inn plus a third of it (7 to 30 days; 120 days when a stay is 3 months, 14 days when it is 1 week), when that faction's regard of you drops below Friendly, or when you become wanted in that faction's towns. It is not withdrawn while you are on it. How you are regarded does not fall if you ignore it or if it is withdrawn
 - The next one comes 30 days after the previous one was settled (you can change it in the settings; 0 turns commissions off). The first comes right away
 - None come while you are wanted in that faction's towns
 - The difficulty and reward follow the same rules as the game's ordinary quests
@@ -7497,7 +7497,7 @@ The stance of each resident is not shown (you infer it from their attitude in co
 
 - On the left are cards per faction. They show the attitude toward the protagonist (Hostile, Tense, Neutral, Friendly, Ally) with a color and a five-step gauge, and also the name used within the faction, the description, the towns under its influence, and its relations with other factions
 - When the attitude cannot rise because of a bounty, or because it once fell to -81 or below, the card says so
-- The card of a faction with something to ask of you says in which towns' guild boards you can take it. Once the quest is posted, it shows the title, the town, and the days until it is withdrawn
+- The card of a faction with something to ask of you says in which towns' guild boards you can take it (for a faction that governs no town, towns no faction governs). Once the quest is posted, it shows the title, the town, and the days until it is withdrawn
 - The upper right is recent rumors (the past year). Below each rumor, how the relations between factions changed because of it is attached
 - The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, a quest, rumors of a crime, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, town incidents, and quests, the reason also appears
 - The card area, the rumors, and the history can each be scrolled
@@ -7508,7 +7508,6 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 
 | MOD | What happens |
 |---|---|
-| `931_quest_board` | A commission gets a tag like `Commission: Sabotage`, and shows the client, the target, the regard that will move, and the days until it is withdrawn. Without it, ` (By name)` is attached after the title on the board |
 | `338_town_incidents` | When the protagonist resolves a town incident, how factions regard you rises or falls depending on what the quest did. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
 | `336_crime_overhaul` | If an underworld job finished with the evidence covered up becomes a rumor, how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
@@ -7544,7 +7543,7 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The attitude does not change | `out\town_factions.log`. The `build: … ready:` line shows the factions, towns, and regard that were read. If it is `no factions`, two or more factions could not be read from that world's setting |
 | The reading of factions is odd | The prompt and the reply remain as they are in `output_data\<世界>\<主人公>\mod_town_factions_extract\`. Items whose source text could not be found in the setting appear on the `build: dropped` line |
 | How the regard moved | The `judge:` (conversation), `incident:` (town incident), `quest:` (quest), `commission:` (commission), `rumor:` (rumors of a crime), and `trend:` (affairs) lines in the same log |
-| You resolved a town incident but the regard did not move | The `incident:` lines in the same log. `no move` means no faction was judged to be involved. `no readable answer` means the LLM did not answer, and it is judged again the next time days pass. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_incident\` |
+| You resolved a town incident but the regard did not move | The `incident:` lines in the same log. `no move` means no faction was judged to be involved. `no readable answer` means the LLM did not answer, and it is judged again the next time days pass. If an answer comes but cannot be read three times in a row, `given up` appears and the regard does not move. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_incident\` |
 | You completed a quest but the regard did not move | The `quest:` lines in the same log. `names no faction` means no faction's name appears in the quest. `no move` means no faction was judged to be involved. `no readable answer` is the same as for town incidents. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_quest\` |
 | No commission comes, or its content does not fit the type | The `commission:` lines in the same log. The `asks for` line shows the faction, the type, and the target. `made` appears when the quest was created and recorded, and `withdrawn` when it was withdrawn. The records are `commissions` in the same record file. The generation prompt and the reply stay in `output_data\unknown\unknown\random_quest_generator\` |
 | A resident's attitude does not match their stance | The `people:` line in the same log shows the number of stances per town, and the `stance:` line shows the start of the sentence added in conversation and the stance. The stance and reason that were decided are in `people` in `state\town_factions_ledger\<世界×主人公>.json` |

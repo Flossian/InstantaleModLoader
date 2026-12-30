@@ -126,7 +126,7 @@
       },
       "note": {
         "ja": "「街ごとの範囲」のタブで決めた範囲から、新しく作られる依頼の難易度を引く。範囲を決めていない街はゲームのまま。切ると、決めた範囲は残したままどの街もゲームのまま",
-        "en": "New quests draw their difficulty from the ranges set on the \"Ranges per town\" tab. Towns without a range stay as in the game. Off: every town stays as in the game, and the ranges are kept"
+        "en": "New quests draw their difficulty from the ranges set on the \"Town ranges\" tab. Towns without a range stay as in the game. Off: every town stays as in the game, and the ranges are kept"
       }
     }
   },
@@ -138,7 +138,7 @@
     },
     "note": {
       "ja": "「設定」のタブで育ちと上限を、「街ごとの範囲」のタブで世界を選んで街ごとの範囲を決める。なだらかにするボタンもある。範囲は state/town_quest_difficulty/<世界名>.json に保存する",
-      "en": "The \"Settings\" tab holds the growth and the ceiling; on \"Ranges per town\" pick a world and set each town's range, or smooth them along the roads. Ranges are saved to state/town_quest_difficulty/<world>.json"
+      "en": "The \"Settings\" tab holds the growth and the ceiling; on \"Town ranges\" pick a world and set each town's range, or smooth them along the roads. Ranges are saved to state/town_quest_difficulty/<world>.json"
     }
   }
 }

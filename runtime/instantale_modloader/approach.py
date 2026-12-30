@@ -79,13 +79,18 @@ class Approach(object):
             """始める前に取りやめる理由。`when_idle` はこの後 `start` を呼ばないので、後始末もここで済ませる。"""
             if not self.starting:
                 return "already dropped"
-            why = changed() or blocked(app)
-            if not why and "is_popup_window_opened" in ui.busy_signals(app):
-                why = "a window was opened"
-            if not why and time.monotonic() > deadline:
-                why = "gave up waiting for idle"
-            if not why and last and still is not None:
-                why = still()
+            try:
+                why = changed() or blocked(app)
+                if not why and "is_popup_window_opened" in ui.busy_signals(app):
+                    why = "a window was opened"
+                if not why and time.monotonic() > deadline:
+                    why = "gave up waiting for idle"
+                if not why and last and still is not None:
+                    why = still()
+            except Exception:
+                # 投げたままにすると `starting` が残り、この MOD は二度と声をかけられない
+                self.ctx.log_exc("{}: cannot check whether to start the talk".format(self.tag))
+                why = "the check failed"
             if why:
                 drop(why)
             return why

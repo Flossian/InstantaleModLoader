@@ -77,6 +77,7 @@ The loader catches exceptions in hooks and logs them, and the hooks of other MOD
 | `unregister(owner, npc_id=None, app=None)` | Removes a layer. A MOD's NPC is also deleted from the world and the record. Without `npc_id`, removes all layers, `ANY` included |
 | `snapshot_all(app)` | Saves snapshots of all MOD NPCs into the record. The loader also calls it at every save |
 | `names_in_use(app, skip=(), world=None, save_data_dict=None)` | Returns the list of character names in use in the world |
+| `is_hidden(app)` | Whether MOD NPCs are currently taken out of the world for a save. Do not call `place` / `unplace` while it is `True` |
 | `is_mod_npc(npc_id)` | Whether it is the id of a MOD's NPC |
 | `is_hireable(npc_id)` / `is_unhireable(npc_id)` | Whether it is a MOD NPC that can become a companion / a MOD NPC that cannot |
 
@@ -256,4 +257,4 @@ A MOD's own continuing data (a ledger and so on) goes in `state.WorldStore` ([§
 
 The test is `test_modnpc.py`, and what has been confirmed in the real game is in VERIFICATION.md [§3.59](../../verification/3.59.md).
 
-<!-- ja-source: 0=da39a3ee5e 1:5.7=d8feafe88d 2=a75d0f4183 3=ab70d8fe68 4=e5907446b3 5=c7acea4db8 6=2836ff6ef6 7=bf33e3c6aa 8=a207eab6f2 9=58ad03819d 10=75dfcd97c4 11=4ea72791b2 12=4d0775f516 13=eccdddc38e 14=1f271013d9 15=8df7dfa08c 16=26b9cafe9a 17=89ada958bb 18=b7543c8d39 19=1baf5bd4a0 -->
+<!-- ja-source: 0=da39a3ee5e 1:5.7=d8feafe88d 2=a75d0f4183 3=ab70d8fe68 4=e5907446b3 5=0db0beb4bf 6=2836ff6ef6 7=bf33e3c6aa 8=a207eab6f2 9=58ad03819d 10=75dfcd97c4 11=4ea72791b2 12=4d0775f516 13=eccdddc38e 14=1f271013d9 15=8df7dfa08c 16=26b9cafe9a 17=89ada958bb 18=b7543c8d39 19=1baf5bd4a0 -->

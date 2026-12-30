@@ -9,7 +9,7 @@ The formula for battle HP is in [§2.10.4](battle.md#2104-formulas-for-battle-va
 - Ability scores do not grow with level. Only training and a companion's growth after a quest raise them
 - A protagonist created without adding a large number of talent points has ability scores of 9 to 16
 - In both stays and training, the passage of days and the payment each run once inside the processing
-- One stay has one activity and advances the date by 30 days. One year of training is 365 days
+- One stay has one activity and advances the date by N × 30 days, where N is the number in `宿泊する(Nヵ月)` (Stay for N months). One year of training is 365 days
 
 ### Experience and level
 
@@ -74,7 +74,7 @@ All of them are defined in `__main__`.
 
 ```text
 process_choice(DisplayVacationChoice, '宿泊する(4ヵ月)')
-process_choice(VacationStartManager,  '個室(100G)')        args=[1, 'private_room']
+process_choice(VacationStartManager,  '個室(100G)')        args=[4, 'private_room']
     change_background_image_to_inn_room(quality)
     elapse_days(months * 30)   ← the days pass here, only once
     the inn fee is deducted     ← money is also reduced here, only once
@@ -91,7 +91,7 @@ process_choice(VacationEndManager,   '宿泊を終える')
 | Luxury room | `'luxury_suite'` | 1000 |
 
 - One stay has one activity. All the days pass at the start of the stay, so the date does not change during the activity
-- N in `宿泊する(Nヵ月)` (Stay for N months) is the upper limit of the stay, not the length of one stay. Pass 1 as `months` of `VacationStartManager`. If you pass N, the days for N months pass and the fee for N months is deducted at once
+- N in `宿泊する(Nヵ月)` (Stay for N months) is the length of one stay. The game puts N in the `args` of the room button and passes it to `months` of `VacationStartManager`. While `315_vacation_custom` sets the stay to weeks or one month, 1 is passed
 - N is decided by age: 3 at ages 20 to 26, 4 at 31 and 34, 6 at 42, 7 at 49. `max(3, 年齢 // 7)` (`年齢` is the age) matches them all, but the game's formula is unconfirmed
 - A rest restores stamina fully in any room. Companions recover too
 - `execute` runs on a worker thread (`process_choice` itself runs on the main thread)
@@ -274,4 +274,4 @@ This is `MedicalTreatmentManager(app, treatment_price)` at a medical facility (V
 - Every part with `injury` under 100 returns to 0. Parts at 100 or more (`lost`) do not change
 - The stamina cap comes back by the amount for the healed parts. Current stamina, max HP and `exhausted` do not change
 
-<!-- ja-source: 0=da39a3ee5e 1=a712098f35 2:2.17=2db60e3082 3=6835769af8 4=db8757ddae 5=dd6987889d 6=1335e60cca 7=6ba044f717 8=3b8d96722a 9=41547a050f 10=13d99743a6 11=50fee08b2b 12:2.19=2a8e6b94de 13=7fc5b463d8 14=aac329f150 15=248a70c3ce 16=3bbf491890 17:2.19.1=dc93153b09 18=6e568f7e68 -->
+<!-- ja-source: 0=da39a3ee5e 1=a712098f35 2:2.17=2db60e3082 3=95047a99e1 4=db8757ddae 5=dd6987889d 6=1335e60cca 7=6ba044f717 8=a7f56bb0cd 9=41547a050f 10=13d99743a6 11=50fee08b2b 12:2.19=2a8e6b94de 13=7fc5b463d8 14=aac329f150 15=248a70c3ce 16=3bbf491890 17:2.19.1=dc93153b09 18=6e568f7e68 -->

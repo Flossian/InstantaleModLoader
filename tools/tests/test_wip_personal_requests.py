@@ -26,7 +26,8 @@ STATE_DIR = os.path.join(OUT_DIR, "state_personal_requests")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import (absences, arrivals, board, choices, i18n, llm, modnpc, quest_clients, ui)  # noqa: E402
+from instantale_modloader import (absences, arrivals, board, choices, i18n, llm, modnpc, npcs, quest_claims, quest_clients,  # noqa: E402
+                                  ui)
 
 MOD_DIR, MOD = find_mod("_personal_requests")
 MOD_NAME = "personal_requests_mod"
@@ -76,6 +77,8 @@ check("欄が欠けた・空・型違い・辞書でない答えは使わない"
     None, "text", {}, dict(ANSWER, place=" "), dict(ANSWER, enemy=3))))
 check("暴走した長さは切る", len(rules.read_answer(dict(ANSWER, place="あ" * 9000), (80, 50))["place"]) <= 201)
 
+check("英語の答えの終わりのピリオドも外す", rules.read_answer(dict(ANSWER, reason="He is late."), (400, 100))["reason"] == "He is late")
+
 print("[規則] 控え")
 bucket = rules.new_bucket()
 answer = rules.read_answer(ANSWER, (80, 50))
@@ -99,7 +102,7 @@ for day in range(80):
         rules.take(row, 1, "依頼", "0", "町", day)
     else:
         row["status"] = rules.DONE
-check("控えは増え続けず、引き受け中の頼みは残る", len(many["rows"]) <= rules.MAX_ROWS + 1
+check("控えは増え続けず、引き受け中の頼みは残る", len(many["rows"]) <= rules.MAX_ROWS + 2      # 引き受け中の1件と、いま頼んだ1件
       and rules.find(many, "0", rules.TAKEN) is not None and len(many["seeds"]) <= 30, len(many["rows"]))
 
 print("[規則] 古いセーブを読んだときの巻き戻し")
@@ -382,7 +385,7 @@ def note_of(app, npc_id, code="ja"):
     return "\n".join(out)
 
 
-ACCEPT, DECLINE, OPEN = "頼みを引き受ける", "頼みを断る", "依頼を受ける（話を切り上げる）"
+ACCEPT, DECLINE, OPEN = "頼みを引き受ける", "頼みを断る", "頼まれた依頼を受ける（話を終える）"
 
 print("[流れ] 施設に入ると、親しい人が事情を話して頼んでくる")
 module, ctx, app = fresh()
@@ -444,6 +447,33 @@ check("掲示板の並びからだけ外す（id の同じストーリークエ�
 count = HOOKS("__main__:DisplayQuestChoice.get_active_quest_count")
 check("未完了の数からも引く", count(lambda self: 3, DisplayQuestChoice(app)) == 2)
 check("掲示板に出さない依頼として窓口に置く", board.kept_off(app) == {"50"})
+check("誰がやったか知られてよい依頼として置く", board.secret(app) == set())
+check("ほかの冒険者には片付けさせない", quest_claims.reserved(app) == {"50"})
+asker = app.world.characters["12"]
+shop, inn = app.world.areas["0"].nodes["0"].facilities["102"], app.world.areas["0"].nodes["0"].facilities["101"]
+
+
+def on_board():
+    """掲示板に出していて、その人との会話から別の依頼を作ってよいか。"""
+    return board.kept_off(app) == set() and quest_clients.held(app, "12") == (None, None) \
+        and count(lambda self: 3, DisplayQuestChoice(app)) == 3 and quest_claims.reserved(app) == {"50"}
+
+
+asker.location = Obj(id="900")
+check("頼んだ人が街に居なければ、掲示板に出す", on_board())
+saved_ids, ui.party_member_ids = ui.party_member_ids, lambda _app: ["12"]
+check("同行中なら出さない", not on_board() and board.kept_off(app) == {"50"})
+ui.party_member_ids = saved_ids
+asker.location, inn.characters = inn, ["12"]
+check("同じ街の別の所に居れば出さない", board.kept_off(app) == {"50"})
+asker.location, inn.characters = shop, []
+saved_away, absences.is_away = absences.is_away, lambda _app, npc_id: npc_id == "12"
+check("休んで姿を見せない間も出す", on_board())
+absences.is_away = saved_away
+saved_dead, npcs.is_dead = npcs.is_dead, lambda character: character is asker
+check("亡くなったら出す", on_board())
+npcs.is_dead = saved_dead
+check("会えるようになれば戻す", board.kept_off(app) == {"50"} and quest_clients.held(app, "12")[0] is not None)
 check("依頼人の分かる依頼として窓口に置く", (quest_clients.client_of(app, "50") or {}).get("npc_id") == "12")
 days(app, 40)
 check("引き受けている人は、次の頼みごとをしない", enter(app, "102") is None and len(ASKED) == 1)
@@ -463,6 +493,13 @@ check("英語のプロンプトには英語の文", "did what you asked" in engl
 days(app, 361)
 check("1年を過ぎれば触れない", note_of(app, "12") == "")
 check("間隔が空けば、また頼んでくる", enter(app, "102") == "12" and len(ASKED) == 2)
+rows(module, app)[0]["ended"] = app.world.days_elapsed - 70
+rows(module, app)[1].update(status=rules.REFUSED, refused=app.world.days_elapsed - 40)
+check("断られたことを忘れた後も、前に果たしてくれたことは覚えている", "果たしてくれた" in note_of(app, "12"), note_of(app, "12"))
+rows(module, app)[1]["status"] = rules.ASKED
+app.world.quests["50"].config["status"] = "incomplete"
+check("片付けた日の、片付ける前のセーブを読んだら、引き受けたままに戻す", labels(module, app, "12") == [ACCEPT, DECLINE]
+      and rows(module, app)[0]["status"] == rules.TAKEN and board.kept_off(app) == {"50"}, rows(module, app))
 check("きっかけは前と違う", rows(module, app)[0]["seed"] != rows(module, app)[1]["seed"])
 check("エラーなし", not ctx.errors, ctx.errors)
 
@@ -479,6 +516,28 @@ check("間隔が空くまでは誰も頼まない", enter(app, "102") is None an
 days(app, 2)
 check("31日後には触れない", note_of(app, "12") == "")
 check("エラーなし", not ctx.errors, ctx.errors)
+
+print("[流れ] 答えないまま、次の頼みの頃になった")
+module, ctx, app = fresh()
+enter(app, "102")
+days(app, 30)
+check("親しい人が1人だけでも、また頼んでくる。前の頼みは消える", enter(app, "102") == "12" and len(ASKED) == 2
+      and [row["status"] for row in rows(module, app)] == [rules.ASKED], rows(module, app))
+
+print("[流れ] 用意してから会うまでに、頼める間柄でなくなった")
+module, ctx, app = fresh()
+hall = app.world.areas["0"].nodes["0"].facilities["104"]
+REPLY["during"] = lambda: setattr(app.player, "location", hall)
+enter(app, "102")
+REPLY["during"] = None
+bond = app.world.characters["12"].relationship["player"]
+bond["affinity"] = -30
+check("嫌われていれば、話しかけてこない", enter(app, "102") is None and rows(module, app)[0]["status"] == rules.READY)
+bond["affinity"] = 0
+quest_clients.hold("338_test", ctx, lambda _app, npc_id: "a plea" if npc_id == "12" else None)
+check("街の出来事を頼んでいる間も、話しかけてこない", enter(app, "102") is None)
+quest_clients.withdraw_hold("338_test")
+check("済めば話しかけてくる", enter(app, "102") == "12" and not ctx.errors, ctx.errors)
 
 print("[流れ] 書き上がる前に離れた・塞がっている")
 module, ctx, app = fresh()

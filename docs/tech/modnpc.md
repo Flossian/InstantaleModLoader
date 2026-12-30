@@ -77,6 +77,7 @@ def on_world(info):                           # セーブを読み込んだ直�
 | `unregister(owner, npc_id=None, app=None)` | レイヤーを解除する。MOD の NPC は世界と記録からも削除する。`npc_id` を省略すると、`ANY` の分も含めてすべて解除する |
 | `snapshot_all(app)` | MOD の NPC 全員のスナップショットを記録に保存する。保存のたびにローダも呼ぶ |
 | `names_in_use(app, skip=(), world=None, save_data_dict=None)` | その世界で使われているキャラクター名のリストを返す |
+| `is_hidden(app)` | 保存のために MOD の NPC を世界から外している間か。`True` の間は `place` / `unplace` を呼び出さない |
 | `is_mod_npc(npc_id)` | MOD の NPC の id か |
 | `is_hireable(npc_id)` / `is_unhireable(npc_id)` | 仲間にできる MOD の NPC か / 仲間にできない MOD の NPC か |
 

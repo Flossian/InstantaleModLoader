@@ -66,7 +66,7 @@ A quest from 〈faction〉 asking for 〈protagonist〉 by name has been posted 
 - The same faction never asks for the same type twice in a row
 - When you complete it, how the faction that asked regards you rises (default 10), and how the target regards you falls by the same amount (never to -81 or below). Other factions at odds with it also think a little less of you, as usual. If you keep going, the target becomes Hostile and sends assassins after you in its towns
 - Completing a quest against another faction can also be a trigger the next time the affairs between factions move
-- It is withdrawn 30 days after it was posted, when that faction's regard of you drops below Friendly, or when you become wanted in that faction's towns. It is not withdrawn while you are on it. How you are regarded does not fall if you ignore it or if it is withdrawn
+- It is withdrawn after the length of one stay at an inn plus a third of it (7 to 30 days; 120 days when a stay is 3 months, 14 days when it is 1 week), when that faction's regard of you drops below Friendly, or when you become wanted in that faction's towns. It is not withdrawn while you are on it. How you are regarded does not fall if you ignore it or if it is withdrawn
 - The next one comes 30 days after the previous one was settled (you can change it in the settings; 0 turns commissions off). The first comes right away
 - None come while you are wanted in that faction's towns
 - The difficulty and reward follow the same rules as the game's ordinary quests
@@ -124,7 +124,7 @@ The stance of each resident is not shown (you infer it from their attitude in co
 
 - On the left are cards per faction. They show the attitude toward the protagonist (Hostile, Tense, Neutral, Friendly, Ally) with a color and a five-step gauge, and also the name used within the faction, the description, the towns under its influence, and its relations with other factions
 - When the attitude cannot rise because of a bounty, or because it once fell to -81 or below, the card says so
-- The card of a faction with something to ask of you says in which towns' guild boards you can take it. Once the quest is posted, it shows the title, the town, and the days until it is withdrawn
+- The card of a faction with something to ask of you says in which towns' guild boards you can take it (for a faction that governs no town, towns no faction governs). Once the quest is posted, it shows the title, the town, and the days until it is withdrawn
 - The upper right is recent rumors (the past year). Below each rumor, how the relations between factions changed because of it is attached
 - The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, a quest, rumors of a crime, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, town incidents, and quests, the reason also appears
 - The card area, the rumors, and the history can each be scrolled
@@ -135,7 +135,6 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 
 | MOD | What happens |
 |---|---|
-| `931_quest_board` | A commission gets a tag like `Commission: Sabotage`, and shows the client, the target, the regard that will move, and the days until it is withdrawn. Without it, ` (By name)` is attached after the title on the board |
 | `338_town_incidents` | When the protagonist resolves a town incident, how factions regard you rises or falls depending on what the quest did. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
 | `336_crime_overhaul` | If an underworld job finished with the evidence covered up becomes a rumor, how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
@@ -171,11 +170,11 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The attitude does not change | `out\town_factions.log`. The `build: … ready:` line shows the factions, towns, and regard that were read. If it is `no factions`, two or more factions could not be read from that world's setting |
 | The reading of factions is odd | The prompt and the reply remain as they are in `output_data\<世界>\<主人公>\mod_town_factions_extract\`. Items whose source text could not be found in the setting appear on the `build: dropped` line |
 | How the regard moved | The `judge:` (conversation), `incident:` (town incident), `quest:` (quest), `commission:` (commission), `rumor:` (rumors of a crime), and `trend:` (affairs) lines in the same log |
-| You resolved a town incident but the regard did not move | The `incident:` lines in the same log. `no move` means no faction was judged to be involved. `no readable answer` means the LLM did not answer, and it is judged again the next time days pass. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_incident\` |
+| You resolved a town incident but the regard did not move | The `incident:` lines in the same log. `no move` means no faction was judged to be involved. `no readable answer` means the LLM did not answer, and it is judged again the next time days pass. If an answer comes but cannot be read three times in a row, `given up` appears and the regard does not move. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_incident\` |
 | You completed a quest but the regard did not move | The `quest:` lines in the same log. `names no faction` means no faction's name appears in the quest. `no move` means no faction was judged to be involved. `no readable answer` is the same as for town incidents. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_quest\` |
 | No commission comes, or its content does not fit the type | The `commission:` lines in the same log. The `asks for` line shows the faction, the type, and the target. `made` appears when the quest was created and recorded, and `withdrawn` when it was withdrawn. The records are `commissions` in the same record file. The generation prompt and the reply stay in `output_data\unknown\unknown\random_quest_generator\` |
 | A resident's attitude does not match their stance | The `people:` line in the same log shows the number of stances per town, and the `stance:` line shows the start of the sentence added in conversation and the stance. The stance and reason that were decided are in `people` in `state\town_factions_ledger\<世界×主人公>.json` |
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=4aa63bb1e1 3=820ac0bb1f 4=3797261938 5=884bd6e1ad 6=912dab24fa 7=e39ae3999a 8=78715488e0 9=9736014bc7 10=a18658f303 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=4aa63bb1e1 3=1353ec8892 4=3797261938 5=884bd6e1ad 6=14159f33dd 7=9fe1f606f4 8=78715488e0 9=9736014bc7 10=5bf6f2f030 -->

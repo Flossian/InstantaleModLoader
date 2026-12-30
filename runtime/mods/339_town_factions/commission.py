@@ -12,14 +12,13 @@
 """
 import types
 
-from instantale_modloader import (arrivals, board, choices, i18n, quest_claims, quest_ends, quest_generation, state, ui)
+from instantale_modloader import (arrivals, board, choices, durations, i18n, quest_claims, quest_ends, quest_generation, state,
+                                  ui)
 
 from . import rules
 
 t = i18n.translator(__file__)
 
-#: 依頼が貼り出されてから取り下げられるまでの日数。
-DEADLINE_DAYS = 30
 #: 張り合う勢力の選ばれやすさ（依頼主との関係の段階 → 重み）。
 RIVAL_WEIGHTS = {-2: 3, -1: 1}
 QUEST_CHOICE_CLS = "QuestChoiceManager"
@@ -85,6 +84,8 @@ SIDE_OWN = i18n.mark("ほかの勢力（{others}）は関わらせず、名前�
 NAMED_RIVAL = i18n.mark("依頼主が{faction}であることと、相手が{rival}であること")
 NAMED_OWN = i18n.mark("依頼主が{faction}であること")
 ABOUT = i18n.mark("{kind}：{note}")
+#: 種類も説明も分からない勢力。
+ABOUT_UNKNOWN = i18n.mark("この土地で力を持つ勢力の一つ")
 PLAYER_FALLBACK = i18n.mark("旅人")
 #: 来歴の理由。台帳に書く語なので、`INCIDENT_NAME` と同じく今のプロンプトの言語で引く。
 REASON_FACTION = i18n.mark("名指しで頼んだ「{name}」を果たした")
@@ -103,6 +104,7 @@ ROW_STANDING = i18n.mark("{name}の評価")
 CARD_WAITING = i18n.mark("主人公に頼みたいことがある（{towns}のギルドの掲示板）")
 CARD_OPEN = i18n.mark("{town}の掲示板に、指名の依頼「{title}」を出している（あと{days}日）")
 ANY_TOWN = i18n.mark("この勢力と争っていない街")
+FREE_TOWNS = i18n.mark("どの勢力も治めていない街")
 TOWN_SEP = i18n.mark("、")
 
 
@@ -179,7 +181,7 @@ def _about(faction, lang):
     kind, note = faction.get("kind") or "", str(faction.get("note") or "").rstrip("。. ")
     if kind and note:
         return rules.prompt_text(ABOUT, lang).format(kind=kind, note=note)
-    return kind or note or faction["name"]
+    return kind or note or rules.prompt_text(ABOUT_UNKNOWN, lang)
 
 
 def brief_text(ledger, faction_id, kind, rival_id, lang=None):
@@ -262,6 +264,9 @@ def install(env):
     def finish(app, key, ledger, row):
         """果たした依頼を数える。錠の中で呼ぶ。段階が変わった勢力があれば真。"""
         row["status"], row["ended"] = rules.DONE, ui.game_day(app)
+        if row.get("counted") is not None:
+            write("commission: #{} done again; already counted".format(row["quest"]))
+            return False
         moved = env.settle(app, ledger, changes_of(ledger, row), laws_of(app), env.cfg()["COMMISSION_GAIN"],
                            rules.COMMISSION, str(row.get("title") or ""))
         write("commission: #{} {} of {} done: {}".format(
@@ -276,6 +281,11 @@ def install(env):
         day, lines, changed = ui.game_day(app), [], False
         with worlds.lock:
             ledger = worlds.load(key)
+            for row in rules.commissions(ledger, status=rules.DONE):
+                # 果たした日の、果たす前のセーブを読んだ（日付では見分けられない）。動かした点は残るので、二度は数えない
+                if quest_state(app, row) not in (None, ui.QUEST_COMPLETED):
+                    row.update(status=rules.OPEN, ended=None, counted=row.get("ended"))
+                    write("commission: #{} is open again (older save)".format(row["quest"]))
             for row in rules.commissions(ledger, status=rules.OPEN):
                 status = quest_state(app, row)
                 if status is None:
@@ -285,7 +295,7 @@ def install(env):
                 if status == ui.QUEST_COMPLETED:
                     changed = finish(app, key, ledger, row) or changed
                     continue
-                late = day is not None and day - (row.get("day") or 0) >= DEADLINE_DAYS
+                late = day is not None and days_left(app, row, day) <= 0
                 if not late and trusted(ledger, row["faction"], laws_of(app)):
                     continue
                 if not ui.remove_quest(app, row["quest"]):
@@ -304,6 +314,11 @@ def install(env):
         if changed:
             env.notify(key)
         say_when_idle(app, lines, "withdrawn")
+
+    def days_left(app, row, day):
+        """取り下げまでの日数。期限の控えが無い行は、いまの宿泊の期間から出す。"""
+        limit = row.get("limit") or durations.quest_deadline_days(app)
+        return limit - (day - (row.get("day") or 0))
 
     # -------------------------------------------------------- 掲示板
     def plan(app):
@@ -328,11 +343,12 @@ def install(env):
             if quest_id is None:
                 return None
             title = str(ui.quest_value(ui.quest_of(app, quest_id), "quest_title") or "")
+            limit = durations.quest_deadline_days(app, write=write)
             with worlds.lock:
                 book = worlds.load(key)
                 rules.add_commission(book, {
                     "quest": quest_id, "title": title, "faction": faction_id, "rival": rival, "kind": kind["key"],
-                    "town": town, "day": ui.game_day(app), "status": rules.OPEN, "ended": None})
+                    "town": town, "day": ui.game_day(app), "limit": limit, "status": rules.OPEN, "ended": None})
                 publish(key, book)
                 worlds.save(key)
             write("commission: made #{} {!r}".format(quest_id, title))
@@ -488,7 +504,7 @@ def install(env):
                         rows.append((t(ROW_STANDING, name=rules.faction_by_id(ledger, moved)["name"]),
                                      "{:+d}".format(after - before), "gain" if after > before else "loss"))
             day = ui.game_day(app)
-            left = None if day is None else max(0, DEADLINE_DAYS - (day - (row.get("day") or 0)))
+            left = None if day is None else max(0, days_left(app, row, day))
         return {"kind": t(TAG, kind=t(kind["name"])) if kind else t(TAG_PLAIN), "rows": rows, "days": left}
 
     board.declare_notes(owner, ctx, notes)
@@ -518,7 +534,7 @@ def install(env):
             faction_id = faction["id"]
             row = rules.open_commission(ledger, faction=faction_id)
             if row is not None:
-                left = DEADLINE_DAYS - ((day or 0) - (row.get("day") or 0))
+                left = days_left(app, row, day or 0)
                 out[faction_id] = t(CARD_OPEN, town=area_names.get(row["town"], row["town"]),
                                     title=row.get("title") or "", days=max(0, left))
             elif trusted(ledger, faction_id, laws) and due(ledger, faction_id, day, gap):
@@ -526,6 +542,10 @@ def install(env):
                        if isinstance(found, dict) and found.get("faction") == faction_id]
                 # ほかの勢力の指名が出ている街では受けられない（1つの街に1件）
                 free = [area_names.get(town, town) for town in own if rules.open_commission(ledger, town=town) is None]
+                if own and any(rules.faction_of_town(ledger, str(town)) is None and ui.find_guild(area)[0] is not None
+                               and rules.open_commission(ledger, town=str(town)) is None
+                               for town, area in (ui.world_areas(app) or {}).items()):
+                    free.append(t(FREE_TOWNS))
                 if free or not own:
                     out[faction_id] = t(CARD_WAITING, towns=t(TOWN_SEP).join(free) or t(ANY_TOWN))
         return out

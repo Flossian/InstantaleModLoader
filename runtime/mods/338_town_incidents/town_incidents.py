@@ -11,11 +11,11 @@
 - 値段はローダの関所に段を置く（品は `prices.adjust`、宿代は `prices.adjust_inn`）。どちらも保存の前に外れる
 - 会話には `modnpc` の窓口から文を足す。情景描写は narrator の `player_profile` に素材として足す（`317_` の形）
 - 街の案内文（`Area.descriptions`）と依頼の難易度には触らない（`321_` と `318_` が持つ）
-- 依頼は、その街の掲示板を開いたときにゲーム自身の生成で作らせる（`336_` の裏の仕事と同じく、
+- 依頼は、その街の掲示板を開いたときと、街の人の頼みを引き受けたときに、ゲーム自身の生成で作らせる（`336_` の裏の仕事と同じく、
   `random_quest_generator` の `area_description` に足す）。自然に収まったら、残った依頼を世界から片付ける
   （`ui.remove_quest`。セーブの辞書とダンジョンの土地まで）
 - 呼び名や情景の文は、発生のときに LLM に1回だけ書かせる（背景の待ち行列。`354_` の登場の語りと同じ形）
-- 状況を見る窓は、画面左下のゲームのアイコンの列に足したアイコンから開く（ローダの `hudicons`）
+- 状況を見るウィンドウは、画面左下のゲームのアイコンの列に足したアイコンから開く（ローダの `hudicons`）
 
 版4: `random_quest_generator` のフックは、引数を受け取った形のまま元の関数へ渡し、`area_description` だけを
 来た側に合わせて差し替える（名前付きで受けて位置引数に直さない。TECH.md の規則の表）。
@@ -385,6 +385,9 @@ def apply(ctx):
     def quest_status(app, quest_id):
         """依頼の状態。依頼が無ければ None（呼ぶ側は「消された」と読む。状態の読みはローダの `ui.quest_status`）。"""
         return ui.quest_status(ui.quest_of(app, str(quest_id)) if quest_id else None)
+
+    def quest_title(app, quest_id):
+        return ui.quest_value(ui.quest_of(app, str(quest_id)), "quest_title", "") or ""
 
     def busy(app):
         """手が空いていない理由（最初の1つ）。依頼の最中も忙しいとみなす（ローダの `ui.busy_flags`）。
@@ -849,7 +852,7 @@ def apply(ctx):
                 save(key, bucket)
                 write("quest: #{} ended while its quest was being made".format(event_id))
                 return None
-            event["quest"] = quest_id
+            event["quest"], event["quest_title"] = quest_id, quest_title(app, quest_id)
             save(key, bucket)
         write("quest: made {} {!r} for #{}".format(
             quest_id, ui.quest_value(ui.quest_of(app, quest_id), "quest_title", ""), event_id))
@@ -1053,9 +1056,14 @@ def apply(ctx):
             if retire_unknown(bucket, day):
                 clean_up(app, bucket)
             for event in incidents.events_of(bucket, incidents.ACTIVE):
-                # 引き受けた日の、引き受ける前のセーブを読んだ（依頼が世界に無い）。引き受けていないことにする
-                if incidents.taken_of(event) is not None and quest_status(app, event.get("quest")) is None \
-                        and incidents.forget_taken(event):
+                quest = event.get("quest")
+                # 依頼を作る前のセーブを読んだ。残した id はゲームが別の依頼に振るので、題も見て、違えば忘れる
+                if quest and (quest_status(app, quest) is None
+                              or event.setdefault("quest_title", quest_title(app, quest)) != quest_title(app, quest)):
+                    write("reconcile: #{} lost its quest {}".format(event.get("id"), quest))
+                    quest = event["quest"] = event["quest_title"] = None
+                # 引き受けた日の、引き受ける前のセーブを読んだ。引き受けていないことにする
+                if quest is None and incidents.forget_taken(event):
                     write("reconcile: #{} has no quest for the accepted plea; forgot it".format(event.get("id")))
             save(key, bucket)
             pending = [event["id"] for event in incidents.events_of(bucket, incidents.PENDING)]
@@ -1106,7 +1114,7 @@ def apply(ctx):
     choices.provide(ctx, screen, offer=offer)
 
     # ------------------------------------------------------------ 街の人の頼み
-    # `env` に `offer` / `notes` / `brief` を置く（上の関数は、呼ばれたときに `env` から引く）
+    # `env` に `offer` / `notes` を置く（上の関数は、呼ばれたときに `env` から引く）
     env = types.SimpleNamespace(
         ctx=ctx, write=write, screen=screen, worlds=worlds, ledger=ledger, save=save, cfg=sys.modules[__name__],
         owner=OWNER, here_id=here_id, guild_name=guild_name, lang=lang, quest_status=quest_status, prompt_name=prompt_name,

@@ -1143,6 +1143,8 @@ def _put_kept_back(app, npc_id, write=None, world=None):
     area_id, facility_id, _owner_was, _was_owner, listed = _spot_of(spot)
     if listed and getattr(character, "location", None) is not facility_of(app, area_id, facility_id, world):
         record["stale_placed"] = True
+        if _adopted(owner_of_id(npc_id)):
+            _stand_nowhere(character, npc_id)       # ゲームが入れた施設の名簿に残さず、元の居場所としても控えない
     replace_if_stale(app, npc_id, world=world, write=write)
 
 
@@ -1551,16 +1553,15 @@ def _move_plain(app, npc_id, area_id, facility_id, world=None):
 
     ゲームは読み込みで素データの居場所の施設の名簿にも id を載せる。古いままだと、
     移った後の読み直しで、誰も居ない前の施設に「会話する」が出る（実機）。
-    居場所を持つ人（`create` で作った人）だけを書き換える。持たない人に足すと、
-    ゲームが MOD の建物の id を引きに行く。
+    書き換えるのは `create` で作った人だけ。ほかの人に足すと、ゲームが MOD の建物の id を引きに行く。
+    いま居場所があるかでは決めない（`unplace` で空にした人を置き直しても、空のままになる）。
     雇える人物の `initial_location` は別れた後に帰る場所なので触らない（居場所は `_sync_spot` が合わせる）。
     書き換えたら True。
     """
     data = _record(npc_id).get("data")
     if not is_unhireable(npc_id) or not isinstance(data, dict):
         return False
-    first = data.get("initial_location")        # ひな型の既定は、値が None の辞書
-    if not (data.get("current_location") or (isinstance(first, dict) and first.get("facility"))):
+    if not _adopted(owner_of_id(npc_id)):
         return False
     area_id, facility_id = (None if value is None else str(value) for value in (area_id, facility_id))
     first = {"area": area_id, "node": None, "facility": facility_id}
@@ -2254,6 +2255,11 @@ def talking_with(app):
 SAVING_ATTR = "_instantale_modnpc_saving"
 #: 隠す・戻す・保存の間に名簿へ載せる、の3つを重ねない。
 _SAVING_LOCK = threading.RLock()
+
+
+def is_hidden(app):
+    """保存のために、MOD の NPC を隠している最中か。この間は居場所が読めず、動かしても保存の後に元へ戻る。"""
+    return getattr(app, SAVING_ATTR, None) is not None
 
 
 def hide(app, *, world=None, write=None, into=None):

@@ -19,7 +19,7 @@ When the affinity tier changes, it shows up in the other person's attitude (the 
 - The decrease takes effect every time you converse. If you repeat rude conversations, they will dislike you that much more
 - A conversation that you opened and closed right away is not judged, and gives nothing for just talking either. If you said something, or took an action such as giving a gift or buying and selling, it is judged
 - Only the one conversation partner is judged. Companions who sat in through `404_party_talk` are not judged
-- MOD NPCs (the caretaker of `330_` and the keeper of `331_`) are not covered
+- MOD NPCs (the caretaker of `330_` and the keeper of `331_`) are not covered. People another MOD asks to include are treated like the game's own NPCs (the loader's integration API `talk_affinity`)
 - The judgment's answer does not get mixed into the summary text, the conversation memory, or the save
 - When a conversation was not closed through the regular route (such as returning to the title in the middle of a conversation), the judgment does not run either, as with the game's summary
 
@@ -47,4 +47,4 @@ When the affinity tier changes, it shows up in the other person's attitude (the 
 | It moves too much or too little | Change "Gain per step" and "Loss per step". One quest clear gives a companion +20 |
 | It is slow from closing the conversation to the next screen | It is extended by the two extra items of the judgment in the summary's reply (measured, the whole closing of a conversation takes 1.8 seconds). If `talk summary: retry` appears, the summary failed in the form with the judgment added and was resent in the original form (the loader has just one wrapper that adds the judgment to the summary, so no matter how many MODs ride on the same summary, there is only one resend) |
 
-<!-- ja-source: 0=da39a3ee5e 1=6a0d1b64b8 2=15feb80889 3=55c3bb237a 4=69c1782010 -->
+<!-- ja-source: 0=da39a3ee5e 1=6a0d1b64b8 2=8964f7ac13 3=55c3bb237a 4=69c1782010 -->

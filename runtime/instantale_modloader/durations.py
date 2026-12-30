@@ -254,6 +254,16 @@ def inn_stay_days(app, write=None):
     return plan["days"] if plan["days"] else plan["months"] * DAYS_PER_MONTH
 
 
+def quest_deadline_days(app, write=None):
+    """MOD が出す依頼を取り下げるまでの日数。宿泊1回に、その3分の1（7〜30日）の余裕を足した日数。
+
+    日数を決め打ちにすると、宿泊の期間によっては1回泊まるだけで依頼が消える。
+    期間は年齢や設定で変わるので、依頼を作ったときの値を控えておく。
+    """
+    stay = inn_stay_days(app, write=write)
+    return stay + min(30, max(7, stay // 3))
+
+
 # --------------------------------------------------------------------------
 # 街から街への移動
 # --------------------------------------------------------------------------

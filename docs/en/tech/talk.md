@@ -88,12 +88,16 @@ This keeps affinity from reaching the maximum through conversation alone, which 
 ```python
 talk_affinity.limit(owner, ctx, fn)          # called inside apply() by the MOD that limits the NPC's affinity. fn(app, npc_id) -> cap / None
 value, by = talk_affinity.ceiling(app, npc_id, your_own_cap)   # called by the MOD that raises affinity, right before raising it
+
+talk_affinity.include(owner, ctx, fn)        # side that adds its MOD NPCs. fn(app, npc_id) -> true if conversation may change their affinity
+talk_affinity.included(app, npc_id)          # side that changes affinity. Whether the MOD NPC was added
 ```
 
 - `ceiling` returns the lowest of your own cap and the registered caps. `by` is the owner that specified that value, or None if your own cap is the lowest
 - It can only lower the cap. It can neither raise the cap nor stop affinity from going down
+- The MOD that changes affinity (`337_`) does not cover MOD NPCs that cannot become companions. For NPCs the player keeps talking to, such as the residents of `935_`, the MOD that owns them adds them with `include`
 - There is one registration per owner. If `fn` raises an exception, it is treated as not specifying a cap
 
 The test is `test_talk_affinity.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=eed558bfee 2:3.3.36=5ff46889e4 3:3.3.16=6638e10aec 4:3.3.8=28a7d1a731 -->
+<!-- ja-source: 0=da39a3ee5e 1=eed558bfee 2:3.3.36=5ff46889e4 3:3.3.16=6638e10aec 4:3.3.8=47ffd059c3 -->

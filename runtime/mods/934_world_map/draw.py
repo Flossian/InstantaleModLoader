@@ -407,7 +407,9 @@ class _Painter(object):
 
     # ------------------------------------------------------------ 部品
     def fill(self):
-        """街の絵と、間を埋める部品。`[(下端のy, 左, 上, 絵)]`。"""
+        """街の絵と、間を埋める部品。
+
+        `[(下端の y, 左, 上, 絵, 街の id, 街の絵か, 明かりを光らせるか, 初めから夜の色か)]`。"""
         rng, items, taken = self.rng, [], np.zeros((H, W), bool)
         paper = self.paper
         for key in self.keys:

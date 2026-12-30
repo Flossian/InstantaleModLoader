@@ -33,7 +33,7 @@ In a Western world it is written as "a band of outlaws", and in a cyberpunk worl
 - No matter how many days advance at once, at most one occurs (3 do not occur during a 90-day trip on foot)
 - If left alone, it moves to the next stage every 60 days, and settles on its own 90 days after reaching the last stage. A trouble has three stages, Signs → Worsening → Severe, and a good event has stages per incident
 - At most one stage advances at a time. Even if many days pass at once, such as a trip on foot, it does not jump from Signs to Severe
-- From occurrence to settling on its own, a trouble takes, by default, 7 nights at an inn, or 3 trips on foot
+- From occurrence to settling on its own, a trouble takes, by default, 3 stays at an inn (when one stay is 3 months), or 3 trips on foot
 - The quest to resolve a trouble is created when you open the board at that town's guild, or when you accept a request from a townsperson (the incident's description is passed to the game's own quest generation). Difficulty and reward stay as the game decided
 - On the board, `(town incident)` (`（街の出来事）`) is attached after the title of a quest that resolves an incident. Even if there are other quests with similar titles, resolving the one with this mark ends the incident. The quest's title also appears on the incident list card
 - The incident continues even if you fail the quest or abandon it
@@ -83,7 +83,7 @@ In a tightened crackdown, the town office does not ask even at the severe stage.
 - If you accept, a quest appears on the guild's board. If it is already there, you have accepted that quest (no new one is made)
 - Take the quest from the guild's board. The person who asked only passes the matter on and does not become the client
 - The quest's content is made from the incident and is not affected by what you said in the conversation
-- After you resolve it, the person who asked thanks you the next time you talk
+- After you accept and resolve it, the person who asked thanks you the next time you talk
 - Other adventurers (the rivals of `354_rival_adventurer`) do not resolve a quest you accepted this way before you
 - Turning a request down does not lower affinity. Nobody asks again at that stage, and at the severe stage another person asks once
 - If you accept and leave it alone, the incident goes on, and the quest disappears if the incident settles on its own. The next time you talk to the person who asked, they know you were not in time. Affinity does not go down
@@ -306,4 +306,4 @@ The record is `state\town_incidents\<世界×主人公>.json`, and it is not car
 | An incident you added does not occur | The `WARN kinds:` line in the same log, and under the "Incident types" tab of the settings screen. Incidents with a stated reason are skipped |
 | The MOD button at the lower left does not appear | The `hud icons:` line in `out\modloader.log`. If it is `icon row was not found`, the game's icon row could not be found |
 
-<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=cc67f38be9 3=c697ee8a07 4=bfe13eda4a 5=868439d372 6=17612e3b49 7=170c8d0a31 8=a40b6b4d22 9=32724a23c6 10=6a0f882334 11=e32e12fe1d 12=47ee65b996 13=890d2661f0 14=03c9204783 -->
+<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=22ddf8e3a2 3=0ae7129814 4=bfe13eda4a 5=868439d372 6=17612e3b49 7=170c8d0a31 8=a40b6b4d22 9=32724a23c6 10=6a0f882334 11=e32e12fe1d 12=47ee65b996 13=890d2661f0 14=03c9204783 -->

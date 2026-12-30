@@ -1,6 +1,6 @@
 # `330_real_estate`: Rent or buy a house
 
-In the game without MODs, the only place you can settle down is an inn, and every stay costs you the inn fee and 30 days again.
+In the game without MODs, the only place you can settle down is an inn, and every stay costs you the inn fee and 3 months or more again.
 There is also nowhere to leave your belongings, so once the 24 slots fill up you have to throw things away.
 
 This MOD adds one entry to the town office choices for renting or buying a house.
@@ -148,9 +148,9 @@ When there are only houses, the window's width is used as two columns, filled in
 House cards are sorted by nearest deadline, and owned houses come last.
 
 - The top row shows the building's name, the town, and the contract (rented is orange, owned is green)
-- For a rental, a gauge of the share of the current period that has passed, and the days until the next payment. The less time remains, the more the color goes light green → orange → red
+- For a rental, a gauge of the share of the current period that has passed, and the days until the next payment (or until the lease ends, if automatic payment is off). The less time remains, the more the color goes light green → orange → red
 - The rent and the number of days in one period, and the number of items in the storage (if you keep one storage for the whole world, one `Storage` card is shown instead of a count per house)
-- From 7 days before the contract runs out (the setting "How many days before the deadline to notify"), a red warning line ("The lease runs out in 5 days. ...")
+- From 7 days before the contract runs out (the setting "How many days before the deadline to notify"), a red warning line saying what happens to the building if you cannot pay the rent (or when the lease ends, if automatic payment is off)
 - If the office is holding items, a `Held at the office` card (`役場の預かり`) with an orange frame
 
 When the deadline notification ("The lease on your rented house runs out in 5 days.") appears, a red dot is attached to the upper right of the button and to the "Houses and Facilities" row (it disappears when you select the row).
@@ -252,4 +252,4 @@ If you create two worlds with the same name, they share the same record.
 | The house column of "Houses and Facilities" says "Could not read the records." | The `WARN holdings:` line in this log, and the traceback that follows `holdings: the houses side could not be built` in `out\modloader.log` |
 | You want to redo the contract | Delete `state\real_estate\<世界名×主人公名>.json`. The buildings disappear when you load again (the storage contents disappear with it, so take them out first) |
 
-<!-- ja-source: 0=da39a3ee5e 1=7eb0435b78 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=2d21e144b0 7=abcc21de03 8=c11842f285 9=7b0dcc6943 -->
+<!-- ja-source: 0=da39a3ee5e 1=b0a610e352 2=80ef892c62 3=6c5aa0f985 4=468aab3d55 5=cef398b9c9 6=3fab9dbed2 7=abcc21de03 8=c11842f285 9=7b0dcc6943 -->

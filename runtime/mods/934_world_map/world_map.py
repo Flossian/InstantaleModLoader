@@ -117,6 +117,13 @@ def made_maps(world, root, write=None):
     return {name: row for name, row in rows.items() if take_of(row) == last}
 
 
+def other_world(row, towns):
+    """同じ名前で作り直した、別の世界の地図か（描いたときの街の名前が、今の街に1つも無い）。名前の控えが無ければ偽。"""
+    names = row.get("names")
+    return bool(towns) and isinstance(names, list) and bool(names) \
+        and not {str(name) for name in names} & {town["name"] for town in towns.values()}
+
+
 def design_of(world, root, write=None):
     """選んでいるデザイン。"""
     name = read_file(world, root, atlas.VIEW, write).get("design")
@@ -130,10 +137,12 @@ def make(world, root, towns, overview, ask, write, again=False):
     from . import draw
     maps, design, started = made_maps(world, root, write), design_of(world, root, write), time.monotonic()
     last = next(iter(maps.values()), {})
+    again = again and not other_world(last, towns)
     choice, places, taken = choose.recall(last.get("choice"), overview, towns) if again else None, None, "saved"
     take = int(take_of(last))
     if choice is not None:
         places = atlas.clean(last)["towns"]
+        take += set(places) != set(towns)       # 街が増えると並べ直すので、前に描いたほかのデザインの絵は使わない
     else:
         take += 1
         try:
@@ -148,7 +157,7 @@ def make(world, root, towns, overview, ask, write, again=False):
         write("own picture found while making {!r}; not drawn".format(world))
         return False
     image, data = draw.make(towns, choice, "{}:{}".format(world, take), design, places)
-    data.update(take=take, choice=choice)
+    data.update(take=take, choice=choice, names=[town["name"] for town in towns.values()])
     atlas.save_made(world, root, image, data, design)
     write("made {!r}: design={} take={} from_ai={}/{} paper={} ask={:.1f}s draw={:.1f}s".format(
         world, design, take, taken, len(towns), choice["paper"], asked - started, time.monotonic() - asked))
@@ -161,6 +170,8 @@ def own_data(world, root, towns):
         return atlas.load(world, root, atlas.OWN)
     # 絵地図の位置を先に見る（`made.png` を下絵にして描いた絵に合う）
     for row in [read_file(world, root, atlas.MADE)] + list(made_maps(world, root).values()):
+        if other_world(row, towns):
+            continue
         made = atlas.clean(row)
         if made["towns"]:
             made.pop("line", None)
@@ -219,6 +230,9 @@ def apply(ctx):
         here, place = where(app, towns)
         own = atlas.own_image(world, root)
         maps, design = {} if own else made_maps(world, root, write), design_of(world, root, write)
+        if any(other_world(row, towns) for row in maps.values()):
+            write("the map of {!r} is of another world with the same name; making a new one".format(world))
+            maps = {}
         # 描き終わるまでは、直前まで出していたデザインを出しておく
         shown = next((name for name in (design, seen.get(world), *maps) if name in maps), None)
         if shown:

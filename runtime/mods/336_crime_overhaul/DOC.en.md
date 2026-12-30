@@ -243,7 +243,7 @@ The authorities of 〈town〉 have begun hunting whoever did the robbery. (Lawfu
 - You switch the cover-up by pressing `Cover-up: no` below the accept button
 - With outlaws in your party, the lawfulness you lose and the reward change (see the next section). The acceptance screen shows the values with your current companions counted in
 - `Look for a job` appears only when you have fewer than 2 unfinished underworld jobs (the same rule as the guild board)
-- An underworld job is withdrawn 30 days after it is brought in, and disappears from the list (one stay at an inn advances 30 days). If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
+- An underworld job is withdrawn and disappears from the list after the length of one stay at an inn plus a third of it (7 to 30 days): 120 days when a stay is 3 months, 14 days when it is 1 week. The number of days is set when you look for the job. If you are in the middle of taking it, it waits until you return, and if you come back without finishing it, it is withdrawn the next time days advance or you open the office list
 - It does not appear on the guild board
 - If `301_quest_from_conversation` is installed, an underworld job you finished reaches the conversation with the office's keeper. The townspeople do not learn who did it, and it reaches them as a rumor that something like that happened (the same for the escape from the execution ground, and the person who guided you knows)
 - The `Underground Request Board` is a slot the official game has not implemented. If the official game implements it, this MOD does not touch the slot, and underworld jobs no longer appear
@@ -468,4 +468,4 @@ The "lawfulness counted as wanted" setting of `309_office_pardon` was removed. F
 
 The log from when this MOD runs goes to `out\crime_overhaul.log` (`out\` is created in the distribution folder when you start the game).
 
-<!-- ja-source: 0=da39a3ee5e 1=85f47d7686 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=14e68a2326 10=08b114f547 11=373c49562c 12=501cae70e3 13=0e5d52b7c9 14=f8291f8b3a 15=fd64717fed 16=30095ff168 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->
+<!-- ja-source: 0=da39a3ee5e 1=85f47d7686 2=9ccb0b2a39 3=3d498557d9 4=544d29218b 5=c49d60d60d 6=296691aadd 7=94757ea1fe 8=c8548acdfc 9=99b55c6cc8 10=08b114f547 11=e9e58e0c8c 12=501cae70e3 13=0e5d52b7c9 14=f8291f8b3a 15=fd64717fed 16=30095ff168 17=c42ba9fc10 18=1cc62f1901 19=578246899e 20=ffa6c4e028 21=f5d9305f90 -->

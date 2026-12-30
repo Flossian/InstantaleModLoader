@@ -10,7 +10,7 @@
   （聞く MOD が見られ方を下げる。`339_` と `317_`）。
   出す場所は、掲示板の画面（窓口 `board` の `options`）と、ゲームの受注の選択肢。ギルドの掲示板からは隠し、
   掲示板に出さない依頼としてローダの窓口 `board` に置く（他の MOD が掲示板の依頼として拾わないように）
-- 作ってから `DEADLINE_DAYS` 日で取り下げる（受注期限）。見回りは日数が進んだ後と、事務所の一覧を組むとき
+- 作ったときに決めた日数（ローダの `durations.quest_deadline_days`）で取り下げる（受注期限）。見回りは日数が進んだ後と、事務所の一覧を組むとき
 - 公式の「裏の依頼掲示板」（`NotImplementedManager`）と同じ役割なので、公式が未実装のあいだだけ枠を乗っ取る
   （方針の例外。はじめは別のボタンだったが、選択肢が増えたので枠を使う形にした）。
   ローダの窓口 `choices` の `replace` で同じ場所に差し替えるだけで、ゲームのボタン（spec は公式のまま）は書き換えない。
@@ -50,8 +50,8 @@ QUEST_TYPE = "settlement_quest"
 QUEST_CHOICE_SPEC = "QuestChoiceManager"
 #: 受注の選択肢の「受ける」。`args` は `QuestChoiceManager` と同じ `(quest_type, quest_id)`。
 QUEST_START_SPEC = "QuestStartManager"
-#: 裏の仕事の受注期限（ゲームの日数）。作ってからこの日数が経つと、受けている最中でなければ取り下げる（2026-10-25。版4）。
-DEADLINE_DAYS = 30
+#: 期限の控え（`limit`）が無い、前の版の仕事の受注期限（日）。依頼の概要にもこの日数が書いてある。
+OLD_DEADLINE_DAYS = 30
 LOOKING_TEXT = i18n.mark("{broker}が帳面をめくり、回せる仕事を探している……")
 JOB_FOUND_TEXT = i18n.mark("「{name}の仕事だ。報酬は表の相場の{mult}倍。下手を打てば{town}には居られなくなる」{broker}が声を潜めた。")
 NO_JOB_TEXT = i18n.mark("「今は回せる仕事が無い」")
@@ -114,8 +114,13 @@ def install(env):
         """まだ片付いていない依頼か（生きた一覧に在り、`status` が `incomplete`）。"""
         return ui.quest_status(ui.quest_of(app, str(quest_id))) == ui.QUEST_INCOMPLETE
 
+    def limit_of(job):
+        """仕事の受注期限（作ってからの日数）。"""
+        limit = job.get("limit")
+        return limit if isinstance(limit, int) and not isinstance(limit, bool) else OLD_DEADLINE_DAYS
+
     def withdraw_stale(app):
-        """作ってから `DEADLINE_DAYS` 日経った裏の仕事を取り下げる（`ui.remove_quest` で世界から片付ける）。
+        """受注期限の過ぎた裏の仕事を取り下げる（`ui.remove_quest` で世界から片付ける）。
 
         受けている最中の仕事は帰還を待つ（次の見回りで取り下げる）。版3までの控えには作った日が無いので、初めて見た日を作った日とする。
         """
@@ -133,7 +138,7 @@ def install(env):
                     job["day"] = day
                     changed = True
                     continue
-                if day - made < DEADLINE_DAYS or not job_open(app, quest_id) \
+                if day - made < limit_of(job) or not job_open(app, quest_id) \
                         or ui.current_quest_id(app) == str(quest_id):
                     continue
                 gone = ui.remove_quest(app, quest_id)
@@ -378,7 +383,7 @@ def install(env):
                     "pct": coverup_pct(job), "on": coverup,
                     "press": lambda app: turn_coverup(app, quest_id)}] if loss and cfg.UNDERWORLD_COVERUP_ENABLED else []
         return {"options": options, "kind": t(kind["name"]), "mult": float(job.get("mult") or 1.0),
-                "days": max(0, made + DEADLINE_DAYS - day) if isinstance(made, int) and day is not None else None,
+                "days": max(0, made + limit_of(job) - day) if isinstance(made, int) and day is not None else None,
                 "summary": underworld.without_note(ui.quest_value(ui.quest_of(app, str(quest_id)),
                                                                   "request_summary", "")),
                 "rows": rows + (list(talked or ()) if coverup else [])}
@@ -445,17 +450,18 @@ def install(env):
             return
         mult = underworld.multiplier(kind, cfg.UNDERWORLD_REWARD_PCT)
         loss = underworld.scaled(kind["loss"], cfg.UNDERWORLD_LOSS_PCT)
+        limit = durations.quest_deadline_days(app, write=write)
         with worlds.lock:
             playthrough, jobs = jobs_of(app)
             jobs[quest_id] = {"kind": kind["key"], "area": area_id, "mult": mult, "loss": loss,
-                              "client": ui.facility_owner(app, _facility)[0] or "", "day": ui.game_day(app),
+                              "client": ui.facility_owner(app, _facility)[0] or "", "day": ui.game_day(app), "limit": limit,
                               "coverup": bool(worlds.load(playthrough).get("underworld_coverup"))}
             worlds.save(playthrough)
         quest = ui.quest_of(app, quest_id)
         summary = ui.quest_value(quest, "request_summary", "") or ""
         if isinstance(summary, str) and not underworld.has_note(summary):
             ui.set_quest_value(app, quest_id, "request_summary",
-                               summary + underworld.note(kind, town, mult, loss, DEADLINE_DAYS))
+                               summary + underworld.note(kind, town, mult, loss, limit))
         write("underworld: made job {} {!r} kind {} x{} loss {} ({} done)".format(
             quest_id, ui.quest_value(quest, "quest_title", ""), kind["name"], mult, loss,
             done_count(app)))

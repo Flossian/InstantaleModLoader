@@ -44,7 +44,7 @@ import re
 import types
 
 from instantale_modloader import (absences, arrivals, choices, durations, frames, i18n, jobs, llm, loads, modfacility, modnpc,
-                                  npcs, quest_claims, quest_ends, state as loader_state, talk_affinity, ui)
+                                  npcs, quest_claims, quest_clients, quest_ends, state as loader_state, talk_affinity, ui)
 from instantale_modloader import board as quest_board   # 包みの関数 `board`（掲示板を開く）と名前が重なるので別名
 from instantale_modloader.npcs import save_npcs, save_stores
 
@@ -362,8 +362,10 @@ def apply(ctx):
         """プレイヤーが片付けた掲示板の依頼の数（`world.quests` の `completed`）。
 
         ストーリークエスト・会話から作った依頼・掲示板に出さない依頼（窓口 `board`）は数えない（DOC.md「決まり」）。
+        会話から受けた依頼は、片付けた後に `kept_off` から外れる（`936_`）ので、依頼人の窓口でも見る。
         """
-        skip = conversation_quests(app) | quest_board.kept_off(app)
+        skip = conversation_quests(app) | quest_board.kept_off(app) \
+            | {row["quest"] for row in quest_clients.clients(app)}
         return sum(1 for quest_id, quest in live_quests(app).items()
                    if quest is not None and is_completed(quest) and str(quest_id) not in skip
                    and ui.quest_value(quest, "quest_type", None) != STORY_QUEST_FIELD)

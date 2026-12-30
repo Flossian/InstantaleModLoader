@@ -20,8 +20,9 @@ A MOD that selects quests from the world's quest list checks `kept_off`.
 Otherwise hidden quests are processed too.
 
 ```python
-board.declare_kept_off(owner, ctx, fn)   # hiding side. fn(app) -> a list of ids of quests not shown on the board
+board.declare_kept_off(owner, ctx, fn, secret=True)   # hiding side. fn(app) -> a list of ids of quests not shown on the board
 board.kept_off(app)                      # reading side. A set of string ids (empty if none)
+board.secret(app)                        # reading side. The ids in `kept_off` whose doer is not revealed
 
 board.declare_notes(owner, ctx, fn, story=False)   # side that registers additional information. fn(app, quest_id) -> a dict of additional information / None
 board.notes(app, quest_id, story=False)            # reading side. A dict combining the additional information of all MODs
@@ -48,6 +49,7 @@ The dict returned by `notes` has all the keys.
 `press(app)` only switches the state on the registering side, so the reading side calls `notes` again after the press and redraws.
 
 - The reading side does not select quests in `kept_off`, hide them itself, or subtract them from the count of uncompleted ones. The MOD that registered them implements the hiding and the count adjustment, so subtracting on the reading side too would count them twice
+- Register quests whose doer may be known to be the protagonist (the personal requests of `936_`) with `secret=False`. `339_` excludes only the quests in `secret` from the factions' regard
 - Both the registering side and the reading side compute the deducted amount with `board.fee`, so the amount shown and the amount deducted match
 - Story quests have ids that overlap with those of town quests (GAME.md [§2.9.1](../game/quest.md#291-where-the-data-is)). Register them separately with `story=True`, and call the reading function separately too. A MOD that returns information for both registers twice
 - Completed quests may also be included in `kept_off`. For quests not shown on the board, `301_` generates rumors that do not say who carried them out
@@ -92,7 +94,7 @@ row = quest_clients.client_of(app, quest_id)   # the row for that quest. None if
 quest_clients.decline(owner, ctx, fn)       # side that registers characters who cannot be clients. fn(app, npc_id) -> a reason string / None
 why, by = quest_clients.declined(app, npc_id)  # reading side. (None, None) if no registration returns a reason
 quest_clients.hold(owner, ctx, fn)          # side that registers characters from whose conversation no other quest may be created. fn(app, npc_id) -> a reason string / None
-why, by = quest_clients.held(app, npc_id)   # reading side. (None, None) if no registration returns a reason
+why, by = quest_clients.held(app, npc_id)   # reading side. (None, None) if no registration returns a reason. ignore=OWNER skips your own registration
 ```
 
 - Quest and character ids are converted to strings. Rows without `quest`, and rows with neither `npc_id` nor `npc_name`, are dropped
@@ -172,4 +174,4 @@ The processing that hides fields is applied first, so `brief` is not lost.
 
 The test is `test_quest_generation.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=ad71ec9b41 5:3.3.25=684c673db1 6:3.3.30=7e335c3d7f -->
+<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=d82d4a8dd5 3:3.3.18=fc693221b8 4:3.3.23=05ff508aa3 5:3.3.25=684c673db1 6:3.3.30=7e335c3d7f -->

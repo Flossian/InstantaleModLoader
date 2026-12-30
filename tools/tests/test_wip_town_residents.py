@@ -32,6 +32,7 @@ OUT_DIR = os.path.join(ROOT, "out", "test", "town_residents")
 sys.path.insert(0, os.path.join(ROOT, "runtime"))
 
 from instantale_modloader import llm as real_llm  # noqa: E402
+from instantale_modloader import talk_affinity  # noqa: E402
 
 MOD_DIR, MOD = find_mod("_town_residents")
 failures = []
@@ -100,6 +101,7 @@ def go(app, facility_id):
 
 # ---------------------------------------------------------------- 窓口の代わり
 HOOKS, CREATED, PLACED, ASKS, ANSWER, LAYERS = {}, [], [], [], {}, set()
+HIDDEN = [False]            # 保存のために隠している最中か
 
 
 def fake_create(app, owner, fields, area_id, facility_id, *, config=None, enrolled=True, hireable=True, write=None):
@@ -162,6 +164,7 @@ def start(keep_state=False, **settings):
         is_mod_npc=real.is_mod_npc, owner_of_id=real.owner_of_id,
         adopt=lambda owner, ctx, hireable=True, write=None: HOOKS.update(adopt=hireable),
         layers=lambda npc_id: [1] if npc_id in LAYERS else [], default_relationship=real.default_relationship,
+        is_hidden=lambda app: HIDDEN[0],
         names_in_use=lambda app: [c.name for c in app.world.characters.values()] + [app.player.name])
     module.arrivals = types.SimpleNamespace(FACILITY="facility", AREA="area", on=lambda owner, ctx, kinds, before=None,
                                             after=None, write=None: HOOKS.update({kinds[0]: before or after}))
@@ -217,9 +220,10 @@ def state_file(*parts):
 # ================================================================ 名前と抽選
 module = start()
 rules = module.rules
-for name in ("村の老人", "無名の住民", "塩の掘り手", "村の子供たち", "an old man", "", "見張りの男", "老練の商人", "しおの家の使い", "町のお喋り役"):
+for name in ("村の老人", "無名の住民", "塩の掘り手", "村の子供たち", "an old man", "", "見張りの男", "老練の商人", "しおの家の使い", "町のお喋り役",
+             "見習いの青年", "門番", "宿屋の女将", "老紳士", "吟遊詩人", "Village Elder", "Old Fisherman", "widow"):
     check("呼び方だけの名前を外す: {!r}".format(name), not rules.has_own_name(name))
-for name in ("塩掘りのバシル", "義男", "綾女", "安達", "マーサ", "ヨハン老人", "老婆ハンナ", "Old Tom"):
+for name in ("塩掘りのバシル", "義男", "綾女", "安達", "マーサ", "ヨハン老人", "老婆ハンナ", "Old Tom", "バシル青年", "Tom Baker", "土屋", "守屋"):
     check("固有の名前は残す: {!r}".format(name), rules.has_own_name(name))
 
 check("名前の後ろの読み仮名を外す", rules.person_of({"name": "潮見 凪（しおみ なぎ）", "description": "x"})["name"] == "潮見 凪")
@@ -282,6 +286,10 @@ go(app, "2")
 go(app, "4")
 check("同じ日にもう一度移っても抽選しない", not PLACED)
 days(app, 90)
+HIDDEN[0] = True
+go(app, "2")
+check("保存の最中は居場所が読めないので、抽選しない", not PLACED)
+HIDDEN[0] = False
 go(app, "2")
 count = len(PLACED)
 check("90日後に移ると1人につき1回まで", 0 < count <= 4 and len({key for key, _w in PLACED}) == count, PLACED)
@@ -344,6 +352,8 @@ got = HOOKS["offer"](app, types.SimpleNamespace(buttons=buttons))
 check("この MOD の人だけに印を付け、元のボタンの場所に出す", len(got) == 1 and got[0].replace
       and got[0].base is buttons[0] and got[0].text.startswith("バシル") and got[0].text != "バシル"
       and got[0].on_press is None, got)
+check("この MOD の人だけ、会話で好感度が動く相手として知らせる", talk_affinity.included(app, CREATED[0]["id"])
+      and not talk_affinity.included(app, "mod:331_x:keeper") and not talk_affinity.included(app, "50"))
 check("元のボタンの文字は変えない", buttons[0]["text"] == "バシル")
 check("住民の居ない一覧には何もしない", HOOKS["offer"](app, types.SimpleNamespace(buttons=buttons[1:])) is None)
 

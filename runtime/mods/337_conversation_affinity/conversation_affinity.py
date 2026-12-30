@@ -44,7 +44,8 @@ LLM を別に呼ばない。
   下がる方は毎回効く（回数の制限を付けない）
 - 話しかけて閉じただけの会話は判定を足さない。
   プレイヤーが何か言ったか、決まりきった行動（`TRIVIAL_ACTIONS`）以外の行動（贈り物・売り買い・別れなど）があれば判定する
-- MOD の NPC（id が `mod:` で始まる。330 の管理人・331 の主人）は対象にしない
+- MOD の NPC（id が `mod:` で始まる。330 の管理人・331 の主人）は対象にしない。
+  動かしてよいと窓口で知らされた人物（`talk_affinity.include`。935 の住人）は対象にする
 """
 
 from instantale_modloader import (frames, i18n, llm, modnpc, npcs, state as loader_state, talk_affinity,
@@ -180,7 +181,8 @@ def apply(ctx):
     def begin(talk):
         """この要約に判定を足すなら決まりの文、足さないなら None。"""
         npc_id, name, character = talk["npc_id"], talk["name"], talk["character"]
-        if not npc_id or modnpc.is_unhireable(npc_id) or npc_id == "player":
+        if not npc_id or npc_id == "player" \
+                or (modnpc.is_unhireable(npc_id) and not talk_affinity.included(talk["app"], npc_id)):
             return None
         if npcs.affinity_value(character) is None:
             write("skip: {} ({}) has no affinity".format(name, npc_id))

@@ -90,10 +90,14 @@ talk_summary.ride(owner, ctx, begin, settle, fields)
 ```python
 talk_affinity.limit(owner, ctx, fn)          # NPC の好感度を制限する MOD が、apply() の中で呼び出す。fn(app, npc_id) -> 上限 / None
 value, by = talk_affinity.ceiling(app, npc_id, 自分の上限)   # 好感度を上げる MOD が、上げる直前に呼び出す
+
+talk_affinity.include(owner, ctx, fn)        # MOD の NPC を対象に加える側。fn(app, npc_id) -> 会話で好感度を変えてよいなら真
+talk_affinity.included(app, npc_id)          # 好感度を変える側。対象に加えられた MOD の NPC か
 ```
 
 - `ceiling` は、自分の上限と登録された上限のうち最小の値を返す。`by` はその値を指定した登録元で、自分の上限が最小なら None
 - 上限を低くすることだけができる。上限を高くすることも、好感度の低下を止めることもできない
+- 好感度を変える MOD（`337_`）は、仲間にできない MOD の NPC を対象にしない。`935_` の住人のように継続して会話する NPC は、登録元の MOD が `include` で対象に加える
 - 登録は登録元ごとに1つ。`fn` が例外を送出した場合は、上限の指定が無いものとして扱う
 
 検査は `test_talk_affinity.py`。

@@ -4,11 +4,11 @@
   "kind": "fix",
   "name": {
     "en": "Conversation log viewer",
-    "ja": "本文の読み返し窓"
+    "ja": "本文の読み返し"
   },
   "description": {
     "en": "Keeps every message that scrolled past and shows it in a scrollable window opened by a book icon next to the text-expand button",
-    "ja": "画面に流れた本文を残し、本のアイコンから読み返せる窓を出す。ログは state\\conversation_log\\ に世界ごとに残る"
+    "ja": "画面に流れた本文を残し、本のアイコンから読み返せるウィンドウを出す。ログは state\\conversation_log\\ に世界ごとに残る"
   },
   "version": "8",
   "author": "R01/Flossian",
