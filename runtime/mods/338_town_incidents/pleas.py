@@ -9,9 +9,7 @@
   頼んだ人物は話をつなぐだけで、依頼人にはしない（依頼の生成にも渡さない）
 - 記録は出来事の控え（`pleas` と `taken`）。主人公だけの依頼・「別の依頼を作らせない」印は、本体が窓口に置く
 """
-import time
-
-from instantale_modloader import (absences, arrivals, choices, confinement, frames, i18n, modfacility, npcs,
+from instantale_modloader import (absences, approach, arrivals, choices, confinement, frames, i18n, npcs,
                                   quest_claims, quest_clients, showdown, state, ui, wanted)
 
 from . import incidents
@@ -20,7 +18,6 @@ t = i18n.translator(__file__)
 
 #: 着いた所で話しかける MOD どうしの優先度（`arrivals.offer`）。`300_`（0）より先、`354_` のライバル（10）より後。
 APPROACH_PRIORITY = 5
-OPENING_TTL = 60.0
 #: 引き受けた頼みが間に合わなかったことを、頼んだ人物が会話で知っている日数。
 LATE_DAYS = 360
 
@@ -72,16 +69,6 @@ def key_of(event, role):
     return role if role in REASONS else incidents.PARTY
 
 
-def is_at(character, facility):
-    """人物がその施設に居るか。居場所が読めなければ、施設の主であることを信じて真にする（`300_` と同じ）。"""
-    where = getattr(character, "location", None)
-    if where is None or where is facility:
-        return True
-    where_id = where if isinstance(where, (str, int)) else getattr(where, "id", None)
-    facility_id = getattr(facility, "id", None)
-    return where_id is None or facility_id is None or str(where_id) == str(facility_id)
-
-
 def install(env):
     """声かけを登録し、本体が使う関数（`offer` / `notes`）を `env` に置く。
 
@@ -90,13 +77,13 @@ def install(env):
     """
     ctx, write, screen, worlds = env.ctx, env.write, env.screen, env.worlds
     OWNER = env.owner
-    memory = {"starting": False}
+    talker = approach.Approach(ctx, screen, OWNER, priority=APPROACH_PRIORITY, tag="plea", write=write)
 
     # ---------------------------------------------------- 誰が頼むか
     def speaker(app, facility):
         """その施設で、いま頼みごとのできる主 `(id, 人物)`。居なければ `(None, None)`。代わりの人は立てない。"""
         npc_id, character = ui.facility_owner(app, facility)
-        if npc_id is None or character is None or npcs.is_dead(character) or not is_at(character, facility):
+        if npc_id is None or character is None or npcs.is_dead(character) or not approach.is_at(character, facility):
             return None, None
         if absences.is_away(app, npc_id) or str(npc_id) in {str(member) for member in ui.party_member_ids(app)}:
             return None, None
@@ -145,104 +132,44 @@ def install(env):
         return {"event": event["id"], "npc": npc_id, "role": role, "facility": getattr(facility, "id", None)}
 
     # ---------------------------------------------------- 声をかける
-    def blocked(app):
-        """話しかけられない理由。無ければ None。"""
-        doing = ui.busy_flags(app, on_quest=True)
-        if doing:
-            return ", ".join(doing)
-        if showdown.active(app) is not None:
-            return "a showdown"
-        if confinement.why(app)[0]:
-            return "confined"
-        return None if modfacility.is_top_screen(getattr(app, "buttons", None)) else "not on the facility screen"
-
     def arrived(call):
         app = call.app
-        if app is None or memory["starting"]:
+        if app is None or talker.starting:
             return
         plan = who_asks(app)
         if plan is None:
             return
-        why = blocked(app)
+        why = approach.blocked(app)
         if why:
             write("plea: {} wants to ask about #{}, but {}".format(plan["npc"], plan["event"], why))
             return
         begin(app, plan)
 
     def begin(app, plan):
-        manager_cls = ui.cls_of("ConversationStartManager")
-        if manager_cls is None:
-            write("WARN plea: ConversationStartManager is not available")
-            return
-        npc_id, changed = plan["npc"], state.other_save(app)
-        memory["starting"] = True
-        arrivals.offer(app, OWNER, APPROACH_PRIORITY)
-        deadline = time.monotonic() + ui.IDLE_TIMEOUT
+        npc_id = plan["npc"]
 
-        def drop(why):
-            memory["starting"] = False
-            arrivals.withdraw(app, OWNER)
-            write("plea: {} keeps it for the next visit ({})".format(npc_id, why))
+        def line(call):
+            code = getattr(call, "lang", None) or env.lang()
+            event = live_event(app)
+            if event is None or event.get("id") != plan["event"]:
+                return None
+            return t(OPENING, _lang=code, facility=here_name(app), player=showdown.player_name(app, code),
+                     scene=scene_of(app, event, plan["role"], code))
 
-        def cancelled(starting=False):
-            """始める前に取りやめる理由。`when_idle` はこの後 `start` を呼ばないので、後始末もここで済ませる。"""
-            if not memory["starting"]:
-                return "already dropped"
-            why = changed() or blocked(app)
-            if not why and "is_popup_window_opened" in ui.busy_signals(app):
-                why = "a window was opened"
-            if not why and time.monotonic() > deadline:
-                why = "gave up waiting for idle"
-            if not why and starting and who_asks(app) != plan:
-                why = "the situation changed"
-            if why:
-                drop(why)
-            return why
-
-        def start():
-            if cancelled(starting=True):
-                return
-            top = arrivals.winner(app)
-            if top not in (None, OWNER):
-                drop("yielded to {}".format(top))
-                return
-            memory["starting"] = False
-            name = ui.character_name(app, npc_id)
-
-            def line(call):
-                code = getattr(call, "lang", None) or env.lang()
-                event = live_event(app)
-                if event is None or event.get("id") != plan["event"]:
-                    return None
-                return t(OPENING, _lang=code, facility=here_name(app), player=showdown.player_name(app, code),
-                         scene=scene_of(app, event, plan["role"], code))
-
-            def asked(_call):
-                """第一声が出た。ここで初めて「この段では頼みに来た」と記録する（始められなかった回は数えない）。"""
-                if changed():
+        def asked(_call):
+            """第一声が出た。ここで初めて「この段では頼みに来た」と記録する（始められなかった回は数えない）。"""
+            with worlds.lock:
+                key, bucket = env.ledger(app)
+                event = incidents.event_by_id(bucket, plan["event"])
+                if not incidents.may_plead(event):
                     return
-                with worlds.lock:
-                    key, bucket = env.ledger(app)
-                    event = incidents.event_by_id(bucket, plan["event"])
-                    if not incidents.may_plead(event):
-                        return
-                    incidents.add_plea(event, npc_id, plan["role"], ui.game_day(app))
-                    env.save(key, bucket)
+                incidents.add_plea(event, npc_id, plan["role"], ui.game_day(app))
+                env.save(key, bucket)
+            write("plea: {} asked about #{} as {}".format(npc_id, plan["event"], plan["role"]))
 
-            arrivals.opening(app, OWNER, npc_id, line, ttl=OPENING_TTL, done=asked, write=write)
-            write("plea: {} {!r} asks about #{} as {}".format(npc_id, name, plan["event"], plan["role"]))
-            try:
-                app.process_choice(manager_cls(app, npc_id), name)
-            except Exception:
-                ctx.log_exc("town incidents: cannot start the talk of a plea")
-                arrivals.cancel_opening(OWNER)
-                arrivals.withdraw(app, OWNER)
+        talker.begin(app, npc_id, line, done=asked,
+                     still=lambda: None if who_asks(app) == plan else "the situation changed")
 
-        if screen.when_idle(app, start, cancel_if=cancelled, tag="plea") is False and memory["starting"]:
-            drop("the screen could not be watched")
-
-    arrivals.install(ctx, write)
-    arrivals.install_opening(ctx, write)
     arrivals.on(OWNER, ctx, (arrivals.FACILITY,), after=arrived, write=write)
 
     # ---------------------------------------------------- プロンプトの文

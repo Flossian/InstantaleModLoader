@@ -89,7 +89,7 @@ wrap_outgoing(ctx, rewrite, label="my mod")     # rewrite(texts, site) -> 同じ
 | 共有する対象 | API | 節 |
 |---|---|---|
 | 装備欄へのアイテムの着脱 | `equipment` | [§3.3.6](equipment.md) |
-| 施設に到着したときに話しかける NPC / 会話の最初の発言 | `arrivals` | [§3.3.7](arrivals.md#337-会話を開始する-mod-の選択arrivalsoffer) / [§3.3.41](arrivals.md#3341-mod-が開始する会話の第一声arrivalsopening) |
+| 施設に到着したときに話しかける NPC / 会話の最初の発言 | `arrivals`・`approach` | [§3.3.7](arrivals.md#337-会話を開始する-mod-の選択arrivalsoffer) / [§3.3.41](arrivals.md#3341-mod-が開始する会話の第一声arrivalsopening) |
 | 会話の要約のリクエストに含める判定 | `talk_summary` | [§3.3.16](talk.md#3316-会話の要約リクエストに判定を追加するtalk_summary) |
 | 手配の重さと、追手との戦闘 | `wanted` | [§3.3.9](crime.md#339-手配の重さと追手wanted) |
 | ゲームの衛兵との戦闘の開始 | `guards` | [§3.3.10](crime.md#3310-衛兵の戦闘を開始するguards) |

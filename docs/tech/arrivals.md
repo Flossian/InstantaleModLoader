@@ -38,7 +38,31 @@ arrivals.withdraw(app, owner)                   # 会話を開始する前に取
 | `AREA` | 街から街への移動（`AreaMoveManager.execute`） |
 | `AREA_SETUP` | 街から街への移動の準備（`AreaMoveManager.__init__`）。行き先は `move_of` でも取得できる |
 
-検査は `test_arrivals.py`。
+### 声をかける処理（`approach`）
+
+用件のある NPC が施設で声をかけ、ゲームの通常の会話を開始する MOD は、`approach.Approach` を使う（`338_` の街の人の頼み）。
+上の `offer` / `winner` / `withdraw` と、第一声の `opening`（§3.3.41）を、決まった順序で呼び出す。
+
+```python
+from instantale_modloader import approach
+
+talker = approach.Approach(ctx, screen, OWNER, priority=5, tag="plea", write=write)   # apply() の中
+talker.begin(app, npc_id, line, still=still, done=done)
+```
+
+| 引数 | 内容 |
+|---|---|
+| `line(call)` | 第一声の指示の文を返す関数。`opening` の `text_or_fn` と同じ |
+| `still()` | 会話を開始する直前に呼ばれる。用件が無くなっていれば、理由の文字列を返す |
+| `done(call)` | 第一声が返った後に呼ばれる。声をかけたことの記録は、ここで初めて行う |
+
+- ゲームが操作を受け付ける状態になるまで待つ。待つ間に別のセーブが開かれた、戦闘やほかの会話が始まった、ウィンドウが開いた、優先度の高い申請があったなどのときは、開始せずに申請を取り下げる
+- 開始できなかった回は `done` を呼び出さない。MOD は次の到着でやり直す
+- `talker.starting` は、開始を待っている間 `True`。1つの `Approach` が同時に開始するのは1つ
+- `approach.blocked(app)` は、NPC から声をかけられない理由（戦闘中・依頼中・拘束中・施設の画面でないなど）を返す。無ければ None
+- `approach.is_at(character, facility)` は、キャラクターがその施設に居るかを返す
+
+検査は `test_arrivals.py`・`test_town_pleas.py`。
 
 ## 3.3.41 MOD が開始する会話の第一声（`arrivals.opening`）
 

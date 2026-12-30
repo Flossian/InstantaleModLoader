@@ -1,0 +1,36 @@
+{
+  "entry": "personal_requests.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "People you know ask you for personal help",
+    "ja": "親しくなった人が個人的な頼みごとをしてくる"
+  },
+  "description": {
+    "en": "Someone you have talked with several times, or a companion, tells you about a problem of their own and asks for your help. Accept, and it becomes a quest with that person as the client. You take it from them, not from the guild board. Meet them after finishing it and they tell you how things turned out.",
+    "ja": "何度か話した人や仲間が、自分の困りごとを打ち明けて頼んでくる。引き受けると、その人が依頼人の依頼になる。受けるのはギルドの掲示板ではなく、その人から。片付けてから会うと、その後のことを話してくれる。"
+  },
+  "cost": {
+    "ja": "頼みごと1つにつき問い合わせが1回。引き受けると、依頼を作る問い合わせが加わる",
+    "en": "1 request per favor asked. Accepting adds the requests that create the quest"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "state": ["personal_requests"],
+  "state_lifetime": {"personal_requests": "save"},
+  "settings": {
+    "ASK_EVERY": {
+      "type": "choice",
+      "default": "30日",
+      "values": ["10日", "30日", "90日", "頼まれない"],
+      "value_labels": {
+        "10日": {"ja": "10日", "en": "10 days"},
+        "30日": {"ja": "30日", "en": "30 days"},
+        "90日": {"ja": "90日", "en": "90 days"},
+        "頼まれない": {"ja": "頼まれない", "en": "Never"}
+      },
+      "label": {"ja": "頼みごとの間隔", "en": "Time between requests"},
+      "note": {"ja": "前に頼まれてから、次に頼まれるまでに空ける日数", "en": "Days that must pass after one request before the next"}
+    }
+  }
+}

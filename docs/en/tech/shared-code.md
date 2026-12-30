@@ -89,7 +89,7 @@ Characters, quests, and the world:
 | What is shared | API | Section |
 |---|---|---|
 | Putting items in and out of equipment slots | `equipment` | [§3.3.6](equipment.md) |
-| The NPC who speaks to the protagonist on arrival at a facility / the first line of a conversation | `arrivals` | [§3.3.7](arrivals.md#337-selecting-the-mod-that-starts-a-conversation-arrivalsoffer) / [§3.3.41](arrivals.md#3341-the-first-line-of-a-conversation-a-mod-starts-arrivalsopening) |
+| The NPC who speaks to the protagonist on arrival at a facility / the first line of a conversation | `arrivals`, `approach` | [§3.3.7](arrivals.md#337-selecting-the-mod-that-starts-a-conversation-arrivalsoffer) / [§3.3.41](arrivals.md#3341-the-first-line-of-a-conversation-a-mod-starts-arrivalsopening) |
 | Judgments included in the conversation summary request | `talk_summary` | [§3.3.16](talk.md#3316-adding-judgments-to-the-conversation-summary-request-talk_summary) |
 | The severity of being wanted, and battles with pursuers | `wanted` | [§3.3.9](crime.md#339-wanted-weight-and-pursuers-wanted) |
 | Starting the game's battle with guards | `guards` | [§3.3.10](crime.md#3310-starting-a-guard-battle-guards) |
@@ -311,4 +311,4 @@ In particular, changing the output of `state.world_filename()` makes every MOD u
 Only when converting the key to characters usable in a file name changes it does it append a hash computed from the key (to distinguish `"a/b"` from `"a\b"`).
 The test is `test_state.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=73272ec947 4=611b42e01a 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=9312fa5aae 4=611b42e01a 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->

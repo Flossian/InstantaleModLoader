@@ -38,7 +38,31 @@ The hook that counts the arrival number is installed with it, so there is no nee
 | `AREA` | Moving from town to town (`AreaMoveManager.execute`) |
 | `AREA_SETUP` | Preparing a move from town to town (`AreaMoveManager.__init__`). The destination can also be obtained with `move_of` |
 
-The test is `test_arrivals.py`.
+### Speaking first (`approach`)
+
+A MOD in which an NPC with something to say speaks to the protagonist at a facility, starting an ordinary conversation of the game, uses `approach.Approach` (the townspeople's requests of `338_`).
+It calls `offer` / `winner` / `withdraw` above and `opening` for the first line (§3.3.41) in the required order.
+
+```python
+from instantale_modloader import approach
+
+talker = approach.Approach(ctx, screen, OWNER, priority=5, tag="plea", write=write)   # inside apply()
+talker.begin(app, npc_id, line, still=still, done=done)
+```
+
+| Argument | Content |
+|---|---|
+| `line(call)` | A function that returns the instruction for the first line. The same as `text_or_fn` of `opening` |
+| `still()` | Called right before the conversation starts. If there is nothing left to say, return the reason as a string |
+| `done(call)` | Called after the first line has been returned. Record that the NPC has spoken only here |
+
+- It waits until the game accepts input. If another save is opened, a battle or another conversation starts, a window opens, or there is an offer with a higher priority in the meantime, it withdraws the offer without starting
+- When the conversation could not be started, `done` is not called. The MOD tries again on the next arrival
+- `talker.starting` is `True` while waiting to start. One `Approach` starts one conversation at a time
+- `approach.blocked(app)` returns the reason why an NPC cannot speak first (in battle, on a quest, confined, not on the facility screen, and so on), or None
+- `approach.is_at(character, facility)` returns whether the character is at that facility
+
+The tests are `test_arrivals.py` and `test_town_pleas.py`.
 
 ## 3.3.41 The first line of a conversation a MOD starts (`arrivals.opening`)
 
@@ -85,4 +109,4 @@ The line that indicates that the protagonist spoke to the NPC is `<行動: 話�
 
 The tests are `test_window_c5.py` and `test_llm_languages.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=782ecd1f54 2:3.3.7=bba1e17ef1 3=f7f912187b 4:3.3.41=5d5b68780e -->
+<!-- ja-source: 0=da39a3ee5e 1=782ecd1f54 2:3.3.7=bba1e17ef1 3=fdf754f658 4=06472c8774 5:3.3.41=5d5b68780e -->
