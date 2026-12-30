@@ -113,8 +113,8 @@ MOD を編集して `python tools/injector.py` を実行する。
 - §2.1 の手順では `--strict` を付けない。開発環境では、`load_order.local.json` を使っているという通知が `note` に出るため
 - 配布するツールは、`make_dist.bat` の一覧に書いたファイルだけ。配布するツールが新しいモジュールを import するなら、そのモジュールも一覧に追加する
 
-英語版が日本語版の変更を反映しているかは、CI では検査しない。
-`make_dist.bat` が `build_docs.py --check` と一緒に検査し、問題があれば中止する（[§2.7](mod-docs.md)）。
+英語版が日本語版の変更を反映しているかは、`make_dist.bat` が `build_docs.py --check` と一緒に検査し、問題があれば中止する（[§2.7](mod-docs.md)）。
+`packaging` ジョブも `make_dist.bat` を実行するので、英語版が遅れていると CI も失敗する。
 
 ## 2.6 開発中の MOD（900番台）
 

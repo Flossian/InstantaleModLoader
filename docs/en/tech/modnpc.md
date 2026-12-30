@@ -256,4 +256,4 @@ A MOD's own continuing data (a ledger and so on) goes in `state.WorldStore` ([§
 
 The test is `test_modnpc.py`, and what has been confirmed in the real game is in VERIFICATION.md [§3.59](../../verification/3.59.md).
 
-<!-- ja-source: 0=da39a3ee5e 1:5.7=d8feafe88d 2=a75d0f4183 3=ab70d8fe68 4=e5907446b3 5=c7acea4db8 6=2836ff6ef6 7=bf33e3c6aa 8=a207eab6f2 9=58ad03819d 10=75dfcd97c4 11=4ea72791b2 12=4d0775f516 13=eccdddc38e 14=5aee869745 15=8df7dfa08c 16=26b9cafe9a 17=89ada958bb 18=b7543c8d39 19=1baf5bd4a0 -->
+<!-- ja-source: 0=da39a3ee5e 1:5.7=d8feafe88d 2=a75d0f4183 3=ab70d8fe68 4=e5907446b3 5=c7acea4db8 6=2836ff6ef6 7=bf33e3c6aa 8=a207eab6f2 9=58ad03819d 10=75dfcd97c4 11=4ea72791b2 12=4d0775f516 13=eccdddc38e 14=1f271013d9 15=8df7dfa08c 16=26b9cafe9a 17=89ada958bb 18=b7543c8d39 19=1baf5bd4a0 -->

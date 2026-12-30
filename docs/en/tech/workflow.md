@@ -113,8 +113,8 @@ The project is Windows-only because injection uses the Win32 API, so it runs on 
 - The steps in §2.1 do not use `--strict`, because on a development machine the notice that `load_order.local.json` is in use appears in `note`
 - Only the tools listed in `make_dist.bat` are shipped. If a shipped tool imports a new module, add that module to the list too
 
-CI does not check whether the English versions reflect the changes to the originals.
-`make_dist.bat` checks that together with `build_docs.py --check`, and aborts if there is a problem ([§2.7](mod-docs.md)).
+`make_dist.bat` checks whether the English versions reflect the changes to the originals, together with `build_docs.py --check`, and aborts if there is a problem ([§2.7](mod-docs.md)).
+The `packaging` job also runs `make_dist.bat`, so CI fails too when an English version is behind.
 
 ## 2.6 MODs under development (the 900 range)
 
@@ -168,4 +168,4 @@ Do not change the number (for the same reason as §2.6.1).
 - The GUI list shows it as "Local" (`ローカル`), and ON/OFF, settings, and a bundled settings screen all work
 - It is not under git, so to keep a record, copy it to `discontinued/` before moving it
 
-<!-- ja-source: 0=da39a3ee5e 1=be757a11d5 2:2.1=f6f816a153 3:2.2=1eec70bb46 4:2.3=180c8fc67d 5:2.4=f667a32ebb 6:2.5=3b35ed6124 7:2.6=b231284ef8 8:2.6.1=308cbc5d03 9:2.6.2=5f56a86933 -->
+<!-- ja-source: 0=da39a3ee5e 1=be757a11d5 2:2.1=f6f816a153 3:2.2=1eec70bb46 4:2.3=180c8fc67d 5:2.4=f667a32ebb 6:2.5=9da6cd898c 7:2.6=b231284ef8 8:2.6.1=308cbc5d03 9:2.6.2=5f56a86933 -->
