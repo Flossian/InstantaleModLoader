@@ -11,6 +11,7 @@ pydantic の代わりの型（`create_model` で子の型を作れる）を差�
   相乗り   … 要約の頼みの型に判定の2項目を足し、先頭の system に決まりを書き足す。
              ゲームの持つ本文は書き換えない。ゲームへは元の型・要約だけで返す
   上がる   … 判定 +2 で好感度 +4。実行時の人物と素データの両方に書く。本文には何も出さない
+  話すだけ … 判定が 0 以上なら +2（20 まで）。判定の分とは別に1日1回。マイナスの相手・不快にさせた会話には付かない
   下がる   … 判定 -3 で好感度 -12。1日1回の制限を受けない
   1日1回   … 同じ日に2回目は上がらない。日数が進めばまた上がる
   上限     … 会話では 60 を越えない。既に越えている相手は上げない。
@@ -166,7 +167,9 @@ def game_send(manager_name, message, structure, **kw):
 
 
 def fresh(**settings):
+    """話すだけの分（`GAIN_BY_TALKING`）は、それを見る場面のほかでは切っておく。"""
     global APP
+    settings.setdefault("GAIN_BY_TALKING", False)
     talk_affinity.reset()
     for name in (MOD_NAME,):
         sys.modules.pop(name, None)
@@ -234,6 +237,12 @@ def extended_sent():
 def scene_pure():
     print("[部品]")
     module, _ctx, _app = fresh()
+    touch = lambda before, step, today=False, ceiling=60: module.plan_contact(
+        before, step, amount=2, ceiling=ceiling, gained_today=today)
+    check("話すだけで上がる", (touch(0, 0), touch(18, 1), touch(19, 0), touch(20, 0), touch(50, 0)) == (2, 2, 1, 0, 0))
+    check("不快な会話・マイナスの相手・同じ日には足さない",
+          (touch(0, -1), touch(-1, 0), touch(-8, 2), touch(0, 0, True)) == (0, 0, 0, 0))
+    check("ほかの MOD が狭めた上限も越えない", (touch(3, 0, ceiling=4), touch(4, 0, ceiling=4)) == (1, 0))
     check("段を均す", [module.clamp_step(v) for v in (5, -9, "+2", "1.0", None, True)]
           == [3, -3, 2, 1, None, None])
     check("無限大は読めない答え", module.clamp_step(float("inf")) is None)
@@ -338,6 +347,41 @@ def scene_gain():
     close(ctx, app, "7", answer={"change": 1, "reason": "a"})
     close(ctx, app, "7", answer={"change": 1, "reason": "b"})
     check("切れば同じ日でも上がる", aff(app, "7") == 4, aff(app, "7"))
+    check("例外が無い", not ctx.errors, ctx.errors)
+
+
+def scene_contact():
+    print("[話すだけ]")
+    module, ctx, app = fresh(GAIN_BY_TALKING=True)
+    close(ctx, app, "7", answer={"change": 0, "reason": "用件だけ"})
+    check("用件だけの会話でも +2（実行時と素データ）", (aff(app, "7"), saved_aff(app, "7")) == (2, 2), aff(app, "7"))
+    close(ctx, app, "7", answer={"change": 0, "reason": "また用件"})
+    check("同じ日に2回目は付かない", aff(app, "7") == 2, aff(app, "7"))
+    close(ctx, app, "7", answer={"change": 1, "reason": "良い話"})
+    check("先に用件だけ話した日でも、良い会話の分は上がる", aff(app, "7") == 4, aff(app, "7"))
+    app.world.days_elapsed += 1
+    close(ctx, app, "7", answer={"change": 1, "reason": "良い話"})
+    check("良い会話には両方付く", aff(app, "7") == 8, aff(app, "7"))
+    app.world.days_elapsed += 1
+    close(ctx, app, "7", answer={"change": -1, "reason": "失礼"})
+    check("不快にさせた会話は下がるだけ", aff(app, "7") == 4, aff(app, "7"))
+    close(ctx, app, "7", answer={"change": -2, "reason": "失礼"})
+    app.world.days_elapsed += 1
+    close(ctx, app, "7", answer={"change": 0, "reason": "用件だけ"})
+    check("マイナスの相手には付かない", aff(app, "7") == -4, aff(app, "7"))
+    close(ctx, app, "8", answer={"change": 0, "reason": "用件だけ"})
+    check("20 以上の相手には付かない", aff(app, "8") == 58, aff(app, "8"))
+    module, ctx, app = fresh(GAIN_BY_TALKING=True)
+    close(ctx, app, "7", messages=SILENT, answer={"change": 0, "reason": "a"})
+    check("開け閉めだけの会話には付かない", aff(app, "7") == 0, aff(app, "7"))
+    del ANSWERS[:]
+    log = io.open(os.path.join(OUT_DIR, module.LOG_BASENAME), encoding="utf-8").read()
+    check("付いたことをログに残す", "[contact +2]" in log)
+    module, ctx, app = fresh(GAIN_BY_TALKING=False)
+    close(ctx, app, "7", answer={"change": 0, "reason": "用件だけ"})
+    check("設定を切れば、用件だけの会話では動かない", aff(app, "7") == 0, aff(app, "7"))
+    close(ctx, app, "7", answer={"change": 1, "reason": "良い話"})
+    check("設定を切っても、良い会話の分は上がる", aff(app, "7") == 2, aff(app, "7"))
     check("例外が無い", not ctx.errors, ctx.errors)
 
 
@@ -493,6 +537,7 @@ def main():
         scene_pure()
         scene_ride()
         scene_gain()
+        scene_contact()
         scene_loss_and_ceiling()
         scene_skip()
         scene_english()

@@ -36,8 +36,11 @@ LLM を別に呼ばない。
 
 - 上がるときは1段 `GAIN_PER_STEP`（既定 2、最大 +6）、下がるときは1段 `LOSS_PER_STEP`（既定 4、最大 -12）
 - 会話だけで上げられるのは `TALK_CEILING`（既定 60＝「仲間だと感じている」）まで。それより上は冒険を共にして上げる
+- 話すだけでも上がる（単純接触）。判定が 0 以上の会話に `CONTACT_GAIN` を足し、判定の分はその上に乗る。
+  届くのは `CONTACT_CEILING`（20＝「嫌いではない」）まで。好感度がマイナスの相手と、不快にさせた会話には足さない
 - 他の MOD が相手ごとに上限を狭めていれば、それに従う（ローダの窓口 `talk_affinity`。TECH.md §3.3.8）
 - 上がるのは同じ相手から1日1回まで（日数は宿泊・街の移動でしか進まないので、同じ街で話し続けても稼げない）。
+  話すだけの分と判定の分は別に数える（先に挨拶だけした日に、後の良い会話の分が消えないように）。
   下がる方は毎回効く（回数の制限を付けない）
 - 話しかけて閉じただけの会話は判定を足さない。
   プレイヤーが何か言ったか、決まりきった行動（`TRIVIAL_ACTIONS`）以外の行動（贈り物・売り買い・別れなど）があれば判定する
@@ -54,6 +57,7 @@ t = i18n.translator(__file__)
 #      `tools/check_mods.py` が AST で突き合わせる）------------------------
 GAIN_PER_STEP = 2             # 上がる1段あたりの好感度
 LOSS_PER_STEP = 4             # 下がる1段あたりの好感度
+GAIN_BY_TALKING = True        # 話すだけでも好感度が上がる（`CONTACT_GAIN`）
 TALK_CEILING = 60             # 会話だけで上げられる好感度の上限
 DAILY_GAIN_ONCE = True        # 同じ相手から上がるのは1日1回
 
@@ -66,6 +70,9 @@ CHANGE_FIELD = "affinity_change"
 REASON_FIELD = "affinity_reason"
 ADDED_FIELDS = (CHANGE_FIELD, REASON_FIELD)
 STEP_LIMIT = 3                # 段の絶対値の上限
+CONTACT_GAIN = 2              # 話すだけで上がる好感度
+CONTACT_CEILING = 20          # 話すだけで届く好感度（ゲームの段の「嫌いではない」の始まり）
+CONTACT_KEY = "contact:"      # 話すだけの分を上げた日の控えのキー（後ろに id）。判定の分は id だけのキー
 REASON_CHARS = 80
 AFFINITY_FLOOR = -100         # 好感度の下限（ゲームの段は -41 以下が最下段）
 MOD_NPC_PREFIX = talk_summary.MOD_NPC_PREFIX
@@ -130,6 +137,16 @@ def plan_change(before, step, *, gain_per_step, loss_per_step, ceiling, gained_t
         return min(ceiling, before + step * max(0, int(gain_per_step))), "gain"
     # 下限より下に居る相手を下限まで引き上げない（下がる判定で上がらない）。
     return max(min(before, AFFINITY_FLOOR), before + step * max(0, int(loss_per_step))), "loss"
+
+
+def plan_contact(before, step, *, amount, ceiling, gained_today):
+    """話すだけで上がる分。`CONTACT_CEILING` と `ceiling`（会話で上げられる上限）の低い方を越えない。
+
+    不快にさせた会話（段が負）・好感度がマイナスの相手・今日はもう足した相手は 0。
+    """
+    if step < 0 or before < 0 or gained_today:
+        return 0
+    return max(0, min(max(0, int(amount)), min(CONTACT_CEILING, ceiling) - before))
 
 
 def instruction(lang=None):
@@ -197,27 +214,34 @@ def apply(ctx):
         key = worlds.playthrough(app)
         with worlds.lock:
             bucket = worlds.load(key)
-            gained_today = bool(DAILY_GAIN_ONCE and day is not None
-                                and bucket.get(npc_id) == day)
+            once = DAILY_GAIN_ONCE and day is not None
+            gained_today = bool(once and bucket.get(npc_id) == day)
+            touched_today = bool(once and bucket.get(CONTACT_KEY + npc_id) == day)
         ceiling, limited_by = talk_affinity.ceiling(app, npc_id, TALK_CEILING)
-        after, why = plan_change(before, step, gain_per_step=GAIN_PER_STEP,
+        contact = plan_contact(before, step, amount=CONTACT_GAIN if GAIN_BY_TALKING else 0, ceiling=ceiling, gained_today=touched_today)
+        after, why = plan_change(before + contact, step, gain_per_step=GAIN_PER_STEP,
                                  loss_per_step=LOSS_PER_STEP, ceiling=ceiling,
                                  gained_today=gained_today)
-        write("judge: {} ({}) step {:+d} -> {} {} -> {} ({}){}".format(
+        write("judge: {} ({}) step {:+d} -> {} {} -> {} ({}){}{}".format(
             name, npc_id, step, why, before, after, reason,
+            " [contact +{}]".format(contact) if contact else "",
             " [ceiling {} by {}]".format(ceiling, limited_by) if limited_by else ""))
         if after == before:
             return
         npcs.set_affinity(app, npc_id, after, character=character)
-        if why == "gain" and day is not None:
+        if day is not None and (why == "gain" or contact):
             with worlds.lock:
                 bucket = worlds.load(key)
-                bucket[npc_id] = day
+                if why == "gain":
+                    bucket[npc_id] = day
+                if contact:
+                    bucket[CONTACT_KEY + npc_id] = day
                 worlds.save(key)
 
     talk_summary.install(ctx, write)
     talk_summary.ride(OWNER, ctx, begin, settle, {CHANGE_FIELD: int, REASON_FIELD: str})
 
-    ctx.log("conversation affinity: installed (gain {}/step, loss {}/step, ceiling {}, "
-            "daily {}, state {})".format(GAIN_PER_STEP, LOSS_PER_STEP, TALK_CEILING,
+    ctx.log("conversation affinity: installed (gain {}/step, loss {}/step, contact {}, ceiling {}, "
+            "daily {}, state {})".format(GAIN_PER_STEP, LOSS_PER_STEP,
+                                         CONTACT_GAIN if GAIN_BY_TALKING else "off", TALK_CEILING,
                                          "on" if DAILY_GAIN_ONCE else "off", worlds.dir_path()))

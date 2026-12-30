@@ -66,7 +66,9 @@ check("1・売値を切った回は触らない", price("買価", 1) is None and
 entry = {"mode": U, "stance": 0, "lawfulness": None, "affinity": 10, "day": 100}
 check("平時は手配度が変わっても使える", attitude.fresh(entry, U, -5, 10, 129, 30))
 check("日数を過ぎたら使わない", not attitude.fresh(entry, U, 10, 10, 130, 30))
-check("場面か好感度が変われば使わない",
+check("好感度が同じ段の中で動いただけなら使う", attitude.fresh(entry, U, 10, 19, 101, 30)
+      and not attitude.fresh(entry, U, 10, 9, 101, 30) and not attitude.fresh(entry, U, 10, None, 101, 30))
+check("場面か好感度の段が変われば使わない",
       not attitude.fresh(entry, W, None, 10, 101, 30) and not attitude.fresh(entry, U, 10, 20, 101, 30))
 wanted_entry = dict(entry, mode=W, lawfulness=-20)
 check("手配中は手配度が変われば使わない",

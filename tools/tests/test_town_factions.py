@@ -947,7 +947,7 @@ close(ctx, keeper, {"faction_change": 1, "faction_reason": "a", "affinity_change
 check("2本乗っても送信は1回", len(SENT) == 1 and {"faction_change", "affinity_change"}
       <= set(SENT[0][2].fields), SENT[0][2].fields)
 check("両方が動く", ledger_of(app)["standing"]["f2"]["score"] == 47
-      and keeper.relationship["player"]["affinity"] == 12,
+      and keeper.relationship["player"]["affinity"] == 10 + 2 + affinity.CONTACT_GAIN,
       (ledger_of(app)["standing"], keeper.relationship))
 talk_summary.withdraw(affinity.OWNER)
 

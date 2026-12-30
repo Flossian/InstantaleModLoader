@@ -140,14 +140,25 @@ def fallback(mode, affinity, threshold):
     return DEFAULT[mode]
 
 
+#: ゲームの好感度の段の始まり（GAME.md §2.25.1）。
+AFFINITY_STAGES = (-40, -30, -20, -10, 0, 10, 20, 30, 40, 60, 100, 150)
+
+
+def affinity_stage(affinity):
+    """好感度が入る段（0 が最下段）。読めなければ None。"""
+    if not frames.is_number(affinity):
+        return None
+    return sum(affinity >= start for start in AFFINITY_STAGES)
+
+
 def fresh(entry, mode, lawfulness, affinity, day, days):
     """控えた判定が今も使えるか。
 
-    場面と好感度が同じで、`days` 日より前でないこと。手配中は手配度も同じであること。
+    場面と好感度の段が同じで、`days` 日より前でないこと。手配中は手配度も同じであること。
     """
     if not isinstance(entry, dict) or clamp_stance(entry.get("stance")) is None:
         return False
-    if entry.get("mode") != mode or entry.get("affinity") != affinity:
+    if entry.get("mode") != mode or affinity_stage(entry.get("affinity")) != affinity_stage(affinity):
         return False
     if mode == WANTED and entry.get("lawfulness") != lawfulness:
         return False
