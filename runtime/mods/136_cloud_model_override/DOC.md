@@ -1,7 +1,7 @@
 # `136_cloud_model_override`: クラウドのモデルを差し替える
 
-ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.1 Terra・Claude Opus 5.6・Claude Sonnet 5.6・Gemini Helium など）で遊ぶ。
-Claude Sonnet 5.5・Opus 5.5・Fable 5.1 と GPT-6 系・GPT-5.6 系、Gemini 3.5 Flash・3.1 Pro などは、ゲームの一覧に入っているので、ゲームの設定画面で選ぶ（この MOD の一覧には載せない）。
+ゲームの一覧に無い OpenAI / Claude / Gemini のモデル（GPT-6.3 Astra・GPT-6.1 Terra・Claude Opus 5.6・Claude Sonnet 5.6・Gemini Helium など）で遊ぶ。
+Claude Sonnet 5.5・Opus 5.5・Fable 5.1 と GPT-6.1 Sol・GPT-6 Astra・GPT-5.6 系、Gemini 3.5 Flash・3.1 Pro などは、ゲームの一覧に入っているので、ゲームの設定画面で選ぶ（この MOD の一覧には載せない）。
 ゲームには一覧のモデルを選ばせたまま、送る直前にモデル名を差し替える。
 差し替え先が受け付けない引数も、送る前に直す。
 プロンプトキャッシュのマークの置き方も、ここで選べる。
@@ -16,7 +16,7 @@ OpenAI のモデルを Claude に、Claude のモデルを Gemini に、とい�
 
 | 使いたいモデル | ゲームの設定画面 | この MOD の設定 |
 | --- | --- | --- |
-| OpenAI（GPT-6.1 Terra など） | プロバイダは OpenAI、キーは OpenAI の API キー。モデルは OpenAI の一覧のどれでもよい（`gpt-5.5` を推奨。effort `none` の速い経路を組み立てる） | 「OpenAI API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ。一覧に無いモデルは「一覧に無いモデル」にモデル ID を書く |
+| OpenAI（GPT-6.3 Astra・GPT-6.1 Terra など） | プロバイダは OpenAI、キーは OpenAI の API キー。モデルは OpenAI の一覧のどれでもよい（`gpt-5.5` を推奨。effort `none` の速い経路を組み立てる） | 「OpenAI API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ。一覧に無いモデルは「一覧に無いモデル」にモデル ID を書く |
 | Claude（Claude Opus 5.6 / Sonnet 5.6 / Fable 5.2 / Haiku 5.5 など） | プロバイダは Claude、キーは Anthropic の API キー。モデルは Claude の一覧のどれでもよい（MOD なしのゲームの既定は `claude-sonnet-5`） | 「Claude API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ |
 | Gemini（Gemini Helium / Gemini 4 Carbon / Hydrogen など） | プロバイダは Gemini、キーは Gemini の API キー。モデルは Gemini の一覧のどれでもよい（Gemma 以外を推奨） | 「Gemini API」の「実際に送るモデル」。既定は `off` なので必ず選ぶ |
 
@@ -35,7 +35,7 @@ Claude の送信が1度も走らないため。
 | --- | --- | --- |
 | 実際に送るモデル | `off` | 一覧（ゲームの一覧に無いモデルだけ）から選ぶ。`off` で差し替えない |
 | 一覧に無いモデル | 空 | モデル ID を書けば一覧より優先 |
-| 推論量 | `keep` | 差し替えるときだけ効く。`keep` はゲームの値のまま（gpt-5.5 などを選んでいれば `none`）。GPT-6 Astra と GPT-6.1 Sol へ差し替えるときは `low` 以上で送る |
+| 推論量 | `keep` | 差し替えるときだけ効く。`keep` はゲームの値のまま（gpt-5.5 などを選んでいれば `none`）。Astra と GPT-6.1 Sol へ差し替えるときは `low` 以上で送る |
 | プロンプトキャッシュ | 前回と同じ所まで控える | ゲームのまま / 使わない。GPT-5.6 以降だけに効く。「プロンプトキャッシュ」の節 |
 
 ### Claude API
@@ -67,6 +67,7 @@ Claude の送信が1度も走らないため。
 
 | プロバイダ | 名前 | モデル ID |
 | --- | --- | --- |
+| OpenAI | GPT-6.3 Astra | `gpt-6.3-astra` |
 | OpenAI | GPT-6.1 Terra | `gpt-6.1-terra` |
 | Claude | Claude Fable 5.2 | `claude-fable-5-2` |
 | Claude | Claude Opus 5.6 | `claude-opus-5-6` |
@@ -127,7 +128,7 @@ Gemini の SDK はモデル名を URL のパス（`models/<モデル>:streamGene
 | 差し替え先 | 直すもの |
 | --- | --- |
 | OpenAI（GPT-5 無印以外） | `effort="minimal"` → `"none"` |
-| OpenAI GPT-6 Astra / GPT-6.1 Sol | `effort="none"` → `"low"`（`none` を受け付けない） |
+| OpenAI Astra / GPT-6.1 Sol | `effort="none"` → `"low"`（`none` を受け付けない） |
 | OpenAI GPT-5 以降 | `temperature` / `top_p` / `top_logprobs` を外す。chat.completions の `max_tokens` → `max_completion_tokens` |
 | Claude Opus 4.7 以降 / Sonnet 5 以降 / Haiku 5.5 / Fable | `temperature` / `top_p` / `top_k` を外す。`thinking` の `enabled`（budget_tokens）→ `adaptive` |
 | Claude Opus 5.6 / Sonnet 5.6 / Opus 5.5 / Fable 5 / Fable 5.1 / Fable 5.2 | 上に加えて `thinking: disabled` を外す（思考を切れない） |
@@ -233,7 +234,7 @@ GPT-5.5 以前は書き込みの割増しが無く、先頭が同じなら自動
 | --- | --- |
 | ゲームのまま | OpenAI がプロンプトの末尾に自動でマークを置く。末尾は毎回変わるので当たらず、入力のほぼ全部を毎回 1.25 倍で払う |
 | 使わない | マークを置かない。キャッシュも割増しも無くなり、ゲームのままより入力の料金が約2割下がる |
-| 前回と同じ所まで控える | 同じ部分を 1.25 倍で書き込み、次からは 0.1 倍（GPT-6.1 Sol と GPT-6.1 Terra は 0.05 倍）で読む。キャッシュは最後に使ってから30分残る |
+| 前回と同じ所まで控える | 同じ部分を 1.25 倍で書き込み、次からは 0.1 倍（GPT-6.3 Astra・GPT-6.1 Sol・GPT-6.1 Terra は 0.05 倍）で読む。キャッシュは最後に使ってから30分残る |
 
 ### Claude API
 
@@ -297,7 +298,7 @@ Gemini Helium と Gemini 4 は Google が同じ部分を自動でキャッシュ
 | 前の版で `406_user_role_fix` を使っていた | この MOD に取り込んだ。406 は取り込み済みとして無効になる。この MOD を切って 406 だけ使っていたなら、この MOD を有効にする |
 | 前の版で設定「Gemini・Claude で返事の無いリクエストを直す」をオフにしていた | この設定は外し、補いはいつも効くようにした。406 を切っていた環境では、この設定がオフで引き継がれていた。残っていた値はローダの設定画面を開いたときに消える |
 | 400 で引数を断られる | ログの `fixed:` に何が載っているか。ゲームが新しい引数を送り始めた可能性がある。エラー文にある引数名を添えて報告する |
-| 応答が遅い | 推論量を下げる（OpenAI は `none`、Claude は `low`、Gemini は `low` か `minimal`）。GPT-6 Astra と GPT-6.1 Sol は `none` にできないので、速さが要るならゲームの設定画面で GPT-6 Luna / GPT-6 Sol を選ぶか、GPT-6.1 Terra へ差し替える。Gemini 4 Carbon / Hydrogen は `minimal` にできないので、速さが要るなら Gemini 3.6 Flash / 3.5 Flash-Lite へ差し替える |
+| 応答が遅い | 推論量を下げる（OpenAI は `none`、Claude は `low`、Gemini は `low` か `minimal`）。Astra と GPT-6.1 Sol は `none` にできないので、速さが要るならゲームの設定画面で GPT-6 Luna / GPT-6 Sol を選ぶか、GPT-6.1 Terra へ差し替える。Gemini 4 Carbon / Hydrogen は `minimal` にできないので、速さが要るなら Gemini 3.6 Flash / 3.5 Flash-Lite へ差し替える |
 | 版6 に上げたら差し替わらなくなった | 一覧から外したモデル（ゲームの一覧に入ったもの）を選んでいた。ゲームの設定画面でそのモデルを選ぶ。ログの `settings:` の行に、使えなくなった値が出ている |
 | Gemini 4 Argon を選んでいたのに Gemini 4 Carbon になっている | Google が 2026-12-15 に Argon の提供を終えたので、一覧から外した。Argon を選んでいた設定は、Google が案内している後継の Carbon に切り替わる。ほかのモデルにするなら「実際に送るモデル」で選び直す |
 | Gemini で `429 You exceeded your current quota` が出て「リクエストを再実行」になる | Gemini の API キーの割り当てを使い切った。無料枠は1モデルあたり1日の回数に上限があり（Gemini 4 Hydrogen は20回）、Gemini 4 Carbon は無料枠では使えない。ログの `stall guard` の行にエラー文が出る。翌日まで待つか、別のモデルへ差し替えるか、有料枠のキーにする |

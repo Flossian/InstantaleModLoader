@@ -13,8 +13,9 @@ API の経路を分けている**:
     gpt-6-sol / 6-luna / 5.6 系 / 5.5 / 5.4 系 / 5.2 / 5.1  responses.parse, effort="none"
     それ以外                                        beta.chat.completions, max_tokens=
 
-GPT-6.1 Terra（`gpt-6.1-terra`）はゲームの一覧に無い。none を受け、`prompt_cache_options` も受ける
-（版の数字で 6.1 と読むので、表に足さずに上の読み替えとキャッシュの判定が当たる）。
+GPT-6.3 Astra（`gpt-6.3-astra`）と GPT-6.1 Terra（`gpt-6.1-terra`）はゲームの一覧に無い。
+どちらも `prompt_cache_options` を受ける（版の数字で引くので、表に足さずにキャッシュの判定が当たる）。
+Terra は none を受け、Astra は low から。
 
 3番目は古い経路で、GPT-5 系は
 `max_tokens` を受け付けない（`max_completion_tokens` が要る）。
@@ -25,7 +26,7 @@ GPT-6.1 Terra（`gpt-6.1-terra`）はゲームの一覧に無い。none を受�
 ## 名前だけでは通らないもの
 
 `effort="minimal"` は GPT-5（無印）系だけのもの。他へ送るなら `"none"` に読み替える。
-GPT-6 Astra と GPT-6.1 Sol は `"none"` も断るので `"low"` に上げる。
+Astra（6・6.2・6.3）と GPT-6.1 Sol は `"none"` も受けないので `"low"` に上げる。
 GPT-5 以降は `temperature` / `top_p` / `top_logprobs` を断り、
 古い経路（chat.completions）の `max_tokens` は `max_completion_tokens` に移す。
 
@@ -57,8 +58,8 @@ HOST = "api.openai.com"
 #: effort="minimal" を受けるのは GPT-5 無印の3つだけ。
 MINIMAL_OK = ("gpt-5", "gpt-5-mini", "gpt-5-nano")
 
-#: effort="none" を断るモデル（前方一致）。いちばん浅い "low" に上げる。
-NO_NONE = ("gpt-6-astra", "gpt-6.1-sol")
+#: effort="none" を受けないモデル（前方一致）。いちばん浅い "low" に上げる。
+NO_NONE = ("gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.1-sol")
 
 #: 推論モデル（GPT-5 以降）が断るサンプリング系の引数。
 SAMPLING = ("temperature", "top_p", "top_logprobs")

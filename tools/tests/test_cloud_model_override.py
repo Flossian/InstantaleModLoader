@@ -63,7 +63,8 @@ for key, (head, game) in GAME_LISTS.items():
     assert all(label.startswith(head) for label in spec_["value_labels"].values()), key
     assert spec_["values"][0] == MOD.OFF and spec_["default"] == MOD.OFF, key
     assert not set(spec_["values"]) & game, (key, set(spec_["values"]) & game)
-assert "gpt-6.1-terra" in manifest["settings"]["OPENAI_MODEL"]["values"]
+for name in ("gpt-6.3-astra", "gpt-6.1-terra"):
+    assert name in manifest["settings"]["OPENAI_MODEL"]["values"], name
 for name in ("claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6"):
     assert name in manifest["settings"]["CLAUDE_MODEL"]["values"], name
 assert "gemini-helium" in manifest["settings"]["GEMINI_MODEL"]["values"]
@@ -138,6 +139,15 @@ assert sent == {"model": "gpt-6-luna", "messages": [], "max_completion_tokens": 
 fixed = {"model": "gpt-5.5", "input": [], "reasoning": {"effort": "none"}, "temperature": 0.7}
 OA.fix(fixed, "gpt-6-astra", "keep", "/responses")
 assert fixed == {"model": "gpt-6-astra", "input": [], "reasoning": {"effort": "low"}}, fixed
+# 6.2・6.3 の Astra も none を受けない。minimal も low になる
+for name in ("gpt-6.2-astra", "gpt-6.3-astra"):
+    for value in ("none", "minimal"):
+        fixed = {"model": "gpt-5.5", "input": [], "reasoning": {"effort": value}}
+        OA.fix(fixed, name, "keep", "/responses")
+        assert fixed == {"model": name, "input": [], "reasoning": {"effort": "low"}}, fixed
+    fixed = {"model": "gpt-5.5", "input": [], "reasoning": {"effort": "none"}}
+    OA.fix(fixed, name, "high", "/responses")
+    assert fixed["reasoning"] == {"effort": "high"}, fixed
 fixed = {"model": "gpt-5", "reasoning": {"effort": "minimal"}}
 OA.fix(fixed, "gpt-6-sol", "keep", "/responses")
 assert fixed["reasoning"] == {"effort": "none"}, fixed
@@ -195,7 +205,7 @@ assert sent == {"model": "gpt-6.1-terra", "input": [], "reasoning": {"effort": "
 sent = ctx.hooks[OA.POST](orig, OPENAI, "/responses",
                           body={"model": "gpt-6-luna", "input": [], "reasoning": {"effort": "none"}})
 assert sent["reasoning"] == {"effort": "none"}, "Terra は none を受ける"
-assert OA.takes_cache_options("gpt-6.1-terra")
+assert OA.takes_cache_options("gpt-6.1-terra") and OA.takes_cache_options("gpt-6.3-astra")
 MOD.OPENAI_CUSTOM = "gpt-6-luna"
 ctx = Ctx()
 MOD.apply(ctx)
@@ -485,6 +495,8 @@ t = MOD.title_text(dict(openai_cloud, model="gpt-6-sol"), "gpt-6-luna", None, NA
 assert t == "LLM: gpt-6-luna / effort: none", "ゲームの一覧の GPT-6 系も none を組む（main_026）"
 t = MOD.title_text(openai_cloud, "gpt-6.1-terra", None, NAMES)
 assert t == "LLM: GPT-6.1 Terra / effort: none", "Terra は none を受ける"
+t = MOD.title_text(openai_cloud, "gpt-6.3-astra", None, NAMES)
+assert t == "LLM: GPT-6.3 Astra / effort: low", t
 # Gemini: ゲームは 3.5 Flash などで thinking_budget 0 を組む（実機）。受ける先には budget 0、受けない先には最も浅い段階
 gemini_cloud = dict(cloud, provider="Gemini API(Experimental)", model="gemini-3.5-flash")
 t = MOD.title_text(gemini_cloud, None, None, NAMES, gemini_target="gemini-4-carbon")
