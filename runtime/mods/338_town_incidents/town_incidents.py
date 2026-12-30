@@ -24,7 +24,6 @@
 import os
 import random
 import re
-import threading
 
 from instantale_modloader import (arrivals, choices, durations, frames, hudicons, i18n, jobs, llm, loads, modnpc,
                                   panels, prices, quest_claims, quest_ends, quest_generation, shopping,
@@ -68,6 +67,7 @@ URGENT_NOTE = i18n.mark("放っておくと、さらに悪くなる")
 URGENT_LAST = i18n.mark("いまがいちばん悪い。依頼を片付ければ収まる")
 #: 掲示板の依頼のボタンが呼ぶクラス（`QuestChoiceManager(app, quest_type, quest_id)`。GAME.md §2.9）。
 QUEST_CHOICE_CLS = "QuestChoiceManager"
+SETTLEMENT_QUEST = "settlement_quest"    # その第1引数。ストーリークエストは "story_quest"
 SOLVED_TEXT = i18n.mark("{town}の{name}は、これで収まるだろう。")
 #: 街での行動（窓口 `town_events` の nudge）で困り事の段が動いたとき。知らせは頼んだ MOD でなくここが出す。
 #: 良い出来事の段の動きには文を出さない。
@@ -195,9 +195,7 @@ def _store():
     """世代をまたぐ入れ物。プロセスに1つ（TECH.md §3.5。足りない鍵と型の変わった鍵を埋めるのはローダの `state.process_store`）。"""
     store = loader_state.process_store(STORE_ATTR, {
         "worlds": None, "worker": None, "rng": None, "view": None, "here": None,
-        "urgent": {},
-        # 掲示板で出来事の依頼を作らせている間の錠。押下ごとに別スレッドで `execute` が走るので、2つ目は作らせない
-        "making_quest": threading.Lock()})
+        "urgent": {}})
     # 乱数は型を見ずに残す（検査が決まった値を返す物に差し替える）。無いときだけ作る
     if store["rng"] is None:
         store["rng"] = random.Random()
@@ -776,7 +774,6 @@ def apply(ctx):
                 what, quest = incidents.localized(kind, code)["what"], incidents.text_of(event, "quest", code)
             brief = t(BRIEF, _lang=code, name=prompt_name(event), stage=stage_name(event), what=what,
                       quest=prompt_line(quest.rstrip("。").rstrip(t(PERIOD, _ctx="文の終わり", _lang=code))))
-        # 待機の表示と押下の止め方は呼ぶ側（`board`）。掲示板の `execute` ではゲームは旗を下ろさない（VERIFICATION.md §3.97）
         # 生成に出来事の説明を足す（ローダの窓口。TECH.md §3.3.30）。
         quest_id = quest_generation.make(app, OWNER, ctx, brief=brief, tag="quest", write=write)
         if quest_id is None:
@@ -792,64 +789,26 @@ def apply(ctx):
             quest_id, ui.quest_value(ui.quest_of(app, quest_id), "quest_title", ""), event_id))
         return quest_id
 
-    @ctx.wrap("__main__:DisplayQuestChoice.execute", required=False, safe=True)
-    def board(orig, self, *args, **kwargs):
-        """掲示板を開いた。この街で出来事が起きていて依頼がまだ無ければ、先に作らせる。
+    def plan_quest(app):
+        """掲示板を開いた（ローダの窓口 `quest_generation.on_board`）。この街の出来事の依頼がまだ無ければ、作らせる関数を返す。
 
-        掲示板の `execute` ではゲームは旗を下ろさず点も送らない（押した直後も `is_button_enabled` は真）。
-        依頼を作らせる数秒の間はこちらで待機表示を出して押せなくする。作っている最中に届いた押下
-        （表示を出す前の一瞬に押された分）は作らせずに捨てる（VERIFICATION.md §3.97）。
+        待機表示・重なった押下の捨て方・開き直しは窓口が受け持つ。
         """
-        app = getattr(self, "app", None) or ui.find_app()
-        making = store["making_quest"]
-        if not making.acquire(False):
-            write("quest: a quest is being made; ignored another press of the board")
+        day = ui.game_day(app)
+        if day is None:
             return None
-        busy = False
-        try:
-            if app is not None and ui.game_day(app) is not None:
-                with worlds.lock:
-                    key, bucket = ledger(app)
-                    for event, _by in check_rival(app, bucket, ui.game_day(app)):
-                        pass
-                    save(key, bucket)
-                    event = incidents.live_in(bucket, here_id(app))
-                    target = event.get("id") if event is not None and needs_quest(app, event) else None
-                    name = name_of(event) if event is not None else ""
-                if target is not None:
-                    # 旗がもう下りていれば（ゲームが待機を出している）重ねない。重ねると `busy_off` が下りた旗を書き戻す
-                    if getattr(app, "is_button_enabled", True) is not False:
-                        screen.busy_on(app)
-                        busy = True
-                    changed = loader_state.other_save(app)
-                    made = make_quest(app, target)
-                    if changed():
-                        # 作らせる間に別のセーブが開かれた。開いた先に掲示板を出さない
-                        if busy:
-                            busy = False
-                            screen.busy_leave(app)
-                        return None
-                    if made is not None:
-                        # 作らせた回は、この掲示板の続き（`orig`）を呼ばず、手が空いてから開き直す。
-                        # 選択肢は塗らずに解く（開き直した掲示板が塗る。塗ると一瞬だけ前の画面が見える）
-                        screen.busy_off(app, restore=False)
-                        busy = False
-                        screen.say(app, t(BOARD_TEXT, name=name))
-                        reopen = getattr(self, "__class__", None)
-                        choice = frames.arg(args, kwargs, "choice_text", 0, "")
-                        screen.when_idle(app, lambda: app.process_choice(reopen(app), choice), cancel_if=changed,
-                                         proceed_on_timeout=True, tag="town incidents board")
-                        return None
-        except Exception:
-            ctx.log_exc("town incidents: cannot prepare the quest on the board")
-        finally:
-            if busy:
-                screen.busy_off(app, restore=False)     # 作れなかった。この後の `orig` が掲示板を塗る
-            making.release()
-        return orig(self, *args, **kwargs)
+        with worlds.lock:
+            key, bucket = ledger(app)
+            for event, _by in check_rival(app, bucket, day):
+                pass
+            save(key, bucket)
+            event = incidents.live_in(bucket, here_id(app))
+            if event is None or not needs_quest(app, event):
+                return None
+            target, name = event.get("id"), name_of(event)
+        return lambda: t(BOARD_TEXT, name=name) if make_quest(app, target) is not None else None
 
-    # 生成への差し込みはローダの窓口が1枚だけ包む（出来事の依頼を作るときに `offer` で置く。TECH.md §3.3.30）。
-    quest_generation.install(ctx, write)
+    quest_generation.on_board(OWNER, ctx, plan_quest, write=write)
 
     def quest_end_after(call):
         """依頼から帰った。出来事の依頼を片付けていれば、その出来事は終わる（ローダの窓口 `quest_ends`）。"""
@@ -1064,7 +1023,9 @@ def apply(ctx):
         out = []
         mark = t(QUEST_MARK)
         for entry, args in rows:
-            quest_id = str(args[1]) if isinstance(args, (list, tuple)) and len(args) >= 2 else None
+            # ストーリークエストは街の依頼と id が重なる（GAME.md §2.9）
+            quest_id = str(args[1]) if isinstance(args, (list, tuple)) and len(args) >= 2 \
+                and args[0] == SETTLEMENT_QUEST else None
             text = entry.get("text") or ""
             # 付いているかは原文と今の言語の印の両方で見る（言語を替える前に付けた印にも重ねない）
             if quest_id in ours and not text.endswith((QUEST_MARK, mark)):

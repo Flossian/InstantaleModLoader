@@ -16,6 +16,12 @@
     毎回（その生成ごとに引数を見て決める）
         quest_generation.on(owner, ctx, rewrite)          # apply() の中で
         rewrite(request)   # request.get(name) / request.set(name, value)
+    掲示板を開いたときに、先に依頼を作らせてから見せる
+        quest_generation.on_board(owner, ctx, plan)       # apply() の中で
+        plan(app)          # 作らせるものがあれば make を、無ければ None を返す
+        make()             # 作らせる（`make(app, …)` を呼ぶ）。貼り出された知らせの1行を返す。作れなければ None
+    依頼を作らせずに掲示板を開く（並ぶ依頼を絞って開くとき。作っても見えない）
+        app.process_choice(quest_generation.as_is(DisplayQuestChoice(app)), text)
 
 1回の生成で、窓口は次の順に当てる。
 
@@ -38,6 +44,10 @@
   受けるのは `make` と、「クエストを探す」（`SEARCH_TARGET`）の包み。受けないとゲームのクラッシュの記録に載る
 - `rewrite` と `after` が投げた例外は握って記録し、残りの MOD と `orig` は止めない
 - 登録した ctx が用済み（`ctx.superseded()`）なら当てない
+- 掲示板の `execute`（`BOARD_TARGET`）は押下ごとに別スレッドで走り、ゲームは旗を下ろさず待機の点も送らない。
+  依頼を作らせる間は窓口が待機表示を出し、その間に届いた押下は捨てる（VERIFICATION.md §3.97）。
+  何本の MOD が作らせても待機と開き直しは1回。
+  開き直した掲示板では作らせない（作れなかった MOD がすぐ作り直して、待機が続くため）。次に開いたときに試す
 - ラッパーは、全 MOD の適用の後にローダが一番外側に1枚立てる（`gates.defer_outermost`・TECH.md §3.3.21）。MOD の適用の間に呼んだ `on` / `install` は包まない
 
 置き場は `sys` の属性（`_instantale_quest_generation`）。注入し直しをまたいで残る。
@@ -51,6 +61,8 @@ from . import alive, frames, gates, graced_last, log, log_exc, state, ui, window
 TARGET = "scripts.llm.llm_manager_world_generate:random_quest_generator"
 #: 掲示板の「クエストを探す」。生成を直に呼ぶゲーム側の入り口。
 SEARCH_TARGET = "__main__:QuestSearchManager.execute"
+#: 掲示板を開くボタン。
+BOARD_TARGET = "__main__:DisplayQuestChoice.execute"
 #: `random_quest_generator` の引数の並び（recon の signatures.json）。
 ARGS = ("world_overview", "settlement_name", "settlement_overview",
         "settlement_structure_description", "area_description", "quest_difficulty")
@@ -58,6 +70,8 @@ ARGS = ("world_overview", "settlement_name", "settlement_overview",
 TTL = 300.0
 
 STORE_ATTR = "_instantale_quest_generation"
+#: 依頼を作らせずに開く掲示板（`DisplayQuestChoice` の実体）に付ける印。
+AS_IS_ATTR = "_instantale_board_as_is"
 _LOCK = threading.Lock()
 # 検査の `gates.reset_all()` で登録と包みの印を一緒に忘れる（偽の ctx を作り直す検査）。
 gates.track_install_attr(STORE_ATTR)
@@ -67,8 +81,13 @@ class SaveChanged(RuntimeError):
     """依頼の生成を待つ間に、別のセーブが開かれた。ゲームが依頼を書き込む前に打ち切る。"""
 
 
+def _empty():
+    # making: 掲示板で依頼を作らせている間の錠（注入し直しをまたいで1つ）
+    return {"rewriters": {}, "offers": {}, "boards": {}, "seq": 0, "installed": None, "making": threading.Lock()}
+
+
 def _store():
-    return state.process_store(STORE_ATTR, {"rewriters": {}, "offers": {}, "seq": 0, "installed": None})
+    return state.process_store(STORE_ATTR, _empty())
 
 
 class Request(object):
@@ -130,6 +149,21 @@ def off(owner):
     """`on` の登録を下げる。下げたら True。"""
     with _LOCK:
         return _store()["rewriters"].pop(str(owner), None) is not None
+
+
+def on_board(owner, ctx, plan, write=None):
+    """掲示板を開いたときに作らせる依頼を登録し、包みを立てる。`apply()` の中で呼ぶ。同じ持ち主は差し替える。
+
+    `plan(app)` は掲示板が開くたびに呼ばれ、作らせるものがあれば引数の無い関数を、無ければ None を返す（速く返す）。
+    返した関数は待機表示の下で呼ばれる。依頼を作れたら物語欄に出す知らせの1行（空でもよい）を、作れなければ None を返す。
+    """
+    if not callable(plan):
+        raise TypeError("quest_generation.on_board needs a callable, got {!r}".format(type(plan)))
+    with _LOCK:
+        store = _store()
+        store["seq"] += 1
+        window_put(store["boards"], owner, {"ctx": ctx, "plan": plan, "write": write, "seq": store["seq"]})
+    install(ctx, write)
 
 
 def offer(owner, ctx, brief=None, difficulty=None, rewrite=None, after=None, ttl=TTL, tag=None, write=None):
@@ -215,7 +249,7 @@ def owners():
 
 def reset():
     """全部忘れる（検査用）。"""
-    setattr(sys, STORE_ATTR, {"rewriters": {}, "offers": {}, "seq": 0, "installed": None})
+    setattr(sys, STORE_ATTR, _empty())
 
 
 # -- 包み ---------------------------------------------------------------------
@@ -250,6 +284,13 @@ def install(ctx, write=None):
             return None
 
     ctx.wrap(SEARCH_TARGET, required=False)(search)
+
+    screen = ui.Screen(ctx, log, tag="quest board")
+
+    def board(orig, self, *args, **kwargs):
+        return open_board(screen, orig, self, args, kwargs)
+
+    ctx.wrap(BOARD_TARGET, required=False, safe=True)(board)
     if write:
         write("quest_generation: the window was declared on {}".format(", ".join(targets)))
     return True
@@ -305,3 +346,76 @@ def generate(orig, args, kwargs):
         if entry["after"] is not None:
             _run(owner, entry, "after", entry["after"], result)
     return result
+
+
+# -- 掲示板 -------------------------------------------------------------------
+def _call(owner, entry, label, fn, *args):
+    """`fn` の戻り値。投げたら記録して None。"""
+    got = []
+    _run(owner, entry, label, lambda: got.append(fn(*args)))
+    return got[0] if got else None
+
+
+def as_is(board):
+    """`on_board` の依頼を作らせずに開く印を、掲示板（`DisplayQuestChoice` の実体）に付けて返す。"""
+    setattr(board, AS_IS_ATTR, True)
+    return board
+
+
+def open_board(screen, orig, self, args, kwargs):
+    """掲示板を開いた。`on_board` の MOD に依頼を作らせてから、ゲームの掲示板を出す。
+
+    作らせた回は、この掲示板の続き（`orig`）を呼ばず、手が空いてから同じボタンで開き直す
+    （`orig` が読む依頼の一覧に、作った依頼が並ぶ）。
+    選択肢は塗らずに待機を解く（開き直した掲示板が塗る。塗ると一瞬だけ前の画面が見える）。
+    """
+    app = getattr(self, "app", None) or ui.find_app()
+    with _LOCK:
+        rows = sorted(_store()["boards"].items(), key=lambda row: row[1]["seq"])
+        making = _store()["making"]
+    rows = [(owner, entry) for owner, entry in rows if alive(entry["ctx"])]
+    if app is None or not rows:
+        return orig(self, *args, **kwargs)
+    if not making.acquire(False):
+        log("quest_generation: a quest is being made; ignored another press of the board")
+        return None
+    if getattr(self, AS_IS_ATTR, False):
+        rows = []
+    busy = False
+    try:
+        changed, said, made = state.other_save(app), [], 0
+        for owner, entry in rows:
+            make_one = _call(owner, entry, "plan", entry["plan"], app)
+            if not callable(make_one):
+                continue
+            # 旗がもう下りていれば（ゲームが待機を出している）重ねない。重ねると `busy_off` が下りた旗を書き戻す
+            if not busy and getattr(app, "is_button_enabled", True) is not False:
+                screen.busy_on(app)
+                busy = True
+            text = _call(owner, entry, "make", make_one)
+            if changed():
+                # 作らせる間に別のセーブが開かれた。開いた先に掲示板を出さない
+                if busy:
+                    busy = False
+                    screen.busy_leave(app)
+                return None
+            if text is not None:
+                made += 1
+                said += [text] if text else []
+        if made:
+            if busy:
+                busy = False
+                screen.busy_off(app, restore=False)
+            for text in said:
+                screen.say(app, text)
+            reopen, choice = self.__class__, frames.arg(args, kwargs, "choice_text", 0, "")
+            screen.when_idle(app, lambda: app.process_choice(as_is(reopen(app)), choice), cancel_if=changed,
+                             proceed_on_timeout=True, tag="quest board")
+            return None
+    except Exception:
+        log_exc("quest_generation: cannot prepare the quests on the board")
+    finally:
+        if busy:
+            screen.busy_off(app, restore=False)     # 作れなかった。この後の `orig` が掲示板を塗る
+        making.release()
+    return orig(self, *args, **kwargs)

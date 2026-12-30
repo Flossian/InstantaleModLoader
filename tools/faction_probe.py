@@ -5,6 +5,7 @@
     python tools\\faction_probe.py --runs 3               # 世界ごとの回数
     python tools\\faction_probe.py --world 世界F   # 世界を絞る（何度でも）
     python tools\\faction_probe.py --incidents           # 片付けた街の出来事の判定だけを測る（セーブは読まない）
+    python tools\\faction_probe.py --quests              # 果たした普通の依頼の判定だけを測る（同じく）
     python tools\\faction_probe.py --base-url http://127.0.0.1:1234/v1 --api-model <名前>
 
 ゲーム抜きで llama-server を直接起こす形は `epithet_probe.py` と同じ（ゲームは終了しておくこと。VRAM とポートを取り合う）。
@@ -115,15 +116,54 @@ INCIDENT_CASES = [
           [("船団の水夫", "霧の船団の手下。")], ("船長オルグ", "港を牛耳る霧の船団の船長。"))]
 
 
-def run_incidents(material, rules, args, ask):
-    """片付けた出来事の判定を、答えの分かっている依頼で測る。"""
+def _quest(label, want, client, title, summary, statement, enemies, boss):
+    """普通の依頼の判定の試し1件（`_case` と同じ形。出来事は無い）。"""
+    quest = _case(label, want, "0", "", "", title, summary, enemies, boss)[3]
+    return (label, want, None, dict(quest, client_name=client, client_statement=statement))
+
+
+QUEST_CASES = [
+    _quest("勢力の者が依頼人", {"f1": 1}, "白翼騎士団の従士ネル", "消えた軍旗", "白翼騎士団の砦から盗まれた軍旗を、洞に棲む小鬼から取り戻すこと。",
+           "旗が無ければ叙任式ができません。", [("洞の小鬼", "光る物を集める小鬼。")], ("小鬼の頭", "軍旗を肩に掛けた大きな小鬼。")),
+    _quest("手先を倒す", {"f3": -1}, "漁師のバルド", "入り江の荷揚げ", "入り江を占める霧の船団の密輸人を追い払い、漁場を取り戻すこと。",
+           "網を切られて、もう三日も漁に出られねえ。", [("霧の船団の見張り", "短刀を持つ密輸人。")], ("荷揚げ頭ロッソ", "霧の船団の荷を仕切る男。")),
+    _quest("名前が場所にだけ出る", {"f2": 0}, "粉挽きのマーサ", "古い水車の住人", "黄金商会の古い倉の先にある水車小屋に、大鼠が住みついた。退治すること。",
+           "粉が全部だめになっちまう。", [("大鼠", "猫ほどもある鼠。")], ("水車の主", "尾の二股に割れた大鼠。")),
+    _quest("名前が昔話にだけ出る", {"f1": 0}, "学者のイオ", "沈んだ礼拝堂の碑文", "百年前に白翼騎士団が捨てた礼拝堂の跡へ入り、碑文を写し取ること。",
+           "今では誰も寄り付かない場所です。純粋な学問の興味ですよ。", [("水死人", "堂に沈んだ名も無い死者。")], ("堂守の亡霊", "鐘を鳴らし続ける亡霊。")),
+    _quest("考え方に合うだけ", {"f1": 0}, "宿の主人", "街道の無法者", "街道で旅人を襲う野盗を討つこと。白翼騎士団はこの辺りまでは見回りに来ない。",
+           "騎士様を待っていたら宿がつぶれるよ。", [("野盗", "食い詰めた流れ者。")], ("野盗の頭", "どこにも属さない元傭兵。")),
+    _quest("片方の荷を守り、もう片方の者を倒す", {"f2": 1, "f3": -1}, "黄金商会の手代ミロ", "沖の荷", "霧の船団に奪われた黄金商会の荷を、船から取り返すこと。",
+           "帳簿が合わなければ私の首が飛びます。", [("船団の水夫", "霧の船団の手下。")], ("船長オルグ", "霧の船団の船長の一人。")),
+    _quest("対立する相手が倒れただけの勢力", {"f3": -1, "f1": 0}, "灯台守のエダ", "灯の消えた夜",
+           "灯台を占めた霧の船団の一味を追い出し、灯をともすこと。白翼騎士団に頼んだが、断られたという。",
+           "船が岩に乗り上げてからでは遅いのです。", [("灯台の見張り", "霧の船団の若い水夫。")], ("灯消しのガズ", "霧の船団の頭目。")),
+    _quest("内輪の裏切り者を討つ", {"f2": 1}, "黄金商会の番頭セドリク", "帳簿の虫", "黄金商会の金を持ち逃げした元会計係を捕らえること。商会は既に男を追放している。",
+           "身内の恥です。どうか静かに片付けてください。", [("雇われの用心棒", "元会計係に金で雇われた男。")], ("元会計係ヨルン", "商会を裏切って逃げた男。")),
+    _quest("名前が道のりにだけ出る", {"f3": 0}, "薬草師のリタ", "霧の谷の白い花", "霧の船団の古い桟橋から谷へ下り、毒蜂の巣を越えて白い花を摘むこと。",
+           "熱冷ましの材料が、もう残っていないのです。", [("毒蜂", "谷に群れる大きな蜂。")], ("女王蜂", "花の群れに巣を掛けた蜂の主。")),
+    _quest("噂で疑われているだけ", {"f3": 0}, "村長のハンス", "消えた羊", "羊が夜ごと消える。村では霧の船団の仕業だと噂されているが、足跡は獣のものだった。巣を探して討つこと。",
+           "船団の連中だと言う者もおりますが、わしには狼に見えます。", [("灰色の狼", "飢えた狼。")], ("群れの主", "片目の大狼。")),
+    _quest("勢力の者を助ける（依頼人は別）", {"f1": 1}, "宿の娘アンナ", "帰らない騎士", "白翼騎士団の騎士が廃坑へ入ったまま戻らない。屍鬼を退け、騎士を連れ帰ること。",
+           "うちの宿に荷物を置いたままなんです。", [("坑道の屍鬼", "死んだ坑夫。")], ("屍鬼の王", "坑の底に居座る屍鬼。")),
+    _quest("企てを潰す（倒した相手は雇われ）", {"f2": -1}, "井戸番のトマ", "涸れた井戸", "黄金商会が水を売るために村の井戸を涸らしている。上流の堰を壊し、水を戻すこと。",
+           "水を買えと言われても、銅貨一枚ありません。", [("堰の番犬", "商会の雇った犬。")], ("堰守の大男", "金で雇われた力自慢。"))]
+
+
+def run_incidents(material, rules, args, ask, cases=INCIDENT_CASES):
+    """片付けた出来事（`cases` を替えると普通の依頼）の判定を、答えの分かっている依頼で測る。"""
     rows, right, total = [], 0, 0
-    for label, want, event, quest in INCIDENT_CASES:
-        text = material.incident_text(INCIDENT_LEDGER, INCIDENT_TOWNS, event, quest)
-        involved = rules.named_factions(INCIDENT_LEDGER, text)
-        messages = material.incident_messages(INCIDENT_LEDGER, INCIDENT_TOWNS, text)
+    for label, want, event, quest in cases:
+        if event is None:
+            text = material.quest_text(quest)
+            involved = rules.named_factions(INCIDENT_LEDGER, text)
+            messages = material.quest_messages(INCIDENT_LEDGER, INCIDENT_TOWNS, text, involved)
+        else:
+            text = material.incident_text(INCIDENT_LEDGER, INCIDENT_TOWNS, event, quest)
+            involved = rules.named_factions(INCIDENT_LEDGER, text)
+            messages = material.incident_messages(INCIDENT_LEDGER, INCIDENT_TOWNS, text)
         for index in range(args.runs):
-            answer, raw, seconds = ask(messages, "incident")
+            answer, raw, seconds = ask(messages, "quest" if event is None else "incident")
             changes = rules.read_incident(answer, INCIDENT_LEDGER, involved)
             got = {f["id"]: (changes or {}).get(f["id"], (0, ""))[0] for f in INCIDENT_LEDGER["factions"]}
             miss = [f for f, change in want.items() if changes is None or got[f] != change]
@@ -188,6 +228,8 @@ def schemas(limits):
             obj({"faction": text, "adjust": number, "title": text, "reason": text}), "standings")}),
         "incident": obj({"results": listed(
             obj({"faction": text, "reason": text, "change": number}), "results")}),
+        "quest": obj({"results": listed(
+            obj({"faction": text, "touched": text, "reason": text, "change": number}), "results")}),
         "trend": obj({"happened": text, "a": text, "b": text, "direction": text, "rumor": text,
                       "reason": text}),
     }
@@ -385,6 +427,8 @@ def main():
                     help="勢力が読み取れない世界に組織を設計させる（「この世界に組織を設ける」と同じ）")
     ap.add_argument("--incidents", action="store_true",
                     help="片付けた街の出来事の判定だけを、答えの分かっている依頼で測る（セーブは読まない）")
+    ap.add_argument("--quests", action="store_true",
+                    help="果たした普通の依頼の判定だけを、答えの分かっている依頼で測る（セーブは読まない）")
     ap.add_argument("--anthropic-model", help="Claude API を直接呼ぶ（例 claude-haiku-5-5）")
     ap.add_argument("--api-key-file", help="ANTHROPIC_API_KEY が無いときにキーを読むファイル")
     ap.add_argument("--base-url", help="既に立っているサーバを使う（/v1 まで）")
@@ -411,7 +455,7 @@ def main():
 
     worlds = []
     names = (args.world or []) + [w for w in args.add_factions if w not in (args.world or [])]
-    for folder in () if args.incidents else saves.list_worlds():
+    for folder in () if args.incidents or args.quests else saves.list_worlds():
         if names and folder not in names:
             continue
         save = saves.read_save(folder)
@@ -476,8 +520,8 @@ def main():
                                       args.timeout)
             return chat(base_url, api_model, messages, shapes[kind], sampling, args.timeout)
 
-        if args.incidents:
-            rows += run_incidents(material, rules, args, ask)
+        for cases in ([INCIDENT_CASES] if args.incidents else []) + ([QUEST_CASES] if args.quests else []):
+            rows += run_incidents(material, rules, args, ask, cases)
             with io.open(out_path, "w", encoding="utf-8") as fh:
                 json.dump({"model": label, "sampling": sampling, "rows": rows}, fh,
                           ensure_ascii=False, indent=1)

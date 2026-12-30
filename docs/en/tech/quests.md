@@ -132,8 +132,13 @@ quest_generation.cancel(owner)
 quest_id = quest_generation.make(app, owner, ctx, brief="…", difficulty=12, after=fn, tag="road", write=write)
 # Applied to every generation. Register inside apply(), and decide whether to change anything by looking at the arguments each time
 quest_generation.on(owner, ctx, rewrite, write=write)
+# When the board is opened, has quests generated first and then shows the board. Register inside apply()
+quest_generation.on_board(owner, ctx, plan, write=write)
+# Opens the board without having the on_board quests generated (when opening it narrowed down to certain quests)
+app.process_choice(quest_generation.as_is(DisplayQuestChoice(app)), text)
 rewrite(request)    # request.get(name) / request.set(name, value)
 after(result)       # the return value of the generation
+plan(app)           # returns a function without arguments if there is a quest to generate, otherwise None
 ```
 
 The order of application in one generation is as follows.
@@ -152,12 +157,16 @@ The processing that hides fields is applied first, so `brief` is not lost.
 - `make` waits for the LLM's answer, so call it from the thread of an action's `execute`. It returns None when the generation fails, when no quest was added, and when another save data was loaded while waiting (1.25.0)
 - The caller of `make` also creates `state.other_save(app)` before the call. If it returns a reason, leave with `Screen.busy_leave(app)` without recording or showing anything ([§5.4](state.md))
 - If another save data was loaded while waiting for the answer, the generation function raises `quest_generation.SaveChanged`, and the game does not write the quest. `after` is not called. The exception is caught by `make` and by the wrapper on `Find quests` (`クエストを探す`, `QuestSearchManager.execute`). Code that calls the generation function directly catches it itself (1.25.0)
+- `on_board` calls `plan` each time the button that opens the board (`DisplayQuestChoice.execute`) is pressed. The function returned by `plan` is called while the waiting indicator is shown, and uses `make` inside. It returns one line to show in the story text (an empty string is allowed) if a quest was added, and None if not (1.26.0)
+- When a quest was added, the loader removes the waiting indicator, shows the returned lines, and opens the board again. Even if several MODs add quests, the waiting indicator and the reopening happen once. On the reopened board `plan` is not called, and a MOD whose generation failed is called again the next time the board is opened. If the board button is pressed again during generation, the press is ignored. If another save data was loaded during generation, the loader stops without running the remaining MODs or showing anything
+- `as_is` puts a flag on a `DisplayQuestChoice` instance, meaning "open without generating quests", and returns it. `301_` uses it when it opens the board narrowed down to the quests of the person you are talking to, because a generated quest would not be shown there (1.26.0)
 - `offer` is one per registering MOD (`owner`), and its registration is removed once applied. One older than `ttl` seconds (default 300) is discarded without being applied, and one line is written to the log
 - `difficulty` must be an int. Otherwise it is ignored with a WARN and only the instruction is applied
 - Arguments are passed in the form they were received (positional or keyword), and arguments that were not passed are not added (the default of `frames.replace_arg`)
 - Exceptions in `rewrite` and `after` are logged, and the processing of other MODs and the generation continue
+- A MOD that uses `on_board` does not hook the board button, and does not implement the waiting indicator or the reopening. It does not need to call `install`, or `state.other_save(app)` before `make`, either (the loader does both)
 - `offer` is called outside `apply()`, so it does not install a wrapper. Normally the loader installs the wrapper after all MODs are applied ([§3.3.21](loads.md#3321-adding-processing-before-and-after-the-games-events-loads--durationson_days--arrivalson--quest_ends--saving)). `install` exists for tests and for the case where the loader could not install the wrapper
 
 The test is `test_quest_generation.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=866dca53a4 -->
+<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=c43803e4f0 3:3.3.18=fc693221b8 4:3.3.23=2468bf6281 5:3.3.25=684c673db1 6:3.3.30=7e335c3d7f -->

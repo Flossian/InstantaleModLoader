@@ -9,6 +9,7 @@
   守り    … rewrite / after が投げても残りと orig は止めない。用済みの ctx の登録は当てない。int でない難易度は外す
   包み    … 1つの世代につき1枚。apply() の外の offer では包みを立てない
   待つ間  … 答えを待つ間に別のセーブが開かれたら SaveChanged で打ち切り、ゲームに依頼を書き込ませない
+  掲示板  … on_board：作らせるものがあれば待機・知らせ・開き直しを1回。重なった押下は捨て、別のセーブなら抜ける
   make    … ゲームに作らせて増えた依頼の id を返す。作れない・投げた・待つ間に別のセーブが開かれたら None で、offer を残さない
 """
 import os
@@ -253,6 +254,90 @@ else:
 ui.cls_of = lambda name: None
 check("掲示板のクラスが無ければ None で、offer も置かない", make() is None and not qg.pending("325")
       and any("not available" in line for line in lines), lines)
+print("[掲示板]")
+qg.reset()
+ctx = Ctx()
+ctx.log_exc = lambda what: lines.append("exc " + what)
+seen, app.key, app.is_button_enabled = [], "世界×主人公", True
+app.world = types.SimpleNamespace(quests={})
+app.process_choice = lambda function, text: seen.append(("開き直し", type(function).__name__, text))
+ui.Screen.busy_on = lambda self, a: seen.append("待機")
+ui.Screen.busy_off = lambda self, a, restore=True: seen.append(("解く", restore))
+ui.Screen.busy_leave = lambda self, a: seen.append("抜ける")
+ui.Screen.say = lambda self, a, text: seen.append(text)
+ui.Screen.when_idle = lambda self, a, then, **kw: then()
+
+
+class Board:
+    def __init__(self, a):
+        self.app = a
+
+
+def press():
+    del seen[:]
+    return ctx.hooks[qg.BOARD_TARGET](lambda self, text="": "ゲームの掲示板", Board(app), "掲示板")
+
+
+qg.on_board("a", ctx, lambda a: None, write=write)
+check("作らせるものが無ければ、待機も出さずゲームの掲示板", press() == "ゲームの掲示板" and seen == [])
+qg.on_board("a", ctx, lambda a: lambda: "一の知らせ", write=write)
+qg.on_board("b", ctx, lambda a: lambda: "二の知らせ", write=write)
+qg.on_board("c", ctx, lambda a: lambda: "", write=write)
+check("何本の MOD が作らせても、待機と開き直しは1回（登録の古い順）", press() is None
+      and seen == ["待機", ("解く", False), "一の知らせ", "二の知らせ", ("開き直し", "Board", "掲示板")], seen)
+process, asked = app.process_choice, []
+app.process_choice = lambda function, text: seen.append(ctx.hooks[qg.BOARD_TARGET](lambda self, text="": "ゲームの掲示板", function, text))
+qg.on_board("b", ctx, lambda a: lambda: asked.append(1), write=write)
+idle, later = ui.Screen.when_idle, []
+ui.Screen.when_idle = lambda self, a, then, **kw: later.append(then)     # 開き直すのは、押下の処理が終わった後
+pressed_result = press()
+later.pop()()
+check("開き直した掲示板では、作れなかった MOD にも作らせない", pressed_result is None and asked == [1]
+      and seen == ["待機", ("解く", False), "一の知らせ", "ゲームの掲示板"], (seen, asked))
+press()
+check("次に開いたときは、また作らせる", asked == [1, 1], asked)
+app.process_choice, ui.Screen.when_idle = process, idle
+del seen[:]
+check("印を付けて開いた掲示板では作らせない", ctx.hooks[qg.BOARD_TARGET](lambda self, text="": "ゲームの掲示板", qg.as_is(Board(app)), "掲示板")
+      == "ゲームの掲示板" and seen == [] and asked == [1, 1], seen)
+qg.on_board("a", ctx, lambda a: lambda: None, write=write)
+qg.on_board("b", ctx, lambda a: 1 / 0, write=write)
+qg.on_board("c", ctx, lambda a: lambda: 1 / 0, write=write)
+check("作れない・投げた MOD ばかりなら、待機を解いてゲームの掲示板", press() == "ゲームの掲示板" and seen == ["待機", ("解く", False)], seen)
+qg.on_board("b", ctx, lambda a: lambda: "二の知らせ", write=write)
+check("投げた MOD があっても、ほかの MOD の依頼は出す", press() is None and "二の知らせ" in seen, seen)
+app.is_button_enabled = False
+check("ゲームが待機を出していれば重ねない", press() is None and "待機" not in seen and ("解く", False) not in seen, seen)
+app.is_button_enabled = True
+pressed = []
+
+
+def press_again():
+    pressed.append(ctx.hooks[qg.BOARD_TARGET](lambda self, text="": "ゲームの掲示板", Board(app), "掲示板"))
+    return "知らせ"
+
+
+qg.reset()
+ctx = Ctx()
+qg.on_board("a", ctx, lambda a: press_again, write=write)
+check("作らせている間に届いた押下は捨てる", press() is None and pressed == [None], (pressed, seen))
+
+
+def opened_another():
+    app.key = "別の世界×主人公"
+    return "知らせ"
+
+
+qg.on_board("a", ctx, lambda a: opened_another, write=write)
+later = []
+qg.on_board("b", ctx, lambda a: later.append, write=write)
+check("作らせる間に別のセーブが開かれたら、残りも作らせず何も出さずに抜ける", press() is None and seen == ["待機", "抜ける"] and not later, seen)
+app.key = "世界×主人公"
+check("抜けた後も、次の押下は受ける", press() is None and seen[0] == "待機", seen)
+app.key = "世界×主人公"
+ctx.dead = True
+check("用済みの ctx の登録は呼ばない", press() == "ゲームの掲示板" and seen == [], seen)
+
 qg.reset()
 
 print("\n失敗 {} 件".format(len(failures)))

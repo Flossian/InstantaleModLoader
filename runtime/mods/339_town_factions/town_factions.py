@@ -12,6 +12,7 @@
 | 会話を閉じたときの要約 | 見られ方がどう動いたかを相乗りで判定させる（ローダの `talk_summary`） |
 | 台帳ができた・住人が増えた | 勢力の街の住人の立場（一員・従う住人・面従腹背・無関心・他の勢力寄り）を街ごとに決める（背景で LLM を街ごとに1回） |
 | 依頼から帰った・日数が進んだ | 338 の出来事を主人公が片付けていれば、依頼の中身から勢力ごとの見られ方を上げ下げする（背景で LLM を出来事ごとに1回） |
+| 掲示板を開いた | 主人公を友好以上に見ている勢力からの指名の依頼を、ゲームに1件作らせる（`commission.py`） |
 | 日数が進んだ | 間隔が来たら情勢を1回進める（背景で LLM を1回） |
 
 勢力が2つ以上書かれていない世界（統一された世界・勢力の話が無い世界）では台帳を作らない（VERIFICATION.md §3.98「勢力は設定に書かれたものだけ」）。
@@ -32,12 +33,12 @@ import random
 import sys
 import types
 
-from instantale_modloader import (choices, durations, factions, frames, hudicons, i18n, jobs, llm, loads, modnpc, panels,
-                                  prompts, quest_ends, rumors, talk_summary, ui)
+from instantale_modloader import (board, choices, durations, factions, frames, hudicons, i18n, jobs, llm, loads, modnpc,
+                                  panels, prompts, quest_ends, rumors, talk_summary, ui)
 from instantale_modloader import state as loader_state
 from instantale_modloader.state import UNKNOWN_WORLD, WorldStore
 
-from . import hunter, material, rules, view, window
+from . import commission, hunter, material, rules, view, window
 
 #: 画面の文の翻訳関数（TECH.md §5.17）。プロンプトに足す文（`RUMOR_NOTE`・`TALK_INSTRUCTION` など）は
 #: 画面の言語でなくプロンプトの言語で引く（`rules.prompt_text`）。
@@ -49,6 +50,10 @@ ENABLED = False               # この世界で勢力を使う（ワールド個
 GAIN_PER_STEP = 5             # 会話の判定 +1 あたりに上がる点
 LOSS_PER_STEP = 8             # 会話の判定 -1 あたりに下がる点
 INCIDENT_GAIN = 10            # 338 の出来事を主人公が片付けたとき、勢力ごとに上がる・下がる点（向きは依頼の中身から決める）
+QUEST_GAIN = 5                # 勢力の名前が出てくる普通の依頼を果たしたとき、勢力ごとに上がる・下がる点（向きの決め方は同じ）
+COMMISSION_GAP_DAYS = 30      # 友好以上の勢力から、前の指名の依頼が片付いてから次の指名が来るまでの日数。0 で来ない
+COMMISSION_RIVAL_PERCENT = 70  # 張り合う勢力（緊張・敵対）が居るとき、指名の依頼がその勢力を相手にするものになる割合（％）
+COMMISSION_GAIN = 10          # 指名の依頼を果たしたとき、依頼した勢力から上がり、相手にした勢力から下がる点
 RUMOR_LOSS_PERCENT = 50       # 証拠の無い行いが噂になったとき、その街の勢力の見られ方が下がる割合（行いの重さの％）
 TREND_DAYS = 30               # 情勢を進める間隔（日）。0 で進めない
 TREND_SPREAD_DAYS = 15        # 間隔を前後にずらすランダムな日数の幅（情勢が動くたびに -これ〜+これを引き直す）
@@ -70,8 +75,8 @@ RUMOR_DAYS = 90              # 情勢の噂を会話に足しておく日数
 ORGANIZE_NEW_WORLDS = False   # 新しく作る世界に組織を設ける（全世界共通。世界ごとの設定では効かない）
 ADD_ORGANIZATIONS = False     # 設定に勢力が無い既存の世界に組織を設ける（ワールド個別で入れる）
 
-SETTING_NAMES = ("ENABLED", "ADD_ORGANIZATIONS", "GAIN_PER_STEP", "LOSS_PER_STEP", "INCIDENT_GAIN",
-                 "RUMOR_LOSS_PERCENT",
+SETTING_NAMES = ("ENABLED", "ADD_ORGANIZATIONS", "GAIN_PER_STEP", "LOSS_PER_STEP", "INCIDENT_GAIN", "QUEST_GAIN",
+                 "COMMISSION_GAP_DAYS", "COMMISSION_RIVAL_PERCENT", "COMMISSION_GAIN", "RUMOR_LOSS_PERCENT",
                  "TREND_DAYS", "TREND_SPREAD_DAYS", "RUMOR_DAYS", "HUNTER_HOSTILE_RATE", "HUNTER_WARY_RATE",
                  "HUNTER_ADVENTURER_PCT",
                  "HUNTER_GAP_DAYS", "HUNTER_GAP_SPREAD_DAYS", "HUNTER_GAP_MIN_DAYS", "HUNTER_LEVEL_OFFSET",
@@ -98,6 +103,7 @@ MANAGER_TREND = "mod_town_factions_trend"
 MANAGER_DESIGN = "mod_town_factions_design"
 MANAGER_PEOPLE = "mod_town_factions_people"
 MANAGER_INCIDENT = "mod_town_factions_incident"
+MANAGER_QUEST = "mod_town_factions_quest"
 # 世界の生成の頼みは `llm_manager_world_generate` から送られる。main_026 から部品ごとに別の関数になり、
 # `llm_manager` だけを包む形では届かなくなった（VERIFICATION.md §3.100）。両方の構造つきの送り口に当てる
 # （ローダの窓口 `prompts.window` の `targets`）。
@@ -251,6 +257,10 @@ def apply(ctx):
                 # 理由を先に書かせるのは住人の立場と同じ理由
                 row = factory("FactionIncident", faction=(str, ...), reason=(str, ...), change=(int, ...))
                 made = factory("FactionIncidents", results=listed(row, "results"))
+            elif name == "quest":
+                row = factory("FactionQuest", faction=(str, ...), touched=(str, ...), reason=(str, ...),
+                              change=(int, ...))
+                made = factory("FactionQuests", results=listed(row, "results"))
             elif name == "design":
                 organization = factory("Organization", name=(str, ...), kind=(str, ...),
                                        note=(str, ...), towns=(list[str], ...))
@@ -465,14 +475,15 @@ def apply(ctx):
             ledger = load(key)
             if ledger.get("status") != rules.READY:
                 return
-            since = ledger["trend"].get("last_day")
+            since, told = ledger["trend"].get("last_day"), ledger["trend"].get(rules.TOLD)
             snapshot = {"factions": list(ledger["factions"]), "towns": dict(ledger["towns"]),
                         "relations": {k: dict(v) for k, v in ledger["relations"].items()},
                         "events": list(ledger["events"]), "standing": dict(ledger["standing"])}
+            fought = material.commissions_since(ledger, since, {k["key"]: k["name"] for k in commission.KINDS}, told)
         data = save_data(app)
         towns = material.towns_of(data)
         happened_here = material.incidents_since(
-            incidents_store.load(key, fresh=True) or {}, since, towns)
+            incidents_store.load(key, fresh=True) or {}, since, towns, told) + fought
         standings = ["- {}: {}".format(f["name"], rules.STANDING_NAMES[rules.standing_stage(
             snapshot["standing"].get(f["id"], {}).get("score", 0))]) for f in snapshot["factions"]]
         text = material.trend_material(data, snapshot, incidents=happened_here, standings=standings)
@@ -486,6 +497,7 @@ def apply(ctx):
             ledger = load(key)
             ledger["trend"]["last_day"] = day
             ledger["trend"]["extra"] = roll_extra()
+            ledger["trend"][rules.TOLD] = happened_here if answer is not None else []
             if answer is None:
                 worlds.save(key)
                 write("trend: day {} no answer".format(day))
@@ -585,12 +597,15 @@ def apply(ctx):
         """判定を待っている出来事を1件ずつ、依頼の中身から勢力ごとの向きを LLM に決めさせて点を動かす（背景スレッド）。
 
         答えが無ければ点を動かさずに待ちのまま残し、次の日数送りで聞き直す（`after_days`）。
+        答えは来たが読めない1件は、残したまま次の1件へ進む（`rules.JUDGE_TRIES` 回読めなければ、動かさずに外す）。
         """
-        app, key = job["app"], job["key"]
+        app, key, passed = job["app"], job["key"], []
+        changed_save = loader_state.other_save(app)
         while same_world(app, key):
             with worlds.lock:
                 ledger = load(key)
-                waiting = list(rules.incidents_to_judge(ledger)) if ledger.get("status") == rules.READY else []
+                waiting = [row for row in rules.incidents_to_judge(ledger) if row not in passed] \
+                    if ledger.get("status") == rules.READY else []
                 snapshot = json_copy(ledger)
             if not waiting:
                 return
@@ -609,49 +624,135 @@ def apply(ctx):
                 towns = material.towns_of(save_data(app))
                 text = material.incident_text(snapshot, towns, event, quest)
                 answer = ask(MANAGER_INCIDENT, material.incident_messages(snapshot, towns, text), "incident")
-                if not same_world(app, key):
+                if not same_world(app, key) or changed_save():
                     write("incident: {} dropped (another save was loaded while asking)".format(key))
                     return
                 changes = rules.read_incident(answer, snapshot, rules.named_factions(snapshot, text))
                 if changes is None:
-                    write("incident: #{} no readable answer; will ask again when days pass ({!r})".format(
-                        event_id, answer))
-                    return
+                    given_up = False
+                    if answer is not None:
+                        passed.append(event_id)
+                        with worlds.lock:
+                            ledger = load(key)
+                            if event_id in rules.incidents_to_judge(ledger):
+                                given_up = rules.count_unreadable(
+                                    ledger["trend"].setdefault(rules.TRIES, {}), event_id)
+                                if given_up:
+                                    rules.settle_incident(ledger, event_id, ui.game_day(app))
+                                worlds.save(key)
+                    write("incident: #{} no readable answer; {} ({!r})".format(
+                        event_id, "given up" if given_up else "will ask again when days pass", answer))
+                    if answer is None:
+                        return
+                    continue
             laws = ui.lawfulness_by_area(getattr(app, "player", None))
             with worlds.lock:
                 ledger = load(key)
                 waiting = rules.incidents_to_judge(ledger)
                 if ledger.get("status") != rules.READY or event_id not in waiting:
                     continue                # 待つ間に古いセーブを読み直して、片付ける前へ戻った
-                waiting.remove(event_id)
-                moved = settle_incident(app, ledger, event, changes, laws) if changes else []
+                rules.settle_incident(ledger, event_id, ui.game_day(app))
+                moved = settle_judged(app, ledger, changes, laws, INCIDENT_GAIN, rules.INCIDENT,
+                                      incident_label(event)) if changes else []
                 worlds.save(key)
             if any(changed for _moves, changed in moved):
                 hudicons.notify(ICON_KEY, playthrough=key)
             if event is not None:
                 write("incident: {} in {} solved by the player: {}".format(
-                    event.get("kind"), event.get("area"),
-                    ", ".join("{} {} {}->{}".format(f, why, b, a) for moves, _c in moved for f, b, a, why in moves)
-                    or "no move"))
+                    event.get("kind"), event.get("area"), moved_text(moved)))
 
-    def settle_incident(app, ledger, event, changes, laws):
-        """判定（`rules.read_incident`）を点数と来歴に書く。`[(動き, 段階が変わったか)]`。錠の中で呼ぶ。"""
+    def moved_text(moved):
+        """ログに出す動き。どの勢力も動かなければ `no move`。"""
+        return ", ".join("{} {} {}->{}".format(f, why, b, a)
+                         for moves, _c in moved for f, b, a, why in moves) or "no move"
+
+    def incident_label(event):
         name = str((event.get("text") or {}).get("name") or rules.prompt_text(INCIDENT_NAME_FALLBACK))
-        label = rules.prompt_text(INCIDENT_NAME).format(
+        return rules.prompt_text(INCIDENT_NAME).format(
             area=event.get("area_name") or rules.prompt_text(INCIDENT_AREA_FALLBACK), name=name)
+
+    def settle_judged(app, ledger, changes, laws, amount, kind, label):
+        """判定（`rules.read_incident`）を点数と来歴に書く。`[(動き, 段階が変わったか)]`。錠の中で呼ぶ。"""
         moved = []
         # 勢力ごとに書いてから次を計算する（響きが同じ勢力に重なっても、前の点から数える）
         for faction_id, (change, reason) in changes.items():
-            moves = rules.plan_incident(ledger, faction_id, change, INCIDENT_GAIN, changes,
+            moves = rules.plan_incident(ledger, faction_id, change, amount, changes, kind=kind,
                                         ceiling=rules.gain_ceiling(ledger, faction_id, laws))
             rules.apply_moves(ledger, moves)
-            _written, changed = rules.record_moves(ledger, moves, day=ui.game_day(app), kind=rules.INCIDENT,
+            _written, changed = rules.record_moves(ledger, moves, day=ui.game_day(app), kind=kind,
                                                    reason=reason, incident=label)
             moved.append((moves, changed))
         return moved
 
+    # ------------------------------------------------------------ 果たした普通の依頼
+    def judge_quests(job):
+        """判定を待っている依頼を1件ずつ、名前の出る勢力だけ LLM に向きを決めさせて点を動かす（背景スレッド）。
+
+        答えが無いとき・読めないときの扱いは、出来事と同じ。
+        """
+        app, key, passed = job["app"], job["key"], []
+        changed_save = loader_state.other_save(app)
+        while same_world(app, key):
+            with worlds.lock:
+                ledger = load(key)
+                waiting = [row for row in rules.quests_to_judge(ledger) if rules.quest_key(row) not in passed] \
+                    if ledger.get("status") == rules.READY else []
+                snapshot = json_copy(ledger)
+            if not waiting:
+                return
+            row = dict(waiting[0])
+            quest_id, text = str(row.get("id")), str(row.get("text") or "")
+            involved = rules.named_factions(snapshot, text)
+            changes, dropped = {}, ""
+            # 古いセーブを読み直して片付ける前へ戻った依頼は、暦が同じ日でも数えない
+            if ui.quest_status(ui.quest_of(app, quest_id)) not in (None, ui.QUEST_COMPLETED):
+                dropped = "not completed in this save"
+            elif QUEST_GAIN <= 0:
+                dropped = "the gain is 0"
+            elif involved:
+                towns = material.towns_of(save_data(app))
+                answer = ask(MANAGER_QUEST, material.quest_messages(snapshot, towns, text, involved), "quest")
+                if not same_world(app, key) or changed_save():
+                    write("quest: {} dropped (another save was loaded while asking)".format(key))
+                    return
+                changes = rules.read_incident(answer, snapshot, involved)
+                if changes is None:
+                    given_up = False
+                    if answer is not None:
+                        passed.append(rules.quest_key(row))
+                        with worlds.lock:
+                            ledger = load(key)
+                            found = rules.waiting_quest(ledger, row)
+                            if found is not None:
+                                given_up = rules.count_unreadable(found, rules.TRIES)
+                                if given_up:
+                                    rules.settle_quest(ledger, found, ui.game_day(app))
+                                worlds.save(key)
+                    write("quest: #{} no readable answer; {} ({!r})".format(
+                        quest_id, "given up" if given_up else "will ask again when days pass", answer))
+                    if answer is None:
+                        return
+                    continue
+            laws = ui.lawfulness_by_area(getattr(app, "player", None))
+            with worlds.lock:
+                ledger = load(key)
+                found = rules.waiting_quest(ledger, row)
+                if ledger.get("status") != rules.READY or found is None:
+                    continue                # 待つ間に古いセーブを読み直して、片付ける前へ戻った
+                if dropped:
+                    rules.quests_to_judge(ledger).remove(found)     # 判定していないので、果たし直したら数える
+                else:
+                    rules.settle_quest(ledger, found, ui.game_day(app))
+                moved = settle_judged(app, ledger, changes, laws, QUEST_GAIN, rules.QUEST,
+                                      str(row.get("title") or "")) if changes else []
+                worlds.save(key)
+            if any(changed for _moves, changed in moved):
+                hudicons.notify(ICON_KEY, playthrough=key)
+            write("quest: #{} {}".format(quest_id, "dropped ({})".format(dropped) if dropped else moved_text(moved)))
+
     def run(job):
-        {"build": build, "trend": trend, "people": judge_people, "incidents": judge_incidents}[job["kind"]](job)
+        {"build": build, "trend": trend, "people": judge_people, "incidents": judge_incidents,
+         "quests": judge_quests}[job["kind"]](job)
 
     worker = store["worker"] = jobs.rebind(
         store["worker"] or jobs.Worker(ctx, run, name="town_factions", label="town factions",
@@ -728,6 +829,12 @@ def apply(ctx):
     # ------------------------------------------------------------ 勢力の刺客（hunter.py）
     hunter_note = hunter.install(types.SimpleNamespace(
         ctx=ctx, write=write, worlds=worlds, ensure=ensure, rules=rules, owner=owner, rng=RNG,
+        cfg=lambda: {name: globals()[name] for name in SETTING_NAMES},
+        notify=lambda key: hudicons.notify(ICON_KEY, playthrough=key)))
+
+    # ------------------------------------------------------------ 勢力からの指名依頼（commission.py）
+    commissions = commission.install(types.SimpleNamespace(
+        ctx=ctx, write=write, worlds=worlds, ensure=ensure, enabled=enabled, owner=owner, rng=RNG, settle=settle_judged,
         cfg=lambda: {name: globals()[name] for name in SETTING_NAMES},
         notify=lambda key: hudicons.notify(ICON_KEY, playthrough=key)))
 
@@ -828,6 +935,8 @@ def apply(ctx):
                 if isinstance(event, dict) and event.get("status") != "ended"}
         for event_id in [event_id for event_id in seen if event_id in live]:
             seen.pop(event_id, None)
+            for name in (rules.TRIES, rules.INCIDENTS_JUDGED):
+                (ledger["trend"].get(name) or {}).pop(event_id, None)
             if event_id in waiting:
                 waiting.remove(event_id)
         for event in bucket.get("events") or []:
@@ -862,15 +971,72 @@ def apply(ctx):
         if counted:
             queue_incidents(app, key)
 
+    def credit_quest(app, quest_id, title):
+        """果たした普通の依頼に勢力の名前が出ていれば、判定の待ちに入れる。入れたら真。
+
+        数えないのは、338 の出来事として数えた依頼と、指名の依頼（向きが決まっている。`commission.py`）と、
+        ストーリークエスト（街の依頼と id が重なるので題名で見分ける。GAME.md §2.9）。
+        """
+        if commissions.owns(app, quest_id, title):
+            return False
+        # 敵の形を確かめてあるのはセーブの辞書（出来事の判定と同じ）
+        quest = (save_data(app).get("quests") or {}).get(quest_id) or ui.quest_of(app, quest_id)
+        if ui.quest_status(quest) != ui.QUEST_COMPLETED or ui.quest_value(quest, "quest_title") != title:
+            return False
+        key = worlds.playthrough(app)
+        for event in (incidents_store.load(key, fresh=True) or {}).get("events") or []:
+            if isinstance(event, dict) and str(event.get("quest")) == quest_id and event.get("end_by") == "player":
+                return False
+        text = material.quest_text(quest)
+        with worlds.lock:
+            ledger = load(key)
+            if not ledger or ledger.get("status") != rules.READY:
+                return False
+            if rules.quest_counted(ledger, quest_id, title):
+                write("quest: #{} was already counted".format(quest_id))
+                return False
+            named = rules.named_factions(ledger, text)
+            if not named:
+                write("quest: #{} names no faction; no move".format(quest_id))
+                return False
+            waiting = rules.quests_to_judge(ledger)
+            waiting[:] = [row for row in waiting if str(row.get("id")) != quest_id]
+            waiting.append({"id": quest_id, "title": str(title or ""), "day": ui.game_day(app), "text": text})
+            worlds.save(key)
+        write("quest: #{} names {}".format(quest_id, ", ".join(sorted(named))))
+        return True
+
+    def queue_quests(app, key):
+        """判定を待っている依頼があれば、判定の仕事を積む。錠の外で呼ぶ。"""
+        with worlds.lock:
+            ledger = load(key)
+            waiting = list(rules.quests_to_judge(ledger)) if ledger.get("status") == rules.READY else []
+        if waiting:
+            worker.enqueue({"kind": "quests", "app": app, "key": key})
+
+    def quest_end_before(call):
+        """終わる依頼の題名と、掲示板に出さない依頼（336 の裏の仕事など）か。ゲームが片付ける前に読む。
+
+        裏の仕事で動く見られ方は、噂（`hear_rumor`）が受け持つ。
+        """
+        if call.app is None or call.quest_id is None or not enabled(call.app) or QUEST_GAIN <= 0:
+            return None
+        quest_id = str(call.quest_id)
+        if quest_id in board.kept_off(call.app):
+            return None
+        return quest_id, ui.quest_value(call.quest, "quest_title")
+
     def quest_end_after(call):
         """依頼から帰った。338 が同じ窓口で先に出来事を終えている（`after` は登録の古い順）。"""
         try:
             if call.app is not None and enabled(call.app):
                 credit_now(call.app)
+                if call.memo and credit_quest(call.app, *call.memo):
+                    queue_quests(call.app, worlds.playthrough(call.app))
         except Exception:
-            ctx.log_exc("town factions: cannot credit the incidents after the quest")
+            ctx.log_exc("town factions: cannot credit the quest")
 
-    quest_ends.on(owner, ctx, after=quest_end_after, write=write)
+    quest_ends.on(owner, ctx, before=quest_end_before, after=quest_end_after, write=write)
 
     # ------------------------------------------------------------ 証拠の無い行いの噂
     def rumor_moves(app, ledger, rumor):
@@ -920,6 +1086,7 @@ def apply(ctx):
             return
         key = worlds.playthrough(app)
         day = ui.game_day(app)
+        commissions.after_days(app)
         with worlds.lock:
             ledger = load(key)
             credit_incidents(key, ledger)
@@ -933,6 +1100,7 @@ def apply(ctx):
                                   extra=max(-spread, min(trend["extra"], spread)))
         # 答えの無かった判定もここで聞き直す。情勢より先に積む（同じ日に片付けた分を、情勢の材料の見られ方に入れる）
         queue_incidents(app, key)
+        queue_quests(app, key)
         if due:
             write("trend: day {} queued".format(day))
             worker.enqueue({"kind": "trend", "app": app, "key": key, "day": day})
@@ -970,7 +1138,8 @@ def apply(ctx):
         areas = ui.world_areas(app) or {}
         names = {str(area_id): str(getattr(area, "name", "") or area_id) for area_id, area in areas.items()}
         return view.build(ledger, day=ui.game_day(app), here=ui.area_id_of(ui.current_area(app)),
-                          area_names=names, laws=ui.lawfulness_by_area(getattr(app, "player", None)))
+                          area_names=names, laws=ui.lawfulness_by_area(getattr(app, "player", None)),
+                          asks=commissions.lines(app, ledger, names))
 
     def outline(app):
         """窓口 `factions` への答え（街の勢力と、主人公への態度の段階）。台帳を作り始めはしない。"""
@@ -1119,8 +1288,11 @@ def apply(ctx):
 
     ctx.on_ready(initial)
 
-    ctx.log("town factions: installed (enabled {}, gain {}/step, loss {}/step, incident {}, rumor loss {}%, "
+    ctx.log("town factions: installed (enabled {}, gain {}/step, loss {}/step, incident {}, quest {}, "
+            "commission every {} day(s) {}% against rivals {}, rumor loss {}%, "
             "trend every {}+-{} day(s), rumor {} day(s), organize new worlds {}, state {})".format(
-                ENABLED, GAIN_PER_STEP, LOSS_PER_STEP, INCIDENT_GAIN, RUMOR_LOSS_PERCENT, TREND_DAYS, TREND_SPREAD_DAYS,
+                ENABLED, GAIN_PER_STEP, LOSS_PER_STEP, INCIDENT_GAIN, QUEST_GAIN,
+                COMMISSION_GAP_DAYS, COMMISSION_RIVAL_PERCENT, COMMISSION_GAIN, RUMOR_LOSS_PERCENT,
+                TREND_DAYS, TREND_SPREAD_DAYS,
                 RUMOR_DAYS, ORGANIZE_NEW_WORLDS,
                 worlds.dir_path()))

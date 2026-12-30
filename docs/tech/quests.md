@@ -132,8 +132,13 @@ quest_generation.cancel(owner)
 quest_id = quest_generation.make(app, owner, ctx, brief="…", difficulty=12, after=fn, tag="road", write=write)
 # すべての生成に適用する。apply() の中で登録し、生成のたびに引数を見て変更するかを決める
 quest_generation.on(owner, ctx, rewrite, write=write)
+# 掲示板を開いたときに、先に依頼を生成させてから表示する。apply() の中で登録する
+quest_generation.on_board(owner, ctx, plan, write=write)
+# on_board の依頼を生成させずに掲示板を開く（表示する依頼を絞って開くとき）
+app.process_choice(quest_generation.as_is(DisplayQuestChoice(app)), text)
 rewrite(request)    # request.get(name) / request.set(name, value)
 after(result)       # 生成の戻り値
+plan(app)           # 生成させる依頼があれば引数の無い関数を、無ければ None を返す
 ```
 
 1回の生成での適用順は次のとおり。
@@ -152,10 +157,14 @@ after(result)       # 生成の戻り値
 - `make` は LLM の応答を待つので、行動の `execute` のスレッドから呼ぶ。生成に失敗したとき、依頼が追加されなかったとき、待つ間に別のセーブデータが開かれたときは None を返す（1.25.0）
 - `make` を呼ぶ側も、呼ぶ前に `state.other_save(app)` を作る。理由が返ったら、記録も表示もせずに `Screen.busy_leave(app)` で抜ける（[§5.4](state.md)）
 - 応答を待つ間に別のセーブデータが読み込まれていたら、生成の関数が `quest_generation.SaveChanged` を送出し、ゲームは依頼を書き込まない。`after` は呼ばれない。例外は `make` と、「クエストを探す」（`QuestSearchManager.execute`）に付けたラッパーが捕捉する。生成の関数を直接呼ぶ処理は、自分で捕捉する（1.25.0）
+- `on_board` は、掲示板を開くボタン（`DisplayQuestChoice.execute`）が押されるたびに `plan` を呼ぶ。`plan` が返した関数は待機表示の間に呼ばれ、その中で `make` を使う。依頼を追加できたら、本文に表示する1行（空文字でもよい）を返し、できなければ None を返す（1.26.0）
+- 依頼が追加されたら、ローダが待機表示を消し、返された行を表示して、掲示板を開き直す。複数の MOD が依頼を追加しても、待機表示と開き直しは1回。開き直した掲示板では `plan` を呼ばず、生成に失敗した MOD は、次に掲示板を開いたときにもう一度呼ばれる。生成中に掲示板のボタンがもう一度押されたら無視する。生成中に別のセーブデータが読み込まれたら、残りの MOD の処理も表示も行わずに終了する
+- `as_is` は、`DisplayQuestChoice` のインスタンスに「依頼を生成させずに開く」フラグを付けて返す。`301_` が、会話の相手の依頼だけに絞って掲示板を開くときに使う（生成しても表示されないため）（1.26.0）
 - `offer` は登録元ごとに1つで、適用すると登録が解除される。登録から `ttl` 秒（既定 300）を過ぎたものは適用せずに破棄し、ログに1行書く
 - `difficulty` に使えるのは int だけ。int 以外なら WARN を出して無視し、指示だけを適用する
 - 引数は受け取った形式（位置引数かキーワード引数）のまま渡し、渡されていない引数は追加しない（`frames.replace_arg` の既定）
 - `rewrite` と `after` の例外はログに記録し、ほかの MOD の処理と生成は続ける
+- `on_board` を使う MOD は、掲示板のボタンをフックせず、待機表示と開き直しも実装しない。`install` と、`make` の前の `state.other_save(app)` も呼ばなくてよい（ローダが行う）
 - `offer` は `apply()` の外で呼ばれるので、ラッパーを付けない。通常は、全 MOD の適用後にローダがラッパーを付ける（[§3.3.21](loads.md#3321-ゲームのイベントの前後に処理を追加するloads--durationson_days--arrivalson--quest_ends--saving)）。`install` は、検査と、ローダがラッパーを付けられなかった場合のためにある
 
 検査は `test_quest_generation.py`。

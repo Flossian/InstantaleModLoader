@@ -61,6 +61,8 @@ def open_window(app, model, *, on_dismiss=None, write=None):
                            (t(RELATION_STAGE, relation=view.stage_name(rules.RELATION_NAMES, rel)),
                             STAGE_COLORS[rel])]
             box.add_widget(kit.label(panels.markup(pieces), use_markup=True))
+        if data["ask"]:
+            box.add_widget(kit.barred(kit.label(data["ask"], panels.META, color), color, width=4))
         for text in data["cautions"]:
             box.add_widget(kit.barred(kit.label(text, panels.META, CAUTION), CAUTION, width=4))
         return box

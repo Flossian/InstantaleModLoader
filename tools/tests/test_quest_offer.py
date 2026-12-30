@@ -39,6 +39,7 @@ if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 import instantale_modloader as ml                      # noqa: E402
+from instantale_modloader import quest_generation  # noqa: E402
 from instantale_modloader import ui as mlui            # noqa: E402
 from instantale_modloader import gates, modnpc         # noqa: E402
 
@@ -221,6 +222,7 @@ class InstantaleApp:
 
     def process_choice(self, function, choice_text=""):
         self.process_choice_calls.append((type(function).__name__, choice_text))
+        self.last_function = function
         return function.execute(choice_text)
 
     def refresh_choice_buttons(self, reset_page=False):
@@ -617,6 +619,10 @@ clock.settle()
 texts = [b["text"] for b in app.buttons]
 check("後から足されたボタンも次のフレームで落ちる",
       "後から足されたボタン" not in texts, texts)
+
+check("相手の依頼だけに絞って開く掲示板には、依頼を作らせない印を付ける",
+      type(app.last_function).__name__ == "DisplayQuestChoice"
+      and getattr(app.last_function, quest_generation.AS_IS_ATTR, False) is True, app.last_function)
 
 # 会話が無ければ「作る」は出さない（押した先で失敗するボタンを見せない）。
 clock = install_fake_kivy()

@@ -932,7 +932,11 @@ def apply(ctx):
         state["board_open"] = state["filter_npc"] is not None
         write("open board: process_choice(DisplayQuestChoice, {!r})".format(choice_text))
         try:
-            app.process_choice(display_cls(app), choice_text)
+            board = display_cls(app)
+            if state["filter_npc"] is not None:
+                # 相手の依頼だけに絞るので、ほかの MOD が掲示板に作らせる依頼は出ない（TECH.md §3.3.30）
+                quest_generation.as_is(board)
+            app.process_choice(board, choice_text)
         except Exception:
             ctx.log_exc("quest offer: opening the quest board failed")
             say(app, t("（依頼の一覧を開けなかった）"))

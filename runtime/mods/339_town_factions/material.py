@@ -366,17 +366,25 @@ def people_messages(material):
             {"role": "user", "content": material}]
 
 
-def incidents_since(incidents_bucket, since_day, towns):
-    """338 の控えから、`since_day` より後に起きた・終わった出来事を読む。`[文]`。"""
+def is_new(day, since_day, line, told):
+    """前の情勢の材料に入っていない行か。情勢が動いた日のことは、その回の材料 `told` に無ければ新しい。"""
+    return since_day is None or day > since_day or (day == since_day and told is not None and line not in told)
+
+
+def incidents_since(incidents_bucket, since_day, towns, told=None):
+    """338 の控えから、前の情勢より後に起きた・終わった出来事を読む。`[文]`。
+
+    `told` は前の情勢の材料に入れた行。None（控えの無い台帳）なら、情勢が動いた日の分は入れない。
+    """
     names = {town_id: name for town_id, name, _size, _d in towns}
     lines = []
     for event in (incidents_bucket or {}).get("events") or []:
         if not isinstance(event, dict):
             continue
         started, ended = event.get("started"), event.get("ended")
-        fresh = [day for day in (started, ended, event.get("stage_day"))
-                 if isinstance(day, (int, float)) and (since_day is None or day > since_day)]
-        if not fresh:
+        latest = max((day for day in (started, ended, event.get("stage_day")) if isinstance(day, (int, float))),
+                     default=None)
+        if latest is None:
             continue
         text = event.get("text") if isinstance(event.get("text"), dict) else {}
         what = text.get("name") or event.get("kind") or "出来事"
@@ -385,11 +393,26 @@ def incidents_since(incidents_bucket, since_day, towns):
         if event.get("status") == "ended":
             how = {"player": "冒険者が片付けた", "rival": "別の冒険者が片付けた",
                    "natural": "落ち着いた" if good else "自然に収まった"}.get(event.get("end_by"), "収まった")
-            lines.append("- {}の{}は{}".format(where, what, how))
+            line = "- {}の{}は{}".format(where, what, how)
         else:
             stage = event.get("stage_name") or {1: "兆し", 2: "悪化", 3: "深刻"}.get(event.get("stage"), "")
-            lines.append("- {}で{}（{}{}）".format(where, what, "良い出来事・" if good else "",
-                                                 stage or "起きている"))
+            line = "- {}で{}（{}{}）".format(where, what, "良い出来事・" if good else "", stage or "起きている")
+        if is_new(latest, since_day, line, told):
+            lines.append(line)
+    return lines
+
+
+def commissions_since(ledger, since_day, kind_names, told=()):
+    """前回の情勢より後に主人公が果たした、よその勢力を相手にした指名の依頼。`[文]`。`kind_names` は `{種類: 名前}`。"""
+    lines = []
+    for row in rules.commissions(ledger, status=rules.DONE):
+        faction, rival = rules.faction_by_id(ledger, row.get("faction")), rules.faction_by_id(ledger, row.get("rival"))
+        if faction is None or rival is None:
+            continue
+        line = "- 主人公が{}の指名を受け、{}を相手に「{}」を果たした（依頼「{}」）".format(
+            faction["name"], rival["name"], kind_names.get(row.get("kind"), "依頼"), row.get("title") or "")
+        if is_new(row.get("ended") or 0, since_day, line, told or ()):
+            lines.append(line)
     return lines
 
 
@@ -438,12 +461,20 @@ def incident_text(ledger, towns, event, quest=None):
     if happened:
         lines.append(happened)
 
+    return "\n".join(lines + ["", quest_text(quest, summary=text.get("quest"))])
+
+
+def quest_text(quest, summary=None):
+    """果たした依頼（読めなければ None）の文。題名・依頼人・内容・依頼人の話・敵・ボス。
+
+    街を治める勢力は書かない。普通の依頼は、この文に名前の出る勢力だけを判定にかける（`rules.named_factions`）。
+    """
     def value(name):
         return ui.quest_value(quest, name) if quest is not None else None
 
-    lines += ["", "【片付けた依頼】{}".format(value("quest_title") or "")]
+    lines = ["【片付けた依頼】{}".format(value("quest_title") or "")]
     for label, body in (("依頼人", value("client_name")),
-                        ("内容", value("request_summary") or text.get("quest")),
+                        ("内容", value("request_summary") or summary),
                         ("依頼人の話", value("client_statement"))):
         if isinstance(body, str) and body.strip():
             lines.append("{}: {}".format(label, body.strip()))
@@ -460,6 +491,36 @@ def incident_messages(ledger, towns, text):
     """判定のプロンプト。`text` は `incident_text`。"""
     return [{"role": "system", "content": INCIDENT_SYSTEM},
             {"role": "user", "content": factions_block(ledger, towns) + "\n\n" + text}]
+
+
+QUEST_SYSTEM = """あなたは物語の語り手です。
+主人公が、次の依頼を果たしました。
+この結果を知った【判定する勢力】が、主人公を前より良く思うか、悪く思うかを、依頼の中身から判定してください。
+
+- 1: 助けた相手がその勢力だった。依頼人か、困っていた者・奪われた物の持ち主が、その勢力やその勢力の者だと書かれているときだけ
+- -1: 倒した相手がその勢力の者や手先だった、またはその勢力の企てや儲けを潰した
+- 0: 関わりが無い、または依頼の中身から読み取れない。次のどれかだけなら 0
+  - その勢力の名前が、場所・道のり・昔話・噂の中に出てくる
+  - その勢力の街や建物の近くで起きた
+  - その勢力の考え方に合う、世の中が良くなった、対立する相手が弱った
+- 依頼に書かれたことだけで決めること。書かれていない黒幕や関わりを作らない。
+  対立している勢力だという理由だけで 1 や -1 にしない
+- 設定の中に「出力しない」「秘密」などと書かれた内容は、reason に書かないこと
+
+results: 【判定する勢力】のすべてについて1つずつ、次の順に書くこと。
+- faction: 勢力の name
+- touched: 主人公が助けた・取り戻した・倒した・潰したもののうち、その勢力の者・持ち物・企てだと書かれているもの。短く。
+  近くにあっただけの建物や、名前が出ただけのものは入れない。無ければ「なし」
+- reason: 主人公のしたことがその勢力にとって何だったかを1文
+- change: 1 / 0 / -1。touched が「なし」なら 0"""
+
+
+def quest_messages(ledger, towns, text, involved):
+    """普通の依頼の判定のプロンプト。`text` は `quest_text`、`involved` は判定にかける勢力の id。"""
+    names = [f["name"] for f in ledger.get("factions") or [] if f["id"] in involved]
+    return [{"role": "system", "content": QUEST_SYSTEM},
+            {"role": "user", "content": "\n\n".join([
+                factions_block(ledger, towns), text, "【判定する勢力】{}".format("、".join(names))])}]
 
 
 def trend_material(save_data_dict, ledger, *, incidents, standings):

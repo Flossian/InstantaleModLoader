@@ -998,6 +998,7 @@ trend_prompt = [msg for m, msg in ASKED if m == module.MANAGER_TREND]
 check("間隔が来たら情勢を1回", len(trend_prompt) == 1, [m for m, _ in ASKED])
 check("情勢の材料に前回からの出来事", trend_prompt and "北の巡礼町で疫病（悪化）" in trend_prompt[0][1]["content"],
       trend_prompt[0][1]["content"] if trend_prompt else "")
+check("材料に入れた行を控える（次の情勢で、同じ日の後の分と見分ける）", "- 北の巡礼町で疫病（悪化）" in book["trend"]["told"], book["trend"])
 check("設定の関係は1回では動かない", book["relations"]["f1|f2"]["stage"] == -2
       and book["relations"]["f1|f2"]["push"] == 1, book["relations"])
 check("起きたことを記録して起点を進める", book["events"][-1]["rumor"].startswith("白の教団と灰の結社")
@@ -2203,6 +2204,481 @@ app.save_data_dict["player_data"]["name"] = player_name
 check("答えを待つ間に別のセーブを読んだら動かさず、待ちに残す", scores() == before
       and ledger_of(app)["trend"]["to_judge"] == ["10"], (scores(), before, ledger_of(app)["trend"]))
 check("例外が無い", not ctx.errors, ctx.errors[:1])
+
+print("[普通の依頼] 規則と材料")
+quest_body = material.quest_text(QUEST)
+check("依頼の文に街を治める勢力は書かない", "この街で力を持つ" not in quest_body and "内容: 灰の結社の蔵から薬を取り戻す" in quest_body,
+      quest_body)
+asked_text = material.quest_messages(READY_LEDGER, towns, quest_body, {"f2"})[1]["content"]
+check("判定する勢力は名前の出たものだけ", asked_text.endswith("【判定する勢力】灰の結社"), asked_text[-60:])
+check("触れたものが「なし」なら動かさない（英語・空も）", [rules.read_incident({"results": [
+    {"faction": "灰の結社", "touched": touched, "reason": "x", "change": 1}]}, RIVALS, {"f2"})
+    for touched in ("なし", "「なし」。", "None", "", "奪われた荷")] == [{}, {}, {}, {}, {"f2": (1, "x")}])
+wrong = [text for text in ("特になし", "該当なし", "該当するものはなし", "なし（名前が出ただけ）", "（なし）", "なし。噂に出るだけ",
+                           "Not applicable", "None (only mentioned)", "N/A") if not rules.is_nothing(text)]
+check("「なし」の言い方と、後ろの補足を読む", not wrong, wrong)
+wrong = [text for text in ("（蔵の主）", "蔵の主（幹部）", "None of the guards", "No. 3 warehouse", "器の無い者", None) if rules.is_nothing(text)]
+check("触れたものが書いてあれば「なし」と読まない", not wrong, wrong)
+rewound = dict(json.loads(json.dumps(RIVALS)), made_day=1, trend={"last_day": 1, "incidents": {}, "quests_to_judge": [
+    {"id": "1", "day": 5}, {"id": "2", "day": 9}]}, events=[], history=[{"day": 9, "faction": "f1", "before": 0, "after": 0}])
+rules.rewind(rewound, 5)
+check("暦が戻ったら、後の日に果たした依頼を待ちから外す", [r["id"] for r in rewound["trend"]["quests_to_judge"]] == ["1"],
+      rewound["trend"])
+rewound = dict(json.loads(json.dumps(RIVALS)), made_day=1, trend={"last_day": 1, "incidents": {}, "quests_to_judge": [
+    {"id": "2", "day": 9}]}, events=[], history=[])
+JUDGED_ROWS = [{"id": "3", "title": "蔵", "day": 4, "text": "本文", "judged": 9}, {"id": "4", "title": "橋", "day": 4, "text": "", "judged": 5},
+               {"id": "5", "title": "塔", "day": 8, "text": "", "judged": 9}]
+undone = dict(json.loads(json.dumps(RIVALS)), made_day=1, events=[], history=[], trend={
+    "last_day": 1, "incidents": {"7": "player", "8": "player"}, "incidents_judged": {"7": 9, "8": 5}, "quests_judged": JUDGED_ROWS})
+rules.rewind(undone, 5)
+check("判定だけが後の日だった依頼は待ちへ戻し、後の日に果たした分は忘れる",
+      undone["trend"]["quests_to_judge"] == [{"id": "3", "title": "蔵", "day": 4, "text": "本文"}]
+      and [r["id"] for r in undone["trend"]["quests_judged"]] == ["4"], undone["trend"])
+check("判定だけが後の日だった街の出来事は、数えた印を外す", undone["trend"]["incidents"] == {"8": "player"}
+      and undone["trend"]["incidents_judged"] == {"8": 5}, undone["trend"])
+check("後の日の記録が待ちの依頼だけでも外す", rules.rewind(rewound, 5) is True and rewound["trend"]["quests_to_judge"] == [],
+      rewound["trend"])
+
+print("[普通の依頼] 流れ")
+module, ctx, app = fresh()
+for fn in ctx.ready:
+    fn()
+from instantale_modloader import board  # noqa: E402
+
+BOARD_QUEST = dict(QUEST, id="70", quest_title="蔵の番人")
+app.save_data_dict["quests"] = {"70": BOARD_QUEST}
+
+
+def finish(quest):
+    """依頼を終わらせる。ゲームは `orig` の中で今の依頼を片付ける。"""
+    app.current_quest_data = dict(quest)
+
+    def orig(self):
+        app.current_quest_data = None
+    ctx.hook(quest_ends.TARGET)(orig, types.SimpleNamespace(app=app))
+
+
+def quest_asked():
+    return [m for m, _ in ASKED].count(module.MANAGER_QUEST)
+
+
+def waiting_quests():
+    return [row["id"] for row in ledger_of(app)["trend"].get("quests_to_judge") or []]
+
+
+QUEST_ANSWER = {"results": [{"faction": "灰の結社", "touched": "蔵の主", "reason": "幹部を討たれた", "change": -1}]}
+before = scores()
+del ASKED[:]
+ANSWERS[module.MANAGER_QUEST] = None
+finish(BOARD_QUEST)
+check("答えが無ければ動かさず待ちに残す", quest_asked() == 1 and scores() == before and waiting_quests() == ["70"],
+      ledger_of(app)["trend"])
+ANSWERS[module.MANAGER_QUEST] = QUEST_ANSWER
+ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
+book = ledger_of(app)
+check("日数が進むと聞き直し、手先を倒された勢力が設定の点だけ下がる", quest_asked() == 2
+      and book["standing"]["f2"]["score"] == before["f2"] - module.QUEST_GAIN and waiting_quests() == [], book["standing"])
+line = "".join(p[0] for p in module.view.pieces_of(book, book["history"][-1]))
+check("来歴に依頼の題名と理由", line.startswith("依頼「蔵の番人」を果たしたことで、灰の結社の")
+      and book["history"][-1]["reason"] == "幹部を討たれた", (line, book["history"][-1]))
+
+before, count = scores(), quest_asked()
+finish(BOARD_QUEST)
+check("同じ日の古いセーブへ戻って果たし直しても、二度は数えない", quest_asked() == count and waiting_quests() == []
+      and scores() == before, (quest_asked(), waiting_quests()))
+
+
+def forget_judged():
+    """同じ依頼を次の場面でも使えるように、判定が済んだ控えを消す。"""
+    store_ = module._store()["worlds"]
+    store_.load(store_.playthrough(app))["trend"].pop("quests_judged", None)
+    store_.save(store_.playthrough(app))
+
+
+forget_judged()
+plain = {"id": "71", "quest_title": "村はずれの狼", "request_summary": "狼を討つ", "config": {"status": "completed"}}
+app.save_data_dict["quests"]["71"] = plain
+finish(plain)
+check("勢力の名前が出ない依頼は聞かない", quest_asked() == count and waiting_quests() == [], ledger_of(app)["trend"])
+finish(dict(BOARD_QUEST, quest_title="塔の約束"))
+check("id の重なるストーリークエストは数えない", quest_asked() == count, quest_asked())
+app.save_data_dict["quests"]["72"] = dict(BOARD_QUEST, id="72", config={"status": "incomplete"})
+finish(app.save_data_dict["quests"]["72"])
+check("片付いていない依頼は数えない", quest_asked() == count, quest_asked())
+board.declare_kept_off("test_underworld", ctx, lambda _app: ["70"])
+finish(BOARD_QUEST)
+check("掲示板に出さない依頼（裏の仕事）は数えない", quest_asked() == count, quest_asked())
+board.withdraw("test_underworld")
+incidents_path = os.path.join(STATE_DIR, "town_incidents", module._store()["worlds"].playthrough(app) + ".json")
+os.makedirs(os.path.dirname(incidents_path), exist_ok=True)
+put_events(dict(SOLVED, quest="70"))
+ANSWERS[module.MANAGER_INCIDENT] = {"results": [{"faction": "灰の結社", "reason": "", "change": 0}]}
+finish(BOARD_QUEST)
+check("街の出来事の依頼は、出来事として1回だけ聞く", quest_asked() == count and judged() == 1, (quest_asked(), judged()))
+put_events()
+check("ここまで点は動いていない", scores() == before, (scores(), before))
+
+ANSWERS[module.MANAGER_QUEST] = None
+finish(BOARD_QUEST)
+app.save_data_dict["quests"]["70"] = dict(BOARD_QUEST, config={"status": "incomplete"})
+count = quest_asked()
+ANSWERS[module.MANAGER_QUEST] = QUEST_ANSWER
+ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
+check("同じ日の古いセーブで片付ける前へ戻った依頼は、聞かずに外す", quest_asked() == count and waiting_quests() == []
+      and scores() == before, (quest_asked(), waiting_quests()))
+app.save_data_dict["quests"]["70"] = BOARD_QUEST
+gain, module.QUEST_GAIN = module.QUEST_GAIN, 0
+finish(BOARD_QUEST)
+check("動く量が 0 なら聞かない", quest_asked() == count and waiting_quests() == [], quest_asked())
+module.QUEST_GAIN = gain
+
+
+def loaded_again(_message):
+    app.world = types.SimpleNamespace(**vars(app.world))
+    return QUEST_ANSWER
+
+
+before = scores()
+ANSWERS[module.MANAGER_QUEST] = loaded_again
+finish(BOARD_QUEST)
+check("答えを待つ間に同じセーブを読み直したら動かさず、待ちに残す", scores() == before and waiting_quests() == ["70"],
+      (scores(), before, waiting_quests()))
+app.save_data_dict["quests"]["73"] = dict(BOARD_QUEST, id="73", quest_title="橋の番人")
+UNREADABLE = {"results": [{"faction": "知らない勢力", "touched": "蔵", "reason": "x", "change": -1}]}
+ANSWERS[module.MANAGER_QUEST] = lambda message: QUEST_ANSWER if "橋の番人" in str(message) else UNREADABLE
+count = quest_asked()
+finish(app.save_data_dict["quests"]["73"])
+check("答えの読めない1件は残し、次の1件は判定する", waiting_quests() == ["70"] and quest_asked() == count + 2
+      and scores()["f2"] == before["f2"] - module.QUEST_GAIN, (waiting_quests(), quest_asked() - count, scores()))
+ANSWERS[module.MANAGER_QUEST] = UNREADABLE
+count, before = quest_asked(), scores()
+for _turn in range(4):
+    ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
+check("3回読めなければ、動かさずに待ちから外す", quest_asked() == count + 2 and waiting_quests() == [] and scores() == before,
+      (quest_asked() - count, ledger_of(app)["trend"]))
+put_events(dict(SOLVED, id=20, quest="70"))
+ANSWERS[module.MANAGER_INCIDENT] = UNREADABLE
+count = judged()
+quest_end()
+for _turn in range(4):
+    ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
+check("街の出来事の判定も3回で止める", judged() == count + 3 and ledger_of(app)["trend"]["to_judge"] == [] and scores() == before,
+      (judged() - count, ledger_of(app)["trend"]))
+check("例外が無い（普通の依頼）", not ctx.errors, ctx.errors[:1])
+
+print("[指名の依頼] 規則")
+commission = sys.modules[MOD_NAME + ".commission"]
+
+
+def book_of(relation=-2, score=40, **more):
+    """勢力が3つの台帳。f1 と f2 の仲が `relation`、f2 からの見られ方が `score`。f3 は街を持たない。"""
+    return dict({"status": rules.READY, "made_day": 1, "events": [], "history": [], "trend": {"last_day": 1, "incidents": {}},
+                 "factions": [{"id": "f1", "name": "白の教団", "kind": "宗教組織", "note": "遺物を罪とみなす。"},
+                              {"id": "f2", "name": "灰の結社", "kind": "結社", "note": "古代を崇める"},
+                              {"id": "f3", "name": "工房", "kind": "", "note": ""}],
+                 "towns": {"1": {"faction": "f2"}, "7": {"faction": "f1"}},
+                 "relations": {"f1|f2": {"stage": relation}, "f1|f3": {"stage": 0}, "f2|f3": {"stage": 0}},
+                 "standing": {"f1": {"score": 0}, "f2": {"score": score}, "f3": {"score": 0}}}, **more)
+
+
+def comm_row(**more):
+    return dict({"quest": "60", "title": "白い塔を落とせ", "faction": "f2", "rival": "f1", "kind": "strike", "town": "1",
+                 "day": 10, "status": rules.OPEN, "ended": None}, **more)
+
+
+class Dice(object):
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def random(self):
+        return self.values.pop(0) if len(self.values) > 1 else self.values[0]
+
+
+check("友好以上の勢力が、治めている街で指名する", commission.caller(book_of(), "1", 10, 30, {}) == "f2"
+      and commission.caller(book_of(score=19), "1", 10, 30, {}) is None)
+check("よその勢力の街には出さず、どの勢力も治めていない街には出す", commission.caller(book_of(), "7", 10, 30, {}) is None
+      and commission.caller(book_of(), "0", 10, 30, {}) == "f2")
+smith = book_of(score=0)
+smith["standing"]["f3"]["score"] = 60
+check("街を持たない勢力は、争っていない勢力の街に出す", commission.caller(smith, "7", 10, 30, {}) == "f3")
+smith["relations"]["f1|f3"]["stage"] = -1
+check("→ 緊張している勢力の街には出さない", commission.caller(smith, "7", 10, 30, {}) is None
+      and commission.caller(smith, "1", 10, 30, {}) == "f3")
+check("その勢力の街で手配されていれば来ない", commission.caller(book_of(), "1", 10, 30, {"1": -5}) is None)
+check("間隔が 0 なら来ない", commission.caller(book_of(), "1", 10, 0, {}) is None)
+check("出ている間は重ねない", commission.caller(book_of(commissions=[comm_row()]), "1", 90, 30, {}) is None)
+closed = book_of(commissions=[comm_row(status=rules.DONE, ended=20)])
+check("片付いてから間隔を空ける", commission.caller(closed, "1", 49, 30, {}) is None
+      and commission.caller(closed, "1", 50, 30, {}) == "f2")
+
+rolls = [commission.choose(book_of(relation), "f2", percent, module.random.Random(seed))
+         for relation in (-2, -1, 0) for percent in (0, 70, 100) for seed in range(60)]
+check("種類と相手はいつも組になる", all(kind["rival"] == (rival == "f1") for kind, rival in rolls)
+      and {rival for _kind, rival in rolls} == {None, "f1"})
+hostile = [commission.choose(book_of(-2), "f2", 100, module.random.Random(seed)) for seed in range(300)]
+tense = [commission.choose(book_of(-1), "f2", 100, module.random.Random(seed)) for seed in range(300)]
+check("敵対なら拠点の襲撃まで、緊張なら襲撃のほか全部", {kind["key"] for kind, _r in hostile}
+      == {kind["key"] for kind in commission.KINDS if kind["rival"]}
+      and {kind["key"] for kind, _r in tense} == {kind["key"] for kind in commission.KINDS if kind["rival"]} - {"strike"})
+check("張り合う勢力が無ければ、いつも内輪の揉め事", all(rival is None for _kind, rival in
+      [commission.choose(book_of(0), "f2", 100, module.random.Random(seed)) for seed in range(60)]))
+check("前と同じ種類は続けない", all(kind["key"] != "strike" for kind, _r in
+      [commission.choose(closed, "f2", 100, module.random.Random(seed)) for seed in range(100)]))
+
+fight_brief = commission.brief_text(book_of(), "f2", commission.KIND_BY_KEY["strike"], "f1", "ja")
+check("相手のある依頼の頼み：依頼主・相手・関係・敵とボス", all(part in fight_brief for part in (
+    "灰の結社が、腕を見込んだ冒険者を名指しして", "「拠点の襲撃」：白の教団の拠点へ正面から攻め込み", "灰の結社と敵対の関係にある白の教団",
+    "依頼主が灰の結社であることと、相手が白の教団であること", "enemies には拠点を守る白の教団の戦闘員や見張りを",
+    "boss には拠点を預かる白の教団の幹部を")), fight_brief)
+own_brief = commission.brief_text(book_of(), "f2", commission.KIND_BY_KEY["traitor"], None, "ja")
+check("内輪の依頼の頼み：ほかの勢力の名前を出させない", "ほかの勢力（白の教団、工房）は関わらせず" in own_brief
+      and "相手が" not in own_brief, own_brief)
+en_book = book_of(factions=[{"id": "f1", "name": "White Order", "kind": "church", "note": "It bans relics."},
+                            {"id": "f2", "name": "Ashen Society", "kind": "society", "note": "It worships the past"},
+                            {"id": "f3", "name": "Workshop", "kind": "", "note": ""}])
+en_briefs = [commission.brief_text(en_book, "f2", kind, "f1" if kind["rival"] else None, "en")
+             for kind in commission.KINDS]
+check("英語の頼みに日本語の文と埋まらない欄が残らない", all("{" not in text and not re.search("[ぁ-ん]", text) for text in en_briefs),
+      en_briefs[:1])
+check("日本語の頼みに埋まらない欄が残らない", all("{" not in commission.brief_text(
+    book_of(), "f2", kind, "f1" if kind["rival"] else None, "ja") for kind in commission.KINDS))
+check("向きは依頼主が上、相手が下", {f: change for f, (change, _why) in commission.changes_of(book_of(), comm_row()).items()}
+      == {"f2": 1, "f1": -1}
+      and list(commission.changes_of(book_of(), comm_row(rival=None, kind="gang"))) == ["f2"])
+
+back = book_of(commissions=[comm_row(day=3, status=rules.DONE, ended=9), comm_row(quest="61", day=8)])
+check("暦が戻ったら、後の日に出た分は消し、後の日に片付いた分は出ている依頼へ戻す", rules.rewind(back, 5)
+      and [(r["quest"], r["status"], r["ended"]) for r in back["commissions"]] == [("60", rules.OPEN, None)], back["commissions"])
+fought = book_of(commissions=[comm_row(status=rules.DONE, ended=20), comm_row(quest="61", rival=None, status=rules.DONE, ended=20),
+                              comm_row(quest="62", status=rules.DONE, ended=5)])
+check("よその勢力を相手にした分だけ、情勢の材料に入る", material.commissions_since(fought, 10, {"strike": "拠点の襲撃"})
+      == ["- 主人公が灰の結社の指名を受け、白の教団を相手に「拠点の襲撃」を果たした（依頼「白い塔を落とせ」）"])
+told = material.commissions_since(fought, 20, {"strike": "拠点の襲撃"})
+check("情勢が動いた後の同じ日に果たした分は次の材料に入り、前に入れた分は重ねない", len(told) == 1
+      and material.commissions_since(fought, 20, {"strike": "拠点の襲撃"}, told) == [], told)
+same_day = {"events": [dict(INCIDENTS["events"][0], ended=100)]}
+line = material.incidents_since(same_day, 90, towns)
+check("街の出来事も同じ（前の材料の控えが無い台帳では、その日の分を入れない）", len(line) == 1
+      and material.incidents_since(same_day, 100, towns, []) == line
+      and material.incidents_since(same_day, 100, towns, line) == [] and material.incidents_since(same_day, 100, towns) == [], line)
+
+print("[指名の依頼] 流れ")
+from instantale_modloader import arrivals, choices as loader_choices, quest_claims, quest_generation  # noqa: E402
+
+module, ctx, app = fresh()
+for fn in ctx.ready:
+    fn()
+commission = sys.modules[MOD_NAME + ".commission"]
+real_screen = {name: getattr(ui.Screen, name) for name in ("when_idle", "say", "busy_on", "busy_off")}
+real_cls_of, real_guild, real_facility = ui.cls_of, ui.find_guild, ui.facility_name
+ui.Screen.when_idle = lambda self, app_, then, **kw: then()
+ui.Screen.say = lambda self, app_, text: app_.texts.append(text)
+ui.Screen.busy_on = lambda self, app_: None
+ui.Screen.busy_off = lambda self, app_, restore=True: None
+ui.find_guild = lambda area, *a: ("guild", "node") if area is not None and area.id in ("0", "1", "7") else (None, None)
+ui.facility_name = lambda app_, facility, *a: "渡り鳥の館" if facility else ""
+briefs = []
+
+
+class DisplayQuestChoice:
+    """掲示板。生成の頼みを通してから、依頼を1つ足す。"""
+
+    def __init__(self, app_):
+        self.app = app_
+
+    def generate_random_quest(self):
+        briefs.append(ctx.hook(quest_generation.TARGET)(lambda *a, **k: a[4], "世界", "町", "概要", "構造", "周辺", 10))
+        quest_id = str(80 + len(briefs))
+        quest = {"id": quest_id, "quest_title": "指名{}".format(quest_id), "request_summary": "白の教団を討つ。灰の結社の依頼。",
+                 "config": {"status": "incomplete"}, "neighboring_settlement_id": self.app.player.current_area}
+        self.app.world.quests[quest_id] = quest
+        self.app.save_data_dict.setdefault("quests", {})[quest_id] = quest
+
+    def execute(self, choice_text=""):
+        return "board"
+
+
+ui.cls_of = lambda name: DisplayQuestChoice if name == "DisplayQuestChoice" else real_cls_of(name)
+app.world.quests = {}
+app.reopened = []
+app.process_choice = lambda function, text: app.reopened.append(text)
+app.player.current_area = "1"
+app.player.area_history["1"]["lawfulness"] = 10
+worlds_store = module._store()["worlds"]
+
+
+def set_standing(**scores_):
+    key_ = worlds_store.playthrough(app)
+    book_ = worlds_store.load(key_)
+    for faction_, score_ in scores_.items():
+        book_["standing"][faction_]["score"] = score_
+    worlds_store.save(key_)
+
+
+def open_board():
+    return ctx.hook(quest_generation.BOARD_TARGET)(lambda self, *a: self.execute(*a), DisplayQuestChoice(app), "クエスト掲示板")
+
+
+def comm_rows():
+    return [(r["quest"], r["status"]) for r in ledger_of(app).get("commissions") or []]
+
+
+def pass_days(days):
+    ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, days)
+
+
+set_standing(f2=0, f1=0)
+check("友好でなければ、掲示板はゲームのまま", open_board() == "board" and not briefs and not comm_rows())
+set_standing(f2=40, f1=0)
+module.COMMISSION_RIVAL_PERCENT = 100
+settings = getattr(sys, module.SETTINGS_STORE_ATTR)
+from instantale_modloader.state import world_key  # noqa: E402
+record = settings.load(world_key(app))
+record.update(COMMISSION_RIVAL_PERCENT=100, TREND_DAYS=0)
+settings.save(world_key(app))
+ctx.hook(arrivals.AREA_TARGET)(lambda self: None, types.SimpleNamespace(app=app))
+ctx.hook(arrivals.AREA_TARGET)(lambda self: None, types.SimpleNamespace(app=app))
+waiting = [text for text in app.texts if "頼みたいことがある" in text]
+check("着いた街に指名してくる勢力があれば、1回だけ知らせる", waiting
+      == ["灰の結社が検査の主人公に頼みたいことがあるという。渡り鳥の館の掲示板で、指名の依頼を受けられる。"], app.texts)
+key_ = worlds_store.playthrough(app)
+
+
+def forget_told():
+    book_ = worlds_store.load(key_)
+    book_["commission_told"] = {}
+    worlds_store.save(key_)
+    del app.texts[:]
+
+
+def told_lines():
+    return [text for text in app.texts if "頼みたいことがある" in text]
+
+
+forget_told()
+idle_now, ui.Screen.when_idle = ui.Screen.when_idle, lambda self, app_, then, **kw: None
+pass_days(1)
+check("知らせが取りやめになったら、知らせた印を付けない", not told_lines() and not ledger_of(app)["commission_told"], app.texts)
+ui.Screen.when_idle = idle_now
+at_days = []
+
+
+def travel(self):
+    pass_days(1)
+    at_days.extend(told_lines())
+
+
+# 出発する街でも知らせの出る状態で移る（出発地で知らせていれば at_days に入る）
+ctx.hook(arrivals.AREA_TARGET)(travel, types.SimpleNamespace(app=app))
+check("移動の間に進んだ日数では知らせず、着いた街で知らせる", at_days == [] and len(told_lines()) == 1, (at_days, app.texts))
+card = next(c for c in view.build(ledger_of(app), asks={"f2": "x"})["cards"] if c["name"] == "灰の結社")
+check("勢力のカードに行を渡す", card["ask"] == "x", card)
+result = open_board()
+row = ledger_of(app)["commissions"][-1]
+check("掲示板を開くと依頼を作らせ、開き直す", result is None and app.reopened == ["クエスト掲示板"] and len(briefs) == 1
+      and (row["quest"], row["faction"], row["rival"], row["town"], row["status"]) == ("81", "f2", "f1", "1", rules.OPEN), row)
+check("生成の頼みに指名の注文が入る", "【勢力からの指名依頼】" in briefs[0] and "灰の結社" in briefs[0] and "白の教団" in briefs[0])
+check("生成の頼みに主人公の名前は入れない（相手の家名に使われるため）", app.player.name not in briefs[0], briefs[0])
+check("貼り出された知らせ", app.texts[-1] == "掲示板に、灰の結社から検査の主人公を名指しした依頼が貼り出されている。", app.texts)
+check("もう一度開いても重ねない", open_board() == "board" and len(briefs) == 1)
+check("主人公だけの依頼として窓口に置く", quest_claims.reserved(app) == {"81"})
+told = board.notes(app, "81")
+check("掲示板の事情：種類・相手・動く評価・日数", told["kind"].startswith("指名依頼：") and told["days"] == commission.DEADLINE_DAYS
+      and [r for r in told["rows"] if r[2]] == [("灰の結社の評価", "+10", "gain"), ("白の教団の評価", "-10", "loss")]
+      and ("相手", "白の教団", None) in told["rows"], told)
+check("ほかの依頼には何も添えない", board.notes(app, "82")["rows"] == [])
+provided = next(r["offer"] for k, r in loader_choices._store()["providers"].items() if r.get("offer") and "commission" in str(k))
+buttons = [{"text": "【25】指名81", "spec": PhaseSpec("QuestChoiceManager", ["settlement_quest", "81"])},
+           {"text": "【25】別の依頼", "spec": PhaseSpec("QuestChoiceManager", ["settlement_quest", "80"])}]
+marked = provided(app, types.SimpleNamespace(buttons=buttons)) or []
+check("ゲームの掲示板では、題の後ろに印を付けた写しを出す", [c.text for c in marked] == ["【25】指名81（指名）"], marked)
+story = [{"text": "塔の約束", "spec": PhaseSpec("QuestChoiceManager", ["story_quest", "81"])}]
+check("id の重なるストーリークエストには印を付けない", not provided(app, types.SimpleNamespace(buttons=story)))
+record.update(ENABLED=False)
+settings.save(world_key(app))
+check("この世界で勢力を切ると、札も「（指名）」も主人公だけの扱いも出さない", not quest_claims.reserved(app)
+      and board.notes(app, "81")["rows"] == [] and not provided(app, types.SimpleNamespace(buttons=buttons)))
+before = scores()
+app.world.quests["81"]["config"]["status"] = "completed"
+finish(app.world.quests["81"])
+off_rows = comm_rows()
+record.update(ENABLED=True)
+settings.save(world_key(app))
+open_board()
+check("勢力を切っている間に果たした分は、入れ直してもさかのぼって数えない", off_rows == [("81", rules.UNCOUNTED)]
+      and scores() == before and comm_rows() == off_rows, (off_rows, comm_rows(), scores()))
+app.world.quests["81"]["config"]["status"] = "incomplete"
+book_ = worlds_store.load(key_)
+book_["commissions"][0].update(status=rules.OPEN, ended=None)
+worlds_store.save(key_)
+
+before = scores()
+del ASKED[:]
+app.world.quests["81"]["config"]["status"] = "completed"
+finish(app.world.quests["81"])
+book = ledger_of(app)
+check("果たすと、依頼主から上がり、相手から下がる（LLM には聞かない）", scores() == dict(before, f2=before["f2"] + 10, f1=before["f1"] - 10)
+      and not ASKED and comm_rows() == [("81", rules.DONE)], (before, scores(), ASKED[:1]))
+line = "".join(p[0] for p in module.view.pieces_of(book, book["history"][-1]))
+check("来歴に題名と理由", line.startswith("指名の依頼「指名81」を果たしたことで、白の教団の")
+      and "灰の結社の側に立ち" in book["history"][-1]["reason"], (line, book["history"][-1]))
+finish(app.world.quests["81"])
+check("二重に数えない", scores() == dict(before, f2=before["f2"] + 10, f1=before["f1"] - 10) and not ASKED)
+check("片付いた直後は次が来ない", open_board() == "board" and len(briefs) == 1)
+
+pass_days(30)
+check("間隔が空くと、次の指名が来たことを街に居ても知らせる", len([x for x in app.texts if "頼みたいことがある" in x]) == 2, app.texts)
+open_board()
+check("次の依頼を作らせる", comm_rows()[-1] == ("82", rules.OPEN) and len(briefs) == 2, comm_rows())
+app.current_quest_data = app.world.quests["82"]
+real_current = ui.current_quest_id
+ui.current_quest_id = lambda app_: "82"
+pass_days(30)
+check("受けている最中は、期限を過ぎても取り下げない", comm_rows()[-1] == ("82", rules.OPEN) and "82" in app.world.quests)
+ui.current_quest_id = real_current
+app.current_quest_data = None
+before = scores()
+pass_days(1)
+app.world.quests["82"] = app.save_data_dict["quests"]["82"] = {"id": "82", "quest_title": "指名82", "config": {"status": "incomplete"}}
+open_board()
+check("取り下げた依頼が古いセーブに残っていたら、もう一度片付ける", "82" not in app.world.quests
+      and "82" not in app.save_data_dict["quests"] and comm_rows()[-1] == ("82", rules.WITHDRAWN), comm_rows())
+check("期限を過ぎたら世界から片付け、見られ方は動かさない", comm_rows()[-1] == ("82", rules.WITHDRAWN) and "82" not in app.world.quests
+      and "82" not in app.save_data_dict["quests"] and scores() == before
+      and any("「指名82」は、取り下げられた" in x for x in app.texts), (comm_rows(), app.texts[-2:]))
+pass_days(30)
+open_board()
+set_standing(f2=0)
+pass_days(1)
+check("友好でなくなったら取り下げる", comm_rows()[-1] == ("83", rules.WITHDRAWN) and "83" not in app.world.quests, comm_rows())
+set_standing(f2=40)
+pass_days(30)
+open_board()
+app.world.quests.pop("84")
+app.save_data_dict["quests"].pop("84")
+pass_days(1)
+check("世界から消された依頼は控えからも外す", "84" not in [q for q, _s in comm_rows()], comm_rows())
+
+
+def switched_board(self):
+    app.world = types.SimpleNamespace(**vars(app.world))
+
+
+count = len(comm_rows())
+plain_generate, DisplayQuestChoice.generate_random_quest = DisplayQuestChoice.generate_random_quest, switched_board
+real_leave, ui.Screen.busy_leave = ui.Screen.busy_leave, lambda self, app_: None
+app.is_button_enabled = True
+check("作らせる間に別のセーブが開かれたら、控えず開き直さない", open_board() is None and len(comm_rows()) == count)
+DisplayQuestChoice.generate_random_quest, ui.Screen.busy_leave = plain_generate, real_leave
+record.update(COMMISSION_GAP_DAYS=0)
+settings.save(world_key(app))
+pass_days(60)
+count = len(briefs)
+check("間隔を 0 にすると来ない", open_board() == "board" and len(briefs) == count)
+check("例外が無い（指名の依頼）", not ctx.errors, ctx.errors[:1])
+for name, fn in real_screen.items():
+    setattr(ui.Screen, name, fn)
+ui.cls_of, ui.find_guild, ui.facility_name = real_cls_of, real_guild, real_facility
 
 print("[流れ] 答えを待つ間に別のセーブを読んだ")
 module, ctx, app = fresh()

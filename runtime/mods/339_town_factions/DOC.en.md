@@ -17,7 +17,7 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - The initial regard is decided just once after reading. For a newly started protagonist, it is decided only from their origin (background).
   For a protagonist partway through play, a base is decided from the number of achievements in that faction's towns, the days stayed, and the bounty, and it moves up or down by up to one tier depending on the content of the achievements and the background.
   For a faction that has you wanted, even with achievements it does not go above Tense, and at a lawfulness of -40 or below it is Hostile
-- If you turn ON "Give this world organizations" in the per-world settings, organizations are also created in a world where the setting does not describe factions (only inside the faction mechanism; they do not appear in the game's quests or town guide text).
+- If you turn ON "Give this world organizations" in the per-world settings, organizations are also created in a world where the setting does not describe factions (they do not appear in the town guide text, and appear in quests only through the commissions described below).
   Even if you turn it ON after enabling factions, they are created the next time the world is loaded. If the LLM did not answer, it tries again the next time it is loaded
 - NPCs in a faction's towns talk with an attitude according to their relationship with that faction (their stance) and the tier of how you are regarded. The stance is decided by the LLM in the background, once per town, from the person's profile (as many as the residents that have increased)
   - A member of the faction: treats you with an attitude according to the tier. If Neutral, nothing changes. Depending on the tier, they also know what you are called among that faction's people
@@ -31,13 +31,48 @@ Even the same protagonist may be welcomed in the towns of one faction and treate
 - Each time you close a conversation, it judges how the protagonist's words and actions in that conversation looked to the other person's faction, and how you are regarded moves. Only conversations with a member of a faction are judged (for a resident on another faction's side, that faction). It rises at most once a day from the same faction, and the decrease takes effect every time
 - If a faction likes you, factions opposed to it dislike you a little
 - When the protagonist resolves a town incident of `338_town_incidents`, the LLM judges once in the background, from what the quest did, whether each faction's regard rises or falls. It rises with a faction whose trouble was solved, and falls with the faction behind the incident or one whose people you defeated, even if that faction rules the town. Only the town's faction and factions named in the incident or the quest are moved. This judgment alone never takes it to -81 or below. If the LLM does not answer, nothing moves and it is judged again the next time days pass
+- An ordinary quest, from the board or elsewhere, is judged the same way when you complete it, if a faction's name appears in its title, content, client, or enemies. The regard rises if you helped that faction's people, and falls if you defeated its people or ruined its schemes. It does not move merely because you took the quest in that faction's town, or because the name appears as a place or a rumor. For a quest that names no faction, the LLM is not asked. Story quests, the underworld jobs of `336_crime_overhaul`, and commissions from factions (the section below) are not covered
 - If you finish an underworld job of `336_crime_overhaul` with the evidence covered up, you are not wanted, but rumors may spread, and if they do, how that town's faction regards you falls. It falls by half of the lawfulness you avoided losing, 5 to 15 depending on the job. Rumors alone never take it to -81 or below
-- While you are wanted in that faction's towns, how you are regarded does not rise above Tense through conversations or incidents. At a lawfulness of -40 or below, it does not rise above Hostile
-- A faction whose regard of you once fell to -81 or below stays Hostile no matter how much it rises through conversations or incidents.
+- While you are wanted in that faction's towns, how you are regarded does not rise above Tense through conversations, incidents, or quests. At a lawfulness of -40 or below, it does not rise above Hostile
+- A faction whose regard of you once fell to -81 or below stays Hostile no matter how much it rises through conversations, incidents, or quests.
   However, if in a conversation with one of that faction's people you give a reason enough to change their hostility (solid proof, atonement, a well-reasoned persuasion, and so on) and convince them, this restriction is lifted. An apology or words alone do not lift it
 - As days advance through stays and travel, the relations between factions also move from time to time. What happened is known to NPCs as rumors
 - Relations between factions that were originally written in the world setting do not move easily
 - In a peaceful world setting, relations between factions never worsen as far as Hostile
+
+## Commissions from factions
+
+A faction that regards you as Friendly or better posts a quest on the guild board that asks for the protagonist by name.
+
+```text
+A quest from 〈faction〉 asking for 〈protagonist〉 by name has been posted on the board.
+```
+
+- It is posted in the towns under that faction's influence and in towns no faction governs. A faction that governs no town also posts in the towns of factions it is not at odds with
+- Only one commission is posted in a town at a time. While another faction's is posted there, the next one waits until it is settled
+- When you arrive in the town (or when days pass, if the next one comes while you are there), you are told once that they have something to ask. When you open the board at that town's guild, the quest is posted after a waiting indicator
+- If another faction is Tense or Hostile with that faction, the quest targets that rival 70% of the time (you can change it in the settings)
+
+  | Quest against a rival | What it is |
+  |---|---|
+  | Raid on a stronghold | Only when Hostile. Attack a stronghold and strike down whoever is in charge |
+  | Hunt for the enemy | Track a band that killed people of the faction, and strike down its leader |
+  | Sabotage | Sneak into a place with vital equipment or stores and leave it unusable |
+  | Seizing cargo | Ambush cargo in transit and seize it |
+  | Foiling a plot | Crush a plot against the faction before it is carried out |
+  | Freeing a captive | Bring back someone who was captured |
+
+- Otherwise, and when there is no such rival, it is trouble within or around the faction itself (hunting a traitor, clearing out a gang that raids its territory, recovering stolen goods, escorting an envoy, a quiet cleanup, removing a menace)
+- The same faction never asks for the same type twice in a row
+- When you complete it, how the faction that asked regards you rises (default 10), and how the target regards you falls by the same amount (never to -81 or below). Other factions at odds with it also think a little less of you, as usual. If you keep going, the target becomes Hostile and sends assassins after you in its towns
+- Completing a quest against another faction can also be a trigger the next time the affairs between factions move
+- It is withdrawn 30 days after it was posted, when that faction's regard of you drops below Friendly, or when you become wanted in that faction's towns. It is not withdrawn while you are on it. How you are regarded does not fall if you ignore it or if it is withdrawn
+- The next one comes 30 days after the previous one was settled (you can change it in the settings; 0 turns commissions off). The first comes right away
+- None come while you are wanted in that faction's towns
+- The difficulty and reward follow the same rules as the game's ordinary quests
+- The rival of `354_rival_adventurer` does not finish it before you
+
+The quest is created as the game's own quest, so if you remove the MOD, a posted quest remains as an ordinary quest.
 
 ## Faction assassins
 
@@ -89,8 +124,9 @@ The stance of each resident is not shown (you infer it from their attitude in co
 
 - On the left are cards per faction. They show the attitude toward the protagonist (Hostile, Tense, Neutral, Friendly, Ally) with a color and a five-step gauge, and also the name used within the faction, the description, the towns under its influence, and its relations with other factions
 - When the attitude cannot rise because of a bounty, or because it once fell to -81 or below, the card says so
+- The card of a faction with something to ask of you says in which towns' guild boards you can take it. Once the quest is posted, it shows the title, the town, and the days until it is withdrawn
 - The upper right is recent rumors (the past year). Below each rumor, how the relations between factions changed because of it is attached
-- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, rumors of a crime, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations and town incidents, the reason for the judgment also appears
+- The lower right is the history of the attitude toward the protagonist (the past year). It lists the times the attitude moved because of a conversation, a town incident, a quest, rumors of a crime, or the effect on a rival faction. For a time when the tier changed, the tiers before and after appear, like "Tense to Hostile", and for a time when it did not change, the current tier appears. For conversations, town incidents, and quests, the reason also appears
 - The card area, the rumors, and the history can each be scrolled
 
 When a new rumor appears and when the tier of an attitude changes, a red dot is attached to the upper right of the button and to the `Factions & Affairs` row (it disappears when you select the row).
@@ -99,6 +135,7 @@ When a new rumor appears and when the tier of an attitude changes, a red dot is 
 
 | MOD | What happens |
 |---|---|
+| `931_quest_board` | A commission gets a tag like `Commission: Sabotage`, and shows the client, the target, the regard that will move, and the days until it is withdrawn. Without it, ` (By name)` is attached after the title on the board |
 | `338_town_incidents` | When the protagonist resolves a town incident, how factions regard you rises or falls depending on what the quest did. An incident can also be a trigger for the situation between factions. 338 does not know about factions, so 338 works on its own too |
 | `336_crime_overhaul` | If an underworld job finished with the evidence covered up becomes a rumor, how that town's faction regards you falls. If you are wanted instead, it does not fall, and only the cap on how far it can rise applies. A companion who belongs to a Hostile faction confides that they are torn between the two |
 | `337_conversation_affinity` | The two judgments are carried together in the same conversation summary. The number of LLM calls does not increase |
@@ -112,7 +149,7 @@ There are tabs for settings common to all worlds and for per-world settings, and
 
 - "Use factions" and "Give this world organizations" are turned ON in the per-world tab (default OFF)
 - "Give new worlds organizations" is a setting common to all worlds and has no effect in the per-world tab (default OFF)
-- You can change the amount gained and lost through conversation, the amount moved when you resolve a town incident, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
+- You can change the amount gained and lost through conversation, the amount moved when you resolve a town incident, the amount moved when you complete a quest, the interval between commissions, the share of them aimed at a rival, and the amount moved when you complete one, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
 - You can change the probability that an assassin appears (Hostile and Tense), the share of assassins chosen from adventurers living in the world, the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
 
@@ -133,10 +170,12 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 |---|---|
 | The attitude does not change | `out\town_factions.log`. The `build: … ready:` line shows the factions, towns, and regard that were read. If it is `no factions`, two or more factions could not be read from that world's setting |
 | The reading of factions is odd | The prompt and the reply remain as they are in `output_data\<世界>\<主人公>\mod_town_factions_extract\`. Items whose source text could not be found in the setting appear on the `build: dropped` line |
-| How the regard moved | The `judge:` (conversation), `incident:` (town incident), `rumor:` (rumors of a crime), and `trend:` (affairs) lines in the same log |
+| How the regard moved | The `judge:` (conversation), `incident:` (town incident), `quest:` (quest), `commission:` (commission), `rumor:` (rumors of a crime), and `trend:` (affairs) lines in the same log |
 | You resolved a town incident but the regard did not move | The `incident:` lines in the same log. `no move` means no faction was judged to be involved. `no readable answer` means the LLM did not answer, and it is judged again the next time days pass. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_incident\` |
+| You completed a quest but the regard did not move | The `quest:` lines in the same log. `names no faction` means no faction's name appears in the quest. `no move` means no faction was judged to be involved. `no readable answer` is the same as for town incidents. The prompt and the reply stay in `output_data\<世界>\<主人公>\mod_town_factions_quest\` |
+| No commission comes, or its content does not fit the type | The `commission:` lines in the same log. The `asks for` line shows the faction, the type, and the target. `made` appears when the quest was created and recorded, and `withdrawn` when it was withdrawn. The records are `commissions` in the same record file. The generation prompt and the reply stay in `output_data\unknown\unknown\random_quest_generator\` |
 | A resident's attitude does not match their stance | The `people:` line in the same log shows the number of stances per town, and the `stance:` line shows the start of the sentence added in conversation and the stance. The stance and reason that were decided are in `people` in `state\town_factions_ledger\<世界×主人公>.json` |
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=f0d02d4216 3=3797261938 4=884bd6e1ad 5=44b1b0af06 6=9fe1f606f4 7=4b14bcf00d 8=9736014bc7 9=52eb5792f9 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=4aa63bb1e1 3=820ac0bb1f 4=3797261938 5=884bd6e1ad 6=912dab24fa 7=e39ae3999a 8=78715488e0 9=9736014bc7 10=a18658f303 -->

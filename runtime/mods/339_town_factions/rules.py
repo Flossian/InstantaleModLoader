@@ -756,6 +756,9 @@ def plan_gain(ledger, faction_id, gain, why="gain", *, ceiling=STANDING_MAX):
 
 
 # ============================================================ 片付けた街の出来事
+#: 前の情勢の材料に入れた、主人公と街の出来事の行（台帳の `trend` の中）。
+#: 情勢が動いた後の同じ日に起きたことを、次の材料に入れるために見分ける。
+TOLD = "told"
 #: 判定を待っている出来事の id の並び（台帳の `trend` の中）。答えが無かった分は残り、次の日数送りで聞き直す。
 TO_JUDGE = "to_judge"
 
@@ -769,10 +772,98 @@ def incidents_to_judge(ledger):
     return found
 
 
+#: 判定を待っている普通の依頼の並び（台帳の `trend` の中）。依頼は後で消えうるので、判定に渡す文ごと控える。
+QUESTS_TO_JUDGE = "quests_to_judge"
+
+
+#: 判定が済んだ普通の依頼の並び（台帳の `trend` の中。待ちの行に、判定した日 `judged` を足したもの）。
+#: 同じ依頼を二度数えないためと、暦が戻って判定だけが取り消されたときに待ちへ戻すために残す。
+QUESTS_JUDGED = "quests_judged"
+#: 判定した街の出来事の日 `{id: 日}`（台帳の `trend` の中）。暦が戻ったら、数えた印を外して判定し直す。
+INCIDENTS_JUDGED = "incidents_judged"
+#: 残す件数。
+JUDGED_LIMIT = 40
+#: 答えが読めない依頼・出来事を聞く回数。これだけ読めなければ、動かさずに待ちから外す。
+JUDGE_TRIES = 3
+#: 読めなかった回数 `{出来事の id: 回}`（台帳の `trend` の中）。依頼の分は待ちの行の `tries`。
+TRIES = "tries"
+
+
+def quest_key(row):
+    """待ちの依頼を見分ける鍵（読めなかった回数を書き足しても変わらない）。"""
+    return str(row.get("id")), str(row.get("title") or ""), row.get("day")
+
+
+def waiting_quest(ledger, row):
+    """待ちの並びの中の、同じ依頼の行。もう無ければ None。"""
+    return next((found for found in quests_to_judge(ledger) if quest_key(found) == quest_key(row)), None)
+
+
+def quests_judged(ledger):
+    return [row for row in (ledger.get("trend") or {}).get(QUESTS_JUDGED) or [] if isinstance(row, dict)]
+
+
+def quest_counted(ledger, quest_id, title):
+    """もう判定が済んでいる依頼か（同じ日の古いセーブへ戻って、もう一度果たした）。"""
+    return any(quest_key(row)[:2] == (str(quest_id), str(title or "")) for row in quests_judged(ledger))
+
+
+def settle_quest(ledger, found, day):
+    """待ちの行を、判定が済んだ並びへ移す。"""
+    waiting = quests_to_judge(ledger)
+    waiting[:] = [row for row in waiting if row is not found]
+    done = {name: value for name, value in found.items() if name != TRIES}
+    ledger["trend"][QUESTS_JUDGED] = (quests_judged(ledger) + [dict(done, judged=day)])[-JUDGED_LIMIT:]
+
+
+def settle_incident(ledger, event_id, day):
+    """待ちの出来事を外し、判定した日を残す。"""
+    waiting = incidents_to_judge(ledger)
+    waiting[:] = [found for found in waiting if found != event_id]
+    trend = ledger["trend"]
+    (trend.get(TRIES) or {}).pop(event_id, None)
+    rows = [(k, v) for k, v in (trend.get(INCIDENTS_JUDGED) or {}).items() if k != event_id] + [(event_id, day)]
+    trend[INCIDENTS_JUDGED] = dict(rows[-JUDGED_LIMIT:])
+
+
+def count_unreadable(holder, name):
+    """読めない答えを1回数える。`JUDGE_TRIES` 回に達したら真（もう聞かない）。"""
+    holder[name] = (to_int(holder.get(name), 0, JUDGE_TRIES) or 0) + 1
+    return holder[name] >= JUDGE_TRIES
+
+
+def quests_to_judge(ledger):
+    """判定を待っている依頼 `{"id", "title", "day", "text"}` の並び（書き換えると台帳に残る）。無ければ作って返す（版14 から）。"""
+    trend = ledger.setdefault("trend", {"last_day": None, "incidents": {}})
+    found = trend.get(QUESTS_TO_JUDGE)
+    if not isinstance(found, list):
+        found = trend[QUESTS_TO_JUDGE] = []
+    return found
+
+
 def named_factions(ledger, text):
     """文の中に名前の出てくる勢力の id の集まり（空白と括弧は無視）。"""
     text = normalize(text)
     return {f["id"] for f in ledger.get("factions") or [] if normalize(f["name"]) and normalize(f["name"]) in text}
+
+
+#: 「その勢力のものには触れていない」の答え（空も同じ。英語表示の答えも読む）。後ろの補足は `is_nothing` が外してから比べる。
+NOTHING = re.compile(r"(?:(?:特に|該当|関わり|関係|直接の関わり)(?:する\w+)?[はも]?)?(?:なし|無し|ない|無い|ありません)"
+                     r"|none|nothing(?: in particular)?|n/a|n\.a|no|null|not applicable|-+")
+_TRAILING_NOTE = re.compile(r"\s*[（(][^（）()]*[）)]\s*$")
+
+
+def is_nothing(value):
+    """普通の依頼の判定の `touched` が「なし」か。欄の無い答え（出来事の判定）は False。
+
+    「なし（名前が出ただけ）」「なし。噂に出るだけ」のような補足は外して読む。
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    head = re.split(r"[。、，,;；:：\n]", _TRAILING_NOTE.sub("", text) or text)[0]
+    head = head.strip(" 　.「」『』（）()\"'").lower()
+    return NOTHING.fullmatch(head) is not None if head else not text.strip(" 　。.、「」『』（）()\"'")
 
 
 def read_incident(answer, ledger, involved):
@@ -791,6 +882,8 @@ def read_incident(answer, ledger, involved):
         if not isinstance(row, dict):
             continue
         faction_id, change = faction_id_of(names, row.get("faction")), to_int(row.get("change"), -1, 1)
+        if change and is_nothing(row.get("touched")):
+            change = 0                      # 普通の依頼の答えだけが持つ欄。名前が場所や噂に出ただけの勢力は動かさない
         if faction_id is None or change is None:
             continue
         read += 1
@@ -799,16 +892,17 @@ def read_incident(answer, ledger, involved):
     return changes if read or not rows else None
 
 
-def plan_incident(ledger, faction_id, change, amount, judged, *, ceiling=STANDING_MAX):
-    """片付けた出来事での、勢力1つ分の動き（`apply_moves` / `record_moves` の形）。
+def plan_incident(ledger, faction_id, change, amount, judged, *, kind=None, ceiling=STANDING_MAX):
+    """片付けた出来事か依頼での、勢力1つ分の動き（`apply_moves` / `record_moves` の形）。
 
     上がるときの響きは、この出来事で自分の判定が付いた勢力（`judged`）には重ねない。
     下がるときは、噂と同じく敵対が外れなくなる線の手前で止める（`plan_rumor`）。
     """
+    kind = kind or INCIDENT
     if change > 0:
-        return [move for move in plan_gain(ledger, faction_id, amount, INCIDENT, ceiling=ceiling)
+        return [move for move in plan_gain(ledger, faction_id, amount, kind, ceiling=ceiling)
                 if move[3] != "echo" or move[0] not in judged]
-    return [(f, before, after, INCIDENT) for f, before, after, _why in plan_rumor(ledger, faction_id, amount)]
+    return [(f, before, after, kind) for f, before, after, _why in plan_rumor(ledger, faction_id, amount)]
 
 
 def is_locked(ledger, faction_id):
@@ -1081,6 +1175,10 @@ TALK, INCIDENT, ECHO, RECONCILE = "talk", "incident", "echo", "reconcile"
 HUNTER = "hunter"
 #: 証拠の無い行いが噂になった回（`incident` に行いの名前）。
 RUMOR = "rumor"
+#: 普通の依頼を果たした回（`incident` に依頼の題名）。
+QUEST = "quest"
+#: 指名の依頼を果たした回（`incident` に依頼の題名）。
+COMMISSION = "commission"
 
 
 def add_history(ledger, entry):
@@ -1123,6 +1221,9 @@ def needs_rewind(ledger, day):
     days = [_day(ledger.get("made_day")), _day((ledger.get("trend") or {}).get("last_day"))]
     days += [_day(row.get("day")) for row in ledger.get("events") or [] if isinstance(row, dict)]
     days += [_day(row.get("day")) for row in ledger.get("history") or [] if isinstance(row, dict)]
+    days += [_day(row.get(name)) for row in commissions(ledger) for name in ("day", "ended")]
+    days += [_day(row.get("day")) for row in (ledger.get("trend") or {}).get(QUESTS_TO_JUDGE) or [] if isinstance(row, dict)]
+    days += [_day(row.get(name)) for row in quests_judged(ledger) for name in ("day", "judged")]
     days.append(_day(ledger.get("hunter_day")))
     return any(d is not None and d > day for d in days)
 
@@ -1192,6 +1293,28 @@ def rewind(ledger, day):
     trend = ledger.setdefault("trend", {"last_day": None, "incidents": {}})
     if _day(trend.get("last_day")) is not None and trend["last_day"] > day:
         trend["last_day"] = day
+        trend.pop(TOLD, None)
+    if isinstance(trend.get(QUESTS_TO_JUDGE), list):
+        trend[QUESTS_TO_JUDGE] = [row for row in trend[QUESTS_TO_JUDGE]
+                                  if isinstance(row, dict) and (_day(row.get("day")) is None or row["day"] <= day)]
+    # 判定だけが後の日だった依頼は待ちへ戻す（点は来歴の巻き戻しで取り消した）。後の日に果たした分は忘れる
+    judged = [row for row in quests_judged(ledger) if _day(row.get("day")) is None or row["day"] <= day]
+    undone = [row for row in judged if _day(row.get("judged")) is not None and row["judged"] > day]
+    if trend.get(QUESTS_JUDGED):
+        trend[QUESTS_JUDGED] = [row for row in judged if row not in undone]
+    for row in undone:
+        quests_to_judge(ledger).append({name: value for name, value in row.items() if name != "judged"})
+    # 街の出来事は、数えた印を外せば、終わったままのものを 338 の控えから数え直す
+    for event_id, when in list((trend.get(INCIDENTS_JUDGED) or {}).items()):
+        if _day(when) is not None and when > day:
+            trend[INCIDENTS_JUDGED].pop(event_id)
+            (trend.get("incidents") or {}).pop(event_id, None)
+    # 後の日に出た指名の依頼は無かったことにし、後の日に片付いた分は出ている依頼へ戻す（依頼はセーブの側に在る）
+    if ledger.get("commissions"):
+        ledger["commissions"] = [row for row in commissions(ledger) if _day(row.get("day")) is None or row["day"] <= day]
+        for row in ledger["commissions"]:
+            if _day(row.get("ended")) is not None and row["ended"] > day:
+                row["status"], row["ended"] = OPEN, None
     # 後の日に現れた刺客の日から数えると次が遅れる。その前の日は残っていないので今日に揃える
     # （情勢の日と同じ扱い。待つのは長くても1回分の間隔）
     if _day(ledger.get("hunter_day")) is not None and ledger["hunter_day"] > day:
@@ -1213,6 +1336,40 @@ def trend_due(last_day, day, every, extra=0):
     if last_day is None:
         return False
     return day - last_day >= max(1, every + extra)
+
+
+# ============================================================ 指名の依頼
+#: 控え（台帳の `commissions`。`[{quest, title, faction, rival, kind, town, day, status, ended}]`、古い順）の状態。
+OPEN = "open"                   # 掲示板に出ている・受けている
+DONE = "done"                   # 主人公が果たした
+WITHDRAWN = "withdrawn"         # 期限が過ぎた・友好でなくなって取り下げた
+UNCOUNTED = "uncounted"         # この世界で勢力を切っている間に果たした（見られ方は動かさない）
+#: 控えに残す件数。
+COMMISSION_LIMIT = 40
+
+
+def commissions(ledger, *, status=None, faction=None):
+    """指名の依頼の控え（古い順の新しい並び）。`status` / `faction` を渡せばその分だけ。"""
+    return [row for row in ledger.get("commissions") or [] if isinstance(row, dict)
+            and (status is None or row.get("status") == status) and (faction is None or row.get("faction") == faction)]
+
+
+def open_commission(ledger, *, faction=None, town=None):
+    """出ている指名の依頼（その勢力の・その街の）。無ければ None。"""
+    return next((row for row in commissions(ledger, status=OPEN, faction=faction)
+                 if town is None or row.get("town") == town), None)
+
+
+def last_commission_day(ledger, faction_id):
+    """その勢力の指名の依頼が最後に片付いた日（出たままなら出た日）。まだ1件も無ければ None。"""
+    days = [_day(row.get("ended")) if _day(row.get("ended")) is not None else _day(row.get("day"))
+            for row in commissions(ledger, faction=faction_id)]
+    return max((day for day in days if day is not None), default=None)
+
+
+def add_commission(ledger, row):
+    rows = commissions(ledger) + [row]
+    ledger["commissions"] = rows[-COMMISSION_LIMIT:]
 
 
 # ============================================================ 刺客

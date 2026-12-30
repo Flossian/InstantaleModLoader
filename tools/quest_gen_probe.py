@@ -6,6 +6,7 @@
     python tools\\quest_gen_probe.py --runs 40 --record 3 # output_data の 3.json を 40 回
     python tools\\quest_gen_probe.py --record all --runs 10
     python tools\\quest_gen_probe.py --town --max-items      # 町を作るときの依頼（3件で1つの返答）
+    python tools\\quest_gen_probe.py --commissions --runs 1 # 339_ の指名の依頼の注文を、種類ごとに投げる
     python tools\\quest_gen_probe.py --base-url http://127.0.0.1:51990  # 既に立っているサーバ
 
 実プレイでは、同じ頼みが 100〜120 秒かかって失敗し、ゲームが送り直す回が多い
@@ -41,6 +42,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -337,6 +339,62 @@ def count_reply(data):
 
 
 # ------------------------------------------------------------------ 送信
+# ------------------------------------------------------------------ 339_ の指名の依頼
+#: 注文を試す勢力。1つ目が依頼主、2つ目が相手、3つ目は関わらせない勢力。
+COMMISSION_BOOK = {
+    "factions": [{"id": "f1", "name": "灰冠騎士団", "kind": "騎士団", "note": "街道と砦を守り、規律と誓いを重んじる"},
+                 {"id": "f2", "name": "黒縄商会", "kind": "商人の組合", "note": "金貸しと密売で街を縛り、逆らう者を力で黙らせる"},
+                 {"id": "f3", "name": "星詠みの塔", "kind": "学者の集まり", "note": "空の動きを読み、争いには加わらない"}],
+    "relations": {"f1|f2": {"stage": -2}, "f1|f3": {"stage": 0}, "f2|f3": {"stage": 0}}}
+
+
+def commission_requests(request, keys):
+    """記録1件の土地の描写の後ろを、339_ の種類ごとの注文に差し替えた頼み。"""
+    matches = sorted(name for name in os.listdir(MODS_DIR) if name.endswith("_town_factions"))
+    folder = os.path.join(MODS_DIR, matches[0])
+    spec = importlib.util.spec_from_file_location("commission_probe_mod", os.path.join(folder, "town_factions.py"),
+                                                  submodule_search_locations=[folder])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["commission_probe_mod"] = module
+    spec.loader.exec_module(module)
+    commission = sys.modules["commission_probe_mod.commission"]
+    _path, messages, schema, original = request
+    out = []
+    for kind in commission.KINDS:
+        if keys and kind["key"] not in keys:
+            continue
+        brief = commission.brief_text(COMMISSION_BOOK, "f1", kind, "f2" if kind["rival"] else None, "ja")
+        sent = []
+        for message in messages:
+            text = message["content"]
+            start, end = text.find("- area_description: "), text.find("\n\n【要件】")
+            if message["role"] == "user" and 0 <= start < end:
+                cut = text.find("\n\n【", start)     # 記録に入っていた、ほかの MOD の注文は外す
+                text = text[:min(cut, end)] + brief + text[end:]
+            sent.append({"role": message["role"], "content": text})
+        out.append((kind["key"], sent, schema, original))
+    return out
+
+
+def commission_findings(key, quest):
+    """できた依頼に、依頼主と相手の名前がどこに出るか。`(合っていたか, 1行)`。"""
+    owner, rival, other = (row["name"] for row in COMMISSION_BOOK["factions"])
+    foes = [json.dumps(foe, ensure_ascii=False) for foe in list(quest.get("enemies") or []) + [quest.get("boss")]]
+    paper = json.dumps([quest.get(name) for name in ("quest_title", "client_name", "request_summary", "client_statement")],
+                       ensure_ascii=False)
+    whole = json.dumps(quest, ensure_ascii=False)
+    aimed = key in ("strike", "hunt", "sabotage", "raid", "foil", "rescue")
+    counts = {"依頼主": owner in (quest.get("request_summary") or ""), "依頼人": owner in (quest.get("client_name") or ""),
+              "相手": rival in (quest.get("request_summary") or ""), "敵に相手の名前": sum(rival in foe for foe in foes),
+              "敵の数": len(foes), "ボスが相手": rival in json.dumps(quest.get("boss"), ensure_ascii=False)}
+    ok = counts["依頼主"] and other not in whole and (
+        counts["相手"] and counts["ボスが相手"] if aimed else rival not in whole)
+    return ok, "{} {} {}\n         依頼人: {}\n         {}\n         ボス: {}".format(
+        quest.get("quest_title"), json.dumps(counts, ensure_ascii=False), "" if owner in paper else "依頼主の名前が無い",
+        quest.get("client_name"), quest.get("request_summary"),
+        " / ".join(re.findall(r'"name": "([^"]+)"', json.dumps(quest.get("boss"), ensure_ascii=False))[:1]))
+
+
 def generate(base, messages, schema, sampling, timeout):
     applied = http_json(base + "/apply-template", {"messages": messages}, timeout=60)
     prompt = applied.get("prompt")
@@ -366,6 +424,8 @@ def main():
                     help="139_ と同じ件数の上限を型の並びに付けて送る（上限は 139_ の既定値。設定画面で変えた値は読まない。変えるなら --enemies）")
     ap.add_argument("--enemies", type=int, default=None,
                     help="--max-items の敵の上限（139_ の設定 ENEMY_LIMIT）を差し替える（わざと打ち切らせる試し）")
+    ap.add_argument("--commissions", nargs="?", const="all", default=None, metavar="種類",
+                    help="339_ の指名の依頼の注文を種類ごとに投げ、依頼主と相手の名前が入ったかを数える（strike,raid のように絞れる）")
     ap.add_argument("--save-all", action="store_true", help="成功した回の出力も全文を保存する")
     ap.add_argument("--base-url", help="既に立っているサーバ（http://127.0.0.1:<port>。/v1 は付けない）")
     ap.add_argument("--model-pattern", default=None, help="起こす GGUF の絞り込み（既定は config.json のモデル名）")
@@ -381,6 +441,8 @@ def main():
     compact_mod = load_compact_module()
     replace = None if args.no_replace else load_replace_rules()
     requests = read_requests(game_dir, args.record, TOWN_MANAGER if args.town else MANAGER, compact_mod, replace)
+    if args.commissions:
+        requests = commission_requests(requests[0], None if args.commissions == "all" else args.commissions.split(","))
     if args.max_items:
         runaway = load_runaway_module()
         if args.enemies is not None:
@@ -456,6 +518,8 @@ def main():
                     row["file"] = os.path.basename(keep_path)
                 if ok:
                     row["counts"] = count_reply(json.loads(got["content"]))
+                if ok and args.commissions:
+                    row["fits"], row["found"] = commission_findings(name, json.loads(got["content"]))
                 if not ok:
                     failures += 1
                     row["at"] = open_path(got["content"])
@@ -476,6 +540,8 @@ def main():
                     line += "\n         位置: {}  繰り返し: {}".format(
                         row["at"], (repr(row["repeat"]["unit"][:60]) + " ×{}".format(row["repeat"]["times"]))
                         if row["repeat"] else "無し")
+                if "found" in row:
+                    line += "\n         {} {}".format("合" if row["fits"] else "外", row["found"])
                 print(line, flush=True)
         jsonl.close()
     finally:

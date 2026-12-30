@@ -47,11 +47,14 @@ FOLLOW_BETTER = i18n.mark("これにより、{a}と{b}の関係には改善の�
 RECONCILE_TEXT = i18n.mark("説得が実り、{name}の敵意に和らぐ余地が生まれたようだ。")
 LEAD_INCIDENT = i18n.mark("{incident}を解決したことで、")
 LEAD_ECHO = i18n.mark("{name}への働きが伝わり、")
+LEAD_QUEST = i18n.mark("依頼「{quest}」を果たしたことで、")
+LEAD_COMMISSION = i18n.mark("指名の依頼「{quest}」を果たしたことで、")
 LEAD_HUNTER = i18n.mark("{incident}を討ったことで、")
 LEAD_RUMOR = i18n.mark("{incident}に関わったという噂が流れ、")
 LEAD_TALK = i18n.mark("会話により、")
 #: 来歴に出来事の名前が無いときの予備（台帳にはふつう名前がある）。
 DEFAULT_INCIDENT = i18n.mark("街の出来事")
+DEFAULT_QUEST = i18n.mark("名前の無い依頼")
 DEFAULT_HUNTER = i18n.mark("刺客")
 DEFAULT_RUMOR = i18n.mark("悪事")
 CHANGED_HEAD = i18n.mark("{lead}{name}の態度は")
@@ -104,7 +107,7 @@ def cautions_of(ledger, faction_id, laws):
     return out
 
 
-def card_of(ledger, faction, area_names, laws):
+def card_of(ledger, faction, area_names, laws, asks=None):
     faction_id = faction["id"]
     row = (ledger.get("standing") or {}).get(faction_id) or {}
     stage = rules.standing_stage(row.get("score", 0))
@@ -118,7 +121,8 @@ def card_of(ledger, faction, area_names, laws):
     title = row.get("title") if row.get("title") and row.get("title_stage") == stage else ""
     return {"name": faction["name"], "kind": faction.get("kind") or "", "stage": stage,
             "title": title or "", "note": faction.get("note") or "", "towns": towns,
-            "relations": relations, "cautions": cautions_of(ledger, faction_id, laws)}
+            "relations": relations, "cautions": cautions_of(ledger, faction_id, laws),
+            "ask": (asks or {}).get(faction_id) or ""}
 
 
 def follow_of(ledger, event):
@@ -152,6 +156,10 @@ def pieces_of(ledger, entry):
         return [(t(RECONCILE_TEXT, name=name), None)]
     if kind == rules.INCIDENT:
         lead = t(LEAD_INCIDENT, incident=entry.get("incident") or t(DEFAULT_INCIDENT))
+    elif kind == rules.QUEST:
+        lead = t(LEAD_QUEST, quest=entry.get("incident") or t(DEFAULT_QUEST))
+    elif kind == rules.COMMISSION:
+        lead = t(LEAD_COMMISSION, quest=entry.get("incident") or t(DEFAULT_QUEST))
     elif kind == rules.ECHO:
         lead = t(LEAD_ECHO, name=_name(ledger, entry.get("by")))
     elif kind == rules.HUNTER:
@@ -183,8 +191,9 @@ def outline(ledger, colors):
     return {"factions": rows, "towns": towns}
 
 
-def build(ledger, *, day=None, here=None, area_names=None, laws=None):
-    """窓の中身。`here` はいまいる土地の id、`area_names` は `{土地 id: 名前}`、`laws` は `{土地 id: 手配度}`。"""
+def build(ledger, *, day=None, here=None, area_names=None, laws=None, asks=None):
+    """窓の中身。`here` はいまいる土地の id、`area_names` は `{土地 id: 名前}`、`laws` は `{土地 id: 手配度}`、
+    `asks` は `{勢力の id: 指名の依頼の行}`（`commission.lines`）。"""
     ledger = ledger if isinstance(ledger, dict) else {}
     area_names = area_names or {}
     status = ledger.get("status")
@@ -197,7 +206,7 @@ def build(ledger, *, day=None, here=None, area_names=None, laws=None):
         owner = rules.faction_of_town(ledger, str(here))
         if here_text and owner:
             here_text = t(HERE_TEXT, area=here_text, faction=_name(ledger, owner))
-    cards = [card_of(ledger, faction, area_names, laws or {}) for faction in ledger.get("factions") or []]
+    cards = [card_of(ledger, faction, area_names, laws or {}, asks) for faction in ledger.get("factions") or []]
     rumors = []
     for event in reversed(ledger.get("events") or []):
         if not isinstance(event, dict) or not event.get("rumor") or not _recent(day, event.get("day")):
