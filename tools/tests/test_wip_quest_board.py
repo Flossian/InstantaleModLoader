@@ -210,7 +210,7 @@ def test_guild():
           guard["tags"] == [("街の出来事: 襲来（悪化）", "loss"), ("剣士が狙っている", "loss")]
           and guard["urgent"]["note"] == "悪くなる", guard["tags"])
     check("画像生成の部品が無ければ絵は無し", not wolf["picture"] and not wolf["drawing"])
-    check("ストーリークエストは別の表から引く", story["difficulty"] == 14 and story["tags"] == [("物語", "gold")], story)
+    check("ストーリークエストは別の表から引く", story["difficulty"] == 14 and story["tags"] == [("メインストーリー", "gold")], story)
     check("ストーリークエストも、減るスタミナを窓口に聞く", story["cost"] == 7, story["cost"])
     check("報酬と手ごわさと減るスタミナ", (wolf["reward"], wolf["danger"], wolf["cost"]) == ("2,500G", "even", 5),
           (wolf["reward"], wolf["danger"], wolf["cost"]))

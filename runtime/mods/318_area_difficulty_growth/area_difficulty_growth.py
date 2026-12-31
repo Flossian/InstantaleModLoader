@@ -120,7 +120,7 @@ import random
 import sys
 import threading
 
-from instantale_modloader import frames, i18n, loads, quest_ends, quest_generation, ui
+from instantale_modloader import frames, i18n, loads, quest_bands, quest_ends, quest_generation, ui
 from instantale_modloader.state import UNKNOWN_WORLD, WorldStore
 
 from . import town_bands
@@ -367,9 +367,16 @@ def apply(ctx):
 
             low, high = limits()
             base = record["base"]
+            fixed = {} if ROLLBACK else quest_bands.fixed(ui.find_app())
             changed = 0
             hit_cap = False
             for quest_id, quest, difficulty in entries:
+                if quest_id in fixed:
+                    # 別の MOD が難易度を決めて貼り出した依頼。その値を守り、素の値も控えない
+                    base.pop(quest_id, None)
+                    if in_scope(quest) and difficulty != fixed[quest_id] and set_difficulty(quest, fixed[quest_id]):
+                        changed += 1
+                    continue
                 if ROLLBACK:
                     # 戻すのは**自分が触ったもの**だけ。ここでは範囲を見ない。
                     # 上げた後に片付いた依頼は範囲の外へ出るので、

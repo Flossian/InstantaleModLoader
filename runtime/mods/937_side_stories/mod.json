@@ -1,0 +1,21 @@
+{
+  "entry": "side_stories.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Play side stories told over five chapters",
+    "ja": "5章つづきのサブストーリーを遊ぶ"
+  },
+  "description": {
+    "en": "Adds \"Stories\" to the MOD button at the bottom left. Create a story about yourself or about the world, travel through towns one chapter at a time, and finish it to choose one legendary item. The main story and finished side stories can be read again on the same screen, including how each chapter ended.",
+    "ja": "画面左下のMODのボタンに「物語」を足す。自分の物語か世界の物語を作り、街をめぐりながら1章ずつ進め、終えると伝説の品を1つ選べる。本編と、終えたサブストーリーは、各章の結末まで同じ画面で読み返せる。"
+  },
+  "cost": {
+    "ja": "物語を1本作るたびに問い合わせが1回、終えたときに1回。各章で、依頼を作る問い合わせが加わる",
+    "en": "1 request per story created and 1 when it ends. Each chapter adds the requests that create its quest"
+  },
+  "version": "1",
+  "author": "R01/Flossian",
+  "state": ["side_stories"],
+  "state_lifetime": {"side_stories": "save"}
+}

@@ -709,6 +709,26 @@ with ml.i18n.override("en"):
     end_quest(ctx, app, "1")
 check("書き換えた1行は英語でも書いたまま", app.texts == ["手応えが増している。"], app.texts)
 
+# -- 別の MOD が難易度を決めた依頼 ---------------------------------------
+from instantale_modloader import quest_bands
+
+reset()
+quest_bands.reset()
+module, ctx = fresh(fixed(5))
+app = make_world(BAND)
+quest_bands.declare_fixed("999_fixed", ctx, lambda _app: {"2": 40})
+quest_bands.declare_fixed("998_broken", ctx, lambda _app: 1 / 0)
+end_quest(ctx, app, "1")
+check("難易度を決めた依頼は、決めた値にして上げない", difficulties(app, "0")[0][:3] == [8, 40, 10],
+      difficulties(app, "0")[0])
+end_quest(ctx, app, "1")
+check("もう一度上がっても決めた値のまま", difficulties(app, "0")[0][1] == 40, difficulties(app, "0")[0])
+check("素の値も控えない", '"2"' not in json.dumps(state_file().get("areas", state_file())["0"].get("base", {})),
+      state_file())
+quest_bands.withdraw("999_fixed")
+check("登録を下げると窓口から消える", quest_bands.fixed(app) == {}, quest_bands.fixed(app))
+quest_bands.reset()
+
 # -- 安全 -----------------------------------------------------------------
 reset()
 module, ctx = fresh(fixed(5))

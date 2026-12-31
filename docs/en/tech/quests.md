@@ -121,7 +121,15 @@ band, by = quest_bands.band_of(app, area_id)   # reading side. by is the registe
 - If the lower and upper bounds are reversed, they are swapped. Anything that is not two integers is treated as having returned nothing
 - On `(None, None)`, the reading side uses the game's range (a table held by the MOD on the reading side)
 
-The test is `test_town_quest_bands.py`.
+A MOD that decides the difficulty of the quests it generates also registers those values.
+A MOD that changes the difficulty of a whole town (`318_`) keeps the registered quests at those values.
+
+```python
+quest_bands.declare_fixed(owner, ctx, fn)     # side that decided the difficulty. fn(app) -> {quest id: difficulty}
+values = quest_bands.fixed(app)               # side that changes the difficulty. {quest id (string): difficulty}
+```
+
+The tests are `test_town_quest_bands.py` and `test_area_difficulty_growth.py`.
 
 ## 3.3.30 Adding instructions to quest generation and replacing the difficulty (`quest_generation`)
 
@@ -174,4 +182,4 @@ The processing that hides fields is applied first, so `brief` is not lost.
 
 The test is `test_quest_generation.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=d82d4a8dd5 3:3.3.18=fc693221b8 4:3.3.23=05ff508aa3 5:3.3.25=684c673db1 6:3.3.30=7e335c3d7f -->
+<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=d82d4a8dd5 3:3.3.18=fc693221b8 4:3.3.23=05ff508aa3 5:3.3.25=ea26a7d98d 6:3.3.30=7e335c3d7f -->

@@ -39,7 +39,7 @@ DRAW_PICTURES = True           # 行き先の絵がまだ無い依頼は、掲�
 # ---- 文（原文に印を付け、画面に出す所で `t()` で引く。TECH.md §5.17）
 TITLE = i18n.mark("依頼掲示板")
 TAKE_LABEL = i18n.mark("受ける")
-TAG_STORY = i18n.mark("物語")
+TAG_STORY = i18n.mark("メインストーリー")
 TAG_DAYS = i18n.mark("あと{days}日")
 TAG_AIMED = i18n.mark("{name}が狙っている")
 HEAD_STAMINA = i18n.mark("スタミナ")

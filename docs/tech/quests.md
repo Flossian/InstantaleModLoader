@@ -121,7 +121,15 @@ band, by = quest_bands.band_of(app, area_id)   # 参照側。by は範囲を返�
 - 下限と上限が逆の範囲は入れ替える。2つの整数でなければ、何も返さなかったものとして扱う
 - `(None, None)` なら、参照側はゲームの範囲（参照側の MOD が持つ表）を使う
 
-検査は `test_town_quest_bands.py`。
+難易度を自分で決めて依頼を生成する MOD は、その値も登録する。
+街の難易度をまとめて変更する MOD（`318_`）は、登録された依頼をその値のままにする。
+
+```python
+quest_bands.declare_fixed(owner, ctx, fn)     # 難易度を決めた側。fn(app) -> {依頼の id: 難易度}
+values = quest_bands.fixed(app)               # 変更する側。{依頼の id（文字列）: 難易度}
+```
+
+検査は `test_town_quest_bands.py` と `test_area_difficulty_growth.py`。
 
 ## 3.3.30 依頼の生成への指示の追加と難易度の差し替え（`quest_generation`）
 

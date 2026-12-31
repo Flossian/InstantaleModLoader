@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""街ごとの依頼の難易度の範囲を、MOD どうしで分け合う窓口。
+"""依頼の難易度（街ごとの範囲と、難易度を決めて貼り出した依頼）を、MOD どうしで分け合う窓口。
 
 ゲームは街の依頼の難易度を、街の id ごとに決まった範囲から引く（GAME.md §2.9）。
 初訪問の3件は `random.sample(range(lo, hi), 3)`、「クエストを探す」の1件は `random.randint(lo, hi - 1)`。
@@ -14,9 +14,17 @@ id 9 以降の街には範囲が無く、1〜76 の全域から引く。
 `band_of` は登録の新しいものから聞き、最初に範囲を返した登録を使う（`by` はその持ち主）。
 誰も口を出さなければ `(None, None)` で、読む側はゲームの範囲（自分の表）を使う。
 
+街の依頼の難易度をまとめて上げ下げする MOD は、難易度を決めて貼り出した依頼（主人公の Lv に合わせたものなど）まで
+書き直してしまう。決めた側が値をここに置き、上げ下げする側はその値を守る。
+
+    難易度を決めた側（apply() の中） quest_bands.declare_fixed(owner, ctx, fn)
+                                     fn(app) -> {依頼の id: 難易度}
+    上げ下げする側                   quest_bands.fixed(app)   # {依頼の id（文字列）: 難易度}
+
 登録は持ち主ごとに1つ（同じ持ち主の登録は差し替える）。
 登録した ctx が用済み（`ctx.superseded()`）になった登録は聞かない。
 `fn` が投げた例外は握り、その MOD は口を出さなかったものとみなす（`errors` に残す）。
+`declare_fixed` の `fn` は控えの錠を取らずに読むだけにする（理由は `quest_claims` と同じ）。
 返した値が2つの整数でなければ、口を出さなかったものとみなす。
 
 置き場は `sys` の属性（`_instantale_quest_bands`）。注入し直しをまたいで残る。
@@ -29,7 +37,7 @@ STORE_ATTR = "_instantale_quest_bands"
 
 
 def _store():
-    return state.process_store(STORE_ATTR, {"providers": {}, "errors": []})
+    return state.process_store(STORE_ATTR, {"providers": {}, "fixed": {}, "errors": []})
 
 
 def provide(owner, ctx, fn):
@@ -37,9 +45,15 @@ def provide(owner, ctx, fn):
     window_put(_store()["providers"], owner, (ctx, fn))
 
 
+def declare_fixed(owner, ctx, fn):
+    """`owner` が難易度を決めて貼り出した依頼を返す関数を登録する。同じ持ち主の登録は差し替える。"""
+    window_put(_store()["fixed"], owner, (ctx, fn))
+
+
 def withdraw(owner):
-    """登録を下げる。"""
+    """登録を下げる（範囲と、難易度を決めた依頼の両方）。"""
     _store()["providers"].pop(str(owner), None)
+    _store()["fixed"].pop(str(owner), None)
 
 
 def _band(value):
@@ -65,6 +79,17 @@ def band_of(app, area_id):
     return None, None
 
 
+def fixed(app):
+    """難易度を決めて貼り出した依頼 `{依頼の id（文字列）: 難易度}`。誰も置いていなければ空。"""
+    store, found = _store(), {}
+    for owner, (_ctx, fn) in window_entries(store["fixed"]):
+        ok, got = window_call(store, "fixed {}".format(owner), fn, app)
+        for quest_id, value in got.items() if ok and isinstance(got, dict) else ():
+            if isinstance(value, int) and not isinstance(value, bool):
+                found[str(quest_id)] = value
+    return found
+
+
 def owners():
     """いま聞いている登録の持ち主。ログ用。"""
     return [owner for owner, _entry in window_entries(_store()["providers"])]
@@ -72,4 +97,4 @@ def owners():
 
 def reset():
     """全部忘れる（検査用）。"""
-    setattr(sys, STORE_ATTR, {"providers": {}, "errors": []})
+    setattr(sys, STORE_ATTR, {"providers": {}, "fixed": {}, "errors": []})
