@@ -17,6 +17,7 @@
   切り離し … 保存の直前に、世界のデータとセーブが同じ実体で持つ辞書・リストを、世界のデータの側だけ写しに替える。
            採番カウンタと MOD の人物は替えない（ゲームは生成したものを両方に同じ実体で入れる。GAME.md §2.32）
 
+  戻る   … 一覧の画面の「戻る」にだけ不透過の塗りを敷く。塗れなくても画面は開く
   依頼の種類 … ストーリークエストの途中で読み込んだ後に、既定に落ちた種類（`quest_type`）を戻す。街の依頼は触らない
            （ゲームは受けている依頼の種類をセーブに書かない。GAME.md §2.9.1）
 
@@ -535,6 +536,46 @@ def epilogue_screen_checks():
     check("外したときだけ1行書く", names_of(app) == ["start"] and len(ctx.lines) == 1, ctx.lines)
 
 
+def list_back_button_checks():
+    """一覧の画面を組んだ直後に、画面の直下のボタンへ不透過の塗りを敷く。"""
+    print("一覧の画面の「戻る」")
+    back = sys.modules[PACKAGE + ".list_back_button"]
+    button = types.SimpleNamespace(background_normal="transparent.png")
+    row = types.SimpleNamespace(background_normal="")
+    scroll = types.SimpleNamespace(children=[row])
+
+    def build(screen, *_args):
+        screen.children = [button, scroll]
+        return "built"
+    painted = []
+    edged = []
+    original_fill, original_edge = back.panels.fill, back.draw_bottom_edge
+    back.draw_bottom_edge = edged.append
+    back.panels.fill = lambda widget, color: painted.append((widget, color))
+    try:
+        ctx = FakeCtx()
+        back.apply(ctx)
+        check("4つの画面を包む", set(ctx.hooks) == set(back.SCREEN_TARGETS) and len(ctx.hooks) == 4, list(ctx.hooks))
+        for target, hook in ctx.hooks.items():
+            painted.clear()
+            edged.clear()
+            result = hook(build, types.SimpleNamespace(), "manager")
+            check("「戻る」だけを塗る " + target.split(":")[1], result == "built" and painted == [(button, back.BACK_COLOR)],
+                  painted)
+            check("下の枠線を足すのはプリセットの削除だけ", edged == ([button] if "Preset" in target else []), edged)
+        check("画面ごとに1行書く", len(ctx.lines) == 4 and all("filled 1 button(s)" in line for line in ctx.lines), ctx.lines)
+        check("塗りは不透過", back.BACK_COLOR[3] == 1.0)
+
+        def boom(*_args):
+            raise RuntimeError("no canvas")
+        back.panels.fill = boom
+        hook = ctx.hooks[back.SCREEN_TARGETS[0]]
+        check("塗れなくても画面は開く", hook(build, types.SimpleNamespace(), "manager") == "built" and len(ctx.errors) == 1,
+              ctx.errors)
+    finally:
+        back.panels.fill, back.draw_bottom_edge = original_fill, original_edge
+
+
 def missing_portrait_checks():
     """立ち絵の無い人物を映そうとした例外だけを受け止め、立ち絵を消す。"""
     print("立ち絵の無い人物")
@@ -712,6 +753,7 @@ def main():
     epilogue_screen_checks()
     missing_portrait_checks()
     story_quest_kind_checks()
+    list_back_button_checks()
 
     for name in [name for name in sys.modules if name == PACKAGE or name.startswith(PACKAGE + ".")]:
         sys.modules.pop(name)

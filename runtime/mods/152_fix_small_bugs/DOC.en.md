@@ -1,6 +1,6 @@
 # `152_fix_small_bugs`: Small bug fixes
 
-Fixes ten small bugs in the game.
+Fixes eleven small bugs in the game.
 None of them changes how the game plays, so there are no settings.
 
 | What is fixed | Without the MOD | This MOD |
@@ -15,6 +15,7 @@ None of them changes how the game plays, so there are no settings.
 | The screen after an epilogue | If you finish a citizenship epilogue, return to the title and start another life without closing the game, the previous protagonist's screen stays in front | The new protagonist's screen is shown |
 | A person with no portrait | If the game shows a person whose portrait is not ready yet, it can crash | It does not crash. The portrait area is empty, and the portrait appears when the person is shown after it is ready |
 | A story quest loaded partway | If you load a save in the middle of a story quest, the game treats it as a town quest. Even after you complete it and return, the story quest stays incomplete | It is treated as a story quest, and completing it moves the story forward |
+| The Back button on list screens | On the world list and on the screens for deleting worlds, protagonists and presets, the frames and text of the list show through the Back button. On the preset deletion screen, the Back button also lacks its bottom border | They do not show through, and the bottom border is drawn. The button's position and size do not change |
 
 The three MODs `140_fix_busy_dots_speed`, `148_fix_enemy_panel_crash` and `149_fix_injury_after_load` have been merged into this MOD.
 
@@ -95,6 +96,7 @@ A file ends up empty when, for example, the PC loses power in the middle of a sa
 | The previous protagonist's screen is shown in the life after an epilogue | Is there a `removed … old play screen(s)` line in `out\epilogue_screen.log`? Restarting the game also fixes it, even without the MOD |
 | The game still crashes when a person is shown | Does the end of `crash_log.txt` show `ValueError: None is not allowed` in `update_character_image`? Is there a line in `out\missing_portrait.log`? |
 | The story does not move forward even though you completed the quest after loading | Is there a `restored its kind` line in `out\story_quest_kind.log`? |
+| The list still shows through the Back button | Does it still show through after you reopen the screen? Is there a `filled 1 button(s)` line in `out\list_back_button.log`? |
 | The save editor still reports it after a quest was created | Is there an `ids: index['facility'] ->` line in `out\facility_numbering.log`? |
 
-<!-- ja-source: 0=da39a3ee5e 1=000523fa8f 2=89f0059229 3=77979eba46 4=861fc145ad 5=dcc6741e24 6=37ec124f44 7=d9df08e991 -->
+<!-- ja-source: 0=da39a3ee5e 1=380edf14ad 2=89f0059229 3=77979eba46 4=861fc145ad 5=dcc6741e24 6=37ec124f44 7=4dd2eaf566 -->
