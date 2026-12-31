@@ -1062,7 +1062,7 @@ class FakeWidget:
         self.width = self.height = 100
         self.pos, self.size, self.texture_size = (0, 0), (100, 100), (10, 10)
         self.text, self.text_size, self.padding = "", (None, None), 0
-        self.font_name, self.font_size = "", 1
+        self.font_name, self.font_size, self.outline_width = "", 1, None
         self.__dict__.update(kwargs)
 
     def add_widget(self, widget):

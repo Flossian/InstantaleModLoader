@@ -509,7 +509,8 @@ def kinsoku(label):
     """折り返す字の部品（`Kit.label` など、`text_size` の幅で折り返す Label）の行を禁則処理をして組む。
 
     Kivy は空白の無い文を字の単位で折り返し、「。」や「」」が行の頭に来る。行を自前で組み、改行を入れて渡す。
-    幅・字の大きさ・文が変わるたびに組み直す（後から `text` を替えてもよい）。markup の部品には使わない（印まで幅に数える）。
+    幅・字の大きさ・縁・文が変わるたびに組み直す（後から `text` を替えてもよい）。markup の部品には使わない（印まで幅に数える）。
+    Kivy は字の縁（`outline_width`）の左右の分も行の幅に数えるので、同じ設定で測る。
     """
     from kivy.core.text import Label as CoreLabel
     state = {"plain": label.text, "made": None}
@@ -522,10 +523,10 @@ def kinsoku(label):
         room = width - ((pad[0] + pad[2]) if len(pad) == 4 else (pad[0] * 2 if pad else 0)) - 2
         if room <= 0 or not state["plain"]:
             return
-        core = CoreLabel(font_name=label.font_name, font_size=label.font_size)
+        core = CoreLabel(font_name=label.font_name, font_size=label.font_size, outline_width=label.outline_width)
         state["made"] = "\n".join(break_lines(state["plain"], room, lambda text: core.get_extents(text)[0]))
         label.text = state["made"]
-    label.bind(text_size=redo, width=redo, font_size=redo, text=redo)
+    label.bind(text_size=redo, width=redo, font_size=redo, outline_width=redo, text=redo)
     redo()
     return label
 

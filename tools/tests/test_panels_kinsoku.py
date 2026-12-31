@@ -3,15 +3,17 @@
 
     python tools/tests/test_panels_kinsoku.py
 
-Kivy は読まない（字の幅は決め打ちの関数で測る。Label への当て方は実機で見る）。次を確認する。
+Kivy は読まない（字の幅は決め打ちの関数で測り、Label は同じ測り方をする代役を使う）。次を確認する。
 
   幅     … どの行も幅に収まる。字を落とさず、足さない（空白の折り目を除く）
   禁則   … 句読点・閉じ括弧は行の頭に来ない（前の字を次の行へ送る）。開き括弧は行の末に来ない
   英語   … 語の途中で切らない。行の頭の空白は捨てる。幅より長い語だけ字で切る
   改行   … 元の改行は残す。空の文は空の1行
+  縁     … 縁つきの字は、縁の幅も入れて組む。縁や文を後から替えても組み直す
 """
 import os
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
@@ -78,6 +80,56 @@ print("[改行]")
 check("元の改行は残す", lines_of("一行目\n二行目", 10) == ["一行目", "二行目"])
 check("空の文は空の1行", lines_of("", 5) == [""])
 check("1字も入らない幅でも止まらない", lines_of("あいう", 0.5) == ["あ", "い", "う"], lines_of("あいう", 0.5))
+
+print("[縁]")
+
+
+class CoreLabel:
+    """Kivy の `core.text.Label` の代役。縁の左右の分も幅に数える。"""
+
+    def __init__(self, font_name=None, font_size=0, outline_width=None):
+        self.size, self.outline = font_size, outline_width or 0
+
+    def get_extents(self, text):
+        return measure(text) * self.size + self.outline * 2, self.size
+
+
+class Label:
+    """折り返す字の部品の代役。値を替えると、結んだ関数を呼ぶ。"""
+
+    def __init__(self, text, width):
+        self.__dict__.update(hooks={}, text=text, width=width, text_size=(width, None), padding=[0, 0, 0, 0],
+                             font_name="f", font_size=20, outline_width=None)
+
+    def bind(self, **hooks):
+        self.hooks.update(hooks)
+
+    def __setattr__(self, name, value):
+        if self.__dict__.get(name) != value:
+            self.__dict__[name] = value
+            if name in self.hooks:
+                self.hooks[name](self, value)
+
+    def widest(self):
+        core = CoreLabel(font_size=self.font_size, outline_width=self.outline_width)
+        return max(core.get_extents(line)[0] for line in self.text.split("\n"))
+
+
+sys.modules.update({"kivy": types.ModuleType("kivy"), "kivy.core": types.ModuleType("kivy.core"),
+                    "kivy.core.text": types.SimpleNamespace(Label=CoreLabel)})
+over = []
+for width in range(200, 320):
+    label = panels.kinsoku(Label(LINE, width))
+    label.outline_width = 2                         # 937 と同じく、縁は後から付ける
+    if label.widest() > width or label.text.replace("\n", "") != LINE:
+        over.append(width)
+check("縁つきの字も、どの幅でも収まる", not over, over)
+label = panels.kinsoku(Label(LINE, 202))
+plain = label.text
+label.outline_width = 2
+check("縁の無い字は、縁の分を引かずに組む", plain.split("\n")[0] == LINE[:10] and label.text != plain, plain)
+label.text = LINE[:12]
+check("文を替えると組み直す", label.text == LINE[:9] + "\n" + LINE[9:12], label.text)
 
 print()
 if failures:
