@@ -6,7 +6,8 @@
     {"seq": 振った番号, "stories": [物語, …], "draft": 始める前の物語 or None, "themes": [使った題材, …]}
 
 物語の `status` は `active`（進行中）・`done`（終わった）・`quit`（やめた）。章は5つで、依頼を作ると `quest` に id が、
-片付けると `done` に日付が入る。`gifts` は旅の証の3品（セーブと同じ形の辞書）、`taken` は受け取った品の番号。
+片付けると `done` に日付が入る。`gifts` は旅の証の3品（セーブと同じ形の辞書）、`taken` は受け取った品の番号、
+`taken_id` はその品のゲームの id。章の `board` は、章の街でない街の掲示板に貼り出したときの街の id。
 """
 import re
 
@@ -333,12 +334,33 @@ def reopen(story, index):
         forget_quest(chapter)
     if story["status"] == DONE:
         story["status"] = ACTIVE
-    for name in ("ended", "gifts", "taken", "taken_day"):
+    for name in ("ended", "gifts"):
+        story.pop(name, None)
+    give_back(story)
+
+
+def give_back(story):
+    """旅の証を受け取っていないことにする。"""
+    for name in ("taken", "taken_day", "taken_id"):
         story.pop(name, None)
 
 
+def untake(bucket, next_item):
+    """開いたセーブにまだ無い旅の証を、また選べるようにする。変えたら True。
+
+    `next_item` は、そのセーブで次に作る品の番号。同じ日の、受け取る前のセーブは日付で見分けられない。
+    """
+    changed = False
+    for story in bucket["stories"]:
+        number = str(story.get("taken_id") or "").rpartition("_")[2]
+        if frames.is_number(next_item) and number.isdigit() and int(number) >= next_item:
+            give_back(story)
+            changed = True
+    return changed
+
+
 def forget_quest(chapter):
-    for name in ("quest", "made", "request"):
+    for name in ("quest", "made", "request", "board"):
         chapter.pop(name, None)
 
 
@@ -369,7 +391,7 @@ def rewind(bucket, day):
                 forget_quest(chapter)
                 changed = True
         if later(story, "taken_day"):
-            story.pop("taken"), story.pop("taken_day")
+            give_back(story)
             changed = True
     # やめる前のセーブを開いても、進行中の物語は1本だけにする
     for story in [one for one in bucket["stories"] if one["status"] == ACTIVE][:-1]:
@@ -384,7 +406,7 @@ def settle(bucket, day, status_of):
     同じ日の、章を片付ける前のセーブは日付で見分けられないので、依頼の状態で見分ける。
     """
     changed = False
-    for story in bucket["stories"]:
+    for place, story in enumerate(bucket["stories"]):
         if story["status"] == QUIT:
             continue
         for index, chapter in enumerate(story["chapters"]):
@@ -393,6 +415,8 @@ def settle(bucket, day, status_of):
             status = status_of(chapter)
             if chapter.get("done") is not None:
                 if status not in (None, "completed"):
+                    if story["status"] == DONE:     # 終える前のセーブなら、後から始めた物語はまだ無い
+                        del bucket["stories"][place + 1:]
                     reopen(story, index)
                     changed = True
                     break

@@ -83,6 +83,7 @@ To keep the two consistent, write after `save_game` returns, and discard unwritt
 - All data in `app.world_dict` is also in `app.save_data_dict`. No facility or NPC exists only in `app.world_dict`
 - What exists only in the save data is the facilities, NPCs and dungeons added during play (VERIFICATION.md [§3.172](../../verification/3.172.md))
 - The numbering counters (`index`) advance to the same values in both. There are 6 counters: `area` / `node` / `facility` / `npc` / `item` / `quest`
+- On loading, the `index` in `app.save_data_dict` advances to the values in `world_data.json` before `World.__init__` runs. To get the values of the opened save itself, read `savedata.json` (confirmed in the game on 2026-12-31)
 
 Quest dungeons being absent from `app.world_dict` is by design in the game, and you can travel there as is.
 A facility or its owner NPC being absent from `app.world_dict` causes the symptom below (VERIFICATION.md [§3.106](../../verification/3.106.md)).
@@ -207,4 +208,4 @@ Two things fix this problem.
 Unconfirmed: whether the game fixes the name itself or only the path.
 Also whether the same problem occurs with the world name (`worlds/<world>/`).
 
-<!-- ja-source: 0=da39a3ee5e 1=98f5ebc2c2 2:2.7=0b13bf10e0 3=0a7acc656d 4=1ac2d369cd 5:2.16=fe5929d797 6:2.28=d0ad9919f1 7=49df8e1aef 8=d2c2b72179 9=177df0951d 10:2.32=1b9c449aba 11=f28a2ce9d2 12=845ef3825e 13=182c5e330a 14:2.15=27c23d7b9d -->
+<!-- ja-source: 0=da39a3ee5e 1=98f5ebc2c2 2:2.7=0b13bf10e0 3=0a7acc656d 4=1ac2d369cd 5:2.16=fe5929d797 6:2.28=e850117012 7=49df8e1aef 8=d2c2b72179 9=177df0951d 10:2.32=1b9c449aba 11=f28a2ce9d2 12=845ef3825e 13=182c5e330a 14:2.15=27c23d7b9d -->

@@ -83,6 +83,7 @@ MOD の保存データとセーブが食い違うのは、次の2つの場合に
 - `app.world_dict` にあるデータは、すべて `app.save_data_dict` にもある。`app.world_dict` にだけ存在する施設・NPC は無い
 - セーブデータにだけ存在するのは、プレイ中に追加された施設・NPC・ダンジョン（VERIFICATION.md [§3.172](../verification/3.172.md)）
 - 採番カウンタ（`index`）は、両方で同じ値まで進む。`area` / `node` / `facility` / `npc` / `item` / `quest` の6つに分かれている
+- ロードすると、`app.save_data_dict` の `index` は、`World.__init__` より前に `world_data.json` の値まで進む。開いたセーブ自体の値は `savedata.json` を読んで調べる（2026-12-31 に実機で確認）
 
 依頼のダンジョンが `app.world_dict` に無いのはゲームの仕様で、そのまま移動できる。
 施設や所有者の NPC が `app.world_dict` に無いと、次の症状が出る（VERIFICATION.md [§3.106](../verification/3.106.md)）。

@@ -62,6 +62,7 @@ HEAD_FOUND = i18n.mark("分かったこと")
 HEAD_RUMOR = i18n.mark("噂")
 GUILD = i18n.mark("{town}の「{guild}」")
 GUILD_FALLBACK = i18n.mark("{town}の冒険者ギルド")
+GUILD_ELSEWHERE = i18n.mark("ほかの街の冒険者ギルド")
 WILL_POST = i18n.mark("{guild}で掲示板を開くと、この章の依頼が貼り出される。")
 POSTED = i18n.mark("{guild}の掲示板に、この章の依頼が貼り出されている。")
 #: 掲示板で、メインストーリーと章の依頼に付ける種類の名前と、ゲームの選択肢の文言に足す印（2行目に出す）。
@@ -104,6 +105,11 @@ def _store():
 def towns_of(app):
     """街 `{id: Area}`。ほかの街とつながる土地だけ（依頼のダンジョンはつながりを持たない）。"""
     return {str(key): area for key, area in (ui.world_areas(app) or {}).items() if getattr(area, "connections", None)}
+
+
+def without_guild(area):
+    """施設ができているのに、ギルドの無い街か。まだ訪ねていない街は施設が無く、着くまで分からない。"""
+    return any(ui.facilities_of(node) for node in ui.nodes_of(area)) and ui.guild_of(area)[1] is None
 
 
 def picture_in(app, kind, names, filename):
@@ -174,17 +180,25 @@ def apply(ctx):
         key = worlds.playthrough(app)
         bucket = worlds.load(key)
         day = ui.game_day(app)
-        changed = rules.rewind(bucket, day)
+        changed, ended = rules.rewind(bucket, day), None
         if choices.ready(app):                      # ロードの途中は依頼が揃っておらず、消えたのと見分けられない
+            running = rules.active(bucket)
             changed = rules.settle(bucket, day, lambda one: ui.quest_status(quest_of(app, one))) or changed
+            ended = running if running is not None and running["status"] == rules.DONE else None
         if changed:
             write("ledger: matched to day {}: {}".format(day, [
                 (one["id"], one["status"], rules.current(one)) for one in bucket["stories"]]))
             worlds.hold(key)                        # 見ただけで元のセーブに戻せるように、書くのは次のゲームの保存のとき
             save(key, bucket)
+            if ended is not None:                   # 帰る途中で画面を開いた。`quest_ended` より先に終わりを知った
+                ask_gifts(app, key, ended)
         elif key not in posted:
             note_posted(key, bucket)
         return key, bucket
+
+    def on_world(_call):
+        """世界を作り直す前に、窓口に置いた難易度を下げる。残すと、開いた世界の同じ id の依頼に、前の世界の値が付く。"""
+        posted.clear()
 
     def on_load(_call):
         """ロードのたびに読み直す。前のセーブに合わせて外した記録を、次に開いたセーブへ持ち越さない。"""
@@ -193,19 +207,32 @@ def apply(ctx):
             posted.clear()
         screen.schedule(shown.close)
 
+    def match_gifts(app):
+        """受け取った旅の証が開いたセーブにまだ無ければ、また選べるようにする。
+
+        番号はファイルから読む。ゲームは読み込むときに、手元の番号を世界のファイルの番号まで進める（GAME.md §2.28）。
+        """
+        key = worlds.playthrough(app)
+        bucket = worlds.load(key)
+        if not any(story.get("taken_id") for story in bucket["stories"]):
+            return
+        index = (saves.read_save(loader_state.world_key(app)) or {}).get("index")
+        if rules.untake(bucket, index.get("item") if isinstance(index, dict) else None):
+            write("gifts: not in this save yet, offered again")
+            worlds.hold(key)
+            save(key, bucket)
+
     def on_settled(call):
         """ロードが済んだら控えを読んで窓口に置き、章の依頼の難易度を決めた値に戻す。
 
         街の難易度を上げ下げするMODはロードの途中で書き直すので、窓口に置くのが間に合わない。
         """
         with worlds.lock:
+            match_gifts(call.app)
             key, _bucket = ledger(call.app)
         for quest_id, difficulty in posted.get(key, {}).items():
             if ui.quest_of(call.app, quest_id) is not None and difficulty is not None:
                 ui.set_quest_value(call.app, quest_id, "difficulty", difficulty)
-
-    loads.on(OWNER, ctx, (loads.LOAD, loads.NEW_GAME), after=on_load, write=write)
-    loads.on_settled(OWNER, ctx, on_settled, write=write, catch_up=True)
 
     def say_when_idle(app, lines, tag):
         changed = loader_state.other_save(app)
@@ -221,9 +248,12 @@ def apply(ctx):
         screen.schedule(draw)
 
     def guild_words(app, chapter):
-        area = (ui.world_areas(app) or {}).get(chapter["area"])
+        area = (ui.world_areas(app) or {}).get(chapter.get("board") or chapter["area"])
+        if without_guild(area):
+            return t(GUILD_ELSEWHERE)
+        town = ui.area_name(app, area, limit=None) if chapter.get("board") else chapter["town"]
         name = ui.facility_name(app, ui.guild_of(area)[1]) if area is not None and ui.guild_of(area)[1] else ""
-        return t(GUILD, town=chapter["town"], guild=name) if name else t(GUILD_FALLBACK, town=chapter["town"])
+        return t(GUILD, town=town, guild=name) if name else t(GUILD_FALLBACK, town=town)
 
     # ------------------------------------------------------------ 筋を書かせる
     def why_not(app, bucket):
@@ -257,7 +287,8 @@ def apply(ctx):
                 save(key, bucket)
         areas = towns_of(app)
         start = ui.area_id_of(ui.current_area(app))
-        path = rules.route({one: [str(near) for near in area.connections] for one, area in areas.items()}, start, _RNG)
+        path = rules.route({one: [str(near) for near in area.connections] for one, area in areas.items()
+                            if one == str(start) or not without_guild(area)}, start, _RNG)
         towns = [(one, ui.area_name(app, areas[one], limit=None)) for one in path]
         player = app.player
         hero = {"name": ui.player_name(app, fallback="主人公"), "profile": getattr(player, "profile", None) or "（不明）",
@@ -315,8 +346,8 @@ def apply(ctx):
 
     # ------------------------------------------------------------ 旅の証
     def ask_gifts(app, key, story):
-        """旅の証の3品を裏で作らせる。"""
-        if (key, story["id"]) in store["making"]:
+        """旅の証の3品を裏で作らせる。もうあれば何もしない。"""
+        if story.get("gifts") or (key, story["id"]) in store["making"]:
             return
         found = None
         for _region, item in equipment.worn(app, app.player):
@@ -372,7 +403,7 @@ def apply(ctx):
         with worlds.lock:
             key, bucket = ledger(job["app"])
             story = rules.find(bucket, job["story"])
-            if key != job["key"] or story is None or story["status"] != rules.DONE:
+            if key != job["key"] or story is None or story["status"] != rules.DONE or story.get("gifts"):
                 return
             story["gifts"] = made
             save(key, bucket)
@@ -393,17 +424,23 @@ def apply(ctx):
 
     # ------------------------------------------------------------ 章の依頼
     def plan(app):
-        """掲示板を開いた（ローダの `quest_generation.on_board`）。いまの章の街で、依頼がまだ無ければ作らせる。"""
+        """掲示板を開いた（ローダの `quest_generation.on_board`）。いまの章の街で、依頼がまだ無ければ作らせる。
+
+        章の街にギルドが無いと分かったら、どの街の掲示板でも作らせる。
+        """
         here = str(ui.area_id_of(ui.current_area(app)))
         with worlds.lock:
             _key, bucket = ledger(app)
             sweep(app, bucket)
             story = rules.active(bucket)
             index = rules.current(story) if story is not None else None
-            if index is None or story["chapters"][index]["area"] != here or story["chapters"][index].get("quest"):
+            if index is None or story["chapters"][index].get("quest"):
+                return None
+            home = story["chapters"][index]["area"]
+            if home != here and not without_guild((ui.world_areas(app) or {}).get(home)):
                 return None
             story = copy.deepcopy(story)
-        return lambda: post(app, story, index)
+        return lambda: post(app, story, index, here if home != here else None)
 
     def sweep(app, bucket):
         """やめた物語の依頼を片付ける。やめた時には消さない（掲示板を開いたままだと、消えた依頼を受けられてしまう）。"""
@@ -414,8 +451,11 @@ def apply(ctx):
                 if quest_of(app, chapter) is not None and ui.remove_quest(app, chapter["quest"]):
                     write("sweep: removed quest {} of {!r}".format(chapter["quest"], story["title"]))
 
-    def post(app, story, index):
-        """章の依頼を1つ作らせて貼り出す。出した知らせの1行。作れなければ None。"""
+    def post(app, story, index, elsewhere):
+        """章の依頼を1つ作らせて貼り出す。出した知らせの1行。作れなければ None。
+
+        `elsewhere` は、章の街でない街の掲示板に貼り出すときの、その街の id。
+        """
         chapter, code = story["chapters"][index], llm.prompt_language()
         player = ui.player_name(app, fallback="主人公")
         more = t(BRIEF_BEFORE, _lang=code, player=player, found=story["chapters"][index - 1]["found"]) if index else ""
@@ -441,6 +481,8 @@ def apply(ctx):
             kept["chapters"][index].update(
                 quest=str(quest_id), made=ui.game_day(app), difficulty=difficulty,
                 request=frames.short(str(ui.quest_value(quest, "request_summary", "") or ""), None, collapse=True))
+            if elsewhere is not None:
+                kept["chapters"][index]["board"] = elsewhere
             save(key, bucket)
         write("chapter: {} of {!r} is quest {} (difficulty {}, boss {!r}, at {!r})".format(
             index + 1, story["title"], quest_id, difficulty, boss_of(quest), dungeon_of(app, quest)))
@@ -520,6 +562,11 @@ def apply(ctx):
 
     quest_ends.on(OWNER, ctx, after=quest_ended, write=write)
 
+    # 読み込みの後の処理は旅の証も作らせるので、上の部品がそろってから登録する
+    loads.on(OWNER, ctx, (loads.WORLD,), before=on_world, write=write)
+    loads.on(OWNER, ctx, (loads.LOAD, loads.NEW_GAME), after=on_load, write=write)
+    loads.on_settled(OWNER, ctx, on_settled, write=write, catch_up=True)
+
     # ------------------------------------------------------------ 画面のボタン
     def begin(app):
         with worlds.lock:
@@ -584,7 +631,7 @@ def apply(ctx):
             if not items.rebuild(app, player, {item_id: data}, write=write):
                 return t(WHY_FAILED)
             worlds.hold(key)                        # 品の入ったセーブと一緒に書く
-            story["taken"], story["taken_day"] = index, ui.game_day(app)
+            story["taken"], story["taken_day"], story["taken_id"] = index, ui.game_day(app), item_id
             save(key, bucket)
         write("gifts: took {!r} as {} for story {}".format(data.get("name"), item_id, story_id))
         screen.say(app, t(TAKEN_TEXT, name=data.get("name")))

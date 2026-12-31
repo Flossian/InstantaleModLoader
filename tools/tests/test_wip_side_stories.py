@@ -17,6 +17,7 @@ import os
 import random
 import shutil
 import sys
+import threading
 
 from modkit import BaseCtx, find_mod
 
@@ -187,6 +188,20 @@ check("片付いていれば章を終える", rules.settle(bucket, 102, lambda o
 check("終えた章の依頼が消えていても変えない", not rules.settle(bucket, 102, lambda one: None))
 check("終えた章の依頼が片付いていなければ、その章に戻る", rules.settle(bucket, 102, lambda one: "incomplete")
       and rules.current(story) == 0 and story["chapters"][0]["quest"] == "50")
+for index in range(5):
+    story["chapters"][index].update(quest=str(50 + index), made=102)
+    rules.finish(story, index, 102)
+bucket["draft"] = dict(copy.deepcopy(story), theme="home")
+rules.start(bucket, 102)
+for _ in range(2):                                  # 2回目の読み取りで、戻した物語をやめた扱いにしない
+    rules.rewind(bucket, 102)
+    rules.settle(bucket, 102, lambda one: "incomplete" if one.get("quest") == "54" else "completed")
+check("終えた日の、終える前のセーブなら、その物語の続きに戻り、後から始めた物語は無くなる",
+      [(one["id"], one["status"], rules.current(one)) for one in bucket["stories"]] == [("1", rules.ACTIVE, 4)], bucket["stories"])
+story.update(taken=1, taken_day=102, taken_id="item_30")
+check("受け取った品の番号まで進んだセーブでは、受け取ったまま", not rules.untake(bucket, 31) and not rules.untake(bucket, None)
+      and story["taken"] == 1)
+check("受け取る前のセーブなら、また選べる", rules.untake(bucket, 30) and not {"taken", "taken_day", "taken_id"} & set(story))
 
 
 # ================================================================ 流れ（本体）
@@ -308,7 +323,7 @@ items.made_item = lambda _entry, result, _args, _kwargs: result[0]
 items.to_dict = lambda item: json.loads(json.dumps({k: v for k, v in item.__dict__.items() if k != "id"}))
 OFFERS = []
 choices.provide = lambda ctx, screen, offer=None, **kw: OFFERS.__setitem__(slice(None), [offer]) if offer else None
-BUSY, READY, NOTIFIED, BOARD = [], [True], [], {}
+BUSY, READY, NOTIFIED, BOARD, ENDING, ARRIVED = [], [True], [], {}, [], threading.Event()
 hudicons.notify = lambda key, on=True, playthrough=None: NOTIFIED.append(playthrough)
 hudicons.add = lambda ctx, key, on_press, **kw: None
 quest_generation.on_board = lambda owner, ctx, plan, write=None: (quest_generation.install(ctx, write), BOARD.update(plan=plan))
@@ -484,11 +499,18 @@ for index, area in enumerate(route):
     check("{}章の依頼の題と難易度は、両方の格納先に書く".format(index + 1), quest.quest_title == "題{}".format(index + 1)
           and quest.difficulty == app.save_data_dict["quests"][quest_id]["difficulty"] == 19 + index)
     app.world.days_elapsed += 5
-    complete(app, quest_id, "相手を退けた{}。".format(index + 1), meanwhile=(lambda: model("1")) if index in (1, 4) else None)
+    REPLY["during"] = (lambda: ARRIVED.wait(10)) if index == 4 else None     # 旅の証は、帰り着くまでできない
+    complete(app, quest_id, "相手を退けた{}。".format(index + 1), meanwhile=(lambda: ENDING.__setitem__(slice(None), [model("1")["page"]["scenes"][-1]]))
+             if index in (1, 4) else None)
     check("{}章が終わり、知らせと結末が残る（帰る途中で画面を開いても）".format(index + 1),
           "「titleの文」の{}章を終えた。".format(index + 1) in app.texts[-3:]
           and bucket_of(module, app)["stories"][0]["chapters"][index].get("result") == "相手を退けた{}。".format(index + 1),
           app.texts[-3:])
+    if index == 4:
+        ARRIVED.set()
+        module._store()["worker"].jobs.join()
+        check("帰る途中で画面を開いても、旅の証は用意中と出て、問い合わせは1回だけ", ENDING[0]["making"] and not ENDING[0]["gifts"]
+              and [one[0] for one in ASKED].count("mod_side_story_gifts") == 1, ENDING)
     if index == 0:
         check("片付けると、分かったことと次の街が出る", app.texts[-3:-1] == ["「titleの文」の1章を終えた。", "分かったこと: 1章のfound"]
               and app.texts[-1].startswith("次の章は、" + dict(TOWNS)[route[1]]), app.texts)
@@ -540,6 +562,7 @@ app.world.days_elapsed = 107
 page = model("1")
 check("前の日のセーブでは、その日の章まで戻る", page["page"]["at"] == 2 and "gifts" not in bucket_of(module, app)["stories"][0], page)
 app.world.days_elapsed, app.world.quests = 125, quests
+SETTLED = loads._settled_store()["hooks"][module.OWNER]["fn"]
 load_target = next(key for key in CTX.hooks if "load" in key.lower())
 CTX.hook(load_target)(lambda *a, **k: None, app)
 READY[0] = False
@@ -548,6 +571,52 @@ check("保存せずに元のセーブを開き直せば、控えは元のまま"
 check("ロードの途中は、依頼が揃っていなくても章を戻さない", (app.world.quests.clear(), model("1"))[1]["page"]["at"] == 6)
 READY[0] = True
 check("終えた章の依頼が消えていても、物語は終わったまま", model("1")["page"]["at"] == 6)
+
+taken_id = bucket_of(module, app)["stories"][0]["taken_id"]
+number = int(taken_id.rpartition("_")[2])
+app.save_data_dict["index"] = {"item": number + 1}        # 手元の番号は、ゲームが読み込むときに進めてしまう
+SAVED = {"index": {"item": number + 1}}
+module.saves.read_save, read_save = (lambda _world: SAVED), module.saves.read_save
+SETTLED(Obj(app=app))
+check("受け取った後のセーブを開いても、受け取ったまま", model("1")["page"]["scenes"][-1]["taken"] == 1)
+SAVED["index"]["item"] = number
+SETTLED(Obj(app=app))
+check("同じ日の、受け取る前のセーブを開くと、また選べる", model("1")["page"]["scenes"][-1]["taken"] is None
+      and len(model("1")["page"]["scenes"][-1]["gifts"]) == 3)
+module.saves.read_save = read_save
+
+print("[流れ] 世界を開き直す・ギルドの無い街")
+module, ctx, app = fresh()
+do(module, "create", rules.SELF, "")
+do(module, "begin")
+open_board(app)
+DURING = []
+CTX.hook(loads.TARGETS[loads.WORLD])(lambda *_a, **_k: DURING.append(quest_bands.fixed(app)), Obj(), {}, app)
+check("世界を組み立てる間は、前の世界の難易度を渡さない", DURING == [{}], DURING)
+loads._settled_store()["hooks"][module.OWNER]["fn"](Obj(app=app))
+check("開き終わると、また渡す", quest_bands.fixed(app) == {"50": 19}, quest_bands.fixed(app))
+complete(app, "50")
+chapter = bucket_of(module, app)["stories"][0]["chapters"][1]
+home, other = chapter["area"], next(key for key, _name in TOWNS if key != chapter["area"])
+go(app, other)
+check("章の街でなければ、貼り出さない", BOARD["plan"](app) is None)
+facilities = app.world.areas[home].nodes["0"].facilities
+facilities.clear()
+check("まだ施設の無い街は、着くまで待つ", BOARD["plan"](app) is None)
+facilities["99"] = Obj(id="99", name="宿", facility_type="inn", owner=None)
+check("ギルドが無いと分かった街の章は、ほかの街へ案内する", model("1")["page"]["scenes"][2]["rows"][-1][1]
+      == "ほかの街の冒険者ギルドで掲示板を開くと、この章の依頼が貼り出される。", model("1")["page"]["scenes"][2])
+check("ほかの街の掲示板に貼り出し、その街を案内する", open_board(app) and "{0}の「{0}ギルド」の掲示板に".format(dict(TOWNS)[other])
+      in model("1")["page"]["scenes"][2]["rows"][-1][1], model("1")["page"]["scenes"][2])
+do(module, "leave", "1")
+for _ in range(5):
+    do(module, "create", rules.SELF, "")
+    if home in [one["area"] for one in bucket_of(module, app)["draft"]["chapters"]]:
+        check("ギルドの無い街は、めぐる街に選ばない", False, home)
+        break
+else:
+    check("ギルドの無い街は、めぐる街に選ばない", True)
+check("エラーなし", not ctx.errors, ctx.errors)
 
 print("[流れ] やめる")
 module, ctx, app = fresh()

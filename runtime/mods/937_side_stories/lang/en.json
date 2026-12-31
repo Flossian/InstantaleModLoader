@@ -11,6 +11,7 @@
   "噂": "Rumor",
   "{town}の「{guild}」": "\"{guild}\" in {town}",
   "{town}の冒険者ギルド": "the adventurers' guild in {town}",
+  "ほかの街の冒険者ギルド": "the adventurers' guild in any other town",
   "{guild}で掲示板を開くと、この章の依頼が貼り出される。": "Open the board at {guild} and this chapter's quest will be posted.",
   "{guild}の掲示板に、この章の依頼が貼り出されている。": "This chapter's quest is posted on the board at {guild}.",
   "「{title}」{number}章の依頼が貼り出されている。": "The quest for chapter {number} of \"{title}\" is posted.",
