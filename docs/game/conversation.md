@@ -119,6 +119,8 @@ llm_manager:conversation_facilitator_after_retrieval(..., retrieved_knowledge)
 ### 書き込まれるデータ
 
 会話の終わりに `conversation_resolver` が呼ばれ、NPC の2つの項目に書き込まれる。
+要約は主人公の `current_log` にも、`<会話: プレイヤーと（名前）>` で始まる1件として追加される。
+依頼中の会話では、要約はどちらの `current_log` にも入らず、`app.quest_log` に `["<会話: プレイヤーと（名前）>（要約）"]` として追加される（VERIFICATION.md [§3.189](../verification/3.189.md)）。
 
 | 項目 | 内容 |
 | --- | --- |

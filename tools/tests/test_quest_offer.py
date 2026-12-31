@@ -41,7 +41,7 @@ if RUNTIME_DIR not in sys.path:
 import instantale_modloader as ml                      # noqa: E402
 from instantale_modloader import quest_generation  # noqa: E402
 from instantale_modloader import ui as mlui            # noqa: E402
-from instantale_modloader import gates, modnpc         # noqa: E402
+from instantale_modloader import gates, modnpc, talks  # noqa: E402
 
 
 MOD = find_entry("_quest_from_conversation")
@@ -1844,6 +1844,12 @@ try:
     check("_after_retrieval にも足す", "早かったとは言わない" in rule, rule)
     other = client_part(body_of(ctx, app, "63"))
     check("別の依頼人はそのまま", "人の依頼" in other and QUIET in other, other)
+    talks.declare_unnoticed("様子見の MOD", ctx, lambda app: True)
+    finish_talk(ctx, app, "62")
+    talks.declare_unnoticed("様子見の MOD", ctx, lambda app: False)
+    part = client_part(body_of(ctx, app, "62"))
+    check("様子を見ただけで閉じても、戻って最初の会話のまま", QUIET not in part
+          and "依頼「水門の点検」を片付け" in opening_of(ctx, app, "62"), part)
     finish_talk(ctx, app, "62")
     part = client_part(body_of(ctx, app, "62"))
     check("話し終えたら元に戻る", "水門の点検" in part and QUIET in part, part)

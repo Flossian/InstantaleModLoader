@@ -1748,7 +1748,8 @@ def apply(ctx):
             app = call.app
             if app is not None:
                 remember_talk(app)
-                forget_return_for(app, call.partner or state["npc_id"])
+                if not talks.unnoticed(app):        # 様子を見られていただけの相手とは、まだ話していない
+                    forget_return_for(app, call.partner or state["npc_id"])
         except Exception:
             ctx.log_exc("quest offer: cannot remember the talk")
         state["npc_id"] = None

@@ -31,6 +31,20 @@ talks.on(owner, ctx, (talks.FINISH,), before=fn, after=fn, always=True) # 会話
 - `modnpc` の `on["conversation_start"]` / `["conversation_end"]`（[§5.7](modnpc.md)）は、登録した NPC ごとに1回呼び出される別のコールバックで、`talks` とは関係しない
 
 ローダのラッパーは、最初に登録した MOD の適用時に追加される。
+
+### 相手がまだ主人公に気づいていない会話
+
+離れた所から様子を見ているだけの会話も、ゲームの処理では普通の会話として始まり、終わる。
+「依頼から戻って最初の会話」のように、相手と話したことを数える MOD は、そのような会話を `talks.unnoticed(app)` で除外する。
+
+```python
+talks.declare_unnoticed(owner, ctx, fn)   # 会話を作る側（apply() の中）。fn(app) -> 真偽
+talks.unnoticed(app)                      # 数える側。True なら、相手はまだ気づいていない
+```
+
+- `FINISH` の `before` の中でも使用できる。`after` では会話の履歴が消去されているので、`before` で取得する
+- 登録が無い場合は False を返す。`fn` が例外を送出した場合は False として扱う
+
 検査は `test_window_c4.py`。
 
 ## 3.3.16 会話の要約リクエストに判定を追加する（`talk_summary`）

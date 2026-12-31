@@ -11,6 +11,7 @@
   talks 包み   … 4つの種類が別々の関数を包む
   talks 相手   … call.partner は orig の前の in_conversation（orig の中で下りても）。真偽値は None
   talks 引数   … call.choice_text は TURN / END で引数から、FINISH は None。app はマネージャから、無ければ find_app
+  talks 申告   … 誰かが真と答えれば真。投げた登録と用済みの ctx の登録は数えない
   寿命         … off で下げた登録・用済みの ctx の登録は呼ばない。知らない種類は断る
 """
 import os
@@ -293,6 +294,29 @@ def talks_partner():
     check("持ち主の一覧にも出ない", talks.owners(talks.FINISH) == ["300"], talks.owners(talks.FINISH))
 
 
+def talks_unnoticed():
+    print("talks の、相手がまだ気づいていない会話の申告")
+    ctx, app = Ctx(), App("npc_7")
+    talks.reset()
+    check("誰も申告していなければ偽", talks.unnoticed(app) is False)
+    seen = []
+    talks.declare_unnoticed("A", ctx, lambda app: seen.append(app))
+    check("app を渡して聞き、None は偽", talks.unnoticed(app) is False and seen == [app], seen)
+
+    def broken(app):
+        raise RuntimeError("broken")
+    talks.declare_unnoticed("B", ctx, broken)
+    check("投げた登録は偽", talks.unnoticed(app) is False)
+    talks.declare_unnoticed("C", ctx, lambda app: True)
+    check("誰かが真なら真", talks.unnoticed(app) is True)
+    talks.declare_unnoticed("C", ctx, lambda app: False)
+    check("同じ持ち主の登録は差し替える", talks.unnoticed(app) is False)
+    old = Ctx()
+    old.dead = True
+    talks.declare_unnoticed("old", old, lambda app: True)
+    check("用済みの ctx の登録は聞かない", talks.unnoticed(app) is False)
+
+
 def talks_always():
     print("talks の always")
     gates.reset_all()
@@ -321,6 +345,7 @@ def main():
     stays_order()
     talks_wrapping()
     talks_partner()
+    talks_unnoticed()
     talks_always()
     gates.reset_all()
     stays.reset()

@@ -30,6 +30,20 @@ The arguments `enter` / `leave` can also be used. The registration rules and the
 - `on["conversation_start"]` / `["conversation_end"]` of `modnpc` ([§5.7](modnpc.md)) are separate callbacks called once per registered NPC, and are unrelated to `talks`
 
 The loader's wrapper is added when the first MOD to register is applied.
+
+### Conversations in which the partner has not noticed the player yet
+
+A conversation in which the player only watches from a distance also starts and ends as an ordinary conversation in the game's processing.
+A MOD that counts having talked to the partner, such as "the first conversation after returning from a quest", excludes such conversations with `talks.unnoticed(app)`.
+
+```python
+talks.declare_unnoticed(owner, ctx, fn)   # the side that creates the conversation (inside apply()). fn(app) -> bool
+talks.unnoticed(app)                      # the side that counts. True means the partner has not noticed the player yet
+```
+
+- It can also be used in the `before` of `FINISH`. The conversation history has been cleared by the time of `after`, so get it in `before`
+- It returns False when nothing is registered. If `fn` raises an exception, it is treated as False
+
 The test is `test_window_c4.py`.
 
 ## 3.3.16 Adding judgments to the conversation summary request (`talk_summary`)
@@ -100,4 +114,4 @@ talk_affinity.included(app, npc_id)          # side that changes affinity. Wheth
 
 The test is `test_talk_affinity.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=eed558bfee 2:3.3.36=5ff46889e4 3:3.3.16=6638e10aec 4:3.3.8=47ffd059c3 -->
+<!-- ja-source: 0=da39a3ee5e 1=eed558bfee 2:3.3.36=6cb78dd2e5 3=9db4cc79fd 4:3.3.16=6638e10aec 5:3.3.8=47ffd059c3 -->

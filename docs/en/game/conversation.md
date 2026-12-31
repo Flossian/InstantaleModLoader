@@ -119,6 +119,8 @@ The two functions used for conversations on quests (`*_in_quest`) do not.
 ### Data that is written
 
 At the end of a conversation, `conversation_resolver` is called and two fields of the NPC are written.
+The summary is also added to the player character's `current_log`, as an entry beginning with `<会話: プレイヤーと(name)>`.
+For a conversation during a quest, the summary goes into neither `current_log`; it is added to `app.quest_log` as `["<会話: プレイヤーと(name)>(summary)"]` (VERIFICATION.md [§3.189](../../verification/3.189.md)).
 
 | Field | Contents |
 | --- | --- |
@@ -266,4 +268,4 @@ A battle started from free input during a conversation (`start_battle` of `maste
 
 If `start_battle` is removed from the answer and `finished` is set to true, no battle starts, and `FreeInputStart` runs `ConversationEndManager` and closes the conversation.
 
-<!-- ja-source: 0=da39a3ee5e 1=c6ca90c181 2:2.5=49c26a4527 3=cbadcbd340 4=459ec7d214 5=930f8606a5 6=8b384e1326 7=5e8a6484d7 8=c807a9c987 9:2.24=f3ee13db24 10=1f589d7ca7 11=ea7b43caac 12:2.25=fd59ca4de6 13=39003a4a9a 14=9f71c4051d 15=e2267664e5 16=63dc378ee2 17=5484965da8 18:2.25.1=a4294a30df 19:2.25.2=598dd77705 20:2.26=f16f5ad9ef -->
+<!-- ja-source: 0=da39a3ee5e 1=c6ca90c181 2:2.5=49c26a4527 3=cbadcbd340 4=459ec7d214 5=930f8606a5 6=8b384e1326 7=5e8a6484d7 8=c807a9c987 9:2.24=f3ee13db24 10=1f589d7ca7 11=ea7b43caac 12:2.25=fd59ca4de6 13=39003a4a9a 14=fe1c91cb7d 15=e2267664e5 16=63dc378ee2 17=5484965da8 18:2.25.1=a4294a30df 19:2.25.2=598dd77705 20:2.26=f16f5ad9ef -->

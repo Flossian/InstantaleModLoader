@@ -34,8 +34,18 @@
 - `ConversationEndManager` 自身が持つ相手（`__init__` の `in_conversation_id`）は読まない（属性の名前を測っていない）
 
 切った MOD の登録は、登録した ctx が用済みになった時点で呼ばれなくなる（`gates.alive`）。
+
+相手がまだ主人公に気づいていない会話（離れた所から様子を見ているだけ）を作る MOD と、
+「戻って最初の会話」のように、相手と会ったことを数える MOD は、次の口で仲介する。
+
+    会話を作る側（apply() の中）   talks.declare_unnoticed(owner, ctx, fn)   # fn(app) -> 真偽
+    数える側                       talks.unnoticed(app)                      # 真なら、会ったことに数えない
+
+`FINISH` の `before` の中でも聞ける（会話の履歴がまだ残っている）。`fn` が投げた例外は握り、偽とみなす（`errors`）。
 """
-from . import frames, gates
+import sys
+
+from . import frames, gates, state, window_call, window_entries, window_put
 
 TURN = "turn"
 TURN_IN_QUEST = "turn_in_quest"
@@ -55,6 +65,8 @@ LABELS = {
     END: "ConversationEndManager.execute",
     FINISH: "ConversationEndManager.finish_conversation",
 }
+
+STORE_ATTR = "_instantale_talks_unnoticed"
 
 GATES = {kind: gates.Gate("talks." + kind, TARGETS[kind], "_instantale_talks_" + kind)
          for kind in KINDS}
@@ -96,6 +108,23 @@ def reset():
     """全部忘れる（検査用）。"""
     for gate in GATES.values():
         gate.reset()
+    if hasattr(sys, STORE_ATTR):
+        delattr(sys, STORE_ATTR)
+
+
+def _store():
+    return state.process_store(STORE_ATTR, {"providers": {}, "errors": []})
+
+
+def declare_unnoticed(owner, ctx, fn):
+    """相手がまだ主人公に気づいていない会話かを答える関数 `fn(app)` を登録する。同じ持ち主の登録は差し替える。"""
+    window_put(_store()["providers"], owner, (ctx, fn))
+
+
+def unnoticed(app):
+    """今の会話の相手が、まだ主人公に気づいていないか。誰も申告していなければ偽。"""
+    store = _store()
+    return any(window_call(store, owner, fn, app)[1] for owner, (_ctx, fn) in window_entries(store["providers"]))
 
 
 def partner_of(app):
