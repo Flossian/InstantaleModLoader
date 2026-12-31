@@ -125,6 +125,22 @@ ASK = (
     "- opening は始める前に見せる。chapter1 の街に居る{name}の目の前で起きる出来事を1つ、場所と人を挙げて具体的に書く\n"
     "- quest_title は依頼の題だけを書く\n"
     "answer と opening は{l}字、situation・found・ending は{m}字、foe は{s}字まで。\n")
+#: 物語ごとに抽選する決まり。決めないと、主人公の経歴と LLM の癖に寄って、どの物語も似る。
+#: 題材を書いた物語には付けない（書かれた物や相手と食い違う）。どの世界観でも通じる語だけを置く。
+THINGS = ("布や衣服", "紙に書かれた物や本", "仕事に使う道具", "食べ物や飲み物、またはその器", "楽器や音の出る物",
+          "石や種や骨など、自然の物", "子どもの遊び道具", "明かりや火に使う物", "看板や標識", "乗り物の部品")
+EVENTS = ("借りと返済", "取り違え", "約束の破棄", "事故とその後始末", "相続や譲り渡し", "作り物や技の盗用",
+          "病や飢えのときの選択", "出産や養子", "境界や水や土地の取り合い", "祭りや催しの日の失敗")
+POSTS = ("店や宿の主", "職人や技師の親方", "治療や薬を扱う者", "教える立場の者", "荷や人を運ぶ者の元締め", "畑や採取場の持ち主",
+         "記録や鍵を預かる者", "芸や語りで知られる者", "街の世話役", "旅の商人")
+FOES = ("その土地に棲む危険な生き物の群れ", "番をする仕掛け、または番をする生き物", "黒幕とは関わりの無い賊",
+        "昔のことを恨み、我を忘れた住民", "黒幕に雇われた腕の立つ者", "同じ物を欲しがる別の一味", "事故や異変で凶暴になったもの")
+#: 書かないと、黒幕の護衛や刺客が最後の敵になることがある。
+LAST_FOE = "黒幕自身"
+DRAWN = "\n今回の物語の決まり:\n- key は、{thing}を1つ\n"
+#: 自分の物語だけに足す（世界の物語は、題材ごとの問いと黒幕で散る）。
+DRAWN_SELF = "- answer は、{{name}}の経歴に書かれていない時期の、「{event}」にまつわる出来事にする\n- villain の今の立場は、{post}\n"
+DRAWN_FOE = "- chapter{} の foe は、{}\n"
 #: (題, 長い欄, 中くらいの欄, 短い欄) の字数。英語は同じ内容で2倍半ほどになる。
 LENGTHS = {"ja": (12, 120, 100, 60), "en": (40, 300, 250, 150)}
 #: LLM に書かせる欄の並び（章は `chapter1`〜`chapter5`）。
@@ -197,6 +213,15 @@ def pick_theme(rng, kind, used):
     return rng.choice([key for key in keys if used.count(key) == least])
 
 
+def draw(rng, kind):
+    """筋を書かせる文の最後に足す、今回だけの決まり。最後の章の敵はいつも黒幕。"""
+    foes = rng.sample(FOES, CHAPTERS - 1) + [LAST_FOE]
+    text = DRAWN.format(thing=rng.choice(THINGS))
+    if kind == SELF:
+        text += DRAWN_SELF.format(event=rng.choice(EVENTS), post=rng.choice(POSTS))
+    return text + "".join(DRAWN_FOE.format(i + 1, foe) for i, foe in enumerate(foes))
+
+
 def story_prompt(rng, kind, theme, wish, lengths, lang, hero, world, towns):
     """筋を書かせる文。`hero` は `{"name", "profile", "personality"}`、`towns` は章の順の `[(街の名前, 紹介)]`。"""
     name = hero["name"]
@@ -215,6 +240,8 @@ def story_prompt(rng, kind, theme, wish, lengths, lang, hero, world, towns):
         who=WHO[kind], key=KEYS[kind], ending=ENDINGS[kind],
         chapters="".join("- chapter{} {}: {}\n".format(i + 1, towns[i][0], roles[i]) for i in range(CHAPTERS)),
         t=lengths[0], l=lengths[1], m=lengths[2], s=lengths[3])
+    if not wish:
+        text += draw(rng, kind)
     # 題材の文と主人公の名前は最後に埋める（書かれた波括弧を書式として読まない）
     return text.replace("{theme}", title).replace("{name}", name)
 

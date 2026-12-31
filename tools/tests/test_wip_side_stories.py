@@ -93,6 +93,21 @@ for kind in rules.THEMES:
         rest = text.replace(hero["name"], "").replace(hero["profile"], "")
         if "{" in rest or "}" in rest or not all(name in text for _id, name in TOWNS) or len(rules.THEMES[kind][theme][4]) != 5:
             check("題材 {} のプロンプトに埋め残しが無い".format(theme), False, rest)
+seen = set()
+for seed in range(60):
+    drawn = rules.draw(random.Random(seed), rules.SELF)
+    seen.update(one for one in rules.THINGS + rules.EVENTS + rules.POSTS + rules.FOES if one in drawn)
+    check("敵の型は1〜4章で重ならず、5章は黒幕", sum(one in drawn for one in rules.FOES) == 4 and "chapter5 の foe は、黒幕自身" in drawn) \
+        if seed == 0 else None
+check("抽選の語はどれも出る", seen == set(rules.THINGS + rules.EVENTS + rules.POSTS + rules.FOES))
+text = rules.story_prompt(rng, rules.SELF, "kin", "", LENGTHS, "ja", hero, "霧の世界", towns)
+check("自分の物語は、物・出来事・立場・敵の型を抽選して最後に足す", "今回の物語の決まり" in text
+      and "- answer は、{}の経歴".format(hero["name"]) in text and "villain の今の立場は" in text and "- chapter4 の foe は" in text)
+text = rules.story_prompt(rng, rules.WORLD, "war", "", LENGTHS, "ja", hero, "霧の世界", towns)
+check("世界の物語は、物と敵の型だけ", "- key は、" in text and "- chapter1 の foe は" in text
+      and "経歴に書かれていない" not in text and "今の立場" not in text)
+check("題材を書いた物語には、抽選を足さない", all("今回の物語の決まり" not in rules.story_prompt(
+    rng, kind, "", "竜を倒す", LENGTHS, "ja", hero, "霧の世界", towns) for kind in rules.THEMES))
 text = rules.story_prompt(rng, rules.SELF, "", "{妹}を探す", LENGTHS, "ja", hero, "霧の世界", towns)
 check("書いた題材が、波括弧ごとそのまま入る", "題材: {妹}を探す\n" in text and "性格: 静か" in text, text)
 text = rules.story_prompt(rng, rules.WORLD, "war", "", rules.LENGTHS["en"], "en", hero, "霧の世界", towns[:1] * 5)
