@@ -231,6 +231,7 @@ BANDS = (
         "413_quest_outfit_portraits",
         "414_quest_dungeon_route",
         "415_party_click_menu",
+        "416_npc_status",
     )),
 )
 

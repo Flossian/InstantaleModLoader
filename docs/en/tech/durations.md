@@ -98,6 +98,23 @@ Text in a language with no matching format in the table (such as Traditional Chi
 
 The wrappers of probes (200s) are applied outside the common hook, so they can record the days before they are changed.
 
+## 3.3.53 Turning elapsed days into a date (`dates`)
+
+The game only has the number of elapsed days; the start of the year, the days in each month and the format are in the settings of `345_`.
+A MOD that shows the date of a record or the like gets the calendar date with this function.
+
+```python
+dates.provide(owner, ctx, fn)       # inside apply() of the MOD that has the calendar. fn(app, elapsed days) -> the date text / None
+dates.text(app, 472)                # the date text. None if no MOD has a calendar
+```
+
+- The returned text does not include a heading such as `Date:`
+- What to show when it is None (such as the number of days as is) is up to the caller
+- If there are several registrations, they are called from the newest, and the first non-empty text is returned
+- If `fn` raises an exception, processing continues as if that registration did not exist
+
+The tests are `test_companions_dates.py` (registration) and `test_date_display.py` (the text of `345_`).
+
 ## 5.6 The in-game date (`ui.game_day`)
 
 ```python
@@ -113,4 +130,4 @@ Before the world is built (`before` of `loads`), `app.world` is still the previo
 Get the date of the save being loaded by passing the save dict: `ui.save_day(call.save_data)`.
 A MOD that keeps dated records in its own file removes the records later than this date (for when a save with an earlier date is loaded).
 
-<!-- ja-source: 0=da39a3ee5e 1=572da8bd73 2:3.3.2=5a1a644c66 3:3.3.3=e580d10685 4=efedeb74ad 5=b2fb55caac 6=d89e1217f5 7=0bec94ec3c 8:5.6=7108d1dee6 -->
+<!-- ja-source: 0=da39a3ee5e 1=572da8bd73 2:3.3.2=5a1a644c66 3:3.3.3=e580d10685 4=efedeb74ad 5=b2fb55caac 6=d89e1217f5 7=0bec94ec3c 8:3.3.53=4d99bb1f21 9:5.6=7108d1dee6 -->

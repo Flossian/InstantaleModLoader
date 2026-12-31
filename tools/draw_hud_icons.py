@@ -343,6 +343,30 @@ def notebook():
     return p
 
 
+def party():
+    """`416_npc_status` の行（並んだ2人の胸像。奥が銀の髪に青い服、手前が金の髪に赤い服）。"""
+    p = Paint()
+    ink = (36, 28, 38)
+    skin = dict(light=(236, 190, 152), dark=(172, 118, 98), rim=(248, 216, 180), shade=(130, 86, 78), ink=ink, ink_w=0.7)
+
+    def bust(cx, top, cloth, hair):
+        p.poly([(cx - 3.4, top + 12.6), (cx + 3.4, top + 12.6), (cx + 8.2, top + 16), (cx + 9, top + 21), (cx + 9, 30.4),
+                (cx - 9, 30.4), (cx - 9, top + 21), (cx - 8.2, top + 16)], ink=ink, **cloth)
+        p.poly([(cx - 2.2, top + 11), (cx + 2.2, top + 11), (cx, top + 16.4)], **skin)
+        p.ell(cx, top + 7.2, 5.4, 6.2, **skin)
+        p.poly([(cx - 6.4, top + 9), (cx - 6.2, top + 3.4), (cx - 3, top + 0.2), (cx + 2.6, top), (cx + 6, top + 3.2),
+                (cx + 6.4, top + 9), (cx + 4.4, top + 8), (cx + 3.6, top + 4.8), (cx - 1, top + 5.6), (cx - 4.2, top + 5),
+                (cx - 4.6, top + 8.4)], **hair)
+        for x in (cx - 2.1, cx + 2.1):
+            p.line([(x, top + 7.6), (x, top + 8.6)], 1.1, (58, 40, 48), (58, 40, 48))
+
+    bust(21.8, 1.6, dict(light=(104, 134, 180), dark=(54, 72, 116), rim=(148, 176, 212), shade=(40, 52, 88)),
+         dict(light=(190, 196, 212), dark=(116, 122, 148), rim=(226, 230, 238), shade=(84, 88, 114)))
+    bust(10.2, 7.4, dict(light=(190, 76, 68), dark=(116, 42, 50), rim=(224, 122, 98), shade=(82, 30, 42)),
+         dict(light=(236, 194, 104), dark=(170, 118, 56), rim=(250, 226, 154), shade=(124, 80, 46)))
+    return p
+
+
 def _mod(folder, name):
     return os.path.join(ROOT, "runtime", "mods", folder, name)
 
@@ -360,6 +384,7 @@ ICONS = (
     (_asset("holdings"), house, 13, False),
     (_mod("317_reputation", "icon_laurel"), laurel, 17, False),
     (_mod("350_body_augmentation", "icon_augment"), augment, 19, False),
+    (_mod("416_npc_status", "icon_party"), party, 29, False),
     (_mod("902_city_case", "icon_notebook"), notebook, 23, False),
 )
 

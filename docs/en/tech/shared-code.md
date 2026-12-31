@@ -69,12 +69,14 @@ Showing things on screen:
 | The ability scores panel | `status_text` | [§3.3.38](hud.md#3338-rewriting-the-ability-score-panel-status_text) |
 | Entries added to the boxes of the character panel | `sheet_text` | [§3.3.43](hud.md#3343-entries-in-the-boxes-of-the-character-panel-sheet_text) |
 | The state of a shop (how the shopkeeper responds, restocking, items that cannot be sold to it) | `shop_info` | [§3.3.44](shops.md#3344-passing-shop-information-to-the-trading-screen-shop_info) |
+| Opening a companion screen (status, transferring items) from another MOD | `companions` | [§3.3.52](panels.md#3352-opening-a-companion-screen-from-another-mod-companions) |
 
 Numbers and rules:
 
 | What is shared | API | Section |
 |---|---|---|
 | The length of a period / the days that advance | `durations` | [§3.3.2](durations.md#332-durations-the-game-decides-durations) / [§3.3.3](durations.md#333-passage-of-days-and-processing-before-and-after-it) |
+| Turning elapsed days into a calendar date | `dates` | [§3.3.53](durations.md#3353-turning-elapsed-days-into-a-date-dates) |
 | Amounts the game decides, such as the inn price / item prices | `prices` | [§3.3.4](prices.md#334-inn-prices-inn_room-of-prices) / [§5.9](prices.md#59-item-prices-prices) |
 | Each character's equipment attack and defense, and enemy strength | `combat` | [§3.3.5](combat.md#335-equipment-values-and-enemy-multipliers-combat) |
 | The cap up to which an item's value and the difficulty affect numbers | `value_limits` | [§3.3.26](combat.md#3326-the-cap-on-value-and-difficulty-value_limits) |
@@ -202,6 +204,7 @@ Characters, items, images, music, and language:
 | Create an NPC, register it in the area's list of adventurers (`adventurer_npcs`), change its location | `npcs.make_npc` / `enroll` / `set_location` / `save_stores` | GAME.md [§2.23](../game/npc.md#223-creating-an-npc) / [§2.32](../game/world-save.md#232-after-the-protagonist-dies-you-can-create-a-new-one-in-the-same-world) |
 | Affinity | `npcs.affinity_value` / `affinity_of` / `set_affinity` | GAME.md [§2.25](../game/conversation.md#225-conversation-memory-current_log--relationship--life_log) |
 | Whether a character is dead, the life record, the affinity entry | `npcs.is_dead` / `life_log` / `life_log_text` / `player_row` | [§5.15](game-data.md#515-getting-character-information-instantale_modloadernpcs) |
+| HP and the names of current status effects | `npcs.hit_points` / `status_names` | [§5.15](game-data.md#515-getting-character-information-instantale_modloadernpcs) |
 | Items a character has equipped | `equipment.worn` | [§3.3.6](equipment.md) |
 | Equipped items to leave out of an inventory list | `equipment.worn_ids` | [§3.3.6](equipment.md) |
 | Where tracks are stored, and identifying battle tracks | `sounds` | [§5.10](game-data.md#510-bgm-instantale_modloadersounds) |
@@ -311,4 +314,4 @@ In particular, changing the output of `state.world_filename()` makes every MOD u
 Only when converting the key to characters usable in a file name changes it does it append a hash computed from the key (to distinguish `"a/b"` from `"a\b"`).
 The test is `test_state.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=9312fa5aae 4=611b42e01a 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.2.3=9f62521801 2=b844aa4f9d 3=b1341dcb86 4=e9e2bc63ec 5=34a76370ed 6=a17dbde2bc 7=7c462efa68 8=0c6026f1e1 9=d749025a6a 10=263215f7b0 11=022a501cd8 -->

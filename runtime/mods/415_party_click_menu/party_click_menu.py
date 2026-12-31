@@ -5,6 +5,7 @@
 
 1. 仲間のカードの押下（`process_party_member_choice`）で、いきなり会話を始めずにメニューを出す
 2. 「話しかける」は、ゲームの処理をそのまま呼び直す
+   「ステータスを見る」は、その画面を持つ MOD があるときだけ出し、窓口 `companions` で開く
 3. 「様子を見る」は、第一声のプロンプトを様子の描写に替えて会話を始める。
    `DESCRIBE` が偽なら AI に聞かず、決まった1行を第一声の代わりに返す。
    会話が始まったら、履歴の最初の2件を「様子を見る」行動と、（）で囲んだ描写に書き換える
@@ -19,7 +20,7 @@
 import time
 import types
 
-from instantale_modloader import (choices, expressions, frames, i18n, llm, outfits, panels, prompts, state as loader_state,
+from instantale_modloader import (choices, companions, expressions, frames, i18n, llm, outfits, panels, prompts, state as loader_state,
                                   talks, text_filters, ui)
 
 from . import menu, watching
@@ -59,16 +60,11 @@ def _store():
                                                    "speaking": False})
 
 
-def in_battle(app):
-    """戦闘中か。敵の居ない戦闘のフラグ（残ったもの）は数えない。"""
-    return ui.battle_on_screen(app) or bool(ui.battle_flags(app) and getattr(app, "current_enemy_dict", None))
-
-
 def blocked(app, npc_id, windows=True):
     """この相手との会話を今は始められない理由。始められれば None。`windows` が偽なら、開いているウィンドウは見ない。"""
     if not npc_id or npc_id == ui.PLAYER_ID or ui.character_of(app, npc_id) is None:
         return "not a companion"
-    if in_battle(app):
+    if ui.in_battle(app):
         return "in battle"
     if getattr(app, "in_conversation", None):
         return "in conversation"
@@ -118,9 +114,14 @@ def apply(ctx):
         portrait = outfits.resolve(portrait, app) or portrait
         opened = []
 
-        def choose(watch):
-            write("{}: {} {!r}".format("watch" if watch else "talk", npc_id, getattr(character, "name", None)))
+        def choose(what):
+            watch = what == menu.WATCH
+            write("{}: {} {!r}".format("sheet" if what == menu.STATUS_SHEET else "watch" if watch else "talk",
+                                       npc_id, getattr(character, "name", None)))
             window.close()
+            if what == menu.STATUS_SHEET:
+                companions.show(companions.STATUS, app, npc_id)
+                return
             # メニューを開いている間に、相手の方から声をかけてくる会話などが始まっていることがある。
             # 閉じたばかりのメニューが画面に残っているので、ウィンドウは見ない。
             why = blocked(app, npc_id, windows=False)
@@ -131,6 +132,7 @@ def apply(ctx):
 
         def opener(app, on_dismiss):
             view = menu.open_menu(app, character, portrait, choose, on_dismiss,
+                                  sheet=companions.available(companions.STATUS, app, npc_id),
                                   log_exc=lambda text: ctx.log_exc("party click menu: " + text))
             opened.append(view)
             return view

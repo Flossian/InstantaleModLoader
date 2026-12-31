@@ -27,7 +27,7 @@
 平常値は 10）。
 """
 
-from instantale_modloader import frames, i18n
+from instantale_modloader import frames, i18n, sheet_text
 
 t = i18n.translator(__file__)
 
@@ -167,31 +167,22 @@ HEALTH_HEADING = "健康状態:"
 #: 見出しと同じくゲームの訳の表で引く。
 HEALTH_FINE = "特に問題はない。"
 
-#: 部位の名前。並びはゲームが能力値へ倍率を掛ける順（`body_parts` の並び）。
-PART_NAMES = {"head": i18n.mark("頭"), "body": i18n.mark("胴体"), "arms": i18n.mark("腕"),
-              "legs": i18n.mark("脚"), "organs": i18n.mark("内臓"), "sanity": i18n.mark("精神")}
-
-#: 段階の言葉は部位の性質で3組に分ける。
-#: ゲームの `lost` は倍率がいちばん重いだけの段階で、欠損にも死亡にもならない。
-#: 治っても不自然でない言葉にしてある。
-PART_GROUPS = {"arms": "limb", "legs": "limb", "head": "vital", "body": "vital", "organs": "vital",
-               "sanity": "mind"}
-STAGE_NAMES = {
-    "limb": {"hurt": i18n.mark("軽傷"), "damaged": i18n.mark("重傷"), "disabled": i18n.mark("麻痺"),
-             "lost": i18n.mark("使用不能")},
-    "vital": {"hurt": i18n.mark("軽傷"), "damaged": i18n.mark("重傷"), "disabled": i18n.mark("重体"),
-              "lost": i18n.mark("危篤")},
-    "mind": {"hurt": i18n.mark("軽い不調"), "damaged": i18n.mark("重い不調"), "disabled": i18n.mark("衰弱"),
-             "lost": i18n.mark("錯乱")},
-}
+#: 部位・段階・能力値・属性の名前と、怪我の読み方はローダと共有する（`sheet_text`。TECH.md §3.3.43）。
+PART_NAMES = sheet_text.PART_NAMES
+PART_GROUPS = sheet_text.PART_GROUPS
+STAGE_NAMES = sheet_text.STAGE_NAMES
+ABILITY_NAMES = sheet_text.ABILITY_NAMES
+ELEMENT_NAMES = sheet_text.ELEMENT_NAMES
+injured_parts = sheet_text.injured_parts
+part_name = sheet_text.part_name
+stage_name = sheet_text.stage_name
+ability_name = sheet_text.ability_name
+element_name = sheet_text.element_name
 
 #: 段階の並びと、その段階になる怪我の重さ（`injury`）。
 STAGES = ("hurt", "damaged", "disabled", "lost")
 STAGE_AT = {"hurt": 10, "damaged": 30, "disabled": 60, "lost": 100}
 
-#: 能力値の名前。ゲーム自身の語なので MOD の表に入れず、画面にはゲームの訳の表で引いて出す（`ability_name`）。
-ABILITY_NAMES = {"strength": "筋力", "dexterity": "器用", "constitution": "耐久",
-                 "intelligence": "知力", "wisdom": "判断", "charisma": "魅力"}
 
 #: 部位と段階ごとに、ゲームが能力値へ掛ける倍率。
 _TWO = ((0.95,), (0.95, 0.85), (0.85, 0.75), (0.75, 0.75))
@@ -233,41 +224,6 @@ def _whole(value):
 
 def _rate_text(rate):
     return "×{:g}".format(rate)
-
-
-def injured_parts(body_parts):
-    """怪我のある部位 `[(部位, 段階, 怪我の重さ)]`。並びは `body_parts` のまま。
-
-    段階が `intact` の部位と、形の読めない部位は入れない。
-    """
-    if not isinstance(body_parts, dict):
-        return []
-    found = []
-    for part, info in body_parts.items():
-        stage = info.get("stage") if isinstance(info, dict) else getattr(info, "stage", None)
-        if not isinstance(stage, str) or not stage.strip() or stage == "intact":
-            continue
-        injury = info.get("injury") if isinstance(info, dict) else getattr(info, "injury", None)
-        found.append((str(part), stage, _whole(injury)))
-    return found
-
-
-def part_name(part):
-    """部位の表示名（今の言語）。表に無い部位はゲームの値のまま。"""
-    name = PART_NAMES.get(part)
-    return t(name) if name is not None else part
-
-
-def stage_name(part, stage):
-    """段階の表示名（今の言語）。表に無い部位・段階はゲームの値のまま。"""
-    name = STAGE_NAMES.get(PART_GROUPS.get(part), {}).get(stage)
-    return t(name) if name is not None else stage
-
-
-def ability_name(ability):
-    """能力値の表示名（ゲームの訳の表で引く）。表に無い能力値はゲームの値のまま。"""
-    name = ABILITY_NAMES.get(ability)
-    return i18n.game(name) if name is not None else ability
 
 
 #: 健康状態の欄に、見出しの下で入る行数。3行目は欄の下で落ちる（VERIFICATION.md §3.131）。
@@ -519,32 +475,12 @@ def trait_details(value, effect_texts=None):
     return found
 
 
-#: スキルの属性の英語の鍵（ゲームのデータに英語のまま入っていることがある。実機で `physical`）。
-#: `物理` と `魔法` はゲーム自身の語なので印を付けず、画面にはゲームの訳の表で引いて出す（`element_name`）。
-ELEMENT_NAMES = {"physical": "物理", "magical": "魔法", "magic": "魔法", "fire": i18n.mark("火"),
-                 "water": i18n.mark("水"), "ice": i18n.mark("氷"), "lightning": i18n.mark("雷"),
-                 "thunder": i18n.mark("雷"), "wind": i18n.mark("風"), "earth": i18n.mark("土"),
-                 "dark": i18n.mark("闇"), "darkness": i18n.mark("闇"), "light": i18n.mark("光"),
-                 "holy": i18n.mark("聖"), "poison": i18n.mark("毒")}
-
 #: スキルの説明の項目名。どちらもゲーム自身の語なので、画面にはゲームの訳の表で引いて出す。
 USES_WORD = "使用回数"
 ELEMENT_WORD = "属性"
 
 #: 並べた項目の区切り。
 LIST_SEP = i18n.mark("・")
-
-
-def element_name(element):
-    """属性の表示名。英語の鍵なら今の言語の名前（ゲームの訳を先に引き、ゲームに無い語は MOD の表）。
-
-    鍵でない値（ゲームのデータに日本語で入っている属性など）は、そのまま返す。
-    """
-    name = ELEMENT_NAMES.get(element.lower())
-    if name is None:
-        return element
-    shown = i18n.game(name)
-    return shown if shown != name else t(name)
 
 
 def skill_details(value):

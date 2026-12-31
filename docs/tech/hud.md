@@ -161,4 +161,14 @@ sheet_text.off(owner)                                           # section を省
 - `fn` が例外を送出したときは、その MOD の項目が無いものとして処理を続ける。WARN は登録元（`owner`）ごとに1回だけ記録する
 - 状態異常は `STATUS` に登録しない。`121_` が `Character.status` から取得し、良い効果と悪い効果を `battle_effects.boons` で分けて表示する
 
+キャラクターの状態を表示する MOD（`121_`・`416_`）が使う名前と怪我の取得も、`sheet_text` にある。
+
+| 関数 | 戻り値 |
+|---|---|
+| `injured_parts(character.body_parts)` | 怪我のある部位 `[(部位, 段階, 怪我の重さ), …]` |
+| `part_name(部位)` / `stage_name(部位, 段階)` | 部位・段階の表示名 |
+| `ability_name(能力値)` / `element_name(属性)` | 能力値・スキルの属性の表示名 |
+
+- 表示名は画面の言語で返す。表に無い値は、渡した値のまま返す
+
 検査は `test_sheet_text.py`（登録）と `test_ui_character_sheet.py`（描画する側）。

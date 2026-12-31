@@ -9,6 +9,8 @@
 
 `status_texts` は中身が変わったときしか見張りを呼ばないので、日数の後とロードの後は見張りを直に呼ぶ。
 
+経過日数を日付に直す所は窓口 `dates`（TECH.md §3.3.53）にも置き、記録の日付などを出す MOD が使う。
+
 見張りに渡る文字列の書き換えはローダの窓口 `status_text`（TECH.md §3.3.21）に預け、
 ワールドごとの設定の読みはローダの `state.WorldSettings`（TECH.md §3.12.1）に任せる。
 
@@ -16,7 +18,7 @@
 手で書き換えた形は、月の呼び名も含めて書いたまま出す（言語が1行の中で混ざらない）。
 """
 
-from instantale_modloader import durations, frames, i18n, loads, state as state_api, status_text, ui
+from instantale_modloader import dates, durations, frames, i18n, loads, state as state_api, status_text, ui
 
 from . import date_rules as rules
 
@@ -117,14 +119,18 @@ def apply(ctx):
     def date_line(app):
         """いまの日付の1行。日数が読めなければ None。"""
         elapsed = ui.game_day(app)
-        if elapsed is None:
-            return None
+        return None if elapsed is None else date_text(app, elapsed)
+
+    def date_text(app, elapsed, heading=True):
+        """経過日数 `elapsed` の日付。`heading` が偽なら「Date:」のような見出しを外す。"""
         refresh_world(app)
-        template = calendar["format"]
+        template, unnamed, fallback = calendar["format"], rules.UNNAMED_MONTH, rules.DEFAULT_FORMAT
         if template == DEFAULT_FORMAT_TEXT:
-            return rules.format_date(t(template), elapsed, calendar["months"], calendar["start_year"],
-                                     unnamed=t(UNNAMED_MONTH_TEXT))
-        return rules.format_date(template, elapsed, calendar["months"], calendar["start_year"])
+            template, unnamed = t(template), t(UNNAMED_MONTH_TEXT)
+        if not heading:
+            template, fallback = rules.without_heading(template), rules.without_heading(fallback)
+        return rules.format_date(template, elapsed, calendar["months"], calendar["start_year"], unnamed=unnamed,
+                                 fallback=fallback)
 
     def fit(hud):
         """字がアイコンに掛からない行間と字の大きさにする。"""
@@ -189,6 +195,7 @@ def apply(ctx):
             hud = call.obj
             schedule(lambda: fit(hud))
 
+    dates.provide(owner, ctx, lambda app, elapsed: date_text(app, elapsed, heading=False))
     status_text.on(owner, ctx, with_date, order=STATUS_ORDER, after=painted, write=write)
 
     def repaint(app):

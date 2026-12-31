@@ -7,6 +7,7 @@ The menu shows the companion's portrait, level, HP, current status effects, rela
 |---|---|
 | Talk | Starts a conversation as before |
 | Watch | Lets you see what the companion is doing without being noticed |
+| View status | Opens the screen with that companion's status. Appears only with `416_npc_status` |
 | Close | Does nothing |
 
 ## Watching
@@ -32,4 +33,4 @@ During a battle, in the middle of a conversation, while another window is open, 
 | You chose to watch, but the companion spoke to you | The model did not follow the instruction. Choose "Finish" and start again from the card |
 | "You lost sight of them for a moment" appears | No reply came from the model. Choose "Keep watching" again |
 
-<!-- ja-source: 0=da39a3ee5e 1=f13cb13f63 2=27ee0eb97f 3=8ad96ba1d7 -->
+<!-- ja-source: 0=da39a3ee5e 1=7124c3b235 2=27ee0eb97f 3=8ad96ba1d7 -->

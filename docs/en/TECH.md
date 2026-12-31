@@ -290,6 +290,8 @@ Everything under [§3.3](tech/load-order.md#33-when-several-mods-modify-the-same
   - [3.3.49 How companions feel, and partings (`bonds`)](tech/people.md#3349-how-companions-feel-and-partings-bonds)
   - [3.3.50 Running a showdown (`showdown`)](tech/people.md#3350-running-a-showdown-showdown)
   - [3.3.51 The factions of towns (`factions`)](tech/shops.md#3351-the-factions-of-towns-factions)
+  - [3.3.52 Opening a companion screen from another MOD (`companions`)](tech/panels.md#3352-opening-a-companion-screen-from-another-mod-companions)
+  - [3.3.53 Turning elapsed days into a date (`dates`)](tech/durations.md#3353-turning-elapsed-days-into-a-date-dates)
 - [3.4 Waiting for targets that do not exist yet (deferral and reapplication)](tech/lifecycle.md#34-waiting-for-targets-that-do-not-exist-yet-deferral-and-reapplication)
 - [3.5 Wrappers are not duplicated on re-injection (generation management)](tech/lifecycle.md#35-wrappers-are-not-duplicated-on-re-injection-generation-management)
 - [3.6 One-time initialization (`ctx.on_ready`)](tech/lifecycle.md#36-one-time-initialization-ctxon_ready)
@@ -362,4 +364,4 @@ Use these parts for code that has to follow how the game behaves, instead of wri
 
 What this loader cannot do is in [§8](tech/architecture.md#8-limitations).
 
-<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=b3b80b45cc 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=18546b6e5d 20:4=f04f9234b4 21:5=d5fd3ff0a9 22:7=8e2d6dd592 23=64ed0c6a01 -->
+<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=b3b80b45cc 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=2432eccebe 20:4=f04f9234b4 21:5=d5fd3ff0a9 22:7=8e2d6dd592 23=64ed0c6a01 -->

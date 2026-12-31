@@ -6,6 +6,7 @@ The unmodded game counts the days but does not show them on the screen.
 - When the days advance through an inn stay or travel between towns, it is rewritten immediately
 - It only displays the date and does not change how days advance. NPCs do not know the date, and ages do not move with this calendar either
 - If `Location` is long and wraps, the date still appears below it. When it does not fit in the panel, the line spacing is tightened, and if it still does not fit, the text is made smaller
+- With `416_npc_status`, the dates in a companion's past are also shown in this calendar. They use the display format without a heading such as `Date:`
 
 ## Settings
 
@@ -40,4 +41,4 @@ You decide them on the "Settings…" screen.
 | The month settings have no effect | The `WARN the months` line in the same log. A calendar that cannot be read is replaced with the default calendar |
 | The text in the panel became small | The `fit:` lines in the same log. This is the behavior for a long Location, and it returns when you move to a place with a shorter name |
 
-<!-- ja-source: 0=da39a3ee5e 1=ef6203611b 2=fb2af9ebbe 3=c952afecdb -->
+<!-- ja-source: 0=da39a3ee5e 1=93e52fdc5f 2=fb2af9ebbe 3=c952afecdb -->

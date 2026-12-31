@@ -4,6 +4,7 @@
 ローダにもゲームにも Kivy にも依存しない素の Python（`345_date_display` の本体と設定画面が共有する）。
 """
 import math
+import re
 
 #: 素の暦。ゲームの訓練の1年（`elapse_days(365)`。GAME.md §2.17）に合わせた 365 日。
 DEFAULT_MONTHS = "31,28,31,30,31,30,31,31,30,31,30,31"
@@ -88,8 +89,8 @@ def date_of(elapsed, months, start_year):
     raise AssertionError("the remainder is smaller than the year")
 
 
-def format_date(template, elapsed, months, start_year, unnamed=UNNAMED_MONTH):
-    """画面の1行を組む。`template` が壊れていれば既定の書式で組む。`unnamed` は名前の無い月の呼び名の形。"""
+def format_date(template, elapsed, months, start_year, unnamed=UNNAMED_MONTH, fallback=DEFAULT_FORMAT):
+    """画面の1行を組む。`template` が壊れていれば `fallback` の書式で組む。`unnamed` は名前の無い月の呼び名の形。"""
     found = date_of(elapsed, months, start_year)
     values = _SafeDict(
         year=found["year"], month=month_label(found["month_index"], found["month_name"], unnamed),
@@ -99,7 +100,12 @@ def format_date(template, elapsed, months, start_year, unnamed=UNNAMED_MONTH):
         return str(template).format_map(values)
     except (ValueError, IndexError, KeyError, AttributeError, TypeError):
         # TypeError は数の値に添字を付けた書き方（`{year[0]}`）で出る。
-        return DEFAULT_FORMAT.format_map(values)
+        return fallback.format_map(values)
+
+
+def without_heading(template):
+    """書式から、最初の値より前の「Date:」のような見出しを外した形。ほかの画面の文の中に日付だけを出すときに使う。"""
+    return re.sub(r"^[^{]*[:：]\s*", "", str(template))
 
 
 def with_date(status_text, date_line, mark="Location:"):

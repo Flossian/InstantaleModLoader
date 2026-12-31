@@ -590,6 +590,24 @@ check("前の版の残骸（印の有無とも）は外して1つだけ組み直
 check("例外を残さない（窓口のボタン）", ctx.errors == [], ctx.errors)
 shutil.rmtree(out_dir, ignore_errors=True)
 
+# 仲間のステータスの画面（416）から、会話の外で開く
+from instantale_modloader import companions  # noqa: E402
+ctx, app, out_dir = open_window()
+app.world.characters["99"] = Character("99", "通りすがり")
+app.buttons, app.buttons_backup_for_shopping, app.opened = [{"text": "出る"}], None, []
+check("仲間なら会話の外でも開ける。仲間でない相手は開けない", companions.available(companions.TRANSFER, app, "80")
+      and not companions.available(companions.TRANSFER, app, "99"))
+check("主人公と仲間の受け渡しを開き、今の選択肢を控える", companions.show(companions.TRANSFER, app, "80") is True
+      and app.opened[0][0] is app.player and app.opened[0][1] is app.world.characters["80"]
+      and app.buttons_backup_for_shopping == [{"text": "出る"}], (app.opened, ctx.errors))
+app.in_battle, app.current_enemy_dict = True, {"e": 1}
+check("戦闘中は開けない", not companions.available(companions.TRANSFER, app, "80"))
+app.in_battle, app.is_adding_text = False, True
+check("文字送りの間は開けない", not companions.available(companions.TRANSFER, app, "80"))
+check("例外を残さない（窓口 companions）", ctx.errors == [], ctx.errors)
+companions.reset()
+shutil.rmtree(out_dir, ignore_errors=True)
+
 from instantale_modloader import i18n  # noqa: E402
 check("英語表示では受け渡しの文言が英語になり、日本語では原文のまま",
       MOD.t(MOD.LABEL) == "＜アイテムの受け渡し＞" and MOD.t("プレイヤー") == "プレイヤー")

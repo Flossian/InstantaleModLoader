@@ -56,7 +56,7 @@ MOD 専用の「装備する／外す」ボタンを 1 つ出し、ローダの�
 popup と装備欄の中身まで写す観測は `223_probe_party_equipment` に分けてある。
 """
 
-from instantale_modloader import choices, equipment, frames, items, loads, talks, twin_windows, ui
+from instantale_modloader import choices, companions, equipment, frames, items, loads, talks, twin_windows, ui
 from instantale_modloader import i18n
 from instantale_modloader.ids import claim
 
@@ -140,8 +140,10 @@ def apply(ctx):
     def current_party_npc(app):
         """会話相手が今のパーティーメンバーなら、その Character。違えば None。"""
         npc_id = conversation_npc_id(app)
-        if npc_id is None:
-            return None
+        return None if npc_id is None else party_npc(app, npc_id)
+
+    def party_npc(app, npc_id):
+        """`npc_id` が今のパーティーメンバーなら、その Character。違えば None。"""
         wanted = str(npc_id)
         if not any(str(x) == wanted for x in ui.party_member_ids(app)):
             return None
@@ -681,26 +683,28 @@ def apply(ctx):
 
     # ------------------------------------------------------------ 窓を開く
 
-    def open_transfer(app):
-        """受け渡しの窓を開く。選択肢を押したときの処理。
+    def open_transfer(app, npc_id=None):
+        """受け渡しの窓を開く。選択肢を押したときの処理。開けたら真。
+
+        `npc_id` を渡すと、会話の相手ではなくその仲間との受け渡しを開く（窓口 `companions`）。
 
         `app.toggle_twin_inventory_window(左の持ち主, 右の持ち主, 左の見出し, 場面名)`
         は本体が店の売買に使っている窓。場面名 `party_transfer` は本体に無い名前で、
         本体の売買処理（値段・所持金）がこの窓に掛からないようにしている。
         開いた2人を state に控え、以後のドラッグの同期はこの2人の間だけを見る。
         """
-        npc = current_party_npc(app)
+        npc = party_npc(app, npc_id) if npc_id is not None else current_party_npc(app)
         player = getattr(app, "player", None)
 
         if player is None or npc is None:
             write("cannot open transfer: player or current party NPC not found")
-            return
+            return False
 
         state["player"] = player
         state["npc"] = npc
 
         player_name = character_name(player, t("プレイヤー"))
-        npc_name = character_name(npc, str(state["npc_id"]))
+        npc_name = character_name(npc, str(npc_id or state["npc_id"]))
         keep_conversation_choices(app)
 
         try:
@@ -715,9 +719,11 @@ def apply(ctx):
                 player_name, npc_name
             ))
             screen.schedule(lambda: rename_right_header(app, npc_name), 0)
+            return True
         except Exception:
             state["open"] = False
             ctx.log_exc("party inventory transfer: toggle_twin_inventory_window failed")
+            return False
 
     def keep_conversation_choices(app):
         """窓を閉じたときにゲームが戻す選択肢を、今の会話の選択肢にしておく。
@@ -798,6 +804,13 @@ def apply(ctx):
         return OUR_LABELS + (t(LABEL), t.lookup(LABEL, "en"))
 
     choices.provide(ctx, screen, refresh=drop_old_marks, offer=offer, labels=our_labels)
+
+    # 仲間のステータスの画面（`416_`）からも開けるようにする（会話の外からも呼ばれる）。
+    def can_open(app, npc_id):
+        return (getattr(app, "player", None) is not None and party_npc(app, npc_id) is not None
+                and not ui.in_battle(app) and not ui.busy_signals(app))
+
+    companions.provide(companions.TRANSFER, owner_name, ctx, open_transfer, can_open)
 
     def change_inventory(call):
         """ドラッグで品が別の側へ落ちた後（窓口 `twin_windows` の `MOVE` の after）。`call.widget` は画面のボタン（InventoryItem）。

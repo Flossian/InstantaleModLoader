@@ -16,6 +16,9 @@ from instantale_modloader import npcs
 
 npcs.is_dead(character)                     # 死亡しているか。取得できなければ False
 npcs.player_row(holder)                     # relationship["player"] の辞書（コピーではない）。無ければ None
+npcs.hit_points(character)                  # (現在の体力, 最大)。取得できなければ None
+npcs.status_names(character)                # 付いている状態（Character.status）の名前の一覧。良い効果も含む
+npcs.relationship_marks(holder)             # 主人公との関係（「同行中」など）の一覧。画面に表示する用。重複は除く
 npcs.life_log(app, character)               # 人生の記録の辞書（{"460日前-416日前": 文, …}）。取得できなければ {}
 npcs.life_log_text(app, character, limit=None)   # 同じ記録を、プロンプトに載せる文字列にしたもの。取得できなければ空文字列
 npcs.LIFE_LOG_MODULE                        # 記録を組み立てるゲームの関数があるモジュール（scripts.llm.context_manager）

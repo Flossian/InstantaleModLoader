@@ -19,7 +19,7 @@ MOD_DIR = os.path.join(RUNTIME_DIR, "mods", "345_date_display")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import durations, i18n, loads, state as state_api, status_text, ui  # noqa: E402
+from instantale_modloader import dates, durations, i18n, loads, state as state_api, status_text, ui  # noqa: E402
 
 # フォルダ名が数字で始まるので、パッケージの名前を付け直して読む（本体は相対 import で同居のファイルを読む）。
 package = types.ModuleType("date_display_pkg")
@@ -287,6 +287,8 @@ try:
     load_hooks[-1][2](types.SimpleNamespace(app=app))
     check("English: the default format is translated",
           painted[-1] == STATUS + "\nDate:Day 2, Month 2, Year 1", painted[-1:])
+    check("English: other windows get the date without the heading",
+          dates.text(app, 32) == "Day 2, Month 2, Year 1", dates.text(app, 32))
     FakeStore.records["丙"] = {"MONTHS": "霜月:40,10"}
     world_name[0] = "丙"
     load_hooks[-1][2](types.SimpleNamespace(app=app))
@@ -302,6 +304,16 @@ try:
     load_hooks[-1][2](types.SimpleNamespace(app=app))
     check("Japanese: the default format is the source text",
           painted[-1] == STATUS + "\nDate:1年2月2日", painted[-1:])
+    check("Japanese: other windows get the date without the heading",
+          dates.text(app, 32) == "1年2月2日" and dates.text(app, 365) == "2年1月1日", dates.text(app, 365))
+    FakeStore.records["丁"] = {"FORMAT": "Date:{year"}
+    world_name[0] = "丁"
+    load_hooks[-1][2](types.SimpleNamespace(app=app))
+    check("a broken format falls back to the default one, also without the heading",
+          dates.text(app, 32) == "1年2月2日", dates.text(app, 32))
+    check("the heading is only what comes before the first value",
+          [mod.rules.without_heading(one) for one in ("Date:{year}/{month}", "日付： {day}日", "{year}年: {day}", "暦")]
+          == ["{year}/{month}", "{day}日", "{year}年: {day}", "暦"])
 finally:
     sys.modules.pop("scripts.languages", None)
     i18n.reset()

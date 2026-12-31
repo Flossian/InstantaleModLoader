@@ -143,6 +143,7 @@ screen.busy_on(app) / screen.busy_off(app, restore=False)   # 「…」の待機
 | `screen.back_button_index(buttons)` | ゲームの「やめる」の添字。MOD のボタンは対象にしない |
 | `is_facility_screen(buttons)` | 施設の選択肢の画面か（施設から出るボタン `MOVE_PHASE_CLS` を含むか） |
 | `battle_on_screen(app)` | 表示中のボタンが戦闘のものか。ロード直後に戦闘が再開されたかの判定に使う |
+| `in_battle(app)` | 戦闘中か。`battle_on_screen` に加えて、戦闘のフラグが立っていて敵が居るときも真。敵の居ないまま残ったフラグは数えない |
 | `choice_key(choices, "売買する")` | 施設の `choices` のキーのうち、原文またはゲームの訳に一致するもの（英語の世界では `Trade` など）。無ければ None |
 | `choices_painted(app)` | 現在の選択肢の HUD への描画が完了しているか。取得できなければ `True` |
 | `painted_texts(texts)` | 選択肢の文字列を、ゲームが HUD に描画する文字列（ゲームの訳を適用したもの）に変換した一覧 |

@@ -69,12 +69,14 @@ wrap_outgoing(ctx, rewrite, label="my mod")     # rewrite(texts, site) -> 同じ
 | 能力値の欄 | `status_text` | [§3.3.38](hud.md#3338-能力値の欄の書き換えstatus_text) |
 | 人物欄の枠に追加する項目 | `sheet_text` | [§3.3.43](hud.md#3343-人物欄のボックスの項目sheet_text) |
 | 店の状況（店主の対応・入荷・店に売却できないアイテム） | `shop_info` | [§3.3.44](shops.md#3344-店の情報を売買画面へ渡すshop_info) |
+| 仲間の画面（ステータス・アイテムの受け渡し）を別の MOD から開く | `companions` | [§3.3.52](panels.md#3352-仲間の画面を別の-mod-から開くcompanions) |
 
 数値と規則:
 
 | 共有する対象 | API | 節 |
 |---|---|---|
 | 期間の長さ / 経過する日数 | `durations` | [§3.3.2](durations.md#332-ゲームが決めている期間durations) / [§3.3.3](durations.md#333-日数の経過とその前後の処理) |
+| 経過日数を年月日の文にする | `dates` | [§3.3.53](durations.md#3353-経過日数を日付の文にするdates) |
 | 宿代など、ゲームが決めている金額 / アイテムの値段 | `prices` | [§3.3.4](prices.md#334-宿代prices-の-inn_room) / [§5.9](prices.md#59-アイテムの値段prices) |
 | キャラクターごとの装備の攻撃力・防御力、敵の強さ | `combat` | [§3.3.5](combat.md#335-装備の数値と敵の倍率combat) |
 | アイテムの価値と難易度が数値に反映される上限 | `value_limits` | [§3.3.26](combat.md#3326-価値と難易度の上限値value_limits) |
@@ -202,6 +204,7 @@ LLM（[§5.3](llm.md#53-llm-の共通モジュールllm)）:
 | NPC を作成する・エリアの冒険者の一覧（`adventurer_npcs`）に登録する・居場所を変える | `npcs.make_npc` / `enroll` / `set_location` / `save_stores` | GAME.md [§2.23](../game/npc.md#223-npc-を作る) / [§2.32](../game/world-save.md#232-主人公が死んだ後同じ世界で新しい主人公を作れる) |
 | 好感度 | `npcs.affinity_value` / `affinity_of` / `set_affinity` | GAME.md [§2.25](../game/conversation.md#225-会話の記憶current_log--relationship--life_log) |
 | 生死・人生の記録・好感度の項目 | `npcs.is_dead` / `life_log` / `life_log_text` / `player_row` | [§5.15](game-data.md#515-キャラクターの情報の取得instantale_modloadernpcs) |
+| 体力・付いている状態の名前 | `npcs.hit_points` / `status_names` | [§5.15](game-data.md#515-キャラクターの情報の取得instantale_modloadernpcs) |
 | 装備中のアイテム | `equipment.worn` | [§3.3.6](equipment.md) |
 | 持ち物の一覧から除外する、装備中のアイテム | `equipment.worn_ids` | [§3.3.6](equipment.md) |
 | 曲の保存場所と戦闘曲の判別 | `sounds` | [§5.10](game-data.md#510-bgminstantale_modloadersounds) |

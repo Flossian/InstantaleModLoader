@@ -1,0 +1,29 @@
+{
+  "entry": "npc_status.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "View your companions' status without talking to them",
+    "ja": "話しかけずに、仲間のステータスを見られる"
+  },
+  "description": {
+    "en": "Adds a \"Companions\" screen, opened from the mod button at the bottom left. It shows each companion's portrait, HP, condition, feelings toward you, ability scores, skills, equipment, personality and past. If 415 is on, it can also be opened from a companion's card. It only shows information and changes nothing",
+    "ja": "左下の MOD 用のボタンから、仲間のステータスの画面を開けるようにする。立ち絵、体力、状態、主人公への気持ち、能力値、スキル、装備、性格、経歴を、仲間を切り替えながら読める。415 があれば、仲間のカードを押したメニューからも開ける。見るだけの画面で、何も書き換えない"
+  },
+  "version": "1",
+  "author": "サ行, R01/Flossian",
+  "settings": {
+    "SHOW_STORY": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "性格と経歴を出す",
+        "en": "Show personality and past"
+      },
+      "note": {
+        "ja": "切ると、性格と経歴の欄を出さない。会話の中で少しずつ知りたいときに",
+        "en": "Off: the personality and past sections are hidden, if you would rather learn about them by talking"
+      }
+    }
+  }
+}

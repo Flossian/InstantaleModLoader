@@ -354,6 +354,11 @@ def battle_on_screen(app):
     return any(spec_cls_name(entry) in BATTLE_BUTTON_CLASSES for entry in buttons)
 
 
+def in_battle(app):
+    """戦闘中か。敵の居ないまま残った戦闘のフラグは数えない。"""
+    return battle_on_screen(app) or bool(battle_flags(app) and getattr(app, "current_enemy_dict", None))
+
+
 def conversation_partner(buttons):
     """会話画面なら `(相手の id, 「会話を終了する」ボタン)` を返す。
 

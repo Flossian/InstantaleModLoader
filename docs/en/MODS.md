@@ -8279,6 +8279,7 @@ The unmodded game counts the days but does not show them on the screen.
 - When the days advance through an inn stay or travel between towns, it is rewritten immediately
 - It only displays the date and does not change how days advance. NPCs do not know the date, and ages do not move with this calendar either
 - If `Location` is long and wraps, the date still appears below it. When it does not fit in the panel, the line spacing is tightened, and if it still does not fit, the text is made smaller
+- With `416_npc_status`, the dates in a companion's past are also shown in this calendar. They use the display format without a heading such as `Date:`
 
 #### Settings
 
@@ -9776,7 +9777,7 @@ The `4xx` number shows where a MOD came from; what kind of MOD it is,
 as in the other bands, is given by `"kind"` in `mod.json` (a contributed probe goes into 2xx; `223_` is one).
 Each was adjusted to fit this environment when it was taken in; the details are in each MOD's description.
 
-In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits`, `414_quest_dungeon_route` were contributed by ANDO SUMMER (finished jointly with us). In this section, `415_party_click_menu` was contributed by サ行 (finished jointly with us).
+In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits`, `414_quest_dungeon_route` were contributed by ANDO SUMMER (finished jointly with us). In this section, `415_party_click_menu`, `416_npc_status` were contributed by サ行 (finished jointly with us).
 
 ### `401_battle_character_context`: Show the battle referee your companions' characters and equipment
 
@@ -9900,6 +9901,8 @@ a `<Transfer Items>` (`＜アイテムの受け渡し＞`) choice is added (righ
 When you press it, a two-pane screen like the shop's trade screen opens. The left is you and the right is that companion,
 and if you drag an item it moves in either direction, and is saved.
 
+If `416_npc_status` and `333_equipment_slots` are installed, "Inventory" on the companion status screen opens the same screen without starting a conversation.
+
 If `333_equipment_slots` is installed, you can right-click a weapon or armor piece on the right (the companion's side)
 and put it into that companion's equipment slots (next section).
 If it is not installed, it is only a transfer, and no equip button appears.
@@ -9932,7 +9935,7 @@ When it does not appear, one `npc equipment button skipped` line remains in `out
 
 #### How it works
 
-- The choice appears only when the conversation partner is a current party member.
+- The choice in a conversation appears only when the conversation partner is a current party member.
   It does not appear for other people, or former companions after parting ways
 - The transfer screen borrows the game's own trade UI under the scene name `party_transfer`.
   The heading "Inventory" (`所持品`) on the right side is redrawn with the companion's name
@@ -9947,7 +9950,7 @@ When it does not appear, one `npc equipment button skipped` line remains in `out
   and is logged in one line and ignored. The game always crashes in that situation
 - "Equip / Unequip" appears only when the equipment slots MOD is installed, and moves the item into that companion's equipment slots (previous section)
 - Even if you return to the title and load again, the choice is restored if you are in a conversation
-- When you close the screen, you return to the conversation choices.
+- When you close the screen, you return to the choices from before it was opened (the conversation choices if you opened it from a conversation).
   When the game closes the trade screen, it restores the choices that were set aside before the trade started,
   so right before opening the screen, the current conversation's choices are put into that set-aside.
   If they were not, the choices of a shop you opened earlier (such as "Upgrade Gear" at the blacksmith) would come back,
@@ -11076,6 +11079,7 @@ The menu shows the companion's portrait, level, HP, current status effects, rela
 |---|---|
 | Talk | Starts a conversation as before |
 | Watch | Lets you see what the companion is doing without being noticed |
+| View status | Opens the screen with that companion's status. Appears only with `416_npc_status` |
 | Close | Does nothing |
 
 #### Watching
@@ -11104,3 +11108,40 @@ During a battle, in the middle of a conversation, while another window is open, 
 #### LLM usage
 
 - With the MOD enabled: 1 request each time you keep watching. The first look uses the request for the opening line
+
+### `416_npc_status`: View your companions' status without talking to them
+
+Read a companion's status on one screen, without starting a conversation.
+The screen only shows information. It writes nothing to the companion or to the save.
+
+There are two ways to open it.
+
+- Press the mod button at the bottom left and choose "Companions" from the list
+- Click a companion's card at the bottom right and choose "View status" from the menu (with `415_party_click_menu`)
+
+Choose a companion in the list on the left, and the portrait in the center and the details on the right change to that companion.
+
+| Item | What it shows |
+|---|---|
+| HP, Status | Current HP, injuries, and status effects |
+| Relationship, Feelings | Their relationship with you, affinity, how many times you have talked, and how they feel about you |
+| Abilities | The scores with bonuses added. If there is a bonus, it is shown in parentheses |
+| Skills | Uses left, element, and description. "Normal Attack" (`通常攻撃`) and "Escape" (`逃げる`) are not listed |
+| Equipment | Weapons, armor and accessories they are wearing |
+| About, Personality | The texts that introduce the character and describe their personality |
+| Past | What has happened to them so far, newest first. For a long entry only the beginning is shown, and clicking it opens that entry |
+
+It does not open when you have no companions or during a battle.
+
+#### Together with other mods
+
+| Mod | What it adds |
+|---|---|
+| Both `333_equipment_slots` and `402_party_inventory_transfer` | "Inventory" appears to the right of the Equipment heading. Press it to transfer items with that companion, and to change what they have equipped |
+| `345_date_display` | Dates in the Past section become calendar dates. Without it, they are the number of days since the game began, such as `Days 414–472` |
+
+#### Settings
+
+| Setting | Meaning |
+| --- | --- |
+| Show personality and past | Off: the Personality and Past sections are hidden, if you would rather learn about them by talking |

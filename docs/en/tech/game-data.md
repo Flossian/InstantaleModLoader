@@ -16,6 +16,9 @@ from instantale_modloader import npcs
 
 npcs.is_dead(character)                     # whether the character is dead. False if it cannot be obtained
 npcs.player_row(holder)                     # the relationship["player"] dict (not a copy). None if absent
+npcs.hit_points(character)                  # (current HP, maximum). None if it cannot be obtained
+npcs.status_names(character)                # the names of current status effects (Character.status), good ones included
+npcs.relationship_marks(holder)             # the relationships with the protagonist (`同行中` and so on), for display. Duplicates are removed
 npcs.life_log(app, character)               # the life record as a dict ({"460日前-416日前": text, …}). {} if it cannot be obtained
 npcs.life_log_text(app, character, limit=None)   # the same record as a string for a prompt. Empty string if it cannot be obtained
 npcs.LIFE_LOG_MODULE                        # the module that has the game's function that builds the record (scripts.llm.context_manager)
@@ -120,4 +123,4 @@ The loader changes nothing else about how the game looks, so this display shows 
 
 The test of this section is `test_title_version.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=763a2b111f 2:5.15=d02d15325f 3:5.16=50081aaa6a 4:5.10=c0d7904208 5:5.13=d657d70a8f 6:5.14=872ed48b48 -->
+<!-- ja-source: 0=da39a3ee5e 1=763a2b111f 2:5.15=a3631c97a2 3:5.16=50081aaa6a 4:5.10=c0d7904208 5:5.13=d657d70a8f 6:5.14=872ed48b48 -->

@@ -9,8 +9,8 @@ Edits made here by hand are lost the next time it is generated.
 Edit each MOD's `mod.json` or the heading of its `DOC.en.md` instead.
 The Japanese original is [MODLIST.md](../MODLIST.md).
 
-175 bundled MODs (Core 2 / Fixes 56 / Features 65 / Probes 52).
-20 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
+176 bundled MODs (Core 2 / Fixes 56 / Features 66 / Probes 52).
+21 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
 5 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
 
 They are listed in folder name order.
@@ -103,7 +103,7 @@ Fixes the game's bugs and inconveniences.
 
 ---
 
-## Features (65)
+## Features (66)
 
 Adds gameplay the game did not have.
 
@@ -174,6 +174,7 @@ Adds gameplay the game did not have.
 | [`413_quest_outfit_portraits`](MODS.md#413_quest_outfit_portraits-characters-wear-the-battle-outfit-pictures-you-prepared-during-quests-and-battles) | Characters wear the battle outfit pictures you prepared during quests and battles | Characters wear the battle outfit pictures you prepared during quests and battles | - |  |
 | [`414_quest_dungeon_route`](MODS.md#414_quest_dungeon_route-quest-locations-are-visited-in-order-and-the-final-boss-waits-at-the-last-one) | Quest locations are visited in order and the final boss waits at the last one | Quest locations are visited in order and the final boss waits at the last one | 1 |  |
 | [`415_party_click_menu`](MODS.md#415_party_click_menu-clicking-a-companion-lets-you-talk-or-watch-from-afar) | Clicking a companion lets you talk or watch from afar | Clicking a companion lets you talk or watch from afar | 3 |  |
+| [`416_npc_status`](MODS.md#416_npc_status-view-your-companions-status-without-talking-to-them) | View your companions' status without talking to them | View your companions' status without talking to them | 1 |  |
 
 ---
 
@@ -240,7 +241,7 @@ Does not change the game. Only leaves logs in `out\`. Loaded only in debug mode.
 
 ## MODs received from other authors
 
-The 20 MODs bundled here that were contributed by outside MOD authors.
+The 21 MODs bundled here that were contributed by outside MOD authors.
 
 They cannot be counted by number band.
 Contributions now go into the band for their origin (`4xx`),
@@ -273,6 +274,7 @@ If a contributor is listed here but not in NOTICE, `tools/check_mods.py` stops.
 | [`413_quest_outfit_portraits`](MODS.md#413_quest_outfit_portraits-characters-wear-the-battle-outfit-pictures-you-prepared-during-quests-and-battles) | ANDO SUMMER | Finished jointly with the contributor |
 | [`414_quest_dungeon_route`](MODS.md#414_quest_dungeon_route-quest-locations-are-visited-in-order-and-the-final-boss-waits-at-the-last-one) | ANDO SUMMER | Finished jointly with the contributor |
 | [`415_party_click_menu`](MODS.md#415_party_click_menu-clicking-a-companion-lets-you-talk-or-watch-from-afar) | サ行 | Finished jointly with the contributor |
+| [`416_npc_status`](MODS.md#416_npc_status-view-your-companions-status-without-talking-to-them) | サ行 | Finished jointly with the contributor |
 
 ---
 

@@ -241,3 +241,30 @@ twin_windows.is_open(app, popup=False)      # 2列の画面が表示されてい
 | ラッパーは、最初に登録した MOD が適用される位置に設置し、一番外側には設置しない | 一番外側に設置すると、計測用の MOD が観測する値が変わる |
 
 検査は `test_window_c8.py`。
+
+## 3.3.52 仲間の画面を別の MOD から開く（`companions`）
+
+仲間を扱う画面は MOD ごとに分かれている（カードのメニュー `415_`、ステータス `416_`、アイテムの受け渡し `402_`）。
+画面を持つ MOD が開く関数を登録し、別の画面のボタンから開けるようにする。
+
+```python
+companions.provide(companions.STATUS, owner, ctx, open_fn, ready=None)   # apply() の中で
+open_fn(app, npc_id) -> 真偽値       # 画面を開く。開けたら真
+ready(app, npc_id) -> 真偽値         # いま開けるか。省略すると、いつでも開けるものとして扱う
+
+companions.available(companions.STATUS, app, npc_id)    # いま開けるか。ボタンを出すかの判定に使う
+companions.show(companions.STATUS, app, npc_id)         # 開く。開けたら True
+```
+
+| 話題 | 画面 | 登録する MOD | 開く MOD |
+|---|---|---|---|
+| `STATUS` | その仲間のステータス | `416_` | `415_` |
+| `TRANSFER` | 主人公とその仲間のアイテムの受け渡し | `402_` | `416_` |
+
+- `show` はメインスレッドで、自分の画面を閉じてから呼ぶ
+- 同じ話題に複数の登録があれば、新しいものから順に `ready` を確認し、開けた時点で終わる
+- 未定義の話題を渡すと `ValueError`、関数でないものを登録すると `TypeError` が発生する
+- 登録した関数が例外を送出したときは、開けなかったものとして扱う
+- `TRANSFER` は会話の外でも開ける。受け渡しの画面が閉じると、開く前の選択肢に戻る
+
+検査は `test_companions_dates.py`。

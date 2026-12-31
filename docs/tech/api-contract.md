@@ -43,8 +43,8 @@
 - 会話・キャラクター: `talks` / `talk_affinity` / `talk_summary` / `expressions` / `npcs` / `outfits` / `absences` / `bonds` / `showdown`
 - 依頼: `board` / `quest_bands` / `quest_claims` / `quest_clients` / `quest_ends` / `quest_generation`
 - 街・店・宿・犯罪: `arrivals` / `approach` / `town_events` / `factions` / `rumors` / `shopping` / `shop_lineup` / `shop_info` / `stays` / `holdings` / `wanted` / `guards` / `confinement` / `crimes`
-- 画面: `choices` / `panels` / `hud` / `hudicons` / `sheet_text` / `status_text` / `twin_windows`
-- イベント・セーブ・文字列: `durations` / `loads` / `saving` / `saves` / `save_lookup` / `ids` / `text_filters`
+- 画面: `choices` / `panels` / `hud` / `hudicons` / `sheet_text` / `status_text` / `twin_windows` / `companions`
+- イベント・セーブ・文字列: `durations` / `dates` / `loads` / `saving` / `saves` / `save_lookup` / `ids` / `text_filters`
 - LLM: `llm` の `on_request` / `send_targets` / `edit_turn` / `extend_structure`
 - メモリ: `gctuning` の `objects`
 

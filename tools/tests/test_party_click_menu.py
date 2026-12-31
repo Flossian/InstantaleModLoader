@@ -22,7 +22,7 @@ OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
-from instantale_modloader import choices, i18n, llm, talks, text_filters, ui  # noqa: E402
+from instantale_modloader import choices, companions, i18n, llm, talks, text_filters, ui  # noqa: E402
 
 MOD_DIR, MOD = find_mod("_party_click_menu")
 MOD_NAME = "party_click_menu_mod"
@@ -221,7 +221,8 @@ def on_talks(owner, ctx, kinds, before=None, after=None, always=False, write=Non
     captured.update(before=before, after=after, always=always, kinds=kinds)
 
 
-def open_window(app, character, portrait, choose, on_dismiss, log_exc=None):
+def open_window(app, character, portrait, choose, on_dismiss, sheet=False, log_exc=None):
+    captured["sheet"] = sheet
     if captured.get("broken"):
         raise RuntimeError("no window")
     opened.append((character, portrait, choose))
@@ -267,7 +268,7 @@ def fresh(**changes):
 
 def watch(app):
     app.process_party_member_choice("7")
-    opened[-1][2](True)
+    opened[-1][2](menu.WATCH)
     return app
 
 
@@ -278,7 +279,7 @@ check("メニューを出し、会話はまだ始めない", app.process_party_m
       and app.in_conversation is None and not app.sent)
 check("開いている間に押しても、2枚目は出さず会話も始めない", app.process_party_member_choice("7") is None and len(opened) == 1
       and app.in_conversation is None)
-opened[0][2](False)
+opened[0][2](menu.TALK)
 check("話しかけるは、ゲームの会話をそのまま始める", app.in_conversation == "7" and app.sent[0][1][-1] == user(TALK)
       and app.sent[0][1][0]["content"] == "決まり" and app.current_conversation_history[0] == user(TALK) and not app.offered())
 check("メニューは閉じている", mod._store()["view"] is None)
@@ -306,14 +307,14 @@ for name, changes in (("NPC の方から始まった会話", {"in_conversation":
         for key, value in changes.items():
             setattr(app, key, value)
         captured["windows"] = ["ModalView"]
-        opened[-1][2](watch_it)
+        opened[-1][2](menu.WATCH if watch_it else menu.TALK)
         check("メニューの間に始まった{}の上から、{}を始めない".format(name, "様子見" if watch_it else "会話"),
               not app.sent and app.in_conversation == changes.get("in_conversation") and mod._store()["wish"] is None
               and mod._store()["view"] is None)
 app = fresh()
 app.process_party_member_choice("7")
 captured["windows"] = ["ModalView"]         # 閉じる途中の自分のメニュー
-opened[-1][2](False)
+opened[-1][2](menu.TALK)
 check("閉じる途中の自分のメニューは、会話を止めない", app.in_conversation == "7")
 portraits, resolved = (mod.expressions.portrait_path, mod.outfits.resolve), []
 mod.expressions.portrait_path = lambda character: "ふだんの服.png"
@@ -326,6 +327,18 @@ app = fresh()
 app.process_party_member_choice("7")
 check("服装の分からない絵は、そのまま出す", opened[-1][1] == "ふだんの服.png")
 mod.expressions.portrait_path, mod.outfits.resolve = portraits
+companions.reset()
+app = fresh()
+app.process_party_member_choice("7")
+check("ステータスの画面を持つ MOD が無ければ、ボタンを出さない", captured["sheet"] is False)
+shown = []
+companions.provide(companions.STATUS, "t", ctx, lambda app, npc_id: shown.append(npc_id) or True, lambda app, npc_id: npc_id == "7")
+app = fresh()
+app.process_party_member_choice("7")
+opened[-1][2](menu.STATUS_SHEET)
+check("ステータスを見るは、メニューを閉じて相手の画面を開き、会話は始めない", captured["sheet"] is True and shown == ["7"]
+      and mod._store()["view"] is None and app.in_conversation is None and not app.sent)
+companions.reset()
 app = fresh()
 captured["broken"] = True
 check("メニューを開けなければ、会話を始める", app.process_party_member_choice("7") == "started" and app.in_conversation == "7")
@@ -392,7 +405,7 @@ check("ほかの MOD が閉じた会話は、要約も記録も残す", len(app.
       and app.npc.relationship["player"]["conversation_count"] == 4)
 app = fresh()
 app.process_party_member_choice("7")
-opened[-1][2](False)
+opened[-1][2](menu.TALK)
 app.finish()
 check("普通の会話を何も話さずに閉じたときは、ゲームのまま", len(app.sent) == 1 and app.npc.current_log[-1] == "<会話>要約")
 
@@ -513,7 +526,7 @@ check("話しかけた後は、気づかれている", talks.unnoticed(app) is F
 app = fresh()
 check("会話していなければ、偽", talks.unnoticed(app) is False)
 app.process_party_member_choice("7")
-opened[-1][2](False)
+opened[-1][2](menu.TALK)
 check("普通の会話でも偽", talks.unnoticed(app) is False)
 app = watch(fresh())
 app.finish()
@@ -528,7 +541,7 @@ app.speak("やあ")
 check("名前の付かない様子（依頼中）の後の、相手の返事には触らない", captured["line"]("ミナ: おや", app) is None)
 app = fresh()
 app.process_party_member_choice("7")
-opened[-1][2](False)
+opened[-1][2](menu.TALK)
 check("普通の会話の第一声には触らない", captured["line"]("ミナ: やあ", app) is None)
 print("[流れ] 様子を文章で描かない")
 mod.DESCRIBE = False
@@ -546,7 +559,7 @@ app.finish()
 check("描かなくても、話しかけずに閉じれば記録は残らない", app.sent == [] and app.npc.current_log == ["昨日の会話"])
 app = fresh()
 app.process_party_member_choice("7")
-opened[-1][2](False)
+opened[-1][2](menu.TALK)
 check("「話しかける」で始めた会話の第一声は、AI が書く", app.sent[0][0] == "conversation_starter")
 mod.DESCRIBE, mod.SHOW_OTHER_BUTTONS = True, False
 # ゲームの外には Kivy が無い。`process_choice` の失敗は、送れないときの検査でわざと起こしたもの

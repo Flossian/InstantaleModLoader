@@ -242,4 +242,31 @@ For how to write `before` / `after`, see [§3.3.21](loads.md#3321-adding-process
 
 The test is `test_window_c8.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=0d9e9667d0 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 -->
+## 3.3.52 Opening a companion screen from another MOD (`companions`)
+
+The screens for companions are split across MODs (the card menu in `415_`, the status in `416_`, transferring items in `402_`).
+The MOD that owns a screen registers a function that opens it, so that a button on another screen can open it.
+
+```python
+companions.provide(companions.STATUS, owner, ctx, open_fn, ready=None)   # inside apply()
+open_fn(app, npc_id) -> bool         # opens the screen. True if it opened
+ready(app, npc_id) -> bool           # whether it can open now. If omitted, it is treated as always able to open
+
+companions.available(companions.STATUS, app, npc_id)    # whether it can open now. Used to decide whether to show a button
+companions.show(companions.STATUS, app, npc_id)         # opens it. True if it opened
+```
+
+| Topic | Screen | Registered by | Opened by |
+|---|---|---|---|
+| `STATUS` | The companion's status | `416_` | `415_` |
+| `TRANSFER` | Transferring items between the protagonist and the companion | `402_` | `416_` |
+
+- Call `show` on the main thread, after closing your own screen
+- If a topic has several registrations, `ready` is checked from the newest, and it stops as soon as one opens
+- Passing an undefined topic raises `ValueError`, and registering something that is not a function raises `TypeError`
+- If a registered function raises an exception, it is treated as not having opened
+- `TRANSFER` can also be opened outside a conversation. When the transfer screen closes, the choices from before it was opened come back
+
+The test is `test_companions_dates.py`.
+
+<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=0d9e9667d0 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 12:3.3.52=7071d68952 -->

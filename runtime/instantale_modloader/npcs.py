@@ -311,6 +311,22 @@ def player_row(holder):
     return row if isinstance(row, dict) else None
 
 
+def hit_points(character):
+    """`(今の体力, 最大)`。読めなければ None。"""
+    now, full = getattr(character, "current_hp", None), getattr(character, "max_hp", None)
+    if not frames.is_number(now) or not frames.is_number(full) or full <= 0:
+        return None
+    return int(now), int(full)
+
+
+def status_names(character):
+    """戦闘などで付いている状態（`Character.status`）の名前の並び。良い効果も含む。"""
+    status = getattr(character, "status", None)
+    rows = status.values() if isinstance(status, dict) else status if isinstance(status, (list, tuple)) else ()
+    names = [frames.field(row, "status_name", None) for row in rows]
+    return [name for name in names if isinstance(name, str) and name]
+
+
 def has_mark(holder, *marks):
     """主人公との関係の印（`["relationship"]["player"]["relationship"]`）に `marks` のどれかが在るか。
 
@@ -319,6 +335,13 @@ def has_mark(holder, *marks):
     row = player_row(holder)
     known = row.get("relationship") if row is not None else None
     return isinstance(known, (list, tuple)) and any(form in known for mark in marks for form in i18n.game_forms(mark))
+
+
+def relationship_marks(holder):
+    """主人公との関係の印の並び（画面に出す用）。同じ印は1つにする（ゲームは雇うたびに「同行中」を足す）。"""
+    marks = (player_row(holder) or {}).get("relationship")
+    words = [mark.strip() for mark in marks if isinstance(mark, str)] if isinstance(marks, (list, tuple)) else []
+    return list(dict.fromkeys(i18n.game(word) for word in words if word))
 
 
 def is_family(holder):

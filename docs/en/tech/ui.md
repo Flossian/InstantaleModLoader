@@ -143,6 +143,7 @@ When `process_choice` raises an exception, `fn` is called immediately, and `acti
 | `screen.back_button_index(buttons)` | The index of the game's `やめる` (cancel). MOD buttons are excluded |
 | `is_facility_screen(buttons)` | Whether it is a facility's choice screen (whether it contains `MOVE_PHASE_CLS`, a button that leaves the facility) |
 | `battle_on_screen(app)` | Whether the buttons shown are battle ones. Used to determine whether a battle resumed right after a load |
+| `in_battle(app)` | Whether a battle is going on. Besides `battle_on_screen`, it is true when a battle flag is set and there is an enemy. A flag left over without an enemy does not count |
 | `choice_key(choices, "売買する")` | The key in a facility's `choices` that matches the source text or the game's translation (such as `Trade` in an English world). None if there is none |
 | `choices_painted(app)` | Whether the HUD has finished drawing the current choices. `True` if this cannot be determined |
 | `painted_texts(texts)` | A list of the choice texts converted to the strings the game paints on the HUD (with the game's translation applied) |
@@ -365,4 +366,4 @@ ui.remove_corner_label(screen, attr)   # removes the line already added when the
 | `when_idle` checks the state once more right before calling `then` | The player can press buttons during the wait. A conversation that starts while the trade window is open could not be closed |
 | Booleans are not treated as money or lawfulness | In Python, `True` is treated as the integer 1 |
 
-<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=0623b54aab 7=7ff0f5ba14 8=fa6ff5b91e 9=96d3ac626e 10=698b331421 11=8d69a87102 12=8900fb82b7 13=493d5820c2 14=8c04abdf7b 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->
+<!-- ja-source: 0=da39a3ee5e 1=834dab5d75 2:5.1=d6dd8301b6 3:5.1.1=cb8591f2c5 4:5.1.2=72f3c51996 5:5.1.3=9af7579df0 6=0623b54aab 7=8271643465 8=fa6ff5b91e 9=96d3ac626e 10=698b331421 11=8d69a87102 12=8900fb82b7 13=493d5820c2 14=8c04abdf7b 15=0b5ec2768b 16=1c7a12fe7d 17=f095d6b795 18=dc130ca218 19=b8d3b273ee 20=2db7c3138c -->

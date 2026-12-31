@@ -171,22 +171,6 @@ def plain_look():
     return t(PLAIN_LOOK, _lang=i18n.context().world)
 
 
-def status_names(character):
-    """付いている状態の名前。"""
-    status = getattr(character, "status", None)
-    rows = status.values() if isinstance(status, dict) else status if isinstance(status, (list, tuple)) else ()
-    names = [frames.field(row, "status_name", None) for row in rows]
-    return [name for name in names if isinstance(name, str) and name]
-
-
-def hit_points(character):
-    """`(今の体力, 最大)`。読めなければ None。"""
-    now, full = getattr(character, "current_hp", None), getattr(character, "max_hp", None)
-    if not frames.is_number(now) or not frames.is_number(full) or full <= 0:
-        return None
-    return int(now), int(full)
-
-
 def situation(app, npc_id, lang):
     """今の場所と、相手の体力と状態を1行にする。"""
     character, facility = ui.character_of(app, npc_id), ui.current_facility(app)
@@ -197,10 +181,10 @@ def situation(app, npc_id, lang):
     around = frames.field(facility, "description", None) if facility is not None else None
     if isinstance(around, str) and around.strip():
         details.append(t(AROUND, _lang=lang, text=around.strip()))
-    points = hit_points(character)
+    points = npcs.hit_points(character)
     if points is not None:
         details.append(t(HP, _lang=lang, now=points[0], full=points[1]))
-    names = status_names(character)
+    names = npcs.status_names(character)
     if names:
         details.append(t(STATUS, _lang=lang, names=", ".join(names)))
     return t(SITUATION, _lang=lang, details=" / ".join(details)) if details else ""
