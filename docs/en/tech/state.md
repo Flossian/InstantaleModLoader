@@ -38,6 +38,8 @@ worlds.save(key)                  # write to the file (the function of `order=` 
 | `playthrough(app)` | Returns the key per protagonist. Pass it to `load` / `save` |
 | `load(key, fresh=False)` | Returns the data of the key. Data that has been read once is cached. With `fresh=True`, it is re-read if the file has changed |
 | `save(key)` | Writes to the file. Returns whether it succeeded |
+| `hold(key)` | Until the game next saves successfully, keeps what `save` would write in memory instead of writing it to the file (see the section below) |
+| `forget(key=None)` | Discards the cache and anything kept by `hold`. Without `key`, this applies to every key |
 | `lock` | An `RLock`. Use it to protect reading, changing, and writing under one lock |
 | `rebind(ctx)` | Switches the `ctx` it uses to that of the current generation |
 
@@ -70,6 +72,29 @@ if owner is not None:
 ```
 
 If `owner_of` returns None, the other MOD holds no data in this process, so you may write the file directly.
+
+### Dropping records to match an earlier save (`hold`)
+
+Players may keep a copy of the save file and put an earlier one back.
+A MOD that drops the records later than the date of an earlier save calls `hold` before it `save`s the result.
+If it wrote to the file right away, the dropped records would not come back even when the player returns to the original save without saving.
+
+```python
+def on_load(call):
+    worlds.forget()                 # also discards what is being held
+
+def reconcile(app):
+    key = worlds.playthrough(app)
+    if drop_later_records(worlds.load(key), ui.game_day(app)):
+        worlds.hold(key)
+        worlds.save(key)            # written to the file when the game next saves successfully
+```
+
+- The loader writes the file in its hook on `save_game`. The MOD registers nothing
+- After `hold`, every `save` is kept in memory, wherever it is called from. Once the file is written, `save` goes back to its usual behavior
+- Another MOD that reads with `own=False` gets the held contents, not the file
+- Call `forget` at every load. Otherwise the contents with records dropped carry over to the next save that is loaded
+- Once the game saves even once while on the earlier save, the records are also overwritten with those of the earlier point
 
 ## `process_store`: keeping values across re-injections
 
@@ -215,4 +240,4 @@ Decide the key from the argument `save_data_dict` (see `world_loaded` of `331_` 
 | What follows the key is matched against the `suffix` values used by `WorldStore` | A protagonist's name can contain `.`, and matching only the start of the key would make `Al` take a file of `Al.Bob` as its own auxiliary file |
 | `WorldSettings` does not create a folder in `state\` and cannot be obtained with `owner_of` | It is read-only |
 
-<!-- ja-source: 0=da39a3ee5e 1:5.4=03737eb169 2=68302c0435 3=b40cde4675 4=0d5be378ea 5=de73756a24 6=f6c2b0bf77 7=5ad209d480 8=3774d3ac1a 9=5643f392d7 10=ac6795dcc4 11=a9d634336e -->
+<!-- ja-source: 0=da39a3ee5e 1:5.4=03737eb169 2=2742a9f66d 3=b40cde4675 4=62852c6104 5=0d5be378ea 6=de73756a24 7=f6c2b0bf77 8=5ad209d480 9=3774d3ac1a 10=5643f392d7 11=ac6795dcc4 12=a9d634336e -->

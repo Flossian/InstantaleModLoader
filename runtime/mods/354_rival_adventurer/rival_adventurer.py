@@ -1411,6 +1411,7 @@ def apply(ctx):
             # 勝負が先。`rivalry.rewind` は後から加えた人を控えごと消すので、その人の勝負が決めた間を取り消せなくなる
             if contests.rewind_all(bucket, day) | rivalry.rewind(bucket, day):
                 write("reconcile: forgot what happened after day {} (older save)".format(day))
+                worlds.hold(key)        # 見ただけで元のセーブに戻せるように、書くのは次のゲームの保存のとき
                 worlds.save(key)
             if bucket.get("redraw"):
                 # 設定画面で選び直した。抽選を飛ばしてすぐ別の人を選ぶ（選び直した人は選ばない）。

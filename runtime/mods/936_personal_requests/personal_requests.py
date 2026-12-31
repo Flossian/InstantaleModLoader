@@ -16,7 +16,7 @@
 """
 import random
 
-from instantale_modloader import (absences, approach, arrivals, board, choices, confinement, frames, i18n, jobs, llm,
+from instantale_modloader import (absences, approach, arrivals, board, choices, confinement, frames, i18n, jobs, llm, loads,
                                   modnpc, npcs, quest_claims, quest_clients, quest_generation, showdown, state as loader_state, ui)
 
 from . import rules
@@ -141,12 +141,15 @@ def apply(ctx):
         bucket = worlds.load(key)
         day = ui.game_day(app)
         changed = rules.rewind(bucket, day)
+        if changed:
+            worlds.hold(key)            # 見ただけで元のセーブに戻せるように、書くのは次のゲームの保存のとき
         if choices.ready(app):                      # ロードの途中は依頼が揃っておらず、消えたのと見分けられない
             for row in rules.rows_of(bucket, rules.TAKEN):
                 quest = quest_of(app, row)
                 if quest is None:
                     write("request: quest {} of {} is gone; back to waiting for an answer".format(
                         row.get("quest"), row["npc"]))
+                    worlds.hold(key)
                     rules.lose_quest(row)
                     changed = True
                 elif ui.quest_status(quest) == ui.QUEST_COMPLETED:
@@ -157,6 +160,7 @@ def apply(ctx):
                 # 片付けた日の、片付ける前のセーブを開いた（日付では見分けられない）
                 if ui.quest_status(quest_of(app, row)) not in (None, ui.QUEST_COMPLETED):
                     write("request: quest {} of {} is open again (older save)".format(row.get("quest"), row["npc"]))
+                    worlds.hold(key)
                     rules.reopen(row)
                     changed = True
         if changed:
@@ -164,6 +168,14 @@ def apply(ctx):
         elif key not in views:
             views[key] = [dict(row) for row in bucket["rows"]]
         return key, bucket
+
+    def on_load(_call):
+        """ロードのたびに読み直す。前のセーブに合わせて外した記録を、次に開いたセーブへ持ち越さない。"""
+        with worlds.lock:
+            worlds.forget()
+            views.clear()
+
+    loads.on(OWNER, ctx, (loads.LOAD, loads.NEW_GAME), after=on_load, write=write)
 
     def quest_of(app, row):
         """頼みの依頼。無い・別の依頼に置き換わっていれば None（古いセーブを開くと、同じ id が別の依頼に振られる）。"""

@@ -299,6 +299,13 @@ def apply(ctx):
         """背景の仕事を積んだときの周回のままか（LLM を待つ間に別のセーブを読んでいないか）。"""
         return loader_state.playthrough_key(app) == key
 
+    def load_of(app, key):
+        """周回と、その回の読み込みを見分ける鍵（世界の実体は読み込むたびに作り直される）。
+
+        同じ周回を開き直したときに、前の読み込みで積んだ仕事がまだ動いていても、新しい仕事を積めるようにする。
+        """
+        return key, id(getattr(app, "world", None))
+
     def ended_incidents(key):
         """338 の控えで、もう終わっている出来事 `{id: 終えた人}`（台帳を作る前に終わった分は数えない）。"""
         bucket = incidents_store.load(key, fresh=True) or {}
@@ -310,11 +317,11 @@ def apply(ctx):
         try:
             make(job)
         finally:
-            store["busy"].discard(job["key"])
+            store["busy"].discard(job["load"])
 
     def make(job):
-        app, key = job["app"], job["key"]
-        if not same_world(app, key):
+        app, key, changed = job["app"], job["key"], job["changed"]
+        if changed():
             write("build: {} skipped (another save was loaded)".format(key))
             return
         data = save_data(app)
@@ -322,7 +329,7 @@ def apply(ctx):
         towns = material.towns_of(data)
         day = ui.game_day(app)
         extracted = ask(MANAGER_EXTRACT, material.extract_messages(text), "extract")
-        if not same_world(app, key):
+        if changed():
             # 待つ間に別のセーブを読んだ。いまの app の主人公や日付で書かない（その世界を読み込み直したら作り直す）
             write("build: {} dropped (another save was loaded while asking)".format(key))
             return
@@ -341,7 +348,7 @@ def apply(ctx):
         if ledger["status"] == rules.NONE and ADD_ORGANIZATIONS:
             # 設定に勢力が無い世界に、組織を後から設ける（世界ごとの設定。VERIFICATION.md §3.98「設定に勢力が無い既存の世界に組織を設ける」）
             designed = ask(MANAGER_DESIGN, material.design_messages(text), "design")
-            if not same_world(app, key):
+            if changed():
                 write("build: {} dropped (another save was loaded while asking)".format(key))
                 return
             if designed is None:
@@ -360,7 +367,7 @@ def apply(ctx):
             ledger["organize_asked"] = True
             write("build: {} designed {} organization(s)".format(key, len(ledger["factions"])))
         if ledger["status"] == rules.READY:
-            if not first_standing(app, key, data, ledger):
+            if not first_standing(app, key, data, ledger, changed):
                 return
             ledger["trend"]["last_day"] = day
             ledger["trend"]["extra"] = roll_extra()
@@ -376,7 +383,7 @@ def apply(ctx):
         else:
             write("build: {} no factions ({})".format(key, ledger["why"]))
 
-    def first_standing(app, key, data, ledger):
+    def first_standing(app, key, data, ledger, changed):
         """最初の立ち位置。新しいキャラは出自だけから、途中導入は規則の土台を LLM が ±1 段階まで動かす。
 
         待つ間に別のセーブを読んだら偽（台帳を書かない）。
@@ -389,7 +396,7 @@ def apply(ctx):
             text = material.standing_material(data, ledger, player_name=name, profile=profile,
                                               lawfulness={}, achievements={}, life_log="")
             judged = ask(MANAGER_STANDING, material.standing_messages(text), "standing")
-            if not same_world(app, key):
+            if changed():
                 write("build: {} dropped (another save was loaded while asking)".format(key))
                 return False
             rules.apply_initial_standing(ledger, judged)
@@ -400,7 +407,7 @@ def apply(ctx):
         text = material.adjust_material(data, ledger, baseline, records, player_name=name,
                                         profile=profile, rules=rules)
         judged = ask(MANAGER_STANDING, material.adjust_messages(text), "adjust")
-        if not same_world(app, key):
+        if changed():
             write("build: {} dropped (another save was loaded while asking)".format(key))
             return False
         rules.apply_adjusted_standing(ledger, baseline, judged)
@@ -442,6 +449,7 @@ def apply(ctx):
                 elif rewound:
                     write("rewind: {} forgot what happened after day {} (older save)".format(key, day))
                 if rewound:
+                    worlds.hold(key)    # 見ただけで元のセーブに戻せるように、書くのは次のゲームの保存のとき
                     worlds.save(key)
             if status == rules.READY:
                 # 手で直した台帳の書き漏らし（組・見られ方）を埋める（rules.repair）
@@ -457,18 +465,19 @@ def apply(ctx):
             return bucket
         # 積んである・作っている途中なら積まない。作れなかった周回は、読み込み直すまで試し直さない
         # （LLM が答えない間、会話のたびに聞き直さないように）。
-        if key in store["busy"] or key in store["failed"]:
+        loaded = load_of(app, key)
+        if loaded in store["busy"] or key in store["failed"]:
             return None
-        store["busy"].add(key)
+        store["busy"].add(loaded)
         write("build: {} queued".format(key))
-        worker.enqueue({"kind": "build", "app": app, "key": key})
+        worker.enqueue({"kind": "build", "app": app, "key": key, "load": loaded, "changed": loader_state.other_save(app)})
         return None
 
     # ------------------------------------------------------------ 情勢
     def trend(job):
         """情勢を1回進める（背景スレッド）。"""
-        app, key, day = job["app"], job["key"], job["day"]
-        if not same_world(app, key):
+        app, key, day, changed = job["app"], job["key"], job["day"], job["changed"]
+        if changed():
             write("trend: {} skipped (another save was loaded)".format(key))
             return
         with worlds.lock:
@@ -489,7 +498,7 @@ def apply(ctx):
         text = material.trend_material(data, snapshot, incidents=happened_here, standings=standings)
         days = day - since if isinstance(since, (int, float)) else TREND_DAYS
         answer = ask(MANAGER_TREND, material.trend_messages(text, days), "trend")
-        if not same_world(app, key):
+        if changed():
             # 待つ間に別のセーブを読んだ。前の周回の台帳は動かさない（間隔が来ていれば次の日数送りでまた進める）
             write("trend: {} dropped (another save was loaded while asking)".format(key))
             return
@@ -758,7 +767,7 @@ def apply(ctx):
 
     worker = store["worker"] = jobs.rebind(
         store["worker"] or jobs.Worker(ctx, run, name="town_factions", label="town factions",
-                                       write=write, key=lambda job: (job["kind"], job["key"])),
+                                       write=write, key=lambda job: (job["kind"],) + load_of(job["app"], job["key"])),
         ctx, run, write)
 
     # ------------------------------------------------------------ 相手の勢力
@@ -1107,7 +1116,7 @@ def apply(ctx):
         queue_quests(app, key)
         if due:
             write("trend: day {} queued".format(day))
-            worker.enqueue({"kind": "trend", "app": app, "key": key, "day": day})
+            worker.enqueue({"kind": "trend", "app": app, "key": key, "day": day, "changed": loader_state.other_save(app)})
 
     def roll_extra():
         """次の情勢までの間隔をずらす日数（-`TREND_SPREAD_DAYS`〜+`TREND_SPREAD_DAYS`）。ゲームの乱数の並びは動かさない。

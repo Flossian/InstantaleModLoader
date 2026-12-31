@@ -69,7 +69,13 @@ cipher[i]  = plaintext[i] ^ b"Instantale_Save_Key_2026"[i % 24]
 ゲームがファイルの読み書きに使う関数は `scripts.save_codec` にある（`xor_with_key` / `read_obfuscated_json_file` / `write_obfuscated_json_file` / `read_json_with_obfuscation_fallback`）。
 セーブを書き換えるツールは、書き込みの前に毎回、復号して再暗号化した結果が元のデータと一致することを検査し、一致しなければ書き込まない。
 
-ゲームには以前の時点のセーブに戻す機能が無いので、MOD の保存データとセーブが食い違うのは、MOD が値を書き込んでから次の `save_game` までの間にゲームが異常終了した場合だけになる。
+ゲームには以前の時点のセーブに戻す機能が無い。
+MOD の保存データとセーブが食い違うのは、次の2つの場合になる。
+
+- MOD が値を書き込んでから次の `save_game` までの間に、ゲームが異常終了した
+- プレイヤーが、控えておいた前のセーブファイルに置き換えた
+
+セーブを読み込んだだけでは `save_game` は呼ばれず、`savedata.json` は変わらない（VERIFICATION.md [§3.188](../verification/3.188.md)）。
 両者を揃えるには、`save_game` が返った後に書き込み、`World.__init__`（ロード時と新規開始時に呼ばれる）で未書き込みの値を破棄する。
 
 ## 2.28 生データの辞書は2つあり、プレイ中に追加されたデータの一部は片方にしか入らない

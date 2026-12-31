@@ -269,8 +269,9 @@ The rivalry can still end up in a conversation summary as something the rival sa
 - Items you received and gold you paid in contests stay as they are
 - Nothing is written to quests.
   Quests the rival cleared are only hidden by the records in `state\rival_adventurer\`, so they return to the board when you remove the MOD
-- If you load a save older than the records (this only happens when the game crashed after the records were written and before the next save), the cleared quests, the quest the rival is after, failures, the record of the race and topics later than the date of the save are forgotten, along with the "next day to go after a quest" they decided.
-  The number of wins and losses and the stage of attitude are not reverted (they are off by one result at most)
+- If you load a save older than the records (when you replaced the save file with an earlier one, or when the game crashed after the records were written and before the next save), the cleared quests, the quest the rival is after, failures, the record of the race and topics later than the date of the save are forgotten, along with the "next day to go after a quest" they decided.
+  The number of wins and losses and the stage of attitude are not reverted.
+  The record file changes only when the game next saves, so if you return to the original save without doing anything, the records are still there
 - If you save with the board open, the text added to a quest name stays as the text of the buttons on that screen.
   It disappears when you open the board again, because the game rebuilds it
 
@@ -350,4 +351,4 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 | An adventurer who should be in the list does not show under "Choose a rival" | Companions, the dead, and people away on a journey or resting are not shown |
 | No one appears after picking another rival | If all adventurers have been dropped, the log says `no adventurer is left to choose` and you stay without a rival. Name one under "Choose a rival" to bring them back |
 
-<!-- ja-source: 0=da39a3ee5e 1=2e978d1793 2=e1e4c8cca2 3=ecba1fe690 4=8a1079b678 5=1b9ec74f79 6=b5ab435a4b 7=24c4b6d7c4 8=04dfcd552b 9=f53dfaf316 10=585efe5b31 11=b1178fdc68 12=4498ee444a -->
+<!-- ja-source: 0=da39a3ee5e 1=2e978d1793 2=e1e4c8cca2 3=ecba1fe690 4=8a1079b678 5=1b9ec74f79 6=b5ab435a4b 7=24c4b6d7c4 8=04dfcd552b 9=d7eee79950 10=585efe5b31 11=b1178fdc68 12=4498ee444a -->

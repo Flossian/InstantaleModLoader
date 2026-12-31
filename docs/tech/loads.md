@@ -32,7 +32,7 @@ saving.on(owner, ctx, before=fn, after=fn, always=True)             # ゲーム�
 | `arrivals.AREA_SETUP` | `AreaMoveManager.__init__` | 移動先のエリアの id（`call.target_area_id`）と移動手段（`call.mode`。`walk` など）。どちらも文字列か None。前後の処理の外では `arrivals.move_of(manager)` で取得する。すべての種類は `arrivals.ALL_KINDS` |
 | `quest_ends.on` | `QuestEndManager.execute` | 終了する依頼のデータは `orig` の中で消去されるので、ローダが `orig` の前に取得して渡す |
 | `quest_ends.on_retire` | `QuestRetireManager.execute` | 依頼の終了とは別の登録。両方を処理するなら両方に登録する。`call.kind` は `"quest_retire"` |
-| `saving.on` | `InstantaleApp.save_game` | 用途は2つ。保存の間だけ、MOD が変更した値を元の値に戻す。保存が成功したら、MOD 自身のデータを書く |
+| `saving.on` | `InstantaleApp.save_game` | 用途は2つ。保存の間だけ、MOD が変更した値を元の値に戻す。保存が成功したら、MOD 自身のデータを書く。`WorldStore.hold` で保持している内容（[§5.4](state.md)）は、登録が無くてもローダがここで書く |
 
 登録を解除する関数は、`loads.off(owner)`・`arrivals.off(owner)`（どちらも既定ではすべての種類）・`quest_ends.off_retire(owner)`。
 放棄の登録元の一覧は `quest_ends.retire_owners()` で取得できる。

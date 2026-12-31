@@ -2216,6 +2216,35 @@ def load_again(ctx, app):
     redraw(ctx, app)
 
 
+def scene_older_save_keeps_file():
+    print("[前のセーブを開いただけでは、台帳のファイルを変えない]")
+    from instantale_modloader import state
+    module, ctx, app = ready()
+    worlds = module._store()["worlds"]
+    key = worlds.playthrough(app)
+    today = app.world.days_elapsed
+    module.RIVAL_CHANCE_PERCENT = 0
+
+    def rival(bucket):
+        return (bucket.get("rival") or {}).get("id")
+
+    def on_disk():
+        return rival(ctx.read_json(worlds.path(key)))
+    chosen = rival(worlds.load(key))
+    check("（ライバルが居る）", chosen is not None and on_disk() == chosen, on_disk())
+    app.world.days_elapsed = today - 50
+    load_again(ctx, app)
+    check("前のセーブでは、後の日に加わった人を外す", rival(worlds.load(key)) is None, worlds.load(key))
+    check("ファイルには残っている", on_disk() == chosen, on_disk())
+    app.world.days_elapsed = today
+    load_again(ctx, app)
+    check("元のセーブに戻せば残っている", rival(worlds.load(key)) == chosen)
+    app.world.days_elapsed = today - 50
+    load_again(ctx, app)
+    check("前のセーブのまま保存したら書く", state.write_held(app) == ["rival_adventurer"] and on_disk() is None, on_disk())
+    check("エラーなし", not ctx.errors, ctx.errors)
+
+
 def held_llm():
     """返事を止めておける LLM。`(頼まれたプロンプト, 頼まれた合図, 返す合図, 元へ戻す関数)`。"""
     from instantale_modloader import llm
@@ -2542,6 +2571,7 @@ def main():
     scene_gone()
     scene_notes()
     scene_load()
+    scene_older_save_keeps_file()
     scene_store()
     scene_approach()
     scene_tool()

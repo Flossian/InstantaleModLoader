@@ -52,6 +52,7 @@ This MOD makes the adventurers of a town's guild (the people listed in `Talk to 
 
 Who is where until which day is in `state\npc_travel\<world name x protagonist name>.json`. The location itself is written to the save (moved with the game's own `move_npc_to_facility`).
 At load, the two are compared; if the save's date is earlier than the departure date (an old save), that journey is treated as never having happened, and if the person is not at the destination, they are placed again.
+The record file changes only when the game next saves, so if you return to the original save without doing anything, the journeys are still there.
 Since the record is per protagonist, if you recreate the protagonist in the same world, it starts with no one out on a journey.
 A world where people travelled under an earlier version may still hold the previous protagonist's journeys. On load, only people with a remaining journey record are returned to their original town and its list. People without a record are not touched (so that anyone you placed with a save editor stays where they are).
 A record made by an earlier version with only the world name (`<world name>.json`) is moved, when found, as belonging to the protagonist currently playing, and the original file is deleted.
@@ -77,4 +78,4 @@ People in the middle of a journey are at their destination in the save too, so l
 | The journey disappeared after loading | `reconcile: ... forgotten` in the same log. You loaded a save older than the departure |
 | After loading, someone who should have returned is out on a journey again | `reconcile: the return of ... did not reach the save` in the same log. After sending them back, the game crashed before the next save. If the deadline has passed, they are sent back again after loading |
 
-<!-- ja-source: 0=da39a3ee5e 1=718dff7f23 2=190f904c54 3=e7904b6d31 4=6dd7772139 5=a0b1c0e176 6=4988c1fb00 -->
+<!-- ja-source: 0=da39a3ee5e 1=718dff7f23 2=190f904c54 3=e7904b6d31 4=fd011b69b2 5=a0b1c0e176 6=4988c1fb00 -->

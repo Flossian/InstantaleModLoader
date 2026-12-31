@@ -20,9 +20,11 @@
 - ラッパーは、全 MOD の適用の後にローダが一番外側に1枚立てる（`gates.defer_outermost`・TECH.md §3.3.21）。MOD の適用の間に呼んだ `on` / `install` は包まない
 - セーブを読む共有部品は `saves`（別物）。ローダ自身の保存の関所（`choices` / `modfacility` / `modnpc`）は、それぞれの決まりがあるので自分で包む
 
+保存が通ったら、`state.WorldStore.hold` で保留している書き込みもここで書く（登録は要らない）。
+
 切った MOD の登録は、登録した ctx が用済みになった時点で呼ばれなくなる（`gates.alive`）。
 """
-from . import gates
+from . import gates, log_exc, state
 
 TARGET = "__main__:InstantaleApp.save_game"
 #: MOD の層とローダの保存の関所（`modnpc` / `modfacility` / `choices`）より外側に立てる
@@ -56,5 +58,12 @@ def install(ctx, write=None):
     """関所を立てる。1つの世代につき1枚。包んだ対象の名前を返す。"""
     def save_game(orig, self, *args, **kwargs):
         call = gates.Call("save", self, args, kwargs, app=self, label="save_game")
-        return GATE.run(call, lambda: orig(self, *args, **kwargs))
+        result = GATE.run(call, lambda: orig(self, *args, **kwargs))
+        try:
+            written = state.write_held(self)
+            if written and write is not None:
+                write("saving: wrote the records held since an older save was loaded: {}".format(", ".join(written)))
+        except Exception:
+            log_exc("saving: cannot write the held records")
+        return result
     return GATE.install(ctx, save_game, write)

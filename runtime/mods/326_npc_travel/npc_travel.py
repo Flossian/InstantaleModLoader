@@ -818,7 +818,8 @@ def apply(ctx):
         if not trips and not hired_table(app) and not rest_table(app) and not returned_table(app):
             return
         day = ui.game_day(app)
-        changed = revive_returns(app, trips, day)
+        rewound = revive_returns(app, trips, day)      # セーブの方が古くて変えた
+        changed = False
         write("reconcile: playthrough {!r} day {} trips {}".format(key, day, len(trips)))
         for npc_id in sorted(trips, key=ui.id_sort_key):
             trip = trips[npc_id]
@@ -829,7 +830,7 @@ def apply(ctx):
             if day is not None and day < int(trip.get("depart_day", 0)):
                 # 旅より古いセーブ。セーブの中では出発していない。
                 trips.pop(npc_id, None)
-                changed = True
+                rewound = True
                 write("reconcile: {} left on day {} but the save is on day {}; forgotten"
                       .format(npc_id, trip.get("depart_day"), day))
                 continue
@@ -862,7 +863,7 @@ def apply(ctx):
             if day is not None and isinstance(row, dict) \
                     and day < int(row.get("hired_day", 0)):
                 hired.pop(npc_id, None)
-                changed = True
+                rewound = True
                 write("reconcile: {} was hired on day {} but the save is on day {}; forgotten"
                       .format(npc_id, row.get("hired_day"), day))
         rest = rest_table(app)
@@ -872,8 +873,10 @@ def apply(ctx):
                     and day < int(row.get("home_day", 0)):
                 # 帰る前のセーブ。休みも始まっていない。
                 rest.pop(npc_id, None)
-                changed = True
-        if changed:
+                rewound = True
+        if rewound:
+            worlds.hold(key)            # 見ただけで元のセーブに戻せるように、書くのは次のゲームの保存のとき
+        if rewound or changed:
             worlds.save(key)
         settle(app, day, "reconcile")
 

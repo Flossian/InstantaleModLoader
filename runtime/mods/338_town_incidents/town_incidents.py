@@ -1052,6 +1052,7 @@ def apply(ctx):
             key, bucket = ledger(app)
             if incidents.rewind(bucket, day, rest_days=REST_DAYS,
                                 roll_gap=ROLL_DAYS + ROLL_SPREAD_DAYS):
+                worlds.hold(key)        # 見ただけで元のセーブに戻せるように、書くのは次のゲームの保存のとき
                 write("reconcile: forgot what happened after day {} (older save)".format(day))
             if retire_unknown(bucket, day):
                 clean_up(app, bucket)
@@ -1060,10 +1061,12 @@ def apply(ctx):
                 # 依頼を作る前のセーブを読んだ。残した id はゲームが別の依頼に振るので、題も見て、違えば忘れる
                 if quest and (quest_status(app, quest) is None
                               or event.setdefault("quest_title", quest_title(app, quest)) != quest_title(app, quest)):
+                    worlds.hold(key)
                     write("reconcile: #{} lost its quest {}".format(event.get("id"), quest))
                     quest = event["quest"] = event["quest_title"] = None
                 # 引き受けた日の、引き受ける前のセーブを読んだ。引き受けていないことにする
                 if quest is None and incidents.forget_taken(event):
+                    worlds.hold(key)
                     write("reconcile: #{} has no quest for the accepted plea; forgot it".format(event.get("id")))
             save(key, bucket)
             pending = [event["id"] for event in incidents.events_of(bucket, incidents.PENDING)]

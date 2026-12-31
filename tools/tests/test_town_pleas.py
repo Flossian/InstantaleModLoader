@@ -606,6 +606,34 @@ check("ほかの頼みごとの返事を待っている人は、頼みに来な�
 quest_clients.withdraw_hold("936_test")
 check("済めば頼みに来る", enter(app, "102") == "12")
 check("エラーなし", not ctx.errors, ctx.errors)
+
+print("[保存] 前のセーブを開いただけでは、記録のファイルを変えない")
+from instantale_modloader import state as loader_state  # noqa: E402
+module, ctx, app, event = fresh()
+worlds = module._store()["worlds"]
+key = worlds.playthrough(app)
+worlds.save(key)
+started, today = event["started"], app.world.days_elapsed
+
+
+def reload_at(day):
+    app.world.days_elapsed = day
+    ctx.hooks[loads.TARGETS[loads.LOAD]][-1](lambda self: None, app)
+    settle(Obj(app=app))
+    return [row["id"] for row in worlds.load(key)["events"]]
+
+
+def on_disk():
+    return [row["id"] for row in ctx.read_json(worlds.path(key))["events"]]
+
+
+settle = loads._settled_store()["hooks"][module.OWNER]["fn"]
+check("前のセーブでは、後で起きた出来事を外す", reload_at(started - 1) == [])
+check("ファイルには残っている", on_disk() == [event["id"]])
+check("元のセーブに戻せば残っている", reload_at(today) == [event["id"]])
+reload_at(started - 1)
+check("前のセーブのまま保存したら書く", loader_state.write_held(app) == ["town_incidents"] and on_disk() == [])
+check("エラーなし", not ctx.errors, ctx.errors)
 shutil.rmtree(STATE_DIR, ignore_errors=True)
 
 print()

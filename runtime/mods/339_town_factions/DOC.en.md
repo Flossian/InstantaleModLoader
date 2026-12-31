@@ -152,6 +152,13 @@ There are tabs for settings common to all worlds and for per-world settings, and
 - You can change the probability that an assassin appears (Hostile and Tense), the share of assassins chosen from adventurers living in the world, the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
 
+## When you go back to an earlier save
+
+If you replace the save file with an earlier one and load it, changes in regard, relations, and rumors later than the date of that save are treated as never having happened.
+The record file changes only when the game next saves, so if you return to the original save without doing anything, the records are still there.
+If you have acted even once on the earlier save, restore the `state\` folder from your own copy together with the original save.
+If you load a save from before the faction records were made, the factions are read again.
+
 ## Editing factions by hand
 
 In a world where factions could not be read well from the setting, you can edit the faction record file by hand to add or replace factions.
@@ -177,4 +184,4 @@ Edit it after closing the game (if you edit it while the game is running, the ga
 | The assassin does not appear, or appeared but did not stop you | The `hunter:` line in the same log. It shows the draw result (`roll`), the assassin that was created, and the reason it did not stop you (`not launched (…)`). The assassin's record is `hunters` in the same record file |
 | You want to redo it | If you delete `state\town_factions_ledger\<世界×主人公>.json`, it is rebuilt the next time you load |
 
-<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=4aa63bb1e1 3=1353ec8892 4=3797261938 5=884bd6e1ad 6=14159f33dd 7=9fe1f606f4 8=78715488e0 9=9736014bc7 10=5bf6f2f030 -->
+<!-- ja-source: 0=da39a3ee5e 1=09e8ab3236 2=4aa63bb1e1 3=1353ec8892 4=3797261938 5=884bd6e1ad 6=14159f33dd 7=9fe1f606f4 8=78715488e0 9=30efd4be53 10=9736014bc7 11=5bf6f2f030 -->

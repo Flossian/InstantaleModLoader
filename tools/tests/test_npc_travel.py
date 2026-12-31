@@ -994,8 +994,20 @@ def scene_load():
     use(app2)
     ctx.hooks["__main__:InstantaleApp.load_game_new"](lambda self, name: None, app2, "w")
     refresh(ctx, app2)
-    check("古いセーブなら旅を忘れる", npc_id not in read_ledger())
+    from instantale_modloader import state
+    held = module._store()["worlds"]
+    check("古いセーブなら旅を忘れる", npc_id not in held.load(held.playthrough(app2))["trips"])
+    check("保存するまでファイルは変えない", npc_id in read_ledger())
     check("動かさない", not app2.moved)
+    app_back, _fac = make_world(days=50, affinities=(30, 30, 30))
+    use(app_back)
+    ctx.hooks["__main__:InstantaleApp.load_game_new"](lambda self, name: None, app_back, "w")
+    refresh(ctx, app_back)
+    check("元のセーブに戻せば旅が残っている", npc_id in held.load(held.playthrough(app_back))["trips"])
+    use(app2)
+    ctx.hooks["__main__:InstantaleApp.load_game_new"](lambda self, name: None, app2, "w")
+    refresh(ctx, app2)
+    check("古いセーブのまま保存したら書く", state.write_held(app2) == ["npc_travel"] and npc_id not in read_ledger())
 
     # 台帳を戻して、新しいセーブ（出発後・行き先に居ない）を読む → 置き直す。
     module, ctx = fresh_mod(keep_state=True)

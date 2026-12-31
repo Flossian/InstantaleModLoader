@@ -697,6 +697,8 @@ class WorldStore(object):
         self._buckets = {}
         #: 世界の鍵 -> 最後に読んだときの (mtime_ns, size)。`load(fresh=True)` 用。
         self._stamps = {}
+        #: 書き込みを保留している鍵 -> `save` が書くはずだった中身の写し。まだ `save` が無ければ None（`hold`）。
+        self._held = {}
         if own:
             _owners()[dirname] = self
             _stores()[(dirname, suffix)] = self
@@ -786,6 +788,10 @@ class WorldStore(object):
         更新時刻とサイズが変わっていれば読み直す（`403_` が `311_` の控えを
         こうして見ている）。動いていない間まで読み直すことはない。
         """
+        if not self.own:
+            held = _held_by_owner(self.dirname, self.suffix, key)
+            if held is not None:
+                return held             # 持ち主が書き込みを保留している。ファイルは戻す前の中身のまま
         with self.lock:
             if fresh:
                 try:
@@ -940,14 +946,43 @@ class WorldStore(object):
                     bucket = self.default()
             self._buckets[key] = bucket
             data = self.order(bucket) if self.order is not None else bucket
-            if self.ctx.write_json(self.path(key), data):
+            if key in self._held:
+                self._held[key] = copy.deepcopy(data)
                 return True
-            if self.write is not None:
-                self.write("控えを書けなかった: {}".format(self.path(key)))
-            return False
+            return self._write_file(key, data)
+
+    def _write_file(self, key, data) -> bool:
+        if self.ctx.write_json(self.path(key), data):
+            return True
+        if self.write is not None:
+            self.write("控えを書けなかった: {}".format(self.path(key)))
+        return False
+
+    def hold(self, key) -> None:
+        """次にゲームの保存が通るまで、`save` をファイルへ書かずにメモリに留める。
+
+        前のセーブを読んで後の日付の記録を外す MOD が、外した中身を `save` する前に呼ぶ。
+        すぐ書くと、保存しないまま元のセーブに戻したときに、外した記録が戻らない。
+        書くのは `write_held`（ローダの窓口 `saving` が呼ぶ）。`forget` で保留ごと捨てるので、
+        呼ぶ MOD はロードのたびに `forget` する。
+        保留の間も、ほかの MOD の `own=False` の控えからは外した後の中身が読める。
+        """
+        with self.lock:
+            self._held.setdefault(key, None)
+
+    def write_held(self, key) -> bool:
+        """保留していた中身をファイルへ書き、保留を解く。書いたかを返す。書けなければ保留のまま残す。"""
+        with self.lock:
+            if key not in self._held:
+                return False
+            data = self._held[key]
+            if data is not None and not self._write_file(key, data):
+                return False
+            del self._held[key]
+            return data is not None
 
     def forget(self, key=None) -> None:
-        """キャッシュを捨てる。次の `load` で読み直す。
+        """キャッシュと、保留している書き込み（`hold`）を捨てる。次の `load` で読み直す。
 
         世界を跨いだとき（ロード）と、検査でファイルを直接置き換えたときに使う。
         **ファイルは消さない。**
@@ -956,9 +991,11 @@ class WorldStore(object):
             if key is None:
                 self._buckets.clear()
                 self._stamps.clear()
+                self._held.clear()
             else:
                 self._buckets.pop(key, None)
                 self._stamps.pop(key, None)
+                self._held.pop(key, None)
 
 
 #: 自分の控え（`own=True`）の `WorldStore` をフォルダ名で引く台帳を置く `sys` の属性。
@@ -1004,6 +1041,23 @@ def owner_of(dirname):
     """
     found = _owners().get(dirname)
     return found if _is_store(found) else None
+
+
+def _held_by_owner(dirname, suffix, key):
+    """持ち主が書き込みを保留している中身の写し（`WorldStore.hold`）。無ければ None。
+
+    持ち主の錠は取らない（読む側が自分の錠を持ったまま来る）。写しは差し替えるだけで書き換えない。
+    """
+    return getattr(_stores().get((dirname, suffix)), "_held", {}).get(key)
+
+
+def write_held(app) -> list:
+    """いまの周回の、保留している書き込みを全部ファイルへ書く。書いたフォルダ名を返す（窓口 `saving` が呼ぶ）。"""
+    waiting = [store for store in list(_stores().values()) if getattr(store, "_held", None)]
+    if not waiting:
+        return []
+    key = playthrough_key(app)
+    return [store.dirname for store in waiting if store.write_held(key)]
 
 
 def jsonable(value) -> bool:

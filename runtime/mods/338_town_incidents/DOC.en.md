@@ -294,6 +294,9 @@ Use `Delete Record` (`記録を消す`) after closing the game (if you delete wh
 A setting that was OFF per incident in version 1 appears with the check removed in the version 2 "Incident types" tab (it moves to the new setting when you save).
 
 The record is `state\town_incidents\<世界×主人公>.json`, and it is not carried over when you recreate a protagonist in the same world.
+If you replace the save file with an earlier one and load it, incidents and requests later than the date of that save are treated as never having happened.
+The record file changes only when the game next saves, so if you return to the original save without doing anything, the records are still there.
+If you have acted even once on the earlier save, restore the `state\` folder from your own copy together with the original save.
 
 ## Troubleshooting
 
@@ -306,4 +309,4 @@ The record is `state\town_incidents\<世界×主人公>.json`, and it is not car
 | An incident you added does not occur | The `WARN kinds:` line in the same log, and under the "Incident types" tab of the settings screen. Incidents with a stated reason are skipped |
 | The MOD button at the lower left does not appear | The `hud icons:` line in `out\modloader.log`. If it is `icon row was not found`, the game's icon row could not be found |
 
-<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=22ddf8e3a2 3=0ae7129814 4=bfe13eda4a 5=868439d372 6=17612e3b49 7=170c8d0a31 8=a40b6b4d22 9=32724a23c6 10=6a0f882334 11=e32e12fe1d 12=47ee65b996 13=890d2661f0 14=03c9204783 -->
+<!-- ja-source: 0=da39a3ee5e 1=a69c798499 2=22ddf8e3a2 3=0ae7129814 4=bfe13eda4a 5=868439d372 6=17612e3b49 7=170c8d0a31 8=a40b6b4d22 9=32724a23c6 10=6a0f882334 11=e32e12fe1d 12=47ee65b996 13=37947bbd02 14=03c9204783 -->

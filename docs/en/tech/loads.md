@@ -32,7 +32,7 @@ saving.on(owner, ctx, before=fn, after=fn, always=True)             # before and
 | `arrivals.AREA_SETUP` | `AreaMoveManager.__init__` | The id of the destination area (`call.target_area_id`) and the means of travel (`call.mode`, such as `walk`). Each is a string or None. Outside the handlers, get them with `arrivals.move_of(manager)`. All kinds are `arrivals.ALL_KINDS` |
 | `quest_ends.on` | `QuestEndManager.execute` | The data of the ending quest is cleared inside `orig`, so the loader gets it before `orig` and passes it in |
 | `quest_ends.on_retire` | `QuestRetireManager.execute` | Registered separately from quest end. To handle both, register with both. `call.kind` is `"quest_retire"` |
-| `saving.on` | `InstantaleApp.save_game` | Two uses: restoring the original values of what the MOD changed only during the save, and writing the MOD's own data once the save succeeds |
+| `saving.on` | `InstantaleApp.save_game` | Two uses: restoring the original values of what the MOD changed only during the save, and writing the MOD's own data once the save succeeds. Contents kept by `WorldStore.hold` ([§5.4](state.md)) are written here by the loader without any registration |
 
 To remove a registration, use `loads.off(owner)`, `arrivals.off(owner)` (both default to all kinds), or `quest_ends.off_retire(owner)`.
 `quest_ends.retire_owners()` returns a list of the owners registered for abandonment.
@@ -150,4 +150,4 @@ save_lookup.in_world(app, *keys)              # whether the original app.world_d
 
 The test of this section is `test_save_only_entities.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=adb8c4445b 2:3.3.21=38bfd5b0db 3=c4f9513e14 4=9c471c6176 5=06fe131894 6=eaa17106f4 7=6993d97084 8=30df77b87e 9:3.3.20=0853686992 -->
+<!-- ja-source: 0=da39a3ee5e 1=adb8c4445b 2:3.3.21=38bfd5b0db 3=4dd027d47e 4=9c471c6176 5=06fe131894 6=eaa17106f4 7=6993d97084 8=30df77b87e 9:3.3.20=0853686992 -->

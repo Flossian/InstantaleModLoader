@@ -349,6 +349,62 @@ def test_store_survives_reload():
         shutil.rmtree(sandbox, ignore_errors=True)
 
 
+def test_hold():
+    """書き込みの保留（`hold`）。書くのは保存が通ったとき、`forget` なら捨てる。"""
+    print("=== WorldStore: 書き込みの保留 ===")
+    sandbox = tempfile.mkdtemp(prefix="instantale_hold_")
+    try:
+        ctx = ml.ModContext(os.path.join(sandbox, "out"), os.path.join(_ROOT, "runtime"), os.path.join(sandbox, "state"))
+        store, side = st.WorldStore(ctx, "hold_test"), st.WorldStore(ctx, "hold_test", suffix=".side.json")
+        reader = st.WorldStore(ctx, "hold_test", own=False)
+        app, other = _App(), _App()
+        for one, player in ((app, "P"), (other, "Q")):
+            one.world_dict = {"world_data": {"name": "W"}}
+            one.save_data_dict = {"world_data": {"name": "W"}, "player_data": {"name": player}}
+        key = st.playthrough_key(app)
+        check(key != st.playthrough_key(other), "（前提）周回の鍵が別")
+
+        def disk():
+            return ctx.read_json(store.path(key), None)
+        store.save(key, {"n": 1})
+        check(disk() == {"n": 1}, "ふだんはすぐ書く")
+        check(st.write_held(app) == [], "保留が無ければ何も書かない")
+        store.hold(key)
+        check(reader.load(key, fresh=True) == {"n": 1}, "保留しただけなら、読む側はファイルの中身")
+        store.load(key)["n"] = 2
+        check(store.save(key) is True and disk() == {"n": 1}, "保留の間の save はファイルを変えない")
+        check(reader.load(key, fresh=True) == {"n": 2} and reader.load(key) == {"n": 2}, "読む側には保留している中身が見える")
+        store.load(key)["n"] = 3
+        check(reader.load(key, fresh=True) == {"n": 2}, "読む側に見えるのは save した時点の写し")
+        store.hold(key)
+        check(reader.load(key, fresh=True) == {"n": 2}, "もう一度保留しても、前の写しは残る")
+        side.save(key, {"s": 1})
+        check(ctx.read_json(side.path(key), None) == {"s": 1}, "別の控えは保留しない")
+        store.forget(key)
+        check(store.load(key) == {"n": 1} and reader.load(key, fresh=True) == {"n": 1}, "forget で保留ごと捨て、ファイルの中身に戻る")
+        store.save(key, {"n": 4})
+        check(disk() == {"n": 4}, "捨てた後の save はすぐ書く")
+        store.hold(key)
+        store.save(key, {"n": 5})
+        check(st.write_held(other) == [] and disk() == {"n": 4}, "別の周回の保存では書かない")
+        real, ctx.write_json = ctx.write_json, lambda *a, **k: False
+        check(st.write_held(app) == [], "書けなければ書いたことにしない")
+        ctx.write_json = real
+        check(st.write_held(app) == ["hold_test"] and disk() == {"n": 5}, "次の保存でもう一度書く")
+        store.save(key, {"n": 6})
+        check(disk() == {"n": 6}, "書いた後は、ふだんどおりすぐ書く")
+        store.hold(key)
+        check(st.write_held(app) == [] and disk() == {"n": 6}, "save の無い保留は、保存で解けるだけ")
+        store.save(key, {"n": 7})
+        check(disk() == {"n": 7}, "解けている")
+        store.hold(key)
+        store.save(key, {"n": 8})
+        store.forget()
+        check(store.load(key) == {"n": 7} and st.write_held(app) == [], "全部忘れても保留を捨てる")
+    finally:
+        shutil.rmtree(sandbox, ignore_errors=True)
+
+
 def test_adopt_world_file():
     """世界名だけの控えを、周回の鍵へ切り替えた MOD が見つけたときの移し方。"""
     print("=== WorldStore.playthrough: 世界名だけの控えを周回へ移す ===")
@@ -692,6 +748,7 @@ def main():
     test_safe_writes()
     test_read_json_with_bom()
     test_store_survives_reload()
+    test_hold()
     test_adopt_world_file()
     test_retire_world()
     test_new_game_key()

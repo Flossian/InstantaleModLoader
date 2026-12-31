@@ -105,6 +105,26 @@ check("投げた回は控えを書かない", written == [])
 check("投げた回も錠を放す", not lock._is_owned())
 saving.reset()
 
+print("[保留している書き込み]")
+from instantale_modloader import state  # noqa: E402
+asked = []
+real_write_held, state.write_held = state.write_held, lambda one: asked.append(one) or []
+try:
+    hook(save, app)
+    check("保存が通ったら書く", asked == [app])
+    try:
+        hook(broken, app)
+    except OSError:
+        pass
+    check("投げた回は書かない", asked == [app])
+
+    def cannot(_app):
+        raise ValueError("x")
+    state.write_held = cannot
+    check("書くのに失敗しても、保存の戻り値を返す", hook(save, app) == "saved")
+finally:
+    state.write_held = real_write_held
+
 print("[外側に立てる]")
 import instantale_modloader as ml  # noqa: E402
 from instantale_modloader import gates, quest_ends, quest_generation, text_filters  # noqa: E402

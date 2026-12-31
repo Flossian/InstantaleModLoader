@@ -5279,6 +5279,7 @@ This MOD makes the adventurers of a town's guild (the people listed in `Talk to 
 
 Who is where until which day is in `state\npc_travel\<world name x protagonist name>.json`. The location itself is written to the save (moved with the game's own `move_npc_to_facility`).
 At load, the two are compared; if the save's date is earlier than the departure date (an old save), that journey is treated as never having happened, and if the person is not at the destination, they are placed again.
+The record file changes only when the game next saves, so if you return to the original save without doing anything, the journeys are still there.
 Since the record is per protagonist, if you recreate the protagonist in the same world, it starts with no one out on a journey.
 A world where people travelled under an earlier version may still hold the previous protagonist's journeys. On load, only people with a remaining journey record are returned to their original town and its list. People without a record are not touched (so that anyone you placed with a save editor stays where they are).
 A record made by an earlier version with only the world name (`<world name>.json`) is moved, when found, as belonging to the protagonist currently playing, and the original file is deleted.
@@ -7355,6 +7356,9 @@ Use `Delete Record` (`記録を消す`) after closing the game (if you delete wh
 A setting that was OFF per incident in version 1 appears with the check removed in the version 2 "Incident types" tab (it moves to the new setting when you save).
 
 The record is `state\town_incidents\<世界×主人公>.json`, and it is not carried over when you recreate a protagonist in the same world.
+If you replace the save file with an earlier one and load it, incidents and requests later than the date of that save are treated as never having happened.
+The record file changes only when the game next saves, so if you return to the original save without doing anything, the records are still there.
+If you have acted even once on the earlier save, restore the `state\` folder from your own copy together with the original save.
 
 #### Troubleshooting
 
@@ -7525,6 +7529,13 @@ There are tabs for settings common to all worlds and for per-world settings, and
 - You can change the amount gained and lost through conversation, the amount moved when you resolve a town incident, the amount moved when you complete a quest, the interval between commissions, the share of them aimed at a rival, and the amount moved when you complete one, the share lost to rumors of a crime, the interval at which affairs move and its spread, and the number of days rumors can be heard
 - You can change the probability that an assassin appears (Hostile and Tense), the share of assassins chosen from adventurers living in the world, the days until the next assassin (base, spread, and the days that must be left open), the assassin's strength (the level difference from the protagonist, the part from the lawfulness, the level cap, the HP added by the number of companions, and HP and blow when 319 is installed), and the regard and lawfulness that drop when you defeat an assassin
 - The interval at which affairs move is the set number of days (default 30) randomly shifted by up to the spread in days (default 15) either way (15 to 45 days by default). The shift is decided anew each time affairs move
+
+#### When you go back to an earlier save
+
+If you replace the save file with an earlier one and load it, changes in regard, relations, and rumors later than the date of that save are treated as never having happened.
+The record file changes only when the game next saves, so if you return to the original save without doing anything, the records are still there.
+If you have acted even once on the earlier save, restore the `state\` folder from your own copy together with the original save.
+If you load a save from before the faction records were made, the factions are read again.
 
 #### Editing factions by hand
 
@@ -9665,8 +9676,9 @@ The rivalry can still end up in a conversation summary as something the rival sa
 - Items you received and gold you paid in contests stay as they are
 - Nothing is written to quests.
   Quests the rival cleared are only hidden by the records in `state\rival_adventurer\`, so they return to the board when you remove the MOD
-- If you load a save older than the records (this only happens when the game crashed after the records were written and before the next save), the cleared quests, the quest the rival is after, failures, the record of the race and topics later than the date of the save are forgotten, along with the "next day to go after a quest" they decided.
-  The number of wins and losses and the stage of attitude are not reverted (they are off by one result at most)
+- If you load a save older than the records (when you replaced the save file with an earlier one, or when the game crashed after the records were written and before the next save), the cleared quests, the quest the rival is after, failures, the record of the race and topics later than the date of the save are forgotten, along with the "next day to go after a quest" they decided.
+  The number of wins and losses and the stage of attitude are not reverted.
+  The record file changes only when the game next saves, so if you return to the original save without doing anything, the records are still there
 - If you save with the board open, the text added to a quest name stays as the text of the buttons on that screen.
   It disappears when you open the board again, because the game rebuilds it
 

@@ -3068,6 +3068,60 @@ check("勢力の無い土地の噂は受け取らない", rumors.preview(app, "9
       and rumors.spread(app, "999", 20, "強盗", "t") == [])
 check("例外が無い（噂）", not ctx_r.errors, ctx_r.errors)
 
+print("[保存] 前のセーブを開いただけでは、台帳のファイルを変えない")
+from instantale_modloader import state as loader_state  # noqa: E402
+module, ctx, app = fresh()
+for fn in ctx.ready:
+    fn()
+store = module._store()["worlds"]
+key = store.playthrough(app)
+today, asked = ui.game_day(app), len(ASKED)
+ctx.hook(durations.DAYS_TARGET)(lambda self, d: self.elapse_days(d), app, 1)
+book = store.load(key)
+book["events"].append({"day": today + 1, "a": "f1", "b": "f2", "direction": 1, "before": -2, "after": -1, "rumor": "噂"})
+store.save(key)
+
+
+def on_disk():
+    return ctx.read_json(store.path(key))
+
+
+def reload_at(days):
+    app.elapse_days(days)
+    ctx.hook(loads.TARGETS[loads.LOAD])(lambda self: None, app)
+    return store.load(key)
+
+
+check("前のセーブでは、後の日の噂を外す", reload_at(-1)["events"] == [])
+check("ファイルには残っている", len(on_disk()["events"]) == 1)
+check("元のセーブに戻せば残っている", len(reload_at(1)["events"]) == 1)
+check("台帳より前のセーブでは作り直す", reload_at(-40)["made_day"] == today - 39)
+check("作り直した台帳も、ファイルにはまだ書かない", on_disk()["made_day"] == today)
+check("元のセーブに戻せば、元の台帳", reload_at(40)["made_day"] == today)
+reload_at(-1)
+check("前のセーブのまま保存したら書く", loader_state.write_held(app) == [module.STATE_DIRNAME] and on_disk()["events"] == [])
+
+print("[保存] 台帳を作り直す間に、同じ世界の元のセーブを開き直した")
+app.elapse_days(1)
+ctx.hook(loads.TARGETS[loads.LOAD])(lambda self: None, app)
+newer = app.world
+
+
+def opened_newer(_message):
+    ANSWERS[module.MANAGER_EXTRACT] = EXTRACT_ANSWER
+    app.world = types.SimpleNamespace(**dict(vars(newer), days_elapsed=today + 1))
+    ctx.hook(loads.TARGETS[loads.LOAD])(lambda self: None, app)
+    return EXTRACT_ANSWER
+
+
+ANSWERS[module.MANAGER_EXTRACT] = opened_newer
+app.world = types.SimpleNamespace(**dict(vars(newer), days_elapsed=today - 39))
+ctx.hook(loads.TARGETS[loads.LOAD])(lambda self: None, app)
+check("古いセーブから作った台帳で上書きしない", store.load(key)["made_day"] == today and on_disk()["made_day"] == today,
+      (store.load(key).get("made_day"), today))
+check("作っている印が残らない", module._store()["busy"] == set(), module._store()["busy"])
+check("例外が無い（保存）", not ctx.errors, ctx.errors)
+
 print()
 if failures:
     print("FAILED: {}".format(failures))

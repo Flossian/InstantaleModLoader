@@ -655,6 +655,38 @@ check("同じ id が別の依頼になっていても、取り違えない", boa
       and labels(module, app, "12") == [ACCEPT, DECLINE])
 check("エラーなし", not ctx.errors, ctx.errors)
 
+print("[保存] 前のセーブを開いただけでは、記録のファイルを変えない")
+from instantale_modloader import loads, state as loader_state  # noqa: E402
+module, ctx, app = fresh()
+enter(app, "102")
+worlds = module._store()["worlds"]
+key = worlds.playthrough(app)
+today, kept = app.world.days_elapsed, [row["npc"] for row in rows(module, app)]
+
+
+def reload_at(day):
+    app.world.days_elapsed = day
+    ctx.hooks[loads.TARGETS[loads.LOAD]][-1](lambda self: None, app)
+    labels(module, app, "12")
+    note_of(app, "12")
+    enter(app, "101")
+    return [row["npc"] for row in worlds.load(key)["rows"] if row["day"] <= today]
+
+
+def on_disk():
+    return [row["npc"] for row in ctx.read_json(worlds.path(key))["rows"]]
+
+
+check("（頼みがある）", kept == ["12"] and on_disk() == ["12"], (kept, on_disk()))
+bucket = worlds.load(key)
+module.ASK_EVERY = "頼まれない"
+check("前のセーブでは、後の日の頼みを外す", reload_at(today - 50) == [], worlds.load(key))
+check("ファイルには残っている", on_disk() == ["12"], on_disk())
+check("元のセーブに戻せば残っている", reload_at(today) == ["12"], worlds.load(key))
+reload_at(today - 50)
+check("前のセーブのまま保存したら書く", loader_state.write_held(app) == ["personal_requests"] and on_disk() == [], on_disk())
+check("エラーなし", not ctx.errors, ctx.errors)
+
 print("[英語] プロンプトに入る文に日本語が混ざらない")
 saved_lang, llm.prompt_language = llm.prompt_language, lambda *a, **k: "en"
 # 英語のプロンプトのモジュール（在るものだけが包まれる。`llm.language_targets`）
