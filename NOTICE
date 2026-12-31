@@ -136,6 +136,7 @@ MIT が及ばないもの
 
   * Instantale 本体、その実行ファイル、アセット（画像・音声・テキスト）、
     セーブデータの内容
+  * docs/images/ のゲーム画面の写真に写っている、ゲームの画面と素材
   * 相互運用のために引用しているゲーム内の文字列・識別子
     例: 会話を閉じるための合図 `<行動: 会話を終了する>`、
         プロンプトの照合に使うスキーマの文面
@@ -283,14 +284,15 @@ THIRD-PARTY FILES
   the copyright notice, is at the top of the file and ships unchanged.
 
 NOT COVERED
-  Instantale itself, its executables, its assets (images, audio, text), and
-  the contents of its save data. Also not covered are the game-originated
-  strings and identifiers quoted in this repository for interoperability
-  (for example the in-game marker used to close a conversation, and schema
-  text matched against prompts), and the record of the game's internal
-  function names, data structures and save format in docs/GAME.md. All
-  rights in those remain with their respective owners; this project claims
-  none of them.
+  Instantale itself, its executables, its assets (images, audio, text), the
+  contents of its save data, and the game's screens and assets shown in the
+  screenshots under docs/images/. Also not covered are the
+  game-originated strings and identifiers quoted in this repository for
+  interoperability (for example the in-game marker used to close a
+  conversation, and schema text matched against prompts), and the record of
+  the game's internal function names, data structures and save format in
+  docs/GAME.md. All rights in those remain with their respective owners;
+  this project claims none of them.
 
 NOT AFFILIATED
   This is an unofficial project. It is not affiliated with, endorsed by, or

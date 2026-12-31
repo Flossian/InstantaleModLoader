@@ -10,10 +10,55 @@ Instantale（Epic版）に、ゲームのファイルを書き換えずに MOD �
 
 | 知りたいこと | 文書 |
 | --- | --- |
+| 導入の手順 | [1. 導入](#1-導入) |
 | 同梱の MOD の一覧と説明 | [MODLIST.md](MODLIST.md)（1行ずつ）・[MODS.md](MODS.md)（説明・設定・困ったとき） |
 | MOD の作り方 | [TECH.md](TECH.md)（ローダの使い方）・[GAME.md](GAME.md)（ゲームの内部） |
 | 自作の MOD の同梱を希望する場合 | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | 動作確認の範囲と結果 | [VERIFICATION.md](VERIFICATION.md) |
+
+---
+
+## 画面の例
+
+### MOD の選択と設定
+
+| MOD の一覧 | MOD ごとの設定 |
+| --- | --- |
+| ![MOD の一覧](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/loader_list.png) | ![MOD ごとの設定](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/loader_settings.png) |
+
+一覧のチェックで MOD を選び、左下のボタンでゲームを起動する。
+設定は MOD ごとの画面で変更する。
+
+### MOD による変化
+
+| MOD なし | MOD あり |
+| --- | --- |
+| ![MOD なし](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/craft_without_mod.png) | ![MOD あり](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/craft_with_mod.png) |
+
+クラフトの画面。
+強さの見込みを見ながら、作る品を3つの案から選べる。
+
+### MOD で広がる遊び
+
+| 人物と会話 | 仲間 |
+| --- | --- |
+| ![人物と会話](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/talk.png) | ![仲間](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/party.png) |
+| 性格や口調が一人ずつ違い、表情も台詞に合わせて変わる | 仲間どうしを交えて話し、装備やアイテムを受け渡す |
+| [NPC の多様化](MODS.md#132_npc_variety-npc-の多様化)・[会話中の表情](MODS.md#347_conversation_expressions-会話の相手の表情が台詞に合わせて変わる)・[会話の記憶](MODS.md#311_npc_profile_memory-npcが会話の内容を覚える) | [パーティーでの会話](MODS.md#404_party_talk-パーティーメンバー全員と話す)・[アイテムの受け渡し](MODS.md#402_party_inventory_transfer-仲間とアイテムを受け渡しできる)・[仲間のカード](MODS.md#415_party_click_menu-仲間のカードを押すと話しかけるか様子を見るかを選べる) |
+
+| 街と暮らし | 仕事と裏稼業 |
+| --- | --- |
+| ![街と暮らし](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/town.png) | ![仕事と裏稼業](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/work.png) |
+| 街で事件が起き、勢力が動く。家を借りて住むこともできる | 職場を選んで働き、勤続で昇格する。裏の仕事もある |
+| [街の出来事](MODS.md#338_town_incidents-街に盗賊や疫病などの困り事や祝祭や豊作などの良い出来事が起き日を追って移り変わる)・[街の勢力](MODS.md#339_town_factions-勢力ごとに主人公の見られ方が変わりその勢力の-npc-の態度に表れる)・[家を借りる・買う](MODS.md#330_real_estate-家を借りる買う) | [労働](MODS.md#349_labor_overhaul-労働まわりの全面改修)・[犯罪](MODS.md#336_crime_overhaul-犯罪まわりの全面改修) |
+
+| ものづくり | 戦闘 |
+| --- | --- |
+| ![ものづくり](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/forge.png) | ![戦闘](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/battle.png) |
+| 素材と鍛え方を選んで、武器や防具を鍛える | ダメージの表示や攻撃の演出が加わり、ライバルも現れる |
+| [鍛冶](MODS.md#351_blacksmith_overhaul-鍛冶オーバーホール)・[クラフト](MODS.md#352_craft_overhaul-クラフトオーバーホール) | [ダメージの表示](MODS.md#308_battle_damage_display-戦闘のダメージ表示)・[攻撃の演出](MODS.md#342_attack_animations-攻撃の演出が武器と属性に合ったものになる)・[ライバル冒険者](MODS.md#354_rival_adventurer-ライバル冒険者の追加) |
+
+立ち絵と背景の見え方は、画像生成の設定によって変わる。
 
 ---
 
