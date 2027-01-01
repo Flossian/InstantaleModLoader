@@ -704,6 +704,9 @@ class Ctx(BaseCtx):
     def resolve(self, target):
         raise ImportError(target)
 
+    def patches(self):
+        return {target: [self.mod_name] for target in self.hooks}
+
 
 def test_world():
     print("[ワールドごとの表]")

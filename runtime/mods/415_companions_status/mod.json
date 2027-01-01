@@ -7,8 +7,8 @@
     "ja": "仲間のステータス画面表示と様子見・衣装変更機能の追加"
   },
   "description": {
-    "en": "Clicking a companion's card at the bottom right opens a small menu instead of starting a conversation at once. \"View status\" opens a screen with their portrait, HP, level, condition, job, age, feelings toward you, ability scores, skills, equipment, personality and past. \"Watch\" shows what they are doing while they do not notice you. You can then speak to them, or leave without a word, which they will not remember. On the status screen you can also dress them in outfits, which are portraits you prepare yourself, and they know in conversation what they are wearing. This screen can also be opened from the mod button at the bottom left",
-    "ja": "右下の仲間のカードを押すと、すぐに会話が始まる代わりに、小さなメニューが出る。「ステータスを見る」は、立ち絵、体力、レベル、状態、職業、年齢、主人公への気持ち、能力値、スキル、装備、性格、経歴を1つの画面で読める。「様子を見る」は、気づかれないまま、その仲間が今していることが描かれる。そのまま話しかけることも、何も言わずに離れることもでき、離れれば相手の記憶には残らない。ステータスの画面では、自分で用意した立ち絵を衣装として選んで着せ替えられ、会話の相手にも今の服装が伝わる。この画面は左下の MOD 用のボタンからも開ける"
+    "en": "Clicking a companion's card at the bottom right opens a small menu instead of starting a conversation at once. \"View status\" opens a screen with their portrait, HP, level, condition, job, age, feelings toward you, ability scores, skills, equipment, personality and past. \"Watch\" shows what they are doing while they do not notice you. You can then speak to them, or leave without a word, which they will not remember. On the status screen you can also dress them in outfits, which are portraits you prepare yourself, and they know in conversation what they are wearing. Outfits for your own character are chosen on the character sheet. This screen can also be opened from the mod button at the bottom left",
+    "ja": "右下の仲間のカードを押すと、すぐに会話が始まる代わりに、小さなメニューが出る。「ステータスを見る」は、立ち絵、体力、レベル、状態、職業、年齢、主人公への気持ち、能力値、スキル、装備、性格、経歴を1つの画面で読める。「様子を見る」は、気づかれないまま、その仲間が今していることが描かれる。そのまま話しかけることも、何も言わずに離れることもでき、離れれば相手の記憶には残らない。ステータスの画面では、自分で用意した立ち絵を衣装として選んで着せ替えられ、会話ではその仲間に今の服装が伝わる。主人公の衣装は、キャラクターシートで選べる。この画面は左下の MOD 用のボタンからも開ける"
   },
   "cost": {
     "ja": "「まだ様子を見る」1回につき問い合わせが1回。最初の様子は、会話の第一声の問い合わせで書く",

@@ -55,7 +55,7 @@ With `subtitle_inline=True` it is shown on the same line, to the right of the he
 | `cell_px()` | The size of one inventory cell in px. Normally 64, and 48 in a window with an aspect ratio below 1.6 (such as 4:3) |
 | `cell_grid(columns, rows, cell size in px, spill_from=None)` | A container for an item grid (`RelativeLayout`). Columns from `spill_from` on are drawn with a darker frame, as columns the game's grid does not have |
 | `markup([(text, color or key)], key->color)` | Returns a markup string with a color for each word |
-| `hover_tip(kit, widget, function returning text)` | While the mouse cursor is over the widget, shows markup text in a small explanation window. Its width is up to 32% of the screen. It is not shown over a part hidden by scrolling. Calling it again for the same widget replaces the text. The widget holds the function, so a closed window does not stay in memory even if the function refers to it |
+| `hover_tip(kit, widget, function returning text)` | While the mouse cursor is over the widget, shows markup text in a small explanation window. Its width is up to 32% of the screen. It is not shown over a part hidden by scrolling, or while another window is open on top. Calling it again for the same widget replaces the text. The widget holds the function, so a closed window does not stay in memory even if the function refers to it |
 | `hide_tip()` | Hides the explanation. Call it when closing or redrawing the window |
 | `kinsoku(wrapping Label)` | Wraps without putting punctuation or closing brackets at the start of a line. Not for labels that use markup |
 | `settle(view or rebuilt container)` | Finalizes the layout immediately, from the outside in. Only a window that creates its text widgets without `kit` calls it, after `view.open()` and after rebuilding the contents |
@@ -269,4 +269,4 @@ companions.show(companions.STATUS, app, npc_id)         # opens it. True if it o
 
 The test is `test_companions_dates.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=94ba96f10c 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 12:3.3.52=84a411f5ba -->
+<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=ab709d39c1 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 12:3.3.52=84a411f5ba -->

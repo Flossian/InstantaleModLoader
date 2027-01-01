@@ -706,7 +706,16 @@ def apply(ctx):
             note("button placed by the {} at {}".format(how, where[1]))
 
     def ensure_button(hud):
-        """ボタンを1枚だけ足す。既にあれば押下先だけ今の注入へ付け替える。"""
+        """ボタンを1枚だけ足す。既にあれば押下先だけ今の注入へ付け替える。
+
+        人物欄（キャラクターシート）が開いている間は外す（見えなくするだけだと、下にあるものへの押下を止める）。
+        """
+        if hud_window.sheet_open(hud):
+            button = frames.attr(hud, BUTTON_ATTR, None)
+            parent = frames.attr(button, "parent", None)
+            if parent is not None:
+                parent.remove_widget(button)
+            return
         label = label_of(hud)
         if label is None:
             warn_once("label", "no label is showing the narration; "
@@ -1079,6 +1088,9 @@ def apply(ctx):
     # 本文と選択肢の塗り直しが合図で、ゲームに先に仕事をさせてから触る（ローダの窓口 `hud` の after）。
     hud_window.on(owner, ctx, (hud_window.TEXT, hud_window.BUTTONS),
                   after=lambda call: upkeep(call.obj), write=note)
+    # 人物欄の開け閉め。113 が自分のボタンを戻し終えてから隣に並べるので、次のフレームに回す。
+    hud_window.on(owner, ctx, (hud_window.SHEET,),
+                  after=lambda call: schedule(lambda: upkeep(call.obj)), write=note)
 
     # 新しい主人公を始めたら、その世界の控えをメモリからも捨てる。ファイルはローダが退避する（TECH.md §5.4）。
     # 捨てないと、窓に前の主人公の本文が出続け、畳み直し（`compact`）でファイルへ書き戻される。

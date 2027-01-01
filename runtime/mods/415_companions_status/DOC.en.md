@@ -40,12 +40,15 @@ It does not open when you have no companions or during a battle.
 
 ## Outfits
 
-You can dress companions in portraits you prepare yourself.
+You can dress your own character and your companions in portraits you prepare yourself.
 For a companion who has outfits, an "Outfit" row appears below the portrait on the status screen.
+For your own character, the row appears at the foot of the portrait on the character sheet.
 Choose one with the arrows and they change on the spot. You can also go back to "Usual clothes".
+Point at the name of the outfit to see its [description](#where-to-put-the-images).
 
 After changing, the portrait in conversation, the face in the companion panel and the expressions all use the images of that outfit.
-In conversation, the companion also knows what they are wearing.
+In conversation, a companion knows what they are wearing.
+The people you talk to are not told what your own character is wearing.
 The chosen outfit is remembered for each world and player character, separately from the save.
 
 ### Where to put the images
@@ -58,6 +61,7 @@ Each image is one outfit.
 worlds\<world>\characters\<name>\
   outfits\
     Dark green cloak.png        The portrait. The file name becomes the name of the outfit
+    Dark green cloak.txt        A description of the outfit (optional)
     Dark green cloak\           A folder with the same name as the portrait (optional)
       face_image.png            The face in the companion panel. Without it, the usual face stays
       expressions\
@@ -67,11 +71,13 @@ worlds\<world>\characters\<name>\
 - Portraits can be png, jpg, jpeg or webp.
   Match the size and proportions to `reduced_color_image.png` in the character's folder.
   A png with a transparent background looks the same as the game's own portraits
-- The name of the outfit is told to the companion as it is.
+- Write a description in a `.txt` with the same name as the portrait.
+  It can be any length. It is only shown on screen and is not used in conversation
+- The name of a companion's outfit is told to the companion as it is.
   A name that describes the look, such as "Dark green cloak with a silver wolf clasp", comes up in conversation more readily than "Outfit 1"
 - Faces and expressions are png.
   Name expression files after the expressions of `347_conversation_expressions`
-- After adding images, open the status screen again and you can choose them
+- After adding images, open the status screen or the character sheet again and you can choose them
 - If you delete that character's images in the game's settings, the `outfits` folder is deleted too.
   Keep the original files somewhere else
 
@@ -88,6 +94,7 @@ worlds\<world>\characters\<name>\
 |---|---|
 | Both `333_equipment_slots` and `402_party_inventory_transfer` | "Inventory" appears to the right of the Equipment heading. Press it to transfer items with that companion, and to change what they have equipped |
 | `413_quest_outfit_portraits` | A companion with a battle outfit wears it during quests and battles, then goes back to the outfit you chose. You cannot choose an outfit while the battle outfit is worn |
+| `335_player_portrait_regenerate` | While your own character wears an outfit, the button to redraw the portrait is not shown. It returns with "Usual clothes" |
 | `347_conversation_expressions`, `404_party_talk` | The expression images of the outfit are used in conversation |
 | `132_npc_variety` | Characters are given an age that suits them, and it appears in the Age row |
 | `345_date_display` | Dates in the Past section become calendar dates. Without it, they are the number of days since the game began, such as `Days 414–472` |
@@ -111,4 +118,4 @@ worlds\<world>\characters\<name>\
 | The "Outfit" row does not appear | Check that the folder is named `outfits` and that the portrait is directly inside it |
 | "You lost sight of them for a moment" appears | No reply came from the model. Choose "Keep watching" again |
 
-<!-- ja-source: 0=da39a3ee5e 1=889f7d57e0 2=7f5f1631aa 3=e7a4997ea5 4=9ecd0003b7 5=8c076d923b 6=656846bdb6 7=762be0b3ef 8=26291e0180 -->
+<!-- ja-source: 0=da39a3ee5e 1=889f7d57e0 2=7f5f1631aa 3=381c4fa704 4=9a8fb16631 5=8c076d923b 6=53c676aa21 7=762be0b3ef 8=26291e0180 -->

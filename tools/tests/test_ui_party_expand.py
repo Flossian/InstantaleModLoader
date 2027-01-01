@@ -32,6 +32,7 @@ Kivy（Button・Clock・Window・App）を差し込んで、次を確認する�
   当て直し … ゲームが帯を組み直しても、広げたままの状態が次の塗りで戻る
   再注入   … MOD 側の控えが作り直されても、広げた後の寸法を設計値と取り違えない
   窓       … 窓の大きさを変えても、控えが新しい寸法に付いてくる
+  シート   … キャラクターシートの間は、ボタンを外して元の3枠に戻し、閉じたら広さもページも戻す
   無傷     … パーティ欄が無いビルドでは何もしない
 
 寸法は実測（`instantale.exe` の定数表）に合わせてある: 窓 2560x1400、
@@ -369,6 +370,7 @@ class FakeHUD(FakeWidget):
         FakeWidget.__init__(self)
         self.display_text = ""
         self.button_texts = []
+        self.character_sheet_layout = types.SimpleNamespace(size=(0, 0))
         self.paints = paints
         self.text_display = FakeLabel()
         self.root = FakeWidget()
@@ -477,6 +479,11 @@ class FakeHUD(FakeWidget):
     def update_button_texts(self, instance, value):
         self.button_texts = list(value or [])
 
+    def toggle_character_sheet_visibility(self):
+        """人物欄の開け閉め。閉じるとき、ゲームは寸法に 0 を入れる。"""
+        opened = self.character_sheet_layout.size[0] > 0
+        self.character_sheet_layout.size = (0, 0) if opened else (810, 497)
+
     def relayout(self):
         """窓が変わったときにゲームが画面を組み直す。"""
         scale_x = FakeWindow.width / WIN_WIDTH
@@ -523,7 +530,7 @@ class FakeHUD(FakeWidget):
 
 
 PRISTINE = (FakeHUD.update_party_display, FakeHUD.update_display_text,
-            FakeHUD.update_button_texts)
+            FakeHUD.update_button_texts, FakeHUD.toggle_character_sheet_visibility)
 PRISTINE_APP = (FakeApp.add_party_member, FakeApp.remove_party_member)
 
 
@@ -630,7 +637,7 @@ def load_mod():
 def install(mod, ctx):
     """注入をやり直す。**ラッパを重ねない**（本物は世代管理で置き換える）。"""
     (FakeHUD.update_party_display, FakeHUD.update_display_text,
-     FakeHUD.update_button_texts) = PRISTINE
+     FakeHUD.update_button_texts, FakeHUD.toggle_character_sheet_visibility) = PRISTINE
     FakeApp.add_party_member, FakeApp.remove_party_member = PRISTINE_APP
     # 本文と選択肢の塗り直しはローダの窓口 `hud` の包み。包みは世代ごとに1枚なので、
     # 素へ戻したメソッドにもう一度包みが渡るよう、窓口の登録と包みの印も忘れさせる
@@ -1468,6 +1475,47 @@ def run():
     check("the button survives that window going away",
           (hud.remove_widget(popup) or True) and button in hud.root.children,
           [type(c).__name__ for c in hud.root.children])
+
+    # -- キャラクターシートを開いている間 ------------------------------------
+    install(mod, ctx)
+    CLOCK.tick()
+    hud = FakeHUD(members=4)
+    crowd(hud, 8)
+    rows, mod.MAX_ROWS = mod.MAX_ROWS, 4
+    hud.show()
+    button = hud.toggle_button()
+    button.press()
+    pagers = getattr(hud, mod.PAGER_ATTR)
+    pagers[1].press()
+    CLOCK.tick()
+    wide = hud.panel.height
+    places = [cell.pos for cell in hud.party_cells]
+    check("（前提）2ページ目を広げて、重なるボタンを隠している", len(hud.party_cells) == 8 and hud.stray.disabled and pagers[1].parent is hud.root,
+          (len(hud.party_cells), hud.stray.disabled))
+    hud.toggle_character_sheet_visibility()
+    closed = lambda: (button.parent is None and pagers[0].parent is None and pagers[1].parent is None
+                      and len(hud.party_cells) == BASE_ROWS and close(hud.panel.height, PANEL_SIZE[1]) and not hud.stray.disabled)
+    check("シートを開くと、ボタンとページ送りを外して元の3枠に戻す", closed(), (hud.panel.height, len(hud.party_cells)))
+    hud.show()
+    hud.update_party_display(hud, hud.party_members)
+    CLOCK.tick()
+    check("シートの間に塗り直しが来ても、出し直さない", closed(), (hud.panel.height, len(hud.party_cells)))
+    hud.root.remove_widget(hud.stray)
+    hud.toggle_character_sheet_visibility()
+    check("シートを閉じると、同じボタンと元の広さ・ページに戻る",
+          button.parent is hud.root and pagers[1].parent is hud.root and close(hud.panel.height, wide)
+          and [cell.pos for cell in hud.party_cells] == places, (hud.panel.height, wide))
+    CLOCK.pending.insert(0, lambda _dt: hud.root.add_widget(hud.stray))      # 122 は次のフレームでボタンを戻す
+    CLOCK.tick()
+    CLOCK.tick()
+    check("後から戻ったボタンも、帯に重なるなら隠す", hud.stray.parent is hud.root and hud.stray.disabled and hud.stray.opacity == 0)
+    button.press()
+    check("折りたためば、隠したボタンが戻る", not hud.stray.disabled and hud.stray.opacity == 1)
+    hud.toggle_character_sheet_visibility()
+    hud.toggle_character_sheet_visibility()
+    check("広げていなければ、シートを閉じても広げない",
+          button.parent is hud.root and len(hud.party_cells) == BASE_ROWS and close(hud.panel.height, PANEL_SIZE[1]))
+    mod.MAX_ROWS = rows
 
     # -- パーティ欄が無いビルドでは何もしない --------------------------------
     install(mod, ctx)

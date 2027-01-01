@@ -8,6 +8,7 @@ Only when a fourth member exists, one small button appears just above the party 
 Pressing it stretches the panel upward and the missing slots appear; pressing it again returns to the original three slots.
 The size of one member does not change (only the panel grows).
 If you press an added slot, you enter a conversation with that companion.
+While the character sheet is open, the button is hidden and the panel goes back to the original three slots. Both return when you close the sheet.
 
 When expanded, the companions line up from the top row of the panel: first, second and so on.
 Each row has the same size and spacing as the original slots, without shifting by even one dot.
@@ -61,4 +62,4 @@ The structure of the panel that was found, and whom each duplicated slot was fil
 If the fourth slot appears but stays empty, look at the `cell fields:` line in that log
 to see what is placed where in the slot.
 
-<!-- ja-source: 0=da39a3ee5e 1=f0e929d9eb -->
+<!-- ja-source: 0=da39a3ee5e 1=6a10781a11 -->

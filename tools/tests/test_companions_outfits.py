@@ -8,6 +8,8 @@ r"""415_companions_status の衣装（wardrobe.py）と、ローダの `outfits`
   選択   … 選ぶと控えに残り、見えている絵が替わる。読み直しても残る。別の周回には渡らない。絵が消えたらいつもの服
   413    … 戦闘服が出ている間はそちらが先。終われば選んだ衣装に戻る
   文     … 衣装を着ている間だけ、会話のプロンプトの紹介の後に足す。要約には足さない
+  説明   … 衣装と同じ名前の .txt を読む。欄にだけ出し、プロンプトには入れない
+  主人公 … 仲間と同じ控えで替わる。プロンプトには入れない。キャラクターシートに選ぶ段を出す・外す・置く場所
   入口   … ゲームが絵を載せた直後に替える。メインスレッドの外から呼ばれたら次のフレームで
 """
 import importlib.util
@@ -109,7 +111,7 @@ try:
     lines = []
     closet = wardrobe.Wardrobe(ctx, OWNER, lines.append)
     check("衣装のある人物だけに欄を出し、初めはいつもの服",
-          closet.look(app, "7") == {"names": ["旅装", "礼服"], "worn": None, "covered": False}
+          closet.look(app, "7") == {"names": ["旅装", "礼服"], "worn": None, "description": "", "covered": False}
           and closet.look(app, "8") is None and closet.look(app, "9") is None, closet.look(app, "7"))
     closet.wear(app, "7", "旅装")
     check("選ぶと、立ち絵と仲間欄の顔がその場で替わり、ほかの人物は替わらない",
@@ -118,7 +120,7 @@ try:
     saved = os.listdir(os.path.join(base, "state", wardrobe.STATE_DIRNAME))
     check("世界×主人公の控えに残る", len(saved) == 1 and saved[0].startswith("w"), saved)
     none = put(bob, "outfits", "None.png")
-    check("「None」という名前の衣装を、着ていないのに着ていると数えない", closet.look(app, "8") == {"names": ["None"], "worn": None, "covered": False},
+    check("「None」という名前の衣装を、着ていないのに着ていると数えない", closet.look(app, "8") == {"names": ["None"], "worn": None, "description": "", "covered": False},
           closet.look(app, "8"))
     os.remove(none)
     closet.worlds.forget()
@@ -140,7 +142,7 @@ try:
     check("戻しても同じ", same(portrait.source, travel) and same(cell.source, travel_face))
     os.rename(dress, dress + ".bak")
     closet.wear(app, "7", "礼服")
-    check("絵の無い衣装を選んだ控えは、いつもの服として扱う", closet.look(app, "7") == {"names": ["旅装"], "worn": None, "covered": False}
+    check("絵の無い衣装を選んだ控えは、いつもの服として扱う", closet.look(app, "7") == {"names": ["旅装"], "worn": None, "description": "", "covered": False}
           and same(portrait.source, full) and same(cell.source, face))
     os.rename(dress + ".bak", dress)
     closet.wear(app, "7", "旅装")
@@ -159,6 +161,101 @@ try:
     ui.character_name = lambda _app, npc_id, limit=None: people[str(npc_id)].name
     ask = lambda: watching.keep_messages(app, "7", [{"role": "assistant", "content": "（立っている）"}])[-1]["content"]
     check("「まだ様子を見る」の描写にも伝える", "継ぎの服を着ている。\n【現在のあなたの服装】\n今は「旅装」" in ask(), ask())
+
+    print("[説明]")
+    text = os.path.join(anna, "outfits", "旅装.txt")
+    words = "砂色の外套。\r\n銀の留め具。\r\n"
+    for encoding in ("utf-8", "utf-8-sig", "utf-16", "cp932"):
+        with open(text, "wb") as fh:
+            fh.write(words.encode(encoding))
+        check("説明を読む（{}）".format(encoding), closet.look(app, "7")["description"] == "砂色の外套。\n銀の留め具。", closet.look(app, "7"))
+    check("会話には名前だけを伝える", told().endswith("いつもの服は、今は着ていない。"), told())
+    os.remove(text)
+    check("説明が無い・名前がおかしいときは空", outfits.description(anna, "旅装") == outfits.description(anna, "../旅装")
+          == outfits.description(None, "旅装") == outfits.description(anna, None) == "")
+
+    print("[主人公]")
+    hero = os.path.join(base, "worlds", "w", "characters", "主人公")
+    hero_full, coat = put(hero, outfits.FULLBODY), put(hero, "outfits", "外套.png")
+    app.player = Obj(name="主人公", image_src={"fullbody": hero_full})
+    sheet_image.source = hero_full
+    before = told(), told(who="8"), ask()
+    closet.wear(app, "player", "外套")
+    check("シートの立ち絵が替わる", same(sheet_image.source, coat) and closet.look(app, "player")["worn"] == "外套")
+    check("主人公の服装は、会話にも眺めている描写にも足さない", (told(), told(who="8"), ask()) == before, told())
+
+    class Widget(Obj):
+        """親子と、値の変化の見張りだけを持つ部品。"""
+        def __init__(self, **fields):
+            Obj.__init__(self, **dict({"parent": None, "children": [], "binds": {}}, **fields))
+        def add_widget(self, one):
+            one.parent = self
+            self.children = [one] + self.children
+        def remove_widget(self, one):
+            one.parent = None
+            self.children = [kept for kept in self.children if kept is not one]
+        def bind(self, **kw):
+            self.binds.update(kw)
+        def unbind(self, **kw):
+            for name, fn in kw.items():
+                if self.binds.get(name) is fn:
+                    del self.binds[name]
+
+    player, drawn = mod.player, []
+    player.panels.Kit = lambda _app: Obj(base=10.0)
+    player.window.picker = lambda kit, look, wear, frame=False: drawn.append((look, wear, frame)) or Widget(height=17)
+    layout, panel = Widget(), Widget(pos=(1500, 40), size=(380, 330))
+    sheet_hud = Widget(children=[layout], character_image=portrait, character_image_right=Widget(source=coat, opacity=0, pos=(1200, 300), size=(710, 700)),
+                       party_cells=[Widget(parent=panel, pos=(1500, 260), size=(380, 110), children=[])])
+    shown = sheet_hud.character_image_right
+    shown.reload = lambda: None
+    ui.find_hud = lambda _app: sheet_hud
+    gate = []
+    player.hud_window.on = lambda _owner, _ctx, _kinds, after=None, write=None: gate.append(after)
+    del later[:]
+    player.install(ctx, OWNER, lines.append, closet)
+    toggle = lambda: gate[-1](Obj(obj=sheet_hud))
+
+    def settle():
+        while later:
+            later.pop(0)()
+    toggle()
+    check("シートが閉じている間は出さない", layout.children == [])
+    shown.opacity = 1
+    shown.binds["opacity"]()
+    settle()
+    row = layout.children[0] if layout.children else Widget()
+    check("開くと、立ち絵の左右の中央で、仲間欄のすぐ上に出す", getattr(row, "pos", None) == (1555 - 190, 40 + 330 + 4) and row.width == 380
+          and drawn[-1][2] is True and drawn[-1][0]["worn"] == "外套", vars(row))
+    count = len(drawn)
+    toggle()
+    check("変わっていなければ作り直さない", len(drawn) == count and layout.children == [row])
+    drawn[-1][1](None)
+    settle()
+    check("選ぶと絵と段が替わる。段は1つのまま", same(shown.source, hero_full) and drawn[-1][0]["worn"] is None and len(layout.children) == 1)
+    panel.size = (380, 440)
+    panel.binds["size"]()
+    settle()
+    check("仲間欄の高さが変わったら、すぐ上に置き直す", len(layout.children) == 1 and layout.children[0].pos == (1555 - 190, 40 + 440 + 4))
+    panel.size = (380, 330)
+    panel.binds["size"]()
+    settle()
+    shown.source = bob_full
+    shown.binds["source"]()
+    settle()
+    check("ほかの人物の絵が出ていれば出さない", layout.children == [])
+    shown.source = hero_full
+    toggle()
+    before = dict(shown.binds)
+    old = layout.children[0]
+    player.install(ctx, OWNER, lines.append, closet)
+    check("注入し直しても、その場では部品に触らない（メインスレッドの外）", layout.children == [old])
+    settle()
+    check("次のフレームで、段も見張りも新しいものに替わる", len(layout.children) == 1 and layout.children[0] is not old and shown.binds["source"] is not before["source"] and len(shown.binds) == 4)
+    os.remove(coat)
+    toggle()
+    check("衣装が無くなれば出さない", layout.children == [])
+    ui.find_hud = lambda _app: hud
 
     print("[413]")
     battle = put(anna, "battlecostume", outfits.FULLBODY)

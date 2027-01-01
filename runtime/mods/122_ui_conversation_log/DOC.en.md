@@ -13,6 +13,7 @@ The conversation history is also discarded at the moment that conversation is cl
 The icon appears just to the left of `113_ui_text_expand` if it is installed,
 and if not, in the same place as 113 (inside the story text frame, at the top right).
 It moves together with 113's button, and its height is matched to that one.
+It is hidden while the character sheet is open.
 
 The log is kept per world in `state\conversation_log\<world name>.jsonl`.
 If you start a new protagonist in the same world, the previous protagonist's log moves to `state\_retired\`, and the new protagonist starts empty.
@@ -45,4 +46,4 @@ A position where you are reading partway is not moved.
 | The button does not come next to 113 | The `button placed by the ...` line in the same log. If it is not `beside 113`, 113's button was not found |
 | Old text does not appear | The amount shown in the window has an upper limit (200,000 characters). The overflow is the older part, and it remains in `state\conversation_log\<world name>.jsonl` |
 
-<!-- ja-source: 0=da39a3ee5e 1=7fdd224c26 2=3a1694f2ff -->
+<!-- ja-source: 0=da39a3ee5e 1=d9c887e5c6 2=3a1694f2ff -->

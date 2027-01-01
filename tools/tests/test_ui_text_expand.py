@@ -25,6 +25,7 @@ Kivy（Button・Clock・Window）を差し込んで、次を確認する。
   ゲーム側 … ゲームの採寸が枠を戻すビルドでは、それを呼ぶのをやめて自分で採寸する
   窓       … 窓の大きさを変えても、ボタンの位置と枠の控えが新しい寸法に付いてくる
   再注入   … MOD 側の控えが作り直されても、広げた後の寸法を設計値と取り違えない
+  人物欄   … キャラクターシートの間は、ボタンを外して枠を閉じておき、閉じたら戻す
   無傷     … 本文のラベルが見つからないビルドでは何もしない
 
 寸法は実測（GAME.md §2.3）に合わせてある: 窓 2560x1440、
@@ -270,6 +271,7 @@ class FakeHUD(FakeWidget):
         self.height_updates = 0
         self.sizer_calls = 0
         self.sizer = sizer
+        self.character_sheet_layout = types.SimpleNamespace(size=(0, 0))
         # 実機と同じ入れ子（`out/text_expand.log` の `frame neighbours:`）:
         # HUD の子は **FloatLayout 1枚だけ**で、中身はその下にぶら下がる。
         self.root = FakeWidget()
@@ -340,6 +342,11 @@ class FakeHUD(FakeWidget):
     def update_button_texts(self, instance, value):
         self.button_texts = list(value or [])
 
+    def toggle_character_sheet_visibility(self):
+        """人物欄の開け閉め。閉じるとき、ゲームは寸法に 0 を入れる。"""
+        opened = self.character_sheet_layout.size[0] > 0
+        self.character_sheet_layout.size = (0, 0) if opened else (810, 497)
+
     def update_label_height(self, *args):
         self.height_updates += 1
         if self.text_display is not None:
@@ -370,7 +377,7 @@ class FakeHUD(FakeWidget):
         return None
 
 
-PRISTINE = (FakeHUD.update_display_text, FakeHUD.update_button_texts)
+PRISTINE = (FakeHUD.update_display_text, FakeHUD.update_button_texts, FakeHUD.toggle_character_sheet_visibility)
 
 
 class FakeClock(object):
@@ -468,7 +475,7 @@ def install(mod, ctx):
     （偽の ctx は世代を持たず、印が残ると2回目の ctx に包みが渡らない）。
     """
     from instantale_modloader import hud as hud_window
-    FakeHUD.update_display_text, FakeHUD.update_button_texts = PRISTINE
+    FakeHUD.update_display_text, FakeHUD.update_button_texts, FakeHUD.toggle_character_sheet_visibility = PRISTINE
     hud_window.reset()
     mod.apply(ctx)
 
@@ -938,6 +945,29 @@ def run():
           hud.toggle_button().pos_hint == mod.CORNERS["左下"],
           hud.toggle_button().pos_hint)
     mod.BUTTON_CORNER = corner
+
+    # -- 人物欄（キャラクターシート）を開いている間 --------------------------
+    install(mod, ctx)
+    hud = FakeHUD()
+    hud.show()
+    button = hud.toggle_button()
+    button.press()
+    wide = hud.scroll.size
+    hud.toggle_character_sheet_visibility()
+    check("シートを開くと、ボタンを外して枠を閉じる",
+          hud.toggle_button() is None and button.parent is None and close(hud.scroll.height, FRAME_SIZE[1]), hud.scroll.size)
+    hud.show()
+    hud.repaint()
+    check("シートの間に本文と選択肢が変わっても、出し直さない",
+          hud.toggle_button() is None and close(hud.scroll.height, FRAME_SIZE[1]), hud.scroll.size)
+    hud.toggle_character_sheet_visibility()
+    check("シートを閉じると、同じボタンと元の広さに戻る",
+          hud.toggle_button() is button and wide[1] > FRAME_SIZE[1] and hud.scroll.size == wide, (hud.scroll.size, wide))
+    button.press()
+    hud.toggle_character_sheet_visibility()
+    hud.toggle_character_sheet_visibility()
+    check("広げていなければ、シートを閉じても広げない",
+          hud.toggle_button() is button and close(hud.scroll.height, FRAME_SIZE[1]), hud.scroll.size)
 
     # -- 本文のラベルが無いビルドでは何もしない ------------------------------
     install(mod, ctx)

@@ -220,6 +220,7 @@ outfits.paint(app)                   # 表示中の画像をすべて現在の�
 | ファイル | 用途 |
 |---|---|
 | `outfits/<衣装>.png` | 立ち絵（`.jpg`・`.jpeg`・`.webp` も可。同じ名前なら png を優先する） |
+| `outfits/<衣装>.txt` | 衣装の説明（無くてもよい） |
 | `outfits/<衣装>/face_image.png` | 顔の画像（仲間欄） |
 | `outfits/<衣装>/expressions/<表情>.png` | 表情 |
 
@@ -235,6 +236,7 @@ outfits.paint(app)                   # 表示中の画像をすべて現在の�
 | `owners()` / `withdraw(owner)` | 現在有効な登録の登録元 / 登録を解除する |
 | `is_valid_name(name)` | 服装の名前に使えるか（英小文字で始まる英小文字・数字・`_`。`expressions` と `outfits` は不可） |
 | `costumes(folder)` | 配置されている衣装の名前のリスト |
+| `description(folder, name)` | 衣装の説明。UTF-8・UTF-16・Shift_JIS を読む。無ければ空文字列 |
 | `costume(name)` / `costume_of(outfit)` | 衣装の名前から服装の名前を作る / 服装の名前が衣装ならその名前、違えば None |
 
 仕様:

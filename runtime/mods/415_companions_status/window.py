@@ -31,6 +31,8 @@ TEXT_SCALE = 27 / 21
 PROSE = 1.25
 #: 見出しとボタンの行の高さ（字の大きさの何倍か）。
 ROW = 1.55
+#: 衣装を選ぶ段の高さ（字の大きさの何倍か）。
+PICKER = 1.7
 #: 1行に並べる項目の間。
 INLINE_GAP = "　　"
 #: 経験値の棒の最も短い長さ（字の大きさの何倍か）。
@@ -277,33 +279,50 @@ def _hold(view):
     Clock.schedule_once(lambda _dt: content.unbind(height=keep), 0.5)
 
 
-def _outfit(kit, look, wear):
-    """立ち絵の下の、衣装を選ぶ段。左右の矢印で前後の衣装に替える。並びは、いつもの服、置いてある衣装の順。"""
+def picker(kit, look, wear, frame=False):
+    """衣装を選ぶ段。左右の矢印で前後の衣装に替える。並びは、いつもの服、置いてある衣装の順。
+
+    衣装の名前にマウスを乗せると、その説明が出る。`frame` を真にすると、絵の上に直に置くときの枠を付ける。
+    """
     from kivy.uix.boxlayout import BoxLayout
-    height = kit.base * 1.7
-    box = kit.stack(spacing=4)
-    box.add_widget(kit.line(t(OUTFIT), META, DIM))
+    height = kit.base * PICKER
+    shape = (lambda widget: panels.border(widget)) if frame else (lambda widget: widget)
     if look["covered"]:
-        box.add_widget(kit.label(t(COVERED), META, DIM))
-        return box
+        if not frame:
+            return kit.label(t(COVERED), META, DIM)
+        closed = shape(panels.fill(BoxLayout(size_hint_y=None, height=height), panels.CHIP_FILL))
+        closed.add_widget(kit.line(t(COVERED), TICK, DIM, height=height, halign="center"))
+        return closed
     names = [None] + look["names"]
     at, shown = names.index(look["worn"]), look["worn"] or t(USUAL)
 
     def arrow(mark, step):
-        button = panels.fill(panels.press_box(size_hint=(None, None), size=(height, height)), panels.CHIP_FILL)
+        button = shape(panels.fill(panels.press_box(size_hint=(None, None), size=(height, height)), panels.CHIP_FILL))
         button.add_widget(kit.line(mark, height=height, halign="center"))
         button.bind(on_release=lambda *_a: wear(names[(at + step) % len(names)]))
         return button
 
     row = BoxLayout(orientation="horizontal", size_hint_y=None, height=height, spacing=kit.px(6))
-    name = panels.fill(BoxLayout(size_hint_y=None, height=height, padding=(kit.px(6), 0)), panels.CHIP_FILL)
+    name = shape(panels.fill(BoxLayout(size_hint_y=None, height=height, padding=(kit.px(6), 0)), panels.CHIP_FILL))
     name.add_widget(kit.line(shown, height=height, halign="center"))
-    # 長い名前は欄の中で省かれるので、マウスを乗せると全部を出す
-    panels.hover_tip(kit, name, lambda: panels.markup([(shown, None)])
-                     if kit.text_width(shown) > name.width - kit.px(12) else "")
+
+    def tip():
+        if look["description"]:
+            return panels.markup([(shown + "\n", GOLD), (look["description"], None)])
+        # 長い名前は欄の中で省かれるので、説明が無くても名前の全部を出す
+        return panels.markup([(shown, None)]) if kit.text_width(shown) > name.width - kit.px(12) else ""
+
+    panels.hover_tip(kit, name, tip)
     for one in (arrow("<", -1), name, arrow(">", 1)):
         row.add_widget(one)
-    box.add_widget(row)
+    return row
+
+
+def _outfit(kit, look, wear):
+    """立ち絵の下の、見出しつきの衣装の段。"""
+    box = kit.stack(spacing=4)
+    box.add_widget(kit.line(t(OUTFIT), META, DIM))
+    box.add_widget(picker(kit, look, wear))
     return box
 
 

@@ -5,6 +5,7 @@ Pressing it expands the frame of the story text (scene descriptions and LLM resp
 and pressing it again restores the original size.
 Only the frame is expanded; the text, the conversation history and saves are not touched.
 You can keep playing while it is expanded (choices work as before).
+While the character sheet is open, the button is hidden and the frame goes back to its original size. Both return when you close the sheet.
 
 | Setting | Meaning |
 | --- | --- |
@@ -30,4 +31,4 @@ If only the text expands and the border stays at its original size,
 look at the `frame neighbours:` line in `out\text_expand.log`
 to see what is placed around the frame.
 
-<!-- ja-source: 0=da39a3ee5e 1=8f6c60cd11 -->
+<!-- ja-source: 0=da39a3ee5e 1=fb74fb9d37 -->

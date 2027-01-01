@@ -816,7 +816,10 @@ def apply(ctx):
     watch_window = ui.window_watcher(ctx, on_window_resize, WINDOW_ATTR, "text expand")
 
     def apply_state(hud):
-        """今の意思（広げたいか）を、今の枠に当てる。"""
+        """今の意思（広げたいか）を、今の枠に当てる。
+
+        人物欄（キャラクターシート）が開いている間は閉じておく。意思は変えないので、欄を閉じれば元の広さに戻る。
+        """
         if state["stale"]:
             return            # 窓の組み直しの最中。寸法が落ち着くまで測らない
         label = label_of(hud)
@@ -826,7 +829,7 @@ def apply(ctx):
         if box is None:
             return
         adopt(box)
-        if state["expanded"]:
+        if state["expanded"] and not hud_window.sheet_open(hud):
             expand(hud, box, label)
         else:
             collapse(hud, box, label)
@@ -1076,7 +1079,16 @@ def apply(ctx):
         return button
 
     def ensure_button(hud):
-        """ボタンを1枚だけ足す。既にあれば押下先だけ今の注入へ付け替える。"""
+        """ボタンを1枚だけ足す。既にあれば押下先だけ今の注入へ付け替える。
+
+        人物欄が開いている間は外す（見えなくするだけだと、下にあるものへの押下を止める）。
+        """
+        if hud_window.sheet_open(hud):
+            button = frames.attr(hud, BUTTON_ATTR, None)
+            parent = frames.attr(button, "parent", None)
+            if parent is not None:
+                parent.remove_widget(button)
+            return
         label = label_of(hud)
         if label is None:
             return
@@ -1154,13 +1166,13 @@ def apply(ctx):
         ensure_button(hud)
 
     # -- フック --------------------------------------------------------------
-    # 本文が変わったとき（1文字ずつ来る）と、選択肢が塗り直されたとき。
-    # どちらもゲームに先に仕事をさせてから、こちらの後始末をする。
+    # 本文が変わったとき（1文字ずつ来る）と、選択肢が塗り直されたとき、人物欄を開け閉めしたとき。
+    # どれもゲームに先に仕事をさせてから、こちらの後始末をする。
     # 包むのはローダの窓口 `hud` の1枚（TECH.md §3.3.21）。後始末が投げても窓口が握り、ゲームの結果はそのまま返る
     def painted(call):
         upkeep(call.obj)
 
-    hud_window.on(ctx.mod_name or "113_ui_text_expand", ctx, (hud_window.TEXT, hud_window.BUTTONS),
+    hud_window.on(ctx.mod_name or "113_ui_text_expand", ctx, (hud_window.TEXT, hud_window.BUTTONS, hud_window.SHEET),
                   after=painted, write=note)
 
     ctx.log("text expand: {} widens the narration frame to x{} / x{} ({} corner); "

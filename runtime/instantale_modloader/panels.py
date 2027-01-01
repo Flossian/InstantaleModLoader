@@ -1451,6 +1451,20 @@ def _scrolled_away(widget, pos):
     return False
 
 
+def _behind_window(widget):
+    """開いている画面（ModalView）の下に隠れているか。一番上の画面の中に無ければ、隠れているとみなす。"""
+    from kivy.core.window import Window
+    from kivy.uix.modalview import ModalView
+    top = next((child for child in Window.children if isinstance(child, ModalView)), None)
+    node = widget
+    while top is not None and node is not top:
+        above = getattr(node, "parent", None)
+        if above is None or above is node:      # Window の親は Window 自身
+            return True
+        node = above
+    return False
+
+
 def _on_mouse(_window, pos):
     try:
         from kivy.core.window import Window
@@ -1465,7 +1479,7 @@ def _on_mouse(_window, pos):
                 continue
             alive.append(ref)
             if found is None and _alive(widget) and widget.collide_point(*widget.to_widget(*pos)) \
-                    and not _scrolled_away(widget, pos):
+                    and not _scrolled_away(widget, pos) and not _behind_window(widget):
                 found = ref
         state["targets"] = alive
         if found is None:

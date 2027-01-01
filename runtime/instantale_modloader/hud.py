@@ -31,6 +31,8 @@
 本文は1文字ずつ伸びるので、その場で呼ぶと1文字ごとに仕事が増える。同じ HUD への予約は、どの MOD からでも1つにまとめる。
 `texture_update()` は呼ばない（呼ぶと1文字ごとにラベルを作り直す。TECH.md §6.2・GAME.md §2.3）。
 
+`sheet_open(hud)` は、人物欄が開いているか。
+
 切った MOD の登録は、登録した ctx が用済みになった時点で呼ばれなくなる（`gates.alive`）。
 置き場は `sys` の属性（種類ごとの名前と `_instantale_hud_settle`）。注入し直しをまたいで残る。
 """
@@ -117,6 +119,15 @@ def install(ctx, kind, write=None):
         call = gates.Call(kind, self, args, kwargs, app=app, label=label, instance=instance, value=value)
         return gate.run(call, lambda: orig(self, *args, **kwargs))
     return gate.install(ctx, hud_method, write)
+
+
+def sheet_open(hud):
+    """人物欄（キャラクターシート）が開いているか。閉じるとき、ゲームは欄の寸法に 0 を入れる。"""
+    size = frames.attr(frames.attr(hud, "character_sheet_layout", None), "size", None)
+    try:
+        return float(size[0]) > 0 and float(size[1]) > 0
+    except (TypeError, ValueError, IndexError):
+        return False
 
 
 def _pending():

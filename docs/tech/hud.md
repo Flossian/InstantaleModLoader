@@ -75,6 +75,7 @@ from instantale_modloader import hud as hud_window
 hud_window.on(owner, ctx, (hud_window.TEXT, hud_window.BUTTONS), after=fn, write=write)   # 本文・選択肢が描画された後
 hud_window.on(owner, ctx, (hud_window.SHEET,), after=fn, write=write)                    # 人物欄が開閉された後
 hud_window.settle_text(hud, write=write)     # 次のフレームで、本文の高さをゲームの関数に再計算させる
+hud_window.sheet_open(hud)                   # 人物欄が開いていれば True
 ```
 
 | 種類 | フックする関数 | `call.value` |

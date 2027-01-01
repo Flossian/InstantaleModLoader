@@ -228,6 +228,11 @@ MOD 側の変数に持つと、注入し直したときに「広げた後の寸�
 拾った後は「畳む → 控えを捨てる → 1フレーム置いて控え直して当て直す」の順。
 間に挟まる1フレームで、ゲームが自分の寸法を入れ直す。
 
+## キャラクターシートを開いている間
+
+帯を元の3枠に戻し、切り替えボタンと ◀ ▶ を外す。
+広げたいという意思（`state["expanded"]`）と見ていたページは変えないので、シートを閉じると元の姿に戻る。
+
 ## 触らないもの
 
 名簿（`app.party` / `game_variables['party']`）、`party_members` の中身、セーブ、
@@ -1072,7 +1077,10 @@ def apply(ctx):
             state["page"] = layout[0]     # 見ていたページも引き継ぐ
 
     def apply_state(hud):
-        """今の意思（広げたいか）を、今の帯に当てる。"""
+        """今の意思（広げたいか）を、今の帯に当てる。
+
+        キャラクターシートが開いている間は畳んでおく。意思は変えないので、閉じれば元の広さに戻る。
+        """
         if state["stale"] or state["busy"]:
             return            # 窓の組み直しの最中／ゲームの塗り直しの最中
         cells = base_cells(hud)
@@ -1088,7 +1096,7 @@ def apply(ctx):
         design = design_of(hud, box, cells)
         if design is None:
             return
-        if state["expanded"]:
+        if state["expanded"] and not hud_window.sheet_open(hud):
             expand(hud, box, cells, design)
         else:
             collapse(hud, box)
@@ -1232,8 +1240,14 @@ def apply(ctx):
                 and getattr(previous, "expand_hud", None) is hud)
 
     def ensure_button(hud):
-        """ボタンを1枚だけ足す。既にあれば押下先だけ今の注入へ付け替える。"""
+        """ボタンを1枚だけ足す。既にあれば押下先だけ今の注入へ付け替える。
+
+        キャラクターシートが開いている間は外す（見えなくするだけだと、下にあるものへの押下を止める）。
+        """
         widget = frames.attr(hud, BUTTON_ATTR)
+        if hud_window.sheet_open(hud):
+            detach(widget)
+            return
         if widget in (None, frames.MISSING):
             if not base_cells(hud):
                 return    # パーティ欄が無い画面（会話前・戦闘中）には足さない
@@ -1432,6 +1446,22 @@ def apply(ctx):
     # 後始末が投げても窓口が握り、ゲームの結果はそのまま返る。
     hud_window.on(ctx.mod_name or "116_ui_party_expand", ctx, (hud_window.TEXT, hud_window.BUTTONS),
                   after=lambda call: upkeep(call.obj), write=note)
+
+    def sheet_toggled(call):
+        """シートを開け閉めした後。
+
+        閉じたときは、ほかの MOD が次のフレームで戻すボタン（`122_`）もあるので、その後でもう一度隠し直す。
+        """
+        hud = call.obj
+        upkeep(hud)
+
+        def hide_again():
+            state["rehide"] = True
+            upkeep(hud)
+        if state["expanded"] and not hud_window.sheet_open(hud):
+            schedule(lambda: schedule(hide_again))
+
+    hud_window.on(ctx.mod_name or "116_ui_party_expand", ctx, (hud_window.SHEET,), after=sheet_toggled, write=note)
 
     # 仲間が増えた・減ったその場で当て直す。
     # 塗り直しを待たない。

@@ -385,6 +385,8 @@ def run_tip():
     window.width, window.height = 1000, 600
     sys.modules["kivy.core.window"] = types.ModuleType("kivy.core.window")
     sys.modules["kivy.core.window"].Window = window
+    modals = sys.modules["kivy.uix.modalview"] = types.ModuleType("kivy.uix.modalview")
+    modals.ModalView = type("ModalView", (object,), {"parent": None})
     kit = panels.Kit(None)
     kit.font_name, kit.base = "font.ttf", 20.0
 
@@ -441,6 +443,16 @@ def run_tip():
     move(window, (203, 10))
     check("枠の中に見えている部分では出す", shown() == ["差し替え"], shown())
     two.cell.parent = None
+    above = modals.ModalView()
+    window.children = [above]
+    move(window, (5, 5))
+    move(window, (203, 10))
+    check("上に別の画面が開いている部品では出さない", window.children == [above], window.children)
+    two.cell.parent = above
+    move(window, (203, 10))
+    check("一番上の画面の中の部品では出す", len(window.children) == 2, window.children)
+    move(window, (5, 5))
+    window.children, two.cell.parent = [], None
     panels.hover_tip(kit, two.cell, lambda: "")
     move(window, (210, 10))
     check("文が空なら出さない", window.children == [])

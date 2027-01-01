@@ -75,6 +75,7 @@ from instantale_modloader import hud as hud_window
 hud_window.on(owner, ctx, (hud_window.TEXT, hud_window.BUTTONS), after=fn, write=write)   # after the story text and choices are painted
 hud_window.on(owner, ctx, (hud_window.SHEET,), after=fn, write=write)                    # after the character panel is opened or closed
 hud_window.settle_text(hud, write=write)     # on the next frame, has the game's own function recalculate the height of the story text
+hud_window.sheet_open(hud)                   # True if the character panel is open
 ```
 
 | Kind | Hooked function | `call.value` |
@@ -173,4 +174,4 @@ sheet_text.off(owner)                                           # SKILLS if sect
 
 The tests are `test_sheet_text.py` (registration) and `test_ui_character_sheet.py` (the drawing side).
 
-<!-- ja-source: 0=da39a3ee5e 1=cc462e4653 2:3.3.15=b28e73e0ba 3=c29e9e3fd4 4=0ea81471fa 5=86a5f6637b 6:3.3.37=68bf1b4975 7:3.3.38=e16c20e28b 8:3.3.43=4a71e0f7e7 -->
+<!-- ja-source: 0=da39a3ee5e 1=cc462e4653 2:3.3.15=b28e73e0ba 3=c29e9e3fd4 4=0ea81471fa 5=86a5f6637b 6:3.3.37=1389f56bff 7:3.3.38=e16c20e28b 8:3.3.43=4a71e0f7e7 -->

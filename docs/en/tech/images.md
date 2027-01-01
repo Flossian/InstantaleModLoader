@@ -220,6 +220,7 @@ The outfit name that `fn` returns is `outfits/<name>`, made with `outfits.costum
 | File | Purpose |
 |---|---|
 | `outfits/<name>.png` | Portrait (`.jpg`, `.jpeg` and `.webp` also work. For the same name, png comes first) |
+| `outfits/<name>.txt` | Description of the outfit (optional) |
 | `outfits/<name>/face_image.png` | Face image (companion panel) |
 | `outfits/<name>/expressions/<expression>.png` | Expressions |
 
@@ -235,6 +236,7 @@ The outfit name that `fn` returns is `outfits/<name>`, made with `outfits.costum
 | `owners()` / `withdraw(owner)` | The owners of the registrations in effect / removes a registration |
 | `is_valid_name(name)` | Whether it can be used as an outfit name (lowercase letters, digits and `_`, starting with a lowercase letter. `expressions` and `outfits` are not allowed) |
 | `costumes(folder)` | The list of names of the outfits placed for the player to choose |
+| `description(folder, name)` | The description of the outfit. Reads UTF-8, UTF-16 and Shift_JIS. An empty string if there is none |
 | `costume(name)` / `costume_of(outfit)` | Makes the outfit name for a chosen outfit / its name if the outfit is one the player chooses, otherwise None |
 
 Specification:
@@ -256,4 +258,4 @@ Reasons for the design:
 
 The tests are `test_outfits.py` and `test_companions_outfits.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=620dc90c13 2:5.11=8bb2392f99 3=4bbee57e2c 4:3.3.24=236b349e37 5:3.3.29=235cde3235 6=85d27558d6 7=939d1b97cf 8=d13f9afbb9 9=e2521d9cb8 10:3.3.46=3ac3955a09 -->
+<!-- ja-source: 0=da39a3ee5e 1=620dc90c13 2:5.11=8bb2392f99 3=4bbee57e2c 4:3.3.24=236b349e37 5:3.3.29=235cde3235 6=85d27558d6 7=939d1b97cf 8=d13f9afbb9 9=e2521d9cb8 10:3.3.46=be349359de -->

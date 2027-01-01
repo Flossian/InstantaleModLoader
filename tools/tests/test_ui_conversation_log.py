@@ -396,6 +396,7 @@ class FakeHUD(FakeWidget):
     def __init__(self, with_expand_button=True, with_label=True):
         FakeWidget.__init__(self)
         self.display_text = ""
+        self.character_sheet_layout = types.SimpleNamespace(size=(0, 0))
         # 実機と同じ入れ子: HUD の子は FloatLayout 1枚だけ。
         self.root = FakeWidget()
         self.root.size_hint = (None, None)
@@ -440,6 +441,11 @@ class FakeHUD(FakeWidget):
     def update_button_texts(self, instance, value):
         self.button_texts = list(value or [])
 
+    def toggle_character_sheet_visibility(self):
+        """人物欄の開け閉め。閉じるとき、ゲームは寸法に 0 を入れる。"""
+        opened = self.character_sheet_layout.size[0] > 0
+        self.character_sheet_layout.size = (0, 0) if opened else (810, 497)
+
     def show(self, text=NARRATION):
         self.display_text = text
         self.update_display_text(self, text)
@@ -454,7 +460,7 @@ class FakeHUD(FakeWidget):
         return None
 
 
-PRISTINE = (FakeHUD.update_display_text, FakeHUD.update_button_texts,
+PRISTINE = (FakeHUD.update_display_text, FakeHUD.update_button_texts, FakeHUD.toggle_character_sheet_visibility,
             InstantaleApp.add_text_display)
 
 
@@ -513,7 +519,7 @@ def load_mod():
 
 def install(mod, ctx):
     """注入をやり直す。**ラッパを重ねない**（本物は世代管理で置き換える）。"""
-    (FakeHUD.update_display_text, FakeHUD.update_button_texts,
+    (FakeHUD.update_display_text, FakeHUD.update_button_texts, FakeHUD.toggle_character_sheet_visibility,
      InstantaleApp.add_text_display) = PRISTINE
     ctx.generation += 1
     mod.apply(ctx)
@@ -967,6 +973,25 @@ def run():
                   mod.open_label())
         finally:
             mod.LABEL_OPEN = saved_label
+
+    # -- 人物欄（キャラクターシート）を開いている間 --------------------------
+    install(mod, ctx)
+    hud = FakeHUD()
+    hud.show()
+    button, place = hud.log_button(), hud.log_button().pos
+    CLOCK.tick()
+    hud.toggle_character_sheet_visibility()
+    CLOCK.tick()
+    check("シートを開くと、ログのボタンを外す", hud.log_button() is None and button.parent is None)
+    hud.show()
+    hud.repaint()
+    check("シートの間に本文と選択肢が変わっても、出し直さない", hud.log_button() is None)
+    hud.root.remove_widget(hud.expand_button)      # 113 も自分のボタンを外している
+    hud.toggle_character_sheet_visibility()
+    hud.root.add_widget(hud.expand_button)         # 113 が戻すのは、この MOD の後のことがある
+    CLOCK.tick()
+    check("シートを閉じると、113 のボタンの隣の元の場所に戻る", hud.log_button() is button and button.pos == place,
+          (button.pos, place))
 
     check("nothing was swallowed by an exception handler", not ctx.errors,
           "\n".join(ctx.errors))

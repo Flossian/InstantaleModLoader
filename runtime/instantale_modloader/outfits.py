@@ -10,6 +10,7 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、服装の答え�
                                outfits.paint(app)                見えている人物の絵を今の服装のものに替える（メインスレッド）
                                outfits.costumes(folder)          置いてある衣装の名前の並び
                                outfits.costume(name)             衣装の名前を、`fn` が返す服装の名前に直す（`costume_of` が逆）
+                               outfits.description(folder, name) 衣装の説明（遊ぶ側が書いた文）。無ければ空
     見せる側                   outfits.current(folder)           今の服装の名前。ふだんの服なら None
                                outfits.resolve(path)             ゲームの絵のパスを、今の服装の絵のパスに直す
                                outfits.dress(widget)             部品の絵を今の服装のものに替える（メインスレッド）
@@ -27,6 +28,7 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、服装の答え�
 ファイル名が衣装の名前で、日本語でもよい（png・jpg・jpeg・webp）。服装の名前は `outfits/<衣装>` になる。
 
     outfits\<衣装>.png                     立ち絵
+    outfits\<衣装>.txt                     衣装の説明
     outfits\<衣装>\face_image.png         顔の絵（仲間欄）
     outfits\<衣装>\expressions\<表情>.png  表情
 
@@ -62,6 +64,8 @@ EXPRESSIONS = "expressions"
 #: 選んで着せる衣装の置き場のフォルダ名（服装の名前には使えない）と、衣装の立ち絵に使える形式（探す順）。
 WARDROBE = "outfits"
 COSTUME_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+#: 衣装の説明の拡張子。
+DESCRIPTION_EXT = ".txt"
 
 #: 立ち絵の部品（HUD の属性。GAME.md §2.5）と、仲間欄の枠の並び（GAME.md §2.6）。
 PORTRAIT_WIDGETS = ("character_image", "character_image_right")
@@ -127,6 +131,23 @@ def costumes(character_folder):
         if ext.lower() in COSTUME_EXTS and _is_costume_name(name):
             found.setdefault(name.lower(), name)
     return sorted(found.values())
+
+
+def description(character_folder, name):
+    """衣装の説明。立ち絵と同じ名前の `.txt` の中身で、無ければ空。メモ帳で書ける形（UTF-8・UTF-16・Shift_JIS）を読む。"""
+    if not character_folder or not _is_costume_name(name):
+        return ""
+    try:
+        with open(os.path.join(character_folder, WARDROBE, name + DESCRIPTION_EXT), "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return ""
+    for encoding in ("utf-16",) if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp932"):
+        try:
+            return raw.decode(encoding).replace("\r\n", "\n").strip()
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", "replace").strip()
 
 
 def _outfit_folder(root, outfit):
