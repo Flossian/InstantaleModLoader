@@ -9,7 +9,10 @@ You can also replace it with a picture of your own.
 - The first time you open it, "Making the map…" is shown. You can close it while you wait. When the map is ready, it appears on the open screen
 - Press a town to see its description, its recommended Lv, the route from where you are and the neighboring towns in the right panel. The route is also shown in gold on the map
 - While you are at a quest's destination, your location is marked at the town that posted the quest
-- Press "Remake" twice to have the AI choose again and draw a different map. The towns are also laid out anew
+- Press "Remake" to choose how to remake the map in the right panel
+  - Keep the towns in place: town pictures and positions stay the same, and the land and roads around them are drawn anew. The AI is not called. If the number of towns has changed, they are laid out anew
+  - Remake everything: the AI chooses the town pictures again and a different map is drawn. The towns are also laid out anew
+- A road opened later appears when you open the map again. It is drawn around the pictures of other towns. To fit the forests and houses to the road as well, redraw with "Keep the towns in place"
 - Press "Style" to choose how the map is drawn in the right panel. The towns stay where they are and the AI is not called. The style is remembered for each world
 - Press "Map" again, or ×, to close it
 
@@ -61,7 +64,7 @@ Positions are fractions, with the top left of the picture as 0, 0 and the bottom
 |---|---|
 | `towns` | For each area id: the center `x`, `y` of the town's picture, its size `w`, `h`, and the name of its faction `group` |
 | `groups` | The `name` and `color` of each faction. They are listed at the top of the screen, and the left edge of each town's name tag takes the color. If written, they take priority over the factions of `339_town_factions` |
-| `roads` | Points a road passes through. The key is `smaller id-larger id`, and the points run from the town with the smaller id. Roads not listed are drawn straight |
+| `roads` | Points a road passes through. The key is `smaller id-larger id`, and the points run from the town with the smaller id. Roads not listed are drawn straight, or bent around the picture of another town in their way |
 | `dark` | Set to `true` to draw the roads in a light color that suits a dark picture |
 
-<!-- ja-source: 0=da39a3ee5e 1=1961801ddc 2=aedb3521fe 3=1ee2469bf9 4=d3e366f1bc 5=f6de4d4623 6=efacfa878e -->
+<!-- ja-source: 0=da39a3ee5e 1=1961801ddc 2=6851787ae5 3=1ee2469bf9 4=d3e366f1bc 5=f6de4d4623 6=94a345c31f -->

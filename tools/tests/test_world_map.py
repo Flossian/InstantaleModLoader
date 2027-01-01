@@ -178,6 +178,16 @@ full = chain(16, [("0", str(i)) for i in range(2, 16)] + [("3", "9"), ("5", "14"
 check("街も道も多い世界で、街が端の同じ点に重なっても止まらない", all(len(layout.arrange(full, seed)) == 16 for seed in range(4)))
 start = layout.positions(nine, "甲")
 check("自分の絵に重ねる初めの位置", set(start["towns"]) == set(nine) and atlas.clean(start) == start)
+# 地図を作った後に開いた道。1 は 0 と 2 の間にある
+row3 = {str(k): {"name": "街{}".format(k), "links": [], "size": "city", "overview": ""} for k in range(4)}
+row3["0"]["links"], row3["3"]["links"] = ["2", "3"], ["0", "9"]
+at = {"0": {"x": .2, "y": .5}, "1": {"x": .5, "y": .5}, "2": {"x": .8, "y": .5}, "3": {"x": .2, "y": .15}}
+late = layout.late_bends(row3, at, {}, "甲:1")
+check("保存した曲がりの無い道だけを、同じ種なら同じ形に曲げる", set(late) == {"0-2", "0-3"} and late == layout.late_bends(row3, at, {}, "甲:1")
+      and set(layout.late_bends(row3, at, {"0-2": [[.5, .3]]}, "甲:1")) == {"0-3"} and layout.late_bends(row3, at, {"0-2": [], "0-3": []}, "甲:1") == {}, late)
+check("自分で用意した絵では、ほかの街の絵に掛かる道だけを曲げる", set(layout.late_bends(row3, at, {}, "甲", True)) == {"0-2"}
+      and abs(late["0-2"][0][1] - .5) > .05, late)
+check("位置を決めていない街への道は曲げない", layout.late_bends(row3, {"0": at["0"]}, {}, "甲:1") == {})
 
 # ---- 選び方
 codes = set(catalog.TOWN_PARTS) | set(catalog.FILL_PARTS)
@@ -475,7 +485,7 @@ check("作った地図は、位置も暗さも読める", not model["own"] and n
 check("保存したのは作った絵と位置だけ", sorted(os.listdir(os.path.join(root, "甲"))) == ["made.json", "made.png"])
 press(), press()
 check("2度目からは作らない", len(asked) == len(drawn) == 1)
-options["on_remake"]()
+options["on_remake"](False)
 settle_threads()
 check("作り直すと、別の種で描く", len(asked) == 2 and drawn == ["甲:1", "甲:2"] and opened[-1][0]["image"].endswith("made.png"), drawn)
 options = opened[-1][1]
@@ -495,10 +505,18 @@ options["on_design"]("picture")
 settle_threads()
 check("描いてあるデザインへは、描かずに戻す", len(drawn) == 3 and opened[-1][0]["image"].endswith("made.png") and not opened[-1][0]["busy"])
 opened[-1][1]["on_design"]("holo")
-opened[-1][1]["on_remake"]()
+opened[-1][1]["on_remake"](False)
 settle_threads()
 check("作り直すと、選んでいるデザインだけを描く", len(asked) == 3 and drawn[3:] == ["甲:3"] and styles[-1] == ("holo", None)
       and opened[-1][0]["image"].endswith("made_holo.png") and atlas.read("甲", root, atlas.MADE)["take"] == 2, (asked, drawn, styles[-1:]))
+kept = atlas.read("甲", root, atlas.made_names("holo")[1])
+opened[-1][1]["on_remake"](True)
+settle_threads()
+row = atlas.read("甲", root, atlas.made_names("holo")[1])
+check("街の並びを残すと、AI を呼ばずに、同じ街の絵と位置で、別の種から描く", len(asked) == 3 and drawn[4:] == ["甲:4"] and styles[-1] == ("holo", atlas.clean(kept)["towns"])
+      and row["choice"] == kept["choice"] and row["take"] == 4 and opened[-1][0]["image"].endswith("made_holo.png"), (asked, drawn, styles[-1:]))
+atlas.save("甲", root, atlas.made_names("holo")[1], dict(kept, take=3))
+del drawn[4:]
 opened[-1][1]["on_design"]("picture")
 settle_threads()
 check("作り直した後は、前の絵地図を出さずに描き直す", len(asked) == 3 and drawn[4:] == ["甲:3"] and atlas.read("甲", root, atlas.MADE)["take"] == 3, drawn)
@@ -542,7 +560,7 @@ check("位置は map.json に書き、作った地図の位置は変えない", 
       and atlas.load("甲", root, atlas.MADE)["towns"]["0"]["x"] != 0.25)
 check("作っている間に自分の絵が置かれたら描かない",
       entry.make("甲", root, found, "", lambda _m: None, lambda _t: None) is False and len(drawn) == 2)
-options["on_remake"]()
+options["on_remake"](False)
 settle_threads()
 check("開いている間に自分の絵が置かれたら、「作り直す」でも AI を呼ばない", len(asked) == len(drawn) == 2 and opened[-1][0]["own"])
 with open(os.path.join(root, "甲", "map.json"), "w", encoding="utf-8") as fh:
@@ -559,17 +577,17 @@ with open(os.path.join(root, "甲", "made.json"), "w", encoding="utf-8") as fh:
 press(), press()
 model, options = opened[-1]
 check("made.json が壊れていても画面は開く", not model["own"] and len(model["unplaced"]) == len(found) and not ctx.errors, ctx.errors)
-options["on_remake"]()
+options["on_remake"](False)
 settle_threads()
 check("壊れた made.json は、作り直すと直る", len(drawn) == 3 and not opened[-1][0]["unplaced"] and not ctx.errors, (drawn, ctx.errors))
 works, package.draw.make = package.draw.make, lambda *_a: time.sleep(.2) or 1 / 0
-opened[-1][1]["on_remake"]()
+opened[-1][1]["on_remake"](False)
 settle_threads()
 model, options = opened[-1]
 check("作り直しに失敗したら、前の地図を出したままそう伝える", model["image"] and model["failed"] and not model["busy"], model)
 package.draw.make = works
 del ctx.errors[:]
-options["on_remake"]()
+options["on_remake"](False)
 with open(os.path.join(root, "甲", "map.png"), "wb") as fh:
     fh.write(b"own")
 row = next(e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "地図")

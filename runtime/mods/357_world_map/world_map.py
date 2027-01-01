@@ -133,10 +133,11 @@ def design_of(world, root, write=None):
     return name if isinstance(name, str) and name in atlas.DESIGNS else atlas.PICTURE
 
 
-def make(world, root, towns, overview, ask, write, again=False):
+def make(world, root, towns, overview, ask, write, again=False, keep=False):
     """地図を1枚作って保存する（別のスレッドで走る）。`ask(messages)` は AI の答えの辞書か None。
 
-    `again` が真なら、今の地図の AI の答えと街の位置を使い、選んでいるデザインで描くだけにする（AI は呼ばない）。"""
+    `again` が真なら、今の地図の AI の答えと街の位置を使い、選んでいるデザインで描くだけにする（AI は呼ばない）。
+    `keep` も真なら、街の絵と位置は残し、周りの地形・部品・道の曲がりを新しく描く。"""
     from . import draw
     maps, design, started = made_maps(world, root, write), design_of(world, root, write), time.monotonic()
     last = next(iter(maps.values()), {})
@@ -145,7 +146,7 @@ def make(world, root, towns, overview, ask, write, again=False):
     take = int(take_of(last))
     if choice is not None:
         places = atlas.clean(last)["towns"]
-        take += set(places) != set(towns)       # 街が増えると並べ直すので、前に描いたほかのデザインの絵は使わない
+        take += keep or set(places) != set(towns)       # 街が増えると並べ直すので、前に描いたほかのデザインの絵は使わない
     else:
         take += 1
         try:
@@ -201,8 +202,8 @@ def apply(ctx):
         return None if shape is None else llm.ask(ctx, MANAGER_NAME, messages, timeout=LLM_TIMEOUT, structure=shape,
                                                   label="world map", write=write)
 
-    def start(app, world, towns, again=False):
-        """裏で地図を作り始める。同じ世界を作っている間は何もしない。`again` は `make` と同じ。"""
+    def start(app, world, towns, again=False, keep=False):
+        """裏で地図を作り始める。同じ世界を作っている間は何もしない。`again` と `keep` は `make` と同じ。"""
         if busy.get(world):
             return
         busy[world] = True
@@ -218,7 +219,7 @@ def apply(ctx):
 
         def work():
             try:
-                make(world, root, rows, overview, ask, write, again)
+                make(world, root, rows, overview, ask, write, again, keep)
             except Exception:
                 failed[world] = True
                 log_exc("could not make the map of {!r}".format(world))
@@ -253,7 +254,7 @@ def apply(ctx):
         model = atlas.build(world, image, data, towns, here, place, own=bool(own), factions=factions.current(app))
         store["own"] = model["own"]             # 今の画面に出しているのが、自分で用意した絵か
         model.update(busy=bool(busy.get(world)) and not own, failed=bool(failed.get(world)) and not own, broken=broken,
-                     design=design, shown=shown)
+                     design=design, shown=shown, seed="{}:{}".format(world, take_of(maps.get(shown, {}))))
         write("open: {!r} picture={} here={} towns={} roads={} unplaced={} factions={}".format(
             world, os.path.basename(image) if image else "busy" if model["busy"] else None, here, len(towns),
             len(atlas.edges(towns)), model["unplaced"], len(model["groups"])))
@@ -262,9 +263,9 @@ def apply(ctx):
             atlas.save(world, root, atlas.OWN, atlas.merged(atlas.read(world, root, atlas.OWN), changed))
             write("saved the positions of {!r}".format(world))
 
-        def on_remake():
+        def on_remake(keep):
             if atlas.own_image(world, root) is None:        # 開いている間に自分の絵が置かれたら、AI を呼ばずにそれを出す
-                start(app, world, towns)
+                start(app, world, towns, again=keep, keep=keep)
             view.open(app, open_view)
 
         def on_design(name):

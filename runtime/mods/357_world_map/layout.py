@@ -143,10 +143,12 @@ def arrange(towns, seed, quick=False):
     return best
 
 
-def bends(towns, pos, seed):
-    """道の途中で通る点 `{道の鍵: (x, y)}`。まっすぐに見えないように横へずらし、関係のない街から離れる側と量を選ぶ。"""
+def bends(towns, pos, seed, roads=None):
+    """道の途中で通る点 `{道の鍵: (x, y)}`。まっすぐに見えないように横へずらし、関係のない街から離れる側と量を選ぶ。
+
+    `roads` は決める道の鍵（無ければ全部）。"""
     out = {}
-    for road in atlas.edges(towns):
+    for road in atlas.edges(towns) if roads is None else roads:
         a, b = road.split("-")
         (ax, ay), (bx, by) = pos[a], pos[b]
         rng = random.Random("{}:{}".format(seed, road))
@@ -161,6 +163,28 @@ def bends(towns, pos, seed):
                 found.append((min(clear, 185) - lean * 60 + rng.random() * 4 - (0 if inside else 100), middle))
         out[road] = max(found)[1]
     return out
+
+
+def late_bends(towns, places, known, seed, own=False):
+    """曲がりを保存していない道（地図を作った後に開いた道）の、途中で通る点 `{道の鍵: [[x, y]]}`。絵の左上からの割合。
+
+    `places` は画面に出す街の位置、`known` は保存してある曲がり。`own`（自分で用意した絵）では、書いていない道はまっすぐ引く決まりなので、
+    ほかの街の絵に掛かる道だけを曲げる。画面を描くたびに呼ばれるので、要る道だけを計算する。"""
+    roads = [r for r in atlas.edges(towns) if r not in known and all(k in places for k in r.split("-"))]
+    if own:
+        roads = [r for r in roads if _blocked(r, towns, places)]
+    if not roads:
+        return {}
+    found = bends(towns, {k: (p["x"] * W, p["y"] * H) for k, p in places.items()}, zlib.crc32(str(seed).encode("utf-8")), roads)
+    return {road: [[x / W, y / H]] for road, (x, y) in found.items()}
+
+
+def _blocked(road, towns, places):
+    """まっすぐ引くと、ほかの街の絵に掛かるか。"""
+    ends = road.split("-")
+    line = atlas.resample([(places[k]["x"], places[k]["y"]) for k in ends], .004)
+    others = [(p["x"], p["y"]) + tuple(v * .4 for v in atlas.town_box(p, towns[k].get("size"))) for k, p in places.items() if k not in ends]
+    return len(atlas.outside(line, others)) < len(line)
 
 
 def positions(towns, seed):

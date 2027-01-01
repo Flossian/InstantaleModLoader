@@ -22,15 +22,16 @@ HINT_UNPLACED = i18n.mark("位置を決めていない街が {count} ある。�
 HINT_MISSING = i18n.mark("地図に無い街が {count} ある。「作り直す」で描き直す")
 EDIT, DONE = i18n.mark("位置を直す"), i18n.mark("終わる")
 DESIGN, DESIGN_NOTE = i18n.mark("デザイン"), i18n.mark("街の並びはそのままで、描き方だけを替える")
-REMAKE, REMAKE_SURE, FOLDER = i18n.mark("作り直す"), i18n.mark("もう一度押すと作り直す"), i18n.mark("画像フォルダを開く")
+REMAKE, FOLDER = i18n.mark("作り直す"), i18n.mark("画像フォルダを開く")
+#: 作り直し方 `(名前, 説明, 街の並びを残すか)`。
+REMAKES = ((i18n.mark("街の並びを残す"), i18n.mark("街の絵と位置はそのままで、周りの地形と道を描き直す"), True),
+           (i18n.mark("すべて作り直す"), i18n.mark("街の絵を AI が選び直し、街の並びも変わる"), False))
 ATTITUDE = i18n.mark("主人公への態度　")
 BUSY = i18n.mark("地図を作成中…")
 DRAWING = i18n.mark("「{design}」で描画中…")
 FAILED = i18n.mark("地図を作れなかった。「作り直す」でもう一度試せる")
 UNREADABLE = i18n.mark("{name} を読めなかった。\n\n「画像フォルダを開く」で絵を差し替えるか消して、地図を開き直す")
 BROKEN = i18n.mark("map.json を読めなかった。書き間違いを直して、地図を開き直す")
-#: 「作り直す」を押してから、確定の2度目を待つ秒数。
-SURE_SECONDS = 4
 
 #: 道の点線と、その縁。明るい絵の上と、暗い絵の上。
 ROADS = {False: ((0.24, 0.14, 0.08, 0.95), (0.96, 0.9, 0.76, 0.55)), True: ((0.96, 0.88, 0.7, 0.95), (0.08, 0.06, 0.05, 0.75))}
@@ -99,7 +100,9 @@ def _board_class():
             self.canvas.before.clear()
             self.canvas.after.clear()
             self.tags = {}
-            lines = {key: self.road(key, places, boxes) for key in atlas.edges(towns)}
+            bends = self.model["data"]["roads"]
+            bends = dict(bends, **layout.late_bends(towns, places, bends, self.model["seed"], self.model["own"]))
+            lines = {key: self.road(key, places, boxes, bends.get(key, [])) for key in atlas.edges(towns)}
             tags, pin = self.arrange(places, boxes, lines)
             with self.canvas.before:
                 Color(1, 1, 1, 1)
@@ -135,13 +138,13 @@ def _board_class():
                 [(x - fx, fy + fh - y) for dots in lines.values() for x, y in dots], self.model["here"], (fw, fh),
                 self.kit.base * TAG_SCALE * 1.45, (r, r * 3))
 
-        def road(self, key, places, boxes):
+        def road(self, key, places, boxes, bend):
             """街の絵の外に見える、道の点。"""
             a, b = key.split("-")
             if a not in places or b not in places:
                 return []
             ends = [(places[k]["x"], places[k]["y"]) for k in (a, b)]
-            points = [self.spot(*p) for p in atlas.curve([ends[0]] + self.model["data"]["roads"].get(key, []) + [ends[1]])]
+            points = [self.spot(*p) for p in atlas.curve([ends[0]] + bend + [ends[1]])]
             _fx, _fy, fw, fh = self.frame
             rings = [self.spot(places[k]["x"], places[k]["y"]) + (boxes[k][0] * fw * 0.5, boxes[k][1] * fh * 0.55)
                      for k in (a, b)]
@@ -272,7 +275,7 @@ def _texture(path):
 def open_window(app, model, *, on_save=None, on_remake=None, on_design=None, on_folder=None, on_dismiss=None, log_exc=None):
     """ウィンドウを開いて返す。
 
-    `on_save(data)` は位置を直すたび、`on_remake()` は「作り直す」を2度押したとき、`on_design(名前)` は右の欄でデザインを選んだとき、`on_folder()` は「画像フォルダを開く」で呼ばれる。
+    `on_save(data)` は位置を直すたび、`on_remake(街の並びを残すか)` は右の欄で作り直し方を選んだとき、`on_design(名前)` は右の欄でデザインを選んだとき、`on_folder()` は「画像フォルダを開く」で呼ばれる。
     `model["image"]` が None の間は、地図の代わりに `BUSY` か `FAILED` を出す。絵を読めなければ `UNREADABLE` を出す。
     `model["broken"]` が真（`map.json` を読めない）の間は、上書きで消さないように位置を直させない。
     """
@@ -348,8 +351,19 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_design=None, on_
                                 note=t("表示中") if now else ""))
         return box
 
+    def remakes(kit):
+        """右の欄。作り直し方の一覧。"""
+        box = kit.column(spacing=8)
+        box.add_widget(kit.label(t(REMAKE), panels.NAME))
+        for name, note, keep in REMAKES:
+            box.add_widget(kit.rule())
+            box.add_widget(line(kit, t(name), panels.FAINT, lambda pick=keep: on_remake(pick), size=panels.BODY))
+            words = kit.label(t(note), panels.META, panels.DIM)
+            panels.kinsoku(words)
+            box.add_widget(words)
+        return box
+
     def build(kit):
-        from kivy.clock import Clock
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.button import Button
         from kivy.uix.label import Label
@@ -412,13 +426,8 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_design=None, on_
         if on_design is not None and texture is not None and not model["own"] and not model["busy"]:
             button(t(DESIGN), lambda: show_side(designs(kit)))
         if on_remake is not None and not model["own"] and not model["busy"]:
-            def ask():
-                if remake.text == t(REMAKE_SURE):
-                    on_remake()
-                    return
-                resize(remake, t(REMAKE_SURE), panels.GOLD)
-                Clock.schedule_once(lambda _dt: resize(remake, t(REMAKE), panels.DIM), SURE_SECONDS)
-            remake = button(t(REMAKE), ask)
+            # 地図がまだ無ければ、残す並びも無い
+            button(t(REMAKE), lambda: show_side(remakes(kit)) if texture is not None else on_remake(False))
 
         left = BoxLayout(orientation="vertical", spacing=kit.px(6))
         if texture is None:
