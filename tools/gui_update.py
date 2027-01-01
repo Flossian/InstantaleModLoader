@@ -78,11 +78,13 @@ SHIPPED_DEFAULTS = {
         "32365bacaed81311de5166f4eefaa14d245843aa",     # v1.16.0
         "294bf6eaa3d6b01a9c9a3b7beb184abeb13a5e95",     # v1.25.0（平穏な句を足す前）
         "a666dc1a55a5a1c5f8c26e744d9959f15abc8a91",     # v1.25.0
+        "ce365dfaf95fc169504531a4a714ce32690ba52c",     # v1.26.0
     },
     "seeds.default.en.json": {                          # 132_（英語の世界の表）
         "64ce554b1a4556b3386a643494e7fb05b7f33128",     # v1.24.0
         "38f00aff93ecc6dd9f5bcbab112c2955669e2248",     # v1.25.0（平穏な句を足す前）
         "dbaa38f524e30504728e6a629bae7ba459533551",     # v1.25.0
+        "eae5df441e7098e205fb81aa0a7b20f9fd302bcb",     # v1.26.0
     },
     "twists.default.json": {                            # 132_（裏の顔の表）
         "b437f4d536fb484f519f2d4fa2bea860c9dbf43d",     # v1.25.0（最初のコミット）

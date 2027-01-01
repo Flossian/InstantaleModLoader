@@ -1,5 +1,5 @@
 {
-  "_note": "Bundled table for English worlds. To change it, copy it into the same folder as seeds.en.json and edit that copy (the copy is read first and survives MOD updates). Only the three keys look / personality / description are read. Each key maps axis names to lists of phrases. Axis names are free (they are never shown), but axes whose names contain \"hair\" are kept next to each other. Phrases are short fragments without a final period. Writing an axis as {\"chance\": 25, \"rows\": [...]} gives it only a 25% chance per character (omitted means always). Words that reach the prompt show up in the world as written, so keep them readable as part of a story. To work in any world, phrases name only relationships between people, events, and differences in rank, never things from a particular setting (creatures, terrain, weather, kinds of buildings or facilities, job titles, ranks or institutions, technology): write \"those who rule the land\" rather than \"the lord\". The generating AI picks the concrete form from the world. Distinguishing marks are limited to large features a portrait can show. {\"rows\": [...], \"drops\": {\"phrase\": [\"axis name\"]}} drops later axes when that phrase is drawn (the bundled table drops the hairstyle for short hair), and drops reach across sections (the bundled table drops family, former trade, and current worry for a child). not_for keeps phrases away from a role (roles: owner = owner of a required facility / resident / adventurer / single = single NPC generation / player = the randomly created protagonist; true instead of a list drops the whole axis for that role). The bundled table gives no child to facility owners, no apparent age to single NPCs (their overview already states an age), and no apparent age, reason for being here, current worry, or reputation in town to the protagonist (age comes from talent points, and the protagonist does not live anywhere yet). Gender is not decided when the seeds are drawn, so phrases avoid words that fix a gender. {\"rows\": [...], \"dark\": [\"phrase\"], \"calm\": [\"phrase\"]} separates people with an untroubled past (their share is a setting) from the rest: they never draw the dark phrases of that axis and also draw the calm ones, while everyone else never draws the calm ones. dark lists phrases that are in rows, calm lists phrases that are not.",
+  "_note": "Bundled table for English worlds. To change it, copy it into the same folder as seeds.en.json and edit that copy (the copy is read first and survives MOD updates). Only the three keys look / personality / description are read. Each key maps axis names to lists of phrases. Axis names are free (they are never shown), but axes whose names contain \"hair\" are kept next to each other. Phrases are short fragments without a final period. Writing an axis as {\"chance\": 25, \"rows\": [...]} gives it only a 25% chance per character (omitted means always). Words that reach the prompt show up in the world as written, so keep them readable as part of a story. To work in any world, phrases name only relationships between people, events, and differences in rank, never things from a particular setting (creatures, terrain, weather, kinds of buildings or facilities, job titles, ranks or institutions, technology): write \"those who rule the land\" rather than \"the lord\". The generating AI picks the concrete form from the world. Distinguishing marks are limited to large features a portrait can show. {\"rows\": [...], \"drops\": {\"phrase\": [\"axis name\"]}} drops later axes when that phrase is drawn (the bundled table drops the hairstyle for short hair), and drops reach across sections (the bundled table drops family, former trade, and current worry for a child). not_for keeps phrases away from a role (roles: owner = owner of a required facility / resident / adventurer / single = single NPC generation / player = the randomly created protagonist; true instead of a list drops the whole axis for that role). The bundled table gives no child to facility owners, no apparent age to single NPCs (their overview already states an age), and no apparent age, reason for being here, current worry, or reputation in town to the protagonist (age comes from talent points, and the protagonist does not live anywhere yet). weights sets how likely a phrase is for a role: {\"weights\": {\"guild\": {\"phrase\": 8}}} (a phrase left out counts as 1, 0 means never; the role is one of the not_for roles or a type of town facility, and the facility type is looked up first; the bundled table fits the apparent age to the role). Gender is not decided when the seeds are drawn, so phrases avoid words that fix a gender. {\"rows\": [...], \"dark\": [\"phrase\"], \"calm\": [\"phrase\"]} separates people with an untroubled past (their share is a setting) from the rest: they never draw the dark phrases of that axis and also draw the calm ones, while everyone else never draws the calm ones. dark lists phrases that are in rows, calm lists phrases that are not.",
   "look": {
     "hair color": [
       "Black hair",
@@ -107,6 +107,45 @@
         ],
         "single": true,
         "player": true
+      },
+      "weights": {
+        "owner": {
+          "Looks to be in their mid-teens": 1,
+          "Looks barely twenty": 3,
+          "Looks around thirty": 6,
+          "The weariness of their forties shows on their face": 6,
+          "Past fifty": 5,
+          "Old and bent with age": 3,
+          "A face whose age is hard to read": 2
+        },
+        "guild": {
+          "Looks to be in their mid-teens": 1,
+          "Looks barely twenty": 1,
+          "Looks around thirty": 3,
+          "The weariness of their forties shows on their face": 7,
+          "Past fifty": 8,
+          "Old and bent with age": 4,
+          "A face whose age is hard to read": 2
+        },
+        "administrative_office": {
+          "Looks to be in their mid-teens": 1,
+          "Looks barely twenty": 1,
+          "Looks around thirty": 3,
+          "The weariness of their forties shows on their face": 7,
+          "Past fifty": 8,
+          "Old and bent with age": 4,
+          "A face whose age is hard to read": 2
+        },
+        "adventurer": {
+          "Looks to be in their mid-teens": 4,
+          "Looks barely twenty": 9,
+          "Looks around thirty": 7,
+          "The weariness of their forties shows on their face": 3,
+          "Past fifty": 2,
+          "Old and bent with age": 1,
+          "A face whose age is hard to read": 2,
+          "Young enough to still be called a child": 1
+        }
       }
     },
     "distinguishing mark": {

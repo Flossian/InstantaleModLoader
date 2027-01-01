@@ -83,7 +83,7 @@ import time
 
 from instantale_modloader import i18n, llm, prompts, read_json, state, ui
 
-from . import rewrite, twists as twist_rules, worldfit
+from . import ages, rewrite, twists as twist_rules, worldfit
 
 #: プロンプトに足す見出しと添え書きの訳（`lang/<言語>.json`。TECH.md §5.17）。
 t = i18n.translator(__file__)
@@ -107,10 +107,12 @@ TIES = 2                     # 1つの町に作る因縁の組数の上限
 TALK_RATE = 33               # 初めて話す人物に、話し方の癖を付ける割合（%）
 WORLD_FIT = True             # 住人の種類と句を、ワールドの概要に合わせて作るか
 REWRITE = "一括生成だけ"        # 町の人物の紹介と性格を、1人ずつ書き直すか（`rewrite.OFF` / `BULK` / `ALWAYS`）
+MATCH_AGE = True             # 全員20歳の年齢を、人物に合った値にするか（`ages`）
 LOG_SEEDS = True             # [SEED] を残すか
 
 STORE_ATTR = "_instantale_npc_variety"      # ワールドごとの表の出し入れと裏のスレッド（注入し直しをまたぐ）
 MEMO = "132_npc_variety"                    # 送る前の抽選を、返答の後へ渡す鍵
+MEMO_AGE = "132_npc_variety_age"            # 年齢の欄を足した頼みの種類（町か単体か）
 
 # ---------------------------------------------------------------- 表
 SEEDS_FILE_NAME = "seeds.json"
@@ -399,6 +401,8 @@ def read_seeds(path, lang=None):
     `drops` は「この句を引いたら、後ろに来る軸のうちこれらは付けない」
     （「髪は短く刈っている」を引いたら「髪型」を省く、のように矛盾する組を避ける。
     節をまたいでもよい: 「まだ子ども」で来歴の「家族」を省く）。
+    `weights` は役ごとの句の出やすさ（`{"weights": {"guild": {"五十路を過ぎている": 8}}}`）。書いていない句は 1、0 なら出ない。
+    役は `not_for` の役か、町の施設の種別（`TOWN_OWNERS` の鍵と `underworld`）。種別の方を先に見る。
     `dark` と `calm` は、平穏な来歴の人物が引かない句（`rows` の中の句）と、その人物だけが引く句（`rows` に無い句）。
     `not_for` は「この役の人物にはこれらの句を出さない」
     （`{"not_for": {"owner": ["まだ子どもと言ってよい年頃"]}}` で、施設の主に子どもを出さない）。
@@ -409,7 +413,7 @@ def read_seeds(path, lang=None):
     知らない鍵は無視する。軸の名前は表示に使わない（並びの順と `drops` の宛先にだけ使う）。
     句の重複は1度だけ数える。`drops` は `tables["_drops"][section][(軸名, 句)]`、
     `dark` と `calm` は `tables["_dark"][section][軸名]` と `tables["_calm"][section][軸名]`、
-    `not_for` は `tables["_not_for"][section][軸名][役]` に入る。`not_for` に書かれていた役は `tables["_roles"]`。
+    `weights` は `tables["_weights"][section][軸名][役]`、`not_for` は `tables["_not_for"][section][軸名][役]` に入る。`not_for` に書かれていた役は `tables["_roles"]`。
     `lang` は1句の上限（`PHRASE_LIMITS`）を引く言語。省けば `llm.prompt_language()`。表に無い言語は英語の上限
     （前の版は日本語の上限だった）。
     """
@@ -425,6 +429,7 @@ def read_seeds(path, lang=None):
               "_not_for": {section: {} for section in SECTIONS},
               "_dark": {section: {} for section in SECTIONS},
               "_calm": {section: {} for section in SECTIONS},
+              "_weights": {section: {} for section in SECTIONS},
               "_roles": set()}
     for section in SECTIONS:
         axes = []
@@ -434,8 +439,9 @@ def read_seeds(path, lang=None):
                 chance = 100
                 drops = {}
                 not_for = {}
-                dark = calm = None
+                dark = calm = weights = None
                 if isinstance(rows, dict):
+                    weights = rows.get("weights")
                     dark, calm = rows.get("dark"), rows.get("calm")
                     chance = rows.get("chance", 100)
                     drops = rows.get("drops") if isinstance(rows.get("drops"), dict) else {}
@@ -465,6 +471,11 @@ def read_seeds(path, lang=None):
                         if row in picked and isinstance(targets, list):
                             tables["_drops"][section][(str(axis), row)] = [
                                 str(t) for t in targets if isinstance(t, str)]
+                    for role, table in (weights.items() if isinstance(weights, dict) else ()):
+                        if isinstance(table, dict):
+                            tables["_weights"][section].setdefault(str(axis), {})[str(role)] = {
+                                row: max(0, weight) for row, weight in table.items()
+                                if row in picked and isinstance(weight, (int, float)) and not isinstance(weight, bool)}
                     for role, banned in not_for.items():
                         tables["_roles"].add(str(role))     # 空の並びでも「書いた」とみなす（`inherit_role_limits`）
                         if banned is True or banned == "*":
@@ -529,6 +540,20 @@ def inherit_calm(tables, bundled):
     return done
 
 
+def inherit_weights(tables, bundled):
+    """`weights` を一度も書いていない手元の表に、同梱の表のものを、同じ名前の軸にだけ当てる。当てた軸の名前を返す。"""
+    if any((tables.get("_weights") or {}).values()):
+        return []
+    done = []
+    for section in SECTIONS:
+        for axis, _rows, _chance in tables.get(section) or []:
+            weights = ((bundled.get("_weights") or {}).get(section) or {}).get(axis)
+            if weights:
+                tables["_weights"][section][axis] = weights
+                done.append("{}/{}".format(section, axis))
+    return done
+
+
 def calm_tables(tables):
     """平穏な来歴の人物が引く表の写し。暗い句を除き、平穏な句を足す。句の残らない軸は付けない。"""
     got = dict(tables)
@@ -583,6 +608,10 @@ class SeedFile(object):
             if shared:
                 self.report("[TABLE] {} に平穏な句と暗い句の区別が無い。同梱の表の区別を同じ名前の軸に当てた: {}".format(
                     os.path.basename(path), ", ".join(shared)))
+            weighted = inherit_weights(self.tables, base)
+            if weighted:
+                self.report("[TABLE] {} に役ごとの出やすさの指定が無い。同梱の表の指定を同じ名前の軸に当てた: {}".format(
+                    os.path.basename(path), ", ".join(weighted)))
             inherited = inherit_role_limits(self.tables, base, "player")
             if inherited:
                 self.report("[TABLE] {} に主人公（player）の指定が無い。同梱の表の指定を同じ名前の軸に当てた: {}".format(
@@ -632,7 +661,7 @@ def cluster(picked, axes):
 
 
 def compose_person(tables, rng, *, look_axes=None, personality_axes=None,
-                   description_axes=None, role=None, lang=None):
+                   description_axes=None, role=None, lang=None, place=None):
     """人物1人ぶんの決まりごとを、句点で繋いだ1本の文にする。空なら ""。
 
     引き方は `draw_person`。
@@ -642,7 +671,7 @@ def compose_person(tables, rng, *, look_axes=None, personality_axes=None,
     """
     return join_phrases([row for _axis, row in draw_person(
         tables, rng, look_axes=look_axes, personality_axes=personality_axes,
-        description_axes=description_axes, role=role)], lang)
+        description_axes=description_axes, role=role, place=place)], lang)
 
 
 def join_phrases(phrases, lang=None):
@@ -650,7 +679,13 @@ def join_phrases(phrases, lang=None):
     return between.join(phrases) + (end if phrases else "")
 
 
-def draw_person(tables, rng, *, look_axes=None, personality_axes=None, description_axes=None, role=None):
+def draw_row(rows, weights, rng):
+    """句を1つ引く。`weights`（句 → 出やすさ）に無い句は 1。全部 0 なら、出やすさを見ずに引く。"""
+    numbers = [weights.get(row, 1) for row in rows] if weights else []
+    return rng.choices(rows, numbers)[0] if any(numbers) else rng.choice(rows)
+
+
+def draw_person(tables, rng, *, look_axes=None, personality_axes=None, description_axes=None, role=None, place=None):
     """人物1人ぶんの句を引く。`[(軸の名前, 句), ...]`。
 
     外見 → 性格 → 来歴の順は固定で、それぞれの中の順だけ混ぜる
@@ -659,6 +694,7 @@ def draw_person(tables, rng, *, look_axes=None, personality_axes=None, descripti
     節はまたぐ（外見の「まだ子ども」で来歴の「家族」を省ける）。
     `role` を渡すと、表の `not_for` でその役に出さないとした句を引かない
     （句が全部消えた軸は付けない）。
+    `place`（町の人物の鍵）と `role` で、表の `weights`（句の出やすさ）を引く。
     """
     counts = (("look", LOOK_AXES if look_axes is None else look_axes),
               ("personality", PERSONALITY_AXES if personality_axes is None else personality_axes),
@@ -678,14 +714,15 @@ def draw_person(tables, rng, *, look_axes=None, personality_axes=None, descripti
                 rows = [r for r in rows if r not in banned]
                 if not rows:
                     continue
-            row = rng.choice(rows)
+            weights = ((tables.get("_weights") or {}).get(section) or {}).get(axis) or {}
+            row = draw_row(rows, weights.get(place) or weights.get(role), rng)
             phrases.append((axis, row))
             dropped.update((drops_of.get(section) or {}).get((axis, row), ()))
     return phrases
 
 
 def planned_line(tables, table, plan, rng, *, look_axes=None, personality_axes=None, description_axes=None,
-                 role=None, lang=None, fit=None, used=None):
+                 role=None, lang=None, fit=None, used=None, place=None):
     """裏の顔（`twists.Plan`）を持つ人物1人ぶんの文。`compose_person` の後ろに「必ず書く」句を足した形。
 
     性格と来歴の本数は、足した句の分だけ減らす（少なくとも1本は残す）。
@@ -697,7 +734,7 @@ def planned_line(tables, table, plan, rng, *, look_axes=None, personality_axes=N
     used = set() if used is None else used
     left = lambda count, used: max(1, count - used) if count > 0 else 0       # noqa: E731
     drawn = draw_person(
-        twist_rules.trim(calm_tables(tables) if plan.calm else tables, table, plan, used), rng, look_axes=look_axes, role=role,
+        twist_rules.trim(calm_tables(tables) if plan.calm else tables, table, plan, used), rng, look_axes=look_axes, role=role, place=place,
         personality_axes=left(PERSONALITY_AXES if personality_axes is None else personality_axes, len(plan.personality)),
         description_axes=left(DESCRIPTION_AXES if description_axes is None else description_axes, len(plan.description)))
     look = {row[0] for row in tables.get("look") or ()}
@@ -938,9 +975,9 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
         return None, []
     head_single, head_town = heads(lang or llm.prompt_language())
     foot_single, foot_player, foot_town = foots(lang or llm.prompt_language())
-    compose = lambda role, calm=calm: compose_person(       # noqa: E731
+    compose = lambda role, calm=calm, place=None: compose_person(       # noqa: E731
         calm_tables(tables) if calm > 0 and rng.random() * 100 < calm else tables, rng, look_axes=look_axes, personality_axes=personality_axes,
-        description_axes=description_axes, role=role, lang=lang)
+        description_axes=description_axes, role=role, lang=lang, place=place)
     fit = worldfit.Fit() if fit is None else fit
     used = set()
 
@@ -948,7 +985,7 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
         if plans is not None:
             plans[key] = plan
         return planned_line(tables, table, plan, rng, look_axes=look_axes, personality_axes=personality_axes,
-                            description_axes=description_axes, role=role, lang=lang, fit=fit, used=used)
+                            description_axes=description_axes, role=role, lang=lang, fit=fit, used=used, place=key)
 
     seeds = []
     if kind == "single":
@@ -992,7 +1029,7 @@ def inject(texts, tables, rng=None, *, chance=None, residents=0, adventurers=Non
             jobs={key: WORK_PLACES.get(key) or ("adventurer" if role_class(key) == "adventurer" else "any") for key, _label in roles},
             join=t.pick(JOINERS, _lang=lang or llm.prompt_language())[0])
         for key, label in roles:
-            line = planned(key, town[key], role_class(key)) if key in town else compose(role_class(key))
+            line = planned(key, town[key], role_class(key)) if key in town else compose(role_class(key), place=key)
             if line:
                 seeds.append((label, line))
         if not seeds:
@@ -1086,7 +1123,9 @@ def apply(ctx):
     worlds = worldfit.WorldFit(ctx, state.process_store(STORE_ATTR, worldfit.new_store()), extra.axes,
                                lambda lang: twist_rules.LIMITS.get(lang, twist_rules.LIMITS["en"]), write)
 
-    people_drafts = rewrite.install(ctx, state.process_store(STORE_ATTR, worldfit.new_store()), lambda: REWRITE, write)
+    store = state.process_store(STORE_ATTR, worldfit.new_store())
+    aging = ages.install(ctx, owner, lambda: MATCH_AGE, write, store)
+    people_drafts = rewrite.install(ctx, store, lambda: REWRITE, write, aging)
 
     def world_of(kind, text, lang, app):
         """この頼みのワールドの表。概要は町ならプロンプトから、単体なら遊んでいるワールドから読む。
@@ -1141,6 +1180,20 @@ def apply(ctx):
                 write("[TWIST] {}".format(summary(plans)))
         return new_texts
 
+    def ask_age(texts, lang, req):
+        """町と単体の返答の型に、人物の年齢の欄を足す（`ages.with_age`）。本文は変えない。"""
+        found = classify(texts, lang) if MATCH_AGE else None
+        if found is None or found[0] == "player" or getattr(req, "structure", None) is None:
+            return
+        if found[0] == "single" and non_human_word(texts[found[1]], lang):
+            return
+        try:
+            req.structure = ages.with_age(req.structure, lang) or req.structure
+        except Exception:
+            ctx.log_exc("npc variety: could not add the age to the answer; it will be taken from the appearance")
+        # 欄を足せなくても、生まれた時点の年齢は外見の年頃から決める
+        req.memo[MEMO_AGE] = found[0]
+
     # 窓口の後の段（TECH.md §5.18）。本文は頼み全体で見分けるので、空でない本文を並びのまま `run` に渡す（`p.batch`）。
     window = prompts.window(owner, ctx, None, write=write, late=True)
 
@@ -1148,10 +1201,24 @@ def apply(ctx):
     def edit(p):
         if p.manager in worldfit.MANAGERS or p.manager == rewrite.MANAGER:
             return                              # 自分の頼み。世界の概要に印の語があっても触らない
-        p.batch(lambda texts: run(texts, p.site, p.lang, p.req))
+        p.batch(lambda texts: ask_age(texts, p.lang, p.req) or run(texts, p.site, p.lang, p.req))
 
     @window.answer
     def answer(req):
+        complete(req)
+        kind, result = req.memo.get(MEMO_AGE), req.result
+        if not kind or result is None or isinstance(result, str):
+            return
+        try:
+            plans = (req.memo.get(MEMO) or {}).get("plans") or {}
+            people = [("single", result)] if kind == "single" else twist_rules.town_people(
+                result, dict(TOWN_OWNERS), "underworld" in plans)
+            aging.remember([(person, bool(key in plans and plans[key].species and plans[key].species.get("adult")))
+                            for key, person in people])
+        except Exception:
+            ctx.log_exc("npc variety: could not read the ages in the answer")
+
+    def complete(req):
         """返答に書かれていない句と、隠している本当のことを足す（`twists.finish`）。"""
         memo = req.memo.get(MEMO)
         if not memo:

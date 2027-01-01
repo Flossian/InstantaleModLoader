@@ -78,6 +78,22 @@ ConversationStartManager.generate_npc_detail_and_ready（別スレッド）
 生成直後（`level_of_detail` が 1）のゲームの NPC には、`experience_level`（難易度 48 で 51）・`age`（常に 20）・現在地の id・関係値（好感度 0、`警戒心がある`、`初対面`）が入っている。
 `speech_style` は null。
 
+`age` は、その後の会話やロード、日数の経過でも 20 のまま変わらない。
+プロンプトには渡されない。
+NPC を生成するリクエスト（`create_settlement_detail` / `master_ai_npc_generater`）の返却型にも年齢の項目は無い。
+返却型に `age` を足しても、ゲームは読まずに 20 を書く。
+
+`age` は強さに影響する。
+`Character.set_attributes` は、最大 HP と攻撃力に `Character.check_age_status_decrease` の戻り値を掛ける。
+
+| 年齢 | 49 以下 | 50 | 55 | 60 | 65 | 70 | 71 | 72 | 75 | 80 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 倍率 | 1 | 0.99 | 0.94 | 0.77 | 0.5 | 0.12 | 0.03 | −0.06 | −0.37 | −0.97 |
+
+- 主人公にも NPC にも同じ倍率が掛かる。全員 20 歳のゲームの NPC では 1 になる
+- ロードでは掛からない。セーブの `original_max_hp` に倍率を掛けた値が残っていても、ロードすると元の値に戻る
+- NPC の `age` を 50 以上にする MOD は、この倍率を防ぐ必要がある（`132_` の `ages.py`。VERIFICATION.md [§3.178](../verification/3.178.md)）
+
 ### ゲームがキャラクターを検索する対象
 
 | 処理 | 参照するもの |

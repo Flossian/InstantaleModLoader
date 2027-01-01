@@ -78,6 +78,22 @@ ConversationStartManager.generate_npc_detail_and_ready (another thread)
 A game NPC right after generation (`level_of_detail` of 1) has `experience_level` (51 at difficulty 48), `age` (always 20), the ids of its current location, and relationship values (affinity 0, `警戒心がある` (wary), `初対面` (Stranger)).
 `speech_style` is null.
 
+`age` stays 20 through later conversations, loads and the passing of days.
+It is not passed to the prompts.
+The structures returned by the requests that generate NPCs (`create_settlement_detail` / `master_ai_npc_generater`) have no age field either.
+Even if `age` is added to the structure, the game does not read it and writes 20.
+
+`age` affects strength.
+`Character.set_attributes` multiplies maximum HP and attack power by the return value of `Character.check_age_status_decrease`.
+
+| Age | up to 49 | 50 | 55 | 60 | 65 | 70 | 71 | 72 | 75 | 80 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Multiplier | 1 | 0.99 | 0.94 | 0.77 | 0.5 | 0.12 | 0.03 | -0.06 | -0.37 | -0.97 |
+
+- The same multiplier applies to the main character and to NPCs. For the game's own NPCs, who are all 20, it is 1
+- It is not applied on load. Even if the save's `original_max_hp` holds a value that was multiplied, loading brings the original value back
+- A MOD that sets an NPC's `age` to 50 or more has to keep this multiplier away (`ages.py` of `132_`; VERIFICATION.md [§3.178](../../verification/3.178.md))
+
 ### What the game searches to find characters
 
 | Processing | What it reads |
@@ -111,4 +127,4 @@ If the order changes, the display breaks even when every field is present.
 - To keep the order, only overwrite the values of a template that has every field. `dict.update` does not change the position of an existing key
 - A field in `fields` that the template lacks is appended at the end and breaks the order. In that case `make_npc` writes a log entry
 
-<!-- ja-source: 0=da39a3ee5e 1=4395d2b7aa 2:2.22=473531ac79 3:2.23=47b5d77c84 4=e3ba1e3bc7 5=e471dffe62 6=cfdb2dc35c 7=6d259df785 -->
+<!-- ja-source: 0=da39a3ee5e 1=4395d2b7aa 2:2.22=473531ac79 3:2.23=47b5d77c84 4=e3ba1e3bc7 5=c37de95f02 6=cfdb2dc35c 7=6d259df785 -->

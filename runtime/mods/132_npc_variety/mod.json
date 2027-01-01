@@ -10,7 +10,7 @@
     "en": "Gives each NPC the game generates concrete, randomly drawn traits (hair, eyes, build, age, clothes, personality, past), so people of the same trade stop looking and sounding alike. Some of them also have another side: fanatics, dangerous people, adventurers with something to hide, liars, and residents tied to each other by debts or grudges. Now and then someone truly extreme appears: a villain, an eccentric, or a person good to a fault. The phrases and the kinds of residents are fitted to the world you play. Characters created at random on the creation screen get traits from the same table",
     "ja": "ゲームが生成する NPC に、表から引いた具体の特徴（髪・瞳・体格・年齢・服・性格・来歴）を付け、同じ仕事の人物が似た姿と性格になるのを防ぐ。一部の人物には裏の顔も付ける（狂信的な人、危うい人、訳ありの冒険者、嘘をついている人、貸し借りや恨みで繋がった住人）。稀に、誰が見ても分かる極端な人物も現れる（悪役・変わり者・度を越した善人）。句と住人の種類は、遊んでいるワールドに合わせて作る。キャラを作る画面でランダムに作る主人公にも同じ表から特徴を付ける"
   },
-  "version": "8",
+  "version": "9",
   "author": "R01/Flossian",
   "state": [
     "npc_variety"
@@ -243,6 +243,18 @@
       "cost": {
         "ja": "「一括生成だけ」と「いつも」では、町の人物1人につき問い合わせが1〜2回（1回に約1,500トークン）",
         "en": "with \"Bulk generation only\" and \"Always\", 1 or 2 requests per resident (roughly 1,500 tokens each)"
+      }
+    },
+    "MATCH_AGE": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "年齢を人物に合わせる",
+        "en": "Match age to the character"
+      },
+      "note": {
+        "ja": "ゲームが全員20歳にする年齢を、AI が人物と一緒に決める。既に居る人物は、ロードした時に見た目から決める",
+        "en": "The game makes everyone 20. With this, the AI decides the age along with the character. Characters already in the world get theirs from their appearance when you load the save"
       }
     },
     "LOG_SEEDS": {

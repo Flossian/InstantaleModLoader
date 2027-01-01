@@ -280,8 +280,11 @@ class People(object):
             self.store["people"].save(key)
 
 
-def install(ctx, store, mode, write):
-    """フックを当てる。`mode()` は設定の今の値。戻り値は `People`。"""
+def install(ctx, store, mode, write, ages=None):
+    """フックを当てる。`mode()` は設定の今の値。戻り値は `People`。
+
+    `ages`（`ages.Ages`）の `after_detail` は人物の詳細が作られた直後、`settle` は世界の辞書を保存する直前に呼ぶ。
+    """
     people = People(ctx, store, write)
     owner = getattr(ctx, "mod_name", None) or "132_npc_variety"
 
@@ -334,6 +337,14 @@ def install(ctx, store, mode, write):
                 ctx.log_exc("npc variety: could not put back the draft of a resident")
         return undo
 
+    def settle_ages(world):
+        if ages is None:
+            return
+        try:
+            ages.settle(world)
+        except Exception:
+            ctx.log_exc("npc variety: could not set the ages of the new residents")
+
     # ------------------------------------------------------------ 一括生成
     def armed():
         return owner in ((ctx.patches() or {}).get(TASK_TARGET) or [])
@@ -375,6 +386,7 @@ def install(ctx, store, mode, write):
             raise
         # 失敗したタスクの町はワールドに残らない。例外のときは移さず、控えはメモリの中で回数切れになる
         try:
+            settle_ages(world)
             people.adopt(world)
         except Exception:
             ctx.log_exc("npc variety: could not keep the drafts of a town")
@@ -398,6 +410,7 @@ def install(ctx, store, mode, write):
     # ------------------------------------------------------------ 遊んでいる間
     @ctx.wrap(WRITE_TARGET, required=False, safe=True)
     def write_obfuscated_json_file(orig, *args, **kwargs):
+        settle_ages(frames.arg(args, kwargs, "data", 1))
         if store["loose"]:
             try:
                 people.adopt(frames.arg(args, kwargs, "data", 1))
@@ -413,11 +426,17 @@ def install(ctx, store, mode, write):
         except Exception:
             ctx.log_exc("npc variety: could not rewrite a resident before the first conversation; leaving the text as it is")
         try:
-            return orig(self, *args, **kwargs)
+            made = orig(self, *args, **kwargs)
         except BaseException:
             for step in undo:
                 step()
             raise
+        if ages is not None:
+            try:
+                ages.after_detail(self, frames.arg(args, kwargs, "character_instance", 0))
+            except Exception:
+                ctx.log_exc("npc variety: could not set the age of a resident")
+        return made
 
     def before_talk(app, character, undo):
         npc_id = str(frames.field(character, "id") or frames.field(character, "character_id") or "")

@@ -151,12 +151,38 @@ This feature hands the characters to the AI one at a time and has it rewrite the
 
 The phrases used for rewriting are kept in `state\npc_variety\<world name>.people.json`, and each character's entry is removed once it has been used.
 
+## Matching age to the character
+
+The game makes every NPC it generates 20 years old.
+With this MOD, the AI that writes the profile and appearance also writes the age, so a character has a fitting age from birth (version 9).
+
+How old someone looks (mid-teens, their forties and so on) is drawn to suit their role.
+Heads of guilds and administrative offices are mostly middle-aged or older, and adventurers are mostly young. A young guild head or an elderly adventurer still turns up now and then.
+
+For characters whose age the AI did not write, and characters born before this version, the age comes from the appearance data (`young woman`, `old man` and so on).
+
+| Appearance | Age |
+| --- | --- |
+| Child | 10 to 14 |
+| Teenager | 15 to 19 |
+| Young | 21 to 34 |
+| Middle-aged | 36 to 58 |
+| Old | 60 to 76 |
+| Only known to be an adult | 25 to 45 |
+
+- If the appearance text names a decade, such as "their forties", the age falls in that decade
+- Characters already in the world get their age the next time you load the save. Those you have not talked to yet get it after your first conversation
+- Once set, an age does not change
+- Characters whose age is anything other than 20, and those whose age cannot be told from their appearance (dolls, full armor and so on), are left alone
+- The age is not passed to the conversation AI, and characters do not grow older
+- The game lowers maximum HP and attack power from age 50, but this MOD keeps that from applying to NPCs, so old companions do not become weak. The main character still follows the game
+
 ## What it applies to
 
 It applies to single generation (`master_ai_npc_generater`) and town generation (`create_settlement_detail`).
 Guards and colosseum enemies are not touched even though they have the same `【生成するNPC】` (NPC to generate) form (they are told apart by the one that lacks `- 名前:` (name) and `- 概要:` (overview) and has the words `衛兵NPC` (guard NPC) and `闘技場で戦う` (fights in the colosseum)).
 The recruiting of `320_` uses its own prompt, so it is out of scope.
-It affects only newly born NPCs.
+It affects only newly born NPCs (age alone is also set for characters already in the world).
 
 Even for single generation, if the name or the overview refers to a being that is not a person (a doll, golem, machine, monster, beast, dragon, slime, spirit, demon, ghost, skeleton, undead and so on), no seed is attached (version 2).
 The seeds in the table are human hair, skin and backgrounds, so attaching them would turn a doll into a person.
@@ -190,6 +216,9 @@ The format is `{"look": {"axis": ["phrase", ...]}, "personality": {...}, "descri
   The roles are `owner` (owner of a facility) / `adventurer` / `single` (single generation) / `player` (a randomly created protagonist). `true` in place of a list of phrases leaves the whole axis off
   (the bundled table does not show children's ages for facility owners, and does not attach the age axis to single generation, because it would conflict with an overview such as "middle-aged man").
   If you have copied a table from version 2 or earlier into `seeds.json` and are editing it, it has no `player` line, so the protagonist also gets age and reputation in town
+- `{"rows": [...], "weights": {"guild": {"phrase": 8}}}`: how likely each phrase is for that role. A phrase you leave out counts as 1, and 0 means it is never drawn (the bundled axis for how old someone looks).
+  The roles are those of `not_for`, or a type of town facility (`inn` / `guild` / `administrative_office` / `medical_facility` / `general_store` / `underworld`). The facility type is looked up first.
+  A table that has no `weights` anywhere uses those of the bundled table for axes of the same name
 - `{"rows": [...], "dark": ["phrase"], "calm": ["phrase"]}`: `dark` lists the phrases in `rows` that characters with an untroubled past never draw, and `calm` the phrases only they draw (do not put these in `rows`).
   A table that has neither `dark` nor `calm` anywhere uses those of the bundled table for axes of the same name
 
@@ -230,6 +259,7 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | Chance of a habit in the way they talk (%) | Default 33. 0 adds none. Characters whose first person or manner of speaking is already fixed are left alone |
 | Fit the table to the world | Default ON. When OFF, no requests are made and the bundled phrases are used as they are |
 | Rewrite townspeople one by one | Default "Bulk generation only". "Always" also rewrites right before your first conversation while playing. "Never" does not rewrite |
+| Match age to the character | Default ON. Turning it off does not return ages already set to 20 |
 | Log the seeds | Default ON. `[SEED]`, `[TWIST]`, `[TIE]` and `[TALK]` in `out\npc_variety.log` |
 
 ## When something goes wrong
@@ -238,7 +268,7 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | --- | --- |
 | Nothing changes | Does `[SEED]` appear in `out\npc_variety.log`? If not, check in the `[TABLE]` line whether the table can be read, and in `armed on` in `modloader.log` whether the hook is applied |
 | A format such as `髪=` (hair=) appears in the text as it is | Check that no `=` or heading words are in the table's phrases. It does not happen with the bundled table |
-| Only old people or children come out | Thin out the "apparent age" axis in `seeds.json` (reduce the phrases, or thin them with `chance`) |
+| Only old people or children come out | Lower the `weights` of the "apparent age" axis in `seeds.json` |
 | A child official appears | It does not with the bundled table (`not_for`). A teenage shopkeeper does. If you do not want it for adventurers either, add that role to `not_for` |
 | Too many or too few people with scars or eyepatches | Change the `chance` of "distinctive feature" (default 25) |
 | A doll or monster comes out in human form | If `[SKIP]` did not appear, the name and the overview had no word for a non-person. In version 1, seeds were attached to non-human beings too |
@@ -251,4 +281,4 @@ Extreme characters, the ways of treating people and phrases you write yourself a
 | The profile or personality of a town resident is stiff, just a list of phrases | Set "Rewrite townspeople one by one" to "Always", or use the world's bulk generation. Rewritten characters appear as `[PERSON]` in `out\npc_variety.log` |
 | Words appear in the text as they are and are hard to read | Rewrite the table's phrases into a form closer to sentences. The model uses the prompt's words as they are |
 
-<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=057e837bee 3=db8ebf2820 4=1ab6e79b9c 5=edea9d08c8 6=aa093ab61f 7=c7254698e2 8=6965dc991a 9=aff8b65731 10=e1d35b3fab 11=a26ae6cc33 -->
+<!-- ja-source: 0=da39a3ee5e 1=b8a48aa1c8 2=057e837bee 3=db8ebf2820 4=1ab6e79b9c 5=edea9d08c8 6=aa093ab61f 7=c7254698e2 8=ead5e54da7 9=fdb9b5b260 10=7a72ef7e55 11=13e78c3869 12=50299f574f -->

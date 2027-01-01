@@ -20,6 +20,8 @@
   経路       偽の LlamaCppClient の chat に流すと user 本文だけが伸び、system は変わらず、
              送られた本文に種があり、[SEED] がログに残る
   小さな表   注入時の自己検証だった確かめ（単体・衛兵・人でない・町・主人公・割合0）を固定の入力で通す
+  年齢       見た目の語（look と look_description）から幅を決め、同じ人物はいつも同じ年齢になる。
+             20歳以外の人物・詳細がまだ無い人物・年齢の分からない人物は変えない。セーブと画面の人物の両方へ書く
   英語表示   英語のプロンプトの印（【NPC to generate】・[NPC Generation Elements]・one player character）で見分け、
              英語の見出し・添え書き・呼び方・句の繋ぎで足す。人でない語は語の境目で見る。
              日本語の頼みは英語表示で、英語の頼みは日本語表示で触らない。表に無い言語は何もしない。
@@ -36,6 +38,8 @@ import shutil
 import sys
 import tempfile
 import time
+import types
+import typing
 
 from modkit import BaseCtx, find_mod
 
@@ -69,6 +73,246 @@ def check(name, cond, detail=""):
     print(("  ok   " if cond else "  FAIL ") + name
           + (("  -- " + str(detail)[:300]) if (detail and not cond) else ""))
     (passed if cond else failures).append(name)
+
+
+# ---------------------------------------------------------------- 年齢
+def check_ages():
+    ages = sys.modules[mod.__name__ + ".ages"]
+    for look, text, span in (
+            (["young woman", "red hair"], "", ages.YOUNG), (["middle-aged man"], "", ages.MIDDLE),
+            (["(middle aged woman:1.3),"], "", ages.MIDDLE), (["old man."], "", ages.OLD),
+            (["old rugged man"], "", ages.OLD), (["1old woman, 1female doctor,"], "", ages.OLD),
+            (["teenage girl,"], "", ages.TEEN), (["young_girl"], "", ages.CHILD),
+            (["cyberpunk", "large build young man"], "", ages.YOUNG),
+            (["1girl, solo, young woman, old book"], "", ages.YOUNG),
+            (["full body, 1girl, 17 years old"], "", (17, 17)), (["17-year-old girl"], "", (17, 17)),
+            (["muscular man"], "煤けた肌。", ages.ADULT), (["muscular man"], "皺だらけの老人。", ages.OLD),
+            (["middle-aged man"], "四十路の疲れが顔に出ている。", (40, 49)),
+            (["young man"], "Looks barely twenty.", (19, 22)),
+            (["old scars across the back", "worn leather"], "", None), (["armored guard"], "重厚な鎧。", None),
+            ([], "", None), (None, None, None)):
+        got = ages.span_of(look, text)
+        check("年齢: {!r} / {!r}".format(look, text), got == span, got)
+
+    class Person(object):
+        def __init__(self, npc_id):
+            self.id, self.age = npc_id, 20
+
+    def npc(name, look, age=20, detail=2):
+        return {"name": name, "look": look, "look_description": "", "age": age, "config": {"level_of_detail": detail}}
+
+    def new_app():
+        app = type("App", (), {})()
+        app.save_data_dict = {"npcs": {"1": npc("甲", ["old man"]), "2": npc("乙", ["old man"], age=46),
+                                       "3": npc("丙", ["old man"], detail=1), "4": npc("丁", ["stone golem"])}}
+        app.world = type("World", (), {})()
+        app.world.characters = {key: Person(key) for key in ("1", "2", "3", "4")}
+        return app
+
+    app, other = new_app(), new_app()
+    changed = ages.settle(app)
+    ages.settle(other)
+    npcs = app.save_data_dict["npcs"]
+    check("年齢: 変えるのは、20歳で詳細があり、見た目から分かる人物だけ",
+          [name for name, _age in changed] == ["甲"] and 60 <= npcs["1"]["age"] <= 76
+          and [npcs[key]["age"] for key in "234"] == [46, 20, 20], npcs)
+    check("年齢: 画面の人物にも書く", app.world.characters["1"].age == npcs["1"]["age"])
+    check("年齢: 同じ人物はいつも同じ年齢", other.save_data_dict["npcs"]["1"]["age"] == npcs["1"]["age"])
+    check("年齢: 2回目は変えない", ages.settle(app) == [])
+    check("年齢: 詳細が作られた直後の1人は、まだ level_of_detail が 1 でも決める", [name for name, _age in ages.settle(app, "3", {"3": app.world.characters["3"]})] == ["丙"]
+          and app.world.characters["3"].age == npcs["3"]["age"] >= 60)
+    ctx = BaseCtx()
+    ctx.patches = lambda: {}
+    aging = ages.install(ctx, "132_npc_variety", lambda: True, lambda line: None)
+    decrease, old, hero = ctx.hooks[ages.DECREASE_TARGET], Person("1"), Person(None)
+    old.age = hero.age = 75
+    check("年齢: NPC の強さは年齢で落ちず、主人公はゲームのまま",
+          decrease(lambda one: -0.37, old) == 1 and decrease(lambda one: -0.37, hero) == -0.37)
+    app.save_data_dict = None
+    check("年齢: セーブが無ければ何もしない", ages.settle(app) == [])
+
+    # 生成の時。返答の年齢を控えて、人物が世界に入った時に書く
+    def made(category, look, age=None):
+        return dict({"name": look, "category": category, "look_description": look}, **({} if age is None else {"age": age}))
+
+    rng = random.Random(1)
+    for person, adult, want, by_ai in (
+            (made("old man", "白い髭", 71), False, (71, 71), True), (made("old woman", "背が曲がる", 92), False, (92, 92), True),
+            (made("young man", "細身", 24), False, (24, 24), True), (made("young man", "細身", 20), False, (21, 34), False),
+            (made("old woman", "皺", 22), False, (60, 76), False), (made("middle-aged man", "髭"), False, (36, 58), False),
+            (made("middle-aged man", "髭", 0), False, (36, 58), False), (made("young woman", "四十路の疲れ", 44), False, (44, 44), True),
+            (made("teenage girl", "そばかす", 16), False, (16, 16), True), (made("young woman", "尖った耳", 18), True, (21, 34), False),
+            (made("teenage girl", "尖った耳", 16), True, (21, 34), False), (made("young man", "細身", 300), False, (21, 34), False),
+            (made("young man", "細身", True), False, (21, 34), False)):
+        age, said = ages.born_age(person, rng, adult)
+        check("年齢: 返答 {}{}".format(person, "（成人だけの種類）" if adult else ""), want[0] <= age <= want[1] and age != 20 and said == by_ai, age)
+    check("年齢: 年頃の分からない返答は決めない", ages.born_age(made("golem", "石の体"), rng) == (None, False))
+    check("年齢: 幅の中から 20 は選ばない", all(ages.pick(random.Random(seed), (19, 21)) != 20 for seed in range(40))
+          and ages.pick(rng, (20, 20)) is None)
+
+    aging.remember([(made("old man", "白い髭", 71), False)])
+    world = {"npcs": {"7": npc("別名", ["old man"], detail=1), "8": npc("他人", ["old man"], detail=1),
+                      "9": npc("手で直した", ["old man"], age=33, detail=1)}}
+    for key in ("7", "9"):
+        world["npcs"][key]["look_description"] = "白い髭"
+    aging.settle(world)
+    check("年齢: 倍率のフックが当たっていなければ、生まれる人物に書かない", world["npcs"]["7"]["age"] == 20)
+    ctx.patches = lambda: {ages.DECREASE_TARGET: ["132_npc_variety"]}
+    copy = {"npcs": {"7": dict(world["npcs"]["7"])}}
+    aging.settle(world)
+    check("年齢: 生まれる人物に、名前が変わっていても外見の文で結び付けて書く", [world["npcs"][key]["age"] for key in "789"] == [71, 20, 33], world)
+    aging.settle(copy)
+    check("年齢: 世界とセーブの両方に書ける", copy["npcs"]["7"]["age"] == 71)
+    value = dict(npc("別名", ["old man"], detail=1), look_description="白い髭")
+    seen = ctx.hooks[ages.GENERATE_TARGET](lambda one, key, character_value: character_value["age"], object(), "7", character_value=value)
+    check("年齢: Character を組む前に書く", seen == 71)
+    for index in range(ages.BORN_LIMIT + 5):
+        aging.born.remember("外見{}".format(index), 30)
+    check("年齢: 控えは増え続けない", len(aging.born.ages) == ages.BORN_LIMIT)
+    check("年齢: pydantic の型でなければ欄を足さない", ages.with_age(None, "ja") is None and ages.with_age(dict, "ja") is None)
+
+    # 役ごとの句の出やすさ
+    rows = {"rows": ["若い", "老いた", "幼い"], "weights": {"guild": {"若い": 0, "老いた": 3}, "owner": {"若い": 9, "知らない句": 5},
+                                                   "adventurer": {"若い": 0, "老いた": 0, "幼い": 0}},
+            "not_for": {"owner": ["幼い"]}}
+    folder = tempfile.mkdtemp(prefix="npc_variety_weights_")
+    try:
+        path = os.path.join(folder, "seeds.json")
+        with io.open(path, "w", encoding="utf-8") as handle:
+            json.dump({"look": {"年頃": rows}}, handle, ensure_ascii=False)
+        tables = mod.read_seeds(path, "ja")
+        with io.open(path, "w", encoding="utf-8") as handle:
+            json.dump({"look": {"年頃": rows["rows"], "髪": ["黒"]}}, handle, ensure_ascii=False)
+        mine = mod.read_seeds(path, "ja")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    def drawn(tables, role, place):
+        rng = random.Random(5)
+        found = [mod.draw_person(tables, rng, role=role, place=place)[0][1] for _ in range(400)]
+        return {row: found.count(row) for row in rows["rows"]}
+
+    guild, inn, other = drawn(tables, "owner", "guild"), drawn(tables, "owner", "inn"), drawn(tables, "adventurer", "adventurer1")
+    check("出やすさ: 施設の種別の指定を先に見る。0 の句は出ず、not_for も効く", guild == {"若い": 0, "老いた": 400, "幼い": 0}, guild)
+    check("出やすさ: 種別に指定が無ければ役の指定。書いていない句は 1", inn["若い"] > 330 and 10 < inn["老いた"] < 80, inn)
+    check("出やすさ: 全部 0 なら指定が無いのと同じ", min(other.values()) > 90, other)
+    check("出やすさ: 指定の無い手元の表に、同梱の表の指定を同じ名前の軸にだけ当てる",
+          mod.inherit_weights(mine, tables) == ["look/年頃"] and drawn(mine, "owner", "guild")["若い"] == 0
+          and mod.inherit_weights(mine, tables) == [])
+    for lang, names in (("ja", "seeds.default.json"), ("en", "seeds.default.en.json")):
+        got = mod.read_seeds(os.path.join(MOD_DIR, names), lang)
+        axis, by_role = next(iter(got["_weights"]["look"].items()))
+        phrases = next(rows for name, rows, _chance in got["look"] if name == axis)
+        check("出やすさ: 同梱の表（{}）は全部の句に数を書いてある".format(lang),
+              set(by_role) == {"owner", "guild", "administrative_office", "adventurer"}
+              and all(set(table) >= set(phrases[:-1]) for table in by_role.values()), by_role)
+
+
+# ---------------------------------------------------------------- 年齢の欄
+class Info(object):
+    """pydantic の FieldInfo の代わり。"""
+
+    def __init__(self, annotation=None, description=None):
+        self.annotation, self.description = annotation, description
+
+
+class Model(object):
+    """pydantic の BaseModel の代わり。`model_fields` と属性だけ。"""
+    model_fields = {}
+
+    def __init__(self, **values):
+        for name, value in values.items():
+            setattr(self, name, value)
+
+
+def model(title, base=Model, **fields):
+    return type(title, (base,), {"model_fields": dict(base.model_fields, **{key: Info(kind) for key, kind in fields.items()})})
+
+
+def create_model(name, __base__=None, __validators__=None, **fields):
+    child = type(name, (__base__,), {})
+    child.model_fields = dict(__base__.model_fields, **{
+        key: Info(kind, getattr(info, "description", None)) for key, (kind, info) in fields.items()})
+    return child
+
+
+def check_age_field():
+    """町の入れ子の型と単体の型に年齢の欄を足し、返答の年齢を世界へ書くまでを通す。"""
+    ages = sys.modules[mod.__name__ + ".ages"]
+    fake = types.ModuleType("pydantic")
+    fake.Field, fake.create_model = (lambda default, description=None: Info(None, description)), create_model
+    fake.model_validator = lambda mode: lambda func: func
+    one = dict(category=str, description=str, personality=str, look_description=str, image_generation_prompt=typing.List[str])
+    Npc = model("NPC", name=str, **one)
+    Single = model("NPCDetail", job=str, **one)
+    Facility = model("Facility", type=typing.Literal["inn", "guild"], name=str, owner=Npc)
+    Place = model("Place", type=typing.Literal["location"], name=str)
+    Ward = model("Ward", type=typing.Literal["ward"], locations=typing.List[typing.Union[Facility, Place]])
+    Area = model("Area", settlement_structure=typing.List[typing.Union[Ward, Facility, Place]],
+                 residents=typing.List[Npc], adventurers=typing.List[Npc])
+    out_dir = tempfile.mkdtemp(prefix="npc_variety_age_")
+    had, sys.modules["pydantic"] = sys.modules.get("pydantic"), fake
+    try:
+        town = ages.with_age(Area, "ja")
+        ward, facility, place = typing.get_args(typing.get_args(town.model_fields["settlement_structure"].annotation)[0])
+        inner = typing.get_args(typing.get_args(ward.model_fields["locations"].annotation)[0])[0]
+        people = [facility.model_fields["owner"].annotation, inner.model_fields["owner"].annotation,
+                  typing.get_args(town.model_fields["adventurers"].annotation)[0]]
+        check("年齢の欄: 町の入れ子のどの人物にも足し、型は1つ",
+              issubclass(town, Area) and place is Place and len(set(people)) == 1 and issubclass(people[0], Npc)
+              and people[0].model_fields["age"].annotation is int, people)
+        check("年齢の欄: 元の型は変わらない", "age" not in Npc.model_fields and Facility.model_fields["owner"].annotation is Npc)
+        check("年齢の欄: 説明は頼みの言語", "見た目の年齢" in people[0].model_fields["age"].description and "Apparent age" in
+              ages.with_age(Single, "en").model_fields["age"].description)
+        check("年齢の欄: 同じ型には同じ物を返す", ages.with_age(Area, "ja") is town)
+        check("年齢の欄: 人物の居ない型と、もう年齢を持つ型には足さない",
+              ages.with_age(Place, "ja") is None and ages.with_age(model("Mine", Npc, age=int), "ja") is None)
+
+        ctx = FakeCtx(FakeClient(), out_dir, MOD_DIR)
+        ctx.patches = lambda: {ages.DECREASE_TARGET: ["132_npc_variety"]}
+        ctx.mod_name = "132_npc_variety"
+        mod.RNG = random.Random(7)
+        mod.apply(ctx)
+        got = []
+
+        def ask(texts, structure, result):
+            def orig(manager_name, message, structure=None):
+                got.append((structure, message[-1]["content"]))
+                return result
+            messages = [{"role": "system", "content": texts[0]}, {"role": "system", "content": texts[1]},
+                        {"role": "user", "content": texts[2]}] if len(texts) == 3 else [
+                            {"role": "system", "content": texts[0]}, {"role": "user", "content": texts[-1]}]
+            llm.send_through(JA_SEND, False, orig, ("test", messages, structure), {})
+            return got[-1]
+
+        def person(category, look, **more):
+            return Model(name=look, category=category, description="町の人。", personality="静か。", look_description=look, **more)
+
+        owner, rookie = person("old man", "白い髭の男", age=68), person("young woman", "赤毛の女", age=0)
+        sent = ask(TOWN, Area, Model(settlement_structure=[Model(type="ward", locations=[Model(type="guild", name="組合", owner=owner)])],
+                                     residents=[], adventurers=[rookie]))
+        check("年齢の欄: 町の頼みで型が替わり、句も付く", sent[0] is town and mod.HEAD_TOWN in sent[1])
+        ask(SINGLE, Single, person("teenage girl", "そばかすの娘", age=17))
+        check("年齢の欄: 単体の頼みでも型が替わる", "age" in got[-1][0].model_fields and got[-1][0] is not Single)
+        for texts, name in ((GUARD, "衛兵"), (DOLL, "人でない単体"), (PLAYER, "ランダム作成の主人公")):
+            check("年齢の欄: {}の型は変えない".format(name), ask(texts, Single, person("young man", name))[0] is Single)
+        world = {"npcs": {str(index): {"name": look, "look_description": look, "look": [], "age": 20}
+                          for index, look in enumerate(("白い髭の男", "赤毛の女", "そばかすの娘", "衛兵"))}}
+        saved = []
+        ctx.hooks["save_world_json:write_obfuscated_json_file"](
+            lambda path, data: saved.extend(npc["age"] for npc in data["npcs"].values()), "x.json", world)
+        check("年齢の欄: 世界を保存する前に、返答の年齢（無ければ年頃から）が入る",
+              saved[0] == 68 and 21 <= saved[1] <= 34 and saved[2:] == [17, 20], saved)
+        mod.MATCH_AGE = False
+        check("年齢の欄: 設定がオフなら型は変えない", ask(TOWN, Area, None)[0] is Area)
+        check("年齢の欄: 例外を握り潰していない", not ctx.errors, ctx.errors)
+    finally:
+        mod.MATCH_AGE = True
+        if had is None:
+            sys.modules.pop("pydantic", None)
+        else:
+            sys.modules["pydantic"] = had
+        shutil.rmtree(out_dir, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- 見本の本文
@@ -220,7 +464,7 @@ class FakeCtx(BaseCtx):
     def wrap(self, target, required=True, safe=False):
         name = target.partition(":")[2].rsplit(".", 1)[-1]
         if "llm_manager" in target or not hasattr(type(self.client), name):
-            return lambda fn: fn          # クラウド別名は無い（ローカル経路だけ見る）。書き直しのフックは test_npc_variety_twists.py
+            return lambda fn: self.hooks.setdefault(target, fn)          # クラウド別名は無い（ローカル経路だけ見る）。書き直しのフックは test_npc_variety_twists.py
 
         def decorate(fn):
             original = getattr(type(self.client), name)
@@ -459,7 +703,7 @@ def main():
         whole = [mod.compose_person(tables, random.Random(i), role="single") for i in range(20)]
         check("not_for: 軸ごと省かれ、他の軸は残る", all(l == "色白。" for l in whole), whole[:3])
         check("壊れた節は空、知らない鍵は無視", tables["personality"] == [] and tables["description"] == []
-              and set(tables) == set(mod.SECTIONS) | {"_drops", "_not_for", "_dark", "_calm", "_roles"}, tables)
+              and set(tables) == set(mod.SECTIONS) | {"_drops", "_not_for", "_dark", "_calm", "_weights", "_roles"}, tables)
         with io.open(os.path.join(tmp, "seeds.json"), "w", encoding="utf-8") as fh:
             json.dump({"look": {"髪": ["手元の髪"]}}, fh, ensure_ascii=False)
         check("手元の seeds.json が優先", mod.seeds_path(tmp).endswith("seeds.json")
@@ -796,6 +1040,9 @@ def main():
         for name, fn in _PRISTINE.items():
             setattr(FakeClient, name, fn)
         shutil.rmtree(out_dir, ignore_errors=True)
+
+    check_ages()
+    check_age_field()
 
     print("\n{} check(s), {} failure(s)".format(len(passed) + len(failures), len(failures)))
     return 1 if failures else 0
