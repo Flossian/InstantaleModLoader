@@ -51,7 +51,7 @@ You see the expected strength and choose what to make from three ideas.
 | --- | --- |
 | ![Towns and daily life](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/town.png) | ![Jobs and the underworld](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/work.png) |
 | Incidents break out in towns and factions make their moves. You can also rent a house and live there | Choose where to work and get promoted as you stay on. There is illegal work too |
-| [Town incidents](MODS.md#338_town_incidents-troubles-such-as-bandits-and-plagues-and-good-events-such-as-festivals-and-bountiful-harvests-occur-in-towns-and-change-day-by-day), [Town factions](MODS.md#339_town_factions-how-the-protagonist-is-regarded-changes-per-faction-and-shows-in-that-factions-npcs-attitudes), [Renting and buying a house](MODS.md#330_real_estate-rent-or-buy-a-house) | [Labor](MODS.md#349_labor_overhaul-jobs-incidents-and-tenure-for-labor), [Crime](MODS.md#336_crime_overhaul-crime-overhaul) |
+| [Town incidents](MODS.md#338_town_incidents-troubles-such-as-bandits-and-plagues-and-good-events-such-as-festivals-and-bountiful-harvests-occur-in-towns-and-change-day-by-day), [Town factions](MODS.md#339_town_factions-how-the-protagonist-is-regarded-changes-per-faction-and-shows-in-that-factions-npcs-attitudes), [Renting and buying a house](MODS.md#330_real_estate-rent-or-buy-a-house), [Trading](MODS.md#355_trade_overhaul-trade-overhaul), [World map](MODS.md#357_world_map-world-map) | [Labor](MODS.md#349_labor_overhaul-jobs-incidents-and-tenure-for-labor), [Crime](MODS.md#336_crime_overhaul-crime-overhaul), [Quest board](MODS.md#356_quest_board-quest-board-overhaul), [Personal requests](MODS.md#358_personal_requests-people-you-know-ask-you-for-personal-help), [Side stories](MODS.md#359_side_stories-play-side-stories-told-over-five-chapters) |
 
 | Making things | Battle |
 | --- | --- |
@@ -120,12 +120,12 @@ It downloads and overwrites the files, reopens the window and shows what changed
 Your settings, disabled MODs, MODs you added and records are kept.
 Only the order of application goes back to that of the new version.
 
-It downloads lite (about 10 MB) if the large files such as images have not changed, and full (about 60 MB) if they have.
+It downloads lite (about 25 MB) if the large files such as images have not changed, and full (about 70 MB) if they have.
 
 <details><summary>Updating manually and restoring deleted images</summary>
 
-- Copy the contents of the folder in lite over your install folder.
-  If the hash in the name of `assets-<ハッシュ>.zip` (`<ハッシュ>` is the hash) on the Release page differs from `digest` in your `runtime\assets.json`, or you do not have that file, copy assets over in the same way
+- Before copying, compare the hash in the name of `assets-<ハッシュ>.zip` (`<ハッシュ>` is the hash) on the Release page with `digest` in your `runtime\assets.json`.
+  If they are the same, copy the contents of the folder in lite over your install folder. If they differ, or you do not have that file, use full instead
 - After a manual update, your settings and records are kept, but every disabled MOD is enabled again.
   Note which ones are disabled beforehand, and disable them again after updating
 - Even if you deleted images of `128_item_image_variety`, the update stays lite and the images do not come back.
@@ -248,4 +248,4 @@ If you are asked to collect logs, turn on `Run` → `Debug Mode` and reproduce t
 `tools\rebalance_saved_bgm.py`, which fixes the BGM imbalance of existing saves, is the only tool that rewrites save files directly.
 By default it only shows the result without writing, and it makes a backup when it does write.
 
-<!-- ja-source: 0=da39a3ee5e 1=8e0eb2203b 2=fa4b6c25f0 3=aae27e66df 4=61f10bfc82 5=6637f0801c 6:1=24ef166802 7:2=2d86c785a9 8:2.1=03faed9446 9:2.2=f193f7f13e 10:2.3=0fd9b0c92f 11:2.4=c035fbe467 12:2.5=82c306e0cb 13:3=51802ed089 14:4=792aff4b56 15:4.1=4b32f737fa 16:4.2=377fa52344 17:4.3=e6823a1964 18:5=e53e326b73 19:5.1=04450ab18d 20:5.2=6a4ccb8d3e -->
+<!-- ja-source: 0=da39a3ee5e 1=8e0eb2203b 2=fa4b6c25f0 3=aae27e66df 4=61f10bfc82 5=0b8d6ab844 6:1=24ef166802 7:2=2d86c785a9 8:2.1=03faed9446 9:2.2=f193f7f13e 10:2.3=0fd9b0c92f 11:2.4=734cc5a1e2 12:2.5=82c306e0cb 13:3=51802ed089 14:4=792aff4b56 15:4.1=4b32f737fa 16:4.2=377fa52344 17:4.3=e6823a1964 18:5=e53e326b73 19:5.1=04450ab18d 20:5.2=6a4ccb8d3e -->

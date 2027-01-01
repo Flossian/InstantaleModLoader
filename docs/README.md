@@ -50,7 +50,7 @@ Instantale（Epic版）に、ゲームのファイルを書き換えずに MOD �
 | --- | --- |
 | ![街と暮らし](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/town.png) | ![仕事と裏稼業](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/work.png) |
 | 街で事件が起き、勢力が動く。家を借りて住むこともできる | 職場を選んで働き、勤続で昇格する。裏の仕事もある |
-| [街の出来事](MODS.md#338_town_incidents-街に盗賊や疫病などの困り事や祝祭や豊作などの良い出来事が起き日を追って移り変わる)・[街の勢力](MODS.md#339_town_factions-勢力ごとに主人公の見られ方が変わりその勢力の-npc-の態度に表れる)・[家を借りる・買う](MODS.md#330_real_estate-家を借りる買う) | [労働](MODS.md#349_labor_overhaul-労働まわりの全面改修)・[犯罪](MODS.md#336_crime_overhaul-犯罪まわりの全面改修) |
+| [街の出来事](MODS.md#338_town_incidents-街に盗賊や疫病などの困り事や祝祭や豊作などの良い出来事が起き日を追って移り変わる)・[街の勢力](MODS.md#339_town_factions-勢力ごとに主人公の見られ方が変わりその勢力の-npc-の態度に表れる)・[家を借りる・買う](MODS.md#330_real_estate-家を借りる買う)・[売買](MODS.md#355_trade_overhaul-売買オーバーホール)・[世界の地図](MODS.md#357_world_map-世界の地図を見られるようにする) | [労働](MODS.md#349_labor_overhaul-労働まわりの全面改修)・[犯罪](MODS.md#336_crime_overhaul-犯罪まわりの全面改修)・[依頼掲示板](MODS.md#356_quest_board-依頼掲示板オーバーホール)・[個人の頼み](MODS.md#358_personal_requests-親しくなった人が個人的な頼みごとをしてくる)・[サブストーリー](MODS.md#359_side_stories-5章つづきのサブストーリーを遊ぶ) |
 
 | ものづくり | 戦闘 |
 | --- | --- |
@@ -119,12 +119,12 @@ MOD がすでに書いた文（名前・説明・記録）は、書いたとき�
 設定・無効にした MOD・自分で追加した MOD・記録は残る。
 適用順だけは新しい版のものに戻る。
 
-ダウンロードするのは、画像などの大きいファイルが変わっていなければ lite（約 10 MB）、変わっていれば full（約 60 MB）。
+ダウンロードするのは、画像などの大きいファイルが変わっていなければ lite（約 25 MB）、変わっていれば full（約 70 MB）。
 
 <details><summary>手動での更新・削除した画像の復元</summary>
 
-- lite の中のフォルダの中身を、インストール先へ上書きコピーする。
-  Release の `assets-<ハッシュ>.zip` の名前のハッシュが、手元の `runtime\assets.json` の `digest` と違うか、このファイルが無ければ、assets も同じようにコピーする
+- コピーの前に、Release の `assets-<ハッシュ>.zip` の名前のハッシュと、手元の `runtime\assets.json` の `digest` を見比べる。
+  同じなら lite、違うかこのファイルが無ければ full の中のフォルダの中身を、インストール先へ上書きコピーする
 - 手動で更新すると、設定と記録は残るが、無効にした MOD はすべて有効に戻る。
   先に控えておき、更新後に無効にし直す
 - `128_item_image_variety` の画像を自分で削除していても、更新は lite のままで、画像は戻らない。

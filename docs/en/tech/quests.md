@@ -49,7 +49,7 @@ The dict returned by `notes` has all the keys.
 `press(app)` only switches the state on the registering side, so the reading side calls `notes` again after the press and redraws.
 
 - The reading side does not select quests in `kept_off`, hide them itself, or subtract them from the count of uncompleted ones. The MOD that registered them implements the hiding and the count adjustment, so subtracting on the reading side too would count them twice
-- Register quests whose doer may be known to be the protagonist (the personal requests of `936_`) with `secret=False`. `339_` excludes only the quests in `secret` from the factions' regard
+- Register quests whose doer may be known to be the protagonist (the personal requests of `358_`) with `secret=False`. `339_` excludes only the quests in `secret` from the factions' regard
 - Both the registering side and the reading side compute the deducted amount with `board.fee`, so the amount shown and the amount deducted match
 - Story quests have ids that overlap with those of town quests (GAME.md [§2.9.1](../game/quest.md#291-where-the-data-is)). Register them separately with `story=True`, and call the reading function separately too. A MOD that returns information for both registers twice
 - Completed quests may also be included in `kept_off`. For quests not shown on the board, `301_` generates rumors that do not say who carried them out
@@ -182,4 +182,4 @@ The processing that hides fields is applied first, so `brief` is not lost.
 
 The test is `test_quest_generation.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=d82d4a8dd5 3:3.3.18=fc693221b8 4:3.3.23=05ff508aa3 5:3.3.25=ea26a7d98d 6:3.3.30=7e335c3d7f -->
+<!-- ja-source: 0=da39a3ee5e 1=5f6fcf7707 2:3.3.12=30370e81f4 3:3.3.18=fc693221b8 4:3.3.23=05ff508aa3 5:3.3.25=ea26a7d98d 6:3.3.30=7e335c3d7f -->

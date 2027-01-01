@@ -15,7 +15,7 @@
   配る tools … make_dist.bat の一覧にあるファイルが読む tools\\ のモジュールも一覧にある
   落とす zip … アセットの zip の指紋が手元（runtime\\assets.json）と同じなら lite、違う・無い・2種類なら full。手元のファイルは見ない。
              展開は指紋を最後に書く。
-             make_dist.bat の大きいアセットの一覧はリポジトリに在り、ci.yml と同じ。ローダだけ・MOD だけの zip は作らない
+             make_dist.bat の大きいアセットの一覧（新しく増えた物の一覧も）はリポジトリに在り、ci.yml と同じ。ローダだけ・MOD だけの zip は作らない
 """
 import glob
 import json
@@ -548,17 +548,22 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # make_dist.bat の大きいアセット。一覧のフォルダはリポジトリに在り、lite から外して assets に入れる。
 # ローダだけ・MOD だけの zip はもう作らない（片方だけ更新すると、両方に跨る直しで動かなくなる）。
-dirs = re.search(r'set "ASSETDIRS=([^"]+)"', script)
-assert dirs, "make_dist.bat に ASSETDIRS が無い"
-for d in dirs.group(1).split():
-    assert os.path.isdir(os.path.join(ROOT, d)), "ASSETDIRS のフォルダが無い: " + d
-# ci.yml の zip の検査（$assetDirs）も同じ一覧を持つ。ずれると CI は赤くなるが、文言から原因を辿りにくい
+# NEWASSETDIRS は、この版で大きいアセットになったフォルダ。lite にも入れ、控えの指紋にだけ数える。
+# ci.yml の zip の検査も同じ一覧を持つ。ずれると CI は赤くなるが、文言から原因を辿りにくい
 with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
-    ci_dirs = re.search(r"\$assetDirs = @\(([^)]*)\)", f.read())
-assert ci_dirs, "ci.yml に $assetDirs が無い"
-assert sorted(re.findall(r"'([^']+)'", ci_dirs.group(1))) \
-    == sorted(d.replace("\\", "/") + "/" for d in dirs.group(1).split()), \
-    "ci.yml の $assetDirs と make_dist.bat の ASSETDIRS が違う"
+    ci = f.read()
+listed = {}
+for bat_name, ci_name in (("ASSETDIRS", "assetDirs"), ("NEWASSETDIRS", "newAssetDirs")):
+    found = re.search(r'set "{}=([^"]*)"'.format(bat_name), script)
+    assert found, "make_dist.bat に {} が無い".format(bat_name)
+    listed[bat_name] = [d.replace("\\", "/") + "/" for d in found.group(1).split()]
+    for d in listed[bat_name]:
+        assert os.path.isdir(os.path.join(ROOT, d)), "{} のフォルダが無い: {}".format(bat_name, d)
+    ci_dirs = re.search(r"\${} = @\(([^)]*)\)".format(ci_name), ci)
+    assert ci_dirs, "ci.yml に ${} が無い".format(ci_name)
+    assert sorted(re.findall(r"'([^']+)'", ci_dirs.group(1))) == sorted(listed[bat_name]), \
+        "ci.yml の ${} と make_dist.bat の {} が違う".format(ci_name, bat_name)
+assert listed["ASSETDIRS"] and not set(listed["ASSETDIRS"]) & set(listed["NEWASSETDIRS"])
 for name in ("-full.zip", "-lite.zip", "-assets-%DIGEST%.zip"):
     assert name in script, name
 assert "MODSNAME" not in script and "ZIPLOADER" not in script

@@ -9801,6 +9801,360 @@ It cannot be used with two or more rivals (add or drop them in the game under "C
 - Setting "Chance the rival speaks first at the guild (%)": one conversation (roughly 6,000 tokens) each time the rival speaks to you
 - Setting "The rival comes to stop your crimes": extra requests for the talk and your companions' reactions per showdown (several thousand tokens in total)
 
+### `355_trade_overhaul`: Trade overhaul
+
+Pressing "Trade" in a shop opens the "Trade desk" screen instead of the game's trade screen.
+
+| Panel | Content |
+| --- | --- |
+| Left | A grid of the shop's goods. Below it, the details of the item you selected. With nothing selected, the goods the shopkeeper wants and your regular-customer ★ |
+| Center | The shopkeeper, the Buy tray, the Sell tray and the balance |
+| Right | A grid of your belongings and the details of the item you selected |
+
+#### Trading
+
+Drag the shop's goods onto the "Buy" tray and your belongings onto the "Sell" tray.
+Pressing an item twice in a row also puts it on the tray.
+Drag an item off the tray, or press it twice in a row, to take it back.
+
+"Balance" is the total of what you buy minus the total of what you sell.
+If you pay, the amount is shown in red under "Pay"; if you receive, in green under "Receive".
+Press the "Buy" button if you pay, or the "Sell" button if you receive, and everything on the trays changes hands at once.
+Money from what you sell can pay for what you buy in the same trade.
+
+You cannot sell items you are wearing or items you stole from this shop.
+If you do not have enough money, or the items do not fit in your belongings or on the shop's shelf, the reason is shown in red and you cannot trade.
+When the game puts out more goods than the shelf has cells, the ones that do not fit are shown in an extra column to the right of the grid.
+
+#### Item details and how the price was made up
+
+Press an item to see how its price was made up, below the description.
+It shows by how many percent the local market, the shopkeeper's attitude, town incidents, traits and so on change the base price.
+Changes in your favor are green, changes against you are red.
+Press the same item again to clear the selection.
+
+Hover over an item to see the same details box as on the game's inventory screen.
+
+If `336_crime_overhaul` is installed, a "Steal" button also appears in the details of the shop's goods.
+
+#### Haggling
+
+Press "Haggle" and the area under the trays becomes the haggling panel.
+The further right you move the slider, the better the amount is for you.
+For each amount it shows the chance that the shopkeeper agrees, and what that chance is made of.
+The color of the slider's track is also the chance: the greener, the more likely; the redder, the less likely.
+
+| Factor | Effect |
+| --- | --- |
+| Charisma | The higher, the better |
+| Affinity | High raises the chance, low lowers it |
+| Shopkeeper's attitude | A friendly shopkeeper raises it, one who overcharges lowers it (`341_shopkeeper_attitude`) |
+| Regular customer | 4% for each ★ |
+| Refused | Lowers it by the number of refusals that day |
+| Last words | Raised if your last words went down well, lowered if they gave offense. Lasts until you next say something |
+
+If you write something to go with your offer, the LLM decides how well it goes down with this shopkeeper, given their personality and your relationship, and the chance moves by up to 15%.
+You can also just name an amount without writing anything.
+
+The shopkeeper answers in one of three ways.
+
+- Agrees: your offer becomes the current amount. You can go on to make another offer
+- Counters: your offer is turned down, but the amount comes down to somewhere in between. Counts as a refusal
+- Refuses: the amount does not change. Counts as a refusal
+
+Refusals are counted per shop and go back to 0 the next day.
+After three refusals in a day, you cannot haggle there any more that day.
+How many refusals you have left is shown at the top right of the haggling panel.
+Even after being refused, you can always trade at the current amount.
+If you change what is on the trays, the agreed amount goes back to the original.
+
+#### Wanted goods
+
+A shopkeeper looks for two kinds of goods that are not on the shop's shelf.
+The LLM decides the kinds and the reasons from the shopkeeper and the circumstances of the place.
+They change every 12 to 24 days.
+
+The shop buys those kinds at the multiplier shown to the right.
+If you have any, the frame in the left panel turns gold, and the items in your belongings also get a gold frame.
+There is a limit to how many the shop takes; beyond that, the price is the usual one.
+
+#### Specials
+
+One of the shop's goods has a "Special" tag and is sold at a discount.
+It changes every 10 days.
+When the shop's goods are all replaced, a new one is chosen from the new goods.
+
+#### Regular customers
+
+You get 1 point for each day you trade, and 1 more for handing over wanted goods, and your ★ go up.
+
+| ★ | Points | Added benefit |
+| --- | --- | --- |
+| 1 | 3 | Haggling works more often |
+| 2 | 8 | Two specials |
+| 3 | 16 | The multiplier for wanted goods goes up by 0.2 |
+
+#### Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Open the trade desk from "Trade" | ON | OFF opens the game's trade screen. Wanted goods and specials stop too |
+| Most a haggle can move the price | 25 | % of the total of the goods on the trays. 0 turns haggling off |
+| Shopkeepers pay more for goods they want | ON | |
+| Discount on the special | 30 | 0 turns specials off |
+
+#### Known quirks
+
+- Selling stolen goods, passing items to companions, the storage at home and your own shop keep the game's screen
+- At the trade desk you cannot haggle through the game's text input
+- In a shop you visit for the first time, the wanted goods are decided after the shelf is filled, so they appear a little late the first time you open it
+- Points and wanted goods are kept for each pair of world and protagonist
+
+#### LLM usage
+
+- Setting "Most a haggle can move the price (%)": unless 0, 1 request (roughly 2,000 tokens) each time you haggle
+- Setting "Shopkeepers pay more for goods they want": 1 request (roughly 1,500 tokens) per shop, each time its wanted goods are decided
+
+### `356_quest_board`: Quest board overhaul
+
+Opening the quest list at the guild shows the "Quest Board" screen instead of a list of choices.
+
+| Panel | Content |
+| --- | --- |
+| Left | The posted quests: a picture of the destination, the title, the destination, the difficulty and the reward. Scrolls when there are more than four |
+| Right | The details of the quest you selected, and "Take it" |
+
+If `336_crime_overhaul` is installed, the board of underworld jobs at the underworld office uses the same screen.
+
+#### Posted quests
+
+Press a posted quest to show it in the right panel.
+
+Quests with something special about them have a tag.
+
+| Tag | Meaning |
+| --- | --- |
+| Main Story | A story quest of the world |
+| Side Story | A chapter of the side story you are following (`359_side_stories`) |
+| Town incident | Completing it settles an incident that is happening in the town (`338_town_incidents`) |
+| (name) is after this | A quest another adventurer is about to do |
+| Commission: (kind) | A quest a faction asked you for by name (`339_town_factions`) |
+| Smuggling and so on | The kind of underworld job |
+| (n) days left | Days until an underworld job or a commission is withdrawn |
+
+Press the dotted frame with "+" to look for a new quest, as in the game.
+The frame appears only when the game's choices include looking for a quest.
+
+The board stays open while the game looks for one, and the frame changes to "Generating quest...".
+When the new quest is ready, it takes the frame's place and its details appear in the right panel.
+You can read the other quests in the meantime, but you cannot press "Take it".
+Pressing × or outside the screen closes only the screen, and it opens again when the quest is ready.
+
+#### Pictures of destinations
+
+The posted quests and the right panel show a picture of the entrance of the destination.
+Entrances without a picture yet are drawn one at a time while the board is open, starting with the quest you selected.
+Until it is drawn, "Generating image..." is shown.
+The picture is also used when you arrive at that place.
+
+Each picture takes one request to the generative AI and one image generation.
+When you leave the board or take a quest, the rest are not drawn.
+While the game looks for a new quest, the next picture is not started.
+
+"No image" means the picture could not be drawn, or that drawing is turned off in the settings.
+If it could not be drawn, leaving the board and opening it again makes another attempt.
+
+#### The selected quest
+
+| Item | Content |
+| --- | --- |
+| Destination | The place you head for |
+| Town incident | The name and stage of the incident, and what happens if it is left alone |
+| Request | An outline of the quest |
+| Client | Who is asking, followed by their words in quotation marks |
+| Difficulty | The difficulty, how tough it is, and the difference from your level |
+| Reward | The amount you receive on completion. For underworld jobs, after the multiplier |
+| Stamina | How much it goes down on completion. With `142_balance_quest_stamina`, wounds from battle add to it |
+| Lawfulness | How much it goes down when you complete an underworld job |
+| Client / Opponent | The faction that made the request, and the faction it is aimed at |
+| A faction's view of you | How much it drops if word gets out even though you had the evidence covered up (`339_town_factions`). The chance of a rumor is 50% by default, or 25% with an underworld adventurer in your party. For a commission, how much it moves on completion |
+| Cover up the evidence | For underworld jobs, press to turn it on or off. When on, it is paid out of the reward and your lawfulness does not go down (`336_crime_overhaul`) |
+
+How tough a quest is comes from its difficulty minus your level, and is only a guide.
+
+| Toughness | Difference |
+| --- | --- |
+| Easy | Below -10 |
+| Even | -10 to +10 |
+| Tough | +11 to +20 |
+| Deadly | +21 or above |
+
+Press "Take it" and you set out on the quest right away.
+When your stamina is at half or below, the game's own rule keeps the guild's board closed.
+
+Press × or outside the screen to leave the board.
+
+#### Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Open the quest list as a board | ON | OFF keeps the game's list of choices |
+| Draw destination pictures on the board | ON | OFF shows pictures only for destinations whose entrance already has one |
+
+#### LLM usage
+
+- Setting "Draw destination pictures on the board": 1 request (roughly 1,000 tokens) per destination
+
+### `357_world_map`: World map
+
+Open a map of the world with "Map" in the mod list at the bottom left of the screen.
+The map is made automatically, once per world.
+You can also replace it with a picture of your own.
+
+#### How to use
+
+- The first time you open it, "Making the map…" is shown. You can close it while you wait. When the map is ready, it appears on the open screen
+- Press a town to see its description, its recommended Lv, the route from where you are and the neighboring towns in the right panel. The route is also shown in gold on the map
+- While you are at a quest's destination, your location is marked at the town that posted the quest
+- Press "Remake" twice to have the AI choose again and draw a different map. The towns are also laid out anew
+- Press "Style" to choose how the map is drawn in the right panel. The towns stay where they are and the AI is not called. The style is remembered for each world
+- Press "Map" again, or ×, to close it
+
+When the AI cannot answer, the pictures are chosen from the words in the descriptions of the world and the towns.
+
+#### Styles
+
+| Name | Look |
+|---|---|
+| Illustrated | A map of pictures: towns, mountains, woods and rows of houses. This is the one shown first |
+| Simple | A map without pictures of buildings. Colors and contour lines show the height of the land, small symbols show mountains and trees, and circles show towns |
+| Hologram | A map seen from straight above, drawn in blue light on a grid of hexagons. Towns are block plans, laid out differently for castles, skyscrapers, harbors, ruins and so on |
+| Engraving | The same pictures as Illustrated, as line art printed in one ink on old paper |
+| Star chart | A map like the constellations of the night sky. Towns are stars and roads are golden lines |
+
+A style takes a few seconds to draw the first time you choose it.
+Styles you have drawn once are switched to right away.
+"Remake" draws in the style you have chosen.
+
+#### Using your own picture
+
+1. Press "Open picture folder" on the map screen (the folder is `state\world_map\<world name>\`)
+2. Put your picture in that folder under the name `map.png` (`map.jpg`, `map.jpeg` and `map.webp` also work)
+3. Open the map again
+
+As long as the picture is there, it is the one shown.
+The AI is not called and no map is drawn. "Style" and "Remake" do not appear either.
+If the towns are in the wrong places, press "Move towns" and drag them to match the picture. It is saved each time you let go.
+Delete `map.png` or give it another name to go back to the map made automatically.
+
+The game draws the town names, the roads and your location on top, so prepare a picture without writing or roads.
+Any size and proportions will do (a picture whose longer side is over 4096 is shown scaled down).
+
+##### Using the automatic map as a draft
+
+Choose "Illustrated" under "Style", then give `made.png` in the same folder to an image generation AI and have it redrawn. You get a better picture with the towns still in the right places.
+
+    Redraw the attached map as a single hand-drawn world map, keeping the same composition.
+    Do not change the position or size of the towns, mountains, woods and water.
+    Do not draw any writing, roads, markers, frames or legends.
+    Output it at 1536 wide by 1024 high.
+
+##### `map.json`
+
+The file written by "Move towns". You can also edit it by hand.
+Positions are fractions, with the top left of the picture as 0, 0 and the bottom right as 1, 1.
+
+| Item | Content |
+|---|---|
+| `towns` | For each area id: the center `x`, `y` of the town's picture, its size `w`, `h`, and the name of its faction `group` |
+| `groups` | The `name` and `color` of each faction. They are listed at the top of the screen, and the left edge of each town's name tag takes the color. If written, they take priority over the factions of `339_town_factions` |
+| `roads` | Points a road passes through. The key is `smaller id-larger id`, and the points run from the town with the smaller id. Roads not listed are drawn straight |
+| `dark` | Set to `true` to draw the roads in a light color that suits a dark picture |
+
+#### LLM usage
+
+- With the MOD enabled: 1 request (roughly 10,000 tokens) per world the first time you open the map, and each time you remake it. None if you use your own picture
+
+### `358_personal_requests`: People you know ask you for personal help
+
+Someone you have talked with several times, or a companion, tells you about a problem of their own and asks for your help.
+Accept, and it becomes a quest with that person as the client.
+
+#### How to play
+
+- When you enter a facility or a district of a town, someone there or a companion traveling with you may come to you with a request
+- The people who ask are those you have talked with three times or more and whose affinity is not negative: shopkeepers, adventurers, companions and so on
+- "Accept the request" and "Turn down the request" appear in the conversation. If you end the talk without answering, you can still choose by talking to them, until the next request comes
+- If you leave it unanswered until it is time for the next request, the earlier one disappears.
+  The same person may be the one to ask next
+- When you accept, a quest is created and the screen to take it or leave it opens. If you leave it, the quest remains, and you can open it again by talking to that person in the same town and choosing "Take the quest you were asked to do"
+- This quest does not appear on the guild's board. It has no time limit
+- If the person who asked has died, or is not in town because they are away, resting, traveling or have moved, it appears on the board of that town's guild.
+  Once you can meet them again, you take it from them again
+- Meet them after completing it, and they thank you and tell you how things turned out
+- If you turn it down, the request is gone. Affinity does not go down
+- The AI makes up the request from the person's profile and personality
+
+When it coincides with a request from the people of the town in `338_town_incidents`, that one comes to you first.
+
+#### Settings
+
+| Setting | Default | Choices |
+| --- | --- | --- |
+| Time between requests | 30 days | 10 days, 30 days, 90 days, Never |
+
+Even with "Never", you can carry on with quests you have accepted.
+
+#### LLM usage
+
+- With the MOD enabled: 1 request per favor asked. Accepting adds the requests that create the quest
+
+### `359_side_stories`: Play side stories told over five chapters
+
+Apart from the main story, you can create a story in five chapters whenever you like and play it.
+The main story and the stories you have finished can be read again on the same screen.
+
+#### How to play
+
+Open "Stories" from the MOD button at the bottom left of the screen.
+
+##### Creating a story
+
+- Choose your own story or a story of the world under "+ New Story".
+  Your own story begins with your past or your wishes; a story of the world begins with a great event, such as a revolution or a mystery of the world
+- You can write what kind of story you want. Leave it blank and the theme is decided at random
+- When it is ready, the cover opens and shows the title, the opening and the first town. If you do not like it, press "Create Another"
+- "Begin This Story" starts it. Only one story can be in progress at a time
+- You can create one only while you are in a town, not during a quest
+
+##### Following a story
+
+- A story has five chapters. It starts in the town you are in and goes around connected towns in order
+- Open the board at the adventurers' guild in the chapter's town, and the quest for that chapter is posted.
+  Quests of the main story are marked "Main Story" and those of a chapter "Side Story", so you can tell them from other quests
+- If the chapter's town has no guild, it is posted on the guild boards of other towns
+- The difficulty is close to your Lv and goes up little by little with each chapter
+- Completing it tells you what you learned and the next town
+- There is no time limit. You can do other quests along the way
+- To quit, press "Quit This Story" in the "Opening" scene. There is no penalty, but you cannot pick it up again.
+  A chapter's quest that is already posted disappears the next time you open the board
+
+##### When it ends
+
+- You can read the ending
+- As a keepsake of the journey, you can choose one of three legendary items. There is one weapon, one piece of armor and one accessory, and the weapon is of the same type as the one you have equipped
+- You do not have to choose right away. If there is no room in your inventory, make room first and then take it
+
+##### Reading again
+
+- Switch between the main story and the side stories with the tabs at the top. Press a picture in the row below to open that chapter
+- For chapters you have completed, you can see the quest, the ending, what you learned and who you defeated. What is in later chapters is not shown
+- For the main story, you can also read chapters you completed before installing this MOD
+
+#### LLM usage
+
+- With the MOD enabled: 1 request per story created and 1 when it ends. Each chapter adds the requests that create its quest
+
 ---
 
 ## Contributed (4xx)

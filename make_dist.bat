@@ -13,6 +13,14 @@ rem  images and their embeddings of 128_item_image_variety). They make up most
 rem  of the full package and change only when images are added, so an update
 rem  should not have to download them every time.
 rem
+rem  A folder that becomes a large asset goes through NEWASSETDIRS for one
+rem  release. In that release it ships in the full and lite packages, the name
+rem  of the assets zip leaves it out, and runtime\assets.json counts it and
+rem  ships in the lite package too. So the update button still picks lite, and
+rem  the install then holds the digest that includes the new folder. In the next
+rem  release move the folder to ASSETDIRS: the digest stays the same while its
+rem  files do, and someone who skipped the release gets the full package.
+rem
 rem  runtime\assets.json records a digest of those folders. It ships in the
 rem  full and assets packages and is left out of the lite one, so an install
 rem  keeps the digest of the assets it actually holds. The digest is also part
@@ -66,6 +74,10 @@ set "VERFILE=runtime\instantale_modloader\__init__.py"
 rem  The large assets (see the note at the top). Space separated, relative to
 rem  the package root; none of the paths may contain a space.
 set "ASSETDIRS=runtime\mods\128_item_image_variety\images runtime\mods\128_item_image_variety\data"
+rem  Folders that are new as large assets in this release (see the note at the
+rem  top). Same format. Move them to ASSETDIRS in the next release and leave
+rem  this empty.
+set "NEWASSETDIRS=runtime\mods\357_world_map\parts"
 
 rem --- version -------------------------------------------------------------
 set "VER=%~1"
@@ -281,30 +293,20 @@ if exist "runtime\mods\load_order.json" (
 rem ===========================================================================
 rem  assets digest
 rem ===========================================================================
-rem  sha256 over "<path><TAB><sha256 of the file><LF>" for every file under
-rem  ASSETDIRS, paths with "/" and in ordinal order, so the same files always
-rem  give the same digest. The first 12 hex digits are kept: enough to tell
-rem  releases apart, short enough for a file name. runtime\assets.json is
-rem  written without a BOM (Set-Content -Encoding UTF8 in PowerShell 5.1 adds one).
-rem  The hashes come from .NET directly: Get-FileHash is a module cmdlet and was
-rem  not found when make_dist ran from a PowerShell 7 console (its module path
-rem  leaks into the Windows PowerShell started here).
+rem  The name of the assets zip carries the digest of ASSETDIRS alone. The
+rem  manifest also counts NEWASSETDIRS, so the second call overwrites it.
 echo   [assets] digest ...
-set "DIGEST="
-for /f "usebackq delims=" %%d in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; try { $root=(Resolve-Path -LiteralPath '%FULL%').Path; $dirs='%ASSETDIRS%'.Split(' ',[StringSplitOptions]::RemoveEmptyEntries); $rows=New-Object Collections.Generic.List[string]; $h=[Security.Cryptography.SHA256]::Create(); foreach ($d in $dirs) { $p=Join-Path $root $d; if (-not (Test-Path -LiteralPath $p)) { throw ('missing ' + $d) }; foreach ($f in Get-ChildItem -LiteralPath $p -Recurse -File) { $rel=$f.FullName.Substring($root.Length+1).Replace('\','/'); $rows.Add($rel + [char]9 + (-join ($h.ComputeHash([IO.File]::ReadAllBytes($f.FullName)) | ForEach-Object { $_.ToString('x2') }))) } }; $arr=$rows.ToArray(); [Array]::Sort($arr,[StringComparer]::Ordinal); $text=($arr -join [char]10) + [char]10; $sha=[Security.Cryptography.SHA256]::Create(); $hex=-join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) | ForEach-Object { $_.ToString('x2') }); $digest=$hex.Substring(0,12); $q=[char]34; $list=($dirs | ForEach-Object { $q + $_.Replace('\','/') + $q }) -join ', '; $json='{' + [char]10 + '  ' + $q + 'digest' + $q + ': ' + $q + $digest + $q + ',' + [char]10 + '  ' + $q + 'files' + $q + ': ' + $arr.Count + ',' + [char]10 + '  ' + $q + 'dirs' + $q + ': [' + $list + ']' + [char]10 + '}' + [char]10; [IO.File]::WriteAllText((Join-Path $root 'runtime\assets.json'), $json, (New-Object Text.UTF8Encoding($false))); Write-Output $digest } catch { Write-Output ('ERROR ' + $_.Exception.Message) }"`) do set "DIGEST=%%d"
-if not defined DIGEST (
-  echo   ERROR: could not compute the assets digest.
-  goto :fail
-)
-if "%DIGEST:~0,5%"=="ERROR" (
-  echo   %DIGEST%
-  goto :fail
-)
+call :digest "%ASSETDIRS%" || goto :fail
 set "ZIPASSETS=%OUTDIR%\%NAME%-%VER%-assets-%DIGEST%.zip"
 echo   [assets] digest %DIGEST%
+if not defined NEWASSETDIRS goto :digestdone
+call :digest "%ASSETDIRS% %NEWASSETDIRS%" || goto :fail
+echo   [assets] digest %DIGEST% ^(with the new folders, in assets.json^)
+:digestdone
 
 rem ===========================================================================
-rem  lite = full without ASSETDIRS and runtime\assets.json
+rem  lite = full without ASSETDIRS and runtime\assets.json (the latter stays
+rem  while NEWASSETDIRS is set)
 rem ===========================================================================
 echo   [lite] copying ...
 set "LITEXD="
@@ -314,7 +316,7 @@ if errorlevel 8 (
   echo   ERROR: robocopy failed while building the lite package ^(code %ERRORLEVEL%^).
   goto :fail
 )
-if exist "%LITE%\runtime\assets.json" del /q "%LITE%\runtime\assets.json"
+if not defined NEWASSETDIRS if exist "%LITE%\runtime\assets.json" del /q "%LITE%\runtime\assets.json"
 for %%a in (%ASSETDIRS%) do if exist "%LITE%\%%a" (
   echo   ERROR: %%a was copied into the lite package.
   goto :fail
@@ -418,6 +420,32 @@ echo              when the assets have not changed.
 echo     -assets  the large assets only, for unpacking on top of a lite install.
 echo.
 endlocal & exit /b 0
+
+rem ---------------------------------------------------------------------------
+rem  :digest "<folders>"
+rem  Sets DIGEST and writes runtime\assets.json in the full staging folder.
+rem
+rem  sha256 over "<path><TAB><sha256 of the file><LF>" for every file under
+rem  the folders, paths with "/" and in ordinal order, so the same files always
+rem  give the same digest. The first 12 hex digits are kept: enough to tell
+rem  releases apart, short enough for a file name. runtime\assets.json is
+rem  written without a BOM (Set-Content -Encoding UTF8 in PowerShell 5.1 adds one).
+rem  The hashes come from .NET directly: Get-FileHash is a module cmdlet and was
+rem  not found when make_dist ran from a PowerShell 7 console (its module path
+rem  leaks into the Windows PowerShell started here).
+rem ---------------------------------------------------------------------------
+:digest
+set "DIGEST="
+for /f "usebackq delims=" %%d in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; try { $root=(Resolve-Path -LiteralPath '%FULL%').Path; $dirs='%~1'.Split(' ',[StringSplitOptions]::RemoveEmptyEntries); $rows=New-Object Collections.Generic.List[string]; $h=[Security.Cryptography.SHA256]::Create(); foreach ($d in $dirs) { $p=Join-Path $root $d; if (-not (Test-Path -LiteralPath $p)) { throw ('missing ' + $d) }; foreach ($f in Get-ChildItem -LiteralPath $p -Recurse -File) { $rel=$f.FullName.Substring($root.Length+1).Replace('\','/'); $rows.Add($rel + [char]9 + (-join ($h.ComputeHash([IO.File]::ReadAllBytes($f.FullName)) | ForEach-Object { $_.ToString('x2') }))) } }; $arr=$rows.ToArray(); [Array]::Sort($arr,[StringComparer]::Ordinal); $text=($arr -join [char]10) + [char]10; $sha=[Security.Cryptography.SHA256]::Create(); $hex=-join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) | ForEach-Object { $_.ToString('x2') }); $digest=$hex.Substring(0,12); $q=[char]34; $list=($dirs | ForEach-Object { $q + $_.Replace('\','/') + $q }) -join ', '; $json='{' + [char]10 + '  ' + $q + 'digest' + $q + ': ' + $q + $digest + $q + ',' + [char]10 + '  ' + $q + 'files' + $q + ': ' + $arr.Count + ',' + [char]10 + '  ' + $q + 'dirs' + $q + ': [' + $list + ']' + [char]10 + '}' + [char]10; [IO.File]::WriteAllText((Join-Path $root 'runtime\assets.json'), $json, (New-Object Text.UTF8Encoding($false))); Write-Output $digest } catch { Write-Output ('ERROR ' + $_.Exception.Message) }"`) do set "DIGEST=%%d"
+if not defined DIGEST (
+  echo   ERROR: could not compute the assets digest.
+  exit /b 1
+)
+if "%DIGEST:~0,5%"=="ERROR" (
+  echo   %DIGEST%
+  exit /b 1
+)
+exit /b 0
 
 rem ---------------------------------------------------------------------------
 rem  :zip <staging folder> <zip path>

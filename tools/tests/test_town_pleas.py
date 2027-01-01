@@ -601,9 +601,9 @@ app.world.quests["50"] = Obj(id="50", quest_title="x", config={"status": "incomp
 check("ほかの冒険者が片付けた後は、選択肢を出さない", labels(module, app) == [], labels(module, app))
 quest_claims.withdraw("354_test")
 module, ctx, app, event = fresh()
-quest_clients.hold("936_test", ctx, lambda _app, npc_id: "a personal request" if npc_id == "12" else None)
+quest_clients.hold("358_test", ctx, lambda _app, npc_id: "a personal request" if npc_id == "12" else None)
 check("ほかの頼みごとの返事を待っている人は、頼みに来ない", enter(app, "102") is None and rules.may_plead(event))
-quest_clients.withdraw_hold("936_test")
+quest_clients.withdraw_hold("358_test")
 check("済めば頼みに来る", enter(app, "102") == "12")
 check("エラーなし", not ctx.errors, ctx.errors)
 

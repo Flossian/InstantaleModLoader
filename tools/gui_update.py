@@ -38,7 +38,7 @@ RELEASE_API = ("https://api.github.com/repos/Flossian/InstantaleModLoader"
 RELEASES_API = ("https://api.github.com/repos/Flossian/InstantaleModLoader"
                 "/releases?per_page=30")
 
-# 大きいアセット（128_ の絵と辞書）の指紋の控え。full と assets の zip に入り、lite には入らない（make_dist.bat）。
+# 大きいアセット（128_ の絵と辞書）の指紋の控え。full と assets の zip に入り、lite には入らない（大きいアセットのフォルダを増やした版だけは lite にも入る。make_dist.bat）。
 # 手元に在るのは、いま入っているアセットの指紋。
 ASSETS_MANIFEST = os.path.join(RUNTIME_DIR, "assets.json")
 # 上書きで消えないもの。確認の文に出す（zip に入らないので展開は触らない）。

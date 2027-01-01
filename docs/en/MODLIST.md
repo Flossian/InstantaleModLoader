@@ -9,7 +9,7 @@ Edits made here by hand are lost the next time it is generated.
 Edit each MOD's `mod.json` or the heading of its `DOC.en.md` instead.
 The Japanese original is [MODLIST.md](../MODLIST.md).
 
-175 bundled MODs (Core 2 / Fixes 56 / Features 65 / Probes 52).
+180 bundled MODs (Core 2 / Fixes 56 / Features 70 / Probes 52).
 20 of them were contributed by outside MOD authors (see "MODs received from other authors" below).
 5 more are our own but took in proposals from outside (see "MODs with accepted proposals" below).
 
@@ -103,7 +103,7 @@ Fixes the game's bugs and inconveniences.
 
 ---
 
-## Features (65)
+## Features (70)
 
 Adds gameplay the game did not have.
 
@@ -162,6 +162,11 @@ Adds gameplay the game did not have.
 | [`352_craft_overhaul`](MODS.md#352_craft_overhaul-craft-overhaul) | Craft overhaul | Craft overhaul | 4 |  |
 | [`353_unarmed_combat`](MODS.md#353_unarmed_combat-unarmed-combat-expansion) | Unarmed combat expansion | Unarmed combat expansion | 2 |  |
 | [`354_rival_adventurer`](MODS.md#354_rival_adventurer-rival-adventurer) | Rival adventurer | Rival adventurer | 59 |  |
+| [`355_trade_overhaul`](MODS.md#355_trade_overhaul-trade-overhaul) | Trade overhaul | Trade overhaul | 4 |  |
+| [`356_quest_board`](MODS.md#356_quest_board-quest-board-overhaul) | Quest board overhaul | Quest board overhaul | 2 |  |
+| [`357_world_map`](MODS.md#357_world_map-world-map) | World map | World map | - |  |
+| [`358_personal_requests`](MODS.md#358_personal_requests-people-you-know-ask-you-for-personal-help) | People you know ask you for personal help | People you know ask you for personal help | 1 |  |
+| [`359_side_stories`](MODS.md#359_side_stories-play-side-stories-told-over-five-chapters) | Play side stories told over five chapters | Play side stories told over five chapters | - |  |
 | [`401_battle_character_context`](MODS.md#401_battle_character_context-show-the-battle-referee-your-companions-characters-and-equipment) | Battle character context | Show the battle referee your companions' characters and equipment | - |  |
 | [`402_party_inventory_transfer`](MODS.md#402_party_inventory_transfer-transfer-items-with-your-companions) | Party Member Item Transfer | Transfer items with your companions | - |  |
 | [`403_npc_social_memory`](MODS.md#403_npc_social_memory-npcs-recognize-each-other-and-remember-their-relationships) | NPC social memory | NPCs recognize each other and remember their relationships | 5 |  |

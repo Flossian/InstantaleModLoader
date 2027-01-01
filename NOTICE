@@ -108,6 +108,8 @@ MIT で配っているが、著作権表示（LICENSE の Copyright 行）は提
 元の一枚絵はリポジトリの assets/item_images/ に置いてあり、同じく MIT で扱う（配布の zip には入れていない）。
 349_labor_overhaul の icons/ の下の絵（闇労働の仕事の様子）も、作者が画像生成 AI で作った一枚絵から
 切り出し・縮小したもので、同じく MIT で配る（元の一枚絵はリポジトリに入れていない）。
+357_world_map の parts/ の下の絵（地図に並べる街・山・森・家並みなど）も、作者が画像生成 AI で作った一枚絵から
+切り出し・縮小したもので、同じく MIT で配る（元の一枚絵は assets/world_map/ にあり、配布の zip には入れていない）。
 128_item_image_variety の data/ の下の数値（絵を選ぶための埋め込み）は、ゲームに同梱の文の埋め込みモデル
 （all-MiniLM-L6-v2、Apache License 2.0）で、作者が書いた説明文から計算したもの。モデルの重みは含めない。
 
@@ -264,6 +266,11 @@ AI-GENERATED IMAGES
   were likewise cut out and scaled from sheets the author made with an
   image-generation AI, under the same terms (the sheets are not in the
   repository).
+  The images under parts/ in 357_world_map (towns, mountains, woods, rows
+  of houses and more, placed on the map) were likewise cut out and scaled
+  from sheets the author made with an image-generation AI, under the same
+  terms (the sheets are kept in assets/world_map/ in the repository; they
+  are not part of the release zips).
   The numbers under data/ in 128_item_image_variety (embeddings used to
   pick images) were computed from the author's captions with the
   sentence-embedding model bundled with the game (all-MiniLM-L6-v2,

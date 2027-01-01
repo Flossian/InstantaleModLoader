@@ -362,7 +362,7 @@ def apply(ctx):
         """プレイヤーが片付けた掲示板の依頼の数（`world.quests` の `completed`）。
 
         ストーリークエスト・会話から作った依頼・掲示板に出さない依頼（窓口 `board`）は数えない（DOC.md「決まり」）。
-        会話から受けた依頼は、片付けた後に `kept_off` から外れる（`936_`）ので、依頼人の窓口でも見る。
+        会話から受けた依頼は、片付けた後に `kept_off` から外れる（`358_`）ので、依頼人の窓口でも見る。
         """
         skip = conversation_quests(app) | quest_board.kept_off(app) \
             | {row["quest"] for row in quest_clients.clients(app)}

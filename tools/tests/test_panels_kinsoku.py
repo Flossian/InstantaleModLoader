@@ -120,7 +120,7 @@ sys.modules.update({"kivy": types.ModuleType("kivy"), "kivy.core": types.ModuleT
 over = []
 for width in range(200, 320):
     label = panels.kinsoku(Label(LINE, width))
-    label.outline_width = 2                         # 937 と同じく、縁は後から付ける
+    label.outline_width = 2                         # 359 と同じく、縁は後から付ける
     if label.widest() > width or label.text.replace("\n", "") != LINE:
         over.append(width)
 check("縁つきの字も、どの幅でも収まる", not over, over)

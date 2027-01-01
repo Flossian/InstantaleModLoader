@@ -214,6 +214,8 @@ jobs:
       # 見るのはここだけ。make_dist.bat は「全部の zip に入れる」と言っているので、
       # 3本とも見る（full・lite・assets）。lite には大きいアセットと指紋の控え（runtime/assets.json）が無く、
       # assets はアセットと控えと LICENSE / NOTICE だけで、控えの指紋は zip の名前と同じ。
+      # この版で大きいアセットになったフォルダ（make_dist.bat の NEWASSETDIRS）がある間だけは別で、
+      # lite にもそのフォルダと控えが入り、控えの指紋はそのフォルダも数えるので zip の名前と違う（3本とも同じ指紋）。
       # 名前は版から組む。手元に古い版の zip が残っていても、そちらを検査しない。
       - name: zip の中身
         shell: pwsh
@@ -239,14 +241,19 @@ jobs:
                       'runtime/instantale_modloader/__init__.py',
                       'runtime/mods/_template/mod.json') + $docs
           $assetDirs = @('runtime/mods/128_item_image_variety/images/', 'runtime/mods/128_item_image_variety/data/')
+          $newAssetDirs = @('runtime/mods/357_world_map/parts/')
           $assetZip = @(Get-ChildItem (Join-Path dist $ver) -Filter "InstantaleModLoader-$ver-assets-*.zip")
           if ($assetZip.Count -ne 1) { Write-Host "  assets の zip が1本でない: $($assetZip.Count)"; exit 1 }
           $digest = ($assetZip[0].Name -replace '^.*-assets-([0-9a-f]+)\.zip$', '$1')
+          $liteWant = $loader + @('runtime/mods/load_order.json')
+          $liteDeny = @('runtime/assets.json')
+          if ($newAssetDirs.Count) { $liteWant += $liteDeny; $liteDeny = @() }
+          $manifests = @()
           $packages = @(
             @{ zip = "InstantaleModLoader-$ver-full.zip"; mods = 'runtime/mods/'; assets = $true
                want = $loader + @('runtime/mods/load_order.json', 'runtime/assets.json'); deny = @() },
             @{ zip = "InstantaleModLoader-$ver-lite.zip"; mods = 'runtime/mods/'; assets = $false
-               want = $loader + @('runtime/mods/load_order.json'); deny = @('runtime/assets.json') },
+               want = $liteWant; deny = $liteDeny },
             @{ zip = $assetZip[0].Name; mods = $null; assets = $true; only = $true
                want = @('LICENSE', 'NOTICE', 'runtime/assets.json'); deny = @('tools/gui.py', 'runtime/mods/load_order.json') }
           )
@@ -276,6 +283,10 @@ jobs:
             $inAssets = @($rel | Where-Object { $r = $_; @($assetDirs | Where-Object { $r.StartsWith($_) }).Count -gt 0 })
             if ($p.assets -and $inAssets.Count -eq 0) { Write-Host "    大きいアセットが入っていない"; $bad++ }
             if (-not $p.assets -and $inAssets.Count -gt 0) { Write-Host "    大きいアセットが入っている: $($inAssets[0])"; $bad++ }
+            foreach ($dir in $newAssetDirs) {
+              $held = @($rel | Where-Object { $_.StartsWith($dir) }).Count -gt 0
+              if ($held -ne ($null -ne $p.mods)) { Write-Host "    新しいアセットの有無が違う: $dir"; $bad++ }
+            }
             if ($p.only) {
               $extra = @($rel | Where-Object { $inAssets -notcontains $_ -and @('LICENSE', 'NOTICE', 'runtime/assets.json') -notcontains $_ })
               if ($extra) { Write-Host "    アセットの外のファイル: $($extra[0])"; $bad++ }
@@ -288,7 +299,8 @@ jobs:
                 $manifest = $reader.ReadToEnd() | ConvertFrom-Json
                 $reader.Dispose()
               } finally { $archive.Dispose() }
-              if ($manifest.digest -ne $digest) { Write-Host "    指紋が assets の zip の名前と違う: $($manifest.digest) / $digest"; $bad++ }
+              $manifests += $manifest.digest
+              if (($manifest.digest -eq $digest) -eq ($newAssetDirs.Count -gt 0)) { Write-Host "    指紋と assets の zip の名前が合わない: $($manifest.digest) / $digest"; $bad++ }
             }
             if ($null -ne $p.mods) {
               $pattern = '^' + [regex]::Escape($p.mods) + '[^/_][^/]*/mod\.json$'
@@ -297,6 +309,7 @@ jobs:
               else { Write-Host "    MOD $count 本" }
             }
           }
+          if (@($manifests | Sort-Object -Unique).Count -ne 1) { Write-Host "  控えの指紋が zip ごとに違う: $manifests"; $bad++ }
           if ($bad) { exit 1 }
           Write-Host "  ok    3本とも中身が揃っている（アセットの指紋 $digest）"
 
