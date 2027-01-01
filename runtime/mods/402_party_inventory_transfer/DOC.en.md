@@ -9,7 +9,7 @@ a `<Transfer Items>` (`＜アイテムの受け渡し＞`) choice is added (righ
 When you press it, a two-pane screen like the shop's trade screen opens. The left is you and the right is that companion,
 and if you drag an item it moves in either direction, and is saved.
 
-If `416_npc_status` and `333_equipment_slots` are installed, "Inventory" on the companion status screen opens the same screen without starting a conversation.
+If `415_companions_status` and `333_equipment_slots` are installed, "Inventory" on the companion status screen opens the same screen without starting a conversation.
 
 If `333_equipment_slots` is installed, you can right-click a weapon or armor piece on the right (the companion's side)
 and put it into that companion's equipment slots (next section).
@@ -82,4 +82,4 @@ The handling of items put into the equipment slots follows "When you remove it" 
 | The "Equip" button is not visible | It does not appear unless `333_equipment_slots` is installed. If it is installed and you still do not see it, it remains unconfirmed whether, when you right-click at the upper right or the top edge of the screen, it can come out outside the frame of the game's popup. If it appears when you change the position, that report is material |
 | You want to record how equipment actually behaves | In debug mode, enable `223_probe_party_equipment`, and the popup and the contents of the equipment slots are recorded in `out\party_equipment_probe.log` |
 
-<!-- ja-source: 0=da39a3ee5e 1=560ddcda8c 2=4f0b4809b6 3=753d70fd34 4=2b514822ba 5=fb1c961fc5 -->
+<!-- ja-source: 0=da39a3ee5e 1=79224353d2 2=4f0b4809b6 3=753d70fd34 4=2b514822ba 5=fb1c961fc5 -->

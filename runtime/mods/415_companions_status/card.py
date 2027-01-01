@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""仲間のカードを押すと、話しかけるか様子を見るかを選ぶメニューを出す。遊び方は DOC.md、文とプロンプトは `watching.py`。
+"""仲間のカードを押すと、話しかける・様子を見る・ステータスを見る、を選ぶメニューを出す。文とプロンプトは `watching.py`。
 
 流れ:
 
 1. 仲間のカードの押下（`process_party_member_choice`）で、いきなり会話を始めずにメニューを出す
 2. 「話しかける」は、ゲームの処理をそのまま呼び直す
-   「ステータスを見る」は、その画面を持つ MOD があるときだけ出し、窓口 `companions` で開く
+   「ステータスを見る」は、ステータスの画面（`status.py`）を開く
 3. 「様子を見る」は、第一声のプロンプトを様子の描写に替えて会話を始める。
    `DESCRIBE` が偽なら AI に聞かず、決まった1行を第一声の代わりに返す。
    会話が始まったら、履歴の最初の2件を「様子を見る」行動と、（）で囲んだ描写に書き換える
@@ -27,14 +27,7 @@ from . import menu, watching
 
 t = i18n.translator(__file__)
 
-# ---- 設定（既定値は mod.json の "settings" と一致させること）------------------
-SHOW_PORTRAIT = True           # メニューに立ち絵を出す
-DESCRIBE = True                # 様子を文章で描く
-SHOW_OTHER_BUTTONS = False     # 様子を見ている間に、ほかのボタンも出す
-
-OWNER = "415_party_click_menu"
-LOG_BASENAME = "party_click_menu.log"
-STORE_ATTR = "_instantale_party_click_menu"
+STORE_ATTR = "_instantale_companion_menu"
 MANAGER_NAME = "mod_watch_companion"
 CARD_TARGET = "__main__:InstantaleApp.process_party_member_choice"
 RESOLVE_TARGET = "__main__:ConversationEndManager.resolve_conversation"
@@ -72,12 +65,12 @@ def blocked(app, npc_id, windows=True):
     return ", ".join(busy) or None
 
 
-def apply(ctx):
-    write = ctx.logger(LOG_BASENAME)
-    screen = ui.Screen(ctx, write, tag="party click menu")
-    save_soon = ui.saver(ctx, write, tag="party click menu")
+def install(ctx, cfg, write):
+    """`cfg` は設定と `OWNER` を持つモジュール（`companions_status.py`）。設定はその場で読む。"""
+    screen = ui.Screen(ctx, write, tag="companion menu")
+    save_soon = ui.saver(ctx, write, tag="companion menu")
     memory = _store()
-    window = panels.Toggle(memory, log_exc=lambda text: ctx.log_exc("party click menu: " + text))
+    window = panels.Toggle(memory, log_exc=lambda text: ctx.log_exc("companion menu: " + text))
 
     # ------------------------------------------------------------ 会話の履歴
     def history_of(app):
@@ -110,7 +103,7 @@ def apply(ctx):
     def open_menu(app, npc_id):
         """メニューを出す。出せなければ偽。"""
         character = ui.character_of(app, npc_id)
-        portrait = expressions.portrait_path(character) if SHOW_PORTRAIT else None
+        portrait = expressions.portrait_path(character) if cfg.SHOW_PORTRAIT else None
         portrait = outfits.resolve(portrait, app) or portrait
         opened = []
 
@@ -133,7 +126,7 @@ def apply(ctx):
         def opener(app, on_dismiss):
             view = menu.open_menu(app, character, portrait, choose, on_dismiss,
                                   sheet=companions.available(companions.STATUS, app, npc_id),
-                                  log_exc=lambda text: ctx.log_exc("party click menu: " + text))
+                                  log_exc=lambda text: ctx.log_exc("companion menu: " + text))
             opened.append(view)
             return view
 
@@ -155,7 +148,7 @@ def apply(ctx):
             else:
                 shown = open_menu(self, npc_id)
         except Exception:
-            ctx.log_exc("party click menu: cannot show the menu")
+            ctx.log_exc("companion menu: cannot show the menu")
         return None if shown else orig(self, *args, **kwargs)
 
     # ------------------------------------------------------------ 最初の様子
@@ -169,7 +162,7 @@ def apply(ctx):
             return orig(*args, **kwargs)
         app = ui.find_app()
         name, changed = ui.character_name(app, npc_id, limit=None), loader_state.other_save(app)
-        if DESCRIBE:
+        if cfg.DESCRIBE:
             memory["writing"] = npc_id
             try:
                 result = orig(*args, **kwargs)
@@ -187,7 +180,7 @@ def apply(ctx):
     for name in STARTERS:
         llm.wrap_prompt(ctx, LLM_MANAGER + name, required=False)(begin)
 
-    @prompts.window(OWNER + ":start", ctx, STARTERS, write=write).edit
+    @prompts.window(cfg.OWNER + ":start", ctx, STARTERS, write=write).edit
     def first_look(p):
         app, npc_id = p.req.app, memory["writing"]
         if npc_id is None or app is None or not p.messages or p.messages[-1].get("role") != "user":
@@ -203,7 +196,7 @@ def apply(ctx):
         memory["speaker"] = None
         return text[len(name) + 1:].lstrip()
 
-    text_filters.on(OWNER, ctx, unnamed, write=write)
+    text_filters.on(cfg.OWNER, ctx, unnamed, write=write)
 
     # ------------------------------------------------------------ 様子を見ている間の選択肢
     def speak(app):
@@ -226,13 +219,13 @@ def apply(ctx):
 
     def claim(app, view):
         """話しかけるまでは、選択肢を2つだけにする。"""
-        if SHOW_OTHER_BUTTONS or view.partner is None or view.end_entry is None or not is_watching(app, view.partner):
+        if cfg.SHOW_OTHER_BUTTONS or view.partner is None or view.end_entry is None or not is_watching(app, view.partner):
             return None
         return [choices.Choice(t(menu.TALK), speak), choices.Choice(t(END_LABEL), base=view.end_entry)]
 
     def offer(app, view):
         npc_id = view.partner
-        if not SHOW_OTHER_BUTTONS or npc_id is None or not is_watching(app, npc_id):
+        if not cfg.SHOW_OTHER_BUTTONS or npc_id is None or not is_watching(app, npc_id):
             return None
         label = t(KEEP_LABEL)
 
@@ -241,7 +234,7 @@ def apply(ctx):
                 screen.run_phase(app, label, keep_watching, npc_id, acting=(memory, "busy"), busy_off_on_error=True,
                                  on_error=choices.repaint)
         row = [choices.Choice(t(menu.TALK), speak, place=choices.FIRST)]
-        return row + ([choices.Choice(label, press, place=choices.FIRST)] if DESCRIBE else [])
+        return row + ([choices.Choice(label, press, place=choices.FIRST)] if cfg.DESCRIBE else [])
 
     def keep_watching(app, npc_id):
         if not is_watching(app, npc_id):
@@ -250,7 +243,7 @@ def apply(ctx):
         changed = loader_state.other_save(app)
         screen.busy_on(app)
         answer = llm.ask(ctx, MANAGER_NAME, watching.keep_messages(app, npc_id, history_of(app)), timeout=ASK_TIMEOUT,
-                         max_tokens=ASK_MAX_TOKENS, label="party click menu", write=write)
+                         max_tokens=ASK_MAX_TOKENS, label="companion menu", write=write)
         if changed():
             screen.busy_leave(app)
             return
@@ -263,7 +256,7 @@ def apply(ctx):
         screen.busy_off(app)
         choices.repaint(app)
 
-    choices.provide(ctx, screen, owner=OWNER, offer=offer, claim=claim)
+    choices.provide(ctx, screen, owner=cfg.OWNER, offer=offer, claim=claim)
 
     # ------------------------------------------------------------ 話しかけた最初の1手
     def before_turn(call):
@@ -273,15 +266,15 @@ def apply(ctx):
     def after_turn(_call):
         memory["speaking"] = False
 
-    talks.on(OWNER, ctx, (talks.TURN, talks.TURN_IN_QUEST), before=before_turn, after=after_turn, always=True, write=write)
+    talks.on(cfg.OWNER, ctx, (talks.TURN, talks.TURN_IN_QUEST), before=before_turn, after=after_turn, always=True, write=write)
 
     def unnoticed(app):
         npc_id = talks.partner_of(app)
         return npc_id is not None and is_watching(app, npc_id)
 
-    talks.declare_unnoticed(OWNER, ctx, unnoticed)
+    talks.declare_unnoticed(cfg.OWNER, ctx, unnoticed)
 
-    @prompts.window(OWNER + ":reply", ctx, REPLIES, write=write).edit
+    @prompts.window(cfg.OWNER + ":reply", ctx, REPLIES, write=write).edit
     def first_reply(p):
         app = p.req.app
         if app is not None and watching.turns_after_watching(p.messages) == 1:
@@ -298,7 +291,7 @@ def apply(ctx):
             character = ui.character_of(app, npc_id)
             kept = watching.keep_counts(character)
         except Exception:
-            ctx.log_exc("party click menu: cannot read the talk")
+            ctx.log_exc("companion menu: cannot read the talk")
         memory["silent"] = memory["speaker"] = None
         result = orig(self, *args, **kwargs)
         if kept is not None and memory["silent"]:
@@ -306,7 +299,7 @@ def apply(ctx):
                 dropped = watching.restore_counts(app, character, kept, memory["silent"])
                 write("left without a word: {!r} ({} record(s) dropped)".format(getattr(character, "name", None), dropped))
             except Exception:
-                ctx.log_exc("party click menu: cannot restore the records")
+                ctx.log_exc("companion menu: cannot restore the records")
         return result
 
     @llm.wrap_prompt(ctx, LLM_MANAGER + "conversation_resolver", required=False)
@@ -317,5 +310,3 @@ def apply(ctx):
         memory["silent"] = watching.silent_summary(frames.arg(args, kwargs, "player", 0),
                                                    frames.arg(args, kwargs, "character_instance", 3))
         return types.SimpleNamespace(summary=memory["silent"])
-
-    ctx.log("party click menu: installed (portrait {})".format("on" if SHOW_PORTRAIT else "off"))

@@ -276,6 +276,7 @@ get_npc_defense() = 6能力値の平均 × m     = get_attribute_average() × m
 ```
 
 - 能力値はレベルでは上がらない（[§2.17](growth.md#217-経験値レベル訓練)）。レベルが影響するのはレベル係数 m だけ
+- `attack_power` は元の能力値（`original_ability_scores`）から作られた値のまま残り、怪我で `ability_scores` が下がっても変わらない。`get_npc_defense()` は呼ぶたびに今の `ability_scores` から計算する
 - `Character.defense` は、観測した全員が 0。防御の計算には使われない
 
 ### 素点（`calculate_battle_effect`）

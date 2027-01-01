@@ -19,7 +19,10 @@ Character.gain_exp(exp) / check_levelup() / levelup() / calculate_exp()
 Character.calculate_current_required_exp_on_display() / _gained_exp_on_display(gained)
 ```
 
-- Whether `gain_exp` also handles leveling up is unconfirmed. If the level has not changed after `gain_exp`, call `check_levelup`
+- `gain_exp` also handles leveling up (confirmed with copies of an NPC. VERIFICATION.md [§3.191](../../verification/3.191.md))
+- `calculate_current_required_exp_on_display()` returns `(needed for the next level, current)`. These are the same values as `Exp:current/needed` at the left of the screen. It works for both the protagonist and NPCs, and does not change the character
+- The level goes up before the displayed value is full. At levels 28 to 90 it goes up when the current value reaches about 87% of the needed value (`6635/7632` at level 76)
+- The `experience_point` of a generated NPC starts at 0 regardless of level, so the displayed current value is negative (`-257/79` at level 28). The level does not go up until this is made up
 - The experience given is calculated in `scripts.functions` by `get_training_experience_point`, `get_days_elapsed_experience_point` (returns a rate, not experience), `get_enemy_exp_lvl` and `training_efficiency_ratio`
 - A MOD that uses the experience given should not reproduce the formula but obtain the value that was actually given (example: `306_`. VERIFICATION.md [§3.12](../../verification/3.12.md))
 
@@ -274,4 +277,4 @@ This is `MedicalTreatmentManager(app, treatment_price)` at a medical facility (V
 - Every part with `injury` under 100 returns to 0. Parts at 100 or more (`lost`) do not change
 - The stamina cap comes back by the amount for the healed parts. Current stamina, max HP and `exhausted` do not change
 
-<!-- ja-source: 0=da39a3ee5e 1=a712098f35 2:2.17=2db60e3082 3=95047a99e1 4=db8757ddae 5=dd6987889d 6=1335e60cca 7=6ba044f717 8=a7f56bb0cd 9=41547a050f 10=13d99743a6 11=50fee08b2b 12:2.19=2a8e6b94de 13=7fc5b463d8 14=aac329f150 15=248a70c3ce 16=3bbf491890 17:2.19.1=dc93153b09 18=6e568f7e68 -->
+<!-- ja-source: 0=da39a3ee5e 1=a712098f35 2:2.17=2db60e3082 3=95047a99e1 4=7316d064c8 5=dd6987889d 6=1335e60cca 7=6ba044f717 8=a7f56bb0cd 9=41547a050f 10=13d99743a6 11=50fee08b2b 12:2.19=2a8e6b94de 13=7fc5b463d8 14=aac329f150 15=248a70c3ce 16=3bbf491890 17:2.19.1=dc93153b09 18=6e568f7e68 -->

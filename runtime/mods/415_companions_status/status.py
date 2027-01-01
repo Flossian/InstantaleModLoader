@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""話しかけずに、仲間のステータスを見る画面。遊び方は DOC.md。見るだけで、セーブには何も書かない。
+"""話しかけずに、仲間のステータスを見る画面。替えられるのは衣装（`wardrobe.py`）だけで、セーブには何も書かない。
 
-入口は2つ。左下の MOD 用のボタンの一覧（`hudicons`）と、仲間のカードのメニュー（`415_`。窓口 `companions` の `STATUS`）。
+入口は2つ。左下の MOD 用のボタンの一覧（`hudicons`）と、仲間のカードのメニュー（`card.py`。窓口 `companions` の `STATUS`）。
 中身は `sheet.py` が集め、`window.py` が描く。
 装備の「インベントリ」は、アイテムの受け渡し（`402_`。窓口 `companions` の `TRANSFER`）と
 装備欄（`333_`）の両方があるときだけ出す。
@@ -14,13 +14,8 @@ from . import sheet, window
 
 t = i18n.translator(__file__)
 
-# ---- 設定（既定値は mod.json の "settings" と一致させること）------------------
-SHOW_STORY = True              # 性格と経歴を出す
-
-OWNER = "416_npc_status"
-LOG_BASENAME = "npc_status.log"
-STORE_ATTR = "_instantale_npc_status"
-ICON_KEY, ICON_ORDER = "npc_status", 8
+STORE_ATTR = "_instantale_companions_status"
+ICON_KEY, ICON_ORDER = "companions_status", 8
 ICON_FILES = ("icon_party.png", "icon_party_hover.png", "icon_party_click.png")
 ICON_LABEL = i18n.mark("仲間")
 
@@ -35,11 +30,11 @@ def can_trade(app, npc_id):
     return bool(equipment.source_of(equipment.TOGGLE)) and companions.available(companions.TRANSFER, app, npc_id)
 
 
-def apply(ctx):
-    write = ctx.logger(LOG_BASENAME)
-    schedule = ui.scheduler(ctx, "npc status")
+def install(ctx, cfg, write, closet):
+    """`closet` は衣装の控え（`wardrobe.Wardrobe`）。`cfg` は設定と `OWNER` を持つモジュール（`companions_status.py`）。設定はその場で読む。"""
+    schedule = ui.scheduler(ctx, "companions status")
     view = panels.Toggle(loader_state.process_store(STORE_ATTR, {"view": None}),
-                         log_exc=lambda text: ctx.log_exc("npc status: " + text))
+                         log_exc=lambda text: ctx.log_exc("companions status: " + text))
 
     def trade(app, npc_id):
         """画面を閉じて、その仲間との受け渡しを開く。"""
@@ -51,12 +46,15 @@ def apply(ctx):
         ids = sheet.members(app)
         chosen = str(npc_id) if npc_id is not None and str(npc_id) in ids else ids[0]
 
+        def read(one):
+            return dict(sheet.read(app, one, story=cfg.SHOW_STORY, hidden=cfg.SHOW_HIDDEN), outfit=closet.look(app, one))
+
         def opener(app, on_dismiss):
             return window.open_window(
-                app, ids, chosen, lambda one: sheet.read(app, one, story=SHOW_STORY), on_dismiss=on_dismiss,
-                can_trade=lambda one: can_trade(app, one),
+                app, ids, chosen, read, on_wear=lambda one, name: closet.wear(app, one, name),
+                on_dismiss=on_dismiss, can_trade=lambda one: can_trade(app, one),
                 on_trade=lambda one: schedule(lambda: trade(app, one)),
-                log_exc=lambda text: ctx.log_exc("npc status: " + text))
+                log_exc=lambda text: ctx.log_exc("companions status: " + text))
 
         opened = view.open(app, opener) is not None
         write("sheet: {} of {} {}".format(chosen, len(ids), "opened" if opened else "not opened"))
@@ -68,6 +66,5 @@ def apply(ctx):
 
     hudicons.add(ctx, ICON_KEY, press, images=tuple(os.path.join(ctx.mod_dir, name) for name in ICON_FILES),
                  order=ICON_ORDER, label=lambda: t(ICON_LABEL), visible=ready, write=write)
-    companions.provide(companions.STATUS, OWNER, ctx, show,
+    companions.provide(companions.STATUS, cfg.OWNER, ctx, show,
                        lambda app, npc_id: ready(app) and str(npc_id) in sheet.members(app))
-    ctx.log("npc status: installed (story {})".format("on" if SHOW_STORY else "off"))

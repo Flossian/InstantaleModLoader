@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""415_party_click_menu（仲間のカードのメニューと「様子を見る」）をゲーム抜きで通す。
+"""415_companions_status の card.py（仲間のカードのメニューと「様子を見る」）をゲーム抜きで通す。
 
-    python tools/tests/test_party_click_menu.py
+    python tools/tests/test_companions_card.py
 
   履歴   … 様子を見る行動の見分け（日本語・英語）／書き換え／続きの書き足し／話しかけた回数
   入口   … メニューを出す・出さない場面／開けなければ会話を始める／続けて押した2回目
@@ -18,14 +18,14 @@ from modkit import BaseCtx, find_mod
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "party_click_menu"))
+OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "companions_card"))
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 from instantale_modloader import choices, companions, i18n, llm, talks, text_filters, ui  # noqa: E402
 
-MOD_DIR, MOD = find_mod("_party_click_menu")
-MOD_NAME = "party_click_menu_mod"
+MOD_DIR, MOD = find_mod("_companions_status")
+MOD_NAME = "companions_card_mod"
 LLM_MANAGER = "scripts.llm.llm_manager:"
 CARD = "__main__:InstantaleApp.process_party_member_choice"
 RESOLVE = "__main__:ConversationEndManager.resolve_conversation"
@@ -46,7 +46,8 @@ def load(name, path):
     return module
 
 
-mod = load(MOD_NAME, MOD)
+cfg = load(MOD_NAME, MOD)            # 設定を持つ入口
+mod = sys.modules[MOD_NAME + ".card"]
 watching, menu = sys.modules[MOD_NAME + ".watching"], sys.modules[MOD_NAME + ".menu"]
 TALK, END = "<行動: 話しかける>", "<行動: 会話を終了する>"
 SAW = "<行動: 声をかけず、離れた所から様子を見る>"
@@ -98,7 +99,7 @@ class Obj:
 class FakeCtx(BaseCtx):
     generation = 1
     state_dir = os.path.join(OUT_DIR, "state")
-    mod_name = "415_party_click_menu"
+    mod_name = "415_companions_status"
 
     def superseded(self):
         return False
@@ -246,7 +247,7 @@ talks.on = on_talks
 ui.shown_windows = lambda app: list(captured.get("windows", ()))
 menu.open_menu = open_window
 ctx = FakeCtx(out_dir=OUT_DIR)
-mod.apply(ctx)
+mod.install(ctx, cfg, ctx.logger(cfg.LOG_BASENAME))
 
 
 def before_turn(call):
@@ -272,7 +273,7 @@ def watch(app):
     return app
 
 
-mod.SHOW_OTHER_BUTTONS = True      # まずは元のボタンも出す設定で通す
+cfg.SHOW_OTHER_BUTTONS = True      # まずは元のボタンも出す設定で通す
 print("[入口]")
 app = fresh()
 check("メニューを出し、会話はまだ始めない", app.process_party_member_choice("7") is None and len(opened) == 1
@@ -330,7 +331,7 @@ mod.expressions.portrait_path, mod.outfits.resolve = portraits
 companions.reset()
 app = fresh()
 app.process_party_member_choice("7")
-check("ステータスの画面を持つ MOD が無ければ、ボタンを出さない", captured["sheet"] is False)
+check("ステータスの画面を開けなければ、ボタンを出さない", captured["sheet"] is False)
 shown = []
 companions.provide(companions.STATUS, "t", ctx, lambda app, npc_id: shown.append(npc_id) or True, lambda app, npc_id: npc_id == "7")
 app = fresh()
@@ -476,7 +477,7 @@ ui.find_hud = lambda _app: None
 check("本文の枠が無ければ 0", menu.text_top(None) == 0)
 ui.find_hud = hud
 print("[流れ] ほかのボタンを出さない（既定）")
-mod.SHOW_OTHER_BUTTONS = False
+cfg.SHOW_OTHER_BUTTONS = False
 app = watch(fresh())
 row = app.claimed()
 check("「話しかける」「終了する」だけにする", [one.text for one in row] == ["話しかける", "終了する"]
@@ -544,13 +545,13 @@ app.process_party_member_choice("7")
 opened[-1][2](menu.TALK)
 check("普通の会話の第一声には触らない", captured["line"]("ミナ: やあ", app) is None)
 print("[流れ] 様子を文章で描かない")
-mod.DESCRIBE = False
+cfg.DESCRIBE = False
 app = watch(fresh())
 check("AI に聞かない", app.sent == [])
 check("選択肢は同じ2つで、履歴には決まった1行だけが残る", [one.text for one in app.claimed()] == ["話しかける", "終了する"]
       and app.current_conversation_history == [user(SAW), npc_says("（まだこちらに気づいていない。）")],
       app.current_conversation_history)
-mod.SHOW_OTHER_BUTTONS = True
+cfg.SHOW_OTHER_BUTTONS = True
 check("ほかのボタンも出す設定でも、「まだ様子を見る」は出ない", [one.text for one in app.offered()] == ["話しかける"])
 app.speak("やあ")
 check("話しかければ、初めて気づいたことが入る", "初めて" in app.sent[-1][1][0]["content"])
@@ -561,7 +562,7 @@ app = fresh()
 app.process_party_member_choice("7")
 opened[-1][2](menu.TALK)
 check("「話しかける」で始めた会話の第一声は、AI が書く", app.sent[0][0] == "conversation_starter")
-mod.DESCRIBE, mod.SHOW_OTHER_BUTTONS = True, False
+cfg.DESCRIBE, cfg.SHOW_OTHER_BUTTONS = True, False
 # ゲームの外には Kivy が無い。`process_choice` の失敗は、送れないときの検査でわざと起こしたもの
 errors = [text for text in ctx.errors if "kivy Clock unavailable" not in text and "process_choice failed" not in text]
 check("記録に残った例外が無い", not errors, errors)

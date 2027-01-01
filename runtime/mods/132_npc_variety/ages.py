@@ -27,7 +27,7 @@
 `Character.check_age_status_decrease` の倍率を掛ける（65歳で 0.5、72歳から負。GAME.md §2.23）。
 全員 20 歳の素のゲームでは NPC の倍率は必ず 1 なので、NPC には 1 を返す。主人公の倍率はゲームのまま。
 設定で年齢を合わせない時も、年齢の決まった人物が残っているので外さない。
-このフックが当たっていない間は、生まれる人物に年齢を書かない（老人の最大 HP が負になる）。
+このフックが当たっていない間は、年齢を書かない（老人の最大 HP が負になる）。
 """
 
 import random
@@ -341,12 +341,12 @@ def install(ctx, owner, enabled, write, store=None):
                 "{} {}".format(name, age) for name, age in changed[:40])))
 
     def loaded(call):
-        if enabled():
+        if enabled() and ready():
             log("ロードの後", settle(call.app))
 
     def after_detail(app, character):
         npc_id = frames.field(character, "id")
-        if enabled() and npc_id is not None:
+        if enabled() and ready() and npc_id is not None:
             log("詳細の生成の後", settle(app, str(npc_id), {str(npc_id): character}))
 
     @ctx.wrap(DECREASE_TARGET, required=False, safe=True)

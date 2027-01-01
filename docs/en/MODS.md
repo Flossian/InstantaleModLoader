@@ -8309,7 +8309,7 @@ The unmodded game counts the days but does not show them on the screen.
 - When the days advance through an inn stay or travel between towns, it is rewritten immediately
 - It only displays the date and does not change how days advance. NPCs do not know the date, and ages do not move with this calendar either
 - If `Location` is long and wraps, the date still appears below it. When it does not fit in the panel, the line spacing is tightened, and if it still does not fit, the text is made smaller
-- With `416_npc_status`, the dates in a companion's past are also shown in this calendar. They use the display format without a heading such as `Date:`
+- With `415_companions_status`, the dates in a companion's past are also shown in this calendar. They use the display format without a heading such as `Date:`
 
 #### Settings
 
@@ -9807,7 +9807,7 @@ The `4xx` number shows where a MOD came from; what kind of MOD it is,
 as in the other bands, is given by `"kind"` in `mod.json` (a contributed probe goes into 2xx; `223_` is one).
 Each was adjusted to fit this environment when it was taken in; the details are in each MOD's description.
 
-In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits`, `414_quest_dungeon_route` were contributed by ANDO SUMMER (finished jointly with us). In this section, `415_party_click_menu`, `416_npc_status` were contributed by サ行 (finished jointly with us).
+In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits`, `414_quest_dungeon_route` were contributed by ANDO SUMMER (finished jointly with us). In this section, `415_companions_status` was contributed by サ行 (finished jointly with us).
 
 ### `401_battle_character_context`: Show the battle referee your companions' characters and equipment
 
@@ -9931,7 +9931,7 @@ a `<Transfer Items>` (`＜アイテムの受け渡し＞`) choice is added (righ
 When you press it, a two-pane screen like the shop's trade screen opens. The left is you and the right is that companion,
 and if you drag an item it moves in either direction, and is saved.
 
-If `416_npc_status` and `333_equipment_slots` are installed, "Inventory" on the companion status screen opens the same screen without starting a conversation.
+If `415_companions_status` and `333_equipment_slots` are installed, "Inventory" on the companion status screen opens the same screen without starting a conversation.
 
 If `333_equipment_slots` is installed, you can right-click a weapon or armor piece on the right (the companion's side)
 and put it into that companion's equipment slots (next section).
@@ -11100,7 +11100,7 @@ Before the last location this MOD holds the final boss back first; once the part
 - Other choices that move on show beside the go-on choice: the AI ignored the instruction on that turn.
   On a turn where the instruction was replaced, the same log gets a `choices instruction replaced` line
 
-### `415_party_click_menu`: Clicking a companion lets you talk or watch from afar
+### `415_companions_status`: Adds a companion status screen, lets you watch companions unnoticed and change their outfits
 
 Clicking a companion's card at the bottom right opens a small menu instead of starting a conversation at once.
 The menu shows the companion's portrait, level, HP, current status effects, relationship and affinity.
@@ -11109,8 +11109,73 @@ The menu shows the companion's portrait, level, HP, current status effects, rela
 |---|---|
 | Talk | Starts a conversation as before |
 | Watch | Lets you see what the companion is doing without being noticed |
-| View status | Opens the screen with that companion's status. Appears only with `416_npc_status` |
+| View status | Opens the screen with that companion's status |
 | Close | Does nothing |
+
+It also works during a quest.
+During a battle, in the middle of a conversation, while another window is open, and while text or a reply is on its way, the menu does not open and the game behaves as it did before.
+
+#### The status screen
+
+Read a companion's status on one screen, without starting a conversation.
+The only thing you can change here is the [outfit](#outfits), and nothing is written to the save.
+
+Besides the menu on the card, you can open it from "Companions" in the list of the mod button at the bottom left.
+Choose a companion in the list on the left, and the portrait in the center and the details on the right change to that companion.
+
+| Item | What it shows |
+|---|---|
+| HP, Status | Current HP, injuries, and status effects |
+| Level, Exp | Exp is shown as "current/needed for the next level", like your own Exp at the bottom left. Both come from the game's own calculation, and the level goes up a little before the bar is full. A companion who has just joined may not yet have the experience that matches their level, so the value can start below zero |
+| Job | Adventurer, Innkeeper and so on. A job given by a mod or another tool is shown as it is |
+| Age | Shown only once it has been decided. The game makes every generated character 20, so nothing is shown for a character who is still 20 |
+| Relationship, Feelings | Their relationship with you, affinity, how many times you have talked, and how they feel about you |
+| Abilities | The scores with bonuses added. If there is a bonus, it is shown in parentheses |
+| Skills | Uses left, element, and description. "Normal Attack" (`通常攻撃`) and "Escape" (`逃げる`) are not listed |
+| Equipment | Weapons, armor and accessories they are wearing |
+| About, Personality | The texts that introduce the character and describe their personality |
+| Attack, Magic, Defense | Shown below the abilities, only when "Show hidden information" is on. These are the values used in battle calculations. They come from ability scores and level, and do not include equipment. Point at one to see its formula |
+| Appearance, Way of speaking | Shown only when "Show hidden information" is on |
+| Past | What has happened to them so far, newest first. For a long entry only the beginning is shown, and clicking it opens that entry |
+
+It does not open when you have no companions or during a battle.
+
+#### Outfits
+
+You can dress companions in portraits you prepare yourself.
+For a companion who has outfits, an "Outfit" row appears below the portrait on the status screen.
+Choose one with the arrows and they change on the spot. You can also go back to "Usual clothes".
+
+After changing, the portrait in conversation, the face in the companion panel and the expressions all use the images of that outfit.
+In conversation, the companion also knows what they are wearing.
+The chosen outfit is remembered for each world and player character, separately from the save.
+
+##### Where to put the images
+
+This mod does not draw images.
+Make an `outfits` folder in the character's folder (`worlds\<world>\characters\<name>\`) and put portraits in it.
+Each image is one outfit.
+
+```text
+worlds\<world>\characters\<name>\
+  outfits\
+    Dark green cloak.png        The portrait. The file name becomes the name of the outfit
+    Dark green cloak\           A folder with the same name as the portrait (optional)
+      face_image.png            The face in the companion panel. Without it, the usual face stays
+      expressions\
+        smile.png               An expression. Without it, the portrait of the outfit stays
+```
+
+- Portraits can be png, jpg, jpeg or webp.
+  Match the size and proportions to `reduced_color_image.png` in the character's folder.
+  A png with a transparent background looks the same as the game's own portraits
+- The name of the outfit is told to the companion as it is.
+  A name that describes the look, such as "Dark green cloak with a silver wolf clasp", comes up in conversation more readily than "Outfit 1"
+- Faces and expressions are png.
+  Name expression files after the expressions of `347_conversation_expressions`
+- After adding images, open the status screen again and you can choose them
+- If you delete that character's images in the game's settings, the `outfits` folder is deleted too.
+  Keep the original files somewhere else
 
 #### Watching
 
@@ -11119,59 +11184,35 @@ The menu shows the companion's portrait, level, HP, current status effects, rela
 - If you choose "Finish" without saying anything, it is not kept in their memory or in the number of times you have talked
 - If you load a save made while you were watching, you carry on from there
 
-It also works during a quest.
-During a battle, in the middle of a conversation, while another window is open, and while text or a reply is on its way, the menu does not open and the game behaves as it did before.
-
-| Setting | Meaning |
-| --- | --- |
-| Show the portrait in the menu | Off: a smaller menu without the portrait |
-| Describe what they are doing | Off: only a line saying they have not noticed you appears, with no wait for the AI to write. "Keep watching" does not appear |
-| Show the other buttons while watching | Normally only "Talk" and "Finish" appear. On: the buttons of a normal conversation, such as transferring items, and "Keep watching" appear too. "Keep watching" describes them again a little later, and you can choose it as many times as you like |
-
-#### Troubleshooting
-
-| Symptom | What to do |
-|---|---|
-| You chose to watch, but the companion spoke to you | The model did not follow the instruction. Choose "Finish" and start again from the card |
-| "You lost sight of them for a moment" appears | No reply came from the model. Choose "Keep watching" again |
-
-#### LLM usage
-
-- With the MOD enabled: 1 request each time you keep watching. The first look uses the request for the opening line
-
-### `416_npc_status`: View your companions' status without talking to them
-
-Read a companion's status on one screen, without starting a conversation.
-The screen only shows information. It writes nothing to the companion or to the save.
-
-There are two ways to open it.
-
-- Press the mod button at the bottom left and choose "Companions" from the list
-- Click a companion's card at the bottom right and choose "View status" from the menu (with `415_party_click_menu`)
-
-Choose a companion in the list on the left, and the portrait in the center and the details on the right change to that companion.
-
-| Item | What it shows |
-|---|---|
-| HP, Status | Current HP, injuries, and status effects |
-| Relationship, Feelings | Their relationship with you, affinity, how many times you have talked, and how they feel about you |
-| Abilities | The scores with bonuses added. If there is a bonus, it is shown in parentheses |
-| Skills | Uses left, element, and description. "Normal Attack" (`通常攻撃`) and "Escape" (`逃げる`) are not listed |
-| Equipment | Weapons, armor and accessories they are wearing |
-| About, Personality | The texts that introduce the character and describe their personality |
-| Past | What has happened to them so far, newest first. For a long entry only the beginning is shown, and clicking it opens that entry |
-
-It does not open when you have no companions or during a battle.
-
 #### Together with other mods
 
 | Mod | What it adds |
 |---|---|
 | Both `333_equipment_slots` and `402_party_inventory_transfer` | "Inventory" appears to the right of the Equipment heading. Press it to transfer items with that companion, and to change what they have equipped |
+| `413_quest_outfit_portraits` | A companion with a battle outfit wears it during quests and battles, then goes back to the outfit you chose. You cannot choose an outfit while the battle outfit is worn |
+| `347_conversation_expressions`, `404_party_talk` | The expression images of the outfit are used in conversation |
+| `132_npc_variety` | Characters are given an age that suits them, and it appears in the Age row |
 | `345_date_display` | Dates in the Past section become calendar dates. Without it, they are the number of days since the game began, such as `Days 414–472` |
 
 #### Settings
 
 | Setting | Meaning |
 | --- | --- |
+| Open a menu when a companion's card is clicked | Off: a conversation starts at once, as in the original game, and "Watch" is not available. The status screen still opens from the button at the bottom left |
+| Show the portrait in the menu | Off: a smaller menu without the portrait |
+| Describe what they are doing | Off: only a line saying they have not noticed you appears, with no wait for the AI to write. "Keep watching" does not appear |
+| Show the other buttons while watching | Normally only "Talk" and "Finish" appear. On: the buttons of a normal conversation, such as transferring items, and "Keep watching" appear too. "Keep watching" describes them again a little later, and you can choose it as many times as you like |
 | Show personality and past | Off: the Personality and Past sections are hidden, if you would rather learn about them by talking |
+| Show hidden information | Off by default. On: shows appearance, way of speaking, attack, magic and defense, which the game itself never displays |
+
+#### Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| You chose to watch, but the companion spoke to you | The model did not follow the instruction. Choose "Finish" and start again from the card |
+| The "Outfit" row does not appear | Check that the folder is named `outfits` and that the portrait is directly inside it |
+| "You lost sight of them for a moment" appears | No reply came from the model. Choose "Keep watching" again |
+
+#### LLM usage
+
+- With the MOD enabled: 1 request each time you keep watching. The first look uses the request for the opening line

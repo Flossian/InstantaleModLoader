@@ -45,7 +45,7 @@ You see the expected strength and choose what to make from three ideas.
 | --- | --- |
 | ![People and conversation](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/talk.png) | ![Companions](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/party.png) |
 | Each person has their own personality and way of speaking, and their expression follows what they say | Talk with the whole party, and pass equipment and items to each other |
-| [NPC variety](MODS.md#132_npc_variety-npc-variety), [Expressions in conversation](MODS.md#347_conversation_expressions-the-conversation-partners-expression-changes-with-what-they-say), [Memory of conversations](MODS.md#311_npc_profile_memory-npcs-remember-the-content-of-conversations) | [Party talk](MODS.md#404_party_talk-talk-with-the-whole-party), [Item transfer](MODS.md#402_party_inventory_transfer-transfer-items-with-your-companions), [Companion cards](MODS.md#415_party_click_menu-clicking-a-companion-lets-you-talk-or-watch-from-afar) |
+| [NPC variety](MODS.md#132_npc_variety-npc-variety), [Expressions in conversation](MODS.md#347_conversation_expressions-the-conversation-partners-expression-changes-with-what-they-say), [Memory of conversations](MODS.md#311_npc_profile_memory-npcs-remember-the-content-of-conversations) | [Party talk](MODS.md#404_party_talk-talk-with-the-whole-party), [Item transfer](MODS.md#402_party_inventory_transfer-transfer-items-with-your-companions), [Companion status and watching](MODS.md#415_companions_status-adds-a-companion-status-screen-lets-you-watch-companions-unnoticed-and-change-their-outfits) |
 
 | Towns and daily life | Jobs and the underworld |
 | --- | --- |
@@ -248,4 +248,4 @@ If you are asked to collect logs, turn on `Run` → `Debug Mode` and reproduce t
 `tools\rebalance_saved_bgm.py`, which fixes the BGM imbalance of existing saves, is the only tool that rewrites save files directly.
 By default it only shows the result without writing, and it makes a backup when it does write.
 
-<!-- ja-source: 0=da39a3ee5e 1=8e0eb2203b 2=fa4b6c25f0 3=aae27e66df 4=61f10bfc82 5=7579044c2f 6:1=24ef166802 7:2=2d86c785a9 8:2.1=03faed9446 9:2.2=f193f7f13e 10:2.3=0fd9b0c92f 11:2.4=c035fbe467 12:2.5=82c306e0cb 13:3=51802ed089 14:4=792aff4b56 15:4.1=4b32f737fa 16:4.2=377fa52344 17:4.3=e6823a1964 18:5=e53e326b73 19:5.1=04450ab18d 20:5.2=6a4ccb8d3e -->
+<!-- ja-source: 0=da39a3ee5e 1=8e0eb2203b 2=fa4b6c25f0 3=aae27e66df 4=61f10bfc82 5=6637f0801c 6:1=24ef166802 7:2=2d86c785a9 8:2.1=03faed9446 9:2.2=f193f7f13e 10:2.3=0fd9b0c92f 11:2.4=c035fbe467 12:2.5=82c306e0cb 13:3=51802ed089 14:4=792aff4b56 15:4.1=4b32f737fa 16:4.2=377fa52344 17:4.3=e6823a1964 18:5=e53e326b73 19:5.1=04450ab18d 20:5.2=6a4ccb8d3e -->

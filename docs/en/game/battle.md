@@ -276,6 +276,7 @@ get_npc_defense() = average of the 6 ability scores × m     = get_attribute_ave
 ```
 
 - Ability scores do not rise with level ([§2.17](growth.md#217-experience-level-and-training)). Level affects only the level coefficient m
+- `attack_power` keeps the value built from the original ability scores (`original_ability_scores`) and does not change when an injury lowers `ability_scores`. `get_npc_defense()` is calculated from the current `ability_scores` on every call
 - `Character.defense` was 0 for everyone observed. It is not used in the defense calculation
 
 ### Base score (`calculate_battle_effect`)
@@ -374,4 +375,4 @@ If you extend only the return type passed to the sending function, the added val
 `FormattedStructure` is a local class inside the function, so replacing a module attribute does not replace it.
 `342_` is an example implementation (VERIFICATION.md [§3.111](../../verification/3.111.md)).
 
-<!-- ja-source: 0=da39a3ee5e 1:2.10=563e41a493 2=525db20321 3=ae2b1d01c9 4=d8c29dd12d 5=4bff6355dc 6=2cf82a712f 7=3ab7f585c2 8=8d25888ac7 9=f8ba0ba130 10:2.10.1=8de8c69c86 11=ca577f41fe 12:2.10.2=5acb446b73 13=4481fb8c3d 14=3760e376cc 15:2.10.3=73ae35f9de 16=bd4d5a9b37 17=d7263c49f7 18=ee628afe98 19:2.10.4=bdad0ccfa6 20=d13806f917 21=dc21926656 22=ac1a711c2c 23:2.10.5=87e25e2f21 24=b8241bca83 25=d3b398b18e 26=e19dde2315 -->
+<!-- ja-source: 0=da39a3ee5e 1:2.10=563e41a493 2=525db20321 3=ae2b1d01c9 4=d8c29dd12d 5=4bff6355dc 6=2cf82a712f 7=3ab7f585c2 8=8d25888ac7 9=f8ba0ba130 10:2.10.1=8de8c69c86 11=ca577f41fe 12:2.10.2=5acb446b73 13=4481fb8c3d 14=3760e376cc 15:2.10.3=73ae35f9de 16=bd4d5a9b37 17=d7263c49f7 18=ee628afe98 19:2.10.4=ef4ae2d242 20=d13806f917 21=dc21926656 22=ac1a711c2c 23:2.10.5=87e25e2f21 24=b8241bca83 25=d3b398b18e 26=e19dde2315 -->

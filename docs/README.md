@@ -44,7 +44,7 @@ Instantale（Epic版）に、ゲームのファイルを書き換えずに MOD �
 | --- | --- |
 | ![人物と会話](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/talk.png) | ![仲間](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/party.png) |
 | 性格や口調が一人ずつ違い、表情も台詞に合わせて変わる | 仲間どうしを交えて話し、装備やアイテムを受け渡す |
-| [NPC の多様化](MODS.md#132_npc_variety-npc-の多様化)・[会話中の表情](MODS.md#347_conversation_expressions-会話の相手の表情が台詞に合わせて変わる)・[会話の記憶](MODS.md#311_npc_profile_memory-npcが会話の内容を覚える) | [パーティーでの会話](MODS.md#404_party_talk-パーティーメンバー全員と話す)・[アイテムの受け渡し](MODS.md#402_party_inventory_transfer-仲間とアイテムを受け渡しできる)・[仲間のカード](MODS.md#415_party_click_menu-仲間のカードを押すと話しかけるか様子を見るかを選べる) |
+| [NPC の多様化](MODS.md#132_npc_variety-npc-の多様化)・[会話中の表情](MODS.md#347_conversation_expressions-会話の相手の表情が台詞に合わせて変わる)・[会話の記憶](MODS.md#311_npc_profile_memory-npcが会話の内容を覚える) | [パーティーでの会話](MODS.md#404_party_talk-パーティーメンバー全員と話す)・[アイテムの受け渡し](MODS.md#402_party_inventory_transfer-仲間とアイテムを受け渡しできる)・[仲間のステータスと様子見](MODS.md#415_companions_status-仲間のステータス画面表示と様子見衣装変更機能の追加) |
 
 | 街と暮らし | 仕事と裏稼業 |
 | --- | --- |

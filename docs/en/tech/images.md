@@ -6,7 +6,7 @@
 | Generate the image of a place or a portrait in advance | `imagegen.draw_background` / `imagegen.draw_portrait` | §5.11 |
 | Choose the generation method (txt2img, img2img, two stages) | `imagegen.methods` | §3.3.24 |
 | Switch a conversation portrait by expression | `expressions` | §3.3.29 |
-| Switch to outfit images depending on the situation | `outfits` | §3.3.46 |
+| Switch to outfit images depending on the situation or the player's choice | `outfits` | §3.3.46 |
 
 ## 5.11 Image generation (`imagegen`)
 
@@ -193,14 +193,16 @@ The tests are `test_expressions.py` and `test_sd_variants.py`.
 
 ## 3.3.46 Outfits per situation (`outfits`)
 
-Switches a character's images to those of another outfit only during, for example, quests or battles.
+Switches a character's images to those of another outfit only during, for example, quests or battles, or while the player has chosen an outfit.
 The player places the images, and neither the loader nor a MOD generates them.
-At present `413_` decides the outfit, and MODs that display expressions support it automatically through `expressions.show`.
+At present `413_` (by situation) and `415_` (by the player's choice) decide the outfit, and MODs that display expressions support it automatically through `expressions.show`.
 
 ```python
 outfits.offer(owner, ctx, fn)        # the side that decides the outfit. Call inside apply()
 fn(app, character folder) -> outfit name / None (usual clothes)
 outfits.dress(widget)                # switches the widget's image to the current outfit's (main thread). The path of the switched or reloaded image / None
+outfits.follow(owner, ctx)           # keeps switching to the current outfit right after the game sets an image, and after loading. Call inside apply()
+outfits.paint(app)                   # switches every image on display to the current outfit's (main thread). Call it when the answer for the outfit changes
 ```
 
 Images are placed under the character's folder (`worlds/<world>/characters/<name>/`).
@@ -210,6 +212,16 @@ Images are placed under the character's folder (`worlds/<world>/characters/<name
 | `<outfit>/reduced_color_image.png` | Portrait |
 | `<outfit>/face_image.png` | Face image (companion panel) |
 | `<outfit>/expressions/<expression>.png` | Expressions. Shown if the name is in the current list |
+
+For outfits the player chooses, one image in the `outfits` folder makes one outfit.
+The file name is the name of the outfit, and Japanese names work too.
+The outfit name that `fn` returns is `outfits/<name>`, made with `outfits.costume(name)`.
+
+| File | Purpose |
+|---|---|
+| `outfits/<name>.png` | Portrait (`.jpg`, `.jpeg` and `.webp` also work. For the same name, png comes first) |
+| `outfits/<name>/face_image.png` | Face image (companion panel) |
+| `outfits/<name>/expressions/<expression>.png` | Expressions |
 
 | Function | Contents |
 |---|---|
@@ -221,15 +233,18 @@ Images are placed under the character's folder (`worlds/<world>/characters/<name
 | `owns(path, folder)` | Whether the image is in that character's folder (outfits and expressions included) |
 | `shows(path, folder)` | Whether it is an outfit portrait or outfit expression of that character |
 | `owners()` / `withdraw(owner)` | The owners of the registrations in effect / removes a registration |
-| `is_valid_name(name)` | Whether it can be used as an outfit name (lowercase letters, digits and `_`, starting with a lowercase letter. `expressions` is not allowed) |
+| `is_valid_name(name)` | Whether it can be used as an outfit name (lowercase letters, digits and `_`, starting with a lowercase letter. `expressions` and `outfits` are not allowed) |
+| `costumes(folder)` | The list of names of the outfits placed for the player to choose |
+| `costume(name)` / `costume_of(outfit)` | Makes the outfit name for a chosen outfit / its name if the outfit is one the player chooses, otherwise None |
 
 Specification:
 
 - Only files that exist are switched. Without a face image the face stays that of the usual clothes, and without a portrait the portrait and expressions stay those of the usual clothes
 - For an expression missing from the outfit's folder, the outfit's portrait is displayed. Expressions of the usual clothes are not used
-- With several registrations, `fn` is called in order of the owners' names and the first outfit returned is used. Exceptions, unusable names and outfits without a folder are ignored, and the next registration is tried
+- With several registrations, `fn` is called in order of the owners' names and the first outfit returned is used. Exceptions, unusable names, outfits without a folder and chosen outfits without a portrait are ignored, and the next registration is tried
 - With no registration, no function changes any image
-- A widget's image is switched only when `dress` is called. Call it after the functions that set the image have run (GAME.md [§2.5](../game/conversation.md#25-conversation)), not from a function that runs periodically
+- A widget's image is switched only when `dress` or `paint` is called and when a hook of `follow` runs. Call them after the functions that set the image have run (GAME.md [§2.5](../game/conversation.md#25-conversation)), not from a function that runs periodically
+- `follow` hooks the functions that set the images of the conversation portrait, the character sheet and the companion panel (`outfits.ENTRIES`). Even if several MODs call it, there is only one wrapper
 
 Reasons for the design:
 
@@ -239,6 +254,6 @@ Reasons for the design:
 | Refers to neither the mark nor `source.json` for outfit expressions | The person who placed the images chose them, so variants from the generating side that were moved together with their folder are displayed too |
 | `dress` reloads an image if its file was updated, even when the path already matches | Replacing an image during play takes effect |
 
-The test is `test_outfits.py`.
+The tests are `test_outfits.py` and `test_companions_outfits.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=9850487435 2:5.11=8bb2392f99 3=4bbee57e2c 4:3.3.24=236b349e37 5:3.3.29=235cde3235 6=85d27558d6 7=939d1b97cf 8=d13f9afbb9 9=e2521d9cb8 10:3.3.46=5670e0a3aa -->
+<!-- ja-source: 0=da39a3ee5e 1=620dc90c13 2:5.11=8bb2392f99 3=4bbee57e2c 4:3.3.24=236b349e37 5:3.3.29=235cde3235 6=85d27558d6 7=939d1b97cf 8=d13f9afbb9 9=e2521d9cb8 10:3.3.46=3ac3955a09 -->

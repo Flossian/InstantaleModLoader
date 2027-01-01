@@ -244,7 +244,7 @@ The test is `test_window_c8.py`.
 
 ## 3.3.52 Opening a companion screen from another MOD (`companions`)
 
-The screens for companions are split across MODs (the card menu in `415_`, the status in `416_`, transferring items in `402_`).
+The screens for companions are split across MODs (the card menu and the status in `415_`, transferring items in `402_`).
 The MOD that owns a screen registers a function that opens it, so that a button on another screen can open it.
 
 ```python
@@ -258,8 +258,8 @@ companions.show(companions.STATUS, app, npc_id)         # opens it. True if it o
 
 | Topic | Screen | Registered by | Opened by |
 |---|---|---|---|
-| `STATUS` | The companion's status | `416_` | `415_` |
-| `TRANSFER` | Transferring items between the protagonist and the companion | `402_` | `416_` |
+| `STATUS` | The companion's status | `415_` | `415_` |
+| `TRANSFER` | Transferring items between the protagonist and the companion | `402_` | `415_` |
 
 - Call `show` on the main thread, after closing your own screen
 - If a topic has several registrations, `ready` is checked from the newest, and it stops as soon as one opens
@@ -269,4 +269,4 @@ companions.show(companions.STATUS, app, npc_id)         # opens it. True if it o
 
 The test is `test_companions_dates.py`.
 
-<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=94ba96f10c 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 12:3.3.52=7071d68952 -->
+<!-- ja-source: 0=da39a3ee5e 1=52dbd18a9d 2:3.3.17=eebf00a460 3=4e1d7ba3f9 4=94ba96f10c 5=6ea24a3b06 6=3ef634d3f2 7=41b5c271e6 8=e840695c03 9:3.3.19=6cfad2444e 10:3.3.39=9942ef3838 11=4d792d4ad5 12:3.3.52=84a411f5ba -->

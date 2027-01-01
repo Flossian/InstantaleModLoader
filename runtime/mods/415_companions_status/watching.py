@@ -12,6 +12,8 @@ import copy
 
 from instantale_modloader import frames, i18n, llm, npcs, talk_summary, ui
 
+from . import wardrobe
+
 t = i18n.translator(__file__)
 
 #: 履歴に残す行動。プロンプトの言語の訳で書き、どの言語で書かれていても見分ける（`_is_watch_line`）。
@@ -214,7 +216,8 @@ def keep_messages(app, npc_id, history):
     """続きの様子を書かせる messages。"""
     character = ui.character_of(app, npc_id)
     seen = history[-1].get("content") if history else ""
-    text = KEEP_PROMPT.format(profile=getattr(character, "profile", None) or "-",
+    worn = wardrobe.note(app, character, "ja")
+    text = KEEP_PROMPT.format(profile=(getattr(character, "profile", None) or "-") + ("\n" + worn if worn else ""),
                               personality=getattr(character, "personality", None) or "-",
                               situation=situation(app, npc_id, "ja"), seen=seen or "-",
                               recent="\n".join(recent_events(app, character)) or "-", **_names(app, npc_id))

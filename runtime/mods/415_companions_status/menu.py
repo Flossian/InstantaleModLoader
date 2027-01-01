@@ -56,7 +56,7 @@ def _raise(app, view, log_exc):
                 view.center = window.width / 2.0, center_above(text_top(app), window.height, view.height)
         except Exception:
             if log_exc is not None:
-                log_exc("party click menu: cannot move the menu above the text")
+                log_exc("companion menu: cannot move the menu above the text")
 
     for name in ("center", "size"):
         view.funbind(name, view._align_center)

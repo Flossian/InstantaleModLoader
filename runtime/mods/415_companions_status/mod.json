@@ -1,0 +1,99 @@
+{
+  "entry": "companions_status.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Adds a companion status screen, lets you watch companions unnoticed and change their outfits",
+    "ja": "仲間のステータス画面表示と様子見・衣装変更機能の追加"
+  },
+  "description": {
+    "en": "Clicking a companion's card at the bottom right opens a small menu instead of starting a conversation at once. \"View status\" opens a screen with their portrait, HP, level, condition, job, age, feelings toward you, ability scores, skills, equipment, personality and past. \"Watch\" shows what they are doing while they do not notice you. You can then speak to them, or leave without a word, which they will not remember. On the status screen you can also dress them in outfits, which are portraits you prepare yourself, and they know in conversation what they are wearing. This screen can also be opened from the mod button at the bottom left",
+    "ja": "右下の仲間のカードを押すと、すぐに会話が始まる代わりに、小さなメニューが出る。「ステータスを見る」は、立ち絵、体力、レベル、状態、職業、年齢、主人公への気持ち、能力値、スキル、装備、性格、経歴を1つの画面で読める。「様子を見る」は、気づかれないまま、その仲間が今していることが描かれる。そのまま話しかけることも、何も言わずに離れることもでき、離れれば相手の記憶には残らない。ステータスの画面では、自分で用意した立ち絵を衣装として選んで着せ替えられ、会話の相手にも今の服装が伝わる。この画面は左下の MOD 用のボタンからも開ける"
+  },
+  "cost": {
+    "ja": "「まだ様子を見る」1回につき問い合わせが1回。最初の様子は、会話の第一声の問い合わせで書く",
+    "en": "1 request each time you keep watching. The first look uses the request for the opening line"
+  },
+  "version": "1",
+  "author": "サ行, R01/Flossian",
+  "state": [
+    "companion_outfits"
+  ],
+  "state_lifetime": {
+    "companion_outfits": "save"
+  },
+  "settings": {
+    "CARD_MENU": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "仲間のカードを押したらメニューを出す",
+        "en": "Open a menu when a companion's card is clicked"
+      },
+      "note": {
+        "ja": "切ると、ゲームの元の動きどおり、すぐに会話が始まる。「様子を見る」は使えなくなる。ステータスの画面は左下の MOD 用のボタンから開ける",
+        "en": "Off: a conversation starts at once, as in the original game, and \"Watch\" is not available. The status screen still opens from the mod button at the bottom left"
+      }
+    },
+    "SHOW_PORTRAIT": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "メニューに立ち絵を出す",
+        "en": "Show the portrait in the menu"
+      },
+      "note": {
+        "ja": "切ると、立ち絵の無い小さなメニューになる",
+        "en": "Off: a smaller menu without the portrait"
+      }
+    },
+    "DESCRIBE": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "様子を文章で描く",
+        "en": "Describe what they are doing"
+      },
+      "note": {
+        "ja": "切ると、描写の代わりに「まだこちらに気づいていない」とだけ出る。AI が書くのを待たずに済み、「まだ様子を見る」は出ない",
+        "en": "Off: only a line saying they have not noticed you appears, with no wait for the AI to write. \"Keep watching\" does not appear"
+      }
+    },
+    "SHOW_OTHER_BUTTONS": {
+      "type": "bool",
+      "default": false,
+      "label": {
+        "ja": "様子を見ている間に、ほかのボタンも出す",
+        "en": "Show the other buttons while watching"
+      },
+      "note": {
+        "ja": "切ると「話しかける」「終了する」だけになる。入れると、続きを眺める「まだ様子を見る」と、アイテムの受け渡しなど普段の会話のボタンも並ぶ",
+        "en": "Off: only \"Talk\" and \"Finish\". On: \"Keep watching\", which describes what they do next, and the buttons of a normal conversation, such as transferring items, appear too"
+      }
+    },
+    "SHOW_STORY": {
+      "type": "bool",
+      "default": true,
+      "label": {
+        "ja": "性格と経歴を出す",
+        "en": "Show personality and past"
+      },
+      "note": {
+        "ja": "切ると、性格と経歴の欄を出さない。会話の中で少しずつ知りたいときに",
+        "en": "Off: the personality and past sections are hidden, if you would rather learn about them by talking"
+      }
+    },
+    "SHOW_HIDDEN": {
+      "type": "bool",
+      "default": false,
+      "label": {
+        "ja": "ふだん見えない情報を出す",
+        "en": "Show hidden information"
+      },
+      "note": {
+        "ja": "外見、口調、攻撃力、魔力、防御力を出す。どれもゲームの画面には出ない",
+        "en": "Shows appearance, way of speaking, attack, magic and defense. The game itself never displays these"
+      }
+    }
+  }
+}

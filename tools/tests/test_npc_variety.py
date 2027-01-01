@@ -157,7 +157,12 @@ def check_ages():
         world["npcs"][key]["look_description"] = "白い髭"
     aging.settle(world)
     check("年齢: 倍率のフックが当たっていなければ、生まれる人物に書かない", world["npcs"]["7"]["age"] == 20)
+    here = new_app()
+    aging.after_detail(here, here.world.characters["1"])
+    check("年齢: 倍率のフックが当たっていなければ、既に居る人物にも書かない", here.save_data_dict["npcs"]["1"]["age"] == 20)
     ctx.patches = lambda: {ages.DECREASE_TARGET: ["132_npc_variety"]}
+    aging.after_detail(here, here.world.characters["1"])
+    check("年齢: 当たっていれば、詳細が作られた直後に書く", here.save_data_dict["npcs"]["1"]["age"] >= 60)
     copy = {"npcs": {"7": dict(world["npcs"]["7"])}}
     aging.settle(world)
     check("年齢: 生まれる人物に、名前が変わっていても外見の文で結び付けて書く", [world["npcs"][key]["age"] for key in "789"] == [71, 20, 33], world)

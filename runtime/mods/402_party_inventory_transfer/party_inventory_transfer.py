@@ -805,7 +805,7 @@ def apply(ctx):
 
     choices.provide(ctx, screen, refresh=drop_old_marks, offer=offer, labels=our_labels)
 
-    # 仲間のステータスの画面（`416_`）からも開けるようにする（会話の外からも呼ばれる）。
+    # 仲間のステータスの画面（`415_`）からも開けるようにする（会話の外からも呼ばれる）。
     def can_open(app, npc_id):
         return (getattr(app, "player", None) is not None and party_npc(app, npc_id) is not None
                 and not ui.in_battle(app) and not ui.busy_signals(app))

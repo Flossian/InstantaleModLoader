@@ -14,6 +14,7 @@ AFFINITY = i18n.mark("好感度 {value}")
 TALKS = i18n.mark("会話 {count}回")
 JOIN = i18n.mark("・")
 NAME_JOIN = i18n.mark("、")
+YEARS = i18n.mark("{age}歳")
 USES = i18n.mark("残り {left}/{full}")
 ELEMENT = i18n.mark("{element}属性")
 #: 装備欄の部位（`333_` の名前）。装備欄が無いときは品の種類で書く。
@@ -26,6 +27,23 @@ DAY = i18n.mark("{day}日")
 DAYS = i18n.mark("{start}～{end}日")
 DATES = i18n.mark("{start}～{end}")
 
+#: 素のゲームが NPC の全員に入れる年齢（GAME.md §2.23）。年齢が決まっていない印とみなし、画面に出さない。
+GAME_AGE = 20
+#: 職業（ゲームの `job`）の呼び名。町の人物の `job` は、主をしている施設の種類と同じ語（GAME.md §2.13.1）。
+#: 表に無い語（MOD やセーブエディタで付けた職業）は、そのまま出す。
+JOBS = {"adventure": i18n.mark("冒険者"), "inn": i18n.mark("宿屋の主"), "guild": i18n.mark("ギルドの長"),
+        "administrative_office": i18n.mark("役場の長"), "medical_facility": i18n.mark("医療施設の主"),
+        "general_store": i18n.mark("雑貨屋の主"), "specialty_shop": i18n.mark("専門店の主"),
+        "blacksmith": i18n.mark("鍛冶屋の主"), "training_facility": i18n.mark("訓練所の主"),
+        "colosseum": i18n.mark("闘技場の主"), "underworld_office": i18n.mark("裏の事務所の主"),
+        "slave_market": i18n.mark("奴隷市場の主"), "free": i18n.mark("町の施設の主"), "other": i18n.mark("その他")}
+ATTACK, MAGIC, DEFENSE = i18n.mark("攻撃力"), i18n.mark("魔力"), i18n.mark("防御力")
+#: 攻撃力・魔力・防御力の式の説明。
+FORMULA = i18n.mark("{base} {score} × レベル係数 {rate}")
+AVERAGE = i18n.mark("能力値の平均")
+RATE = i18n.mark("レベル係数 {rate} ＝（レベル {level} ＋ 5）÷ 5")
+BEFORE = i18n.mark("元の{ability}")
+PLUS, MINUS = i18n.mark(" ＋ 補正 {amount}"), i18n.mark(" － 補正 {amount}")
 #: 誰でも持っている技（ゲームの原文）。スキルの欄に出さない。
 BASIC_SKILLS = ("通常攻撃", "逃げる")
 #: 1行に出す属性の値（ゲームの原文）。
@@ -69,6 +87,36 @@ def condition(app, character):
     return t(JOIN).join(bad + fine) or t(HEALTHY), bool(bad)
 
 
+def age(character):
+    """年齢の文。決まっていない人物は空文字。"""
+    value = _number(getattr(character, "age", None))
+    return "" if value is None or value <= 0 or value == GAME_AGE else t(YEARS, age=value)
+
+
+def job(character):
+    """職業の文。無い人物は空文字。"""
+    value = _text(getattr(character, "job", None))
+    return t(JOBS[value]) if value in JOBS else value
+
+
+def level(character):
+    """レベル。読めなければ None。"""
+    return _number(getattr(character, "experience_level", None))
+
+
+def experience(character):
+    """`(今の経験値, 次のレベルに要る経験値)`。主人公の `Exp:` と同じゲームの計算。読めなければ None。
+
+    生成されたままの人物は経験値が 0 から始まり、レベルに足りない分だけ今の値が負になる（GAME.md §2.17）。
+    """
+    ask = getattr(character, "calculate_current_required_exp_on_display", None)
+    try:
+        need, now = ask() if callable(ask) else (None, None)
+    except Exception:           # レベルか経験値の欠けた人物
+        return None
+    return (int(now), int(need)) if frames.is_number(now) and frames.is_number(need) and need > 0 else None
+
+
 def relation(character):
     affinity = npcs.affinity_value(character)
     count = _number((npcs.player_row(character) or {}).get("conversation_count"))
@@ -91,6 +139,52 @@ def ability_rows(app, character):
     scores, bonus = abilities.scores(app, character) or {}, abilities.bonus(app, character)
     return [(sheet_text.ability_name(key), _number(scores[key]), _number(bonus.get(key)) or 0)
             for key in sheet_text.ABILITY_NAMES if _number(scores.get(key)) is not None]
+
+
+def _defense(character):
+    """仲間が攻撃を受けるときの防御（ゲームの計算）。`Character.defense` は全員 0 で、戦闘に使われない（GAME.md §2.10.4）。"""
+    ask = getattr(character, "get_npc_defense", None)
+    try:
+        return ask() if callable(ask) else None
+    except Exception:           # 能力値の欠けた人物
+        return None
+
+
+def _formula(character, value, base, score, before=None):
+    """値の式（GAME.md §2.10.4）の説明。計算の結果は、いつも `value` と合う。能力値かレベルを読めなければ空文字。
+
+    攻撃力と魔力は元の能力値から作られ、怪我などで能力値が下がっても作り直されない。
+    今の能力値で合わなければ元の能力値 `before` で書き、それでも合わない分は補正として足す。
+    """
+    rate = abilities.level_rate(character)
+    if rate is None or not frames.is_number(score):
+        return ""
+    fits = lambda one: abs(one * rate - value) < 1
+    if not fits(score) and frames.is_number(before) and fits(before):
+        base, score = t(BEFORE, ability=base), before
+    rest = 0 if fits(score) else int(round(value)) - int(round(score * rate))
+    return (t(FORMULA, base=base, score=_number(score), rate=_number(rate))
+            + (t(PLUS if rest > 0 else MINUS, amount=abs(rest)) if rest else "")
+            + "\n" + t(RATE, rate=_number(rate), level=level(character)))
+
+
+def power_rows(app, character):
+    """戦闘の計算に使われる値 `[(名前, 値, 式の説明)]`。能力値の補正を足した後のもので、装備の分は入らない。"""
+    bonus, scores, rows = abilities.bonus(app, character), abilities.scores(app, character) or {}, []
+    first = getattr(character, "original_ability_scores", None)
+    first = first if isinstance(first, dict) else {}
+    for name, key in ((ATTACK, "attack_power"), (MAGIC, "magic_power")):
+        value = abilities.raw(character, key)
+        source = abilities.POWER_OF[key]
+        before = first.get(source)
+        rows.append((t(name), value + abilities.power_bonus(character, key, bonus) if frames.is_number(value) else None,
+                     sheet_text.ability_name(source), scores.get(source),
+                     before + bonus.get(source, 0) if frames.is_number(before) else None))
+    six = [scores.get(key) for key in sheet_text.ABILITY_NAMES]
+    rows.append((t(DEFENSE), _defense(character), t(AVERAGE),
+                 sum(six) / len(six) if all(map(frames.is_number, six)) else None, None))
+    return [(name, int(round(value)), _formula(character, value, base, score, before))
+            for name, value, base, score, before in rows if frames.is_number(value)]
 
 
 def skill_rows(app, character):
@@ -193,19 +287,22 @@ def face(app, character):
 def card(app, npc_id):
     """左の一覧の1件。"""
     character = ui.character_of(app, npc_id)
-    return {"name": ui.character_name(app, npc_id, limit=None), "level": _number(getattr(character, "experience_level", None)),
+    return {"name": ui.character_name(app, npc_id, limit=None), "level": level(character),
             "hp": npcs.hit_points(character), "face": face(app, character)}
 
 
-def read(app, npc_id, story=True):
-    """選んでいる仲間の中身。`story` が偽なら性格と経歴を入れない。"""
+def read(app, npc_id, story=True, hidden=True):
+    """選んでいる仲間の中身。`story` が偽なら性格と経歴を、`hidden` が偽なら外見・口調・戦闘の値を入れない。"""
     character = ui.character_of(app, npc_id)
     portrait = expressions.portrait_path(character)
     status, ill = condition(app, character)
     return {"portrait": (outfits.resolve(portrait, app) or portrait) if portrait else None,
-            "hp": npcs.hit_points(character), "status": status, "ill": ill,
+            "hp": npcs.hit_points(character), "level": level(character), "exp": experience(character), "status": status, "ill": ill, "job": job(character), "age": age(character),
             "relation": relation(character), "feelings": feelings(character),
-            "abilities": ability_rows(app, character), "skills": skill_rows(app, character),
+            "abilities": ability_rows(app, character),
+            "powers": power_rows(app, character) if hidden else [], "skills": skill_rows(app, character),
             "gear": gear_rows(app, character), "profile": _text(getattr(character, "profile", None)),
+            "look": _text(getattr(character, "look_description", None)) if hidden else "",
+            "speech": _text(getattr(character, "speech_style", None)) if hidden else "",
             "personality": _text(getattr(character, "personality", None)) if story else "",
             "history": history(app, character) if story else []}

@@ -19,7 +19,10 @@ Character.gain_exp(exp) / check_levelup() / levelup() / calculate_exp()
 Character.calculate_current_required_exp_on_display() / _gained_exp_on_display(gained)
 ```
 
-- `gain_exp` がレベルアップまで処理するかは未確認。`gain_exp` の後でレベルが変わっていなければ `check_levelup` を呼ぶ
+- `gain_exp` はレベルアップまで処理する（NPC の写しで確認。VERIFICATION.md [§3.191](../verification/3.191.md)）
+- `calculate_current_required_exp_on_display()` は `(次のレベルに要る値, 今の値)` を返す。画面左の `Exp:今/要る` と同じ値で、主人公にも NPC にも使え、人物は変更しない
+- レベルが上がるのは、表示が満ちる前。レベル 28〜90 では、今の値が要る値の約 87% になった時点で上がる（レベル 76 で `6635/7632`）
+- 生成された NPC の `experience_point` はレベルに関係なく 0 から始まるので、表示用の今の値が負になる（レベル 28 で `-257/79`）。埋まるまでレベルは上がらない
 - 支給する経験値を計算するのは `scripts.functions` の `get_training_experience_point`・`get_days_elapsed_experience_point`（経験値ではなく率を返す）・`get_enemy_exp_lvl`・`training_efficiency_ratio`
 - 支給された経験値を使う MOD は、計算式を再現せず、実際に支給された値を取得して使う（実装例は `306_`。VERIFICATION.md [§3.12](../verification/3.12.md)）
 

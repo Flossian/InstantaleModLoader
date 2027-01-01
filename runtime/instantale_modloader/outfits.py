@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
-r"""人物の絵を、場面ごとの服装の絵に替える連携 API（TECH.md §3.3.46）。
+r"""人物の絵を、場面ごとの服装や選んだ衣装の絵に替える連携 API（TECH.md §3.3.46）。
 
-服装を決める MOD（`413_`）が「この人物は今どの服装か」を答える関数を登録し、
+服装を決める MOD（`413_`・`415_`）が「この人物は今どの服装か」を答える関数を登録し、
 絵を見せる側（`expressions.show` と、ゲームが絵を載せる入口を包む MOD）がここを通して絵のパスを引く。
 MOD どうしは import しない（TECH.md §3.2.3）ので、服装の答えと絵の置き場の決まりをここに置く。
 
     決める側（apply() の中）   outfits.offer(owner, ctx, fn)     fn(app, 人物のフォルダ) -> 服装の名前か None
+                               outfits.follow(owner, ctx)        ゲームが絵を載せた後に、今の服装の絵へ替え続ける
+                               outfits.paint(app)                見えている人物の絵を今の服装のものに替える（メインスレッド）
+                               outfits.costumes(folder)          置いてある衣装の名前の並び
+                               outfits.costume(name)             衣装の名前を、`fn` が返す服装の名前に直す（`costume_of` が逆）
     見せる側                   outfits.current(folder)           今の服装の名前。ふだんの服なら None
                                outfits.resolve(path)             ゲームの絵のパスを、今の服装の絵のパスに直す
                                outfits.dress(widget)             部品の絵を今の服装のものに替える（メインスレッド）
@@ -19,6 +23,13 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、服装の答え�
     <服装>\face_image.png             顔の絵（仲間欄）
     <服装>\expressions\<表情>.png     表情（`expressions` の置き場と同じ形。在れば出す。印も `source.json` も見ない）
 
+遊ぶ側が選んで着せる衣装は、`outfits` フォルダに絵を1枚置けば1着になる。
+ファイル名が衣装の名前で、日本語でもよい（png・jpg・jpeg・webp）。服装の名前は `outfits/<衣装>` になる。
+
+    outfits\<衣装>.png                     立ち絵
+    outfits\<衣装>\face_image.png         顔の絵（仲間欄）
+    outfits\<衣装>\expressions\<表情>.png  表情
+
 絵は遊ぶ側が置く。ローダも MOD も描かない。
 在るファイルだけ替える（顔の絵が無ければ顔はふだんのまま。立ち絵が無ければ立ち絵と表情はふだんのまま）。
 服装の表情が無い表情は、その服装の立ち絵を見せる（ふだんの服の表情を混ぜない）。
@@ -29,8 +40,10 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、服装の答え�
 """
 import os
 import re
+import threading
 
 from . import alive
+from . import gates
 from . import state
 
 #: 服装の名前に使える形（フォルダ名になる）。
@@ -45,6 +58,22 @@ FULLBODY_NAMES = (FULLBODY, "generated_image.png")
 
 #: 表情の置き場のフォルダ名（`expressions.FOLDER` と同じ。服装の名前には使えない）。
 EXPRESSIONS = "expressions"
+
+#: 選んで着せる衣装の置き場のフォルダ名（服装の名前には使えない）と、衣装の立ち絵に使える形式（探す順）。
+WARDROBE = "outfits"
+COSTUME_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+
+#: 立ち絵の部品（HUD の属性。GAME.md §2.5）と、仲間欄の枠の並び（GAME.md §2.6）。
+PORTRAIT_WIDGETS = ("character_image", "character_image_right")
+PARTY_CELLS = "party_cells"
+#: ゲームが絵を載せる入口と、その直後に替える部品（立ち絵の部品の並び, 仲間欄も替えるか）。
+#: 仲間欄は、仲間の一覧が変わったときに走る関数だけを包む（0.1 秒ごとの `update_party_member` は包まない）。
+ENTRIES = {
+    "image": ("__main__:InstantaleApp.update_character_image", PORTRAIT_WIDGETS[:1], False),
+    "sheet": ("__main__:InstantaleApp.toggle_character_sheet_window", PORTRAIT_WIDGETS[1:], False),
+    "party": ("scripts.hud.new_hud:InstanTaleHUD.update_party_display", (), True),
+}
+GATES = {kind: gates.Gate("outfits." + kind, entry[0], "_instantale_outfits_" + kind) for kind, entry in ENTRIES.items()}
 
 #: 人物のフォルダの親のフォルダ名と、世界のフォルダの親のフォルダ名。
 CHARACTERS = "characters"
@@ -64,8 +93,56 @@ def _norm(path):
 
 
 def is_valid_name(name):
-    """服装の名前に使えるか。"""
-    return isinstance(name, str) and bool(NAME_PATTERN.match(name)) and name != EXPRESSIONS
+    """場面ごとの服装の名前に使えるか（選んで着せる衣装は `costume_of` で見分ける）。"""
+    return isinstance(name, str) and bool(NAME_PATTERN.match(name)) and name not in (EXPRESSIONS, WARDROBE)
+
+
+# ---- 選んで着せる衣装 ------------------------------------------------------
+
+def _is_costume_name(name):
+    return isinstance(name, str) and bool(name.strip()) and not name.startswith(".") \
+        and not any(mark in name for mark in "/\\:") and name.lower() != EXPRESSIONS
+
+
+def costume(name):
+    """衣装の名前（ファイル名から拡張子を除いたもの）を、服装の名前に直す。"""
+    return "{}/{}".format(WARDROBE, name)
+
+
+def costume_of(outfit):
+    """服装の名前が衣装ならその衣装の名前。場面ごとの服装・None なら None。"""
+    head, _sep, name = outfit.partition("/") if isinstance(outfit, str) else ("", "", "")
+    return name if head == WARDROBE and _is_costume_name(name) else None
+
+
+def costumes(character_folder):
+    """その人物に置いてある衣装の名前の並び（名前の順）。同じ名前で形式の違う絵は1着と数える。"""
+    try:
+        files = sorted(os.listdir(os.path.join(character_folder, WARDROBE)))
+    except (OSError, TypeError):
+        return []
+    found = {}
+    for filename in files:
+        name, ext = os.path.splitext(filename)
+        if ext.lower() in COSTUME_EXTS and _is_costume_name(name):
+            found.setdefault(name.lower(), name)
+    return sorted(found.values())
+
+
+def _outfit_folder(root, outfit):
+    return os.path.join(root, *outfit.split("/"))
+
+
+def _fullbody(root, outfit):
+    """服装の立ち絵のパス。無ければ None。"""
+    folder = _outfit_folder(root, outfit)
+    paths = [folder + ext for ext in COSTUME_EXTS] if costume_of(outfit) else [os.path.join(folder, FULLBODY)]
+    return next((path for path in paths if os.path.isfile(path)), None)
+
+
+def _is_fullbody(outfit, filename):
+    """`parse` が分けた服装とファイル名が、立ち絵のものか。"""
+    return filename.lower() in FULLBODY_NAMES or costume_of(outfit) == os.path.splitext(filename)[0]
 
 
 # ---- 登録 ------------------------------------------------------------------
@@ -89,6 +166,8 @@ def owners():
 
 def reset():
     """登録を全部捨てる（検査用）。"""
+    for gate in GATES.values():
+        gate.reset()
     store = _store()
     store["offers"].clear()
     store["failed"].clear()
@@ -100,7 +179,7 @@ def _app():
 
 
 def current(character_folder, app=None):
-    """その人物の今の服装の名前。ふだんの服・登録が無い・服装のフォルダが無いなら None。"""
+    """その人物の今の服装の名前。ふだんの服・登録が無い・服装のフォルダ（衣装なら立ち絵）が無いなら None。"""
     if not character_folder:
         return None
     store = _store()
@@ -122,7 +201,10 @@ def current(character_folder, app=None):
                 store["failed"].add(owner)
                 log_exc("outfits: the offer of {} failed (logged once)".format(owner))
             continue
-        if is_valid_name(name) and os.path.isdir(os.path.join(character_folder, name)):
+        if costume_of(name) is not None:
+            if _fullbody(character_folder, name) is not None:
+                return name
+        elif is_valid_name(name) and os.path.isdir(os.path.join(character_folder, name)):
             return name
     return None
 
@@ -132,9 +214,10 @@ def current(character_folder, app=None):
 def parse(path):
     """人物の絵のパスを `(人物のフォルダ, 服装か None, 表情か None, ファイル名)` に分ける。人物の絵でなければ None。
 
-    読める形は、人物のフォルダの直下・その表情の置き場・服装のフォルダの直下・その表情の置き場。
+    読める形は、人物のフォルダの直下・その表情の置き場・服装のフォルダの直下・その表情の置き場と、
+    衣装の置き場の直下の立ち絵・衣装のフォルダの直下・その表情の置き場。
     人物のフォルダは `worlds/<世界>/characters/<名前>`（`characters` という名前の世界や人物を読み違えない）。
-    服装の名前は小文字に直して返す。
+    服装の名前は小文字に直して返す（衣装は `outfits/<衣装>` で、衣装の名前はそのまま）。
     """
     if not isinstance(path, str) or not path:
         return None
@@ -142,8 +225,8 @@ def parse(path):
     filename = os.path.basename(path)
     parent = os.path.dirname(path)
     chain = []
-    # 人物のフォルダまで、深くても2段（服装・表情の置き場）しか遡らない
-    for _ in range(3):
+    # 人物のフォルダまで、深くても3段（衣装の置き場・衣装・表情の置き場）しか遡らない
+    for _ in range(4):
         upper = os.path.dirname(parent)
         if os.path.basename(upper).lower() == CHARACTERS \
                 and os.path.basename(os.path.dirname(os.path.dirname(upper))).lower() == WORLDS:
@@ -164,7 +247,19 @@ def parse(path):
         if ext.lower() != ".png":
             return None
         expression = stem
-    if chain:
+    if chain and chain[0].lower() == WARDROBE:
+        if len(chain) == 1 and expression is None:
+            name, ext = os.path.splitext(filename)
+            if ext.lower() not in COSTUME_EXTS:
+                return None
+        elif len(chain) == 2:
+            name = chain[1]
+        else:
+            return None
+        outfit = costume(name)
+        if costume_of(outfit) is None:
+            return None
+    elif chain:
         if len(chain) != 1 or not is_valid_name(chain[0].lower()):
             return None
         outfit = chain[0].lower()
@@ -182,7 +277,7 @@ def shows(path, character_folder):
     got = parse(path)
     if got is None or got[1] is None or not character_folder or _norm(got[0]) != _norm(character_folder):
         return False
-    return got[2] is not None or got[3].lower() in FULLBODY_NAMES
+    return got[2] is not None or _is_fullbody(got[1], got[3])
 
 
 def variant(outfit_folder, expression):
@@ -221,25 +316,22 @@ def resolve(path, app=None):
     if not _store()["offers"]:
         return path
     outfit = current(root, app)
-    if outfit is not None and not os.path.isfile(os.path.join(root, outfit, FULLBODY)):
-        dressed = None
-    else:
-        dressed = outfit
+    dressed = _fullbody(root, outfit) if outfit is not None else None
     if expression is not None:
         if dressed is not None:
-            return variant(os.path.join(root, dressed), expression) or os.path.join(root, dressed, FULLBODY)
+            return variant(_outfit_folder(root, outfit), expression) or dressed
         if shown is None:
             return path
         from . import expressions
         return expressions.image(root, expression) or _casual_base(root) or path
-    if filename.lower() in FULLBODY_NAMES:
+    if _is_fullbody(shown, filename):
         if dressed is not None:
-            return os.path.join(root, dressed, FULLBODY)
+            return dressed
         if shown is None:
             return path
         return _casual_base(root) or path
     if outfit is not None:
-        want = os.path.join(root, outfit, filename)
+        want = os.path.join(_outfit_folder(root, outfit), filename)
         if os.path.isfile(want):
             return want
     if shown is None:
@@ -279,8 +371,71 @@ def route(character_folder, base, app=None):
     outfit = current(character_folder, app)
     if outfit is None:
         return character_folder, base
-    folder = os.path.join(character_folder, outfit)
-    fullbody = os.path.join(folder, FULLBODY)
-    if not os.path.isfile(fullbody):
+    fullbody = _fullbody(character_folder, outfit)
+    if fullbody is None:
         return character_folder, base
-    return folder, fullbody
+    return _outfit_folder(character_folder, outfit), fullbody
+
+
+# ---- 見えている部品 --------------------------------------------------------
+
+def _images_in(widget, limit=64):
+    """部品とその下の、絵（`source`）を持つ部品。"""
+    from . import frames
+    found, pending, seen = [], [widget], set()
+    while pending and len(seen) < limit:
+        node = pending.pop()
+        if node is None or id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(frames.attr(node, "source", None), str):
+            found.append(node)
+        children = frames.attr(node, "children", None)
+        if isinstance(children, (list, tuple)):
+            pending.extend(children)
+    return found
+
+
+def paint(app=None, portraits=PORTRAIT_WIDGETS, party=True):
+    """見えている人物の絵（会話の立ち絵・キャラクターシート・仲間欄）を今の服装のものに替える。メインスレッドで呼ぶ。
+
+    `portraits` は替える立ち絵の部品（HUD の属性の名前）、`party` は仲間欄も替えるか。
+    替えた・読み直した絵のパスの並びを返す。
+    """
+    from . import frames, ui
+    app = app if app is not None else ui.find_app()
+    hud = ui.find_hud(app) if app is not None else None
+    if hud is None:
+        return []
+    widgets = [frames.attr(hud, name, None) for name in portraits]
+    cells = frames.attr(hud, PARTY_CELLS, None) if party else None
+    for cell in cells if isinstance(cells, (list, tuple)) else ():
+        widgets.extend(_images_in(cell))
+    return [shown for shown in [dress(widget, app) for widget in widgets] if shown]
+
+
+def follow(owner, ctx, write=None):
+    """ゲームが人物の絵を載せた直後とロードの後に、今の服装の絵へ替え続ける。`apply()` の中で呼ぶ。
+
+    服装の答えが変わったときの塗り直しはしない。決める側が `paint` を呼ぶ。
+    """
+    from . import loads, ui
+    schedule = ui.scheduler(ctx, "outfits")
+
+    def painter(portraits, party):
+        def after(_call):
+            if threading.current_thread() is threading.main_thread():
+                paint(None, portraits, party)
+            else:
+                schedule(lambda: paint(None, portraits, party))
+        return after
+
+    def wrapper(kind):
+        def entry(orig, self, *args, **kwargs):
+            return GATES[kind].run(gates.Call(kind, self, args, kwargs), lambda: orig(self, *args, **kwargs))
+        return entry
+
+    for kind, (_target, portraits, party) in ENTRIES.items():
+        GATES[kind].on(owner, ctx, after=painter(portraits, party), write=write)
+        GATES[kind].install(ctx, wrapper(kind), write)
+    loads.on("{}:outfits".format(owner), ctx, loads.LOADED_KINDS, after=painter(PORTRAIT_WIDGETS, True), write=write)

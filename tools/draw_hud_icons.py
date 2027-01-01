@@ -344,7 +344,7 @@ def notebook():
 
 
 def party():
-    """`416_npc_status` の行（並んだ2人の胸像。奥が銀の髪に青い服、手前が金の髪に赤い服）。"""
+    """`415_companions_status` の行（並んだ2人の胸像。奥が銀の髪に青い服、手前が金の髪に赤い服）。"""
     p = Paint()
     ink = (36, 28, 38)
     skin = dict(light=(236, 190, 152), dark=(172, 118, 98), rim=(248, 216, 180), shade=(130, 86, 78), ink=ink, ink_w=0.7)
@@ -384,7 +384,7 @@ ICONS = (
     (_asset("holdings"), house, 13, False),
     (_mod("317_reputation", "icon_laurel"), laurel, 17, False),
     (_mod("350_body_augmentation", "icon_augment"), augment, 19, False),
-    (_mod("416_npc_status", "icon_party"), party, 29, False),
+    (_mod("415_companions_status", "icon_party"), party, 29, False),
     (_mod("902_city_case", "icon_notebook"), notebook, 23, False),
 )
 

@@ -161,7 +161,7 @@ sheet_text.off(owner)                                           # SKILLS if sect
 - If `fn` raises an exception, processing continues as if that MOD had no entries. The WARN is logged only once per registrant (`owner`)
 - Do not register ailments in `STATUS`. `121_` gets them from `Character.status`, separates good effects from bad ones with `battle_effects.boons`, and shows them
 
-`sheet_text` also has the names and the reading of injuries used by the MODs that show a character's condition (`121_`, `416_`).
+`sheet_text` also has the names and the reading of injuries used by the MODs that show a character's condition (`121_`, `415_`).
 
 | Function | Returns |
 |---|---|
@@ -173,4 +173,4 @@ sheet_text.off(owner)                                           # SKILLS if sect
 
 The tests are `test_sheet_text.py` (registration) and `test_ui_character_sheet.py` (the drawing side).
 
-<!-- ja-source: 0=da39a3ee5e 1=cc462e4653 2:3.3.15=b28e73e0ba 3=c29e9e3fd4 4=0ea81471fa 5=86a5f6637b 6:3.3.37=68bf1b4975 7:3.3.38=e16c20e28b 8:3.3.43=d14752108c -->
+<!-- ja-source: 0=da39a3ee5e 1=cc462e4653 2:3.3.15=b28e73e0ba 3=c29e9e3fd4 4=0ea81471fa 5=86a5f6637b 6:3.3.37=68bf1b4975 7:3.3.38=e16c20e28b 8:3.3.43=4a71e0f7e7 -->
