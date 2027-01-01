@@ -196,6 +196,7 @@ BUILT = ("city", "concrete")
 WATERS = ("なし", "沼", "湖", "海")
 #: 紙 `名前: {...}`。soil: 陸の基調、base: 陸の外、stain: 外のむらと陸の周りの影、ripple: 陸の縁に沿う線、ink: 縁の線、water、
 #: land: 土地の色に掛ける割合、art: 部品の明るさ、tint: 部品を土地の色へ寄せる割合、dark: 暗い紙。
+#: 夜の街だけが持つ色。street: 舗装に掛ける色、cars: 道路の光の2色、wall: 昼の色で描いた建物の壁に掛ける色。
 PAPERS = {
     "明るい羊皮紙": {"soil": (226, 211, 168), "base": (236, 224, 194), "stain": (214, 196, 156), "ripple": (92, 70, 48), "ink": (92, 70, 48),
                "water": (112, 164, 178), "land": 1.0, "art": 1.0, "tint": .12},
@@ -207,13 +208,20 @@ PAPERS = {
             "water": (150, 206, 228), "land": 1.05, "art": 1.02, "tint": .06},
     "暗い土": {"soil": (112, 105, 99), "base": (78, 73, 71), "stain": (60, 56, 55), "ripple": (150, 140, 126), "ink": (24, 21, 20),
             "water": (50, 82, 94), "land": .80, "art": 1.0, "tint": .12, "dark": True},
+    "夜の街": {"soil": (66, 70, 96), "base": (20, 22, 36), "stain": (12, 13, 24), "ripple": (70, 200, 230), "ink": (8, 9, 18),
+            "water": (16, 58, 98), "land": .62, "art": 1.0, "tint": .16, "dark": True,
+            "street": (.59, .656, .95), "cars": ((60, 225, 255), (255, 70, 190)), "wall": (.90, 1.05, 1.37)},
 }
+#: 近未来の街が過半の世界で使う紙。世界の時代で決まるので、AI に見せる一覧には載せない。
+CITY_NIGHT = "夜の街"
+#: 紙に `wall` があるとき、壁をその色へ寄せるシート（昼の灰色や茶色で描いてある、近い時代の建物）。
+DAYLIT = ("downtown", "modern", "future", "future2", "urban")
 #: 世界の時代ごとの、AI が使えないときの紙と、周りに置く部品と、地面。
 GENRES = {
     "medieval": ("古びた羊皮紙", ("NA06", "NA03", "NB01", "NA05"), "草地"), "magic": ("明るい羊皮紙", ("NA06", "MB09", "NA03", "MB03"), "草地"),
     "dark": ("くすんだ羊皮紙", ("DB03", "NA07", "DB05", "DB01"), "灰の土地"), "wa": ("明るい羊皮紙", ("WB08", "WB05", "WB03", "WB01"), "草地"),
     "steam": ("古びた羊皮紙", ("FR04", "FR02", "FR08", "NA03"), "枯れ草"), "modern": ("明るい羊皮紙", ("DT09", "DT05", "DT06", "NA06"), "市街"),
-    "future": ("暗い土", ("NE01", "NE09", "NE02", "UR02"), "市街"), "space": ("暗い土", ("AB01", "AB05", "AB02", "AB10"), "月面"),
+    "future": ("夜の街", ("NE01", "DT05", "NE02", "DT02", "UR02"), "市街"), "space": ("暗い土", ("AB01", "AB05", "AB02", "AB10"), "月面"),
     "postapoc": ("暗い土", ("RU09", "RU01", "RU02", "RU05"), "荒れ地"), "fairy": ("白い紙", ("NB12", "NA06", "MB02", "NB03"), "黄色の大地"),
     "desert": ("明るい羊皮紙", ("NA12", "FR01", "LA05", "NB10"), "砂地"), "asia": ("明るい羊皮紙", ("WB01", "LA08", "LA07", "NA06"), "草地"),
 }
@@ -269,8 +277,8 @@ ENGLISH_WORDS = (
 )
 #: 街の傾向ごとの、周りに多く置く部品（多く置きたい順）。
 THEMES = {
-    "neon": "NE02 NE01 NE09 NE03 NE04 NE07", "megacity": "UR02 NE01 UR03 UR09 DT05", "block": "UR07 UR02 UR01 UR08", "city": "DT02 DT05 DT06 DT08",
-    "suburb": "DT09 NA06 UR01 UR12", "garden": "NA06 DT09 NB03 NA08", "resort": "NB04 NE08 DT11 NB08 NA06", "industry": "UR04 UR11 NE10 FR10", "lab": "DT08 NE10 UR04 UR11",
+    "neon": "NE02 NE01 DT05 DT02 DT06 NE09 NE07 DT08 DT10", "megacity": "DT02 DT05 UR03 NE01 DT10 DT06", "block": "UR07 UR02 UR01 UR08", "city": "DT02 DT05 DT06 DT08",
+    "suburb": "DT09 NA06 UR01 UR12", "garden": "NA06 DT09 NB03 NA08", "resort": "NB04 NE08 DT11 NB08 NA06", "industry": "UR04 DT05 NE10 UR11 DT06", "lab": "DT08 NE10 UR04 UR11",
     "slum": "UR05 RU10 UR01 RU11", "scrap": "RU10 RU03 RU01 RU11 RU09", "ruin": "RU02 RU01 UR06 RU12 RU09", "waste": "RU05 RU09 NA07 RU03",
     "oldruin": "RU02 MB06 NA07 NA09 DB10", "poor": "NA07 MR04 DB12 NA08",
     "mountain": "NA01 NA10 NA05 NA09", "wild": "FR04 NA03 NA09 NA08", "desert": "NA12 FR01 LA05 NB10 FR03 LA06", "sandtown": "HO01 HO02 NA12 HO03 HO04 LA05", "steppe": "FR04 NA03 NB03 FR07",

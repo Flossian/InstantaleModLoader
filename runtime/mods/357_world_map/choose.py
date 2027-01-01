@@ -15,6 +15,8 @@ OVERVIEW_LIMIT = 900
 PLACE_LIMIT = 260
 AROUND_LIMIT = 5
 SIZE_ORDER = ("city", "town", "village")
+#: 昔の建物があると分かる語。近未来の世界でも、説明にこれがある街には昔の絵を使ってよい。
+OLDEN = re.compile(r"(?i)ゴシック|中世|洋館|古城|王城|神殿|遺跡|寺院|神社|和風|修道院|教会|聖堂|宮殿|運河|古都|伝統|gothic|medieval|castle|palace|temple|shrine|ruins|church|cathedral|abbey|monaster|canal|tradition")
 
 RULES = """あなたはファンタジーや SF の世界地図を作る絵師です。
 地図は、あらかじめ描いてある絵を組み合わせて作ります。世界と街の説明を読み、街ごとに使う絵を一覧から選んでください。
@@ -30,7 +32,7 @@ RULES = """あなたはファンタジーや SF の世界地図を作る絵師�
 - 絵の時代や雰囲気を、世界の説明に揃える。中世の世界に近未来の絵を混ぜない
 - 廃墟・瓦礫・廃車・廃ビルなどの部品は、廃墟や荒廃が説明にある街だけで使う。栄えている街の周りには、にぎわう建物を置く
 - 家並みやビルの部品は、都市や大きな街の周りだけで使う。村や、自然の中の街には、森・山・畑などを置く
-- 近未来の世界は、夜のネオンに輝く華やかな都市として描く。栄えた街には記号が SK の摩天楼の絵を、その周りには「ネオンの市街」の部品を優先する。貧しい街・廃墟・自然の中の街は、それに合う絵でよい
+- 近未来の世界は、夜のネオンに輝く華やかな都市として描く。栄えた街には記号が SK の摩天楼の絵を、その周りには「ネオンの市街」と、「にぎわう市街」の普通のビルやマンションを半分ずつ選ぶ。貧しい街・廃墟・自然の中の街は、それに合う絵でよい
 - 宇宙の世界で栄えた街には、記号が SC の絵を優先する
 - 「ネオンの市街」の部品は、近未来と宇宙の世界だけで使う
 - 近未来や荒廃した世界では、森や草原を減らし、市街・コンクリート・荒れ地を中心にする
@@ -64,7 +66,7 @@ def messages(world, overview, towns):
         words = _clip(town.get("overview"), PLACE_LIMIT)
         places.append("- {}（{}）{}".format(town["name"], atlas.SIZE_NAMES.get(town.get("size"), "街"), words))
     system = "\n\n".join((RULES, "# 街の絵\n" + _towns_list(), "# 周りの部品\n" + _fills_list(),
-                          "# 地面\n" + "、".join(catalog.GROUNDS), "# 水\n" + "、".join(catalog.WATERS), "# 紙\n" + "、".join(catalog.PAPERS)))
+                          "# 地面\n" + "、".join(catalog.GROUNDS), "# 水\n" + "、".join(catalog.WATERS), "# 紙\n" + "、".join(p for p in catalog.PAPERS if p != catalog.CITY_NIGHT)))
     user = "# 世界「{}」\n{}\n\n# 街\n{}\n\n{}".format(
         world, _clip(overview, OVERVIEW_LIMIT) or "（説明なし）", "\n".join(places), ANSWER)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -128,6 +130,12 @@ def _era(code, main):
     if also and genre != main and (also == main or (genre in catalog.RECENT) != (main in catalog.RECENT) == (also in catalog.RECENT)):
         return also
     return genre
+
+
+def _stray(town, code, ground, main):
+    """夜景にする世界（近未来・宇宙）の街に、地面は市街なのに昔の時代の絵を選んでいて、名前にも説明にも合う所が無いか。"""
+    return (main in catalog.NIGHT and _era(code, main) not in catalog.RECENT and _known(ground, catalog.GROUNDS)
+            and catalog.GROUNDS[ground][1] in catalog.BUILT and not _fit(town, code) and not OLDEN.search(town["name"] + (town.get("overview") or "")))
 
 
 def _of_era(era):
@@ -277,6 +285,11 @@ def settle(answer, overview, towns):
     rows = _rows(answer, towns)
     said = {key: code for key in sorted(rows, key=atlas._order) for code in [_code(rows[key].get("picture"), catalog.TOWN_PARTS)] if code}
     main = _main(said.values()) if said else None
+    answered = set(said)
+    said = {key: code for key, code in said.items() if not _stray(towns[key], code, rows[key].get("ground"), main)}
+    # 街の絵の欄にネオンの建物の記号を書かれた街は、ネオンの街の絵から選ぶ
+    neon = {key for key, row in rows.items() if key not in answered and catalog.FILL_PARTS.get(_code(row.get("picture"), catalog.FILL_PARTS), {}).get("sheet") == "neon"}
+    neon = neon if main in catalog.NIGHT else set()
     # 抜けた街は、答えのあった街と同じ時代の物で埋める（答えが半分に満たなければ、世界の説明で決める）
     out = by_words(overview, towns, main if len(said) * 2 >= len(towns) else None)
     if _known(answer.get("paper"), catalog.PAPERS):
@@ -297,20 +310,25 @@ def settle(answer, overview, towns):
         used[chosen[key]] += 1
     for key in sorted(towns, key=atlas._order):
         place, row = out["places"][key], rows.get(key, {})
-        taken += key in said
+        taken += key in answered
         if key in chosen:
             place["picture"] = chosen[key]
         else:
-            if place["picture"] in used:
-                era = _era(place["picture"], main)
-                place["picture"] = _nearest(_of_era(era), towns[key].get("size"), used, lambda c, town=towns[key], era=era: _fit(town, c) + _strays(c, era))
+            if key in neon or place["picture"] in used:
+                era = main if key in neon else _era(place["picture"], main)
+                pool = {c: p for c, p in _of_era(era).items() if key not in neon or p["theme"] == "neon"} or _of_era(era)
+                place["picture"] = _nearest(pool, towns[key].get("size"), used, lambda c, town=towns[key], era=era: _fit(town, c) + _strays(c, era))
             used[place["picture"]] += 1
         _details(place, row, main)
         if catalog.GROUNDS[place["ground"]][1] in catalog.BUILT and _era(place["picture"], main) in catalog.UNPAVED:
             place["ground"] = "石畳"           # 中世などの世界に、車の道路を敷かない
+        elif (main == "近未来" and catalog.TOWN_PARTS[place["picture"]]["theme"] in ("neon", "megacity")
+              and catalog.GROUNDS[place["ground"]][1] not in catalog.BUILT):
+            place["ground"] = "市街"           # ネオンの大都市を、砂地や草地の上に建てない
     genres = [catalog.TOWN_PARTS[p["picture"]]["genre"] for p in out["places"].values()]
     if sum(g in catalog.NIGHT for g in genres) * 2 > len(genres):
-        out["paper"] = "暗い土"               # 近未来と宇宙の絵は夜の色なので、明るい紙から浮く
+        # 近未来と宇宙の絵は夜の色なので、明るい紙から浮く
+        out["paper"] = catalog.CITY_NIGHT if genres.count("近未来") >= genres.count("宇宙") else "暗い土"
     return out, taken
 
 

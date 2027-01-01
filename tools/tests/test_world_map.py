@@ -212,9 +212,20 @@ for broken in (None, {}, {"places": None}, {"places": ["x", {"town": "無い街"
     done, taken = choose.settle(broken, "", nine)
     check("壊れた答え {!r} でも決まる".format(broken), sound(done, nine) and taken == 0)
 future, _taken = choose.settle({"paper": "明るい羊皮紙", "places": [{"town": "街" + str(i), "picture": "SK0{}".format(i + 1)} for i in range(8)]}, "", nine)
-check("近未来の街が過半なら、紙は暗い土", future["paper"] == "暗い土" and future["places"]["7"]["picture"] == "SK08", future["paper"])
+check("近未来の街が過半なら、紙は夜の街。宇宙なら暗い土", future["paper"] == catalog.CITY_NIGHT
+      and choose.settle({"places": [{"town": "街" + str(i), "picture": "SC0{}".format(i + 1)} for i in range(8)]}, "", nine)[0]["paper"] == "暗い土" and future["places"]["7"]["picture"] == "SK08", future["paper"])
 check("言葉だけでも、近未来は摩天楼・宇宙は華やかな街を選ぶ", all(any(p["picture"].startswith(code) for p in choose.by_words(words, nine)["places"].values())
       for code, words in (("SK", "サイバー企業とネオン"), ("SC", "宇宙船と惑星"))))
+check("夜の街の紙は、AI に見せる一覧に載せない", catalog.CITY_NIGHT in catalog.PAPERS and catalog.CITY_NIGHT not in choose.messages("甲", "", nine)[0]["content"])
+mega = {str(i): {"name": name, "links": [], "size": "town", "overview": words} for i, (name, words) in enumerate((
+    ("コア", "金融の中心"), ("ゲート", "夜の店が並ぶ"), ("ヒル", "ゴシック建築の丘"), ("里", "山あい"), ("ベイ", ""), ("ドック", ""), ("ノード", "")))}
+mega_rows = [("NO01", "市街"), ("NE02", "市街"), ("DA05", "市街"), ("WA08", "枯れ草"), ("SK01", "砂地"), ("FU03", "荒れ地"), ("FU09", "荒れ地")]
+mega_done, mega_taken = choose.settle({"places": [{"town": mega[str(i)]["name"], "picture": code, "ground": ground} for i, (code, ground) in enumerate(mega_rows)]}, "", mega)
+got = [mega_done["places"][str(i)]["picture"] for i in range(7)]
+check("近未来の市街に選ばれた昔の絵は、近未来の絵に直す", catalog.TOWN_PARTS[got[0]]["genre"] == "近未来", got)
+check("説明に昔の建物がある街と、市街でない街の、昔の絵は残す", (got[2], got[3]) == ("DA05", "WA08"), got)
+check("街の絵の代わりにネオンの建物を書かれた街は、ネオンの街の絵にする", catalog.TOWN_PARTS[got[1]]["theme"] == "neon" and mega_taken == 6, (got, mega_taken))
+check("ネオンの大都市は市街に建て、ほかの街の地面は変えない", [mega_done["places"][str(i)]["ground"] for i in (4, 5, 6)] == ["市街", "荒れ地", "荒れ地"])
 done, taken = choose.settle({"paper": "白い紙", "places": [
     {"town": "街0", "picture": "ME01 城", "ground": "市街", "water": "湖", "around": ["na06", "ZZ99", "NA06", "MR01"]},
     {"town": "街3（都市）", "picture": "ME01", "ground": "無い地面", "water": "川", "around": []},
@@ -368,6 +379,8 @@ if drawable:
     shares = [sum(w for c, w in rows[k].items() if c in catalog.THEMES[theme]) for k, theme in (("0", "neon"), ("3", "ruin"))]
     check("街の傾向に合う部品が大半を占め、正反対の部品は外れる", min(shares) >= catalog.THEME_SHARE - 1e-6 and "RU02" not in rows["0"] and "NE01" not in rows["3"]
           and "UR02" not in rows["0"] and "DT05" in rows["0"], (shares, rows))
+    glow = {code: weight for code, part, weight in painter.table("0")[0] if part["sheet"] == "neon"}
+    check("ネオンの街の周りにも、普通の建物が半分ほど入る", 0 < sum(glow.values()) <= draw.NEON_MOST + 1e-6, glow)
     painter.ground()
     placed, put_one = [], painter.try_put
 
@@ -392,6 +405,17 @@ if drawable:
     dark = numpy.asarray(draw.make(nine, night, "甲:1")[0], float)
     day = numpy.asarray(draw.make(nine, dict(night, paper="古びた羊皮紙"), "甲:1")[0], float)
     check("近未来の街は、暗い紙では夜景になる", dark.mean() < day.mean() * .75 and dark.max() > 230, (dark.mean(), day.mean()))
+    city = {"paper": catalog.CITY_NIGHT, "places": {k: dict(p, water="海") for k, p in night["places"].items()}}
+    painter = draw._Painter(nine, city, "甲:1")
+    painter.ground()
+    lights = painter.cars.max(-1)
+    check("道路の光は水の上に出ない", lights.max() > 200 and painter.water.max() > .9 and lights[painter.water > .99].max() < 60, lights[painter.water > .99].max())
+    plain = numpy.asarray(painter.parts.get("urban", 1), float)
+    cold, walls = numpy.asarray(painter.part("urban", 1, "0"), float), plain[..., 3] > 200
+    check("夜の街では、昼の色の建物を青い夜の色に寄せ、ネオンの建物は変えない", (cold - plain)[walls][:, 2].mean() > 15 > (cold - plain)[walls][:, 0].mean()
+          and numpy.array_equal(numpy.asarray(painter.part("neon", 0, "0")), numpy.asarray(painter.parts.get("neon", 0))))
+    painter = draw._Painter(nine, night, "甲:1")
+    check("ほかの紙では、建物の色を変えない", numpy.array_equal(numpy.asarray(painter.part("urban", 1, "0")), plain.astype("uint8")))
     check("1街だけの世界も描ける", draw.make(chain(1), choose.by_words("", chain(1)), "乙")[0].size == image.size)
 
 

@@ -457,6 +457,6 @@ def open_window(app, model, *, on_save=None, on_remake=None, on_design=None, on_
 
     subtitle = [(t(HERE, place=model["place"]) + "　　", None)] if model["place"] else []
     for name, color in model["groups"]:
-        subtitle += [("■ ", color), (name + "　", None)]
+        subtitle += [("■\u00a0" + name, color), ("　", None)]          # 1つの片にして、行の終わりに四角だけが残らないようにする
     return panels.open_window(app, t(TITLE, world=model["world"]), build, subtitle=subtitle,
                               on_dismiss=on_dismiss, log_exc=log_exc)

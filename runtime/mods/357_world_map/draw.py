@@ -34,6 +34,7 @@ FILL_SCALE = .78            # 周りの部品の縮め方（街の絵を主役�
 LIVELY_REACH = 1.6          # 華やかな街の、部品を置く持ち場の広さ（ほかの街を 1 とする）
 RINGS = (110, 75)           # 傾向が正反対の街どうしで、絵の縁からその街の部品だけを置く幅（華やかな街・廃墟やスラム）
 SHADOW = 26                 # 街の絵の周りに敷く影の幅
+NEON_MOST = .5              # 街の傾向に合う部品のうち、ネオンの建物が占めてよい割合（残りは普通の建物）
 OWN_SOIL = .55              # 街に選ばれた地面の色を、基調の色へ混ぜる割合。上げると街ごとの継ぎはぎに見える
 TUFTS = 9000                # 草むらと小石の線を置いてみる回数
 #: 夜景の、明かり以外の明るさ・明かりの色の強さ・にじみの強さ。周りを暗くしすぎると、光る街だけが浮く。
@@ -116,6 +117,16 @@ def _tone(part, color, amount, bright, fade):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
+def _chill(part, wall):
+    """昼の色で描いた建物の壁を、夜の街の色へ寄せる。窓や看板の明かりは、元の色のまま残す。"""
+    a = np.asarray(part, np.float32).copy()
+    rgb = a[..., :3]
+    top, mean = rgb.max(-1), rgb.mean(-1, keepdims=True)
+    lit = (np.clip((top - 175) / 40, 0, 1) * np.clip(((top - rgb.min(-1)) / np.maximum(top, 1) - .35) / .15, 0, 1))[..., None]
+    a[..., :3] = (mean + (rgb - mean) * .7) * np.asarray(wall, np.float32) * (1 - lit) + rgb * lit
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def _fit(part, width, flip=False):
     if flip:
         part = part.transpose(Image.FLIP_LEFT_RIGHT)
@@ -159,7 +170,7 @@ class _Painter(object):
         self.towns, self.choice, self.seed = towns, choice, zlib.crc32(str(seed).encode("utf-8"))
         self.paper = catalog.PAPERS[choice["paper"]]
         self.rng = random.Random(self.seed)
-        self.parts = Parts()
+        self.parts, self.chilled = Parts(), {}
         self.keys = sorted(towns, key=atlas._order)
         self.pos = spots or layout.arrange(towns, self.seed)
         self.bend = layout.bends(towns, self.pos, self.seed)
@@ -180,6 +191,16 @@ class _Painter(object):
         self.night = {k for k in self.keys if self.paper.get("dark") and self.genre(k) in catalog.NIGHT}
         if len(self.night) * 2 > len(self.keys):
             self.night = set(self.keys)        # 過半が夜景なら、森や村だけ昼に見えないように全体を夜にする
+
+    def part(self, sheet, index, key):
+        """街 `key` の側に置く部品の絵。夜の街では、昼の色の建物を夜の色へ寄せる。"""
+        wall = self.paper.get("wall") if key in self.night else None
+        plain = sheet in catalog.DAYLIT or any(sheet == catalog.ALTERNATES.get(s) for s in catalog.DAYLIT)
+        if not wall or not plain:
+            return self.parts.get(sheet, index)
+        if (sheet, index) not in self.chilled:
+            self.chilled[sheet, index] = _chill(self.parts.get(sheet, index), wall)
+        return self.chilled[sheet, index]
 
     def genre(self, key):
         return catalog.TOWN_PARTS[self.place(key)["picture"]]["genre"]
@@ -273,6 +294,7 @@ class _Painter(object):
         land = _lay(land, ink, .75 * np.clip(1 - np.abs(_blur(wet, 1.2) - .5) * 2.4, 0, 1))
         # 陸の外と、陸の縁
         edge = _cut(_blur(self.alpha, 2), .5)
+        self.cars *= ((1 - wet) * edge)[..., None]          # 車の光を水の上に出さない
         base, stain = np.array(paper["base"], np.float32), paper["stain"]
         back = _lay(np.broadcast_to(base, land.shape), stain, np.clip((_noise(seed, 320, 11, 4) - .35) * 1.6, 0, 1) * .55)
         back = back * ((.985 + .03 * _noise(seed, 24, 64, 2)) * (.985 + .03 * fine))[..., None]
@@ -402,7 +424,10 @@ class _Painter(object):
             lane, _cell = slabs(104, 2.6)
             busy = lane * (_noise(seed, 9, 31, 1) > .56) * (_noise(seed, 120, 32, 2) > .40) * city
             warm = _noise(seed, 60, 33, 1)[..., None] > .5
-            self.cars = busy[..., None] * np.where(warm, np.array((255, 176, 84), np.float32), np.array((255, 96, 70), np.float32))
+            one, two = self.paper.get("cars") or ((255, 176, 84), (255, 96, 70))
+            self.cars = busy[..., None] * np.where(warm, np.array(one, np.float32), np.array(two, np.float32))
+        if self.paper.get("street"):
+            rgb = _lay(rgb, 0, self.built) + rgb * np.array(self.paper["street"], np.float32) * self.built[..., None]
         return rgb
 
     # ------------------------------------------------------------ 部品
@@ -416,7 +441,7 @@ class _Painter(object):
             x, y = self.pos[key]
             w, h = self.dims[key]
             part = catalog.TOWN_PARTS[self.place(key)["picture"]]
-            art = _tone(_fit(self.parts.get(part["sheet"], part["index"]), w * 2),
+            art = _tone(_fit(self.part(part["sheet"], part["index"], key), w * 2),
                         catalog.GROUNDS[self.place(key)["ground"]][0], min(.12, paper["tint"]), paper["art"], 0)
             items.append((y + h * 1.02, int(x - w), int(y - h), art, key, True, True,
                           part["sheet"] in catalog.DRAWN_DARK))
@@ -453,6 +478,11 @@ class _Painter(object):
         def rows(codes, share):
             out = [(c, catalog.FILL_PARTS[c], (1., .8, .62, .5, .4)[min(rank, 4)] * (.35 if catalog.FILL_PARTS[c]["same"] >= 200 else 1))
                    for rank, c in enumerate(codes)]
+            neon = sum(row[2] for row in out if row[1]["sheet"] == "neon")
+            other = sum(row[2] for row in out) - neon
+            if neon * (1 - NEON_MOST) > other * NEON_MOST > 0:
+                less = other * NEON_MOST / (neon * (1 - NEON_MOST))
+                out = [(c, part, weight * (less if part["sheet"] == "neon" else 1)) for c, part, weight in out]
             total = sum(row[2] for row in out) or 1.
             return [(c, part, weight * share / total) for c, part, weight in out]
         out = rows(same, catalog.THEME_SHARE) + rows(rest, 1 - catalog.THEME_SHARE)
@@ -540,7 +570,7 @@ class _Painter(object):
                 return
         put.append((x, y, wide, code, how))
         fade = .24 if how in ("soft", "field", "reed", "sea") else .10
-        items.append((y, left, top, _tone(_fit(self.parts.get(sheet, part["index"]), wide, u3 * 7 % 1 < .5),
+        items.append((y, left, top, _tone(_fit(self.part(sheet, part["index"], key), wide, u3 * 7 % 1 < .5),
                                           self.paper["water"] if how == "sea" else self.color[i, j], self.paper["tint"], self.paper["art"], fade), key, False,
                       part["sheet"] in catalog.LIT or code in catalog.LIT, part["sheet"] in catalog.DRAWN_DARK))
 
