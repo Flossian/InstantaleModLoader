@@ -1441,6 +1441,16 @@ def _alive(widget):
     return widget is not None and widget.get_root_window() is not None
 
 
+def _scrolled_away(widget, pos):
+    """`pos` が、`widget` の入っているスクロールの枠の外か（枠の外にある部分は画面に見えていない）。"""
+    node = getattr(widget, "parent", None)
+    while node is not None and getattr(node, "parent", None) is not node:       # Window の親は Window 自身
+        if hasattr(node, "scroll_y") and not hit(node, pos):
+            return True
+        node = getattr(node, "parent", None)
+    return False
+
+
 def _on_mouse(_window, pos):
     try:
         from kivy.core.window import Window
@@ -1448,20 +1458,21 @@ def _on_mouse(_window, pos):
         if not isinstance(state, dict):
             return
         alive = []
-        hit = None
+        found = None
         for ref in state["targets"]:
             widget = ref()
             if widget is None:
                 continue
             alive.append(ref)
-            if hit is None and _alive(widget) and widget.collide_point(*widget.to_widget(*pos)):
-                hit = ref
+            if found is None and _alive(widget) and widget.collide_point(*widget.to_widget(*pos)) \
+                    and not _scrolled_away(widget, pos):
+                found = ref
         state["targets"] = alive
-        if hit is None:
+        if found is None:
             if state.get("current") is not None:
                 hide_tip()
             return
-        _show_tip(state, hit, pos)
+        _show_tip(state, found, pos)
     except Exception:
         hide_tip()
 

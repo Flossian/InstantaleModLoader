@@ -433,6 +433,14 @@ def run_tip():
     check("登録し直したら文を差し替え、登録は増えない", shown() == ["差し替え"] and len(state()["targets"]) == 2, shown())
     move(window, (5, 5))
     check("外れたら消す", window.children == [])
+    frame = Cell(0, 0, 205, 50)             # スクロールの枠。札の左端だけが見えている
+    frame.scroll_y = 1
+    frame.parent, two.cell.parent = None, frame
+    move(window, (210, 10))
+    check("スクロールの枠の外に隠れた部分では出さない", window.children == [], shown())
+    move(window, (203, 10))
+    check("枠の中に見えている部分では出す", shown() == ["差し替え"], shown())
+    two.cell.parent = None
     panels.hover_tip(kit, two.cell, lambda: "")
     move(window, (210, 10))
     check("文が空なら出さない", window.children == [])
