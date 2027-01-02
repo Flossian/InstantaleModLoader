@@ -1,15 +1,15 @@
 # `415_party_status_outfits`: Adds a companion status screen, lets you watch companions unnoticed and change your party's outfits
 
 Clicking a companion's card at the bottom right opens a small menu instead of starting a conversation at once.
-The menu shows the companion's portrait, level, HP, current status effects, relationship and affinity.
+The menu shows the companion's portrait, HP, level, current status effects, relationship and affinity.
 
 | Button | What it does |
 |---|---|
 | Talk | Starts a conversation as before |
 | Watch | Lets you see what the companion is doing without being noticed |
 | View status | Opens the screen with that companion's status |
-| Close | Does nothing |
 
+Press the × at the top right or anywhere outside the menu to close it without doing anything.
 It also works during a quest.
 During a battle, in the middle of a conversation, while another window is open, and while text or a reply is on its way, the menu does not open and the game behaves as it did before.
 
@@ -118,4 +118,4 @@ worlds\<world>\characters\<name>\
 | The "Outfit" row does not appear | Check that the folder is named `outfits` and that the portrait is directly inside it |
 | "You lost sight of them for a moment" appears | No reply came from the model. Choose "Keep watching" again |
 
-<!-- ja-source: 0=da39a3ee5e 1=9498bfe637 2=7f5f1631aa 3=381c4fa704 4=9a8fb16631 5=8c076d923b 6=53c676aa21 7=762be0b3ef 8=26291e0180 -->
+<!-- ja-source: 0=da39a3ee5e 1=ca65eea99e 2=7f5f1631aa 3=381c4fa704 4=9a8fb16631 5=8c076d923b 6=53c676aa21 7=762be0b3ef 8=26291e0180 -->

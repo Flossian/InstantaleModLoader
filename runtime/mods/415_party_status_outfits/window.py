@@ -150,7 +150,8 @@ def _inline(kit, rows):
     return label
 
 
-def _summary(kit, data):
+def summary(kit, data):
+    """体力・レベル・状態・関係などの札。カードのメニュー（`menu.py`）も使う。無い項目は出さない。"""
     card = kit.card(spacing=8)
     if any(data[key] is not None for key in ("hp", "level", "exp")):
         card.add_widget(_figures(kit, data["hp"], data["level"], data["exp"]))
@@ -327,7 +328,7 @@ def _outfit(kit, look, wear):
 
 
 def _cards(kit, data, trade, hold):
-    yield _summary(kit, data)
+    yield summary(kit, data)
     if data["abilities"] or data["powers"]:
         yield _abilities(kit, data["abilities"], data["powers"])
     yield _skills(kit, data["skills"])

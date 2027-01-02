@@ -291,13 +291,21 @@ def card(app, npc_id):
             "hp": npcs.hit_points(character), "face": face(app, character)}
 
 
+def brief(app, character):
+    """カードのメニューに出す分だけの中身。形は `read` と同じで、メニューに出さない項目は空にする。"""
+    status, ill = condition(app, character)
+    return {"hp": npcs.hit_points(character), "level": level(character), "exp": None, "status": status, "ill": ill,
+            "job": "", "age": "", "relation": relation(character), "feelings": ""}
+
+
 def read(app, npc_id, story=True, hidden=True):
     """選んでいる仲間の中身。`story` が偽なら性格と経歴を、`hidden` が偽なら外見・口調・戦闘の値を入れない。"""
     character = ui.character_of(app, npc_id)
     portrait = expressions.portrait_path(character)
     status, ill = condition(app, character)
     return {"portrait": (outfits.resolve(portrait, app) or portrait) if portrait else None,
-            "hp": npcs.hit_points(character), "level": level(character), "exp": experience(character), "status": status, "ill": ill, "job": job(character), "age": age(character),
+            "hp": npcs.hit_points(character), "level": level(character), "exp": experience(character),
+            "status": status, "ill": ill, "job": job(character), "age": age(character),
             "relation": relation(character), "feelings": feelings(character),
             "abilities": ability_rows(app, character),
             "powers": power_rows(app, character) if hidden else [], "skills": skill_rows(app, character),

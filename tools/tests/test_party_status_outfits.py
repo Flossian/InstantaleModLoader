@@ -131,6 +131,10 @@ check("経験値は (今, 必要) で、負の値もゲームの計算のまま�
 check("経験値を読めない人物では出さない", [sheet.experience(Obj(calculate_current_required_exp_on_display=ask))
       for ask in (broken, lambda: (0, 0), lambda: None, None)] == [None] * 4)
 check("関係と感情", data["relation"] == "同行中・好感度 42・会話 3回" and data["feelings"] == "仲間だと感じている・頼もしい", data)
+brief = sheet.brief(app, people["7"])
+check("カードのメニューは、体力・レベル・状態・関係をステータスの画面と同じ中身で出す",
+      all(brief[key] == data[key] for key in ("hp", "level", "status", "ill", "relation"))
+      and not any(brief[key] for key in ("exp", "job", "age", "feelings")), brief)
 check("同じ関係は1つにまとめる", sheet.relation(person(relationship={"player": {"relationship": ["同行中", "同行中", 3, " ", "仲間"]}})) == "同行中・仲間")
 check("感情が1つの文でも読む", sheet.feelings(person(relationship={"player": {"affinity_text": "友人"}})) == "友人")
 check("能力値は整数なら小数点を付けず、無い項目は飛ばす",
@@ -174,6 +178,7 @@ check("欄の欠けた人物でも投げない", empty["hp"] is None and empty["
       and not any(empty[key] for key in ("relation", "feelings", "abilities", "skills", "gear", "profile", "look", "speech", "age", "job", "powers", "level", "exp", "history")), empty)
 people["8"] = Obj(id="8", name="影", life_log="壊れた記録", skills=[1], status=[], relationship={"player": None}, ability_scores=None,
                   image_src="絵.png", equipments=None, inventory=None, body_parts=None)
+check("壊れた欄でも、メニューの中身を集められる", sheet.brief(app, people["8"])["hp"] is None)
 check("壊れた欄でも投げない", sheet.read(app, "8")["history"] == [])
 with i18n.override("en"):
     english = sheet.read(app, "7")
