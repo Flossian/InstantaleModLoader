@@ -54,7 +54,6 @@
   "元の{ability}": "original {ability}",
   " ＋ 補正 {amount}": " + adjustment {amount}",
   " － 補正 {amount}": " - adjustment {amount}",
-  "仲間": "Companions",
   "【現在のあなたの服装】\n今は「{name}」を着ている。いつもの服は、今は着ていない。": "[What You Are Wearing Now]\nYou are now wearing \"{name}\". You are not wearing your usual clothes.",
   "声をかけず、離れた所から様子を見る": "Watch from a distance without speaking",
   "（近づいて声をかける）": "(Walks up and calls out)",

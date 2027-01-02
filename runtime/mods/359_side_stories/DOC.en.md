@@ -5,7 +5,7 @@ The main story and the stories you have finished can be read again on the same s
 
 ## How to play
 
-Open "Stories" from the MOD button at the bottom left of the screen.
+Open "Side Story" from the MOD button at the bottom left of the screen.
 
 ### Creating a story
 
@@ -40,4 +40,4 @@ Open "Stories" from the MOD button at the bottom left of the screen.
 - For chapters you have completed, you can see the quest, the ending, what you learned and who you defeated. What is in later chapters is not shown
 - For the main story, you can also read chapters you completed before installing this MOD
 
-<!-- ja-source: 0=da39a3ee5e 1=b586a820c4 2=7a667f4a49 3=5589d9b230 4=d604143f4f 5=75a16067ff 6=ba5b6be9bf -->
+<!-- ja-source: 0=da39a3ee5e 1=90d4349e19 2=09a872be1b 3=5589d9b230 4=628f5290bf 5=75a16067ff 6=3f532ef5c8 -->

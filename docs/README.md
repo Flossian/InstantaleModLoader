@@ -50,7 +50,7 @@ Instantale（Epic版）に、ゲームのファイルを書き換えずに MOD �
 | --- | --- |
 | ![街と暮らし](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/town.png) | ![仕事と裏稼業](https://raw.githubusercontent.com/Flossian/InstantaleModLoader/main/docs/images/work.png) |
 | 街で事件が起き、勢力が動く。家を借りて住むこともできる | 職場を選んで働き、勤続で昇格する。裏の仕事もある |
-| [街の出来事](MODS.md#338_town_incidents-街に盗賊や疫病などの困り事や祝祭や豊作などの良い出来事が起き日を追って移り変わる)・[街の勢力](MODS.md#339_town_factions-勢力ごとに主人公の見られ方が変わりその勢力の-npc-の態度に表れる)・[家を借りる・買う](MODS.md#330_real_estate-家を借りる買う)・[売買](MODS.md#355_trade_overhaul-売買オーバーホール)・[世界の地図](MODS.md#357_world_map-世界の地図を見られるようにする) | [労働](MODS.md#349_labor_overhaul-労働まわりの全面改修)・[犯罪](MODS.md#336_crime_overhaul-犯罪まわりの全面改修)・[依頼掲示板](MODS.md#356_quest_board-依頼掲示板オーバーホール)・[個人の頼み](MODS.md#358_personal_requests-親しくなった人が個人的な頼みごとをしてくる)・[サブストーリー](MODS.md#359_side_stories-5章つづきのサブストーリーを遊ぶ) |
+| [街の出来事](MODS.md#338_town_incidents-街に盗賊や疫病などの困り事や祝祭や豊作などの良い出来事が起き日を追って移り変わる)・[街の勢力](MODS.md#339_town_factions-勢力ごとに主人公の見られ方が変わりその勢力の-npc-の態度に表れる)・[家を借りる・買う](MODS.md#330_real_estate-家を借りる買う)・[売買](MODS.md#355_trade_overhaul-売買オーバーホール)・[世界の地図](MODS.md#357_world_map-世界の地図を見られるようにする) | [労働](MODS.md#349_labor_overhaul-労働まわりの全面改修)・[犯罪](MODS.md#336_crime_overhaul-犯罪まわりの全面改修)・[依頼掲示板](MODS.md#356_quest_board-依頼掲示板オーバーホール)・[個人の頼み](MODS.md#358_personal_requests-親しくなった人が個人的な頼みごとをしてくる)・[サイドストーリー](MODS.md#359_side_stories-5章つづきのサイドストーリーを遊ぶ) |
 
 | ものづくり | 戦闘 |
 | --- | --- |

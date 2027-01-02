@@ -10007,7 +10007,7 @@ Press × or outside the screen to leave the board.
 
 ### `357_world_map`: World map
 
-Open a map of the world with "Map" in the mod list at the bottom left of the screen.
+Open the map with "World Map" in the mod list at the bottom left of the screen.
 The map is made automatically, once per world.
 You can also replace it with a picture of your own.
 
@@ -10021,7 +10021,7 @@ You can also replace it with a picture of your own.
   - Remake everything: the AI chooses the town pictures again and a different map is drawn. The towns are also laid out anew
 - A road opened later appears when you open the map again. It is drawn around the pictures of other towns. To fit the forests and houses to the road as well, redraw with "Keep the towns in place"
 - Press "Style" to choose how the map is drawn in the right panel. The towns stay where they are and the AI is not called. The style is remembered for each world
-- Press "Map" again, or ×, to close it
+- Press "World Map" again, or ×, to close it
 
 When the AI cannot answer, the pictures are chosen from the words in the descriptions of the world and the towns.
 
@@ -10119,7 +10119,7 @@ The main story and the stories you have finished can be read again on the same s
 
 #### How to play
 
-Open "Stories" from the MOD button at the bottom left of the screen.
+Open "Side Story" from the MOD button at the bottom left of the screen.
 
 ##### Creating a story
 
@@ -11480,7 +11480,7 @@ During a battle, in the middle of a conversation, while another window is open, 
 Read a companion's status on one screen, without starting a conversation.
 The only thing you can change here is the [outfit](#outfits), and nothing is written to the save.
 
-Besides the menu on the card, you can open it from "Companions" in the list of the mod button at the bottom left.
+Besides the menu on the card, you can open it from "Companion Status" in the list of the mod button at the bottom left.
 Choose a companion in the list on the left, and the portrait in the center and the details on the right change to that companion.
 
 | Item | What it shows |

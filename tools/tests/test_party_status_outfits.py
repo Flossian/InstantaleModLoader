@@ -225,7 +225,7 @@ mod.apply(ctx)
 check("入れると、入口の設定を渡して組み込む", menus == [mod])
 press, visible = captured["press"], captured["visible"]
 check("絵が3枚ある", len(captured["images"]) == 3 and all(os.path.isfile(path) for path in captured["images"]), captured["images"])
-check("仲間が居ればボタンを出す", visible(app) and captured["label"]() == "仲間")
+check("仲間が居ればボタンを出す", visible(app) and captured["label"]() == "仲間のステータス")
 app.in_battle, app.current_enemy_dict = True, {"e": 1}
 press(app)
 check("戦闘中はボタンを出さず、カードのメニューからも開けない", not visible(app) and not views and not companions.available(companions.STATUS, app, "7"))

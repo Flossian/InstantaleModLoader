@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""359_side_stories（5章つづきのサブストーリー。開発中）をゲーム抜きで通す。
+"""359_side_stories（5章つづきのサイドストーリー。開発中）をゲーム抜きで通す。
 
     python tools/tests/test_side_stories.py
 
@@ -482,11 +482,11 @@ for index, area in enumerate(route):
         entries = [{"text": name, "spec": Obj(cls_name="QuestChoiceManager", args=args)} for name, args in (
             ("本編の依頼", ("story_quest", "50")), ("題1", ("settlement_quest", "50")), ("ほかの依頼", ("settlement_quest", "7")))]
         shown = OFFERS[0](app, Obj(buttons=entries))
-        check("掲示板で、メインストーリーとサブストーリーを見分けられる（id が重なっても取り違えない）",
-              [one.text for one in shown] == ["本編の依頼\n（メインストーリー）", "題1\n（サブストーリー）"], [one.text for one in shown])
+        check("掲示板で、メインストーリーとサイドストーリーを見分けられる（id が重なっても取り違えない）",
+              [one.text for one in shown] == ["本編の依頼\n（メインストーリー）", "題1\n（サイドストーリー）"], [one.text for one in shown])
         entries[0]["text"], entries[1]["text"] = [one.text for one in shown]
         check("印は二重に付けない", OFFERS[0](app, Obj(buttons=entries)) is None)
-        check("掲示板の画面にも種類を渡す", board.notes(app, "50")["kind"] == "サブストーリー" and board.notes(app, "7")["kind"] is None
+        check("掲示板の画面にも種類を渡す", board.notes(app, "50")["kind"] == "サイドストーリー" and board.notes(app, "7")["kind"] is None
               and board.notes(app, "50", story=True)["kind"] is None)
         page = model("1")["page"]
         check("画面は1章を開き、先の章は伏せる", page["at"] == 1 and [one["state"] for one in page["scenes"]]

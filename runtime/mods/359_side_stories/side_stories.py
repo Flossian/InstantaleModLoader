@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""5章つづきのサブストーリーを作って遊び、本編と一緒に読み返せるようにする。遊び方は DOC.md。
+"""5章つづきのサイドストーリーを作って遊び、本編と一緒に読み返せるようにする。遊び方は DOC.md。
 
-    画面左下の「物語」 → 新しい物語（筋を裏で書かせる） → 表紙 → 始める
+    画面左下の「サイドストーリー」 → 新しい物語（筋を裏で書かせる） → 表紙 → 始める
         → 章の街のギルドで掲示板を開く（依頼を作らせる） → 片付ける（分かったことと次の街） → … → 結末と旅の証
 
 控えと決まり・プロンプトは `rules.py`、画面は `window.py`。
@@ -49,7 +49,7 @@ TOWN_LIMIT = 260
 _RNG = random.Random()
 
 # ---------------------------------------------------------------- 画面の文
-TITLE = i18n.mark("物語")
+TITLE = i18n.mark("サイドストーリー")
 MAIN_TAB = i18n.mark("本編")
 NEW_TAB = i18n.mark("＋ 新しい物語")
 CHAPTER_TAG = i18n.mark("{number}章　{town}")
@@ -66,14 +66,14 @@ GUILD_ELSEWHERE = i18n.mark("ほかの街の冒険者ギルド")
 WILL_POST = i18n.mark("{guild}で掲示板を開くと、この章の依頼が貼り出される。")
 POSTED = i18n.mark("{guild}の掲示板に、この章の依頼が貼り出されている。")
 #: 掲示板で、メインストーリーと章の依頼に付ける種類の名前と、ゲームの選択肢の文言に足す印（2行目に出す）。
-SUB_KIND = i18n.mark("サブストーリー")
+SUB_KIND = i18n.mark("サイドストーリー")
 MAIN_MARK = i18n.mark("\n（メインストーリー）")
-SUB_MARK = i18n.mark("\n（サブストーリー）")
+SUB_MARK = i18n.mark("\n（サイドストーリー）")
 BOARD_TEXT = i18n.mark("「{title}」{number}章の依頼が貼り出されている。")
 CHAPTER_TEXT = i18n.mark("「{title}」の{number}章を終えた。")
 FOUND_TEXT = i18n.mark("分かったこと: {found}")
 NEXT_TEXT = i18n.mark("次の章は、{guild}の掲示板から。")
-END_TEXT = i18n.mark("「{title}」の物語が終わった。画面左下のMODのボタンの「物語」で、結末を読み、旅の証を選べる。")
+END_TEXT = i18n.mark("「{title}」の物語が終わった。画面左下のMODのボタンの「サイドストーリー」で、結末を読み、旅の証を選べる。")
 STARTED_TEXT = i18n.mark("「{title}」の物語が始まった。")
 QUIT_TEXT = i18n.mark("「{title}」の物語をやめた。")
 TAKEN_TEXT = i18n.mark("旅の証に「{name}」を受け取った。")

@@ -38,5 +38,5 @@
   "{low}〜{high}": "{low}-{high}",
   "推定 {band}": "est. {band}",
   "{place}（{town}の近く）": "{place} (near {town})",
-  "地図": "Map"
+  "世界の地図": "World Map"
 }

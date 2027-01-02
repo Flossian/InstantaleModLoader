@@ -248,4 +248,4 @@ If you are asked to collect logs, turn on `Run` → `Debug Mode` and reproduce t
 `tools\rebalance_saved_bgm.py`, which fixes the BGM imbalance of existing saves, is the only tool that rewrites save files directly.
 By default it only shows the result without writing, and it makes a backup when it does write.
 
-<!-- ja-source: 0=da39a3ee5e 1=8e0eb2203b 2=fa4b6c25f0 3=aae27e66df 4=61f10bfc82 5=ca4320b6eb 6:1=24ef166802 7:2=2d86c785a9 8:2.1=03faed9446 9:2.2=f193f7f13e 10:2.3=0fd9b0c92f 11:2.4=734cc5a1e2 12:2.5=82c306e0cb 13:3=51802ed089 14:4=792aff4b56 15:4.1=4b32f737fa 16:4.2=377fa52344 17:4.3=e6823a1964 18:5=e53e326b73 19:5.1=04450ab18d 20:5.2=6a4ccb8d3e -->
+<!-- ja-source: 0=da39a3ee5e 1=8e0eb2203b 2=fa4b6c25f0 3=aae27e66df 4=61f10bfc82 5=45c655b210 6:1=24ef166802 7:2=2d86c785a9 8:2.1=03faed9446 9:2.2=f193f7f13e 10:2.3=0fd9b0c92f 11:2.4=734cc5a1e2 12:2.5=82c306e0cb 13:3=51802ed089 14:4=792aff4b56 15:4.1=4b32f737fa 16:4.2=377fa52344 17:4.3=e6823a1964 18:5=e53e326b73 19:5.1=04450ab18d 20:5.2=6a4ccb8d3e -->

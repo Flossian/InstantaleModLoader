@@ -18,7 +18,7 @@ During a battle, in the middle of a conversation, while another window is open, 
 Read a companion's status on one screen, without starting a conversation.
 The only thing you can change here is the [outfit](#outfits), and nothing is written to the save.
 
-Besides the menu on the card, you can open it from "Companions" in the list of the mod button at the bottom left.
+Besides the menu on the card, you can open it from "Companion Status" in the list of the mod button at the bottom left.
 Choose a companion in the list on the left, and the portrait in the center and the details on the right change to that companion.
 
 | Item | What it shows |
@@ -118,4 +118,4 @@ worlds\<world>\characters\<name>\
 | The "Outfit" row does not appear | Check that the folder is named `outfits` and that the portrait is directly inside it |
 | "You lost sight of them for a moment" appears | No reply came from the model. Choose "Keep watching" again |
 
-<!-- ja-source: 0=da39a3ee5e 1=ca65eea99e 2=7f5f1631aa 3=381c4fa704 4=9a8fb16631 5=8c076d923b 6=53c676aa21 7=762be0b3ef 8=26291e0180 -->
+<!-- ja-source: 0=da39a3ee5e 1=ca65eea99e 2=53f5c0a699 3=381c4fa704 4=9a8fb16631 5=8c076d923b 6=53c676aa21 7=762be0b3ef 8=26291e0180 -->

@@ -17,7 +17,7 @@ t = i18n.translator(__file__)
 STORE_ATTR = "_instantale_party_status_outfits"
 ICON_KEY, ICON_ORDER = "party_status_outfits", 8
 ICON_FILES = ("icon_party.png", "icon_party_hover.png", "icon_party_click.png")
-ICON_LABEL = i18n.mark("仲間")
+ICON_LABEL = i18n.mark("仲間のステータス")
 
 
 def ready(app):

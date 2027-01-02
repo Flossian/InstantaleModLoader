@@ -468,7 +468,7 @@ def settle_threads():
 
 def press():
     del opened[:]
-    row = next(e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "地図")
+    row = next(e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "世界の地図")
     row["on_press"](app)
     settle_threads()
     return opened
@@ -590,7 +590,7 @@ del ctx.errors[:]
 options["on_remake"](False)
 with open(os.path.join(root, "甲", "map.png"), "wb") as fh:
     fh.write(b"own")
-row = next(e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "地図")
+row = next(e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "世界の地図")
 row["on_press"](app), row["on_press"](app)          # 作っている間に閉じて、開き直す
 count = len(opened)
 settle_threads()
@@ -609,7 +609,7 @@ model = opened[-1][0] if opened else None
 check("描けなかったら、画面でそう伝えて繰り返さない", len(asked) == 1 and ctx.errors and model and model["image"] is None and not model["busy"],
       (len(asked), model))
 app.world_dict["world_data"]["name"] = "_"
-check("世界が分からない間は行を出さない", not [e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "地図"])
+check("世界が分からない間は行を出さない", not [e for e in hudicons.menu_entries(app) if hudicons.label_text(e) == "世界の地図"])
 
 print("FAILED: {}".format(failures) if failures else "all ok")
 sys.exit(bool(failures))

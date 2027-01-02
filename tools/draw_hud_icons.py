@@ -367,6 +367,32 @@ def party():
     return p
 
 
+def book():
+    """`359_side_stories` の行（開いた本。革の表紙に、左は文の行、右は金の菱形の挿絵。赤いしおりが下へ垂れる）。"""
+    p = Paint()
+    cover = dict(rim=(190, 116, 74), shade=(66, 34, 34), ink=(34, 22, 28))
+    page = dict(rim=(252, 242, 212), shade=(150, 118, 88), ink=(48, 32, 34))
+    p.poly([(1.6, 8), (15, 9.5), (16, 10.5), (17, 9.5), (30.4, 8), (30.4, 26.4), (18, 27.4), (16, 29), (14, 27.4), (1.6, 26.4)],
+           (158, 84, 54), (96, 48, 42), **cover)
+    # 紙の束（下の段）と、いちばん上のページ
+    left = [(3.4, 7), (7, 5), (11.4, 5), (16, 8), (16, 26.4), (11.4, 23.6), (7, 23.6), (3.4, 25)]
+    right = [(32 - x, y) for x, y in left]
+    for side in (left, right):
+        p.poly([(x, y + 1.2) for x, y in side], (196, 168, 124), (152, 120, 88), ink=(48, 32, 34))
+    p.poly(left, (240, 222, 180), (204, 174, 128), **page)
+    p.poly(right, (232, 210, 164), (190, 156, 112), **page)
+    p.poly([(14.4, 7.4), (16, 8.2), (17.6, 7.4), (17.6, 24.8), (16, 26), (14.4, 24.8)], (164, 130, 94), (126, 94, 72))
+    ink = ((112, 80, 66), (96, 66, 58))
+    for y, end in ((9.6, 12.8), (13, 12.8), (16.4, 11.4), (19.8, 12.8)):
+        p.line([(6, y), (end, y + (0.9 if end > 12 else 0.6))], 1.3, *ink)
+    p.poly([(23, 8.4), (27, 13.4), (23, 18.4), (19, 13.4)], (244, 196, 92), (190, 128, 54), rim=(255, 232, 158), shade=(136, 84, 44),
+           ink=(112, 66, 48))
+    p.line([(19.6, 21), (26.4, 20.2)], 1.3, *ink)
+    p.poly([(20, 24.4), (23.4, 24.2), (23.4, 31), (21.7, 29.2), (20, 31)], (212, 66, 56), (150, 36, 42), rim=(236, 112, 90),
+           shade=(104, 28, 38), ink=(40, 22, 30))
+    return p
+
+
 def _mod(folder, name):
     return os.path.join(ROOT, "runtime", "mods", folder, name)
 
@@ -384,6 +410,7 @@ ICONS = (
     (_asset("holdings"), house, 13, False),
     (_mod("317_reputation", "icon_laurel"), laurel, 17, False),
     (_mod("350_body_augmentation", "icon_augment"), augment, 19, False),
+    (_mod("359_side_stories", "icon_book"), book, 31, False),
     (_mod("415_party_status_outfits", "icon_party"), party, 29, False),
     (_mod("902_city_case", "icon_notebook"), notebook, 23, False),
 )

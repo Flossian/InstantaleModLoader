@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """表示: 街の名前・道・現在地・道のりを重ねた世界の地図。
 
-画面左下の MOD 一覧に「地図」の行を足す。
+画面左下の MOD 一覧に「世界の地図」の行を足す。
 地図の絵は、初めて開いたときに AI が世界に合う部品を選び（`choose.py`）、それを並べて描く（`draw.py`）。
 「デザイン」で描き方を替えられる（`designs.py`）。AI の答えと街の位置は保存してある物を使うので、替えても AI は呼ばない。
 自分で用意した絵（`state/world_map/<世界名>/map.png`）があれば、それを表示し、AI も呼ばず描画もしない。
@@ -287,7 +287,7 @@ def apply(ctx):
     def listed(app):
         return app is not None and atlas.folder(state.world_key(app), root) is not None
 
-    hudicons.add(ctx, ICON_KEY, view.on_press(open_view), order=ICON_ORDER, label=lambda: t("地図"), visible=listed, write=write,
+    hudicons.add(ctx, ICON_KEY, view.on_press(open_view), order=ICON_ORDER, label=lambda: t("世界の地図"), visible=listed, write=write,
                  images=tuple(os.path.join(icon_dir, name) for name in ICON_FILES))
     # 別の世界を読み込んだときに、前の世界の地図を残さない
     loads.on(OWNER, ctx, (loads.LOAD, loads.TITLE), after=lambda _call: view.close(), write=write)

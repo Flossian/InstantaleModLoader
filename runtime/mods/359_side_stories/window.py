@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""「物語」の画面を描く。中身（辞書）は入口（`side_stories.py` の `model_of`）が組む。
+"""「サイドストーリー」の画面を描く。中身（辞書）は入口（`side_stories.py` の `model_of`）が組む。
 
     win = window.StoryWindow(app, model_of, handlers, on_dismiss=fn)
     win.refresh()       # 控えが変わったときに描き直す
 
-- 上: 札（本編・サブストーリー・新しい物語）
+- 上: 札（本編・サイドストーリー・新しい物語）
 - 中: 街の絵を大きく敷き、左に文、右に討った相手の絵。結末では旅の証の3品
 - 下: 始まり・1〜5章・結末の絵を線でつないだ列。押すとその場面に替わる
 
@@ -131,7 +131,7 @@ class Pictures(object):
 
 
 class StoryWindow(object):
-    """「物語」の画面1枚。`model_of(札)` を呼ぶたびに中身を組み直す。"""
+    """「サイドストーリー」の画面1枚。`model_of(札)` を呼ぶたびに中身を組み直す。"""
 
     def __init__(self, app, model_of, handlers, *, on_dismiss):
         from kivy.uix.floatlayout import FloatLayout

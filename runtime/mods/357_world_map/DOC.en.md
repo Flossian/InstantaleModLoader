@@ -1,6 +1,6 @@
 # `357_world_map`: World map
 
-Open a map of the world with "Map" in the mod list at the bottom left of the screen.
+Open the map with "World Map" in the mod list at the bottom left of the screen.
 The map is made automatically, once per world.
 You can also replace it with a picture of your own.
 
@@ -14,7 +14,7 @@ You can also replace it with a picture of your own.
   - Remake everything: the AI chooses the town pictures again and a different map is drawn. The towns are also laid out anew
 - A road opened later appears when you open the map again. It is drawn around the pictures of other towns. To fit the forests and houses to the road as well, redraw with "Keep the towns in place"
 - Press "Style" to choose how the map is drawn in the right panel. The towns stay where they are and the AI is not called. The style is remembered for each world
-- Press "Map" again, or ×, to close it
+- Press "World Map" again, or ×, to close it
 
 When the AI cannot answer, the pictures are chosen from the words in the descriptions of the world and the towns.
 
@@ -67,4 +67,4 @@ Positions are fractions, with the top left of the picture as 0, 0 and the bottom
 | `roads` | Points a road passes through. The key is `smaller id-larger id`, and the points run from the town with the smaller id. Roads not listed are drawn straight, or bent around the picture of another town in their way |
 | `dark` | Set to `true` to draw the roads in a light color that suits a dark picture |
 
-<!-- ja-source: 0=da39a3ee5e 1=1961801ddc 2=6851787ae5 3=1ee2469bf9 4=d3e366f1bc 5=f6de4d4623 6=94a345c31f -->
+<!-- ja-source: 0=da39a3ee5e 1=ba4c21c9fc 2=4dd6e7ddda 3=1ee2469bf9 4=d3e366f1bc 5=f6de4d4623 6=94a345c31f -->

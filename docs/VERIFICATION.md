@@ -478,7 +478,7 @@ crash_log.txt の 114 件のうち、35件が `llama-server` 起動失敗、40�
 - [3.192 売買の商談台（`355_`）と依頼掲示板（`356_`）](verification/3.192.md)
 - [3.193 世界の地図（`357_`）](verification/3.193.md)
 - [3.194 個人の頼み（`358_`）](verification/3.194.md)
-- [3.195 サブストーリー（`359_`）](verification/3.195.md)
+- [3.195 サイドストーリー（`359_`）](verification/3.195.md)
 <!-- verification-index: end -->
 
 ---

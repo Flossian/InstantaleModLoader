@@ -84,4 +84,4 @@ Press × or outside the screen to leave the board.
 | Open the quest list as a board | ON | OFF keeps the game's list of choices |
 | Draw destination pictures on the board | ON | OFF shows pictures only for destinations whose entrance already has one |
 
-<!-- ja-source: 0=da39a3ee5e 1=48a9aa6ff0 2=b501d9696d 3=52c2886ff3 4=7f9e62067b 5=3f0073467b -->
+<!-- ja-source: 0=da39a3ee5e 1=48a9aa6ff0 2=ea789afacb 3=52c2886ff3 4=7f9e62067b 5=3f0073467b -->
