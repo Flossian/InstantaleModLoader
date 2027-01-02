@@ -261,11 +261,12 @@ def _window_owners() -> set:
     from . import abilities as _abilities
     from . import battle_effects as _battle_effects
     from . import items as _items
+    from . import item_use as _item_use
     base, layers = _prices.item_price_sources()
     _inn_answer, inn_layers = _prices.inn_price_sources()
     return (set(_durations.owners()) | {base} | set(layers) | set(inn_layers)
             | set(_combat.owners()) | set(_equipment.owners()) | set(_abilities.owners())
-            | set(_battle_effects.owners()) | set(_items.shown_image_owners()))
+            | set(_battle_effects.owners()) | set(_items.shown_image_owners()) | set(_item_use.owners()))
 
 
 def _forget_unapplied(results: dict, manifests: dict) -> list[str]:

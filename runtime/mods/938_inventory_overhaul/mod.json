@@ -1,0 +1,15 @@
+{
+  "entry": "inventory_overhaul.py",
+  "api": 1,
+  "kind": "feature",
+  "name": {
+    "en": "Inventory overhaul",
+    "ja": "インベントリオーバーホール"
+  },
+  "description": {
+    "en": "Puts your inventory and equipment slots on one screen, where you can equip, use, hand over or discard an item. Handing over with a companion shows both of you side by side, and lists who gets stronger by wearing the item. Drag an item straight into anyone's equipment slots. Without 333_equipment_slots, only your weapon and armor can be changed, and companions are limited to handing items over.",
+    "ja": "所持品と装備欄を1枚の画面にまとめ、装備する・使う・仲間に渡す・捨てるをその場でできるようにする。仲間との受け渡しは、主人公と仲間の装備欄と所持品を左右に並べた画面になり、誰が装備すると強くなるかが全員分並ぶ。仲間の装備欄へ直接ドラッグもできる。333_equipment_slots が無いときは、装備を変えられるのは主人公の武器と防具だけで、仲間とは受け渡しだけになる。"
+  },
+  "version": "1",
+  "author": "R01/Flossian"
+}

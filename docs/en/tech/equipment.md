@@ -1,6 +1,6 @@
 # 3.3.6 Equipment slots (`equipment`)
 
-An integration API with three functions: equipping and unequipping a companion's items, getting the equipped items, and lending a different item only for the duration of a particular battle or event.
+An integration API with four functions: equipping and unequipping a companion's items, getting the equipped items, changing equipment by slot and calculating the expected result, and lending a different item only for the duration of a particular battle or event.
 The MOD that implements the equipment slots registers functions, and MODs that handle companion equipment call them.
 Equipment attack and defense are obtained from `combat` ([§3.3.5](combat.md#335-equipment-values-and-enemy-multipliers-combat)).
 
@@ -21,6 +21,7 @@ items = equipment.worn(app, holder)
 ```
 
 The functions called by the using side return `None` when there is no equipment-slot MOD, and when the registered function raised an exception.
+Without an equipment-slot MOD, only the four [operations by slot](#operations-by-slot-slots--preview--place--remove) return values for the protagonist.
 `gear` also returns `None` when the return value of the registered function is malformed.
 
 | Kind | Function called by the using side | Behavior and return value |
@@ -53,6 +54,38 @@ To apply processing only when there is an equipment-slot MOD, use `gear` directl
 To leave equipped items out of an inventory list, use `equipment.worn_ids(holder)`.
 It returns the set of `id()` of the items in the game's `equipments`.
 It does not ask the equipment-slot MOD, and it includes items under keys other than weapon / wearable.
+
+## Operations by slot (`slots` / `preview` / `place` / `remove`)
+
+Used by MODs that show and change the equipment slots on a screen of their own, without opening the game's inventory screen.
+They work with both the protagonist and companions.
+
+| Kind | Function called by the using side | Behavior and return value |
+|---|---|---|
+| `SLOTS` | `slots(app, holder)` | `[(slot, display name, item / None), ...]` for every slot |
+| `PREVIEW` | `preview(app, holder, item, region)` | Attack and defense after equipping. `{"attack": (now, after), "defense": (now, after)}`. `None` for a slot the item does not fit |
+| `PLACE` | `place(app, holder, item, region)` | Equips the item in the given slot. `"equipped"` / the reason for refusal |
+| `REMOVE` | `remove(app, holder, item, room=True)` | Returns the item to a free place in the inventory. `"unequipped"` / the reason for refusal |
+
+- Calling `slots` takes the equipped items out of the inventory dictionary. Only the items that are not equipped remain in `items.inventory_of`
+- `preview` changes nothing. `item` may also be another character's item. With `item` as `None` it returns the values after emptying the slot, and with `region` also `None` only the current values
+- With `place`, the item that was in the slot moves to the slot the new item came from if it fits there (swapping hands), and otherwise returns to a free place in the inventory
+- With `room` set to `False`, `remove` unequips even when the inventory has no free place. Use it when the item is handed to another character right after, and the caller decides `grid_pos`
+- The reasons for refusal are in `REFUSALS` (`NO_ROOM` / `WRONG_REGION` / `NOT_HELD` / `ON_LOAN` / `NOT_READY`). Nothing is changed on a refusal
+- The caller saves the game. After changing a companion's equipment, save with `ui.saver`
+
+Without an equipment-slot MOD, the loader works with the game's two entries (`weapon` and `wearable` in `GAME_REGIONS`).
+
+| Function | Protagonist | Companion |
+|---|---|---|
+| `slots` | Two slots, weapon and armor | `[]` |
+| `preview` / `place` / `remove` | Values in the same form as with an equipment-slot MOD | `None` |
+
+- Companions have no slots because the game does not save their `equipments`
+- As in the game, equipped items remain in the inventory dictionary and keep their grid cells. Calling `slots` does not take them out, and `remove` needs no free place
+- Before handing an equipped item to another character, call `remove`
+- In this case, also save with `ui.saver` after changing the protagonist's equipment
+- When there is an equipment-slot MOD but its function cannot return a value, the result stays `None`. It does not switch to the two entries
 
 ## Constraints
 
@@ -89,6 +122,6 @@ equipment.lender(app, holder)    # the name of the MOD that lent / None
 | `end_loan` restores only the kinds that still refer to the lent item. Even if items are lent repeatedly, the equipment before the first loan is restored | A change of equipment made during the loan is not undone, and no lent item remains |
 | When the lending MOD is disabled, `forget` restores the original equipment | The character does not keep fighting with a disabled MOD's items |
 
-The test is `test_equipment.py`.
+The tests are `test_equipment.py` (registration and lending) and `test_equipment_slots.py` (the implementation in the equipment-slot MOD).
 
-<!-- ja-source: 0=da39a3ee5e 1:3.3.6=a49c1cb71c 2=e8a817f2c3 3=5173be3e59 4=6bbb7ff992 5=502be64593 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.3.6=599b7192d1 2=273d3910a8 3=5173be3e59 4=a6e7a8d2c6 5=6bbb7ff992 6=cb399f8066 -->

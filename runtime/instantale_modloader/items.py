@@ -315,6 +315,37 @@ def inventory_of(owner):
     return inner if isinstance(inner, dict) else None
 
 
+def key_in(owner, item):
+    """持ち物の中で、この品（同じ実体）を指している鍵。無ければ None。"""
+    return next((key for key, held in (inventory_of(owner) or {}).items() if held is item), None)
+
+
+def hand_over(app, item, giver, taker, write=None):
+    """品を `giver` の持ち物から `taker` の持ち物へ移す。新しい鍵を返す。移せなければ None。
+
+    鍵は元のまま使い、渡す先に同じ鍵の別の品が居るときだけ新しく採る（`ids.claim`）。
+    装備欄の MOD は着けている品を持ち物の辞書から抜くので、そちらの鍵も見る
+    （重なったまま渡すと、装備欄を組み直すときに着けていた品が消える）。
+    `Item.id` と `Item.obtainer` も合わせる。空きのマスは見ない（呼ぶ側が確かめ、`grid_pos` も決める）。
+    装備中の品は、先に `equipment.remove` で外す。保存はしない（呼ぶ側が `ui.saver` で行う）。
+    """
+    source, target = inventory_of(giver), inventory_of(taker)
+    key = key_in(giver, item)
+    if source is None or target is None or source is target or key is None:
+        return None
+    from . import equipment
+    new = str(key)
+    held = target.get(new)
+    worn = [str(getattr(one, "id", "")) for _region, one in equipment.worn(app, taker) if one is not item]
+    if held is not None and held is not item or new in worn:
+        from . import ids
+        new = ids.claim(app, "item", used=[str(k) for k in target] + worn, write=write)
+    source.pop(key)
+    target[new] = item
+    item.id, item.obtainer = new, taker
+    return new
+
+
 #: 品を作るゲームの入口と、持ち主・鍵の引数（名前と、`self` を除いた位置）。
 #: 戻り値は入口で違い、`generate_item_from_item_data` は `(Item, 鍵)`、
 #: `generate_item_from_dict` は None（品は渡した鍵で持ち物へ入る）。GAME.md §2.13.1.5。

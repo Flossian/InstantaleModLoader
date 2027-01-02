@@ -34,7 +34,8 @@ How this loader injects Python from outside into Instantale (Epic version / Nuit
 | Add NPCs or facilities to the world | [§5.7](tech/modnpc.md), [§5.8](tech/modfacility.md) |
 | Bring a character living in the world as an enemy | [§3.3.50](tech/people.md#3350-running-a-showdown-showdown) |
 | Add or restrict quests | [§3.3.12](tech/quests.md#3312-quests-not-shown-on-the-board-and-additional-quest-information-board), [§3.3.30](tech/quests.md#3330-adding-instructions-to-quest-generation-and-replacing-the-difficulty-quest_generation) |
-| Run code when items are generated, read and write item attributes | [§3.3.40](tech/items.md) |
+| Run code when items are generated, read and write item attributes, hand items between characters | [§3.3.40](tech/items.md) |
+| Use or discard items, change equipment | [§3.3.54](tech/item-use.md), [§3.3.6](tech/equipment.md) |
 | Run code on load, date change, save, battle and conversation events | [§3.3.21](tech/loads.md#3321-adding-processing-before-and-after-the-games-events-loads--durationson_days--arrivalson--quest_ends--saving), [§3.3.33](tech/battle.md#3333-hooks-on-battle-events-battles), [§3.3.36](tech/talk.md#3336-adding-processing-before-and-after-conversation-events-talks) |
 | Let players change settings | [§3.8](tech/settings.md#38-settings-that-can-be-changed-from-the-gui-ctxconfig), and [§3.12](tech/settings.md#312-a-settings-screen-bundled-with-a-mod-tool) if you need a screen |
 | Localize displayed text | [§5.17](tech/i18n.md) |
@@ -292,6 +293,7 @@ Everything under [§3.3](tech/load-order.md#33-when-several-mods-modify-the-same
   - [3.3.51 The factions of towns (`factions`)](tech/shops.md#3351-the-factions-of-towns-factions)
   - [3.3.52 Opening a companion screen from another MOD (`companions`)](tech/panels.md#3352-opening-a-companion-screen-from-another-mod-companions)
   - [3.3.53 Turning elapsed days into a date (`dates`)](tech/durations.md#3353-turning-elapsed-days-into-a-date-dates)
+  - [3.3.54 Using and discarding items (`item_use`)](tech/item-use.md)
 - [3.4 Waiting for targets that do not exist yet (deferral and reapplication)](tech/lifecycle.md#34-waiting-for-targets-that-do-not-exist-yet-deferral-and-reapplication)
 - [3.5 Wrappers are not duplicated on re-injection (generation management)](tech/lifecycle.md#35-wrappers-are-not-duplicated-on-re-injection-generation-management)
 - [3.6 One-time initialization (`ctx.on_ready`)](tech/lifecycle.md#36-one-time-initialization-ctxon_ready)
@@ -364,4 +366,4 @@ Use these parts for code that has to follow how the game behaves, instead of wri
 
 What this loader cannot do is in [§8](tech/architecture.md#8-limitations).
 
-<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=b3b80b45cc 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=2432eccebe 20:4=f04f9234b4 21:5=d5fd3ff0a9 22:7=8e2d6dd592 23=64ed0c6a01 -->
+<!-- ja-source: 0=da39a3ee5e 1=fc0d438829 2:0=8d9ec42051 3=976a027c6b 4:3.0=0860d6bbc0 5=99b859cafd 6=db19f51cae 7=cce5123f0f 8=d7e71dd838 9=b6c63d44d5 10=b05e68198c 11:6=9846cd78ec 12:6.1=8c031b5928 13:6.2=6ec41cca67 14:6.3=af295b3d1f 15:6.4=f8b3584d70 16=c3b973ea09 17:1=50dbe2e356 18:2=15117432d0 19:3=30eb3beedf 20:4=f04f9234b4 21:5=d5fd3ff0a9 22:7=8e2d6dd592 23=64ed0c6a01 -->

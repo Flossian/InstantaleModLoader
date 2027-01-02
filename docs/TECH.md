@@ -34,7 +34,8 @@ Instantale（Epic版 / Nuitka standalone / CPython 3.10）に外から Python �
 | NPC・施設を世界に追加する | [§5.7](tech/modnpc.md)・[§5.8](tech/modfacility.md) |
 | 世界に居るキャラクターを敵として登場させる | [§3.3.50](tech/people.md#3350-対決の進行showdown) |
 | 依頼を追加する・制限する | [§3.3.12](tech/quests.md#3312-掲示板に表示しない依頼と依頼の付加情報board)・[§3.3.30](tech/quests.md#3330-依頼の生成への指示の追加と難易度の差し替えquest_generation) |
-| アイテムの生成時に処理する・属性を読み書きする | [§3.3.40](tech/items.md) |
+| アイテムの生成時に処理する・属性を読み書きする・キャラクターの間で渡す | [§3.3.40](tech/items.md) |
+| アイテムを使う・捨てる、装備を変更する | [§3.3.54](tech/item-use.md)・[§3.3.6](tech/equipment.md) |
 | ロード・日数経過・保存・戦闘・会話のイベントで処理を実行する | [§3.3.21](tech/loads.md#3321-ゲームのイベントの前後に処理を追加するloads--durationson_days--arrivalson--quest_ends--saving)・[§3.3.33](tech/battle.md#3333-戦闘のイベントのフックbattles)・[§3.3.36](tech/talk.md#3336-会話のイベントの前後に処理を追加するtalks) |
 | プレイヤーが変更できる設定を追加する | [§3.8](tech/settings.md#38-gui-から変えられる設定ctxconfig)、専用の画面が必要なら [§3.12](tech/settings.md#312-mod-同梱の設定画面tool) |
 | 表示する文を多言語に対応させる | [§5.17](tech/i18n.md) |
@@ -292,6 +293,7 @@ type out\modloader.log         # applied / wrapped の行、失敗のトレー�
   - [3.3.51 街の勢力（`factions`）](tech/shops.md#3351-街の勢力factions)
   - [3.3.52 仲間の画面を別の MOD から開く（`companions`）](tech/panels.md#3352-仲間の画面を別の-mod-から開くcompanions)
   - [3.3.53 経過日数を日付の文にする（`dates`）](tech/durations.md#3353-経過日数を日付の文にするdates)
+  - [3.3.54 アイテムの使用と破棄（`item_use`）](tech/item-use.md)
 - [3.4 まだ存在しない対象を待つ（保留と再適用）](tech/lifecycle.md#34-まだ存在しない対象を待つ保留と再適用)
 - [3.5 注入し直してもラッパーが重複しない（世代管理）](tech/lifecycle.md#35-注入し直してもラッパーが重複しない世代管理)
 - [3.6 1回だけの初期化（`ctx.on_ready`）](tech/lifecycle.md#36-1回だけの初期化ctxon_ready)

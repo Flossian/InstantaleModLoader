@@ -664,7 +664,10 @@ def apply(ctx):
         借りているのは店の売買UIなので、右の見出しは「所持品」で固定。
         HUD の中から文言「所持品」のウィジェットを探し、最初の1つだけ書き換える。
         窓を開いた次のフレームに呼ぶ（開いた直後はまだ組み上がっていない）。
+        別の MOD が自分の画面で受け持ち、ゲームの窓が開いていなければ何もしない。
         """
+        if not twin_windows.is_open(app):
+            return
         hud = ui.find_hud(app)
         if hud is None:
             return

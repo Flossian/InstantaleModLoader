@@ -105,7 +105,7 @@ HP は**最大 HP に対する割合**で書く（`回復: 25%`）。
 
 import threading
 
-from instantale_modloader import (abilities, battle_effects, durations, frames, i18n, items, loads, saving,
+from instantale_modloader import (abilities, battle_effects, durations, frames, i18n, item_use, items, loads, saving,
                                   sheet_text, state, text_filters, ui)
 
 from . import buffs, healing, party
@@ -587,6 +587,33 @@ def apply(ctx):
         return None
 
     text_filters.on(mod_owner, ctx, use_text)
+
+    # ---- 所持品の画面を持つ MOD への答え（ローダの窓口 `item_use`）-----------
+    def give(app, widget, member_id):
+        """仲間に使う。使い始めたら真（品は呼び出しの中で持ち物から消える）。"""
+        chosen.use_on(widget, member_id)
+        return not party.held_by_player(app, items.unwrap(widget))
+
+    def effect_after(app, item, target):
+        """使った後の HP とスタミナの見込み。量がまだ決まっていない品（使う時に作り直す品）は None。"""
+        if kind_of(item) is None:
+            return None
+        if REWORK_ON_SIGHT:
+            rework_one(item, "preview")
+        if not is_reworked(healing.read_item(item)[1]):
+            return None
+        hp_delta, stamina_delta, clear = effect_of(item, target)
+        planned = healing.plan(target, hp_delta, stamina_delta, clear)
+        out = {}
+        for key, delta, name, top in (("hp", hp_delta, "current_hp", "max_hp"),
+                                      ("stamina", stamina_delta, "physical_integrity", "max_physical_integrity")):
+            now, cap = (healing.num(frames.attr(target, part, None)) for part in (name, top))
+            if delta and now is not None:
+                out[key] = (int(now), int(now + planned[key]), int(cap or now))
+        return out
+
+    item_use.declare(item_use.GIVE, give, owner=mod_owner, write=write)
+    item_use.declare(item_use.EFFECT, effect_after, owner=mod_owner, write=write)
 
     # ---- 飲んで付いたバフ --------------------------------------------------
     def buff_answer(read):

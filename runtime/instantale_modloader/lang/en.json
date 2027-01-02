@@ -198,5 +198,7 @@
   "闇": "Dark",
   "光": "Light",
   "聖": "Holy",
-  "毒\n#属性": "Poison"
+  "毒\n#属性": "Poison",
+  "武器": "Weapon",
+  "防具": "Armor"
 }

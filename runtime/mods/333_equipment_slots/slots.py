@@ -212,6 +212,67 @@ def slots_from_positions(positions, items):
     return slots
 
 
+def corner(name):
+    """部位の左上のマス (x, y)。"""
+    return REGIONS[name][:2]
+
+
+def goes_into(item, name):
+    """その部位に入る品か（種類と大きさ）。"""
+    return name in REGIONS and takes(name, kind_of(item)) and fits(item, *corner(name)) == name
+
+
+def rearranged(slots, items, key, name):
+    """品 `key` を部位 `name` へ入れた後の `({部位: 鍵}, 所持品へ戻す品の鍵 | None)`。
+
+    居た品は、入れる品の元の部位に入るならそこへ移る（左右の手の持ち替え）。入らなければ所持品へ戻す。
+    """
+    after = {region: held for region, held in slots.items() if held != key}
+    source = next((region for region, held in slots.items() if held == key), None)
+    out = after.get(name)
+    after[name] = key
+    if out is not None and source is not None and goes_into(items[out], source):
+        after[source], out = out, None
+    return after, out
+
+
+def free_cell(held, item, cols=4, rows=6):
+    """所持品のマス目で、この品が入る空き (x, 下からの y)。無ければ None。`held` は今ある品の並び。
+
+    位置の無い品（ゲームは位置を決めずに品を作る。GAME.md §2.13.1.6）・重なる品・はみ出す品も、
+    空きへ置かれるものとしてマスを数える。数えないと、満杯の所持品に空きがあると答える。
+    """
+    taken, later = set(), []
+
+    def cells(x, y, size):
+        return {(x + dx, y + dy) for dx in range(size[0]) for dy in range(size[1])}
+
+    def first(size):
+        for y in range(rows - size[1], -1, -1):
+            for x in range(cols - size[0] + 1):
+                if not taken & cells(x, y, size):
+                    return x, y
+        return None
+
+    for other in held:
+        pos, size = getattr(other, "grid_pos", None), size_of(other)
+        try:
+            x, y = int(pos[0]), int(pos[1])
+        except (TypeError, ValueError, IndexError):
+            later.append(size)
+            continue
+        here = cells(x, y, size)
+        if x < 0 or y < 0 or x + size[0] > cols or y + size[1] > rows or here & taken:
+            later.append(size)
+        else:
+            taken |= here
+    for size in sorted(later, key=lambda one: -one[0] * one[1]):
+        spot = first(size)
+        if spot is not None:
+            taken |= cells(spot[0], spot[1], size)
+    return first(size_of(item))
+
+
 def fit_scale(item, name):
     """部位いっぱいに広げる倍率（縦横比は保つ）。1×1 を 2×2 の部位に置けば 2、1×4 の剣は 1。"""
     _rx, _ry, rw, rh = REGIONS[name]

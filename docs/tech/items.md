@@ -112,6 +112,22 @@ items.attr_is("Heal", "回復")                        # そのキーが原文�
 
 検査は `test_item_attr_keys.py`。
 
+## キャラクターの間の受け渡し（`hand_over`）
+
+```python
+key = items.hand_over(app, item, giver, taker, write=write)   # 渡した先のキー。渡せなければ None
+key = items.key_in(owner, item)                               # 持ち物でのアイテムのキー。無ければ None
+```
+
+持ち物の辞書・`Item.id`・`Item.obtainer` をまとめて変更する。
+キーは元の値を引き継ぎ、渡す先に同じキーの別のアイテムがあるときだけ新しいキーを取得する。
+
+- 所持品の空きは確認しない。`grid_pos` は呼び出し側が決める
+- 装備中のアイテムは、先に `equipment.remove`（[§3.3.6](equipment.md)）で解除する
+- セーブは呼び出し側が行う（`ui.saver`）
+
+検査は `test_item_use.py`。
+
 ## 設計の理由
 
 | 設計 | 理由 |

@@ -50,6 +50,31 @@ assert equipment.source_of(equipment.EQUIP) == "912"
 assert equipment.forget("912", write=logged.append) == [equipment.EQUIP]
 assert equipment.source_of(equipment.EQUIP) == "" and any("no longer decides" in l for l in logged)
 
+# 部位を指定した操作: 置いていなければ本体の2枠。主人公だけで、品は持ち物に残る
+club, axe, vest = (types.SimpleNamespace(id=name, name=name, item_type=kind, attributes={stat: value})
+                   for name, kind, stat, value in (("club", "weapon", "攻撃力", 5), ("axe", "weapon", "攻撃力", 9),
+                                                   ("vest", "wearable", "防御力", 7)))
+hero = types.SimpleNamespace(name="主人公", inventory={"club": club, "axe": axe}, equipments={"weapon": "club"})
+app.player = hero
+assert [(key, held) for key, _label, held in equipment.slots(app, hero)] == [("weapon", club), ("wearable", None)]
+assert equipment.slots(app, npc) == [] and equipment.preview(app, npc) is None
+assert equipment.place(app, npc, club, "weapon") is None and equipment.remove(app, npc, club) is None
+assert equipment.preview(app, hero) == {"attack": (5, 5), "defense": (0, 0)}
+assert equipment.preview(app, hero, axe, "weapon")["attack"] == (5, 9)
+assert equipment.preview(app, hero, vest, "wearable")["defense"] == (0, 7)
+assert equipment.preview(app, hero, vest, "weapon") is None
+assert equipment.preview(app, hero, None, "weapon")["attack"] == (5, 0)
+assert equipment.place(app, hero, vest, "wearable") == equipment.NOT_HELD
+assert equipment.place(app, hero, axe, "wearable") == equipment.WRONG_REGION
+assert equipment.place(app, hero, axe, "weapon") == "equipped" and hero.equipments == {"weapon": axe}
+assert set(hero.inventory) == {"club", "axe"}
+assert equipment.remove(app, hero, club) == equipment.NOT_HELD
+assert equipment.remove(app, hero, axe) == "unequipped" and hero.equipments == {}
+equipment.declare(equipment.SLOTS, lambda a, h: None, owner="912")
+assert equipment.slots(app, hero) is None                                 # 居るのに組めないときは None のまま
+equipment.forget("912")
+del app.player
+
 # 身に着けている品: 置いていなければ None。組の並びは (部位, 品) の文字列化、品が None の組は落とす。崩れた答えは None
 assert equipment.gear(app, npc) is None
 equipment.declare(equipment.GEAR, lambda a, h: [("right_hand", item), ("head", None)], owner="912")

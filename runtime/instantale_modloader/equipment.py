@@ -34,7 +34,7 @@ MOD どうしは import しない（TECH.md §3.2.3）ので、両者はここ�
 """
 import sys
 
-from . import _kinds, durations, frames, state
+from . import _kinds, durations, frames, i18n, state
 from . import _log_line, log_exc
 
 #: 仲間の品を、開いている受け渡しの窓の上で装備欄へ入れる／戻す。
@@ -49,6 +49,26 @@ EQUIPPED = "equipped"
 #: 身に着けている品の一覧。`fn(app, holder)` → `[(部位, 品), ...]`（部位は装備欄の MOD の名前、並びが優先順）。
 #: 装備欄を使っていなければ None（聞く側は `equipments` の weapon / wearable を読む）。主人公にも答える。
 GEAR = "gear"
+#: 画面を持つ MOD が、部位を指定して装備を動かすための4つ。主人公と仲間のどちらにも答える。
+#: 装備欄の MOD が居なければ、ローダが本体の2枠（`GAME_REGIONS`）で答える。仲間には部位が無い（本体は仲間の装備を保存しない）。
+#: 部位の一覧。`fn(app, holder)` → `[(部位, 画面に出す名前, 品 | None), ...]`（全部の部位。並びが優先順）。
+SLOTS = "slots"
+#: 攻撃力と防御力。`fn(app, holder, item, region)` → `{"attack": (今, 後), "defense": (今, 後)}`。
+#: 「後」は `item` を `region` に入れた後の値。入らない部位なら None。`item` が None なら `region` を空けた後、
+#: `region` も None なら今の値だけ（2つとも同じ値）。`item` はほかの人物の品でもよい（動かさずに見込みだけを出す）。
+PREVIEW = "preview"
+#: 持ち主の品を、指定した部位へ入れる。`fn(app, holder, item, region)` → "equipped" / 断りの文字列（`REFUSALS`）。
+#: 居た品は、入れる品の元の部位に収まればそこへ移り、収まらなければ所持品の空きへ戻る。
+PLACE = "place"
+#: 装備中の品を所持品の空きへ戻す。`fn(app, holder, item, room)` → "unequipped" / 断りの文字列（`REFUSALS`）。
+#: `room` が偽なら、空きが無くても断らない（続けてほかの人物へ渡す品に使う。位置は呼ぶ側が決める）。
+REMOVE = "remove"
+#: `place` / `remove` が断るときの文字列。所持品に空きが無い・その部位に入らない・持ち主の品でない・
+#: 貸した品で戦っている間・装備欄がまだ組めない。
+REFUSALS = NO_ROOM, WRONG_REGION, NOT_HELD, ON_LOAN, NOT_READY = (
+    "no room", "wrong region", "not in the inventory", "on loan", "not ready")
+
+t = i18n.translator(__file__)
 
 _ATTR = "_instantale_equipment"
 _LOANS_ATTR = "_instantale_equipment_loans"
@@ -57,6 +77,8 @@ _GATE_ATTR = "_instantale_equipment_gate"
 #: 本体が読む装備の2つと、その能力値の名前（GAME.md §2.13.3）。
 #: 能力値の名前は原文。品の鍵として読むときは `items.attr_get` に渡す（品の言語の綴りを引く）。
 GAME_KEYS =(("weapon", "攻撃力"), ("wearable", "防御力"))
+#: 装備欄の MOD が居ないときの部位と、画面に出す名前。部位の名前は `equipments` の鍵と同じ。
+GAME_REGIONS = (("weapon", i18n.mark("武器")), ("wearable", i18n.mark("防具")))
 #: 貸した品を `gear` で答えるときの部位（装備欄の MOD の部位の名前）。
 LOAN_REGIONS = {"weapon": "right_hand", "wearable": "body"}
 
@@ -156,6 +178,116 @@ def gear(app, holder):
         return [(str(name), item) for name, item in answer if item is not None]
     except (TypeError, ValueError):
         return None
+
+
+def slots(app, holder):
+    """装備欄の全部の部位 `[(部位, 画面に出す名前, 品 | None), ...]`。装備欄の MOD が答えられなければ None。
+
+    聞いた時点で、装備中の品は持ち物の辞書から抜かれる（装備欄の MOD が画面を組む前と同じ。
+    `items.inventory_of` には装備していない品だけが残る）。
+    装備欄の MOD が居なければ、主人公は本体の2枠、仲間は `[]`。このとき装備中の品は持ち物の辞書に残る。
+    """
+    if holder is None:
+        return None
+    if source_of(SLOTS):
+        return _call(SLOTS, app, holder)
+    if not _is_player(app, holder):
+        return []
+    return [(key, t(label), _game_worn(holder, key)) for key, label in GAME_REGIONS]
+
+
+def preview(app, holder, item=None, region=None):
+    """`item` を `region` に入れた後の攻撃力と防御力 `{"attack": (今, 後), "defense": (今, 後)}`（`PREVIEW`）。
+
+    入らない部位は None。装備欄の MOD が居なければ、仲間にも None。
+    """
+    if holder is None:
+        return None
+    if source_of(PREVIEW):
+        return _call(PREVIEW, app, holder, item, region)
+    if not _is_player(app, holder) or item is not None and not _game_fits(item, region):
+        return None
+    out = {}
+    for name, (key, stat) in zip(("attack", "defense"), GAME_KEYS):
+        now = _game_worn(holder, key)
+        out[name] = (_stat_of(now, stat), _stat_of(item if key == region else now, stat))
+    return out
+
+
+def place(app, holder, item, region):
+    """持ち主の品を部位 `region` へ入れる（`PLACE`）。"equipped" / `REFUSALS`。
+
+    装備欄の MOD が居なければ、主人公の品を本体の2枠へ入れる（品は持ち物の辞書とマスに残る。本体と同じ）。仲間には None。
+    """
+    if holder is None or item is None:
+        return None
+    if source_of(PLACE):
+        return _call(PLACE, app, holder, item, region)
+    return _game_place(app, holder, item, region) if _is_player(app, holder) else None
+
+
+def remove(app, holder, item, room=True):
+    """装備中の品を所持品の空きへ戻す（`REMOVE`）。"unequipped" / `REFUSALS`。
+
+    すぐ次の所へ移す品は `room` を偽にする。所持品に空きが無くても外せる。
+    装備欄の MOD が居なければ、主人公の本体の2枠から外す（空きは要らない）。仲間には None。
+    """
+    if holder is None or item is None:
+        return None
+    if source_of(REMOVE):
+        return _call(REMOVE, app, holder, item, room)
+    return _game_remove(app, holder, item) if _is_player(app, holder) else None
+
+
+# ------------------------------------------------------------ 本体の2枠（装備欄の MOD が居ないとき）
+def _game_worn(holder, key):
+    """本体の枠 `key` の品。空なら None。"""
+    worn_now = frames.attr(holder, "equipments", None)
+    ref = worn_now.get(key) if isinstance(worn_now, dict) else None
+    return None if isinstance(ref, bool) else _resolve(holder, ref)
+
+
+def _game_fits(item, region):
+    """本体の枠は品の種類（`item_type`）で決まる。"""
+    return region in dict(GAME_KEYS) and getattr(item, "item_type", None) == region
+
+
+def _stat_of(item, stat):
+    from . import items
+    value = items.attr_get(getattr(item, "attributes", None) or {}, stat, 0) if item is not None else 0
+    return value if frames.is_number(value) else 0
+
+
+def _game_place(app, holder, item, region):
+    from . import items
+    worn_now = frames.attr(holder, "equipments", None)
+    if loan(app, holder) is not None:
+        return ON_LOAN
+    if not _game_fits(item, region):
+        return WRONG_REGION
+    if not isinstance(worn_now, dict):
+        return NOT_READY
+    if items.key_in(holder, item) is None:
+        return NOT_HELD
+    now = _game_worn(holder, region)
+    if now is not item:
+        if now is not None:
+            worn_now.pop(region, None)
+            _native(app, "ItemUnequipManager", now)
+        worn_now[region] = item
+        _native(app, "ItemEquipManager", item)
+    return "equipped"
+
+
+def _game_remove(app, holder, item):
+    if loan(app, holder) is not None:
+        return ON_LOAN
+    for key, _stat in GAME_KEYS:
+        if _game_worn(holder, key) is item:
+            holder.equipments.pop(key, None)
+            _native(app, "ItemUnequipManager", item)
+            return "unequipped"
+    return NOT_HELD
 
 
 #: 装備欄の MOD（`333_`）の自由枠の部位の名前の頭。部位の名前が `free` で始まる。

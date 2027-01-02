@@ -1893,6 +1893,131 @@ def apply(ctx):
     equipment.declare(equipment.EQUIPPED, npc_equipped, owner=owner, write=write)
     equipment.declare(equipment.GEAR, worn_of, owner=owner, write=write)
 
+    # 部位を指定した操作（画面を持つ MOD が使う。TECH.md §3.3.6）。主人公と仲間のどちらにも答える。
+    def open_scope(app, holder):
+        """装備欄の辞書を組んだ scope。組めなければ None。主人公の分を先に組む理由は `npc_equip` と同じ。"""
+        if app is None or holder is None or not container_ready(app, player_scope(app)):
+            return None
+        sc = scope_for(app, holder)
+        if sc is not None and not in_step(app, sc):
+            refresh_container(app, sc)
+        return sc
+
+    def in_step(app, sc):
+        """控えと装備欄の辞書が揃っているか。揃っていれば組み直さない（組み直すたびに控えをファイルへ書く）。"""
+        container, inv = sc["container"], inventory_of(sc["owner"]) or {}
+        if set(positions_of(app, sc)[1]) != set(container) or any(key in inv for key in container):
+            return False
+        worn = equipments_of(sc["owner"]) or {}
+        refs = [worn.get(game_key) for game_key, _stat in rules.GAME_KEYS]
+        return all(ref is None or ref in container or any(held is ref for held in container.values())
+                   for ref in (str(one) if isinstance(one, int) else one for one in refs))
+
+    def slots_of(app, holder):
+        sc = open_scope(app, holder)
+        if sc is None:
+            return None
+        held = current_slots(app, sc)
+        return [(name, t(rules.LABELS[name]), sc["container"].get(held.get(name))) for name in rules.REGIONS]
+
+    def power_of(slots, items):
+        """装備の攻撃力と防御力。合算の設定に従う（`gear_value` と同じ計算）。"""
+        out = {}
+        for name, game_key, percent in (("attack", "weapon", COMBINE_ATTACK_PERCENT),
+                                        ("defense", "wearable", COMBINE_DEFENSE_PERCENT)):
+            out[name] = rules.combined(slots, items, game_key, percent if COMBINE_SLOTS else 0)[1]
+        return out
+
+    def preview_of(app, holder, item, region):
+        sc = scope_for(app, holder, create=False) or stored_scope(app, holder)
+        items = dict(inventory_of(holder) or {})
+        slots = {}
+        if sc is not None:
+            items.update(sc["container"])
+            slots = rules.slots_from_positions(positions_of(app, sc)[1], items)
+        before = power_of(slots, items)
+        after = slots
+        if item is not None:
+            if not rules.goes_into(item, region):
+                return None
+            key = next((k for k, v in items.items() if v is item), None)
+            if key is None:
+                key = object()                       # ほかの人物の品。鍵が重なっても混ざらないようにする
+                items[key] = item
+            after, _out = rules.rearranged(slots, items, key, region)
+        elif region is not None:
+            after = {name: key for name, key in slots.items() if name != region}
+        after = power_of(after, items)
+        return {name: (before[name], after[name]) for name in before}
+
+    def settle_scope(app, sc):
+        """控えと辞書を書き換えた後。本体の装備と画面上部の数字を合わせ、控えを保存する。
+
+        `refresh_container` は通さない。本体がまだ指している外した品を、装備中の品として拾い直すため。
+        """
+        sync_game(app, sc)
+        store.save(positions_of(app, sc)[0])
+
+    def place_in(app, holder, item, region):
+        if equipment.loan(app, holder) is not None:
+            return equipment.ON_LOAN
+        if not rules.goes_into(item, region):
+            return equipment.WRONG_REGION
+        sc = open_scope(app, holder)
+        inv = inventory_of(holder)
+        if sc is None or inv is None:
+            return equipment.NOT_READY
+        container = sc["container"]
+        items = dict(inv)
+        items.update(container)
+        key = next((k for k, v in items.items() if v is item), None)
+        if key is None:
+            return equipment.NOT_HELD
+        before = current_slots(app, sc)
+        after, out = rules.rearranged(before, items, key, region)
+        if out is not None:
+            spot = rules.free_cell([v for v in inv.values() if v is not item], items[out])
+            if spot is None:
+                return equipment.NO_ROOM
+            items[out].grid_pos = list(spot)
+        _key, positions = positions_of(app, sc)
+        for name, held in after.items():
+            if before.get(name) != held:
+                positions[held] = list(rules.corner(name))
+        container[key] = item
+        inv.pop(key, None)
+        if out is not None:
+            positions.pop(out, None)
+            inv[out] = container.pop(out)
+        settle_scope(app, sc)
+        write("{}: placed {!r} into {}{}".format(sc["key"], key, region, " for {!r}".format(out) if out else ""))
+        return "equipped"
+
+    def remove_from(app, holder, item, room=True):
+        if equipment.loan(app, holder) is not None:
+            return equipment.ON_LOAN
+        sc = open_scope(app, holder)
+        inv = inventory_of(holder)
+        if sc is None or inv is None:
+            return equipment.NOT_READY
+        key = next((k for k, v in sc["container"].items() if v is item), None)
+        if key is None:
+            return equipment.NOT_HELD
+        spot = rules.free_cell(inv.values(), item)
+        if spot is None and room:
+            return equipment.NO_ROOM
+        item.grid_pos = list(spot or (0, 0))
+        positions_of(app, sc)[1].pop(key, None)
+        inv[key] = sc["container"].pop(key)
+        settle_scope(app, sc)
+        write("{}: removed {!r}".format(sc["key"], key))
+        return "unequipped"
+
+    equipment.declare(equipment.SLOTS, slots_of, owner=owner, write=write)
+    equipment.declare(equipment.PREVIEW, preview_of, owner=owner, write=write)
+    equipment.declare(equipment.PLACE, place_in, owner=owner, write=write)
+    equipment.declare(equipment.REMOVE, remove_from, owner=owner, write=write)
+
     def buttons_back(_call=None):
         app = ui.find_app()
         if app is not None:

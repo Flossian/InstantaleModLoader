@@ -112,6 +112,22 @@ items.attr_is("Heal", "回復")                        # whether that key is a s
 
 The test is `test_item_attr_keys.py`.
 
+## Handing items between characters (`hand_over`)
+
+```python
+key = items.hand_over(app, item, giver, taker, write=write)   # the key at the receiver. None if it cannot be handed over
+key = items.key_in(owner, item)                               # the item's key in the inventory. None if it is not there
+```
+
+Changes the inventory dictionaries, `Item.id` and `Item.obtainer` together.
+The key is carried over, and a new one is taken only when the receiver has a different item under the same key.
+
+- It does not check for free places in the inventory. The caller decides `grid_pos`
+- Unequip equipped items first with `equipment.remove` ([§3.3.6](equipment.md))
+- The caller saves the game (`ui.saver`)
+
+The test is `test_item_use.py`.
+
 ## Design reasons
 
 | Design | Reason |
@@ -121,4 +137,4 @@ The test is `test_item_attr_keys.py`.
 | The hook for the two-column screen is registered with `twin_windows.OPEN` under the name `<owner>:sight` | So that the same function is not hooked twice |
 | `shown_image` registrations of MODs turned OFF are removed by the cleanup of `durations.forget` | |
 
-<!-- ja-source: 0=da39a3ee5e 1:3.3.40=94970e7c2a 2=cd3ed49b92 3=16566b0437 4=1c62b91d0f 5=bd31a97fda 6=7d29525cd6 -->
+<!-- ja-source: 0=da39a3ee5e 1:3.3.40=94970e7c2a 2=cd3ed49b92 3=16566b0437 4=1c62b91d0f 5=bd31a97fda 6=51990b6a3d 7=7d29525cd6 -->

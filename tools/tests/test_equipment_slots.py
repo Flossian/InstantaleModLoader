@@ -699,6 +699,73 @@ assert equipment.equip(app, rookie, r_knife) == "equipped"                    # 
 assert equipment.equip(app, rookie, r_axe) == "no free slot"                  # 手が両方埋まった
 assert "r4" in rookie.inventory.inventory                                     # 断った品は持ち物のまま
 assert equipment.equip(app, rookie, r_herb) == "not equipment"
+# 段6: 部位を指定した操作（`slots` / `preview` / `place` / `remove`。画面を持つ MOD が呼ぶ）
+fitter = Player(); fitter.name = "試着"; fitter.id = "83"
+f_sword = Item("f1", "weapon", "small_weapon", 120)
+f_knife = Item("f2", "weapon", "small_weapon", 60)
+f_axe = Item("f3", "weapon", "large_weapon", 90, size=(1, 4))
+f_coat = Item("f4", "wearable", "clothing", 40)
+fitter.give(f_sword, f_knife, f_axe, f_coat)
+for _spot, _item in zip(((0, 5), (1, 5), (2, 2), (3, 5)), (f_sword, f_knife, f_axe, f_coat)):
+    _item.grid_pos = list(_spot)
+
+
+def worn_now():
+    return {region: held for region, _label, held in equipment.slots(app, fitter) if held is not None}
+
+
+assert [row[0] for row in equipment.slots(app, fitter)] == list(rules.REGIONS) and not worn_now()
+assert equipment.preview(app, fitter, f_sword, "right_hand")["attack"] == (0, 120)
+assert equipment.preview(app, fitter, f_sword, "body") is None                # 入らない部位
+assert not worn_now()                                                         # 見込みは何も動かさない
+assert equipment.place(app, fitter, f_sword, "body") == equipment.WRONG_REGION
+assert equipment.place(app, fitter, sword, "right_hand") == equipment.NOT_HELD
+assert equipment.place(app, fitter, f_sword, "right_hand") == "equipped"
+assert worn_now() == {"right_hand": f_sword} and "f1" not in fitter.inventory.inventory
+assert fitter.equipments == {"weapon": "f1"}, fitter.equipments
+assert equipment.place(app, fitter, f_knife, "left_hand") == "equipped"
+assert equipment.place(app, fitter, f_knife, "right_hand") == "equipped"      # 左右の持ち替え
+assert worn_now() == {"right_hand": f_knife, "left_hand": f_sword}, worn_now()
+assert equipment.preview(app, fitter, f_axe, "left_hand")["attack"] == (120, 90)
+assert equipment.place(app, fitter, f_axe, "left_hand") == "equipped"         # 居た品は所持品の空きへ
+assert worn_now() == {"right_hand": f_knife, "left_hand": f_axe} and f_sword.grid_pos == [0, 5]
+assert fitter.inventory.inventory.get("f1") is f_sword and fitter.equipments == {"weapon": "f3"}
+assert equipment.preview(app, fitter, None, "left_hand")["attack"] == (90, 60)
+# 所持品が一杯なら、居た品が戻れないので断る。外すのも断るが、ほかの人へ移す品（room=False）は外せる
+_filler = [Item("g%d" % n, "material", "metal") for n in range(24)]
+for n, _item in enumerate(_filler):
+    _item.grid_pos = [n % 4, n // 4]
+fitter.give(*_filler)
+assert equipment.place(app, fitter, f_sword, "left_hand") == equipment.NO_ROOM
+assert equipment.remove(app, fitter, f_axe) == equipment.NO_ROOM
+_spots = [_item.grid_pos for _item in _filler]
+for _item in _filler:                                                         # 手に入れたままの品は位置を持たない
+    _item.grid_pos = None
+assert equipment.place(app, fitter, f_sword, "left_hand") == equipment.NO_ROOM
+assert equipment.remove(app, fitter, f_axe) == equipment.NO_ROOM
+for _item, _spot in zip(_filler, _spots):
+    _item.grid_pos = _spot
+assert worn_now() == {"right_hand": f_knife, "left_hand": f_axe}              # 断ったら何も動かない
+assert equipment.remove(app, fitter, f_axe, room=False) == "unequipped"
+assert worn_now() == {"right_hand": f_knife} and fitter.equipments == {"weapon": "f2"}
+assert equipment.remove(app, fitter, f_axe) == equipment.NOT_HELD
+# 外した品は、控えを読み直しても戻って来ない
+assert set(store.load(MOD.state.playthrough_key(app)).get("npc:83") or {}) == {"f2"}
+fitter.inventory.inventory.clear()
+# 着けている品と同じ鍵の品を渡されても、着けている品は消えない
+donor = Player(); donor.name = "渡す人"; donor.id = "84"
+taker = Player(); taker.name = "受け取る人"; taker.id = "85"
+t_worn, t_same = Item("dup", "weapon", "small_weapon", 50), Item("dup", "weapon", "small_weapon", 10)
+taker.give(t_worn)
+donor.give(t_same)
+assert equipment.slots(app, taker) and equipment.place(app, taker, t_worn, "right_hand") == "equipped"
+from instantale_modloader import ids as _ids  # noqa: E402
+_claim, _ids.claim = _ids.claim, lambda _app, kind, used=(), write=None: "item_9" if "dup" in used else "dup"
+assert MOD.item_api.hand_over(app, t_same, donor, taker) == "item_9"
+_ids.claim = _claim
+assert [held for _region, _label, held in equipment.slots(app, taker) if held is not None] == [t_worn]
+assert list(taker.inventory.inventory.values()) == [t_same]
+
 assert equipment.equip(app, player, sword) is None                           # 主人公は窓口の外
 assert combat.attack(app, rookie) == 120 and combat.defense(app, rookie) == 40
 # ロードの後、窓を開かずに戦う。仲間の scope は捨てられ、本体は仲間の `equipments` を保存しないので空。
