@@ -235,7 +235,7 @@ BANDS = (
         "412_miniboss_before_boss",
         "413_quest_outfit_portraits",
         "414_quest_dungeon_route",
-        "415_companions_status",
+        "415_party_status_outfits",
     )),
 )
 

@@ -8524,7 +8524,7 @@ MOD なしのゲームは日数を数えているが、画面には出さない�
   NPC は日付を知らないし、年齢もこの暦では動かない
 - `Location` が長く折り返しても、日付はその下に出る。
   欄に入らないときは行間を詰め、それでも入らなければ字を小さくする
-- `415_companions_status` を入れていれば、仲間の経歴の日付も同じ暦の年月日で出る。
+- `415_party_status_outfits` を入れていれば、仲間の経歴の日付も同じ暦の年月日で出る。
   形は「表示の形」から `Date:` のような見出しを除いたもの
 
 #### 設定
@@ -10424,7 +10424,7 @@ AI は呼ばず、地図も描かない。「デザイン」と「作り直す�
 `mod.json` の `"kind"` が名乗る（提供された計測 MOD は 2xx に入る。`223_` がそれ）。
 取り込みの際にこちらの環境へ合わせて調整しており、経緯は各 MOD の説明にある。
 
-この節の `401_battle_character_context`・`402_party_inventory_transfer`・`403_npc_social_memory`・`404_party_talk`・`405_regional_economy`・`406_user_role_fix`・`407_npc_starting_equipment`・`408_visual_changes_based_on_equipment` は MoririnJP 様の提供。うち `404_party_talk`・`405_regional_economy`・`406_user_role_fix` はこちらとの共同。 この節の `409_fix_crafted_item_type`・`410_weapon_skill_chance`・`411_equipment_bonuses` は わさの 様の提供（こちらとの共同）。 この節の `412_miniboss_before_boss`・`413_quest_outfit_portraits`・`414_quest_dungeon_route` は ANDO SUMMER 様の提供（こちらとの共同）。 この節の `415_companions_status` は サ行 様の提供（こちらとの共同）。
+この節の `401_battle_character_context`・`402_party_inventory_transfer`・`403_npc_social_memory`・`404_party_talk`・`405_regional_economy`・`406_user_role_fix`・`407_npc_starting_equipment`・`408_visual_changes_based_on_equipment` は MoririnJP 様の提供。うち `404_party_talk`・`405_regional_economy`・`406_user_role_fix` はこちらとの共同。 この節の `409_fix_crafted_item_type`・`410_weapon_skill_chance`・`411_equipment_bonuses` は わさの 様の提供（こちらとの共同）。 この節の `412_miniboss_before_boss`・`413_quest_outfit_portraits`・`414_quest_dungeon_route` は ANDO SUMMER 様の提供（こちらとの共同）。 この節の `415_party_status_outfits` は サ行 様の提供（こちらとの共同）。
 
 ### `401_battle_character_context`: 戦闘の審判へ同行者の人物と装備を見せる
 
@@ -10547,7 +10547,7 @@ MOD なしのゲームには、同行している仲間へアイテムを渡す�
 押すと、店の売買と同じ2枚並びの画面が開く。
 左が自分、右がその仲間で、アイテムをドラッグすればどちらの向きにも移り、セーブされる。
 
-`415_companions_status` と `333_equipment_slots` を入れていれば、仲間のステータスの画面の「インベントリ」からも、会話を始めずに同じ画面を開ける。
+`415_party_status_outfits` と `333_equipment_slots` を入れていれば、仲間のステータスの画面の「インベントリ」からも、会話を始めずに同じ画面を開ける。
 
 `333_equipment_slots` を入れていれば、右側（仲間側）の武器・防具を右クリックしてその仲間の装備欄へ入れられる（次の節）。
 入れていなければ受け渡しだけで、装備のボタンは出ない。
@@ -11726,7 +11726,7 @@ AI が帰還を返したときは、撤退として通る。
 - 進むボタンのほかにも進む選択肢が並ぶ: AI が指示を守らなかったターン。
   指示を替えたターンは、同じログに `choices instruction replaced` の行が出る
 
-### `415_companions_status`: 仲間のステータス画面表示と様子見・衣装変更機能の追加
+### `415_party_status_outfits`: 仲間のステータス画面表示と様子見、主人公と仲間の衣装変更機能の追加
 
 右下の仲間のカードを押すと、すぐに会話を始める代わりに、小さなメニューを出す。
 メニューには、その仲間の立ち絵、レベル、体力、付いている状態、関係と好感度が出る。

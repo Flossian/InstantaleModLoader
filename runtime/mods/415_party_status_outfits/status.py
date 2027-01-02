@@ -14,8 +14,8 @@ from . import sheet, window
 
 t = i18n.translator(__file__)
 
-STORE_ATTR = "_instantale_companions_status"
-ICON_KEY, ICON_ORDER = "companions_status", 8
+STORE_ATTR = "_instantale_party_status_outfits"
+ICON_KEY, ICON_ORDER = "party_status_outfits", 8
 ICON_FILES = ("icon_party.png", "icon_party_hover.png", "icon_party_click.png")
 ICON_LABEL = i18n.mark("仲間")
 
@@ -31,7 +31,7 @@ def can_trade(app, npc_id):
 
 
 def install(ctx, cfg, write, closet):
-    """`closet` は衣装の控え（`wardrobe.Wardrobe`）。`cfg` は設定と `OWNER` を持つモジュール（`companions_status.py`）。設定はその場で読む。"""
+    """`closet` は衣装の控え（`wardrobe.Wardrobe`）。`cfg` は設定と `OWNER` を持つモジュール（`party_status_outfits.py`）。設定はその場で読む。"""
     schedule = ui.scheduler(ctx, "companions status")
     view = panels.Toggle(loader_state.process_store(STORE_ATTR, {"view": None}),
                          log_exc=lambda text: ctx.log_exc("companions status: " + text))

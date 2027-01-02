@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""415_companions_status の入口と status.py（話しかけずに見る、仲間のステータス）をゲーム抜きで通す。
+"""415_party_status_outfits の入口と status.py（話しかけずに見る、仲間のステータス）をゲーム抜きで通す。
 
-    python tools/tests/test_companions_status.py
+    python tools/tests/test_party_status_outfits.py
 
   中身 … 状態・関係・感情・能力値・スキル・装備・経歴の読み方。人物を書き換えない。欄の欠けた人物でも投げない
   入口 … ボタンを出す場面／開け閉め／仲間のカードから相手を選んで開く／「インベントリ」を出す条件と押したとき
@@ -15,16 +15,16 @@ from modkit import BaseCtx, find_mod
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "runtime"))
-OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "companions_status"))
+OUT_DIR = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "out", "test", "party_status_outfits"))
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
 from instantale_modloader import abilities, battle_effects, companions, dates, equipment, hudicons, i18n, outfits, sheet_text, ui  # noqa: E402
 
-MOD_DIR, MOD = find_mod("_companions_status")
-spec = importlib.util.spec_from_file_location("companions_status_mod", MOD, submodule_search_locations=[MOD_DIR])
+MOD_DIR, MOD = find_mod("_party_status_outfits")
+spec = importlib.util.spec_from_file_location("party_status_outfits_mod", MOD, submodule_search_locations=[MOD_DIR])
 mod = importlib.util.module_from_spec(spec)
-sys.modules["companions_status_mod"] = mod
+sys.modules["party_status_outfits_mod"] = mod
 spec.loader.exec_module(mod)
 status, card = mod.status, mod.card
 sheet, window = status.sheet, status.window
@@ -44,7 +44,7 @@ class Obj:
 
 class FakeCtx(BaseCtx):
     generation = 1
-    mod_dir, mod_name = MOD_DIR, "415_companions_status"
+    mod_dir, mod_name = MOD_DIR, "415_party_status_outfits"
 
     def superseded(self):
         return False

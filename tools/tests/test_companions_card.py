@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""415_companions_status の card.py（仲間のカードのメニューと「様子を見る」）をゲーム抜きで通す。
+"""415_party_status_outfits の card.py（仲間のカードのメニューと「様子を見る」）をゲーム抜きで通す。
 
     python tools/tests/test_companions_card.py
 
@@ -24,7 +24,7 @@ if RUNTIME_DIR not in sys.path:
 
 from instantale_modloader import choices, companions, i18n, llm, talks, text_filters, ui  # noqa: E402
 
-MOD_DIR, MOD = find_mod("_companions_status")
+MOD_DIR, MOD = find_mod("_party_status_outfits")
 MOD_NAME = "companions_card_mod"
 LLM_MANAGER = "scripts.llm.llm_manager:"
 CARD = "__main__:InstantaleApp.process_party_member_choice"
@@ -99,7 +99,7 @@ class Obj:
 class FakeCtx(BaseCtx):
     generation = 1
     state_dir = os.path.join(OUT_DIR, "state")
-    mod_name = "415_companions_status"
+    mod_name = "415_party_status_outfits"
 
     def superseded(self):
         return False

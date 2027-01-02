@@ -66,7 +66,7 @@ def blocked(app, npc_id, windows=True):
 
 
 def install(ctx, cfg, write):
-    """`cfg` は設定と `OWNER` を持つモジュール（`companions_status.py`）。設定はその場で読む。"""
+    """`cfg` は設定と `OWNER` を持つモジュール（`party_status_outfits.py`）。設定はその場で読む。"""
     screen = ui.Screen(ctx, write, tag="companion menu")
     save_soon = ui.saver(ctx, write, tag="companion menu")
     memory = _store()

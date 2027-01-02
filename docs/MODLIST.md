@@ -177,7 +177,7 @@
 | [`411_equipment_bonuses`](MODS.md#411_equipment_bonuses-高品質の装備に能力値補正や武器防具の効果が付く) | 高品質の装備に能力値補正や武器・防具の効果が付く | 高品質の装備に能力値補正や武器・防具の効果が付く | 48 |  |
 | [`413_quest_outfit_portraits`](MODS.md#413_quest_outfit_portraits-依頼中と戦闘中は用意した戦闘服の絵に替える) | 依頼中と戦闘中は、用意した戦闘服の絵に替える | 依頼中と戦闘中は、用意した戦闘服の絵に替える | - |  |
 | [`414_quest_dungeon_route`](MODS.md#414_quest_dungeon_route-依頼の地点を順に進め最終ボスを最後の地点で出す) | 依頼の地点を順に進め、最終ボスを最後の地点で出す | 依頼の地点を順に進め、最終ボスを最後の地点で出す | 1 |  |
-| [`415_companions_status`](MODS.md#415_companions_status-仲間のステータス画面表示と様子見衣装変更機能の追加) | 仲間のステータス画面表示と様子見・衣装変更機能の追加 | 仲間のステータス画面表示と様子見・衣装変更機能の追加 | 6 |  |
+| [`415_party_status_outfits`](MODS.md#415_party_status_outfits-仲間のステータス画面表示と様子見主人公と仲間の衣装変更機能の追加) | 仲間のステータス画面表示と様子見、主人公と仲間の衣装変更機能の追加 | 仲間のステータス画面表示と様子見、主人公と仲間の衣装変更機能の追加 | 6 |  |
 
 ---
 
@@ -276,7 +276,7 @@
 | [`412_miniboss_before_boss`](MODS.md#412_miniboss_before_boss-依頼の最終ボスの前に残っている中ボスとの戦闘を起こす) | ANDO SUMMER 様 | 提供者と共同 |
 | [`413_quest_outfit_portraits`](MODS.md#413_quest_outfit_portraits-依頼中と戦闘中は用意した戦闘服の絵に替える) | ANDO SUMMER 様 | 提供者と共同 |
 | [`414_quest_dungeon_route`](MODS.md#414_quest_dungeon_route-依頼の地点を順に進め最終ボスを最後の地点で出す) | ANDO SUMMER 様 | 提供者と共同 |
-| [`415_companions_status`](MODS.md#415_companions_status-仲間のステータス画面表示と様子見衣装変更機能の追加) | サ行 様 | 提供者と共同 |
+| [`415_party_status_outfits`](MODS.md#415_party_status_outfits-仲間のステータス画面表示と様子見主人公と仲間の衣装変更機能の追加) | サ行 様 | 提供者と共同 |
 
 ---
 

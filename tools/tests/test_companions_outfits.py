@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r"""415_companions_status の衣装（wardrobe.py）と、ローダの `outfits` の衣装の置き場をゲーム抜きで通す。
+r"""415_party_status_outfits の衣装（wardrobe.py）と、ローダの `outfits` の衣装の置き場をゲーム抜きで通す。
 
     python tools/tests/test_companions_outfits.py
 
@@ -29,10 +29,10 @@ if RUNTIME_DIR not in sys.path:
 
 from instantale_modloader import expressions, modnpc, outfits, state as loader_state, ui  # noqa: E402
 
-MOD_DIR, MOD = find_mod("_companions_status")
-spec = importlib.util.spec_from_file_location("companions_status_mod", MOD, submodule_search_locations=[MOD_DIR])
+MOD_DIR, MOD = find_mod("_party_status_outfits")
+spec = importlib.util.spec_from_file_location("party_status_outfits_mod", MOD, submodule_search_locations=[MOD_DIR])
 mod = importlib.util.module_from_spec(spec)
-sys.modules["companions_status_mod"] = mod
+sys.modules["party_status_outfits_mod"] = mod
 spec.loader.exec_module(mod)
 wardrobe, watching = mod.wardrobe, mod.card.watching
 OWNER = mod.OWNER

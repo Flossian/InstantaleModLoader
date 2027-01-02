@@ -20,8 +20,8 @@ SHOW_OTHER_BUTTONS = False     # 様子を見ている間に、ほかのボタ�
 SHOW_STORY = True              # 性格と経歴を出す
 SHOW_HIDDEN = False            # 外見・口調・攻撃力・魔力・防御力を出す
 
-OWNER = "415_companions_status"
-LOG_BASENAME = "companions_status.log"
+OWNER = "415_party_status_outfits"
+LOG_BASENAME = "party_status_outfits.log"
 
 
 def apply(ctx):

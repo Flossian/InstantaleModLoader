@@ -1,10 +1,10 @@
 {
-  "entry": "companions_status.py",
+  "entry": "party_status_outfits.py",
   "api": 1,
   "kind": "feature",
   "name": {
-    "en": "Adds a companion status screen, lets you watch companions unnoticed and change their outfits",
-    "ja": "仲間のステータス画面表示と様子見・衣装変更機能の追加"
+    "en": "Adds a companion status screen, lets you watch companions unnoticed and change your party's outfits",
+    "ja": "仲間のステータス画面表示と様子見、主人公と仲間の衣装変更機能の追加"
   },
   "description": {
     "en": "Clicking a companion's card at the bottom right opens a small menu instead of starting a conversation at once. \"View status\" opens a screen with their portrait, HP, level, condition, job, age, feelings toward you, ability scores, skills, equipment, personality and past. \"Watch\" shows what they are doing while they do not notice you. You can then speak to them, or leave without a word, which they will not remember. On the status screen you can also dress them in outfits, which are portraits you prepare yourself, and they know in conversation what they are wearing. Outfits for your own character are chosen on the character sheet. This screen can also be opened from the mod button at the bottom left",

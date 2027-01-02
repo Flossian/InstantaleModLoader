@@ -178,7 +178,7 @@ Adds gameplay the game did not have.
 | [`411_equipment_bonuses`](MODS.md#411_equipment_bonuses-high-quality-gear-grants-ability-bonuses-and-weapon-and-armor-effects) | High-quality gear grants ability bonuses and weapon and armor effects | High-quality gear grants ability bonuses and weapon and armor effects | 48 |  |
 | [`413_quest_outfit_portraits`](MODS.md#413_quest_outfit_portraits-characters-wear-the-battle-outfit-pictures-you-prepared-during-quests-and-battles) | Characters wear the battle outfit pictures you prepared during quests and battles | Characters wear the battle outfit pictures you prepared during quests and battles | - |  |
 | [`414_quest_dungeon_route`](MODS.md#414_quest_dungeon_route-quest-locations-are-visited-in-order-and-the-final-boss-waits-at-the-last-one) | Quest locations are visited in order and the final boss waits at the last one | Quest locations are visited in order and the final boss waits at the last one | 1 |  |
-| [`415_companions_status`](MODS.md#415_companions_status-adds-a-companion-status-screen-lets-you-watch-companions-unnoticed-and-change-their-outfits) | Adds a companion status screen, lets you watch companions unnoticed and change their outfits | Adds a companion status screen, lets you watch companions unnoticed and change their outfits | 6 |  |
+| [`415_party_status_outfits`](MODS.md#415_party_status_outfits-adds-a-companion-status-screen-lets-you-watch-companions-unnoticed-and-change-your-partys-outfits) | Adds a companion status screen, lets you watch companions unnoticed and change your party's outfits | Adds a companion status screen, lets you watch companions unnoticed and change your party's outfits | 6 |  |
 
 ---
 
@@ -277,7 +277,7 @@ If a contributor is listed here but not in NOTICE, `tools/check_mods.py` stops.
 | [`412_miniboss_before_boss`](MODS.md#412_miniboss_before_boss-remaining-minibosses-are-fought-before-the-quests-final-boss) | ANDO SUMMER | Finished jointly with the contributor |
 | [`413_quest_outfit_portraits`](MODS.md#413_quest_outfit_portraits-characters-wear-the-battle-outfit-pictures-you-prepared-during-quests-and-battles) | ANDO SUMMER | Finished jointly with the contributor |
 | [`414_quest_dungeon_route`](MODS.md#414_quest_dungeon_route-quest-locations-are-visited-in-order-and-the-final-boss-waits-at-the-last-one) | ANDO SUMMER | Finished jointly with the contributor |
-| [`415_companions_status`](MODS.md#415_companions_status-adds-a-companion-status-screen-lets-you-watch-companions-unnoticed-and-change-their-outfits) | サ行 | Finished jointly with the contributor |
+| [`415_party_status_outfits`](MODS.md#415_party_status_outfits-adds-a-companion-status-screen-lets-you-watch-companions-unnoticed-and-change-your-partys-outfits) | サ行 | Finished jointly with the contributor |
 
 ---
 

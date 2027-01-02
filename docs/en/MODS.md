@@ -8312,7 +8312,7 @@ The unmodded game counts the days but does not show them on the screen.
 - When the days advance through an inn stay or travel between towns, it is rewritten immediately
 - It only displays the date and does not change how days advance. NPCs do not know the date, and ages do not move with this calendar either
 - If `Location` is long and wraps, the date still appears below it. When it does not fit in the panel, the line spacing is tightened, and if it still does not fit, the text is made smaller
-- With `415_companions_status`, the dates in a companion's past are also shown in this calendar. They use the display format without a heading such as `Date:`
+- With `415_party_status_outfits`, the dates in a companion's past are also shown in this calendar. They use the display format without a heading such as `Date:`
 
 #### Settings
 
@@ -10167,7 +10167,7 @@ The `4xx` number shows where a MOD came from; what kind of MOD it is,
 as in the other bands, is given by `"kind"` in `mod.json` (a contributed probe goes into 2xx; `223_` is one).
 Each was adjusted to fit this environment when it was taken in; the details are in each MOD's description.
 
-In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits`, `414_quest_dungeon_route` were contributed by ANDO SUMMER (finished jointly with us). In this section, `415_companions_status` was contributed by サ行 (finished jointly with us).
+In this section, `401_battle_character_context`, `402_party_inventory_transfer`, `403_npc_social_memory`, `404_party_talk`, `405_regional_economy`, `406_user_role_fix`, `407_npc_starting_equipment`, `408_visual_changes_based_on_equipment` were contributed by MoririnJP. Of these, `404_party_talk`, `405_regional_economy`, `406_user_role_fix` were finished jointly with us. In this section, `409_fix_crafted_item_type`, `410_weapon_skill_chance`, `411_equipment_bonuses` were contributed by わさの (finished jointly with us). In this section, `412_miniboss_before_boss`, `413_quest_outfit_portraits`, `414_quest_dungeon_route` were contributed by ANDO SUMMER (finished jointly with us). In this section, `415_party_status_outfits` was contributed by サ行 (finished jointly with us).
 
 ### `401_battle_character_context`: Show the battle referee your companions' characters and equipment
 
@@ -10291,7 +10291,7 @@ a `<Transfer Items>` (`＜アイテムの受け渡し＞`) choice is added (righ
 When you press it, a two-pane screen like the shop's trade screen opens. The left is you and the right is that companion,
 and if you drag an item it moves in either direction, and is saved.
 
-If `415_companions_status` and `333_equipment_slots` are installed, "Inventory" on the companion status screen opens the same screen without starting a conversation.
+If `415_party_status_outfits` and `333_equipment_slots` are installed, "Inventory" on the companion status screen opens the same screen without starting a conversation.
 
 If `333_equipment_slots` is installed, you can right-click a weapon or armor piece on the right (the companion's side)
 and put it into that companion's equipment slots (next section).
@@ -11460,7 +11460,7 @@ Before the last location this MOD holds the final boss back first; once the part
 - Other choices that move on show beside the go-on choice: the AI ignored the instruction on that turn.
   On a turn where the instruction was replaced, the same log gets a `choices instruction replaced` line
 
-### `415_companions_status`: Adds a companion status screen, lets you watch companions unnoticed and change their outfits
+### `415_party_status_outfits`: Adds a companion status screen, lets you watch companions unnoticed and change your party's outfits
 
 Clicking a companion's card at the bottom right opens a small menu instead of starting a conversation at once.
 The menu shows the companion's portrait, level, HP, current status effects, relationship and affinity.
