@@ -82,18 +82,41 @@ TOWNS = {
     "wreck": ("WR", "文明崩壊後", ("増築を重ねた高層の巨大な貧民街", "キャタピラで走る移動都市", "水没した摩天楼の上の都市", "階段状の巨大な1つの建物の都市",
                                "海上の油田と桟橋の町", "集合住宅で埋まった炭鉱の島", "砂に埋もれた摩天楼の町", "装甲列車の町",
                                "移動住宅を積み上げた村", "倒れた巨大機械の残骸の村", "氷に閉ざされた砕氷船の村", "植物に呑まれた駅の村")),
+    "heroic": ("HE", "中世", ("白い巨塔から大通りが延びる迷宮の都市", "岩山を七段の白い城壁が巻く城塞都市", "三重の高い円い城壁の都市", "巨大な円形闘技場の都市",
+                            "冒険者ギルドの館と酒場の町", "湖を渡る長い石橋の上の町", "金の丸屋根の賭博場と回転木馬の娯楽の町", "難破船の酒場と大砲の海賊の町",
+                            "滝の谷の優美なエルフの里", "牙の門と毛皮の天幕の獣人の集落", "ぶどう畑と酒蔵の村", "断崖の竜使いの里")),
+    "grim": ("GR", "暗黒", ("巨大な頭骨が城門の魔族の都", "尖塔と石橋と階段が積み重なる都市", "黄金の大樹がそびえる王都", "巨大な女神像と大階段の聖都",
+                          "吸血鬼の城がそびえる崖の下の町", "大釜と煙の錬金術の工房の町", "地下迷宮の入口を囲む露店と宿の町", "大きな鉄の門で谷をふさぐ関所の町",
+                          "ねじれた木の間の魔女の集落", "朽ちた巨大な剣が刺さる古戦場の村", "崖の洞穴の小鬼の集落", "石の風車が並ぶ谷の村")),
+    "modern2": ("MN", "現代", ("大型画面のビルが囲む大きな交差点の都市", "風力発電の風車と校舎の並ぶ人工島の学園都市", "石像と尖塔の黒い摩天楼の都市", "大聖堂の丸屋根と石橋のヨーロッパの首都",
+                             "飲み屋の看板が並ぶ夜の歓楽街", "海沿いの坂と線路と踏切の町", "電波塔の見える昔の商店街", "同じ形の棟が並ぶ団地",
+                             "給水塔と給油所のある一本道の田舎町", "古い神社とダムのある山奥の村", "赤瓦と石垣の南の島の村", "弾痕だらけの家が並ぶ紛争地の集落")),
+    "steam2": ("SB", "近世", ("赤煉瓦の駅と路面電車の帝都", "鉄の塔とガラスの展示館の博覧会の都", "幾何学庭園の大宮殿の王都", "気球とプロペラで浮く白い空中都市",
+                            "崖の上の白い街と下の工房街の二層の街", "時計塔と赤屋根の坂の港町", "外輪船の着く川の港町", "煉瓦のビルと高架鉄道の町",
+                            "雪山のふもとの牧草地の山小屋の村", "鯨と煉瓦の工場の捕鯨の村", "白い土壁の教会と鐘の荒野の村", "塹壕と鉄条網の前線の村")),
+    "school": ("SA", "現代", ("時計塔と中庭のある大きな学園", "昇降口のある高校の校舎", "屋台の並ぶ文化祭の学校", "礼拝堂と薔薇の庭の女子学院",
+                            "体育館と陸上トラック", "部活の部室棟", "蔦のからむ木造の旧校舎", "ベランダの並ぶ学生寮",
+                            "煉瓦の図書館", "武道場と弓道場", "学校のプール", "赤い屋根の田舎の分校")),
+    "academy": ("AC", "魔法", ("岩山の城の魔法学園", "4色の塔が囲む魔法学園", "空に浮かぶ島の魔法学園", "騎士と士官の学校",
+                             "赤い屋根の塔の学生寮", "青い屋根と望遠鏡の学生寮", "箒で飛ぶ競技場", "丸屋根の大図書館",
+                             "ガラスの温室と薬草園", "決闘と魔法の訓練場", "魔の森の入口の番小屋", "菓子屋と杖屋の並ぶ学園の門前町")),
 }
 #: 段と規模が揃っていないシートの、部品ごとの規模。
-SIZES = {"bleak": "town town town town village village town town town village village village"}
+SIZES = {"bleak": "town town town town village village town town town village village village",
+         "academy": "city city city city town town town town village village village town"}
 #: シートと違う時代の絵 `記号: 時代`。
 OTHER_GENRE = {"MD04": "童話", "BL09": "近未来", "BL10": "近未来", "BL11": "近未来", "BL12": "近未来",
-               "WR01": "近未来", "WR04": "近未来", "WR05": "近未来", "WR06": "現代", "WR09": "近未来"}
+               "WR01": "近未来", "WR04": "近未来", "WR05": "近未来", "WR06": "現代", "WR09": "近未来",
+               "HE09": "魔法", "HE10": "魔法", "HE12": "魔法", "GR03": "魔法", "GR04": "中世", "GR06": "魔法", "GR07": "中世", "GR08": "中世", "GR12": "中世"}
 #: もう1つの時代の世界でも使える絵 `記号: 時代`（AI に見せる一覧の両方に載せる）。
 ALSO_GENRE = {"MD04": "中世", "BL07": "暗黒", "BL09": "童話", "BL11": "暗黒", "BL12": "中世",
               "DE05": "中世", "DE06": "中世", "DE07": "中世", "DE08": "中世", "DE11": "中世", "AS05": "和風", "AS06": "和風", "AS08": "中世", "AS10": "中世",
               "NO03": "近世", "NO05": "近世", "LE01": "中世", "LE02": "中世", "LE03": "童話", "LE04": "童話", "LE05": "近世", "LE06": "中世", "LE07": "暗黒",
               "LE09": "暗黒", "LE10": "童話", "LE11": "中世", "LE12": "中世", "WR01": "文明崩壊後", "WR02": "近世", "WR03": "近未来", "WR05": "現代",
-              "WR06": "近未来", "WR08": "近世", "WR09": "文明崩壊後", "WR11": "近未来"}
+              "WR06": "近未来", "WR08": "近世", "WR09": "文明崩壊後", "WR11": "近未来",
+              "HE01": "魔法", "HE07": "童話", "HE08": "近世", "HE09": "中世", "HE10": "中世", "HE12": "中世", "GR03": "中世", "GR04": "魔法", "GR06": "中世", "GR07": "魔法",
+              "GR08": "暗黒", "GR09": "童話", "GR11": "魔法", "GR12": "文明崩壊後", "MN03": "近未来", "SB08": "現代", "SB12": "現代",
+              "SA01": "近未来", "SA04": "近世", "SA07": "近世", "SA09": "近世", "AC01": "中世", "AC02": "中世", "AC04": "中世", "AC05": "中世", "AC06": "中世", "AC08": "近世", "AC09": "現代", "AC11": "童話", "AC12": "童話"}
 
 FILLS = {
     "nature": ("NA", "自然", (
@@ -152,12 +175,17 @@ FILLS = {
         ("雪の針葉樹の森", "wood", 105, 145, 0), ("雪の丘", "field", 115, 150, 0), ("雪の積もった家並み", "row", 110, 135, 100), ("ゴシックの暗い家並み", "row", 110, 135, 0),
         ("ナツメヤシの林", "wood", 105, 130, 150), ("砂に埋もれた石柱と石像", "item", 110, 130, 500), ("緑の生えた奇岩の峰", "item", 110, 140, 130), ("水田", "field", 110, 140, 140),
         ("蓮の池", "field", 105, 130, 300), ("サンゴ礁", "sea", 105, 130, 190), ("水没した古い家並み", "sea", 115, 140, 300), ("座礁した古い帆船", "shore", 105, 120, 700))),
+    "campus": ("CA", "学園の敷地と通学路", (
+        ("校舎の棟", "row", 120, 140, 170), ("運動場", "field", 120, 145, 260), ("テニスコート", "field", 115, 135, 330), ("花壇と噴水の中庭", "row", 115, 130, 260),
+        ("桜並木", "row", 115, 135, 150), ("銀杏並木", "row", 115, 135, 240), ("坂の住宅街の通学路", "row", 115, 135, 200), ("川の土手", "field", 120, 140, 330),
+        ("石の回廊の中庭", "row", 115, 135, 260), ("石造りの校舎", "row", 120, 140, 170), ("小さな温室と薬草の畑", "row", 110, 130, 260), ("生垣の迷路の庭園", "row", 115, 130, 300))),
 }
 #: 似合う土地の決まっている部品 `(記号, 時代)`。街の絵がこの時代の物でなければ、周りに置かない。
 HOMES = (
     ("MR01 MR02 MR03 MR04 MR05 MR06 MR07 MR08 MR09 MR10 MR11 MR12 FR10 FR11 FR12 LA03 LA04", ("中世", "魔法", "暗黒", "近世", "現代", "近未来", "宇宙", "文明崩壊後", "童話")),
     ("HO01 HO02 HO03 HO04", ("砂漠", "中世", "魔法", "暗黒", "文明崩壊後")), ("HO05 HO06 HO07 HO08", ("アジアと古代", "魔法", "現代")),
-    ("HO09 HO10 HO11 HO12", ("和風", "現代")), ("LA10", ("砂漠", "中世", "魔法", "童話", "和風", "アジアと古代", "近世", "現代", "宇宙")),
+    ("HO09 HO10 HO11 HO12", ("和風", "現代")), ("CA01 CA02 CA03 CA07", ("現代", "近未来")), ("CA05", ("現代", "近未来", "和風")), ("CA04 CA06 CA08", ("現代", "近未来", "近世")),
+    ("CA09 CA10 CA11 CA12", ("中世", "魔法", "近世", "童話", "現代")), ("LA10", ("砂漠", "中世", "魔法", "童話", "和風", "アジアと古代", "近世", "現代", "宇宙")),
 )
 HOMES = {code: genres for codes, genres in HOMES for code in codes.split()}
 #: 同じ部品の絵違い。
@@ -215,7 +243,7 @@ PAPERS = {
 #: 近未来の街が過半の世界で使う紙。世界の時代で決まるので、AI に見せる一覧には載せない。
 CITY_NIGHT = "夜の街"
 #: 紙に `wall` があるとき、壁をその色へ寄せるシート（昼の灰色や茶色で描いてある、近い時代の建物）。
-DAYLIT = ("downtown", "modern", "future", "future2", "urban")
+DAYLIT = ("downtown", "modern", "modern2", "school", "campus", "future", "future2", "urban")
 #: 世界の時代ごとの、AI が使えないときの紙と、周りに置く部品と、地面。
 GENRES = {
     "medieval": ("古びた羊皮紙", ("NA06", "NA03", "NB01", "NA05"), "草地"), "magic": ("明るい羊皮紙", ("NA06", "MB09", "NA03", "MB03"), "草地"),
@@ -227,8 +255,8 @@ GENRES = {
 }
 #: 世界の時代を言葉で見分けるための語（AI が使えないとき）。
 GENRE_WORDS = {
-    "medieval": "騎士 王国 城壁 ギルド 冒険者 領主 教会", "magic": "魔法 魔術 魔力 精霊 エルフ ドワーフ 竜 ドラゴン 学院", "dark": "呪い 瘴気 亡霊 墓 疫病 吸血鬼 闇 死霊",
-    "wa": "侍 忍 妖怪 神社 将軍 藩 城下 鬼 陰陽", "steam": "蒸気 鉄道 保安官 開拓 西部 銃士 飛行船 牧場", "modern": "高校 学園 会社 警察 商店街 駅前 スマホ 現代 マンション",
+    "medieval": "騎士 王国 城壁 ギルド 冒険者 領主 教会", "magic": "魔法 魔術 魔力 精霊 エルフ ドワーフ 竜 ドラゴン 学院 魔導", "dark": "呪い 瘴気 亡霊 墓 疫病 吸血鬼 闇 死霊",
+    "wa": "侍 忍 妖怪 神社 将軍 藩 城下 鬼 陰陽", "steam": "蒸気 鉄道 保安官 開拓 西部 銃士 飛行船 牧場", "modern": "高校 学園 部活 文化祭 放課後 会社 警察 商店街 駅前 スマホ 現代 マンション",
     "future": "サイバー 企業 アンドロイド ネオン ドローン ハッカー メガシティ 財閥 高層ビル", "space": "宇宙 惑星 銀河 星系 宇宙船 ステーション 異星 コロニー",
     "postapoc": "核 文明崩壊 生存者 シェルター 汚染 放射能 荒廃 終末", "fairy": "お菓子 おもちゃ 童話 絵本 夢の きのこ トランプ ぬいぐるみ",
     "desert": "砂漠 オアシス 隊商 ピラミッド スルタン 砂丘", "asia": "仙人 道士 武侠 武林 仏塔 遊牧 宗門 皇宮",
@@ -238,12 +266,17 @@ GENRE_WORDS = {
 NAME_WORDS = (
     ("エメラルド|翡翠", "FA03"), ("きのこ|キノコ|茸", "MA09"), ("菓子|キャンディ|チョコレート|ケーキ|クッキー", "FA01"), ("おもちゃ|オモチャ|玩具|積み木", "FA02"),
     ("茶会|(?<!シ)ティー(?=・|タウン|タイム|パーティ|ポット)", "FA05"), ("氷|雪", "FA06 NO08 NO12 SP11 WR11"), ("貝殻", "FA07"), ("かぼちゃ|カボチャ|パンプキン", "FA10"), ("羊(?!皮)", "FA11"),
-    ("水晶|クリスタル|結晶", "MA02 SC06"), ("エルフ|大樹|世界樹", "MA04"), ("ドワーフ", "MA06"), ("魔法学|学院", "MA05"),
-    ("浮遊|天空|空中都市|浮島", "MA01 FA04 FV03 SK03 SC07"), ("大聖堂", "ME02 DA03"), ("鉱山|坑道|炭鉱|(?<!ロ)マイン(?=・|の|タウン|ズ|$)", "ME07 ST07 MA06 SP06"),
-    ("温泉", "WA05 MO10"), ("篝火|かがり火", "DA10"), ("水車", "ME10"), ("風車", "MA12 ST09 DA11"), ("巨石", "MA11"),
-    ("トランプ", "MD04"), ("白壁|白い壁", "MD05"), ("宿場|轍", "MD06 WA08"), ("秤", "MD07"), ("写字|書庫|図書館", "MD08"), ("鐘守|鐘楼", "MD09"), ("炭焼", "MD10"),
-    ("拾い屋", "MD11"), ("巡礼", "MD12"), ("道化|サーカス", "BL02"), ("薬草", "BL05"), ("測量", "BL08"), ("硝子|(?<!リ)(?<!ソ)(?<!ト)ガラス|鏡", "BL09"), ("錆", "BL10"), ("生贄", "BL11"),
-    ("ピラミッド", "DE04 SK07"), ("オアシス", "DE12"), ("遊牧", "AS11 DE12"), ("仏塔", "AS12"), ("提灯", "AS06 WA07"), ("運河", "NO01 AS02 MA08"), ("修道院", "NO02 NO10"),
+    ("水晶|クリスタル|結晶", "MA02 SC06"), ("エルフ", "MA04 HE09"), ("大樹|世界樹", "MA04 GR03"), ("ドワーフ", "MA06"), ("魔法学|学院", "MA05 AC01 AC02 AC03 AC04 SA04 SA01"),
+    ("浮遊|天空|空中都市|浮島", "MA01 FA04 FV03 SK03 SC07 SB04"), ("大聖堂", "ME02 DA03"), ("鉱山|坑道|炭鉱|(?<!ロ)マイン(?=・|の|タウン|ズ|$)", "ME07 ST07 MA06 SP06"),
+    ("温泉", "WA05 MO10"), ("篝火|かがり火", "DA10"), ("水車", "ME10"), ("風車", "MA12 ST09 DA11 GR12"), ("巨石", "MA11"),
+    ("トランプ", "MD04"), ("白壁|白い壁", "MD05"), ("宿場|轍", "MD06 WA08"), ("秤", "MD07"), ("写字|書庫", "MD08 AC08 SA09"), ("図書館", "AC08 SA09 MD08"), ("鐘守|鐘楼", "MD09"), ("炭焼", "MD10"),
+    ("拾い屋", "MD11"), ("巡礼", "MD12"), ("道化|サーカス", "BL02"), ("温室", "AC09 SP10"), ("薬草", "BL05"), ("測量", "BL08"), ("硝子|(?<!リ)(?<!ソ)(?<!ト)ガラス|鏡", "BL09"), ("錆", "BL10"), ("生贄", "BL11"),
+    ("ピラミッド", "DE04 SK07"), ("オアシス", "DE12"), ("遊牧", "AS11 DE12"), ("仏塔", "AS12"), ("提灯", "AS06 WA07"), ("迷宮|ダンジョン", "HE01 GR07"), ("闘技|コロシアム", "HE04"), ("冒険者", "HE05"), ("海賊", "HE08"), ("獣人", "HE10"), ("葡萄|ぶどう|ブドウ|ワイン", "HE11"), ("竜騎|竜使い", "HE12"),
+    ("魔王|魔族|魔都", "GR01"), ("女神", "GR04"), ("吸血鬼|ヴァンパイア", "GR05"), ("錬金", "GR06"), ("関所", "GR08"), ("魔女", "GR09"), ("ゴブリン|小鬼", "GR11"),
+    ("学園都市|人工島", "MN02 SP07"), ("歓楽街", "MN05 WA07 SK05 FV01"), ("学園|学校|高校|(?<!日)本校|キャンパス", "SA01 SA02 AC02 AC01 AC03 AC04 SA03 SA04 SA12 MN02 MO06 MA05 SP07"), ("講堂", "AC01 AC02 SA01"), ("校舎", "SA02 SA01 AC02 AC01 SA07 SA12 MO06"), ("旧校舎", "SA07"), ("分校", "SA12"), ("文化祭|学園祭", "SA03"),
+    ("女学院|女子学院|女学園|女学校", "SA04"), ("体育館|グラウンド|運動場", "SA05"), ("部室|部活", "SA06"), ("(?<!茶)寮", "SA08 AC05 AC06"), ("[紅赤朱火獅][^のと]{0,3}寮", "AC05 SA08"), ("[蒼青水星鷲鷺][^のと]{0,3}寮", "AC06 SA08"),
+    ("武道場|弓道", "SA10"), ("(?<![ァ-ヶー])プール", "SA11"), ("競技場", "AC07 SA05"), ("決闘場|演習場", "AC10"), ("士官学校|騎士学校|兵学校|士官学園", "AC04"), ("番小屋", "AC11"), ("団地", "MN08 FV06"), ("博覧会|万博", "SB02"), ("捕鯨", "SB10"), ("塹壕", "SB12"),
+    ("カジノ|賭博", "HE07 SK08"), ("運河", "NO01 AS02 MA08"), ("修道院", "NO02 NO10"),
     ("水道橋", "NO07"), ("海底|竜宮", "LE03"), ("亀(?!裂)", "LE04"), ("切り株|切株", "LE10"), ("竜骨|竜の骨", "LE07"), ("水没", "WR03"), ("移動都市|歩く", "WR02 LE05"), ("油田", "WR05"),
     ("列車", "WR08 ST06"),
 )
@@ -257,21 +290,26 @@ ENGLISH_WORDS = (
     (r"crystals?|crystalline", "水晶 結晶"), (r"el(?:f|ves|ven)|world tree|great tree", "エルフ 大樹"), (r"dwar(?:f|ves|ven|fs)", "ドワーフ"), (r"academ(?:y|ies)|college of magic|school of magic", "学院"),
     (r"floating|skyhold|(?:sky|cloud) ?(?:city|cities|towns?|castles?|islands?|isles?)|(?:city|town|castle|island)s? (?:in|above) the (?:sky|clouds)", "天空"), (r"cathedrals?", "大聖堂"), (r"mines?|mining|miners?|colliery|pit ?head", "鉱山 坑道"), (r"hot springs?|onsen|bath ?house", "温泉"),
     (r"bonfires?|campfires?", "かがり火"), (r"water ?mills?|mill ?wheels?", "水車小屋"), (r"wind ?mills?", "風車"), (r"standing stones?|megaliths?|stone circles?|monoliths?", "巨石"),
-    (r"playing cards?|house of cards", "トランプ"), (r"white ?walls?|whitewashed", "白壁"), (r"post towns?|way ?stations?|coaching inns?", "宿場"), (r"scales of|weigh ?house", "秤"), (r"librar(?:y|ies)|scriptori(?:um|a)|archives?", "書庫"),
+    (r"playing cards?|house of cards", "トランプ"), (r"white ?walls?|whitewashed", "白壁"), (r"post towns?|way ?stations?|coaching inns?", "宿場"), (r"scales of|weigh ?house", "秤"), (r"librar(?:y|ies)", "図書館"), (r"scriptori(?:um|a)|archives?", "書庫"),
     (r"bell ?towers?|belfry|campanile", "鐘楼"), (r"charcoal", "炭焼き"), (r"scavengers?", "拾い屋"), (r"pilgrims?|pilgrimage", "巡礼"), (r"circus|jesters?|clowns?|harlequins?", "道化"), (r"herbs?|herbalists?", "薬草"),
     (r"surveyors?", "測量"), (r"glass|mirrors?", "硝子"), (r"rust(?!ic|l)\w*", "錆"), (r"sacrific\w+", "生贄"), (r"pyramids?", "ピラミッド"), (r"oas[ie]s", "オアシス"), (r"nomads?|nomadic", "遊牧"), (r"stupas?|pagodas?", "仏塔"),
     (r"lanterns?", "提灯"), (r"canals?", "運河"), (r"monaster(?:y|ies)|abbeys?|priory", "修道院"), (r"aqueducts?", "水道橋"), (r"undersea|underwater|sunken", "海底"), (r"turtles?|tortoises?", "亀"), (r"stumps?", "切り株"),
-    (r"dragon ?bones?|wyrm ?bones?", "竜の骨"), (r"flooded|drowned", "水没"), (r"walking (?:city|town|castle)", "歩く"), (r"oil ?rigs?|oil ?fields?", "油田"), (r"train stations?|armou?red trains?|railways?|railroads?|railyard", "列車 鉄道"),
+    (r"dragon ?bones?|wyrm ?bones?", "竜の骨"), (r"labyrinths?|dungeons?|mazes?", "迷宮"), (r"colosseums?|coliseums?|arenas?|gladiators?", "闘技場"), (r"adventurers?'? guild", "冒険者ギルド"),
+    (r"pirates?|buccaneers?|corsairs?", "海賊"), (r"beast ?(?:folk|men|kin)|beastmen", "獣人"), (r"vineyards?|winer(?:y|ies)|wine", "ぶどう"), (r"dragon ?riders?|wyvern ?riders?", "竜使い"),
+    (r"demon ?(?:king|lord|realm|capital)s?|demonkin", "魔族"), (r"goddess(?:es)?", "女神"), (r"alchem\w+", "錬金術"), (r"border ?gates?|gatehouses?", "関所"), (r"witch(?:es)?", "魔女"), (r"goblins?", "小鬼"),
+    (r"schools?(?! of)|campus(?:es)?", "学園"), (r"old school ?(?:house|building)?", "旧校舎"), (r"school ?(?:houses?|buildings?)", "校舎"), (r"school festivals?", "文化祭"), (r"girls'? (?:school|academy)", "女子学院"),
+    (r"gym(?:nasiums?)?|athletic fields?|sports grounds?", "体育館 運動場"), (r"club ?(?:rooms?|houses?)", "部室"), (r"dorm(?:s|itor(?:y|ies))?", "学生寮"), (r"swimming pools?", "プール"), (r"stadiums?", "競技場"), (r"green ?houses?|conservator(?:y|ies)", "温室"),
+    (r"duell?ing (?:grounds?|arenas?|halls?)", "決闘場"), (r"(?:military|officers?'?|knights?'?) (?:academy|school)", "士官学校"), (r"academy city|artificial islands?", "学園都市"), (r"housing (?:blocks?|projects?|estates?)|apartment blocks?", "団地"), (r"world.?s fair|exposition|expo", "博覧会"), (r"whal(?:e|es|ers?|ing)", "捕鯨"), (r"trench(?:es)?", "塹壕"), (r"flooded|drowned", "水没"), (r"walking (?:city|town|castle)", "歩く"), (r"oil ?rigs?|oil ?fields?", "油田"), (r"train stations?|armou?red trains?|railways?|railroads?|railyard", "列車 鉄道"),
     # 街の様子
     (r"harbou?rs?|ports?|docks?|quays?|wharf|wharves|piers?", "港町 桟橋"), (r"sea|seas|ocean|coast\w*|seashores?|bay", "海"), (r"fish(?:ing|ermen|erfolk|ers)?", "漁村"), (r"lakes?|lakeside", "湖"), (r"swamps?|marsh\w*|bogs?|fens?|mire", "沼"),
     (r"ruin(?:s|ed)?|collapsed|abandoned|derelict", "廃墟 廃"), (r"castles?|citadel|palaces?", "王城 城"), (r"city walls?|walled|ramparts?", "城壁"), (r"fort(?:s|ress|resses)?|stronghold|bastion|garrison", "要塞 砦"),
     (r"forges?|smith(?:s|y|ies)?|foundr(?:y|ies)|ironworks", "鍛冶 煙突"), (r"markets?|bazaars?", "市場"), (r"farms?|farming|farmland|wheat|fields", "農村 麦畑"), (r"forests?|woods|woodland", "森"), (r"mountains?|peaks?|cliffs?", "山 崖"),
-    (r"graves?|graveyards?|cemeter(?:y|ies)|tombs?|crypts?|catacombs?", "墓地 墓"), (r"prisons?|gaol|jail", "監獄"), (r"volcan\w+|lava", "火山"), (r"brothels?|pleasure district|red.light", "歓楽街"), (r"casinos?|theat(?:er|re)s?", "カジノ 劇場"),
+    (r"graves?|graveyards?|cemeter(?:y|ies)|tombs?|crypts?|catacombs?", "墓地 墓"), (r"prisons?|gaol|jail", "監獄"), (r"volcan\w+|lava", "火山"), (r"brothels?|pleasure district|red.light", "歓楽街"), (r"casinos?|gambling", "カジノ 賭博場"), (r"theat(?:er|re)s?", "劇場"),
     (r"factor(?:y|ies)|industrial|refiner(?:y|ies)", "工場 工業"), (r"slums?|shant(?:y|ies)|shacks?", "貧民街 小屋"), (r"laborator(?:y|ies)|research", "研究所"), (r"spaceports?|launch ?pads?", "宇宙港"), (r"warehouses?", "倉庫"), (r"ranch(?:es)?", "牧場"),
     (r"towers?|spires?", "塔"), (r"skyscrapers?|high.rises?", "高層ビル"), (r"bridges?", "橋"), (r"temples?|shrines?", "神殿 祠"), (r"deserts?|dunes?", "砂漠"), (r"poor|impoverished|starving|famine", "貧しい"), (r"fog\w*|mist\w*", "霧"),
     # 世界の時代
-    (r"knights?|kingdoms?|guilds?|adventurers?|lords?|church", "騎士"), (r"magic\w*|mages?|wizards?|sorcer\w+|arcane|spirits?|mana|dragons?", "魔法"), (r"curse[ds]?|undead|ghosts?|plagues?|vampires?|necromanc\w+|miasma|blight\w*", "呪い"),
-    (r"samurai|ninjas?|shoguns?|yokai|shinto", "侍"), (r"steam\w*|sheriffs?|gunslingers?|airships?|zeppelins?", "蒸気"), (r"high ?school|police|smartphones?|apartments?|office workers?", "現代"),
+    (r"knights?|kingdoms?|guilds?|adventurers?|lords?|church", "騎士"), (r"magic\w*|mages?|wizards?|sorcer\w+|arcane|spirits?|mana|dragons?", "魔法"), (r"curse[ds]?|undead|ghosts?|plagues?|necromanc\w+|miasma|blight\w*", "呪い"),
+    (r"vampires?|vampiric", "吸血鬼 呪い"), (r"samurai|ninjas?|shoguns?|yokai|shinto", "侍"), (r"steam\w*|sheriffs?|gunslingers?|airships?|zeppelins?", "蒸気"), (r"high ?school|police|smartphones?|apartments?|office workers?", "現代"),
     (r"cyber\w*|megacorp\w*|corporations?|androids?|neon|drones?|hackers?|megacit(?:y|ies)|holograms?", "サイバー ネオン"), (r"spaceships?|spacecraft|outer space|planets?|galax(?:y|ies)|galactic|starships?|orbital|aliens?|moon ?base", "宇宙"),
     (r"nuclear|post.?apocalyp\w+|survivors?|bunkers?|radiation|radioactive|wastelands?|fallout", "生存者 荒廃"), (r"fairy ?tales?|storybooks?|dream ?lands?", "童話"), (r"caravans?|sultans?", "隊商"), (r"taoists?|wuxia", "仙人"),
 )
@@ -288,15 +326,16 @@ THEMES = {
     "float": "MB04 MB09 MB01 NA06", "crystal": "MB01 AB04 MB09 AB05", "elf": "MB03 NA06 MB10 MB09", "mushroom": "MB02 MB09 NA06", "sacred": "MB05 MB06 MB09 NA03", "flower": "NB12 MB09 NA06",
     "fairytown": "MR01 MR03 NB12 NA06", "dark": "DB03 DB02 DB05 NA07", "darktown": "LA04 DB03 DB02 DB05 NA07", "grave": "DB01 DB11 DB03 DB10", "lava": "MB07 DB05 DB08 NA04", "swamp": "DB07 NA11 NA07 DB02",
     "wa": "HO09 HO11 WB02 HO10 WB08 HO12 WB03", "shrine": "WB09 WB10 WB08 WB03", "watown": "WB03 HO09 WB08 WB04", "waport": "WB12 WB04 HO12 WB08", "wafarm": "WB05 LA08 WB06 WB08", "bamboo": "WB01 WB08 WB10",
+    "school": "CA01 CA05 CA04 CA02 CA07 CA06 DT09 CA03 CA08", "academy": "CA10 CA09 NA06 CA12 CA11 NA03",
     "brick": "FR11 FR10 FR05 NA03", "west": "FR12 FR02 FR04 FR01", "goldmine": "FR09 FR01 FR02 NA01", "ranch": "FR07 FR08 FR04 NA03",
     "spacecity": "NE03 AB11 AB09 AB10 AB05", "base": "AB11 AB10 AB01 AB05", "moon": "AB01 AB05 AB10", "wreck": "AB12 AB11 AB01 AB02", "alien": "AB03 AB04 AB08 AB07", "greenhouse": "AB09 AB02 AB11", "ice": "AB06 MB11 LA02 NA02",
 }
 THEMES = {name: tuple(codes.split()) for name, codes in THEMES.items()}
 #: 街の絵の傾向（`TOWNS` と同じ並び）。
 TOWN_THEMES = {
-    "medieval": "town town craft oldruin town port mine town farm farm forest poor", "magic": "float crystal noble elf noble mine float water mushroom hill sacred flower",
+    "medieval": "town town craft oldruin town port mine town farm farm forest poor", "magic": "float crystal noble elf academy mine float water mushroom hill sacred flower",
     "dark": "darktown darktown grave lava darktown darktown darktown grave swamp dark poor grave", "wa": "wa wa shrine wa watown waport wa wa wafarm wafarm waport bamboo",
-    "steam": "brick brick brick brick west west goldmine port ranch west brick goldmine", "modern": "city city city suburb city suburb industry suburb suburb watown wafarm port",
+    "steam": "brick brick brick brick west west goldmine port ranch west brick goldmine", "modern": "city city city suburb city school industry suburb suburb watown wafarm port",
     "future": "megacity megacity industry ruin megacity industry lab lab slum greenhouse slum ruin", "future2": "neon megacity neon neon resort block industry industry garden block slum scrap",
     "skyline": "neon neon neon neon neon neon neon neon", "spacecity": "spacecity spacecity spacecity spacecity spacecity crystal spacecity spacecity",
     "space": "base base spacecity wreck base moon base alien base greenhouse ice wreck", "postapoc": "ruin ruin scrap ruin ruin ruin scrap ruin scrap waste waste ruin",
@@ -307,11 +346,14 @@ TOWN_THEMES = {
     "north": "water port town town port mountain town snow water mountain farm ice",
     "legend": "port mountain sea forest wild mountain wild forest port elf port mountain",
     "wreck": "slum waste ruin block industry industry sandruin waste scrap ruin ice ruin",
+    "heroic": "town town town town town water noble port elf wild farm mountain", "grim": "darktown darktown noble noble darktown craft town mountain dark oldruin wild hill",
+    "modern2": "city school block city city port suburb suburb suburb hill sea waste", "steam2": "brick brick noble float industry port port brick mountain port west waste",
+    "school": "school school school academy school school school school school school school farm", "academy": "academy academy float academy academy academy academy academy academy academy forest town",
     "bleak": "mountain town water swamp forest port poor wild crystal scrap dark mountain",
 }
 #: 傾向が正反対で、周りに置かない部品のシートか記号。
 CLASHES = {
-    "neon": ("ruin", "urban"), "megacity": ("ruin", "UR05", "UR06"), "city": ("ruin", "UR05", "UR06"), "spacecity": ("ruin", "UR05", "UR06"),
+    "neon": ("ruin", "urban"), "school": ("ruin", "urban"), "academy": ("ruin", "urban"), "megacity": ("ruin", "UR05", "UR06"), "city": ("ruin", "UR05", "UR06"), "spacecity": ("ruin", "UR05", "UR06"),
     "ruin": ("neon", "downtown"), "scrap": ("neon", "downtown"), "waste": ("neon", "downtown"), "sandruin": ("neon", "downtown"), "slum": ("neon", "downtown"), "oldruin": ("neon", "downtown"),
 }
 #: 華やかな街の傾向。隣の廃墟に周りを取られないように、部品を置く持ち場を広く取る。

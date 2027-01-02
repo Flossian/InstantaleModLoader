@@ -24,11 +24,19 @@ TOWN_WIDTH = 350            # 地図で使う最大の幅（`layout.WIDTHS` の�
 COLORS = 255
 #: 桃色の物が描かれていないシート（煙に背景の色が混ざった所を、灰色に戻してよい）。`(シート, 番号)` は1つだけの指定。
 NO_PINK = {"medieval", "medievalrow", "steam", "frontier", "frontier_alt", "urban", "ruin", "postapoc", "dark", "darkland",
-           "future", ("modern", 6), ("future2", 6), ("medieval2", 9), ("bleak", 0), ("bleak", 5), ("bleak", 11), ("legend", 0), ("legend", 4), ("wreck", 1)}
+           "future", ("modern", 6), ("future2", 6), ("medieval2", 9), ("bleak", 0), ("bleak", 5), ("bleak", 11), ("legend", 0), ("legend", 4), ("wreck", 1),
+           ("heroic", 0), ("grim", 5), ("steam2", 3), ("steam2", 6), ("steam2", 8), ("steam2", 9)}
 #: 桃色と紫の物が1つも無いシート（細い隙間に残った背景の色を、全体から引いてよい）。
-NO_PURPLE = {"medieval2", "bleak", "desert", "asia", "north", "legend", "wreck", "homes", "lands"}
+NO_PURPLE = {"medieval2", "bleak", "desert", "asia", "north", "legend", "wreck", "homes", "lands", "heroic", "grim", "modern2", "steam2", "school", "academy"}
+#: その中で、紫の物が描いてある部品（ぶどうの房・夜の看板）。
+PURPLE = {("heroic", 10), ("modern2", 4)}
 #: 縁がまっすぐな部品を、切れた絵とみなさないシート（柵や崖が枠いっぱいに描いてある）。
-KEEP_EDGE = {"bleak", "desert", "asia", "north", "legend", "wreck", "homes", "lands"}
+KEEP_EDGE = {"bleak", "desert", "asia", "north", "legend", "wreck", "homes", "lands", "heroic", "grim", "modern2", "steam2", "school", "academy", "campus"}
+
+#: 風景ごと四角く描いてある部品（左右と下の縁を崩して、地面へ溶かす）。
+SCENES = {("modern2", i) for i in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)} | {("steam2", i) for i in (7, 8, 10, 11)}
+#: 周りの部品より色が鮮やかなシートの、彩度に掛ける割合。
+MUTED = {"modern2": .80, "school": .86, "academy": .88, "campus": .80}
 
 
 def spread(mask, times):
@@ -93,6 +101,23 @@ def rough(cell, seed):
     return cell
 
 
+def melt(cell, seed):
+    """四角く切り取られた風景の、左右と下の縁を不ぞろいに崩してぼかす。"""
+    h, w = cell.shape[:2]
+    rng = np.random.default_rng(seed)
+
+    def depth(length):
+        wave = np.interp(np.arange(length) / 26, np.arange(length // 26 + 3), rng.random(length // 26 + 3))
+        return w * (.005 + .065 * wave + .02 * np.interp(np.arange(length) / 7, np.arange(length // 7 + 3), rng.random(length // 7 + 3)))
+
+    ink = cell[..., 3] > 40
+    x, y = np.arange(w)[None], np.arange(h)[:, None]
+    bottom = h - 1 - ink[::-1].argmax(0)[None]
+    for gap in (x - depth(h)[:, None], w - 1 - x - depth(h)[:, None], bottom - y - depth(w)[None]):
+        cell[..., 3] *= np.clip(gap / (w * .035), 0, 1)
+    return cell
+
+
 def feather(image):
     """畑などの縁を、内側へ向かってぼかす。"""
     alpha = image.getchannel("A")
@@ -143,12 +168,17 @@ def cut(sheet, rows, count=12):
             cell = cell[y[0]:y[-1] + 1, x[0]:x[-1] + 1].copy()
             if sheet not in KEEP_EDGE:
                 cell = rough(cell, r * 4 + c)
-            if sheet in NO_PURPLE:
+            if sheet in NO_PURPLE and (sheet, r * 4 + c) not in PURPLE:
                 cell[..., (0, 2)] -= np.maximum(np.minimum(cell[..., 0], cell[..., 2]) - cell[..., 1] - 3, 0)[..., None]
             if sheet in NO_PINK or (sheet, r * 4 + c) in NO_PINK:
                 cell = plain_smoke(cell)
             if (sheet, r * 4 + c) == ("darkland", 2):
                 cell = thin_fog(cell)
+            if sheet in MUTED:
+                grey = cell[..., :3].mean(-1, keepdims=True)
+                cell[..., :3] = grey + (cell[..., :3] - grey) * MUTED[sheet]
+            if (sheet, r * 4 + c) in SCENES:
+                cell = melt(cell, r * 4 + c)
             row = rows[r * 4 + c] if rows else None
             if row and row[1] == "sea":
                 cell = thin_water(cell)

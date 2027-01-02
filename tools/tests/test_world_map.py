@@ -312,6 +312,13 @@ got = choose.by_name({str(i): dict(nine["0"], name=n) for i, n in enumerate(("�
 check("別の意味の語には当てない", got == {}, got)
 got = choose.by_name({str(i): dict(nine["0"], name=n) for i, n in enumerate(("亀の街", "水晶の町", "マイン・タウン"))}, {}, "魔法")
 check("その物の名前には当てる", len(got) == 3 and choose.by_name({"0": dict(nine["0"], name="ガラスの町")}, {}, "近未来") == {"0": "BL09"}, got)
+got = {era: choose.by_name({str(i): dict(nine["0"], name=n) for i, n in enumerate(("迷宮都市", "海賊の入り江", "獣人の里", "団地", "帝都"))}, {}, era) for era in ("中世", "現代")}
+check("作品でよく見る街も、名前で選ぶ。時代の違う絵と、様子の決まらない名前には当てない", got["中世"] == {"0": "HE01", "1": "HE08", "2": "HE10"} and got["現代"] == {"3": "MN08"}, got)
+school = {era: choose.by_name({str(i): dict(nine["0"], name=n) for i, n in enumerate(names)}, {}, era) for era, names in (
+    ("現代", ("旧校舎", "桜寮", "体育館", "市立図書館", "青葉学園", "白百合女学院", "温室", "茶寮", "リバプール")), ("魔法", ("紅獅子寮", "蒼鷺寮", "温室と薬草園", "大図書館", "魔導学園", "旧校舎")))}
+check("学園の施設も、名前で選ぶ。現代の校舎と魔法の学園を取り違えない", school["現代"] == {"0": "SA07", "1": "SA08", "2": "SA05", "3": "SA09", "4": "SA01", "5": "SA04", "6": "AC09"}
+      and {k: school["魔法"].get(k) for k in "01235"} == {"0": "AC05", "1": "AC06", "2": "AC09", "3": "AC08", "5": "SA07"} and school["魔法"]["4"][:2] == "AC", school)
+check("学校生活の世界は現代、魔法の学園は魔法の世界として扱う", choose.genre_of("高校生の部活と文化祭") == "modern" and choose.genre_of("魔導学園で魔法を学ぶ") == "magic")
 got = collections.Counter(p["picture"] for p in choose.by_words("侍と城下", chain(24))["places"].values())
 check("絵を使い切ったら、同じ絵に偏らない", max(got.values()) <= 2, got)
 
@@ -324,7 +331,7 @@ english = {k: {"name": n, "size": z, "overview": o, "links": []} for k, n, z, o 
     ("4", "Gravemoor", "town", "A graveyard town where the undead walk."))}
 picked = choose.by_words("A kingdom of knights, guilds and adventurers.", english)["places"]
 check("英語の名前にある物に合う絵を選ぶ", picked["0"]["picture"] == "FA03" and picked["1"]["picture"] in "FA06 NO08 NO12 SP11 WR11".split()
-      and picked["3"]["picture"] in ("MA12", "ST09", "DA11"), {k: p["picture"] for k, p in picked.items()})
+      and picked["3"]["picture"] in ("MA12", "ST09", "DA11", "GR12"), {k: p["picture"] for k, p in picked.items()})
 check("英語の説明から、水と近い絵を選ぶ", picked["2"]["water"] == "海" and "港" in catalog.TOWN_PARTS[picked["2"]["picture"]]["name"] + "港" * ("漁" in catalog.TOWN_PARTS[picked["2"]["picture"]]["name"]),
       picked["2"])
 check("英語の説明から、世界の時代を見分ける", [choose.genre_of(choose._words(text)) for text in (

@@ -10076,7 +10076,7 @@ Positions are fractions, with the top left of the picture as 0, 0 and the bottom
 
 #### LLM usage
 
-- With the MOD enabled: 1 request (roughly 10,000 tokens) per world the first time you open the map, and each time you choose "Remake everything". None if you use your own picture
+- With the MOD enabled: 1 request (roughly 13,000 tokens) per world the first time you open the map, and each time you choose "Remake everything". None if you use your own picture
 
 ### `358_personal_requests`: People you know ask you for personal help
 
